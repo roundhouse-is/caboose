@@ -40,6 +40,22 @@ class FoundLinksTest {
         assertEquals(emptyList<FoundLinks.Found>(), app.caboose.net.Json.decodeFromString<ToolStep>("""{"id":"1","name":"delegate"}""").finds)
     }
 
+    /** A scheduled run saves few of its steps. What the others found goes with them. */
+    @Test fun aRunKeepsWhatItsStepsFound() {
+        val search = ToolStep("1", "web.search", status = "done", sources = listOf(SearchSource("Tea", "https://teehaus-nord.example/alma"))); val parts = ToolStep("2", "delegate", status = "done", parts = listOf(Part("Shop", Part.DONE)))
+        fun urls(l: List<ToolStep>) = FoundLinks.of(l, emptyList(), emptyList(), emptyList()).map { it.url }
+        assertEquals(listOf("2"), FoundLinks.carried(listOf(search, parts), listOf(parts)).map { it.id })
+        assertEquals(listOf("https://teehaus-nord.example/alma"), urls(FoundLinks.carried(listOf(search, parts), listOf(parts))))
+        assertEquals("a step that is not shown", listOf(""), FoundLinks.carried(listOf(search), emptyList()).map { it.name })
+        assertEquals(emptyList<ToolStep>(), FoundLinks.carried(listOf(search.copy(status = "failed")), emptyList()))
+    }
+
+    /** A step goes into the chat without the finds that may not stay there. */
+    @Test fun aFindThatMayNotStayGoesWhenTheStepIsSaved() {
+        val s = ToolStep("1", "delegate", status = "done", finds = listOf("https://desk.example/reset/ab12", "https://desk.example/hotpot").map { FoundLinks.Found(it, FoundLinks.From.TOOL) })
+        assertEquals(listOf("https://desk.example/hotpot"), KeepRules.saved(s).finds.map { it.url })
+    }
+
     /** Each call of a part is heard with what the tool said of it: a page it opened, and one that failed. */
     @Test fun aPartsCallsAreHeard() = kotlinx.coroutines.runBlocking {
         val f = PartFinds(); val fetch = Builtins.all.first { it.name == WebPages.NAME }

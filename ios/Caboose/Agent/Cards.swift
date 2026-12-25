@@ -26,8 +26,8 @@ nonisolated enum Card: Equatable, Sendable {
         /// A dashed reference line, such as the shop's stated 30-day lowest. Nil for none.
         var reference: Double? = nil
     }
-    struct Note: Equatable, Sendable { var head: Head; let text: String, facts: [Fact], actions: [Action], link: Link? }
-    struct Receipt: Equatable, Sendable { var head: Head; let detail: String, status: String, tool: String, link: Link?, lamp: Lamp }
+    struct Note: Equatable, Sendable { var head: Head; let text: String, facts: [Fact], actions: [Action]; var link: Link? }
+    struct Receipt: Equatable, Sendable { var head: Head; let detail: String, status: String, tool: String; var link: Link?; let lamp: Lamp }
 
     case departures(Departures), table(Table), code(Code), chart(Chart), note(Note), receipt(Receipt)
 
@@ -418,6 +418,8 @@ nonisolated enum Cards {
     /// Counts the calls of one answer: three cards at most, one more try for a bad one, then words.
     struct Turn {
         private var calls = 0, warned = false, drawn: [Card.Chart] = []
+        /// The addresses that real sources gave in this chat. A card shows no button for another one.
+        var found = FoundLinks.Known([])
         private(set) var failures = 0
         /// A chart was sent that could not be drawn.
         private(set) var failedChart = false
@@ -434,8 +436,18 @@ nonisolated enum Cards {
             return Out(result: "error: not shown. Answer in text.", text: text.isEmpty ? nil : text)
         }
 
+        private func sourced(_ c: Checked) -> Checked {
+            guard case .shown(let card, _) = c else { return c }
+            let issue = "link.url: no search, page or message of this chat gave this address"
+            switch card {
+            case .note(var n): guard let l = n.link, found.pick(l.url) == nil else { return c }; n.link = nil; return .shown(.note(n), issue: issue)
+            case .receipt(var r): guard let l = r.link, found.pick(l.url) == nil else { return c }; r.link = nil; return .shown(.receipt(r), issue: issue)
+            default: return c
+            }
+        }
+
         mutating func handle(_ raw: String, _ trust: Trust) -> Out {
-            let (fields, reason) = Cards.read(raw), checked = fields.map { Cards.check($0, trust) }
+            let (fields, reason) = Cards.read(raw), checked = fields.map { sourced(Cards.check($0, trust)) }
             // The app may have drawn it already, from the words of the answer.
             if case .shown(.chart(let c), _) = checked, drawn.contains(where: { $0.x == c.x && $0.series == c.series }) { return Out(result: "shown") }
             calls += 1

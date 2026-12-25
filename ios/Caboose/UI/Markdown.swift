@@ -15,6 +15,40 @@ nonisolated struct Span: Equatable {
     var text: String, bold = false, italic = false, code = false, url: String? = nil
 }
 
+/// Where text is code, for the screen and for the check of the addresses in an answer: in code nothing is a link, so both must see the same.
+nonisolated enum CodeMarks {
+    static let fence = 3
+    /// The code is still open at the end of the text.
+    static let open = -1
+    private static let none = 0
+    /// Longer code in a line is none. Nothing waits longer for its end.
+    static let most = 2_000
+
+    /// Where the same marks as at `i` end.
+    static func run(_ s: Addresses.Signs, _ i: Int) -> Int { var e = i; while e < s.count, s[e] == s[i] { e += 1 }; return e }
+    /// The marks that make the lines after `line` code, or nil.
+    static func fence(_ line: String) -> Addresses.Signs? {
+        let l = line.drop(while: \.isWhitespace)
+        guard let c = l.first, c == "`" || c == "~" else { return nil }
+        let marks = Array(l.prefix { $0 == c }.utf16)
+        return marks.count >= fence ? marks : nil
+    }
+    /// Whether the line that has its first sign at `i` ends the code that `open` began.
+    static func closes(_ open: Addresses.Signs, _ s: Addresses.Signs, _ i: Int) -> Bool { i < s.count && s[i] == open[0] && run(s, i) - i >= open.count }
+    /// Where the code in a line ends whose first mark is at `i`, with its last mark. It ends with as many marks as it began. `all`: nothing comes after `s`.
+    static func end(_ s: Addresses.Signs, _ i: Int, all: Bool = true) -> Int {
+        let from = run(s, i)
+        var e = from
+        while e < s.count, s[e] != 10, e - i < most {
+            if s[e] != 96 { e += 1; continue }
+            let to = run(s, e)
+            if to - e == from - i { return to == s.count && !all ? open : to }
+            e = to
+        }
+        return e >= s.count && s.count - i < most ? open : none
+    }
+}
+
 nonisolated enum Markdown {
     private static func match(_ p: String, _ s: String) -> Range<String.Index>? { s.range(of: p, options: .regularExpression) }
 
@@ -63,11 +97,11 @@ nonisolated enum Markdown {
             afterItem = false
             if let (t, next) = table(lines, i) { flush(); indents = []; out.append(t); i = next; continue }
             let bare = l.drop { $0.isWhitespace }
-            if bare.hasPrefix("```") {
+            if let open = CodeMarks.fence(l) {
                 flush(); i += 1
-                let lang = bare.dropFirst(3).split(separator: " ").first.map(String.init) ?? ""
+                let lang = bare.dropFirst(open.count).split(separator: " ").first.map(String.init) ?? ""
                 var code: [String] = []
-                while i < lines.count, !lines[i].drop(while: \.isWhitespace).hasPrefix("```") { code.append(lines[i]); i += 1 }
+                while i < lines.count, !CodeMarks.closes(open, Array(lines[i].drop(while: \.isWhitespace).utf16), 0) { code.append(lines[i]); i += 1 }
                 while code.last?.isEmpty == true { code.removeLast() }
                 out.append(.code(code.joined(separator: "\n"), lang: lang))
             } else if match(#"^#{1,6}\s+"#, l) != nil {
@@ -160,11 +194,24 @@ nonisolated enum Markdown {
     /// `[label](address "title")`. A label may hold one pair of brackets, but no link of its own.
     static let linkWords = #"\[([^\[\]]*(?:\[[^\[\]]*\](?!\()[^\[\]]*)*)\]\(\s*(<[^<>\n]*>|[^\s()<>]*(?:\([^\s()]*\)[^\s()]*)*)(?:\s+(?:"[^"]*"|'[^']*'))?\s*\)"#
     private static let link = try! NSRegularExpression(pattern: linkWords)
-    private static let bareLink = try! NSRegularExpression(pattern: #"https?://[^\s<>"]+"#)
     private static func anchored(_ r: NSRegularExpression, _ s: Substring) -> [String]? {
         let t = String(s)
         guard let m = r.firstMatch(in: t, options: .anchored, range: NSRange(t.startIndex..., in: t)) else { return nil }
         return (0..<m.numberOfRanges).map { Range(m.range(at: $0), in: t).map { String(t[$0]) } ?? "" }
+    }
+
+    /// The link that begins at `at`: its words, its address and where it ends.
+    static func linkAt(_ s: NSString, _ at: Int) -> (words: String, to: String, end: Int)? {
+        guard let m = link.firstMatch(in: s as String, options: .anchored, range: NSRange(location: at, length: s.length - at)) else { return nil }
+        let to = s.substring(with: m.range(at: 2))
+        return (s.substring(with: m.range(at: 1)), to.hasPrefix("<") ? String(to.dropFirst().dropLast()) : to, m.range.upperBound)
+    }
+    /// The web address that begins `s`, up to where a reader sees its end. `angle`: it stands between `<` and `>`.
+    private static func address(_ s: Substring, angle: Bool = false) -> String? {
+        let u = Array(s.prefix { !$0.isWhitespace }.utf16)
+        guard let from = Addresses.scheme(u, 0) else { return nil }
+        let e = angle ? Addresses.reach(u, from) : Addresses.end(u, from)
+        return e > from && (!angle || e < u.count && u[e] == 62) ? Addresses.words(u[..<e]) : nil
     }
 
     /// `f[i](x)` is code that somebody wrote without marks. An address has a scheme, a path or a place in it.
@@ -181,8 +228,14 @@ nonisolated enum Markdown {
         func flush() { if !plain.isEmpty { out.append(styled(plain)); plain = "" } }
         while i < s.endIndex {
             let c = s[i], rest = s[i...], next = s.index(after: i)
-            if c == "`", let e = s[next...].firstIndex(of: "`"), e > next {
-                flush(); out.append(styled(String(s[next..<e])) { $0.code = true }); i = s.index(after: e); continue
+            if c == "`" {
+                let u = Array(rest.utf16.prefix(CodeMarks.most + 100)), n = CodeMarks.run(u, 0), e = CodeMarks.end(u, 0)
+                if e > 0 {
+                    var t = Addresses.words(u[n..<(e - n)])
+                    if n > 1, t.count > 2, t.first == " ", t.last == " " { t = String(t.dropFirst().dropLast()) }
+                    flush(); out.append(styled(t) { $0.code = true }); i = s.utf16.index(i, offsetBy: e); continue
+                }
+                plain += String(repeating: "`", count: n); i = s.utf16.index(i, offsetBy: n); continue
             }
             if c == "*", rest.hasPrefix("**") {
                 let from = s.index(i, offsetBy: 2)
@@ -201,10 +254,11 @@ nonisolated enum Markdown {
                 }
                 if !opens, isAddress(m[2], after: i == s.startIndex ? nil : s[s.index(before: i)]) { flush(); out += spans(m[1], base, links: false); i = end; continue }
             }
-            if c == "h", links, base.url == nil, i == s.startIndex || !(s[s.index(before: i)].isLetter || s[s.index(before: i)].isNumber), let m = anchored(bareLink, rest) {
-                var u = m[0].range(of: "**").map { String(m[0][..<$0.lowerBound]) } ?? m[0]
-                while let l = u.last, ".,;:!?*'".contains(l) || (l == ")" && u.count { $0 == ")" } > u.count { $0 == "(" }) { u.removeLast() }
-                if u.count > 8 { flush(); out.append(styled(shown(u)) { $0.url = u }); i = s.index(i, offsetBy: u.count); continue }
+            if c == "<", links, base.url == nil, let u = address(s[next...], angle: true) {
+                flush(); out.append(styled(shown(u)) { $0.url = u }); i = s.utf16.index(i, offsetBy: u.utf16.count + 2); continue
+            }
+            if c == "h", links, base.url == nil, let u = address(rest) {
+                flush(); out.append(styled(shown(u)) { $0.url = u }); i = s.utf16.index(i, offsetBy: u.utf16.count); continue
             }
             plain.append(c); i = next
         }

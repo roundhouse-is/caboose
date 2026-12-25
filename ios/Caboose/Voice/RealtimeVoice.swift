@@ -73,7 +73,22 @@ import os
         let played = audio.playedMs
         _ = activeTalk.take(.played(ms: played))
         for case .turn(let t) in activeTalk.close() {
-            if let setup { chat.realtimeKeep(t, steps: steps, setup) }
+            keep(t)
+        }
+    }
+
+    /// The last of what goes into the chat. An answer waits there until its links are judged, so each turn comes after the one before it.
+    private var saving: Task<Void, Never>?
+    private func save(_ work: @escaping () async -> Void) {
+        let before = saving
+        saving = Task { await before?.value; await work() }
+    }
+    private func keep(_ t: RealtimeTalk.Turn) {
+        guard let setup else { return }
+        let steps = steps
+        save { [self] in
+            let e = await chat.realtimeKeep(t, steps: steps, setup)
+            if !t.key.isEmpty { asked[t.key] = e }
         }
     }
 
@@ -90,7 +105,9 @@ import os
         defer { sending.cancel(); audio.gate.close(); audio.close() }
         var reopened = false
         while true {
-            switch await session() {
+            let end = await session()
+            await saving?.value
+            switch end {
             case .ended: return .ended
             case .left(let line): return .fallback(line)
             case .refused(let f):
@@ -173,10 +190,10 @@ import os
             case .turn(let t):
                 answered = clock.now
                 endLog()
-                if let setup, let e = chat.realtimeKeep(t, steps: steps, setup), !t.key.isEmpty { asked[t.key] = e }
+                keep(t)
                 steps = []
             case .reheard(let key, let user):
-                if let e = asked[key] { chat.realtimeReheard(e, user) }
+                save { [self] in if let e = asked[key] { chat.realtimeReheard(e, user) } }
                 if talk?.heard.isEmpty != false { show.heard(user) }
             case .failed: break
             case .sound(let pcm): outbox?.yield(Realtime.append(pcm))
@@ -199,6 +216,7 @@ import os
     /// One after the other, as a turn of the loop runs them.
     private func run(_ calls: [RealtimeTalk.Call]) async {
         guard let setup else { return }
+        await saving?.value
         var results: [(id: String, output: String)] = []
         var done = steps
         for c in calls { results.append((c.id, await chat.realtimeRun(c, setup, &done, heard: talk?.heard ?? ""))) }

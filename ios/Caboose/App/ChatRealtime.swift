@@ -56,15 +56,18 @@ extension ChatModel {
     }
 
     /// Writes one turn of the session into the chat. The first one makes the chat, with the prompt the session was sent. Returns the
-    /// person's words, for words that are written down only after it.
-    @discardableResult func realtimeKeep(_ t: RealtimeTalk.Turn, steps: [Step], _ setup: RealtimeSetup) -> Entry? {
+    /// person's words, for words that are written down only after it. One turn at a time, see `RealtimeVoice.save`.
+    @discardableResult func realtimeKeep(_ t: RealtimeTalk.Turn, steps: [Step], _ setup: RealtimeSetup) async -> Entry? {
         if chat == nil { begin(t.user, system: setup.system) }
         let asked = Entry(order: 0, role: .user, text: t.user)
         let done = t.calls.filter { $0.output != nil }
         if !done.isEmpty { asked.kept = KeptTurn(rounds: [KeptRound("", done.map { KeptCall(id: $0.id, name: $0.name, arguments: $0.arguments, result: Kept.result($0.name, $0.output ?? "")) })]) }
         add(asked)
         if !t.assistant.isEmpty || !steps.isEmpty {
-            let e = Entry(order: 0, role: .assistant, text: t.assistant)
+            // It was only heard so far. Its links are judged like those of a written answer, before it is saved.
+            // What the chat model answered is judged already, by what its tools said.
+            let said = await AnswerLinks.of(t.assistant) { await self.foundLinks(now: steps, read: done.compactMap(\.output)) }
+            let e = Entry(order: 0, role: .assistant, text: said)
             e.steps = steps; e.model = setup.model; e.asked = setup.model
             add(e)
         }

@@ -196,6 +196,8 @@ nonisolated struct Arguments {
         guard let o = try? JSONSerialization.jsonObject(with: Data((t.isEmpty ? "{}" : t).utf8)) as? [String: Any] else { return nil }
         fields = o; json = JSON.parse(t) ?? .object([])
     }
+    /// Nil when it is not an object.
+    init?(json: JSON) { self.init(json.encoded) }
     func text(_ key: String) -> String {
         (fields[key] as? String ?? (fields[key] as? NSNumber)?.stringValue ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
     }

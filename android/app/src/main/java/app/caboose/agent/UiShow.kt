@@ -502,6 +502,8 @@ object UiShow {
         private var calls = 0
         var failures = 0; private set
         private var warned = false
+        /** The addresses that real sources gave in this chat. A card shows no button for another one. */
+        var found = FoundLinks.Known(emptyList())
         private val drawn = HashSet<Pair<List<String>, List<Series>>>()
         /** Whether a chart was drawn in this reply, and whether one was sent that could not be. */
         val charts get() = drawn.isNotEmpty()
@@ -516,9 +518,16 @@ object UiShow {
             return Out("error: not shown. Answer in text.", fallback = fallback.ifBlank { null })
         }
 
+        private fun sourced(c: Checked): Checked {
+            val card = (c as? Checked.Valid)?.card
+            val link = when (card) { is Note -> card.link; is Receipt -> card.link; else -> null }
+            if (link == null || found.pick(link.url) != null) return c
+            return Checked.Valid(if (card is Note) card.copy(link = null) else (card as Receipt).copy(link = null), NO_SOURCE)
+        }
+
         fun handle(raw: String, steps: List<ToolStep>): Out {
             val read = parseArgs(raw)
-            val c = (read as? Args.Ok)?.let { check(it.o, Trust.of(steps)) }
+            val c = (read as? Args.Ok)?.let { check(it.o, Trust.of(steps)) }?.let(::sourced)
             val chart = (c as? Checked.Valid)?.card as? Chart
             // The app may have drawn it already, from what a script printed.
             if (chart != null && chart.x to chart.series in drawn) return Out("shown")
@@ -538,6 +547,8 @@ object UiShow {
             }
         }
     }
+
+    private const val NO_SOURCE = "link.url: no search, page or message of this chat gave this address"
 
     /** The tool definition. The turn loop answers the call itself; [run] is never reached. */
     val def = ToolDef(NAME, LABEL, DESCRIPTION, schema, "read", "auto", "Built in", lean = lean) { _, _ -> "shown" }

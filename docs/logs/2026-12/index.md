@@ -150,3 +150,4 @@ Entries from December 2026.
 - [Folders are added at the computer](25-folders-are-added-at-the-computer.md)
 - [A computer can be reached through a tunnel](25-a-computer-in-a-tunnel.md)
 - [Invoices you sent, and receipts with all their fields](25-invoices-you-sent.md)
+- [Only addresses that somebody gave are links](25-only-real-links.md)

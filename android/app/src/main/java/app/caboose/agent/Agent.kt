@@ -427,6 +427,10 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
             recovered = false
             toolsDropped = false
             textNudged = false
+            docs.judge = { kind, text, had ->
+                val there: suspend () -> FoundLinks.Known = { FoundLinks.Known(known().all + FoundLinks.said(had, FoundLinks.From.PAGE)) }
+                if (kind == app.caboose.documents.DocKind.WEB) AnswerLinks.ofPage(text, there) else AnswerLinks.of(text, there)
+            }
             steps = found.steps.toMutableList()
             if (steps.isNotEmpty()) emit(AgentEvent.Steps(steps.toList()))
             cards = UiShow.Turn()
@@ -458,7 +462,21 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
 
         private fun tooled() = sendTools != null || protocol
 
-        private suspend fun say(t: String) { said.add(t).let { if (it.isNotEmpty()) emit(AgentEvent.Text(it)) } }
+        /** Every address of the answer passes here before anybody sees it. */
+        private val links = AnswerLinks { known() }
+        private var known: FoundLinks.Known? = null
+        private var before: FoundLinks.Before? = null
+        /** The skill the chat began with. */
+        private var skillText = ""
+        /** What this chat really has. It is looked up only when an address comes, and again after a round of calls: what they said is in no word that the model wrote before. */
+        private suspend fun known(): FoundLinks.Known = known ?: (before ?: FoundLinks.before(db, conversationId, prefs.value.instructions).also { before = it }).with(steps, log.now, folders.words + skillText + log.beside).also { known = it }
+        private suspend fun put(t: String) { said.add(t).let { if (it.isNotEmpty()) emit(AgentEvent.Text(it)) } }
+        /** Words that are there as a whole. */
+        private suspend fun say(t: String) = put(AnswerLinks.of(t) { known() })
+        /** Words that the model is writing. [settle]: these were the last of the round. */
+        private suspend fun write(t: String) = put(links.add(t))
+        private suspend fun settle() = put(links.end())
+        private suspend fun unsay() { links.drop(); emit(AgentEvent.Unsay(said.unsay())) }
 
         /** One call of a tool, asked for first where that is set. */
         private suspend fun use(def: ToolDef, c: ToolCall, at: ToolStep): Used {
@@ -471,7 +489,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                 try { Result.success(CalendarAdd.pin(ctx, def.name, app.caboose.mail.MailHub.pin(ctx, def.name, g), attended && interactive)) }
                 catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { Result.failure(e) }
             }
-            val args0 = settled?.getOrNull()
+            val args0 = settled?.getOrNull()?.let { LinkFields.plain(def.name, it) { known() } }
             val bad = when {
                 settled == null -> "the arguments were not valid JSON."
                 args0 != null -> ToolArgs.error(def, given!!)
@@ -544,7 +562,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                     result = try {
                         if (download) { steps[steps.lastIndex] = step.copy(result = PyOffer.NOTE); emit(AgentEvent.Steps(steps.toList())); Builtins.python(ctx).install() }
                         val env = registry.env(if (elsewhere) usual.chatModel else useModel, { change -> steps[steps.lastIndex] = change(steps.last()); emit(AgentEvent.Steps(steps.toList())) }, ledger, offered, attended = attended, window = ctxWindow, plans = Research.plans(action, passing), carries = kit.names, call = step.id, voice = action == Action.Live, userText = userTexts.lastOrNull().orEmpty(), before = steps.dropLast(1), beforeCalls = log.now) { emit(it) }
-                        val r = Research.waits(steps, def.name) ?: def.run(args, env)
+                        val r = (Research.waits(steps, def.name) ?: def.run(args, env)).let { if (args0 === settled?.getOrNull() || it.startsWith("Error:")) it else it + LinkFields.NOTE }
                         step = steps.last().copy(status = if (r.startsWith("Error:")) "failed" else "done", result = StepText.mail(def.label, WebText.plain(r)).take(400), keep = StepText.mail(def.label, WebText.plain(KeepRules.result(def.name, r))).take(400), undo = env.undo)
                         if (def.name == "memory_save") emit(AgentEvent.Remembered(args["text"]?.jsonPrimitive?.contentOrNull.orEmpty()))
                         r
@@ -614,7 +632,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
             // In words, a block that cannot be read is a failure too.
             val w = if (protocol) ToolProtocol.calls(raw) else TextCalls.parse(raw)
             if (w != null && (w.isEmpty() || w.any { it.name == UiShow.NAME })) return false
-            emit(AgentEvent.Unsay(said.unsay()))
+            unsay()
             val pool = if (tooled()) usable else emptyList()
             val meant = w.orEmpty().map { c -> TextCalls.resolve(c, pool) { q, st -> TextCalls.ask(usual, Decide.model(usual), q, st) } }
             if (w != null && pool.isNotEmpty() && meant.none { it == null }) {
@@ -640,17 +658,18 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                 Quiet.watched(emit) { HomeStart.reading(home, msgs, { emit(AgentEvent.Working(it)) }, line = first::line) { heard -> ReadSpeed.timed(ctx, s.url, useModel) { clock -> strict.send(sendTools, { ev ->
                     heard(); clock(ev)
                     // Only now: until the server answers, this turn may go back to the queue and start again.
-                    starting?.let { s -> starting = null; steps += s.step; emit(AgentEvent.Steps(steps.toList())); SkillRuntime.started(ctx, conversationId, s, skillSes, skillBudget) }
+                    starting?.let { s -> starting = null; skillText = s.text; steps += s.step; emit(AgentEvent.Steps(steps.toList())); SkillRuntime.started(ctx, conversationId, s, skillSes, skillBudget) }
                     when (ev) {
-                        is ChatEvent.Delta -> { text.append(ev.text); if (!first.holds(ev.text)) say(ev.text) }
+                        is ChatEvent.Delta -> { text.append(ev.text); if (!first.holds(ev.text)) write(ev.text) }
                         is ChatEvent.Calls -> calls = ev.calls
                         is ChatEvent.Writing -> docs.take(ev, emit)
                         is ChatEvent.Done -> { served = ev.model ?: served; finish = ev.finish }
-                        ChatEvent.Unsaid -> { if (!first.owed) emit(AgentEvent.Unsay(said.unsay())); text.setLength(0) }
+                        ChatEvent.Unsaid -> { if (!first.owed) unsay(); text.setLength(0) }
                         is ChatEvent.Reasoning -> if (ev.echo) thought.append(ev.text)
                         is ChatEvent.Usage -> if (firstUsage == null) firstUsage = ev
                     }
                 }) { t, on -> if (firstUsage == null) firstEst = ToolRoom.counted(msgs, t); rh.chat(useModel, JsonArray(msgs), t, route.at, pick.intent, budget.maxOut, onEvent = on) } } } }
+                settle()
                 registry.sent(conversationId)
                 SelfHelpFaults.clear(ctx, "server", s.of(ModelJob.Chat).id)
                 if (plainFor != 0) { PlainHistory.mark(s.url, useModel, plainFor); plainFor = 0 }
@@ -667,6 +686,8 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
         }
 
         private suspend fun runCalls(between: String) {
+            // The model reads its own words again as the chat has them, now and in every later turn.
+            if (wrote == null && text.isNotEmpty()) text = StringBuilder(AnswerLinks.of(text.toString()) { known() })
             val raw = calls; calls = calls.map(DocWrite::sent)
             msgs += if (protocol) ToolProtocol.callsMessage(wrote, calls, thought.toString()) else callMessage(text.toString(), calls, thought.toString())
             val results = mutableListOf<String>()
@@ -692,10 +713,11 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                     result = "Error: that tool is not available."
                 } else if (def.name == UiShow.NAME) {
                     // Answered here, not by run(): the card needs this turn's finished steps to decide its lamp.
+                    if ("http" in c.args) cards.found = known()
                     val o = cards.handle(c.args, steps.dropLast(1))
                     result = o.result
                     step = step.copy(status = "done", result = o.result)
-                    if (o.stored != null || o.fallback != null) emit(AgentEvent.Card(o.stored, o.fallback))
+                    if (o.stored != null || o.fallback != null) emit(AgentEvent.Card(o.stored, o.fallback?.let { t -> AnswerLinks.of(t) { known() } }))
                 } else if (def.name == DocWrite.NAME) {
                     // Answered here too: all calls of one answer are one version, and the second fault puts the text in the chat.
                     val (s, r) = docs.run(i, raw[i], step, emit)
@@ -730,6 +752,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                 if (!protocol) msgs += resultMessage(c.id, shown)
                 results += shown; log.round(text.toString(), calls, results, thought.toString(), aside = between.isNotEmpty())?.let { emit(AgentEvent.Kept(it)) }
             }
+            known = null
             if (protocol) msgs += ToolProtocol.resultsMessage(calls.map { it.name }, results)
             if (sendTools != null) sendTools = kit.next() else if (protocol) kit.next()
         }
@@ -746,7 +769,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
         private suspend fun tryAgain(): Boolean {
             if (!tooled() || touched || steps.any { it.decision == "once" } || !again()) return false
             asked = Asked(text.toString(), served, finish)
-            emit(AgentEvent.Unsay(said.unsay()))
+            unsay()
             msgs += buildJsonObject { put("role", "assistant"); put("content", text.toString()) }
             msgs += buildJsonObject { put("role", "user"); put("content", RunCheck.AGAIN) }
             return true
@@ -756,7 +779,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
         private suspend fun backToFirst(): Boolean {
             val a = asked ?: return false
             if (touched) return false
-            emit(AgentEvent.Unsay(said.unsay()))
+            unsay()
             said.round(); say(a.text)
             text = StringBuilder(a.text); thought = StringBuilder(); served = a.served; finish = a.finish
             asks = true; answered = true
@@ -770,8 +793,8 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                 calls = emptyList()
                 // What the model wrote when its calls came in words.
                 wrote = null
-                said.round(); docs.round()
-                val sent = try { sendRound() } catch (e: java.io.IOException) { if (backToFirst()) break else throw e }
+                said.round(); docs.round(); links.drop()
+                val sent = try { sendRound() } catch (e: java.io.IOException) { if (backToFirst()) break; put(links.broken()); throw e }
                 if (!sent) { round--; continue }
                 // A call in words comes before the call the app would make in its place.
                 if (protocol && written()) continue
@@ -779,7 +802,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                 PageSwap.afterRound(first, calls, text, userTexts, if (elsewhere) usual else s, session, tooled()) { say(it) }.let { text = it.first; calls = it.second }
                 if (!protocol && written()) continue
                 if (calls.isEmpty()) {
-                    if (tooled() && net.again(text.toString(), steps, usual, msgs) { emit(AgentEvent.Unsay(said.unsay())) }) { maxRounds = maxOf(maxRounds, round + 2); continue }
+                    if (tooled() && net.again(text.toString(), steps, usual, msgs) { unsay() }) { maxRounds = maxOf(maxRounds, round + 2); continue }
                     if (asksOnly() && tryAgain()) { maxRounds = maxOf(maxRounds, round + 2); continue }
                     if (!said.any && steps.isEmpty()) { if (backToFirst()) break else throw RhException(Fault.empty(finish)) }
                     // A card or a picture answers on its own. Other steps with no words after them still need some.
@@ -795,6 +818,17 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
             }
         }
 
+        /** What a tool said is cut from a long chat, but its steps stay. So a link of the answer stays with the last of them, with who gave it. */
+        private suspend fun keepLinks() {
+            val at = steps.indexOfLast { it.status == "done" && it.name !in Builtins.shown }
+            if (at < 0 || links.kept.isEmpty()) return
+            val there = FoundLinks.Known(FoundLinks.of(steps, emptyList(), userTexts, emptyList()))
+            val more = links.kept.filter { there.pick(it.url) == null }
+            if (more.isEmpty()) return
+            steps[at] = steps[at].let { it.copy(finds = it.finds + more) }
+            emit(AgentEvent.Steps(steps.toList()))
+        }
+
         private suspend fun finishTurn() {
             val tools = strict.block(sendTools)
             val hasSendTools = sendTools != null
@@ -805,8 +839,8 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
             if (!answered) {
                 said.round()
                 suspend fun closing(at: String) = Closing.run(rh, useModel, msgs, tools, at, pick.intent, budget.maxOut, steps) { ev ->
-                    if (ev is ChatEvent.Delta) { val d = said.add(ev.text); if (d.isNotEmpty()) emit(AgentEvent.Text(d)) }
-                    else if (ev is ChatEvent.Unsaid) emit(AgentEvent.Unsay(said.unsay()))
+                    if (ev is ChatEvent.Delta) write(ev.text)
+                    else if (ev is ChatEvent.Unsaid) unsay()
                     else if (ev is ChatEvent.Done) { served = ev.model ?: served; finish = ev.finish }
                 }
                 val spoke = try {
@@ -814,9 +848,12 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                         if (route.tried) throw e
                         closing(route.base + ".retry")
                     }
-                } catch (e: java.io.IOException) { if (asked == null || touched) throw e else false }
+                } catch (e: java.io.IOException) { if (asked == null || touched) { put(links.broken()); throw e } else false }
+                settle()
                 if (spoke || !backToFirst()) asksOnly()
             }
+            keepLinks()
+            if ("http" in said.text) cards.found = known()
             net.close(said.text.toString(), steps, usual, log.takeIf { hasSendTools }, SkillGuard.pending(skillNamedBefore, skillOk).let { if (it.isEmpty()) "" else SkillGuard.correction(it) }, { docs.spill(emit) }, emit)
             firstUsage?.let { u -> firstEst?.takeIf { it > 0 && u.prompt > 0 }?.let { ToolRoom.record(ctx, s.url, useModel, u.prompt, it) } }
             if (!temporary) firstUsage?.let { Telemetry.last.value = TurnStats(served ?: useModel, it.prompt, it.cached, it.completion, toolCount, budget.tier, System.currentTimeMillis(), if (kitAdded) SensorPlan.MODEL else sensedBy, budget.ctx) }
@@ -876,7 +913,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
         fun no(s: ToolStep) = s to (if (s.status == "denied") Answer.No.told else "Error: ${s.result}")
         val given = runCatching { Json.parseToJsonElement(step.args.ifBlank { "{}" }).jsonObject }.getOrNull() ?: return no(step.copy(status = "failed", result = "Bad arguments."))
         ToolArgs.error(def, given)?.let { return no(step.copy(status = "failed", result = it)) }
-        var args = runCatching { CalendarAdd.pin(ctx, def.name, app.caboose.mail.MailHub.pin(ctx, def.name, given), attended = true) }.getOrElse { if (it is kotlinx.coroutines.CancellationException) throw it; return no(step.copy(status = "failed", result = "${it.message}")) }
+        var args = runCatching { LinkFields.plain(def.name, CalendarAdd.pin(ctx, def.name, app.caboose.mail.MailHub.pin(ctx, def.name, given), attended = true)) { FoundLinks.inChat(db, chat, prefs.value.instructions) } }.getOrElse { if (it is kotlinx.coroutines.CancellationException) throw it; return no(step.copy(status = "failed", result = "${it.message}")) }
         var decision = ""
         val doubt = CalendarAdd.mustAsk(def.name, args)
         val selfGate = if (def.name == SelfHelp.CHANGE_NAME) {

@@ -14,6 +14,9 @@ import app.caboose.data.Message
 import app.caboose.data.Prefs
 import app.caboose.data.SavedSteps
 import app.caboose.data.Settings
+import app.caboose.notforme.NotForMe
+import app.caboose.notforme.NotForMeTool
+import app.caboose.notforme.NotSuggestedStore
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.*
 import org.junit.After
@@ -62,6 +65,18 @@ class ShopToolLinksTest {
 
     @Test fun nothingFoundMeansNoLink() = runBlocking {
         val (said, shown) = run(ideas(alma), of = "another-chat"); assertEquals("", (shown.single() as AgentEvent.ShopIdeas).note.ideas.single().link); assertTrue(said, "1 link was left out" in said)
+    }
+
+    @Test fun aMadeUpListingIsNotRead() = runBlocking {
+        val said = run(buildJsonObject { put("action", "check"); put("link", "https://teehaus-nord.example/none") }).first; assertTrue(said, said.startsWith("Nothing was checked"))
+    }
+
+    @Test fun aPlaceKeepsOnlyASiteThatTheChatKnows() = runBlocking {
+        for ((site, kept) in listOf("www.teehaus-nord.example" to "teehaus-nord.example", "https://guess.example/" to "")) {
+            NotForMeTool.run(buildJsonObject { put("name", "Shop $site"); put("site", site) }, ToolRegistry(app).env(chat = chat) {})
+            val p = NotSuggestedStore.list(app).first { it.name == "Shop $site" }
+            assertEquals(kept, NotForMe.host(p.host)); NotSuggestedStore.remove(app, p)
+        }
     }
 
     @Test fun aWatchOnAMadeUpPageGoesByTheName() = runBlocking {

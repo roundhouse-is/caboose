@@ -27,10 +27,14 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 object SetUpTool {
     val def = ToolDef(SetUpLink.NAME, SetUpLink.LABEL, SetUpLink.DESCRIPTION, obj("url" to SetUpLink.URL, "services" to SetUpLink.SERVICES, required = listOf("url")), "read", "auto", "Built in") { a, env ->
         fun s(k: String) = (a[k] as? JsonPrimitive)?.contentOrNull.orEmpty().trim()
-        val offer = Steps(AndroidPhone(env.ctx)).run(s("url"), s("services"))
+        val known = app.caboose.agent.FoundLinks.inChat(env)
+        if (app.caboose.shop.ShopLinks.given(s("url"), known) == null) return@ToolDef NO_SOURCE
+        val offer = Steps(AndroidPhone(env.ctx)).run(s("url"), s("services")) { app.caboose.shop.ShopLinks.given(it, known) != null }
         offer.offer?.let { o -> env.step { it.copy(setup = o) } }
         offer.text
     }
+
+    private const val NO_SOURCE = "Error: nothing was set up. No search, page or message of this chat gave this address. Ask the user for the link of the page."
 
     /** What the steps need of the phone, so their order can be checked without one. */
     interface Phone {
@@ -49,14 +53,16 @@ object SetUpTool {
     class Outcome(val text: String, val offer: SetupOffer? = null)
 
     class Steps(private val phone: Phone) {
-        suspend fun run(url: String, passed: String): Outcome {
+        /** [known]: whether a real source gave an address. One that stands on the page is given by it. */
+        suspend fun run(url: String, passed: String, known: (String) -> Boolean = { false }): Outcome {
             if (url.toHttpUrlOrNull() == null) return Outcome("Error: give the full address of the page, with https://.")
             val text = try { phone.page(url) } catch (e: CancellationException) { throw e } catch (e: Exception) { return Outcome("Error: the page could not be read. ${e.message.orEmpty()}".trim()) }
             val already = mutableListOf<String>()
             val skill = skill(url, text)?.let { k -> if (k.name in phone.skills()) { already += k.name; null } else k }
             val added = phone.added().mapKeys { same(it.key) }
-            val given = passed.split(Regex("[\\s,]+")).filter { it.toHttpUrlOrNull() != null }
-            val links = SetUpLink.links(url, text).filter { l -> given.none { same(it) == same(l) } }
+            val here = SetUpLink.links(url, text)
+            val given = passed.split(Regex("[\\s,]+")).filter { p -> p.toHttpUrlOrNull() != null && (p in text || here.any { same(it) == same(p) } || known(p)) }
+            val links = here.filter { l -> given.none { same(it) == same(l) } }
             val order = (given + phone.services(text, links)).distinctBy(::same)
             var service: SetupService? = null; var newer: String? = null
             for (u in order.filter { added[same(it)] != null }) added[same(u)]?.let { if (it !in already) already += it }

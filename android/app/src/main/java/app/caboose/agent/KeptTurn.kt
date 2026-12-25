@@ -156,7 +156,40 @@ object KeepRules {
     /** In a call, where a code is as secret as a password. */
     private val asked = Regex("(?i)(?:$FIELD|token|code|(?:verification|security|login|one[ _-]?time|auth|sms)[ _-]?code)")
     private val link = Regex("https?://[^\\s<>\"')\\]]+")
-    private val signIn = Regex("(?i)(sign|log)[ _-]?in|verify|confirm|reset|magic|token|otp|auth")
+    /** Whole words, also written together as in `resetPassword` and `verifyemail`. Not a part of another one: `hotpot` and `authors` say nothing about a sign-in. */
+    private val signIn = "sign[ _-]?in|log[ _-]?in|sign[ _-]?on|log[ _-]?on|verify|verified|verification|confirm|confirmation|reset|magic|token|otp|o?auth|authenticate|authentication|authenticator|authori[sz]e|authori[sz]ation".let { key ->
+        val with = "password|passwort|passcode|pass|pwd|pw|e?mail|account|user|client|access|refresh|session|id|csrf|xsrf|jwt|sso|saml|oidc|open|link|code|url|page|form|my|your|new|api|web|callback|request|one|time|first|with|by|to|do|re|pre|auto|google|apple|microsoft|facebook"
+        Regex("(?i)(?<![a-z])(?:(?:$with)[ _-]?)*(?:$key)(?:[ _-]?(?:$with|$key))*s?(?![a-z])")
+    }
+    private val inner = Regex("(?<=[a-z0-9])(?=[A-Z])|%[0-9A-Fa-f]{2}")
+    /** The same words as a part of any other, as in `authkey` or `confirmregistration`. They say something only beside a value that no person wrote. */
+    private val signInPart = Regex("(?i)(sign|log)[ _-]?in|verify|confirm|reset|magic|token|otp|auth")
+    private fun signsIn(url: String) = signIn.containsMatchIn(inner.replace(url, "-")) || signInPart.containsMatchIn(url) && holdsSecret(url)
+
+    private val code = Regex("%[0-9A-Fa-f]{2}")
+    private val signs = Regex("[^A-Za-z0-9]+")
+    /** No word sounds like that, apart from a few very long ones. */
+    private val noSound = Regex("(?i)[b-df-hj-np-tv-xz]{5}")
+    private val piece = Regex("[A-Za-z]+|[0-9]+")
+    private val hump = Regex("[A-Z]?[a-z]+|[A-Z]+")
+    /** A value with so many signs outside of words was made by a machine. The number of an article or of a post has fewer. */
+    private const val RANDOM = 15
+    /** Whether a part of the path or a value in [url] looks random. A readable one such as `a-long-list-of-recipes` does not. */
+    private fun holdsSecret(url: String) = url.substringAfter("://").split('/', '?', '&', '=', '#').drop(1).any { v ->
+        val l = code.replace(v, "-").split(signs).filter { it.isNotEmpty() }; val all = l.sumOf { it.length }; val odd = l.filterNot(::isWord).sumOf { it.length }
+        // One with dashes in it can have a part that looks like a word by chance.
+        odd >= RANDOM || all >= RANDOM && odd * 5 >= all * 4
+    }
+    /** Letters with the shape of words, such as `iPhone`, with a number before or after them, or a number that is not long. */
+    private fun isWord(s: String): Boolean {
+        val l = piece.findAll(s).map { it.value }.toList(); val letters = l.filter { it[0] > '9' }
+        if (letters.isEmpty()) return s.length < RANDOM
+        if (l.size > 2 || letters.size > 1 || letters[0].length >= RANDOM && noSound.containsMatchIn(letters[0])) return false
+        val h = hump.findAll(letters[0]).map { it.value.lowercase() }.toList()
+        return h.size == 1 || letters[0].length >= 4 * h.size && h.count { w -> w.none { it in "aeiouy" } } < 2
+    }
+    /** Whether an address may stay with a chat, by the rules of [result] for text from other people. */
+    fun mayStay(url: String): Boolean = blank(url) == url
 
     fun result(name: String, result: String): String = when {
         name in never -> GONE
@@ -169,8 +202,9 @@ object KeepRules {
     private val lines = mapOf("location_read" to "Position read. Not kept.", "trip_follow" to "The details of the trip are not kept.", "screen" to "Screen read. Not kept.",
         "device_info" to "Battery and network read. Not kept.", "email_verification_code" to "Looked for a code. Not kept.")
 
-    /** [s] as it goes into the chat and into a backup. An error is kept in its first line, which is the app's own: what the screen showed can follow it. */
-    fun saved(s: ToolStep): ToolStep {
+    /** [all] of a step as it goes into the chat and into a backup. An error is kept in its first line, which is the app's own: what the screen showed can follow it. */
+    fun saved(all: ToolStep): ToolStep {
+        val s = if (all.finds.all { mayStay(it.url) }) all else all.copy(finds = all.finds.filter { mayStay(it.url) })
         val tool = tool(s.name); val line = lines[tool]; val args = args(tool, s.args)
         val cleanRead = s.readPage?.let { rp -> rp.copy(title = keys(rp.title), excerpt = keys(rp.excerpt), reason = keys(rp.reason)) }
         if (s.parts.isNotEmpty()) return s.copy(args = args, result = "", keep = null, readPage = cleanRead, parts = s.parts.map { it.copy(name = blank(it.name), said = blank(it.said).take(400)) })
@@ -217,7 +251,7 @@ object KeepRules {
 
     /** Doing it twice gives the same: steps of an earlier version are gone over again when a backup is made or put back. */
     private fun blank(s: String): String {
-        val text = link.replace(keys(s)) { m -> if (signIn.containsMatchIn(m.value) && "/[not" !in m.value) m.value.split('/').take(3).joinToString("/") + "/$HIDDEN" else m.value }
+        val text = link.replace(keys(s)) { m -> if (signsIn(m.value) && "/[not" !in m.value) m.value.split('/').take(3).joinToString("/") + "/$HIDDEN" else m.value }
         return Codes.candidates(text).sortedByDescending { it.length }.fold(named.replace(field.replace(text) { it.groupValues[1] + HIDDEN }) { it.groupValues[1] + HIDDEN }) { t, c -> t.replace(Regex("(?<![A-Za-z0-9])" + Regex.escape(c) + "(?![A-Za-z0-9])"), HIDDEN) }
     }
 }

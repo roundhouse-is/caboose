@@ -39,6 +39,8 @@ internal class LiveRealtime(private val vm: LiveVm, private val ctx: Context, pr
     private val dao get() = db.dao()
     /** What the tools of the turn that is answered now did. */
     private val turnSteps = mutableListOf<ToolStep>()
+    /** What the chat model answered in this turn. */
+    private val answers = mutableListOf<String>()
     private var plan: RtPlan? = null
     /** Why the last answer did not come, as the screen says it now. */
     private var lost = ""
@@ -116,6 +118,7 @@ internal class LiveRealtime(private val vm: LiveVm, private val ctx: Context, pr
         vm.phase.value = LivePhase.Thinking
         val before = turnSteps.toList()
         return try {
+            // Its links are judged already, by what its tools said.
             setup.ask(p, id, question, inChat) { ev ->
                 when (ev) {
                     is AgentEvent.Steps -> { turnSteps.clear(); turnSteps += before + ev.steps; vm.steps.value = turnSteps.toList(); vm.gate.update { g -> g?.takeUnless { it.decide.isCompleted } } }
@@ -125,7 +128,7 @@ internal class LiveRealtime(private val vm: LiveVm, private val ctx: Context, pr
                     is AgentEvent.Image, is AgentEvent.Clip, is AgentEvent.Remembered, is AgentEvent.Events, is AgentEvent.Bill, is AgentEvent.Letter, is AgentEvent.Offer, is AgentEvent.SelfHelp -> MadeRows.row(ev, id, System.currentTimeMillis())?.let { dao.insert(it) }
                     else -> {}
                 }
-            }
+            }.also { answers += it }
         } catch (e: CancellationException) { throw e } catch (e: Exception) { "Error: the chat model did not answer. ${e.told("")}".trim() }
         finally { vm.gate.value = null }
     }
@@ -136,12 +139,13 @@ internal class LiveRealtime(private val vm: LiveVm, private val ctx: Context, pr
         val row = dao.insert(Message(conversationId = id, role = "user", content = t.user, createdAt = now))
         if (t.key.isNotEmpty()) userRows[t.key] = row
         if (t.assistant.isNotBlank()) {
-            val answerId = dao.insert(Message(conversationId = id, role = "assistant", content = t.assistant, createdAt = now, toolJson = SavedSteps.encode(turnSteps.toList())))
+            val said = AnswerLinks.of(t.assistant) { FoundLinks.inChat(db, id, vm.prefs.value.instructions, turnSteps.toList(), read = answers.toList()) }
+            val answerId = dao.insert(Message(conversationId = id, role = "assistant", content = said, createdAt = now, toolJson = SavedSteps.encode(turnSteps.toList())))
             if (!temporary) vm.seenAnswer(id, answerId)
         }
         dao.conversation(id)?.let { dao.upsert(it.copy(updatedAt = now)) }
         vm.savedTurns++
-        turnSteps.clear()
+        turnSteps.clear(); answers.clear()
     }
 
     private suspend fun rewrite(key: String, user: String) {

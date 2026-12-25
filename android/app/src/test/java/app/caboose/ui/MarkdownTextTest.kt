@@ -71,6 +71,16 @@ class MarkdownTextTest {
             parseInline(s, own = "notes://").fold(mutableListOf<Pair<String, String?>>()) { l, r -> if (l.lastOrNull()?.second == r.url && l.isNotEmpty()) l[l.lastIndex] = l.last().first + r.text to r.url else l += r.text to r.url; l })
     }
 
+    @Test fun otherMarksOfCodeAndAnAddressBetweenAngles() {
+        assertEquals(listOf(Block.Code("```\nhttps://a.example", "md"), Block.Para("after")), parseBlocks("~~~md\n```\nhttps://a.example\n~~~\nafter"))
+        assertEquals(listOf(Run("a "), Run("b ` c", code = true), Run(" d")), parseInline("a `` b ` c `` d"))
+        assertEquals(listOf(Run("a.example/x|y", url = "https://a.example/x|y"), Run(" and "), Run("b.example/a's", url = "https://b.example/a's")), parseInline("<https://a.example/x|y> and https://b.example/a's"))
+        // A line inside an address, as in chats from before links were checked. Between cells it is no part of one.
+        assertEquals(listOf(Run("a.example/css?family=a|b", url = "https://a.example/css?family=a|b"), Run(" now")), parseInline("https://a.example/css?family=a|b now"))
+        assertEquals(listOf("https://a.example/1", "https://a.example/2"), parseInline("https://a.example/1| https://a.example/2|").mapNotNull { it.url })
+        assertEquals(listOf(listOf("https://a.example/1", "2")), (parseBlocks("|A|B|\n|---|---|\n|https://a.example/1|2|").single() as Block.Table).rows)
+    }
+
     @Test fun codeAndUnfinishedMarksStayAsTheyAre() {
         assertEquals(listOf(Run("a "), Run("**b** https://a.example", code = true)), parseInline("a `**b** https://a.example`"))
         assertEquals(listOf(Run("2 * 3 ** 4 [x](https://a")), parseInline("2 * 3 ** 4 [x](https://a").let { r -> listOf(Run(r.joinToString("") { it.url?.let { u -> u } ?: it.text })) })

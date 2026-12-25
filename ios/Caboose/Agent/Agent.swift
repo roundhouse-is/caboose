@@ -92,6 +92,8 @@ struct Agent {
     var documents: DocTurn?
     /// The front of a chat that did not fit, after its older part was summed up, or nil when that cannot be done.
     var shorter: (ServerError) async -> [JSON]? = { _ in nil }
+    /// The addresses that real sources gave in this chat, with these steps and calls of the turn that runs.
+    var found: @MainActor @Sendable ([Step], [KeptCall]) async -> FoundLinks.Known = { FoundLinks.Known(FoundLinks.of($0, $1, person: [], papers: [])) }
     let context: (@escaping @MainActor (UUID) -> Void) -> ToolContext
     /// Read at every call, because an answer to an earlier approval can change it.
     let level: (Tool) -> Permission
@@ -119,6 +121,14 @@ struct Agent {
         var net = CardNet(on: tools.contains { $0.name == Cards.name }, question: question)
         // `touched`: a tool ran that may have changed, sent, paid or shown something. `asked`: the first answer of a run that tries once more.
         var asks = false, touched = false, asked: (text: String, served: String?, finish: String?)?
+        // Every address of the answer is judged before anybody sees it.
+        let turn = TurnLinks(found), links = AnswerLinks { await turn.now() }
+        documents?.judge = { kind, text, had in
+            func there() async -> FoundLinks.Known { FoundLinks.Known(await turn.now().all + FoundLinks.said(had, .page)) }
+            return kind == .web ? await AnswerLinks.ofPage(text, there) : await AnswerLinks.of(text, there)
+        }
+        func judged(_ t: String) async -> String { await AnswerLinks.of(t) { await turn.now() } }
+        func unsay() { links.drop(); emit(.unsay(said.unsay())) }
         /// Whether the answer of a scheduled run leaves its task undone. A run that was told no, or that made something to look at, keeps its own end.
         func asksOnly() async throws -> Bool {
             guard scheduled != nil, !said.text.isBlank, !steps.contains(where: { $0.state == .skipped || RunCheck.shows($0) }) else { return false }
@@ -127,10 +137,11 @@ struct Agent {
             return RunCheck.asks(scored)
         }
         /// The second try failed or said nothing, and did nothing: the first answer stands again, with its question. False when there is none to go back to.
-        func backToFirst() -> Bool {
+        func backToFirst() async -> Bool {
             guard let a = asked, !touched else { return false }
-            emit(.unsay(said.unsay()))
-            said.round(); say(a.text, &said, emit)
+            unsay()
+            let words = await judged(a.text)
+            said.round(); say(words, &said, emit)
             served = a.served; finish = a.finish; asks = true; answered = true
             return true
         }
@@ -139,7 +150,7 @@ struct Agent {
             var text = "", held = "", calls: [ToolCall] = [], thought = ""
             // What the model wrote when its calls came in words.
             var penned: String?
-            said.round(); documents?.next()
+            said.round(); links.drop(); documents?.next()
             let strictly = strict && !spec.isEmpty
             let ask = ChatRequest(model: model, messages: messages, tools: strictly ? StrictTools.of(spec) : spec, session: routing, maxOut: budget.maxOut)
             if !counted { est = ToolRoom.counted(ask.messages, ask.tools) }
@@ -150,9 +161,9 @@ struct Agent {
                     switch e {
                     case .text(let t):
                         text += t
-                        if await first?.holds(t) == true { held += t } else { say(t, &said, emit) }
+                        if await first?.holds(t) == true { held += t } else { say(await links.add(t), &said, emit) }
                     case .unsaid:
-                        emit(.unsay(said.unsay()))
+                        unsay()
                         text = ""; held = ""
                     case .calls(let c): calls = strictly ? c.map(StrictTools.unnull) : c
                     case .writing(let i, let more): if let d = documents?.write(i, more) { emit(.document(d)) }
@@ -161,10 +172,11 @@ struct Agent {
                     case .reasoning(let t, let echo): if echo { thought += t }
                     }
                 }
+                say(await links.end(), &said, emit)
                 try Task.checkCancellation()
                 if strictly, !strictTold { strictTold = true; emit(.strict(true)) }
             } catch where asked != nil && !touched && !Task.isCancelled && !(error is CancellationError) && (sameSignTried || !(error is SameSignFault)) {
-                guard backToFirst() else { throw error }
+                guard await backToFirst() else { throw error }
                 break
             } catch let e as SameSignFault {
                 if sameSignTried { throw e }
@@ -200,6 +212,9 @@ struct Agent {
                     messages[0] = Prompt.message(.system, system + "\n\n" + words)
                 }
                 continue
+            } catch {
+                if !Task.isCancelled { say(links.broken(), &said, emit) }
+                throw error
             }
             /// A call written as text is never the answer: it runs where it names a tool of the turn, else the model is told once. True when it was told.
             func written() async throws -> Bool {
@@ -207,7 +222,7 @@ struct Agent {
                 // In words, a block that cannot be read is a failure too.
                 let read = inWords ? ToolProtocol.calls(text) : TextCalls.parse(text), found = read ?? []
                 if read != nil, found.isEmpty || found.contains(where: { $0.name == Cards.name }) { return false }
-                emit(.unsay(said.unsay()))
+                unsay()
                 let pool = spec.isEmpty && !inWords ? [] : tools
                 var meant: [Tool] = []
                 for w in found { if let t = await TextCalls.resolve(w, pool, decide) { meant.append(t) } }
@@ -241,14 +256,14 @@ struct Agent {
                     let arguments = await first.arguments(wish).encoded
                     calls = [ToolCall(id: "\(wish.rawValue)_\(round)", name: wish.tool, arguments: arguments, guardTool: same?.name)]
                     try Task.checkCancellation()
-                } else if !held.isEmpty { say(held, &said, emit) }
+                } else if !held.isEmpty { say(await judged(held), &said, emit) }
             }
             if !calls.isEmpty, !spec.isEmpty, !called { called = true; emit(.tools(true)) }
             if !inWords, try await written() { continue }
             if penned != nil { emit(.inWords(true)) }
             if calls.isEmpty {
                 if !spec.isEmpty || inWords, let more = await net.again(text, inDocument: wrote(steps), decide) {
-                    emit(.unsay(said.unsay()))
+                    unsay()
                     messages.append(Prompt.message(.user, more)); rounds = max(rounds, round + 2)
                     continue
                 }
@@ -256,12 +271,12 @@ struct Agent {
                 // Once, and not when the run did something: a task must not be done twice.
                 if asks, scheduled?.tries == true, asked == nil, !touched, !spec.isEmpty || inWords, !steps.contains(where: { $0.decision == .once }) {
                     asked = (text, served, finish)
-                    emit(.unsay(said.unsay()))
+                    unsay()
                     messages.append(Prompt.message(.assistant, text)); messages.append(Prompt.message(.user, RunCheck.again))
                     rounds = max(rounds, round + 2)
                     continue
                 }
-                if !said.any && steps.isEmpty { if backToFirst() { break }; throw ServerError(kind: .refused, message: Self.empty(finish)) }
+                if !said.any && steps.isEmpty { if await backToFirst() { break }; throw ServerError(kind: .refused, message: Self.empty(finish)) }
                 // A picture, a card or a document answers on its own. Other steps with no words after them still need some: blanks are no words.
                 answered = !text.isBlank || steps.allSatisfy { ["image_generate", Cards.name, DocWrite.name].contains($0.tool) && $0.state == .done }
                 if !thought.isEmpty { emit(.thought(thought)) }
@@ -272,15 +287,19 @@ struct Agent {
             var between = ""
             if !calls.allSatisfy({ $0.name == Cards.name }) { let a = said.aside(); if a.bytes > 0 { emit(.unsay(a.bytes)) }; between = a.words }
             func led(_ i: Int) -> String? { i == 0 && !between.isEmpty ? between : nil }
+            // The model reads its own words again as the chat has them, now and in every later turn.
+            if penned == nil { text = await judged(text) }
             let sent = calls.map(DocWrite.sent)
             messages.append(inWords ? ToolProtocol.callsMessage(penned, sent, thought: thought) : Prompt.calls(text, sent, thought: thought))
             log.append(KeptRound(text, asking: sent, thought: thought, aside: !between.isEmpty)); emit(.rounds(log))
             // In words, what the tools said goes back as one message of the user, after the last call.
             var told: [String] = []
             for (i, c) in calls.enumerated() {
+                turn.at(steps)
                 func answer(_ words: String) {
                     if inWords { told.append(words) } else { messages.append(Prompt.result(c.id, words)) }
                     log[log.count - 1].calls[i].result = Kept.result(c.name, words); emit(.rounds(log))
+                    turn.heard(KeptCall(id: c.id, name: c.name, arguments: c.arguments, result: words))
                 }
                 if kit.takes(c.name) {
                     // What it adds is in the block of the next round. One such round in a turn is extra.
@@ -293,21 +312,22 @@ struct Agent {
                 if let rules = scheduled, let tool = kit.find(c.name), !RunCheck.reads(c.name, op: RunCheck.op(c.arguments), marked: tool.reads == true, billed: rules.billed) { touched = true }
                 if kit.called(c.name), kit.changed { emit(.added(added: kit.added, order: kit.order, marked: Array(kit.markedNames), pending: kit.pendingNames)) }
                 if c.name == Cards.name, let tool = kit.find(c.name), level(tool) != .off {
+                    if c.arguments.contains("http") { net.turn.found = await turn.now() }
                     let out = net.turn.handle(c.arguments, Cards.Trust(steps))
                     steps.append(Step(id: c.id, tool: c.name, arguments: c.arguments, state: .done, result: out.result)); emit(.steps(steps))
-                    if let card = out.kept ?? out.text.map(Cards.kept) { emit(.card(card)) }
+                    if let kept = out.kept { emit(.card(kept)) } else if let t = out.text { emit(.card(Cards.kept(await judged(t)))) }
                     answer(out.result)
                     continue
                 }
                 if c.name == DocWrite.name, let documents, let tool = kit.find(c.name), level(tool) != .off {
-                    let out = documents.handle(i, c.arguments)
+                    let out = await documents.handle(i, c.arguments)
                     emit(.document(out.live))
                     steps.append(Step(id: c.id, tool: c.name, arguments: DocWrite.shown(c.arguments), state: out.ok ? .done : .failed, result: String(out.result.prefix(400)), said: led(i))); emit(.steps(steps))
                     answer(out.result)
                     rounds = max(rounds, DocWrite.rounds(c.name, budget))
                     continue
                 }
-                let result = try await perform(c, kit.find(c.name), &steps, said: led(i), emit)
+                let result = try await perform(c, kit.find(c.name), &steps, said: led(i), known: { await turn.now() }, emit)
                 let printed = net.printed(c.name, c.arguments, result, Cards.Trust(steps))
                 printed.cards.forEach { emit(.card($0)) }
                 answer(c.name == SkillTool.name ? result : Web.fenced(c.name, Prompt.cap(result, [WebPages.name, DocRead.name].contains(c.name) || MailTools.opens(c) ? budget.pageChars : budget.resultChars), server: kit.find(c.name)?.server ?? "") + printed.line)
@@ -315,6 +335,7 @@ struct Agent {
                 // Its steps begin after it is read.
                 if c.name == SkillTool.name, round == 1 { rounds = budget.rounds + 1 }
             }
+            turn.at(steps); turn.round()
             if inWords, !told.isEmpty { messages.append(ToolProtocol.resultsMessage(calls.map(\.name), told)) }
             if !spec.isEmpty { spec = kit.next() } else if inWords { _ = kit.next() }
         }
@@ -322,11 +343,19 @@ struct Agent {
             said.round()
             var spoke = false
             do {
-                let end = try await close(messages, spec, steps, routing, sameSignTried, &said, emit)
+                let end = try await close(messages, spec, steps, routing, sameSignTried, &said, links, emit)
                 served = end.model ?? served; finish = end.finish; spoke = end.spoke
             } catch where asked != nil && !touched && !Task.isCancelled && !(error is CancellationError) {}
-            if spoke || !backToFirst() { asks = try await asksOnly() }
+            let stays = if spoke { true } else { await !backToFirst() }
+            if stays { asks = try await asksOnly() }
         }
+        // What a tool said is cut from a long chat, but its steps stay. So a link of the answer stays with the last of them, with who gave it.
+        if !links.kept.isEmpty, let at = steps.lastIndex(where: { $0.state == .done && !["image_generate", Cards.name, DocWrite.name].contains($0.tool) }) {
+            let there = FoundLinks.Known(FoundLinks.of(steps, [], person: [question], papers: []))
+            let more = links.kept.filter { there.pick($0.url) == nil }
+            if !more.isEmpty { steps[at].finds = (steps[at].finds ?? []) + more; emit(.steps(steps)) }
+        }
+        if said.text.contains("http") { net.turn.found = await turn.now() }
         let end = await net.end(said.text, Cards.Trust(steps), inDocument: wrote(steps), decide)
         if let words = end.text { emit(.reworded(words)) }
         if !end.calls.isEmpty {
@@ -343,34 +372,38 @@ struct Agent {
     private func say(_ t: String, _ said: inout Said, _ emit: (AgentEvent) -> Void) { let t = said.add(t); if !t.isEmpty { emit(.text(t)) } }
 
     /// The tools stay in this request, because they sit at the head of the prompt and the server would read the whole chat again without them.
-    private func close(_ messages: [JSON], _ spec: [JSON], _ steps: [Step], _ routing: String, _ sameSignTried: Bool, _ said: inout Said, _ emit: (AgentEvent) -> Void) async throws -> (finish: String?, model: String?, spoke: Bool) {
+    private func close(_ messages: [JSON], _ spec: [JSON], _ steps: [Step], _ routing: String, _ sameSignTried: Bool, _ said: inout Said, _ links: AnswerLinks, _ emit: (AgentEvent) -> Void) async throws -> (finish: String?, model: String?, spoke: Bool) {
         var text = "", finish: String?, model: String?
         let ask = ChatRequest(model: self.model, messages: messages + [Prompt.message(.user, Prompt.closing)], tools: spec, toolChoice: "none", session: routing, maxOut: budget.maxOut)
         do {
             for try await e in backend.chat(ask) {
                 switch e {
-                case .text(let t): say(t, &said, emit)
-                case .unsaid: emit(.unsay(said.unsay()))
+                case .text(let t): say(await links.add(t), &said, emit)
+                case .unsaid: links.drop(); emit(.unsay(said.unsay()))
                 case .done(let f, let m): finish = f; model = m
                 default: break
                 }
                 text.collect(e)
             }
+            say(await links.end(), &said, emit)
             try Task.checkCancellation()
         } catch let e as SameSignFault {
             if sameSignTried { throw e }
-            return try await close(messages, spec, steps, "\(routing).retry", true, &said, emit)
+            return try await close(messages, spec, steps, "\(routing).retry", true, &said, links, emit)
         } catch let e as ServerError where text.isEmpty {
             // A server that does not know `tool_choice`: once more without the tools.
-            if e.code == 400, !spec.isEmpty { return try await close(messages, [], steps, routing, sameSignTried, &said, emit) }
+            if e.code == 400, !spec.isEmpty { return try await close(messages, [], steps, routing, sameSignTried, &said, links, emit) }
             say(Self.fallback(steps, e.message), &said, emit); return (nil, nil, false)
+        } catch {
+            if !Task.isCancelled { say(links.broken(), &said, emit) }
+            throw error
         }
         if text.isBlank { say(Self.fallback(steps, ""), &said, emit) }
         return (finish, model, !text.isBlank)
     }
 
     /// Runs one call, after the user's answer where it needs one, and returns what the model reads.
-    func perform(_ c: ToolCall, _ tool: Tool?, _ steps: inout [Step], said: String? = nil, _ emit: @escaping (AgentEvent) -> Void) async throws -> String {
+    func perform(_ c: ToolCall, _ tool: Tool?, _ steps: inout [Step], said: String? = nil, known: (@MainActor @Sendable () async -> FoundLinks.Known)? = nil, _ emit: @escaping (AgentEvent) -> Void) async throws -> String {
         var step = Step(id: c.id, tool: c.name, arguments: c.arguments, said: said, acted: false)
         if let tool, !tool.server.isEmpty { step.title = tool.label }
         let at = steps.count
@@ -392,10 +425,13 @@ struct Agent {
                 return "Error: \(why)"
             }
         }
+        let ran = steps, look = found, known = known ?? { await look(ran, []) }
+        let written = await LinkFields.plain(tool.name, args.json, known), plain = written != args.json
+        if plain, let a = Arguments(json: written) { args = a; step.arguments = written.encoded }
         var alarm: UUID?
         var events: [String]?, undo: String?, foundTrace: SearchTrace?, foundProblem: SearchProblem?, readNote: String?, readPage: ReadPageCard?, weather: WeatherCard?, setUp: SetUpOffer?, finds: [FoundLinks.Found]?, context = context { alarm = $0 }
         context.events = { events = $0 }; context.call = c.id; context.setUndo = { undo = $0 }; context.onRead = { readNote = $0 }; context.onReadPage = { readPage = $0 }; context.onWeather = { weather = $0 }; context.onSetUp = { setUp = $0 }; context.onFinds = { finds = $0 }
-        context.acted = { step.acted = true }
+        context.acted = { step.acted = true }; context.found = known
         context.onSearch = { trace, problem in foundTrace = trace; foundProblem = problem }
         context.progress = { line in step.result = String(line.prefix(400)); show(step) }
         context.setParts = { parts in step.parts = parts; show(step) }
@@ -443,7 +479,8 @@ struct Agent {
         step.state = .running; show(step)
         let start = Date.now
         do {
-            let result = try await tool.run(args, context)
+            var result = try await tool.run(args, context)
+            if plain, !result.lowercased().hasPrefix("error:") { result += LinkFields.note }
             try Task.checkCancellation()
             step.seconds = Date.now.timeIntervalSince(start); step.alarm = alarm; step.events = events; step.undo = undo
             step.sources = foundTrace?.sources; step.searchNote = foundTrace?.note; step.leftOut = foundTrace.flatMap { $0.leftOut.isEmpty ? nil : $0.leftOut }; step.searchProblem = foundProblem; step.readNote = readNote; step.readPage = readPage; step.weather = weather; step.setUp = setUp; step.finds = finds

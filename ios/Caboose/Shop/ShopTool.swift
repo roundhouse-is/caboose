@@ -33,18 +33,19 @@ nonisolated enum ShopTool {
     }()
 
     static let tool = Tool(name: name, label: label, icon: "bag", description: description, usual: .auto, parameters: [], schema: schema) { a, c in
-        try await c.shop(a, c.acted)
+        try await c.shop(a, c.found, c.acted)
     }
 }
 
 extension ChatModel {
     /// Runs one `shop` call: drafts a watch or checks a listing, leaving a card after the answer.
-    func shopAction(_ a: Arguments, _ acted: @MainActor () -> Void = {}) async throws -> String {
+    func shopAction(_ a: Arguments, found: (@MainActor () async -> FoundLinks.Known)? = nil, _ acted: @MainActor () -> Void = {}) async throws -> String {
+        func sources() async -> FoundLinks.Known { if let found { await found() } else { await foundLinks() } }
         let action = a.text("action").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         let rawLink = a.text("link").trimmingCharacters(in: .whitespacesAndNewlines)
         let mark = ShopMoney.parseCents(a.text("mark")) ?? -1
         if action == "watch" {
-            let given = ShopLinks.isLink(rawLink) ? ShopLinks.given(rawLink, await foundLinks())?.url : nil, isLink = given != nil
+            let given = ShopLinks.isLink(rawLink) ? ShopLinks.given(rawLink, await sources())?.url : nil, isLink = given != nil
             let said = a.text("name").trimmingCharacters(in: .whitespacesAndNewlines)
             let name = isLink ? "" : (said.isEmpty && !ShopLinks.isLink(rawLink) ? rawLink : said)
             let result: Result<AddWatchSheet.Draft, ShopCheck.PageFault>
@@ -79,8 +80,9 @@ extension ChatModel {
         if action == "check" {
             let link = ShopLinks.isLink(rawLink) ? rawLink : a.text("name").trimmingCharacters(in: .whitespacesAndNewlines)
             guard ShopLinks.isLink(link) else { return "Could not open this page." }
+            guard let given = ShopLinks.given(link, await sources())?.url else { return "Nothing was checked: no search, page or message of this chat gave this link. Ask the user for the link of the listing." }
             let page: Web.Page
-            do { page = try await app.plainPage(link) } catch { return "Could not open this page." }
+            do { page = try await app.plainPage(given) } catch { return "Could not open this page." }
             guard !page.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return "Caboose could not find a listing on this page." }
             guard let fields = await ShopReads.listingRead(app, title: page.title, text: page.text) else { return "Caboose could not find a listing on this page." }
             if fields.title.isEmpty && fields.priceCents < 0 && fields.seller.kind.isEmpty && fields.pay.isEmpty && fields.place.isEmpty { return "Caboose could not find a listing on this page." }
@@ -97,7 +99,7 @@ extension ChatModel {
         }
         if action == "ideas" {
             let forWhom = a.text("for")
-            let found = await foundLinks()
+            let found = await sources()
             var leftOut = 0
             let ideas: [ShopIdeasNote.Idea] = (a.json["ideas"]?.items ?? []).compactMap { item in
                 let idea = (item["idea"]?.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
@@ -118,7 +120,7 @@ extension ChatModel {
             acted()
             return "Gift ideas for \(forWhom.isEmpty ? "the person" : forWhom) are shown to the user. Prices are estimates, not deals. Nothing is kept until they tap Keep." + Self.leftOutLine(leftOut)
         }
-        if action == "track" { return track(a, acted) }
+        if action == "track" { return track(a, await sources(), acted) }
         return "Error: Use watch, check, ideas or track."
     }
 
@@ -127,7 +129,7 @@ extension ChatModel {
     }
 
     /// The result says exactly what was set, or why nothing was, so the answer cannot claim a change that did not happen.
-    func track(_ a: Arguments, _ acted: @MainActor () -> Void = {}) -> String {
+    func track(_ a: Arguments, _ links: FoundLinks.Known, _ acted: @MainActor () -> Void = {}) -> String {
         let named = a.text("order").trimmingCharacters(in: .whitespacesAndNewlines)
         let found = ShopTracking.find(named, in: app.store.orderPages())
         if found.isEmpty { return "Nothing was set: no kept order in Your shopping matches \"\(named)\". Ask the user which order it is." }
@@ -145,12 +147,12 @@ extension ChatModel {
         if !said.contains(where: { $0.text.filter { !$0.isWhitespace }.localizedCaseInsensitiveContains(flat) }) {
             return "Nothing was set: the parcel number \(parcel) is not in the user's messages. Ask them for it."
         }
-        let link = a.text("link").trimmingCharacters(in: .whitespacesAndNewlines)
+        let raw = a.text("link").trimmingCharacters(in: .whitespacesAndNewlines), link = ShopLinks.given(raw, links)?.url ?? ""
         let carrier = ShopTracking.carrier(named: a.text("carrier"), number: parcel, link: link)
         let e = app.shop.setTracking(f, number: parcel, carrier: carrier, link: link)
         acted()
         let kept = !e.words.isEmpty
-        let linkLine = !link.isEmpty && !kept ? " The shared link was not kept: it is not the carrier's own tracking page for this number." : ""
+        let linkLine = !raw.isEmpty && !kept ? " The shared link was not kept: it is not the carrier's own tracking page for this number." : ""
         let track = kept || !carrier.isEmpty ? " The order page shows Track the parcel." : " No carrier is known, so the page shows the number to copy and no Track button."
         return "Parcel \(parcel)\(carrier.isEmpty ? "" : " with \(carrier)") is now on the order \(name).\(track)\(linkLine)"
     }

@@ -13,6 +13,12 @@ class WebSearchTest {
 
     @Test fun resultsAreReadFromThePage() = assertEquals(listOf(hit), WebSearch.parse(page))
 
+    /** An advertisement is no result, and takes the place of none. */
+    @Test fun advertisementsAreLeftOut() {
+        val ad = """<a class="result__a" href="https://duckduckgo.com/y.js?ad_domain=shop.example&amp;u3=x">Ad</a><a class="result__snippet" href="#">Buy</a>"""
+        assertEquals(listOf(hit), WebSearch.parse(ad.repeat(8) + page))
+    }
+
     @Test fun aCheckForPeopleIsARefusal() {
         assertTrue(WebSearch.refused(202, "")); assertTrue(WebSearch.refused(403, "")); assertTrue(WebSearch.refused(200, "<div class=\"anomaly-modal__mask\">"))
         assertFalse("a page without results is an answer", WebSearch.refused(200, "No results."))

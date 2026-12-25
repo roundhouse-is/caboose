@@ -29,6 +29,8 @@ enum SetUpLinkTool {
     static func run(_ a: Arguments, _ c: ToolContext) async throws -> String {
         let r = c.setUpLink, address = a.text("url").trimmingCharacters(in: .whitespacesAndNewlines)
         guard Address.whole(address) else { throw ToolFault("Give the whole address of the page, with https.") }
+        let known = await c.found()
+        guard ShopLinks.given(address, known) != nil else { return "Error: nothing was set up. No search, page or message of this chat gave this address. Ask the user for the link of the page." }
         c.progress("Reading \(Address.host(address))")
         let page = try await r.read(address)
         let found = SetUpLink.links(page: page.url, text: page.text)
@@ -45,6 +47,7 @@ enum SetUpLinkTool {
         }
 
         let passed = a.text("services").split(whereSeparator: \.isWhitespace).map(String.init).filter(Address.whole)
+            .filter { p in page.text.contains(p) || found.links.contains { FoundLinks.key($0) == FoundLinks.key(p) } || ShopLinks.given(p, known) != nil }
         let asked = found.links.filter { !passed.contains($0) }
         var candidates: [String] = []
         if !asked.isEmpty {

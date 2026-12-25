@@ -49,7 +49,8 @@ class CardCasesTest {
     }
     @Test fun whatAModelSendsBecomesTheSameCard() = check("calls") { c ->
         val steps = c["steps"]?.jsonObject.orEmpty().map { (k, v) -> ToolStep("1", k, status = v.jsonPrimitive.content) }
-        val turn = UiShow.Turn(); val out = turn.handle(c.text("from"), steps)
+        val turn = UiShow.Turn(); turn.found = FoundLinks.Known(c["found"]?.texts().orEmpty().map { FoundLinks.Found(it, FoundLinks.From.PAGE) })
+        val out = turn.handle(c.text("from"), steps)
         buildJsonObject {
             put("result", out.result)
             val card = out.stored?.let { (UiShow.load(it) as UiShow.Loaded.Shown).card }

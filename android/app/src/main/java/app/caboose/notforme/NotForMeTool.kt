@@ -29,9 +29,10 @@ object NotForMeTool {
     fun again(a: JsonObject) = a.s("again").lowercase() in setOf("yes", "true", "1")
 
     suspend fun run(a: JsonObject, env: ToolEnv): String {
-        val p = place(a)
-        if (p.name.isBlank()) return "Error: give the name of the place."
+        // A wrong site would leave out somebody else.
         val again = again(a)
+        val p = place(a).let { if (again || it.host.isEmpty() || app.caboose.agent.FoundLinks.inChat(env).site(NotForMe.host(it.host))) it else it.copy(host = "") }
+        if (p.name.isBlank()) return "Error: give the name of the place."
         if (again) NotSuggestedStore.remove(env.ctx, p) else NotSuggestedStore.add(env.ctx, p)
         val target = buildJsonObject { put("name", p.name); put("address", p.address); put("site", p.host); put("phone", p.phone); put("reason", p.reason) }.toString()
         env.step { it.copy(decision = "once", undo = SelfHelp.encodeUndo(SelfHelpUndo(UNDO, target, if (again) "again" else "add"))) }

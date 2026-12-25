@@ -188,5 +188,6 @@ fun withTail(msg: JsonObject, tail: String): JsonObject {
 }
 
 /** Head and tail are kept with a fixed marker, so a capped result is the same bytes every time it is replayed. */
+internal const val CUT_OUT = " characters left out]…"
 fun capResult(r: String, max: Int): String =
-    if (r.length <= max) r else r.take(max * 2 / 3) + "\n…[${r.length - max} characters left out]…\n" + r.takeLast(max / 3)
+    if (r.length <= max) r else r.take(max * 2 / 3) + "\n…[${r.length - max}$CUT_OUT\n" + r.takeLast(max / 3)

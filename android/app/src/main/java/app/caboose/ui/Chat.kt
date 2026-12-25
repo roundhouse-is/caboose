@@ -393,7 +393,7 @@ internal fun answerModelName(m: Message): String? =
 @Composable
 private fun AssistantRow(m: Message, last: Boolean, /** Nobody answered before it. */ first: Boolean, vm: ChatVm, app: AppVm, onPage: (String) -> Unit, speaking: Boolean, canSpeak: Boolean, canDraw: Boolean, skills: Boolean = false, onSkills: () -> Unit = {}, unsearched: Boolean = false, another: List<MsgAction> = emptyList(), onServer: (String) -> String = { "" }, next: String = "", goOn: (() -> Unit)? = null, retry: Boolean = true, onSource: (Long) -> Unit = {}, onModels: () -> Unit = {}, onConnections: (String) -> Unit = {}, /** Given where the chat has a working web search. */ search: ((String) -> Unit)? = null, suggestionAnswering: Boolean = false, suggestionApprovalWaiting: Boolean = false, suggestionResearchRunning: Boolean = false, suggestionComposerNotEmpty: Boolean = false, suggestionComposerFocused: Boolean = false, onImage: (Viewing) -> Unit) {
     val drawing by vm.drawing.collectAsStateWithLifecycle()
-    val steps = remember(m.toolJson) { m.toolJson?.let { runCatching { Json.decodeFromString<List<ToolStep>>(it) }.getOrNull() }.orEmpty() }
+    val steps = remember(m.toolJson) { m.toolJson?.let { runCatching { Json.decodeFromString<List<ToolStep>>(it) }.getOrNull() }.orEmpty().filter { it.name.isNotEmpty() } }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         val added = AnswerTag.added(m.mediaPath)
         // An added answer is named above by AnotherAnswer; an answer whose model was not named keeps no guessed name.

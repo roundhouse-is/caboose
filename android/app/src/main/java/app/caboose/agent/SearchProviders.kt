@@ -699,8 +699,8 @@ class Searching(
 
     private suspend fun ask(k: SearchKind, q: String, where: SearchWhere): List<Builtins.Hit> {
         val login = s.searchLogin(k)
-        return call?.invoke(k, login, q, where)
-            ?: SearchProvider(k, login, bearer = if (k == SearchKind.Kagi) kagiBearer else null, kagiMcpUrl = kagiMcpUrl).hits(q, where)
+        return (call?.invoke(k, login, q, where)
+            ?: SearchProvider(k, login, bearer = if (k == SearchKind.Kagi) kagiBearer else null, kagiMcpUrl = kagiMcpUrl).hits(q, where)).filterNot { PageKinds.isAd(it.url) }
     }
 
     /** [where]: by default the phone's region and the person's language. */

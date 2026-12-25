@@ -169,6 +169,15 @@ struct MarkdownTests {
         #expect(Markdown.spans("(https://a.example/x/).") == [Span(text: "("), Span(text: "a.example/x", url: "https://a.example/x/"), Span(text: ").")])
         #expect(Markdown.spans("a `**b** https://a.example`") == [Span(text: "a "), Span(text: "**b** https://a.example", code: true)])
     }
+    @Test func otherMarksOfCodeAndAnAddressBetweenAngles() {
+        #expect(Markdown.blocks("~~~md\n```\nhttps://a.example\n~~~\nafter") == [.code("```\nhttps://a.example", lang: "md"), .paragraph("after")])
+        #expect(Markdown.spans("a `` b ` c `` d") == [Span(text: "a "), Span(text: "b ` c", code: true), Span(text: " d")])
+        #expect(Markdown.spans("<https://a.example/x|y> and https://b.example/a's") == [Span(text: "a.example/x|y", url: "https://a.example/x|y"), Span(text: " and "), Span(text: "b.example/a's", url: "https://b.example/a's")])
+        // A line inside an address, as in chats from before links were checked. Between cells it is no part of one.
+        #expect(Markdown.spans("https://a.example/css?family=a|b now") == [Span(text: "a.example/css?family=a|b", url: "https://a.example/css?family=a|b"), Span(text: " now")])
+        #expect(Markdown.spans("https://a.example/1| https://a.example/2|").compactMap(\.url) == ["https://a.example/1", "https://a.example/2"])
+        #expect(Markdown.blocks("|A|B|\n|---|---|\n|https://a.example/1|2|") == [.table(["A", "B"], [["https://a.example/1", "2"]], [1])])
+    }
     /// The words of a line in which nothing can be tapped.
     private func words(_ s: String) -> String {
         let r = Markdown.spans(s)
@@ -216,6 +225,8 @@ struct WebTests {
     @Test func resultsAndRefusals() {
         let hits = Web.results(#"<a rel="nofollow" class="result__a" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fa.example%2Fx&amp;rut=1">A <b>page</b></a><a class="result__snippet" href="x">Some &amp; more</a>"#)
         #expect(hits == [WebHit(title: "A page", url: "https://a.example/x", snippet: "Some & more")])
+        let ad = #"<a class="result__a" href="https://duckduckgo.com/y.js?ad_domain=shop.example&amp;u3=x">Ad</a><a class="result__snippet" href="x">Buy</a>"#
+        #expect(Web.results(String(repeating: ad, count: 6) + #"<a class="result__a" href="https://a.example/x">A page</a><a class="result__snippet" href="x">Some</a>"#) == [WebHit(title: "A page", url: "https://a.example/x", snippet: "Some")], "no advertisement, and none takes the place of a result")
         #expect(Web.refused(202, "") && Web.refused(403, "") && Web.refused(200, "<div class=anomaly-modal>") && !Web.refused(200, "ok"))
         #expect(Web.encyclopedia(Data(#"{"query":{"search":[{"title":"Railway turntable","snippet":"A <span>device</span>"}]}}"#.utf8)) == [WebHit(title: "Railway turntable", url: "https://en.wikipedia.org/wiki/Railway_turntable", snippet: "A device")])
     }

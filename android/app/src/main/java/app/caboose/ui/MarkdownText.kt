@@ -1,5 +1,7 @@
 package app.caboose.ui
 
+import app.caboose.agent.Addresses
+
 /** The small, safe part of markdown that answers are shown in. No Compose here, so all of it can be tested. */
 internal sealed interface Block {
     /** [lang] is what stands after the fence. */
@@ -82,9 +84,10 @@ internal fun parseBlocks(src: String): List<Block> {
         val t = table(lines, i)
         if (t != null) { flush(); indents.clear(); out += t.first; i = t.second; continue }
         when {
-            l.trimStart().startsWith("```") -> {
-                flush(); val lang = l.trim().trimStart('`').trim(); val code = StringBuilder(); i++
-                while (i < lines.size && !lines[i].trimStart().startsWith("```")) { code.appendLine(lines[i]); i++ }
+            CodeMarks.fence(l) != null -> {
+                val open = CodeMarks.fence(l)!!
+                flush(); val lang = l.trim().trimStart(open[0]).trim(); val code = StringBuilder(); i++
+                while (i < lines.size && lines[i].let { n -> !CodeMarks.closes(open, n, n.length - n.trimStart().length) }) { code.appendLine(lines[i]); i++ }
                 out += Block.Code(code.toString().trimEnd(), lang)
             }
             HEADING.containsMatchIn(l) -> { flush(); indents.clear(); out += Block.Heading(l.takeWhile { it == '#' }.length, l.trimStart('#').trim()) }
@@ -116,11 +119,38 @@ internal data class Run(val text: String, val bold: Boolean = false, val italic:
 /** `[label](address "title")`. A label may hold one pair of brackets, but no link of its own. */
 internal val LINK = Regex("\\[([^\\[\\]]*(?:\\[[^\\[\\]]*](?!\\()[^\\[\\]]*)*)]\\(\\s*(<[^<>\\n]*>|[^\\s()<>]*(?:\\([^\\s()]*\\)[^\\s()]*)*)(?:\\s+(?:\"[^\"]*\"|'[^']*'))?\\s*\\)")
 private val WEB = Regex("https?://\\S*")
-private val BARE = Regex("https?://[^\\s<>\"]+")
 private const val SHOWN = 48
 
 /** An address as it reads in a sentence: without the scheme, and cut when it is long. The whole one is shown before it opens. */
 internal fun shownUrl(url: String): String = url.substringAfter("://").removePrefix("www.").trimEnd('/').let { if (it.length > SHOWN) it.take(SHOWN) + "…" else it }
+
+/** Where text is code, for the screen and for the check of the addresses in an answer: in code nothing is a link, so both must see the same. */
+internal object CodeMarks {
+    const val FENCE = 3
+    /** The code is still open at the end of the text. */
+    const val OPEN = -1
+    private const val NONE = 0
+    /** Longer code in a line is none. Nothing waits longer for its end. */
+    private const val MOST = 2_000
+
+    /** Where the same marks as at [i] end. */
+    fun run(s: String, i: Int): Int { var e = i; while (e < s.length && s[e] == s[i]) e++; return e }
+    /** The marks that make the lines after [line] code, or null. */
+    fun fence(line: String): String? = line.trimStart().let { l -> if (l.isNotEmpty() && l[0] in "`~" && run(l, 0) >= FENCE) l.substring(0, run(l, 0)) else null }
+    /** Whether the line that has its first sign at [i] ends the code that [open] began. */
+    fun closes(open: String, s: String, i: Int) = i < s.length && s[i] == open[0] && run(s, i) - i >= open.length
+    /** Where the code in a line ends whose first mark is at [i], with its last mark. It ends with as many marks as it began. [all]: nothing comes after [s]. */
+    fun end(s: String, i: Int, all: Boolean = true): Int {
+        val from = run(s, i); var e = from
+        while (e < s.length && s[e] != '\n' && e - i < MOST) {
+            if (s[e] != '`') { e++; continue }
+            val to = run(s, e)
+            if (to - e == from - i) return if (to == s.length && !all) OPEN else to
+            e = to
+        }
+        return if (e >= s.length && s.length - i < MOST) OPEN else NONE
+    }
+}
 
 /** `f[i](x)` is code that somebody wrote without marks. An address has a scheme, a path or a place in it. */
 private fun isAddress(to: String, before: Char?): Boolean =
@@ -141,8 +171,9 @@ private fun inline(s: String, base: Run, own: String?, links: Boolean): List<Run
     while (i < s.length) {
         val c = s[i]
         if (c == '`') {
-            val e = s.indexOf('`', i + 1)
-            if (e > i + 1) { flush(); out += base.copy(text = s.substring(i + 1, e), code = true); i = e + 1; continue }
+            val n = CodeMarks.run(s, i) - i; val e = CodeMarks.end(s, i)
+            if (e > 0) { flush(); out += base.copy(text = s.substring(i + n, e - n).let { if (n > 1 && it.length > 2 && it.first() == ' ' && it.last() == ' ') it.substring(1, it.length - 1) else it }, code = true); i = e; continue }
+            plain.append(s, i, i + n); i += n; continue
         }
         if (c == '*' && s.startsWith("**", i)) {
             val e = s.indexOf("**", i + 2)
@@ -163,13 +194,13 @@ private fun inline(s: String, base: Run, own: String?, links: Boolean): List<Run
                 if (!open && isAddress(m.groupValues[2], s.getOrNull(i - 1))) { flush(); out += inline(label, base, own, false); i = m.range.last + 1; continue }
             }
         }
-        if (c == 'h' && links && base.url == null && (i == 0 || !s[i - 1].isLetterOrDigit())) {
-            val m = BARE.matchAt(s, i)
-            if (m != null) {
-                var u = m.value.substringBefore("**").substringBefore("[^").trimEnd('.', ',', ';', ':', '!', '?', '*', '\'')
-                while (u.endsWith(')') && u.count { it == ')' } > u.count { it == '(' }) u = u.dropLast(1).trimEnd('.', ',', ';', ':', '!', '?')
-                if (u.length > "https://".length) { flush(); out += base.copy(text = shownUrl(u), url = u); i += u.length; continue }
-            }
+        if (c == '<' && links && base.url == null) {
+            val from = Addresses.scheme(s, i + 1); val e = if (from < 0) 0 else Addresses.reach(s, from)
+            if (e > 0 && e < s.length && s[e] == '>') { val u = s.substring(i + 1, e); flush(); out += base.copy(text = shownUrl(u), url = u); i = e + 1; continue }
+        }
+        if (c == 'h' && links && base.url == null) {
+            val from = Addresses.scheme(s, i); val e = if (from < 0) 0 else Addresses.end(s, from)
+            if (from > 0 && e > from) { val u = s.substring(i, e); flush(); out += base.copy(text = shownUrl(u), url = u); i = e; continue }
         }
         plain.append(c); i++
     }

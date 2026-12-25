@@ -30,4 +30,11 @@ nonisolated enum PageKinds {
         guard let u = URLComponents(string: url), engine.matches((u.host ?? "").lowercased()), (u.queryItems ?? []).contains(where: { asks.contains($0.name) && !($0.value ?? "").isEmpty }) else { return false }
         return parts(u).first.map(lists.contains) ?? true
     }
+
+    private static let ads = Pattern(#"^(?:(www\.)?(googleadservices\.com|doubleclick\.net)|.+\.(googleadservices\.com|doubleclick\.net|googlesyndication\.com))$"#)
+    /// The way through an advertisement: it counts the tap and leads wherever somebody paid for.
+    static func isAd(_ url: String) -> Bool {
+        guard let u = URLComponents(string: url), let host = u.host?.lowercased() else { return false }
+        return ads.matches(host) || engine.matches(host) && (["aclick", "aclk", "y.js", "cbclk", "pagead"].contains(parts(u).first ?? "") || (u.queryItems ?? []).contains { $0.name == "ad_domain" })
+    }
 }

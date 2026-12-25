@@ -199,7 +199,8 @@ final class Research {
                 remarks.append("The writing step \(why), so these are the notes it would have used.")
                 text = sources.map { "[\($0.n)] \($0.note)" }.joined(separator: "\n\n")
             }
-            body = text
+            let known = FoundLinks.Known(sources.map { .init(url: $0.url, from: .page) } + FoundLinks.said(asked, .person))
+            body = await AnswerLinks.of(text) { known }
         }
         notes.remarks = remarks; notes.report = Citations.report(question, body, sources, remarks)
     }

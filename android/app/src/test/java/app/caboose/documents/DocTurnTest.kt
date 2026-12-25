@@ -65,6 +65,27 @@ class DocTurnTest {
         assertEquals("one two", dao.version(1, 1)!!.text)
     }
 
+    /** A text that failed twice goes into the chat, and there its addresses are those of an answer. */
+    @Test fun aTextThatStandsInTheChatInsteadIsJudged() = runBlocking {
+        val t = turn(); t.judge = { _, text, _ -> app.caboose.agent.AnswerLinks.of(text) { app.caboose.agent.FoundLinks.Known(emptyList()) } }
+        val step = app.caboose.agent.ToolStep("1", DocWrite.LABEL); val said = StringBuilder()
+        repeat(2) { t.run(0, app.caboose.net.ToolCall("c", DocWrite.NAME, """{"name":"","kind":"text","text":"See https://a.example/1"}"""), step) {} }
+        t.spill { said.append((it as app.caboose.agent.AgentEvent.Text).delta) }
+        assertEquals("\n\nSee a.example/1", said.toString())
+    }
+
+    @Test fun anAddressThatNothingGaveIsPlainInADocument() = runBlocking {
+        suspend fun of(kind: String, text: String, had: String) = app.caboose.agent.AnswerLinks.of(text) { app.caboose.agent.FoundLinks.Known((app.caboose.agent.Addresses.all(had) + "https://a.example/1").map { app.caboose.agent.FoundLinks.Found(it, app.caboose.agent.FoundLinks.From.PAGE) }) }
+        // The person's own words in the document count for its next version.
+        turn().handle(0, call("Shops", "[Own](https://own.example/9)"))
+        val t = turn(); t.judge = ::of
+        val o = t.handle(0, call("Shops", null, "[Own](https://own.example/9)" to "[Own](https://own.example/9), [One](https://a.example/1), [Two](https://b.example/2)"))
+        assertEquals("[Own](https://own.example/9), [One](https://a.example/1), Two", top("Shops").text); assertTrue(o.result, DocTurn.PLAIN_LINKS in o.result)
+        // The model looks for the words that it sent.
+        t.handle(1, call("Shops", null, "[Two](https://b.example/2)" to "Three")); assertTrue(top("Shops").text.endsWith(", Three"))
+        assertFalse(DocTurn.PLAIN_LINKS in t.handle(2, call("Shops", null, "Three" to "Four")).result)
+    }
+
     @Test fun aChangeThatDoesNotFitChangesNothing() = runBlocking {
         turn().handle(0, call("A", "one two"))
         val t = turn(); val o = t.handle(0, call("A", null, "one" to "1", "zwei" to "2"))

@@ -66,24 +66,46 @@ struct DocWebTests {
         #expect(DocWeb.words("<style>p{color:red}</style><p>Hello</p><p clas") == "Hello" && DocWeb.words("<style>p{col") == "" && DocWeb.words("<p>1 < 2 & 3</p>") == "1 < 2 & 3")
         #expect(DocExport.text("Plan", .web, html).hasPrefix("Ferns & ivy\n") && DocForm.of(.web) == [.pdf, .web, .text])
     }
-    @Test func aPageThatCannotBeShownIsNotStored() throws {
+    @Test func aPageThatCannotBeShownIsNotStored() async throws {
         let (a, _) = try saved(try StandIn()), chat = Chat(title: "a", system: ""), t = DocTurn(chat)
         a.store.context.insert(chat)
-        #expect(t.handle(0, call(("text", .string("<style>p{}</style>")))).result.contains("shows nothing") && chat.papers.isEmpty)
-        let o = t.handle(1, call(("text", .string("<p onclick='a()'>Fern</p><img src='https://example.org/a.png'>"))))
+        let none = await t.handle(0, call(("text", .string("<style>p{}</style>"))))
+        #expect(none.result.contains("shows nothing") && chat.papers.isEmpty)
+        let o = await t.handle(1, call(("text", .string("<p onclick='a()'>Fern</p><img src='https://example.org/a.png'>"))))
         #expect(o.ok && o.live.kind == .web && o.result.contains("Script does not run") && o.result.contains("1 thing from the web"))
         #expect(["<form action='https://example.org/'><input name='a'></form>", "<button>Send</button>", "<input type='submit'>", "<INPUT name=a TYPE=button>"].allSatisfy { DocWeb.missing($0).contains("forms and buttons do nothing") })
         #expect(DocWeb.missing("<p class='button'>Form</p><input type='checkbox'><a href='mailto:a@example.org'>Write</a>").isEmpty)
         let put = { (f: String, p: String) in JSON.array([.obj(("find", .string(f)), ("put", .string(p)))]) }
-        let bad = t.handle(2, call(("change", put(chat.papers[0].newest!.text, "<style>p{}</style>"))))
+        let bad = await t.handle(2, call(("change", put(chat.papers[0].newest!.text, "<style>p{}</style>"))))
         #expect(!bad.ok && bad.result.contains("Nothing was changed") && chat.papers[0].newest!.text.contains("Fern"))
-        let good = t.handle(3, call(("change", put("Fern", "Ivy"))))
+        let good = await t.handle(3, call(("change", put("Fern", "Ivy"))))
         #expect(good.ok && chat.papers[0].kind == .web && chat.papers[0].newest!.text.contains("Ivy"))
     }
-    @Test func aSearchFindsWordsAndNotTags() throws {
+    /// A text that failed twice goes into the chat, and there its addresses are those of an answer.
+    @Test func aTextThatStandsInTheChatInsteadIsJudged() async throws {
+        let (a, _) = try saved(try StandIn()), chat = Chat(title: "a", system: ""), t = DocTurn(chat)
+        a.store.context.insert(chat)
+        t.judge = { _, text, _ in await AnswerLinks.of(text) { .init([]) } }
+        for i in 0..<2 { _ = await t.handle(i, #"{"name":"","kind":"text","text":"See https://a.example/1"}"#) }
+        #expect(await t.close().text == "See a.example/1")
+    }
+    @Test func anAddressThatNothingGaveIsPlainInADocument() async throws {
+        let (a, _) = try saved(try StandIn()), chat = Chat(title: "a", system: ""), t = DocTurn(chat)
+        a.store.context.insert(chat)
+        func doc(_ more: String) -> String { #"{"name":"Shops",\#(more)}"# }
+        _ = await t.handle(0, doc(#""text":"[Own](https://own.example/9)""#))
+        t.judge = { _, text, had in await AnswerLinks.of(text) { FoundLinks.Known((Addresses.all(had) + ["https://a.example/1"]).map { .init(url: $0, from: .page) }) } }
+        let o = await t.handle(1, doc(#""change":[{"find":"[Own](https://own.example/9)","put":"[Own](https://own.example/9), [One](https://a.example/1), [Two](https://b.example/2)"}]"#))
+        #expect(chat.papers[0].newest?.text == "[Own](https://own.example/9), [One](https://a.example/1), Two" && o.result.contains(DocTurn.plainLinksNote))
+        // The model looks for the words that it sent.
+        _ = await t.handle(2, doc(#""change":[{"find":"[Two](https://b.example/2)","put":"Three"}]"#))
+        #expect(chat.papers[0].newest?.text.hasSuffix(", Three") == true)
+        #expect(await !t.handle(3, doc(#""change":[{"find":"Three","put":"Four"}]"#)).result.contains(DocTurn.plainLinksNote))
+    }
+    @Test func aSearchFindsWordsAndNotTags() async throws {
         let (a, _) = try saved(try StandIn()), chat = Chat(title: "a", system: "")
         a.store.context.insert(chat)
-        _ = DocTurn(chat).handle(0, call(("text", .string(html))))
+        _ = await DocTurn(chat).handle(0, call(("text", .string(html))))
         #expect(a.store.files("color").isEmpty && a.store.files("monday").map(\.name) == ["Plan"])
         #expect(a.store.files("monday")[0].near("monday") == "Ferns & ivy Water on Monday, not Sunday. Pot, 9\u{20ac}")
     }

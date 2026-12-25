@@ -145,12 +145,12 @@ nonisolated enum Web {
     static func results(_ html: String) -> [WebHit] {
         let links = matches(#"class="result__a"[^>]*href="([^"]+)"[^>]*>(.*?)</a>"#, html)
         let snippets = matches(#"class="result__snippet"[^>]*>(.*?)</a>"#, html)
-        return links.prefix(6).enumerated().map { i, m in
+        return links.enumerated().map { i, m in
             var u = m[1].replacingOccurrences(of: "&amp;", with: "&")
             if let at = u.range(of: "uddg=") { u = u[at.upperBound...].prefix { $0 != "&" }.removingPercentEncoding ?? u }
             if u.hasPrefix("//") { u = "https:" + u }
             return WebHit(title: plain(m[2]), url: u, snippet: i < snippets.count ? plain(snippets[i][1]) : "")
-        }
+        }.filter { !PageKinds.isAd($0.url) }.prefix(6).map(\.self)
     }
 
     static func wikipedia(_ q: String, language: String) async throws -> [WebHit] {

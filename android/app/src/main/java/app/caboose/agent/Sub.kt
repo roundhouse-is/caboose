@@ -175,7 +175,7 @@ object SubAgent {
     private fun host(a: JsonObject): String? = address(a).toHttpUrlOrNull()?.host?.removePrefix("www.")?.take(60)
 }
 
-/** What one part found, call by call, by the rules of what a chat may keep. One call runs at a time. */
+/** What one part found, call by call, in memory only. What the chat may not keep of it goes when the step is saved, see [KeepRules.saved]. One call runs at a time. */
 internal class PartFinds {
     private val steps = mutableListOf<ToolStep>()
     private val calls = mutableListOf<KeptCall>()
@@ -186,7 +186,7 @@ internal class PartFinds {
         now = ToolStep("", d.label)
         val out = run()
         steps += now.copy(status = if (out.startsWith("Error:")) "failed" else "done")
-        calls += KeptCall("", d.name, KeepRules.args(d.name, a.toString()), KeepRules.result(d.name, out))
+        calls += KeptCall("", d.name, a.toString(), out)
         return out
     }
     fun left(said: String) = FoundLinks.left(steps, calls, said)

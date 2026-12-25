@@ -101,12 +101,12 @@ object WebSearch {
     internal fun parse(html: String): List<Builtins.Hit> {
         val links = Regex("""class="result__a"[^>]*href="([^"]+)"[^>]*>(.*?)</a>""", RegexOption.DOT_MATCHES_ALL).findAll(html).toList()
         val snips = Regex("""class="result__snippet"[^>]*>(.*?)</a>""", RegexOption.DOT_MATCHES_ALL).findAll(html).toList()
-        return links.take(MAX).mapIndexed { i, m ->
+        return links.mapIndexed { i, m ->
             var u = m.groupValues[1].replace("&amp;", "&")
             if (u.contains("uddg=")) u = URLDecoder.decode(u.substringAfter("uddg=").substringBefore("&"), "UTF-8")
             if (u.startsWith("//")) u = "https:$u"
             Builtins.Hit(Builtins.stripHtml(m.groupValues[2]), u, snips.getOrNull(i)?.let { Builtins.stripHtml(it.groupValues[1]) }.orEmpty())
-        }
+        }.filter { !PageKinds.isAd(it.url) }.take(MAX)
     }
 
     /** In the person's language, since a question finds little in another one. */

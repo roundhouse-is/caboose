@@ -97,8 +97,24 @@ class DocTurn(private val dao: DocumentDao, private val chat: String, private va
     /** [spill] is text that belongs in the chat, because no document came of it. [live] takes the place of what was shown, null when nothing was. */
     class Out(val result: String, val spill: String? = null, val live: DocLive, val ok: Boolean = true)
 
+    /** Writes the addresses in a text that no real source gave as plain words, see [app.caboose.agent.AnswerLinks]. Those of the last text, what the document had, stay. */
+    var judge: suspend (kind: String, text: String, had: String) -> String = { _, t, _ -> t }
+    private suspend fun judged(c: DocCall, had: Document?): DocCall {
+        val was = had?.let { dao.newest(it.id)?.text }.orEmpty()
+        if (c.text != null) return if (c.kind in linked) c.copy(text = judge(c.kind.orEmpty(), c.text, was)) else c
+        val kind = had?.kind.takeIf { it in linked } ?: return c
+        return c.copy(changes = c.changes.map { l -> when (l) {
+            // The model may look for its own words of before, which the document has without their address.
+            is Change.Find -> l.copy(find = if (l.find in was) l.find else judge(kind, l.find, was), put = judge(kind, l.put, was))
+            is Change.Part -> l.copy(put = judge(kind, l.put, was))
+            is Change.End -> l.copy(put = judge(kind, l.put, was))
+        } })
+    }
+
     /** The version of each document that this answer wrote. */
     private val touched = LinkedHashMap<Long, Int>()
+    /** The last call had addresses that became plain words. */
+    private var plainLinks = false
     private var made = 0
     private var faults = 0
 
@@ -117,8 +133,8 @@ class DocTurn(private val dao: DocumentDao, private val chat: String, private va
         emit(AgentEvent.Writing(o.live))
         return step.copy(status = if (o.ok) "done" else "failed", args = DocWrite.shown(call.args), result = o.result.take(400)) to o.result
     }
-    /** What the end of an answer leaves: texts that could not be stored. They come last, so that the next turn finds its own words where they were. */
-    suspend fun spill(emit: suspend (AgentEvent) -> Unit) { spilled.values.forEach { emit(AgentEvent.Text("\n\n" + it)) }; spilled.clear() }
+    /** What the end of an answer leaves: texts that could not be stored. They come last, so that the next turn finds its own words where they were. In the chat they are words of an answer, whatever they were in the document. */
+    suspend fun spill(emit: suspend (AgentEvent) -> Unit) { spilled.values.forEach { emit(AgentEvent.Text("\n\n" + judge(DocKind.MARKDOWN, it, ""))) }; spilled.clear() }
     /** However the answer ended. */
     suspend fun close(emit: suspend (AgentEvent) -> Unit) { stop(); cards().forEach { emit(AgentEvent.Doc(it)) } }
 
@@ -153,16 +169,18 @@ class DocTurn(private val dao: DocumentDao, private val chat: String, private va
     /** Stores a new document that an answer did not bring to its end, if there is enough of it. */
     suspend fun keep(name: String, about: String, kind: String, text: String, closed: Boolean) {
         if (name.isBlank() || text.length < KEEP_CHARS || made >= DocWrite.MAX_NEW || find(dao.of(chat), name) != null) return
-        create(DocCall(name, about, kind, text, emptyList(), closed), DocPictures.settle(if (closed) text else DocEdit.cutBack(text, kind), if ("picture:" in text) pictures() else emptyList()), closed)
+        create(DocCall(name, about, kind, text, emptyList(), closed), DocPictures.settle((if (closed) text else DocEdit.cutBack(text, kind)).let { if (kind in linked) judge(kind, it, "") else it }, if ("picture:" in text) pictures() else emptyList()), closed)
     }
 
     // ----- a call -----
 
     suspend fun handle(index: Int, raw: String): Out {
         val key = "$round.$index"; drafts.remove(index)
-        val c = DocCall.read(raw) ?: return fault("the arguments were not valid JSON.", null, null, key)
+        val sent = DocCall.read(raw) ?: return fault("the arguments were not valid JSON.", null, null, key)
+        val docs = dao.of(chat); val old = find(docs, sent.name)
+        val c = judged(sent, old ?: docs.singleOrNull())
+        plainLinks = c != sent
         c.fault?.let { return fault("$it.", c, null, key) }
-        val docs = dao.of(chat); val old = find(docs, c.name)
         val shown = if ("picture:" in raw) pictures() else emptyList()
         if (c.text != null) {
             if (c.name.isBlank()) return fault("name is needed.", c, null, key)
@@ -201,7 +219,7 @@ class DocTurn(private val dao: DocumentDao, private val chat: String, private va
         val end = if (closed) "The user sees it as a card. Say in one or two sentences $say, do not repeat the text."
             else "The call was too long and was cut off. The text now ends with: \"${t.text.trimEnd().takeLast(160)}\". Write the rest from there with change and only put, in shorter calls."
         val not = if (d.kind == DocKind.WEB && closed) DocWeb.missing(t.text, PageSource(t.text, "").leftOut) else ""
-        return Out("$did \"${d.name}\", version ${t.number}, ${t.text.length} characters.$not $end", live = live(key, d, t))
+        return Out("$did \"${d.name}\", version ${t.number}, ${t.text.length} characters.$not${if (plainLinks) PLAIN_LINKS else ""} $end", live = live(key, d, t))
     }
 
     /** The model gets one more try. After that the text it wrote stands in the chat, so that nothing is lost. */
@@ -238,6 +256,9 @@ class DocTurn(private val dao: DocumentDao, private val chat: String, private va
     }.also { touched.clear() }
 
     companion object {
+        /** In the others nothing is a link. */
+        private val linked = setOf(DocKind.MARKDOWN, DocKind.WEB)
+        const val PLAIN_LINKS = " An address in it that no search, page or message of this chat gave is written as plain text, not as a link."
         const val EVERY_MS = 250L
         /** Less than this of a text that was stopped is no document yet. */
         const val KEEP_CHARS = 200

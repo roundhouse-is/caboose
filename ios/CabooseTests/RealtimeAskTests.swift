@@ -43,6 +43,17 @@ import Testing
         #expect(RealtimeTalk(setup.config).update["session"]?["instructions"]?.text == setup.config.instructions)
     }
 
+    /// A link that nothing gave is never in the store, not even for a moment. One that the chat model's answer named stays.
+    @Test func anAnswerThatWasHeardIsJudgedBeforeItIsSaved() async throws {
+        let server = try StandIn(models: Self.models)
+        let a = AppModel(store: try tempStore(), defaults: UserDefaults(suiteName: UUID().uuidString)!)
+        try a.connect(url: server.url, key: "", list: ModelList.parse(Data(Self.models.utf8), url: server.url), chatModel: "auto")
+        let c = ChatModel(a), m = try #require(a.list?.models.first { $0.id == "talk-2b" }), setup = try #require(await c.realtimeSetup(m)), alma = "https://teehaus-nord.example/alma"
+        let ask = RealtimeTalk.Call(id: "1", name: Realtime.ask, arguments: #"{"question":"Which teapot?"}"#, output: "This one: \(alma)")
+        let asked = await c.realtimeKeep(.init(user: "Which teapot?", assistant: "[Alma](\(alma)) or [Fjord](https://a.example/fjord).", calls: [ask], cut: false), steps: [], setup)
+        #expect(asked?.text == "Which teapot?" && c.entries.map(\.text) == ["Which teapot?", "[Alma](\(alma)) or Fjord."])
+    }
+
     @Test(.timeLimit(.minutes(1))) func askRunsTheChatModelWithItsToolsAndApprovals() async throws {
         let question = "Remember that I like tea."
         let server = try StandIn(.call("memory_save", #"{"text":"Likes tea"}"#), .words("Saved: you like tea."), models: Self.models)

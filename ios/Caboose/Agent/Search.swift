@@ -786,8 +786,9 @@ nonisolated struct SearchEngine {
         return out
     }
 
+    /// An advertisement is no result, whichever service gave it.
     private func ask(_ k: SearchKind, _ q: String, _ lang: String) async throws -> [WebHit] {
-        try await call(k, login(k), q, lang)
+        try await call(k, login(k), q, lang).filter { !PageKinds.isAd($0.url) }
     }
     private func join(_ names: [String]) -> String {
         switch names.count { case 0: "The web services"; case 1: names[0]; case 2: "\(names[0]) and \(names[1])"; default: names.dropLast().joined(separator: ", ") + " and " + names.last! }

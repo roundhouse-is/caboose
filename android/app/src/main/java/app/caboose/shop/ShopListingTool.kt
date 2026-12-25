@@ -31,13 +31,15 @@ data class ShopListingNote(
 
 /** The shop tool's check action: reads a shared listing as the person's own reading and checks the facts in code. */
 object ShopListingTool {
+    private const val NO_LINK = "Nothing was checked: no search, page or message of this chat gave this link. Ask the user for the link of the listing."
     private fun JsonObject.s(k: String) = (this[k] as? JsonPrimitive)?.contentOrNull.orEmpty().trim()
 
     suspend fun check(a: JsonObject, env: ToolEnv): String {
         val link = a.s("link").let { if (it.isNotEmpty()) it else a.s("name") }
         if (link.isBlank() || !(link.startsWith("http://") || link.startsWith("https://"))) return "Could not open this page."
+        val given = ShopLinks.given(link, app.caboose.agent.FoundLinks.inChat(env))?.url ?: return NO_LINK
         env.progress("Reading the listing")
-        val page = try { Web.page(link) } catch (_: Exception) { return "Could not open this page." }
+        val page = try { Web.page(given) } catch (_: Exception) { return "Could not open this page." }
         if (page.text.isBlank()) return "Caboose could not find a listing on this page."
         val text = listOf(page.title, page.text).filter { it.isNotBlank() }.joinToString("\n")
         val raw = try {

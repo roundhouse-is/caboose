@@ -264,8 +264,9 @@ import SwiftData
         replyToken = UUID()
         QuietRead.forget(id.uuidString)
         work = Task {
-            let agent = Agent(backend: app.chatBackend(of: ""), model: "", session: chat.id.uuidString.lowercased(), budget: app.budget, tools: [tool],
+            var agent = Agent(backend: app.chatBackend(of: ""), model: "", session: chat.id.uuidString.lowercased(), budget: app.budget, tools: [tool],
                 context: { [app] alarm in ToolContext(draw: { _, _ in "" }, alarm: alarm, search: { _ in "" }, calendarsOff: app.settings.calendarsOff, chat: chat.id, calendars: app.calendars) }, level: { _ in .ask }, autoMode: { false }, ask: { [weak self] in await self?.ask($0) ?? .stopped })
+            agent.found = { [weak self] now, calls in await self?.foundLinks(now: now, calls: calls) ?? FoundLinks.Known([]) }
             var log: [Step] = []
             _ = try? await agent.perform(ToolCall(id: "card-\(UUID().uuidString)", name: tool.name, arguments: arguments.encoded), tool, &log) { [self] in if case .steps(let s) = $0 { steps = s } }
             if let s = log.last, s.state != .skipped {
@@ -676,6 +677,8 @@ import SwiftData
             let listed = ToolKit.of(tools, budget, extra: [])
             let words = tools.isEmpty ? "" : ToolProtocol.frozen("\(id)|\(model)") { ToolProtocol.prompt(listed.next()) }
             let more = caps.native || tools.isEmpty ? "" : ToolProtocol.more(ToolKit.of(tools, budget, extra: carried).tools.filter { t in !listed.tools.contains { $0.name == t.name } }.map { $0.spec(budget.tier) })
+            /// What this message brought from outside, for the links in it.
+            var folders = "", explained = ""
             // A question that has an answer is asked again as it was.
             if above.isEmpty {
                 let matches = !temporary && app.mem.active && !app.mem.sync.offline(chat) ? await app.mem.matches(question) : nil
@@ -684,15 +687,16 @@ import SwiftData
                 let reads = has(DocRead.name), before = entries.last { $0.role == .user && $0.kind == .text && $0 != asked }?.created ?? .distantPast
                 let written = DocRead.tail(chat.papers, open: reading?.doc, kept: reads && !app.plain(model, on: on) ? entries.compactMap(\.kept) : [], since: before, reads: reads, writes: has(DocWrite.name), pictures: DocPictures.of(chat).count)
                 let places = places(asked, budget, reads: reads && !app.plain(model, on: on))
-                let (folders, named) = await folderTail(asked?.personWords ?? "", model: model, on: on, tool: has(MailTools.folder), before: live.filter { $0.role == .user && $0 != asked }.map(\.tail)) { self.waitsFor = $0 }
-                slips += named
+                let (cards, named) = await folderTail(asked?.personWords ?? "", model: model, on: on, tool: has(MailTools.folder), before: live.filter { $0.role == .user && $0 != asked }.map(\.tail)) { self.waitsFor = $0 }
+                slips += named; folders = cards
                 let shut = caps.tools ? app.connections.shutTail(id, only: self.run?.tools) : ""
                 let changed = await SelfHelpTailStore.shared.take(self.id.uuidString, app: app)
                 let explainTail = ExplainTailStore.shared.take(self.id.uuidString, language: app.settings.spoken)
+                explained = explainTail
                 try Task.checkCancellation()
                 let notForMe = asked.map { suggestsPlaces.contains($0.id) } == true ? NotForMe.tail(NotSuggestedStore(context: app.store.context).all) : ""
                 let card = has(LetterTool.name) || has("bill_read") ? PaperTail.line(entries, before: asked, locked: app.lock.isLocked(chatId: chat.id, about: about, store: store, links: app.links)) : ""
-                asked?.tail = places + tail + (skill?.hint(question) ?? "") + written + folders + (searches ? Prompt.searchHint : "") + more + shut + changed + explainTail + (notForMe.isEmpty ? "" : "\n\n" + notForMe) + (card.isEmpty ? "" : "\n\n" + card)
+                asked?.tail = places + tail + (skill?.hint(question) ?? "") + written + cards + (searches ? Prompt.searchHint : "") + more + shut + changed + explainTail + (notForMe.isEmpty ? "" : "\n\n" + notForMe) + (card.isEmpty ? "" : "\n\n" + card)
             }
             // Of one moment, because a summary can be written while the answer comes.
             var turns = another == nil ? live.compactMap(\.turn) : self.turns(to: at, budget), system = sent
@@ -724,7 +728,7 @@ import SwiftData
                                 return await self.app.folders.bring(f, .document(doc)) == nil
                             }
                             return false
-                        }, toolAllows: { [app] f, own in app.lock.toolAllows(f, about: own) }, acted: acted), app.folders) }, shop: { [weak self] a, acted in guard let self else { return Self.closed }; return try await self.shopAction(a, acted) }, doctors: { [weak self] a in guard let self else { return Self.closed }; return try await self.doctorsAction(a) }, mem: temporary ? nil : app.mem, research: { [weak self] q in
+                        }, toolAllows: { [app] f, own in app.lock.toolAllows(f, about: own) }, acted: acted), app.folders) }, shop: { [weak self] a, found, acted in guard let self else { return Self.closed }; return try await self.shopAction(a, found: found, acted) }, doctors: { [weak self] a in guard let self else { return Self.closed }; return try await self.doctorsAction(a) }, mem: temporary ? nil : app.mem, research: { [weak self] q in
                             guard let self else { return Research.planned }
                             if planned == nil, !app.research.taken(chat) { planned = q }
                             return app.research.itself && planned != nil ? Research.starts : Research.planned
@@ -820,6 +824,8 @@ import SwiftData
                     return c
                 },
                 level: { [app] in app.settings.level($0) }, autoMode: { [app] in app.settings.autoMode }, ask: { [weak self] in await self?.ask($0) ?? .stopped })
+            let sources = TurnSources(self, read: [folders, explained, asked?.tail ?? ""])
+            agent.found = { await sources.with($0, $1) }
             agent.scheduled = self.run.map { .init(tries: !$0.resumed, billed: app.settings.search.billed) }
             if self.run == nil {
                 agent.checkAsked = { [app, model, on, question, earlier, unrestrained] tool, summary in
@@ -905,7 +911,7 @@ import SwiftData
         // However the turn ended: what it found is there for the next question.
         if !rounds.isEmpty || !thought.isEmpty { entries.last { $0.role == .user }?.kept = KeptTurn(rounds: rounds, thought: thought) }
         // A card that was stopped on its way is no word of the answer.
-        let written = documents.close()
+        let written = await documents.close()
         let words = [(Task.isCancelled ? seen : full).trimmingCharacters(in: .whitespacesAndNewlines), written.text].filter { !$0.isEmpty }.joined(separator: "\n\n")
         if let another, let reason = why {
             let stands = above.isEmpty ? "" : " Your first answer stands."

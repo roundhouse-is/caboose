@@ -25,6 +25,8 @@ class QuietReadTest {
         override val mayRead get() = read
         override fun busy(job: Job?) = driving
         override fun knows(url: String) = signedIn
+        var given = false
+        override suspend fun found(url: String) = given
         override suspend fun browse(raw: String): String { opened += raw; return "[1] a link: More" }
     }
     private fun page(body: String = "<title>Bridge</title><body><p>It opened on 4 March 1890.</p></body>") = web.enqueue(MockResponse().setHeader("Content-Type", "text/html").setBody(body))
@@ -103,10 +105,20 @@ class QuietReadTest {
         assertTrue(r, r.startsWith(QuietRead.BUTTON) && "button" in r && "4 March 1890" in r); assertTrue(l.opened.isEmpty())
     }
     @Test fun aLinkIsOfferedForAPageThatCannotBeRead() {
-        web.enqueue(MockResponse().setResponseCode(403)); val l = Fake("k"); val r = reply { QuietRead.show(at("/k"), l) }
+        web.enqueue(MockResponse().setResponseCode(403)); val l = Fake("k"); l.given = true; val r = reply { QuietRead.show(at("/k"), l) }
         assertTrue(r, r.startsWith(QuietRead.BUTTON) && "could not be read" in r); assertTrue(l.opened.isEmpty())
         l.read = false; reply { QuietRead.show(at("/k2"), l) }; assertEquals(1, web.requestCount)
         assertTrue(runCatching { reply { QuietRead.show("intent://x", l) } }.isFailure)
+    }
+    @Test fun anAddressThatTheModelGuessedHasToAnswerFirst() {
+        val l = Fake("n"); web.enqueue(MockResponse().setResponseCode(403)); assertEquals(QuietRead.NOT_THERE, reply { QuietRead.show(at("/n"), l) })
+        // The page is gone and its shop sends everybody to the first page.
+        web.enqueue(MockResponse().setResponseCode(302).setHeader("Location", "/")); assertEquals(QuietRead.NOT_THERE, reply { QuietRead.show(at("/tea/alma"), l) })
+        // Another site answers for it.
+        val other = web.url("/tea/alma").newBuilder().host(if (web.url("/").host == "localhost") "127.0.0.1" else "localhost").build().toString()
+        web.enqueue(MockResponse().setResponseCode(302).setHeader("Location", other)); page(); assertEquals(QuietRead.NOT_THERE, reply { QuietRead.show(at("/tea/alma"), l) })
+        web.enqueue(MockResponse().setResponseCode(301).setHeader("Location", "/tea/alma-2")); page(); assertTrue(reply { QuietRead.show(at("/tea/alma-1"), l) }.startsWith(QuietRead.BUTTON))
+        l.read = false; assertEquals(QuietRead.NOT_THERE, reply { QuietRead.show(at("/n"), l) })
     }
     @Test fun aRunHasNoButtons() {
         page(); val r = reply { QuietRead.show(at("/l"), Fake("l", attended = false)) }; assertTrue(r, "button" !in r && "address in your answer" in r)

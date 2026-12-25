@@ -17,7 +17,8 @@ nonisolated enum Kept {
     static let gone = [WhereTool.name: "Position read. Not kept.", NearTool.name: "The details of the trip are not kept."]
 
     /// `words` as the next turn may see them. Doing it twice gives the same.
-    static func result(_ tool: String, _ words: String) -> String { gone[tool] == nil ? clean(tool, words) : "[Not kept after the answer. Call the tool again if it is needed.]" }
+    static func result(_ tool: String, _ words: String) -> String { gone[tool] == nil ? clean(tool, words) : goneWords }
+    static let goneWords = "[Not kept after the answer. Call the tool again if it is needed.]"
     /// `words` as a step may hold them. Why nothing was read is in the app's own words, and stays.
     static func step(_ tool: String, _ words: String, _ state: Step.State) -> String {
         guard let line = gone[tool], !words.isEmpty, state == .done, words != WhereTool.named else { return clean(tool, words) }
@@ -28,6 +29,7 @@ nonisolated enum Kept {
     static func saved(_ s: Step) -> Step {
         var s = s
         s.arguments = arguments(s.tool, s.arguments)
+        if let finds = s.finds, !finds.allSatisfy({ mayStay($0.url) }) { s.finds = finds.filter { mayStay($0.url) } }
         if let parts = s.parts, !parts.isEmpty {
             s.result = ""
             s.parts = parts.map { p in
@@ -93,13 +95,49 @@ nonisolated enum Kept {
     /// The quotes are those of JSON.
     private static let named = Finder(#"(?i)(\b(?:\#(names))\b\\?"?\s*(?:is\s*)?[:=]\s*\\?"?)(?!\[not)([^\s"\\<,;}\]]{4,})"#)
     private static let link = Finder(#"https?://[^\s<>"')\]]+"#)
-    private static let signIn = Finder(#"(?i)(sign|log)[ _-]?in|verify|confirm|reset|magic|token|otp|auth"#)
+    /// Whole words, also written together as in `resetPassword` and `verifyemail`. Not a part of another one: `hotpot` and `authors` say nothing about a sign-in.
+    private static let signIn = {
+        let key = "sign[ _-]?in|log[ _-]?in|sign[ _-]?on|log[ _-]?on|verify|verified|verification|confirm|confirmation|reset|magic|token|otp|o?auth|authenticate|authentication|authenticator|authori[sz]e|authori[sz]ation"
+        let with = "password|passwort|passcode|pass|pwd|pw|e?mail|account|user|client|access|refresh|session|id|csrf|xsrf|jwt|sso|saml|oidc|open|link|code|url|page|form|my|your|new|api|web|callback|request|one|time|first|with|by|to|do|re|pre|auto|google|apple|microsoft|facebook"
+        return Finder("(?i)(?<![a-z])(?:(?:\(with))[ _-]?)*(?:\(key))(?:[ _-]?(?:\(with)|\(key)))*s?(?![a-z])")
+    }()
+    private static let inner = Finder("(?<=[a-z0-9])(?=[A-Z])|%[0-9A-Fa-f]{2}")
+    /// The same words as a part of any other, as in `authkey` or `confirmregistration`. They say something only beside a value that no person wrote.
+    private static let signInPart = Finder("(?i)(sign|log)[ _-]?in|verify|confirm|reset|magic|token|otp|auth")
+    private static func signsIn(_ url: String) -> Bool { signIn.hit(inner.replacing(url) { _ in "-" }) || signInPart.hit(url) && holdsSecret(url) }
+
+    private static let code = Finder("%[0-9A-Fa-f]{2}"), piece = Finder("[A-Za-z]+|[0-9]+"), hump = Finder("[A-Z]?[a-z]+|[A-Z]+")
+    /// No word sounds like that, apart from a few very long ones.
+    private static let noSound = Finder("(?i)[b-df-hj-np-tv-xz]{5}")
+    /// A value with so many signs outside of words was made by a machine. The number of an article or of a post has fewer.
+    private static let random = 15
+    /// Whether a part of the path or a value in `url` looks random. A readable one such as `a-long-list-of-recipes` does not.
+    private static func holdsSecret(_ url: String) -> Bool {
+        guard let from = url.range(of: "://")?.upperBound else { return false }
+        return url[from...].split(omittingEmptySubsequences: false) { "/?&=#".contains($0) }.dropFirst().contains { v in
+            let l = code.replacing(String(v)) { _ in "-" }.split { !($0.isASCII && ($0.isLetter || $0.isNumber)) }.map(String.init)
+            let all = l.reduce(0) { $0 + $1.count }, odd = l.filter { !isWord($0) }.reduce(0) { $0 + $1.count }
+            // One with dashes in it can have a part that looks like a word by chance.
+            return odd >= random || all >= random && odd * 5 >= all * 4
+        }
+    }
+    /// Letters with the shape of words, such as `iPhone`, with a number before or after them, or a number that is not long.
+    private static func isWord(_ s: String) -> Bool {
+        func parts(_ f: Finder, _ s: String) -> [String] { f.groups(s).compactMap(\.first).compactMap(\.self) }
+        let l = parts(piece, s), letters = l.filter { $0.first?.isLetter == true }
+        guard let w = letters.first else { return s.count < random }
+        if l.count > 2 || letters.count > 1 || w.count >= random && noSound.hit(w) { return false }
+        let h = parts(hump, w)
+        return h.count == 1 || w.count >= 4 * h.count && h.count { !$0.lowercased().contains { "aeiouy".contains($0) } } < 2
+    }
+    /// Whether an address may stay with a chat, by the rules of `result` for text from other people.
+    static func mayStay(_ url: String) -> Bool { blank(url) == url }
 
     private static func keys(_ s: String) -> String { keyBlocks.reduce(s) { t, f in f.replacing(t) { _ in hidden } } }
 
     private static func blank(_ s: String) -> String {
         var t = link.replacing(keys(s)) { m in
-            signIn.hit(m[0]) && !m[0].contains("/[not") ? m[0].split(separator: "/", omittingEmptySubsequences: false).prefix(3).joined(separator: "/") + "/\(hidden)" : m[0]
+            signsIn(m[0]) && !m[0].contains("/[not") ? m[0].split(separator: "/", omittingEmptySubsequences: false).prefix(3).joined(separator: "/") + "/\(hidden)" : m[0]
         }
         let codes = Self.codes(t)
         t = named.replacing(field.replacing(t) { $0[1] + hidden }) { $0[1] + hidden }

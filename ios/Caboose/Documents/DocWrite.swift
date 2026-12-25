@@ -78,6 +78,34 @@ final class DocTurn {
 
     init(_ chat: Chat, again: [UUID] = []) { self.chat = chat; self.again = again }
 
+    // MARK: Its links
+
+    /// Writes the addresses in a text that no real source gave as plain words, see `AnswerLinks`. Those of the last text, what the document had, stay.
+    var judge: (DocKind, String, String) async -> String = { _, t, _ in t }
+    /// In the others nothing is a link.
+    private static let linked: Set<DocKind> = [.markdown, .web]
+    /// The last call had addresses that became plain words.
+    private var plainLinks = false
+    static let plainLinksNote = " An address in it that no search, page or message of this chat gave is written as plain text, not as a link."
+    private func judged(_ c: DocCall) async -> DocCall {
+        let had = find(c.name) ?? (chat.papers.count == 1 ? chat.papers[0] : nil), was = had?.newest?.text ?? ""
+        var c = c
+        if let t = c.text {
+            if let kind = c.kind, Self.linked.contains(kind) { c.text = await judge(kind, t, was) }
+            return c
+        }
+        guard let kind = had?.kind, Self.linked.contains(kind) else { return c }
+        for i in c.changes.indices {
+            switch c.changes[i] {
+            // The model may look for its own words of before, which the document has without their address.
+            case .find(let f, let put): c.changes[i] = .find(was.contains(f) ? f : await judge(kind, f, was), put: await judge(kind, put, was))
+            case .part(let p, let put): c.changes[i] = .part(p, put: await judge(kind, put, was))
+            case .end(let put): c.changes[i] = .end(put: await judge(kind, put, was))
+            }
+        }
+        return c
+    }
+
     // MARK: While it is written
 
     private struct Draft { var arguments = "", told = ContinuousClock.Instant.now - .seconds(1) }
@@ -94,21 +122,26 @@ final class DocTurn {
         return DocLive(key: "\(round).\(index)", name: c.name, about: c.about, kind: c.kind ?? .markdown, text: settled(c.text ?? ""), doc: find(c.name)?.id, state: c.text == nil ? .changing : .writing)
     }
     /// The answer was stopped in the middle of a call. What is there of a new document is kept; one that exists stays as it was.
-    private func stop() {
+    private func stop() async {
         let left = drafts.sorted { $0.key < $1.key }.compactMap { DocCall.read($0.value.arguments) }
         drafts = [:]
         for c in left where c.fault == nil && !c.name.isEmpty && made < DocWrite.mostNew && find(c.name) == nil {
             // Less than this is no document yet.
-            if let t = c.text, t.count >= 200 { create(c, settled(c.closed ? t : DocEdit.cutBack(t, c.kind ?? .markdown))) }
+            if let t = c.text, t.count >= 200 {
+                let kind = c.kind ?? .markdown, kept = c.closed ? t : DocEdit.cutBack(t, kind)
+                create(c, settled(Self.linked.contains(kind) ? await judge(kind, kept, "") : kept))
+            }
         }
     }
 
     // MARK: A call
 
-    func handle(_ index: Int, _ arguments: String) -> Out {
+    func handle(_ index: Int, _ arguments: String) async -> Out {
         let key = "\(round).\(index)"
         drafts[index] = nil
-        guard let c = DocCall.read(arguments) else { return fault("the arguments were not valid JSON.", nil, nil, key) }
+        guard let sent = DocCall.read(arguments) else { return fault("the arguments were not valid JSON.", nil, nil, key) }
+        let c = await judged(sent)
+        plainLinks = c.text != sent.text || c.changes != sent.changes
         let o = take(c, key)
         if o.ok { spilled.removeAll { Self.same($0.name, c.name) } }
         return o
@@ -162,7 +195,7 @@ final class DocTurn {
         let v = d.newest!
         let end = closed ? "The user sees it as a card. Say in one or two sentences \(v.number == 1 ? "what it holds" : "what changed"), do not repeat the text."
             : "The call was too long and was cut off. The text now ends with: \"\(DocRead.end(v.text))\". Write the rest from there with change and only put, in shorter calls."
-        return Out(result: "\(did) \"\(d.name)\", version \(v.number), \(v.text.count) characters.\(d.kind == .web && closed ? DocWeb.missing(v.text) : "") \(end)", live: live(key, d, v))
+        return Out(result: "\(did) \"\(d.name)\", version \(v.number), \(v.text.count) characters.\(d.kind == .web && closed ? DocWeb.missing(v.text) : "")\(plainLinks ? Self.plainLinksNote : "") \(end)", live: live(key, d, v))
     }
     /// The model gets one more try. After that the text it wrote stands in the chat, so that nothing is lost.
     private func fault(_ why: String, _ c: DocCall?, _ doc: Document?, _ key: String) -> Out {
@@ -206,8 +239,11 @@ final class DocTurn {
     static func find(_ name: String, _ all: [Document]) -> Document? { all.last { same($0.name, name) } }
 
     /// However the answer ended: one card for each document it wrote or changed, and the texts that could not be stored.
-    func close() -> (cards: [DocCard], text: String) {
-        stop()
-        return (touched.compactMap { t in t.doc.newest.map { DocCard(doc: t.doc.id, name: t.doc.name, about: t.doc.about, version: $0.number, whole: $0.whole) } }, spilled.map(\.text).joined(separator: "\n\n"))
+    func close() async -> (cards: [DocCard], text: String) {
+        await stop()
+        // In the chat they are words of an answer, whatever they were in the document.
+        var left: [String] = []
+        for s in spilled { left.append(await judge(.markdown, s.text, "")) }
+        return (touched.compactMap { t in t.doc.newest.map { DocCard(doc: t.doc.id, name: t.doc.name, about: t.doc.about, version: $0.number, whole: $0.whole) } }, left.joined(separator: "\n\n"))
     }
 }

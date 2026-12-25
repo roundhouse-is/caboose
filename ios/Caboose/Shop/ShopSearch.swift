@@ -2,36 +2,10 @@ import Foundation
 
 /// Links shared to Caboose, and product name searches for watches.
 nonisolated enum ShopLinks {
-    private static let link = Finder(#"https?://[^\s<>"']+"#)
-
     static func one(_ text: String) -> String {
-        let seen = all(text)
+        let seen = Addresses.all(text)
         return seen.count == 1 ? seen[0] : ""
     }
-    /// The addresses in `text`. A bracket belongs to one only when it was opened in it, so a Markdown link ends where it should.
-    static func all(_ text: String) -> [String] {
-        var out: [String] = [], seen = Set<String>()
-        for m in link.groups(text) {
-            let whole = m[0] ?? "", end = end(whole)
-            var s = String(whole[..<end])
-            while let l = s.last, ".,;:!?*`".contains(l) { s.removeLast() }
-            // What stands behind the bracket can have another one.
-            for x in [s] + (end < whole.endIndex ? all(String(whole[end...])) : []) where seen.insert(x).inserted { out.append(x) }
-        }
-        return out
-    }
-    private static func end(_ s: String) -> String.Index {
-        var open: [Character] = []
-        for i in s.indices {
-            switch s[i] {
-            case "(", "[": open.append(s[i])
-            case ")", "]": if open.last == (s[i] == ")" ? "(" : "[") { open.removeLast() } else { return i }
-            default: break
-            }
-        }
-        return s.endIndex
-    }
-
     /// The address that `link` of the assistant stands for, or nil when no real source gave it or it is a page of search results. The person's own is theirs,
     /// and what only a connected server or another tool said is no source for what is kept.
     static func given(_ link: String, _ known: FoundLinks.Known) -> FoundLinks.Found? {

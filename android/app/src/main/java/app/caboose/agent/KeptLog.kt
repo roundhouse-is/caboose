@@ -23,8 +23,11 @@ class KeptLog(private val dao: TurnLogDao, private val chat: String, private val
     /** The ids of the calls whose results the model still sees. */
     val calls: Set<String> get() = rows.mapNotNull { KeptTurn.decode(it.rounds) }.flatMap { t -> t.rounds.flatMap { r -> r.calls.map { it.id } } }.toSet()
 
-    /** The calls of the turn that runs now. */
-    val now: List<KeptCall> get() = rounds.flatMap { it.calls }
+    /** The calls of the turn that runs now, as the model saw them. In memory only: what [KeepRules] leave out is in no row, and it still is a source of this answer. */
+    val now: List<KeptCall> get() = heard.flatten()
+    private var heard = emptyList<List<KeptCall>>()
+    /** What rides with the newest message. */
+    val beside: String get() = tail
 
     /** Reads what is there after the summary, and cuts it to its share. True when something was cut. */
     suspend fun load(upTo: Long): Boolean { rows = dao.of(chat).filter { it.messageId > upTo && it.messageId != asked }; return cut() }
@@ -49,6 +52,7 @@ class KeptLog(private val dao: TurnLogDao, private val chat: String, private val
     fun round(text: String, calls: List<ToolCall>, results: List<String>, thought: String = "", aside: Boolean = false): TurnLog? {
         val r = KeptRound(text, calls.mapIndexed { i, c -> KeptCall(c.id, c.name, KeepRules.args(c.name, c.args), results.getOrNull(i)?.let { KeepRules.result(c.name, it) } ?: NOT_RUN) }, thought, aside)
         rounds = (if (results.size > 1) rounds.dropLast(1) else rounds) + r
+        heard = (if (results.size > 1) heard.dropLast(1) else heard) + listOf(calls.zip(results) { c, said -> KeptCall(c.id, c.name, c.args, said) })
         return own
     }
     /** The reasoning the model streamed before its answer, sent back with the answer in later turns, see [callMessage]. */

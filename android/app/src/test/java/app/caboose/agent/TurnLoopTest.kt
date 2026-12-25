@@ -177,7 +177,7 @@ class TurnLoopTest {
         Agent(phone, db).run(chat, dao.messagesOnce(chat), null, useTools = true, action = action) { e ->
             events += e
             when (e) {
-                is AgentEvent.Text -> text.append(e.delta)
+                is AgentEvent.Text -> { text.append(e.delta); on(e) }
                 is AgentEvent.Unsay -> e.from(text)
                 // A question nobody in the test answers is a no, so that the turn cannot wait for good.
                 is AgentEvent.Gate -> { on(e); e.decide.complete(false) }
@@ -285,6 +285,81 @@ class TurnLoopTest {
         val saved = Sensor.PrefsMemo(ctx).extras(chatId).orEmpty().toList()
         assertTrue("the saved list came through Agent: $saved", saved.containsAll(listOf("tracker__tool_1", "tracker__tool_2", "ledger__tool_1")) && "guess__g1" !in saved)
         assertEquals("the saved order is what the next turn planned", listOf("tracker__tool_1", "ledger__tool_1", "tracker__tool_2"), saved.filter { it in setOf("tracker__tool_1", "tracker__tool_2", "ledger__tool_1") })
+    }
+
+    /** A connected shop gives one address. The other is the model's own, so it is never shown, kept, or sent to the model again. */
+    @Test fun anAddressThatNothingGaveIsNeverALink() = runBlocking {
+        serve("schema", SCHEMA)
+        val alma = "https://teehaus-nord.example/alma"; val fjord = "https://kanneundkrug.example/fjord"
+        mcp = { _, body -> when (body.str("method")) {
+            "tools/list" -> """{"tools":[{"name":"find","description":"Finds teapots in the shop.","inputSchema":{"type":"object","properties":{"query":{"type":"string"}},"required":["query"]}}]}"""
+            "tools/call" -> """{"content":[{"type":"text","text":"Alma, 30 EUR: $alma"}]}"""
+            else -> null
+        } }
+        db.dao().insert(McpServer(id = 700_012L, name = "Teashop", url = "$url/mcp/teashop"))
+        chat = { _, n ->
+            when (n) {
+                0 -> calls(call("c1", MoreTools.NAME, """{"names":["teashop__find"]}"""))
+                1 -> stream(delta { put("content", "I look at $fjord first.") }, call("c2", "teashop__find", """{"query":"teapot"}"""), finish = "tool_calls")
+                2 -> stream(delta { put("content", "Take [Alma]($alma) or [Fj") }, delta { put("content", "ord](https://kanneundkrug.exa") }, delta { put("content", "mple/fjord). More at $fjord") })
+                3 -> words("[Alma]($alma) is the one, [Fjord]($fjord) is not.")
+                else -> none(n)
+            }
+        }
+        val t = say("links", "Which teapot?") { e -> if (e is AgentEvent.Gate) e.decide.complete(true) }
+        assertEquals("Take [Alma]($alma) or Fjord. More at kanneundkrug.example/fjord", t.text)
+        assertTrue("never shown on the way", t.events.filterIsInstance<AgentEvent.Text>().none { "https://kanne" in it.delta })
+        assertTrue("the words before a call are read again without it", "I look at kanneundkrug.example/fjord first." in chats[2].toString() && "https://kanne" !in chats[2].toString())
+        assertEquals("the step keeps who gave the link", listOf(FoundLinks.Found(alma, FoundLinks.From.TOOL)), t.steps.flatMap { it.finds })
+        // The rounds are cut from a long chat. The step stays, and as a source is gone, the address of the other can be read.
+        db.turns().dropUpTo("links", Long.MAX_VALUE)
+        assertEquals("[Alma]($alma) is the one, Fjord (kanneundkrug.example/fjord) is not.", say("links", "Which of the two?").text)
+        assertTrue("nor in the next turn", "https://kanne" !in chats[3].toString())
+    }
+
+    /** What may not stay with a chat is still a source while its answer is written. The answer has it, no other row does. */
+    /** The last word that came waits for the sign behind it. When the connection breaks, it still belongs to the answer. */
+    @Test fun aPartOfAnAnswerKeepsItsLastWord() = runBlocking {
+        serve("deepseek", DEEPSEEK, DECISION)
+        chat = { _, _ -> MockResponse().setHeader("Content-Type", "text/event-stream").setBody("data: {\"choices\":[{\"delta\":{\"content\":\"Half of\"}}]}\n\n").setHeader("Content-Length", "9999").setSocketPolicy(okhttp3.mockwebserver.SocketPolicy.DISCONNECT_AT_END) }
+        val text = StringBuilder()
+        assertTrue(runCatching { say("broken", "Tea?") { if (it is AgentEvent.Text) text.append(it.delta) } }.isFailure)
+        assertEquals("Half of", text.toString())
+    }
+
+    @Test fun aLinkThatIsNotKeptStaysInItsAnswer() = runBlocking {
+        serve("schema", SCHEMA)
+        val book = "https://desk.example/auth/confirm?token=ab12cd34"; val tea = "https://desk.example/hotpot/authors"
+        mcp = { _, body -> when (body.str("method")) {
+            "tools/list" -> """{"tools":[{"name":"find","description":"Finds the bookings of the desk.","inputSchema":{"type":"object","properties":{"query":{"type":"string"}},"required":["query"]}}]}"""
+            "tools/call" -> """{"content":[{"type":"text","text":"Table for two. Confirm at $book or see $tea."}]}"""
+            else -> null
+        } }
+        db.dao().insert(McpServer(id = 700_013L, name = "Desk", url = "$url/mcp/desk"))
+        chat = { _, n -> when (n) {
+            0 -> calls(call("c1", MoreTools.NAME, """{"names":["desk__find"]}"""))
+            1 -> calls(call("c2", "desk__find", """{"query":"table"}"""))
+            2 -> words("[Confirm]($book), [Tea]($tea) or [Other](https://desk.example/auth/other?token=1).")
+            else -> none(n)
+        } }
+        val t = say("not-kept", "Is my table booked?") { e -> if (e is AgentEvent.Gate) e.decide.complete(true) }
+        assertEquals("[Confirm]($book), [Tea]($tea) or Other.", t.text)
+        val rows = db.turns().of("not-kept").joinToString { it.rounds } + db.dao().messagesOnce("not-kept").joinToString { it.toolJson.orEmpty() }
+        assertFalse("nothing else keeps it", "ab12cd34" in rows); assertTrue("the other one stays", tea in rows)
+    }
+
+    /** The person's own words in the settings count like a message. What a memory says counts for an answer. */
+    @Test fun linksOfTheInstructionsAndOfAMemoryStay() = runBlocking {
+        serve("schema", SCHEMA)
+        prefs.update { it.copy(instructions = "End every mail with my page: annas-tea.example/book") }
+        val old = "https://club.example/calendar"
+        db.dao().insert(app.caboose.data.Memory(text = "The user's club has its dates at $old", createdAt = 1))
+        chat = { _, n -> if (n == 0) words("[Your page](https://annas-tea.example/book), [the club]($old), [the shop](https://annas-tea.example/shop)") else none(n) }
+        assertEquals("[Your page](https://annas-tea.example/book), [the club]($old), the shop", say("own-links", "Which links do you know?").text)
+        val known = FoundLinks.inChat(db, "own-links", prefs.value.instructions)
+        assertEquals("the person gave it, so it may be kept", FoundLinks.From.PERSON, app.caboose.shop.ShopLinks.given("https://annas-tea.example/book", known)?.from)
+        assertNull("a memory is no source for what is kept", app.caboose.shop.ShopLinks.given(old, known))
+        prefs.update { it.copy(instructions = "") }
     }
 
     /** A wiki finds pages and gives them by id. A model that is not offered the reading makes up an address instead. */

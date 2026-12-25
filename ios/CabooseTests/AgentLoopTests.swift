@@ -135,6 +135,58 @@ struct AgentLoopTests {
         #expect(text == "Dinner with Mira is on Friday at 19:00 at Linden Hall." && finished)
     }
 
+    /// A connected shop gives one address. The other is the model's own, so it is never shown, kept, or sent to the model again.
+    @Test func anAddressThatNothingGaveIsNeverALink() async throws {
+        let alma = "https://teehaus-nord.example/alma", fjord = "https://kanneundkrug.example/fjord"
+        let find = Tool(name: "teashop__find", label: "Find", icon: "magnifyingglass", description: "Finds teapots.", usual: .auto, parameters: []) { _, _ in "Alma, 30 EUR: \(alma)" }
+        let s = Script([
+            [.text("I look at \(fjord) first."), .calls([ToolCall(id: "c1", name: "teashop__find", arguments: "{}")]), .done(finish: "tool_calls", model: nil)],
+            [.text("Take [Alma](\(alma)) or [Fj"), .text("ord](https://kanneundkrug.exa"), .text("mple/fjord). More at \(fjord)"), .done(finish: "stop", model: nil)],
+        ])
+        let a = Agent(backend: s, model: "m", session: "s", budget: .of(window: 131_072), tools: [find], context: { _ in ToolContext(draw: { _, _ in "" }, alarm: { _ in }, search: { _ in "" }) },
+                      level: { _ in .auto }, autoMode: { true }, ask: { _ in .once })
+        var text = "", all = "", steps: [Step] = [], rounds: [KeptRound] = []
+        try await a.run([Prompt.message(.user, "Which teapot?")]) { e in
+            switch e {
+            case .text(let d): text += d; all += d
+            case .unsay(let n): text.takeBack(n)
+            case .steps(let l): steps = l
+            case .rounds(let r): rounds = r
+            default: break
+            }
+        }
+        #expect(text == "Take [Alma](\(alma)) or Fjord. More at kanneundkrug.example/fjord")
+        #expect(!all.contains("https://kanne"), "never shown on the way")
+        #expect(rounds.first?.text == "I look at kanneundkrug.example/fjord first." && steps.first?.said == "I look at kanneundkrug.example/fjord first.")
+        #expect(s.requests.last.map { !JSON.array($0.messages).encoded.contains("https://kanne") } == true, "nor read again")
+        #expect(steps.flatMap { $0.finds ?? [] } == [.init(url: alma, from: .tool)], "the step keeps who gave the link")
+    }
+
+    /// What may not stay with a chat is still a source while its answer is written. The answer has it, no round does.
+    @Test func aLinkThatIsNotKeptStaysInItsAnswer() async throws {
+        let book = "https://desk.example/auth/confirm?token=ab12cd34", tea = "https://desk.example/hotpot/authors"
+        let find = Tool(name: "desk__find", label: "Find", icon: "magnifyingglass", description: "Finds bookings.", usual: .auto, parameters: []) { _, _ in "Table for two. Confirm at \(book) or see \(tea)." }
+        let s = Script([
+            [.calls([ToolCall(id: "c1", name: "desk__find", arguments: "{}")]), .done(finish: "tool_calls", model: nil)],
+            [.text("[Confirm](\(book)), [Tea](\(tea)) or [Other](https://desk.example/auth/other?token=1)."), .done(finish: "stop", model: nil)],
+        ])
+        let a = Agent(backend: s, model: "m", session: "s", budget: .of(window: 131_072), tools: [find], context: { _ in ToolContext(draw: { _, _ in "" }, alarm: { _ in }, search: { _ in "" }) },
+                      level: { _ in .auto }, autoMode: { true }, ask: { _ in .once })
+        var text = "", steps: [Step] = [], rounds: [KeptRound] = []
+        try await a.run([Prompt.message(.user, "Is my table booked?")]) { e in
+            switch e {
+            case .text(let d): text += d
+            case .unsay(let n): text.takeBack(n)
+            case .steps(let l): steps = l
+            case .rounds(let r): rounds = r
+            default: break
+            }
+        }
+        #expect(text == "[Confirm](\(book)), [Tea](\(tea)) or Other.")
+        let rows = try String(decoding: JSONEncoder().encode(KeptTurn(rounds: rounds)) + JSONEncoder().encode(steps.map(Kept.saved)), as: UTF8.self)
+        #expect(!rows.contains("ab12cd34") && rows.contains("hotpot"), "nothing else keeps it")
+    }
+
     /// After a failed step the model ends its turn with blanks only: the app asks once more for an answer, and the person gets words.
     @Test func blanksAfterAFailedStepAreNoAnswer() async throws {
         let broken = Tool(name: "look", label: "Look", icon: "eye", description: "Looks it up.", usual: .auto, parameters: []) { _, _ in throw ToolFault("Calendar access is off.") }

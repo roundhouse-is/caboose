@@ -11,7 +11,6 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.serialization.json.*
-import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import java.time.LocalDate
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
@@ -41,12 +40,7 @@ object ResearchPlan {
 object Citations {
     data class Src(val n: Int, val url: String, val title: String, val note: String)
 
-    fun key(url: String): String {
-        val u = url.toHttpUrlOrNull() ?: return url.trim().lowercase()
-        val q = u.queryParameterNames.filter { !it.startsWith("utm_") }.sorted()
-            .joinToString("&") { n -> u.queryParameterValues(n).joinToString("&") { "$n=$it" } }
-        return u.host + u.encodedPath.trimEnd('/') + if (q.isEmpty()) "" else "?$q"
-    }
+    fun key(url: String): String = FoundLinks.key(url)
 
     /** One number per distinct page, in the order given, starting at 1. */
     fun number(found: List<Triple<String, String, String>>): List<Src> {
@@ -809,7 +803,8 @@ object Research {
             else -> if (opened == 1) "Read 1 page, but nothing in it could be confirmed." else "Read $opened pages, but nothing in them could be confirmed."
         }
         Report(
-            text = reportText,
+            // A page that did not open counts only when a search or the person gave it. The writer's own addresses never do.
+            text = AnswerLinks.of(reportText) { FoundLinks.Known(sourceList.filter { it.status != SourceRecord.FAILED || Citations.key(it.url).let { k -> k in searchUrls || k in givenPageKeys } }.map { FoundLinks.Found(it.url, FoundLinks.From.PAGE) } + FoundLinks.said(question, FoundLinks.From.PERSON) + givenAddresses.orEmpty().map { FoundLinks.Found(it, FoundLinks.From.PERSON) }) },
             sources = usedSources,
             partial = light.isLight || unknowns.isNotEmpty() || problems.isNotEmpty() || told().isNotEmpty(),
             refused = refused.get().orEmpty(),

@@ -22,6 +22,9 @@ class FolderTail internal constructor(private val cards: List<Card>, internal va
     /** Why a folder is meant. [Shown]: only an earlier message of the chat had its card. */
     enum class Why { Chat, Named, Sender, Shown }
 
+    /** The words of the cards, for the links in them. */
+    val words: List<String> get() = cards.map { it.body }
+
     /** What goes out with the newest message. [tails] are those of the messages before it, as the model still sees them, and a card that stands there unchanged is not sent again. */
     fun of(tails: List<String>): String = buildString {
         cards.mapNotNull { c ->

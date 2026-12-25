@@ -424,13 +424,7 @@ nonisolated enum Citations {
 
     private static let marker = Pattern(#"\s?\[(\d{1,3})\]"#), marks = Pattern(#"[\s*`]+"#)
 
-    static func key(_ url: String) -> String {
-        guard let u = URLComponents(string: url), let h = u.host?.lowercased() else { return url.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
-        let p = u.percentEncodedPath.hasSuffix("/") ? String(u.percentEncodedPath.dropLast()) : u.percentEncodedPath
-        let q = (u.queryItems ?? []).filter { !$0.name.hasPrefix("utm_") }.sorted { $0.name < $1.name }
-            .map { "\($0.name)=\($0.value ?? "")" }.joined(separator: "&")
-        return h + p + (q.isEmpty ? "" : "?\(q)")
-    }
+    static func key(_ url: String) -> String { FoundLinks.key(url) }
 
     static func host(_ url: String) -> String { URLComponents(string: url)?.host ?? "a source" }
 

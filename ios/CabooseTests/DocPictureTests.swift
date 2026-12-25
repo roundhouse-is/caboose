@@ -18,8 +18,8 @@ struct DocPictureTests {
         for (i, f) in files.enumerated() { let e = Entry(order: i, role: .user, text: "Look", file: f); s.context.insert(e); e.chat = c }
         return (s, c, files)
     }
-    private func write(_ c: Chat, _ name: String, _ text: String, _ kind: String = "markdown") -> DocTurn.Out {
-        DocTurn(c).handle(0, JSON.obj(("name", .string(name)), ("kind", .string(kind)), ("text", .string(text))).encoded)
+    private func write(_ c: Chat, _ name: String, _ text: String, _ kind: String = "markdown") async -> DocTurn.Out {
+        await DocTurn(c).handle(0, JSON.obj(("name", .string(name)), ("kind", .string(kind)), ("text", .string(text))).encoded)
     }
 
     @Test func aNumberBecomesTheNameOfTheFile() {
@@ -34,16 +34,16 @@ struct DocPictureTests {
     }
     @Test func aWebPageShowsThePicturesOfItsChat() async throws {
         let (s, c, files) = try chat()
-        let o = write(c, "Fern", "<h1>Fern</h1><img src='picture:1'><i style=\"background:url(picture:2)\">a</i>", "html")
+        let o = await write(c, "Fern", "<h1>Fern</h1><img src='picture:1'><i style=\"background:url(picture:2)\">a</i>", "html")
         #expect(o.ok && o.live.text == "<h1>Fern</h1><img src='picture:\(files[0])'><i style=\"background:url(picture:\(files[1]))\">a</i>")
-        #expect(write(c, "Ivy", "<img src='picture:7'>", "html").result.contains("There is no picture named 7."))
+        #expect(await write(c, "Ivy", "<img src='picture:7'>", "html").result.contains("There is no picture named 7."))
         s.deletePicture(c.ordered[0])
         let p = await DocPictures.page(o.live.text, "Fern", in: s.media)
         #expect(p.refusal == nil && p.pictures[files[0]]?.mime == "image/svg+xml" && p.pictures[files[1]]?.mime == "image/png")
-        #expect(DocTurn(c).handle(0, #"{"name":"Fern","change":[{"find":"Fern","put":"Ferns"}]}"#).ok, "a picture that was deleted is no fault of a change")
+        #expect(await DocTurn(c).handle(0, #"{"name":"Fern","change":[{"find":"Fern","put":"Ferns"}]}"#).ok, "a picture that was deleted is no fault of a change")
     }
     @Test func aPdfHasThePicture() async throws {
-        let (s, c, _) = try chat(), o = write(c, "Pots", "# Pots\n\n![Two pots](picture:1)")
+        let (s, c, _) = try chat(), o = await write(c, "Pots", "# Pots\n\n![Two pots](picture:1)")
         func size(_ text: String) async throws -> Int { try await DocPaper.pdf("Pots", .markdown, text) { DocPictures.read($0, in: s.media) }.count }
         #expect(try await size(o.live.text) > size("# Pots\n\n*Two pots*") + 200)
     }
@@ -52,7 +52,8 @@ struct DocPictureTests {
         let photo = Self.photo()
         server.on("/a.png") { _ in .init(type: "image/png", headers: ["Set-Cookie": "who=me"], pieces: [photo]) }
         let u = server.url + "/a.png"
-        #expect(write(c, "Pots", "![A](\(u))\n[link](\(u))\n![B](picture:1)").ok && write(c, "Copy", "Words").ok)
+        let pots = await write(c, "Pots", "![A](\(u))\n[link](\(u))\n![B](picture:1)"), copy = await write(c, "Copy", "Words")
+        #expect(pots.ok && copy.ok)
         let d = try #require(c.papers.first { $0.name == "Pots" })
         #expect(await s.load(u, into: d) == nil)
         let used = DocPictures.used(d.newest!.text), all = { Set((try? FileManager.default.contentsOfDirectory(atPath: s.media.path)) ?? []) }
@@ -68,7 +69,7 @@ struct DocPictureTests {
         let (s, c, _) = try chat(), server = try StandIn()
         server.on("/no.png") { _ in .json(404, "") }
         server.on("/text") { _ in .json(200, "words") }
-        _ = write(c, "Pots", "![A](\(server.url)/text)")
+        _ = await write(c, "Pots", "![A](\(server.url)/text)")
         #expect(await s.load(server.url + "/no.png", into: c.papers[0]) == "There is no picture at this address.")
         #expect(await s.load(server.url + "/text", into: c.papers[0]) == "There is no picture at this address.")
         #expect(await s.load("http://127.0.0.1:1/a.png", into: c.papers[0]) == "This address cannot be reached.")

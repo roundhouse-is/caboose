@@ -1,0 +1,189 @@
+{
+ "about": "Every address in every form in which a source writes it, against every form in which an answer writes it: it stays a link. The same forms around an address that nothing gave make none. {} is the address, {bare} the same without its scheme, {json} as JSON writes it, {html} as a page writes it, {long} many signs. short: answers that leave the scheme out.",
+ "long": 2600,
+ "addresses": [
+  {
+   "url": "https://teehaus.example/alma"
+  },
+  {
+   "url": "https://teehaus.example/tea?size=2&colour=blue",
+   "same": [
+    "https://www.teehaus.example/tea?size=2&amp;colour=blue",
+    "https://teehaus.example/tea?size=2&amp;colour=blue"
+   ]
+  },
+  {
+   "url": "https://teehaus.example/o'brien-tea",
+   "same": [
+    "https://teehaus.example/o%27brien-tea"
+   ]
+  },
+  {
+   "url": "https://teehaus.example/caf%C3%A9/men%C3%BC",
+   "same": [
+    "https://teehaus.example/caf%c3%a9/men%c3%bc",
+    "https://teehaus.example/café/menü"
+   ]
+  },
+  {
+   "url": "https://müller.example/käse",
+   "same": [
+    "https://xn--mller-kva.example/k%C3%A4se",
+    "https://Müller.example/käse"
+   ]
+  },
+  {
+   "url": "https://teehaus.example/list?f[]=1&f[a]=2",
+   "same": [
+    "https://teehaus.example/list?f%5B%5D=1&f%5Ba%5D=2"
+   ]
+  },
+  {
+   "url": "https://teehaus.example/Vase_(blue)",
+   "same": [
+    "https://teehaus.example/Vase_%28blue%29"
+   ]
+  },
+  {
+   "url": "https://teehaus.example/news,123.html"
+  },
+  {
+   "url": "https://teehaus.example/wiki/Nord\u2013Süd_tea",
+   "same": [
+    "https://teehaus.example/wiki/Nord%E2%80%93S%C3%BCd_tea"
+   ]
+  },
+  {
+   "url": "https://teehaus.example:8443/a",
+   "same": [
+    "HTTPS://TEEHAUS.example:8443/a"
+   ]
+  },
+  {
+   "url": "http://192.168.1.5:3000/d/x"
+  },
+  {
+   "url": "http://nas.local:8080/admin"
+  },
+  {
+   "url": "http://localhost:3000/a/b"
+  },
+  {
+   "url": "http://nas:8080/admin"
+  },
+  {
+   "url": "http://[fd00::12]:8080/a"
+  },
+  {
+   "url": "https://teehaus.example/auth/reset?token=ab12&x={long}"
+  },
+  {
+   "url": "https://archive.example/web/2020/https://teehaus.example/old"
+  },
+  {
+   "url": "https://teehaus.example/#/item/5"
+  },
+  {
+   "url": "https://teehaus.example/~anna/a-b_c.d"
+  }
+ ],
+ "sources": [
+  "{}",
+  "See {}.",
+  "({}), and",
+  "[Tea]({})",
+  "[Tea](<{}> \"Our tea\")",
+  "<{}>",
+  "\"{}\"",
+  "'{}'",
+  "„{}“",
+  "‚{}‘",
+  "«{}»",
+  "{}: open",
+  "{} \u2013 open",
+  "{}\u2014open",
+  "{}!",
+  "**{}**",
+  "Tea|{}|12 EUR",
+  "|{}|12|",
+  "| {} | 12 |",
+  "{\"url\":\"{json}\",\"n\":1}",
+  "{\\\"url\\\":\\\"{json}\\\"}",
+  "Tea\\n{}\\nCake",
+  "<a href=\"{html}\">Tea</a>",
+  "<a href='{html}'>Tea</a>",
+  "&lt;a href=&quot;{html}&quot;&gt;",
+  "url={}",
+  "{}, {}",
+  "{};https://other.example/1",
+  "请看{}。"
+ ],
+ "bare": [
+  "{bare}",
+  "See {bare}.",
+  "({bare}), and",
+  "„{bare}“",
+  "It is {bare}, I think",
+  "{bare}: open",
+  "|{bare}|12|",
+  "\"{bare}\""
+ ],
+ "answers": [
+  "{}",
+  "See {}.",
+  "See {}, or {}!",
+  "[Tea]({})",
+  "[Tea]( {} )",
+  "[Tea](<{}>)",
+  "[Tea]({} \"Our tea\")",
+  "**[Tea]({})**",
+  "- [Tea [1]]({}): 12 EUR",
+  "<{}>",
+  "\"{}\"",
+  "„{}“",
+  "‚{}‘ is it",
+  "'{}'",
+  "({})",
+  "[{}]",
+  "{}: open",
+  "{} \u2013 open",
+  "{}\u2014open",
+  "*{}*",
+  "**{}**",
+  "| Tea | {} | 12 |",
+  "|Tea|{}|12|",
+  "|{}|12 EUR|",
+  "> {}\n\nMore",
+  "{}\nMore",
+  "[{}]({})",
+  "![Tea]({})",
+  "{}[^1]",
+  "{}…",
+  "`{}`",
+  "See `{}`, or"
+ ],
+ "short": [
+  "See {bare}.",
+  "({bare}), and",
+  "`{bare}`",
+  "**{bare}**",
+  "| Tea | {bare} | 12 |",
+  "|Tea|{bare}|12|"
+ ],
+ "invented": [
+  "https://teehaus.example/invented",
+  "https://teehaus.example/alma/2",
+  "http://192.168.1.5:3000/other",
+  "https://müller.example/quark",
+  "https://invented.example/o'brien",
+  "https://teehaus.example/invented?u=https://invented.example/2",
+  "HTTPS://invented.example/3"
+ ],
+ "ads": [
+  "https://duckduckgo.com/y.js?ad_domain=shop.example&u3=x",
+  "https://www.bing.com/aclick?ld=abc",
+  "https://www.google.com/aclk?sa=l&adurl=https://shop.example/",
+  "https://www.googleadservices.com/pagead/aclk?sa=L",
+  "https://ad.doubleclick.net/ddm/clk/1"
+ ]
+}

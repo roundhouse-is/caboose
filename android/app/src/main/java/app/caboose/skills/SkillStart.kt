@@ -17,7 +17,7 @@ sealed interface SkillOpen {
  * whole chat, also after a summary and with a model that calls no tools. Until the first message is out only the id is kept,
  * because the message may wait for the server longer than the app lives.
  */
-class SkillStart private constructor(val id: String, val name: String, val version: Int, val block: String, private val text: String, val tokens: Int) {
+class SkillStart private constructor(val id: String, val name: String, val version: Int, val block: String, val text: String, val tokens: Int) {
     /** Shown with the first answer like a load the model asked for, which also tells the ledger after a restart. */
     val step get() = ToolStep(SkillStart.STEP, "skill", """{"op":"load","name":"$name"}""", "done", text.take(400), risk = "local")
 

@@ -196,12 +196,12 @@ object ShopTool {
         val said = app.caboose.folders.FolderTool.lines(env.db.dao().messagesOnce(env.chat)).filter { it.mine }.takeLast(10)
         val flat = parcel.filterNot(Char::isWhitespace)
         if (said.none { it.text.filterNot(Char::isWhitespace).contains(flat, ignoreCase = true) }) return "Nothing was set: the parcel number $parcel is not in the user's messages. Ask them for it."
-        val link = a.str("link")
+        val link = a.str("link").let { l -> if (l.isEmpty()) l else ShopLinks.given(l, FoundLinks.inChat(env))?.url.orEmpty() }
         val carrier = OrderParcel.carrier(a.str("carrier"), parcel, link)
         val e = OrderParcel.set(env.ctx, id, parcel, carrier, link)
         env.acted()
         val kept = e.words.isNotEmpty()
-        val linkLine = if (link.isNotEmpty() && !kept) " The shared link was not kept: it is not the carrier's own tracking page for this number." else ""
+        val linkLine = if (a.str("link").isNotEmpty() && !kept) " The shared link was not kept: it is not the carrier's own tracking page for this number." else ""
         val track = if (kept || carrier.isNotEmpty()) " The order page shows Track the parcel." else " No carrier is known, so the page shows the number to copy and no Track button."
         return "Parcel $parcel${if (carrier.isNotEmpty()) " with $carrier" else ""} is now on the order $name.$track$linkLine"
     }

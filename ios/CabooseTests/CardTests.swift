@@ -33,6 +33,7 @@ struct CardTests {
         try await check("calls") { c in
             let trust = Cards.Trust(c["steps"]?.fields?.map { Step(id: "1", tool: $0.key, arguments: "", state: $0.value.text == "done" ? .done : .failed) } ?? []), from = c["from"]!.text!
             var turn = Cards.Turn()
+            turn.found = FoundLinks.Known(texts(c["found"]).map { .init(url: $0, from: .page) })
             let out = turn.handle(from, trust)
             guard let kept = out.kept, case .shown(let card) = Cards.load(kept) else {
                 let again = turn.handle(from, trust)

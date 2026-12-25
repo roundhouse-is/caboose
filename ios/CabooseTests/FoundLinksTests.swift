@@ -41,6 +41,21 @@ import Testing
         let known = await ChatModel(m.app, chat: try #require(e.chat)).foundLinks()
         #expect(known.pick(alma) == f && known.pick(fjord)?.from == .page)
     }
+    /// The person's own words in the settings count like a message. What a memory says counts for an answer, and not for what is kept.
+    @Test func linksOfTheInstructionsAndOfAMemoryCount() async throws {
+        let m = try chat(found: false), old = "https://club.example/calendar", page = "https://annas-tea.example/book"
+        m.app.settings.instructions = "End every mail with my page: annas-tea.example/book"
+        m.app.memories.save("The user's club has its dates at \(old)", learned: false)
+        let known = await m.foundLinks()
+        #expect(ShopLinks.given(page, known)?.from == .person && known.pick(old)?.from == .tool && ShopLinks.given(old, known) == nil)
+        #expect(known.pick("https://annas-tea.example/shop") == nil)
+    }
+    /// A step goes into the chat without the finds that may not stay there.
+    @Test func aFindThatMayNotStayGoesWhenTheStepIsSaved() {
+        var s = Step(id: "1", tool: "delegate", arguments: "", state: .done)
+        s.finds = ["https://desk.example/reset/ab12", "https://desk.example/hotpot"].map { .init(url: $0, from: .tool) }
+        #expect(Kept.saved(s).finds?.map(\.url) == ["https://desk.example/hotpot"])
+    }
     /// Each call of a part is heard with what the tool said of it: a page it opened, and one that failed.
     @Test func aPartsCallsAreHeard() async throws {
         let f = PartFinds(), c = f.hearing(ToolContext(draw: { _, _ in "" }, alarm: { _ in }, search: { _ in "" })), gone = "https://teehaus-nord.example/gone"
@@ -89,6 +104,20 @@ import Testing
         let m = try chat()
         #expect(try await m.shopAction(try #require(Arguments(#"{"action":"watch","link":"\#(madeUp)","name":"Teapot Alma"}"#))) == "No web search is set up, so a watch needs the product's link. Ask the user for it.")
         #expect(try await m.shopAction(try #require(Arguments(#"{"action":"watch","link":"\#(madeUp)"}"#))) == "Ask the user for the product's link or its name.")
+    }
+
+    @Test func aMadeUpListingIsNotRead() async throws {
+        #expect(try await chat().shopAction(try #require(Arguments(#"{"action":"check","link":"https://teehaus-nord.example/none"}"#))).hasPrefix("Nothing was checked"))
+    }
+
+    @Test func aPlaceKeepsOnlyASiteThatTheChatKnows() async throws {
+        let m = try chat()
+        var c = ToolContext(memories: m.app.memories, draw: { _, _ in "" }, alarm: { _ in }, search: { _ in "" })
+        c.found = { await m.foundLinks() }
+        for (site, kept) in [("www.teehaus-nord.example", "teehaus-nord.example"), ("https://guess.example/", "")] {
+            _ = try await NotForMeTool.tool.run(try #require(Arguments(#"{"name":"Shop \#(site)","site":"\#(site)"}"#)), c)
+            #expect(NotForMe.host(NotSuggestedStore(context: m.app.store.context).all.first { $0.name == "Shop \(site)" }?.host ?? "none") == kept)
+        }
     }
 
     /// The search page of an older idea is never opened, and the idea is looked up by its name. The person's own page is read.

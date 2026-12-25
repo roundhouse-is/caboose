@@ -34,6 +34,7 @@ object QuietRead {
         "call browser_read: it opens the page in the browser, asks the user about the site where needed, and numbers what can be used."
     private const val SHOWN = "the user has a button under your answer that opens this address in their own browser. If they only want to see the page, say in one short sentence that the button opens it. If they asked about it, answer from its text."
     /** A run has no thread with buttons. */
+    internal const val NOT_THERE = "Error: there is no button. No search, page or message of this chat gave this address, and no page answered there. Find the address with web_search first, or say that you do not know it."
     private const val ALONE = "nobody is there to open it. Put the address in your answer if the user should open it. If you were asked about the page, answer from its text."
     const val NOT_YET = "Nothing was clicked or typed: the page was not open in the browser. It is open now. Use a number from this list.\n"
 
@@ -68,6 +69,8 @@ object QuietRead {
         fun busy(job: Job?): Boolean
         /** The user may be signed in there, see [Browser.knows]. */
         fun knows(url: String): Boolean
+        /** A real source gave this address to the chat, see [app.caboose.agent.FoundLinks]. */
+        suspend fun found(url: String): Boolean = false
         /** The browser as the user sees it, with its question. [raw] can be the reference to a link in a mail. */
         suspend fun browse(raw: String): String
         suspend fun browse(raw: String, privateTask: Boolean): String = browse(raw)
@@ -82,6 +85,7 @@ object QuietRead {
         override val mayRead get() = env.prefs.value.let { (it.toolOn[WebPages.NAME] ?: true) && (it.toolPerm[WebPages.NAME] ?: "auto") == "auto" }
         override val privateTask get() = env.temporary || env.prefs.value.privateBrowser
         override fun busy(job: Job?) = Browser.of(job) != null
+        override suspend fun found(url: String) = app.caboose.agent.FoundLinks.inChat(env).pick(url) != null
         override fun knows(url: String) = !privateTask && Browser.knows(env.ctx, url)
         override suspend fun browse(raw: String) = browse(raw, privateTask)
         override suspend fun browse(raw: String, privateTask: Boolean) = Browser.task(env, privateTask || this.privateTask).open(env.ctx, raw, mail)
@@ -117,11 +121,12 @@ object QuietRead {
     /** Opens the page that this chat has only read so far, or had open in its last reply, with the question of the browser. Null when there is none. */
     internal suspend fun turnTo(l: Lane): String? = drop(l.chat)?.let { l.browse(it.url, it.privateTask || l.privateTask) }
 
-    /** open_url. A page that cannot be read still has its button. */
+    /** open_url. A page that cannot be read still has its button, when a real source gave its address. One that the model guessed has to answer first. */
     internal suspend fun show(raw: String, l: Lane): String {
         val url = BrowserUrl.check(raw).toString()
         val head = BUTTON + if (l.attended) SHOWN else ALONE
         val page = if (l.mayRead) try { look(url) } catch (e: CancellationException) { throw e } catch (_: Exception) { null } else null
+        if ((page == null || !app.caboose.agent.FoundLinks.answered(url, page.url)) && !l.found(url)) return NOT_THERE
         return if (page == null) "$head Its text could not be read here." else told(head, page, l.room)
     }
 

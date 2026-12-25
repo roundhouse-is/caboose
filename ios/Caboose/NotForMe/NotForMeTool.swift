@@ -18,10 +18,12 @@ enum NotForMeTool {
                      ("phone", "Phone number, if known", false), ("reason", "Only the reason the user gave, in a few words", false), ("again", "yes when the user says it may be suggested again", false)],
         ask: { a in a.text("name") }) { a, c in
         func s(_ k: String) -> String { a.text(k).trimmingCharacters(in: .whitespacesAndNewlines) }
-        let p = place(s)
+        var p = place(s)
+        let again = ["yes", "true", "1"].contains(s("again").lowercased())
+        // A wrong site would leave out somebody else.
+        if !again, !p.host.isEmpty, await !c.found().site(NotForMe.host(p.host)) { p.host = "" }
         guard !p.name.isEmpty else { throw ToolFault("Give the name of the place.") }
         guard let context = c.memories?.context else { throw ToolFault("Not for me is not available here.") }
-        let again = ["yes", "true", "1"].contains(s("again").lowercased())
         let list = NotSuggestedStore(context: context)
         if again { list.remove(p) } else { list.add(p) }
         let target = JSON.obj(("name", .string(p.name)), ("address", .string(p.address)), ("site", .string(p.host)), ("phone", .string(p.phone)), ("reason", .string(p.reason))).encoded

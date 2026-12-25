@@ -37,7 +37,7 @@ nonisolated struct Step: Codable, Identifiable, Equatable {
     var parts: [Part]?
     /// What a quiet read or a page fetch found, for the read card in chat.
     var readPage: ReadPageCard?
-    /// The addresses that the helpers of `delegate` really found. Never shown: they tell a found address from an invented one.
+    /// The addresses that the helpers of `delegate` really found, and the links of the answer with who gave them. Never shown: they tell a found address from an invented one.
     var finds: [FoundLinks.Found]?
     /// The forecast of a `weather` call, for its card.
     var weather: WeatherCard?
@@ -66,6 +66,8 @@ struct ToolContext {
     var onSearch: @MainActor (SearchTrace?, SearchProblem?) -> Void = { _, _ in }
     /// What the helpers of the call found, see `Step.finds`.
     var onFinds: @MainActor ([FoundLinks.Found]) -> Void = { _ in }
+    /// The addresses that real sources gave in this chat.
+    var found: @MainActor () async -> FoundLinks.Known = { FoundLinks.Known([]) }
     /// The places the person said were not for them, which searches leave out.
     var notForMe: @MainActor () -> [NotForMe.Place] = { [] }
     /// Characters of one read of a page.
@@ -111,7 +113,7 @@ struct ToolContext {
     /// Stands in for EventKit in tests and seeded chats. Nil reads the phone's calendars.
     var lookupCalendar: (@MainActor @Sendable (CalendarRead.Window, String) async -> CalendarRead.Reading)?
     /// The shop tool: drafts a watch or checks a listing and leaves its card in the chat. The last is `acted`.
-    var shop: @MainActor (Arguments, @escaping @MainActor () -> Void) async throws -> String = { _, _ in "error: shopping is not available here." }
+    var shop: @MainActor (Arguments, @escaping @MainActor () async -> FoundLinks.Known, @escaping @MainActor () -> Void) async throws -> String = { _, _, _ in "error: shopping is not available here." }
     /// The doctors tool: plans a search the person starts, then shows one card per doctor in the chat.
     var doctors: @MainActor (Arguments) async throws -> String = { _ in "error: doctors are not available here." }
     /// The id of the call that runs.

@@ -28,4 +28,11 @@ internal object PageKinds {
         if (!engine.matches(u.host) || asks.none { !u.queryParameter(it).isNullOrEmpty() }) return false
         return u.parts().firstOrNull().let { it == null || it in lists }
     }
+
+    private val ads = Regex("(www\\.)?(googleadservices\\.com|doubleclick\\.net)|.+\\.(googleadservices\\.com|doubleclick\\.net|googlesyndication\\.com)")
+    /** The way through an advertisement: it counts the tap and leads wherever somebody paid for. */
+    fun isAd(url: String): Boolean {
+        val u = url.toHttpUrlOrNull() ?: return false; val first = u.parts().firstOrNull().orEmpty()
+        return ads.matches(u.host) || engine.matches(u.host) && (first in setOf("aclick", "aclk", "y.js", "cbclk") || first == "pagead" || u.queryParameter("ad_domain") != null)
+    }
 }

@@ -1,5 +1,6 @@
 package app.caboose.shop
 
+import app.caboose.agent.Addresses
 import app.caboose.agent.Builtins
 import app.caboose.agent.FoundLinks
 import app.caboose.net.Scored
@@ -10,11 +11,9 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 /** Links shared to Caboose, and product name searches for watches. */
 object ShopLinks {
-    private val link = Regex("https?://[^\\s<>\"']+")
-
     /** The one web link a shared text holds, or empty when it holds none or more than one. */
     fun one(text: String): String {
-        val all = all(text)
+        val all = Addresses.all(text)
         return if (all.size == 1) all[0] else ""
     }
 
@@ -38,24 +37,6 @@ object ShopLinks {
         // Short names mean other things on the page of a product.
         if (path.isEmpty() || path.last() == "s") return words || asked.any { it in shortNames }
         return words && !priced
-    }
-
-    /** The addresses in [text]. A bracket belongs to one only when it was opened in it, so a Markdown link ends where it should. */
-    fun all(text: String): List<String> = buildSet {
-        var m = link.find(text)
-        while (m != null) {
-            val s = m.value.take(end(m.value))
-            add(s.trimEnd('.', ',', ';', ':', '!', '?', '*', '`'))
-            m = link.find(text, m.range.first + s.length)
-        }
-    }.toList()
-    private fun end(s: String): Int {
-        val open = ArrayDeque<Char>()
-        for ((i, c) in s.withIndex()) when (c) {
-            '(', '[' -> open.addLast(c)
-            ')', ']' -> if (open.lastOrNull() == (if (c == ')') '(' else '[')) open.removeLast() else return i
-        }
-        return s.length
     }
 
     fun isLink(text: String): Boolean = one(text).isNotEmpty() || runCatching { java.net.URI(text.trim()).scheme in setOf("http", "https") && java.net.URI(text.trim()).host != null }.getOrDefault(false)

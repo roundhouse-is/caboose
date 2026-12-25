@@ -9,7 +9,7 @@ import Testing
     /// `kept.json` says what stays of a result. The Android app runs the same cases.
     @Test func whatStaysIsTheSameInBothApps() throws {
         let rows = try #require(vectors("kept").items)
-        #expect(rows.count == 20)
+        #expect(rows.count == 25)
         for r in rows {
             let tool = try #require(r["tool"]?.text), says = try #require(r["says"]?.text), kept = try #require(r["kept"]?.text)
             let once = Kept.result(tool == "server" ? "bank__inbox" : tool, says)

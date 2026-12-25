@@ -860,6 +860,10 @@ nonisolated enum DeepResearch {
             ))
         }
 
+        // A page that did not open counts only when a search or the person gave it. The writer's own addresses never do.
+        let searched = await state.searchUrls
+        let sourced = FoundLinks.Known(sourceList.filter { $0.status != SourceRecord.failed || searched.contains(Citations.key($0.url)) || givenPageKeys.contains(Citations.key($0.url)) }.map { .init(url: $0.url, from: .page) }
+            + FoundLinks.said(q, .person))
         let usedSources = sourceList.filter { $0.status == SourceRecord.used }.map { Citations.Src(n: $0.n, url: $0.url, title: $0.title, note: "") }
         let refusedStr = await state.refused
         let opened = await state.opened
@@ -881,7 +885,7 @@ nonisolated enum DeepResearch {
             else if extractedTotal == 0 { opened == 1 ? "Read 1 page. None of it answered the question." : "Read \(opened) pages. None of them answered the question." }
             else { opened == 1 ? "Read 1 page, but nothing in it could be confirmed." : "Read \(opened) pages, but nothing in them could be confirmed." }
         return Report(
-            text: reportText,
+            text: await AnswerLinks.of(reportText) { sourced },
             sources: usedSources,
             partial: light.isLight || !unknowns.isEmpty || !probs.isEmpty || !told().isEmpty,
             refused: refusedStr,

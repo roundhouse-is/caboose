@@ -26,7 +26,7 @@ class SetUpToolTest {
         override suspend fun setUp(o: SetupOffer) { setUp = o }
     }
 
-    private fun run(f: Fake, passed: String = "") = runBlocking { SetUpTool.Steps(f).run(page, passed) }
+    private fun run(f: Fake, passed: String = "", known: Set<String> = emptySet()) = runBlocking { SetUpTool.Steps(f).run(page, passed) { it in known } }
     private val ready = SetUpProbe.Result.Ready("Korbwerk", "Finds products in many shops and follows your orders.", 9)
 
     @Test fun aSkillWithItsFileAndAServiceMakeOneOffer() {
@@ -42,9 +42,15 @@ class SetUpToolTest {
     @Test fun anAddressTheModelPassedIsProbedFirstAndNotAskedAbout() {
         val other = "https://other.korbwerk.example/mcp"
         val f = Fake(mapOf(page to skillMd), yes = setOf(mcp), probes = mapOf(other to ready))
-        run(f, other)
+        run(f, other, known = setOf(other))
         assertEquals(listOf(other), f.probed)
         assertEquals(listOf(mcp, "https://korbwerk.example/help"), f.asked)
+    }
+
+    @Test fun anAddressTheModelMadeUpIsNotProbed() {
+        val f = Fake(mapOf(page to skillMd), yes = setOf(mcp), probes = mapOf(mcp to ready, "https://guess.korbwerk.example/mcp" to ready))
+        run(f, "https://guess.korbwerk.example/mcp $mcp")
+        assertEquals("the page names this one", listOf(mcp), f.probed)
     }
 
     @Test fun aFileThatCannotBeReadIsLeftOut() = assertEquals(emptyList<SetupFile>(), run(Fake(mapOf(page to skillMd))).offer!!.skill!!.files)

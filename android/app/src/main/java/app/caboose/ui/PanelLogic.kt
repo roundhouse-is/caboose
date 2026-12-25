@@ -22,7 +22,7 @@ object PanelLogic {
         messages.mapNotNull { m -> m.toolJson?.let { decode(it) }?.takeIf { it.isNotEmpty() }?.let { Turn(m.id, it) } } +
             if (live.isEmpty()) emptyList() else listOf(Turn(0, live))
 
-    private fun decode(j: String) = runCatching { json.decodeFromString<List<ToolStep>>(j) }.getOrNull().orEmpty()
+    private fun decode(j: String) = runCatching { json.decodeFromString<List<ToolStep>>(j) }.getOrNull().orEmpty().filter { it.name.isNotEmpty() }
 
     /** Some servers number their calls from zero in every reply, so the id alone does not name a step. */
     fun key(s: ToolStep) = s.id + ":" + s.name + ":" + s.args.hashCode()

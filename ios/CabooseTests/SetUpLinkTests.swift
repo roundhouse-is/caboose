@@ -70,9 +70,10 @@ import Testing
     nonisolated private static let page = "https://korbwerk.example/skills/shopper/SKILL.md"
     nonisolated private static let skillPage = "---\nname: korbwerk-shopper\ndescription: How to shop with Korbwerk. Use when asked to shop.\n---\n# Shopping\n\nRead [the reference](references/http.md) and [a missing one](references/gone.md).\nConnect [the service](https://mcp.korbwerk.example/mcp) or see [help](https://korbwerk.example/help).\n"
 
-    private func context(_ reach: SetUpLinkTool.Reach, _ shown: @escaping @MainActor (SetUpOffer) -> Void) -> ToolContext {
+    private func context(_ reach: SetUpLinkTool.Reach, found: [String] = [SetUpLinkTests.page], _ shown: @escaping @MainActor (SetUpOffer) -> Void) -> ToolContext {
         var c = ToolContext(draw: { _, _ in "" }, alarm: { _ in }, search: { _ in "" })
         c.setUpLink = reach; c.onSetUp = shown
+        c.found = { FoundLinks.Known(found.map { .init(url: $0, from: .page) }) }
         return c
     }
     private func reach(text: String = SetUpLinkTests.skillPage, said: Scored = .missing, probe: @escaping (String) -> SetUpProbe.Result) -> SetUpLinkTool.Reach {
@@ -101,9 +102,17 @@ import Testing
     @Test func withoutADecisionModelOnlyPassedAddressesAreProbedAtMostThree() async throws {
         var probed: [String] = []
         let r = reach { probed.append($0); return $0.contains("new") ? .newer(name: "Korbwerk") : .none }
-        let out = try await SetUpLinkTool.run(Arguments(#"{"url":"\#(Self.page)","services":"https://a.example/mcp https://new.example/mcp https://a.example/mcp https://c.example/mcp https://d.example/mcp"}"#)!, context(r) { _ in })
+        let out = try await SetUpLinkTool.run(Arguments(#"{"url":"\#(Self.page)","services":"https://a.example/mcp https://new.example/mcp https://a.example/mcp https://c.example/mcp https://d.example/mcp"}"#)!, context(r, found: [Self.page] + ["a", "new", "c", "d"].map { "https://\($0).example/mcp" }) { _ in })
         #expect(probed == ["https://a.example/mcp", "https://new.example/mcp", "https://c.example/mcp"])
         #expect(out.hasPrefix("Card shown: skill korbwerk-shopper. The service on the page needs a newer version of Caboose"))
+    }
+
+    @Test func anAddressTheModelMadeUpIsNotUsed() async throws {
+        var probed: [String] = []
+        let r = reach { probed.append($0); return .none }, a = Arguments(#"{"url":"\#(Self.page)","services":"https://guess.example/mcp https://mcp.korbwerk.example/mcp"}"#)!
+        _ = try await SetUpLinkTool.run(a, context(r) { _ in })
+        #expect(probed == ["https://mcp.korbwerk.example/mcp"], "the page names this one")
+        #expect(try await SetUpLinkTool.run(a, context(r, found: []) { _ in Issue.record("no card") }).hasPrefix("Error: nothing was set up."))
     }
 
     @Test func autoModeSetsUpAndWhatIsThereIsNotOfferedAgain() async throws {
