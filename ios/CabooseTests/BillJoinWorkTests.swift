@@ -61,10 +61,11 @@ import Testing
         var a = invoice; a.join = BillJoin.new; a.creditor = "Praxis Dr. Muster"; a.section = "medical"; a.how = BillSections.model
         var b = reminder; b.number = ""; b.join = BillJoin.ask; b.ask = 11; b.rule = 4
         put(f, 1, 1_000, a); put(f, 2, 2_000, b)
-        #expect(w.joinBill(f, step: 11, same: true) == nil)
-        let old = try #require(w.joinBill(f, step: 12, same: true))
+        #expect(w.joinBill(f, step: 11, same: true).isEmpty)
+        let old = w.joinBill(f, step: 12, same: true)
+        #expect(old.count == 1)
         #expect(infos(f)[1].join == BillJoin.same && infos(f)[1].rule == 0 && infos(f)[1].section == "medical")
-        await w.undo(f, entries: [old])
+        await w.undo(f, entries: old)
         #expect(infos(f)[1].join == BillJoin.ask)
         w.joinBill(f, step: 12, same: false)
         #expect(infos(f)[1].join == BillJoin.new && infos(f)[1].ask == 0)

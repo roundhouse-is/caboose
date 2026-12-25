@@ -228,7 +228,7 @@ No model changes an answer, and there is no list of rules to look after. The ans
 
 Medical bills are grouped twice: each case by its numbers as above, and cases of one treatment together under a visit line, "Dr. Muster, treatment 14 October", by the treatment days and the doctor's name as printed. A lab bill that names the same doctor as sender of the sample and the same day sits under the same line. Nothing is grouped by what the treatment was.
 
-The invoice lines of a medical bill (fee codes, a diagnosis) are shown only on the paper, never in a row or a notice. The rows stay outside the lock of Your health. The papers and mails of a medical bill, and the picture beside a missing amount, ask for it by themselves, until the person says **Not private any more** in the menu of a paper. That is the one rule of [Private papers](private-papers.md#the-rule).
+The invoice lines of a medical bill (fee codes, a diagnosis) are shown only on the paper, never in a row or a notice. The rows stay outside the lock of Your health. The papers and mails of a medical bill, and the picture beside a missing amount, ask for it by themselves, until the person says **Not private any more** in the menu of a paper. A bill of which one paper is medical is a medical bill with all its papers, whichever came first, until the person moves it to another section. That is the one rule of [Private papers](private-papers.md#the-rule).
 
 ## Sections
 

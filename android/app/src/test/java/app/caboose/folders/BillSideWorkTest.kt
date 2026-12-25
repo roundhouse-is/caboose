@@ -180,8 +180,8 @@ class BillSideWorkTest {
     private val said: Map<String, suspend (id: Long, e: Long, other: Long) -> Unit> = linkedMapOf(
         "paid" to { id, e, _ -> assertNotNull(FolderCare(work).done(id, e)) },
         "not paid after all" to { id, e, _ -> val d = FolderCare(work).done(id, e)!!; work.unpaid(id, cases(id).first { it.id == e }, dao.entriesOnce(id).first { it.id == d }) },
-        "same bill" to { id, _, o -> assertNotNull(work.joinBill(id, o, same = true)) },
-        "other bill" to { id, _, o -> assertNotNull(work.joinBill(id, o, same = false)) },
+        "same bill" to { id, _, o -> assertTrue(work.joinBill(id, o, same = true).isNotEmpty()) },
+        "other bill" to { id, _, o -> assertTrue(work.joinBill(id, o, same = false).isNotEmpty()) },
         "not a bill" to { id, e, _ -> assertTrue(work.takeOut(id, e).isNotEmpty()) },
         "account" to { id, e, _ -> assertNotNull(work.fillBill(id, e, account = "DE89370400440532013000")) },
         "has to be paid" to { id, e, _ -> assertNotNull(work.fillBill(id, e, owed = true)) },

@@ -1761,8 +1761,8 @@ class FolderWork(
                 }
             }
             // A paper of a case has the section of the case.
-            val into = groups.firstOrNull { it.head.id == got.into }?.head?.info?.takeIf { got.join == BillJoin.SAME && it.section.isNotEmpty() }
-            val kept = if (into == null) got else got.copy(section = into.section, how = into.how, creditor = into.creditor)
+            val into = groups.firstOrNull { it.head.id == got.into }?.items?.map { it.info }?.takeIf { got.join == BillJoin.SAME && it.first().section.isNotEmpty() }
+            val kept = if (into == null) got else BillSections.joined(got, BillSections.leads(into).copy(creditor = into.first().creditor))
             writing.withLock {
                 // Not when the person answered while the model was asked.
                 val now = dao.entriesOnce(id).firstOrNull { it.id == first.id }?.let(BillVendor::free)?.takeIf { !it.gone } ?: return@withLock
@@ -1806,25 +1806,25 @@ class FolderWork(
     /**
      * The person's answer to Compare for the bill of step [entry]: [same] joins it to the case that it was compared with, else it stays a case of
      * its own, unless an older bill has its number too: that one is asked about next. A late bill and the direct debit that may have paid it are asked about without a word on their steps, so [other] names the second
-     * one: the debit joins the bill, or the bill keeps that it was not that. Gives the step that changed as it was, for Undo, or null when it was not asked about.
+     * one: the debit joins the bill, or the bill keeps that it was not that. Gives the steps that changed as they were, for Undo with [undo], none when it was not asked about.
      */
-    suspend fun joinBill(id: Long, entry: Long, same: Boolean, other: Long = 0): FolderEntry? = writing.withLock {
-        val old = dao.entriesOnce(id).firstOrNull { it.id == entry && !it.gone } ?: return@withLock null
-        val info = FolderBill.of(old) ?: return@withLock null
+    suspend fun joinBill(id: Long, entry: Long, same: Boolean, other: Long = 0): List<FolderEntry> = writing.withLock {
+        val old = dao.entriesOnce(id).firstOrNull { it.id == entry && !it.gone } ?: return@withLock emptyList()
+        val info = FolderBill.of(old) ?: return@withLock emptyList()
         if (info.join != BillJoin.ASK) {
-            val two = listOf(old, dao.entriesOnce(id).firstOrNull { it.id == other && !it.gone } ?: return@withLock null).mapNotNull { e -> FolderBill.of(e)?.let { e to it } }
-            val (debit, d) = two.singleOrNull { it.second.paper in BillPaper.settled } ?: return@withLock null; val (bill, b) = two.firstOrNull { it.first.id != debit.id } ?: return@withLock null
-            dao.updateEntries(listOf(if (same) debit.copy(plan = FolderBill.write(d.copy(join = BillJoin.SAME, into = bill.id, ask = 0, rule = 0, section = b.section, how = b.how, creditor = b.creditor)))
+            val two = listOf(old, dao.entriesOnce(id).firstOrNull { it.id == other && !it.gone } ?: return@withLock emptyList()).mapNotNull { e -> FolderBill.of(e)?.let { e to it } }
+            val (debit, d) = two.singleOrNull { it.second.paper in BillPaper.settled } ?: return@withLock emptyList(); val (bill, b) = two.firstOrNull { it.first.id != debit.id } ?: return@withLock emptyList()
+            dao.updateEntries(listOf(if (same) debit.copy(plan = FolderBill.write(d.copy(join = BillJoin.SAME, into = bill.id, ask = 0, rule = 0).let { BillSections.joined(it, b) }))
                 else bill.copy(plan = FolderBill.write(b.copy(apart = true))))); followed(id)
-            return@withLock if (same) debit else bill
+            return@withLock listOf(if (same) debit else bill)
         }
         val all = dao.entriesOnce(id).map(BillVendor::free); val head = all.firstOrNull { it.id == info.ask && !it.gone }?.let(FolderBill::of)
         val groups = BillJoin.groups(FolderState(dao.mailsOnce(id), all, zone).bills)
         val told = info.copy(refused = (info.refused + BillJoin.accounts(info.ask, groups)).distinct()); val more = if (same) null else BillJoin.next(entry, told, info.ask, groups)
-        val got = if (same && head != null) info.copy(join = BillJoin.SAME, into = info.ask, ask = 0, rule = 0, section = head.section, how = head.how, creditor = head.creditor)
+        val got = if (same && head != null) BillSections.joined(info.copy(join = BillJoin.SAME, into = info.ask, ask = 0, rule = 0), head)
             else if (more != null) told.copy(ask = more.head, rule = more.rule) else told.copy(join = BillJoin.NEW, ask = if (info.rule == BillJoin.SETTLES) info.ask else 0)
         dao.updateEntries(listOf(old.copy(plan = FolderBill.write(got)))); followed(id)
-        old
+        listOf(old)
     }
 
     /**
@@ -1928,11 +1928,12 @@ class FolderWork(
             .also { settled(id) }
     }
 
-    /** The person moves the bill of step [entry] to [section]. Gives the step as it was, for Undo, or null when there is no such bill. Later bills of that payee follow it. */
-    suspend fun moveBill(id: Long, entry: Long, section: String): FolderEntry? = writing.withLock {
-        val old = dao.entriesOnce(id).firstOrNull { it.id == entry && !it.gone } ?: return@withLock null
-        val info = FolderBill.of(old)?.takeIf { s -> BillSections.all.any { it.key == section } } ?: return@withLock null
-        dao.updateEntries(listOf(old.copy(plan = FolderBill.write(info.copy(section = section, how = BillSections.PERSON))))); followed(id)
+    /** The person moves the bill of step [entry] to [section], with all its papers. Gives their steps as they were, for Undo, none when there is no such bill. Later bills of that payee follow it. */
+    suspend fun moveBill(id: Long, entry: Long, section: String): List<FolderEntry> = writing.withLock {
+        val all = dao.entriesOnce(id)
+        val own = BillJoin.groups(all.filter { !it.gone }.mapNotNull { e -> FolderBill.of(e)?.let { e to it } }).firstOrNull { g -> g.items.any { it.id == entry } }?.items.orEmpty().map { it.id }.toSet()
+        val old = all.filter { it.id in own && BillSections.all.any { s -> s.key == section } }
+        dao.updateEntries(old.map { it.copy(plan = FolderBill.write(FolderBill.of(it)!!.copy(section = section, how = BillSections.PERSON))) }); followed(id)
         old
     }
 

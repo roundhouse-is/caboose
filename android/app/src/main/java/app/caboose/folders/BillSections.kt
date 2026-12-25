@@ -18,10 +18,11 @@ object BillSections {
 
     const val SUBSCRIPTIONS = "subscriptions"
     const val ONE_OFF = "one_off"
+    const val MEDICAL = "medical"
 
     /** In the order of the page. */
     val all = listOf(
-        Section("medical", "Medical", "Treatment, medicine, therapy, care, a lab or a hospital, also billed through a billing service."),
+        Section(MEDICAL, "Medical", "Treatment, medicine, therapy, care, a lab or a hospital, also billed through a billing service."),
         Section(SUBSCRIPTIONS, "Subscriptions and contracts", "Charged again and again by an agreement: streaming, phone, power, gym, insurance, rent."),
         Section(ONE_OFF, "One-off bills", "Bought or done once: a repair, a craftsman, a delivery."),
         Section("fines", "Fines and fees", "A penalty or an official fee: parking, speeding, a late fee of an authority."),
@@ -86,6 +87,12 @@ object BillSections {
 
     /** The section a case is drawn in, and how it came to it: what was kept, else the rule on its paper. */
     fun of(i: FolderBill.Info, text: String): Pick = if (known(i.section)) Pick(i.section, i.how) else Pick(rule(facts(i.payee, text)), RULE)
+
+    /** The one of the papers [l] of a case, oldest first, whose section the case has: a medical one when there is one, else the first. */
+    fun leads(l: List<FolderBill.Info>): FolderBill.Info = l.firstOrNull { it.section == MEDICAL } ?: l.first()
+    /** The paper [i] as it joins the case of [case]: with its section and its creditor. It stays medical, unless the person said where that case belongs. */
+    fun joined(i: FolderBill.Info, case: FolderBill.Info): FolderBill.Info =
+        if (i.section == MEDICAL && (i.how == PERSON || case.how != PERSON)) i.copy(creditor = case.creditor) else i.copy(section = case.section, how = case.how, creditor = case.creditor)
 
     private const val MOST = 80
     private val AMOUNT_END = Regex("""\d[\d.,]*[.,]\d{2}\s*(EUR|USD|GBP|CHF|€|\$)?\s*$""", RegexOption.IGNORE_CASE)

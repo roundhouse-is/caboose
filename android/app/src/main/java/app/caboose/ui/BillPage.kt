@@ -52,10 +52,10 @@ internal fun BillPage(f: Folder, c: BillCase, taken: BillsPage.Taken?, step: Fol
     }
     fun paid() { say("Marked paid") { w -> (if (c.unknown) w.oldPaid(f.id, setOf(c.id)) else listOfNotNull(FolderCare(w).done(f.id, c.id))).takeIf { it.isNotEmpty() }?.let { ids -> { x: FolderWork -> x.untell(f.id, ids) } } } }
     fun owed() { say("Marked not paid yet") { w -> w.notPaidYet(f.id, c.id)?.let { old -> { x: FolderWork -> x.undo(f.id, entries = listOf(old)) } } } }
-    fun move(key: String) { moving = false; say("Moved to ${BillSections.heading(key)}") { w -> w.moveBill(f.id, c.id, key)?.let { old -> { x: FolderWork -> x.undo(f.id, entries = listOf(old)) } } } }
+    fun move(key: String) { moving = false; say("Moved to ${BillSections.heading(key)}") { w -> w.moveBill(f.id, c.id, key).takeIf { it.isNotEmpty() }?.let { old -> { x: FolderWork -> x.undo(f.id, entries = old) } } } }
     // Both bills ask which of two accounts is right, since neither can be paid before.
     val asked = c.question
-    fun join(same: Boolean) { say(if (same) "Joined to the bill" else "Kept apart") { w -> w.joinBill(f.id, asked?.step ?: c.id, same, asked?.there?.step ?: 0)?.let { old -> { x: FolderWork -> x.undo(f.id, entries = listOf(old)) } } } }
+    fun join(same: Boolean) { say(if (same) "Joined to the bill" else "Kept apart") { w -> w.joinBill(f.id, asked?.step ?: c.id, same, asked?.there?.step ?: 0).takeIf { it.isNotEmpty() }?.let { old -> { x: FolderWork -> x.undo(f.id, entries = old) } } } }
     fun unpaid(done: FolderEntry?) { if (done != null) say("Marked unpaid") { w -> w.unpaid(f.id, c, done).let { old -> { x: FolderWork -> x.undo(f.id, entries = old) } } } }
     // The bill is none any more, so its page closes.
     fun sent() = FolderDesk.word(ctx, f.id) { w ->

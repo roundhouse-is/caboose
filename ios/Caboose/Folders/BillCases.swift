@@ -33,7 +33,7 @@ nonisolated struct BillCase: Equatable, Identifiable, Sendable {
     /// The person is asked whether it is the same bill as a medical one.
     var besideMedical = false
     /// Its papers, its treatment and its visit are under the lock: a medical bill, or what may be one until the person answers.
-    var medical: Bool { section == "medical" || besideMedical }
+    var medical: Bool { section == BillSections.medical || besideMedical }
     /// "New account. Last time it ended in 000." or, when the account is not new, "Another paper of this bill names another account", with what to do, else blank.
     var newAccount: String { otherAccount.map { $0.first ? BillWords.changed($0.account) : BillWords.another($0.account) } ?? "" }
     /// The question that its page asks.
@@ -276,7 +276,7 @@ nonisolated enum BillCases {
             if g.items.count > 1 {
                 if info.payee.isEmpty { info.payee = !head.payee.isEmpty ? head.payee : g.newest.info.payee }
                 info.creditor = head.creditor.isEmpty ? (head.payee.isEmpty ? (base.creditor.isEmpty ? g.newest.info.creditor : base.creditor) : head.payee) : head.creditor
-                info.section = head.section; info.how = head.how
+                let leads = BillSections.leads(g.items.map(\.info)); info.section = leads.section; info.how = leads.how
                 if info.doctor.isEmpty { info.doctor = head.doctor }; if info.treated.isEmpty { info.treated = head.treated }
             }
             let text = state.mails.first { $0.id == steps[controller.id]!.mail }.map { FolderPapers.words($0, state.mails) } ?? ""
@@ -328,7 +328,7 @@ nonisolated enum BillCases {
             pairs.append((on, its))
         }
         // What may be a medical bill is as private as one, also when only a third paper stands between the two.
-        var sick = Set(cases.indices.filter { cases[$0].section == "medical" }), before = -1
+        var sick = Set(cases.indices.filter { cases[$0].section == BillSections.medical }), before = -1
         while sick.count > before { before = sick.count; for (a, b) in pairs where sick.contains(a) || sick.contains(b) { sick.formUnion([a, b]) } }
         // A bill that is asked about waits while the other one of a question, or any one with its number, names another account: they may all be one, unless the person said of these accounts that they are not.
         func held(_ i: Int) -> Compare? {
@@ -337,7 +337,7 @@ nonisolated enum BillCases {
         }
         return cases.indices.map { i in
             var c = cases[i]
-            c.held = held(i); c.besideMedical = sick.contains(i) && c.section != "medical"
+            c.held = held(i); c.besideMedical = sick.contains(i) && c.section != BillSections.medical
             guard let compare = asks[i] else { return c }
             c.compare = compare
             return c.open && compare.rule >= BillJoin.copy && !cases.contains { $0.id == compare.other && $0.open } && !c.papers.contains { $0.info.owed } ? c.asUnknown : c

@@ -134,11 +134,11 @@ import Testing
         let f = two(w, store)
         await w.sectionBills(f.id)
         let step = try #require(f.entries.first { FolderBill.of($0)?.payee == "Malerbetrieb Lindner" })
-        let old = try #require(w.moveBill(f, step: step.id, to: "taxes"))
+        let old = w.moveBill(f, step: step.id, to: "taxes")
         #expect(sections(f)["Malerbetrieb Lindner"] == ["taxes", "person"])
-        await w.undo(f, entries: [old])
+        await w.undo(f, entries: old)
         #expect(sections(f)["Malerbetrieb Lindner"] == ["one_off", "model"])
-        #expect(w.moveBill(f, step: step.id, to: "hobby") == nil)
+        #expect(w.moveBill(f, step: step.id, to: "hobby").isEmpty)
         w.moveBill(f, step: step.id, to: "taxes")
         var paper = FolderMail(); paper.id = 3; paper.text = "Malerbetrieb  Lindner"; paper.at = Date(milliseconds: 5_000); paper.place = .inside; paper.read = true; paper.paper = .camera
         f.mails += [paper]

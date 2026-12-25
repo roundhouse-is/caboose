@@ -45,7 +45,7 @@ data class BillCase(
     val besideMedical: Boolean = false,
 ) {
     /** Its papers, its treatment and its visit are under the lock: a medical bill, or what may be one until the person answers. */
-    val medical: Boolean get() = section == "medical" || besideMedical
+    val medical: Boolean get() = section == BillSections.MEDICAL || besideMedical
     /** "New account. Last time it ended in 000." or, when the account is not new, "Another paper of this bill names another account", with what to do, else blank. */
     val newAccount: String get() = otherAccount?.let { if (it.first) app.caboose.bills.BillSay.changed(it.account) else app.caboose.bills.BillSay.another(it.account) }.orEmpty()
     /** The question that its page asks. */
@@ -224,7 +224,7 @@ object BillCases {
             BillMail.PaidProof(how = BillMail.HOW_MAIL, who = i.payee, day = it, mail = mail)
         }
         val cases = groups.map { g ->
-            val newest = steps.getValue(g.newest.id); val head = g.head.info; val controller = BillJoin.deciding(g)
+            val newest = steps.getValue(g.newest.id); val head = g.head.info; val controller = BillJoin.deciding(g); val leads = BillSections.leads(g.items.map { it.info })
             // A receipt, a paid invoice or a direct debit settles its case, whatever file order it came in.
             val byPaper = controller.info.paper in BillPaper.settled
             val isOpen = newest.id in open && !byPaper
@@ -237,7 +237,7 @@ object BillCases {
             val info = if (g.items.size == 1) base else base.copy(
                 payee = base.payee.ifEmpty { head.payee.ifEmpty { g.newest.info.payee } },
                 creditor = head.creditor.ifEmpty { head.payee }.ifEmpty { base.creditor }.ifEmpty { g.newest.info.creditor },
-                section = head.section, how = head.how,
+                section = leads.section, how = leads.how,
                 doctor = base.doctor.ifEmpty { head.doctor }, treated = base.treated.ifEmpty { head.treated })
             val text = state.mails.firstOrNull { it.id == steps.getValue(controller.id).sourceId }?.let { FolderPapers.words(it, state.mails) }.orEmpty()
             val reminders = g.claims.count { it.info.kind == BillJoin.REMINDER }
@@ -282,12 +282,12 @@ object BillCases {
             asks[on] = Compare(BillJoin.SETTLES, why(BillJoin.SETTLES, pair[1].info, pair[0].info, emptyList()), pair[1], pair[0], from.id)
         }
         // What may be a medical bill is as private as one, also when only a third paper stands between the two.
-        val sick = groups.indices.filter { cases[it].section == "medical" }.toMutableSet()
+        val sick = groups.indices.filter { cases[it].section == BillSections.MEDICAL }.toMutableSet()
         do { val n = sick.size; for ((a, b) in pairs) if (a in sick || b in sick) { sick += a; sick += b } } while (sick.size > n)
         // A bill that is asked about waits while the other one of a question, or any one with its number, names another account: they may all be one, unless the person said of these accounts that they are not.
         fun held(i: Int): Compare? = asked[i].let { l -> l.firstOrNull { it.accounts } ?: l.firstOrNull() }?.takeIf { q ->
             cases[i].open && (q.accounts || into[i].isNotEmpty() && groups.indices.any { y -> into[y].isNotEmpty() && into[y] != into[i] && BillJoin.numbered(groups[i], groups[y]) && !BillJoin.toldApart(into[i], into[y], groups) }) }
-        return cases.mapIndexed { i, one -> val c = one.copy(held = held(i), besideMedical = i in sick && one.section != "medical"); val compare = asks[i] ?: return@mapIndexed c
+        return cases.mapIndexed { i, one -> val c = one.copy(held = held(i), besideMedical = i in sick && one.section != BillSections.MEDICAL); val compare = asks[i] ?: return@mapIndexed c
             c.copy(compare = compare).let { if (it.open && compare.rule >= BillJoin.COPY && cases.none { o -> o.id == compare.other && o.open } && it.papers.none { p -> p.info.owed }) it.asUnknown else it } }
     }
     /** "Invoice", "Reminder 2", "Final notice", "Collector's letter", "Receipt", "Direct debit" or "Paid invoice": what a paper is. [n] counts the reminders up to it. */

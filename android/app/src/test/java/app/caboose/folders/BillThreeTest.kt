@@ -55,7 +55,7 @@ class BillThreeTest {
             val answers = if (asked == null) emptyList() else listOf(true, false).map { same ->
                 val a = cases.first { c -> c.papers.any { it.step == asked.here.step } }.papers.map { it.step }; val b = cases.first { c -> c.papers.any { it.step == asked.there.step } }.papers.map { it.step }
                 var kept = false
-                next(if (same) "same bill" else "not the same", apart = if (same) apart else apart + a.flatMap { x -> b.map { setOf(x, it) } }, answered = answered + a + b, said = said + 1) { w -> kept = w.joinBill(id, asked.step, same, asked.there.step) != null }
+                next(if (same) "same bill" else "not the same", apart = if (same) apart else apart + a.flatMap { x -> b.map { setOf(x, it) } }, answered = answered + a + b, said = said + 1) { w -> kept = w.joinBill(id, asked.step, same, asked.there.step).isNotEmpty() }
                     .also { if (!kept) bad("an answer is kept", it) }
             }
             // An earlier version named the paper that came last, and let the person mark an older one too.

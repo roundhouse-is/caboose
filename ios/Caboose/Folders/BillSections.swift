@@ -9,10 +9,11 @@ nonisolated enum BillSections {
     struct Section: Equatable, Sendable { let key: String, heading: String, means: String }
 
     static let subscriptions = "subscriptions", oneOff = "one_off"
+    static let medical = "medical"
 
     /// In the order of the page.
     static let all = [
-        Section(key: "medical", heading: "Medical", means: "Treatment, medicine, therapy, care, a lab or a hospital, also billed through a billing service."),
+        Section(key: medical, heading: "Medical", means: "Treatment, medicine, therapy, care, a lab or a hospital, also billed through a billing service."),
         Section(key: subscriptions, heading: "Subscriptions and contracts", means: "Charged again and again by an agreement: streaming, phone, power, gym, insurance, rent."),
         Section(key: oneOff, heading: "One-off bills", means: "Bought or done once: a repair, a craftsman, a delivery."),
         Section(key: "fines", heading: "Fines and fees", means: "A penalty or an official fee: parking, speeding, a late fee of an authority."),
@@ -77,6 +78,15 @@ nonisolated enum BillSections {
 
     /// The section a case is drawn in, and how it came to it: what was kept, else the rule on its paper.
     static func of(_ i: FolderBill.Info, _ text: String) -> Pick { known(i.section) ? Pick(section: i.section, how: i.how) : Pick(section: rule(facts(i.payee, text)), how: Self.rule) }
+
+    /// The one of the papers `l` of a case, oldest first, whose section the case has: a medical one when there is one, else the first.
+    static func leads(_ l: [FolderBill.Info]) -> FolderBill.Info { l.first { $0.section == medical } ?? l[0] }
+    /// The paper `i` as it joins the case of `into`: with its section and its creditor. It stays medical, unless the person said where that case belongs.
+    static func joined(_ i: FolderBill.Info, _ into: FolderBill.Info) -> FolderBill.Info {
+        var i = i; i.creditor = into.creditor
+        if !(i.section == medical && (i.how == person || into.how != person)) { i.section = into.section; i.how = into.how }
+        return i
+    }
 
     private static let most = 80
     private static let amountEnd = Finder(#"(?i)\d[\d.,]*[.,]\d{2}\s*(EUR|USD|GBP|CHF|€|\$)?\s*$"#)

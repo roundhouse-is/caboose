@@ -57,7 +57,7 @@ import Testing
             let a = r.holder(asked.here.step).papers.map(\.step), b = r.holder(asked.there.step).papers.map(\.step)
             for same in [true, false] {
                 var kept = false
-                var n = await next(r, same ? "same bill" : "not the same") { kept = work.joinBill(folder, step: asked.step, same: same, other: asked.there.step) != nil }
+                var n = await next(r, same ? "same bill" : "not the same") { kept = !work.joinBill(folder, step: asked.step, same: same, other: asked.there.step).isEmpty }
                 if !same { n.apart.formUnion(a.flatMap { x in b.map { Set([x, $0]) } }) }
                 n.answered.formUnion(a + b); n.said += 1
                 if !kept { bad("an answer is kept", n) }

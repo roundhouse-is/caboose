@@ -12,7 +12,7 @@ import Testing
         var time = When.date("2026-12-15T10:00:00Z")!
         let store = try Store.temporary(), mail = MailDesk(boxes: { [] }, works: { _ in false }, found: FoundAddresses(), open: { _ in fatalError("no mailbox") })
         let w = FolderWork(store: store, mail: mail, model: { FolderModel(room: 4_000) { _, _ in "" } }, now: { time }, zone: zone, language: "English"), f = w.startBills()
-        var old: FolderEntry?
+        var old: [FolderEntry] = []
         func state() -> FolderState { FolderState(f.mails, f.entries, zone: zone, today: today) }
         func bills() -> [FolderEntry] { f.entries.filter { FolderBill.of($0) != nil }.sorted { $0.id < $1.id } }
         for (at, step) in steps.enumerated() {
@@ -22,7 +22,8 @@ import Testing
             case "same bill", "not the same":
                 let asked = try #require(BillCases.of(state(), zone: zone, today: today).lazy.compactMap(\.compare).first)
                 old = w.joinBill(f, step: asked.step, same: step == "same bill", other: asked.there.step)
-            case "undo": await w.undo(f, entries: [try #require(old)])
+            case "undo": await w.undo(f, entries: old)
+            case _ where step.hasPrefix("move to "): old = w.moveBill(f, step: try #require(BillCases.of(state(), zone: zone, today: today).last).id, to: String(step.dropFirst(8)))
             default:
                 let earlier = step.hasPrefix(before), paper = try #require(papers[earlier ? String(step.dropFirst(before.count)) : step])
                 var i = try JSONDecoder().decode(FolderBill.Info.self, from: Data(paper.encoded.utf8))
@@ -61,6 +62,16 @@ import Testing
         let data = try vectors("bills-pairs"), papers = try #require(data["papers"]), rows = try #require(data["longer"]?.items)
         #expect(!rows.isEmpty)
         for o in rows { let steps = o["steps"]?.text ?? ""; #expect(try await after(steps.components(separatedBy: " > "), "both", papers) == o["expect"]?.text, "\(steps)") }
+    }
+
+    @Test func aBillWithAMedicalPaperIsMedicalWhicheverCameFirstAndThePersonCanMoveIt() async throws {
+        let data = try vectors("bills-pairs"), papers = try #require(data["papers"]), rows = try #require(data["sections"]?["rows"]?.items)
+        #expect(!rows.isEmpty)
+        for r in rows {
+            let steps = try #require(r["steps"]?.text), s = try await folder(steps.components(separatedBy: " > "), "both", papers), cases = BillCases.of(s, zone: zone, today: today)
+            let got = "\(cases.sorted { $0.id < $1.id }.map(\.section).joined(separator: " + ")), \(BillCases.medical(s, zone: zone, today: today, cases: cases).count) locked"
+            #expect(got == r["expect"]?.text, "\(steps)")
+        }
     }
 
     @Test func theQuestionSaysWhatDiffersAndNoAccountIsPaidIntoBeforeTheAnswerOrInSilenceAfterIt() async throws {

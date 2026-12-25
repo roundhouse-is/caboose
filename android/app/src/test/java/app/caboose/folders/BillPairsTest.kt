@@ -18,7 +18,7 @@ class BillPairsTest {
 
     /** Puts in the papers and says the words of [steps], each paper on a later day. */
     private fun folder(steps: List<String>, numbers: String): FolderState = runBlocking {
-        val dao = FakeFolders(); var time = Instant.parse("2026-12-15T10:00:00Z").toEpochMilli(); val w = FolderWork(dao, { emptyList() }, { error("no model here") }, clock = { time }, zone = zone); val id = w.bills(); var old: FolderEntry? = null
+        val dao = FakeFolders(); var time = Instant.parse("2026-12-15T10:00:00Z").toEpochMilli(); val w = FolderWork(dao, { emptyList() }, { error("no model here") }, clock = { time }, zone = zone); val id = w.bills(); var old = emptyList<FolderEntry>()
         suspend fun state() = FolderState(dao.mailsOnce(id), dao.entriesOnce(id), zone, today)
         suspend fun bills() = dao.entriesOnce(id).filter { FolderBill.of(it) != null }.sortedBy { it.id }
         for ((at, step) in steps.withIndex()) {
@@ -26,8 +26,8 @@ class BillPairsTest {
             when (step) {
                 "marked paid" -> FolderCare(w).done(id, state().bills.last().first.id)
                 "same bill", "not the same" -> old = BillCases.of(state(), zone, today).firstNotNullOf { it.compare }.let { w.joinBill(id, it.step, step == "same bill", it.there.step) }
-                "undo" -> w.undo(id, entries = listOf(old!!))
-                else -> {
+                "undo" -> w.undo(id, entries = old)
+                else -> if (step.startsWith("move to ")) old = w.moveBill(id, BillCases.of(state(), zone, today).last().id, step.removePrefix("move to ")) else {
                     val paper = json.decodeFromJsonElement(FolderBill.Info.serializer(), data.getValue("papers").jsonObject.getValue(step.removePrefix(before)))
                     val i = paper.copy(number = paper.number.takeIf { numbers == "both" || numbers == if (at == 0) "first" else "second" }.orEmpty())
                         .let { if (step.startsWith(before)) it.copy(join = BillJoin.SAME, into = bills().first().id, rule = 1) else it }
@@ -58,6 +58,14 @@ class BillPairsTest {
         val wrong = data.getValue("longer").jsonArray.map { it.jsonObject }.mapNotNull { o ->
             val steps = o.getValue("steps").jsonPrimitive.content; val want = o.getValue("expect").jsonPrimitive.content
             after(steps.split(" > "), "both").takeIf { it != want }?.let { "$steps\n  want $want\n  got  $it" } }
+        assertEquals("", wrong.joinToString("\n"))
+    }
+
+    @Test fun `a bill with a medical paper is medical, whichever came first, and the person can move it`() {
+        val wrong = data.getValue("sections").jsonObject.getValue("rows").jsonArray.map { it.jsonObject }.mapNotNull { o ->
+            val steps = o.getValue("steps").jsonPrimitive.content; val s = folder(steps.split(" > "), "both"); val want = o.getValue("expect").jsonPrimitive.content
+            val got = "${BillCases.of(s, zone, today).sortedBy { it.id }.joinToString(" + ") { it.section }}, ${BillCases.medical(s, emptyList(), zone, today).size} locked"
+            if (got == want) null else "$steps\n  want $want\n  got  $got" }
         assertEquals("", wrong.joinToString("\n"))
     }
 

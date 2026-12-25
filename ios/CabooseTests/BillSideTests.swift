@@ -319,8 +319,8 @@ import Testing
         case .unpaid:
             let d = try #require(work.done(f, step: e)), c = try #require(cases(b).first { $0.id == e }), done = try #require(f.entries.first { $0.id == d })
             _ = await work.unpaid(f, c, done)
-        case .sameBill: _ = try #require(work.joinBill(f, step: o, same: true))
-        case .otherBill: _ = try #require(work.joinBill(f, step: o, same: false))
+        case .sameBill: #expect(!work.joinBill(f, step: o, same: true).isEmpty)
+        case .otherBill: #expect(!work.joinBill(f, step: o, same: false).isEmpty)
         case .noBill: #expect(!(await work.takeOut(f, e)).isEmpty)
         case .account: _ = try #require(work.fillBill(f, step: e, account: "DE89370400440532013000"))
         case .owed: _ = try #require(work.fillBill(f, step: e, owed: true))

@@ -566,6 +566,59 @@
       "account": "DE02120300000000202051",
       "paper": "invoice",
       "due": "2026-11-30"
+    },
+    "one-off invoice": {
+      "payee": "Stromwerk Beispiel",
+      "currency": "EUR",
+      "number": "R-100",
+      "amount": "84.00",
+      "due": "2026-11-30",
+      "account": "DE89370400440532013000",
+      "paper": "invoice",
+      "section": "one_off",
+      "how": "model"
+    },
+    "medical more": {
+      "payee": "Stromwerk Beispiel",
+      "currency": "EUR",
+      "number": "R-100",
+      "amount": "90.00",
+      "due": "2026-11-30",
+      "account": "DE89370400440532013000",
+      "paper": "invoice",
+      "section": "medical",
+      "how": "model"
+    },
+    "medical receipt": {
+      "payee": "Stromwerk Beispiel",
+      "currency": "EUR",
+      "number": "R-100",
+      "amount": "84.00",
+      "paper": "receipt",
+      "kind": "receipt",
+      "paid": "2026-11-28",
+      "section": "medical",
+      "how": "model"
+    },
+    "one-off invoice without a number": {
+      "payee": "Stromwerk Beispiel",
+      "currency": "EUR",
+      "amount": "84.00",
+      "due": "2026-11-30",
+      "account": "DE89370400440532013000",
+      "paper": "invoice",
+      "section": "one_off",
+      "how": "model"
+    },
+    "medical debit without a number": {
+      "payee": "Stromwerk Beispiel",
+      "currency": "EUR",
+      "amount": "84.00",
+      "paper": "debit",
+      "kind": "debit",
+      "paid": "2026-12-01",
+      "section": "medical",
+      "how": "model"
     }
   },
   "pairs": {
@@ -1604,6 +1657,54 @@
           "051",
           "000"
         ]
+      }
+    ]
+  },
+  "sections": {
+    "how": [
+      "Two papers of one bill of which one is medical: the bill is medical and all its papers are under the lock, whichever came first. expect: the section of each bill,",
+      "oldest first, and how many papers are under the lock."
+    ],
+    "rows": [
+      {
+        "steps": "one-off invoice > medical more",
+        "why": "What may be a medical bill is as private as one while the person is asked.",
+        "expect": "one_off + medical, 2 locked"
+      },
+      {
+        "steps": "one-off invoice > medical more > same bill",
+        "why": "The older one is not medical, and the joined bill is.",
+        "expect": "medical, 2 locked"
+      },
+      {
+        "steps": "medical more > one-off invoice > same bill",
+        "why": "The same in the other order.",
+        "expect": "medical, 2 locked"
+      },
+      {
+        "steps": "one-off invoice > medical more > same bill > undo",
+        "why": "Undo brings both sections back.",
+        "expect": "one_off + medical, 2 locked"
+      },
+      {
+        "steps": "one-off invoice > medical receipt",
+        "why": "Also when they join without a question.",
+        "expect": "medical, 2 locked"
+      },
+      {
+        "steps": "one-off invoice without a number > medical debit without a number > same bill",
+        "why": "Also when the debit joins the bill that it paid.",
+        "expect": "medical, 2 locked"
+      },
+      {
+        "steps": "one-off invoice > medical more > same bill > move to one_off",
+        "why": "The person can still move the joined bill, with all its papers.",
+        "expect": "one_off, 0 locked"
+      },
+      {
+        "steps": "one-off invoice > medical more > same bill > move to one_off > undo",
+        "why": "And take that back.",
+        "expect": "medical, 2 locked"
       }
     ]
   }

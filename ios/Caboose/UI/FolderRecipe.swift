@@ -800,11 +800,13 @@ struct BillCasePage: View {
     }
     private func undo(_ f: Folder, _ old: [FolderEntry]) { Task { await desk.act(f) { await $0.undo(f, entries: old) } } }
     private func move(_ f: Folder, _ c: BillCase, _ section: String) {
-        if let old = desk.word(f, { $0.moveBill(f, step: c.id, to: section) }) { back = Back(said: "Moved to \(BillSections.heading(section))") { undo(f, [old]) } }
+        let old = desk.word(f, { $0.moveBill(f, step: c.id, to: section) })
+        if !old.isEmpty { back = Back(said: "Moved to \(BillSections.heading(section))") { undo(f, old) } }
     }
     private func join(_ f: Folder, _ c: BillCase, _ same: Bool) {
         let asked = c.question
-        if let old = desk.word(f, { $0.joinBill(f, step: asked?.step ?? c.id, same: same, other: asked?.there.step ?? 0) }) { back = Back(said: same ? "Joined to the bill" : "Kept apart") { undo(f, [old]) } }
+        let old = desk.word(f, { $0.joinBill(f, step: asked?.step ?? c.id, same: same, other: asked?.there.step ?? 0) })
+        if !old.isEmpty { back = Back(said: same ? "Joined to the bill" : "Kept apart") { undo(f, old) } }
     }
     private func unpaid(_ f: Folder, _ c: BillCase, _ done: FolderEntry) {
         Task {

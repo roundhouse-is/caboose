@@ -114,11 +114,11 @@ class YourBillsTest {
         val id = two(w)
         w.sectionBills(id)
         val step = dao.entriesOnce(id).first { FolderBill.of(it)?.payee == "Malerbetrieb Lindner" }
-        val old = w.moveBill(id, step.id, "taxes")!!
+        val old = w.moveBill(id, step.id, "taxes")
         assertEquals("taxes" to "person", sections(id)["Malerbetrieb Lindner"])
-        w.undo(id, entries = listOf(old))
+        w.undo(id, entries = old)
         assertEquals("one_off" to "model", sections(id)["Malerbetrieb Lindner"])
-        assertEquals("a section that does not exist is no move", null, w.moveBill(id, step.id, "hobby"))
+        assertEquals("a section that does not exist is no move", emptyList<FolderEntry>(), w.moveBill(id, step.id, "hobby"))
         w.moveBill(id, step.id, "taxes")
         // A newer paper of the same payee, in other letters, is not asked about.
         dao.insertMail(FolderPapers.added(id, FolderMail.CAMERA, "Scan", now, "Malerbetrieb  Lindner"))

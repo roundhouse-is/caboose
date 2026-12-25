@@ -1734,8 +1734,9 @@ struct FolderWork {
                 } else { got.join = BillJoin.new }
             }
             // A paper of a case has the section of the case.
-            if got.join == BillJoin.same, let head = groups.first(where: { $0.head.id == got.into })?.head.info, !head.section.isEmpty {
-                got.section = head.section; got.how = head.how; got.creditor = head.creditor
+            if got.join == BillJoin.same, let g = groups.first(where: { $0.head.id == got.into }), !g.head.info.section.isEmpty {
+                var leads = BillSections.leads(g.items.map(\.info)); leads.creditor = g.head.info.creditor
+                got = BillSections.joined(got, leads)
             }
             // Not when the person answered while the model was asked.
             guard let f = open(id), let at = f.entries.firstIndex(where: { $0.id == first.id }), case var now = BillVendor.free(f.entries[at]), !now.gone, FolderBill.of(now)?.join.isEmpty == true else { continue }
@@ -1768,20 +1769,20 @@ struct FolderWork {
 
     /// The person's answer to Compare for the bill of step `entry`: `same` joins it to the case that it was compared with, else it stays a case of
     /// its own, unless an older bill has its number too: that one is asked about next. A late bill and the direct debit that may have paid it are asked about without a word on their steps, so `other` names the second
-    /// one: the debit joins the bill, or the bill keeps that it was not that. Gives the step that changed as it was, for Undo, or nil when it was not asked about.
-    @discardableResult func joinBill(_ f: Folder, step entry: Int, same: Bool, other: Int = 0) -> FolderEntry? {
-        guard let at = f.entries.firstIndex(where: { $0.id == entry && !$0.gone }), var info = FolderBill.of(f.entries[at]) else { return nil }
+    /// one: the debit joins the bill, or the bill keeps that it was not that. Gives the steps that changed as they were, for Undo with `undo(_:entries:)`, none when it was not asked about.
+    @discardableResult func joinBill(_ f: Folder, step entry: Int, same: Bool, other: Int = 0) -> [FolderEntry] {
+        guard let at = f.entries.firstIndex(where: { $0.id == entry && !$0.gone }), var info = FolderBill.of(f.entries[at]) else { return [] }
         guard info.join == BillJoin.ask else {
-            guard let second = f.entries.firstIndex(where: { $0.id == other && !$0.gone }), let more = FolderBill.of(f.entries[second]), BillPaper.settled.contains(info.paper) != BillPaper.settled.contains(more.paper) else { return nil }
+            guard let second = f.entries.firstIndex(where: { $0.id == other && !$0.gone }), let more = FolderBill.of(f.entries[second]), BillPaper.settled.contains(info.paper) != BillPaper.settled.contains(more.paper) else { return [] }
             let taken = BillPaper.settled.contains(info.paper), debit = taken ? at : second, bill = taken ? second : at
             var d = taken ? info : more, b = taken ? more : info
             let old = f.entries[same ? debit : bill]
             if same {
-                d.join = BillJoin.same; d.into = f.entries[bill].id; d.ask = 0; d.rule = 0; d.section = b.section; d.how = b.how; d.creditor = b.creditor
+                d.join = BillJoin.same; d.into = f.entries[bill].id; d.ask = 0; d.rule = 0; d = BillSections.joined(d, b)
                 f.entries[debit].plan = FolderBill.write(d)
             } else { b.apart = true; f.entries[bill].plan = FolderBill.write(b) }
             followed(f); save()
-            return old
+            return [old]
         }
         let old = f.entries[at]
         let free = f.entries.map(BillVendor.free), head = free.first { $0.id == info.ask && !$0.gone }.flatMap(FolderBill.of)
@@ -1792,7 +1793,7 @@ struct FolderWork {
             return BillJoin.next(entry, info, not: info.ask, groups)
         }
         if same, let head {
-            info.join = BillJoin.same; info.into = info.ask; info.ask = 0; info.rule = 0; info.section = head.section; info.how = head.how; info.creditor = head.creditor
+            info.join = BillJoin.same; info.into = info.ask; info.ask = 0; info.rule = 0; info = BillSections.joined(info, head)
         } else if !same, let more = refuse() {
             info.ask = more.head; info.rule = more.rule
         } else {
@@ -1801,7 +1802,7 @@ struct FolderWork {
         }
         f.entries[at].plan = FolderBill.write(info)
         followed(f); save()
-        return old
+        return [old]
     }
 
     /// Gives each bill of Your bills that has no section one, the oldest first: that of an earlier bill of the same payee that the person moved,
@@ -1967,13 +1968,16 @@ struct FolderWork {
         return raw.filter { o in new[o.id] != old.first { $0.id == o.id } }
     }
 
-    /// The person moves the bill of step `entry` to `section`. Gives the step as it was, for Undo, or nil when there is no such bill. Later bills
-    /// of that payee follow it.
-    @discardableResult func moveBill(_ f: Folder, step entry: Int, to section: String) -> FolderEntry? {
-        guard BillSections.all.contains(where: { $0.key == section }), let at = f.entries.firstIndex(where: { $0.id == entry && !$0.gone }), var info = FolderBill.of(f.entries[at]) else { return nil }
-        let old = f.entries[at]
-        info.section = section; info.how = BillSections.person
-        f.entries[at].plan = FolderBill.write(info)
+    /// The person moves the bill of step `entry` to `section`, with all its papers. Gives their steps as they were, for Undo with `undo(_:entries:)`,
+    /// none when there is no such bill. Later bills of that payee follow it.
+    @discardableResult func moveBill(_ f: Folder, step entry: Int, to section: String) -> [FolderEntry] {
+        guard BillSections.all.contains(where: { $0.key == section }), let g = BillJoin.groups(f.entries.filter { !$0.gone }.compactMap { e in FolderBill.of(e).map { (e, $0) } }).first(where: { $0.items.contains { $0.id == entry } }) else { return [] }
+        let own = Set(g.items.map(\.id)), old = f.entries.filter { own.contains($0.id) }
+        for at in f.entries.indices where own.contains(f.entries[at].id) {
+            guard var info = FolderBill.of(f.entries[at]) else { continue }
+            info.section = section; info.how = BillSections.person
+            f.entries[at].plan = FolderBill.write(info)
+        }
         followed(f); save()
         return old
     }
