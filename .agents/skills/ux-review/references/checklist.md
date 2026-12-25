@@ -58,6 +58,7 @@ Accepted differences between the phones (see `SKILL.md`) are not findings.
 - A way out of something half done comes back to it: back, the gesture, the arrow and **Done** all lead to the same step with everything kept (H6 in `.agents/rules/ux.md`), since a lost step reads as a broken app.
 - Nothing is offered that cannot work: a feature with no model or no service behind it is hidden.
 - A new setting, banner or question names what the app cannot know.
+- A new guard, limit or confirmation names the real harm it stops and what it costs the person (L8 in `.agents/rules/ux.md`). One that serves nobody is a finding.
 - A result in a chat with a form (choices, numbers, a date, a place, a plan) is something to use, and the next tap is on it. A card that only repeats the answer goes. See section 6 of `.agents/rules/ux.md`.
 
 ## Coverage

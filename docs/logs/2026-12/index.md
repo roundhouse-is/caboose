@@ -152,3 +152,4 @@ Entries from December 2026.
 - [Invoices you sent, and receipts with all their fields](25-invoices-you-sent.md)
 - [Only addresses that somebody gave are links](25-only-real-links.md)
 - [A result in a chat is designed as a card first](25-cards-before-paragraphs.md)
+- [Every restriction is questioned](25-every-restriction-is-questioned.md)

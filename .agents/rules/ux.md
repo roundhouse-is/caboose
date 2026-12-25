@@ -39,11 +39,13 @@ Check: cover all but one region of the shot at a time; the eye lands on the main
 - **L4. Few choices at once.** At most three actions on a card, one of them main. A longer list goes behind **More** or a search.
 - **L5. A tap, not a guess.** Where a guess could misfire, offer one plain tap instead of switching by itself. Switch by itself only on a clear failure, such as a refused session or a dropped connection.
 - **L6. No theatre.** Before adding a warning, a question or a limit, name what it stops. If other ways stay open, leave it out. No token counts, caps or questions about usage; a stop against a runaway loop is fine.
+- **L8. Question every restriction.** A guard, a limit, one more confirmation, something not kept, not shown or left out, "to be safe" or "for privacy", has to answer four things: the real harm to this person, how likely it is, what they lose by it, and which other ways stay open. This is an app on the person's own phone, with a server they chose and trust. Without a clear gain for them, leave it out, or let them choose with the useful way as the default. For a larger one ask somebody who does not know your reasons.
+  Why: such guards are added by reflex, each by itself sounds right, and together they make the app worse without stopping anything.
 - **L7. Take one away.** Prefer removing a banner, setting or step to adding one. A change that adds a lever says what it removes, or why nothing can go.
 
 Do: under an answer about a bill, a card "Remind you on Sat 26 Dec?" with **No** and **Remind me**.
 Don't: a Settings page of switches and sliders for lead time, exact alarms, context window and temperature.
-Check: list every new setting, banner and question in the change; each names what the app cannot know. A person can use the feature the first time without opening Settings.
+Check: list every new setting, banner and question in the change; each names what the app cannot know. A person can use the feature the first time without opening Settings. List every new restriction too, with its four answers.
 
 ## 3. Words
 
