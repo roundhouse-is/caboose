@@ -4,8 +4,8 @@ import XCTest
 
 /// The card of a bill after the bank app: one question, and It did not work under it. Shots in light and dark, normal and largest text.
 final class BillAnswerUITests: ScreenTest {
-    override func setUp() async throws {
-        try await super.setUp()
+    override func setUpWithError() throws {
+        try super.setUpWithError()
         // Text-only models, so the phone reads the drawn page and nothing goes to the server.
         server.models(StandIn.models.replacing(#","image""#, with: ""))
     }

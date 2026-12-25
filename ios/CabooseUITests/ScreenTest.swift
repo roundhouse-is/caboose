@@ -10,7 +10,9 @@ import XCTest
     /// The bound of a wait with real work of the phone in the path, such as Vision reading a page or the speech engine. Each use says which.
     let slowPatience = 60.0
 
-    override func setUp() async throws {
+    /// Not `async`: after a test with an async set-up that fails, XCTest ends the process of the tests, and `-retry-tests-on-failure` then never
+    /// gives it its second try. The same holds for the set-up of every class below this one.
+    override func setUpWithError() throws {
         continueAfterFailure = false
         server = try StandIn()
         app = XCUIApplication()

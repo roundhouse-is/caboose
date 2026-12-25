@@ -6,8 +6,8 @@ import XCTest
 /// bill with and without a changed account, and a scanned bill that goes into Your bills by itself.
 final class BillsYoursShotsUITests: BillsWalk {
     override var album: String { "bills3-iphone-shots" }
-    override func setUp() async throws {
-        try await super.setUp()
+    override func setUpWithError() throws {
+        try super.setUpWithError()
         // Text-only models, so the phone reads the drawn bill and the server does not answer it with words of its own.
         server.models(StandIn.models.replacing(#","image""#, with: ""))
     }

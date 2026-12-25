@@ -2,8 +2,8 @@ import XCTest
 
 /// Shots of the payment reminder letter card with Pay it and the sentence that holds the amount, and of the compare card for two amounts.
 final class LetterPayShotsUITests: ScreenTest {
-    override func setUp() async throws {
-        try await super.setUp()
+    override func setUpWithError() throws {
+        try super.setUpWithError()
         server.models(StandIn.models.replacing(#","image""#, with: ""))
     }
     private var folder: URL {

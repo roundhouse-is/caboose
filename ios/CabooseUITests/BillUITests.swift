@@ -4,8 +4,8 @@ import XCTest
 
 /// A bill from the camera to the share list. Drawn pages stand in for the camera, which a simulator does not have.
 final class BillUITests: ScreenTest {
-    override func setUp() async throws {
-        try await super.setUp()
+    override func setUpWithError() throws {
+        try super.setUpWithError()
         // Text-only models, so the phone reads the drawn page and nothing goes to the server, which would answer it with words of its own.
         server.models(StandIn.models.replacing(#","image""#, with: ""))
     }
