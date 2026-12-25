@@ -113,6 +113,10 @@ nonisolated enum FolderOffer {
 nonisolated struct ExplainRef: Codable, Equatable, Hashable, Sendable {
     let folder: UUID
     let mail: Int
+    /// The folder is only for the lock, see `BackupDoc.TalkFolder`.
+    var guess: Bool?
+    /// Whether the chat leads to its report.
+    var leads: Bool { guess != true }
 }
 
 /// What the offers and the folders of chats know, in one small file in the folder of the store. That folder is kept out of the iPhone's backup, as

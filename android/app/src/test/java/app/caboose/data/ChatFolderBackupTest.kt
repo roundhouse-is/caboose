@@ -16,6 +16,7 @@ import app.caboose.folders.FolderDesk
 import app.caboose.folders.FolderMail
 import app.caboose.folders.FolderTool
 import app.caboose.folders.HealthChats
+import app.caboose.folders.HealthWords
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -87,6 +88,19 @@ class ChatFolderBackupTest {
         val report = Backup.restore(ctx, file, null).notRestored
         assertTrue(report.contains("3 chats belonged to a folder that is not on this phone. They open like any other chat.")); assertFalse(report.any { it.contains("Your health") }); assertEquals(emptySet<String>(), HealthChats.shut(ctx, chats))
     }
+    /** A backup from before the links, on a phone that has none. Red while the chat led to the only folder about health, which need not be the one of its paper. */
+    @Test fun anOlderFileLocksAChatAndLeadsNowhereThatIsNotSure() = runBlocking {
+        val health = folders.allOnce().single { it.kind == Folder.HEALTH }
+        for ((paper, sure) in listOf("Allergiepass" to false, "Laborbericht" to true)) {
+            val texts = listOf(Message(1, "e", "user", HealthWords.EXPLAIN_ASK, 1_000))
+            val d = BackupDoc(createdAt = 1, conversations = listOf(Conversation("e", "Explain: Laborbericht", 1_000, 1_000)), messages = texts, memories = emptyList(), automations = emptyList(), servers = emptyList(),
+                chatModel = "auto", imageModel = "image", sttModel = "t", ttsModel = "s", ttsVoice = "v", theme = "system", instructions = "", toolOn = emptyMap(), toolPerm = emptyMap(),
+                folders = FolderCopy(listOf(health), listOf(FolderMail(folderId = health.id, account = "1", box = "", uid = 1, sender = "", subject = paper, at = 1, text = "")), emptyList()))
+            chats.forEach { FolderChats.forget(ctx, it); ExplainChats.forget(ctx, it) }
+            assertEquals(0, ChatFolder.restore(ctx, d))
+            assertEquals(paper, setOf("e"), HealthChats.shut(ctx, chats)); assertEquals(paper, sure, ExplainChats.of(ctx, "e")!!.leads)
+        }
+    }
     /** Anybody can open it. Red while a row had its mark, its paper or its place at the end. */
     @Test fun aFileThatIsNotLockedDoesNotSayWhichChatsAreAboutHealth() = runBlocking {
         val rows = ChatFolder.carried(ctx, db.dao().allConversations(), locked = false)
@@ -122,6 +136,7 @@ class ChatFolderBackupTest {
             assertEquals(name, c["kept"]!!.jsonObject.mapValues { it.value.jsonPrimitive.long }, got.kept.associate { it.chat to it.folder })
             assertEquals(name, (c["papers"] as? JsonObject)?.mapValues { it.value.jsonPrimitive.long }.orEmpty(), got.kept.filter { it.paper > 0 }.associate { it.chat to it.paper })
             (c["explains"] as? JsonArray)?.let { l -> assertEquals(name, l.map { it.jsonPrimitive.content }, got.kept.filter { it.explains }.map { it.chat }) }
+            assertEquals(name, (c["guess"] as? JsonArray)?.map { it.jsonPrimitive.content }.orEmpty(), got.kept.filter { it.guess }.map { it.chat })
             assertEquals(name, c["lost"]!!.jsonPrimitive.int, got.lost)
         }
     }

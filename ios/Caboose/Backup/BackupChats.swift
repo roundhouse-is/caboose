@@ -12,14 +12,14 @@ enum ChatFolders {
     static func bare(_ rows: [Row]) -> [Row] {
         var seen: Set<String> = []
         return rows.filter { seen.insert("\($0.chat) \($0.folder) \($0.createdAt)").inserted }.sorted { $0.chat < $1.chat }
-            .map { Row(chat: $0.chat, folder: $0.folder, createdAt: $0.createdAt, explains: nil, paper: nil, health: nil) }
+            .map { Row(chat: $0.chat, folder: $0.folder, createdAt: $0.createdAt, explains: nil, paper: nil, health: nil, guess: nil) }
     }
 
     /// What the iPhone knows of its chats. One whose folder was deleted is as any chat, so it is not in it. `mail` gives a paper of a folder its number.
     static func held(_ store: Store, _ links: FolderLinks, mail: (Folder, Int) -> Int = { $1 }) -> [Row] {
         let all = Dictionary(store.everyFolder.map { ($0.id, $0) }) { a, _ in a }
-        func row(_ chat: UUID, _ f: Folder, _ paper: Int? = nil) -> Row { Row(chat: chat.uuidString.lowercased(), folder: f.code, createdAt: f.created.milliseconds, explains: paper != nil, paper: paper ?? 0, health: f.isHealth) }
-        return links.begun.compactMap { c, f in all[f].map { row(c, $0) } } + links.explained.compactMap { c, r in all[r.folder].map { row(c, $0, mail($0, r.mail)) } }
+        func row(_ chat: UUID, _ f: Folder, _ paper: Int? = nil, guess: Bool? = nil) -> Row { Row(chat: chat.uuidString.lowercased(), folder: f.code, createdAt: f.created.milliseconds, explains: paper != nil, paper: paper ?? 0, health: f.isHealth, guess: guess) }
+        return links.begun.compactMap { c, f in all[f].map { row(c, $0) } } + links.explained.compactMap { c, r in all[r.folder].map { row(c, $0, mail($0, r.mail), guess: r.guess) } }
     }
 
     /// Which chats of `doc` are about which folder, where `there` are the folders after the restore and `held` is what the iPhone knew before it.
@@ -32,7 +32,7 @@ enum ChatFolders {
         var rows = doc.chatFolders?.filter { chats.contains($0.chat.lowercased()) } ?? mine.map { var r = $0; r.paper = 0; return r }
         for i in rows.indices where open && rows[i].paper ?? 0 == 0 {
             let r = rows[i]
-            if let known = own(r) { rows[i].explains = true; rows[i].paper = known.paper } else if there.contains(where: { $0.code == r.folder && $0.created.milliseconds == r.createdAt && $0.isHealth }),
+            if let known = own(r) { rows[i].explains = true; rows[i].paper = known.paper; rows[i].guess = known.guess } else if there.contains(where: { $0.code == r.folder && $0.created.milliseconds == r.createdAt && $0.isHealth }),
                 doc.conversations.contains(where: { $0.id.lowercased() == r.chat.lowercased() && explained(doc, $0) }) { rows[i].explains = true }
         }
         if doc.chatFolders == nil {
@@ -40,7 +40,7 @@ enum ChatFolders {
             for t in doc.conversations where !known.contains(t.id.lowercased()) && explained(doc, t) {
                 let name = t.title.dropFirst(HealthWords.explainTitle("").count), with = health.filter { $0.mails.contains { $0.subject == name } }, f = with.count == 1 ? with[0] : health.count == 1 ? health[0] : nil
                 // Not sure whose it is: it goes under nobody's name, and the report counts it.
-                rows.append(Row(chat: t.id, folder: f?.code ?? 0, createdAt: f?.created.milliseconds ?? 0, explains: true, paper: 0, health: true))
+                rows.append(Row(chat: t.id, folder: f?.code ?? 0, createdAt: f?.created.milliseconds ?? 0, explains: true, paper: 0, health: true, guess: f != nil && with.count != 1 ? true : nil))
             }
         }
         let kept = rows.filter { r in there.contains { $0.code == r.folder && $0.created.milliseconds == r.createdAt } }, known = Set(kept.map(\.chat))
@@ -61,7 +61,7 @@ enum ChatFolders {
         var begun: [UUID: UUID] = [:], explained: [UUID: ExplainRef] = [:]
         for r in found.kept {
             guard let c = ids[r.chat.lowercased()], let f = there.first(where: { $0.code == r.folder && $0.created.milliseconds == r.createdAt }) else { continue }
-            if r.explains == true { explained[c] = ExplainRef(folder: f.id, mail: r.paper ?? 0) } else { begun[c] = f.id }
+            if r.explains == true { explained[c] = ExplainRef(folder: f.id, mail: r.paper ?? 0, guess: r.guess) } else { begun[c] = f.id }
         }
         links.replace(begun: begun, explained: explained)
         return found.lost

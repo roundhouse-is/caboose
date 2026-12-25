@@ -9,11 +9,12 @@ import kotlinx.serialization.Serializable
 
 /**
  * The folder that a chat was begun about, in a backup. [folder] and [createdAt] name it as the card of a folder does. [explains] is an Explain
- * chat, and [paper] its paper, 0 where the file has no number for it. [health] says that the chat stood under the lock. A backup that anybody can
- * open has none of these three, since each would sort out the chats about health, see [bare].
+ * chat, and [paper] its paper, 0 where the file has no number for it. [health] says that the chat stood under the lock. [guess]: it is
+ * the only folder about health, and no paper of it has the name in the chat, so it is only for the lock. A backup that anybody can open has none of
+ * these four, since each would sort out the chats about health, see [bare].
  */
 @Serializable
-data class ChatFolder(val chat: String, val folder: Long, val createdAt: Long, val explains: Boolean = false, val paper: Long = 0, val health: Boolean = false) {
+data class ChatFolder(val chat: String, val folder: Long, val createdAt: Long, val explains: Boolean = false, val paper: Long = 0, val health: Boolean = false, val guess: Boolean = false) {
     companion object {
         /** What the phone knows of its chats, also of a folder that was deleted: an older backup can bring that one back. */
         private suspend fun held(ctx: Context): List<ChatFolder> {
@@ -22,7 +23,7 @@ data class ChatFolder(val chat: String, val folder: Long, val createdAt: Long, v
                 val (id, at) = card.split(' ').takeIf { it.size > 1 }?.let { it[0].toLongOrNull() to it[1].toLongOrNull() } ?: return@mapNotNull null
                 if (id == null || at == null) null else ChatFolder(chat, id, at, health = all[id]?.let(FolderTool::isHealth) == true)
             }
-            return begun + ExplainChats.all(ctx).mapNotNull { (chat, info) -> all[info.folderId]?.let { ChatFolder(chat, it.id, it.createdAt, true, info.paperId, FolderTool.isHealth(it)) } }
+            return begun + ExplainChats.all(ctx).mapNotNull { (chat, info) -> all[info.folderId]?.let { ChatFolder(chat, it.id, it.createdAt, true, info.paperId, FolderTool.isHealth(it), info.guess) } }
         }
 
         /** For a backup of [chats]. One whose folder was deleted is as any chat, so it is not in it. [locked]: the backup has a password. */
@@ -45,7 +46,7 @@ data class ChatFolder(val chat: String, val folder: Long, val createdAt: Long, v
                 val known = mine.firstOrNull { it.explains && it.chat == r.chat && it.folder == r.folder && it.createdAt == r.createdAt }
                 when {
                     r.paper > 0 -> r
-                    known != null && (open || r.explains) -> r.copy(explains = true, paper = known.paper)
+                    known != null && (open || r.explains) -> r.copy(explains = true, paper = known.paper, guess = known.guess && (open || r.guess))
                     open && there.any { it.id == r.folder && it.createdAt == r.createdAt && FolderTool.isHealth(it) } && d.conversations.any { it.id == r.chat && explained(d, it) } -> r.copy(explains = true)
                     else -> r
                 }
@@ -54,7 +55,7 @@ data class ChatFolder(val chat: String, val folder: Long, val createdAt: Long, v
                 val own = mails.filter { m -> m.subject == name && health.any { it.id == m.folderId } }.map { it.folderId }.distinct().singleOrNull()
                 // Not sure whose it is: it goes under nobody's name, and the report counts it.
                 val f = health.firstOrNull { it.id == own } ?: health.singleOrNull()
-                ChatFolder(c.id, f?.id ?: 0, f?.createdAt ?: 0, true, health = true)
+                ChatFolder(c.id, f?.id ?: 0, f?.createdAt ?: 0, true, health = true, guess = f != null && own == null)
             })
             val (kept, lost) = rows.partition { r -> there.any { it.id == r.folder && it.createdAt == r.createdAt } }
             val known = kept.map { it.chat }.toSet()
@@ -74,7 +75,7 @@ data class ChatFolder(val chat: String, val folder: Long, val createdAt: Long, v
             val found = of(d, held(ctx), there, d.folders?.mails ?: FolderDesk.dao(ctx).allMails()); val names = d.conversations.associate { it.id to it.title.removePrefix(HealthWords.explainTitle("")) }
             val (explain, begun) = found.kept.partition { it.explains }
             FolderChats.replace(ctx, begun.associate { it.chat to "${it.folder} ${it.createdAt}" })
-            ExplainChats.replace(ctx, explain.associate { r -> r.chat to ExplainInfo(r.folder, r.paper, there.first { it.id == r.folder }.name.ifBlank { HealthWords.TITLE }, names[r.chat].orEmpty()) })
+            ExplainChats.replace(ctx, explain.associate { r -> r.chat to ExplainInfo(r.folder, r.paper, there.first { it.id == r.folder }.name.ifBlank { HealthWords.TITLE }, names[r.chat].orEmpty(), r.guess) })
             return found.lost
         }
     }

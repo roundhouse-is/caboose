@@ -1,5 +1,5 @@
 {
-  "note": "Which chats of a backup are about which folder after a restore. mails are papers of the folders after the restore. sent are the rows of the file, null for one from before there were any. held is what the phone knew before. there are the folders after the restore, and in_file says whether they came with the file, as in a backup with a password. One without it has bare rows. kept is chat to folder, and explains are the Explain chats among them. bare is what a backup without a password says of rows.",
+  "note": "Which chats of a backup are about which folder after a restore. mails are papers of the folders after the restore. sent are the rows of the file, null for one from before there were any. held is what the phone knew before. there are the folders after the restore, and in_file says whether they came with the file, as in a backup with a password. One without it has bare rows. kept is chat to folder, and explains are the Explain chats among them. guess are the chats that only stand under the lock of that folder: no paper of it has their name, so nothing leads from them to it. bare is what a backup without a password says of rows.",
   "chats": {
     "ask": {"title": "Ferritin value", "first": "What does the value mean?"},
     "explain": {"title": "Explain: Lab report", "first": "Explain this report.\n\n[attached: Lab report.pdf | The page is read | doc-1a2b.txt]\nAll of it"},
@@ -12,8 +12,8 @@
   "mum": {"id": 6, "createdAt": 3000, "health": true},
   "other": {"id": 5, "createdAt": 2000, "health": false},
   "bare": {
-    "rows": [{"chat": "c", "folder": 5, "createdAt": 2000}, {"chat": "b", "folder": 4, "createdAt": 1000, "health": true}, {"chat": "a", "folder": 4, "createdAt": 1000, "explains": true, "paper": 9, "health": true}, {"chat": "b", "folder": 4, "createdAt": 1000, "explains": true, "paper": 3, "health": true}],
-    "want": [{"chat": "a", "folder": 4, "createdAt": 1000}, {"chat": "b", "folder": 4, "createdAt": 1000}, {"chat": "c", "folder": 5, "createdAt": 2000}]
+    "rows": [{"chat": "d", "folder": 4, "createdAt": 1000, "explains": true, "health": true, "guess": true}, {"chat": "c", "folder": 5, "createdAt": 2000}, {"chat": "b", "folder": 4, "createdAt": 1000, "health": true}, {"chat": "a", "folder": 4, "createdAt": 1000, "explains": true, "paper": 9, "health": true}, {"chat": "b", "folder": 4, "createdAt": 1000, "explains": true, "paper": 3, "health": true}],
+    "want": [{"chat": "a", "folder": 4, "createdAt": 1000}, {"chat": "b", "folder": 4, "createdAt": 1000}, {"chat": "c", "folder": 5, "createdAt": 2000}, {"chat": "d", "folder": 4, "createdAt": 1000}]
   },
   "cases": [
     {"name": "the links of the file come back", "in_file": true, "there": ["health", "other"], "held": [],
@@ -38,10 +38,17 @@
     {"name": "a row of a chat that is not in the file", "in_file": true, "there": ["health"], "held": [],
       "sent": [{"chat": "gone", "folder": 4, "createdAt": 1000, "health": true}], "kept": {}, "lost": 0},
     {"name": "an older file: only what the app itself wrote is sure", "in_file": true, "there": ["health", "other"], "held": [], "sent": null,
-      "kept": {"explain": 4, "explain_mum": 4}, "lost": 0},
+      "kept": {"explain": 4, "explain_mum": 4}, "guess": ["explain", "explain_mum"], "lost": 0},
+    {"name": "an older file with one folder about health, which has one of the two papers", "in_file": true, "there": ["health"], "held": [], "sent": null,
+      "mails": [{"folder": 4, "subject": "Letter"}], "kept": {"explain": 4, "explain_mum": 4}, "guess": ["explain"], "lost": 0},
+    {"name": "the next backup still says that the folder is only for the lock", "in_file": true, "there": ["health"], "held": [],
+      "sent": [{"chat": "explain", "folder": 4, "createdAt": 1000, "explains": true, "health": true, "guess": true}], "kept": {"explain": 4}, "explains": ["explain"], "guess": ["explain"], "lost": 0},
+    {"name": "and so does the phone, for a file without folders", "in_file": false, "there": ["health"],
+      "held": [{"chat": "explain", "folder": 4, "createdAt": 1000, "explains": true, "health": true, "guess": true}],
+      "sent": [{"chat": "explain", "folder": 4, "createdAt": 1000}], "kept": {"explain": 4}, "explains": ["explain"], "guess": ["explain"], "lost": 0},
     {"name": "an older file on the phone that still knows", "in_file": true, "there": ["health", "other"],
       "held": [{"chat": "ask", "folder": 4, "createdAt": 1000, "health": true}, {"chat": "gone", "folder": 4, "createdAt": 1000, "health": true}], "sent": null,
-      "kept": {"ask": 4, "explain": 4, "explain_mum": 4}, "lost": 0},
+      "kept": {"ask": 4, "explain": 4, "explain_mum": 4}, "guess": ["explain", "explain_mum"], "lost": 0},
     {"name": "an older file with two folders about health: the one with the paper has the chat, and one that no paper tells goes under nobody's name", "in_file": true, "there": ["health", "mum"], "held": [], "sent": null,
       "mails": [{"folder": 6, "subject": "Lab report"}], "kept": {"explain": 6}, "explains": ["explain"], "lost": 1},
     {"name": "an older file with the same paper in two folders about health", "in_file": true, "there": ["health", "mum"], "held": [], "sent": null,

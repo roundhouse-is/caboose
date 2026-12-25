@@ -486,11 +486,13 @@ struct ExplainCallCard: View {
                 .voice(.small, Ink.soft)
                 .fixedSize(horizontal: false, vertical: true)
 
-            Button(HealthWords.openTheReport) {
-                // After a restore it can be unknown which paper it was, and then its folder opens.
-                router.path.append(ref.mail == 0 ? .folder(ref.folder) : .mail(FolderPlace(folder: ref.folder, mail: ref.mail)))
+            if ref.leads {
+                Button(HealthWords.openTheReport) {
+                    // After a restore it can be unknown which paper it was, and then its folder opens.
+                    router.path.append(ref.mail == 0 ? .folder(ref.folder) : .mail(FolderPlace(folder: ref.folder, mail: ref.mail)))
+                }
+                .buttonStyle(OutlineButton())
             }
-            .buttonStyle(OutlineButton())
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)

@@ -78,11 +78,26 @@ import Testing
         _ = try await BackupRestore.run(a, file, pass: pass)
         #expect(try locked(a) == ["Ferritin value", "Explain: Lab report"])
     }
+    /// Red while such a chat led to the only folder about health, which need not be the one of its paper.
+    @Test(arguments: [("Allergy card", false), ("Lab report", true)]) func anOlderFileLocksAChatAndLeadsNowhereThatIsNotSure(paper: String, sure: Bool) async throws {
+        let (a, _, explain, _) = try full(), b = try phone(), c = try phone()
+        let health = try #require(a.store.everyFolder.first { $0.isHealth })
+        health.mails = [self.paper(8, paper)]
+        var make = BackupMake(a), doc = make.doc(keys: true)
+        doc.chatFolders = nil
+        try await BackupFile.write(JSONEncoder().encode(doc), doc.header, [], pass: pass, to: file)
+        _ = try await BackupRestore.run(b, file, pass: pass)
+        #expect(try locked(b) == ["Explain: Lab report"] && ExplainChats.of(explain.id, b.links)?.leads == sure)
+        // The backup of that phone takes it on.
+        _ = try await BackupMake.write(b, pass: pass, pictures: false, to: file)
+        _ = try await BackupRestore.run(c, file, pass: pass)
+        #expect(try locked(c) == ["Explain: Lab report"] && ExplainChats.of(explain.id, c.links)?.leads == sure)
+    }
 
     @Test func theSharedCases() throws {
         let doc = try vectors("chat-folders"), texts = try #require(doc["chats"]?.fields)
         func rows(_ j: JSON?) throws -> [ChatFolders.Row]? { try j?.items.map { try JSONDecoder().decode([ChatFolders.Row].self, from: Data(JSON.array($0).encoded.utf8)) } }
-        func plain(_ l: [ChatFolders.Row]?) -> [String] { (l ?? []).map { "\($0.chat) \($0.folder) \($0.createdAt) \($0.explains == true) \($0.paper ?? 0) \($0.health == true)" } }
+        func plain(_ l: [ChatFolders.Row]?) -> [String] { (l ?? []).map { "\($0.chat) \($0.folder) \($0.createdAt) \($0.explains == true) \($0.paper ?? 0) \($0.health == true) \($0.guess == true)" } }
         #expect(plain(ChatFolders.bare(try #require(try rows(doc["bare"]?["rows"])))) == plain(try #require(try rows(doc["bare"]?["want"]))))
         for c in try #require(doc["cases"]?.items) {
             let there = (c["there"]?.items ?? []).compactMap { $0.text.flatMap { doc[$0] } }.map { j in
@@ -99,6 +114,7 @@ import Testing
             #expect(Dictionary(got.kept.map { ($0.chat, $0.folder) }) { a, _ in a } == want, name)
             #expect(Dictionary(got.kept.filter { $0.paper ?? 0 > 0 }.map { ($0.chat, $0.paper ?? 0) }) { a, _ in a } == papers, name)
             if let l = c["explains"]?.items { #expect(got.kept.filter { $0.explains == true }.map(\.chat) == l.compactMap(\.text), name) }
+            #expect(Set(got.kept.filter { $0.guess == true }.map(\.chat)) == Set((c["guess"]?.items ?? []).compactMap(\.text)), name)
             #expect(got.lost == c["lost"]?.count, name)
         }
     }

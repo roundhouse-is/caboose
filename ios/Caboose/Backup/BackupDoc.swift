@@ -51,9 +51,10 @@ nonisolated struct BackupDoc: Codable, Sendable {
         var at: Int
     }
     /// The folder that a chat was begun about, by its number and time as on its cards. `explains` is an Explain chat and `paper` its paper, 0 where
-    /// the file has no number for it. `health` says that the chat stood under the lock. A backup that anybody can open has none of these three, since
-    /// each would sort out the chats about health.
-    struct TalkFolder: Codable { var chat: String, folder: Int, createdAt: Int, explains: Bool?, paper: Int?, health: Bool? }
+    /// the file has no number for it. `health` says that the chat stood under the lock. `guess`: it is the only folder about health, and no paper of
+    /// it has the name in the chat, so it is only for the lock. A backup that anybody can open has none of these four, since each would sort out the
+    /// chats about health.
+    struct TalkFolder: Codable { var chat: String, folder: Int, createdAt: Int, explains: Bool?, paper: Int?, health: Bool?, guess: Bool? }
 
     var version = 1, createdAt: Int
     var conversations: [Talk], messages: [Message], memories: [Fact], automations: [Plan], servers: [Service]

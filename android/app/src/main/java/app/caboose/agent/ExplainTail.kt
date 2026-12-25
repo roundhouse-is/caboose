@@ -41,9 +41,12 @@ object ExplainTail {
         if (languageLine.isEmpty()) guide else "$guide\n\n$languageLine"
 }
 
-/** The paper an Explain chat was started on, like [app.caboose.folders.FolderChats]. */
+/** The paper an Explain chat was started on, like [app.caboose.folders.FolderChats]. With [guess] the folder is only for the lock, see [app.caboose.folders.ChatFolder]. */
 @Serializable
-data class ExplainInfo(val folderId: Long = 0L, val paperId: Long = 0L, val name: String = "", val paperName: String = "")
+data class ExplainInfo(val folderId: Long = 0L, val paperId: Long = 0L, val name: String = "", val paperName: String = "", val guess: Boolean = false) {
+    /** Whether the chat leads to its report. */
+    val leads get() = !guess
+}
 
 object ExplainChats {
     private const val PREFS = "explain_chats"

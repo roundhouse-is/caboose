@@ -1124,7 +1124,7 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
                                 suggestionComposerFocused = typing || focused) { viewImage = it }
                             if (m.id == lastAssistant && live == null && explainInfo != null && m.kind != "error") {
                                 ExplainCard(explainInfo, HealthOrders.region(), onCall = { dial(ctx, it) },
-                                    onOpenReport = { Links.wanted.value = Place.Folder(explainInfo.folderId) })
+                                    onOpenReport = if (explainInfo.leads) ({ Links.wanted.value = Place.Folder(explainInfo.folderId) }) else null)
                             }
                         }
                     }
