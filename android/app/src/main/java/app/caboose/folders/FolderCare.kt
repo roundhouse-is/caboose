@@ -19,10 +19,11 @@ class FolderCare(private val work: FolderWork) {
     private fun now(): ZonedDateTime = Instant.ofEpochMilli(work.clock()).atZone(work.zone)
 
     private suspend fun state(id: Long): FolderState { val mails = dao.mailsOnce(id); val entries = dao.entriesOnce(id); return withContext(Dispatchers.Default) { FolderState(mails, entries, work.zone) } }
-    private suspend fun rules(f: Folder): FolderRemind {
+    /** Worked out beside the thread that draws, since the page asks for it when it opens and Your bills can hold many hundred bills. */
+    private suspend fun rules(f: Folder): FolderRemind = withContext(Dispatchers.Default) {
         val s = state(f.id); val told = FolderTold.of(f)
         val journey = if (f.kind != Folder.TRIP) null else TripData.of(f.trip).let { d -> s.frame(d, f.shown, now().toLocalDate())?.let { Journey(it, told.receipts.size) } }
-        return FolderRemind(s, told, f.seenAt, now(), work.cards(f.id), journey = journey)
+        FolderRemind(s, told, f.seenAt, now(), work.cards(f.id), journey = journey)
     }
 
     /** The day a trip folder closes by itself, or null when it does not: another kind, closed already, or still open for what is open. */

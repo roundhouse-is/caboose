@@ -28,6 +28,12 @@ class YourBillsTest {
         assertEquals(1, dao.allOnce().count { it.kind == Folder.BILLS })
     }
 
+    @Test fun `what the folder has to say is worked out beside the thread that asks`(): Unit = runBlocking {
+        val id = work.bills(); val on = mutableSetOf<Thread>()
+        FolderCare(FolderWork(dao, { emptyList() }, { error("no model here") }, clock = { on += Thread.currentThread(); now }, zone = zone)).next(id)
+        assertTrue(on.isNotEmpty()); assertFalse(Thread.currentThread() in on)
+    }
+
     @Test fun `Paid marks the step done and Not paid after all opens it again`() = runBlocking {
         val id = work.bills()
         dao.insertMail(FolderPapers.added(id, FolderMail.CAMERA, "Scan", now - 86_400_000L, "Stromwerk Beispiel"))
