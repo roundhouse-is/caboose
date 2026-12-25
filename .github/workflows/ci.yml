@@ -16,9 +16,10 @@ on:
         type: boolean
         default: false
 
-# The run of the latest commit covers everything before it.
+# A new commit of a pull request takes the place of the run before it. A push to main does not: a run looks only
+# at what its own push touched, so a change of the docs would stop the tests of the code before it for good.
 concurrency:
-  group: ci-${{ github.event.pull_request.number || github.ref }}
+  group: ci-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: true
 
 permissions:

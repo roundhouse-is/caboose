@@ -3,4 +3,4 @@ useDefault = true
 
 [allowlist]
 description = "Made-up keys in the tests"
-regexes = ['''rh_0123456789abcdef''']
+regexes = ['''rh_0123456789abcdef''', '''k7Qm2ZpR9tVx4LbN8wYc''']
