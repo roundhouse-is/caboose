@@ -430,7 +430,7 @@ struct Agent {
         if plain, let a = Arguments(json: written) { args = a; step.arguments = written.encoded }
         var alarm: UUID?
         var events: [String]?, undo: String?, foundTrace: SearchTrace?, foundProblem: SearchProblem?, readNote: String?, readPage: ReadPageCard?, weather: WeatherCard?, card: FactCard?, setUp: SetUpOffer?, finds: [FoundLinks.Found]?, context = context { alarm = $0 }
-        context.events = { events = $0 }; context.call = c.id; context.setUndo = { undo = $0 }; context.onRead = { readNote = $0 }; context.onReadPage = { readPage = $0 }; context.onWeather = { weather = $0 }; context.onCard = { card = $0 }; context.onSetUp = { setUp = $0 }; context.onFinds = { finds = $0 }
+        context.events = { events = $0 }; context.call = c.id; context.setUndo = { undo = $0 }; context.onRead = { readNote = $0 }; context.onReadPage = { readPage = $0 }; context.onWeather = { weather = $0 }; context.onCard = { card = $0 }; context.corrects = ReminderChange.Old(); context.onSetUp = { setUp = $0 }; context.onFinds = { finds = $0 }
         context.acted = { step.acted = true }; context.found = known
         context.onSearch = { trace, problem in foundTrace = trace; foundProblem = problem }
         context.progress = { line in step.result = String(line.prefix(400)); show(step) }

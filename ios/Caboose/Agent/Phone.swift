@@ -111,29 +111,60 @@ enum Phone {
     private static let reminderSaves = Unsure<String>(unsureReminder)
     nonisolated(unsafe) private static let reminders = EKEventStore()
 
-    static func addReminder(_ a: Arguments, within: Duration = .seconds(20)) async throws -> String {
-        let title = a.text("title")
-        guard !title.isEmpty else { throw ToolFault("There was nothing to be reminded of.") }
-        let due = When.date(a.text("due"))
-        if !a.text("due").isEmpty, due == nil { throw ToolFault("I could not read the time \"\(a.text("due"))\". Use 2026-12-19T21:40.") }
+    /// A new reminder: its id, and whether an earlier try had added it after all.
+    static func saveReminder(_ title: String, _ due: Date?, within: Duration = .seconds(20)) async throws -> (id: String, late: Bool) {
         guard try await reminders.requestFullAccessToReminders() else { throw refused("Reminders") }
-        let got = try await reminderSaves.save(["\(title)|\(due?.timeIntervalSince1970 ?? 0)"], within: within, there: { ids in
+        let key = "\(title)|\(due?.timeIntervalSince1970 ?? 0)"
+        let got = try await reminderSaves.save([key], within: within, there: { ids in
             try? await CalendarRead.bounded { Set(ids.filter { reminders.calendarItem(withIdentifier: $0) != nil }) }
         }) { keys in
             try await Patience.on(CalendarRead.queue) {
                 guard let list = reminders.defaultCalendarForNewReminders() else { throw ToolFault("This iPhone has no reminder list to add to.") }
                 let r = EKReminder(eventStore: reminders)
-                r.title = title
                 r.calendar = list
-                if let due {
-                    r.dueDateComponents = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: due)
-                    r.addAlarm(EKAlarm(absoluteDate: due))
-                }
+                put(title, due, on: r)
                 do { try reminders.save(r, commit: true) } catch { reminders.reset(); throw ToolFault("iOS did not take the reminder. Nothing was added.") }
                 return [keys[0]: r.calendarItemIdentifier]
             }
         }
-        return "Added the reminder \"\(title)\"" + (due.map { " for \(When.full($0))" } ?? "") + "." + (got.before.isEmpty ? "" : " An earlier try had added it after all, so it was not added twice.")
+        guard let id = got.new[key] ?? got.before[key] else { throw unsureReminder }
+        return (id, !got.before.isEmpty)
+    }
+    nonisolated private static func put(_ title: String, _ due: Date?, on r: EKReminder) {
+        r.title = title
+        r.alarms?.forEach(r.removeAlarm)
+        r.dueDateComponents = due.map { Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: $0) }
+        if let due { r.addAlarm(EKAlarm(absoluteDate: due)) }
+    }
+    /// The card of a reminder looks here and never brings up the question of iOS: only a call or a tap does.
+    private static func mayRead(ask: Bool) async throws {
+        if EKEventStore.authorizationStatus(for: .reminder) == .fullAccess { return }
+        guard ask, try await reminders.requestFullAccessToReminders() else { throw refused("Reminders") }
+    }
+    static func reminder(_ id: String) async throws -> PlainReminder? {
+        try await mayRead(ask: false)
+        return try await CalendarRead.bounded {
+            // What the Reminders app changed meanwhile is not in the copy that this store holds.
+            guard let r = reminders.calendarItem(withIdentifier: id) as? EKReminder, r.refresh() else { return nil }
+            return PlainReminder(id: id, title: r.title ?? "", due: r.dueDateComponents.flatMap { Calendar.current.date(from: $0) }, done: r.isCompleted)
+        }
+    }
+    static func changeReminder(_ id: String, title: String, due: Date?) async throws -> Bool {
+        try await mayRead(ask: true)
+        return try await CalendarRead.bounded {
+            guard let r = reminders.calendarItem(withIdentifier: id) as? EKReminder, r.refresh() else { return false }
+            put(title, due, on: r)
+            do { try reminders.save(r, commit: true) } catch { reminders.reset(); throw ToolFault("iOS did not take the change. The reminder is as it was.") }
+            return true
+        }
+    }
+    static func removeReminder(_ id: String) async throws -> Bool {
+        try await mayRead(ask: true)
+        return try await CalendarRead.bounded {
+            guard let r = reminders.calendarItem(withIdentifier: id) as? EKReminder, r.refresh() else { return false }
+            do { try reminders.remove(r, commit: true) } catch { reminders.reset(); throw ToolFault("iOS did not take the reminder out. It is still set.") }
+            return true
+        }
     }
 
     // MARK: Alarms

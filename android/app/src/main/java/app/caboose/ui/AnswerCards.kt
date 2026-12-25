@@ -46,6 +46,7 @@ internal fun AnswerCards(steps: List<ToolStep>, placed: List<FactCards.Placed>, 
 @Composable
 private fun FactCardView(c: FactCard, open: Boolean, acts: CardActs) {
     when (c.kind) {
+        FactCard.REMINDER -> ReminderCard(c, acts)
         // A card of a later version. The words above it still answer.
         else -> {}
     }

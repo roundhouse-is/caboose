@@ -707,7 +707,10 @@ import SwiftData
                 try Task.checkCancellation()
                 let notForMe = asked.map { suggestsPlaces.contains($0.id) } == true ? NotForMe.tail(NotSuggestedStore(context: app.store.context).all) : ""
                 let card = has(LetterTool.name) || has("bill_read") ? PaperTail.line(entries, before: asked, locked: app.lock.isLocked(chatId: chat.id, about: about, store: store, links: app.links)) : ""
-                asked?.tail = places + tail + (skill?.hint(question) ?? "") + written + cards + (searches ? Prompt.searchHint : "") + more + shut + changed + explainTail + (notForMe.isEmpty ? "" : "\n\n" + notForMe) + (card.isEmpty ? "" : "\n\n" + card)
+                // What the person changed on a card since the message before. What the model read then stays as it was.
+                let answers = entries.prefix { $0 != asked }.filter { $0.role == .assistant && $0.kind == .text }.map(\.steps)
+                let taps = FactCards.tail(ReminderChange.cards(answers, out: true), since: before.ms, zone: .current)
+                asked?.tail = places + tail + taps + (skill?.hint(question) ?? "") + written + cards + (searches ? Prompt.searchHint : "") + more + shut + changed + explainTail + (notForMe.isEmpty ? "" : "\n\n" + notForMe) + (card.isEmpty ? "" : "\n\n" + card)
             }
             // Of one moment, because a summary can be written while the answer comes.
             var turns = another == nil ? live.compactMap(\.turn) : self.turns(to: at, budget), system = sent
@@ -720,6 +723,7 @@ import SwiftData
             let searching = app.searching(), earlier = entries[..<at].last { $0.role == .assistant && !$0.text.isEmpty }?.text
             let markedTools = Set(chat.markedTools.split(separator: ",").map(String.init))
             let pendingTools = chat.pendingTools.split(separator: ",").map(String.init)
+            let moved = ReminderChange.Moved()
             var agent = Agent(
                 backend: app.chatBackend(of: model, on: on), model: model, session: another == nil ? id : "\(id).think", budget: budget, tools: tools, extra: carried, picked: picked, marked: markedTools, pending: pendingTools, reserve: reserve, once: another != nil, strict: caps.strict, inWords: !caps.native, words: words, question: question, decide: { [app] in await app.decide($0, $1, seconds: $2) }, documents: documents,
                 context: { [unowned self] alarm in
@@ -778,6 +782,14 @@ import SwiftData
                     c.reply = replyToken
                     c.scheduled = self.run != nil
                     c.voice = spokenTurn
+                    c.reminders = app.reminders
+                    c.correction = { [app, model, on, question, earlier, unowned self] a in
+                        guard self.run == nil else { return nil }
+                        let server = on ?? app.settings.of(.chat), helper = app.states[server.url].list?.helper ?? model, client = app.client(server)
+                        let before = entries.prefix { $0 != asked }.filter { $0.role == .assistant && $0.kind == .text }.map(\.steps)
+                        return await ReminderChange.old(a, cards: ReminderChange.cards(before), message: question, before: earlier ?? "", book: app.reminders, moved: moved,
+                                                        decide: { await app.decide($0, $1, seconds: $2) }, word: { q, data, secs in await client.decideWord(helper, question: q, data: data, seconds: secs, room: Server.think) })
+                    }
                     c.weatherBase = app.settings.weatherAddress
                     c.webSearch = tools.contains { $0.name == "web_search" }
                     c.notForMe = { [app] in NotSuggestedStore(context: app.store.context).all }

@@ -1,0 +1,167 @@
+import EventKit
+import Foundation
+
+/// A reminder in Reminders, as a card and a correction need it.
+nonisolated struct PlainReminder: Equatable, Sendable { var id: String, title: String, due: Date?, done = false }
+
+/// Reminders of this iPhone. A test and a seeded chat put their own here.
+nonisolated struct ReminderBook: Sendable {
+    /// The reminder with this id. Nil when it is not there. It throws when Reminders cannot be read, so that is never taken for gone.
+    var find: @Sendable (String) async throws -> PlainReminder?
+    /// Gives it another title and time. False when it is not there any more.
+    var change: @Sendable (String, String, Date?) async throws -> Bool
+    var remove: @Sendable (String) async throws -> Bool
+    /// The id of the new one, and whether an earlier try had added it after all.
+    var add: @Sendable (String, Date?) async throws -> (id: String, late: Bool)
+
+    static let phone = ReminderBook(find: { try await Phone.reminder($0) }, change: { try await Phone.changeReminder($0, title: $1, due: $2) }, remove: { try await Phone.removeReminder($0) },
+                                    add: { try await Phone.saveReminder($0, $1) })
+    #if DEBUG
+    /// A list in memory, for tests and seeded chats.
+    static func inMemory(_ all: [PlainReminder] = []) -> ReminderBook {
+        let l = Shelf(all)
+        return ReminderBook(find: { await l.find($0) }, change: { await l.change($0, $1, $2) }, remove: { await l.remove($0) }, add: { (await l.add($0, $1), false) })
+    }
+    private actor Shelf {
+        var all: [PlainReminder], next = 1
+        init(_ all: [PlainReminder]) { self.all = all }
+        func find(_ id: String) -> PlainReminder? { all.first { $0.id == id } }
+        func change(_ id: String, _ title: String, _ due: Date?) -> Bool {
+            guard let i = all.firstIndex(where: { $0.id == id }) else { return false }
+            all[i] = PlainReminder(id: id, title: title, due: due); return true
+        }
+        func remove(_ id: String) -> Bool { let n = all.count; all.removeAll { $0.id == id }; return all.count < n }
+        func add(_ title: String, _ due: Date?) -> String { let id = "r\(next)"; next += 1; all.append(PlainReminder(id: id, title: title, due: due)); return id }
+    }
+    #endif
+
+    static func words(_ d: Date?) -> String { d.map { When.full($0) } ?? "no time" }
+
+    /// The call of `reminder_add`: a new reminder, or the one it takes the place of with other words and another time.
+    func run(_ a: Arguments, _ c: ToolContext) async throws -> String {
+        let title = a.text("title")
+        guard !title.isEmpty else { throw ToolFault("There was nothing to be reminded of.") }
+        let due = When.date(a.text("due"))
+        if !a.text("due").isEmpty, due == nil { throw ToolFault("I could not read the time \"\(a.text("due"))\". Use 2026-12-19T21:40.") }
+        var card = FactCard(FactCard.reminder)
+        card.title = title; card.due = due?.ms ?? 0
+        if let old = await c.corrects.old, try await change(old.id, title, due ?? old.due) {
+            let now = due ?? old.due
+            card.ref = old.id; card.state = FactCard.changed; card.due = now?.ms ?? 0; card.was = old.due?.ms ?? 0; card.had = old.title
+            await c.onCard(card)
+            return "Reminder changed from \(Self.words(old.due)) to \(Self.words(now)): \(title). There is one reminder, not two."
+        }
+        let got = try await add(title, due)
+        card.ref = got.id; card.state = FactCard.set
+        await c.onCard(card)
+        return "Added the reminder \"\(title)\"" + (due.map { " for \(When.full($0))" } ?? "") + "." + (got.late ? " An earlier try had added it after all, so it was not added twice." : "")
+    }
+}
+
+/// How the reminder of a card stands in Reminders of this iPhone.
+nonisolated enum ReminderStands: Equatable {
+    /// `unknown` when Reminders cannot be read. `over` has rung, is ticked or its time is past. `other`: a later answer or the person gave it other words.
+    case unread, unknown, set(Date?), out, over, other
+
+    static func of(_ c: FactCard, _ r: PlainReminder?, now: Date) -> ReminderStands {
+        guard let r else { return c.state != FactCard.out && c.due > 0 && c.due <= now.ms ? .over : .out }
+        if r.title != c.title { return .other }
+        return r.done || r.due.map { $0 <= now } == true ? .over : .set(r.due)
+    }
+}
+
+/// What the taps on the card do in Reminders, and the card after it. Nil when the reminder is not there any more.
+nonisolated enum ReminderTaps {
+    private static func held(_ b: ReminderBook, _ c: FactCard) async throws -> PlainReminder? { try await b.find(c.ref).flatMap { $0.title == c.title && !$0.done ? $0 : nil } }
+
+    static func out(_ b: ReminderBook, _ c: FactCard, now: Date = .now) async throws -> FactCard? {
+        guard let r = try await held(b, c), try await b.remove(r.id) else { return nil }
+        var x = c
+        x.changedAt = now.ms; x.was = 0; x.had = ""; x.state = FactCard.out; x.due = r.due?.ms ?? 0
+        return x
+    }
+    /// Takes a new reminder out, and gives a changed one its earlier time and words. Nil also when there is no way back.
+    static func undo(_ b: ReminderBook, _ c: FactCard, now: Date = .now) async throws -> FactCard? {
+        guard FactCards.undoes(c, now: now.ms) else { return nil }
+        if c.state != FactCard.changed { return try await out(b, c, now: now) }
+        guard let r = try await held(b, c) else { return nil }
+        var x = c
+        x.changedAt = now.ms; x.was = 0; x.had = ""
+        // None is what it had when it had no time.
+        x.title = c.had.isBlank ? c.title : c.had; x.due = c.was; x.state = FactCard.set
+        return try await b.change(r.id, x.title, c.was == 0 ? nil : Date(ms: c.was)) ? x : nil
+    }
+    static func move(_ b: ReminderBook, _ c: FactCard, to at: Date, now: Date = .now) async throws -> FactCard? {
+        guard let r = try await held(b, c), try await b.change(r.id, r.title, at) else { return nil }
+        var x = c
+        x.state = FactCard.changed; x.was = r.due?.ms ?? 0; x.had = r.title; x.due = at.ms; x.changedAt = now.ms
+        return x
+    }
+    static func again(_ b: ReminderBook, _ c: FactCard, now: Date = .now) async throws -> FactCard? {
+        guard c.due == 0 || c.due > now.ms else { return nil }
+        // A second tap finds it set.
+        if try await held(b, c) != nil { return c }
+        var x = c
+        x.ref = try await b.add(c.title, c.due == 0 ? nil : Date(ms: c.due)).id
+        x.state = FactCard.set; x.was = 0; x.had = ""; x.changedAt = now.ms
+        return x
+    }
+}
+
+/// "No, at 5" after a reminder was set means that one, and models answer it with a second reminder. So before the question the app finds out
+/// whether the new call takes the place of a reminder that this chat has set, and then the one in Reminders is moved. In doubt it is one
+/// more: a reminder too many is seen, one too few is missed.
+nonisolated enum ReminderChange {
+    /// What a call takes the place of, from the question to the run.
+    actor Old { private(set) var old: PlainReminder?; func set(_ r: PlainReminder?) { old = r } }
+    /// The reminders that a call of this turn has taken the place of. Each is replaced once, or the second call would write over the first.
+    actor Moved {
+        private(set) var ids = Set<String>()
+        /// False when another call was first.
+        func take(_ id: String) -> Bool { ids.insert(id).inserted }
+    }
+    static let seconds = 4.0, sure = 0.5
+    /// Answers to look back.
+    private static let answers = 3
+
+    /// The reminders that the last answers have set, newest first. `steps` are those of the answers, oldest first.
+    static func cards(_ steps: [[Step]], out: Bool = false) -> [FactCard] {
+        var had = Set<String>()
+        return steps.suffix(answers).reversed().flatMap { $0.compactMap(\.card) }.filter { $0.kind == FactCard.reminder && (out || $0.state != FactCard.out) && had.insert($0.ref).inserted }
+    }
+
+    static func corrects(_ r: PlainReminder) -> String {
+        "A reminder \"\(r.title)\" is set for \(ReminderBook.words(r.due)). Is the message a correction of that reminder, such as \"no, at 5\" or \"I meant Sunday\", so that the reminder at the old time is wrong now and has to go?"
+    }
+    /// Asked beside `corrects`: a small decision model says yes to that one for most messages about a reminder, and only the two together tell them apart.
+    static func adds(_ r: PlainReminder) -> String {
+        "A reminder \"\(r.title)\" is set for \(ReminderBook.words(r.due)). Does the person want one more reminder now, so that the earlier one stays set as well? They do when the message says also, too, another or again, or is about another thing."
+    }
+
+    /// The reminder that the call `a` takes the place of. `word` is asked when the server has no decision model. `moved` belongs to the turn.
+    static func old(_ a: Arguments, cards: [FactCard], message: String, before: String, book: ReminderBook, moved: Moved, now: Date = .now,
+                    decide: ([Question], JSON, Double) async -> Scored, word: (String, String, Double) async -> DecideWord?) async -> PlainReminder? {
+        guard let r = await asked(a, cards: cards, message: message, before: before, book: book, taken: moved.ids, now: now, decide: decide, word: word), await moved.take(r.id) else { return nil }
+        return r
+    }
+    private static func asked(_ a: Arguments, cards: [FactCard], message: String, before: String, book: ReminderBook, taken: Set<String>, now: Date,
+                    decide: ([Question], JSON, Double) async -> Scored, word: (String, String, Double) async -> DecideWord?) async -> PlainReminder? {
+        if message.isBlank || cards.isEmpty { return nil }
+        var held: [PlainReminder] = []
+        for c in cards where !taken.contains(c.ref) { if let r = try? await book.find(c.ref), r.title == c.title, !r.done, r.due.map({ $0 > now }) ?? true { held.append(r) } }
+        if held.isEmpty { return nil }
+        let state = JSON.object((before.isBlank ? [] : [.init("what the assistant said before", .string(String(before.suffix(500))))])
+            + [.init("message", .string(String(message.prefix(1_500)))), .init("new reminder", .string("\(a.text("title")), \(ReminderBook.words(When.date(a.text("due"))))"))])
+        let said = await decide(held.enumerated().flatMap { [Question(name: "moves\($0.offset)", words: corrects($0.element)), Question(name: "more\($0.offset)", words: adds($0.element))] }, state, seconds)
+        switch said {
+        case .of:
+            func moves(_ i: Int) -> Double { said.chance("moves\(i)") ?? 0 }
+            // The newest wins when two are as likely.
+            return held.indices.filter { moves($0) >= sure && moves($0) > said.chance("more\($0)") ?? 0 }.max { (moves($0), -$0) < (moves($1), -$1) }.map { held[$0] }
+        case .missing, .unread:
+            for r in held where await word(corrects(r), state.encoded, seconds * 2) == .yes { if await word(adds(r), state.encoded, seconds * 2) == .no { return r } }
+            return nil
+        case .silent: return nil
+        }
+    }
+}

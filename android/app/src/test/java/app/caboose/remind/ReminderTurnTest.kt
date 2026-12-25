@@ -1,0 +1,217 @@
+package app.caboose.remind
+
+import android.app.Application
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import app.caboose.MockWebServer
+import app.caboose.agent.Action
+import app.caboose.agent.Agent
+import app.caboose.agent.AgentEvent
+import app.caboose.agent.Catalog
+import app.caboose.agent.SavedList
+import app.caboose.agent.TempChat
+import app.caboose.agent.ToolStep
+import app.caboose.data.AppDb
+import app.caboose.data.Conversation
+import app.caboose.data.JobPick
+import app.caboose.data.Message
+import app.caboose.data.ModelJob
+import app.caboose.data.ModelServer
+import app.caboose.data.Prefs
+import app.caboose.data.SavedSteps
+import app.caboose.data.Settings
+import app.caboose.net.parseModels
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.int
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+import okhttp3.mockwebserver.Dispatcher
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.RecordedRequest
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.Timeout
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.ZoneId
+import java.util.Collections
+
+/** A reminder, then a message about it: whole turns against a stand-in server. The words are invented. */
+@RunWith(AndroidJUnit4::class)
+@Config(application = Application::class)
+class ReminderTurnTest {
+    @get:Rule val bound: Timeout = Timeout.seconds(120)
+    private val ctx: Application = ApplicationProvider.getApplicationContext()
+    private val prefs = Prefs.get(ctx)
+    private val db = TempChat.memoryDb(ctx)
+    private val server = MockWebServer()
+    private lateinit var saved: Settings
+    private val savedLists = Catalog.lists.value
+    private val chats: MutableList<JsonObject> = Collections.synchronizedList(mutableListOf())
+    /** The calls of the model, one list for each turn. */
+    private val calls = ArrayDeque<List<String>>()
+    /** What the small chat model says about a correction and about one more. Null: nothing that can be read. */
+    @Volatile private var small: Pair<String, String>? = null
+    /** What the decision model says, null for a server without one. */
+    @Volatile private var corrects: Double? = 0.95
+    private val gates = mutableListOf<String>()
+    private val tomorrow = LocalDate.now().plusDays(1)
+    private fun at(h: Int) = tomorrow.atTime(LocalTime.of(h, 0)).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+
+    @Before fun up() = runBlocking {
+        app.caboose.TestKeyStore.install()
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                val body = runCatching { Json.parseToJsonElement(request.body.readUtf8()).jsonObject }.getOrNull() ?: JsonObject(emptyMap())
+                return when (request.path?.substringBefore('?')) {
+                    "/v1/chat/completions" -> { chats += body; val last = body["messages"]!!.jsonArray.last().jsonObject; val said = last["content"].toString()
+                        when {
+                            last["role"]!!.jsonPrimitive.content == "tool" -> sse("""{"content":"Done."}""", "stop")
+                            // It thinks before it answers, so a few tokens are not enough.
+                            "Question: " in said && small != null -> if (body["max_tokens"]!!.jsonPrimitive.int < 500) sse("""{"reasoning":"Let me see."}""", "length") else sse("""{"content":"${if ("one more reminder" in said) small!!.second else small!!.first}"}""", "stop")
+                            else -> sse("""{"tool_calls":[${calls.removeFirst().mapIndexed { i, a -> """{"index":$i,"id":"c${chats.size}-$i","type":"function","function":{"name":"reminder_add","arguments":${Json.encodeToString(a)}}}""" }.joinToString(",")}]}""", "tool_calls")
+                        }
+                    }
+                    "/v1/systemone" -> corrects?.let { p -> MockResponse().setBody(buildJsonObject { put("answers", buildJsonObject { body["questions"]!!.jsonObject.keys.forEach { k -> put(k, buildJsonObject { put("noul", if (k.startsWith("moves")) p else if (k.startsWith("more")) 1 - p else 0.95) }) } }) }.toString()) } ?: MockResponse().setResponseCode(404)
+                    else -> MockResponse().setResponseCode(404)
+                }
+            }
+        }
+        server.start(); saved = prefs.value
+        val url = server.url("/").toString().trimEnd('/')
+        prefs.update { it.copy(servers = listOf(ModelServer(ModelServer.FIRST, url, key = "stand-in")), jobs = mapOf(ModelJob.Chat to JobPick("", "talker"), ModelJob.Decisions to JobPick("", "judge")), onboarded = true, restored = false, autoMode = false, memOn = false, instructions = "", toolPerm = emptyMap(), toolOn = emptyMap()) }
+        Catalog.put(ModelServer.FIRST, SavedList(parseModels("""{"data":[{"id":"talker","capabilities":["tools"],"context_length":65536},{"id":"judge","kind":"decision","type":"decision","capabilities":["decision"]}]}"""), url = url, at = System.currentTimeMillis()), keep = false)
+        AppDb.get(ctx).reminders().clear()
+    }
+
+    private fun sse(delta: String, finish: String) = MockResponse().setHeader("Content-Type", "text/event-stream")
+        .setBody("data: {\"choices\":[{\"index\":0,\"delta\":$delta}]}\n\ndata: {\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"$finish\"}]}\n\ndata: [DONE]\n\n")
+
+    @After fun down() {
+        prefs.update { saved }
+        savedLists[ModelServer.FIRST]?.let { Catalog.put(ModelServer.FIRST, it, keep = false) } ?: Catalog.forget(ModelServer.FIRST)
+        server.shutdown(); db.close()
+        runBlocking { AppDb.get(ctx).reminders().clear() }
+    }
+
+    private suspend fun say(words: String, title: String, hour: Int) = say(words, title to hour)
+    private suspend fun say(words: String, vararg new: Pair<String, Int>): List<ToolStep> {
+        val dao = db.dao(); val now = System.currentTimeMillis()
+        if (dao.conversation(CHAT) == null) dao.upsert(Conversation(CHAT, "Cake", now, now))
+        calls += new.map { (title, hour) -> """{"title":"$title","due":"${tomorrow}T%02d:00"}""".format(hour) }
+        dao.insert(Message(conversationId = CHAT, role = "user", content = words, createdAt = now))
+        var steps = emptyList<ToolStep>(); val text = StringBuilder()
+        Agent(ctx, db).run(CHAT, dao.messagesOnce(CHAT), null, useTools = true, action = Action.Main) { e ->
+            when (e) {
+                is AgentEvent.Steps -> steps = e.steps
+                is AgentEvent.Text -> text.append(e.delta)
+                is AgentEvent.Gate -> { gates += e.summary; e.decide.complete(true) }
+                else -> {}
+            }
+        }
+        dao.insert(Message(conversationId = CHAT, role = "assistant", content = text.toString(), createdAt = System.currentTimeMillis(), toolJson = SavedSteps.encode(steps)))
+        return steps
+    }
+
+    private suspend fun held() = AppDb.get(ctx).reminders().allOnce().map { it.text to it.at }
+
+    @Test fun aCorrectionMovesTheReminderAndMakesNoSecondOne() = runBlocking {
+        say("Remind me tomorrow at 6 to take the cake out", CAKE, 18)
+        assertEquals(listOf(CAKE to at(18)), held())
+        say("No, at 5", CAKE, 17)
+        assertEquals(listOf(CAKE to at(17)), held())
+    }
+
+    /** Both calls could be taken for the correction of the one that is set. It is moved once, and the other one is new. */
+    @Test fun twoRemindersOfOneTurnNeverTakeTheSamePlace() = runBlocking {
+        say("Remind me tomorrow at 6 to take the cake out", CAKE, 18)
+        say("No, cake at 5 and bread at 7", CAKE to 17, "Take the bread out" to 19)
+        assertEquals(listOf(CAKE to at(17), "Take the bread out" to at(19)), held().sortedBy { it.second })
+    }
+
+    /** With two that are set, each call can still move its own. */
+    @Test fun twoCorrectionsMoveTwoReminders() = runBlocking {
+        say("Remind me tomorrow at 6 of the cake and the bread", CAKE to 18, "Take the bread out" to 18)
+        say("No, both an hour earlier", CAKE to 17, "Take the bread out" to 17)
+        assertEquals(setOf(CAKE to at(17), "Take the bread out" to at(17)), held().toSet()); assertEquals(2, held().size)
+    }
+
+    @Test fun oneMoreReminderIsOneMore() = runBlocking {
+        say("Remind me tomorrow at 6 to take the cake out", CAKE, 18)
+        corrects = 0.05
+        say("And at 5 to call Nadia", "Call Nadia", 17)
+        assertEquals(listOf("Call Nadia" to at(17), CAKE to at(18)), held())
+        assertTrue(gates.none { "Change" in it })
+    }
+
+    /** What the person changed on the card comes with the next message, at its end, and what was sent before stays byte for byte. */
+    @Test fun theModelHearsOfATapWithTheNextMessage() = runBlocking {
+        val card = say("Remind me tomorrow at 6 to take the cake out", CAKE, 18).single().card!!
+        assertEquals("reminder" to "set", card.kind to card.state)
+        val m = db.dao().messagesOnce(CHAT).last(); val now = System.currentTimeMillis()
+        val moved = app.caboose.ui.ReminderTaps.move(ctx, card, at(16), now)!!
+        assertEquals(listOf(CAKE to at(16)), held())
+        db.dao().update(m.copy(toolJson = SavedSteps.encode(app.caboose.cards.CardsAside.steps(m.toolJson).map { it.copy(card = moved) })))
+        val before = chats.last()["messages"]!!.jsonArray
+        corrects = 0.05
+        say("Also one to call Nadia at 5", "Call Nadia", 17)
+        val sent = chats[chats.size - 2]["messages"]!!.jsonArray
+        assertTrue(sent.last().toString(), "[On the card in this chat the user changed: The reminder \\\"$CAKE\\\" is set for" in sent.last().toString())
+        assertEquals(before.first(), sent.first()); assertEquals(before[1], sent[1])
+        // Once only.
+        say("And one to buy milk at 4", "Buy milk", 16)
+        assertTrue("[On the card" !in chats[chats.size - 2]["messages"]!!.jsonArray.last().toString())
+    }
+
+    @Test fun undoTakesItOutAndSetItAgainBringsItBack() = runBlocking {
+        val card = say("Remind me tomorrow at 6 to take the cake out", CAKE, 18).single().card!!; val now = System.currentTimeMillis()
+        val moved = app.caboose.ui.ReminderTaps.move(ctx, card, at(17), now)!!
+        val back = app.caboose.ui.ReminderTaps.undo(ctx, moved, now)!!
+        assertEquals(listOf(CAKE to at(18)), held())
+        val out = app.caboose.ui.ReminderTaps.out(ctx, back, now)!!
+        assertEquals(emptyList<Any>(), held()); assertEquals("out", out.state)
+        app.caboose.ui.ReminderTaps.again(ctx, out, now)!!
+        assertEquals(listOf(CAKE to at(18)), held())
+        assertEquals(null, app.caboose.ui.ReminderTaps.move(ctx, out.copy(ref = "999"), at(17), now))
+    }
+
+    /** The time before a change can pass while the card is open. Then nothing is taken out by a button that says Undo. */
+    @Test fun undoNeverDeletesWhatWasChanged() = runBlocking {
+        val card = say("Remind me tomorrow at 6 to take the cake out", CAKE, 18).single().card!!; val now = System.currentTimeMillis()
+        val moved = app.caboose.ui.ReminderTaps.move(ctx, card, at(17), now)!!
+        assertEquals(null, app.caboose.ui.ReminderTaps.undo(ctx, moved.copy(was = now - 60_000), now))
+        assertEquals(listOf(CAKE to at(17)), held())
+    }
+
+    @Test fun aSmallModelThatThinksFirstHasRoomToAnswer() = runBlocking {
+        say("Remind me tomorrow at 6 to take the cake out", CAKE, 18)
+        corrects = null; small = "yes" to "no"
+        say("No, at 5", CAKE, 17)
+        assertEquals(listOf(CAKE to at(17)), held())
+        // Yes to both questions is a doubt, and in doubt it is one more.
+        small = "yes" to "yes"
+        say("Also at 4, in case I miss it", CAKE, 16)
+        assertEquals(2, held().size)
+    }
+
+    @Test fun theSmallModelIsAskedWithoutADecisionModel() = runBlocking {
+        say("Remind me tomorrow at 6 to take the cake out", CAKE, 18)
+        corrects = null
+        // The stand-in answers with no word that can be read, and in doubt it is one more.
+        say("No, at 5", CAKE, 17)
+        assertEquals(2, held().size)
+    }
+
+    private companion object { const val CHAT = "chat-cake"; const val CAKE = "Take the cake out" }
+}

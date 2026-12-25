@@ -12,6 +12,7 @@ import app.caboose.folders.FolderTail
 import app.caboose.folders.HealthChats
 import app.caboose.folders.FolderTool
 import app.caboose.folders.HealthWords
+import app.caboose.remind.ReminderChange
 import app.caboose.net.*
 import kotlinx.coroutines.CompletableDeferred
 import app.caboose.ui.splitDocs
@@ -189,6 +190,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
         private val again: suspend () -> Boolean,
     ) {
         private lateinit var usual: Settings
+        private val moved = ReminderChange.Moved()
         private lateinit var s: Settings
         private var elsewhere = false
         private lateinit var rh: Rh
@@ -454,7 +456,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
             val hinted = explainGuide ?: ExplainTail.consume(ctx, conversationId).also { explainGuide = it }
             val repo = skillRepo
             val hint = if (repo == null) "" else SkillText.hintLine(SkillText.hint(repo.pool(), userTexts.lastOrNull().orEmpty(), skillSes.loaded.keys, skillBudget))
-            (engine.tail(conversationId, userTexts.lastOrNull().orEmpty(), sys, budget.memories, hint, spoken, guide = hinted, run = action == Action.Scheduled, asked = history.lastOrNull { it.role == "user" }?.id ?: 0) + PaperTail.line(history, offered = usable.any { it.name == app.caboose.letters.LetterTool.NAME || it.name == app.caboose.bills.BillTool.NAME }).let { if (it.isEmpty()) "" else "\n\n$it" } + Modes.hint(Modes.of(history.lastOrNull { it.role == "user" }?.mediaPath)) + made.tail(conversationId, log, kit, plain, history) + folders.of(log.rows.map { it.tail }) + (if (capsNow.tools) registry.shutTail(conversationId, only) else "") + SelfHelpTail.consume(ctx, conversationId) + app.caboose.shop.GiftTail.consume(ctx, conversationId) + notForMeTail + found.tail + wordsMore()).also(log::tail)
+            (engine.tail(conversationId, userTexts.lastOrNull().orEmpty(), sys, budget.memories, hint, spoken, guide = hinted, run = action == Action.Scheduled, asked = history.lastOrNull { it.role == "user" }?.id ?: 0) + PaperTail.line(history, offered = usable.any { it.name == app.caboose.letters.LetterTool.NAME || it.name == app.caboose.bills.BillTool.NAME }).let { if (it.isEmpty()) "" else "\n\n$it" } + Modes.hint(Modes.of(history.lastOrNull { it.role == "user" }?.mediaPath)) + made.tail(conversationId, log, kit, plain, history) + folders.of(log.rows.map { it.tail }) + (if (capsNow.tools) registry.shutTail(conversationId, only) else "") + SelfHelpTail.consume(ctx, conversationId) + ReminderChange.tail(history) + app.caboose.shop.GiftTail.consume(ctx, conversationId) + notForMeTail + found.tail + wordsMore()).also(log::tail)
         }
 
         // Builds the front half again under what this turn has added since.
@@ -486,7 +488,9 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
             val given = runCatching { Json.parseToJsonElement(c.args.ifBlank { "{}" }).jsonObject }.getOrNull()
             val attended = action != Action.Scheduled && action != Action.Background
             val settled = given?.let { g ->
-                try { Result.success(CalendarAdd.pin(ctx, def.name, app.caboose.mail.MailHub.pin(ctx, def.name, g), attended && interactive)) }
+                try { Result.success(CalendarAdd.pin(ctx, def.name, app.caboose.mail.MailHub.pin(ctx, def.name, g), attended && interactive).let { a ->
+                    ReminderChange.pin(ctx, def.name, a, if (attended) history else emptyList(), usual, moved) { q, data -> Decide(s.of(ModelJob.Chat), null).word(Router.pick(Action.Background, usual, "").model, q, data, 8_000, "$session.ask", "interactive", Decide.THINK) }
+                }) }
                 catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { Result.failure(e) }
             }
             val args0 = settled?.getOrNull()?.let { LinkFields.plain(def.name, it) { known() } }
@@ -913,7 +917,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
         fun no(s: ToolStep) = s to (if (s.status == "denied") Answer.No.told else "Error: ${s.result}")
         val given = runCatching { Json.parseToJsonElement(step.args.ifBlank { "{}" }).jsonObject }.getOrNull() ?: return no(step.copy(status = "failed", result = "Bad arguments."))
         ToolArgs.error(def, given)?.let { return no(step.copy(status = "failed", result = it)) }
-        var args = runCatching { LinkFields.plain(def.name, CalendarAdd.pin(ctx, def.name, app.caboose.mail.MailHub.pin(ctx, def.name, given), attended = true)) { FoundLinks.inChat(db, chat, prefs.value.instructions) } }.getOrElse { if (it is kotlinx.coroutines.CancellationException) throw it; return no(step.copy(status = "failed", result = "${it.message}")) }
+        var args = runCatching { LinkFields.plain(def.name, CalendarAdd.pin(ctx, def.name, app.caboose.mail.MailHub.pin(ctx, def.name, given), attended = true).let { a -> ReminderChange.pin(ctx, def.name, a, db.dao().messagesOnce(chat), prefs.value) { _, _ -> null } }) { FoundLinks.inChat(db, chat, prefs.value.instructions) } }.getOrElse { if (it is kotlinx.coroutines.CancellationException) throw it; return no(step.copy(status = "failed", result = "${it.message}")) }
         var decision = ""
         val doubt = CalendarAdd.mustAsk(def.name, args)
         val selfGate = if (def.name == SelfHelp.CHANGE_NAME) {

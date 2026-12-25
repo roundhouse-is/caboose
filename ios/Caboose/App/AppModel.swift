@@ -237,6 +237,7 @@ struct LastTurn: Equatable { var model: String, usage: Usage, tools: Int }
     @ObservationIgnored var viewing: ((UUID) -> Bool)?
     @ObservationIgnored var position = Position()
     @ObservationIgnored var calendarAccess = CalendarAccess()
+    @ObservationIgnored var reminders = ReminderBook.phone
     /// The mail desk a test puts here, so it does not reach a mail server.
     @ObservationIgnored var mailDesk: MailDesk?
     let near = NearAlerts()

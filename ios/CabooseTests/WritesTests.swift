@@ -88,15 +88,14 @@ import Testing
     /// Runs only where iOS has allowed it: `xcrun simctl privacy booted grant reminders is.roundhouse.caboose`.
     @Test(.enabled(if: EKEventStore.authorizationStatus(for: .reminder) == .fullAccess)) func aReminderThatStallsIsToldAndNotAddedTwice() async throws {
         let name = "Stall \(UUID().uuidString.prefix(8))"
-        let call = try #require(Arguments(JSON.obj(("title", .string(name))).encoded))
         let held = DispatchSemaphore(value: 0)
         CalendarRead.queue.async { held.wait() }
         defer { held.signal() }
-        func add() async -> String { do { return try await Phone.addReminder(call, within: .milliseconds(500)) } catch { return error.told("") } }
+        func add() async -> String { do { return try await Phone.saveReminder(name, nil, within: .milliseconds(500)).late ? "late" : "set" } catch { return error.told("") } }
         #expect(try await done("a reminder that stalls") { await add() } == Phone.unsureReminder.errorDescription, "it answers while the calendar still hangs")
         held.signal()
         let late = try await done("a try after it landed") { await add() }
-        #expect(late.contains("after all"), "\(late)")
+        #expect(late == "late", "\(late)")
         #expect(await Self.takeOut(name) == 1, "the reminder is there once")
     }
     /// How many reminders have that title. They are taken out again. EventKit answers on a queue of its own.

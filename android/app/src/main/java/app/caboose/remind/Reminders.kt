@@ -11,6 +11,7 @@ import androidx.room.*
 import app.caboose.R
 import app.caboose.agent.Builtins
 import app.caboose.agent.ToolEnv
+import app.caboose.cards.FactCard
 import app.caboose.data.AppDb
 import app.caboose.mail.MailText
 import app.caboose.net.RhException
@@ -49,6 +50,7 @@ interface ReminderDao {
     /** 1 for the first caller after its time, so that the alarm and a start of the app do not both ring. */
     @Query("UPDATE reminders SET shownAt = :now WHERE id = :id AND shownAt = 0 AND at <= :now") suspend fun claim(id: Long, now: Long): Int
     @Query("UPDATE reminders SET at = :at, shownAt = 0 WHERE id = :id") suspend fun move(id: Long, at: Long)
+    @Query("UPDATE reminders SET text = :text, at = :at, shownAt = 0 WHERE id = :id") suspend fun change(id: Long, text: String, at: Long): Int
 }
 
 /** The 12 to 13 migration. Matches what Room generates for [PlainReminder]. */
@@ -81,7 +83,7 @@ object Reminders {
     }
 
     fun summary(a: JsonObject, notice: String = "Caboose shows a notice then."): String =
-        runCatching { of(a, 0) }.map { "Remind you: ${it.text}\n${time(it.at)}\n$notice" }.getOrDefault("Remind you: ${a.word("title").take(MAX_TEXT)}\n$notice")
+        runCatching { of(a, 0) }.map { r -> (ReminderChange.old(a)?.let { "Change the reminder: ${r.text}\n${time(it.at)}\nto ${time(r.at)}" } ?: "Remind you: ${r.text}\n${time(r.at)}") + "\n$notice" }.getOrDefault("Remind you: ${a.word("title").take(MAX_TEXT)}\n$notice")
 
     /** Not the database of the chat: that of a temporary one is gone when the reminder is due. */
     private fun dao(ctx: Context) = AppDb.get(ctx).reminders()
@@ -89,10 +91,21 @@ object Reminders {
     /** Plans it and gives its id, which [done] takes. */
     suspend fun add(ctx: Context, r: PlainReminder): Long = dao(ctx).insert(r).also { arm(ctx, r.copy(id = it)) }
 
+    /** Gives a reminder other words and another time. False when it is gone. */
+    suspend fun change(ctx: Context, id: Long, text: String, at: Long): Boolean {
+        if (dao(ctx).change(id, text, at) == 0) return false
+        hide(ctx, id); arm(ctx, PlainReminder(id, text, at)); return true
+    }
+
+    /** The reminder [id] when it is still the one with the words [text]: on another phone the number can belong to another one. */
+    suspend fun held(ctx: Context, id: Long, text: String): PlainReminder? = dao(ctx).one(id)?.takeIf { it.text == text }
+
     suspend fun run(a: JsonObject, env: ToolEnv): String {
-        val r = of(a, System.currentTimeMillis())
-        add(env.ctx, r)
-        return "Reminder set for ${time(r.at)}: ${r.text}" + (if (Scheduler.canExact(env.ctx)) "" else "\nIt can come a few minutes late: Android has not allowed Caboose exact alarms. The user can allow them in the Timetable.") +
+        val now = System.currentTimeMillis(); val r = of(a, now)
+        val old = ReminderChange.old(a)?.takeIf { held(env.ctx, it.id, it.text) != null && change(env.ctx, it.id, r.text, r.at) }
+        val id = old?.id ?: add(env.ctx, r)
+        env.draw(FactCard(FactCard.REMINDER, at = now, title = r.text, ref = "$id", due = r.at, state = if (old == null) FactCard.SET else FactCard.CHANGED, was = old?.at ?: 0, had = old?.text.orEmpty()))
+        return (if (old == null) "Reminder set for ${time(r.at)}: ${r.text}" else "Reminder changed from ${time(old.at)} to ${time(r.at)}: ${r.text}. There is one reminder, not two.") + (if (Scheduler.canExact(env.ctx)) "" else "\nIt can come a few minutes late: Android has not allowed Caboose exact alarms. The user can allow them in the Timetable.") +
             if (canShow(env.ctx)) "" else "\nAndroid does not let Caboose show notices yet. Tell the user to allow them, or this stays silent."
     }
 

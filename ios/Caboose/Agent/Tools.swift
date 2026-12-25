@@ -178,6 +178,11 @@ struct ToolContext {
     var onWeather: @MainActor (WeatherCard) -> Void = { _ in }
     /// Records the card under the answer of the step that runs.
     var onCard: @MainActor (FactCard) -> Void = { _ in }
+    /// Reminders of the iPhone.
+    var reminders = ReminderBook.phone
+    /// The reminder that a call of `reminder_add` takes the place of, asked before the question. `corrects` carries it to the run.
+    var correction: @MainActor (Arguments) async -> PlainReminder? = { _ in nil }
+    var corrects = ReminderChange.Old()
     /// The answer is spoken, so its words are all there is and the model names the rows.
     var voice = false
     /// What `set_up_from_link` reaches.
@@ -315,7 +320,12 @@ enum Tools {
              check: { a in
                  guard !a.text("title").isEmpty else { throw ToolFault("There was nothing to be reminded of.") }
                  if !a.text("due").isEmpty, When.date(a.text("due")) == nil { throw ToolFault("I could not read the time \"\(a.text("due"))\". Use 2026-12-19T21:40.") }
-             }, receipt: "Reminder added") { a, _ in try await Phone.addReminder(a) },
+             }, settle: { a, c in
+                 let old = await c.correction(a)
+                 await c.corrects.set(old)
+                 let due = a.text("due").isEmpty ? "" : "\n\(When.words(a.text("due")))"
+                 return Settled(arguments: a, question: (old.map { "Change the reminder: \(a.text("title"))\n\(ReminderBook.words($0.due))" + (due.isEmpty ? "" : "\nto \(When.words(a.text("due")))") } ?? "Remind you: \(a.text("title"))\(due)") + "\nCaboose shows a notice then.")
+             }, receipt: "Reminder added") { a, c in try await c.reminders.run(a, c) },
         Tool(name: "alarm_set", label: "Set an alarm", icon: "alarm", description: "Set an alarm on the phone for the next time the clock shows this time.", usual: .ask,
              parameters: [("hour_n", "Hour, 0 to 23", true), ("minute_n", "Minute, 0 to 59", true), ("label", "Label (optional)", false)],
              ask: { a in "Set an alarm for \(When.clock(a.int("hour_n") ?? 0, a.int("minute_n") ?? 0))" + (a.text("label").isEmpty ? "" : "\n\(a.text("label"))") },
