@@ -10,6 +10,20 @@ tags: [chat, generative-ui, research, audio]
 
 Design: [rich chat](../design/rich-chat.md) and [deeper research](../design/deep-research.md). Wire format: [generative UI](../architecture/generative-ui.md).
 
+## What was looked up
+
+After a lookup the app shows what it found on a card under the answer. Design: [answers you can use](../design/answer-cards.md).
+
+| Ask, for example | On the card |
+|---|---|
+| "Remind me tomorrow at 6 to take the cake out" | The reminder, with **Undo** and **Change the time**. Say "No, at 5" and the same reminder moves |
+| "What do I have on Tuesday?" | Each entry, and the free time between two. A tap opens the event or folder, and a tap on free time puts it into the text box |
+| "When does my ferry leave?" | The booking from your folder, with its tickets |
+| "What is Nadia's number?" | **Call**, **Write** and **Directions**. With several people you pick one first |
+| "How far is the lighthouse?" | The address, with **Directions** |
+
+A card never sends or changes something by itself. Entries of a locked folder say "An appointment" until you unlock them. Copy, share and PDF hold the rows as lines.
+
 ## Cards
 
 The model can show one card with the `ui_show` tool (named "Show a card" in the app). The reply text always carries the answer; the card is extra. Six types draw: receipt, departures (pick one or several), table, code, card and chart.

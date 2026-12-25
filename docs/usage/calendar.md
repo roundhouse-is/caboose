@@ -19,6 +19,8 @@ Caboose reads the calendars Android already syncs, so a Google, Microsoft or Cal
 | "Add dinner with Sam on Friday at 7" | It shows the event, and saves it after your OK |
 | "Put all the dates of this letter in my calendar" | One card lists them all, and one OK saves them |
 
+The days come on a card, where each entry opens and free time between two entries is shown. See [what was looked up](rich-chat.md#what-was-looked-up).
+
 Reading changes nothing. Times are those of the time zone your phone is in. An event whose repeat rule Caboose cannot read rightly is shown once, on its first date, marked "(repeat could not be read)". If that repeat began before the days you ask about, or its first date was moved or taken out, the answer names it instead: "A repeat that began on 5 Jan 2026 in Work could not be read." at most three times, then "And N more.", never only that there is nothing. A start date that is not itself one of the repeat's dates is left out and not counted; a rule Caboose cannot read still shows it.
 
 ## Calendars through a mail account
