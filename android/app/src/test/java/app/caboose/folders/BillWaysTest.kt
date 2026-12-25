@@ -76,6 +76,50 @@ class BillWaysTest {
         assertEquals("Late, 35 days", cases(dao, id).single().state); assertTrue(dao.entriesOnce(id).none { it.kind == "event" })
     }
 
+    /** What version 0.18.1 and 0.19.0 kept of the paper [p] that came after its day: the reading as any other folder still keeps it. */
+    private suspend fun turnedAway(p: JsonObject): Pair<FolderMail, List<FolderEntry>> {
+        val dao = FakeFolders(); val id = dao.insert(Folder(name = "Papers", state = Folder.KEPT, createdAt = now)); dao.insertMail(FolderPapers.added(id, FolderMail.CAMERA, "Paper", now - 60_000, p.s("text")))
+        work(dao) { answer(p) }.read(id); return dao.mailsOnce(id).single() to dao.entriesOnce(id)
+    }
+
+    @Test fun `a late paper that an earlier version turned away is a bill again, and no paper is sent`() = runBlocking {
+        val wrong = ArrayList<String>()
+        for (c in data["late"]!!.jsonArray.map { it.jsonObject }.filter { it["papers"]!!.jsonArray.size == 1 && it.s("other") != "true" && "due" in it["papers"]!!.jsonArray.single().jsonObject["said"]!!.jsonObject }) for (mark in listOf(false, true)) for (start in listOf(false, true)) {
+            val (paper, kept) = turnedAway(c["papers"]!!.jsonArray.single().jsonObject); assertTrue(c.s("name"), kept.none { it.kind == "step" } && kept.any { it.kind == "event" && it.plan.isNotEmpty() })
+            val dao = FakeFolders(); var sent = 0; val w = FolderWork(dao, { emptyList() }, { FolderModel(8_000) { system, _ -> if (BillPaper.READING in system) sent++; """{"entries":[]}""" } }, clock = { now }, zone = zone); val id = w.bills()
+            // 0.19.0 set the mark of its own second reading, 0.18.1 did not know it.
+            if (mark) dao.setTold(id, FolderTold.write(FolderTold(billsAgain = true)))
+            val m = dao.insertMail(paper.copy(id = 0, folderId = id)); dao.insertEntries(kept.map { it.copy(id = 0, folderId = id, sourceId = m) })
+            // Without a mailbox nothing is read when the folder is opened, so the start of the app brings it back.
+            if (start) w.recheckBills() else w.read(id)
+            val want = c["want"]!!.jsonObject.l("states"); val got = cases(dao, id).map { it.state }
+            if (want != got) wrong += "${c.s("name")}, mark $mark, at the start $start: want $want, got $got"
+            if (sent != 0 && (mark || want.isNotEmpty())) wrong += "${c.s("name")}, mark $mark, at the start $start: sent $sent times"
+            w.read(id); if (cases(dao, id).map { it.state } != want) wrong += "${c.s("name")}: not the same after a reading"
+            val once = dao.entriesOnce(id); w.read(id); if (once != dao.entriesOnce(id)) wrong += "${c.s("name")}: changed again"
+        }
+        assertEquals("", wrong.joinToString("\n"))
+    }
+
+    @Test fun `what the person touched stays history, and a bill that is listed does not come twice`() = runBlocking {
+        val p = data["late"]!!.jsonArray[1].jsonObject["papers"]!!.jsonArray[0].jsonObject; val (paper, kept) = turnedAway(p)
+        suspend fun after(change: (FolderEntry) -> FolderEntry = { it }, listed: FolderBill.Info? = null): List<BillCase> {
+            val dao = FakeFolders(); val w = work(dao) { """{"entries":[]}""" }; val id = w.bills(); dao.setTold(id, FolderTold.write(FolderTold(billsAgain = true)))
+            if (listed != null) { val n = dao.insertMail(FolderPapers.added(id, FolderMail.CAMERA, "Again", now - 30_000, "x").copy(readAt = now)); dao.insertEntries(listOf(FolderEntry(folderId = id, kind = "step", label = FolderBill.PAY, who = "person", words = FolderBill.pay(listed), due = listed.due, quote = "x", source = FolderEntry.MAIL, sourceId = n, at = now - 30_000, plan = FolderBill.write(listed)))) }
+            val m = dao.insertMail(paper.copy(id = 0, folderId = id)); dao.insertEntries(kept.map { change(it.copy(id = 0, folderId = id, sourceId = m)) }); w.read(id); return cases(dao, id)
+        }
+        assertEquals(1, after().size)
+        assertEquals(0, after({ if (it.kind == "event") it.copy(fix = FolderEntry.GONE, fixedAt = now) else it }).size)
+        assertEquals(0, after({ if (it.kind == "event") it.copy(words = "Mine", fix = FolderEntry.MINE, fixedAt = now) else it }).size)
+        assertEquals(0, after({ it.copy(confirmed = true) }).size)
+        val bill = FolderBill.Info("Riverside Energy", "84.00", "EUR", "2026-11-17", number = "R-1", paper = BillPaper.PAY, join = BillJoin.NEW)
+        assertEquals("the same number", 1, after(listed = bill).size)
+        assertEquals("the same number on a receipt", listOf(false), after(listed = bill.copy(paper = BillPaper.RECEIPT, due = "", paid = "2026-11-10")).map { it.open })
+        assertEquals("the same sum and day", 1, after(listed = bill.copy(number = "")).size)
+        assertEquals("another number", 2, after(listed = bill.copy(number = "R-2")).size)
+        assertEquals("another day", 2, after(listed = bill.copy(number = "", due = "2026-10-17")).size)
+    }
+
     @Test fun `Not paid after all takes the word off a copy too, and Undo brings both back`() = runBlocking {
         val p = data["late"]!!.jsonArray[1].jsonObject["papers"]!!.jsonArray[0].jsonObject; val dao = FakeFolders(); var time = now - 60_000
         val w = FolderWork(dao, { emptyList() }, { FolderModel(8_000) { _, _ -> answer(p) } }, clock = { time }, zone = zone); val id = w.bills()

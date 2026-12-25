@@ -16,6 +16,7 @@ class FakeFolders : FolderDao {
     /** The papers that a recheck of bills loaded. */
     val loaded = mutableListOf<Long>()
     override suspend fun asking() = entries.values.filter { "\"check\":true" in it.plan }
+    override suspend fun turnedAway() = folders.values.filter { it.kind == Folder.BILLS && it.state == Folder.KEPT && entries.values.any { e -> e.folderId == it.id && e.kind == "event" && e.label.isEmpty() && e.plan.startsWith("{") } }.map { it.id }
     override suspend fun mailsOf(ids: List<Long>) = ids.distinct().mapNotNull { mails[it] }.also { l -> loaded += l.map { it.id } }
     override suspend fun mailsOnce(id: Long) = mails.values.filter { it.folderId == id }.sortedByDescending { it.at }
     override fun entries(id: Long) = flowOf(entries.values.toList())

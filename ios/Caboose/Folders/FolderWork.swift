@@ -1359,6 +1359,7 @@ struct FolderWork {
         let opened = f.relink(zone)
         if !opened.isEmpty { save(); await retwin(id, opened.filter { $0.yours && $0.current && FolderBill.of($0) == nil }) }
         guard open(id) != nil else { return }
+        billsBack(f)
         billsAgain(f)
         var pendingPaid: [BillMail.PaidRead] = []
         let todo = Self.unread(f)
@@ -1381,8 +1382,11 @@ struct FolderWork {
         if open(id)?.isHealth == true { try await readHealth(id) }
     }
 
-    /// Looks once at the kept bills of an earlier version that ask about their sum, see `FolderBill.rechecked`. Nothing is asked, and nothing is written when there are none.
+    /// Looks at the kept bills of an earlier version that ask about their sum, see `FolderBill.rechecked`, and at those that it made history of, see
+    /// `billsBack`: a folder without a mailbox reads nothing by itself, so they do not wait for a reading. Nothing is asked, and nothing is written when
+    /// there are none.
     func recheckBills() {
+        for f in store.everyFolder where f.isBills && f.state == .kept { billsBack(f) }
         var any = false
         for f in store.everyFolder where f.asks { if let l = FolderBill.rechecked(f.entries, f.mails) { f.entries = l; any = true } }
         if any { save() }

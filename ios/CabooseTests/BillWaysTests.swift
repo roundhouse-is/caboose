@@ -76,6 +76,68 @@ import UIKit
     }
     @discardableResult private func put(_ f: Folder, _ m: FolderMail) -> Int { var m = m; m.id = f.numbered(); f.mails.append(m); return m.id }
 
+    /// What version 0.18.1 and 0.19.0 kept of the paper `p` that came after its day: the reading as any other folder still keeps it.
+    private func turnedAway(_ p: JSON) async throws -> (FolderMail, [FolderEntry]) {
+        let store = try Store.temporary(), f = Folder(name: "Papers", at: now)
+        f.state = .kept; store.context.insert(f); try store.context.save()
+        put(f, FolderPapers.added(.camera, "Paper", nil, now: now.addingTimeInterval(-60), text: p["text"]?.text ?? ""))
+        try await work(store) { _ in answer(p) }.read(f.id)
+        return (try #require(f.mails.first), f.entries)
+    }
+    private func put(_ f: Folder, _ paper: FolderMail, _ kept: [FolderEntry], _ change: (inout FolderEntry) -> Void = { _ in }) {
+        let m = put(f, paper)
+        f.entries += kept.map { var e = $0; e.id = f.numbered(); e.mail = m; change(&e); return e }
+    }
+
+    @Test func aLatePaperThatAnEarlierVersionTurnedAwayIsABillAgainAndNoPaperIsSent() async throws {
+        for c in try #require(vectors("bills-ways")["late"]?.items) where c["papers"]?.items?.count == 1 && c["other"]?.flag != true && c["papers"]?.items?.first?["said"]?["due"] != nil { for (mark, start) in [(false, false), (true, false), (false, true), (true, true)] {
+            let name = "\(c["name"]?.text ?? ""), mark \(mark), at the start \(start)", want = c["want"]?["states"]?.items?.compactMap(\.text), (paper, kept) = try await turnedAway(try #require(c["papers"]?.items?.first))
+            #expect(!kept.contains { $0.kind == .step } && kept.contains { $0.kind == .event && $0.plan?.isEmpty == false }, "\(name)")
+            var sent = 0
+            let store = try Store.temporary(), w = work(store) { if $0.contains(BillPaper.reading) { sent += 1 }; return #"{"entries":[]}"# }, f = w.startBills()
+            // 0.19.0 set the mark of its own second reading, 0.18.1 did not know it.
+            if mark { var told = f.told; told.billsAgain = true; f.told = told }
+            put(f, paper, kept)
+            // Without a mailbox nothing is read when the folder is opened, so the start of the app brings it back.
+            if start { w.recheckBills() } else { try await w.read(f.id) }
+            #expect(cases(f).map(\.state) == want, "\(name)")
+            if mark || want?.isEmpty == false { #expect(sent == 0, "\(name)") }
+            try await w.read(f.id)
+            #expect(cases(f).map(\.state) == want, "\(name), after a reading")
+            let once = f.entries
+            try await w.read(f.id)
+            #expect(f.entries == once, "\(name), once")
+        } }
+    }
+
+    @Test func whatThePersonTouchedStaysHistoryAndABillThatIsListedDoesNotComeTwice() async throws {
+        let (paper, kept) = try await turnedAway(try #require(vectors("bills-ways")["late"]?.items?[1]["papers"]?.items?.first))
+        func after(listed: FolderBill.Info? = nil, _ change: (inout FolderEntry) -> Void = { _ in }) async throws -> [BillCase] {
+            let store = try Store.temporary(), w = work(store) { _ in #"{"entries":[]}"# }, f = w.startBills()
+            var told = f.told; told.billsAgain = true; f.told = told
+            if let listed {
+                var m = FolderPapers.added(.camera, "Again", nil, now: now.addingTimeInterval(-30), text: "x"); m.read = true; m.readAt = now
+                let n = put(f, m)
+                var e = FolderEntry(kind: .step, label: FolderBill.pay, words: FolderBill.words(listed), quote: "x", mail: n, at: m.at); e.id = f.numbered(); e.yours = true; e.due = listed.due; e.plan = FolderBill.write(listed)
+                f.entries.append(e)
+            }
+            put(f, paper, kept, change)
+            try await w.read(f.id)
+            return cases(f)
+        }
+        #expect(try await after().count == 1)
+        #expect(try await after { if $0.kind == .event { $0.fix = .gone; $0.fixed = self.now } }.isEmpty)
+        #expect(try await after { if $0.kind == .event { $0.words = "Mine"; $0.fix = .mine; $0.fixed = self.now } }.isEmpty)
+        #expect(try await after { $0.confirmed = true }.isEmpty)
+        let bill = FolderBill.Info(payee: "Riverside Energy", amount: "84.00", currency: "EUR", due: "2026-11-17", number: "R-1", join: BillJoin.new, paper: BillPaper.pay)
+        func with(_ change: (inout FolderBill.Info) -> Void) -> FolderBill.Info { var i = bill; change(&i); return i }
+        #expect(try await after(listed: bill).count == 1, "the same number")
+        #expect(try await after(listed: with { $0.paper = BillPaper.receipt; $0.due = ""; $0.paid = "2026-11-10" }).map(\.open) == [false], "the same number on a receipt")
+        #expect(try await after(listed: with { $0.number = "" }).count == 1, "the same sum and day")
+        #expect(try await after(listed: with { $0.number = "R-2" }).count == 2, "another number")
+        #expect(try await after(listed: with { $0.number = ""; $0.due = "2026-10-17" }).count == 2, "another day")
+    }
+
     @Test func notPaidAfterAllTakesTheWordOffACopyTooAndUndoBringsBothBack() async throws {
         let p = try #require(vectors("bills-ways")["late"]?.items?[1]["papers"]?.items?.first), store = try Store.temporary()
         var time = now.addingTimeInterval(-60)

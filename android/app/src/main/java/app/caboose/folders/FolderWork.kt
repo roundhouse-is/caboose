@@ -350,8 +350,12 @@ class FolderWork(
         }
     }
 
-    /** Looks once at the kept bills of an earlier version that ask about their sum, see [FolderBill.rechecked]. Nothing is asked, and nothing is written when there are none. */
-    suspend fun recheckBills() = writing.withLock {
+    /**
+     * Looks at the kept bills of an earlier version that ask about their sum, see [FolderBill.rechecked], and at those that it made history of, see
+     * [billsBack]: a folder without a mailbox reads nothing by itself, so they do not wait for a reading. Nothing is asked, and nothing is written when there are none.
+     */
+    suspend fun recheckBills() { dao.turnedAway().forEach { billsBack(it) }; recheckSums() }
+    private suspend fun recheckSums() = writing.withLock {
         val l = dao.asking().filter { e -> FolderBill.of(e)?.let(FolderBill::unsaid) == true }
         // Only their own papers, a few at a time.
         for (some in l.chunked(50)) dao.updateEntries(FolderBill.rechecked(some, dao.mailsOf(some.filter { it.source == FolderEntry.MAIL }.map { it.sourceId })))
@@ -620,6 +624,23 @@ class FolderWork(
                 dao.updateEntries(listOf(e.copy(place = TripPlace.text(p))))
             }
         }
+    }
+
+    /**
+     * The added papers of Your bills whose bill was turned into history because its day had passed, by version 0.18.1 or 0.19.0 or in another folder:
+     * the whole bill is still kept with that entry, so it is a bill again and no paper is sent a second time. Not one that the person put a word on,
+     * nor one that is listed already. Nothing is left to do after it, so it needs no mark.
+     */
+    private suspend fun billsBack(id: Long) = writing.withLock {
+        val entries = dao.entriesOnce(id); val old = entries.mapNotNull { e -> FolderBill.turnedAway(e)?.let { e to it } }.ifEmpty { return@withLock }
+        val mails = dao.mailsOnce(id); val added = mails.filter { it.added && it.place == FolderMail.IN && it.readAt > 0 }.map { it.id }.toSet()
+        val word = entries.filter { it.source == FolderEntry.MAIL && (it.fix.isNotEmpty() || it.confirmed) }.map { it.sourceId }.toSet()
+        val listed = entries.filter { !it.gone }.mapNotNull { e -> FolderBill.of(e)?.let { e.sourceId to it } }
+        val back = old.filter { (e, i) -> e.sourceId in added && e.sourceId !in word && listed.none { (from, o) -> from == e.sourceId || BillJoin.listed(i, o) } }
+            .map { (e, i) -> e.copy(kind = "step", label = FolderBill.PAY, who = "person", due = i.due) }.ifEmpty { return@withLock }
+        // One of 0.18.1 has its check without the reason.
+        val checked = FolderBill.rechecked(back, mails).associateBy { it.id }
+        dao.updateEntries(back.map { checked[it.id] ?: it }); settled(id)
     }
 
     /**
@@ -1183,7 +1204,7 @@ class FolderWork(
         val freed = writing.withLock { if (gather(id)) settled(id); relink(id) }
         if (freed.size > 1) retwin(id, freed)
         val isBills = dao.one(id)?.kind == Folder.BILLS
-        if (isBills) billsAgain(id)
+        if (isBills) { billsBack(id); billsAgain(id) }
         val pendingPaid = ArrayList<BillMail.PaidRead>()
         val todo = dao.mailsOnce(id).let { all -> all.filter { it.place == FolderMail.IN && it.readAt == 0L && FolderPapers.ready(it, all) } }.sortedBy { it.at }
         if (isOrder(id)) readOrder(id, todo, progress)

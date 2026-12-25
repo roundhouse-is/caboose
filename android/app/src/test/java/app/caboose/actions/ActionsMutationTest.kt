@@ -52,6 +52,7 @@ class ActionsMutationTest {
         override suspend fun one(id: Long): Folder? = folders[id]
         override fun mails(id: Long): Flow<List<FolderMail>> = flowOf(mails.values.filter { it.folderId == id })
         override suspend fun asking() = emptyList<FolderEntry>()
+        override suspend fun turnedAway() = emptyList<Long>()
         override suspend fun mailsOf(ids: List<Long>) = ids.mapNotNull { mails[it] }
         override suspend fun mailsOnce(id: Long): List<FolderMail> = mails.values.filter { it.folderId == id }
         override fun entries(id: Long): Flow<List<FolderEntry>> = flowOf(entries.values.filter { it.folderId == id })
