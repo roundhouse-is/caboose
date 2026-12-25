@@ -446,25 +446,26 @@ class AuditShotsTest {
                 waitText("CHATS")
 
                 clickDesc("Your health", substring = true)
-                waitText("Ask about this")
+                // The box at the foot of a folder page is where Ask about this was.
+                waitText("Message")
                 waitNoText("CHATS")
                 shot("folder-$tag")
                 clickDesc("Back")
                 waitText("CHATS")
-                waitNoText("Ask about this")
+                waitNoText("Message")
 
                 listToTop()
                 // At large text the shelf keeps the first folders; the rest are under All folders.
                 val viaAll = rule.onAllNodesWithContentDescription("Shopping orders", substring = true).fetchSemanticsNodes().isEmpty()
                 if (viaAll) clickText("All folders", substring = true)
                 clickDesc("Shopping orders", substring = true)
-                waitText("Ask about this")
+                waitText("Message")
                 waitNoText("CHATS")
                 shot("folder-orders-$tag")
                 clickDesc("Back")
-                if (viaAll) { waitNoText("Ask about this"); clickDesc("Back") }
+                if (viaAll) { waitNoText("Message"); clickDesc("Back") }
                 waitText("CHATS")
-                waitNoText("Ask about this")
+                waitNoText("Message")
 
                 scrollUpUntil("Ferry to Example Island")
                 clickText("Ferry to Example Island")
