@@ -144,6 +144,14 @@ sealed class ComputerCallResult {
 	@Serializable
 	@SerialName("webPage")
 	data class WebPage(val content: ComputerWebPage): ComputerCallResult()
+	/// Since contract 3.
+	@Serializable
+	@SerialName("terminal")
+	data class Terminal(val content: ComputerTerminal): ComputerCallResult()
+	/// Since contract 3.
+	@Serializable
+	@SerialName("terminals")
+	data class Terminals(val content: ComputerTerminals): ComputerCallResult()
 	@Serializable
 	@SerialName("fault")
 	data class Fault(val content: ComputerFault): ComputerCallResult()
@@ -176,6 +184,7 @@ sealed class ComputerAskAbout {
 	@Serializable
 	@SerialName("addFolder")
 	data class AddFolder(val content: ComputerAskAboutAddFolderInner): ComputerAskAbout()
+	/// Not sent any more either, for the same reason.
 	@Serializable
 	@SerialName("useService")
 	data class UseService(val content: ComputerAskAboutUseServiceInner): ComputerAskAbout()
@@ -287,6 +296,20 @@ data class ComputerCallActOnPageInner (
 	val stamp: String,
 	val number: Int,
 	val step: ComputerStep
+)
+
+/// Generated type representing the anonymous struct variant `ResizeTerminal` of the `Call` Rust enum
+@Serializable
+data class ComputerCallResizeTerminalInner (
+	val terminal: ComputerId,
+	val columns: Int,
+	val rows: Int
+)
+
+/// Generated type representing the anonymous struct variant `EndTerminal` of the `Call` Rust enum
+@Serializable
+data class ComputerCallEndTerminalInner (
+	val terminal: ComputerId
 )
 
 @Serializable
@@ -411,6 +434,33 @@ sealed class ComputerCall {
 	@Serializable
 	@SerialName("actOnPage")
 	data class ActOnPage(val content: ComputerCallActOnPageInner): ComputerCall()
+	/// Answered with the `Terminal` as soon as it runs. The same id never runs it twice. Only for a
+	/// computer with "terminal" in `Hello.can`, like the next five. Since contract 3.
+	@Serializable
+	@SerialName("runCommand")
+	data class RunCommand(val content: ComputerRunCommand): ComputerCall()
+	/// Answered with the `Terminal`.
+	@Serializable
+	@SerialName("openTerminal")
+	data class OpenTerminal(val content: ComputerOpenTerminal): ComputerCall()
+	/// Answered with `Done` once the computer has the keys. The next ones go out after that, so that
+	/// their order stays. The same id never types twice.
+	@Serializable
+	@SerialName("typeInTerminal")
+	data class TypeInTerminal(val content: ComputerTypeInTerminal): ComputerCall()
+	/// Of an open terminal. Answered with `Done`.
+	@Serializable
+	@SerialName("resizeTerminal")
+	data class ResizeTerminal(val content: ComputerCallResizeTerminalInner): ComputerCall()
+	/// Ends a command or an open terminal at once, with everything that it started. Its output stays.
+	/// Answered with `Done`, also when it had ended before.
+	@Serializable
+	@SerialName("endTerminal")
+	data class EndTerminal(val content: ComputerCallEndTerminalInner): ComputerCall()
+	/// Answered with `Terminals`.
+	@Serializable
+	@SerialName("showTerminals")
+	object ShowTerminals: ComputerCall()
 }
 
 /// What was done under an id is not done again. The second answer repeats the first.
@@ -474,7 +524,7 @@ enum class ComputerWhy(val string: String) {
 	VisitOver("visitOver"),
 	@SerialName("phoneNotKnown")
 	PhoneNotKnown("phoneNotKnown"),
-	/// This phone may only use the AI, or may not fetch.
+	/// This phone may only use the AI, or may not fetch. For a terminal: a rule said yes, no person.
 	@SerialName("notAllowed")
 	NotAllowed("notAllowed"),
 	/// For everybody, or for this phone.
@@ -621,6 +671,10 @@ enum class ComputerWhy(val string: String) {
 	/// The thing with this number cannot take this step, such as a link to type into. Look again.
 	@SerialName("notThisThing")
 	NotThisThing("notThisThing"),
+	/// This computer has a terminal, and nobody there has switched it on for this phone. Since
+	/// contract 3.
+	@SerialName("terminalOff")
+	TerminalOff("terminalOff"),
 	@SerialName("failed")
 	Failed("failed"),
 }
@@ -635,7 +689,7 @@ data class ComputerFault (
 	val until: ComputerTime? = null
 )
 
-/// "Fetch any file from here". The answer goes to the app and never into a request to an AI.
+/// "All my files". The answer goes to the app and never into a request to an AI.
 @Serializable
 data class ComputerFind (
 	val words: List<String>,
@@ -667,10 +721,26 @@ data class ComputerFoundFile (
 )
 
 @Serializable
+enum class ComputerNotAll(val string: String) {
+	/// The search ended after its time. The same again may find more.
+	@SerialName("time")
+	Time("time"),
+	/// A place or a folder in it could not be searched, such as one that nobody may read.
+	@SerialName("place")
+	Place("place"),
+	/// More than 50 files fit, and these are the newest. More words find fewer.
+	@SerialName("tooMany")
+	TooMany("tooMany"),
+}
+
+@Serializable
 data class ComputerFound (
 	val list: ComputerId,
-	/// At most 50.
-	val files: List<ComputerFoundFile>
+	/// At most 50, the newest first.
+	val files: List<ComputerFoundFile>,
+	/// Why not everything was searched. Missing means nothing to say, not that all was searched.
+	/// Since contract 3, and an older computer never says it.
+	val notAll: ComputerNotAll? = null
 )
 
 /// The contracts that one side speaks.
@@ -722,8 +792,9 @@ data class ComputerHello (
 	val language: String,
 	val standing: ComputerStanding,
 	/// What a phone may ask for today: "chat", "services", "folders", "fetch", "jobs", "sort",
-	/// "lookInto", "websites", "actOnWebsites". An unknown word is ignored. Which job of the AI somebody does here stands in `Ai`
-	/// alone.
+	/// "lookInto", "websites", "actOnWebsites", "terminal". An unknown word is ignored. Which job of
+	/// the AI somebody does here stands in `Ai` alone. "terminal" stands there only while it is
+	/// switched on for this phone.
 	val can: List<String>
 )
 
@@ -743,8 +814,9 @@ data class ComputerIntroduce (
 	/// The phone hears or speaks with a voice of its own. It takes no word out of `lacks`. Missing
 	/// as there. Since contract 2.
 	val ownVoice: Boolean? = null,
-	/// The language of the person, a tag such as "de-AT". The computer reads aloud in it, or in
-	/// English when it has no voice for it. Missing as there. Since contract 3.
+	/// The language of the person, a tag such as "de-AT". The computer reads aloud in it. In
+	/// a language that Caboose has without a voice it reads nothing aloud, and in one that Caboose
+	/// does not have it takes the English voice. Missing as there. Since contract 3.
 	val language: String? = null
 )
 
@@ -1025,6 +1097,42 @@ data class ComputerOkCard (
 	val until: ComputerTime
 )
 
+/// Where something runs.
+@Serializable
+enum class ComputerRunsOn(val string: String) {
+	/// The computer of the person, with the folders that the phone sees.
+	@SerialName("thisComputer")
+	ThisComputer("thisComputer"),
+	/// The own small computer of this phone, apart from everything else. None has it yet: it is
+	/// `callNotKnown`.
+	@SerialName("smallComputer")
+	SmallComputer("smallComputer"),
+}
+
+/// Who said yes to this very step.
+@Serializable
+enum class ComputerSaidYes(val string: String) {
+	/// A person tapped for it, or typed it with their own hands into the open terminal on the
+	/// phone.
+	@SerialName("person")
+	Person("person"),
+	/// A rule of the phone or its auto mode. On `ThisComputer` it is `notAllowed`, and nothing runs.
+	@SerialName("rule")
+	Rule("rule"),
+}
+
+/// An open terminal with the shell of the person in it.
+@Serializable
+data class ComputerOpenTerminal (
+	val on: ComputerRunsOn,
+	val yes: ComputerSaidYes,
+	/// As in `RunCommand`.
+	val folder: ComputerId? = null,
+	val path: String? = null,
+	val columns: Int,
+	val rows: Int
+)
+
 /// Another phone that uses this computer.
 @Serializable
 data class ComputerOther (
@@ -1088,6 +1196,20 @@ data class ComputerPage (
 	val more: String? = null
 )
 
+/// A command for the shell of the person, without a terminal: it cannot ask anything back.
+@Serializable
+data class ComputerRunCommand (
+	val on: ComputerRunsOn,
+	val yes: ComputerSaidYes,
+	/// One that the phone sees. Missing: its own folder, or the home folder of the person where this
+	/// phone may fetch any file.
+	val folder: ComputerId? = null,
+	/// Below the folder, with "/". Missing: the folder itself.
+	val path: String? = null,
+	/// At most 64 KB, like everything that is typed.
+	val command: String
+)
+
 /// Generated type representing the anonymous struct variant `Everyone` of the `Whose` Rust enum
 @Serializable
 data class ComputerWhoseEveryoneInner (
@@ -1122,6 +1244,18 @@ enum class ComputerEnded(val string: String) {
 	KeyAtTheComputer("keyAtTheComputer"),
 }
 
+/// Where a service stands, not where the questions end: a server at home, or a program on the
+/// computer, may pass them on to somebody else.
+@Serializable
+enum class ComputerRuns(val string: String) {
+	@SerialName("thisComputer")
+	ThisComputer("thisComputer"),
+	@SerialName("homeNetwork")
+	HomeNetwork("homeNetwork"),
+	@SerialName("outside")
+	Outside("outside"),
+}
+
 @Serializable
 data class ComputerService (
 	val service: ComputerId,
@@ -1129,9 +1263,15 @@ data class ComputerService (
 	val whose: ComputerWhose,
 	/// Signed in at the computer, such as ChatGPT. Otherwise it has a key.
 	val signedIn: Boolean,
-	/// False after "Not for me", and until this phone has said yes to one of its own.
+	/// False after "Not this one" on this phone, until `useService` takes it back. An earlier
+	/// computer sends false until this phone has said yes to one of its own.
 	val used: Boolean,
-	val ended: ComputerEnded? = null
+	val ended: ComputerEnded? = null,
+	/// Missing when the computer does not know, and from an earlier one. Then only the name can be
+	/// shown.
+	val runs: ComputerRuns? = null,
+	/// Somebody added it at the computer, and no phone was asked. Missing from an earlier computer.
+	val addedAtComputer: Boolean? = null
 )
 
 /// Generated type representing the anonymous struct variant `Job` of the `What` Rust enum
@@ -1339,7 +1479,11 @@ data class ComputerState (
 	/// `Seen` for the news of its end, at most 7 days. At most 25, and so all there are. Those that
 	/// have not ended come first, then the ended ones, the oldest first.
 	val works: List<ComputerWork>,
-	val asks: List<ComputerAsk>
+	val asks: List<ComputerAsk>,
+	/// Where this phone finds the computer from now on, in the place of all it had before: the
+	/// addresses at home as "direct:192.168.1.2:5186", and "iroh://v2?relay=..." with the relays for
+	/// everywhere else. It passes over a kind that it does not know. Missing: it keeps what it has.
+	val ways: List<String>? = null
 )
 
 /// The file that the person picked.
@@ -1352,6 +1496,94 @@ data class ComputerTake (
 	val proof: String
 )
 
+@Serializable
+enum class ComputerTerminalEnd(val string: String) {
+	/// It came to its end by itself, well or not: see `code` and `signal`.
+	@SerialName("byItself")
+	ByItself("byItself"),
+	/// This phone sent `EndTerminal`.
+	@SerialName("stopped")
+	Stopped("stopped"),
+	/// Somebody at the computer ended it.
+	@SerialName("stoppedThere")
+	StoppedThere("stoppedThere"),
+	/// A pause, of the computer or for this phone, ends everything that runs.
+	@SerialName("paused")
+	Paused("paused"),
+	/// An open terminal in which nothing ran, and nobody typed or looked for an hour.
+	@SerialName("idle")
+	Idle("idle"),
+	/// The phone does not see everything any more that it saw when this began.
+	@SerialName("foldersChanged")
+	FoldersChanged("foldersChanged"),
+}
+
+@Serializable
+data class ComputerTerminalEnded (
+	val at: ComputerTime,
+	val why: ComputerTerminalEnd,
+	/// What the command or the shell said at its end: 0 is good. Missing when it was ended.
+	val code: Int? = null,
+	/// The signal that ended it, such as 9.
+	val signal: Int? = null
+)
+
+/// A command or an open terminal, while it goes on and for a day after its end.
+@Serializable
+data class ComputerTerminal (
+	val terminal: ComputerId,
+	val on: ComputerRunsOn,
+	/// Missing for an open terminal.
+	val command: String? = null,
+	/// The name of the shell, such as "zsh" or "fish": a command is written for it.
+	val shell: String,
+	val started: ComputerTime,
+	/// The oldest position that is still kept.
+	val from: Long,
+	/// Where the next output begins.
+	val next: Long,
+	/// Missing while it goes on.
+	val ended: ComputerTerminalEnded? = null
+)
+
+@Serializable
+data class ComputerTerminalFolder (
+	/// Missing for the first one.
+	val folder: ComputerId? = null,
+	/// The whole path on the computer, for `cd`.
+	val path: String
+)
+
+@Serializable
+enum class ComputerTerminalStream(val string: String) {
+	/// Also everything of an open terminal.
+	@SerialName("output")
+	Output("output"),
+	@SerialName("errors")
+	Errors("errors"),
+}
+
+/// A piece of output. Positions count the bytes of the program, not the letters of `text`.
+@Serializable
+data class ComputerTerminalOutput (
+	/// Larger than the position that was asked for or the last `next`: what lay between is not kept
+	/// any more.
+	val from: Long,
+	/// The phone keeps this one, and asks with it after a lost line.
+	val next: Long,
+	val stream: ComputerTerminalStream,
+	/// Whole letters. Bytes that are no text are "\u{fffd}".
+	val text: String
+)
+
+/// Everything there is for this phone, the oldest first, and where its folders lie.
+@Serializable
+data class ComputerTerminals (
+	val terminals: List<ComputerTerminal>,
+	/// The first one is where a command starts without a folder.
+	val folders: List<ComputerTerminalFolder>
+)
+
 /// A question that waits. Its answer begins when it is its turn.
 @Serializable
 data class ComputerTurn (
@@ -1360,6 +1592,16 @@ data class ComputerTurn (
 	val place: Int,
 	/// Only when it was measured.
 	val seconds: Int? = null
+)
+
+/// Keys for an open terminal, as they are: Enter is "\r", Control-C is "\u{3}".
+@Serializable
+data class ComputerTypeInTerminal (
+	val terminal: ComputerId,
+	/// `Person` while the person types in the terminal on the phone. What an assistant wants to type
+	/// needs a tap each time.
+	val yes: ComputerSaidYes,
+	val text: String
 )
 
 /// One that the phone does not know is a thing it cannot use.
@@ -1581,4 +1823,16 @@ sealed class ComputerStep {
 	@Serializable
 	@SerialName("tick")
 	data class Tick(val content: ComputerStepTickInner): ComputerStep()
+}
+
+/// One event of the output.
+@Serializable
+sealed class ComputerTerminalPiece {
+	@Serializable
+	@SerialName("output")
+	data class Output(val content: ComputerTerminalOutput): ComputerTerminalPiece()
+	/// The last one.
+	@Serializable
+	@SerialName("ended")
+	data class Ended(val content: ComputerTerminalEnded): ComputerTerminalPiece()
 }

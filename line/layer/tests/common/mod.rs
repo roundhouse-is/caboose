@@ -14,7 +14,7 @@ pub fn now() -> u64 {
 
 /// Long enough for a busy computer. Only a test that fails waits for it.
 pub async fn soon<T>(what: &str, work: impl Future<Output = T>) -> T {
-    let done = tokio::time::timeout(Duration::from_secs(30), work).await;
+    let done = tokio::time::timeout(Duration::from_secs(120), work).await;
     done.unwrap_or_else(|_| panic!("{what} takes too long"))
 }
 

@@ -18,7 +18,7 @@ public typealias ComputerTime = Int64
 nonisolated public struct ComputerAiStateGettingReadyInner: Codable, Sendable, Equatable, Hashable {
 	public let seconds: Int?
 
-	public init(seconds: Int?) {
+	public init(seconds: Int? = nil) {
 		self.seconds = seconds
 	}
 }
@@ -186,7 +186,7 @@ nonisolated public struct ComputerAi: Codable, Sendable, Equatable, Hashable {
 	/// not say that there is an AI, or that it is ready. Since contract 3.
 	public let computerSwitchedOff: Bool?
 
-	public init(state: ComputerAiState, room: Int, answers: ComputerDoer, photos: ComputerDoer, voice: ComputerDoer, aloud: ComputerDoer, pictures: ComputerDoer, computerSwitchedOff: Bool?) {
+	public init(state: ComputerAiState, room: Int, answers: ComputerDoer, photos: ComputerDoer, voice: ComputerDoer, aloud: ComputerDoer, pictures: ComputerDoer, computerSwitchedOff: Bool? = nil) {
 		self.state = state
 		self.room = room
 		self.answers = answers
@@ -234,6 +234,10 @@ nonisolated public enum ComputerCallResult: Codable, Sendable, Equatable, Hashab
 	case looked(ComputerLooked)
 	/// Since contract 3.
 	case webPage(ComputerWebPage)
+	/// Since contract 3.
+	case terminal(ComputerTerminal)
+	/// Since contract 3.
+	case terminals(ComputerTerminals)
 	case fault(ComputerFault)
 
 	enum CodingKeys: String, CodingKey, Codable {
@@ -247,6 +251,8 @@ nonisolated public enum ComputerCallResult: Codable, Sendable, Equatable, Hashab
 			tried,
 			looked,
 			webPage,
+			terminal,
+			terminals,
 			fault
 	}
 
@@ -304,6 +310,16 @@ nonisolated public enum ComputerCallResult: Codable, Sendable, Equatable, Hashab
 					self = .webPage(content)
 					return
 				}
+			case .terminal:
+				if let content = try? container.decode(ComputerTerminal.self, forKey: .content) {
+					self = .terminal(content)
+					return
+				}
+			case .terminals:
+				if let content = try? container.decode(ComputerTerminals.self, forKey: .content) {
+					self = .terminals(content)
+					return
+				}
 			case .fault:
 				if let content = try? container.decode(ComputerFault.self, forKey: .content) {
 					self = .fault(content)
@@ -344,6 +360,12 @@ nonisolated public enum ComputerCallResult: Codable, Sendable, Equatable, Hashab
 			try container.encode(content, forKey: .content)
 		case .webPage(let content):
 			try container.encode(CodingKeys.webPage, forKey: .type)
+			try container.encode(content, forKey: .content)
+		case .terminal(let content):
+			try container.encode(CodingKeys.terminal, forKey: .type)
+			try container.encode(content, forKey: .content)
+		case .terminals(let content):
+			try container.encode(CodingKeys.terminals, forKey: .type)
 			try container.encode(content, forKey: .content)
 		case .fault(let content):
 			try container.encode(CodingKeys.fault, forKey: .type)
@@ -388,6 +410,7 @@ nonisolated public enum ComputerAskAbout: Codable, Sendable, Equatable, Hashable
 	/// Not sent any more: who adds a folder at the computer says yes there. It stays, because the
 	/// phones know it, and an earlier computer still sends it.
 	case addFolder(ComputerAskAboutAddFolderInner)
+	/// Not sent any more either, for the same reason.
 	case useService(ComputerAskAboutUseServiceInner)
 
 	enum CodingKeys: String, CodingKey, Codable {
@@ -449,7 +472,7 @@ nonisolated public struct ComputerAway: Codable, Sendable, Equatable, Hashable {
 	/// When the computer noticed it. Nothing when nobody knows, such as after a restart.
 	public let since: ComputerTime?
 
-	public init(since: ComputerTime?) {
+	public init(since: ComputerTime? = nil) {
 		self.since = since
 	}
 }
@@ -549,7 +572,7 @@ nonisolated public struct ComputerCallShowListInner: Codable, Sendable, Equatabl
 	public let work: ComputerId
 	public let after: String?
 
-	public init(work: ComputerId, after: String?) {
+	public init(work: ComputerId, after: String? = nil) {
 		self.work = work
 		self.after = after
 	}
@@ -569,7 +592,7 @@ nonisolated public struct ComputerCallOpenWebsiteInner: Codable, Sendable, Equat
 	public let website: String
 	public let address: String?
 
-	public init(website: String, address: String?) {
+	public init(website: String, address: String? = nil) {
 		self.website = website
 		self.address = address
 	}
@@ -596,6 +619,28 @@ nonisolated public struct ComputerCallActOnPageInner: Codable, Sendable, Equatab
 		self.stamp = stamp
 		self.number = number
 		self.step = step
+	}
+}
+
+/// Generated type representing the anonymous struct variant `ResizeTerminal` of the `Call` Rust enum
+nonisolated public struct ComputerCallResizeTerminalInner: Codable, Sendable, Equatable, Hashable {
+	public let terminal: ComputerId
+	public let columns: Int
+	public let rows: Int
+
+	public init(terminal: ComputerId, columns: Int, rows: Int) {
+		self.terminal = terminal
+		self.columns = columns
+		self.rows = rows
+	}
+}
+
+/// Generated type representing the anonymous struct variant `EndTerminal` of the `Call` Rust enum
+nonisolated public struct ComputerCallEndTerminalInner: Codable, Sendable, Equatable, Hashable {
+	public let terminal: ComputerId
+
+	public init(terminal: ComputerId) {
+		self.terminal = terminal
 	}
 }
 nonisolated public enum ComputerCall: Codable, Sendable, Equatable, Hashable {
@@ -667,6 +712,21 @@ nonisolated public enum ComputerCall: Codable, Sendable, Equatable, Hashable {
 	/// after typing, choosing or ticking, and with the `Work` of kind `act` and its card for a press.
 	/// Only for a computer with "actOnWebsites" in `Hello.can`. Since contract 3.
 	case actOnPage(ComputerCallActOnPageInner)
+	/// Answered with the `Terminal` as soon as it runs. The same id never runs it twice. Only for a
+	/// computer with "terminal" in `Hello.can`, like the next five. Since contract 3.
+	case runCommand(ComputerRunCommand)
+	/// Answered with the `Terminal`.
+	case openTerminal(ComputerOpenTerminal)
+	/// Answered with `Done` once the computer has the keys. The next ones go out after that, so that
+	/// their order stays. The same id never types twice.
+	case typeInTerminal(ComputerTypeInTerminal)
+	/// Of an open terminal. Answered with `Done`.
+	case resizeTerminal(ComputerCallResizeTerminalInner)
+	/// Ends a command or an open terminal at once, with everything that it started. Its output stays.
+	/// Answered with `Done`, also when it had ended before.
+	case endTerminal(ComputerCallEndTerminalInner)
+	/// Answered with `Terminals`.
+	case showTerminals
 
 	enum CodingKeys: String, CodingKey, Codable {
 		case introduce,
@@ -694,7 +754,13 @@ nonisolated public enum ComputerCall: Codable, Sendable, Equatable, Hashable {
 			followLink,
 			goBack,
 			closeWebsite,
-			actOnPage
+			actOnPage,
+			runCommand,
+			openTerminal,
+			typeInTerminal,
+			resizeTerminal,
+			endTerminal,
+			showTerminals
 	}
 
 	private enum ContainerCodingKeys: String, CodingKey {
@@ -823,6 +889,34 @@ nonisolated public enum ComputerCall: Codable, Sendable, Equatable, Hashable {
 					self = .actOnPage(content)
 					return
 				}
+			case .runCommand:
+				if let content = try? container.decode(ComputerRunCommand.self, forKey: .content) {
+					self = .runCommand(content)
+					return
+				}
+			case .openTerminal:
+				if let content = try? container.decode(ComputerOpenTerminal.self, forKey: .content) {
+					self = .openTerminal(content)
+					return
+				}
+			case .typeInTerminal:
+				if let content = try? container.decode(ComputerTypeInTerminal.self, forKey: .content) {
+					self = .typeInTerminal(content)
+					return
+				}
+			case .resizeTerminal:
+				if let content = try? container.decode(ComputerCallResizeTerminalInner.self, forKey: .content) {
+					self = .resizeTerminal(content)
+					return
+				}
+			case .endTerminal:
+				if let content = try? container.decode(ComputerCallEndTerminalInner.self, forKey: .content) {
+					self = .endTerminal(content)
+					return
+				}
+			case .showTerminals:
+				self = .showTerminals
+				return
 			}
 		}
 		throw DecodingError.typeMismatch(ComputerCall.self, DecodingError.Context(codingPath: decoder.codingPath, debugDescription: "Wrong type for ComputerCall"))
@@ -903,6 +997,23 @@ nonisolated public enum ComputerCall: Codable, Sendable, Equatable, Hashable {
 		case .actOnPage(let content):
 			try container.encode(CodingKeys.actOnPage, forKey: .type)
 			try container.encode(content, forKey: .content)
+		case .runCommand(let content):
+			try container.encode(CodingKeys.runCommand, forKey: .type)
+			try container.encode(content, forKey: .content)
+		case .openTerminal(let content):
+			try container.encode(CodingKeys.openTerminal, forKey: .type)
+			try container.encode(content, forKey: .content)
+		case .typeInTerminal(let content):
+			try container.encode(CodingKeys.typeInTerminal, forKey: .type)
+			try container.encode(content, forKey: .content)
+		case .resizeTerminal(let content):
+			try container.encode(CodingKeys.resizeTerminal, forKey: .type)
+			try container.encode(content, forKey: .content)
+		case .endTerminal(let content):
+			try container.encode(CodingKeys.endTerminal, forKey: .type)
+			try container.encode(content, forKey: .content)
+		case .showTerminals:
+			try container.encode(CodingKeys.showTerminals, forKey: .type)
 		}
 	}
 }
@@ -944,7 +1055,7 @@ nonisolated public struct ComputerDid: Codable, Sendable, Equatable, Hashable {
 	/// Missing when it cannot be undone.
 	public let undoUntil: ComputerTime?
 
-	public init(did: ComputerId, work: ComputerId?, deed: ComputerDeed, thing: String, place: String, count: Int, afterOk: Bool, undoUntil: ComputerTime?) {
+	public init(did: ComputerId, work: ComputerId? = nil, deed: ComputerDeed, thing: String, place: String, count: Int, afterOk: Bool, undoUntil: ComputerTime? = nil) {
 		self.did = did
 		self.work = work
 		self.deed = deed
@@ -975,7 +1086,7 @@ nonisolated public enum ComputerWhy: String, Codable, Sendable, Equatable, Hasha
 	case removed
 	case visitOver
 	case phoneNotKnown
-	/// This phone may only use the AI, or may not fetch.
+	/// This phone may only use the AI, or may not fetch. For a terminal: a rule said yes, no person.
 	case notAllowed
 	/// For everybody, or for this phone.
 	case paused
@@ -1074,6 +1185,9 @@ nonisolated public enum ComputerWhy: String, Codable, Sendable, Equatable, Hasha
 	case secret
 	/// The thing with this number cannot take this step, such as a link to type into. Look again.
 	case notThisThing
+	/// This computer has a terminal, and nobody there has switched it on for this phone. Since
+	/// contract 3.
+	case terminalOff
 	case failed
 }
 
@@ -1085,20 +1199,20 @@ nonisolated public struct ComputerFault: Codable, Sendable, Equatable, Hashable 
 	/// The end of a pause.
 	public let until: ComputerTime?
 
-	public init(why: ComputerWhy, seconds: Int?, until: ComputerTime?) {
+	public init(why: ComputerWhy, seconds: Int? = nil, until: ComputerTime? = nil) {
 		self.why = why
 		self.seconds = seconds
 		self.until = until
 	}
 }
 
-/// "Fetch any file from here". The answer goes to the app and never into a request to an AI.
+/// "All my files". The answer goes to the app and never into a request to an AI.
 nonisolated public struct ComputerFind: Codable, Sendable, Equatable, Hashable {
 	public let words: [String]
 	public let from: ComputerTime?
 	public let to: ComputerTime?
 
-	public init(words: [String], from: ComputerTime?, to: ComputerTime?) {
+	public init(words: [String], from: ComputerTime? = nil, to: ComputerTime? = nil) {
 		self.words = words
 		self.from = from
 		self.to = to
@@ -1116,7 +1230,7 @@ nonisolated public struct ComputerFolder: Codable, Sendable, Equatable, Hashable
 	/// contract 3: an older phone does not get the folder then.
 	public let away: ComputerAway?
 
-	public init(folder: ComputerId, name: String, files: Int, away: ComputerAway?) {
+	public init(folder: ComputerId, name: String, files: Int, away: ComputerAway? = nil) {
 		self.folder = folder
 		self.name = name
 		self.files = files
@@ -1141,14 +1255,27 @@ nonisolated public struct ComputerFoundFile: Codable, Sendable, Equatable, Hasha
 	}
 }
 
+nonisolated public enum ComputerNotAll: String, Codable, Sendable, Equatable, Hashable {
+	/// The search ended after its time. The same again may find more.
+	case time
+	/// A place or a folder in it could not be searched, such as one that nobody may read.
+	case place
+	/// More than 50 files fit, and these are the newest. More words find fewer.
+	case tooMany
+}
+
 nonisolated public struct ComputerFound: Codable, Sendable, Equatable, Hashable {
 	public let list: ComputerId
-	/// At most 50.
+	/// At most 50, the newest first.
 	public let files: [ComputerFoundFile]
+	/// Why not everything was searched. Missing means nothing to say, not that all was searched.
+	/// Since contract 3, and an older computer never says it.
+	public let notAll: ComputerNotAll?
 
-	public init(list: ComputerId, files: [ComputerFoundFile]) {
+	public init(list: ComputerId, files: [ComputerFoundFile], notAll: ComputerNotAll? = nil) {
 		self.list = list
 		self.files = files
+		self.notAll = notAll
 	}
 }
 
@@ -1251,11 +1378,12 @@ nonisolated public struct ComputerHello: Codable, Sendable, Equatable, Hashable 
 	public let language: String
 	public let standing: ComputerStanding
 	/// What a phone may ask for today: "chat", "services", "folders", "fetch", "jobs", "sort",
-	/// "lookInto", "websites", "actOnWebsites". An unknown word is ignored. Which job of the AI somebody does here stands in `Ai`
-	/// alone.
+	/// "lookInto", "websites", "actOnWebsites", "terminal". An unknown word is ignored. Which job of
+	/// the AI somebody does here stands in `Ai` alone. "terminal" stands there only while it is
+	/// switched on for this phone.
 	public let can: [String]
 
-	public init(contract: ComputerVersions, app: String, computer: ComputerId, name: String?, language: String, standing: ComputerStanding, can: [String]) {
+	public init(contract: ComputerVersions, app: String, computer: ComputerId, name: String? = nil, language: String, standing: ComputerStanding, can: [String]) {
 		self.contract = contract
 		self.app = app
 		self.computer = computer
@@ -1281,11 +1409,12 @@ nonisolated public struct ComputerIntroduce: Codable, Sendable, Equatable, Hasha
 	/// The phone hears or speaks with a voice of its own. It takes no word out of `lacks`. Missing
 	/// as there. Since contract 2.
 	public let ownVoice: Bool?
-	/// The language of the person, a tag such as "de-AT". The computer reads aloud in it, or in
-	/// English when it has no voice for it. Missing as there. Since contract 3.
+	/// The language of the person, a tag such as "de-AT". The computer reads aloud in it. In
+	/// a language that Caboose has without a voice it reads nothing aloud, and in one that Caboose
+	/// does not have it takes the English voice. Missing as there. Since contract 3.
 	public let language: String?
 
-	public init(contract: ComputerVersions, pickKey: String?, lacks: [String]?, ownVoice: Bool?, language: String?) {
+	public init(contract: ComputerVersions, pickKey: String? = nil, lacks: [String]? = nil, ownVoice: Bool? = nil, language: String? = nil) {
 		self.contract = contract
 		self.pickKey = pickKey
 		self.lacks = lacks
@@ -1302,7 +1431,7 @@ nonisolated public struct ComputerItem: Codable, Sendable, Equatable, Hashable {
 	public let bytes: ComputerBytes
 	public let changed: ComputerTime
 
-	public init(name: String, path: String, files: Int?, bytes: ComputerBytes, changed: ComputerTime) {
+	public init(name: String, path: String, files: Int? = nil, bytes: ComputerBytes, changed: ComputerTime) {
 		self.name = name
 		self.path = path
 		self.files = files
@@ -1321,7 +1450,7 @@ nonisolated public struct ComputerList: Codable, Sendable, Equatable, Hashable {
 	/// `more` of the page before.
 	public let after: String?
 
-	public init(folder: ComputerId, path: String, find: String?, after: String?) {
+	public init(folder: ComputerId, path: String, find: String? = nil, after: String? = nil) {
 		self.folder = folder
 		self.path = path
 		self.find = find
@@ -1428,7 +1557,7 @@ nonisolated public enum ComputerSystem: String, Codable, Sendable, Equatable, Ha
 nonisolated public struct ComputerPaused: Codable, Sendable, Equatable, Hashable {
 	public let until: ComputerTime?
 
-	public init(until: ComputerTime?) {
+	public init(until: ComputerTime? = nil) {
 		self.until = until
 	}
 }
@@ -1441,7 +1570,7 @@ nonisolated public struct ComputerMachine: Codable, Sendable, Equatable, Hashabl
 	/// For everybody.
 	public let paused: ComputerPaused?
 
-	public init(name: String?, system: ComputerSystem, paused: ComputerPaused?) {
+	public init(name: String? = nil, system: ComputerSystem, paused: ComputerPaused? = nil) {
 		self.name = name
 		self.system = system
 		self.paused = paused
@@ -1471,7 +1600,7 @@ nonisolated public struct ComputerMoves: Codable, Sendable, Equatable, Hashable 
 	/// for a `Job`, which has no card, in the answer to `Undo`, and before contract 3.
 	public let ok: ComputerId?
 
-	public init(moves: [ComputerMove], count: Int, more: String?, ok: ComputerId?) {
+	public init(moves: [ComputerMove], count: Int, more: String? = nil, ok: ComputerId? = nil) {
 		self.moves = moves
 		self.count = count
 		self.more = more
@@ -1537,7 +1666,7 @@ nonisolated public struct ComputerNewsServiceForEveryoneInner: Codable, Sendable
 	/// The phone it came from. Missing when it was somebody at the computer.
 	public let by: String?
 
-	public init(service: ComputerId, name: String, by: String?) {
+	public init(service: ComputerId, name: String, by: String? = nil) {
 		self.service = service
 		self.name = name
 		self.by = by
@@ -1562,7 +1691,7 @@ nonisolated public struct ComputerNewsSwitchedOffInner: Codable, Sendable, Equat
 	public let service: ComputerId?
 	public let name: String?
 
-	public init(service: ComputerId?, name: String?) {
+	public init(service: ComputerId? = nil, name: String? = nil) {
 		self.service = service
 		self.name = name
 	}
@@ -1734,7 +1863,7 @@ nonisolated public struct ComputerPlaceFolderInner: Codable, Sendable, Equatable
 	/// A folder inside it.
 	public let inside: String?
 
-	public init(folder: ComputerId, name: String, inside: String?) {
+	public init(folder: ComputerId, name: String, inside: String? = nil) {
 		self.folder = folder
 		self.name = name
 		self.inside = inside
@@ -1803,7 +1932,7 @@ nonisolated public struct ComputerOkItem: Codable, Sendable, Equatable, Hashable
 	/// Missing when the page shows none.
 	public let note: String?
 
-	public init(title: String, note: String?) {
+	public init(title: String, note: String? = nil) {
 		self.title = title
 		self.note = note
 	}
@@ -1822,7 +1951,7 @@ nonisolated public struct ComputerOkCard: Codable, Sendable, Equatable, Hashable
 	public let items: [ComputerOkItem]
 	public let until: ComputerTime
 
-	public init(ok: ComputerId, deed: ComputerDeed, thing: String, place: ComputerPlace, count: Int, folders: Int?, items: [ComputerOkItem], until: ComputerTime) {
+	public init(ok: ComputerId, deed: ComputerDeed, thing: String, place: ComputerPlace, count: Int, folders: Int? = nil, items: [ComputerOkItem], until: ComputerTime) {
 		self.ok = ok
 		self.deed = deed
 		self.thing = thing
@@ -1831,6 +1960,44 @@ nonisolated public struct ComputerOkCard: Codable, Sendable, Equatable, Hashable
 		self.folders = folders
 		self.items = items
 		self.until = until
+	}
+}
+
+/// Where something runs.
+nonisolated public enum ComputerRunsOn: String, Codable, Sendable, Equatable, Hashable {
+	/// The computer of the person, with the folders that the phone sees.
+	case thisComputer
+	/// The own small computer of this phone, apart from everything else. None has it yet: it is
+	/// `callNotKnown`.
+	case smallComputer
+}
+
+/// Who said yes to this very step.
+nonisolated public enum ComputerSaidYes: String, Codable, Sendable, Equatable, Hashable {
+	/// A person tapped for it, or typed it with their own hands into the open terminal on the
+	/// phone.
+	case person
+	/// A rule of the phone or its auto mode. On `ThisComputer` it is `notAllowed`, and nothing runs.
+	case rule
+}
+
+/// An open terminal with the shell of the person in it.
+nonisolated public struct ComputerOpenTerminal: Codable, Sendable, Equatable, Hashable {
+	public let on: ComputerRunsOn
+	public let yes: ComputerSaidYes
+	/// As in `RunCommand`.
+	public let folder: ComputerId?
+	public let path: String?
+	public let columns: Int
+	public let rows: Int
+
+	public init(on: ComputerRunsOn, yes: ComputerSaidYes, folder: ComputerId? = nil, path: String? = nil, columns: Int, rows: Int) {
+		self.on = on
+		self.yes = yes
+		self.folder = folder
+		self.path = path
+		self.columns = columns
+		self.rows = rows
 	}
 }
 
@@ -1887,7 +2054,7 @@ nonisolated public struct ComputerOutcome: Codable, Sendable, Equatable, Hashabl
 	/// number. Missing when there are none, and before contract 3.
 	public let alreadyThere: Int?
 
-	public init(files: [ComputerItem], count: Int, parcels: [ComputerParcel], bytesBefore: ComputerBytes?, moved: Int?, folders: Int?, undo: ComputerId?, leftBehind: [String]?, alreadyThere: Int?) {
+	public init(files: [ComputerItem], count: Int, parcels: [ComputerParcel], bytesBefore: ComputerBytes? = nil, moved: Int? = nil, folders: Int? = nil, undo: ComputerId? = nil, leftBehind: [String]? = nil, alreadyThere: Int? = nil) {
 		self.files = files
 		self.count = count
 		self.parcels = parcels
@@ -1909,7 +2076,7 @@ nonisolated public struct ComputerOwnFolder: Codable, Sendable, Equatable, Hasha
 	/// The computer is short of space.
 	public let short: Bool
 
-	public init(things: Int, bytes: ComputerBytes, largest: ComputerItem?, short: Bool) {
+	public init(things: Int, bytes: ComputerBytes, largest: ComputerItem? = nil, short: Bool) {
 		self.things = things
 		self.bytes = bytes
 		self.largest = largest
@@ -1923,9 +2090,30 @@ nonisolated public struct ComputerPage: Codable, Sendable, Equatable, Hashable {
 	/// Missing on the last page.
 	public let more: String?
 
-	public init(items: [ComputerItem], more: String?) {
+	public init(items: [ComputerItem], more: String? = nil) {
 		self.items = items
 		self.more = more
+	}
+}
+
+/// A command for the shell of the person, without a terminal: it cannot ask anything back.
+nonisolated public struct ComputerRunCommand: Codable, Sendable, Equatable, Hashable {
+	public let on: ComputerRunsOn
+	public let yes: ComputerSaidYes
+	/// One that the phone sees. Missing: its own folder, or the home folder of the person where this
+	/// phone may fetch any file.
+	public let folder: ComputerId?
+	/// Below the folder, with "/". Missing: the folder itself.
+	public let path: String?
+	/// At most 64 KB, like everything that is typed.
+	public let command: String
+
+	public init(on: ComputerRunsOn, yes: ComputerSaidYes, folder: ComputerId? = nil, path: String? = nil, command: String) {
+		self.on = on
+		self.yes = yes
+		self.folder = folder
+		self.path = path
+		self.command = command
 	}
 }
 
@@ -1935,7 +2123,7 @@ nonisolated public struct ComputerWhoseEveryoneInner: Codable, Sendable, Equatab
 	/// The phone it came from. Missing when it was somebody at the computer.
 	public let by: String?
 
-	public init(by: String?) {
+	public init(by: String? = nil) {
 		self.by = by
 	}
 }
@@ -1992,23 +2180,39 @@ nonisolated public enum ComputerEnded: String, Codable, Sendable, Equatable, Has
 	case keyAtTheComputer
 }
 
+/// Where a service stands, not where the questions end: a server at home, or a program on the
+/// computer, may pass them on to somebody else.
+nonisolated public enum ComputerRuns: String, Codable, Sendable, Equatable, Hashable {
+	case thisComputer
+	case homeNetwork
+	case outside
+}
+
 nonisolated public struct ComputerService: Codable, Sendable, Equatable, Hashable {
 	public let service: ComputerId
 	public let name: String
 	public let whose: ComputerWhose
 	/// Signed in at the computer, such as ChatGPT. Otherwise it has a key.
 	public let signedIn: Bool
-	/// False after "Not for me", and until this phone has said yes to one of its own.
+	/// False after "Not this one" on this phone, until `useService` takes it back. An earlier
+	/// computer sends false until this phone has said yes to one of its own.
 	public let used: Bool
 	public let ended: ComputerEnded?
+	/// Missing when the computer does not know, and from an earlier one. Then only the name can be
+	/// shown.
+	public let runs: ComputerRuns?
+	/// Somebody added it at the computer, and no phone was asked. Missing from an earlier computer.
+	public let addedAtComputer: Bool?
 
-	public init(service: ComputerId, name: String, whose: ComputerWhose, signedIn: Bool, used: Bool, ended: ComputerEnded?) {
+	public init(service: ComputerId, name: String, whose: ComputerWhose, signedIn: Bool, used: Bool, ended: ComputerEnded? = nil, runs: ComputerRuns? = nil, addedAtComputer: Bool? = nil) {
 		self.service = service
 		self.name = name
 		self.whose = whose
 		self.signedIn = signedIn
 		self.used = used
 		self.ended = ended
+		self.runs = runs
+		self.addedAtComputer = addedAtComputer
 	}
 }
 
@@ -2183,7 +2387,7 @@ nonisolated public struct ComputerYou: Codable, Sendable, Equatable, Hashable {
 	/// "Pause for me".
 	public let paused: Bool
 
-	public init(name: String?, may: ComputerMay, leaves: ComputerTime?, paused: Bool) {
+	public init(name: String? = nil, may: ComputerMay, leaves: ComputerTime? = nil, paused: Bool) {
 		self.name = name
 		self.may = may
 		self.leaves = leaves
@@ -2209,7 +2413,7 @@ nonisolated public struct ComputerWorkStateWaitingInner: Codable, Sendable, Equa
 	/// Only when it was measured.
 	public let seconds: Int?
 
-	public init(place: Int, seconds: Int?) {
+	public init(place: Int, seconds: Int? = nil) {
 		self.place = place
 		self.seconds = seconds
 	}
@@ -2240,7 +2444,7 @@ nonisolated public struct ComputerWorkStateStoppedInner: Codable, Sendable, Equa
 	/// work goes.
 	public let undo: ComputerId?
 
-	public init(there: Bool, done: [ComputerOkItem], count: Int, open: Int, leftBehind: [String]?, ending: Bool?, undo: ComputerId?) {
+	public init(there: Bool, done: [ComputerOkItem], count: Int, open: Int, leftBehind: [String]? = nil, ending: Bool? = nil, undo: ComputerId? = nil) {
 		self.there = there
 		self.done = done
 		self.count = count
@@ -2351,7 +2555,7 @@ nonisolated public struct ComputerTried: Codable, Sendable, Equatable, Hashable 
 	/// Send it as `after`. Missing on the last page.
 	public let more: String?
 
-	public init(asked: Int, worked: Int, failed: Int, files: [ComputerNotDone], more: String?) {
+	public init(asked: Int, worked: Int, failed: Int, files: [ComputerNotDone], more: String? = nil) {
 		self.asked = asked
 		self.worked = worked
 		self.failed = failed
@@ -2372,7 +2576,7 @@ nonisolated public struct ComputerWork: Codable, Sendable, Equatable, Hashable {
 	/// tried, and before contract 3.
 	public let tried: ComputerTried?
 
-	public init(work: ComputerId, kind: ComputerWorkKind, place: String, started: ComputerTime, doing: ComputerDoing?, state: ComputerWorkState, tried: ComputerTried?) {
+	public init(work: ComputerId, kind: ComputerWorkKind, place: String, started: ComputerTime, doing: ComputerDoing? = nil, state: ComputerWorkState, tried: ComputerTried? = nil) {
 		self.work = work
 		self.kind = kind
 		self.place = place
@@ -2401,8 +2605,12 @@ nonisolated public struct ComputerState: Codable, Sendable, Equatable, Hashable 
 	/// have not ended come first, then the ended ones, the oldest first.
 	public let works: [ComputerWork]
 	public let asks: [ComputerAsk]
+	/// Where this phone finds the computer from now on, in the place of all it had before: the
+	/// addresses at home as "direct:192.168.1.2:5186", and "iroh://v2?relay=..." with the relays for
+	/// everywhere else. It passes over a kind that it does not know. Missing: it keeps what it has.
+	public let ways: [String]?
 
-	public init(news: Int64, computer: ComputerMachine, you: ComputerYou, others: [ComputerOther], ai: ComputerAi, can: [String], services: [ComputerService], folders: [ComputerFolder], ownFolder: ComputerOwnFolder?, works: [ComputerWork], asks: [ComputerAsk]) {
+	public init(news: Int64, computer: ComputerMachine, you: ComputerYou, others: [ComputerOther], ai: ComputerAi, can: [String], services: [ComputerService], folders: [ComputerFolder], ownFolder: ComputerOwnFolder? = nil, works: [ComputerWork], asks: [ComputerAsk], ways: [String]? = nil) {
 		self.news = news
 		self.computer = computer
 		self.you = you
@@ -2414,6 +2622,7 @@ nonisolated public struct ComputerState: Codable, Sendable, Equatable, Hashable 
 		self.ownFolder = ownFolder
 		self.works = works
 		self.asks = asks
+		self.ways = ways
 	}
 }
 
@@ -2432,6 +2641,114 @@ nonisolated public struct ComputerTake: Codable, Sendable, Equatable, Hashable {
 	}
 }
 
+nonisolated public enum ComputerTerminalEnd: String, Codable, Sendable, Equatable, Hashable {
+	/// It came to its end by itself, well or not: see `code` and `signal`.
+	case byItself
+	/// This phone sent `EndTerminal`.
+	case stopped
+	/// Somebody at the computer ended it.
+	case stoppedThere
+	/// A pause, of the computer or for this phone, ends everything that runs.
+	case paused
+	/// An open terminal in which nothing ran, and nobody typed or looked for an hour.
+	case idle
+	/// The phone does not see everything any more that it saw when this began.
+	case foldersChanged
+}
+
+nonisolated public struct ComputerTerminalEnded: Codable, Sendable, Equatable, Hashable {
+	public let at: ComputerTime
+	public let why: ComputerTerminalEnd
+	/// What the command or the shell said at its end: 0 is good. Missing when it was ended.
+	public let code: Int?
+	/// The signal that ended it, such as 9.
+	public let signal: Int?
+
+	public init(at: ComputerTime, why: ComputerTerminalEnd, code: Int? = nil, signal: Int? = nil) {
+		self.at = at
+		self.why = why
+		self.code = code
+		self.signal = signal
+	}
+}
+
+/// A command or an open terminal, while it goes on and for a day after its end.
+nonisolated public struct ComputerTerminal: Codable, Sendable, Equatable, Hashable {
+	public let terminal: ComputerId
+	public let on: ComputerRunsOn
+	/// Missing for an open terminal.
+	public let command: String?
+	/// The name of the shell, such as "zsh" or "fish": a command is written for it.
+	public let shell: String
+	public let started: ComputerTime
+	/// The oldest position that is still kept.
+	public let from: Int64
+	/// Where the next output begins.
+	public let next: Int64
+	/// Missing while it goes on.
+	public let ended: ComputerTerminalEnded?
+
+	public init(terminal: ComputerId, on: ComputerRunsOn, command: String? = nil, shell: String, started: ComputerTime, from: Int64, next: Int64, ended: ComputerTerminalEnded? = nil) {
+		self.terminal = terminal
+		self.on = on
+		self.command = command
+		self.shell = shell
+		self.started = started
+		self.from = from
+		self.next = next
+		self.ended = ended
+	}
+}
+
+nonisolated public struct ComputerTerminalFolder: Codable, Sendable, Equatable, Hashable {
+	/// Missing for the first one.
+	public let folder: ComputerId?
+	/// The whole path on the computer, for `cd`.
+	public let path: String
+
+	public init(folder: ComputerId? = nil, path: String) {
+		self.folder = folder
+		self.path = path
+	}
+}
+
+nonisolated public enum ComputerTerminalStream: String, Codable, Sendable, Equatable, Hashable {
+	/// Also everything of an open terminal.
+	case output
+	case errors
+}
+
+/// A piece of output. Positions count the bytes of the program, not the letters of `text`.
+nonisolated public struct ComputerTerminalOutput: Codable, Sendable, Equatable, Hashable {
+	/// Larger than the position that was asked for or the last `next`: what lay between is not kept
+	/// any more.
+	public let from: Int64
+	/// The phone keeps this one, and asks with it after a lost line.
+	public let next: Int64
+	public let stream: ComputerTerminalStream
+	/// Whole letters. Bytes that are no text are "\u{fffd}".
+	public let text: String
+
+	public init(from: Int64, next: Int64, stream: ComputerTerminalStream, text: String) {
+		self.from = from
+		self.next = next
+		self.stream = stream
+		self.text = text
+	}
+}
+
+/// Everything there is for this phone, the oldest first, and where its folders lie.
+nonisolated public struct ComputerTerminals: Codable, Sendable, Equatable, Hashable {
+	public let terminals: [ComputerTerminal]
+	/// The first one is where a command starts without a folder.
+	public let folders: [ComputerTerminalFolder]
+
+	public init(terminals: [ComputerTerminal], folders: [ComputerTerminalFolder]) {
+		self.terminals = terminals
+		self.folders = folders
+	}
+}
+
 /// A question that waits. Its answer begins when it is its turn.
 nonisolated public struct ComputerTurn: Codable, Sendable, Equatable, Hashable {
 	public let request: ComputerId
@@ -2440,10 +2757,25 @@ nonisolated public struct ComputerTurn: Codable, Sendable, Equatable, Hashable {
 	/// Only when it was measured.
 	public let seconds: Int?
 
-	public init(request: ComputerId, place: Int, seconds: Int?) {
+	public init(request: ComputerId, place: Int, seconds: Int? = nil) {
 		self.request = request
 		self.place = place
 		self.seconds = seconds
+	}
+}
+
+/// Keys for an open terminal, as they are: Enter is "\r", Control-C is "\u{3}".
+nonisolated public struct ComputerTypeInTerminal: Codable, Sendable, Equatable, Hashable {
+	public let terminal: ComputerId
+	/// `Person` while the person types in the terminal on the phone. What an assistant wants to type
+	/// needs a tap each time.
+	public let yes: ComputerSaidYes
+	public let text: String
+
+	public init(terminal: ComputerId, yes: ComputerSaidYes, text: String) {
+		self.terminal = terminal
+		self.yes = yes
+		self.text = text
 	}
 }
 
@@ -2478,7 +2810,7 @@ nonisolated public struct ComputerWebThing: Codable, Sendable, Equatable, Hashab
 	/// for every other kind, and on a computer without "actOnWebsites".
 	public let options: [String]?
 
-	public init(number: Int, kind: ComputerThingKind, label: String, leads: String?, sameSite: Bool?, options: [String]?) {
+	public init(number: Int, kind: ComputerThingKind, label: String, leads: String? = nil, sameSite: Bool? = nil, options: [String]? = nil) {
 		self.number = number
 		self.kind = kind
 		self.label = label
@@ -2510,7 +2842,7 @@ nonisolated public struct ComputerWebPage: Codable, Sendable, Equatable, Hashabl
 	/// it. Missing when nothing was held back, and before contract 3.
 	public let heldBack: Bool?
 
-	public init(stamp: String, title: String, address: String, text: String, cut: Bool, things: [ComputerWebThing], more: Bool, loads: Bool, heldBack: Bool?) {
+	public init(stamp: String, title: String, address: String, text: String, cut: Bool, things: [ComputerWebThing], more: Bool, loads: Bool, heldBack: Bool? = nil) {
 		self.stamp = stamp
 		self.title = title
 		self.address = address
@@ -2880,6 +3212,53 @@ nonisolated public enum ComputerStep: Codable, Sendable, Equatable, Hashable {
 			try container.encode(content, forKey: .content)
 		case .tick(let content):
 			try container.encode(CodingKeys.tick, forKey: .type)
+			try container.encode(content, forKey: .content)
+		}
+	}
+}
+
+/// One event of the output.
+nonisolated public enum ComputerTerminalPiece: Codable, Sendable, Equatable, Hashable {
+	case output(ComputerTerminalOutput)
+	/// The last one.
+	case ended(ComputerTerminalEnded)
+
+	enum CodingKeys: String, CodingKey, Codable {
+		case output,
+			ended
+	}
+
+	private enum ContainerCodingKeys: String, CodingKey {
+		case type, content
+	}
+
+	public init(from decoder: Decoder) throws {
+		let container = try decoder.container(keyedBy: ContainerCodingKeys.self)
+		if let type = try? container.decode(CodingKeys.self, forKey: .type) {
+			switch type {
+			case .output:
+				if let content = try? container.decode(ComputerTerminalOutput.self, forKey: .content) {
+					self = .output(content)
+					return
+				}
+			case .ended:
+				if let content = try? container.decode(ComputerTerminalEnded.self, forKey: .content) {
+					self = .ended(content)
+					return
+				}
+			}
+		}
+		throw DecodingError.typeMismatch(ComputerTerminalPiece.self, DecodingError.Context(codingPath: decoder.codingPath, debugDescription: "Wrong type for ComputerTerminalPiece"))
+	}
+
+	public func encode(to encoder: Encoder) throws {
+		var container = encoder.container(keyedBy: ContainerCodingKeys.self)
+		switch self {
+		case .output(let content):
+			try container.encode(CodingKeys.output, forKey: .type)
+			try container.encode(content, forKey: .content)
+		case .ended(let content):
+			try container.encode(CodingKeys.ended, forKey: .type)
 			try container.encode(content, forKey: .content)
 		}
 	}

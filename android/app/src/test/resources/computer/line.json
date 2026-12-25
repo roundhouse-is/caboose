@@ -84,7 +84,7 @@
     "state": 4194304,
     "call": 65536,
     "list": 8388608,
-    "short": ["introduce", "seen", "disconnect", "pauseForMe", "answer", "useService", "addFolder", "removeFolder", "open", "take"]
+    "short": ["introduce", "seen", "disconnect", "pauseForMe", "answer", "useService", "addFolder", "removeFolder", "open", "take", "typeInTerminal", "resizeTerminal", "endTerminal"]
   },
   "plainKeys": [
     { "key": "0000000000000000000000000000000000000000000000000000000000000000", "plain": true },

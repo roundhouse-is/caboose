@@ -36,13 +36,13 @@ private final class Here {}
 
     private let types: [String: any Codable.Type] = [
         "Answered": ComputerAnswered.self, "Called": ComputerCalled.self, "Fault": ComputerFault.self, "Hello": ComputerHello.self,
-        "Live": ComputerLive.self, "Numbered": ComputerNumbered.self, "State": ComputerState.self,
+        "Live": ComputerLive.self, "Numbered": ComputerNumbered.self, "State": ComputerState.self, "TerminalPiece": ComputerTerminalPiece.self,
     ]
 
     @Test func everyExampleIsReadAndWrittenWithTheSameMeaning() throws {
         let all = try #require(vector("wire").fields)
         #expect(Set(all.map(\.key)) == Set(types.keys))
-        #expect(all.reduce(0) { $0 + ($1.value.items?.count ?? 0) } >= 121)
+        #expect(all.reduce(0) { $0 + ($1.value.items?.count ?? 0) } >= 172)
         for f in all {
             let type = try #require(types[f.key])
             for (i, e) in (f.value.items ?? []).enumerated() { #expect(try meaning(written(type, e)) == meaning(e), "\(f.key) \(i)") }
@@ -63,7 +63,7 @@ private final class Here {}
 
     @Test func numbersAndNamesAreMadeFitWhenTheyAreRead() throws {
         let doc = try vector("reading"), texts = try #require(doc["texts"]?.items), messages = try #require(doc["messages"]?.items)
-        #expect(texts.count == 11 && messages.count == 8)
+        #expect(texts.count == 11 && messages.count == 11)
         for c in texts {
             #expect(ComputerText.clean(c["given"]?.text ?? "", c["most"]?.text == "name" ? ComputerText.name : ComputerText.file) == c["clean"]?.text, "\(c.encoded)")
         }
@@ -110,6 +110,13 @@ private final class Here {}
     @concurrent private nonisolated static func readsTwice(_ e: String) async throws -> Bool {
         let first = try JSONDecoder().decode(ComputerLive.self, from: Data(e.utf8))
         return try Set([first, JSONDecoder().decode(ComputerLive.self, from: JSONEncoder().encode(first))]).count == 1
+    }
+
+    /// So no call is overlooked that has to be asked about first. Swift cannot name them all, so the examples do.
+    @Test func ofEachCallItIsSaidWhetherItChangesSomething() throws {
+        let doc = try vector("changes"), said = ["changes", "changesNothing"].flatMap { doc[$0]?.items ?? [] }.compactMap(\.text)
+        let calls = Set(try #require(vector("wire")["Called"]?.items).compactMap { $0["call"]?["type"]?.text })
+        #expect(calls.count > 20 && calls.isSubset(of: said) && Set(said).count == said.count)
     }
 
     /// A size over 4 GB must come back whole.

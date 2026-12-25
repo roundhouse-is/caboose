@@ -101,7 +101,7 @@ object LineRules {
     const val LIST = 8 shl 20
     fun most(call: ComputerCall): Int = when (call) {
         is ComputerCall.Introduce, is ComputerCall.Seen, is ComputerCall.Disconnect, is ComputerCall.PauseForMe, is ComputerCall.Answer, is ComputerCall.UseService, is ComputerCall.AddFolder,
-        is ComputerCall.RemoveFolder, is ComputerCall.Open, is ComputerCall.Take -> CALL
+        is ComputerCall.RemoveFolder, is ComputerCall.Open, is ComputerCall.Take, is ComputerCall.TypeInTerminal, is ComputerCall.ResizeTerminal, is ComputerCall.EndTerminal -> CALL
         else -> LIST
     }
 }

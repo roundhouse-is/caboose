@@ -26,7 +26,7 @@ nonisolated enum ContractReading {
                 if let n = number(f.key, f.value) { return .init(f.key, .int(n)) }
                 if texts.contains(f.key), let text = cleaned(f.value, most(f.key, j)) { return .init(f.key, text) }
                 if looked, f.key == "content", case .object(let content) = f.value { return .init(f.key, Self.looked(content)) }
-                if f.key == "why", !service, let why = f.value.text, ComputerWhy(rawValue: why) == nil { return .init(f.key, .string(ComputerWhy.failed.rawValue)) }
+                if f.key == "why", !service, j["at"] == nil, let why = f.value.text, ComputerWhy(rawValue: why) == nil { return .init(f.key, .string(ComputerWhy.failed.rawValue)) }
                 if f.key == "works", let works = f.value.items { return .init(f.key, .array(works.map(known).filter { reads(ComputerWork.self, $0) })) }
                 if let least = least(f.key, j) { let value = known(f.value); return .init(f.key, value == .null || least.fits(value) ? value : least.instead) }
                 return .init(f.key, known(f.value))
@@ -55,6 +55,10 @@ nonisolated enum ContractReading {
         case "answers", "photos", "voice", "aloud", "pictures": nobody
         case "state" where of["answers"] != nil: Least(fits: { reads(ComputerAiState.self, $0) }, instead: .obj(("type", .string("nobody"))))
         case "ended" where of["service"] != nil, "why" where of["service"] != nil: Least(fits: { reads(ComputerEnded.self, $0) }, instead: .string(ComputerEnded.noAnswer.rawValue))
+        case "why" where of["at"] != nil: Least(fits: { reads(ComputerTerminalEnd.self, $0) }, instead: .string(ComputerTerminalEnd.byItself.rawValue))
+        // Without a word for where it stands only its name is shown. Whatever was not searched, it says that something was not.
+        case "runs": Least(fits: { reads(ComputerRuns.self, $0) }, instead: .null)
+        case "notAll": Least(fits: { reads(ComputerNotAll.self, $0) }, instead: .string(ComputerNotAll.place.rawValue))
         default: nil
         }
     }
@@ -79,7 +83,7 @@ nonisolated enum ContractReading {
         case "until", "undoUntil", "at", "started", "changed", "leaves", "from", "to": 253_402_300_799
         case "seconds": 7 * 24 * 60 * 60
         case "place": 99
-        case "bytes", "bytesBefore", "news", "n": (1 << 53) - 1
+        case "bytes", "bytesBefore", "news", "n", "next": (1 << 53) - 1
         default: Int(Int32.max)
         }
         switch j {

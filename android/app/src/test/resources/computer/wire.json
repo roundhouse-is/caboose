@@ -51,9 +51,20 @@
                 "Documents",
                 "House"
               ]
+            },
+            {
+              "bytes": 5000000000,
+              "changed": 1798047720,
+              "file": "x-3",
+              "name": "Holiday film.mkv",
+              "place": [
+                "Home",
+                "Videos"
+              ]
             }
           ],
-          "list": "l-1"
+          "list": "l-1",
+          "notAll": "tooMany"
         },
         "type": "found"
       }
@@ -257,6 +268,142 @@
       "id": "k-11",
       "result": {
         "content": {
+          "command": null,
+          "ended": null,
+          "from": 0,
+          "next": 1204,
+          "on": "thisComputer",
+          "shell": "zsh",
+          "started": 1798047660,
+          "terminal": "t-1"
+        },
+        "type": "terminal"
+      }
+    },
+    {
+      "id": "k-12",
+      "result": {
+        "content": {
+          "folders": [
+            {
+              "folder": null,
+              "path": "/Users/Priya/Documents/Caboose/Phone 1"
+            },
+            {
+              "folder": "f-1",
+              "path": "/Users/Priya/Pictures/Photos 2026"
+            }
+          ],
+          "terminals": [
+            {
+              "command": null,
+              "ended": null,
+              "from": 0,
+              "next": 1204,
+              "on": "thisComputer",
+              "shell": "zsh",
+              "started": 1798047660,
+              "terminal": "t-1"
+            },
+            {
+              "command": "ls -l | sort",
+              "ended": {
+                "at": 1798047720,
+                "code": 0,
+                "signal": null,
+                "why": "byItself"
+              },
+              "from": 0,
+              "next": 1204,
+              "on": "thisComputer",
+              "shell": "zsh",
+              "started": 1798047660,
+              "terminal": "t-2"
+            },
+            {
+              "command": "ls -l | sort",
+              "ended": {
+                "at": 1798047720,
+                "code": null,
+                "signal": 9,
+                "why": "stopped"
+              },
+              "from": 0,
+              "next": 1204,
+              "on": "thisComputer",
+              "shell": "zsh",
+              "started": 1798047660,
+              "terminal": "t-3"
+            },
+            {
+              "command": "ls -l | sort",
+              "ended": {
+                "at": 1798047720,
+                "code": null,
+                "signal": 9,
+                "why": "stoppedThere"
+              },
+              "from": 0,
+              "next": 1204,
+              "on": "thisComputer",
+              "shell": "zsh",
+              "started": 1798047660,
+              "terminal": "t-4"
+            },
+            {
+              "command": "ls -l | sort",
+              "ended": {
+                "at": 1798047720,
+                "code": null,
+                "signal": 9,
+                "why": "paused"
+              },
+              "from": 0,
+              "next": 1204,
+              "on": "thisComputer",
+              "shell": "zsh",
+              "started": 1798047660,
+              "terminal": "t-5"
+            },
+            {
+              "command": "ls -l | sort",
+              "ended": {
+                "at": 1798047720,
+                "code": null,
+                "signal": 9,
+                "why": "idle"
+              },
+              "from": 0,
+              "next": 1204,
+              "on": "thisComputer",
+              "shell": "zsh",
+              "started": 1798047660,
+              "terminal": "t-6"
+            },
+            {
+              "command": "ls -l | sort",
+              "ended": {
+                "at": 1798047720,
+                "code": null,
+                "signal": 9,
+                "why": "foldersChanged"
+              },
+              "from": 0,
+              "next": 1204,
+              "on": "thisComputer",
+              "shell": "zsh",
+              "started": 1798047660,
+              "terminal": "t-7"
+            }
+          ]
+        },
+        "type": "terminals"
+      }
+    },
+    {
+      "id": "k-13",
+      "result": {
+        "content": {
           "seconds": null,
           "until": null,
           "why": "notLetInYet"
@@ -265,7 +412,7 @@
       }
     },
     {
-      "id": "k-12",
+      "id": "k-14",
       "result": {
         "content": {
           "items": [],
@@ -275,7 +422,7 @@
       }
     },
     {
-      "id": "k-13",
+      "id": "k-15",
       "result": {
         "content": {
           "items": [
@@ -293,7 +440,7 @@
       }
     },
     {
-      "id": "k-14",
+      "id": "k-16",
       "result": {
         "content": {
           "count": 212,
@@ -310,7 +457,7 @@
       }
     },
     {
-      "id": "k-15",
+      "id": "k-17",
       "result": {
         "content": {
           "count": 1,
@@ -327,7 +474,7 @@
       }
     },
     {
-      "id": "k-16",
+      "id": "k-18",
       "result": {
         "content": {
           "asked": 48,
@@ -635,6 +782,70 @@
     {
       "call": {
         "content": {
+          "command": "ls -l | sort",
+          "folder": "f-1",
+          "on": "thisComputer",
+          "path": "June",
+          "yes": "person"
+        },
+        "type": "runCommand"
+      },
+      "id": "k-27"
+    },
+    {
+      "call": {
+        "content": {
+          "columns": 48,
+          "folder": null,
+          "on": "thisComputer",
+          "path": null,
+          "rows": 24,
+          "yes": "person"
+        },
+        "type": "openTerminal"
+      },
+      "id": "k-28"
+    },
+    {
+      "call": {
+        "content": {
+          "terminal": "t-2",
+          "text": "ls\r",
+          "yes": "person"
+        },
+        "type": "typeInTerminal"
+      },
+      "id": "k-29"
+    },
+    {
+      "call": {
+        "content": {
+          "columns": 96,
+          "rows": 20,
+          "terminal": "t-2"
+        },
+        "type": "resizeTerminal"
+      },
+      "id": "k-30"
+    },
+    {
+      "call": {
+        "content": {
+          "terminal": "t-2"
+        },
+        "type": "endTerminal"
+      },
+      "id": "k-31"
+    },
+    {
+      "call": {
+        "type": "showTerminals"
+      },
+      "id": "k-32"
+    },
+    {
+      "call": {
+        "content": {
           "contract": {
             "newest": 2,
             "oldest": 1
@@ -646,7 +857,7 @@
         },
         "type": "introduce"
       },
-      "id": "k-27"
+      "id": "k-33"
     },
     {
       "call": {
@@ -662,7 +873,7 @@
         },
         "type": "introduce"
       },
-      "id": "k-28"
+      "id": "k-34"
     },
     {
       "call": {
@@ -674,7 +885,7 @@
         },
         "type": "list"
       },
-      "id": "k-29"
+      "id": "k-35"
     },
     {
       "call": {
@@ -688,7 +899,7 @@
         },
         "type": "find"
       },
-      "id": "k-30"
+      "id": "k-36"
     },
     {
       "call": {
@@ -698,7 +909,7 @@
         },
         "type": "showList"
       },
-      "id": "k-31"
+      "id": "k-37"
     },
     {
       "call": {
@@ -710,7 +921,7 @@
         },
         "type": "allow"
       },
-      "id": "k-32"
+      "id": "k-38"
     },
     {
       "call": {
@@ -722,7 +933,7 @@
         },
         "type": "allow"
       },
-      "id": "k-33"
+      "id": "k-39"
     },
     {
       "call": {
@@ -753,7 +964,20 @@
         },
         "type": "lookInto"
       },
-      "id": "k-34"
+      "id": "k-40"
+    },
+    {
+      "call": {
+        "content": {
+          "command": "ls -l | sort",
+          "folder": "f-1",
+          "on": "smallComputer",
+          "path": "June",
+          "yes": "rule"
+        },
+        "type": "runCommand"
+      },
+      "id": "k-41"
     },
     {
       "call": {
@@ -769,7 +993,7 @@
         },
         "type": "actOnPage"
       },
-      "id": "k-35"
+      "id": "k-42"
     },
     {
       "call": {
@@ -785,7 +1009,7 @@
         },
         "type": "actOnPage"
       },
-      "id": "k-36"
+      "id": "k-43"
     },
     {
       "call": {
@@ -801,7 +1025,7 @@
         },
         "type": "actOnPage"
       },
-      "id": "k-37"
+      "id": "k-44"
     },
     {
       "call": {
@@ -818,7 +1042,7 @@
         },
         "type": "start"
       },
-      "id": "k-38"
+      "id": "k-45"
     },
     {
       "call": {
@@ -834,7 +1058,7 @@
         },
         "type": "start"
       },
-      "id": "k-39"
+      "id": "k-46"
     },
     {
       "call": {
@@ -864,7 +1088,7 @@
         },
         "type": "start"
       },
-      "id": "k-40"
+      "id": "k-47"
     },
     {
       "call": {
@@ -894,7 +1118,7 @@
         },
         "type": "start"
       },
-      "id": "k-41"
+      "id": "k-48"
     },
     {
       "call": {
@@ -924,7 +1148,7 @@
         },
         "type": "start"
       },
-      "id": "k-42"
+      "id": "k-49"
     },
     {
       "call": {
@@ -954,7 +1178,7 @@
         },
         "type": "start"
       },
-      "id": "k-43"
+      "id": "k-50"
     },
     {
       "call": {
@@ -987,7 +1211,7 @@
         },
         "type": "start"
       },
-      "id": "k-44"
+      "id": "k-51"
     },
     {
       "call": {
@@ -1017,7 +1241,7 @@
         },
         "type": "start"
       },
-      "id": "k-45"
+      "id": "k-52"
     },
     {
       "call": {
@@ -1044,7 +1268,7 @@
         },
         "type": "start"
       },
-      "id": "k-46"
+      "id": "k-53"
     },
     {
       "call": {
@@ -1060,7 +1284,7 @@
         },
         "type": "start"
       },
-      "id": "k-47"
+      "id": "k-54"
     },
     {
       "call": {
@@ -1076,7 +1300,7 @@
         },
         "type": "start"
       },
-      "id": "k-48"
+      "id": "k-55"
     },
     {
       "call": {
@@ -1092,7 +1316,7 @@
         },
         "type": "start"
       },
-      "id": "k-49"
+      "id": "k-56"
     },
     {
       "call": {
@@ -1108,7 +1332,7 @@
         },
         "type": "start"
       },
-      "id": "k-50"
+      "id": "k-57"
     }
   ],
   "Fault": [
@@ -1375,6 +1599,11 @@
     {
       "seconds": null,
       "until": null,
+      "why": "terminalOff"
+    },
+    {
+      "seconds": null,
+      "until": null,
       "why": "failed"
     },
     {
@@ -1576,8 +1805,10 @@
         },
         "services": [
           {
+            "addedAtComputer": true,
             "ended": null,
             "name": "Fernwood AI",
+            "runs": "thisComputer",
             "service": "4",
             "signedIn": true,
             "used": true,
@@ -1586,8 +1817,10 @@
             }
           },
           {
+            "addedAtComputer": true,
             "ended": "signInAgain",
             "name": "Fernwood AI",
+            "runs": "homeNetwork",
             "service": "5",
             "signedIn": false,
             "used": false,
@@ -1599,8 +1832,10 @@
             }
           },
           {
+            "addedAtComputer": true,
             "ended": "noCredit",
             "name": "Fernwood AI",
+            "runs": "outside",
             "service": "6",
             "signedIn": false,
             "used": false,
@@ -1612,8 +1847,10 @@
             }
           },
           {
+            "addedAtComputer": null,
             "ended": "noAnswer",
             "name": "Fernwood AI",
+            "runs": null,
             "service": "7",
             "signedIn": true,
             "used": false,
@@ -1622,8 +1859,10 @@
             }
           },
           {
+            "addedAtComputer": true,
             "ended": "keyRefused",
             "name": "Fernwood AI",
+            "runs": "thisComputer",
             "service": "8",
             "signedIn": false,
             "used": false,
@@ -1635,8 +1874,10 @@
             }
           },
           {
+            "addedAtComputer": true,
             "ended": "keyAtTheComputer",
             "name": "Fernwood AI",
+            "runs": "homeNetwork",
             "service": "9",
             "signedIn": false,
             "used": false,
@@ -1647,6 +1888,10 @@
               "type": "everyone"
             }
           }
+        ],
+        "ways": [
+          "direct:192.168.1.2:5186",
+          "iroh://v2?relay=https://relay.example/"
         ],
         "works": [
           {
@@ -4052,8 +4297,10 @@
       },
       "services": [
         {
+          "addedAtComputer": true,
           "ended": null,
           "name": "Fernwood AI",
+          "runs": "thisComputer",
           "service": "4",
           "signedIn": true,
           "used": true,
@@ -4062,8 +4309,10 @@
           }
         },
         {
+          "addedAtComputer": true,
           "ended": "signInAgain",
           "name": "Fernwood AI",
+          "runs": "homeNetwork",
           "service": "5",
           "signedIn": false,
           "used": false,
@@ -4075,8 +4324,10 @@
           }
         },
         {
+          "addedAtComputer": true,
           "ended": "noCredit",
           "name": "Fernwood AI",
+          "runs": "outside",
           "service": "6",
           "signedIn": false,
           "used": false,
@@ -4088,8 +4339,10 @@
           }
         },
         {
+          "addedAtComputer": null,
           "ended": "noAnswer",
           "name": "Fernwood AI",
+          "runs": null,
           "service": "7",
           "signedIn": true,
           "used": false,
@@ -4098,8 +4351,10 @@
           }
         },
         {
+          "addedAtComputer": true,
           "ended": "keyRefused",
           "name": "Fernwood AI",
+          "runs": "thisComputer",
           "service": "8",
           "signedIn": false,
           "used": false,
@@ -4111,8 +4366,10 @@
           }
         },
         {
+          "addedAtComputer": true,
           "ended": "keyAtTheComputer",
           "name": "Fernwood AI",
+          "runs": "homeNetwork",
           "service": "9",
           "signedIn": false,
           "used": false,
@@ -4123,6 +4380,10 @@
             "type": "everyone"
           }
         }
+      ],
+      "ways": [
+        "direct:192.168.1.2:5186",
+        "iroh://v2?relay=https://relay.example/"
       ],
       "works": [
         {
@@ -6151,6 +6412,7 @@
       "others": [],
       "ownFolder": null,
       "services": [],
+      "ways": null,
       "works": [],
       "you": {
         "leaves": 1798652520,
@@ -6206,6 +6468,7 @@
         "things": 3
       },
       "services": [],
+      "ways": null,
       "works": [],
       "you": {
         "leaves": null,
@@ -6261,6 +6524,7 @@
       "others": [],
       "ownFolder": null,
       "services": [],
+      "ways": null,
       "works": [],
       "you": {
         "leaves": 1798652520,
@@ -6318,6 +6582,7 @@
         "things": 3
       },
       "services": [],
+      "ways": null,
       "works": [],
       "you": {
         "leaves": null,
@@ -6374,6 +6639,7 @@
       "others": [],
       "ownFolder": null,
       "services": [],
+      "ways": null,
       "works": [],
       "you": {
         "leaves": 1798652520,
@@ -6431,6 +6697,7 @@
         "things": 3
       },
       "services": [],
+      "ways": null,
       "works": [],
       "you": {
         "leaves": null,
@@ -6489,6 +6756,7 @@
       "others": [],
       "ownFolder": null,
       "services": [],
+      "ways": null,
       "works": [],
       "you": {
         "leaves": 1798652520,
@@ -6498,6 +6766,44 @@
         "name": null,
         "paused": true
       }
+    }
+  ],
+  "TerminalPiece": [
+    {
+      "content": {
+        "from": 0,
+        "next": 9,
+        "stream": "output",
+        "text": "Lake.jpg\n"
+      },
+      "type": "output"
+    },
+    {
+      "content": {
+        "from": 9,
+        "next": 13,
+        "stream": "errors",
+        "text": "ü�\n"
+      },
+      "type": "output"
+    },
+    {
+      "content": {
+        "from": 700,
+        "next": 703,
+        "stream": "output",
+        "text": "ok\n"
+      },
+      "type": "output"
+    },
+    {
+      "content": {
+        "at": 1798047720,
+        "code": 0,
+        "signal": null,
+        "why": "byItself"
+      },
+      "type": "ended"
     }
   ]
 }

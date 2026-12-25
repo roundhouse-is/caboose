@@ -23,7 +23,7 @@ class ContractTest {
 
     private val types: Map<String, KSerializer<*>> = mapOf(
         "Answered" to serializer<ComputerAnswered>(), "Called" to serializer<ComputerCalled>(), "Fault" to serializer<ComputerFault>(),
-        "Hello" to serializer<ComputerHello>(), "Live" to serializer<ComputerLive>(), "Numbered" to serializer<ComputerNumbered>(), "State" to serializer<ComputerState>(),
+        "Hello" to serializer<ComputerHello>(), "Live" to serializer<ComputerLive>(), "Numbered" to serializer<ComputerNumbered>(), "State" to serializer<ComputerState>(), "TerminalPiece" to serializer<ComputerTerminalPiece>(),
     )
 
     /** A missing field means the same as null. */
@@ -44,7 +44,7 @@ class ContractTest {
     @Test fun everyExampleIsReadAndWrittenWithTheSameMeaning() {
         val all = vector("wire").jsonObject
         assertEquals(types.keys, all.keys)
-        assertTrue(all.values.sumOf { it.jsonArray.size } >= 121)
+        assertTrue(all.values.sumOf { it.jsonArray.size } >= 172)
         for ((name, list) in all) list.jsonArray.forEachIndexed { i, e -> assertEquals("$name $i", meaning(e), meaning(written(types.getValue(name), e))) }
     }
 
@@ -61,7 +61,7 @@ class ContractTest {
             assertEquals("$c", c["clean"]!!.jsonPrimitive.content, ComputerText.clean(c["given"]!!.jsonPrimitive.content, most))
         }
         fun <T> read(type: KSerializer<T>, e: JsonElement) = json.parseToJsonElement(json.encodeToString(type, ContractReading.read(type, e.toString())!!))
-        for (c in doc["messages"]!!.jsonArray.map { it.jsonObject }.also { assertEquals(8, it.size) })
+        for (c in doc["messages"]!!.jsonArray.map { it.jsonObject }.also { assertEquals(11, it.size) })
             assertEquals("$c", meaning(c["want"]!!), meaning(read(types.getValue(c["type"]!!.jsonPrimitive.content), c["given"]!!)))
         // What the computer says in earnest stays as it is.
         for ((name, list) in vector("wire").jsonObject) if (name != "Called") list.jsonArray.forEachIndexed { i, e ->
@@ -85,6 +85,14 @@ class ContractTest {
         assertThrows(SerializationException::class.java) { json.decodeFromString<ComputerFault>("""{"why":"later"}""") }
         // The whole answer is lost with it, also its id.
         assertThrows(SerializationException::class.java) { json.decodeFromString<ComputerAnswered>("""{"id":"k-1","result":{"type":"fault","content":{"why":"later"}}}""") }
+    }
+
+    /** So no call is overlooked that has to be asked about first. */
+    @Test fun ofEachCallItIsSaidWhetherItChangesSomething() {
+        val doc = vector("changes").jsonObject; fun words(key: String) = doc[key]!!.jsonArray.map { it.jsonPrimitive.content }
+        @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+        val calls = serializer<ComputerCall>().descriptor.getElementDescriptor(1).let { d -> List(d.elementsCount) { d.getElementName(it) } }
+        assertEquals(calls.sorted(), (words("changes") + words("changesNothing")).sorted())
     }
 
     /** Counts up to 2^53 - 1, as in JavaScript, so a size over 4 GB must come back whole. */

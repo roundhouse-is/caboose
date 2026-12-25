@@ -202,6 +202,6 @@ nonisolated struct ComputerBook: Sendable {
 nonisolated extension ComputerState {
     func with(works: [ComputerWork]? = nil, folders: [ComputerFolder]? = nil) -> ComputerState {
         let works = works ?? self.works, folders = folders ?? self.folders
-        return .init(news: news, computer: computer, you: you, others: others, ai: ai, can: can, services: services, folders: folders, ownFolder: ownFolder, works: works, asks: asks)
+        return .init(news: news, computer: computer, you: you, others: others, ai: ai, can: can, services: services, folders: folders, ownFolder: ownFolder, works: works, asks: asks, ways: ways)
     }
 }

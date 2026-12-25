@@ -1,0 +1,38 @@
+{
+  "changes": [
+    "actOnPage",
+    "allow",
+    "deleteOwn",
+    "emptyOwnFolder",
+    "openTerminal",
+    "removeFolder",
+    "runCommand",
+    "start",
+    "typeInTerminal",
+    "undo"
+  ],
+  "changesNothing": [
+    "addFolder",
+    "answer",
+    "closeWebsite",
+    "disconnect",
+    "endTerminal",
+    "find",
+    "followLink",
+    "goBack",
+    "introduce",
+    "list",
+    "lookAtPage",
+    "lookInto",
+    "open",
+    "openWebsite",
+    "pauseForMe",
+    "resizeTerminal",
+    "seen",
+    "showList",
+    "showTerminals",
+    "stop",
+    "take",
+    "useService"
+  ]
+}

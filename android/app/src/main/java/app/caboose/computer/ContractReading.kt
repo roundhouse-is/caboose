@@ -40,7 +40,7 @@ object ContractReading {
             else if (key in TEXTS && value is JsonPrimitive && value.isString) JsonPrimitive(ComputerText.clean(value.content, most(key, e)))
             else if (key in TEXTS && value is JsonArray) JsonArray(value.map { if (it is JsonPrimitive && it.isString) JsonPrimitive(ComputerText.clean(it.content, ComputerText.FILE)) else known(it) })
             else if (key == "content" && value is JsonObject && e.type() == "looked") looked(value)
-            else if (key == "why" && "service" !in e && value is JsonPrimitive && value.isString && value.content !in whys) JsonPrimitive(ComputerWhy.Failed.string)
+            else if (key == "why" && "service" !in e && "at" !in e && value is JsonPrimitive && value.isString && value.content !in whys) JsonPrimitive(ComputerWhy.Failed.string)
             else if (key == "works" && value is JsonArray) JsonArray(value.map(::known).filter { reads(serializer<ComputerWork>(), it) })
             else least(key, e)?.let { l -> known(value).takeIf { it is JsonNull || reads(l.type, it) } ?: l.instead } ?: known(value)
         })
@@ -57,12 +57,15 @@ object ContractReading {
     private val nobody = Least(serializer<ComputerDoer>(), ComputerDoer.Nobody); private val noAnswer = Least(serializer<ComputerEnded>(), ComputerEnded.NoAnswer)
     private val leasts = mapOf("system" to Least(serializer(), ComputerSystem.Linux), "may" to Least(serializer<ComputerMay>(), ComputerMay.OnlyAi),
         "whose" to Least(serializer<ComputerWhose>(), ComputerWhose.Everyone(ComputerWhoseEveryoneInner())), "about" to Least(serializer(), NOT_KNOWN),
-        "answers" to nobody, "photos" to nobody, "voice" to nobody, "aloud" to nobody, "pictures" to nobody)
+        "answers" to nobody, "photos" to nobody, "voice" to nobody, "aloud" to nobody, "pictures" to nobody,
+        // Without a word for where it stands only its name is shown. Whatever was not searched, it says that something was not.
+        "runs" to Least(serializer<ComputerRuns?>(), null), "notAll" to Least(serializer(), ComputerNotAll.Place))
+    private val end = Least(serializer(), ComputerTerminalEnd.ByItself)
     private val aiState = Least(serializer<ComputerAiState>(), ComputerAiState.Nobody)
     /** Some of these names have another meaning elsewhere, so it counts what stands beside them. No page shows why a service ended. */
     private fun least(key: String, of: JsonObject): Least<*>? = when (key) {
         "state" -> aiState.takeIf { "answers" in of }
-        "ended", "why" -> noAnswer.takeIf { "service" in of }
+        "ended", "why" -> noAnswer.takeIf { "service" in of } ?: end.takeIf { key == "why" && "at" in of }
         else -> leasts[key]
     }
 
@@ -75,7 +78,7 @@ object ContractReading {
         if (key in setOf("thing", "by") || key == "name" && listOf("path", "sha256", "file").none { it in of }) ComputerText.NAME else ComputerText.FILE
 
     private val times = setOf("until", "undoUntil", "at", "started", "changed", "leaves", "from", "to")
-    private val large = setOf("bytes", "bytesBefore", "news", "n")
+    private val large = setOf("bytes", "bytesBefore", "news", "n", "next")
     private fun number(key: String, value: JsonPrimitive): JsonPrimitive {
         val most = when (key) {
             // The last second of the year 9999, seven days, and a place in a queue that nobody waits for.
