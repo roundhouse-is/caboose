@@ -139,6 +139,11 @@ object MapLinks {
 
     /** Google Maps: the route first, not yet the navigation. */
     fun directions(to: String, by: String) = "https://www.google.com/maps/dir/?api=1&destination=${enc(to)}" + mode(by)?.let { "&travelmode=${it.first}" }.orEmpty()
+    /** Google Maps with a stop at each of [places], the last of them as the end. A blank [from] is where the person is, and without [by] the app picks the way. */
+    fun route(places: List<String>, from: String, by: String) = "https://www.google.com/maps/dir/?api=1" + (if (from.isEmpty()) "" else "&origin=${enc(from)}") + "&destination=${enc(places.last())}" +
+        (if (places.size < 2) "" else "&waypoints=" + places.dropLast(1).joinToString("%7C", transform = ::enc)) + mode(by)?.let { "&travelmode=${it.first}" }.orEmpty()
+    /** How many places a [route] takes before its end: nine in the app, and three in a browser on a phone. */
+    fun most(app: Boolean) = if (app) 9 else 3
     /** Other maps apps know this one, without public transport. */
     fun navigation(to: String, by: String) = "google.navigation:q=${enc(to)}" + mode(by)?.second?.takeIf { it.isNotEmpty() }?.let { "&mode=$it" }.orEmpty()
     fun geo(q: String) = "geo:0,0?q=${enc(q)}"

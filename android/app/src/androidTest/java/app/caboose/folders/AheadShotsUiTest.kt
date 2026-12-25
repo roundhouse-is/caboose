@@ -137,7 +137,7 @@ class AheadShotsUiTest {
         runBlocking { stay(); health(); val f = dao.keptOnce().single { it.kind == Folder.HEALTH }.id; dao.updateEntries(dao.entriesOnce(f).map { it.copy(place = """{"at":"Praxis Linde","address":"7 Elm Street, Selvhaven","lat":54.325,"lon":10.16}""") }) }
         look("leave-health", at(day, "08:20"), "Leave by 08:50", "Unlock to see more")
     }
-    private fun known(vararg l: Pair<String, Pair<Double, Double>>) { val m = l.toMap(); LeaveDesk.lookup = { _, a -> m[a]?.let { app.caboose.place.Spot(it.first, it.second) } } }
+    private fun known(vararg l: Pair<String, Pair<Double, Double>>) { val m = l.toMap(); LeaveDesk.lookup = { _, a -> m[a]?.let { app.caboose.place.Located(app.caboose.place.Spot(it.first, it.second)) } } }
     private suspend fun stay() {
         val ms = System.currentTimeMillis() - 864_000_000L; val f = dao.insert(Folder(name = "The night before", state = Folder.KEPT, createdAt = ms, checkedAt = ms, seenAt = ms, kind = Folder.TRIP))
         val m = dao.insertMail(FolderMail(folderId = f, account = "1", box = "all", uid = 7, messageId = "<m7@trip.example>", sender = "desk@brygga.example", senderName = "Hotel Brygga", subject = "Your room", at = ms, text = "Your room.", place = FolderMail.IN, readAt = ms))

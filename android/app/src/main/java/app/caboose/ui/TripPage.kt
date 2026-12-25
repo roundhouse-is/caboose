@@ -47,6 +47,11 @@ class TripActs(
     val file: (FolderFile) -> Unit,
     val addOnDay: ((LocalDate) -> Unit)? = null,
     val openChat: ((Long) -> Unit)? = null,
+    /** Changes planned stops, by the id of the entry, and says what was done, with Undo. Null where nothing can be changed. */
+    val plan: ((String, Map<Long, StopMark>) -> Unit)? = null,
+    /** The same for a planned stop with another name, address, day or time. */
+    val change: ((String, FolderEntry) -> Unit)? = null,
+    val takeOut: ((FolderEntry) -> Unit)? = null,
     val close: () -> Unit,
 )
 
@@ -166,25 +171,27 @@ internal fun TripTop(t: FolderTrip, now: Instant, files: List<FolderFile>, acts:
 
 /** Each day of the journey. Those that are over are out of the way. */
 @Composable
-internal fun TripDays(t: FolderTrip, now: Instant, files: List<FolderFile>, acts: TripActs, mark: (Long) -> Modifier = { Modifier }) {
-    var adding by remember { mutableStateOf<List<Stop>?>(null) }; val calendar = acts.open && tripCalendarOn()
-    val from = t.current(now).let { if (it >= t.days.size) 0 else it }; var all by rememberSaveable { mutableStateOf(false) }
+internal fun TripDays(t: FolderTrip?, now: Instant, files: List<FolderFile>, acts: TripActs, planned: DayStops = DayStops(), mark: (Long) -> Modifier = { Modifier }) {
+    var adding by remember { mutableStateOf<List<Stop>?>(null) }; val calendar = acts.open && t != null && tripCalendarOn()
+    val days = remember(t, planned) { val l = t?.days.orEmpty(); l + (planned.days - l.map { it.day }.toSet()).map { TripDay(it, emptyList()) } }.sortedBy { it.day }
+    val today = now.atZone(ZoneId.systemDefault()).toLocalDate(); val current = t?.let { it.days.getOrNull(it.current(now)) }?.day
+    val from = days.indexOfFirst { d -> current != null && d.day >= current || d.day >= today && d.day in planned.days }.coerceAtLeast(0); var all by rememberSaveable { mutableStateOf(false) }
     if (from > 0 && !all) OutlineButton(if (from == 1) "Show the day before" else "Show the $from days before") { all = true }
     val shownSources = HashSet<Long>()
-    t.days.drop(if (all) 0 else from).forEach { d ->
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            TripDayHead(d.day, acts)
-            Panel { d.rows.forEachIndexed { i, r -> if (i > 0) Rule(); Box(mark(r.stop.entry.id)) { StopRow(t, r, files, acts, if (calendar && !r.stop.leg.cancelled && !r.ends) ({ adding = listOf(r.stop) }) else null, showFrom = shownSources.add(sourceKey(r.stop))) } } }
-        }
+    days.drop(if (all) 0 else from).forEach { d ->
+        TripDayPart(planned.day(d.day, d.rows), now, acts, planned) { r -> Box(mark(r.stop.entry.id)) { StopRow(t!!, r, files, acts, if (calendar && !r.stop.leg.cancelled && !r.ends) ({ adding = listOf(r.stop) }) else null, showFrom = shownSources.add(sourceKey(r.stop))) } }
     }
-    if (calendar && !t.over(now)) OutlineButton(if (bigText()) "Add to calendar" else "Add the trip to your calendar") { adding = t.days.flatMap { it.rows }.filter { !it.ends }.map { it.stop } }
+    if (calendar && t != null && !t.over(now)) OutlineButton(if (bigText()) "Add to calendar" else "Add the trip to your calendar") { adding = t.days.flatMap { it.rows }.filter { !it.ends }.map { it.stop } }
     adding?.let { l -> TripCalendar(l) { adding = null } }
 }
 
 /** A day and its Add: beside it at normal text, and under it at the largest so the day stays on one line. */
 @Composable
-private fun TripDayHead(day: LocalDate, acts: TripActs) {
-    val words: @Composable () -> Unit = { Text(FolderTrip.on(day), style = T.bold.copy(fontSize = 18.sp, lineHeight = 24.sp), color = C.text, modifier = Modifier.semantics { heading() }) }
+internal fun TripDayHead(day: LocalDate, acts: TripActs, sunset: String = "") {
+    val words: @Composable () -> Unit = { Column {
+        Text(FolderTrip.on(day), style = T.bold.copy(fontSize = 18.sp, lineHeight = 24.sp), color = C.text, modifier = Modifier.semantics { heading() })
+        if (sunset.isNotEmpty()) Text("Sunset $sunset", style = T.small, color = C.text2)
+    } }
     if (bigText()) Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         words()
         if (acts.open && acts.addOnDay != null) TextAction("Add", C.accentText, "Add to ${FolderTrip.on(day)}") { acts.addOnDay.invoke(day) }
@@ -235,8 +242,8 @@ internal fun TripGaps(plan: TripPlan, phase: TripPhase, today: LocalDate, open: 
  * none; the rest waits behind one button.
  */
 @Composable
-internal fun TripPlanDays(plan: TripPlan, phase: TripPhase, today: LocalDate, t: FolderTrip, now: Instant, files: List<FolderFile>, acts: TripActs, mark: (Long) -> Modifier = { Modifier }) {
-    var adding by remember { mutableStateOf<List<Stop>?>(null) }; val calendar = acts.open && tripCalendarOn()
+internal fun TripPlanDays(plan: TripPlan, phase: TripPhase, today: LocalDate, t: FolderTrip?, now: Instant, files: List<FolderFile>, acts: TripActs, planned: DayStops = DayStops(), mark: (Long) -> Modifier = { Modifier }) {
+    var adding by remember { mutableStateOf<List<Stop>?>(null) }; val calendar = acts.open && t != null && tripCalendarOn()
     var all by rememberSaveable { mutableStateOf(false) }
     val flat = plan.sections.flatMap { s -> s.days.map { s to it } }
     val shown = if (all) flat else when (phase.name) { TripPhase.BEFORE -> flat.take(2); TripPhase.DURING -> flat.filter { it.second.day == today }; TripPhase.AFTER -> emptyList(); else -> flat }
@@ -246,21 +253,22 @@ internal fun TripPlanDays(plan: TripPlan, phase: TripPhase, today: LocalDate, t:
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(s.title, style = T.bold.copy(fontSize = 20.sp, lineHeight = 26.sp), color = C.text, modifier = Modifier.padding(top = 4.dp).semantics { heading() })
         mine.forEach { (_, d) ->
-            val day = t.days.firstOrNull { it.day == d.day }
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                TripDayHead(d.day, acts)
-                if (day == null) Panel { Text("Nothing planned", style = T.body, color = C.text, modifier = Modifier.padding(14.dp)) }
-                else Panel {
-                    // The way of a hop day is its first row under the stop that it leads to.
-                    val rows = day.rows.sortedByDescending { it.stop.entry.id == d.hop }
-                    rows.forEachIndexed { i, r -> if (i > 0) Rule(); Box(mark(r.stop.entry.id)) { StopRow(t, r, files, acts, if (calendar && !r.stop.leg.cancelled && !r.ends) ({ adding = listOf(r.stop) }) else null, showFrom = shownSources.add(sourceKey(r.stop))) } }
-                }
+            val rows = t?.days?.firstOrNull { it.day == d.day }?.rows.orEmpty()
+            // The way of a hop day is its first row under the stop that it leads to, but a planned day is in the order of its times.
+            TripDayPart(planned.day(d.day, if (d.day in planned.days) rows else rows.sortedByDescending { it.stop.entry.id == d.hop }), now, acts, planned) { r ->
+                Box(mark(r.stop.entry.id)) { StopRow(t!!, r, files, acts, if (calendar && !r.stop.leg.cancelled && !r.ends) ({ adding = listOf(r.stop) }) else null, showFrom = shownSources.add(sourceKey(r.stop))) }
             }
         }
         }
     }
     if (flat.size > shown.size) OutlineButton(if (phase.name == TripPhase.AFTER) "Show the days" else "Show the other ${flat.size - shown.size} days") { all = true }
-    if (calendar && phase.name != TripPhase.AFTER) OutlineButton(if (bigText()) "Add to calendar" else "Add the trip to your calendar") { adding = t.days.flatMap { it.rows }.filter { !it.ends }.map { it.stop } }
+    // The person can have planned a day that the trip does not have any more. It must not be lost.
+    val loose = (planned.days - flat.map { it.second.day }.toSet()).sorted()
+    if (loose.isNotEmpty()) Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text("Outside the days of the trip", style = T.bold.copy(fontSize = 20.sp, lineHeight = 26.sp), color = C.text, modifier = Modifier.padding(top = 4.dp).semantics { heading() })
+        loose.forEach { d -> TripDayPart(planned.day(d, emptyList()), now, acts, planned) {} }
+    }
+    if (calendar && t != null && phase.name != TripPhase.AFTER) OutlineButton(if (bigText()) "Add to calendar" else "Add the trip to your calendar") { adding = t.days.flatMap { it.rows }.filter { !it.ends }.map { it.stop } }
     adding?.let { l -> TripCalendar(l) { adding = null } }
 }
 

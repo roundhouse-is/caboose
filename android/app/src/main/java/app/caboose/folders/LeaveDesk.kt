@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.ConnectivityManager
 import app.caboose.calendar.MomentCard
 import app.caboose.data.AppLock
+import app.caboose.place.Located
 import app.caboose.place.LocationAccess
 import app.caboose.place.PlaceText
 import app.caboose.place.Position
@@ -45,7 +46,7 @@ object LeaveDesk {
     private val asked = java.util.concurrent.ConcurrentHashMap<String, Point>()
     /** Null: nobody is asked, and the estimate stands. */
     internal var service: (Context) -> Transitous? = { app.caboose.agent.TripBuild.travel(it).takeIf(String::isNotEmpty)?.let(::Transitous) }
-    internal var lookup: suspend (Context, String) -> Point? = Position::coords
+    internal var lookup: suspend (Context, String) -> Located? = Position::located
     /** Counts the answers, for a page that shows one. */
     val news = MutableStateFlow(0)
     /** One request at a time. */
@@ -54,11 +55,14 @@ object LeaveDesk {
 
     private fun kv(ctx: Context) = ctx.getSharedPreferences("leave", Context.MODE_PRIVATE)
     private fun books(ctx: Context) = ctx.getSharedPreferences("leave_asked", Context.MODE_PRIVATE)
-    /** Where an address is, or that the phone's lookup did not know it at [at]. */
-    @Serializable private data class Found(val at: Long, val lat: Double? = null, val lon: Double? = null)
+    /** Where an address is, or that the phone's lookup did not know it at [at]. [zone] is null when it was looked up by a version that did not ask for it, and blank when no zone is sure. */
+    @Serializable private data class Found(val at: Long, val lat: Double? = null, val lon: Double? = null, val zone: String? = null)
     private inline fun <reified T> read(ctx: Context, k: String): Map<String, T> = kv(ctx).getString(k, null)?.let { runCatching { json.decodeFromString<Map<String, T>>(it) }.getOrNull() }.orEmpty()
 
-    internal fun known(ctx: Context): Leave.Known = Leave.Known(read<Found>(ctx, SPOTS).mapNotNull { (k, f) -> if (f.lat != null && f.lon != null) k to Point(f.lat, f.lon) else null }.toMap(), read(ctx, KEPT), Leave.By.entries.firstOrNull { it.name == kv(ctx).getString(LAST, null) }, here, asked.toMap())
+    internal fun known(ctx: Context): Leave.Known {
+        val found = read<Found>(ctx, SPOTS)
+        return Leave.Known(found.mapNotNull { (k, f) -> if (f.lat != null && f.lon != null) k to Point(f.lat, f.lon) else null }.toMap(), read(ctx, KEPT), Leave.By.entries.firstOrNull { it.name == kv(ctx).getString(LAST, null) }, here, asked.toMap(), found.mapValues { it.value.zone.orEmpty() })
+    }
     private fun keep(ctx: Context, id: String, now: Instant, until: Instant, change: (Leave.Kept) -> Leave.Kept) = synchronized(file) {
         val all = read<Leave.Kept>(ctx, KEPT).filterValues { it.until > now.toEpochMilli() }
         kv(ctx).edit().putString(KEPT, json.encodeToString(all + (id to change(all[id] ?: Leave.Kept(until.plus(Duration.ofDays(3)).toEpochMilli()))))).commit()
@@ -75,14 +79,26 @@ object LeaveDesk {
     }
 
     private suspend fun places(ctx: Context, all: List<Ahead.One>, now: Instant) {
-        val had = read<Found>(ctx, SPOTS).filterValues { it.lat != null || now.toEpochMilli() - it.at in 0..HOUR.toMillis() }
         val near = all.map { it.card }.filter { c -> c.legType == Leg.STAY && c.at < now.plus(Leave.NEAR) && c.at > now.minus(Duration.ofDays(60)) || c.at > now.minus(Duration.ofHours(12)) && c.at <= now.plus(Leave.NEAR) }.sortedByDescending { it.at }
-        val new = near.flatMap { c -> listOfNotNull(c.address.takeIf { c.lat == 0.0 && c.lon == 0.0 }, c.arrives?.let { a -> a.address.takeIf { a.lat == 0.0 && a.lon == 0.0 } }) }.filter { it.isNotBlank() && it !in had }.distinct().take(LOOKUPS)
-        if (new.isEmpty()) return
+        look(ctx, near.flatMap { c -> listOfNotNull(c.address.takeIf { c.lat == 0.0 && c.lon == 0.0 }, c.arrives?.let { a -> a.address.takeIf { a.lat == 0.0 && a.lon == 0.0 } }) }, now)
+    }
+
+    /** Looks up on the phone those of [addresses] that it does not know, a few at a time, and gives what is known after each time. [tried] holds those that were asked while the page is open: none is asked twice, also when more are looked up than are kept. */
+    internal suspend fun locate(ctx: Context, addresses: List<String>, tried: MutableSet<String>, found: (Leave.Known) -> Unit) {
+        found(known(ctx))
+        while (true) { tried += look(ctx, addresses.filter { it !in tried }, Instant.now(), zones = true).ifEmpty { return }; found(known(ctx)) }
+    }
+
+    /** Looks up the first of [addresses] that are not known yet, with [zones] also those without an answer about their zone. Gives the ones it asked for. */
+    private suspend fun look(ctx: Context, addresses: List<String>, now: Instant, zones: Boolean = false): Set<String> {
+        val all = read<Found>(ctx, SPOTS); val had = all.filterValues { if (it.lat != null) !zones || it.zone != null else now.toEpochMilli() - it.at in 0..HOUR.toMillis() }
+        val new = addresses.filter { it.isNotBlank() && it !in had }.distinct().take(LOOKUPS)
+        if (new.isEmpty()) return emptySet()
         val got = HashMap<String, Found>()
-        withTimeoutOrNull(LOOKUPS_MS) { for (a in new) { val p = try { lookup(ctx, a) } catch (e: CancellationException) { throw e } catch (_: Exception) { null }; got[a] = Found(now.toEpochMilli(), p?.lat, p?.lon) } }
-        if (got.isEmpty()) return
+        withTimeoutOrNull(LOOKUPS_MS) { for (a in new) { val p = try { lookup(ctx, a) } catch (e: CancellationException) { throw e } catch (_: Exception) { null }; got[a] = p?.let { Found(now.toEpochMilli(), it.spot.lat, it.spot.lon, it.zone) } ?: all[a]?.takeIf { it.lat != null } ?: Found(now.toEpochMilli()) } }
+        if (got.isEmpty()) return emptySet()
         synchronized(file) { kv(ctx).edit().putString(SPOTS, json.encodeToString((read<Found>(ctx, SPOTS) + got).entries.sortedByDescending { it.value.at }.take(60).associate { it.toPair() })).commit() }
+        return got.keys
     }
 
     /** What the page of a folder says of its [card]: the plan, worked out over all folders. Null where nothing true can be said. */

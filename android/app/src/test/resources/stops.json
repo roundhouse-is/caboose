@@ -1,0 +1,631 @@
+{
+ "about": "Shared cases of the planned stops on a day of a trip, read by TripStopsTest on Android and TripStopsTests on the iPhone. Every place and booking is invented. days: TripStops.day from the bookings and the stops of a folder, the points of the addresses and zones, the time zones that their lookup gave ('' where it gave none), the town of the day and the way that the person chose last, to its lines, each with the way before it, '(past)' after what is over at now; the sunset or ''; the words of Earlier and Later for each stop, '' where there is no step; and what goes to the maps app when it takes most places between the start and the end. changes: TripStops.changed for a stop with these words, value and plan that stands at that second of its day, to its words, value and plan, and what the page says of it, '' where nothing changed. links: the address of a route in the maps app of each phone. stored: a backup with one trip whose table is booked and whose lighthouse and old mill are planned, with the words that StopMark writes for both, and what a version that knows no planned stop shows of it. sunsets: TripStops.sunset at a point on the clocks of a zone, '' where the sun does not set or the zone cannot be the one of the place. The times are those of the ephemeris in PyEphem, for the centre of the sun 50 minutes of arc below the horizon.",
+ "days": [
+  {
+   "name": "a day with a rental car",
+   "day": "2027-04-13",
+   "now": "2027-04-10T09:00",
+   "phone": "Europe/Berlin",
+   "town": "Kornmark",
+   "last": "",
+   "most": 3,
+   "bookings": [
+    {"id": 1, "kind": "plan", "words": "Pension Lind", "value": "2027-04-12", "source": "added", "fix": "mine", "at": 1, "plan": {"type": "stay", "name": "Pension Lind", "end": "2027-04-13T10:30", "from": {"name": "Pension Lind", "address": "1 Quay Street, Olsund", "zone": "Europe/Oslo"}}},
+    {"id": 2, "kind": "plan", "words": "Hotel Brygga", "value": "2027-04-13T15:00", "source": "added", "fix": "mine", "at": 2, "plan": {"type": "stay", "name": "Hotel Brygga", "end": "2027-04-15T11:00", "from": {"name": "Hotel Brygga", "address": "2 Quay Street, Kornmark", "zone": "Europe/Oslo"}}},
+    {"id": 3, "kind": "plan", "words": "Fjordbil", "value": "2027-04-12T09:00", "source": "added", "fix": "mine", "at": 3, "plan": {"type": "car", "name": "Fjordbil", "from": {"address": "Desk 4, Olsund", "zone": "Europe/Oslo"}, "end": "2027-04-15T18:00"}},
+    {"id": 4, "kind": "plan", "words": "Tangmoor", "value": "2027-04-13T19:00", "source": "added", "fix": "mine", "at": 4, "plan": {"type": "table", "name": "Tangmoor", "from": {"address": "8 Mill Lane, Kornmark", "zone": "Europe/Oslo"}}}
+   ],
+   "stops": [
+    {"id": 10, "kind": "number", "label": "address", "words": "Tarn Lighthouse", "value": "9 Cliff Road, Tarn", "source": "added", "fix": "mine", "at": 10, "plan": {"on": "2027-04-13", "about": "11:10"}},
+    {"id": 11, "kind": "number", "label": "address", "words": "Harbour kitchen", "value": "3 Harbour Road, Olsund", "source": "added", "fix": "mine", "at": 11, "plan": {"on": "2027-04-13", "about": "13:00"}}
+   ],
+   "spots": {"1 Quay Street, Olsund": [62.47, 6.15], "2 Quay Street, Kornmark": [62.74, 7.16], "9 Cliff Road, Tarn": [62.56, 6.0], "3 Harbour Road, Olsund": [62.472, 6.17], "8 Mill Lane, Kornmark": [62.742, 7.17], "Glass Museum, Kornmark": [62.738, 7.15], "Kornmark": [62.74, 7.16], "5 Pass Road, Midfell": [62.6, 6.7], "Desk 4, Olsund": [62.474, 6.18]},
+   "lines": [
+    "10:30 the check-out",
+    "  About 40 min by car",
+    "about 11:10 Tarn Lighthouse",
+    "  About 45 min by car",
+    "about 13:00 Harbour kitchen",
+    "  About 2 h 5 min by car",
+    "15:00 Hotel Brygga",
+    "  About 5 min by car",
+    "19:00 Table at Tangmoor"
+   ],
+   "sunset": "20:53",
+   "steps": {"10": ["About 10:40", "About 11:40"], "11": ["About 12:30", "About 13:30"]},
+   "routes": ["1 driving: 9 Cliff Road, Tarn > 3 Harbour Road, Olsund > 2 Quay Street, Kornmark > 8 Mill Lane, Kornmark"]
+  },
+  {
+   "name": "no planned stop: no ways and no route",
+   "day": "2027-04-13",
+   "now": "2027-04-10T09:00",
+   "phone": "Europe/Berlin",
+   "town": "Kornmark",
+   "last": "",
+   "most": 3,
+   "bookings": [
+    {"id": 1, "kind": "plan", "words": "Pension Lind", "value": "2027-04-12", "source": "added", "fix": "mine", "at": 1, "plan": {"type": "stay", "name": "Pension Lind", "end": "2027-04-13T10:30", "from": {"name": "Pension Lind", "address": "1 Quay Street, Olsund", "zone": "Europe/Oslo"}}},
+    {"id": 2, "kind": "plan", "words": "Hotel Brygga", "value": "2027-04-13T15:00", "source": "added", "fix": "mine", "at": 2, "plan": {"type": "stay", "name": "Hotel Brygga", "end": "2027-04-15T11:00", "from": {"name": "Hotel Brygga", "address": "2 Quay Street, Kornmark", "zone": "Europe/Oslo"}}},
+    {"id": 3, "kind": "plan", "words": "Fjordbil", "value": "2027-04-12T09:00", "source": "added", "fix": "mine", "at": 3, "plan": {"type": "car", "name": "Fjordbil", "from": {"address": "Desk 4, Olsund", "zone": "Europe/Oslo"}, "end": "2027-04-15T18:00"}},
+    {"id": 4, "kind": "plan", "words": "Tangmoor", "value": "2027-04-13T19:00", "source": "added", "fix": "mine", "at": 4, "plan": {"type": "table", "name": "Tangmoor", "from": {"address": "8 Mill Lane, Kornmark", "zone": "Europe/Oslo"}}}
+   ],
+   "stops": [
+    {"id": 10, "kind": "number", "label": "address", "words": "Tarn Lighthouse", "value": "9 Cliff Road, Tarn", "source": "added", "fix": "mine", "at": 10, "plan": {"on": "2027-04-14", "about": "11:10"}}
+   ],
+   "spots": {"1 Quay Street, Olsund": [62.47, 6.15], "2 Quay Street, Kornmark": [62.74, 7.16], "9 Cliff Road, Tarn": [62.56, 6.0], "3 Harbour Road, Olsund": [62.472, 6.17], "8 Mill Lane, Kornmark": [62.742, 7.17], "Glass Museum, Kornmark": [62.738, 7.15], "Kornmark": [62.74, 7.16], "5 Pass Road, Midfell": [62.6, 6.7], "Desk 4, Olsund": [62.474, 6.18]},
+   "lines": [
+    "10:30 the check-out",
+    "15:00 Hotel Brygga",
+    "19:00 Table at Tangmoor"
+   ],
+   "sunset": "20:53",
+   "steps": {},
+   "routes": []
+  },
+  {
+   "name": "one without a time goes where it makes the way shortest",
+   "day": "2027-04-13",
+   "now": "2027-04-10T09:00",
+   "phone": "Europe/Berlin",
+   "town": "Kornmark",
+   "last": "",
+   "most": 3,
+   "bookings": [
+    {"id": 1, "kind": "plan", "words": "Pension Lind", "value": "2027-04-12", "source": "added", "fix": "mine", "at": 1, "plan": {"type": "stay", "name": "Pension Lind", "end": "2027-04-13T10:30", "from": {"name": "Pension Lind", "address": "1 Quay Street, Olsund", "zone": "Europe/Oslo"}}},
+    {"id": 2, "kind": "plan", "words": "Hotel Brygga", "value": "2027-04-13T15:00", "source": "added", "fix": "mine", "at": 2, "plan": {"type": "stay", "name": "Hotel Brygga", "end": "2027-04-15T11:00", "from": {"name": "Hotel Brygga", "address": "2 Quay Street, Kornmark", "zone": "Europe/Oslo"}}},
+    {"id": 3, "kind": "plan", "words": "Fjordbil", "value": "2027-04-12T09:00", "source": "added", "fix": "mine", "at": 3, "plan": {"type": "car", "name": "Fjordbil", "from": {"address": "Desk 4, Olsund", "zone": "Europe/Oslo"}, "end": "2027-04-15T18:00"}},
+    {"id": 4, "kind": "plan", "words": "Tangmoor", "value": "2027-04-13T19:00", "source": "added", "fix": "mine", "at": 4, "plan": {"type": "table", "name": "Tangmoor", "from": {"address": "8 Mill Lane, Kornmark", "zone": "Europe/Oslo"}}}
+   ],
+   "stops": [
+    {"id": 10, "kind": "number", "label": "address", "words": "Midfell view", "value": "5 Pass Road, Midfell", "source": "added", "fix": "mine", "at": 10, "plan": {"on": "2027-04-13", "about": ""}},
+    {"id": 11, "kind": "number", "label": "address", "words": "Glass Museum", "value": "Glass Museum", "source": "added", "fix": "mine", "at": 11, "plan": {"on": "2027-04-13", "about": ""}},
+    {"id": 12, "kind": "number", "label": "address", "words": "Tarn Lighthouse", "value": "9 Cliff Road, Tarn", "source": "added", "fix": "mine", "at": 12, "plan": {"on": "2027-04-13", "about": ""}}
+   ],
+   "spots": {"1 Quay Street, Olsund": [62.47, 6.15], "2 Quay Street, Kornmark": [62.74, 7.16], "9 Cliff Road, Tarn": [62.56, 6.0], "3 Harbour Road, Olsund": [62.472, 6.17], "8 Mill Lane, Kornmark": [62.742, 7.17], "Glass Museum, Kornmark": [62.738, 7.15], "Kornmark": [62.74, 7.16], "5 Pass Road, Midfell": [62.6, 6.7], "Desk 4, Olsund": [62.474, 6.18]},
+   "lines": [
+    "10:30 the check-out",
+    "  About 40 min by car",
+    "Tarn Lighthouse",
+    "  About 1 h 25 min by car",
+    "Midfell view",
+    "  About 1 h 10 min by car",
+    "Glass Museum",
+    "  About 5 min by car",
+    "15:00 Hotel Brygga",
+    "  About 5 min by car",
+    "19:00 Table at Tangmoor"
+   ],
+   "sunset": "20:53",
+   "steps": {"12": ["Before the check-out", "After Midfell view"], "10": ["Before Tarn Lighthouse", "After Glass Museum"], "11": ["Before Midfell view", "After Hotel Brygga"]},
+   "routes": ["1 driving: 9 Cliff Road, Tarn > 5 Pass Road, Midfell > Glass Museum, Kornmark > 2 Quay Street, Kornmark", "5 driving: from 2 Quay Street, Kornmark > 8 Mill Lane, Kornmark"]
+  },
+  {
+   "name": "one whose place is not known goes to the end",
+   "day": "2027-04-13",
+   "now": "2027-04-10T09:00",
+   "phone": "Europe/Berlin",
+   "town": "Kornmark",
+   "last": "",
+   "most": 3,
+   "bookings": [
+    {"id": 1, "kind": "plan", "words": "Pension Lind", "value": "2027-04-12", "source": "added", "fix": "mine", "at": 1, "plan": {"type": "stay", "name": "Pension Lind", "end": "2027-04-13T10:30", "from": {"name": "Pension Lind", "address": "1 Quay Street, Olsund", "zone": "Europe/Oslo"}}},
+    {"id": 2, "kind": "plan", "words": "Hotel Brygga", "value": "2027-04-13T15:00", "source": "added", "fix": "mine", "at": 2, "plan": {"type": "stay", "name": "Hotel Brygga", "end": "2027-04-15T11:00", "from": {"name": "Hotel Brygga", "address": "2 Quay Street, Kornmark", "zone": "Europe/Oslo"}}},
+    {"id": 3, "kind": "plan", "words": "Fjordbil", "value": "2027-04-12T09:00", "source": "added", "fix": "mine", "at": 3, "plan": {"type": "car", "name": "Fjordbil", "from": {"address": "Desk 4, Olsund", "zone": "Europe/Oslo"}, "end": "2027-04-15T18:00"}},
+    {"id": 4, "kind": "plan", "words": "Tangmoor", "value": "2027-04-13T19:00", "source": "added", "fix": "mine", "at": 4, "plan": {"type": "table", "name": "Tangmoor", "from": {"address": "8 Mill Lane, Kornmark", "zone": "Europe/Oslo"}}}
+   ],
+   "stops": [
+    {"id": 10, "kind": "number", "label": "address", "words": "Old mill", "value": "7 Lost Lane", "source": "added", "fix": "mine", "at": 10, "plan": {"on": "2027-04-13", "about": ""}}
+   ],
+   "spots": {"1 Quay Street, Olsund": [62.47, 6.15], "2 Quay Street, Kornmark": [62.74, 7.16], "9 Cliff Road, Tarn": [62.56, 6.0], "3 Harbour Road, Olsund": [62.472, 6.17], "8 Mill Lane, Kornmark": [62.742, 7.17], "Glass Museum, Kornmark": [62.738, 7.15], "Kornmark": [62.74, 7.16], "5 Pass Road, Midfell": [62.6, 6.7], "Desk 4, Olsund": [62.474, 6.18]},
+   "lines": [
+    "10:30 the check-out",
+    "  About 2 h 5 min by car",
+    "15:00 Hotel Brygga",
+    "  About 5 min by car",
+    "19:00 Table at Tangmoor",
+    "Old mill"
+   ],
+   "sunset": "20:53",
+   "steps": {"10": ["Before Table at Tangmoor", ""]},
+   "routes": ["1 driving: 2 Quay Street, Kornmark > 8 Mill Lane, Kornmark > 7 Lost Lane"]
+  },
+  {
+   "name": "the person put them in an order of their own",
+   "day": "2027-04-13",
+   "now": "2027-04-10T09:00",
+   "phone": "Europe/Berlin",
+   "town": "Kornmark",
+   "last": "",
+   "most": 3,
+   "bookings": [
+    {"id": 1, "kind": "plan", "words": "Pension Lind", "value": "2027-04-12", "source": "added", "fix": "mine", "at": 1, "plan": {"type": "stay", "name": "Pension Lind", "end": "2027-04-13T10:30", "from": {"name": "Pension Lind", "address": "1 Quay Street, Olsund", "zone": "Europe/Oslo"}}},
+    {"id": 2, "kind": "plan", "words": "Hotel Brygga", "value": "2027-04-13T15:00", "source": "added", "fix": "mine", "at": 2, "plan": {"type": "stay", "name": "Hotel Brygga", "end": "2027-04-15T11:00", "from": {"name": "Hotel Brygga", "address": "2 Quay Street, Kornmark", "zone": "Europe/Oslo"}}},
+    {"id": 3, "kind": "plan", "words": "Fjordbil", "value": "2027-04-12T09:00", "source": "added", "fix": "mine", "at": 3, "plan": {"type": "car", "name": "Fjordbil", "from": {"address": "Desk 4, Olsund", "zone": "Europe/Oslo"}, "end": "2027-04-15T18:00"}},
+    {"id": 4, "kind": "plan", "words": "Tangmoor", "value": "2027-04-13T19:00", "source": "added", "fix": "mine", "at": 4, "plan": {"type": "table", "name": "Tangmoor", "from": {"address": "8 Mill Lane, Kornmark", "zone": "Europe/Oslo"}}}
+   ],
+   "stops": [
+    {"id": 10, "kind": "number", "label": "address", "words": "Midfell view", "value": "5 Pass Road, Midfell", "source": "added", "fix": "mine", "at": 10, "plan": {"on": "2027-04-13", "about": "", "turn": 50000}},
+    {"id": 11, "kind": "number", "label": "address", "words": "Glass Museum", "value": "Glass Museum", "source": "added", "fix": "mine", "at": 11, "plan": {"on": "2027-04-13", "about": "", "turn": 60000}},
+    {"id": 12, "kind": "number", "label": "address", "words": "Old mill", "value": "7 Lost Lane", "source": "added", "fix": "mine", "at": 12, "plan": {"on": "2027-04-13", "about": "", "turn": 40000}}
+   ],
+   "spots": {"1 Quay Street, Olsund": [62.47, 6.15], "2 Quay Street, Kornmark": [62.74, 7.16], "9 Cliff Road, Tarn": [62.56, 6.0], "3 Harbour Road, Olsund": [62.472, 6.17], "8 Mill Lane, Kornmark": [62.742, 7.17], "Glass Museum, Kornmark": [62.738, 7.15], "Kornmark": [62.74, 7.16], "5 Pass Road, Midfell": [62.6, 6.7], "Desk 4, Olsund": [62.474, 6.18]},
+   "lines": [
+    "10:30 the check-out",
+    "Old mill",
+    "Midfell view",
+    "  About 1 h 10 min by car",
+    "15:00 Hotel Brygga",
+    "  About 5 min by car",
+    "Glass Museum",
+    "  About 5 min by car",
+    "19:00 Table at Tangmoor"
+   ],
+   "sunset": "20:53",
+   "steps": {"12": ["Before the check-out", "After Midfell view"], "10": ["Before Old mill", "After Hotel Brygga"], "11": ["Before Hotel Brygga", "After Table at Tangmoor"]},
+   "routes": ["1 driving: 7 Lost Lane > 5 Pass Road, Midfell > 2 Quay Street, Kornmark > Glass Museum, Kornmark", "5 driving: from Glass Museum, Kornmark > 8 Mill Lane, Kornmark"]
+  },
+  {
+   "name": "without a car: on foot when near, else public transport",
+   "day": "2027-04-13",
+   "now": "2027-04-10T09:00",
+   "phone": "Europe/Berlin",
+   "town": "Kornmark",
+   "last": "",
+   "most": 3,
+   "bookings": [
+    {"id": 1, "kind": "plan", "words": "Pension Lind", "value": "2027-04-12", "source": "added", "fix": "mine", "at": 1, "plan": {"type": "stay", "name": "Pension Lind", "end": "2027-04-13T10:30", "from": {"name": "Pension Lind", "address": "1 Quay Street, Olsund", "zone": "Europe/Oslo"}}},
+    {"id": 2, "kind": "plan", "words": "Hotel Brygga", "value": "2027-04-13T15:00", "source": "added", "fix": "mine", "at": 2, "plan": {"type": "stay", "name": "Hotel Brygga", "end": "2027-04-15T11:00", "from": {"name": "Hotel Brygga", "address": "2 Quay Street, Kornmark", "zone": "Europe/Oslo"}}},
+    {"id": 4, "kind": "plan", "words": "Tangmoor", "value": "2027-04-13T19:00", "source": "added", "fix": "mine", "at": 4, "plan": {"type": "table", "name": "Tangmoor", "from": {"address": "8 Mill Lane, Kornmark", "zone": "Europe/Oslo"}}}
+   ],
+   "stops": [
+    {"id": 10, "kind": "number", "label": "address", "words": "Harbour kitchen", "value": "3 Harbour Road, Olsund", "source": "added", "fix": "mine", "at": 10, "plan": {"on": "2027-04-13", "about": "11:00"}},
+    {"id": 11, "kind": "number", "label": "address", "words": "Glass Museum", "value": "Glass Museum", "source": "added", "fix": "mine", "at": 11, "plan": {"on": "2027-04-13", "about": "16:30"}}
+   ],
+   "spots": {"1 Quay Street, Olsund": [62.47, 6.15], "2 Quay Street, Kornmark": [62.74, 7.16], "9 Cliff Road, Tarn": [62.56, 6.0], "3 Harbour Road, Olsund": [62.472, 6.17], "8 Mill Lane, Kornmark": [62.742, 7.17], "Glass Museum, Kornmark": [62.738, 7.15], "Kornmark": [62.74, 7.16], "5 Pass Road, Midfell": [62.6, 6.7], "Desk 4, Olsund": [62.474, 6.18]},
+   "lines": [
+    "10:30 the check-out",
+    "  About 25 min on foot",
+    "about 11:00 Harbour kitchen",
+    "  About 2 h 15 min by public transport",
+    "15:00 Hotel Brygga",
+    "  About 15 min on foot",
+    "about 16:30 Glass Museum",
+    "  About 30 min on foot",
+    "19:00 Table at Tangmoor"
+   ],
+   "sunset": "20:53",
+   "steps": {"10": ["About 10:30", "About 11:30"], "11": ["About 16:00", "About 17:00"]},
+   "routes": ["1 any: 3 Harbour Road, Olsund > 2 Quay Street, Kornmark > Glass Museum, Kornmark > 8 Mill Lane, Kornmark"]
+  },
+  {
+   "name": "the way the person chose last counts",
+   "day": "2027-04-13",
+   "now": "2027-04-10T09:00",
+   "phone": "Europe/Berlin",
+   "town": "Kornmark",
+   "last": "CAR",
+   "most": 3,
+   "bookings": [
+    {"id": 1, "kind": "plan", "words": "Pension Lind", "value": "2027-04-12", "source": "added", "fix": "mine", "at": 1, "plan": {"type": "stay", "name": "Pension Lind", "end": "2027-04-13T10:30", "from": {"name": "Pension Lind", "address": "1 Quay Street, Olsund", "zone": "Europe/Oslo"}}},
+    {"id": 2, "kind": "plan", "words": "Hotel Brygga", "value": "2027-04-13T15:00", "source": "added", "fix": "mine", "at": 2, "plan": {"type": "stay", "name": "Hotel Brygga", "end": "2027-04-15T11:00", "from": {"name": "Hotel Brygga", "address": "2 Quay Street, Kornmark", "zone": "Europe/Oslo"}}},
+    {"id": 4, "kind": "plan", "words": "Tangmoor", "value": "2027-04-13T19:00", "source": "added", "fix": "mine", "at": 4, "plan": {"type": "table", "name": "Tangmoor", "from": {"address": "8 Mill Lane, Kornmark", "zone": "Europe/Oslo"}}}
+   ],
+   "stops": [
+    {"id": 10, "kind": "number", "label": "address", "words": "Tarn Lighthouse", "value": "9 Cliff Road, Tarn", "source": "added", "fix": "mine", "at": 10, "plan": {"on": "2027-04-13", "about": "11:10"}}
+   ],
+   "spots": {"1 Quay Street, Olsund": [62.47, 6.15], "2 Quay Street, Kornmark": [62.74, 7.16], "9 Cliff Road, Tarn": [62.56, 6.0], "3 Harbour Road, Olsund": [62.472, 6.17], "8 Mill Lane, Kornmark": [62.742, 7.17], "Glass Museum, Kornmark": [62.738, 7.15], "Kornmark": [62.74, 7.16], "5 Pass Road, Midfell": [62.6, 6.7], "Desk 4, Olsund": [62.474, 6.18]},
+   "lines": [
+    "10:30 the check-out",
+    "  About 40 min by car",
+    "about 11:10 Tarn Lighthouse",
+    "  About 2 h 10 min by car",
+    "15:00 Hotel Brygga",
+    "  About 5 min by car",
+    "19:00 Table at Tangmoor"
+   ],
+   "sunset": "20:53",
+   "steps": {"10": ["About 10:40", "About 11:40"]},
+   "routes": ["1 driving: 9 Cliff Road, Tarn > 2 Quay Street, Kornmark > 8 Mill Lane, Kornmark"]
+  },
+  {
+   "name": "nobody walks for two hours because they walked last",
+   "day": "2027-04-13",
+   "now": "2027-04-10T09:00",
+   "phone": "Europe/Berlin",
+   "town": "Kornmark",
+   "last": "FOOT",
+   "most": 3,
+   "bookings": [
+    {"id": 1, "kind": "plan", "words": "Pension Lind", "value": "2027-04-12", "source": "added", "fix": "mine", "at": 1, "plan": {"type": "stay", "name": "Pension Lind", "end": "2027-04-13T10:30", "from": {"name": "Pension Lind", "address": "1 Quay Street, Olsund", "zone": "Europe/Oslo"}}},
+    {"id": 2, "kind": "plan", "words": "Hotel Brygga", "value": "2027-04-13T15:00", "source": "added", "fix": "mine", "at": 2, "plan": {"type": "stay", "name": "Hotel Brygga", "end": "2027-04-15T11:00", "from": {"name": "Hotel Brygga", "address": "2 Quay Street, Kornmark", "zone": "Europe/Oslo"}}},
+    {"id": 4, "kind": "plan", "words": "Tangmoor", "value": "2027-04-13T19:00", "source": "added", "fix": "mine", "at": 4, "plan": {"type": "table", "name": "Tangmoor", "from": {"address": "8 Mill Lane, Kornmark", "zone": "Europe/Oslo"}}}
+   ],
+   "stops": [
+    {"id": 10, "kind": "number", "label": "address", "words": "Glass Museum", "value": "Glass Museum", "source": "added", "fix": "mine", "at": 10, "plan": {"on": "2027-04-13", "about": "16:30"}},
+    {"id": 11, "kind": "number", "label": "address", "words": "Tarn Lighthouse", "value": "9 Cliff Road, Tarn", "source": "added", "fix": "mine", "at": 11, "plan": {"on": "2027-04-13", "about": "11:10"}}
+   ],
+   "spots": {"1 Quay Street, Olsund": [62.47, 6.15], "2 Quay Street, Kornmark": [62.74, 7.16], "9 Cliff Road, Tarn": [62.56, 6.0], "3 Harbour Road, Olsund": [62.472, 6.17], "8 Mill Lane, Kornmark": [62.742, 7.17], "Glass Museum, Kornmark": [62.738, 7.15], "Kornmark": [62.74, 7.16], "5 Pass Road, Midfell": [62.6, 6.7], "Desk 4, Olsund": [62.474, 6.18]},
+   "lines": [
+    "10:30 the check-out",
+    "  About 55 min by public transport",
+    "about 11:10 Tarn Lighthouse",
+    "  About 2 h 20 min by public transport",
+    "15:00 Hotel Brygga",
+    "  About 15 min on foot",
+    "about 16:30 Glass Museum",
+    "  About 30 min on foot",
+    "19:00 Table at Tangmoor"
+   ],
+   "sunset": "20:53",
+   "steps": {"11": ["About 10:40", "About 11:40"], "10": ["About 16:00", "About 17:00"]},
+   "routes": ["1 any: 9 Cliff Road, Tarn > 2 Quay Street, Kornmark > Glass Museum, Kornmark > 8 Mill Lane, Kornmark"]
+  },
+  {
+   "name": "a free day begins at the stay",
+   "day": "2027-04-14",
+   "now": "2027-04-10T09:00",
+   "phone": "Europe/Berlin",
+   "town": "Kornmark",
+   "last": "",
+   "most": 3,
+   "bookings": [
+    {"id": 1, "kind": "plan", "words": "Pension Lind", "value": "2027-04-12", "source": "added", "fix": "mine", "at": 1, "plan": {"type": "stay", "name": "Pension Lind", "end": "2027-04-13T10:30", "from": {"name": "Pension Lind", "address": "1 Quay Street, Olsund", "zone": "Europe/Oslo"}}},
+    {"id": 2, "kind": "plan", "words": "Hotel Brygga", "value": "2027-04-13T15:00", "source": "added", "fix": "mine", "at": 2, "plan": {"type": "stay", "name": "Hotel Brygga", "end": "2027-04-15T11:00", "from": {"name": "Hotel Brygga", "address": "2 Quay Street, Kornmark", "zone": "Europe/Oslo"}}}
+   ],
+   "stops": [
+    {"id": 10, "kind": "number", "label": "address", "words": "Glass Museum", "value": "Glass Museum", "source": "added", "fix": "mine", "at": 10, "plan": {"on": "2027-04-14", "about": "10:00"}}
+   ],
+   "spots": {"1 Quay Street, Olsund": [62.47, 6.15], "2 Quay Street, Kornmark": [62.74, 7.16], "9 Cliff Road, Tarn": [62.56, 6.0], "3 Harbour Road, Olsund": [62.472, 6.17], "8 Mill Lane, Kornmark": [62.742, 7.17], "Glass Museum, Kornmark": [62.738, 7.15], "Kornmark": [62.74, 7.16], "5 Pass Road, Midfell": [62.6, 6.7], "Desk 4, Olsund": [62.474, 6.18]},
+   "lines": [
+    "  About 15 min on foot from Hotel Brygga",
+    "about 10:00 Glass Museum"
+   ],
+   "sunset": "20:56",
+   "steps": {"10": ["About 09:30", "About 10:30"]},
+   "routes": []
+  },
+  {
+   "name": "a train ends one way and begins the next",
+   "day": "2027-04-13",
+   "now": "2027-04-10T09:00",
+   "phone": "Europe/Berlin",
+   "town": "Kornmark",
+   "last": "",
+   "most": 3,
+   "bookings": [
+    {"id": 1, "kind": "plan", "words": "Pension Lind", "value": "2027-04-12", "source": "added", "fix": "mine", "at": 1, "plan": {"type": "stay", "name": "Pension Lind", "end": "2027-04-13T10:30", "from": {"name": "Pension Lind", "address": "1 Quay Street, Olsund", "zone": "Europe/Oslo"}}},
+    {"id": 5, "kind": "plan", "words": "Train to Kornmark", "value": "2027-04-13T14:00", "source": "added", "fix": "mine", "at": 5, "plan": {"type": "train", "name": "Train to Kornmark", "from": {"name": "Olsund", "zone": "Europe/Oslo"}, "end": "2027-04-13T15:10", "to": {"name": "Kornmark", "zone": "Europe/Oslo"}, "number": "R 41"}},
+    {"id": 4, "kind": "plan", "words": "Tangmoor", "value": "2027-04-13T19:00", "source": "added", "fix": "mine", "at": 4, "plan": {"type": "table", "name": "Tangmoor", "from": {"address": "8 Mill Lane, Kornmark", "zone": "Europe/Oslo"}}}
+   ],
+   "stops": [
+    {"id": 10, "kind": "number", "label": "address", "words": "Tarn Lighthouse", "value": "9 Cliff Road, Tarn", "source": "added", "fix": "mine", "at": 10, "plan": {"on": "2027-04-13", "about": "11:10"}},
+    {"id": 11, "kind": "number", "label": "address", "words": "Glass Museum", "value": "Glass Museum", "source": "added", "fix": "mine", "at": 11, "plan": {"on": "2027-04-13", "about": "16:30"}}
+   ],
+   "spots": {"1 Quay Street, Olsund": [62.47, 6.15], "2 Quay Street, Kornmark": [62.74, 7.16], "9 Cliff Road, Tarn": [62.56, 6.0], "3 Harbour Road, Olsund": [62.472, 6.17], "8 Mill Lane, Kornmark": [62.742, 7.17], "Glass Museum, Kornmark": [62.738, 7.15], "Kornmark": [62.74, 7.16], "5 Pass Road, Midfell": [62.6, 6.7], "Desk 4, Olsund": [62.474, 6.18]},
+   "lines": [
+    "10:30 the check-out",
+    "  About 55 min by public transport",
+    "about 11:10 Tarn Lighthouse",
+    "14:00 Train R 41 to Kornmark",
+    "about 16:30 Glass Museum",
+    "  About 30 min on foot",
+    "19:00 Table at Tangmoor"
+   ],
+   "sunset": "20:53",
+   "steps": {"10": ["About 10:40", "About 11:40"], "11": ["About 16:00", "About 17:00"]},
+   "routes": ["1 any: 9 Cliff Road, Tarn", "2 any: Glass Museum, Kornmark > 8 Mill Lane, Kornmark"]
+  },
+  {
+   "name": "a cancelled booking is no place on the way",
+   "day": "2027-04-13",
+   "now": "2027-04-10T09:00",
+   "phone": "Europe/Berlin",
+   "town": "Kornmark",
+   "last": "",
+   "most": 3,
+   "bookings": [
+    {"id": 1, "kind": "plan", "words": "Pension Lind", "value": "2027-04-12", "source": "added", "fix": "mine", "at": 1, "plan": {"type": "stay", "name": "Pension Lind", "end": "2027-04-13T10:30", "from": {"name": "Pension Lind", "address": "1 Quay Street, Olsund", "zone": "Europe/Oslo"}}},
+    {"id": 2, "kind": "plan", "words": "Hotel Brygga", "value": "2027-04-13T15:00", "source": "added", "fix": "mine", "at": 2, "plan": {"type": "stay", "name": "Hotel Brygga", "end": "2027-04-15T11:00", "from": {"name": "Hotel Brygga", "address": "2 Quay Street, Kornmark", "zone": "Europe/Oslo"}}},
+    {"id": 3, "kind": "plan", "words": "Fjordbil", "value": "2027-04-12T09:00", "source": "added", "fix": "mine", "at": 3, "plan": {"type": "car", "name": "Fjordbil", "from": {"address": "Desk 4, Olsund", "zone": "Europe/Oslo"}, "end": "2027-04-15T18:00"}},
+    {"id": 6, "kind": "plan", "words": "Tangmoor", "value": "2027-04-13T12:00", "source": "added", "fix": "mine", "at": 6, "plan": {"type": "table", "name": "Tangmoor", "from": {"address": "8 Mill Lane, Kornmark", "zone": "Europe/Oslo"}, "cancelled": true}}
+   ],
+   "stops": [
+    {"id": 10, "kind": "number", "label": "address", "words": "Tarn Lighthouse", "value": "9 Cliff Road, Tarn", "source": "added", "fix": "mine", "at": 10, "plan": {"on": "2027-04-13", "about": "11:10"}},
+    {"id": 11, "kind": "number", "label": "address", "words": "Harbour kitchen", "value": "3 Harbour Road, Olsund", "source": "added", "fix": "mine", "at": 11, "plan": {"on": "2027-04-13", "about": "13:00"}}
+   ],
+   "spots": {"1 Quay Street, Olsund": [62.47, 6.15], "2 Quay Street, Kornmark": [62.74, 7.16], "9 Cliff Road, Tarn": [62.56, 6.0], "3 Harbour Road, Olsund": [62.472, 6.17], "8 Mill Lane, Kornmark": [62.742, 7.17], "Glass Museum, Kornmark": [62.738, 7.15], "Kornmark": [62.74, 7.16], "5 Pass Road, Midfell": [62.6, 6.7], "Desk 4, Olsund": [62.474, 6.18]},
+   "lines": [
+    "10:30 the check-out",
+    "  About 40 min by car",
+    "about 11:10 Tarn Lighthouse",
+    "12:00 Table at Tangmoor",
+    "  About 45 min by car",
+    "about 13:00 Harbour kitchen",
+    "  About 2 h 5 min by car",
+    "15:00 Hotel Brygga"
+   ],
+   "sunset": "20:53",
+   "steps": {"10": ["About 10:40", "About 11:40"], "11": ["About 12:30", "About 13:30"]},
+   "routes": ["1 driving: 9 Cliff Road, Tarn > 3 Harbour Road, Olsund > 2 Quay Street, Kornmark"]
+  },
+  {
+   "name": "on the day what has passed is not handed over",
+   "day": "2027-04-13",
+   "now": "2027-04-13T12:11",
+   "phone": "Europe/Berlin",
+   "town": "Kornmark",
+   "last": "",
+   "most": 3,
+   "bookings": [
+    {"id": 1, "kind": "plan", "words": "Pension Lind", "value": "2027-04-12", "source": "added", "fix": "mine", "at": 1, "plan": {"type": "stay", "name": "Pension Lind", "end": "2027-04-13T10:30", "from": {"name": "Pension Lind", "address": "1 Quay Street, Olsund", "zone": "Europe/Oslo"}}},
+    {"id": 2, "kind": "plan", "words": "Hotel Brygga", "value": "2027-04-13T15:00", "source": "added", "fix": "mine", "at": 2, "plan": {"type": "stay", "name": "Hotel Brygga", "end": "2027-04-15T11:00", "from": {"name": "Hotel Brygga", "address": "2 Quay Street, Kornmark", "zone": "Europe/Oslo"}}},
+    {"id": 3, "kind": "plan", "words": "Fjordbil", "value": "2027-04-12T09:00", "source": "added", "fix": "mine", "at": 3, "plan": {"type": "car", "name": "Fjordbil", "from": {"address": "Desk 4, Olsund", "zone": "Europe/Oslo"}, "end": "2027-04-15T18:00"}},
+    {"id": 4, "kind": "plan", "words": "Tangmoor", "value": "2027-04-13T19:00", "source": "added", "fix": "mine", "at": 4, "plan": {"type": "table", "name": "Tangmoor", "from": {"address": "8 Mill Lane, Kornmark", "zone": "Europe/Oslo"}}}
+   ],
+   "stops": [
+    {"id": 10, "kind": "number", "label": "address", "words": "Tarn Lighthouse", "value": "9 Cliff Road, Tarn", "source": "added", "fix": "mine", "at": 10, "plan": {"on": "2027-04-13", "about": "11:10"}},
+    {"id": 11, "kind": "number", "label": "address", "words": "Glass Museum", "value": "Glass Museum", "source": "added", "fix": "mine", "at": 11, "plan": {"on": "2027-04-13", "about": "16:30"}},
+    {"id": 12, "kind": "number", "label": "address", "words": "Midfell view", "value": "5 Pass Road, Midfell", "source": "added", "fix": "mine", "at": 12, "plan": {"on": "2027-04-13", "about": "", "turn": 50000}}
+   ],
+   "spots": {"1 Quay Street, Olsund": [62.47, 6.15], "2 Quay Street, Kornmark": [62.74, 7.16], "9 Cliff Road, Tarn": [62.56, 6.0], "3 Harbour Road, Olsund": [62.472, 6.17], "8 Mill Lane, Kornmark": [62.742, 7.17], "Glass Museum, Kornmark": [62.738, 7.15], "Kornmark": [62.74, 7.16], "5 Pass Road, Midfell": [62.6, 6.7], "Desk 4, Olsund": [62.474, 6.18]},
+   "lines": [
+    "10:30 the check-out (past)",
+    "  About 40 min by car",
+    "about 11:10 Tarn Lighthouse (past)",
+    "  About 1 h 25 min by car",
+    "Midfell view",
+    "  About 1 h 10 min by car",
+    "15:00 Hotel Brygga",
+    "  About 5 min by car",
+    "about 16:30 Glass Museum",
+    "  About 5 min by car",
+    "19:00 Table at Tangmoor"
+   ],
+   "sunset": "20:53",
+   "steps": {"10": ["About 10:40", "About 11:40"], "12": ["Before Tarn Lighthouse", "After Hotel Brygga"], "11": ["About 16:00", "About 17:00"]},
+   "routes": ["1 driving: 5 Pass Road, Midfell > 2 Quay Street, Kornmark > Glass Museum, Kornmark > 8 Mill Lane, Kornmark"]
+  },
+  {
+   "name": "more places than the maps app takes",
+   "day": "2027-04-13",
+   "now": "2027-04-10T09:00",
+   "phone": "Europe/Berlin",
+   "town": "Kornmark",
+   "last": "",
+   "most": 3,
+   "bookings": [
+    {"id": 1, "kind": "plan", "words": "Pension Lind", "value": "2027-04-12", "source": "added", "fix": "mine", "at": 1, "plan": {"type": "stay", "name": "Pension Lind", "end": "2027-04-13T10:30", "from": {"name": "Pension Lind", "address": "1 Quay Street, Olsund", "zone": "Europe/Oslo"}}},
+    {"id": 2, "kind": "plan", "words": "Hotel Brygga", "value": "2027-04-13T15:00", "source": "added", "fix": "mine", "at": 2, "plan": {"type": "stay", "name": "Hotel Brygga", "end": "2027-04-15T11:00", "from": {"name": "Hotel Brygga", "address": "2 Quay Street, Kornmark", "zone": "Europe/Oslo"}}},
+    {"id": 3, "kind": "plan", "words": "Fjordbil", "value": "2027-04-12T09:00", "source": "added", "fix": "mine", "at": 3, "plan": {"type": "car", "name": "Fjordbil", "from": {"address": "Desk 4, Olsund", "zone": "Europe/Oslo"}, "end": "2027-04-15T18:00"}},
+    {"id": 4, "kind": "plan", "words": "Tangmoor", "value": "2027-04-13T19:00", "source": "added", "fix": "mine", "at": 4, "plan": {"type": "table", "name": "Tangmoor", "from": {"address": "8 Mill Lane, Kornmark", "zone": "Europe/Oslo"}}}
+   ],
+   "stops": [
+    {"id": 10, "kind": "number", "label": "address", "words": "Tarn Lighthouse", "value": "9 Cliff Road, Tarn", "source": "added", "fix": "mine", "at": 10, "plan": {"on": "2027-04-13", "about": "11:10"}},
+    {"id": 11, "kind": "number", "label": "address", "words": "Harbour kitchen", "value": "3 Harbour Road, Olsund", "source": "added", "fix": "mine", "at": 11, "plan": {"on": "2027-04-13", "about": "13:00"}},
+    {"id": 12, "kind": "number", "label": "address", "words": "Midfell view", "value": "5 Pass Road, Midfell", "source": "added", "fix": "mine", "at": 12, "plan": {"on": "2027-04-13", "about": "14:00"}},
+    {"id": 13, "kind": "number", "label": "address", "words": "Glass Museum", "value": "Glass Museum", "source": "added", "fix": "mine", "at": 13, "plan": {"on": "2027-04-13", "about": "16:30"}}
+   ],
+   "spots": {"1 Quay Street, Olsund": [62.47, 6.15], "2 Quay Street, Kornmark": [62.74, 7.16], "9 Cliff Road, Tarn": [62.56, 6.0], "3 Harbour Road, Olsund": [62.472, 6.17], "8 Mill Lane, Kornmark": [62.742, 7.17], "Glass Museum, Kornmark": [62.738, 7.15], "Kornmark": [62.74, 7.16], "5 Pass Road, Midfell": [62.6, 6.7], "Desk 4, Olsund": [62.474, 6.18]},
+   "lines": [
+    "10:30 the check-out",
+    "  About 40 min by car",
+    "about 11:10 Tarn Lighthouse",
+    "  About 45 min by car",
+    "about 13:00 Harbour kitchen",
+    "  About 1 h 15 min by car",
+    "about 14:00 Midfell view",
+    "  About 1 h 10 min by car",
+    "15:00 Hotel Brygga",
+    "  About 5 min by car",
+    "about 16:30 Glass Museum",
+    "  About 5 min by car",
+    "19:00 Table at Tangmoor"
+   ],
+   "sunset": "20:53",
+   "steps": {"10": ["About 10:40", "About 11:40"], "11": ["About 12:30", "About 13:30"], "12": ["About 13:30", "About 14:30"], "13": ["About 16:00", "About 17:00"]},
+   "routes": ["1 driving: 9 Cliff Road, Tarn > 3 Harbour Road, Olsund > 5 Pass Road, Midfell > 2 Quay Street, Kornmark", "5 driving: from 2 Quay Street, Kornmark > Glass Museum, Kornmark > 8 Mill Lane, Kornmark"]
+  },
+  {
+   "name": "no booking and no place known",
+   "day": "2027-04-13",
+   "now": "2027-04-10T09:00",
+   "phone": "Europe/Berlin",
+   "town": "",
+   "last": "",
+   "most": 3,
+   "bookings": [],
+   "stops": [
+    {"id": 10, "kind": "number", "label": "address", "words": "Old mill", "value": "Old mill", "source": "added", "fix": "mine", "at": 10, "plan": {"on": "2027-04-13", "about": "23:40"}},
+    {"id": 11, "kind": "number", "label": "address", "words": "Quarry", "value": "Quarry", "source": "added", "fix": "mine", "at": 11, "plan": {"on": "2027-04-13", "about": "00:10"}}
+   ],
+   "spots": {},
+   "lines": [
+    "about 00:10 Quarry",
+    "about 23:40 Old mill"
+   ],
+   "sunset": "",
+   "steps": {"11": ["", "About 00:40"], "10": ["About 23:10", ""]},
+   "routes": ["1 any: Quarry > Old mill"]
+  },
+  {
+   "name": "nothing of a taken out or a broken one",
+   "day": "2027-04-13",
+   "now": "2027-04-10T09:00",
+   "phone": "Europe/Berlin",
+   "town": "Kornmark",
+   "last": "",
+   "most": 3,
+   "bookings": [
+    {"id": 1, "kind": "plan", "words": "Pension Lind", "value": "2027-04-12", "source": "added", "fix": "mine", "at": 1, "plan": {"type": "stay", "name": "Pension Lind", "end": "2027-04-13T10:30", "from": {"name": "Pension Lind", "address": "1 Quay Street, Olsund", "zone": "Europe/Oslo"}}},
+    {"id": 2, "kind": "plan", "words": "Hotel Brygga", "value": "2027-04-13T15:00", "source": "added", "fix": "mine", "at": 2, "plan": {"type": "stay", "name": "Hotel Brygga", "end": "2027-04-15T11:00", "from": {"name": "Hotel Brygga", "address": "2 Quay Street, Kornmark", "zone": "Europe/Oslo"}}}
+   ],
+   "stops": [
+    {"id": 10, "kind": "number", "label": "address", "words": "Old mill", "value": "Old mill", "source": "added", "fix": "gone", "at": 10, "plan": {"on": "2027-04-13", "about": ""}},
+    {"id": 11, "kind": "number", "label": "address", "words": "Quarry", "value": "Quarry", "source": "added", "fix": "mine", "at": 11, "plan": {"on": "tomorrow"}},
+    {"id": 12, "kind": "number", "label": "address", "words": "Mill pond", "value": "Mill pond", "source": "added", "fix": "mine", "at": 12, "plan": {"for": "Train"}}
+   ],
+   "spots": {"1 Quay Street, Olsund": [62.47, 6.15], "2 Quay Street, Kornmark": [62.74, 7.16], "9 Cliff Road, Tarn": [62.56, 6.0], "3 Harbour Road, Olsund": [62.472, 6.17], "8 Mill Lane, Kornmark": [62.742, 7.17], "Glass Museum, Kornmark": [62.738, 7.15], "Kornmark": [62.74, 7.16], "5 Pass Road, Midfell": [62.6, 6.7], "Desk 4, Olsund": [62.474, 6.18]},
+   "lines": [
+    "10:30 the check-out",
+    "15:00 Hotel Brygga"
+   ],
+   "sunset": "20:53",
+   "steps": {},
+   "routes": []
+  },
+  {
+   "name": "no booking gives a zone: the clocks are those of the place that was looked up",
+   "day": "2027-04-13",
+   "now": "2027-04-13T12:30",
+   "phone": "Europe/Berlin",
+   "town": "Lisbon",
+   "last": "",
+   "most": 3,
+   "bookings": [],
+   "stops": [
+    {"id": 10, "kind": "number", "label": "address", "words": "River tower", "value": "1 River Road, Lisbon", "source": "added", "fix": "mine", "at": 10, "plan": {"on": "2027-04-13", "about": "11:10"}},
+    {"id": 11, "kind": "number", "label": "address", "words": "Tile market", "value": "Tile market", "source": "added", "fix": "mine", "at": 11, "plan": {"on": "2027-04-13", "about": "15:00"}}
+   ],
+   "spots": {"1 River Road, Lisbon": [38.694, -9.206], "Tile market, Lisbon": [38.725, -9.113], "Lisbon": [38.72, -9.14]},
+   "zones": {"1 River Road, Lisbon": "Europe/Lisbon", "Tile market, Lisbon": "Europe/Lisbon", "Lisbon": "Europe/Lisbon"},
+   "lines": [
+    "about 11:10 River tower",
+    "  About 50 min by public transport",
+    "about 15:00 Tile market"
+   ],
+   "sunset": "20:11",
+   "steps": {"10": ["About 10:40", "About 11:40"], "11": ["About 14:30", "About 15:30"]},
+   "routes": ["1 any: 1 River Road, Lisbon > Tile market, Lisbon"]
+  },
+  {
+   "name": "a day with nothing on it has the clocks of its town",
+   "day": "2027-04-13",
+   "now": "2027-04-10T09:00",
+   "phone": "Europe/Berlin",
+   "town": "Lisbon",
+   "last": "",
+   "most": 3,
+   "bookings": [],
+   "stops": [],
+   "spots": {"Lisbon": [38.72, -9.14]},
+   "zones": {"Lisbon": "Europe/Lisbon"},
+   "lines": [],
+   "sunset": "20:11",
+   "steps": {},
+   "routes": []
+  },
+  {
+   "name": "a known place without known clocks has no sunset",
+   "day": "2027-04-13",
+   "now": "2027-04-10T09:00",
+   "phone": "Europe/Berlin",
+   "town": "Lisbon",
+   "last": "",
+   "most": 3,
+   "bookings": [],
+   "stops": [],
+   "spots": {"Lisbon": [38.72, -9.14]},
+   "zones": {"Lisbon": ""},
+   "lines": [],
+   "sunset": "",
+   "steps": {},
+   "routes": []
+  },
+  {
+   "name": "a stay without clocks has those of its address, not those of the stay before",
+   "day": "2027-04-13",
+   "now": "2027-04-10T09:00",
+   "phone": "Europe/Berlin",
+   "town": "Lisbon",
+   "last": "",
+   "most": 3,
+   "bookings": [
+    {"id": 1, "kind": "plan", "words": "Pension Lind", "value": "2027-04-11", "source": "added", "fix": "mine", "at": 1, "plan": {"type": "stay", "name": "Pension Lind", "end": "2027-04-13T09:00", "from": {"name": "Pension Lind", "address": "7 Canal Street, Paris", "zone": "Europe/Paris"}}},
+    {"id": 2, "kind": "plan", "words": "Casa Azulina", "value": "2027-04-13T19:00", "source": "added", "fix": "mine", "at": 2, "plan": {"type": "stay", "name": "Casa Azulina", "end": "2027-04-15T11:00", "from": {"name": "Casa Azulina", "address": "5 Hill Street, Lisbon"}}}
+   ],
+   "stops": [],
+   "spots": {"5 Hill Street, Lisbon": [38.71, -9.13]},
+   "zones": {"5 Hill Street, Lisbon": "Europe/Lisbon"},
+   "lines": [
+    "09:00 the check-out",
+    "19:00 Casa Azulina"
+   ],
+   "sunset": "20:11",
+   "steps": {},
+   "routes": []
+  },
+  {
+   "name": "the clocks of a stay that was left say nothing of the next one",
+   "day": "2027-04-14",
+   "now": "2027-04-10T09:00",
+   "phone": "Europe/Berlin",
+   "town": "Lisbon",
+   "last": "",
+   "most": 3,
+   "bookings": [
+    {"id": 1, "kind": "plan", "words": "Pension Lind", "value": "2027-04-11", "source": "added", "fix": "mine", "at": 1, "plan": {"type": "stay", "name": "Pension Lind", "end": "2027-04-13T09:00", "from": {"name": "Pension Lind", "address": "7 Canal Street, Paris", "zone": "Europe/Paris"}}},
+    {"id": 2, "kind": "plan", "words": "Casa Azulina", "value": "2027-04-13T19:00", "source": "added", "fix": "mine", "at": 2, "plan": {"type": "stay", "name": "Casa Azulina", "end": "2027-04-15T11:00", "from": {"name": "Casa Azulina", "address": "5 Hill Street, Lisbon"}}}
+   ],
+   "stops": [],
+   "spots": {"5 Hill Street, Lisbon": [38.71, -9.13]},
+   "zones": {"5 Hill Street, Lisbon": ""},
+   "lines": [],
+   "sunset": "",
+   "steps": {},
+   "routes": []
+  },
+  {
+   "name": "a flight says the clocks of the stay after it",
+   "day": "2027-04-12",
+   "now": "2027-04-10T09:00",
+   "phone": "Europe/Berlin",
+   "town": "Lisbon",
+   "last": "",
+   "most": 3,
+   "bookings": [
+    {"id": 1, "kind": "plan", "words": "Flight", "value": "2027-04-11T09:00", "source": "added", "fix": "mine", "at": 1, "plan": {"type": "flight", "number": "XN 410", "from": {"code": "BER", "zone": "Europe/Berlin"}, "to": {"code": "LIS", "zone": "Europe/Lisbon"}, "end": "2027-04-11T12:00"}},
+    {"id": 2, "kind": "plan", "words": "Casa Azulina", "value": "2027-04-11T15:00", "source": "added", "fix": "mine", "at": 2, "plan": {"type": "stay", "name": "Casa Azulina", "end": "2027-04-15T11:00", "from": {"name": "Casa Azulina", "address": "5 Hill Street, Lisbon"}}}
+   ],
+   "stops": [],
+   "spots": {"5 Hill Street, Lisbon": [38.71, -9.13]},
+   "zones": {"5 Hill Street, Lisbon": ""},
+   "lines": [],
+   "sunset": "20:10",
+   "steps": {},
+   "routes": []
+  }
+ ],
+ "changes": [
+  {"name": "another day: it finds its place there anew", "words": "Old mill", "value": "Old mill", "plan": "{\"on\":\"2027-04-13\",\"turn\":50000}", "stands": 50000,
+   "to": {"name": "Old mill", "address": "", "day": "2027-04-14", "about": ""}, "got": ["Old mill", "Old mill", "{\"on\":\"2027-04-14\"}"], "said": "Moved to Wednesday 14 April"},
+  {"name": "another day keeps the time", "words": "Tarn Lighthouse", "value": "9 Cliff Road, Tarn", "plan": "{\"on\":\"2027-04-13\",\"about\":\"11:10\"}", "stands": 40200,
+   "to": {"name": "Tarn Lighthouse", "address": "9 Cliff Road, Tarn", "day": "2027-04-15", "about": "11:10"}, "got": ["Tarn Lighthouse", "9 Cliff Road, Tarn", "{\"on\":\"2027-04-15\",\"about\":\"11:10\"}"], "said": "Moved to Thursday 15 April"},
+  {"name": "without its time it stays where it stands", "words": "Tarn Lighthouse", "value": "9 Cliff Road, Tarn", "plan": "{\"on\":\"2027-04-13\",\"about\":\"11:10\"}", "stands": 40200,
+   "to": {"name": "Tarn Lighthouse", "address": "9 Cliff Road, Tarn", "day": "2027-04-13", "about": ""}, "got": ["Tarn Lighthouse", "9 Cliff Road, Tarn", "{\"on\":\"2027-04-13\",\"turn\":40200}"], "said": "Saved"},
+  {"name": "a name and an address leave it where the person put it", "words": "Old mill", "value": "Old mill", "plan": "{\"on\":\"2027-04-13\",\"turn\":50000}", "stands": 50000,
+   "to": {"name": " Old mill of Tarn ", "address": "3 Mill Lane, Tarn", "day": "2027-04-13", "about": ""}, "got": ["Old mill of Tarn", "3 Mill Lane, Tarn", "{\"on\":\"2027-04-13\",\"turn\":50000}"], "said": "Saved"},
+  {"name": "a time takes the place of the order, and an address can go", "words": "Old mill", "value": "3 Mill Lane, Tarn", "plan": "{\"on\":\"2027-04-13\",\"turn\":50000}", "stands": 50000,
+   "to": {"name": "Old mill", "address": " ", "day": "2027-04-13", "about": "09:30"}, "got": ["Old mill", "Old mill", "{\"on\":\"2027-04-13\",\"about\":\"09:30\"}"], "said": "Saved"},
+  {"name": "one that nobody moved is still free to go where the way is short", "words": "Old mill", "value": "Old mill", "plan": "{\"on\":\"2027-04-13\"}", "stands": 70000,
+   "to": {"name": "Mill", "address": "", "day": "2027-04-13", "about": ""}, "got": ["Mill", "Mill", "{\"on\":\"2027-04-13\"}"], "said": "Saved"},
+  {"name": "nothing changed", "words": "Old mill", "value": "Old mill", "plan": "{\"on\":\"2027-04-13\",\"turn\":50000}", "stands": 50000,
+   "to": {"name": "Old mill", "address": "", "day": "2027-04-13", "about": ""}, "got": ["Old mill", "Old mill", "{\"on\":\"2027-04-13\",\"turn\":50000}"], "said": ""}
+ ],
+ "sunsets": [
+  {"day": "2027-04-13", "lat": 62.47, "lon": 6.15, "zone": "Europe/Oslo", "at": "20:56"},
+  {"day": "2026-06-21", "lat": 52.52, "lon": 13.405, "zone": "Europe/Berlin", "at": "21:33"},
+  {"day": "2026-12-29", "lat": 38.72, "lon": -9.14, "zone": "Europe/Lisbon", "at": "17:23"},
+  {"day": "2027-01-15", "lat": -33.87, "lon": 151.21, "zone": "Australia/Sydney", "at": "20:09"},
+  {"day": "2027-03-20", "lat": 21.31, "lon": -157.86, "zone": "Pacific/Honolulu", "at": "18:43"},
+  {"day": "2027-05-01", "lat": -17.75, "lon": 177.45, "zone": "Pacific/Fiji", "at": "17:51"},
+  {"day": "2027-03-28", "lat": 59.91, "lon": 10.75, "zone": "Europe/Oslo", "at": "19:50"},
+  {"day": "2026-06-21", "lat": 69.65, "lon": 18.96, "zone": "Europe/Oslo", "at": ""},
+  {"day": "2026-12-21", "lat": 69.65, "lon": 18.96, "zone": "Europe/Oslo", "at": ""},
+  {"day": "2027-04-13", "lat": 62.47, "lon": 6.15, "zone": "Asia/Tokyo", "at": ""}
+ ],
+ "links": [
+  {"places": ["9 Cliff Road, Tarn", "Bread & Fish", "8 Mill Lane, Kornmark"], "from": "", "by": "driving", "google": "https://www.google.com/maps/dir/?api=1&destination=8%20Mill%20Lane%2C%20Kornmark&waypoints=9%20Cliff%20Road%2C%20Tarn%7CBread%20%26%20Fish&travelmode=driving", "apple": "https://maps.apple.com/directions?waypoint=9%20Cliff%20Road,%20Tarn&waypoint=Bread%20%26%20Fish&destination=8%20Mill%20Lane,%20Kornmark&mode=driving"},
+  {"places": ["Old mill"], "from": "9 Cliff Road, Tarn", "by": "", "google": "https://www.google.com/maps/dir/?api=1&origin=9%20Cliff%20Road%2C%20Tarn&destination=Old%20mill", "apple": "https://maps.apple.com/directions?source=9%20Cliff%20Road,%20Tarn&destination=Old%20mill"}
+ ],
+ "stored": {"plans": ["{\"on\":\"2027-04-13\",\"about\":\"11:10\"}", "{\"on\":\"2027-04-13\",\"turn\":50000}"], "numbers": ["Tarn Lighthouse: 9 Cliff Road, Tarn", "Old mill: Old mill"], "copy": {"folders": [{"id": 7, "name": "Olsund trip", "state": "kept", "createdAt": 1790000000000, "kind": "trip"}], "mails": [], "entries": [{"id": 4, "folderId": 7, "kind": "plan", "label": "", "words": "Table at Tangmoor", "value": "2027-04-13T19:00", "quote": "", "source": "added", "sourceId": 0, "at": 1790000000004, "fix": "mine", "fixedAt": 1790000000004, "plan": "{\"type\":\"table\",\"name\":\"Tangmoor\",\"from\":{\"address\":\"8 Mill Lane, Kornmark\",\"zone\":\"Europe/Oslo\"}}"}, {"id": 10, "folderId": 7, "kind": "number", "label": "address", "words": "Tarn Lighthouse", "value": "9 Cliff Road, Tarn", "quote": "", "source": "added", "sourceId": 0, "at": 1790000000010, "fix": "mine", "fixedAt": 1790000000010, "plan": "{\"on\":\"2027-04-13\",\"about\":\"11:10\"}"}, {"id": 12, "folderId": 7, "kind": "number", "label": "address", "words": "Old mill", "value": "Old mill", "quote": "", "source": "added", "sourceId": 0, "at": 1790000000012, "fix": "mine", "fixedAt": 1790000000012, "plan": "{\"on\":\"2027-04-13\",\"turn\":50000}"}]}}
+}

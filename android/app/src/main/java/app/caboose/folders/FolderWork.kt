@@ -1245,6 +1245,13 @@ class FolderWork(
         row.copy(id = insertedId)
     }
 
+    /** Puts the planned stops of [marks], by the id of the entry, on another time or in another order. Gives them as they were. */
+    suspend fun plan(id: Long, marks: Map<Long, StopMark>): List<FolderEntry> = writing.withLock {
+        val old = dao.entriesOnce(id).filter { it.id in marks && StopMark.of(it) != null }
+        dao.updateEntries(old.map { it.copy(plan = marks.getValue(it.id).text, fixedAt = clock()) })
+        old
+    }
+
     /** Undoes a typed entry add by removing that entry. */
     suspend fun dropTyped(id: Long, entryIds: List<Long>) = writing.withLock {
         if (entryIds.isNotEmpty()) { dao.dropEntries(entryIds); settled(id) }

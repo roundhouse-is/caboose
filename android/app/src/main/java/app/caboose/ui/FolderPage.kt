@@ -570,7 +570,10 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
                     if (cid != null) Links.wanted.value = Place.Chat(cid)
                 }
             }
-            val acts = TripActs(!closed, show, { fixing = it.id }, { view(it) }, addOnDay = { d -> addingAt = AddChoice.Event to d }, openChat = openChat) { scope.launch { FolderDesk.close(ctx, id) } }
+            val acts = TripActs(!closed, show, { fixing = it.id }, { view(it) }, addOnDay = { d -> addingAt = AddChoice.Day to d }, openChat = openChat,
+                plan = if (closed) null else ({ said, marks -> away(said) { w -> val old = w.plan(id, marks); { it.undo(id, entries = old) } } }),
+                change = if (closed) null else ({ said, e -> away(said) { w -> val old = w.correct(id, e); { it.undo(id, entries = old) } } }),
+                takeOut = if (closed) null else ({ e -> away("Taken out") { w -> val old = w.takeOut(id, e.id); { it.undo(id, entries = old) } } })) { scope.launch { FolderDesk.close(ctx, id) } }
             val clock = if (trip != null) rememberNow() else null
             val next = rememberTripNext(f, trip, state, termsResult, clock, mailsRead != null && entriesRead != null, today, bringSame)
             val tripData = remember(f.trip) { TripData.of(f.trip) }
@@ -704,9 +707,13 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
                 onSame = { t, yes -> away(if (yes) "Counted once" else "Both are counted") { w -> FolderCare(w).samePayment(id, t.key, yes); { FolderCare(it).samePayment(id, t.key, null) } } }, covered = ::medical) }
             val afterTrip = phase?.name == TripPhase.AFTER
             if (afterTrip) expenses()
-            if (trip != null && clock != null) CompositionLocalProvider(LocalChips provides chips) {
-                val mark = { eid: Long -> spot.mark(FolderSpot.entry(eid)) }
-                if (plan != null && phase != null && plan.sections.isNotEmpty()) TripPlanDays(plan, phase, today, trip, clock, files, acts, mark = mark) else TripDays(trip, clock, files, acts, mark = mark)
+            // A trip that nothing is booked for yet has its days too, so that they can be planned.
+            val byDay = remember(frame, plan, trip == null, f.kind) { if (frame != null && plan != null && plan.sections.isEmpty() && trip == null) TripPlan.bare(frame) else plan }
+            val planned = rememberDayStops(entriesRead.orEmpty(), trip, byDay, today)
+            val days = byDay != null && phase != null && byDay.sections.isNotEmpty() && (trip != null || f.kind == Folder.TRIP)
+            if (trip != null || days || planned.days.isNotEmpty()) CompositionLocalProvider(LocalChips provides chips) {
+                val mark = { eid: Long -> spot.mark(FolderSpot.entry(eid)) }; val at = clock ?: rememberNow()
+                if (days) TripPlanDays(byDay, phase, today, trip, at, files, acts, planned, mark = mark) else TripDays(trip, at, files, acts, planned, mark = mark)
             }
             // An order page says what was paid once, in its Paid row; an expense list there repeated it with the payment service as payee.
             if (!afterTrip && shopRole != app.caboose.shop.ShopPage.ORDER) expenses()

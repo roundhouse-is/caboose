@@ -16,6 +16,7 @@ import app.caboose.calendar.MomentCard
 import app.caboose.data.Prefs
 import app.caboose.net.Http
 import app.caboose.place.Booking
+import app.caboose.place.Located
 import app.caboose.place.Target
 import app.caboose.place.Transitous
 import app.caboose.place.Trip
@@ -212,6 +213,23 @@ class LeaveNoticeTest {
     @Test fun whoIsThereAlreadyIsNotSentOff() = runBlocking {
         val f = trip(); LeaveDesk.here = here(54.3203, 10.1402, at("10:20")); LeaveDesk.started(ctx, card(f, "10:20"), at("10:20")); run("10:30")
         assertEquals(listOf("Pick up the car, 11:30", "You are there. Kestrel Cars, 4 Harbour Road, Selvhaven. Booking KC-7719."), words(go())); assertEquals(0, server.requestCount)
+    }
+
+    /** A trip with more places than the phone keeps: the page ends its work, asks for none twice while it is open, and knows them all. */
+    @Test fun eachAddressIsLookedUpOnceForAVisit() = runBlocking {
+        val asked = java.util.Collections.synchronizedList(ArrayList<String>()); val all = (1..75).map { "$it Harbour Road, Selvhaven" }; val tried = HashSet<String>(); val spots = HashSet<String>()
+        LeaveDesk.lookup = { _, a -> asked += a; if (asked.size > 200) throw AssertionError("it goes on and on"); if (a.startsWith("7 ")) null else Located(Point(54.3, 10.1), "Europe/Berlin") }
+        repeat(2) { LeaveDesk.locate(ctx, all, tried) { spots += it.spots.keys } }
+        assertEquals(all, asked); assertEquals(all.toSet() - "7 Harbour Road, Selvhaven", spots)
+    }
+
+    /** A place that an older version looked up has no zone. The page asks for it, and keeps the place while there is no answer. */
+    @Test fun aPlaceOfBeforeGetsItsZone() = runBlocking {
+        val a = "4 Harbour Road, Selvhaven"; ctx.getSharedPreferences("leave", Context.MODE_PRIVATE).edit().putString("spots", "{\"$a\":{\"at\":1,\"lat\":54.32,\"lon\":10.14}}").commit()
+        LeaveDesk.lookup = { _, _ -> null }; LeaveDesk.locate(ctx, listOf(a), HashSet()) {}
+        assertEquals(Point(54.32, 10.14), LeaveDesk.known(ctx).spots[a]); assertEquals("", LeaveDesk.known(ctx).zones[a])
+        LeaveDesk.lookup = { _, _ -> Located(Point(54.32, 10.14), "Europe/Berlin") }; LeaveDesk.locate(ctx, listOf(a), HashSet()) {}
+        assertEquals("Europe/Berlin", LeaveDesk.known(ctx).zones[a])
     }
 
     /** The position 47.123456, 8.654321 goes to the travel service to 100 m, and is in no log, no file, no notice and no prompt. */

@@ -41,6 +41,9 @@ class FolderTrip private constructor(internal val state: FolderState, val stops:
     private val legs = stops.filter { !it.leg.cancelled }.ifEmpty { stops }
 
     private fun guess(d: LocalDate): ZoneId = stops.filter { it.leg.moves && !it.leg.cancelled && it.leg.to.zone.isNotEmpty() && (it.endDay ?: it.day) <= d }.maxByOrNull { it.endDay ?: it.day }?.let { Zones.of(it.leg.to.zone) } ?: home
+    /** The zone of the place on [d], or blank while no booking says it. A stay that was left says nothing, and of two on one day the one that says a zone counts. */
+    internal fun zoneOn(d: LocalDate): String = stops.filter { s -> s.day <= d && !s.leg.cancelled && !(s.leg.type == Leg.STAY && s.endDay?.let { it <= d } == true) }
+        .map { s -> (s.endDay?.takeIf { it <= d } ?: s.day) to if (s.leg.moves) s.leg.to.zone else s.leg.from.zone }.maxWithOrNull(compareBy({ it.first }, { it.second.isNotEmpty() }))?.second.orEmpty()
     private fun at(t: LocalDateTime, zone: String) = t.atZone(Zones.of(zone) ?: guess(t.toLocalDate())).toInstant()
 
     internal fun begins(s: Stop): Instant {

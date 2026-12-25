@@ -53,7 +53,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-internal enum class AddChoice { Menu, Mail, Photo, Event, Place, Expense, Note }
+internal enum class AddChoice { Menu, Mail, Photo, Event, Place, Expense, Note, /** What to put on a day of a trip. */ Day, Stop }
 
 /** What the list of the sheet offers, see [FolderAdd.rows]. A row of [ways] closes the sheet and goes on with a sheet or a page of its own. [notes] has another second line for a row. */
 internal class FolderAddRows(val groups: List<List<FolderAdd>>, val ways: Map<FolderAdd, () -> Unit> = emptyMap(), val notes: Map<FolderAdd, String> = emptyMap())
@@ -182,6 +182,12 @@ internal fun FolderAddSheet(
                             if (FolderAdd.CAMERA in group) Text(PaperWords.addLine(ctx), style = T.small, color = C.text2)
                         }
                     }
+                    AddChoice.Day -> {
+                        Display("Add to ${FolderTrip.on(dayPrefill ?: LocalDate.now())}", 28)
+                        SheetRow("A place to go", "Planned, with no notice. The time can be open.") { step = AddChoice.Stop }
+                        SheetRow("A booking or an appointment", "It is fixed, so a notice comes before it.") { step = AddChoice.Event }
+                    }
+                    AddChoice.Stop -> StopAddForm(folderId, dayPrefill ?: LocalDate.now()) { msg, id -> onClose(); onAdded(msg, id) }
                     AddChoice.Photo -> {
                         Display("Add a photo or file", 28, caps = false)
                         Text(PaperWords.addLine(ctx), style = T.small, color = C.text2)
@@ -205,9 +211,10 @@ internal fun FolderAddSheet(
                 }
                 Spacer(Modifier.height(4.dp))
             }
-            if (step != AddChoice.Menu && !busy) {
-                OutlineButton(if (initialChoice == AddChoice.Menu) "Back" else "Cancel", Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
-                    fault = ""; if (initialChoice == AddChoice.Menu) step = AddChoice.Menu else onClose()
+            if (step != AddChoice.Menu && step != AddChoice.Day && !busy) {
+                val menu = initialChoice == AddChoice.Menu || initialChoice == AddChoice.Day
+                OutlineButton(if (menu) "Back" else "Cancel", Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
+                    fault = ""; if (menu) step = initialChoice else onClose()
                 }
             } else {
                 Spacer(Modifier.height(8.dp))
@@ -330,6 +337,53 @@ private fun EventAddForm(folderId: Long, dayPrefill: LocalDate?, timePrefill: St
             onDone(if (booking) "Added booking" else "Added event", added.id)
         }
     }
+}
+
+/** A place to go to on a day of the trip. It rings for nothing, so its time is only "about". */
+@Composable
+private fun StopAddForm(folderId: Long, day: LocalDate, onDone: (String, Long) -> Unit) {
+    val ctx = LocalContext.current; val save = rememberSaveOnce()
+    Display("A place to go", 28)
+    Text("Planned for ${FolderTrip.on(day)}, with no notice.", style = T.body, color = C.text)
+    StopForm(null, day, null, saving = save.on) { name, address, _, about ->
+        save {
+            val added = withContext(Dispatchers.IO) { FolderDesk.work(ctx).addTyped(folderId, TripStops.entry(folderId, name.trim(), address.trim(), day, about, System.currentTimeMillis())) }
+            onDone("Planned for ${FolderTrip.on(day)}", added.id)
+        }
+    }
+}
+
+/** What the person says of a planned stop: a new one, or [stop] with what it has. [days] are those it can move to; without them the day is not asked. */
+@Composable
+internal fun StopForm(stop: PlannedStop?, day: LocalDate, days: ClosedRange<LocalDate>?, saving: Boolean = false, onSave: (name: String, address: String, day: LocalDate, about: String) -> Unit) {
+    val ctx = LocalContext.current
+    var name by rememberSaveable { mutableStateOf(stop?.name.orEmpty()) }
+    var address by rememberSaveable { mutableStateOf(stop?.address.orEmpty()) }
+    var on by rememberSaveable { mutableStateOf("$day") }
+    var about by rememberSaveable { mutableStateOf(stop?.mark?.about.orEmpty()) }
+    val picked = LocalDate.parse(on)
+    Stencil("Name"); Field(name, "Lighthouse, market, viewpoint", label = "Name") { name = it.replace("\n", " ") }
+    Stencil("Address (optional)"); Field(address, "Street, number, town", singleLine = false, label = "Address") { address = it.replace("\n", " ") }
+    if (days != null) {
+        Stencil("Day"); OutlineButton(FolderTrip.on(picked), Modifier.fillMaxWidth(), spoken = "Day, ${FolderTrip.on(picked)}") {
+            fun ms(d: LocalDate) = d.atTime(LocalTime.NOON).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+            DatePickerDialog(ctx, { _, y, m, d -> on = LocalDate.of(y, m + 1, d).toString() }, picked.year, picked.monthValue - 1, picked.dayOfMonth).apply { datePicker.minDate = ms(days.start); datePicker.maxDate = ms(days.endInclusive) }.show()
+        }
+    }
+    AboutTime(about) { about = it }
+    PrimaryButton("Save", Modifier.fillMaxWidth(), enabled = name.isNotBlank() && !saving) { onSave(name, address, picked, about) }
+}
+
+/** The time of a planned stop, which can stay open. */
+@Composable
+internal fun AboutTime(about: String, onPick: (String) -> Unit) {
+    val ctx = LocalContext.current
+    Stencil("About what time (optional)")
+    OutlineButton(if (about.isEmpty()) "Set a time" else "About $about", Modifier.fillMaxWidth(), spoken = if (about.isEmpty()) "Set a time" else "About $about, change the time") {
+        val cur = FolderCheck.time(about) ?: LocalTime.of(12, 0)
+        TimePickerDialog(ctx, { _, h, m -> onPick(TripStops.clock(h * 60 + m)) }, cur.hour, cur.minute, true).show()
+    }
+    if (about.isNotEmpty()) TextAction("No time", C.text2) { onPick("") }
 }
 
 @Composable

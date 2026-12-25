@@ -50,8 +50,12 @@ object FolderPapers {
         val p = speaker(m, mails)
         return if (app.caboose.scan.PictureLook.usesWords(p.photoKind)) p.text else ""
     }
-    /** True when [e] counts in a folder with [mails]. A person's entry always counts; a picture's entry follows [PictureLook.keeps] for its speaker row. */
+    /**
+     * True when [e] counts in a folder with [mails]. A person's entry always counts, but for a planned stop, which only the days of a trip
+     * show, see [TripStops]; a picture's entry follows [PictureLook.keeps] for its speaker row.
+     */
     fun counted(e: FolderEntry, mails: List<FolderMail>): Boolean {
+        if (StopMark.of(e) != null) return false
         if (e.source != FolderEntry.MAIL) return true
         val m = mails.firstOrNull { it.id == e.sourceId } ?: return true
         if (!m.isPaper) return true

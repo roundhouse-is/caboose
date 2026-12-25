@@ -48,6 +48,15 @@ class TripPlan(val sections: List<TripSection>, val gaps: List<TripGap>) {
             return TripPhase(TripPhase.DURING, "Day $n of $all, ${TripFrame.short(today)}", where)
         }
 
+        /** The days of [frame] while nothing is booked, so that they can be planned. Empty while its days are not known. */
+        fun bare(frame: TripFrame): TripPlan {
+            val a = frame.first; val b = frame.last
+            if (frame.month || a == null || b == null || b < a) return TripPlan(emptyList(), emptyList())
+            val town = frame.stops.singleOrNull { !it.cancelled } ?: TripTown("", a, b, "", emptyList(), false)
+            val days = generateSequence(a) { it.plusDays(1) }.takeWhile { it <= b }.map { TripPlanDay(it, emptyList(), null, emptyList()) }.toList()
+            return TripPlan(listOf(TripSection(town, listOf(town.place, TripFrame.span(a, b, a)).filter { it.isNotEmpty() }.joinToString(", "), days)), emptyList())
+        }
+
         /** [bookings] of the folder under the stops of [frame]. [hidden] are the keys of gaps the person hid. */
         fun of(frame: TripFrame, bookings: List<TripBooking>, hidden: List<String>): TripPlan {
             val held = frame.stops.filter { !it.cancelled && it.from != null }.sortedWith(compareBy({ it.from }, { it.to ?: it.from }))

@@ -37,7 +37,8 @@ object Leave {
     @Serializable data class Kept(val until: Long, val answer: Answer? = null, val read: Long = 0, val far: Int = 0, val by: By? = null)
     /** Everything the rules look at beside the bookings. [spots]: where the addresses are. [last]: the way the person chose last. [asked]: the
      *  position that the answer of a way is for, in memory only like [here]. */
-    data class Known(val spots: Map<String, Point> = emptyMap(), val kept: Map<String, Kept> = emptyMap(), val last: By? = null, val here: Here? = null, val asked: Map<String, Point> = emptyMap())
+    data class Known(val spots: Map<String, Point> = emptyMap(), val kept: Map<String, Kept> = emptyMap(), val last: By? = null, val here: Here? = null, val asked: Map<String, Point> = emptyMap(),
+        /** The time zones of [spots], where the lookup says them. */ val zones: Map<String, String> = emptyMap())
     /** [leave] is when to go, on the clocks of [zone], the place of the booking, or of the phone when that is null. [far]: the trip changes its
      *  clocks, so the place is named. With [there] the person is at the place, and nothing else counts. [answered]: a service said it, also when it is [about]. */
     data class Plan(val start: Start, val by: By, val minutes: Int, val about: Boolean, val leave: Instant, val there: Boolean = false, /** The next booking close behind: "Then 17:40: Train to Nordhafen." */ val then: String = "",
@@ -196,7 +197,7 @@ object Leave {
     private val clock = DateTimeFormatter.ofPattern("HH:mm")
     /** "24 min by public transport from Hotel Brygga", with "about" before an estimate. [now]: null in a notice, which is read later than it is written. */
     fun way(p: Plan, zone: ZoneId, now: Instant? = null): String = if (p.there) "You are there" else (if (p.about) "About " else "") + "${span(p.minutes)} ${p.by.words} from ${from(p.start, zone, now)}"
-    private fun span(m: Int) = if (m < 60) "$m min" else "${m / 60} h" + (if (m % 60 == 0) "" else " ${m % 60} min")
+    internal fun span(m: Int) = if (m < 60) "$m min" else "${m / 60} h" + (if (m % 60 == 0) "" else " ${m % 60} min")
     private fun from(s: Start, zone: ZoneId, now: Instant?) = when {
         s.kind != Kind.HERE -> s.name
         now != null && s.fresh(now) -> "where you are"
