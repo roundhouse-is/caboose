@@ -89,6 +89,8 @@ import SwiftData
     }
     /// Whether a bill in it asks the person to look at a sum, without reading all its entries.
     var asks: Bool { entryData.range(of: Data(#"\"check\":true"#.utf8)) != nil }
+    /// Whether it may hold a bill that was made history of, see `FolderBill.turnedAway`, without reading all its entries.
+    var hasEvents: Bool { entryData.range(of: Data(#""kind":"event""#.utf8)) != nil }
     /// Opens the steps that a step had replaced only for being newer, see `FolderState.misplaced`. The sentences go only when the page shows
     /// other steps or another headline after it. Gives the steps with another link, or nothing when all stays.
     func relink(_ zone: TimeZone) -> [FolderEntry] {

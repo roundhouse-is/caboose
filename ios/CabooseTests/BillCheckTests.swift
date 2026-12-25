@@ -129,7 +129,7 @@ import Testing
         }
     }
 
-    @Test func theKeptBillsLoseAFalseQuestionOnceAlsoWithoutTheirPaperAndBehindTheWordsAboutTheBillOfTheMail() throws {
+    @Test func theKeptBillsLoseAFalseQuestionOnceAlsoWithoutTheirPaperAndBehindTheWordsAboutTheBillOfTheMail() async throws {
         let store = try Store.temporary(), desk = MailDesk(boxes: { [] }, works: { _ in false }, found: FoundAddresses(), open: { _ in fatalError("no mailbox here") })
         let w = FolderWork(store: store, mail: desk, model: { FolderModel(room: 8_000) { _, _ in "" } }, now: { now }, zone: zone, language: "English"), f = w.startBills()
         let plain = try #require(try list("plain").first), two = try #require(try list("cases").first { s($0, "name").hasPrefix("all is paid,") })
@@ -144,11 +144,11 @@ import Testing
             f.mails.append(m); f.entries.append(e); ids.append(id)
         }
         func all() throws -> [FolderBill.Info] { try ids.map { id in try info(f.entries.first { $0.id == id }) } }
-        w.recheckBills()
+        await w.recheckBills()
         var l = try all()
         #expect(l.map(\.why) == ["", FolderBill.sums, "", ""] && l.map(\.check) == [false, true, false, false])
         #expect(l[3].amount == "50.00" && !FolderBill.released(l[3]).check && FolderBill.released(l[3]).amount == "48.50")
-        #expect(f.asks); let once = f.entries; w.recheckBills(); #expect(f.entries == once)
+        #expect(f.asks); let once = f.entries; await w.recheckBills(); #expect(f.entries == once)
         #expect(w.fillBill(f, step: ids[1], amount: "66,00", currency: "EUR") != nil); l = try all()
         #expect(l[1].amount == "66.00" && l[1].why.isEmpty && !l[1].check)
     }

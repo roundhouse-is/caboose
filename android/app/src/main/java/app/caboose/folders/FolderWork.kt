@@ -629,18 +629,27 @@ class FolderWork(
     /**
      * The added papers of Your bills whose bill was turned into history because its day had passed, by version 0.18.1 or 0.19.0 or in another folder:
      * the whole bill is still kept with that entry, so it is a bill again and no paper is sent a second time. Not one that the person put a word on,
-     * nor one that is listed already. Nothing is left to do after it, so it needs no mark.
+     * nor one that is listed already: these stay history and are not looked at again. The others are matched with the papers that are here, and so
+     * is each paper that came after one of them and was matched without it. No model is asked for that.
      */
-    private suspend fun billsBack(id: Long) = writing.withLock {
-        val entries = dao.entriesOnce(id); val old = entries.mapNotNull { e -> FolderBill.turnedAway(e)?.let { e to it } }.ifEmpty { return@withLock }
+    private suspend fun billsBack(id: Long) { if (cameBack(id)) joinBills(id, byModel = false) }
+    private suspend fun cameBack(id: Long): Boolean = writing.withLock {
+        val entries = dao.entriesOnce(id); val old = entries.mapNotNull { e -> FolderBill.turnedAway(e)?.let { e to it } }.ifEmpty { return@withLock false }
         val mails = dao.mailsOnce(id); val added = mails.filter { it.added && it.place == FolderMail.IN && it.readAt > 0 }.map { it.id }.toSet()
         val word = entries.filter { it.source == FolderEntry.MAIL && (it.fix.isNotEmpty() || it.confirmed) }.map { it.sourceId }.toSet()
         val listed = entries.filter { !it.gone }.mapNotNull { e -> FolderBill.of(e)?.let { e.sourceId to it } }
-        val back = old.filter { (e, i) -> e.sourceId in added && e.sourceId !in word && listed.none { (from, o) -> from == e.sourceId || BillJoin.listed(i, o) } }
-            .map { (e, i) -> e.copy(kind = "step", label = FolderBill.PAY, who = "person", due = i.due) }.ifEmpty { return@withLock }
+        val (back, spent) = old.filter { it.first.sourceId in added }.partition { (e, i) -> e.sourceId !in word && listed.none { (from, o) -> from == e.sourceId || BillJoin.listed(i, o) } }
+            .let { (a, b) -> a.map { (e, i) -> e.copy(kind = "step", label = FolderBill.PAY, who = "person", due = i.due) } to b.map { it.first.copy(plan = "") } }
         // One of 0.18.1 has its check without the reason.
         val checked = FolderBill.rechecked(back, mails).associateBy { it.id }
-        dao.updateEntries(back.map { checked[it.id] ?: it }); settled(id)
+        val here = back.map { checked[it.id] ?: it }
+        val heads = entries.mapNotNull(FolderBill::of).flatMap { listOf(it.into, it.ask) }.toSet()
+        val later = entries.mapNotNull { e -> FolderBill.of(e)?.takeIf { !e.gone && it.join == BillJoin.NEW && it.rule == 0 && e.id !in heads }?.let { e to it.copy(join = "") } }.filter { (e, i) ->
+            val before = here.filter { it.at < e.at || it.at == e.at && it.id < e.id }.map { it to FolderBill.of(it)!! }
+            before.isNotEmpty() && BillJoin.match(i, BillJoin.groups(before)) != BillJoin.Verdict.None
+        }
+        dao.updateEntries(spent + here + later.map { (e, i) -> e.copy(plan = FolderBill.write(i)) }); if (here.isNotEmpty()) settled(id)
+        here.isNotEmpty()
     }
 
     /**
@@ -1623,9 +1632,10 @@ class FolderWork(
 
     /**
      * Puts each bill of Your bills that has not been matched into its case, oldest first, by the table of [BillJoin]: the rows that code decides,
-     * then what the decision model says of the open cases, which only offers Compare. Nothing that fits makes a case of its own.
+     * then what the decision model says of the open cases, which only offers Compare. Nothing that fits makes a case of its own. Without [byModel]
+     * a paper that code does not decide waits for the next reading.
      */
-    internal suspend fun joinBills(id: Long) {
+    internal suspend fun joinBills(id: Long, byModel: Boolean = true) {
         for (first in dao.entriesOnce(id).filter { !it.gone && FolderBill.of(it)?.join?.isEmpty() == true }.sortedWith(compareBy({ it.at }, { it.id }))) {
             if (dao.one(id)?.state != Folder.KEPT) return
             val entries = dao.entriesOnce(id)
@@ -1636,6 +1646,7 @@ class FolderWork(
                 is BillJoin.Verdict.Same -> info.copy(join = BillJoin.SAME, into = v.head, rule = v.rule)
                 is BillJoin.Verdict.Ask -> info.copy(join = BillJoin.ASK, ask = v.head, rule = v.rule)
                 BillJoin.Verdict.None -> {
+                    if (!byModel) continue
                     val open = FolderState(dao.mailsOnce(id), entries, zone).stepCards.map { it.id }.toSet()
                     val head = BillJoin.candidates(groups.filter { it.newest.id in open }).takeIf { it.isNotEmpty() }?.let { c -> BillJoin.follows(follows(c, info)) }
                     if (head != null && groups.any { it.head.id == head }) info.copy(join = BillJoin.ASK, ask = head, rule = 5) else info.copy(join = BillJoin.NEW)

@@ -281,8 +281,8 @@ interface FolderDao {
     @Query("SELECT * FROM folder_entries WHERE folderId = :id ORDER BY at DESC, id DESC") suspend fun entriesOnce(id: Long): List<FolderEntry>
     /** The bills that ask the person to look at a sum, see [FolderWork.recheckBills]. */
     @Query("SELECT * FROM folder_entries WHERE plan LIKE '%\"check\":true%'") suspend fun asking(): List<FolderEntry>
-    /** The open Your bills that hold what may be a bill made history of, see [FolderBill.turnedAway]. */
-    @Query("SELECT DISTINCT folderId FROM folder_entries WHERE kind = 'event' AND label = '' AND plan LIKE '{%' AND folderId IN (SELECT id FROM folders WHERE kind = 'bills' AND state = 'kept')") suspend fun turnedAway(): List<Long>
+    /** The open Your bills that hold what may be a bill made history of, see [FolderBill.turnedAway]. Of a paper that was read and is in the folder: the others are not looked at. */
+    @Query("SELECT DISTINCT folderId FROM folder_entries WHERE kind = 'event' AND label = '' AND plan LIKE '{%' AND folderId IN (SELECT id FROM folders WHERE kind = 'bills' AND state = 'kept') AND sourceId IN (SELECT id FROM folder_mails WHERE place = 'in' AND readAt > 0 AND paper != '' AND part = 0)") suspend fun turnedAway(): List<Long>
     @Query("SELECT * FROM folder_mails WHERE id IN (:ids)") suspend fun mailsOf(ids: List<Long>): List<FolderMail>
     @Insert suspend fun insert(f: Folder): Long
     @Update suspend fun updateFolder(f: Folder)

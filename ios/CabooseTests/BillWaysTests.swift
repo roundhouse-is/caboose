@@ -99,7 +99,7 @@ import UIKit
             if mark { var told = f.told; told.billsAgain = true; f.told = told }
             put(f, paper, kept)
             // Without a mailbox nothing is read when the folder is opened, so the start of the app brings it back.
-            if start { w.recheckBills() } else { try await w.read(f.id) }
+            if start { await w.recheckBills() } else { try await w.read(f.id) }
             #expect(cases(f).map(\.state) == want, "\(name)")
             if mark || want?.isEmpty == false { #expect(sent == 0, "\(name)") }
             try await w.read(f.id)
@@ -134,8 +134,23 @@ import UIKit
         #expect(try await after(listed: bill).count == 1, "the same number")
         #expect(try await after(listed: with { $0.paper = BillPaper.receipt; $0.due = ""; $0.paid = "2026-11-10" }).map(\.open) == [false], "the same number on a receipt")
         #expect(try await after(listed: with { $0.number = "" }).count == 1, "the same sum and day")
+        #expect(try await after(listed: with { $0.amount = "80.00" }).map { $0.compare?.rule } == [nil, 1], "the same number, another sum")
+        let settled = try await after(listed: with { $0.number = ""; $0.paper = BillPaper.receipt; $0.kind = BillPaper.receipt; $0.due = ""; $0.paid = "2026-11-10" })
+        #expect(settled.map(\.state) == ["Paid? Not known", "Paid 10 Nov, by mail"] && settled.map { $0.compare?.rule } == [7, nil], "a receipt without a number")
         #expect(try await after(listed: with { $0.number = "R-2" }).count == 2, "another number")
         #expect(try await after(listed: with { $0.number = ""; $0.due = "2026-10-17" }).count == 2, "another day")
+    }
+
+    @Test func whatStaysHistoryIsNotLookedAtAgainAndAPaperThatWasAddedTwiceIsOneBillAtOnce() async throws {
+        let (paper, kept) = try await turnedAway(try #require(vectors("bills-ways")["late"]?.items?[1]["papers"]?.items?.first)), store = try Store.temporary(), w = work(store) { _ in #"{"entries":[]}"# }, f = w.startBills()
+        func put(_ ago: Double, _ change: (inout FolderEntry) -> Void = { _ in }) { var p = paper; p.at = now.addingTimeInterval(-ago); self.put(f, p, kept) { $0.at = p.at; change(&$0) } }
+        put(60); put(50); put(40) { if $0.kind == .number { $0.words = "Mine"; $0.fix = .mine } }
+        await w.recheckBills()
+        #expect(cases(f).map(\.state) == ["Late, 35 days"] && cases(f).map(\.papers.count) == [2])
+        #expect(!f.entries.contains { FolderBill.turnedAway($0) != nil })
+        let once = f.entries, turns = f.turns
+        await w.recheckBills()
+        #expect(f.entries == once && f.turns == turns)
     }
 
     @Test func notPaidAfterAllTakesTheWordOffACopyTooAndUndoBringsBothBack() async throws {

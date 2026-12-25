@@ -116,8 +116,20 @@ class BillWaysTest {
         assertEquals("the same number", 1, after(listed = bill).size)
         assertEquals("the same number on a receipt", listOf(false), after(listed = bill.copy(paper = BillPaper.RECEIPT, due = "", paid = "2026-11-10")).map { it.open })
         assertEquals("the same sum and day", 1, after(listed = bill.copy(number = "")).size)
+        assertEquals("the same number, another sum", listOf(null, 1), after(listed = bill.copy(amount = "80.00")).map { it.compare?.rule })
+        assertEquals("a receipt without a number", listOf("Paid? Not known" to 7, "Paid 10 Nov, by mail" to null), after(listed = bill.copy(number = "", paper = BillPaper.RECEIPT, kind = BillPaper.RECEIPT, due = "", paid = "2026-11-10")).map { it.state to it.compare?.rule })
         assertEquals("another number", 2, after(listed = bill.copy(number = "R-2")).size)
         assertEquals("another day", 2, after(listed = bill.copy(number = "", due = "2026-10-17")).size)
+    }
+
+    @Test fun `what stays history is not looked at again, and a paper that was added twice is one bill at once`() = runBlocking {
+        val p = data["late"]!!.jsonArray[1].jsonObject["papers"]!!.jsonArray[0].jsonObject; val (paper, kept) = turnedAway(p)
+        suspend fun FakeFolders.put(id: Long, at: Long, change: (FolderEntry) -> FolderEntry = { it }) { val m = insertMail(paper.copy(id = 0, folderId = id, at = at)); insertEntries(kept.map { change(it.copy(id = 0, folderId = id, sourceId = m, at = at)) }) }
+        val dao = FakeFolders(); val w = work(dao) { """{"entries":[]}""" }; val id = w.bills()
+        dao.put(id, now - 60_000); dao.put(id, now - 50_000); dao.put(id, now - 40_000) { if (it.kind == "number") it.copy(words = "Mine", fix = FolderEntry.MINE) else it }
+        assertEquals(listOf(id), dao.turnedAway()); w.recheckBills()
+        assertEquals(listOf("Late, 35 days" to 2), cases(dao, id).map { it.state to it.papers.size }); assertEquals(emptyList<Long>(), dao.turnedAway())
+        val once = dao.entriesOnce(id); w.recheckBills(); assertEquals(once, dao.entriesOnce(id))
     }
 
     @Test fun `Not paid after all takes the word off a copy too, and Undo brings both back`() = runBlocking {

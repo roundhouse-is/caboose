@@ -454,20 +454,34 @@ extension FolderWork {
 
     /// The added papers of Your bills whose bill was turned into history because its day had passed, by version 0.18.1 or 0.19.0 or in another folder:
     /// the whole bill is still kept with that entry, so it is a bill again and no paper is sent a second time. Not one that the person put a word on,
-    /// nor one that is listed already. Nothing is left to do after it, so it needs no mark.
-    func billsBack(_ f: Folder) {
-        guard f.isBills else { return }
+    /// nor one that is listed already: these stay history and are not looked at again. The others are matched with the papers that are here, and so is
+    /// each paper that came after one of them and was matched without it. No model is asked for that.
+    func billsBack(_ f: Folder) async { if cameBack(f) { await joinBills(f.id, byModel: false) } }
+    private func cameBack(_ f: Folder) -> Bool {
+        guard f.isBills, f.hasEvents else { return false }
         var entries = f.entries
-        let old = entries.indices.compactMap { n in FolderBill.turnedAway(entries[n]).map { (n, $0) } }
-        guard !old.isEmpty else { return }
-        let mails = f.mails, added = Set(mails.filter { $0.added && $0.place == .inside && $0.read }.map(\.id)), word = Set(entries.filter { $0.fix != nil || $0.confirmed }.map(\.mail))
+        let turned = entries.indices.compactMap { n in FolderBill.turnedAway(entries[n]).map { (n, $0) } }
+        guard !turned.isEmpty else { return false }
+        let mails = f.mails, added = Set(mails.filter { $0.added && $0.place == .inside && $0.read }.map(\.id)), old = turned.filter { added.contains(entries[$0.0].mail) }
+        guard !old.isEmpty else { return false }
+        let word = Set(entries.filter { $0.fix != nil || $0.confirmed }.map(\.mail))
         let listed = entries.filter { !$0.gone }.compactMap { e in FolderBill.of(e).map { (e.mail, $0) } }
-        let back = old.filter { n, i in added.contains(entries[n].mail) && !word.contains(entries[n].mail) && !listed.contains { $0.0 == entries[n].mail || BillJoin.listed(i, $0.1) } }
-        guard !back.isEmpty else { return }
+        let back = old.filter { n, i in !word.contains(entries[n].mail) && !listed.contains { $0.0 == entries[n].mail || BillJoin.listed(i, $0.1) } }
+        for (n, _) in old where !back.contains(where: { $0.0 == n }) { entries[n].plan = nil }
         for (n, i) in back { entries[n].kind = .step; entries[n].label = FolderBill.pay; entries[n].yours = true; entries[n].due = i.due }
         // One of 0.18.1 has its check without the reason.
-        f.entries = FolderBill.rechecked(entries, mails) ?? entries
-        settle(f); save()
+        entries = FolderBill.rechecked(entries, mails) ?? entries
+        let here = back.map { entries[$0.0] }, all = entries.compactMap(FolderBill.of), heads = Set(all.map(\.into) + all.map(\.ask))
+        for n in entries.indices where !entries[n].gone && !heads.contains(entries[n].id) {
+            guard var i = FolderBill.of(entries[n]), i.join == BillJoin.new, i.rule == 0 else { continue }
+            let before = here.filter { ($0.at, $0.id) < (entries[n].at, entries[n].id) }.compactMap { e in FolderBill.of(e).map { (e, $0) } }
+            i.join = ""
+            if !before.isEmpty, BillJoin.match(i, BillJoin.groups(before)) != .none { entries[n].plan = FolderBill.write(i) }
+        }
+        f.entries = entries
+        if !here.isEmpty { settle(f) }
+        save()
+        return !here.isEmpty
     }
 
     /// Once after the update that learned to keep a bill without an account: the mails and papers of Your bills that gave no bill are read again.

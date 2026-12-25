@@ -135,7 +135,7 @@ extension Debug {
             kept("Oak Kennels", "84.00", one + [("Already paid", "84.00")])
             kept("Vale Water", "84.00", one, codes: [code("EUR84"), code("EUR66")]); kept("Reed Insurance", "84.00", one, codes: [code("EUR84", "FR1420041010050500013M02606")])
             kept("Dune Books", "84.00", [("Credit note", "")] + one); kept("Moor Gym", "84.00", one + [("It will be collected by direct debit.", "")])
-            app.folders.work.recheckBills()
+            app.folders.work.recheckSums()
             return
         }
         bill("Town of Ammerfeld", day("2026-12-01"), with(pay("25.00", "EUR", "2026-12-22", "fines")) { $0.paperWord = "parking fine"; $0.account = iban; $0.reference = "AZ 77-120" })

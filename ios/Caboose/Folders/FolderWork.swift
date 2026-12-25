@@ -1359,7 +1359,8 @@ struct FolderWork {
         let opened = f.relink(zone)
         if !opened.isEmpty { save(); await retwin(id, opened.filter { $0.yours && $0.current && FolderBill.of($0) == nil }) }
         guard open(id) != nil else { return }
-        billsBack(f)
+        await billsBack(f)
+        guard open(id) != nil else { return }
         billsAgain(f)
         var pendingPaid: [BillMail.PaidRead] = []
         let todo = Self.unread(f)
@@ -1384,9 +1385,15 @@ struct FolderWork {
 
     /// Looks at the kept bills of an earlier version that ask about their sum, see `FolderBill.rechecked`, and at those that it made history of, see
     /// `billsBack`: a folder without a mailbox reads nothing by itself, so they do not wait for a reading. Nothing is asked, and nothing is written when
-    /// there are none.
-    func recheckBills() {
-        for f in store.everyFolder where f.isBills && f.state == .kept { billsBack(f) }
+    /// there are none. The entries of a folder are looked through beside the main thread, since this runs at each start.
+    func recheckBills() async {
+        for f in store.everyFolder where f.isBills && f.state == .kept && f.hasEvents {
+            let id = f.id, data = f.entryData
+            if await Task.detached(operation: { Folder.entries(data).contains { FolderBill.turnedAway($0) != nil } }).value, let f = open(id) { await billsBack(f) }
+        }
+        recheckSums()
+    }
+    func recheckSums() {
         var any = false
         for f in store.everyFolder where f.asks { if let l = FolderBill.rechecked(f.entries, f.mails) { f.entries = l; any = true } }
         if any { save() }
@@ -1660,7 +1667,8 @@ struct FolderWork {
 
     /// Puts each bill of Your bills that has not been matched into its case, oldest first, by the table of `BillJoin`: the rows that code decides,
     /// then what the decision model says of the open cases, which only offers Compare. Nothing that fits makes a case of its own.
-    func joinBills(_ id: UUID) async {
+    /// Without `byModel` a paper that code does not decide waits for the next reading.
+    func joinBills(_ id: UUID, byModel: Bool = true) async {
         guard let f = open(id) else { return }
         let todo = f.entries.filter { !$0.gone && FolderBill.of($0)?.join.isEmpty == true }.sorted { ($0.at, $0.id) < ($1.at, $1.id) }
         for first in todo {
@@ -1672,6 +1680,7 @@ struct FolderWork {
             case .same(let head, let rule): got.join = BillJoin.same; got.into = head; got.rule = rule
             case .ask(let head, let rule): got.join = BillJoin.ask; got.ask = head; got.rule = rule
             case .none:
+                if !byModel { continue }
                 let open = Set(FolderState(f.mails, f.entries, zone: zone).stepCards.map(\.id))
                 let candidates = BillJoin.candidates(groups.filter { open.contains($0.newest.id) })
                 if !candidates.isEmpty, let head = BillJoin.follows(await follows(candidates, info)), groups.contains(where: { $0.head.id == head }) {
