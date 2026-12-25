@@ -82,7 +82,7 @@ Back in Caboose the card asks one thing: **Did you pay it?** **Paid** files the 
 
 ## What Caboose remembers
 
-Only payees and accounts you chose to **Keep** stay on the phone, so that a changed account can be noticed. See and remove them in [Library](library.md), **Memory**, **Kept payees**. Payees stored by an earlier version stay kept. They are in a [backup](backup-and-restore.md) only when it is locked. Deleting the chat of a bill deletes what it said. A [temporary chat](temporary-chat.md) remembers nothing and offers no reminder.
+Only payees and accounts you chose to **Keep** stay on the phone, so that a changed account can be noticed. See and remove them in [Library](library.md), **About me**, **Payees from your bills**. Payees stored by an earlier version stay kept. They are in a [backup](backup-and-restore.md) only when it is locked. Deleting the chat of a bill deletes what it said. A [temporary chat](temporary-chat.md) remembers nothing and offers no reminder.
 
 ## What it reads
 

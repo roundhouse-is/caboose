@@ -23,8 +23,8 @@ Code: `agent/TempChat.kt`, with hooks in `agent/Agent.kt`, `agent/Context.kt`, `
 | Conversation and message rows | Written only to the in-memory database. |
 | What tools said in a turn | `turn_log` of the in-memory database. |
 | Offline queue | `send_queue` of the in-memory database, and photos in the chat's folder. |
-| Frozen system prompt | `ContextEngine.template(tier, temporary)` drops the `memory_save` sentence and says the chat is temporary. `freeze` reads no Working Memory and no local memories. |
-| Tail of the newest message | `NoRecall` replaces the Mem search and the local memory list. The time hint still applies. |
+| Frozen system prompt | `ContextEngine.template(tier, temporary)` drops the `memory_save` sentence and says the chat is temporary. `freeze` reads no Working Memory and nothing from About me. |
+| Tail of the newest message | `NoRecall` replaces the Mem search and what fits from About me. The time hint still applies. |
 | Tools | `TempChat.offer` removes `memory_save`, `memory_search`, `chats_search` and both Mem tools in `ToolRegistry.all`. `planTools` ranks only tools that are present, so the rest keep their order. The parts of `delegate` get the same filtered list. |
 | Mem switch | `TempChat.memActive` is false whatever the setting. |
 | Mem thread sync | Reads only the saved database, so a temporary chat is never listed. The sync chip is not drawn. |

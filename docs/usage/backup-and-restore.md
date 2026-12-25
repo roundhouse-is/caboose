@@ -40,7 +40,7 @@ The sign-in asks only for the files Caboose makes, never for your mail. A Google
 
 | Always | Optional | Never |
 |---|---|---|
-| chats and their [documents](documents.md) with earlier versions, memory, automations and their last runs, [reminders](timetable.md#reminders), MCP server list, model servers and their addresses, the search service and its address, model choices, tool permissions, your instructions and language | generated images and saved files (a toggle that shows their size) | the keys of model servers and search services, the backup passphrase, OAuth sign-ins (Google Drive too), Android permissions |
+| chats and their [documents](documents.md) with earlier versions, [About me](about-me.md) with what you turned down, automations and their last runs, [reminders](timetable.md#reminders), MCP server list, model servers and their addresses, the search service and its address, model choices, tool permissions, your instructions and language | generated images and saved files (a toggle that shows their size) | the keys of model servers and search services, the backup passphrase, OAuth sign-ins (Google Drive too), Android permissions |
 
 A chat you deleted is not in later backups, and neither are its images. Live voice recordings are not stored by the app, so there is nothing to include.
 
@@ -86,7 +86,7 @@ Restore is on the welcome page under **I used Caboose before** on both apps, so 
 3. A track shows Unlock backup, Chats, Memories, Automations and settings.
 4. "Welcome back" gives the counts and lists what did not come back: Android permissions, the keys of model servers and of the search service, MCP sign-ins, and generated files when the backup was made without them.
 
-Restore replaces the chats with their documents, memory and automations on the phone. A backup from before there were documents brings back none. A static MCP bearer key comes back from an encrypted backup. OAuth sign-ins expire, so they are never exported: sign in again. Chats set to not sync with Nowledge Mem keep that setting. Keys already on the phone are kept for servers with the same address.
+Restore replaces the chats with their documents, memory and automations on the phone. A backup from before there were documents brings back none. An older version of Caboose does not know **Never** in [About me](about-me.md#good-to-know): it keeps what you turned down and uses it again. A static MCP bearer key comes back from an encrypted backup. OAuth sign-ins expire, so they are never exported: sign in again. Chats set to not sync with Nowledge Mem keep that setting. Keys already on the phone are kept for servers with the same address.
 
 The server your chats ran on becomes the one they run on here, so the phone keeps its own address and key. Other [model servers](model-servers.md) in the file are added and say "Needs its key" until you enter it. A backup from before there could be several servers brings back the model names only.
 

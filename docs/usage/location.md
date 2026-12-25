@@ -17,7 +17,7 @@ Caboose can look up where you are when a question needs it.
 | "Is there a pharmacy near me?" | It finds the town or area and searches the web with that |
 | "How far is it to the main station?" | The distance in a straight line and the direction. By road it is longer |
 | "How do I get to the main station on foot?" | It asks, then opens your maps app with the way there |
-| "Remember where I parked" | It saves the address, the coordinates and the time to memory. Ask "where did I park?" later |
+| "Remember where I parked" | It saves the address, the coordinates and the time in [About me](about-me.md). Ask "where did I park?" later |
 | "Text Sam where I am" | A draft with the address and a map link. You send it |
 | "Tell me when I am close to the station" | It follows the trip, see below |
 
@@ -62,7 +62,7 @@ After **Directions** for a booking of today, the phone also looks whether you ar
 | The maps app | The place you want to go to, not where you are |
 | Logs | Nothing |
 
-What Caboose says about the position stays in the chat like any other answer. The reading itself is not kept, so a later question reads it again. It goes to memory only when you ask for that. In a [temporary chat](temporary-chat.md) nothing is kept. A followed trip, and the way to a booking after **Directions**, is compared on the phone, kept nowhere and sent nowhere. For the time to leave, Caboose keeps when it read your position, how far away you were in steps of 100 m, the travel time, and where your bookings and stays are, but not the position.
+What Caboose says about the position stays in the chat like any other answer. The reading itself is not kept, so a later question reads it again. It goes into About me only when you ask for that. In a [temporary chat](temporary-chat.md) nothing is kept. A followed trip, and the way to a booking after **Directions**, is compared on the phone, kept nowhere and sent nowhere. For the time to leave, Caboose keeps when it read your position, how far away you were in steps of 100 m, the travel time, and where your bookings and stays are, but not the position.
 
 ## In a scheduled run
 

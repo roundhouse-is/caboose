@@ -1,14 +1,14 @@
 ---
 type: Usage
 title: Library
-description: Where memory, documents, pictures and files are kept, how to open the chat something came from, how to share or delete it, and how to turn a photo that lies on its side.
+description: Where About me, documents, pictures and files are kept, how to open the chat something came from, how to share or delete it, and how to turn a photo that lies on its side.
 status: stable
 tags: [library, files, documents, search]
 ---
 
 # Library
 
-This page is about Android, and [On iPhone](#on-iphone) says what is different there. Library has two parts: **Memory** for what Caboose remembers and the payees of your [bills](pay-a-bill.md#what-caboose-remembers), and **Files**. Your [chats](chat.md#chats) are in the **Chat** tab, under **Chats**, with your [folders](folders.md) above them. On a wide screen the chats are in the list at the side, see [larger screens](adaptive-layouts.md).
+This page is about Android, and [On iPhone](#on-iphone) says what is different there. Library has two parts: **[About me](about-me.md)** for what Caboose knows about you, with the payees of your [bills](pay-a-bill.md#what-caboose-remembers), and **Files**. Your [chats](chat.md#chats) are in the **Chat** tab, under **Chats**, with your [folders](folders.md) above them. On a wide screen the chats are in the list at the side, see [larger screens](adaptive-layouts.md).
 
 ## Files
 
@@ -34,7 +34,7 @@ A picture that one of your documents shows says so before it goes. The document 
 
 ## On iPhone
 
-**Files** stands above your chats, below **Memory**. It has your documents, the files you attached and the pictures of your chats, with **Open chat**, **Share** and **Delete**: under the three dots of a document or file, or when you press a picture for a moment. An open one has them too. **Share** gives the words of an attached file. **Undo** is there for a few seconds, or for a minute with VoiceOver.
+**Files** stands above your chats, below **About me**. It has your documents, the files you attached and the pictures of your chats, with **Open chat**, **Share** and **Delete**: under the three dots of a document or file, or when you press a picture for a moment. An open one has them too. **Share** gives the words of an attached file. **Undo** is there for a few seconds, or for a minute with VoiceOver.
 
 For several at once tap **Select** at the top, or choose it in the menu of a file. Tap what you want, or **All**, then **Share** or **Delete**. Documents are shared as they were written, tables as CSV and attached files as their words. **Undo** brings all of them back.
 
@@ -46,11 +46,11 @@ In a chat, tap a photo or a picture and then **Delete**. For a picture that Cabo
 
 ## Search
 
-Type two letters or more. Chats are found by their name and by what was said, documents by their name and their words, memory by its words, and files by their name. A document that is found only by its words shows the place. Accents do not matter: "cafe" finds "Café", and "strasse" finds "Straße".
+Type two letters or more. Chats are found by their name and by what was said, documents by their name and their words, what is in About me by its words, and files by their name. A document that is found only by its words shows the place. Accents do not matter: "cafe" finds "Café", and "strasse" finds "Straße".
 
 On Android a long history can take a moment the first time. What has your words as you typed them is there first, and what is written with other accents follows below it, under **More results**.
 
-If your server has a model that compares texts by meaning, **Similar** stands below that. It has up to two documents or files and two memories that fit although they use other words, or another language: "electricity bill" finds a letter about your "Stromabschlag". It also looks at the start of attached files. Some of it may not fit, as these are only the closest ones. New things are included a few minutes later. Without such a model, or with **Look in past chats** switched off, you see only what has your words.
+If your server has a model that compares texts by meaning, **Similar** stands below that. It has up to two documents or files and two things from About me that fit although they use other words, or another language: "electricity bill" finds a letter about your "Stromabschlag". It also looks at the start of attached files. Some of it may not fit, as these are only the closest ones. New things are included a few minutes later. Without such a model, or with **Look in past chats** switched off, you see only what has your words.
 
 Search on the **Chats** screen finds chats by title, messages and folder name, as well as documents. On iPhone the search is above your chats and works the same way. It also finds attached files by their words, and pictures by what was said with them. Without such a model it finds words only. The switch is **Search past chats** in Settings, **What Caboose may do**.
 

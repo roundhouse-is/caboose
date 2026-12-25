@@ -161,3 +161,4 @@ Entries from December 2026.
 - [One Add at the top of a folder](25-one-add-in-a-folder.md)
 - [A passing message moves nothing](25-a-passing-message-moves-nothing.md)
 - [Your own stops on a day of a trip](25-your-own-stops.md)
+- [Memory is now About me](25-about-me.md)

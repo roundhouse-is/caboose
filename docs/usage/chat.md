@@ -109,14 +109,14 @@ The newest answer shows Copy, Read aloud and Regenerate on one line. Everything 
 | Make it a document | the assistant's text | Keeps the answer as a [document](documents.md) and opens it. |
 | Save this answer as a skill, Save the whole chat as a skill | answers, when [skills](skills.md) are on | Asks the assistant to draft a skill you can review. The whole chat is offered on the newest answer. |
 | Save as decision | the assistant's text, when [Nowledge Mem](connections.md) is on | Opens a short form and saves the answer as a decision in Mem. |
-| Pin to memory | user and assistant text | Saves a pinned memory and leaves a "Remembered on this phone" item in the thread. **Undo** deletes the memory. |
+| Keep in About me | user and assistant text | Keeps it in [About me](about-me.md), where it counts always, and leaves a "Kept in About me" item in the thread. **Undo** takes it out. |
 | Report this answer | answers and images the model made | See below. |
 
-A memory the model saves during a turn appears the same way, after the reply.
+Something about you that the model keeps during a turn appears the same way, after the reply.
 
-On iPhone the bookmark under an answer does this. **Save to memory** keeps the first 1,000 characters and shows "Remembered on this phone" with **Undo** under the answer. The bookmark is then filled, also when you open the chat again, and a tap on it is **Remove from memory**. It is empty again when you forget the memory on the Memory page. When the same words came into memory another way, such as from another answer or typed by you, a note says "Already in memory" and the bookmark stays empty, so a tap does not remove those. A memory from version 0.18.1 or before, or from a backup, does not say where it came from. When you saved or typed it, and it has the same words as an answer and is not older, it counts as saved from that answer: the bookmark is filled, and a tap removes it.
+On iPhone the bookmark under an answer does this. **Keep in About me** keeps the first 1,000 characters and shows "Kept in About me" with **Undo** under the answer. The bookmark is then filled, also when you open the chat again, and a tap on it is **Take out of About me**. It is empty again when you delete it or turn it down in [About me](about-me.md). When the same words came there another way, such as from another answer or typed by you, a note says "Already in About me" and the bookmark stays empty, so a tap does not remove those. One from version 0.18.1 or before, or from a backup, does not say where it came from. When you saved or typed it, and it has the same words as an answer and is not older, it counts as saved from that answer: the bookmark is filled, and a tap removes it.
 
-In a [temporary chat](temporary-chat.md) Pin to memory, Save as decision and the two skill actions are not offered.
+In a [temporary chat](temporary-chat.md) Keep in About me, Save as decision and the two skill actions are not offered.
 
 ### Share or save
 
@@ -181,7 +181,7 @@ Ask in your own words, such as "What did we decide about the flat last week?". T
 |---|---|
 | What leaves the phone | The few places that fit, up to about two pages of text. They go to the server your chats run on, like everything you write there. If that server has a model that compares texts by meaning, the title, the question and the start of the answer of each saved chat go to it once as well, in the background. So do your memories and the start of each document and attached file, for [the search in Library](library.md#search). |
 | What is never looked at | [Temporary chats](temporary-chat.md), and the contents of attached files. A file is found by its name. |
-| How to turn it off | Tools tab, **Memory and past chats**. Under **More**, **Look in past chats** alone. |
+| How to turn it off | Tools tab, **About me and past chats**. Under **More**, **Look in past chats** alone. |
 
 With such a model it also finds a chat in which you used other words, or another language. New chats are included a few minutes after the last message, a long history over some hours. Without one it finds words, not meanings. If it finds nothing, name a word that was in the chat, or the time.
 

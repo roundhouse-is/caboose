@@ -11,7 +11,7 @@ tags: [android, share, tiles]
 | Surface | Entry | Result |
 |---|---|---|
 | Share sheet | "Caboose" for text, links, images and [documents](chat.md#documents) | A new chat with the shared content as a draft. A link brings the title of its page |
-| Text selection | "Ask Caboose", "Summarise", "Save to memory" | A new chat whose draft is the selection, with "Summarise this:" or "Remember this:" in front for the last two |
+| Text selection | "Ask Caboose", "Summarise", "Keep in About me" | A new chat whose draft is the selection, with "Summarise this:" or "Remember this:" in front for the last two |
 | Quick Settings tile | Ask Caboose | A new chat with the keyboard up |
 | Quick Settings tile | Live | The Live screen. The tile is grey when the server has no models for it |
 | Home-screen widget | See [Home-screen widget](home-widget.md) | Next run, new chat, Live |

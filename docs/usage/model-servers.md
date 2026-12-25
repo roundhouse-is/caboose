@@ -155,7 +155,7 @@ Your message is kept. **Try again** sends it once more, and **Use another server
 | New name | Saved without a check. Chats are not touched |
 | New address or key | Checked first. If the check fails, the old one stays. A saved key is never shown again |
 | **Remove this server** | The sheet names the new place of each job and lets you change it. The key is deleted |
-| **Sign out**, with one server | Deletes the key and goes back to setup. Chats and memory stay |
+| **Sign out**, with one server | Deletes the key and goes back to setup. Chats and About me stay |
 | **Sign in again**, or **Use another key**, for a service | Replaces the key. Jobs and models stay. The old key works at the service until you delete it there |
 
 When the server that does every job without its own goes, the next one in the list takes that place. A server cannot be removed while chats run on it and no other one lists a chat model.

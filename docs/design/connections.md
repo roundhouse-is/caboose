@@ -138,7 +138,7 @@ When a chat could have used a connection that is not set up, one quiet suggestio
 | Android Settings, the section list | The **Web search** and **Nowledge Mem** sections leave. In their place, first in the list: **Connections**, with the count "1 needs you" or "All on", which opens Tools at Connections |
 | iPhone Settings | The section itself, under Models. The **Tools** section keeps Auto mode, Skills and **What Caboose may do** |
 | The plus menu in a chat | A last row, **Connections**, below Auto mode, on both phones. Fixed, so it never jumps in and out |
-| A tool group's page, such as **Search and read the web** or **Memory and past chats** | One line at the top: "Who answers: Built in. **Change**", "Memory: on this phone. **Use Nowledge Mem**" |
+| A tool group's page, such as **Search and read the web** or **About me and past chats** | One line at the top: "Who answers: Built in. **Change**", "Memory: on this phone. **Use Nowledge Mem**" |
 
 ## Edge cases
 

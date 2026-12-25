@@ -33,16 +33,16 @@ A temporary unit test (numbers only, not committed) printed the tool room at 1M 
 
 | Window | Tier | Base tools | Base cost | `more_tools` | Room for more | Tool room limit | Tool count cap | `nowledge_mem__save` cost | Reserve that refuses the save | Offered missing tools that fit | 30-token picked tools that fit |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| 1M | Full | 41 | 7,697 | 136 | 8,167 | 16,000 | 40 beyond the base | 83 | 8,085 | all 8 (1,642 tokens) | 40 (the cap, room allowed 272) |
-| 128k | Full | 41 | 7,697 | 136 | 8,167 | 16,000 | 40 beyond the base | 83 | 8,085 | all 8 (1,642 tokens) | 40 (the cap, room allowed 272) |
+| 1M | Full | 41 | 7,705 | 136 | 8,167 | 16,000 | 40 beyond the base | 83 | 8,085 | all 8 (1,642 tokens) | 40 (the cap, room allowed 272) |
+| 128k | Full | 41 | 7,705 | 136 | 8,167 | 16,000 | 40 beyond the base | 83 | 8,085 | all 8 (1,642 tokens) | 40 (the cap, room allowed 272) |
 
 One odd request that learned 8,085 tokens of overhead, or an estimate low on long text, shut out the 83-token save tool at both windows on main. The 24k ceiling from 128k on was chosen from the numbers: the base plus `more_tools` before small services is 7,833 there (today 7,976 with the two Mem tools), the 30-tool server in the tables below is 9,790 and 40 save-sized picked tools are 3,320. Their sum is 20,943 without the margin (21,086 with today's base), and both fit in 24,000 with the margin; a block of a further 125k at 1M would be read far more slowly and would buy nothing used here. The cap is 16,384 at 128k and 24,000 from 192k on (an eighth of 192k), so the 20,943 example does not fit at 128k and does from 192k on; 24,000 is 2.4% of a 1M window.
 
-The measuring tests are kept: `ToolRoomMeasureTest` on Android and `RoomMeasureTests` on iPhone. With today's offered set (41 built-in tools, 6 mail tools and 2 Nowledge Mem tools) the Android numbers are: at 128k the base is 43 tools (every built-in and the two Mem tools) costing 7,855 tokens, `more_tools` 121, tool room 16,384, margin 498 (a sixteenth of the block); at 192k and up the room is 24,000. At 4k the base is 2 tools costing 142, `more_tools` 107, tool room 512, margin 83 (a third of the 249 block); `nowledge_mem__save` costs 66 and a learned reserve of 250 refuses it, while the old bound of 83 let it through. On iPhone the same test gives at 128k and up 43 base tools costing 9,286 (the app's own tools include mail there), no `more_tools` needed and a margin of 580; at 4k 2 base tools costing 142, `more_tools` 97, margin 79 and save 66; a one-tool service costs 88 and joins the base, a two-tool service 176 joins it, and a three-tool service 264 does not.
+The measuring tests are kept: `ToolRoomMeasureTest` on Android and `RoomMeasureTests` on iPhone. With today's offered set (41 built-in tools, 6 mail tools and 2 Nowledge Mem tools) the Android numbers are: at 128k the base is 43 tools (every built-in and the two Mem tools) costing 7,862 tokens, `more_tools` 121, tool room 16,384, margin 498 (a sixteenth of the block); at 192k and up the room is 24,000. At 4k the base is 2 tools costing 149, `more_tools` 107, tool room 512, margin 85 (a third of the 256 block); `nowledge_mem__save` costs 66 and a learned reserve of 250 refuses it, while the old bound of 83 let it through. On iPhone the same test gives at 128k and up 43 base tools costing 9,294 (the app's own tools include mail there), no `more_tools` needed and a margin of 580; at 4k 2 base tools costing 149, `more_tools` 97, margin 82 and save 66; a one-tool service costs 88 and joins the base, a two-tool service 176 joins it, and a three-tool service 264 does not.
 
 ### Before and after
 
-Estimated tokens of the app's own tools, typical chat as [below](#how-it-was-measured), Android. The "before" figures were measured with 37 built-in tools; today's full base has 41 built-in tools and costs 7,697 tokens (see the table above).
+Estimated tokens of the app's own tools, typical chat as [below](#how-it-was-measured), Android. The "before" figures were measured with 37 built-in tools; today's full base has 41 built-in tools and costs 7,705 tokens (see the table above).
 
 | Window | Base set before | Base set now | Fixed before | Fixed now | `more_tools` now | Room left for an added tool, with the margin | Big server reachable by name |
 |---|---|---|---|---|---|---|---|
@@ -80,7 +80,7 @@ Estimated tokens. "Fixed" is the typical system prompt, the base tool block, `mo
 | 131,072 | Full | 1,047 | 37 | 6,395 | none | 111 | 7,553 | 84,197 | 16,000 |
 | 262,144 | Full | 1,047 | 37 | 6,395 | none | 111 | 7,553 | 84,447 | 16,000 |
 
-Those rows were measured with the 37 built-in tools of the original change. Today's full base has 41 built-in tools and costs 7,697 tokens without small services, or 7,855 with the two Nowledge Mem tools; and the tool room is 16,384 at 128k and 24,000 from 192k on.
+Those rows were measured with the 37 built-in tools of the original change. Today's full base has 41 built-in tools and costs 7,705 tokens without small services, or 7,862 with the two Nowledge Mem tools; and the tool room is 16,384 at 128k and 24,000 from 192k on.
 
 The system prompt without instructions, memories and skills is 247 tokens in the minimal tier and 408 above. With the most memories a tier allows it grows to 1,287 at 32k and 1,847 from 64k on. The skill index is only there where `skill` is in the base set, so from 32k on.
 

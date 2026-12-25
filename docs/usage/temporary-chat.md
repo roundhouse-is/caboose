@@ -30,7 +30,7 @@ In a temporary chat the bubble is filled, the header reads "Temporary", and a no
 | Messages and the title | Held in memory only. No row in Chats, Library or search. |
 | Nowledge Mem | Not read, not written. No Working Memory in the prompt, no matching memories on a message, and no Mem tools. |
 | Your other chats | Not read. The tool **Look in past chats** is not offered, and in an ordinary chat it never finds a temporary one. |
-| Local memory | Not read, not written. The tools **Save to memory** and **Search memory** are not offered, and the prompt does not mention them. The [parts of a job](chat.md#a-job-in-parts) cannot search memory either. |
+| [About me](about-me.md) | Not read, not written. The tools **Keep in About me** and **Search About me** are not offered, and the prompt does not mention them. The [parts of a job](chat.md#a-job-in-parts) cannot search memory either. |
 | Messages waiting for the gateway | Held in memory with the chat, and gone with it. They never join the saved queue. |
 | Photos, the words of files, pages of a PDF and generated images or audio | Kept in a cache folder of this chat, which is removed when the chat closes or at the next start (a hard kill leaves them until then). They are not in Chats, Library or a backup. Saving an image to Pictures is not offered; Share still is. The same holds for a PDF or a text file of the chat: it is made for the app you share it with and goes with the chat. |
 | Usage notes | The Settings line for the last turn is not updated, and the tool-choice notes of the optional decision model are held in memory. |
@@ -45,10 +45,10 @@ Tools, approvals, **Always for this tool**, auto mode, web search and reading pa
 
 | Hidden | Why |
 |---|---|
-| Pin to memory, Save as decision | They write to memory. |
+| Keep in About me, Save as decision | They write to About me or to Nowledge Mem. |
 | Save this answer or the whole chat as a skill | A skill is kept after the chat is gone. |
 | Remembering which model you asked with **Ask another model** | The pick would outlive the chat. A pick from an ordinary chat is still first in the list. |
-| Working Memory card, "Remind me what you know about me" | They read memory. |
+| Working Memory card, "Remind me what you know about me" | They read what is known about you. |
 | **Research a question** in the **+** menu (the background research job) | The job runs in the background, posts notifications and stores its report. The **Research a question** tool still works inside the chat. |
 
 ## What is not covered

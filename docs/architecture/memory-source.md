@@ -48,7 +48,7 @@ The space is not in the app's own backup, because the address is not either.
 
 | Content | Place | Reason |
 |---|---|---|
-| Working Memory bundle (1200 characters) | Frozen system prompt, once, at the first message | The prompt is stored per chat and never rebuilt, so the prefix stays byte-stable. It replaces the local memory list. |
+| Working Memory bundle (1200 characters) | Frozen system prompt, once, at the first message | The prompt is stored per chat and never rebuilt, so the prefix stays byte-stable. It takes the place of what [About me](../design/about-me.md) knows. |
 | Matches for this message | Tail of the newest user message | Volatile. |
 | Card lines, whole text, decision sheet | Screen only | Never reach the prompt. |
 
@@ -58,7 +58,7 @@ In the whole text a named memory opens in a sheet above it. Everywhere else in t
 
 `MemHub.active` is checked before every call. Off means no network use. Any failure returns null or empty.
 
-A chat whose first read gets no answer is marked offline in the sync state. `ContextEngine.tail` then takes matches from local memory for the rest of that chat and Mem is not asked again, and the header shows the chip. An answer with no content is not offline. The Mem tools stay in the tool block either way, so the prefix does not change.
+A chat whose first read gets no answer is marked offline in the sync state. `ContextEngine.tail` then takes matches from About me for the rest of that chat and Mem is not asked again, and the header shows the chip. An answer with no content is not offline. The Mem tools stay in the tool block either way, so the prefix does not change.
 
 ## Tools
 

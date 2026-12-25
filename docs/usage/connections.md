@@ -59,7 +59,7 @@ One level holds for a group of tools: all tools of a server, or a group of built
 
 | Built-in group | At first |
 |---|---|
-| Search and read the web, Read files and calculate, Memory and past chats, Look at this phone, Cards and parts, Draw an image | Runs by itself |
+| Search and read the web, Read files and calculate, About me and past chats, Look at this phone, Cards and parts, Draw an image | Runs by itself |
 | Do things on this phone, Research a question | Asks first |
 | Use web pages | Mixed: opening a site asks when it is not on your list, the rest works on the open page |
 
@@ -75,8 +75,8 @@ When your Mem has more than one space, the row **Space** lists them. "Default" i
 
 | Where | Behaviour |
 |---|---|
-| Switch off | Local memory, and no call to Mem of any kind. |
-| New chat | Working Memory is read once and written into the frozen system prompt. If Mem does not answer within 3 s the chat uses local memory until it ends, and a grey chip under the header reads "Mem offline. Using local memory." |
+| Switch off | Chats use [About me](about-me.md), and no call to Mem of any kind. |
+| New chat | Working Memory is read once and written into the frozen system prompt. If Mem does not answer within 3 s the chat uses About me until it ends, and a grey chip under the header reads "Mem offline. Using About me." |
 | Each message | Up to three matching memories ride at the tail of the newest user message. |
 | Empty chat | A Working Memory card shows the headline of the first focus areas, one line each: three, or two with large text. Tap it for the whole text. A memory named there opens with a tap. A new chat has this text already, so there is nothing to copy over. "Hide today" hides the card until tomorrow. Nothing is drawn if Mem is off, down or empty. |
 | Assistant message, More | "Save as decision" opens an editable sheet. Nothing is sent until "Save to Mem". Undo is offered for 10 seconds. |
@@ -119,7 +119,7 @@ Open Settings, **Connections**, **Memory**. Type the address of your Mem and pas
 |---|---|
 | Key | In the Keychain, for this iPhone only. **Remove Nowledge Mem** deletes it |
 | Address in your own network | Write `http://` in front if it has no https |
-| Mem does not answer when a chat begins | A line above the text box says that the chat uses the memory of this iPhone |
+| Mem does not answer when a chat begins | A line above the text box says that the chat uses [About me](about-me.md) |
 | Working Memory card | The same. Memories named there do not open with a tap |
 | Undo of a decision | Offered until you close the page |
 | Sync | Goes on while Caboose is open. When it is closed iOS picks the time, so a chat can go later than after 10 minutes |

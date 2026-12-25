@@ -22,14 +22,14 @@ A landscape phone is wide but short, so it gets the rail, never the sidebar. Liv
 
 | Screen | List | Beside it |
 |---|---|---|
-| Library | Memory and files | The image or file you pick. Picking does not leave Library; a document opens beside its chat |
+| Library | About me and files | The image or file you pick. Picking does not leave Library; a document opens beside its chat |
 | Timetable | The board | The run you pick: its next five times, prompt, last 20 runs and actions. Until you pick one, the run that fires next |
 | Tools | Connections (`Server`, `Web search`, `Memory`, `Mail`, `Other services`, `This phone`), Skills and tool groups | The connection or tool group you pick |
 | Settings | The sections, starting with the Tools row that opens the Tools tab | The section you pick |
 
 On a phone Settings opens on that list, with the state of each section on its row, such as `Connected` or `Off`. A red lamp marks a section that needs you. Tap one to open it and use Back to return. About, the last one, holds the version, what your server offers and the figures of the last answer.
 
-With the sidebar your chats are listed beside the chat, so back from a chat leaves the app and the **Recent chats** sheet is not offered. Library keeps Memory and Files at every width; the phone **Chat** tab has the chat list above the chat. Each chat in the sidebar has a menu to pin or delete it. A deleted chat leaves the list at once, and **Undo** brings it back for a few seconds. Search in Chats finds chats and documents.
+With the sidebar your chats are listed beside the chat, so back from a chat leaves the app and the **Recent chats** sheet is not offered. Library keeps About me and Files at every width; the phone **Chat** tab has the chat list above the chat. Each chat in the sidebar has a menu to pin or delete it. A deleted chat leaves the list at once, and **Undo** brings it back for a few seconds. Search in Chats finds chats and documents.
 
 At a font size over 130% two panes need half as much room again. Below that the app shows one screen at a time so text is not squeezed.
 
@@ -40,7 +40,7 @@ The panel shows what the chat only sums up:
 | Tab | Shows |
 |---|---|
 | Steps | Every tool call of a turn: what was sent, what came back, how long it took and how it was approved |
-| Memory | What this chat wrote to memory and what it looked up. Pin, edit or forget it there |
+| Memory | What this chat kept in [About me](about-me.md) and what it looked up. Tap a thing to say how much it counts, to change it or to delete it |
 | Files | Photos, text files, images and clips of this chat |
 
 It opens beside the chat by itself when the window is at least 720 dp wide with the rail, or 936 dp with the sidebar. A landscape phone starts with it closed. In a smaller window it opens over the chat as a sheet. Use the panel button at the top of the chat to show or hide it. On an upright phone there is no button: tap a step in the chat.
