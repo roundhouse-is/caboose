@@ -204,6 +204,14 @@
       "account": "DE89370400440532013000",
       "paper": "invoice"
     },
+    "account without a number": {
+      "payee": "Stromwerk Beispiel",
+      "currency": "EUR",
+      "amount": "84.00",
+      "due": "2026-11-30",
+      "account": "DE02120300000000202051",
+      "paper": "invoice"
+    },
     "day without a number": {
       "payee": "Stromwerk Beispiel",
       "currency": "EUR",
@@ -1221,6 +1229,137 @@
         "says": "",
         "marked": [],
         "pay": []
+      },
+      {
+        "steps": "invoice > receipt > account",
+        "why": "The bill that is paid names its account on the invoice, not on the receipt.",
+        "says": "It has the number of that bill, but another account. Check it before you pay.",
+        "marked": [
+          "account"
+        ],
+        "pay": [
+          "051: none"
+        ]
+      },
+      {
+        "steps": "invoice > debit > account",
+        "why": "The same with a direct debit.",
+        "says": "It has the number of that bill, but another account. Check it before you pay.",
+        "marked": [
+          "account"
+        ],
+        "pay": [
+          "051: none"
+        ]
+      },
+      {
+        "steps": "invoice > paid > account",
+        "why": "The same with a paid invoice.",
+        "says": "It has the number of that bill, but another account. Check it before you pay.",
+        "marked": [
+          "account"
+        ],
+        "pay": [
+          "051: none"
+        ]
+      },
+      {
+        "steps": "invoice > receipt > reminder to the other account",
+        "why": "The same with a reminder.",
+        "says": "It has the number of that bill, but another account. Check it before you pay.",
+        "marked": [
+          "account"
+        ],
+        "pay": [
+          "051: none"
+        ]
+      },
+      {
+        "steps": "invoice > receipt > more to the other account",
+        "why": "The same with another sum.",
+        "says": "It has the number of that bill, but another account. Check it before you pay.",
+        "marked": [
+          "account",
+          "sum"
+        ],
+        "pay": [
+          "051: none"
+        ]
+      },
+      {
+        "steps": "account > invoice > receipt",
+        "why": "The receipt of the one bill does not answer for the other.",
+        "says": "It has the number of that bill, but another account. Check it before you pay.",
+        "marked": [
+          "account"
+        ],
+        "pay": [
+          "051: none"
+        ]
+      },
+      {
+        "steps": "invoice > receipt > account > not the same",
+        "why": "The answer brings the ways to pay.",
+        "says": "",
+        "marked": [],
+        "pay": [
+          "051: bank, code, copy"
+        ]
+      },
+      {
+        "steps": "invoice > more > account",
+        "why": "The first two differ only in the sum, and all three may be one bill.",
+        "says": "It has the number of that bill, but another amount.",
+        "marked": [
+          "sum"
+        ],
+        "pay": [
+          "000: none",
+          "000: none",
+          "051: none"
+        ]
+      },
+      {
+        "steps": "day > receipt of more > not the same > account",
+        "why": "The receipt names no account, but the other bill with the number does.",
+        "says": "It has the number of that bill, but another amount.",
+        "marked": [
+          "sum"
+        ],
+        "pay": [
+          "000: bank, code, copy",
+          "051: none"
+        ]
+      },
+      {
+        "steps": "invoice > account > same bill > reminder",
+        "why": "The first account is back. It is not new, and the other one is still told.",
+        "says": "",
+        "marked": [],
+        "pay": [
+          "000: bank, code, copy. Another paper of this bill names another account. It ends in 051. Call them on a number you already have."
+        ]
+      },
+      {
+        "steps": "day > account > same bill",
+        "why": "The paper with the earlier day does not take over, so its account is not the one to pay into.",
+        "says": "",
+        "marked": [],
+        "pay": [
+          "000: bank, code, copy. Another paper of this bill names another account. It ends in 051. Call them on a number you already have."
+        ]
+      },
+      {
+        "steps": "invoice without a number > account without a number",
+        "why": "Without a number the sentence names the account too.",
+        "says": "From the same sender, for the same amount and the same day to pay by. The account is another one. Check it before you pay.",
+        "marked": [
+          "account"
+        ],
+        "pay": [
+          "000: none",
+          "051: none"
+        ]
       }
     ]
   }

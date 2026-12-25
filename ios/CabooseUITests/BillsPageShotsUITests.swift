@@ -92,8 +92,16 @@ final class BillsPageShotsUITests: BillsWalk {
         tap("May be the same bill", then: "Check it before you pay."); shot("33-account"); bring(app.buttons["I paid it"].firstMatch); unpaid("the page"); shot("33-account-2")
         let yes = app.buttons["These papers are the same bill"]; bring(yes); yes.tap()
         seen("Joined to the bill"); seen("New account. Last time it ended in 000."); seen("Open in my bank app"); shot("33-account-same")
-        open("page-card", "Another paper with this number"); unpaid("the card"); shot("33-card")
+        open("page-card", "Another paper may be about this bill"); unpaid("the card"); shot("33-card")
         tap("Look at the bill in Your bills", then: "Is this the same bill?")
+        // The older bill is paid. Its receipt names no account, and still nothing is paid into the new one before the answer.
+        open("page-paid", "Have a look"); XCTAssert(!any("Pay Fennel Dental").exists); shot("34-paid-row")
+        tap("May be the same bill", then: "Check it before you pay."); shot("34-paid"); bring(app.buttons["I paid it"].firstMatch); unpaid("the page beside a paid bill"); shot("34-paid-2")
+        open("page-paid-card", "Another paper may be about this bill"); unpaid("the card beside a paid bill"); shot("34-paid-card")
+        // The question is about the sum, and a third paper names another account.
+        open("page-waits", "Have a look"); tap("52.00", then: "Is this the same bill?"); bring(any("You can pay after your answer.")); unpaid("the page that asks about the sum"); shot("34-waits")
+        // The first account is back after another one: it is not called new.
+        open("page-back", "Fennel Dental"); bill("Fennel Dental", then: "Another paper of this bill names another account."); XCTAssert(!any("New account.").exists); shot("34-back")
     }
     func testAccountNormal() { account("normal") }
     func testAccountLargest() { account("large") }

@@ -3,7 +3,7 @@ import SwiftData
 import SwiftUI
 
 /// Your bills as its design shows it, with invented companies and sums, for the pictures of its page: `CABOOSE_SEED_BILL` with `page`,
-/// `page-started`, `page-halfway`, `page-done`, `page-nothing`, `page-no-mail`, `page-asked`, `page-same`, `page-account`, `page-sum`, `page-day`, `page-card` or `page-checks`. The same as `BillsPageSeed` of the Android app.
+/// `page-started`, `page-halfway`, `page-done`, `page-nothing`, `page-no-mail`, `page-asked`, `page-same`, `page-account`, `page-sum`, `page-day`, `page-card`, `page-paid`, `page-paid-card`, `page-waits`, `page-back` or `page-checks`. The same as `BillsPageSeed` of the Android app.
 extension Debug {
     private static var pageSeed: String? { billSeed.flatMap { $0 == "page" || $0.hasPrefix("page-") ? $0 : nil } }
     static var seedsBillsPage: Bool { pageSeed != nil }
@@ -35,6 +35,8 @@ extension Debug {
 
     /// A bill and a paper that may be about it, one mode for each way in which the two differ.
     private static let same: Set = ["page-same", "page-account", "page-sum", "page-day", "page-card"]
+    /// A bill with two more papers of its number, of which one names another account.
+    private static let three: Set = ["page-paid", "page-paid-card", "page-waits", "page-back"]
     @MainActor static func seedBillsPage(_ app: AppModel, router: Router) {
         guard let mode = pageSeed else { return }
         app.settings.servers = [ModelServer(url: "http://127.0.0.1:1", name: "Roundhouse")]; app.settings.out = false; app.greeting = false
@@ -63,9 +65,10 @@ extension Debug {
             ctx.insert(h)
         }
         for b in [harbour, oakpost] { let s = MailBoxSpan(f.id, b); s.uidValidity = 1; s.doneAt = judged == 3_180 ? .now : nil; s.open = judged < 3_180; ctx.insert(s) }
-        if mode == "page" || mode == "page-done" || mode == "page-halfway" || mode == "page-asked" || mode == "page-checks" || same.contains(mode) { bills(app, f, mode, harbour, oakpost, today) }
-        // The card of the first bill in a chat, as Pay on its page leaves it.
-        if mode == "page-card", let e = f.entries.first(where: { FolderBill.of($0) != nil }), let i = FolderBill.of(e) {
+        if mode == "page" || mode == "page-done" || mode == "page-halfway" || mode == "page-asked" || mode == "page-checks" || same.contains(mode) || three.contains(mode) { bills(app, f, mode, harbour, oakpost, today) }
+        // The card of the first bill in a chat, as Pay on its page leaves it, or that of the last one beside a paid bill.
+        let owing = f.entries.filter { FolderBill.of($0) != nil }
+        if let e = mode == "page-card" ? owing.first : mode == "page-paid-card" ? owing.last : nil, let i = FolderBill.of(e) {
             var b = BillsPage.details(i)
             b.due = .init(i.due, .printed); b.keep = .skipped; b.keepDone = true; b.keptIn = f.id; b.keptPaper = e.mail
             let chat = ChatModel(app)
@@ -135,6 +138,21 @@ extension Debug {
                 default: $0.number = ""; $0.account = ""; $0.due = ""; $0.paid = "2026-12-14"; $0.paper = BillPaper.receipt; $0.kind = BillPaper.receipt
                 }
             })
+            return
+        }
+        if three.contains(mode) {
+            let i = with(pay("48.50", "EUR", "2026-12-30", "one_off")) { $0.account = iban; $0.number = "R-7"; $0.join = BillJoin.new }, other = "FR1420041010050500013M02606"
+            let first = bill("Fennel Dental", day("2026-12-10"), i)
+            func asks(_ i: inout FolderBill.Info) { i.join = BillJoin.ask; i.ask = first; i.rule = 1 }
+            func joined(_ i: inout FolderBill.Info) { i.join = BillJoin.same; i.into = first; i.rule = 1 }
+            bill("Fennel Dental", day("2026-12-12"), with(i) {
+                switch mode {
+                case "page-waits": asks(&$0); $0.amount = "52.00"
+                case "page-back": joined(&$0); $0.account = other
+                default: joined(&$0); $0.account = ""; $0.due = ""; $0.paid = "2026-12-12"; $0.paper = BillPaper.receipt; $0.kind = BillPaper.receipt
+                }
+            })
+            bill("Fennel Dental", day("2026-12-14"), with(i) { if mode == "page-back" { joined(&$0); $0.kind = BillJoin.reminder; $0.due = "2027-01-12" } else { asks(&$0); $0.account = other } })
             return
         }
         // Bills as version 0.18.1 kept them, each with a check that gave no reason: one plain bill, and one for each reason to look. The app looks at them again.

@@ -163,17 +163,33 @@ object BillJoin {
      */
     fun paysInto(g: Group): Item? = (listOf(g.newest) + g.claims.reversed() + g.items.reversed()).takeIf { g.newest.info.kind != COLLECTOR }?.firstOrNull { payInto(it.info).isNotEmpty() }
 
-    /** The account that the case had before the one that it is paid into now, as the newest paper with another one names it, or blank. */
-    fun accountBefore(g: Group): String = paysInto(g)?.let { now -> g.items.lastOrNull { x -> x.info.kind != COLLECTOR && payInto(x.info).let { it.isNotEmpty() && it != payInto(now.info) } } }?.info?.account.orEmpty()
+    /** The account that the case is paid into, also when a paper such as a receipt settled it, or blank. */
+    fun into(g: Group): String = payInto((paysInto(g) ?: g.newest).info)
+
+    /** Another account than the one that the case is paid into, from its papers. It is [first] when the papers named it before the one that is paid into now, which none of them did then. */
+    data class Other(val account: String, val first: Boolean)
+
+    /** What the papers of the case say of a second account, or null when they name one alone. The account of a collector is its own. */
+    fun otherAccount(g: Group): Other? {
+        val now = paysInto(g) ?: return null
+        fun named(l: List<Item>) = l.filter { it.info.kind != COLLECTOR && payInto(it.info).isNotEmpty() }
+        fun same(x: Item) = payInto(x.info) == payInto(now.info)
+        val all = named(g.items)
+        // The paper that brought the account: those that took over after it name the same one.
+        val from = named(if (now in g.claims) g.claims else g.items).takeLastWhile(::same).firstOrNull() ?: now
+        val before = all.take(all.indexOf(from))
+        if (before.isNotEmpty() && before.none(::same)) return Other(before.last().info.account, true)
+        return all.lastOrNull { !same(it) }?.let { Other(it.info.account, false) }
+    }
 
     /** What a person has to look at before they say that two papers are one bill. */
     @Suppress("EnumEntryName")
     enum class Differ { account, sum, day }
 
-    /** In what the papers [a] and [b] of one bill differ. The fees and the later day of a reminder are its own. */
-    fun differ(a: FolderBill.Info, b: FolderBill.Info): List<Differ> {
+    /** In what the papers [a] and [b] of one bill differ, whose bills are paid into the accounts [intoA] and [intoB]. The fees and the later day of a reminder are its own. */
+    fun differ(a: FolderBill.Info, b: FolderBill.Info, intoA: String = payInto(a), intoB: String = payInto(b)): List<Differ> {
         fun two(x: String, y: String) = x.isNotEmpty() && y.isNotEmpty() && x != y
-        return listOfNotNull(Differ.account.takeIf { two(payInto(a), payInto(b)) },
+        return listOfNotNull(Differ.account.takeIf { two(intoA, intoB) },
             Differ.sum.takeIf { sum(a, b)?.ok == false && sum(b, a)?.ok == false },
             Differ.day.takeIf { !asks(a) && !asks(b) && two(a.due, b.due) })
     }
@@ -248,6 +264,8 @@ object BillJoin {
     private fun numbered(a: FolderBill.Info, b: FolderBill.Info) = key(a.number).isNotEmpty() && key(a.number) == key(b.number) &&
         // A paper with the number of the bill is about it also where the two name no sender to compare, when the amount agrees.
         (sender(a, b) || unnamed(a, b) && (sum(a, b)?.ok == true || sum(b, a)?.ok == true))
+    /** True when a paper of [a] has the number of one of [b], from the same sender. */
+    fun numbered(a: Group, b: Group): Boolean = a.items.any { x -> any(b) { numbered(x.info, it) } }
     private fun copy(a: FolderBill.Info, b: FolderBill.Info) = sender(a, b) && a.due.isNotEmpty() && a.due == b.due && covers(a, b) && covers(b, a) && (key(a.number).isEmpty() || key(b.number).isEmpty())
     /** True when the bill [i], which was not listed until now, is the listed [other] once more. A receipt is not its invoice: it settles it. */
     fun listed(i: FolderBill.Info, other: FolderBill.Info): Boolean = (!settled(i) || settled(other)) && (numbered(i, other) && agrees(i, listOf(other)) || copy(i, other))

@@ -277,8 +277,10 @@ nonisolated enum BillsPage {
 
     // MARK: One bill
 
-    /// What the payment card in a chat says in place of the ways to pay while the page of its bill asks which of two accounts is right.
-    static let waits = "Another paper with this number names another account. Answer that in Your bills before you pay."
+    /// What the page says when it asks about something else first, see `BillCase.waits`.
+    static let held = "Another paper that may be about this bill names another account. You can pay after your answer."
+    /// What the payment card in a chat says, and the answer about the folder, in place of the ways to pay while the page of its bill asks which of two accounts is right.
+    static let waits = "Another paper may be about this bill, and it names another account. Answer that in Your bills before you pay."
     /// The ways to pay a bill, see `ways`.
     enum Way: String { case upi = "UPI", bank = "BANK", page = "PAGE", code = "CODE", copy = "COPY", paper = "PAPER" }
 

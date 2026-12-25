@@ -54,7 +54,7 @@ internal fun BillPage(f: Folder, c: BillCase, taken: BillsPage.Taken?, step: Fol
     fun owed() { say("Marked not paid yet") { w -> w.notPaidYet(f.id, c.id)?.let { old -> { x: FolderWork -> x.undo(f.id, entries = listOf(old)) } } } }
     fun move(key: String) { moving = false; say("Moved to ${BillSections.heading(key)}") { w -> w.moveBill(f.id, c.id, key)?.let { old -> { x: FolderWork -> x.undo(f.id, entries = listOf(old)) } } } }
     // Both bills ask which of two accounts is right, since neither can be paid before.
-    val asked = c.compare ?: c.held
+    val asked = c.question
     fun join(same: Boolean) { say(if (same) "Joined to the bill" else "Kept apart") { w -> w.joinBill(f.id, asked?.step ?: c.id, same, asked?.there?.step ?: 0)?.let { old -> { x: FolderWork -> x.undo(f.id, entries = listOf(old)) } } } }
     fun unpaid(done: FolderEntry?) { if (done != null) say("Marked unpaid") { w -> w.unpaid(f.id, c, done).let { old -> { x: FolderWork -> x.undo(f.id, entries = old) } } } }
     val earlierPaid = c.earlier
@@ -97,6 +97,7 @@ internal fun BillPage(f: Folder, c: BillCase, taken: BillsPage.Taken?, step: Fol
         val warn = if (c.open) BillsPage.noPay(c.info) else ""
         if (warn.isNotEmpty()) Text(warn, style = T.bold, color = C.text)
         asked?.let { cmp -> if (!closed) CompareView(cmp, today, ::join) }
+        if (!closed && c.waits.isNotEmpty()) LampLine(c.waits, Lamp.amber)
         if (c.newAccount.isNotEmpty()) LampLine(c.newAccount, Lamp.amber)
         if (c.again.isNotEmpty()) Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(c.again, style = T.body, color = C.text)
@@ -203,8 +204,8 @@ private fun CompareView(cmp: Compare, today: LocalDate, answer: (Boolean) -> Uni
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Is this the same bill?", style = T.bold.copy(fontSize = 18.sp, lineHeight = 24.sp), color = C.text)
         if (cmp.why.isNotEmpty()) Text(glue(cmp.why), style = T.body, color = C.text)
-        if (big) Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { CompareSide("Earlier", cmp.there, today, cmp.differs); CompareSide("This paper", cmp.here, today, cmp.differs) }
-        else Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { Box(Modifier.weight(1f)) { CompareSide("Earlier", cmp.there, today, cmp.differs) }; Box(Modifier.weight(1f)) { CompareSide("This paper", cmp.here, today, cmp.differs) } }
+        if (big) Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { CompareSide("Earlier", cmp.there, cmp.thereInto, today, cmp.differs); CompareSide("This paper", cmp.here, cmp.hereInto, today, cmp.differs) }
+        else Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { Box(Modifier.weight(1f)) { CompareSide("Earlier", cmp.there, cmp.thereInto, today, cmp.differs) }; Box(Modifier.weight(1f)) { CompareSide("This paper", cmp.here, cmp.hereInto, today, cmp.differs) } }
         ButtonPair {
             OutlineButton("Not the same", spoken = "These papers are not the same bill") { answer(false) }
             // With another account no answer is the likely one, so none stands out.
@@ -214,7 +215,7 @@ private fun CompareView(cmp: Compare, today: LocalDate, answer: (Boolean) -> Uni
 }
 
 @Composable
-private fun CompareSide(title: String, p: CasePaper, today: LocalDate, differs: List<BillJoin.Differ>) = Panel { Column(Modifier.fillMaxWidth().padding(14.dp).semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+private fun CompareSide(title: String, p: CasePaper, into: String, today: LocalDate, differs: List<BillJoin.Differ>) = Panel { Column(Modifier.fillMaxWidth().padding(14.dp).semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(6.dp)) {
     Text(title, style = T.small, color = C.text2)
     Text(p.label + (p.day?.let { ", " + FolderBill.day(it, today).replace(' ', ' ') } ?: ""), style = T.bold, color = C.text)
     val amount = listOf(p.info.amount, p.info.currency).filter(String::isNotEmpty).joinToString(" ")
@@ -222,7 +223,7 @@ private fun CompareSide(title: String, p: CasePaper, today: LocalDate, differs: 
     p.info.number.takeIf { it.isNotEmpty() }?.let { Text("Number $it", style = T.body, color = C.text) }
     p.info.lines.forEach { l -> Text("${l.label.replaceFirstChar(Char::uppercase)} ${glue(l.amount)}", style = T.body, color = C.text) }
     p.info.due.takeIf { it.isNotEmpty() }?.let { d -> runCatching { LocalDate.parse(d) }.getOrNull()?.let { Line("Pay by " + FolderBill.day(it, today).replace(' ', ' '), T.body, BillJoin.Differ.day in differs) } }
-    if (BillJoin.Differ.account in differs) Line("Account ${BillSay.account(p.info.account)}", T.body, true)
+    if (BillJoin.Differ.account in differs) Line("Account ${BillSay.account(into)}", T.body, true)
 } }
 
 /** A line of a paper. One that differs from the other paper has the colour of a doubt and says so. */

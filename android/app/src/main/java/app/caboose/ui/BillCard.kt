@@ -185,8 +185,8 @@ fun BillCardRow(m: Message, desk: BillDesk, prefs: Prefs, temporary: Boolean) {
             return@Column
         }
         // One line at most: the account that changed says more than the country.
-        val before = n.before ?: live.bill?.takeIf { it.before.isNotEmpty() && it.info.account.filterNot(Char::isWhitespace).equals(b.account?.filterNot(Char::isWhitespace), true) }?.before
-        if (before != null) PaperLine(BillSay.changed(before), C.amber) else b.abroad?.let { Text(BillSay.abroad(it), style = T.small, color = C.text2) }
+        val changed = n.before?.let(BillSay::changed) ?: live.bill?.takeIf { it.info.account.filterNot(Char::isWhitespace).equals(b.account?.filterNot(Char::isWhitespace), true) }?.newAccount.orEmpty()
+        if (changed.isNotEmpty()) PaperLine(changed, C.amber) else b.abroad?.let { Text(BillSay.abroad(it), style = T.small, color = C.text2) }
         if (asksKeep) {
             Text(BillSay.keep(b.payee!!), style = T.body, color = C.text)
             ButtonPair {

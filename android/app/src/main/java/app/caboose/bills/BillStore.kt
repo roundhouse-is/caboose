@@ -268,6 +268,7 @@ object BillSay {
     fun abroad(a: Abroad): String = "This account is in ${land(a.account)}, the sender is in ${land(a.sender)}. That can be right."
     private fun land(code: String) = java.util.Locale.Builder().setRegion(code).build().getDisplayCountry(java.util.Locale.ENGLISH).ifEmpty { code }
     fun changed(before: String) = "New account. Last time it ended in ${before.takeLast(3)}. Call them on a number you already have."
+    fun another(account: String) = "Another paper of this bill names another account. It ends in ${account.takeLast(3)}. Call them on a number you already have."
     fun keep(payee: String) = "Keep $payee and this account for next time?"
     fun differs(d: Differ, currency: String?): String = if (d.field == "account") "The code and the print do not match. The code says account ${tail(d.code)}, the bill says ${tail(d.print)}."
         else "The code and the print do not match. The code says ${amount(d.code, d.currency ?: currency)}, the bill says ${amount(d.print, currency)}."

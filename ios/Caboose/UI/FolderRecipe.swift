@@ -631,8 +631,9 @@ struct BillCasePage: View {
         if debit { Text("Nothing to do").voice(.title).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader) }
         if c.open, !BillsPage.noPay(c.info).isEmpty { Text(BillsPage.noPay(c.info)).voice(.strong).fixedSize(horizontal: false, vertical: true) }
         // Both bills ask which of two accounts is right, since neither can be paid before.
-        let asked = c.compare ?? c.held
+        let asked = c.question
         if open, let asked { CompareView(cmp: asked, today: today) { join(f, c, $0) } }
+        if open, !c.waits.isEmpty { LampLine(text: c.waits, lamp: .amber) }
         if !c.newAccount.isEmpty { LampLine(text: c.newAccount, lamp: .amber) }
         if !c.again.isEmpty {
             VStack(alignment: .leading, spacing: 10) {
@@ -779,7 +780,7 @@ struct BillCasePage: View {
         if let old = desk.word(f, { $0.moveBill(f, step: c.id, to: section) }) { back = Back(said: "Moved to \(BillSections.heading(section))") { undo(f, [old]) } }
     }
     private func join(_ f: Folder, _ c: BillCase, _ same: Bool) {
-        let asked = c.compare ?? c.held
+        let asked = c.question
         if let old = desk.word(f, { $0.joinBill(f, step: asked?.step ?? c.id, same: same, other: asked?.there.step ?? 0) }) { back = Back(said: same ? "Joined to the bill" : "Kept apart") { undo(f, [old]) } }
     }
     private func unpaid(_ f: Folder, _ c: BillCase, _ done: FolderEntry) {
@@ -853,7 +854,7 @@ private struct CompareView: View {
             Text("Is this the same bill?").voice(.strong).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
             if !cmp.why.isEmpty { Text(BillWords.glue(cmp.why)).voice(.body).fixedSize(horizontal: false, vertical: true) }
             let layout = type.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12)) : AnyLayout(HStackLayout(alignment: .top, spacing: 12))
-            layout { side("Earlier", cmp.there); side("This paper", cmp.here) }
+            layout { side("Earlier", cmp.there, cmp.thereInto); side("This paper", cmp.here, cmp.hereInto) }
             ActionPair {
                 Button("Not the same") { answer(false) }.buttonStyle(OutlineButton()).accessibilityLabel("These papers are not the same bill")
             } main: {
@@ -863,7 +864,7 @@ private struct CompareView: View {
             }
         }
     }
-    private func side(_ title: String, _ p: CasePaper) -> some View {
+    private func side(_ title: String, _ p: CasePaper, _ into: String) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(title).voice(.small, Ink.soft)
             Text(p.label + (p.day.map { ", " + BillWords.days(FolderBill.day($0, today)) } ?? "")).voice(.strong).fixedSize(horizontal: false, vertical: true)
@@ -872,7 +873,7 @@ private struct CompareView: View {
             if !p.info.number.isEmpty { Text("Number \(p.info.number)").voice(.body).fixedSize(horizontal: false, vertical: true) }
             ForEach(Array(p.info.lines.enumerated()), id: \.offset) { _, l in Text(BillWords.glue("\(l.label.prefix(1).uppercased() + l.label.dropFirst()) \(l.amount)")).voice(.body).fixedSize(horizontal: false, vertical: true) }
             if let d = Day(p.info.due) { line("Pay by " + BillWords.days(FolderBill.day(d, today)), .body, .day) }
-            if cmp.accounts { line("Account \(PaymentPicture.spaced(p.info.account))", .body, .account) }
+            if cmp.accounts { line("Account \(PaymentPicture.spaced(into))", .body, .account) }
         }
         .padding(14).frame(maxWidth: .infinity, alignment: .leading).card().accessibilityElement(children: .combine)
     }

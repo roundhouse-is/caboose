@@ -157,20 +157,32 @@ nonisolated enum BillJoin {
         g.newest.info.kind == collector ? nil : ([g.newest] + g.claims.reversed() + g.items.reversed()).first { !payInto($0.info).isEmpty }
     }
 
-    /// The account that the case had before the one that it is paid into now, as the newest paper with another one names it, or blank.
-    static func accountBefore(_ g: Group) -> String {
-        guard let now = paysInto(g) else { return "" }
-        return g.items.last { x in x.info.kind != collector && !payInto(x.info).isEmpty && payInto(x.info) != payInto(now.info) }?.info.account ?? ""
+    /// The account that the case is paid into, also when a paper such as a receipt settled it, or blank.
+    static func into(_ g: Group) -> String { payInto((paysInto(g) ?? g.newest).info) }
+
+    /// Another account than the one that the case is paid into, from its papers. It is `first` when the papers named it before the one that is paid into now, which none of them did then.
+    struct Other: Equatable, Sendable { let account: String, first: Bool }
+
+    /// What the papers of the case say of a second account, or nil when they name one alone. The account of a collector is its own.
+    static func otherAccount(_ g: Group) -> Other? {
+        guard let now = paysInto(g) else { return nil }
+        func named(_ l: [Item]) -> [Item] { l.filter { $0.info.kind != collector && !payInto($0.info).isEmpty } }
+        func same(_ x: Item) -> Bool { payInto(x.info) == payInto(now.info) }
+        // The paper that brought the account: those that took over after it name the same one.
+        let l = named(g.claims.contains { $0.id == now.id } ? g.claims : g.items), last = l.lastIndex { !same($0) }.map { $0 + 1 } ?? 0
+        let from = last < l.count ? l[last] : now, all = named(g.items), before = all.prefix { $0.id != from.id }
+        if let old = before.last, !before.contains(where: same) { return Other(account: old.info.account, first: true) }
+        return all.last { !same($0) }.map { Other(account: $0.info.account, first: false) }
     }
 
     /// What a person has to look at before they say that two papers are one bill.
     enum Differ: String, Sendable { case account, sum, day }
 
-    /// In what the papers `a` and `b` of one bill differ. The fees and the later day of a reminder are its own.
-    static func differ(_ a: FolderBill.Info, _ b: FolderBill.Info) -> [Differ] {
+    /// In what the papers `a` and `b` of one bill differ, whose bills are paid into the accounts `intoA` and `intoB`. The fees and the later day of a reminder are its own.
+    static func differ(_ a: FolderBill.Info, _ b: FolderBill.Info, _ intoA: String, _ intoB: String) -> [Differ] {
         func two(_ x: String, _ y: String) -> Bool { !x.isEmpty && !y.isEmpty && x != y }
         var out: [Differ] = []
-        if two(payInto(a), payInto(b)) { out.append(.account) }
+        if two(intoA, intoB) { out.append(.account) }
         if sum(a, b)?.ok == false, sum(b, a)?.ok == false { out.append(.sum) }
         if !asks(a), !asks(b), two(a.due, b.due) { out.append(.day) }
         return out
@@ -261,6 +273,8 @@ nonisolated enum BillJoin {
     private static func numbered(_ a: FolderBill.Info, _ b: FolderBill.Info) -> Bool {
         !key(a.number).isEmpty && key(a.number) == key(b.number) && (sender(a, b) || unnamed(a, b) && (sum(a, b)?.ok == true || sum(b, a)?.ok == true))
     }
+    /// True when a paper of `a` has the number of one of `b`, from the same sender.
+    static func numbered(_ a: Group, _ b: Group) -> Bool { a.items.contains { x in b.items.contains { numbered(x.info, $0.info) } } }
     private static func twice(_ a: FolderBill.Info, _ b: FolderBill.Info) -> Bool {
         sender(a, b) && !a.due.isEmpty && a.due == b.due && covers(a, b) && covers(b, a) && (key(a.number).isEmpty || key(b.number).isEmpty)
     }

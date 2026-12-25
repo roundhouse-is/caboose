@@ -143,9 +143,25 @@ class BillsPageShotsUiTest {
         val paper = runBlocking { dao.entriesOnce(at.first).first { it.id == old }.sourceId }
         val bill = Bill(payee = "Fennel Dental", account = "DE89370400440532013000", amount = "48.50", currency = "EUR", due = "2026-12-30", marks = Marks(Mark.sum, Mark.sum, Mark.sum, Mark.sum, Mark.printed))
         page.runOnIdle { card = BillNote(bill, keepAsked = true, keepDone = true, keptIn = at.first, keptPaper = paper).row("chat", 0, null).copy(id = 1) }
-        waits("Another paper with this number"); shot("33-card"); assertEquals(emptyList<String>(), ways())
+        waits("Another paper may be about this bill"); shot("33-card"); assertEquals(emptyList<String>(), ways())
         page.runOnIdle { card = null }; go(FolderSpot.bill(step())); tap("Same bill"); waits("Joined to the bill"); waits("New account. Last time it ended in 000."); waits("Open in my bank app"); shot("33-account-same")
         page.runOnIdle { card = BillNote(bill, keepAsked = true, keepDone = true, keptIn = at.first, keptPaper = paper).row("chat", 0, null).copy(id = 1) }; waits("Open in my bank app")
+        // The older bill is paid. Its receipt names no account, and still nothing is paid into the new one before the answer.
+        fun joined(i: FolderBill.Info) = i.copy(join = BillJoin.SAME, into = i.ask, ask = 0)
+        fun follow(vararg later: (FolderBill.Info) -> FolderBill.Info) { page.runOnIdle { card = null }; open(BillsPageSeed.Mode.CHECKS); runBlocking { seed.follow("Fennel Dental", *later) }; go(FolderSpot.bill(step())) }
+        val other = "FR1420041010050500013M02606"
+        follow({ joined(it).copy(paper = BillPaper.RECEIPT, kind = BillPaper.RECEIPT, due = "", account = "", paid = "2026-12-12") }, { it.copy(account = other) })
+        waits("Check it before you pay."); shot("34-paid"); down("I paid it"); shot("34-paid-2"); assertEquals(emptyList<String>(), ways())
+        go(""); waits("Have a look"); while (!there("May be the same bill")) tap(" more"); down("May be the same bill"); shot("34-paid-row"); assertTrue(!there("Pay Fennel Dental"))
+        val last = runBlocking { val s = seed.step("Fennel Dental"); dao.entriesOnce(at.first).first { it.id == s }.sourceId }
+        page.runOnIdle { card = BillNote(bill.copy(account = other), keepAsked = true, keepDone = true, keptIn = at.first, keptPaper = last).row("chat", 0, null).copy(id = 1) }
+        waits("Another paper may be about this bill"); shot("34-paid-card"); assertEquals(emptyList<String>(), ways())
+        // The question is about the sum, and a third paper names another account.
+        follow({ it.copy(amount = "52.00") }, { it.copy(account = other) }); go(FolderSpot.bill(runBlocking { dao.entriesOnce(at.first).first { FolderBill.of(it)?.amount == "52.00" }.id }))
+        waits("Is this the same bill?"); down("You can pay after your answer."); shot("34-waits"); assertEquals(emptyList<String>(), ways())
+        // The first account is back after another one: it is not called new.
+        follow({ joined(it).copy(account = other) }, { joined(it).copy(kind = BillJoin.REMINDER, due = "2027-01-12") })
+        waits("Another paper of this bill names another account."); shot("34-back"); assertTrue(!there("New account."))
         scope.cancel()
     }
     @Test fun differsNormal() = differs(1f, "normal")

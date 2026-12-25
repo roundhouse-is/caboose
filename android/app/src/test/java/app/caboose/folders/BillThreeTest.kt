@@ -102,12 +102,20 @@ class BillThreeTest {
         for ((n, a) in open.withIndex()) for (b in open.drop(n + 1)) if (!apart(a, b) && !asked(a) && !asked(b) && a.papers.any { x -> x.info.paper !in BillPaper.settled && b.papers.any { it.info.paper !in BillPaper.settled && number(x.info, it.info) } }) bad("two papers of one number do not both stand to pay without a question", r)
         for (c in r.cases.filter { !it.open && !it.settledByPaper }) if (r.words.none { w -> c.papers.firstOrNull { it.step == w.step }?.info?.let { covers(it, c.info) && Math.abs(days(it.due, c.info.due)) < 28 } == true }) bad("what paid one bill pays none for more or of another month", r)
         if (r.asking.any { (from, to) -> setOf(r.holder(from), r.holder(to)).let { it.size == 2 && it !in r.shown } } || last != null && last.said == r.said && last.asking.keys.any { it !in r.asking }) bad("a question goes away only by an answer", r)
-        // An account that another paper of the bill does not name is asked about, and said after the answer.
-        fun other(a: FolderBill.Info, b: FolderBill.Info) = BillJoin.payInto(a).let { x -> x.isNotEmpty() && BillJoin.payInto(b).let { it.isNotEmpty() && it != x } }
+        // An account that another paper of the bill does not name is asked about, and said after the answer. The papers of a paid bill count too: its receipt names none.
+        fun into(c: BillCase) = BillJoin.payInto(c.info)
+        fun named(c: BillCase) = c.papers.map { BillJoin.payInto(it.info) }.filter { it.isNotEmpty() }
+        fun other(c: BillCase, o: BillCase) = into(c).isNotEmpty() && named(o).let { it.isNotEmpty() && into(c) !in it }
+        fun pays(c: BillCase) = BillsPage.ways(c).isNotEmpty()
         for ((from, to) in r.asking) for ((a, b) in listOf(from to to, to to from)) { val c = r.cases.first { r.holder(a) == it.id }; val o = r.cases.first { r.holder(b) == it.id }
-            if (c.id != o.id && c.open && other(c.info, o.info) && BillsPage.ways(c).isNotEmpty()) bad("no way to pay while the account is asked about", r) }
-        for (c in r.cases.filter { it.open }) if (c.papers.any { other(it.info, c.info) } && c.newAccount.isEmpty()) bad("the bill says that its account is new", r)
-        if (!before) for (c in open.filter { !asked(it) && steps(it).none { s -> s in r.answered } }) if (r.cases.any { o -> o.papers.any { p -> number(p.info, c.info) && BillJoin.payInto(p.info).let { it.isNotEmpty() && it != BillJoin.payInto(c.info) } } }) bad("no other account without a question", r)
+            if (c.id != o.id && c.open && other(c, o) && pays(c)) bad("no way to pay while the account is asked about", r) }
+        for (c in r.cases.filter { it.open && into(it).isNotEmpty() }) {
+            if (named(c).any { it != into(c) } != c.newAccount.isNotEmpty()) bad("the bill says that its papers name two accounts", r)
+            if (c.newAccount.startsWith("New account") && named(c).first() == into(c)) bad("the first account of a bill is not called new", r)
+        }
+        // Who answered about a bill with this account has seen it.
+        val seen = r.cases.flatMap { it.papers }.filter { it.step in r.answered }.map { BillJoin.payInto(it.info) }
+        if (!before) for (c in open.filter { pays(it) && into(it) !in seen }) if (r.cases.any { o -> o.id != c.id && other(c, o) && o.papers.any { number(it.info, c.info) } }) bad("no other account without a question", r)
     }
 
     private fun grow(r: Row, kinds: List<Pair<String, FolderBill.Info>>, numbers: List<Boolean>, answers: Int, before: Boolean, mode: String) {

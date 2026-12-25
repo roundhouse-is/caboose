@@ -82,7 +82,10 @@ import Testing
     /// Days from the day `a` to the day `b`, 0 when one is not known.
     private func days(_ a: String, _ b: String) -> Int { Day(a).flatMap { x in Day(b).map { x.days(to: $0) } } ?? 0 }
     private func number(_ a: FolderBill.Info, _ b: FolderBill.Info) -> Bool { !a.number.isEmpty && a.number == b.number }
-    private func other(_ a: FolderBill.Info, _ b: FolderBill.Info) -> Bool { let x = BillJoin.payInto(a), y = BillJoin.payInto(b); return !x.isEmpty && !y.isEmpty && x != y }
+    private func into(_ c: BillCase) -> String { BillJoin.payInto(c.info) }
+    /// The accounts on the papers of a bill, also of a paid one, whose receipt names none.
+    private func named(_ c: BillCase) -> [String] { c.papers.map { BillJoin.payInto($0.info) }.filter { !$0.isEmpty } }
+    private func other(_ c: BillCase, _ o: BillCase) -> Bool { !into(c).isEmpty && !named(o).isEmpty && !named(o).contains(into(c)) }
 
     /// Notes each rule that `r` breaks, which came after `last`. A paid bill never asks for its money without a question. Two papers with one number never
     /// both stand to pay without one. A question goes away only by an answer. No bill is to be paid into an account that differs from that of another
@@ -119,14 +122,20 @@ import Testing
         }
         let lost = r.asking.contains { from, to in let s = Set([r.holder(from).id, r.holder(to).id]); return s.count == 2 && !r.shown.contains(s) }
         if lost || last.map({ l in l.said == r.said && l.asking.keys.contains { r.asking[$0] == nil } }) ?? false { bad("a question goes away only by an answer", r) }
-        // An account that another paper of the bill does not name is asked about, and said after the answer.
+        // An account that another paper of the bill does not name is asked about, and said after the answer. The papers of a paid bill count too.
+        func pays(_ c: BillCase) -> Bool { !BillsPage.ways(c).isEmpty }
         for (from, to) in r.asking { for (a, b) in [(from, to), (to, from)] {
             let c = r.holder(a), o = r.holder(b)
-            if c.id != o.id, c.open, other(c.info, o.info), !BillsPage.ways(c).isEmpty { bad("no way to pay while the account is asked about", r) }
+            if c.id != o.id, c.open, other(c, o), pays(c) { bad("no way to pay while the account is asked about", r) }
         } }
-        for c in r.cases where c.open && c.newAccount.isEmpty && c.papers.contains(where: { other($0.info, c.info) }) { bad("the bill says that its account is new", r) }
-        if !before { for c in open where !asked(c) && !c.papers.contains(where: { r.answered.contains($0.step) }) {
-            if r.cases.contains(where: { $0.papers.contains { p in number(p.info, c.info) && !BillJoin.payInto(p.info).isEmpty && BillJoin.payInto(p.info) != BillJoin.payInto(c.info) } }) { bad("no other account without a question", r) }
+        for c in r.cases where c.open && !into(c).isEmpty {
+            if named(c).contains(where: { $0 != into(c) }) == c.newAccount.isEmpty { bad("the bill says that its papers name two accounts", r) }
+            if c.newAccount.hasPrefix("New account"), named(c).first == into(c) { bad("the first account of a bill is not called new", r) }
+        }
+        // Who answered about a bill with this account has seen it.
+        let seen = r.cases.flatMap(\.papers).filter { r.answered.contains($0.step) }.map { BillJoin.payInto($0.info) }
+        if !before { for c in open where pays(c) && !seen.contains(into(c)) {
+            if r.cases.contains(where: { o in o.id != c.id && other(c, o) && o.papers.contains { number($0.info, c.info) } }) { bad("no other account without a question", r) }
         } }
     }
 

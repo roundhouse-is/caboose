@@ -127,10 +127,10 @@ struct BillCard: View {
     }
     /// The page of the bill asks which of two accounts is right.
     private var held: Bool { live?.held != nil }
-    /// The account that the bill had before a later paper named the one of this card.
+    /// What the bill says of its account when its papers name two.
     private var newer: String? {
         func plain(_ a: String) -> String { a.filter { !$0.isWhitespace }.uppercased() }
-        return live.flatMap { c in c.before.isEmpty || plain(c.info.account) != plain(bill.account.value ?? "") ? nil : c.before }
+        return live.flatMap { c in c.newAccount.isEmpty || plain(c.info.account) != plain(bill.account.value ?? "") ? nil : c.newAccount }
     }
     private var waits: some View {
         Group {
@@ -176,7 +176,7 @@ struct BillCard: View {
     @ViewBuilder private var known: some View {
         let book = BillBook(store: app.store)
         if let d = book.paid(bill, entry.id) { warning("You marked this bill as paid on \(BillWords.day(BillCheck.day(d)) ?? "").") }
-        if let a = book.other(than: bill, entry.id) ?? newer { warning(BillWords.changed(a)) }
+        if let a = book.other(than: bill, entry.id).map(BillWords.changed) ?? newer { warning(a) }
     }
     private func warning(_ words: String) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) { Lamp(color: Ink.amber); Text(words).voice(.strong).frame(maxWidth: .infinity, alignment: .leading) }
@@ -346,6 +346,7 @@ enum BillWords {
     static let leaving = "Your bank app shows the transfer. Check it there. Only you can send it. Your bank checks the name. Stop if it warns you."
     static func keep(_ payee: String) -> String { "Keep \(payee) and this account for next time?" }
     nonisolated static func changed(_ before: String) -> String { "New account. Last time it ended in \(before.suffix(3)). Call them on a number you already have." }
+    nonisolated static func another(_ account: String) -> String { "Another paper of this bill names another account. It ends in \(account.suffix(3)). Call them on a number you already have." }
     static func end(_ account: String) -> String { "...\(account.suffix(3))" }
     static func differ(_ d: Bill.Differ, _ currency: String) -> String {
         d.field == "account" ? "The code says account \(end(d.code)), the bill says \(end(d.print))." : "The code says \(Bill.money(d.code, d.currency ?? currency) ?? d.code), the bill says \(Bill.money(d.print, currency) ?? d.print)."
