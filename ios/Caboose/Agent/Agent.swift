@@ -351,8 +351,12 @@ struct Agent {
         }
         // What a tool said is cut from a long chat, but its steps stay. So a link of the answer stays with the last of them, with who gave it.
         if !links.kept.isEmpty, let at = steps.lastIndex(where: { $0.state == .done && !["image_generate", Cards.name, DocWrite.name].contains($0.tool) }) {
-            let there = FoundLinks.Known(FoundLinks.of(steps, [], person: [question], papers: []))
-            let more = links.kept.filter { there.pick($0.url) == nil }
+            let there = FoundLinks.Known(FoundLinks.of(steps.map(Kept.saved), [], person: [question], papers: []))
+            let more = links.kept.filter { there.pick($0.url) == nil }.map { f in
+                var f = f
+                if !Kept.mayStay(f.url) { f.answered = true }
+                return f
+            }
             if !more.isEmpty { steps[at].finds = (steps[at].finds ?? []) + more; emit(.steps(steps)) }
         }
         if said.text.contains("http") { net.turn.found = await turn.now() }

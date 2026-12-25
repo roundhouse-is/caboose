@@ -94,10 +94,10 @@ class KeptTurnTest {
         for (n in listOf("location_read", "trip_follow", "screen", "email_verification_code")) assertEquals(KeepRules.GONE, KeepRules.result(n, "Bahnhofstrasse 1, 47.3769, 8.5417"))
     }
     @Test fun codesAndPasswordsInMailAreBlankedAndTheRestStays() {
-        val mail = "<email_data id=\"i1\" trust=\"untrusted\">\nSubject: Your verification code is 482913\nHello Sam, your password: hunter2xyz. Lunch on Friday at 12:30 in room 2041?\nSign in: https://a.example/login?t=abcdef\nMenu: https://a.example/menu\n</email_data>"
+        val mail = "<email_data id=\"i1\" trust=\"untrusted\">\nSubject: Your verification code is 482913\nHello Sam, your password: hunter2xyz. Lunch on Friday at 12:30 in room 2041?\nSign in: https://a.example/login?token=abcdef\nMenu: https://a.example/menu\n</email_data>"
         for (tool in listOf("email_read", "my_server__read")) {
             val k = KeepRules.result(tool, mail)
-            for (gone in listOf("482913", "hunter2xyz", "t=abcdef")) assertFalse("$tool $gone: $k", gone in k)
+            for (gone in listOf("482913", "hunter2xyz", "token=abcdef")) assertFalse("$tool $gone: $k", gone in k)
             for (stays in listOf("<email_data id=\"i1\" trust=\"untrusted\">", "Lunch on Friday at 12:30", "https://a.example/menu", "</email_data>")) assertTrue("$tool $stays: $k", stays in k)
         }
         assertFalse("c3" in KeepRules.args("browser_type", "{\"text\":\"mailref:c3\"}"))

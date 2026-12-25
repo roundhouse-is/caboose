@@ -37,6 +37,8 @@ object FoundLinks {
     /** [priced]: the source gave it with a price of its own. */
     @Serializable
     data class Found(val url: String, val from: From, val priced: Boolean = false,
+        /** An answer has it as a link, and it is one that only stays with the chat because of that, see [KeepRules.saved]. */
+        val answered: Boolean = false,
         /** Its source has more or less there than this, see [Addresses.ends]. It is one only for an answer that means exactly this. */
         @Transient val part: Boolean = false)
     /** A file that the person attached, with the words the chat has of it. */
@@ -52,7 +54,7 @@ object FoundLinks {
         init {
             for (f in found) if (f.from == From.PERSON || !PageKinds.isResults(f.url) && !PageKinds.isAd(f.url)) by.merge(key(f.url), f, ::both)
         }
-        private fun both(a: Found, b: Found) = (if (a.part == b.part && b.from < a.from || a.part && !b.part) b else a).copy(priced = a.priced || b.priced)
+        private fun both(a: Found, b: Found) = (if (a.part == b.part && b.from < a.from || a.part && !b.part) b else a).copy(priced = a.priced || b.priced, answered = a.answered || b.answered)
         private fun at(key: String): Found? { val a = before?.at(key); val b = by[key]; return if (a == null) b else if (b == null) a else both(a, b) }
         val all: List<Found> get() = before?.let { old -> old.all.map { f -> at(key(f.url)) ?: f } + by.filterKeys { old.at(it) == null }.values } ?: by.values.toList()
         /** What names the same page as [link], with the address as its source wrote it, or null when nothing gave it. */

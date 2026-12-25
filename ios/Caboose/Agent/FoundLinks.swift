@@ -11,9 +11,11 @@ nonisolated enum FoundLinks {
     /// `priced`: the source gave it with a price of its own.
     struct Found: Codable, Equatable, Sendable {
         var url: String, from: From, priced = false
+        /// An answer has it as a link, and it is one that only stays with the chat because of that, see `Kept.saved`. Nil in chats from before.
+        var answered: Bool?
         /// Its source has more or less there than this, see `Addresses.ends`. It is one only for an answer that means exactly this.
         var part = false
-        private enum CodingKeys: String, CodingKey { case url, from, priced }
+        private enum CodingKeys: String, CodingKey { case url, from, priced, answered }
     }
     /// A file that the person attached, with the words the chat has of it.
     struct Paper: Sendable { var name: String, text: String }
@@ -37,6 +39,7 @@ nonisolated enum FoundLinks {
         private static func both(_ a: Found, _ b: Found) -> Found {
             var f = a.part == b.part && rank(b) < rank(a) || a.part && !b.part ? b : a
             f.priced = a.priced || b.priced
+            f.answered = a.answered == true || b.answered == true ? true : nil
             return f
         }
         private func find(_ key: String) -> Found? {

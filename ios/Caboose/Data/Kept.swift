@@ -29,7 +29,7 @@ nonisolated enum Kept {
     static func saved(_ s: Step) -> Step {
         var s = s
         s.arguments = arguments(s.tool, s.arguments)
-        if let finds = s.finds, !finds.allSatisfy({ mayStay($0.url) }) { s.finds = finds.filter { mayStay($0.url) } }
+        if let finds = s.finds, !finds.allSatisfy(stays) { s.finds = finds.filter(stays) }
         if let parts = s.parts, !parts.isEmpty {
             s.result = ""
             s.parts = parts.map { p in
@@ -101,16 +101,17 @@ nonisolated enum Kept {
     /// The quotes are those of JSON.
     private static let named = Finder(#"(?i)(\b(?:\#(names))\b\\?"?\s*(?:is\s*)?[:=]\s*\\?"?)(?!\[not)([^\s"\\<,;}\]]{4,})"#)
     private static let link = Finder(#"https?://[^\s<>"')\]]+"#)
-    /// Whole words, also written together as in `resetPassword` and `verifyemail`. Not a part of another one: `hotpot` and `authors` say nothing about a sign-in.
-    private static let signIn = {
-        let key = "sign[ _-]?in|log[ _-]?in|sign[ _-]?on|log[ _-]?on|verify|verified|verification|confirm|confirmation|reset|magic|token|otp|o?auth|authenticate|authentication|authenticator|authori[sz]e|authori[sz]ation"
-        let with = "password|passwort|passcode|pass|pwd|pw|e?mail|account|user|client|access|refresh|session|id|csrf|xsrf|jwt|sso|saml|oidc|open|link|code|url|page|form|my|your|new|api|web|callback|request|one|time|first|with|by|to|do|re|pre|auto|google|apple|microsoft|facebook"
-        return Finder("(?i)(?<![a-z])(?:(?:\(with))[ _-]?)*(?:\(key))(?:[ _-]?(?:\(with)|\(key)))*s?(?![a-z])")
-    }()
+    /// Words of a sign-in, also as a part of another one, as in `authkey`. They say something only beside a value that no person wrote: `/how-to-reset-your-router` is a page like any other.
+    private static let signIn = Finder("(?i)(sign|log)[ _-]?in|(?<![a-z])(sign|log)[ _-]?on(?![a-z])|verif|confirm|reset|magic|token|otp|auth")
     private static let inner = Finder("(?<=[a-z0-9])(?=[A-Z])|%[0-9A-Fa-f]{2}")
-    /// The same words as a part of any other, as in `authkey` or `confirmregistration`. They say something only beside a value that no person wrote.
-    private static let signInPart = Finder("(?i)(sign|log)[ _-]?in|verify|confirm|reset|magic|token|otp|auth")
-    private static func signsIn(_ url: String) -> Bool { signIn.hit(inner.replacing(url) { _ in "-" }) || signInPart.hit(url) && holdsSecret(url) }
+    /// A value in an address whose name says that it is a secret, however short it is. A `pageToken` only names the next page.
+    private static let codeField = Finder(#"(?i)[?&#;](?:\#(secretField)|[\w.-]{0,40}(?<!page)(?<!page[_.-])token|(?:auth|login)[_-]?key|(?:(?:verification|verify|activation|confirmation|confirm|reset|security|login|access|magic|invite|one[_-]?time|auth|sms|otp)[_-]?)?code)=[^&#;]"#)
+    /// The signs of a query in an address that stands inside another one, or in JSON.
+    private static let packed = Finder(#"(?i)%(?:25)*(3f|26|3d|23)|\\u00(26|3d)"#)
+    private static func unpack(_ url: String) -> String {
+        packed.replacing(url) { m in switch (m[1] + m[2]).lowercased() { case "3f": "?"; case "26": "&"; case "3d": "="; default: "#" } }
+    }
+    private static func signsIn(_ url: String) -> Bool { codeField.hit(unpack(url)) || signIn.hit(inner.replacing(url) { _ in "-" }) && holdsSecret(url) }
 
     private static let code = Finder("%[0-9A-Fa-f]{2}"), piece = Finder("[A-Za-z]+|[0-9]+"), hump = Finder("[A-Z]?[a-z]+|[A-Z]+")
     /// No word sounds like that, apart from a few very long ones.
@@ -127,17 +128,19 @@ nonisolated enum Kept {
             return odd >= random || all >= random && odd * 5 >= all * 4
         }
     }
-    /// Letters with the shape of words, such as `iPhone`, with a number before or after them, or a number that is not long.
+    /// Letters with the shape of words, such as `iPhone`, with a number before or after them, or a number: that of an order or an article can be long.
     private static func isWord(_ s: String) -> Bool {
         func parts(_ f: Finder, _ s: String) -> [String] { f.groups(s).compactMap(\.first).compactMap(\.self) }
         let l = parts(piece, s), letters = l.filter { $0.first?.isLetter == true }
-        guard let w = letters.first else { return s.count < random }
+        guard let w = letters.first else { return true }
         if l.count > 2 || letters.count > 1 || w.count >= random && noSound.hit(w) { return false }
         let h = parts(hump, w)
         return h.count == 1 || w.count >= 4 * h.count && h.count { !$0.lowercased().contains { "aeiouy".contains($0) } } < 2
     }
     /// Whether an address may stay with a chat, by the rules of `result` for text from other people.
     static func mayStay(_ url: String) -> Bool { blank(url) == url }
+    /// The words of an answer hold its links whole, so leaving one out of the step hides nothing and only makes it a dead one in the next turn.
+    private static func stays(_ f: FoundLinks.Found) -> Bool { f.answered == true || mayStay(f.url) }
 
     private static func keys(_ s: String) -> String { keyBlocks.reduce(s) { t, f in f.replacing(t) { _ in hidden } } }
 
@@ -145,7 +148,8 @@ nonisolated enum Kept {
         var t = link.replacing(keys(s)) { m in
             signsIn(m[0]) && !m[0].contains("/[not") ? m[0].split(separator: "/", omittingEmptySubsequences: false).prefix(3).joined(separator: "/") + "/\(hidden)" : m[0]
         }
-        let codes = Self.codes(t)
+        // The digits of an address that may stay are no code, unless they stand beside it too.
+        let codes = Self.codes(link.replacing(t) { String(repeating: " ", count: $0[0].utf16.count) })
         t = named.replacing(field.replacing(t) { $0[1] + hidden }) { $0[1] + hidden }
         // The longest first, so that a code inside another one does not break it.
         for c in codes.sorted(by: { $0.count > $1.count }) { t = Finder("(?<![A-Za-z0-9])\(c)(?![A-Za-z0-9])").replacing(t) { _ in hidden } }

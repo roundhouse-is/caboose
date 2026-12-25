@@ -36,7 +36,7 @@ One sentence in the system prompt tells the model to look an address up first. I
 - **Status in the browser**: 400 and up, but not 401, 403, 429 and 503. Those can be a check or a sign-in that lets the person through. A page that says "not found" with status 200 cannot be told.
 - **Scheduled runs**: the assistant may draft the words of a run, but nothing runs until the person saw all of them in a field they can change, and saved them. So its addresses count as the person's. Nothing kept says which words the assistant drafted. On Android a run saves few of its steps; what the others found goes with them. The iPhone saves all of them.
 - **With a price**: a find says whether its source gave a price with it: the entry of a search, or a page that names one to three amounts. A product page may carry `?q=` or `_nkw`, so with a price that alone does not make it a page of search results.
-- **What may not be kept**: codes and sign-in links are blanked before a result is stored ([Context engine](context-engine.md#what-is-not-kept)). The turn that got them judges by the full results, which stay in memory only. In a later turn such a link is no source any more.
+- **What may not be kept**: codes and sign-in links are blanked before a result is stored ([Context engine](context-engine.md#what-is-not-kept)). The turn that got them judges by the full results, which stay in memory only. In a later turn such a link is a source only when it stood as a link in an answer: the words of the answer hold it anyway, so the step keeps it too (`answered` on the find).
 - **Nothing remembered**: no address counts. Results of tools leave a long chat with time ([Context engine](context-engine.md)), the sources of its searches stay.
 
 ## The answer

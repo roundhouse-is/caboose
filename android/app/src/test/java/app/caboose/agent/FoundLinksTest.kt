@@ -52,8 +52,10 @@ class FoundLinksTest {
 
     /** A step goes into the chat without the finds that may not stay there. */
     @Test fun aFindThatMayNotStayGoesWhenTheStepIsSaved() {
-        val s = ToolStep("1", "delegate", status = "done", finds = listOf("https://desk.example/reset/ab12", "https://desk.example/hotpot").map { FoundLinks.Found(it, FoundLinks.From.TOOL) })
+        val s = ToolStep("1", "delegate", status = "done", finds = listOf("https://desk.example/reset?token=ab12", "https://desk.example/hotpot").map { FoundLinks.Found(it, FoundLinks.From.TOOL) })
         assertEquals(listOf("https://desk.example/hotpot"), KeepRules.saved(s).finds.map { it.url })
+        val told = s.copy(finds = s.finds.map { it.copy(answered = true) }); val back = app.caboose.net.Json.decodeFromString<List<ToolStep>>(app.caboose.data.SavedSteps.encode(listOf(told))!!).single()
+        assertEquals("an answer has the link, so it stays one", told.finds, back.finds)
     }
 
     /** Each call of a part is heard with what the tool said of it: a page it opened, and one that failed. */

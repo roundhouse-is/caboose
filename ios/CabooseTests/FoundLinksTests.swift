@@ -51,10 +51,12 @@ import Testing
         #expect(known.pick("https://annas-tea.example/shop") == nil)
     }
     /// A step goes into the chat without the finds that may not stay there.
-    @Test func aFindThatMayNotStayGoesWhenTheStepIsSaved() {
+    @Test func aFindThatMayNotStayGoesWhenTheStepIsSaved() throws {
         var s = Step(id: "1", tool: "delegate", arguments: "", state: .done)
-        s.finds = ["https://desk.example/reset/ab12", "https://desk.example/hotpot"].map { .init(url: $0, from: .tool) }
+        s.finds = ["https://desk.example/reset?token=ab12", "https://desk.example/hotpot"].map { .init(url: $0, from: .tool) }
         #expect(Kept.saved(s).finds?.map(\.url) == ["https://desk.example/hotpot"])
+        s.finds = s.finds?.map { FoundLinks.Found(url: $0.url, from: $0.from, answered: true) }
+        #expect(try JSONDecoder().decode(Step.self, from: JSONEncoder().encode(Kept.saved(s))).finds == s.finds, "an answer has the link, so it stays one")
     }
     /// Each call of a part is heard with what the tool said of it: a page it opened, and one that failed.
     @Test func aPartsCallsAreHeard() async throws {

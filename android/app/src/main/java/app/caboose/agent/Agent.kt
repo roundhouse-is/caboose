@@ -826,8 +826,8 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
         private suspend fun keepLinks() {
             val at = steps.indexOfLast { it.status == "done" && it.name !in Builtins.shown }
             if (at < 0 || links.kept.isEmpty()) return
-            val there = FoundLinks.Known(FoundLinks.of(steps, emptyList(), userTexts, emptyList()))
-            val more = links.kept.filter { there.pick(it.url) == null }
+            val there = FoundLinks.Known(FoundLinks.of(steps.map(KeepRules::saved), emptyList(), userTexts, emptyList()))
+            val more = links.kept.filter { there.pick(it.url) == null }.map { if (KeepRules.mayStay(it.url)) it else it.copy(answered = true) }
             if (more.isEmpty()) return
             steps[at] = steps[at].let { it.copy(finds = it.finds + more) }
             emit(AgentEvent.Steps(steps.toList()))

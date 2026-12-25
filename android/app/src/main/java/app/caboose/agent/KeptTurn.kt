@@ -156,15 +156,15 @@ object KeepRules {
     /** In a call, where a code is as secret as a password. */
     private val asked = Regex("(?i)(?:$FIELD|token|code|(?:verification|security|login|one[ _-]?time|auth|sms)[ _-]?code)")
     private val link = Regex("https?://[^\\s<>\"')\\]]+")
-    /** Whole words, also written together as in `resetPassword` and `verifyemail`. Not a part of another one: `hotpot` and `authors` say nothing about a sign-in. */
-    private val signIn = "sign[ _-]?in|log[ _-]?in|sign[ _-]?on|log[ _-]?on|verify|verified|verification|confirm|confirmation|reset|magic|token|otp|o?auth|authenticate|authentication|authenticator|authori[sz]e|authori[sz]ation".let { key ->
-        val with = "password|passwort|passcode|pass|pwd|pw|e?mail|account|user|client|access|refresh|session|id|csrf|xsrf|jwt|sso|saml|oidc|open|link|code|url|page|form|my|your|new|api|web|callback|request|one|time|first|with|by|to|do|re|pre|auto|google|apple|microsoft|facebook"
-        Regex("(?i)(?<![a-z])(?:(?:$with)[ _-]?)*(?:$key)(?:[ _-]?(?:$with|$key))*s?(?![a-z])")
-    }
+    /** Words of a sign-in, also as a part of another one, as in `authkey`. They say something only beside a value that no person wrote: `/how-to-reset-your-router` is a page like any other. */
+    private val signIn = Regex("(?i)(sign|log)[ _-]?in|(?<![a-z])(sign|log)[ _-]?on(?![a-z])|verif|confirm|reset|magic|token|otp|auth")
     private val inner = Regex("(?<=[a-z0-9])(?=[A-Z])|%[0-9A-Fa-f]{2}")
-    /** The same words as a part of any other, as in `authkey` or `confirmregistration`. They say something only beside a value that no person wrote. */
-    private val signInPart = Regex("(?i)(sign|log)[ _-]?in|verify|confirm|reset|magic|token|otp|auth")
-    private fun signsIn(url: String) = signIn.containsMatchIn(inner.replace(url, "-")) || signInPart.containsMatchIn(url) && holdsSecret(url)
+    /** A value in an address whose name says that it is a secret, however short it is. A `pageToken` only names the next page. */
+    private val codeField = Regex("(?i)[?&#;](?:$FIELD|[\\w.-]{0,40}(?<!page)(?<!page[_.-])token|(?:auth|login)[_-]?key|(?:(?:verification|verify|activation|confirmation|confirm|reset|security|login|access|magic|invite|one[_-]?time|auth|sms|otp)[_-]?)?code)=[^&#;]")
+    /** The signs of a query in an address that stands inside another one, or in JSON. */
+    private val packed = Regex("(?i)%(?:25)*(3f|26|3d|23)|\\\\u00(26|3d)")
+    private fun unpack(url: String) = packed.replace(url) { m -> when (m.groupValues[1].ifEmpty { m.groupValues[2] }.lowercase()) { "3f" -> "?"; "26" -> "&"; "3d" -> "="; else -> "#" } }
+    private fun signsIn(url: String) = codeField.containsMatchIn(unpack(url)) || signIn.containsMatchIn(inner.replace(url, "-")) && holdsSecret(url)
 
     private val code = Regex("%[0-9A-Fa-f]{2}")
     private val signs = Regex("[^A-Za-z0-9]+")
@@ -180,16 +180,18 @@ object KeepRules {
         // One with dashes in it can have a part that looks like a word by chance.
         odd >= RANDOM || all >= RANDOM && odd * 5 >= all * 4
     }
-    /** Letters with the shape of words, such as `iPhone`, with a number before or after them, or a number that is not long. */
+    /** Letters with the shape of words, such as `iPhone`, with a number before or after them, or a number: that of an order or an article can be long. */
     private fun isWord(s: String): Boolean {
         val l = piece.findAll(s).map { it.value }.toList(); val letters = l.filter { it[0] > '9' }
-        if (letters.isEmpty()) return s.length < RANDOM
+        if (letters.isEmpty()) return true
         if (l.size > 2 || letters.size > 1 || letters[0].length >= RANDOM && noSound.containsMatchIn(letters[0])) return false
         val h = hump.findAll(letters[0]).map { it.value.lowercase() }.toList()
         return h.size == 1 || letters[0].length >= 4 * h.size && h.count { w -> w.none { it in "aeiouy" } } < 2
     }
     /** Whether an address may stay with a chat, by the rules of [result] for text from other people. */
     fun mayStay(url: String): Boolean = blank(url) == url
+    /** The words of an answer hold its links whole, so leaving one out of the step hides nothing and only makes it a dead one in the next turn. */
+    private fun stays(f: FoundLinks.Found) = f.answered || mayStay(f.url)
 
     fun result(name: String, result: String): String = when {
         name in never -> GONE
@@ -206,7 +208,7 @@ object KeepRules {
     fun saved(all: ToolStep): ToolStep {
         val tool = tool(all.name)
         // The words of a day come from mails too, so they follow the same rule as the result.
-        val s = (if (all.finds.all { mayStay(it.url) }) all else all.copy(finds = all.finds.filter { mayStay(it.url) }))
+        val s = (if (all.finds.all(::stays)) all else all.copy(finds = all.finds.filter(::stays)))
             .let { x -> if (x.card == null || tool !in blanked) x else x.copy(card = x.card.copy(title = blank(x.card.title), rows = x.card.rows.map { r -> r.copy(text = blank(r.text), sub = blank(r.sub)) })) }
         val line = lines[tool]; val args = args(tool, s.args)
         val cleanRead = s.readPage?.let { rp -> rp.copy(title = keys(rp.title), excerpt = keys(rp.excerpt), reason = keys(rp.reason)) }
@@ -255,6 +257,7 @@ object KeepRules {
     /** Doing it twice gives the same: steps of an earlier version are gone over again when a backup is made or put back. */
     private fun blank(s: String): String {
         val text = link.replace(keys(s)) { m -> if (signsIn(m.value) && "/[not" !in m.value) m.value.split('/').take(3).joinToString("/") + "/$HIDDEN" else m.value }
-        return Codes.candidates(text).sortedByDescending { it.length }.fold(named.replace(field.replace(text) { it.groupValues[1] + HIDDEN }) { it.groupValues[1] + HIDDEN }) { t, c -> t.replace(Regex("(?<![A-Za-z0-9])" + Regex.escape(c) + "(?![A-Za-z0-9])"), HIDDEN) }
+        // The digits of an address that may stay are no code, unless they stand beside it too.
+        return Codes.candidates(link.replace(text) { " ".repeat(it.value.length) }).sortedByDescending { it.length }.fold(named.replace(field.replace(text) { it.groupValues[1] + HIDDEN }) { it.groupValues[1] + HIDDEN }) { t, c -> t.replace(Regex("(?<![A-Za-z0-9])" + Regex.escape(c) + "(?![A-Za-z0-9])"), HIDDEN) }
     }
 }

@@ -317,7 +317,6 @@ class TurnLoopTest {
         assertTrue("nor in the next turn", "https://kanne" !in chats[3].toString())
     }
 
-    /** What may not stay with a chat is still a source while its answer is written. The answer has it, no other row does. */
     /** The last word that came waits for the sign behind it. When the connection breaks, it still belongs to the answer. */
     @Test fun aPartOfAnAnswerKeepsItsLastWord() = runBlocking {
         serve("deepseek", DEEPSEEK, DECISION)
@@ -327,6 +326,7 @@ class TurnLoopTest {
         assertEquals("Half of", text.toString())
     }
 
+    /** What may not stay with a chat is a source while its answer is written. The answer has it, and so it is one in the next turn too. */
     @Test fun aLinkThatIsNotKeptStaysInItsAnswer() = runBlocking {
         serve("schema", SCHEMA)
         val book = "https://desk.example/auth/confirm?token=ab12cd34"; val tea = "https://desk.example/hotpot/authors"
@@ -340,12 +340,14 @@ class TurnLoopTest {
             0 -> calls(call("c1", MoreTools.NAME, """{"names":["desk__find"]}"""))
             1 -> calls(call("c2", "desk__find", """{"query":"table"}"""))
             2 -> words("[Confirm]($book), [Tea]($tea) or [Other](https://desk.example/auth/other?token=1).")
+            3 -> words("[Here]($book), not [there](https://desk.example/auth/confirm?token=ab12cd35).")
             else -> none(n)
         } }
         val t = say("not-kept", "Is my table booked?") { e -> if (e is AgentEvent.Gate) e.decide.complete(true) }
         assertEquals("[Confirm]($book), [Tea]($tea) or Other.", t.text)
-        val rows = db.turns().of("not-kept").joinToString { it.rounds } + db.dao().messagesOnce("not-kept").joinToString { it.toolJson.orEmpty() }
-        assertFalse("nothing else keeps it", "ab12cd34" in rows); assertTrue("the other one stays", tea in rows)
+        val rows = db.turns().of("not-kept").joinToString { it.rounds }
+        assertFalse("the results do not keep it", "ab12cd34" in rows); assertTrue("the other one stays", tea in rows)
+        assertEquals("a link that stood in an answer stays one", "[Here]($book), not there (desk.example/auth/confirm?token=ab12cd35).", say("not-kept", "Where do I confirm?").text)
     }
 
     /** The person's own words in the settings count like a message. What a memory says counts for an answer. */

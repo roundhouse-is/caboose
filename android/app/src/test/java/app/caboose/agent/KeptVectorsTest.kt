@@ -13,7 +13,7 @@ class KeptVectorsTest {
     private fun tool(r: Map<String, String>) = r.getValue("tool").let { if (it == "server") "bank/inbox" else it }
 
     @Test fun whatStaysIsTheSameInBothApps() {
-        val rows = rows("kept.json"); assertEquals(25, rows.size)
+        val rows = rows("kept.json"); assertEquals(29, rows.size)
         for (r in rows) {
             assertEquals(r["kept"], KeepRules.result(tool(r), r.getValue("says")))
             val once = KeepRules.result("bank/inbox", r.getValue("says")); assertEquals("twice is once", once, KeepRules.result("bank/inbox", once))

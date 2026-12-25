@@ -162,7 +162,7 @@ struct AgentLoopTests {
         #expect(steps.flatMap { $0.finds ?? [] } == [.init(url: alma, from: .tool)], "the step keeps who gave the link")
     }
 
-    /// What may not stay with a chat is still a source while its answer is written. The answer has it, no round does.
+    /// What may not stay with a chat is still a source while its answer is written. The answer has it, and with it the step, so it is one in the next turn too. No round has it.
     @Test func aLinkThatIsNotKeptStaysInItsAnswer() async throws {
         let book = "https://desk.example/auth/confirm?token=ab12cd34", tea = "https://desk.example/hotpot/authors"
         let find = Tool(name: "desk__find", label: "Find", icon: "magnifyingglass", description: "Finds bookings.", usual: .auto, parameters: []) { _, _ in "Table for two. Confirm at \(book) or see \(tea)." }
@@ -183,8 +183,10 @@ struct AgentLoopTests {
             }
         }
         #expect(text == "[Confirm](\(book)), [Tea](\(tea)) or Other.")
-        let rows = try String(decoding: JSONEncoder().encode(KeptTurn(rounds: rounds)) + JSONEncoder().encode(steps.map(Kept.saved)), as: UTF8.self)
-        #expect(!rows.contains("ab12cd34") && rows.contains("hotpot"), "nothing else keeps it")
+        let rows = try String(decoding: JSONEncoder().encode(KeptTurn(rounds: rounds)), as: UTF8.self)
+        #expect(!rows.contains("ab12cd34") && rows.contains("hotpot"), "the results do not keep it")
+        let next = FoundLinks.Known(FoundLinks.of(steps.map(Kept.saved), [], person: [], papers: []))
+        #expect(next.pick(book)?.url == book && next.pick("https://desk.example/auth/other?token=1") == nil)
     }
 
     /// After a failed step the model ends its turn with blanks only: the app asks once more for an answer, and the person gets words.
