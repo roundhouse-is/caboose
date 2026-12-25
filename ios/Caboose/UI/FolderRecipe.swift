@@ -587,8 +587,8 @@ struct BillCasePage: View {
             .paperOpen($ticket, covered: { view.medical[$0.id] != nil }) { read($0, view) }
             .sheet(isPresented: $cancelSheet) { CancelSubSheet(folder: f, stepId: place.step) { msg in cancelSheet = false; back = Back(said: msg, undo: nil) } }
             .sheet(isPresented: $addContract) { FolderAddSheet(folder: f, initialChoice: .photo) { msg, _ in addContract = false; back = Back(said: msg, undo: nil); desk.look(f.id, asked: true) } }
-            .sheetUnderLock(isPresented: $copying) { if let c { BillCopy(bill: BillsPage.details(c.info), warn: BillsPage.noPay(c.info)) {} } }
-            .sheetUnderLock(isPresented: $code) { if let c, let b = BillsPage.code(c.info) { BillCodeView(bill: b, warn: BillsPage.noPay(c.info)) } }
+            .sheetUnderLock(isPresented: $copying) { if let c { BillCopy(bill: BillsPage.details(c.info), warn: BillsPage.warn(c, BillBook(store: app.store))) {} } }
+            .sheetUnderLock(isPresented: $code) { if let c, let b = BillsPage.code(c.info) { BillCodeView(bill: b, warn: BillsPage.warn(c, BillBook(store: app.store))) } }
             .sheet(isPresented: $writing) {
                 if let c {
                     let step = state.bills.first { $0.0.id == c.id }?.0

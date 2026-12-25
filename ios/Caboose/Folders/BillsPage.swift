@@ -21,6 +21,11 @@ nonisolated enum BillsPage {
         default: ""
         }
     }
+    /// What stands beside the account of the bill `c` where it is copied or shown as a code, else blank: what the paper says against paying, and that
+    /// the account is new, as the payment card says it. The account that this payee had in the `book` counts before those of its papers.
+    @MainActor static func warn(_ c: BillCase, _ book: BillBook) -> String {
+        [noPay(c.info), book.other(than: details(c.info), UUID()).map(BillWords.changed) ?? c.newAccount].filter { !$0.isEmpty }.joined(separator: " ")
+    }
     /// Why the person is asked to look at the sum of `i`.
     static func checkWhy(_ i: FolderBill.Info) -> String {
         let s = noPay(i)

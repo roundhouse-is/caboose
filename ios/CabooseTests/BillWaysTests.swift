@@ -184,19 +184,33 @@ import UIKit
         #expect(cases(f).map(\.open) == [false])
     }
 
+    private func seen(_ accounts: [String], _ payee: String, _ store: Store) throws -> BillBook {
+        let chat = Chat(title: "Bills", system: "")
+        store.context.insert(chat)
+        for a in accounts {
+            var old = Bill(); old.payee = .init(payee, .printed); old.account = .init(a, .printed); old.keep = .kept
+            let e = Entry(order: 0, role: .assistant, kind: .bill, text: old.text)
+            store.context.insert(e); e.chat = chat
+        }
+        try store.context.save()
+        return BillBook(store: store)
+    }
+
+    @Test func whatIsCopiedOrShownAsACodeSaysWhatThePaymentCardSaysOfTheAccount() throws {
+        for c in try #require(vectors("bills-ways")["warns"]?.items) {
+            let i = try info(c["info"]), store = try Store.temporary(), book = try seen(c["seen"]?.items?.compactMap(\.text) ?? [], i.payee, store)
+            var bill = BillCases.case(1, i, paid: nil, today: Day("2026-12-22")!)
+            if let o = c["other"] { bill.otherAccount = .init(account: o["account"]?.text ?? "", first: o["first"]?.flag == true) }
+            #expect(BillsPage.warn(bill, book) == c["warn"]?.text, "\(c["name"]?.text ?? "")")
+        }
+    }
+
     @Test func theAccountThatThePersonTookIsNotAskedAboutAgainAndTheWarningIsAboutIt() throws {
         let data = try vectors("bills-ways"), today = data["today"]?.text ?? ""
         for c in try #require(data["chosen"]?.items) {
-            let name = c["name"]?.text ?? "", i = try info(c["info"]), want = try #require(c["want"]), store = try Store.temporary(), chat = Chat(title: "Bills", system: "")
-            store.context.insert(chat)
-            for a in c["seen"]?.items?.compactMap(\.text) ?? [] {
-                var old = Bill(); old.payee = .init(i.payee, .printed); old.account = .init(a, .printed); old.keep = .kept
-                let e = Entry(order: 0, role: .assistant, kind: .bill, text: old.text)
-                store.context.insert(e); e.chat = chat
-            }
-            try store.context.save()
+            let name = c["name"]?.text ?? "", i = try info(c["info"]), want = try #require(c["want"]), store = try Store.temporary(), book = try seen(c["seen"]?.items?.compactMap(\.text) ?? [], i.payee, store)
             let read = BillRead.read([(c["text"]?.text ?? "").components(separatedBy: "\n")], codes: c["codes"]?.items?.compactMap(\.text) ?? [], today: today), card = read.with(BillsPage.said(i))
-            #expect([card.account.value, card.differs.map(\.field).joined(separator: ","), BillBook(store: store).other(than: card, UUID()) ?? "", card.amount.value] == ["account", "asks", "before", "amount"].map { want[$0]?.text }, "\(name)")
+            #expect([card.account.value, card.differs.map(\.field).joined(separator: ","), book.other(than: card, UUID()) ?? "", card.amount.value] == ["account", "asks", "before", "amount"].map { want[$0]?.text }, "\(name)")
             #expect(card.paid == nil && card.left == nil, "\(name), nothing is paid by itself")
             if let w = c["differs"] {
                 let d = try #require(card.differs.first, "\(name)")

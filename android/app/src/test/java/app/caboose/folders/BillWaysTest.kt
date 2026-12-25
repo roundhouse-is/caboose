@@ -167,6 +167,14 @@ class BillWaysTest {
         }
     }
 
+    @Test fun `what is copied or shown as a code says what the payment card says of the account`() {
+        for (c in data["warns"]!!.jsonArray.map { it.jsonObject }) {
+            val i = info(c["info"]!!.jsonObject); val seen = c.l("seen").map { BillRow(payee = i.payee, account = it, amount = "", currency = "", reference = "", due = "", paidOn = "", at = 1, chat = "") }
+            val other = c["other"]?.jsonObject?.let { BillJoin.Other(it.s("account"), it.s("first") == "true") }
+            assertEquals(c.s("name"), c.s("warn"), BillsPage.warn(BillCases.case(1, i, null, today).copy(otherAccount = other), seen))
+        }
+    }
+
     private fun info(o: JsonObject) = Json { ignoreUnknownKeys = true }.decodeFromJsonElement(FolderBill.Info.serializer(), o)
 
     @Test fun `the sum that the person typed is on the page, on the payment card and in what goes to the bank app`() {

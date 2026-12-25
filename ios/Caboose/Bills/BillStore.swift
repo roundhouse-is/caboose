@@ -37,7 +37,7 @@ struct BillBook {
     func other(than b: Bill, _ id: UUID) -> String? {
         guard let name = b.payee.value.map(Self.key), let account = b.keptAccount else { return nil }
         let known = Self.payees(all.filter { $0.entry.id != id }).filter { Self.key($0.name) == name }
-        return known.contains { $0.account == account } ? nil : known.first?.account
+        return known.contains { BillCheck.bare($0.account) == BillCheck.bare(account) } ? nil : known.first?.account
     }
     /// When the same bill was marked as paid.
     func paid(_ b: Bill, _ id: UUID) -> Date? {

@@ -56,7 +56,7 @@ class BillsPageShotsUiTest {
         while (SystemClock.uptimeMillis() < end) { if (abs(ctx.resources.configuration.fontScale - v) < 0.05f) return; SystemClock.sleep(40) }
         error("font_scale $v did not come")
     }
-    private fun shot(name: String) = listOf("light", "dark").forEach { t ->
+    private fun shot(name: String, vararg looks: String = arrayOf("light", "dark")) = looks.forEach { t ->
         page.runOnIdle { theme = t }; page.waitForIdle(); runCatching { inst.uiAutomation.waitForIdle(400, 5_000) }; page.waitForIdle()
         // The screen shows a new look some frames after the page is idle. The bar on top is behind no sheet but the darkened ones.
         var b = inst.uiAutomation.takeScreenshot(); val end = SystemClock.uptimeMillis() + 5_000
@@ -146,6 +146,12 @@ class BillsPageShotsUiTest {
         page.runOnIdle { card = BillNote(bill, keepAsked = true, keepDone = true, keptIn = at.first, keptPaper = paper).row("chat", 0, null).copy(id = 1) }
         waits("Another paper may be about this bill"); shot("33-card"); assertEquals(emptyList<String>(), ways())
         page.runOnIdle { card = null }; go(FolderSpot.bill(step())); tap("Same bill"); waits("Joined to the bill"); waits("New account. Last time it ended in 000."); waits("Open in my bank app"); shot("33-account-same")
+        // Where the account is copied or shown as a code, the same warning stands beside it.
+        fun warned() = page.waitUntil("the warning stands beside the account", 10_000) { page.onAllNodesWithText("New account. Last time it ended in 000. Call them on a number you already have.").fetchSemanticsNodes().size == 2 }
+        fun shut() { inst.uiAutomation.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK); page.waitForIdle() }
+        down("Copy details"); tap("Copy details"); waits("Copy one field at a time"); warned(); sheet = true; shot("35-copy"); sheet = false; shut()
+        // The code is on white in both looks, for the camera.
+        down("Show the code"); tap("Show the code"); waits("For a second device."); warned(); shot("35-code", "light"); shut()
         page.runOnIdle { card = BillNote(bill, keepAsked = true, keepDone = true, keptIn = at.first, keptPaper = paper).row("chat", 0, null).copy(id = 1) }; waits("Open in my bank app")
         // The older bill is paid. Its receipt names no account, and still nothing is paid into the new one before the answer.
         fun joined(i: FolderBill.Info) = i.copy(join = BillJoin.SAME, into = i.ask, ask = 0)

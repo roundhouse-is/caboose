@@ -18,6 +18,12 @@ import java.util.Locale
 object BillsPage {
     /** What the words of the paper say against paying [i], also when the person typed the sum, else blank. */
     fun noPay(i: FolderBill.Info): String = when (i.noPay) { app.caboose.bills.Bill.CREDIT -> "This may be a credit note."; app.caboose.bills.Bill.COLLECTED -> "This may be taken from your account by itself."; else -> "" }
+    /**
+     * What stands beside the account of the bill [c] where it is copied or shown as a code, else blank: what the paper says against paying, and that
+     * the account is new, as the payment card says it. The account that this payee had among the bills [seen] counts before those of its papers.
+     */
+    fun warn(c: BillCase, seen: List<app.caboose.bills.BillRow>): String = listOf(noPay(c.info),
+        details(c.info).let { b -> app.caboose.bills.BillMemory.changed(seen, b.payee, app.caboose.bills.BillMemory.account(b)) }?.let(app.caboose.bills.BillSay::changed) ?: c.newAccount).filter { it.isNotEmpty() }.joinToString(" ")
     /** Why the person is asked to look at the sum of [i]. */
     fun checkWhy(i: FolderBill.Info): String = noPay(i).ifEmpty { when (i.why) {
         app.caboose.bills.Bill.SEVERAL -> "The paper has codes for more than one payment, so look at the paper."

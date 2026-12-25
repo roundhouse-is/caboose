@@ -43,6 +43,7 @@ data class Payee(val name: String, val account: String, val bills: Int, val last
 /** What earlier bills say about a new one. Pure. */
 object BillMemory {
     private fun same(a: String, b: String) = key(a) == key(b)
+    private fun bare(account: String) = account.filterNot(Char::isWhitespace).uppercase()
     private fun key(s: String) = s.lowercase().filter(Char::isLetterOrDigit)
 
     /** Whether this payee and account were kept. Every row is a kept payee; Not now stores none. */
@@ -55,7 +56,7 @@ object BillMemory {
     fun changed(seen: List<BillRow>, payee: String?, account: String?): String? {
         if (payee == null || account == null) return null
         val his = seen.filter { same(it.payee, payee) }
-        return his.maxByOrNull { it.at }?.account.takeIf { his.none { it.account == account } }
+        return his.maxByOrNull { it.at }?.account.takeIf { his.none { bare(it.account) == bare(account) } }
     }
 
     /** A payee is kept by its account, or by its BPAY biller code. */

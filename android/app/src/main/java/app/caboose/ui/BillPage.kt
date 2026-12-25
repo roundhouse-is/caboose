@@ -18,6 +18,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.unit.sp
 import app.caboose.bills.BankApps
 import app.caboose.bills.BillSay
@@ -44,6 +45,7 @@ internal fun BillPage(f: Folder, c: BillCase, taken: BillsPage.Taken?, step: Fol
     var writing by rememberSaveable(c.id) { mutableStateOf(false) }
     var copying by rememberSaveable(c.id) { mutableStateOf(false) }
     var code by rememberSaveable(c.id) { mutableStateOf(false) }
+    val seen by remember { app.caboose.data.AppDb.get(ctx).bills().all() }.collectAsStateWithLifecycle(emptyList())
     /** Does what the person says of the bill, shows the top of the page where it is seen, and offers the way back. [word] gives null when there was nothing to change. */
     fun say(said: String, word: suspend (FolderWork) -> (suspend (FolderWork) -> Unit)?) = FolderDesk.word(ctx, f.id) { w ->
         val back = word(w) ?: return@word
@@ -138,8 +140,8 @@ internal fun BillPage(f: Folder, c: BillCase, taken: BillsPage.Taken?, step: Fol
     }
     if (moving) PickSheet("Move to", { moving = false }) { BillSections.all.filter { it.key != c.section }.forEach { s -> SheetRow(s.heading, "") { move(s.key) } } }
     if (cancelSheet) CancelSubSheet(f.id, c.id, { cancelSheet = false }) { said -> cancelSheet = false; scope.launch { snack.showSnackbar(said) } }
-    if (copying) CopySheet(BillsPage.details(c.info), BillsPage.noPay(c.info)) { copying = false }
-    if (code) BillsPage.code(c.info)?.let { CodeScreen(it, BillsPage.noPay(c.info)) { code = false } }
+    if (copying) CopySheet(BillsPage.details(c.info), BillsPage.warn(c, seen)) { copying = false }
+    if (code) BillsPage.code(c.info)?.let { CodeScreen(it, BillsPage.warn(c, seen)) { code = false } }
     if (writing) {
         val mail = state.mails.firstOrNull { !it.isPaper && !it.own && it.id == paper?.id } ?: state.mails.lastOrNull { !it.isPaper && !it.own && c.papers.any { p -> p.mail == it.id } }
         val proof = earlierPaid?.let(BillMail::paidOf)

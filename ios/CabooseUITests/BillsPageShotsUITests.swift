@@ -92,6 +92,13 @@ final class BillsPageShotsUITests: BillsWalk {
         tap("May be the same bill", then: "Check it before you pay."); shot("33-account"); bring(app.buttons["I paid it"].firstMatch); unpaid("the page"); shot("33-account-2")
         let yes = app.buttons["These papers are the same bill"]; bring(yes); yes.tap()
         seen("Joined to the bill"); seen("New account. Last time it ended in 000."); seen("Open in my bank app"); shot("33-account-same")
+        // Where the account is copied or shown as a code, the same warning stands beside it.
+        let warning = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "New account. Last time it ended in 000."))
+        for (way, says, title, name) in [("Copy details", "Copy one", "Copy details", "35-copy"), ("Show the code", "Scan it with", "Payment code", "35-code")] {
+            bring(any(way)); tap(way, then: says)
+            XCTAssert(warning.allElementsBoundByIndex.contains { $0.isHittable }, "\(way) without the warning"); shot(name)
+            let sheet = app.navigationBars[title]; sheet.buttons["Close"].tap(); XCTAssert(sheet.waitForNonExistence(timeout: patience), "\(title) is still there")
+        }
         open("page-card", "Another paper may be about this bill"); unpaid("the card"); shot("33-card")
         tap("Look at the bill in Your bills", then: "Is this the same bill?")
         // The older bill is paid. Its receipt names no account, and still nothing is paid into the new one before the answer.
