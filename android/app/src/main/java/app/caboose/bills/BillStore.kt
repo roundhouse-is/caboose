@@ -182,16 +182,18 @@ data class BillNote(
     /** With what the bills [seen] before say about its account and its sum. */
     fun knownFrom(seen: List<BillRow>): BillNote = copy(before = BillMemory.changed(seen, bill.payee, BillMemory.account(bill)), again = BillMemory.paid(seen, bill))
 
-    /** The card of a bill of which the person took the [account] on its page: the question about the two accounts is answered when one of them is it, and else it is asked. */
+    /** The card of a bill of which the person took the [account] on its page: the question about the two accounts is answered when one of them is it, and else it is asked. So it is when only another account was found this time. */
     fun chosen(account: String): BillNote {
         fun plain(a: String) = a.filterNot(Char::isWhitespace).uppercase()
-        val d = bill.differs.firstOrNull { it.field == "account" } ?: return this
+        val d = bill.differs.firstOrNull { it.field == "account" } ?: return bill.account?.takeIf { account.isNotEmpty() && plain(it) != plain(account) }?.let { found ->
+            copy(bill = bill.copy(differs = listOf(if (bill.marks.account == Mark.code) Differ("account", found, account) else Differ("account", account, found)) + bill.differs))
+        } ?: this
         return when (plain(account)) { plain(d.print) -> pick(d, true); plain(d.code) -> pick(d, false); else -> this }
     }
 
     /** The person picked what the code says or what the print says, and that is what the bill pays. A sum confirmed on a letter may stand on the card instead of the sum of the code. */
     fun pick(d: Differ, print: Boolean): BillNote = if (print) type(d.field, d.print).let { it.copy(typed = it.typed - d.field) } else {
-        val b = if (d.field == "amount") bill.withCode(d) else bill
+        val b = if (d.field == "amount") bill.withCode(d) else if (bill.account != d.code) type("account", d.code).bill.copy(differs = bill.differs) else bill
         copy(bill = b.copy(differs = b.differs - d))
     }
 

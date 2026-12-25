@@ -169,6 +169,11 @@ import UIKit
             let read = BillRead.read([(c["text"]?.text ?? "").components(separatedBy: "\n")], codes: c["codes"]?.items?.compactMap(\.text) ?? [], today: today), card = read.with(BillsPage.said(i))
             #expect([card.account.value, card.differs.map(\.field).joined(separator: ","), BillBook(store: store).other(than: card, UUID()) ?? "", card.amount.value] == ["account", "asks", "before", "amount"].map { want[$0]?.text }, "\(name)")
             #expect(card.paid == nil && card.left == nil, "\(name), nothing is paid by itself")
+            if let w = c["differs"] {
+                let d = try #require(card.differs.first, "\(name)")
+                #expect([d.code, d.print] == [w["code"]?.text, w["print"]?.text], "\(name)")
+                for print in [false, true] { var b = card; b.settle(d, print: print); #expect(b.account.value == (print ? d.print : d.code) && b.differs.isEmpty, "\(name), print \(print)") }
+            }
             if card.differs.isEmpty { for code in [PaymentPicture.code(card), card.code?.text].compactMap(\.self) { #expect(BillCode.read(code)?.account == want["account"]?.text, "\(name), to the bank app") } }
         }
     }

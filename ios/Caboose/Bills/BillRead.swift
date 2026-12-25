@@ -96,9 +96,11 @@ nonisolated struct Bill: Codable, Equatable, Sendable {
     func with(_ said: BillsPage.Said) -> Bill {
         var b = self
         func plain(_ a: String) -> String { a.filter { !$0.isWhitespace }.uppercased() }
-        // The question about two accounts is answered when the one that the person took is one of them, and else it is asked.
+        // The question about two accounts is answered when the one that the person took is one of them, and else it is asked. So it is when only another account was found this time.
         if !said.account.isEmpty, let d = b.differs.first(where: { $0.field == "account" }) {
             if plain(said.account) == plain(d.print) { b.settle(d, print: true) } else if plain(said.account) == plain(d.code) { b.settle(d, print: false) }
+        } else if !said.account.isEmpty, let found = b.account.value, plain(found) != plain(said.account) {
+            b.differs.insert(b.account.mark == .code ? .init(field: "account", code: found, print: said.account) : .init(field: "account", code: said.account, print: found), at: 0)
         }
         return said.typed.map { b.yours($0) } ?? b
     }
@@ -109,6 +111,8 @@ nonisolated struct Bill: Codable, Equatable, Sendable {
         if print {
             if d.field == "account" { account = .init(d.print, .sum); abroad = nil } else { setAmount(d.print, mark: .printed) }
             code = nil; codeBefore = nil
+        } else if d.field == "account", account.value != d.code {
+            account = .init(d.code, .sum); abroad = nil; code = nil; codeBefore = nil
         } else if d.field == "amount" {
             if d.code != amount.value || (d.currency ?? currency) != currency { setAmount(d.code, currency: d.currency, mark: .code) }
             // The code itself comes back where it says all that the card says.

@@ -139,6 +139,8 @@ class BillWaysTest {
             val read = BillNote(BillRead.read(listOf(c.s("text")), c.l("codes").map { Found(1, it) }, today)).knownFrom(seen); val card = read.with(BillsPage.said(i), seen)
             assertEquals(name, listOf(want.s("account"), want.s("asks"), want.s("before"), want.s("amount")), listOf(card.bill.account.orEmpty(), card.bill.differs.joinToString(",") { it.field }, card.before.orEmpty(), card.bill.amount.orEmpty()))
             assertEquals("$name, nothing is paid by itself", null, card.paidOn)
+            c["differs"]?.jsonObject?.let { w -> val d = card.bill.differs.first(); assertEquals(name, listOf(w.s("code"), w.s("print")), listOf(d.code, d.print))
+                for ((print, account) in listOf(false to d.code, true to d.print)) card.pick(d, print).let { assertEquals("$name, print $print", listOf(account, "0"), listOf(it.bill.account, "${it.bill.differs.size}")) } }
             for (code in listOfNotNull(PaymentPicture.code(card.bill).takeIf { card.bill.differs.isEmpty() }, card.bill.raw.takeIf { card.bill.differs.isEmpty() })) assertEquals("$name, to the bank app", want.s("account"), BillCode.read(code)!!.account)
         }
     }
