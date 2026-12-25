@@ -141,8 +141,9 @@ nonisolated final class RealLines: ComputerMeeting {
 
         private var goes: Bool { its.withLock { $0.wanted } && !now.value.closed }
         func goesOn() { if goes { dial() } }
-        /// The app may have gone away since somebody looked, and then nobody else ends this line.
-        private func dial() { raw.connect(); if app.value.at == .away { raw.rest() } }
+        /// The app may have gone away since somebody looked, and then nobody else ends this line. It may also come back before the rest, and
+        /// then nobody else dials.
+        private func dial() { repeat { raw.connect(); if app.value.at != .away { return }; raw.rest() } while app.value.at != .away }
         func rests() { raw.rest() }
         func moves() { if goes { raw.networkChanged() } }
         func close() {

@@ -110,8 +110,8 @@ class RealLines(
         override fun changed(state: LineState) = now.update { it.copy(line = state.line, why = state.why, lines = state.lines, lost = it.lost + if (state.line == LineIs.WAITING) 1 else 0) }
 
         fun goesOn() { if (wanted && !now.value.closed) dial() }
-        /** The app may have gone away since somebody looked, and then nobody else ends this line. */
-        private fun dial() { raw.connect(); if (!inFront.value) raw.rest() }
+        /** The app may have gone away since somebody looked, and then nobody else ends this line. It may also come back before the rest, and then nobody else dials. */
+        private fun dial() { do { raw.connect(); if (inFront.value) return; raw.rest() } while (inFront.value) }
         fun rests() = raw.rest()
         fun moves() { if (wanted && !now.value.closed) raw.networkChanged() }
 

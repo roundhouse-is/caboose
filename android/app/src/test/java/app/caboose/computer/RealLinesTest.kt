@@ -102,6 +102,8 @@ class RealLinesTest {
         @Volatile var opens = true
         /** What happens at the very moment in which it is dialed. */
         @Volatile var meanwhile: () -> Unit = {}
+        /** The same as it is told to rest, once. */
+        @Volatile var atRest: () -> Unit = {}
         @Volatile var standing: ComputerStanding = ComputerStanding.In
         @Volatile var calledItself = id
         @Volatile var can = listOf("folders")
@@ -117,7 +119,7 @@ class RealLinesTest {
         override fun computer() = id
         override fun state() = now.value
         override fun connect() { dials++; meanwhile(); if (now.value.line != LineIs.OPEN && opens) goes(LineIs.OPEN) }
-        override fun rest() { goes(LineIs.RESTING) }
+        override fun rest() { atRest.also { atRest = {} }(); goes(LineIs.RESTING) }
         override fun networkChanged() { goes(LineIs.OPEN) }
         override suspend fun request(method: String, path: String, headers: List<Header>, body: ByteArray?, boundMs: ULong, stop: Stop?): Reply {
             assertTrue("no bound", boundMs in 1uL..60_000uL)
@@ -303,6 +305,14 @@ class RealLinesTest {
         lines.front(); assertNotNull(asks.await())
         computer.meanwhile = { computer.meanwhile = {}; lines.away() }
         lines.away(); lines.front(); assertEquals(LineIs.RESTING, computer.state().line)
+    }
+
+    /** The other way round: it comes back between that look and the rest. Until the next question nobody would dial. */
+    @Test fun aLineThatRestsAsTheAppComesBackIsDialed() = soon {
+        val lines = lines(); val line = lines.line(ID, "key-1")!!; val computer = computers.getValue("key-1")
+        assertNotNull(line.hello()); lines.away()
+        computer.meanwhile = { computer.meanwhile = {}; lines.away(); computer.atRest = { lines.front() } }
+        lines.front(); assertEquals(LineIs.OPEN, computer.state().line)
     }
 
     @Test fun anAnswerThatIsTooLongIsNotTakenIn() = soon {

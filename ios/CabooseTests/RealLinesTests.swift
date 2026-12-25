@@ -112,6 +112,8 @@ private final class Here {}
             var pause = JSON.null
             /// What happens at the very moment in which it is dialed.
             var meanwhile: (@Sendable () -> Void)?
+            /// The same as it is told to rest, once.
+            var atRest: (@Sendable () -> Void)?
             var more: [String: @Sendable (Computer) throws -> Said] = [:], lives: [Said] = []
         }
         let its: Watched<Is>
@@ -133,7 +135,7 @@ private final class Here {}
         override func computer() -> String { RealLinesTests.id }
         override func state() -> LineState { its.value.line }
         override func connect() { let now = its.value.meanwhile; its.change { $0.dials += 1; $0.meanwhile = nil }; now?(); if its.value.line.line != .open, its.value.opens { goes(.open) } }
-        override func rest() { for l in its.value.lives { l.breaks() }; goes(.resting) }
+        override func rest() { let now = its.value.atRest; its.change { $0.atRest = nil }; now?(); for l in its.value.lives { l.breaks() }; goes(.resting) }
         override func networkChanged() { goes(.open) }
         override func request(method: String, path: String, headers: [Header], body: Data?, boundMs: UInt64, stop: LineStop?) async throws -> Reply {
             #expect((1...60_000).contains(boundMs), "no bound")
@@ -380,6 +382,14 @@ private final class Here {}
         #expect(computer.its.value.asked.count <= 1)
         rig.lines.front(); #expect(try await asks.value != nil)
         rig.lines.away(); computer.its.change { $0.meanwhile = away }; rig.lines.front(); #expect(computer.state().line == .resting)
+    }
+
+    /// The other way round: it comes back between that look and the rest. Until the next question nobody would dial.
+    @Test func aLineThatRestsAsTheAppComesBackIsDialed() async throws {
+        let rig = try Rig(), line = try rig.line(), computer = try rig.computer()
+        #expect(try await line.hello() != nil); rig.lines.away()
+        computer.its.change { $0.meanwhile = { [lines = rig.lines] in lines.away(); computer.its.change { $0.atRest = { lines.front() } } } }
+        rig.lines.front(); #expect(computer.state().line == .open)
     }
 
     @Test func anAnswerThatIsTooLongIsNotTakenIn() async throws {
