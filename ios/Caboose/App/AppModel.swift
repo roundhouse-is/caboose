@@ -545,8 +545,8 @@ struct LastTurn: Equatable { var model: String, usage: Usage, tools: Int }
             guard !chosen.isEmpty, let r = realtimeResolved(), r.resolved.gone.isEmpty else { return "" }
             return chosen
         }
-        let there = list?.models(for: job).map(\.id) ?? []
-        if !chosen.isEmpty, there.isEmpty || there.contains(chosen) { return chosen }
+        let there = list?.models(for: job).map(\.id) ?? [], offered = list?.offered(for: job).map(\.id) ?? []
+        if !chosen.isEmpty, offered.isEmpty || there.isEmpty && list?.kinds == false || offered.contains(chosen) { return chosen }
         if there.contains(job.usual) { return job.usual }
         // Before the list has come, the usual names are those of a Roundhouse.
         if list == nil { return s.service == nil ? job.usual : "" }
@@ -611,7 +611,10 @@ struct LastTurn: Equatable { var model: String, usage: Usage, tools: Int }
         return "\(called(settings.of(.chat))) does not list \(model(.chat))."
     }
     /// The voices to pick from: what the server lists, else what the list of models says about this one.
-    var allVoices: [String] { voices.isEmpty ? listed(model(.speak), settings.of(.speak))?.voices ?? [] : voices }
+    var allVoices: [String] {
+        let m = listed(model(.speak), settings.of(.speak))
+        return voices.isEmpty || m?.speaks == true ? m?.voices ?? [] : voices
+    }
     private var voices: [String] { states[settings.of(.speak).url].voices }
     var voice: String {
         let there = allVoices

@@ -131,7 +131,7 @@ class ServerForm(was: ModelServer?) {
         if (only != null && only != ModelJob.Live) return
         hearing = true
         try {
-            RealtimeProbe.run(ModelServer("", at, key = ServerKey.clean(key), paths = was.paths), was.list) { ids, _ -> if (found === was) found = was.copy(list = was.list.marking(ids.toSet())) }
+            RealtimeProbe.run(ModelServer("", at, key = ServerKey.clean(key), paths = was.paths), was.list) { talks, _ -> if (found === was) found = was.copy(list = was.list.marking(talks)) }
         } finally { hearing = false }
         val l = list ?: return
         if (only == ModelJob.Live || Jobs.use(s, ModelJob.Live, lists) == null) l.forJob(ModelJob.Live).firstOrNull()?.let { picks[ModelJob.Live] = it.id }
@@ -338,7 +338,7 @@ fun AddServerScreen(app: AppVm, page: String, onBack: () -> Unit, onOpen: (Strin
                 jobs.forEachIndexed { i, job ->
                     if (i > 0) Rule()
                     if (job == ModelJob.Live) l.forJob(job).firstOrNull()?.id.orEmpty().let { m -> TickRow(job, f.picks[job], m, ServerLogic.now(s, job, lists)) { on -> if (on) f.picks[job] = m else f.picks.remove(job) } }
-                    else if (!l.open(job) && only == null) TickRow(job, f.picks[job], Jobs.usual(job, l).orEmpty(), ServerLogic.now(s, job, lists)) { on -> if (on) f.picks[job] = Jobs.usual(job, l).orEmpty() else f.picks.remove(job) }
+                    else if (!l.open(job) && only == null && l.forJob(job).isNotEmpty()) TickRow(job, f.picks[job], Jobs.usual(job, l).orEmpty(), ServerLogic.now(s, job, lists)) { on -> if (on) f.picks[job] = Jobs.usual(job, l).orEmpty() else f.picks.remove(job) }
                     else NameRow(job, f.picks[job], ServerLogic.options(temp, l, job), f.trying[job].orEmpty(), typed = l.open(job)) { m, path ->
                         f.trying.remove(job)
                         val p = Address.path(path, f.at)

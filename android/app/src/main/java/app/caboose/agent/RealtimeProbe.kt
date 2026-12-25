@@ -1,6 +1,7 @@
 package app.caboose.agent
 
 import app.caboose.data.ModelServer
+import app.caboose.net.Rh
 import app.caboose.net.listFingerprint
 import app.caboose.realtime.RtProbe
 import app.caboose.realtime.RtProbeAnswer
@@ -10,6 +11,7 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -32,7 +34,7 @@ object RealtimeProbe {
     @Volatile var spreadMs: Long = RtProbe.SPREAD_MS
 
     fun forget() {
-        servers.clear(); models.clear(); books.clear(); active.clear()
+        asked.clear(); servers.clear(); models.clear(); books.clear(); active.clear()
     }
 
     fun sourceOf(list: SavedList): String = list.source.ifEmpty { listFingerprint(list.models) }
@@ -54,9 +56,9 @@ object RealtimeProbe {
         return true
     }
 
-    /** Starts the probe beside the screen, if this list still has something to ask. [onFound] gets the models that opened a session. */
-    fun start(scope: CoroutineScope, sv: ModelServer, list: SavedList, onFound: (ids: List<String>, source: String) -> Unit) {
-        if (!needsProbe(list)) return
+    /** Starts the probe beside the screen, if this list still has something to ask. [onFound] gets the models that opened a session, each with its voices. */
+    fun start(scope: CoroutineScope, sv: ModelServer, list: SavedList, onFound: (found: Map<String, List<String>>, source: String) -> Unit) {
+        if (!needsProbe(list) && !unasked(sv, list)) return
         val source = sourceOf(list)
         val k = key(sv, source)
         if (active.containsKey(k)) return
@@ -68,7 +70,8 @@ object RealtimeProbe {
     }
 
     /** The work itself, suspend so a test can wait for its end without a sleep. */
-    suspend fun run(sv: ModelServer, list: SavedList, source: String = sourceOf(list), onFound: (ids: List<String>, source: String) -> Unit) {
+    suspend fun run(sv: ModelServer, list: SavedList, source: String = sourceOf(list), onFound: (found: Map<String, List<String>>, source: String) -> Unit) {
+        if (unasked(sv, list)) { voices(sv, list.probed).takeIf { v -> v.values.any { it.isNotEmpty() } }?.let { onFound(it, source) }; return }
         if (!needsProbe(list)) return
         val kh = sv.key.hashCode()
         val now = clock()
@@ -104,6 +107,16 @@ object RealtimeProbe {
             }
             if (answer == RtProbeAnswer.YES && id !in found) found += id
         }
-        if (found.isNotEmpty()) onFound(found, source)
+        if (found.isNotEmpty()) onFound(voices(sv, found), source)
+    }
+
+    /** Found by an earlier version, which did not ask for the voices: they are asked for once while the app runs. */
+    private fun unasked(sv: ModelServer, list: SavedList) = list.probed.isNotEmpty() && list.models.none { it.speaks } && sv.url !in asked
+    private val asked: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
+    /** The voices the server names for each model that talks. With one it reads text aloud too. */
+    private suspend fun voices(sv: ModelServer, ids: List<String>): Map<String, List<String>> {
+        asked += sv.url
+        return ids.associateWith { id -> withTimeoutOrNull(timeoutMs) { Rh(sv).propsVoices(id) }.orEmpty() }
     }
 }

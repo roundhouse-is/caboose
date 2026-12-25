@@ -456,7 +456,7 @@ object SelfHelpApp {
                 val (jobKey, model) = if (':' in target) target.substringBefore(':') to target.substringAfter(':').ifBlank { value } else target to value
                 val job = ModelJob.of(jobKey) ?: return "Error: There is no such job."
                 val list = Catalog.lists.value[s.of(job).id]
-                val candidates = list?.forJob(job)?.map { it.id }.orEmpty()
+                val candidates = list?.offered(job)?.map { it.id }.orEmpty()
                 if (!SelfHelp.modelAllowed(model, candidates, env.userText)) return "Error: " + SelfHelp.refusal("use_model")
                 val old = s.pick(job).model
                 Prefs.get(ctx).update { it.choose(job, model.trim()) }

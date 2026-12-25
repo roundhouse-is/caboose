@@ -13,10 +13,12 @@ import app.caboose.data.Prefs
 import app.caboose.data.Settings
 import app.caboose.data.one
 import app.caboose.mail.PlainBox
+import app.caboose.net.Voices
 import app.caboose.net.parseList
 import app.caboose.ui.ServerForm
 import app.caboose.ui.ServerLogic
 import app.caboose.ui.ServerWatch
+import app.caboose.ui.VoiceWords
 import app.caboose.ui.offer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -52,6 +54,9 @@ class RealtimeProbeTest {
         val server = MockWebServer()
         val paths: MutableList<String> = Collections.synchronizedList(mutableListOf())
         private val models = models
+        /** What it says of a model beyond its list, as llama.cpp does. */
+        var voices: String? = null
+        val said: MutableList<String> = Collections.synchronizedList(mutableListOf())
         init {
             server.dispatcher = object : Dispatcher() {
                 override fun dispatch(request: RecordedRequest): MockResponse {
@@ -79,6 +84,8 @@ class RealtimeProbeTest {
                                 })
                             }
                         }
+                        path.startsWith("/props?model=") && voices != null -> MockResponse().setBody(voices!!)
+                        path == "/v1/audio/speech" -> { said += request.body.readUtf8(); MockResponse().setHeader("Content-Type", "audio/pcm;rate=24000;encoding=signed-int;bits=16").setBody(okio.Buffer().write(ByteArray(480))) }
                         else -> MockResponse().setResponseCode(404)
                     }
                 }
@@ -106,7 +113,7 @@ class RealtimeProbeTest {
     private fun sv(fake: Fake, key: String = "k") = ModelServer("first", fake.url, "Local", key)
     private fun run(server: ModelServer, list: SavedList): List<String> {
         val found = mutableListOf<String>()
-        runBlocking { RealtimeProbe.run(server, list) { ids, _ -> found += ids } }
+        runBlocking { RealtimeProbe.run(server, list) { all, _ -> found += all.keys } }
         return found
     }
 
@@ -253,6 +260,40 @@ class RealtimeProbeTest {
         runBlocking { val mine = mapOf("first" to list(chat, chats.url).marking(setOf("talk-2b"))); g.check(busy, null); g.offer(busy, mine); g.live(busy, mine) }
         assertNull(g.picks[ModelJob.Live])
         assertTrue(ServerLogic.can(sv(fake), g.list, ModelJob.Live))
+    }
+
+    /** llama.cpp says nowhere in its list that a model reads aloud, and names its voices in `/props`. */
+    @Test fun aTalkingModelWithVoicesReadsAloudToo() = Fake(chat, realtime = "talk-2b").use { fake ->
+        fake.voices = """{"model_path":"talk.gguf","voices":["female","male"]}"""
+        val prefs = Prefs(FakePrefs(), PlainBox()).apply { update { Settings(servers = listOf(ModelServer("first", "http://chats.example", "Chats"), sv(fake).copy(id = "home", name = "Home")), onboarded = true, ttsVoice = "alloy") } }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val watch = ServerWatch(scope, prefs)
+            watch.settled("home", fake.url, list(chat, fake.url))
+            val l = runBlocking { withTimeout(8_000) { Catalog.lists.map { it["home"] }.first { l -> l?.probed == listOf("talk-2b") } } }!!
+            assertTrue("only when a person picks it", l.forJob(ModelJob.Tts).isEmpty()); assertEquals(listOf("talk-2b"), l.offered(ModelJob.Tts).map { it.id })
+            assertEquals("the chat model stays one", "text", l.models.first { it.id == "talk-2b" }.modality)
+            assertEquals("the same list keeps it", listOf("talk-2b"), list(chat, fake.url).after(l).offered(ModelJob.Tts).map { it.id })
+            assertEquals(listOf("home" to "talk-2b"), VoiceWords.others(prefs.value, mapOf("first" to list(chat, "http://chats.example"), "home" to l)).map { (o, m) -> o.id to m })
+            runBlocking {
+                prefs.update { it.choose(ModelJob.Tts, "talk-2b", "home") }
+                assertTrue(Voices.settle(prefs)); assertEquals("female", prefs.value.ttsVoice)
+                val (pcm, rate) = Voices.speech(prefs, "Hello.", "talk-2b")
+                assertEquals(480, pcm.size); assertEquals(24_000, rate)
+            }
+            assertEquals("""{"model":"talk-2b","input":"Hello.","voice":"female","response_format":"pcm","stream":true,"stream_format":"audio"}""", fake.said.single())
+        } finally { scope.cancel() }
+    }
+
+    /** A model that an earlier version found is asked for its voices once, and one without any speaks nowhere. */
+    @Test fun aModelThatWasFoundBeforeIsAskedForItsVoices() = Fake(chat, realtime = "talk-2b").use { fake ->
+        val l = list(chat, fake.url).marking(setOf("talk-2b"))
+        assertTrue(run(sv(fake), l).isEmpty()); assertTrue(l.offered(ModelJob.Tts).isEmpty())
+        fake.voices = """{"voices":["female"]}"""
+        assertTrue("once while the app runs", run(sv(fake), l).isEmpty())
+        RealtimeProbe.forget()
+        assertEquals(listOf("talk-2b"), run(sv(fake), l))
+        assertTrue("no session is opened for it", fake.probes.isEmpty())
     }
 
     @Test fun onlyABoundedNumberOfModelsIsProbed() = Fake("""{"data":[${(0 until 12).joinToString(",") { """{"id":"chat-$it","type":"chat"}""" }}]}""").use { fake ->

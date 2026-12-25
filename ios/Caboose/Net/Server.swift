@@ -85,6 +85,7 @@ nonisolated struct Server: ChatBackend, Sendable {
     /// It keeps its endpoints right under its address, with no `/v1`, as its list showed.
     private let bare: Bool
     /// The models its list says it serves only in the Responses format.
+    private let talkers: Set<String>
     private let responsesOnly: Set<String>
     /// There is a key, and it does not open now. Nothing is sent without it.
     private let shut: Bool
@@ -96,6 +97,7 @@ nonisolated struct Server: ChatBackend, Sendable {
         self.roundhouse = roundhouse && service == nil
         let mine = list?.url == url ? list : nil
         bare = service == nil && mine?.bare == true
+        talkers = Set(mine?.models.filter(\.speaks).map(\.id) ?? [])
         responsesOnly = Set(mine?.models.filter { Wire.onlyResponses($0.wires) }.map(\.id) ?? [])
     }
     private func path(_ job: Job) -> String { service?.paths[job] ?? Self.under(job.paths[0], bare) }
@@ -281,8 +283,14 @@ nonisolated struct Server: ChatBackend, Sendable {
         } ?? nil
     }
 
-    func voices() async -> [String] {
-        guard service == nil, let r = try? request(Self.under("/v1/audio/voices", bare), timeout: 15), let (data, _) = try? await send(r),
+    func voices() async -> [String] { service == nil ? await named(Self.under("/v1/audio/voices", bare)) : [] }
+    /// The voices that llama.cpp names for a model that speaks, which its list of models leaves out. Empty when it names none.
+    func voices(of model: String) async -> [String] {
+        guard service == nil, let id = model.addingPercentEncoding(withAllowedCharacters: .alphanumerics) else { return [] }
+        return await named("/props?model=\(id)")
+    }
+    private func named(_ path: String) async -> [String] {
+        guard let r = try? request(path, timeout: 15), let (data, _) = try? await send(r),
               let root = try? JSONSerialization.jsonObject(with: data) else { return [] }
         let o = root as? [String: Any]
         let rows = (o?["voices"] ?? o?["data"] ?? root) as? [Any] ?? []
@@ -552,7 +560,9 @@ nonisolated struct Server: ChatBackend, Sendable {
     func speechStream(_ text: String, model: String, voice: String) async throws -> SpeechStream {
         if model.isEmpty { throw Job.speak.unnamed }
         let who: [JSON.Field] = voice.isEmpty ? [] : [.init("voice", .string(voice))]
-        let body = JSON.object([.init("model", .string(model)), .init("input", .string(text))] + who + [.init("response_format", .string("pcm"))])
+        let body = JSON.object([.init("model", .string(model)), .init("input", .string(text))] + who + [.init("response_format", .string("pcm"))]
+            // llama.cpp makes the whole sound first unless it is asked for a stream.
+            + (talkers.contains(model) ? [.init("stream", .bool(true)), .init("stream_format", .string("audio"))] : []))
         var r = try request(path(.speak), timeout: 120)
         r.httpMethod = "POST"
         r.setValue("application/json", forHTTPHeaderField: "Content-Type")

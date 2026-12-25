@@ -15,7 +15,8 @@ data class Voice(val id: String, val about: String = "")
 /** The one voice of Read aloud, clips and Live. */
 object Voices {
     private val lists = ConcurrentHashMap<String, List<Voice>>()
-    private fun key(sv: ModelServer, model: String) = sv.id + " " + sv.url + if (sv.service != null) " $model" else ""
+    // By model: one that talks has voices of its own beside those of the server.
+    private fun key(sv: ModelServer, model: String) = sv.id + " " + sv.url + " " + model
     private fun model(s: Settings) = Jobs.use(s, ModelJob.Tts)?.model.orEmpty()
     /** What the server said last, for a screen that opens before it answers again. */
     fun known(sv: ModelServer, model: String): List<Voice> = lists[key(sv, model)].orEmpty()

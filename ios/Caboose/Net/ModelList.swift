@@ -17,8 +17,10 @@ nonisolated struct ServerModel: Codable, Equatable, Identifiable {
     var loaded: Bool?
     /// An image model that takes a seed. Nil in a list that was kept before the app asked.
     var seed: Bool?
-    /// The voices of a speech model, when the list names them.
+    /// The voices of a speech model, when the list names them, or those a server named for one that talks in realtime, see `speaks`.
     var voices: [String]?
+    /// A model that talks in realtime and reads text aloud too, as the voices say that its server named for it.
+    var speaks: Bool { realtimeProbed == true && voices?.isEmpty == false }
     /// A program at home only passes it on to a service. Nil when the list does not say.
     var remote: Bool?
     /// What it is called for people, when the list has another name for that.
@@ -98,6 +100,12 @@ nonisolated struct ModelList: Codable, Equatable {
         return open.sorted { ($0.alias ? 0 : 1, $0.id) < ($1.alias ? 0 : 1, $1.id) }
     }
 
+    /// The same for a person to pick from: last those that talk in realtime and speak too. They read aloud only when somebody picked them.
+    func offered(for job: Job) -> [ServerModel] {
+        let own = models(for: job)
+        return job != .speak ? own : own + models.filter { m in m.speaks && !closed(m.id) && !own.contains { $0.id == m.id } }
+    }
+
     /// The decision model to ask, the same one every time.
     var decider: String? {
         let all = models.filter(\.decision).map(\.id)
@@ -117,13 +125,17 @@ nonisolated struct ModelList: Codable, Equatable {
     }
 
     /// Marks the models a probe found realtime, keeping the rows and the source they came from.
-    func marking(_ ids: Set<String>) -> ModelList {
-        guard !ids.isEmpty else { return self }
+    func marking(_ ids: Set<String>) -> ModelList { marking(Dictionary(uniqueKeysWithValues: ids.map { ($0, []) })) }
+    /// The same with the voices that the server named for each of them.
+    func marking(_ found: [String: [String]]) -> ModelList {
+        guard !found.isEmpty else { return self }
         var l = self
-        for i in l.models.indices where ids.contains(l.models[i].id) {
+        for i in l.models.indices {
+            guard let voices = found[l.models[i].id] else { continue }
             if l.models[i].realtime != true { l.models[i].realtime = true; l.models[i].realtimeProbed = true }
+            if l.models[i].realtimeProbed == true, !voices.isEmpty { l.models[i].voices = voices }
         }
-        l.probed = Array(Set(l.probed ?? []).union(ids)).sorted()
+        l.probed = Array(Set(l.probed ?? []).union(found.keys)).sorted()
         return l
     }
 

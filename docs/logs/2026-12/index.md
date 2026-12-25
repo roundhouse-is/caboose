@@ -144,6 +144,7 @@ Entries from December 2026.
 - [Android checks on GitHub, one machine for each flavor](24-android-checks-per-flavor.md)
 - [A gift idea opens its own page](24-gift-idea-page.md)
 - [Make a paper private](23-private-papers.md)
+- [Live finds a voice model on your own computer](25-live-with-llama-cpp.md)
 - [A gift idea keeps no made-up link](25-links-that-were-found.md)
 - [The line to a computer is in the app](24-the-line-to-a-computer.md)
 - [The pages talk to real computers](24-the-pages-talk-to-real-computers.md)

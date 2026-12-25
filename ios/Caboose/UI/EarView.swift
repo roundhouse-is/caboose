@@ -125,7 +125,7 @@ private struct ListenView: View {
     @Environment(AppModel.self) private var app
     var body: some View {
         let server = app.caps.hear, ready = app.ear.ready, fit = app.ear.fits, system = SystemEar.available
-        let given = app.jobName(.hear), name = given == "Your server" ? "your server" : given, start = name.prefix(1).uppercased() + name.dropFirst()
+        let given = app.jobName(.hear), name = given == "Your server" ? "your server" : given, deaf = app.deafLine
         let own = fit ? ready : system
         let phone = !server || own && app.settings.phoneHears
         let label = fit ? "This iPhone" : SystemEar.name
@@ -135,7 +135,7 @@ private struct ListenView: View {
                     Section {
                         if server { ModelChoice(name: "Your server", detail: "Your voice goes to \(name).", plain: true, on: !phone) { app.settings.phoneHears = false } }
                         if own {
-                            let detail = fit ? "Your voice stays here.\(server ? "" : " \(start) does not listen.")" : "\(SystemEar.goes)\(server ? "" : " \(start) does not listen.")"
+                            let detail = fit ? "Your voice stays here.\(server || deaf.isEmpty ? "" : " " + deaf)" : "\(SystemEar.goes)\(server || deaf.isEmpty ? "" : " " + deaf)"
                             ModelChoice(name: label, detail: detail, plain: true, on: phone) { if server { app.settings.phoneHears = true } }
                         }
                     }
@@ -147,7 +147,7 @@ private struct ListenView: View {
                             VStack(alignment: .leading, spacing: 4) { size; delete }
                         }
                     } else if fit || !system {
-                        EarOffer(why: server ? "" : "\(start) does not listen.").padding(.vertical, 6)
+                        EarOffer(why: server ? "" : deaf).padding(.vertical, 6)
                     }
                 }
             }

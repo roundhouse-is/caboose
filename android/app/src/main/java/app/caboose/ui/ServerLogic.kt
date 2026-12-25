@@ -172,7 +172,7 @@ object ServerLogic {
         if (!sv.does(job)) return sv.typedFor(job)
         val listed = when {
             list == null -> emptyList()
-            list.state != ListState.Names || job == ModelJob.Decisions -> list.forJob(job)
+            list.state != ListState.Names || job == ModelJob.Decisions -> list.offered(job)
             job == ModelJob.Chat -> list.models.filter { it.modality == job.kind }
             else -> list.models.sortedBy { it.modality != job.kind }
         }.map { it.id }
@@ -262,7 +262,8 @@ object ServerLogic {
             job == ModelJob.Second || job == ModelJob.Research -> null
             job == ModelJob.Chat -> sv.service?.auto?.takeIf { it in there } ?: if (job.usual in there || Jobs.stand(sv, list) != null) "" else there.singleOrNull()
             list.state == ListState.Full && list.forJob(job).isNotEmpty() -> ""
-            else -> there.singleOrNull()
+            // One that only speaks too is for a person to pick.
+            else -> there.singleOrNull()?.takeIf { id -> job != ModelJob.Tts || list.models.none { it.id == id && it.speaks } }
         }
     }
 

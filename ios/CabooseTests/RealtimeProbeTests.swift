@@ -23,7 +23,7 @@ import Testing
         let body = body ?? chat
         let list = try #require(ModelList.parse(Data(body.utf8), url: s.url))
         var found = Set<String>()
-        RealtimeProbe.shared.consider(ModelServer(id: "first", url: s.url), list, key: key) { ids, _ in found.formUnion(ids) }
+        RealtimeProbe.shared.consider(ModelServer(id: "first", url: s.url), list, key: key) { all, _ in found.formUnion(all.keys) }
         await RealtimeProbe.shared.idle()
         return (list, found)
     }
@@ -156,7 +156,7 @@ import Testing
         s.realtime = RealtimeStandIn(serves: ["talk-2b"])
         let list = try #require(ModelList.parse(Data(chat.utf8), url: s.url)), sv = ModelServer(id: "", url: s.url)
         var pages: [String] = []
-        for page in ["left", "back"] { RealtimeProbe.shared.consider(sv, list, key: "k") { all, _ in if all.contains("talk-2b") { pages.append(page) } } }
+        for page in ["left", "back"] { RealtimeProbe.shared.consider(sv, list, key: "k") { all, _ in if all["talk-2b"] != nil { pages.append(page) } } }
         await RealtimeProbe.shared.idle()
         #expect(pages.contains("back"))
         #expect(modelProbes(s).count == 3, "one look for both")
@@ -197,9 +197,54 @@ import Testing
         try await until { s.waiting("/v1/realtime") == 1 }
         s.realtime = RealtimeStandIn(serves: ["talk-2b"])
         RealtimeProbe.shared.timeout = .seconds(20)
-        RealtimeProbe.shared.consider(sv, list, key: "k") { all, _ in found += all }
+        RealtimeProbe.shared.consider(sv, list, key: "k") { all, _ in found += all.keys }
         await RealtimeProbe.shared.idle()
         #expect(found == ["talk-2b"])
+    }
+
+    /// llama.cpp says nowhere in its list that a model reads aloud, and names its voices in `/props`.
+    @Test func aTalkingModelWithVoicesReadsAloudToo() async throws {
+        let s = try server(chat)
+        s.models(chat)
+        s.realtime = RealtimeStandIn(serves: ["talk-2b"])
+        s.on("/props") { _ in .json(200, #"{"model_path":"talk.gguf","voices":["female","male"]}"#) }
+        s.on("/v1/audio/speech") { _ in .init(type: "audio/pcm;rate=24000;encoding=signed-int;bits=16", pieces: [Data(count: 480)]) }
+        let a = AppModel(store: try tempStore(), defaults: UserDefaults(suiteName: UUID().uuidString)!, secrets: Secrets(saved: false))
+        try a.connect(url: "http://127.0.0.1:9", key: "", list: try #require(ModelList.parse(Data(chat.utf8), url: "http://127.0.0.1:9")), chatModel: "ordinary-a")
+        await RealtimeProbe.shared.idle()
+        #expect(a.others(.speak).isEmpty)
+        let list = try #require(ModelList.parse(Data(chat.utf8), url: s.url))
+        a.probeRealtime(ModelServer(id: "", url: s.url), list, key: "k") { _ in }
+        try a.add(Reached(url: s.url, key: "k", list: list, chat: nil), name: "Home", jobs: [:])
+        await RealtimeProbe.shared.idle()
+        let o = a.others(.speak)
+        #expect(o.map(\.server.name) == ["Home"] && o.map(\.model) == ["talk-2b"])
+        #expect(a.states[s.url].list?.models.first { $0.id == "talk-2b" }?.kind == Job.chat.kind, "the chat model stays one")
+        a.states.set(s.url, list: list)
+        #expect(a.others(.speak).map(\.model) == ["talk-2b"], "the same list keeps it")
+        a.choose(.speak, "talk-2b", on: try #require(o.first).server)
+        #expect(a.caps.speak && a.allVoices == ["female", "male"] && a.voice == "female")
+        _ = try await a.speak("Hello.", voice: a.voice)
+        let body = try #require(s.requests.last { $0.path == "/v1/audio/speech" }?.body)
+        #expect(body == #"{"model":"talk-2b","input":"Hello.","voice":"female","response_format":"pcm","stream":true,"stream_format":"audio"}"#)
+    }
+
+    /// A model that an earlier version found is asked for its voices once, and one without any speaks nowhere.
+    @Test func aModelThatWasFoundBeforeIsAskedForItsVoices() async throws {
+        let s = try server(chat)
+        let list = try #require(ModelList.parse(Data(chat.utf8), url: s.url)).marking(["talk-2b"] as Set)
+        func ask() async -> [String: [String]] {
+            var found: [String: [String]] = [:]
+            RealtimeProbe.shared.consider(ModelServer(id: "first", url: s.url), list, key: "k") { all, _ in found = all }
+            await RealtimeProbe.shared.idle()
+            return found
+        }
+        #expect(await ask().isEmpty && list.offered(for: .speak).isEmpty)
+        s.on("/props") { _ in .json(200, #"{"voices":["female"]}"#) }
+        #expect(await ask().isEmpty, "once while the app runs")
+        RealtimeProbe.shared.forget()
+        #expect(await ask() == ["talk-2b": ["female"]])
+        #expect(probePaths(s).isEmpty, "no session is opened for it")
     }
 
     @Test func anUnchangedListIsNeverProbedTwice() async throws {

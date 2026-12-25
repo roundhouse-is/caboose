@@ -45,7 +45,7 @@ final class EarUITests: ScreenTest {
         app.launchEnvironment["CABOOSE_EAR_GB"] = "8"
         open()
         openSettings(); tap("Voice")
-        seen("Who speaks"); seen("This iPhone"); seen("Speed"); seen("has no voice.")
+        seen("Who speaks"); seen("This iPhone"); seen("Speed"); seen("has no voice for that.")
         tap("Who listens"); tap("Download")
         seen("Your voice stays here.")
         let delete = app.buttons["Delete the download for listening"]

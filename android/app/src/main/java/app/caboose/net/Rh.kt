@@ -771,8 +771,11 @@ class Rh(private val sv: ModelServer, label: String = "", private val quietMs: L
     /** Opens a 16-bit mono PCM stream and its sample rate. Closes the call on error or when the returned stream is closed. */
     suspend fun speechStream(text: String, model: String, voice: String): app.caboose.audio.PcmStream {
         // At OpenRouter every model has voices of its own, and not every model says which.
-        val by = if (sv.service == Service.OpenRouter) voicesOf(model).let { if (voice in it) voice else it.firstOrNull() } else voice
-        val body = buildJsonObject { put("model", model); put("input", text); if (by != null) put("voice", by); put("response_format", "pcm") }
+        val talks = row(model)?.speaks == true
+        val by = if (talks || sv.service == Service.OpenRouter) voicesOf(model).let { if (voice in it) voice else it.firstOrNull() } else voice
+        val body = buildJsonObject { put("model", model); put("input", text); if (by != null) put("voice", by); put("response_format", "pcm")
+            // llama.cpp makes the whole sound first unless it is asked for a stream.
+            if (talks) { put("stream", true); put("stream_format", "audio") } }
         val c = Http.client.newBuilder().readTimeout(2, TimeUnit.MINUTES).build()
         val conn = Connected()
         val rq = req(ModelJob.Tts).post(body.toString().toRequestBody("application/json".toMediaType()))
@@ -827,11 +830,16 @@ class Rh(private val sv: ModelServer, label: String = "", private val quietMs: L
         }
     }
 
-    private fun voicesOf(model: String) = Catalog.lists.value[sv.id]?.models?.firstOrNull { it.id == model }?.voices.orEmpty()
+    private fun row(model: String) = Catalog.lists.value[sv.id]?.models?.firstOrNull { it.id == model }
+    private fun voicesOf(model: String) = row(model)?.voices.orEmpty()
+
+    /** The voices that llama.cpp names for a model that speaks, which its list of models leaves out. Empty when it names none. */
+    suspend fun propsVoices(model: String): List<String> = named("/props?model=" + java.net.URLEncoder.encode(model, "UTF-8")).map { it.id }
 
     /** The voices of [model]. Most servers have one list for all models, a known service lists them with each one. Empty when there is no such list or no answer. */
-    suspend fun voices(model: String = ""): List<Voice> = if (sv.service != null) voicesOf(model).map { Voice(it) } else try {
-        Http.fresh.newCall(req("/v1/audio/voices").get().build()).await().reading { if (it.isSuccessful) Voices.parse(withContext(Dispatchers.IO) { it.body.string() }) else emptyList() }
+    suspend fun voices(model: String = ""): List<Voice> = if (sv.service != null || row(model)?.speaks == true) voicesOf(model).map { Voice(it) } else named("/v1/audio/voices")
+    private suspend fun named(path: String): List<Voice> = try {
+        Http.fresh.newCall(req(path).get().build()).await().reading { if (it.isSuccessful) Voices.parse(withContext(Dispatchers.IO) { it.body.string() }) else emptyList() }
     } catch (e: CancellationException) { throw e } catch (_: Exception) { emptyList() }
 
     internal companion object {

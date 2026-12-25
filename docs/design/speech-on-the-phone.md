@@ -307,7 +307,7 @@ The button lists the phone's languages, then those the person has written in, th
 | First use | `Android loads it once. After that this phone writes down what you say, and your voice stays here.` |
 | Server failed | `Your server did not hear this. This phone listens for now.` |
 | Settings, Voice, both can | `Who listens`: `Your server`, `Your voice goes to Workshop` or `This phone`, `Your voice stays here. German, English` |
-| Settings, only one can | `This phone` and `Workshop has no voice.` |
+| Settings, only one can | `This phone` and `Reads your answers aloud. Workshop has no voice for that.`, with several servers `None of your servers has a voice for that.` |
 | Voices of the phone | `German 1`, `German 2`, with `On this phone`. The engine gives codes and no names |
 | What works now, after setup | `Speaking and listening`: `This phone does it. Your server has no model for it.` |
 

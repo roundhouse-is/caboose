@@ -270,11 +270,7 @@ struct ServerSettingsPage: View {
         if job == .second { return ModelPicker.notSet }
         return SettingsQuiet.state(job == .research ? "Same as chat" : "Not chosen")
     }
-    private func row(_ job: Job) -> some View {
-        let m = app.model(job), s = app.settings.of(job)
-        let title = job == .live && !m.isEmpty ? (app.states[s.url].list?.models.first { $0.id == m }.map(RealtimePicker.displayName) ?? Realtime.shownName(m)) : app.title(m, on: s)
-        return valueRow(job.label, Self.modelValue(for: job, model: m, title: title, talks: app.realtimeResolved()?.resolved.model != nil || app.liveRefused != nil), under: s.id == app.settings.of(.chat).id ? "" : app.settings.label(s), note: app.gone(job) ?? (job == .live ? app.liveRefused : nil))
-    }
+    private func row(_ job: Job) -> some View { JobRow(job: job, name: job.label) }
     private var spares: some View {
         ForEach(app.sparesAsked, id: \.server.id) { s in
             Toggle(isOn: Binding(get: { s.yes }, set: { app.setSpare(s.server, $0) })) {
@@ -321,7 +317,7 @@ struct ServerSettingsPage: View {
             return app.settings.servers.contains { app.can(.live, $0) }
         }
         if app.settings.servers.count > 1, job != .second { return job == .chat || app.settings.servers.contains { app.can(job, $0) } }
-        return app.unlisted || { switch job { case .chat: true; case .second: !app.model(.second).isEmpty || app.settings.servers.contains { s in app.options(.second, s).contains { $0.id != app.model(.chat) || s.id != app.settings.of(.chat).id } }; case .research, .live: false; case .images: app.caps.images; case .hear: app.caps.hear; case .speak: app.caps.speak } }()
+        return app.unlisted || { switch job { case .chat: true; case .second: !app.model(.second).isEmpty || app.settings.servers.contains { s in app.options(.second, s).contains { $0.id != app.model(.chat) || s.id != app.settings.of(.chat).id } }; case .research, .live: false; case .images: app.caps.images; case .hear: app.caps.hear; case .speak: app.caps.speak || !app.options(.speak, app.settings.of(.speak)).isEmpty } }()
     }
 }
 
@@ -343,6 +339,7 @@ private struct InstructionsPage: View {
 private struct VoiceSettingsPage: View {
     var body: some View {
         List {
+            TalksSection()
             ListenSection()
             VoiceSection()
         }
@@ -536,6 +533,16 @@ private struct MoreSettingsView: View {
 func head(_ t: String) -> some View { Stencil(t, Ink.soft) }
 func foot(_ t: String) -> some View { Text(t).voice(.small, Ink.faint) }
 /// `under` is a second line below the value, and `note` one below both.
+/// The model that does `job`, and its server where that is not the one of the chats.
+struct JobRow: View {
+    let job: Job, name: String
+    @Environment(AppModel.self) private var app
+    var body: some View {
+        let m = app.model(job), s = app.settings.of(job)
+        let title = job == .live && !m.isEmpty ? (app.states[s.url].list?.models.first { $0.id == m }.map(RealtimePicker.displayName) ?? Realtime.shownName(m)) : app.title(m, on: s)
+        return valueRow(name, ServerSettingsPage.modelValue(for: job, model: m, title: title, talks: app.realtimeResolved()?.resolved.model != nil || app.liveRefused != nil), under: s.id == app.settings.of(.chat).id ? "" : app.settings.label(s), note: app.gone(job) ?? (job == .live ? app.liveRefused : nil))
+    }
+}
 func valueRow(_ name: String, _ value: String, under: String = "", note: String? = nil) -> some View {
     VStack(alignment: .leading, spacing: 2) {
         ViewThatFits(in: .horizontal) {

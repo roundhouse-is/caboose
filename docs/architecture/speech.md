@@ -40,9 +40,16 @@ On the test phone a sentence took 0.15 to 0.3 seconds to make, and the engine 0.
 
 | Part | Shown |
 |---|---|
-| Speed, who speaks, the voice | When somebody can speak. A server without a voice is not asked for the name of one |
-| Who listens | Always. Where nobody can, it says why and what helps, and offers nothing |
+| Live | What it talks with: the model of Talk anytime and its server. The row opens the choice of **Live voice** in Models, which is the one place that keeps it. Where there is no such model, or **One at a time** was chosen, it says that Live uses the chat model and what is chosen below, or, while nobody listens, that Live cannot hear yet |
+| Speed, who speaks, the voice | When somebody can speak. A server without a voice is not asked for the name of one. Where the server of that job has none and another one has, that one is offered beside the phone. A [model that talks in Live](#a-model-that-talks-and-reads-aloud) is offered on the server of the job too. That no server has a voice is said only when none that is set up has one, and it is about reading aloud |
+| Who listens | Always. That no server writes down speech is said under the same rule. Where nobody can, it says why and what helps, and offers nothing |
 | Delete of the download | Whenever the download works, whatever the server can do |
+
+### A model that talks and reads aloud
+
+llama.cpp serves `/v1/audio/speech` with a model whose row in the list says only that it chats. Its `GET /props?model=` names the `voices`. Both phones ask for them once the probe has found that the model talks in realtime, see [Realtime voice](realtime-voice.md). One with voices stays a chat model, and is offered for **Text to speech** and under **Who speaks**, also on the server that has that job already. It reads aloud only when the person picked it: finding one never takes over from the voice of the phone, or from a speech model that the server has (`SavedList.offered`, `ModelList.offered`). The request then has `stream` and `stream_format: audio`: without them the server makes the whole sound first (1.7 seconds for 9 seconds of speech), with them the first bytes come after 0.05 seconds.
+
+Measured with LFM3-Audio 2B in Q4_K_M in December 2026: of 16 sentences in English and German, a speech recognition model wrote 11 down right. Four of the 5 others had digits in them, which `SpokenNumbers` writes as words first; with words, 7 of 8 were right.
 
 ## Who listens
 

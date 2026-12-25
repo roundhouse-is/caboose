@@ -64,7 +64,7 @@ import Foundation
                 let current = was.checks?.filter { id, c in c.isCurrent && list.models.contains { $0.id == id } }
                 list.checks = current?.isEmpty == true ? nil : current
             }
-            if list.probed == nil, let source = list.source, was.source == source, let found = was.probed, !found.isEmpty { list = list.marking(Set(found)) }
+            if list.probed == nil, let source = list.source, was.source == source, let found = was.probed, !found.isEmpty { list = list.marking(Dictionary(found.map { id in (id, was.models.first { $0.id == id }?.voices ?? []) }) { a, _ in a }) }
         }
         guard all[url]?.list != list else { return }
         all[url, default: State()].list = list; save()
@@ -156,7 +156,8 @@ extension AppModel {
     func does(_ job: Job) -> Bool {
         let s = settings.of(job)
         guard let l = states[s.url].list, !l.models.isEmpty || !l.roundhouse else { return s.service?.jobs.contains(job) ?? true }
-        return l.models.isEmpty || !l.kinds ? !model(job).isEmpty : !l.models(for: job).isEmpty
+        // One that talks in realtime reads aloud only when a person picked it, see `offered`.
+        return l.models.isEmpty || !l.kinds ? !model(job).isEmpty : !l.models(for: job).isEmpty || l.offered(for: job).contains { $0.id == model(job) }
     }
     /// The jobs of a server now.
     func jobs(of s: ModelServer) -> [Job] { Job.allCases.filter { settings.of($0).id == s.id && ($0 == .chat || (($0 == .second || $0 == .research) ? !model($0).isEmpty : $0 == .live ? settings.jobs[Job.live.rawValue] != nil && can(.live, s) : does($0))) } }
@@ -166,7 +167,7 @@ extension AppModel {
         if job == .live { return ChatGpt.owns(s.url) ? [] : l.models(for: .live) }
         if job == .second { return seconds(l) }
         if job == .research { return l.models(for: .research) }
-        return l.kinds || job == .chat || l.service?.jobs.contains(job) == false ? l.models(for: job) : l.models
+        return l.kinds || job == .chat || l.service?.jobs.contains(job) == false ? l.offered(for: job) : l.models
     }
     /// Whether a job can be given to a server.
     func can(_ job: Job, _ s: ModelServer, _ list: ModelList? = nil) -> Bool {
@@ -371,11 +372,11 @@ extension AppModel {
     func probeRealtime(_ s: ModelServer, _ list: ModelList?, key given: String? = nil, found: ((ModelList) -> Void)? = nil) {
         guard let list, !list.models.isEmpty else { return }
         let at = s.url, key = given ?? states[at].key
-        RealtimeProbe.shared.consider(s, list, key: key) { [weak self] ids, source in
-            found?(list.marking(ids))
+        RealtimeProbe.shared.consider(s, list, key: key) { [weak self] talks, source in
+            found?(list.marking(talks))
             guard let self, self.settings.server(at: at) != nil, self.states[at].key == key,
                   let cur = self.states[at].list, (cur.source ?? RealtimeProbeRules.fingerprint(cur.models)) == source else { return }
-            self.states.set(at, list: cur.marking(ids))
+            self.states.set(at, list: cur.marking(talks))
         }
     }
     private func learnVoices(_ url: String) { Task { await voices(url) } }

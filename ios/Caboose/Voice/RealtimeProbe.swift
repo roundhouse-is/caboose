@@ -256,13 +256,14 @@ nonisolated enum RealtimeProbeWire {
     private var books: [String: Set<String>] = [:]
     private var active: [String: Task<Void, Never>] = [:]
     /// Who else waits for a look that runs already, such as a page that was left and opened again.
-    private var waiting: [String: [(Set<String>, String) -> Void]] = [:]
+    private var waiting: [String: [([String: [String]], String) -> Void]] = [:]
     /// For tests: a clock and bounds they can move.
     var now: () -> Date = { .now }
     var timeout: Duration = RealtimeProbeRules.timeout
     var spread: Duration = RealtimeProbeRules.spread
 
-    func forget() { servers = [:]; models = [:]; books = [:]; active = [:]; waiting = [:] }
+    private var asked: Set<String> = []
+    func forget() { asked = []; servers = [:]; models = [:]; books = [:]; active = [:]; waiting = [:] }
 
     private func hash(_ key: String) -> String { SHA256.hash(data: Data(key.utf8)).map { String(format: "%02x", $0) }.joined() }
     private func source(_ l: ModelList) -> String { l.source ?? RealtimeProbeRules.fingerprint(l.models) }
@@ -293,15 +294,26 @@ nonisolated enum RealtimeProbeWire {
         models["\(url)|\(id)"] = Memo(answer: answer, until: answer == .refused ? .distantFuture : now().addingTimeInterval(RealtimeProbeRules.day), key: kh)
     }
 
-    /// Starts the probe beside the screen, if this list still has something to ask. `apply` gets the models that opened a session.
-    func consider(_ s: ModelServer, _ list: ModelList, key: String, apply: @escaping (Set<String>, String) -> Void) {
-        guard needsProbe(list) else { return }
+    /// The voices the server names for each model that talks. With one it reads text aloud too.
+    private func voices(_ s: ModelServer, _ list: ModelList, _ key: String, _ ids: [String]) async -> [String: [String]] {
+        asked.insert(s.url)
+        let server = Server(url: s.url, key: key, list: list)
+        var all: [String: [String]] = [:]
+        for id in ids { all[id] = await first(within: timeout) { await server.voices(of: id) } ?? [] }
+        return all
+    }
+
+    /// Starts the probe beside the screen, if this list still has something to ask. `apply` gets the models that opened a session, each with its voices.
+    func consider(_ s: ModelServer, _ list: ModelList, key: String, apply: @escaping ([String: [String]], String) -> Void) {
+        // Found by an earlier version, which did not ask for the voices: they are asked for once while the app runs.
+        let unasked = list.probed?.isEmpty == false && !list.models.contains(where: \.speaks) && !asked.contains(s.url)
+        guard needsProbe(list) || unasked else { return }
         let src = source(list), kh = hash(key), k = bookKey(s.url, kh, src)
         let path = realtimePath(s, list)
         guard active[k] == nil else { waiting[k, default: []].append(apply); return }
         let task = Task { @MainActor [weak self] in
             guard let self else { return }
-            let found = await self.look(s, list, key, path, k, kh)
+            let found = await self.look(s, list, key, path, k, kh, unasked)
             let more = self.waiting.removeValue(forKey: k) ?? []
             self.active[k] = nil
             if !found.isEmpty { for tell in [apply] + more { tell(found, src) } }
@@ -310,20 +322,24 @@ nonisolated enum RealtimeProbeWire {
         }
         active[k] = task
     }
-    /// The models that open a session.
-    private func look(_ s: ModelServer, _ list: ModelList, _ key: String, _ path: String, _ k: String, _ kh: String) async -> Set<String> {
+    /// The models that open a session, each with its voices.
+    private func look(_ s: ModelServer, _ list: ModelList, _ key: String, _ path: String, _ k: String, _ kh: String, _ unasked: Bool) async -> [String: [String]] {
+        if unasked {
+            let v = await voices(s, list, key, list.probed ?? [])
+            return v.values.contains { !$0.isEmpty } ? v : [:]
+        }
         let endpoint: ProbeAnswer
         if let cached = serverMemo(s.url, kh) { endpoint = cached }
         else {
-            guard let url = URL(string: s.url.trimmingCharacters(in: CharacterSet(charactersIn: "/")) + path) else { return [] }
+            guard let url = URL(string: s.url.trimmingCharacters(in: CharacterSet(charactersIn: "/")) + path) else { return [:] }
             endpoint = await RealtimeProbeWire.endpoint(url, key: key, timeout: timeout)
             if endpoint != .unknown { servers[s.url] = Memo(answer: endpoint, until: endpoint == .refused ? .distantFuture : now().addingTimeInterval(RealtimeProbeRules.day), key: kh) }
         }
-        if endpoint != .yes { return [] }
+        if endpoint != .yes { return [:] }
         var found = Set<String>()
         var first = true
         for m in RealtimeProbeRules.order(list.models) {
-            if Task.isCancelled { return [] }
+            if Task.isCancelled { return [:] }
             let id = m.id
             if let memo = modelMemo(s.url, id, kh) {
                 if memo == .yes { found.insert(id) }
@@ -341,7 +357,7 @@ nonisolated enum RealtimeProbeWire {
             if answer != .unknown { saveModel(s.url, id, answer, kh) }
             if answer == .yes { found.insert(id) }
         }
-        return found
+        return found.isEmpty ? [:] : await voices(s, list, key, found.sorted())
     }
 
     /// Waits for every probe that has started. For tests.

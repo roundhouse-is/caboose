@@ -74,14 +74,16 @@ data class SavedList(
         val kept = if (same) was.probed else emptyList()
         val base = needing(was.models.mapNotNull { m -> m.needsPicture?.let { m.id to it } }.toMap(), over = false)
             .copy(noPhotos = was.noPhotos.filterKeys { was.claim(it) == claim(it) }, room = was.room, closed = was.closed, checks = was.checks.filter { (id, c) -> c.isCurrent && models.any { it.id == id } })
-        return if (kept.isEmpty()) base else base.marking(kept.toSet())
+        return if (kept.isEmpty()) base else base.marking(kept.associateWith { id -> was.models.firstOrNull { it.id == id }?.voices.orEmpty() })
     }
 
     /** Marks the models a probe found realtime, keeping the rows and the source they came from. */
-    fun marking(ids: Set<String>): SavedList {
-        if (ids.isEmpty()) return this
-        val found = models.map { if (it.id in ids && !it.realtime) it.copy(realtime = true, probed = true) else if (it.id in ids && it.probed) it else it }
-        return copy(models = found, probed = (probed + ids).distinct())
+    fun marking(ids: Set<String>) = marking(ids.associateWith { emptyList() })
+    /** The same with the voices that the server named for each of them. */
+    fun marking(found: Map<String, List<String>>): SavedList {
+        if (found.isEmpty()) return this
+        val marked = models.map { m -> found[m.id]?.let { v -> (if (m.realtime) m else m.copy(realtime = true, probed = true)).let { if (it.probed && v.isNotEmpty()) it.copy(voices = v) else it } } ?: m }
+        return copy(models = marked, probed = (probed + found.keys).distinct())
     }
 
     /** False for an image model that is known to need a picture. */
@@ -92,7 +94,7 @@ data class SavedList(
         if (m.modality != ModelJob.Images.kind || !over && m.needsPicture != null) m else m.copy(needsPicture = facts[m.id] ?: m.needsPicture) })
 
     /** Whether [id] is listed as a model of [job]'s kind, also when nobody is offered it, see [forJob]. */
-    fun has(job: ModelJob, id: String) = state == ListState.Full && models.any { it.id == id && it.modality == job.kind }
+    fun has(job: ModelJob, id: String) = state == ListState.Full && models.any { it.id == id && (it.modality == job.kind || job == ModelJob.Tts && it.speaks) }
 
     /** The models offered for [job]: not an image model that cannot draw from words. A list of names says nothing about kinds, so it answers only for chat. Research preserves the server's own order. */
     fun forJob(job: ModelJob): List<RhModel> = when {
@@ -102,6 +104,8 @@ data class SavedList(
         job == ModelJob.Chat || state == ListState.Full -> models.filter { it.modality == job.kind && it.needsPicture != true && !closed(it.id) }
         else -> emptyList()
     }.let { l -> if (ordered || job == ModelJob.Research) l else l.sortedWith(compareBy({ !it.alias }, { it.id })) }
+    /** The same for a person to pick from: last those that talk in realtime and [speak][RhModel.speaks] too. They read aloud only when somebody picked them. */
+    fun offered(job: ModelJob): List<RhModel> = forJob(job).let { l -> if (job != ModelJob.Tts) l else l + models.filter { it.speaks && it !in l && !closed(it.id) } }
 }
 
 /**
@@ -194,10 +198,10 @@ object Catalog {
                     if (list != null && sv.id !in _lists.value) {
                         put(sv.id, list.copy(url = sv.url, at = System.currentTimeMillis()))
                         _lists.value[sv.id]?.let { stored ->
-                            RealtimeProbe.start(ContextEngine.scope, sv, stored) { ids, source ->
+                            RealtimeProbe.start(ContextEngine.scope, sv, stored) { found, source ->
                                 val cur = _lists.value[sv.id] ?: return@start
                                 if (cur.url != sv.url || RealtimeProbe.sourceOf(cur) != source) return@start
-                                put(sv.id, cur.marking(ids.toSet()), keep = true)
+                                put(sv.id, cur.marking(found), keep = true)
                             }
                         }
                     }

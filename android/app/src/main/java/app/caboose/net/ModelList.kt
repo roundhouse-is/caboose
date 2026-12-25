@@ -29,7 +29,7 @@ data class RhModel(
     val seed: Boolean = false,
     /** False when the first message has to wait until the server has loaded it, null when the list does not say. */
     val loaded: Boolean? = null,
-    /** The voices of a speech model, when the list names them. */
+    /** The voices of a speech model, when the list names them, or those a server named for a [probed] one, see [speaks]. */
     val voices: List<String> = emptyList(),
     /** The list states that it hears and speaks in one realtime session, see [realtimeOf]. */
     val realtime: Boolean = false,
@@ -45,7 +45,10 @@ data class RhModel(
     val price: Price? = null,
     /** The server states that this model searches and reads by itself (a deep-research model). Never guessed from the name. */
     val searches: Boolean = false,
-)
+) {
+    /** A model that talks in realtime and reads text aloud too, as the voices say that its server named for it. */
+    val speaks get() = probed && voices.isNotEmpty()
+}
 
 /** Dollars for a million tokens. [output] is null when the list gives only the price of what is read. */
 @Serializable

@@ -1,14 +1,63 @@
 import SwiftUI
 
-/// Who reads aloud and in which voice. Who speaks is a choice only when both can.
+/// The words of the Voice page that depend on what the servers can do.
+nonisolated enum VoiceWords {
+    static let anytime = "Hears you and answers by voice. What you choose below is for dictation and for reading answers aloud."
+    static let choseTurns = "You chose One at a time in Live, so it uses your chat model and what you choose below."
+    static let turns = "Goes one at a time: it hears you, asks your chat model and reads the answer aloud, with what you choose below."
+    static let nobodyHears = "Live cannot hear you yet. Choose who listens below."
+    /// `hears`: somebody writes down what is said, which Live needs where no model `talks`.
+    static func live(talks: Bool, way: LiveWay, hears: Bool) -> String { talks && way != .turns ? anytime : !hears ? nobodyHears : talks ? choseTurns : turns }
+
+    static let reads = "Reads your answers aloud."
+    /// Said of the iPhone where no server that is set up can do it. `only` is the name of the one server, nil where there are more.
+    static func mute(only: String?) -> String { "\(reads) \(only.map { "\($0) has no" } ?? "None of your servers has a") voice for that." }
+    /// The same for writing down what is said.
+    static func deaf(only: String?) -> String { "\(only.map { "\($0) does not write" } ?? "None of your servers writes") down speech." }
+}
+extension AppModel {
+    /// Who else can do `job`, each with its model for it: the other servers. For reading aloud also what talks in Live and has voices on the
+    /// server of that job, or the way back from it, and the other servers only where that one does not do it.
+    func others(_ job: Job) -> [(server: ModelServer, model: String)] {
+        let own = settings.of(job)
+        let there = settings.servers.filter { $0.id != own.id && !$0.needsKey }.compactMap { s in states[s.url].list?.offered(for: job).first.map { (s, $0.id) } }
+        guard job == .speak else { return there }
+        let does = caps.speak, used = does ? model(.speak) : ""
+        guard !own.needsKey, let l = states[own.url].list else { return does ? [] : there }
+        let back = l.models.contains { $0.id == used && $0.speaks } ? usual(.speak, own.url, l) : nil
+        let here = ([back].compactMap(\.self) + l.offered(for: .speak).filter(\.speaks).map(\.id)).filter { $0 != used }
+        return here.map { (own, $0) } + (does ? [] : there)
+    }
+    /// The name of the only server, for a line about what it cannot do.
+    var onlyServer: String? { settings.servers.count == 1 ? jobName(.chat) : nil }
+    /// Why the iPhone writes down speech itself. Empty where a server that is set up could.
+    var deafLine: String { others(.hear).isEmpty ? VoiceWords.deaf(only: onlyServer) : "" }
+}
+
+/// What Live talks with. The choice is that of Models, and opens here too.
+struct TalksSection: View {
+    @Environment(AppModel.self) private var app
+    var body: some View {
+        let s = app.settings.of(.live), given = app.settings.servers.contains { app.can(.live, $0) }
+        // Before its list has come nothing is said about it.
+        if given || app.states[s.url].list != nil {
+            Section {
+                if given { NavigationLink { ModelPicker(job: .live) } label: { JobRow(job: .live, name: "Talks with") } }
+            } header: { head("Live") } footer: { foot(VoiceWords.live(talks: app.talker() != nil, way: app.settings.liveWay, hears: !app.hearers.isEmpty)) }
+        }
+    }
+}
+
+/// Who reads aloud and in which voice. Who speaks is a choice when both can, or when another server could.
 struct VoiceSection: View {
     @Environment(AppModel.self) private var app
     var body: some View {
         @Bindable var app = app
+        let others = app.others(.speak)
         let both = app.caps.speak && app.phone.ready, phone = !app.caps.speak || both && app.settings.phoneSpeaks
         if app.caps.aloud {
             Section {
-                if both { ChoiceRow("Who speaks", [(false, app.jobName(.speak)), (true, "This iPhone")], phone) { app.settings.phoneSpeaks = $0 } }
+                if both || !others.isEmpty { who(others, phone: phone) }
                 else { valueRow("Who speaks", phone ? "This iPhone" : app.jobName(.speak)) }
                 ChoiceRow("Speed", SpeechSpeed.all.map { ($0, SpeechSpeed.name($0)) }, SpeechSpeed.nearest(app.settings.speed)) { app.settings.speed = $0 }
                 if phone { NavigationLink { PhoneVoicesView() } label: { valueRow("Voice", PhoneVoices.pick(app.phone.voices ?? [], nil, own: app.phone.own, chosen: app.settings.phoneVoices)?.name ?? "") } }
@@ -17,7 +66,17 @@ struct VoiceSection: View {
                 } else if app.allVoices.isEmpty, app.wantsVoice {
                     HStack(spacing: 12) { Text("Voice").voice(.body); TextField("Name", text: $app.settings.voice, prompt: Text("Name").foregroundStyle(Ink.faint)).voice(.mono).multilineTextAlignment(.trailing).textInputAutocapitalization(.never).autocorrectionDisabled().accessibilityLabel("Voice") }
                 }
-            } header: { head("Voice") } footer: { if !app.caps.speak { foot("\(app.jobName(.speak)) has no voice.") } }
+            } header: { head("Voice") } footer: { if !app.caps.speak { foot(others.isEmpty ? VoiceWords.mute(only: app.onlyServer) : VoiceWords.reads) } }
+        }
+    }
+    /// The one in use first, then the others and the iPhone. Beside another model of the same server the model's own name tells them apart.
+    private func who(_ others: [(server: ModelServer, model: String)], phone: Bool) -> some View {
+        let own = app.settings.of(.speak), used = JobPick(server: own.id, model: app.model(.speak)), iPhone = JobPick()
+        let servers = (app.caps.speak ? [(own, used)] : []) + others.map { ($0.server, JobPick(server: $0.server.id, model: $0.model)) }
+        let rows = servers.map { s, p in (p, servers.filter { $0.0.id == s.id }.count > 1 ? app.title(p.model, on: s) : p == used ? app.jobName(.speak) : app.settings.label(s)) }
+        return ChoiceRow("Who speaks", rows + (app.phone.ready ? [(iPhone, "This iPhone")] : []), phone ? iPhone : used) { p in
+            app.settings.phoneSpeaks = p == iPhone
+            if p != iPhone, p != used, let s = app.settings.server(p.server) { app.choose(.speak, p.model, on: s) }
         }
     }
 }

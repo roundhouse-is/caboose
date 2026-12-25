@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.caboose.agent.Catalog
 import app.caboose.agent.Jobs
+import app.caboose.agent.SavedList
 import app.caboose.data.ModelJob
 import app.caboose.data.Settings
 import app.caboose.speech.*
@@ -129,7 +130,14 @@ internal fun EarSheet(s: Settings, onClose: () -> Unit, onService: () -> Unit, o
 /** What Voice in Settings says of the server that listens. A server without a name is "your server". */
 internal object WhoListensWords {
     fun goes(name: String) = "Your voice goes to ${name.ifBlank { "your server" }}."
-    fun silent(name: String) = "${name.ifBlank { "Your server" }} does not listen."
+}
+
+/** Who listens now, or null while nobody does. */
+@Composable
+internal fun hearer(s: Settings, lists: Map<String, SavedList>): Who? {
+    val ear by PhoneEar.state.collectAsStateWithLifecycle()
+    val system by SystemEar.availableFlow.collectAsStateWithLifecycle()
+    return WhoHears.now(s, lists, phone = ear.at == EarState.At.Ready, fits = ear.at != EarState.At.Unfit, system = system, down = false).firstOrNull()
 }
 
 /** Who writes down what is said, for Voice in Settings. */
@@ -142,9 +150,10 @@ internal fun WhoListens(app: AppVm, s: Settings) {
     val ready = ear.at == EarState.At.Ready
     val own = if (fits) ready else system
     val server = Jobs.use(s, ModelJob.Stt, lists) != null
-    val by = WhoHears.now(s, lists, phone = ready, fits = fits, system = system, down = false).firstOrNull()
+    val by = hearer(s, lists)
     Section("Who listens", Modifier.padding(top = 12.dp, bottom = 2.dp))
     val name = s.of(ModelJob.Stt).name
+    val deaf = VoiceWords.deaf(s, lists)
     val label = if (fits) "This phone" else SystemEar.NAME
     val phoneWho = if (fits) Who.Phone else Who.System
     if (server && own) Column(Modifier.selectableGroup()) {
@@ -155,8 +164,8 @@ internal fun WhoListens(app: AppVm, s: Settings) {
         Text(if (own) label else "Your server", style = T.body, color = C.text)
         Text(
             when {
-                own && fits -> "Your voice stays here. ${WhoListensWords.silent(name)}"
-                own -> "${SystemEar.GOES} ${WhoListensWords.silent(name)}"
+                own && fits -> "Your voice stays here. $deaf".trim()
+                own -> "${SystemEar.GOES} $deaf".trim()
                 else -> WhoListensWords.goes(name)
             },
             style = T.small, color = C.text2,
@@ -165,9 +174,9 @@ internal fun WhoListens(app: AppVm, s: Settings) {
     if (fits && ready) Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("${megabytes(EarModel.bytes)} on this phone.", style = T.small, color = C.text2, modifier = Modifier.weight(1f))
         OutlineButton("Delete", spoken = "Delete the download for listening") { app.prefs.update { it.copy(phoneHears = false) }; PhoneEar.delete() }
-    } else if (fits) { if (server) Spacer(Modifier.height(8.dp)); EarOffer(if (server) "" else WhoListensWords.silent(name), "", null) }
+    } else if (fits) { if (server) Spacer(Modifier.height(8.dp)); EarOffer(if (server) "" else deaf, "", null) }
     else if (!system) {
         if (server) Text(ear.note, style = T.small, color = C.text2)
-        else EarOffer(WhoListensWords.silent(name), "", null)
+        else EarOffer(deaf, "", null)
     }
 }

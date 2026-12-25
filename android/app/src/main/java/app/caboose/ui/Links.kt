@@ -152,12 +152,12 @@ class ServerWatch(private val scope: CoroutineScope, private val prefs: Prefs, p
         val stored = Catalog.lists.value[id] ?: return
         val url = stored.url
         val sv = prefs.value.server(id)?.takeIf { it.url == url } ?: return
-        RealtimeProbe.start(scope, sv, stored) { ids, source ->
+        RealtimeProbe.start(scope, sv, stored) { found, source ->
             val now = prefs.value.server(id) ?: return@start
             if (!now.sameLogin(sv)) return@start
             val cur = Catalog.lists.value[id] ?: return@start
             if (cur.url != url || RealtimeProbe.sourceOf(cur) != source) return@start
-            Catalog.put(id, cur.marking(ids.toSet()), keep = true)
+            Catalog.put(id, cur.marking(found), keep = true)
         }
     }
 

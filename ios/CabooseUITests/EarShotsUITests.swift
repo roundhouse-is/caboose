@@ -24,7 +24,7 @@ final class EarShotsUITests: ScreenTest {
             openSettings(); tap("Voice")
             seen("Who listens")
             lightAndDark { shot("ios-voice-\($0)-\(size)") }
-            reveal(element(containing: "has no voice."))
+            reveal(element(containing: "has no voice for that."))
             lightAndDark { shot("ios-voice-\($0)-\(size)-end") }
         }
     }
