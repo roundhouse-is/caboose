@@ -4,6 +4,7 @@ import app.caboose.agent.AnswerTag
 import app.caboose.agent.ChartData
 import app.caboose.agent.Tiles
 import app.caboose.agent.UiShow
+import app.caboose.cards.CardsAside
 import app.caboose.data.Message
 import app.caboose.documents.DocCard
 import app.caboose.ui.Block
@@ -19,11 +20,11 @@ import app.caboose.ui.splitDocs
  */
 internal data class Said(val you: Boolean, val text: String, val quote: String = "", val model: String = "", val added: Boolean = false, val note: String = "", val pictures: List<String> = emptyList(), val markdown: Boolean = !you)
 
-/** What an answer or a chat looks like outside the app: plain words, or Markdown. Tool steps, cards, notes to memory, faults and the content of attachments stay out. */
+/** What an answer or a chat looks like outside the app: plain words, or Markdown. The rows of a card that the app drew go along as lines. Tool steps, other cards, notes to memory, faults and the content of attachments stay out. */
 internal object ChatText {
     private fun count(n: Int, what: String) = if (n == 1) "1 $what" else "$n ${what}s"
 
-    fun of(messages: List<Message>): List<Said> = buildList {
+    fun of(messages: List<Message>, look: CardsAside.Look = CardsAside.Look()): List<Said> = buildList {
         var photos = 0
         messages.forEachIndexed { i, m -> when {
             // A message with several photos is one row for each, and the last one carries the words.
@@ -40,7 +41,7 @@ internal object ChatText {
                 val files = if (m.tiles != null) Tiles.paths(m.tiles) else listOfNotNull(m.mediaPath?.takeIf { it.startsWith("/") })
                 if (files.isNotEmpty()) add(Said(false, "", model = m.model.orEmpty(), note = (if (files.size == 1) "Picture: " else "${files.size} pictures: ") + m.content.trim(), pictures = files))
             }
-            m.role == "assistant" && m.kind == "text" && m.content.isNotBlank() -> add(answer(m))
+            m.role == "assistant" && m.kind == "text" && m.content.isNotBlank() -> add(answer(m, look))
             // Its text is not in the chat, so only the name goes along.
             m.kind == DocCard.KIND -> DocCard.of(m)?.let { c ->
                 val note = "Document: " + c.name
@@ -54,7 +55,11 @@ internal object ChatText {
         } }
     }
 
-    fun answer(m: Message) = Said(false, m.content.trim(), model = m.model?.ifBlank { null } ?: AnswerTag.model(m.mediaPath).orEmpty(), added = AnswerTag.added(m.mediaPath) != null)
+    /** [m] with the rows of its cards under it. [md] is false where nothing reads Markdown. */
+    fun words(m: Message, look: CardsAside.Look, md: Boolean = true): String =
+        listOf(if (md) m.content.trim() else plain(m.content.trim()), CardsAside.lines(m, look).let { if (md) CardsAside.markdown(it) else it }).filter { it.isNotBlank() }.joinToString("\n\n")
+
+    fun answer(m: Message, look: CardsAside.Look = CardsAside.Look()) = Said(false, words(m, look), model = m.model?.ifBlank { null } ?: AnswerTag.model(m.mediaPath).orEmpty(), added = AnswerTag.added(m.mediaPath) != null)
 
     /** Who said it, for a heading. */
     fun who(s: Said): String = if (s.you) "You" else (if (s.added) "Another answer" else "Caboose") + if (s.model.isBlank()) "" else " (${s.model})"

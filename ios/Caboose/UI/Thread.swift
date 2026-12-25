@@ -440,7 +440,9 @@ struct EntryView: View {
     /// What was taken back stands below the words, which were written before and still say that it is there.
     private func receipts(gone: Bool) -> some View {
         let f = chat.temporary ? nil : chat.activeOpenFolder
-        return ForEach(entry.steps.filter { $0.receipted && ($0.events?.isEmpty == true) == gone }) { s in
+        // A reminder whose card is drawn has its state there.
+        let drawn = Set(CardsAside.placed(entry.steps, entry.text).compactMap { Int($0.id) }.map { entry.steps[$0] }.filter { $0.card?.kind == FactCard.reminder }.map(\.id))
+        return ForEach(entry.steps.filter { $0.receipted && !drawn.contains($0.id) && ($0.events?.isEmpty == true) == gone }) { s in
             ReceiptView(step: s, undo: { await chat.takeBack($0, entry) }, change: { await chat.takeBackChange($0, entry) }, folder: f, addToFolder: { chat.addCalendarReceiptToFolder($0, to: $1) }).padding(.bottom, 4)
         }
     }
@@ -449,7 +451,7 @@ struct EntryView: View {
             if !entry.steps.isEmpty, !WeatherTool.alone(entry.steps) { TrackView(steps: entry.steps, track: chat.tracks ? { chat.keepTrack(of: $0) } : nil, folders: chat.temporary ? [] : chat.app.store.folders, add: { chat.add($0, to: $1) }, temporary: chat.temporary, privateBrowser: chat.app.settings.privateBrowser) }
             receipts(gone: false)
             if !entry.text.isEmpty { let shown = IdWords.plain(entry.text, IdWords.names(entry.text, entry.steps, chat.app.store.folders)); WithAnswerPlaces(answer: shown, steps: entry.steps) { MarkdownView(text: CalendarText.shown(shown), charts: true) } }
-            if let w = WeatherTool.card(entry.steps) { WeatherCardView(card: w, steps: entry.steps).padding(.vertical, 4) }
+            AnswerCards(steps: entry.steps, said: entry.text, chat: chat) { chat.change(card: $1, at: $0, of: entry) }
             ForEach(SetUpLinkTool.offers(entry.steps)) { s in if let o = s.setUp { SetUpCardView(step: s, offer: o, chat: chat, entry: entry).padding(.vertical, 4) } }
             SearchSourceLine(steps: entry.steps, temporary: chat.temporary, privateBrowser: chat.app.settings.privateBrowser)
             ReadCards(steps: entry.steps, temporary: chat.temporary, privateBrowser: chat.app.settings.privateBrowser, hasAnswer: !entry.text.isBlank, finished: true)
@@ -460,7 +462,7 @@ struct EntryView: View {
             if !entry.foot.isEmpty, !entry.text.isEmpty || entry.cost != nil { Text(entry.foot).voice(.small, Ink.faint) }
             if !entry.text.isEmpty {
                 HStack(spacing: 0) {
-                    CopyButton(text: PastChats.plain(entry.text))
+                    CopyButton(text: { CardsAside.with(PastChats.plain(entry.text), CardsAside.lines(entry.steps, entry.text, locked: chat.app.lock.isShut)) })
                     if chat.app.caps.aloud { icon(aloud.reading == entry.id ? "Stop reading" : "Read aloud", aloud.reading == entry.id ? "stop.fill" : "speaker.wave.2") { aloud.toggle(entry, chat) }.disabled(mute) }
                     if newest, !chat.busy { icon("Regenerate", "arrow.clockwise") { chat.regenerate() } }
                     if !chat.temporary { PinButton(entry: entry, chat: chat) }
@@ -626,11 +628,11 @@ struct EntryView: View {
 private struct CopyButton: View {
     /// How long the button says that it was copied.
     private static let told = Duration.seconds(1.5)
-    let text: String
+    let text: () -> String
     @State private var done = false
     var body: some View {
         Button(done ? "Copied" : "Copy", systemImage: done ? "checkmark" : "doc.on.doc") {
-            UIPasteboard.general.string = text
+            UIPasteboard.general.string = text()
             done = true
             Task { try? await Task.sleep(for: Self.told); done = false }
         }

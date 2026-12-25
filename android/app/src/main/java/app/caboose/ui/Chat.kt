@@ -61,6 +61,8 @@ import app.caboose.calendar.CalendarText
 import app.caboose.agent.GateRule
 import app.caboose.calendar.CalendarAccess
 import app.caboose.calendar.CalendarAdd
+import app.caboose.cards.CardsAside
+import app.caboose.cards.FactCard
 import app.caboose.calendar.DayPicks
 import app.caboose.remind.Reminders
 import app.caboose.work.Notif
@@ -433,10 +435,10 @@ private fun AssistantRow(m: Message, last: Boolean, /** Nobody answered before i
                     val rowChat by vm.convId.collectAsStateWithLifecycle()
                     val rowTemp by vm.temporary.collectAsStateWithLifecycle()
                     val hasAnswer = m.content.isNotBlank()
-                    val weather = remember(steps) { weatherOf(steps) }
+                    val cards = remember(steps, m.content) { CardsAside.placed(steps, m.content) }
                     // The card names its source and opens the step, so the weather alone needs no step line.
                     if (!WeatherTool.alone(steps)) StepsView(steps, chat = rowChat, temporary = rowTemp)
-                    steps.filter { it.decision.isNotBlank() }.forEach { st -> Receipt(st, if (st.decision == "skipped" && st.status == "denied" && KeepRules.whole(st)) ({ vm.askAgain(m, st) }) else null, if (st.undo.isNotBlank()) ({ vm.undoChange(m, st) }) else null) }
+                    steps.filterIndexed { i, st -> st.decision.isNotBlank() && (st.card?.kind != FactCard.REMINDER || cards.none { it.id == "$i" }) }.forEach { st -> Receipt(st, if (st.decision == "skipped" && st.status == "denied" && KeepRules.whole(st)) ({ vm.askAgain(m, st) }) else null, if (st.undo.isNotBlank()) ({ vm.undoChange(m, st) }) else null) }
                     if (skills) SkillChat(steps, onSkills)
                     SetUpCard(steps, onSkills)
                     val names = rememberIdNames(m.content, steps)
@@ -449,7 +451,7 @@ private fun AssistantRow(m: Message, last: Boolean, /** Nobody answered before i
                         }
                         CompositionLocalProvider(LocalAnswerPlaces provides places) { AnswerText(shown, vm::sharing, search, vm::askAbout) }
                     }
-                    weather?.let { WeatherCardView(it, steps) }
+                    AnswerCards(steps, cards, say = { vm.notice.tryEmit(it) }, onAsk = vm::askAbout, onChange = { at, c -> vm.changeCard(m, at, c) })
                     SearchSourceLine(
                         steps,
                         chat = rowChat,
@@ -1144,9 +1146,10 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 val liveWeather = remember(lt.steps) { weatherOf(lt.steps) }
                                 if (liveWeather == null || !WeatherTool.alone(lt.steps)) StepsView(lt.steps, startOpen = true, live = true, chat = convId, temporary = temporary)
-                                lt.steps.filter { it.decision.isNotBlank() && it.status != "running" && it.status != "waiting" }.forEach { step -> Receipt(step, onUndo = if (step.undo.isNotBlank()) ({ vm.undoChange(null, step) }) else null) }
+                                val liveCards = remember(lt.steps) { CardsAside.placed(lt.steps, "") }
+                                lt.steps.filterIndexed { i, it -> it.decision.isNotBlank() && it.status != "running" && it.status != "waiting" && (it.card?.kind != FactCard.REMINDER || liveCards.none { c -> c.id == "$i" }) }.forEach { step -> Receipt(step, onUndo = if (step.undo.isNotBlank()) ({ vm.undoChange(null, step) }) else null) }
                                 remember(lt.text) { CalendarText.shown(CardText.soFar(lt.text)) }.let { if (it.isNotBlank()) Markdown(it) }
-                                liveWeather?.let { WeatherCardView(it, lt.steps, live = true) }
+                                AnswerCards(lt.steps, liveCards, live = true, say = { vm.notice.tryEmit(it) }, onAsk = vm::askAbout)
                                 val liveHasAnswer = lt.text.isNotBlank()
                                 // A page being read shows in the steps; it joins the source line with the answer.
                                 val liveReadUrls = remember(lt.steps, liveHasAnswer) { ReadPageCard.shownUrls(lt.steps, hasAnswer = liveHasAnswer, finished = false) }

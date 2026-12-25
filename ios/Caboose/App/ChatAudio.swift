@@ -45,7 +45,7 @@ extension ChatModel {
     /// **Keep as audio** in the menu of an answer.
     func keepAudio(_ answer: Entry) {
         let e = put(audio: AudioNote(title: ReadOut.title(ofAnswer: answer.text), source: ReadSource.answerWord, answer: answer.id))
-        Task { await remake(e) { _ = try await self.make(e, answer.text, server: false, plays: true) } }
+        Task { await remake(e) { _ = try await self.make(e, CardsAside.with(answer.text, CardsAside.aloud(answer.steps, answer.text, locked: self.app.lock.isShut)), server: false, plays: true) } }
     }
     /// **Make it again**: the words are read from the source again, because a page can have changed.
     func remakeAudio(_ e: Entry) {

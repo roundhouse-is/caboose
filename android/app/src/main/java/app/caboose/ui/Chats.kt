@@ -235,7 +235,7 @@ fun ChatsScreen(
     var q by rememberSaveable { mutableStateOf("") }
     val find = remember { FocusRequester() }
     var finding by remember { mutableStateOf(false) }
-    val texts = remember { SearchTexts(dao, documents, scope) { PrivatePapers.open(ctx, it) } }
+    val texts = remember { SearchTexts(dao, documents, scope, seen = { PrivatePapers.open(ctx, it) }, rows = { app.caboose.cards.CardsAside.words(it, app.caboose.cards.CardsAside.look(ctx)) }) }
     /** What is on the screen of the search. It stays until there is something for the next letter. */
     var said by remember { mutableStateOf<TextHits?>(null) }
     val asked = said?.query.orEmpty()

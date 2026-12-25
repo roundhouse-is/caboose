@@ -462,10 +462,10 @@ nonisolated func spoken(_ text: String) -> String { text.replacingOccurrences(of
         guard !same else { return }
         reading = e.id; fault = nil; steppedIn = nil
         chat.app.audio.pause()
-        let text = e.text, app = chat.app, voice = app.voice, speaker = speaker
+        let app = chat.app, text = CardsAside.with(e.text, CardsAside.aloud(e.steps, e.text, locked: app.lock.isShut)), voice = app.voice, speaker = speaker
         let question = chat.entries.prefix { $0.id != e.id }.last { $0.role == .user }?.text ?? ""
-        let language = PhoneVoices.language(of: Speakable.of(text), question: question, own: app.phone.own)
-        let title = app.playing(ReadOut.title(ofAnswer: text), chat.chat?.id, about: chat.about)
+        let language = PhoneVoices.language(of: Speakable.of(e.text), question: question, own: app.phone.own)
+        let title = app.playing(ReadOut.title(ofAnswer: e.text), chat.chat?.id, about: chat.about)
         token = Remote.shared.take(.init(play: { [weak self] in self?.speaker.hold(false) { self?.shown(title) }; self?.shown(title) }, pause: { [weak self] in self?.speaker.hold(true); self?.shown(title) },
                                          stop: { [weak self] in self?.stop() }, playing: { [weak self] in self?.speaker.held == false }))
         shown(title)

@@ -21,6 +21,7 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.onClick
@@ -30,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.caboose.agent.AnswerTag
+import app.caboose.cards.CardsAside
 import app.caboose.agent.Fault
 import app.caboose.agent.ImageChange
 import app.caboose.data.Message
@@ -53,7 +55,7 @@ fun iconsThatFit(width: Float, icons: Int): Int = ((width / 48).toInt() - 1).coe
 fun MessageActions(m: Message, vm: ChatVm, last: Boolean, canSpeak: Boolean, speaking: Boolean, skills: Boolean, canDraw: Boolean = false, another: List<MsgAction> = emptyList()) {
     val assistant = m.role == "assistant"
     val words = assistant && m.kind == "text"
-    val clip = LocalClipboardManager.current
+    val clip = LocalClipboardManager.current; val ctx = LocalContext.current
     val text = Quote.split(splitDocs(m.content).first).second
     val mem by vm.prefs.flow.collectAsStateWithLifecycle()
     // Pinning and saving a decision both write to memory, so a temporary chat does not offer them.
@@ -66,7 +68,7 @@ fun MessageActions(m: Message, vm: ChatVm, last: Boolean, canSpeak: Boolean, spe
     var wrote by remember { mutableStateOf<String?>(null) }
     if (text.isBlank()) return
     val all = buildList {
-        add(MsgAction("Copy", Ic.Copy) { clip.setText(AnnotatedString(app.caboose.agent.PastChats.plain(text))) })
+        add(MsgAction("Copy", Ic.Copy) { clip.setText(AnnotatedString(listOf(app.caboose.agent.PastChats.plain(text), CardsAside.lines(m, CardsAside.look(ctx))).filter { it.isNotEmpty() }.joinToString("\n\n"))) })
         if (words && canSpeak) add(MsgAction(if (speaking) "Stop reading" else "Read aloud", if (speaking) Ic.Stop else Ic.Speaker, speaking) { vm.speak(m) })
         if (words && canSpeak) add(MsgAction("Keep as audio", note = "Read it aloud and keep the sound in the chat") { vm.keepAsAudio(m) })
         // Regenerating an added answer would drop the first one, which stays by promise. A failed turn has Try again.

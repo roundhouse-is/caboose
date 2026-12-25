@@ -127,9 +127,9 @@ data class ChatHead(val id: String, val lastId: Long, val lastAt: Long)
 data class ChatAnswer(val conversationId: String, val answerId: Long, val content: String = "")
 
 /** One message that a search matched: its chat and its text. */
-data class MessageHit(val conversationId: String, val content: String)
+data class MessageHit(val conversationId: String, val content: String, /** The steps of an answer with cards, whose rows are found too. */ val cards: String? = null)
 /** One message to read for a search. */
-data class MessageText(val id: Long, val conversationId: String, val content: String)
+data class MessageText(val id: Long, val conversationId: String, val content: String, val cards: String? = null)
 
 @Dao
 interface ChatDao {
@@ -195,12 +195,12 @@ interface ChatDao {
     @Query("SELECT DISTINCT conversationId FROM messages WHERE content LIKE '%' || :q || '%' ESCAPE '\\'")
     suspend fun searchConversationIds(q: String): List<String>
     /** The newest message with the words of each chat that has one. [q] is what was typed and [plain] the same folded, both already escaped with [likeEscape]. */
-    @Query("SELECT conversationId, content FROM messages WHERE id IN (SELECT MAX(id) FROM messages WHERE content LIKE '%' || :q || '%' ESCAPE '\\' OR (:plain <> :q AND content LIKE '%' || :plain || '%' ESCAPE '\\') GROUP BY conversationId)")
+    @Query("SELECT conversationId, content, NULL AS cards FROM messages WHERE id IN (SELECT MAX(id) FROM messages WHERE content LIKE '%' || :q || '%' ESCAPE '\\' OR (:plain <> :q AND content LIKE '%' || :plain || '%' ESCAPE '\\') GROUP BY conversationId)")
     suspend fun searchMessageHits(q: String, plain: String): List<MessageHit>
     /** The next messages before [before], newest first. */
-    @Query("SELECT id, conversationId, content FROM messages WHERE id < :before ORDER BY id DESC LIMIT 50")
+    @Query("SELECT id, conversationId, content, CASE WHEN toolJson LIKE '%\"card\":{%' THEN toolJson END AS cards FROM messages WHERE id < :before ORDER BY id DESC LIMIT 50")
     suspend fun messageTexts(before: Long): List<MessageText>
-    @Query("SELECT conversationId, content FROM messages WHERE id IN (:ids)") suspend fun messageHits(ids: List<Long>): List<MessageHit>
+    @Query("SELECT conversationId, content, CASE WHEN toolJson LIKE '%\"card\":{%' THEN toolJson END AS cards FROM messages WHERE id IN (:ids)") suspend fun messageHits(ids: List<Long>): List<MessageHit>
     @Query("SELECT id, title, summaryUpTo FROM conversations ORDER BY updatedAt DESC") suspend fun pastChats(): List<app.caboose.agent.PastChat>
     /** What was said in one chat from [from] up to [to]. A message can hold a whole file, and its start is enough. */
     @Query("""SELECT id, role, SUBSTR(content, 1, 20000) AS content, createdAt, IFNULL(toolJson LIKE '%"name":"chats.search"%', 0) AS again FROM messages WHERE conversationId = :id AND createdAt >= :from AND createdAt < :to AND ((kind = 'text' AND role IN ('user', 'assistant')) OR (kind = 'image' AND role = 'user')) ORDER BY id""")

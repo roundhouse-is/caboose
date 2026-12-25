@@ -21,6 +21,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.caboose.cards.CardsAside
 import app.caboose.data.Message
 import app.caboose.ui.*
 import kotlinx.coroutines.CancellationException
@@ -44,6 +45,7 @@ internal fun ShareSheet(m: Message, vm: ChatVm, onClose: () -> Unit) {
     val title by vm.title.collectAsStateWithLifecycle()
     val temporary by vm.temporary.collectAsStateWithLifecycle()
     var what by remember { mutableStateOf(ONE) }
+    val look = remember { CardsAside.look(ctx) }
     var busy by remember { mutableStateOf("") }
     var kept by remember { mutableStateOf<Kept?>(null) }
     var fault by remember { mutableStateOf("") }
@@ -62,8 +64,8 @@ internal fun ShareSheet(m: Message, vm: ChatVm, onClose: () -> Unit) {
     fun file(mime: String) {
         val whole = what == ALL; val dir = vm.sharing()
         val write: (() -> Unit) -> (OutputStream) -> Unit = { alive -> { out ->
-            if (mime == ShareFiles.PDF) ChatPdf(alive).write(if (whole) title else "", if (whole) ChatText.of(messages) else listOf(ChatText.answer(m)), out)
-            else out.write((if (whole) ChatText.markdown(title, ChatText.of(messages)) else m.content.trim() + "\n").toByteArray())
+            if (mime == ShareFiles.PDF) ChatPdf(alive).write(if (whole) title else "", if (whole) ChatText.of(messages, look) else listOf(ChatText.answer(m, look)), out)
+            else out.write((if (whole) ChatText.markdown(title, ChatText.of(messages, look)) else ChatText.words(m, look) + "\n").toByteArray())
         } }
         work(if (mime == ShareFiles.PDF) "Making the PDF" else "Making the file", if (temporary) "Could not make the file." else "Could not save it. Is there room left on this phone?") { alive ->
             val name = ChatText.fileName(title, m.content.takeIf { !whole })
@@ -72,7 +74,7 @@ internal fun ShareSheet(m: Message, vm: ChatVm, onClose: () -> Unit) {
         }
     }
     fun words() = work("Getting it ready", "Could not share it.") {
-        val t = if (what == ALL) ChatText.plain(title, ChatText.of(messages)) else ChatText.plain(m.content)
+        val t = if (what == ALL) ChatText.plain(title, ChatText.of(messages, look)) else ChatText.words(m, look, md = false)
         val i = if (t.length <= ShareFiles.WORDS) ShareFiles.words(t, title)
             else ShareFiles.send(ctx, ShareFiles.pass(ctx, ShareFiles.folder(ctx, vm.sharing()), ChatText.fileName(title), "text/plain") { it.write(t.toByteArray()) })
         withContext(Dispatchers.Main) { go(i, true, ShareFiles.NO_APP) }

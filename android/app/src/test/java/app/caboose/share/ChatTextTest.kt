@@ -97,4 +97,22 @@ class ChatTextTest {
         ShareFiles.sweep(tmp.root, 5_000_100)
         assertFalse(old.exists()); assertTrue(new.exists())
     }
+
+    /** Red while the card was lost on its way out: the answer says "Take the umbrella" and nothing of the weather. */
+    @Test fun theRowsOfACardGoAlong() {
+        val zone = java.time.ZoneId.of("Europe/Zurich"); val at = java.time.LocalDateTime.of(2026, 12, 25, 10, 0).atZone(zone).toInstant()
+        val look = app.caboose.cards.CardsAside.Look(locked = true, now = at, zone = zone)
+        val card = app.caboose.cards.FactCard(app.caboose.cards.FactCard.DAY, at = at.toEpochMilli(), first = "2026-12-29", last = "2026-12-29", rows = listOf(
+            app.caboose.cards.FactRow("Dentist *Marlow*", start = "2026-12-29T09:00", end = "2026-12-29T10:30"), app.caboose.cards.FactRow("Blood test", start = "2026-12-29T15:00", health = true)))
+        val sky = app.caboose.weather.WeatherCard(app.caboose.weather.Place("Tarn Island"), "Europe/Zurich", at.toEpochMilli(), app.caboose.weather.Units.entries.first(),
+            app.caboose.weather.WeatherCard.Now(7.0, sky = "rain", wind = 3.0), app.caboose.weather.WeatherCard.Day("2026-12-25", 9.0, 4.0, "rain", 80, wind = 3.0), emptyList(), emptyList())
+        val steps = app.caboose.data.SavedSteps.encode(listOf(app.caboose.agent.ToolStep("1", "weather", status = "done", weather = sky), app.caboose.agent.ToolStep("1", "calendar.read", status = "done", card = card)))
+        val m = m("assistant", "Take the **umbrella**.", steps = steps)
+        val text = ChatText.of(listOf(m), look).single().text
+        assertTrue(text, text.startsWith("Take the **umbrella**.\n\n- Weather · Tarn Island"))
+        assertTrue(text, "- 09:00 to 10:30: Dentist Marlow" in text && "- 15:00: An appointment" in text && "Blood" !in text)
+        val plain = ChatText.words(m, look, md = false)
+        assertTrue(plain, plain.startsWith("Take the umbrella.\n\nWeather") && "Tue 29 Dec 2026, 2 entries\n- 09:00 to 10:30: Dentist *Marlow*" in plain)
+        assertTrue("Blood test" in ChatText.words(m, look.copy(locked = false), md = false))
+    }
 }

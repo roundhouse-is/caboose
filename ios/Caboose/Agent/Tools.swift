@@ -41,6 +41,8 @@ nonisolated struct Step: Codable, Identifiable, Equatable {
     var finds: [FoundLinks.Found]?
     /// The forecast of a `weather` call, for its card.
     var weather: WeatherCard?
+    /// What the call found or made, for the card that the app draws under the answer.
+    var card: FactCard?
     /// What a `set_up_from_link` call offers, for its card.
     var setUp: SetUpOffer?
     /// What the model wrote just before this call. It is the model at work, not the answer, so the step list shows it and the answer does not.
@@ -174,6 +176,10 @@ struct ToolContext {
     var weatherPage: @MainActor (String) async throws -> String = { try await WebPages.read($0, search: "weather forecast today", parts: "", room: 4_000) }
     /// Records the card of the weather step that runs.
     var onWeather: @MainActor (WeatherCard) -> Void = { _ in }
+    /// Records the card under the answer of the step that runs.
+    var onCard: @MainActor (FactCard) -> Void = { _ in }
+    /// The answer is spoken, so its words are all there is and the model names the rows.
+    var voice = false
     /// What `set_up_from_link` reaches.
     var setUpLink = SetUpLinkTool.Reach()
     /// Records the offer of the set up step that runs.

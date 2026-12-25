@@ -51,6 +51,8 @@ data class ToolStep(
     val finds: List<FoundLinks.Found> = emptyList(),
     /** The numbers of a forecast, for the weather card. */
     val weather: app.caboose.weather.WeatherCard? = null,
+    /** What was found or made, for the card under the answer, see [app.caboose.cards.FactCards]. */
+    val card: app.caboose.cards.FactCard? = null,
     /** What a page offers to set up, for its card. */
     val setup: app.caboose.skills.SetupOffer? = null,
     /** What the model wrote just before this call. It is the model at work, not the answer, so the step list shows it and the answer does not. */
@@ -90,6 +92,15 @@ class ToolEnv(
     /** The steps of this turn that ran before this call, and what the model was shown for them. */
     val before: List<ToolStep> = emptyList(), val beforeCalls: List<KeptCall> = emptyList(),
 ) {
+    /**
+     * Puts [card] under the answer. It gives what the end of the result says about it: nothing for a spoken answer, whose words are all
+     * there is, and nothing in a part of a job or a run that nobody waits for, which draw no card.
+     */
+    suspend fun draw(card: app.caboose.cards.FactCard?): String {
+        if (card == null || !attended || lane != null) return ""
+        step { it.copy(card = card) }
+        return if (voice || !card.lookup) "" else StepText.forModel(app.caboose.cards.FactCards.NOTE)
+    }
     /** Set by an `app_change` that can be undone, for the step that it became. */
     var undo: String = ""
     /** Puts one short line on the running step. */

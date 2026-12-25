@@ -22,12 +22,16 @@ data class TextHits(val query: String, val lines: Map<String, String>, val paper
  * The texts of the one search. The texts are read once and kept folded while the search is open. Until that is done the database finds what was typed as it is written.
  * [seen] gives a message without what a search may not find it by, such as the words of a private file.
  */
-class SearchTexts(private val dao: ChatDao, private val docs: DocumentDao, private val scope: CoroutineScope, private val seen: (String) -> String = { it }) {
+class SearchTexts(private val dao: ChatDao, private val docs: DocumentDao, private val scope: CoroutineScope,
+    /** What the cards of an answer say, from its steps. */
+    private val rows: (String) -> String = { "" }, private val seen: (String) -> String = { it }) {
     private class Text(val id: Long, val chat: String, val words: String)
     private class Texts(val messages: List<Text>, val papers: List<Text>)
     private var kept: Deferred<Texts>? = null
     /** What is typed goes ahead of the reading, which holds this for a few messages at a time. */
     private val turn = Mutex()
+
+    private fun all(content: String, cards: String?): String = seen(content) + cards?.let { rows(it).let { r -> if (r.isEmpty()) "" else "\n" + r } }.orEmpty()
 
     /** Begins to read. It goes on while more is typed. */
     fun open() { texts() }
@@ -44,7 +48,7 @@ class SearchTexts(private val dao: ChatDao, private val docs: DocumentDao, priva
     private suspend fun read(): Texts {
         val messages = mutableListOf<Text>(); var before = Long.MAX_VALUE
         while (true) {
-            val some = turn.withLock { dao.messageTexts(before).also { l -> messages += sift(l) { Text(it.id, it.conversationId, Folded.words(seen(it.content))) } } }
+            val some = turn.withLock { dao.messageTexts(before).also { l -> messages += sift(l) { Text(it.id, it.conversationId, Folded.words(all(it.content, it.cards))) } } }
             before = some.lastOrNull()?.id ?: break
         }
         return Texts(messages, sift(docs.allOnce()) { d -> (d.name + "\n" + d.about + "\n" + shown(d.id, d.kind)).let { Text(d.id, d.conversationId, Folded.words(it)) } })
@@ -58,7 +62,7 @@ class SearchTexts(private val dao: ChatDao, private val docs: DocumentDao, priva
     }
 
     /** [hits] as the screen may show them, without those that had [w] only in what is not [seen]. */
-    private suspend fun shown(hits: List<MessageHit>, w: String) = sift(hits) { h -> val t = seen(h.content); if (t == h.content) h else h.copy(content = t).takeIf { w in Folded.words(t) } }
+    private suspend fun shown(hits: List<MessageHit>, w: String) = sift(hits) { h -> val t = all(h.content, h.cards); if (t == h.content) h else h.copy(content = t).takeIf { w in Folded.words(t) } }
     private suspend fun typed(q: String, w: String, papers: List<DocItem>) =
         TextHits(q, matchingLines(shown(dao.searchMessageHits(likeEscape(q), likeEscape(w)), w), q), listOf(q, w).distinct().flatMap { docs.find(it, papers) }.distinctBy { it.id })
 

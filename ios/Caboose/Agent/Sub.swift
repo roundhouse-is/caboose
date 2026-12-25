@@ -681,6 +681,7 @@ struct DelegateSetup {
             pc.setUndo = { _ in }
             pc.alarm = { _ in }
             pc.events = { _ in }
+            pc.onCard = { _ in }
             return try await SubAgent.run(backend: setup.backend, model: setup.model, intent: setup.intent, task: tasks[i] + day, tools: tools, b: b,
                                           session: "sub-\(lane.key)", tally: Tally(b.tokens), lane: lane, pause: setup.pause) { d, x in try await mine.of(d.name, x) { try await d.run(x, pc) } }
         }

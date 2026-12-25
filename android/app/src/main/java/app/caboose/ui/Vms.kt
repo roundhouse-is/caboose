@@ -1,5 +1,7 @@
 package app.caboose.ui
 
+import app.caboose.cards.CardsAside
+import app.caboose.cards.FactCard
 import app.caboose.folders.FolderPapers
 
 import android.app.Application
@@ -1215,6 +1217,15 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
         }
     }
 
+    /** The person changed the card of step [at] under [m]. The next message tells the model, see [app.caboose.remind.ReminderChange.tail]: what it read before stays as it was. */
+    fun changeCard(m: Message, at: Int, card: FactCard) {
+        val s = here()
+        viewModelScope.launch(Dispatchers.IO) {
+            val now = s.dao.messagesOnce(m.conversationId).firstOrNull { it.id == m.id } ?: return@launch
+            s.dao.update(now.copy(toolJson = SavedSteps.encode(CardsAside.steps(now.toolJson).mapIndexed { i, x -> if (i == at) x.copy(card = card) else x })))
+        }
+    }
+
     /** Asks again for a call the user skipped, then updates the receipt in place. */
     fun askAgain(m: Message, step: ToolStep) {
         oneStep(m.conversationId, step) { s, ended ->
@@ -1457,7 +1468,7 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
             val env = ToolEnv(ctx, s.db, prefs, {}, chat = chat, temporary = s.temp, tempDir = clips?.dir)
             try {
                 if (WhoSpeaks.now(prefs.value).isEmpty()) { notice.tryEmit("Neither your server nor this phone has a voice."); return@launch }
-                val w = if (answer != null) ReadOut.words(answer) else ReadOut.words(ReadOut.of(m!!)!!, env)
+                val w = if (answer != null) ReadOut.words(answer).let { x -> CardsAside.aloud(answer, CardsAside.look(ctx)).let { r -> if (r.isEmpty()) x else ReadOut.Words(x.title, x.text + "\n\n" + r, x.source) } } else ReadOut.words(ReadOut.of(m!!)!!, env)
                 val f = ReadOut.file(env)
                 m?.mediaPath?.takeIf { it.startsWith("/") }?.let { Listen.end(ctx, it); File(it).delete(); AudioStore.making(it).delete() }
                 val row = m?.copy(mediaPath = f.path, content = w.title, made = ReadOut.note(w.source, w.cardLine)) ?: Message(conversationId = chat, role = "assistant", content = w.title, createdAt = System.currentTimeMillis(), kind = "audio", mediaPath = f.path, made = ReadOut.note(w.source, w.cardLine))
@@ -1671,7 +1682,8 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
                 val numbers = if (m.content.any { it.isDigit() }) language?.let { IcuNumbers.of(it) } else null
                 // It plays like a kept sound, so it goes on with the screen off and has controls on the lock screen. Its WAV is not kept.
                 val f = AudioStore.making(AudioStore.file(ctx, "aloud").path).also { aloud = it }
-                Listen.start(f, Speakable.of(m.content, numbers), maker, { ReadAloud.why(it, prefs.value.ttsVoice) })
+                val cards = CardsAside.aloud(m, CardsAside.look(ctx))
+                Listen.start(f, listOf(Speakable.of(m.content, numbers), cards).filter { it.isNotBlank() }.joinToString("\n\n"), maker, { ReadAloud.why(it, prefs.value.ttsVoice) })
                 Listen.play(ctx, f.path, ReadOut.title(m.content), m.conversationId.takeIf { temp == null }, speed = prefs.value.ttsSpeed)
                 Listen.firstSound(f.path, FIRST_SOUND_MS)?.let { notice.tryEmit(it) }
                 Listen.now.first { it?.path != f.path }

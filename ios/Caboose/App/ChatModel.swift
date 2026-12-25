@@ -173,6 +173,15 @@ import SwiftData
         return true
     }
 
+    /// The person changed the card of the step at `at` under `e`. The next message tells the model, see `FactCards.tail`.
+    func change(card: FactCard, at: Int, of e: Entry) {
+        var all = e.steps
+        guard all.indices.contains(at) else { return }
+        all[at].card = card
+        e.steps = all
+        try? store.context.save()
+    }
+
     /// Keeps the state of the parts now, before a screen opened from this chat changes them.
     func watchSettings(_ parts: [String]? = nil) {
         guard !temporary else { return }
@@ -768,6 +777,7 @@ import SwiftData
                     c.browserInUse = { [weak self] in self?.browserTask != nil }
                     c.reply = replyToken
                     c.scheduled = self.run != nil
+                    c.voice = spokenTurn
                     c.weatherBase = app.settings.weatherAddress
                     c.webSearch = tools.contains { $0.name == "web_search" }
                     c.notForMe = { [app] in NotSuggestedStore(context: app.store.context).all }
@@ -1350,7 +1360,7 @@ import SwiftData
         let d = Document(name: DocCall.title(of: e.text) ?? chat.title, about: DocCall.about(of: e.text), kind: .markdown)
         store.context.insert(d)
         d.chat = chat
-        d.add(String(e.text.prefix(DocWrite.most)), whole: true)
+        d.add(String(CardsAside.with(e.text, CardsAside.markdown(CardsAside.lines(e.steps, e.text, locked: app.lock.isShut))).prefix(DocWrite.most)), whole: true)
         add(Entry(order: 0, role: .system, kind: .document, text: DocCard(doc: d.id, name: d.name, about: d.about).kept))
         reading = .init(doc: d.id)
     }

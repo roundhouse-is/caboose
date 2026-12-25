@@ -5,6 +5,7 @@ import SwiftData
 nonisolated struct SearchTexts: Sendable {
     private struct Text { let chat: UUID, words: String, folded: [UInt8] }
     private let texts: [Text]
+    private static let card = Data("\"card\":{".utf8)
 
     /// Beside the screen, with a context of its own, because a history can be long.
     @concurrent static func read(_ container: ModelContainer) async -> SearchTexts { SearchTexts(ModelContext(container)) }
@@ -16,7 +17,10 @@ nonisolated struct SearchTexts: Sendable {
         texts = (Task.isCancelled ? [] : (try? context.fetch(all)) ?? []).compactMap { e in
             guard !Task.isCancelled, e.kind != .fault, let chat = e.chat?.id else { return nil }
             let words = [.card, .document, .research, .bill, .folder, .letter, .audio].contains(e.kind) ? e.words : e.text
-            return Text(chat: chat, words: words, folded: Self.fold(words))
+            // The rows of the cards under an answer, without those of a health folder: the search reads beside the screen and does not ask the lock.
+            let rows = e.role == .assistant && e.stepData?.range(of: Self.card) != nil ? CardsAside.words(e.steps, locked: true) : ""
+            let all = rows.isEmpty ? words : words + "\n" + rows
+            return Text(chat: chat, words: all, folded: Self.fold(all))
         }
     }
 

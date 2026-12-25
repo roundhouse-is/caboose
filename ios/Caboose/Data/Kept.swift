@@ -40,6 +40,12 @@ nonisolated enum Kept {
             }
             return s
         }
+        // The words of a day come from mails too, so they follow the same rule as the result.
+        if var c = s.card, blanked.contains(s.tool) {
+            c.title = blank(c.title)
+            c.rows = c.rows.map { var r = $0; r.text = blank(r.text); r.sub = blank(r.sub); return r }
+            s.card = c
+        }
         s.result = step(s.tool, s.result, s.state)
         if let c = s.readPage {
             var card = c

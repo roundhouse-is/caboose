@@ -204,8 +204,11 @@ object KeepRules {
 
     /** [all] of a step as it goes into the chat and into a backup. An error is kept in its first line, which is the app's own: what the screen showed can follow it. */
     fun saved(all: ToolStep): ToolStep {
-        val s = if (all.finds.all { mayStay(it.url) }) all else all.copy(finds = all.finds.filter { mayStay(it.url) })
-        val tool = tool(s.name); val line = lines[tool]; val args = args(tool, s.args)
+        val tool = tool(all.name)
+        // The words of a day come from mails too, so they follow the same rule as the result.
+        val s = (if (all.finds.all { mayStay(it.url) }) all else all.copy(finds = all.finds.filter { mayStay(it.url) }))
+            .let { x -> if (x.card == null || tool !in blanked) x else x.copy(card = x.card.copy(title = blank(x.card.title), rows = x.card.rows.map { r -> r.copy(text = blank(r.text), sub = blank(r.sub)) })) }
+        val line = lines[tool]; val args = args(tool, s.args)
         val cleanRead = s.readPage?.let { rp -> rp.copy(title = keys(rp.title), excerpt = keys(rp.excerpt), reason = keys(rp.reason)) }
         if (s.parts.isNotEmpty()) return s.copy(args = args, result = "", keep = null, readPage = cleanRead, parts = s.parts.map { it.copy(name = blank(it.name), said = blank(it.said).take(400)) })
         if (s.result.isBlank()) return s.copy(args = args, keep = null, readPage = cleanRead)

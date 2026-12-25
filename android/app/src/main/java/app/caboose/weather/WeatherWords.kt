@@ -89,6 +89,11 @@ object WeatherWords {
         )
     }
 
+    /** What the card shows before it is opened, as plain lines, for a copy and a share. */
+    fun lines(c: WeatherCard, seen: Instant, hour24: Boolean = true): List<String> = card(c, seen, hour24).let { l ->
+        listOf(l.head + ". " + l.asOf, listOf(l.temp, l.sky, l.feels).filter { it.isNotEmpty() }.joinToString(", "), "Today: " + l.today.replace(" · ", ", "), "${l.rainLabel}: ${l.rain}", "Wind: ${l.wind}", l.credit)
+    }
+
     /** The card for a screen reader, in one sentence. */
     fun spoken(c: WeatherCard, seen: Instant, hour24: Boolean = true): String {
         val hm = if (hour24) hm else hm12; val saidOld = if (hour24) saidOld else saidOld12

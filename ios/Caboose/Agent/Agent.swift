@@ -429,8 +429,8 @@ struct Agent {
         let written = await LinkFields.plain(tool.name, args.json, known), plain = written != args.json
         if plain, let a = Arguments(json: written) { args = a; step.arguments = written.encoded }
         var alarm: UUID?
-        var events: [String]?, undo: String?, foundTrace: SearchTrace?, foundProblem: SearchProblem?, readNote: String?, readPage: ReadPageCard?, weather: WeatherCard?, setUp: SetUpOffer?, finds: [FoundLinks.Found]?, context = context { alarm = $0 }
-        context.events = { events = $0 }; context.call = c.id; context.setUndo = { undo = $0 }; context.onRead = { readNote = $0 }; context.onReadPage = { readPage = $0 }; context.onWeather = { weather = $0 }; context.onSetUp = { setUp = $0 }; context.onFinds = { finds = $0 }
+        var events: [String]?, undo: String?, foundTrace: SearchTrace?, foundProblem: SearchProblem?, readNote: String?, readPage: ReadPageCard?, weather: WeatherCard?, card: FactCard?, setUp: SetUpOffer?, finds: [FoundLinks.Found]?, context = context { alarm = $0 }
+        context.events = { events = $0 }; context.call = c.id; context.setUndo = { undo = $0 }; context.onRead = { readNote = $0 }; context.onReadPage = { readPage = $0 }; context.onWeather = { weather = $0 }; context.onCard = { card = $0 }; context.onSetUp = { setUp = $0 }; context.onFinds = { finds = $0 }
         context.acted = { step.acted = true }; context.found = known
         context.onSearch = { trace, problem in foundTrace = trace; foundProblem = problem }
         context.progress = { line in step.result = String(line.prefix(400)); show(step) }
@@ -484,7 +484,10 @@ struct Agent {
             try Task.checkCancellation()
             step.seconds = Date.now.timeIntervalSince(start); step.alarm = alarm; step.events = events; step.undo = undo
             step.sources = foundTrace?.sources; step.searchNote = foundTrace?.note; step.leftOut = foundTrace.flatMap { $0.leftOut.isEmpty ? nil : $0.leftOut }; step.searchProblem = foundProblem; step.readNote = readNote; step.readPage = readPage; step.weather = weather; step.setUp = setUp; step.finds = finds
+            if context.attended, !context.scheduled { step.card = card }
             end(.done, result)
+            // Only for the model, so the step does not show it. A spoken answer is all there is, and names the rows itself.
+            if step.card?.lookup == true, !context.voice { result += "\n" + FactCards.note }
             if tool.name == "memory_save", result.hasPrefix(AboutMe.kept) { emit(.remembered(args.text("text").trimmingCharacters(in: .whitespacesAndNewlines))) }
             return result
         } catch {
