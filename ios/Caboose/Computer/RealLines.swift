@@ -260,7 +260,7 @@ nonisolated final class RealLines: ComputerMeeting {
                 }
             }
         }
-        func question(_ contract: Int, _ id: ComputerId, _ body: String?, from: Int, take: @escaping @MainActor (Data) async throws -> Void) async throws -> Bool? {
+        func question(_ contract: Int, _ id: ComputerId, _ body: String?, from: Int, for use: AskFor, take: @escaping @MainActor (Data) async throws -> Void) async throws -> Bool? {
             guard let path = ContractRules.answerPath(id) else { return nil }
             // The answer begins when the AI does, which may take minutes. The line has signs of life of its own.
             let bound = ComputerBound.answer * ComputerBound.reads
@@ -272,7 +272,7 @@ nonisolated final class RealLines: ComputerMeeting {
             return try await patiently {
                 try await greet()
                 guard let body else { return try await ask("GET", "/caboose/\(contract)/\(path)?from=\(from)", bound: bound, take: reads) }
-                return try await ask("POST", "/v1/chat/completions", [Header(name: "content-type", value: "application/json"), Header(name: "caboose-request", value: id), Header(name: "caboose-keep", value: "1")], Data(body.utf8), bound: bound, take: reads)
+                return try await ask("POST", "/v1/chat/completions", [Header(name: "content-type", value: "application/json"), Header(name: "caboose-request", value: id), Header(name: "caboose-for", value: use.rawValue)] + (use.kept ? [Header(name: "caboose-keep", value: "1")] : []), Data(body.utf8), bound: bound, take: reads)
             }
         }
         func have(_ contract: Int, _ parcel: ComputerId) async throws {
@@ -325,7 +325,7 @@ nonisolated final class RealLines: ComputerMeeting {
         func state(_ contract: Int) async throws -> ComputerState? { try await link.state(contract) }
         func call(_ contract: Int, _ call: ComputerCall, id: String) async throws -> ComputerCallResult? { try await link.call(contract, call, id: id) }
         func parcel(_ contract: Int, _ parcel: ComputerId, from: Int64, take: @escaping @MainActor (Data) async throws -> Void) async throws -> Bool? { try await link.parcel(contract, parcel, from: from, take: take) }
-        func question(_ contract: Int, _ id: ComputerId, _ body: String?, from: Int, take: @escaping @MainActor (Data) async throws -> Void) async throws -> Bool? { try await link.question(contract, id, body, from: from, take: take) }
+        func question(_ contract: Int, _ id: ComputerId, _ body: String?, from: Int, for use: AskFor, take: @escaping @MainActor (Data) async throws -> Void) async throws -> Bool? { try await link.question(contract, id, body, from: from, for: use, take: take) }
         func have(_ contract: Int, _ parcel: ComputerId) async throws { try await link.have(contract, parcel) }
         func live(_ contract: Int, after: Int, heard: @escaping @MainActor (ComputerLive) async throws -> Void) async throws { try await link.live(contract, after: after, heard: heard) }
         func close() { link.close() }

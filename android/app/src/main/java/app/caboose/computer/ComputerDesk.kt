@@ -254,13 +254,13 @@ class ComputerDesk(
 
     /**
      * Asks this computer. [question] is the body for a usual AI server, without the model. The same [request] again is the same question. It goes only
-     * to somebody whom the person has seen by name, and with [inBackground] it waits for that. [take] gets the answer as it comes, and nothing twice.
+     * to somebody whom the person has seen by name, and a [AskFor.Task] waits for that. [take] gets the answer as it comes, and nothing twice.
      */
-    suspend fun ask(request: ComputerId, question: JsonObject, inBackground: Boolean = false, take: suspend (ByteArray) -> Unit): Asked =
-        ComputerQuestion(question, inBackground, { views.value.computer }, { refresh(); views.value.reach.said }, Waits()::another) { body, from ->
+    suspend fun ask(request: ComputerId, question: JsonObject, use: AskFor = AskFor.Question, take: suspend (ByteArray) -> Unit): Asked =
+        ComputerQuestion(question, use, { views.value.computer }, { refresh(); views.value.reach.said }, Waits()::another) { body, from ->
             var bytes = 0L; var refusal: Refusal? = null
             val said = withLine { line, number ->
-                try { if (line.question(number, request, body, from) { take(it); bytes += it.size } == true) Said.Done else Said.Failed } catch (e: ComputerRefused) { refusal = e.refusal; throw e }
+                try { if (line.question(number, request, body, from, use) { take(it); bytes += it.size } == true) Said.Done else Said.Failed } catch (e: ComputerRefused) { refusal = e.refusal; throw e }
             }
             ComputerQuestion.Sent(bytes, said, refusal)
         }.ask()

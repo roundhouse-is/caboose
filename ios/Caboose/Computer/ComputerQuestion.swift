@@ -58,8 +58,8 @@ struct ComputerQuestion {
     private static let tries = 3
 
     let question: [JSON.Field]
-    /// Nobody looks, so it waits here until the computer can be reached and the person has seen the name.
-    let inBackground: Bool
+    /// A `.task` waits here until the computer can be reached and the person has seen the name, because nobody looks.
+    let use: AskFor
     let state: () -> KnownComputer?
     /// Says why it could not when there is still no state.
     let anew: () async -> ComputerDesk.Said
@@ -95,7 +95,7 @@ struct ComputerQuestion {
     private func who() async -> WhoAnswers {
         while true {
             let by = state().map(WhoAnswers.of) ?? .notKnown
-            switch by { case .notSeen, .notKnown: guard inBackground, !Task.isCancelled, await another() else { return by }; default: return by }
+            switch by { case .notSeen, .notKnown: guard use == .task, !Task.isCancelled, await another() else { return by }; default: return by }
         }
     }
 }

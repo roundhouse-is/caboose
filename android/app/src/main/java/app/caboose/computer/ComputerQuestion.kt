@@ -53,8 +53,8 @@ sealed interface Asked {
  */
 class ComputerQuestion(
     private val question: JsonObject,
-    /** Nobody looks, so it waits here until the computer can be reached and the person has seen the name. */
-    private val inBackground: Boolean,
+    /** A [AskFor.Task] waits here until the computer can be reached and the person has seen the name, because nobody looks. */
+    private val use: AskFor,
     private val state: () -> KnownComputer?,
     /** Says why it could not when there is still no state. */
     private val anew: suspend () -> ComputerDesk.Said,
@@ -88,7 +88,7 @@ class ComputerQuestion(
     private suspend fun who(): WhoAnswers {
         while (true) {
             val by = state()?.let(WhoAnswers::of) ?: WhoAnswers.NotKnown
-            if (by !is WhoAnswers.NotSeen && by != WhoAnswers.NotKnown || !inBackground || !another()) return by
+            if (by !is WhoAnswers.NotSeen && by != WhoAnswers.NotKnown || use != AskFor.Task || !another()) return by
         }
     }
 

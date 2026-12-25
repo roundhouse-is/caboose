@@ -1,5 +1,18 @@
 import Foundation
 
+/// What a question is for, as the computer calls it. It puts the person first when several wait.
+nonisolated enum AskFor: String, CaseIterable, Sendable {
+    case question
+    /// Something at the side, such as the name of a chat. Too late it is worth nothing.
+    case small
+    /// Work that nobody looks at.
+    case task
+    /// Only so that the computer has read the beginning before the person asks.
+    case warm
+    /// The answer goes on when the line breaks, and waits for this phone.
+    var kept: Bool { self == .question || self == .task }
+}
+
 /// The line to one connected computer. It throws when it cannot be reached, and gives nil when its answer cannot be read.
 nonisolated protocol ComputerLine: Sendable {
     func hello() async throws -> ComputerHello?
@@ -12,7 +25,7 @@ nonisolated protocol ComputerLine: Sendable {
     /// The question `id`, or without a `body` the rest of its answer beginning at `from`, each piece as it comes. True when that was all of it. It
     /// throws when the line breaks in the middle, and `ComputerRefused` when the computer says why there is no more. Nil when it cannot be read or
     /// this line has no questions.
-    func question(_ contract: Int, _ id: ComputerId, _ body: String?, from: Int, take: @escaping @MainActor (Data) async throws -> Void) async throws -> Bool?
+    func question(_ contract: Int, _ id: ComputerId, _ body: String?, from: Int, for use: AskFor, take: @escaping @MainActor (Data) async throws -> Void) async throws -> Bool?
     /// The phone has the parcel, so the computer may let it go.
     func have(_ contract: Int, _ parcel: ComputerId) async throws
     /// Nobody asks over it any more: its key opens nothing, or this phone has let it go.
@@ -22,7 +35,7 @@ nonisolated protocol ComputerLine: Sendable {
 nonisolated extension ComputerLine {
     func call(_ contract: Int, _ call: ComputerCall) async throws -> ComputerCallResult? { try await self.call(contract, call, id: RequestId.new()) }
     func parcel(_ contract: Int, _ parcel: ComputerId, from: Int64, take: @escaping @MainActor (Data) async throws -> Void) async throws -> Bool? { nil }
-    func question(_ contract: Int, _ id: ComputerId, _ body: String?, from: Int, take: @escaping @MainActor (Data) async throws -> Void) async throws -> Bool? { nil }
+    func question(_ contract: Int, _ id: ComputerId, _ body: String?, from: Int, for use: AskFor, take: @escaping @MainActor (Data) async throws -> Void) async throws -> Bool? { nil }
     func have(_ contract: Int, _ parcel: ComputerId) async throws {}
     func close() {}
 }

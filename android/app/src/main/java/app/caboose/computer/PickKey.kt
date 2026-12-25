@@ -8,6 +8,6 @@ package app.caboose.computer
 interface PickKey {
     /** The public half as the computer takes it, made at the first time. Null when this phone has no screen lock. */
     suspend fun public(computer: ComputerId): String?
-    /** Null when the person did not confirm it. [file] and [from] are what they read. */
-    suspend fun sign(text: String, computer: ComputerId, file: String, from: String): String?
+    /** Null when the person did not confirm it. [reads] is what they read, see [ComputerPageWords.confirm]. */
+    suspend fun sign(text: String, computer: ComputerId, reads: ComputerPageWords.Line): String?
 }

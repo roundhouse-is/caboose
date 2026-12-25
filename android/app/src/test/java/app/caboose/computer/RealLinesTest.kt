@@ -385,7 +385,9 @@ class RealLinesTest {
         val lines = lines(); val computer = connected(lines); val line = lines.line(ID, "key-1")!!; val out = StringBuilder()
         computer.more["completions"] = { Said(200, "ab", "cd").breaks() }; computer.headers.clear()
         assertTrue(runCatching { line.question(3, "q-1", "{}", 0) { out.append(it.decodeToString()) } }.exceptionOrNull() is IOException)
-        assertEquals("POST /v1/chat/completions", computer.asked.last()); assertTrue(computer.headers.containsAll(listOf(Header("caboose-request", "q-1"), Header("caboose-keep", "1"))))
+        assertEquals("POST /v1/chat/completions", computer.asked.last()); assertTrue(computer.headers.containsAll(listOf(Header("caboose-request", "q-1"), Header("caboose-keep", "1"), Header("caboose-for", "question"))))
+        for (use in AskFor.entries) { computer.headers.clear(); computer.more["completions"] = { Said(200, "").ends() }; line.question(3, "q-1", "{}", 0, use) { }
+            assertEquals(use.word, computer.headers.single { it.name == "caboose-for" }.value); assertEquals("$use", use.kept, computer.headers.any { it.name == "caboose-keep" }) }
         computer.more["q-1"] = { Said(200, "ef").ends() }; assertEquals(true, line.question(3, "q-1", null, 4) { out.append(it.decodeToString()) })
         assertEquals("abcdef", out.toString()); assertEquals("GET /caboose/3/answer/q-1?from=4", computer.asked.last())
         computer.more["completions"] = { Said(409, """{"error":{"type":"caboose","code":"changed"}}""").ends() }

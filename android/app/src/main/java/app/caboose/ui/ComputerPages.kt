@@ -488,7 +488,10 @@ private fun AnyFilePage(id: String, name: String, onBack: () -> Unit) {
     val network by GatewayLink.network.collectAsStateWithLifecycle()
     val standing = view.standing(network, seconds())?.worker
     val key = remember { ComputerBuild.pickKey ?: PhonePickKey(ctx) }
-    val locks by produceState<Boolean?>(null) { value = key.public(id) != null }
+    var locks by remember { mutableStateOf<Boolean?>(null) }
+    // The person may set a screen lock in the settings of the phone and come back.
+    val owner = LocalLifecycleOwner.current
+    LaunchedEffect(owner) { owner.repeatOnLifecycle(Lifecycle.State.RESUMED) { locks = key.public(id) != null } }
     var words by rememberSaveable { mutableStateOf("") }
     var going by remember { mutableStateOf(false) }
     var said by remember { mutableStateOf<ComputerDesk.Said?>(null) }
@@ -499,7 +502,7 @@ private fun AnyFilePage(id: String, name: String, onBack: () -> Unit) {
     fun search() {
         if (going || words.isBlank()) return
         going = true; said = null; keys?.hide()
-        scope.launch { said = key.public(id)?.let { desk.find(words, it) } ?: ComputerDesk.Said.Failed; going = false }
+        scope.launch { val mine = key.public(id); locks = mine != null; said = mine?.let { desk.find(words, it) }; going = false }
     }
     opened?.let { file -> ComputerFilePage(desk, file, name, { ComputerFetch.of(it, desk, id, file.first, file.second, key, name) }) { opened = null }; return }
     ComputerPage(ComputerPageWords.ALL_FILES, onBack) {

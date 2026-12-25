@@ -98,8 +98,8 @@ object ComputerPageWords {
     /** Where a found file lies, and its size. */
     fun detail(f: ComputerFoundFile) = (f.place + size(f.bytes)).joinToString(" / ")
     /** What the phone asks for with face, finger or PIN. */
-    fun confirm(file: String) = "Open $file"
-    fun confirmHow(name: String) = "It comes from $name to this phone."
+    fun confirm(f: ComputerFoundFile, name: String) = Line("Open ${ComputerFileRules.name(f.name)}",
+        "It comes from ${if (f.place.isEmpty()) "" else f.place.joinToString(" / ") { ComputerText.clean(it, ComputerText.NAME) } + " on "}$name to this phone.")
     val noLock = Line("This phone needs a screen lock for this.", "Each file is confirmed with your face, finger or PIN. Set that up in the settings of the phone.")
 
     fun fetching(name: String) = "Fetching it from $name"

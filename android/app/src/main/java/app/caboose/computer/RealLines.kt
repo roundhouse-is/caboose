@@ -214,7 +214,7 @@ class RealLines(
                 }
             }
         }
-        suspend fun question(contract: Int, id: ComputerId, body: String?, from: Long, take: suspend (ByteArray) -> Unit): Boolean? {
+        suspend fun question(contract: Int, id: ComputerId, body: String?, from: Long, use: AskFor, take: suspend (ByteArray) -> Unit): Boolean? {
             val path = ContractRules.answerPath(id) ?: return null
             // The answer begins when the AI does, which may take minutes. The line has signs of life of its own.
             val bound = ComputerBound.ANSWER * ComputerBound.READS
@@ -224,7 +224,7 @@ class RealLines(
             return patiently {
                 greet()
                 if (body == null) ask("GET", "/caboose/$contract/$path?from=$from", bound = bound, take = reads)
-                else ask("POST", "/v1/chat/completions", listOf(Header("content-type", "application/json"), Header("caboose-request", id), Header("caboose-keep", "1")), body, bound, reads)
+                else ask("POST", "/v1/chat/completions", listOfNotNull(Header("content-type", "application/json"), Header("caboose-request", id), Header("caboose-for", use.word), if (use.kept) Header("caboose-keep", "1") else null), body, bound, reads)
             }
         }
         suspend fun have(contract: Int, parcel: ComputerId) { val path = ContractRules.parcelPath(parcel) ?: return; greet(); ask("DELETE", "/caboose/$contract/$path") { } }
@@ -260,7 +260,7 @@ class RealLines(
         override suspend fun state(contract: Int) = link.state(contract)
         override suspend fun call(contract: Int, call: ComputerCall, id: String) = link.call(contract, call, id)
         override suspend fun parcel(contract: Int, parcel: ComputerId, from: Long, take: suspend (ByteArray) -> Unit) = link.parcel(contract, parcel, from, take)
-        override suspend fun question(contract: Int, id: ComputerId, body: String?, from: Long, take: suspend (ByteArray) -> Unit) = link.question(contract, id, body, from, take)
+        override suspend fun question(contract: Int, id: ComputerId, body: String?, from: Long, use: AskFor, take: suspend (ByteArray) -> Unit) = link.question(contract, id, body, from, use, take)
         override suspend fun have(contract: Int, parcel: ComputerId) = link.have(contract, parcel)
         override suspend fun live(contract: Int, after: Long, heard: suspend (ComputerLive) -> Unit) = link.live(contract, after, heard)
         override fun close() = link.close()

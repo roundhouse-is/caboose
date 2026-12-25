@@ -249,6 +249,11 @@ class ComputerShotsTest {
         set("fetch"); wait("All my files is not switched on for this phone."); shot("97-switched-off-again"); assertTrue(!has(ComputerPageWords.SEARCH))
         set("anyfile"); wait(ComputerPageWords.SEARCH)
         folders("anyfile+nolock"); tap(ComputerPageWords.ALL_FILES); wait("This phone needs a screen lock for this."); shot("98-no-screen-lock")
+        // The person sets one in the settings of the phone and comes back.
+        fun shell(command: String) = inst.uiAutomation.executeShellCommand(command).use { java.io.FileInputStream(it.fileDescriptor).readBytes() }
+        fun inFront() = page.runOnIdle { androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(androidx.test.runner.lifecycle.Stage.RESUMED).isNotEmpty() }
+        shell("am start -W -a android.settings.SETTINGS"); page.waitUntil("the settings did not come", 10_000) { !inFront() }
+        set("anyfile"); shell("input keyevent BACK"); page.waitUntil("the app did not come back", 10_000) { inFront() }; wait(ComputerPageWords.SEARCH)
     }
 
     /** The line above the message field, which no chat shows yet, and the way back from "Not this one". */

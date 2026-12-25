@@ -11,6 +11,17 @@ import java.net.SocketTimeoutException
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
+/** What a question is for, as the computer calls it. It puts the person first when several wait. */
+enum class AskFor(val word: String, /** The answer goes on when the line breaks, and waits for this phone. */ val kept: Boolean) {
+    Question("question", true),
+    /** Something at the side, such as the name of a chat. Too late it is worth nothing. */
+    Small("small", false),
+    /** Work that nobody looks at. */
+    Task("task", true),
+    /** Only so that the computer has read the beginning before the person asks. */
+    Warm("warm", false),
+}
+
 /** The line to one connected computer. [IOException] when it cannot be reached, null when its answer cannot be read. */
 interface ComputerLine {
     suspend fun hello(): ComputerHello?
@@ -27,7 +38,7 @@ interface ComputerLine {
      * [IOException] when the line breaks in the middle, and [ComputerRefused] when the computer says why there is no more. Null when it cannot be
      * read or this line has no questions.
      */
-    suspend fun question(contract: Int, id: ComputerId, body: String?, from: Long, take: suspend (ByteArray) -> Unit): Boolean? = null
+    suspend fun question(contract: Int, id: ComputerId, body: String?, from: Long, use: AskFor = AskFor.Question, take: suspend (ByteArray) -> Unit): Boolean? = null
     /** The phone has the parcel, so the computer may let it go. */
     suspend fun have(contract: Int, parcel: ComputerId) {}
     /** Nobody asks over it any more: its key opens nothing, or this phone has let it go. */

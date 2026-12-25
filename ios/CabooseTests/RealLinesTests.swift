@@ -474,17 +474,21 @@ private final class Here {}
         let rig = try Rig(), store = store(), computer = try await connected(rig, store), line = try rig.line(), out = Watched("")
         let take: @MainActor (Data) async throws -> Void = { d in out.change { $0 += String(decoding: d, as: UTF8.self) } }
         computer.its.change { $0.headers = []; $0.more["completions"] = { _ in Said(200, "ab", "cd").breaks() } }
-        await #expect(throws: URLError.self) { try await line.question(3, "q-1", "{}", from: 0, take: take) }
+        await #expect(throws: URLError.self) { try await line.question(3, "q-1", "{}", from: 0, for: .question, take: take) }
         #expect(computer.its.value.asked.last == "POST /v1/chat/completions")
         for h in [Header(name: "caboose-request", value: "q-1"), Header(name: "caboose-keep", value: "1")] { #expect(computer.its.value.headers.contains(h)) }
-        computer.its.change { $0.more["q-1"] = { _ in Said(200, "ef").ends() } }; #expect(try await line.question(3, "q-1", nil, from: 4, take: take) == true)
+        for use in AskFor.allCases {
+            computer.its.change { $0.headers = []; $0.more["completions"] = { _ in Said(200, "").ends() } }; _ = try await line.question(3, "q-1", "{}", from: 0, for: use) { _ in }
+            let sent = computer.its.value.headers; #expect(sent.contains(Header(name: "caboose-for", value: use.rawValue)) && sent.contains { $0.name == "caboose-keep" } == use.kept)
+        }
+        computer.its.change { $0.more["q-1"] = { _ in Said(200, "ef").ends() } }; #expect(try await line.question(3, "q-1", nil, from: 4, for: .question, take: take) == true)
         #expect(out.value == "abcdef"); #expect(computer.its.value.asked.last == "GET /caboose/3/answer/q-1?from=4")
         computer.its.change { $0.more["completions"] = { _ in Said(409, #"{"error":{"type":"caboose","code":"changed"}}"#).ends() } }
-        do { _ = try await line.question(3, "q-1", "{}", from: 0, take: take); Issue.record("it was refused") } catch let e as ComputerRefused { #expect(e.refusal.why == .changed) }
+        do { _ = try await line.question(3, "q-1", "{}", from: 0, for: .question, take: take); Issue.record("it was refused") } catch let e as ComputerRefused { #expect(e.refusal.why == .changed) }
         // The fault of a service is not one of the computer.
-        computer.its.change { $0.more["completions"] = { _ in Said(429, #"{"error":{"type":"rate_limit"}}"#).ends() } }; #expect(try await line.question(3, "q-1", "{}", from: 0, take: take) == nil)
+        computer.its.change { $0.more["completions"] = { _ in Said(429, #"{"error":{"type":"rate_limit"}}"#).ends() } }; #expect(try await line.question(3, "q-1", "{}", from: 0, for: .question, take: take) == nil)
         let asked = computer.its.value.asked.count
-        #expect(try await line.question(3, "../state", "{}", from: 0, take: take) == nil); #expect(computer.its.value.asked.count == asked, "an id that leads elsewhere")
+        #expect(try await line.question(3, "../state", "{}", from: 0, for: .question, take: take) == nil); #expect(computer.its.value.asked.count == asked, "an id that leads elsewhere")
     }
 
     @Test func aFileComesInPiecesAndGoesOnFromWhereItWas() async throws {

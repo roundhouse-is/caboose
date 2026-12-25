@@ -17,16 +17,20 @@ import java.security.GeneralSecurityException
 import java.security.KeyPairGenerator
 import java.security.KeyStore
 import java.security.PrivateKey
+import java.security.ProviderException
 import java.security.Signature
 import java.security.spec.ECGenParameterSpec
 import java.util.Base64
 import kotlin.coroutines.resume
 
-/** The key in the Android Keystore. It opens only for a moment after face, finger or PIN, and the screen lock takes it along when it goes. */
+/**
+ * The key in the Android Keystore. It opens only for a moment after face, finger or PIN, and the screen lock takes it along when it goes. A phone
+ * whose Keystore has a fault says so with a [ProviderException], and then there is no key.
+ */
 class PhonePickKey(private val ctx: Context) : PickKey {
     override suspend fun public(computer: ComputerId): String? = withContext(Dispatchers.IO) {
         if (!ctx.getSystemService(KeyguardManager::class.java).isDeviceSecure) return@withContext null
-        try { val name = NAME + computer; if (!works(name)) make(name); Base64.getEncoder().encodeToString(store.getCertificate(name).publicKey.encoded) } catch (_: GeneralSecurityException) { null }
+        try { val name = NAME + computer; if (!works(name)) make(name); Base64.getEncoder().encodeToString(store.getCertificate(name).publicKey.encoded) } catch (_: GeneralSecurityException) { null } catch (_: ProviderException) { null }
     }
 
     /** A key that waits for the person is a good one. One from before a screen lock that is gone never opens again. */
@@ -40,10 +44,10 @@ class PhonePickKey(private val ctx: Context) : PickKey {
         KeyPairGenerator.getInstance(KeyProperties.KEY_ALGORITHM_EC, "AndroidKeyStore").apply { initialize(how.build()) }.generateKeyPair()
     }
 
-    override suspend fun sign(text: String, computer: ComputerId, file: String, from: String): String? {
-        val yes = withContext(Dispatchers.Main) { suspendCancellableCoroutine { c -> AppLockUi.ask(ctx, ComputerPageWords.confirm(file), ComputerPageWords.confirmHow(from)) { if (c.isActive) c.resume(it) } } }
+    override suspend fun sign(text: String, computer: ComputerId, reads: ComputerPageWords.Line): String? {
+        val yes = withContext(Dispatchers.Main) { suspendCancellableCoroutine { c -> AppLockUi.ask(ctx, reads.title, reads.rest) { if (c.isActive) c.resume(it) } } }
         if (!yes) return null
-        return withContext(Dispatchers.IO) { try { signs(NAME + computer)?.run { update(text.toByteArray()); Base64.getEncoder().encodeToString(sign()) } } catch (_: GeneralSecurityException) { null } }
+        return withContext(Dispatchers.IO) { try { signs(NAME + computer)?.run { update(text.toByteArray()); Base64.getEncoder().encodeToString(sign()) } } catch (_: GeneralSecurityException) { null } catch (_: ProviderException) { null } }
     }
 
     companion object {

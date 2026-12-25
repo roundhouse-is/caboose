@@ -434,6 +434,7 @@ private struct AnyFilePage: View {
     let shelf: ComputerShelf, id: ComputerId, open: (ComputerAt) -> Void
     private let key: any PickKey = ComputerBuild.pickKey ?? PhonePickKey()
     @State private var network = true
+    @Environment(\.scenePhase) private var phase
     /// Nil until the phone has said whether it has a code.
     @State private var locks: Bool?
     @State private var words = ""
@@ -446,7 +447,7 @@ private struct AnyFilePage: View {
     private func search() {
         guard !going, !blank, locks == true else { return }
         going = true; said = nil; typing = false
-        Task { said = if let mine = await key.open(id) { await shelf.desk(id).find(words, pickKey: mine) } else { .failed }; going = false }
+        Task { let mine = await key.open(id); locks = mine != nil; if let mine { said = await shelf.desk(id).find(words, pickKey: mine) }; going = false }
     }
 
     var body: some View {
@@ -457,7 +458,9 @@ private struct AnyFilePage: View {
             else if locks == false { SaidPanel(ComputerPageWords.noLock) }
             else { finds(name) }
         }
-        .onSubmit(search).task { locks = await key.open(id) != nil }
+        .onSubmit(search)
+        // The person may set a code in the settings of the phone and come back.
+        .task(id: phase) { if phase == .active { locks = await key.open(id) != nil } }
         // Switched on again there: the page of before that says nothing any more.
         .onChange(of: view.allFiles) { _, _ in if said == .notSwitchedOn { said = nil } }
         .task(id: id) { await desk.watch() }.modifier(Online(on: $network))

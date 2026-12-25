@@ -91,7 +91,7 @@ class ComputerFetchTest {
         connect(); val desk = desk(); val ctx = androidx.test.core.app.ApplicationProvider.getApplicationContext<Application>()
         pretend.set("anyfile"); val found = (desk.find("notes", pretend.public(PretendComputers.FIRST)!!) as ComputerDesk.Said.Found).found
         var hands = 0; lateinit var f: ComputerFetch; var under = {}
-        val hand = object : PickKey by pretend { override suspend fun sign(text: String, computer: ComputerId, file: String, from: String): String? { check(++hands < 5) { "asked again and again" }; under(); f.back(); return pretend.sign(text, computer, file, from) } }
+        val hand = object : PickKey by pretend { override suspend fun sign(text: String, computer: ComputerId, reads: ComputerPageWords.Line): String? { check(++hands < 5) { "asked again and again" }; under(); f.back(); return pretend.sign(text, computer, reads) } }
         f = ComputerFetch.of(ctx, desk, PretendComputers.FIRST, found.list, found.files.first(), hand, "Studio")
         under = { pretend.set("off") }; f.go()
         assertEquals(ComputerFetch.Why.There(ComputerDesk.Said.NotReached), f.why); assertEquals(1, hands)

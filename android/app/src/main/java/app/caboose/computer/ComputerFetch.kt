@@ -253,7 +253,7 @@ class ComputerFetch(
         fun of(ctx: Context, desk: ComputerDesk, folder: ComputerId, item: ComputerItem) = of(ctx, desk, item) { desk.open(folder, item.path) }
         /** One that was found anywhere. The person confirms it each time that the computer is asked for it. */
         fun of(ctx: Context, desk: ComputerDesk, computer: ComputerId, list: ComputerId, file: ComputerFoundFile, key: PickKey, from: String) = of(ctx, desk, ComputerItem(file.name, file.name, null, file.bytes, file.changed), confirms = true) {
-            val proof = ContractRules.pickText(computer, list, file.file)?.let { key.sign(it, computer, file.name, from) }
+            val proof = ContractRules.pickText(computer, list, file.file)?.let { key.sign(it, computer, ComputerPageWords.confirm(file, from)) }
             if (proof == null) ComputerDesk.Said.NotConfirmed else desk.take(list, file.file, proof)
         }
         private fun of(ctx: Context, desk: ComputerDesk, item: ComputerItem, confirms: Boolean = false, ask: suspend () -> ComputerDesk.Said) = ComputerFetch(item, ask, desk::bytes, desk::have,

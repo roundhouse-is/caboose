@@ -347,15 +347,15 @@ nonisolated protocol ComputerChanges: Sendable {
 
     private final class Count { var bytes = 0 }
     /// Asks this computer. `question` is the body for a usual AI server, without the model. The same `request` again is the same question. It goes
-    /// only to somebody whom the person has seen by name, and with `inBackground` it waits for that. `take` gets the answer as it comes, and
+    /// only to somebody whom the person has seen by name, and a `.task` waits for that. `take` gets the answer as it comes, and
     /// nothing twice.
-    func ask(_ request: ComputerId, _ question: [JSON.Field], inBackground: Bool = false, take: @escaping @MainActor (Data) async throws -> Void) async -> Asked {
+    func ask(_ request: ComputerId, _ question: [JSON.Field], for use: AskFor = .question, take: @escaping @MainActor (Data) async throws -> Void) async -> Asked {
         let waits = Waits(line: open())
-        return await ComputerQuestion(question: question, inBackground: inBackground, state: { self.view.computer }, anew: { await self.refresh(); return self.view.reach.said }, another: { await waits.another(self) }) { body, from in
+        return await ComputerQuestion(question: question, use: use, state: { self.view.computer }, anew: { await self.refresh(); return self.view.reach.said }, another: { await waits.another(self) }) { body, from in
             let count = Count()
             var refusal: Refusal?
             let said = await self.withLine { line, number in
-                do { return try await line.question(number, request, body, from: from) { try await take($0); count.bytes += $0.count } == true ? .done : .failed } catch let e as ComputerRefused { refusal = e.refusal; throw e }
+                do { return try await line.question(number, request, body, from: from, for: use) { try await take($0); count.bytes += $0.count } == true ? .done : .failed } catch let e as ComputerRefused { refusal = e.refusal; throw e }
             }
             return .init(bytes: count.bytes, said: said, refusal: refusal)
         }.ask()

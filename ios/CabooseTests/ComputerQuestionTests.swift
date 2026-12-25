@@ -43,7 +43,7 @@ private final class Here {}
     /// A computer that says what stands in the case.
     @MainActor private final class Scripted: ComputerLine, ComputerChanges {
         let states: [ComputerState?], replies: [JSON], hello: ComputerHello, calls: (ComputerCall) -> ComputerCallResult
-        private(set) var sent: [String] = [], ids: Set<String> = [], asked: [ComputerCall] = []
+        private(set) var sent: [String] = [], ids: Set<String> = [], uses: Set<AskFor> = [], asked: [ComputerCall] = []
         private var looks = 0
         init(_ hello: ComputerHello, _ states: [ComputerState?], _ replies: [JSON] = [], calls: @escaping (ComputerCall) -> ComputerCallResult = { _ in .done }) { self.hello = hello; self.states = states; self.replies = replies; self.calls = calls }
         /// A computer that was away can be reached again.
@@ -53,9 +53,9 @@ private final class Here {}
         @MainActor func hello() async throws -> ComputerHello? { hello }
         @MainActor func state(_ contract: Int) async throws -> ComputerState? { looks += 1; guard let s = states[min(looks, states.count) - 1] else { throw URLError(.cannotConnectToHost) }; return s }
         @MainActor func call(_ contract: Int, _ call: ComputerCall, id: String) async throws -> ComputerCallResult? { asked.append(call); return calls(call) }
-        @MainActor func question(_ contract: Int, _ id: ComputerId, _ body: String?, from: Int, take: @escaping @MainActor (Data) async throws -> Void) async throws -> Bool? {
+        @MainActor func question(_ contract: Int, _ id: ComputerId, _ body: String?, from: Int, for use: AskFor, take: @escaping @MainActor (Data) async throws -> Void) async throws -> Bool? {
             let r = try #require(sent.count < replies.count ? replies[sent.count] : nil)
-            ids.insert(id)
+            ids.insert(id); uses.insert(use)
             if let body { let j = JSON.parse(body); #expect(j?["ask"]?.text == "hello"); sent.append(j?["model"]?.text ?? "") } else { sent.append("from \(from)") }
             if let text = r["text"]?.text { try await take(Data(text.utf8)) }
             if r["cut"] != nil { throw URLError(.networkConnectionLost) }
@@ -109,7 +109,7 @@ private final class Here {}
     @Test(.timeLimit(.minutes(1))) func workInTheBackgroundWaitsUntilTheNameWasSeen() async throws {
         let line = try line([fernwood()], [abc]), desk = try desk(line), over = Watched(false)
         await desk.refresh()
-        let work = Task { let end = await desk.ask("q-1", question, inBackground: true) { _ in }; over.change { $0 = true }; return end }
+        let work = Task { let end = await desk.ask("q-1", question, for: .task) { _ in }; over.change { $0 = true }; return end }
         for _ in 0..<50 { await Task.yield() }
         #expect(!over.value); #expect(line.sent == [])
         await desk.sees("4"); #expect(await work.value == .whole); #expect(line.sent == ["service/4"])
@@ -118,11 +118,11 @@ private final class Here {}
     /// The app was started again, and the computer is off until later.
     @Test(.timeLimit(.minutes(1))) func workInTheBackgroundWaitsForAComputerThatIsAway() async throws {
         let line = try line([nil, state(vector("answers")["asks"]?.items?[5]["states"]?.items?[0])], [abc]), desk = try desk(line), over = Watched(false)
-        let work = Task { let end = await desk.ask("q-1", question, inBackground: true) { _ in }; over.change { $0 = true }; return end }
+        let work = Task { let end = await desk.ask("q-1", question, for: .task) { _ in }; over.change { $0 = true }; return end }
         while desk.view.reach != .notHere { await Task.yield() }
         for _ in 0..<50 { await Task.yield() }
         #expect(!over.value && line.sent == [])
-        line.back.yield(); #expect(await work.value == .whole); #expect(line.sent == ["computer"])
+        line.back.yield(); #expect(await work.value == .whole); #expect(line.sent == ["computer"]); #expect(line.uses == [.task], "nobody is kept waiting by it")
     }
 
     @Test func notThisOneBringsTheNextNameAndCanBeTakenBack() async throws {

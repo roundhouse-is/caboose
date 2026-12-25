@@ -74,8 +74,10 @@ nonisolated enum ComputerPageWords {
     /// Where a found file lies, and its size.
     static func detail(_ f: ComputerFoundFile) -> String { (f.place + [size(f.bytes)]).joined(separator: " / ") }
     /// What the phone asks for with face, finger or code.
-    static func confirm(_ file: String) -> String { "Open \(file)" }
-    static func confirmHow(_ name: String) -> String { "It comes from \(name) to this phone." }
+    static func confirm(_ f: ComputerFoundFile, _ name: String) -> Line {
+        let place = f.place.map { ComputerText.clean($0, ComputerText.name) }.joined(separator: " / ")
+        return Line(title: "Open \(ComputerFileRules.name(f.name))", rest: "It comes from \(place.isEmpty ? "" : "\(place) on ")\(name) to this phone.")
+    }
     static let noLock = Line(title: "This phone needs a code for this.", rest: "Each file is confirmed with your face, finger or code. Set that up in the settings of the phone.")
 
     static func fetching(_ name: String) -> String { "Fetching it from \(name)" }

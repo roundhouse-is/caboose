@@ -57,12 +57,13 @@ class ComputerQuestionTest {
         val back = CompletableDeferred<Unit>()
         override suspend fun changed() = back.await()
         override suspend fun live(contract: Int, after: Long, heard: suspend (ComputerLive) -> Unit) = Unit
-        val sent = mutableListOf<String>(); val ids = mutableSetOf<String>(); val asked = mutableListOf<ComputerCall>()
+        val sent = mutableListOf<String>(); val ids = mutableSetOf<String>(); val uses = mutableSetOf<AskFor>(); val asked = mutableListOf<ComputerCall>()
         private var looks = 0
         override suspend fun hello() = hello.copy(computer = "c-1", contract = ComputerVersions(1, 3))
         override suspend fun state(contract: Int) = states[minOf(looks++, states.lastIndex)] ?: throw IOException("It is away.")
         override suspend fun call(contract: Int, call: ComputerCall, id: String): ComputerCallResult { asked += call; return calls(call) }
-        override suspend fun question(contract: Int, id: ComputerId, body: String?, from: Long, take: suspend (ByteArray) -> Unit): Boolean? {
+        override suspend fun question(contract: Int, id: ComputerId, body: String?, from: Long, use: AskFor, take: suspend (ByteArray) -> Unit): Boolean? {
+            uses += use
             val r = replies[sent.size]; ids += id
             sent += if (body == null) "from $from" else Json.parseToJsonElement(body).jsonObject.let { assertEquals("hello", it.word("ask")); it.word("model")!! }
             r.word("text")?.let { take(it.toByteArray()) }
@@ -102,7 +103,7 @@ class ComputerQuestionTest {
 
     @Test fun workInTheBackgroundWaitsUntilTheNameWasSeen() = soon {
         val line = Scripted(listOf(state(fernwood)), listOf(JsonObject(mapOf("text" to JsonPrimitive("abc"))))); val desk = desk(line); desk.refresh()
-        val work = async(Dispatchers.Default) { desk.ask("q-1", question, inBackground = true) {} }
+        val work = async(Dispatchers.Default) { desk.ask("q-1", question, AskFor.Task) {} }
         repeat(50) { kotlinx.coroutines.yield() }; assertTrue(work.isActive); assertEquals(emptyList<String>(), line.sent)
         desk.sees("4"); assertEquals(Asked.Whole, work.await()); assertEquals(listOf("service/4"), line.sent)
     }
@@ -110,9 +111,9 @@ class ComputerQuestionTest {
     /** The app was started again, and the computer is off until later. */
     @Test fun workInTheBackgroundWaitsForAComputerThatIsAway() = soon {
         val line = Scripted(listOf(null, state(all["asks"]!!.jsonArray[5].jsonObject["states"]!!.jsonArray[0])), listOf(JsonObject(mapOf("text" to JsonPrimitive("abc"))))); val desk = desk(line)
-        val work = async(Dispatchers.Default) { desk.ask("q-1", question, inBackground = true) {} }
+        val work = async(Dispatchers.Default) { desk.ask("q-1", question, AskFor.Task) {} }
         desk.view.first { it.reach == ComputerDesk.Reach.NotHere }; repeat(50) { kotlinx.coroutines.yield() }; assertTrue(work.isActive); assertEquals(emptyList<String>(), line.sent)
-        line.back.complete(Unit); assertEquals(Asked.Whole, work.await()); assertEquals(listOf("computer"), line.sent)
+        line.back.complete(Unit); assertEquals(Asked.Whole, work.await()); assertEquals(listOf("computer"), line.sent); assertEquals("nobody is kept waiting by it", setOf(AskFor.Task), line.uses)
     }
 
     @Test fun notThisOneBringsTheNextNameAndCanBeTakenBack() = soon {

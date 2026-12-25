@@ -43,7 +43,7 @@ import Testing
     private struct Hand: PickKey {
         let key = P256.Signing.PrivateKey()
         func open(_ computer: ComputerId) async -> String? { key.publicKey.derRepresentation.base64EncodedString() }
-        func sign(_ text: String, _ computer: ComputerId, file: String, from: String) async -> String? { try? key.signature(for: Data(text.utf8)).derRepresentation.base64EncodedString() }
+        func sign(_ text: String, _ computer: ComputerId, _ reads: ComputerPageWords.Line) async -> String? { try? key.signature(for: Data(text.utf8)).derRepresentation.base64EncodedString() }
     }
     private struct Late: Error {}
     private static func soon<T>(_ look: () async throws -> T?) async throws -> T {
@@ -235,7 +235,7 @@ import Testing
         try await one.intends("setFetch", #","phone":\#(phone),"on":true"#); try await one.intends("yes"); try await one.intends("no"); try await until("all my files is on") { desk.view.allFiles == true }
         guard case .found(let found) = await desk.find("contract", pickKey: open), found.files.count > 1 else { Issue.record("nothing was found"); return }
         says("found: \(found.files.map { ComputerPageWords.detail($0) })"); let any = found.files[0]
-        let wrong = try #require(ContractRules.pickText(computer: id, list: found.list, file: found.files[1].file)), proof = try #require(await hand.sign(wrong, id, file: "", from: ""))
+        let wrong = try #require(ContractRules.pickText(computer: id, list: found.list, file: found.files[1].file)), proof = try #require(await hand.sign(wrong, id, .init(title: "")))
         #expect(await desk.take(found.list, any.file, proof: proof) == .failed, "a proof for another one")
         let fetch = ComputerFetch(desk, computer: id, list: found.list, any, key: hand, from: "Home computer"); await fetch.go()
         if case .here(_, _, let bytes) = fetch.step { #expect(bytes == any.bytes); says("a file from anywhere: \(bytes) bytes") } else { Issue.record("\(fetch.step)") }

@@ -1,4 +1,5 @@
 import CryptoKit
+import CryptoTokenKit
 import Foundation
 import LocalAuthentication
 
@@ -8,14 +9,14 @@ import LocalAuthentication
 nonisolated protocol PickKey: Sendable {
     /// The public half as the computer takes it, made at the first time. Nil when this phone has no code.
     func open(_ computer: ComputerId) async -> String?
-    /// Nil when the person did not confirm it. `file` and `from` are what they read.
-    func sign(_ text: String, _ computer: ComputerId, file: String, from: String) async -> String?
+    /// Nil when the person did not confirm it. `reads` is what they read, see `ComputerPageWords.confirm`.
+    func sign(_ text: String, _ computer: ComputerId, _ reads: ComputerPageWords.Line) async -> String?
 }
 
 /// The key in the Secure Enclave. It signs only after face, finger or code, and is worth nothing once the phone has no code any more.
 nonisolated struct PhonePickKey: PickKey {
     @concurrent func open(_ computer: ComputerId) async -> String? {
-        guard LAContext().canEvaluatePolicy(.deviceOwnerAuthentication, error: nil), let key = Self.kept(computer) ?? Self.new(computer) else { return nil }
+        guard LAContext().canEvaluatePolicy(.deviceOwnerAuthentication, error: nil), Keychain.look(computer, in: .pick) != .notNow, let key = Self.kept(computer) ?? Self.new(computer) else { return nil }
         return key.publicKey.derRepresentation.base64EncodedString()
     }
     private static func kept(_ computer: ComputerId, _ asks: LAContext = LAContext()) -> SecureEnclave.P256.Signing.PrivateKey? {
@@ -31,13 +32,21 @@ nonisolated struct PhonePickKey: PickKey {
     /// Only `computers` keep theirs.
     static func keepOnly(_ computers: Set<ComputerId>) { for id in Keychain.accounts(in: .pick) ?? [] where !computers.contains(id) { Keychain.remove(id, in: .pick) } }
 
-    @concurrent func sign(_ text: String, _ computer: ComputerId, file: String, from: String) async -> String? {
+    static func isDead(_ error: any Error) -> Bool {
+        let e = error as NSError
+        return e.domain == TKErrorDomain && [TKError.Code.corruptedData.rawValue, TKError.Code.objectNotFound.rawValue].contains(e.code)
+    }
+
+    @concurrent func sign(_ text: String, _ computer: ComputerId, _ reads: ComputerPageWords.Line) async -> String? {
         let asks = LAContext()
-        asks.localizedReason = "\(ComputerPageWords.confirm(file)). \(ComputerPageWords.confirmHow(from))"
+        asks.localizedReason = "\(reads.title). \(reads.rest)"
         guard let key = Self.kept(computer, asks) else { return nil }
         do { return try key.signature(for: Data(text.utf8)).derRepresentation.base64EncodedString() } catch {
-            // Not the person but the key: it is one from before the code was taken off. The next search makes a new one.
-            if !(error is LAError), (error as NSError).domain != LAErrorDomain { Keychain.remove(computer, in: .pick) }
+            // It may be the person, or a moment in which the key does not open. Only one from before the code was taken off goes, and the next search
+            // makes a new one. A good key says that it has to ask first.
+            let quiet = LAContext()
+            quiet.interactionNotAllowed = true
+            if let probe = Self.kept(computer, quiet) { do { _ = try probe.signature(for: Data()) } catch { if Self.isDead(error) { Keychain.remove(computer, in: .pick) } } }
             return nil
         }
     }

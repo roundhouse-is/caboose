@@ -87,6 +87,8 @@ class ComputerPageWordsTest {
         }
         assertEquals(ComputerNotAll.entries.map { it.string }, of("notAll").map { it.word("why") })
         of("notAll").forEach { c -> assertEquals(c.word("shown"), ComputerPageWords.notAll(ComputerNotAll.entries.first { it.string == c.word("why") })) }
+        of("confirm").forEach { c -> fun words(k: String) = c.getValue(k).jsonArray.map { it.jsonPrimitive.content }
+            assertEquals(words("shown"), ComputerPageWords.confirm(ComputerFoundFile("l-1-0", c.word("name")!!, words("place"), 6, now), "Studio").let { listOf(it.title, it.rest) }) }
         of("found").forEach { c -> assertEquals(c.word("shown"), ComputerPageWords.detail(ComputerFoundFile("l-1-0", "Plan.txt", c.getValue("place").jsonArray.map { it.jsonPrimitive.content }, c.num("bytes")!!, now))) }
     }
 

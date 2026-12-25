@@ -114,6 +114,10 @@ private final class Here {}
         let all = try of("notAll")
         #expect(all.count == 3)
         for c in all { #expect(try ComputerPageWords.notAll(#require(c["why"]?.text.flatMap(ComputerNotAll.init))) == c["shown"]?.text) }
+        for c in try of("confirm") {
+            let file = ComputerFoundFile(file: "l-1-0", name: c["name"]?.text ?? "", place: c["place"]?.items?.compactMap(\.text) ?? [], bytes: 6, changed: Int64(now)), says = ComputerPageWords.confirm(file, "Studio")
+            #expect([says.title, says.rest] == c["shown"]?.items?.compactMap(\.text))
+        }
         for c in try of("found") {
             let file = ComputerFoundFile(file: "l-1-0", name: "Plan.txt", place: c["place"]?.items?.compactMap(\.text) ?? [], bytes: Int64(c["bytes"]?.count ?? 0), changed: Int64(now))
             #expect(ComputerPageWords.detail(file) == c["shown"]?.text)

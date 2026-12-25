@@ -141,6 +141,10 @@
     { "why": "place", "shown": "Not everything could be searched." },
     { "why": "tooMany", "shown": "These are the newest. More words find fewer." }
   ],
+  "confirm": [
+    {"name": "Plan.txt", "place": ["Documents", "House"], "shown": ["Open Plan.txt", "It comes from Documents / House on Studio to this phone."]},
+    {"name": "Plan.txt", "place": [], "shown": ["Open Plan.txt", "It comes from Studio to this phone."]}
+  ],
   "found": [
     { "place": ["Documents", "House"], "bytes": 182000, "shown": "Documents / House / 178 KB" },
     { "place": [], "bytes": 3400000, "shown": "3.2 MB" }

@@ -1,5 +1,7 @@
 import CryptoKit
+import CryptoTokenKit
 import Foundation
+import LocalAuthentication
 import Synchronization
 import Testing
 import UIKit
@@ -47,11 +49,11 @@ private final class Here {}
         var hands = 0, under: () -> Void = {}, back: () async -> Void = {}
         init(_ real: PretendComputers) { self.real = real }
         @MainActor func open(_ computer: ComputerId) async -> String? { await real.open(computer) }
-        @MainActor func sign(_ text: String, _ computer: ComputerId, file: String, from: String) async -> String? {
+        @MainActor func sign(_ text: String, _ computer: ComputerId, _ reads: ComputerPageWords.Line) async -> String? {
             hands += 1
             if hands > 4 { Issue.record("asked again and again"); back = {} }
             under(); await back()
-            return await real.sign(text, computer, file: file, from: from)
+            return await real.sign(text, computer, reads)
         }
     }
     /// Face ID covers the app, so the page is in front again each time. That is no wish for another try.
@@ -66,6 +68,12 @@ private final class Here {}
         pretend.set("anyfile"); hand.under = {}; await f.back(); #expect(hand.hands == 1, "coming back asks nobody")
         // It breaks off in the middle, and the rest needs no hand.
         hand.under = { [pretend] in pretend.set("anyfile+cut") }; await f.go(); #expect(hand.hands == 2 && real.from.count == 2); #expect(try text(f) == PretendComputers.notes); await f.close()
+    }
+
+    /// A key that only did not open just now stays: the computer knows this one.
+    @Test func onlyADeadKeyIsTakenAway() {
+        #expect(PhonePickKey.isDead(NSError(domain: TKErrorDomain, code: TKError.Code.corruptedData.rawValue)) && PhonePickKey.isDead(TKError(.objectNotFound)))
+        for e: any Error in [LAError(.userCancel), LAError(.notInteractive), TKError(.canceledByUser), TKError(.communicationError), NSError(domain: NSOSStatusErrorDomain, code: Int(errSecInteractionNotAllowed))] { #expect(!PhonePickKey.isDead(e), "\(e)") }
     }
 
     // MARK: The rules, as on Android
