@@ -15,6 +15,7 @@ import app.caboose.data.AppDb
 import app.caboose.docs.DocMessage
 import app.caboose.docs.DocScan
 import app.caboose.docs.DocText
+import app.caboose.documents.DocPictures
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.runBlocking
@@ -209,6 +210,8 @@ object PrivatePapers {
     fun any(ctx: Context): Boolean { turn; return book(ctx).sizes.isNotEmpty() }
     /** True for a file that asks wherever it is. A medical bill in Your bills asks by itself, see [covered]. */
     fun asks(ctx: Context, f: File): Boolean = PaperLock.asks(word(ctx, f), medical = false, bills = false)
+    /** True when a picture of the chat that the document [text] shows asks, so the document asks before it leaves the app. [dir] has the pictures. */
+    fun shows(ctx: Context, text: String, dir: File): Boolean = DocPictures.used(text).any { asks(ctx, File(dir, it)) }
 
     /** The key of the paper [p] of a folder: its file, or its words when that is not on the phone. Null when it has neither, or is a pass, which has to open at the gate. */
     fun key(ctx: Context, p: FolderMail, files: List<FolderFile>): Key? {

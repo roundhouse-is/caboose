@@ -296,6 +296,8 @@ nonisolated enum PaperLock {
 
     /// True for a file that asks wherever it is. A medical bill in Your bills asks by itself, see `covered`.
     func asks(_ u: URL) -> Bool { PaperLock.asks(word(u), medical: false, bills: false) }
+    /// True when a picture of the chat that the document `text` shows asks, so the document asks before it leaves the app. `media` has the pictures.
+    func shows(_ text: String, in media: URL) -> Bool { DocPictures.used(text).contains { asks(media.appending(path: $0)) } }
     /// An attached file of a chat is known by its PDF while that is here, and else by its words, which alone say nothing while its pages are not read.
     /// One part of it is enough, as nothing said about the PDF may be a PDF that came back.
     /// While its parts were not read, it asks when anything is private.

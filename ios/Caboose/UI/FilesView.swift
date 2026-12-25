@@ -56,7 +56,7 @@ struct FilesView: View {
         if !some.isEmpty {
             Pair {
                 // Asked once, however many of them are private.
-                Button("Share") { let asks = some.contains(where: app.asks); app.unlocked(asks) { desk.share(some, app.store.media, asks: asks) } }.buttonStyle(OutlineButton())
+                Button("Share") { let asks = some.contains(where: app.asksToShare); app.unlocked(asks) { desk.share(some, app.store.media, asks: asks) } }.buttonStyle(OutlineButton())
                 Button("Delete") { desk.chosen = nil; router.removal.start(some) }.buttonStyle(OutlineButton())
             }
             .padding(.horizontal, 16).padding(.vertical, 10).background(Ink.ground).overlay(alignment: .top) { Rule() }
@@ -144,7 +144,7 @@ private struct FileSheets: ViewModifier {
             }
             .background { Color.clear.sheetUnderLock(item: $desk.words, onDismiss: desk.done, covered: { alone($0.entry?.chat, app.store.privates.asks($0)) }, paper: true, when: .closes) { f in FileSheet(file: f, removal: router.removal) { desk.next = { router.open(.file(f)) } }.underLock(app.onHealth(f.entry?.chat)) } }
             .background {
-                Color.clear.sheetUnderLock(item: $desk.shared, covered: { app.onHealth($0.chat) || app.asks($0) }, paper: desk.shared.map { alone($0.chat, true) } == true, when: .closes) { f in
+                Color.clear.sheetUnderLock(item: $desk.shared, covered: { app.onHealth($0.chat) || app.asksToShare($0) }, paper: desk.shared.map { alone($0.chat, true) } == true, when: .closes) { f in
                     switch f {
                     case .document(let d): DocumentShare(name: d.name, kind: d.kind, text: d.newest?.text ?? "", store: app.store)
                     case .picture(let e): if let file = e.file { SystemShare(items: [app.store.media.appending(path: file)]).ignoresSafeArea() }
@@ -163,7 +163,7 @@ private struct FileSheets: ViewModifier {
     static func folders(_ f: Filed) -> Bool { if case .chat = f { false } else { true } }
     private func several(_ p: FileDesk.Parcel) -> some View { SystemShare(items: p.urls).ignoresSafeArea() }
     private func actions(_ f: Filed) -> [Choice] {
-        [Choice(label: "Open chat", icon: "bubble.left") { router.open(f) }, Choice(label: "Share", icon: "square.and.arrow.up") { app.unlocked(app.asks(f)) { desk.shared = f } }]
+        [Choice(label: "Open chat", icon: "bubble.left") { router.open(f) }, Choice(label: "Share", icon: "square.and.arrow.up") { app.unlocked(app.asksToShare(f)) { desk.shared = f } }]
             + (app.key(f) == nil ? [] : [privacy.choice(app, on: app.asks(f)) { [app.key(f)].compactMap(\.self) }])
             + (Self.folders(f) ? [Choice(label: "Add to a folder", detail: "A copy goes into the folder", icon: "folder.badge.plus") { desk.adding = f }] : [])
             + (desk.selects ? [Choice(label: "Select", icon: "checkmark.circle") { desk.chosen = [f] }] : []) +

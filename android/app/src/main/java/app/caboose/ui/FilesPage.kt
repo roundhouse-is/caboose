@@ -87,7 +87,7 @@ fun FilesPage(chat: ChatVm, onBack: () -> Unit, onDocument: (DocItem) -> Unit, o
         } },
         chat = ::go,
         privacy = { e -> e.paper?.let { f -> privacy.action(PrivatePapers.asks(ctx, f), { view = null }) { listOf(PrivatePapers.key(f)) } } },
-        share = { l -> unlocked(l) { scope.launch {
+        share = { l -> scope.launch { val shows = withContext(Dispatchers.IO) { documentsAsk(ctx, l) }; AppLockUi.unlocked(ctx, shows || l.any { it.asks(ctx) }, PrivateWords.UNLOCK) { scope.launch {
             val (i, left) = withContext(Dispatchers.IO) { shareEntries(ctx, l) }
             val why = when {
                 i == null -> ShareFiles.Sent.NO_FILE.why
@@ -96,7 +96,7 @@ fun FilesPage(chat: ChatVm, onBack: () -> Unit, onDocument: (DocItem) -> Unit, o
             }
             if (why.isNotEmpty()) snack.showSnackbar(why)
             else { chosen = null; if (left > 0) snack.showSnackbar(if (left == 1) "One file was left out." else "$left files were left out.") }
-        } } },
+        } } } },
         delete = { l -> scope.launch {
             val shown = l.filter { it.picture }.flatMap { documents.showing(it.media!!.path.substringAfterLast('/')) }.distinct().filter { n -> l.none { it.doc?.name == n } }
             if (shown.isEmpty()) remove(l) else asked = l to shown

@@ -99,7 +99,7 @@ struct DocumentSheet: View {
                             .dynamicTypeSize(...DynamicTypeSize.xxxLarge).accessibilityElement(children: .combine).accessibilityAddTraits(.isHeader)
                         }
                         if page.doc != nil, !page.busy {
-                            ToolbarItem(placement: .primaryAction) { Button("Share or save", systemImage: "square.and.arrow.up") { shares = true }.tint(Ink.text) }
+                            ToolbarItem(placement: .primaryAction) { Button("Share or save", systemImage: "square.and.arrow.up") { chat.app.unlocked(takesPrivate(page)) { shares = true } }.tint(Ink.text) }
                             ToolbarItem(placement: .primaryAction) { Button("More for this document", systemImage: "ellipsis") { asks = true }.tint(Ink.text) }
                         }
                     }
@@ -115,9 +115,12 @@ struct DocumentSheet: View {
                 .addsToFolder($adding) { dismiss() }
         }
         // An earlier version that is open is the one that goes out.
-        .sheetUnderLock(isPresented: $shares) { if let page { DocumentShare(name: page.name, kind: page.kind, text: page.text, store: chat.store) } }
+        .sheetUnderLock(isPresented: $shares, covered: takes, paper: takes && !chat.app.onHealth(chat.chat), when: takes ? .closes : .hides) { if let page { DocumentShare(name: page.name, kind: page.kind, text: page.text, store: chat.store) } }
         .onChange(of: page == nil) { if page == nil { dismiss() } }
     }
+    private var takes: Bool { page.map(takesPrivate) == true }
+    /// A private picture is covered in the document and would go out with it.
+    private func takesPrivate(_ p: Page) -> Bool { chat.app.store.privates.shows(p.text, in: chat.store.media) }
     private func list() -> [Choice] {
         guard let all = page?.doc?.ordered else { return [] }
         return all.map { v in

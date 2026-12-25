@@ -309,6 +309,10 @@ internal fun LibraryPane(e: LibraryEntry, act: LibraryActions, onFull: () -> Uni
     LibraryFoot(e, act, C.text) { TextAction("Full screen", C.text, onFull) }
 }
 
+/** True when a document of [all] shows a picture that asks: it covers that one where it is read, and takes it along when it is shared. Call it away from the main thread. */
+internal suspend fun documentsAsk(ctx: Context, all: List<LibraryEntry>): Boolean =
+    all.any { e -> e.doc?.let { AppDb.get(ctx).documents().newest(it.id) }?.let { PrivatePapers.shows(ctx, it.text, File(ctx.filesDir, "media")) } == true }
+
 /** Hands [all] to another app. Documents go as Markdown, tables as CSV and attached files as their words. [left] counts those that could not be made. Null when none could. Call it away from the main thread. */
 internal suspend fun shareEntries(ctx: Context, all: List<LibraryEntry>): Pair<Intent?, Int> {
     val dir = ShareFiles.folder(ctx, null); val names = mutableSetOf<String>()

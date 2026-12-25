@@ -25,6 +25,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import app.caboose.documents.DocForm
+import app.caboose.folders.PrivatePapers
 import app.caboose.share.ChatText
 import app.caboose.share.DocFiles
 import app.caboose.share.ShareFiles
@@ -72,6 +73,9 @@ internal fun DocumentExport(vm: ChatVm, p: DocPage, onClose: () -> Unit) {
         ShareFiles.hand(ctx, make = { ShareFiles.pass(ctx, ShareFiles.folder(ctx, vm.sharing()), name, form.mime) { f.write(form, it, alive) } }).let { StepSaid(if (it == ShareFiles.Sent.DONE) "" else it.why, it != ShareFiles.Sent.DONE) }
     }
 
+    /** A private picture is covered in the document and would go out with it. */
+    fun unlocked(act: () -> Unit) = AppLockUi.unlocked(ctx, PrivatePapers.shows(ctx, p.text, vm.filesDir()), PrivateWords.UNLOCK, act)
+
     ModalBottomSheet(onDismissRequest = onClose, sheetState = wholeSheet(), containerColor = C.bg, contentColor = C.text, shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).navigationBarsPadding().padding(bottom = 16.dp)) {
             Display("Share or save", 28)
@@ -93,11 +97,11 @@ internal fun DocumentExport(vm: ChatVm, p: DocPage, onClose: () -> Unit) {
                 if (say.isNotEmpty()) { Lamp(if (fault) C.accent else if (busy) C.amber else C.green, pulse = busy); Text(say, style = T.small, color = C.text) }
             }
             val low = rememberWin().size != SizeClass.Compact
-            if (!low) { PrimaryButton("Share", Modifier.fillMaxWidth(), enabled = !busy) { share() }; Spacer(Modifier.height(10.dp)) }
+            if (!low) { PrimaryButton("Share", Modifier.fillMaxWidth(), enabled = !busy) { unlocked(::share) }; Spacer(Modifier.height(10.dp)) }
             ButtonPair(gap = 10.dp) {
-                if (low) PrimaryButton("Share", enabled = !busy) { share() }
-                OutlineButton("Save", enabled = !busy) { save.launch("$name.${form.ext}") }
-                if (form == DocForm.Pdf) OutlineButton("Print", enabled = !busy) { runCatching { DocFiles.print(ctx, p, vm.filesDir()) }.onFailure { say = "This phone cannot print."; fault = true } }
+                if (low) PrimaryButton("Share", enabled = !busy) { unlocked(::share) }
+                OutlineButton("Save", enabled = !busy) { unlocked { save.launch("$name.${form.ext}") } }
+                if (form == DocForm.Pdf) OutlineButton("Print", enabled = !busy) { unlocked { runCatching { DocFiles.print(ctx, p, vm.filesDir()) }.onFailure { say = "This phone cannot print."; fault = true } } }
             }
         }
     }

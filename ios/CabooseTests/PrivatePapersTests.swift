@@ -238,6 +238,16 @@ import UIKit
             #expect(lock.isShut == c["shut"]?.flag, "\(c["name"]?.text ?? "")")
         }
     }
+    /// A document shows the pictures of its chat, and takes them along when it leaves the app.
+    @Test func aDocumentWithAPrivatePictureAsksBeforeItIsShared() throws {
+        let a = try phone(), p = a.store.privates, one = try file(a, "the contract", "jpg"), two = try file(a, "the house", "jpg")
+        let text = "# Offer\n\n![the contract](picture:\(one.lastPathComponent))\n\n![the house](picture:\(two.lastPathComponent))"
+        let d = Document(name: "Offer", about: "", kind: .markdown); a.store.context.insert(d); d.add(text, whole: true)
+        #expect(!p.shows(text, in: a.store.media) && !a.asksToShare(.document(d))); try make(a, two)
+        #expect(p.shows(text, in: a.store.media) && a.asksToShare(.document(d)), "one of two"); #expect(!a.asks(.document(d)), "reading it covers the picture alone")
+        #expect(p.shows("<img src=\"picture:\(two.lastPathComponent)\">", in: a.store.media) && !p.shows("![the contract](picture:\(one.lastPathComponent))", in: a.store.media))
+        try make(a, two, false); #expect(!a.asksToShare(.document(d)))
+    }
     /// Only the screen asks: a chat answers from the words of a private paper while the lock is shut, and from Your health nothing.
     @Test func aChatAnswersFromAPrivatePaperWhileLockedAndNotFromYourHealth() async throws {
         let a = try phone(AppLock(evaluate: { _ in false }, canEvaluate: { true })), words = "The trial period ends on 30 June 2027"

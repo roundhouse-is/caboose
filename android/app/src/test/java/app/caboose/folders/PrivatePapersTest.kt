@@ -370,6 +370,12 @@ class PrivatePapersTest {
         val a = photo("p1.jpg", 200, 100); val b = photo("p2.jpg", 200, 100, Color.GREEN); val open = bill(a, b); assertFalse(asks(open)); make(a); assertTrue("a word that comes later on its main page", asks(open)); make(a, false)
         val c = photo("p3.jpg", 200, 100, Color.CYAN); make(b); val shut = bill(c, b); assertTrue("another page", asks(shut)); assertFalse(asks(c))
     }
+    /** A document shows the pictures of its chat, and takes them along when it leaves the app. */
+    @Test fun aDocumentWithAPrivatePictureAsksBeforeItIsShared() = runBlocking {
+        val a = photo("up_9.jpg"); val b = photo("up_10.jpg", color = Color.GREEN); val text = "# Offer\n\n![the contract](picture:up_9.jpg)\n\n![the house](picture:up_10.jpg)"
+        assertFalse(PrivatePapers.shows(ctx, text, dir)); make(b); assertTrue("one of two", PrivatePapers.shows(ctx, text, dir)); assertTrue(PrivatePapers.shows(ctx, "<img src=\"picture:up_10.jpg\">", dir))
+        assertFalse("the other alone", PrivatePapers.shows(ctx, "![the contract](picture:up_9.jpg)", dir)); make(b, false); assertFalse(PrivatePapers.shows(ctx, text, dir))
+    }
     /** A row to unlock is no page under the lock, so nobody leaves one after it. */
     @Test fun theFiveMinutesAfterAnUnlockFollowTheSharedCases() {
         shadowOf(ctx.getSystemService(KeyguardManager::class.java)).setIsDeviceSecure(true); val was = AppLock.clock; var now = 1_000L
