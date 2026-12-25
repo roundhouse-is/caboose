@@ -74,6 +74,10 @@ class ComputerBuildTest {
         // Nothing that ships makes a line, and so nothing dials.
         assertEquals(emptyList<String>(), shipped.filter { "RealLines(" in it.readText().replace("class RealLines(", "") }.map { it.name })
         assertEquals(listOf("RealLines.kt"), shipped.filter { f -> f.readText().let { "import app.caboose.computer.line.PhoneLine" in it || "import app.caboose.computer.line.pair" in it } }.map { it.name })
+        // Nor is the library in it, or what calls it.
+        val build = File("build.gradle.kts").readLines().map { it.trim() }
+        assertEquals(listOf("""debugImplementation("net.java.dev.jna:jna:5.19.1@aar")""", """releaseCompileOnly("net.java.dev.jna:jna:5.19.1@aar")"""), build.filter { "net.java.dev.jna" in it })
+        assertEquals(1, build.count { "BuildLine::out" in it }); assertTrue(build.any { it.startsWith("""androidComponents { onVariants(selector().withBuildType("debug"))""") && "BuildLine::out" in it })
         // The switch is the one place that asks for the address.
         assertEquals(listOf("ComputerSwitch.kt"), shipped.filter { "ComputerBuild.door" in it.readText() }.map { it.name })
     }

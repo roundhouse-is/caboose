@@ -157,9 +157,6 @@ jobs:
         with:
           distribution: temurin
           java-version: "21"
-      # The version that android/app/build.gradle.kts names, for the line to a computer.
-      - name: NDK
-        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;28.2.13676358" > /dev/null
       # No cache: what is released is built from its sources only.
       - name: Build
         env:
@@ -232,21 +229,6 @@ jobs:
           persist-credentials: false
       - name: XcodeGen
         run: command -v xcodegen || brew install xcodegen
-      # The line to a computer is written in Rust. rustup takes the version from line/rust-toolchain.toml. The machines of
-      # GitHub have it. One that has none gets this version, and a file with another sum ends the job here.
-      - name: Rust
-        env:
-          RUSTUP: "1.29.4"
-          RUSTUP_SHA256: 217d1f3386b158fa54c14e234bf59b060abfb955d511e2603e94ace0467796f8
-        run: |
-          set -euo pipefail
-          command -v rustup && exit 0
-          curl -fsSL --retry 3 -o "$RUNNER_TEMP/rustup-init" \
-            "https://static.rust-lang.org/rustup/archive/$RUSTUP/aarch64-apple-darwin/rustup-init"
-          echo "$RUSTUP_SHA256  $RUNNER_TEMP/rustup-init" | shasum -a 256 --check
-          chmod +x "$RUNNER_TEMP/rustup-init"
-          "$RUNNER_TEMP/rustup-init" -y --no-modify-path --default-toolchain none
-          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
       - name: Archive
         env:
           # Not a secret either. It is a client of its own, of the type iOS, in the same Google project.

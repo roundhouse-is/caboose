@@ -494,7 +494,7 @@ private struct AboutPage: View {
                     valueRow("Last answer", l.model)
                     valueRow("Read by the server", "\(l.usage.prompt) tokens" + (l.usage.prompt > 0 ? ", \(l.usage.cached * 100 / l.usage.prompt)% from its cache" : ""))
                 }
-                NavigationLink { Credits() } label: { Text("Credits").voice(.body) }
+                if app.ear.can != .no || ComputerSwitch.on { NavigationLink { Credits() } label: { Text("Credits").voice(.body) } }
                 if tester { NavigationLink(value: SettingsPage.runTimes) { Text("Background runs").voice(.body) } }
                 Link("Privacy policy", destination: SettingsView.privacy).voice(.body, Ink.redText)
             } header: { head("About") }

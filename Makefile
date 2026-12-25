@@ -1,6 +1,6 @@
 .DEFAULT_GOAL := help
 
-.PHONY: help setup build build/play build/full build/release test lint android/check android/check/play android/check/full check clean docs/check docs/serve android/install ios/generate ios/build ios/test ios/shots ios/install ios/archive ios/export ios/upload ios/clean site/build site/brand site/serve site/clean
+.PHONY: help setup build build/play build/full build/release test lint android/check android/check/play android/check/full check clean docs/check docs/serve android/install ios/generate ios/project ios/build ios/test ios/shots ios/install ios/archive ios/export ios/upload ios/clean site/build site/brand site/serve site/clean
 
 # GRADLE_FLAGS adds to every Gradle command. The checks on GitHub set a smaller Kotlin heap with it.
 GRADLE := cd android && ./gradlew --console=plain $(GRADLE_FLAGS)
@@ -153,7 +153,7 @@ line/check: ## Check the copied files, and lint and test the line
 	cd line && $(CARGO) test --locked --workspace
 	cd line && $(CARGO) test --locked -p caboose-phone-line --features loopback
 
-line/android: ## Build the line for every processor of the release
+line/android: ## Build the line for every processor of a release, which no release has yet
 	$(GRADLE) :app:lineRelease
 
 line/ios: ## Build the line for a real iPhone and for a simulator (on a Mac)
@@ -161,9 +161,8 @@ line/ios: ## Build the line for a real iPhone and for a simulator (on a Mac)
 	cd line && $(foreach target,$(LINE_IOS),\
 		CARGO_TARGET_DIR="$(CURDIR)/$(LINE_IOS_BUILT)" IPHONEOS_DEPLOYMENT_TARGET=26.1 RUSTFLAGS="$(LINE_FLAGS)" \
 		$(CARGO) build --locked --release --lib -p caboose-phone-line --target $(target) $(LINE_FOR_$(target)) && ) true
-	rm -rf ios/build/ComputerLine.xcframework
-	xcodebuild -create-xcframework -output ios/build/ComputerLine.xcframework $(foreach target,$(LINE_IOS),\
-		-library $(LINE_IOS_BUILT)/$(target)/release/libcaboose_phone_line.a -headers $(LINE_SWIFT)/include)
+	cp -p $(LINE_IOS_BUILT)/aarch64-apple-ios/release/libcaboose_phone_line.a ios/build/libComputerLineFFI-iphoneos.a
+	cp -p $(LINE_IOS_BUILT)/aarch64-apple-ios-sim/release/libcaboose_phone_line.a ios/build/libComputerLineFFI-iphonesimulator.a
 
 line/bindings: ## Write the Kotlin and Swift calls anew, after a change of line/phone/src
 	cd line && $(CARGO) build --locked -p caboose-phone-line --features bindings
@@ -185,7 +184,10 @@ line/take: ## Copy the layer from the desktop project (DESKTOP=its folder, AT=th
 
 ##@ iPhone (on a Mac)
 
-ios/generate: line/ios ## Make the Xcode project from ios/project.yml
+ios/generate: line/ios ios/project ## Build the line to a computer and make the Xcode project from ios/project.yml
+
+# All that a release needs: it has no line to a computer.
+ios/project:
 	cd ios && xcodegen generate
 
 ios/build: ios/generate ## Build the iPhone app for a simulator
@@ -209,7 +211,7 @@ ios/install: ios/build ## Install the iPhone app on the booted simulator and sta
 
 # The export takes the entitlements from the archive, and an archive without a signature has none. The signature "-" needs no certificate.
 IOS_ARCHIVED := build/Caboose.xcarchive/Products/Applications/Caboose.app
-ios/archive: ios/generate ## Archive the iPhone app for a real iPhone (needs no account)
+ios/archive: ios/project ## Archive the iPhone app for a real iPhone (needs no account)
 	cd ios && xcodebuild -project Caboose.xcodeproj -scheme Caboose -derivedDataPath build -destination 'generic/platform=iOS' \
 		-archivePath build/Caboose.xcarchive $(IOS_GOOGLE) CODE_SIGNING_ALLOWED=NO archive
 	@# Xcode adds an empty shell for each library that is built into the app. The App Store wants it signed, and its oldest iOS to be that of the app.

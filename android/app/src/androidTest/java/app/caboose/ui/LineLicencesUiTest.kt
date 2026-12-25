@@ -45,7 +45,7 @@ class LineLicencesUiTest {
 
     private fun walk(theme: String) {
         page.setContent { CabooseTheme(theme) { Column(Modifier.fillMaxSize().background(C.bg).padding(16.dp)) { LineCredits() } } }
-        page.onNodeWithText("This version does not use it yet.", substring = true).assertIsDisplayed()
+        page.onNodeWithText(LineLicences.WORDS).assertIsDisplayed()
         if (shots) keep("licences-about-$theme", page.onRoot().captureToImage().asAndroidBitmap())
         page.onNodeWithText(LineLicences.TITLE).performClick()
         page.waitUntilAtLeastOneExists(hasText("made of these packages", substring = true), 30_000)

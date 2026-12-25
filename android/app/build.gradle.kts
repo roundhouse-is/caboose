@@ -30,7 +30,7 @@ val version = "0.20.0" // x-release-please-version
 
 android {
     namespace = "app.caboose"
-    // Builds the line to a computer. This one lays its parts out for memory pages of 16 KB.
+    // Builds the line to a computer, for debug builds. This one lays its parts out for memory pages of 16 KB.
     ndkVersion = "28.2.13676358"
     compileSdk { version = release(37) { minorApiLevel = 1 } }
     defaultConfig {
@@ -121,7 +121,7 @@ androidComponents { onVariants { it.sources.assets?.addGeneratedSourceDirectory(
 
 /**
  * The line to a computer, from `line/`, with the Rust version that `line/rust-toolchain.toml` names. Cargo knows what is built already.
- * Only what makes an APK runs this: unit tests and lint need no Rust.
+ * Only what makes a debug APK runs this: a release, unit tests and lint need neither Rust nor the NDK.
  */
 abstract class BuildLine @Inject constructor(private val run: ExecOperations) : DefaultTask() {
     @get:InputFiles @get:PathSensitive(PathSensitivity.RELATIVE) abstract val sources: ConfigurableFileCollection
@@ -164,14 +164,15 @@ fun buildLine(name: String, on: List<String>) = tasks.register<BuildLine>(name) 
     ndk = androidComponents.sdkComponents.ndkDirectory
     built = layout.buildDirectory.dir("line")
 }
-val lineRelease = buildLine("lineRelease", listOf("arm64-v8a", "armeabi-v7a", "x86", "x86_64"))
+/** For every processor of a release. No release has it yet, so only `make line/android` runs this. */
+buildLine("lineRelease", listOf("arm64-v8a", "armeabi-v7a", "x86", "x86_64"))
 /** Phones and emulators that somebody develops with. */
 val lineDebug = buildLine("lineDebug", listOf("arm64-v8a", "x86_64"))
-androidComponents { onVariants { it.sources.jniLibs?.addGeneratedSourceDirectory(if (it.buildType == "release") lineRelease else lineDebug, BuildLine::out) } }
+androidComponents { onVariants(selector().withBuildType("debug")) { it.sources.jniLibs?.addGeneratedSourceDirectory(lineDebug, BuildLine::out) } }
 
 /** Whose work the line is made of. */
 val copyLicences = tasks.register<CopyNews>("copyLicences") { from = rootDir.resolve("../line/LICENCES.txt") }
-androidComponents { onVariants { it.sources.assets?.addGeneratedSourceDirectory(copyLicences, CopyNews::out) } }
+androidComponents { onVariants(selector().withBuildType("debug")) { it.sources.assets?.addGeneratedSourceDirectory(copyLicences, CopyNews::out) } }
 
 /**
  * A test that waits for ever fails instead of holding the build. Both tasks run at once and take about
@@ -218,8 +219,9 @@ dependencies {
     implementation("org.mozilla:rhino:1.9.2")
     // The runtime of the speech model on the phone, for arm64 only, see packaging above.
     implementation("com.k2fsa:sherpa-onnx-static-link-onnxruntime:2.0.4@aar")
-    // Calls the line to a computer, which is written in Rust.
-    implementation("net.java.dev.jna:jna:5.19.1@aar")
+    // Calls the line to a computer, which is written in Rust. A release is compiled against it and does not have it.
+    debugImplementation("net.java.dev.jna:jna:5.19.1@aar")
+    releaseCompileOnly("net.java.dev.jna:jna:5.19.1@aar")
 
     // Codes on bills: finding and drawing them.
     implementation("com.google.zxing:core:3.5.4")

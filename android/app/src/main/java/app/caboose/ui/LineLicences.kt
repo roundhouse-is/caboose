@@ -11,7 +11,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import app.caboose.computer.ComputerSwitch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -19,8 +18,7 @@ import kotlinx.coroutines.withContext
 object LineLicences {
     const val SECTION = "Connecting to a computer"
     const val TITLE = "Packages and licences"
-    private const val MADE_OF = "This part is built on Tendril, Apache 2.0, and on more open source packages."
-    val words get() = if (ComputerSwitch.on) MADE_OF else "$MADE_OF This version does not use it yet."
+    const val WORDS = "This part is built on Tendril, Apache 2.0, and on more open source packages."
 
     /** One licence text and the packages that come with it, each with its version and address. */
     data class Part(val licence: String, val packages: List<String>, val text: List<String>)
@@ -41,7 +39,7 @@ object LineLicences {
 internal fun LineCredits() {
     var open by remember { mutableStateOf(false) }
     Section(LineLicences.SECTION, modifier = Modifier.padding(top = 14.dp))
-    Text(LineLicences.words, style = T.small, color = C.text2)
+    Text(LineLicences.WORDS, style = T.small, color = C.text2)
     TextAction(LineLicences.TITLE) { open = true }
     if (open) FullScreenDialog(C.bg, { open = false }) {
         Column(Modifier.fillMaxSize().background(C.bg).safeDrawingPadding()) {

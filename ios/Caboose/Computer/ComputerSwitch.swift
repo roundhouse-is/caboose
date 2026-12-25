@@ -40,10 +40,9 @@ nonisolated enum ComputerBuild {
         return s.isEmpty ? nil : s
     }
     #else
-    /// A release build, TestFlight too, knows no pretend computer and has no way to be given one.
+    /// A release build, TestFlight too, knows no pretend computer and has no way to be given one. Nor does it hold the line to a real one, see `ios/project.yml`.
     static let door: String? = nil
     static let typedCodes = false
-    static var real: RealLines? { nil }
     static var meeting: (any ComputerMeeting)? { nil }
     @MainActor static var standIn: (any ComputerStandIn)? { nil }
     @MainActor static var mobile: Bool? { nil }

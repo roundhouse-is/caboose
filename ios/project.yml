@@ -15,6 +15,10 @@ settings:
     SWIFT_APPROACHABLE_CONCURRENCY: YES
     MARKETING_VERSION: "0.20.0" # x-release-please-version
     CURRENT_PROJECT_VERSION: "1"
+  configs:
+    Debug:
+      # What is below the calls of the line to a computer, for all that imports them.
+      SWIFT_INCLUDE_PATHS: $(SRCROOT)/ComputerLine/include
 targets:
   Caboose:
     type: application
@@ -38,7 +42,10 @@ targets:
       - target: Widgets
       - package: Hearing
       - target: ComputerLine
-      - framework: build/ComputerLine.xcframework
+      # The library of the line to a computer, from `make line/ios`. The settings below take the one that fits, and none for a release.
+      - framework: build/libComputerLineFFI-iphoneos.a
+        embed: false
+      - framework: build/libComputerLineFFI-iphonesimulator.a
         embed: false
     settings:
       base:
@@ -49,6 +56,14 @@ targets:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         # Set by the Makefile for simulator builds without a signature, which would have no Keychain otherwise.
         OTHER_LDFLAGS: $(inherited) $(UNSIGNED_LDFLAGS)
+      configs:
+        Debug:
+          LIBRARY_SEARCH_PATHS: $(inherited) $(SRCROOT)/build
+          "EXCLUDED_SOURCE_FILE_NAMES[sdk=iphoneos*]": libComputerLineFFI-iphonesimulator.a
+          "EXCLUDED_SOURCE_FILE_NAMES[sdk=iphonesimulator*]": libComputerLineFFI-iphoneos.a
+        # The line to a computer is in debug builds alone. A release needs no Rust and does not name its packages.
+        Release:
+          EXCLUDED_SOURCE_FILE_NAMES: libComputerLine.a libComputerLineFFI-*.a LICENCES.txt
     info:
       path: Generated/Info.plist
       properties:
@@ -86,12 +101,15 @@ targets:
     sources:
       - path: ComputerLine
         excludes: [include]
-    dependencies:
-      - framework: build/ComputerLine.xcframework
-        embed: false
     settings:
       base:
         SWIFT_DEFAULT_ACTOR_ISOLATION: nonisolated
+        # Nothing in Objective-C calls it.
+        SWIFT_INSTALL_OBJC_HEADER: NO
+      configs:
+        # Nothing of it is in a release, see above.
+        Release:
+          EXCLUDED_SOURCE_FILE_NAMES: "*"
   Share:
     type: app-extension
     platform: iOS

@@ -8,7 +8,9 @@ tags: [rust, tendril, desktop, build, contribution]
 
 # The line to a computer
 
-The line between a phone and [a computer](../design/your-computer.md) is written in Rust and is the same code in both apps. It is in the app, but nothing starts it as long as the feature is switched off: it asks for no permission, opens no port and calls nobody. Only a debug build can switch it on.
+The line between a phone and [a computer](../design/your-computer.md) is written in Rust and is the same code in both apps. Only debug builds have it, and there nothing starts it as long as the feature is switched off: it asks for no permission, opens no port and calls nobody.
+
+A release has neither the library nor the list of its packages, and says nothing about it. So a release needs no Rust and no NDK. On Android, Gradle gives the library, JNA and the licences to debug builds alone. A release is compiled against JNA and does not carry it, so nothing there may reach the line: `ComputerBuildTest` looks for that. On the iPhone, `ios/project.yml` leaves the same out of the Release configuration, and `RealLines`, `LineRules` and `LineLicences` stand in `#if DEBUG`.
 
 | Part | Where | Whose |
 |---|---|---|
@@ -24,12 +26,12 @@ The line between a phone and [a computer](../design/your-computer.md) is written
 - For Android the NDK that `android/app/build.gradle.kts` names: `sdkmanager "ndk;28.2.13676358"`.
 - For the iPhone app nothing more than [Xcode and XcodeGen](iphone-app.md#what-you-need).
 
-Only a build that makes an app compiles the Rust part. Unit tests and lint of the Android app do not need it.
+Only a debug build that makes an app compiles the Rust part. Unit tests and lint of the Android app do not need it.
 
 | Command | What it does |
 |---|---|
 | `make line/check` | Compares the copied files with their checksums, then lints and tests |
-| `make line/android` | Builds for the four processors of the release, with pages of 16 KB. A debug build takes only `arm64-v8a` and `x86_64` |
+| `make line/android` | Builds for the four processors of a release, with pages of 16 KB, though no release has it yet. A debug build takes only `arm64-v8a` and `x86_64` |
 | `make line/ios` | Builds for a real iPhone and for a simulator, where it also calls `127.0.0.1`. `make ios/generate` does it by itself |
 | `make line/bindings` | Writes the calls for Kotlin and Swift anew, after a change in `line/phone/src` |
 | `make line/licences` | Writes the licences anew, after a change of `line/Cargo.lock`. Needs `cargo install --locked cargo-about@0.8.4` |
@@ -49,13 +51,11 @@ caboose-pretend --port 0 --line 0 --say 10.0.2.2
 | Android | `RealLineTalkTest` | `-e pretend_lines <window>,<window>` and `adb reverse` for both windows |
 | iPhone | `RealLineTalkTests` | `.scratch/pretend-computer.json` with `line` and `line2`, each with `window` and `door` |
 
-The release build takes out what nothing calls. To see that the line survives that, build a debug build the same way:
+A release takes out what nothing calls. To see that the line survives that, build a debug build the same way:
 
 ```sh
 cd android && ./gradlew :app:assembleFullDebug -Pshrunk
 ```
-
-`make ios/archive` builds the whole iPhone app for a real iPhone without a certificate.
 
 ## Take over a new version of the layer
 

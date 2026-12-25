@@ -6,7 +6,7 @@ final class LineLicencesShotsUITests: ScreenTest {
         for size in ["normal", "largest"] {
             app.terminate()
             app.launchArguments = textSize(size)
-            app.launchEnvironment = ["CABOOSE_FRESH": "1", "CABOOSE_SEED_THEME": "light", "CABOOSE_SERVER_URL": server.url]
+            app.launchEnvironment = ["CABOOSE_FRESH": "1", "CABOOSE_SEED_THEME": "light", "CABOOSE_COMPUTER_DOOR": "line", "CABOOSE_SERVER_URL": server.url]
             app.launch()
             seen("What are we working on?")
             openSettings()

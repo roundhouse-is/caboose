@@ -1,3 +1,4 @@
+#if DEBUG
 import ComputerLine
 import Foundation
 import Network
@@ -341,3 +342,4 @@ nonisolated final class Watched<Value: Sendable>: Sendable {
         throw CancellationError()
     }
 }
+#endif

@@ -140,7 +140,7 @@ jobs:
           path: android/app/build/reports
           retention-days: 7
 
-  # The line to a computer: its tests, and that every processor of the release gets it. The android job needs no
+  # The line to a computer: its tests, and that it builds for every processor of a release. The android job needs no
   # Rust, because the Kotlin calls are in the tree. This one checks that they and the licences are up to date.
   line:
     needs: changes
