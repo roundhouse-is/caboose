@@ -125,7 +125,7 @@ nonisolated protocol ComputerChanges: Sendable {
 
     /// What came of something that the person asked for.
     enum Said: Equatable, Sendable {
-        case done, atTheComputer
+        case done
         /// The computer has a file ready, and its bytes come next.
         case ready(ComputerParcel)
         /// This phone was taken out there.
@@ -302,8 +302,6 @@ nonisolated protocol ComputerChanges: Sendable {
 
     private func bounded<T: Sendable>(within: Duration? = nil, _ ask: @escaping @MainActor () async throws -> T) async throws -> T { try await ComputerBound.within(within ?? bound) { try await ask() } }
 
-    func addFolder() async -> Said { await call(.addFolder) }
-
     /// The folder goes from the list only when the computer took it off, or does not have it any more.
     func remove(_ folder: ComputerId) async -> Said {
         let pairing = try? store.book[id]?.pairing
@@ -402,7 +400,6 @@ nonisolated protocol ComputerChanges: Sendable {
     static func said(_ result: ComputerCallResult?, inside: Bool, away: SharedFolder.Gone?) -> Said {
         switch result {
         case .done: .done
-        case .atTheComputer: .atTheComputer
         case .page(let p): .page(p.items, more: p.more)
         case .parcel(let p): .ready(p)
         case .fault(let f):

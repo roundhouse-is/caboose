@@ -66,6 +66,7 @@ final class ComputerShotsUITests: ScreenTest {
         connected("paused"); seen("is paused until"); shots("33-computer-paused")
         connected("off"); seen("cannot be reached"); shots("34-computer-away")
         tap("Disconnect"); seen("It cannot be reached right now"); shots("35-disconnect-away"); tap("Stay")
+        connected("asks"); seen("asks something that this version does not know"); seen("Ready"); shots("49-computer-asks")
         connected("old"); seen("Update Caboose on the computer first."); shots("36-computer-update"); back(); seen("Needs an update"); shots("09-settings-update")
         connected("clock"); seen("could not be checked."); shots("41-computer-not-checked")
         for _ in 0..<3 { tap("Try again") }
@@ -79,11 +80,12 @@ final class ComputerShotsUITests: ScreenTest {
         tap("Disconnect"); seen("could not be told"); shots("40-not-told")
     }
     private func theFolders() {
-        folders(""); seen("Photos 2026"); shots("50-folders"); tap("Add a folder"); seen("Choose it at Home computer"); if large { app.swipeDown() }; shots("51-folders-choose")
+        folders(""); seen("Photos 2026"); shots("50-folders"); seen("Add folders at the computer."); XCTAssertFalse(button("Add a folder").exists)
+        folders("asksfolder"); seen("waits for a yes to a new folder"); shots("51-folders-asks-folder")
+        folders("asks"); seen("asks something that this version does not know"); shots("55-folders-asks")
         folders("empty"); seen("No folders yet"); shots("52-folders-empty")
         folders("folderaway"); seen("Not there since"); shots("53-folders-one-away"); tap("Holiday slides"); seen("This folder is not there now."); shots("60-folder-away")
         folders("paused"); seen("is paused until"); shots("54-folders-paused")
-        folders("later"); tap("Add a folder"); seen("answers later"); if large { app.swipeDown() }; shots("55-folders-later")
         // It is there when it is asked first, and not any more after that. In the largest text the row then ends below the screen, with its
         // middle on the edge, where a tap does nothing.
         connected("away"); seen("cannot be reached"); if large { app.swipeUp() }

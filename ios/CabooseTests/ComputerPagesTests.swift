@@ -63,7 +63,8 @@ private final class Here {}
 
     @Test func bothPhonesSayTheSameAroundConnecting() throws {
         let all = try #require(pages()["words"]), old = ComputerPageWords.old("Studio")
-        for (key, words) in ["compareHow": ComputerPageWords.compareHow, "needs": ComputerPageWords.needs, "needsHow": ComputerPageWords.needsHow, "replaces": ComputerPageWords.replaces("Studio"), "old": old.title, "oldHow": old.rest] {
+        for (key, words) in ["compareHow": ComputerPageWords.compareHow, "needs": ComputerPageWords.needs, "needsHow": ComputerPageWords.needsHow, "replaces": ComputerPageWords.replaces("Studio"), "old": old.title, "oldHow": old.rest,
+                             "noFolders": ComputerPageWords.noFoldersHow, "addThere": ComputerPageWords.addThere, "addThereHow": ComputerPageWords.addThereHow] {
             #expect(all[key]?.text == words)
         }
     }

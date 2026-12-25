@@ -534,8 +534,8 @@ private final class Here {}
 
     @Test func whatIsTooLargeIsSaid() async throws {
         let rig = try Rig(), store = store(), computer = try await connected(rig, store), desk = desk(rig, store)
-        computer.its.change { $0.more["call"] = { _ in throw RequestFault.TooLarge } }; #expect(await desk.addFolder() == .tooLarge)
-        computer.its.change { $0.more["call"] = { _ in Said(413, #"{"why":"tooLong"}"#).ends() } }; #expect(await desk.addFolder() == .tooLarge)
+        computer.its.change { $0.more["call"] = { _ in throw RequestFault.TooLarge } }; #expect(await desk.remove("f-9") == .tooLarge)
+        computer.its.change { $0.more["call"] = { _ in Said(413, #"{"why":"tooLong"}"#).ends() } }; #expect(await desk.remove("f-9") == .tooLarge)
     }
 
     /// The first computers offer folders alone. One that has more to offer later changes nothing here by itself.
@@ -547,7 +547,7 @@ private final class Here {}
             try await until { desk.view.reach == .here && desk.view.folders != nil }
             #expect(desk.view.can == [.folders])
             #expect(ComputerPageWords.setting(desk.view, network: true, now: Self.now).value == "Ready")
-            _ = await desk.addFolder(); _ = await desk.list("f-1", ""); await desk.refresh(); page.cancel()
+            _ = await desk.remove("f-9"); _ = await desk.list("f-1", ""); await desk.refresh(); page.cancel()
             let asked = computer.its.value.asked
             #expect(asked.count > 4 && asked.allSatisfy { $0.contains(" /caboose/") && !$0.contains("/answer/") }, "\(asked)")
         }

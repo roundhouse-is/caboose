@@ -424,8 +424,8 @@ class RealLinesTest {
 
     @Test fun whatIsTooLargeIsSaid() = soon {
         val lines = lines(); val computer = connected(lines); val desk = desk(lines)
-        computer.more["call"] = { throw RequestFault.TooLarge() }; assertEquals(ComputerDesk.Said.TooLarge, desk.addFolder())
-        computer.more["call"] = { Said(413, "{\"why\":\"tooLong\"}").ends() }; assertEquals(ComputerDesk.Said.TooLarge, desk.addFolder())
+        computer.more["call"] = { throw RequestFault.TooLarge() }; assertEquals(ComputerDesk.Said.TooLarge, desk.remove("f-9"))
+        computer.more["call"] = { Said(413, "{\"why\":\"tooLong\"}").ends() }; assertEquals(ComputerDesk.Said.TooLarge, desk.remove("f-9"))
     }
 
     /** The first computers offer folders alone. One that has more to offer later changes nothing here by itself. */
@@ -437,7 +437,7 @@ class RealLinesTest {
             val view = desk.view.first { it.reach == ComputerDesk.Reach.Here && it.folders != null }
             assertEquals(setOf(ComputerCan.Folders), view.can)
             assertEquals("Ready", ComputerPageWords.setting(view, network = true, now = NOW).value); assertNull(ComputerPageWords.top(view.standing(true, NOW)!!, "Studio", 0, NOW))
-            desk.addFolder(); desk.list("f-1", ""); desk.refresh(); page.cancel()
+            desk.remove("f-9"); desk.list("f-1", ""); desk.refresh(); page.cancel()
             assertTrue("${computer.asked}", computer.asked.size > 4 && computer.asked.all { it.contains(" /caboose/") && !it.contains("/answer/") })
         }
     }

@@ -26,7 +26,10 @@
     "needsHow": "For this, Caboose has to be on your computer too.",
     "replaces": "You have Studio here already. It stays one computer.",
     "old": "Remove the old one?",
-    "oldHow": "Studio is still on this phone from before. If it is a computer that you still use, keep both."
+    "oldHow": "Studio is still on this phone from before. If it is a computer that you still use, keep both.",
+    "noFolders": "Caboose sees nothing of the computer but the folders that you add there.",
+    "addThere": "Add folders at the computer.",
+    "addThereHow": "Open Caboose there, then this phone, then Add a folder."
   },
   "needsUpdate": "Needs an update",
   "newCodeDoesNotHelp": ["UpdatePhone", "UpdateComputer"],

@@ -50,9 +50,11 @@ object ComputerPageWords {
     const val TRY_AGAIN = "Try again"
     const val OWN = "Caboose's folder"
     const val ASKS = "Before Caboose changes anything in one of your folders, it asks. In its own it does not."
-    const val ADD_FOLDER = "Add a folder"
+    const val ADD_THERE = "Add folders at the computer."
+    /** The page of a phone in the app there has a button with these words. */
+    const val ADD_THERE_HOW = "Open Caboose there, then this phone, then Add a folder."
     const val NO_FOLDERS = "No folders yet"
-    const val NO_FOLDERS_HOW = "Caboose sees nothing of the computer but the folders that you add."
+    const val NO_FOLDERS_HOW = "Caboose sees nothing of the computer but the folders that you add there."
     const val STOP_SHOWING = "Stop showing this folder"
     const val STOP_SHOWING_HOW = "Caboose does not see it any more. The files stay where they are. To show it again, choose it at the computer."
     const val STOP_IT = "Stop showing"
@@ -102,7 +104,6 @@ object ComputerPageWords {
     fun old(name: String) = Line("Remove the old one?", "$name is still on this phone from before. If it is a computer that you still use, keep both.")
     fun connected(name: String) = "This phone is connected to $name."
     fun also(names: List<String>) = when (names.size) { 0 -> ""; 1 -> "${names[0]} is connected there too."; else -> "${names.dropLast(1).joinToString(", ")} and ${names.last()} are connected there too." }
-    fun chooseThere(name: String) = "Choose it at $name. It shows up here then."
     fun asking(name: String) = "Asking $name"
 
     /** The phone calls only addresses at home. Away from there nobody was removed. */
@@ -184,7 +185,6 @@ object ComputerPageWords {
         ComputerDesk.Said.Removed -> Line("This phone was removed at $given.", "Connect it again.")
         ComputerDesk.Said.NoSpaceThere -> Line("$given has no space for this.", "Make room on its disk and try again.")
         ComputerDesk.Said.TooLarge -> Line("This is too large to send to $given.", "Nothing was sent.")
-        ComputerDesk.Said.AtTheComputer -> Line(chooseThere(given))
         ComputerDesk.Said.NotAllowed -> Line("This phone may not see this folder any more.", "To show it again, choose it at $given.")
         is ComputerDesk.Said.FolderAway -> Line("This folder is not there now.", (said.since?.let { "Not there since ${ComputerWords.clock(it, now, zone)}. " }.orEmpty()) + "It may be on a disk that is not plugged in. It shows up again by itself.")
         ComputerDesk.Said.NotThere -> Line("This is gone or was moved.", "Go back to see what is there now.")

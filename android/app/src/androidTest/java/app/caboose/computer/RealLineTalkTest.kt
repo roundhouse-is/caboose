@@ -112,7 +112,13 @@ class RealLineTalkTest {
         // Folders alone, whatever else there is.
         assertEquals(setOf(ComputerCan.Folders), desk.view.value.can)
         val phone = one.phones.single()
-        assertEquals(ComputerDesk.Said.AtTheComputer, desk.addFolder()); one.confirms()
+        // A folder is added at the computer. This one still asks the phone about it, and the page says what to do. The app never says yes to that,
+        // so the test does.
+        one.intends("addFolder", ""","phone":$phone"""); one.confirms()
+        until("the page says that the computer waits") { it.question(now()) is ComputerAskAbout.AddFolder }
+        says("a question about a new folder: ${ComputerPageWords.question(desk.view.value.question(now())!!, "It").title}")
+        val calls = lines.line(id, (key as Opened.Text).plain)!!; val ask = desk.view.value.computer!!.state!!.asks.single().ask
+        assertEquals(ComputerCallResult.Done, calls.call(3, ComputerCall.Answer(ComputerCallAnswerInner(ask, true)), java.util.UUID.randomUUID().toString()))
         until("a folder that was chosen there") { it.folders?.isNotEmpty() == true }
         val shared = desk.view.value.folders!!.last()
         val list = desk.list(shared.id, "") as ComputerDesk.Said.Page
@@ -145,7 +151,6 @@ class RealLineTalkTest {
             assertTrue(listing.shown.value.said is ComputerDesk.Said.Page); fetch.close(); says("$what, with a file of ${large.bytes} bytes on its way")
         }
         pauses("a pause of the computer", { one.intends("pause", ""","length":"hour"""") }) { one.intends("goOn") }
-        val calls = lines.line(id, (key as Opened.Text).plain)!!
         suspend fun forMe(on: Boolean) { assertEquals(ComputerCallResult.Done, calls.call(3, ComputerCall.PauseForMe(ComputerCallPauseForMeInner(on)), java.util.UUID.randomUUID().toString())) }
         pauses("a pause for this phone", { forMe(true) }) { forMe(false) }
 

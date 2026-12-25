@@ -29,8 +29,10 @@ nonisolated enum ComputerPageWords {
     static let tryAgain = "Try again"
     static let own = "Caboose's folder"
     static let asks = "Before Caboose changes anything in one of your folders, it asks. In its own it does not."
-    static let addFolder = "Add a folder", noFolders = "No folders yet"
-    static let noFoldersHow = "Caboose sees nothing of the computer but the folders that you add."
+    /// The page of a phone in the app there has a button with these words.
+    static let addThereHow = "Open Caboose there, then this phone, then Add a folder."
+    static let addThere = "Add folders at the computer.", noFolders = "No folders yet"
+    static let noFoldersHow = "Caboose sees nothing of the computer but the folders that you add there."
     static let stopShowing = "Stop showing this folder"
     static let stopShowingHow = "Caboose does not see it any more. The files stay where they are. To show it again, choose it at the computer."
     static let stopIt = "Stop showing"
@@ -80,7 +82,6 @@ nonisolated enum ComputerPageWords {
         default: "\(names.dropLast().joined(separator: ", ")) and \(names[names.count - 1]) are connected there too."
         }
     }
-    static func chooseThere(_ name: String) -> String { "Choose it at \(name). It shows up here then." }
     static func asking(_ name: String) -> String { "Asking \(name)" }
 
     /// For `ComputerNotVerified`. The line cannot tell one cause from the other, so both are said.
@@ -162,7 +163,6 @@ nonisolated enum ComputerPageWords {
         case .done, .page, .ready: nil
         case .removed: Line(title: "This phone was removed at \(given).", rest: "Connect it again.")
         case .noSpaceThere: Line(title: "\(given) has no space for this.", rest: "Make room on its disk and try again.")
-        case .atTheComputer: Line(title: chooseThere(given))
         case .notAllowed: Line(title: "This phone may not see this folder any more.", rest: "To show it again, choose it at \(given).")
         case .folderAway(let since): Line(title: "This folder is not there now.", rest: (since.map { "Not there since \(ComputerWords.clock($0, now, zone)). " } ?? "") + "It may be on a disk that is not plugged in. It shows up again by itself.")
         case .notThere: Line(title: "This is gone or was moved.", rest: "Go back to see what is there now.")

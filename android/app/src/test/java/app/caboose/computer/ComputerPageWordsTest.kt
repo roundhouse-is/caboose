@@ -47,7 +47,8 @@ class ComputerPageWordsTest {
     @Test fun bothPhonesSayTheSameAroundConnecting() {
         val old = ComputerPageWords.old("Studio")
         assertEquals(all.getValue("words").jsonObject.mapValues { it.value.jsonPrimitive.content }, mapOf("compareHow" to ComputerPageWords.COMPARE_HOW, "needs" to ComputerPageWords.NEEDS, "needsHow" to ComputerPageWords.NEEDS_HOW,
-            "replaces" to ComputerPageWords.replaces("Studio"), "old" to old.title, "oldHow" to old.rest))
+            "replaces" to ComputerPageWords.replaces("Studio"), "old" to old.title, "oldHow" to old.rest,
+            "noFolders" to ComputerPageWords.NO_FOLDERS_HOW, "addThere" to ComputerPageWords.ADD_THERE, "addThereHow" to ComputerPageWords.ADD_THERE_HOW))
     }
 
     @Test fun noTwoComputersLookTheSame() = of("names").forEach { c ->

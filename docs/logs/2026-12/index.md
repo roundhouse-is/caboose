@@ -147,3 +147,4 @@ Entries from December 2026.
 - [A gift idea keeps no made-up link](25-links-that-were-found.md)
 - [The line to a computer is in the app](24-the-line-to-a-computer.md)
 - [The pages talk to real computers](24-the-pages-talk-to-real-computers.md)
+- [Folders are added at the computer](25-folders-are-added-at-the-computer.md)

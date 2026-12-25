@@ -129,6 +129,7 @@ class ComputerShotsTest {
         tap(ComputerPageWords.DISCONNECT); wait("It cannot be reached right now"); shot("35-disconnect-away")
         tap(ComputerPageWords.STAY)
         open("paused"); wait("is paused until"); shot("33-computer-paused")
+        open("asks"); wait("Home computer asks something"); wait(ComputerPageWords.READY); shot("49-computer-asks")
         open("old"); wait("Update Caboose on the computer first."); shot("36-computer-update")
         page.runOnIdle { settings.value = true }; wait(ComputerPageWords.NEEDS_UPDATE); shot("09-settings-update"); page.runOnIdle { settings.value = false }
         open("clock"); wait("could not be checked."); shot("41-computer-not-checked")
@@ -163,14 +164,14 @@ class ComputerShotsTest {
 
     @Test fun a3_itsFolders() {
         door(""); start(); connect("")
-        fun folders(words: String) { open(words); wait(ComputerPageWords.FOLDERS); tap(ComputerPageWords.FOLDERS); wait(ComputerPageWords.ADD_FOLDER) }
-        folders(""); wait("Photos 2026"); shot("50-folders")
-        tap(ComputerPageWords.ADD_FOLDER); wait("Choose it at Home computer"); shot("51-folders-choose")
+        fun folders(words: String) { open(words); wait(ComputerPageWords.FOLDERS); tap(ComputerPageWords.FOLDERS); wait(ComputerPageWords.ADD_THERE) }
+        folders(""); wait("Photos 2026"); shot("50-folders"); assertTrue(!has("Choose"))
+        folders("asksfolder"); wait("Home computer waits for a yes to a new folder."); shot("51-folders-asks-folder")
+        folders("asks"); wait("Home computer asks something"); shot("55-folders-asks")
         folders("empty"); wait(ComputerPageWords.NO_FOLDERS); shot("52-folders-empty")
         folders("folderaway"); wait("Not there since"); shot("53-folders-one-away")
         tap("Holiday slides"); wait("This folder is not there now."); shot("60-folder-away")
         folders("paused"); wait("is paused until"); shot("54-folders-paused")
-        folders("later"); tap(ComputerPageWords.ADD_FOLDER); wait("answers later"); shot("55-folders-later")
         folders("away"); page.runOnIdle { ComputerBuild.pretend!!.set("off") }; wait("cannot be reached"); shot("56-folders-away")
         folders(""); tap("Photos 2026"); wait("Lake in summer"); shot("61-folder")
         tap("Lake in summer"); wait("Picture 1.jpg"); wait(ComputerPageWords.MORE); page.onNodeWithText(ComputerPageWords.MORE).performScrollTo(); shot("62-folder-more")
@@ -181,7 +182,7 @@ class ComputerShotsTest {
         folders(""); tap("Photos 2026"); wait("Lake in summer"); tap(ComputerPageWords.STOP_SHOWING); wait(ComputerPageWords.STOP_IT)
         page.waitForIdle(); inst.uiAutomation.waitForIdle(300, 5_000)
         save("android-66-folder-stop-$look-" + if (ctx.resources.configuration.fontScale > 1.5f) "largest" else "normal", inst.uiAutomation.takeScreenshot())
-        tap(ComputerPageWords.STOP_IT); wait(ComputerPageWords.ADD_FOLDER); page.waitUntil(5_000) { !has("Photos 2026") }
+        tap(ComputerPageWords.STOP_IT); wait(ComputerPageWords.ADD_THERE); page.waitUntil(5_000) { !has("Photos 2026") }
     }
 
     /** A tap on a file, each way that it can go, and what the person can do with it. */

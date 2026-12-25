@@ -367,17 +367,13 @@ private fun LeavePage(id: String, name: String, going: Boolean, fault: Boolean, 
 
 @Composable
 private fun FoldersPage(id: String, name: String, onBack: () -> Unit, onOpen: (String) -> Unit) {
-    val ctx = LocalContext.current; val scope = rememberCoroutineScope()
+    val ctx = LocalContext.current
     val desk = remember(id) { ComputerDesk.of(ctx, id) }
     val view = desk(desk)
     val network by GatewayLink.network.collectAsStateWithLifecycle()
     val standing = view.standing(network, seconds())?.worker
-    var said by remember { mutableStateOf<ComputerPageWords.Line?>(null) }
-    var going by remember { mutableStateOf(false) }
     val here = view.reach == ComputerDesk.Reach.Here
     val folders = view.folders
-    // A new folder has come, so the words that ask for one are over.
-    LaunchedEffect(folders?.size) { said = null }
     ComputerPage(ComputerPageWords.FOLDERS, onBack) {
         Top(desk, view, standing, name)
         val gone = standing?.let { ComputerPageWords.gone(it, name, seconds()) }
@@ -392,9 +388,7 @@ private fun FoldersPage(id: String, name: String, onBack: () -> Unit, onOpen: (S
         } else Panel {
             folders.forEachIndexed { i, f -> key(f.id) { if (i > 0) Rule(); RowInto(f.name, ComputerPageWords.detail(f, seconds()), dim = !here || f.away != null) { onOpen(f.id) } } }
         }
-        OutlineButton(ComputerPageWords.ADD_FOLDER, Modifier.fillMaxWidth(), enabled = here && !going) {
-            going = true; scope.launch { said = ComputerPageWords.said(desk.addFolder(), name, seconds()); going = false }
-        }
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) { Text(ComputerPageWords.ADD_THERE, style = T.bold, color = C.text); Text(ComputerPageWords.ADD_THERE_HOW, style = T.small, color = C.text2) }
         Text(ComputerPageWords.ASKS, style = T.small, color = C.text2)
     }
 }

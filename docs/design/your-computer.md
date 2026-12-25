@@ -59,8 +59,9 @@ The page of a computer says whether it is there, and leads to its folders. It sa
 | What is so | What the phone shows |
 |---|---|
 | Folders are shared | Caboose's own folder first, then each shared one with its number of files. A tap looks into it |
-| None is shared | That Caboose sees nothing of the computer but what is added |
-| A person wants to add one | It is chosen at the computer, and shows up here then |
+| None is shared | That Caboose sees nothing of the computer but what is added there |
+| A person wants to add one | One line says to add it at the computer, and the way to it there. The phone has no button for it and asks nothing about it. What was added shows up here by itself |
+| The computer asks the phone about a new folder, as its first versions do | That the computer waits for a yes, and to update Caboose there. The phone never says yes by itself |
 | A folder is not there now, such as one on a disk that was pulled out | It keeps its place and says since when, without a number of files. It can still be taken off the list |
 | This phone may not see a folder any more | The page of the folder says so |
 | The computer cannot be reached | What it said last, with the time of it. Nothing can be changed |

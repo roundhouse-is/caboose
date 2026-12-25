@@ -369,8 +369,6 @@ private struct LeavePage: View {
 private struct FoldersOfComputer: View {
     let shelf: ComputerShelf, id: ComputerId, open: (ComputerAt) -> Void
     @State private var network = true
-    @State private var going = false
-    @State private var said: ComputerPageWords.Line?
     var body: some View {
         let desk = shelf.desk(id), view = desk.view, name = shelf.name(id), stands = view.standing(network: network, now: seconds)?.worker, here = view.reach == .here
         ComputerFrame(title: ComputerPageWords.folders) {
@@ -392,17 +390,11 @@ private struct FoldersOfComputer: View {
                         }
                         .card()
                     }
-                    Button(ComputerPageWords.addFolder) {
-                        going = true
-                        Task { said = ComputerPageWords.said(await desk.addFolder(), name, now: seconds); going = false }
-                    }
-                    .buttonStyle(MayBeOff()).disabled(!here || going)
+                    VStack(alignment: .leading, spacing: 4) { Text(ComputerPageWords.addThere).voice(.strong); Text(ComputerPageWords.addThereHow).voice(.small, Ink.soft) }.accessibilityElement(children: .combine)
                     Text(ComputerPageWords.asks).voice(.small, Ink.soft)
                 }
             }
         }
-        // A new folder has come, so the words that ask for one are over.
-        .onChange(of: view.folders?.count) { said = nil }
         .task(id: id) { await desk.watch() }.modifier(Online(on: $network))
     }
 }

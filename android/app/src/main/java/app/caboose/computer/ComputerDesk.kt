@@ -75,7 +75,6 @@ class ComputerDesk(
         data object NoSpaceThere : Said
         /** More than a computer takes at once. */
         data object TooLarge : Said
-        data object AtTheComputer : Said
         /** [more] asks for the next page. */
         data class Page(val items: List<ComputerItem>, val more: String?) : Said
         /** This phone may not see the folder any more. */
@@ -209,8 +208,6 @@ class ComputerDesk(
 
     private suspend fun <T> bounded(within: Duration = bound, ask: suspend () -> T): T = ComputerBound.within(within, ask)
 
-    suspend fun addFolder() = call(ComputerCall.AddFolder)
-
     /** The folder goes from the list only when the computer took it off, or does not have it any more. */
     suspend fun remove(folder: ComputerId): Said {
         val pairing = store.book[id]?.pairing
@@ -293,7 +290,6 @@ class ComputerDesk(
         /** [inside]: it was asked about something below the folder. [away]: what the computer said last of this folder, for the time since when. */
         fun said(result: ComputerCallResult?, inside: Boolean, away: SharedFolder.Gone?): Said = when (result) {
             ComputerCallResult.Done -> Said.Done
-            ComputerCallResult.AtTheComputer -> Said.AtTheComputer
             is ComputerCallResult.Page -> Said.Page(result.content.items, result.content.more)
             is ComputerCallResult.Parcel -> Said.Ready(result.content)
             is ComputerCallResult.Fault -> when (result.content.why) {
