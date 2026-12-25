@@ -45,6 +45,8 @@ nonisolated final class ComputerStore: @unchecked Sendable {
     private var saved: [Saved] = [], lost = false, worksLost = false, open: ComputerBook?
     /// Of those that are not connected yet. They are never written down, so a pairing that broke off begins anew.
     private var met: [ComputerId: (own: String, computer: String?)] = [:]
+    /// The codes that led to a computer since the app started. Each works once, and the camera may still see it.
+    private var used: Set<String> = []
 
     init(_ folder: URL, keys: ComputerKeys = ComputerKeys()) {
         file = folder.appending(path: "known.json"); self.keys = keys
@@ -145,6 +147,9 @@ nonisolated final class ComputerStore: @unchecked Sendable {
     func theyMatch(_ id: ComputerId, _ pairing: String, now: Int) throws { try pairs(id) { $0.theyMatch(id, pairing, now: now) } }
     func connected(_ line: ComputerId, _ pairing: String, _ hello: ComputerHello, now: Int) throws { try pairs(line) { $0.connected(line, pairing, hello, now: now) } }
     func unmet(_ id: ComputerId) throws { try pairs(id) { $0.unmet(id); return false } }
+
+    func isUsed(_ code: String) -> Bool { lock.withLock { used.contains(code) } }
+    func uses(_ code: String) { lock.withLock { _ = used.insert(code) } }
 
     /// `f` says whether that connects it. Then nothing of an earlier connection stays.
     private func pairs(_ id: ComputerId, _ f: (inout ComputerBook) -> Bool) throws {

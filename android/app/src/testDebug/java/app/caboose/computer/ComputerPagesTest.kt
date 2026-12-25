@@ -24,6 +24,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.int
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.After
@@ -99,6 +101,23 @@ class ComputerPagesTest {
             val p = ComputerPairing(store, odd, line(real), { NOW }) { f -> runBlocking { f() } }
             assertEquals(NotConnected.BrokeOff, (scan(real, p).second as ComputerPairing.Step.Not).why)
             assertTrue(store.book.met.isEmpty() && store.book.computers.isEmpty()); assertEquals(ComputerCall.Disconnect, told.last())
+        }
+    }
+
+    /** The square of before may still be in view of the camera, such as after Disconnect. Asking with it again tells the computer that somebody else has it. */
+    @Test fun aSquareThatLedToAComputerIsNotReadTwice() = runBlocking {
+        val cases = Json.parseToJsonElement(javaClass.getResource("/computer/pages.json")!!.readText()).jsonObject.getValue("sameSquare").jsonArray.map { it.jsonObject }
+        assertTrue(cases.isNotEmpty())
+        for (c in cases) {
+            val real = PretendComputers(c.getValue("computer").jsonPrimitive.content); val square = real.code; var asked = 0; val most = c.getValue("asked").jsonPrimitive.int
+            val counted = object : ComputerMeeting { override suspend fun meet(code: String): ComputerMeeting.Answer { asked++; return real.meet(code) } }
+            fun page() = ComputerPairing(store, counted, line(real), { NOW }) { f -> runBlocking { f() } }
+            val first = page(); scan(real, first); first.again()
+            for (p in listOf(first, page())) if (p.step.value is ComputerPairing.Step.Hold && asked < 2) {
+                withTimeout(10_000) { p.run(square) }
+                assertEquals("$c", most, asked); assertEquals("$c", most == 1, p.step.value == ComputerPairing.Step.Hold())
+            }
+            if (most == 1) { assertNotEquals(square, real.code); scan(real, page()); assertEquals("a new square", 2, asked) }
         }
     }
 

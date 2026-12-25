@@ -104,7 +104,8 @@ class ComputerPairing(
 
     /** Cancelled when the page is left: then it is over here, and the computer hears of it. */
     suspend fun run(code: String) {
-        if (steps.value !is Step.Hold) return
+        // The computer would tell the person that another phone has used its code.
+        if (steps.value !is Step.Hold || store.isUsed(code)) return
         when (ConnectCode.read(code)) {
             ConnectCode.Read.Other -> { steps.value = Step.Hold(other = true); return }
             ConnectCode.Read.Newer -> { steps.value = Step.Not(NotConnected.UpdatePhone); return }
@@ -114,7 +115,7 @@ class ComputerPairing(
         var open: ComputerMeeting.Answer.Met? = null
         try {
             // Remembered right where it comes: an answer to a page that was just left does not get any further.
-            val answer = withContext(Dispatchers.IO) { ComputerBound.within(bound) { meeting.meet(code).also { open = it as? ComputerMeeting.Answer.Met } } }
+            val answer = withContext(Dispatchers.IO) { ComputerBound.within(bound) { meeting.meet(code).also { open = it as? ComputerMeeting.Answer.Met; if (open != null) store.uses(code) } } }
             val met = when (answer) {
                 is ComputerMeeting.Answer.Not -> { steps.value = Step.Not(answer.why); return }
                 is ComputerMeeting.Answer.Met -> answer

@@ -115,5 +115,14 @@
     { "why": "paused", "until": 1766603400, "title": "Studio is paused until 19:10.", "rest": "" },
     { "why": "busy", "title": "Studio answers later.", "rest": "It is busy right now." },
     { "why": "noRoom", "seconds": 240, "title": "Studio answers later.", "rest": "It is busy, for about 4 minutes." }
+  ],
+  "sameSquare": [
+    { "computer": "", "asked": 1 },
+    { "computer": "no", "asked": 1 },
+    { "computer": "lost", "asked": 1 },
+    { "computer": "old", "asked": 1 },
+    { "computer": "nobody", "asked": 2 },
+    { "computer": "early", "asked": 2 },
+    { "computer": "over", "asked": 2 }
   ]
 }

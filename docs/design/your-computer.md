@@ -36,7 +36,7 @@ A person who already has an AI on the phone keeps it after connecting. The compu
 1. The computer shows a square. The person holds the phone's camera to it. There is no code to type: a typed one would not carry the computer's key, so the phone could not know which computer it talks to.
 2. Both screens show the same three words. The person compares them and says yes at the computer.
 3. The phone says **Connected**, or **Not connected** with the reason: somebody else used the code, it is too old, there is no such computer in this network, the computer could not be checked, somebody there said no, or one of the two has to be updated. Only a no that the computer reports is shown as one. What this phone itself refuses is a fault, with a new try. When the connection breaks off after the words and before a clear answer, somebody else may have been faster: then the phone says to look at the computer, and to say no if it asks about a phone.
-4. A code works once, and for at most 15 minutes. Trying again needs a new one.
+4. A code works once, and for at most 15 minutes. Trying again needs a new one. As long as the app runs it does not read a square again that led it to a computer, so an old one that is still in view after a disconnect is passed over.
 
 Without the camera there is no way to connect. The page says so and leads to the settings of the phone. A second computer is added in the same way.
 

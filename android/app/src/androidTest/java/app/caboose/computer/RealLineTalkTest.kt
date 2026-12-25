@@ -90,7 +90,8 @@ class RealLineTalkTest {
         val before = File(folder, "known.json").readBytes(); val key = store.key(id)
 
         // A code works once, and not for ever.
-        assertEquals(NotConnected.UsedByAnother, not(used)); says("a code that was used")
+        val still = pairing(); still.run(used); assertEquals("the page asks nobody again", ComputerPairing.Step.Hold(), still.step.value)
+        assertEquals(NotConnected.UsedByAnother, (lines.meet(used) as? ComputerMeeting.Answer.Not)?.why); says("a code that was used")
         // Real codes run out by the real clock, so an old one is played by one that was taken back: the computer does not tell the two apart.
         val old = one.square(); one.intends("back"); not(old).let { says("a code that is over: $it"); assertEquals(NotConnected.CodeOver, it) }
 

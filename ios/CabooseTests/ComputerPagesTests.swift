@@ -165,6 +165,26 @@ private final class Here {}
         #expect(try store.book.met.isEmpty && store.book.computers.isEmpty)
     }
 
+    /// The square of before may still be in view of the camera, such as after Disconnect. Asking with it again tells the computer that somebody
+    /// else has it.
+    @Test(.timeLimit(.minutes(1))) func aSquareThatLedToAComputerIsNotReadTwice() async throws {
+        final class Counted: ComputerMeeting {
+            let real: PretendComputers, asked = Watched(0)
+            init(_ real: PretendComputers) { self.real = real }
+            func meet(_ code: String) async throws -> ComputerMet { asked.change { $0 += 1 }; return try await real.meet(code) }
+        }
+        for c in try of("sameSquare") {
+            let real = PretendComputers(try #require(c["computer"]?.text)), square = real.code, counted = Counted(real), most = try #require(c["asked"]?.count)
+            func page() -> ComputerPairing { ComputerPairing(store, counted, line: { id, _ in real.line(id) }, now: { 1_798_100_000 }) }
+            let first = page(); await scan(real, first); first.again()
+            for p in [first, page()] where p.step == .hold(other: false) && counted.asked.value < 2 {
+                await p.run(square)
+                #expect(counted.asked.value == most, "\(c)"); #expect((p.step == .hold(other: false)) == (most == 1), "\(c)")
+            }
+            if most == 1 { #expect(real.code != square); await scan(real, page()); #expect(counted.asked.value == 2, "a new square") }
+        }
+    }
+
     @Test func anotherCodeKeepsTheCameraOpen() async {
         let p = pairing(PretendComputers(""))
         await p.run("https://example.org/menu"); #expect(p.step == .hold(other: true))

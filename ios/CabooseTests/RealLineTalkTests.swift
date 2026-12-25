@@ -94,7 +94,9 @@ import Testing
 
         // A code works once, and not for ever. Real codes run out by the real clock, so an old one is played by one that was taken back: the
         // computer does not tell the two apart.
-        #expect(try await not(used) == .usedByAnother); says("a code that was used")
+        let still = pairing(); await still.run(used); #expect(still.step == .hold(other: false), "the page asks nobody again")
+        if case .not(.usedByAnother) = try await lines.meet(used) {} else { Issue.record("a used code led somewhere") }
+        says("a code that was used")
         let old = try await one.square(); try await one.intends("back")
         #expect(try await not(old) == .codeOver); says("a code that is over")
 

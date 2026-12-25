@@ -11,7 +11,8 @@ private final class Here {}
 /// `line/phone/tests`.
 @MainActor @Suite(.timeLimit(.minutes(2))) struct RealLinesTests {
     nonisolated private static let id = "dev-0123456789abcdef", now = 1_766_602_800
-    private static let code = "https://caboose.example/connect?l=en&w=1#v=1&host=Caboose"
+    /// Another one each time, because a code works once.
+    private static var code: String { "https://caboose.example/connect?l=en&w=1#v=1&host=Caboose&n=\(UUID().uuidString)" }
     private static let hello = "GET /caboose/hello?model=Pixel%209"
     private let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
 

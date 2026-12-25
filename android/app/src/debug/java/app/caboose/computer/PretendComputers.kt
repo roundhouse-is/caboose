@@ -22,8 +22,10 @@ class PretendComputers(words: String) : ComputerMeeting, ComputerStandIn {
 
     val withCamera get() = "camera" in going
     override val noCamera get() = "nocamera" in going
+    /** A square works once, so there is another one after it. */
+    @Volatile private var square = RequestId.new()
     /** The same id with the same key again is the same computer. */
-    override val code get() = if ("othercode" in going) "https://caboose.example/menu" else "https://caboose.example/connect#v=1&host=" + if ("second" in going) SECOND else FIRST
+    override val code get() = if ("othercode" in going) "https://caboose.example/menu" else "https://caboose.example/connect#v=1&n=$square&host=" + if ("second" in going) SECOND else FIRST
 
     fun set(words: String) { going = words(words); states = 0; turns.value++ }
 
@@ -35,6 +37,7 @@ class PretendComputers(words: String) : ComputerMeeting, ComputerStandIn {
         if ("asking" in going) CompletableDeferred<Unit>().await()
         val id = code.substringAfter("host=").takeIf { it == SECOND } ?: FIRST
         val yes = CompletableDeferred<Boolean>().also { asked = it }
+        square = RequestId.new()
         return ComputerMeeting.Answer.Met(id, RequestId.new(), name(id), listOf("maple", "river", "lantern"), if ("otherkey" in going) "key-of-a-stranger" else "key-of-$id") {
             val said = yes.await()
             if ("lost" in going) throw IOException("The line broke off.")

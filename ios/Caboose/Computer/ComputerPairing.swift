@@ -118,7 +118,8 @@ protocol ComputerStandIn {
 
     /// Cancelled when the page is left: then it is over here, and the computer hears of it.
     func run(_ code: String) async {
-        guard case .hold = step else { return }
+        // The computer would tell the person that another phone has used its code.
+        guard case .hold = step, !store.isUsed(code) else { return }
         switch ConnectCode.read(code) {
         case .other: step = .hold(other: true); return
         case .newer: step = .not(.updatePhone); return
@@ -128,7 +129,7 @@ protocol ComputerStandIn {
         do {
             switch try await ComputerBound.within(bound, { [meeting] in try await meeting.meet(code) }) {
             case .not(let why): step = .not(why)
-            case .met(let met): open = met; if try await go(met) { open = nil }
+            case .met(let met): open = met; store.uses(code); if try await go(met) { open = nil }
             }
         } catch { step = .not(why(error)) }
         if let open { giveUp(open) }

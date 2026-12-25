@@ -30,8 +30,10 @@ import UIKit
 
     var withCamera: Bool { going.contains("camera") }
     var camera: ComputerCamera.May? { going.contains("nocamera") ? .no : nil }
+    /// A square works once, so there is another one after it.
+    private var square = RequestId.new()
     /// The same id with the same key again is the same computer.
-    var code: String { going.contains("othercode") ? "https://caboose.example/menu" : "https://caboose.example/connect#v=1&host=\(going.contains("second") ? Self.second : Self.first)" }
+    var code: String { going.contains("othercode") ? "https://caboose.example/menu" : "https://caboose.example/connect#v=1&n=\(square)&host=\(going.contains("second") ? Self.second : Self.first)" }
 
     func set(_ words: String) { going = Self.words(words); turned() }
     private var turn = 0
@@ -58,7 +60,7 @@ import UIKit
         if going.contains("asking") { try await wait { changes.append($0) } }
         let id = code.hasSuffix(Self.second) ? Self.second : Self.first
         let (stream, go) = AsyncStream.makeStream(of: Void.self)
-        asked = go
+        asked = go; square = RequestId.new()
         return .met(.init(id: id, key: RequestId.new(), name: name(id), words: ["maple", "river", "lantern"], computerKey: going.contains("otherkey") ? "key-of-a-stranger" : "key-of-\(id)") {
             for await _ in stream { return try await self.said(id) }
             throw CancellationError()

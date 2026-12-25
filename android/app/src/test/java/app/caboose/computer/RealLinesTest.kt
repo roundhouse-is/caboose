@@ -435,7 +435,8 @@ class RealLinesTest {
 
     private companion object {
         const val ID = "dev-0123456789abcdef"; const val NOW = 1_766_602_800L
-        const val CODE = "https://caboose.example/connect?l=en&w=1#v=1&host=Caboose"
+        /** Another one each time, because a code works once. */
+        val CODE get() = "https://caboose.example/connect?l=en&w=1#v=1&host=Caboose&n=${RequestId.new()}"
         const val HELLO = "GET /caboose/hello?model=Pixel%209"
     }
 }

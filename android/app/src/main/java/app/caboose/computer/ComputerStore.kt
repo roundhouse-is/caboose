@@ -44,6 +44,8 @@ class ComputerStore(private val dir: File, private val box: SecretBox = VaultBox
     val changes: StateFlow<Int> = turns
     /** Of those that are not connected yet. They are never written down, so a pairing that broke off begins anew. */
     private val met = mutableMapOf<ComputerId, Keys>()
+    /** The codes that led to a computer since the app started. Each works once, and the camera may still see it. */
+    private val used = mutableSetOf<String>()
     /** Not a data class: printing it would show the key. */
     private class Keys(val own: String, val computer: String?)
 
@@ -121,6 +123,9 @@ class ComputerStore(private val dir: File, private val box: SecretBox = VaultBox
         if (new.met.none { it.id == id }) met.remove(id)
         return new
     }
+
+    @Synchronized fun isUsed(code: String) = code in used
+    @Synchronized fun uses(code: String) { used += code }
 
     /** Nothing of it stays on this phone. When it breaks off, the next start takes away what is left. */
     @Synchronized fun disconnect(id: ComputerId) { met.remove(id); save(book.without(id)); keep.without(id) }
