@@ -169,7 +169,7 @@ object MailWatch {
         if (!hub.ready() || !p0.watch || (!wake && !Sync.due(p0.nextAt, now))) return@withLock Reached.Skipped
         Catalog.load(Prefs.get(ctx).value)
         if (!app.caboose.agent.Caps.of(Catalog.models, Prefs.get(ctx).value).email) return@withLock Reached.Skipped
-        val judge = GatewayJudge(ctx)
+        val judge = GatewayJudge(ctx); val given = GivenUp()
         try {
             hub.door.open().use { c ->
                 val box = c.examine("INBOX")
@@ -179,16 +179,17 @@ object MailWatch {
                     val uids = c.search("UID ${plan.afterUid + 1}:*").filter { it > plan.afterUid }
                     val got = c.fetch(uids.takeLast(Sync.CATCHUP_MAX), "", "<0.8000>").map { MailParse.full(it) }
                     val fresh = Sync.catchUp(got.map { it.header }, now).map { it.uid }.toSet()
-                    for (f in got.filter { it.header.uid in fresh }) matchRules(ctx, hub, f, judge, now)
+                    for (f in got.filter { it.header.uid in fresh }) matchRules(ctx, hub, f, judge, now, given)
                     last = Sync.advance(plan.afterUid, uids)
                 }
-                retries(hub, c, judge, now, Catalog.known) { MailNotif.match(ctx, it.header, it.parsed.text, hub.id) }
+                retries(hub, c, judge, now, Catalog.known, given) { MailNotif.match(ctx, it.header, it.parsed.text, hub.id) }
                 reminders(hub, c, hub.address, sameBox = !plan.reset, now) { MailNotif.reminder(ctx, it, hub.id) }
                 hub.result(began) { it.copy(uidValidity = box.uidValidity, lastUid = last, lastOk = now, state = MailState.write(MailState.Connected), checkedAt = now, inbox = box.exists, backoffMin = 0, nextAt = 0, faultNotified = "") }
             }
             Reached.Yes
         } catch (e: kotlin.coroutines.cancellation.CancellationException) { throw e
-        } catch (e: Exception) { Faults.classify(e).let { fail(hub, it, now, began); if (it.fault == Fault.Offline) Reached.No else Reached.Yes } }
+        } catch (e: Exception) { Faults.classify(e).let { fail(hub, it, now, began); if (it.fault == Fault.Offline) Reached.No else Reached.Yes }
+        } finally { given.log(hub, now) }
     } }
 
     /** What a job stores when it failed. The person is told by [MailCore.fault], and only of what Caboose does not try again by itself. */
@@ -203,31 +204,40 @@ object MailWatch {
     /** "No model" is only an answer once the model list is known. Until then the message is looked at again, as after a late answer. */
     internal fun settled(o: RuleOutcome, modelsKnown: Boolean): RuleOutcome = if (o == RuleOutcome.NeedsModel && !modelsKnown) RuleOutcome.Late else o
 
-    private suspend fun matchRules(ctx: Context, hub: MailCore, f: Full, judge: Judge, now: Long) {
+    private suspend fun matchRules(ctx: Context, hub: MailCore, f: Full, judge: Judge, now: Long, given: GivenUp) {
         for (r in hub.store.value.rules) {
             val wrapped = { MailText.wrap(MailView("i${f.header.uid}", f.header.from, f.header.subject, "", f.parsed.text.take(1500))) }
             when (settled(Rules.evaluate(r, f.header, wrapped, judge), Catalog.known)) {
                 RuleOutcome.Match -> { MailNotif.match(ctx, f.header, f.parsed.text, hub.id); hub.store.log(now, r.label, "Matched") }
-                RuleOutcome.Late -> late(hub, Retry(f.header.uid, r.id, now), now)
-                RuleOutcome.NeedsModel -> hub.store.log(now, r.label, "Needs a model")
+                RuleOutcome.Late -> late(hub, Retry(f.header.uid, r.id, now), given)
+                RuleOutcome.NeedsModel -> given.needsModel(r)
                 RuleOutcome.NoMatch -> {}
             }
         }
     }
 
     /** Keeps a mail for a later look. The oldest goes when too many wait. */
-    internal fun late(hub: MailCore, t: Retry, now: Long) {
+    internal fun late(hub: MailCore, t: Retry, given: GivenUp) {
         val all = (hub.store.value.retries + t).distinctBy { x -> x.uid to x.ruleId }
         hub.store.update { it.copy(retries = all.takeLast(50)) }
-        unchecked(hub, all.dropLast(50), now)
+        given.unchecked(hub, all.dropLast(50))
     }
 
-    /** The mails in [given] are not looked at again. */
-    private fun unchecked(hub: MailCore, given: List<Retry>, now: Long) {
-        for (t in given) hub.store.value.rules.firstOrNull { it.id == t.ruleId }?.let { hub.store.log(now, it.label, "Could not check") }
+    /** The mails of one pass that no rule is asked about again. One line for each rule: many of them would push the matches out of the log. */
+    internal class GivenUp {
+        private val mails = LinkedHashMap<WatchRule, Int>()
+        private val noModel = LinkedHashSet<WatchRule>()
+        fun needsModel(r: WatchRule) { noModel += r }
+        fun unchecked(hub: MailCore, given: List<Retry>) {
+            for (t in given) hub.store.value.rules.firstOrNull { it.id == t.ruleId }?.let { mails[it] = (mails[it] ?: 0) + 1 }
+        }
+        fun log(hub: MailCore, now: Long) {
+            for (r in noModel) hub.store.log(now, r.label, "Needs a model")
+            for ((r, n) in mails) hub.store.log(now, r.label, if (n == 1) "Could not check" else "Could not check $n mails")
+        }
     }
 
-    internal suspend fun retries(hub: MailCore, c: ImapClient, judge: Judge, now: Long, modelsKnown: Boolean, tell: (Full) -> Unit) {
+    internal suspend fun retries(hub: MailCore, c: ImapClient, judge: Judge, now: Long, modelsKnown: Boolean, given: GivenUp, tell: (Full) -> Unit) {
         val pending = hub.store.value.retries.filter { now - it.since < Rules.RETRY_MS }
         for (t in pending) {
             val rule = hub.store.value.rules.firstOrNull { it.id == t.ruleId } ?: continue
@@ -236,14 +246,14 @@ object MailWatch {
             when (settled(Rules.evaluate(rule, f.header, wrapped, judge), modelsKnown)) {
                 RuleOutcome.Late -> continue
                 RuleOutcome.Match -> { tell(f); hub.store.log(now, rule.label, "Matched") }
-                RuleOutcome.NeedsModel -> hub.store.log(now, rule.label, "Needs a model")
+                RuleOutcome.NeedsModel -> given.needsModel(rule)
                 RuleOutcome.NoMatch -> {}
             }
             hub.store.update { it.copy(retries = it.retries.filter { x -> !(x.uid == t.uid && x.ruleId == t.ruleId) }) }
         }
         val (left, over) = hub.store.value.retries.partition { now - it.since < Rules.RETRY_MS }
         hub.store.update { it.copy(retries = left) }
-        unchecked(hub, over, now)
+        given.unchecked(hub, over)
     }
 
     /** [sameBox] is false when the server renumbered the inbox, after which an old short id points at some other message. */

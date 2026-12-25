@@ -22,9 +22,11 @@ class RuleRetryTest {
 
     private fun waits(since: Long, rules: List<WatchRule> = listOf(rule)) = core.store.update { it.copy(rules = rules, retries = listOf(Retry(9, "r1", since))) }
     private suspend fun look(judge: Judge) {
+        val given = MailWatch.GivenUp()
         val head = "From: plumber@pipes.example\r\nSubject: Visit\r\n"
         val wire = ScriptedWire("* 1 FETCH (UID 9 FLAGS () INTERNALDATE \"11-Dec-2026 10:00:00 +0000\" BODY[] {${head.length + 2}}\r\n$head\r\n)\r\nA1 OK done\r\n")
-        MailWatch.retries(core, ImapClient(wire), judge, now, modelsKnown = true) { said += it.header.subject }
+        MailWatch.retries(core, ImapClient(wire), judge, now, modelsKnown = true, given) { said += it.header.subject }
+        given.log(core, now)
     }
     private val log get() = core.store.value.activity.map { it.label to it.event }
     private val left get() = core.store.value.retries.map { it.uid }
@@ -40,11 +42,22 @@ class RuleRetryTest {
     }
 
     @Test fun theOldestOfTooManyIsLogged() {
-        waits(now - hour)
-        for (uid in 10L..58L) MailWatch.late(core, Retry(uid, "r1", now), now)
-        assertEquals(emptyList<Pair<String, String>>(), log)
-        MailWatch.late(core, Retry(59, "r1", now), now)
+        waits(now - hour); val given = MailWatch.GivenUp()
+        for (uid in 10L..58L) MailWatch.late(core, Retry(uid, "r1", now), given)
+        given.log(core, now); assertEquals(emptyList<Pair<String, String>>(), log)
+        MailWatch.late(core, Retry(59, "r1", now), given); given.log(core, now)
         assertEquals(listOf("Plumber" to "Could not check"), log); assertEquals((10L..59L).toList(), left)
+    }
+
+    /** Red while each mail had a line: five are shown, so the match was gone from view. */
+    @Test fun manyInOnePassAreOneLineForEachRule() = runTest {
+        val old = now - 24 * hour
+        core.store.log(now, "Garden", "Matched")
+        core.store.update { it.copy(rules = listOf(rule, rule.copy(id = "r2", label = "Boiler")), retries = (1L..12L).map { u -> Retry(u, "r1", old) } + Retry(20, "r2", old)) }
+        look(Says(Word.Yes))
+        assertEquals(listOf("Garden" to "Matched", "Plumber" to "Could not check 12 mails", "Boiler" to "Could not check"), log); assertEquals(emptyList<Long>(), left)
+        val given = MailWatch.GivenUp(); repeat(9) { given.needsModel(rule) }; given.log(core, now)
+        assertEquals("Plumber" to "Needs a model", log.last()); assertEquals(4, log.size)
     }
 
     @Test fun anAnswerInTimeAndARemovedRuleLeaveNoSuchLine() = runTest {
