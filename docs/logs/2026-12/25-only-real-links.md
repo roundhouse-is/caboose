@@ -14,3 +14,4 @@ status: stable
 - **Every way of writing**: a found address counts however the answer writes it, such as in a table, in quotes, with an umlaut, in back quotes or without `https://`.
 - **The person's own links** in their instructions, and those in memories, stay links in answers.
 - **Advertisements** are left out of the results of a web search.
+- **Backups of the iPhone** now carry where the links of an answer came from.

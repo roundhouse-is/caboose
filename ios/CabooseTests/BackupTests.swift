@@ -83,7 +83,7 @@ import UIKit
             #expect(f.cut == cut && f.reason == reason && BackupWords.asked(f.tag)?.asked == another)
         }
         #expect(BackupWords.ref(cut: false, reason: "signedOut", another: nil) == "service:SignedOut:first")
-        let steps = [Step(id: "1", tool: "web_search", arguments: "{}", state: .done, result: "Found", seconds: 1.5), Step(id: "2", tool: "my_notes__find_page", arguments: "{}", state: .skipped, decision: .skipped, title: "Find page on My Notes")]
+        let steps = [Step(id: "1", tool: "web_search", arguments: "{}", state: .done, result: "Found", seconds: 1.5, sources: [.init(title: "Alma", url: "https://teehaus-nord.example/alma")], finds: [.init(url: "https://teehaus-nord.example/fjord", from: .tool)]), Step(id: "2", tool: "my_notes__find_page", arguments: "{}", state: .skipped, decision: .skipped, title: "Find page on My Notes")]
         #expect(BackupWords.steps(BackupWords.json(steps)) == steps && BackupWords.json(steps)!.contains("\"web.search\"") && BackupWords.json(steps)!.contains("My Notes"))
         #expect(Quote.split(Quote.join("one\n\ntwo", "What is\n\nthis?")) == ("one\n\ntwo", "What is\n\nthis?") && Quote.split("> no") == ("", "> no"))
     }

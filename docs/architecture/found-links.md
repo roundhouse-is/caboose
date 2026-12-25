@@ -8,7 +8,7 @@ tags: [tools, search, architecture, android, ios]
 
 # Where an address may come from
 
-A model without a real page may write an address that looks right. `FoundLinks` tells such an address from a real one, by code and not by words to the model. It needs no table of its own: it reads what the chat holds already. What a helper found is kept with the step or the card that sent it, and a link of an answer with the last step of that answer (`finds`), so both stay when a long chat loses the results of its tools.
+A model without a real page may write an address that looks right. `FoundLinks` tells such an address from a real one, by code and not by words to the model. It needs no table of its own: it reads what the chat holds already. What a helper found is kept with the step or the card that sent it, and a link of an answer with the last step of that answer (`finds`), so both stay when a long chat loses the results of its tools. Backups and branches carry the steps.
 
 **The rule**: what a source of the chat holds as an address counts in every form in which an answer writes it. `Addresses` is the one way to find an address in a text, for sources, for answers and for what the screen makes a link, and the one way to tell whether two name the same page. `link-forms.json` has the forms of sources, the forms of answers and the spellings of addresses, and a test on both phones tries every combination.
 
