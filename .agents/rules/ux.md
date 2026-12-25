@@ -24,6 +24,8 @@ How to design what a person sees in Caboose, on both phones. Each rule is short,
 - **H3. Details on demand.** Show first what the person needs first. The rest is one tap away: a row that opens, **Details**, **More**, the step list.
 - **H4. Say it once.** A fact appears in one place on a screen: not in the step list and a card, not in a title and a heading, not in a summary and the card under it.
 - **H5. The order holds at the largest text.** The main thing is still first. What steps aside goes into a menu or behind a tap, not off the end of the screen.
+- **H6. A detour comes back.** A way out of something half done, to Settings, a mailbox, a permission or a paper to look at, opens over it: every way back leads to the same step, with what was chosen and typed, and with what changed meanwhile.
+  Never close the half-done thing before leaving it; it ends when the person closes it or goes elsewhere. Why: a person who had to turn on a lock for Your health landed on the chats and had to start again.
 
 Do: an answer, then one line, "Searched with Brave · 6 results · read 2 pages", that opens the list of sources.
 Don't: two "READ A PAGE · DONE" cards with an excerpt, a word count and two outlined buttons each, under a two-line answer, while the step list already names both reads.

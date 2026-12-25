@@ -55,6 +55,7 @@ Accepted differences between the phones (see `SKILL.md`) are not findings.
 - The next step is obvious: one clear action, and it is on screen.
 - An action gives feedback at once: a working state ("Keeping 3 orders") where it happens, then the result, and Undo where the design gives one. A screen reader announces it.
 - Empty, error and offline states say what happened and what the person can do.
+- A way out of something half done comes back to it: back, the gesture, the arrow and **Done** all lead to the same step with everything kept (H6 in `.agents/rules/ux.md`), since a lost step reads as a broken app.
 - Nothing is offered that cannot work: a feature with no model or no service behind it is hidden.
 - A new setting, banner or question names what the app cannot know.
 
