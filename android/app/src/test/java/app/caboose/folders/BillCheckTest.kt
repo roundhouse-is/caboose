@@ -76,6 +76,26 @@ class BillCheckTest {
         }
     }
 
+    @Test fun `an account that the person did not take, or has not taken yet, goes to no chat and no export`() = runBlocking {
+        val c = list("answers").first { it.s("name") == "the account in the code is the right one" }; val m0 = paper(c)
+        val said = BillPaper.Read(kind = BillPaper.PAY, payee = BillPaper.Field("Riverside Energy"), amount = BillPaper.Field("84.00 EUR"), due = BillPaper.Field("2027-01-10"))
+        // What is kept is the account in print, or the one in the code.
+        for (kept in listOf(FolderBill.accounts(m0.text, FolderBill.codes(m0))!!.first, FolderBill.accounts(m0.text, FolderBill.codes(m0))!!.second)) for (take in listOf("", "print", "code")) {
+            val dao = FakeFolders(); val w = FolderWork(dao, { emptyList() }, { error("no model here") }, clock = { now }, zone = zone); val id = w.bills()
+            val m = m0.copy(folderId = id, readAt = now).let { it.copy(id = dao.insertMail(it)) }
+            val bill = FolderBill.read(m.text, today, said, FolderBill.codes(m))!!.copy(account = kept); val e = FolderBill.merge(m, emptyList(), bill, said)
+            val entry = FolderEntry(folderId = id, kind = "number", label = "account", words = "Account", quote = "IBAN", value = kept.chunked(4).joinToString(" "), source = FolderEntry.MAIL, sourceId = m.id, at = m.at)
+            dao.insertEntries(e.filter { it.kind == "step" } + entry); val step = dao.entriesOnce(id).single { FolderBill.of(it) != null }.id
+            val (print, code) = FolderBill.accounts(m.text, FolderBill.codes(m))!!; val taken = when (take) { "print" -> print; "code" -> code; else -> "" }
+            if (taken.isNotEmpty()) w.fillBill(id, step, account = taken)
+            val state = FolderState(dao.mailsOnce(id), dao.entriesOnce(id), zone); val right = taken == kept; val name = "kept $kept, took $take"
+            assertEquals(name, right, state.numbers.any { it.value == entry.value })
+            val whole = FolderWhole(dao.one(id)!!, dao.mailsOnce(id), dao.entriesOnce(id), zone)
+            assertEquals("$name, chat", right, "\"${entry.value}\"" in FolderAsk.page(whole, 8_000) || "Account: ${entry.value}" in FolderAsk.page(whole, 8_000))
+            assertEquals("$name, export", right, entry.value in FolderBook("Your bills", "", state, setOf(FolderBook.Part.Numbers), emptySet(), Instant.ofEpochMilli(now), zone).pieces().toString())
+        }
+    }
+
     @Test fun `a bill is asked about for a true reason, which its page names`() {
         val says = data.getValue("says").jsonObject; val misses = mutableListOf<String>()
         fun same(name: String, want: Any, got: Any) { if (want != got) misses += "$name: wanted $want, got $got" }

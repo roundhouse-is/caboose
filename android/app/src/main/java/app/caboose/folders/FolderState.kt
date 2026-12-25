@@ -91,7 +91,13 @@ class FolderState(val mails: List<FolderMail>, private val all: List<FolderEntry
     val asked: Map<Long, FolderEntry> by lazy { words.sortedBy { it.first.at }.flatMap { (e, p) -> p.asks.map { it to e } }.toMap() }
     /** The word about the bill of a mail that the bills [steps] of its papers have now, the newest, or null. */
     fun paidOver(steps: Set<Long>): FolderEntry? = words.filter { (_, p) -> p.of != null && (p.step in steps || p.asks.any { it in steps }) }.maxByOrNull { it.first.at }?.first
-    val numbers: List<FolderEntry> = newest.filter { (it.kind == "number" || it.kind == "person") && (it.replacedBy == null || !it.sure) }.sortedWith(compareBy({ it.at }, { it.id }))
+    /** An account that the person did not choose for the bill of its paper, or has not chosen yet: nothing gives it as the one to pay into. */
+    private fun rejected(e: FolderEntry): Boolean {
+        fun plain(a: String) = a.filterNot(Char::isWhitespace).uppercase()
+        return e.kind == "number" && e.label == FolderBill.ACCOUNT && e.source == FolderEntry.MAIL && e.fix.isEmpty() &&
+            bills.any { (b, i) -> b.source == e.source && b.sourceId == e.sourceId && i.account.isNotEmpty() && (plain(i.account) != plain(e.value) || i.check && i.why == FolderBill.ACCOUNT) }
+    }
+    val numbers: List<FolderEntry> = newest.filter { (it.kind == "number" || it.kind == "person") && (it.replacedBy == null || !it.sure) && !rejected(it) }.sortedWith(compareBy({ it.at }, { it.id }))
 
     /** The people who wrote by themselves that they are away, with the day they come back, soonest first. One line per person and day. */
     val away: List<Pair<String, LocalDate?>> = mails.filter { it.auto && it.place == FolderMail.IN }.sortedWith(compareBy({ it.at }, { it.id })).mapNotNull { m ->

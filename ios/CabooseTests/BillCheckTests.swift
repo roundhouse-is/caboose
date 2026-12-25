@@ -74,6 +74,25 @@ import Testing
         }
     }
 
+    @Test func anAccountThatThePersonDidNotTakeOrHasNotTakenYetGoesToNoChatAndNoExport() async throws {
+        let c = try #require(try list("answers").first { s($0, "name") == "the account in the code is the right one" }), m = paper(c), both = try #require(FolderBill.accounts(m.text, FolderBill.codes(m)))
+        // What is kept is the account in print, or the one in the code.
+        for kept in [both.print, both.code] { for taken in ["", both.print, both.code] {
+            let store = try Store.temporary(), desk = MailDesk(boxes: { [] }, works: { _ in false }, found: FoundAddresses(), open: { _ in fatalError("no mailbox here") })
+            let w = FolderWork(store: store, mail: desk, model: { throw ToolFault("no model here") }, now: { now }, zone: zone, language: "English"), f = w.startBills()
+            var e = try step(c, "84.00 EUR"), i = try info(e)
+            i.account = kept; e.plan = FolderBill.write(i)
+            let shown = PaymentPicture.spaced(kept)
+            f.mails = [m]; f.entries = [e, FolderEntry(id: e.id + 100, kind: .number, label: "account", words: "Account", value: shown, quote: "IBAN", mail: m.id, at: m.at)]
+            if !taken.isEmpty { _ = w.fillBill(f, step: e.id, account: taken) }
+            let state = FolderState(f.mails, f.entries, zone: zone), right = taken == kept, name = "kept \(kept), took \(taken)"
+            #expect(state.numbers.contains { $0.value == shown } == right, "\(name)")
+            let whole = FolderWhole(f, zone: zone)
+            #expect(FolderAsk.card(whole, room: 4_000).contains(shown) == right && FolderAsk.page(whole, room: 8_000).contains("Account: \(shown)") == right, "\(name), chat: \(FolderAsk.page(whole, room: 8_000))")
+            #expect(FolderBook("Your bills", said: "", state, parts: [.numbers], papers: [], now: now).text.contains(shown) == right, "\(name), export")
+        } }
+    }
+
     @Test func aPlainBillIsToPayNextAndOnlyAWrongSumIsAskedAbout() throws {
         for c in try list("plain") {
             let m = paper(c), money = "\(s(c, "amount")) \(s(c, "currency"))"

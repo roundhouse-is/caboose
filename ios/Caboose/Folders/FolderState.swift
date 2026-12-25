@@ -79,7 +79,14 @@ nonisolated struct FolderState: Sendable {
         timeline = all.filter { !known($0) && $0.kind != .subscription && $0.doubt != .asks }
         asks = all.filter { $0.doubt == .asks && !$0.sure }
         emptied = Set(visible.filter { $0.gone && !$0.said }.map(\.mail))
-        numbers = all.reversed().filter { known($0) && ($0.replaced == nil || !$0.sure) }
+        let owing = Self.bills(all)
+        // An account that the person did not choose for the bill of its paper, or has not chosen yet: nothing gives it as the one to pay into.
+        func rejected(_ e: FolderEntry) -> Bool {
+            func plain(_ a: String) -> String { a.filter { !$0.isWhitespace }.uppercased() }
+            return e.kind == .number && e.label == FolderBill.account && !e.said && !e.added && e.fix == nil
+                && owing.contains { b, i in b.mail == e.mail && !b.said && !b.added && !i.account.isEmpty && (plain(i.account) != plain(e.value) || i.check && i.why == FolderBill.account) }
+        }
+        numbers = all.reversed().filter { known($0) && ($0.replaced == nil || !$0.sure) && !rejected($0) }
         inside = mails.filter { $0.place == .inside && !$0.isPaper }; waiting = mails.filter { $0.place == .waits }
         papers = mails.filter { $0.isPaper && !FolderPapers.gone($0, mails) }
         trip = FolderTrip.of(self, zone, doubts: true)
