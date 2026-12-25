@@ -241,10 +241,11 @@ class PrivatePapersTest {
         dao.upsert(Conversation("c", "New job", 1, 1)); dao.insert(Message(conversationId = "c", role = "user", content = "What is the notice period?" + DocMessage.compose(listOf(Triple("Contract.pdf", one.name, a)), 131_072), createdAt = 1))
         val texts = SearchTexts(dao, db.documents(), this) { PrivatePapers.open(ctx, it) }
         suspend fun found(q: String) = texts.find(q, emptyList()).toList().map { it.lines.keys }
-        assertEquals("before", listOf(setOf("c"), setOf("c")), found("Probezeit")); assertEquals(listOf(setOf("c")), found("cafe"))
+        // One answer when the texts are read already, two when not: the number is a race, what each one holds is not.
+        for (q in listOf("Probezeit", "cafe")) found(q).let { assertTrue("before $q", it.isNotEmpty() && it.all { k -> k == setOf("c") }) }
         make(one); texts.changed()
-        assertEquals("while they are read, and after", listOf(emptySet<String>(), emptySet()), found("Probezeit")); assertEquals("without its accent", listOf(emptySet<String>()), found("cafe"))
-        for (q in listOf("notice period", "Contract.pdf")) assertEquals(q, listOf(setOf("c")), found(q))
+        for (q in listOf("Probezeit", "cafe")) found(q).let { assertTrue("after $q", it.isNotEmpty() && it.all { k -> k.isEmpty() }) }
+        for (q in listOf("notice period", "Contract.pdf")) found(q).let { assertTrue(q, it.isNotEmpty() && it.all { k -> k == setOf("c") }) }
         texts.close(); db.close()
     }
 
