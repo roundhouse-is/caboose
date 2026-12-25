@@ -56,7 +56,8 @@ struct BillCard: View {
         case .collected: noNeed("This bill says the money is collected by itself. You may not need to pay.")
         case .credit: noNeed("This bill says that you get money back. You may not need to pay.")
         case .pay, .nothing:
-            BillFields(bill: bill, store: chat.store)
+            let medical = app.medical(bill, in: chat.store)
+            BillFields(bill: bill, store: chat.store, covered: app.asks(bill, in: chat.store, medical: medical), known: medical != nil)
             // A bill that went into Your bills by itself has its payee kept there, so it does not ask again.
             if bill.kind == .pay, BillsKeep.line(bill, temporary: chat.temporary, yours: app.folders.bills != nil) != .kept { keepQuestion }
             next
@@ -109,33 +110,31 @@ struct BillCard: View {
     // MARK: The next step
 
     @ViewBuilder private var next: some View {
+        let live = self.live
         if let d = bill.differs.first { differ(d) }
         else if bill.accounts.count > 1 { accounts }
         else if bill.unread { unread }
         else if !bill.whole { incomplete }
         else if bill.amber { compare }
         else if bill.paid != nil { BillPaid(bill: bill, temporary: chat.temporary) { chat.unpaid(entry) }; shows }
-        else if held { waits }
+        else if !live.known { EmptyView() }
+        // The page of the bill asks which of two accounts is right.
+        else if live.held != nil { waits }
         else if bill.left != nil { after }
         else if asksReminder { reminds }
-        else { pay }
+        else { pay(live.bill) }
     }
     /// The bill of this card as Your bills has it now.
-    private var live: BillCase? {
-        guard bill.paid == nil, let id = bill.keptIn, let paper = bill.keptPaper, let f = app.store.folder(id) else { return nil }
-        return BillCases.of(FolderState(f.mails, f.entries), zone: .current, today: Day(.now, .current)).first { $0.papers.contains { $0.mail == paper } }
-    }
-    /// The page of the bill asks which of two accounts is right.
-    private var held: Bool { live?.held != nil }
+    private var live: (bill: BillCase?, held: BillLink.Held?, known: Bool) { app.live(bill, in: chat.store) }
     /// What the bill says of its account when its papers name two.
-    private var newer: String? {
+    private func newer(_ live: BillCase?) -> String? {
         func plain(_ a: String) -> String { a.filter { !$0.isWhitespace }.uppercased() }
         return live.flatMap { c in c.newAccount.isEmpty || plain(c.info.account) != plain(bill.account.value ?? "") ? nil : c.newAccount }
     }
     private var waits: some View {
         Group {
             warning(BillsPage.waits)
-            Button("Look at it") { if let id = bill.keptIn, let c = live { router.path.append(.bill(BillPlace(folder: id, step: c.id))) } }.buttonStyle(MainButton()).accessibilityLabel("Look at the bill in Your bills")
+            Button("Look at it") { if let h = live.held, let id = h.folder { router.path.append(.bill(BillPlace(folder: id, step: h.step))) } }.buttonStyle(MainButton()).accessibilityLabel("Look at the bill in Your bills")
             Button("I paid it") { asksReminder = false; chat.paid(entry) }.buttonStyle(OutlineButton())
         }
     }
@@ -173,10 +172,10 @@ struct BillCard: View {
         if bellOff { Text("Notifications are off for Caboose.").voice(.small, Ink.redText); OpenSettings().buttonStyle(OutlineButton()) }
     }
     /// What the bills before this one say about it.
-    @ViewBuilder private var known: some View {
+    @ViewBuilder private func known(_ live: BillCase?) -> some View {
         let book = BillBook(store: app.store)
         if let d = book.paid(bill, entry.id) { warning("You marked this bill as paid on \(BillWords.day(BillCheck.day(d)) ?? "").") }
-        if let a = book.other(than: bill, entry.id).map(BillWords.changed) ?? newer { warning(a) }
+        if let a = book.other(than: bill, entry.id).map(BillWords.changed) ?? newer(live) { warning(a) }
     }
     private func warning(_ words: String) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) { Lamp(color: Ink.amber); Text(words).voice(.strong).frame(maxWidth: .infinity, alignment: .leading) }
@@ -185,7 +184,7 @@ struct BillCard: View {
     @ViewBuilder private var shows: some View { if bill.original != nil { Button("Show the bill", action: look).buttonStyle(OutlineButton()) } }
     private func look() {
         guard let file = bill.original else { return }
-        let p = CardPages.Paper(name: "Bill", file: file, store: chat.store, medical: bill.medical == true)
+        let p = CardPages.Paper(name: "Bill", file: file, store: chat.store, medical: app.medical(bill, in: chat.store) ?? true)
         if FileManager.default.fileExists(atPath: p.url.path) { app.unlocked(app.asks(bill, in: chat.store)) { pages = p } }
     }
     private func differ(_ d: Bill.Differ) -> some View {
@@ -221,9 +220,9 @@ struct BillCard: View {
             Button("Change details") { sheet = .form }.buttonStyle(OutlineButton())
         }
     }
-    private var pay: some View {
+    private func pay(_ live: BillCase?) -> some View {
         Group {
-            known
+            known(live)
             if let a = bill.abroad { Text(BillWords.abroad(a)).voice(.small) }
             if drawable {
                 Button("Open in my bank app", action: hand).buttonStyle(MainButton()).disabled(making)
@@ -428,7 +427,10 @@ struct BillCopyButton: View {
 /// Who gets how much, and how sure each line is.
 struct BillFields: View {
     let bill: Bill, store: Store
-    @Environment(AppModel.self) private var app: AppModel?
+    /// The bill and so its cut-outs are under the lock.
+    let covered: Bool
+    /// False while Your bills is looked through for it.
+    let known: Bool
     @Environment(\.dynamicTypeSize) private var type
     var body: some View {
         let copyOnly = bill.scheme == "nz" || bill.scheme == "au"
@@ -449,8 +451,10 @@ struct BillFields: View {
                 if let r = bill.reference.value { line(bill.reference, "Reference", r, .body, name: true, key: "reference", copy: bill.scheme == "nz" ? ("Reference", r) : nil) }
             }
             if let d = BillWords.due(bill) { Text(d).voice(.strong) }
+            if cuts, known { Covered(covered: covered) { EmptyView() } shut: { Panel { UnlockRow(title: "Unlock to see the paper") } } }
         }
     }
+    private var cuts: Bool { !bill.matched && [bill.payee, bill.amount, bill.account, bill.reference].contains { $0.mark == .compare && $0.cut != nil } }
     private func line(_ f: Bill.Field, _ title: String, _ words: String, _ voice: Voice, name: Bool = false, key: String = "", copy: (title: String, value: String)? = nil) -> some View {
         let look = f.mark == .compare && !bill.matched
         let layout = type.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(alignment: .center, spacing: 10))
@@ -463,7 +467,7 @@ struct BillFields: View {
                 let inName = name && !look && said != nil
                 if name { Text(inName ? "\(title) (\(said!.prefix(1).lowercased() + said!.dropFirst()))" : title).voice(.small, Ink.soft) }
                 Text(words).voice(voice).textSelection(.enabled)
-                if look, let c = f.cut { PictureView(store: store, file: c, label: "This place on the bill", covered: app?.asks(bill, in: store) == true).accessibilityHidden(true) }
+                if look, let c = f.cut { Covered(covered: covered) { PictureView(store: store, file: c, label: "This place on the bill").accessibilityHidden(true) } shut: { EmptyView() } }
                 if let m = said, !inName { Text(m).voice(look ? .smallStrong : .small, look ? Ink.amberText : Ink.soft) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)

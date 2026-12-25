@@ -72,7 +72,7 @@ object LetterRun {
         val stamp = System.nanoTime(); at.dir.mkdirs()
         val files = sheets.mapNotNull { it.file }.distinct().mapIndexedNotNull { i, f -> runCatching { PaperRead.keep(ctx, f, at.dir, "letter_${stamp}_$i").also { if (!at.temp) app.caboose.folders.PrivatePapers.copied(ctx, listOf(f), it) } }.getOrNull() }
         val words = at.dir.resolve("letter_$stamp.txt").apply { writeText(DocText.ofPages(sheets.map { it.page.text }).encode()) }
-        return Letter(LetterNote(got, files.map { it.name }, words.name, sheets.flatMap { it.page.codes }.filter { BillCode.read(it) != null }, pays = bill.kind == Bill.PAY || bill.kind == Bill.SEVERAL, here = here, folder = if (at.temp) 0 else folder(at.db, text)), (files.firstOrNull() ?: words).path)
+        return Letter(LetterNote(got, files.map { it.name }, words.name, sheets.flatMap { it.page.codes }.filter { BillCode.read(it) != null }, pays = bill.kind == Bill.PAY || bill.kind == Bill.SEVERAL, here = here, folder = if (at.temp) 0 else folder(at.db, text), medical = false), (files.firstOrNull() ?: words).path)
     }
 
     private fun drop(l: Letter) { l.path?.let { File(it).parentFile }?.let { d -> (l.note.files + l.note.words).forEach { d.resolve(it).delete() } } }

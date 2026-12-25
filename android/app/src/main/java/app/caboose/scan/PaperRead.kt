@@ -39,7 +39,7 @@ import java.io.File
 import kotlin.coroutines.coroutineContext
 
 /** A paper as it came, in files that stay until it is read. [card] says its pages come from a letter or bill card of this chat, not from the chat's own words. [confirmed] is the sum the person already confirmed on that card. [letterCard] says the pages come from a letter card, whose sum is not sure unless confirmed. [compare] says the sum of a bill card still has to be compared with the paper. */
-class PaperSource(val files: List<File>, /** Words that came without a file, such as a mail that was pasted. */ val words: String = "", /** Codes that were read before, when the photo was still large. */ val codes: List<String> = emptyList(), val card: Boolean = false, val confirmed: String = "", val letterCard: Boolean = false, val compare: Boolean = false, /** It is the paper of a medical bill of Your bills, so the card made from it asks for the screen lock. */ val medical: Boolean = false)
+class PaperSource(val files: List<File>, /** Words that came without a file, such as a mail that was pasted. */ val words: String = "", /** Codes that were read before, when the photo was still large. */ val codes: List<String> = emptyList(), val card: Boolean = false, val confirmed: String = "", val letterCard: Boolean = false, val compare: Boolean = false, /** It is the paper of a medical bill of Your bills, so the card made from it asks for the screen lock. Null for the paper of an old card that does not say it, see [BillNote.medical]. */ val medical: Boolean? = false)
 
 /** One page, with the file it is from. */
 class Sheet(val file: File?, val page: PaperPage) { /** The phone could not read this page well, so it has no words. */ val poor get() = page.poor && page.by == Reader.PHONE }

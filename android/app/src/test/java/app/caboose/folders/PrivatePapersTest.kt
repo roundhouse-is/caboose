@@ -111,6 +111,50 @@ class PrivatePapersTest {
         }
     }
 
+    @Test fun theCardsOfAnOldVersionFollowTheSharedCases() {
+        val zone = ZoneOffset.UTC; val today = LocalDate.parse("2026-12-19")
+        fun info(o: JsonObject) = FolderBill.Info(o.s("payee"), o.s("amount"), "EUR", o.s("due"), account = o.s("account"), reference = o.s("reference"), number = o.s("number"), section = o.s("section"), how = "model")
+        for (c in doc.cases("cards")) {
+            val o = c.getValue("card").jsonObject; val said = c["said"]?.jsonObject.orEmpty().map { (k, v) -> k.toLong() to v.jsonPrimitive.boolean }.toMap(); val place = o.s("in").ifEmpty { "bills" }
+            val found = BillLink.among(listOf("bills" to "same", "closed" to "sameClosed").mapNotNull { (key, same) ->
+                val bills = c[key]?.jsonArray?.map { it.jsonObject } ?: return@mapNotNull null
+                val mails = bills.map { b -> FolderMail(id = b.n("mail"), folderId = 1, account = "", box = "", uid = 0, sender = "", subject = b.s("payee"), at = b.n("mail") * 1_000, text = "Bill of ${b.s("payee")}", place = FolderMail.IN, messageId = "", paper = FolderMail.ATTACHED, readAt = 1) }
+                val steps = bills.map { b -> val i = info(b).let { if ("ask" in b) it.copy(join = BillJoin.ASK, ask = b.n("ask"), rule = 1) else it }
+                    FolderEntry(id = b.n("id"), folderId = 1, kind = "step", label = FolderBill.PAY, who = "person", words = FolderBill.pay(i), due = i.due, quote = "Bill", source = FolderEntry.MAIL, sourceId = b.n("mail"), at = b.n("mail") * 1_000, plan = FolderBill.write(i)) }
+                val state = FolderState(mails, steps, zone); val cases = BillCases.of(state, zone, today)
+                val card = BillLink.Card(info(o), if (place == key) o.n("paper") else 0, o["from"]?.jsonPrimitive?.boolean == true)
+                BillLink.of(card, o[same]?.jsonArray.orEmpty().map { it.jsonPrimitive.long }.toSet(), cases, BillCases.medical(state, emptyList(), zone, today, said, cases).keys).copy(open = key == "bills")
+            })
+            assertEquals(c.s("name"), c.b("asks") to c.n("bill"), BillLink.asks(o["mark"]?.jsonPrimitive?.boolean, o["page"]?.jsonPrimitive?.boolean == true, found) to (found.bill?.id ?: 0L))
+            assertEquals("${c.s("name")}: held", c["held"]?.jsonPrimitive?.boolean == true, found.held != null)
+        }
+    }
+
+    /** The notes as version 0.19.0 wrote them: they say nothing of a medical bill, which is not the same as no. */
+    @Test fun anOldCardAsksForTheMedicalBillInYourBillsItIsOf() = runBlocking {
+        val bill = """{"bill":{"kind":"pay","payee":"Zahnarztpraxis Beispiel","account":"DE89370400440532013000","amount":"64.20","currency":"EUR","reference":"Z-1180","due":"2027-01-05"},"cuts":{},"strips":"","keepAsked":true,"keepDone":true}"""
+        val old = app.caboose.bills.BillNote.of(Message(conversationId = "c", role = "system", content = bill, createdAt = 1, kind = "bill"))!!
+        val letter = app.caboose.letters.LetterNote.of(Message(conversationId = "c", role = "system", content = """{"letter":{"sender":"Zahnarztpraxis Beispiel"},"files":["old.pdf"]}""", createdAt = 1, kind = "letter"))!!
+        assertNull(old.medical); assertNull(letter.medical)
+        assertEquals("a new one says no", false, app.caboose.bills.BillNote.of(old.madeFrom(app.caboose.scan.PaperSource(emptyList())).row("c", 1, null))!!.medical)
+        val card = BillLink.card(old); val none = file("other.pdf", "%PDF another"); val same = file("old.pdf", "%PDF the bill")
+        assertFalse("no Your bills", BillLink.medical(ctx, null, card, listOf(none)))
+        val id = dao.insert(Folder(name = "Your bills", kind = Folder.BILLS, state = Folder.KEPT, createdAt = 1, checkedAt = 1, seenAt = 1, said = Folder.NONE))
+        val mail = dao.insertMail(FolderPapers.added(id, FolderMail.BILL, "Bill", 1, "Bill").copy(readAt = 1)); val row = FolderFile(folderId = id, mailId = mail, name = "Bill.pdf", mime = FolderFile.PDF, size = same.length()); val kept = dao.insertFile(row); dao.setPaper(mail, kept)
+        FolderFiles.file(ctx, row.copy(id = kept)).let { it.parentFile!!.mkdirs(); same.copyTo(it, overwrite = true) }
+        suspend fun section(s: String) { dao.entriesOnce(id).forEach { dao.dropEntries(listOf(it.id)) }; val i = FolderBill.Info("Zahnarztpraxis Beispiel", "64.20", "EUR", "2027-01-05", account = "DE89370400440532013000", number = "Z-1180", section = s, how = "model")
+            dao.insertEntries(listOf(FolderEntry(folderId = id, kind = "step", label = FolderBill.PAY, who = "person", words = FolderBill.pay(i), due = i.due, quote = "Bill", source = FolderEntry.MAIL, sourceId = mail, at = 1, plan = FolderBill.write(i)))) }
+        section("one_off"); assertFalse(BillLink.medical(ctx, null, card, listOf(none))); assertFalse(BillLink.medical(ctx, null, BillLink.card(letter), listOf(same)))
+        section("medical"); assertTrue("by its words, and live", BillLink.medical(ctx, null, card, listOf(none)))
+        assertTrue("a letter card, by its file", BillLink.medical(ctx, null, BillLink.card(letter), listOf(same))); assertFalse("another letter", BillLink.medical(ctx, null, BillLink.card(letter), listOf(none)))
+        assertFalse("a new card says it itself", BillLink.medical(ctx, false, card, listOf(same)))
+        dao.setState(id, Folder.CLOSED); assertTrue("Your bills is closed", BillLink.medical(ctx, null, card, listOf(none))); assertTrue("closed, a letter card", BillLink.medical(ctx, null, BillLink.card(letter), listOf(same)))
+        val new = dao.insert(Folder(name = "Your bills", kind = Folder.BILLS, state = Folder.KEPT, createdAt = 2, checkedAt = 2, seenAt = 2, said = Folder.NONE)); assertTrue("and a new one was started", BillLink.medical(ctx, null, card, listOf(none)))
+        dao.drop(new); dao.setState(id, Folder.KEPT)
+        assertTrue("it notes a paper of a Your bills that is gone", BillLink.medical(ctx, null, card.copy(paper = mail, folder = id + 90), listOf(none)))
+        make(same, false); assertFalse("taken back", BillLink.medical(ctx, null, card, listOf(none)))
+    }
+
     @Test fun theQuestionAboutTwoPapersFollowsTheSharedCases() {
         fun paper(id: Long, account: String) = CasePaper(id, id, "Invoice", null, FolderBill.Info("Payee", "84.00", "EUR", account = account))
         for (c in doc.cases("questions")) {
@@ -391,12 +435,12 @@ class PrivatePapersTest {
         val sheet = app.caboose.scan.Sheet(f, app.caboose.scan.PaperPage(pay.lines().map { app.caboose.scan.Piece(it, app.caboose.scan.PaperPages.NOWHERE) }, emptyList(), false) { null })
         val made = app.caboose.bills.BillRun.make(ctx, listOf(sheet), Prefs.get(ctx).value, AppDb.get(ctx).bills(), dir)!!; val kept = made.file!!
         val note = app.caboose.bills.BillNote.of(made.note.madeFrom(app.caboose.scan.PaperSource(listOf(f), medical = true)).row("c", 1, kept.path))!!
-        assertTrue(note.medical); assertFalse("another bill", made.note.madeFrom(app.caboose.scan.PaperSource(listOf(f))).medical)
-        assertTrue("nothing said", PrivatePapers.asks(ctx, kept, note.medical)); assertFalse(PrivatePapers.asks(ctx, kept))
-        make(f, false); assertFalse("taken back on its page", PrivatePapers.asks(ctx, kept, note.medical))
+        assertEquals(true, note.medical); assertEquals("another bill", false, made.note.madeFrom(app.caboose.scan.PaperSource(listOf(f))).medical)
+        assertTrue("nothing said", PrivatePapers.asks(ctx, kept, note.medical == true)); assertFalse(PrivatePapers.asks(ctx, kept))
+        make(f, false); assertFalse("taken back on its page", PrivatePapers.asks(ctx, kept, note.medical == true))
         // The letter card made from it, and the bill card made from that one again.
         val m = Message(conversationId = "c", role = "system", content = "", createdAt = 1, kind = "letter", mediaPath = kept.path)
-        assertTrue(app.caboose.letters.LetterRun.source(m, app.caboose.letters.LetterNote(app.caboose.letters.Letter(""), listOf(kept.name), medical = true)).medical)
+        assertEquals(true, app.caboose.letters.LetterRun.source(m, app.caboose.letters.LetterNote(app.caboose.letters.Letter(""), listOf(kept.name), medical = true)).medical)
     }
     /** A document shows the pictures of its chat, and takes them along when it leaves the app. */
     @Test fun aDocumentWithAPrivatePictureAsksBeforeItIsShared() = runBlocking {

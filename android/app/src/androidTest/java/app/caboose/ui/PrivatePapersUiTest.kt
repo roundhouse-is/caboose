@@ -254,6 +254,53 @@ class PrivatePapersUiTest {
         unlock(); waits("the cut-out") { says(cut) }; away(6); waits("it to go") { !says(cut) }
     }
 
+    /** The card of version 0.19.0 does not say that its bill is a medical one. Your bills does, and one that it does not have shows as before. */
+    @Test fun anOldCardOfAMedicalBillShowsNoPieceOfItWithoutTheLock() {
+        val cut = "The same line on your bill"
+        oldCard("Musterstrom"); show("chat"); waits("the cut-out") { says(cut) }; check(!text(HIDDEN)) { "it hides what is not medical" }
+        runBlocking { db.dao().clearMessages() }; oldCard("Zahnarztpraxis Beispiel")
+        waits("the locked pieces") { text(HIDDEN) }; check(!says(cut)) { "a piece of the bill is seen" }; check(text("Zahnarztpraxis Beispiel")) { "the fact is gone" }
+        tap(hasText(HIDDEN, substring = true) and hasClickAction()); asksFirst { says(cut) }
+        unlock(); waits("the cut-out") { says(cut) }; check(!text(HIDDEN)) { "the row stays" }; away(6); waits("it to go") { !says(cut) && text(HIDDEN) }
+    }
+    private val dentist = "Zahnarztpraxis Beispiel"
+    private fun yourBills() = runBlocking { dao.allOnce().first { it.kind == Folder.BILLS }.id }
+    private fun locked() { if (place == null) show("chat"); waits("the locked pieces") { text(HIDDEN) }; check(!says("The same line on your bill")) { "a piece of the bill is seen" } }
+    @Test fun anOldCardAsksWhileYourBillsIsClosed() {
+        BillBuild.yoursFolder(ctx, theme, medical = true); runBlocking { dao.setState(yourBills(), Folder.CLOSED) }
+        oldCard(dentist, ""","way":"saved","took":false"""); locked()
+        tap("Send the original bill"); asksFirst { shell("dumpsys window displays").lineSequence().any { "mCurrentFocus" in it && "hooser" in it } }
+    }
+    /** Its number of the folder is that of one that was deleted, or of the phone before a restore. */
+    @Test fun anOldCardAsksAfterYourBillsWasStartedAgain() { oldCard(dentist, ""","keptIn":99999,"keptPaper":7"""); locked() }
+    @Test fun aCardFromThePageOfABillAsksWhenThatBillMovesToMedical() {
+        val bills = BillBuild.yoursFolder(ctx, theme, medical = true); val step = runBlocking { dao.entriesOnce(bills).first { FolderBill.of(it)?.payee == dentist } }
+        fun section(s: String) = runBlocking { dao.updateEntries(listOf(step.copy(plan = FolderBill.write(FolderBill.of(step)!!.copy(section = s))))) }
+        section("one_off"); oldCard(dentist, ""","keptIn":$bills,"keptPaper":${step.sourceId},"keepDone":true,"medical":false"""); show("chat"); waits("the cut-out") { says("The same line on your bill") }
+        section("medical"); locked()
+    }
+    /** The bill that a card notes holds the payment also in a closed Your bills. One that it only finds does so in an open one. The lock stays. */
+    @Test fun aCardWaitsForTheQuestionAboutItsBill() {
+        val bills = BillBuild.yoursFolder(ctx, theme, medical = true); val step = runBlocking { dao.entriesOnce(bills).first { FolderBill.of(it)?.payee == dentist } }
+        val paper = runBlocking {
+            val id = dao.insertMail(FolderPapers.added(bills, FolderMail.BILL, "Bill", now, "Bill").copy(readAt = now))
+            val asked = FolderBill.of(step)!!.copy(account = "FR1420041010050500013M02606", number = "Z-1180", join = BillJoin.ASK, ask = step.id, rule = 1)
+            dao.updateEntries(listOf(step.copy(plan = FolderBill.write(FolderBill.of(step)!!.copy(number = "Z-1179", reference = "Z-1179")))))
+            dao.insertEntries(listOf(step.copy(id = 0, sourceId = id, plan = FolderBill.write(asked)))); id
+        }
+        val account = "\"FR1420041010050500013M02606\""; val holds = { text(BillsPage.WAITS) && text("Look at it") }; val pays = { !text(BillsPage.WAITS) && !text("Look at it") && text("Compare the amber lines") }
+        // The first card only finds its bill, the second one notes it.
+        oldCard(dentist, account = account); show("chat"); waits("the question", holds); locked()
+        runBlocking { dao.setState(bills, Folder.CLOSED) }; waits("the way to pay", pays); locked()
+        runBlocking { db.dao().clearMessages() }; oldCard(dentist, ""","keptIn":$bills,"keptPaper":$paper,"medical":true""", account); waits("the question of a closed one", holds); locked()
+    }
+    private fun oldCard(payee: String, more: String = "", account: String = "null") {
+        if (runBlocking { dao.allOnce() }.none { it.kind == Folder.BILLS }) BillBuild.yoursFolder(ctx, theme, medical = true)
+        jpeg(File(media, "private_lines.jpg"), payee)
+        val note = """{"bill":{"payee":"$payee","amount":"64.20","currency":"EUR","reference":"Z-1180","account":$account,"marks":{"payee":"compare"}},"cuts":{"payee":{"left":0.0,"top":0.0,"right":1.0,"bottom":0.5}},"strips":"private_lines.jpg","keepAsked":true$more}"""
+        runBlocking { db.dao().insert(Message(conversationId = chat, role = "system", kind = BillNote.KIND, content = note, mediaPath = File(media, "up_private.jpg").path, createdAt = now + 3)) }
+    }
+
     /** Opens the page of the bill of [name] in the folder [bills]. */
     private fun bill(bills: Long, name: String) {
         folder = bills; spot = "bill:" + runBlocking { dao.entriesOnce(bills).first { FolderBill.of(it)?.payee == name }.id }
@@ -396,6 +443,8 @@ class PrivatePapersUiTest {
             page.onAllNodes(unlockPapers).onLast().performScrollTo(); shot("14-bill"); more("More for this bill"); waits("the menu") { text(PrivateWords.BACK) }; shot("16-bill-menu"); shell("input keyevent KEYCODE_BACK"); page.waitForIdle()
             val paged = runBlocking { BillsPageSeed(ctx).folder(BillsPageSeed.Mode.PAGE) }; prefs.update { it.copy(theme = t, lockOn = true) }
             hide(paged, "Fern Street Garage"); bill(paged, "Fern Street Garage"); waits("the locked picture") { text(HIDDEN) }; shot("17-sum")
+            BillBuild.yoursFolder(ctx, t, medical = true); runBlocking { db.dao().clearMessages() }; oldCard("Zahnarztpraxis Beispiel"); page.runOnIdle { vm = AppVm(app); chats = ChatVm(app, SavedStateHandle()); chats.open(chat) }
+            go("chat"); waits("the locked pieces") { text("Z-1180") && text(HIDDEN) }; shot("18-old-card")
         }
     }
     @Test fun billPicturesNormal() = billTour(1f, "normal")

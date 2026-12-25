@@ -64,7 +64,7 @@ object BillRun {
             val all = pages.mapNotNull { it.first }.distinct(); copied(ctx, if (all.any { it != f && asks(ctx, it) }) all else listOf(f), it)
         } } }.getOrNull() }
         val (cuts, strips) = kept?.let { strips(b, pages.map { it.second }, dir, stamp) } ?: (emptyMap<String, Spot>() to "")
-        Made(BillNote(b, cuts = cuts, strips = strips, before = BillMemory.changed(before, b.payee, BillMemory.account(b)), again = BillMemory.paid(before, b)), kept, say)
+        Made(BillNote(b, cuts = cuts, strips = strips, before = BillMemory.changed(before, b.payee, BillMemory.account(b)), again = BillMemory.paid(before, b), medical = false), kept, say)
     }
 
     private fun repeats(pages: List<Pair<File?, PaperPage>>, amount: String) = pages.sumOf { p -> p.second.lines.count { l -> Amounts.of(l.text).any { it.text == amount } } } > 1

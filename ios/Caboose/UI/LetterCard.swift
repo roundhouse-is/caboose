@@ -205,10 +205,12 @@ struct LetterCard: View {
     private var covered: Bool { note.kept && note.home.flatMap(chat.store.folder)?.isHealth == true }
     private func look() {
         guard let file = note.files.first else { return }
-        let p = CardPages.Paper(name: "Letter", file: file, store: chat.store, health: covered, medical: note.medical)
-        guard FileManager.default.fileExists(atPath: p.url.path) else { return }
-        guard covered, lock.isShut else { return chat.app.unlocked(chat.app.store.privates.asks(p.url, medical: p.medical)) { pages = p } }
-        Task { if await lock.unlock() { pages = p } }
+        Task {
+            let p = CardPages.Paper(name: "Letter", file: file, store: chat.store, health: covered, medical: await chat.app.medical(note, in: chat.store))
+            guard FileManager.default.fileExists(atPath: p.url.path) else { return }
+            guard covered, lock.isShut else { return chat.app.unlocked(chat.app.store.privates.asks(p.url, medical: p.medical)) { pages = p } }
+            if await lock.unlock() { pages = p }
+        }
     }
 
     @ViewBuilder private func typed(_ s: LetterSheet) -> some View {

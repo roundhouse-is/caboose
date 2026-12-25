@@ -43,7 +43,7 @@ data class LetterNote(
     val since: String = "", val reminders: List<LetterTime> = emptyList(),
     val doneOn: String? = null,
     /** As [app.caboose.bills.BillNote.medical]. */
-    val medical: Boolean = false,
+    val medical: Boolean? = null,
 ) {
     fun row(chat: String, at: Long, path: String?) = Message(conversationId = chat, role = "system", content = Json.encodeToString(this), createdAt = at, kind = KIND, mediaPath = path)
     fun on(m: Message) = m.copy(content = Json.encodeToString(this))

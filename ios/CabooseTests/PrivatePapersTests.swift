@@ -103,6 +103,128 @@ import UIKit
         }
     }
 
+    @Test func theCardsOfAnOldVersionFollowTheSharedCases() throws {
+        let zone = TimeZone(identifier: "UTC")!, today = try #require(Day("2026-12-19")), all = try #require(try vectors("lock")["private"]?["cards"]?["cases"]?.items)
+        #expect(!all.isEmpty)
+        for c in all {
+            let o = try #require(c["card"]), name = c["name"]?.text ?? "", said = Dictionary(uniqueKeysWithValues: (c["said"]?.fields ?? []).compactMap { f in f.value.flag.map { (Int(f.key) ?? 0, $0) } })
+            let found = BillLink.among(try [("bills", "same"), ("closed", "sameClosed")].compactMap { key, same in
+                guard let bills = c[key]?.items else { return nil }
+                let mails = try bills.map { b in
+                    var m = FolderMail(); m.id = try #require(b["mail"]?.count); m.subject = b["payee"]?.text ?? ""; m.at = Date(timeIntervalSince1970: Double(m.id)); m.text = "Bill of \(m.subject)"; m.place = .inside; m.read = true; m.readAt = m.at; m.paper = .camera
+                    return m
+                }
+                let steps = try bills.map { b in
+                    var i = info(b); let mail = try #require(b["mail"]?.count)
+                    if let ask = b["ask"]?.count { i.join = BillJoin.ask; i.ask = ask; i.rule = 1 }
+                    return try step(i, mail, id: try #require(b["id"]?.count))
+                }
+                let state = FolderState(mails, steps, zone: zone), cases = BillCases.of(state, zone: zone, today: today)
+                let card = BillLink.Card(info: info(o), paper: (o["in"]?.text ?? "bills") == key ? o["paper"]?.count : nil, from: o["from"]?.flag == true)
+                var f = BillLink.of(card, same: Set((o[same]?.items ?? []).compactMap(\.count)), cases, under: Set(BillCases.medical(state, zone: zone, today: today, cases: cases, said: said).keys)); f.open = key == "bills"
+                return f
+            })
+            let asks = BillLink.asks(o["mark"]?.flag, page: o["page"]?.flag == true, found)
+            #expect(asks == c["asks"]?.flag && found.bill?.id == c["bill"]?.count, "\(name): \(asks), \(found.bill?.id ?? 0)")
+            #expect((found.held != nil) == (c["held"]?.flag == true), "\(name): held")
+        }
+        func info(_ o: JSON) -> FolderBill.Info {
+            func s(_ k: String) -> String { o[k]?.text ?? "" }
+            return FolderBill.Info(payee: s("payee"), amount: s("amount"), currency: "EUR", due: s("due"), account: s("account"), reference: s("reference"), section: s("section"), how: "model", number: s("number"))
+        }
+    }
+    private func step(_ i: FolderBill.Info, _ mail: Int, id: Int) throws -> FolderEntry {
+        var e = FolderEntry(kind: .step, label: FolderBill.pay, words: FolderBill.words(i), quote: "Bill", mail: mail, at: Date(timeIntervalSince1970: Double(mail))); e.id = id; e.yours = true; e.due = i.due
+        e.plan = String(decoding: try JSONEncoder().encode(i), as: UTF8.self)
+        return e
+    }
+
+    /// What the card says once Your bills was looked through.
+    private func asks(_ a: AppModel, _ b: Bill) async -> Bool {
+        while a.medical(b, in: a.store) == nil { #expect(a.asks(b, in: a.store), "it shows while nobody knows"); await Task.yield() }
+        return a.asks(b, in: a.store)
+    }
+    private func dentist(_ a: AppModel) throws -> Bill {
+        Bill(payee: .init("Zahnarztpraxis Beispiel", .compare), account: .init("DE89370400440532013000", .sum), amount: .init("64.20", .printed), reference: .init("Z-1180", .printed), due: .init("2027-01-05", .printed))
+    }
+    private func paper(_ a: AppModel, _ f: Folder) throws -> FolderMail {
+        var p = FolderPapers.added(.camera, "Bill", try FolderFiles.put(a.store, Data("%PDF the bill".utf8), PaperFile.pdf), now: .now, text: "Bill"); p.id = f.numbered(); p.read = true; p.readAt = .now
+        return p
+    }
+    private func dental(_ s: String, _ p: FolderMail) throws -> FolderEntry {
+        try step(FolderBill.Info(payee: "Zahnarztpraxis Beispiel", amount: "64.20", currency: "EUR", due: "2027-01-05", account: "DE89370400440532013000", section: s, how: "model", number: "Z-1180"), p.id, id: 900)
+    }
+
+    /// The notes as version 0.19.0 wrote them: they say nothing of a medical bill, which is not the same as no.
+    @Test func anOldCardAsksForTheMedicalBillInYourBillsItIsOf() async throws {
+        let a = try phone(), none = try file(a, "%PDF another"), same = try file(a, "%PDF the bill")
+        var made = try dentist(a); made.keepDone = true; made.original = none.lastPathComponent
+        let text = made.text; #expect(!text.contains("medical"))
+        let old = try #require(Bill(text)), letter = try #require(LetterNote(#"{"letter":{"sender":"Zahnarztpraxis Beispiel"},"files":["\#(same.lastPathComponent)"]}"#))
+        #expect(old.medical == nil && letter.medical == nil && !a.asks(old, in: a.store), "no Your bills")
+        let f = a.folders.work.startBills(), p = try paper(a, f); f.mails = [p]
+        f.entries = [try dental("one_off", p)]; #expect(await !asks(a, old)); #expect(await !a.medical(letter, in: a.store))
+        f.entries = [try dental("medical", p)]; #expect(await asks(a, old), "by its words, and live"); #expect(await a.medical(letter, in: a.store), "a letter card, by its file")
+        var new = old; new.medical = false; #expect(await !asks(a, new), "a new card says it itself"); #expect(Bill(new.text)?.medical == false)
+        try make(a, same, false); #expect(await !asks(a, old), "taken back")
+    }
+    /// Closing Your bills, or starting it again, opens nothing.
+    @Test func anOldCardAsksAlsoWhileYourBillsIsClosedOrStartedAgain() async throws {
+        let a = try phone(), none = try file(a, "%PDF another"), same = try file(a, "%PDF the bill"); var old = try dentist(a); old.original = none.lastPathComponent
+        let letter = try #require(LetterNote(#"{"letter":{"sender":"Zahnarztpraxis Beispiel"},"files":["\#(same.lastPathComponent)"]}"#))
+        let f = a.folders.work.startBills(), p = try paper(a, f); f.mails = [p]; f.entries = [try dental("medical", p)]; f.state = .closed
+        #expect(await asks(a, old), "closed"); #expect(await a.medical(letter, in: a.store), "closed, a letter card")
+        let new = a.folders.work.startBills(); #expect(new !== f && a.folders.bills === new)
+        #expect(await asks(a, old), "and a new one was started"); #expect(await a.medical(letter, in: a.store))
+        // Its paper has the same number there as another bill in the new one.
+        old.keptIn = UUID(); old.keptPaper = 1; f.state = .kept; new.state = .removed; try a.store.context.save()
+        f.mails = [p, { var q = p; q.id = 1; q.file = nil; q.text = "Another"; return q }()]
+        f.entries = [try dental("medical", p), try { var e = try step(FolderBill.Info(payee: "Stromwerk Beispiel", amount: "84.00", currency: "EUR", due: "2027-01-08", section: "one_off", how: "model", number: "S-77"), 1, id: 901); e.id = 901; return e }()]
+        #expect(await asks(a, old), "its Your bills is gone")
+    }
+    /// The bill that a card notes holds the payment also in a closed Your bills. One that it only finds does so in an open one. The lock stays.
+    @Test func aCardWaitsForTheQuestionAboutItsBill() async throws {
+        let a = try phone(), same = try file(a, "%PDF the bill"); var old = try dentist(a); old.original = same.lastPathComponent
+        let f = a.folders.work.startBills(), p = try paper(a, f); var q = p; q.id = f.numbered(); q.file = nil; f.mails = [q, p]
+        var i = FolderBill.Info(payee: "Zahnarztpraxis Beispiel", amount: "64.20", currency: "EUR", due: "2027-01-05", account: "FR1420041010050500013M02606", section: "medical", how: "model", number: "Z-1180")
+        let first = try step(i, q.id, id: 899); i.account = "DE89370400440532013000"; i.join = BillJoin.ask; i.ask = 899; i.rule = 1
+        f.entries = [first, try step(i, p.id, id: 900)]; try a.store.context.save()
+        var linked = old; linked.keptIn = f.id; linked.keptPaper = p.id; linked.medical = true
+        for (b, name) in [(old, "old"), (linked, "of a scan")] {
+            f.state = .kept; #expect(await asks(a, b)); #expect(try await held(a, b) == .init(folder: f.id, step: 900), "\(name), open")
+            f.state = .closed; #expect(try await held(a, b) == (b.keptIn == nil ? nil : .init(folder: f.id, step: 900)), "\(name), closed"); #expect(await asks(a, b), "\(name), still locked")
+        }
+    }
+    /// The page that the card waits for, once Your bills was looked through as it is now.
+    private func held(_ a: AppModel, _ b: Bill) async throws -> BillLink.Held? {
+        _ = await a.cardBills.sure(try #require(a.ask(b, a.store)))
+        return a.live(b, in: a.store).held
+    }
+    /// A card that the page of a bill made looks at that bill, wherever the person moved it. One of a scan does not.
+    @Test func aCardFromThePageOfABillFollowsItsSection() async throws {
+        let a = try phone(), f = a.folders.work.startBills(), p = try paper(a, f); f.mails = [p]
+        var b = try dentist(a); b.original = try file(a, "%PDF another").lastPathComponent; b.medical = false; b.keptIn = f.id; b.keptPaper = p.id
+        f.entries = [try dental("medical", p)]; #expect(await !asks(a, b), "a scan that went into Your bills")
+        b.keepDone = true; #expect(await asks(a, b), "moved to Medical")
+        b.medical = true; f.entries = [try dental("one_off", p)]; #expect(await !asks(a, b), "and out of it")
+        f.mails = []; f.entries = []; #expect(await asks(a, b), "gone, so what it said counts")
+    }
+    /// A drawing of the card costs the screen nothing to speak of, also with many bills.
+    @Test func aCardIsDrawnFastWithFiveHundredBills() async throws {
+        let a = try phone(), f = a.folders.work.startBills(); var mails: [FolderMail] = [], steps: [FolderEntry] = []
+        for n in 1...500 {
+            var m = FolderMail(id: n, box: 1, uid: n, sender: "s@x\(n).example", subject: "Bill \(n)", at: Date(timeIntervalSince1970: Double(n)), text: String(repeating: "Total 10.00 EUR. ", count: 60), place: .inside); m.read = true; m.readAt = .now
+            mails.append(m); steps.append(try step(FolderBill.Info(payee: "Payee \(n)", amount: "10.00", currency: "EUR", due: "2026-12-\(10 + n % 20)", section: n % 9 == 0 ? "medical" : "one_off", how: "model", number: "N-\(n)"), n, id: 1_000 + n))
+        }
+        f.mails = mails; f.entries = steps; try a.store.context.save()
+        var b = try dentist(a); b.original = try file(a, "%PDF another").lastPathComponent; b.keepDone = true
+        func draw() { _ = a.asks(b, in: a.store); _ = a.live(b, in: a.store) }
+        let clock = ContinuousClock(), first = clock.measure(draw), began = clock.now
+        _ = await asks(a, b); let known = clock.now - began, later = (0..<20).map { _ in clock.measure(draw) }.sorted()[10]
+        print("CARD with 500 bills: first drawing \(first), known after \(known), later drawings \(later)")
+        #expect(later < .milliseconds(5))
+    }
+
     // MARK: The word hangs on the file
 
     @Test func theSameFileIsPrivateEverywhereAlsoLaterAndAnotherIsNot() throws {

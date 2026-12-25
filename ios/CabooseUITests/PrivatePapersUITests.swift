@@ -217,6 +217,7 @@ final class PrivatePapersShotsUITests: ScreenTest {
             let row = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", name)).firstMatch; reach(row); row.tap()
             XCTAssert(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", then)).firstMatch.waitForExistence(timeout: patience))
         }
+        launch("medical-card", size: size, bills: true); reach(button("Unlock to see the paper")); one("18-old-card")
         page("medical", "Zahnarztpraxis", "Papers"); one("14-bill-top"); reach(button("Unlock to open the papers")); one("14-bill")
         tap("More for this bill"); seen("Not private any more"); one("16-bill-menu")
         page("page", "Fern Street Garage", "What is the total?"); tap("More for this bill"); tap("Make private"); reach(button("Unlock to see the paper")); one("17-sum")

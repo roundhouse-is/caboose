@@ -125,7 +125,7 @@ extension ChatModel {
             let paper = try await pdf == nil ? Paper(pages: words(of: n)?.parts.map { $0.components(separatedBy: .newlines) } ?? [], codes: n.codes) : look(pdf)
             var b = paper.bill(today: Self.today())
             if let confirmed { b = b.confirming(confirmed) } else if open, b.kind == .pay, b.amount.value != nil { b.setAmount(b.amount.value, mark: .compare) }
-            if b.kind == .nothing { hint = paper.poor ? LetterSay.poor : Self.noBill } else { b = await finish(b, paper.lines, pdf); b.medical = n.medical ? true : nil; _ = put(b) }
+            if b.kind == .nothing { hint = paper.poor ? LetterSay.poor : Self.noBill } else { b = await finish(b, paper.lines, pdf); b.medical = n.medical; _ = put(b) }
         }
     }
     /// The card of a bill of Your bills, read again from its paper as a scan reads it, for Pay on its case. It is in the folder already.
@@ -142,7 +142,7 @@ extension ChatModel {
             if b.kind != .nothing || said.typed?.account.value != nil { b = b.with(said) }
             guard b.kind != .nothing else { hint = paper.poor ? LetterSay.poor : Self.noBill; return }
             var made = await finish(b, paper.lines, pdf)
-            made.keepDone = true; made.keptIn = said.folder; made.keptPaper = said.paper; made.medical = medical ? true : nil
+            made.keepDone = true; made.keptIn = said.folder; made.keptPaper = said.paper; made.medical = medical
             _ = put(made)
         }
     }
@@ -172,6 +172,7 @@ extension ChatModel {
     /// Asks for what the rules left open, and cuts out the places that a person has to compare.
     private func finish(_ bill: Bill, _ lines: [String], _ pdf: Data?) async -> Bill {
         var b = bill
+        b.medical = false
         await ask(&b, lines)
         guard let pdf else { return b }
         b.original = try? store.keep(pdf, as: "pdf")
@@ -217,7 +218,7 @@ extension ChatModel {
                     else if source.compare || source.letter, read.kind == .pay, read.amount.value != nil { read.setAmount(read.amount.value, mark: .compare) }
                     guard read.kind != .nothing else { continue }
                     b = await finish(read, paper.lines, pdf)
-                    b?.medical = source.medical ? true : nil
+                    b?.medical = source.medical
                     break
                 } catch { continue }
             }

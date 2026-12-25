@@ -2,8 +2,8 @@ import Foundation
 
 /// The papers of this chat: user papers and letter and bill cards, newest first, twelve at most together. A locked health folder gives none, and a letter kept in a locked health folder gives none from any chat. A source from a card says its words are not in the chat, and carries the confirmed sum of that card when it has one.
 extension ChatModel {
-    /// `medical` says that it is the paper of a medical bill of Your bills, so the card made from it asks for the screen lock, see `Bill.medical`.
-    typealias PaperSource = (at: Int, here: Bool, letter: Bool, confirmed: String?, compare: Bool, medical: Bool, load: () async throws -> (Paper, Data?))
+    /// `medical` says that it is the paper of a medical bill of Your bills, so the card made from it asks for the screen lock, see `Bill.medical`. Nil for that of an old card.
+    typealias PaperSource = (at: Int, here: Bool, letter: Bool, confirmed: String?, compare: Bool, medical: Bool?, load: () async throws -> (Paper, Data?))
     func paperSources(typed: (String) -> Bool) -> [PaperSource] {
         guard !app.lock.isLocked(chatId: chat?.id, about: about, store: store, links: app.links) else { return [] }
         var all: [PaperSource] = []
@@ -34,7 +34,7 @@ extension ChatModel {
             }
             if e.kind == .bill, let b = e.bill, let original = b.original, let pdf = store.data(original) {
                 let confirmed = b.amount.value.map { a in b.currency.isEmpty ? a : "\(a) \(b.currency)" }
-                return (at, false, false, confirmed, !b.matched && b.amount.mark == .compare, b.medical == true, { [self] in (try await look(pdf), pdf) })
+                return (at, false, false, confirmed, !b.matched && b.amount.mark == .compare, b.medical, { [self] in (try await look(pdf), pdf) })
             }
             return nil
         }

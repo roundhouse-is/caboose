@@ -97,7 +97,7 @@ class BillDesk(private val ctx: Context, private val scope: CoroutineScope, priv
         LetterRun.source(m, n).let { from -> again("the bill", from) { p ->
         var poor = false; val made = safely { BillRun.read(ctx, from, prefs.value, if (p.temp) null else p.db.bills(), p.dir, poor = { poor = true }, confirmed = confirmed, compare = open) }; if (made == null) say(if (poor) BillSay.POOR else BillSay.NOTHING) else show(p, made)
     } } }
-    fun letter(m: Message) { val f = m.mediaPath?.let(::File)?.takeIf { it.isFile }; if (f == null) say(GONE) else PaperSource(listOf(f), medical = BillNote.of(m)?.medical == true).let { from -> again("the letter", from) { p ->
+    fun letter(m: Message) { val f = m.mediaPath?.let(::File)?.takeIf { it.isFile }; if (f == null) say(GONE) else PaperSource(listOf(f), medical = BillNote.of(m)?.medical).let { from -> again("the letter", from) { p ->
         when (val made = safely { LetterRun.letter(ctx, from, prefs.value, p.letters(), here = false) }) { is LetterRun.Letter -> show(p, made); is LetterRun.No -> say(made.why); else -> say(LetterSay.UNREAD) }
     } } }
 
@@ -139,7 +139,7 @@ class BillDesk(private val ctx: Context, private val scope: CoroutineScope, priv
     /** The card of the bill on a paper of Your bills, read again, for Pay on its case. It is in the folder already. [said] is what the person said on its page, and [medical] is for one whose paper asks there. */
     fun payFrom(file: File?, words: String, said: BillsPage.Said = BillsPage.Said(), medical: Boolean = false) = PaperSource(listOfNotNull(file), if (file == null) words else "", medical = medical).let { from -> again("the bill", from) { p ->
         var poor = false; val made = safely { BillRun.read(ctx, from, prefs.value, if (p.temp) null else p.db.bills(), p.dir, poor = { poor = true }) }
-        val card = made ?: said.typed?.takeIf { it.account != null }?.let { BillRun.Made(BillNote(Bill(Bill.NOTHING)), null) }
+        val card = made ?: said.typed?.takeIf { it.account != null }?.let { BillRun.Made(BillNote(Bill(Bill.NOTHING), medical = medical), null) }
         if (card == null) say(if (poor) BillSay.POOR else BillSay.NOTHING) else show(p, card, card.note.with(said, seen(p)).copy(keepDone = true, keptIn = said.folder, keptPaper = said.paper))
     } }
 

@@ -51,16 +51,19 @@ import app.caboose.data.Message
 import app.caboose.data.Prefs
 import app.caboose.folders.BillCase
 import app.caboose.folders.BillCases
+import app.caboose.folders.BillLink
 import app.caboose.folders.BillsPage
+import app.caboose.folders.Folder
 import app.caboose.folders.FolderDesk
 import app.caboose.folders.FolderPapers
 import app.caboose.folders.FolderState
+import app.caboose.folders.PrivatePapers
 import app.caboose.scan.Spot
 import app.caboose.surfaces.Links
 import app.caboose.surfaces.Place
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -107,7 +110,7 @@ fun BillCardRow(m: Message, desk: BillDesk, prefs: Prefs, temporary: Boolean) {
     }
     fun copyAll() = copy(ctx, BillSay.allDetails(b))
     val destination = BillMemory.account(b)
-    val live = liveBill(n)
+    val live = liveBill(n, m.mediaPath)
     /** The page of the bill asks which of two accounts is right, or that is not known yet: no way to pay stands on the card. */
     val held = live.asks != false
     val copyOnly = (b.scheme == Bill.NZ || b.scheme == Bill.AU) && !held
@@ -141,7 +144,7 @@ fun BillCardRow(m: Message, desk: BillDesk, prefs: Prefs, temporary: Boolean) {
         val strips by produceState<Bitmap?>(null, n.strips) { if (n.strips.isNotEmpty() && dir != null) value = withContext(Dispatchers.IO) { runCatching { BitmapFactory.decodeFile("$dir/${n.strips}") }.getOrNull() } }
         val closed = n.paidOn != null
         // They are pictures of the bill, so they go with it.
-        val shut = AppLockUi.hides(m.mediaPath != null && asks(File(m.mediaPath), n.medical))
+        val shut = AppLockUi.hides(m.mediaPath != null && asks(File(m.mediaPath), live.medical != false))
         @Composable fun field(key: String, title: String, value: String?, mark: Mark, style: TextStyle, none: String, start: String = value.orEmpty(), copy: String? = null, copyNoun: String? = null) =
             BillField(title, value, BillSay.mark(mark, key in n.typed, n.matched, b.scheme, key).takeUnless { it == BillSay.FROM_CODE }.orEmpty(), key in b.look && !n.matched && !closed, style, none, strips.takeIf { !n.matched && !closed && !shut }, n.cuts[key].takeIf { mark == Mark.compare || mark == Mark.missing }, onType = { if (!closed) ask = BillAsk.Type(key, title, start) }, copy = copy, copyNoun = copyNoun)
 
@@ -165,6 +168,8 @@ fun BillCardRow(m: Message, desk: BillDesk, prefs: Prefs, temporary: Boolean) {
             field("code", "Code", b.codeField, b.marks.codeField, T.bold, "None found. Type one", b.codeField.orEmpty(), copy = b.codeField.takeIf { copyOnly }, copyNoun = "code")
         }
         field("reference", if (b.scheme == Bill.AU) "Reference (CRN)" else "Reference", b.reference?.let { if (Checks.reference(it)) BillSay.account(it) else it }, b.marks.reference, T.bold, "None found. Type one", b.reference.orEmpty(), copy = b.reference.takeIf { copyOnly }, copyNoun = if (b.scheme == Bill.AU) "CRN" else "reference")
+
+        if (shut && live.medical != null && !n.matched && !closed && n.strips.isNotEmpty() && b.look.any { it in n.cuts }) Panel { UnlockRow("Unlock to see the paper") }
 
         if (closed) {
             PaperLine("Noted as paid on ${BillSay.date(n.paidOn!!, today)}. " + if (temporary) "Nothing of it is kept." else "The bill is filed in this chat.", C.green)
@@ -197,10 +202,10 @@ fun BillCardRow(m: Message, desk: BillDesk, prefs: Prefs, temporary: Boolean) {
         val asksNow = n.way != null && !held
 
         val incomplete = b.payee == null || b.amount == null || destination == null || (b.scheme == Bill.AU && b.reference == null)
-        if (asksNow) After(m, n, desk, prefs.value.bank, temporary, ::remind, { copyAll(); ask = BillAsk.Copy }, ::again, ::go, { desk.hand(m, Way.saved) }, { ask = BillAsk.Code })
+        if (asksNow) After(m, n, live.medical != false, desk, prefs.value.bank, temporary, ::remind, { copyAll(); ask = BillAsk.Copy }, ::again, ::go, { desk.hand(m, Way.saved) }, { ask = BillAsk.Code })
         else if (live.asks == true) {
             PaperLine(BillsPage.WAITS, C.amber)
-            live.bill?.let { c -> PrimaryButton("Look at it", Modifier.fillMaxWidth(), spoken = "Look at the bill in Your bills") { Links.wanted.value = Place.Folder(n.keptIn, "bill:${c.id}") } }
+            live.page?.let { p -> PrimaryButton("Look at it", Modifier.fillMaxWidth(), spoken = "Look at the bill in Your bills") { Links.wanted.value = p } }
         } else if (held) {}
         else if (incomplete) Text("Type what is missing from the bill.", style = T.small, color = C.text2)
         else if (b.look.isNotEmpty() && !n.matched) {
@@ -251,17 +256,25 @@ fun BillCardRow(m: Message, desk: BillDesk, prefs: Prefs, temporary: Boolean) {
     }
 }
 
-/** The bill of a card as Your bills has it now, null when it has none. [asks]: its page asks which of two accounts is right, null until that is known. */
-private data class LiveBill(val bill: BillCase?, val asks: Boolean?)
+/** The bill of a card as Your bills has it now, null when it has none. [asks]: its [page] asks which of two accounts is right. [medical]: the paper of the card asks as one of a medical bill. Both are null until that is known. */
+private data class LiveBill(val bill: BillCase?, val asks: Boolean?, val page: Place.Folder?, val medical: Boolean?)
 
 @Composable
-private fun liveBill(n: BillNote): LiveBill {
-    if (n.keptIn == 0L || n.keptPaper == 0L || n.paidOn != null) return LiveBill(null, false)
-    val ctx = LocalContext.current
-    val now by remember(n.keptIn, n.keptPaper) { val dao = FolderDesk.dao(ctx); val zone = ZoneId.systemDefault()
-        combine(dao.mails(n.keptIn), dao.entries(n.keptIn)) { mails, entries -> BillCases.of(FolderState(mails, FolderPapers.counted(mails, entries), zone), zone, LocalDate.now())
-            .firstOrNull { c -> c.papers.any { it.mail == n.keptPaper } }.let { LiveBill(it, it?.held != null) } }.flowOn(Dispatchers.Default)
-    }.collectAsState(LiveBill(null, null))
+private fun liveBill(n: BillNote, file: String?): LiveBill {
+    val linked = n.keptIn != 0L && n.keptPaper != 0L && n.paidOn == null; val made = BillLink.page(n); val looks = n.medical == null || made
+    if (!linked && !looks) return LiveBill(null, false, null, n.medical)
+    val ctx = LocalContext.current; val card = remember(n) { BillLink.card(n) }; val words = PrivatePapers.turn
+    val now by remember(card, n.paidOn == null, n.medical, looks, file, words) {
+        BillLink.bills(FolderDesk.dao(ctx)).map { all ->
+            val zone = ZoneId.systemDefault(); val today = LocalDate.now()
+            val own = if (linked) all.firstOrNull { it.id == n.keptIn }?.let { b -> BillCases.of(FolderState(b.mails, FolderPapers.counted(b.mails, b.entries), zone), zone, today).firstOrNull { c -> c.papers.any { it.mail == n.keptPaper } } } else null
+            val found = if (looks) BillLink.find(ctx, card, listOfNotNull(file?.let(::File)), all, zone, today) else null
+            val bill = if (n.paidOn != null) null else own ?: found?.bill
+            val asked = if (n.paidOn != null) null else if (own != null) own.takeIf { it.held != null }?.let { n.keptIn to it.id } else found?.held?.let { f -> f.bill?.let { f.folder to it.id } }
+            val page = asked?.let { (id, step) -> Place.Folder(id, "bill:$step") }
+            LiveBill(bill, page != null, page, found?.let { BillLink.asks(n.medical, made, it) } ?: n.medical)
+        }.flowOn(Dispatchers.IO)
+    }.collectAsState(LiveBill(null, if (n.paidOn == null) null else false, null, null))
     return now
 }
 
@@ -301,7 +314,7 @@ private fun MoreButton(actions: List<MsgAction>, modifier: Modifier = Modifier) 
 /** What to ask once the person is back from the bank app. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun After(m: Message, n: BillNote, desk: BillDesk, bank: BankPick, temporary: Boolean, remind: () -> Unit, copy: () -> Unit, again: () -> Unit, open: () -> Unit, saved: () -> Unit, code: () -> Unit) =
+private fun After(m: Message, n: BillNote, medical: Boolean, desk: BillDesk, bank: BankPick, temporary: Boolean, remind: () -> Unit, copy: () -> Unit, again: () -> Unit, open: () -> Unit, saved: () -> Unit, code: () -> Unit) =
     Column(Modifier.fillMaxWidth().clip(CardShape).background(C.surface2).padding(12.dp).semantics { liveRegion = LiveRegionMode.Polite }, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         val today = LocalDate.now(); val ctx = LocalContext.current
         // The promise is for the bank app that the card went to, not for one chosen since.
@@ -317,7 +330,7 @@ private fun After(m: Message, n: BillNote, desk: BillDesk, bank: BankPick, tempo
                 if (n.way == Way.saved) Text(BillSay.OPENS_EMPTY, style = T.body, color = C.text)
                 if (none) PrimaryButton("Open in my bank app", Modifier.fillMaxWidth(), onClick = open)
                 when (next) { null -> {}; Way.link -> PrimaryButton("Open in my bank app", Modifier.fillMaxWidth()) { desk.hand(m, next) }; Way.saved -> PrimaryButton(BillSay.saveAndOpen(bank.name), Modifier.fillMaxWidth(), onClick = saved); else -> PrimaryButton(if (next == Way.pdf) "Send it as a PDF" else "Send the payment picture", Modifier.fillMaxWidth()) { desk.hand(m, next) } }
-                if (m.mediaPath != null) OutlineButton("Send the original bill", Modifier.fillMaxWidth()) { AppLockUi.unlocked(ctx, app.caboose.folders.PrivatePapers.asks(ctx, File(m.mediaPath), n.medical), PrivateWords.UNLOCK) { desk.original(m) } }
+                if (m.mediaPath != null) OutlineButton("Send the original bill", Modifier.fillMaxWidth()) { AppLockUi.unlocked(ctx, PrivatePapers.asks(ctx, File(m.mediaPath), medical), PrivateWords.UNLOCK) { desk.original(m) } }
                 if (n.way == Way.saved && next != Way.saved) OutlineButton("Try the saved picture again", Modifier.fillMaxWidth(), onClick = saved)
                 if (PaymentPicture.code(n.bill) != null) OutlineButton("Show the code", Modifier.fillMaxWidth(), onClick = code)
                 OutlineButton("Copy details", Modifier.fillMaxWidth(), onClick = copy)

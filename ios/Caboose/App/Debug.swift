@@ -2330,7 +2330,7 @@ enum Debug {
             return
         }
         if let billSeed, ["mail", "mail-slow", "mail-where", "statement", "statement-reading", "statement-empty", "statement-error", "start-mail"].contains(billSeed) { return seedMail(app, router: router, mode: billSeed) }
-        if billSeed == "yours" || ["medical", "medical-mail", "medical-gap"].contains(billSeed) || billSeed == "join" || billSeed == "bills-paid" { return seedYours(app, router: router, medical: billSeed?.hasPrefix("medical") == true, join: billSeed == "join", paid: billSeed == "bills-paid") }
+        if billSeed == "yours" || ["medical", "medical-mail", "medical-gap", "medical-card", "medical-card-closed"].contains(billSeed) || billSeed == "join" || billSeed == "bills-paid" { return seedYours(app, router: router, medical: billSeed?.hasPrefix("medical") == true, join: billSeed == "join", paid: billSeed == "bills-paid") }
         guard billSeed == "folder" || billSeed == "changed" else { return }
         // A UI test brings its own stand-in server, which Debug.connect sets once the app runs.
         if !app.ready, env["CABOOSE_SERVER_URL"] == nil { app.settings.servers = [ModelServer(url: "http://127.0.0.1:1", name: "Example AI")]; app.settings.out = false }
@@ -2538,6 +2538,17 @@ enum Debug {
         f.settle(zone)
         try? ctx.save()
         router.path = [.folder(f.id)]
+        if billSeed?.hasPrefix("medical-card") == true, let s = seeded.first(where: { $0.payee == "Zahnarztpraxis Beispiel" }), let paper = Self.scan([s.payee, "Rechnung"]) {
+            // The card of a medical bill in a chat, as Pay in version 0.19.0 left it: it does not say that it is one.
+            var b = Bill(payee: .init(s.payee, .compare), account: .init("DE89370400440532013000", .sum), amount: .init(s.amount, .compare), reference: .init(s.reference, .printed), due: .init(s.due?.iso, .printed))
+            let cut = UIGraphicsImageRenderer(size: CGSize(width: 520, height: 60)).jpegData(withCompressionQuality: 0.9) { c in
+                UIColor.white.setFill(); c.fill(CGRect(x: 0, y: 0, width: 520, height: 60)); (s.payee as NSString).draw(at: CGPoint(x: 16, y: 12), withAttributes: [.font: UIFont.systemFont(ofSize: 28)])
+            }
+            b.keep = .skipped; b.keepDone = true; b.original = try? app.store.keep(paper, as: "jpg"); b.payee.cut = try? app.store.keep(cut, as: "jpg")
+            if billSeed == "medical-card-closed" { f.state = .closed }
+            let chat = ChatModel(app)
+            router.open(chat); _ = chat.put(b)
+        }
     }
     /// Seeds slice 7 states (`mail`, `mail-slow`, `mail-where`, `statement`, `start-mail`) with invented data only.
     /// Mailboxes use `.example` domains and status lines use provider names, never email addresses.

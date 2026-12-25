@@ -32,7 +32,7 @@ nonisolated struct LetterNote: Codable, Equatable, Sendable {
     var reminders: [LetterTime] = []
     var doneOn: String?
     /// As `Bill.medical`.
-    var medical = false
+    var medical: Bool?
 
     /// The person looked at `i` and it is right, or typed or picked another `value`. A typed day takes the place of a period.
     func right(_ i: LetterItem, _ value: String? = nil) -> LetterNote {
@@ -77,7 +77,7 @@ nonisolated extension LetterNote {
     init(from d: any Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self)
         self.init(letter: try c.decode(Letter.self, forKey: .letter), files: try c.get(.files, []), words: try c.get(.words, ""), codes: try c.get(.codes, []), pays: try c.get(.pays, false), here: try c.get(.here, false),
-                  folder: try c.get(.folder, 0), home: try c.decodeIfPresent(UUID.self, forKey: .home), kept: try c.get(.kept, false), since: try c.get(.since, ""), reminders: try c.get(.reminders, []), doneOn: try c.decodeIfPresent(String.self, forKey: .doneOn), medical: try c.get(.medical, false))
+                  folder: try c.get(.folder, 0), home: try c.decodeIfPresent(UUID.self, forKey: .home), kept: try c.get(.kept, false), since: try c.get(.since, ""), reminders: try c.get(.reminders, []), doneOn: try c.decodeIfPresent(String.self, forKey: .doneOn), medical: try c.decodeIfPresent(Bool.self, forKey: .medical))
     }
     /// As its card keeps it.
     init?(_ text: String) { guard let n = try? JSONDecoder().decode(LetterNote.self, from: Data(text.utf8)) else { return nil }; self = n }

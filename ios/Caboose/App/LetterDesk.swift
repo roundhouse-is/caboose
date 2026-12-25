@@ -36,7 +36,7 @@ extension ChatModel {
         guard let l else { return .no(LetterSay.unread) }
         try Task.checkCancellation()
         let b = paper.bill(today: Self.today())
-        var n = LetterNote(letter: l, codes: paper.codes, pays: b.kind == .several || b.kind == .pay && b.hasDestination, here: here)
+        var n = LetterNote(letter: l, codes: paper.codes, pays: b.kind == .several || b.kind == .pay && b.hasDestination, here: here, medical: false)
         n.files = try pdf.map { [try store.keep($0, as: "pdf")] } ?? []
         n.words = try store.keep(FileText(pages: paper.pages.map { $0.joined(separator: "\n") }).data, as: "txt")
         n.home = temporary ? nil : home(text)
@@ -62,7 +62,7 @@ extension ChatModel {
     /// What `letter_read` does. The card comes after the answer.
     func letter(named name: String) async throws -> String {
         defer { scanning = nil }
-        var why = "", all = [(here: Bool, medical: Bool, load: () async throws -> (Paper, Data?))]()
+        var why = "", all = [(here: Bool, medical: Bool?, load: () async throws -> (Paper, Data?))]()
         if name.isEmpty { all = paperSources { $0.count >= LetterTool.long }.map { ($0.here, $0.medical, $0.load) } } else {
             guard !temporary, let f = app.mail.opened.paper(FileMessage.name(name)) else { throw ToolFault("No attachment \"\(name.prefix(80))\" is open. Open it with email_read first.") }
             all = [(false, false, { [self] in
@@ -86,7 +86,7 @@ extension ChatModel {
     func letter(of e: Entry) {
         guard let pdf = e.bill?.original.flatMap(store.data) else { hint = Self.gone; return }
         reads("Reading the letter") { [self] in
-            switch try await letter(try await look(pdf), pdf, here: false) { case .note(var n): n.medical = e.bill?.medical == true; put(n); case .no(let why): hint = why }
+            switch try await letter(try await look(pdf), pdf, here: false) { case .note(var n): n.medical = e.bill?.medical; put(n); case .no(let why): hint = why }
         }
     }
 

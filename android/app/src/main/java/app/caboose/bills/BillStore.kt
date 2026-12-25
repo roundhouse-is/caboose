@@ -128,8 +128,8 @@ data class BillNote(
     val keptIn: Long = 0, val keptPaper: Long = 0,
     /** Nothing more goes into Your bills by itself and nothing is offered: it was taken out again, started from here, or made from it. */
     val keepDone: Boolean = false,
-    /** Its paper is one of a medical bill of Your bills, or of a card with one, so it asks for the screen lock while the person said nothing about it. */
-    val medical: Boolean = false,
+    /** Its paper is one of a medical bill of Your bills, or of a card with one, so it asks for the screen lock while the person said nothing about it. Null on a card from before 0.20.0, for which Your bills is asked, see [app.caboose.folders.BillLink]. */
+    val medical: Boolean? = null,
 ) {
     /** The card as it is made from the paper [from]. */
     fun madeFrom(from: app.caboose.scan.PaperSource) = copy(medical = from.medical)

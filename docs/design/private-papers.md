@@ -52,6 +52,18 @@ Cases for both phones: `lock.json`, key `private`.
 
 1. What the person said about the paper counts, everywhere.
 2. If the person said nothing, only the papers of medical bills in [Your bills](bills-folder.md#medical-bills) ask, there and on the card in a chat that **Open in my bank app** on the page of the bill made. The payment on that card needs no lock. While Caboose asks "Is this the same bill?", the paper on the other side of a medical bill asks too, whatever its own section, and so does one that hangs on it by a further question. After **Not the same** it follows its own section.
+3. A card of version 0.19.0 or before does not say whether its paper is of a medical bill. It looks for its bill in Your bills each time it shows (`BillLink`), so a later change of the section or a word on the page of the bill counts at once. A closed Your bills counts too. With an open and a closed one, the one where it finds its bill for sure counts, and a medical bill in one of them is enough. While it looks, the cut-outs are hidden.
+
+| What an old card finds | What it does |
+|---|---|
+| Its bill: by the bytes of the file, by the paper it notes, or by the sender with the same number or the same sum and day | It asks when that bill is medical and its papers ask |
+| Only bills with the same account | It asks when one of them is medical, as it may be that one |
+| Nothing, and it was made on the page of a bill or taken out of Your bills | It asks while a medical bill is there, as it may be of one that is gone. One unlock shows it |
+| Nothing, and it never came from Your bills | It shows as before |
+
+An old card that finds its one bill says **New account**, and waits while the page of that bill asks which account is right. When that Your bills is closed, it can be paid from the card, still says **New account**, and only the lock stays. A card that notes its bill, old or new, waits for the question also while Your bills is closed, so closing it is no way around the question. An old letter card looks in the same way.
+
+A newer card says itself what it is. One that **Open in my bank app** on the page of a bill made also follows that bill when it moves to another section or out of Medical. A card of a scan, and a letter card, stay as they were made. Cases: `lock.json`, `cards`.
 
 Caboose sets no marks by itself. Taken off a medical bill, it stays off, also when a reminder joins the bill; the new paper of that reminder asks until it is taken off too. The mails of a medical bill ask until none of its papers does.
 
@@ -80,7 +92,7 @@ The last two sheets show only after a tap on **Make private**. The paper is not 
 | Folder, dates, terms and steps | Unchanged, without the sentence of the paper in **What is right?** | The way from a date or a term to its sentence in the paper |
 | The page of a bill in Your bills | Its sum, its day and the ways to pay it, unchanged. The treatment and the visit of a medical bill show only while the lock is open, or when the person took its papers off. The question "Is this the same bill?" then leaves out that the doctor and the treatment day are the same, and still warns about another account. A paper says Private, and when all of them are private one row, **Unlock to open the papers**, stands for them. No sentence out of them, and in the place of the picture beside a sum or a day that is asked for, **Unlock to see the paper** | Opening a paper |
 | Chat, photo or file | Name or "Photo", lock, Private | Opening it |
-| Bill card, letter card | Unchanged, without the cut-outs of the bill | **Show the bill**, **Show the letter**, **Send the original bill** |
+| Bill card, letter card | Unchanged. One row, **Unlock to see the paper**, stands for the cut-outs of the bill | **Show the bill**, **Show the letter**, **Send the original bill** |
 | A document of Caboose with a private picture in it | The picture is covered, the rest unchanged | Sharing, saving and printing it |
 | Library | Name, lock, Private; a lock tile among pictures | Opening it |
 | Search | Found by its name, not by its words, and never under **Similar**. Its words do not find the chat either | Opening it |

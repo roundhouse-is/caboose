@@ -166,6 +166,25 @@ final class UnderLockUITests: ScreenTest {
         shot("ios-bill-steps"); XCTAssertFalse(opened, "the paper opened without the lock")
     }
 
+    /// The card of version 0.19.0 does not say that its bill is a medical one. Your bills does.
+    func testAnOldCardOfAMedicalBillShowsNoPieceOfItWithoutTheLock() {
+        let row = button("Unlock to see the paper")
+        launchBills("medical-card", away: 0, ["CABOOSE_LOCK_PROMPT": "no"])
+        XCTAssert(row.waitForExistence(timeout: patience), "the pieces of the bill are seen"); XCTAssert(text("Zahnarztpraxis Beispiel").exists, "the fact is gone")
+        find(row).tap(); XCTAssertFalse(row.waitForNonExistence(timeout: 2), "they show without the lock")
+        launchBills("medical-card", away: 0, ["CABOOSE_LOCK_PROMPT": "yes"])
+        find(row).tap(); XCTAssert(row.waitForNonExistence(timeout: patience), "one unlock was not enough")
+    }
+    /// Also while Your bills is closed, and neither the pages nor the file go out by a button.
+    func testAnOldCardAsksForTheLockWhileYourBillsIsClosed() {
+        launchBills("medical-card-closed", away: 0, ["CABOOSE_LOCK_PROMPT": "no"])
+        XCTAssert(button("Unlock to see the paper").waitForExistence(timeout: patience), "the pieces of the bill are seen")
+        tap("They match"); tap("More for this bill"); tap("Show the bill")
+        XCTAssertFalse(app.navigationBars["Bill"].waitForExistence(timeout: 3), "the pages of the bill are open without the lock")
+        tap("More for this bill"); tap("Other ways"); tap("Send the original bill")
+        XCTAssertFalse(app.otherElements["ActivityListView"].waitForExistence(timeout: 3), "the bill goes out without the lock")
+    }
+
     // MARK: The other ways to a paper of a medical bill
 
     private func find(_ e: XCUIElement) -> XCUIElement {
