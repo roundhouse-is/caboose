@@ -23,6 +23,9 @@ class KeptLog(private val dao: TurnLogDao, private val chat: String, private val
     /** The ids of the calls whose results the model still sees. */
     val calls: Set<String> get() = rows.mapNotNull { KeptTurn.decode(it.rounds) }.flatMap { t -> t.rounds.flatMap { r -> r.calls.map { it.id } } }.toSet()
 
+    /** The calls of the turn that runs now. */
+    val now: List<KeptCall> get() = rounds.flatMap { it.calls }
+
     /** Reads what is there after the summary, and cuts it to its share. True when something was cut. */
     suspend fun load(upTo: Long): Boolean { rows = dao.of(chat).filter { it.messageId > upTo && it.messageId != asked }; return cut() }
 

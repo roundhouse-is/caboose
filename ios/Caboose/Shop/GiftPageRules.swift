@@ -44,6 +44,8 @@ nonisolated struct GiftLook: Codable, Equatable, Sendable {
     var boughtAt = 0
     /// The watch of the idea was started from a gift idea, this one or another. False: the person started it themselves, or nothing says who.
     var own = false
+    /// The person typed the idea's link. False: the assistant gave it, or nothing says who.
+    var byHand = false
 
     /// The words name only a wide kind of gift, so nothing was looked up.
     static let broad = "broad"
@@ -68,6 +70,7 @@ nonisolated extension GiftLook {
         bought = try c.decodeIfPresent(GiftProduct.self, forKey: .bought)
         boughtAt = try c.decodeIfPresent(Int.self, forKey: .boughtAt) ?? 0
         own = try c.decodeIfPresent(Bool.self, forKey: .own) ?? false
+        byHand = try c.decodeIfPresent(Bool.self, forKey: .byHand) ?? false
     }
 
     func encode() -> String {
@@ -116,6 +119,16 @@ nonisolated enum GiftPage {
     static let broad = 0.6
 
     static func web(_ url: String) -> Bool { url.utf16.count <= 2_000 && (url.hasPrefix("https://") || url.hasPrefix("http://")) }
+
+    /// The page behind the idea's link that may be read, or empty. One from the assistant that is a page of search results is none.
+    @MainActor static func link(_ g: ShopGift) -> String { web(g.link) && (GiftLook.of(g.look).byHand || !ShopLinks.isSearch(g.link)) ? g.link : "" }
+
+    /// The page behind the idea's link as a product. The person's own stands also when it gave no price: it is the page they kept, and it
+    /// opens. One from the assistant is a product with a price or nothing.
+    @MainActor private static func kept(_ g: ShopGift, _ l: GiftLook) -> GiftProduct? {
+        if !l.byHand { return l.kept.flatMap { $0.cents >= 0 && !ShopLinks.isSearch($0.url) && !ShopLinks.isSearch(g.link) ? $0 : nil } }
+        return l.kept ?? (web(g.link) && !l.keptFault.isEmpty ? GiftProduct(name: clean(g.idea), host: URL(string: g.link)?.host?.lowercased() ?? "", url: g.link) : nil)
+    }
 
     /// A stranger's words on one line: no control or direction signs, and not longer than a row can hold.
     static func clean(_ text: String, max most: Int = 120) -> String {
@@ -213,7 +226,8 @@ nonisolated enum GiftPage {
         if g.state == GiftWord.bought { return Row(line: "Bought", lamp: .green) }
         if g.state == GiftWord.given { return Row(line: "Given", lamp: .green) }
         if let watched { return Row(line: watched.cents >= 0 ? "Watched, \(priceAt(watched))" : "Watched at \(shop(watched))", lamp: .amber) }
-        if let low = sure(GiftLook.of(g.look)).min(by: { $0.total < $1.total }) {
+        let l = GiftLook.of(g.look)
+        if let low = sure(l, kept(g, l)).min(by: { $0.total < $1.total }) {
             return Row(line: "From \(priceAt(low))" + (day(low.at) == today ? "" : ", \(ActionRules.dayText(day(low.at)))"))
         }
         let about = estimate(g)
@@ -222,7 +236,7 @@ nonisolated enum GiftPage {
 
     private static func once(_ list: [GiftProduct]) -> [GiftProduct] { list.reduce(into: []) { out, p in if !out.contains(where: { $0.url == p.url }) { out.append(p) } } }
     /// The products that fit and have a price, the kept page among them.
-    private static func sure(_ l: GiftLook) -> [GiftProduct] { once(([l.kept].compactMap(\.self) + l.found.filter { !$0.doubt }).filter { $0.cents >= 0 }) }
+    private static func sure(_ l: GiftLook, _ kept: GiftProduct?) -> [GiftProduct] { once(([kept].compactMap(\.self) + l.found.filter { !$0.doubt }).filter { $0.cents >= 0 }) }
 
     enum Kind: String { case new, off, broad, nothing, silent, stopped, products, done }
     enum First: String { case none, watched, kept, cheapest }
@@ -239,11 +253,8 @@ nonisolated enum GiftPage {
 
     @MainActor static func view(_ g: ShopGift, _ watched: GiftProduct?, searchOn: Bool) -> Shown {
         if g.state == GiftWord.bought || g.state == GiftWord.given { return Shown(kind: .done) }
-        let l = GiftLook.of(g.look)
-        var kept = l.kept
-        // A link whose page gave no price still stands first: it is the page the person kept, and it opens.
-        if kept == nil, web(g.link), !l.keptFault.isEmpty { kept = GiftProduct(name: clean(g.idea), host: URL(string: g.link)?.host?.lowercased() ?? "", url: g.link) }
-        let fits = sure(l).sorted { $0.total < $1.total }
+        let l = GiftLook.of(g.look), kept = kept(g, l)
+        let fits = sure(l, kept).sorted { $0.total < $1.total }
         let (which, first): (First, GiftProduct?) = watched != nil ? (.watched, watched) : kept != nil ? (.kept, kept) : fits.isEmpty ? (.none, nil) : (.cheapest, fits[0])
         let others = once(fits + [kept].compactMap(\.self)).filter { $0.url != first?.url }
         let doubts = l.found.filter { $0.doubt && $0.cents >= 0 && $0.url != first?.url }.sorted { $0.total < $1.total }
@@ -254,7 +265,8 @@ nonisolated enum GiftPage {
         case GiftLook.nothing: .nothing
         case GiftLook.silent: .silent
         case GiftLook.stopped: .stopped
-        default: .new
+        // A look that ended has read only the page behind the link.
+        default: l.tried == 0 && l.keptFault.isEmpty ? .new : .nothing
         }
         return Shown(kind: kind)
     }

@@ -42,6 +42,8 @@ data class GiftLook(
     val boughtAt: Long = 0,
     /** The watch of the idea was started from a gift idea, this one or another. False: the person started it themselves, or nothing says who. */
     val own: Boolean = false,
+    /** The person typed the idea's link. False: the assistant gave it, or nothing says who. */
+    val byHand: Boolean = false,
 ) {
     fun encode(): String = json.encodeToString(this)
 
@@ -151,13 +153,23 @@ object GiftPage {
         if (g.state == ShopGift.GIVEN) return Row("Given", Lamp.GREEN)
         if (watched != null) return Row(if (watched.cents >= 0) "Watched, ${priceAt(watched)}" else "Watched at ${shop(watched)}", Lamp.AMBER)
         val look = GiftLook.of(g.look)
-        val low = sure(look).minByOrNull { it.total }
+        val low = sure(look, kept(g, look)).minByOrNull { it.total }
         if (low != null) return Row("From ${priceAt(low)}" + if (ShopText.dateMs(low.at) == today) "" else ", ${ShopText.day(ShopText.dateMs(low.at))}")
         return Row(estimate(g).let { if (it.isEmpty()) "" else "About $it" })
     }
 
+    /** The page behind the idea's link that may be read, or empty. One from the assistant that is a page of search results is none. */
+    fun link(g: ShopGift): String = g.link.takeIf { web(it) && (GiftLook.of(g.look).byHand || !ShopLinks.isSearch(it)) }.orEmpty()
+
+    /**
+     * The page behind the idea's link as a product. The person's own stands also when it gave no price: it is the page they kept, and it
+     * opens. One from the assistant is a product with a price or nothing.
+     */
+    private fun kept(g: ShopGift, l: GiftLook): GiftProduct? = if (!l.byHand) l.kept?.takeIf { it.cents >= 0 && !ShopLinks.isSearch(it.url) && !ShopLinks.isSearch(g.link) }
+        else l.kept ?: g.link.takeIf { web(it) && l.keptFault.isNotEmpty() }?.let { GiftProduct(name = clean(g.idea), host = ShopWatchDraft.hostOf(it), url = it) }
+
     /** The products that fit and have a price, the kept page among them. */
-    private fun sure(l: GiftLook): List<GiftProduct> = (listOfNotNull(l.kept) + l.found.filter { !it.doubt }).filter { it.cents >= 0 }.distinctBy { it.url }
+    private fun sure(l: GiftLook, kept: GiftProduct?): List<GiftProduct> = (listOfNotNull(kept) + l.found.filter { !it.doubt }).filter { it.cents >= 0 }.distinctBy { it.url }
 
     enum class Kind { NEW, OFF, BROAD, NOTHING, SILENT, STOPPED, PRODUCTS, DONE }
     enum class First { NONE, WATCHED, KEPT, CHEAPEST }
@@ -177,9 +189,8 @@ object GiftPage {
     fun view(g: ShopGift, watched: GiftProduct?, searchOn: Boolean): View {
         if (g.state == ShopGift.BOUGHT || g.state == ShopGift.GIVEN) return View(Kind.DONE)
         val l = GiftLook.of(g.look)
-        // A link whose page gave no price still stands first: it is the page the person kept, and it opens.
-        val kept = l.kept ?: g.link.takeIf { web(it) && l.keptFault.isNotEmpty() }?.let { GiftProduct(name = clean(g.idea), host = ShopWatchDraft.hostOf(it), url = it) }
-        val fits = sure(l).sortedBy { it.total }
+        val kept = kept(g, l)
+        val fits = sure(l, kept).sortedBy { it.total }
         val (which, first) = when {
             watched != null -> First.WATCHED to watched
             kept != null -> First.KEPT to kept
@@ -195,6 +206,8 @@ object GiftPage {
             l.fault == GiftLook.NOTHING -> Kind.NOTHING
             l.fault == GiftLook.SILENT -> Kind.SILENT
             l.fault == GiftLook.STOPPED -> Kind.STOPPED
+            // A look that ended has read only the page behind the link.
+            l.tried > 0 || l.keptFault.isNotEmpty() -> Kind.NOTHING
             else -> Kind.NEW
         })
     }

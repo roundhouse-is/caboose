@@ -13,7 +13,7 @@ extension ShopDesk {
     @discardableResult func lookAgain(_ id: UUID, words: String? = nil) -> Task<Void, Never>? { startGiftLook(id, words, first: false) }
 
     private func mayLook(_ id: UUID, first: Bool) -> ShopGift? {
-        guard let g = app.store.shopGift(id), !first || (GiftLook.of(g.look).tried == 0 && g.state == ShopGift.idea), canSearch || GiftPage.web(g.link) else { return nil }
+        guard let g = app.store.shopGift(id), !first || (GiftLook.of(g.look).tried == 0 && g.state == ShopGift.idea), canSearch || !GiftPage.link(g).isEmpty else { return nil }
         return g
     }
 
@@ -37,7 +37,7 @@ extension ShopDesk {
         let read: GiftRead = own ?? { url, search in
             await checker.fetchPage(urlString: url, search: search, read: { await ShopReads.pageRead(app, text: $0) }, draw: { await app.shop.draw($0) })
         }
-        let link = GiftPage.web(g.link) ? g.link : nil, search = canSearch
+        let address = GiftPage.link(g), link = address.isEmpty ? nil : address, search = canSearch
         // The person's own words go as typed; those of the idea without the name of who it is for.
         let ask = words.map { GiftPage.clean($0, max: 200) } ?? GiftPage.words(g.idea, GiftPage.names(g))
         if giftLive[id] != nil { giftLive[id] = GiftLive(words: ask) }
@@ -230,7 +230,7 @@ extension ShopDesk {
     @discardableResult func addGiftLink(_ id: UUID, _ typed: String) -> Task<Void, Never>? {
         guard let link = Self.shopLink(typed), let g = app.store.shopGift(id) else { return nil }
         g.link = link
-        changeLook(id) { $0.kept = nil; $0.keptFault = "" }
+        changeLook(id) { $0.kept = nil; $0.keptFault = ""; $0.byHand = true }
         return lookAgain(id)
     }
 }

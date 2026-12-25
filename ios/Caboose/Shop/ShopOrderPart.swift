@@ -584,7 +584,7 @@ struct ShopOrderPart: View {
         let links = state.mails.filter { !$0.own && !$0.failed && !$0.isPaper }.flatMap { MailOrderLinks.extract(from: $0.text) }
         let own = links.first { l in
             guard !domain.isEmpty, let h = URLComponents(string: l)?.host?.lowercased() else { return false }
-            return h == domain || h.hasSuffix(".\(domain)")
+            return !ShopLinks.isSearch(l) && (h == domain || h.hasSuffix(".\(domain)"))
         } ?? ""
         let raw = (item.words + " " + item.quote).lowercased()
         let unit: String = {

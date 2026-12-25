@@ -619,8 +619,8 @@ enum ShopDebug {
             let bday = nextBirthday(today)
             let target = GiftTarget(occasion: ShopGift.birthday, title: "Mia's birthday", day: bday.iso, eventKey: "cal1:mia", person: "")
             let note = ShopIdeasNote(kind: "ideas", forWhom: "Mia", ideas: [
-                .init(idea: "Blue enamel moka pot", price: "30 to 40 €", link: "https://pixelmarkt.example/moka-blue"),
-                .init(idea: "Merino hiking socks", price: "18 to 24 €", link: "https://fjellbrook.example/merino-socks"),
+                .init(idea: "Blue enamel moka pot", price: "30 to 40 €", link: "https://pixelmarkt.example/moka-blue", from: "search"),
+                .init(idea: "Merino hiking socks", price: "18 to 24 €", link: "https://fjellbrook.example/merino-socks", from: "search"),
                 .init(idea: "Star map of her birthday", price: "25 to 35 €", link: ""),
             ], occasion: target.occasion, title: target.title, day: target.day, eventKey: target.eventKey, person: target.person,
                 at: Int64(now.timeIntervalSince1970 * 1000))

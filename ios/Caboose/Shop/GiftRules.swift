@@ -127,10 +127,22 @@ nonisolated enum GiftIdeas {
     }
 }
 
-/// One idea on the gift ideas card. Prices are the model's from a web search, never a deal.
+/// One idea on the gift ideas card. Prices are the model's, never a deal.
 nonisolated struct ShopIdeasNote: Codable, Equatable, Sendable {
     struct Idea: Codable, Equatable, Sendable {
         var idea = "", price = "", link = "", kept = false, giftId = ""
+        /// Who gave the link, a word of `FoundLinks.From`. Nil also on a card from before this was checked.
+        var from: String?
+
+        var byHand: Bool { from == FoundLinks.From.person.rawValue }
+        /// Where the card's Open goes, or empty.
+        var opens: String { GiftPage.web(link) && (byHand || !ShopLinks.isSearch(link)) ? link : "" }
+        /// The price as the assistant gave it, and what it rests on.
+        var priceLine: String {
+            if price.isEmpty { return "" }
+            if from == FoundLinks.From.search.rawValue { return "\(price) from a web search" }
+            return "\(price.first!.isNumber ? "About " : "")\(price), an estimate"
+        }
     }
     var kind = "ideas", forWhom = ""
     var ideas: [Idea] = []

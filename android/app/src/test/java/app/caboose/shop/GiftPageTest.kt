@@ -1,5 +1,6 @@
 package app.caboose.shop
 
+import app.caboose.agent.FoundLinks
 import kotlinx.serialization.json.*
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -20,7 +21,7 @@ class GiftPageTest {
     private fun look(o: JsonObject?): GiftLook {
         if (o == null) return GiftLook()
         val at = ms(o.s("at"))
-        return GiftLook(at = at, tried = ms(o.s("tried")).takeIf { it > 0 } ?: at.takeIf { it > 0 } ?: 1, fault = o.s("fault"), read = o["read"]?.jsonPrimitive?.int ?: 0, keptFault = o.s("keptFault"),
+        return GiftLook(at = at, tried = ms(o.s("tried")).takeIf { it > 0 } ?: at.takeIf { it > 0 } ?: 1, fault = o.s("fault"), byHand = o["byHand"]?.jsonPrimitive?.boolean ?: false, read = o["read"]?.jsonPrimitive?.int ?: 0, keptFault = o.s("keptFault"),
             found = o["found"]?.jsonArray.orEmpty().map { p -> product(p.jsonObject, at).copy(doubt = p.jsonObject["doubt"]?.jsonPrimitive?.boolean ?: false) }, kept = o["kept"]?.jsonObject?.let { product(it, at) })
     }
     private fun gift(o: JsonObject) = ShopGift(folderId = 1, occasion = o.s("occasion").ifEmpty { ShopGift.OTHER }, title = o.s("title"), day = o.s("day"), eventKey = "", person = o.s("person"), idea = o.s("idea").ifEmpty { "glass teapot" },
@@ -52,6 +53,17 @@ class GiftPageTest {
     @Test fun aPriceOfAnotherDaySaysSo() = cases("ownDay").forEach { c -> assertEquals(c.s("name"), c.s("expect"), GiftPage.ownDay(GiftProduct(cents = 100, at = ms(c.s("at"))), ms(c.s("said")), today)) }
 
     @Test fun theHeadSaysForWhomAndWhen() = cases("heads").forEach { c -> assertEquals(c.s("name"), c.s("expect"), GiftPage.forWhom(gift(c))) }
+
+    @Test fun aPageOfSearchResultsIsTold() = cases("searchPages").forEach { c -> assertEquals(c.s("link"), c.getValue("expect").jsonPrimitive.boolean, ShopLinks.isSearch(c.s("link"))) }
+
+    @Test fun aLinkOfTheAssistantIsAPageThatWasFound() = cases("given").forEach { c ->
+        assertEquals(c.s("name"), c.getValue("expect").jsonPrimitive.boolean, ShopLinks.given(c.s("link"), listOf(FoundLinks.Found(c.s("found"), FoundLinks.From.valueOf(c.s("from").uppercase())))) != null)
+    }
+
+    @Test fun theCardSaysWhatAPriceRestsOn() = cases("priceLines").forEach { c ->
+        val idea = ShopIdeasNote.Idea("Teapot", c.s("price"), c.s("link"), from = c.s("from"))
+        assertEquals(c.s("name"), c.s("expect") to c.getValue("opens").jsonPrimitive.boolean, idea.priceLine to idea.opens.isNotEmpty())
+    }
 
     @Test fun onlyWebLinksOpen() {
         assertTrue(GiftPage.web("https://teehaus-nord.example/a")); assertTrue(GiftPage.web("http://teehaus-nord.example/a"))

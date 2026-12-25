@@ -125,7 +125,7 @@ struct GiftCalendarSheet: View {
     }
 }
 
-/// The Gift ideas card under an answer: model prices from a web search, labelled as such, and Keep.
+/// The Gift ideas card under an answer: the prices are the model's, labelled as such, and Keep.
 struct ShopIdeasCardRow: View {
     let entry: Entry
     @Environment(AppModel.self) private var app
@@ -147,7 +147,7 @@ struct ShopIdeasCardRow: View {
     private func keep(_ index: Int) {
         guard current.ideas.indices.contains(index) else { return }
         let idea = current.ideas[index]
-        let res = app.shop.addGiftIdea(target: current.target(), forWhom: current.forWhom, idea: idea.idea, price: idea.price, link: idea.link)
+        let res = app.shop.addGiftIdea(target: current.target(), forWhom: current.forWhom, idea: idea.idea, price: idea.price, link: idea.opens, byHand: idea.byHand)
         var next = current
         next.ideas[index].kept = true
         next.ideas[index].giftId = res.gift.id.uuidString
@@ -163,11 +163,6 @@ struct ShopIdeasCardRow: View {
         save(next)
     }
 
-    private func link(_ raw: String) -> URL? {
-        guard raw.hasPrefix("http://") || raw.hasPrefix("https://") else { return nil }
-        return URL(string: raw)
-    }
-
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Stencil(current.forWhom.isEmpty ? "Gift ideas" : "Gift ideas for \(current.forWhom)", Ink.soft)
@@ -176,9 +171,9 @@ struct ShopIdeasCardRow: View {
                 if idx > 0 { Rule() }
                 VStack(alignment: .leading, spacing: 6) {
                     Text(idea.idea).voice(.strong).fixedSize(horizontal: false, vertical: true)
-                    let url = link(idea.link)
-                    if !idea.price.isEmpty {
-                        Text(url != nil ? "\(idea.price) from a web search" : "\(idea.price), a web search estimate with no link")
+                    let url = URL(string: idea.opens)
+                    if !idea.priceLine.isEmpty {
+                        Text(idea.priceLine)
                             .voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
                     }
                     if idea.kept {

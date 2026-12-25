@@ -500,8 +500,8 @@ object ShopBuild {
                 val note = ShopIdeasNote(
                     forWhom = "Mia", occasion = target.occasion, title = target.title, day = target.day, eventKey = target.eventKey, person = target.person, at = now,
                     ideas = listOf(
-                        ShopIdeasNote.Idea("Blue enamel moka pot", "30 to 40 €", "https://pixelmarkt.example/moka-blue"),
-                        ShopIdeasNote.Idea("Merino hiking socks", "18 to 24 €", "https://fjellbrook.example/merino-socks"),
+                        ShopIdeasNote.Idea("Blue enamel moka pot", "30 to 40 €", "https://pixelmarkt.example/moka-blue", from = "search"),
+                        ShopIdeasNote.Idea("Merino hiking socks", "18 to 24 €", "https://fjellbrook.example/merino-socks", from = "search"),
                         ShopIdeasNote.Idea("Star map of her birthday", "25 to 35 €", ""),
                     ),
                 )

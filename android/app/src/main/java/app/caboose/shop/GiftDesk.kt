@@ -53,16 +53,18 @@ object GiftDesk {
         return GiftTarget(ShopGift.OTHER, title, "", "", title)
     }
 
-    suspend fun addIdea(ctx: Context, target: GiftTarget, forWhom: String, idea: String, price: String, link: String): Long {
+    /** [byHand]: the person typed the link themselves. */
+    suspend fun addIdea(ctx: Context, target: GiftTarget, forWhom: String, idea: String, price: String, link: String, byHand: Boolean = false): Long {
         val folder = ShopOrders.ensureShopping(ctx)
         val t = resolve(ctx, folder, target, forWhom)
         val clean = idea.trim()
         val safeLink = link.trim().takeIf { it.startsWith("http://") || it.startsWith("https://") }.orEmpty()
         return dao(ctx).insertGift(ShopGift(folderId = folder, occasion = t.occasion.ifBlank { ShopGift.OTHER }, title = t.title, day = t.day, eventKey = t.eventKey,
-            person = t.person, idea = clean, price = price.trim(), link = safeLink, state = ShopGift.IDEA, createdAt = System.currentTimeMillis()))
+            person = t.person, idea = clean, price = price.trim(), link = safeLink, state = ShopGift.IDEA, createdAt = System.currentTimeMillis(),
+            look = if (byHand && safeLink.isNotEmpty()) GiftLook(byHand = true).encode() else ""))
     }
 
-    suspend fun addByHand(ctx: Context, who: String, idea: String, price: String, link: String): Long = addIdea(ctx, GiftTarget(), who, idea, price, link)
+    suspend fun addByHand(ctx: Context, who: String, idea: String, price: String, link: String): Long = addIdea(ctx, GiftTarget(), who, idea, price, link, byHand = true)
 
     suspend fun skip(ctx: Context, target: GiftTarget): Long? {
         val folder = ShopOrders.ensureShopping(ctx)

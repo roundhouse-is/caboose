@@ -50,7 +50,7 @@ object GiftLooks {
         val g = ShopDesk.dao(ctx).gift(id) ?: return
         val old = GiftLook.of(g.look)
         if (first && (old.tried > 0 || g.state != ShopGift.IDEA)) return
-        val link = g.link.takeIf(GiftPage::web)
+        val link = GiftPage.link(g).ifEmpty { null }
         val search = ShopTool.searchOn(ctx)
         if (!search && link == null) return
         // The person's own words go as typed; those of the idea without the name of who it is for.
@@ -227,7 +227,7 @@ object GiftLooks {
         val clean = ShopLinks.one(link).ifEmpty { link.trim() }
         if (!GiftPage.web(clean)) return false
         ShopDesk.dao(ctx).setGiftLink(id, clean)
-        change(ctx, id) { it.copy(kept = null, keptFault = "") }
+        change(ctx, id) { it.copy(kept = null, keptFault = "", byHand = true) }
         again(ctx, id)
         return true
     }

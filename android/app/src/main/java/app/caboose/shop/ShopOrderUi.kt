@@ -237,7 +237,7 @@ internal fun ShopOrderTop(
                                     val domain = p.shop.ifBlank { Mime.domain(mails.firstOrNull { it.senderName.isNotBlank() }?.sender.orEmpty()).lowercase() }
                                     val link = links.firstOrNull { l ->
                                         val h = runCatching { java.net.URI(l).host }.getOrNull()?.lowercase().orEmpty()
-                                        domain.isNotBlank() && (h == domain || h.endsWith(".$domain"))
+                                        domain.isNotBlank() && !ShopLinks.isSearch(l) && (h == domain || h.endsWith(".$domain"))
                                     }.orEmpty()
                                     val host = runCatching { java.net.URI(link).host }.getOrNull()?.lowercase().orEmpty()
                                     ShopDesk.watchSheet.value = ShopDesk.WatchSheet(folderId = p.parentId, link = link,

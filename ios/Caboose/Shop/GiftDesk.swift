@@ -89,15 +89,17 @@ extension ShopDesk {
         return GiftTarget(occasion: ShopGift.other, title: title, day: "", eventKey: "", person: title)
     }
 
+    /// `byHand`: the person gave the link themselves.
     @discardableResult
-    func addGiftIdea(target raw: GiftTarget, forWhom: String, idea: String, price: String, link: String) -> (gift: ShopGift, undo: () -> Void) {
+    func addGiftIdea(target raw: GiftTarget, forWhom: String, idea: String, price: String, link: String, byHand: Bool = false) -> (gift: ShopGift, undo: () -> Void) {
         let folder = openOrCreateShopping()
         let t = resolveGiftTarget(raw, forWhom: forWhom, folderId: folder.id)
         let clean = idea.trimmingCharacters(in: .whitespacesAndNewlines)
         let trimmed = link.trimmingCharacters(in: .whitespacesAndNewlines)
         let safeLink = trimmed.hasPrefix("http://") || trimmed.hasPrefix("https://") ? trimmed : ""
         let gift = ShopGift(folderId: folder.id, occasion: t.occasion.isEmpty ? ShopGift.other : t.occasion, title: t.title, day: t.day,
-            eventKey: t.eventKey, person: t.person, idea: clean, price: price.trimmingCharacters(in: .whitespacesAndNewlines), link: safeLink)
+            eventKey: t.eventKey, person: t.person, idea: clean, price: price.trimmingCharacters(in: .whitespacesAndNewlines), link: safeLink,
+            look: byHand && !safeLink.isEmpty ? GiftLook(byHand: true).encode() : "")
         app.store.context.insert(gift)
         try? app.store.context.save()
         bump()
@@ -111,7 +113,7 @@ extension ShopDesk {
 
     @discardableResult
     func addGiftByHand(who: String, idea: String, price: String, link: String) -> (gift: ShopGift, undo: () -> Void) {
-        addGiftIdea(target: GiftTarget(), forWhom: who, idea: idea, price: price, link: link)
+        addGiftIdea(target: GiftTarget(), forWhom: who, idea: idea, price: price, link: link, byHand: true)
     }
 
     func skipGift(_ target: GiftTarget) -> (() -> Void)? {

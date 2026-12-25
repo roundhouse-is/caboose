@@ -5,14 +5,37 @@ nonisolated enum ShopLinks {
     private static let link = Finder(#"https?://[^\s<>"']+"#)
 
     static func one(_ text: String) -> String {
+        let seen = all(text)
+        return seen.count == 1 ? seen[0] : ""
+    }
+    static func all(_ text: String) -> [String] {
         var seen: [String] = []
         for m in link.groups(text) {
             var s = m[0] ?? ""
             while let l = s.last, ".,;)]!?".contains(l) { s.removeLast() }
             if !s.isEmpty && !seen.contains(s) { seen.append(s) }
         }
-        return seen.count == 1 ? seen[0] : ""
+        return seen
     }
+
+    /// The address that `link` of the assistant stands for, or nil when no real source gave it or it is a page of search results. The person's own is theirs.
+    static func given(_ link: String, _ found: [FoundLinks.Found]) -> FoundLinks.Found? {
+        FoundLinks.pick(link, found).flatMap { $0.from == .person || !isSearch($0.url) ? $0 : nil }
+    }
+
+    private static let searchPaths: Set<String> = ["search", "searchresult", "searchresults", "search-results", "search_results", "sch", "suche", "suchen", "suchergebnis", "suchergebnisse", "recherche", "buscar", "busqueda", "cerca", "ricerca", "zoeken", "szukaj"]
+    private static let searchNames: Set<String> = ["q", "query", "search", "searchterm", "search_query", "searchquery", "_nkw", "suchbegriff", "suche"], shortNames: Set<String> = ["s", "k", "keyword", "keywords", "text", "term"]
+
+    /// A page of search results is no product, whatever it lists first. Told by the parts of its address that sites share.
+    static func isSearch(_ url: String) -> Bool {
+        guard let u = URLComponents(string: url), u.host != nil else { return false }
+        let path = u.path.lowercased().split(separator: "/").map { $0.split(separator: ".").first.map(String.init) ?? "" }
+        let asked = Set((u.queryItems ?? []).filter { !($0.value ?? "").isEmpty }.map { $0.name.lowercased() })
+        if path.contains(where: searchPaths.contains) || !asked.isDisjoint(with: searchNames) { return true }
+        // Short names mean other things on the page of a product.
+        return (path.isEmpty || path == ["s"]) && !asked.isDisjoint(with: shortNames)
+    }
+
     static func isLink(_ text: String) -> Bool {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
         return !one(t).isEmpty || (URLComponents(string: t).flatMap { ["http", "https"].contains($0.scheme?.lowercased() ?? "") && $0.host != nil } ?? false)

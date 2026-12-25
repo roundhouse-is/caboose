@@ -26,8 +26,8 @@ import Foundation
         let alma = p("Teapot Alma 1.2 l, glass, with a warmer", "teehausnord.example", 3690, 0), fjord = p("Teapot Fjord with a warmer", "kanneundkrug.example", 3950, 490)
         let lumi = p("Glass teapot Lumi 1.5 l and warmer", "millstreet.example", 4800, -1)
         let doubts = [p("Tea warmer without a pot, steel", "copperlane.example", 1990, 390, doubt: true), p("Teapot Alma 0.6 l", "teapoint.example", 2450, 0, doubt: true)]
-        func look(_ words: String, at: Int? = nil, _ found: [GiftProduct] = [], read: Int = 0, fault: String = "", kept: GiftProduct? = nil, keptFault: String = "", bought: GiftProduct? = nil) -> GiftLook {
-            GiftLook(words: words, at: found.isEmpty && kept == nil ? 0 : at ?? now, found: found, read: read, tried: now, fault: fault, kept: kept, keptFault: keptFault, bought: bought, boughtAt: bought == nil ? 0 : now)
+        func look(_ words: String, at: Int? = nil, _ found: [GiftProduct] = [], read: Int = 0, fault: String = "", kept: GiftProduct? = nil, keptFault: String = "", bought: GiftProduct? = nil, byHand: Bool = false) -> GiftLook {
+            GiftLook(words: words, at: found.isEmpty && kept == nil ? 0 : at ?? now, found: found, read: read, tried: now, fault: fault, kept: kept, keptFault: keptFault, bought: bought, boughtAt: bought == nil ? 0 : now, byHand: byHand)
         }
         let link = "https://millstreet.example/p"
         if mode == "gift_page_off" {
@@ -50,7 +50,7 @@ import Foundation
             let second = idea("Blue teapot", look("teapot", [alma, fjord], read: 6)); app.shop.giftLive[second] = .init(words: "glass teapot blue", read: 5, pages: 9)
             idea("Tea warmer of steel", look("tea warmer", doubts, read: 4))
             idea("Glass teapot Lumi", look("glass teapot lumi", [alma, fjord], read: 5, kept: lumi), link: link)
-            idea("Copper milk pan", look("copper milk pan", [alma, fjord], read: 5, keptFault: "noprice"), link: link)
+            idea("Copper milk pan", look("copper milk pan", [alma, fjord], read: 5, keptFault: "noprice", byHand: true), link: link)
             var before = lumi; before.at = old
             idea("Stoneware teapot", look("stoneware teapot", [alma, fjord], read: 5, kept: before, keptFault: "noanswer"), link: link)
             idea("Cooking class for two", state: ShopGift.bought)

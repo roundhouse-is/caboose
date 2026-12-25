@@ -19,7 +19,7 @@ import Testing
         guard let o else { return GiftLook() }
         let at = ms(o["at"]?.text), tried = ms(o["tried"]?.text)
         return GiftLook(at: at, found: (o["found"]?.items ?? []).map { product($0, at) }, read: o["read"]?.count ?? 0, tried: tried > 0 ? tried : max(at, 1), fault: o["fault"]?.text ?? "",
-            kept: o["kept"].map { product($0, at) }, keptFault: o["keptFault"]?.text ?? "")
+            kept: o["kept"].map { product($0, at) }, keptFault: o["keptFault"]?.text ?? "", byHand: o["byHand"]?.flag ?? false)
     }
     private func gift(_ o: JSON) -> ShopGift {
         ShopGift(folderId: UUID(), occasion: o["occasion"]?.text ?? ShopGift.other, title: o["title"]?.text ?? "", day: o["day"]?.text ?? "", person: o["person"]?.text ?? "", idea: o["idea"]?.text ?? "glass teapot", price: o["price"]?.text ?? "",
@@ -66,6 +66,22 @@ import Testing
     }
     @Test func theHeadSaysForWhomAndWhen() throws {
         for c in try cases("heads") { #expect(GiftPage.forWhom(gift(c)) == c["expect"]?.text, "\(c["name"]?.text ?? "")") }
+    }
+    @Test func aPageOfSearchResultsIsTold() throws {
+        for c in try cases("searchPages") { #expect(ShopLinks.isSearch(c["link"]?.text ?? "") == c["expect"]?.flag, "\(c["link"]?.text ?? "")") }
+    }
+    @Test func aLinkOfTheAssistantIsAPageThatWasFound() throws {
+        for c in try cases("given") {
+            let found = FoundLinks.Found(url: c["found"]?.text ?? "", from: try #require(.init(rawValue: c["from"]?.text ?? "")))
+            #expect((ShopLinks.given(c["link"]?.text ?? "", [found]) != nil) == c["expect"]?.flag, "\(c["name"]?.text ?? "")")
+        }
+    }
+    @Test func theCardSaysWhatAPriceRestsOn() throws {
+        for c in try cases("priceLines") {
+            let idea = ShopIdeasNote.Idea(idea: "Teapot", price: c["price"]?.text ?? "", link: c["link"]?.text ?? "", from: c["from"]?.text)
+            #expect(idea.priceLine == c["expect"]?.text && !idea.opens.isEmpty == c["opens"]?.flag, "\(c["name"]?.text ?? "")")
+        }
+        #expect(ShopIdeasNote.decode(#"{"kind":"ideas","forWhom":"","ideas":[{"idea":"Teapot","price":"","link":"","kept":false,"giftId":""}],"occasion":"","title":"","day":"","eventKey":"","person":"","at":0}"#)?.ideas.count == 1, "a card from before opens")
     }
     @Test func onlyWebLinksOpen() {
         for good in ["https://teehaus-nord.example/a", "http://teehaus-nord.example/a"] { #expect(GiftPage.web(good)); #expect(ShopDesk.shopLink(good) == good) }
@@ -302,7 +318,7 @@ import Testing
         let kept = idea(link: alma)
         await app.shop.lookForGift(kept, first: true, read: shops)
         #expect(look(kept).kept?.cents == 3690 && GiftPage.view(row(kept), nil, searchOn: false).firstIs == .kept)
-        let poor = idea(link: "https://millstreet.example/lumi")
+        let poor = idea(link: "https://millstreet.example/lumi", look: GiftLook(byHand: true))
         await app.shop.lookForGift(poor, first: true) { _, _ in .failure(.noPrice) }
         #expect(look(poor).keptFault == "noprice" && GiftPage.view(row(poor), nil, searchOn: false).first?.url == "https://millstreet.example/lumi")
         #expect(searched.isEmpty)

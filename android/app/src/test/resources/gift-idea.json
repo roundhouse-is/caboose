@@ -79,7 +79,7 @@
     {"name": "the kept page stands first, also when dearer", "link": "https://millstreet.example/lumi", "look": {"at": "2026-12-24T14:30", "kept": {"name": "Lumi", "host": "millstreet.example", "url": "https://millstreet.example/lumi", "cents": 4800, "delivery": -1}, "found": [
         {"name": "Alma", "host": "teehaus-nord.example", "cents": 3690, "delivery": 0}, {"name": "Lumi", "host": "millstreet.example", "url": "https://millstreet.example/lumi", "cents": 4800, "delivery": -1}]},
       "expect": {"kind": "products", "first": "kept", "card": "Lumi", "others": ["Alma"], "doubts": []}},
-    {"name": "a kept page without a price still opens", "link": "https://millstreet.example/lumi", "look": {"fault": "silent", "keptFault": "noprice"},
+    {"name": "a page the person typed still opens without a price", "link": "https://millstreet.example/lumi", "look": {"byHand": true, "fault": "silent", "keptFault": "noprice"},
       "expect": {"kind": "products", "first": "kept", "card": "glass teapot", "others": [], "doubts": []}},
     {"name": "the kept page shows with web search off", "searchOn": false, "link": "https://millstreet.example/lumi", "look": {"at": "2026-12-24T14:30", "kept": {"name": "Lumi", "host": "millstreet.example", "url": "https://millstreet.example/lumi", "cents": 4800, "delivery": -1}},
       "expect": {"kind": "products", "first": "kept", "card": "Lumi", "others": [], "doubts": []}},
@@ -89,7 +89,49 @@
       "expect": {"kind": "products", "first": "watched", "card": "Fjord", "others": ["Alma", "Lumi"], "doubts": []}},
     {"name": "bought is quiet", "state": "bought", "look": {"at": "2026-12-24T14:30", "found": [{"name": "Alma", "host": "teehaus-nord.example", "cents": 3690, "delivery": 0}]}, "expect": {"kind": "done", "first": "none"}},
     {"name": "a link that is no web page is left out", "look": {"at": "2026-12-24T14:30", "found": [{"name": "Trick", "host": "x.example", "url": "javascript:alert(1)", "cents": 100, "delivery": 0}, {"name": "Alma", "host": "teehaus-nord.example", "cents": 3690, "delivery": 0}]},
-      "expect": {"kind": "products", "first": "cheapest", "card": "Alma", "others": [], "doubts": []}}
+      "expect": {"kind": "products", "first": "cheapest", "card": "Alma", "others": [], "doubts": []}},
+    {"name": "the assistant's page without a price gives way to the shops", "link": "https://millstreet.example/lumi", "look": {"at": "2026-12-24T14:30", "keptFault": "noprice", "found": [{"name": "Alma", "host": "teehaus-nord.example", "cents": 3690, "delivery": 0}]},
+      "expect": {"kind": "products", "first": "cheapest", "card": "Alma", "others": [], "doubts": []}},
+    {"name": "the assistant's page without a price and no shop", "link": "https://millstreet.example/lumi", "look": {"fault": "nothing", "keptFault": "noprice"}, "expect": {"kind": "nothing", "first": "none"}},
+    {"name": "the assistant's page without a price, web search off", "searchOn": false, "link": "https://millstreet.example/lumi", "look": {"keptFault": "noprice"}, "expect": {"kind": "off", "first": "none"}},
+    {"name": "the same once web search is on: nothing found, not looking for ever", "link": "https://millstreet.example/lumi", "look": {"keptFault": "noprice"}, "expect": {"kind": "nothing", "first": "none"}},
+    {"name": "the assistant's search page is no product, also with a price", "link": "https://findall.example/search?q=teapot", "look": {"at": "2026-12-24T14:30", "kept": {"name": "Lumi", "host": "findall.example", "url": "https://findall.example/search?q=teapot", "cents": 1500, "delivery": 0}, "found": [{"name": "Alma", "host": "teehaus-nord.example", "cents": 3690, "delivery": 0}]},
+      "expect": {"kind": "products", "first": "cheapest", "card": "Alma", "others": [], "doubts": []}},
+    {"name": "the person's own search page stays theirs", "link": "https://findall.example/search?q=teapot", "look": {"byHand": true, "at": "2026-12-24T14:30", "keptFault": "noprice", "found": [{"name": "Alma", "host": "teehaus-nord.example", "cents": 3690, "delivery": 0}]},
+      "expect": {"kind": "products", "first": "kept", "card": "glass teapot", "others": ["Alma"], "doubts": []}}
+  ],
+  "searchPages": [
+    {"link": "https://findall.example/search?q=teapot", "expect": true},
+    {"link": "https://findall.example/de/suche/teekanne", "expect": true},
+    {"link": "https://findall.example/SearchResults.html?word=teapot", "expect": true},
+    {"link": "https://findall.example/s?k=glass+teapot", "expect": true},
+    {"link": "https://findall.example/sch/i.html?_nkw=teapot", "expect": true},
+    {"link": "https://findall.example/?q=teapot", "expect": true},
+    {"link": "https://findall.example/list.html?query=M%C3%BCller", "expect": true},
+    {"link": "https://findall.example/?s=teapot", "expect": true},
+    {"link": "https://teehaus-nord.example/alma", "expect": false},
+    {"link": "https://teehaus-nord.example/alma?s=2", "expect": false},
+    {"link": "https://teehaus-nord.example/alma?q=", "expect": false},
+    {"link": "https://teehaus-nord.example/dp/77?keywords=teapot&sr=8-1", "expect": false},
+    {"link": "https://teehaus-nord.example/research-kit", "expect": false},
+    {"link": "https://teehaus-nord.example/s/alma", "expect": false},
+    {"link": "https://teehaus-nord.example/", "expect": false},
+    {"link": "", "expect": false}
+  ],
+  "given": [
+    {"name": "a search gave it", "link": "https://teehaus-nord.example/alma", "found": "https://teehaus-nord.example/alma", "from": "search", "expect": true},
+    {"name": "a page of search results, also when a search gave it", "link": "https://findall.example/search?q=kettle", "found": "https://findall.example/search?q=kettle", "from": "search", "expect": false},
+    {"name": "the person's own search page", "link": "https://findall.example/search?q=kettle", "found": "https://findall.example/search?q=kettle", "from": "person", "expect": true},
+    {"name": "made up", "link": "https://teehaus-nord.example/kettle", "found": "https://teehaus-nord.example/alma", "from": "search", "expect": false}
+  ],
+  "priceLines": [
+    {"name": "a search gave the page", "price": "30 to 40 EUR", "link": "https://teehaus-nord.example/alma", "from": "search", "expect": "30 to 40 EUR from a web search", "opens": true},
+    {"name": "no link", "price": "30 to 40 EUR", "link": "", "from": "", "expect": "About 30 to 40 EUR, an estimate", "opens": false},
+    {"name": "a page that was only read", "price": "30 EUR", "link": "https://millstreet.example/lumi", "from": "page", "expect": "About 30 EUR, an estimate", "opens": true},
+    {"name": "words before the number", "price": "under 30 EUR", "link": "", "from": "", "expect": "under 30 EUR, an estimate", "opens": false},
+    {"name": "an older card with a search page", "price": "30 EUR", "link": "https://findall.example/search?q=teapot", "from": "", "expect": "About 30 EUR, an estimate", "opens": false},
+    {"name": "the person's own search page", "price": "30 EUR", "link": "https://findall.example/search?q=teapot", "from": "person", "expect": "About 30 EUR, an estimate", "opens": true},
+    {"name": "no price", "price": "", "link": "https://teehaus-nord.example/alma", "from": "search", "expect": "", "opens": true}
   ],
   "lookedUp": [
     {"name": "today", "look": {"at": "2026-12-24T14:30"}, "expect": "Looked up today, 14:30"},

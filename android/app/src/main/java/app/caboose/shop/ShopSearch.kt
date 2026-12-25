@@ -1,10 +1,12 @@
 package app.caboose.shop
 
 import app.caboose.agent.Builtins
+import app.caboose.agent.FoundLinks
 import app.caboose.net.Scored
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 /** Links shared to Caboose, and product name searches for watches. */
 object ShopLinks {
@@ -12,9 +14,28 @@ object ShopLinks {
 
     /** The one web link a shared text holds, or empty when it holds none or more than one. */
     fun one(text: String): String {
-        val all = link.findAll(text).map { it.value.trimEnd('.', ',', ';', ')', ']', '!', '?') }.distinct().toList()
+        val all = all(text)
         return if (all.size == 1) all[0] else ""
     }
+
+    /** The address that [link] of the assistant stands for, or null when no real source gave it or it is a page of search results. The person's own is theirs. */
+    fun given(link: String, found: List<FoundLinks.Found>): FoundLinks.Found? = FoundLinks.pick(link, found)?.takeIf { it.from == FoundLinks.From.PERSON || !isSearch(it.url) }
+
+    private val searchPaths = setOf("search", "searchresult", "searchresults", "search-results", "search_results", "sch", "suche", "suchen", "suchergebnis", "suchergebnisse", "recherche", "buscar", "busqueda", "cerca", "ricerca", "zoeken", "szukaj")
+    private val searchNames = setOf("q", "query", "search", "searchterm", "search_query", "searchquery", "_nkw", "suchbegriff", "suche")
+    private val shortNames = setOf("s", "k", "keyword", "keywords", "text", "term")
+
+    /** A page of search results is no product, whatever it lists first. Told by the parts of its address that sites share. */
+    fun isSearch(url: String): Boolean {
+        val u = url.toHttpUrlOrNull() ?: return false
+        val path = u.pathSegments.filter { it.isNotEmpty() }.map { it.lowercase().substringBefore('.') }
+        val asked = u.queryParameterNames.filter { n -> u.queryParameterValues(n).any { !it.isNullOrEmpty() } }.map { it.lowercase() }.toSet()
+        if (path.any { it in searchPaths } || asked.any { it in searchNames }) return true
+        // Short names mean other things on the page of a product.
+        return (path.isEmpty() || path == listOf("s")) && asked.any { it in shortNames }
+    }
+
+    fun all(text: String): List<String> = link.findAll(text).map { it.value.trimEnd('.', ',', ';', ')', ']', '!', '?') }.distinct().toList()
 
     fun isLink(text: String): Boolean = one(text).isNotEmpty() || runCatching { java.net.URI(text.trim()).scheme in setOf("http", "https") && java.net.URI(text.trim()).host != null }.getOrDefault(false)
 }

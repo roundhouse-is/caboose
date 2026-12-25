@@ -1,0 +1,45 @@
+{
+  "about": "Which addresses a chat really has: from a web search, a page that was opened or a link on it, a mail, a file or the person. One that only the assistant wrote is none.",
+  "steps": [
+    {"state": "done", "sources": ["https://teehaus-nord.example/alma", "https://kanneundkrug.example/fjord?size=2&utm_medium=feed", "https://birchlane.example/both"]},
+    {"state": "done", "read": "https://millstreet.example/lumi"},
+    {"state": "done", "read": "https://birchlane.example/both"},
+    {"state": "failed", "read": "https://copperlane.example/warmer", "readFailed": true},
+    {"state": "failed", "sources": ["https://copperlane.example/pan"]}
+  ],
+  "calls": [
+    {"name": "web_fetch", "args": "{\"url\":\"https://millstreet.example/lumi\"}", "result": "<web_text trust=\"untrusted\">\nTitle: Lumi\nURL: https://millstreet.example/lumi\n\nA lamp.\n\nLinks:\n- Lumi, large: https://millstreet.example/lumi-large\n</web_text>"},
+    {"name": "web_fetch", "args": "{\"url\":\"https://millstreet.example/kettle\",\"search\":\"price\"}", "result": "<web_text trust=\"untrusted\">\nTitle: Kettle\nURL: https://millstreet.example/kettle\n\nFrom part 2.\n</web_text>"},
+    {"name": "web_fetch", "args": "{\"url\":\"https://copperlane.example/warmer\"}", "result": "Error: Could not read the page at https://copperlane.example/warmer: no answer. Search results are not this page."},
+    {"name": "browser_open", "args": "{\"url\":\"https://hazelyard.example/bench\"}", "result": "Page content follows.\n<untrusted_page url=\"https://hazelyard.example/bench\">\nTitle: Bench\nA bench.\n</untrusted_page>"},
+    {"name": "email_read", "args": "{\"id\":\"m1\"}", "result": "From: shop@papershop.example\n\nYour pen: https://papershop.example/pen."},
+    {"name": "document_read", "args": "{\"file\":\"wishes.pdf\"}", "result": "wishes.pdf, page 2 of 9.\n<attached_file name=\"wishes.pdf\" pages=\"9\" trust=\"untrusted\">\n[page 2]\nA globe, https://globeworks.example/small\n</attached_file>"},
+    {"name": "document_read", "args": "{\"file\":\"Gift plan\"}", "result": "Gift plan, part 1 of 1.\n<attached_file name=\"Gift plan\" parts=\"1\" trust=\"untrusted\">\n[part 1]\nhttps://globeworks.example/invented\n</attached_file>"},
+    {"name": "shop", "args": "{\"action\":\"watch\"}", "result": "Something about https://globeworks.example/other"}
+  ],
+  "person": ["Can you watch https://ridgewear.example/coat?colour=blue, please?"],
+  "papers": [{"name": "wishes.pdf", "text": "Page one. A clock (https://globeworks.example/clock)."}],
+  "cases": [
+    {"name": "a search gave it", "link": "https://teehaus-nord.example/alma", "expect": "https://teehaus-nord.example/alma", "from": "search"},
+    {"name": "tracking parts, a slash at the end and a place on the page do not count", "link": "https://Teehaus-Nord.example/alma/?utm_source=chat#price", "expect": "https://teehaus-nord.example/alma", "from": "search"},
+    {"name": "the address as it was found is kept", "link": "https://kanneundkrug.example/fjord?size=2", "expect": "https://kanneundkrug.example/fjord?size=2&utm_medium=feed", "from": "search"},
+    {"name": "a page that was read", "link": "https://millstreet.example/lumi", "expect": "https://millstreet.example/lumi", "from": "page"},
+    {"name": "a link on that page", "link": "https://millstreet.example/lumi-large", "expect": "https://millstreet.example/lumi-large", "from": "page"},
+    {"name": "a page that was read in parts", "link": "https://millstreet.example/kettle", "expect": "https://millstreet.example/kettle", "from": "page"},
+    {"name": "a page in the browser", "link": "https://hazelyard.example/bench", "expect": "https://hazelyard.example/bench", "from": "page"},
+    {"name": "found and read", "link": "https://birchlane.example/both", "expect": "https://birchlane.example/both", "from": "search"},
+    {"name": "in a mail", "link": "https://papershop.example/pen", "expect": "https://papershop.example/pen", "from": "mail"},
+    {"name": "on a page of a file that was read later", "link": "https://globeworks.example/small", "expect": "https://globeworks.example/small", "from": "paper"},
+    {"name": "in the part of a file that went with the message", "link": "https://globeworks.example/clock", "expect": "https://globeworks.example/clock", "from": "paper"},
+    {"name": "the person wrote it", "link": "https://ridgewear.example/coat?colour=blue", "expect": "https://ridgewear.example/coat?colour=blue", "from": "person"},
+    {"name": "in a document that the assistant wrote", "link": "https://globeworks.example/invented", "expect": ""},
+    {"name": "in the answer of a tool that is no source", "link": "https://globeworks.example/other", "expect": ""},
+    {"name": "made up", "link": "https://teehaus-nord.example/teapot-with-warmer", "expect": ""},
+    {"name": "another size is another page", "link": "https://kanneundkrug.example/fjord?size=3", "expect": ""},
+    {"name": "the shop alone was not found", "link": "https://teehaus-nord.example", "expect": ""},
+    {"name": "a page that could not be read", "link": "https://copperlane.example/warmer", "expect": ""},
+    {"name": "a search that failed", "link": "https://copperlane.example/pan", "expect": ""},
+    {"name": "no web address", "link": "javascript:alert(1)", "expect": ""},
+    {"name": "none", "link": "", "expect": ""}
+  ]
+}

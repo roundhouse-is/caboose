@@ -196,7 +196,7 @@ private suspend fun addByHand(ctx: android.content.Context, folderId: Long, who:
     if (snack.offerUndo(ctx, "Idea added")) GiftLooks.takeOut(ctx, id)
 }
 
-/** The gift ideas card under an answer: model prices from a web search, labelled as such, and Keep. */
+/** The gift ideas card under an answer: the prices are the model's, labelled as such, and Keep. */
 @Composable
 internal fun ShopIdeasCardRow(m: Message) {
     val initial = remember(m.content) { ShopIdeasNote.of(m.content) } ?: return
@@ -211,7 +211,7 @@ internal fun ShopIdeasCardRow(m: Message) {
     fun keep(index: Int) {
         val it = note.ideas.getOrNull(index) ?: return
         scope.launch(Dispatchers.IO) {
-            val id = GiftDesk.addIdea(ctx, note.target(), note.forWhom, it.idea, it.price, it.link)
+            val id = GiftDesk.addIdea(ctx, note.target(), note.forWhom, it.idea, it.price, it.opens, it.byHand)
             val next = note.copy(ideas = note.ideas.mapIndexed { i, x -> if (i == index) x.copy(kept = true, giftId = id.toString()) else x })
             withContextMain { save(next) }
         }
@@ -231,13 +231,10 @@ internal fun ShopIdeasCardRow(m: Message) {
             if (idx > 0) Rule()
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(it.idea, style = T.bold.copy(fontSize = 18.sp, lineHeight = 24.sp), color = C.text)
-                val open: (() -> Unit)? = it.link.takeIf { l -> l.startsWith("http://") || l.startsWith("https://") }?.let { l ->
+                val open: (() -> Unit)? = it.opens.ifEmpty { null }?.let { l ->
                     { app.caboose.share.ShareFiles.startOrSay(ctx, android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(l)), false) }
                 }
-                if (it.price.isNotBlank()) Text(
-                    if (open != null) "${it.price} from a web search" else "${it.price}, a web search estimate with no link",
-                    style = T.small, color = C.text2,
-                )
+                if (it.priceLine.isNotEmpty()) Text(it.priceLine, style = T.small, color = C.text2)
                 if (it.kept) {
                     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("Kept", style = T.bold, color = C.text, modifier = Modifier.weight(1f))

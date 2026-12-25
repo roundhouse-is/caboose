@@ -1,5 +1,6 @@
 package app.caboose.shop
 
+import app.caboose.agent.FoundLinks
 import android.content.Context
 import app.caboose.agent.AgentEvent
 import app.caboose.agent.Builtins
@@ -93,13 +94,13 @@ object ShopTool {
             put("for", s("Who the gift is for, as the user said it"))
             put("ideas", buildJsonObject {
                 put("type", JsonPrimitive("array"))
-                put("description", JsonPrimitive("Gift ideas for that person, each with the price range and link a web search gave"))
+                put("description", JsonPrimitive("Gift ideas for that person"))
                 put("items", buildJsonObject {
                     put("type", JsonPrimitive("object"))
                     put("properties", buildJsonObject {
                         put("idea", s("One gift idea"))
-                        put("price", s("The price range from a web search, like 30 to 50 EUR"))
-                        put("link", s("A link to the idea from a web search"))
+                        put("price", s("A price range, like 30 to 50 EUR"))
+                        put("link", s("Optional: a product page's address, only as a web search or a page read in this chat gave it, never a guess or search page"))
                     })
                 })
             })
@@ -111,7 +112,7 @@ object ShopTool {
         NAME, LABEL,
         "Shopping help. watch: draft a price watch for one product from its page link or its name; the app shows the draft and the user starts it with a tap. " +
             "check: check a listing link from a marketplace or a shop for warning signs; the app shows the facts as a card. " +
-            "ideas: show gift ideas for one person as a card, each with a price range and a link from a web search; the user keeps the ones they like. " +
+            "ideas: show gift ideas for one person as a card, each with a price range and maybe a link; the user keeps the ones they like. " +
             "track: put the parcel number the user gives on a kept order in Your shopping, so its page can track the parcel; also to change or remove it. Never use it to buy, pay or write to a seller.",
         schema, "read", "auto", GROUP
     ) { a, env -> run(a, env) }
@@ -207,24 +208,30 @@ object ShopTool {
 
     private suspend fun ideas(a: JsonObject, env: ToolEnv): String {
         val forWhom = a.str("for")
+        val found = FoundLinks.inChat(env)
+        var leftOut = 0
         val ideas = (a["ideas"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }.mapNotNull { o ->
             val idea = (o["idea"] as? JsonPrimitive)?.contentOrNull.orEmpty().trim()
             if (idea.isEmpty()) return@mapNotNull null
             val price = (o["price"] as? JsonPrimitive)?.contentOrNull.orEmpty().trim()
             val raw = (o["link"] as? JsonPrimitive)?.contentOrNull.orEmpty().trim()
-            val link = raw.takeIf { it.startsWith("http://") || it.startsWith("https://") }.orEmpty()
-            ShopIdeasNote.Idea(idea.take(200), price.take(80), link.take(500))
+            val link = ShopLinks.given(raw, found)?.takeIf { GiftPage.web(it.url) }
+            if (link == null && raw.isNotEmpty()) leftOut++
+            ShopIdeasNote.Idea(idea.take(200), price.take(80), link?.url.orEmpty(), from = link?.from?.name?.lowercase().orEmpty())
         }.take(12)
         if (ideas.isEmpty()) return "No gift ideas were shown. Ask the user what the person likes."
         val target = GiftChats.of(env.ctx, env.chat) ?: GiftTarget()
         val note = ShopIdeasNote(forWhom = forWhom.take(120), ideas = ideas, occasion = target.occasion, title = target.title, day = target.day,
             eventKey = target.eventKey, person = target.person, at = System.currentTimeMillis())
         env.show(AgentEvent.ShopIdeas(note)); env.acted()
-        return "Gift ideas for ${forWhom.ifBlank { "the person" }} are shown to the user. Prices are what the web search gave, not deals. Nothing is kept until they tap Keep."
+        return "Gift ideas for ${forWhom.ifBlank { "the person" }} are shown to the user. Prices are estimates, not deals. Nothing is kept until they tap Keep." + leftOutLine(leftOut)
     }
 
+    private fun leftOutLine(n: Int): String = if (n == 0) "" else
+        " ${if (n == 1) "1 link was" else "$n links were"} left out: no web search or page read in this chat gave ${if (n == 1) "it" else "them"}, or it was a page of search results. Do not give such a link in the answer."
+
     private suspend fun watch(a: JsonObject, env: ToolEnv): String {
-        val link = a.str("link").let { if (ShopLinks.isLink(it)) it else "" }
+        val link = a.str("link").let { if (ShopLinks.isLink(it)) ShopLinks.given(it, FoundLinks.inChat(env))?.url.orEmpty() else "" }
         val name = a.str("name").let { if (it.isBlank() && !ShopLinks.isLink(a.str("link"))) a.str("link") else it }
         val mark = ShopText.cents(a.str("mark")) ?: -1
         if (link.isEmpty()) {

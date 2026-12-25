@@ -144,3 +144,4 @@ Entries from December 2026.
 - [Android checks on GitHub, one machine for each flavor](24-android-checks-per-flavor.md)
 - [A gift idea opens its own page](24-gift-idea-page.md)
 - [Make a paper private](23-private-papers.md)
+- [A gift idea keeps no made-up link](25-links-that-were-found.md)

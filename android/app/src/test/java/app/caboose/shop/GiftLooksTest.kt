@@ -173,7 +173,7 @@ class GiftLooksTest {
         val plain = idea(); GiftLooks.look(app, plain, null, true, shops); assertEquals("it looks once web search is on", GiftLook(), look(plain))
         val kept = idea(link = alma); GiftLooks.look(app, kept, null, true, shops)
         assertEquals(3690L, look(kept).kept?.cents); assertEquals(GiftPage.First.KEPT, GiftPage.view(row(kept), null, false).firstIs)
-        val poor = idea(link = "https://millstreet.example/lumi"); GiftLooks.look(app, poor, null, true) { _, _ -> ShopWatchDraft.ReadResult.Fail(ShopWatch.NOPRICE) }
+        val poor = idea(link = "https://millstreet.example/lumi", look = GiftLook(byHand = true)); GiftLooks.look(app, poor, null, true) { _, _ -> ShopWatchDraft.ReadResult.Fail(ShopWatch.NOPRICE) }
         assertEquals(ShopWatch.NOPRICE, look(poor).keptFault); assertEquals("https://millstreet.example/lumi", GiftPage.view(row(poor), null, false).first?.url)
         assertTrue(searched.isEmpty())
     }
@@ -183,6 +183,17 @@ class GiftLooksTest {
         wide = 0.9; hits = listOf(fjord); val id = idea("Something for the garden", link = alma); GiftLooks.look(app, id, null, true, shops)
         val v = GiftPage.view(row(id), null, true)
         assertEquals(alma to listOf(fjord), v.first?.url to v.others.map { it.url })
+    }
+
+    /** The search page of an older idea is never opened, and the idea is looked up by its name like one without a link. */
+    @Test fun aSearchPageFromTheAssistantIsNotRead() = runBlocking {
+        hits = listOf(alma); val read = Collections.synchronizedList(mutableListOf<String>()); val made = "https://findall.example/search?q=teapot"
+        val id = idea(link = made); GiftLooks.look(app, id, null, true) { url, s -> read += url; shops(url, s) }
+        assertEquals(listOf(alma), read); assertEquals(alma, GiftPage.view(row(id), null, true).first?.url)
+        val own = db.shop().gift(GiftDesk.addByHand(app, "Jonas", "Teapot", "", made))!!; read.clear()
+        GiftLooks.look(app, own.id, null, true) { url, s -> read += url; shops(url, s) }
+        assertTrue("the person's own is read", made in read); assertEquals(made, GiftPage.view(row(own.id), null, true).first?.url)
+        assertFalse("one kept from the card is not the person's", GiftLook.of(row(GiftDesk.addIdea(app, GiftTarget(), "Jonas", "Teapot", "", alma)).look).byHand)
     }
 
     @Test fun anIdeaTakenOutWhileItLooksDoesNotComeBack() = runBlocking {

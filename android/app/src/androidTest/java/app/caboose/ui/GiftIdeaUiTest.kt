@@ -167,7 +167,7 @@ class GiftIdeaUiTest {
         state("only-in-doubt", idea(all.copy(found = doubts)), "Not sure these fit")
         val link = "https://millstreet.example/p"
         state("kept", idea(all.copy(found = listOf(alma, fjord), kept = lumi), link = link), "The page you kept")
-        state("kept-unread", idea(all.copy(found = listOf(alma, fjord), keptFault = ShopWatch.NOPRICE), link = link), "The page you kept")
+        state("kept-unread", idea(all.copy(found = listOf(alma, fjord), keptFault = ShopWatch.NOPRICE, byHand = true), link = link), "The page you kept")
         val watched = idea(all); runBlocking { GiftLooks.watch(ctx, watched, alma) }
         state("watched", watched, "Checked once a day")
         state("bought", idea(all.copy(bought = fjord, boughtAt = now), state = ShopGift.BOUGHT), "You bought")

@@ -97,7 +97,7 @@ import SwiftData
     @ObservationIgnored var doctorStarts: [UUID: CheckedContinuation<DoctorDecision?, Never>] = [:]
     @ObservationIgnored var doctorRuns: [UUID: Task<DoctorDesk.Status, Never>] = [:]
     @ObservationIgnored private var full = ""
-    @ObservationIgnored private var rounds: [KeptRound] = []
+    @ObservationIgnored private(set) var rounds: [KeptRound] = []
     /// The reasoning_content of the answer, kept with the rounds.
     @ObservationIgnored private var thought = ""
     /// What this turn has cost so far.

@@ -368,5 +368,5 @@ private fun WordsSheet(words: String, onClose: () -> Unit, onLook: (String) -> U
 
 @Composable
 private fun LinkSheet(g: ShopGift, onClose: () -> Unit, onLink: (String) -> Unit) =
-    OneFieldSheet("Add a link", "Link of the shop page", "https://shop.example/item", "Caboose reads the price on this page.", g.link, "Read the page", onClose,
+    OneFieldSheet("Add a link", "Link of the shop page", "https://shop.example/item", "Caboose reads the price on this page.", GiftPage.link(g), "Read the page", onClose,
         { if (GiftPage.web(ShopLinks.one(it).ifEmpty { it.trim() })) null else "This is not a web link. It starts with https://." }, onLink)

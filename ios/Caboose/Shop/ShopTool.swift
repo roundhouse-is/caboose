@@ -4,17 +4,17 @@ import Foundation
 nonisolated enum ShopTool {
     static let name = "shop", label = "Help with shopping"
 
-    static let description = "Shopping help. watch: draft a price watch for one product from its page link or its name; the app shows the draft and the user starts it with a tap. check: check a listing link from a marketplace or a shop for warning signs; the app shows the facts as a card. ideas: show gift ideas for one person as a card, each with a price range and a link from a web search; the user keeps the ones they like. track: put the parcel number the user gives on a kept order in Your shopping, so its page can track the parcel; also to change or remove it. Never use it to buy, pay or write to a seller."
+    static let description = "Shopping help. watch: draft a price watch for one product from its page link or its name; the app shows the draft and the user starts it with a tap. check: check a listing link from a marketplace or a shop for warning signs; the app shows the facts as a card. ideas: show gift ideas for one person as a card, each with a price range and maybe a link; the user keeps the ones they like. track: put the parcel number the user gives on a kept order in Your shopping, so its page can track the parcel; also to change or remove it. Never use it to buy, pay or write to a seller."
 
     static let schema: JSON = {
         let ideaProps = JSON.obj(
             ("idea", .obj(("type", .string("string")), ("description", .string("One gift idea")))),
-            ("price", .obj(("type", .string("string")), ("description", .string("The price range from a web search, like 30 to 50 EUR")))),
-            ("link", .obj(("type", .string("string")), ("description", .string("A link to the idea from a web search"))))
+            ("price", .obj(("type", .string("string")), ("description", .string("A price range, like 30 to 50 EUR")))),
+            ("link", .obj(("type", .string("string")), ("description", .string("Optional: a product page's address, only as a web search or a page read in this chat gave it, never a guess or search page"))))
         )
         let ideas = JSON.obj(
             ("type", .string("array")),
-            ("description", .string("Gift ideas for that person, each with the price range and link a web search gave")),
+            ("description", .string("Gift ideas for that person")),
             ("items", .obj(("type", .string("object")), ("properties", ideaProps)))
         )
         let props = JSON.obj(
@@ -44,11 +44,12 @@ extension ChatModel {
         let rawLink = a.text("link").trimmingCharacters(in: .whitespacesAndNewlines)
         let mark = ShopMoney.parseCents(a.text("mark")) ?? -1
         if action == "watch" {
-            let isLink = ShopLinks.isLink(rawLink)
-            let name = isLink ? "" : (a.text("name").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? rawLink : a.text("name").trimmingCharacters(in: .whitespacesAndNewlines))
+            let given = ShopLinks.isLink(rawLink) ? ShopLinks.given(rawLink, foundLinks)?.url : nil, isLink = given != nil
+            let said = a.text("name").trimmingCharacters(in: .whitespacesAndNewlines)
+            let name = isLink ? "" : (said.isEmpty && !ShopLinks.isLink(rawLink) ? rawLink : said)
             let result: Result<AddWatchSheet.Draft, ShopCheck.PageFault>
-            if isLink {
-                result = await app.shop.fetchDraft(urlString: rawLink, markCents: mark, progress: { [weak self] line in self?.scanning = line })
+            if let given {
+                result = await app.shop.fetchDraft(urlString: given, markCents: mark, progress: { [weak self] line in self?.scanning = line })
             } else {
                 if name.isEmpty { return "Ask the user for the product's link or its name." }
                 if !app.shop.canSearch { return "No web search is set up, so a watch needs the product's link. Ask the user for it." }
@@ -96,13 +97,16 @@ extension ChatModel {
         }
         if action == "ideas" {
             let forWhom = a.text("for")
+            let found = foundLinks
+            var leftOut = 0
             let ideas: [ShopIdeasNote.Idea] = (a.json["ideas"]?.items ?? []).compactMap { item in
                 let idea = (item["idea"]?.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
                 guard !idea.isEmpty else { return nil }
                 let price = (item["price"]?.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
                 let raw = (item["link"]?.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-                let link = raw.hasPrefix("http://") || raw.hasPrefix("https://") ? raw : ""
-                return ShopIdeasNote.Idea(idea: String(idea.prefix(200)), price: String(price.prefix(80)), link: String(link.prefix(500)))
+                let link = ShopLinks.given(raw, found).flatMap { GiftPage.web($0.url) ? $0 : nil }
+                if link == nil, !raw.isEmpty { leftOut += 1 }
+                return ShopIdeasNote.Idea(idea: String(idea.prefix(200)), price: String(price.prefix(80)), link: link?.url ?? "", from: link?.from.rawValue)
             }
             let capped = Array(ideas.prefix(12))
             guard !capped.isEmpty else { return "No gift ideas were shown. Ask the user what the person likes." }
@@ -112,10 +116,14 @@ extension ChatModel {
                 at: Int64(Date.now.timeIntervalSince1970 * 1_000))
             readShopCards.append((.shopIdeas, note.encode()))
             acted()
-            return "Gift ideas for \(forWhom.isEmpty ? "the person" : forWhom) are shown to the user. Prices are what the web search gave, not deals. Nothing is kept until they tap Keep."
+            return "Gift ideas for \(forWhom.isEmpty ? "the person" : forWhom) are shown to the user. Prices are estimates, not deals. Nothing is kept until they tap Keep." + Self.leftOutLine(leftOut)
         }
         if action == "track" { return track(a, acted) }
         return "Error: Use watch, check, ideas or track."
+    }
+
+    private static func leftOutLine(_ n: Int) -> String {
+        n == 0 ? "" : " \(n == 1 ? "1 link was" : "\(n) links were") left out: no web search or page read in this chat gave \(n == 1 ? "it" : "them"), or it was a page of search results. Do not give such a link in the answer."
     }
 
     /// The result says exactly what was set, or why nothing was, so the answer cannot claim a change that did not happen.

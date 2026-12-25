@@ -104,7 +104,7 @@ struct GiftPageView: View {
             GiftFieldSheet(title: "Look again", label: "Words for the search", hint: "glass teapot with a warmer", note: "Only these words go to the web search.", main: "Look again", value: words) { app.shop.lookAgain(id, words: $0); return nil }
         }
         .sheetUnderLock(isPresented: $linking) {
-            GiftFieldSheet(title: "Add a link", label: "Link of the shop page", hint: "https://shop.example/item", note: "Caboose reads the price on this page.", main: "Read the page", value: g.link, link: true) {
+            GiftFieldSheet(title: "Add a link", label: "Link of the shop page", hint: "https://shop.example/item", note: "Caboose reads the price on this page.", main: "Read the page", value: GiftPage.link(g), link: true) {
                 guard ShopDesk.shopLink($0) != nil else { return "This is not a web link. It starts with https://." }
                 app.shop.addGiftLink(id, $0)
                 return nil

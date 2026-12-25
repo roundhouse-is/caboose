@@ -1,5 +1,6 @@
 package app.caboose.shop
 
+import app.caboose.agent.FoundLinks
 import app.caboose.suggestions.SuggestionContext
 import app.caboose.suggestions.SuggestionDecision
 import app.caboose.suggestions.SuggestionKind
@@ -166,7 +167,19 @@ data class ShopIdeasNote(
         val link: String = "",
         val kept: Boolean = false,
         val giftId: String = "",
-    )
+        /** Who gave the link, a word of [FoundLinks.From]. Empty also on a card from before this was checked. */
+        val from: String = "",
+    ) {
+        /** Where the card's Open goes, or empty. */
+        val opens: String get() = link.takeIf { GiftPage.web(it) && (byHand || !ShopLinks.isSearch(it)) }.orEmpty()
+        val byHand: Boolean get() = from == FoundLinks.From.PERSON.name.lowercase()
+        /** The price as the assistant gave it, and what it rests on. */
+        val priceLine: String get() = when {
+            price.isBlank() -> ""
+            from == FoundLinks.From.SEARCH.name.lowercase() -> "$price from a web search"
+            else -> "${if (price.first().isDigit()) "About " else ""}$price, an estimate"
+        }
+    }
     fun encode(): String = Json.encodeToString(this)
     fun target(): GiftTarget = GiftTarget(occasion, title, day, eventKey, person)
     companion object {
