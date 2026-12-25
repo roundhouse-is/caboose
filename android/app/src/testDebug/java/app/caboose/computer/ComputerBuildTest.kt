@@ -2,6 +2,7 @@ package app.caboose.computer
 
 import android.content.Context
 import android.content.Intent
+import android.net.ConnectivityManager
 import androidx.test.core.app.ApplicationProvider
 import app.caboose.DoorBuild
 import kotlinx.serialization.json.*
@@ -10,6 +11,7 @@ import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.io.File
 
@@ -34,6 +36,14 @@ class ComputerBuildTest {
         given("line"); val lines = ComputerBuild.real
         assertNotNull(lines); assertSame(lines, ComputerBuild.meeting); assertNull(ComputerBuild.standIn)
         given(null); assertSame("the lines of before", lines, ComputerBuild.real)
+    }
+
+    /** Android allows an app a hundred of them, and one stays until the app ends. */
+    @Test fun theNetworkIsFollowedOnceHoweverOftenTheDoorIsNamed() {
+        val net = shadowOf(ctx.getSystemService(ConnectivityManager::class.java))
+        given("line"); val once = net.networkCallbacks.size
+        given("line"); given(""); given("line"); ComputerBuild.attach(ctx)
+        assertEquals(once, net.networkCallbacks.size)
     }
 
     /** Any app and any link can start the main page, but only adb the one that takes a door. */

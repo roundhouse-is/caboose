@@ -28,6 +28,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import java.io.ByteArrayOutputStream
 import java.io.IOException
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.time.Duration
 
 /**
@@ -54,7 +55,10 @@ class RealLines(
 
     /** Another network has no way for the old line. */
     fun networkChanged() { if (inFront.value) all().forEach { it.moves() } }
+    private val follows = AtomicBoolean()
+    /** Once is enough for as long as the app runs. */
     fun follow(ctx: Context) {
+        if (follows.getAndSet(true)) return
         val net = ctx.getSystemService(ConnectivityManager::class.java)
         tunnel = { net.getNetworkCapabilities(net.activeNetwork)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true }
         fun ways(caps: NetworkCapabilities?) = (0..NetworkCapabilities.TRANSPORT_LOWPAN).filter { caps?.hasTransport(it) == true }

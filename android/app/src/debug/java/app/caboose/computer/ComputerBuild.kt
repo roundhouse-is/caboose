@@ -13,10 +13,11 @@ object ComputerBuild {
     const val TYPED_CODES = true
     private const val FILE = "computer_debug"
     @Volatile var door: String? = null
-        private set(new) { field = new; pretend = new?.takeIf { it == "pretend" || it.startsWith("pretend:") }?.let { PretendComputers(it.substringAfter(':', "")) }; real = if (new == "line") real ?: RealLines(LineRules.model(Build.MANUFACTURER, Build.MODEL)) else null }
+        private set(new) { field = new; pretend = new?.takeIf { it == "pretend" || it.startsWith("pretend:") }?.let { PretendComputers(it.substringAfter(':', "")) } }
+    /** Made once, because they follow the network from then on. */
+    private val lines by lazy { RealLines(LineRules.model(Build.MANUFACTURER, Build.MODEL)) }
     /** The lines to real computers. */
-    @Volatile var real: RealLines? = null
-        private set
+    val real: RealLines? get() = if (door == "line") lines else null
     @Volatile var pretend: PretendComputers? = null
         private set
 
