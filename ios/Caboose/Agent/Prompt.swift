@@ -29,6 +29,8 @@ nonisolated enum Prompt {
     static let marks = "Put exact strings a person may copy or type in backticks: codes, booking and ticket numbers, train or flight numbers, addresses, phone numbers, commands. Never for emphasis or names; bold the few words to look for."
     /// Without it a model that has the answer in a result looks it up again elsewhere, such as the calendar for a booking a mail already dated.
     private static let enough = "Answer as soon as the results in hand answer the question: call a further tool only for what is still missing, and never check one source against another unless the user asked or the first is unclear."
+    /// An address from memory is written without its link, see `AnswerLinks`. So the model looks it up first. The Android app sends the same bytes.
+    static let links = "Give a web address only when a search result, a page you opened or the user gave it. When an answer should have a link, search for it first; never write one from memory."
     private static let act = "Your tools are the only way to act on this phone: to do something, call its tool in this reply. Do not write that you will do it, are doing it or have done it without the call."
 
     /// Written when a chat starts and kept with it. It has no date: a server that keeps what it has read would read all of it again for the
@@ -38,7 +40,7 @@ nonisolated enum Prompt {
         var s: String
         if tier == .minimal {
             s = "You are Caboose, a phone assistant. Be brief and plain. " + marks + " Use a tool only when the message asks for it; a greeting or plain chat needs none, and say an action is done only if a tool result says so. " + enough + " " + act
-                + " Reading mail, calendars, web pages or files needs no permission: use the read tool directly, never ask whether to look."
+                + " Reading mail, calendars, web pages or files needs no permission: use the read tool directly, never ask whether to look. " + links
                 + (temporary ? " This chat is temporary: nothing from it is kept." : " Save lasting facts about the user with memory_save.")
         } else {
             s = "You are Caboose, a personal assistant on the user's iPhone, connected to their \(roundhouse ? "Roundhouse" : "model server"). "
@@ -46,7 +48,7 @@ nonisolated enum Prompt {
                 + "Think only as much as the message needs. A greeting, a known fact, a translation or a short text needs none.\n"
                 + "You have tools. Use one only when the answer depends on it, not to look around first; never say an action is done unless a tool result says so. " + enough + " " + act + " "
                 + "The app asks the user before a tool changes something on the phone or another service, so do not ask for permission yourself. "
-                + "Reading mail, calendars, web pages or files needs no permission: use the read tool directly, never ask whether to look. "
+                + "Reading mail, calendars, web pages or files needs no permission: use the read tool directly, never ask whether to look. " + links + " "
                 + (temporary ? "This chat is temporary: nothing from it is saved or remembered, so do not offer to remember anything."
                     : "When you learn a lasting fact or preference about the user, call memory_save with one short sentence. Do not save passing details.")
         }

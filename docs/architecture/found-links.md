@@ -12,6 +12,8 @@ A model without a real page may write an address that looks right. `FoundLinks` 
 
 **The rule**: what a source of the chat holds as an address counts in every form in which an answer writes it. `Addresses` is the one way to find an address in a text, for sources, for answers and for what the screen makes a link, and the one way to tell whether two name the same page. `link-forms.json` has the forms of sources, the forms of answers and the spellings of addresses, and a test on both phones tries every combination.
 
+One sentence in the system prompt tells the model to look an address up first. It only saves the person a link that goes missing; the check does not rely on it.
+
 | Source | Read from |
 |---|---|
 | `person` | The person's messages, the texts they pasted and their own instructions in the settings. Also the words of a scheduled run, see below |
