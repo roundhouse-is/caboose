@@ -42,15 +42,17 @@ struct BackupRestore {
         var old = Set(try context.fetch(FetchDescriptor<Entry>()).flatMap(named))
         for c in try context.fetch(FetchDescriptor<Chat>()) { old.formUnion(c.waiting.flatMap { $0.photos + $0.files.flatMap(\.shots) }); context.delete(c) }
         for m in try context.fetch(FetchDescriptor<Memory>()) { context.delete(m) }
-        for m in doc.memories {
-            let new = Memory(text: m.text, learned: m.source != "you")
-            new.created = Date(milliseconds: m.createdAt); new.origin = nil
-            context.insert(new)
-        }
         if doc.skillsIncluded == true { try skills() }
         let rows = Dictionary(grouping: doc.messages, by: \.conversationId), papers = Dictionary(grouping: doc.documents ?? [], by: \.conversationId), texts = Dictionary(grouping: doc.documentVersions ?? [], by: \.documentId)
         var chats: [String: UUID] = [:], said: [Int: UUID] = [:]
         for t in doc.conversations { chats[t.id] = chat(t, (rows[t.id] ?? []).sorted { $0.id < $1.id }, papers[t.id] ?? [], texts, &said) }
+        for m in doc.memories {
+            let new = Memory(text: m.text, learned: m.source != "you")
+            new.created = Date(milliseconds: m.createdAt); new.origin = nil
+            new.pinned = m.pinned ?? false; new.never = m.never ?? false; new.topic = AboutMe.topic(m.topic ?? ""); new.said = m.said ?? false
+            new.neverAt = m.neverAt.flatMap { $0 > 0 ? Date(milliseconds: $0) : nil }; new.chat = m.chat.flatMap { chats[$0] }
+            context.insert(new)
+        }
         try folders(said)
         // A question of a folder page goes back to its folder. If the folder is not in the file, it is a chat of Chats.
         let codes = Dictionary(store.everyFolder.map { ($0.code, $0.id) }, uniquingKeysWith: { a, _ in a })
@@ -159,7 +161,7 @@ struct BackupRestore {
         // The prompt of a chat names the phone and its tools, so it is written again with the next message.
         let c = Chat(title: t.title, system: "")
         c.id = UUID(uuidString: t.id) ?? c.id
-        c.created = Date(milliseconds: t.createdAt); c.pinned = t.pinned ?? false
+        c.created = Date(milliseconds: t.createdAt); c.pinned = t.pinned ?? false; c.forgot = t.forgot ?? false
         if let n = t.closedAt, n > 0 { c.closed = Date(milliseconds: n) }
         store.context.insert(c)
         var documents: [Int: Document] = [:]
@@ -321,7 +323,7 @@ struct BackupRestore {
         s.searchOff = doc.searchOff ?? []; s.searchRests = [:]; s.searchLast = [:]
         let wanted = doc.searchBy.flatMap(SearchKind.init) ?? s.search, ready = wanted == .builtIn || wanted.ready(url: s.searchURLs[wanted.rawValue] ?? "", hasKey: !app.searchLogin(wanted).key.isEmpty || app.keyShut(wanted))
         if ready { s.searchBy = wanted.rawValue }
-        s.suggestionsOn = doc.suggestionsOn ?? s.suggestionsOn
+        s.suggestionsOn = doc.suggestionsOn ?? s.suggestionsOn; s.aboutOff = doc.aboutOff ?? s.aboutOff
         s.suggestionLedger = doc.suggestionLedger ?? s.suggestionLedger
         app.settings = s
         app.mem.sync.skipped.formUnion(doc.memSkip ?? [])

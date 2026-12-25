@@ -129,7 +129,7 @@ import Testing
     }
     @Test func aFullChatSaysSo() {
         // A few of the app's tools, so that the count ends it and not the room.
-        let own = Array(Tools.all.prefix(8)), more = (1...6).map { Self.tool("x__\($0)", "X", "d") }, k = ToolKit(own + more, small)
+        let own = Array(Tools.all.prefix(7)), more = (1...6).map { Self.tool("x__\($0)", "X", "d") }, k = ToolKit(own + more, small)
         let r = k.answer(MoreTools.name, ask("x"))
         #expect(k.added.count == small.serverTools && r.contains("No room in this chat for: x__5, x__6"))
         #expect(ToolKit(own + more, small, extra: k.added).next() == k.next())

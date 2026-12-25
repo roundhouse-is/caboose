@@ -292,7 +292,7 @@ nonisolated enum ConnRules {
                 id: "memory",
                 group: .memory,
                 name: "Nowledge Mem",
-                line: "Off. Chats use this phone's memory.",
+                line: "Off. Chats use About me.",
                 state: .off
             )
         }
@@ -313,7 +313,7 @@ nonisolated enum ConnRules {
                 id: "memory",
                 group: .memory,
                 name: "Nowledge Mem",
-                line: "Mem refused the key. Chats use this phone's memory.",
+                line: "Mem refused the key. Chats use About me.",
                 state: .needsYou,
                 action: "Fix the key",
                 checking: checking
@@ -323,7 +323,7 @@ nonisolated enum ConnRules {
                 id: "memory",
                 group: .memory,
                 name: "Nowledge Mem",
-                line: (why.isEmpty ? "Cannot reach Mem." : why) + " Using this phone's memory.",
+                line: (why.isEmpty ? "Cannot reach Mem." : why) + " Using About me.",
                 state: .notWorking,
                 checking: checking
             )

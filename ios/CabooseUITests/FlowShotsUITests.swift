@@ -84,7 +84,7 @@ final class FlowShotsUITests: ScreenTest {
         app.navigationBars.buttons.firstMatch.tap()
         _ = soft("What is a turntable?")
         shot("search-1-chats")
-        let box = app.searchFields["Search chats, files, memory"].firstMatch
+        let box = app.searchFields["Search chats, files, About me"].firstMatch
         if box.waitForExistence(timeout: 5) {
             box.tap(); app.typeText("engines")
             _ = soft("turntable")

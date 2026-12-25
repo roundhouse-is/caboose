@@ -78,7 +78,7 @@ final class BillUITests: ScreenTest {
         seen("Did you pay it?"); shot("did-you-pay")
         tap("Paid"); seen("Noted as paid on"); shot("paid")
         app.navigationBars.firstMatch.buttons.element(boundBy: 0).tap()
-        button("Memory").tap(); seen("Kept payees"); seen("Musterstrom GmbH"); shot("payees")
+        button("About me").tap(); tap("Payees from your bills"); seen("Musterstrom GmbH"); shot("payees")
         tap("Forget: Musterstrom GmbH")
         XCTAssert(app.staticTexts["Musterstrom GmbH"].waitForNonExistence(timeout: patience))
     }
@@ -101,11 +101,11 @@ final class BillUITests: ScreenTest {
         if !q.waitForNonExistence(timeout: 3) { button("Keep").tap() }
         XCTAssert(q.waitForNonExistence(timeout: patience))
         app.navigationBars.buttons.firstMatch.tap()
-        let memory = button("Memory")
+        let memory = button("About me")
         for _ in 0..<4 { if memory.exists && memory.isHittable { break }; scroll(false) }
-        if !memory.exists || !memory.isHittable { bring("Memory") }
+        if !memory.exists || !memory.isHittable { bring("About me") }
         memory.tap()
-        reveal("Kept payees")
+        bring("Payees from your bills"); tap("Payees from your bills")
         reveal("Musterstrom")
         lightAndDark { shot("bill-kept-payees-\($0)-\(size)") }
     }

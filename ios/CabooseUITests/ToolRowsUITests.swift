@@ -217,14 +217,14 @@ final class ToolRowsUITests: ScreenTest {
         tap("What Caboose may do")
         seen("Auto mode")
 
-        try await assertSettingRightOfName(rowPrefix: "Memory and past chats", nameToken: "Memory", settingToken: "Acts without asking")
+        try await assertSettingRightOfName(rowPrefix: "About me and past chats", nameToken: "About me", settingToken: "Acts without asking")
         try await assertSettingRightOfName(rowPrefix: "Cards, documents and parts", nameToken: "Cards", settingToken: "Acts without asking")
         try await assertSettingRightOfName(rowPrefix: "Research a question", nameToken: "Research", settingToken: "Asks first")
         try await assertSettingRightOfName(rowPrefix: "Make an audio clip", nameToken: "audio", settingToken: "Acts without asking")
 
-        tap("Memory and past chats")
+        tap("About me and past chats")
         seen("Search past chats")
-        try await assertSettingRightOfName(rowPrefix: "Save to memory", nameToken: "Save", settingToken: "Acts without asking")
+        try await assertSettingRightOfName(rowPrefix: "Keep in About me", nameToken: "Keep", settingToken: "Acts without asking")
         try await assertSettingRightOfName(rowPrefix: "Search past chats", nameToken: "Search past", settingToken: "Acts without asking")
         back()
 
@@ -248,10 +248,10 @@ final class ToolRowsUITests: ScreenTest {
         openSettings()
         tap("What Caboose may do")
         seen("Auto mode")
-        try await assertSettingBelowAndRight(rowPrefix: "Memory and past chats", nameToken: "Memory", settingToken: "Acts without asking")
+        try await assertSettingBelowAndRight(rowPrefix: "About me and past chats", nameToken: "About me", settingToken: "Acts without asking")
 
-        tap("Memory and past chats")
-        XCTAssert(app.navigationBars["Memory and past chats"].waitForExistence(timeout: patience))
+        tap("About me and past chats")
+        XCTAssert(app.navigationBars["About me and past chats"].waitForExistence(timeout: patience))
         _ = reveal("Search past chats")
         try await assertSettingBelowAndRight(rowPrefix: "Search past chats", nameToken: "Search", settingToken: "Acts without asking")
     }
@@ -266,8 +266,8 @@ final class ToolRowsUITests: ScreenTest {
         _ = reveal("Make an audio clip")
         lightAndDark { shot("ios-may-do-end-\($0)-\(tag)") }
 
-        tap("Memory and past chats")
-        XCTAssert(app.navigationBars["Memory and past chats"].waitForExistence(timeout: patience))
+        tap("About me and past chats")
+        XCTAssert(app.navigationBars["About me and past chats"].waitForExistence(timeout: patience))
         _ = reveal("Search past chats")
         lightAndDark { shot("ios-memory-\($0)-\(tag)") }
         back()

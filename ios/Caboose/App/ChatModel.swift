@@ -439,10 +439,10 @@ import SwiftData
     @ObservationIgnored private var worked: String??
     /// `first` is the message that starts the chat. It decides which skills the prompt names when there are many.
     func system(_ first: String) -> String {
-        let known = temporary ? [] : app.memories.all.prefix(app.budget.memories).map(\.text).reversed()
+        let about = app.about, known = temporary || about.off ? [] : AboutMe.start(about.all.map(\.thing), room: app.budget.memories, tells: about.tells).sorted { $0.created < $1.created }.map(\.text)
         return Prompt.system(
             tier: app.budget.tier, temporary: temporary, roundhouse: app.list?.roundhouse ?? true, language: app.settings.spoken,
-            instructions: app.settings.instructions, memories: Array(known), working: worked ?? nil,
+            instructions: app.settings.instructions, memories: known, working: worked ?? nil,
             skills: app.skilled(temporary) ? SkillIndex.block(SkillIndex.chosen(app.skills.ready.map(\.line) + app.mem.usable.map(\.line), first: first, .of(window: app.window(of: app.model(.chat))))) : "")
     }
 
@@ -681,9 +681,11 @@ import SwiftData
             var folders = "", explained = ""
             // A question that has an answer is asked again as it was.
             if above.isEmpty {
-                let matches = !temporary && app.mem.active && !app.mem.sync.offline(chat) ? await app.mem.matches(question) : nil
+                let matches = !temporary && app.mem.active && !app.mem.sync.offline(chat) ? await app.mem.matches(question).filter { !sent.contains($0) } : nil
                 try Task.checkCancellation()
-                let tail = Prompt.tail(question, system: sent, memories: matches ?? (temporary ? [] : app.memories.all.map(\.text)), ranked: matches != nil, now: .now, spoken: spokenTurn, phone: .phone(app.settings.language), run: self.run != nil)
+                let own = temporary || matches != nil ? AboutDesk.Tail() : await app.about.tail(question, start: sent, ends: live.filter { $0.role == .user && $0 != asked }.map(\.tail).joined(separator: "\n"), room: budget.memories)
+                try Task.checkCancellation()
+                let tail = Prompt.tail(question, system: sent, memories: matches ?? own.known, ranked: true, now: .now, spoken: spokenTurn, phone: .phone(app.settings.language), run: self.run != nil, most: matches == nil ? own.known.count : 3, note: own.note)
                 let reads = has(DocRead.name), before = entries.last { $0.role == .user && $0.kind == .text && $0 != asked }?.created ?? .distantPast
                 let written = DocRead.tail(chat.papers, open: reading?.doc, kept: reads && !app.plain(model, on: on) ? entries.compactMap(\.kept) : [], since: before, reads: reads, writes: has(DocWrite.name), pictures: DocPictures.of(chat).count)
                 let places = places(asked, budget, reads: reads && !app.plain(model, on: on))
@@ -712,7 +714,7 @@ import SwiftData
             var agent = Agent(
                 backend: app.chatBackend(of: model, on: on), model: model, session: another == nil ? id : "\(id).think", budget: budget, tools: tools, extra: carried, picked: picked, marked: markedTools, pending: pendingTools, reserve: reserve, once: another != nil, strict: caps.strict, inWords: !caps.native, words: words, question: question, decide: { [app] in await app.decide($0, $1, seconds: $2) }, documents: documents,
                 context: { [unowned self] alarm in
-                    var c = ToolContext(memories: temporary ? nil : app.memories, draw: { try await self.draw(for: $0, $1) }, alarm: alarm, search: { try await searching.text($0) }, searchNotice: { (searching.lastTrace, searching.lastProblem ?? self.app.searchProblem) }, room: budget.pageChars,
+                    var c = ToolContext(about: temporary ? nil : app.about, draw: { try await self.draw(for: $0, $1) }, alarm: alarm, search: { try await searching.text($0) }, searchNotice: { (searching.lastTrace, searching.lastProblem ?? self.app.searchProblem) }, room: budget.pageChars,
                         chats: { [app, store] words, from, to in
                             // A model often gives a single word. What the user asked says more about what it should be.
                             let like = words.isBlank ? nil : await app.asked(question.trimmingCharacters(in: .whitespacesAndNewlines).prefix(500) + "\n" + words)
@@ -1564,26 +1566,27 @@ import SwiftData
     /// What the last tap on a bookmark led to, while this chat is open. The note stands under the answer as long as the memory is there.
     struct MemoryNote { let answer: UUID, memory: UUID, new: Bool }
     private(set) var memoryNote: MemoryNote?
-    /// Saves the answer `e` to memory, or takes out what was saved from it. It looks into the store, so two quick taps never save twice.
+    /// Keeps the answer `e` in About me, or takes out what was saved from it. It looks into the store, so two quick taps never save twice.
     func toggleMemory(_ e: Entry) {
         guard !temporary else { return }
         hint = nil; memoryNote = nil
         let said: String, old = SavedAnswers(app.memories.all)[e]
+        if old == nil, app.settings.aboutOff { hint = "About me is off. Turn it on under Chats, About me."; return }
         do {
             if let old {
-                try app.memories.forget(old); said = "Taken out of memory"
+                try app.memories.forget(old); said = "Taken out of About me"
             } else {
                 let r = try app.memories.add(e)
-                memoryNote = MemoryNote(answer: e.id, memory: r.memory.id, new: r.new); said = r.new ? "Remembered on this phone" : "Already in memory"
+                memoryNote = MemoryNote(answer: e.id, memory: r.memory.id, new: r.new); said = r.new ? "Kept in About me" : "Already in About me"
             }
         } catch {
-            said = old == nil ? "This could not be saved to memory. Try again." : "This could not be taken out of memory. Try again."
+            said = old == nil ? "This could not be kept in About me. Try again." : "This could not be taken out of About me. Try again."
             hint = said
         }
         AccessibilityNotification.Announcement(said).post()
     }
     func undoMemory(_ e: Entry) {
-        app.memories.forget(e.text)
+        app.about.undo(e.text, chat: chat?.id)
         entries.removeAll { $0.id == e.id }
         store.delete([e])
         try? store.context.save()

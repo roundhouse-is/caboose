@@ -109,7 +109,7 @@ struct LookTests {
         func system(_ x: String) -> Substring { x[..<x.range(of: #"{"role":"user""#)!.lowerBound] }
         #expect(system(b[0]) == system(b[1]) && system(b[1]) == system(b[2]))
         #expect(tools(b[0]) == tools(b[1]) && tools(b[1]) == tools(b[2]))
-        #expect(b[0].contains("Likes trains") && b[0].contains("Now: ") && !b[1].contains("Lives by the sea") && !b[1].contains("Shout"))
+        #expect(b[0].contains("Likes trains") && b[0].contains("Now: ") && !system(b[1]).contains("Lives by the sea") && !b[1].contains("Shout"))
         // From the second request on, all but the newest message is what the next one starts with.
         let open = b[1].range(of: #"{"role":"user","content":"Tell me more"#)!.lowerBound
         #expect(b[2].hasPrefix(b[1][..<open]))
@@ -317,7 +317,7 @@ struct LookTests {
         let store = try Store.temporary(), m = MemoryStore(context: store.context)
         #expect(m.save(" Likes trains ", learned: false) && !m.save("likes TRAINS", learned: true) && !m.save("  ", learned: true))
         #expect(m.matching("red trains") == ["Likes trains"] && m.matching("tea").isEmpty)
-        m.forget("Likes trains")
+        try m.forget(try #require(m.all.first))
         #expect(m.all.isEmpty)
     }
     @Test func groups() {

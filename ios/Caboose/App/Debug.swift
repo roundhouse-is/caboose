@@ -937,6 +937,27 @@ enum Debug {
                     _ = d.add("# \(name)\n\nKept for later.", whole: true)
                 }
             }
+        case _ where mode.hasPrefix("aboutme"):
+            // `aboutme0`, `aboutme1`, `aboutme` for one of each kind, and `aboutme25` or `aboutme300` for so many, `aboutmemem` with Nowledge Mem on.
+            let night = Chat(title: "Night trains to Vienna", system: ""), asked = Entry(order: 0, role: .user, text: "I like night trains. Which one goes to Vienna?")
+            ctx.insert(night); ctx.insert(asked); asked.chat = night
+            func keep(_ text: String, _ topic: String, _ days: Double, always: Bool = false, never: Bool = false, chat: UUID? = nil, said: Bool = false) {
+                let m = Memory(text: text, learned: chat != nil)
+                m.topic = topic; m.created = now.addingTimeInterval(-days * 86_400); m.pinned = always; m.never = never; m.neverAt = never ? now : nil; m.chat = chat; m.said = said
+                ctx.insert(m)
+            }
+            let n = Int(mode.dropFirst(7))
+            if mode == "aboutmemem" { app.settings.mem.on = true; app.settings.mem.url = "http://127.0.0.1:1" }
+            if n == nil || n == 1 { keep("Eats no meat", "food", 1, always: true, chat: night.id, said: true) }
+            if let n, n > 1 {
+                let words = ["Takes the train to Müller's Café, number", "Eats no", "Wears size", "Has a shelf for"]
+                for i in 0..<n { keep("\(words[i % 4]) \(i + 1)", ["travel", "food", "shopping", "home", "other", ""][i % 6], Double(i % 400), always: i % 9 == 0) }
+            }
+            if n == nil {
+                keep("Likes night trains with a bed, and hates to change in the middle of the night because the children wake up and nobody sleeps again before Donaudampfschifffahrtsgesellschaftskapitän", "travel", 3, chat: night.id, said: true)
+                keep("Lives near the Lange Straße", "home", 40); keep("Meets Mr Müller on Mondays", "", 5, chat: UUID()); keep("Likes loud hostels", "travel", 6, never: true, chat: night.id)
+                NotSuggestedStore(context: ctx).add(NotForMe.Place(name: "Café Brenner", address: "Lange Straße 7", reason: "too far"))
+            }
         case "settings17":
             app.settings.voice = ""
         case "folders19":

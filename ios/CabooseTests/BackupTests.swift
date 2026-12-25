@@ -47,7 +47,7 @@ import UIKit
         let o = try await open(pass), seen = try await BackupFile.look(file)
         #expect(o.media == ["img_1.png"] && (try? Data(contentsOf: folder.appending(path: "media/img_1.png"))) == picture)
         #expect(try JSONDecoder().decode(BackupDoc.self, from: o.doc).conversations.map(\.title) == ["Visa renewal plan", "Second"])
-        #expect(seen.locked && seen.header?.counts == "2 chats, 1 memory" && seen.header?.device == "Test phone")
+        #expect(seen.locked && seen.header?.counts == "2 chats, 1 thing about you" && seen.header?.device == "Test phone")
     }
     @Test func anotherPassphraseAChangedHeaderAndAChangedByteDoNotOpenIt() async throws {
         try await write(pass)
@@ -151,7 +151,7 @@ import UIKit
         let before = Chat(title: "Before", system: ""), e = Entry(order: 0, role: .user, text: "", file: try b.store.keep(Data("old".utf8), as: "jpg"))
         b.store.context.insert(before); b.store.context.insert(e); e.chat = before
         let h = try await BackupMake.write(a, pass: "a good passphrase", pictures: true, to: file), report = try await BackupRestore.run(b, file, pass: "a good passphrase")
-        #expect(h.counts == "1 chat, 1 document, 2 memories" && report.counts == h.counts && report.missing == ["The key of your model server is never in a backup. Enter it when you connect."])
+        #expect(h.counts == "1 chat, 1 document, 2 things about you" && report.counts == h.counts && report.missing == ["The key of your model server is never in a backup. Enter it when you connect."])
         let all = try chats(b), new = try #require(all.first)
         #expect(all.count == 1 && new.id == old.id && new.title == "The flat" && new.pinned && new.summary == old.summary && new.summed == 2 && new.system.isEmpty)
         #expect(shape(new) == shape(old))
@@ -331,7 +331,7 @@ import UIKit
         let from = try #require(Bundle(for: Here.self).url(forResource: "android", withExtension: "cbk")), b = try phone()
         try FileManager.default.copyItem(at: from, to: file)
         let seen = try await BackupFile.look(file)
-        #expect(seen.locked && seen.header?.device == "Pixel 9" && seen.header?.counts == "2 chats, 2 documents, 2 memories, 1 scheduled run")
+        #expect(seen.locked && seen.header?.device == "Pixel 9" && seen.header?.counts == "2 chats, 2 documents, 2 things about you, 1 scheduled run")
         let report = try await BackupRestore.run(b, file, pass: "a good passphrase"), all = try chats(b), c = all[0]
         #expect(all.map(\.title) == ["The flat", "Research"] && c.pinned && c.summary == "They look at a flat." && c.summed == 3)
         #expect(c.folder == nil && c.closed == nil, "a chat of Chats")

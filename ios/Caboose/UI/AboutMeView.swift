@@ -1,0 +1,393 @@
+import SwiftData
+import SwiftUI
+import UniformTypeIdentifiers
+
+/// What Caboose knows about the person, by what it is useful for. A tap opens one thing. See docs/design/about-me.md.
+struct AboutMeView: View {
+    @Environment(AppModel.self) private var app
+    @Query(sort: \Memory.created, order: .reverse) private var memories: [Memory]
+    @Query(filter: #Predicate<Entry> { $0.kindName == "bill" }, sort: \Entry.created, order: .reverse) private var bills: [Entry]
+    @Query private var places: [NotSuggested]
+    @State private var sheet: Sheet?
+    @State private var back: AboutUndo?
+    @State private var open: AboutThing.ID?
+    @State private var saves = false
+    @State private var file = AboutFile(text: "")
+    @State private var page: Page?
+    /// Opened by a button, so that every row has the same arrow. The one of a link is fainter.
+    private enum Page: Hashable, Identifiable { case topic(String), notForMe, payees; var id: Self { self } }
+    private enum Sheet: String, Identifiable { case add, menu, backup, words; var id: String { rawValue } }
+    /// So many things of a topic stand on the page. The others are behind Show all.
+    private static let shown = 3
+
+    private var backupLine: String {
+        if !app.backups.short.isEmpty { return app.backups.short }
+        return app.backups.state.last.map { "Last backup \(AboutMe.day($0.at))" } ?? "Not backed up yet"
+    }
+    var body: some View {
+        let all = memories.map(\.thing), parts = AboutMe.parts(all), never = all.count(where: \.never)
+        List {
+            VStack(alignment: .leading, spacing: 10) { Display(AboutMe.title, 44); Rule(heavy: true) }.padding(.trailing, 8).plainRow().listRowSeparator(.hidden)
+            if app.settings.aboutOff { off } else if parts.isEmpty { nothing }
+            if app.settings.mem.active, !app.settings.aboutOff {
+                Text("Nowledge Mem is on, and chats read that instead of this page. A new fact is kept here or, when you allow it, in your Mem.").voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true).plainRow().listRowSeparator(.hidden)
+            }
+            ForEach(parts, id: \.topic) { p in
+                // One more row takes the place of the way to it.
+                let some = p.things.count <= Self.shown + 1 ? p.things : Array(p.things.prefix(Self.shown))
+                Section {
+                    ForEach(some) { t in AboutRow(thing: t) { open = t.id } }
+                    if some.count < p.things.count {
+                        Button { page = .topic(p.topic) } label: { AboutWay(title: "Show all \(p.things.count)", chevron: true) }.buttonStyle(.plain).accessibilityLabel("Show all \(p.things.count): \(AboutMe.name(p.topic))").plainRow()
+                    }
+                } header: { PlainSectionHeader(AboutMe.name(p.topic)) }
+            }
+            Section {
+                Button { sheet = .words } label: { AboutWay(title: "How Caboose talks to you", line: app.settings.instructions.split(separator: "\n").first.map(String.init) ?? "Nothing written yet", chevron: true) }.buttonStyle(.plain).plainRow()
+                if never + places.count > 0 { Button { page = .notForMe } label: { AboutWay(title: NotForMe.notForMe, line: AboutMe.notForMe(things: never, places: places.count), chevron: true) }.buttonStyle(.plain).plainRow() }
+                let payees = BillBook.payees(bills.compactMap { e in e.chat == nil ? nil : e.bill.map { (e, $0) } })
+                if !payees.isEmpty { Button { page = .payees } label: { AboutWay(title: "Payees from your bills", line: "\(payees.count) kept, for a warning when an account changes", chevron: true) }.buttonStyle(.plain).plainRow() }
+                Button { sheet = .backup } label: { AboutWay(title: "Stored on this\u{00A0}phone", line: backupLine, chevron: true) }.buttonStyle(.plain).plainRow()
+            } header: { PlainSectionHeader("Also here") }
+        }
+        .aboutList("About me", $back).aboutThing($open, $back)
+        .navigationDestination(item: $page) { p in
+            switch p { case .topic(let t): AboutPart(topic: t); case .notForMe: NotForMePage(); case .payees: PayeesPage() }
+        }
+        .toolbar {
+            if !parts.isEmpty, !app.settings.aboutOff { ToolbarItem(placement: .topBarTrailing) { Button("Add") { sheet = .add }.tint(Ink.text).accessibilityLabel("Add something about you") } }
+            ToolbarItem(placement: .topBarTrailing) { Button("More for About me", systemImage: "ellipsis") { sheet = .menu }.tint(Ink.text) }
+        }
+        .task(id: "\(memories.count { $0.topic.isEmpty })\(app.settings.aboutOff)") { await app.about.sort() }
+        .fileExporter(isPresented: $saves, document: file, contentType: .plainText, defaultFilename: "About me") { r in
+            back = AboutUndo(said: (try? r.get()) == nil ? "It could not be saved there." : "Saved")
+        }
+        .sheet(item: $sheet) { s in
+            switch s {
+            case .add: AboutWrite(title: "What should Caboose know?") { t, _ in if !app.about.add(t) { back = AboutUndo(said: "That is here already.") } }
+            case .menu: AboutMenu(all: all, save: { file = AboutFile(text: AboutMe.file(all)); saves = true }) {
+                let old = app.about.delete(all.map(\.id))
+                back = AboutUndo(said: "Everything in About me is deleted.") { app.about.back(old) }
+            }
+            case .backup: NavigationStack { BackupView().toolbar { close } }
+            case .words: NavigationStack { InstructionsPage().toolbar { close } }
+            }
+        }
+    }
+    private var close: some ToolbarContent { ToolbarItem(placement: .cancellationAction) { Button("Close", systemImage: "xmark") { sheet = nil }.tint(Ink.text) } }
+    private var nothing: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Nothing here yet").voice(.strong).accessibilityAddTraits(.isHeader)
+            Text("Tell Caboose what it should know about you, such as what you eat, where you live or how you like to travel.").voice(.body).fixedSize(horizontal: false, vertical: true)
+            Button("Tell Caboose something") { sheet = .add }.buttonStyle(MainButton())
+            Text("It also keeps what you mention in chats. You see all of it here.").voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
+        }
+        .plainRow().listRowSeparator(.hidden)
+    }
+    private var off: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("About me is off").voice(.strong).accessibilityAddTraits(.isHeader)
+            Text("Nothing new is kept, and answers do not use what stands here.").voice(.body).fixedSize(horizontal: false, vertical: true)
+            Button("Turn it on") { app.settings.aboutOff = false }.buttonStyle(MainButton())
+        }
+        .plainRow().listRowSeparator(.hidden)
+    }
+}
+
+/// What was just done, and what takes it back. A second one with the same words is another one.
+struct AboutUndo: Equatable {
+    let said: String, undo: (() -> Void)?
+    private let id = UUID()
+    init(said: String, undo: (() -> Void)? = nil) { self.said = said; self.undo = undo }
+    static func == (a: Self, b: Self) -> Bool { a.id == b.id }
+    static func short(_ s: String) -> String { s.count <= 40 ? s : s.prefix(40).trimmingCharacters(in: .whitespaces) + "…" }
+}
+
+struct AboutUndoing: ViewModifier {
+    @Binding var back: AboutUndo?
+    func body(content: Content) -> some View {
+        content.passing { if let back { UndoBar(said: back.said, undo: back.undo.map { u in { u(); self.back = nil } }, gone: { self.back = nil }) } }
+            .task(id: back) { if back != nil, (try? await Task.sleep(for: .seconds(FolderRenameSheet.undoSeconds))) != nil { back = nil } }
+            .onChange(of: back) { if let back { AccessibilityNotification.Announcement(back.said).post() } }
+    }
+}
+extension View {
+    /// The sheet of one thing over the page it stands on. The page holds it, as its row can move while it is open.
+    func aboutThing(_ open: Binding<UUID?>, _ back: Binding<AboutUndo?>) -> some View {
+        sheet(isPresented: Binding { open.wrappedValue != nil } set: { if !$0 { open.wrappedValue = nil } }) { if let id = open.wrappedValue { AboutThingSheet(id: id, back: back) } }
+    }
+}
+private extension View {
+    func aboutList(_ title: String, _ back: Binding<AboutUndo?>) -> some View {
+        listStyle(.plain).scrollContentBackground(.hidden).groundedFlush().modifier(AboutUndoing(back: back))
+            .navigationTitle(title).toolbarTitleDisplayMode(.inline).toolbar { ToolbarItem(placement: .principal) { Text("").accessibilityHidden(true) } }
+    }
+}
+
+/// One thing: its words, where it comes from, and a mark when it counts always. A tap opens it.
+struct AboutRow: View {
+    let thing: AboutThing, open: () -> Void
+    @Environment(\.dynamicTypeSize) private var type
+    var body: some View {
+        let big = type.isAccessibilitySize
+        Button(action: open) {
+            HStack(spacing: 10) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(thing.text).voice(.strong).lineLimit(big ? 6 : 3).multilineTextAlignment(.leading)
+                    Text(AboutMe.proof(thing)).voice(.small, Ink.soft).multilineTextAlignment(.leading)
+                    if big { mark.padding(.top, 4) }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                if !big { mark }
+                Image(systemName: "chevron.right").imageScale(.small).foregroundStyle(Ink.soft).accessibilityHidden(true)
+            }
+            .frame(minHeight: 48).contentShape(.rect)
+        }
+        .buttonStyle(.plain).plainRow()
+    }
+    @ViewBuilder private var mark: some View {
+        if thing.pinned { Text(AboutMe.Lever.always.rawValue).voice(.smallStrong, Ink.amberText).fixedSize().padding(.horizontal, 6).padding(.vertical, 2).overlay { RoundedRectangle(cornerRadius: 4).strokeBorder(Ink.amberText, lineWidth: 2) } }
+    }
+}
+
+/// A row that leads somewhere else.
+private struct AboutWay: View {
+    let title: String
+    var line = "", chevron = false
+    @Environment(\.dynamicTypeSize) private var type
+    var body: some View {
+        HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title).voice(.strong).multilineTextAlignment(.leading)
+                if !line.isEmpty { Text(line).voice(.small, Ink.soft).lineLimit(type.isAccessibilitySize ? 4 : 2).multilineTextAlignment(.leading) }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if chevron { Image(systemName: "chevron.right").imageScale(.small).foregroundStyle(Ink.soft).accessibilityHidden(true) }
+        }
+        .frame(minHeight: 48).contentShape(.rect)
+    }
+}
+
+/// All things of one topic.
+private struct AboutPart: View {
+    let topic: String
+    @Query(sort: \Memory.created, order: .reverse) private var memories: [Memory]
+    @State private var back: AboutUndo?
+    @State private var open: AboutThing.ID?
+    var body: some View {
+        List {
+            VStack(alignment: .leading, spacing: 10) { Display(AboutMe.name(topic), 44); Rule(heavy: true) }.padding(.trailing, 8).plainRow().listRowSeparator(.hidden)
+            ForEach(AboutMe.parts(memories.map(\.thing)).first { $0.topic == topic }?.things ?? []) { t in AboutRow(thing: t) { open = t.id } }
+        }
+        .aboutList(AboutMe.name(topic), $back).aboutThing($open, $back)
+    }
+}
+
+private struct NotForMePage: View {
+    @Environment(AppModel.self) private var app
+    @Query(sort: \Memory.created, order: .reverse) private var memories: [Memory]
+    @Query(sort: [SortDescriptor(\NotSuggested.at, order: .reverse), SortDescriptor(\NotSuggested.number, order: .reverse)]) private var places: [NotSuggested]
+    @State private var back: AboutUndo?
+    var body: some View {
+        let things = memories.map(\.thing).filter(\.never).sorted { ($0.neverAt ?? $0.created) > ($1.neverAt ?? $1.created) }
+        List {
+            VStack(alignment: .leading, spacing: 10) {
+                Display(NotForMe.notForMe, 44); Rule(heavy: true)
+                Text(things.isEmpty && places.isEmpty ? "Nothing is turned down." : "Caboose does not use these and does not bring them up again.").voice(.body).fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(.trailing, 8).plainRow().listRowSeparator(.hidden)
+            if !things.isEmpty {
+                Section { ForEach(things) { t in
+                    row(t.text, ["Since \(AboutMe.day(t.neverAt ?? t.created))"], "Use again") {
+                        let old = app.about.old([t.id])
+                        app.about.set(t.id, .fits)
+                        back = AboutUndo(said: "\"\(AboutUndo.short(t.text))\" counts again when it fits.") { app.about.back(old) }
+                    }
+                } } header: { PlainSectionHeader("Things") }
+            }
+            if !places.isEmpty {
+                Section { ForEach(places) { p in
+                    row(p.name, [p.address, p.reason], NotForMe.suggestAgain) {
+                        let place = p.place, undo = NotSuggestedStore(context: app.store.context).remove(place)
+                        back = AboutUndo(said: NotForMe.againNote(place.name), undo: undo)
+                    }
+                } } header: { PlainSectionHeader("Places") }
+            }
+        }
+        .aboutList(NotForMe.notForMe, $back)
+    }
+    private func row(_ name: String, _ lines: [String], _ action: String, _ act: @escaping () -> Void) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(name).voice(.strong).fixedSize(horizontal: false, vertical: true)
+            ForEach(lines.filter { !$0.isBlank }, id: \.self) { Text($0).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true) }
+            Button(action, action: act).buttonStyle(WordButton()).frame(minHeight: 44).accessibilityLabel("\(action): \(name)")
+        }
+        .frame(maxWidth: .infinity, alignment: .leading).padding(.top, 6).plainRow()
+    }
+}
+
+private struct PayeesPage: View {
+    @Query(filter: #Predicate<Entry> { $0.kindName == "bill" }, sort: \Entry.created, order: .reverse) private var bills: [Entry]
+    @State private var back: AboutUndo?
+    var body: some View {
+        List {
+            VStack(alignment: .leading, spacing: 10) {
+                Display("Payees from your bills", 34); Rule(heavy: true)
+                Text("Payees and accounts you chose to keep from bills, to warn you when an account changes. This list is never sent to your server.").voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(.trailing, 8).plainRow().listRowSeparator(.hidden)
+            ForEach(BillBook.payees(bills.compactMap { e in e.chat == nil ? nil : e.bill.map { (e, $0) } })) { PayeeRow(payee: $0) }
+        }
+        .aboutList("Payees from your bills", $back)
+    }
+}
+
+/// One thing: where it comes from, how much it counts, Change and Delete. What was done is said on the page, with Undo.
+private struct AboutThingSheet: View {
+    let id: UUID
+    @Binding var back: AboutUndo?
+    @Environment(AppModel.self) private var app
+    @Environment(Router.self) private var router
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var type
+    @Query(sort: \Memory.created, order: .reverse) private var memories: [Memory]
+    @State private var changes = false
+
+    var body: some View {
+        let all = memories.map(\.thing)
+        SheetPage(title: "") {
+            if let m = all.first(where: { $0.id == id }) {
+                Text(m.text).voice(.title).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
+                from(m)
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("How much does it count?").voice(.strong).accessibilityAddTraits(.isHeader)
+                    levers(m)
+                    Text(says(m, all)).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
+                }
+                let l = type.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 10)) : AnyLayout(HStackLayout(spacing: 10))
+                l {
+                    Button("Change") { changes = true }.buttonStyle(OutlineButton())
+                    Button("Delete") {
+                        let old = app.about.delete([m.id])
+                        back = AboutUndo(said: "Deleted: \(AboutUndo.short(m.text))") { app.about.back(old) }
+                        dismiss()
+                    }.buttonStyle(OutlineButton())
+                }
+                .sheet(isPresented: $changes) {
+                    AboutWrite(title: "What is right?", text: m.text, topic: AboutMe.topic(m.topic).isEmpty ? AboutMe.other : m.topic) { t, topic in
+                        let old = app.about.old([m.id])
+                        app.about.change(m.id, t, topic: topic)
+                        back = AboutUndo(said: "Changed") { app.about.back(old) }
+                        dismiss()
+                    }
+                }
+            }
+        }
+    }
+    @ViewBuilder private func from(_ m: AboutThing) -> some View {
+        if let c = m.chat, let chat = try? app.store.context.fetch(FetchDescriptor<Chat>(predicate: #Predicate { $0.id == c })).first {
+            Button { dismiss(); router.open(chat) } label: {
+                AboutWay(title: AboutMe.proof(m), line: ChatListRules.displayTitle(chat.title, explain: ExplainChats.of(c, app.links) != nil, locked: app.lock.lockedFolder(for: c, store: app.store, links: app.links) != nil), chevron: true)
+                    .padding(.horizontal, 14).padding(.vertical, 6).card()
+            }
+            .buttonStyle(.plain).accessibilityHint("Opens the chat")
+        } else {
+            Text(AboutMe.proof(m) + (m.chat == nil ? "" : ". The chat is no longer here.")).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
+        }
+    }
+    private func says(_ m: AboutThing, _ all: [AboutThing]) -> String {
+        let l = AboutMe.lever(m), room = app.budget.memories, tells = app.tells || app.list == nil
+        if app.settings.aboutOff { return "About me is off, so nothing goes along." }
+        if app.settings.mem.active, l != .never { return "Nowledge Mem is on, and chats read that instead." }
+        return AboutMe.does(l, tells: tells, room: room, out: !AboutMe.start(all, room: room, tells: tells).contains { $0.id == m.id })
+    }
+    /// The three words side by side, or one under the other where they do not fit. They stay one control, as the choice is one.
+    private func levers(_ m: AboutThing) -> some View {
+        let big = type.isAccessibilitySize, l = big ? AnyLayout(VStackLayout(spacing: 0)) : AnyLayout(HStackLayout(spacing: 0)), now = AboutMe.lever(m), shape = RoundedRectangle(cornerRadius: big ? 20 : 25, style: .circular)
+        return l {
+            ForEach(AboutMe.Lever.allCases) { o in
+                if big, o != .always { Rule() }
+                Button { if o != now { pick(m, o) } } label: {
+                    Text(o.rawValue).voice(.smallStrong, o == now ? Ink.ground : Ink.text).lineLimit(big ? 2 : 1).minimumScaleFactor(big ? 1 : 0.8).padding(.horizontal, 6).padding(.vertical, 8)
+                        .frame(maxWidth: .infinity, minHeight: 46).background(o == now ? Ink.text : .clear).contentShape(.rect)
+                }
+                .buttonStyle(.plain).accessibilityAddTraits(o == now ? .isSelected : [])
+            }
+        }
+        .clipShape(shape).overlay { shape.strokeBorder(Ink.text, lineWidth: 2) }
+    }
+    private func pick(_ m: AboutThing, _ l: AboutMe.Lever) {
+        let old = app.about.old([m.id]), name = "\"\(AboutUndo.short(m.text))\""
+        app.about.set(m.id, l)
+        back = AboutUndo(said: name + (l == .never ? " does not count and will not come back." : l == .always ? " counts always." : " counts when it fits.")) { app.about.back(old) }
+        if l == .never { dismiss() }
+    }
+}
+
+/// Where a thing is written or changed. With `topic` it can also move to another part of the page.
+private struct AboutWrite: View {
+    let title: String
+    @State var text = ""
+    @State var topic: String?
+    let save: (String, String) -> Void
+    @FocusState private var typing: Bool
+    @Environment(\.dismiss) private var dismiss
+    init(title: String, text: String = "", topic: String? = nil, save: @escaping (String, String) -> Void) { self.title = title; _text = State(initialValue: text); _topic = State(initialValue: topic); self.save = save }
+    var body: some View {
+        SheetPage(title: "") {
+            Text(title).voice(.title).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
+            TextField(title, text: $text, prompt: Text(""), axis: .vertical).voice(.body).lineLimit(2...8).focused($typing).padding(14).frame(maxWidth: .infinity, alignment: .leading).card(typing ? Ink.text : Ink.edge)
+            if topic != nil {
+                Text("Topic").voice(.strong)
+                Wrap(gap: 8) { ForEach(AboutMe.topics, id: \.0) { t in Chip(text: t.1, on: topic == t.0) { topic = t.0 } } }
+            } else {
+                Text("One thing at a time, such as \"I eat no meat\".").voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
+            }
+            Button("Save") { dismiss(); save(text, topic ?? "") }.buttonStyle(MainButton()).disabled(text.isBlank)
+        }
+        .onAppear { typing = true }
+    }
+}
+
+/// What Caboose may keep, and what can be done with all of it.
+private struct AboutMenu: View {
+    let all: [AboutThing], save: () -> Void, delete: () -> Void
+    @Environment(AppModel.self) private var app
+    @Environment(\.dismiss) private var dismiss
+    @State private var sure = false
+    var body: some View {
+        SheetPage(title: "") {
+            Text("What Caboose may keep").voice(.title).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
+            VStack(spacing: 0) {
+                pick(false, "What comes up in chats", "Keeps what you mention about yourself and uses it in answers.")
+                pick(true, "Nothing", "Nothing new is kept and nothing is used. What is here stays until you delete it.")
+            }
+            if !all.isEmpty {
+                VStack(spacing: 10) {
+                    Button("Save as a file") { dismiss(); save() }.buttonStyle(OutlineButton())
+                    Button("Delete everything") { sure = true }.buttonStyle(WordButton()).frame(minHeight: 44)
+                }
+            }
+        }
+        .choices($sure, all.count == 1 ? "Delete the one thing here?" : "Delete all \(all.count) things?", note: "What you turned down goes too, so it could come back. Your chats stay.") { [Choice(label: "Delete", red: true) { dismiss(); delete() }] }
+    }
+    private func pick(_ off: Bool, _ name: String, _ line: String) -> some View {
+        let on = app.settings.aboutOff == off
+        return Button { app.settings.aboutOff = off } label: {
+            HStack(spacing: 12) {
+                Image(systemName: on ? "largecircle.fill.circle" : "circle").foregroundStyle(on ? Ink.text : Ink.soft).accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) { Text(name).voice(.strong); Text(line).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true) }.multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .padding(.vertical, 8).frame(minHeight: 60).contentShape(.rect)
+        }
+        .buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
+    }
+}
+
+private struct AboutFile: FileDocument {
+    static let readableContentTypes = [UTType.plainText]
+    let text: String
+    init(text: String) { self.text = text }
+    init(configuration: ReadConfiguration) { text = "" }
+    func fileWrapper(configuration: WriteConfiguration) -> FileWrapper { FileWrapper(regularFileWithContents: Data(text.utf8)) }
+}

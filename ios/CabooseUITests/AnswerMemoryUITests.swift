@@ -9,7 +9,7 @@ final class AnswerMemoryUITests: ScreenTest {
         open()
         say("When does the ferry leave?")
         seen(ferry)
-        let save = app.buttons["Save to memory"], remove = app.buttons["Remove from memory"], undo = app.buttons["Undo"]
+        let save = app.buttons["Keep in About me"], remove = app.buttons["Take out of About me"], undo = app.buttons["Undo"]
         XCTAssert(save.waitForExistence(timeout: patience))
         save.tap()
         XCTAssert(remove.waitForExistence(timeout: patience) && undo.exists && !save.exists)
@@ -29,11 +29,12 @@ final class AnswerMemoryUITests: ScreenTest {
         save.tap()
         XCTAssert(remove.waitForExistence(timeout: patience))
 
-        back(); tap("Memory")
-        let forget = button("Forget: \(ferry)")
-        XCTAssert(forget.waitForExistence(timeout: patience))
-        forget.tap()
-        XCTAssert(forget.waitForNonExistence(timeout: patience))
+        back(); tap("About me")
+        let row = button(ferry)
+        XCTAssert(row.waitForExistence(timeout: patience))
+        row.tap()
+        tap("Delete")
+        XCTAssert(row.waitForNonExistence(timeout: patience))
         back(); reopen()
         XCTAssert(save.waitForExistence(timeout: patience) && !remove.exists)
     }
@@ -62,7 +63,7 @@ final class AnswerMemoryShotsUITests: ScreenTest {
         app.launchEnvironment["CABOOSE_SEED_THEME"] = "light"
         open()
         say("When does the ferry leave?")
-        let save = app.buttons["Save to memory"], remove = app.buttons["Remove from memory"]
+        let save = app.buttons["Keep in About me"], remove = app.buttons["Take out of About me"]
         XCTAssert(save.waitForExistence(timeout: patience))
         lightAndDark { ground(isDark: $0 == "dark"); shot("empty-\($0)-\(size)") }
         save.tap()
@@ -77,14 +78,14 @@ final class AnswerMemoryShotsUITests: ScreenTest {
         app.launchEnvironment["CABOOSE_SEED_THEME"] = "light"
         open()
         say("When does the ferry leave?")
-        let save = app.buttons["Save to memory"]
+        let save = app.buttons["Keep in About me"]
         XCTAssert(save.waitForExistence(timeout: patience))
         save.tap()
-        XCTAssert(app.buttons["Remove from memory"].waitForExistence(timeout: patience))
+        XCTAssert(app.buttons["Take out of About me"].waitForExistence(timeout: patience))
         say("And when does it leave?")
         XCTAssert(save.waitForExistence(timeout: patience))
         save.tap()
-        seen("Already in memory")
+        seen("Already in About me")
         lightAndDark { ground(isDark: $0 == "dark"); shot("already-\($0)-\(size)") }
     }
     func testAlreadyNormal() { already("normal") }

@@ -94,7 +94,7 @@ final class PrivatePapersUITests: ScreenTest {
         refused(locked("Contract.pdf"), text(inner))
         tap("More for Contract.pdf"); tap("Share"); XCTAssertFalse(app.otherElements["ActivityListView"].waitForExistence(timeout: 2), "the file goes out without the lock")
         app.navigationBars.buttons.firstMatch.tap()
-        write(inner, into: app.searchFields["Search chats, files, memory"].firstMatch)
+        write(inner, into: app.searchFields["Search chats, files, About me"].firstMatch)
         XCTAssertFalse(text("Contract.pdf").waitForExistence(timeout: 3), "found by a word that is in it")
     }
     func testSeveralFilesWithAPrivateOneAskBeforeTheyGoOut() {
@@ -205,7 +205,7 @@ final class PrivatePapersShotsUITests: ScreenTest {
         }
         launch("files-on", size: size); seen("Contract.pdf"); both("10-library-locked")
         app.navigationBars.buttons.firstMatch.tap()
-        write("Contract", into: app.searchFields["Search chats, files, memory"].firstMatch); seen("Contract.pdf"); both("11-search")
+        write("Contract", into: app.searchFields["Search chats, files, About me"].firstMatch); seen("Contract.pdf"); both("11-search")
         launch("folder", lock: "off", size: size); reach(more); more.tap(); tap("Make private"); seen("The lock is off"); both("12-lock-off")
         launch("folder", lock: "none", size: size); reach(more); more.tap(); tap("Make private"); seen("Set a screen lock on this phone first"); both("13-no-lock")
     }

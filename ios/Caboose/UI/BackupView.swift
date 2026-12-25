@@ -207,7 +207,7 @@ private struct RestoreView: View {
                             }
                         }
                         if !fault.isEmpty { NoteCard(color: Ink.red, title: fault).id(fault) }
-                        Text("It takes the place of the chats, documents, memory and skills on this iPhone. Keys and addresses that are here stay.").voice(.small, Ink.soft)
+                        Text("It takes the place of the chats, documents, About me and skills on this iPhone. Keys and addresses that are here stay.").voice(.small, Ink.soft)
                     }
                 }
                 .padding(20)

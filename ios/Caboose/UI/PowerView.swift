@@ -204,7 +204,7 @@ struct Facts: View {
 
 private struct LeavesFacts: View {
     let service: Service
-    var body: some View { Facts(title: "What leaves the iPhone", lines: (service.plan?.data ?? []) + ["Your saved chats, your memory and the key stay on this iPhone."]) }
+    var body: some View { Facts(title: "What leaves the iPhone", lines: (service.plan?.data ?? []) + ["Your saved chats, About me and the key stay on this iPhone."]) }
 }
 
 /// Numbered, because the person leaves the app between two of them.

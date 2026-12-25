@@ -651,25 +651,25 @@ private struct PinButton: View {
     @Environment(\.savedAnswers) private var saved
     var body: some View {
         let done = saved[entry] != nil
-        Button(done ? "Remove from memory" : "Save to memory", systemImage: done ? "bookmark.fill" : "bookmark") { chat.toggleMemory(entry) }
+        Button(done ? "Take out of About me" : "Keep in About me", systemImage: done ? "bookmark.fill" : "bookmark") { chat.toggleMemory(entry) }
             .labelStyle(.iconOnly).foregroundStyle(done ? Ink.green : Ink.soft).target()
     }
 }
 
-/// Says under an answer that it was just saved, or that its words were in memory before. Its words stand above, so they are not said again.
+/// Says under an answer that it was just saved, or that its words were there before. Its words stand above, so they are not said again.
 private struct SavedNote: View {
     let entry: Entry, chat: ChatModel
     @Environment(\.savedAnswers) private var saved
     var body: some View {
         if let n = chat.memoryNote, n.answer == entry.id, saved.ids.contains(n.memory) {
-            if n.new { RememberedNote { chat.toggleMemory(entry) } } else { RememberedNote(title: "Already in memory") }
+            if n.new { RememberedNote { chat.toggleMemory(entry) } } else { RememberedNote(title: "Already in About me") }
         }
     }
 }
 
-/// What is in memory, said in a chat.
+/// What About me kept, said in a chat.
 private struct RememberedNote: View {
-    var title = "Remembered on this phone", text = ""
+    var title = "Kept in About me", text = ""
     var undo: (() -> Void)?
     @Environment(\.dynamicTypeSize) private var type
     var body: some View {

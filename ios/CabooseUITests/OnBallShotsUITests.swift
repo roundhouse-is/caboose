@@ -74,7 +74,7 @@ final class OnBallShotsUITests: ScreenTest {
             XCTAssertFalse(holding("2 things").firstMatch.exists, "the locked row says how much the folder holds")
             lightAndDark { shot("iphone-chats-locked-health-\($0)-\(size)") }
             app.swipeDown(velocity: .fast)
-            let search = app.searchFields["Search chats, files, memory"].firstMatch
+            let search = app.searchFields["Search chats, files, About me"].firstMatch
             XCTAssertTrue(search.waitForExistence(timeout: patience), "the search field is not on Chats")
             search.tap()
             write("Your health")

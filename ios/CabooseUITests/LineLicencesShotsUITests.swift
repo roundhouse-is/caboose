@@ -12,7 +12,7 @@ final class LineLicencesShotsUITests: ScreenTest {
             openSettings()
             // The row of Settings, not "More for" of the chat behind the sheet.
             let more = app.buttons.matching(NSPredicate(format: "label == 'More' OR label BEGINSWITH 'More,'")).firstMatch
-            seen("Memory")
+            seen("About me")
             // The list makes a row only when it is scrolled to.
             for _ in 0..<12 where !(more.exists && more.isHittable) { app.swipeUp() }
             more.tap(); tap("About"); tap("Credits")

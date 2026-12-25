@@ -16,7 +16,7 @@ final class WhatsNewUITests: ScreenTest {
     func testTheCrossEndsTheLineAndNothingMoves() {
         launch(had: "0.17.0")
         XCTAssert(app.buttons[line].waitForExistence(timeout: patience))
-        let memory = button("Memory"), at = memory.frame
+        let memory = button("About me"), at = memory.frame
         app.buttons["Close: Caboose was updated"].tap()
         XCTAssert(app.buttons[line].waitForNonExistence(timeout: patience))
         screenAtRest()
@@ -44,7 +44,7 @@ final class WhatsNewUITests: ScreenTest {
 
     func testAFirstInstallHasNoLine() {
         launch(had: nil)
-        XCTAssert(button("Memory").waitForExistence(timeout: patience))
+        XCTAssert(button("About me").waitForExistence(timeout: patience))
         XCTAssertFalse(app.buttons[line].exists)
     }
 }

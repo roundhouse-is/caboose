@@ -23,7 +23,7 @@ enum NotForMeTool {
         // A wrong site would leave out somebody else.
         if !again, !p.host.isEmpty, await !c.found().site(NotForMe.host(p.host)) { p.host = "" }
         guard !p.name.isEmpty else { throw ToolFault("Give the name of the place.") }
-        guard let context = c.memories?.context else { throw ToolFault("Not for me is not available here.") }
+        guard let context = c.about?.context else { throw ToolFault("Not for me is not available here.") }
         let list = NotSuggestedStore(context: context)
         if again { list.remove(p) } else { list.add(p) }
         let target = JSON.obj(("name", .string(p.name)), ("address", .string(p.address)), ("site", .string(p.host)), ("phone", .string(p.phone)), ("reason", .string(p.reason))).encoded

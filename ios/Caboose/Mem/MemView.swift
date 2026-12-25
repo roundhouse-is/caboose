@@ -4,7 +4,7 @@ extension Mem {
     /// How it stands, as a lamp and in words.
     var shown: (color: Color, line: String, pulse: Bool) {
         if status == .checking { return (Ink.amber, "Checking", true) }
-        guard active else { return (Ink.faint, "Off. Caboose uses its own memory.", false) }
+        guard active else { return (Ink.faint, "Off. Caboose uses About me on this phone.", false) }
         return switch status {
         case .connected: (Ink.green, "Connected", false)
         case .refused: (Ink.red, "Mem refused the key.", false)
@@ -66,7 +66,7 @@ struct MemView: View {
         Toggle(isOn: Binding { on } set: { turn($0) }) { VStack(alignment: .leading, spacing: 2) { Text(title).voice(.body); Text(line).voice(.small, Ink.soft) } }.tint(Ink.green)
     }
     private var use: some View {
-        Section { toggle("Use Nowledge Mem", "Memory and context come from your Mem. When off, Caboose uses its own memory.", settings.on) { mem.turn($0) } }
+        Section { toggle("Use Nowledge Mem", "Memory and context come from your Mem. When off, Caboose uses About me on this phone.", settings.on) { mem.turn($0) } }
     }
 
     private var login: some View {

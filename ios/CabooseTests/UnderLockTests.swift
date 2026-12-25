@@ -14,6 +14,7 @@ import Vision
     private static let files = [
         "AppCover.swift": "the way itself",
         "CabooseApp.swift": "the first screen: backups, gifts, mail and Live",
+        "AboutMeView.swift": "what Caboose knows about the person, and the name of a health chat stays behind the lock",
         "BrowserPanel.swift": "web pages", "BrowserTasksView.swift": "web tasks", "MemView.swift": "memory",
         "DealCardSheet.swift": "shopping", "GiftUi.swift": "shopping", "ShopAllOrdersView.swift": "shopping", "ShopOrderPart.swift": "shopping", "SpendPart.swift": "shopping",
         "BoardingPassView.swift": "a trip", "FolderCard.swift": "the days of a trip, and tidying, which leaves health out", "FolderExpensesView.swift": "a trip", "TripSetupCard.swift": "a trip",

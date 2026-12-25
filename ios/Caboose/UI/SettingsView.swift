@@ -260,7 +260,7 @@ struct ServerSettingsPage: View {
             add
             Button("What works") { works = true }.voice(.body)
             Button("Sign out") { signOut = true }.voice(.body, Ink.redText)
-                .choices($signOut, "Sign out?", note: plan ? ChatGptLogin.signOut : "The key is deleted from this iPhone. Chats, memory and connections stay.") { [Choice(label: "Sign out", red: true) { dismiss(); app.signOut() }] }
+                .choices($signOut, "Sign out?", note: plan ? ChatGptLogin.signOut : "The key is deleted from this iPhone. Chats, About me and connections stay.") { [Choice(label: "Sign out", red: true) { dismiss(); app.signOut() }] }
         } header: { head("Server") } footer: { room } }
     }
     /// `talks`: Live has a model to talk with, chosen or not.
@@ -321,7 +321,7 @@ struct ServerSettingsPage: View {
     }
 }
 
-private struct InstructionsPage: View {
+struct InstructionsPage: View {
     @Environment(AppModel.self) private var app
     var body: some View {
         @Bindable var app = app

@@ -30,7 +30,7 @@ final class FilesUITests: ScreenTest {
         app.buttons["More for Packing"].tap(); tap("Delete"); seen("Document deleted")
         XCTAssert(app.buttons["Undo"].waitForNonExistence(timeout: 25))
         app.navigationBars.buttons.firstMatch.tap()
-        let field = app.searchFields["Search chats, files, memory"].firstMatch
+        let field = app.searchFields["Search chats, files, About me"].firstMatch
         write("red train", into: field)
         let more = app.buttons["More for A small red train"].firstMatch
         if !more.waitForExistence(timeout: 3) {

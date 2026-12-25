@@ -149,11 +149,12 @@ nonisolated enum Prompt {
     /// right behind the message keep a model from that, see docs/architecture/context-engine.md.
     private static let tongue = "Write the reply, cards and documents in the language of the user's words above, not in the one of their home, memories or files, unless they ask for another."
 
-    /// The volatile part of one message: the time, the iPhone's country and language, up to three memories it mentions, and which language to write in. Every message has the time: "the next train" needs it
+    /// The volatile part of one message: the time, the iPhone's country and language, what About me has for it, and which language to write in. Every message has the time: "the next train" needs it
     /// in any language. The offset is there because models get it wrong from the name of the zone, and the next days because they get the weekday
-    /// of a date wrong. `ranked` memories come from a search that already matched them to this message.
-    /// `run`: a scheduled run sent the message.
-    static func tail(_ text: String, system: String, memories: [String], ranked: Bool = false, now: Date, zone: TimeZone = .current, spoken: Bool = false, phone: SearchWhere? = nil, run: Bool = false) -> String {
+    /// of a date wrong. `ranked` memories were already matched to this message and to
+    /// what the chat was told. What counts again is told again, also when `system` names it.
+    /// At most `most` of `memories` go along. `note` is what no longer counts, see `AboutMe.gone`. `run`: a scheduled run sent the message.
+    static func tail(_ text: String, system: String, memories: [String], ranked: Bool = false, now: Date, zone: TimeZone = .current, spoken: Bool = false, phone: SearchWhere? = nil, run: Bool = false, most: Int = 3, note: String = "") -> String {
         let place = zone.identifier == "GMT" ? "Z" : zone.identifier == "UTC" ? "UTC" : "\(zone.identifier) (\(stamp(now, "OOOO", zone)))"
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = zone
@@ -162,12 +163,13 @@ nonisolated enum Prompt {
         // Without it a postcode reads as a US ZIP and a doctor is looked for in another country's health service.
         if let phone, case let line = SearchWhere.line(phone), !line.isEmpty { parts.append(line) }
         let said = words(text)
-        let hits = memories.filter { !system.contains($0) && (ranked || !words($0).isDisjoint(with: said)) }.prefix(3)
+        let hits = memories.filter { ranked || !system.contains($0) && !words($0).isDisjoint(with: said) }.prefix(most)
         if !hits.isEmpty { parts.append("Also known: " + hits.map { m in
             var m = String(m.prefix(160))
             while m.hasSuffix(".") { m.removeLast() }
             return m
         }.joined(separator: "; ") + ".") }
+        if !note.isEmpty { parts.append(note) }
         // A photo alone has no words to go by.
         if text.contains(where: \.isLetter) { parts.append(tongue) }
         let background = "\n\n[Background, do not mention unless asked. \(parts.joined(separator: " "))]"
@@ -201,7 +203,7 @@ nonisolated enum Prompt {
     static let closing = "[No more tool calls in this reply. Answer the user now from what you have. Say what was done and what was not done. Do not claim anything a tool result does not confirm.]"
     static let searchHint = "\n\n[Mode: search. Look it up with the search tool before answering and name your sources.]"
 
-    private static func words(_ s: String) -> Set<String> {
+    static func words(_ s: String) -> Set<String> {
         Set(s.lowercased().split { !($0.isASCII && ($0.isLetter || $0.isNumber)) }.filter { $0.count >= 4 }.map(String.init))
     }
     /// Stands before words that are read again without their tail, so that "tomorrow" in them still means a day. It is the day they were said,

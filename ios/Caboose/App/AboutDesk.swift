@@ -1,0 +1,180 @@
+import Foundation
+import SwiftData
+
+/// What About me does with the store and the decision model. The rules are in `AboutMe`.
+struct AboutDesk {
+    let context: ModelContext
+    /// About me keeps nothing new and uses nothing.
+    var off = false
+    /// A decision model is there and answers.
+    var tells = false
+    var ask: @MainActor ([Question], JSON, Double) async -> Scored = { _, _, _ in .missing }
+    /// The small chat model, where no decision model answers.
+    var word: @MainActor (String, String) async -> DecideWord? = { _, _ in nil }
+
+    var all: [Memory] { (try? context.fetch(FetchDescriptor<Memory>(sortBy: [SortDescriptor(\.created, order: .reverse)]))) ?? [] }
+    private func row(_ id: UUID) -> Memory? { all.first { $0.id == id } }
+    private func chat(_ id: UUID?) -> Chat? { id.flatMap { id in try? context.fetch(FetchDescriptor<Chat>(predicate: #Predicate { $0.id == id })).first } }
+    private func save() { try? context.save() }
+
+    // MARK: What a message brings
+
+    struct Tail { var known: [String] = [], note = "" }
+    /// The part of a message's tail that is from About me. `start` is the fixed start of the chat, and `ends` is what earlier messages brought.
+    func tail(_ text: String, start: String, ends: String, room: Int) async -> Tail {
+        if off { return Tail(note: AboutMe.offLine(start: start, ends: ends)) }
+        let all = all.map(\.thing), waiting = AboutMe.waiting(all, start: start, ends: ends)
+        return Tail(known: AboutMe.along(waiting, text, fit: await fit(all, waiting, text, room), room: room).map { AboutMe.atEnd($0.text) }, note: note(all, start, ends))
+    }
+    private func note(_ all: [AboutThing], _ start: String, _ ends: String) -> String {
+        [AboutMe.onLine(ends: ends), AboutMe.goneLine(AboutMe.gone(all, start: start, ends: ends))].filter { !$0.isEmpty }.joined(separator: " ")
+    }
+    private func fit(_ all: [AboutThing], _ waiting: [AboutThing], _ text: String, _ room: Int) async -> [UUID: Double]? {
+        // Without a decision model a chat has them in its start. One that began while there was a model gets them here.
+        guard tells else { return AboutMe.start(all, room: room, tells: false).reduce(into: [:]) { $0[$1.id] = 1 } }
+        // A photo without words: nobody can tell.
+        if text.isBlank { return nil }
+        let q = AboutMe.questions(waiting, room: room)
+        if q.isEmpty { return [:] }
+        return AboutMe.fitting(waiting, await ask(q, .obj(("message", .string(String(text.prefix(1_500))))), 3))
+    }
+    /// For a session that hears a message only after it was sent: everything that counts and is not in its start.
+    func beside(start: String, ends: String, room: Int) -> String {
+        if off { let l = AboutMe.offLine(start: start, ends: ends); return l.isEmpty ? "" : "\n\n" + l }
+        let all = all.map(\.thing), waiting = AboutMe.waiting(all, start: start, ends: ends), more = (waiting.filter(\.pinned) + waiting.filter { !$0.pinned }).prefix(room)
+        let gone = note(all, start, ends)
+        return (more.isEmpty ? "" : "\n\nAlso known about the user, use it only where it fits:\n" + more.map { "- " + AboutMe.atEnd($0.text) }.joined(separator: "\n")) + (gone.isEmpty ? "" : "\n\n" + gone)
+    }
+
+    // MARK: What a chat wants to keep
+
+    /// `text` holds the words of the new thing, or nil when nothing new is there.
+    struct Kept { let told: String, text: String? }
+    private static let asked = "Does the user ask in this message to remember, note or save something about them?"
+    private static let sure = 0.8, compared = 60
+
+    /// A fact that the model of `id` wants to keep. `message` is what the person wrote last.
+    func learn(_ fact: String, topic: String, chat id: UUID, message: String) async -> Kept {
+        if off { return Kept(told: AboutMe.off, text: nil) }
+        func same() -> Memory? { all.first { !$0.never && AboutMe.flat($0.text) == AboutMe.flat(fact) } }
+        if let m = same() { return Kept(told: AboutMe.already + m.text, text: nil) }
+        let every = all.map(\.thing).filter(\.never), turned = Array((every.filter { $0.chat == id } + every.filter { $0.chat != id }).prefix(Self.compared)), forgot = chat(id)?.forgot == true
+        let guarded = !turned.isEmpty || forgot, exact = turned.first { AboutMe.flat($0.text) == AboutMe.flat(fact) }
+        let said = await judge(fact, message, turned, guarded)
+        func close(_ m: AboutThing) -> Double? { said?.chance("same:\(m.id)") }
+        let wants = if !guarded { false } else if let p = said?.chance("asked") { p >= Self.sure } else { await word(Self.asked, String(message.prefix(1_500))) == .yes }
+        let likest = exact ?? turned.max { (close($0) ?? -1) < (close($1) ?? -1) }
+        let how: AboutMe.Same = if exact != nil { .yes } else if turned.isEmpty { .no } else if turned.allSatisfy({ close($0) != nil }) { AboutMe.same(likest.flatMap(close)) } else { await bySmall(fact, turned) }
+        // While it was judged, another call may have kept the same.
+        if let m = same() { return Kept(told: AboutMe.already + m.text, text: nil) }
+        let verdict = AboutMe.verdict(how, asked: wants, forgot: forgot, none: turned.isEmpty, near: AboutMe.near(fact, chat: id, turned))
+        if verdict == .refuse { return Kept(told: forgot && how != .yes ? AboutMe.forgot : AboutMe.refused, text: nil) }
+        // The words of the person stand in the place of what was turned down. Where no model names it, that stays where it is.
+        let old = verdict == .back && (exact != nil || said != nil) ? likest.flatMap { row($0.id) } : nil, m = old ?? Memory(text: fact, learned: true)
+        if old == nil { context.insert(m) }
+        m.text = fact; m.learned = true; m.created = .now; m.origin = m.id; m.pinned = false; m.never = false; m.neverAt = nil; m.chat = id
+        let named = AboutMe.topic(topic), placed = named.isEmpty ? said.map { Self.sorted($0) } ?? "" : named
+        if !placed.isEmpty || old == nil { m.topic = placed }
+        m.said = said?.chance("said").map { $0 >= Self.sure } ?? AboutMe.saidIn(fact, message)
+        save()
+        return Kept(told: AboutMe.kept + fact, text: fact)
+    }
+    private func judge(_ fact: String, _ message: String, _ turned: [AboutThing], _ guarded: Bool) async -> Scored? {
+        guard tells else { return nil }
+        let q = [Question(name: "said", words: "Does the user themselves say this in their message, in whatever words or language: \"\(fact.prefix(300))\"?"), Self.place("topic", fact)]
+            + (guarded ? [Question(name: "asked", words: Self.asked)] : [])
+            + turned.map { Question(name: "same:\($0.id)", words: "Do these two say the same about a person? One: \"\($0.text.prefix(300))\" The other: \"\(fact.prefix(300))\"") }
+        let said = await ask(q, .obj(("message", .string(String(message.prefix(1_500))))), 5)
+        if case .of = said { return said }
+        return nil
+    }
+    private func bySmall(_ fact: String, _ turned: [AboutThing]) async -> AboutMe.Same {
+        switch await word("Does the new fact say the same about a person as one of the old ones?", "New fact: \(fact)\nOld ones:\n" + turned.map { "- \($0.text.prefix(300))" }.joined(separator: "\n")) {
+        case .yes: .yes
+        case .no: .no
+        case .unsure: .unsure
+        default: .silent
+        }
+    }
+
+    // MARK: What the person does
+
+    /// The person writes a thing on the page. It takes the same one off Not for me.
+    @discardableResult func add(_ text: String) -> Bool {
+        let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !t.isEmpty else { return false }
+        if let old = all.first(where: { AboutMe.flat($0.text) == AboutMe.flat(t) }) {
+            guard old.never else { return false }
+            old.text = t; old.never = false; old.neverAt = nil
+        } else { context.insert(Memory(text: t, learned: false)) }
+        save()
+        return true
+    }
+    /// The words of the person count from here on. It can move to another topic too.
+    func change(_ id: UUID, _ text: String, topic: String) {
+        guard let m = row(id) else { return }
+        let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !t.isEmpty, t != m.text { m.text = t; m.learned = false; m.chat = nil; m.origin = m.id; m.said = false; m.created = .now }
+        m.topic = topic
+        save()
+    }
+    func set(_ id: UUID, _ l: AboutMe.Lever) { if let m = row(id) { m.take(AboutMe.set(m.thing, l, .now)); save() } }
+
+    /// What `back` needs: the things as they were, and which chats had already lost one.
+    struct Old { var things: [(AboutThing, UUID?)] = [], forgot: [UUID: Bool] = [:] }
+    func old(_ ids: [UUID]) -> Old { let ids = Set(ids); return Old(things: all.filter { ids.contains($0.id) }.map { ($0.thing, $0.origin) }) }
+    /// Puts things back as they were, also those that are gone.
+    func back(_ o: Old) {
+        for (t, origin) in o.things {
+            let m = row(t.id) ?? { let m = Memory(text: t.text, learned: t.learned); m.id = t.id; context.insert(m); return m }()
+            m.take(t); m.origin = origin
+        }
+        for (c, on) in o.forgot { chat(c)?.forgot = on }
+        save()
+    }
+    /// Deletes the words. Their chats note that something went, so that it does not come back from there.
+    @discardableResult func delete(_ ids: [UUID]) -> Old {
+        var o = old(ids)
+        for (t, _) in o.things { if t.learned, let c = chat(t.chat), o.forgot[c.id] == nil { o.forgot[c.id] = c.forgot; c.forgot = true } }
+        for id in ids { if let m = row(id) { context.delete(m) } }
+        save()
+        return o
+    }
+    /// Undo of the note in a chat.
+    func undo(_ text: String, chat id: UUID?) {
+        let same = all.filter { !$0.never && $0.text == text }
+        guard let m = same.first(where: { $0.chat == id }) ?? same.first else { return }
+        if m.learned { chat(id)?.forgot = true }
+        delete([m.id])
+    }
+
+    // MARK: Topics
+
+    private static func place(_ name: String, _ fact: String) -> Question {
+        Question(name: name, words: "What is this fact about a person useful for? \"\(fact.prefix(300))\"", options: [
+            ("travel", "Trips, getting about, tickets, places to stay"), ("food", "What they eat, drink or cook, and places to eat"), ("shopping", "Things to buy, sizes, brands, gifts"),
+            ("home", "Where they live, their home and things in it"), (AboutMe.other, "Something else, or it is not clear")])
+    }
+    static func sorted(_ said: Scored, _ q: String = "topic") -> String { said.odds(q)?.max { $0.value < $1.value }.flatMap { $0.value >= 0.6 ? AboutMe.topic($0.key) : nil } ?? "" }
+    /// Finds a topic for what has none. What the model does not place stands under Other; without an answer it is tried again the next time.
+    func sort() async {
+        guard !off, tells else { return }
+        let due = all.filter { $0.topic.isEmpty && !$0.never }.map(\.thing)
+        for at in stride(from: 0, to: due.count, by: 20) {
+            let some = due[at..<min(at + 20, due.count)], said = await ask(some.map { Self.place("topic:\($0.id)", $0.text) }, .obj(("task", .string("Sort facts for a list"))), 20)
+            guard case .of = said, !Task.isCancelled else { return }
+            for t in some where said.odds("topic:\(t.id)") != nil {
+                if let m = row(t.id), m.topic.isEmpty { let s = Self.sorted(said, "topic:\(t.id)"); m.topic = s.isEmpty ? AboutMe.other : s }
+            }
+            save()
+        }
+    }
+}
+
+extension AppModel {
+    var about: AboutDesk {
+        AboutDesk(context: store.context, off: settings.aboutOff, tells: tells, ask: { [self] in await decide($0, $1, seconds: $2) }, word: { [self] in
+            link == .down ? nil : await server.decideWord(list?.helper ?? model(.chat), question: $0, data: $1, seconds: 8)
+        })
+    }
+}

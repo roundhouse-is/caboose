@@ -112,7 +112,7 @@ import Testing
 
     @Test func aPlaceKeepsOnlyASiteThatTheChatKnows() async throws {
         let m = try chat()
-        var c = ToolContext(memories: m.app.memories, draw: { _, _ in "" }, alarm: { _ in }, search: { _ in "" })
+        var c = ToolContext(about: m.app.about, draw: { _, _ in "" }, alarm: { _ in }, search: { _ in "" })
         c.found = { await m.foundLinks() }
         for (site, kept) in [("www.teehaus-nord.example", "teehaus-nord.example"), ("https://guess.example/", "")] {
             _ = try await NotForMeTool.tool.run(try #require(Arguments(#"{"name":"Shop \#(site)","site":"\#(site)"}"#)), c)

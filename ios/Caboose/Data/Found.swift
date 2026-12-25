@@ -40,7 +40,7 @@ struct FoundGroup: Equatable {
     let all: [FoundHit]
 }
 
-/// The one search: Folders, Chats, Files, Memory, Similar. Three rows per group, then Show all.
+/// The one search: Folders, Chats, Files, About me, Similar. Three rows per group, then Show all.
 enum Found {
     static let shown = 3
 
@@ -66,7 +66,7 @@ enum Found {
             group("folders", "Folders", folders),
             group("chats", "Chats", chats),
             group("files", "Files", files),
-            group("memory", "Memory", memory),
+            group("memory", "About me", memory),
             group("similar", "Similar", similar, withCount: false),
         ].compactMap { $0 }
     }

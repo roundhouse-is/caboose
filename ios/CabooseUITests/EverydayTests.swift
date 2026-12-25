@@ -179,7 +179,7 @@ final class EverydayTests: ScreenTest {
         say("When does it open?"); seen("At nine.")
         app.navigationBars.buttons.firstMatch.tap()
         // The placeholder words wrap over the field and carry its label; the field under them takes the typing.
-        let words = app.staticTexts["Search chats, files, memory"].firstMatch, field = app.searchFields["Search chats, files, memory"].firstMatch
+        let words = app.staticTexts["Search chats, files, About me"].firstMatch, field = app.searchFields["Search chats, files, About me"].firstMatch
         XCTAssert(words.waitForExistence(timeout: patience))
         XCTAssertGreaterThan(words.frame.height, 30, "the words grow with the text")
         field.tap(); write("brass")

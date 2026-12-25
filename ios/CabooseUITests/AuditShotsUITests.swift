@@ -66,7 +66,7 @@ final class AuditShotsUITests: ScreenTest {
     private func scrollTo(_ target: XCUIElement, name: String, maxSwipes: Int = 30, file: StaticString = #filePath, line: UInt = #line) {
         let nav = app.navigationBars.firstMatch
         let topBound: CGFloat = nav.exists && nav.frame.maxY > 0 ? nav.frame.maxY + 4 : 110
-        let searchBox = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Search chats, files, memory'")).firstMatch
+        let searchBox = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Search chats, files, About me'")).firstMatch
         let bottomBound: CGFloat = (searchBox.exists && searchBox.frame.minY > 200) ? searchBox.frame.minY - 6 : app.frame.height - 40
         func visible() -> Bool {
             target.exists && target.isHittable && target.frame.minY >= topBound && target.frame.midY <= bottomBound
@@ -165,7 +165,7 @@ final class AuditShotsUITests: ScreenTest {
         let chatsTitle = app.staticTexts["chats-title"].firstMatch
         let navBar = app.navigationBars.firstMatch
         let viewportTop: CGFloat = navBar.exists && navBar.frame.maxY > 0 ? navBar.frame.maxY : 110
-        let searchField = app.searchFields["Search chats, files, memory"].firstMatch
+        let searchField = app.searchFields["Search chats, files, About me"].firstMatch
         let viewportBottom: CGFloat = searchField.exists && searchField.frame.minY > 0 ? searchField.frame.minY : app.frame.maxY - 100
         for _ in 0..<12 {
             if chatsTitle.exists && chatsTitle.frame.minY >= viewportTop - 4
@@ -181,13 +181,13 @@ final class AuditShotsUITests: ScreenTest {
         XCTAssertLessThanOrEqual(list.frame.maxY, searchField.frame.minY + 1, "The chats list must end above the search box")
         lightAndDark { shot("chats", theme: $0, size: size) }
 
-        // 4. Your turn preview, Memory, Timetable, Folder page, and Bills/Letter chat.
+        // 4. Your turn preview, About me, Timetable, Folder page, and Bills/Letter chat.
         relaunch(size: size, env: ["CABOOSE_SEED_ACTIONS": "demo", "CABOOSE_SEED_SCREEN": "chats"])
         seen("Your turn")
         lightAndDark { shot("chats-yourturn", theme: $0, size: size) }
 
-        scrollTap("Memory")
-        seen("Remembered")
+        scrollTap("About me")
+        seen("Also here")
         lightAndDark { shot("memory", theme: $0, size: size) }
         back()
 

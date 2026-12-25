@@ -42,7 +42,10 @@ struct ChatsView: View {
     @Environment(AppModel.self) private var app
     @Environment(Router.self) private var router
     @Query(filter: #Predicate<Chat> { $0.folder == nil }, sort: \Chat.changed, order: .reverse) private var chats: [Chat]
-    @Query(sort: \Memory.created, order: .reverse) private var memories: [Memory]
+    /// What was turned down is not brought up again, also not by a search.
+    @Query(filter: #Predicate<Memory> { !$0.never }, sort: \Memory.created, order: .reverse) private var memories: [Memory]
+    @State private var thing: UUID?
+    @State private var thingBack: AboutUndo?
     @Query private var documents: [Document]
     @Query(filter: #Predicate<Entry> { $0.file != nil }) private var pictures: [Entry]
     @Query(filter: #Predicate<Attached> { !$0.gone && $0.entry != nil }) private var attached: [Attached]
@@ -129,7 +132,7 @@ struct ChatsView: View {
                         if updated || newsRoom {
                             NewsLine(on: updated, open: { router.settingsFocus = .whatsNew; router.showSettings = true }, close: { app.settings.newsSeen = WhatsNew.seen(app.settings.newsSeen, app: WhatsNew.version) })
                         }
-                        NavigationLink { MemoryView() } label: { way("Memory", "bookmark", memories.count, "saved") }.plainRow()
+                        NavigationLink { AboutMeView() } label: { way("About me", "bookmark", memories.count { !$0.never }, "saved") }.plainRow()
                         let kept = (documents.map(Filed.document) + attached.map(Filed.file) + pictures.map(Filed.picture)).filter(router.there), open = kept.count { !app.locked($0.chat) }
                         NavigationLink(value: Router.Page.files) { way("Files", "folder", open, "kept", countWord: open == 0 && !kept.isEmpty ? "Locked" : nil) }.plainRow()
                         let waits = runs.contains { $0.last?.end == .open } || router.timetable.live.values.contains { $0.approval != nil }
@@ -165,7 +168,7 @@ struct ChatsView: View {
                         .padding(.horizontal, 16).frame(maxWidth: type.isAccessibilitySize ? .infinity : nil, minHeight: side)
                         .background(Ink.surface, in: .capsule).overlay { Capsule().strokeBorder(Ink.edge, lineWidth: 2) }.contentShape(.capsule)
                 }.buttonStyle(.plain).foregroundStyle(Ink.text)
-                let search = SearchBox(label: "Search chats, files, memory", words: $words, focus: $searchFocus)
+                let search = SearchBox(label: "Search chats, files, About me", words: $words, focus: $searchFocus)
                     .modifier(SearchReader(typed: typed, open: searchFocus || !typed.isEmpty, store: app.store, said: $said))
                 // A label does not fit beside the search at the largest text, so the button goes under it.
                 Group { if type.isAccessibilitySize { VStack(spacing: 8) { search; compose } } else { HStack(spacing: 10) { search; compose } } }
@@ -182,6 +185,7 @@ struct ChatsView: View {
                 DeletedSaid(); PrivateSaid()
                 if let turnUndo { UndoBar(said: turnUndo.message, undo: { turnUndo.undo(); self.turnUndo = nil }, gone: { self.turnUndo = nil }) }
                 if let back { UndoBar(said: back.said, undo: { back.undo(); self.back = nil }, gone: { self.back = nil }) }
+                else if let thingBack { UndoBar(said: thingBack.said, undo: thingBack.undo.map { u in { u(); self.thingBack = nil } }, gone: { self.thingBack = nil }) }
             }
             .padding(.bottom, typed.isEmpty ? bar : 0).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
         }
@@ -192,6 +196,8 @@ struct ChatsView: View {
         }
         .navigationTitle("Chats").toolbarTitleDisplayMode(.inline).toolbar { ToolbarItem(placement: .principal) { Text("").accessibilityHidden(true) } }
         .sheet(isPresented: $settings) { SettingsView() }
+        .aboutThing($thing, $thingBack)
+        .task(id: thingBack) { if thingBack != nil, (try? await Task.sleep(for: .seconds(FolderRenameSheet.undoSeconds))) != nil { thingBack = nil } }
         .sheet(isPresented: Bindable(router).showSettings, onDismiss: { router.settingsFocus = nil }) { SettingsView(focus: router.settingsFocus) }
         .background { Color.clear.choices($asks, more.map(shownTitle) ?? "") { more.map(actions) ?? [] } }
         .task(id: typed) {
@@ -382,10 +388,10 @@ struct ChatsView: View {
         case "files":
             if let f = filed[h.id] { file(f, h.line) }
         case "memory":
-            if let m = memories[h.id] { MemoryRow(memory: m) }
+            if let m = memories[h.id] { AboutRow(thing: m.thing) { thing = m.id } }
         default:
             if let c = chats[h.id] { row(c, match: h.line) }
-            else if let m = memories[h.id] { MemoryRow(memory: m) }
+            else if let m = memories[h.id] { AboutRow(thing: m.thing) { thing = m.id } }
             else if let f = filed[h.id] { file(f, h.line) }
         }
     }
@@ -465,113 +471,7 @@ private struct ChatRowTitle: View {
     }
 }
 
-/// Everything Caboose remembers. It can be added to and deleted here.
-struct MemoryView: View {
-    @Environment(AppModel.self) private var app
-    @Query(sort: \Memory.created, order: .reverse) private var memories: [Memory]
-    @Query(filter: #Predicate<Entry> { $0.kindName == "bill" }, sort: \Entry.created, order: .reverse) private var bills: [Entry]
-    @Query(sort: [SortDescriptor(\NotSuggested.at, order: .reverse), SortDescriptor(\NotSuggested.number, order: .reverse)]) private var notSuggested: [NotSuggested]
-    @State private var again: (said: String, undo: () -> Void)?
-    @State private var new = ""
-    @State private var backup = false
-    @FocusState private var typing: Bool
-    @Environment(\.dynamicTypeSize) private var type
-    private var backupLine: String {
-        if !app.backups.short.isEmpty { return app.backups.short }
-        if let last = app.backups.state.last {
-            let f = DateFormatter(); f.locale = Locale(identifier: "en_GB"); f.dateFormat = "d MMM"
-            return "Last backup \(f.string(from: last.at))"
-        }
-        return "Not backed up yet"
-    }
-    var body: some View {
-        List {
-            VStack(alignment: .leading, spacing: 10) {
-                Display("Memory", 44); Rule(heavy: true)
-                Stencil("Remembered \u{00B7} \(memories.count)", Ink.soft).accessibilityAddTraits(.isHeader)
-                if memories.isEmpty {
-                    Text("Nothing remembered yet. Add a fact below.").voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
-                }
-            }
-            .padding(.trailing, 8)
-            .plainRow().listRowSeparator(.hidden)
-            if type.isAccessibilitySize {
-                VStack(alignment: .leading, spacing: 8) {
-                    addField
-                    Button("Add", action: add).buttonStyle(OutlineButton()).disabled(new.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                }
-                .padding(.trailing, 8)
-                .plainRow().listRowSeparator(.hidden, edges: .bottom)
-            } else {
-                HStack(alignment: .center, spacing: 10) {
-                    addField
-                    Button("Add", action: add).buttonStyle(WordButton()).disabled(new.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                }
-                .padding(.trailing, 8)
-                .plainRow().listRowSeparator(.hidden, edges: .bottom)
-            }
-            ForEach(memories) { MemoryRow(memory: $0) }
-            let payees = BillBook.payees(bills.compactMap { e in e.chat == nil ? nil : e.bill.map { (e, $0) } })
-            if !payees.isEmpty {
-                Section {
-                    Text("Payees and accounts you chose to keep from bills, to warn you when an account changes. This list is never sent to your server.").voice(.small, Ink.soft).plainRow().listRowSeparator(.hidden)
-                    ForEach(payees) { PayeeRow(payee: $0) }
-                } header: { PlainSectionHeader("Kept payees") }
-            }
-            if !notSuggested.isEmpty {
-                Section {
-                    Text(NotForMe.partLine).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true).plainRow().listRowSeparator(.hidden)
-                    ForEach(notSuggested) { p in
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(p.name).voice(.strong).fixedSize(horizontal: false, vertical: true)
-                            if !p.address.isBlank { Text(p.address).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true) }
-                            if !p.reason.isBlank { Text(p.reason).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true) }
-                            Button(NotForMe.suggestAgain) {
-                                let place = p.place, undo = NotSuggestedStore(context: app.store.context).remove(place)
-                                again = (NotForMe.againNote(place.name), undo)
-                            }
-                            .buttonStyle(WordButton()).frame(minHeight: 44).accessibilityLabel("\(NotForMe.suggestAgain): \(p.name)")
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading).padding(.top, 6).plainRow()
-                    }
-                } header: { PlainSectionHeader(NotForMe.partTitle(notSuggested.count)) }
-            }
-            VStack(alignment: .leading, spacing: 0) {
-                HStack(alignment: .center, spacing: 12) {
-                    Image(systemName: "lock").foregroundStyle(Ink.text).frame(minWidth: 24).accessibilityHidden(true)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Stored on this\u{00A0}phone").voice(.strong)
-                        Text(backupLine).voice(.small, Ink.soft)
-                    }.frame(maxWidth: .infinity, alignment: .leading)
-                    if !type.isAccessibilitySize {
-                        Button("Backup") { backup = true }.buttonStyle(WordButton())
-                    }
-                }
-                if type.isAccessibilitySize { Button("Backup") { backup = true }.buttonStyle(OutlineButton()).padding(.top, 10) }
-            }
-            .padding(14).card().contentShape(.rect).onTapGesture { backup = true }
-            .plainRow().listRowSeparator(.hidden)
-        }
-        .listStyle(.plain).scrollContentBackground(.hidden).groundedFlush()
-        .passing { if let again { UndoBar(said: again.said, undo: { again.undo(); self.again = nil }, gone: { self.again = nil }) } }
-        .task(id: again?.said) { if again != nil, (try? await Task.sleep(for: .seconds(FolderRenameSheet.undoSeconds))) != nil { again = nil } }
-        .navigationTitle("Memory").toolbarTitleDisplayMode(.inline).toolbar { ToolbarItem(placement: .principal) { Text("").accessibilityHidden(true) } }
-        .sheet(isPresented: $backup) {
-            NavigationStack { BackupView().toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close", systemImage: "xmark") { backup = false }.tint(Ink.text) } } }
-        }
-    }
-    private var addField: some View {
-        TextField("Add something to remember", text: $new, prompt: Text("Add something to remember").foregroundStyle(Ink.faint), axis: .vertical).voice(.body).lineLimit((type.isAccessibilitySize ? 2 : 1)...4).focused($typing).padding(.horizontal, 14).padding(.vertical, 12).frame(maxWidth: .infinity, minHeight: 48, alignment: .leading).card(typing ? Ink.text : Ink.edge).accessibilityLabel("Something to remember").submitLabel(.done).onSubmit(add)
-    }
-    private func add() {
-        let trimmed = new.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return }
-        app.memories.save(trimmed, learned: false)
-        new = ""
-    }
-}
-
-private struct PayeeRow: View {
+struct PayeeRow: View {
     let payee: BillBook.Payee
     @Environment(AppModel.self) private var app
     var body: some View {
@@ -586,18 +486,4 @@ private struct PayeeRow: View {
         .plainRow().swipeActions { Button("Forget", systemImage: "trash", role: .destructive, action: forget).tint(Ink.button) }
     }
     private func forget() { BillBook(store: app.store).forget(payee) }
-}
-
-private struct MemoryRow: View {
-    let memory: Memory
-    @Environment(AppModel.self) private var app
-    var body: some View {
-        HStack(spacing: 4) {
-            VStack(alignment: .leading, spacing: 3) { Text(memory.text).voice(.body); Text((memory.learned ? "learned " : "you added ") + memory.created.formatted(.dateTime.day().month(.abbreviated).locale(Locale(identifier: "en_GB")))).voice(.small, Ink.faint) }
-                .frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 4).accessibilityElement(children: .combine)
-            Button("Forget", systemImage: "trash", action: forget).labelStyle(.iconOnly).buttonStyle(.plain).foregroundStyle(Ink.faint).target().accessibilityLabel("Forget: \(memory.text)")
-        }
-        .plainRow().swipeActions { Button("Forget", systemImage: "trash", role: .destructive, action: forget).tint(Ink.button) }
-    }
-    private func forget() { app.store.context.delete(memory); try? app.store.context.save() }
 }

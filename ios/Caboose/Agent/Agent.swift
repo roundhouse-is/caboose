@@ -485,7 +485,7 @@ struct Agent {
             step.seconds = Date.now.timeIntervalSince(start); step.alarm = alarm; step.events = events; step.undo = undo
             step.sources = foundTrace?.sources; step.searchNote = foundTrace?.note; step.leftOut = foundTrace.flatMap { $0.leftOut.isEmpty ? nil : $0.leftOut }; step.searchProblem = foundProblem; step.readNote = readNote; step.readPage = readPage; step.weather = weather; step.setUp = setUp; step.finds = finds
             end(.done, result)
-            if tool.name == "memory_save" { emit(.remembered(args.text("text"))) }
+            if tool.name == "memory_save", result.hasPrefix(AboutMe.kept) { emit(.remembered(args.text("text").trimmingCharacters(in: .whitespacesAndNewlines))) }
             return result
         } catch {
             // A mail that was cut off by Stop may have gone out, so the step does not only say that it was stopped.

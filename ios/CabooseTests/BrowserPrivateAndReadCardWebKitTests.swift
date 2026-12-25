@@ -95,7 +95,7 @@ import WebKit
         task.begin()
         var recorded: [ReadPageCard] = []
         var cookieChecks = 0
-        var c = ToolContext(memories: nil, draw: { _, _ in "" }, alarm: { _ in }, search: { _ in "" })
+        var c = ToolContext(draw: { _, _ in "" }, alarm: { _ in }, search: { _ in "" })
         c.chat = UUID()
         c.mayQuietRead = true
         c.quietPage = { try await Web.page($0) }

@@ -50,9 +50,9 @@ nonisolated struct Step: Codable, Identifiable, Equatable {
     var acted: Bool?
 }
 
-/// What a tool can reach. A temporary chat gives no memory.
+/// What a tool can reach. A temporary chat gives nothing of About me.
 struct ToolContext {
-    var memories: MemoryStore?
+    var about: AboutDesk?
     /// Draws from words, as many pictures as are asked for.
     var draw: @MainActor (String, Int) async throws -> String
     var alarm: @MainActor (UUID) -> Void
@@ -279,17 +279,16 @@ enum Tools {
                 throw e
             }
         },
-        Tool(name: "memory_save", label: "Save to memory", icon: "bookmark", description: "Remember a lasting fact or preference about the user. Keep it to one short sentence.", usual: .auto,
-             parameters: [("text", "The fact to remember", true)], ask: { "Remember: \($0.text("text"))" },
+        Tool(name: "memory_save", label: "Keep in About me", icon: "bookmark", description: "Save one short, lasting fact about the user.", usual: .auto,
+             parameters: [("text", "The fact", true), ("topic", AboutMe.topicParam, false)], ask: { "Remember: \($0.text("text"))" },
              check: { a in guard !a.text("text").isEmpty else { throw ToolFault("Nothing to remember.") } }) { a, c in
-            let t = a.text("text")
+            let t = a.text("text").trimmingCharacters(in: .whitespacesAndNewlines)
             guard !t.isEmpty else { throw ToolFault("Nothing to remember.") }
-            c.memories?.save(t, learned: true)
-            return "Remembered on this phone: \(t)"
+            return await c.about?.learn(t, topic: a.text("topic"), chat: c.chat, message: c.userText).told ?? AboutMe.off
         },
-        Tool(name: "memory_search", label: "Search memory", icon: "bookmark", description: "Search what is remembered about the user.", usual: .auto,
-             parameters: [("query", "Words to look for", true)], ask: { "Search memory for \"\($0.text("query"))\"" }) { a, c in
-            let hits = c.memories?.matching(a.text("query")).prefix(10) ?? []
+        Tool(name: "memory_search", label: "Search About me", icon: "bookmark", description: "Search what is remembered about the user.", usual: .auto,
+             parameters: [("query", "Words to look for", true)], ask: { "Search About me for \"\($0.text("query"))\"" }) { a, c in
+            let hits = c.about.map { $0.off ? [] : MemoryStore(context: $0.context).matching(a.text("query")).prefix(10) } ?? []
             return hits.isEmpty ? "Nothing remembered about that." : hits.map { "- \($0)" }.joined(separator: "\n")
         },
         Tool(name: "image_generate", label: "Draw an image", icon: "photo", description: "Draw an image from a description using the user's image model. The image is shown to the user.", usual: .auto,

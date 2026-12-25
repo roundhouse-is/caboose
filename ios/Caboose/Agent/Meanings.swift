@@ -16,11 +16,11 @@ nonisolated enum Meanings {
     static func mark(_ text: String) -> String { SHA256.hash(data: Data(text.utf8)).map { String(format: "%02x", $0) }.joined() }
 
     /// Every text that should have a row, the first ones first. Beside the screen, with a context of its own.
-    @concurrent static func texts(in container: ModelContainer) async -> [(about: Subject, words: String)] {
+    @concurrent static func texts(in container: ModelContainer, about: Bool = true) async -> [(about: Subject, words: String)] {
         let c = ModelContext(container)
         func all<T: PersistentModel>(_ p: Predicate<T>? = nil) -> [T] { (try? c.fetch(FetchDescriptor(predicate: p))) ?? [] }
         func start(_ name: String, _ words: String) -> String { String("\(name)\n\(words.prefix(text * 4).trimmingCharacters(in: .whitespacesAndNewlines))".prefix(text)) }
-        let memories = (all() as [Memory]).map { (Subject(kind: .memory, id: $0.id), String($0.text.prefix(text))) }
+        let memories = (about ? all(#Predicate { !$0.never }) as [Memory] : []).map { (Subject(kind: .memory, id: $0.id), String($0.text.prefix(text))) }
         let papers = (all() as [Document]).filter { $0.chat != nil }.map { d in (Subject(kind: .document, id: d.id, chat: d.chat?.id), start(d.name, d.kind.words(d.newest?.text ?? ""))) }
         // A scan that nobody has read has no words.
         let files = (all(#Predicate { !$0.gone }) as [Attached]).filter { $0.entry != nil }.map { f in
@@ -131,7 +131,7 @@ extension AppModel {
         let models = embedders, server = server
         // Without a model only what is gone is looked for, and there is nothing of that where nothing was made.
         if store.temporary || models.isEmpty && (try? store.context.fetchCount(FetchDescriptor<Meaning>())) == 0 { return .nothing }
-        let texts = await Meanings.texts(in: store.container)
+        let texts = await Meanings.texts(in: store.container, about: !settings.aboutOff)
         return await Meanings.pass(store, texts, models) { await server.embed($1, model: $0, seconds: 60, intent: "background") }
     }
 }

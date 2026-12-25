@@ -221,16 +221,16 @@ extension AppModel {
         if m.url.isEmpty || !m.on {
             let on = !m.url.isEmpty && !m.on
             return SelfHelpState(part: "memory", title: "Memory", subject: on ? "Nowledge Mem" : "On this phone", status: "Working", tone: "green",
-                                 why: on ? "Off. Chats use this phone's memory." : "Chats use the memory on this phone.",
-                                 rows: [on ? "Nowledge Mem: off. Chats use this phone's memory." : "Memory: on this phone. Nowledge Mem is off."], screen: "memory", screenTitle: "Memory")
+                                 why: on ? "Off. Chats use About me." : "Chats use About me on this phone.",
+                                 rows: [on ? "Nowledge Mem: off. Chats use About me." : "About me: on this phone. Nowledge Mem is off."], screen: "memory", screenTitle: "Memory")
         }
         if mem.shut {
-            return SelfHelpState(part: "memory", title: "Memory", subject: "Nowledge Mem", status: "Not working", tone: "red", why: KeyShut.words("key"), rows: ["Nowledge Mem: its key does not open right now. Chats use this phone's memory."], screen: "memory", screenTitle: "Memory")
+            return SelfHelpState(part: "memory", title: "Memory", subject: "Nowledge Mem", status: "Not working", tone: "red", why: KeyShut.words("key"), rows: ["Nowledge Mem: its key does not open right now. Chats use About me."], screen: "memory", screenTitle: "Memory")
         }
         switch mem.status {
         case .connected: return SelfHelpState(part: "memory", title: "Memory", subject: "Nowledge Mem", status: "Working", tone: "green", why: "Nowledge Mem is connected.", rows: ["Nowledge Mem: connected."], screen: "memory", screenTitle: "Memory")
-        case .refused: return SelfHelpState(part: "memory", title: "Memory", subject: "Nowledge Mem", status: "Needs you", tone: "amber", why: "Mem refused the key. Chats use this phone's memory.", rows: ["Nowledge Mem: the key was refused. Chats use this phone's memory."], screen: "memory", screenTitle: "Memory")
-        case .unreachable: return SelfHelpState(part: "memory", title: "Memory", subject: "Nowledge Mem", status: "Not working", tone: "red", why: (mem.why.isEmpty ? "Cannot reach Mem." : mem.why) + " Using this phone's memory.", rows: ["Nowledge Mem: \(mem.why.isEmpty ? "cannot reach it" : "it answers, but not as it should"). Chats use this phone's memory."], screen: "memory", screenTitle: "Memory")
+        case .refused: return SelfHelpState(part: "memory", title: "Memory", subject: "Nowledge Mem", status: "Needs you", tone: "amber", why: "Mem refused the key. Chats use About me.", rows: ["Nowledge Mem: the key was refused. Chats use About me."], screen: "memory", screenTitle: "Memory")
+        case .unreachable: return SelfHelpState(part: "memory", title: "Memory", subject: "Nowledge Mem", status: "Not working", tone: "red", why: (mem.why.isEmpty ? "Cannot reach Mem." : mem.why) + " Using About me.", rows: ["Nowledge Mem: \(mem.why.isEmpty ? "cannot reach it" : "it answers, but not as it should"). Chats use About me."], screen: "memory", screenTitle: "Memory")
         default: return SelfHelpState(part: "memory", title: "Memory", subject: "Nowledge Mem", status: "Not checked", tone: "grey", why: "Nowledge Mem has not been checked yet.", rows: ["Nowledge Mem: not checked."], screen: "memory", screenTitle: "Memory")
         }
     }
@@ -295,7 +295,7 @@ extension AppModel {
             ("Search and read the web", ["web_search", "web_fetch", "open_url", "weather", "set_up_from_link"]),
             ("Use web pages", ["browser_open", "browser_read", "browser_click", "browser_type"]),
             ("Read files and calculate", ["document_read", "code_run"]),
-            ("Memory and past chats", ["memory_save", "memory_search", "chats_search", NotForMeTool.name]),
+            ("About me and past chats", ["memory_save", "memory_search", "chats_search", NotForMeTool.name]),
             ("Look at this phone", ["calendar_read", "contacts_read", "location_read", "trip_follow", "device_info"]),
             ("Do things on this phone", ["calendar_add", "reminder_add", "alarm_set", "timer_set", "message_draft", "maps_open"]),
             ("Cards, documents and parts", ["ui_show", "document_write", "bill_read", "letter_read", "delegate", ShopTool.name]),

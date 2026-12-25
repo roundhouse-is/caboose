@@ -7,6 +7,8 @@ nonisolated struct BackupDoc: Codable, Sendable {
         var id: String, title: String, createdAt: Int, updatedAt: Int, pinned: Bool?, summary: String?, summaryUpTo: Int?
         /// A question asked from a folder page: the number of its folder in this file, and when it ended. An older file has neither.
         var folder: Int? = nil, closedAt: Int? = nil
+        /// Something from it was deleted from About me, see `Chat.forgot`.
+        var forgot: Bool? = nil
     }
     struct Message: Codable {
         var id: Int, conversationId: String, role: String, content: String, createdAt: Int
@@ -14,7 +16,11 @@ nonisolated struct BackupDoc: Codable, Sendable {
         /// Pages of its files that go as pictures, which only the iPhone has.
         var shots: [String]?
     }
-    struct Fact: Codable { var id: Int, text: String, source: String?, createdAt: Int }
+    struct Fact: Codable {
+        var id: Int, text: String, source: String?, createdAt: Int
+        /// What About me knows beside the words. A file from before it has none of these but `pinned`, which only Android wrote.
+        var pinned: Bool?, never: Bool?, neverAt: Int?, topic: String?, chat: String?, said: Bool?
+    }
     struct Service: Codable { var id: Int, name: String, url: String, token: String?, enabled: Bool?, permission: String? }
     /// `paths` are places that are not the usual ones, which only Android knows.
     /// `login` names a sign-in in the place of a key, `chatgpt` for a ChatGPT plan, whose `url` is then that of OpenAI.
@@ -77,6 +83,8 @@ nonisolated struct BackupDoc: Codable, Sendable {
     /// Only in a locked backup. Nil in an unlocked backup.
     var shop: ShopCopy?
     var suggestionsOn: Bool?
+    /// About me was turned off. Nil in a file from before there was a choice.
+    var aboutOff: Bool?
     var suggestionLedger: SuggestionLedger?
     /// Places said not for the person, under the same rule as `shop`.
     var notSuggested: [Unsuggested]?

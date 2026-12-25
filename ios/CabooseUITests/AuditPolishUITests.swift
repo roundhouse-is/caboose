@@ -67,12 +67,12 @@ final class AuditPolishUITests: ScreenTest {
         XCTAssert(app.buttons["See all"].waitForExistence(timeout: patience), "Chats Your turn link should read See all")
         XCTAssertFalse(app.buttons["See all 6"].exists, "Chats Your turn link should not show a conflicting count")
 
-        tap("Memory")
-        seen("Remembered")
-        XCTAssert(element(containing: "Nothing remembered yet.").waitForExistence(timeout: patience), "Memory empty-state help missing")
-        let addBtn = app.buttons["Add"].firstMatch
-        XCTAssert(addBtn.waitForExistence(timeout: patience))
-        XCTAssertFalse(addBtn.isEnabled, "Add button should be disabled when input is empty")
+        tap("About me")
+        seen("Nothing here yet")
+        tap("Tell Caboose something")
+        let save = app.buttons["Save"].firstMatch
+        XCTAssert(save.waitForExistence(timeout: patience))
+        XCTAssertFalse(save.isEnabled, "Save should be disabled when nothing is written")
     }
 
     func testApprovalHeadingAndLetterButtonsAtLargestText() {
@@ -140,7 +140,7 @@ final class AuditPolishUITests: ScreenTest {
 
     private func chatsInset(size: String) {
         relaunch(size: size, env: ["CABOOSE_SEED_NAV": "chats"])
-        let search = app.searchFields["Search chats, files, memory"].firstMatch
+        let search = app.searchFields["Search chats, files, About me"].firstMatch
         XCTAssertTrue(search.waitForExistence(timeout: patience), "the search box is not on the screen")
         let last = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Dentist appointment'")).firstMatch
         for _ in 0..<16 { app.swipeUp(velocity: .slow) }
@@ -154,7 +154,7 @@ final class AuditPolishUITests: ScreenTest {
     /// The words are in the second message of the chat, and the search is typed letter by letter.
     func testTheSearchFindsWhatWasSaidAndKeepsUpWithTheTyping() {
         relaunch(size: "normal", env: ["CABOOSE_SEED_SHELL": "home18"])
-        let search = app.searchFields["Search chats, files, memory"].firstMatch
+        let search = app.searchFields["Search chats, files, About me"].firstMatch
         XCTAssertTrue(search.waitForExistence(timeout: patience), "the search box is not on the screen")
         write("quotes in", into: search)
         seen("Chats · 1")

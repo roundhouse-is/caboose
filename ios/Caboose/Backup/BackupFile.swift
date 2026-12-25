@@ -9,7 +9,7 @@ nonisolated struct BackupHeader: Codable, Equatable {
 
     /// Only chats are named where there are none.
     var counts: String {
-        [plural(chats, "chat"), documents.flatMap { $0 > 0 ? plural($0, "document") : nil }, memories > 0 ? plural(memories, "memory", "memories") : nil, automations > 0 ? plural(automations, "scheduled run") : nil]
+        [plural(chats, "chat"), documents.flatMap { $0 > 0 ? plural($0, "document") : nil }, memories > 0 ? plural(memories, "thing about you", "things about you") : nil, automations > 0 ? plural(automations, "scheduled run") : nil]
             .compactMap(\.self).joined(separator: ", ")
     }
     var date: Date { Date(milliseconds: createdAt) }

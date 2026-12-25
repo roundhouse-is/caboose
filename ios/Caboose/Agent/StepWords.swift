@@ -17,7 +17,7 @@ nonisolated enum StepWords {
         "not_for_me": ["Marked|Mark {name} as not for you"],
         "not_for_me:again": ["Allowed|Allow {name} in suggestions again"],
         "memory_save": ["Remembered|Remember \"{text}\""],
-        "memory_search": ["Looked|Look for \"{query}\" in memory"],
+        "memory_search": ["Looked|Look for \"{query}\" in About me"],
         "image_generate": ["Drew|Draw {count_n} pictures of \"{prompt}\"", "Drew|Draw \"{prompt}\""],
         "calendar_add": ["Prepared|Prepare {events} for the calendar"],
         "calendar_read": ["Looked|Look for \"{words}\" in the calendar\(span)", "Looked|Look at the calendar\(span)"],

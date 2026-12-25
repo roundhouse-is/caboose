@@ -22,7 +22,9 @@ extension ChatModel {
         guard let url = Realtime.endpoint(server.url, path: server.realtimePath, model: m.id) else { return nil }
         let budget = app.budget(of: m.id, on: s)
         let system = chat.map { !$0.system.isEmpty } == true ? sent : system("")
-        let instructions = LiveText.inSession(system)
+        // A session hears a message only after it was sent, so nothing can be matched to it. What is not in the frozen prompt goes beside it once.
+        let mems = temporary || app.mem.active && !(chat.map(app.mem.sync.offline) ?? false)
+        let instructions = LiveText.inSession(system + (mems ? "" : app.about.beside(start: system, ends: live.map(\.tail).joined(separator: "\n"), room: budget.memories)))
         let spec = [Realtime.askTool]
         // The answer needs room too, as much as one answer may take.
         let reserve = min(budget.maxOut, 4_096)

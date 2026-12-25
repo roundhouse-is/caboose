@@ -59,7 +59,7 @@ import Testing
         let was = try #require(a.memories.all.first).id
         c.toggleMemory(e[0]); c.toggleMemory(e[0])
         #expect(a.memories.all.map(\.id) == [was] && !filled(e[0], a) && already(c, e[0], a))
-        a.memories.forget(words)
+        try a.memories.all.forEach(a.memories.forget)
         #expect(!already(c, e[0], a), "the note goes with the memory")
     }
     @Test func twoAnswersWithTheSameBeginningAreToldApart() async throws {
@@ -110,9 +110,9 @@ import Testing
         let a = AppModel(store: Store(try ModelContainer(for: Store.schema, configurations: shut), media: store.media, temporary: false), defaults: UserDefaults(suiteName: UUID().uuidString)!)
         let c = ChatModel(a, chat: try #require(a.store.search("").first)), e = c.entries
         c.toggleMemory(e[0])
-        #expect(c.hint == "This could not be taken out of memory. Try again." && a.memories.all.map(\.text) == [words] && filled(e[0], a))
+        #expect(c.hint == "This could not be taken out of About me. Try again." && a.memories.all.map(\.text) == [words] && filled(e[0], a))
         c.toggleMemory(e[1])
-        #expect(c.hint == "This could not be saved to memory. Try again." && a.memories.all.count == 1 && !filled(e[1], a) && c.memoryNote == nil)
+        #expect(c.hint == "This could not be kept in About me. Try again." && a.memories.all.count == 1 && !filled(e[1], a) && c.memoryNote == nil)
     }
     @Test func aTemporaryChatSavesNothing() async throws {
         let s = try StandIn(.words(words)), (a, _) = try saved(s), c = ChatModel(a, store: try .temporary())

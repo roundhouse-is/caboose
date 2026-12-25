@@ -69,7 +69,7 @@ struct ChatGptView: View {
             "Your messages, photos and what Caboose looks up for you go to OpenAI, which runs the models.",
             "Caboose asks OpenAI not to store the answers. OpenAI's terms decide what else it keeps and what it may learn from.",
             "Caboose sees your name and email address at ChatGPT, not your chats there. It keeps the address on this iPhone, to show which account you use.",
-            "Your saved chats, your memory and the sign-in stay on this iPhone.",
+            "Your saved chats, About me and the sign-in stay on this iPhone.",
         ])
     }
 
@@ -120,7 +120,7 @@ struct ChatGptLogin: View {
     @Environment(AppModel.self) private var app
     @State private var power: PowerSheet?
     @State private var asking = false
-    static let signOut = "The sign-in is ended at ChatGPT and deleted from this iPhone. Chats and memory stay."
+    static let signOut = "The sign-in is ended at ChatGPT and deleted from this iPhone. Chats and About me stay."
     var body: some View {
         let a = app.account(server), signedIn = a?.signedIn == true && !server.needsKey
         if a == nil, app.chatGpt.shut { Text(KeyShut.words("sign-in for ChatGPT")).voice(.body, Ink.soft) }

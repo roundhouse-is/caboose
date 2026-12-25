@@ -36,6 +36,8 @@ import SwiftData
     var folder: UUID?
     /// When that question ended: Close, leaving the page, or a new one after 30 minutes of quiet.
     var closed: Date?
+    /// Something that came from this chat was deleted from About me. It keeps nothing more by itself, see `AboutMe.verdict`.
+    var forgot = false
     @Relationship(deleteRule: .cascade, inverse: \Entry.chat) var entries: [Entry] = []
     @Relationship(deleteRule: .cascade, inverse: \Waiting.chat) var waiting: [Waiting] = []
     @Relationship(deleteRule: .cascade, inverse: \Document.chat) var documents: [Document] = []
@@ -195,8 +197,24 @@ import SwiftData
     /// The answer that it was saved from, or its own id when it came another way. Nil when nobody knows: in a row of version 0.18.1 or
     /// before, and in one of a backup.
     var origin: UUID?
+    /// Counts always. The name is the one of the Android app, whose older versions read it in a backup.
+    var pinned = false
+    /// Turned down: it is kept so that it does not come back, and goes nowhere.
+    var never = false
+    var neverAt: Date?
+    /// One of `AboutMe.topics`. Empty when nobody sorted it yet.
+    var topic = ""
+    /// The chat that it comes from. Nil when nobody knows, as in every row from before there was About me.
+    var chat: UUID?
+    /// It goes back to words of the person in that chat, and not to a mail or a page that was read there.
+    var said = false
     @Relationship(deleteRule: .cascade, inverse: \Meaning.memory) var meanings: [Meaning] = []
     init(text: String, learned: Bool, from answer: UUID? = nil) { self.text = text; self.learned = learned; origin = answer ?? id }
+
+    var thing: AboutThing {
+        AboutThing(id: id, text: text, learned: learned, pinned: pinned, never: never, neverAt: neverAt, topic: topic, chat: chat, said: said, saved: !learned && (chat != nil || origin.map { $0 != id } == true), created: created)
+    }
+    func take(_ t: AboutThing) { text = t.text; learned = t.learned; pinned = t.pinned; never = t.never; neverAt = t.neverAt; topic = t.topic; chat = t.chat; said = t.said; created = t.created }
 }
 
 /// The chats, memory and pictures of one lifetime. A temporary chat has a store of its own that is never on disk, so nothing in it has
@@ -376,7 +394,7 @@ struct SavedAnswers {
     /// All that is in memory.
     private(set) var ids: Set<UUID> = []
     init(_ all: [Memory] = []) {
-        for m in all {
+        for m in all where !m.never {
             ids.insert(m.id)
             if let o = m.origin { if o != m.id { known[o] = m } } else if !m.learned { unknown[m.text] = (m, m.created) }
         }
@@ -389,7 +407,7 @@ struct SavedAnswers {
     }
 }
 
-/// What Caboose remembers. The user sees and edits all of it.
+/// What About me holds. The user sees and edits all of it.
 struct MemoryStore {
     let context: ModelContext
     var all: [Memory] { (try? context.fetch(FetchDescriptor<Memory>(sortBy: [SortDescriptor(\.created, order: .reverse)]))) ?? [] }
@@ -404,8 +422,14 @@ struct MemoryStore {
     /// Saves the answer `e`, or gives the memory that has its words already. It throws when nothing was kept.
     func add(_ e: Entry) throws -> (memory: Memory, new: Bool) {
         let t = SavedAnswers.cut(e)
-        if let m = all.first(where: { $0.text.caseInsensitiveCompare(t) == .orderedSame }) { return (m, false) }
+        if let m = all.first(where: { $0.text.caseInsensitiveCompare(t) == .orderedSame }) {
+            guard m.never else { return (m, false) }
+            // The person asks for it, so it is no longer turned down.
+            try write { m.never = false; m.neverAt = nil; m.learned = false; m.origin = e.id; m.chat = e.chat?.id }
+            return (m, true)
+        }
         let m = Memory(text: t, learned: false, from: e.id)
+        m.chat = e.chat?.id
         try write { context.insert(m) }
         return (m, true)
     }
@@ -417,13 +441,9 @@ struct MemoryStore {
         change()
         do { try context.save() } catch { context.rollback(); throw error }
     }
-    func forget(_ text: String) {
-        all.filter { $0.text.caseInsensitiveCompare(text) == .orderedSame }.forEach(context.delete)
-        try? context.save()
-    }
     func matching(_ query: String) -> [String] {
         let words = query.lowercased().split(whereSeparator: \.isWhitespace)
-        return all.map(\.text).filter { t in words.isEmpty || words.contains { t.localizedCaseInsensitiveContains($0) } }
+        return all.filter { !$0.never }.map(\.text).filter { t in words.isEmpty || words.contains { t.localizedCaseInsensitiveContains($0) } }
     }
 }
 

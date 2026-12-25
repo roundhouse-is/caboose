@@ -1,6 +1,6 @@
 import XCTest
 
-/// Pictures of Chats, its one search, Memory and Files, light and dark, normal and largest text.
+/// Pictures of Chats, its one search, About me and Files, light and dark, normal and largest text.
 final class Slice18ShotsUITests: ScreenTest {
     private var folder: URL {
         let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
@@ -37,16 +37,16 @@ final class Slice18ShotsUITests: ScreenTest {
         seen("Boiler service report")
         lightAndDark { shot("files-\($0)-\(size)") }
         back()
-        tap("Memory")
-        seen("Remembered")
+        tap("About me")
+        seen("Also here")
         seen("The boiler service is each autumn")
         lightAndDark { shot("memory-\($0)-\(size)") }
         back()
-        let field = app.searchFields["Search chats, files, memory"].firstMatch
+        let field = app.searchFields["Search chats, files, About me"].firstMatch
         XCTAssert(field.waitForExistence(timeout: patience))
         write("boiler", into: field)
         seen("Chats · 1")
-        if size == "normal" { seen("Files · 1"); seen("Memory · 1") }
+        if size == "normal" { seen("Files · 1"); seen("About me · 1") }
         if size == "largest" {
             // The keyboard would cover the sections, so it goes down first.
             let key = app.keyboards.buttons["Search"]
@@ -54,7 +54,7 @@ final class Slice18ShotsUITests: ScreenTest {
         }
         lightAndDark { shot("search-\($0)-\(size)") }
         if size == "largest" {
-            let memory = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Memory · 1'")).firstMatch
+            let memory = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'About me · 1'")).firstMatch
             for _ in 0..<8 where !memory.exists { app.swipeUp() }
             XCTAssert(memory.exists)
             lightAndDark { shot("search-more-\($0)-\(size)") }
@@ -68,11 +68,11 @@ final class Slice18ShotsUITests: ScreenTest {
         seen("Nothing")
         lightAndDark { shot("files-empty-\($0)-\(size)") }
         back()
-        tap("Memory")
-        seen("Nothing remembered yet")
+        tap("About me")
+        seen("Nothing here yet")
         lightAndDark { shot("memory-empty-\($0)-\(size)") }
         back()
-        let field = app.searchFields["Search chats, files, memory"].firstMatch
+        let field = app.searchFields["Search chats, files, About me"].firstMatch
         XCTAssert(field.waitForExistence(timeout: patience))
         write("zzqx", into: field)
         seen("Nothing found")
@@ -86,7 +86,7 @@ final class Slice18ShotsUITests: ScreenTest {
         seen("Lease for the flat")
         lightAndDark { shot("files-many-\($0)-\(size)") }
         back()
-        tap("Memory")
+        tap("About me")
         let shoe = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Shoe size is 43'")).firstMatch
         for _ in 0..<6 where !shoe.exists { app.swipeUp() }
         XCTAssert(shoe.exists)
