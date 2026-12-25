@@ -120,17 +120,22 @@ The first row that fits decides. Codes and rules decide first; the model only pr
 
 | Order | Fits when | Result |
 |---|---|---|
-| 1 | The same invoice or reference number, sign by sign after spaces are taken out, from the same payee or the same account | Same case |
+| 1 | The same invoice or reference number, sign by sign after spaces are taken out, from the same payee or the same account | Same case, when nothing else differs. Else **Compare** |
 | 2 | The same payee, a number that the new paper names as the earlier one ("your invoice of 3 November"), and the new total equals the earlier amount plus the fees and interest the new paper lists, to the cent | Same case |
 | 3 | Medical: the same treatment days and the same doctor's name, as printed, also when the billing service differs | Same case when the amounts also add up. Else **Compare**: "Is this about the same treatment?" |
 | 4 | The same payee, an amount that adds up, no number | **Compare**, with both papers side by side |
 | 5 | The decision model says the paper follows an open case, at 0.6 or more | **Compare**, never joined by the model alone |
 | 6 | A plain bill from the same payee, with the same amount and the same pay-by day as a bill that is listed, paid or not, where not both name a number | **Compare**: it may be a second copy |
-| 7 | None | A new case |
+| 7 | A receipt or paid invoice that stands alone, and a bill from the same payee with the same amount, where not both name a number. Not when it was paid 28 days or more before the pay-by day: then it belongs to the bill before | **Compare**: the receipt may be that of the bill |
+| 8 | None | A new case |
 
-A paper with the number of a case, but with no name and no account to compare, belongs to it when the amount agrees. A receipt for less than the bill does not settle it: **Compare**.
+A paper with the number of a case, but with no name and no account to compare, belongs to it when the amount agrees.
 
-**The order in which papers come does not matter.** The newest paper of a case is the newest one that asks again, asks for more, or settles it. A second copy of the invoice never is, whenever it comes: it takes no fee off a reminder and makes no paid bill late. An invoice that is put in after its receipt stays paid, unless it asks for more than was paid. A reminder older than the last one, or the same one again, changes nothing. A copy that the person marked paid settles the case too, and **Not paid after all** takes the word off both.
+**A bill joins a case without a question only when nothing that both name differs: the sum, the pay-by day, the account.** When one of them differs, **Compare**. So a corrected invoice, a new pay-by day or a new account is never passed over in silence, and a paid bill never says that a different one is paid. A receipt settles a bill of the same sum, and not one that was to be paid 28 days or more after it. A reminder, a final notice and a collector's letter join by their number, since they ask for more and later by their nature; when their fees do not add up, the case says so. While a receipt or a paid copy waits for the answer, the bill is "Paid? Not known": not late, and without a notice.
+
+**The number of a contract** stands on the bill of every month or quarter. The person is asked about the second bill. After that each new one goes where the last one went: into the case, whose newest paper is then to pay, or to a case of its own. Direct debits with one number are one case and are never asked about.
+
+**The newest paper of a case** is the newest one that asks again, says something new, or settles it. "Something new" is another sum, account or later day, once the person said **Same bill** or an earlier version joined it. A second copy of the invoice never is, whenever it comes: it takes no fee off a reminder and makes no paid bill late. An invoice that is put in after its receipt stays paid. A reminder older than the last one, or the same one again, changes nothing. A copy that the person marked paid settles the case too, and **Not paid after all** takes the word off both. What each pair of papers comes to, in both orders, is in `bills-pairs.json`, which both apps are held to.
 
 A billing service (a medical billing office, a collection agency) collects for someone else. The case keeps both: the **creditor**, whom the debt is owed to, as the row's name, and **paid to**, whose account is on the paper, inside the case. The payee rule of [Pay a bill](pay-a-bill.md#bills-without-a-code) stays: the name beside the account is handed to the bank.
 

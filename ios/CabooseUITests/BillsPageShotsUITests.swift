@@ -74,6 +74,17 @@ final class BillsPageShotsUITests: BillsWalk {
             open("page-checks", "To pay next"); self.bill(bill, then: says); shot(name)
         }
     }
+    /// The receipt of a bill, and a bill with the same number and another account: is it the same bill? The answer joins them, and Undo parts them.
+    private func same(_ size: String) {
+        tag = size
+        for (name, seed, says) in [("31-receipt", "page-same", "for the same amount."), ("32-account", "page-account", "names the number")] {
+            open(seed, "Have a look"); shot("\(name)-page"); tap("May be the same bill", then: says); shot(name)
+            let yes = app.buttons["These papers are the same bill"]; bring(yes); shot("\(name)-2")
+            yes.tap(); seen("Joined to the bill"); app.buttons["Undo"].firstMatch.tap(); seen(says)
+        }
+    }
+    func testSameNormal() { same("normal") }
+    func testSameLargest() { same("large") }
     func testChecksNormal() { checks("normal") }
     func testChecksLargest() { checks("large") }
     func testAskedNormal() { asked("normal") }

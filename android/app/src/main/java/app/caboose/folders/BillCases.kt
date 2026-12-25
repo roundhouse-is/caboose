@@ -42,6 +42,7 @@ data class BillCase(
     val unknown: Boolean get() = state == BillCases.UNKNOWN
     /** The paper that says what is owed now. An old copy that came later is not it. */
     val current: CasePaper? get() = papers.firstOrNull { it.step == id } ?: papers.lastOrNull()
+    val asUnknown: BillCase get() = copy(state = BillCases.UNKNOWN, lamp = Lamp.none, spoken = spoken.replace("$state.", "${BillCases.UNKNOWN}."))
     /** "No account on the paper" and the way there is to pay, for an open bill that names none. Blank otherwise. */
     val noAccount: String get() = if (open) info.noAccount else ""
 }
@@ -49,8 +50,11 @@ data class BillCase(
 /** One paper of a case: the step it made, the mail or file it came from, what it is and the day it came. */
 data class CasePaper(val step: Long, val mail: Long, val label: String, val day: LocalDate?, val info: FolderBill.Info)
 
-/** The papers to compare side by side. [rule] is the row of the matching table, [why] what speaks for it. [here] is the paper that came, [there] the newest of the case it may belong to. */
-data class Compare(val rule: Int, val why: String, val here: CasePaper, val there: CasePaper, val other: Long)
+/** The papers to compare side by side. [rule] is the row of the matching table, [why] what speaks for it. [here] is the paper that came, whose step takes the answer, [there] the newest of the case it may belong to. */
+data class Compare(val rule: Int, val why: String, val here: CasePaper, val there: CasePaper, val other: Long) {
+    /** True when the two are to be paid into different accounts, so that both are shown. */
+    val accounts: Boolean get() = BillJoin.payInto(here.info).let { a -> a.isNotEmpty() && BillJoin.payInto(there.info).let { it.isNotEmpty() && it != a } }
+}
 
 /**
  * Your bills, one case per bill (docs/design/bills-folder.md, slice 2): what a row shows, its state and lamp, the order of a section and To pay
@@ -219,15 +223,18 @@ object BillCases {
             // The day its first paper came to the folder. A paper of a mail came with that mail. One that the person put in is no old mail: they know what it is.
             val from = g.items.mapNotNull { x -> state.mails.firstOrNull { it.id == steps.getValue(x.id).sourceId } }
             val found = if (from.any { it.added }) null else from.mapNotNull { m -> (if (m.foundAt == 0L && m.part != 0L) state.mails.firstOrNull { it.id == m.part } else m)?.foundAt?.takeIf { it > 0 } }.minOrNull()
-            if (whole.asked != null || unknown(whole, found?.let { java.time.Instant.ofEpochMilli(it).atZone(zone).toLocalDate() })) whole.copy(state = UNKNOWN, lamp = Lamp.none, spoken = whole.spoken.replace("${c.state}.", "$UNKNOWN.")) else whole
+            if (whole.asked != null || unknown(whole, found?.let { java.time.Instant.ofEpochMilli(it).atZone(zone).toLocalDate() })) whole.asUnknown else whole
         }
-        // A paper that may belong to another case is compared with the newest paper of that one.
-        return groups.mapIndexed { i, g ->
-            val c = cases[i]; val ask = g.head.info.takeIf { it.join == BillJoin.ASK && g.items.size == 1 } ?: return@mapIndexed c
-            val at = groups.indexOfFirst { it.head.id == ask.ask }.takeIf { it >= 0 && it != i } ?: return@mapIndexed c
-            val there = cases[at].current!!; val here = c.current!!
-            c.copy(compare = Compare(ask.rule, why(ask.rule, here.info, there.info), here, there, cases[at].id))
+        // A paper that may belong to another case is compared with the newest paper of that one. The bill that is still to pay asks, not the receipt that may have paid it.
+        val asks = HashMap<Int, Compare>()
+        groups.forEachIndexed { i, g ->
+            val ask = g.head.info.takeIf { it.join == BillJoin.ASK && g.items.size == 1 } ?: return@forEachIndexed
+            val at = groups.indexOfFirst { it.head.id == ask.ask }.takeIf { it >= 0 && it != i } ?: return@forEachIndexed
+            val there = cases[at].current!!; val here = cases[i].current!!; val on = if (!cases[i].open && cases[at].open) at else i
+            asks.putIfAbsent(on, Compare(ask.rule, why(ask.rule, here.info, there.info), here, there, cases[if (on == i) at else i].id))
         }
+        return cases.mapIndexed { i, c -> val compare = asks[i] ?: return@mapIndexed c
+            c.copy(compare = compare).let { if (it.open && compare.rule >= BillJoin.COPY && cases.none { o -> o.id == compare.other && o.open } && it.papers.none { p -> p.info.owed }) it.asUnknown else it } }
     }
     /** "Invoice", "Reminder 2", "Final notice", "Collector's letter", "Receipt", "Direct debit" or "Paid invoice": what a paper is. [n] counts the reminders up to it. */
     fun label(i: FolderBill.Info, n: Int): String = when (i.paper) {
@@ -239,9 +246,10 @@ object BillCases {
 
     /** What speaks for the two papers being one bill, by the row of the table that offered Compare. */
     private fun why(rule: Int, here: FolderBill.Info, there: FolderBill.Info): String = when (rule) {
-        2 -> BillJoin.sum(here, there)?.message.orEmpty().ifEmpty { "It names the number of that bill." }
+        1, 2 -> (if (here.paper in BillPaper.settled || there.paper in BillPaper.settled) "" else BillJoin.sum(here, there)?.message.orEmpty()).ifEmpty { "It names the number of that bill." }
         BillJoin.COPY -> "From the same sender, for the same amount and the same day to pay by."
         3 -> "The same doctor on the same treatment day. Is this about the same treatment?"
+        BillJoin.SETTLES -> "From the same sender, for the same amount."
         4 -> BillJoin.sum(here, there)?.let { s -> if (s.fees == 0L) "From the same sender, for the same amount." else "From the same sender, and it adds up: ${BillJoin.plain(s.open!!)} + ${BillJoin.plain(s.fees)} is ${BillJoin.plain(s.open + s.fees)}." } ?: ""
         else -> "It may follow this bill."
     }

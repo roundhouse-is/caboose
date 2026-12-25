@@ -1,0 +1,57 @@
+package app.caboose.folders
+
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.*
+import org.junit.Assert.assertEquals
+import org.junit.Test
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+
+/** Every pair of papers of one bill in both orders, and some longer rows: what joins them and what the page says of it then, as `bills-pairs.json` says. The iPhone reads the same rows. */
+class BillPairsTest {
+    private val zone = ZoneId.of("UTC")
+    private val today = LocalDate.parse("2026-12-22")
+    private val data = Json.parseToJsonElement(javaClass.getResource("/bills-pairs.json")!!.readText()).jsonObject
+    private val json = Json { ignoreUnknownKeys = true }
+    private val before = "joined before: "
+
+    /** Puts in the papers and says the words of [steps], each paper on a later day. "What the last paper became: each case, its sum, its state". */
+    private fun after(steps: List<String>, numbers: String): String = runBlocking {
+        val dao = FakeFolders(); var time = Instant.parse("2026-12-15T10:00:00Z").toEpochMilli(); val w = FolderWork(dao, { emptyList() }, { error("no model here") }, clock = { time }, zone = zone); val id = w.bills()
+        suspend fun state() = FolderState(dao.mailsOnce(id), dao.entriesOnce(id), zone, today)
+        suspend fun bills() = dao.entriesOnce(id).filter { FolderBill.of(it) != null }.sortedBy { it.id }
+        for ((at, step) in steps.withIndex()) {
+            time += 86_400_000
+            when (step) {
+                "marked paid" -> FolderCare(w).done(id, state().bills.last().first.id)
+                "same bill", "not the same" -> w.joinBill(id, BillCases.of(state(), zone, today).firstNotNullOf { it.compare }.here.step, step == "same bill")
+                else -> {
+                    val paper = json.decodeFromJsonElement(FolderBill.Info.serializer(), data.getValue("papers").jsonObject.getValue(step.removePrefix(before)))
+                    val i = paper.copy(number = paper.number.takeIf { numbers == "both" || numbers == if (at == 0) "first" else "second" }.orEmpty())
+                        .let { if (step.startsWith(before)) it.copy(join = BillJoin.SAME, into = bills().first().id, rule = 1) else it }
+                    dao.insertMail(FolderPapers.added(id, FolderMail.CAMERA, "Scan", time, "Bill")); val mail = dao.mailsOnce(id).maxOf { it.id }
+                    dao.insertEntries(listOf(FolderEntry(folderId = id, kind = "step", label = FolderBill.PAY, who = "person", words = FolderBill.pay(i), due = i.due, quote = "Bill", source = FolderEntry.MAIL, sourceId = mail, at = time, plan = FolderBill.write(i))))
+                    w.joinBills(id)
+                }
+            }
+        }
+        val s = state(); val cases = BillCases.of(s, zone, today)
+        FolderBill.of(bills().last())!!.join + ": " + cases.sortedBy { it.id }.joinToString(" + ") { c ->
+            c.info.amount + (if (c.info.account == "DE02120300000000202051") " to the other account " else " ") + c.state + (if (c.compare != null) ", asked" else "") + if (c.id in s.unknownBills) ", no notice" else ""
+        }
+    }
+
+    @Test fun `every pair of papers ends as the shared table says, and no different bill is taken as paid`() {
+        val wrong = data.getValue("pairs").jsonObject.flatMap { (numbers, rows) -> rows.jsonObject.mapNotNull { (steps, want) ->
+            after(steps.split(" > "), numbers).takeIf { it != want.jsonPrimitive.content }?.let { "$numbers, $steps\n  want ${want.jsonPrimitive.content}\n  got  $it" } } }
+        assertEquals("", wrong.joinToString("\n"))
+    }
+
+    @Test fun `corrected invoices, numbers of contracts and answers of the person end as the shared rows say`() {
+        val wrong = data.getValue("longer").jsonArray.map { it.jsonObject }.mapNotNull { o ->
+            val steps = o.getValue("steps").jsonPrimitive.content; val want = o.getValue("expect").jsonPrimitive.content
+            after(steps.split(" > "), "both").takeIf { it != want }?.let { "$steps\n  want $want\n  got  $it" } }
+        assertEquals("", wrong.joinToString("\n"))
+    }
+}

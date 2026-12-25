@@ -109,13 +109,14 @@ class BillJoinTest {
         }
     }
 
-    @Test fun `a monthly receipt or debit without a number starts a new case, a reminder still asks to compare`() {
+    @Test fun `a monthly debit or the receipt of the month before starts a new case, a receipt that may be of this bill asks`() {
         val earlier = FolderBill.Info("StreamBox", "12.99", "EUR", "2026-11-15", number = "SB-1")
         val groups = BillJoin.groups(listOf(FolderEntry(id = 1, folderId = 1, kind = "step", quote = "", at = 1) to earlier))
-        for (kind in listOf(BillPaper.RECEIPT, BillPaper.DEBIT)) {
-            val paper = FolderBill.Info("StreamBox", "12.99", "EUR", "", kind = kind, paper = kind)
-            assertEquals(kind, BillJoin.Verdict.None, BillJoin.match(paper, groups))
-        }
+        fun verdict(kind: String, paid: String) = BillJoin.match(FolderBill.Info("StreamBox", "12.99", "EUR", "", kind = kind, paper = kind, paid = paid), groups)
+        for (day in listOf("", "2026-10-14", "2026-11-14")) assertEquals(day, BillJoin.Verdict.None, verdict(BillPaper.DEBIT, day))
+        // 28 days before the day to pay by it is of the month before.
+        for ((day, want) in listOf("2026-10-18" to BillJoin.Verdict.None, "2026-10-19" to BillJoin.Verdict.Ask(1, 7), "2026-12-01" to BillJoin.Verdict.Ask(1, 7), "" to BillJoin.Verdict.Ask(1, 7)))
+            assertEquals(day, want, verdict(BillPaper.RECEIPT, day))
         val reminder = FolderBill.Info("StreamBox", "12.99", "EUR", "", kind = BillJoin.REMINDER)
         assertEquals(BillJoin.Verdict.Ask(1, 4), BillJoin.match(reminder, groups))
     }

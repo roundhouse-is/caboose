@@ -774,7 +774,7 @@ struct BillCasePage: View {
         if let old = desk.word(f, { $0.moveBill(f, step: c.id, to: section) }) { back = Back(said: "Moved to \(BillSections.heading(section))") { undo(f, [old]) } }
     }
     private func join(_ f: Folder, _ c: BillCase, _ same: Bool) {
-        if let old = desk.word(f, { $0.joinBill(f, step: c.id, same: same) }) { back = Back(said: same ? "Joined to the bill" : "Kept apart") { undo(f, [old]) } }
+        if let old = desk.word(f, { $0.joinBill(f, step: c.compare?.here.step ?? c.id, same: same) }) { back = Back(said: same ? "Joined to the bill" : "Kept apart") { undo(f, [old]) } }
     }
     private func unpaid(_ f: Folder, _ c: BillCase, _ done: FolderEntry) {
         Task {
@@ -864,6 +864,7 @@ private struct CompareView: View {
             if !p.info.number.isEmpty { Text("Number \(p.info.number)").voice(.body).fixedSize(horizontal: false, vertical: true) }
             ForEach(Array(p.info.lines.enumerated()), id: \.offset) { _, l in Text(BillWords.glue("\(l.label.prefix(1).uppercased() + l.label.dropFirst()) \(l.amount)")).voice(.body).fixedSize(horizontal: false, vertical: true) }
             if let d = Day(p.info.due) { Text("Pay by " + BillWords.days(FolderBill.day(d, today))).voice(.body).fixedSize(horizontal: false, vertical: true) }
+            if cmp.accounts { Text("Account \(PaymentPicture.spaced(p.info.account))").voice(.body).fixedSize(horizontal: false, vertical: true) }
         }
         .padding(14).frame(maxWidth: .infinity, alignment: .leading).card().accessibilityElement(children: .combine)
     }

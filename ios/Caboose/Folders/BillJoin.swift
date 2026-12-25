@@ -15,8 +15,8 @@ nonisolated enum BillJoin {
     /// The paper asks for no money: a statement, a contract, an advert, general terms.
     static let notBill = "not_bill"
     static let new = "new", same = "same", ask = "ask"
-    /// The row of the table for a second copy of a bill without a number, see `match`.
-    static let copy = 6
+    /// The rows of the table for a second copy of a bill without a number, and for a receipt without the number of its bill, see `match`.
+    static let copy = 6, settles = 7
 
     /// The labels of an entry of kind `bill` whose value is an amount, and those whose value is a number.
     static let amounts: Set = ["claim", "fee", "interest", "costs"]
@@ -56,7 +56,7 @@ nonisolated enum BillJoin {
             self.items = items
             let claims = items.reduce(into: [Item]()) { l, x in if takes(x, l) { l.append(x) } }, i = claims[claims.count - 1].info
             self.claims = claims
-            reopens = claims.count > 1 && !BillPaper.settled.contains(i.paper) && (asks(i) || !credit(i) && claims.dropLast().contains { BillTotals.cents($0.info.amount) != nil })
+            reopens = claims.count > 1 && !settled(i) && (asks(i) || !credit(i) && more(i, claims.dropLast().map(\.info)))
         }
         var head: Item { items[0] }
         /// The paper that says what is owed now.
@@ -67,7 +67,8 @@ nonisolated enum BillJoin {
 
     /// True for a paper that asks again or lists what was added.
     private static func asks(_ i: FolderBill.Info) -> Bool { !i.kind.isEmpty || !i.lines.isEmpty }
-    private static func plain(_ i: FolderBill.Info) -> Bool { !asks(i) && !BillPaper.settled.contains(i.paper) }
+    private static func settled(_ i: FolderBill.Info) -> Bool { BillPaper.settled.contains(i.paper) }
+    private static func plain(_ i: FolderBill.Info) -> Bool { !asks(i) && !settled(i) }
     private static func credit(_ i: FolderBill.Info) -> Bool { i.noPay == Bill.Kind.credit.rawValue || i.check && i.why == Bill.Kind.credit.rawValue }
     /// True when `a` is about at least the sum of `b`.
     private static func covers(_ a: FolderBill.Info, _ b: FolderBill.Info) -> Bool {
@@ -75,27 +76,62 @@ nonisolated enum BillJoin {
         return (a.currency == b.currency || a.currency.isEmpty || b.currency.isEmpty) && x >= y
     }
     private static func paid(_ i: FolderBill.Info) -> Bool { i.paper == BillPaper.receipt || i.paper == BillPaper.paid }
+    /// The account to pay into. That on a receipt or a direct debit may be the person's own.
+    static func payInto(_ i: FolderBill.Info) -> String { i.paper == BillPaper.receipt || i.paper == BillPaper.debit ? "" : account(i.account) }
 
-    /// Whether the paper `x` takes over its case from the papers `l` that did so before it. A copy of the invoice never does, whenever it comes: else
-    /// it would take the fee off a reminder and make a paid bill late. Nor does a reminder that is older than the last one, or the same one again.
-    private static func takes(_ x: Item, _ l: [Item]) -> Bool {
-        let i = x.info
-        if l.isEmpty || BillPaper.settled.contains(i.paper) { return true }
-        if asks(i) { return !l.contains { asks($0.info) && covers($0.info, i) && !i.due.isEmpty && i.due <= $0.info.due } }
-        if credit(i) { return true }
-        if BillTotals.cents(i.amount) == nil { return false }
-        if l.allSatisfy({ BillTotals.cents($0.info.amount) == nil }) { return true }
-        // The person said that it is the same bill, with another sum.
-        if i.rule == 0 { return !l.contains { covers($0.info, i) && covers(i, $0.info) } }
-        // More than its receipt says was paid.
-        return l.allSatisfy { paid($0.info) && !covers($0.info, i) }
+    /// Money that went this many days before the day to pay by went most likely for the bill before it.
+    private static let days = 28
+    private static func early(_ paid: FolderBill.Info, _ bill: FolderBill.Info) -> Bool {
+        guard settled(paid), let from = Day(paid.paid), let due = Day(bill.due) else { return false }
+        return from.days(to: due) >= days
     }
 
-    /// The paper whose state decides the case: a receipt or paid paper settles it, unless a later paper asks again for more than that.
+    /// The rule that joins a bill to a case without a question: nothing that `i` names, its sum, its day to pay by or its account, differs from what
+    /// the papers `l` name. The bills among them are asked first. With none there, a reminder agrees with its bill when its fees make up the sum, and
+    /// has a later day of its own, and a receipt agrees when it was not paid long before the day.
+    private static func agrees(_ i: FolderBill.Info, _ l: [FolderBill.Info]) -> Bool {
+        let bills = l.filter(plain), known = bills.isEmpty ? l : bills
+        func named(_ has: (FolderBill.Info) -> Bool, _ same: (FolderBill.Info) -> Bool) -> Bool {
+            let k = known.filter(has)
+            return !has(i) || k.isEmpty || k.contains(where: same)
+        }
+        return named({ BillTotals.cents($0.amount) != nil }) { sum($0, i)?.ok == true }
+            && named({ !$0.due.isEmpty }) { $0.due == i.due || asks($0) && !settled($0) && i.due < $0.due }
+            && named({ !payInto($0).isEmpty }) { payInto($0) == payInto(i) } && !known.contains { early($0, i) }
+    }
+
+    /// Whether the paper `i` belongs to the case `g` of its number without a question. One that asks again does: what does not add up is said on the page.
+    private static func belongs(_ i: FolderBill.Info, _ g: Group) -> Bool {
+        let n = g.newest.info, receipt = i.paper == BillPaper.receipt
+        // Each debit of a contract has its number, and one that is paid says nothing against another that is.
+        if settled(i) { return settled(n) && !receipt || (sum(i, n)?.ok ?? !receipt) && (settled(n) || !early(i, n) && agrees(i, [n])) }
+        return asks(i) || agrees(i, g.items.map(\.info))
+    }
+
+    /// Whether the paper `x` takes over its case from the papers `l` that did so before it. One that says nothing new never does, whenever it comes,
+    /// nor does one with an earlier day.
+    private static func takes(_ x: Item, _ l: [Item]) -> Bool {
+        let i = x.info, before = l.map(\.info)
+        if l.isEmpty || settled(i) { return true }
+        if asks(i) { return !before.contains { asks($0) && covers($0, i) && !i.due.isEmpty && i.due <= $0.due } }
+        if credit(i) { return true }
+        if BillTotals.cents(i.amount) == nil { return false }
+        // It says what could not be read of the others.
+        if before.allSatisfy({ BillTotals.cents($0.amount) == nil }) || !i.due.isEmpty && before.allSatisfy({ plain($0) && $0.due.isEmpty }) { return true }
+        return !agrees(i, before) && !before.contains { !i.due.isEmpty && i.due < $0.due }
+    }
+
+    /// True when the bill `i` asks for more than the papers `l`, or for the time after them, so that what paid them does not pay it.
+    private static func more(_ i: FolderBill.Info, _ l: [FolderBill.Info]) -> Bool {
+        let sums = l.filter { BillTotals.cents($0.amount) != nil }, days = l.map(\.due).filter { !$0.isEmpty }
+        return !sums.isEmpty && !sums.contains { covers($0, i) } || !days.isEmpty && days.allSatisfy { $0 < i.due } || l.contains { early($0, i) }
+    }
+
+    /// The paper whose state decides the case: a receipt or paid paper settles it, unless a later paper asks again, or for more than that.
     static func deciding(_ g: Group) -> Item {
         let newest = g.newest
-        if BillPaper.settled.contains(newest.info.paper) { return newest }
-        return g.items.last { BillPaper.settled.contains($0.info.paper) && (!g.reopens || $0.at >= newest.at || paid($0.info) && covers($0.info, newest.info)) } ?? newest
+        if settled(newest.info) { return newest }
+        return g.items.last { settled($0.info) && (!g.reopens || $0.at >= newest.at || asks(newest.info) && paid($0.info) && covers($0.info, newest.info)) } ?? newest
     }
 
     /// What the sum of the case has to say, see `Sum.message`: the newest paper against the one before it, and a copy of the bill against it.
@@ -149,34 +185,53 @@ nonisolated enum BillJoin {
     }
     /// True when the bill `i`, which was not listed until now, is the listed `other` once more. A receipt is not its invoice: it settles it.
     static func listed(_ i: FolderBill.Info, _ other: FolderBill.Info) -> Bool {
-        (!BillPaper.settled.contains(i.paper) || BillPaper.settled.contains(other.paper)) && (numbered(i, other) || twice(i, other))
+        (!settled(i) || settled(other)) && (numbered(i, other) && agrees(i, [other]) || twice(i, other))
+    }
+
+    /// True when the number that the bill `info` shares with the cases `l` is that of a contract, which stands on the bill of every month: two bills with
+    /// other days to pay by have it already, as the person said or as an earlier version put them together, and this one is for the time after them.
+    /// They are asked once and not every month. Not with another account.
+    private static func repeats(_ info: FolderBill.Info, _ l: [Group]) -> Bool {
+        let bills = l.flatMap { $0.items.map(\.info) }.filter { plain($0) && !$0.due.isEmpty && $0.join != ask }, into = Set(bills.map(payInto)).subtracting([""])
+        return plain(info) && !credit(info) && Set(bills.map(\.due)).count > 1 && bills.allSatisfy { $0.due < info.due } && (into.isEmpty || payInto(info).isEmpty || into.contains(payInto(info)))
+    }
+
+    /// True when one of the two is a receipt or a paid invoice that stands alone and may have paid the other, a bill of the same sender and sum, where
+    /// not both name a number.
+    private static func pays(_ info: FolderBill.Info, _ g: Group) -> Bool {
+        let n = g.newest.info, receipt: FolderBill.Info, bill: FolderBill.Info
+        if paid(info), !settled(n) { (receipt, bill) = (info, n) } else if paid(n), !settled(info), g.items.count == 1 { (receipt, bill) = (n, info) } else { return false }
+        return !credit(bill) && !early(receipt, bill) && g.items.contains { x in
+            sender(info, x.info) && (key(info.number).isEmpty || key(x.info.number).isEmpty) && (sum(info, x.info)?.ok == true || sum(x.info, info)?.ok == true)
+        }
     }
 
     /// The first row of the table that fits `info`, against `groups`, the newest case first. Row 1: the same invoice number, from the same payee or
-    /// account. Row 2: the paper names the number of an earlier one, from the same payee, and the sum holds; when it does not, Compare. Row 3
-    /// (medical): the same treatment day and doctor as printed; the same case when the sum holds, else Compare. Row 4: a reminder, a final notice or
-    /// a collector's letter that names no number, from the same payee, whose sum holds: Compare. Row `copy`: a plain bill from the same payee, with
-    /// the same sum and the same day to pay by, where not both have a number: Compare, also when that bill is paid. The bill of the next month has
-    /// another day, so it stays a case each time. Row 5 is the model's, see `follows`; row 7 is `none`.
+    /// account. Row 2: the paper names the number of an earlier one, from the same payee, and the sum holds. Row 3 (medical): the same treatment day
+    /// and doctor as printed, and the sum holds. In these three nothing else may differ, see `belongs`; when it does, Compare. Row 4: a reminder, a
+    /// final notice or a collector's letter that names no number, from the same payee, whose sum holds: Compare. Row `copy`: a plain bill from the
+    /// same payee, with the same sum and the same day to pay by, where not both have a number: Compare, also when that bill is paid. The bill of the
+    /// next month has another day, so it stays a case each time. Row `settles`: a receipt and a bill, see `pays`: Compare. Row 5 is the model's,
+    /// see `follows`; row 8 is `none`.
     static func match(_ info: FolderBill.Info, _ groups: [Group]) -> Verdict {
         let newest = Array(groups.reversed()), isCollector = info.kind == collector
         let number = key(info.number), names = key(info.names)
         func any(_ g: Group, _ test: (FolderBill.Info) -> Bool) -> Bool { g.items.contains { test($0.info) } }
-        let receipt = info.paper == BillPaper.receipt
-        if !number.isEmpty, let g = newest.first(where: { g in any(g) { numbered(info, $0) || isCollector && key($0.number) == number } }) {
-            // A receipt for a part, whichever of the two came first, does not settle the bill.
-            let part = plain(info) && any(g, paid) && !any(g) { covers($0, info) } && BillTotals.cents(info.amount) != nil
-            return part || receipt && sum(info, g.newest.info)?.ok != true ? .ask(head: g.head.id, rule: 1) : .same(head: g.head.id, rule: 1)
+        func verdict(_ g: Group, _ rule: Int) -> Verdict {
+            (rule == 1 || sum(info, g.newest.info)?.ok == true) && belongs(info, g) ? .same(head: g.head.id, rule: rule) : .ask(head: g.head.id, rule: rule)
         }
-        if !names.isEmpty, let g = newest.first(where: { g in any(g) { key($0.number) == names && (isCollector || sender(info, $0)) } }) {
-            return sum(info, g.newest.info)?.ok == true ? .same(head: g.head.id, rule: 2) : .ask(head: g.head.id, rule: 2)
+        let same = number.isEmpty ? [] : newest.filter { g in any(g) { numbered(info, $0) || isCollector && key($0.number) == number } }
+        if let g = same.first(where: { belongs(info, $0) }) ?? same.first {
+            if belongs(info, g) || !repeats(info, same) { return verdict(g, 1) }
+            // As the last ones were: with them, or each by itself.
+            if repeats(info, [g]) { return .same(head: g.head.id, rule: 1) }
         }
+        if !names.isEmpty, let g = newest.first(where: { g in any(g) { key($0.number) == names && (isCollector || sender(info, $0)) } }) { return verdict(g, 2) }
         if !BillVisit.key(info.doctor).isEmpty, !info.treated.isEmpty,
-           let g = newest.first(where: { g in any(g) { BillVisit.key($0.doctor) == BillVisit.key(info.doctor) && $0.treated == info.treated } }) {
-            return sum(info, g.newest.info)?.ok == true ? .same(head: g.head.id, rule: 3) : .ask(head: g.head.id, rule: 3)
-        }
+           let g = newest.first(where: { g in any(g) { BillVisit.key($0.doctor) == BillVisit.key(info.doctor) && $0.treated == info.treated } }) { return verdict(g, 3) }
         let again = [reminder, finalNotice, collector].contains(info.kind) || !info.lines.isEmpty
         if again, number.isEmpty, names.isEmpty, let g = newest.first(where: { g in any(g) { sender(info, $0) } && sum(info, g.newest.info)?.ok == true }) { return .ask(head: g.head.id, rule: 4) }
+        if let g = newest.first(where: { pays(info, $0) }) { return .ask(head: g.head.id, rule: settles) }
         if plain(info), !credit(info), let g = newest.first(where: { g in any(g) { twice(info, $0) } }) { return .ask(head: g.head.id, rule: copy) }
         return .none
     }

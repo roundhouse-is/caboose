@@ -71,8 +71,9 @@ object BillsPage {
     /** What keeps a bill from being paid as it is, in one line, or null. Such a bill stands under Have a look and not under To pay next. */
     fun need(c: BillCase): String? = when {
         c.asked != null -> when (c.asked.how) { BillMail.HOW_YOU -> "You said you paid the bill of this mail"; BillMail.HOW_STATEMENT -> "Your statement says the bill of this mail is paid"; else -> "A mail says the bill of this mail is paid" }
-        !c.open || c.unknown -> null
+        !c.open -> null
         c.compare != null -> "May be the same bill as another one"
+        c.unknown -> null
         c.info.check && ask(c.info) == Ask.PAY -> "There may be nothing to pay"
         c.info.check && ask(c.info) == Ask.ACCOUNT -> "The account needs a check"
         FolderBill.AMOUNT in c.info.missing -> "The amount could not be read"
@@ -91,7 +92,7 @@ object BillsPage {
     fun next(cases: List<BillCase>): List<BillCase> = BillCases.order(cases.filter { it.open && !it.unknown && need(it) == null })
     fun needs(cases: List<BillCase>): List<BillCase> = BillCases.order(cases.filter { need(it) != null })
     /** The bills found long after their day, which one question asks about. */
-    fun old(cases: List<BillCase>): List<BillCase> = BillCases.order(cases.filter { it.unknown && it.asked == null })
+    fun old(cases: List<BillCase>): List<BillCase> = BillCases.order(cases.filter { it.unknown && need(it) == null })
 
     /** The state of a bill in one line: "Late, 2 days", "Reminder 1, pay by Mon 28 Dec", "Pay by Wed 30 Dec". */
     fun line(c: BillCase): String = need(c) ?: when {
@@ -132,7 +133,7 @@ object BillsPage {
 
     /** What the sums of the month leave out, or blank. */
     fun notCounted(cases: List<BillCase>, /** Those of the month that may be paid already. The page asks about them and lists them by themselves. */ unknown: Int = 0): String {
-        val open = cases.filter { it.open && (!it.unknown || it.asked != null) }; val none = open.count { FolderBill.AMOUNT in it.info.missing }; val other = open.count { FolderBill.AMOUNT !in it.info.missing && (it.info.check || it.compare != null || it.asked != null) }
+        val open = cases.filter { it.open && (!it.unknown || need(it) != null) }; val none = open.count { FolderBill.AMOUNT in it.info.missing }; val other = open.count { FolderBill.AMOUNT !in it.info.missing && (it.info.check || it.compare != null || it.asked != null) }
         return listOfNotNull(if (none == 0) null else if (none == 1) "1 bill without an amount is not counted." else "$none bills without an amount are not counted.",
             if (other == 0) null else if (other == 1) "1 bill that needs a look is not counted." else "$other bills that need a look are not counted.",
             if (unknown == 0) null else if (unknown == 1) "1 older bill may be paid already, so it is not counted." else "$unknown older bills may be paid already, so they are not counted.").joinToString(" ")

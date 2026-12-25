@@ -43,8 +43,12 @@ nonisolated struct BillCase: Equatable, Identifiable, Sendable {
 /// One paper of a case: the step it made, the mail or file it came from, what it is and the day it came.
 nonisolated struct CasePaper: Equatable, Sendable { let step: Int, mail: Int, label: String, day: Day?, info: FolderBill.Info }
 
-/// The papers to compare side by side. `rule` is the row of the matching table, `why` what speaks for it. `here` is the paper that came, `there` the newest of the case it may belong to.
-nonisolated struct Compare: Equatable, Sendable { let rule: Int, why: String, here: CasePaper, there: CasePaper, other: Int }
+/// The papers to compare side by side. `rule` is the row of the matching table, `why` what speaks for it. `here` is the paper that came, whose step takes the answer, `there` the newest of the case it may belong to.
+nonisolated struct Compare: Equatable, Sendable {
+    let rule: Int, why: String, here: CasePaper, there: CasePaper, other: Int
+    /// True when the two are to be paid into different accounts, so that both are shown.
+    var accounts: Bool { let a = BillJoin.payInto(here.info), b = BillJoin.payInto(there.info); return !a.isEmpty && !b.isEmpty && a != b }
+}
 
 /// Your bills, one case per bill (docs/design/bills-folder.md, slice 2): what a row shows, its state and lamp, the order of a section and To pay
 /// next. Drawn from the folder's bills alone, never from a model. The cases are under `cases` in bills.json, which both apps are held to. Pure.
@@ -247,13 +251,19 @@ nonisolated enum BillCases {
             let found = from.contains(where: \.added) ? nil : from.compactMap { m in m.found ?? m.part.flatMap { p in state.mails.first { $0.id == p }?.found } }.min()
             return unknown(c, found: found.map { Day($0, zone) }) ? c.asUnknown : c
         }
-        // A paper that may belong to another case is compared with the newest paper of that one.
-        return groups.indices.map { i in
+        // A paper that may belong to another case is compared with the newest paper of that one. The bill that is still to pay asks, not the receipt that may have paid it.
+        var asks: [Int: Compare] = [:]
+        for i in groups.indices {
             let g = groups[i], ask = g.head.info
-            guard ask.join == BillJoin.ask, g.items.count == 1, let at = groups.firstIndex(where: { $0.head.id == ask.ask }), at != i, let there = cases[at].current, let here = cases[i].current else { return cases[i] }
+            guard ask.join == BillJoin.ask, g.items.count == 1, let at = groups.firstIndex(where: { $0.head.id == ask.ask }), at != i, let there = cases[at].current, let here = cases[i].current else { continue }
+            let on = !cases[i].open && cases[at].open ? at : i
+            if asks[on] == nil { asks[on] = Compare(rule: ask.rule, why: why(ask.rule, here.info, there.info), here: here, there: there, other: cases[on == i ? at : i].id) }
+        }
+        return cases.indices.map { i in
+            guard let compare = asks[i] else { return cases[i] }
             var c = cases[i]
-            c.compare = Compare(rule: ask.rule, why: why(ask.rule, here.info, there.info), here: here, there: there, other: cases[at].id)
-            return c
+            c.compare = compare
+            return c.open && compare.rule >= BillJoin.copy && !cases.contains { $0.id == compare.other && $0.open } && !c.papers.contains { $0.info.owed } ? c.asUnknown : c
         }
     }
 
@@ -271,8 +281,9 @@ nonisolated enum BillCases {
     /// What speaks for the two papers being one bill, by the row of the table that offered Compare.
     private static func why(_ rule: Int, _ here: FolderBill.Info, _ there: FolderBill.Info) -> String {
         switch rule {
-        case 2: let m = BillJoin.sum(here, there)?.message ?? ""; return m.isEmpty ? "It names the number of that bill." : m
+        case 1, 2: let m = BillPaper.settled.contains(here.paper) || BillPaper.settled.contains(there.paper) ? "" : BillJoin.sum(here, there)?.message ?? ""; return m.isEmpty ? "It names the number of that bill." : m
         case BillJoin.copy: return "From the same sender, for the same amount and the same day to pay by."
+        case BillJoin.settles: return "From the same sender, for the same amount."
         case 3: return "The same doctor on the same treatment day. Is this about the same treatment?"
         case 4:
             guard let s = BillJoin.sum(here, there), let open = s.open else { return "" }

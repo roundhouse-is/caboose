@@ -129,13 +129,14 @@ import Testing
         }
     }
 
-    @Test func aMonthlyReceiptOrDebitWithoutANumberStartsANewCaseAndAReminderStillAsksToCompare() {
+    @Test func aMonthlyDebitOrTheReceiptOfTheMonthBeforeStartsANewCaseAndAReceiptThatMayBeOfThisBillAsks() {
         let earlier = FolderBill.Info(payee: "StreamBox", amount: "12.99", currency: "EUR", due: "2026-11-15", number: "SB-1")
         let groups = BillJoin.groups([(step(1, 1), earlier)])
-        for kind in [BillPaper.receipt, BillPaper.debit] {
-            let paper = FolderBill.Info(payee: "StreamBox", amount: "12.99", currency: "EUR", kind: kind, paper: kind)
-            #expect(BillJoin.match(paper, groups) == .none, "\(kind)")
-        }
+        func verdict(_ kind: String, _ paid: String) -> BillJoin.Verdict { BillJoin.match(FolderBill.Info(payee: "StreamBox", amount: "12.99", currency: "EUR", kind: kind, paper: kind, paid: paid), groups) }
+        for day in ["", "2026-10-14", "2026-11-14"] { #expect(verdict(BillPaper.debit, day) == .none, "\(day)") }
+        // 28 days before the day to pay by it is of the month before.
+        #expect(verdict(BillPaper.receipt, "2026-10-18") == .none)
+        for day in ["2026-10-19", "2026-12-01", ""] { #expect(verdict(BillPaper.receipt, day) == .ask(head: 1, rule: 7), "\(day)") }
         let reminder = FolderBill.Info(payee: "StreamBox", amount: "12.99", currency: "EUR", kind: BillJoin.reminder)
         #expect(BillJoin.match(reminder, groups) == .ask(head: 1, rule: 4))
     }

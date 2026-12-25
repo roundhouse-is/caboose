@@ -139,11 +139,13 @@ internal class BillsPageSeed(private val ctx: Context) {
         val i = FolderBill.Info("Willow Vet", "58.00", "EUR", "", section = "one_off", how = "model", paper = "pay")
         dao.insertEntries(listOf(FolderEntry(folderId = folder, kind = "step", label = FolderBill.PAY, who = "person", words = FolderBill.pay(i), quote = "", source = FolderEntry.MAIL, sourceId = mail, at = ms(LocalDate.of(2026, 12, 16)), plan = FolderBill.write(i))))
     }
-    /** A second copy of the bill of [name], which names no number, so that the page asks whether they are the same. */
-    suspend fun copy(name: String) {
+    /** A second copy of the bill of [name], which names no number, so that the page asks whether they are the same. [rule] and [change]: any other paper that asks. */
+    suspend fun copy(name: String, rule: Int = BillJoin.COPY, change: (FolderBill.Info) -> FolderBill.Info = { it }) {
         val first = step(name); val i = dao.entriesOnce(folder).first { it.id == first }.let { FolderBill.of(it) }!!
-        bill(name, LocalDate.of(2026, 12, 14), i.copy(join = BillJoin.ASK, ask = first, rule = BillJoin.COPY), listOf("Total, EUR" to i.amount))
+        bill(name, LocalDate.of(2026, 12, 14), change(i).copy(join = BillJoin.ASK, ask = first, rule = rule), listOf("Total, EUR" to change(i).amount))
     }
+    /** The receipt of the bill of [name], which names no number. Gives the step of the bill. */
+    suspend fun receipt(name: String): Long { val bill = step(name); copy(name, BillJoin.SETTLES) { it.copy(paper = BillPaper.RECEIPT, kind = BillPaper.RECEIPT, due = "", account = "", paid = "2026-12-14") }; return bill }
     /** The step of the newest bill of [name]. */
     suspend fun step(name: String): Long = dao.entriesOnce(folder).filter { FolderBill.of(it)?.payee == name }.maxBy { it.at }.id
 }

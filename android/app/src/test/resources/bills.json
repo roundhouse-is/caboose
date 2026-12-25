@@ -5234,7 +5234,7 @@
       },
       {
         "id": "a-copy-with-another-sum",
-        "why": "A paper with the number of the bill and another sum does not take it over. The page says that the two do not agree.",
+        "why": "A paper with the number of the bill and another sum is a corrected invoice, which an earlier version or the person joined: its sum is the one to pay, and the page says that the two do not agree.",
         "today": "2026-12-22",
         "papers": [
           {
@@ -5262,9 +5262,9 @@
         "done": [],
         "expect": [
           {
-            "id": 1,
+            "id": 2,
             "name": "Stromwerk Beispiel",
-            "amount": "84.00 EUR",
+            "amount": "90.00 EUR",
             "payBy": "Pay by Wed 30 Dec",
             "state": "To pay",
             "lamp": "",

@@ -29,7 +29,7 @@ nonisolated enum BillTotals {
         func sum(_ l: [BillCase]) -> [Money] {
             Dictionary(grouping: l.filter(sure), by: { $0.info.currency }).sorted { $0.key < $1.key }.map { Money(currency: $0.key, cents: $0.value.reduce(0) { $0 + cents($1.info.amount)! }) }
         }
-        return Month(name: months[today.month - 1], open: BillCases.order(open), paid: BillCases.order(paid), check: BillCases.order((open + paid).filter { !sure($0) && $0.compare == nil }), waiting: BillCases.order((open + paid).filter { $0.compare != nil } + all.filter { $0.asked != nil }), due: sum(open), settled: sum(paid), unknown: BillCases.order(all.filter { $0.unknown && $0.asked == nil }))
+        return Month(name: months[today.month - 1], open: BillCases.order(open), paid: BillCases.order(paid), check: BillCases.order((open + paid).filter { !sure($0) && $0.compare == nil }), waiting: BillCases.order((open + paid).filter { $0.compare != nil } + all.filter { $0.unknown && ($0.asked != nil || $0.compare != nil) }), due: sum(open), settled: sum(paid), unknown: BillCases.order(all.filter { $0.unknown && $0.asked == nil && $0.compare == nil }))
     }
 
     /// "December: 234.89 EUR due, 211.85 EUR paid. 1 bill still needs a check, so it is not in this total." Nil when there is nothing to say.

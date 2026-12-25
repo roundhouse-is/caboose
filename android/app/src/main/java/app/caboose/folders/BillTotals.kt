@@ -30,8 +30,8 @@ object BillTotals {
         }
         fun sure(c: BillCase) = !c.info.check && cents(c.info.amount) != null && c.compare == null
         fun sum(l: List<BillCase>) = l.filter(::sure).groupBy { it.info.currency }.toSortedMap().map { (cur, v) -> Money(cur, v.sumOf { cents(it.info.amount)!! }) }
-        return Month(today.month.getDisplayName(TextStyle.FULL, Locale.ENGLISH), BillCases.order(open), BillCases.order(paid), BillCases.order((open + paid).filter { !sure(it) && it.compare == null }), BillCases.order((open + paid).filter { it.compare != null } + unknown.filter { it.asked != null }),
-            sum(open), sum(paid), BillCases.order(unknown.filter { it.asked == null }))
+        return Month(today.month.getDisplayName(TextStyle.FULL, Locale.ENGLISH), BillCases.order(open), BillCases.order(paid), BillCases.order((open + paid).filter { !sure(it) && it.compare == null }), BillCases.order((open + paid).filter { it.compare != null } + unknown.filter { it.asked != null || it.compare != null }),
+            sum(open), sum(paid), BillCases.order(unknown.filter { it.asked == null && it.compare == null }))
     }
 
     /** "December: 234.89 EUR due, 211.85 EUR paid. 1 bill still needs a check, so it is not in this total." Null when there is nothing to say. */

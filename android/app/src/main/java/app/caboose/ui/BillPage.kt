@@ -18,6 +18,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.caboose.bills.BankApps
+import app.caboose.bills.BillSay
 import app.caboose.folders.*
 import app.caboose.share.ShareFiles
 import kotlinx.coroutines.Dispatchers
@@ -49,7 +50,7 @@ internal fun BillPage(f: Folder, c: BillCase, taken: BillsPage.Taken?, step: Fol
     fun paid() { say("Marked paid") { w -> (if (c.unknown) w.oldPaid(f.id, setOf(c.id)) else listOfNotNull(FolderCare(w).done(f.id, c.id))).takeIf { it.isNotEmpty() }?.let { ids -> { x: FolderWork -> x.untell(f.id, ids) } } } }
     fun owed() { say("Marked not paid yet") { w -> w.notPaidYet(f.id, c.id)?.let { old -> { x: FolderWork -> x.undo(f.id, entries = listOf(old)) } } } }
     fun move(key: String) { moving = false; say("Moved to ${BillSections.heading(key)}") { w -> w.moveBill(f.id, c.id, key)?.let { old -> { x: FolderWork -> x.undo(f.id, entries = listOf(old)) } } } }
-    fun join(same: Boolean) { say(if (same) "Joined to the bill" else "Kept apart") { w -> w.joinBill(f.id, c.id, same)?.let { old -> { x: FolderWork -> x.undo(f.id, entries = listOf(old)) } } } }
+    fun join(same: Boolean) { say(if (same) "Joined to the bill" else "Kept apart") { w -> w.joinBill(f.id, c.compare?.here?.step ?: c.id, same)?.let { old -> { x: FolderWork -> x.undo(f.id, entries = listOf(old)) } } } }
     fun unpaid(done: FolderEntry?) { if (done != null) say("Marked unpaid") { w -> w.unpaid(f.id, c, done).let { old -> { x: FolderWork -> x.undo(f.id, entries = old) } } } }
     val earlierPaid = c.earlier
     val receiptMail = remember(state, c.paidProof) {
@@ -192,12 +193,12 @@ private fun CopyRow(value: String, label: String) {
 /** Two papers side by side, and the question whether they are one bill. At the largest text they stand one above the other. */
 @Composable
 private fun CompareView(cmp: Compare, today: LocalDate, answer: (Boolean) -> Unit) {
-    val big = bigText()
+    val big = bigText(); val into = cmp.accounts
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Is this the same bill?", style = T.bold.copy(fontSize = 18.sp, lineHeight = 24.sp), color = C.text)
         if (cmp.why.isNotEmpty()) Text(glue(cmp.why), style = T.body, color = C.text)
-        if (big) Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { CompareSide("Earlier", cmp.there, today); CompareSide("This paper", cmp.here, today) }
-        else Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { Box(Modifier.weight(1f)) { CompareSide("Earlier", cmp.there, today) }; Box(Modifier.weight(1f)) { CompareSide("This paper", cmp.here, today) } }
+        if (big) Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { CompareSide("Earlier", cmp.there, today, into); CompareSide("This paper", cmp.here, today, into) }
+        else Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { Box(Modifier.weight(1f)) { CompareSide("Earlier", cmp.there, today, into) }; Box(Modifier.weight(1f)) { CompareSide("This paper", cmp.here, today, into) } }
         ButtonPair {
             OutlineButton("Not the same", spoken = "These papers are not the same bill") { answer(false) }
             PrimaryButton("Same bill", spoken = "These papers are the same bill") { answer(true) }
@@ -206,7 +207,7 @@ private fun CompareView(cmp: Compare, today: LocalDate, answer: (Boolean) -> Uni
 }
 
 @Composable
-private fun CompareSide(title: String, p: CasePaper, today: LocalDate) = Panel { Column(Modifier.fillMaxWidth().padding(14.dp).semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+private fun CompareSide(title: String, p: CasePaper, today: LocalDate, into: Boolean) = Panel { Column(Modifier.fillMaxWidth().padding(14.dp).semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(6.dp)) {
     Text(title, style = T.small, color = C.text2)
     Text(p.label + (p.day?.let { ", " + FolderBill.day(it, today).replace(' ', ' ') } ?: ""), style = T.bold, color = C.text)
     val amount = listOf(p.info.amount, p.info.currency).filter(String::isNotEmpty).joinToString(" ")
@@ -214,4 +215,5 @@ private fun CompareSide(title: String, p: CasePaper, today: LocalDate) = Panel {
     p.info.number.takeIf { it.isNotEmpty() }?.let { Text("Number $it", style = T.body, color = C.text) }
     p.info.lines.forEach { l -> Text("${l.label.replaceFirstChar(Char::uppercase)} ${glue(l.amount)}", style = T.body, color = C.text) }
     p.info.due.takeIf { it.isNotEmpty() }?.let { d -> runCatching { LocalDate.parse(d) }.getOrNull()?.let { Text("Pay by " + FolderBill.day(it, today).replace(' ', ' '), style = T.body, color = C.text) } }
+    if (into) Text("Account ${BillSay.account(p.info.account)}", style = T.body, color = C.text)
 } }

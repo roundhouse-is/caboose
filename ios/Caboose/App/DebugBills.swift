@@ -3,7 +3,7 @@ import SwiftData
 import SwiftUI
 
 /// Your bills as its design shows it, with invented companies and sums, for the pictures of its page: `CABOOSE_SEED_BILL` with `page`,
-/// `page-started`, `page-halfway`, `page-done`, `page-nothing`, `page-no-mail`, `page-asked` or `page-checks`. The same as `BillsPageSeed` of the Android app.
+/// `page-started`, `page-halfway`, `page-done`, `page-nothing`, `page-no-mail`, `page-asked`, `page-same`, `page-account` or `page-checks`. The same as `BillsPageSeed` of the Android app.
 extension Debug {
     private static var pageSeed: String? { billSeed.flatMap { $0 == "page" || $0.hasPrefix("page-") ? $0 : nil } }
     static var seedsBillsPage: Bool { pageSeed != nil }
@@ -61,7 +61,7 @@ extension Debug {
             ctx.insert(h)
         }
         for b in [harbour, oakpost] { let s = MailBoxSpan(f.id, b); s.uidValidity = 1; s.doneAt = judged == 3_180 ? .now : nil; s.open = judged < 3_180; ctx.insert(s) }
-        if mode == "page" || mode == "page-done" || mode == "page-halfway" || mode == "page-asked" || mode == "page-checks" { bills(app, f, mode, harbour, oakpost, today) }
+        if mode == "page" || mode == "page-done" || mode == "page-halfway" || mode == "page-asked" || mode == "page-checks" || mode == "page-same" || mode == "page-account" { bills(app, f, mode, harbour, oakpost, today) }
         f.settle(.current)
         f.said = Folder.none
         try? ctx.save()
@@ -111,6 +111,16 @@ extension Debug {
             var done = FolderEntry(id: f.numbered(), kind: .event, label: FolderEntry.done, words: "Paid Riverside Energy, 150.00 EUR", quote: "Done", mail: 0, message: UUID(), at: at(day("2026-12-12")), fix: .mine, fixed: at(day("2026-12-12")))
             var word = BillMail.PaidProof(step: BillMail.gone); word.of = .init(amount: "150.00", currency: "EUR"); word.asks = both
             done.plan = BillMail.writePaid(word); f.entries.append(done)
+            return
+        }
+        // A bill, and its receipt, which names no number, or a bill with the same number and another account. The page asks about them.
+        if mode == "page-same" || mode == "page-account" {
+            let i = with(pay("48.50", "EUR", "2026-12-30", "one_off")) { $0.account = iban; $0.number = "R-7"; $0.join = BillJoin.new }
+            let first = bill("Fennel Dental", day("2026-12-10"), i)
+            bill("Fennel Dental", day("2026-12-14"), with(i) {
+                $0.join = BillJoin.ask; $0.ask = first; $0.rule = mode == "page-same" ? BillJoin.settles : 1
+                if mode == "page-account" { $0.account = "FR1420041010050500013M02606" } else { $0.number = ""; $0.account = ""; $0.due = ""; $0.paid = "2026-12-14"; $0.paper = BillPaper.receipt; $0.kind = BillPaper.receipt }
+            })
             return
         }
         // Bills as version 0.18.1 kept them, each with a check that gave no reason: one plain bill, and one for each reason to look. The app looks at them again.

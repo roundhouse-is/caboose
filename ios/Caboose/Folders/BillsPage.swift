@@ -70,8 +70,9 @@ nonisolated enum BillsPage {
         if let how = c.asked?.how {
             return how == BillMail.howYou ? "You said you paid the bill of this mail" : how == BillMail.howStatement ? "Your statement says the bill of this mail is paid" : "A mail says the bill of this mail is paid"
         }
-        if !c.open || c.unknown { return nil }
+        if !c.open { return nil }
         if c.compare != nil { return "May be the same bill as another one" }
+        if c.unknown { return nil }
         if c.info.check, ask(c.info) == .pay { return "There may be nothing to pay" }
         if c.info.check, ask(c.info) == .account { return "The account needs a check" }
         if c.info.missing.contains(FolderBill.amount) { return "The amount could not be read" }
@@ -87,7 +88,7 @@ nonisolated enum BillsPage {
     static func next(_ cases: [BillCase]) -> [BillCase] { BillCases.order(cases.filter { $0.open && !$0.unknown && need($0) == nil }) }
     static func needs(_ cases: [BillCase]) -> [BillCase] { BillCases.order(cases.filter { need($0) != nil }) }
     /// The bills found long after their day, which one question asks about.
-    static func old(_ cases: [BillCase]) -> [BillCase] { BillCases.order(cases.filter { $0.unknown && $0.asked == nil }) }
+    static func old(_ cases: [BillCase]) -> [BillCase] { BillCases.order(cases.filter { $0.unknown && need($0) == nil }) }
 
     /// The state of a bill in one line: "Late, 2 days", "Reminder 1, pay by Mon 28 Dec", "Pay by Wed 30 Dec".
     static func line(_ c: BillCase) -> String {
@@ -132,7 +133,7 @@ nonisolated enum BillsPage {
 
     /// What the sums of the month leave out, or blank. `unknown` are those of the month that may be paid already. The page asks about them and lists them by themselves.
     static func notCounted(_ cases: [BillCase], unknown: Int = 0) -> String {
-        let open = cases.filter { $0.open && (!$0.unknown || $0.asked != nil) }, none = open.count { $0.info.missing.contains(FolderBill.amount) }
+        let open = cases.filter { $0.open && (!$0.unknown || need($0) != nil) }, none = open.count { $0.info.missing.contains(FolderBill.amount) }
         let other = open.count { !$0.info.missing.contains(FolderBill.amount) && ($0.info.check || $0.compare != nil || $0.asked != nil) }
         return [none == 0 ? nil : none == 1 ? "1 bill without an amount is not counted." : "\(none) bills without an amount are not counted.",
                 other == 0 ? nil : other == 1 ? "1 bill that needs a look is not counted." : "\(other) bills that need a look are not counted.",

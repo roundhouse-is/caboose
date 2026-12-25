@@ -1,0 +1,58 @@
+import Foundation
+import Testing
+@testable import Caboose
+
+/// Every pair of papers of one bill in both orders, and some longer rows: what joins them and what the page says of it then, as `bills-pairs.json`
+/// says, which both apps are held to. The same as `BillPairsTest` of the Android app.
+@MainActor struct BillPairsTests {
+    private let zone = TimeZone(identifier: "UTC")!, today = Day("2026-12-22")!, before = "joined before: "
+
+    /// Puts in the papers and says the words of `steps`, each paper on a later day. "What the last paper became: each case, its sum, its state".
+    private func after(_ steps: [String], _ numbers: String, _ papers: JSON) async throws -> String {
+        var time = When.date("2026-12-15T10:00:00Z")!
+        let store = try Store.temporary(), mail = MailDesk(boxes: { [] }, works: { _ in false }, found: FoundAddresses(), open: { _ in fatalError("no mailbox") })
+        let w = FolderWork(store: store, mail: mail, model: { FolderModel(room: 4_000) { _, _ in "" } }, now: { time }, zone: zone, language: "English"), f = w.startBills()
+        func state() -> FolderState { FolderState(f.mails, f.entries, zone: zone, today: today) }
+        func bills() -> [FolderEntry] { f.entries.filter { FolderBill.of($0) != nil }.sorted { $0.id < $1.id } }
+        for (at, step) in steps.enumerated() {
+            time += 86_400
+            switch step {
+            case "marked paid": w.done(f, step: try #require(state().bills.last).0.id)
+            case "same bill", "not the same":
+                let asked = try #require(BillCases.of(state(), zone: zone, today: today).lazy.compactMap(\.compare).first)
+                w.joinBill(f, step: asked.here.step, same: step == "same bill")
+            default:
+                let old = step.hasPrefix(before), paper = try #require(papers[old ? String(step.dropFirst(before.count)) : step])
+                var i = try JSONDecoder().decode(FolderBill.Info.self, from: Data(paper.encoded.utf8))
+                if numbers != "both", numbers != (at == 0 ? "first" : "second") { i.number = "" }
+                if old { i.join = BillJoin.same; i.into = try #require(bills().first).id; i.rule = 1 }
+                var m = FolderMail(); m.id = f.numbered(); m.subject = "Scan"; m.text = "Bill"; m.at = time; m.place = .inside; m.read = true; m.paper = .camera
+                f.mails.append(m)
+                var e = FolderEntry(kind: .step, label: FolderBill.pay, words: FolderBill.words(i), quote: "Bill", mail: m.id, at: time)
+                e.id = f.numbered(); e.yours = true; e.due = i.due; e.plan = FolderBill.write(i)
+                f.entries.append(e)
+                await w.joinBills(f.id)
+            }
+        }
+        let s = state(), quiet = s.unknownBills, last = try #require(bills().last.flatMap(FolderBill.of))
+        return last.join + ": " + BillCases.of(s, zone: zone, today: today).sorted { $0.id < $1.id }.map { c in
+            "\(c.info.amount)\(c.info.account == "DE02120300000000202051" ? " to the other account" : "") \(c.state)\(c.compare != nil ? ", asked" : "")\(quiet.contains(c.id) ? ", no notice" : "")"
+        }.joined(separator: " + ")
+    }
+
+    @Test func everyPairOfPapersEndsAsTheSharedTableSaysAndNoDifferentBillIsTakenAsPaid() async throws {
+        let data = try vectors("bills-pairs"), papers = try #require(data["papers"])
+        var count = 0
+        for g in try #require(data["pairs"]?.fields) { for row in g.value.fields ?? [] {
+            count += 1
+            #expect(try await after(row.key.components(separatedBy: " > "), g.key, papers) == row.value.text, "\(g.key), \(row.key)")
+        } }
+        #expect(count > 270)
+    }
+
+    @Test func correctedInvoicesNumbersOfContractsAndAnswersOfThePersonEndAsTheSharedRowsSay() async throws {
+        let data = try vectors("bills-pairs"), papers = try #require(data["papers"]), rows = try #require(data["longer"]?.items)
+        #expect(!rows.isEmpty)
+        for o in rows { let steps = o["steps"]?.text ?? ""; #expect(try await after(steps.components(separatedBy: " > "), "both", papers) == o["expect"]?.text, "\(steps)") }
+    }
+}

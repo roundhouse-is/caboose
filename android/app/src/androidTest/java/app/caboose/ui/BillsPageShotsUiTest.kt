@@ -101,6 +101,10 @@ class BillsPageShotsUiTest {
         for ((n, bill, says) in listOf(Triple("21-plain", "Fennel Dental", "Papers"), Triple("22-readings", "Marsh Energy", "two different totals"), Triple("23-currency", "Cliff Telecom", "two different currencies"), Triple("24-totals", "Stone Builders", "more than one total"), Triple("29-sums", "Oak Kennels", "more than one sum"), Triple("25-several", "Vale Water", "more than one payment"), Triple("26-account", "Reed Insurance", "two different accounts"), Triple("27-credit", "Dune Books", "credit note"), Triple("28-collected", "Moor Gym", "taken from your account"))) { open(BillsPageSeed.Mode.CHECKS, bill); waits(says); shot(n) }
         open(BillsPageSeed.Mode.CHECKS); runBlocking { seed.copy("Fennel Dental"); seed.step("Fennel Dental") }.let { step -> page.runOnIdle { at = at.first to FolderSpot.bill(step); turn++ } }
         waits("the same day to pay by"); shot("30-copy"); down("Same bill"); shot("30-copy-2"); tap("Same bill"); waits("Joined to the bill"); shot("30-joined")
+        fun ask(says: String, shot: String, seed: suspend () -> Long) { open(BillsPageSeed.Mode.CHECKS); runBlocking { seed() }.let { step -> page.runOnIdle { at = at.first to FolderSpot.bill(step); turn++ } }; waits(says); shot(shot); down("Same bill"); shot("$shot-2") }
+        // The receipt of a bill, and a bill with the same number and another account.
+        ask("for the same amount.", "31-receipt") { seed.receipt("Fennel Dental") }
+        ask("names the number", "32-account") { seed.copy("Fennel Dental", 1) { it.copy(account = "FR1420041010050500013M02606") }; seed.step("Fennel Dental") }
     }
     @Test fun checksNormal() = checks(1f, "normal")
     @Test fun checksLargest() = checks(2f, "large")
