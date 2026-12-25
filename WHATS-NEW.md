@@ -1,5 +1,18 @@
 # What's new
 
+## 0.20.0 (25 December 2026)
+
+### New
+
+- Tap a gift idea to see which shops have it and for how much. One more tap watches the price.
+- Make private: a paper, photo or file then opens only with your screen lock.
+
+### Fixed
+
+- Android: The scanner works again when you photograph a paper.
+- Late bills are listed again, and Caboose asks before you pay when two papers of a bill name different accounts.
+- Payment cards in old chats of medical bills ask for your screen lock too.
+
 ## 0.19.0 (25 December 2026)
 
 ### New
