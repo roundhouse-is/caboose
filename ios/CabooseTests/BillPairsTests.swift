@@ -76,6 +76,10 @@ import Testing
                 return "\(c.info.account.suffix(3)): \(ways.isEmpty ? "none" : ways)\(c.newAccount.isEmpty ? "" : ". \(c.newAccount)")"
             }
             #expect(pay == r["pay"]?.items?.compactMap(\.text), "\(steps)")
+            if let want = r["locked"]?.items {
+                let locked = cases.filter(\.medical).map { c in String((c.papers.map { BillJoin.payInto($0.info) }.first { !$0.isEmpty } ?? "").suffix(3)) }
+                #expect(locked == want.compactMap(\.text), "\(steps)")
+            }
         }
     }
 

@@ -438,6 +438,134 @@
       "due": "2026-12-30",
       "account": "DE89370400440532013000",
       "paper": "invoice"
+    },
+    "bill of June": {
+      "payee": "Muster Netz",
+      "amount": "30.00",
+      "currency": "EUR",
+      "number": "C-7",
+      "account": "DE89370400440532013000",
+      "paper": "invoice",
+      "due": "2026-06-30"
+    },
+    "receipt of June": {
+      "payee": "Muster Netz",
+      "amount": "30.00",
+      "currency": "EUR",
+      "number": "C-7",
+      "paper": "receipt",
+      "kind": "receipt",
+      "paid": "2026-06-17"
+    },
+    "bill of July": {
+      "payee": "Muster Netz",
+      "amount": "30.00",
+      "currency": "EUR",
+      "number": "C-7",
+      "account": "DE89370400440532013000",
+      "paper": "invoice",
+      "due": "2026-07-30"
+    },
+    "receipt of July": {
+      "payee": "Muster Netz",
+      "amount": "30.00",
+      "currency": "EUR",
+      "number": "C-7",
+      "paper": "receipt",
+      "kind": "receipt",
+      "paid": "2026-07-17"
+    },
+    "bill of August": {
+      "payee": "Muster Netz",
+      "amount": "30.00",
+      "currency": "EUR",
+      "number": "C-7",
+      "account": "DE89370400440532013000",
+      "paper": "invoice",
+      "due": "2026-08-30"
+    },
+    "receipt of August": {
+      "payee": "Muster Netz",
+      "amount": "30.00",
+      "currency": "EUR",
+      "number": "C-7",
+      "paper": "receipt",
+      "kind": "receipt",
+      "paid": "2026-08-17"
+    },
+    "bill of September": {
+      "payee": "Muster Netz",
+      "amount": "30.00",
+      "currency": "EUR",
+      "number": "C-7",
+      "account": "DE89370400440532013000",
+      "paper": "invoice",
+      "due": "2026-09-30"
+    },
+    "receipt of September": {
+      "payee": "Muster Netz",
+      "amount": "30.00",
+      "currency": "EUR",
+      "number": "C-7",
+      "paper": "receipt",
+      "kind": "receipt",
+      "paid": "2026-09-17"
+    },
+    "bill of October": {
+      "payee": "Muster Netz",
+      "amount": "30.00",
+      "currency": "EUR",
+      "number": "C-7",
+      "account": "DE89370400440532013000",
+      "paper": "invoice",
+      "due": "2026-10-30"
+    },
+    "receipt of October": {
+      "payee": "Muster Netz",
+      "amount": "30.00",
+      "currency": "EUR",
+      "number": "C-7",
+      "paper": "receipt",
+      "kind": "receipt",
+      "paid": "2026-10-17"
+    },
+    "bill of November": {
+      "payee": "Muster Netz",
+      "amount": "30.00",
+      "currency": "EUR",
+      "number": "C-7",
+      "account": "DE89370400440532013000",
+      "paper": "invoice",
+      "due": "2026-11-30"
+    },
+    "receipt of November": {
+      "payee": "Muster Netz",
+      "amount": "30.00",
+      "currency": "EUR",
+      "number": "C-7",
+      "paper": "receipt",
+      "kind": "receipt",
+      "paid": "2026-11-17"
+    },
+    "medical bill of September": {
+      "payee": "Muster Netz",
+      "amount": "30.00",
+      "currency": "EUR",
+      "number": "C-7",
+      "account": "DE89370400440532013000",
+      "paper": "invoice",
+      "due": "2026-09-30",
+      "section": "medical",
+      "how": "model"
+    },
+    "bill of November to the other account": {
+      "payee": "Muster Netz",
+      "amount": "30.00",
+      "currency": "EUR",
+      "number": "C-7",
+      "account": "DE02120300000000202051",
+      "paper": "invoice",
+      "due": "2026-11-30"
     }
   },
   "pairs": {
@@ -1082,12 +1210,28 @@
       "steps": "invoice > more > day > not the same > not the same",
       "why": "A bill of another month that has the number too: then the number is a contract's, and nobody is asked about the older ones.",
       "expect": "new: 84.00 Late, 22 days + 90.00 Late, 22 days + 84.00 To pay"
+    },
+    {
+      "steps": "bill of September > bill of November to the other account > receipt of month 2 > bill of October",
+      "why": "A receipt that came between does not end the question about the account.",
+      "expect": "ask: 30.00 Late, 83 days, asked + 30.00 Paid 4 Nov, by mail + 30.00 Late, 53 days, asked"
+    },
+    {
+      "steps": "bill of June > receipt of June > bill of July > not the same > receipt of July > bill of August > receipt of August > bill of September > receipt of September > bill of October > receipt of October > bill of November > receipt of November",
+      "why": "Six months, each paid soon after its bill came: every receipt pays its own month.",
+      "expect": "same: 30.00 Paid 17 Jun, by mail + 30.00 Paid 17 Jul, by mail + 30.00 Paid 17 Aug, by mail + 30.00 Paid 17 Sep, by mail + 30.00 Paid 17 Oct, by mail + 30.00 Paid 17 Nov, by mail"
+    },
+    {
+      "steps": "bill of June > receipt of June > bill of July > same bill > receipt of July > bill of August > receipt of August > bill of September > receipt of September > bill of October > receipt of October > bill of November > receipt of November",
+      "why": "The same when the months stand together.",
+      "expect": "same: 30.00 Paid 17 Nov, by mail"
     }
   ],
   "pages": {
     "how": [
       "What the page of each bill says while it asks, and how it can be paid. says: the sentence under the question, marked: the lines of both boxes that differ.",
-      "pay: for each open bill, oldest first, its account and its ways to pay, none while an account waits for the answer, and the line about a new account."
+      "pay: for each open bill, oldest first, its account and its ways to pay, none while an account waits for the answer, and the line about a new account.",
+      "locked: where it is given, the account of each bill whose papers are under the lock, oldest first."
     ],
     "rows": [
       {
@@ -1429,6 +1573,36 @@
         "pay": [
           "000: none",
           "051: none"
+        ]
+      },
+      {
+        "steps": "bill of September > bill of November to the other account > receipt of month 2 > bill of October",
+        "why": "Neither bill can be paid before the answer, though a receipt stands between them.",
+        "says": "It has the number of that bill, but another account. Check it before you pay.",
+        "marked": [
+          "account"
+        ],
+        "pay": [
+          "000: none",
+          "000: none"
+        ],
+        "locked": []
+      },
+      {
+        "steps": "medical bill of September > bill of November to the other account > receipt of month 2 > bill of October",
+        "why": "What may be a medical bill is under the lock too, also the paid one with the other account.",
+        "says": "It has the number of that bill, but another account. Check it before you pay.",
+        "marked": [
+          "account"
+        ],
+        "pay": [
+          "000: none",
+          "000: none"
+        ],
+        "locked": [
+          "000",
+          "051",
+          "000"
         ]
       }
     ]

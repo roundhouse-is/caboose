@@ -67,7 +67,8 @@ class BillPairsTest {
             val steps = o.getValue("steps").jsonPrimitive.content; val cases = BillCases.of(folder(steps.split(" > "), "both"), zone, today).sortedBy { it.id }; val asked = cases.firstNotNullOfOrNull { it.compare }
             val got = listOf(listOf(asked?.why.orEmpty()), asked?.differs.orEmpty().map { it.name }, cases.filter { it.open }.map { c -> "${c.info.account.takeLast(3)}: ${BillsPage.ways(c).joinToString(", ") { it.name.lowercase() }.ifEmpty { "none" }}" + if (c.newAccount.isEmpty()) "" else ". ${c.newAccount}" })
             val want = listOf(listOf(o.getValue("says").jsonPrimitive.content), texts(o["marked"]), texts(o["pay"]))
-            if (got == want) null else "$steps\n  want $want\n  got  $got"
+            val locked = cases.filter { it.medical }.map { c -> c.papers.map { BillJoin.payInto(it.info) }.first { it.isNotEmpty() }.takeLast(3) }
+            if (got == want && (o["locked"] == null || locked == texts(o["locked"]))) null else "$steps\n  want $want ${o["locked"]}\n  got  $got $locked"
         }
         assertEquals("", wrong.joinToString("\n"))
     }
