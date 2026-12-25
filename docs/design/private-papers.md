@@ -42,6 +42,8 @@ So a paper that lost its file, as after a restore, stays private by its words, a
 - The parts are tied with each word, before a backup and before a restore, when files are tidied, and at the start of the app, which also ties the marks from before.
 - The iPhone keeps the hashes of the parts in a table of its own (`PaperIndex`), which is in no backup, and reads beside the screen only the papers that are new or changed. It begins with the first word about a paper, so nothing is read while nobody said anything. Until a paper was read it asks, if anything is private. When the papers cannot be read, the next use tries again, and no backup is written meanwhile.
 
+- A PDF that Caboose made from the photos of a chat before the update is not tied to its photo, so a word on one says nothing about the other. The person says it for each.
+
 Cases: `lock.json`, `parts`. What the page of a bill shows is under `pages`.
 
 ## The rule
@@ -49,7 +51,7 @@ Cases: `lock.json`, `parts`. What the page of a bill shows is under `pages`.
 Cases for both phones: `lock.json`, key `private`.
 
 1. What the person said about the paper counts, everywhere.
-2. If the person said nothing, only the papers of medical bills in [Your bills](bills-folder.md#medical-bills) ask.
+2. If the person said nothing, only the papers of medical bills in [Your bills](bills-folder.md#medical-bills) ask, there and on the card in a chat that **Open in my bank app** on the page of the bill made. The payment on that card needs no lock.
 
 Caboose sets no marks by itself. Taken off a medical bill, it stays off, also when a reminder joins the bill; the new paper of that reminder asks until it is taken off too. The mails of a medical bill ask until none of its papers does.
 
@@ -57,7 +59,7 @@ Caboose sets no marks by itself. Taken off a medical bill, it stays off, also wh
 
 | Where | Words |
 |---|---|
-| Menu | **Make private**, "Opens only with your screen lock". **Not private any more**, "Opens without the lock again". After **What it says**, before **Not this**. Your bills has no list of papers, so there both are in the menu of the page of a bill, last, and count for all papers of that bill |
+| Menu | **Make private**, "Opens only with your screen lock". **Not private any more**, "Opens without the lock again". After **What it says**, before **Not this**. Your bills has no list of papers, so there both are in the menu of the page of a bill, last, and count for all papers of that bill: its own and the one that says it is paid, and for a medical bill also the other papers of the mail and its conversation. A paper of another bill stays out |
 | Made private | "Private. It opens with your screen lock." with **Undo**. No unlock is asked for, and a paper that is open closes |
 | Taken back | "Not private any more." While the lock is shut it asks first. **Undo** right after making it private does not |
 | A row, tile or card while shut | A lock in the place of the picture, the name, "Private" |
@@ -76,9 +78,10 @@ The last two sheets show only after a tap on **Make private**. The paper is not 
 |---|---|---|
 | Folder, list of papers | Name, lock, Private | Opening it, **What it says** |
 | Folder, dates, terms and steps | Unchanged, without the sentence of the paper in **What is right?** | The way from a date or a term to its sentence in the paper |
-| The page of a bill in Your bills | Its sum, its day and the ways to pay it, unchanged. A paper says Private, and when all of them are private one row, **Unlock to open the papers**, stands for them. No sentence out of them, and in the place of the picture beside a sum or a day that is asked for, **Unlock to see the paper** | Opening a paper |
+| The page of a bill in Your bills | Its sum, its day and the ways to pay it, unchanged. The treatment and the visit of a medical bill show only while the lock is open, or when the person took its papers off. A paper says Private, and when all of them are private one row, **Unlock to open the papers**, stands for them. No sentence out of them, and in the place of the picture beside a sum or a day that is asked for, **Unlock to see the paper** | Opening a paper |
 | Chat, photo or file | Name or "Photo", lock, Private | Opening it |
 | Bill card, letter card | Unchanged, without the cut-outs of the bill | **Show the bill**, **Show the letter**, **Send the original bill** |
+| A document of Caboose with a private picture in it | The picture is covered, the rest unchanged | Sharing, saving and printing it |
 | Library | Name, lock, Private; a lock tile among pictures | Opening it |
 | Search | Found by its name, not by its words, and never under **Similar**. Its words do not find the chat either | Opening it |
 | Details beside a chat (Android) | Name | Opening it, **Share** |
@@ -88,7 +91,7 @@ The last two sheets show only after a tap on **Make private**. The paper is not 
 | App switcher | A cover instead of the open page, on Android from version 13 on | No |
 | The mail it came with | The mail opens, its attachment is locked | Opening the attachment |
 
-Whatever opens a paper over a page goes through the gate of [Your health](health-folder.md), which closes it five minutes after the person left. One unlock opens Your health and every private paper. Swiping from an open paper goes past the private ones.
+Whatever opens a paper over a page goes through the gate of [Your health](health-folder.md), which closes it five minutes after the person left. One unlock opens Your health and every private paper. When only a row was tapped to unlock and nothing under the lock is open, the five minutes start with the unlock. Cases: `lock.json`, `opens`. Swiping from an open paper goes past the private ones.
 
 ## The chat
 
@@ -105,7 +108,7 @@ So who holds the open phone can still read the name of the paper, the facts that
 | The app was ended with a paper open (Android) | Nothing of the paper is drawn before its mark is read. Then it asks |
 | Backup | The rows are in it (`privatePapers`), the same in both apps. They are put back before any file, so a new phone shows none of them open. The files of mails are in no backup, and the others are not with **Pictures and files** off, so the parts of each paper are tied first and its words stay private. **A restore opens no paper**: the rows of the phone stay and those of the backup join them. A file and its copies get one word, and private wins. This holds with and without a passphrase; without one the folders are not in the file and stay on the phone. "Not private" from the backup counts only when no folder here has the file without a word, as a medical bill may ask for it. The marks of files that are gone stay too, as after Delete, for the day the file comes back. A restore that fails in the middle takes no mark away. A backup of an earlier version has none and takes none away. Cases: `lock.json`, `restores` |
 | A copy in Drive, or a paper that was shared | Stays readable there |
-| **Show ticket** | The code of a ticket shows without the lock, as a boarding pass does, since it must open at the gate. **Open paper** below it asks |
+| **Show ticket** | The code of a ticket shows without the lock, as a boarding pass does, since it must open at the gate. The names of the travellers, the seats and the order number beside it show too. **Open paper** below it asks |
 | Temporary chat | No **Make private**. Its files go when it closes |
 
 ## Not built, and why
@@ -117,5 +120,5 @@ So who holds the open phone can still read the name of the paper, the facts that
 | Asking "Make this private?" | It would be a guess about what the person wants to hide |
 | A PIN of Caboose, or an unlock each time | More to remember and more unlocks |
 | Hiding the name | It is needed to find the paper, and is in the dates and chats anyway |
-| Documents that Caboose wrote, pictures it drew, sound clips, boarding passes | They came out of a chat that stays open, or must open at the gate |
+| Documents that Caboose wrote, pictures it drew, sound clips, boarding passes | They came out of a chat that stays open, or must open at the gate. A document with a private picture asks before it leaves the app |
 | A second encryption, a block on screenshots | The phone encrypts its storage already, and a screenshot is the person's choice |
