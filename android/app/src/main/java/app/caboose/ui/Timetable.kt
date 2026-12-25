@@ -39,10 +39,18 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.caboose.actions.ActionBoard
 import app.caboose.messages.MessagesActivity
@@ -79,6 +87,7 @@ import android.content.Intent
 import android.net.Uri
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.*
 import java.time.*
@@ -638,11 +647,34 @@ fun Field(value: String, hint: String, modifier: Modifier = Modifier, singleLine
         // A hint of several lines is higher than the empty field, and would be a stop that says the name of the field again.
         if (value.isEmpty()) Text(hint, modifier = if (label == hint) Modifier.clearAndSetSemantics {} else Modifier, style = if (mono) T.mono.copy(fontSize = 14.sp) else T.body, color = C.text3,
             maxLines = if (oneLine) 1 else if (wraps) 4 else Int.MAX_VALUE, overflow = if (oneLine) TextOverflow.Ellipsis else TextOverflow.Clip)
-        BasicTextField(value, { next -> onChange(if (singleLine) next.replace("\n", "") else next) }, singleLine = oneLine,
-            maxLines = if (wraps) 4 else if (singleLine) 1 else Int.MAX_VALUE,
-            textStyle = (if (mono) T.mono.copy(fontSize = 14.sp) else T.body).copy(color = C.text), cursorBrush = SolidColor(C.accent),
-            visualTransformation = if (secret) androidx.compose.ui.text.input.PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
-            keyboardOptions = if (secret || mono && (singleLine || '@' in hint || hint.startsWith("https://"))) exactKeys(hint, secret) else androidx.compose.foundation.text.KeyboardOptions.Default,
-            modifier = Modifier.fillMaxWidth().semantics { contentDescription = label })
+        // Android starts the page anew for another text size. The cursor is saved without the words, which can be a key.
+        val size = LocalConfiguration.current.fontScale; val window = LocalWindowInfo.current; val life = LocalLifecycleOwner.current.lifecycle
+        var from by rememberSaveable { mutableIntStateOf(0) }
+        var to by rememberSaveable { mutableIntStateOf(0) }
+        var held by remember { mutableStateOf(TextFieldValue(value, TextRange(from, to))) }
+        var last by remember(value) { mutableStateOf(value) }
+        // The text size at which the person types in it, 0 while they do not.
+        var typing by rememberSaveable { mutableFloatStateOf(0f) }
+        // Compose saves how far a field is scrolled, and fails when one of a line comes back with several.
+        key(oneLine) {
+            val focus = remember { FocusRequester() }
+            val again = remember { typing != 0f && typing != size }
+            // A window that comes to the front gives the focus to its first button.
+            LaunchedEffect(Unit) { if (again) { snapshotFlow { window.isWindowFocused }.first { it }; focus.requestFocus() } }
+            BasicTextField(held.copy(text = value), { next ->
+                held = next; from = next.selection.start; to = next.selection.end
+                val changed = next.text != last
+                last = next.text
+                if (changed) onChange(if (singleLine) next.text.replace("\n", "") else next.text)
+            }, singleLine = oneLine,
+                maxLines = if (wraps) 4 else if (singleLine) 1 else Int.MAX_VALUE,
+                textStyle = (if (mono) T.mono.copy(fontSize = 14.sp) else T.body).copy(color = C.text), cursorBrush = SolidColor(C.accent),
+                visualTransformation = if (secret) androidx.compose.ui.text.input.PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
+                keyboardOptions = if (secret || mono && (singleLine || '@' in hint || hint.startsWith("https://"))) exactKeys(hint, secret) else androidx.compose.foundation.text.KeyboardOptions.Default,
+                modifier = Modifier.fillMaxWidth().focusRequester(focus).onFocusChanged {
+                    // Android takes the focus away before it saves the page, which is not the person leaving the field.
+                    if (it.isFocused) typing = size else if (life.currentState.isAtLeast(Lifecycle.State.RESUMED)) typing = 0f
+                }.semantics { contentDescription = label })
+        }
     }
 }
