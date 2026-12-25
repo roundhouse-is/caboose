@@ -9,6 +9,15 @@ nonisolated enum DayCard {
                    more: Int = 0, health: Set<UUID> = [], shut: Set<UUID> = [], trips: Set<UUID> = []) -> FactCard? {
         if moments.isEmpty { return nil }
         let rows = moments.map { row($0, shown, health, shut) }
+        // Only when it was asked for by its words. For a whole day with one entry the day is the answer.
+        if moments.count == 1, !words.isBlank, more == 0, let s = moments[0].sources.first(where: { $0.from == "folder" && $0.folderId.map(trips.contains) == true }), let folder = s.folderId, let entry = s.entryId {
+            var c = FactCard(FactCard.booking, at: now)
+            c.title = rows[0].text; c.first = String(rows[0].start.prefix(10)); c.last = c.first; c.ref = "\(entry)"
+            var r = rows[0]
+            r.kind = "entry"; r.ref = "\(entry)"; r.folder = folder.uuidString
+            c.rows = [r]
+            return c
+        }
         let from = FactCards.iso(w.from, zone), to = FactCards.iso(w.to, zone)
         let days = from.hasSuffix("T00:00") && to.hasSuffix("T00:00") && !w.cut
         // A time on another clock cannot be set against one of this phone.

@@ -819,6 +819,13 @@ class TimeStoreTest {
         assertEquals(null, c); assertFalse(text, app.caboose.cards.FactCards.NOTE in text)
     }
 
+    @Test fun oneBookingComesAsItself() = runBlocking {
+        val trip = folder("Trip to Kornmark", entries = listOf(ticket()))
+        val c = card(words = "Kornmark").first!!
+        assertEquals("booking", c.kind); assertEquals("$trip", c.rows.single().folder); assertEquals("Train R 41 to Kornmark", c.title)
+        assertEquals("day", card().first!!.kind)
+    }
+
     /** The lock is open while it is asked, and the words are not saved all the same: the card stays in the chat. */
     @Test fun aHealthFolderIsSavedWithoutItsWords() = runBlocking {
         lockPhone(open = true)

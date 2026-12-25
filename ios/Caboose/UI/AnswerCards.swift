@@ -17,6 +17,7 @@ struct AnswerCards: View {
                     switch c.kind {
                     case FactCard.reminder: ReminderCardView(card: c, book: app.reminders) { change(at, $0) }
                     case FactCard.day: FactFrame(card: c, open: p.open) { DayRows(card: c, chat: chat) }
+                    case FactCard.booking: BookingCardView(card: c, open: p.open)
                     // A card of a later version. The words above it still answer.
                     default: EmptyView()
                     }

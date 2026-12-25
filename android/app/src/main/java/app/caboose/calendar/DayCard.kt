@@ -20,6 +20,9 @@ object DayCard {
         if (moments.isEmpty()) return null
         val rows = moments.map { row(it, shown, zone, kind, lock) }
         val first = w.from.toLocalDate(); val last = w.to.minusNanos(1).toLocalDate(); val at = now.toInstant().toEpochMilli()
+        // Only when it was asked for by its words. For a whole day with one entry the day is the answer.
+        val one = moments.singleOrNull()?.takeIf { words.isNotBlank() && more == 0 }?.sources?.firstOrNull { it.from == "folder" && kind(it.folderId) == Folder.TRIP }
+        if (one != null) return FactCard(FactCard.BOOKING, at = at, title = rows[0].text, first = rows[0].start.take(10), last = rows[0].start.take(10), rows = listOf(rows[0].copy(kind = "entry", ref = "${one.entryId}", folder = "${one.folderId}")), ref = "${one.entryId}")
         val days = w.from.toLocalTime() == LocalTime.MIDNIGHT && w.to.toLocalTime() == LocalTime.MIDNIGHT && !w.cut
         // A time on another clock cannot be set against one of this phone.
         val here = moments.all { m -> listOfNotNull(m.start, m.end).all { p -> p.zone.isNullOrBlank() || Moments.sameClock(p, zone) } }

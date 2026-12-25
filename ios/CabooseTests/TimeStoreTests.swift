@@ -680,6 +680,14 @@ struct TimeStoreTests {
         #expect(try await card(store) == nil, "nothing found draws no card")
     }
 
+    @Test func oneBookingComesAsItself() async throws {
+        let store = try Store.temporary(); defer { store.discard() }
+        let trip = try addFolder(store, "Trip to Kornmark", kind: Folder.tripKind, entries: [ticket()])
+        let c = try #require(try await card(store, words: "Kornmark"))
+        #expect(c.kind == FactCard.booking && c.title == "Train R 41 to Kornmark" && c.rows.map(\.folder) == [trip.id.uuidString])
+        #expect(try await card(store)?.kind == FactCard.day)
+    }
+
     /// The lock is open while it is asked, and the words are not saved all the same: the card stays in the chat.
     @Test func aHealthFolderIsSavedWithoutItsWords() async throws {
         let store = try Store.temporary(); defer { store.discard() }

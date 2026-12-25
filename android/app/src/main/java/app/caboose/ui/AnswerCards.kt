@@ -48,6 +48,7 @@ private fun FactCardView(c: FactCard, open: Boolean, acts: CardActs) {
     when (c.kind) {
         FactCard.REMINDER -> ReminderCard(c, acts)
         FactCard.DAY -> CardFrame(c, open) { DayRows(c, acts) }
+        FactCard.BOOKING -> BookingCard(c, open, acts)
         // A card of a later version. The words above it still answer.
         else -> {}
     }

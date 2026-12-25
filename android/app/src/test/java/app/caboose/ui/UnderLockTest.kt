@@ -60,7 +60,7 @@ class UnderLockTest {
         "WatchSheet" to "only asks the shop for its sheet, from Your shopping, which is never a health folder",
     )
     @Test fun everythingOverAFolderPageGoesThroughTheGate() {
-        val text = File(ui, "FolderPage.kt").readText(); val from = text.indexOf("fun FolderPage("); val to = text.indexOf("private class BoardingSlot(")
+        val text = File(ui, "FolderPage.kt").readText(); val from = text.indexOf("fun FolderPage("); val to = text.indexOf("internal class BoardingSlot(")
         assertTrue(from in 1 until to)
         assertEquals("open over the folder page without AppLockUi.UnderLock", emptyList<String>(), outside(text.substring(from, to), anything).filter { it !in page })
     }

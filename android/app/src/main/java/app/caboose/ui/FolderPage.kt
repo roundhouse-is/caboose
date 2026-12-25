@@ -991,7 +991,7 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
     }
 }
 
-private class BoardingSlot(val desk: TicketDesk, val files: List<FolderFile>, val open: (String) -> Unit, val openPaper: (Long) -> Unit) {
+internal class BoardingSlot(val desk: TicketDesk, val files: List<FolderFile>, val open: (String) -> Unit, val openPaper: (Long) -> Unit) {
     /** The tickets that the next booking card shows, or null when it has none and keeps the button of its paper. */
     fun on(card: app.caboose.calendar.MomentCard.Card?): CardTickets? = desk.on(card).takeIf { it.isNotEmpty() }?.let { CardTickets(it, files, open, openPaper) }
 }
@@ -1035,7 +1035,7 @@ internal fun FolderAddHost(folderId: Long, folder: Folder, choice: AddChoice, da
 }
 
 @Composable
-private fun rememberBoardingSlot(
+internal fun rememberBoardingSlot(
     ctx: android.content.Context,
     folder: Folder?,
     state: FolderState,
