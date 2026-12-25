@@ -896,6 +896,7 @@ jobs:
         with:
           path: files
       - name: Attach the files
+        id: attach
         env:
           SHA: ${{ needs.plan.outputs.ref }}
         run: |
@@ -904,9 +905,25 @@ jobs:
           now=$(gh api "repos/$GH_REPO/commits/$TAG" --jq .sha)
           [ "$now" = "$SHA" ] || { echo "$TAG moved from $SHA to $now" >&2; exit 1; }
           # What people may have downloaded is never replaced. A draft nobody saw may be.
-          [ "$(gh release view "$TAG" --json isDraft --jq .isDraft)" = true ] || { echo "$TAG is published already" >&2; exit 1; }
+          draft=$(gh release view "$TAG" --json isDraft --jq .isDraft)
+          if [ "$draft" = false ]; then
+            # When a failed iPhone job is run again, GitHub runs this one again too. The release of the first attempt
+            # stands, as long as it has every file and each is what its own SHA256SUMS says.
+            gh release download "$TAG" --dir published
+            names=$(cd files/signed && printf '%s\n' * | sort)
+            there=$(cd published && printf '%s\n' * | sort)
+            listed=$({ awk '{ print $2 }' published/SHA256SUMS; echo SHA256SUMS; } | sort)
+            if [ "$there" != "$names" ] || [ "$listed" != "$names" ] || ! (cd published && sha256sum --check --strict SHA256SUMS); then
+              echo "::error::$TAG is published, but its files are not whole. Nothing was changed."; exit 1
+            fi
+            echo "$TAG is published already and whole. Nothing was changed."
+            echo "published=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          [ "$draft" = true ] || { echo "$TAG is neither a draft nor published" >&2; exit 1; }
           gh release upload "$TAG" files/signed/* --clobber
       - name: Say what is new and which file to take, and publish
+        if: ${{ steps.attach.outputs.published != 'true' }}
         env:
           NEWS: ${{ needs.plan.outputs.news }}
         run: |
