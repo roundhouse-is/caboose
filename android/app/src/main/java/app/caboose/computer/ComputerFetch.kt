@@ -32,20 +32,21 @@ object ComputerFileRules {
 
     enum class Kind { Picture, Pdf, Text, /** Nothing in the app shows it. */ Other }
 
-    /** The name of a file on this phone: the last part of what the computer said, without anything that leads elsewhere, hides it or turns it around. */
+    /** The name of a file on this phone: the last part of what the computer said, as it is but for what leads elsewhere, cannot be seen or turns it around. A dot at its beginning stays. */
     fun name(given: String): String {
         // Cleaned first, because a sign that nobody sees can stand between the others.
         val last = ComputerText.clean(given, given.length + 1).split('/', '\\').lastOrNull { it.isNotBlank() }.orEmpty()
-        val lead = last.codePoints().toArray().takeWhile { it == '.'.code || it == ' '.code || it == 0x200C || it == 0x200D || Character.getType(it) in MARKS }.sumOf { Character.charCount(it) }
-        val clean = last.drop(lead).replace(DOTS, ".").trimEnd('.', ' ')
-        if (clean.isEmpty()) return "File"
+        val lead = last.codePoints().toArray().takeWhile { isNothing(it) }.sumOf { Character.charCount(it) }
+        val clean = last.drop(lead)
+        // Of dots alone a name is a folder, or looks like one.
+        if (clean.codePoints().allMatch { it == '.'.code || isNothing(it) }) return "File"
         if (size(clean) <= LONGEST) return clean
         val end = ending(clean)
         val out = StringBuilder(); var room = LONGEST - size(end) - size("…")
         for (c in clean.dropLast(end.length).codePoints()) { val one = String(Character.toChars(c)); room -= size(one); if (room < 0) break; out.append(one) }
         return out.trimEnd().toString() + "…" + end
     }
-    private val DOTS = Regex("\\.{2,}")
+    private fun isNothing(c: Int) = c == ' '.code || c == 0x200C || c == 0x200D || Character.getType(c) in MARKS
     /** They belong to the letter before them, and at the beginning of a name that is the "/" of its path. */
     private val MARKS = listOf(Character.NON_SPACING_MARK, Character.ENCLOSING_MARK, Character.COMBINING_SPACING_MARK).map { it.toInt() }
     private fun size(s: String) = s.toByteArray().size

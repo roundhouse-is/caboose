@@ -21,15 +21,15 @@ nonisolated enum ComputerFileRules {
         case other = "Other"
     }
 
-    /// The name of a file on this phone: the last part of what the computer said, without anything that leads elsewhere, hides it or turns it around.
+    /// The name of a file on this phone: the last part of what the computer said, as it is but for what leads elsewhere, cannot be seen or turns it
+    /// around. A dot at its beginning stays.
     static func name(_ given: String) -> String {
         // Cleaned first, because a sign that nobody sees can stand between the others. And sign by sign, not letter by letter: Swift takes a "/" and
         // a mark after it for one letter, which is no "/".
         let last = ComputerText.clean(given, given.unicodeScalars.count + 1).unicodeScalars.split { $0 == "/" || $0 == "\\" }.last { !$0.allSatisfy { $0 == " " } }
-        var clean = String.UnicodeScalarView()
-        for u in last ?? .init() where !(clean.isEmpty && leads(u)) && !(u == "." && clean.last == ".") { clean.append(u) }
-        while let u = clean.last, u == "." || u == " " { clean.removeLast() }
-        if clean.isEmpty { return "File" }
+        let clean = String.UnicodeScalarView((last ?? .init()).drop(while: isNothing))
+        // Of dots alone a name is a folder, or looks like one.
+        if clean.allSatisfy({ $0 == "." || isNothing($0) }) { return "File" }
         if String(clean).utf8.count <= longest { return String(clean) }
         let end = ending(clean)
         var out = String.UnicodeScalarView(), room = longest - String(end).utf8.count - "\u{2026}".utf8.count
@@ -37,11 +37,11 @@ nonisolated enum ComputerFileRules {
         while out.last == " " { out.removeLast() }
         return String(out) + "\u{2026}" + String(end)
     }
-    /// No name begins with these. A mark belongs to the letter before it, and at the beginning of a name that is the "/" of its path.
-    private static func leads(_ u: Unicode.Scalar) -> Bool {
+    /// A mark belongs to the letter before it, and at the beginning of a name that is the "/" of its path.
+    private static func isNothing(_ u: Unicode.Scalar) -> Bool {
         switch u.properties.generalCategory {
         case .nonspacingMark, .enclosingMark, .spacingMark: true
-        default: u == "." || u == " " || u == "\u{200C}" || u == "\u{200D}"
+        default: u == " " || u == "\u{200C}" || u == "\u{200D}"
         }
     }
     /// With its dot, or empty.

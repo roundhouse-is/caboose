@@ -9,8 +9,18 @@
     { "given": "a/..", "name": "File" },
     { "given": "", "name": "File" },
     { "given": "   ", "name": "File" },
-    { "given": ".hidden", "name": "hidden" },
-    { "given": ".env", "name": "env" },
+    { "given": ".hidden", "name": ".hidden" },
+    { "given": ".env", "name": ".env" },
+    { "given": "config/.env.local", "name": ".env.local" },
+    { "given": " .env", "name": ".env" },
+    { "given": ".\u202Eenv\n", "name": ".env" },
+    { "given": "..old", "name": "..old" },
+    { "given": "Notes.", "name": "Notes." },
+    { "given": ".", "name": "File" },
+    { "given": "...", "name": "File" },
+    { "given": ". .", "name": "File" },
+    { "given": ".\u200D.", "name": "File" },
+    { "given": "\u200D..", "name": "File" },
     { "given": "id_ed25519", "name": "id_ed25519" },
     { "given": "passwords.kdbx", "name": "passwords.kdbx" },
     { "given": "Passwords.csv", "name": "Passwords.csv" },
@@ -29,13 +39,14 @@
     { "given": "a/️..", "name": "File" },
     { "given": "a/‍../⃝..", "name": "File" },
     { "given": "a/́Notes.txt", "name": "Notes.txt" },
-    { "given": "Notes.́..txt", "name": "Notes.́.txt" },
-    { "given": "Notes...txt", "name": "Notes.txt" },
-    { "given": "Notes.󠀠.txt", "name": "Notes.txt" }
+    { "given": "Notes.́..txt", "name": "Notes.́..txt" },
+    { "given": "Notes...txt", "name": "Notes...txt" },
+    { "given": "Notes.󠀠.txt", "name": "Notes..txt" }
   ],
   "asked": [
     { "name": "a.txt", "kind": "Text", "asked": "a.txt" },
     { "name": "a", "kind": "Text", "asked": "a" },
+    { "name": ".env", "kind": "Text", "asked": ".env" },
     { "name": "a.html", "kind": "Text", "asked": "a.html" },
     { "name": "a.pdf", "kind": "Text", "asked": "a.pdf.txt" },
     { "name": "a.docx", "kind": "Text", "asked": "a.docx.txt" },
@@ -59,7 +70,8 @@
     { "name": "Notes.txt", "taken": ["Plan.txt"], "kept": "Notes.txt" },
     { "name": "Notes.txt", "taken": ["notes.TXT"], "kept": "Notes (2).txt" },
     { "name": "Notes.txt", "taken": ["Notes.txt", "Notes (2).txt"], "kept": "Notes (3).txt" },
-    { "name": "Notes", "taken": ["Notes"], "kept": "Notes (2)" }
+    { "name": "Notes", "taken": ["Notes"], "kept": "Notes (2)" },
+    { "name": ".env", "taken": [".env"], "kept": ".env (2)" }
   ],
   "kinds": [
     { "head": "", "kind": "Text" },

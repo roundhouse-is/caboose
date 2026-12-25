@@ -191,7 +191,7 @@ class PretendComputers(words: String) : ComputerMeeting, ComputerStandIn {
         fun item(name: String, files: Int?, bytes: Long) = ComputerItem(name, at + name, files, bytes, NOW)
         val all = when {
             list.folder == "own" && "empty" in going -> emptyList()
-            list.path.isEmpty() -> listOf(item("Lake in summer", 212, 900_000_000), item("Old scans", 0, 0), item("Beach at sunset.jpg", null, 3_400_000), item("A letter to the insurance about the broken window in the kitchen.pdf", null, 182_000), item("Notes.txt", null, NOTES.length.toLong()), item("Film of the wedding.mov", null, FILM), item("Empty list.txt", null, 0))
+            list.path.isEmpty() -> listOf(item("Lake in summer", 212, 900_000_000), item("Old scans", 0, 0), item("Beach at sunset.jpg", null, 3_400_000), item("A letter to the insurance about the broken window in the kitchen.pdf", null, 182_000), item("Notes.txt", null, NOTES.length.toLong()), item("Film of the wedding.mov", null, FILM), item("Empty list.txt", null, 0), item(".env", null, NOTES.length.toLong()))
             list.path.endsWith("Old scans") -> emptyList()
             else -> (1..60).map { item("Picture $it.jpg", null, 2_000_000L + it) }
         }.filter { it.name.contains(list.find.orEmpty(), ignoreCase = true) }

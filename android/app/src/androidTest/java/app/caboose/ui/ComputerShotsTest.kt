@@ -197,6 +197,8 @@ class ComputerShotsTest {
         tap(ComputerPageWords.KEEP); wait(ComputerPageWords.KEPT); shot("71-file-kept"); assertEquals(before + 1, kept().size)
         tap(ComputerPageWords.ASK_ABOUT); page.waitUntil("nothing was handed on", 10_000) { Handoff.pending.value != null }
         Handoff.pending.value!!.let { assertEquals(listOf("Notes.txt"), it.files.map { f -> f.name }); assertEquals("", it.text); Handoff.consume(it) }
+        back(); wait(".env"); tap(".env"); wait("Water the plants."); shot("70-file-dot"); tap(ComputerPageWords.KEEP); wait(ComputerPageWords.KEPT)
+        assertTrue(kept().map { it.name }.toString(), kept().any { it.name.startsWith(".env") })
         back(); wait("Beach at sunset.jpg"); page.waitUntil("the copy stays", 10_000) { File(ctx.cacheDir, "computer").listFiles().orEmpty().isEmpty() }
         tap("Beach at sunset.jpg"); page.waitUntil("no picture", 10_000) { has(ComputerPageWords.SHARE) }; inst.uiAutomation.waitForIdle(300, 5_000); shot("72-file-picture"); back()
         val letter = "A letter to the insurance about the broken window in the kitchen.pdf"

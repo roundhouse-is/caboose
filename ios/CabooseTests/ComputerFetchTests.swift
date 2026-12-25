@@ -335,5 +335,6 @@ private final class Here {}
         for _ in 1...2 { #expect(try await f.copyForFiles() == copy); #expect(try String(contentsOf: copy, encoding: .utf8) == PretendComputers.notes && copy != file && copy.lastPathComponent == "Notes.txt") }
         try FileManager.default.removeItem(at: copy); #expect(try text(f) == PretendComputers.notes)
         _ = try await f.copyForFiles(); await f.close(); #expect(!exists(copy) && !exists(here))
+        let env = fetch(".env", line); await env.go(); #expect(try await env.copyForFiles().lastPathComponent == ".env"); await env.close()
     }
 }

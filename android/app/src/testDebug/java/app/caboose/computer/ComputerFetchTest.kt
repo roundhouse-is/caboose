@@ -249,13 +249,15 @@ class ComputerFetchTest {
         connect(); val ctx = ApplicationProvider.getApplicationContext<Context>(); val db = TempChat.memoryDb(ctx); val media = File(dir.root, "media")
         val f = fetch("../Notes.txt"); f.go()
         repeat(2) { ComputerKept.keep(f.here.file, f.name, ComputerKept.mime(f.name, f.here.kind), ComputerPageWords.from("Home computer"), media, { db.dao().filesOnce().map { it.name } }) { db.dao().insert(it) } }
-        f.close(); store.disconnect(PretendComputers.FIRST)
-        val kept = db.dao().filesOnce(); assertEquals(listOf("Notes.txt", "Notes (2).txt"), kept.map { it.name }); assertEquals(2, kept.map { it.path }.toSet().size)
+        f.close()
+        val env = fetch(".env"); env.go(); ComputerKept.keep(env.here.file, env.name, ComputerKept.mime(env.name, env.here.kind), ComputerPageWords.from("Home computer"), media, { emptyList() }) { db.dao().insert(it) }
+        env.close(); store.disconnect(PretendComputers.FIRST)
+        val kept = db.dao().filesOnce(); assertEquals(listOf(".env", "Notes (2).txt", "Notes.txt"), kept.map { it.name }.sorted()); assertEquals(3, kept.map { it.path }.toSet().size)
         kept.forEach { assertEquals(PretendComputers.NOTES, File(it.path).readText()); assertEquals(media, File(it.path).parentFile) }
         mediaItems(emptyList(), kept).map { LibraryEntry(null, it, "") }.forEach { assertTrue(it.from, it.from.startsWith("From Home computer, ")) }
         // What cannot be written into the list leaves no file behind.
         val none = runCatching { ComputerKept.keep(kept[0].let { File(it.path) }, "x.txt", "text/plain", "", media, { emptyList() }) { error("full") } }
-        assertTrue(none.isFailure); assertEquals(2, media.listFiles()!!.size)
+        assertTrue(none.isFailure); assertEquals(3, media.listFiles()!!.size)
         db.close()
     }
 

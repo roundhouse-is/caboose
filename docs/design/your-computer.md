@@ -92,7 +92,7 @@ A computer can be newer than the phone. Something that the phone does not know n
 | A kind of work | It is left out of the list |
 | Any other kind of thing | The one that says and allows least |
 
-All names come from the computer and are a stranger's words, so they are shortened and lose their control signs.
+All names come from the computer and are a stranger's words, so they are shortened and lose their control signs. The name of a file stays as it is otherwise, also with a dot in front, such as `.env`. Only its last part counts, so it never leads to another folder.
 
 ## A file of a folder
 
@@ -121,6 +121,7 @@ The two phones differ in these points:
 | | Android | iPhone | Why |
 |---|---|---|---|
 | Keeping it | **Keep** puts a copy into Files of the app, with "From" and the name of the computer. It needs the room a second time, and says so when there is none | **Save to Files** opens the place chooser of iOS, and the page then says the name it was saved under. Closing the chooser says nothing | Files of the app holds files of its own on Android. On the iPhone it lists only what belongs to a chat, and of an attached file it keeps the words and not the file |
+| A name with a dot in front, such as `.env` | Files of the app lists it | It is saved under that name, but the Files app of iOS does not list it. When one of that name lies there already, the place chooser goes on without an end until it is closed, seen on iOS 27.2 | iOS hides such names |
 | A name that is taken | It gets a number | iOS asks | The place belongs to iOS |
 | **Ask about it** | There for every kind that a chat takes | Not there without a server | Without a server nobody can answer |
 

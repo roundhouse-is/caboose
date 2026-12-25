@@ -249,7 +249,7 @@ import UIKit
         else if list.path.isEmpty {
             all = [item("Lake in summer", 212, 900_000_000), item("Old scans", 0, 0), item("Beach at sunset.jpg", nil, 3_400_000),
                    item("A letter to the insurance about the broken window in the kitchen.pdf", nil, 182_000), item("Notes.txt", nil, Int64(Self.notes.utf8.count)),
-                   item("Film of the wedding.mov", nil, Self.film), item("Empty list.txt", nil, 0)]
+                   item("Film of the wedding.mov", nil, Self.film), item("Empty list.txt", nil, 0), item(".env", nil, Int64(Self.notes.utf8.count))]
         } else if list.path.hasSuffix("Old scans") { all = [] } else { all = (1...60).map { item("Picture \($0).jpg", nil, 2_000_000 + Int64($0)) } }
         let fits = all.filter { list.find.map($0.name.localizedCaseInsensitiveContains) ?? true }, from = list.after.flatMap(Int.init) ?? 0
         return .page(.init(items: Array(fits.dropFirst(from).prefix(50)), more: from + 50 < fits.count ? "\(from + 50)" : nil))

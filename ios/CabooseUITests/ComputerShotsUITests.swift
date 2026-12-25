@@ -121,6 +121,8 @@ final class ComputerShotsUITests: ScreenTest {
         // One of an earlier run is there already. Both stay then, and the page says the new name, which has a number.
         let both = app.buttons["Keep Both"].waitForExistence(timeout: 2); if both { app.buttons["Keep Both"].tap() }
         seen(both ? "Kept as Notes " : "Kept as Notes.txt"); XCTAssertFalse(button("Save to Files").exists); shots("71-file-kept"); back()
+        // It is not saved here: Files hides such a name, and its chooser never ends when one of an earlier run is there.
+        tap(".env"); seen("Water the plants."); shot("70-file-dot"); back()
         tap("Beach at sunset.jpg"); XCTAssert(app.images["Beach at sunset.jpg"].waitForExistence(timeout: patience)); shot("72-file-picture"); back()
         tap("A letter to the insurance"); seen("The pages of A letter"); shot("73-file-pdf"); back()
         tap("Empty list.txt"); seen("This file is empty."); shot("74-file-empty"); XCTAssertFalse(button("Share").exists); back()
