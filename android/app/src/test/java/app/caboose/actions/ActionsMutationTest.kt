@@ -64,6 +64,12 @@ class ActionsMutationTest {
         override suspend fun dropMails(ids: List<Long>) { ids.forEach { mails.remove(it) } }
         override suspend fun insertEntries(l: List<FolderEntry>): List<Long> = l.map { e -> val id = if (e.id == 0L) nextId++ else e.id; entries[id] = e.copy(id = id); id }
         override suspend fun dropEntries(ids: List<Long>) { ids.forEach { entries.remove(it) } }
+        override fun privateNotes(id: Long): Flow<List<app.caboose.folders.PrivateNote>> = flowOf(emptyList())
+        override suspend fun privateOnce(id: Long): List<app.caboose.folders.PrivateNote> = emptyList()
+        override suspend fun allPrivate(): List<app.caboose.folders.PrivateNote> = emptyList()
+        override suspend fun insertPrivate(l: List<app.caboose.folders.PrivateNote>): List<Long> = emptyList()
+        override suspend fun updatePrivate(l: List<app.caboose.folders.PrivateNote>) {}
+        override suspend fun dropPrivate(ids: List<Long>) {}
         override suspend fun updateMails(l: List<FolderMail>) { l.forEach { mails[it.id] = it } }
         override suspend fun updateEntries(l: List<FolderEntry>) { l.forEach { entries[it.id] = it } }
         override suspend fun setState(id: Long, state: String) { folders[id]?.let { folders[id] = it.copy(state = state) } }

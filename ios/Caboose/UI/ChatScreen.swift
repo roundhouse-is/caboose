@@ -47,7 +47,7 @@ struct ChatScreen: View {
 
     private var healthFolder: Folder? {
         _ = app.lock.revision
-        return app.lock.healthFolder(for: chat.chat?.id, about: chat.about, store: app.store, links: app.links)
+        return app.lock.healthFolder(for: chat.chat?.id, about: chat.about, person: chat.secret, store: app.store, links: app.links)
     }
 
     private var lockedHealthFolder: Folder? {
@@ -188,12 +188,12 @@ struct ChatScreen: View {
                 .font(.largeTitle)
                 .foregroundStyle(Ink.soft)
                 .accessibilityHidden(true)
-            Text(HealthWords.lockedChatHint)
+            Text(f.shown == PrivateNotes.name ? PrivateNotes.lockedChat : HealthWords.lockedChatHint)
                 .voice(.body)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
             Button(HealthWords.unlock) {
-                Task { _ = await app.lock.unlock() }
+                Task { _ = await app.lock.unlock(reason: f.shown == PrivateNotes.name ? PrivateNotes.reason : HealthWords.lockReason) }
             }
             .buttonStyle(MainButton())
             .frame(maxWidth: .infinity)

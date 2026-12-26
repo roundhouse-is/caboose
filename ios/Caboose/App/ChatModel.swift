@@ -21,6 +21,8 @@ import SwiftData
     var exchange: UUID?
     /// Of Your people: whose page the question was begun on. 0 for none.
     var person = 0
+    /// The person whose private notes it was begun from, see `PrivateNotes`. 0 for any other chat.
+    var secret = 0
     /// What goes with the next message, see `attach`.
     var photos: [Data] = []
     private(set) var files = FileDrafts()
@@ -133,7 +135,7 @@ import SwiftData
         removal = Removal { store.delete($0) }
         entries = chat?.ordered ?? []
         about = FolderChats.of(chat?.id, app.links)
-        exchange = chat?.folder
+        exchange = chat?.folder; secret = chat?.person ?? 0; person = secret
         queue = chat?.waiting.sorted { $0.typed < $1.typed } ?? []
         app.research.opened(self)
     }
@@ -479,10 +481,11 @@ import SwiftData
         guard chat == nil else { return }
         let new = Chat(title: run?.title ?? chatTitle(first), system: given ?? system(first))
         new.scheduled = run != nil
-        new.folder = temporary ? nil : exchange
+        new.folder = temporary ? nil : exchange; new.person = temporary ? 0 : secret
         store.context.insert(new)
         chat = new
         if let about, !temporary { FolderChats.mark(new.id, about, app.links) }
+        if new.person != 0 { app.links.set(chat: new.id, person: new.person); app.mem.sync.skip(new, true) }
     }
     /// What Nowledge Mem gave for the prompt of this chat, once it was asked.
     @ObservationIgnored private var worked: String??
@@ -788,10 +791,10 @@ import SwiftData
                 backend: app.chatBackend(of: model, on: on), model: model, session: another == nil ? id : "\(id).think", budget: budget, tools: tools, extra: carried, picked: picked, marked: markedTools, pending: pendingTools, needed: lastUsed, reserve: reserve, once: another != nil, strict: caps.strict, inWords: !caps.native, words: words, question: question, decide: { [app] in await app.decide($0, $1, seconds: $2) }, documents: documents,
                 context: { [unowned self] alarm in
                     var c = ToolContext(about: temporary ? nil : app.about, draw: { try await self.draw(for: $0, $1) }, alarm: alarm, search: { try await searching.text($0) }, searchNotice: { (searching.lastTrace, searching.lastProblem ?? self.app.searchProblem) }, room: budget.pageChars,
-                        chats: { [app, store] words, from, to in
+                        chats: { [app, store, secret, about] words, from, to in
                             // A model often gives a single word. What the user asked says more about what it should be.
                             let like = words.isBlank ? nil : await app.asked(question.trimmingCharacters(in: .whitespacesAndNewlines).prefix(500) + "\n" + words)
-                            let found = try await PastChats.run(words, from, to, in: store.container, not: chat.id, hidden: app.lockedChats(), room: min(budget.resultChars, 4_000), like: like)
+                            let found = try await PastChats.run(words, from, to, in: store.container, not: chat.id, hidden: app.lockedChats().union(app.privateChats(but: secret, in: about)), room: min(budget.resultChars, 4_000), like: like)
                             return tools.contains { $0.name == "email_search" } ? PastChats.mailToo(found) : found
                         },
                         document: { DocRead.answer(DocRead.sources(chat), file: $0, pages: $1, search: $2, room: budget.pageChars) }, whole: { try DocRead.whole(DocRead.sources(chat), $0) }, calendarsOff: app.settings.calendarsOff,
@@ -800,11 +803,11 @@ import SwiftData
                             if let file = chat.files.last(where: { $0.name.localizedStandardContains(q) }) { return await self.app.folders.bring(f, .file(file)) == nil }
                             if let doc = chat.papers.last(where: { $0.name.localizedStandardContains(q) }) { return await self.app.folders.bring(f, .document(doc)) == nil }
                             if "photo picture receipt image".localizedStandardContains(q.lowercased()), let pic = self.entries.last(where: { $0.role == .user && $0.file != nil }) { return await self.app.folders.bring(f, .picture(pic)) == nil }
-                            if let doc = self.app.paper(q) {
+                            if let doc = self.app.paper(q, for: chat.id) {
                                 return await self.app.folders.bring(f, .document(doc)) == nil
                             }
                             return false
-                        }, toolChanges: { [app] f, own in app.lock.toolChanges(f, about: own) }, people: { [weak self] in await self?.notePeople($0) ?? "" }, unnote: { [weak self] s in self?.entries.last { $0.kind == .folder && $0.text == s.text }.map { self?.undoPerson($0, tapped: false) == true } ?? false }, says: says, turned: { [weak self] in self?.turned($0, $1) }, tapped: call == tapped?.id, acted: acted, answer: answer), app.folders) }, shop: { [weak self] a, c in guard let self else { return Self.closed }; return try await self.shopAction(a, found: c.found, show: c.onCard, c.acted) }, doctors: { [weak self] a in guard let self else { return Self.closed }; return try await self.doctorsAction(a) }, mem: temporary ? nil : app.mem, research: { [weak self] q in
+                        }, toolChanges: { [app] f, own in app.lock.toolChanges(f, about: own) }, privates: { [app, secret, about] f in f.id == about ? app.privateNotes(secret, in: f.id) : [] }, people: { [weak self] in await self?.notePeople($0) ?? "" }, unnote: { [weak self] s in self?.entries.last { $0.kind == .folder && $0.text == s.text }.map { self?.undoPerson($0, tapped: false) == true } ?? false }, says: says, turned: { [weak self] in self?.turned($0, $1) }, tapped: call == tapped?.id, acted: acted, answer: answer), app.folders) }, shop: { [weak self] a, c in guard let self else { return Self.closed }; return try await self.shopAction(a, found: c.found, show: c.onCard, c.acted) }, doctors: { [weak self] a in guard let self else { return Self.closed }; return try await self.doctorsAction(a) }, mem: temporary ? nil : app.mem, research: { [weak self] q in
                             guard let self else { return Research.planned }
                             if planned == nil, !app.research.taken(chat) { planned = q }
                             return app.research.itself && planned != nil ? Research.starts : Research.planned

@@ -162,6 +162,7 @@ object AboutMe {
     const val REFUSED = "Not kept: the user turned this down before. Do not save it again unless they ask to remember it."
     const val FORGOT = "Not kept: the user deleted something from About me in this chat. Save something from it only when they ask to remember it."
     const val OFF = "Not kept: About me is turned off. The user can turn it on in About me."
+    const val PRIVATE = "Not kept: this chat is about private notes, and About me goes with every chat."
     const val KNOWN_ALREADY = "Already in About me: "
     const val KEPT = "Kept in About me on this phone: "
 

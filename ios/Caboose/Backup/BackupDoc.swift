@@ -100,6 +100,9 @@ nonisolated struct BackupDoc: Codable, Sendable {
     /// What the person made private, also in a file that is not locked, because that one has files too. It holds hashes and no words. Nil in a
     /// file from before there were any.
     var privatePapers: [PrivateRow]?
+    /// The private notes about people with the chats begun from them, only in a locked backup. They are in no other part of any file, so an app
+    /// from before them shows none.
+    var privateNotes: PrivateCopy? = nil
     /// The app that made it, since a tool can do more on one phone than on the other. Android writes none.
     var app: String?
     static let iPhone = "iphone"

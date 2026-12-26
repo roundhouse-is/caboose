@@ -52,7 +52,7 @@ class PeopleChatUiTest {
         "Ada likes tulips" to note("Ada", "like", "Tulips"), "Sam's son is called Tobi" to note("Sam", "close", "son", "Tobi"),
         "Remind me to ask Lea about the interview" to note("Lea", "next", "Ask about the interview", asked = true),
         "Anna likes liquorice" to note("Anna", "like", "Liquorice"), "My friend Nora likes black tea" to note("Nora", "like", "Black tea"),
-        "Note that Lea is allergic to nuts" to note("Lea", "like", "Allergic to nuts", private = true, asked = true),
+        "Lea has a chemo in January" to note("Lea", "next", "Has a chemo in January", private = true),
     )
 
     @Before fun up(): Unit = runBlocking {
@@ -63,7 +63,7 @@ class PeopleChatUiTest {
                 val path = request.path.orEmpty().substringBefore('?'); val body = runCatching { request.body.readUtf8() }.getOrDefault("")
                 return when (path) {
                     "/v1/models" -> MockResponse().setBody(models)
-                    "/v1/systemone" -> MockResponse().setBody("""{"answers":{"other":{"noul":0.1},"worth":{"noul":0.9},"private":{"noul":0.1},"doubt":{"noul":0.1}}}""")
+                    "/v1/systemone" -> MockResponse().setBody("""{"answers":{"other":{"noul":0.1},"worth":{"noul":0.9},"private":{"noul":0.1},"doubt":{"noul":0.1},"plain":{"noul":0.1}}}""")
                     "/v1/chat/completions" -> {
                         val reads = PeopleNote.SYSTEM.take(40) in body; if (!reads) asked += body
                         // The first message is read only when its answer is on the screen.
@@ -134,8 +134,58 @@ class PeopleChatUiTest {
         val nora = of(People.PERSON).single { it.value == "Nora" }.id
         runBlocking { PeopleWork(FolderDesk.work(ctx)).save(folder, add = listOf(FolderEntry(kind = People.LIKE, words = "Old maps", about = nora, quote = ""))) }
         tap("Undo, take this back from Nora"); waits("Nora stays in Your people"); shot("8-stays"); assertEquals(listOf("Old maps"), of(People.LIKE).filter { it.about == nora }.map { it.words })
-        tell("Note that Lea is allergic to nuts"); waits("Note this about Lea Brandt?"); assertEquals(2, of(People.LIKE).size); shot("6-private"); tap("Keep it"); page.waitUntil("it is kept", 10_000) { of(People.LIKE).size == 3 }
-        tap("Open the page of Lea Brandt"); waits("Likes"); waits("Allergic to nuts"); shot("7-page")
+        // What is private is offered as a private note. On a phone without a screen lock its page says that it is open.
+        tell(PRIVATE); waits("Keep this as a private note about Lea Brandt?"); assertTrue(there(named("anyone who opens Caboose here can read it"))); shot("6-private")
+        tap("Keep as a private note"); waits("Kept as a private note about Lea Brandt"); assertEquals(2, of(People.LIKE).size); assertEquals(listOf(PRIVATE), notes())
+        tap("Open the page of Lea Brandt"); waits("You wrote this today"); waits("This phone has no screen lock"); shot("7-page")
+    }
+
+    private fun notes() = runBlocking { dao.allPrivate() }.sortedBy { it.id }.map { it.words }
+    private fun prompt() = String(shell("dumpsys window displays")).lineSequence().any { "mCurrentFocus" in it && "BiometricPrompt" in it }
+    /** Sends the prompt of the phone away. Back goes to it alone, and never to the page under it. */
+    private fun refuse() { runCatching { page.waitUntil("the prompt", 5_000) { prompt() } }; page.waitUntil("the prompt to go", 10_000) { if (prompt()) { shell("input keyevent KEYCODE_BACK"); runCatching { page.waitUntil("the focus to leave it", 3_000) { !prompt() } } }; !prompt() } }
+    private fun main(act: () -> Unit) { inst.runOnMainSync(act); page.waitForIdle() }
+    /** Nothing of them is in what a screen reader reads, a word of the page or of a sheet under it. */
+    private fun hidden(title: String) { waits(title); page.waitUntil("the words are gone", 10_000) { !there(named("chemo")) && !there(named("You wrote this")) } }
+
+    @Test fun privateNotes() = private(1f, "light")
+    @Test fun privatePicturesLight() { tag = "normal-light"; private(1f, "light") }
+    @Test fun privatePicturesDark() { tag = "normal-dark"; private(1f, "dark") }
+    @Test fun privatePicturesLargest() { tag = "largest-light"; private(2f, "light") }
+    @Test fun privatePicturesLargestDark() { tag = "largest-dark"; private(2f, "dark") }
+
+    /** From a chat behind the lock, by hand, and into a chat of their own. */
+    private fun private(size: Float, theme: String) { answered.countDown(); shell("locksettings set-pin 1379")
+        try {
+            check(AppLock.hasScreenLock(ctx)) { "this phone took no screen lock" }; AppLock.forgetOpen()
+            open(size, theme); tell(PRIVATE); waits("Keep this as a private note about Lea Brandt?"); waits("It is kept behind your screen lock."); assertTrue(notes().isEmpty()); shot("p1-ask")
+            tap("Keep as a private note"); waits("Kept as a private note about Lea Brandt"); assertEquals(listOf(PRIVATE), notes()); shot("p2-kept")
+            // The way there asks for the lock at once, and without it nothing shows.
+            tap("Open the page of Lea Brandt"); refuse(); hidden("Private notes are locked"); shot("p3-locked")
+            main { AppLock.unlock(ctx) }; waits("You wrote this today"); waits("Locks again when you have been away"); shot("p4-open")
+            tap(PRIVATE); waits("Take it out"); shot("p5-line"); tap("Change it"); waits("Note"); page.onAllNodes(hasSetTextAction()).onLast().performTextReplacement("Has a chemo in January. Do not ask in front of the children."); shot("p6-form")
+            tap("Keep"); waits("Do not ask in front of the children"); tap("Take it out".let { tap("Do not ask in front of the children"); it }); waits("Taken out"); assertTrue(notes().isEmpty()); shot("p7-empty"); tap("Undo"); waits("Do not ask in front of the children")
+            // A chat begun here reads them, and stands under the lock too.
+            tap("Message"); page.waitUntil("the sheet is there", 10_000) { there(hasSetTextAction()) }; tell("What could I cook for her?"); waits("All right.")
+            assertTrue(asked.last(), "Private notes of the user about Lea Brandt" in asked.last() && "Do not ask in front of the children" in asked.last()); shot("p8-chat")
+            main { AppLock.install(ctx) }; refuse(); hidden("Unlock"); assertFalse(there(named("cook for her"))); shot("p9-chat-locked")
+            assertEquals("the chat is in no list", 1, runBlocking { chats.conversations().first() }.size)
+        } catch (e: Throwable) { inst.uiAutomation.takeScreenshot().compress(Bitmap.CompressFormat.PNG, 100, File(ctx.getExternalFilesDir(null), "fail${System.nanoTime()}.png").outputStream()); throw e } finally { shell("locksettings clear --old 1379"); AppLock.forgetOpen() }
+    }
+    /** With a lock, the page of a person has the way to them, whether there are any or not, and none for somebody who is put away. */
+    @Test fun thePageOfAPerson() = person(1f, "light")
+    @Test fun thePageLargestDark() { tag = "largest-dark"; person(2f, "dark") }
+    @Test fun thePageNormal() { tag = "normal-light"; person(1f, "light") }
+    private fun person(size: Float, theme: String) { shell("locksettings set-pin 1379")
+        try {
+            runBlocking { val w = PeopleWork(FolderDesk.work(ctx)); w.keepPrivate(folder, of(People.PERSON).single { it.value == "Sam Okafor" }.id, PRIVATE) }; AppLock.forgetOpen()
+            open(size, theme, chat = false); page.waitUntil("the search is there", 30_000) { there(hasSetTextAction()) }
+            page.onAllNodes(hasSetTextAction()).onFirst().performTextReplacement("chemo"); page.waitUntil("the search has looked", 10_000) { there(named("chemo")) }; assertFalse(there(named("Sam Okafor")))
+            for (who in listOf("Sam Okafor", "Ada Berg")) { page.onAllNodes(hasSetTextAction()).onFirst().performTextReplacement(who); page.waitUntil("$who is found", 10_000) { there(hasClickAction() and named(who) and !hasSetTextAction()) }; page.onAllNodes(hasClickAction() and named(who) and !hasSetTextAction()).onFirst().performClick(); waits("Private notes"); waits("Behind your screen lock"); assertFalse(there(named("chemo")))
+                page.onAllNodes(named("Private notes")).onLast().performScrollTo(); shot("p10-page-" + who.take(3).lowercase())
+                if (who == "Sam Okafor") { tap("Back"); waits("A to Z"); tap("Back"); page.waitUntil("the search is there", 30_000) { there(hasText("Sam Okafor") and hasSetTextAction()) } } }
+            tap("More for Ada Berg"); tap("Off the list and out of your chats"); waits("Private notes are hidden while Ada Berg is put away"); page.onAllNodes(named("Private notes")).onLast().performScrollTo(); shot("p11-away")
+        } catch (e: Throwable) { inst.uiAutomation.takeScreenshot().compress(Bitmap.CompressFormat.PNG, 100, File(ctx.getExternalFilesDir(null), "fail${System.nanoTime()}.png").outputStream()); throw e } finally { shell("locksettings clear --old 1379"); AppLock.forgetOpen() }
     }
 
     /** An undone note stays undone when the message is asked again, and what nobody read is read at the next opening, in the chat it is from. */
@@ -163,4 +213,5 @@ class PeopleChatUiTest {
         page.onAllNodes(field).onFirst().performTextReplacement("Sam"); waits("Your people \u00b7 1"); assertFalse(there(named("Samira"))); shot("9-search")
         page.onAllNodes(field).onFirst().performTextReplacement("Tobi"); waits("Sam Okafor"); page.onAllNodes(hasClickAction() and named("Sam Okafor")).onFirst().performClick(); waits("Close to Sam"); waits("A friend from school")
     }
+    private companion object { const val PRIVATE = "Lea has a chemo in January" }
 }

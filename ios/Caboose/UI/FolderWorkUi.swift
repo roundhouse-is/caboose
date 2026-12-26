@@ -4,6 +4,8 @@ import SwiftUI
 /// The questions asked from the box of a folder page and the sheet they are asked in. See docs/design/folder-work.md.
 @MainActor @Observable final class FolderAsking {
     let folder: UUID
+    /// The questions are those from the private notes about this person, 0 for those of the page, see `PrivateNotes`.
+    let secret: Int
     /// The sheet is up, over the page or over Show all.
     var open = false
     var all = false
@@ -17,12 +19,12 @@ import SwiftUI
     var pending: UUID?
     /// The clock, which a test sets.
     @ObservationIgnored var now: () -> Date = { .now }
-    init(_ folder: UUID) { self.folder = folder }
+    init(_ folder: UUID, secret: Int = 0) { self.folder = folder; self.secret = secret }
 
     /// A fresh question. Nothing is sent.
     func ask(_ app: AppModel, _ router: Router, person: Int = 0) {
         let c = ChatModel(app)
-        c.about = folder; c.exchange = folder; c.person = person; c.startsTyping = true
+        c.about = folder; c.exchange = folder; c.person = secret == 0 ? person : secret; c.secret = secret; c.startsTyping = true
         folded = nil
         show(c, router, new: nil)
     }
@@ -57,13 +59,13 @@ import SwiftUI
 
     /// Leaving the page ends every question of it that was left open.
     func left(_ app: AppModel) {
-        for c in app.store.exchanges(folder) where c.closed == nil { c.closed = now() }
+        for c in app.store.exchanges(folder, person: secret) where c.closed == nil { c.closed = now() }
         try? app.store.context.save()
     }
 
     /// The page went out of sight. Only a `path` without it is leaving: a mail or a paper opened over it is not.
     func disappeared(_ app: AppModel, path: [Router.Page]) {
-        if !path.contains(.folder(folder)) { left(app) }
+        if !path.contains(secret == 0 ? .folder(folder) : .people(PeoplePlace(folder: folder, what: .secret(secret)))) { left(app) }
     }
 
     /// The person starts to write after 30 minutes of quiet: the old question ends and the words go to a new one.
@@ -76,7 +78,7 @@ import SwiftUI
         end(c, app, router)
         folded = chat.id
         let n = ChatModel(app)
-        n.about = folder; n.exchange = folder; n.draft = words; n.startsTyping = true
+        n.about = folder; n.exchange = folder; n.person = c.person; n.secret = secret; n.draft = words; n.startsTyping = true
         show(n, router, new: nil)
     }
 }
@@ -123,8 +125,8 @@ struct FolderWorkPart: View {
 
     init(_ asking: FolderAsking) {
         self.asking = asking
-        let of: UUID? = asking.folder
-        _chats = Query(filter: #Predicate<Chat> { $0.folder == of }, sort: \Chat.changed, order: .reverse)
+        let of: UUID? = asking.folder, who = asking.secret
+        _chats = Query(filter: #Predicate<Chat> { $0.folder == of && $0.person == who }, sort: \Chat.changed, order: .reverse)
     }
 
     var body: some View {
@@ -138,7 +140,7 @@ struct FolderWorkPart: View {
                 group("Recent", p.recent, first: p.needs.isEmpty && p.working.isEmpty)
                 if let s = p.summary {
                     if !(p.needs.isEmpty && p.working.isEmpty && p.recent.isEmpty) { Rule() }
-                    Button { router.path.append(.work(asking.folder)) } label: {
+                    Button { router.path.append(asking.secret == 0 ? .work(asking.folder) : .people(PeoplePlace(folder: asking.folder, what: .asked(asking.secret)))) } label: {
                         let l = type.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(spacing: 8))
                         l {
                             Text(s).voice(.strong).multilineTextAlignment(.leading).frame(maxWidth: type.isAccessibilitySize ? nil : .infinity, alignment: .leading)
@@ -222,12 +224,23 @@ struct FolderWorkAll: View {
 
     init(_ asking: FolderAsking) {
         self.asking = asking
-        let of: UUID? = asking.folder
-        _chats = Query(filter: #Predicate<Chat> { $0.folder == of }, sort: \Chat.changed, order: .reverse)
+        let of: UUID? = asking.folder, who = asking.secret
+        _chats = Query(filter: #Predicate<Chat> { $0.folder == of && $0.person == who }, sort: \Chat.changed, order: .reverse)
     }
 
     var body: some View {
         let groups = Exchanges.groups(Exchanges.search(WorkRows.of(chats.filter { $0 != router.deleted }, router), words), now: .now)
+        // A list keeps its rows for a screen reader also when it is hidden, so while the lock is shut there is none.
+        ZStack { if !((isHealth || whose != nil) && app.lock.shutNow) { list(groups) } }
+        .grounded()
+        .navigationTitle("Work · \(name)").toolbarTitleDisplayMode(.inline)
+        .sheet(isPresented: Binding(get: { asking.open && asking.all }, set: { if !$0 { asking.close(app, router) } })) { ExchangeSheet(asking: asking, name: name) }
+        .onAppear { asking.all = true }
+        .onDisappear { asking.all = false }
+        .underLock(isHealth, page: true, notes: whose)
+    }
+
+    private func list(_ groups: [(title: String, rows: [Exchanges.Row])]) -> some View {
         List {
             SearchBox(label: "Search this folder", words: $words).padding(.top, 8).plainRow().listRowSeparator(.hidden)
             if groups.isEmpty { Text("No question has these words.").voice(.body, Ink.soft).padding(.vertical, 8).plainRow().listRowSeparator(.hidden) }
@@ -243,15 +256,17 @@ struct FolderWorkAll: View {
                 .card().plainRow().listRowSeparator(.hidden)
             }
         }
-        .listStyle(.plain).scrollContentBackground(.hidden).grounded()
-        .navigationTitle("Work · \(name)").toolbarTitleDisplayMode(.inline)
-        .sheet(isPresented: Binding(get: { asking.open && asking.all }, set: { if !$0 { asking.close(app, router) } })) { ExchangeSheet(asking: asking, name: name) }
-        .onAppear { asking.all = true }
-        .onDisappear { asking.all = false }
-        .underLock(app.store.folder(asking.folder)?.isHealth == true, page: true)
+        .listStyle(.plain).scrollContentBackground(.hidden)
     }
 
-    private var name: String { app.store.folder(asking.folder)?.shown ?? "Folder" }
+    private var isHealth: Bool { app.store.folder(asking.folder)?.isHealth == true }
+
+    private var name: String {
+        guard let f = app.store.folder(asking.folder) else { return "Folder" }
+        return whose.map { "Private, \($0.split(separator: " ").first ?? "")" } ?? f.shown
+    }
+    /// The person whose private notes these questions came from.
+    private var whose: String? { asking.secret == 0 ? nil : app.store.folder(asking.folder)?.entries.first { $0.id == asking.secret }?.value ?? "" }
 
     private func open(_ r: Exchanges.Row, again: Bool = false) {
         guard let c = chats.first(where: { $0.id.uuidString == r.id }) else { return }
@@ -297,7 +312,7 @@ struct ExchangeSheet: View {
 extension ExchangeSheet {
     /// The question that quiet ended here, folded to one line that opens it again.
     private var foldedLine: FoldedLine? {
-        guard let id = asking.folded, let c = app.store.exchanges(asking.folder).first(where: { $0.id == id }) else { return nil }
+        guard let id = asking.folded, let c = app.store.exchanges(asking.folder, person: asking.secret).first(where: { $0.id == id }) else { return nil }
         return FoldedLine(title: c.title) { asking.reopen(c, app, router) }
     }
 }
@@ -371,7 +386,7 @@ struct FolderWorkHost: ViewModifier {
         .onChange(of: asking.pending, initial: true) {
             guard let id = asking.pending else { return }
             asking.pending = nil
-            if let c = app.store.exchanges(asking.folder).first(where: { $0.id == id }) { asking.reopen(c, app, router) }
+            if let c = app.store.exchanges(asking.folder, person: asking.secret).first(where: { $0.id == id }) { asking.reopen(c, app, router) }
         }
         .onDisappear { asking.disappeared(app, path: router.path) }
     }

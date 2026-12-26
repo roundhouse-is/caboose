@@ -320,7 +320,10 @@ object People {
         private fun day(d: LocalDate): String = d.format(if (ahead(d) in 0..FAR || d < today && d.year == today.year) SHORT else SHORT_YEAR)
         private fun dayOf(ms: Long) = Instant.ofEpochMilli(ms).atZone(zone).toLocalDate()
         /** Where a line is from. */
-        fun wrote(e: FolderEntry): String = dayOf(e.at).let { if (it == today) "You wrote this today" else "You wrote this on ${day(it)}" }
+        fun wrote(e: FolderEntry): String = "You wrote this " + on(e.at)
+        /** The same of a private note, and when it was changed on another day. */
+        fun wrote(n: PrivateNote): String = "You wrote this " + on(n.at) + if (n.changed == 0L || on(n.changed) == on(n.at)) "" else ", changed ${on(n.changed)}"
+        private fun on(ms: Long) = dayOf(ms).let { if (it == today) "today" else "on ${day(it)}" }
 
         /** What a chat gets to read, a line each, with those of [first] before all others. Nobody who is put away and nothing that is done is in it. */
         fun told(first: List<Long> = emptyList(), /** Nobody but them. */ alone: Boolean = false): List<String> {

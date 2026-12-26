@@ -13,6 +13,7 @@ import app.caboose.data.AppDb
 import app.caboose.data.MIGRATION_ABOUT_ME
 import app.caboose.data.MIGRATION_INSIGHTS
 import app.caboose.folders.ENTRY_ABOUT_MOVE
+import app.caboose.folders.PRIVATE_NOTES_MOVE
 import app.caboose.folders.MIGRATION_ENTRY_ABOUT
 import app.caboose.folders.MIGRATION_41_42
 import app.caboose.folders.MIGRATION_42_43
@@ -57,7 +58,7 @@ class ShopMigrationTest {
         file.parentFile?.mkdirs()
         val raw = SQLiteDatabase.openOrCreateDatabase(file, null)
         for (sql in created()) {
-            if (sql.contains("CREATE TABLE IF NOT EXISTS `waiting`")) continue
+            if (sql.contains("CREATE TABLE IF NOT EXISTS `waiting`") || "`people_private`" in sql) continue
             val v40 = if (sql.contains("CREATE TABLE IF NOT EXISTS `shop_pages`")) {
                 sql.replace(", `receiptKey` TEXT NOT NULL DEFAULT ''", "")
             } else if (sql.contains("CREATE TABLE IF NOT EXISTS `folder_mails`")) {
@@ -126,6 +127,7 @@ class ShopMigrationTest {
                     }
                 },
                 ENTRY_ABOUT_MOVE,
+                PRIVATE_NOTES_MOVE,
             )
             .allowMainThreadQueries()
             .build()

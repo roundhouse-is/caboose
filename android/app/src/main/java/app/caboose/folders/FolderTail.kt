@@ -50,18 +50,18 @@ class FolderTail internal constructor(private val cards: List<Card>, internal va
         const val TERMS_RULE = "Use the merged terms from all its papers, naming the source and date for each rule. Never show an email address. Only say not included or 0 when a term entry carries a verbatim quote printing it; if no entry exists, say it was not found, list the checked sources, and offer to read the paper again. Name any failed read with the paper, what cannot be confirmed from it, and offer to try again. Separate general knowledge from facts in the papers."
 
         /** [tool]: the chat can ask the folder for more. [work] is the line of what runs in it now, see [Exchanges.workLine]. */
-        internal fun card(w: FolderWhole, why: Why, news: String, ctx: Int, tool: Boolean, work: String = "", person: Long = 0, asked: String = "", only: List<Long> = emptyList()): Card {
+        internal fun card(w: FolderWhole, why: Why, news: String, ctx: Int, tool: Boolean, work: String = "", person: Long = 0, asked: String = "", only: List<Long> = emptyList(), private: List<String> = emptyList()): Card {
             // What earlier questions decided reaches a new one as the person's notes, and both go in the card's own room.
             // The answer is mostly given from the card alone, so all medicines and allergies should fit.
-            val room = room(ctx) * if (w.folder.kind == Folder.HEALTH) 2 else 1
+            val room = room(ctx) * if (w.folder.kind == Folder.HEALTH || private.isNotEmpty()) 2 else 1
             val extra = Exchanges.extras(listOfNotNull(work.ifBlank { null }) + notes(w), room)
             val tail = extra.joinToString("") { "\n" + it }
             return Card(w, why,
                 FolderAsk.about(w, news, FolderWords.checked(w.folder.checkedAt)) + (if (w.folder.kind == Folder.HEALTH) " ${HealthWords.FROM_HERE} Name where it comes from. " else " If the answer is in here, give it from this alone and name where it comes from. ") +
-                    (if (w.folder.isPeople) "" else TERMS_RULE + " ") +
+                    (if (!w.folder.isPeople) TERMS_RULE + " " else if (private.isEmpty()) PrivateNotes.ELSEWHERE + " " else "") +
                     (if (!tool) "If it is not, say so." else if (why == Why.Chat) "This is only a part of what the folder holds. For anything that is not in here call ${FolderTool.NAME} with no name, before you say that it was not found." else "This is only a part of what the folder holds. For anything that is not in here call ${FolderTool.NAME} with the name ${MailText.header(w.folder.shown)}, before you say that it was not found."),
                 // Blanked as it would be when it is kept, so that the message has the same bytes in every later turn.
-                KeepRules.result(FolderTool.NAME, (if (only.isEmpty()) FolderAsk.card(w, room - tail.length, person, asked) else FolderAsk.people(w, room - tail.length, only)) + tail))
+                KeepRules.result(FolderTool.NAME, (if (only.isEmpty()) FolderAsk.card(w, room - tail.length, person, asked, private) else FolderAsk.people(w, room - tail.length, only)) + tail))
         }
 
         /** What the person said into the folder and still holds, newest first, one line each. */
@@ -93,8 +93,8 @@ class FolderTail internal constructor(private val cards: List<Card>, internal va
                 if (looks && work.due(id)) emit(AgentEvent.Working("Looking for new mails"))
                 val news = if (looks) FolderDesk.fresh(ctx, id, if (voice) FolderDesk.WAIT_LIVE_MS else FolderDesk.WAIT_MS) else ""
                 if (y == Why.Named && msgs.none { it.kind == FolderTool.KIND && FolderTool.of(it.content, w.folder) }) emit(AgentEvent.Offer(FolderTool.card(w.folder), late = true))
-                card(if (looks) work.whole(id) ?: w else w, y, news, window, tool, if (y == Why.Chat) working(chats, id, chat) else "", if (y == Why.Chat) FolderTool.person(own) else 0, text, if (y == Why.Person) persons.getValue(id) else emptyList()).also { if (y != Why.Shown) MailTaint.note(it.body) }
-            }, active, exchange = asked > 0, health = if (tool) HealthFacts.own(all)?.folder?.shown else null,
+                card(if (looks) work.whole(id) ?: w else w, y, news, window, tool, if (y == Why.Chat) working(chats, id, chat) else "", if (y == Why.Chat) FolderTool.person(own) else 0, text, if (y == Why.Person) persons.getValue(id) else emptyList(), if (y == Why.Chat) PrivateNotes.forChat(ctx, chat) else emptyList()).also { if (y != Why.Shown) MailTaint.note(it.body) }
+            }, active, exchange = asked != 0L, health = if (tool) HealthFacts.own(all)?.folder?.shown else null,
                 people = if (tool) all.firstOrNull { it.folder.isPeople && it.folder.state == Folder.KEPT && it.entries.isNotEmpty() }?.folder?.shown else null)
         }
     }

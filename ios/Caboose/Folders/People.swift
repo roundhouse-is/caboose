@@ -333,7 +333,10 @@ nonisolated enum People {
             return (0...People.far).contains(today.days(to: d)) || d < today && d.year == today.year ? s : "\(s) \(d.year)"
         }
         /// Where a line is from.
-        func wrote(_ e: FolderEntry) -> String { let d = Day(e.at, zone); return d == today ? "You wrote this today" : "You wrote this on \(day(d))" }
+        func wrote(_ e: FolderEntry) -> String { "You wrote this \(on(e.at))" }
+        /// The same of a private note, and when it was changed on another day.
+        func wrote(_ n: PrivateNote) -> String { "You wrote this \(on(n.at))" + (n.changed.map { on($0) == on(n.at) ? "" : ", changed \(on($0))" } ?? "") }
+        private func on(_ t: Date) -> String { let d = Day(t, zone); return d == today ? "today" : "on \(day(d))" }
         func ticked(_ e: FolderEntry) -> String { FolderCheck.date(e.value).map { "Ticked off \(day($0))" } ?? "" }
 
         /// Those of the list that `text` looks for, and then those that it names, themselves or somebody close to them.
@@ -447,7 +450,11 @@ nonisolated enum People {
 /// What the person writes into Your people. No mailbox and no model has a part in it, so nothing is asked after a change. What is taken out
 /// leaves the iPhone at once: nothing reads it a second time, so no mark has to keep it away. The same as `PeopleWork` of the Android app.
 extension FolderWork {
-    struct PeopleWas { let entries: [FolderEntry], added: [Int] }
+    struct PeopleWas {
+        let entries: [FolderEntry], added: [Int]
+        /// The private notes that changed or went, and the new ones.
+        var notes: [PrivateNote] = [], newNotes: [Int] = []
+    }
     /// The `about` of an added entry that is about the first added one, which has no number before.
     nonisolated static let first = -1
 
@@ -468,8 +475,31 @@ extension FolderWork {
         var added: [Int] = []
         let more = add.map { a in var e = mine(a); e.id = f.numbered(); if e.about == Self.first { e.about = added.first }; added.append(e.id); return e }
         f.entries = held.filter { !drop.contains($0.id) }.map { e in new[e.id].map(mine) ?? e } + more
+        // What is private about somebody goes with them.
+        let gone = drop.isEmpty ? [] : f.privates.filter { drop.contains($0.about) }
+        if !gone.isEmpty { f.privates = f.privates.filter { !drop.contains($0.about) } }
         save()
-        return PeopleWas(entries: held.filter { drop.contains($0.id) || new[$0.id] != nil }, added: added)
+        return PeopleWas(entries: held.filter { drop.contains($0.id) || new[$0.id] != nil }, added: added, notes: gone)
+    }
+    /// Writes `words` as a private note about `person`, or over `old`. Nil when the folder is not open or the person is not there.
+    @discardableResult func keepPrivate(_ f: Folder, _ person: Int, _ words: String, over old: PrivateNote? = nil) -> PeopleWas? {
+        let said = words.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !said.isEmpty, f.isPeople, f.state == .kept, f.entries.contains(where: { $0.id == person && $0.kind == .person && ($0.about ?? 0) == 0 }) else { return nil }
+        var l = f.privates
+        if let old {
+            guard let i = l.firstIndex(where: { $0.id == old.id }) else { return nil }
+            let held = l[i]
+            l[i].words = said; l[i].changed = now(); f.privates = l; save()
+            return PeopleWas(entries: [], added: [], notes: [held])
+        }
+        let n = PrivateNote(id: f.numbered(), about: person, words: said, at: now())
+        f.privates = l + [n]; save()
+        return PeopleWas(entries: [], added: [], newNotes: [n.id])
+    }
+    @discardableResult func dropPrivate(_ f: Folder, _ id: Int) -> PeopleWas? {
+        guard let held = f.privates.first(where: { $0.id == id }) else { return nil }
+        f.privates = f.privates.filter { $0.id != id }; save()
+        return PeopleWas(entries: [], added: [], notes: [held])
     }
     /// Writes several people at once, each group as the one of `savePeople`. One `undoPeople` takes them all back.
     @discardableResult func savePeople(_ f: Folder, groups: [[FolderEntry]]) -> PeopleWas? {
@@ -484,12 +514,15 @@ extension FolderWork {
         while true { let more = gone.union(f.entries.filter { gone.contains($0.about ?? 0) }.map(\.id)); if more == gone { break }; gone = more }
         let old = gone.union(was.entries.map(\.id))
         f.entries = (f.entries.filter { !old.contains($0.id) } + was.entries).sorted { $0.id < $1.id }
+        let went = Set(was.newNotes + was.notes.map(\.id)), notes = f.privates
+        if !went.isEmpty || notes.contains(where: { gone.contains($0.about) }) { f.privates = notes.filter { !went.contains($0.id) && !gone.contains($0.about) } + was.notes }
         save()
     }
     /// Undo on `card`, see `PeopleCard.back`.
     func backPeople(_ f: Folder, _ card: PeopleCard) -> PeopleCard.Back {
-        let b = card.back(f.entries), put = Dictionary(b.put.map { ($0.id, $0) }) { a, _ in a }
+        let b = card.back(f.entries + f.privates.map(PeopleCard.stands)), put = Dictionary(b.put.map { ($0.id, $0) }) { a, _ in a }
         f.entries = f.entries.filter { !b.drop.contains($0.id) }.map { put[$0.id] ?? $0 }
+        if b.drop.contains(where: { $0 < 0 }) { f.privates = f.privates.filter { !b.drop.contains(-$0.id) } }
         save()
         return b
     }

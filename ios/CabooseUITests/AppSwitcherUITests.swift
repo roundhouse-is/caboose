@@ -40,6 +40,15 @@ final class AppSwitcherUITests: ScreenTest {
         XCTAssert(app.wait(for: .runningBackground, timeout: patience) || app.state == .runningBackgroundSuspended)
     }
 
+    func testTheAppSwitcherShowsNothingOfPrivateNotes() async throws {
+        app.launchEnvironment.merge(["CABOOSE_SEED_PEOPLE": "private", "CABOOSE_SEED_THEME": "light", "CABOOSE_LOCK": "on"]) { $1 }
+        app.launch(); tap("Sam Okafor"); tap("Private notes")
+        try await reads("live apart")
+        switcher(); shot("ios-switcher-private-notes")
+        let words = try await words()
+        XCTAssertFalse(words.contains("live apart") || words.contains("scan"), "the app switcher shows a private note: \(words)")
+    }
+
     func testTheAppSwitcherShowsNothingOfAnOpenLetter() async throws {
         // Both pictures are taken, also when the first one shows the letter.
         continueAfterFailure = true

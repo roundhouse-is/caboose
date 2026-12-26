@@ -1,12 +1,13 @@
 import SwiftData
 import SwiftUI
 
-/// A page of Your people behind its list: the page of a person, what was done with them, or everybody who is put away.
-nonisolated struct PeoplePlace: Hashable { enum What: Hashable { case person(Int), done(Int), away }; let folder: UUID, what: What }
+/// A page of Your people behind its list: the page of a person, what was done with them, their private notes with all that was asked from them, or
+/// everybody who is put away.
+nonisolated struct PeoplePlace: Hashable { enum What: Hashable { case person(Int), done(Int), away, secret(Int), asked(Int) }; let folder: UUID, what: What }
 
 /// What a sheet of Your people is for: the entry or the person `id`, 0 for the list.
 struct PeopleAsk: Identifiable, Equatable {
-    enum What { case person, edit, contacts, calendar, whoDate, whoNote, note, date, next, owe, like, line, change }
+    enum What { case person, edit, contacts, calendar, whoDate, whoNote, note, date, next, owe, like, line, change, secretNew, secret, secretChange }
     let what: What; var id = 0
 }
 
@@ -106,14 +107,21 @@ struct PeoplePage: View {
 
     private var folder: Folder? { found.first }
     private var open: Bool { folder?.state == .kept }
-    private var id: Int { switch place.what { case .person(let n), .done(let n): n; case .away: 0 } }
-    private var asking: FolderAsking { router.asking(place.folder) }
+    private var id: Int { switch place.what { case .person(let n), .done(let n), .secret(let n), .asked(let n): n; case .away: 0 } }
+    private var isSecret: Bool { if case .secret = place.what { true } else { false } }
+    private var asking: FolderAsking { router.asking(place.folder, secret: isSecret ? id : 0) }
     private func boxed(_ p: People.Person?) -> Bool { open && p != nil && !isDone && (app.list == nil || !app.model(.chat).isEmpty) }
 
-    var body: some View {
+    @ViewBuilder var body: some View {
+        if case .asked(let n) = place.what { FolderWorkAll(router.asking(place.folder, secret: n)) }
+        else if isSecret { page.underLock(page: true, notes: People.Book(folder?.entries ?? [], today: Day(.now, .current)).person(id)?.name ?? "") }
+        else { page }
+    }
+    @ViewBuilder private var page: some View {
         let book = People.Book(folder?.entries ?? [], today: Day(.now, .current)), p = book.person(id)
         VStack(spacing: 0) {
-            List {
+            // A list keeps its rows for a screen reader also when it is hidden, so while the lock is shut there is none.
+            if isSecret, app.lock.shutNow { Spacer() } else { List {
                 switch place.what {
                 case .away:
                     Text("They are off the list, out of Coming up and out of your chats.").voice(.body, Ink.soft).fixedSize(horizontal: false, vertical: true).padding(.top, 8).plainRow().listRowSeparator(.hidden)
@@ -121,15 +129,17 @@ struct PeoplePage: View {
                 case .done:
                     ForEach(p?.done ?? []) { e in tickRow(People.Row(id: e.id, title: e.words, line: book.ticked(e)), true) }
                 case .person: if let p { person(book.page(p), p, book) }
+                case .secret: if let p { notes(p, book) }
+                case .asked: EmptyView()
                 }
             }
             .listStyle(.plain).scrollContentBackground(.hidden).cutAbove(box: boxed(p)).grounded(over: boxed(p))
-            .passing { if let b = back { UndoBar(said: b.said, undo: { b.undo(); back = nil }, gone: { back = nil }) } }
+            .passing { if let b = back { UndoBar(said: b.said, undo: { b.undo(); back = nil }, gone: { back = nil }) } } }
         }
-        .modifier(FolderWorkHost(asking: asking, name: p?.name ?? folder?.shown ?? People.name, box: boxed(p), person: id))
-        .navigationTitle(title(p)).toolbarTitleDisplayMode(.inline)
+        .modifier(FolderWorkHost(asking: asking, name: p.map { isSecret ? "Private, \(book.short($0))" : $0.name } ?? folder?.shown ?? People.name, box: boxed(p), person: id))
+        .navigationTitle(title(p, book)).toolbarTitleDisplayMode(.inline)
         .toolbar {
-            if open, let p, !isDone {
+            if open, let p, !isDone, !isSecret {
                 if !p.away { ToolbarItem(placement: .topBarTrailing) { Button("Add") { adding = true }.tint(Ink.text) } }
                 ToolbarItem(placement: .topBarTrailing) { Button("More for \(p.name)", systemImage: "ellipsis") { more = true }.tint(Ink.text) }
             }
@@ -145,8 +155,8 @@ struct PeoplePage: View {
         .task(id: back?.id) { if back != nil, (try? await Task.sleep(for: .seconds(FolderRenameSheet.undoSeconds))) != nil { back = nil } }
     }
     private var isDone: Bool { if case .done = place.what { true } else { false } }
-    private func empty(_ b: People.Book) -> Bool { switch place.what { case .away: b.away.isEmpty; case .person: b.person(id) == nil; case .done: b.person(id)?.done.isEmpty != false } }
-    private func title(_ p: People.Person?) -> String { switch place.what { case .away: "Put away"; case .done: "Done"; case .person: p?.name ?? People.name } }
+    private func empty(_ b: People.Book) -> Bool { switch place.what { case .away: b.away.isEmpty; case .person: b.person(id) == nil; case .secret, .asked: b.person(id)?.away != false; case .done: b.person(id)?.done.isEmpty != false } }
+    private func title(_ p: People.Person?, _ b: People.Book) -> String { switch place.what { case .away: "Put away"; case .done: "Done"; case .person: p?.name ?? People.name; case .secret, .asked: p.map { "Private, \(b.short($0))" } ?? People.name } }
     private func say(_ said: String, _ undo: @escaping () -> Void) { back = Back(said: said, undo: undo); AccessibilityNotification.Announcement(said).post() }
 
     private func tickRow(_ r: People.Row, _ done: Bool) -> some View {
@@ -181,7 +191,30 @@ struct PeoplePage: View {
                 ForEach([(FolderAdd.next, PeopleAsk.What.next), (.close, .person), (.date, .date), (.like, .like)], id: \.0) { r, what in GoRow(title: r.label, line: r.note) { ask = PeopleAsk(what: what, id: p.id) }.plainRow() }
             }
         }
+        // It is there for everybody, so that it does not tell of whom something is written.
+        if p.away { Text("Private notes are hidden while \(p.name) is put away.").voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true).padding(.top, 18).plainRow().listRowSeparator(.hidden) }
+        else { GoRow(title: PrivateNotes.name, line: app.lock.isEnabled ? "Behind your screen lock" : "Not locked now") { router.path.append(.people(PeoplePlace(folder: place.folder, what: .secret(p.id)))) }.padding(.top, 18).plainRow() }
         if open, !p.away, p.birthday != nil || !p.likes.isEmpty { GoRow(title: "Gift ideas", line: p.likes.isEmpty ? "In a new chat" : "In a new chat, with what you wrote that they like") { gifts(p, book) }.padding(.top, 18).plainRow() }
+    }
+    /// The private notes about `p`. The lock lies over all of this page while it is shut.
+    @ViewBuilder private func notes(_ p: People.Person, _ book: People.Book) -> some View {
+        let l = PrivateNotes.about(p, folder?.privates ?? [])
+        if l.isEmpty { Text(PrivateNotes.empty).voice(.body, Ink.soft).fixedSize(horizontal: false, vertical: true).padding(.top, 8).plainRow().listRowSeparator(.hidden) }
+        ForEach(l) { n in GoRow(title: n.words, line: book.wrote(n)) { ask = PeopleAsk(what: .secret, id: n.id) }.plainRow() }
+        if open { Button("Write a note") { ask = PeopleAsk(what: .secretNew, id: p.id) }.buttonStyle(MainButton()).padding(.top, 14).plainRow().listRowSeparator(.hidden) }
+        Group {
+            if app.lock.isEnabled { Text(PrivateNotes.foot).voice(.small, Ink.soft) }
+            else if app.lock.canUseDeviceLock { Text(PrivateNotes.off).voice(.small, Ink.soft) }
+            else {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text(PrivateNotes.open).voice(.body)
+                    Button(HealthWords.openSettings) { if let u = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(u) } }.buttonStyle(OutlineButton())
+                }
+                .padding(14).frame(maxWidth: .infinity, alignment: .leading).card()
+            }
+        }
+        .fixedSize(horizontal: false, vertical: true).padding(.top, 14).plainRow().listRowSeparator(.hidden)
+        FolderWorkPart(asking)
     }
     private func gifts(_ p: People.Person, _ book: People.Book) {
         let c = ChatModel(app)
@@ -232,7 +265,7 @@ struct PeopleSheets: ViewModifier {
 
     func body(content: Content) -> some View {
         content.background { ContactTaker(open: Binding { ask?.what == .contacts } set: { if !$0, ask?.what == .contacts { ask = nil } }, picked: take) }
-            .sheet(item: Binding { ask?.what == .contacts ? nil : ask } set: { ask = $0 }, onDismiss: { if let next = then { then = nil; ask = next } }) { a in sheet(a).presentationDragIndicator(.visible) }
+            .sheet(item: Binding { ask?.what == .contacts ? nil : ask } set: { ask = $0 }, onDismiss: { if let next = then { then = nil; ask = next } }) { a in sheet(a).underLock().presentationDragIndicator(.visible) }
     }
     /// The page goes with the person, so the list says what was done and has the way back.
     static func takeOut(_ app: AppModel, _ f: Folder, _ p: People.Person) {
@@ -258,6 +291,13 @@ struct PeopleSheets: ViewModifier {
         say(PeopleTake.said(new)) { app.folders.work.undoPeople(folder, was) }
         if new.count == 1, let n = book.has(one.name, one.birth).flatMap({ book.of($0.id)?.id }) ?? was.added.first { added(n) }
     }
+    /// Keeps a private note about `person`, or `words` over `old`, or takes `old` out.
+    private func keep(_ said: String, _ act: (Folder) -> FolderWork.PeopleWas?) {
+        ask = nil
+        guard let folder, let was = act(folder) else { return }
+        say(said) { app.folders.work.undoPeople(folder, was) }
+    }
+    private func held(_ id: Int) -> PrivateNote? { folder?.privates.first { $0.id == id } }
     private func entry(_ id: Int) -> FolderEntry? { book.of(id)?.all.first { $0.id == id } }
     private func holder(_ id: Int) -> People.Person? { book.of(id).flatMap { p in p.id == id ? p : p.close.first { $0.id == id } } }
     private func new(_ kind: FolderEntry.Kind, _ label: String = "", words: String = "", value: String = "", about: Int? = nil) -> FolderEntry {
@@ -306,6 +346,16 @@ struct PeopleSheets: ViewModifier {
             }
         }
         case .line: if let e = entry(a.id) { line(e) }
+        case .secretNew: if let p = book.person(a.id) { PrivateForm(title: "A private note about \(book.short(p))", old: "") { w in keep("Kept") { app.folders.work.keepPrivate($0, p.id, w) } } }
+        case .secretChange: if let n = held(a.id) { PrivateForm(title: "Change it", old: n.words) { w in keep("Changed") { app.folders.work.keepPrivate($0, n.about, w, over: n) } } }
+        case .secret: if let n = held(a.id) {
+            SheetPage(title: "Private note") {
+                VStack(alignment: .leading, spacing: 4) { Text(n.words).voice(.body); Text(BillWords.days(book.wrote(n))).voice(.small, Ink.soft) }.fixedSize(horizontal: false, vertical: true)
+                if folder?.state == .kept {
+                    ActionPair { Button("Take it out") { keep("Taken out") { app.folders.work.dropPrivate($0, n.id) } }.buttonStyle(OutlineButton()) } main: { Button("Change it") { go(.secretChange, n.id) }.buttonStyle(MainButton()) }
+                }
+            }
+        }
         }
     }
     private func list(_ l: [(String, String, Int)], _ tap: @escaping (Int) -> Void) -> some View {
@@ -439,6 +489,17 @@ private struct StepForm: View {
             if due { DatePicker("Day", selection: $day, displayedComponents: .date).datePickerStyle(.row).tint(Ink.redText).frame(minHeight: 48) }
             Text("With a day it comes to Your turn as well.").voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
         }
+    }
+}
+
+/// One field for as many words as the person wants. The lock lies over it when it shuts, and what is typed stays.
+private struct PrivateForm: View {
+    let title: String
+    let keep: (String) -> Void
+    @State private var words: String
+    init(title: String, old: String, keep: @escaping (String) -> Void) { self.title = title; self.keep = keep; _words = State(initialValue: old) }
+    var body: some View {
+        FormPage(title: title, ready: !words.isBlank, keep: { keep(trim(words)) }) { LabelledField(label: "Note", placeholder: "What only you should read", text: $words, lines: 12, first: true) }
     }
 }
 

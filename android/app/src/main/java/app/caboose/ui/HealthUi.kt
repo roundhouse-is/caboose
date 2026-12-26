@@ -988,7 +988,7 @@ internal fun LockedFolder(title: String = HealthWords.LOCKED_TITLE, onUnlock: ()
 @Composable
 internal fun LockedFolderScreen(f: Folder, chatLine: String? = null, onBack: (() -> Unit)?, backLabel: String = "Back to chats") {
     val ctx = LocalContext.current
-    LockedScreen(title = HealthWords.lockedTitle(f.shown), chatLine = chatLine, onUnlock = { AppLockUi.unlocked(ctx, true) {} }, hasScreenLock = AppLock.hasScreenLock(ctx),
+    LockedScreen(title = HealthWords.lockedTitle(f.shown), chatLine = chatLine, body = if (chatLine != null) HealthWords.chatBody(f.shown) else HealthWords.LOCKED_BODY, onUnlock = { AppLockUi.unlocked(ctx, true, HealthWords.reason(f.shown)) {} }, hasScreenLock = AppLock.hasScreenLock(ctx),
         onSettings = { runCatching { ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_SECURITY_SETTINGS)) } }, onBack = onBack, backLabel = backLabel)
 }
 
@@ -997,6 +997,7 @@ internal fun LockedScreen(
     title: String,
     bar: String = title,
     chatLine: String? = null,
+    body: String = if (chatLine != null) HealthWords.LOCKED_CHAT_BODY else HealthWords.LOCKED_BODY,
     onUnlock: () -> Unit,
     hasScreenLock: Boolean,
     onSettings: () -> Unit,
@@ -1007,7 +1008,7 @@ internal fun LockedScreen(
         Column(Modifier.fillMaxSize().safeDrawingPadding()) {
             ScreenBar(bar, calm = true, leading = onBack?.let { go -> { IconBtn(Ic.Back, backLabel, onClick = go) } })
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp)) {
-                LockedFolder(title, onUnlock, hasScreenLock, onSettings, if (chatLine != null) HealthWords.LOCKED_CHAT_BODY else HealthWords.LOCKED_BODY)
+                LockedFolder(title, onUnlock, hasScreenLock, onSettings, body)
                 if (chatLine != null) Text(chatLine, style = T.small, color = C.text2, modifier = Modifier.padding(top = 10.dp))
             }
         }

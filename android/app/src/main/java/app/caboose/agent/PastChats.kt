@@ -3,6 +3,7 @@ package app.caboose.agent
 import app.caboose.docs.DocSearch
 import app.caboose.docs.DocText
 import app.caboose.folders.HealthChats
+import app.caboose.folders.PrivateNotes
 import app.caboose.net.RhException
 import app.caboose.ui.LINK
 import app.caboose.ui.splitDocs
@@ -72,7 +73,9 @@ object PastChats {
             val papers = env.db.documents().past(span.from, span.to).groupBy({ it.chat }) { PastLine(Long.MAX_VALUE, PAPER, it.name + "\n" + it.words, it.updatedAt) }
             // A model often gives a single word. What the user asked says more about what it should be.
             val like = if (s("words").isEmpty()) null else Meaning.of(env.db.meanings(), env.prefs.value, splitDocs(dao.askedBefore(here, Long.MAX_VALUE).orEmpty()).first.trim().take(500) + "\n" + s("words"))
-            search(chats.filter { it.id !in locked }, here, s("words"), span, now, minOf(Budget.forCtx(env.window).toolResultChars, MOST), like) { dao.pastLines(it, span.from, span.to) + papers[it].orEmpty() }
+            // What was said over private notes is for a chat begun from the notes about the same person.
+            val own = PrivateNotes.of(env.ctx, here)
+            search(chats.filter { it.id !in locked && PrivateNotes.of(env.ctx, it.id).let { p -> p == 0L || p == own } }, here, s("words"), span, now, minOf(Budget.forCtx(env.window).toolResultChars, MOST), like) { dao.pastLines(it, span.from, span.to) + papers[it].orEmpty() }
                 .let { if (env.tools.any { t -> t.name == "email_search" }) mailToo(it) else it }
         }
     }

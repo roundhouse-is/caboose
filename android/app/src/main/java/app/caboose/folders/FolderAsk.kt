@@ -171,10 +171,10 @@ object FolderAsk {
     } }
 
     /** Your people in at most [room] characters: whole lines. Whose page the chat was begun on, [first], comes before those that [asked] is about, and they before the others. */
-    private fun people(w: FolderWhole, room: Int, first: Long = 0, asked: String = "", /** Only these, for a chat that is not about the folder. */ only: List<Long> = emptyList()): String {
+    private fun people(w: FolderWhole, room: Int, first: Long = 0, asked: String = "", /** Only these, for a chat that is not about the folder. */ only: List<Long> = emptyList(), private: List<String> = emptyList()): String {
         val book = People.Book(w.entries, java.time.LocalDate.now(w.zone), w.zone); val whose = book.person(first)?.takeIf { !it.away }
         fun put(l: List<String>) = MailText.wrap(MailView(tag(w), "The people of the user, written down by the user", w.folder.shown, "", l.joinToString("\n")))
-        val all = listOfNotNull(whose?.let { "The user asks from the page of ${MailText.header(it.name)}." }) + book.told(only.ifEmpty { listOf(first) + book.asked(asked) }, only.isNotEmpty()).map(MailText::header)
+        val all = listOfNotNull(whose?.let { "The user asks from the page of ${MailText.header(it.name)}." }) + private.map(MailText::header) + book.told(only.ifEmpty { listOf(first) + book.asked(asked) }, only.isNotEmpty()).map(MailText::header)
         val frame = put(emptyList()).length + maxOf(MORE_PEOPLE.length, ONLY.length); var left = room - frame; var n = 0
         for (l in all) { left -= l.length + 1; if (left < 0) break; n++ }
         return if (n == all.size) put(all) + (if (only.isEmpty()) "" else ONLY) else put(all.take(n) + MORE_PEOPLE)
@@ -188,8 +188,8 @@ object FolderAsk {
     private const val MORE_PEOPLE = "[The folder has more than this]"
 
     /** What the folder holds, in at most [room] characters. The newest and what holds now come first, so a small window loses the oldest. */
-    fun page(w: FolderWhole, room: Int, /** Whom to look for, in Your people. */ search: String = ""): String {
-        if (w.folder.isPeople) return people(w, room, asked = search)
+    fun page(w: FolderWhole, room: Int, /** Whom to look for, in Your people. */ search: String = "", /** What the chat reads of [PrivateNotes]. */ private: List<String> = emptyList()): String {
+        if (w.folder.isPeople) return people(w, room, asked = search, private = private)
         val s = w.state; val top = top(w) + HealthFacts.lines(w, room * 2 / 3); val terms = termPageLines(w)
         val unbooked = TripTickets.missing(terms(w), s).map { "Not booked yet: ${TripTickets.line(it)}" } + plannedLines(w)
         val list = s.numbers + s.asks + s.timeline.filter { it.replacedBy == null || !it.sure }
@@ -226,8 +226,8 @@ object FolderAsk {
      * The short form for the tail of a message: where it stands, the next step, the bookings of a trip, the numbers and the last change, in at most [room] characters
      * with the fence. Nothing in it changes by itself, so that the same entries give the same card.
      */
-    fun card(w: FolderWhole, room: Int, /** Whose page the chat was begun on, in Your people. */ person: Long = 0, /** The question, for the same. */ asked: String = ""): String {
-        if (w.folder.isPeople) return people(w, room, person, asked)
+    fun card(w: FolderWhole, room: Int, /** Whose page the chat was begun on, in Your people. */ person: Long = 0, /** The question, for the same. */ asked: String = "", /** What the chat reads of [PrivateNotes]. */ private: List<String> = emptyList()): String {
+        if (w.folder.isPeople) return people(w, room, person, asked, private = private)
         val s = w.state; val stops = (if (w.folder.kind == Folder.TRIP) s.dayTrip else s.trip)?.stops.orEmpty().sortedBy { it.start }.map { it.entry }
         val last = s.timeline.firstOrNull { it.current && it.kind != "step" && it !in stops }
         val change = s.timeline.firstOrNull { it.sure && s.changed(it) != null && it.kind != "step" }?.let { old -> old to s.changed(old)!! }

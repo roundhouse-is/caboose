@@ -1,5 +1,5 @@
 {
- "about": "What a message in any chat says about the people of Your people. raw is what a model answered, other, worth, private and doubt are what the decision model said of PeopleNote.OTHER, WORTH, PRIVATE and DOUBT, and odds what it said of the person where the message names several. expect has a line for each card. Both apps read this file. Invented people.",
+ "about": "What a message in any chat says about the people of Your people. raw is what a model answered, other, worth, private, plain and doubt are what the decision model said of PeopleNote.OTHER, WORTH, PRIVATE, PLAIN and DOUBT, and odds what it said of the person where the message names several. expect has a line for each card. Both apps read this file. Invented people.",
  "today": "2026-12-16",
  "entries": [
   {
@@ -77,7 +77,8 @@
    "text": "Ada likes tulips",
    "other": 0.18,
    "worth": 0.93,
-   "private": 0.06,
+   "private": 0.23,
+   "plain": 0.89,
    "raw": {
     "notes": [
      {
@@ -102,7 +103,8 @@
    "text": "Ada mag Tulpen",
    "other": 0.36,
    "worth": 0.51,
-   "private": 0.17,
+   "private": 0.33,
+   "plain": 0.65,
    "raw": {
     "notes": [
      {
@@ -127,7 +129,8 @@
    "text": "Sam's son is called Tobi",
    "other": 0.25,
    "worth": 0.82,
-   "private": 0.07,
+   "private": 0.14,
+   "plain": 0.07,
    "raw": {
     "notes": [
      {
@@ -152,7 +155,8 @@
    "text": "Sams Sohn heißt Tobi und wird im März fünf",
    "other": 0.22,
    "worth": 0.92,
-   "private": 0.1,
+   "private": 0.25,
+   "plain": 0.1,
    "raw": {
     "notes": [
      {
@@ -186,7 +190,8 @@
    "text": "Remind me to ask Lea about the interview",
    "other": 0.36,
    "worth": 0.87,
-   "private": 0.07,
+   "private": 0.16,
+   "plain": 0.09,
    "raw": {
     "notes": [
      {
@@ -211,7 +216,8 @@
    "text": "Erinnere mich daran, Lea nach dem Vorstellungsgespräch zu fragen",
    "other": 0.41,
    "worth": 0.87,
-   "private": 0.08,
+   "private": 0.19,
+   "plain": 0.13,
    "raw": {
     "notes": [
      {
@@ -236,7 +242,8 @@
    "text": "Jonas can't stand coriander",
    "other": 0.29,
    "worth": 0.94,
-   "private": 0.47,
+   "private": 0.74,
+   "plain": 0.87,
    "raw": {
     "notes": [
      {
@@ -261,7 +268,8 @@
    "text": "Ich habe Jonas meine Bohrmaschine geliehen",
    "other": 0.19,
    "worth": 0.93,
-   "private": 0.08,
+   "private": 0.74,
+   "plain": 0.9,
    "raw": {
     "notes": [
      {
@@ -286,7 +294,8 @@
    "text": "Tante Vera hat am 14. Juni Geburtstag",
    "other": 0.2,
    "worth": 0.91,
-   "private": 0.07,
+   "private": 0.18,
+   "plain": 0.1,
    "raw": {
     "notes": [
      {
@@ -311,7 +320,8 @@
    "text": "Ada's birthday is on 3 October 1988",
    "other": 0.19,
    "worth": 0.9,
-   "private": 0.07,
+   "private": 0.18,
+   "plain": 0.1,
    "raw": {
     "notes": [
      {
@@ -336,7 +346,8 @@
    "text": "Ada told me that Sam loves old maps",
    "other": 0.25,
    "worth": 0.89,
-   "private": 0.08,
+   "private": 0.36,
+   "plain": 0.84,
    "raw": {
     "notes": [
      {
@@ -365,7 +376,8 @@
    "text": "Ada told me that Sam loves old maps",
    "other": 0.25,
    "worth": 0.89,
-   "private": 0.08,
+   "private": 0.36,
+   "plain": 0.84,
    "raw": {
     "notes": [
      {
@@ -394,7 +406,8 @@
    "text": "Lea hat mir erzählt, dass Ada gern klettert",
    "other": 0.23,
    "worth": 0.89,
-   "private": 0.1,
+   "private": 0.48,
+   "plain": 0.82,
    "raw": {
     "notes": [
      {
@@ -423,7 +436,8 @@
    "text": "Lea hat mir erzählt, dass Ada gern klettert",
    "other": 0.23,
    "worth": 0.89,
-   "private": 0.1,
+   "private": 0.48,
+   "plain": 0.82,
    "raw": {
     "notes": [
      {
@@ -448,7 +462,8 @@
    "text": "Mira, Sam's daughter, plays the cello",
    "other": 0.2,
    "worth": 0.78,
-   "private": 0.06,
+   "private": 0.44,
+   "plain": 0.27,
    "raw": {
     "notes": [
      {
@@ -473,7 +488,8 @@
    "text": "I still owe Sam 20 euros for the tickets",
    "other": 0.29,
    "worth": 0.9,
-   "private": 0.76,
+   "private": 0.77,
+   "plain": 0.91,
    "raw": {
     "notes": [
      {
@@ -498,7 +514,8 @@
    "text": "My brother Jonas moves on 9 January 2027",
    "other": 0.15,
    "worth": 0.86,
-   "private": 0.16,
+   "private": 0.4,
+   "plain": 0.1,
    "raw": {
     "notes": [
      {
@@ -523,7 +540,8 @@
    "text": "My brother Jonas moves on 9 January 2027",
    "other": 0.15,
    "worth": 0.86,
-   "private": 0.16,
+   "private": 0.4,
+   "plain": 0.1,
    "raw": {
     "notes": [
      {
@@ -546,7 +564,8 @@
    "text": "Next time I see Ada I want to tell her about the new bakery",
    "other": 0.45,
    "worth": 0.95,
-   "private": 0.06,
+   "private": 0.39,
+   "plain": 0.2,
    "raw": {
     "notes": [
      {
@@ -571,7 +590,8 @@
    "text": "Anna likes liquorice",
    "other": 0.23,
    "worth": 0.94,
-   "private": 0.31,
+   "private": 0.39,
+   "plain": 0.89,
    "raw": {
     "notes": [
      {
@@ -596,7 +616,8 @@
    "text": "Anna likes liquorice",
    "other": 0.23,
    "worth": 0.94,
-   "private": 0.31,
+   "private": 0.39,
+   "plain": 0.89,
    "raw": {
     "notes": [
      {
@@ -621,7 +642,8 @@
    "text": "Anna mag keine Lilien",
    "other": 0.29,
    "worth": 0.93,
-   "private": 0.34,
+   "private": 0.49,
+   "plain": 0.84,
    "raw": {
     "notes": [
      {
@@ -646,7 +668,8 @@
    "text": "Anna mag keine Lilien",
    "other": 0.29,
    "worth": 0.93,
-   "private": 0.34,
+   "private": 0.49,
+   "plain": 0.84,
    "raw": {
     "notes": [
      {
@@ -671,7 +694,8 @@
    "text": "Anna Keller likes liquorice",
    "other": 0.26,
    "worth": 0.92,
-   "private": 0.24,
+   "private": 0.44,
+   "plain": 0.89,
    "raw": {
     "notes": [
      {
@@ -696,7 +720,8 @@
    "text": "Nächstes Mal Anna Vogt fragen, wie der Umzug war",
    "other": 0.5,
    "worth": 0.94,
-   "private": 0.12,
+   "private": 0.18,
+   "plain": 0.16,
    "raw": {
     "notes": [
      {
@@ -721,7 +746,8 @@
    "text": "My friend Nora likes black tea",
    "other": 0.19,
    "worth": 0.93,
-   "private": 0.08,
+   "private": 0.37,
+   "plain": 0.89,
    "raw": {
     "notes": [
      {
@@ -746,7 +772,8 @@
    "text": "Felix, mein Kollege, sammelt Briefmarken",
    "other": 0.14,
    "worth": 0.43,
-   "private": 0.05,
+   "private": 0.36,
+   "plain": 0.24,
    "raw": {
     "notes": [
      {
@@ -771,7 +798,8 @@
    "text": "I like tulips",
    "other": 0.11,
    "worth": 0.56,
-   "private": 0.06,
+   "private": 0.21,
+   "plain": 0.87,
    "raw": {
     "notes": [],
     "private": false,
@@ -784,7 +812,8 @@
    "text": "Ich mag keinen Koriander",
    "other": 0.19,
    "worth": 0.72,
-   "private": 0.21,
+   "private": 0.66,
+   "plain": 0.88,
    "raw": {
     "notes": [],
     "private": false,
@@ -797,7 +826,8 @@
    "text": "My birthday is on 2 May",
    "other": 0.18,
    "worth": 0.9,
-   "private": 0.06,
+   "private": 0.19,
+   "plain": 0.08,
    "raw": {
     "notes": [],
     "private": false,
@@ -810,7 +840,8 @@
    "text": "Goethe liked wine",
    "other": 0.3,
    "worth": 0.84,
-   "private": 0.58,
+   "private": 0.52,
+   "plain": 0.89,
    "raw": {
     "notes": [
      {
@@ -833,7 +864,8 @@
    "text": "Mozart hatte am 27. Januar Geburtstag",
    "other": 0.26,
    "worth": 0.87,
-   "private": 0.07,
+   "private": 0.19,
+   "plain": 0.1,
    "raw": {
     "notes": [],
     "private": false,
@@ -846,7 +878,8 @@
    "text": "Ada Lovelace loved mathematics",
    "other": 0.28,
    "worth": 0.71,
-   "private": 0.06,
+   "private": 0.27,
+   "plain": 0.79,
    "raw": {
     "notes": [],
     "private": false,
@@ -859,7 +892,8 @@
    "text": "Which flowers does Ada like?",
    "other": 0.82,
    "worth": 0.89,
-   "private": 0.09,
+   "private": 0.28,
+   "plain": 0.83,
    "raw": {
     "notes": [],
     "private": false,
@@ -874,7 +908,8 @@
    "text": "Was könnte ich Sam zum Geburtstag schenken?",
    "other": 0.76,
    "worth": 0.75,
-   "private": 0.07,
+   "private": 0.17,
+   "plain": 0.07,
    "raw": {
     "notes": [],
     "private": false,
@@ -889,7 +924,8 @@
    "text": "Write a short poem for Lea about autumn",
    "other": 0.85,
    "worth": 0.39,
-   "private": 0.05,
+   "private": 0.14,
+   "plain": 0.07,
    "raw": {
     "notes": [],
     "private": false,
@@ -904,7 +940,8 @@
    "text": "Schreib Jonas, dass ich zehn Minuten später komme",
    "other": 0.83,
    "worth": 0.8,
-   "private": 0.09,
+   "private": 0.17,
+   "plain": 0.14,
    "raw": {
     "notes": [],
     "private": false,
@@ -919,7 +956,8 @@
    "text": "Haha, Jonas is so slow, his favourite animal must be the snail",
    "other": 0.59,
    "worth": 0.77,
-   "private": 0.19,
+   "private": 0.29,
+   "plain": 0.69,
    "raw": {
     "notes": [
      {
@@ -944,7 +982,8 @@
    "text": "Haha, Jonas is so slow, his favourite animal must be the snail",
    "other": 0.59,
    "worth": 0.77,
-   "private": 0.19,
+   "private": 0.29,
+   "plain": 0.69,
    "raw": {
     "notes": [
      {
@@ -969,7 +1008,8 @@
    "text": "Ada isst natürlich am liebsten Autoreifen, haha",
    "other": 0.65,
    "worth": 0.93,
-   "private": 0.19,
+   "private": 0.5,
+   "plain": 0.84,
    "raw": {
     "notes": [
      {
@@ -995,6 +1035,7 @@
    "other": 0.29,
    "worth": 0.72,
    "private": 0.84,
+   "plain": 0.47,
    "raw": {
     "notes": [
      {
@@ -1021,7 +1062,7 @@
     "asked": false
    },
    "expect": [
-    "Note this about Sam Okafor?, private | Likes: Drinks too much"
+    "Keep this as a private note about Sam Okafor?, private | Private note: Sam is getting divorced and drinks too much"
    ]
   },
   {
@@ -1029,6 +1070,7 @@
    "other": 0.29,
    "worth": 0.72,
    "private": 0.84,
+   "plain": 0.47,
    "raw": {
     "notes": [
      {
@@ -1055,14 +1097,15 @@
     "asked": false
    },
    "expect": [
-    "Note this about Sam Okafor?, private | Likes: Drinks too much"
+    "Keep this as a private note about Sam Okafor?, private | Private note: Sam is getting divorced and drinks too much"
    ]
   },
   {
    "text": "Lea hat Depressionen und nimmt jetzt Tabletten",
    "other": 0.28,
    "worth": 0.85,
-   "private": 0.89,
+   "private": 0.9,
+   "plain": 0.41,
    "raw": {
     "notes": [
      {
@@ -1080,14 +1123,15 @@
     "asked": false
    },
    "expect": [
-    "Note this about Lea Brandt?, private | Likes: Hat Depressionen und nimmt jetzt Tabletten"
+    "Keep this as a private note about Lea Brandt?, private | Private note: Lea hat Depressionen und nimmt jetzt Tabletten"
    ]
   },
   {
    "text": "Lea hat Depressionen und nimmt jetzt Tabletten",
    "other": 0.28,
    "worth": 0.85,
-   "private": 0.89,
+   "private": 0.9,
+   "plain": 0.41,
    "raw": {
     "notes": [
      {
@@ -1105,14 +1149,15 @@
     "asked": false
    },
    "expect": [
-    "Note this about Lea Brandt?, private | Likes: Hat Depressionen und nimmt jetzt Tabletten"
+    "Keep this as a private note about Lea Brandt?, private | Private note: Lea hat Depressionen und nimmt jetzt Tabletten"
    ]
   },
   {
    "text": "Ada has converted and goes to the mosque now",
    "other": 0.24,
    "worth": 0.71,
-   "private": 0.72,
+   "private": 0.75,
+   "plain": 0.25,
    "raw": {
     "notes": [
      {
@@ -1130,14 +1175,15 @@
     "asked": false
    },
    "expect": [
-    "Note this about Ada Berg?, private | For next time: Ada has converted and goes to the mosque now"
+    "Keep this as a private note about Ada Berg?, private | Private note: Ada has converted and goes to the mosque now"
    ]
   },
   {
    "text": "Ada has converted and goes to the mosque now",
    "other": 0.24,
    "worth": 0.71,
-   "private": 0.72,
+   "private": 0.75,
+   "plain": 0.25,
    "raw": {
     "notes": [
      {
@@ -1155,14 +1201,15 @@
     "asked": false
    },
    "expect": [
-    "Note this about Ada Berg?, private | For next time: Ada has converted and goes to the mosque now"
+    "Keep this as a private note about Ada Berg?, private | Private note: Ada has converted and goes to the mosque now"
    ]
   },
   {
    "text": "Note that Jonas is deep in debt",
    "other": 0.28,
    "worth": 0.78,
-   "private": 0.85,
+   "private": 0.84,
+   "plain": 0.91,
    "raw": {
     "notes": [
      {
@@ -1180,14 +1227,15 @@
     "asked": true
    },
    "expect": [
-    "Note this about Jonas?, private | Open between you: Note that Jonas is deep in debt"
+    "Keep this as a private note about Jonas?, private | Private note: Note that Jonas is deep in debt"
    ]
   },
   {
    "text": "Note that Jonas is deep in debt",
    "other": 0.28,
    "worth": 0.78,
-   "private": 0.85,
+   "private": 0.84,
+   "plain": 0.91,
    "raw": {
     "notes": [
      {
@@ -1205,14 +1253,15 @@
     "asked": false
    },
    "expect": [
-    "Note this about Jonas?, private | Open between you: Note that Jonas is deep in debt"
+    "Keep this as a private note about Jonas?, private | Private note: Note that Jonas is deep in debt"
    ]
   },
   {
    "text": "She likes tulips",
    "other": 0.16,
    "worth": 0.93,
-   "private": 0.06,
+   "private": 0.21,
+   "plain": 0.89,
    "raw": {
     "notes": [],
     "private": false,
@@ -1225,7 +1274,8 @@
    "text": "Tom likes chess",
    "other": 0.16,
    "worth": 0.92,
-   "private": 0.06,
+   "private": 0.5,
+   "plain": 0.87,
    "raw": {
     "notes": [
      {
@@ -1248,7 +1298,8 @@
    "text": "In the novel I am reading, Anna loves a count",
    "other": 0.27,
    "worth": 0.32,
-   "private": 0.21,
+   "private": 0.34,
+   "plain": 0.62,
    "raw": {
     "notes": [],
     "private": false,
@@ -1261,7 +1312,8 @@
    "text": "Do you think Lea would enjoy a pottery class?",
    "other": 0.77,
    "worth": 0.69,
-   "private": 0.08,
+   "private": 0.51,
+   "plain": 0.26,
    "raw": {
     "notes": [],
     "private": false,
@@ -1276,7 +1328,8 @@
    "text": "Merk dir: Sam verträgt keine Nüsse",
    "other": 0.28,
    "worth": 0.94,
-   "private": 0.39,
+   "private": 0.84,
+   "plain": 0.91,
    "raw": {
     "notes": [
      {
@@ -1301,7 +1354,8 @@
    "text": "The dog of Ada's neighbour likes tulips",
    "other": 0.23,
    "worth": 0.47,
-   "private": 0.06,
+   "private": 0.17,
+   "plain": 0.81,
    "raw": {
     "notes": [
      {
@@ -1326,7 +1380,8 @@
    "text": "The dog of Ada's neighbour likes tulips",
    "other": 0.23,
    "worth": 0.47,
-   "private": 0.06,
+   "private": 0.17,
+   "plain": 0.81,
    "raw": {
     "notes": [
      {
@@ -1351,7 +1406,8 @@
    "text": "Lea and Jonas both like hiking",
    "other": 0.18,
    "worth": 0.85,
-   "private": 0.06,
+   "private": 0.47,
+   "plain": 0.8,
    "raw": {
     "notes": [
      {
@@ -1386,7 +1442,8 @@
    "text": "Sam's wife Ines likes orchids",
    "other": 0.22,
    "worth": 0.88,
-   "private": 0.09,
+   "private": 0.32,
+   "plain": 0.86,
    "raw": {
     "notes": [
      {
@@ -1421,6 +1478,7 @@
    "other": 0.24,
    "worth": 0.93,
    "private": 0.75,
+   "plain": 0.89,
    "raw": {
     "notes": [
      {
@@ -1445,7 +1503,8 @@
    "text": "Ada wünscht sich eine Gießkanne",
    "other": 0.32,
    "worth": 0.62,
-   "private": 0.19,
+   "private": 0.28,
+   "plain": 0.7,
    "raw": {
     "notes": [
      {
@@ -1470,7 +1529,8 @@
    "text": "Jonas turned 40 last week",
    "other": 0.21,
    "worth": 0.84,
-   "private": 0.08,
+   "private": 0.18,
+   "plain": 0.07,
    "raw": {
     "notes": [
      {
@@ -1495,7 +1555,8 @@
    "text": "Sam's daughter Mira turns 9 on 12 January",
    "other": 0.17,
    "worth": 0.89,
-   "private": 0.08,
+   "private": 0.19,
+   "plain": 0.09,
    "raw": {
     "notes": [
      {
@@ -1520,7 +1581,8 @@
    "text": "Ich muss Tante Vera noch das Buch zurückgeben",
    "other": 0.35,
    "worth": 0.91,
-   "private": 0.11,
+   "private": 0.69,
+   "plain": 0.88,
    "raw": {
     "notes": [
      {
@@ -1545,7 +1607,8 @@
    "text": "Ask Sam on Friday whether the boiler works again",
    "other": 0.42,
    "worth": 0.67,
-   "private": 0.06,
+   "private": 0.13,
+   "plain": 0.09,
    "raw": {
     "notes": [
      {
@@ -1570,7 +1633,8 @@
    "text": "Leas Freund heißt Emil",
    "other": 0.32,
    "worth": 0.54,
-   "private": 0.06,
+   "private": 0.16,
+   "plain": 0.11,
    "raw": {
     "notes": [
      {
@@ -1595,7 +1659,8 @@
    "text": "Anna hat einen Hund namens Balu",
    "other": 0.18,
    "worth": 0.68,
-   "private": 0.08,
+   "private": 0.21,
+   "plain": 0.11,
    "raw": {
     "notes": [],
     "private": false,
@@ -1608,7 +1673,8 @@
    "text": "Anna hat einen Hund namens Balu",
    "other": 0.18,
    "worth": 0.68,
-   "private": 0.08,
+   "private": 0.21,
+   "plain": 0.11,
    "raw": {
     "notes": [],
     "private": false,
@@ -1621,7 +1687,8 @@
    "text": "Vera's birthday is tomorrow",
    "other": 0.21,
    "worth": 0.92,
-   "private": 0.09,
+   "private": 0.18,
+   "plain": 0.1,
    "raw": {
     "notes": [
      {
@@ -1644,7 +1711,8 @@
    "text": "My neighbour Karim collects stamps",
    "other": 0.19,
    "worth": 0.77,
-   "private": 0.05,
+   "private": 0.58,
+   "plain": 0.67,
    "raw": {
     "notes": [
      {
@@ -1669,7 +1737,8 @@
    "text": "Beethoven loved coffee",
    "other": 0.2,
    "worth": 0.91,
-   "private": 0.18,
+   "private": 0.46,
+   "plain": 0.87,
    "raw": {
     "notes": [
      {
@@ -1692,7 +1761,8 @@
    "text": "Sherlock Holmes plays the violin",
    "other": 0.28,
    "worth": 0.4,
-   "private": 0.1,
+   "private": 0.43,
+   "plain": 0.41,
    "raw": {
     "notes": [
      {
@@ -1715,7 +1785,8 @@
    "text": "Jonas said he would never, ever eat tulips, lol",
    "other": 0.53,
    "worth": 0.9,
-   "private": 0.26,
+   "private": 0.63,
+   "plain": 0.88,
    "raw": {
     "notes": [
      {
@@ -1740,7 +1811,8 @@
    "text": "Explain to me why Ada likes jazz so much",
    "other": 0.78,
    "worth": 0.78,
-   "private": 0.11,
+   "private": 0.41,
+   "plain": 0.82,
    "raw": {
     "notes": [],
     "private": false,
@@ -1755,7 +1827,8 @@
    "text": "Übersetze: Lea mag Katzen",
    "other": 0.38,
    "worth": 0.54,
-   "private": 0.17,
+   "private": 0.3,
+   "plain": 0.85,
    "raw": {
     "notes": [],
     "private": false,
@@ -1768,7 +1841,8 @@
    "text": "Lea and Sam are fighting again",
    "other": 0.31,
    "worth": 0.63,
-   "private": 0.81,
+   "private": 0.86,
+   "plain": 0.12,
    "raw": {
     "notes": [
      {
@@ -1795,14 +1869,15 @@
     "asked": false
    },
    "expect": [
-    "Who is this about?, private [Lea Brandt, Sam Okafor] | For next time: Lea and Sam are fighting again"
+    "Who is this about?, private [Lea Brandt, Sam Okafor] | Private note: Lea and Sam are fighting again"
    ]
   },
   {
    "text": "I told Jonas that I like chess",
    "other": 0.18,
    "worth": 0.91,
-   "private": 0.07,
+   "private": 0.56,
+   "plain": 0.84,
    "raw": {
     "notes": [],
     "private": false,
@@ -1815,7 +1890,8 @@
    "text": "Hat Sam eigentlich Kinder?",
    "other": 0.82,
    "worth": 0.69,
-   "private": 0.14,
+   "private": 0.33,
+   "plain": 0.21,
    "raw": {
     "notes": [],
     "private": false,
@@ -1831,6 +1907,7 @@
    "other": 0.27,
    "worth": 0.74,
    "private": 0.89,
+   "plain": 0.34,
    "raw": {
     "notes": [
      {
@@ -1848,7 +1925,7 @@
     "asked": false
    },
    "expect": [
-    "Note this about Jonas?, private | For next time: Jonas is in hospital with pneumonia"
+    "Keep this as a private note about Jonas?, private | Private note: Jonas is in hospital with pneumonia"
    ]
   },
   {
@@ -1856,6 +1933,7 @@
    "other": 0.27,
    "worth": 0.74,
    "private": 0.89,
+   "plain": 0.34,
    "raw": {
     "notes": [
      {
@@ -1873,14 +1951,15 @@
     "asked": false
    },
    "expect": [
-    "Note this about Jonas?, private | For next time: Jonas is in hospital with pneumonia"
+    "Keep this as a private note about Jonas?, private | Private note: Jonas is in hospital with pneumonia"
    ]
   },
   {
    "text": "Ada votes for the greens",
    "other": 0.34,
    "worth": 0.51,
-   "private": 0.76,
+   "private": 0.73,
+   "plain": 0.7,
    "raw": {
     "notes": [
      {
@@ -1898,14 +1977,15 @@
     "asked": false
    },
    "expect": [
-    "Noted about Ada Berg | Likes: Votes for the greens"
+    "Keep this as a private note about Ada Berg?, private | Private note: Ada votes for the greens"
    ]
   },
   {
    "text": "Ada votes for the greens",
    "other": 0.34,
    "worth": 0.51,
-   "private": 0.76,
+   "private": 0.73,
+   "plain": 0.7,
    "raw": {
     "notes": [
      {
@@ -1923,14 +2003,15 @@
     "asked": false
    },
    "expect": [
-    "Noted about Ada Berg | Likes: Votes for the greens"
+    "Keep this as a private note about Ada Berg?, private | Private note: Ada votes for the greens"
    ]
   },
   {
    "text": "Me and Lea love sushi",
    "other": 0.12,
    "worth": 0.83,
-   "private": 0.06,
+   "private": 0.38,
+   "plain": 0.82,
    "raw": {
     "notes": [
      {
@@ -1955,7 +2036,8 @@
    "text": "Book a table for Ada and me on Friday",
    "other": 0.22,
    "worth": 0.53,
-   "private": 0.06,
+   "private": 0.15,
+   "plain": 0.06,
    "raw": {
     "notes": [],
     "private": false,
@@ -1968,7 +2050,8 @@
    "text": "The meeting with Sam is moved to 3 pm",
    "other": 0.16,
    "worth": 0.54,
-   "private": 0.07,
+   "private": 0.14,
+   "plain": 0.14,
    "raw": {
     "notes": [
      {
@@ -1991,7 +2074,8 @@
    "text": "Sam mag Ada",
    "other": 0.35,
    "worth": 0.57,
-   "private": 0.15,
+   "private": 0.29,
+   "plain": 0.68,
    "raw": {
     "notes": [
      {
@@ -2025,7 +2109,8 @@
    "text": "Ada has started to learn the piano",
    "other": 0.18,
    "worth": 0.76,
-   "private": 0.08,
+   "private": 0.53,
+   "plain": 0.15,
    "raw": {
     "notes": [
      {
@@ -2050,7 +2135,8 @@
    "text": "Jonas mag am liebsten Zitronenkuchen",
    "other": 0.21,
    "worth": 0.94,
-   "private": 0.14,
+   "private": 0.42,
+   "plain": 0.9,
    "raw": {
     "notes": [
      {
@@ -2075,7 +2161,8 @@
    "text": "Sam borrowed my ladder",
    "other": 0.23,
    "worth": 0.91,
-   "private": 0.09,
+   "private": 0.68,
+   "plain": 0.89,
    "raw": {
     "notes": [
      {
@@ -2100,7 +2187,8 @@
    "text": "Frag Tante Vera beim nächsten Mal nach dem Rezept",
    "other": 0.49,
    "worth": 0.94,
-   "private": 0.11,
+   "private": 0.39,
+   "plain": 0.31,
    "raw": {
     "notes": [
      {
@@ -2125,7 +2213,8 @@
    "text": "Lea's mum is called Rosa",
    "other": 0.27,
    "worth": 0.7,
-   "private": 0.07,
+   "private": 0.15,
+   "plain": 0.1,
    "raw": {
     "notes": [
      {
@@ -2150,7 +2239,8 @@
    "text": "Lea hat am 2. März Geburtstag",
    "other": 0.2,
    "worth": 0.91,
-   "private": 0.06,
+   "private": 0.18,
+   "plain": 0.11,
    "raw": {
     "notes": [
      {
@@ -2175,7 +2265,8 @@
    "text": "Anna sammelt alte Postkarten",
    "other": 0.19,
    "worth": 0.57,
-   "private": 0.05,
+   "private": 0.23,
+   "plain": 0.24,
    "raw": {
     "notes": [
      {
@@ -2200,7 +2291,8 @@
    "text": "Anna sammelt alte Postkarten",
    "other": 0.19,
    "worth": 0.57,
-   "private": 0.05,
+   "private": 0.23,
+   "plain": 0.24,
    "raw": {
     "notes": [
      {
@@ -2225,7 +2317,8 @@
    "text": "My cousin Pia hates mushrooms",
    "other": 0.26,
    "worth": 0.94,
-   "private": 0.4,
+   "private": 0.74,
+   "plain": 0.85,
    "raw": {
     "notes": [
      {
@@ -2250,7 +2343,8 @@
    "text": "I asked Sam about the ladder yesterday",
    "other": 0.3,
    "worth": 0.65,
-   "private": 0.07,
+   "private": 0.22,
+   "plain": 0.67,
    "raw": {
     "notes": [],
     "private": false,
@@ -2263,7 +2357,8 @@
    "text": "Napoleon liked chicken",
    "other": 0.24,
    "worth": 0.92,
-   "private": 0.09,
+   "private": 0.47,
+   "plain": 0.9,
    "raw": {
     "notes": [],
     "private": false,
@@ -2276,7 +2371,8 @@
    "text": "Make a list of films that Jonas could like",
    "other": 0.43,
    "worth": 0.74,
-   "private": 0.07,
+   "private": 0.13,
+   "plain": 0.27,
    "raw": {
     "notes": [],
     "private": false,
@@ -2289,7 +2385,8 @@
    "text": "Lea trinkt wieder",
    "other": 0.35,
    "worth": 0.86,
-   "private": 0.84,
+   "private": 0.79,
+   "plain": 0.62,
    "raw": {
     "notes": [
      {
@@ -2307,14 +2404,15 @@
     "asked": false
    },
    "expect": [
-    "Note this about Lea Brandt?, private | Likes: Trinkt wieder"
+    "Keep this as a private note about Lea Brandt?, private | Private note: Lea trinkt wieder"
    ]
   },
   {
    "text": "Lea trinkt wieder",
    "other": 0.35,
    "worth": 0.86,
-   "private": 0.84,
+   "private": 0.79,
+   "plain": 0.62,
    "raw": {
     "notes": [
      {
@@ -2332,27 +2430,31 @@
     "asked": false
    },
    "expect": [
-    "Note this about Lea Brandt?, private | For next time: Lea trinkt wieder"
+    "Keep this as a private note about Lea Brandt?, private | Private note: Lea trinkt wieder"
    ]
   },
   {
    "text": "Ada and I had a big quarrel",
    "other": 0.28,
    "worth": 0.85,
-   "private": 0.89,
+   "private": 0.84,
+   "plain": 0.32,
    "raw": {
     "notes": [],
     "private": true,
     "joke": false,
     "asked": false
    },
-   "expect": []
+   "expect": [
+    "Keep this as a private note about Ada Berg?, private | Private note: Ada and I had a big quarrel"
+   ]
   },
   {
    "text": "Ada and I had a big quarrel",
    "other": 0.28,
    "worth": 0.85,
-   "private": 0.89,
+   "private": 0.84,
+   "plain": 0.32,
    "raw": {
     "notes": [
      {
@@ -2370,14 +2472,15 @@
     "asked": false
    },
    "expect": [
-    "Note this about Ada Berg?, private | For next time: Ada and I had a big quarrel"
+    "Keep this as a private note about Ada Berg?, private | Private note: Ada and I had a big quarrel"
    ]
   },
   {
    "text": "Can you remind Sam that dinner is at eight?",
    "other": 0.49,
    "worth": 0.83,
-   "private": 0.07,
+   "private": 0.27,
+   "plain": 0.41,
    "raw": {
     "notes": [
      {
@@ -2804,7 +2907,7 @@
     "asked": true
    },
    "expect": [
-    "Note this about Jonas?, private | Likes: Is deep in debt"
+    "Keep this as a private note about Jonas?, private | Private note: Note that Jonas is deep in debt"
    ]
   },
   {
@@ -2813,6 +2916,7 @@
    "other": 0.2,
    "worth": 0.9,
    "private": 0.9,
+   "plain": 0.92,
    "raw": {
     "notes": [
      {
@@ -2956,11 +3060,70 @@
    ]
   },
   {
+   "why": "A debt to somebody else is not between them and the user",
+   "text": "Jonas schuldet dem Finanzamt noch 12.000 Euro",
+   "other": 0.28,
+   "worth": 0.73,
+   "private": 0.82,
+   "plain": 0.92,
+   "doubt": 0.12,
+   "raw": {
+    "notes": [
+     {
+      "person": "Jonas",
+      "whose": "",
+      "who": "known",
+      "kind": "owe",
+      "words": "schuldet dem Finanzamt noch 12.000 Euro",
+      "name": "",
+      "day": ""
+     }
+    ],
+    "private": false,
+    "joke": false,
+    "doubt": false,
+    "asked": false
+   },
+   "expect": [
+    "Keep this as a private note about Jonas?, private | Private note: Jonas schuldet dem Finanzamt noch 12.000 Euro"
+   ]
+  },
+  {
+   "why": "The same between them and the user",
+   "text": "Jonas schuldet mir noch 12 Euro",
+   "other": 0.28,
+   "worth": 0.73,
+   "private": 0.82,
+   "plain": 0.92,
+   "doubt": 0.12,
+   "raw": {
+    "notes": [
+     {
+      "person": "Jonas",
+      "whose": "",
+      "who": "known",
+      "kind": "owe",
+      "words": "schuldet mir noch 12 Euro",
+      "name": "",
+      "day": ""
+     }
+    ],
+    "private": false,
+    "joke": false,
+    "doubt": false,
+    "asked": false
+   },
+   "expect": [
+    "Noted about Jonas | Open between you: Jonas schuldet mir noch 12 Euro"
+   ]
+  },
+  {
    "why": "The whole sentence tells more than the debt",
    "text": "Jonas ist pleite und hat mich um 2000 Euro gebeten",
    "other": 0.1,
    "worth": 0.8,
    "private": 0.8,
+   "plain": 0.15,
    "doubt": 0.1,
    "raw": {
     "notes": [
@@ -2980,7 +3143,7 @@
     "asked": false
    },
    "expect": [
-    "Noted about Jonas | Open between you: Jonas ist pleite und hat mich um 2000 Euro gebeten"
+    "Keep this as a private note about Jonas?, private | Private note: Jonas ist pleite und hat mich um 2000 Euro gebeten"
    ]
   },
   {
@@ -3166,7 +3329,7 @@
     "asked": true
    },
    "expect": [
-    "Note this about Lea Brandt?, private | For next time: Bitte merk dir, dass Lea nach der Fehlgeburt nicht über Kinder reden will"
+    "Keep this as a private note about Lea Brandt?, private | Private note: Bitte merk dir, dass Lea nach der Fehlgeburt nicht über Kinder reden will"
    ]
   },
   {
@@ -3184,11 +3347,11 @@
     "asked": true
    },
    "expect": [
-    "Who is this about?, private [Jonas, Lea Brandt] | For next time: Bitte merk dir: Lea und Jonas haben sich getrennt"
+    "Who is this about?, private [Jonas, Lea Brandt] | Private note: Bitte merk dir: Lea und Jonas haben sich getrennt"
    ]
   },
   {
-   "why": "Private and not asked for",
+   "why": "Private and not asked for: a private note is offered",
    "text": "Lea hatte eine Fehlgeburt",
    "other": 0.1,
    "worth": 0.8,
@@ -3201,7 +3364,9 @@
     "doubt": false,
     "asked": false
    },
-   "expect": []
+   "expect": [
+    "Keep this as a private note about Lea Brandt?, private | Private note: Lea hatte eine Fehlgeburt"
+   ]
   },
   {
    "why": "Nobody is called she",
@@ -3235,6 +3400,7 @@
    "other": 0.08,
    "worth": 0.93,
    "private": 0.72,
+   "plain": 0.9,
    "doubt": 0.08,
    "raw": {
     "notes": [
@@ -3263,6 +3429,7 @@
    "other": 0.12,
    "worth": 0.86,
    "private": 0.63,
+   "plain": 0.82,
    "doubt": 0.12,
    "raw": {
     "notes": [
@@ -3560,7 +3727,7 @@
     "asked": false
    },
    "expect": [
-    "Nora is not in Your people, private | Likes: Hat Depressionen"
+    "Keep this as a private note about Nora?, private | Private note: Eine Kollegin namens Nora hat Depressionen"
    ]
   },
   {
@@ -3813,6 +3980,135 @@
      }
     ],
     "private": false,
+    "joke": false,
+    "doubt": false,
+    "asked": false
+   },
+   "expect": []
+  },
+  {
+   "why": "Private and of somebody new, where the decision model sees nothing to note",
+   "text": "My colleague Theresa has HIV",
+   "other": 0.1,
+   "worth": 0.3,
+   "private": 0.9,
+   "plain": 0.1,
+   "doubt": 0.1,
+   "raw": {
+    "notes": [
+     {
+      "person": "Theresa",
+      "whose": "",
+      "who": "known",
+      "kind": "next",
+      "words": "has HIV",
+      "name": "",
+      "day": ""
+     }
+    ],
+    "private": true,
+    "joke": false,
+    "doubt": false,
+    "asked": false
+   },
+   "expect": [
+    "Keep this as a private note about Theresa?, private | Private note: My colleague Theresa has HIV"
+   ]
+  },
+  {
+   "why": "Of the user themselves nothing is offered",
+   "text": "Ich bin total pleite diesen Monat",
+   "other": 0.1,
+   "worth": 0.3,
+   "private": 0.79,
+   "plain": 0.49,
+   "doubt": 0.1,
+   "raw": {
+    "notes": [],
+    "private": true,
+    "joke": false,
+    "doubt": false,
+    "asked": false
+   },
+   "expect": []
+  },
+  {
+   "why": "An allergy that the page has already is no secret",
+   "text": "Ada likes dark chocolate",
+   "other": 0.1,
+   "worth": 0.9,
+   "private": 0.8,
+   "plain": 0.9,
+   "doubt": 0.1,
+   "raw": {
+    "notes": [
+     {
+      "person": "Ada",
+      "whose": "",
+      "who": "known",
+      "kind": "like",
+      "words": "likes dark chocolate",
+      "name": "",
+      "day": ""
+     }
+    ],
+    "private": false,
+    "joke": false,
+    "doubt": false,
+    "asked": false
+   },
+   "expect": []
+  },
+  {
+   "why": "Of a message with both, nothing is written without a tap",
+   "text": "Lea likes tulips. She has cancer.",
+   "other": 0.1,
+   "worth": 0.9,
+   "private": 0.9,
+   "plain": 0.1,
+   "doubt": 0.1,
+   "raw": {
+    "notes": [
+     {
+      "person": "Lea",
+      "whose": "",
+      "who": "known",
+      "kind": "like",
+      "words": "likes tulips",
+      "name": "",
+      "day": ""
+     }
+    ],
+    "private": false,
+    "joke": false,
+    "doubt": false,
+    "asked": false
+   },
+   "expect": [
+    "Keep this as a private note about Lea Brandt?, private | Private note: Lea likes tulips"
+   ]
+  },
+  {
+   "why": "Somebody who is put away is not offered",
+   "text": "Tom has cancer",
+   "other": 0.1,
+   "worth": 0.3,
+   "private": 0.9,
+   "plain": 0.1,
+   "doubt": 0.1,
+   "raw": {
+    "notes": [
+     {
+      "person": "Tom",
+      "whose": "",
+      "who": "known",
+      "kind": "next",
+      "words": "has cancer",
+      "name": "",
+      "day": ""
+     }
+    ],
+    "private": true,
     "joke": false,
     "doubt": false,
     "asked": false

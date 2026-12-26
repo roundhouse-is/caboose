@@ -22,7 +22,7 @@ data class Conversation(
     val model: String = "",
     /** Bumped on a deliberate switch so the gateway starts a fresh affinity session. */
     val epoch: Int = 0,
-    /** The folder whose page this question was asked from, see docs/design/folder-work.md. Such a chat is a row of the folder's Work, not of Chats. */
+    /** The folder whose page this question was asked from, see docs/design/folder-work.md. Such a chat is a row of the folder's Work, not of Chats. Below 0 it was begun from the private notes about a person, see [app.caboose.folders.PrivateNotes]. */
     @androidx.room.ColumnInfo(defaultValue = "0") val folder: Long = 0,
     /** When the question of a folder ended: Close, leaving the page or quiet. 0 while it goes on. */
     @androidx.room.ColumnInfo(defaultValue = "0") val closedAt: Long = 0,
@@ -139,10 +139,10 @@ data class MessageText(val id: Long, val conversationId: String, val content: St
 
 @Dao
 interface ChatDao {
-    /** The chats of Chats. The questions of a folder are on its page, and come here when the folder is deleted, as its chats stay. */
-    @Query("SELECT * FROM conversations WHERE folder = 0 OR folder NOT IN (SELECT id FROM folders WHERE state != 'removed') ORDER BY pinned DESC, updatedAt DESC")
+    /** The chats of Chats. The questions of a folder are on its page, and come here when the folder is deleted, as its chats stay. Those of private notes never do, see [app.caboose.folders.PrivateNotes]. */
+    @Query("SELECT * FROM conversations WHERE folder = 0 OR folder > 0 AND folder NOT IN (SELECT id FROM folders WHERE state != 'removed') ORDER BY pinned DESC, updatedAt DESC")
     fun conversations(): Flow<List<Conversation>>
-    /** The questions asked from the page of [folder], newest first. */
+    /** The questions asked from the page of [folder], or with a minus from the private notes about a person, newest first. */
     @Query("SELECT * FROM conversations WHERE folder = :folder ORDER BY updatedAt DESC")
     fun exchanges(folder: Long): Flow<List<Conversation>>
     @Query("SELECT * FROM conversations WHERE folder = :folder") suspend fun exchangesOnce(folder: Long): List<Conversation>
@@ -282,10 +282,10 @@ internal val MIGRATION_7_8 = listOf("ALTER TABLE `messages` ADD COLUMN `cost` RE
     entities = [Conversation::class, Message::class, Memory::class, Automation::class, McpServer::class, StoredFile::class, QueuedMessage::class, AutomationRun::class, TurnLog::class, Document::class, DocVersion::class, MeaningRow::class, app.caboose.remind.PlainReminder::class,
         app.caboose.skills.SkillRow::class, app.caboose.skills.SkillVersionRow::class, app.caboose.skills.SkillFileRow::class,
         app.caboose.skills.SkillUseRow::class, app.caboose.skills.SkillSuggestionRow::class, app.caboose.skills.SkillMemRow::class,
-        app.caboose.folders.Folder::class, app.caboose.folders.FolderMail::class, app.caboose.folders.FolderEntry::class, app.caboose.folders.FolderFile::class, app.caboose.folders.Filed::class, app.caboose.folders.MailCursor::class,
+        app.caboose.folders.Folder::class, app.caboose.folders.FolderMail::class, app.caboose.folders.FolderEntry::class, app.caboose.folders.PrivateNote::class, app.caboose.folders.FolderFile::class, app.caboose.folders.Filed::class, app.caboose.folders.MailCursor::class,
         app.caboose.folders.MailBoxSpan::class, app.caboose.folders.MailHead::class, app.caboose.folders.MailSenderSaid::class, app.caboose.bills.BillRow::class,
         app.caboose.shop.ShopPage::class, app.caboose.shop.PriceWatch::class, app.caboose.shop.ShopWatch::class, app.caboose.shop.ShopPrice::class, app.caboose.shop.ShopDeal::class, app.caboose.shop.ShopRobots::class, app.caboose.shop.ShopAlert::class, app.caboose.shop.ShopGift::class, app.caboose.shop.WaitingItem::class, app.caboose.notforme.NotSuggested::class, app.caboose.folders.PrivatePaper::class],
-    version = 51, exportSchema = false,
+    version = 52, exportSchema = false,
 )
 abstract class AppDb : RoomDatabase() {
     abstract fun dao(): ChatDao
@@ -413,7 +413,7 @@ abstract class AppDb : RoomDatabase() {
                     override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) { app.caboose.shop.MIGRATION_PRICE_WATCHES.forEach { db.execSQL(it) } }
                 }, object : androidx.room.migration.Migration(49, 50) {
                     override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) { MIGRATION_INSIGHTS.forEach { db.execSQL(it) } }
-                }, app.caboose.folders.ENTRY_ABOUT_MOVE)
+                }, app.caboose.folders.ENTRY_ABOUT_MOVE, app.caboose.folders.PRIVATE_NOTES_MOVE)
                 // No destructive fallback: the skill tables hold what the user wrote. A missing migration must fail loudly.
                 .build().also { inst = it }
         }

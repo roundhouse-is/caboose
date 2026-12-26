@@ -311,9 +311,9 @@ struct LastTurn: Equatable { var model: String, usage: Usage, tools: Int }
     /// The chat is on a health folder, whether the lock is shut or open.
     func onHealth(_ c: Chat?) -> Bool { c.map { lock.covers(chatId: $0.id, store: store, links: links) } ?? false }
     func lockedChats() -> Set<UUID> { lock.isShut ? Set(((try? store.context.fetch(FetchDescriptor<Chat>())) ?? []).filter(locked).map(\.id)) : [] }
-    /// The document of any chat with this name, or else one that has it in its name.
-    func paper(_ name: String) -> Document? {
-        let all = ((try? store.context.fetch(FetchDescriptor<Document>())) ?? []).filter { !locked($0.chat) }
+    /// The document of any chat with this name, or else one that has it in its name. One of a chat on private notes is for that `chat` alone.
+    func paper(_ name: String, for chat: UUID? = nil) -> Document? {
+        let all = ((try? store.context.fetch(FetchDescriptor<Document>())) ?? []).filter { !locked($0.chat) && ($0.chat?.id == chat || links.person($0.chat?.id) == 0) }
         return all.first { $0.name.caseInsensitiveCompare(name) == .orderedSame } ?? all.first { $0.name.localizedStandardContains(name) }
     }
     /// What the controls on the Lock Screen call something that is read from `chat`.

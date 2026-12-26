@@ -34,6 +34,8 @@ import SwiftData
     var unseen = false
     /// The folder whose page this chat was asked from, as a question that folds into Work. Such a chat has no row in Chats.
     var folder: UUID?
+    /// It was begun from the private notes about this person of `folder`, see `PrivateNotes`. 0 for any other chat.
+    var person = 0
     /// When that question ended: Close, leaving the page, or a new one after 30 minutes of quiet.
     var closed: Date?
     /// Something that came from this chat was deleted from About me. It keeps nothing more by itself, see `AboutMe.verdict`.
@@ -376,10 +378,10 @@ final class Store {
         (try? context.fetch(FetchDescriptor<Chat>(predicate: #Predicate { $0.folder == nil }, sortBy: [SortDescriptor(\.changed, order: .reverse)])))?.first { $0 != gone }
     }
 
-    /// The questions asked from the page of the folder `id`, newest first.
-    func exchanges(_ id: UUID) -> [Chat] {
+    /// The questions asked from the page of the folder `id`, or from the private notes about a `person` of it, newest first.
+    func exchanges(_ id: UUID, person: Int = 0) -> [Chat] {
         let of: UUID? = id
-        return (try? context.fetch(FetchDescriptor<Chat>(predicate: #Predicate { $0.folder == of }, sortBy: [SortDescriptor(\.changed, order: .reverse)]))) ?? []
+        return (try? context.fetch(FetchDescriptor<Chat>(predicate: #Predicate { $0.folder == of && $0.person == person }, sortBy: [SortDescriptor(\.changed, order: .reverse)]))) ?? []
     }
 
     /// The chats whose title or messages hold the words, newest first.

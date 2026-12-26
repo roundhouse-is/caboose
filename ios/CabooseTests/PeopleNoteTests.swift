@@ -20,7 +20,7 @@ import Testing
     }
 
     private func shown(_ c: JSON) -> [String] {
-        let text = c["text"]?.text ?? "", say = c["other"]?.double.map { PeopleNote.Say(other: $0, worth: c["worth"]?.double ?? 0, secret: c["private"]?.double ?? 0, doubt: c["doubt"]?.double ?? 0.1) }
+        let text = c["text"]?.text ?? "", say = c["other"]?.double.map { PeopleNote.Say(other: $0, worth: c["worth"]?.double ?? 0, secret: c["private"]?.double ?? 0, doubt: c["doubt"]?.double ?? 0.1, plain: c["plain"]?.double ?? 0.1) }
         guard PeopleNote.reads(text, book, say) else { return ["not read"] }
         let odds = c["odds"]?.fields.map { Dictionary(uniqueKeysWithValues: $0.map { ($0.key, $0.value.double ?? 0) }) }
         return (PeopleNote.of(c["raw"]?.encoded ?? "", text, book, today, say) ?? []).map { PeopleNote.settled($0, odds) }.map { f in

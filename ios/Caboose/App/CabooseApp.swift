@@ -92,7 +92,7 @@ extension ChatModel: Hashable {
     func actionsBoard(today: Day = Day(.now, .current)) -> ActionBoard {
         actions.board(store: app.store, folders: app.folders, timetable: timetable, chats: chats + timetable.live.values, today: today, hasMailbox: app.shop.hasMailbox,
             giftEnabled: app.settings.shopGifts, giftCalendars: app.settings.giftCalendars, giftEvents: app.shop.giftEvents,
-            parcels: app.parcels.all, moment: app.parcels.now, locked: { [app] c in app.lock.lockedFolder(for: c.chat?.id, about: c.about, store: app.store, links: app.links) })
+            parcels: app.parcels.all, moment: app.parcels.now, locked: { [app] c in app.lock.lockedFolder(for: c.chat?.id, about: c.about, person: c.secret, store: app.store, links: app.links) })
     }
     /// The one list by day for a screen, see `DayList`. Its bookings are those that were worked out last, see `FolderDays`.
     func dayList(_ board: ActionBoard, now: Date) -> DayList.Board {
@@ -128,8 +128,8 @@ extension ChatModel: Hashable {
     /// What goes with a deleted chat is out of sight like the chat.
     /// Nothing of a chat behind the shut lock is listed or found.
     func shows(_ f: Filed) -> Bool { there(f) && !app.locked(f.chat) }
-    /// It is kept, though the lock can hide it.
-    func there(_ f: Filed) -> Bool { !removal.things.contains(f) && f.chat != nil && f.chat != deleted }
+    /// It is kept, though the lock can hide it. What came in a chat on private notes is in that chat alone.
+    func there(_ f: Filed) -> Bool { !removal.things.contains(f) && f.chat != nil && f.chat != deleted && f.chat?.person == 0 }
 
     /// How often a Shortcut has changed what is open, so that a sheet over the chats gets out of the way.
     private(set) var granted = 0
@@ -145,10 +145,12 @@ extension ChatModel: Hashable {
     /// The question of a folder page that its sheet shows, see `ExchangeSheet`.
     var exchange: ChatModel?
     /// The questions of each folder page, shared by the page and its Show all.
-    @ObservationIgnored private var askings: [UUID: FolderAsking] = [:]
-    func asking(_ folder: UUID) -> FolderAsking {
-        if let a = askings[folder] { return a }
-        let a = FolderAsking(folder); askings[folder] = a
+    @ObservationIgnored private var askings: [String: FolderAsking] = [:]
+    /// With `secret`, those of the private notes about this person.
+    func asking(_ folder: UUID, secret: Int = 0) -> FolderAsking {
+        let key = "\(folder) \(secret)"
+        if let a = askings[key] { return a }
+        let a = FolderAsking(folder, secret: secret); askings[key] = a
         return a
     }
 
@@ -501,8 +503,9 @@ extension ChatModel: Hashable {
         switch Self.route(folder: c.folder, live: live, chat: c.id) {
         case .folder(let f, let question):
             if exchange?.chat?.id == question { return true }
-            asking(f).pending = question
-            if path.last != .folder(f) { path = [.folder(f)] }
+            asking(f, secret: c.person).pending = question
+            let page: [Page] = [.folder(f)] + (c.person == 0 ? [] : [.people(PeoplePlace(folder: f, what: .person(c.person))), .people(PeoplePlace(folder: f, what: .secret(c.person)))])
+            if path.last != page.last { path = page }
         case .chat:
             if now?.chat?.id != c.id { open(c) }
         }
@@ -755,7 +758,7 @@ struct RootView: View {
         switch router.path.last {
         case .folder(let id): return app.store.folder(id)?.isHealth == true
         case .mail(let p): return app.store.folder(p.folder)?.isHealth == true
-        case .chat(let c): return app.lock.healthFolder(for: c.chat?.id, about: c.about, store: app.store, links: app.links) != nil
+        case .chat(let c): return app.lock.healthFolder(for: c.chat?.id, about: c.about, person: c.secret, store: app.store, links: app.links) != nil
         default: return false
         }
     }

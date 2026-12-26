@@ -2,6 +2,8 @@ package app.caboose.data
 
 import app.caboose.folders.ENTRY_ABOUT_MOVE
 import app.caboose.folders.ENTRY_ABOUT_SINCE
+import app.caboose.folders.PRIVATE_NOTES_MOVE
+import app.caboose.folders.PRIVATE_NOTES_SINCE
 import android.app.Application
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
@@ -60,6 +62,7 @@ class MigrationRowsTest {
             if (version < 50) sql = sql.replace(", `key` TEXT NOT NULL DEFAULT '', `counted` TEXT NOT NULL DEFAULT '', `fresh` INTEGER NOT NULL DEFAULT 0", "")
             if (version < 48) sql = sql.replace(", `never` INTEGER NOT NULL DEFAULT 0, `neverAt` INTEGER NOT NULL DEFAULT 0, `topic` TEXT NOT NULL DEFAULT '', `chat` TEXT NOT NULL DEFAULT '', `said` INTEGER NOT NULL DEFAULT 0", "").replace(", `forgot` INTEGER NOT NULL DEFAULT 0", "")
             if (version < 47 && sql.contains("CREATE TABLE IF NOT EXISTS `private_papers`")) continue
+            if (version < PRIVATE_NOTES_SINCE && "`people_private`" in sql) continue
             if (version < 49) {
                 if ("price_watches" in sql) continue
                 if (listOf("shop_watches", "shop_prices", "shop_deals").any { it in sql }) sql = sql.replace(", `piecesKnown` INTEGER NOT NULL DEFAULT 0", "").replace(", `foundAt` INTEGER NOT NULL DEFAULT 0", "").replace(", `note` TEXT NOT NULL DEFAULT ''", "").replace(", `takesUsed` INTEGER NOT NULL DEFAULT -1", "").replace(", `sold` INTEGER NOT NULL DEFAULT 0", "").replace(", `lowCents` INTEGER NOT NULL DEFAULT -1", "")
@@ -142,7 +145,7 @@ class MigrationRowsTest {
         override fun migrate(db: SupportSQLiteDatabase) { MIGRATION_INSIGHTS.forEach { db.execSQL(it) } }
     }
 
-    private val newest = arrayOf(aboutMe, priceWatches, insights, ENTRY_ABOUT_MOVE)
+    private val newest = arrayOf(aboutMe, priceWatches, insights, ENTRY_ABOUT_MOVE, PRIVATE_NOTES_MOVE)
 
     @Test fun anEntryOfAnOlderDatabaseIsAboutNobody() {
         val ctx = ApplicationProvider.getApplicationContext<Context>()

@@ -18,7 +18,7 @@ class PeopleNoteTest {
     private val book = People.Book(entries(all, "entries"), today, ZoneOffset.UTC)
 
     private fun shown(c: JsonObject): List<String> {
-        val text = c.text("text"); val say = c["other"]?.let { PeopleNote.Say(it.jsonPrimitive.double, c["worth"]!!.jsonPrimitive.double, c["private"]!!.jsonPrimitive.double, c["doubt"]?.jsonPrimitive?.double ?: 0.1) }
+        val text = c.text("text"); val say = c["other"]?.let { PeopleNote.Say(it.jsonPrimitive.double, c["worth"]!!.jsonPrimitive.double, c["private"]!!.jsonPrimitive.double, c["doubt"]?.jsonPrimitive?.double ?: 0.1, c["plain"]?.jsonPrimitive?.double ?: 0.1) }
         if (!PeopleNote.reads(text, book, say)) return listOf("not read")
         return PeopleNote.of("${c["raw"]}", text, book, today, say)!!.map { PeopleNote.settled(it, c["odds"]?.jsonObject?.mapValues { (_, v) -> v.jsonPrimitive.double }) }.map { f ->
             val card = PeopleCard(1, 1, if (f.state == PeopleNote.KEEP) PeopleCard.KEPT else f.state, f.person, f.name, f.notes, f.options, f.secret)

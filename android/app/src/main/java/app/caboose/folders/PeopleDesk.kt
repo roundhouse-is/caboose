@@ -113,15 +113,18 @@ object PeopleDesk {
         val book = book(work, f); val today = Instant.ofEpochMilli(m.createdAt).atZone(work.zone).toLocalDate()
         if (text.length > PeopleNote.LONGEST) Read(null) else {
             val decide = Decide.of(Prefs.get(ctx).value); val state = buildJsonObject { put("message", text) }
-            val got = decide.scores(buildJsonObject { put("other", Decide.noul(PeopleNote.OTHER)); put("worth", Decide.noul(PeopleNote.WORTH)); put("private", Decide.noul(PeopleNote.PRIVATE)); put("doubt", Decide.noul(PeopleNote.DOUBT)) }, state, JUDGE_MS, "interactive")
-            val say = (got as? Scored.Of)?.let { g -> PeopleNote.Say(g.p("other") ?: return@let null, g.p("worth") ?: return@let null, g.p("private") ?: return@let null, g.p("doubt") ?: return@let null) }
+            val got = decide.scores(buildJsonObject { put("other", Decide.noul(PeopleNote.OTHER)); put("worth", Decide.noul(PeopleNote.WORTH)); put("private", Decide.noul(PeopleNote.PRIVATE)); put("doubt", Decide.noul(PeopleNote.DOUBT)); put("plain", Decide.noul(PeopleNote.PLAIN)) }, state, JUDGE_MS, "interactive")
+            val say = (got as? Scored.Of)?.let { g -> PeopleNote.Say(g.p("other") ?: return@let null, g.p("worth") ?: return@let null, g.p("private") ?: return@let null, g.p("doubt") ?: return@let null, g.p("plain") ?: return@let null) }
             // Without a word of the decision model nobody knows whether somebody new is meant.
             if (!asked && !PeopleNote.reads(text, book, say)) Read(null, failed = got is Scored.Silent) else {
                 val raw = withTimeoutOrNull(READ_MS) { work.model().ask(PeopleNote.SYSTEM, PeopleNote.input(text, today)) }.orEmpty()
                 val found = PeopleNote.of(raw, text, book, today, say)
                 if (found == null) Read(null, failed = true) else Read(found.map { x ->
                     if (x.options.isEmpty() || x.state == PeopleNote.WHICH) x else PeopleNote.settled(x, (decide.scores(buildJsonObject { put(Decide.ONE, PeopleNote.whose(x, today, PeopleNote.names(x, book))) }, state, JUDGE_MS, "interactive") as? Scored.Of)?.odds())
-                }.let { l -> if (there()) l else emptyList() }.mapNotNull { x ->
+                }.let { l -> if (there()) l else emptyList() }.map {
+                    // From a chat on private notes nothing goes to an open page without a tap.
+                    if (it.state == PeopleNote.KEEP && PrivateNotes.of(ctx, m.conversationId) > 0) it.copy(state = PeopleNote.ASK) else it
+                }.mapNotNull { x ->
                     val card = PeopleCard(f.id, f.createdAt, x.state, x.person, x.name, x.notes, x.options, x.secret, message = m.id)
                     if (x.state == PeopleNote.KEEP) keep(work, card, x.person) else card
                 })
@@ -136,6 +139,13 @@ object PeopleDesk {
         suspend fun save(change: List<FolderEntry> = emptyList(), add: List<FolderEntry> = emptyList()) = people.save(f.id, change, add)?.also { added += it.added; was += it.entries } != null
         val id = if (person > 0) person else { if (!save(add = listOf(FolderEntry(kind = People.PERSON, value = card.name, quote = "")))) return null; added.single() }
         val p = book(work, f).person(id) ?: return null
+        if (card.secret) {
+            for (n in card.notes) added += people.keepPrivate(f.id, id, n.words)?.newNotes.orEmpty().map { -it }
+            if (added.none { it < 0 }) return null
+            // Its words are behind the lock now, so the card has them no more.
+            return card.copy(state = PeopleCard.KEPT, person = id, name = p.name, notes = emptyList(), options = emptyList(), added = added,
+                wrote = work.dao.entriesOnce(f.id).filter { it.id in added } + work.dao.privateOnce(f.id).filter { -it.id in added }.map(PeopleCard::stands))
+        }
         val (change, add) = PeopleNote.entries(card.notes, p, LocalDate.now(work.zone))
         if (change.isNotEmpty() && !save(change = change)) return null
         for (l in add) if (!save(add = l)) return null

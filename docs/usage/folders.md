@@ -267,6 +267,7 @@ The papers and the mail of a bill are on its own page. Those of a medical bill o
 | **Close to** them | Partner, children, parents, pets |
 | **Dates**, **Likes** | A date once or every year, and what they like or do not |
 | **Gift ideas** | Opens a chat for a gift, with what you wrote that they like |
+| **Private notes** | What only you should read, such as an illness. They open with your screen lock and shut 5 minutes after you leave. Only a chat that you start on that page can use them, and it is locked too |
 | **Reminders** | One notice at 18:00 on the evening before a birthday, with whose it is. Off with this switch |
 
 For a birthday you can write "14 June 1990", "14 June", "May 2021" or only an age such as "5". From an age Caboose counts on, and says "5 or 6" when it cannot be sure.
@@ -277,11 +278,11 @@ For a birthday you can write "14 June 1990", "14 June", "May 2021" or only an ag
 | **Add**, **Birthdays from your calendar** | Choose from the birthdays that your calendars have. Nothing comes in by itself |
 | Say it in any chat | "Ada likes tulips", "Sam's son is called Tobi", "remind me to ask Lea about the interview". A card shows what was noted, with **Undo** and **Open** |
 
-In a chat Caboose asks with one tap when two people have the name, when somebody is not in the folder yet, or when it is not sure. Something private, such as an illness, is noted only when you tap **Keep it**. The answer does not wait for the card, which comes a few seconds later. **Undo** leaves what you changed yourself since then, and the same message is not noted again. When the server does not answer, the message is read once more the next time you open Caboose. It needs a folder Your people to begin with.
+In a chat Caboose asks with one tap when two people have the name, when somebody is not in the folder yet, or when it is not sure. Something private, such as an illness, is never noted by itself: tap **Keep as a private note**, and it goes behind the lock. Your message stays in that chat, which is not locked. The answer does not wait for the card, which comes a few seconds later. **Undo** leaves what you changed yourself since then, and the same message is not noted again. When the server does not answer, the message is read once more the next time you open Caboose. It needs a folder Your people to begin with.
 
-Tap a line to change it or to **take it out**. The three dots on a person's page have **Change**, **Put away** and **Take out**. Someone who is put away is off the list and out of your chats, and the page stays. Each of these has **Undo** for a few seconds.
+Tap a line to change it or to **take it out**. The three dots on a person's page have **Change**, **Put away** and **Take out**. Someone who is put away is off the list and out of your chats, and the page stays without its private notes until you put them back. Each of these has **Undo** for a few seconds.
 
-What you write in Your people is kept on your phone. When you ask from that folder, name it in a chat, or the assistant looks into it, your server gets what is written there. People you put away are left out. Only a backup that you lock with a passphrase contains Your people. An older version of Caboose does not know this folder, see [Restore](backup-and-restore.md#restore).
+What you write in Your people is kept on your phone. When you ask from that folder, name it in a chat, or the assistant looks into it, your server gets what is written there. It gets private notes only in a chat that you start from them. Any other chat cannot read them, and tells you where they open when you ask what you noted about somebody. People you put away are left out. Only a backup that you lock with a passphrase contains Your people. An older version of Caboose does not know this folder, see [Restore](backup-and-restore.md#restore).
 
 The search on **Chats** finds a person by their name, or by the name of somebody close to them. It leaves out who is put away.
 

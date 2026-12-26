@@ -141,7 +141,7 @@ nonisolated enum HealthWords {
     // Slice 5: The lock
     static let lockSettingsTitle = "Lock"
     static let lockSwitch = "Ask for the screen lock"
-    static let lockUnder = "For Your health and private papers, which stay open for 5 minutes after you leave them. A chat answers from them without an unlock."
+    static let lockUnder = "For Your health, private papers and private notes about people, which stay open for 5 minutes after you leave them. A chat answers from Your health and private papers without an unlock."
     static let lockStateOn = "On"
     static let lockStateOff = "Off"
     static let lockStateNone = "No screen lock"
@@ -152,7 +152,7 @@ nonisolated enum HealthWords {
     static let openSettings = "Open settings"
     static let yourHealthLocked = "Your health, locked"
     static func lockedRow(_ name: String) -> String { "\(name), locked" }
-    static func lockedPageTitle(_ name: String) -> String { "\(name) is locked" }
+    static func lockedPageTitle(_ name: String) -> String { name == PrivateNotes.name ? "\(name) are locked" : "\(name) is locked" }
     static let lockedFolderBody = "Unlock it to see its medicines, letters and reports. A chat answers from it without the unlock."
     static let unlock = "Unlock"
     static let lockedFiles = "Some files are locked with Your health"

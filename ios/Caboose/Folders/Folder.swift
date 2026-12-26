@@ -60,6 +60,8 @@ import SwiftData
     var bellData = Data()
     @Attribute(.externalStorage) var mailData = Data()
     @Attribute(.externalStorage) var entryData = Data()
+    /// Its `privates`, apart from the entries.
+    var privateData = Data()
 
     init(name: String, at: Date) { self.name = name; created = at; checked = at }
     /// The name that is shown, sent to a model, matched and searched: the person's when there is one, else the app's.
@@ -435,6 +437,8 @@ extension Store {
         let asked = (try? context.fetch(FetchDescriptor<Chat>(predicate: #Predicate { $0.folder != nil }))) ?? []
         guard !asked.isEmpty else { return }
         let there = Set(everyFolder.map(\.id))
-        for c in asked where c.folder.map({ !there.contains($0) }) == true { c.folder = nil }
+        // Those from private notes never come to Chats.
+        for c in asked where c.person == 0 && c.folder.map({ !there.contains($0) }) == true { c.folder = nil }
+        sweepPrivate()
     }
 }

@@ -298,6 +298,13 @@ interface FolderDao {
     @Query("DELETE FROM folder_mails WHERE id IN (:ids)") suspend fun dropMails(ids: List<Long>)
     @Insert suspend fun insertEntries(l: List<FolderEntry>): List<Long>
     @Query("DELETE FROM folder_entries WHERE id IN (:ids)") suspend fun dropEntries(ids: List<Long>)
+    /** The private notes of Your people, see [PrivateNotes]. */
+    @Query("SELECT * FROM people_private WHERE folderId = :id") fun privateNotes(id: Long): Flow<List<PrivateNote>>
+    @Query("SELECT * FROM people_private WHERE folderId = :id") suspend fun privateOnce(id: Long): List<PrivateNote>
+    @Query("SELECT * FROM people_private") suspend fun allPrivate(): List<PrivateNote>
+    @Insert suspend fun insertPrivate(l: List<PrivateNote>): List<Long>
+    @Update suspend fun updatePrivate(l: List<PrivateNote>)
+    @Query("DELETE FROM people_private WHERE id IN (:ids)") suspend fun dropPrivate(ids: List<Long>)
     @Update suspend fun updateMails(l: List<FolderMail>)
     @Update suspend fun updateEntries(l: List<FolderEntry>)
     @Query("UPDATE folders SET state = :state WHERE id = :id") suspend fun setState(id: Long, state: String)

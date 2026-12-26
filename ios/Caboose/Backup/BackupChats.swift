@@ -56,14 +56,15 @@ enum ChatFolders {
     }
 
     /// In the place of what the iPhone had, since its chats went too. `chats` are the ids that the chats of the file have here. Returns `Found.lost`.
-    static func restore(_ doc: BackupDoc, held: [Row], chats: [String: UUID], _ store: Store, _ links: FolderLinks) -> Int {
+    static func restore(_ doc: BackupDoc, held: [Row], chats: [String: UUID], _ store: Store, _ links: FolderLinks, privates: [UUID: (folder: UUID, person: Int)] = [:]) -> Int {
         let there = store.everyFolder, found = of(doc, held: held, there: there), ids = Dictionary(chats.map { ($0.key.lowercased(), $0.value) }) { a, _ in a }
         var begun: [UUID: UUID] = [:], explained: [UUID: ExplainRef] = [:]
         for r in found.kept {
             guard let c = ids[r.chat.lowercased()], let f = there.first(where: { $0.code == r.folder && $0.created.milliseconds == r.createdAt }) else { continue }
             if r.explains == true { explained[c] = ExplainRef(folder: f.id, mail: r.paper ?? 0, guess: r.guess) } else { begun[c] = f.id }
         }
-        links.replace(begun: begun, explained: explained)
+        for (c, p) in privates { begun[c] = p.folder }
+        links.replace(begun: begun, explained: explained, privates: privates.mapValues(\.person))
         return found.lost
     }
 }

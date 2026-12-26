@@ -27,9 +27,24 @@ class PeopleWork(private val work: FolderWork) {
         val was = held.filter { h -> h.id in drop || change.any { it.id == h.id } }
         dao.updateEntries(change.filter { c -> held.any { it.id == c.id } }.map(::mine))
         if (drop.isNotEmpty()) dao.dropEntries(drop.toList())
+        // What is private about somebody goes with them.
+        val notes = if (drop.isEmpty()) emptyList() else dao.privateOnce(id).filter { it.about in drop }; if (notes.isNotEmpty()) dao.dropPrivate(notes.map { it.id })
         val first = add.firstOrNull()?.let { dao.insertEntries(listOf(mine(it).copy(id = 0))).single() }
         val rest = if (add.size < 2) emptyList() else dao.insertEntries(add.drop(1).map { mine(it).copy(id = 0, about = if (it.about == FIRST) first!! else it.about) })
-        FolderWork.Was(was, listOfNotNull(first) + rest)
+        FolderWork.Was(was, listOfNotNull(first) + rest, notes)
+    }
+
+    /** Writes [words] as a private note about [person], or over [old]. What [undo] needs, or null when the folder is not open or the person is not there. */
+    suspend fun keepPrivate(id: Long, person: Long, words: String, old: PrivateNote? = null): FolderWork.Was? = FolderWork.writing.withLock {
+        val said = words.trim(); val now = work.clock()
+        if (said.isEmpty() || dao.one(id)?.let { it.isPeople && it.state == Folder.KEPT } != true || dao.entriesOnce(id).none { it.id == person && it.kind == People.PERSON && it.about == 0L }) return null
+        if (old == null) return FolderWork.Was(emptyList(), emptyList(), newNotes = dao.insertPrivate(listOf(PrivateNote(folderId = id, about = person, words = said, at = now))))
+        val held = dao.privateOnce(id).firstOrNull { it.id == old.id } ?: return null
+        dao.updatePrivate(listOf(held.copy(words = said, changed = now))); FolderWork.Was(emptyList(), emptyList(), listOf(held))
+    }
+    suspend fun dropPrivate(id: Long, note: Long): FolderWork.Was? = FolderWork.writing.withLock {
+        val held = dao.privateOnce(id).firstOrNull { it.id == note } ?: return null
+        dao.dropPrivate(listOf(note)); FolderWork.Was(emptyList(), emptyList(), listOf(held))
     }
 
     /** Writes several people at once, each group as the one of [save]. One [undo] takes them all back. */
@@ -46,12 +61,16 @@ class PeopleWork(private val work: FolderWork) {
         // What was written since about somebody who goes now would stay in the store where no page shows it.
         var out = was.added.toSet(); while (true) { val more = out + all.filter { it.about in out }.map { it.id }; if (more == out) break; out = more }
         dao.updateEntries(there); if (away.isNotEmpty()) dao.insertEntries(away); if (out.isNotEmpty()) dao.dropEntries(out.toList())
+        val notes = dao.privateOnce(id); val (stand, went) = was.notes.partition { n -> notes.any { it.id == n.id } }
+        if (stand.isNotEmpty()) dao.updatePrivate(stand); if (went.isNotEmpty()) dao.insertPrivate(went)
+        (was.newNotes + notes.filter { it.about in out }.map { it.id }).let { if (it.isNotEmpty()) dao.dropPrivate(it) }
     }
 
     /** Undo on [card], see [PeopleCard.back]. */
     suspend fun back(card: PeopleCard): PeopleCard.Back? = FolderWork.writing.withLock {
         if (dao.one(card.folder)?.createdAt != card.createdAt) return@withLock null
-        card.back(dao.entriesOnce(card.folder)).also { b -> dao.updateEntries(b.put); if (b.drop.isNotEmpty()) dao.dropEntries(b.drop.toList()) }
+        card.back(dao.entriesOnce(card.folder) + dao.privateOnce(card.folder).map(PeopleCard::stands)).also { b -> dao.updateEntries(b.put)
+            val (entries, notes) = b.drop.partition { it > 0 }; if (entries.isNotEmpty()) dao.dropEntries(entries); if (notes.isNotEmpty()) dao.dropPrivate(notes.map { -it }) }
     }
 
     /** Ticks [entry] off, or opens it again. */

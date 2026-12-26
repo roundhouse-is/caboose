@@ -84,7 +84,11 @@ object FolderTool {
     /** What the message of a card holds. With the time, since a chat can come back from a backup to a phone where the number is another folder. [noted] are the entries that it can take back. */
     fun card(f: Folder, noted: List<Long> = emptyList(), person: Long = 0) = "${f.id} ${f.createdAt}" + if (person > 0) " p$person" else if (noted.isEmpty()) "" else " " + noted.joinToString(",")
     /** The person of Your people that a chat was begun about, see [card]. 0 for none. */
-    fun person(card: String): Long = card.split(' ').getOrNull(2)?.takeIf { it.startsWith("p") }?.drop(1)?.toLongOrNull() ?: 0
+    fun person(card: String): Long = card.split(' ').getOrNull(2)?.takeIf { it.startsWith("p") || it.startsWith("s") }?.drop(1)?.toLongOrNull() ?: 0
+    /** [card] of a chat begun from the private notes about [person], see [PrivateNotes]. */
+    fun secretCard(f: Folder, person: Long) = "${f.id} ${f.createdAt} s$person"
+    /** The person whose private notes a chat was begun from, 0 for any other chat. */
+    fun secret(card: String): Long = card.split(' ').getOrNull(2)?.takeIf { it.startsWith("s") }?.drop(1)?.toLongOrNull() ?: 0
     fun receiptText(r: FolderReceipt): String = RECEIPT_PREFIX + json.encodeToString(r)
     fun receipt(card: String): FolderReceipt? = if (!card.startsWith(RECEIPT_PREFIX)) null else runCatching { json.decodeFromString<FolderReceipt>(card.removePrefix(RECEIPT_PREFIX)) }.getOrNull()
 
@@ -190,12 +194,13 @@ object FolderTool {
         if (env.chat.isEmpty() || shown(env, w.folder)) env.show(AgentEvent.Offer(card(w.folder), late = true))
         val room = (if (env.chars > 0) env.chars else Budget.forCtx(env.window).toolResultChars)
         val head = FolderAsk.about(w, news, FolderWords.checked(w.folder.checkedAt)) + "\n"
-        val foot = if (w.folder.isPeople) StepText.forModel("Answer from this alone, in one or two sentences. The user wrote all of it down. If the answer is not in here, say that. The folder is ${at(env)} and opens with a tap.")
+        val private = if (w.folder.isPeople) PrivateNotes.forChat(env.ctx, env.chat) else emptyList()
+        val foot = if (w.folder.isPeople) StepText.forModel("Answer from this alone, in one or two sentences. The user wrote all of it down. If the answer is not in here, say that. ${if (private.isEmpty()) PrivateNotes.ELSEWHERE + " " else ""}The folder is ${at(env)} and opens with a tap.")
             else StepText.forModel((if (isHealth(w.folder)) HealthWords.FROM_HERE else "Answer from this alone, in one or two sentences.") + " Name where it comes from: the sender and the day of the mail, or that the user said it. Say so when an entry is not confirmed, not checked or undecided. If the answer is not in here, say that" +
             (if (search.isEmpty()) ", or call this again with words to search for in its mails" else "") + ". The folder is ${at(env)} and opens with a tap.")
         val left = room - head.length - foot.length
         val found = if (search.isEmpty() || w.folder.isPeople) "" else FolderAsk.found(w, search.split(',', ';', ' '), left / 2)
-        val page = FolderAsk.page(w, left - found.length - 1, search)
+        val page = FolderAsk.page(w, left - found.length - 1, search, private)
         MailTaint.note(page + found)
         return head + page + (if (found.isEmpty()) (if (search.isEmpty() || w.folder.isPeople) "" else "\nNo mail in the folder has these words.") else "\n" + found) + foot
     }
@@ -555,6 +560,8 @@ object FolderTool {
         } else {
             val docs = AppDb.get(ctx).documents()
             val allDocs = docs.allOnce().let { l -> HealthChats.shut(ctx, l.map { it.conversationId }.distinct()).let { locked -> l.filter { it.conversationId !in locked } } }
+                // One from a chat on private notes is for that chat alone.
+                .filter { it.conversationId == env.chat || PrivateNotes.of(ctx, it.conversationId) == 0L }
             val doc = allDocs.firstOrNull { it.name.nfc().equals(paperArg.trim().nfc(), true) } ?: allDocs.firstOrNull { query.nfc() in it.name.nfc().lowercase() }
                 ?: return "No file or Library document named \"$paperArg\" was found."
             val ver = docs.newest(doc.id) ?: return "The document \"${doc.name}\" has no text."

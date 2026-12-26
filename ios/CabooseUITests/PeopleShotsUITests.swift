@@ -4,7 +4,7 @@ import XCTest
 /// people are invented, see `Debug.seedPeople`. The same as `PeopleUiTest` of the Android app.
 final class PeopleShotsUITests: BillsWalk {
     override var album: String { "people-shots" }
-    private func start(_ mode: String, _ text: String) { open("", text, ["CABOOSE_SEED_PEOPLE": mode]) }
+    private func start(_ mode: String, _ text: String, _ more: [String: String] = [:]) { open("", text, more.merging(["CABOOSE_SEED_PEOPLE": mode]) { $1 }) }
     private func press(_ name: String) { let b = name.hasPrefix("Done: ") ? app.switches[name].firstMatch : app.buttons[name].firstMatch; if !b.waitForExistence(timeout: patience) || !b.isHittable { bring(b) }; b.tap() }
     private func type(_ field: String, _ text: String) {
         let f = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@ AND (elementType == %d OR elementType == %d)", field, XCUIElement.ElementType.textField.rawValue, XCUIElement.ElementType.textView.rawValue)).firstMatch
@@ -88,17 +88,17 @@ final class PeopleShotsUITests: BillsWalk {
         guard r.body.contains("Answer with JSON only: {") else { return .words("All right.") }
         let read = ["Ada likes tulips": note("Ada", "like", "Tulips"), "Sam's son is called Tobi": note("Sam", "close", "son", name: "Tobi"),
                     "Remind me to ask Lea about the interview": note("Lea", "next", "Ask about the interview", asked: true), "Anna likes liquorice": note("Anna", "like", "Liquorice"),
-                    "My friend Nora likes black tea": note("Nora", "like", "Black tea"), "Nora collects old maps": note("Nora", "like", "Old maps"), "Note that Lea is allergic to nuts": note("Lea", "like", "Allergic to nuts", secret: true, asked: true)]
+                    "My friend Nora likes black tea": note("Nora", "like", "Black tea"), "Nora collects old maps": note("Nora", "like", "Old maps"), "Lea has a chemo in January": note("Lea", "next", "Has a chemo in January", secret: true)]
         return .words(read.first { r.body.contains($0.key) }?.value ?? #"{"notes":[]}"#)
     }
     /// What a chat tells about somebody goes to their page: the card with Undo and Open, and each question it asks first.
     private func chat(_ size: String) {
-        tag = size; server.models(Self.models)
-        server.on("/v1/systemone") { _ in .json(200, #"{"answers":{"other":{"noul":0.1},"worth":{"noul":0.9},"private":{"noul":0.1},"doubt":{"noul":0.1}}}"#) }
+        tag = size; server.models(Self.models); app.launchEnvironment["CABOOSE_LOCK_AWAY"] = "6"
+        server.on("/v1/systemone") { _ in .json(200, #"{"answers":{"other":{"noul":0.1},"worth":{"noul":0.9},"private":{"noul":0.1},"doubt":{"noul":0.1},"plain":{"noul":0.1}}}"#) }
         server.on("/v1/chat/completions") { Self.reply($0) }
         // The first message is read only when its answer is on the screen.
         server.hold("/v1/systemone")
-        open("", "What are we working on?", served: true, ["CABOOSE_SEED_PEOPLE": "chat"])
+        open("", "What are we working on?", served: true, ["CABOOSE_SEED_PEOPLE": "chat", "CABOOSE_LOCK": "on"])
         say("Ada likes tulips"); seen("All right."); XCTAssert(server.chats.contains { $0.body.contains("Ada Berg: in the user's folder") }); server.release("/v1/systemone"); seen("Noted about Ada Berg"); shot("chat-1-noted")
         press("Undo, take this back from Ada Berg"); seen("Taken out again"); shot("chat-2-undone")
         again("Sam's son is called Tobi"); seen("Noted about Sam Okafor"); XCTAssert(server.chats.contains { $0.body.contains("took back what was noted about Ada Berg") || $0.body.contains("taken back what was noted about Ada Berg") })
@@ -107,8 +107,37 @@ final class PeopleShotsUITests: BillsWalk {
         again("My friend Nora likes black tea"); seen("Nora is not in Your people"); shot("chat-5-new"); press("Add Nora"); seen("Noted about Nora")
         // Undo leaves what came to the page since.
         again("Nora collects old maps"); seen("Old maps"); let undo = app.buttons.matching(NSPredicate(format: "label == %@", "Undo, take this back from Nora")).element(boundBy: 0); bring(undo); undo.tap(); seen("Nora stays in Your people"); shot("chat-8-stays")
-        again("Note that Lea is allergic to nuts"); seen("Note this about Lea Brandt?"); shot("chat-6-private"); press("Keep it"); XCTAssert(app.buttons["Keep it"].waitForNonExistence(timeout: patience))
-        let open = app.buttons.matching(NSPredicate(format: "label == %@", "Open the page of Lea Brandt")); let last = open.element(boundBy: open.count - 1); bring(last); last.tap(); seen("Likes"); seen("Allergic to nuts"); shot("chat-7-page")
+        // What is private is offered as a private note, and nothing is kept before the tap.
+        again("Lea has a chemo in January"); seen("Keep this as a private note about Lea Brandt?"); seen("It is kept behind your screen lock."); shot("chat-6-private")
+        press("Keep as a private note"); seen("Kept as a private note about Lea Brandt"); shot("chat-7-kept")
+        let open = app.buttons.matching(NSPredicate(format: "label == %@", "Open the page of Lea Brandt")); let last = open.element(boundBy: open.count - 1); bring(last); last.tap()
+        seen("Private, Lea"); seen("You wrote this today"); seen("Locks again when you have been away"); shot("private-1-open")
+        // A chat begun here reads them.
+        with("Message").tap(); say("What could I cook for her?"); XCTAssert(app.buttons["Stop"].waitForNonExistence(timeout: patience)); shot("private-2-chat")
+        XCTAssert(server.chats.contains { $0.body.contains("Private notes of the user about Lea Brandt") && $0.body.contains("What could I cook for her?") })
+        // Away for longer than the lock waits: nothing of the chat or of the page behind it is on the screen, or in what a screen reader reads.
+        XCUIDevice.shared.press(.home); XCTAssert(app.wait(for: .runningBackground, timeout: patience) || app.state == .runningBackgroundSuspended); app.activate()
+        seen("are locked"); hidden(["cook for her", "chemo", "You wrote this"]); shot("private-12-chat-locked")
+    }
+    func testPrivateNormal() { secret("normal") }
+    func testPrivateLargest() { secret("large") }
+    private func hidden(_ words: [String]) { for w in words { XCTAssert(any(w).waitForNonExistence(timeout: patience), "\(w) is on the locked page") } }
+    /// Private notes by hand, behind the lock, and on a phone without one.
+    private func secret(_ size: String) {
+        tag = size; start("private", "Coming up", ["CABOOSE_LOCK": "on"]); tap("Turns 39", then: "Born "); bring(with("Private notes")); seen("Behind your screen lock"); XCTAssert(!any("scan").exists); shot("private-3-row")
+        with("Private notes").tap(); seen("Private, Sam"); seen("Waiting for the result of a scan"); seen("They live apart since October"); shot("private-4-list")
+        tap("They live apart since October", then: "Take it out"); shot("private-5-line"); press("Change it"); ready("Note"); type("Note", ", and he told only me"); shot("private-6-form"); press("Keep"); seen("he told only me")
+        tap("he told only me", then: "Take it out"); press("Take it out"); gone("he told only me"); press("Undo"); seen("he told only me")
+        press("Write a note"); seen("A private note about Sam"); ready("Note"); shot("private-7-new"); press("Cancel"); back()
+        press("More for Sam Okafor"); tap("Put away", then: "Put away Sam Okafor"); bring(any("Private notes are hidden while Sam Okafor is put away")); XCTAssert(!with("Private notes").exists); shot("private-8-away")
+        start("private", "Coming up", ["CABOOSE_LOCK": "on"]); tap("Bruno Keller", then: "From the choir"); bring(with("Private notes")); with("Private notes").tap(); seen("Write down what only you should read"); shot("private-9-empty")
+        // The lock is not opened: no word of them is on the page or in what a screen reader reads.
+        start("private", "Coming up", ["CABOOSE_LOCK": "on", "CABOOSE_LOCK_PROMPT": "no"]); type("Find someone by name, or by what you wrote", "scan"); seen("Nobody fits")
+        start("private", "Coming up", ["CABOOSE_LOCK": "on", "CABOOSE_LOCK_PROMPT": "no"]); tap("Turns 39", then: "Born "); bring(with("Private notes")); with("Private notes").tap()
+        seen("Private notes are locked"); seen("Unlock"); hidden(["scan", "live apart", "You wrote this"]); shot("private-10-locked")
+        for (mode, line) in [("none", "This phone has no screen lock"), ("off", "Ask for the screen lock is off")] {
+            start("private", "Coming up", ["CABOOSE_LOCK": mode]); tap("Turns 39", then: "Born "); bring(with("Private notes")); seen("Not locked now"); with("Private notes").tap(); seen("They live apart since October"); bring(any(line)); shot("private-11-\(mode)")
+        }
     }
     /// The next message of the chat, when the answer before is whole.
     private func again(_ text: String) {

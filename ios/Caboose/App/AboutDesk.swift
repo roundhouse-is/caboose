@@ -60,6 +60,7 @@ struct AboutDesk {
     /// A fact that the model of `id` wants to keep. `message` is what the person wrote last.
     func learn(_ fact: String, topic: String, chat id: UUID, message: String) async -> Kept {
         if off { return Kept(told: AboutMe.off, text: nil) }
+        if chat(id)?.person ?? 0 != 0 { return Kept(told: AboutMe.secret, text: nil) }
         func same() -> Memory? { all.first { !$0.never && AboutMe.flat($0.text) == AboutMe.flat(fact) } }
         if let m = same() { return Kept(told: AboutMe.already + m.text, text: nil) }
         let every = all.map(\.thing).filter(\.never), turned = Array((every.filter { $0.chat == id } + every.filter { $0.chat != id }).prefix(Self.compared)), forgot = chat(id)?.forgot == true

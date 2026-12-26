@@ -204,8 +204,8 @@ enum FolderAsk {
     }
     private static let cut = "\n[Older entries are left out]"
     /// What the folder holds, in at most `room` characters. The newest and what holds now come first, so a small window loses the oldest.
-    static func page(_ w: FolderWhole, room: Int, /** Whom to look for, in Your people. */ search: String = "") -> String {
-        if w.folder.isPeople { return people(w, room: room, asked: search) }
+    static func page(_ w: FolderWhole, room: Int, /** Whom to look for, in Your people. */ search: String = "", /** What the chat reads of `PrivateNotes`. */ privates: [String] = []) -> String {
+        if w.folder.isPeople { return people(w, room: room, asked: search, privates: privates) }
         let s = w.state, top = Self.top(w) + HealthFacts.lines(w, room: room * 2 / 3), termLines = termPageLines(w)
         let unbooked = TripTickets.missing(terms(w), s).map { "Not booked yet: \(TripTickets.line($0))" } + plannedLines(w)
         let list = s.numbers + s.asks + s.timeline.filter { $0.replaced == nil || !$0.sure }

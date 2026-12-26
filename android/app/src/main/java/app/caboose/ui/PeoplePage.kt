@@ -28,6 +28,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.caboose.data.AppLock
 import app.caboose.folders.*
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -38,9 +40,13 @@ import java.time.LocalTime
 import java.util.Locale
 
 /** Where the person is inside Your people, and the sheet that is open there. It outlives a turn of the phone. */
-internal class PeopleNav(path: MutableState<String>, private val open: MutableState<String>, private val words: MutableState<String>) : PageNav(path) {
+internal class PeopleNav(path: MutableState<String>, private val open: MutableState<String>, private val words: MutableState<String>, private val note: MutableState<String>) : PageNav(path) {
     /** The person whose page shows, 0 on the list. */
     val person get() = path.split('/').lastOrNull { it.startsWith("person:") }?.substringAfter(':')?.toLongOrNull() ?: 0L
+    /** The person whose private notes show, 0 for none. */
+    val private get() = if (at.startsWith("private:")) person else 0L
+    /** What is typed as a private note. It is still there after the lock shut over it. */
+    var typed by note
     /** What the sheet is for, as "next:12". Blank for none. */
     var sheet by open
     var find by words
@@ -50,19 +56,19 @@ internal class PeopleNav(path: MutableState<String>, private val open: MutableSt
 
 @Composable
 internal fun rememberPeopleNav(id: Long): PeopleNav {
-    val path = rememberSaveable(id) { mutableStateOf("") }; val open = rememberSaveable(id) { mutableStateOf("") }; val words = rememberSaveable(id) { mutableStateOf("") }
-    return remember(id) { PeopleNav(path, open, words) }
+    val path = rememberSaveable(id) { mutableStateOf("") }; val open = rememberSaveable(id) { mutableStateOf("") }; val words = rememberSaveable(id) { mutableStateOf("") }; val note = rememberSaveable(id) { mutableStateOf("") }
+    return remember(id) { PeopleNav(path, open, words, note) }
 }
 
-/** The entry whose page a row of Your turn ("person:12") or a notice ("e12") opens. */
-internal fun personAt(at: String): Long? = (if (at.startsWith("person:")) at.removePrefix("person:") else if (at.startsWith("e")) at.drop(1) else "").toLongOrNull()
+/** The entry whose page a row of Your turn ("person:12"), a card ("private:12") or a notice ("e12") opens. */
+internal fun personAt(at: String): Long? = (if (at.startsWith("person:") || at.startsWith("private:")) at.substringAfter(':') else if (at.startsWith("e")) at.drop(1) else "").toLongOrNull()
 
 /** Your people as its page draws it. */
 internal class PeopleView(val f: Folder, val book: People.Book, val nav: PeopleNav, private val ctx: Context, private val scope: CoroutineScope, private val snack: SnackbarHostState) {
     val closed get() = f.state != Folder.KEPT
     val person get() = nav.person.takeIf { it != 0L }?.let(book::person)
     /** The words in the bar. */
-    val title get() = when { nav.at == "away" -> "Put away"; nav.at.startsWith("done:") -> "Done"; else -> person?.name ?: f.shown }
+    val title get() = when { nav.at == "away" -> "Put away"; nav.at.startsWith("done:") -> "Done"; nav.private > 0 && person != null -> "Private, ${person?.let(book::short)}"; else -> person?.name ?: f.shown }
 
     /** Keeps what [word] writes, and says [said] with Undo. */
     fun keep(said: String, then: (FolderWork.Was) -> Unit = {}, word: suspend (PeopleWork) -> FolderWork.Was?) { scope.launch {
@@ -113,6 +119,7 @@ internal fun PeopleBody(parts: List<RecipeParts.Part>, v: PeopleView) {
             Panel { book.away.forEachIndexed { i, x -> if (i > 0) Rule(); GoRow(x.name, x.role) { nav.go("person:${x.id}") } } } }
         p != null && nav.at.startsWith("done:") -> { LaunchedEffect(p.done.isEmpty()) { if (p.done.isEmpty()) nav.back() }
             Panel { p.done.forEachIndexed { i, e -> if (i > 0) Rule(); TickRow(v, People.Row(e.id, e.words, FolderCheck.date(e.value)?.let { "Ticked off ${FolderBill.day(it, app.caboose.agent.TripBuild.today())}" }.orEmpty()), true) } } }
+        p != null && nav.private > 0 -> PrivatePage(p, v)
         p != null -> PersonPage(book.page(p), v)
         !finds(v) -> parts.forEach { part -> when (part) {
             RecipeParts.Empty -> FirstVisit(v)
@@ -179,7 +186,43 @@ private fun PersonPage(page: People.Page, v: PeopleView) {
             SheetRow(FolderAdd.LIKE.label, FolderAdd.LIKE.note) { nav.sheet = "like:${p.id}" }
         }
     }
+    // It is there for everybody, so that it does not tell of whom something is written.
+    if (p.away) Text("Private notes are hidden while ${p.name} is put away.", style = T.small, color = C.text2)
+    else Panel { GoRow(PrivateNotes.NAME, if (AppLock.revision.let { AppLock.applies(LocalContext.current) }) "Behind your screen lock" else "Not locked now") { nav.go("private:${p.id}") } }
     if (!v.closed && !p.away && (p.birthday != null || p.likes.isNotEmpty())) Panel { GoRow("Gift ideas", if (p.likes.isEmpty()) "In a new chat" else "In a new chat, with what you wrote that they like") { app.caboose.shop.GiftDesk.startIdea.value = app.caboose.shop.GiftDays.target(p, v.book) } }
+}
+
+/** The private notes about [p]. [FolderPage] draws it only while the lock is open. */
+@Composable
+private fun PrivatePage(p: People.Person, v: PeopleView) {
+    val ctx = LocalContext.current; val nav = v.nav; val locked = AppLock.revision.let { AppLock.applies(ctx) }
+    LaunchedEffect(p.away) { if (p.away) nav.back() }
+    val all = remember(v.f.id) { FolderDesk.dao(ctx).privateNotes(v.f.id) }.collectAsStateWithLifecycle(null).value ?: return
+    val notes = PrivateNotes.about(p, all)
+    if (notes.isEmpty()) Text(PrivateNotes.EMPTY, style = T.body, color = C.text2)
+    else Panel { notes.forEachIndexed { i, n -> if (i > 0) Rule(); GoRow(n.words, v.book.wrote(n), "see it") { nav.sheet = "secret:${n.id}" } } }
+    if (!v.closed) PrimaryButton("Write a note", Modifier.fillMaxWidth()) { nav.typed = ""; nav.sheet = "secretnew:${p.id}" }
+    if (locked) Text(PrivateNotes.FOOT, style = T.small, color = C.text2)
+    else if (AppLock.hasScreenLock(ctx)) Text(PrivateNotes.OFF, style = T.small, color = C.text2)
+    else Panel { Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) { Text(PrivateNotes.OPEN, style = T.body, color = C.text)
+        OutlineButton(HealthWords.OPEN_SETTINGS, Modifier.fillMaxWidth()) { runCatching { ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_SECURITY_SETTINGS)) } } } }
+    val what = nav.sheet.substringBefore(':'); val held = notes.firstOrNull { "${it.id}" == nav.sheet.substringAfter(':') }
+    fun close() { nav.sheet = "" }
+    when (what) {
+        "secretnew" -> PrivateForm("A private note about ${v.book.short(p)}", v, ::close) { w -> close(); v.keep("Kept") { it.keepPrivate(v.f.id, p.id, w) } }
+        "secretchange" -> held?.let { n -> PrivateForm("Change it", v, ::close) { w -> close(); v.keep("Changed") { it.keepPrivate(v.f.id, p.id, w, n) } } }
+        "secret" -> held?.let { n -> PickSheet("Private note", ::close, caps = false) {
+            Text(n.words, style = T.body, color = C.text); Text(days(v.book.wrote(n)), style = T.small, color = C.text2)
+            if (!v.closed) { Spacer(Modifier.height(6.dp)); ButtonPair { OutlineButton("Take it out") { close(); v.keep("Taken out") { it.dropPrivate(v.f.id, n.id) } }; PrimaryButton("Change it") { nav.typed = n.words; nav.sheet = "secretchange:${n.id}" } } }
+        } }
+    }
+}
+
+/** One field for as many words as the person wants. */
+@Composable
+private fun PrivateForm(title: String, v: PeopleView, onClose: () -> Unit, onKeep: (String) -> Unit) = FormSheet(title, v.nav.typed.isNotBlank(), onClose, { onKeep(v.nav.typed) }) {
+    val focus = remember { FocusRequester() }; LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+    Stencil("Note"); Field(v.nav.typed, "What only you should read", Modifier.focusRequester(focus), singleLine = false, label = "Note") { v.nav.typed = it }
 }
 
 /** Something to tick off. The box ticks it, the words open it. */

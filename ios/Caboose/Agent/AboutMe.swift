@@ -174,6 +174,7 @@ nonisolated enum AboutMe {
 
     static let refused = "Not kept: the user turned this down before. Do not save it again unless they ask to remember it."
     static let forgot = "Not kept: the user deleted something from About me in this chat. Save something from it only when they ask to remember it."
+    static let secret = "Not kept: this chat is about private notes, and About me goes with every chat."
     static let off = "Not kept: About me is turned off. The user can turn it on in About me."
     static let already = "Already in About me: ", kept = "Kept in About me on this phone: "
 

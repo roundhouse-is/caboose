@@ -102,10 +102,13 @@ object Backup {
             // A file may stay behind. Then the word on it goes with what is left of its paper.
             app.caboose.folders.PrivatePapers.settle(ctx)
             val lib = app.caboose.skills.SkillRuntime.repo(ctx).snapshot()
-            val chats = db.allConversations()
-            val (messages, files) = carried(chats, db.allMessages(), db.filesOnce())
-            val (documents, texts) = AppDb.get(ctx).documents().let { DocKeep.belonging(chats, it.allOnce(), it.allVersions()) }
-            val named = files + texts.flatMap { DocPictures.used(it.text) }
+            val everything = db.allMessages(); val (secret, chats) = db.allConversations().partition { app.caboose.folders.PrivateNotes.of(it) > 0 }
+            val (messages, files) = carried(chats, everything, db.filesOnce())
+            val papersOf = AppDb.get(ctx).documents(); val drafts = papersOf.allOnce(); val versions = papersOf.allVersions()
+            val (documents, texts) = DocKeep.belonging(chats, drafts, versions)
+            // Without a passphrase the file has nothing of the private notes, and does not say that there are any.
+            val private = if (pass.isNullOrEmpty()) null else app.caboose.folders.PrivateNotes.copy(ctx, secret, everything, drafts, versions)
+            val named = files + private?.messages.orEmpty().let { ChatFiles.used(it, emptyList(), emptyList()) } + (texts + private?.versions.orEmpty()).flatMap { DocPictures.used(it.text) }
             val doc = BackupDoc(
                 createdAt = System.currentTimeMillis(),
                 conversations = chats, messages = messages, memories = app.caboose.agent.Insights.carried(db.memoriesOnce(), locked = !pass.isNullOrEmpty()),
@@ -118,7 +121,7 @@ object Backup {
                 theme = s.theme, instructions = s.instructions, language = s.language, toolOn = s.toolOn, toolPerm = s.toolPerm,
                 files = if (s.backupMedia) db.filesOnce() else emptyList(),
                 skillsIncluded = true, skills = lib.first, skillVersions = lib.second, skillFiles = lib.third,
-                memSkip = app.caboose.mem.MemSyncStore.get(ctx).value.skip,
+                memSkip = app.caboose.mem.MemSyncStore.get(ctx).value.skip - secret.map { it.id }.toSet(),
                 runs = AppDb.get(ctx).runs().allOnce(), reminders = AppDb.get(ctx).reminders().allOnce(),
                 runTools = db.automationsOnce().mapNotNull { a -> RunTools.get(ctx).of(a.id, a.prompt)?.let { a.id to it } }.toMap(), runToolsForHelpers = true,
                 documents = documents, documentVersions = texts,
@@ -132,6 +135,7 @@ object Backup {
                 notSuggested = if (pass.isNullOrEmpty()) null else AppDb.get(ctx).notSuggested().once(),
                 chatFolders = app.caboose.folders.ChatFolder.carried(ctx, chats, locked = !pass.isNullOrEmpty()),
                 privatePapers = app.caboose.folders.PrivatePapers.all(ctx),
+                privateNotes = private,
             )
             // The papers that the person put into folders exist nowhere else.
             val papers = doc.folders?.takeIf { s.backupMedia }?.let { app.caboose.folders.FolderFiles.saved(ctx, it.files) }.orEmpty().map { (n, f) -> BackupCodec.Media(n, f.length()) { f.inputStream() } }
@@ -168,12 +172,13 @@ object Backup {
         app.caboose.mem.MemSyncStore.get(ctx).update { it.copy(skip = it.skip + d.memSkip) }
         // Before the chats too, so that none of them stands in a list without its lock.
         val lost = app.caboose.folders.ChatFolder.restore(ctx, d)
+        val secret = d.folders?.let { f -> d.privateNotes?.of(f) }; secret?.mark(ctx, d.folders)
         dao.clearMessages(); dao.clearConversations(); dao.clearFiles()
-        d.homed().forEach { dao.upsert(it) }
+        (d.homed() + secret?.chats.orEmpty()).forEach { dao.upsert(it) }
         val dir = mediaDir(ctx).apply { mkdirs() }; val came = opened.media.toSet()
         // A backup of an earlier version may hold more than is kept now.
-        dao.insertAll(d.messages.map { SavedSteps.tidy(here(it, dir.path, came)) })
-        val papers = AppDb.get(ctx).documents(); val (documents, texts) = DocKeep.belonging(d.conversations, d.documents, d.documentVersions)
+        dao.insertAll((d.messages + secret?.messages.orEmpty()).map { SavedSteps.tidy(here(it, dir.path, came)) })
+        val papers = AppDb.get(ctx).documents(); val (documents, texts) = DocKeep.belonging(d.conversations + secret?.chats.orEmpty(), d.documents + secret?.documents.orEmpty(), d.documentVersions + secret?.versions.orEmpty())
         // Those of the chats that are replaced go also when the file is from before there were documents.
         papers.clear(); documents.forEach { papers.insert(it) }; texts.forEach { papers.insert(it) }
         if (documents.isEmpty()) app.caboose.documents.Reports.adopt(AppDb.get(ctx))
@@ -185,6 +190,7 @@ object Backup {
         d.memories.forEach { dao.insert(it) }
         d.bills?.let { l -> AppDb.get(ctx).bills().let { b -> b.clear(); l.forEach { b.insert(it) } } }
         d.folders?.let { app.caboose.folders.FolderDesk.replace(ctx, it) } ?: app.caboose.folders.FolderDesk.repack(ctx, before)
+        secret?.let { AppDb.get(ctx).folders().insertPrivate(it.notes) }
         d.shop?.let { app.caboose.shop.ShopDesk.replace(ctx, it); runCatching { app.caboose.shop.GiftDesk.settle(ctx) } }
         d.parcels?.let { app.caboose.parcel.ParcelDesk.replace(ctx, it) }
         d.notSuggested?.let { AppDb.get(ctx).notSuggested().replace(it) }

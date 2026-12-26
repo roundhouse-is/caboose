@@ -150,7 +150,11 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
     }
     val lockRevision = AppLock.revision
     val isHealth = read?.kind == Folder.HEALTH
-    val lockActive = isHealth && AppLock.applies(ctx)
+    val peopleNav = rememberPeopleNav(id)
+    /** The person whose private notes show, 0 for none. That page stands under the lock as a health folder does. */
+    val private = if (read?.isPeople == true) peopleNav.private else 0L
+    val locks = isHealth || private > 0
+    val lockActive = locks && AppLock.applies(ctx)
     val lockShut = lockActive && AppLock.shut(ctx)
     AppLockUi.ProtectRecents(lockActive)
     // One lock for the whole app: this screen shows as a locked screen, and leaving starts the five minutes.
@@ -162,7 +166,7 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
             AppLock.enterScreen(ctx)
             val need = AppLock.shut(ctx)
             if (need && !lockGate) { lockGate = true; lockAsk++ }
-            if (!need) { lockGate = false; FolderDesk.look(ctx, id) }
+            if (!need) { lockGate = false; if (isHealth) FolderDesk.look(ctx, id) }
         }
         onPauseOrDispose { if (counted) AppLock.leaveScreen(ctx) }
     }
@@ -170,7 +174,7 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
     LaunchedEffect(lockAsk, id, lockShut) {
         if (lockShut && lockAsk > 0 && AppLock.hasScreenLock(ctx)) {
             lockAsk = 0
-            AppLockUi.ask(ctx, HealthWords.LOCK_REASON) { ok -> if (ok) { AppLock.unlock(ctx); FolderDesk.look(ctx, id) } }
+            AppLockUi.ask(ctx, if (isHealth) HealthWords.LOCK_REASON else HealthWords.PRIVATE_REASON) { ok -> if (ok) { AppLock.unlock(ctx); if (isHealth) FolderDesk.look(ctx, id) } }
         }
     }
     /** The mail that is open, with the sentence to show in it. */
@@ -196,7 +200,6 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
     var addingAt by remember { mutableStateOf<Pair<AddChoice, LocalDate?>?>(null) }
     LaunchedEffect(id) { if (FolderDesk.addPaper.value == id) { FolderDesk.addPaper.value = null; addingAt = AddChoice.Photo to null } }
     // The question open in the sheet: "" for a new one, a chat id to go on with one, null when the sheet is shut. See docs/design/folder-work.md.
-    val peopleNav = rememberPeopleNav(id)
     var asking by rememberSaveable(id) { mutableStateOf<String?>(null) }
     var askSeen by rememberSaveable(id) { mutableLongStateOf(Long.MAX_VALUE) }
     var askMic by remember(id) { mutableStateOf(false) }
@@ -204,13 +207,13 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
     var workAll by rememberSaveable(id) { mutableStateOf(false) }
     var pickMails by rememberSaveable(id) { mutableStateOf(false) }
     var packing by rememberSaveable(id) { mutableStateOf(false) }
-    val work = rememberWork(id)
+    val work = rememberWork(if (private > 0) -private else id)
     fun ask(chat: String?, mic: Boolean = false, retry: Boolean = false) {
         val folder = read?.takeIf { it.createdAt >= 0 } ?: return
         if (exchange == null) return
         askSeen = if (chat == null) Long.MAX_VALUE else maxOf(settings.chatSeen[chat] ?: 0L, settings.seenFloor)
         askMic = mic; askAgain = retry; workAll = false
-        exchange.openExchange(folder, chat, peopleNav.person); asking = chat.orEmpty()
+        exchange.openExchange(folder, chat, peopleNav.person, private > 0); asking = chat.orEmpty()
         // The box was tapped to write: the sheet opens with the keyboard.
         if (chat == null && !mic) ComposerFocus.wanted.value = true
     }
@@ -220,13 +223,16 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
     DisposableEffect(id) { onDispose { if (activity?.isChangingConfigurations != true) exchange?.closeExchange() } }
     // A link to a question of the folder, "ask:<chat>", opens its sheet once, and "all" opens Show all.
     var linked by rememberSaveable(id, at) { mutableStateOf(false) }
-    LaunchedEffect(at, read?.createdAt) {
+    LaunchedEffect(at, read?.createdAt, private) {
         if (linked || read == null || read!!.createdAt < 0) return@LaunchedEffect
+        val about = if (at.startsWith("ask:")) PrivateNotes.of(ctx, at.removePrefix("ask:")) else 0L
+        // One about private notes opens over them, once the lock is open.
+        if (about > 0 && private != about) { peopleNav.home(); peopleNav.go("person:$about"); peopleNav.go("private:$about"); return@LaunchedEffect }
         linked = true
         if (at.startsWith("ask:")) ask(at.removePrefix("ask:").ifEmpty { null }) else if (at == "all") workAll = true else if (at == FolderSpot.PACK) packing = true
     }
     // After Android ended the app the sheet comes back with its question.
-    LaunchedEffect(asking, read) { val f0 = read; if (asking != null && exchange != null && f0 != null && f0.createdAt >= 0 && exchange.exchangeFolder != id) exchange.openExchange(f0, asking!!.ifEmpty { null }, peopleNav.person) }
+    LaunchedEffect(asking, read) { val f0 = read; if (asking != null && exchange != null && f0 != null && f0.createdAt >= 0 && exchange.exchangeFolder != id) exchange.openExchange(f0, asking!!.ifEmpty { null }, peopleNav.person, private > 0) }
     LaunchedEffect(id, isHealth, lockShut) {
         if (isHealth && !lockShut) FolderDesk.resumeUnreadHealthPapers(ctx, id)
     }
@@ -287,14 +293,14 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
     LaunchedEffect(id) { FolderDesk.openTicket.collect { if (it?.first == id) { open = null; viewed.value = null } } }
     fun medical(file: FolderFile) = mails.filter { it.file == file.id }.let { l -> if (l.isEmpty()) file.mailId in medicalMails else l.any { it.id in medicalMails } }
     fun view(file: FolderFile) = AppLockUi.unlocked(ctx, medical(file), PrivateWords.UNLOCK) { viewed.value = file.id }
-    val healthLocked = isHealth && lockShut && read?.state != Folder.REMOVED
+    val healthLocked = locks && lockShut && read?.state != Folder.REMOVED
     // The box at the foot, where Ask about this was. Hidden with no server to answer, and on a folder of Your shopping.
     val isPeople = f?.isPeople == true; val dayNow = app.caboose.agent.TripBuild.today()
     val book = remember(isPeople, entriesRead, dayNow) { if (isPeople && entriesRead != null) People.Book(entriesRead, dayNow) else null }
     val people = if (f != null && book != null) PeopleView(f, book, peopleNav, ctx, scope, snack) else null
     // A row of Your turn opens the page of the person that it is about.
     var toPerson by rememberSaveable(id, at) { mutableStateOf(personAt(at) != null) }
-    LaunchedEffect(toPerson, book) { if (toPerson && book != null) { toPerson = false; book.of(personAt(at) ?: 0L)?.let { peopleNav.home(); peopleNav.go("person:${it.id}") } } }
+    LaunchedEffect(toPerson, book) { if (toPerson && book != null) { toPerson = false; book.of(personAt(at) ?: 0L)?.let { peopleNav.home(); peopleNav.go("person:${it.id}"); if (at.startsWith("private:")) peopleNav.go("private:${it.id}") } } }
     // Each page of it starts at its top.
     LaunchedEffect(peopleNav.path) { if (isPeople) scroll.scrollTo(0) }
     val asks = exchange != null && appVm != null && read?.state.let { it != null && it != Folder.REMOVED } && !healthLocked && shopRole == null && settings.servers.isNotEmpty()
@@ -538,7 +544,8 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
             if (f == null) { Text("This folder is no longer here.", style = T.body, color = C.text); return@Column }
             if (healthLocked) {
                 LockedFolder(
-                    title = HealthWords.lockedTitle(f.shown),
+                    title = HealthWords.lockedTitle(if (isHealth) f.shown else PrivateNotes.NAME),
+                    body = if (isHealth) HealthWords.LOCKED_BODY else HealthWords.privateBody(people?.person?.name ?: "them"),
                     onUnlock = { lockAsk++ },
                     hasScreenLock = AppLock.hasScreenLock(ctx),
                     onSettings = { runCatching { ctx.startActivity(Intent(android.provider.Settings.ACTION_SECURITY_SETTINGS)) } },
@@ -862,11 +869,12 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
         }
         if (picking) PickBar(picked.size, onMove = { if (picked.isNotEmpty()) moving = moveTargetFor(pickedMails()) }, onOut = { val l = pickedMails(); picking = false; picked = emptySet(); if (l.isNotEmpty()) notThese(l) }, onCancel = { picking = false; picked = emptySet() })
     }
-        AppLockUi.UnderLock(isHealth) {
-        if (workAll && f != null) WorkAll(f.shown, work, onOpen = { ask(it.id) }, onRetry = { ask(it.id, retry = true) }) { workAll = false }
+        AppLockUi.UnderLock(locks) {
+        val named = if (private > 0) people?.title ?: PrivateNotes.NAME else f?.shown.orEmpty()
+        if (workAll && f != null) WorkAll(named, work, onOpen = { ask(it.id) }, onRetry = { ask(it.id, retry = true) }) { workAll = false }
         if (asks && exchange != null && appVm != null && asking != null && f != null) {
             // One sheet for as long as it shows, so that what it starts with runs once.
-            val sheet = remember(asking, askSeen, askMic, askAgain, f.shown) { ChatSheet(f.shown, askSeen, askMic, askAgain, onClose = ::endAsk) { other -> exchange.closeExchange(); ask(other) } }
+            val sheet = remember(asking, askSeen, askMic, askAgain, named) { ChatSheet(if (private > 0) "what you wrote about ${people?.person?.name ?: "them"}" else named, askSeen, askMic, askAgain, onClose = ::endAsk) { other -> exchange.closeExchange(); ask(other) } }
             ExchangeSheet(exchange, appVm, sheet)
         }
         }

@@ -82,6 +82,8 @@ data class BackupDoc(
     val chatFolders: List<app.caboose.folders.ChatFolder>? = null,
     /** What the person made private, also in a backup that is not locked: its chats have the files. Null in a file from before there was such a word. */
     val privatePapers: List<app.caboose.folders.PrivatePaper>? = null,
+    /** The private notes about people with the chats begun from them, under the same rule as [bills]. They are in no other part of any file, so an app from before them shows none. */
+    val privateNotes: app.caboose.folders.PrivateCopy? = null,
 )
 
 /** The chats to restore. A question keeps its folder only when the file holds that folder; otherwise it is a chat of Chats. */

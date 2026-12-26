@@ -608,8 +608,8 @@ object FolderDesk {
     suspend fun replace(ctx: Context, c: FolderCopy) { jobs.cancel(); jobs = SupervisorJob(); busy.value = emptyMap(); found.value = emptyMap(); bringState.value = emptyMap(); FolderWork.replace(dao(ctx), packed(ctx, c)); FolderFiles.restored(ctx, java.io.File(ctx.filesDir, "media"), c.files); FolderFiles.tidy(ctx); FolderFiling.soon(ctx) }
 
     /** The page was left, so what could be undone on it is over. */
-    fun purge(ctx: Context, id: Long) { ContextEngine.scope.launch { dao(ctx).purge(id); FolderFiles.tidy(ctx, left = true); FolderFiling.soon(ctx) } }
-    fun sweep(ctx: Context) { ContextEngine.scope.launch { FolderFiles.adoptOld(ctx); PrivatePapers.settle(ctx); dao(ctx).sweep(System.currentTimeMillis() - OFFER_MS); FolderFiles.tidy(ctx, left = true); FolderFiling.soon(ctx) } }
+    fun purge(ctx: Context, id: Long) { ContextEngine.scope.launch { dao(ctx).purge(id); PrivateNotes.sweep(ctx); FolderFiles.tidy(ctx, left = true); FolderFiling.soon(ctx) } }
+    fun sweep(ctx: Context) { ContextEngine.scope.launch { FolderFiles.adoptOld(ctx); PrivatePapers.settle(ctx); dao(ctx).sweep(System.currentTimeMillis() - OFFER_MS); PrivateNotes.sweep(ctx); FolderFiles.tidy(ctx, left = true); FolderFiling.soon(ctx) } }
     // MARK: Practice search and page
 
     suspend fun findPractice(ctx: Context, name: String, town: String? = null): List<HealthRead.PracticeHit> =

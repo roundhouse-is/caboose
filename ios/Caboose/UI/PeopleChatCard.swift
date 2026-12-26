@@ -41,16 +41,19 @@ struct PeopleChatCard: View {
         switch card.state {
         case .which:
             VStack(spacing: 8) {
+                if card.secret { Text("It becomes a private note. \(PrivateNotes.place(app.lock.isEnabled))").voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading) }
                 ForEach(card.options.compactMap(book.person)) { p in Button { pick(p.id) } label: { Text(p.name).frame(maxWidth: .infinity) }.buttonStyle(OutlineButton()).accessibilityLabel("Note it for \(p.name)") }
                 if !card.name.isEmpty { Button { pick(0) } label: { Text("Someone else").frame(maxWidth: .infinity) }.buttonStyle(OutlineButton()).accessibilityLabel("Add another \(card.name)") }
             }
+        case .new where card.secret, .ask where card.secret:
+            Text(PrivateNotes.place(app.lock.isEnabled) + (card.state == .new ? " \(card.name) comes to \(People.name)." : "")).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
+            Button { pick(card.person) } label: { Text("Keep as a private note").frame(maxWidth: .infinity) }.buttonStyle(MainButton())
         case .new: Button { pick(0) } label: { Text("Add \(card.name)").frame(maxWidth: .infinity) }.buttonStyle(MainButton())
         default:
-            if card.secret { Text("Anyone who looks at your open iPhone can read it there.").voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true) }
             Button { pick(card.person) } label: { Text("Keep it").frame(maxWidth: .infinity) }.buttonStyle(MainButton())
         }
     }
     private func pick(_ id: Int) { chat.choosePerson(entry, id); if let c = FolderSlip(entry.text)?.people, c.state == .kept { say(c.title) } }
-    private func open() { leave?(); router.path.append(.folder(card.folder)); router.path.append(.people(PeoplePlace(folder: card.folder, what: .person(card.person)))) }
+    private func open() { leave?(); router.path.append(.folder(card.folder)); router.path.append(.people(PeoplePlace(folder: card.folder, what: .person(card.person)))); if card.secret { router.path.append(.people(PeoplePlace(folder: card.folder, what: .secret(card.person)))) } }
     private func say(_ s: String) { AccessibilityNotification.Announcement(s).post() }
 }

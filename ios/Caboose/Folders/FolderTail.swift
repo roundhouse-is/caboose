@@ -6,8 +6,8 @@ extension FolderAsk {
 
     /// The short form for the tail of a message: where it stands, the next step, the numbers and the last change, in at most `room` characters
     /// with the fence. Nothing in it changes by itself, so that the same entries give the same card.
-    static func card(_ w: FolderWhole, room: Int, /** Whose page the chat was begun on, in Your people. */ person: Int = 0, /** The question, for the same. */ asked: String = "") -> String {
-        if w.folder.isPeople { return people(w, room: room, first: person, asked: asked) }
+    static func card(_ w: FolderWhole, room: Int, /** Whose page the chat was begun on, in Your people. */ person: Int = 0, /** The question, for the same. */ asked: String = "", /** What the chat reads of `PrivateNotes`. */ privates: [String] = []) -> String {
+        if w.folder.isPeople { return people(w, room: room, first: person, asked: asked, privates: privates) }
         let s = w.state
         // All bookings and not what is next, which would change by itself.
         let stops = ((w.folder.kindName == Folder.tripKind ? s.dayTrip : s.trip)?.stops ?? []).sorted { $0.start < $1.start }.map(\.entry)
@@ -35,10 +35,10 @@ extension FolderAsk {
 
     /// Your people in at most `room` characters: whole lines. Whose page the chat was begun on, `first`, comes before those that `asked` is about, and
     /// they before the others.
-    static func people(_ w: FolderWhole, room: Int, first: Int = 0, asked: String = "", /** Only these, for a chat that is not about the folder. */ only: [Int] = []) -> String {
+    static func people(_ w: FolderWhole, room: Int, first: Int = 0, asked: String = "", /** Only these, for a chat that is not about the folder. */ only: [Int] = [], privates: [String] = []) -> String {
         let book = People.Book(w.entries, today: Day(.now, w.state.zone), zone: w.state.zone), whose = book.person(first).flatMap { $0.away ? nil : $0 }, more = "[The folder has more than this]"
         func put(_ l: [String]) -> String { fence(tag(w), from: "The people of the user, written down by the user", w.folder.shown, l.joined(separator: "\n")) }
-        let all = [whose.map { "The user asks from the page of \(MailText.header($0.name))." }].compactMap(\.self) + book.told(only.isEmpty ? [first] + book.asked(asked) : only, alone: !only.isEmpty).map(MailText.header)
+        let all = [whose.map { "The user asks from the page of \(MailText.header($0.name))." }].compactMap(\.self) + privates.map(MailText.header) + book.told(only.isEmpty ? [first] + book.asked(asked) : only, alone: !only.isEmpty).map(MailText.header)
         var left = room - put([]).count - max(more.count, FolderAsk.only.count), n = 0
         for l in all { left -= l.count + 1; if left < 0 { break }; n += 1 }
         return n == all.count ? put(all) + (only.isEmpty ? "" : FolderAsk.only) : put(all.prefix(n) + [more])
@@ -137,17 +137,17 @@ struct FolderTail {
 
     /// `tool`: the chat can ask the folder for more. `extras` are the standing notes and the work line, which go after the card, whole, in
     /// its room, so that the card is sent again when they change.
-    static func card(_ w: FolderWhole, _ why: Why, news: String, window: Int, tool: Bool, extras: [String] = [], person: Int = 0, asked: String = "", only: [Int] = []) -> Card {
+    static func card(_ w: FolderWhole, _ why: Why, news: String, window: Int, tool: Bool, extras: [String] = [], person: Int = 0, asked: String = "", only: [Int] = [], privates: [String] = []) -> Card {
         // The answer is mostly given from the card alone, so all medicines and allergies should fit.
-        let r = room(window) * (w.folder.isHealth ? 2 : 1), more = Exchanges.extras(extras, room: r)
+        let r = room(window) * (w.folder.isHealth || !privates.isEmpty ? 2 : 1), more = Exchanges.extras(extras, room: r)
         let used = more.reduce(0) { $0 + $1.count + 1 }
         return Card(w: w, why: why,
              head: FolderAsk.about(w, news: news, checked: FolderWords.checked(w.folder.checked)) + (w.folder.isHealth ? " \(HealthWords.fromHere) Name where it comes from. " : " If the answer is in here, give it from this alone and name where it comes from. ")
-                + (w.folder.isPeople ? "" : termsRule + " ")
+                + (!w.folder.isPeople ? termsRule + " " : privates.isEmpty ? PrivateNotes.elsewhere + " " : "")
                 + (!tool ? "If it is not, say so." : why == .chat ? "This is only a part of what the folder holds. For anything that is not in here call \(MailTools.folder) with no name, before you say that it was not found."
                     : "This is only a part of what the folder holds. For anything that is not in here call \(MailTools.folder) with the name \(MailText.header(w.folder.shown)), before you say that it was not found."),
              // Blanked as it would be when it is kept, so that the message has the same bytes in every later turn.
-             body: Kept.result(MailTools.folder, (only.isEmpty ? FolderAsk.card(w, room: r - used, person: person, asked: asked) : FolderAsk.people(w, room: r - used, only: only)) + more.map { "\n" + $0 }.joined()))
+             body: Kept.result(MailTools.folder, (only.isEmpty ? FolderAsk.card(w, room: r - used, person: person, asked: asked, privates: privates) : FolderAsk.people(w, room: r - used, only: only)) + more.map { "\n" + $0 }.joined()))
     }
 
     /// The folder that the chat is about, `own`, and those that `text` names, at most two of them, and after them the others, which go out only

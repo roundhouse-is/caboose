@@ -4,7 +4,7 @@ import android.content.Context
 import app.caboose.agent.ExplainChats
 import app.caboose.data.AppLock
 
-/** A chat that belongs under the one lock: an Explain chat on a health folder's paper, or a chat begun on a health folder. */
+/** A chat that belongs under the one lock: an Explain chat on a health folder's paper, or a chat begun on a health folder or from the private notes about a person. */
 object HealthChats {
     /** The folder id named by the chat, or 0 when the chat is not about a folder. */
     fun folderId(ctx: Context, chat: String?): Long {
@@ -37,8 +37,10 @@ object HealthChats {
     /** Those of [chats] that are on a health folder, each with it. */
     suspend fun folders(ctx: Context, chats: Collection<String>): Map<String, Folder> = chats.mapNotNull { c -> healthFolder(ctx, c)?.let { c to it } }.toMap()
 
+    /** The folder whose lock [chat] stands under, null for none. That of [PrivateNotes] has their name, and it is there also when Your people is not any more. */
     suspend fun healthFolder(ctx: Context, chat: String?): Folder? {
         val id = folderId(ctx, chat)
+        if (PrivateNotes.of(ctx, chat) > 0) return (FolderDesk.dao(ctx).one(id) ?: Folder(id = id, name = "", state = Folder.REMOVED, createdAt = 0, kind = Folder.PEOPLE)).copy(name = PrivateNotes.NAME, given = "")
         if (id <= 0L) return null
         val dao = FolderDesk.dao(ctx)
         // A chat that only stands under the lock of a folder about health stands under it still when that folder is gone, as long as there is another.

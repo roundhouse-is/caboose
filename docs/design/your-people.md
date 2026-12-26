@@ -1,7 +1,7 @@
 ---
 type: Design
 title: Your people
-description: "One folder with a page for each person: who is close to them and how old they are now, dates, likes, what to ask next time and what is open between you. How a chat, the contacts and the calendar bring something in, how birthdays are told, and what a chat reads of it."
+description: "One folder with a page for each person: who is close to them and how old they are now, dates, likes, what to ask next time and what is open between you, and private notes behind the screen lock. How a chat, the contacts and the calendar bring something in, how birthdays are told, and what a chat reads of it."
 status: stable
 tags: [design, folders, people, recipes, privacy]
 ---
@@ -36,7 +36,8 @@ Only parts with something in them show. The order is what helps right before a m
 | Only a line with a day comes to Your turn | What has no day would stand there for good |
 | Taking a person out takes all that is about them, in one step with one **Undo**. **Undo** of a new person takes what was added about them since | Nothing about them stays behind |
 | No mail or paper goes in, and no list of folders for one names it | It holds what the person writes or says in a chat, and whom they pick |
-| **Put away** keeps the page and leaves the list, Coming up, Your turn and chats | For a time that is over |
+| **Put away** keeps the page and leaves the list, Coming up, Your turn and chats. Its private notes are hidden too | For a time that is over |
+| **Private notes** is the last row of every page, without a number | It does not tell of whom something is written |
 
 ## In a chat
 
@@ -53,14 +54,15 @@ A question from the folder gets its text at the tail of the message, as every fo
 | Is it true to the message? | Code. Person, name, day and words must stand in the message, or the note is dropped |
 | Which person? | Code, by the names of the folder. Two people of one name, or nobody: one question with a button for each choice |
 | Is it meant so? | The model and the decision model. What may be irony, or of a film or a book, is asked first |
-| Is it private? | The model or the decision model. Illness, faith or a quarrel is noted only after one tap. When such a thing does not fit a note, the card asks about the person's own sentence. An allergy, no coffee and what is owed are private for the decision model alone, and it is not asked about those |
+| Is it private? | The model or the decision model. Illness, faith, money, a separation or a quarrel never goes to the page. The card offers the person's own sentence as a [private note](#private-notes). An allergy, no coffee and what is owed are private for the decision model alone, and it is not asked about those. A debt to somebody else, such as a bank, is private |
 
 | Said | What happens |
 |---|---|
 | About somebody of the folder, for sure | Noted, with **Undo** |
 | About one of two people of that name | "Which Anna?" |
 | About somebody who is not there | "Nora is not in Your people", with **Add Nora** |
-| A question, perhaps irony or a film, something private, a quoted sentence of somebody else, something for next time that nobody asked to note, or no decision model to ask | "Note this about Ada?" with one tap |
+| Something private | "Keep this as a private note about Ada?" with **Keep as a private note**. Nothing is kept before the tap |
+| A question, perhaps irony or a film, a quoted sentence of somebody else, something for next time that nobody asked to note, or no decision model to ask | "Note this about Ada?" with one tap |
 | What somebody likes, where the words of the model leave out the "not" of the sentence, or are not those of the message | The person's own sentence, after one tap |
 | The age of a child or partner who is listed already | Their birthday. A day that is known stays, with the year that follows from the age |
 | What somebody likes, in a sentence with "I" | The decision model says whether the person or the user is meant. In doubt one tap |
@@ -73,6 +75,30 @@ A question from the folder gets its text at the tail of the message, as every fo
 An answer that is made anew does not read the message anew: its card stays, also when the note was taken back. When the app is closed or no server answers before the message is read, it is read once more at the next opening, and the card comes into the same chat.
 
 The model that answers cannot know yet what comes of the message, so it reads only that a card will show it. With the next message it reads what was noted, asked or taken back. The part of a chat that was sent before stays as it was. The `folder` tool can write a note as well when the person asks for it in other words, by the same rules. A message of more than 600 characters is not read for this, and neither is a file or a pasted text: that is seldom the person telling about a friend.
+
+## Private notes
+
+What only the person should read about somebody, such as an illness or a separation. The row **Private notes** on their page opens a page of its own, behind the lock of [Your health](health-folder.md). One unlock opens both, and it shuts 5 minutes after the person left. There is one field for as many words as they want. A line says when it was written, and is changed or taken out by a tap, with **Undo**.
+
+| Where | While the lock is shut | While it is open |
+|---|---|---|
+| Their page | "Private notes are locked", with **Unlock** | The notes and the chats begun there |
+| A form that was open | It is covered. What was typed is there again after the unlock | As every form |
+| Search, Your turn, notices, gift ideas, the list | Nothing | Nothing |
+| The app switcher | Nothing | Nothing |
+| A chat begun from the notes | Covered whole. It is in no list of chats | It reads the notes, and stands on their page |
+| Every other chat | It reads nothing of them. Asked what was noted about somebody, it says that private notes, if there are any, open on their page. It says so of everybody | The same |
+| Files, pictures and documents of such a chat | Only in that chat | Only in that chat |
+| The card in the chat where it was said | "Kept as a private note about Ada", without the words | The same. The message itself stays in that chat, which is not locked, and the card says so |
+
+A chat from the notes keeps nothing by itself: a new note, whatever it is about, waits for a tap. **About me** learns nothing from it, no other chat searches it but one about the same person, and it does not go to Nowledge Mem.
+
+They are only in a backup that is locked with a passphrase, in a part of their own. Version 0.20.0 leaves that part out. Restoring an open file keeps the notes of the phone. The chats begun from them are replaced, as all chats are. **Backup** says what is left out as soon as the lock of the backup is turned off.
+
+| The phone has no screen lock, or **Ask for the screen lock** is off | What Caboose does |
+|---|---|
+| The page | Opens, and says in one line that anybody who opens the phone can read it |
+| The card in a chat | Says it before the tap |
 
 ## From the contacts and the calendar
 
@@ -96,4 +122,4 @@ Whose birthday an event is stands in its title, in English or German. A contact 
 
 ## Not here
 
-A fact that is not a date, a taste or an open matter has no place of its own, so "Ada moved to Bern" is not noted from a chat. Private notes behind the lock are not built.
+A fact that is not a date, a taste or an open matter has no place of its own, so "Ada moved to Bern" is not noted from a chat.

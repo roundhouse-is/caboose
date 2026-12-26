@@ -95,9 +95,9 @@ extension ChatModel {
         // "Tomorrow" is told from the day of the message.
         let today = entries.first { $0.id == id }.map { Day($0.created, app.folders.work.zone) } ?? self.today
         let state = JSON.obj(("message", .string(text)))
-        let said = await app.decide([Question(name: "other", words: PeopleNote.other), Question(name: "worth", words: PeopleNote.worth), Question(name: "private", words: PeopleNote.secret), Question(name: "doubt", words: PeopleNote.doubt)], state, seconds: Self.judge)
+        let said = await app.decide([Question(name: "other", words: PeopleNote.other), Question(name: "worth", words: PeopleNote.worth), Question(name: "private", words: PeopleNote.secret), Question(name: "doubt", words: PeopleNote.doubt), Question(name: "plain", words: PeopleNote.plain)], state, seconds: Self.judge)
         var say: PeopleNote.Say?
-        if let o = said.chance("other"), let w = said.chance("worth"), let p = said.chance("private"), let d = said.chance("doubt") { say = .init(other: o, worth: w, secret: p, doubt: d) }
+        if let o = said.chance("other"), let w = said.chance("worth"), let p = said.chance("private"), let d = said.chance("doubt"), let e = said.chance("plain") { say = .init(other: o, worth: w, secret: p, doubt: d, plain: e) }
         // Without a word of the decision model nobody knows whether somebody new is meant.
         guard asked || PeopleNote.reads(text, book(f), say) else { return PeopleRead(failed: said == .silent) }
         guard let raw = await answer(PeopleNote.input(text, today)), let found = PeopleNote.of(raw, text, book(f), today, say) else { return PeopleRead(failed: true) }
@@ -106,6 +106,8 @@ extension ChatModel {
             if !x.options.isEmpty, x.state != .which {
                 x = PeopleNote.settled(x, await app.decide([PeopleNote.whose(x, today, PeopleNote.names(x, book(f)))], state, seconds: Self.judge).odds("whose"))
             }
+            // From a chat on private notes nothing goes to an open page without a tap.
+            if x.state == .keep, secret != 0 { x.state = .ask }
             // The chat or the message can be gone by now, and then nothing is written of it.
             guard chat?.modelContext != nil, entries.contains(where: { $0.id == id }) else { return PeopleRead(cards: []) }
             let card = PeopleCard(folder: f.id, state: x.state, person: x.person, name: x.name, notes: x.notes, options: x.options, secret: x.secret, message: id)
@@ -130,6 +132,14 @@ extension ChatModel {
         func save(_ change: [FolderEntry] = [], _ add: [FolderEntry] = []) { if let w = work.savePeople(f, change: change, add: add) { card.added += w.added; card.was += w.entries } }
         if id == 0 { save([], [FolderEntry(kind: .person, value: card.name, quote: "", mail: 0, at: .distantPast)]); id = card.added.first ?? 0 }
         guard let p = book(f).person(id) else { return nil }
+        if card.secret {
+            for n in card.notes { card.added += (work.keepPrivate(f, id, n.words)?.newNotes ?? []).map { -$0 } }
+            guard card.added.contains(where: { $0 < 0 }) else { return nil }
+            // Its words are behind the lock now, so the card has them no more.
+            card.state = .kept; card.person = id; card.name = p.name; card.notes = []; card.options = []
+            card.wrote = (f.entries + f.privates.map(PeopleCard.stands)).filter { card.added.contains($0.id) }
+            return card
+        }
         let (change, add) = PeopleNote.entries(card.notes, p, today)
         if !change.isEmpty { save(change) }
         for l in add { save([], l) }

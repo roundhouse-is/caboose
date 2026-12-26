@@ -68,7 +68,10 @@ struct BackupMake {
 
     /// `keys` says whether the fixed keys of connected services and the folders with their mails go along. Those of model servers and searches and every sign-in never do.
     mutating func doc(keys: Bool) -> BackupDoc {
-        let s = app.settings.withoutComputers, chats = (try? store.context.fetch(FetchDescriptor<Chat>(sortBy: [SortDescriptor(\.created)]))) ?? []
+        let s = app.settings.withoutComputers, every = (try? store.context.fetch(FetchDescriptor<Chat>(sortBy: [SortDescriptor(\.created)]))) ?? []
+        // Without a password the file has nothing of the private notes, and does not say that there are any. With one their chats go last, and then out
+        // of all other parts.
+        let chats = every.filter { $0.person == 0 } + (keys ? every.filter { $0.person != 0 } : [])
         var talks: [BackupDoc.Talk] = [], messages: [BackupDoc.Message] = [], papers: [BackupDoc.Paper] = [], versions: [BackupDoc.Version] = []
         var said: [UUID: Int] = [:], slips: [(at: Int, card: FolderSlip)] = []
         for c in chats {
@@ -150,12 +153,14 @@ struct BackupMake {
             talks.append(.init(id: id, title: c.title, createdAt: c.created.milliseconds, updatedAt: c.changed.milliseconds, pinned: c.pinned, summary: c.summary, summaryUpTo: summed,
                                folder: keys ? c.folder.flatMap(store.folder)?.code : nil, closedAt: c.closed?.milliseconds, forgot: c.forgot))
         }
+        let secret = chats.filter { $0.person != 0 }, hidden = Set(secret.map { $0.id.uuidString.lowercased() })
         let kept = Array(Insights.carried(app.memories.all.map(\.thing), locked: keys).reversed()), numbered = kept.enumerated().reduce(into: [UUID: Int]()) { $0[$1.element.id] = $1.offset + 1 }
-        let folders = FolderCopy.of(store.shelf, said, things: numbered), papered = Dictionary(grouping: folders.copy.mails, by: \.folderId), saved = Set(talks.map(\.id)), shelf = Set(folders.copy.folders.map(\.id))
+        let folders = FolderCopy.of(store.shelf, said, things: numbered), papered = Dictionary(grouping: folders.copy.mails, by: \.folderId), saved = Set(talks.map(\.id)).subtracting(hidden), shelf = Set(folders.copy.folders.map(\.id))
         // A paper has its number in the file only where the folders go along. The rows of a folder stand there in its own order.
         let links = ChatFolders.held(store, app.links) { f, n in keys ? f.mails.firstIndex { $0.id == n }.flatMap { i in papered[f.code].flatMap { i < $0.count ? $0[i].id : nil } } ?? 0 : 0 }
             .filter { saved.contains($0.chat) && shelf.contains($0.folder) }, about = keys ? links : ChatFolders.bare(links)
         for (at, card) in slips { messages[at].content = card.saved(store.folder(card.folder), folders.entries[card.folder] ?? [:]) }
+        let privates = keys ? takeOut(secret, folders, &talks, &messages, &papers, &versions) : nil
         // The papers that the person put into folders are nowhere else. They go where the folders go.
         if keys { for p in folders.papers { media.append(.init(name: p.saved, source: .file(FolderFiles.url(store, p.file)))) } }
         func fact(_ n: Int, _ m: AboutThing) -> BackupDoc.Fact {
@@ -202,7 +207,22 @@ struct BackupMake {
                 .init(skillId: k.key, v: v.number, description: t.about, body: t.body, allowedTools: JSON.array(t.tools.map { .string($0) }).encoded, extra: JSON.object(t.extra.map { .init($0.key, .string($0.value)) }).encoded, contentHash: v.mark, origin: v.originName, rationale: v.why, createdAt: v.created.milliseconds)
             },
             skillFiles: texts.flatMap { k, v, t in t.files.map { .init(skillId: k.key, v: v.number, path: $0.path, kind: $0.kind, text: $0.text, bytes: $0.bytes) } },
-            memSkip: app.mem.sync.skipped.sorted(), runs: runs, runTools: Dictionary(uniqueKeysWithValues: plans.compactMap { a in a.tools.map { ("\(a.number)", $0) } }), runToolsForHelpers: true, reminders: reminders, folders: keys ? folders.copy : nil, shop: keys ? ShopCopy.of(store) : nil, parcels: keys ? app.parcels.copy() : nil, suggestionsOn: s.suggestionsOn, aboutOff: s.aboutOff, aboutCount: s.aboutCount, aboutGone: s.aboutGone, suggestionLedger: s.suggestionLedger, notSuggested: keys ? NotSuggestedStore(context: store.context).copy : nil, chatFolders: about, privatePapers: store.privates.all, app: BackupDoc.iPhone)
+            memSkip: app.mem.sync.skipped.subtracting(every.filter { $0.person != 0 }.map { $0.id.uuidString.lowercased() }).sorted(), runs: runs, runTools: Dictionary(uniqueKeysWithValues: plans.compactMap { a in a.tools.map { ("\(a.number)", $0) } }), runToolsForHelpers: true, reminders: reminders, folders: keys ? folders.copy : nil, shop: keys ? ShopCopy.of(store) : nil, parcels: keys ? app.parcels.copy() : nil, suggestionsOn: s.suggestionsOn, aboutOff: s.aboutOff, aboutCount: s.aboutCount, aboutGone: s.aboutGone, suggestionLedger: s.suggestionLedger, notSuggested: keys ? NotSuggestedStore(context: store.context).copy : nil, chatFolders: about, privatePapers: store.privates.all, privateNotes: privates, app: BackupDoc.iPhone)
+    }
+    /// The private notes with the chats `secret` begun from them, which leave the other parts.
+    private func takeOut(_ secret: [Chat], _ folders: (copy: FolderCopy, entries: [UUID: [Int: Int]], papers: [(saved: String, file: PaperFile)]), _ talks: inout [BackupDoc.Talk], _ messages: inout [BackupDoc.Message],
+                         _ papers: inout [BackupDoc.Paper], _ versions: inout [BackupDoc.Version]) -> PrivateCopy {
+        let notes = store.shelf.flatMap { f in f.privates.compactMap { n in (folders.entries[f.id]?[n.about]).map { (f.code, $0, n) } } }.enumerated().map { i, r in
+            PrivateCopy.Note(about: r.1, words: r.2.words, id: i + 1, folderId: r.0, at: r.2.at.milliseconds, changed: r.2.changed?.milliseconds ?? 0)
+        }
+        let whom = Dictionary(secret.compactMap { c in c.folder.flatMap { folders.entries[$0]?[c.person] }.map { (c.id.uuidString.lowercased(), $0) } }) { a, _ in a }, ids = Set(secret.map { $0.id.uuidString.lowercased() })
+        let mine = papers.filter { ids.contains($0.conversationId) }, numbers = Set(mine.map(\.id))
+        defer {
+            talks.removeAll { ids.contains($0.id) }; messages.removeAll { ids.contains($0.conversationId) }
+            papers.removeAll { ids.contains($0.conversationId) }; versions.removeAll { numbers.contains($0.documentId) }
+        }
+        return PrivateCopy(notes: notes, chats: talks.compactMap { t in whom[t.id].map { n in var t = t; t.folder = -n; return t } }, messages: messages.filter { whom[$0.conversationId] != nil },
+                           documents: mine.filter { whom[$0.conversationId] != nil }, versions: versions.filter { numbers.contains($0.documentId) })
     }
 }
 

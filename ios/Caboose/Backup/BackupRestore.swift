@@ -47,6 +47,7 @@ struct BackupRestore {
         let rows = Dictionary(grouping: doc.messages, by: \.conversationId), papers = Dictionary(grouping: doc.documents ?? [], by: \.conversationId), texts = Dictionary(grouping: doc.documentVersions ?? [], by: \.documentId)
         var chats: [String: UUID] = [:], said: [Int: UUID] = [:]
         for t in doc.conversations { chats[t.id] = chat(t, (rows[t.id] ?? []).sorted { $0.id < $1.id }, papers[t.id] ?? [], texts, &said) }
+        let secret = privateChats(&said)
         var things: [Int: UUID] = [:]
         for m in doc.memories {
             let new = Memory(text: m.text, learned: m.source != "you" && m.source != Insights.found)
@@ -62,13 +63,14 @@ struct BackupRestore {
             for f in store.everyFolder where f.trip.pack != PackData() { f.trip.pack = f.trip.pack.renumbered(entry: { $0 }, medicine: { $0 }) { UUID(uuidString: $0).flatMap { before[$0] }.flatMap { packing[$0] } } }
         }
         try folders(said, things)
+        let privates = privateNotes(secret)
         // A question of a folder page goes back to its folder. If the folder is not in the file, it is a chat of Chats.
         let codes = Dictionary(store.everyFolder.map { ($0.code, $0.id) }, uniquingKeysWith: { a, _ in a })
         let asked = Dictionary(doc.conversations.compactMap { t in t.folder.flatMap { n in n == 0 ? nil : chats[t.id].map { ($0, n) } } }, uniquingKeysWith: { a, _ in a })
         if !asked.isEmpty { for c in try context.fetch(FetchDescriptor<Chat>()) { if let n = asked[c.id] { c.folder = codes[n] } } }
         for a in try context.fetch(FetchDescriptor<Automation>()) { context.delete(a) }
         timetable(chats)
-        let used = Set(try context.fetch(FetchDescriptor<Entry>()).flatMap(named) + (doc.documentVersions ?? []).flatMap { DocPictures.used($0.text) })
+        let used = Set(try context.fetch(FetchDescriptor<Entry>()).flatMap(named) + ((doc.documentVersions ?? []) + (doc.privateNotes?.versions ?? [])).flatMap { DocPictures.used($0.text) })
         // The pictures come first and the old ones go last, so a chat is never without its own.
         var moved: [String] = []
         do {
@@ -85,10 +87,41 @@ struct BackupRestore {
             throw BackupFile.full(error) ? ToolFault("This iPhone has too little free space to open the backup.") : error
         }
         // At once after the chats, so that none of them stands in a list without its lock.
-        let lost = ChatFolders.restore(doc, held: held, chats: chats, store, app.links)
+        let lost = ChatFolders.restore(doc, held: held, chats: chats, store, app.links, privates: privates)
         store.removeMedia(Array(old.subtracting(used)))
         let (services, search) = settings()
         return BackupReport(counts: doc.header.counts, missing: missing(services: services, search: search, pictures: pictures, lost: lost))
+    }
+
+    /// The chats begun from private notes, each with the number of its person in the file. One about nobody of the file is left out.
+    private func privateChats(_ said: inout [Int: UUID]) -> [(chat: UUID, person: Int)] {
+        guard let p = doc.privateNotes, let f = doc.folders else { return [] }
+        let there = Set(f.entries.map(\.id)), rows = Dictionary(grouping: p.messages ?? [], by: \.conversationId), papers = Dictionary(grouping: p.documents ?? [], by: \.conversationId), texts = Dictionary(grouping: p.versions ?? [], by: \.documentId)
+        var out: [(chat: UUID, person: Int)] = []
+        for t in p.chats ?? [] {
+            guard let n = t.folder, n < 0, there.contains(-n) else { continue }
+            out.append((chat(t, (rows[t.id] ?? []).sorted { $0.id < $1.id }, papers[t.id] ?? [], texts, &said), -n))
+        }
+        return out
+    }
+    /// Puts the private notes to their folder, and those chats with it. Gives what `FolderLinks` keeps of them.
+    private func privateNotes(_ secret: [(chat: UUID, person: Int)]) -> [UUID: (folder: UUID, person: Int)] {
+        guard let p = doc.privateNotes, doc.folders != nil else { return [:] }
+        var home: [Int: Folder] = [:]
+        for f in store.everyFolder where f.isPeople {
+            for e in f.entries { home[e.id] = f }
+            f.privates = p.notes.filter { n in n.folderId == f.code && f.entries.contains { $0.id == n.about } }.map { n in
+                PrivateNote(id: f.numbered(), about: n.about, words: n.words, at: Date(milliseconds: n.at ?? 0), changed: n.changed.flatMap { $0 > 0 ? Date(milliseconds: $0) : nil })
+            }
+        }
+        var out: [UUID: (folder: UUID, person: Int)] = [:]
+        let all = Dictionary(((try? store.context.fetch(FetchDescriptor<Chat>())) ?? []).map { ($0.id, $0) }) { a, _ in a }
+        for (id, person) in secret {
+            guard let c = all[id] else { continue }
+            guard let f = home[person] else { store.context.delete(c); continue }
+            c.folder = f.id; c.person = person; out[id] = (f.id, person); app.mem.sync.skip(c, true)
+        }
+        return out
     }
 
     private func named(_ e: Entry) -> [String] { [e.file].compactMap(\.self) + e.files.flatMap(\.shots) + (e.bill?.files ?? []) + (e.letter?.media ?? []) }

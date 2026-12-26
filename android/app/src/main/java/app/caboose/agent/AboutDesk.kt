@@ -64,6 +64,7 @@ class AboutDesk(private val db: AppDb, private val s: () -> Settings,
     /** A fact that the model of [chat] wants to keep. [message] is what the person wrote last. */
     suspend fun learn(fact: String, topic: String, chat: String, message: String, now: Long = System.currentTimeMillis()): Kept = lock.withLock {
         if (s().aboutOff) return Kept(AboutMe.OFF, null)
+        if (app.caboose.folders.PrivateNotes.of(dao.conversation(chat)) > 0) return Kept(AboutMe.PRIVATE, null)
         val all = dao.memoriesOnce(); val flat = AboutMe.flat(fact)
         all.firstOrNull { !it.never && AboutMe.flat(it.text) == flat }?.let { return Kept(AboutMe.KNOWN_ALREADY + it.text, null) }
         val turned = all.filter { it.never }.sortedByDescending { it.chat == chat }.take(COMPARED); val forgot = dao.conversation(chat)?.forgot == true

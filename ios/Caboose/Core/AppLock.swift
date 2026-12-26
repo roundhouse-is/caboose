@@ -137,8 +137,15 @@ nonisolated struct AppLockState: Equatable, Sendable {
 
     func isLocked(_ folder: Folder) -> Bool { folder.isHealth && isShut }
 
-    /// The health folder a chat belongs to, by an Explain link, a chat begun on it, or the folder it names, nil for none.
-    func healthFolder(for chatId: UUID?, about: UUID? = nil, store: Store, links: FolderLinks) -> Folder? {
+    /// The folder whose lock a chat stands under, nil for none: the health folder it belongs to, by an Explain link, a chat begun on it, or the
+    /// folder it names. That of `PrivateNotes` has their name, and it is there also when Your people is not any more. `person` is for one that has
+    /// no message yet.
+    func healthFolder(for chatId: UUID?, about: UUID? = nil, person: Int = 0, store: Store, links: FolderLinks) -> Folder? {
+        if person != 0 || links.person(chatId) != 0 {
+            let f = Folder(name: PrivateNotes.name, at: .distantPast)
+            f.kindName = Folder.people; f.id = chatId.flatMap(links.chat) ?? about ?? f.id
+            return f
+        }
         var ids: [UUID] = []
         if let chatId {
             if let ref = ExplainChats.of(chatId, links) { ids.append(ref.folder) }
@@ -154,9 +161,9 @@ nonisolated struct AppLockState: Equatable, Sendable {
     }
 
     /// The health folder whose chat is locked now, or nil when the chat can be read.
-    func lockedFolder(for chatId: UUID?, about: UUID? = nil, store: Store, links: FolderLinks) -> Folder? {
+    func lockedFolder(for chatId: UUID?, about: UUID? = nil, person: Int = 0, store: Store, links: FolderLinks) -> Folder? {
         _ = revision
-        guard let f = healthFolder(for: chatId, about: about, store: store, links: links), isShut else { return nil }
+        guard let f = healthFolder(for: chatId, about: about, person: person, store: store, links: links), isShut else { return nil }
         return f
     }
 

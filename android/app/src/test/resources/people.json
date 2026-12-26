@@ -328,5 +328,33 @@
     ],
     "expect": ["person Lea, birthday --01-09", "1: birthday --12-29", "person Mira", "person Noor Haddad, birthday 1988-03-20"],
     "said": "Added Lea and 3 more"
+  },
+  "private": {
+    "about": "What is behind the lock on the page of a person. 'page' is what it shows, the newest first, and 'told' what a chat begun there reads. 'marks' are the marks of chats: a folder, when it was made and the person, with p for their page and s for their private notes.",
+    "today": "2026-12-26",
+    "entries": [
+      {"id": 12, "kind": "person", "value": "Noor Haddad"},
+      {"id": 13, "kind": "person", "value": "Sam Okafor"},
+      {"id": 14, "kind": "person", "value": "Ada Berg", "label": "away"}
+    ],
+    "notes": [
+      {"id": 1, "about": 12, "words": "Has been in therapy since the summer. Do not bring it up in front of others.", "at": "2026-12-13"},
+      {"id": 2, "about": 14, "words": "Getting divorced", "at": "2026-12-20"},
+      {"id": 3, "about": 12, "words": "Hat Schulden bei Müller in der Café-Straße", "at": "2026-12-26"},
+      {"id": 4, "about": 12, "words": "Lost her job", "at": "2025-11-02", "changed": "2026-12-20"}
+    ],
+    "cases": [
+      {"name": "the newest first", "person": 12, "page": ["Hat Schulden bei Müller in der Café-Straße | You wrote this today", "Has been in therapy since the summer. Do not bring it up in front of others. | You wrote this on Sun 13 Dec", "Lost her job | You wrote this on Sun 2 Nov 2025, changed on Sun 20 Dec"],
+       "told": ["Private notes of the user about Noor Haddad. Use them for the answer. Put them into no message, event, reminder, document or search unless the user asks for that:", "- Hat Schulden bei Müller in der Café-Straße", "- Has been in therapy since the summer. Do not bring it up in front of others.", "- Lost her job"]},
+      {"name": "nothing written", "person": 13, "page": [], "told": []},
+      {"name": "put away hides them", "person": 14, "page": [], "told": []}
+    ],
+    "marks": [
+      {"card": "4 1000 s12", "folder": 4, "person": 12, "private": 12},
+      {"card": "4 1000 p12", "folder": 4, "person": 12, "private": 0},
+      {"card": "4 1000 12,13", "folder": 4, "person": 0, "private": 0},
+      {"card": "4 1000 ", "folder": 4, "person": 0, "private": 0},
+      {"card": "", "folder": 0, "person": 0, "private": 0}
+    ]
   }
 }

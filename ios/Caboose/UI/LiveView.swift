@@ -107,7 +107,7 @@ struct LiveView: View {
     /// The talk writes into a chat on a health folder, which is under the lock.
     private var health: Bool {
         let c = live.chat, app = c.app
-        return app.lock.healthFolder(for: c.chat?.id, about: c.about, store: app.store, links: app.links) != nil
+        return app.lock.healthFolder(for: c.chat?.id, about: c.about, person: c.secret, store: app.store, links: app.links) != nil
     }
     /// The lock is shut over it: the talk goes on, and nothing of its words is on the screen.
     private var hidden: Bool {

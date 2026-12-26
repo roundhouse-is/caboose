@@ -162,10 +162,12 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
     /** Keeps what the text box holds for the open chat. A temporary chat keeps nothing. */
     private fun stash() { if (temp == null) drafts.put(draftKey(turn.value.chat), written()) }
     /** A question of a folder that has no chat yet keeps its words apart from those of a new chat. */
-    private fun draftKey(chat: String?) = chat ?: exchangeFolder.takeIf { it > 0 }?.let { "folder-$it" }
+    private fun draftKey(chat: String?) = chat ?: exchangeFolder.takeIf { it > 0 }?.let { "folder-$it" + if (exchangePrivate > 0) "-private-$exchangePrivate" else "" }
     /** The folder whose page asks through this model, 0 for the usual chat. See docs/design/folder-work.md. */
     var exchangeFolder = 0L; private set
     private var exchangeCard = ""
+    /** The person whose private notes the question is asked from, 0 for none, see [app.caboose.folders.PrivateNotes]. */
+    var exchangePrivate = 0L; private set
     /** When the sheet of the question was opened, for [app.caboose.folders.Exchanges.startsNew]. */
     private var sheetOpened = 0L
     /** The clock of the sheet's quiet, which a test sets. */
@@ -174,8 +176,8 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
     val folded = MutableStateFlow<String?>(null)
 
     /** Opens the sheet of a question of [f]: [chat] to go on with one, null for a new one. Nothing is sent. */
-    fun openExchange(f: app.caboose.folders.Folder, chat: String?, /** The person of Your people whose page it is asked from, 0 for none. */ person: Long = 0) {
-        exchangeFolder = f.id; exchangeCard = FolderTool.card(f, person = person); sheetOpened = clock(); folded.value = null
+    fun openExchange(f: app.caboose.folders.Folder, chat: String?, /** The person of Your people whose page it is asked from, 0 for none. */ person: Long = 0, /** It is asked from the private notes about them. */ private: Boolean = false) {
+        exchangeFolder = f.id; exchangePrivate = if (private) person else 0; exchangeCard = if (private) FolderTool.secretCard(f, person) else FolderTool.card(f, person = person); sheetOpened = clock(); folded.value = null
         if (chat == null) { open(null); pickAbout(exchangeCard); show(drafts.of(draftKey(null))) } else open(chat)
     }
 
@@ -193,7 +195,10 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
     val about = MutableStateFlow("")
     fun pickAbout(card: String) {
         if (temp != null) return
-        about.value = card; val id = convId.value
+        val id = convId.value
+        // A chat on private notes stays under their lock, whatever folder is picked for it.
+        if (app.caboose.folders.PrivateNotes.of(ctx, id) > 0) return
+        about.value = card
         if (id == null) { turn.value.about = card; keep["about"] = card } else if (card.isEmpty()) app.caboose.folders.FolderChats.forget(ctx, id) else app.caboose.folders.FolderChats.mark(ctx, id, card)
     }
     /** A new chat about the folder [f]. Nothing is sent. */
@@ -599,7 +604,7 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
         // Typing in a closed question goes on with it, also when it waits for the server.
         s.turn.chat?.let { if (exchangeFolder > 0 && !s.temp) s.dao.reopen(it); return it }
         val id = UUID.randomUUID().toString(); val now = System.currentTimeMillis()
-        s.dao.upsert(Conversation(id, chatTitle(first), now, now, folder = if (s.temp) 0 else exchangeFolder))
+        s.dao.upsert(Conversation(id, chatTitle(first), now, now, folder = if (s.temp) 0 else if (FolderTool.secret(s.turn.about) > 0) -FolderTool.secret(s.turn.about) else exchangeFolder))
         began(s.turn, id)
         // It goes with the chat it was picked for, also when another one is open by now.
         s.skill?.let { if (!s.temp) SkillStart.mark(ctx, id, it.row.id); if (skill.value === it) pickSkill(null) }
@@ -608,7 +613,7 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
 
     /** The chat of [t] has its first message. Another one may be open by now, and stays open. */
     private fun began(t: Turn, id: String) {
-        t.chat = id; if (t.about.isNotEmpty() && !t.temporary) app.caboose.folders.FolderChats.mark(ctx, id, t.about)
+        t.chat = id; if (t.about.isNotEmpty() && !t.temporary) { app.caboose.folders.FolderChats.mark(ctx, id, t.about); if (FolderTool.secret(t.about) > 0) app.caboose.folders.PrivateNotes.begun(ctx, id) }
         if (turn.value !== t) return
         convId.value = id; if (t.temporary) return
         // What is typed by now is for this chat.

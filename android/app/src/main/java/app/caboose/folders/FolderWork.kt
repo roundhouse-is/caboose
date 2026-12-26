@@ -1053,7 +1053,7 @@ class FolderWork(
     }
 
     /** What an undo of an own-doctor change needs: the entries as they were, and the ids it added. */
-    data class Was(val entries: List<FolderEntry>, val added: List<Long>)
+    data class Was(val entries: List<FolderEntry>, val added: List<Long>, /** The private notes that changed or went, and the new ones. */ val notes: List<PrivateNote> = emptyList(), val newNotes: List<Long> = emptyList())
 
     /** Puts back what [w] took: the entries as they were, without what was added. */
     suspend fun undoWas(id: Long, w: Was) = writing.withLock { dao.updateEntries(w.entries); if (w.added.isNotEmpty()) dao.dropEntries(w.added); settled(id) }

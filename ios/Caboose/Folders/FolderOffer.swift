@@ -123,9 +123,9 @@ nonisolated struct ExplainRef: Codable, Equatable, Hashable, Sendable {
 /// the chats are, and a link to a chat or a folder is of no use without them. It is read once, and written whole and at once at each change.
 final class FolderLinks {
     private struct Held: Codable {
-        var offered: [String] = [], lines: [String: String] = [:], chats: [String: String] = [:], explains: [String: ExplainRef] = [:], giftChats: [String: GiftTarget] = [:]
+        var offered: [String] = [], lines: [String: String] = [:], chats: [String: String] = [:], explains: [String: ExplainRef] = [:], giftChats: [String: GiftTarget] = [:], privates: [String: Int] = [:]
 
-        enum CodingKeys: String, CodingKey { case offered, lines, chats, explains, giftChats }
+        enum CodingKeys: String, CodingKey { case offered, lines, chats, explains, giftChats, privates }
         init() {}
         init(from decoder: any Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -134,6 +134,7 @@ final class FolderLinks {
             chats = (try? c.decodeIfPresent([String: String].self, forKey: .chats)) ?? [:]
             explains = (try? c.decodeIfPresent([String: ExplainRef].self, forKey: .explains)) ?? [:]
             giftChats = (try? c.decodeIfPresent([String: GiftTarget].self, forKey: .giftChats)) ?? [:]
+            privates = (try? c.decodeIfPresent([String: Int].self, forKey: .privates)) ?? [:]
         }
     }
     static let file = "folder-links.json"
@@ -159,6 +160,11 @@ final class FolderLinks {
     var offered: Set<String> { Set(held.offered) }
     var lines: [String: String] { held.lines }
     func chat(_ id: UUID) -> UUID? { held.chats[id.uuidString].flatMap(UUID.init(uuidString:)) }
+    /// The chats begun from private notes, each with its person, see `PrivateNotes`.
+    var privates: [UUID: Int] { Dictionary(uniqueKeysWithValues: held.privates.compactMap { k, v in UUID(uuidString: k).map { ($0, v) } }) }
+    /// The person whose private notes the chat `id` was begun from, 0 for any other chat.
+    func person(_ id: UUID?) -> Int { id.flatMap { held.privates[$0.uuidString] } ?? 0 }
+    func set(chat id: UUID, person: Int) { held.privates[id.uuidString] = person == 0 ? nil : person; write() }
     func explain(_ id: UUID) -> ExplainRef? { held.explains[id.uuidString] }
     /// The folders that each chat is on.
     var chats: [UUID: Set<UUID>] {
@@ -170,8 +176,9 @@ final class FolderLinks {
     var begun: [(UUID, UUID)] { held.chats.compactMap { k, v in UUID(uuidString: k).flatMap { c in UUID(uuidString: v).map { (c, $0) } } } }
     var explained: [(UUID, ExplainRef)] { held.explains.compactMap { k, v in UUID(uuidString: k).map { ($0, v) } } }
     /// For a restore, which replaces the chats too.
-    func replace(begun: [UUID: UUID], explained: [UUID: ExplainRef]) {
+    func replace(begun: [UUID: UUID], explained: [UUID: ExplainRef], privates: [UUID: Int] = [:]) {
         if begun.isEmpty, explained.isEmpty, held.chats.isEmpty, held.explains.isEmpty { return }
+        held.privates = Dictionary(uniqueKeysWithValues: privates.map { ($0.key.uuidString, $0.value) })
         held.chats = Dictionary(uniqueKeysWithValues: begun.map { ($0.key.uuidString, $0.value.uuidString) })
         held.explains = Dictionary(uniqueKeysWithValues: explained.map { ($0.key.uuidString, $0.value) })
         write()

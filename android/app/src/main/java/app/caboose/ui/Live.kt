@@ -49,6 +49,7 @@ import app.caboose.folders.FolderDesk
 import app.caboose.folders.FolderTool
 import app.caboose.folders.HealthChats
 import app.caboose.folders.HealthWords
+import app.caboose.folders.PrivateNotes
 import app.caboose.surfaces.Links
 import app.caboose.surfaces.Place
 import app.caboose.agent.PartWords
@@ -145,9 +146,9 @@ internal fun liveHealth(chat: String?, about: String): Boolean? {
     val ctx = LocalContext.current
     val now = remember(chat, about) { HealthChats.folderId(ctx, chat).takeIf { it > 0L } ?: if (about.isEmpty()) 0L else FolderTool.folder(about) }
     val last = remember { longArrayOf(0L) }; if (now > 0L) last[0] = now
-    val id = last[0]
+    val id = last[0]; val secret = remember(id) { PrivateNotes.of(ctx, chat) > 0 || FolderTool.secret(about) > 0 }
     var health by remember(id) { mutableStateOf(if (id > 0L) null else false) }
-    LaunchedEffect(id) { if (id > 0L) health = FolderDesk.dao(ctx).one(id)?.kind == Folder.HEALTH }
+    LaunchedEffect(id) { if (id > 0L) health = secret || FolderDesk.dao(ctx).one(id)?.kind == Folder.HEALTH }
     return health
 }
 

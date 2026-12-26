@@ -24,6 +24,7 @@ import app.caboose.folders.FolderDesk
 import app.caboose.folders.HealthChats
 import app.caboose.folders.HealthOrders
 import app.caboose.folders.HealthWords
+import app.caboose.folders.PrivateNotes
 import app.caboose.folders.PrivatePapers
 import app.caboose.agent.ExplainChats
 import app.caboose.documents.Reports
@@ -719,12 +720,13 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
     val temporary by vm.temporary.collectAsStateWithLifecycle()
     val lockRevision = AppLock.revision
     val chatFolderId = remember(convId) { HealthChats.folderId(ctx, convId) }
-    var chatFolderLoaded by remember(chatFolderId) { mutableStateOf(chatFolderId <= 0L) }
-    val chatFolder by produceState<Folder?>(null, chatFolderId) {
-        value = if (chatFolderId > 0L) FolderDesk.dao(ctx).one(chatFolderId) else null
+    val secret = remember(convId) { PrivateNotes.of(ctx, convId) > 0 }
+    var chatFolderLoaded by remember(chatFolderId, secret) { mutableStateOf(chatFolderId <= 0L) }
+    val chatFolder by produceState<Folder?>(null, chatFolderId, secret) {
+        value = if (chatFolderId > 0L) HealthChats.healthFolder(ctx, convId) ?: FolderDesk.dao(ctx).one(chatFolderId) else null
         chatFolderLoaded = true
     }
-    val chatHealth = chatFolderLoaded && chatFolder?.kind == Folder.HEALTH
+    val chatHealth = chatFolderLoaded && (secret || chatFolder?.kind == Folder.HEALTH)
     var input by vm.draft
     // Told by the chat it came to: what is shared can open that chat, so a state of the chat before would take it.
     var sharedLink by rememberSaveable { mutableStateOf("") }; var sharedTo by rememberSaveable { mutableStateOf("") }

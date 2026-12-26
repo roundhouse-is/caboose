@@ -30,6 +30,13 @@ class FakeFolders : FolderDao {
     override suspend fun dropMails(ids: List<Long>) = ids.forEach { mails.remove(it) }
     override suspend fun insertEntries(l: List<FolderEntry>) = l.map { e -> id(e.id).also { entries[it] = e.copy(id = it) } }
     override suspend fun dropEntries(ids: List<Long>) = ids.forEach { entries.remove(it) }
+    val secrets = LinkedHashMap<Long, PrivateNote>()
+    override fun privateNotes(id: Long) = flowOf(secrets.values.filter { it.folderId == id })
+    override suspend fun privateOnce(id: Long) = secrets.values.filter { it.folderId == id }
+    override suspend fun allPrivate() = secrets.values.toList()
+    override suspend fun insertPrivate(l: List<PrivateNote>) = l.map { e -> id(e.id).also { secrets[it] = e.copy(id = it) } }
+    override suspend fun updatePrivate(l: List<PrivateNote>) = l.forEach { secrets[it.id] = it }
+    override suspend fun dropPrivate(ids: List<Long>) = ids.forEach { secrets.remove(it) }
     override suspend fun any() = folders.values.any { it.state == Folder.KEPT || it.state == Folder.CLOSED }
     override suspend fun updateMails(l: List<FolderMail>) = l.forEach { mails[it.id] = it }
     override suspend fun updateEntries(l: List<FolderEntry>) = l.forEach { entries[it.id] = it }
