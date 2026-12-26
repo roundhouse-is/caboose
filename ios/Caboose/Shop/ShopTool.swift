@@ -4,7 +4,7 @@ import Foundation
 nonisolated enum ShopTool {
     static let name = "shop", label = "Help with shopping"
 
-    static let description = "Shopping help. watch: when the user wants to hear when something gets cheaper, start a price watch from its page link or its name; it starts at once, finds the shops itself, checks them once a day, and the user can undo it on the card. Start a watch only when the user asks you to watch or to tell them. To a wish or a hope that something gets cheaper, or a question if a price is good, answer in words only; you may offer a watch. check: check a listing link from a marketplace or a shop for warning signs; the app shows the facts as a card. ideas: show gift ideas for one person as a card, each with a price range and maybe a link; the user keeps the ones they like. track: put the parcel number the user gives on a kept order in Your shopping, so its page can track the parcel; also to change or remove it. Never use it to buy, pay or write to a seller."
+    static let description = "Shopping help. watch: start a price watch from a page link or a name. Only when the user asks to watch or be told. To a hope or a question about a price answer in words only. check: check a listing link from a marketplace or a shop for warning signs; the app shows the facts as a card. ideas: show gift ideas for one person as a card, each with a price range and maybe a link; the user keeps the ones they like. track: put the parcel number the user gives on a kept order in Your shopping, so its page can track the parcel; also to change or remove it. Never use it to buy, pay or write to a seller."
 
     static let schema: JSON = {
         let ideaProps = JSON.obj(
@@ -18,14 +18,14 @@ nonisolated enum ShopTool {
             ("items", .obj(("type", .string("object")), ("properties", ideaProps)))
         )
         let props = JSON.obj(
-            ("action", .obj(("type", .string("string")), ("enum", .array([.string("watch"), .string("check"), .string("ideas"), .string("track")])), ("description", .string("watch: start a price watch from a page link or from the words for a product or a kind of thing. check: check a listing link for warning signs. ideas: show gift ideas for one person as a card. track: set, change or remove the parcel number and carrier of a kept order, when the user gives one")))),
+            ("action", .obj(("type", .string("string")), ("enum", .array([.string("watch"), .string("check"), .string("ideas"), .string("track")])), ("description", .string("watch: start a price watch. check: check a listing link for warning signs. ideas: show gift ideas for one person as a card. track: set, change or remove the parcel number and carrier of a kept order, when the user gives one")))),
             ("link", .obj(("type", .string("string")), ("description", .string("The product page or listing link the user gave or shared. For track: the carrier's tracking link the user shared")))),
             ("order", .obj(("type", .string("string")), ("description", .string("For track: the kept order, by its product or shop as the user said it")))),
             ("parcel", .obj(("type", .string("string")), ("description", .string("For track: the parcel number, copied sign by sign from the user's message")))),
             ("carrier", .obj(("type", .string("string")), ("description", .string("For track: the carrier the user or their message names, like DHL")))),
             ("remove", .obj(("type", .string("boolean")), ("description", .string("For track: true to take out the parcel number the user gave")))),
-            ("name", .obj(("type", .string("string")), ("description", .string("For watch without a link: the product or the kind of thing in the user's own words, with the size, colour or material they said")))),
-            ("mark", .obj(("type", .string("string")), ("description", .string("The price the user named, with its currency code, like 90 EUR or 150 USD")))),
+            ("name", .obj(("type", .string("string")), ("description", .string("For watch without a link: the thing in the user's words, with size, colour, material")))),
+            ("mark", .obj(("type", .string("string")), ("description", .string("The price the user named, with currency: 150 USD")))),
             ("for", .obj(("type", .string("string")), ("description", .string("Who the gift is for, as the user said it")))),
             ("ideas", ideas)
         )

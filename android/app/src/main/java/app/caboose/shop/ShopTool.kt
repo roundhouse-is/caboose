@@ -85,14 +85,14 @@ object ShopTool {
         }
         put("type", "object")
         put("properties", buildJsonObject {
-            put("action", s("watch: start a price watch from a page link or from the words for a product or a kind of thing. check: check a listing link for warning signs. ideas: show gift ideas for one person as a card. track: set, change or remove the parcel number and carrier of a kept order, when the user gives one", "watch", "check", "ideas", "track"))
+            put("action", s("watch: start a price watch. check: check a listing link for warning signs. ideas: show gift ideas for one person as a card. track: set, change or remove the parcel number and carrier of a kept order, when the user gives one", "watch", "check", "ideas", "track"))
             put("order", s("For track: the kept order, by its product or shop as the user said it"))
             put("parcel", s("For track: the parcel number, copied sign by sign from the user's message"))
             put("carrier", s("For track: the carrier the user or their message names, like DHL"))
             put("remove", buildJsonObject { put("type", "boolean"); put("description", "For track: true to take out the parcel number the user gave") })
             put("link", s("The product page or listing link the user gave or shared. For track: the carrier's tracking link the user shared"))
-            put("name", s("For watch without a link: the product or the kind of thing in the user's own words, with the size, colour or material they said"))
-            put("mark", s("The price the user named, with its currency code, like 90 EUR or 150 USD"))
+            put("name", s("For watch without a link: the thing in the user's words, with size, colour, material"))
+            put("mark", s("The price the user named, with currency: 150 USD"))
             put("for", s("Who the gift is for, as the user said it"))
             put("ideas", buildJsonObject {
                 put("type", JsonPrimitive("array"))
@@ -112,7 +112,7 @@ object ShopTool {
 
     val def = ToolDef(
         NAME, LABEL,
-        "Shopping help. watch: when the user wants to hear when something gets cheaper, start a price watch from its page link or its name; it starts at once, finds the shops itself, checks them once a day, and the user can undo it on the card. Start a watch only when the user asks you to watch or to tell them. To a wish or a hope that something gets cheaper, or a question if a price is good, answer in words only; you may offer a watch. " +
+        "Shopping help. watch: start a price watch from a page link or a name. Only when the user asks to watch or be told. To a hope or a question about a price answer in words only. " +
             "check: check a listing link from a marketplace or a shop for warning signs; the app shows the facts as a card. " +
             "ideas: show gift ideas for one person as a card, each with a price range and maybe a link; the user keeps the ones they like. " +
             "track: put the parcel number the user gives on a kept order in Your shopping, so its page can track the parcel; also to change or remove it. Never use it to buy, pay or write to a seller.",
