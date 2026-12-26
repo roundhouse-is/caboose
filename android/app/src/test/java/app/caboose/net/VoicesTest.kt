@@ -36,8 +36,19 @@ class VoicesTest {
     @Test fun theServersOwnWordsAreShownAndNothingElse() {
         assertEquals(listOf(Voice("alba")), Voices.parse("""{"object":"list","data":[{"id":"alba","name":"alba","model":"m","languages":[],"kind":"builtin"}]}"""))
         assertEquals(listOf(Voice("a"), Voice("b")), Voices.parse("""{"voices":["a","b","a",""]}"""))
-        assertEquals(listOf(Voice("eva", "de, en, female")), Voices.parse("""[{"name":"eva","languages":["de","en"],"gender":"female"}]"""))
-        assertEquals(listOf(Voice("eva", "de")), Voices.parse("""[{"name":"eva","language":"de"}]""")); assertEquals(emptyList<Voice>(), Voices.parse("""{"ok":true}"""))
+        assertEquals(listOf(Voice("eva", "de, en, female", listOf("de", "en"))), Voices.parse("""[{"name":"eva","languages":["de","en"],"gender":"female"}]"""))
+        assertEquals(listOf(Voice("eva", "de", listOf("de"))), Voices.parse("""[{"name":"eva","language":"de"}]""")); assertEquals(emptyList<Voice>(), Voices.parse("""{"ok":true}"""))
+    }
+    @Test fun theVoiceSpeaksTheLanguageOfTheWords() {
+        val all = listOf(Voice("emma", "en-GB", listOf("en-GB")), Voice("lena", "de", listOf("de")), Voice("max"))
+        val of = listOf("emma" to "en", "emma" to "de", "emma" to "fr", "emma" to "", "max" to "de", "gone" to "de").map { (now, l) -> Voices.speaking(now, all, l) }
+        assertEquals(listOf("emma", "lena", "emma", "emma", "max", "gone"), of)
+    }
+    @Test fun theServerIsAskedForItsVoicesBeforeItSpeaksTheFirstTime() = runBlocking {
+        val s = Server(listOf("alba")); val p = prefs(s)
+        assertEquals("alba", String(Voices.speech(p, "Hi.", "tts").first))
+        assertEquals(listOf("/v1/audio/voices", "/v1/audio/speech"), generateSequence { s.web.takeRequest(0, java.util.concurrent.TimeUnit.SECONDS) }.map { it.path }.toList())
+        s.web.shutdown()
     }
     @Test fun aVoiceThatIsNotListedGivesWayOnlyToAList() {
         assertEquals("alba", Voices.fit("af_heart", listOf(Voice("alba"), Voice("anna")))); assertEquals("anna", Voices.fit("anna", listOf(Voice("alba"), Voice("anna")))); assertEquals("mine", Voices.fit("mine", emptyList()))

@@ -2,7 +2,7 @@ import Foundation
 
 /// What is known of each server, by its address: so what was learned of one never speaks for another, and one that moved starts anew.
 @Observable final class ServerStates {
-    struct State { var list: ModelList?, link = AppModel.Link.unknown, voices: [String] = [], key = "", shut = false
+    struct State { var list: ModelList?, link = AppModel.Link.unknown, voices: [String] = [], tongues: [String: [String]] = [:], key = "", shut = false
         /// " It said: x" of a server that refuses the key, or blank.
         var said = ""
     }
@@ -73,7 +73,7 @@ import Foundation
         if self[url].link != link { all[url, default: State()].link = link }
         if self[url].said != said { all[url, default: State()].said = said }
     }
-    func set(_ url: String, voices: [String]) { all[url, default: State()].voices = voices }
+    func set(_ url: String, voices: [String], tongues: [String: [String]] = [:]) { all[url, default: State()].voices = voices; all[url]?.tongues = tongues }
     func keep(_ key: String, for url: String) throws {
         // Blank says that nobody typed one, and the one that does not open now is kept.
         if key.isEmpty, self[url].shut { return }
@@ -413,6 +413,6 @@ extension AppModel {
         let s = settings.of(.speak)
         guard s.url == url, does(.speak) else { return }
         let v = await client(s).voices()
-        if !v.isEmpty { states.set(url, voices: v) }
+        if !v.isEmpty { states.set(url, voices: v.map(\.id), tongues: Dictionary(v.map { ($0.id, $0.languages) }) { a, _ in a }) }
     }
 }

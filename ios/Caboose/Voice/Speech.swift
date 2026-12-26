@@ -164,6 +164,11 @@ nonisolated enum Speech {
     static func lacksVoice(_ e: ServerError, _ text: String) -> Bool {
         invalid.contains(e.code) && (e.field == "voice" || e.said.replacingOccurrences(of: text, with: "").range(of: #"\bvoice\b"#, options: [.regularExpression, .caseInsensitive]) != nil)
     }
+    /// `now` for words in `language`, unless the server says that it does not speak that and that another one does. The same as `Voices.speaking` on Android.
+    static func speaking(_ now: String, _ all: [String], _ tongues: [String: [String]], _ language: String) -> String {
+        func speaks(_ v: String) -> Bool { tongues[v]?.contains { $0.split(separator: "-").first?.lowercased() == language.lowercased() } == true }
+        return language.isEmpty || tongues[now]?.isEmpty != false || speaks(now) ? now : all.first(where: speaks) ?? now
+    }
     static func aboutVoice(_ e: ServerError, _ voice: String, in text: String = "") -> Bool {
         guard !voice.allSatisfy(\.isWhitespace), invalid.contains(e.code) else { return false }
         let name = #"(?<![\p{L}\p{N}_])"# + NSRegularExpression.escapedPattern(for: voice) + #"(?![\p{L}\p{N}_])"#

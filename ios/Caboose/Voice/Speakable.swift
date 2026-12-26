@@ -90,9 +90,9 @@ nonisolated enum Speakable {
     /// For an answer that comes in pieces: a code block is named once between its first fence and its last, and the language of the
     /// numbers is told from all that was said so far, because one sentence is little to go by. `before` is what was said before the answer.
     struct Stream {
-        private var code = false, codeSaid = false, heard: String, numbers: (any NumberWords)?
-        private let words: (String) -> (any NumberWords)?
-        init(before: String = "", _ words: @escaping (String) -> (any NumberWords)? = { _ in nil }) { heard = before; self.words = words }
+        private var code = false, codeSaid = false, heard = "", numbers: (any NumberWords)?
+        private let asked: String, words: (String) -> (any NumberWords)?
+        init(before: String = "", _ words: @escaping (String) -> (any NumberWords)? = { _ in nil }) { asked = before; self.words = words }
 
         /// What is shown while it is heard, and what the voice gets.
         mutating func of(_ piece: String) -> (shown: String, said: String) {
@@ -107,7 +107,8 @@ nonisolated enum Speakable {
                 return (codeNote, codeNote)
             }
             heard += " " + piece
-            if numbers == nil, piece.contains(where: \.isNumber) { numbers = words(heard) }
+            // The answer has the last word on its language. Only a few words of it need the question to tell.
+            if numbers == nil, piece.contains(where: \.isNumber) { numbers = words(heard) ?? words(asked + heard) }
             let shown = Speakable.of(piece)
             if shown.contains(codeNote) { codeSaid = true }
             return (shown, Speakable.of(piece, numbers))

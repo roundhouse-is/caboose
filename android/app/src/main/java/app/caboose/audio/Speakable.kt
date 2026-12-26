@@ -91,7 +91,8 @@ object Speakable {
     class Stream(before: String = "", private val language: suspend (String) -> NumberWords? = { null }) {
         private var code = false
         private var codeSaid = false
-        private val heard = StringBuilder(before)
+        private val asked = before
+        private val heard = StringBuilder()
         private var numbers: NumberWords? = null
         suspend fun of(piece: String): String {
             val fence = piece.trimStart().startsWith("```")
@@ -105,7 +106,8 @@ object Speakable {
                 return CODE
             }
             heard.append(' ').append(piece)
-            if (numbers == null && piece.any { it.isDigit() }) numbers = language(heard.toString())
+            // The answer has the last word on its language. Only a few words of it need the question to tell.
+            if (numbers == null && piece.any { it.isDigit() }) numbers = language(heard.toString()) ?: language("$asked$heard")
             val said = Speakable.of(piece, numbers)
             if (CODE in said) codeSaid = true
             return said

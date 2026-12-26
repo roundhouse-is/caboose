@@ -35,10 +35,14 @@ class SpokenNumbersTest {
 
     @Test fun anAnswerInPiecesKnowsItsLanguageFromAllOfIt() = runBlocking {
         val asked = mutableListOf<String>()
-        val s = Speakable.Stream("How old is it?") { t -> asked += t; en.takeIf { t.length > 30 } }
+        val s = Speakable.Stream("How old is it?") { t -> asked += t; en.takeIf { t.length > 40 } }
         assertEquals("It is old.", s.of("It is **old**. ")); assertEquals(0, asked.size)
         assertEquals("Built in y1962.", s.of("Built in 1962.")); assertEquals("Not y1963.", s.of("Not 1963."))
-        assertEquals(1, asked.size); assertTrue(asked[0].startsWith("How old is it?"))
+        assertEquals(2, asked.size); assertTrue(asked[1].startsWith("How old is it?"))
+    }
+    @Test fun anAnswerInAnotherLanguageThanTheQuestionReadsItsOwnNumbers() = runBlocking {
+        val s = Speakable.Stream("Was kostet die Fahrt nach Graz am Montag?") { t -> en.takeUnless { "Fahrt" in t } }
+        assertEquals("Built in y1962.", s.of("Built in 1962."))
     }
     @Test fun aListKeepsItsNumbersAndATableItsRows() = assertEquals("1. Go at <7> <40>.\nMonday, <9> <0> <5>, y1962.", Speakable.of("1. Go at **7:40**\n\n| Monday | 9:05 | 1962 |\n", en).replace("| ", ""))
 }

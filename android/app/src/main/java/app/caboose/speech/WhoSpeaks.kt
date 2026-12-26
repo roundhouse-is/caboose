@@ -29,11 +29,11 @@ object WhoSpeaks {
 
     /** The voice for one answer. [language] says which one a text is in. [fell] hears that the server failed and the phone reads the rest. */
     fun maker(prefs: Prefs, language: suspend (String) -> Locale?, fell: (Exception) -> Unit = {}): SpeechMaker<Pair<ByteArray, Int>> =
-        makerOf(prefs, language, { t, m -> Voices.speech(prefs, t, m) }, { t, l, v -> PhoneVoice.speech(t, l, v) }, fell)
+        makerOf(prefs, language, { t, m -> Voices.speech(prefs, t, m) { language(t) } }, { t, l, v -> PhoneVoice.speech(t, l, v) }, fell)
 
     /** The streaming voice for Live. Server speech streams as PCM arrives; phone speech wraps its buffer. */
     fun streamMaker(prefs: Prefs, language: suspend (String) -> Locale?, fell: (Exception) -> Unit = {}): SpeechMaker<PcmStream> =
-        makerOf(prefs, language, { t, m -> Voices.speechStream(prefs, t, m) }, { t, l, v -> PhoneVoice.speech(t, l, v).let { PcmStream.of(it.first, it.second) } }, fell)
+        makerOf(prefs, language, { t, m -> Voices.speechStream(prefs, t, m) { language(t) } }, { t, l, v -> PhoneVoice.speech(t, l, v).let { PcmStream.of(it.first, it.second) } }, fell)
 
     private fun <T> makerOf(
         prefs: Prefs,

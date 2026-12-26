@@ -20,7 +20,7 @@ extension AppModel {
     func voiceMaker(_ language: @escaping (String) -> String?, steppedIn: @escaping () -> Void) -> SpeechMaker<Sound> {
         let name = voice
         return voiceMakerOf(
-            server: { try await self.speak($0, voice: name) },
+            server: { try await self.speak($0, voice: self.voice(name, for: language($0))) },
             phone: { try await self.phone.speak($0, language: language($0), chosen: self.settings.phoneVoices) },
             steppedIn: steppedIn
         )
@@ -30,7 +30,7 @@ extension AppModel {
     func voiceStreamMaker(_ language: @escaping (String) -> String?, steppedIn: @escaping () -> Void) -> SpeechMaker<SpeechStream> {
         let name = voice
         return voiceMakerOf(
-            server: { try await self.speakStream($0, voice: name) },
+            server: { try await self.speakStream($0, voice: self.voice(name, for: language($0))) },
             phone: { .fixed(try await self.phone.speak($0, language: language($0), chosen: self.settings.phoneVoices)) },
             steppedIn: steppedIn
         )

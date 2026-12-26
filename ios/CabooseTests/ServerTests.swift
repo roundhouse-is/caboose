@@ -56,7 +56,7 @@ struct LookTests {
         let s = try StandIn()
         guard case .listed(let l) = await Server(url: s.url, key: "").look() else { Issue.record("no list"); return }
         #expect(l.models.count == 5 && l.url == s.url && l.kinds)
-        #expect(await Server(url: s.url, key: "").voices() == ["anna", "ben"])
+        #expect(await Server(url: s.url, key: "").voices().map(\.id) == ["anna", "ben"])
         let page = try StandIn(models: "<html>"), bare = try StandIn(models: #"{"data":[]}"#)
         #expect(await Server(url: page.url, key: "").look() == .notAServer)
         #expect(await Server(url: bare.url, key: "").look() == .empty)

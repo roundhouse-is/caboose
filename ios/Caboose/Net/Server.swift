@@ -186,6 +186,12 @@ nonisolated struct Server: ChatBackend, Sendable {
         return c
     }
 
+    /// The model list as the server writes it.
+    func page() async throws -> String {
+        let (data, resp) = try await Self.session.data(for: request(listPath, timeout: 15), hops: SameHost.loose)
+        guard (resp as? HTTPURLResponse)?.statusCode == 200 else { throw ServerError(kind: .refused, message: "") }
+        return String(decoding: data, as: UTF8.self)
+    }
     private func listed() async -> Checked {
         if !ServerKey.fits(key) { return .badKey }
         do {
@@ -299,18 +305,22 @@ nonisolated struct Server: ChatBackend, Sendable {
         } ?? nil
     }
 
-    func voices() async -> [String] { service == nil ? await named(Self.under("/v1/audio/voices", bare)) : [] }
+    /// The voices, and what each speaks where the server says it.
+    func voices() async -> [(id: String, languages: [String])] { service == nil ? await named(Self.under("/v1/audio/voices", bare)) : [] }
     /// The voices that llama.cpp names for a model that speaks, which its list of models leaves out. Empty when it names none.
     func voices(of model: String) async -> [String] {
         guard service == nil, let id = model.addingPercentEncoding(withAllowedCharacters: .alphanumerics) else { return [] }
-        return await named("/props?model=\(id)")
+        return await named("/props?model=\(id)").map(\.id)
     }
-    private func named(_ path: String) async -> [String] {
+    private func named(_ path: String) async -> [(id: String, languages: [String])] {
         guard let r = try? request(path, timeout: 15), let (data, _) = try? await send(r),
               let root = try? JSONSerialization.jsonObject(with: data) else { return [] }
         let o = root as? [String: Any]
         let rows = (o?["voices"] ?? o?["data"] ?? root) as? [Any] ?? []
-        return rows.compactMap { $0 as? String ?? ($0 as? [String: Any])?["id"] as? String ?? ($0 as? [String: Any])?["name"] as? String }
+        return rows.compactMap { r in
+            let o = r as? [String: Any]
+            return (r as? String ?? o?["id"] as? String ?? o?["name"] as? String).map { ($0, o?["languages"] as? [String] ?? (o?["language"] as? String).map { [$0] } ?? []) }
+        }
     }
 
     // MARK: Chat

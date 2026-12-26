@@ -50,11 +50,18 @@ struct SpokenNumbersTests {
         #expect(Speakable.of("1. Go at **7:40**\n\n| Monday | 9:05 | 1962 |\n", Marks("en-US")).replacing("| ", with: "") == "1. Go at <7> <40>.\nMonday, <9> <0> <5>, y1962.")
     }
     @Test func anAnswerInPiecesKnowsItsLanguageFromAllOfItAndIsShownAsWritten() {
-        var asked: [String] = [], s = Speakable.Stream(before: "How old is it?") { asked.append($0); return $0.count > 30 ? Marks("en-US") : nil }
+        var asked: [String] = [], s = Speakable.Stream(before: "How old is it?") { asked.append($0); return $0.count > 40 ? Marks("en-US") : nil }
         #expect(s.of("It is **old**. ").said == "It is old." && asked.isEmpty)
         let built = s.of("Built in 1962."), not = s.of("Not 1963.")
         #expect(built == ("Built in 1962.", "Built in y1962.") && not.said == "Not y1963.")
-        #expect(asked.count == 1 && asked.first?.hasPrefix("How old is it?") == true)
+        #expect(asked.count == 2 && asked.last?.hasPrefix("How old is it?") == true)
+        var other = Speakable.Stream(before: "Was kostet die Fahrt nach Graz am Montag?") { $0.contains("Fahrt") ? nil : Marks("en-US") }
+        #expect(other.of("Built in 1962.").said == "Built in y1962.", "the answer has another language than the question")
+    }
+    @Test func theVoiceSpeaksTheLanguageOfTheWords() {
+        let all = ["emma", "lena", "max"], tongues = ["emma": ["en-GB"], "lena": ["de"], "max": []]
+        let of = [("emma", "en"), ("emma", "de"), ("emma", "fr"), ("emma", ""), ("max", "de"), ("gone", "de")].map { Speech.speaking($0, all, tongues, $1) }
+        #expect(of == ["emma", "lena", "emma", "emma", "max", "gone"])
     }
     @Test func theSpeedsAreThoseOfAndroid() {
         #expect(SpeechSpeed.all.map(SpeechSpeed.name) == ["0.8x", "1x", "1.25x", "1.5x"] && SpeechSpeed.nearest(1.3) == 1.25)

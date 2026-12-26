@@ -641,6 +641,8 @@ struct LastTurn: Equatable { var model: String, usage: Usage, tools: Int }
         // that was chosen here stays. A service has many makers of voices, so there it may belong to another model.
         return settings.of(.speak).service == nil || wantsVoice ? settings.voice : ""
     }
+    /// `voice` for words in `language`, unless the server says that it does not speak that and that another one does.
+    func voice(_ now: String, for language: String?) -> String { Speech.speaking(now, allVoices, states[settings.of(.speak).url].tongues, language ?? "") }
     /// The speech models that refused a request without the name of a voice, so a person has to give one.
     private var nameless: Set<String> = [] { didSet { save(nameless, "nameless") } }
     var wantsVoice: Bool { nameless.contains(sight(model(.speak), settings.of(.speak))) }
