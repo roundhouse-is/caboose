@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import Synchronization
 import UIKit
 import UserNotifications
 
@@ -37,6 +38,41 @@ nonisolated enum ParcelCode {
     }
 }
 
+/// The one picture that a mail only links to.
+nonisolated enum ParcelLink {
+    private static let most = 2_000_000, steps = 5
+
+    /// Whether the way from `from` to `to` is followed. Another host would learn of the phone too, so that takes a tap.
+    static func follows(_ from: String, _ to: String, tapped: Bool) -> Bool {
+        guard let a = URL(string: from)?.host()?.lowercased(), let u = URL(string: to), let b = u.host()?.lowercased() else { return false }
+        return u.scheme?.lowercased() == "https" && (tapped || a == b)
+    }
+    private final class Way: NSObject, URLSessionTaskDelegate {
+        let tapped: Bool
+        private let count = Mutex(0)
+        init(_ tapped: Bool) { self.tapped = tapped }
+        func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection r: HTTPURLResponse, newRequest n: URLRequest, completionHandler: @escaping @Sendable (URLRequest?) -> Void) {
+            let step = count.withLock { $0 += 1; return $0 }
+            completionHandler(step < ParcelLink.steps && ParcelLink.follows(r.url?.absoluteString ?? "", n.url?.absoluteString ?? "", tapped: tapped) ? n : nil)
+        }
+    }
+    /// Loads `url`. Only over https, without a cookie or a name of the person. A test puts its own `types`.
+    @concurrent static func load(_ url: String, tapped: Bool, types: [AnyClass]? = nil) async -> Data? {
+        guard let u = URL(string: url), u.scheme?.lowercased() == "https" else { return nil }
+        let c = URLSessionConfiguration.ephemeral
+        c.httpShouldSetCookies = false; c.httpCookieAcceptPolicy = .never; c.timeoutIntervalForRequest = 20; c.timeoutIntervalForResource = 20
+        if let types { c.protocolClasses = types }
+        let session = URLSession(configuration: c, delegate: Way(tapped), delegateQueue: nil)
+        defer { session.finishTasksAndInvalidate() }
+        var r = URLRequest(url: u)
+        r.setValue("image/*", forHTTPHeaderField: "Accept")
+        guard let (bytes, answer) = try? await session.bytes(for: r), (answer as? HTTPURLResponse)?.statusCode == 200, answer.expectedContentLength <= Int64(most) else { return nil }
+        var out = Data()
+        do { for try await b in bytes { out.append(b); if out.count > most { return nil } } } catch { return nil }
+        return out
+    }
+}
+
 /// The parcels of the phone, where they are found, and what they say. They lie in the app's own files beside the store, with the pictures of
 /// their codes, and nothing of them is logged.
 @Observable final class ParcelDesk {
@@ -48,11 +84,11 @@ nonisolated enum ParcelCode {
     /// The parcel whose page is open, and whether its code or its newest mail is. A notice, a row and the card open it.
     var open: Open?
     @ObservationIgnored private var undo: (id: String, act: () -> Void)?
-    /// A test puts its own mailbox, server and network.
-    @ObservationIgnored var lookMail: (([String]) async throws -> (found: [(Mailbox, Mail)], missed: [String]))?
-    @ObservationIgnored var whole: ((Mailbox, Int) async throws -> Mail?)?
+    /// A test puts its own mailboxes, server and network.
+    @ObservationIgnored var boxes: [(box: Mailbox, server: MailBackend)]?
     @ObservationIgnored var ask: ((String, String) async throws -> String)?
-    @ObservationIgnored var fetch: (String) async -> Data? = { await ParcelDesk.load($0) }
+    /// Loads the one picture at an address. The second value says that the person tapped for it.
+    @ObservationIgnored var fetch: (String, Bool) async -> Data? = { await ParcelLink.load($0, tapped: $1) }
     @ObservationIgnored private var looking = false
 
     init(_ app: AppModel) {
@@ -118,6 +154,8 @@ nonisolated enum ParcelCode {
         undo = (id, back)
         return back
     }
+    /// The person says that a parcel of an unknown sender is real. From then on it is one like any other.
+    func real(_ id: String) { change { $0.map { p in var p = p; if p.id == id { p.real = true }; return p } } }
     /// Takes back what the person said, also after a restart.
     func back(_ id: String) {
         if let undo, undo.id == id { self.undo = nil; return undo.act() }
@@ -132,26 +170,11 @@ nonisolated enum ParcelCode {
 
     // MARK: A picture that the mail only links to
 
-    nonisolated private static let most = 2_000_000
-    /// Loads the one picture at `url`. Only over https, without a cookie or a name of the person.
-    @concurrent nonisolated private static func load(_ url: String) async -> Data? {
-        guard let u = URL(string: url), u.scheme?.lowercased() == "https" else { return nil }
-        let c = URLSessionConfiguration.ephemeral
-        c.httpShouldSetCookies = false; c.httpCookieAcceptPolicy = .never; c.timeoutIntervalForRequest = 20; c.timeoutIntervalForResource = 20
-        let session = URLSession(configuration: c)
-        defer { session.finishTasksAndInvalidate() }
-        var r = URLRequest(url: u)
-        r.setValue("image/*", forHTTPHeaderField: "Accept")
-        guard let (bytes, answer) = try? await session.bytes(for: r), (answer as? HTTPURLResponse)?.statusCode == 200, answer.expectedContentLength <= Int64(most) else { return nil }
-        var out = Data()
-        do { for try await b in bytes { out.append(b); if out.count > most { return nil } } } catch { return nil }
-        return out
-    }
     /// Loads the linked code of `id`, as the person asked. False when it did not load or holds no code.
     func getCode(_ id: String) async -> Bool {
         guard let p = one(id) else { return false }
         if p.link.isEmpty { return !p.picture.isEmpty }
-        guard let d = await fetch(p.link), let c = await ParcelCode.pick([d], number: p.number), one(id) != nil else { return false }
+        guard let d = await fetch(p.link, true), let c = await ParcelCode.pick([d], number: p.number), one(id) != nil else { return false }
         let name = store(c)
         change { $0.map { $0.id == id ? Self.with($0, name, c) : $0 } }
         return true
@@ -197,50 +220,70 @@ nonisolated enum ParcelCode {
 
 extension ParcelDesk {
     /// How far the first look goes back. No shop keeps a parcel much longer.
-    private static let firstDays = 14, keepDealt: TimeInterval = 21 * 86_400, lastKey = "parcel.look.last", dealtKey = "parcel.look.dealt"
+    private static let firstDays = 14, keepDealt: TimeInterval = 21 * 86_400, lastKey = "parcel.look.boxes", dealtKey = "parcel.look.dealt"
 
-    /// Looks for mails that say a parcel waits, in every mailbox that may be read, with or without Your shopping. A mail that no server could
-    /// read stays on the list: the look is marked as done only when none is left.
+    /// Looks for mails that say a parcel waits, in every mailbox that may be read, with or without Your shopping. Each mailbox has its own last
+    /// look, which counts only when all its mails were read. So one that needs a sign-in or cannot be reached was not looked at, and one that is new
+    /// here is looked at as far back as a parcel is kept.
     func look(services: [ParcelService] = ParcelServices.all) async {
-        guard !looking, lookMail != nil || app.ready && app.shop.hasMailbox else { return }
+        guard !looking, boxes != nil || app.ready && app.shop.hasMailbox else { return }
         looking = true
         defer { looking = false }
-        let start = app.folders.now(), last = app.defaults.object(forKey: Self.lastKey) as? Date
-        let since = last.map { ShopLook.since(last: $0) } ?? Day(start, zone).plus(days: -Self.firstDays).iso
-        let got: (found: [(Mailbox, Mail)], missed: [String])
-        do {
-            if let lookMail { got = try await lookMail(ParcelRead.terms) } else { got = try await app.mail.desk.look(try ParcelRead.terms.map { try ImapSearch.build(text: $0, after: since) }, 200) }
-        } catch { return }
-        var dealt = (app.defaults.dictionary(forKey: Self.dealtKey) as? [String: Double] ?? [:]).filter { start.timeIntervalSince1970 - $0.value < Self.keepDealt }
-        var seen = Set<String>()
-        let fresh = got.found.map { ($0, $1, FolderWork.row($0, $1)) }.filter { !$2.own && !$2.failed && dealt[Self.key($2)] == nil && seen.insert(Self.key($2)).inserted }.sorted { $0.2.at < $1.2.at }
-        if !fresh.isEmpty {
-            var ask = ask
-            if ask == nil {
-                guard let m = try? await app.folders.shortModel() else { return }
-                ask = m.ask
-            }
-            let orders = orders()
-            for (box, head, _) in fresh {
+        let start = app.folders.now(), all = boxes?.map(\.box) ?? app.mail.all, known = Set(all.map { "\($0.id)" })
+        func kept(_ k: String) -> [String: Double] { app.defaults.dictionary(forKey: k) as? [String: Double] ?? [:] }
+        var last = kept(Self.lastKey).filter { known.contains($0.key) }, dealt = kept(Self.dealtKey).filter { start.timeIntervalSince1970 - $0.value < Self.keepDealt }
+        func deal(_ l: [String]) { for k in l { dealt[k] = start.timeIntervalSince1970 }; app.defaults.set(dealt, forKey: Self.dealtKey) }
+        var ask = ask, orders: [Order]?
+        for box in all {
+            let server = boxes?.first { $0.box.id == box.id }?.server
+            guard server != nil || app.mail.desk.reads(box.id) else { continue }
+            let since = last["\(box.id)"].map { ShopLook.since(last: Date(timeIntervalSince1970: $0)) } ?? Day(start, zone).plus(days: -Self.firstDays).iso
+            let before = Set(dealt.keys)
+            var heads: [(mail: Mail, place: String)] = []
+            do {
+                func read(_ s: MailBackend) async throws {
+                    var uids = Set<Int>(), validity = 0
+                    for t in ParcelRead.terms { let r = try await s.uids(try ImapSearch.build(text: t, after: since)); validity = r.validity; uids.formUnion(r.uids) }
+                    // Of a mail that was dealt with nothing is fetched again.
+                    let place = { (uid: Int) in "\(box.id):\(validity):\(uid)" }
+                    let new = uids.filter { !before.contains(place($0)) }.sorted(by: >).prefix(200)
+                    if !new.isEmpty { heads = try await s.starts(Array(new)).map { ($0, place($0.uid)) } }
+                }
+                if let server { try await server.session { try await read($0) } } else { try await app.mail.desk.session(box.id) { try await read($0) } }
+            } catch { if Task.isCancelled { return }; continue }
+            for (head, place) in heads.sorted(by: { ($0.mail.date ?? .distantPast) < ($1.mail.date ?? .distantPast) }) {
+                let h = FolderWork.row(box, head)
+                if h.own || h.failed || dealt[Self.key(h)] != nil { deal([place]); continue }
+                if ask == nil { ask = (try? await app.folders.shortModel())?.ask }
                 guard !Task.isCancelled, let ask else { return }
-                let mail: Mail
                 do {
-                    guard let m = whole != nil ? try await whole?(box, head.uid) : try await app.mail.desk.open(box).get(all: true, head.uid) else { continue }
-                    mail = m
+                    guard let mail = try await (server ?? app.mail.desk.open(box)).get(all: true, head.uid) else { deal([place]); continue }
+                    let row = FolderWork.row(box, mail), input = ParcelRead.input(sender: row.sender, subject: row.subject, sent: Moment(row.at, zone).iso, text: row.text, linked: mail.parsed.linked.prefix(12).map(\.near))
+                    let (a, twice) = try await Self.answer(row.text + "\n" + row.subject, input, ask)
+                    let l = orders ?? self.orders()
+                    orders = l
+                    if let a { await take(box, mail, row, a, l, services, twice: twice) }
+                    // The server was there. Without an answer that can be read the mail is no parcel.
+                    deal([place, Self.key(row)])
                 } catch { return }
-                let row = FolderWork.row(box, mail), input = ParcelRead.input(sender: row.sender, subject: row.subject, sent: Moment(row.at, zone).iso, text: row.text, linked: mail.parsed.linked.prefix(12).map(\.near))
-                do {
-                    var a = Self.parse(try await ask(ParcelRead.ask, input))
-                    if a == nil { a = Self.parse(try await ask(ParcelRead.ask, input)) }
-                    if let a { await take(box, mail, row, a, orders, services) }
-                } catch { return }
-                // The server was there. Without an answer that can be read the mail is no parcel.
-                dealt[Self.key(row)] = start.timeIntervalSince1970
-                app.defaults.set(dealt, forKey: Self.dealtKey)
             }
+            last["\(box.id)"] = start.timeIntervalSince1970
+            app.defaults.set(last, forKey: Self.lastKey)
         }
-        if got.missed.isEmpty { app.defaults.set(start, forKey: Self.lastKey) }
         relink()
+    }
+    /// What the model says of one mail, and whether a second look agrees that its parcel is gone. When that finds the parcel still there, the mail
+    /// is read once more, since a reminder that was taken for the end of a parcel would lose it.
+    static func answer(_ text: String, _ input: String, _ ask: (String, String) async throws -> String) async throws -> (JSON?, Bool) {
+        func one(_ system: String) async throws -> JSON? {
+            if let a = parse(try await ask(system, input)) { return a }
+            return parse(try await ask(system, input))
+        }
+        guard let a = try await one(ParcelRead.ask) else { return (nil, false) }
+        guard ParcelRead.closes(a) else { return (a, false) }
+        let now = ParcelRead.now(text, try await one(ParcelRead.check))
+        if now == "waits", let b = try await one(ParcelRead.ask), ParcelRead.said(b) == "yes" { return (b, false) }
+        return (a, now == ParcelRead.said(a))
     }
     private static func key(_ m: FolderMail) -> String { m.messageId.isBlank ? "\(m.box):\(m.uid)" : m.messageId }
     private static func parse(_ s: String) -> JSON? {
@@ -249,8 +292,8 @@ extension ParcelDesk {
     }
 
     /// Keeps what `answer` says of the mail `m`, as far as the mail and its sender bear it out.
-    func take(_ box: Mailbox, _ mail: Mail, _ m: FolderMail, _ answer: JSON, _ orders: [Order], _ services: [ParcelService] = ParcelServices.all) async {
-        guard var p = ParcelRead.accept(m.text + "\n" + m.subject, sender: m.sender, at: Int(m.at.timeIntervalSince1970 * 1000), answer, zone: zone, services: services, name: m.name) else { return }
+    func take(_ box: Mailbox, _ mail: Mail, _ m: FolderMail, _ answer: JSON, _ orders: [Order], _ services: [ParcelService] = ParcelServices.all, twice: Bool = false) async {
+        guard var p = ParcelRead.accept(m.text + "\n" + m.subject, sender: m.sender, at: Int(m.at.timeIntervalSince1970 * 1000), answer, zone: zone, services: services, name: m.name, twice: twice) else { return }
         let byNumber = orders.first { !p.number.isEmpty && $0.parcel == p.number }, said = ParcelRead.order(m.text, answer)
         let order = byNumber ?? (said.isEmpty ? nil : orders.first { $0.number == said })
         let who = Self.sender(box, mail, m, p, orders, fits: byNumber != nil, own: app.mail.all.map { $0.address.lowercased() }, services)
@@ -262,8 +305,8 @@ extension ParcelDesk {
         let link = inside == nil && (1...max(1, linked.count)).contains(n) && !linked.isEmpty ? linked[n - 1].url : ""
         // Loading a picture tells its site the address of the phone. Through a mask that is what the person hides, so it waits for a tap.
         var got = inside
-        if !link.isEmpty, who.trust == Parcel.checked, who.relay.isEmpty, let d = await fetch(link) { got = await ParcelCode.pick([d], number: p.number) }
-        p.link = got == nil && who.trust != Parcel.unsure ? link : ""
+        if !link.isEmpty, who.trust == Parcel.checked, who.relay.isEmpty, let d = await fetch(link, false) { got = await ParcelCode.pick([d], number: p.number) }
+        p.link = got == nil ? link : ""
         keep(p, got)
     }
 
@@ -273,7 +316,7 @@ extension ParcelDesk {
         let host = Providers.domain(m.sender), relay = Relay.through(mail.parsed, address: box.address, provider: box.provider), known = ParcelServices.of(host: host, services)
         // A mail that somebody sent on is judged by the sender it names, which no provider can confirm.
         let forwarded = relay == nil && m.sender.lowercased() != mail.from.lowercased()
-        let named = ParcelServices.named(p.carrier, services), poses = named != nil && known?.name != named?.name
+        let named = ParcelServices.named(p.carrier, services), poses = named != nil && known?.market != true && known?.name != named?.name
         let silent = forwarded ? own.contains(mail.from.lowercased()) : !mail.parsed.trace.contains { $0.name == "authentication-results" }
         let trust = ParcelTrust.of(failed: m.failed, proven: !forwarded && relay == nil && !host.isEmpty && Relay.proven(mail.parsed.trace, [host], address: box.address, provider: box.provider), known: known != nil,
                                    ours: !host.isEmpty && orders.contains { !$0.shop.isEmpty && TrackLink.hostMatches(host, domain: $0.shop) }, relay: relay != nil, relayProven: relay?.checked == true,
@@ -293,7 +336,7 @@ extension ParcelDesk {
         all.compactMap { p in
             let phase = ParcelPlan.phase(p, now, region, zone)
             // What a mail asks for stands in red on the page of its order.
-            if phase == ParcelPlan.gone || !p.asks.isEmpty && !p.order.isEmpty { return nil }
+            if phase == ParcelPlan.gone || p.unsure && !p.asks.isEmpty && !p.order.isEmpty { return nil }
             return ActionInput(id: "pickup:\(p.id)", kind: .pickup, title: ParcelPlan.title(p, phase), fromKind: "Parcel", fromName: ParcelPlan.detail(p, now, region, zone), at: Int64(p.at),
                                primaryButton: phase == ParcelPlan.unsure ? "Look" : phase == ParcelPlan.ask || p.kind == Parcel.neighbour ? "Picked up" : ParcelPlan.show(p),
                                target: .pickup(id: p.id, last: phase == ParcelPlan.last, unsure: phase == ParcelPlan.unsure))

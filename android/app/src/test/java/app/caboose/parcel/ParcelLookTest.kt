@@ -18,6 +18,7 @@ import app.caboose.shop.ShopPage
 import app.caboose.work.Notif
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.*
+import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Before
@@ -45,34 +46,33 @@ class ParcelLookTest {
     private fun ms(t: String) = LocalDateTime.parse(t).atZone(zone).toInstant().toEpochMilli()
 
     @Before @After fun clean() = runBlocking {
-        TestKeyStore.install(); FolderDesk.workFor = null; ParcelDesk.fetch = { null }; ParcelDesk.open.value = null
+        TestKeyStore.install(); FolderDesk.workFor = null; ParcelDesk.fetch = { _, _ -> null }; ParcelDesk.open.value = null
         AppDb.get(app).folders().clear(); AppDb.get(app).shop().clearPages()
         app.getSharedPreferences("parcel_look", Context.MODE_PRIVATE).edit().clear().commit()
         File(app.filesDir, "parcels").deleteRecursively(); ParcelDesk.forget()
     }
 
     private class Box(var mails: List<Full>, override val own: String) : MailBackend {
-        var mark = "1"; var searches = 0
-        override fun list(folder: String, criteria: String, limit: Int): List<Full> { searches++; return mails.take(limit) }
+        var mark = "1"; var searches = 0; var away = false; val asked = ArrayList<String>()
+        override fun list(folder: String, criteria: String, limit: Int): List<Full> { if (away) throw java.io.IOException("away"); searches++; asked += criteria; return mails.take(limit) }
         override fun get(folder: String, uid: Long) = mails.firstOrNull { it.header.uid == uid }
         override fun file(folder: String, uid: Long, to: File, alive: () -> Unit, pick: (List<MailFile>) -> MailFile) = error("no file")
         override fun saveDraft(raw: ByteArray) {}
         override fun send(to: List<String>, raw: ByteArray) {}
         override fun replies(messageId: String): List<Header> = emptyList()
-        override fun mark() = mark
+        override fun mark() = if (away) throw java.io.IOException("away") else mark
     }
     private fun full(raw: String, uid: Long = 1) = MailParse.full(Fetched(uid, "", 0, raw.replace("\n", "\r\n").toByteArray()))
     private fun box(vararg mails: Full) = Box(mails.toList(), doc.s("address"))
-    private fun use(b: Box, ask: suspend (String) -> String) {
-        val l = Linked("1", doc.s("address"), MailStore(MapKv())) { b }.also { it.provider = doc.s("provider") }
-        FolderDesk.workFor = { c -> FolderWork(FolderDesk.dao(c), { listOf(l) }, { FolderModel(8_000) { _, u -> ask(u) } }) }
-    }
+    private fun linked(b: Box, id: String = "1", trouble: String? = null) = Linked(id, doc.s("address"), MailStore(MapKv()), trouble) { b }.also { it.provider = doc.s("provider") }
+    private fun use(b: Box, ask: suspend (String) -> String) = use(listOf(linked(b))) { _, u -> ask(u) }
+    private fun use(l: List<Linked>, ask: suspend (String, String) -> String) { FolderDesk.workFor = { c -> FolderWork(FolderDesk.dao(c), { l }, { FolderModel(8_000, ask) }) } }
 
     @Test fun `each mail becomes what its sender and its words bear out`() = runBlocking {
         val wrong = ArrayList<String>()
         for (c in doc["cases"]!!.jsonArray.map { it.jsonObject }) {
             clean(); val asked = ArrayList<String>()
-            ParcelDesk.fetch = { u -> asked += u; c.s("fetch").takeIf { it.isNotEmpty() }?.let { Base64.getDecoder().decode(it) } }
+            ParcelDesk.fetch = { u, _ -> asked += u; c.s("fetch").takeIf { it.isNotEmpty() }?.let { Base64.getDecoder().decode(it) } }
             val orders = c["orders"]!!.jsonArray.map { it.jsonObject }.map { ParcelDesk.Order("77", it.s("number"), it.s("parcel"), it.s("shop")) }
             use(box()) { "" }; val work = FolderDesk.work(app); val l = work.accounts().single(); val f = full(c.s("raw"))
             ParcelLook.take(app, work, l, f, work.row(l, "all", f), c["answer"]!!.jsonObject, orders, services)
@@ -110,6 +110,54 @@ class ParcelLookTest {
         use(box(full(c.s("raw")))) { if (away) error("away") else c["answer"].toString() }
         ParcelLook.look(app, now, services); assertEquals(0, ParcelDesk.all(app).size)
         away = false; ParcelLook.look(app, now + 1000, services); assertEquals(1, ParcelDesk.all(app).size)
+    }
+    @Test fun `a mailbox that could not be asked was not looked at`() = runBlocking {
+        val c = raw("a large code"); val here = box(); val b = box(full(c.s("raw"))).also { it.away = true }; val say: suspend (String, String) -> String = { _, _ -> c["answer"].toString() }
+        use(listOf(linked(here), linked(b, "2"), linked(b, "3", trouble = MailRoute.NEEDS_SIGN_IN)), say)
+        ParcelLook.look(app, now, services); assertEquals(0, ParcelDesk.all(app).size)
+        // Now it answers again. Its mails are looked for as far back as a parcel is kept, and those of the other only from its last look.
+        b.away = false; here.mark = "2"; here.asked.clear()
+        ParcelLook.look(app, now + 60_000, services); assertEquals(1, ParcelDesk.all(app).size)
+        assertTrue(b.asked.first(), "24-Dec-2026" in b.asked.first()); assertTrue(here.asked.first(), "05-Jan-2027" in here.asked.first())
+    }
+    @Test fun `a mailbox added later is looked at from the start`() = runBlocking {
+        val c = raw("a large code"); val say: suspend (String, String) -> String = { _, _ -> c["answer"].toString() }
+        use(listOf(linked(box())), say); ParcelLook.look(app, now + 5 * 86_400_000L, services)
+        use(listOf(linked(box()), linked(box(full(c.s("raw"))), "2")), say); ParcelLook.look(app, now + 5 * 86_400_000L + 60_000, services)
+        assertEquals(1, ParcelDesk.all(app).size)
+    }
+    @Test fun `a waiting parcel is closed only when two looks say so`() = runBlocking {
+        val c = raw("a large code"); val waits = c["answer"].toString(); val back = """{"waits":"back","words":"Ihr Paket liegt im Paketshop bereit","carrier":"Parcelway","number":"551200987705"}"""
+        suspend fun after(vararg said: String): Parcel {
+            clean(); use(box(full(c.s("raw")))) { waits }; ParcelLook.look(app, now, services)
+            val left = said.toMutableList(); use(listOf(linked(box(full(c.s("raw").replace("<m1@", "<m2@"), 2)).also { it.mark = "2" }))) { _, _ -> left.removeAt(0) }
+            ParcelLook.look(app, now + 60_000, services); assertEquals(emptyList<String>(), left); return ParcelDesk.all(app).single()
+        }
+        fun now(s: String) = """{"now":"$s","words":"Ihr Paket liegt im Paketshop bereit"}"""
+        assertEquals(Parcel.BACK, after(back, now("back")).state)
+        // The second look finds it there, and so does the next reading.
+        after(back, now("waits"), waits).let { assertEquals(Parcel.WAITING to "", it.state to it.news) }
+        after(back, now("waits"), back).let { assertEquals(Parcel.WAITING to Parcel.BACK, it.state to it.news); assertEquals(2, it.mails.size) }
+        after(back, now("other")).let { assertEquals(Parcel.WAITING to Parcel.BACK, it.state to it.news) }
+        after(back, now("back").replace("Paketshop", "Lager")).let { assertEquals(Parcel.WAITING to Parcel.BACK, it.state to it.news) }
+    }
+    @Test fun `it is real makes it a parcel like any other`() = runBlocking {
+        val c = raw("a name that the provider did not confirm"); use(box(full(c.s("raw")))) { c["answer"].toString() }; ParcelLook.look(app, now, services)
+        val at = LocalDateTime.parse("2027-01-08T10:00"); fun rows() = ParcelRows.of(ParcelDesk.all(app), at.atZone(zone), "").single()
+        val p = ParcelDesk.all(app).single(); assertEquals("Look", rows().primaryButton); assertEquals(0, ParcelPlan.notices(p, "", zone).size)
+        ParcelDesk.real(app, p.id); val r = ParcelDesk.one(app, p.id)!!
+        assertEquals("Show number", rows().primaryButton); assertEquals(2, ParcelPlan.notices(r, "", zone).size); assertEquals("You said that this one is real.", ParcelPlan.sender(r))
+        // It stays so in the backup.
+        assertEquals(r, Json.decodeFromString(ParcelCopy.serializer(), Json.encodeToString(ParcelCopy.serializer(), ParcelDesk.copy(app))).parcels.single())
+    }
+    @Test fun `a linked picture goes to another host only after a tap`() = runBlocking {
+        val seen = ArrayList<String>()
+        val net = okhttp3.OkHttpClient.Builder().followRedirects(false).addInterceptor { x ->
+            val u = x.request().url.toString(); seen += u; val b = okhttp3.Response.Builder().request(x.request()).protocol(okhttp3.Protocol.HTTP_1_1).message("")
+            when { u.endsWith("/a") -> b.code(302).header("Location", "/b"); u.endsWith("/b") -> b.code(302).header("Location", "https://count.example/c"); else -> b.code(200) }.body("code".toResponseBody()).build()
+        }.build()
+        assertNull(ParcelLink.load("https://img.parcelway.example/a", false, net)); assertEquals(listOf("https://img.parcelway.example/a", "https://img.parcelway.example/b"), seen)
+        assertEquals("code", ParcelLink.load("https://img.parcelway.example/a", true, net)?.decodeToString()); assertNull(ParcelLink.load("http://img.parcelway.example/c", true, net))
     }
     @Test fun `picked up makes the order received, and Undo takes both back`() = runBlocking {
         val shopping = ShopDesk.start(app); val id = AppDb.get(app).folders().insert(Folder(name = "Voltwerk: lamp", state = Folder.KEPT, createdAt = now))

@@ -333,7 +333,7 @@
    "want": {
     "trust": "unsure",
     "relay": "",
-    "sender": "The sender is not Parcelway, and no order has this number. Check the number with Parcelway before you go."
+    "sender": "The mail names Parcelway, but Caboose does not know the address it came from, and no order has this number. Check the number with Parcelway before you go."
    }
   },
   {
@@ -368,7 +368,7 @@
     "trust": "unsure",
     "relay": "",
     "order": true,
-    "sender": "The sender is not Parcelway. Check the number with Parcelway before you go."
+    "sender": "The mail names Parcelway, but Caboose does not know the address it came from. Check the number with Parcelway before you go."
    }
   },
   {

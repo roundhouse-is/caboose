@@ -71,6 +71,7 @@ internal fun ParcelCard(p: Parcel, steps: ParcelActs) {
             if (p.place.isNotEmpty()) Text(p.place, style = T.bold, color = C.text)
             if (p.address().isNotEmpty()) Text(p.address(), style = T.body, color = C.text)
             Text(ParcelPlan.kept(p, now.toLocalDate()), style = T.body, color = C.text)
+            if (p.news.isNotEmpty()) Text(ParcelPlan.news(p) + ".", style = T.body, color = C.text)
             listOf(if (p.shop.isEmpty()) "" else "From ${p.shop}", ParcelPlan.bring(p)).filter { it.isNotEmpty() }.joinToString(". ").let { if (it.isNotEmpty()) Text(it, style = T.body, color = C.text) }
             if (!big) buttons()
         }
@@ -116,12 +117,14 @@ private fun ParcelPage(p: Parcel, atMail: Boolean, onClose: () -> Unit) = FullSc
                     Hours(p)
                 } else if (p.state == Parcel.WAITING && p.kind != Parcel.LOCKER && p.kind != Parcel.NEIGHBOUR) Text("The mail gives no opening hours, and many shops are closed on Sunday.", style = T.body, color = C.text)
             } }
-            if (p.state == Parcel.WAITING && p.kind != Parcel.NEIGHBOUR && !(unsure && p.until.day.isEmpty())) Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            if (p.state == Parcel.WAITING && p.news.isNotEmpty()) Text(ParcelPlan.news(p) + ". Open it to be sure.", style = T.bold, color = C.text)
+            if (p.state == Parcel.WAITING && p.kind != Parcel.NEIGHBOUR && !(unsure && (p.until.day.isEmpty() || p.asks.isNotEmpty()))) Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(ParcelPlan.kept(p, now.toLocalDate()), style = T.bold, color = C.text)
-                ParcelPlan.rule(p).ifEmpty { if (p.until.words.isEmpty()) "" else "The mail says: \"${p.until.words.replace(Regex("\\s+"), " ").take(160)}\"" }.let { if (it.isNotEmpty()) Text(it, style = T.small, color = C.text2) }
+                ParcelPlan.rule(p).ifEmpty { if (p.until.day.isEmpty()) "" else ParcelPlan.quote(p) }.let { if (it.isNotEmpty()) Text(it, style = T.small, color = C.text2) }
             }
             if (p.forName.isNotEmpty()) Text("For ${p.forName}", style = T.body, color = C.text)
-            if (p.bring.isNotEmpty()) Text(p.bring, style = T.body, color = C.text)
+            if (p.bring.isNotEmpty()) Text(ParcelPlan.bring(p).ifEmpty { p.bring }, style = T.body, color = C.text)
+            if (p.real && p.asks.isNotEmpty() && p.state == Parcel.WAITING) Text(ParcelPlan.asked(p), style = T.body, color = C.text)
             if (p.number.isNotEmpty()) Number(p)
             if (unsure && p.code.isNotEmpty()) Line("Code in the mail", p.code)
             ParcelPlan.sender(p).let { if (it.isNotEmpty() && !unsure) Text(it, style = T.small, color = C.text2) }
@@ -132,7 +135,7 @@ private fun ParcelPage(p: Parcel, atMail: Boolean, onClose: () -> Unit) = FullSc
             Rule(thick = true)
             fun say(s: String) { scope.launch { ParcelDesk.say(ctx, p.id, s) } }
             Box(Modifier.fillMaxWidth().padding(16.dp)) {
-                if (unsure) OutlineButton("Not mine", Modifier.fillMaxWidth()) { say(Parcel.NOT_MINE) }
+                if (unsure) ButtonPair { OutlineButton("Not mine") { say(Parcel.NOT_MINE) }; OutlineButton("It is real") { scope.launch { ParcelDesk.real(ctx, p.id) } } }
                 else ButtonPair { OutlineButton("Not my parcel") { say(Parcel.NOT_MINE) }; OutlineButton("Picked up") { say(Parcel.PICKED) } }
             }
         }
@@ -166,9 +169,9 @@ private fun Line(label: String, value: String) = Column(verticalArrangement = Ar
 @Composable
 private fun Number(p: Parcel) = Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
     val ctx = LocalContext.current
-    Line(if (p.kind == Parcel.SELLER) "Order number" else "Parcel number", p.number)
+    Line(if (p.kind == Parcel.SELLER) "Order number" else "Parcel number", p.shown)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlineButton("Copy", spoken = "Copy the number") { ctx.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("parcel", p.number)) }
+        OutlineButton("Copy", spoken = "Copy the number") { ctx.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("parcel", p.shown)) }
         // The page of the carrier from our own list. A link of the mail is never offered.
         Tracking.carriers.firstOrNull { it.name == p.carrier && it.number.matches(p.number) }?.let { c -> OutlineButton(if (p.unsure) "Open ${c.name}" else "Track", spoken = "Track with ${c.name}") {
             ShareFiles.startOrSay(ctx, android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(c.url(p.number))), false) } }
@@ -178,7 +181,7 @@ private fun Number(p: Parcel) = Column(verticalArrangement = Arrangement.spacedB
 /** The week, with equal days together. */
 @Composable
 private fun Hours(p: Parcel) {
-    val lines = remember(p.hours) { buildList { var i = 0; while (i < 7) { var j = i; while (j < 6 && p.hours[j + 1] == p.hours[i]) j++; add((if (i == j) DAYS[i] else "${DAYS[i]} to ${DAYS[j]}") to p.hours[i].replace(",", ", ").ifEmpty { "closed" }); i = j + 1 } } }
+    val lines = remember(p.hours) { buildList { var i = 0; while (i < 7) { var j = i; while (j < 6 && p.hours[j + 1] == p.hours[i]) j++; add((if (i == j) DAYS[i] else "${DAYS[i]} to ${DAYS[j]}") to ParcelPlan.hours(p.hours[i])); i = j + 1 } } }
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         lines.forEach { (d, h) -> Text("$d  $h", style = T.body, color = C.text) }
         Text("From the mail. Holidays can differ.", style = T.small, color = C.text2)
@@ -203,19 +206,19 @@ private fun ParcelCodePage(p: Parcel, onClose: () -> Unit) = CodeDialog(onClose)
             when {
                 p.code.isNotEmpty() -> { line(if (p.kind == Parcel.LOCKER) "Type this at the locker" else "Show this code", true); Huge(p.code) }
                 p.picture.isEmpty() && p.link.isNotEmpty() -> {
-                    Huge(p.number)
+                    if (p.number.isNotEmpty()) Huge(p.shown)
                     line("The mail only links to its picture. Getting it tells the sender your internet address, and that you opened the mail.")
                     if (failed) line("The picture did not load. Show the parcel number, or open the mail.", true)
                     if (busy) TaskLine("Getting the code") else PrimaryButton(if (failed) "Try again" else "Get the code") { busy = true; scope.launch { failed = !ParcelDesk.getCode(ctx, p.id); busy = false } }
                 }
-                p.picture.isEmpty() -> { line("The mail has no code. Show this number.", true); Huge(p.number.ifEmpty { p.place }) }
+                p.picture.isEmpty() -> { line("The mail has no code. Show this number.", true); Huge(p.shown.ifEmpty { p.place }) }
             }
             if (p.picture.isNotEmpty() && b != null) {
                 val wide = b.width > b.height * 3 / 2
                 Image(b.asImageBitmap(), "Code for ${p.place.ifEmpty { "the pick-up" }}", Modifier.fillMaxWidth().widthIn(max = if (wide) 560.dp else 380.dp).aspectRatio(b.width.toFloat() / b.height), contentScale = ContentScale.Fit, filterQuality = FilterQuality.None)
                 if (redrawn != null) { Text(if (original) "The picture as it is in the mail." else "Drawn again from the picture in the mail.", style = T.small, color = C.text2, textAlign = TextAlign.Center); TextAction(if (original) "Drawn again" else "Original", C.text) { original = !original } }
             } else if (p.picture.isNotEmpty() && shot != null) line("The picture could not be read. Show the parcel number, or open the mail.")
-            if (p.number.isNotEmpty() && (p.code.isNotEmpty() || p.picture.isNotEmpty())) Text(p.number, style = T.mono.copy(fontSize = if (big) 24.sp else 20.sp, lineHeight = if (big) 32.sp else 28.sp), color = C.text, textAlign = TextAlign.Center)
+            if (p.number.isNotEmpty() && (p.code.isNotEmpty() || p.picture.isNotEmpty())) Text(p.shown, style = T.mono.copy(fontSize = if (big) 24.sp else 20.sp, lineHeight = if (big) 32.sp else 28.sp), color = C.text, textAlign = TextAlign.Center)
             if (ParcelPlan.bring(p).isNotEmpty()) line("Have your identity card ready", true)
             line(listOf(p.carrier, if (p.forName.isEmpty()) "" else "for ${p.forName}").filter { it.isNotEmpty() }.joinToString(", "))
         }
@@ -225,7 +228,7 @@ private fun ParcelCodePage(p: Parcel, onClose: () -> Unit) = CodeDialog(onClose)
 
 /** In groups that a person can read out, each on its line when it is wide. */
 @Composable
-private fun Huge(s: String) = Text(if (' ' in s || s.length < 8) s else s.chunked(4).joinToString(" "), Modifier.fillMaxWidth().padding(vertical = 8.dp).semantics { contentDescription = s.toList().joinToString(" ") },
+private fun Huge(s: String) = Text(if (s.any { !it.isLetterOrDigit() } || s.length < 8) s else s.chunked(4).joinToString(" "), Modifier.fillMaxWidth().padding(vertical = 8.dp).semantics { contentDescription = s.toList().joinToString(" ") },
     style = T.mono.copy(fontSize = if (bigText()) 40.sp else 48.sp, lineHeight = if (bigText()) 50.sp else 58.sp, fontWeight = FontWeight.Bold), color = C.text, textAlign = TextAlign.Center)
 
 private fun drawn(m: com.google.zxing.common.BitMatrix): Bitmap = Bitmap.createBitmap(IntArray(m.width * m.height) { if (m[it % m.width, it / m.width]) android.graphics.Color.BLACK else android.graphics.Color.WHITE }, m.width, m.height, Bitmap.Config.ARGB_8888)
@@ -255,7 +258,7 @@ internal fun ParcelsPart(order: Long? = null) {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (order == null) Stencil("To pick up", C.text2, Modifier.semantics { heading() })
         l.forEach { p -> key(p.id) {
-            val bad = p.asks.isNotEmpty(); val phase = ParcelPlan.phase(p, now, region, zone)
+            val bad = p.unsure && p.asks.isNotEmpty(); val phase = ParcelPlan.phase(p, now, region, zone)
             Panel(Modifier.clip(CardShape).clickable(role = Role.Button, onClickLabel = "Open the parcel") { ParcelDesk.open.value = ParcelDesk.Open(p.id) }, border = if (bad) C.amber else C.line, fill = if (bad) C.amberBg else C.surface) {
                 Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     if (bad) Text("New. Check it", style = T.bold, color = C.accentText) else Text(listOf("Parcel", p.carrier).filter { it.isNotEmpty() }.joinToString(", "), style = T.bold, color = C.text)

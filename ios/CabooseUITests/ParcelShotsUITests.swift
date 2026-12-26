@@ -17,13 +17,13 @@ final class ParcelShotsUITests: ScreenTest {
         app.launch()
     }
     private func pages(_ size: String) {
-        start("last", nil, size); seen("Pick up your parcel")
+        start("last", nil, size); seen("Open until 18:30")
         lightAndDark { shot("chats-\($0)-\(size)") }
         // The way by hand: the code from the card, back, and Picked up with its Undo.
         tap("Show code"); seen("Have your identity card ready"); shot("code-light-\(size)")
         tap("Close"); seen("Kiosk Lindenblatt")
         app.terminate()
-        for (mode, words) in [("last", "Kept until about"), ("waiting", "Kept until about"), ("unsure", "Not sure this one is real"), ("money", "Do not pay from the mail"), ("link", "Came through your mask"), ("locker", "Locker 214")] {
+        for (mode, words) in [("last", "Probably the last day today"), ("waiting", "Kept until about"), ("unsure", "Not sure this one is real"), ("money", "Do not pay from the mail"), ("link", "Came through your mask"), ("locker", "Locker 214")] {
             start(mode, "page", size); seen(mode == "link" ? "The mask names" : words)
             lightAndDark { shot("\(mode)-\($0)-\(size)") }
             app.terminate()
@@ -45,5 +45,10 @@ final class ParcelShotsUITests: ScreenTest {
         start("last", "page", "normal"); seen("Pick up your parcel")
         tap("Picked up"); seen("Undo"); shot("picked-light-normal")
         tap("Undo"); seen("Pick up your parcel")
+    }
+    /// One tap on a mail that is not sure makes it a parcel like any other.
+    func testItIsReal() {
+        start("unsure", "page", "normal"); seen("Not sure this one is real")
+        tap("It is real"); seen("You said that this one is real."); seen("Picked up"); shot("real-light-normal")
     }
 }

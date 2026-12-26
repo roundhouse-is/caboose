@@ -220,10 +220,14 @@ class FolderWork(
     }
     /** Mails that the shopping look reads, searched in the mailboxes from [since] on, at most [most]. */
     suspend fun candidates(terms: List<String>, since: String, most: Int = 200, reach: Reach = Reach(), folderId: Long = 0, readListHeaders: Boolean = false): List<FolderMail> {
-        if (terms.isEmpty() || reach.boxes?.isEmpty() == true) return emptyList()
+        return looked(terms, since, most, reach, folderId, readListHeaders).first
+    }
+    /** The same, with a sentence for each mailbox that could not say all. */
+    internal suspend fun looked(terms: List<String>, since: String, most: Int = 200, reach: Reach = Reach(), folderId: Long = 0, readListHeaders: Boolean = false): Pair<List<FolderMail>, List<String>> {
+        if (terms.isEmpty() || reach.boxes?.isEmpty() == true) return emptyList<FolderMail>() to emptyList()
         val per = maxOf(20, most / terms.size)
-        val got = same(search(terms.map { ImapSearch.build(text = it, after = since) }, per, reach, folderId, readListHeaders).first).sortedByDescending { it.at }.take(most)
-        return got
+        val (got, missed) = search(terms.map { ImapSearch.build(text = it, after = since) }, per, reach, folderId, readListHeaders)
+        return same(got).sortedByDescending { it.at }.take(most) to missed
     }
     /** Each of [l] as a whole, with its mailbox and its headers, on one connection for each mailbox. One that is gone is left out. */
     internal suspend fun fulls(l: List<FolderMail>): List<Triple<FolderMail, Linked, Full>> = withContext(Dispatchers.IO) {

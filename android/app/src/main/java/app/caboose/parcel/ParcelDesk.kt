@@ -23,6 +23,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
@@ -70,6 +71,33 @@ object ParcelCode {
         if (o.outWidth <= 0 || o.outHeight <= 0) return null
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = generateSequence(1) { it * 2 }.first { maxOf(o.outWidth, o.outHeight) / it <= 2400 } })
     }.getOrNull()
+}
+
+/** The one picture that a mail only links to. */
+object ParcelLink {
+    private val http: OkHttpClient by lazy { Http.client.newBuilder().callTimeout(20, TimeUnit.SECONDS).followRedirects(false).followSslRedirects(false).build() }
+    private const val MOST = 2_000_000L
+    private const val STEPS = 5
+
+    /** Whether the way from [from] to [to] is followed. Another host would learn of the phone too, so that takes a tap. */
+    fun follows(from: String, to: String, tapped: Boolean): Boolean {
+        val a = from.toHttpUrlOrNull() ?: return false; val b = to.toHttpUrlOrNull() ?: return false
+        return b.isHttps && (tapped || a.host == b.host)
+    }
+
+    /** Loads [url]. Only over https, without a cookie or a name of the person. */
+    suspend fun load(url: String, tapped: Boolean, client: OkHttpClient = http): ByteArray? = withContext(Dispatchers.IO) {
+        try {
+            var at = url.toHttpUrlOrNull()?.takeIf { it.isHttps } ?: return@withContext null
+            repeat(STEPS) {
+                client.newCall(Request.Builder().url(at).header("Accept", "image/*").build()).execute().use { r ->
+                    if (!r.isRedirect) return@withContext if (!r.isSuccessful) null else r.body?.source()?.let { s -> s.request(MOST + 1); if (s.buffer.size > MOST) null else s.readByteArray() }
+                    at = r.header("Location")?.let(at::resolve)?.takeIf { follows("$at", "$it", tapped) } ?: return@withContext null
+                }
+            }
+            null
+        } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
+    }
 }
 
 /** The parcels of the phone. They lie in the app's own files, with the pictures of their codes, and nothing of them is logged. */
@@ -127,6 +155,9 @@ object ParcelDesk {
         return back
     }
 
+    /** The person says that a parcel of an unknown sender is real. From then on it is one like any other. */
+    suspend fun real(ctx: Context, id: String) = change(ctx) { l -> l.map { if (it.id == id) it.copy(real = true) else it } }
+
     /** Takes back what the person said, also after a restart. */
     suspend fun back(ctx: Context, id: String) {
         val was = one(ctx, id) ?: return
@@ -139,23 +170,13 @@ object ParcelDesk {
 
     // ---- a picture that the mail only links to ----
 
-    private val http: OkHttpClient by lazy { Http.client.newBuilder().callTimeout(20, TimeUnit.SECONDS).followSslRedirects(false).build() }
-    private const val MOST = 2_000_000L
-    /** Loads the one picture at [url]. Only over https, without a cookie or a name of the person. A test puts its own. */
-    @Volatile var fetch: suspend (String) -> ByteArray? = ::load
-    private suspend fun load(url: String): ByteArray? = withContext(Dispatchers.IO) {
-        if (!url.startsWith("https://", true)) return@withContext null
-        try {
-            http.newCall(Request.Builder().url(url).header("Accept", "image/*").build()).execute().use { r ->
-                if (!r.isSuccessful) null else r.body?.source()?.let { s -> s.request(MOST + 1); if (s.buffer.size > MOST) null else s.readByteArray() }
-            }
-        } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
-    }
+    /** Loads the one picture at an address, see [ParcelLink.load]. The second value says that the person tapped for it. A test puts its own. */
+    @Volatile var fetch: suspend (String, Boolean) -> ByteArray? = { url, tapped -> ParcelLink.load(url, tapped) }
 
     /** Loads the linked code of [id], as the person asked. False when it did not load or holds no code. */
     suspend fun getCode(ctx: Context, id: String): Boolean {
         val p = one(ctx, id) ?: return false; if (p.link.isEmpty()) return p.picture.isNotEmpty()
-        val c = fetch(p.link)?.let { withContext(Dispatchers.Default) { ParcelCode.pick(listOf(it), p.number) } } ?: return false
+        val c = fetch(p.link, true)?.let { withContext(Dispatchers.Default) { ParcelCode.pick(listOf(it), p.number) } } ?: return false
         val name = UUID.randomUUID().toString()
         withContext(Dispatchers.IO) { dir(ctx).mkdirs(); File(dir(ctx), name).writeBytes(c.bytes) }
         change(ctx) { l -> l.map { if (it.id == id) with(it, name, c) else it } }

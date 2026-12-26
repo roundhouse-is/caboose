@@ -12,22 +12,23 @@ struct ParcelRulesTests {
     }
     static func services() throws -> [ParcelService] {
         (try vectors("parcels")["services"]?.items ?? []).map { s in
-            ParcelService(name: s["name"]?.text ?? "", aliases: (s["aliases"]?.items ?? []).compactMap(\.text), hosts: (s["hosts"]?.items ?? []).compactMap(\.text), days: s["days"]?.count ?? 0, unit: s["unit"]?.text ?? "days")
+            ParcelService(name: s["name"]?.text ?? "", aliases: (s["aliases"]?.items ?? []).compactMap(\.text), hosts: (s["hosts"]?.items ?? []).compactMap(\.text), days: s["days"]?.count ?? 0, unit: s["unit"]?.text ?? "days", market: s["market"]?.flag ?? false)
         }
     }
     nonisolated private func s(_ o: JSON?, _ k: String, _ none: String = "") -> String { let t = o?[k]?.word ?? ""; return t.isEmpty ? none : t }
     nonisolated private func b(_ o: JSON, _ k: String) -> Bool { o[k]?.flag ?? false }
     private func moment(_ t: String) throws -> Moment { Moment(try #require(Day(String(t.prefix(10)))), try #require(ActionRules.parseMinute(String(t.suffix(5))))) }
     private func ms(_ t: String) throws -> Int { Int(try moment(t).date(zone).timeIntervalSince1970 * 1000) }
-    private func week() throws -> [String] { (try vectors("parcels")["week"]?.items ?? []).compactMap(\.text) }
+    private func week(_ k: String) throws -> [String] { k == "all" ? Array(repeating: "00:00-23:59", count: 7) : k != "week" ? [] : (try vectors("parcels")["week"]?.items ?? []).compactMap(\.text) }
 
-    @Test func bothPhonesAskTheSame() throws { #expect(try vectors("parcels")["ask"]?.text == ParcelRead.ask) }
+    @Test func bothPhonesAskTheSame() throws { #expect(try vectors("parcels")["ask"]?.text == ParcelRead.ask && vectors("parcels")["check"]?.text == ParcelRead.check) }
 
     @Test func theLastDayFollowsTheTable() throws {
         let services = try Self.services()
         try each("days") { c, n in
-            let u = ParcelDays.of(try #require(Day(s(c, "mail"))), words: s(c, "words"), date: s(c, "date"), n: Int(s(c, "count")) ?? 0, service: services.first { $0.name == s(c, "service") })
+            let u = ParcelDays.of(try #require(Day(s(c, "mail"))), words: s(c, "words"), date: s(c, "date"), n: Int(s(c, "count")) ?? 0, service: services.first { $0.name == s(c, "service") }, clock: try #require(ActionRules.parseMinute(s(c, "time", "09:00"))))
             #expect([u.day, u.basis] == [s(c, "day"), s(c, "basis")], "\(n)")
+            if c["said"] != nil { #expect(u.words == s(c, "said"), "\(n)") }
         }
     }
     @Test func twoMailsAgreeOnOneDay() throws {
@@ -39,9 +40,9 @@ struct ParcelRulesTests {
     @Test func whatIsKeptOfAnAnswerStandsInTheMail() throws {
         let services = try Self.services()
         try each("read") { c, n in
-            let p = ParcelRead.accept(s(c, "text"), sender: s(c, "from"), at: try ms(s(c, "mail") + "T09:00"), try #require(c["answer"]), zone: zone, services: services)
+            let p = ParcelRead.accept(s(c, "text"), sender: s(c, "from"), at: try ms(s(c, "mail") + "T09:00"), try #require(c["answer"]), zone: zone, services: services, twice: b(c, "twice"))
             guard let want = c["want"]?.fields else { #expect(p == nil, "\(n)"); return }
-            let got = ["state": p?.state, "kind": p?.kind, "carrier": p?.carrier, "number": p?.number, "shop": p?.shop, "place": p?.place, "street": p?.street, "town": p?.town, "day": p?.until.day, "basis": p?.until.basis, "code": p?.code, "bring": p?.bring, "for": p?.forName, "asks": p?.asks]
+            let got = ["state": p?.state, "kind": p?.kind, "carrier": p?.carrier, "number": p?.number, "shop": p?.shop, "place": p?.place, "street": p?.street, "town": p?.town, "day": p?.until.day, "basis": p?.until.basis, "code": p?.code, "bring": p?.bring, "for": p?.forName, "asks": p?.asks, "news": p?.news, "written": p?.written, "said": p?.until.words]
             for f in want { if f.key == "hours" { #expect(p?.hours == f.value.items?.compactMap(\.text), "\(n)") } else { #expect(got[f.key] == f.value.word, "\(n) \(f.key)") } }
         }
     }
@@ -54,8 +55,8 @@ struct ParcelRulesTests {
         try each("plan") { c, n in
             var p = Parcel()
             let mail = try ms(s(c, "mail", "2027-01-07T09:00"))
-            p.id = "p"; p.carrier = "Parcelway"; p.number = s(c, "number", "551200987705"); p.kind = s(c, "kind", "shop"); p.place = s(c, "place", "Kiosk Lindenblatt"); p.until = ParcelUntil(day: s(c, "day"), basis: s(c, "basis"), at: mail)
-            p.hours = s(c, "hours") == "week" ? try week() : []; p.trust = s(c, "trust", "checked"); p.state = s(c, "state", "waiting"); p.mails = [ParcelMail(at: mail)]
+            p.id = "p"; p.carrier = "Parcelway"; p.number = s(c, "number", "551200987705"); p.kind = s(c, "kind", "shop"); p.place = s(c, "place", "Kiosk Lindenblatt"); p.until = ParcelUntil(day: s(c, "day"), basis: s(c, "basis"), at: mail, words: s(c, "said"))
+            p.hours = try week(s(c, "hours")); p.real = b(c, "real"); p.news = s(c, "news"); p.trust = s(c, "trust", "checked"); p.state = s(c, "state", "waiting"); p.mails = [ParcelMail(at: mail)]
             let now = try moment(s(c, "now")), region = s(c, "region"), phase = ParcelPlan.phase(p, now, region, zone)
             #expect(phase == s(c, "phase"), "\(n)")
             #expect((phase == ParcelPlan.last) == b(c, "count"), "\(n)")
@@ -69,8 +70,8 @@ struct ParcelRulesTests {
         try each("words") { c, n in
             let at = try ms("2027-01-07T09:00")
             var p = Parcel()
-            p.carrier = "Parcelway"; p.number = "551200987705"; p.place = "Kiosk Lindenblatt"; p.until = s(c, "basis") == "none" ? ParcelUntil(at: at) : ParcelUntil(day: "2027-01-13", basis: "counted", at: at)
-            p.hours = s(c, "hours") == "none" ? [] : try week(); p.bring = "Bitte bringen Sie Ihren Personalausweis mit."; p.mails = [ParcelMail(at: at)]
+            p.carrier = "Parcelway"; p.number = "551200987705"; p.place = "Kiosk Lindenblatt"; p.until = s(c, "basis") == "none" ? ParcelUntil(at: at, words: s(c, "said")) : ParcelUntil(day: "2027-01-13", basis: "counted", at: at)
+            p.hours = try week(s(c, "hours", "week")); p.bring = "Bitte bringen Sie Ihren Personalausweis mit."; p.mails = [ParcelMail(at: at)]
             let w = ParcelPlan.said(p, try moment(s(c, "now")), "", zone)
             #expect([w.title, w.text, w.lockedTitle, w.lockedText] == ["title", "text", "lockedTitle", "lockedText"].map { s(c, $0) }, "\(n) \(s(c, "notice"))")
         }
@@ -82,12 +83,21 @@ struct ParcelRulesTests {
                 at += 1
                 var p = Parcel()
                 p.id = id; p.carrier = "Parcelway"; p.number = s(o, "number"); p.place = s(o, "place"); p.until = ParcelUntil(day: s(o, "day"), basis: s(o, "basis", "none"), at: at * 1000); p.trust = s(o, "trust", "checked"); p.state = s(o, "state", "waiting")
-                p.stateAt = at * 1000; p.mine = o.map { b($0, "mine") } ?? false; p.mails = [ParcelMail(messageId: "<\(at)@x>", at: at * 1000)]
+                p.stateAt = at * 1000; p.mine = o.map { b($0, "mine") } ?? false; p.real = o.map { b($0, "real") } ?? false; p.news = s(o, "news"); p.asks = s(o, "asks"); p.mails = [ParcelMail(messageId: "<\(at)@x>", at: at * 1000, sender: s(o, "sender", "info@parcelway.example"))]
                 return p
             }
             let first = c["first"]?.fields == nil ? [] : [one(c["first"], id: "1")], all = ParcelJoin.add(first, one(c["then"])) { "2" }
             #expect("\(all.count)" == s(c, "records"), "\(n)")
-            if all.count == 1 { if c["day"] != nil { #expect(all[0].until.day == s(c, "day"), "\(n)") }; #expect(all[0].state == s(c, "state"), "\(n)") }
+            if all.count == 1 { if c["day"] != nil { #expect(all[0].until.day == s(c, "day"), "\(n)") }; #expect(all[0].state == s(c, "state"), "\(n)")
+                if c["news"] != nil { #expect(all[0].news == s(c, "news"), "\(n)") }; if c["real"] != nil { #expect(all[0].real == b(c, "real"), "\(n)") } }
         }
+    }
+    @Test func aSenderCountsByTheDomainThatIsHis() throws {
+        let l = try #require(try vectors("parcels")["senders"]?.items)
+        #expect(!l.isEmpty)
+        for c in l { #expect(ParcelServices.of(host: s(c, "host"))?.name ?? "" == s(c, "name"), "\(s(c, "host"))") }
+    }
+    @Test func aPictureDoesNotLeadToAnotherHostByItself() throws {
+        try each("follow") { c, n in #expect(ParcelLink.follows(s(c, "from"), s(c, "to"), tapped: b(c, "tapped")) == b(c, "want"), "\(n)") }
     }
 }

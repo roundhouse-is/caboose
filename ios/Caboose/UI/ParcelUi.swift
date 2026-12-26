@@ -15,15 +15,15 @@ struct ParcelCard: View {
     var body: some View {
         let hours = ParcelPlan.openNow(parcel, moment, region)
         VStack(alignment: .leading, spacing: 8) {
-            Stencil("Go today", Ink.text).dynamicTypeSize(...DynamicTypeSize.accessibility1)
-            // At the largest text the hour comes after the button, so that the button is on the first screen.
-            if !type.isAccessibilitySize { until(hours) }
-            Text("Pick up your parcel").font(type.isAccessibilitySize ? .title3.weight(.bold) : .title2.weight(.bold)).foregroundStyle(Ink.text).fixedSize(horizontal: false, vertical: true)
-            if type.isAccessibilitySize { buttons; until(hours) }
+            // At the largest text one line says both, so that the button is on the first screen.
+            Stencil(type.isAccessibilitySize ? "Parcel: go today" : "Go today", Ink.text).dynamicTypeSize(...DynamicTypeSize.accessibility1)
+            until(hours)
+            if type.isAccessibilitySize { buttons } else { Text("Pick up your parcel").font(.title2.weight(.bold)).foregroundStyle(Ink.text).fixedSize(horizontal: false, vertical: true) }
             VStack(alignment: .leading, spacing: 4) {
                 if !parcel.place.isEmpty { Text(parcel.place).voice(.strong) }
                 if !parcel.address.isEmpty { Text(parcel.address).voice(.body) }
                 Text(ParcelPlan.kept(parcel, moment.day)).voice(.body)
+                if !parcel.news.isEmpty { Text(ParcelPlan.news(parcel) + ".").voice(.body) }
                 let more = [parcel.shop.isEmpty ? "" : "From \(parcel.shop)", ParcelPlan.bring(parcel)].filter { !$0.isEmpty }.joined(separator: ". ")
                 if !more.isEmpty { Text(more).voice(.body) }
             }.fixedSize(horizontal: false, vertical: true)
@@ -33,7 +33,7 @@ struct ParcelCard: View {
         .accessibilityElement(children: .contain).accessibilityAction(named: "Open the parcel", onOpen)
     }
     @ViewBuilder private func until(_ hours: String) -> some View {
-        if !hours.isEmpty { Text(hours.hasPrefix("open today until") ? "Open" + hours.dropFirst(10) : hours.prefix(1).uppercased() + hours.dropFirst()).font(type.isAccessibilitySize ? .title2 : .largeTitle).fontWeight(.heavy).foregroundStyle(Ink.text).fixedSize(horizontal: false, vertical: true) }
+        if !hours.isEmpty { Text(hours.hasPrefix("open today until") ? "Open" + hours.dropFirst(10) : hours.prefix(1).uppercased() + hours.dropFirst()).font(type.isAccessibilitySize ? .title3 : .largeTitle).fontWeight(.heavy).foregroundStyle(Ink.text).fixedSize(horizontal: false, vertical: true) }
     }
     private var buttons: some View {
         VStack(spacing: 8) {
@@ -73,15 +73,17 @@ struct ParcelPage: View {
                         if p.kind != Parcel.neighbour { Button(ParcelPlan.show(p)) { code = true }.buttonStyle(MainButton()) }
                     }
                     if !p.place.isEmpty || !p.address.isEmpty { place(p, now) }
-                    if waits, p.kind != Parcel.neighbour, !(unsure && p.until.day.isEmpty) {
+                    if waits, !p.news.isEmpty { Text(ParcelPlan.news(p) + ". Open it to be sure.").voice(.strong) }
+                    if waits, p.kind != Parcel.neighbour, !(unsure && (p.until.day.isEmpty || !p.asks.isEmpty)) {
                         VStack(alignment: .leading, spacing: 3) {
                             Text(ParcelPlan.kept(p, now.day)).voice(.strong)
-                            let rule = ParcelPlan.rule(p), words = p.until.words.split(whereSeparator: \.isWhitespace).joined(separator: " ").prefix(160)
-                            if !rule.isEmpty || !words.isEmpty { Text(rule.isEmpty ? "The mail says: \"\(words)\"" : rule).voice(.small, Ink.soft) }
+                            let rule = ParcelPlan.rule(p), why = !rule.isEmpty ? rule : p.until.day.isEmpty ? "" : ParcelPlan.quote(p)
+                            if !why.isEmpty { Text(why).voice(.small, Ink.soft) }
                         }
                     }
                     if !p.forName.isEmpty { Text("For \(p.forName)").voice(.body) }
-                    if !p.bring.isEmpty { Text(p.bring).voice(.body) }
+                    if !p.bring.isEmpty { Text(ParcelPlan.bring(p).isEmpty ? p.bring : ParcelPlan.bring(p)).voice(.body) }
+                    if waits, p.real, !p.asks.isEmpty { Text(ParcelPlan.asked(p)).voice(.body) }
                     if !p.number.isEmpty { number(p) }
                     if unsure, !p.code.isEmpty { line("Code in the mail", p.code) }
                     let sender = ParcelPlan.sender(p)
@@ -137,7 +139,7 @@ struct ParcelPage: View {
         while i < 7 {
             var j = i
             while j < 6, hours[j + 1] == hours[i] { j += 1 }
-            out.append((i == j ? days[i] : "\(days[i]) to \(days[j])") + "  " + (hours[i].isEmpty ? "closed" : hours[i].replacing(",", with: ", ")))
+            out.append((i == j ? days[i] : "\(days[i]) to \(days[j])") + "  " + (ParcelPlan.hours(hours[i])))
             i = j + 1
         }
         return out
@@ -150,9 +152,9 @@ struct ParcelPage: View {
     }
     private func number(_ p: Parcel) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            line(p.kind == Parcel.seller ? "Order number" : "Parcel number", p.number)
+            line(p.kind == Parcel.seller ? "Order number" : "Parcel number", p.shown)
             Wrap {
-                Button("Copy") { UIPasteboard.general.string = p.number; AccessibilityNotification.Announcement("Copied").post() }.buttonStyle(OutlineButton(inline: true)).accessibilityLabel("Copy the number")
+                Button("Copy") { UIPasteboard.general.string = p.shown; AccessibilityNotification.Announcement("Copied").post() }.buttonStyle(OutlineButton(inline: true)).accessibilityLabel("Copy the number")
                 // The page of the carrier from our own list. A link of the mail is never offered.
                 if let c = Tracking.carriers.first(where: { $0.name == p.carrier && $0.number.hit(p.number) }), let u = URL(string: c.url(p.number)) {
                     Button(p.unsure ? "Open \(c.name)" : "Track") { open(u) }.buttonStyle(OutlineButton(inline: true)).accessibilityLabel("Track with \(c.name)")
@@ -164,7 +166,9 @@ struct ParcelPage: View {
         VStack(spacing: 0) {
             Rule(heavy: true)
             Group {
-                if unsure { Button("Not mine") { app.parcels.say(p.id, Parcel.notMine) }.buttonStyle(OutlineButton()) } else {
+                if unsure {
+                    ActionPair { Button("Not mine") { app.parcels.say(p.id, Parcel.notMine) }.buttonStyle(OutlineButton()) } main: { Button("It is real") { app.parcels.real(p.id) }.buttonStyle(OutlineButton()) }
+                } else {
                     ActionPair { Button("Not my parcel") { app.parcels.say(p.id, Parcel.notMine) }.buttonStyle(OutlineButton()) } main: { Button("Picked up") { app.parcels.say(p.id, Parcel.picked) }.buttonStyle(OutlineButton()) }
                 }
             }.padding(16)
@@ -177,6 +181,7 @@ struct ParcelCodePage: View {
     let id: String
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var type
     @State private var original = false
     @State private var busy = false
     @State private var failed = false
@@ -192,7 +197,7 @@ struct ParcelCodePage: View {
     private func words(_ s: String, _ voice: Voice = .body, _ color: Color? = nil) -> some View { Text(s).voice(voice, color ?? ink).multilineTextAlignment(.center) }
     /// In groups that a person can read out.
     private func huge(_ s: String) -> some View {
-        let l = Array(s), shown = s.contains(" ") || s.count < 8 ? s : stride(from: 0, to: l.count, by: 4).map { String(l[$0..<min($0 + 4, l.count)]) }.joined(separator: " ")
+        let l = Array(s), shown = s.contains { !$0.isLetter && !$0.isNumber } || s.count < 8 ? s : stride(from: 0, to: l.count, by: 4).map { String(l[$0..<min($0 + 4, l.count)]) }.joined(separator: " ")
         return Text(shown).font(.largeTitle.monospaced().weight(.bold)).foregroundStyle(ink).multilineTextAlignment(.center).padding(.vertical, 8).accessibilityLabel(l.map(String.init).joined(separator: " "))
     }
     private func page(_ p: Parcel) -> some View {
@@ -203,13 +208,15 @@ struct ParcelCodePage: View {
                 VStack(spacing: 10) {
                     if !p.code.isEmpty { words(p.kind == Parcel.locker ? "Type this at the locker" : "Show this code", .strong); huge(p.code) }
                     else if p.picture.isEmpty, !p.link.isEmpty {
-                        if !p.number.isEmpty { huge(p.number) }
+                        // At the largest text the number comes after the button, so that the button is on the first screen.
+                        if !p.number.isEmpty, !type.isAccessibilitySize { huge(p.shown) }
                         words("The mail only links to its picture. Getting it tells the sender your internet address, and that you opened the mail.")
                         if failed { words("The picture did not load. Show the parcel number, or open the mail.", .strong) }
                         if busy { PickBusy(text: "Getting the code") } else { Button(failed ? "Try again" : "Get the code") { busy = true; Task { failed = !(await app.parcels.getCode(p.id)); busy = false } }.buttonStyle(MainButton()) }
-                    } else if p.picture.isEmpty { words("The mail has no code. Show this number.", .strong); huge(p.number.isEmpty ? p.place : p.number) }
+                        if !p.number.isEmpty, type.isAccessibilitySize { huge(p.shown) }
+                    } else if p.picture.isEmpty { words("The mail has no code. Show this number.", .strong); huge(p.number.isEmpty ? p.place : p.shown) }
                     if !p.picture.isEmpty { code(p) }
-                    if !p.number.isEmpty, !p.code.isEmpty || !p.picture.isEmpty { Text(p.number).font(.title3.monospaced()).foregroundStyle(ink).lineLimit(1).minimumScaleFactor(0.5) }
+                    if !p.number.isEmpty, !p.code.isEmpty || !p.picture.isEmpty { Text(p.shown).font(.title3.monospaced()).foregroundStyle(ink).lineLimit(1).minimumScaleFactor(0.5) }
                     if !ParcelPlan.bring(p).isEmpty { words("Have your identity card ready", .strong) }
                     let who = [p.carrier, p.forName.isEmpty ? "" : "for \(p.forName)"].filter { !$0.isEmpty }.joined(separator: ", ")
                     if !who.isEmpty { words(who) }
@@ -274,7 +281,7 @@ struct ParcelsPart: View {
             VStack(alignment: .leading, spacing: 8) {
                 if order == nil { Stencil("To pick up", Ink.soft).accessibilityAddTraits(.isHeader) }
                 ForEach(l) { p in
-                    let bad = !p.asks.isEmpty
+                    let bad = p.unsure && !p.asks.isEmpty
                     VStack(alignment: .leading, spacing: 8) {
                         Button { desk.open = .init(id: p.id) } label: {
                             VStack(alignment: .leading, spacing: 6) {

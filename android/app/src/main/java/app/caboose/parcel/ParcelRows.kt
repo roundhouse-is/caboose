@@ -23,7 +23,7 @@ object ParcelRows {
     internal fun of(all: List<Parcel>, now: java.time.ZonedDateTime, region: String): List<ActionInput> = all.mapNotNull { p ->
         val at = now.toLocalDateTime(); val phase = ParcelPlan.phase(p, at, region, now.zone)
         // What a mail asks for stands in red on the page of its order.
-        if (phase == ParcelPlan.GONE || p.asks.isNotEmpty() && p.order.isNotEmpty()) return@mapNotNull null
+        if (phase == ParcelPlan.GONE || p.unsure && p.asks.isNotEmpty() && p.order.isNotEmpty()) return@mapNotNull null
         ActionInput(id = "pickup:${p.id}", kind = ActionKind.PICKUP, title = ParcelPlan.title(p, phase), fromKind = "Parcel", fromName = ParcelPlan.detail(p, at, region, now.zone, phase), at = p.at,
             primaryButton = when { phase == ParcelPlan.UNSURE -> "Look"; phase == ParcelPlan.ASK || p.kind == Parcel.NEIGHBOUR -> "Picked up"; else -> ParcelPlan.show(p) },
             target = ActionTarget.Pickup(p.id, last = phase == ParcelPlan.LAST, ask = phase == ParcelPlan.ASK, unsure = phase == ParcelPlan.UNSURE))

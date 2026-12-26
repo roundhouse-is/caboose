@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 import Testing
 import UserNotifications
 @testable import Caboose
@@ -10,7 +11,7 @@ import UserNotifications
         app = AppModel(store: try .temporary(), defaults: UserDefaults(suiteName: "parcel-\(UUID().uuidString)")!, secrets: Secrets(saved: false))
         desk = app.parcels
         doc = try vectors("parcel-mails"); services = try ParcelRulesTests.services()
-        desk.fetch = { _ in nil }
+        desk.fetch = { _, _ in nil }
     }
     private func text(_ o: JSON?, _ k: String) -> String { o?[k]?.word ?? "" }
     private func box() -> Mailbox { { var b = Mailbox(text(doc, "address"), Provider(name: text(doc, "provider"), imap: "imap.home.example", smtp: "smtp.home.example")); b.id = 1; return b }() }
@@ -24,7 +25,7 @@ import UserNotifications
         for c in cases {
             let n = text(c, "name"), m = mail(text(c, "raw")), asked = Asked(Data(base64Encoded: text(c, "fetch")))
             desk.change { _ in [] }
-            desk.fetch = { await asked.get($0) }
+            desk.fetch = { u, _ in await asked.get(u) }
             let orders = (c["orders"]?.items ?? []).map { ParcelDesk.Order(id: "77", number: text($0, "number"), parcel: text($0, "parcel"), shop: text($0, "shop")) }
             await desk.take(box(), m, FolderWork.row(box(), m), try #require(c["answer"]), orders, services)
             let p = desk.all.first
@@ -58,30 +59,121 @@ import UserNotifications
     @Test func itIsFoundWithoutAFolderReadOnceAndKeptOnce() async throws {
         let first = try raw("a large code"), answer = try json(first["answer"])
         var asks = 0, mails = [mail(text(first, "raw"))], said = answer
-        desk.lookMail = { [self] terms in #expect(terms == ParcelRead.terms); return (mails.map { (box(), $0) }, []) }
-        desk.whole = { _, uid in mails.first { $0.uid == uid } }
+        let server = Server(mails)
+        desk.boxes = [(box(), server)]
         desk.ask = { _, _ in asks += 1; return said }
         #expect(app.store.shoppingFolder() == nil && app.store.folders.isEmpty)
         await desk.look(services: services); await desk.look(services: services)
         #expect(desk.all.count == 1 && asks == 1)
+        // Of the mail that is known nothing is fetched a second time.
+        #expect(server.state.withLock { $0.fetched } == [1, 1] && server.state.withLock { $0.asked.count } == 2 * ParcelRead.terms.count)
         // The reminder is the same parcel with an earlier end, and the code of the first mail stays.
         mails.append(mail(text(try raw("the provider writes"), "raw").replacing("<m1@", with: "<m2@").replacing("7 Kalendertage", with: "2 Kalendertage"), 2))
+        server.state.withLock { $0.mails = mails }
         said = answer.replacing("7 Kalendertage", with: "2 Kalendertage").replacing(#/"count": ?7/#, with: "\"count\":2")
         await desk.look(services: services)
         let p = try #require(desk.all.first)
-        #expect(desk.all.count == 1 && asks == 2 && p.until.day == "2027-01-13" && !p.picture.isEmpty)
+        #expect(desk.all.count == 1 && asks == 2 && p.until.day == "2027-01-13" && !p.picture.isEmpty && server.state.withLock { $0.fetched } == [1, 1, 2, 2])
     }
     private func json(_ j: JSON?) throws -> String { try #require(j).encoded }
 
     @Test func aMailStaysOnTheListWhileTheServerIsAway() async throws {
         let c = try raw("a large code"), m = mail(text(c, "raw")), answer = try json(c["answer"])
         var away = true
-        desk.lookMail = { [self] _ in ([(box(), m)], []) }
-        desk.whole = { _, _ in m }
+        desk.boxes = [(box(), Server([m]))]
         desk.ask = { _, _ in if away { throw URLError(.cannotConnectToHost) }; return answer }
         await desk.look(services: services); #expect(desk.all.isEmpty)
         away = false
         await desk.look(services: services); #expect(desk.all.count == 1)
+    }
+
+    /// A mailbox with a server of its own, which notes what is asked and fetched.
+    nonisolated private final class Server: MailBackend {
+        struct State { var mails: [Mail], away = false, asked: [String] = [], fetched: [Int] = [] }
+        let state: Mutex<State>
+        init(_ mails: [Mail]) { state = Mutex(State(mails: mails)) }
+        private func see<T>(_ f: (inout State) -> T) throws -> T { try state.withLock { if $0.away { throw URLError(.cannotConnectToHost) }; return f(&$0) } }
+        func list(all: Bool, _ criteria: String, _ limit: Int) async throws -> [Mail] { try see { $0.mails } }
+        func uids(_ criteria: String) async throws -> (validity: Int, uids: [Int]) { try see { $0.asked.append(criteria); return (7, $0.mails.map(\.uid)) } }
+        func starts(_ uids: [Int]) async throws -> [Mail] { try see { s in s.fetched += uids; return s.mails.filter { uids.contains($0.uid) } } }
+        func get(all: Bool, _ uid: Int) async throws -> Mail? { try see { s in s.fetched.append(uid); return s.mails.first { $0.uid == uid } } }
+        func file(all: Bool, _ uid: Int, _ a: Parsed.Attachment) async throws -> Data? { nil }
+        func saveDraft(_ raw: Data) async throws {}
+        func send(_ to: [String], _ raw: Data) async throws {}
+    }
+    @Test func aMailboxThatCouldNotBeAskedWasNotLookedAt() async throws {
+        let c = try raw("a large code"), answer = try json(c["answer"]), here = Server([]), away = Server([mail(text(c, "raw"))])
+        away.state.withLock { $0.away = true }
+        var second = box(); second.id = 2
+        desk.boxes = [(box(), here), (second, away)]; desk.ask = { _, _ in answer }
+        await desk.look(services: services); #expect(desk.all.isEmpty)
+        let first = here.state.withLock { $0.asked.first }
+        // Now it answers. Its mails are looked for as far back as a parcel is kept, and those of the other only from its last look.
+        away.state.withLock { $0.away = false }; here.state.withLock { $0.asked = [] }
+        await desk.look(services: services); #expect(desk.all.count == 1)
+        #expect(away.state.withLock { $0.asked.first } == first && here.state.withLock { $0.asked.first } != first)
+    }
+    @Test func aMailboxAddedLaterIsLookedAtFromTheStart() async throws {
+        let c = try raw("a large code"), answer = try json(c["answer"]), old = Server([]), new = Server([mail(text(c, "raw"))])
+        desk.ask = { _, _ in answer }; desk.boxes = [(box(), old)]
+        await desk.look(services: services)
+        var second = box(); second.id = 2
+        desk.boxes = [(box(), old), (second, new)]
+        await desk.look(services: services)
+        #expect(desk.all.count == 1 && new.state.withLock { $0.asked.first } == old.state.withLock { $0.asked.first })
+    }
+    @Test func aWaitingParcelIsClosedOnlyWhenTwoLooksSaySo() async throws {
+        let c = try raw("a large code"), waits = try json(c["answer"]), back = #"{"waits":"back","words":"Ihr Paket liegt im Paketshop bereit","carrier":"Parcelway","number":"551200987705"}"#
+        func now(_ s: String) -> String { #"{"now":"\#(s)","words":"Ihr Paket liegt im Paketshop bereit"}"# }
+        func after(_ said: String...) async throws -> Parcel {
+            desk.change { _ in [] }; app.defaults.removeObject(forKey: "parcel.look.dealt")
+            var left = [waits] + said
+            desk.ask = { _, _ in left.removeFirst() }
+            desk.boxes = [(box(), Server([mail(text(c, "raw")), mail(text(c, "raw").replacing("<m1@", with: "<m2@"), 2)]))]
+            await desk.look(services: services)
+            #expect(left.isEmpty && desk.all.count == 1)
+            return try #require(desk.all.first)
+        }
+        #expect(try await after(back, now("back")).state == Parcel.back)
+        // The second look finds it there, and so does the next reading.
+        for (said, news) in [([back, now("waits"), waits], ""), ([back, now("waits"), back], Parcel.back)] { let p = try await after(said[0], said[1], said[2]); #expect(p.state == Parcel.waiting && p.news == news && p.mails.count == 2) }
+        for s in [now("other"), now("back").replacing("Paketshop", with: "Lager")] { let p = try await after(back, s); #expect(p.state == Parcel.waiting && p.news == Parcel.back) }
+    }
+    @Test func itIsRealMakesItAParcelLikeAnyOther() async throws {
+        let c = try raw("a name that the provider did not confirm"), m = mail(text(c, "raw"))
+        await desk.take(box(), m, FolderWork.row(box(), m), try #require(c["answer"]), [], services)
+        let p = try #require(desk.all.first), now = Moment(try #require(Day("2027-01-08")), 600)
+        func button() -> String? { ParcelDesk.rows(desk.all, now, "", zone).first?.primaryButton }
+        #expect(button() == "Look" && ParcelPlan.notices(p, "", zone).isEmpty)
+        desk.real(p.id)
+        let r = try #require(desk.one(p.id))
+        #expect(button() == "Show number" && ParcelPlan.notices(r, "", zone).count == 2 && ParcelPlan.sender(r) == "You said that this one is real.")
+        // It stays so in the backup.
+        #expect(try JSONDecoder().decode(ParcelCopy.self, from: JSONEncoder().encode(desk.copy())).parcels == [r])
+    }
+
+    /// Sends /a on to /b on the same host, and /b on to another one.
+    nonisolated private final class Net: URLProtocol, @unchecked Sendable {
+        static let seen = Mutex<[String]>([])
+        override class func canInit(with request: URLRequest) -> Bool { true }
+        override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+        override func stopLoading() {}
+        override func startLoading() {
+            let u = request.url!
+            Self.seen.withLock { $0.append(u.absoluteString) }
+            let to = u.path() == "/a" ? URL(string: "https://img.parcelway.example/b") : u.path() == "/b" ? URL(string: "https://count.example/c") : nil
+            let r = HTTPURLResponse(url: u, statusCode: to == nil ? 200 : 302, httpVersion: "HTTP/1.1", headerFields: to.map { ["Location": $0.absoluteString] } ?? [:])!
+            if let to { client?.urlProtocol(self, wasRedirectedTo: URLRequest(url: to), redirectResponse: r) }
+            client?.urlProtocol(self, didReceive: r, cacheStoragePolicy: .notAllowed)
+            client?.urlProtocol(self, didLoad: Data("code".utf8)); client?.urlProtocolDidFinishLoading(self)
+        }
+    }
+    @Test func aLinkedPictureGoesToAnotherHostOnlyAfterATap() async {
+        let a = "https://img.parcelway.example/a"
+        #expect(await ParcelLink.load(a, tapped: false, types: [Net.self]) == nil)
+        #expect(Net.seen.withLock { $0 } == [a, "https://img.parcelway.example/b"])
+        #expect(await ParcelLink.load(a, tapped: true, types: [Net.self]) == Data("code".utf8))
+        #expect(await ParcelLink.load("http://img.parcelway.example/c", tapped: true, types: [Net.self]) == nil)
     }
 
     private func parcel(order: String = "") throws -> Parcel {
