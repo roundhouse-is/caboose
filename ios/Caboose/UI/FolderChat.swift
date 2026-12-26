@@ -52,7 +52,8 @@ struct LiveFolder: View {
     var body: some View {
         if let e = card, let s = FolderSlip(e.text), let f = chat.app.folders.folder(s.folder) {
             VStack(spacing: 10) {
-                if !s.noted.isEmpty {
+                if let p = s.people { PeopleChatCard(entry: e, card: p, chat: chat, leave: { leave(nil) }).multilineTextAlignment(.leading) }
+                else if !s.noted.isEmpty {
                     let said = f.entries.filter { $0.said && s.noted.contains($0.id) }.sorted { $0.id < $1.id }
                     Text(said.isEmpty ? "Taken out again" : "Noted in \(f.shown)").voice(.small, Ink.soft)
                     ForEach(said) { Text(FolderWords.line($0)).voice(.body) }

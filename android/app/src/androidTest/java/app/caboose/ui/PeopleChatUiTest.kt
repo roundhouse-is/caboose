@@ -79,9 +79,9 @@ class PeopleChatUiTest {
     private fun open(size: Float, theme: String) {
         shell("settings put system font_scale $size"); val end = SystemClock.uptimeMillis() + 10_000
         while (abs(ctx.resources.configuration.fontScale - size) > 0.05f) { check(SystemClock.uptimeMillis() < end) { "no text size $size" }; SystemClock.sleep(40) }
-        val url = InstrumentationRegistry.getArguments().getString("server") ?: server.url("/").toString().trimEnd('/')
-        if (InstrumentationRegistry.getArguments().getString("server") == null) Catalog.put(ModelServer.FIRST, parseList(models)!!.copy(url = url, at = System.currentTimeMillis()), keep = false)
-        Prefs.get(ctx).update { Settings(servers = listOf(ModelServer(ModelServer.FIRST, url, "Local")), jobs = if (url.startsWith("http://127")) emptyMap() else mapOf(ModelJob.Chat to JobPick("", "chat-a")), onboarded = true, restored = false, connectedLine = false, theme = theme, memOn = false, instructions = "") }
+        val url = server.url("/").toString().trimEnd('/')
+        Catalog.put(ModelServer.FIRST, parseList(models)!!.copy(url = url, at = System.currentTimeMillis()), keep = false)
+        Prefs.get(ctx).update { Settings(servers = listOf(ModelServer(ModelServer.FIRST, url, "Local")), jobs = mapOf(ModelJob.Chat to JobPick("", "chat-a")), onboarded = true, restored = false, connectedLine = false, theme = theme, memOn = false, instructions = "") }
         GatewayLink.all.value = emptyMap(); GatewayLink.set(ModelServer.FIRST, Link.Ok, "2 models")
         app = ActivityScenario.launch(Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
         new()
@@ -93,7 +93,7 @@ class PeopleChatUiTest {
         if (!there(b)) { page.onAllNodesWithContentDescription("More for Chats").onFirst().performClick(); page.waitUntil("New chat is in the menu", 10_000) { there(b) } }
         page.onAllNodes(b).onFirst().performClick(); page.waitUntil("the field is there", 20_000) { there(hasSetTextAction()) } }
     private fun tell(text: String) { val n = asked.size; page.onAllNodes(hasSetTextAction()).onLast().performTextReplacement(text); page.waitUntil("Send is there", 10_000) { there(hasContentDescription("Send")) }
-        page.onAllNodes(hasContentDescription("Send") and hasClickAction()).onLast().performClick(); if (InstrumentationRegistry.getArguments().getString("server") == null) page.waitUntil("the chat model was asked", 30_000) { asked.size > n } }
+        page.onAllNodes(hasContentDescription("Send") and hasClickAction()).onLast().performClick(); page.waitUntil("the chat model was asked", 30_000) { asked.size > n } }
     private fun tap(text: String) { waits(text); page.onAllNodes(hasClickAction() and named(text)).onLast().let { runCatching { it.performScrollTo() }; it.performClick() }; page.waitForIdle() }
     private fun shot(name: String) { if (tag.isEmpty()) return; page.waitUntil("the answer is whole", 20_000) { !there(hasContentDescription("Stop")) }; page.waitForIdle(); runCatching { inst.uiAutomation.waitForIdle(700, 5_000) }
         File(ctx.getExternalFilesDir(null), "shots").apply { mkdirs() }.resolve("android-people-chat-$name-$tag.png").outputStream().use { inst.uiAutomation.takeScreenshot().compress(Bitmap.CompressFormat.PNG, 100, it) } }

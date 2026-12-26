@@ -71,6 +71,8 @@ nonisolated struct FolderTold: Codable, Equatable, Sendable {
     var closedOn = ""
     /// Term keys whose cancel row the person kept, so it does not come again for that term.
     var kept: [String] = []
+    /// The birthdays of the calendar that the person left out, see `PeopleTake.Found.id`, so that they are not offered again.
+    var leftOut: [String] = []
     /// ISO day (`YYYY-MM-DD`) the person chose as the start of Your bills mail reading. Blank uses 12 months back.
     var billsSince = ""
     /// Pairs of folders that the person kept apart, as "a:b" with the smaller number first.
@@ -131,6 +133,7 @@ nonisolated struct FolderTold: Codable, Equatable, Sendable {
         covered = try c.get(.covered, [])
         closedOn = try c.get(.closedOn, "")
         kept = try c.get(.kept, [])
+        leftOut = try c.get(.leftOut, [])
         billsSince = try c.get(.billsSince, "")
         apart = try c.get(.apart, [])
         splitSkip = try c.get(.splitSkip, "")

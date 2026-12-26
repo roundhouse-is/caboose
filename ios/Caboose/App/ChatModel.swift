@@ -728,6 +728,9 @@ import SwiftData
                 let places = places(asked, budget, reads: reads && !app.plain(model, on: on))
                 let (cards, named) = await folderTail(asked?.personWords ?? "", model: model, on: on, tool: has(MailTools.folder), before: live.filter { $0.role == .user && $0 != asked }.map(\.tail)) { self.waitsFor = $0 }
                 slips += named; folders = cards
+                // What the message tells about somebody is on their page before the answer, so that the answer can say so.
+                let people = another == nil ? await peopleTail(asked) { self.waitsFor = $0 } : ""
+                try Task.checkCancellation()
                 let shut = caps.tools ? app.connections.shutTail(id, only: self.run?.tools) : ""
                 let changed = await SelfHelpTailStore.shared.take(self.id.uuidString, app: app)
                 let explainTail = ExplainTailStore.shared.take(self.id.uuidString, language: app.settings.spoken)
@@ -739,7 +742,7 @@ import SwiftData
                 let answers = entries.prefix { $0 != asked }.filter { $0.role == .assistant && $0.kind == .text }.map(\.steps)
                 let taps = FactCards.tail(ReminderChange.made(answers), since: before.ms, zone: .current)
                 let undone = JobTold.tail(entries.compactMap { $0.kind == .computerJob ? JobNote.of($0.text) : nil }, since: before.ms)
-                asked?.tail = places + tail + taps + undone + (skill?.hint(question) ?? "") + written + cards + (searches ? Prompt.searchHint : "") + more + shut + changed + explainTail + (notForMe.isEmpty ? "" : "\n\n" + notForMe) + (card.isEmpty ? "" : "\n\n" + card)
+                asked?.tail = places + tail + taps + undone + people + (skill?.hint(question) ?? "") + written + cards + (searches ? Prompt.searchHint : "") + more + shut + changed + explainTail + (notForMe.isEmpty ? "" : "\n\n" + notForMe) + (card.isEmpty ? "" : "\n\n" + card)
             }
             // Of one moment, because a summary can be written while the answer comes.
             var turns = another == nil ? live.compactMap(\.turn) : self.turns(to: at, budget), system = sent
@@ -772,7 +775,7 @@ import SwiftData
                                 return await self.app.folders.bring(f, .document(doc)) == nil
                             }
                             return false
-                        }, toolAllows: { [app] f, own in app.lock.toolAllows(f, about: own) }, acted: acted), app.folders) }, shop: { [weak self] a, c in guard let self else { return Self.closed }; return try await self.shopAction(a, found: c.found, show: c.onCard, c.acted) }, doctors: { [weak self] a in guard let self else { return Self.closed }; return try await self.doctorsAction(a) }, mem: temporary ? nil : app.mem, research: { [weak self] q in
+                        }, toolAllows: { [app] f, own in app.lock.toolAllows(f, about: own) }, people: { [weak self] in await self?.notePeople($0) ?? "" }, unnote: { [weak self] s in self?.entries.last { $0.kind == .folder && $0.text == s.text }.map { self?.undoPerson($0, tapped: false) == true } ?? false }, acted: acted), app.folders) }, shop: { [weak self] a, c in guard let self else { return Self.closed }; return try await self.shopAction(a, found: c.found, show: c.onCard, c.acted) }, doctors: { [weak self] a in guard let self else { return Self.closed }; return try await self.doctorsAction(a) }, mem: temporary ? nil : app.mem, research: { [weak self] q in
                             guard let self else { return Research.planned }
                             if planned == nil, !app.research.taken(chat) { planned = q }
                             return app.research.itself && planned != nil ? Research.starts : Research.planned
@@ -1021,7 +1024,7 @@ import SwiftData
         else if another == nil, self.run == nil, !Task.isCancelled { offerFolder(); offerGift() }
         if let room { tidy(room.budget, room.block) }
     }
-    private func put(_ s: FolderSlip) {
+    func put(_ s: FolderSlip) {
         let e = Entry(order: 0, role: .system, kind: .folder, text: s.text)
         add(e); place = e.id
     }
@@ -1071,6 +1074,7 @@ import SwiftData
     /// Takes back what the card `e` says was noted or changed in a folder. The next turns read that it is not in there.
     func undoNote(_ e: Entry) {
         guard let s = FolderSlip(e.text), let f = app.folders.folder(s.folder) else { return }
+        if s.people != nil { undoPerson(e); return }
         FolderTool.undoSlip(s, f, app.folders)
         if var r = s.receipt, !r.undone {
             r.undone = true

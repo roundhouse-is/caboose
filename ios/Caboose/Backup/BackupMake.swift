@@ -126,7 +126,8 @@ struct BackupMake {
                     guard let n = e.audio else { continue }
                     m.role = Turn.Role.assistant.rawValue; m.kind = "audio"; m.content = n.shown
                 case .folder:
-                    guard let card = FolderSlip(e.text) else { continue }
+                    // The card of a person holds numbers of this iPhone. What it noted is in the folder.
+                    guard let card = FolderSlip(e.text), card.people == nil else { continue }
                     m.kind = "folder"; slips.append((messages.count, card))
                 case .shopDraft: m.kind = "shopDraft"
                 case .shopListing: m.kind = "shopListing"

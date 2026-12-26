@@ -180,11 +180,15 @@ nonisolated struct FolderSlip: Equatable {
     var receipt: FolderReceipt?
     /// For a tidy in a chat: how many changes the list has to look at.
     var tidy: Int? = nil
+    /// What a chat found for Your people.
+    var people: PeopleCard? = nil
+    private static let peoplePrefix = "people:"
     private static let receiptPrefix = "r:"
     private static let tidyPrefix = "tidy:"
 
     var text: String {
         if let tidy { return Self.tidyPrefix + String(tidy) }
+        if let people, let data = try? JSONEncoder().encode(people) { return Self.peoplePrefix + String(decoding: data, as: UTF8.self) }
         if let receipt, let data = try? JSONEncoder().encode(receipt), let json = String(data: data, encoding: .utf8) {
             return Self.receiptPrefix + json
         }
@@ -193,12 +197,18 @@ nonisolated struct FolderSlip: Equatable {
     init(_ folder: UUID, _ noted: [Int] = [], call: String = "", receipt: FolderReceipt? = nil) {
         self.folder = folder; self.noted = noted; self.call = call; self.receipt = receipt
     }
+    init(_ card: PeopleCard) { folder = card.folder; noted = card.added; people = card }
     init(tidy: Int) {
         folder = UUID(); self.tidy = tidy
     }
     init?(_ text: String) {
         if text.hasPrefix(Self.tidyPrefix), let n = Int(text.dropFirst(Self.tidyPrefix.count)) {
             folder = UUID(); tidy = n
+            return
+        }
+        if text.hasPrefix(Self.peoplePrefix) {
+            guard let c = try? JSONDecoder().decode(PeopleCard.self, from: Data(text.dropFirst(Self.peoplePrefix.count).utf8)) else { return nil }
+            folder = c.folder; noted = c.added; people = c
             return
         }
         if text.hasPrefix(Self.receiptPrefix), let data = String(text.dropFirst(Self.receiptPrefix.count)).data(using: .utf8),

@@ -50,6 +50,8 @@ enum FolderTool {
         var voice = false
         var addPaper: ((Folder, String) async throws -> Bool)? = nil
         var toolAllows: (Folder, Bool) -> Bool = { _, _ in true }
+        /// Notes a message of the person about somebody of Your people, see `ChatModel.note`. Blank when it says nothing about anybody. And takes the newest of it back.
+        var people: ((ChatLine) async -> String)?, unnote: (FolderSlip) -> Bool = { _ in false }
         /// See `ToolContext.acted`.
         var acted: @MainActor () -> Void = {}
         /// Shows the card with Undo of a change that this call made.
@@ -173,6 +175,7 @@ enum FolderTool {
         let (hit, ask) = choose(name, desk.work.all, c)
         guard let f = hit?.folder else { return ask }
         if isBlockedLocked(f, c) { return HealthWords.folderIsLockedTool }
+        if f.isPeople, f.state == .kept, let told = await c.people?(said), !told.isEmpty { return told }
         if f.state == .closed || f.isPeople { return closedReply(f, c, verb: "noted") }
         // The folder's own days are given, so a day without a month, as "the 5th", is one of them or is asked.
         let known = FolderDates.known(FolderState(f.mails, f.entries, zone: desk.work.zone))
@@ -570,6 +573,11 @@ enum FolderTool {
     private static func undo(_ c: Chat, _ desk: FolderDesk) async -> String {
         for s in c.cards().reversed() {
             guard let f = desk.folder(s.folder) else { continue }
+            if let p = s.people {
+                guard p.state == .kept, c.unnote(s) else { continue }
+                c.acted()
+                return "Taken back from \(People.name): what was noted about \(MailText.header(p.name)). Say so in one short sentence."
+            }
             if let r = s.receipt {
                 if r.undone { continue }
                 let detail = await undoReceiptWork(r, f, desk)

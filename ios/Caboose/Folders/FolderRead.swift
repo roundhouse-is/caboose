@@ -275,7 +275,7 @@ nonisolated enum FolderRead {
 
     // MARK: Answers
 
-    private static func whole(_ raw: String) -> JSON? {
+    static func whole(_ raw: String) -> JSON? {
         guard let from = raw.firstIndex(of: "{"), let to = raw.lastIndex(of: "}"), from < to, let o = JSON.parse(String(raw[from...to])), o.fields != nil else { return nil }
         return o
     }

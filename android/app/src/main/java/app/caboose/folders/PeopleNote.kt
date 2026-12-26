@@ -234,10 +234,10 @@ data class PeopleCard(val folder: Long, val createdAt: Long, /** A state of [Peo
     private fun lines(today: LocalDate) = notes.joinToString("; ") { "${it.head}: ${it.line(today)}" }
     /** What the model reads with the message that told it. */
     fun tail(today: LocalDate): String = when (state) {
-        KEPT -> "The app has written on the page of $name in the user's folder ${People.NAME}: ${lines(today)}. A card with Undo is on the screen. Say in a few words that it is noted. Save it nowhere else, and set no reminder unless the user gives a time."
-        PeopleNote.WHICH -> "The user's folder ${People.NAME} has several people who could be meant, and the card on the screen asks who it is. Nothing is noted yet. Do not say that it is, and save it nowhere else."
-        PeopleNote.NEW -> "$name is not in the user's folder ${People.NAME}, and the card on the screen offers to add them. Nothing is noted yet. Do not say that it is, and save it nowhere else."
-        PeopleNote.ASK -> "The card on the screen asks whether to note this about $name in the user's folder ${People.NAME}. Nothing is noted yet. Do not say that it is, and save it nowhere else."
+        KEPT -> "The app has written on the page of $name in the user's folder ${People.NAME}: ${lines(today)}. A card with Undo is on the screen. Say in a few words that it is noted. Save it nowhere else, look nobody up for it, and set no reminder unless the user gives a time."
+        PeopleNote.WHICH -> "The user's folder ${People.NAME} has several people who could be meant, and the card on the screen asks who it is. Nothing is noted yet. Do not say that it is, save it nowhere else, and look nobody up for it. Say in one short sentence that the card asks."
+        PeopleNote.NEW -> "$name is not in the user's folder ${People.NAME}, and the card on the screen offers to add them. Nothing is noted yet. Do not say that it is, save it nowhere else, and look nobody up for it. Say in one short sentence that the card asks."
+        PeopleNote.ASK -> "The card on the screen asks whether to note this about $name in the user's folder ${People.NAME}. Nothing is noted yet. Do not say that it is, save it nowhere else, and look nobody up for it. Say in one short sentence that the card asks."
         else -> "The user took back what was noted about $name in their folder ${People.NAME}."
     }
     /** What the model reads with the next message, after a tap on the card. */
