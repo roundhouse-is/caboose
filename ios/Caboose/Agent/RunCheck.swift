@@ -34,11 +34,11 @@ nonisolated enum RunCheck {
     private static let reading: Set = ["web_search", "web_fetch", "weather", "calendar_read", "contacts_read", "location_read", "messages_read", "email_search", "email_read",
         "chats_search", "memory_search", "nowledge_mem__search", "document_read", "device_info", "skill"]
 
-    static func op(_ arguments: String) -> String { JSON.parse(arguments)?["op"]?.text ?? "" }
+    static func op(_ arguments: String) -> String { JSON.parse(arguments).flatMap { $0["op"] ?? $0["action"] }?.text ?? "" }
 
     /// `marked`: the server of a connected tool says that it only reads. `billed`: a web search costs the person money.
     static func reads(_ tool: String, op: String, marked: Bool, billed: Bool) -> Bool {
-        marked || reading.contains(tool) && !(tool == "web_search" && billed) && !(tool == "skill" && op == "draft")
+        marked || tool == "folder" && op == "read" || reading.contains(tool) && !(tool == "web_search" && billed) && !(tool == "skill" && op == "draft")
     }
 
     /// How the turn of a run is judged. `tries`: it may try once more.

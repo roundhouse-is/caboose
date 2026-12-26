@@ -924,6 +924,10 @@ import SwiftData
                 guard let self else { return [] }
                 return EventZones.read(entries.compactMap(\.kept).flatMap(\.rounds).flatMap(\.calls) + now) + entries.filter { $0.role == .user }.flatMap { e in e.files.filter { !$0.gone }.compactMap { FileText($0.words)?.parts.joined(separator: "\n") } + [e.text] }
             }
+            agent.word = { [app, model, on] q, data, seconds in
+                let server = on ?? app.settings.of(.chat)
+                return await app.client(server).decideWord(app.states[server.url].list?.helper ?? model, question: q, data: data, seconds: seconds)
+            }
             agent.zoned = { [app, model, on] q in
                 let server = on ?? app.settings.of(.chat), helper = app.states[server.url].list?.helper ?? model, client = app.client(server)
                 return await EventZones.judge(q) { await client.copyWords(helper, question: $0, data: $1, seconds: EventZones.seconds) }

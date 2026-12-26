@@ -138,14 +138,19 @@ struct AgentLoopTests {
     }
 
     /// One turn with a tool that sets a reminder: the due times that ran, and the words that are left for the person.
-    private func setting(_ words: String, _ answers: [[ChatEvent]], claims: Bool = false, before: [Step] = []) async throws -> (ran: [String], asked: Int, words: String, sent: Int) {
+    private func setting(_ words: String, _ answers: [[ChatEvent]], claims: Bool = false, before: [Step] = [], no: Bool = false, judge: Bool = true) async throws -> (ran: [String], asked: Int, words: String, sent: Int) {
         var ran: [String] = [], asked = 0, shown = ""
         let tool = Tool(name: "reminder_add", label: "Reminder", icon: "bell", description: "Sets a reminder.", usual: .ask, parameters: []) { a, _ in ran.append(a.text("due")); return "Set." }
         let s = Script(answers)
         var a = Agent(backend: s, model: "m", session: "s", budget: .of(window: 131_072), tools: [tool], context: { _ in ToolContext(draw: { _, _ in "" }, alarm: { _ in }, search: { _ in "" }) },
-                      level: { _ in .ask }, autoMode: { false }, ask: { _ in asked += 1; return .once })
+                      level: { _ in .ask }, autoMode: { false }, ask: { _ in asked += 1; return no ? .no : .once })
         a.question = words; a.changedBefore = DoneCheck.changed(before)
-        a.decide = { q, _, _ in q.map(\.name) == ["wants", "says"] ? .of(JSON.parse(claims ? #"{"wants":{"probabilities":{"act":0.8,"words":0.2}},"says":{"probabilities":{"done":0.8,"open":0.2}}}"# : #"{"wants":{"probabilities":{"act":0.8,"words":0.2}},"says":{"probabilities":{"done":0.1,"open":0.9}}}"#)!) : .missing }
+        let refused: (String) -> Bool = { $0.contains("I have set it.") }
+        a.word = { _, data, _ in refused(data) ? .yes : .no }
+        a.decide = { q, state, _ in
+            if q.map(\.name) == ["says"] { return judge ? .of(JSON.parse(refused(state.encoded) ? #"{"says":{"probabilities":{"done":0.8,"open":0.2}}}"# : #"{"says":{"probabilities":{"done":0.1,"open":0.9}}}"#)!) : .missing }
+            return q.map(\.name) == ["wants", "says"] ? .of(JSON.parse(claims ? #"{"wants":{"probabilities":{"act":0.8,"words":0.2}},"says":{"probabilities":{"done":0.8,"open":0.2}}}"# : #"{"wants":{"probabilities":{"act":0.8,"words":0.2}},"says":{"probabilities":{"done":0.1,"open":0.9}}}"#)!) : .missing
+        }
         try await a.run([Prompt.message(.user, words)]) { e in
             switch e { case .text(let t): shown += t; case .unsay(let n): shown = String(decoding: shown.utf8.dropLast(n), as: UTF8.self); default: break }
         }
@@ -172,6 +177,20 @@ struct AgentLoopTests {
         #expect(!DoneCheck.changed([read, Step(id: "c", tool: "reminder_add", arguments: "{}", state: .skipped), Step(id: "d", tool: "more_tools", arguments: "{}", state: .done)]))
         let asks = try await setting("Remind me", [said("What day?")])
         #expect(asks.words == "What day?" && asks.sent == 1)
+    }
+
+    @Test func afterANoNothingStandsThereAsDone() async throws {
+        let told = try await setting("Remind me tomorrow at 6", [due("18:00"), said("I have set it."), said("It is not set.")], no: true)
+        #expect(told.ran.isEmpty && told.words == "It is not set.", "\(told)")
+        // Said again, the words of the app stand there, also when an earlier answer of the chat did something.
+        let set = Step(id: "a", tool: "reminder_add", arguments: "{}", state: .done)
+        let again = try await setting("Remind me tomorrow at 6", [due("18:00"), said("I have set it."), said("I have set it.")], before: [set], no: true)
+        #expect(again.words == DoneCheck.stands, "\(again)")
+        // Without a decision model the chat model is asked.
+        let word = try await setting("Remind me tomorrow at 6", [due("18:00"), said("I have set it."), said("It is not set.")], no: true, judge: false)
+        #expect(word.words == "It is not set.", "\(word)")
+        let read = Step(id: "b", tool: "folder", arguments: #"{"action":"read"}"#, state: .done)
+        #expect(!DoneCheck.changed([read]) && DoneCheck.refused([Step(id: "c", tool: "x", arguments: "{}", state: .skipped, result: DoneCheck.no), Step(id: "d", tool: "x", arguments: "{}", state: .done)]).isEmpty)
     }
 
     @Test func deepSeekTakesEveryTurnBack() async throws {

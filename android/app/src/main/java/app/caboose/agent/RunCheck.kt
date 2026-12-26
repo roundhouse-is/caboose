@@ -43,9 +43,9 @@ object RunCheck {
     private val reading = setOf("web_search", "web_fetch", "weather", "calendar_read", "contacts_read", "location_read", "messages_read", "email_search", "email_read",
         "chats_search", "memory_search", "nowledge_mem__search", "document_read", "device_info", "skill")
 
-    fun op(args: String): String = ((runCatching { Json.parseToJsonElement(args) }.getOrNull() as? JsonObject)?.get("op") as? JsonPrimitive)?.contentOrNull.orEmpty()
+    fun op(args: String): String = ((runCatching { Json.parseToJsonElement(args) }.getOrNull() as? JsonObject)?.let { it["op"] ?: it["action"] } as? JsonPrimitive)?.contentOrNull.orEmpty()
 
     /** [marked]: the server of a connected tool says that it only reads. [billed]: a web search costs the person money. */
     fun reads(tool: String, op: String, marked: Boolean, billed: Boolean): Boolean =
-        marked || tool in reading && !(tool == "web_search" && billed) && !(tool == "skill" && op == "draft")
+        marked || tool == "folder" && op == "read" || tool in reading && !(tool == "web_search" && billed) && !(tool == "skill" && op == "draft")
 }

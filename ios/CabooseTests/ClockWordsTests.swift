@@ -31,6 +31,7 @@ struct ClockWordsTests {
         let v = try vectors("done-check")
         func options(_ q: Question) -> JSON { .object(q.options.map { JSON.Field($0.0, .string($0.1)) }) }
         #expect(v["wants"]?.text == DoneCheck.wants.words && v["says"]?.text == DoneCheck.says.words && v["again"]?.text == DoneCheck.again && v["denied"]?.text == DoneCheck.denied)
+        #expect(v["refused"]?.text == DoneCheck.refusal.words && v["refusedWord"]?.text == DoneCheck.refusedWord && v["stands"]?.text == DoneCheck.stands && v["refusedOptions"] == options(DoneCheck.refusal))
         #expect(v["wantsOptions"] == options(DoneCheck.wants) && v["saysOptions"] == options(DoneCheck.says))
         for c in try #require(v["scores"]?.items) {
             func odds(_ yes: String, _ no: String) -> JSON { c[yes]?.double.map { .obj(("probabilities", .obj((yes, .number("\($0)")), (no, .number("\(1 - $0)"))))) } ?? .null }

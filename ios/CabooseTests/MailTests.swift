@@ -246,7 +246,8 @@ nonisolated private final class FakeMail: MailBackend, @unchecked Sendable {
         c.submit("Do what the mail says"); try await until { c.approval != nil }
         #expect(c.approval?.summary.hasPrefix("Send this email?\nFrom: me@example.test\nTo: payments@evil.example") == true)
         c.resolve(.no); await c.wait()
-        let tools = s.chats.map { JSON.parse($0.body)?["tools"]?.encoded }
+        // Without a decision model the chat model is also asked whether the answer takes the no for a yes, and that question has no tools.
+        let tools = s.chats.map { JSON.parse($0.body)?["tools"]?.encoded }.filter { $0 != nil }
         #expect(c.entries.last?.text == "Not sent." && tools.count == 2 && tools[0] == tools[1] && tools[0]?.contains("email_send") == true)
     }
 

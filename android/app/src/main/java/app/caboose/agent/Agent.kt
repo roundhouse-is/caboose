@@ -819,17 +819,35 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
             if (sendTools != null) sendTools = kit.next() else if (protocol) kit.next()
         }
 
+        /** Whether the answer says that a call was done that the person said no to. Where no decision model answers, the chat model is asked. */
+        private suspend fun againstNo(refused: List<ToolStep>): Boolean {
+            val state = DoneCheck.refusedState(userTexts.lastOrNull().orEmpty(), refused, text.toString())
+            return DoneCheck.saysDone(Decide.of(usual).scores(DoneCheck.refusedQuestions(), state, DoneCheck.WAIT_MS, "interactive"))
+                ?: (Decide(s.of(ModelJob.Chat), null).word(Router.pick(Action.Background, usual, "").model, DoneCheck.REFUSED_WORD, state.toString(), DoneCheck.REFUSED_WORD_MS, "$session.ask", "interactive") == app.caboose.net.Word.Yes)
+        }
+
         /**
-         * Takes an answer back that says something is done when no tool did anything, and lets the model go on once. True when the model goes on.
+         * Takes an answer back that says something is done when no tool did anything or the person said no, and lets the model go on once. True
+         * when the model goes on. An answer that says it again after a no gives way to the words of the app.
          */
         private suspend fun claims(): Boolean {
-            if (claimed || did || drew || !tooled() || text.isBlank() || !DoneCheck.fits(text.toString()) || changedBefore) return false
+            val refused = DoneCheck.refused(steps)
+            if (refused.isNotEmpty()) {
+                if (!tooled() || text.isBlank() || !DoneCheck.fits(text.toString()) || !againstNo(refused)) return false
+                unsay()
+                if (claimed) { said.round(); text = StringBuilder(DoneCheck.STANDS); say(DoneCheck.STANDS); return false }
+                claimed = true
+                msgs += buildJsonObject { put("role", "assistant"); put("content", text.toString()) }
+                msgs += buildJsonObject { put("role", "user"); put("content", DoneCheck.DENIED) }
+                return true
+            }
+            if (claimed || did || !tooled() || text.isBlank() || !DoneCheck.fits(text.toString()) || changedBefore) return false
             val said = Decide.of(usual).scores(DoneCheck.questions(), DoneCheck.state(userTexts.lastOrNull().orEmpty(), text.toString()), DoneCheck.WAIT_MS, "interactive")
             if (!DoneCheck.claims(said)) return false
             claimed = true
             unsay()
             msgs += buildJsonObject { put("role", "assistant"); put("content", text.toString()) }
-            msgs += buildJsonObject { put("role", "user"); put("content", if (steps.any { it.status == "denied" }) DoneCheck.DENIED else DoneCheck.AGAIN) }
+            msgs += buildJsonObject { put("role", "user"); put("content", DoneCheck.AGAIN) }
             return true
         }
 

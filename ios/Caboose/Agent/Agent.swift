@@ -102,6 +102,8 @@ struct Agent {
     var question = ""
     /// Asks the decision model, for at most this many seconds.
     var decide: ([Question], JSON, Double) async -> Scored = { _, _, _ in .missing }
+    /// A yes or no of the chat model, for a server without a decision model.
+    var word: (String, String, Double) async -> DecideWord? = { _, _, _ in nil }
     /// Quiet check before an approval card for a change-making tool, returning false to drop an unasked call.
     var checkAsked: (Tool, String) async -> Bool = { _, _ in true }
     /// The person's words in this chat and what tools read in it, with the calls of this turn. Nil for a call that the app made itself.
@@ -166,15 +168,29 @@ struct Agent {
         }
         // `did`: a tool ran that may have changed, sent or made something. `claimed`: the answer said that something is done and nothing was. `timed`: a call was given back because of its time.
         var did = false, claimed = false, timed = false
-        /// Takes an answer back that says something is done when no tool did anything, and lets the model go on once. True when the model goes on.
+        /// Takes an answer back that says something is done when no tool did anything or the person said no, and lets the model go on once. True
+        /// when the model goes on. An answer that says it again after a no gives way to the words of the app.
         func claims(_ text: String) async throws -> Bool {
+            let refused = scheduled == nil ? DoneCheck.refused(steps) : []
+            if !refused.isEmpty {
+                guard !spec.isEmpty || inWords, DoneCheck.fits(text) else { return false }
+                let state = DoneCheck.refusedState(question, refused, text), says: Bool
+                if let known = DoneCheck.saysDone(await decide([DoneCheck.refusal], state, DoneCheck.seconds)) { says = known } else { says = await word(DoneCheck.refusedWord, state.encoded, DoneCheck.wordSeconds) == .yes }
+                try Task.checkCancellation()
+                guard says else { return false }
+                unsay()
+                if claimed { said.round(); say(DoneCheck.stands, &said, emit); return false }
+                claimed = true
+                messages.append(Prompt.message(.assistant, text)); messages.append(Prompt.message(.user, DoneCheck.denied))
+                return true
+            }
             guard !claimed, !did, !changedBefore, !spec.isEmpty || inWords, DoneCheck.fits(text), !steps.contains(where: RunCheck.shows) else { return false }
             let scored = await decide([DoneCheck.wants, DoneCheck.says], DoneCheck.state(question, text), DoneCheck.seconds)
             try Task.checkCancellation()
             guard DoneCheck.claims(scored) else { return false }
             claimed = true
             unsay()
-            messages.append(Prompt.message(.assistant, text)); messages.append(Prompt.message(.user, steps.contains { $0.state == .skipped } ? DoneCheck.denied : DoneCheck.again))
+            messages.append(Prompt.message(.assistant, text)); messages.append(Prompt.message(.user, DoneCheck.again))
             return true
         }
         /// The second try failed or said nothing, and did nothing: the first answer stands again, with its question. False when there is none to go back to.
@@ -553,7 +569,7 @@ struct Agent {
                 switch await ask(Approval(step: step, summary: question, plan: plan, saves: saves, once: careful)) {
                 case .once: step.decision = .once
                 case .always: step.decision = .always
-                case .no: step.decision = .skipped; end(.skipped, "You said no."); return "The user said no. Do not try it again unless they ask."
+                case .no: step.decision = .skipped; end(.skipped, DoneCheck.no); return "The user said no. Do not try it again unless they ask."
                 case .stopped: step.decision = .skipped; end(.skipped, "Stopped."); throw CancellationError()
                 }
             }

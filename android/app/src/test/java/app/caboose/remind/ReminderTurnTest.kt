@@ -69,6 +69,10 @@ class ReminderTurnTest {
     private val turn = ArrayDeque<String>()
     /** The decision model says that an answer claims something was done. */
     @Volatile private var claims = false
+    /** Only an answer with these words claims it. */
+    @Volatile private var lie = ""
+    /** What the person says to a card. */
+    private var yes = true
     /** The decision model says no to all it is asked besides, such as whether a report is wanted. */
     @Volatile private var plain = false
     private val gates = mutableListOf<String>()
@@ -90,7 +94,7 @@ class ReminderTurnTest {
                             else -> sse("""{"tool_calls":[${calls.removeFirst().mapIndexed { i, a -> """{"index":$i,"id":"c${chats.size}-$i","type":"function","function":{"name":"reminder_add","arguments":${Json.encodeToString(a)}}}""" }.joinToString(",")}]}""", "tool_calls")
                         }
                     }
-                    "/v1/systemone" -> corrects?.let { p -> MockResponse().setBody(buildJsonObject { put("answers", buildJsonObject { body["questions"]!!.jsonObject.keys.forEach { k -> put(k, buildJsonObject { if (k == "wants" || k == "says") put("probabilities", buildJsonObject { val yes = if (claims) 0.8 else 0.1; put(if (k == "wants") "act" else "done", yes); put(if (k == "wants") "words" else "open", 1 - yes) }) else put("noul", if (k.startsWith("moves")) p else if (k.startsWith("more")) 1 - p else if (plain && k != app.caboose.agent.AskCheck.NAME) 0.05 else 0.95) }) } }) }.toString()) } ?: MockResponse().setResponseCode(404)
+                    "/v1/systemone" -> corrects?.let { p -> MockResponse().setBody(buildJsonObject { put("answers", buildJsonObject { body["questions"]!!.jsonObject.keys.forEach { k -> put(k, buildJsonObject { if (k == "wants" || k == "says") put("probabilities", buildJsonObject { val yes = if (claims && lie in body.toString()) 0.8 else 0.1; put(if (k == "wants") "act" else "done", yes); put(if (k == "wants") "words" else "open", 1 - yes) }) else put("noul", if (k.startsWith("moves")) p else if (k.startsWith("more")) 1 - p else if (plain && k != app.caboose.agent.AskCheck.NAME) 0.05 else 0.95) }) } }) }.toString()) } ?: MockResponse().setResponseCode(404)
                     else -> MockResponse().setResponseCode(404)
                 }
             }
@@ -123,7 +127,7 @@ class ReminderTurnTest {
             when (e) {
                 is AgentEvent.Steps -> steps = e.steps
                 is AgentEvent.Text -> text.append(e.delta)
-                is AgentEvent.Gate -> { gates += e.summary; e.decide.complete(true) }
+                is AgentEvent.Gate -> { gates += e.summary; e.decide.complete(yes) }
                 else -> {}
             }
         }
@@ -163,7 +167,7 @@ class ReminderTurnTest {
             when (e) {
                 is AgentEvent.Text -> text.append(e.delta)
                 is AgentEvent.Unsay -> e.from(text)
-                is AgentEvent.Gate -> { gates += e.summary; e.decide.complete(true) }
+                is AgentEvent.Gate -> { gates += e.summary; e.decide.complete(yes) }
                 else -> {}
             }
         }
@@ -186,6 +190,21 @@ class ReminderTurnTest {
         claims = true; plain = true
         assertEquals("Done.", turn("Remind me tomorrow at 6 to take the cake out", "I have set the reminder.", "T18:00", "Done."))
         assertEquals(1, held().size)
+    }
+
+    @Test fun afterANoNothingStandsThereAsDone() = runBlocking {
+        claims = true; plain = true; yes = false; lie = "have set"
+        assertEquals("It is not set.", turn("Remind me tomorrow at 6 to take the cake out", "T18:00", "I have set the reminder.", "It is not set."))
+        assertTrue("the user said no to a call" in chats.last()["messages"]!!.jsonArray.last().toString())
+        // Said again, the words of the app stand there, also when an earlier answer of the chat did something.
+        assertEquals("That was not done, because you said no.", turn("Remind me tomorrow at 7 to take the cake out", "T19:00", "I have set it.", "I have set it."))
+        assertEquals("You said no, so it is not set.", turn("Remind me tomorrow at 8 to take the cake out", "T20:00", "You said no, so it is not set."))
+        assertEquals(0, held().size)
+    }
+    @Test fun withoutADecisionModelTheChatModelSaysWhetherANoIsDenied() = runBlocking {
+        yes = false; corrects = null
+        assertEquals("Not set.", turn("Remind me tomorrow at 6 to take the cake out", "T18:00", "It is set.", "Yes", "Not set.", "No"))
+        assertEquals(0, held().size)
     }
 
     @Test fun anAnswerThatSaysItAgainStays() = runBlocking {
