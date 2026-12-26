@@ -340,8 +340,12 @@ struct HintField: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(name).voice(.smallStrong)
-            TextField(name, text: $text, prompt: Text(hint).foregroundStyle(Ink.faint), axis: .vertical)
-                .voice(.body).lineLimit(1...4).padding(.horizontal, 12).padding(.vertical, 10).frame(minHeight: 48).card(Ink.edge).accessibilityLabel(name)
+            ZStack(alignment: .topLeading) {
+                // A prompt of the field itself is cut after one line.
+                if text.isEmpty { Text(hint).voice(.body, Ink.faint).fixedSize(horizontal: false, vertical: true).allowsHitTesting(false).accessibilityHidden(true) }
+                TextField(name, text: $text, prompt: Text(verbatim: ""), axis: .vertical).voice(.body).lineLimit(1...4)
+            }
+               .padding(.horizontal, 12).padding(.vertical, 10).frame(minHeight: 48).card(Ink.edge).accessibilityLabel(name)
         }
     }
 }
