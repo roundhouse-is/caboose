@@ -95,6 +95,17 @@ class FolderChatTest {
         assertTrue(FolderAsk.card(huge, 600).let { it.length <= 600 && "Whose turn" in it })
     }
 
+    /** Once the price was not in the card, and the card said to answer from it alone, so the answer was that there is none. */
+    @Test fun theCardHasWhatHoldsNowAndSaysThatItIsAPart() {
+        val w = whole(); val more = listOf("The visit" to "89.00 EUR", "Spare part" to "41.50 EUR").mapIndexed { i, (words, value) ->
+            FolderEntry(id = 200L + i, folderId = 3, kind = "money", words = words, value = value, quote = "$words costs $value", source = FolderEntry.ADDED, at = 5L + i, fix = FolderEntry.MINE) }
+        val f = FolderWhole(w.folder, w.mails, w.entries + more, c.zone); val card = FolderAsk.card(f, 1_200)
+        assertTrue(card, "89.00 EUR" in card && "41.50 EUR" in card && card.length <= 1_200)
+        assertEquals("the same bytes each time", card, FolderAsk.card(f, 1_200))
+        val head = FolderTail.card(f, FolderTail.Why.Named, "", 32_000, true).head
+        assertTrue(head, "This is only a part of what the folder holds. For anything that is not in here call folder with the name" in head && head.endsWith("before you say that it was not found."))
+    }
+
     @Test fun theCardGoesOutOnceAndAgainAfterAChange() {
         fun tail(w: FolderWhole, why: FolderTail.Why, news: String = "", tool: Boolean = true) = FolderTail(listOf(FolderTail.card(w, why, news, 32_000, tool)))
         val w = whole(); val first = tail(w, FolderTail.Why.Chat).of(emptyList())

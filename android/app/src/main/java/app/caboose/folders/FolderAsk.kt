@@ -225,12 +225,15 @@ object FolderAsk {
         val s = w.state; val stops = (if (w.folder.kind == Folder.TRIP) s.dayTrip else s.trip)?.stops.orEmpty().sortedBy { it.start }.map { it.entry }
         val last = s.timeline.firstOrNull { it.current && it.kind != "step" && it !in stops }
         val change = s.timeline.firstOrNull { it.sure && s.changed(it) != null && it.kind != "step" }?.let { old -> old to s.changed(old)!! }
+        // The other entries that hold now, the newest first, such as a price or a visit.
+        val rest = s.timeline.filter { it.current && it.sure && it.kind != "step" && it !in stops && it.id != last?.id && it.id != change?.second?.id }
         // All bookings and not what is next, which would change by itself.
         val lines = (if (stops.isEmpty()) top(w) else top(w).filter { !it.startsWith(STANDS) }) + HealthFacts.lines(w, room * 2 / 3) + stops.map { line(w, it, false) } + plannedLines(w) + termCardLines(w) + listOfNotNull(
             if (w.folder.kind == Folder.HEALTH) HealthPeople.cardLine(s.health + s.people) else null,
             s.numbers.filter { it.sure }.take(CARD_NUMBERS).joinToString("; ") { e -> MailText.header(listOf(e.label.ifEmpty { e.words }, FolderState.shown(e)).filter { it.isNotEmpty() }.joinToString(" ")) + if (e.id in s.heldAccounts) " (${BillsPage.WAITS})" else "" }.ifEmpty { null }?.let { "Numbers and people: $it" },
             change?.let { (old, new) -> "Last change: ${MailText.header(new.words)}: ${MailText.header(FolderState.shown(new))}, before ${MailText.header(FolderState.shown(old))} [${source(w, new)}]" },
             last?.takeIf { it.id != change?.second?.id }?.let { e -> "Newest: " + MailText.header(listOf(e.words, FolderState.shown(e)).filter { it.isNotEmpty() }.joinToString(": ")) + " [${source(w, e)}]" },
+        ) + rest.map { line(w, it, false) } + listOfNotNull(
             (s.timeline + s.numbers + s.asks).count { !it.sure }.let { if (it == 0) null else if (it == 1) "1 entry is not confirmed and not in here" else "$it entries are not confirmed and not in here" })
         val frame = fenced(w, "").length + if (stops.isEmpty()) 0 else MORE.length; var left = room - frame
         // A line that does not fit is left out whole, so that no day or number is cut. Whose turn it is comes before all else.

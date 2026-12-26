@@ -14,6 +14,8 @@ extension FolderAsk {
         let booked = stops.map { FolderAsk.line(w, $0, quotes: false) }, head = stops.isEmpty ? top(w) : top(w).filter { !$0.hasPrefix(stands) }
         let last = s.timeline.first { e in e.current && e.kind != .step && !stops.contains { $0.id == e.id } }
         let change = s.timeline.first { $0.sure && s.changed($0) != nil && $0.kind != .step }.flatMap { old in s.changed(old).map { (old: old, new: $0) } }
+        // The other entries that hold now, the newest first, such as a price or a visit.
+        let rest = s.timeline.filter { e in e.current && e.sure && e.kind != .step && e.id != last?.id && e.id != change?.new.id && !stops.contains { $0.id == e.id } }
         let numbers = s.numbers.filter(\.sure).prefix(6).map { e in MailText.header([e.label.isEmpty ? e.words : e.label, FolderState.shown(e)].filter { !$0.isEmpty }.joined(separator: " ")) + (w.held.contains(e.id) ? " (\(BillsPage.waits))" : "") }.joined(separator: "; ")
         let unsure = (s.timeline + s.numbers + s.asks).count { !$0.sure }
         let lines = head + HealthFacts.lines(w, room: room * 2 / 3) + booked + plannedLines(w) + termCardLines(w) + [
@@ -21,6 +23,7 @@ extension FolderAsk {
             numbers.isEmpty ? nil : "Numbers and people: \(numbers)",
             change.map { "Last change: \(MailText.header($0.new.words)): \(MailText.header(FolderState.shown($0.new))), before \(MailText.header(FolderState.shown($0.old))) [\(source(w, $0.new))]" },
             last.flatMap { e in e.id == change?.new.id ? nil : "Newest: " + MailText.header([e.words, FolderState.shown(e)].filter { !$0.isEmpty }.joined(separator: ": ")) + " [\(source(w, e))]" },
+        ].compactMap(\.self) + rest.map { FolderAsk.line(w, $0, quotes: false) } + [
             unsure == 0 ? nil : unsure == 1 ? "1 entry is not confirmed and not in here" : "\(unsure) entries are not confirmed and not in here",
         ].compactMap(\.self)
         func fenced(_ b: String) -> String { fence(tag(w), from: "The folder of the user, made from mails", w.folder.shown, b) }
@@ -125,7 +128,8 @@ struct FolderTail {
         return Card(w: w, why: why,
              head: FolderAsk.about(w, news: news, checked: FolderWords.checked(w.folder.checked)) + (w.folder.isHealth ? " \(HealthWords.fromHere) Name where it comes from. " : " If the answer is in here, give it from this alone and name where it comes from. ")
                 + (w.folder.isPeople ? "" : termsRule + " ")
-                + (!tool ? "If it is not, say so." : why == .chat ? "For anything else about it call \(MailTools.folder) with no name." : "For anything else about it call \(MailTools.folder) with the name \(MailText.header(w.folder.shown))."),
+                + (!tool ? "If it is not, say so." : why == .chat ? "This is only a part of what the folder holds. For anything that is not in here call \(MailTools.folder) with no name, before you say that it was not found."
+                    : "This is only a part of what the folder holds. For anything that is not in here call \(MailTools.folder) with the name \(MailText.header(w.folder.shown)), before you say that it was not found."),
              // Blanked as it would be when it is kept, so that the message has the same bytes in every later turn.
              body: Kept.result(MailTools.folder, FolderAsk.card(w, room: r - used) + more.map { "\n" + $0 }.joined()))
     }

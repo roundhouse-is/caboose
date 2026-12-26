@@ -65,7 +65,8 @@ What was offered is kept as hashes of the Message-IDs and the number in the pref
 | One whose sender it names | Only when one open folder has that sender |
 | One whose card is in the chat | Only after a change |
 
-- `FolderAsk.card` holds whose turn it is, the two sentences, numbers, the last change and the newest entry, in 1,200 characters, or 600 in a window up to 8,192 tokens. A line that does not fit is left out whole. Entries that are not sure are only counted.
+- `FolderAsk.card` holds whose turn it is, the two sentences, numbers, the last change, the newest entry and then the other entries that hold now, such as a price, in 1,200 characters, or 600 in a window up to 8,192 tokens. A line that does not fit is left out whole. Entries that are not sure are only counted.
+- In a chat that has the tool, the card says that it is only a part of the folder, and that the model reads the folder before it says that something was not found.
 - The card is inside the fence for mails. When the mailboxes were last searched, and what to do with the card, stand outside of it.
 - Codes are blanked before it is sent, so the message has the same bytes when it is replayed.
 - It is sent again only when the last card of the folder that the model still sees is another one. The time of the last search alone is no change.

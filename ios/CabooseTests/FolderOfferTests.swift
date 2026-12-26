@@ -142,6 +142,19 @@ extension FolderTests {
         #expect(huge.count <= 600 && huge.contains("Whose turn"))
     }
 
+    /// Once the price was not in the card, and the card said to answer from it alone, so the answer was that there is none.
+    @Test func theCardHasWhatHoldsNowAndSaysThatItIsAPart() throws {
+        let w = try whole(), f = w.folder
+        for (i, m) in [("The visit", "89.00 EUR"), ("Spare part", "41.50 EUR")].enumerated() {
+            var e = FolderEntry(kind: .money, words: m.0, value: m.1, quote: "\(m.0) costs \(m.1)", mail: 0, at: Date(timeIntervalSince1970: Double(5 + i)))
+            e.id = 200 + i; e.fix = .mine; f.entries.append(e)
+        }
+        let now = FolderWhole(f, zone: zone), card = FolderAsk.card(now, room: 1_200)
+        #expect(card.contains("89.00 EUR") && card.contains("41.50 EUR") && card.count <= 1_200 && card == FolderAsk.card(now, room: 1_200), "\(card)")
+        let head = FolderTail.card(now, .named, news: "", window: 32_000, tool: true).head
+        #expect(head.contains("This is only a part of what the folder holds. For anything that is not in here call folder with the name") && head.hasSuffix("before you say that it was not found."))
+    }
+
     @Test func theCardGoesOutOnceAndAgainAfterAChange() throws {
         func tail(_ w: FolderWhole, _ why: FolderTail.Why, news: String = "", tool: Bool = true) -> FolderTail { FolderTail(cards: [FolderTail.card(w, why, news: news, window: 32_000, tool: tool)]) }
         let w = try whole(), first = tail(w, .chat).of([])
