@@ -384,7 +384,7 @@ class TurnLoopTest {
             for (room in listOf(128_000, 61_440)) {
                 serve("schema", SCHEMA.replace("128000", "$room"), DECISION)
                 judge(0.9); say("own-$room", "What about liquorice?")
-                assertTrue("$room", "Simvastatin, 20 mg, 1 a day" in last()); assertEquals("the folder tool at $room", room == 128_000, tool())
+                assertTrue("$room", "Simvastatin, 20 mg, 1 a day" in last()); assertTrue("the folder tool at $room", tool())
                 // The same message again keeps its answer, also when nobody is asked.
                 judge(0.0); say("own-$room", "What about liquorice?"); assertTrue("asked once", asked.size == 1)
                 say("other-$room", "What about liquorice?"); assertFalse("$room", "Simvastatin, 20" in last())

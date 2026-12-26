@@ -35,6 +35,23 @@ class ToolRoomMeasureTest {
         }
     }
 
+    /** With all tools of the phone on, a window of 64k had no way to ask for more, and neither the folders nor a service came in. */
+    @Test fun theFoldersAndServicesComeBeforeThePhoneToolsInASmallWindow() {
+        val folder = app.caboose.folders.FolderTool.def
+        val server = (1..5).map { i -> ToolDef("home__t$i", "Home/t$i", "Does job $i for the person. ".repeat(8), buildJsonObject { put("type", "object") }, "remote", "ask", "Home") { _, _ -> "" } }
+        val every = all.filter { it.name != folder.name } + folder + server
+        for (ctx in listOf(61_440, 65_536, 100_000)) {
+            val b = Budget.forCtx(ctx); val shape = ToolShape.of(every, b); val there = (shape.tools + shape.listed).map { it.name }
+            assertTrue("$ctx", b.allBuiltIn); assertNotNull("$ctx", shape.spec)
+            assertTrue("$ctx: $there", there.containsAll(server.map { it.name } + folder.name))
+            assertTrue("$ctx: nothing is lost", there.containsAll(every.map { it.name }))
+            assertTrue("$ctx", shape.tools.map { it.name }.containsAll(listOf("web_search", "memory_save", "skill")))
+            val plan = planTools(every, b, setOf(folder.name, "home__t3"), 0).map { it.name }
+            assertTrue("$ctx: $plan", folder.name in plan && "home__t3" in plan)
+            assertEquals("the same start each time", shape.tools.map { it.name }, ToolShape.of(every, b).tools.map { it.name })
+        }
+    }
+
     @Test fun servicesOfOneOrTwoToolsJoinTheBaseAndThreeDoNot() {
         for (n in 1..3) {
             val server = (1..n).map { i -> ToolDef("home__t$i", "Home/t$i", "Does job $i for the person. ".repeat(8), buildJsonObject { put("type", "object") }, "remote", "ask", "Home") { _, _ -> "" } }

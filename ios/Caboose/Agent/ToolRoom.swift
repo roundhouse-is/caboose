@@ -85,7 +85,8 @@ struct ToolShape {
                 core.removeAll { $0.server == server }
                 continue
             }
-            guard let drop = core.lastIndex(where: { !always.contains($0.name) }) else { break }
+            // Where every built-in tool is on, the one for the folders goes after all others that can be asked for.
+            guard let drop = core.lastIndex(where: { budget.allBuiltIn && !always.contains($0.name) && $0.name != MailTools.folder }) ?? core.lastIndex(where: { !always.contains($0.name) }) else { break }
             core.remove(at: drop)
         }
         // No tool can be added beside the smallest set: the set alone, without a way to ask for more.

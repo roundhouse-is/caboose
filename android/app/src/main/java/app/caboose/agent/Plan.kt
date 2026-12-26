@@ -12,6 +12,8 @@ private val core = mapOf(
     Tier.Compact to listOf("web_search", "web_fetch", "code_run", "memory_save", "memory_search", UiShow.NAME, "skill"),
     Tier.Full to listOf("web_search", "web_fetch", "code_run", "memory_save", "memory_search", UiShow.NAME, "skill"),
 )
+/** One of the few tools that a chat of [tier] keeps longest. */
+internal fun inCore(t: ToolDef, tier: Tier) = t.name in core.getValue(tier)
 private val intents = listOf(
     "image_generate" to Regex("\\b(draw|drawing|image|picture|illustrat|render|logo|sketch|paint|wallpaper)", RegexOption.IGNORE_CASE),
     ClipTool.NAME to Regex("\\b(audio|clip|mp3|voice message|spoken)\\b", RegexOption.IGNORE_CASE),

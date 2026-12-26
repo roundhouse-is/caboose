@@ -29,6 +29,16 @@ import Testing
         }
     }
 
+    /// The folders stay in the base of a 64k window, and all else that has no room there can be asked for.
+    @Test func theFoldersStayInASmallWindowAndNothingIsLost() {
+        let every = Tools.all + MemTools.all
+        for w in [61_440, 65_536, 100_000] {
+            let b = Budget.of(window: w), s = ToolShape.of(every, b), there = Set((s.core + s.listed).map(\.name))
+            #expect(b.allBuiltIn && s.more != nil && s.core.contains { $0.name == MailTools.folder } && there.isSuperset(of: every.map(\.name)), "\(w): \(s.core.map(\.name))")
+            #expect(s.core.map(\.name) == ToolShape.of(every, b).core.map(\.name))
+        }
+    }
+
     @Test func servicesOfOneOrTwoToolsJoinTheBaseAndThreeDoNot() {
         for n in 1...3 {
             let server = (1...n).map { i in Tool(name: "home__t\(i)", label: "Home/t\(i)", icon: "", description: String(repeating: "Does job \(i) for the person. ", count: 8), usual: .ask, parameters: [], schema: .obj(("type", .string("object"))), server: "Home") { _, _ in "" } }

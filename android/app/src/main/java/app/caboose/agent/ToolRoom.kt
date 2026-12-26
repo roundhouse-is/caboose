@@ -62,7 +62,7 @@ object ToolRoom {
 /**
  * The block a chat starts with, from the window and what is on offer, never from what was learned, so it keeps its bytes. [base] and
  * [more] are their estimated tokens. The base is cut from the end of its list until the largest tool [MoreTools] names fits beside it
- * with the margin; [MoreTools] names its groups only when the names do not fit, and is left out where no tool could be added.
+ * with the margin. Where every built-in tool is in the base, those of the phone go first. [MoreTools] names its groups only when the names do not fit, and is left out where no tool could be added.
  */
 class ToolShape(val tools: List<ToolDef>, val spec: JsonObject?, val base: Int, val more: Int, val listed: List<ToolDef>) {
     companion object {
@@ -83,7 +83,16 @@ class ToolShape(val tools: List<ToolDef>, val spec: JsonObject?, val base: Int, 
                 }
                 return ToolShape(base, null, cost(base, b.tier), 0, emptyList())
             }
-            if (b.allBuiltIn) return fitted(all, b, first, room) ?: ToolShape(first, null, cost(first, b.tier), 0, emptyList())
+            if (b.allBuiltIn) {
+                // The folders, the connected services and the way to ask for more come before the tools of the phone, which can be asked for then.
+                var base = first
+                while (true) {
+                    fitted(all, b, base, room)?.takeIf { reaches(all, b, it, room) }?.let { return it }
+                    val drop = base.lastOrNull { it.group == "Phone" } ?: base.lastOrNull { it.name !in always && !inCore(it, b.tier) } ?: break
+                    base = base - drop
+                }
+                return fitted(all, b, first, room) ?: ToolShape(first, null, cost(first, b.tier), 0, emptyList())
+            }
             var base = first
             while (true) {
                 fitted(all, b, base, room)?.let { return it }
@@ -94,6 +103,13 @@ class ToolShape(val tools: List<ToolDef>, val spec: JsonObject?, val base: Int, 
             base = first
             while (base.isNotEmpty() && cost(base, b.tier).let { it + ToolRoom.margin(it, false) } > room) base = base.dropLast(1)
             return ToolShape(base, null, cost(base, b.tier), 0, emptyList())
+        }
+
+        /** Beside [s] there is room for the folders, and then for any other tool that is not in it, at most a quarter of the block. */
+        private fun reaches(all: List<ToolDef>, b: Budget, s: ToolShape, room: Int): Boolean {
+            val (folder, rest) = all.filter { t -> s.tools.none { it.name == t.name } }.partition { it.name == app.caboose.folders.FolderTool.NAME }
+            val most = rest.maxOfOrNull { toolCost(it, b.tier) } ?: 0
+            return s.spec == null || toolCost(folder, b.tier) + minOf(most, room / 4) <= room - s.base - s.more - ToolRoom.margin(s.base + s.more, true)
         }
 
         /** [base] with a [MoreTools] that lists what fits beside it, or null when not even the largest of its own tools would. */
