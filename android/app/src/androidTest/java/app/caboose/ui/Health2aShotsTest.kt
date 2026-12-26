@@ -8,6 +8,7 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.Density
 import androidx.test.platform.app.InstrumentationRegistry
+import app.caboose.agent.HealthBuild
 import app.caboose.data.AppDb
 import app.caboose.data.AppLock
 import app.caboose.data.JobPick
@@ -26,6 +27,7 @@ import java.util.Locale
 
 /** Pictures of the round 2a and UX screens, light and dark, normal and largest text. */
 class Health2aShotsTest {
+    private val year = HealthBuild.noticeYear()
     @get:Rule val page = createComposeRule()
     private val inst = InstrumentationRegistry.getInstrumentation()
     private val ctx = inst.targetContext
@@ -61,11 +63,11 @@ class Health2aShotsTest {
             plan = HealthOrders.encodePractice(PracticeInfo(phone = "0221 5550100", phoneFromPage = true, page = "https://praxis-beispiel.example/aktuelles", title = "Aktuelles und Sprechzeiten", checked = now,
                 way_quote = "Rezepte bitten wir über unser Online-Formular oder telefonisch zwischen 10 und 12 Uhr anzufordern.")))
         val n1 = FolderEntry(folderId = fid, kind = "notice", label = "closed", value = "Closed 24 Dec to 2 Jan", words = "q1", quote = "q1", source = FolderEntry.ADDED, sourceId = 0, at = now, fix = FolderEntry.MINE,
-            plan = HealthOrders.encodeNotice(NoticeInfo("closed", "2026-12-24", "2027-01-02", "", "2026-12-14")))
+            plan = HealthOrders.encodeNotice(NoticeInfo("closed", "${year - 1}-12-24", "$year-01-02", "", "${year - 1}-12-14")))
         val n2 = FolderEntry(folderId = fid, kind = "notice", label = "away", value = "Dr Lena Beispiel away 4 to 15 Jan", words = "q2", quote = "q2", source = FolderEntry.ADDED, sourceId = 0, at = now, fix = FolderEntry.MINE,
-            plan = HealthOrders.encodeNotice(NoticeInfo("away", "2027-01-04", "2027-01-15", "Dr Lena Beispiel", "2026-12-14")))
+            plan = HealthOrders.encodeNotice(NoticeInfo("away", "$year-01-04", "$year-01-15", "Dr Lena Beispiel", "${year - 1}-12-14")))
         val n3 = FolderEntry(folderId = fid, kind = "notice", label = "offer", value = "Flu jabs: ask at the desk", words = "q3", quote = "q3", source = FolderEntry.ADDED, sourceId = 0, at = now, fix = FolderEntry.MINE,
-            plan = HealthOrders.encodeNotice(NoticeInfo("offer", "", "", "", "2026-12-14")))
+            plan = HealthOrders.encodeNotice(NoticeInfo("offer", "", "", "", "${year - 1}-12-14")))
         val med = FolderEntry(folderId = fid, kind = "medicine", value = "Ramipril", words = "5 mg", quote = "", source = FolderEntry.ADDED, sourceId = 0, at = now, fix = FolderEntry.MINE,
             plan = HealthOrders.encodeInfo(MedicineInfo(per_day = "1", pack = "28", began = "2026-11-28", needs = "1", stage = "order")))
         val collect = FolderEntry(folderId = fid, kind = "medicine", value = "Metformin", words = "500 mg", quote = "", source = FolderEntry.ADDED, sourceId = 0, at = now, fix = FolderEntry.MINE,

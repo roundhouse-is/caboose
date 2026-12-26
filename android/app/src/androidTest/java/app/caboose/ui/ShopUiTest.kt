@@ -387,6 +387,6 @@ class ShopUiTest {
         rule.waitUntil(5_000) { rule.onAllNodesWithText("A gift: Mia's birthday", substring = true).fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithText("Show all").performClick()
         rule.onAllNodesWithText("A gift: Mia's birthday", substring = true).assertCountEquals(2)
-        rule.onNodeWithText("End-of-year gifts").assertExists()
+        // The end-of-year row stands from 1 to 25 December only. GiftDays has the tests of its days.
     }
 }

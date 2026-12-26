@@ -22,6 +22,15 @@ final class FolderTidyUITests: ScreenTest {
         lightAndDark { shot(name($0)) }
     }
 
+    /// The day by which the garage services the car: ahead of the day of the run, or the line says "was due".
+    private let due = Calendar.current.date(byAdding: .day, value: 3, to: .now)!
+    private func written(_ day: Date, _ format: String) -> String {
+        let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = format
+        return f.string(from: day)
+    }
+    /// The year is said when it is not that of today.
+    private func dueWords(_ format: String) -> String { written(due, written(due, "yyyy") == written(.now, "yyyy") ? format : "\(format) yyyy") }
+
     private func launch(largest: Bool = false, shots: Bool = false, decision: Bool = true, seed: String? = "tidy", offline: Bool = false) {
         self.shots = shots
         app.terminate()
@@ -32,6 +41,7 @@ final class FolderTidyUITests: ScreenTest {
         app.launchEnvironment["CABOOSE_FRESH"] = "1"
         app.launchEnvironment["CABOOSE_UNDO_SECONDS"] = "15"
         if let seed { app.launchEnvironment["CABOOSE_SEED_TIDY"] = seed } else { app.launchEnvironment.removeValue(forKey: "CABOOSE_SEED_TIDY") }
+        app.launchEnvironment["CABOOSE_SEED_DUE"] = written(due, "yyyy-MM-dd")
         app.launchEnvironment["CABOOSE_SEED_THEME"] = "light"
         app.launchEnvironment["CABOOSE_SERVER_URL"] = server.url
         app.launch()
@@ -260,8 +270,8 @@ final class FolderTidyUITests: ScreenTest {
         if largest {
             scrollUntilAboveBar(app.staticTexts["Car service"].firstMatch, up: true)
             seen("Their turn,")
-            seen("by Mon 21 Dec")
-        } else { seen("Their turn, by Monday 21 December") }
+            seen("by \(dueWords("EEE d MMM"))")
+        } else { seen("Their turn, by \(dueWords("EEEE d MMMM"))") }
         both { "all-\($0)-\(tag)-1-shelf" }
         if largest {
             scrollUntilAboveBar(button("Tidy up all folders"), up: false)

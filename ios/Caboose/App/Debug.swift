@@ -91,6 +91,10 @@ enum Debug {
     static var seedScreen: String? { env["CABOOSE_SEED_SCREEN"] }
     /// The weather tool answers with the invented Ostrelde card, without the network.
     static var weatherSeed: Bool { env["CABOOSE_WEATHER_SEED"] == "1" }
+    /// The year of 2 January in the notices of the seeded practice, so that they are never past: a notice goes with its last day.
+    static var noticeYear: Int { let t = Day(.now, .current); return t.month == 1 && t.day <= 2 ? t.year : t.year + 1 }
+    /// The day by which others have their turn in the seed `tidy` (`CABOOSE_SEED_DUE=2026-12-21`).
+    static var tidyDue: String { env["CABOOSE_SEED_DUE"] ?? "2026-12-21" }
     static var tidySeed: String? { env["CABOOSE_SEED_TIDY"]?.lowercased() }
     static var privateSeed: String? { env["CABOOSE_SEED_PRIVATE"]?.lowercased() }
     static var pictureSeed: String? { env["CABOOSE_SEED_PICTURES"]?.lowercased() }
@@ -301,8 +305,8 @@ enum Debug {
                 entries.append(pref); preferred = pref
                 entries.append(entry(f, .person, label: "doctor", words: "Radiologin", value: "Dr Anna Beispiel", quote: "Dr Anna Beispiel, Radiologin", mailId: p1.id, plan: HealthPeople.encode(PersonInfo(place: "Radiologie am Ring"))))
                 entries.append(entry(f, .person, label: "doctor", words: "Apotheke", value: "Apotheke Beispiel", quote: "Added by you", plan: HealthPeople.encode(PersonInfo(role: "pharmacy", place: "Marktplatz 1")), added: true))
-                var away = NoticeInfo(); away.kind = "away"; away.from = "2027-01-04"; away.to = "2027-01-15"; away.doctor = "Dr Max Muster"; away.seen = today.iso
-                let awayText = "Dr. Max Muster ist vom 04.01.2027 bis 15.01.2027 nicht da."
+                var away = NoticeInfo(); away.kind = "away"; away.from = "\(noticeYear)-01-04"; away.to = "\(noticeYear)-01-15"; away.doctor = "Dr Max Muster"; away.seen = today.iso
+                let awayText = "Dr. Max Muster ist vom 04.01.\(noticeYear) bis 15.01.\(noticeYear) nicht da."
                 entries.append(FolderEntry(id: f.numbered(), kind: .notice, label: "away", words: awayText, value: "Dr Max Muster away 4 to 15 Jan", quote: awayText, mail: 0, at: .now, fix: .mine, fixed: .now, plan: HealthOrders.encodeNotice(away)))
                 entries.append(entry(f, .person, label: "referral", words: "Abklärung eines Muttermals", value: "Dermatologie", quote: "Überweisung an Dermatologie, Terminservicestelle 123456789012", mailId: p1.id, plan: HealthPeople.encode(PersonInfo(code: "123456789012"))))
                 var told = f.told; told.health = [p1.id, p2.id]; f.told = told
@@ -622,11 +626,11 @@ enum Debug {
             pInfo.phone = "0221 5550100"; pInfo.page = "https://praxis-beispiel.example/aktuelles"; pInfo.site = "https://praxis-beispiel.example/"; pInfo.title = "Aktuelles und Sprechzeiten"
             pInfo.checked = Int64(Date.now.timeIntervalSince1970 * 1000); pInfo.wayQuote = "Rezepte bitten wir über unser Online-Formular oder telefonisch zwischen 10 und 12 Uhr anzufordern."
             let p = FolderEntry(id: f.numbered(), kind: .person, label: "practice", words: "", value: "Praxis Beispiel", quote: "", mail: 0, at: .now, fix: .mine, fixed: .now, plan: HealthOrders.encodePractice(pInfo))
-            let seen = "2026-12-14"
-            let n1 = FolderEntry(id: f.numbered(), kind: .notice, label: "closed", words: "Die Praxis ist vom 24.12.2026 bis 02.01.2027 geschlossen.", value: "Closed 24 Dec to 2 Jan", quote: "Die Praxis ist vom 24.12.2026 bis 02.01.2027 geschlossen.", mail: 0, at: .now, fix: .mine, fixed: .now,
-                plan: HealthOrders.encodeNotice(NoticeInfo(kind: "closed", from: "2026-12-24", to: "2027-01-02", doctor: "", seen: seen)))
-            let n2 = FolderEntry(id: f.numbered(), kind: .notice, label: "away", words: "Dr. Lena Beispiel ist vom 04.01.2027 bis 15.01.2027 nicht da.", value: "Dr Lena Beispiel away 4 to 15 Jan", quote: "Dr. Lena Beispiel ist vom 04.01.2027 bis 15.01.2027 nicht da.", mail: 0, at: .now, fix: .mine, fixed: .now,
-                plan: HealthOrders.encodeNotice(NoticeInfo(kind: "away", from: "2027-01-04", to: "2027-01-15", doctor: "Dr Lena Beispiel", seen: seen)))
+            let seen = "\(noticeYear - 1)-12-14"
+            let n1 = FolderEntry(id: f.numbered(), kind: .notice, label: "closed", words: "Die Praxis ist vom 24.12.\(noticeYear - 1) bis 02.01.\(noticeYear) geschlossen.", value: "Closed 24 Dec to 2 Jan", quote: "Die Praxis ist vom 24.12.\(noticeYear - 1) bis 02.01.\(noticeYear) geschlossen.", mail: 0, at: .now, fix: .mine, fixed: .now,
+                plan: HealthOrders.encodeNotice(NoticeInfo(kind: "closed", from: "\(noticeYear - 1)-12-24", to: "\(noticeYear)-01-02", doctor: "", seen: seen)))
+            let n2 = FolderEntry(id: f.numbered(), kind: .notice, label: "away", words: "Dr. Lena Beispiel ist vom 04.01.\(noticeYear) bis 15.01.\(noticeYear) nicht da.", value: "Dr Lena Beispiel away 4 to 15 Jan", quote: "Dr. Lena Beispiel ist vom 04.01.\(noticeYear) bis 15.01.\(noticeYear) nicht da.", mail: 0, at: .now, fix: .mine, fixed: .now,
+                plan: HealthOrders.encodeNotice(NoticeInfo(kind: "away", from: "\(noticeYear)-01-04", to: "\(noticeYear)-01-15", doctor: "Dr Lena Beispiel", seen: seen)))
             let n3 = FolderEntry(id: f.numbered(), kind: .notice, label: "offer", words: "Grippeschutzimpfung: fragen Sie an der Rezeption.", value: "Flu jabs: ask at the desk", quote: "Grippeschutzimpfung: fragen Sie an der Rezeption.", mail: 0, at: .now, fix: .mine, fixed: .now,
                 plan: HealthOrders.encodeNotice(NoticeInfo(kind: "offer", from: "", to: "", doctor: "", seen: seen)))
             var mInfo = MedicineInfo()
@@ -1342,13 +1346,14 @@ enum Debug {
                 router.path = [.folder(open.id)]
                 return
             }
-            // Booked without a time, and read when the evening before was over. After 22:00 that is the day that comes.
+            // Booked without a time, and read when the evening before was over. It is said from 07:00 to 22:00, so the page has 9:00.
             if navSeed == "onballnoticetoday" {
-                let at = Moment(real, .current), day = at.minute < 22 * 60 ? at.day : at.day.plus(days: 1), f = start("Selvhaven visits", day, day)
+                let day = Day(real, .current), f = start("Selvhaven visits", day, day)
                 let m = mail(f, 1, "tours@fortress.example", "Fortress tours", "Your tour", "Your tour of the fortress.")
                 f.mails = [m]
                 f.entries = [plan(f, m, day.iso, "Fortress tour", "Your tour of the fortress.", Leg(type: Leg.other, name: "Fortress tour", booking: "FT-20", from: TripSpot(name: "Old gate", address: "2 Castle Hill, Selvhaven")))]
                 try? ctx.save()
+                app.folders.now = { Moment(day, 9 * 60).date(.current) }
                 router.path = []
                 return
             }
@@ -4050,7 +4055,7 @@ enum Debug {
             let e3 = FolderEntry(id: trip.numbered(), kind: .number, label: "booking", words: "Booking number", value: "CA-8841", quote: "Your car CA-8841 is due for service at the garage in Lyon.", mail: garage.id, at: date("2026-12-10T09:00:00Z"))
             let e4 = FolderEntry(id: trip.numbered(), kind: .event, words: "Called the garage", quote: "I called the garage today", mail: 0, message: UUID(), at: date("2026-12-14T10:00:00Z"), fix: .mine, fixed: date("2026-12-14T10:00:00Z"))
             let c1 = FolderEntry(id: car.numbered(), kind: .number, label: "booking", words: "Booking number", value: "CA-8841", quote: "We booked your car CA-8841 for service.", mail: carMail.id, at: date("2026-12-01T09:00:00Z"))
-            var c2 = FolderEntry(id: car.numbered(), kind: .step, words: "Garage Nordlicht services the car", due: "2026-12-21", quote: "We booked your car CA-8841 for service.", mail: carMail.id, at: date("2026-12-01T09:00:00Z"))
+            var c2 = FolderEntry(id: car.numbered(), kind: .step, words: "Garage Nordlicht services the car", due: tidyDue, quote: "We booked your car CA-8841 for service.", mail: carMail.id, at: date("2026-12-01T09:00:00Z"))
             c2.yours = false
             saver(trip, [garage, taxi, hotel], [e1, returnTrain, e2, e3, e4])
             saver(car, [carMail], [c1, c2])

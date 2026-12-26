@@ -41,6 +41,9 @@ import java.util.Locale
 object HealthBuild {
     private const val HEALTH_ID = "seed-health"
 
+    /** The year of 2 January in the notices of the seeded practice, so that they are never past: a notice goes with its last day. */
+    fun noticeYear(today: LocalDate = LocalDate.now()): Int = if (today.monthValue == 1 && today.dayOfMonth <= 2) today.year else today.year + 1
+
     fun read(ctx: Context, intent: Intent, chat: ChatVm): Boolean {
         val mode = intent.getStringExtra("seed_health")?.trim()?.lowercase() ?: return false
         if (mode !in setOf("start", "card", "mail-step", "someone", "someone-order", "someone-start", "bring", "bring-first", "bring-busy", "missing", "page", "page-diagnoses", "check", "order", "order-form", "order-mail", "redeem", "covered", "turn", "explain", "locked", "locked-page", "lock-settings", "people", "people-empty", "person-add", "role", "find-start", "find-referral", "find-running", "cards", "no-results", "referral-paper", "book", "booked", "doctor-chat", "doctor-plan", "book-when", "book-when-time", "book-mail", "book-reason", "doctor-running", "doctor-nothing", "doctors", "doctors-add")) return false
@@ -140,9 +143,9 @@ object HealthBuild {
                 val preferred = person(fid, "Dr Max Muster", "Dermatologe", role = "preferred", place = "Hautpraxis Muster, Ringstraße 4", sourceId = paper, quote = "Dr Max Muster, Dermatologe")
                 person(fid, "Dr Anna Beispiel", "Radiologin", place = "Radiologie am Ring", sourceId = paper, quote = "Dr Anna Beispiel, Radiologin")
                 person(fid, "Apotheke Beispiel", "Apotheke", role = "pharmacy", place = "Marktplatz 1", added = true)
-                fdao.insertEntries(listOf(FolderEntry(folderId = fid, kind = "notice", label = "away", words = "Dr. Max Muster ist vom 04.01.2027 bis 15.01.2027 nicht da.",
-                    value = "Dr Max Muster away 4 to 15 Jan", quote = "Dr. Max Muster ist vom 04.01.2027 bis 15.01.2027 nicht da.", source = FolderEntry.ADDED, sourceId = 0, at = now, fix = FolderEntry.MINE, fixedAt = now,
-                    plan = HealthOrders.encodeNotice(NoticeInfo(kind = "away", from = "2027-01-04", to = "2027-01-15", doctor = "Dr Max Muster", seen = today.toString())))))
+                fdao.insertEntries(listOf(FolderEntry(folderId = fid, kind = "notice", label = "away", words = "Dr. Max Muster ist vom 04.01.${noticeYear(today)} bis 15.01.${noticeYear(today)} nicht da.",
+                    value = "Dr Max Muster away 4 to 15 Jan", quote = "Dr. Max Muster ist vom 04.01.${noticeYear(today)} bis 15.01.${noticeYear(today)} nicht da.", source = FolderEntry.ADDED, sourceId = 0, at = now, fix = FolderEntry.MINE, fixedAt = now,
+                    plan = HealthOrders.encodeNotice(NoticeInfo(kind = "away", from = "${noticeYear(today)}-01-04", to = "${noticeYear(today)}-01-15", doctor = "Dr Max Muster", seen = today.toString())))))
                 if (withReferral) person(fid, "Dermatologie", "Abklärung eines Muttermals", label = "referral", sourceId = paper, quote = "Überweisung an Dermatologie, Terminservicestelle 123456789012")
                 return preferred
             }

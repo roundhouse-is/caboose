@@ -53,6 +53,9 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import java.io.File
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 /** Tidy up this folder: each row's change or Keep, reasons, Make changes with one Undo, and what a kept row teaches. */
 class FolderTidyUiTest {
@@ -109,9 +112,13 @@ class FolderTidyUiTest {
             FolderEntry(folderId = car, source = FolderEntry.MAIL, sourceId = c, kind = "number", label = "booking", words = "Booking number",
                 value = "CA-8841", quote = "We booked your car CA-8841 for service.", at = ms("2026-12-01T09:00:00Z")),
             FolderEntry(folderId = car, source = FolderEntry.MAIL, sourceId = c, kind = "step", who = "them", words = "Garage Nordlicht services the car",
-                quote = "We booked your car CA-8841 for service.", at = ms("2026-12-01T09:00:00Z"), due = "2026-12-21"),
+                quote = "We booked your car CA-8841 for service.", at = ms("2026-12-01T09:00:00Z"), due = due.toString()),
         ))
     }
+
+    /** Ahead of the day of the run, or the line says "was due". */
+    private val due = LocalDate.now().plusDays(3)
+    private fun dueWords(short: Boolean) = due.format(DateTimeFormatter.ofPattern((if (short) "EEE d MMM" else "EEEE d MMMM") + if (due.year != LocalDate.now().year) " yyyy" else "", Locale.ENGLISH))
 
     @Before fun seed(): Unit = runBlocking<Unit> {
         server.dispatcher = object : Dispatcher() {
@@ -398,8 +405,8 @@ class FolderTidyUiTest {
         page.onNodeWithText("Tidy up").assertExists()
         if (scale > 1.3f) {
             page.onNodeWithText("Their turn,", useUnmergedTree = true).assertExists()
-            page.onNodeWithText("by Mon 21 Dec", useUnmergedTree = true).assertExists()
-        } else page.onNodeWithText("Their turn, by Monday 21 December", useUnmergedTree = true).assertExists()
+            page.onNodeWithText("by ${dueWords(short = true)}", useUnmergedTree = true).assertExists()
+        } else page.onNodeWithText("Their turn, by ${dueWords(short = false)}", useUnmergedTree = true).assertExists()
         page.onNodeWithText("All folders", useUnmergedTree = true, substring = true).assertExists()
         shot("tidy-all-$tag-1-shelf")
         openTidyAll()

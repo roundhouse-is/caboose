@@ -9,6 +9,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.Density
 import androidx.test.platform.app.InstrumentationRegistry
+import app.caboose.agent.HealthBuild
 import app.caboose.data.AppDb
 import app.caboose.data.AppLock
 import app.caboose.data.JobPick
@@ -26,6 +27,7 @@ import java.time.LocalDate
 import java.util.Locale
 
 class Health2aUiTest {
+    private val year = HealthBuild.noticeYear()
     @get:Rule val page = createComposeRule()
     private val inst = InstrumentationRegistry.getInstrumentation()
     private val ctx = inst.targetContext
@@ -106,11 +108,11 @@ class Health2aUiTest {
             val entries = listOf(
                 p,
                 FolderEntry(folderId = id, kind = "notice", label = "closed", value = "Closed 24 Dec to 2 Jan", words = "q1", quote = "q1", source = FolderEntry.ADDED, sourceId = 0, at = now, fix = FolderEntry.MINE,
-                    plan = HealthOrders.encodeNotice(NoticeInfo("closed", "2026-12-24", "2027-01-02", "", "2026-12-14"))),
+                    plan = HealthOrders.encodeNotice(NoticeInfo("closed", "${year - 1}-12-24", "$year-01-02", "", "${year - 1}-12-14"))),
                 FolderEntry(folderId = id, kind = "notice", label = "away", value = "Dr Lena Beispiel away 4 to 15 Jan", words = "q2", quote = "q2", source = FolderEntry.ADDED, sourceId = 0, at = now, fix = FolderEntry.MINE,
-                    plan = HealthOrders.encodeNotice(NoticeInfo("away", "2027-01-04", "2027-01-15", "Dr Lena Beispiel", "2026-12-14"))),
+                    plan = HealthOrders.encodeNotice(NoticeInfo("away", "$year-01-04", "$year-01-15", "Dr Lena Beispiel", "${year - 1}-12-14"))),
                 FolderEntry(folderId = id, kind = "notice", label = "offer", value = "Flu jabs: ask at the desk", words = "q3", quote = "q3", source = FolderEntry.ADDED, sourceId = 0, at = now, fix = FolderEntry.MINE,
-                    plan = HealthOrders.encodeNotice(NoticeInfo("offer", "", "", "", "2026-12-14"))),
+                    plan = HealthOrders.encodeNotice(NoticeInfo("offer", "", "", "", "${year - 1}-12-14"))),
             )
             dao.insertEntries(entries)
         }
@@ -133,7 +135,7 @@ class Health2aUiTest {
                 FolderEntry(folderId = id, kind = "person", label = "practice", value = "Praxis Beispiel", quote = "", source = FolderEntry.ADDED, sourceId = 0, at = now, fix = FolderEntry.MINE,
                     plan = HealthOrders.encodePractice(PracticeInfo(phone = "0221 5550100", page = "https://praxis-beispiel.example/", checked = now, fault = HealthPage.ROBOTS, faultSince = now))),
                 FolderEntry(folderId = id, kind = "notice", label = "offer", value = "Flu jabs: ask at the desk", words = "q", quote = "q", source = FolderEntry.ADDED, sourceId = 0, at = now, fix = FolderEntry.MINE,
-                    plan = HealthOrders.encodeNotice(NoticeInfo("offer", "", "", "", "2026-12-14")))
+                    plan = HealthOrders.encodeNotice(NoticeInfo("offer", "", "", "", "${year - 1}-12-14")))
             ))
         }
         val parsed = runBlocking { HealthOrders.parsePractice(dao.entriesOnce(id).first { it.kind == "person" }) }
