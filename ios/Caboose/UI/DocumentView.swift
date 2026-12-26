@@ -155,7 +155,7 @@ struct DocumentSheet: View {
             }
         }
         .picksParts(changes ? "Change this" : nil, parts) { part = Quote.clip($0) }
-        .frame(maxWidth: .infinity, maxHeight: .infinity).grounded()
+        .frame(maxWidth: .infinity, maxHeight: .infinity).grounded(over: changes && p.doc != nil)
         .safeAreaInset(edge: .top, spacing: 0) {
             if let n = earlier {
                 VStack(alignment: .leading, spacing: 0) {
@@ -260,9 +260,9 @@ private struct AskForChange: View {
                     .accessibilityLabel("Ask for a change")
                 RoundButton(label: chat.busy ? "Stop" : "Send", icon: chat.busy ? "stop.fill" : "arrow.up", side: side, on: chat.busy || !words.isBlank) { if chat.busy { chat.stop() } else { send() } }
             }
-            .padding(6).background(Ink.surface, in: .rect(cornerRadius: 27, style: .circular)).overlay { RoundedRectangle(cornerRadius: 27, style: .circular).strokeBorder(typing ? Ink.text : Ink.edge, lineWidth: 2) }
         }
-        .padding(.horizontal, 12).padding(.vertical, 8).background(Ink.ground).overlay(alignment: .top) { Rule() }
+        .padding(6).box(typing: typing).onTapGesture { typing = true }
+        .padding(.horizontal, 12).padding(.vertical, 8).boxGround()
         .onChange(of: part) { if !part.isEmpty { typing = true } }
     }
     private func send() {

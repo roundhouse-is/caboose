@@ -101,7 +101,7 @@ class PeopleChatUiTest {
         page.onAllNodes(b).onFirst().performClick(); page.waitUntil("the field is there", 20_000) { there(hasSetTextAction()) } }
     private fun tell(text: String) { val n = asked.size; page.onAllNodes(hasSetTextAction()).onLast().performTextReplacement(text); page.waitUntil("Send is there", 10_000) { there(hasContentDescription("Send")) }
         page.onAllNodes(hasContentDescription("Send") and hasClickAction()).onLast().performClick(); page.waitUntil("the chat model was asked", 30_000) { asked.size > n } }
-    private fun tap(text: String) { waits(text); page.onAllNodes(hasClickAction() and named(text)).onLast().let { runCatching { it.performScrollTo() }; it.performClick() }; page.waitForIdle() }
+    private fun tap(text: String) { waits(text); page.onAllNodes(hasClickAction() and named(text)).onLast().let { runCatching { it.scrollOverTheBox(page) }; it.performClick() }; page.waitForIdle() }
     private fun shot(name: String) { if (tag.isEmpty()) return; page.waitUntil("the answer is whole", 20_000) { !there(hasContentDescription("Stop")) }; page.waitForIdle(); runCatching { inst.uiAutomation.waitForIdle(700, 5_000) }
         File(ctx.getExternalFilesDir(null), "shots").apply { mkdirs() }.resolve("android-people-chat-$name-$tag.png").outputStream().use { still().compress(Bitmap.CompressFormat.PNG, 100, it) } }
     /** The screen once two pictures in a row are the same: a card that comes in is there for the test before it is drawn. */

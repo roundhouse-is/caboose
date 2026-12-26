@@ -109,6 +109,8 @@ import androidx.compose.ui.semantics.traversalIndex
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.draw.rotate
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
@@ -761,7 +763,9 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
     val waiting = queue.filter { it.conversationId == convId }
     val offline = link == Link.Down
     val density = LocalDensity.current
-    var foot by remember { mutableIntStateOf(0) }
+    // What stands at the foot lies over the page, which leaves room for it at its end, or ends above it where the ground is solid.
+    // The thread waits for its height, so that it opens at its place and does not move by it.
+    var foot by remember { mutableIntStateOf(-1) }; var said by remember { mutableIntStateOf(0) }
     val links by GatewayLink.all.collectAsStateWithLifecycle()
     val network by GatewayLink.network.collectAsStateWithLifecycle()
     val lists by Catalog.lists.collectAsStateWithLifecycle()
@@ -1052,9 +1056,12 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
         }
         val folded by vm.folded.collectAsStateWithLifecycle()
         val newAt = if (sheet == null) null else newLineAt(convId, messages, sheet.seen)
-        if (blank && sheet != null) SheetStart(sheet.folder, folded, Modifier.weight(1f)) { sheet.onOpen(it) }
+        val solid = solidFoot(); val high = with(density) { foot.coerceAtLeast(0).toDp() }; val under = if (solid) 0.dp else high
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+        ClearOf(under) { Box(Modifier.fillMaxSize().padding(bottom = high - under)) {
+        if (blank && sheet != null) SheetStart(sheet.folder, folded, Modifier.fillMaxSize(), under) { sheet.onOpen(it) }
         else if (blank) {
-            Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(vertical = if (big) 4.dp else 12.dp), verticalArrangement = if (big) Arrangement.Top else Arrangement.Center, horizontalAlignment = Alignment.Start) {
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = if (big) 4.dp else 12.dp).padding(bottom = under), verticalArrangement = if (big) Arrangement.Top else Arrangement.Center, horizontalAlignment = Alignment.Start) {
                 var glance by remember { mutableStateOf(false) }
                 val start by vm.skill.collectAsStateWithLifecycle()
                 Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp)) {
@@ -1067,7 +1074,7 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
                 }
                 // The offline line stacks above the chips instead of covering them.
                 computer?.let { ComputerInChat(it, room) }
-                if (spareAsk == null && !crowded && computer?.asks != true) QueueBanner(link, linkNote, queue, convId, awayName, home = atHome, by = helped, network = network, retry = retryState, says = linkNote.takeIf { computer != null }.orEmpty(), onRetry = retry) { vm.open(it) }
+                if (spareAsk == null && !crowded && computer?.asks != true) Box(Modifier.floats(C.amberBg)) { QueueBanner(link, linkNote, queue, convId, awayName, home = atHome, by = helped, network = network, retry = retryState, says = linkNote.takeIf { computer != null }.orEmpty(), onRetry = retry) { vm.open(it) } }
                 Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp)) {
                     // Large text gives the room to the starters, and the Timetable still carries Your turn.
                     if (start == null && (!big || starters.isEmpty()) && onYourTurn != null && ActionRules.showChatNudge(
@@ -1087,10 +1094,9 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
                     }
                 }
             }
-        } else {
+        } else if (foot >= 0) {
             val activeFolder = if (temporary) null else activeChatFolder(ctx, convId, about, messages)
-            Box(Modifier.weight(1f).fillMaxWidth()) {
-            LazyColumn(Modifier.fillMaxSize().nestedScroll(rememberFollowScroll(follow, list)), state = list, contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+            LazyColumn(Modifier.fillMaxSize().nestedScroll(rememberFollowScroll(follow, list)), state = list, contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 16.dp + under), verticalArrangement = Arrangement.spacedBy(18.dp)) {
                 val under = CalendarAdd.placed(messages)
                 if (sheet != null && folded != null && folded != convId) item("folded") { folded?.let { FoldedLine(it) { id -> sheet.onOpen(id) } } }
                 items(messages, key = { it.id }) { m ->
@@ -1214,33 +1220,42 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
                     }
                 }
             }
-            }
-            // A waiting approval needs its words, and the way down never covers a card or its buttons.
-            if (live?.gate == null) Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
-                JumpDown(follow, list, Modifier.padding(end = 24.dp, bottom = 6.dp))
-            }
         }
+        } }
+        // A waiting approval needs its words. The way down stands clear of the box and of a passing message.
+        if (!blank && live?.gate == null) JumpDown(follow, list, Modifier.align(Alignment.BottomEnd).padding(end = 24.dp, bottom = high + with(density) { said.toDp() } + 6.dp))
 
         // A passing message stands above all of this: the switches that are on, the text box and Send are never covered.
-        Column(Modifier.fillMaxWidth().onSizeChanged { foot = it.height }) {
+        Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().onSizeChanged { foot = it.height }.boxGround(solid).semantics { isTraversalGroup = true; traversalIndex = 1f }) {
         // Auto mode is always seen while it is on, so nobody forgets that nothing asks first.
         LitSwitches(s.autoMode, { app.prefs.update { it.copy(autoMode = false) } }, s.speakReplies && caps.tts && roomy && !crowded && mode != "Image", { app.prefs.update { it.copy(speakReplies = false) } }, retry.takeIf { crowded && computer?.asks != true && link == Link.Down && helped.isEmpty() })
-        if (!crowded && sheet == null) NoticeOffer()
-        if (askMic && !crowded) Notice(C.surface2, C.amber, { Text(NoticeAsk.MIC, style = T.small, color = C.text) }) {
+        if (!crowded && sheet == null) Box(Modifier.holdsTouch()) { NoticeOffer() }
+        if (askMic && !crowded) Box(Modifier.floats(C.surface2)) { Notice(C.surface2, C.amber, { Text(NoticeAsk.MIC, style = T.small, color = C.text) }) {
             TextAction("Not now", C.text2) { askMic = false }
             TextAction("Allow", C.text) {
                 askMic = false
                 if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) vm.startDictation()
                 else micPerm.launch(Manifest.permission.RECORD_AUDIO)
             }
-        }
+        } }
         // The card says as much, and needs the room. A blank chat shows it above its chips.
         if (!blank) computer?.let { ComputerInChat(it, room) }
-        if (!blank && spareAsk == null && !crowded && computer?.asks != true) QueueBanner(link, linkNote, queue, convId, awayName, home = atHome, by = helped, network = network, retry = retryState, says = linkNote.takeIf { computer != null }.orEmpty(), onRetry = retry) { vm.open(it) }
-        if (!crowded && s.of(ModelJob.Chat).let { it.login.isNotEmpty() && it.ready }) PlanLine()
+        if (!blank && spareAsk == null && !crowded && computer?.asks != true) Box(Modifier.floats(C.amberBg)) { QueueBanner(link, linkNote, queue, convId, awayName, home = atHome, by = helped, network = network, retry = retryState, says = linkNote.takeIf { computer != null }.orEmpty(), onRetry = retry) { vm.open(it) } }
+        if (!crowded && s.of(ModelJob.Chat).let { it.login.isNotEmpty() && it.ready }) Box(Modifier.floats(C.surface)) { PlanLine() }
         // Composer
-        Column(Modifier.fillMaxWidth().background(C.bg).padding(start = if (big) 8.dp else 16.dp, end = if (big) 8.dp else 16.dp, bottom = 12.dp)) {
-            Rule(color = C.line)
+        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = if (big) 8.dp else 16.dp, end = if (big) 8.dp else 16.dp, bottom = 12.dp)) {
+            if (solid) Rule(color = C.line)
+            OptionSlot(shareLink != null) { shareLink?.let { link -> Box(Modifier.holdsTouch()) { SharedShopRow(link, canCheck = caps.tools, onWatch = {
+                sharedLink = ""; if (input.trim() == link) input = ""
+                ShopDesk.beginFrom(ctx, link)
+            }, onCheck = {
+                sharedLink = ""; if (input.trim() == link) input = ""
+                vm.send("Check this listing: $link", emptyList(), "Text")
+            }) } } }
+            Spacer(Modifier.height(4.dp))
+            // A finger on its edge types too, and does not reach the thread under it.
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(C.surface).border(2.dp, C.edge, RoundedCornerShape(28.dp)).pointerInput(Unit) { detectTapGestures { typeHere.requestFocus() } }) {
+            Column(Modifier.fillMaxWidth().room(14.dp, 6.dp)) {
             // Only a fact counts: the model takes no tools, and twice it failed to write a call in words.
             val lists by Catalog.lists.collectAsStateWithLifecycle()
             val noTools = remember(s, lists, busy) { Router.toolsOff(ctx, s, s.chatModel) }
@@ -1254,13 +1269,6 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
             OptionSlot(about.isNotEmpty() && sheet == null) { FolderStrip(about) { vm.pickAbout("") } }
             OptionSlot(vm.quote.value.isNotEmpty() && vm.quotes(mode)) { QuoteStrip(vm.quote.value) { vm.quote.value = "" } }
             OptionSlot(pickedLine(mode) != null) { PickedLine(pickedLine(mode).orEmpty()) { mode = "Text" } }
-            OptionSlot(shareLink != null) { shareLink?.let { link -> SharedShopRow(link, canCheck = caps.tools, onWatch = {
-                sharedLink = ""; if (input.trim() == link) input = ""
-                ShopDesk.beginFrom(ctx, link)
-            }, onCheck = {
-                sharedLink = ""; if (input.trim() == link) input = ""
-                vm.send("Check this listing: $link", emptyList(), "Text")
-            }) } }
             OptionSlot(reading != null) { reading?.let { ReadingLine(it, vm::stopReading) } }
             OptionSlot(bill != null) { bill?.let { ReadingLine(it, vm.bills::stop) } }
             // What another app shared may be a paper. One tap shows its card, without a question in words.
@@ -1285,8 +1293,8 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
                 }
             } }
             OptionSlot(roomy && mode == "Image") { ImageCount(imageCount) { imageCount = it } }
-            Spacer(Modifier.height(4.dp))
-            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(C.surface).border(2.dp, C.edge, RoundedCornerShape(28.dp)).padding(start = if (big) 2.dp else 4.dp, end = if (big) 2.dp else 4.dp, top = 2.dp, bottom = 2.dp), verticalAlignment = Alignment.Bottom) {
+            }
+            Row(Modifier.fillMaxWidth().padding(start = if (big) 2.dp else 4.dp, end = if (big) 2.dp else 4.dp, top = 2.dp, bottom = 2.dp), verticalAlignment = Alignment.Bottom) {
                 IconBtn(Ic.Plus, "Add") { showAttach = true }
                 Box(Modifier.weight(1f).heightIn(min = 48.dp).padding(vertical = if (big) 4.dp else 10.dp), contentAlignment = Alignment.CenterStart) {
                     // One short label everywhere. The card or the line above says why a message waits.
@@ -1313,10 +1321,12 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
                 }
                 if (idle && onTalk != null && caps.live && !recording && !transcribing && (convId != null || temporary)) IconBtn(Ic.Wave, "Talk in this chat") { focus.clearFocus(); onTalk() }
             }
+            }
+        }
         }
         }
     }
-    PassingMessage(snack, Modifier.align(Alignment.BottomCenter).statusBarsPadding().imePadding().padding(bottom = with(density) { foot.toDp() }))
+    PassingMessage(snack, Modifier.align(Alignment.BottomCenter).statusBarsPadding().imePadding().padding(bottom = with(density) { foot.coerceAtLeast(0).toDp() }).onSizeChanged { said = it.height })
     }
     if (showAttach) AddSheet({ showAttach = false }, attach.own().size < MAX_ATTACH, caps.vision, { pickPhotos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
         { camBill = false; scanPaper(ScanPlan.requestForChat(MAX_ATTACH - attach.own().size)) },

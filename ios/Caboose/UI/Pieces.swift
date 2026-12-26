@@ -47,6 +47,39 @@ struct Rule: View {
     var body: some View { Rectangle().fill(heavy ? Ink.text : Ink.line).frame(height: heavy ? 2 : 1).accessibilityHidden(true) }
 }
 
+extension View {
+    /// Under the box at the foot and the lines on it. The page shows right above and beside the first of them, and goes out behind its upper part,
+    /// so that no cut line of words stands between two of them or under the box. The whole ground stays for a person who asked iOS for less transparency or for more contrast.
+    func boxGround() -> some View { modifier(BoxGround()) }
+    /// The box with its edge. A finger on it does not reach what lies under it.
+    func box(typing: Bool = false) -> some View {
+        background(Ink.surface, in: .rect(cornerRadius: 27, style: .circular)).overlay { RoundedRectangle(cornerRadius: 27, style: .circular).strokeBorder(typing ? Ink.text : Ink.edge, lineWidth: 2) }
+            .contentShape(.rect(cornerRadius: 27, style: .circular))
+    }
+}
+/// A list draws past its frame. It is cut there, but not at the foot where a box lies over it.
+private nonisolated struct Cut: Shape {
+    let box: Bool
+    func path(in r: CGRect) -> Path { Path(CGRect(x: r.minX, y: r.minY, width: r.width, height: r.height + (box ? 400 : 0))) }
+}
+extension View {
+    func cutAbove(box: Bool) -> some View { clipShape(Cut(box: box)) }
+}
+private struct BoxGround: ViewModifier {
+    @Environment(\.accessibilityReduceTransparency) private var plain
+    @Environment(\.colorSchemeContrast) private var contrast
+    func body(content: Content) -> some View {
+        let solid = plain || contrast == .increased
+        content.background {
+            VStack(spacing: 0) {
+                if solid { Rule() } else { LinearGradient(colors: [Ink.ground.opacity(0), Ink.ground], startPoint: .top, endPoint: .bottom).frame(height: 16).padding(.top, 8) }
+                Color.clear.background { Ink.ground.ignoresSafeArea(edges: .bottom) }
+            }
+            .allowsHitTesting(solid)
+        }
+    }
+}
+
 /// The heading of a letter or bill card: kind, lamp and state on one line, or on two whole-word lines at the largest text.
 struct CardHead: View {
     let kind: String, word: String

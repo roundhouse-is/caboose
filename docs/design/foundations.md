@@ -107,7 +107,7 @@ The agent streams UI as typed components over AG-UI events. The client owns the 
 **Colour.** Dark is the default (the roundhouse at night) and light is the paper-ticket variant. Both use warm neutrals, never pure black or white.
 - Brand: Caboose red `#E23A22` for marks, and `#D6341D` under words. Red text is `#FF6A54` on dark and `#B82914` on paper.
 - Lamps: amber `#F5B21B` (working, attention), green `#3DBE7F` (done, connected). On paper they are `#A66C00` and `#166E47`. The fault state reuses red.
-- Contrast: text is at least 4.5:1 and a mark or an outline that means something at least 3:1, on every ground and in both themes. The grounds are solid colours, so nothing shines through. These are the least values on Android, each on the ground where it is weakest:
+- Contrast: text is at least 4.5:1 and a mark or an outline that means something at least 3:1, on every ground and in both themes. The grounds are solid colours, so nothing shines through. The one place where a page goes on behind something is [the box at the foot](#the-box-at-the-foot). These are the least values on Android, each on the ground where it is weakest:
 
 | Colour | Use | Dark | Least | Light | Least |
 |---|---|---|---|---|---|
@@ -213,6 +213,21 @@ A screen change is not done until it is easy to read at the largest text size, i
 | An offer to undo uses `offerUndo` | It leaves time to find the button |
 
 `SpokenUiTest` holds the headings, the lamp, the links, the rows and the action for a part of an answer on a device. To hear the app, turn on TalkBack in an emulator: it writes each spoken line to the log when its own log level is verbose. What only a person can judge is in [First try with TalkBack](../contribution/first-try-with-talkback.md).
+
+## The box at the foot
+
+The message box of a chat, of a folder page and of a document lies over the page, on both phones.
+
+| Part | Rule |
+|---|---|
+| The box | Solid, with its edge, at every height. What belongs to the next message stands in it: the folder, the part, files, mails, a fault, the picture to change |
+| A line over it | Has a solid ground and edge of its own, such as the plan in use or a message that waits |
+| Beside and over it | The page shows, and a finger there moves the page. A finger on the edge of the box types |
+| Behind it | The page goes out within 16 dp or pt behind the first piece at the foot, the box or a line over it. No cut line of words stands between two pieces or under the box |
+| The end of the page | Leaves room for the box, so the last row and its buttons can always be scrolled above it |
+| The way to the end, a passing message | Over the box, and clear of each other |
+| More contrast, Reduce Transparency, TalkBack | The whole ground stays, with its line on top |
+| A web page as a document | Ends above the box, as it scrolls by itself |
 
 ## 9. Platform and data decisions
 

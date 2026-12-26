@@ -72,12 +72,15 @@ class Follow(on: Boolean = true) {
 /** Far past the end of any answer, and small enough that the layout does not overflow on it. */
 private const val END = 10_000_000
 
+/** The height that the thread shows in, without its margins and the room for what lies over its end. */
+internal val androidx.compose.foundation.lazy.LazyListLayoutInfo.free get() = viewportSize.height - beforeContentPadding - afterContentPadding
+
 /** The end of the last message, not its top: a long answer is taller than the screen. */
 suspend fun LazyListState.toEnd() { val n = layoutInfo.totalItemsCount; if (n > 0) scrollToItem(n - 1, END) }
 
 private fun LazyListState.atEnd(slop: Int): Boolean {
     val i = layoutInfo; val l = i.visibleItemsInfo.lastOrNull() ?: return true
-    return !canScrollForward || (l.index == i.totalItemsCount - 1 && l.offset + l.size - i.viewportEndOffset <= slop)
+    return !canScrollForward || (l.index == i.totalItemsCount - 1 && l.offset + l.size - (i.viewportEndOffset - i.afterContentPadding) <= slop)
 }
 
 /**
@@ -111,20 +114,20 @@ fun rememberFollow(list: LazyListState, live: Boolean, sent: Any?, ask: Boolean,
         } else if (newestAnswer >= 0 && newestAnswer == first.totalItemsCount - 1) {
             list.scrollToItem(newestAnswer, 0)
             val at = snapshotFlow { list.layoutInfo }.first { li -> li.visibleItemsInfo.any { it.index == newestAnswer } }
-            val tall = at.visibleItemsInfo.first { it.index == newestAnswer }.size > at.viewportSize.height
+            val tall = at.visibleItemsInfo.first { it.index == newestAnswer }.size > at.free
             if (tall) atStart = true else list.toEnd()
         } else {
             list.toEnd()
         }
         withFrameNanos { }
-        val s = list.layoutInfo.let { i -> val l = i.visibleItemsInfo.lastOrNull(); ThreadShape(i.totalItemsCount, l?.key, (l?.offset ?: 0) + (l?.size ?: 0), i.viewportSize.height) }
+        val s = list.layoutInfo.let { i -> val l = i.visibleItemsInfo.lastOrNull(); ThreadShape(i.totalItemsCount, l?.key, (l?.offset ?: 0) + (l?.size ?: 0), i.free) }
         f.park(s)
         if (atStart) f.back()
         opened = true
     }
     LaunchedEffect(list, opened) {
         if (!opened) return@LaunchedEffect
-        snapshotFlow { list.layoutInfo.let { i -> val l = i.visibleItemsInfo.lastOrNull(); ThreadShape(i.totalItemsCount, l?.key, (l?.offset ?: 0) + (l?.size ?: 0), i.viewportSize.height) } }.collect { s ->
+        snapshotFlow { list.layoutInfo.let { i -> val l = i.visibleItemsInfo.lastOrNull(); ThreadShape(i.totalItemsCount, l?.key, (l?.offset ?: 0) + (l?.size ?: 0), i.free) } }.collect { s ->
             // A waiting approval keeps its heading at the top, not the end of its card under the top bar.
             if (asking) { f.park(s); return@collect }
             if (!f.moves(s, writing, System.currentTimeMillis()) || !list.canScrollForward || list.isScrollInProgress) return@collect

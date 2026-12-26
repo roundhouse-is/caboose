@@ -42,6 +42,7 @@
         "CalendarShotsUITests",
         "CancelSubShotsUITests",
         "ChipShotsUITests",
+        "ClearBoxShotsUITests",
         "ContactsShotsUITests",
         "EarShotsUITests",
         "Finding4ShotsUITests",

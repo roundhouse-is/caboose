@@ -270,10 +270,9 @@ struct MessageBox: View {
             }
             .buttonStyle(.plain).accessibilityLabel("Message").accessibilityHint("Asks about this folder").accessibilityIdentifier("folder-message")
         }
-        .padding(size.isAccessibilitySize ? 12 : 6).background(Ink.surface, in: .rect(cornerRadius: 27, style: .circular))
-        .overlay { RoundedRectangle(cornerRadius: 27, style: .circular).strokeBorder(Ink.edge, lineWidth: 2) }
+        .padding(size.isAccessibilitySize ? 12 : 6).box().onTapGesture(perform: type)
         .padding(.horizontal, 12).padding(.top, size.isAccessibilitySize ? 12 : 8).padding(.bottom, 8)
-        .frame(maxWidth: .infinity).background(Ink.ground).overlay(alignment: .top) { Rule() }
+        .frame(maxWidth: .infinity).boxGround()
     }
 }
 
@@ -350,7 +349,7 @@ struct ClosedLine: View {
     }
 }
 
-/// The box, the sheet and Show all, on a folder page.
+/// The box, the sheet and Show all, on a folder page. What scrolls in the page is `grounded(over:)` the box and cut with `cutAbove`.
 struct FolderWorkHost: ViewModifier {
     let asking: FolderAsking, name: String
     /// The box is there: a server can answer, or the list has not loaded yet.
@@ -360,10 +359,7 @@ struct FolderWorkHost: ViewModifier {
     @Environment(AppModel.self) private var app
     @Environment(Router.self) private var router
     func body(content: Content) -> some View {
-        VStack(spacing: 0) {
-            content
-            if box { MessageBox { asking.ask(app, router, person: person) } }
-        }
+        content.safeAreaInset(edge: .bottom, spacing: 0) { if box { MessageBox { asking.ask(app, router, person: person) } } }
         .sheet(isPresented: Binding(get: { asking.open && !asking.all }, set: { if !$0 { asking.close(app, router) } })) { ExchangeSheet(asking: asking, name: name) }
         .onAppear {
             #if DEBUG

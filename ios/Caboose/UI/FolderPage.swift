@@ -269,6 +269,7 @@ struct FolderPage: View {
         }
     }
     private static let top = "top"
+    private var boxed: Bool { asks(folder) && !picking }
     /// The bring summaries of the folder, for the one decision question that joins lines with one meaning.
     private var bringLines: [String] {
         // The page of Your bills says nothing of what to bring, and reading the terms of many hundred bills at every drawing takes long.
@@ -311,7 +312,7 @@ struct FolderPage: View {
             if isHealthLocked, let folder {
                 lockedGate(folder)
             } else {
-                list.listStyle(.plain).scrollContentBackground(.hidden).clipped().grounded()
+                list.listStyle(.plain).scrollContentBackground(.hidden).cutAbove(box: boxed).grounded(over: boxed)
             }
         }
         .choices($missing, "This letter is not on this iPhone any more.")
@@ -465,7 +466,7 @@ struct FolderPage: View {
                 FolderPickBar(count: picked.count, onMove: { if !picked.isEmpty { moving = FolderMoveTarget.of(mails: pickedMails()) } }, onOut: { let l = pickedMails(); picking = false; picked = []; if !l.isEmpty { notThese(l) } }, onCancel: { picking = false; picked = [] })
             }
         }
-            .modifier(FolderWorkHost(asking: asking, name: folder?.shown ?? "Folder", box: asks(folder) && !picking))
+            .modifier(FolderWorkHost(asking: asking, name: folder?.shown ?? "Folder", box: boxed))
             .modifier(RetakesPaper(folder: folder, state: $retake) { swap in
                 guard let folder else { return }
                 back = Back(said: "The new picture is in, and the poor one is out") { Task { await desk.act(folder) { await $0.undo(folder, mails: swap.undo) } } }

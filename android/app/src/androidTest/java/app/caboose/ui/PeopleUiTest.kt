@@ -66,9 +66,9 @@ class PeopleUiTest {
     private fun there(text: String) = page.onAllNodes(named(text)).fetchSemanticsNodes().isNotEmpty()
     private fun waits(text: String) = page.waitUntil("$text is there", 10_000) { there(text) }
     private fun gone(text: String) = page.waitUntil("$text is gone", 10_000) { !there(text) }
-    private fun tap(text: String) { waits(text); page.onAllNodes(hasClickAction() and (named(text) or hasAnyDescendant(named(text)))).onLast().let { runCatching { it.performScrollTo() }; it.performClick() }; page.waitForIdle() }
+    private fun tap(text: String) { waits(text); page.onAllNodes(hasClickAction() and (named(text) or hasAnyDescendant(named(text)))).onLast().let { runCatching { it.scrollOverTheBox(page) }; it.performClick() }; page.waitForIdle() }
     /** The control that says exactly [text], such as Add beside Add a person. */
-    private fun press(text: String) { page.onAllNodes(hasClickAction() and (hasText(text) or hasContentDescription(text) or hasAnyDescendant(hasText(text)))).onLast().let { runCatching { it.performScrollTo() }; it.performClick() }; page.waitForIdle() }
+    private fun press(text: String) { page.onAllNodes(hasClickAction() and (hasText(text) or hasContentDescription(text) or hasAnyDescendant(hasText(text)))).onLast().let { runCatching { it.scrollOverTheBox(page) }; it.performClick() }; page.waitForIdle() }
     private fun down(text: String) { page.onAllNodes(named(text)).onLast().performScrollTo(); page.waitForIdle() }
     private fun type(field: String, text: String) { page.onAllNodes(hasSetTextAction() and hasContentDescription(field)).onLast().let { runCatching { it.performScrollTo() }; it.performTextReplacement(text) }; page.waitForIdle() }
     /** The first field of a form takes what is typed without a tap. */
@@ -109,7 +109,7 @@ class PeopleUiTest {
         fun event(id: String, title: String, day: LocalDate) = GiftDays.Event("1", id, title, "${day.withYear(2024)}")
         ShopBuild.giftSeed(emptyList(), listOf(event("a", "Bruno Keller's birthday", today.plusDays(1)), event("b", "Geburtstag von Noor Haddad", today.plusDays(9)), event("c", "Sam's birthday", today.plusDays(3)), event("d", "Wedding anniversary", today.plusDays(2)), event("e", "Kofi's birthday", today.plusDays(50))))
         show(size); waits("Nobody here yet"); waits("From your contacts"); seed(); waits("3 birthdays in your calendar"); assertEquals(null, entries().firstOrNull { it.value == "Noor Haddad" }); shot("23-offer")
-        press("Choose"); waits("Bruno Keller"); waits("Kofi"); shot("24-calendar"); page.onNode(isToggleable() and hasText("Kofi")).performScrollTo().performClick(); tap("Add 2"); waits("Added Bruno Keller and 1 more"); gone("birthdays in your calendar")
+        press("Choose"); waits("Bruno Keller"); waits("Kofi"); shot("24-calendar"); page.onNode(isToggleable() and hasText("Kofi")).scrollOverTheBox(page).performClick(); tap("Add 2"); waits("Added Bruno Keller and 1 more"); gone("birthdays in your calendar")
         assertEquals(1, entries().count { it.value == "Bruno Keller" }); assertEquals("--" + "${today.plusDays(9)}".takeLast(5), entries().single { e -> e.about == entries().single { it.value == "Noor Haddad" }.id }.value); assertTrue(entries().none { it.value == "Kofi" })
         gone("Kofi"); page.waitUntil("the line with Undo is gone", 30_000) { !there("Added Bruno Keller") }; down("Reminders"); shot("25-reminders")
         // One row for Bruno, whose birthday is tomorrow: the birthday, and no gift.
@@ -139,7 +139,7 @@ class PeopleUiTest {
         // Somebody close, with an age, and what is open.
         tap("Someone close"); type("Who is this to Lea?", "Son"); type("Birthday or age", "3"); waits("Caboose counts on from today"); under("Keep"); waits("Close to Lea"); waits("Son, 3")
         press("Add"); waits("Open between you"); shot("05-add-person"); tap("Open between you"); typesInto("What is open"); type("What is open", "I have her umbrella"); shot("06-step"); under("Keep"); waits("I have her umbrella")
-        page.onNode(isToggleable()).performScrollTo().performClick(); waits("Done"); undo(); page.waitUntil("it is open again", 10_000) { entries().single { it.kind == "owe" }.label.isEmpty() }
+        page.onNode(isToggleable()).scrollOverTheBox(page).performClick(); waits("Done"); undo(); page.waitUntil("it is open again", 10_000) { entries().single { it.kind == "owe" }.label.isEmpty() }
         press("Add"); tap("For next time"); type("What to ask or tell", "Ask about the garden"); under("Keep"); tap("Ask about the garden"); waits("You wrote this today"); shot("07-line")
         tap("Change it"); type("What to ask or tell", "Ask about the roses"); under("Keep"); tap("Ask about the roses"); press("Take it out"); gone("Ask about the roses"); undo(); waits("Ask about the roses")
         press("Add"); tap("Once, or every year"); typesInto("What is it?"); type("What is it?", "Wedding day"); waits("Every year"); shot("08-date")
@@ -156,7 +156,7 @@ class PeopleUiTest {
         // Search finds people by what is written about them, those put away as well.
         find("drill"); waits("Sam Okafor"); gone("Ada Lindner"); shot("15-find"); find("landlord"); waits("Piet de Vries"); find("nobody like this"); waits("Nobody fits"); find("")
         down("Sam Okafor"); tap("Sam Okafor"); waits("For next time"); shot("16-person"); down("Dark chocolate"); shot("17-person-end")
-        page.onAllNodes(isToggleable()).onFirst().performScrollTo().performClick(); waits("Undo"); shot("18-ticked"); under("Done"); waits("Ticked off"); shot("19-done"); press("Back"); waits("Close to Sam")
+        page.onAllNodes(isToggleable()).onFirst().scrollOverTheBox(page).performClick(); waits("Undo"); shot("18-ticked"); under("Done"); waits("Ticked off"); shot("19-done"); press("Back"); waits("Close to Sam")
         tap("More for Sam Okafor"); tap("Off the list and out of your chats"); waits("Put away Sam Okafor"); press("Back to Your people"); under("Put away"); waits("They are off the list"); shot("20-away"); tap("Sam Okafor"); tap("More for Sam Okafor"); tap("Put back on the list"); waits("on the list again")
         press("Back"); waits("They are off the list"); press("Back to Your people"); waits("A to Z")
         tap("More for this folder".let { if (there(it)) it else "More" }); waits("Delete folder"); shot("21-menu"); assertTrue(!there("Tidy") && !there("Share as PDF") && !there("Where to look"))

@@ -105,13 +105,14 @@ extension View {
 
 extension View {
     /// A screen on paper or coal whose bars are just as solid, down to what is behind the keyboard. Nothing that scrolls shows through behind a title.
-    func grounded() -> some View { ground(under: .all) }
+    /// Over a `box` at the foot there is no ground here: the box brings its own, see `boxGround`.
+    func grounded(over box: Bool = false) -> some View { ground(under: .all, shows: !box) }
     /// The same, but the ground under the keyboard does not cover the strip of the home indicator, so what scrolls runs to the bottom of the screen.
     func groundedFlush() -> some View { ground(under: .keyboard) }
     /// A plain list of rows on the surface colour: where the rows end the page goes on in the same colour, with no band under them.
     func surfaced() -> some View { ground(under: .keyboard, color: Ink.surface) }
-    private func ground(under region: SafeAreaRegions, color: Color = Ink.ground) -> some View {
-        safeAreaInset(edge: .bottom, spacing: 0) { Color.clear.frame(height: 0).background { color.ignoresSafeArea(region, edges: .bottom) } }
+    private func ground(under region: SafeAreaRegions, color: Color = Ink.ground, shows: Bool = true) -> some View {
+        safeAreaInset(edge: .bottom, spacing: 0) { Color.clear.frame(height: 0).background { if shows { color.ignoresSafeArea(region, edges: .bottom) } } }
             .background(color).toolbarBackground(Ink.ground, for: .navigationBar, .bottomBar).toolbarBackgroundVisibility(.visible, for: .navigationBar)
     }
 }

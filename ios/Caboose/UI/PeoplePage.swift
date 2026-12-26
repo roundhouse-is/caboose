@@ -108,6 +108,7 @@ struct PeoplePage: View {
     private var open: Bool { folder?.state == .kept }
     private var id: Int { switch place.what { case .person(let n), .done(let n): n; case .away: 0 } }
     private var asking: FolderAsking { router.asking(place.folder) }
+    private func boxed(_ p: People.Person?) -> Bool { open && p != nil && !isDone && (app.list == nil || !app.model(.chat).isEmpty) }
 
     var body: some View {
         let book = People.Book(folder?.entries ?? [], today: Day(.now, .current)), p = book.person(id)
@@ -122,10 +123,10 @@ struct PeoplePage: View {
                 case .person: if let p { person(book.page(p), p, book) }
                 }
             }
-            .listStyle(.plain).scrollContentBackground(.hidden).clipped().grounded()
+            .listStyle(.plain).scrollContentBackground(.hidden).cutAbove(box: boxed(p)).grounded(over: boxed(p))
             .passing { if let b = back { UndoBar(said: b.said, undo: { b.undo(); back = nil }, gone: { back = nil }) } }
         }
-        .modifier(FolderWorkHost(asking: asking, name: p?.name ?? folder?.shown ?? People.name, box: open && p != nil && !isDone && (app.list == nil || !app.model(.chat).isEmpty), person: id))
+        .modifier(FolderWorkHost(asking: asking, name: p?.name ?? folder?.shown ?? People.name, box: boxed(p), person: id))
         .navigationTitle(title(p)).toolbarTitleDisplayMode(.inline)
         .toolbar {
             if open, let p, !isDone {

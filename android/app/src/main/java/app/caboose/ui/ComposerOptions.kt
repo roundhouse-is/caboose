@@ -100,8 +100,8 @@ private fun LitPill(text: String, ground: Color, lamp: Color, touch: Modifier) =
 fun StayAtEnd(list: LazyListState) = LaunchedEffect(list) {
     var height = 0
     var atEnd = true
-    snapshotFlow { list.layoutInfo.viewportSize.height to list.canScrollForward }.collect { (h, more) ->
-        if (h < height && atEnd) list.scrollBy((height - h).toFloat()) else if (h == height) atEnd = !more
+    snapshotFlow { list.layoutInfo.free to list.canScrollForward }.collect { (h, more) ->
+        if (h < height && atEnd) list.scrollBy((height - h).toFloat()) else atEnd = !more
         height = h
     }
 }

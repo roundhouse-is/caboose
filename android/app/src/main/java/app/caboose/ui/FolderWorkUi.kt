@@ -29,6 +29,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -178,12 +179,11 @@ internal fun WorkAll(folder: String, rows: List<Exchanges.Row>, onOpen: (Exchang
 
 /** The box at the foot of a folder page. It looks like the text box of a chat, and opens the sheet of a new question. */
 @Composable
-internal fun MessageBox(canDictate: Boolean, onDictate: () -> Unit, onType: () -> Unit) {
+internal fun MessageBox(solid: Boolean, modifier: Modifier, canDictate: Boolean, onDictate: () -> Unit, onType: () -> Unit) {
     val big = bigText()
-    Column(Modifier.fillMaxWidth().background(C.bg).padding(start = if (big) 8.dp else 16.dp, end = if (big) 8.dp else 16.dp, top = 4.dp, bottom = 12.dp).navigationBarsPadding()) {
-        Rule(color = C.line)
-        Spacer(Modifier.height(4.dp))
-        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(C.surface).border(2.dp, C.edge, RoundedCornerShape(28.dp)).padding(horizontal = if (big) 2.dp else 4.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+    Column(modifier.fillMaxWidth().boxGround(solid).padding(start = if (big) 8.dp else 16.dp, end = if (big) 8.dp else 16.dp, top = 4.dp, bottom = 12.dp).navigationBarsPadding()) {
+        if (solid) { Rule(color = C.line); Spacer(Modifier.height(4.dp)) }
+        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(C.surface).border(2.dp, C.edge, RoundedCornerShape(28.dp)).holdsTouch().padding(horizontal = if (big) 2.dp else 4.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f).heightIn(min = 48.dp).clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClickLabel = "write a question about this folder", role = Role.Button, onClick = onType)
                 .semantics { contentDescription = "Message" }, contentAlignment = Alignment.CenterStart) {
                 FitLabel("Message", T.body, C.text3, Modifier.padding(start = 16.dp))
@@ -223,8 +223,8 @@ internal const val KEEPS_GOING = "Keeps going if you close this."
 
 /** A new question before its first message. */
 @Composable
-internal fun SheetStart(folder: String, folded: String?, modifier: Modifier, onOpen: (String) -> Unit) =
-    Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+internal fun SheetStart(folder: String, folded: String?, modifier: Modifier, /** For what lies over its end. */ room: Dp, onOpen: (String) -> Unit) =
+    Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 16.dp).padding(bottom = room), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         if (folded != null) FoldedLine(folded, onOpen)
         Text("Ask about $folder.", style = T.body, color = C.text2)
     }

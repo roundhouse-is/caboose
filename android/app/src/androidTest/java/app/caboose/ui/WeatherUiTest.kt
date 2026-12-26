@@ -102,9 +102,9 @@ class WeatherUiTest {
         // The card has the hours in the form of the phone, 12 or 24.
         val hour24 = android.text.format.DateFormat.is24HourFormat(ctx)
         assertEquals(1, page.onAllNodes(androidx.compose.ui.test.SemanticsMatcher.expectValue(SemanticsProperties.ContentDescription, listOf(WeatherWords.spoken(card, Instant.now(), hour24)))).fetchSemanticsNodes().size)
-        page.onNodeWithText("Next hours and 6 days").performScrollTo().performClick()
+        page.onNodeWithText("Next hours and 6 days").scrollOverTheBox(page).performClick()
         page.onNodeWithText("COMING DAYS").performScrollTo().assertIsDisplayed()
-        page.onNodeWithText(WeatherWords.CREDIT).performScrollTo().performClick()
+        page.onNodeWithText(WeatherWords.CREDIT).scrollOverTheBox(page).performClick()
         page.waitUntil(5_000) { page.onAllNodesWithText("Weather for Ostrelde", substring = true).fetchSemanticsNodes().isNotEmpty() }
     }
 
@@ -114,7 +114,7 @@ class WeatherUiTest {
         page.waitUntil(10_000) { page.onAllNodesWithText(ANSWER).fetchSemanticsNodes().isNotEmpty() }
         page.onNodeWithTag("weather-card").performScrollTo()
         shot("android-chat-card-$tag")
-        page.onNodeWithText("Next hours and 6 days").performScrollTo().performClick()
+        page.onNodeWithText("Next hours and 6 days").scrollOverTheBox(page).performClick()
         page.onNodeWithText("COMING DAYS").performScrollTo()
         shot("android-chat-open-$tag")
         // The place under the last day is behind the message box after a scroll to it, so the way to the end shows the foot with its line.

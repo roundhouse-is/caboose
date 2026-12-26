@@ -130,7 +130,7 @@ class PrivatePapersUiTest {
     /** What was tapped asked for the lock, and nothing is open after the person went back. */
     private fun asksFirst(open: () -> Boolean) { waits("the lock of the phone, or the pages") { prompt() || open() }; check(!open()) { "it opened without the lock" }; refuse(); check(!open()) { "it opened though nobody unlocked" } }
     private fun does(label: String) = SemanticsMatcher("does: $label") { it.config.getOrNull(SemanticsActions.OnClick)?.label == label }
-    private fun tap(m: SemanticsMatcher) { waits("${m.description}") { page.onAllNodes(m).fetchSemanticsNodes().isNotEmpty() }; page.onAllNodes(m).onFirst().also { runCatching { it.performScrollTo() } }.performClick(); page.waitForIdle() }
+    private fun tap(m: SemanticsMatcher) { waits("${m.description}") { page.onAllNodes(m).fetchSemanticsNodes().isNotEmpty() }; page.onAllNodes(m).onFirst().also { runCatching { it.scrollOverTheBox(page) } }.performClick(); page.waitForIdle() }
     private fun tap(t: String) = tap(hasText(t, substring = true))
     private fun more(of: String) = tap(hasContentDescription(of, substring = true) and hasClickAction())
 

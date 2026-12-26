@@ -18,6 +18,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -523,11 +524,13 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
         }
         // The page scrolls under the gesture bar, and its end stops above it.
         val boxed = asks && appVm != null && !picking
-        UnderMessage(Modifier.weight(1f), if (boxed || picking) Modifier else Modifier.imePadding().navigationBarsPadding(), message = {
+        val solid = solidFoot(); var foot by remember { mutableIntStateOf(0) }; val high = if (boxed) with(LocalDensity.current) { foot.toDp() } else 0.dp; val under = if (solid) 0.dp else high
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+        ClearOf(under) { UnderMessage(Modifier.fillMaxSize().padding(bottom = high - under), if (boxed) Modifier.padding(bottom = under) else if (picking) Modifier else Modifier.imePadding().navigationBarsPadding(), message = {
             if (moved != null && !picking && !healthLocked) Swiped({ moved = null }) { MovedBar(movedSaid, onUndo = { moved?.let(::undoMoved) }, onOpen = { moved?.let { r -> moved = null; Links.wanted.value = Place.Folder(r.to) } }) }
             PassingMessage(snack, Modifier.fillMaxWidth())
         }) { room ->
-        Column(Modifier.fillMaxSize().then(spot.top).then(if (asks) Modifier else Modifier.navigationBarsPadding()).verticalScroll(scroll).padding(16.dp).padding(bottom = room), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+        Column(Modifier.fillMaxSize().then(spot.top).then(if (asks) Modifier else Modifier.navigationBarsPadding()).verticalScroll(scroll).padding(16.dp).padding(bottom = room + under), verticalArrangement = Arrangement.spacedBy(18.dp)) {
             if (f == null) { Text("This folder is no longer here.", style = T.body, color = C.text); return@Column }
             if (healthLocked) {
                 LockedFolder(
@@ -846,8 +849,9 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
             if (!closed && shopRole == null) NoticeParts(f, remind)
             if (shopRole == null && !isHealth) FilingPart(f, state, copies, ready = now?.running != true)
         }
+        } }
+        if (boxed) MessageBox(solid, Modifier.align(Alignment.BottomCenter).onSizeChanged { foot = it.height }, appVm.caps.collectAsStateWithLifecycle().value.stt, onDictate = { ask(null, mic = true) }) { ask(null) }
         }
-        if (boxed) MessageBox(appVm.caps.collectAsStateWithLifecycle().value.stt, onDictate = { ask(null, mic = true) }) { ask(null) }
         if (picking) PickBar(picked.size, onMove = { if (picked.isNotEmpty()) moving = moveTargetFor(pickedMails()) }, onOut = { val l = pickedMails(); picking = false; picked = emptySet(); if (l.isNotEmpty()) notThese(l) }, onCancel = { picking = false; picked = emptySet() })
     }
         AppLockUi.UnderLock(isHealth) {

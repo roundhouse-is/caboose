@@ -1,6 +1,7 @@
 package app.caboose.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -74,7 +75,7 @@ internal fun ComputerInChat(c: ComputerChat, /** For the card. */ room: Boolean 
     fun notThis(service: String) = go { said = c.desk.use(service, yes = false) }
     Column(Modifier.fillMaxWidth()) {
         val not = c.who as? WhoAnswers.NotSeen
-        if (not != null && room) Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) { ComputerAnswers(not, c.name, enabled = !going, onNotThis = { notThis(not.service.service) }, onGoOn = { go { c.desk.sees(not.service.service) } }) }
+        if (not != null && room) Column(Modifier.holdsTouch().padding(horizontal = 16.dp, vertical = 8.dp)) { ComputerAnswers(not, c.name, enabled = !going, onNotThis = { notThis(not.service.service) }, onGoOn = { go { c.desk.sees(not.service.service) } }) }
         (c.who as? WhoAnswers.Known)?.quietly?.let { by ->
             val line = ComputerWords.answers(by.service, c.name)
             Quiet(line.title, line.rest) { if (by.mayRefuse) TextAction(ComputerWords.NOT_THIS) { notThis(by.service.service) } }
@@ -85,9 +86,9 @@ internal fun ComputerInChat(c: ComputerChat, /** For the card. */ room: Boolean 
 }
 
 @Composable
-private fun Quiet(title: String, rest: String, action: @Composable RowScope.() -> Unit) = Notice(C.surface, C.green, {
+private fun Quiet(title: String, rest: String, action: @Composable RowScope.() -> Unit) = Box(Modifier.floats(C.surface)) { Notice(C.surface, C.green, {
     Column(Told.padding(vertical = 6.dp)) { Text(listOf(title, rest).filter { it.isNotEmpty() }.joinToString(" "), style = T.small, color = C.text) }
-}, action)
+}, action) }
 
 /** Its page among the servers. */
 @Composable

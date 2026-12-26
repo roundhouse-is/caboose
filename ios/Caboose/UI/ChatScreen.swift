@@ -71,10 +71,9 @@ struct ChatScreen: View {
             if let locked { lockedChatView(locked) }
         }
             .onChange(of: lockedHealthFolder == nil, initial: true) { _, open in if open { wasOpen = true } else { chatMenu = false } }
-            .grounded()
+            .grounded(over: lockedHealthFolder == nil)
             .safeAreaInset(edge: .top, spacing: 0) { if lockedHealthFolder == nil { notices } }
-            .safeAreaInset(edge: .bottom, spacing: 0) { if lockedHealthFolder == nil { VStack(spacing: 0) { if let computer, let by = computer.asks, roomToAsk { ComputerAsks(computer: computer, by: by) }; Composer(chat: chat, typing: $typing, toEnd: follows || chat.empty || approvalAnchor != nil ? nil : { follow(); withAnimation { toEnd() } }, onConnections: { chat.watchSettings(); settingsFocus = .connections; settings = true }) { router.startLive(in: chat, origin: .chat) } }
-                .overlay(alignment: .top) { PrivateSaid().alignmentGuide(.top) { $0[.bottom] } } } }
+            .safeAreaInset(edge: .bottom, spacing: 0) { if lockedHealthFolder == nil { foot } }
             .onChange(of: type.isAccessibilitySize && !chat.queue.isEmpty && computer?.asks != nil) { _, waits in if waits { typing = false } }
             .navigationBarTitleDisplayMode(.inline).navigationTitle(shownTitle)
             .toolbar {
@@ -157,6 +156,28 @@ struct ChatScreen: View {
                 else if let said = chat.entries.last(where: { $0.role == .assistant }) { AccessibilityNotification.Announcement("Caboose: \(said.text.prefix(600))").post() }
             }
             .environment(\.underLock, healthFolder != nil)
+    }
+
+    /// The end of the thread is out of sight, and there is a way to it.
+    private var awayFromEnd: Bool { !follows && !chat.empty && approvalAnchor == nil }
+    /// What lies over the end of the thread: the box with its lines, and over them what comes and goes.
+    private var foot: some View {
+        VStack(spacing: 0) {
+            if let computer, let by = computer.asks, roomToAsk { ComputerAsks(computer: computer, by: by) }
+            Composer(chat: chat, typing: $typing, atEnd: !awayFromEnd, onConnections: { chat.watchSettings(); settingsFocus = .connections; settings = true }) { router.startLive(in: chat, origin: .chat) }
+        }
+        .boxGround()
+        .overlay(alignment: .top) {
+            VStack(alignment: .trailing, spacing: 8) {
+                // It stands over the box and over a line that passes, so it covers no button of theirs.
+                if awayFromEnd {
+                    Button("Go to the end", systemImage: "arrow.down") { follow(); withAnimation { toEnd() } }.labelStyle(.iconOnly).font(.system(size: 17, weight: .semibold)).foregroundStyle(Ink.text)
+                        .frame(width: 44, height: 44).background(Ink.surface, in: .circle).overlay { Circle().strokeBorder(Ink.edge, lineWidth: 2) }.padding(.trailing, 14)
+                }
+                PrivateSaid()
+            }
+            .frame(maxWidth: .infinity, alignment: .trailing).alignmentGuide(.top) { $0[.bottom] }
+        }
     }
 
     private func lockedChatView(_ f: Folder) -> some View {
@@ -423,7 +444,7 @@ struct ChatScreen: View {
                     if sheet != nil, let at = chat.chat?.closed, !chat.busy, chat.queue.isEmpty { ClosedLine(at: at) }
                 }
                 // Leaves room for the floating way to the end only while it stands over the thread.
-                .padding(.horizontal, 16).padding(.top, 16).padding(.bottom, follows || chat.empty || approvalAnchor != nil ? 16 : 56)
+                .padding(.horizontal, 16).padding(.top, 16).padding(.bottom, awayFromEnd ? 56 : 16)
             }
             .scrollPosition($position)
             .picksParts("Ask about this", parts, search: searches ? { [chat] w in
@@ -564,8 +585,8 @@ private struct Composer: View {
     static let noTools = "This model can't use tools here, so mail, folders and the phone are off. Pick another model in Settings."
     @Bindable var chat: ChatModel
     var typing: FocusState<Bool>.Binding
-    /// Set while the end of the chat is out of sight. The button stands over the box, so it never covers a word, a link or a table.
-    let toEnd: (() -> Void)?
+    /// The end of the chat is in sight.
+    let atEnd: Bool
     var onConnections: (() -> Void)? = nil
     let goLive: () -> Void
     @Environment(AppModel.self) private var app
@@ -606,12 +627,7 @@ private struct Composer: View {
             if lit {
                 Wrap { chips }.padding(.horizontal, 14).frame(maxWidth: .infinity, alignment: .leading)
             }
-            if chat.mode == .image { PictureStart(chat: chat) }
-            if app.onPlan, !lit, toEnd == nil { PlanLine() }
-            // Only a fact counts: the model takes no tools, and twice it failed to write a call in words.
-            if !caps.tools { Text(Self.noTools).voice(.small, Ink.soft).padding(.horizontal, 20) }
-            if let note = note ?? chat.files.problem ?? chat.hint { Text(note).voice(.small, Ink.redText).padding(.horizontal, 20) }
-            if cameraOff { CameraOff().padding(.horizontal, 20) }
+            if app.onPlan, !lit, atEnd { PlanLine().card().padding(.horizontal, 12) }
             if let link = chat.sharedLink {
                 SharedShopRow(link: link, canCheck: caps.tools, onWatch: { taken(link); app.shop.beginWatch(link, in: router) }, onCheck: {
                     taken(link)
@@ -619,6 +635,14 @@ private struct Composer: View {
                 })
             }
             VStack(alignment: .leading, spacing: 0) {
+                Group {
+                    if chat.mode == .image { PictureStart(chat: chat) }
+                    // Only a fact counts: the model takes no tools, and twice it failed to write a call in words.
+                    if !caps.tools { Text(Self.noTools).voice(.small, Ink.soft) }
+                    if let note = note ?? chat.files.problem ?? chat.hint { Text(note).voice(.small, Ink.redText) }
+                    if cameraOff { CameraOff() }
+                }
+                .padding(.horizontal, 12).padding(.top, 6)
                 FolderStrip(chat: chat)
                 if !alone { PartRow(part: $chat.part) }
                 if isPaper { Button("Read it as a bill or letter") { typing.wrappedValue = false; note = nil; chat.readDraft() }.buttonStyle(OutlineButton()).padding(6) }
@@ -644,17 +668,10 @@ private struct Composer: View {
                     action.padding(.leading, 6)
                 }
             }
-            .padding(type.isAccessibilitySize ? 12 : 6).background(Ink.surface, in: .rect(cornerRadius: 27, style: .circular)).overlay { RoundedRectangle(cornerRadius: 27, style: .circular).strokeBorder(typing.wrappedValue ? Ink.text : Ink.edge, lineWidth: 2) }
+            .padding(type.isAccessibilitySize ? 12 : 6).box(typing: typing.wrappedValue).onTapGesture { typing.wrappedValue = true }
             .padding(.horizontal, 12).padding(.bottom, 8)
         }
-        .padding(.top, type.isAccessibilitySize ? 12 : 8).background(Ink.ground)
-        .overlay(alignment: .topTrailing) {
-            if let toEnd {
-                Button("Go to the end", systemImage: "arrow.down", action: toEnd).labelStyle(.iconOnly).font(.system(size: 17, weight: .semibold)).foregroundStyle(Ink.text)
-                    .frame(width: 44, height: 44).background(Ink.surface, in: .circle).overlay { Circle().strokeBorder(Ink.edge, lineWidth: 2) }.padding(.trailing, 14)
-                    .offset(y: -52)
-            }
-        }
+        .padding(.top, type.isAccessibilitySize ? 12 : 8)
         .sheetUnderLock(isPresented: Binding(get: { chat.pickingMails }, set: { chat.pickingMails = $0 })) { ChatMailPick(chat: chat) }
         .onChange(of: chat.part) { if !chat.part.isEmpty { typing.wrappedValue = true } }
         .onChange(of: chat.tapped) { if chat.tapped != nil { typing.wrappedValue = true } }
@@ -785,7 +802,6 @@ private struct PictureStart: View {
             }
             HowMany(many: $chat.many)
         }
-        .padding(.horizontal, 20)
     }
 }
 

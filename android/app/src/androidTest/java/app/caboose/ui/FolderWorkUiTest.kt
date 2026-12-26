@@ -113,7 +113,7 @@ class FolderWorkUiTest {
     @Test fun aRowOpensItsQuestionAndCloseEndsIt() {
         open("busy")
         wait("Trains back on Monday")
-        page.onNode(hasContentDescription("Trains back on Monday", substring = true).and(hasClickAction())).performScrollTo().performClick()
+        page.onNode(hasContentDescription("Trains back on Monday", substring = true).and(hasClickAction())).scrollOverTheBox(page).performClick()
         wait("Close this question")
         assertTrue("the answer", has("The 10:42 via Ostrelde"))
         page.onNodeWithContentDescription("Close this question").performClick()

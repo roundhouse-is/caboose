@@ -33,6 +33,9 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -40,6 +43,7 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -141,11 +145,17 @@ fun DocumentReader(vm: ChatVm, p: DocPage, beside: Boolean, canAsk: Boolean, onC
         }
         val line = !beside && canAsk && !p.at && p.doc != null
         val researchRun = remember(messages) { messages.lastOrNull { it.kind == ResearchJob.KIND }?.content?.let(ResearchJob::decode) }
-        if (p.kind == DocKind.WEB) WebBody(p, web, list, vm, Modifier.weight(1f))
-        else DocumentBody(p, list, vm, canAsk && !p.at, Modifier.weight(1f), researchRun = researchRun, onRunDeeper = { r, d -> desk.close(); onChat(); vm.runResearchDeeper(r.question, d, given = ResearchJob.givenAddresses(r), answers = r.answers) }, onModels = { desk.close(); onModels() }) {
+        // A web page scrolls by itself and leaves no room at its end, so it ends above the box.
+        val solid = solidFoot() || p.kind == DocKind.WEB; var foot by remember { mutableIntStateOf(0) }; val high = if (line) with(LocalDensity.current) { foot.toDp() } else 0.dp; val under = if (solid) 0.dp else high
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+        ClearOf(under) { Box(Modifier.fillMaxSize().padding(bottom = high - under)) {
+        if (p.kind == DocKind.WEB) WebBody(p, web, list, vm, Modifier.fillMaxSize())
+        else DocumentBody(p, list, vm, canAsk && !p.at, Modifier.fillMaxSize(), under, researchRun = researchRun, onRunDeeper = { r, d -> desk.close(); onChat(); vm.runResearchDeeper(r.question, d, given = ResearchJob.givenAddresses(r), answers = r.answers) }, onModels = { desk.close(); onModels() }) {
             if (!beside && !line) { desk.close(); onChat() }; vm.askAbout(it)
         }
-        if (line) AskForChange(vm, p, onChat)
+        } }
+        if (line) AskForChange(vm, p, solid, Modifier.align(Alignment.BottomCenter).onSizeChanged { foot = it.height }, onChat)
+        }
     }
     if (out) DocumentExport(vm, p) { out = false }
     if (filing) AddToFolderSheet(scope, { FolderThing.document(p.name, p.kind, p.text) }, { said = it }) { filing = false }
@@ -159,6 +169,8 @@ private fun DocumentBody(
     vm: ChatVm,
     canAsk: Boolean,
     modifier: Modifier,
+    /** For what lies over its end. */
+    room: Dp,
     researchRun: app.caboose.agent.ResearchRun? = null,
     onRunDeeper: (app.caboose.agent.ResearchRun, ResearchDepth) -> Unit = { _, _ -> },
     onModels: () -> Unit = {},
@@ -171,7 +183,7 @@ private fun DocumentBody(
     val dir = remember(p.doc) { vm.filesDir() }
     val show: suspend (String) -> String? = { at -> p.doc?.let { vm.papers.picture(it, at, dir) } }
     val label = if (canAsk) "Change this" else "Ask about this"
-    val pad = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp)
+    val pad = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp + room)
     @Composable fun Title() = Text(p.name, style = T.bold.copy(fontSize = 24.sp, lineHeight = 29.sp), color = C.text, modifier = Modifier.padding(top = 10.dp, bottom = 12.dp).semantics { heading() })
     when (p.kind) {
         DocKind.CSV -> {
@@ -338,7 +350,7 @@ private fun WebBox(src: String, load: (suspend (String) -> String?)?) {
 
 /** One line at the bottom that sends to the chat of the document. The answer stands above it in short, with Undo when it changed the text. */
 @Composable
-private fun AskForChange(vm: ChatVm, p: DocPage, onChat: () -> Unit) {
+private fun AskForChange(vm: ChatVm, p: DocPage, solid: Boolean, modifier: Modifier, onChat: () -> Unit) {
     val live by vm.live.collectAsStateWithLifecycle()
     val messages by vm.messages.collectAsStateWithLifecycle()
     val queue by vm.queue.collectAsStateWithLifecycle()
@@ -354,9 +366,10 @@ private fun AskForChange(vm: ChatVm, p: DocPage, onChat: () -> Unit) {
     val big = rememberWin().bigFont
     val chat by vm.convId.collectAsStateWithLifecycle()
     val waits = queue.any { it.conversationId == chat }
-    Column(Modifier.fillMaxWidth().background(C.bg)) {
-        Rule()
-        Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 10.dp)) {
+    Column(modifier.fillMaxWidth().boxGround(solid)) {
+        if (solid) Rule()
+        Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 10.dp).clip(RoundedCornerShape(28.dp)).background(C.surface).border(2.dp, C.edge, RoundedCornerShape(28.dp)).pointerInput(Unit) { detectTapGestures { here.requestFocus() } }) {
+            Column(Modifier.room(14.dp, 6.dp)) {
             if (vm.quote.value.isNotEmpty()) QuoteStrip(vm.quote.value) { vm.quote.value = "" }
             if (before > 0) Row(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 8.dp).heightIn(min = 48.dp).semantics { liveRegion = LiveRegionMode.Polite }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 val changed = live == null && p.version > before
@@ -375,7 +388,8 @@ private fun AskForChange(vm: ChatVm, p: DocPage, onChat: () -> Unit) {
                 if (changed) TextAction("Undo") { vm.papers.back(p.doc!!, before); before = 0 }
                 else if (live == null || live?.gate != null) TextAction("Open chat") { vm.papers.close(); onChat() }
             }
-            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(C.surface).border(2.dp, C.edge, RoundedCornerShape(28.dp)).padding(start = 18.dp, end = 4.dp, top = 2.dp, bottom = 2.dp), verticalAlignment = Alignment.Bottom) {
+            }
+            Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = 4.dp, top = 2.dp, bottom = 2.dp), verticalAlignment = Alignment.Bottom) {
                 Box(Modifier.weight(1f).heightIn(min = 48.dp).padding(vertical = 10.dp), contentAlignment = Alignment.CenterStart) {
                     if (typed.isEmpty()) Text("Ask for a change", style = T.body, color = C.text3)
                     BasicTextField(typed, { typed = it }, textStyle = T.body.copy(color = C.text), cursorBrush = SolidColor(C.accent), maxLines = if (big) 3 else 5, keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
