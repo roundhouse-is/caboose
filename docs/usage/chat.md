@@ -252,6 +252,7 @@ The plus button opens a sheet with up to four attachments per message. On iPhone
 | Photo | Images from the photo picker. Hidden when the chat model is known not to read images. When nobody knows, [the first photo tells](capabilities-follow-the-server.md#when-nobody-knows-whether-a-model-reads-photos). |
 | Camera | On Android, uses Google's document scanner when Play services and its module are ready, returning JPEG pages up to the remaining attachment slots (four per message). Falls back to the system camera app when the setting is off, Play services or the module is missing, or the scanner fails. |
 | File | Documents and pictures, several at once. Hold one to pick more. Those beyond four attachments are left out, and a line says so. The words of a document are read on the phone, see below. |
+| Mail | One or several mails from your mailbox, see [mails](#mails). There when a mailbox is connected. They do not count as attachments. |
 | Share to Caboose | The same files, from another app, up to four at once. A new chat opens with the files attached. |
 
 Each attachment shows a thumbnail or a card with a Remove button. Tap the card of a file in the chat to read the words that Caboose has of it.
@@ -261,6 +262,19 @@ Each attachment shows a thumbnail or a card with a Remove button. Tap the card o
 A text of more than about 50 lines on a phone, some 1,900 characters, becomes a card when you paste or share it. Its first words are the name, so the chat stays easy to scroll. Tap the card before sending to read and change the text, and close it with **Done**. Without a word left the card goes, as it does with its Remove button. A text you type stays in the box, however long it gets.
 
 The model gets the text as your own words, not as a file it must distrust. It counts as one of the four attachments. When there is no place left, the text stays in the text box. For a picture, a clip and a research job it goes back there, because these use only the text box.
+
+### Mails
+
+The plus, then **Mail**, shows your newest mails. Search by address or subject and pick the days, as [in a folder](folders.md#pick-mails-by-hand), tick up to 10 and tap **Add 2 mails**. They stand above your message as cards.
+
+| Question | Answer |
+|---|---|
+| What goes along | The mail and its files that Caboose can read, up to 25 MB each. To leave a file out, open the mail with the arrow and take off its tick |
+| What does not | A line says which file stays behind and why |
+| A long mail | "The start goes along, the rest when the answer needs it" |
+| More than three | One card for all, which opens the list |
+
+The words of a mail come from somebody else. They are data for the answer, and Caboose asks before it writes to an address in them. When Caboose searched your mail for you, the mails it found stand on a card under the answer. Tap one to read it. **Ask about it** puts it above your next message with its files, and **Add to a folder** keeps it there. A mail that is no longer in your mailbox says so. When nothing was found, **Look for it yourself** under the answer opens the same page. So does **Look in your mailbox** when a search over your chats finds nothing.
 
 ### Documents
 

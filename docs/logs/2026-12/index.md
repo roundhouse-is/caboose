@@ -167,3 +167,4 @@ Entries from December 2026.
 - [Trips told by several mails](26-trips-told-by-several-mails.md)
 - [Live does the look-up it promised](26-live-does-what-it-promises.md)
 - [One card for every booking, one list by day](26-one-list-by-day.md)
+- [Mails are picked by hand](26-mails-are-picked-by-hand.md)

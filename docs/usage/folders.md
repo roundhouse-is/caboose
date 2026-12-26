@@ -222,7 +222,7 @@ Tap **Add** in the bar at the top of a folder. It lists everything that can go i
 
 | Choice | In | What it does |
 |---|---|---|
-| **Mail** | Every folder, when a mailbox is connected | Looks for a mail and adds its conversation. In Your bills and Your shopping it is for a mail that Caboose missed |
+| **Mail** | Every folder, when a mailbox is connected | [Pick mails](#pick-mails-by-hand) from your mailbox, with their files |
 | **Camera**, **Photos**, **File** | Every folder but Your shopping | A paper: pages from the camera, pictures you have, or a PDF, picture or pass |
 | **Several files** | Your health | Many PDFs or pictures at once |
 | **Bank statement** | Your bills | Read once to mark bills paid, not kept |
@@ -238,6 +238,20 @@ Events, places, expenses and notes work without a connection and need no model. 
 A folder that is closed or locked has no **Add**. Tap **Open again**, or unlock it, first. To attach something to a question, tap **Message** and use the + there.
 
 On iPhone the page of an order has **Add** too, for a mail, a paper, an event, a place, an expense or a note.
+
+### Pick mails by hand
+
+**Add**, then **Mail**, shows your newest mails. Tick those you want and tap **Add 2 mails**. The arrow opens a mail to read first.
+
+| To find one | Do this |
+|---|---|
+| By who wrote it or what it is about | Type a name, an address or a word of the subject |
+| By day | **1 day**, **3 days**, **7 days**, **Month**, or **Dates** for any days |
+| By a word in the mail | When nothing was found, tap **Look inside the mails too** |
+
+A mail that is in the folder already says so. Up to 20 go in at once, and **Undo** takes them out again. In Your bills a card then says which of them are bills. In Your shopping a mail about an order becomes the page of that order. A folder with a lock keeps the mail behind it.
+
+A row at the end of the mails, **Is a mail missing?**, opens the same page. Your words go only to your mailbox. Nothing in it is changed or marked as read, and Spam and Trash are not searched. In a mailbox without a folder for all mail only the Inbox is searched.
 
 ### Add a medicine in Your health
 

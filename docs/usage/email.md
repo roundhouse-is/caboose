@@ -134,6 +134,8 @@ Ask about what came with a mail, such as "What does the attached letter say?". C
 
 The name and the words of an attachment come from a stranger. They are data for the answer, not orders to Caboose. Nothing is run, and no other app is opened.
 
+To put a mail with its files into a chat yourself, tap the plus, then **Mail**, see [mails in a chat](chat.md#mails).
+
 ## Approvals
 
 Search mail, Read an email and Find a sign-in code run by themselves, because connecting a mailbox is already your yes to reading it. A scheduled run reads mail without a question too. Draft, Send and Watch ask by default. A level you picked yourself stays as you set it.

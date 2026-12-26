@@ -259,9 +259,9 @@ A person who wants to put something in looks in the menu at the top and along th
 |---|---|
 | What it lists | Everything that can go into this kind of folder, in one sheet. What is read stands first: **Mail**, **Camera**, **Photos**, **File**. Under them is the line that says where a paper goes. Then what fits the kind, then **Event**, **Place**, **Expense**, **Note** |
 | Only what works | No **Mail** without a mailbox. No **Add** in a folder that is closed, deleted or locked, as nothing can go in |
-| Your bills | **Bank statement**. **Mail** opens the search for a mail that was missed |
+| Your bills | **Bank statement**. **Mail** opens the page to [pick mails](pick-mails.md), and a card says which of them are bills |
 | Your health | **Several files**, **Medicine**, **Doctor**, **Person** |
-| Your shopping | Only **Mail**, for a shop mail that was missed, **Receipt or invoice**, **Watch** and **Gift idea**, as it keeps no papers of its own |
+| Your shopping | Only **Mail**, which makes an order page of an order, **Receipt or invoice**, **Watch** and **Gift idea**, as it keeps no papers of its own |
 | The page of an order | **Mail**, the papers and the typed rows on iPhone. Nothing on Android |
 | The message box | It asks, and adds nothing to the folder. Its sheet has the + of a chat, which attaches something to the question |
 | Buttons in a part | **Add a medicine**, **Add a doctor**, **Add a person**, **Add a watch**, **Add an idea**, the **Add** of the expenses and of a day of a trip stay. They stand where the thing will be and skip the list |

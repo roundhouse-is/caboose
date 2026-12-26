@@ -34,6 +34,10 @@ The first kept order offers once to look for other orders in your mail of the la
 
 At the end of **All orders**, once the 60-day find has run or was declined, **Look further back** searches the last two years (at most 600 mails read) and shows the same start card. It is hidden without a mailbox.
 
+### A mail that was missed
+
+**Add**, then **Mail**, shows your newest mails to [pick from](folders.md#pick-mails-by-hand). A mail about an order becomes its order page, with **Undo**. Any other mail stays under Mails. When your server cannot be reached the mail stays there too, and Caboose says that it was not read.
+
 ### A receipt
 
 **Add** at the top of Your shopping offers **Receipt or invoice**: a photo (via Google's document scanner when on and available, or the plain camera fallback) or a PDF from a shop. The file is kept on the phone first as its own order row; then the sheet closes and the row says **Waits to be read**. One small waiting list reads it later, on events while the app is open and in the background with the platform's job runner. A file that is the same as one already kept is one receipt. **Nothing was kept** when the phone has too little free space: the sheet says "Nothing was kept. Make some room, then add it again." and no empty row stays.

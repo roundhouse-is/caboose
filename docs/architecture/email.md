@@ -207,6 +207,10 @@ A relay such as Firefox Relay sends a mail on from an alias. `Forwarded` (Androi
 | Answer | `<attached_file trust="untrusted">`, after a line that says it came with a mail. Addresses in it count as addresses from mail |
 | Keep | The words of the last four, for a second question. `TempChat.sweep` deletes the folder at the next start |
 
+### Mails that a person picks
+
+`MailPicker` asks every mailbox at the same time, so a slow one holds up no other, and loads envelopes and names of files in steps of 25. The search and its limits are in [Pick mails by hand](../design/pick-mails.md#what-a-mailbox-can-search). What is picked for a message rides as a file does, see [mails in a message](documents.md#mails-in-a-message).
+
 ## Verification code and link extraction
 
 Code only, no model. The result is `ambiguous` when more than one distinct candidate remains.

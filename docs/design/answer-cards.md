@@ -19,10 +19,11 @@ Code: `cards/`, `remind/ReminderChange.kt` and `ui/AnswerCards.kt` on Android, `
 | Reminder | `reminder_add` | Day, time, words | Undo or Take it out, Change the time, Set it again |
 | A day or a week | `calendar_read` | Entries in order, free time between two entries | Opens the event or folder. Free time goes into the text box |
 | One booking | `calendar_read`, asked with words | The card of the trip page itself | Tickets, Directions, the trip |
+| Mails found | `email_search` | Subject, sender, day, at most 10. Those that the answer names come first | Opens the mail, with **Ask about it** and **Add to a folder** |
 | Contact | `contacts_read` | Numbers and addresses. Rows to pick when several match | Call, Write, Directions |
 | A place | `location_read` | Name and address, never the distance | Directions |
 
-These stay as they are: charts, tables, departures, approvals with Undo, bills, letters, doctors, shopping, message drafts, media, progress cards and receipts of memory and settings. Mails that were found and a form for missing facts are designed and not built.
+These stay as they are: charts, tables, departures, approvals with Undo, bills, letters, doctors, shopping, message drafts, media, progress cards and receipts of memory and settings. A form for missing facts is designed and not built.
 
 These stay text: explanations, web answers, past chats, code, health values, phone state. The Android alarm and timer belong to the clock app, so the app offers no Undo for them.
 

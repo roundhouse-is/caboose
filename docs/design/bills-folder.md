@@ -80,7 +80,7 @@ Nothing bill-specific is kept beyond one bill: no case, no state over time, no s
 | A bill nobody knows about | **I paid it** or **Not paid yet**, with **Undo**. The ways to pay come after the answer |
 | What is missing | The paper on top and one field below. A typed value says "you typed it" on the bill |
 | Are these bills? | One card for each sender: **It is a bill** or **Not a bill**, with **Undo** |
-| Which mail is it? | Searches the mailboxes when the person asks, and lists what was read and gave no bill |
+| Read, but no bill | Lists what was read and gave no bill, with **Read it again**. It opens from **Where to look**. A mail that was missed is [picked by hand](pick-mails.md) |
 
 **Are these bills?** never lets a sender in or shuts one out. The last three answers of each kind go along with the next question to the model as examples, with the name or the domain of the sender and the subject, marked as text to judge and not as instructions. After **It is a bill** the next look also judges the mails of that sender that were left out.
 
