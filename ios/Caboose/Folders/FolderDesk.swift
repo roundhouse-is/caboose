@@ -756,6 +756,11 @@ struct FolderStart: Equatable { var step = 1, about = "", boxes: Set<Int> = [], 
             }
         }
     }
+    /// The birthdays of Your people while the reminders of that folder are on.
+    func birthdays(_ now: Date) -> [Ahead.One] {
+        guard let f = app.store.everyFolder.first(where: { $0.isPeople && $0.state == .kept }), !f.told.off else { return [] }
+        return Ahead.birthdays(People.Book(f.entries, today: Day(now, .current)).birthdays, folder: f.id, .current)
+    }
     /// The bookings and appointments of every folder whose reminders are on, for the notices of `Ahead`. `page`: a folder that is
     /// open counts too.
     /// `all`: also those of the folders whose reminders are off, for the list by day.

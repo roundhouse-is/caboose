@@ -5,6 +5,7 @@ import app.caboose.agent.ContextEngine
 import app.caboose.calendar.CalendarAccess
 import app.caboose.data.AppDb
 import app.caboose.data.Prefs
+import app.caboose.folders.People
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
@@ -40,7 +41,12 @@ object GiftDesk {
         val picked = s.giftCalendars.map { it.toString() }.toSet()
         val events = ShopBuild.giftEvents(ctx) ?: if (picked.isEmpty() || !CalendarAccess.has(ctx)) emptyList() else withContext(Dispatchers.IO) { GiftCalendar.events(ctx, s.giftCalendars) }
         val states = dao(ctx).allGiftsOnce().map { GiftDays.State(it.eventKey, it.occasion, it.title, it.day, it.person, it.state) }
-        return GiftDays.rows(events, picked, states, LocalDate.now().toString())
+        val people = book(ctx)?.birthdays.orEmpty().map { GiftDays.Known(GiftDays.key(it), it.name, "${it.day}") }
+        return GiftDays.rows(events, picked, states, LocalDate.now().toString(), people)
+    }
+    /** Your people, or null when nobody is kept. */
+    private suspend fun book(ctx: Context): People.Book? { val dao = AppDb.get(ctx).folders()
+        return dao.keptOnce().firstOrNull { it.isPeople }?.let { People.Book(dao.entriesOnce(it.id), LocalDate.now()) }
     }
 
     private suspend fun resolve(ctx: Context, folderId: Long, raw: GiftTarget, forWhom: String): GiftTarget {
@@ -101,8 +107,10 @@ object GiftDesk {
     suspend fun remindAgain(ctx: Context, id: Long) { dao(ctx).deleteGift(id) }
 
     suspend fun tailFor(ctx: Context, target: GiftTarget): String {
-        val folder = ShopDesk.shopping(ctx)?.id ?: return GiftIdeas.tail(target, emptyList())
-        return GiftIdeas.tail(target, dao(ctx).giftsOnce(folder))
+        val name = GiftIdeas.whom(target); val at = book(ctx)?.named(name, name)
+        // What somebody close to them likes stands on the page of the person, so it is not taken for theirs.
+        val likes = at?.sure?.takeIf { at.close == null }?.likes.orEmpty().map { it.words }
+        return GiftIdeas.tail(target, ShopDesk.shopping(ctx)?.let { dao(ctx).giftsOnce(it.id) }.orEmpty(), likes)
     }
 }
 

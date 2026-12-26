@@ -466,5 +466,21 @@
         {"now": "2026-03-21T13:00", "card": "Return the car"}
       ]
     }
-  ]
+  ],
+  "birthdays": {
+    "about": "Birthdays of Your people speak up as what is booked does: the evening before, and in the morning only when no evening named them. A locked phone shows no name.",
+    "zone": "Europe/Berlin",
+    "birthdays": [
+      {"entry": 2, "day": "2026-12-29", "title": "Sam Okafor turns 39", "from": ""},
+      {"entry": 4, "day": "2026-12-29", "title": "Tobi turns 4", "from": "Close to Lea Brandt"},
+      {"entry": 6, "day": "2027-01-03", "title": "Mira turns 8", "from": "Close to Sam Okafor"}
+    ],
+    "looks": [
+      {"now": "2026-12-28T17:00", "next": "2026-12-28T18:00", "today": null},
+      {"now": "2026-12-28T18:00", "evening": {"title": "Tomorrow: Sam Okafor turns 39", "text": "Then Tobi turns 4.", "locked": "Tomorrow: a birthday", "lockedText": "Unlock to see whose"}},
+      {"now": "2026-12-29T08:00", "named": ["birthday:2", "birthday:4"], "today": null, "next": "2027-01-02T18:00"},
+      {"now": "2026-12-29T08:00", "today": {"title": "Today: Sam Okafor turns 39", "text": "Then Tobi turns 4.", "locked": "Today: a birthday", "lockedText": "Unlock to see whose"}},
+      {"now": "2027-01-02T19:00", "evening": {"title": "Tomorrow: Mira turns 8", "text": "Close to Sam Okafor.", "locked": "Tomorrow: a birthday", "lockedText": "Unlock to see whose"}, "go": null}
+    ]
+  }
 }

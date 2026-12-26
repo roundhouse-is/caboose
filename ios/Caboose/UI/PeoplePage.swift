@@ -6,15 +6,17 @@ nonisolated struct PeoplePlace: Hashable { enum What: Hashable { case person(Int
 
 /// What a sheet of Your people is for: the entry or the person `id`, 0 for the list.
 struct PeopleAsk: Identifiable, Equatable {
-    enum What { case person, edit, whoDate, whoNote, note, date, next, owe, like, line, change }
+    enum What { case person, edit, contacts, calendar, whoDate, whoNote, note, date, next, owe, like, line, change }
     let what: What; var id = 0
 }
 
 /// The rows of the list of Your people, drawn from its recipe.
 struct PeopleRows: View {
     let folder: Folder, part: RecipeParts.Part, book: People.Book, find: String
-    let add: () -> Void
+    let ask: (PeopleAsk.What) -> Void
+    @Environment(AppModel.self) private var app
     @Environment(Router.self) private var router
+    @State private var calendar: [PeopleTake.Found] = []
     private func rows(_ l: [People.Row]) -> some View {
         ForEach(l) { r in GoRow(title: r.title, line: [r.line, r.extra].filter { !$0.isEmpty }.joined(separator: "\n")) { router.path.append(.people(PeoplePlace(folder: folder.id, what: .person(r.id)))) }.plainRow() }
     }
@@ -24,13 +26,22 @@ struct PeopleRows: View {
             VStack(alignment: .leading, spacing: 14) {
                 Text("Nobody here yet").voice(.title).accessibilityAddTraits(.isHeader)
                 Text("Keep what you want to remember about the people in your life: names of their children, birthdays, what to ask next time.").voice(.body)
-                if folder.state == .kept { Button("Add a person", action: add).buttonStyle(MainButton()) }
+                if folder.state == .kept { Button("Add a person") { ask(.person) }.buttonStyle(MainButton())
+                    VStack(alignment: .leading, spacing: 0) {
+                        FolderAddRow(r: .contacts, note: FolderAdd.contacts.note) { ask(.contacts) }
+                        Rule()
+                        FolderAddRow(r: .birthdays, note: FolderAdd.birthdays.note) { ask(.calendar) }
+                    }
+                    .padding(.horizontal, 14).card()
+                }
                 Text("What you write in Your people is kept on your phone. When you ask from that folder, name it in a chat, or the assistant looks into it, your server gets what is written there. People you put away are left out. Only a backup that you lock with a passphrase contains Your people.").voice(.small, Ink.soft)
             }
             .fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 12).plainRow().listRowSeparator(.hidden)
         case .coming(let l) where find.isBlank: BillsHead("Coming up"); rows(l)
         case .everybody(let l, let away) where find.isBlank:
-            if !l.isEmpty { BillsHead("A to Z", "\(l.count)"); rows(l) }
+            let left = folder.told.leftOut, new = PeopleTake.fresh(calendar, book).filter { !left.contains($0.id) }
+            if folder.state == .kept, !l.isEmpty, !new.isEmpty { CalendarOffer(new: new, no: { app.folders.work.leaveOut(folder, Set(new.map(\.id))) }, choose: { ask(.calendar) }).plainRow().listRowSeparator(.hidden) }
+            if !l.isEmpty { BillsHead("A to Z", "\(l.count)").task { calendar = await CalendarOffer.found() }; rows(l) }
             if away > 0 { GoRow(title: "Put away", line: "\(away)") { router.path.append(.people(PeoplePlace(folder: folder.id, what: .away))) }.padding(.top, 18).plainRow() }
         case .everybody:
             let found = book.find(find)
@@ -168,6 +179,12 @@ struct PeoplePage: View {
                 ForEach([(FolderAdd.next, PeopleAsk.What.next), (.close, .person), (.date, .date), (.like, .like)], id: \.0) { r, what in GoRow(title: r.label, line: r.note) { ask = PeopleAsk(what: what, id: p.id) }.plainRow() }
             }
         }
+        if open, !p.away, p.birthday != nil || !p.likes.isEmpty { GoRow(title: "Gift ideas", line: p.likes.isEmpty ? "In a new chat" : "In a new chat, with what you wrote that they like") { gifts(p, book) }.padding(.top, 18).plainRow() }
+    }
+    private func gifts(_ p: People.Person, _ book: People.Book) {
+        let c = ChatModel(app)
+        c.startGiftIdeas(GiftDays.target(p, book))
+        router.open(c)
     }
     private func choices(_ p: People.Person) -> [Choice] {
         func put(_ label: String, _ said: String) { guard let folder else { return }; var e = p.entry; e.label = label; if let was = app.folders.work.savePeople(folder, change: [e]) { say(said) { app.folders.work.undoPeople(folder, was) } } }
@@ -212,7 +229,8 @@ struct PeopleSheets: ViewModifier {
     @Environment(AppModel.self) private var app
 
     func body(content: Content) -> some View {
-        content.sheet(item: $ask, onDismiss: { if let next = then { then = nil; ask = next } }) { a in sheet(a).presentationDragIndicator(.visible) }
+        content.background { ContactTaker(open: Binding { ask?.what == .contacts } set: { if !$0, ask?.what == .contacts { ask = nil } }, picked: take) }
+            .sheet(item: Binding { ask?.what == .contacts ? nil : ask } set: { ask = $0 }, onDismiss: { if let next = then { then = nil; ask = next } }) { a in sheet(a).presentationDragIndicator(.visible) }
     }
     /// The page goes with the person, so the list says what was done and has the way back.
     static func takeOut(_ app: AppModel, _ f: Folder, _ p: People.Person) {
@@ -226,6 +244,18 @@ struct PeopleSheets: ViewModifier {
         say(said) { app.folders.work.undoPeople(folder, was) }
         if let n = open == 0 ? was.added.first : open { added(n) }
     }
+    /// Puts in whom the person picked from the contacts or the calendar. One alone opens their page.
+    private func take(_ l: [PeopleTake.Found]) {
+        ask = nil
+        let new = PeopleTake.fresh(l, book)
+        guard let folder, let first = l.first else { return }
+        guard let one = new.first, let was = app.folders.work.savePeople(folder, groups: PeopleTake.entries(new, book)) else {
+            if let p = book.has(first.name, first.birth).flatMap({ book.of($0.id) }) { added(p.id) }
+            return
+        }
+        say(PeopleTake.said(new)) { app.folders.work.undoPeople(folder, was) }
+        if new.count == 1, let n = book.has(one.name, one.birth).flatMap({ book.of($0.id)?.id }) ?? was.added.first { added(n) }
+    }
     private func entry(_ id: Int) -> FolderEntry? { book.of(id)?.all.first { $0.id == id } }
     private func holder(_ id: Int) -> People.Person? { book.of(id).flatMap { p in p.id == id ? p : p.close.first { $0.id == id } } }
     private func new(_ kind: FolderEntry.Kind, _ label: String = "", words: String = "", value: String = "", about: Int? = nil) -> FolderEntry {
@@ -234,6 +264,8 @@ struct PeopleSheets: ViewModifier {
 
     @ViewBuilder private func sheet(_ a: PeopleAsk) -> some View {
         switch a.what {
+        case .contacts: EmptyView()
+        case .calendar: if let folder { CalendarBirthdays(folder: folder, book: book) { picked, off in app.folders.work.leaveOut(folder, off); take(picked) } }
         case .whoDate, .whoNote:
             SheetPage(title: a.what == .whoDate ? "Whose date is it?" : "Who is it about?") {
                 if book.people.isEmpty { Text("Nobody is on the list yet. Add a person first.").voice(.body) } else {

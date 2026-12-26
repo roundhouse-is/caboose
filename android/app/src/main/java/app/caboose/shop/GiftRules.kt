@@ -1,6 +1,7 @@
 package app.caboose.shop
 
 import app.caboose.agent.FoundLinks
+import app.caboose.folders.People
 import app.caboose.suggestions.SuggestionContext
 import app.caboose.suggestions.SuggestionDecision
 import app.caboose.suggestions.SuggestionKind
@@ -48,30 +49,49 @@ object GiftDays {
     /** An event's own key: the calendar and its series id, or the calendar and its title when the calendar gives no id. */
     fun key(e: Event): String = if (e.id.isNotBlank()) e.calendar + ":" + e.id else e.calendar + ":title:" + e.title.trim().lowercase()
 
+    /** Somebody of Your people with their next birthday. */
+    data class Known(val key: String, val name: String, val day: String)
+    fun key(b: People.Birthday) = "person:${b.who.at}"
+
+    /** What a gift for [p] is for: their next birthday, or nothing special where that is not known. */
+    fun target(p: People.Person, book: People.Book): GiftTarget = book.birthdays.firstOrNull { it.who.id == p.id }?.let { GiftTarget(ShopGift.BIRTHDAY, "${p.name}'s birthday", "${it.day}", key(it), p.name) } ?: GiftTarget(ShopGift.OTHER, p.name, person = p.name)
+
+    /** The event is the birthday of [k]: it has the whole name, or on the same day the first name. */
+    private fun same(e: Event, day: LocalDate, k: Known): Boolean {
+        val said = People.words(e.title); val name = People.words(k.name).ifEmpty { return false }
+        return name.size > 1 && said.containsAll(name) || day.toString() == k.day && name[0] in said
+    }
+
     private fun date(value: String): LocalDate? = value.take(10).let { runCatching { LocalDate.parse(it) }.getOrNull() }
 
-    fun rows(events: List<Event>, pickedCalendars: Set<String>, states: List<State>, today: String): List<Row> {
+    /**
+     * One row for each birthday. That of somebody in Your people, [people], stands for the same one in a calendar, and the same one in two
+     * calendars is one. What was skipped or stopped for one of them is so for all. On the day before and on the day itself Your turn has the
+     * birthday of a person, so there is no gift row any more.
+     */
+    fun rows(events: List<Event>, pickedCalendars: Set<String>, states: List<State>, today: String, people: List<Known> = emptyList()): List<Row> {
         val now = date(today) ?: return emptyList()
-        if (pickedCalendars.isEmpty()) return emptyList()
         val skipped = states.filter { it.state == ShopGift.SKIP }.map { it.eventKey to it.day }.toSet()
         val stopped = states.filter { it.state == ShopGift.STOP }.map { it.eventKey }.toSet()
         val out = ArrayList<Row>()
-        for (e in events) {
-            if (!e.allDay || !e.yearly || e.calendar !in pickedCalendars || e.title.isBlank()) continue
-            val start = date(e.day) ?: continue
-            fun occurrence(year: Int): LocalDate? = runCatching { LocalDate.of(year, start.monthValue, start.dayOfMonth) }.getOrNull()
-            var occ = occurrence(now.year) ?: continue
-            if (occ.isBefore(now)) occ = occurrence(now.year + 1) ?: continue
-            if (now.isBefore(occ.minusDays(14)) || now.isAfter(occ)) continue
-            val key = this.key(e)
-            if (key in stopped || (key to occ.toString()) in skipped) continue
-            val person = states.lastOrNull { it.eventKey == key && it.day == occ.toString() && it.person.isNotBlank() }?.person.orEmpty()
-            out += Row(key, ShopGift.BIRTHDAY, e.title, "A gift: ${e.title}, ${ShopText.day(occ)}", occ.toString(), occ.toString(), person)
+        fun add(keys: List<String>, title: String, day: LocalDate) {
+            if (now.isBefore(day.minusDays(14)) || keys.any { it in stopped || (it to "$day") in skipped }) return
+            // The one that has a gift list already goes on with it.
+            val key = keys.firstOrNull { k -> states.any { it.eventKey == k } } ?: keys.first()
+            val person = states.lastOrNull { it.eventKey == key && it.day == "$day" && it.person.isNotBlank() }?.person.orEmpty()
+            out += Row(key, ShopGift.BIRTHDAY, title, "A gift: $title, ${ShopText.day(day)}", "$day", "$day", person)
         }
+        // Someone born on 29 February has their birthday on the 28th in other years, as in Your people.
+        val yearly = events.filter { it.allDay && it.yearly && it.calendar in pickedCalendars && it.title.isNotBlank() }.mapNotNull { e -> date(e.day)?.let { People.next("$it", now) }?.let { e to it } }
+        for (k in people) { val day = date(k.day) ?: continue
+            if (now < day.minusDays(1)) add(listOf(k.key) + yearly.filter { (e, d) -> same(e, d, k) }.map { key(it.first) }, "${k.name}'s birthday", day)
+        }
+        yearly.filter { (e, d) -> people.none { same(e, d, it) } }.groupBy { (e, d) -> GiftStop.person(e.title).ifEmpty { e.title.trim() }.lowercase() to d }
+            .forEach { (at, l) -> add(l.map { key(it.first) }, l.first().first.title, at.second) }
         var christmas = LocalDate.of(now.year, 12, 25)
         if (christmas.isBefore(now)) christmas = LocalDate.of(now.year + 1, 12, 25)
         val start = LocalDate.of(christmas.year, 12, 1)
-        if (!now.isBefore(start) && !now.isAfter(christmas) && END_KEY !in stopped && (END_KEY to christmas.toString()) !in skipped) {
+        if (pickedCalendars.isNotEmpty() && !now.isBefore(start) && !now.isAfter(christmas) && END_KEY !in stopped && (END_KEY to christmas.toString()) !in skipped) {
             val person = states.lastOrNull { it.eventKey == "christmas" && it.day == christmas.toString() && it.person.isNotBlank() }?.person.orEmpty()
             out += Row(END_KEY, ShopGift.CHRISTMAS, END_TITLE, END_LABEL, christmas.toString(), christmas.toString(), person)
         }
@@ -91,8 +111,8 @@ object GiftStop {
     fun of(occasion: String, title: String): Words {
         if (occasion == ShopGift.CHRISTMAS) return Words("", "Stop end-of-year reminders", "No more end-of-year reminders", GiftDays.END_LABEL)
         val who = person(title)
-        return if (who.isNotEmpty()) Words(who, "No gifts for $who", "No more reminders for $who", who)
-        else Words("", "Stop reminding me about this", "No more reminders for this", title)
+        return if (who.isNotEmpty()) Words(who, "No gifts for $who", "No more gift reminders for $who", who)
+        else Words("", "Stop reminding me about this", "No more gift reminders for this", title)
     }
 }
 
@@ -129,8 +149,14 @@ object GiftIdeas {
         }
     }
 
-    /** The gift list and earlier ideas, at the tail of the first message as an attachment is. */
-    fun tail(target: GiftTarget, rows: List<ShopGift>): String {
+    /** What the user wrote that [name] likes or does not like, in one line. */
+    fun about(name: String, likes: List<String>): String = if (likes.isEmpty()) "" else "What $name likes, or does not, as the user wrote it in ${People.NAME}: ${likes.joinToString("; ")}\n"
+
+    /** Whom a gift is for, as [target] names them. */
+    fun whom(target: GiftTarget): String = target.person.ifBlank { GiftStop.person(target.title) }.ifBlank { target.title }
+
+    /** The gift list and earlier ideas, at the tail of the first message as an attachment is. [likes] is what Your people has of the person. */
+    fun tail(target: GiftTarget, rows: List<ShopGift>, likes: List<String> = emptyList()): String {
         val key = target.key()
         val mine = rows.filter { it.state != ShopGift.SKIP && it.idea.isNotBlank() }.filter {
             if (target.eventKey.isNotBlank()) it.eventKey == target.eventKey else it.listKey() == key
@@ -144,7 +170,7 @@ object GiftIdeas {
             val price = if (g.price.isNotBlank()) ", ${g.price}" else ""
             "- ${g.idea}$price (${GiftListRules.stateLabel(g.state)})"
         }
-        return "\n\n<gift_context>\nGift list for $heading, from Your shopping:\n$list\n</gift_context>"
+        return "\n\n<gift_context>\nGift list for $heading, from Your shopping:\n$list\n${about(whom(target), likes)}</gift_context>"
     }
 }
 

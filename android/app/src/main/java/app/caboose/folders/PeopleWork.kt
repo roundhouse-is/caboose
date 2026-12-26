@@ -32,6 +32,13 @@ class PeopleWork(private val work: FolderWork) {
         FolderWork.Was(was, listOfNotNull(first) + rest)
     }
 
+    /** Writes several people at once, each group as the one of [save]. One [undo] takes them all back. */
+    suspend fun saveAll(id: Long, groups: List<List<FolderEntry>>): FolderWork.Was? {
+        // Each has a time of their own, since a gift list knows them by it.
+        val now = work.clock(); val done = groups.mapIndexedNotNull { i, l -> save(id, add = l.map { it.copy(at = now + i) }) }
+        return if (done.isEmpty()) null else FolderWork.Was(done.flatMap { it.entries }, done.flatMap { it.added })
+    }
+
     /** Puts back what [was] has: changed entries as they were, dropped ones under their old ids, and what was added goes. */
     suspend fun undo(id: Long, was: FolderWork.Was) = FolderWork.writing.withLock {
         if (dao.one(id) == null) return@withLock

@@ -6,7 +6,9 @@ import Testing
 /// Ages, days and the pages of Your people, as people.json says, and what the person writes into it. The Android app reads the same cases.
 @MainActor struct PeopleTests {
     private final class Here {}
-    private struct Doc: Decodable { let today: String, births: [Birth], ages: [Age], next: [Next], books: [Book], told: Told }
+    private struct Take: Decodable { struct Born: Decodable { let date: String, value: String }; struct Known: Decodable { let name: String, birth: String? }; let births: [Born], titles: [[String?]], entries: [Line], found: [Known], expect: [String], said: String }
+    private struct Birthdays: Decodable { let today: String, entries: [Line], expect: [String] }
+    private struct Doc: Decodable { let birthdays: Birthdays, take: Take, today: String, births: [Birth], ages: [Age], next: [Next], books: [Book], told: Told }
     private struct Birth: Decodable { let text: String, us: Bool?, value: String?, echo: String? }
     private struct Age: Decodable { let value: String, on: String?, today: String, age: String }
     private struct Next: Decodable { let value: String, today: String, next: String? }
@@ -19,11 +21,11 @@ import Testing
         today = try #require(Day(all.today))
     }
     private func day(_ s: String) -> Day { Day(s)! }
-    private func book(_ l: [Line]) -> People.Book {
+    private func book(_ l: [Line], _ now: String? = nil) -> People.Book {
         People.Book(l.map { r in
             var e = FolderEntry(kind: r.kind, label: r.label ?? "", words: r.words ?? "", value: r.value ?? "", due: r.due ?? "", quote: "", mail: 0, at: Moment(day(r.on ?? "2026-12-16"), 720).date(.gmt))
             e.id = r.id; e.about = r.about; return e
-        }, today: today, zone: .gmt)
+        }, today: now.map(day) ?? today, zone: .gmt)
     }
     private func row(_ r: People.Row) -> String { [r.title, r.line, r.extra].filter { !$0.isEmpty }.joined(separator: " | ") }
     private func page(_ p: People.Page) -> [String] {
@@ -44,6 +46,17 @@ import Testing
             for (words, found) in c.find ?? [:] { #expect(b.find(words).map(row) == found, "\(words)") }
             for (id, lines) in c.pages { let p = try #require(b.person(Int(id)!)); #expect(page(b.page(p)) == lines, "\(c.name), \(id)") }
         }
+    }
+    @Test func whoComesFromTheContactsAndTheCalendar() {
+        let c = all.take, now = day("2026-12-26"), b = book(c.entries, "2026-12-26")
+        for x in c.births { #expect(PeopleTake.birth(x.date, today: now) == x.value, "\(x.date)") }
+        for t in c.titles { #expect(PeopleTake.whose(t[0] ?? "") == t[1], "\(t)") }
+        let found = c.found.map { PeopleTake.Found(name: $0.name, birth: $0.birth ?? "") }
+        #expect(PeopleTake.entries(found, b).map { l in l.map { e in e.kind == .person ? "person \(e.value)" : (e.about.map { $0 > 0 ? "\($0): " : "" } ?? "") + "birthday \(e.value)" }.joined(separator: ", ") } == c.expect)
+        #expect(PeopleTake.said(PeopleTake.fresh(found, b)) == c.said)
+    }
+    @Test func whoseBirthdayIsNext() {
+        #expect(book(all.birthdays.entries, all.birthdays.today).birthdays.map { "\($0.day.iso) | \($0.title) | \($0.from)" } == all.birthdays.expect)
     }
     @Test func whatAChatReads() { #expect(book(all.told.entries).told([all.told.first]) == all.told.lines) }
     @Test func whoIsAskedAbout() { let b = book(all.told.entries); for (text, l) in all.told.asked { #expect(b.asked(text) == l, "\(text)") } }

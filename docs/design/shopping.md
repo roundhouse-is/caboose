@@ -238,7 +238,7 @@ The onboarding rules say a suggestion comes only when the person just did someth
 | A gift list | One per occasion: a row per person with the idea, the price and where it stands. The last day to order is the shop's own words where it gives one |
 | Off | Settings, under Your shopping. **No thanks** on the offer means never offered again |
 
-Birthdays come from the calendar only. Contacts are not read: Caboose does not ask for that permission, and the calendars the phone already shows birthdays in are enough.
+Birthdays come from the picked calendars and from [Your people](your-people.md#birthdays-and-gifts). Contacts are not read for them. A birthday in both is one row, and someone born on 29 February has theirs on 28 February in other years. From the day before, a birthday of Your people has its own row in Your turn and no gift row.
 
 ### What is hidden when something is missing
 
@@ -1235,8 +1235,8 @@ Added on 21 December 2026 after the owner found no way to say "never remind me a
 | Part | Rule and words |
 |---|---|
 | The choice | In the row menu, never a third button: **No gifts for Mia** when the title reads `<name>'s birthday` (straight or curly apostrophe, any case, as the iPhone Birthdays calendar writes it); **Stop reminding me about this** for any other title, a bare name included, since nothing says it is a person; **Stop end-of-year reminders** on the end-of-year row. `GiftStop.of(occasion, title)`, tested against `shopping.json["giftStop"]` |
-| After it | The row goes and the undo line says "No more reminders for Mia", "No more reminders for this" or "No more end-of-year reminders", with **Undo** |
-| The key | The event's own key: `<calendar>:<series id>`, or `<calendar>:title:<lowercased title>` when the calendar gives no id (`GiftDays.key`). Another event with the same title on another calendar still makes its row. The end-of-year row's key is `christmas` |
+| After it | The row goes and the undo line says "No more gift reminders for Mia", "No more gift reminders for this" or "No more end-of-year reminders", with **Undo** |
+| The key | The event's own key: `<calendar>:<series id>`, or `<calendar>:title:<lowercased title>` when the calendar gives no id (`GiftDays.key`). Events with the same person on the same day are one birthday, and a stop of one holds for all of them. The same title on another day still makes its row. The end-of-year row's key is `christmas` |
 | Where it is kept | A `shop_gifts` row with `state` `stop`, a blank `day`, the title and the person, beside the skips. No new store and no migration: a locked backup carries it with the gift lists, and a restore brings it back |
 | Undo it later | Settings, **Your shopping**, under the switch and **Calendars for birthdays**: **No reminders for**, a row per stop with the person, the title or "End-of-year gifts", and **Remind me again**, which deletes the stop |
 

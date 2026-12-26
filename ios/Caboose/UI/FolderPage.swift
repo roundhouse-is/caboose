@@ -1299,6 +1299,8 @@ struct FolderPage: View {
     private func addWay(_ r: FolderAdd, _ f: Folder) -> (() -> Void)? {
         switch r {
         case .person where f.isPeople: { peopleAsk = PeopleAsk(what: .person) }
+        case .contacts: { peopleAsk = PeopleAsk(what: .contacts) }
+        case .birthdays: { peopleAsk = PeopleAsk(what: .calendar) }
         case .date where f.isPeople: { peopleAsk = PeopleAsk(what: .whoDate) }
         case .note where f.isPeople: { peopleAsk = PeopleAsk(what: .whoNote) }
         case .mail: { pickingMails = true }
@@ -1365,8 +1367,12 @@ struct FolderPage: View {
             if f.state == .closed { closed(f).plainRow().listRowSeparator(.hidden) }
             // The line with Undo would lie over what is found.
             PeopleFind(book: book, text: $findPeople).onChange(of: findPeople) { if !findPeople.isEmpty { back = nil } }
-            ForEach(Array(RecipeParts.people(recipe, book).enumerated()), id: \.offset) { _, p in PeopleRows(folder: f, part: p, book: book, find: findPeople) { peopleAsk = PeopleAsk(what: .person) } }
+            ForEach(Array(RecipeParts.people(recipe, book).enumerated()), id: \.offset) { _, p in PeopleRows(folder: f, part: p, book: book, find: findPeople) { peopleAsk = PeopleAsk(what: $0) } }
             FolderWorkPart(asking)
+            if f.state == .kept, !book.birthdays.isEmpty {
+                if let leave { FolderSwitch(folder: f, leave: leave, says: "The evening before a birthday, with whose it is.").padding(.top, 24).plainRow().listRowSeparator(.hidden) }
+                Color.clear.frame(height: 0).task { await router.askNoticesIfDue(); leave = await Notices.center.settings()?.status }.plainRow().listRowSeparator(.hidden)
+            }
         } else if let drawn = shopPage == nil && !f.isHealth ? Recipes.of(f.recipe).flatMap({ RecipeParts.of($0, view?.cases ?? [], today: Day(.now, state.zone), senders: view?.maybes.count ?? 0, first: view?.mail.first == true, sent: view?.sent.count ?? 0) }) : nil {
             // Your bills says on its own page how far the look is and when the mail was checked. A mailbox that fails stays on top.
             let calm = f.isBills && { switch FolderReadStatus.shared.byFolder[f.id]?.state { case nil, .allWell, .reading: true; case .noneOn: view?.cases.isEmpty == true; default: false } }()

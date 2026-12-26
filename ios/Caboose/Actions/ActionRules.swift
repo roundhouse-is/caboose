@@ -49,6 +49,8 @@ nonisolated enum ActionTarget: Equatable, Sendable {
     case chatGate(gateId: UUID, chatId: UUID?, temporary: Bool)
     case runStop(number: Int, chatId: UUID?)
     case folderStep(folderId: UUID, entryId: Int)
+    /// A birthday of Your people, on `day`.
+    case birthday(folderId: UUID, entryId: Int, day: String)
     case folderReply(folderId: UUID, entryId: Int)
     case folderDecide(folderId: UUID, entryId: Int)
     case folderSilence(folderId: UUID, about: String)
@@ -194,6 +196,7 @@ nonisolated enum ActionRules {
                 if item.primaryButton.isEmpty { button = "Done" }
             }
             if item.kind == .orderMissing { menu.removeAll { $0 == "Done" } }
+            if case .birthday = item.target { menu = ["Open the folder"] }
             if case .shopGift(let t) = item.target { menu = [GiftStop.of(occasion: t.occasion, title: t.title).menu] }
             let title: String
             switch item.kind {

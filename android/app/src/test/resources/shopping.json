@@ -4854,7 +4854,7 @@
   ]
  },
  "giftDays": {
-  "about": "GiftDays.rows(events, pickedCalendars, states, today): rows for Your turn for each yearly all-day birthday event in the picked calendars, 14 days before the day through the day, and the end-of-year row from 1 December through 25 December. A birthday row reads 'A gift: <event title>, <EEE d MMM>'; the end-of-year row reads 'End-of-year gifts' with the title 'End of the year' and the key 'christmas'. An event's key is '<calendar>:<id>', or '<calendar>:title:<lowercased title>' when the calendar gives no id. A skip row with the same eventKey and day hides the row for that year; a stop row with the same eventKey hides it for every year. Events on other calendars, not yearly or not all day, and days outside the window give no row.",
+  "about": "GiftDays.rows(events, pickedCalendars, states, today): rows for Your turn for each yearly all-day birthday event in the picked calendars, 14 days before the day through the day, and the end-of-year row from 1 December through 25 December. A birthday row reads 'A gift: <event title>, <EEE d MMM>'; the end-of-year row reads 'End-of-year gifts' with the title 'End of the year' and the key 'christmas'. An event's key is '<calendar>:<id>', or '<calendar>:title:<lowercased title>' when the calendar gives no id. A skip row with the same eventKey and day hides the row for that year; a stop row with the same eventKey hides it for every year. Events on other calendars, not yearly or not all day, and days outside the window give no row. 'people' has the birthdays of Your people. Each birthday has one row: that of a person stands for the same one in a calendar, and it ends two days before, since Your turn then has the birthday itself.",
   "cases": [
    {
     "name": "a birthday two weeks ahead",
@@ -5177,7 +5177,7 @@
     "expect": []
    },
    {
-    "name": "a stop of one event leaves another with the same title",
+    "name": "a stop of one event leaves another with the same title on another day",
     "today": "2027-01-02",
     "pickedCalendars": [
      "cal1",
@@ -5196,7 +5196,7 @@
       "calendar": "cal2",
       "id": "e9",
       "title": "Mia's birthday",
-      "day": "2027-01-16",
+      "day": "2027-01-14",
       "yearly": true,
       "allDay": true
      }
@@ -5216,9 +5216,9 @@
       "eventKey": "cal2:e9",
       "occasion": "birthday",
       "title": "Mia's birthday",
-      "label": "A gift: Mia's birthday, Sat 16 Jan",
-      "day": "2027-01-16",
-      "dueDay": "2027-01-16",
+      "label": "A gift: Mia's birthday, Thu 14 Jan",
+      "day": "2027-01-14",
+      "dueDay": "2027-01-14",
       "person": ""
      }
     ]
@@ -5287,6 +5287,509 @@
      }
     ],
     "expect": []
+   },
+   {
+    "name": "someone born on 29 February has it on the 28th in other years",
+    "today": "2027-02-20",
+    "pickedCalendars": [
+     "cal1"
+    ],
+    "events": [
+     {
+      "calendar": "cal1",
+      "id": "e1",
+      "title": "Mia's birthday",
+      "day": "2024-02-29",
+      "yearly": true,
+      "allDay": true
+     }
+    ],
+    "states": [],
+    "people": [],
+    "expect": [
+     {
+      "eventKey": "cal1:e1",
+      "occasion": "birthday",
+      "title": "Mia's birthday",
+      "label": "A gift: Mia's birthday, Sun 28 Feb",
+      "day": "2027-02-28",
+      "dueDay": "2027-02-28",
+      "person": ""
+     }
+    ]
+   },
+   {
+    "name": "and on the 29th in a leap year",
+    "today": "2028-02-20",
+    "pickedCalendars": [
+     "cal1"
+    ],
+    "events": [
+     {
+      "calendar": "cal1",
+      "id": "e1",
+      "title": "Mia's birthday",
+      "day": "2024-02-29",
+      "yearly": true,
+      "allDay": true
+     }
+    ],
+    "states": [],
+    "people": [],
+    "expect": [
+     {
+      "eventKey": "cal1:e1",
+      "occasion": "birthday",
+      "title": "Mia's birthday",
+      "label": "A gift: Mia's birthday, Tue 29 Feb",
+      "day": "2028-02-29",
+      "dueDay": "2028-02-29",
+      "person": ""
+     }
+    ]
+   },
+   {
+    "name": "the same birthday in two calendars is one row",
+    "today": "2027-01-05",
+    "pickedCalendars": [
+     "cal1",
+     "cal2"
+    ],
+    "events": [
+     {
+      "calendar": "cal1",
+      "id": "e1",
+      "title": "Mia's birthday",
+      "day": "2020-01-16",
+      "yearly": true,
+      "allDay": true
+     },
+     {
+      "calendar": "cal2",
+      "id": "e9",
+      "title": "Mia’s Birthday",
+      "day": "2019-01-16",
+      "yearly": true,
+      "allDay": true
+     }
+    ],
+    "states": [],
+    "people": [],
+    "expect": [
+     {
+      "eventKey": "cal1:e1",
+      "occasion": "birthday",
+      "title": "Mia's birthday",
+      "label": "A gift: Mia's birthday, Sat 16 Jan",
+      "day": "2027-01-16",
+      "dueDay": "2027-01-16",
+      "person": ""
+     }
+    ]
+   },
+   {
+    "name": "stopped for one of the two it is stopped",
+    "today": "2027-01-05",
+    "pickedCalendars": [
+     "cal1",
+     "cal2"
+    ],
+    "events": [
+     {
+      "calendar": "cal1",
+      "id": "e1",
+      "title": "Mia's birthday",
+      "day": "2020-01-16",
+      "yearly": true,
+      "allDay": true
+     },
+     {
+      "calendar": "cal2",
+      "id": "e9",
+      "title": "Mia's birthday",
+      "day": "2020-01-16",
+      "yearly": true,
+      "allDay": true
+     }
+    ],
+    "states": [
+     {
+      "eventKey": "cal2:e9",
+      "occasion": "birthday",
+      "title": "Mia's birthday",
+      "day": "",
+      "person": "",
+      "state": "stop"
+     }
+    ],
+    "people": [],
+    "expect": []
+   },
+   {
+    "name": "two people on one day stay two rows",
+    "today": "2027-01-05",
+    "pickedCalendars": [
+     "cal1"
+    ],
+    "events": [
+     {
+      "calendar": "cal1",
+      "id": "e1",
+      "title": "Mia's birthday",
+      "day": "2020-01-16",
+      "yearly": true,
+      "allDay": true
+     },
+     {
+      "calendar": "cal1",
+      "id": "e2",
+      "title": "Ben's birthday",
+      "day": "2020-01-16",
+      "yearly": true,
+      "allDay": true
+     }
+    ],
+    "states": [],
+    "people": [],
+    "expect": [
+     {
+      "eventKey": "cal1:e2",
+      "occasion": "birthday",
+      "title": "Ben's birthday",
+      "label": "A gift: Ben's birthday, Sat 16 Jan",
+      "day": "2027-01-16",
+      "dueDay": "2027-01-16",
+      "person": ""
+     },
+     {
+      "eventKey": "cal1:e1",
+      "occasion": "birthday",
+      "title": "Mia's birthday",
+      "label": "A gift: Mia's birthday, Sat 16 Jan",
+      "day": "2027-01-16",
+      "dueDay": "2027-01-16",
+      "person": ""
+     }
+    ]
+   },
+   {
+    "name": "somebody of Your people needs no calendar",
+    "today": "2027-01-05",
+    "pickedCalendars": [],
+    "events": [],
+    "states": [],
+    "people": [
+     {
+      "key": "person:1",
+      "name": "Sam Okafor",
+      "day": "2027-01-16"
+     }
+    ],
+    "expect": [
+     {
+      "eventKey": "person:1",
+      "occasion": "birthday",
+      "title": "Sam Okafor's birthday",
+      "label": "A gift: Sam Okafor's birthday, Sat 16 Jan",
+      "day": "2027-01-16",
+      "dueDay": "2027-01-16",
+      "person": ""
+     }
+    ]
+   },
+   {
+    "name": "the same birthday in a calendar is the row of the person",
+    "today": "2027-01-05",
+    "pickedCalendars": [
+     "cal1"
+    ],
+    "events": [
+     {
+      "calendar": "cal1",
+      "id": "e1",
+      "title": "Sam birthday",
+      "day": "1987-01-16",
+      "yearly": true,
+      "allDay": true
+     }
+    ],
+    "states": [],
+    "people": [
+     {
+      "key": "person:1",
+      "name": "Sam Okafor",
+      "day": "2027-01-16"
+     }
+    ],
+    "expect": [
+     {
+      "eventKey": "person:1",
+      "occasion": "birthday",
+      "title": "Sam Okafor's birthday",
+      "label": "A gift: Sam Okafor's birthday, Sat 16 Jan",
+      "day": "2027-01-16",
+      "dueDay": "2027-01-16",
+      "person": ""
+     }
+    ]
+   },
+   {
+    "name": "with a gift list it goes on with that",
+    "today": "2027-01-05",
+    "pickedCalendars": [
+     "cal1"
+    ],
+    "events": [
+     {
+      "calendar": "cal1",
+      "id": "e1",
+      "title": "Sam's birthday",
+      "day": "1987-01-16",
+      "yearly": true,
+      "allDay": true
+     }
+    ],
+    "states": [
+     {
+      "eventKey": "cal1:e1",
+      "occasion": "birthday",
+      "title": "Sam's birthday",
+      "day": "2027-01-16",
+      "person": "",
+      "state": "idea"
+     }
+    ],
+    "people": [
+     {
+      "key": "person:1",
+      "name": "Sam Okafor",
+      "day": "2027-01-16"
+     }
+    ],
+    "expect": [
+     {
+      "eventKey": "cal1:e1",
+      "occasion": "birthday",
+      "title": "Sam Okafor's birthday",
+      "label": "A gift: Sam Okafor's birthday, Sat 16 Jan",
+      "day": "2027-01-16",
+      "dueDay": "2027-01-16",
+      "person": ""
+     }
+    ]
+   },
+   {
+    "name": "a stop from before holds for the person",
+    "today": "2027-01-05",
+    "pickedCalendars": [
+     "cal1"
+    ],
+    "events": [
+     {
+      "calendar": "cal1",
+      "id": "e1",
+      "title": "Sam's birthday",
+      "day": "1987-01-16",
+      "yearly": true,
+      "allDay": true
+     }
+    ],
+    "states": [
+     {
+      "eventKey": "cal1:e1",
+      "occasion": "birthday",
+      "title": "Sam's birthday",
+      "day": "",
+      "person": "",
+      "state": "stop"
+     }
+    ],
+    "people": [
+     {
+      "key": "person:1",
+      "name": "Sam Okafor",
+      "day": "2027-01-16"
+     }
+    ],
+    "expect": []
+   },
+   {
+    "name": "the whole name on another day is still the person, whose day counts",
+    "today": "2027-01-05",
+    "pickedCalendars": [
+     "cal1"
+    ],
+    "events": [
+     {
+      "calendar": "cal1",
+      "id": "e1",
+      "title": "Sam Okafor",
+      "day": "1987-01-14",
+      "yearly": true,
+      "allDay": true
+     }
+    ],
+    "states": [],
+    "people": [
+     {
+      "key": "person:1",
+      "name": "Sam Okafor",
+      "day": "2027-01-16"
+     }
+    ],
+    "expect": [
+     {
+      "eventKey": "person:1",
+      "occasion": "birthday",
+      "title": "Sam Okafor's birthday",
+      "label": "A gift: Sam Okafor's birthday, Sat 16 Jan",
+      "day": "2027-01-16",
+      "dueDay": "2027-01-16",
+      "person": ""
+     }
+    ]
+   },
+   {
+    "name": "the first name on another day is somebody else",
+    "today": "2027-01-05",
+    "pickedCalendars": [
+     "cal1"
+    ],
+    "events": [
+     {
+      "calendar": "cal1",
+      "id": "e1",
+      "title": "Sam's birthday",
+      "day": "1987-01-14",
+      "yearly": true,
+      "allDay": true
+     }
+    ],
+    "states": [],
+    "people": [
+     {
+      "key": "person:1",
+      "name": "Sam Okafor",
+      "day": "2027-01-16"
+     }
+    ],
+    "expect": [
+     {
+      "eventKey": "cal1:e1",
+      "occasion": "birthday",
+      "title": "Sam's birthday",
+      "label": "A gift: Sam's birthday, Thu 14 Jan",
+      "day": "2027-01-14",
+      "dueDay": "2027-01-14",
+      "person": ""
+     },
+     {
+      "eventKey": "person:1",
+      "occasion": "birthday",
+      "title": "Sam Okafor's birthday",
+      "label": "A gift: Sam Okafor's birthday, Sat 16 Jan",
+      "day": "2027-01-16",
+      "dueDay": "2027-01-16",
+      "person": ""
+     }
+    ]
+   },
+   {
+    "name": "the day before has the birthday itself and no gift",
+    "today": "2027-01-15",
+    "pickedCalendars": [
+     "cal1"
+    ],
+    "events": [
+     {
+      "calendar": "cal1",
+      "id": "e1",
+      "title": "Sam's birthday",
+      "day": "1987-01-16",
+      "yearly": true,
+      "allDay": true
+     }
+    ],
+    "states": [],
+    "people": [
+     {
+      "key": "person:1",
+      "name": "Sam Okafor",
+      "day": "2027-01-16"
+     }
+    ],
+    "expect": []
+   },
+   {
+    "name": "two days before is still a gift",
+    "today": "2027-01-14",
+    "pickedCalendars": [],
+    "events": [],
+    "states": [],
+    "people": [
+     {
+      "key": "person:1",
+      "name": "Sam Okafor",
+      "day": "2027-01-16"
+     }
+    ],
+    "expect": [
+     {
+      "eventKey": "person:1",
+      "occasion": "birthday",
+      "title": "Sam Okafor's birthday",
+      "label": "A gift: Sam Okafor's birthday, Sat 16 Jan",
+      "day": "2027-01-16",
+      "dueDay": "2027-01-16",
+      "person": ""
+     }
+    ]
+   },
+   {
+    "name": "the end-of-year row needs a calendar as before",
+    "today": "2026-12-20",
+    "pickedCalendars": [],
+    "events": [],
+    "states": [],
+    "people": [
+     {
+      "key": "person:1",
+      "name": "Sam Okafor",
+      "day": "2027-01-16"
+     }
+    ],
+    "expect": []
+   }
+  ]
+ },
+ "giftLikes": {
+  "about": "GiftIdeas.whom(target) and GiftIdeas.about(name, likes): for whom gift ideas are, and the line that the chat about them gets of Your people.",
+  "cases": [
+   {
+    "title": "Sam Okafor's birthday",
+    "person": "",
+    "likes": [
+     "Dark chocolate, no nuts",
+     "No candles"
+    ],
+    "whom": "Sam Okafor",
+    "expect": "What Sam Okafor likes, or does not, as the user wrote it in Your people: Dark chocolate, no nuts; No candles\n"
+   },
+   {
+    "title": "Lea",
+    "person": "",
+    "likes": [
+     "Tulips"
+    ],
+    "whom": "Lea",
+    "expect": "What Lea likes, or does not, as the user wrote it in Your people: Tulips\n"
+   },
+   {
+    "title": "A gift list",
+    "person": "Mia",
+    "likes": [],
+    "whom": "Mia",
+    "expect": ""
    }
   ]
  },
@@ -5300,7 +5803,7 @@
     "expect": {
      "person": "Mia",
      "menu": "No gifts for Mia",
-     "said": "No more reminders for Mia",
+     "said": "No more gift reminders for Mia",
      "listed": "Mia"
     }
    },
@@ -5311,7 +5814,7 @@
     "expect": {
      "person": "Jonas Weber",
      "menu": "No gifts for Jonas Weber",
-     "said": "No more reminders for Jonas Weber",
+     "said": "No more gift reminders for Jonas Weber",
      "listed": "Jonas Weber"
     }
    },
@@ -5322,7 +5825,7 @@
     "expect": {
      "person": "",
      "menu": "Stop reminding me about this",
-     "said": "No more reminders for this",
+     "said": "No more gift reminders for this",
      "listed": "Wedding anniversary"
     }
    },
@@ -5333,7 +5836,7 @@
     "expect": {
      "person": "",
      "menu": "Stop reminding me about this",
-     "said": "No more reminders for this",
+     "said": "No more gift reminders for this",
      "listed": "Lena Ortiz"
     }
    },

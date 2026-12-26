@@ -71,6 +71,8 @@ data class FolderTold(
     val closedOn: String = "",
     /** Term keys whose cancel row the person kept, so it does not come again for that term. */
     val kept: List<String> = emptyList(),
+    /** The birthdays of the calendar that the person left out, see [PeopleTake.Found.key], so that they are not offered again. */
+    val leftOut: List<String> = emptyList(),
     /** ISO day (`YYYY-MM-DD`) the person chose as the start of Your bills mail reading. Blank uses 12 months back. */
     val billsSince: String = "",
     /** The mails that the person put into Your bills last. The page says what came of them until that is closed. */

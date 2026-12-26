@@ -179,6 +179,12 @@ final class ActionsDesk {
             let told = f.told
             if f.isPeople {
                 let book = People.Book(s.given, today: today, zone: zone)
+                // The birthday itself, on the day before and on its day. Until then Your shopping asks about a gift.
+                for b in book.birthdays where b.day <= today.plus(days: 1) {
+                    let key = Self.birthKey(b.entry, b.day.iso)
+                    out.append(ActionInput(id: "folder:\(f.id.uuidString):\(key)", kind: .folderStep, title: b.title, fromKind: "Folder", fromName: b.from.isEmpty ? People.name : b.from, at: Int64(b.who.at.timeIntervalSince1970 * 1000), dueDay: b.day,
+                                           folderId: f.id.uuidString, folderName: f.shown, snoozedUntil: told.moved[key].flatMap { Day($0) }, primaryButton: "Done", target: .birthday(folderId: f.id, entryId: b.entry, day: b.day.iso)))
+                }
                 for p in book.people {
                     for e in p.open(p.next + p.owe) {
                         // Without a day it waits on the page of the person.
@@ -512,11 +518,12 @@ final class ActionsDesk {
                     at: Int64(watch.createdAt.timeIntervalSince1970 * 1000), target: .shopStill(watchId: watch.id)))
             }
         }
-        if giftEnabled, !giftCalendars.isEmpty {
+        if giftEnabled {
+            let people = store.folders.first { $0.isPeople && $0.state == .kept }.map { People.Book($0.entries, today: today, zone: zone).birthdays.map(GiftDays.known) } ?? []
             let states = store.allShopGifts.map { g in
                 GiftDays.State(eventKey: g.eventKey, occasion: g.occasion, title: g.title, day: g.day, person: g.person, state: g.state)
             }
-            for g in GiftDays.rows(events: giftEvents, picked: giftCalendars, states: states, today: today.iso) {
+            for g in GiftDays.rows(events: giftEvents, picked: giftCalendars, states: states, today: today.iso, people: people) {
                 guard let due = Day(g.dueDay) else { continue }
                 out.append(ActionInput(
                     id: "shop:gift:\(g.eventKey):\(g.day)",
@@ -549,6 +556,8 @@ final class ActionsDesk {
         }
     }
 
+    private static func birthKey(_ entry: Int, _ day: String) -> String { "birth:\(entry):\(day)" }
+
     func done(_ row: ActionRow, store: Store, folders: FolderDesk, today: Day = Day(.now, .current)) -> (() -> Void)? {
         var undo: (() -> Void)?
         switch row.input.target {
@@ -564,6 +573,16 @@ final class ActionsDesk {
                 if let f = store.folder(fid) {
                     folders.work.untell(f, [doneId])
                 }
+                self?.bump()
+            }
+        case .birthday(let fid, let entryId, let day):
+            guard let f = store.folder(fid), let d = Day(day) else { return nil }
+            let key = Self.birthKey(entryId, day)
+            var t = f.told
+            t.move(key, to: d.plus(days: 1)); f.told = t
+            try? store.context.save()
+            undo = { [weak self] in
+                if let f = store.folder(fid) { var t = f.told; t.moved[key] = nil; f.told = t; try? store.context.save() }
                 self?.bump()
             }
         case .healthMedicine(let fid, let entryId, let stage):

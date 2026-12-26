@@ -21,6 +21,8 @@ enum class FolderAdd(val label: String, val note: String) {
     EXPENSE("Expense", "Type it or photograph the receipt"),
     NOTE("Note", "In your own words"),
     DATE("Date", "Once, or every year"),
+    CONTACTS("From your contacts", "Caboose sees only whom you pick"),
+    BIRTHDAYS("Birthdays from your calendar", "You choose which come in"),
     NEXT("For next time", "Something to ask or to tell"),
     OWE("Open between you", "A promise, or something lent"),
     CLOSE("Someone close", "Partner, child, parent, pet"),
@@ -40,7 +42,7 @@ enum class FolderAdd(val label: String, val note: String) {
                 state != Folder.KEPT || locked || page == ShopPage.ORDER -> emptyList()
                 page == ShopPage.SHOPPING -> listOf(mails + listOf(RECEIPT, WATCH, IDEA))
                 page == People.PERSON -> listOf(listOf(NEXT, OWE, CLOSE, DATE, LIKE))
-                kind == Folder.PEOPLE -> listOf(listOf(PERSON, DATE, NOTE))
+                kind == Folder.PEOPLE -> listOf(listOf(PERSON, CONTACTS, BIRTHDAYS), listOf(DATE, NOTE))
                 else -> listOf(
                     mails + papers + (if (kind == Folder.HEALTH) listOf(FILES) else emptyList()),
                     when (kind) { Folder.HEALTH -> listOf(MEDICINE, DOCTOR, PERSON); Folder.BILLS -> listOf(STATEMENT); else -> emptyList() } + typed,

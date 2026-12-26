@@ -287,8 +287,8 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
     val book = remember(isPeople, entriesRead, dayNow) { if (isPeople && entriesRead != null) People.Book(entriesRead, dayNow) else null }
     val people = if (f != null && book != null) PeopleView(f, book, peopleNav, ctx, scope, snack) else null
     // A row of Your turn opens the page of the person that it is about.
-    var toPerson by rememberSaveable(id, at) { mutableStateOf(at.startsWith("person:")) }
-    LaunchedEffect(toPerson, book) { if (toPerson && book != null) { toPerson = false; book.of(at.removePrefix("person:").toLongOrNull() ?: 0L)?.let { peopleNav.home(); peopleNav.go("person:${it.id}") } } }
+    var toPerson by rememberSaveable(id, at) { mutableStateOf(personAt(at) != null) }
+    LaunchedEffect(toPerson, book) { if (toPerson && book != null) { toPerson = false; book.of(personAt(at) ?: 0L)?.let { peopleNav.home(); peopleNav.go("person:${it.id}") } } }
     // Each page of it starts at its top.
     LaunchedEffect(peopleNav.path) { if (isPeople) scroll.scrollTo(0) }
     val asks = exchange != null && appVm != null && read?.state.let { it != null && it != Folder.REMOVED } && !healthLocked && shopRole == null && settings.servers.isNotEmpty()

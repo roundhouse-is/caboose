@@ -233,5 +233,92 @@
       "the same friends": [],
       "": []
     }
+  },
+  "birthdays": {
+    "about": "The next birthday of everybody on the list and of those close to them, as 'day | title | to whom they are close'. An age alone gives no day, the day of the birth is none, and nobody who is put away is here.",
+    "today": "2026-12-26",
+    "entries": [
+      {"id": 1, "kind": "person", "value": "Sam Okafor", "words": "a friend"},
+      {"id": 2, "kind": "date", "label": "birthday", "value": "1987-12-29", "about": 1},
+      {"id": 3, "kind": "person", "value": "Tobi", "words": "son", "about": 1},
+      {"id": 4, "kind": "date", "label": "birthday", "value": "2024-02-29", "about": 3},
+      {"id": 5, "kind": "person", "words": "Mother", "about": 1},
+      {"id": 6, "kind": "date", "label": "birthday", "value": "--12-26", "about": 5},
+      {"id": 7, "kind": "person", "value": "Mira", "words": "daughter", "about": 1},
+      {"id": 8, "kind": "date", "label": "birthday", "value": "age:5", "about": 7},
+      {"id": 9, "kind": "person", "value": "Noor", "words": "my partner"},
+      {"id": 10, "kind": "date", "label": "birthday", "value": "2026-12-26", "about": 9},
+      {"id": 11, "kind": "date", "label": "yearly", "words": "Wedding day", "value": "2020-12-27", "about": 9},
+      {"id": 12, "kind": "person", "value": "Old Friend", "label": "away"},
+      {"id": 13, "kind": "date", "label": "birthday", "value": "--12-27", "about": 12},
+      {"id": 14, "kind": "person", "value": "Lea Brandt"},
+      {"id": 15, "kind": "date", "label": "birthday", "value": "1990-12-25", "about": 14}
+    ],
+    "expect": [
+      "2026-12-26 | Sam's mother's birthday | Close to Sam Okafor",
+      "2026-12-29 | Sam Okafor turns 39 | ",
+      "2027-02-28 | Tobi turns 3 | Close to Sam Okafor",
+      "2027-12-25 | Lea Brandt turns 37 | "
+    ]
+  },
+  "take": {
+    "about": "From the contacts and the calendar, see PeopleTake: 'births' as a contact has a birthday, 'titles' whose birthday an event is, and 'expect' what is written of 'found': a new person, or the birthday of somebody who is here.",
+    "births": [
+      {"date": "1987-12-29", "value": "1987-12-29"},
+      {"date": "--12-29", "value": "--12-29"},
+      {"date": "--1229", "value": "--12-29"},
+      {"date": "19871229", "value": "1987-12-29"},
+      {"date": "1987-12-29T00:00:00Z", "value": "1987-12-29"},
+      {"date": "1604-02-29", "value": "--02-29"},
+      {"date": "2031-05-04", "value": ""},
+      {"date": "29.12.1987", "value": ""},
+      {"date": "", "value": ""}
+    ],
+    "titles": [
+      ["Mia's birthday", "Mia"],
+      ["Sam Okafor’s Birthday", "Sam Okafor"],
+      ["Sam Okafor’s 40th birthday", "Sam Okafor"],
+      ["Jonas' Geburtstag", "Jonas"],
+      ["Jonas Geburtstag", "Jonas"],
+      ["Sams Geburtstag", "Sam"],
+      ["Geburtstag von Lea Brandt", "Lea Brandt"],
+      ["Geburtstag: Lea", "Lea"],
+      ["Lea hat Geburtstag", "Lea"],
+      ["🎂 Birthday of Ada de Vries", "Ada de Vries"],
+      ["Birthday - Noor", "Noor"],
+      ["Bruno birthday", "Bruno"],
+      ["Mom's birthday", "Mom"],
+      ["Happy birthday!", null],
+      ["My birthday", null],
+      ["Mein Geburtstag", null],
+      ["Alles Gute zum Geburtstag", null],
+      ["Wedding anniversary", null],
+      ["Lena Ortiz", null],
+      ["Birthday", null],
+      ["Buy a birthday card", null],
+      ["Birthday party at the lake", null]
+    ],
+    "entries": [
+      {"id": 1, "kind": "person", "value": "Sam Okafor"},
+      {"id": 2, "kind": "person", "value": "Tobi", "words": "son", "about": 1},
+      {"id": 3, "kind": "date", "label": "birthday", "value": "2022-05-04", "about": 2},
+      {"id": 4, "kind": "person", "value": "Lea Brandt"},
+      {"id": 5, "kind": "date", "label": "birthday", "value": "1990-06-12", "about": 4},
+      {"id": 6, "kind": "person", "value": "Old Friend", "label": "away"}
+    ],
+    "found": [
+      {"name": "Lea Brandt", "birth": "--06-12"},
+      {"name": "Lea", "birth": "--06-12"},
+      {"name": "Lea", "birth": "--01-09"},
+      {"name": "Sam Okafor", "birth": "--12-29"},
+      {"name": "Tobi", "birth": "--05-04"},
+      {"name": "Mira"},
+      {"name": "mira"},
+      {"name": "Old Friend"},
+      {"name": "Noor Haddad", "birth": "1988-03-20"},
+      {"name": " "}
+    ],
+    "expect": ["person Lea, birthday --01-09", "1: birthday --12-29", "person Mira", "person Noor Haddad, birthday 1988-03-20"],
+    "said": "Added Lea and 3 more"
   }
 }

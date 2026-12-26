@@ -141,10 +141,16 @@ object AheadWatch {
         if (LeaveDesk.due(ctx, all, now)) run(ctx, now = now.plus(Duration.ofMillis(SystemClock.elapsedRealtime() - t0)))
     }
 
+    /** The birthdays of Your people while the reminders of that folder are on. */
+    private suspend fun birthdays(ctx: Context, now: ZonedDateTime): List<Ahead.One> { val dao = FolderDesk.dao(ctx)
+        val f = dao.keptOnce().firstOrNull { it.isPeople && !FolderTold.of(it).off } ?: return emptyList()
+        return Ahead.birthdays(People.Book(dao.entriesOnce(f.id), now.toLocalDate(), now.zone).birthdays, f.id, now.zone)
+    }
+
     private suspend fun look(ctx: Context, again: Boolean, now: ZonedDateTime): List<Ahead.One>? = turn.withLock {
         if (!Reminders.canShow(ctx)) { alarm(ctx, null); return@withLock null }
         var m = memory(ctx).let { m -> m.copy(rang = m.rang.filterValues { now.toEpochSecond() / 60 >= it - EARLY.toMinutes() }) }
-        val all = planned(ctx, now).map { o -> m.rang[o.key]?.takeIf { o.key in m.said }?.let { o.copy(rang = Instant.ofEpochSecond(it * 60)) } ?: o }
+        val all = (planned(ctx, now) + birthdays(ctx, now)).map { o -> m.rang[o.key]?.takeIf { o.key in m.said }?.let { o.copy(rang = Instant.ofEpochSecond(it * 60)) } ?: o }
         // The clock was put back to before a notice: it is still to come, and what stands is taken back below.
         val tomorrow = now.toLocalDate().plusDays(1)
         val starts = Ahead.starts(all); val ahead = starts.filterValues { now.toInstant() < it.minus(EARLY) }.keys

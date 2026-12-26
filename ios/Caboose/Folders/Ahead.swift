@@ -30,8 +30,17 @@ nonisolated enum Ahead {
     static let morning = 7 * 60
     /// Two that come this close are one notice.
     private static let close: TimeInterval = 30 * 60
-    static let unlock = "Unlock to see where", unlockHealth = "Unlock to see more", open = "Open it to read more."
+    static let unlock = "Unlock to see where", unlockHealth = "Unlock to see more", unlockBirthday = "Unlock to see whose", open = "Open it to read more."
     private static let ask = "Your rental car, return or pick-up?", which = "Open to say which."
+
+    /// The birthdays of Your people in `folder`, which the evening before names as it names what is booked. They have no hour.
+    static func birthdays(_ l: [People.Birthday], folder: UUID?, _ zone: TimeZone) -> [One] {
+        l.map { b in
+            var c = MomentCard.Card(day: b.day, title: b.title, place: b.from, entryId: b.entry, legType: People.birthday, sources: [b.entry], role: "\(b.entry)")
+            c.at = Moment(b.day, 720).date(zone); c.past = Moment(b.day.plus(days: 1), 0).date(zone)
+            return One(card: c, folder: folder)
+        }
+    }
 
     /// The moments of a folder. A doubtful booking speaks up on its page only, but for a return that another mail is sure of. `cards`: the days that the card of a letter takes care of, and
     /// `ended` those that are done on it.
@@ -110,7 +119,7 @@ nonisolated enum Ahead {
         let own = first.hidden ? [] : [place(c), c.gateCloses.isEmpty ? "" : "Gate closes \(c.gateCloses).", c.bring.isEmpty ? "" : "Bring: \(undotted(c.bring.joined(separator: "; "))).", clocks(c, zone)]
         let on = (today ? "Today" : "Tomorrow") + (c.timed ? " \(by(c))\(there(c, zone))" : "") + ": ", short = first.doctor ? "\(today ? "Today" : "Tomorrow"): appointment" : on + thing(c)
         let text = (own + then).filter { !$0.isEmpty }.joined(separator: "\n")
-        return Say(of: l, title: first.hidden ? short : on + small(c), text: text.isEmpty && first.hidden ? open : text, locked: short, lockedText: first.doctor ? unlockHealth : unlock,
+        return Say(of: l, title: first.hidden ? short : on + small(c), text: text.isEmpty && first.hidden ? open : text, locked: short, lockedText: first.doctor ? unlockHealth : c.legType == People.birthday ? unlockBirthday : unlock,
                    // The locked words of a visit leave the hour out as well.
                    lead: first.hidden || small(c) == thing(c) ? "" : (first.doctor && c.timed ? "\(there(c, zone)), " : "") + c.title + ".", until: until, quiet: false)
     }
@@ -182,7 +191,7 @@ nonisolated enum Ahead {
     private static func small(_ c: MomentCard.Card) -> String { own(c) ? c.title.prefix(1).lowercased() + c.title.dropFirst() : c.title }
     /// What it is without a name or a place.
     private static func thing(_ c: MomentCard.Card) -> String {
-        own(c) ? small(c) : c.legType == Leg.table ? "a table" : c.legType == Leg.event ? "an event" : Leg.ways.contains(c.legType) ? "a \(c.legType)" : c.legType == Closing.appointment ? "an appointment" : "a booking"
+        own(c) ? small(c) : c.legType == Leg.table ? "a table" : c.legType == Leg.event ? "an event" : Leg.ways.contains(c.legType) ? "a \(c.legType)" : c.legType == Closing.appointment ? "an appointment" : c.legType == People.birthday ? "a birthday" : "a booking"
     }
     private static func title(_ o: One) -> String { o.hidden ? "Appointment, \(hour(o.card))" : o.card.asks ? "Your rental car, \(hour(o.card)), return or pick-up?" : "\(o.card.title), \(by(o.card))\(hour(o.card))" }
     private static func short(_ o: One, _ zone: TimeZone) -> String {

@@ -1,7 +1,7 @@
 ---
 type: Design
 title: Your people
-description: "One folder with a page for each person, written by hand: who is close to them and how old they are now, dates, likes, what to ask next time and what is open between you, and what a chat reads of it."
+description: "One folder with a page for each person: who is close to them and how old they are now, dates, likes, what to ask next time and what is open between you. How a chat, the contacts and the calendar bring something in, how birthdays are told, and what a chat reads of it."
 status: stable
 tags: [design, folders, people, recipes, privacy]
 ---
@@ -14,17 +14,18 @@ One folder of the kind `people`, with a page for each person, as each bill has a
 
 | Part | What stands there |
 |---|---|
-| Nobody yet | One sentence, **Add a person**, and where the words go: "What you write in Your people is kept on your phone. When you ask from that folder, name it in a chat, or the assistant looks into it, your server gets what is written there. People you put away are left out. Only a backup that you lock with a passphrase contains Your people." |
+| Nobody yet | One sentence, **Add a person**, **From your contacts**, **Birthdays from your calendar**, and where the words go: "What you write in Your people is kept on your phone. When you ask from that folder, name it in a chat, or the assistant looks into it, your server gets what is written there. People you put away are left out. Only a backup that you lock with a passphrase contains Your people." |
 | Search | On top with more than eight people or someone is put away. It looks in names, close people and everything written |
 | **Coming up** | 14 days: birthdays with the age they turn, also of close people, and dates |
 | **A to Z** | Everybody, with their people and ages, or who they are to the person |
-| **Put away** | At the end, with the number |
+| **Put away** | After them, with the number |
+| **Reminders** | At the end once there is a birthday: "The evening before a birthday, with whose it is." It is the switch of the folder |
 
 There is no order by closeness, no score and no sign of who was not called.
 
 ## The page of a person
 
-Only parts with something in them show. The order is what helps right before a meeting: who they are, the next date, **For next time**, **Open between you**, **Close to** them, **Dates**, **Likes**, **Done**. When nothing but the birthday is known, the page offers four things to write. In every form the first field is ready to type in.
+Only parts with something in them show. The order is what helps right before a meeting: who they are, the next date, **For next time**, **Open between you**, **Close to** them, **Dates**, **Likes**, **Done**. When nothing but the birthday is known, the page offers four things to write. With a birthday or something they like, **Gift ideas** opens a chat for a gift. In every form the first field is ready to type in.
 
 | Rule | Why |
 |---|---|
@@ -34,13 +35,55 @@ Only parts with something in them show. The order is what helps right before a m
 | A tick moves the line to **Done**, with the day | It can be read again and taken back |
 | Only a line with a day comes to Your turn | What has no day would stand there for good |
 | Taking a person out takes all that is about them, in one step with one **Undo**. **Undo** of a new person takes what was added about them since | Nothing about them stays behind |
-| No mail, paper or reading goes in, and no list of folders for one names it | It holds only what the person writes |
+| No mail or paper goes in, and no list of folders for one names it | It holds what the person writes or says in a chat, and whom they pick |
 | **Put away** keeps the page and leaves the list, Coming up, Your turn and chats | For a time that is over |
 
 ## In a chat
 
-A question from the folder gets its text at the tail of the message, as every folder: the person whose page it was asked from comes first, then those that the question names, themselves or somebody close to them. What does not fit is said to be missing. It is marked as written by the person. People who are put away are not in it. The `folder` tool reads the folder on demand, those first that its search words find. It refuses to write into it, to move anything in or out, and tells the person where **Add** is.
+A question from the folder gets its text at the tail of the message, as every folder: the person whose page it was asked from comes first, then those that the question names, themselves or somebody close to them. What does not fit is said to be missing. It is marked as written by the person. People who are put away are not in it. The `folder` tool reads the folder on demand, those first that its search words find. It refuses to move anything in or out.
+
+## Noted from a chat
+
+"Ada likes tulips", "Sam's son is called Tobi" or "remind me to ask Lea about the interview" goes to the page of that person. A card under the message says what was noted and about whom, with **Undo** and **Open**. The aim is no note at the wrong person: a note that is missed costs one line of typing, a wrong one may never be found.
+
+| Step | What decides |
+|---|---|
+| Is it about somebody at all? | The decision model, before anything is read. Without one, only a message that names somebody of the folder goes on |
+| What is said, and of whom? | The fast chat model reads that one message. It may name only a person, a kind, words, a name and a day |
+| Is it true to the message? | Code. Person, name, day and words must stand in the message, or the note is dropped |
+| Which person? | Code, by the names of the folder. Two people of one name, or nobody: one question with a button for each choice |
+| Is it private? | The model or the decision model. Illness, faith, debts or a quarrel is noted only when the person asked for a note, and after one tap |
+
+| Said | What happens |
+|---|---|
+| About somebody of the folder, for sure | Noted, with **Undo** |
+| About one of two people of that name | "Which Anna?" |
+| About somebody who is not there | "Nora is not in Your people", with **Add Nora** |
+| A question, or no decision model to ask | "Note this about Ada?" with one tap |
+| About oneself, somebody famous, a joke, a message to write | Nothing |
+
+The model that answers reads what the card says, so it does not say something else. The `folder` tool can write a note as well when the person asks for it in other words, by the same rules. A message of more than 600 characters is not read for this, and neither is a file or a pasted text: that is seldom the person telling about a friend.
+
+## From the contacts and the calendar
+
+| | From your contacts | Birthdays from your calendar |
+|---|---|---|
+| How | The contact picker of the phone. Android gives one person at a time, iPhone several at once | A list of those who are not here yet, all ticked. **Add** takes the ticked ones |
+| Permission | None. Caboose sees only whom the person picks | The calendar, asked for at the tap |
+| What comes in | The name, and on iPhone the birthday. Android 15 gives the birthday only when Caboose may read the contacts already, which it does not ask for here | The name, and the day without the year, since the year of an event is seldom that of the birth |
+| Offered by itself | Never | In the list, only where Caboose may read the calendar already. **No thanks** and unticked names are not offered again |
+
+Whose birthday an event is stands in its title, in English or German. Somebody who is on the list already, also close to somebody or put away, does not come in twice. Only a birthday that is missing is added to their page.
+
+## Birthdays and gifts
+
+| Where | What |
+|---|---|
+| Your turn | One row for each birthday, on the day before and on the day, with **Done**. A birthday that is in the folder and in one or more calendars is one |
+| Notice | One, at 18:00 on the evening before, as for an appointment. On a locked phone: "Tomorrow: a birthday". Off with **Reminders** of the folder |
+| Gift row | With gift reminders on, 14 days before, also for people of the folder. It ends when the birthday row begins. Stopped or skipped for one source holds for all |
+| Gift ideas | What the person wrote that they like, or do not, goes along with the question. Nothing else of the page does |
 
 ## Not here
 
-Contacts, birthdays of the calendar, gifts, private notes behind the lock, notices for birthdays and notes from a chat are not built, and no page offers them.
+A fact that is not a date, a taste or an open matter has no place of its own, so "Ada moved to Bern" is not noted from a chat. Private notes behind the lock are not built.

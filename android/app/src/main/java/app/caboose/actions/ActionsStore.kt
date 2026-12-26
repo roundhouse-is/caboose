@@ -262,6 +262,12 @@ object ActionsStore {
             val told = FolderTold.of(f)
             if (f.isPeople) {
                 val book = People.Book(state.given, today, zone)
+                // The birthday itself, on the day before and on its day. Until then Your shopping asks about a gift.
+                for (b in book.birthdays) if (b.day <= today.plusDays(1)) {
+                    val key = birthKey(b.entry, "${b.day}")
+                    out += ActionInput(id = "folder:$fid:$key", kind = ActionKind.FOLDER_STEP, title = b.title, fromKind = "Folder", fromName = b.from.ifEmpty { People.NAME }, at = b.who.at, dueDay = b.day, folderId = "$fid",
+                        primaryButton = "Done", snoozedUntil = told.moved[key]?.let { runCatching { LocalDate.parse(it) }.getOrNull() }, target = ActionTarget.Birthday(fid, b.entry, "${b.day}"))
+                }
                 for (p in book.people) for (e in p.open(p.next + p.owe)) {
                     // Without a day it waits on the page of the person.
                     val by = FolderCheck.date(e.due) ?: continue
@@ -872,6 +878,8 @@ object ActionsStore {
         suspend { FolderCare(FolderDesk.work(ctx)).tell(t.folderId) { it.copy(kept = prev) }; FolderWatch.refresh(ctx); bump() }
     }
 
+    private fun birthKey(entry: Long, day: String) = "birth:$entry:$day"
+
     /** Marks [row] done on its original store and returns an Undo callback, or null when nothing changed. */
     suspend fun done(ctx: Context, row: ActionRow, db: AppDb = AppDb.get(ctx)): (suspend () -> Unit)? = withContext(Dispatchers.IO) {
         val today = LocalDate.now()
@@ -886,6 +894,11 @@ object ActionsStore {
                 val entryId = FolderCare(work).done(t.folderId, t.entryId) ?: return@withContext null
                 FolderWatch.refresh(ctx)
                 suspend { FolderDesk.work(ctx).untell(t.folderId, listOf(entryId)); FolderWatch.refresh(ctx) }
+            }
+            is ActionTarget.Birthday -> {
+                val care = FolderCare(FolderDesk.work(ctx)); val key = birthKey(t.entryId, t.day)
+                care.tell(t.folderId) { it.move(key, LocalDate.parse(t.day).plusDays(1)) }
+                suspend { FolderCare(FolderDesk.work(ctx)).tell(t.folderId) { it.copy(moved = it.moved - key) } }
             }
             is ActionTarget.FolderReply -> {
                 val work = FolderDesk.work(ctx)

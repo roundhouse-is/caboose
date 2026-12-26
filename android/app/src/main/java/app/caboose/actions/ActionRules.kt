@@ -49,6 +49,8 @@ sealed interface ActionTarget {
     /** [asks]: its answer only asks, so it waits for words and not for an OK. */
     data class RunStop(val automationId: Long, val chatId: String?, val asks: Boolean = false) : ActionTarget
     data class FolderStep(val folderId: Long, val entryId: Long, /** Of Your people: it opens the page of the person. */ val people: Boolean = false) : ActionTarget
+    /** A birthday of Your people, [entryId], on [day]. */
+    data class Birthday(val folderId: Long, val entryId: Long, val day: String) : ActionTarget
     data class FolderReply(val folderId: Long, val entryId: Long) : ActionTarget
     data class Medicine(val folderId: Long, val entryId: Long, val stage: String) : ActionTarget
     data class FolderDecide(val folderId: Long, val entryId: Long) : ActionTarget
@@ -190,6 +192,7 @@ object ActionRules {
             val button = item.primaryButton.ifEmpty { if (item.kind == ActionKind.BILL && (overdue || group == ActionGroup.TODAY)) "Pay" else defaultButton(item.kind) }
             val menu = when (val t = item.target) {
                 is ActionTarget.Gift -> listOf(app.caboose.shop.GiftStop.of(t.occasion, t.title).menu)
+                is ActionTarget.Birthday -> listOf("Open the folder")
                 else -> menuFor(item.kind).let { if (item.kind == ActionKind.ORDER_MISSING) it - "Done" else it }
             }
             ActionRow(

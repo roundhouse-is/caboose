@@ -114,7 +114,7 @@ struct ChatsView: View {
         let inTurn: Set<String> = Set(DayList.near(day).compactMap(\.row).compactMap { row -> String? in
             let id: UUID?
             switch row.input.target {
-            case .folderStep(let f, _), .folderReply(let f, _), .folderDecide(let f, _), .folderSilence(let f, _), .healthMedicine(let f, _, _), .shopParcel(let f, _), .shopReturn(let f, _), .shopOrderMail(let f, _), .shopCarrierAsk(let f, _, _): id = f
+            case .folderStep(let f, _), .folderReply(let f, _), .folderDecide(let f, _), .folderSilence(let f, _), .healthMedicine(let f, _, _), .birthday(let f, _, _), .shopParcel(let f, _), .shopReturn(let f, _), .shopOrderMail(let f, _), .shopCarrierAsk(let f, _, _): id = f
             case .letterStep(_, _, let f): id = f
             default: id = nil
             }

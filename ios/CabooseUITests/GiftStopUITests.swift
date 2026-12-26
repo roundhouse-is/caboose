@@ -38,7 +38,7 @@ final class GiftStopUITests: ScreenTest {
         launchSeed("gift_turn")
         openMenu()
         app.buttons["No gifts for Mia"].tap()
-        seen("No more reminders for Mia")
+        seen("No more gift reminders for Mia")
         XCTAssert(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "A gift: Mia's birthday")).firstMatch.waitForNonExistence(timeout: patience),
                   "the stopped row is still in Your turn")
     }

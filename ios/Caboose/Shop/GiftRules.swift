@@ -29,33 +29,59 @@ nonisolated enum GiftDays {
         e.id.isEmpty ? "\(e.calendar):title:\(e.title.trimmingCharacters(in: .whitespaces).lowercased())" : "\(e.calendar):\(e.id)"
     }
 
+    /// Somebody of Your people with their next birthday.
+    struct Known: Equatable, Sendable { var key = "", name = "", day = "" }
+    static func known(_ b: People.Birthday) -> Known { Known(key: "person:\(Int64(b.who.at.timeIntervalSince1970 * 1000))", name: b.name, day: b.day.iso) }
+
+    /// What a gift for `p` is for: their next birthday, or nothing special where that is not known.
+    static func target(_ p: People.Person, _ book: People.Book) -> GiftTarget {
+        guard let b = book.birthdays.first(where: { $0.who.id == p.id }) else { return GiftTarget(occasion: GiftWord.other, title: p.name, person: p.name) }
+        return GiftTarget(occasion: GiftWord.birthday, title: "\(p.name)'s birthday", day: b.day.iso, eventKey: known(b).key, person: p.name)
+    }
+
+    /// The event is the birthday of `k`: it has the whole name, or on the same day the first name.
+    private static func same(_ e: Event, _ day: Day, _ k: Known) -> Bool {
+        let said = Set(People.words(e.title)), name = People.words(k.name)
+        guard let first = name.first else { return false }
+        return name.count > 1 && said.isSuperset(of: name) || day.iso == k.day && said.contains(first)
+    }
+
     private static func day(_ y: Int, _ m: Int, _ d: Int) -> Day? {
         Day(String(format: "%04d-%02d-%02d", y, m, d))
     }
 
-    static func rows(events: [Event], picked: Set<String>, states: [State], today: String) -> [Row] {
-        guard let now = Day(today), !picked.isEmpty else { return [] }
+    /// One row for each birthday. That of somebody in Your people, `people`, stands for the same one in a calendar, and the same one in two
+    /// calendars is one. What was skipped or stopped for one of them is so for all. On the day before and on the day itself Your turn has the
+    /// birthday of a person, so there is no gift row any more.
+    static func rows(events: [Event], picked: Set<String>, states: [State], today: String, people: [Known] = []) -> [Row] {
+        guard let now = Day(today) else { return [] }
         let skipped = Set(states.filter { $0.state == GiftWord.skip }.map { "\($0.eventKey)\u{1F}\($0.day)" })
         let stopped = Set(states.filter { $0.state == GiftWord.stop }.map(\.eventKey))
         var out: [Row] = []
-        for e in events {
-            guard e.allDay, e.yearly, picked.contains(e.calendar), !e.title.isEmpty, let start = Day(e.day) else { continue }
-            guard var occ = day(now.year, start.month, start.day) else { continue }
-            if occ < now {
-                guard let next = day(now.year + 1, start.month, start.day) else { continue }
-                occ = next
-            }
-            if now < occ.plus(days: -14) || now > occ { continue }
-            let key = GiftDays.key(e)
-            if stopped.contains(key) || skipped.contains("\(key)\u{1F}\(occ.iso)") { continue }
-            let person = states.last { $0.eventKey == key && $0.day == occ.iso && !$0.person.isEmpty }?.person ?? ""
-            out.append(Row(eventKey: key, occasion: GiftWord.birthday, title: e.title,
-                label: "A gift: \(e.title), \(ActionRules.dayText(occ))", day: occ.iso, dueDay: occ.iso, person: person))
+        func add(_ keys: [String], _ title: String, _ day: Day) {
+            if now < day.plus(days: -14) || keys.contains(where: { stopped.contains($0) || skipped.contains("\($0)\u{1F}\(day.iso)") }) { return }
+            // The one that has a gift list already goes on with it.
+            let key = keys.first { k in states.contains { $0.eventKey == k } } ?? keys[0]
+            let person = states.last { $0.eventKey == key && $0.day == day.iso && !$0.person.isEmpty }?.person ?? ""
+            out.append(Row(eventKey: key, occasion: GiftWord.birthday, title: title, label: "A gift: \(title), \(ActionRules.dayText(day))", day: day.iso, dueDay: day.iso, person: person))
         }
+        // Someone born on 29 February has their birthday on the 28th in other years, as in Your people.
+        let yearly = events.filter { $0.allDay && $0.yearly && picked.contains($0.calendar) && !$0.title.isBlank }
+            .compactMap { e in Day(e.day).flatMap { People.next($0.iso, today: now) }.map { (e, $0) } }
+        for k in people {
+            guard let d = Day(k.day), now < d.plus(days: -1) else { continue }
+            add([k.key] + yearly.filter { same($0.0, $0.1, k) }.map { key($0.0) }, "\(k.name)'s birthday", d)
+        }
+        var seen: [String: Int] = [:], groups: [(title: String, day: Day, keys: [String])] = []
+        for (e, d) in yearly where !people.contains(where: { same(e, d, $0) }) {
+            let who = GiftStop.person(e.title), at = (who.isEmpty ? e.title.trimmingCharacters(in: .whitespaces) : who).lowercased() + "\u{1F}" + d.iso
+            if let i = seen[at] { groups[i].keys.append(key(e)) } else { seen[at] = groups.count; groups.append((e.title, d, [key(e)])) }
+        }
+        for g in groups { add(g.keys, g.title, g.day) }
         var christmas = day(now.year, 12, 25)!
         if christmas < now { christmas = day(now.year + 1, 12, 25)! }
         let start = day(christmas.year, 12, 1)!
-        if now >= start && now <= christmas && !stopped.contains(endKey) && !skipped.contains("\(endKey)\u{1F}\(christmas.iso)") {
+        if !picked.isEmpty && now >= start && now <= christmas && !stopped.contains(endKey) && !skipped.contains("\(endKey)\u{1F}\(christmas.iso)") {
             let person = states.last { $0.eventKey == endKey && $0.day == christmas.iso && !$0.person.isEmpty }?.person ?? ""
             out.append(Row(eventKey: endKey, occasion: GiftWord.christmas, title: endTitle,
                 label: endLabel, day: christmas.iso, dueDay: christmas.iso, person: person))
@@ -79,8 +105,8 @@ nonisolated enum GiftStop {
             return Words(person: "", menu: "Stop end-of-year reminders", said: "No more end-of-year reminders", listed: GiftDays.endLabel)
         }
         let who = person(title)
-        if !who.isEmpty { return Words(person: who, menu: "No gifts for \(who)", said: "No more reminders for \(who)", listed: who) }
-        return Words(person: "", menu: "Stop reminding me about this", said: "No more reminders for this", listed: title)
+        if !who.isEmpty { return Words(person: who, menu: "No gifts for \(who)", said: "No more gift reminders for \(who)", listed: who) }
+        return Words(person: "", menu: "Stop reminding me about this", said: "No more gift reminders for this", listed: title)
     }
 }
 
@@ -109,8 +135,18 @@ nonisolated enum GiftIdeas {
         return "Gift ideas for \(title)"
     }
 
-    /// The gift list and earlier ideas, at the tail of the first message as an attachment is.
-    @MainActor static func tail(_ target: GiftTarget, rows: [ShopGift]) -> String {
+    /// What the user wrote that `name` likes or does not like, in one line.
+    static func about(_ name: String, _ likes: [String]) -> String {
+        likes.isEmpty ? "" : "What \(name) likes, or does not, as the user wrote it in \(People.name): \(likes.joined(separator: "; "))\n"
+    }
+    /// Whom a gift is for, as `target` names them.
+    static func whom(_ target: GiftTarget) -> String {
+        let named = target.person.isBlank ? GiftStop.person(target.title) : target.person
+        return named.isBlank ? target.title : named
+    }
+
+    /// The gift list and earlier ideas, at the tail of the first message as an attachment is. `likes` is what Your people has of the person.
+    @MainActor static func tail(_ target: GiftTarget, rows: [ShopGift], likes: [String] = []) -> String {
         let mine = rows.filter { $0.state != GiftWord.skip && !$0.idea.isEmpty }.filter {
             target.eventKey.isEmpty ? giftKey($0) == target.key() : $0.eventKey == target.eventKey
         }
@@ -123,7 +159,7 @@ nonisolated enum GiftIdeas {
             let price = g.price.isEmpty ? "" : ", \(g.price)"
             return "- \(g.idea)\(price) (\(GiftListRules.stateLabel(g.state)))"
         }.joined(separator: "\n")
-        return "\n\n<gift_context>\nGift list for \(heading), from Your shopping:\n\(list)\n</gift_context>"
+        return "\n\n<gift_context>\nGift list for \(heading), from Your shopping:\n\(list)\n\(about(whom(target), likes))</gift_context>"
     }
 }
 

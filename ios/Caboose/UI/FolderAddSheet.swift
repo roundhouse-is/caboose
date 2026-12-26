@@ -381,6 +381,8 @@ struct FolderAddRow: View {
         case .expense: "eurosign.circle"
         case .note: "pencil"
         case .date: "calendar"
+        case .contacts: "person.crop.rectangle.stack"
+        case .birthdays: "calendar"
         case .next: "bubble.left"
         case .owe: "checkmark"
         case .close: "person"

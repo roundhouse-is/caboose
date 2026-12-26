@@ -22,6 +22,20 @@ struct AheadTests {
         }
     }
 
+    @Test func aBirthdayIsNamedTheEveningBefore() throws {
+        let b = try #require(try vectors("ahead")["birthdays"]), zone = try #require(TimeZone(identifier: s(b, "zone"))), blank = FolderEntry(kind: .date, quote: "", mail: 0, at: .distantPast)
+        let list = Ahead.birthdays(try (b["birthdays"]?.items ?? []).map { People.Birthday(entry: Int($0["entry"]?.double ?? 0), who: blank, name: "", day: try #require(Day(s($0, "day"))), title: s($0, "title"), from: s($0, "from")) }, folder: nil, zone)
+        for l in b["looks"]?.items ?? [] {
+            let now = try #require(When.date(s(l, "now"), zone: zone)), named = Set(list.map(\.key).filter { k in all(l, "named").contains { k.hasPrefix($0) } })
+            func same(_ k: String, _ got: Ahead.Say?) {
+                guard let want = l.fields?.first(where: { $0.key == k })?.value else { return }
+                #expect(got.map { [$0.title, $0.text, $0.locked, $0.lockedText] } == (want.fields == nil ? nil : ["title", "text", "locked", "lockedText"].map { s(want, $0) }), "\(s(l, "now")) \(k)")
+            }
+            same("evening", Ahead.eveningOf(list, Day(now, zone).plus(days: 1), zone)); same("today", Ahead.morning(list, now, zone, named: named, said: [], gone: [])); same("go", Ahead.go(list, now, zone))
+            if l["next"] != nil { #expect(Ahead.next(list, now, zone, said: [], named: named).map { Moment($0, zone).iso } ?? "" == s(l, "next")) }
+        }
+    }
+
     @Test func eachLookGivesTheNoticesOfItsTime() throws {
         let cases = try cases()
         #expect(cases.count == 34)

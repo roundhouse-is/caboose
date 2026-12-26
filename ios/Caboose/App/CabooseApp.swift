@@ -300,7 +300,7 @@ extension ChatModel: Hashable {
         await a.folders.days.ready()
         // This is called when folders changed.
         Task { await a.countInsights() }
-        let moments = AheadBell.filled(a, now)
+        let moments = AheadBell.filled(a, now) + a.folders.birthdays(now)
         AheadBell.home(a, now)
         // The card on the page says when to leave also without notices.
         a.leave.learn(moments)
@@ -313,7 +313,7 @@ extension ChatModel: Hashable {
     static func did(_ act: String, booking i: AheadBell.Info) async {
         guard let r = current else { return }
         switch act {
-        case UNNotificationDefaultActionIdentifier: if let f = i.folder, r.open(folder: f, at: "booking:\(i.entry)") { r.granted += 1 }
+        case UNNotificationDefaultActionIdentifier: if let f = i.folder, r.open(folder: f, at: "booking:\(i.entry)") { r.granted += 1; r.person(i.entry, in: f) }
         case AheadBell.way:
             // First the notice, because Caboose may not run on behind the map.
             await AheadBell.did(act, i, r.app)
@@ -448,6 +448,10 @@ extension ChatModel: Hashable {
         if path.last != .folder(id) { path = path.filter { $0 != .folder(id) } + [.folder(id)] }
         if case .bill(let step) = spot?.part { let page = Page.bill(BillPlace(folder: id, step: step)); spot = nil; path = path.filter { $0 != page } + [page] }
         return true
+    }
+    /// The page of the person whom the entry is about, over Your people.
+    func person(_ entry: Int, in folder: UUID) {
+        if let f = app.store.folder(folder), f.isPeople, let p = People.Book(f.entries, today: Day(.now, .current)).of(entry) { path.append(.people(PeoplePlace(folder: folder, what: .person(p.id)))) }
     }
     /// Where the page of a folder goes to, once.
     var spot: FolderSpot?

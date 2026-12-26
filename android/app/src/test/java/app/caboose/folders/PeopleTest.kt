@@ -44,6 +44,17 @@ class PeopleTest {
     @Test fun theSearch() = all.each("books").forEach { c -> val b = book(c)
         c["find"]?.jsonObject?.forEach { (words, l) -> assertEquals(words, l.jsonArray.map { it.jsonPrimitive.content }, b.find(words).map(::row)) }
     }
+    @Test fun whoComesFromTheContactsAndTheCalendar() { val c = all["take"]!!.jsonObject; val now = LocalDate.parse("2026-12-26")
+        for (b in c.each("births")) assertEquals(b.text("date"), b.text("value"), PeopleTake.birth(b.text("date"), now))
+        for (t in c["titles"]!!.jsonArray.map { it.jsonArray }) assertEquals("$t", t[1].jsonPrimitive.contentOrNull, PeopleTake.whose(t[0].jsonPrimitive.content))
+        val book = People.Book(entries(c), now, ZoneOffset.UTC); val found = c.each("found").map { PeopleTake.Found(it.text("name"), it.text("birth")) }
+        assertEquals(c.lines("expect"), PeopleTake.entries(found, book).map { l -> l.joinToString(", ") { e -> if (e.kind == People.PERSON) "person ${e.value}" else (if (e.about > 0) "${e.about}: " else "") + "birthday ${e.value}" } })
+        assertEquals(c.text("said"), PeopleTake.said(PeopleTake.fresh(found, book)))
+    }
+
+    @Test fun whoseBirthdayIsNext() { val c = all["birthdays"]!!.jsonObject
+        assertEquals(c.lines("expect"), People.Book(entries(c), day(c.text("today")), ZoneOffset.UTC).birthdays.map { "${it.day} | ${it.title} | ${it.from}" }) }
+
     @Test fun whatAChatReads() { val c = all["told"]!!.jsonObject; assertEquals(c.lines("lines"), book(c).told(listOf(c["first"]!!.jsonPrimitive.long))) }
     @Test fun whoIsAskedAbout() { val c = all["told"]!!.jsonObject; val b = book(c)
         c["asked"]!!.jsonObject.forEach { (text, l) -> assertEquals(text, l.jsonArray.map { it.jsonPrimitive.long }, b.asked(text)) }

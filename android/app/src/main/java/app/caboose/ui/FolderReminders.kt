@@ -142,8 +142,10 @@ internal fun NoticeParts(f: Folder, r: FolderRemind?) { AskForNotices(r); Remind
 
 /** Asked when there is the first thing to remind of, and once. It sits below the folder's content, so the content comes first. */
 @Composable
-fun AskForNotices(r: FolderRemind?) {
-    r ?: return
+fun AskForNotices(r: FolderRemind?) { if (r != null && (r.next != null || r.due.isNotEmpty() || r.coming.isNotEmpty())) AskForNotices("May Caboose show you a notice when something in this folder is due?") }
+
+@Composable
+internal fun AskForNotices(words: String) {
     val ctx = LocalContext.current; val scope = rememberCoroutineScope(); // Counts as asked until read on IO, so that the question does not flash up and the main thread reads no disk.
     var asked by remember { mutableStateOf(true) }
     LaunchedEffect(Unit) { asked = withContext(Dispatchers.IO) { FolderWatch.asked(ctx) } }
@@ -155,18 +157,18 @@ fun AskForNotices(r: FolderRemind?) {
         scope.launch { FolderWatch.refresh(ctx) }
     }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { over() }
-    if (asked || Notif.canPost(ctx) || r.next == null && r.due.isEmpty() && r.coming.isEmpty()) return
+    if (asked || Notif.canPost(ctx)) return
     Panel { Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("May Caboose show you a notice when something in this folder is due?", style = T.body, color = C.text)
+        Text(words, style = T.body, color = C.text)
         ButtonPair { OutlineButton("No thanks") { over() }; PrimaryButton("Allow notices") { ask.launch(Manifest.permission.POST_NOTIFICATIONS) } }
     } }
 }
 
 private val on = DateTimeFormatter.ofPattern("EEEE d MMMM 'at' HH:mm", Locale.ENGLISH)
 
-/** The one switch of a folder. */
+/** The one switch of a folder. [says]: what it says by itself, where that is one thing. */
 @Composable
-fun ReminderSwitch(f: Folder, r: FolderRemind?) {
+fun ReminderSwitch(f: Folder, r: FolderRemind?, says: String = "") {
     val ctx = LocalContext.current; val scope = rememberCoroutineScope(); val off = remember(f.told) { FolderTold.of(f).off }
     var shows by remember { mutableStateOf(Reminders.canShow(ctx)) }
     LifecycleResumeEffect(f.told) { shows = Reminders.canShow(ctx); onPauseOrDispose { } }
@@ -174,7 +176,7 @@ fun ReminderSwitch(f: Folder, r: FolderRemind?) {
         val next = r?.next?.takeIf { shows }?.let { "The next one can come on ${it.format(on)}. " }.orEmpty()
         // A booking and an appointment have the two notices of Ahead, which do not count as the one of the day.
         val two = if (r?.coming.isNullOrEmpty()) "" else "What is booked has two of its own: the evening before, and when it is time to go. "
-        SwitchRow("Reminders", !off, if (off) "Caboose says nothing about this folder by itself." else next + two + (if (r?.booked == true) "At most one a day for the rest, and one more when a booking changes on its last day." else if (two.isNotEmpty()) "At most one a day for the rest." else "At most one a day, and none at night.") + (if (two.isNotEmpty() || r?.booked == true) " None rings at night, except when it is time to go to something that you were not told of." else ""), strong = true) { v -> scope.launch { FolderCare(FolderDesk.work(ctx)).tell(f.id) { it.copy(off = !v) } } }
+        SwitchRow("Reminders", !off, if (off) "Caboose says nothing about this folder by itself." else if (says.isNotEmpty()) says else next + two + (if (r?.booked == true) "At most one a day for the rest, and one more when a booking changes on its last day." else if (two.isNotEmpty()) "At most one a day for the rest." else "At most one a day, and none at night.") + (if (two.isNotEmpty() || r?.booked == true) " None rings at night, except when it is time to go to something that you were not told of." else ""), strong = true) { v -> scope.launch { FolderCare(FolderDesk.work(ctx)).tell(f.id) { it.copy(off = !v) } } }
         if (!off && !shows) Text("Notices are off. Reminders only show here.", style = T.small, color = C.text2)
     } }
 }

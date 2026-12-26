@@ -15,6 +15,19 @@ class AheadTest {
     private fun JsonObject.s(k: String) = this[k]?.jsonPrimitive?.contentOrNull.orEmpty()
     private fun JsonObject.all(k: String) = this[k]?.jsonArray.orEmpty().map { it.jsonPrimitive.content }
 
+    private val birthdays = Json.parseToJsonElement(javaClass.getResource("/ahead.json")!!.readText()).jsonObject.getValue("birthdays").jsonObject
+
+    @Test fun aBirthdayIsNamedTheEveningBefore() {
+        val zone = ZoneId.of(birthdays.s("zone")); val blank = FolderEntry(kind = People.DATE, quote = "")
+        val all = Ahead.birthdays(birthdays.getValue("birthdays").jsonArray.map { it.jsonObject }.map { People.Birthday(it.getValue("entry").jsonPrimitive.long, blank, "", java.time.LocalDate.parse(it.s("day")), it.s("title"), it.s("from")) }, 7, zone)
+        for (l in birthdays.getValue("looks").jsonArray.map { it.jsonObject }) {
+            val now = LocalDateTime.parse(l.s("now")).atZone(zone); val named = all.map { it.key }.filter { k -> l.all("named").any(k::startsWith) }.toSet()
+            fun same(k: String, got: Ahead.Say?) { val want = l[k] ?: return; assertEquals("${l.s("now")} $k", (want as? JsonObject)?.let { w -> listOf("title", "text", "locked", "lockedText").map { w.s(it) } }, got?.let { listOf(it.title, it.text, it.locked, it.lockedText) }) }
+            same("evening", Ahead.eveningOf(all, now.toLocalDate().plusDays(1), zone)); same("today", Ahead.morning(all, now, named, emptySet(), emptySet(), emptySet())); same("go", Ahead.go(all, now))
+            if ("next" in l) assertEquals(l.s("next"), Ahead.next(all, now, Duration.ZERO, emptySet(), emptySet(), named)?.toLocalDateTime().toString())
+        }
+    }
+
     @Test fun eachLookGivesTheNoticesOfItsTime() {
         assertEquals(34, cases.size); val wrong = ArrayList<String>()
         fun assertEquals(about: String, want: Any?, got: Any?) { if (want != got) wrong += "$about\n  want $want\n  got  $got" }

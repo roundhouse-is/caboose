@@ -24,22 +24,25 @@ struct FolderOpen: View {
     }
 }
 
-/// The one switch of a folder.
+/// The one switch of a folder. `says`: what it says by itself, where that is one thing.
 struct FolderSwitch: View {
-    let folder: Folder, remind: FolderRemind, leave: UNAuthorizationStatus
+    let folder: Folder
+    var remind: FolderRemind?
+    let leave: UNAuthorizationStatus
+    var says = ""
     @Environment(AppModel.self) private var app
     private static let shows: Set<UNAuthorizationStatus> = [.authorized, .provisional, .ephemeral]
 
     var body: some View {
-        let off = folder.told.off, shows = Self.shows.contains(leave), next = shows ? remind.next.map { "The next one can come on \($0.day.full) at \($0.iso.suffix(5)). " } ?? "" : ""
+        let off = folder.told.off, shows = Self.shows.contains(leave), next = shows ? remind?.next.map { "The next one can come on \($0.day.full) at \($0.iso.suffix(5)). " } ?? "" : ""
         // A booking and an appointment have the two notices of Ahead, which do not count as the one of the day.
-        let two = remind.coming.isEmpty ? "" : "What is booked has two of its own: the evening before, and when it is time to go. "
-        let rest = remind.booked ? "At most one a day for the rest, and one more when a booking changes on its last day." : two.isEmpty ? "At most one a day, and none at night." : "At most one a day for the rest."
+        let two = remind?.coming.isEmpty != false ? "" : "What is booked has two of its own: the evening before, and when it is time to go. "
+        let rest = remind?.booked == true ? "At most one a day for the rest, and one more when a booking changes on its last day." : two.isEmpty ? "At most one a day, and none at night." : "At most one a day for the rest."
         VStack(alignment: .leading, spacing: 4) {
             Toggle(isOn: Binding { !off } set: { app.folders.work.turn(folder, reminders: $0) }) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Reminders").voice(.strong).fixedSize(horizontal: false, vertical: true)
-                    Text(off ? "Caboose says nothing about this folder by itself." : next + two + rest + (two.isEmpty && !remind.booked ? "" : " None rings at night, except when it is time to go to something that you were not told of.")).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
+                    Text(off ? "Caboose says nothing about this folder by itself." : !says.isEmpty ? says : next + two + rest + (two.isEmpty && remind?.booked != true ? "" : " None rings at night, except when it is time to go to something that you were not told of.")).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
                 }
             }
             .tint(Ink.green).frame(minHeight: 48)

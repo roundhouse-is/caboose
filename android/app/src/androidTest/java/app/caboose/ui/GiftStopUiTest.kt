@@ -86,7 +86,7 @@ class GiftStopUiTest {
         launch("gift_turn")
         openMenu()
         rule.onNodeWithText("No gifts for Mia", useUnmergedTree = true).performClick()
-        waitText("No more reminders for Mia")
+        waitText("No more gift reminders for Mia")
         rule.waitUntil(5_000) { rule.onAllNodesWithText("A gift: Mia's birthday", substring = true, useUnmergedTree = true).fetchSemanticsNodes().isEmpty() }
         val stops = runBlocking { GiftDesk.dao(ctx).allGiftsOnce().filter { it.state == ShopGift.STOP } }
         assertEquals(listOf("1:mia" to "Mia"), stops.map { it.eventKey to it.person })

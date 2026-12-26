@@ -47,9 +47,16 @@ object Ahead {
     /** Two that come this close are one notice. */
     private val CLOSE = Duration.ofMinutes(30)
     const val UNLOCK = "Unlock to see where"
+    const val UNLOCK_BIRTHDAY = "Unlock to see whose"
     const val UNLOCK_HEALTH = "Unlock to see more"
     private const val ASK = "Your rental car, return or pick-up?"
     private const val WHICH = "Open to say which."
+
+    /** The birthdays of Your people in the folder [folder], which the evening before names as it names what is booked. They have no hour. */
+    fun birthdays(l: List<People.Birthday>, folder: Long, zone: ZoneId): List<One> = l.map { b ->
+        One(MomentCard.Card(day = b.day, title = b.title, place = b.from, entryId = b.entry, folderId = folder, legType = People.BIRTHDAY, role = "${b.entry}", sources = listOf(b.entry),
+            at = b.day.atTime(LocalTime.NOON).atZone(zone).toInstant(), past = b.day.plusDays(1).atStartOfDay(zone).toInstant()))
+    }
 
     /** The moments of a folder. A doubtful booking speaks up on its page only, but for a return that another mail is sure of. [cards]: the days that the card of a letter takes care of, and [ended] those that are done on it. */
     fun of(s: FolderState, zone: ZoneId, cards: Set<String> = emptySet(), ended: Set<String> = emptySet(), hidden: Boolean = false, terms: AgreementTerms.Result = AgreementTerms.of(s.given, s.mails, zone)): List<One> {
@@ -108,7 +115,7 @@ object Ahead {
         val text = (if (first.hidden) emptyList() else listOf(where(c), if (c.gateCloses.isEmpty()) "" else "Gate closes ${c.gateCloses}.", if (c.bring.isEmpty()) "" else "Bring: ${c.bring.joinToString("; ").trimEnd('.')}.", clocks(c, zone))) + then
         val on = (if (today) "Today" else "Tomorrow") + (if (c.timed) " ${by(c)}${there(c, zone)}" else "") + ": "
         val short = if (first.doctor) "${if (today) "Today" else "Tomorrow"}: appointment" else on + thing(c)
-        return Say(l, if (first.hidden) short else on + small(c), text.filter { it.isNotEmpty() }.joinToString("\n").ifEmpty { if (first.hidden) "Open it to read more." else "" }, short, if (first.doctor) UNLOCK_HEALTH else UNLOCK,
+        return Say(l, if (first.hidden) short else on + small(c), text.filter { it.isNotEmpty() }.joinToString("\n").ifEmpty { if (first.hidden) "Open it to read more." else "" }, short, if (first.doctor) UNLOCK_HEALTH else if (c.legType == People.BIRTHDAY) UNLOCK_BIRTHDAY else UNLOCK,
             // The locked words of a visit leave the hour out as well.
             if (first.hidden || small(c) == thing(c)) "" else (if (first.doctor && c.timed) "${there(c, zone)}, " else "") + c.title + ".", until)
     }
@@ -165,7 +172,7 @@ object Ahead {
     private fun own(c: MomentCard.Card) = c.legType == Leg.CAR || c.legType == Leg.STAY
     private fun small(c: MomentCard.Card) = if (own(c)) c.title.replaceFirstChar(Char::lowercase) else c.title
     /** What it is without a name or a place. */
-    private fun thing(c: MomentCard.Card) = if (own(c)) small(c) else when (c.legType) { Leg.TABLE -> "a table"; Leg.EVENT -> "an event"; in Leg.ways -> "a ${c.legType}"; Closing.APPOINTMENT -> "an appointment"; else -> "a booking" }
+    private fun thing(c: MomentCard.Card) = if (own(c)) small(c) else when (c.legType) { Leg.TABLE -> "a table"; Leg.EVENT -> "an event"; in Leg.ways -> "a ${c.legType}"; Closing.APPOINTMENT -> "an appointment"; People.BIRTHDAY -> "a birthday"; else -> "a booking" }
     private fun title(o: One) = if (o.hidden) "Appointment, ${hour(o.card)}" else if (o.card.asks) "Your rental car, ${hour(o.card)}, return or pick-up?" else "${o.card.title}, ${by(o.card)}${hour(o.card)}"
     private fun short(o: One, zone: ZoneId): String {
         val c = o.card

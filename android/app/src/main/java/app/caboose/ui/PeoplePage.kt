@@ -54,6 +54,9 @@ internal fun rememberPeopleNav(id: Long): PeopleNav {
     return remember(id) { PeopleNav(path, open, words) }
 }
 
+/** The entry whose page a row of Your turn ("person:12") or a notice ("e12") opens. */
+internal fun personAt(at: String): Long? = (if (at.startsWith("person:")) at.removePrefix("person:") else if (at.startsWith("e")) at.drop(1) else "").toLongOrNull()
+
 /** Your people as its page draws it. */
 internal class PeopleView(val f: Folder, val book: People.Book, val nav: PeopleNav, private val ctx: Context, private val scope: CoroutineScope, private val snack: SnackbarHostState) {
     val closed get() = f.state != Folder.KEPT
@@ -67,11 +70,22 @@ internal class PeopleView(val f: Folder, val book: People.Book, val nav: PeopleN
         then(was)
         if (snack.offerUndo(ctx, said)) withContext(Dispatchers.IO) { PeopleWork(FolderDesk.work(ctx)).undo(f.id, was) }
     } }
+    fun say(words: String) { scope.launch { snack.showSnackbar(words) } }
+    /** Opens the contacts of the phone, set by the page. */
+    var contacts: () -> Unit = {}
+    /** Puts in whom the person picked from the contacts or the calendar. One alone opens their page. */
+    fun take(l: List<PeopleTake.Found>) {
+        val new = PeopleTake.fresh(l, book)
+        if (new.isEmpty()) { l.firstOrNull()?.let { x -> say("${x.name} is here already."); book.has(x.name, x.birth)?.let { p -> nav.home(); if (p.away || book.person(p.id) != null) nav.go("person:${p.id}") } }; return }
+        keep(PeopleTake.said(new), { was -> if (new.size == 1) nav.added = book.has(new[0].name, new[0].birth)?.let { book.of(it.id)?.id } ?: was.added.firstOrNull() ?: 0 }) { it.saveAll(f.id, PeopleTake.entries(new, book)) }
+    }
+    /** Remembers which birthdays of the calendar were left out. */
+    fun leaveOut(keys: Set<String>) { if (keys.isNotEmpty()) FolderDesk.word(ctx, f.id) { w -> FolderCare(w).tell(f.id) { it.copy(leftOut = (it.leftOut + keys).distinct()) } } }
     fun takeOut(p: People.Person) = keep("Taken out: ${p.name}") { it.save(f.id, drop = p.all.map { e -> e.id }.toSet()) }
 
     /** What Add at the top offers here. With nobody on the list it goes to the form of a person at once. */
     fun ways(): Map<FolderAdd, () -> Unit> { val p = nav.person
-        return if (p == 0L) mapOf(FolderAdd.PERSON to { nav.sheet = "new:0" }, FolderAdd.DATE to { nav.sheet = "who:date" }, FolderAdd.NOTE to { nav.sheet = "who:note" })
+        return if (p == 0L) mapOf(FolderAdd.PERSON to { nav.sheet = "new:0" }, FolderAdd.CONTACTS to { contacts() }, FolderAdd.BIRTHDAYS to { nav.sheet = "calendar" }, FolderAdd.DATE to { nav.sheet = "who:date" }, FolderAdd.NOTE to { nav.sheet = "who:note" })
         else mapOf(FolderAdd.NEXT to { nav.sheet = "next:$p" }, FolderAdd.OWE to { nav.sheet = "owe:$p" }, FolderAdd.CLOSE to { nav.sheet = "new:$p" }, FolderAdd.DATE to { nav.sheet = "date:$p" }, FolderAdd.LIKE to { nav.sheet = "like:$p" })
     }
     /** Whether something can be added here: on the list and on the page of a person who is not put away. */
@@ -91,6 +105,7 @@ internal fun PeopleBody(parts: List<RecipeParts.Part>, v: PeopleView) {
     // The page of somebody who was taken out has nothing left to show. An Undo brings them back on the list.
     LaunchedEffect(nav.person, p == null) { if (nav.person != 0L && book.person(nav.person) == null) nav.home() }
     LaunchedEffect(nav.added, book) { if (book.person(nav.added) != null) { nav.home(); nav.go("person:${nav.added}"); nav.added = 0 } }
+    v.contacts = contactTaker(v)
     PeopleSheets(v)
     when {
         nav.at == "away" -> { LaunchedEffect(book.away.isEmpty()) { if (book.away.isEmpty()) nav.back() }
@@ -116,6 +131,7 @@ private fun FirstVisit(v: PeopleView) = Column(verticalArrangement = Arrangement
     Text("Nobody here yet", style = headText(), color = C.text)
     Text("Keep what you want to remember about the people in your life: names of their children, birthdays, what to ask next time.", style = T.body, color = C.text)
     if (!v.closed) PrimaryButton("Add a person", Modifier.fillMaxWidth()) { v.nav.sheet = "new:0" }
+    if (!v.closed) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { for ((row, to) in listOf(FolderAdd.CONTACTS to { v.contacts() }, FolderAdd.BIRTHDAYS to { v.nav.sheet = "calendar" })) SheetRow(row.label, row.note, onClick = to) }
     Text("What you write in Your people is kept on your phone. When you ask from that folder, name it in a chat, or the assistant looks into it, your server gets what is written there. People you put away are left out. Only a backup that you lock with a passphrase contains Your people.", style = T.small, color = C.text2)
 }
 
@@ -133,8 +149,10 @@ private fun finds(v: PeopleView): Boolean {
 @Composable
 private fun Everybody(part: RecipeParts.Everybody, v: PeopleView) {
     val nav = v.nav
+    if (!v.closed) CalendarOffer(v)
     if (part.rows.isNotEmpty()) Titled("A to Z", "${part.rows.size}") { Panel { PeopleRows(part.rows, nav) } }
     if (part.away > 0) Panel { GoRow("Put away", "${part.away}") { nav.go("away") } }
+    if (!v.closed && v.book.birthdays.isNotEmpty()) { AskForNotices("May Caboose show you a notice on the evening before a birthday?"); ReminderSwitch(v.f, null, "The evening before a birthday, with whose it is.") }
 }
 
 @Composable
@@ -160,6 +178,7 @@ private fun PersonPage(page: People.Page, v: PeopleView) {
             SheetRow(FolderAdd.LIKE.label, FolderAdd.LIKE.note) { nav.sheet = "like:${p.id}" }
         }
     }
+    if (!v.closed && !p.away && (p.birthday != null || p.likes.isNotEmpty())) Panel { GoRow("Gift ideas", if (p.likes.isEmpty()) "In a new chat" else "In a new chat, with what you wrote that they like") { app.caboose.shop.GiftDesk.startIdea.value = app.caboose.shop.GiftDays.target(p, v.book) } }
 }
 
 /** Something to tick off. The box ticks it, the words open it. */
@@ -185,6 +204,7 @@ private fun PeopleSheets(v: PeopleView) {
     fun entry(id: Long) = book.of(id)?.all?.firstOrNull { it.id == id }
     fun holder(id: Long): People.Person? = book.of(id)?.let { p -> if (p.id == id) p else p.close.firstOrNull { it.id == id } }
     when (what) {
+        "calendar" -> CalendarSheet(v, ::close)
         "who" -> PickSheet(if (nav.sheet == "who:date") "Whose date is it?" else "Who is it about?", ::close, caps = false) {
             if (book.people.isEmpty()) Text("Nobody is on the list yet. Add a person first.", style = T.body, color = C.text)
             book.people.forEach { p -> SheetRow(p.name, p.role) { nav.sheet = (if (nav.sheet == "who:date") "date:" else "note:") + p.id } }

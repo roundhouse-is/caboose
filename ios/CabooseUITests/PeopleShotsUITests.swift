@@ -49,4 +49,58 @@ final class PeopleShotsUITests: BillsWalk {
     func testFirstLargest() { first("large") }
     func testListNormal() { list("normal") }
     func testListLargest() { list("large") }
+    func testDatesNormal() { dates("normal") }
+    func testDatesLargest() { dates("large") }
+    func testChatNormal() { chat("normal") }
+    func testChatLargest() { chat("large") }
+
+    /// People from the picker of iOS, with their birthdays, and no permission is asked. The simulator has these two by itself.
+    func testContactsNormal() {
+        tag = "normal"; start("empty", "Nobody here yet"); with("From your contacts").tap()
+        for name in ["Kate Bell", "Anna Haro"] { let c = any(name); XCTAssert(c.waitForExistence(timeout: slowPatience), "\(name) is not in the picker"); c.tap() }
+        shot("27-contacts", page: false); app.buttons["Done"].firstMatch.tap(); seen("Added "); seen("and 1 more"); seen("Kate Bell"); shot("28-from-contacts"); with("Kate Bell").tap(); seen("20 Jan, turns "); shot("29-with-birthday"); XCTAssertFalse(question("Allow").exists)
+    }
+
+    /// Birthdays of the calendar are offered and come in by a tap only, and a birthday is in Your turn once.
+    private func dates(_ size: String) {
+        tag = size; start("empty", "Nobody here yet"); bring(with("From your contacts")); shot("22-first-rows")
+        start("dates", "Coming up"); bring(with("No thanks")); seen("3 birthdays in your calendar"); shot("23-offer"); press("Choose")
+        seen("Kofi"); shot("24-calendar"); let kofi = app.switches.matching(NSPredicate(format: "label CONTAINS %@", "Kofi")).firstMatch; bring(kofi); kofi.tap(); press("Add 2"); seen("Added Bruno Keller and 1 more"); gone("No thanks")
+        XCTAssert(!any("Kofi").exists); bring(app.switches.firstMatch); seen("The evening before a birthday"); shot("25-reminders")
+        for _ in 0..<12 where !with("Turns 39").isHittable { app.swipeDown() }
+        tap("Turns 39", then: "Born "); bring(with("Gift ideas")); shot("26-gifts"); with("Gift ideas").tap(); seen("Gift ideas for Sam Okafor's birthday")
+    }
+
+    private static let models = #"{"object":"list","data":[{"id":"small-9b","owned_by":"roundhouse","modality":"text","context_length":32768,"supported_parameters":["tools"],"roundhouse":{"kind":"model"}},{"id":"decision-1","owned_by":"roundhouse-alias","modality":"decision","context_length":8192,"roundhouse":{"kind":"alias","caps":{"decision":true}}}]}"#
+    private nonisolated static func note(_ person: String, _ kind: String, _ words: String, name: String = "", secret: Bool = false, asked: Bool = false) -> String {
+        #"{"notes":[{"person":"\#(person)","whose":"","who":"known","kind":"\#(kind)","words":"\#(words)","name":"\#(name)","day":""}],"private":\#(secret),"joke":false,"asked":\#(asked)}"#
+    }
+    private nonisolated static func reply(_ r: StandIn.Request) -> StandIn.Reply {
+        guard r.body.contains("Answer with JSON only: {") else { return .words("All right.") }
+        let read = ["Ada likes tulips": note("Ada", "like", "Tulips"), "Sam's son is called Tobi": note("Sam", "close", "son", name: "Tobi"),
+                    "Remind me to ask Lea about the interview": note("Lea", "next", "Ask about the interview", asked: true), "Anna likes liquorice": note("Anna", "like", "Liquorice"),
+                    "My friend Nora likes black tea": note("Nora", "like", "Black tea"), "Note that Lea is allergic to nuts": note("Lea", "like", "Allergic to nuts", secret: true, asked: true)]
+        return .words(read.first { r.body.contains($0.key) }?.value ?? #"{"notes":[]}"#)
+    }
+    /// What a chat tells about somebody goes to their page: the card with Undo and Open, and each question it asks first.
+    private func chat(_ size: String) {
+        tag = size; server.models(Self.models)
+        server.on("/v1/systemone") { _ in .json(200, #"{"answers":{"other":{"noul":0.1},"worth":{"noul":0.9},"private":{"noul":0.1}}}"#) }
+        server.on("/v1/chat/completions") { Self.reply($0) }
+        open("", "What are we working on?", served: true, ["CABOOSE_SEED_PEOPLE": "chat"])
+        say("Ada likes tulips"); seen("Noted about Ada Berg"); seen("All right."); shot("chat-1-noted")
+        press("Undo, take this back from Ada Berg"); seen("Taken out again"); shot("chat-2-undone")
+        again("Sam's son is called Tobi"); seen("Noted about Sam Okafor"); XCTAssert(server.chats.contains { $0.body.contains("took back what was noted about Ada Berg") || $0.body.contains("taken back what was noted about Ada Berg") })
+        again("Remind me to ask Lea about the interview"); seen("Noted about Lea Brandt"); shot("chat-3-next")
+        again("Anna likes liquorice"); seen("Which Anna?"); shot("chat-4-which"); press("Note it for Anna Vogt"); seen("Noted about Anna Vogt")
+        again("My friend Nora likes black tea"); seen("Nora is not in Your people"); shot("chat-5-new"); press("Add Nora"); seen("Noted about Nora")
+        again("Note that Lea is allergic to nuts"); seen("Note this about Lea Brandt?"); shot("chat-6-private"); press("Keep it"); XCTAssert(app.buttons["Keep it"].waitForNonExistence(timeout: patience))
+        let open = app.buttons.matching(NSPredicate(format: "label == %@", "Open the page of Lea Brandt")); let last = open.element(boundBy: open.count - 1); bring(last); last.tap(); seen("Likes"); seen("Allergic to nuts"); shot("chat-7-page")
+    }
+    /// The next message of the chat, when the answer before is whole.
+    private func again(_ text: String) {
+        XCTAssert(app.buttons["Stop"].waitForNonExistence(timeout: patience))
+        let f = app.descendants(matching: .any).matching(NSPredicate(format: "elementType == %d OR elementType == %d", XCUIElement.ElementType.textField.rawValue, XCUIElement.ElementType.textView.rawValue)).firstMatch
+        focus(f); send(text)
+    }
 }

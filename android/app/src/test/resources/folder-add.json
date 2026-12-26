@@ -18,6 +18,8 @@
     "expense": ["Expense", "Type it or photograph the receipt"],
     "note": ["Note", "In your own words"],
     "date": ["Date", "Once, or every year"],
+    "contacts": ["From your contacts", "Caboose sees only whom you pick"],
+    "birthdays": ["Birthdays from your calendar", "You choose which come in"],
     "next": ["For next time", "Something to ask or to tell"],
     "owe": ["Open between you", "A promise, or something lent"],
     "close": ["Someone close", "Partner, child, parent, pet"],
@@ -59,7 +61,7 @@
       "was": {"Add receipt or watch, A receipt or invoice": "receipt", "Add a watch": "watch", "Add an idea": "idea"},
       "rows": ["receipt", "watch", "idea"]
     },
-    {"name": "your people", "kind": "people", "mail": true, "was": {}, "rows": ["person", "date", "note"]},
+    {"name": "your people", "kind": "people", "mail": true, "was": {}, "rows": ["person", "contacts", "birthdays", "|", "date", "note"]},
     {"name": "the page of a person", "kind": "people", "page": "person", "mail": true, "was": {}, "rows": ["next", "owe", "close", "date", "like"]},
     {"name": "your people when closed", "kind": "people", "state": "closed", "was": {}, "rows": []},
     {

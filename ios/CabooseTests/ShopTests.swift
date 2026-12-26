@@ -1638,12 +1638,19 @@ import Testing
                     day: o["day"]?.text ?? "", person: o["person"]?.text ?? "", state: o["state"]?.text ?? "")
             }
             let got = GiftDays.rows(events: events, picked: Set(c["pickedCalendars"]?.items?.compactMap(\.text) ?? []),
-                states: states, today: c["today"]?.text ?? "")
+                states: states, today: c["today"]?.text ?? "", people: (c["people"]?.items ?? []).map { GiftDays.Known(key: $0["key"]?.text ?? "", name: $0["name"]?.text ?? "", day: $0["day"]?.text ?? "") })
             let want = (c["expect"]?.items ?? []).map { o in
                 GiftDays.Row(eventKey: o["eventKey"]?.text ?? "", occasion: o["occasion"]?.text ?? "", title: o["title"]?.text ?? "",
                     label: o["label"]?.text ?? "", day: o["day"]?.text ?? "", dueDay: o["dueDay"]?.text ?? "", person: o["person"]?.text ?? "")
             }
             #expect(got == want, Comment(rawValue: name))
+        }
+    }
+
+    @Test func giftIdeasKnowWhatThePersonLikes() throws {
+        for c in try #require(try vectors("shopping")["giftLikes"]?["cases"]?.items) {
+            let whom = GiftIdeas.whom(GiftTarget(occasion: GiftWord.birthday, title: c["title"]?.text ?? "", person: c["person"]?.text ?? ""))
+            #expect(whom == c["whom"]?.text); #expect(GiftIdeas.about(whom, (c["likes"]?.items ?? []).compactMap(\.text)) == c["expect"]?.text)
         }
     }
 

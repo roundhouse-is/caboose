@@ -135,6 +135,9 @@ object People {
     /** [sure] is the one that is meant, on whose page [close] stands when it is somebody close to them. [maybe] are several, and [away] says that one who is put away may be meant. */
     class Named(val sure: Person? = null, val close: Person? = null, val maybe: List<Person> = emptyList(), val away: Boolean = false) { val none get() = sure == null && maybe.isEmpty() && !away }
 
+    /** A birthday with its [day]: [name] is whose, [title] says it, and [from] says to whom they are close. [entry] is the line of the birthday, [who] the entry of the person. */
+    class Birthday(val entry: Long, val who: FolderEntry, val name: String, val day: LocalDate, val title: String, val from: String)
+
     class Book(entries: List<FolderEntry>, private val today: LocalDate, private val zone: ZoneId = ZoneId.systemDefault()) {
         private val held = entries.filter { !it.gone }.sortedBy { it.id }
         private val about = held.groupBy { it.about }
@@ -146,6 +149,17 @@ object People {
         val people = everybody.filter { !it.away }
         val away = everybody.filter { it.away }
         private val moments = people.mapNotNull { p -> soon(p, true).minWithOrNull(compareBy<Moment> { it.day })?.let { p to it } }.sortedWith(compareBy({ it.second.day }, { flat(it.first.name) }, { it.first.id }))
+
+        /**
+         * The one who has the whole [name], also close to somebody or put away. A first name alone is somebody of the list with the birthday
+         * [birth], or the only one of that name who has none yet.
+         */
+        fun has(name: String, birth: String = ""): Person? {
+            val all = everybody.flatMap { listOf(it) + it.close }.filter { it.named }; val said = named(name)
+            all.firstOrNull { named(it.name) == said }?.let { return it }
+            val l = if (said.size == 1) all.filter { named(it.name).firstOrNull() == said[0] } else emptyList()
+            return l.firstOrNull { birth.isNotEmpty() && it.birthday?.value?.takeLast(5) == birth.takeLast(5) } ?: l.singleOrNull()?.takeIf { it.birthday == null }
+        }
 
         fun person(id: Long): Person? = everybody.firstOrNull { it.id == id }
         /** The person whose page the entry [id] is on. */
@@ -162,6 +176,13 @@ object People {
         val all: List<Row> = people.map(::row)
         /** What stands in one line about the folder. */
         val stand: String = coming.firstOrNull()?.let { "${it.title}: ${it.line}" } ?: when (people.size) { 0 -> "Nobody here yet"; 1 -> "1 person"; else -> "${people.size} people" }
+
+        /** The next birthday of everybody on the list and of those close to them, by day. The day of the birth is none. */
+        val birthdays: List<Birthday> = people.flatMap { p -> (listOf(p) + p.close).mapNotNull { x ->
+            val b = x.birthday ?: return@mapNotNull null; val d = next(b.value, today) ?: return@mapNotNull null; val t = turning(b, d); if (t == BORN) return@mapNotNull null
+            val name = if (x.named || x.id == p.id) x.name else "${short(p)}'s ${x.name.replaceFirstChar { it.lowercase() }}"
+            Birthday(b.id, x.entry, name, d, if (t == "Birthday") "$name's birthday" else "$name ${t.replaceFirstChar { it.lowercase() }}", if (x.id == p.id) "" else "Close to ${p.name}")
+        } }.sortedWith(compareBy({ it.day }, { flat(it.name) }, { it.entry }))
 
         private fun row(p: Person): Row {
             val names = p.close.filter { it.named }.ifEmpty { if (p.role.isEmpty()) p.close else emptyList() }

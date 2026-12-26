@@ -453,9 +453,12 @@ The second built-in recipe, kind `people`: a `section` of what comes up and a `s
 | Topic | How |
 |---|---|
 | Who an entry is about | `about` on `FolderEntry`, the id of the person's entry, 0 or nil for none. Restoring a backup on iPhone gives entries new ids, so `FolderCopy` changes `about` with them |
-| Kinds | `person`, `date`, `like`, `next`, `owe`. A person with `about` is close to that person. No reading of a mail or paper may give the last four, and nothing reads into this folder |
+| Kinds | `person`, `date`, `like`, `next`, `owe`. A person with `about` is close to that person. No reading of a mail or paper may give the last four. Only `PeopleNote` reads into this folder, from the message that the person typed |
 | Rules | `People` counts ages, finds the next birthday, orders the list and the page, searches, and says what a chat reads and in which order (`told`, `asked`). The cases are in `people.json`, read by `PeopleTest` and `PeopleTests` |
 | Writing | `savePeople` changes, adds and takes out in one step and gives back what `undoPeople` needs. Undo of an added person also drops what was added about them since |
+| From a chat | `PeopleNote` reads one message, checks each note against its words and the names of the folder, and says what is certain, what is asked and what is dropped. The chat keeps the card as a slip of its folder card (`PeopleCard`), a backup leaves it out. What the card says goes to the tail of that message. The cases are in `people-notes.json`, read by `PeopleNoteTest` and `PeopleNoteTests` |
+| Brought in | `PeopleTake` finds whose birthday a yearly event is, drops who is there already and says what to write. `leftOut` in `FolderTold` keeps which were turned down. The cases are under `take` in `people.json` |
+| Birthdays | `People.Book.birthdays` is the one list for Your turn, the notice (`Ahead.birthdays`) and the gift rows. `GiftDays.rows` joins it with the calendars by name and day, so a birthday is one row |
 | Left out | Mail, papers, summary, tidy, move, join, filing and PDF. The writers themselves refuse this folder with the words of `People.ONLY`, so a new picker cannot get anything in |
 
 ### Your bills

@@ -10,9 +10,13 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.test.platform.app.InstrumentationRegistry
+import app.caboose.data.Prefs
 import app.caboose.folders.*
+import app.caboose.shop.GiftDays
+import app.caboose.shop.GiftDesk
+import app.caboose.shop.ShopBuild
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -32,7 +36,7 @@ class PeopleUiTest {
     private val dao = FolderDesk.dao(ctx); private val today = LocalDate.now()
     private var at by mutableLongStateOf(0L); private var theme by mutableStateOf("light"); private var turn by mutableIntStateOf(0); private var tag = ""
 
-    @Before fun clean(): Unit = runBlocking { Locale.setDefault(Locale.US); dao.clear() }
+    @Before fun clean(): Unit = runBlocking { Locale.setDefault(Locale.US); for (p in listOf("POST_NOTIFICATIONS", "READ_CALENDAR")) ParcelFileDescriptor.AutoCloseInputStream(inst.uiAutomation.executeShellCommand("pm grant ${ctx.packageName} android.permission.$p")).use { it.readBytes() }; dao.clear() }
     @After fun tidy(): Unit = runBlocking { scale(1f); dao.clear() }
 
     private fun scale(v: Float) {
@@ -96,6 +100,32 @@ class PeopleUiTest {
     }
 
     @Test fun byHand() = way(1f)
+    @Test fun datesByHand() = dates(1f)
+    @Test fun datesNormal() { tag = "normal"; dates(1f) }
+    @Test fun datesLargest() { tag = "largest"; dates(2f) }
+
+    /** Birthdays of the calendar are offered and come in by a tap only. A birthday is in Your turn once, and the evening before names it. */
+    private fun dates(size: Float) { try {
+        fun event(id: String, title: String, day: LocalDate) = GiftDays.Event("1", id, title, "${day.withYear(2024)}")
+        ShopBuild.giftSeed(emptyList(), listOf(event("a", "Bruno Keller's birthday", today.plusDays(1)), event("b", "Geburtstag von Noor Haddad", today.plusDays(9)), event("c", "Sam's birthday", today.plusDays(3)), event("d", "Wedding anniversary", today.plusDays(2)), event("e", "Kofi's birthday", today.plusDays(50))))
+        show(size); waits("Nobody here yet"); waits("From your contacts"); seed(); waits("3 birthdays in your calendar"); assertEquals(null, entries().firstOrNull { it.value == "Noor Haddad" }); shot("23-offer")
+        press("Choose"); waits("Bruno Keller"); waits("Kofi"); shot("24-calendar"); page.onNode(isToggleable() and hasText("Kofi")).performScrollTo().performClick(); tap("Add 2"); waits("Added Bruno Keller and 1 more"); gone("birthdays in your calendar")
+        assertEquals(1, entries().count { it.value == "Bruno Keller" }); assertEquals("--" + "${today.plusDays(9)}".takeLast(5), entries().single { e -> e.about == entries().single { it.value == "Noor Haddad" }.id }.value); assertTrue(entries().none { it.value == "Kofi" })
+        gone("Kofi"); page.waitUntil("the line with Undo is gone", 30_000) { !there("Added Bruno Keller") }; down("Reminders"); shot("25-reminders")
+        // One row for Bruno, whose birthday is tomorrow: the birthday, and no gift.
+        fun rows() = runBlocking { app.caboose.actions.ActionsStore.snapshot(ctx) }.rows.filter { "birthday" in it.title || "turns" in it.title }
+        Prefs.get(ctx).update { it.copy(shopGifts = true, giftCalendars = setOf(1)) }
+        val l = rows(); assertEquals(l.map { it.title }.toString(), 1, l.count { "Bruno" in it.title }); assertEquals("Bruno Keller's birthday", l.first { "Bruno" in it.title }.title); assertEquals(1, l.count { "Sam" in it.title }); assertTrue(l.any { it.title.startsWith("A gift: Sam Okafor's birthday") })
+        val back = runBlocking { app.caboose.actions.ActionsStore.done(ctx, l.first { "Bruno" in it.title }) }!!; assertTrue(rows().none { "Bruno" in it.title }); runBlocking { back() }; assertEquals(1, rows().count { "Bruno" in it.title })
+        // The evening before.
+        fun notices() = ctx.getSystemService(android.app.NotificationManager::class.java).activeNotifications.filter { it.tag == AheadWatch.TAG }
+        val evening = today.atTime(18, 5).atZone(java.time.ZoneId.systemDefault()); runBlocking { AheadWatch.run(ctx, now = evening) }
+        page.waitUntil("the notice", 5_000) { notices().isNotEmpty() }; val n = notices().single().notification
+        assertEquals("Tomorrow: Bruno Keller's birthday", n.extras.getString("android.title")); assertEquals("Tomorrow: a birthday", n.publicVersion.extras.getString("android.title"))
+        runBlocking { FolderCare(FolderDesk.work(ctx)).tell(at) { it.copy(off = true) }; AheadWatch.run(ctx, now = evening) }; page.waitUntil("no notice", 5_000) { notices().isEmpty() }
+        down("Sam Okafor"); tap("Sam Okafor"); waits("For next time"); down("Gift ideas"); shot("26-gifts"); under("Gift ideas")
+        val target = GiftDesk.startIdea.value!!; assertEquals("Sam Okafor's birthday", target.title); assertTrue("What Sam Okafor likes, or does not, as the user wrote it in Your people: Dark chocolate, no nuts" in runBlocking { GiftDesk.tailFor(ctx, target) })
+    } finally { GiftDesk.startIdea.value = null; Prefs.get(ctx).update { it.copy(shopGifts = false, giftCalendars = emptySet()) }; ShopBuild.giftSeed(emptyList(), emptyList()) } }
     @Test fun picturesNormal() { tag = "normal"; way(1f) }
     @Test fun picturesLargest() { tag = "largest"; way(2f) }
 

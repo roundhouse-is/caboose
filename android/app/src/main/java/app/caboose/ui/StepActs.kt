@@ -230,6 +230,7 @@ class StepDesk(private val ctx: Context, private val scope: CoroutineScope, priv
                 go.goOn(t.automationId, t.chatId)
             }
             is ActionTarget.FolderStep -> go.folder(t.folderId, if (t.people) "person:${t.entryId}" else FolderSpot.NEXT)
+            is ActionTarget.Birthday -> go.folder(t.folderId, "person:${t.entryId}")
             is ActionTarget.FolderReply -> go.folder(t.folderId, FolderSpot.entry(t.entryId))
             is ActionTarget.Medicine -> go.folder(t.folderId, FolderSpot.NEXT)
             is ActionTarget.FolderDecide -> go.folder(t.folderId, FolderSpot.entry(t.entryId))

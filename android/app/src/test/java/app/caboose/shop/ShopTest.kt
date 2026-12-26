@@ -740,11 +740,19 @@ class ShopTest {
             val states = c.arr("states").map { it.jsonObject }.map { o ->
                 GiftDays.State(o.s("eventKey"), o.s("occasion"), o.s("title"), o.s("day"), o.s("person"), o.s("state"))
             }
-            val got = GiftDays.rows(events, c.strs("pickedCalendars").toSet(), states, c.s("today"))
+            val people = c["people"]?.jsonArray.orEmpty().map { it.jsonObject }.map { GiftDays.Known(it.s("key"), it.s("name"), it.s("day")) }
+            val got = GiftDays.rows(events, c.strs("pickedCalendars").toSet(), states, c.s("today"), people)
             val want = c.arr("expect").map { it.jsonObject }.map { o ->
                 GiftDays.Row(o.s("eventKey"), o.s("occasion"), o.s("title"), o.s("label"), o.s("day"), o.s("dueDay"), o.s("person"))
             }
             assertEquals(name, want, got)
+        }
+    }
+
+    @Test fun giftIdeasKnowWhatThePersonLikes() {
+        for (c in doc.cases("giftLikes")) {
+            val whom = GiftIdeas.whom(GiftTarget(ShopGift.BIRTHDAY, c.s("title"), person = c.s("person")))
+            assertEquals(c.s("whom"), whom); assertEquals(c.s("expect"), GiftIdeas.about(whom, c.strs("likes")))
         }
     }
 

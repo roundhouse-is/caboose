@@ -218,7 +218,7 @@ The papers and the mail of a bill are on its own page. Those of a medical bill o
 
 ## Your people
 
-**Your people** keeps what you want to remember about the people in your life. Start it under **New folder**. It reads no mail: all of it is what you write. A name is enough for a start.
+**Your people** keeps what you want to remember about the people in your life. Start it under **New folder**. It reads no mail. A name is enough for a start.
 
 | On the page | What you can do |
 |---|---|
@@ -228,14 +228,24 @@ The papers and the mail of a bill are on its own page. Those of a medical bill o
 | **Open between you** | A promise, or something lent. Works the same way |
 | **Close to** them | Partner, children, parents, pets |
 | **Dates**, **Likes** | A date once or every year, and what they like or do not |
+| **Gift ideas** | Opens a chat for a gift, with what you wrote that they like |
+| **Reminders** | One notice at 18:00 on the evening before a birthday, with whose it is. Off with this switch |
 
 For a birthday you can write "14 June 1990", "14 June", "May 2021" or only an age such as "5". From an age Caboose counts on, and says "5 or 6" when it cannot be sure.
+
+| To bring people in | How |
+|---|---|
+| **Add**, **From your contacts** | Pick somebody in the contacts of your phone. Caboose sees only whom you pick. On iPhone the birthday comes along, on Android only when Caboose may read your contacts already |
+| **Add**, **Birthdays from your calendar** | Choose from the birthdays that your calendars have. Nothing comes in by itself |
+| Say it in any chat | "Ada likes tulips", "Sam's son is called Tobi", "remind me to ask Lea about the interview". A card shows what was noted, with **Undo** and **Open** |
+
+In a chat Caboose asks with one tap when two people have the name, when somebody is not in the folder yet, or when it is not sure. Something private, such as an illness, is noted only when you ask for it. It needs a folder Your people to begin with.
 
 Tap a line to change it or to **take it out**. The three dots on a person's page have **Change**, **Put away** and **Take out**. Someone who is put away is off the list and out of your chats, and the page stays. Each of these has **Undo** for a few seconds.
 
 What you write in Your people is kept on your phone. When you ask from that folder, name it in a chat, or the assistant looks into it, your server gets what is written there. People you put away are left out. Only a backup that you lock with a passphrase contains Your people. An older version of Caboose does not know this folder, see [Restore](backup-and-restore.md#restore).
 
-When there is more than your server can take at once, the person whose page is open comes first, then those that your question names. In a chat nothing is written into Your people: use **Add**. It takes no mails and no papers.
+When there is more than your server can take at once, the person whose page is open comes first, then those that your question names. It takes no mails and no papers.
 
 ## Add to a folder
 
@@ -245,7 +255,7 @@ Tap **Add** in the bar at the top of a folder. It lists everything that can go i
 |---|---|---|
 | **Mail** | Every folder but Your people, when a mailbox is connected | [Pick mails](#pick-mails-by-hand) from your mailbox, with their files |
 | **Camera**, **Photos**, **File** | Every folder but Your shopping and Your people | A paper: pages from the camera, pictures you have, or a PDF, picture or pass |
-| **Person**, **Date**, **Note** | Your people | See [Your people](#your-people). It takes nothing else |
+| **Person**, **From your contacts**, **Birthdays from your calendar**, **Date**, **Note** | Your people | See [Your people](#your-people). It takes nothing else |
 | **Several files** | Your health | Many PDFs or pictures at once |
 | **Bank statement** | Your bills | Read once to mark bills paid, not kept |
 | **Medicine**, **Doctor**, **Person** | Your health | A medicine [from a picture or by hand](#add-a-medicine-in-your-health), a practice you go to, or somebody who is part of your care |
