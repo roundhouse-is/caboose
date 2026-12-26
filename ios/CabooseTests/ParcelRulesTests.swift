@@ -1,0 +1,93 @@
+import Foundation
+import Testing
+@testable import Caboose
+
+/// The shared cases of parcels.json, read exactly as the Android app reads them. All data is invented.
+struct ParcelRulesTests {
+    private let zone = TimeZone(identifier: "Europe/Berlin")!
+    private func each(_ k: String, _ body: (JSON, String) throws -> Void) throws {
+        let l = try #require(try vectors("parcels")[k]?.items)
+        #expect(!l.isEmpty)
+        for c in l { try body(c, "\(k): \(c["name"]?.text ?? "")") }
+    }
+    static func services() throws -> [ParcelService] {
+        (try vectors("parcels")["services"]?.items ?? []).map { s in
+            ParcelService(name: s["name"]?.text ?? "", aliases: (s["aliases"]?.items ?? []).compactMap(\.text), hosts: (s["hosts"]?.items ?? []).compactMap(\.text), days: s["days"]?.count ?? 0, unit: s["unit"]?.text ?? "days")
+        }
+    }
+    nonisolated private func s(_ o: JSON?, _ k: String, _ none: String = "") -> String { let t = o?[k]?.word ?? ""; return t.isEmpty ? none : t }
+    nonisolated private func b(_ o: JSON, _ k: String) -> Bool { o[k]?.flag ?? false }
+    private func moment(_ t: String) throws -> Moment { Moment(try #require(Day(String(t.prefix(10)))), try #require(ActionRules.parseMinute(String(t.suffix(5))))) }
+    private func ms(_ t: String) throws -> Int { Int(try moment(t).date(zone).timeIntervalSince1970 * 1000) }
+    private func week() throws -> [String] { (try vectors("parcels")["week"]?.items ?? []).compactMap(\.text) }
+
+    @Test func bothPhonesAskTheSame() throws { #expect(try vectors("parcels")["ask"]?.text == ParcelRead.ask) }
+
+    @Test func theLastDayFollowsTheTable() throws {
+        let services = try Self.services()
+        try each("days") { c, n in
+            let u = ParcelDays.of(try #require(Day(s(c, "mail"))), words: s(c, "words"), date: s(c, "date"), n: Int(s(c, "count")) ?? 0, service: services.first { $0.name == s(c, "service") })
+            #expect([u.day, u.basis] == [s(c, "day"), s(c, "basis")], "\(n)")
+        }
+    }
+    @Test func twoMailsAgreeOnOneDay() throws {
+        try each("join") { c, n in
+            func k(_ o: JSON?) -> ParcelUntil { ParcelUntil(day: s(o, "day"), basis: s(o, "basis"), at: Int(s(o, "at")) ?? 0) }
+            for r in [ParcelDays.join(k(c["a"]), k(c["b"])), ParcelDays.join(k(c["b"]), k(c["a"]))] { #expect([r.day, r.basis] == [s(c, "day"), s(c, "basis")], "\(n)") }
+        }
+    }
+    @Test func whatIsKeptOfAnAnswerStandsInTheMail() throws {
+        let services = try Self.services()
+        try each("read") { c, n in
+            let p = ParcelRead.accept(s(c, "text"), sender: s(c, "from"), at: try ms(s(c, "mail") + "T09:00"), try #require(c["answer"]), zone: zone, services: services)
+            guard let want = c["want"]?.fields else { #expect(p == nil, "\(n)"); return }
+            let got = ["state": p?.state, "kind": p?.kind, "carrier": p?.carrier, "number": p?.number, "shop": p?.shop, "place": p?.place, "street": p?.street, "town": p?.town, "day": p?.until.day, "basis": p?.until.basis, "code": p?.code, "bring": p?.bring, "for": p?.forName, "asks": p?.asks]
+            for f in want { if f.key == "hours" { #expect(p?.hours == f.value.items?.compactMap(\.text), "\(n)") } else { #expect(got[f.key] == f.value.word, "\(n) \(f.key)") } }
+        }
+    }
+    @Test func whoSentItDecidesHowMuchIsBelieved() throws {
+        try each("trust") { c, n in
+            #expect(ParcelTrust.of(failed: b(c, "failed"), proven: b(c, "proven"), known: b(c, "known"), ours: b(c, "ours"), relay: b(c, "relay"), relayProven: b(c, "relayProven"), fits: b(c, "fits"), poses: b(c, "poses"), silent: b(c, "silent"), asks: s(c, "asks")) == s(c, "want"), "\(n)")
+        }
+    }
+    @Test func eachMomentHasItsWordsAndItsNotices() throws {
+        try each("plan") { c, n in
+            var p = Parcel()
+            let mail = try ms(s(c, "mail", "2027-01-07T09:00"))
+            p.id = "p"; p.carrier = "Parcelway"; p.number = s(c, "number", "551200987705"); p.kind = s(c, "kind", "shop"); p.place = s(c, "place", "Kiosk Lindenblatt"); p.until = ParcelUntil(day: s(c, "day"), basis: s(c, "basis"), at: mail)
+            p.hours = s(c, "hours") == "week" ? try week() : []; p.trust = s(c, "trust", "checked"); p.state = s(c, "state", "waiting"); p.mails = [ParcelMail(at: mail)]
+            let now = try moment(s(c, "now")), region = s(c, "region"), phase = ParcelPlan.phase(p, now, region, zone)
+            #expect(phase == s(c, "phase"), "\(n)")
+            #expect((phase == ParcelPlan.last) == b(c, "count"), "\(n)")
+            #expect(ParcelPlan.title(p, phase) == s(c, "title"), "\(n)")
+            #expect(ParcelPlan.detail(p, now, region, zone) == s(c, "detail"), "\(n)")
+            let l = [ParcelPlan.gone, ParcelPlan.ask].contains(phase) ? [] : ParcelPlan.notices(p, region, zone).filter { $0.at.date(zone) >= now.date(zone) - 60 }.map { "\($0.kind) \($0.at.iso)" }
+            #expect(l == (c["notices"]?.items ?? []).compactMap(\.text), "\(n)")
+        }
+    }
+    @Test func aNoticeSaysWhereOnlyWhenThePhoneIsOpen() throws {
+        try each("words") { c, n in
+            let at = try ms("2027-01-07T09:00")
+            var p = Parcel()
+            p.carrier = "Parcelway"; p.number = "551200987705"; p.place = "Kiosk Lindenblatt"; p.until = s(c, "basis") == "none" ? ParcelUntil(at: at) : ParcelUntil(day: "2027-01-13", basis: "counted", at: at)
+            p.hours = s(c, "hours") == "none" ? [] : try week(); p.bring = "Bitte bringen Sie Ihren Personalausweis mit."; p.mails = [ParcelMail(at: at)]
+            let w = ParcelPlan.said(p, try moment(s(c, "now")), "", zone)
+            #expect([w.title, w.text, w.lockedTitle, w.lockedText] == ["title", "text", "lockedTitle", "lockedText"].map { s(c, $0) }, "\(n) \(s(c, "notice"))")
+        }
+    }
+    @Test func oneParcelIsOneRecord() throws {
+        try each("merge") { c, n in
+            var at = 0
+            func one(_ o: JSON?, id: String = "") -> Parcel {
+                at += 1
+                var p = Parcel()
+                p.id = id; p.carrier = "Parcelway"; p.number = s(o, "number"); p.place = s(o, "place"); p.until = ParcelUntil(day: s(o, "day"), basis: s(o, "basis", "none"), at: at * 1000); p.trust = s(o, "trust", "checked"); p.state = s(o, "state", "waiting")
+                p.stateAt = at * 1000; p.mine = o.map { b($0, "mine") } ?? false; p.mails = [ParcelMail(messageId: "<\(at)@x>", at: at * 1000)]
+                return p
+            }
+            let first = c["first"]?.fields == nil ? [] : [one(c["first"], id: "1")], all = ParcelJoin.add(first, one(c["then"])) { "2" }
+            #expect("\(all.count)" == s(c, "records"), "\(n)")
+            if all.count == 1 { if c["day"] != nil { #expect(all[0].until.day == s(c, "day"), "\(n)") }; #expect(all[0].state == s(c, "state"), "\(n)") }
+        }
+    }
+}

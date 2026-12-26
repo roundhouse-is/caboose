@@ -3,7 +3,7 @@ import Foundation
 /// Routing rules for new order and carrier mails arriving after Your shopping is open.
 nonisolated enum ShopLook {
     /// One list of search words for both phones, "Paket" included. Shared cases: `lookTerms`.
-    static let terms = ["order", "bestellung", "shipping", "shipped", "dispatch", "versand", "parcel", "paket", "delivery", "lieferung", "tracking", "sendung", "invoice", "receipt", "refund", "return", "retoure", "alert", "alarm", "preisalarm", "preiswecker", "price"]
+    static let terms = ["order", "bestellung", "shipping", "shipped", "dispatch", "versand", "parcel", "paket", "delivery", "lieferung", "tracking", "sendung", "invoice", "receipt", "refund", "return", "retoure", "alert", "alarm", "preisalarm", "preiswecker", "price", "abholcode", "abholung", "packstation", "package", "pickup", "collect", "post office", "pakket", "colis", "point relais", "paquete", "pacco", "paczka"]
     static let overlapDays = 2
     /// Start of the mailbox search: two days before the last look, by arrival, not the day in a mail's own header.
     static func since(last: Date, zone: TimeZone = .current) -> String { Day(last, zone).plus(days: -overlapDays).iso }

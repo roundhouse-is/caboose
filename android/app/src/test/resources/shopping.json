@@ -1847,7 +1847,7 @@
  },
  "lookTerms": {
   "about": "One list of search words for the order look on both Android and iPhone; Paket is included.",
-  "terms": ["order", "bestellung", "shipping", "shipped", "dispatch", "versand", "parcel", "paket", "delivery", "lieferung", "tracking", "sendung", "invoice", "receipt", "refund", "return", "retoure", "alert", "alarm", "preisalarm", "preiswecker", "price"]
+  "terms": ["order", "bestellung", "shipping", "shipped", "dispatch", "versand", "parcel", "paket", "delivery", "lieferung", "tracking", "sendung", "invoice", "receipt", "refund", "return", "retoure", "alert", "alarm", "preisalarm", "preiswecker", "price", "abholcode", "abholung", "packstation", "package", "pickup", "collect", "post office", "pakket", "colis", "point relais", "paquete", "pacco", "paczka"]
  },
  "lookWindow": {
   "about": "ShopLook.since(lastLook): the mailbox search starts two days before the last look's local day, by arrival, never by the day in a mail's own header.",
