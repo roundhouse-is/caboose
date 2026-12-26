@@ -19,7 +19,7 @@ data class Place(val line: String, val area: String)
 data class Target(val spot: Spot, val name: String)
 
 /** Where an address is, with its time zone, which is blank when the lookup does not say it for sure. */
-data class Located(val spot: Spot, val zone: String = "")
+data class Located(val spot: Spot, val zone: String = "", /** ISO 3166, blank when it is not known. */ val country: String = "")
 
 /** A town the geocoder knows, with its region: a state, province or country. */
 data class Town(val spot: Spot, val name: String, val region: String)

@@ -139,6 +139,16 @@ nonisolated struct WeatherCard: Codable, Equatable, Sendable {
         return String(format: "%04d-%02d-%02d", c.year ?? 0, c.month ?? 0, c.day ?? 0)
     }
 
+    private static func whole(_ d: String, _ des: [Entry], _ cal: Calendar) -> Day? {
+        guard let (h, l) = span(des) else { return nil }
+        let order = des.sorted { a, b in
+            let x = abs(cal.component(.hour, from: a.at) - 12), y = abs(cal.component(.hour, from: b.at) - 12)
+            return x != y ? x < y : a.at < b.at
+        }
+        let sky = order.lazy.compactMap { $0.n6?.sky }.first ?? order.lazy.compactMap { $0.n1?.sky }.first ?? order.lazy.compactMap { $0.n12?.sky }.first
+        return Day(date: d, sky: sky, high: h, low: l, rain: rain(des), wind: des.compactMap(\.wind).max() ?? 0)
+    }
+
     static func make(_ data: Data, place: String, region: String, near: Bool, zone: TimeZone, now: Date, units: Units) throws -> WeatherCard {
         let es = try entries(data).filter { $0.at.addingTimeInterval(3_600) > now }
         guard let first = es.first, let temp = first.temp else { throw Fault() }
@@ -150,18 +160,23 @@ nonisolated struct WeatherCard: Codable, Equatable, Sendable {
             e.temp.map { Hour(at: e.at, temp: $0, sky: e.n1?.sky, chance: e.n1?.chance.map(Weather.halfUp), mm: e.n1?.mm ?? 0) }
         }
         let days: [Day] = byDay.keys.filter { $0 > today }.sorted().prefix(6).compactMap { d in
-            let des = byDay[d] ?? []
-            guard let (h, l) = span(des) else { return nil }
-            let order = des.sorted { a, b in
-                let x = abs(cal.component(.hour, from: a.at) - 12), y = abs(cal.component(.hour, from: b.at) - 12)
-                return x != y ? x < y : a.at < b.at
-            }
-            let sky = order.lazy.compactMap { $0.n6?.sky }.first ?? order.lazy.compactMap { $0.n1?.sky }.first ?? order.lazy.compactMap { $0.n12?.sky }.first
-            return Day(date: d, sky: sky, high: h, low: l, rain: rain(des), wind: des.compactMap(\.wind).max() ?? 0)
+            whole(d, byDay[d] ?? [], cal)
         }
         return WeatherCard(place: place, region: region, near: near, zone: zone.identifier, units: units, at: now, temp: temp, feels: first.feels,
                            sky: first.n1?.sky ?? first.n6?.sky ?? first.n12?.sky, wind: first.wind ?? 0, gust: first.gust,
                            high: hi, low: lo, rain: rain(byDay[today] ?? []), hours: Array(hours), days: days)
+    }
+
+    /// Every whole day of the answer by its date, and what is left of today. The last one that ends before the afternoon is left out: its highest
+    /// would be a guess.
+    static func whole(_ data: Data, now: Date, zone: TimeZone) throws -> [Caboose.Day: Day] {
+        let es = try entries(data).filter { $0.at.addingTimeInterval(3_600) > now }, today = Caboose.Day(now, zone)
+        func hour(_ e: Entry) -> Int { Moment(e.at, zone).minute / 60 }
+        return Dictionary(grouping: es) { Caboose.Day($0.at, zone) }.reduce(into: [:]) { all, one in
+            let (d, l) = one
+            guard l.map({ hour($0) + ($0.n1 != nil ? 1 : $0.n6 != nil ? 6 : 0) }).max() ?? 0 >= 15, d == today || l.map(hour).min() ?? 24 <= 9 else { return }
+            all[d] = whole(d.iso, l, calendar(zone))
+        }
     }
 
     // MARK: Words
@@ -263,7 +278,13 @@ nonisolated final class Met: @unchecked Sendable {
     static let base = "https://api.met.no"
     static let shared = Met()
     struct Fault: Error { let status: Int }
-    private struct Kept { var body: Data, expires: Date?, modified: String? }
+    /// An answer of MET, when it was given and until when it holds.
+    struct Answer: Sendable { let body: Data, at: Date, until: Date }
+    private struct Kept {
+        var body: Data, expires: Date?, modified: String?, at: Date
+        /// Without a time of MET it holds for half an hour.
+        var answer: Answer { Answer(body: body, at: at, until: expires ?? at.addingTimeInterval(1_800)) }
+    }
     private let lock = NSLock()
     private var kept: [String: Kept] = [:], order: [String] = []
     private let now: () -> Date
@@ -284,10 +305,11 @@ nonisolated final class Met: @unchecked Sendable {
     }
 
     /// The answer of MET for the place, from memory while it has not expired.
-    func forecast(lat: Double, lon: Double, base: String = Met.base) async throws -> Data {
+    func forecast(lat: Double, lon: Double, base: String = Met.base) async throws -> Data { try await answer(lat: lat, lon: lon, base: base).body }
+    func answer(lat: Double, lon: Double, base: String = Met.base) async throws -> Answer {
         let q = Weather.query(lat: lat, lon: lon)
         let had = lock.withLock { kept[q] }
-        if let had, let e = had.expires, now() < e { return had.body }
+        if let had, let e = had.expires, now() < e { return had.answer }
         guard let url = URL(string: base.trimmingCharacters(in: CharacterSet(charactersIn: "/")) + "/weatherapi/locationforecast/2.0/complete?" + q) else { throw Fault(status: 0) }
         var r = URLRequest(url: url)
         r.setValue(Web.appAgent, forHTTPHeaderField: "User-Agent")
@@ -297,18 +319,18 @@ nonisolated final class Met: @unchecked Sendable {
         let h = answer as? HTTPURLResponse, status = h?.statusCode ?? 0
         let expires = Self.date(h?.value(forHTTPHeaderField: "Expires"))
         if status == 304, var had {
-            had.expires = expires
+            had.expires = expires; had.at = now()
             let keep = had
             lock.withLock { kept[q] = keep }
-            return had.body
+            return had.answer
         }
         guard status == 200 else { throw Fault(status: status) }
-        let keep = Kept(body: body, expires: expires, modified: h?.value(forHTTPHeaderField: "Last-Modified"))
+        let keep = Kept(body: body, expires: expires, modified: h?.value(forHTTPHeaderField: "Last-Modified"), at: now())
         lock.withLock {
             if kept[q] == nil { order.append(q) }
             kept[q] = keep
             while order.count > 32 { kept[order.removeFirst()] = nil }
         }
-        return body
+        return keep.answer
     }
 }

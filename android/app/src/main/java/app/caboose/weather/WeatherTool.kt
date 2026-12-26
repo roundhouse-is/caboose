@@ -141,6 +141,9 @@ object WeatherTool {
     /** The forecast of MET for a point as it came. */
     internal var raw: suspend (android.content.Context, Double, Double) -> String = { ctx, lat, lon -> client(app.caboose.data.Prefs.get(ctx).value.weatherUrl.trim()).forecast(lat, lon) }
 
+    /** The same with the time until which it holds. */
+    internal var held: suspend (android.content.Context, Double, Double) -> MetClient.Answer = { ctx, lat, lon -> client(app.caboose.data.Prefs.get(ctx).value.weatherUrl.trim()).answer(lat, lon) }
+
     private suspend fun run(place: String, env: ToolEnv): String {
         val sources = listOfNotNull<WeatherSource>(MetSource(client(env.prefs.value.weatherUrl.trim())),
             // Only offer what the chat has: the web path needs a web search it may use.

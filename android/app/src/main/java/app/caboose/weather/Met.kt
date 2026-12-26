@@ -99,6 +99,16 @@ object Met {
         )
     }
 
+    /** Every whole day of the answer by its date, and what is left of today. The last one that ends before the afternoon is left out: its highest would be a guess. */
+    fun days(json: String, now: Instant, zone: ZoneId): Map<LocalDate, WeatherCard.Day> {
+        val series = ((((runCatching { Json.parseToJsonElement(json) as? JsonObject }.getOrNull() ?: throw MetFault("Not a forecast."))["properties"]) as? JsonObject)?.get("timeseries") as? JsonArray) ?: throw MetFault("Not a forecast.")
+        val today = now.atZone(zone).toLocalDate(); fun hour(e: Entry) = e.t.atZone(zone).hour
+        return series.mapNotNull { (it as? JsonObject)?.let(::entry) }.filter { it.t.plus(1, ChronoUnit.HOURS) > now }.groupBy { it.t.atZone(zone).toLocalDate() }
+            .filter { (d, es) -> es.maxOf { hour(it) + if (it.n1 != null) 1 else if (it.n6 != null) 6 else 0 } >= AFTERNOON && (d == today || es.minOf(::hour) <= MORNING) }
+            .mapNotNull { (d, es) -> day(d, es, zone)?.let { d to it } }.toMap()
+    }
+    private const val MORNING = 9; private const val AFTERNOON = 15
+
     /** The hours of [day] in which it rains, by the forecast for each hour. Beyond those it says nothing. */
     fun wet(json: String, day: LocalDate, zone: ZoneId): Set<Int> {
         val series = ((((runCatching { Json.parseToJsonElement(json) as? JsonObject }.getOrNull() ?: return emptySet())["properties"]) as? JsonObject)?.get("timeseries") as? JsonArray) ?: return emptySet()
@@ -143,28 +153,32 @@ object Met {
  * the stored answer. Only in memory: a forecast is old by the next day anyway. [base] is the one setting of the address.
  */
 class MetClient(private val base: () -> String, private val http: OkHttpClient = Http.client, private val clock: () -> Long = System::currentTimeMillis) {
-    private class Kept(val body: String, val expires: Long, val modified: String?)
+    private class Kept(val body: String, val expires: Long, val modified: String?, val at: Long)
+    /** An answer of MET, when it was given and until when it holds. */
+    class Answer(val body: String, val at: Long, val until: Long)
     private val kept = LinkedHashMap<String, Kept>()
 
-    suspend fun forecast(lat: Double, lon: Double): String {
+    suspend fun forecast(lat: Double, lon: Double): String = answer(lat, lon).body
+    suspend fun answer(lat: Double, lon: Double): Answer = asked(lat, lon).let { Answer(it.body, it.at, it.expires) }
+    private suspend fun asked(lat: Double, lon: Double): Kept {
         val url = base().trimEnd('/').ifEmpty { Met.BASE } + Met.PATH + "?" + Met.query(lat, lon)
         val old = synchronized(kept) { kept[url] }
-        if (old != null && clock() < old.expires) return old.body
+        if (old != null && clock() < old.expires) return old
         val rq = Request.Builder().url(url).header("User-Agent", Http.agent).header("Accept", "application/json")
         old?.modified?.let { rq.header("If-Modified-Since", it) }
         val (code, body, expires, modified) = try {
             http.newCall(rq.build()).await().reading { r -> Quad(r.code, if (r.code == 200 || r.code == 203) r.body.string() else "", r.headers.getDate("Expires")?.time, r.header("Last-Modified")) }
         } catch (e: java.io.IOException) { throw MetFault("MET Norway could not be reached.") }
         val fresh = when {
-            code == 304 && old != null -> Kept(old.body, expires ?: (clock() + RETRY_MS), modified ?: old.modified)
-            code == 200 || code == 203 -> Kept(body, expires ?: (clock() + RETRY_MS), modified)
+            code == 304 && old != null -> Kept(old.body, expires ?: (clock() + RETRY_MS), modified ?: old.modified, clock())
+            code == 200 || code == 203 -> Kept(body, expires ?: (clock() + RETRY_MS), modified, clock())
             else -> throw MetFault("MET Norway answered $code.")
         }
         synchronized(kept) {
             kept.remove(url); kept[url] = fresh
             while (kept.size > MOST) kept.remove(kept.keys.first())
         }
-        return fresh.body
+        return fresh
     }
 
     private data class Quad(val code: Int, val body: String, val expires: Long?, val modified: String?)

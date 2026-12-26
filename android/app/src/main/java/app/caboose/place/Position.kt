@@ -149,10 +149,12 @@ object Position {
         ?.filter { it.hasLatitude() && it.hasLongitude() }?.map { Target(Spot(it.latitude, it.longitude), PlaceText.flat(it.getAddressLine(0) ?: it.featureName ?: name)) }
 
     /** Where an address is that the phone's geocoder knows, or null when it does not. Stays on the phone. The geocoder gives no time zone, so a country with several on land has none. */
+    suspend fun located(ctx: Context, address: String): Located? = whereabouts(ctx, address)?.firstOrNull()
+    /** The same. Null: no lookup, as while offline. Empty: it knows no such place. */
     @Suppress("DEPRECATION")
-    suspend fun located(ctx: Context, address: String): Located? =
+    suspend fun whereabouts(ctx: Context, address: String): List<Located>? =
         lookup(ctx, { it.getFromLocationName(address, 1) }, { g, l -> g.getFromLocationName(address, 1, l) })
-            ?.firstOrNull()?.takeIf { it.hasLatitude() && it.hasLongitude() }?.let { val p = Spot(it.latitude, it.longitude); Located(p, app.caboose.folders.Zones.at(it.countryCode.orEmpty(), p)) }
+            ?.filter { it.hasLatitude() && it.hasLongitude() }?.map { val p = Spot(it.latitude, it.longitude); val code = it.countryCode.orEmpty(); Located(p, app.caboose.folders.Zones.at(code, p), code) }
     suspend fun coords(ctx: Context, address: String): Spot? = located(ctx, address)?.spot
 
     /** Where [words] is. [near] helps to choose between places of the same name. */
