@@ -45,7 +45,8 @@ class TripTellsShotsUiTest {
     private fun open(theme: String, scale: Float) {
         val id = runBlocking {
             val at = ms("2027-01-20T09:00:00Z")
-            val stated = TripData(stops = listOf(TripStated("Kornmark", "2027-02-04", "2027-02-06"), TripStated("Kornmark", "2027-02-07", "2027-02-09"), TripStated("Olsund", "2027-02-09", "2027-02-11")), from = "2027-02-04", to = "2027-02-11")
+            // Marked as closed once, so that the trip stays open whatever day the test runs on.
+            val stated = TripData(stops = listOf(TripStated("Kornmark", "2027-02-04", "2027-02-06"), TripStated("Kornmark", "2027-02-07", "2027-02-09"), TripStated("Olsund", "2027-02-09", "2027-02-11")), from = "2027-02-04", to = "2027-02-11", closed = true)
             val f = dao.insert(Folder(name = "Winter trip", given = "Winter trip", state = Folder.KEPT, kind = Folder.TRIP, createdAt = at, checkedAt = at, said = Folder.NONE, trip = Json.encodeToString(stated)))
             fun mail(uid: Long, on: String, from: String, text: String) = FolderMail(folderId = f, account = "", box = "all", uid = uid, sender = "post@mail.example", senderName = from, subject = text.lines()[0], at = ms(on), text = text, place = FolderMail.IN, readAt = ms(on), filesAt = ms(on))
             dao.insertMails(listOf(

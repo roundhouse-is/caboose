@@ -41,9 +41,11 @@ class TripPassShotsUiTest {
     @Before fun clean(): Unit = runBlocking {
         folders.clear(); FolderDesk.start.value = null; FolderDesk.busy.value = emptyMap()
         MailHub.accounts(ctx).all.forEach { MailHub.accounts(ctx).remove(it.id) }
+        // The trip is from 21 to 27 December 2026 and is looked at before it.
+        app.caboose.agent.TripBuild.todayOverride = java.time.LocalDate.of(2026, 12, 19)
     }
 
-    @After fun tidy(): Unit = runBlocking { folders.clear(); FolderDesk.start.value = null; FolderDesk.busy.value = emptyMap() }
+    @After fun tidy(): Unit = runBlocking { folders.clear(); FolderDesk.start.value = null; FolderDesk.busy.value = emptyMap(); app.caboose.agent.TripBuild.todayOverride = null }
 
     private fun shot(name: String) {
         page.waitForIdle()

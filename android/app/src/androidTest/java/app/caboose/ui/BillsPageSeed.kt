@@ -15,6 +15,10 @@ import java.time.ZoneId
 /** Your bills as its design shows it, with invented companies and sums, for the pictures of its page. */
 internal class BillsPageSeed(private val ctx: Context) {
     enum class Mode { PAGE, STARTED, HALFWAY, DONE, NOTHING, NO_MAIL, ASKED, CHECKS, SENT, ANSWERS }
+    companion object {
+        /** The last day to pay the invoice that may be one of the person's own: ahead of the day of the run, or the bill is late. */
+        val SENT_DUE: LocalDate = LocalDate.now().plusDays(19)
+    }
 
     private val dao = AppDb.get(ctx).folders(); private val heads = AppDb.get(ctx).mailHeads()
     private val zone = ZoneId.systemDefault(); private val today = LocalDate.now(); private val iban = "DE89370400440532013000"
@@ -136,7 +140,7 @@ internal class BillsPageSeed(private val ctx: Context) {
         val own = { n: Int, day: LocalDate, due: String -> i("23575.00", due).copy(billedTo = "Muster GmbH", number = "BS-2026-$n", account = "EE382200221020145685") }
         val lines = { n: Int -> listOf("Invoice BS-2026-$n" to "", "Sent by" to "Beispiel Studio OU", "Sent to" to "Muster GmbH", "20 days of work" to "23575.00", "Total, EUR" to "23575.00") }
         val old = LocalDate.of(2026, 11, 14); val new = LocalDate.of(2026, 12, 14)
-        val first = bill("Beispiel Studio OU", old, own(13, old, "2026-12-14"), lines(13)); bill("Beispiel Studio OU", new, BillSide.asked(own(14, new, "2027-01-14")), lines(14))
+        val first = bill("Beispiel Studio OU", old, own(13, old, "2026-12-14"), lines(13)); bill("Beispiel Studio OU", new, BillSide.asked(own(14, new, "$SENT_DUE")), lines(14))
         dao.entriesOnce(folder).first { it.id == first }.let { dao.updateEntries(listOf(BillSide.sent(it, FolderBill.of(it)!!, by = false))) }
     }
 

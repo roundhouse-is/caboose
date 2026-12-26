@@ -879,7 +879,18 @@ object TripBuild {
         return mode.takeIf { it in allowed }?.let { it to intent.getStringExtra("seed_trip_theme")?.trim()?.lowercase() }
     }
 
-    fun apply(ctx: Context, mode: String, theme: String?): Long = runBlocking(Dispatchers.IO) {
+    /**
+     * Makes the trip of [mode] and gives its folder. A trip folder closes by itself 14 days after its trip. The made trips have fixed days, so they are
+     * marked as closed once, as after Open again, and stay open whatever day a test runs on.
+     */
+    fun apply(ctx: Context, mode: String, theme: String?): Long = made(ctx, mode, theme).also {
+        runBlocking(Dispatchers.IO) {
+            val dao = AppDb.get(ctx).folders()
+            for (f in dao.allOnce()) if (f.kind == Folder.TRIP && f.state == Folder.KEPT) dao.setTrip(f.id, app.caboose.folders.TripData.of(f.trip).copy(closed = true).text)
+        }
+    }
+
+    private fun made(ctx: Context, mode: String, theme: String?): Long = runBlocking(Dispatchers.IO) {
         val prefs = Prefs.get(ctx)
         prefs.update { st ->
             st.copy(

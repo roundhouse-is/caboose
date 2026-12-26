@@ -69,7 +69,7 @@ class DayPlanShotsUiTest {
     private fun entry(words: String, value: String, leg: Leg, at: Long) = FolderEntry(folderId = id, source = FolderEntry.ADDED, sourceId = 0, kind = Leg.KIND, words = words, value = value, quote = "", at = at, plan = leg.text)
     private fun seed(theme: String) = runBlocking {
         WorkBuild.apply(ctx, "steps", theme); dao.clear(); AppDb.get(ctx).dao().insert(Memory(text = "Eats vegetarian food", source = "you", createdAt = 5, topic = "food", pinned = true))
-        val now = System.currentTimeMillis(); val data = TripData(listOf(TripStated("Kornmark", source = TripStated.LINE)), from = "2027-04-11", to = "2027-04-16", seen = listOf("Olsund", "Kornmark")); val z = "Europe/Oslo"
+        val now = System.currentTimeMillis(); val data = TripData(listOf(TripStated("Kornmark", source = TripStated.LINE)), from = "2027-04-11", to = "2027-04-16", seen = listOf("Olsund", "Kornmark"), closed = true); val z = "Europe/Oslo"
         id = dao.insert(Folder(name = "Coast trip", given = "Coast trip", state = Folder.KEPT, kind = Folder.TRIP, trip = data.text, createdAt = now, checkedAt = now, seenAt = now, said = Folder.NONE))
         dao.insertEntries(listOf(
             entry("Fjord Rooms", "2027-04-11T15:00", Leg(type = Leg.STAY, name = "Fjord Rooms", from = Spot("Kornmark", address = "2 Quay Street, Kornmark", zone = z), end = "2027-04-16T11:00"), 1),

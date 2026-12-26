@@ -91,20 +91,20 @@ class FolderTidyUiTest {
             at = ms("2026-11-02T09:30:00Z"), text = "Thank you for riding with Taxis Lyon on 2 November 2026. Total paid: 18.40 EUR.", fits = "yes", place = FolderMail.IN, readAt = ms("2026-11-02T09:31:00Z")))
         val hotel = dao.insertMail(FolderMail(folderId = trip, account = "1", box = "all", uid = 3, messageId = "<hotel@rivage.example>",
             sender = "desk@hotel-rivage.example", senderName = "Hotel Rivage", subject = "Booking LY-20418",
-            at = ms("2026-12-05T08:00:00Z"), text = "Hotel Rivage, Lyon. Check-in 12 March 2027, check-out 16 March 2027. Total paid: 410.00 EUR.", fits = "yes", place = FolderMail.IN, readAt = ms("2026-12-05T08:01:00Z"), byPerson = true))
+            at = ms("2026-12-05T08:00:00Z"), text = "Hotel Rivage, Lyon. Check-in 12 March $spring, check-out 16 March $spring. Total paid: 410.00 EUR.", fits = "yes", place = FolderMail.IN, readAt = ms("2026-12-05T08:01:00Z"), byPerson = true))
         val c = dao.insertMail(FolderMail(folderId = car, account = "1", box = "all", uid = 4, messageId = "<car@nordlicht.example>",
             sender = "service@garage-nordlicht.example", senderName = "Garage Nordlicht", subject = "Booking CA-8841",
             at = ms("2026-12-01T09:00:00Z"), text = "We booked your car CA-8841 for service.", number = "CA-8841", fits = "yes", place = FolderMail.IN, readAt = ms("2026-12-01T09:01:00Z"), byPerson = true))
         dao.insertEntries(listOf(
-            FolderEntry(folderId = trip, source = FolderEntry.MAIL, sourceId = hotel, kind = Leg.KIND, words = "Hotel Rivage", value = "2027-03-12T15:00",
-                quote = "Check-in 12 March 2027, check-out 16 March 2027.", at = ms("2026-12-05T08:00:00Z"),
-                plan = Leg(type = Leg.STAY, name = "Hotel Rivage", from = Spot("Lyon", "LYS", zone = "Europe/Paris"), end = "2027-03-16T11:00").text),
-            FolderEntry(folderId = trip, source = FolderEntry.ADDED, kind = Leg.KIND, words = "Train home", value = "2027-03-16T18:00",
-                quote = "Train home on 16 March 2027 at 18:00.", at = 1000,
-                plan = Leg(type = Leg.TRAIN, number = "T1", from = Spot("Lyon", "LYS"), to = Spot("Paris", "PAR"), end = "2027-03-16T22:00").text),
+            FolderEntry(folderId = trip, source = FolderEntry.MAIL, sourceId = hotel, kind = Leg.KIND, words = "Hotel Rivage", value = "$spring-03-12T15:00",
+                quote = "Check-in 12 March $spring, check-out 16 March $spring.", at = ms("2026-12-05T08:00:00Z"),
+                plan = Leg(type = Leg.STAY, name = "Hotel Rivage", from = Spot("Lyon", "LYS", zone = "Europe/Paris"), end = "$spring-03-16T11:00").text),
+            FolderEntry(folderId = trip, source = FolderEntry.ADDED, kind = Leg.KIND, words = "Train home", value = "$spring-03-16T18:00",
+                quote = "Train home on 16 March $spring at 18:00.", at = 1000,
+                plan = Leg(type = Leg.TRAIN, number = "T1", from = Spot("Lyon", "LYS"), to = Spot("Paris", "PAR"), end = "$spring-03-16T22:00").text),
             FolderEntry(folderId = trip, source = FolderEntry.MAIL, sourceId = hotel, kind = "money", label = "paid", words = "Hotel Rivage",
                 value = "410.00 EUR", quote = "Total paid: 410.00 EUR.", at = ms("2026-12-05T08:00:00Z"),
-                plan = FolderExpenses.encodeInfo(ExpenseInfo(day = "2027-03-12", merchant = "Hotel Rivage"))),
+                plan = FolderExpenses.encodeInfo(ExpenseInfo(day = "$spring-03-12", merchant = "Hotel Rivage"))),
             FolderEntry(folderId = trip, source = FolderEntry.MAIL, sourceId = a, kind = "number", label = "booking", words = "Booking number",
                 value = "CA-8841", quote = "Your car CA-8841 is due for service at the garage in Lyon.", at = ms("2026-12-10T09:00:00Z")),
             FolderEntry(folderId = trip, source = FolderEntry.SAID, sourceId = 900, kind = "event", words = "Called the garage", quote = "I called the garage today",
@@ -116,6 +116,8 @@ class FolderTidyUiTest {
         ))
     }
 
+    /** The trip to Lyon is from 12 to 16 March in the next year in which that is ahead of the day of the run. After it, its folder is one to close. */
+    private val spring get() = LocalDate.now().let { if (it < LocalDate.of(it.year, 3, 12)) it.year else it.year + 1 }
     /** Ahead of the day of the run, or the line says "was due". */
     private val due = LocalDate.now().plusDays(3)
     private fun dueWords(short: Boolean) = due.format(DateTimeFormatter.ofPattern((if (short) "EEE d MMM" else "EEEE d MMMM") + if (due.year != LocalDate.now().year) " yyyy" else "", Locale.ENGLISH))
@@ -237,7 +239,7 @@ class FolderTidyUiTest {
         openTidy()
         page.onNodeWithText("Keep in this folder").performScrollTo().performClick()
         page.onNodeWithText("Make 1, keep 1").assertExists()
-        page.onNodeWithText("Dated 2 November 2026; the trip is 12 to 16 March 2027").performScrollTo().performClick()
+        page.onNodeWithText("Dated 2 November 2026; the trip is 12 to 16 March $spring").performScrollTo().performClick()
         page.waitUntil(5_000) { page.onAllNodesWithText("Make 1, keep 1").fetchSemanticsNodes().isEmpty() }
         back()
         page.waitUntil(10_000) { page.onAllNodesWithText("Make 1, keep 1").fetchSemanticsNodes().isNotEmpty() }
@@ -260,7 +262,7 @@ class FolderTidyUiTest {
     private fun shown(text: String) = page.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
     private fun wait(text: String) = try { page.waitUntil(10_000) { shown(text) } } catch (e: ComposeTimeoutException) { throw AssertionError("no \"$text\" among " + page.onAllNodes(SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.Text)).fetchSemanticsNodes().map { it.config[androidx.compose.ui.semantics.SemanticsProperties.Text].joinToString() }, e) }
     private fun onFolder() = page.waitUntil(10_000) { page.onAllNodesWithContentDescription("More for this folder").fetchSemanticsNodes().isNotEmpty() }
-    private val taxi = "Dated 2 November 2026; the trip is 12 to 16 March 2027"
+    private val taxi = "Dated 2 November 2026; the trip is 12 to 16 March $spring"
     /** Tidy up of all folders, with the taxi kept, and a look at the folder of that row. */
     private fun lookAtAFolder() {
         wait("Tidy up all folders"); page.onNodeWithText("Tidy up all folders").performClick()
@@ -383,7 +385,7 @@ class FolderTidyUiTest {
         page.waitUntil(10_000) { page.onAllNodesWithText("2 suggestions. Nothing changes until you say so.").fetchSemanticsNodes().isNotEmpty() }
         page.onNodeWithText("Move").assertExists(); page.onNodeWithText("Take out").assertExists()
         page.onNodeWithText("Its booking number CA-8841 is the one in Car service").assertExists()
-        page.onNodeWithText("Dated 2 November 2026; the trip is 12 to 16 March 2027").assertExists()
+        page.onNodeWithText("Dated 2 November 2026; the trip is 12 to 16 March $spring").assertExists()
     }
     @Test fun tidyAllFromTheFoldersPage() {
         page.setContent { CabooseTheme("light") { FoldersPage {} } }

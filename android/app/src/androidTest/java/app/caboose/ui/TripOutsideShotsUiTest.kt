@@ -33,8 +33,9 @@ class TripOutsideShotsUiTest {
     private val folders = FolderDesk.dao(ctx)
     private var id = 0L
 
-    @Before fun clean(): Unit = runBlocking { folders.clear(); FolderDesk.start.value = null }
-    @After fun tidy(): Unit = runBlocking { folders.clear(); FolderDesk.start.value = null }
+    /** The trip is from 9 to 11 January 2027 and is looked at before it. */
+    @Before fun clean(): Unit = runBlocking { folders.clear(); FolderDesk.start.value = null; app.caboose.agent.TripBuild.todayOverride = java.time.LocalDate.of(2026, 12, 28) }
+    @After fun tidy(): Unit = runBlocking { folders.clear(); FolderDesk.start.value = null; app.caboose.agent.TripBuild.todayOverride = null }
 
     private fun seed(theme: String) = runBlocking {
         Prefs.get(ctx).update { it.copy(servers = listOf(ModelServer(ModelServer.FIRST, "http://127.0.0.1:1/", "Roundhouse", key = "k")), onboarded = true) }

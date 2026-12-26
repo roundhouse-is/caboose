@@ -54,7 +54,7 @@ class PackShotsUiTest {
     private fun entry(words: String, value: String, leg: Leg, at: Long) = FolderEntry(folderId = id, source = FolderEntry.ADDED, sourceId = 0, kind = Leg.KIND, words = words, value = value, quote = "", at = at, plan = leg.text)
     private fun seed() = runBlocking {
         val now = System.currentTimeMillis(); val z = "Europe/Oslo"
-        val data = TripData(listOf(TripStated("Selvhaven", source = TripStated.LINE), TripStated("Kornmark", source = TripStated.LINE)), from = "2027-04-12", to = "2027-04-19", seen = listOf("Selvhaven", "Kornmark"),
+        val data = TripData(listOf(TripStated("Selvhaven", source = TripStated.LINE), TripStated("Kornmark", source = TripStated.LINE)), from = "2027-04-12", to = "2027-04-19", seen = listOf("Selvhaven", "Kornmark"), closed = true,
             pack = PackData(out = listOf("me:3")).add("Tripod"))
         id = dao.insert(Folder(name = "Spring in Nordmark", given = "Spring in Nordmark", state = Folder.KEPT, kind = Folder.TRIP, trip = data.text, createdAt = now, checkedAt = now, seenAt = now, said = Folder.NONE))
         dao.insertEntries(listOf(

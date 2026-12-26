@@ -32,8 +32,9 @@ class TripTimesUiTest {
 
     private val rows = "Harrowmere Hbf 17.03.2027 ab 23:17 14 ICE 592\nBerlin Hbf 18.03.2027 an 00:31 5"
 
+    /** The trip is from 17 to 20 March 2027 and is looked at before it. */
     @Before fun seed(): Unit = runBlocking<Unit> {
-        dao.clear(); FolderDesk.start.value = null
+        dao.clear(); FolderDesk.start.value = null; app.caboose.agent.TripBuild.todayOverride = java.time.LocalDate.of(2027, 3, 10)
         val now = System.currentTimeMillis()
         id = dao.insert(Folder(name = "Berlin trip", state = Folder.KEPT, createdAt = now, checkedAt = now, seenAt = Long.MAX_VALUE / 2, said = Folder.NONE))
         val paper = dao.insertMail(FolderMail(folderId = id, account = "", box = FolderPapers.BOX, uid = 0, sender = "", senderName = "", subject = "Rail reservation.pdf",
@@ -49,7 +50,7 @@ class TripTimesUiTest {
         dao.insertEntries(listOf(train, stay))
     }
 
-    @After fun clean(): Unit = runBlocking<Unit> { dao.clear(); FolderDesk.start.value = null }
+    @After fun clean(): Unit = runBlocking<Unit> { dao.clear(); FolderDesk.start.value = null; app.caboose.agent.TripBuild.todayOverride = null }
 
     private fun shot(name: String) {
         if (!shots) return

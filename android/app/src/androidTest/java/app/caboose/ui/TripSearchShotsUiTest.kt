@@ -32,14 +32,16 @@ class TripSearchShotsUiTest {
     private val folders = FolderDesk.dao(ctx)
     private var id = 0L
 
-    @Before fun clean(): Unit = runBlocking { folders.clear(); FolderDesk.start.value = null }
-    @After fun tidy(): Unit = runBlocking { folders.clear(); FolderDesk.start.value = null }
+    /** The trip is from 23 to 30 December 2026 and is looked at before it. */
+    @Before fun clean(): Unit = runBlocking { folders.clear(); FolderDesk.start.value = null; app.caboose.agent.TripBuild.todayOverride = java.time.LocalDate.of(2026, 12, 20) }
+    @After fun tidy(): Unit = runBlocking { folders.clear(); FolderDesk.start.value = null; app.caboose.agent.TripBuild.todayOverride = null }
 
     private fun seed() = runBlocking {
         Prefs.get(ctx).update { it.copy(servers = listOf(ModelServer(ModelServer.FIRST, "http://127.0.0.1:1/", "Roundhouse", key = "k")), onboarded = true) }
         app.caboose.agent.Catalog.put(ModelServer.FIRST, app.caboose.agent.SavedList(listOf(RhModel("auto", "text", "auto", alias = true, tools = true)), state = app.caboose.agent.ListState.Full), keep = false)
         val now = System.currentTimeMillis()
-        val data = TripData(listOf(TripStated("Selvhaven", "2026-12-23", "2026-12-30", TripStated.MINE)), from = "2026-12-23", to = "2026-12-30")
+        // Marked as closed once, so that the trip stays open whatever day the test runs on.
+        val data = TripData(listOf(TripStated("Selvhaven", "2026-12-23", "2026-12-30", TripStated.MINE)), from = "2026-12-23", to = "2026-12-30", closed = true)
         id = folders.insert(Folder(name = "Selvhaven trip December 2026", state = Folder.KEPT, kind = Folder.TRIP, trip = data.text, createdAt = now - 86_400_000L, checkedAt = now, said = Folder.NONE))
         folders.insertMail(FolderMail(folderId = id, account = "1", box = "all", uid = 1, sender = "stays@pension-lind.example", senderName = "Pension Lind", subject = "Your booking at Pension Lind, 23 to 30 Dec", at = now - 3 * 86_400_000L,
             text = "Booking number: PL-5521\nArrival: 23 December\nDeparture: 30 December\n", place = FolderMail.IN, readAt = now))

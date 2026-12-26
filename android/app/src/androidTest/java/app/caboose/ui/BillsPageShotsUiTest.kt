@@ -37,6 +37,7 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import java.io.File
+import java.time.LocalDate
 import java.util.Locale
 import kotlin.math.abs
 
@@ -230,7 +231,7 @@ class BillsPageShotsUiTest {
         page.setContent { CabooseTheme(theme) { val (id, spot) = at; if (id > 0) key(id, turn) { Box(id, spot) } } }
         open(BillsPageSeed.Mode.SENT); waits("Have a look"); waits("12,450.00"); shot("36-page"); down("not counted"); shot("36-page-2"); down("Invoices you sent"); waits("1 invoice, nothing to pay"); shot("36-page-3")
         open(BillsPageSeed.Mode.SENT, "Beispiel Studio OU"); waits("Did you send this invoice?"); assertTrue(!there("bank app") && !there("Other ways")); shot("37-question"); down("Yes, I sent it"); shot("37-question-2")
-        tap("No, I have to pay it"); waits("Pay by Thu 14 Jan"); shot("37-no"); tap("Undo"); waits("Did you send this invoice?")
+        tap("No, I have to pay it"); waits("Pay by ${FolderBill.day(BillsPageSeed.SENT_DUE, LocalDate.now())}"); shot("37-no"); tap("Undo"); waits("Did you send this invoice?")
         tap("Did you send this invoice?"); tap("Yes, I sent it"); waits("2 invoices, nothing to pay"); assertTrue(!there("Did you send this invoice?")); page.noMessage(); down("Invoices you sent"); tap("Invoices you sent"); waits("From Beispiel Studio OU"); shot("38-sent")
         page.onAllNodesWithContentDescription("The invoice to Muster GmbH is a bill I have to pay").onFirst().performScrollTo().performClick(); waits("It is a bill to pay"); shot("38-sent-back"); back(); waits("Beispiel Studio OU")
         open(BillsPageSeed.Mode.SENT, ""); waits("Caboose could not read who it is from"); shot("39-nameless"); down("Other ways"); shot("39-nameless-2")

@@ -33,7 +33,7 @@ class TripStopShotsUiTest {
 
     private fun entry(words: String, value: String, leg: Leg, at: Long) = FolderEntry(folderId = id, source = FolderEntry.ADDED, sourceId = 0, kind = Leg.KIND, words = words, value = value, quote = "", at = at, plan = leg.text)
     private fun seed(booked: Boolean = true) = runBlocking {
-        val now = System.currentTimeMillis(); val data = TripData(listOf(TripStated("Kornmark", source = TripStated.LINE)), from = "2027-04-11", to = "2027-04-16", seen = listOf("Olsund", "Kornmark"))
+        val now = System.currentTimeMillis(); val data = TripData(listOf(TripStated("Kornmark", source = TripStated.LINE)), from = "2027-04-11", to = "2027-04-16", seen = listOf("Olsund", "Kornmark"), closed = true)
         id = dao.insert(Folder(name = "Coast trip", given = "Coast trip", state = Folder.KEPT, kind = Folder.TRIP, trip = data.text, createdAt = now, checkedAt = now, seenAt = now, said = Folder.NONE))
         val z = "Europe/Oslo"
         if (booked) dao.insertEntries(listOf(
