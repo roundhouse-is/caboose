@@ -1,0 +1,639 @@
+{
+  "about": "What of a booking does not agree with its paper: both values, where each comes from, and the bookings that a tap keeps. Read by BookingCompareTest on Android and BookingCompareTests on the iPhone. Everything is invented. A choice without a value keeps the booking as it is.",
+  "zone": "Europe/Berlin",
+  "cases": [
+    {
+      "id": "another-time",
+      "about": "The reading has a time that the sentence does not have.",
+      "mails": [
+        {
+          "id": 1,
+          "at": "2027-02-04T09:00:00Z",
+          "name": "Nordbahn",
+          "subject": "Your ticket",
+          "paper": false,
+          "text": "Ihr Ticket\nR 41 Selvhaven Kornmark am 09.02.2027, Abfahrt 13:40, Ankunft 14:55"
+        }
+      ],
+      "entry": {
+        "id": 1,
+        "kind": "plan",
+        "words": "",
+        "value": "2027-02-09T13:14",
+        "quote": "R 41 Selvhaven Kornmark am 09.02.2027, Abfahrt 13:40, Ankunft 14:55",
+        "mail": 1,
+        "doubt": "compare",
+        "plan": {
+          "type": "train",
+          "number": "R 41",
+          "from": {
+            "name": "Selvhaven"
+          },
+          "to": {
+            "name": "Kornmark"
+          }
+        }
+      },
+      "expect": {
+        "lines": [
+          "Compare the time",
+          "Caboose read: 13:14",
+          "Mail from Nordbahn, 4 Feb: 13:40 or 14:55"
+        ],
+        "line": "Compare the time: 13:14 or 13:40 or 14:55?",
+        "choices": [
+          {
+            "label": "Keep 13:14"
+          },
+          {
+            "label": "Use 13:40",
+            "value": "2027-02-09T13:40",
+            "plan": {
+              "type": "train",
+              "number": "R 41",
+              "from": {
+                "name": "Selvhaven"
+              },
+              "to": {
+                "name": "Kornmark"
+              }
+            }
+          },
+          {
+            "label": "Use 14:55",
+            "value": "2027-02-09T14:55",
+            "plan": {
+              "type": "train",
+              "number": "R 41",
+              "from": {
+                "name": "Selvhaven"
+              },
+              "to": {
+                "name": "Kornmark"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "one-time-in-english",
+      "about": "The same with one time, in English.",
+      "mails": [
+        {
+          "id": 1,
+          "at": "2027-02-04T09:00:00Z",
+          "name": "Nordbahn",
+          "subject": "Your ticket",
+          "paper": false,
+          "text": "Your ticket\nTrain R 41 from Selvhaven to Kornmark on Tuesday 9 February 2027 at 13:40"
+        }
+      ],
+      "entry": {
+        "id": 1,
+        "kind": "plan",
+        "words": "",
+        "value": "2027-02-09T13:14",
+        "quote": "Train R 41 from Selvhaven to Kornmark on Tuesday 9 February 2027 at 13:40",
+        "mail": 1,
+        "doubt": "compare",
+        "plan": {
+          "type": "train",
+          "number": "R 41",
+          "from": {
+            "name": "Selvhaven"
+          },
+          "to": {
+            "name": "Kornmark"
+          }
+        }
+      },
+      "expect": {
+        "lines": [
+          "Compare the time",
+          "Caboose read: 13:14",
+          "Mail from Nordbahn, 4 Feb: 13:40"
+        ],
+        "line": "Compare the time: 13:14 or 13:40?",
+        "choices": [
+          {
+            "label": "Keep 13:14"
+          },
+          {
+            "label": "Use 13:40",
+            "value": "2027-02-09T13:40",
+            "plan": {
+              "type": "train",
+              "number": "R 41",
+              "from": {
+                "name": "Selvhaven"
+              },
+              "to": {
+                "name": "Kornmark"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "the-arrival-is-no-choice",
+      "about": "The time that the booking already has as its end is not offered for the start.",
+      "mails": [
+        {
+          "id": 1,
+          "at": "2027-02-04T09:00:00Z",
+          "name": "Nordbahn",
+          "subject": "Your ticket",
+          "paper": false,
+          "text": "Ihr Ticket\nR 41 Selvhaven Kornmark am 09.02.2027, Abfahrt 13:40, Ankunft 14:55"
+        }
+      ],
+      "entry": {
+        "id": 1,
+        "kind": "plan",
+        "words": "",
+        "value": "2027-02-09T13:14",
+        "quote": "R 41 Selvhaven Kornmark am 09.02.2027, Abfahrt 13:40, Ankunft 14:55",
+        "mail": 1,
+        "doubt": "compare",
+        "plan": {
+          "type": "train",
+          "number": "R 41",
+          "from": {
+            "name": "Selvhaven"
+          },
+          "to": {
+            "name": "Kornmark"
+          },
+          "end": "2027-02-09T14:55"
+        }
+      },
+      "expect": {
+        "lines": [
+          "Compare the time",
+          "Caboose read: 13:14",
+          "Mail from Nordbahn, 4 Feb: 13:40"
+        ],
+        "line": "Compare the time: 13:14 or 13:40?",
+        "choices": [
+          {
+            "label": "Keep 13:14"
+          },
+          {
+            "label": "Use 13:40",
+            "value": "2027-02-09T13:40",
+            "plan": {
+              "type": "train",
+              "number": "R 41",
+              "from": {
+                "name": "Selvhaven"
+              },
+              "to": {
+                "name": "Kornmark"
+              },
+              "end": "2027-02-09T14:55"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "another-day",
+      "about": "The day of the reading stands nowhere in the mail, so it cannot be kept. The arrival moves with the day.",
+      "mails": [
+        {
+          "id": 1,
+          "at": "2027-02-04T09:00:00Z",
+          "name": "Nordbahn",
+          "subject": "Your ticket",
+          "paper": false,
+          "text": "Ihr Ticket\nR 41 Selvhaven Kornmark am 09.02.2027, Abfahrt 13:40, Ankunft 14:55"
+        }
+      ],
+      "entry": {
+        "id": 1,
+        "kind": "plan",
+        "words": "",
+        "value": "2027-02-10T13:40",
+        "quote": "R 41 Selvhaven Kornmark am 09.02.2027, Abfahrt 13:40, Ankunft 14:55",
+        "mail": 1,
+        "doubt": "compare",
+        "plan": {
+          "type": "train",
+          "number": "R 41",
+          "from": {
+            "name": "Selvhaven"
+          },
+          "to": {
+            "name": "Kornmark"
+          },
+          "end": "2027-02-10T14:55"
+        }
+      },
+      "expect": {
+        "lines": [
+          "Compare the day",
+          "Caboose read: Wed 10 Feb",
+          "Mail from Nordbahn, 4 Feb: 09.02.2027"
+        ],
+        "line": "Compare the day: Wed 10 Feb or 09.02.2027?",
+        "choices": [
+          {
+            "label": "Use Tue 9 Feb",
+            "value": "2027-02-09T13:40",
+            "plan": {
+              "type": "train",
+              "number": "R 41",
+              "from": {
+                "name": "Selvhaven"
+              },
+              "to": {
+                "name": "Kornmark"
+              },
+              "end": "2027-02-09T14:55"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "day-and-month-can-be-swapped",
+      "about": "Both numbers can be the month. The mail is shown as it is written.",
+      "mails": [
+        {
+          "id": 1,
+          "at": "2027-02-04T09:00:00Z",
+          "name": "Nordbahn",
+          "subject": "Your ticket",
+          "paper": false,
+          "text": "Ticket\nR 41 Selvhaven to Kornmark 09/02/2027 13:40"
+        }
+      ],
+      "entry": {
+        "id": 1,
+        "kind": "plan",
+        "words": "",
+        "value": "2027-09-02T13:40",
+        "quote": "R 41 Selvhaven to Kornmark 09/02/2027 13:40",
+        "mail": 1,
+        "doubt": "compare",
+        "plan": {
+          "type": "train",
+          "number": "R 41",
+          "from": {
+            "name": "Selvhaven"
+          },
+          "to": {
+            "name": "Kornmark"
+          }
+        }
+      },
+      "expect": {
+        "lines": [
+          "Compare the day",
+          "Caboose read: Thu 2 Sep",
+          "Mail from Nordbahn, 4 Feb: 09/02/2027"
+        ],
+        "line": "Compare the day: Thu 2 Sep or 09/02/2027?",
+        "choices": [
+          {
+            "label": "Use Tue 9 Feb",
+            "value": "2027-02-09T13:40",
+            "plan": {
+              "type": "train",
+              "number": "R 41",
+              "from": {
+                "name": "Selvhaven"
+              },
+              "to": {
+                "name": "Kornmark"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "a-time-that-was-not-sure",
+      "about": "The check took the time out, since it stands beside an arrival. The paper has it.",
+      "mails": [
+        {
+          "id": 1,
+          "at": "2027-02-04T09:00:00Z",
+          "name": "Nordbahn",
+          "subject": "Ticket",
+          "paper": true,
+          "text": "Ticket R 41\nSelvhaven an 13:40\nKornmark 09.02.2027"
+        }
+      ],
+      "entry": {
+        "id": 1,
+        "kind": "plan",
+        "words": "",
+        "value": "2027-02-09",
+        "quote": "Selvhaven an 13:40",
+        "mail": 1,
+        "doubt": "compare",
+        "plan": {
+          "type": "train",
+          "number": "R 41",
+          "from": {
+            "name": "Selvhaven"
+          },
+          "to": {
+            "name": "Kornmark"
+          }
+        }
+      },
+      "expect": {
+        "lines": [
+          "Compare the time",
+          "Caboose read: no sure time",
+          "Ticket, 4 Feb: 13:40"
+        ],
+        "line": "Compare the time: not sure of 13:40.",
+        "choices": [
+          {
+            "label": "Leave it open"
+          },
+          {
+            "label": "Use 13:40",
+            "value": "2027-02-09T13:40",
+            "plan": {
+              "type": "train",
+              "number": "R 41",
+              "from": {
+                "name": "Selvhaven"
+              },
+              "to": {
+                "name": "Kornmark"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "another-company",
+      "about": "The company of the reading is not in the mail.",
+      "mails": [
+        {
+          "id": 1,
+          "at": "2027-02-04T09:00:00Z",
+          "name": "Rental service",
+          "subject": "Your ticket",
+          "paper": false,
+          "text": "Ihr Mietwagen\nAbholung 04.02.2027 10:00 Kornmark\nRückgabe 09.02.2027 23:00 Kornmark"
+        }
+      ],
+      "entry": {
+        "id": 1,
+        "kind": "plan",
+        "words": "",
+        "value": "2027-02-04T10:00",
+        "quote": "Abholung 04.02.2027 10:00 Kornmark",
+        "mail": 1,
+        "doubt": "compare",
+        "plan": {
+          "type": "car",
+          "name": "Kestrel Cars",
+          "from": {
+            "name": "Kornmark"
+          },
+          "to": {
+            "name": "Kornmark"
+          },
+          "end": "2027-02-09T23:00"
+        }
+      },
+      "expect": {
+        "lines": [
+          "Compare the company",
+          "Caboose read: Kestrel Cars",
+          "Mail from Rental service, 4 Feb: not there"
+        ],
+        "line": "Compare the company: Kestrel Cars is not in its source.",
+        "choices": [
+          {
+            "label": "Keep Kestrel Cars"
+          },
+          {
+            "label": "Leave it out",
+            "value": "2027-02-04T10:00",
+            "plan": {
+              "type": "car",
+              "from": {
+                "name": "Kornmark"
+              },
+              "to": {
+                "name": "Kornmark"
+              },
+              "end": "2027-02-09T23:00"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "the-time-of-the-end",
+      "about": "An older version took the time of the return out.",
+      "mails": [
+        {
+          "id": 1,
+          "at": "2027-02-04T09:00:00Z",
+          "name": "Rental service",
+          "subject": "Your ticket",
+          "paper": false,
+          "text": "Ihr Mietwagen\nAbholung 04.02.2027 10:00 Kornmark\nRückgabe 09.02.2027 23:00 Kornmark"
+        }
+      ],
+      "entry": {
+        "id": 1,
+        "kind": "plan",
+        "words": "",
+        "value": "2027-02-04T10:00",
+        "quote": "Abholung 04.02.2027 10:00 Kornmark",
+        "mail": 1,
+        "doubt": "compare",
+        "plan": {
+          "type": "car",
+          "from": {
+            "name": "Kornmark"
+          },
+          "to": {
+            "name": "Kornmark"
+          },
+          "end": "2027-02-09"
+        }
+      },
+      "expect": {
+        "lines": [
+          "Compare the time of the end",
+          "Caboose read: no sure time",
+          "Mail from Rental service, 4 Feb: 23:00"
+        ],
+        "line": "Compare the time of the end: not sure of 23:00.",
+        "choices": [
+          {
+            "label": "Leave it open"
+          },
+          {
+            "label": "Use 23:00",
+            "value": "2027-02-04T10:00",
+            "plan": {
+              "type": "car",
+              "from": {
+                "name": "Kornmark"
+              },
+              "to": {
+                "name": "Kornmark"
+              },
+              "end": "2027-02-09T23:00"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "two-things",
+      "about": "The time and the number differ. One tap keeps all, one takes all.",
+      "mails": [
+        {
+          "id": 1,
+          "at": "2027-02-04T09:00:00Z",
+          "name": "Nordbahn",
+          "subject": "Your ticket",
+          "paper": false,
+          "text": "Your ticket\nTrain R 41 from Selvhaven to Kornmark on Tuesday 9 February 2027 at 13:40"
+        }
+      ],
+      "entry": {
+        "id": 1,
+        "kind": "plan",
+        "words": "",
+        "value": "2027-02-09T13:14",
+        "quote": "Train R 41 from Selvhaven to Kornmark on Tuesday 9 February 2027 at 13:40",
+        "mail": 1,
+        "doubt": "compare",
+        "plan": {
+          "type": "train",
+          "number": "R 14",
+          "from": {
+            "name": "Selvhaven"
+          },
+          "to": {
+            "name": "Kornmark"
+          }
+        }
+      },
+      "expect": {
+        "lines": [
+          "Compare the time and number",
+          "Caboose read: 13:14",
+          "Mail from Nordbahn, 4 Feb: 13:40",
+          "Caboose read: R 14",
+          "Mail from Nordbahn, 4 Feb: not there"
+        ],
+        "line": "Compare the time and number.",
+        "choices": [
+          {
+            "label": "Keep what Caboose read"
+          },
+          {
+            "label": "Use the other values",
+            "value": "2027-02-09T13:40",
+            "plan": {
+              "type": "train",
+              "from": {
+                "name": "Selvhaven"
+              },
+              "to": {
+                "name": "Kornmark"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "nothing-can-be-named",
+      "about": "The doubt has another reason, so the page says that it could not check it.",
+      "mails": [
+        {
+          "id": 1,
+          "at": "2027-02-04T09:00:00Z",
+          "name": "Nordbahn",
+          "subject": "Your ticket",
+          "paper": false,
+          "text": "Your ticket\nTrain R 41 from Selvhaven to Kornmark on Tuesday 9 February 2027 at 13:40"
+        }
+      ],
+      "entry": {
+        "id": 1,
+        "kind": "plan",
+        "words": "",
+        "value": "2027-02-09T13:40",
+        "quote": "Train R 41 from Selvhaven to Kornmark on Tuesday 9 February 2027 at 13:40",
+        "mail": 1,
+        "doubt": "compare",
+        "plan": {
+          "type": "train",
+          "number": "R 41",
+          "from": {
+            "name": "Selvhaven"
+          },
+          "to": {
+            "name": "Kornmark"
+          }
+        }
+      },
+      "expect": {
+        "lines": [
+          "Compare it with its source",
+          "Mail from Nordbahn, 4 Feb: Caboose could not check this booking."
+        ],
+        "line": "Compare it: Caboose could not check this booking.",
+        "choices": [
+          {
+            "label": "This is right"
+          }
+        ]
+      }
+    },
+    {
+      "id": "a-sure-one-says-nothing",
+      "about": "A booking without a doubt has nothing to compare.",
+      "mails": [
+        {
+          "id": 1,
+          "at": "2027-02-04T09:00:00Z",
+          "name": "Nordbahn",
+          "subject": "Your ticket",
+          "paper": false,
+          "text": "Your ticket\nTrain R 41 from Selvhaven to Kornmark on Tuesday 9 February 2027 at 13:40"
+        }
+      ],
+      "entry": {
+        "id": 1,
+        "kind": "plan",
+        "words": "",
+        "value": "2027-02-09T13:40",
+        "quote": "Train R 41 from Selvhaven to Kornmark on Tuesday 9 February 2027 at 13:40",
+        "mail": 1,
+        "doubt": "",
+        "plan": {
+          "type": "train",
+          "number": "R 41",
+          "from": {
+            "name": "Selvhaven"
+          },
+          "to": {
+            "name": "Kornmark"
+          }
+        }
+      },
+      "expect": null
+    }
+  ]
+}

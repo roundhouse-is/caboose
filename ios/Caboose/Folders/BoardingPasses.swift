@@ -37,6 +37,8 @@ nonisolated struct TicketRide: Equatable, Sendable {
     let over: Date
     /// The page does not agree with the paper of the ticket: a doubtful reading, or a later mail with another time or train.
     let doubtful: Bool
+    /// What differs, see `BookingCompare`.
+    var note: BookingCompare.Note? = nil
 }
 
 /// One pass card shown on the trip page and in the full-screen code view.
@@ -81,7 +83,7 @@ nonisolated struct BoardingPassItem: Identifiable, Equatable, Sendable {
     /// It is not clear which ride and which person the code is for, see `TicketMatch`.
     var unsure = false
     /// Of `entries` of an `unsure` one, those that do not agree with the paper by now.
-    var changed: Set<Int> = []
+    var changed: [Int: BookingCompare.Note] = [:]
     /// The paper has a web link as a code too, which is no ticket of its own.
     var link = false
     /// True when the bookings on the page and the paper of the ticket do not agree.
@@ -374,10 +376,10 @@ nonisolated enum BoardingPasses {
         return other ? [] : stop.leg.people
     }
 
-    /// True when a later mail, that is no ticket itself, has a seat for `ride` and does not say clearly for whom of `people`.
-    private static func seatOpen(_ ride: TicketMatch.Ride, _ stop: Stop, _ people: [Rider], _ state: FolderState) -> Bool {
+    /// The later mail, that is no ticket itself, which has a seat for `ride` and does not say clearly for whom of `people`.
+    private static func seatOpen(_ ride: TicketMatch.Ride, _ stop: Stop, _ people: [Rider], _ state: FolderState) -> FolderEntry? {
         let tickets = Set(state.papers.map(\.id)), known = people.map(\.seat), nameless = people.contains { $0.name.isBlank }
-        return state.chain(stop.entry).contains { e in
+        return state.chain(stop.entry).first { e in
             e.at > ride.entry.at && !e.said && !e.posted && !e.added && !tickets.contains(e.mail)
                 && (Leg.of(e)?.people ?? []).contains { !$0.seat.isBlank && !known.contains($0.seat) && ($0.name.isBlank || nameless) }
         }
@@ -386,10 +388,17 @@ nonisolated enum BoardingPasses {
     /// True when the page now has another time or another train than the paper of the ticket.
     private static func moved(_ ride: TicketMatch.Ride, _ stop: Stop) -> Bool {
         let said = ride.entry
-        if said.id == stop.entry.id { return false }
+        // The person said what holds.
+        if said.id == stop.entry.id || stop.entry.confirmed || stop.entry.mine { return false }
         if FolderCheck.date(said.value) != stop.day { return true }
         if let time = FolderCheck.time(said.value).map({ $0.hour * 60 + $0.minute }), let now = stop.time, time != now { return true }
         return !ride.leg.number.isEmpty && !stop.leg.number.isEmpty && Leg.plain(ride.leg.number) != Leg.plain(stop.leg.number)
+    }
+
+    /// What of `ride` differs from what the page has by now for `stop`, or nil.
+    private static func differs(_ ride: TicketMatch.Ride, _ stop: Stop, _ people: [Rider], _ state: FolderState) -> BookingCompare.Note? {
+        if stop.doubtful || moved(ride, stop), let n = BookingCompare.ticket(ride, stop, state) { return n }
+        return seatOpen(ride, stop, people, state).map { e in BookingCompare.seat(people, Leg.of(e)?.people ?? [], state.mail(e).map { BookingCompare.source($0, state.zone) } ?? "A later mail") }
     }
 
     private static func seated(_ people: [Rider]) -> [Rider] {
@@ -422,7 +431,7 @@ nonisolated enum BoardingPasses {
         // The paper says that it does not cover them, also when another ticket or the word of the person covers the train by now.
         let open = byNow(printed.rides.filter { !$0.covered }).map(\.stop)
         if rides.isEmpty, !paid.isEmpty || open.isEmpty { return [] }
-        let changed = Set(live.filter { r, s in s.doubtful || moved(r, s) || seatOpen(r, s, r.leg.people, state) }.map(\.stop.entry.id))
+        let changed = Dictionary(live.compactMap { r, s in differs(r, s, r.leg.people, state).map { (s.entry.id, $0) } }) { _, b in b }
         let certain = live.filter { !$0.stop.doubtful }, sure = certain.isEmpty ? live : certain
         let agreement = agreement(paper, sure.map(\.stop), trip, state, terms)
         if agreement?.cancelled == true { return [] }
@@ -447,12 +456,12 @@ nonisolated enum BoardingPasses {
             var known = Set<String>()
             let names = all.flatMap(\.self).map { $0.name.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty && known.insert(Leg.plain($0)).inserted }
             let list = mine.enumerated().map { n, one in
-                let (r, s) = one, seats = seats[n], l = s.leg, to = l.to.name.isEmpty ? l.to.code : l.to.name, clock = s.time.map(FolderTrip.shown) ?? ""
+                let (r, s) = one, seats = seats[n], l = s.leg, to = l.to.name.isEmpty ? l.to.code : l.to.name, clock = s.time.map(FolderTrip.shown) ?? "", note = differs(r, s, all[n], state)
                 return TicketRide(
                     entry: s.entry.id, title: l.title(s.entry.words), whenLine: TripFrame.short(s.day) + (clock.isEmpty ? "" : ", \(clock)"), placeLine: place(l), clock: clock,
                     said: [s.time.map(FolderTrip.shown), l.type, to.isEmpty ? nil : "to \(to)"].compactMap(\.self).joined(separator: " "),
                     seats: oneSeating || seats.isEmpty ? "" : TripNumbers.seatWords(seats), day: s.day, over: trip.ticketOver(s),
-                    doubtful: s.doubtful || moved(r, s) || seatOpen(r, s, all[n], state))
+                    doubtful: note != nil, note: note)
             }
             let about = mine.isEmpty ? (rides.isEmpty ? open : rides) : mine.map(\.stop)
             // The name counts for the ride that comes next. Where it is not clear which one that is, it has only a day that they all have.
@@ -475,7 +484,7 @@ nonisolated enum BoardingPasses {
             item.rides = list
             item.entries = Set((rides.isEmpty ? [] : about).map(\.entry.id))
             item.unsure = mine.isEmpty && !paid.isEmpty
-            item.changed = mine.isEmpty ? changed : []
+            item.changed = mine.isEmpty ? changed : [:]
             item.uncovered = open.map(\.coverLine).filter { !$0.isEmpty }
             item.party = party(names, max(all.map(\.count).max() ?? 0, names.count), oneSeating ? seats.first ?? [] : [])
             item.bring = bring; item.order = order

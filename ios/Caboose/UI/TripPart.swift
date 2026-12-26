@@ -13,6 +13,65 @@ struct TripActs {
     var returns: (FolderEntry) -> Void = { _ in }
     /// Opens the menu of a planned stop. Nil where nothing can be changed.
     var planned: ((TripStops.DayPlan, PlannedStop) -> Void)? = nil
+    /// What the person says is right of a booking that does not agree with its paper.
+    var keep: ((FolderEntry, BookingCompare.Choice) -> Void)? = nil
+    var compare: CompareActs { open ? CompareActs(keep: keep, fix: fix) : CompareActs() }
+}
+
+/// The buttons of `BookingCompare`. Without `keep` only the words show.
+struct CompareActs {
+    var keep: ((FolderEntry, BookingCompare.Choice) -> Void)? = nil
+    var fix: ((FolderEntry) -> Void)? = nil
+}
+
+/// What of the doubtful bookings `ids` does not agree with their papers. With `acts` in full and with the buttons that they have, else in one line.
+struct CompareNotes: View {
+    let state: FolderState, ids: [Int]
+    var acts: CompareActs? = nil
+    var body: some View {
+        ForEach(state.given.filter { ids.contains($0.id) && !$0.sure }) { e in
+            if let n = BookingCompare.of(e, state) {
+                if let acts { CompareNote(entry: e, note: n, acts: acts) } else { Text(n.line).voice(.smallStrong, Ink.amberText).fixedSize(horizontal: false, vertical: true) }
+            }
+        }
+    }
+}
+
+struct CompareNote: View {
+    let entry: FolderEntry, note: BookingCompare.Note, acts: CompareActs
+    var body: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            ForEach(Array(note.lines.enumerated()), id: \.offset) { i, l in
+                if i == 0 { Text(l).voice(.smallStrong, Ink.amberText) } else { Text(l).voice(.body) }
+            }
+        }
+        .fixedSize(horizontal: false, vertical: true).accessibilityElement(children: .combine)
+        CompareChoices(entry: entry, note: note, acts: acts)
+    }
+}
+
+/// The buttons alone, for a row whose words are a button already.
+private struct CompareButtons: View {
+    let state: FolderState, id: Int, acts: CompareActs
+    var body: some View {
+        if acts.keep != nil, let e = state.given.first(where: { $0.id == id && !$0.sure }), let n = BookingCompare.of(e, state) { CompareChoices(entry: e, note: n, acts: acts).padding(.trailing, 14) }
+    }
+}
+
+private struct CompareChoices: View {
+    let entry: FolderEntry, note: BookingCompare.Note, acts: CompareActs
+    @Environment(\.dynamicTypeSize) private var type
+    /// "Keep 08:05" and "Use 08:20" fit beside one another, longer words do not.
+    private var short: Bool { !type.isAccessibilitySize && note.choices.count == 2 && note.choices.allSatisfy { $0.label.count <= 12 } }
+    var body: some View {
+        if let keep = acts.keep {
+            Group { if short { Pair { buttons(keep) } } else { Wrap(gap: 8) { buttons(keep) } } }.padding(.vertical, 4)
+        }
+    }
+    @ViewBuilder private func buttons(_ keep: @escaping (FolderEntry, BookingCompare.Choice) -> Void) -> some View {
+        ForEach(Array(note.choices.enumerated()), id: \.offset) { _, c in Button(c.label) { keep(entry, c) }.buttonStyle(OutlineButton()) }
+        if let fix = acts.fix, !note.choices.contains(where: { $0.entry != nil }) { Button("Edit") { fix(entry) }.buttonStyle(OutlineButton()).accessibilityLabel("Edit this booking") }
+    }
 }
 
 /// "Today, Friday 19 March", by the calendar of the phone.
@@ -38,6 +97,8 @@ struct NextMomentCardView: View {
     var onRead: (FolderEntry) -> Void = { _ in }
     var onPaper: (FolderMail) -> Void = { _ in }
     var openChat: ((UUID) -> Void)? = nil
+    /// What the buttons of a doubtful booking do.
+    var acts = CompareActs()
     /// The person says that it is done. Nil before its day.
     var onClose: (() -> Void)? = nil
     /// The card on top. Else it is what a row opens.
@@ -81,10 +142,10 @@ struct NextMomentCardView: View {
             if !time.isEmpty { Text(time).font(.largeTitle).fontWeight(.heavy).fixedSize(horizontal: false, vertical: true) }
             if !time.isEmpty { Text(card.zone).voice(.small).fixedSize(horizontal: false, vertical: true) }
             Text(card.title).voice(.title).fixedSize(horizontal: false, vertical: true)
-            if card.doubtful { Text("Compare: it does not agree with its paper.").voice(.small, Ink.amberText).fontWeight(.bold).fixedSize(horizontal: false, vertical: true) }
+            CompareNotes(state: state, ids: card.sources, acts: acts)
             if next, !leaving.isEmpty { LeaveLines(folder: folder, card: card, state: leaving) }
             // At the largest text the code and its button come before the details.
-            if let tickets, type.isAccessibilitySize { CardTicket(card: card, tickets: tickets) }
+            if let tickets, type.isAccessibilitySize { CardTicket(card: card, tickets: tickets, state: state, acts: acts) }
             if !card.way.isEmpty { Text(card.way).voice(.body).fixedSize(horizontal: false, vertical: true) }
             if !card.gateLine.isEmpty { Text(card.gateLine).voice(.body).fixedSize(horizontal: false, vertical: true) }
             if !card.coverLine.isEmpty { Text(card.coverLine).voice(.body).fixedSize(horizontal: false, vertical: true) }
@@ -120,9 +181,9 @@ struct NextMomentCardView: View {
             if !card.hours.isEmpty { Text("Opening hours: \(card.hours)").voice(.body).fixedSize(horizontal: false, vertical: true) }
             if !card.after.isEmpty {
                 Text("After that\(card.after)").voice(.body).fixedSize(horizontal: false, vertical: true)
-                if card.afterDoubtful { Text("Compare: it does not agree with its paper.").voice(.small, Ink.amberText).fontWeight(.bold).fixedSize(horizontal: false, vertical: true) }
+                CompareNotes(state: state, ids: card.afterSources)
             }
-            if let tickets, !type.isAccessibilitySize { CardTicket(card: card, tickets: tickets) }
+            if let tickets, !type.isAccessibilitySize { CardTicket(card: card, tickets: tickets, state: state, acts: acts) }
             let phone = URL(string: "tel:" + card.phone.filter { $0.isASCII && ($0.isNumber || $0 == "+") })
             if hasWay || hasCall || !source.isEmpty || !card.map.isEmpty || !papers.isEmpty || onClose != nil {
                 Wrap(gap: 8) {
@@ -217,19 +278,20 @@ struct TripTop: View {
             VStack(alignment: .leading, spacing: 6) {
                 Stencil("Next: " + nextDay(first.day), Ink.text)
                 Text(s.leg.type == Leg.car ? street(first.words) : first.words).voice(.lead).fontWeight(.bold)
-                if s.doubtful { Text("Compare: it does not agree with its paper.").voice(.small, Ink.amberText).fontWeight(.bold) }
+                CompareNotes(state: trip.state, ids: [s.entry.id])
                 if first.words.contains(where: \.isNumber), s.time != nil { Text(capital(zone)).voice(.small) }
                 if s.leg.moves, !first.words.contains(title) { Text(title).voice(.body) }
                 if s.leg.type == Leg.car { TripBranch(leg: s.leg, ends: first.ends) }
                 if let then {
                     let day = then.day == first.day ? "" : ", " + named(then.day, now).replacing("Today", with: "today").replacing("Tomorrow", with: "tomorrow")
                     Text("After that\(day): \(then.words)").voice(.body)
-                    if then.stop.doubtful { Text("Compare: it does not agree with its paper.").voice(.small, Ink.amberText).fontWeight(.bold) }
+                    CompareNotes(state: trip.state, ids: [then.stop.entry.id])
                 }
             }
             // At the largest text the card is taller than the screen, and its lines must wrap rather than end in dots.
             .fixedSize(horizontal: false, vertical: true)
             .accessibilityElement(children: .combine)
+            CompareButtons(state: trip.state, id: s.entry.id, acts: acts.compare)
             TripActions(trip: trip, stop: s, ends: first.ends, papers: trip.papers(s), opens: acts.paper, acts: acts, card: true)
         }
         .padding(.horizontal, 14).padding(.top, 14).padding(.bottom, 6).frame(maxWidth: .infinity, alignment: .leading).card(Ink.amber, fill: Ink.amberFill)
@@ -427,7 +489,7 @@ private struct TripStopRow: View {
             HStack(spacing: 8) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text([s.endTime.map(FolderTrip.shown) ?? "", l.type == Leg.stay ? "Check out" : "Return the car"].filter { !$0.isEmpty }.joined(separator: " ")).voice(.body)
-                    if s.doubtful { Text("Compare: it does not agree with its paper.").voice(.small, Ink.amberText).fontWeight(.bold) }
+                    CompareNotes(state: trip.state, ids: [s.entry.id])
                 }
                 .fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
                 Image(systemName: "chevron.right").font(.system(size: 14, weight: .semibold)).foregroundStyle(Ink.soft).accessibilityHidden(true)
@@ -452,6 +514,7 @@ private struct TripStopRow: View {
                 .accessibilityElement(children: .combine)
                 .accessibilityHint(manual ? (acts.open ? "Edits this entry" : "") : "Opens its mail")
             }
+            CompareButtons(state: trip.state, id: s.entry.id, acts: acts.compare)
             TripActions(trip: trip, stop: s, ends: row.ends, papers: row.ends || l.cancelled ? [] : trip.papers(s), acts: acts, cancelled: l.cancelled)
         }
     }
@@ -469,7 +532,7 @@ private struct TripStopRow: View {
                 }
             }
             Text(row.ends ? car ? street(l.giveBack()) : "Check out: \(l.name.isEmpty ? title : l.name)" : car ? street(l.pickUp()) : stay ? "Check in: \(l.name.isEmpty ? title : l.name)" : title).voice(.strong, ink)
-            if s.doubtful { Text("Compare: it does not agree with its paper.").voice(.small, Ink.amberText).fontWeight(.bold) }
+            CompareNotes(state: trip.state, ids: [s.entry.id], acts: CompareActs())
             if !row.ends, !s.coverLine.isEmpty { Text(s.coverLine).voice(.body) }
             if car {
                 TripBranch(leg: l, ends: row.ends)

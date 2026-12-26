@@ -38,11 +38,18 @@ nonisolated struct TicketDesk: Sendable {
     /// True when the ticket on `card` says Compare. A doubtful booking says so itself.
     static func compare(_ card: MomentCard.Card, _ item: BoardingPassItem) -> Bool { differs(card, item) && !card.doubtful }
 
-    /// What the ticket says beside Compare, about the bookings `on`: that its paper has it otherwise, or only that nobody knows what the code is for.
+    /// What the ticket says beside Compare, about the bookings `on`: what its paper has otherwise, or only that nobody knows what the code is for.
     static func says(_ item: BoardingPassItem, on: [Int]? = nil) -> String {
-        item.unsure && item.changed.isDisjoint(with: on ?? Array(item.entries)) ? unclear : differs
+        let l = notes(item, on: on)
+        return l.isEmpty ? unclear : l.map(\.note.line).joined(separator: " ")
     }
-    private static let differs = "Compare: it does not agree with its paper.", unclear = "Compare: this code may be for something else."
+    /// What differs between the ticket and the bookings `on`, each once and with its booking.
+    static func notes(_ item: BoardingPassItem, on: [Int]? = nil) -> [(entry: Int, note: BookingCompare.Note)] {
+        let on = on ?? item.entries.sorted(); var seen = Set<[String]>()
+        return (on.compactMap { id in item.changed[id].map { (entry: id, note: $0) } } + item.rides.filter { on.contains($0.entry) }.compactMap { r in r.note.map { (entry: r.entry, note: $0) } })
+            .filter { seen.insert($0.note.lines).inserted }
+    }
+    private static let unclear = "Compare: this code may be for something else."
 
     static func button(_ card: MomentCard.Card) -> String { buttons[card.legType == Leg.flight ? 1 : 0] }
     static let buttons = ["Show ticket", "Show pass"]

@@ -2288,20 +2288,21 @@ class FolderWork(
     }
 
     /** The person looked at a doubtful entry and it is right. */
-    suspend fun confirm(id: Long, entry: Long) = writing.withLock {
-        if (dao.one(id) == null) return@withLock
-        val e = dao.entriesOnce(id).firstOrNull { it.id == entry } ?: return@withLock
+    suspend fun confirm(id: Long, entry: Long): Was = writing.withLock {
+        if (dao.one(id) == null) return@withLock Was(emptyList(), emptyList())
+        val e = dao.entriesOnce(id).firstOrNull { it.id == entry } ?: return@withLock Was(emptyList(), emptyList()); var added = emptyList<Long>()
         dao.confirm(entry)
         if (e.kind == Leg.KIND) {
             val l = Leg.of(e)
             if (l != null && l.notCovered && l.coverQuote.isNotBlank()) {
                 val part = CoverPart(e.value, l.from.name.ifEmpty { l.from.code }, l.to.name.ifEmpty { l.to.code })
                 val has = dao.entriesOnce(id).any { x -> x.kind == "step" && x.label == "cover" && CoverPart.of(x.plan)?.let { p -> p.start == part.start && p.from == part.from && p.to == part.to } == true }
-                if (!has) dao.insertEntries(listOf(FolderEntry(folderId = e.folderId, kind = "step", label = "cover", words = l.coverStep(e.value), quote = l.coverQuote,
+                if (!has) added = dao.insertEntries(listOf(FolderEntry(folderId = e.folderId, kind = "step", label = "cover", words = l.coverStep(e.value), quote = l.coverQuote,
                     source = e.source, sourceId = e.sourceId, at = e.at, who = "person", plan = part.text())))
             }
         }
         settled(id)
+        Was(listOf(e), added)
     }
 
     /**

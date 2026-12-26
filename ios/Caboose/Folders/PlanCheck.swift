@@ -123,7 +123,7 @@ nonisolated enum PlanCheck {
     private static let clockAt = Finder(#"(?<![\d.,:])(\d{1,2})(?:[.:h](\d{2}))?\s*(am|pm|AM|PM|a\.m|p\.m|A\.M|P\.M)?(?![\d:])"#)
 
     /// The times on one line, with dates masked out so 17.12. is no time.
-    private static func timesIn(_ line: String) -> [(minute: Int, at: NSRange)] {
+    static func timesIn(_ line: String) -> [(minute: Int, at: NSRange)] {
         var mask = Array(line.utf16)
         for d in FolderDates.find(line) {
             for i in max(0, d.at.location)..<min(mask.count, d.at.location + d.at.length) { mask[i] = 32 }

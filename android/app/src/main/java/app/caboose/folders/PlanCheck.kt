@@ -94,7 +94,7 @@ object PlanCheck {
     private val clockAt = Regex("(?<![\\d.,:])(\\d{1,2})(?:[.:h](\\d{2}))?\\s*(am|pm|a\\.m|p\\.m)?(?![\\d:])", RegexOption.IGNORE_CASE)
 
     /** The times on one line, with dates masked out so 17.12. is no time. */
-    private fun timesIn(line: String): List<Pair<LocalTime, IntRange>> {
+    internal fun timesIn(line: String): List<Pair<LocalTime, IntRange>> {
         val mask = line.toCharArray()
         for (d in FolderDates.find(line)) for (i in d.at.first..d.at.last) if (i in mask.indices) mask[i] = ' '
         val clean = String(mask)

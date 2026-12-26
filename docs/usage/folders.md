@@ -401,7 +401,7 @@ A mail you took out with **Not this** does not come back either. When no other m
 
 ## Two marks to look at
 
-- **Compare**: the entry does not agree with its sentence in the mail or paper. Tap it and read the source.
+- **Compare**: the entry does not agree with its sentence in the mail or paper. Tap it and read the source. A booking of a trip shows both values with their source, and you tap the right one: **Keep 08:05** or **Use 08:20**.
 - **New. Check it**: a mail asks for money, or brings a new phone number, account or address. Anybody can ask for that in a mail. Call them on a number you had before.
 
 Neither counts for the first lines, a trip day or time, or the next step until you tap **This is right**.

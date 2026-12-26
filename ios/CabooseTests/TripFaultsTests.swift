@@ -702,14 +702,17 @@ private final class TripFaultsHere {}
         f.mails = [m]
         let quote = "Die Fahrkarte ist für diesen Abschnitt nicht gültig."
         let leg = Leg(type: Leg.train, number: "RE96", booking: "T-30", from: TripSpot(name: "Nordhafen Hbf", gate: "3"), to: TripSpot(name: "Tindvik"), end: "2027-02-09T20:47", notCovered: true, coverQuote: quote)
-        let e = legEntry(1, m.id, base, "2027-02-09T18:09", leg, doubt: .compare)
+        let e = legEntry(f.numbered(), m.id, base, "2027-02-09T18:09", leg, doubt: .compare)
         f.entries = [e]
         try store.context.save()
         let work = FolderWork(store: store, mail: MailDesk(boxes: { [] }, works: { _ in false }, found: FoundAddresses(), open: { _ in fatalError("no mailbox") }),
                               model: { FolderModel(room: 8_000) { _, _ in "{}" } }, now: { base.addingTimeInterval(1_000) }, zone: zone, language: "English")
-        await work.confirm(f, e.id)
+        let kept = await work.confirm(f, e.id)
         let st = FolderState(f.mails, f.entries, zone: zone)
         #expect(st.openSteps.contains { $0.words.contains("18:09") && $0.words.contains("Tindvik") }, "confirming the doubtful uncovered train adds its open step: \(st.openSteps.map(\.words))")
+        work.undoWas(f, kept)
+        #expect(f.entries.map(\.kind) == [.plan], "Undo takes the step back as well")
+        #expect(f.entries.allSatisfy { !$0.confirmed })
     }
 
     private func pairModel(_ pair: JSON, order: String = "700100200400") throws -> (String, String) -> String {

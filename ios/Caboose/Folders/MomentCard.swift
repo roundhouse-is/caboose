@@ -38,6 +38,8 @@ nonisolated enum MomentCard {
         var bring: [String] = [], gateLine = "", coverLine = ""
         var after = "", afterDoubtful = false, doubtful = false
         var entryId = 0, legType = ""
+        /// The entries of what comes after.
+        var afterSources: [Int] = []
         /// The entries that the card shows as one, and the tickets and passes of all their mails.
         var sources: [Int] = [], papers: [Int] = []
         /// The fuel rule of a rental, for its return.
@@ -277,7 +279,7 @@ nonisolated enum MomentCard {
         guard let then else { return card }
         let d = then.first.day, day = d == card.day ? "" : d == today ? ", today" : d == today.plus(days: 1) ? ", tomorrow" : ", " + FolderTrip.on(d)
         card.after = day + ": " + said(then)
-        card.afterDoubtful = then.doubtful
+        card.afterDoubtful = then.doubtful; card.afterSources = then.moments.map(\.stop.entry.id)
         return card
     }
 }

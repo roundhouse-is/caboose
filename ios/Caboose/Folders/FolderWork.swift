@@ -1194,20 +1194,21 @@ struct FolderWork {
         return change(cur, id) { $0.fix = .gone; $0.fixed = now(); $0.confirmed = false }
     }
     /// The person looked at a doubtful entry and it is right.
-    func confirm(_ f: Folder, _ id: Int) async {
-        guard let cur = editable(f) else { return }
-        change(cur, id) { $0.confirmed = true }
-        guard let e = cur.entries.first(where: { $0.id == id }) else { return }
+    @discardableResult func confirm(_ f: Folder, _ id: Int) async -> Was {
+        guard let cur = editable(f) else { return Was() }
+        var old = Was(entries: change(cur, id) { $0.confirmed = true })
+        guard let e = cur.entries.first(where: { $0.id == id }) else { return old }
         if e.kind == .plan, let l = Leg.of(e), l.notCovered, !l.coverQuote.isEmpty {
             let part = CoverPart(start: e.value, from: l.from.name.isEmpty ? l.from.code : l.from.name, to: l.to.name.isEmpty ? l.to.code : l.to.name)
             let has = cur.entries.contains { x in x.kind == .step && x.label == "cover" && CoverPart.parse(x.plan).map { $0.start == part.start && $0.from == part.from && $0.to == part.to } == true }
             if !has {
                 var s = FolderEntry(kind: .step, label: "cover", words: l.coverStep(e.value), quote: l.coverQuote, mail: e.mail, message: e.message, at: e.at)
                 s.yours = true; s.plan = part.text; s.id = cur.numbered()
-                cur.entries.append(s)
+                cur.entries.append(s); old.added = [s.id]
                 settle(cur)
             }
         }
+        return old
     }
     /// The person picked one side of a Compare of two terms: the other goes, and the chosen one stays.
     @discardableResult func chooseTerm(_ f: Folder, keep: Int, drop: Int) -> [FolderEntry] {

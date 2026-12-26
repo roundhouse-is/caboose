@@ -41,6 +41,7 @@ data class TicketRide(
     val day: LocalDate,
     /** When the ticket is no longer needed for it, see [FolderTrip.ticketOver]. */ val over: Instant,
     /** The page does not agree with the paper of the ticket: a doubtful reading, or a later mail with another time or train. */ val doubtful: Boolean,
+    /** What differs, see [BookingCompare]. */ val note: BookingCompare.Note? = null,
 )
 
 /** One pass card shown on the trip page and in the full-screen code view. */
@@ -75,7 +76,7 @@ data class BoardingPassItem(
     /** When it is over, or null when no ride is known. */ val over: Instant? = null,
     /** The day that [name] says. */ val nameDay: LocalDate? = null,
     /** It is not clear which ride and which person the code is for, see [TicketMatch]. */ val unsure: Boolean = false,
-    /** Of [entries] of an [unsure] one, those that do not agree with the paper by now. */ val changed: Set<Long> = emptySet(),
+    /** Of [entries] of an [unsure] one, those that do not agree with the paper by now, and what differs. */ val changed: Map<Long, BookingCompare.Note> = emptyMap(),
     /** The paper has a web link as a code too, which is no ticket of its own. */ val link: Boolean = false,
 ) {
     /** True when the bookings on the page and the paper of the ticket do not agree. */
@@ -357,10 +358,10 @@ object BoardingPasses {
         return if (other) emptyList() else stop.leg.people
     }
 
-    /** True when a later mail, that is no ticket itself, has a seat for [ride] and does not say clearly for whom of [people]. */
-    private fun seatOpen(ride: TicketMatch.Ride, stop: Stop, people: List<Rider>, state: FolderState): Boolean {
+    /** The later mail, that is no ticket itself, which has a seat for [ride] and does not say clearly for whom of [people]. */
+    private fun seatOpen(ride: TicketMatch.Ride, stop: Stop, people: List<Rider>, state: FolderState): FolderEntry? {
         val tickets = state.papers.map { it.id }.toSet(); val known = people.map { it.seat }
-        return state.chain(stop.entry).any { e ->
+        return state.chain(stop.entry).firstOrNull { e ->
             e.at > ride.entry.at && e.source == FolderEntry.MAIL && e.sourceId !in tickets &&
                 Leg.of(e)?.people.orEmpty().any { n -> n.seat.isNotBlank() && n.seat !in known && (n.name.isBlank() || people.any { it.name.isBlank() }) }
         }
@@ -369,7 +370,8 @@ object BoardingPasses {
     /** True when the page now has another time or another train than the paper of the ticket. */
     private fun moved(ride: TicketMatch.Ride, stop: Stop): Boolean {
         val said = ride.entry
-        if (said.id == stop.entry.id) return false
+        // The person said what holds.
+        if (said.id == stop.entry.id || stop.entry.confirmed || stop.entry.mine) return false
         val time = FolderCheck.time(said.value)
         return FolderCheck.date(said.value) != stop.day || time != null && stop.time != null && time != stop.time ||
             ride.leg.number.isNotEmpty() && stop.leg.number.isNotEmpty() && Leg.plain(ride.leg.number) != Leg.plain(stop.leg.number)
@@ -394,8 +396,11 @@ object BoardingPasses {
         // The paper says that it does not cover them, also when another ticket or the word of the person covers the train by now.
         val open = byNow(printed.rides - paid.toSet()).map { it.second }; val rides = live.map { it.second }
         if (rides.isEmpty() && (paid.isNotEmpty() || open.isEmpty())) return emptyList()
-        val differs = { r: TicketMatch.Ride, s: Stop -> s.doubtful || moved(r, s) }
-        val changed = live.filter { (r, s) -> differs(r, s) || seatOpen(r, s, r.leg.people, state) }.map { it.second.entry.id }.toSet()
+        val differs = { r: TicketMatch.Ride, s: Stop, people: List<Rider> ->
+            (if (s.doubtful || moved(r, s)) BookingCompare.ticket(r, s, state) else null)
+                ?: seatOpen(r, s, people, state)?.let { e -> BookingCompare.seat(people, Leg.of(e)?.people.orEmpty(), state.mail(e)?.let { BookingCompare.source(it, state.zone) } ?: "A later mail") }
+        }
+        val changed = live.mapNotNull { (r, s) -> differs(r, s, r.leg.people)?.let { s.entry.id to it } }.toMap()
         val sure = rides.filter { !it.doubtful }.ifEmpty { rides }
         val agreement = agreement(paper, sure, trip, state, terms)
         if (agreement?.cancelled == true) return emptyList()
@@ -415,10 +420,10 @@ object BoardingPasses {
             val party = listOf(names.joinToString(", "), if (count > 1 && names.size < count) "$count people" else "",
                 seats.firstOrNull()?.takeIf { oneSeating && it.isNotEmpty() }?.let(TripNumbers::seatWords)?.let { w -> if (count > 1 && names.size < count || names.isNotEmpty()) w.replaceFirstChar(Char::lowercase) else w }.orEmpty()).filter { it.isNotEmpty() }.joinToString(", ")
             val list = mine.mapIndexed { n, (r, s) ->
-                val l = s.leg; val clock = s.time?.toString().orEmpty()
+                val l = s.leg; val clock = s.time?.toString().orEmpty(); val note = differs(r, s, people[n])
                 TicketRide(s.entry.id, l.title(s.entry.words), listOf(TripFrame.short(s.day), clock).filter { it.isNotEmpty() }.joinToString(", "), clock, place(l),
                     listOfNotNull(s.time?.toString(), l.type, l.to.name.ifEmpty { l.to.code }.takeIf { it.isNotEmpty() }?.let { "to $it" }).joinToString(" "),
-                    seats[n].takeIf { !oneSeating && it.isNotEmpty() }?.let(TripNumbers::seatWords).orEmpty(), s.day, trip.ticketOver(s), differs(r, s) || seatOpen(r, s, people[n], state))
+                    seats[n].takeIf { !oneSeating && it.isNotEmpty() }?.let(TripNumbers::seatWords).orEmpty(), s.day, trip.ticketOver(s), note != null, note)
             }
             val known = mine.map { it.second }.ifEmpty { rides }.ifEmpty { open }
             // The name counts for the ride that comes next. Where it is not clear which one that is, it has only a day that they all have.
@@ -436,7 +441,7 @@ object BoardingPasses {
                 format = code.format, value = code.value, cropPath = code.cropPath, blurry = code.blurry, isPass = code.isPass, alt = code.alt,
                 day = known.minOf { it.day }, endDay = known.maxOf { it.endDay ?: it.day }, raw = code.raw,
                 name = listOf(wayWord, dayWord).filter { it.isNotEmpty() }.joinToString(", ").replaceFirstChar(Char::uppercase), nameDay = day,
-                rides = list, entries = known.takeIf { rides.isNotEmpty() }.orEmpty().map { it.entry.id }.toSet(), unsure = mine.isEmpty() && paid.isNotEmpty(), changed = if (mine.isEmpty()) changed else emptySet(),
+                rides = list, entries = known.takeIf { rides.isNotEmpty() }.orEmpty().map { it.entry.id }.toSet(), unsure = mine.isEmpty() && paid.isNotEmpty(), changed = if (mine.isEmpty()) changed else emptyMap(),
                 uncovered = open.map { it.coverLine }.filter { it.isNotEmpty() }, party = party, bring = bring, order = order,
                 over = known.maxOf(trip::ticketOver),
             ), known.minOf(trip::begins), share?.rider ?: if (mine.isEmpty()) i else 0, paper.id, code.page)

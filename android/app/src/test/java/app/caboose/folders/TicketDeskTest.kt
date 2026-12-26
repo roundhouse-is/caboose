@@ -31,7 +31,7 @@ class TicketDeskTest {
             },
             part("entries").jsonArray.map { it.jsonObject }.map { e ->
                 FolderEntry(id = e.s("id").toLong(), folderId = 1, kind = e.s("kind"), words = e.s("words"), value = e.s("value"), quote = e.s("words"), source = FolderEntry.MAIL, sourceId = e.s("mail").toLong(),
-                    at = ms(e.s("at")), plan = e["leg"].toString(), replacedBy = e["by"]?.jsonPrimitive?.long, doubt = if (e["doubtful"] == null) "" else FolderEntry.COMPARE, fix = if (e["gone"] == null) "" else FolderEntry.GONE)
+                    at = ms(e.s("at")), plan = e["leg"].toString(), replacedBy = e["by"]?.jsonPrimitive?.long, doubt = if (e["doubtful"] == null) "" else FolderEntry.COMPARE, fix = if (e["gone"] == null) "" else FolderEntry.GONE, confirmed = e["confirmed"] != null)
             }, zone)
         val codes = part("codes").jsonObject.entries.associate { (k, v) -> k.toLong() to v.jsonArray.map { it.jsonObject }.map { DetectedCode(it["page"]!!.jsonPrimitive.int, it.s("format"), it.s("value"), "", false) } }
         val now = Instant.parse(c.s("now")); val today = now.atZone(zone).toLocalDate()
@@ -75,6 +75,8 @@ class TicketDeskTest {
             c.words("below")?.let { same("$id below", places(it, all), places(s.desk.without(on).takeIf { d -> d.visible }?.passes.orEmpty().map { p -> p.value }, all)) }
             c["compare"]?.let { l -> same("$id compare", l.jsonArray.map { it.jsonPrimitive.boolean }, on.map { p -> TicketDesk.compare(s.card!!, p) }) }
             c.words("say")?.let { same("$id say", it, on.map { p -> TicketDesk.says(p, s.card!!.sources) }) }
+            c.words("lines")?.let { same("$id lines", it, TicketDesk.notes(on[0], s.card!!.sources).single().second.lines) }
+            c.words("choices")?.let { same("$id choices", it, TicketDesk.notes(on[0], s.card!!.sources).single().second.choices.map { o -> o.label }) }
             if ("button" in c) same("$id button", c.s("button"), TicketDesk.button(s.card!!))
             if ("spoken" in c) same("$id spoken", c.s("spoken"), on.firstOrNull()?.let { TicketDesk.spoken(s.card!!, it) })
         }

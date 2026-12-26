@@ -84,6 +84,7 @@
         "TripPassShotsUITests",
         "TripPlanShotsUITests",
         "TripRentalShotsUITests",
+        "TripTellsShotsUITests",
         "TripSearchShotsUITests",
         "TripSetupShotsUITests",
         "TripStopShotsUITests",

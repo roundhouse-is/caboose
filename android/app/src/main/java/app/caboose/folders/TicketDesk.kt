@@ -37,9 +37,12 @@ class TicketDesk private constructor(val deck: BoardingPassDeck, private val los
         /** True when the ticket on [card] says Compare. A doubtful booking says so itself. */
         fun compare(card: MomentCard.Card, item: BoardingPassItem): Boolean = differs(card, item) && !card.doubtful
 
-        /** What the ticket says beside Compare, about the bookings [on]: that its paper has it otherwise, or only that nobody knows what the code is for. */
-        fun says(item: BoardingPassItem, on: Collection<Long> = item.entries): String = if (item.unsure && on.none { it in item.changed }) UNCLEAR else DIFFERS
-        private const val DIFFERS = "Compare: it does not agree with its paper."
+        /** What the ticket says beside Compare, about the bookings [on]: what its paper has otherwise, or only that nobody knows what the code is for. */
+        fun says(item: BoardingPassItem, on: Collection<Long> = item.entries): String = notes(item, on).joinToString(" ") { it.second.line }.ifEmpty { UNCLEAR }
+
+        /** What differs between the ticket and the bookings [on], each once and with its booking. */
+        fun notes(item: BoardingPassItem, on: Collection<Long> = item.entries): List<Pair<Long, BookingCompare.Note>> =
+            (on.mapNotNull { id -> item.changed[id]?.let { id to it } } + item.rides.filter { it.entry in on }.mapNotNull { r -> r.note?.let { r.entry to it } }).distinctBy { it.second.lines }
         private const val UNCLEAR = "Compare: this code may be for something else."
 
         fun button(card: MomentCard.Card): String = if (card.legType == Leg.FLIGHT) "Show pass" else "Show ticket"

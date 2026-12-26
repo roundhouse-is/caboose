@@ -30,6 +30,7 @@ struct TicketDeskTests {
             o.replaced = e["by"]?.count
             if e["doubtful"] != nil { o.doubt = .compare }
             if e["gone"] != nil { o.fix = .gone }
+            if e["confirmed"] != nil { o.confirmed = true }
             return o
         }
         var codes: [Int: [DetectedCode]] = [:]
@@ -82,6 +83,11 @@ struct TicketDeskTests {
                 #expect(got == want, "\(id) compare")
             }
             if let want = words(c, "say") { let card = try #require(s.card), got = on.map { TicketDesk.says($0, on: card.sources) }; #expect(got == want, "\(id) say") }
+            if let want = words(c, "lines") {
+                let card = try #require(s.card), first = try #require(on.first), n = try #require(TicketDesk.notes(first, on: card.sources).first?.note)
+                #expect(n.lines == want, "\(id) lines")
+                #expect(n.choices.map(\.label) == words(c, "choices"), "\(id) choices")
+            }
             if let b = c["button"]?.word { let card = try #require(s.card); #expect(TicketDesk.button(card) == b, "\(id) button") }
             if let w = c["spoken"]?.word {
                 let card = try #require(s.card), said = on.first.map { TicketDesk.spoken(card, $0) }

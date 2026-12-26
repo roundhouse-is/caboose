@@ -53,6 +53,7 @@ class TripActs(
     val change: ((String, FolderEntry) -> Unit)? = null,
     val takeOut: ((FolderEntry) -> Unit)? = null,
     val close: () -> Unit,
+    /** What the person says is right of a booking that does not agree with its paper, see [BookingCompare]. */ val keep: ((FolderEntry, BookingCompare.Choice) -> Unit)? = null,
 )
 
 /** The time, which goes on while the page is looked at. */
@@ -61,6 +62,27 @@ internal fun rememberNow(): Instant {
     var now by remember { mutableStateOf(app.caboose.agent.TripBuild.now()) }; val life = LocalLifecycleOwner.current
     LaunchedEffect(life) { life.repeatOnLifecycle(Lifecycle.State.STARTED) { while (true) { now = app.caboose.agent.TripBuild.now(); delay(TRIP_TICK_MS) } } }
     return now
+}
+
+/** What of the doubtful bookings [ids] does not agree with their papers. With [acts] also the buttons that keep the right one, else in one line. */
+@Composable
+internal fun CompareNotes(state: FolderState, ids: List<Long>, acts: TripActs?) {
+    val notes = remember(state, ids) { state.given.filter { it.id in ids }.mapNotNull { e -> BookingCompare.of(e, state)?.let { e to it } }.distinctBy { it.second.lines } }
+    notes.forEach { (e, n) -> if (acts == null) Text(n.line, style = T.small.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold), color = C.amberText) else CompareNote(e, n, acts) }
+}
+
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+internal fun CompareNote(e: FolderEntry, n: BookingCompare.Note, acts: TripActs) {
+    Column(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        n.lines.forEachIndexed { i, l -> Text(l, style = if (i == 0) T.small.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold) else T.body, color = if (i == 0) C.amberText else C.text) }
+    }
+    val keep = acts.keep
+    if (!acts.open || keep == null) return
+    FlowRow(Modifier.padding(top = 2.dp, bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        n.choices.forEach { c -> OutlineButton(c.label, evenButton()) { keep(e, c) } }
+        if (n.choices.none { it.entry != null }) OutlineButton("Edit", evenButton(), spoken = "Edit this booking") { acts.fix(e) }
+    }
 }
 
 /** The next booking as the top card: time, place, booking number in large type, bring, deposit and Call when known. */
@@ -84,10 +106,10 @@ internal fun NextMomentCard(card: MomentCard.Card, state: FolderState, files: Li
             if (time.isNotBlank()) Text(time, style = T.bold.copy(fontSize = if (bigText()) 34.sp else 42.sp, lineHeight = if (bigText()) 38.sp else 46.sp), color = C.text)
             if (time.isNotBlank()) Text(card.zone, style = T.small, color = C.text)
             Text(if (card.legType == Leg.CAR) street(card.title) else card.title, style = T.bold.copy(fontSize = if (bigText()) 22.sp else 24.sp, lineHeight = if (bigText()) 28.sp else 30.sp), color = C.text)
-            if (card.doubtful) Text("Compare: it does not agree with its paper.", style = T.small.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold), color = C.amberText)
+            CompareNotes(state, card.sources, acts)
             if (next) LeaveLines(card, way, rememberNow())
             // At the largest text the code and its button come before the details.
-            if (tickets != null && bigText()) CardTicket(card, tickets)
+            if (tickets != null && bigText()) CardTicket(card, tickets, state, acts)
             if (card.way.isNotBlank()) Text(card.way, style = T.body, color = C.text)
             if (card.gateLine.isNotBlank()) Text(card.gateLine, style = T.body, color = C.text)
             if (card.coverLine.isNotBlank()) Text(card.coverLine, style = T.body, color = C.text)
@@ -114,9 +136,9 @@ internal fun NextMomentCard(card: MomentCard.Card, state: FolderState, files: Li
             if (card.hours.isNotBlank()) Text("Opening hours: ${card.hours}", style = T.body, color = C.text)
             if (card.after.isNotBlank()) {
                 Text("After that${card.after}", style = T.body, color = C.text)
-                if (card.afterDoubtful) Text("Compare: it does not agree with its paper.", style = T.small.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold), color = C.amberText)
+                CompareNotes(state, card.afterSources, null)
             }
-            if (tickets != null && !bigText()) CardTicket(card, tickets)
+            if (tickets != null && !bigText()) CardTicket(card, tickets, state, acts)
             if (own.isNotEmpty() || source.isNotBlank() || hasCall || hasWay || card.map.isNotBlank() || onClose != null) {
                 FlowRow(Modifier.padding(top = 4.dp, bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     val lead: () -> Unit = { scope.launch { if (next) followTo(ctx, card); directions(ctx, card.directions, way.plan?.by) } }
@@ -151,13 +173,13 @@ internal fun TripTop(t: FolderTrip, now: Instant, files: List<FolderFile>, acts:
         Column(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Stencil("Next: " + (if (bigText()) shortDay(first.day) else day(first.day)), color = C.text)
             Text(if (first.stop.leg.type == Leg.CAR) street(first.words) else first.words, style = T.bold.copy(fontSize = 22.sp, lineHeight = 28.sp), color = C.text)
-            if (first.stop.doubtful) Text("Compare: it does not agree with its paper.", style = T.small.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold), color = C.amberText)
+            CompareNotes(t.state, listOf(first.stop.entry.id), acts)
             if (first.words.any(Char::isDigit) && first.stop.time != null) Text(zone(first), style = T.small, color = C.text)
             if (!first.words.contains(first.stop.leg.title(first.stop.entry.words)) && first.stop.leg.moves) Text(first.stop.leg.title(first.stop.entry.words), style = T.body, color = C.text)
             if (first.stop.leg.type == Leg.CAR) Branch(first.stop.leg, first.ends)
             next.getOrNull(1)?.let {
                 Text("After that${if (it.day == first.day) "" else ", " + day(it.day).let { d -> if (d.startsWith("To")) d.replaceFirstChar(Char::lowercase) else d }}: ${it.words}", style = T.body, color = C.text)
-                if (it.stop.doubtful) Text("Compare: it does not agree with its paper.", style = T.small.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold), color = C.amberText)
+                CompareNotes(t.state, listOf(it.stop.entry.id), null)
             }
             StopActions(t, first.stop, files, acts, ends = first.ends, card = true)
         }
@@ -304,7 +326,7 @@ private fun StopRow(t: FolderTrip, r: TripRow, files: List<FolderFile>, acts: Tr
                     if (time != null) Text(z, style = T.small, color = C.text2)
                 }
                 Text(if (r.ends) (if (car) street(l.giveBack()) else "Check out: ${l.name.ifEmpty { title }}") else if (car) street(l.pickUp()) else if (stay) "Check in: ${l.name.ifEmpty { title }}" else title, style = T.bold, color = if (l.cancelled) C.text2 else C.text)
-                if (s.doubtful) Text("Compare: it does not agree with its paper.", style = T.small.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold), color = C.amberText)
+                CompareNotes(t.state, listOf(s.entry.id), acts)
                 if (!r.ends && s.coverLine.isNotEmpty()) Text(s.coverLine, style = T.body, color = C.text)
                 if (car) Branch(l, r.ends)
                 else if (l.moves) {
@@ -337,13 +359,13 @@ private fun ReturnRow(t: FolderTrip, s: Stop, files: List<FolderFile>, acts: Tri
     Row(Modifier.opens("open the time, the place and the telephone") { open = true }, Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(listOf(s.endTime?.toString().orEmpty(), if (s.leg.type == Leg.STAY) "Check out" else "Return the car").filter { it.isNotEmpty() }.joinToString(" "), style = T.body, color = C.text)
-            if (s.doubtful) Text("Compare: it does not agree with its paper.", style = T.small.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold), color = C.amberText)
+            CompareNotes(t.state, listOf(s.entry.id), null)
         }
         Image(rememberVectorPainter(Ic.Chevron), null, colorFilter = ColorFilter.tint(C.text3), modifier = Modifier.size(18.dp))
     }
     val card = (if (open) remember(t) { MomentCard.returns(t, AgreementTerms.of(t.state.given, t.state.mails), s.entry.id) } else null) ?: return
     // A mail or a chat opens under the sheet, so it goes first.
-    val own = TripActs(acts.open, { open = false; acts.show(it) }, acts.fix, { open = false; acts.file(it) }, openChat = acts.openChat?.let { go -> { id -> open = false; go(id) } }, close = acts.close)
+    val own = TripActs(acts.open, { open = false; acts.show(it) }, acts.fix, { open = false; acts.file(it) }, openChat = acts.openChat?.let { go -> { id -> open = false; go(id) } }, close = acts.close, keep = acts.keep?.let { go -> { e, c -> open = false; go(e, c) } })
     ModalBottomSheet(onDismissRequest = { open = false }, sheetState = wholeSheet(), containerColor = C.bg, contentColor = C.text, shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).navigationBarsPadding().padding(bottom = 16.dp)) { NextMomentCard(card, t.state, files, own, next = false) }
     }

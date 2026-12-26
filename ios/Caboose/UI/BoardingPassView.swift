@@ -141,7 +141,7 @@ private struct TicketWords: View {
                     if !item.time(r).isEmpty { line(TripFrameLine.nbsp(item.time(r)), .body, ink) }
                     if !r.placeLine.isEmpty { line(r.placeLine, .body, soft) }
                     if !r.seats.isEmpty { line(r.seats, .body, ink) }
-                    if r.doubtful { line(TicketDesk.says(item), .subheadline.weight(.bold), amber) }
+                    if let n = r.note { line(n.line, .subheadline.weight(.bold), amber) }
                 }
                 if !item.party.isEmpty { line(item.party, .body.weight(.bold), ink) }
                 ForEach(item.uncovered, id: \.self) { line($0, .body, ink) }
@@ -252,7 +252,8 @@ struct CardTickets {
 
 /// The code of `card` on the card itself, with who is on it and its main button.
 struct CardTicket: View {
-    let card: MomentCard.Card, tickets: CardTickets
+    let card: MomentCard.Card, tickets: CardTickets, state: FolderState
+    var acts = CompareActs()
     /// The time and the buttons share the screen with the code, so it is smaller there.
     private static let side: CGFloat = 220
 
@@ -262,7 +263,13 @@ struct CardTicket: View {
                 VStack(alignment: .leading, spacing: 6) {
                     CodeButton(item: item, maxSide: Self.side, open: { tickets.open(item.id) }, openPaper: { tickets.openPaper(item.paperId) })
                     if !item.party.isEmpty { Text(item.party).voice(.strong).fixedSize(horizontal: false, vertical: true) }
-                    if TicketDesk.compare(card, item) { Text(TicketDesk.says(item, on: card.sources)).voice(.small, Ink.amberText).fontWeight(.bold).fixedSize(horizontal: false, vertical: true) }
+                    if TicketDesk.compare(card, item) {
+                        let notes = TicketDesk.notes(item, on: card.sources)
+                        if notes.isEmpty { Text(TicketDesk.says(item, on: card.sources)).voice(.smallStrong, Ink.amberText).fixedSize(horizontal: false, vertical: true) }
+                        ForEach(notes, id: \.note.lines) { n in
+                            if let e = state.given.first(where: { $0.id == n.entry }) { CompareNote(entry: e, note: n.note, acts: acts) }
+                        }
+                    }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             } foot: { item in

@@ -570,10 +570,12 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
                     if (cid != null) Links.wanted.value = Place.Chat(cid)
                 }
             }
+            val keep = { e: FolderEntry, c: BookingCompare.Choice -> away(if (c.entry == null) "Kept" else "Changed") { w -> if (c.entry == null) w.confirm(id, e.id).let { old -> { it.undoWas(id, old) } } else w.correct(id, c.entry).let { old -> { it.undo(id, entries = old) } } } }
             val acts = TripActs(!closed, show, { fixing = it.id }, { view(it) }, addOnDay = { d -> addingAt = AddChoice.Day to d }, openChat = openChat,
                 plan = if (closed) null else ({ said, marks -> away(said) { w -> val old = w.plan(id, marks); { it.undo(id, entries = old) } } }),
                 change = if (closed) null else ({ said, e -> away(said) { w -> val old = w.correct(id, e); { it.undo(id, entries = old) } } }),
-                takeOut = if (closed) null else ({ e -> away("Taken out") { w -> val old = w.takeOut(id, e.id); { it.undo(id, entries = old) } } })) { scope.launch { FolderDesk.close(ctx, id) } }
+                takeOut = if (closed) null else ({ e -> away("Taken out") { w -> val old = w.takeOut(id, e.id); { it.undo(id, entries = old) } } }),
+                keep = keep, close = { scope.launch { FolderDesk.close(ctx, id) } })
             val clock = if (trip != null) rememberNow() else null
             val next = rememberTripNext(f, trip, state, termsResult, clock, mailsRead != null && entriesRead != null, today, bringSame)
             val tripData = remember(f.trip) { TripData.of(f.trip) }

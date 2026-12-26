@@ -574,7 +574,7 @@
           "leg": { "type": "train", "number": "R 52", "from": { "name": "Kornmark", "zone": "Europe/Berlin" }, "to": { "name": "Tindvik", "zone": "Europe/Berlin" }, "end": "2027-02-09T11:00" } }
       ],
       "codes": { "1": [{ "page": 0, "format": "QR", "value": "TEST-A" }, { "page": 1, "format": "QR", "value": "TEST-B" }, { "page": 2, "format": "QR", "value": "TEST-C" }] },
-      "tickets": [{ "paper": 1, "rides": [], "doubtful": true, "says": "Compare: it does not agree with its paper." }, { "paper": 1, "rides": [], "doubtful": true, "says": "Compare: it does not agree with its paper." }, { "paper": 1, "rides": [], "doubtful": true, "says": "Compare: it does not agree with its paper." }], "compare": [true, true, true], "say": ["Compare: it does not agree with its paper.", "Compare: it does not agree with its paper.", "Compare: it does not agree with its paper."], "spoken": "Show the ticket" },
+      "tickets": [{ "paper": 1, "rides": [], "doubtful": true, "says": "Compare the time: 08:05 or 08:00?" }, { "paper": 1, "rides": [], "doubtful": true, "says": "Compare the time: 08:05 or 08:00?" }, { "paper": 1, "rides": [], "doubtful": true, "says": "Compare the time: 08:05 or 08:00?" }], "compare": [true, true, true], "say": ["Compare the time: 08:05 or 08:00?", "Compare the time: 08:05 or 08:00?", "Compare the time: 08:05 or 08:00?"], "spoken": "Show the ticket" },
     { "id": "on-the-card-of-the-other-train-they-may-be-for-something-else", "folder": "none", "now": "2027-02-09T08:20:00Z",
       "mails": [{ "id": 1, "paper": "shared", "place": "in", "at": "2026-12-22T09:00:00Z", "subject": "Ticket" }, { "id": 3, "paper": "", "place": "in", "at": "2027-01-10T09:00:00Z", "subject": "New time" }],
       "entries": [
@@ -586,10 +586,20 @@
           "leg": { "type": "train", "number": "R 52", "from": { "name": "Kornmark", "zone": "Europe/Berlin" }, "to": { "name": "Tindvik", "zone": "Europe/Berlin" }, "end": "2027-02-09T11:00" } }
       ],
       "codes": { "1": [{ "page": 0, "format": "QR", "value": "TEST-A" }, { "page": 1, "format": "QR", "value": "TEST-B" }, { "page": 2, "format": "QR", "value": "TEST-C" }] },
-      "tickets": [{ "paper": 1, "rides": [], "doubtful": true, "says": "Compare: it does not agree with its paper." }, { "paper": 1, "rides": [], "doubtful": true, "says": "Compare: it does not agree with its paper." }, { "paper": 1, "rides": [], "doubtful": true, "says": "Compare: it does not agree with its paper." }], "compare": [true, true, true], "say": ["Compare: this code may be for something else.", "Compare: this code may be for something else.", "Compare: this code may be for something else."], "spoken": "Show the ticket" },
+      "tickets": [{ "paper": 1, "rides": [], "doubtful": true, "says": "Compare the time: 08:05 or 08:00?" }, { "paper": 1, "rides": [], "doubtful": true, "says": "Compare the time: 08:05 or 08:00?" }, { "paper": 1, "rides": [], "doubtful": true, "says": "Compare the time: 08:05 or 08:00?" }], "compare": [true, true, true], "say": ["Compare: this code may be for something else.", "Compare: this code may be for something else.", "Compare: this code may be for something else."], "spoken": "Show the ticket" },
     { "id": "the-card-of-the-first-train-does-not-compare-for-the-second", "folder": "moved-second", "now": "2027-02-09T06:00:00Z",
       "tickets": [{ "paper": 1, "doubtful": true }], "card": ["TEST-ONE"], "compare": [false], "spoken": "Show the ticket for the 08:00 train to Kornmark", "below": [] },
-    { "id": "the-card-of-the-moved-train-compares", "folder": "moved-second", "now": "2027-02-09T08:20:00Z", "card": ["TEST-ONE"], "compare": [true], "spoken": "Show the ticket", "below": [] },
+    { "id": "the-card-of-the-moved-train-compares", "folder": "moved-second", "now": "2027-02-09T08:20:00Z", "card": ["TEST-ONE"], "compare": [true], "say": ["Compare the time: 09:45 or 09:30?"],
+      "lines": ["Compare the time", "Mail from an unknown sender, 10 Jan: 09:45", "This ticket: 09:30"], "choices": ["Keep 09:45", "Use 09:30"], "spoken": "Show the ticket", "below": [] },
+    { "id": "the-person-kept-the-moved-train", "folder": "moved-second", "now": "2027-02-09T08:20:00Z",
+      "entries": [
+        { "id": 30, "kind": "plan", "mail": 1, "at": "2026-12-22T09:00:01Z", "value": "2027-02-09T08:00", "words": "Train to Kornmark",
+          "leg": { "type": "train", "number": "R 41", "from": { "name": "Selvhaven", "zone": "Europe/Berlin" }, "to": { "name": "Kornmark", "zone": "Europe/Berlin" }, "end": "2027-02-09T09:10" } },
+        { "id": 31, "kind": "plan", "mail": 1, "at": "2026-12-22T09:00:01Z", "value": "2027-02-09T09:30", "words": "Train to Tindvik", "by": 33,
+          "leg": { "type": "train", "number": "R 52", "from": { "name": "Kornmark", "zone": "Europe/Berlin" }, "to": { "name": "Tindvik", "zone": "Europe/Berlin" }, "end": "2027-02-09T11:00" } },
+        { "id": 33, "kind": "plan", "mail": 3, "at": "2027-01-10T09:00:01Z", "confirmed": true, "value": "2027-02-09T09:45", "words": "Train to Tindvik",
+          "leg": { "type": "train", "number": "R 52", "from": { "name": "Kornmark", "zone": "Europe/Berlin" }, "to": { "name": "Tindvik", "zone": "Europe/Berlin" }, "end": "2027-02-09T11:15" } }
+      ], "card": ["TEST-ONE"], "compare": [false], "spoken": "Show the ticket for the 09:45 train to Tindvik", "below": [] },
     { "id": "what-to-bring-stands-once", "folder": "both-ways", "now": "2027-02-09T09:00:00Z",
       "same": [{ "a": "Passport or identity card", "b": "Official photo ID", "same": true }], "tickets": [{ "paper": 1, "bring": ["Official photo ID"] }] },
     { "id": "two-things-to-bring-both-stand", "folder": "both-ways", "now": "2027-02-09T09:00:00Z",

@@ -35,7 +35,8 @@ nonisolated final class FolderTrip: @unchecked Sendable {
     /// Set once, at the end of `init`.
     private(set) var days: [TripDay] = []
     let home: TimeZone
-    private let state: FolderState, legs: [Stop]
+    let state: FolderState
+    private let legs: [Stop]
 
     private init(_ state: FolderState, _ stops: [Stop], _ home: TimeZone) {
         self.state = state; self.stops = stops; self.home = home

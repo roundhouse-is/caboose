@@ -33,7 +33,7 @@ final class TripTicketsShotsUITests: ScreenTest {
         let next = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "After that")).firstMatch
         XCTAssertTrue(next.exists, "Next names what comes after")
         // Its own text, right under that line. The days further down have the same words.
-        let under = next.frame.maxY, compare = app.staticTexts.matching(NSPredicate(format: "label == %@", "Compare: it does not agree with its paper.")).allElementsBoundByIndex
+        let under = next.frame.maxY, compare = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Compare ")).allElementsBoundByIndex
         XCTAssertTrue(compare.contains { $0.frame.minY >= under - 1 && $0.frame.minY < under + 20 }, "a doubtful second line in Next shows its Compare text")
         both("\(size)-top")
         swipeUntil({ next.exists && next.isHittable })

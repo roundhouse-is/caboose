@@ -660,10 +660,12 @@ class TripFaultsTest {
         val leg = Leg(type = Leg.TRAIN, number = "RE96", booking = "T-30", from = Spot("Nordhafen Hbf", gate = "3"), to = Spot("Tindvik"), end = "2027-02-09T20:47", notCovered = true, coverQuote = quote)
         val id = dao.insertEntries(listOf(legEntry(1, mid, base, "2027-02-09T18:09", leg, doubt = FolderEntry.COMPARE).copy(folderId = fid))).single()
         val work = FolderWork(dao, { emptyList() }, { error("no model is asked") }, { base + 1_000 }, zone, "English")
-        work.confirm(fid, id)
+        val kept = work.confirm(fid, id)
         val state = FolderState(dao.mailsOnce(fid), dao.entriesOnce(fid), zone)
         assertTrue("confirming the doubtful uncovered train adds its open step: ${state.openSteps.map { it.words }}",
             state.openSteps.any { "18:09" in it.words && "Tindvik" in it.words })
+        work.undoWas(fid, kept)
+        assertEquals("Undo takes the step back as well", listOf(FolderEntry.COMPARE to false), dao.entriesOnce(fid).map { it.doubt to it.confirmed })
     }
 
     @Test fun twoOrderNumbersReadThroughFolderWorkGiveTwoCards() = runBlocking {

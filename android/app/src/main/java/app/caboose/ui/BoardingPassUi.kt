@@ -58,6 +58,7 @@ import app.caboose.folders.BoardingPassDeck
 import app.caboose.folders.BoardingPassItem
 import app.caboose.folders.FolderFile
 import app.caboose.folders.FolderFiles
+import app.caboose.folders.FolderState
 import app.caboose.folders.Pass
 import app.caboose.folders.TicketDesk
 import app.caboose.folders.TravelCodeFormat
@@ -123,7 +124,7 @@ private fun TicketWords(item: BoardingPassItem, ink: Color, soft: Color, amber: 
             item.time(r).let { if (it.isNotEmpty()) Text(nbsp(it), style = T.body, color = ink, textAlign = align) }
             if (r.placeLine.isNotEmpty()) Text(r.placeLine, style = T.body, color = soft, textAlign = align)
             if (r.seats.isNotEmpty()) Text(r.seats, style = T.body, color = ink, textAlign = align)
-            if (r.doubtful) Text(TicketDesk.says(item), style = T.small.copy(fontWeight = FontWeight.Bold), color = amber, textAlign = align)
+            r.note?.let { Text(it.line, style = T.small.copy(fontWeight = FontWeight.Bold), color = amber, textAlign = align) }
         }
         if (item.party.isNotEmpty()) Text(item.party, style = T.bold, color = ink, textAlign = align)
         item.uncovered.forEach { Text(it, style = T.body, color = ink, textAlign = align) }
@@ -260,13 +261,17 @@ internal class CardTickets(val items: List<BoardingPassItem>, val files: List<Fo
 
 /** The code of [card] on the card itself, with who is on it and its main button. */
 @Composable
-internal fun CardTicket(card: MomentCard.Card, tickets: CardTickets) {
+internal fun CardTicket(card: MomentCard.Card, tickets: CardTickets, state: FolderState, acts: TripActs) {
     Column(Modifier.fillMaxWidth().padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         TicketPages(tickets.items, 0, label = null, page = { item ->
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 BoardingCodeBox(item, tickets.files, maxSide = CARD_CODE, onClick = { tickets.open(item.id) }, onOpenPaper = { tickets.openPaper(item.paperId) })
                 if (item.party.isNotEmpty()) Text(item.party, style = T.bold, color = C.text)
-                if (TicketDesk.compare(card, item)) Text(TicketDesk.says(item, card.sources), style = T.small.copy(fontWeight = FontWeight.Bold), color = C.amberText)
+                if (TicketDesk.compare(card, item)) {
+                    val notes = TicketDesk.notes(item, card.sources)
+                    if (notes.isEmpty()) Text(TicketDesk.says(item, card.sources), style = T.small.copy(fontWeight = FontWeight.Bold), color = C.amberText)
+                    notes.forEach { (id, n) -> state.given.firstOrNull { it.id == id }?.let { CompareNote(it, n, acts) } }
+                }
             }
         }) { item -> PrimaryButton(TicketDesk.button(card), Modifier.fillMaxWidth(), spoken = TicketDesk.spoken(card, item)) { tickets.open(item.id) } }
     }

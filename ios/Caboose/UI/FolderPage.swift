@@ -1128,7 +1128,7 @@ struct FolderPage: View {
         if let f = folder, let t = trip(f), let c = MomentCard.returns(t, terms, entry: e.id) {
             let acts = tripActs(f.state == .kept), then = { (run: @escaping () -> Void) in returned = run; returning = nil }
             SheetPage(title: c.title) {
-                NextMomentCardView(folder: f, card: c, state: state, onRead: { e in then { read(e) } }, onPaper: { p in then { ticket = p } }, openChat: { id in then { acts.openChat?(id) } }, next: false)
+                NextMomentCardView(folder: f, card: c, state: state, onRead: { e in then { read(e) } }, onPaper: { p in then { ticket = p } }, openChat: { id in then { acts.openChat?(id) } }, acts: CompareActs(keep: acts.compare.keep.map { k in { e, c in then { k(e, c) } } }, fix: acts.compare.fix.map { x in { e in then { x(e) } } }), next: false)
             }
         }
     }
@@ -1142,7 +1142,19 @@ struct FolderPage: View {
                 if let chat = (try? app.store.context.fetch(desc).first)?.chat { router.open(chat, at: msgId) }
             },
             returns: { returning = $0 },
-            planned: open ? { planned = ($0, $1); plannedAsks = true } : nil
+            planned: open ? { planned = ($0, $1); plannedAsks = true } : nil,
+            keep: { e, c in
+                guard let folder else { return }
+                Task {
+                    if let new = c.entry {
+                        let old = await desk.act(folder) { await $0.correct(folder, new) }
+                        back = Back(said: "Changed") { Task { await desk.act(folder) { await $0.undo(folder, entries: old) } } }
+                    } else {
+                        let old = await desk.act(folder) { await $0.confirm(folder, e.id) }
+                        back = Back(said: "Kept") { Task { await desk.act(folder) { $0.undoWas(folder, old) } } }
+                    }
+                }
+            }
         )
     }
     private func choices(_ item: FolderItem) -> [Choice] {
@@ -1791,7 +1803,7 @@ struct FolderPage: View {
         return VStack(alignment: .leading, spacing: 14) {
             if f.state == .closed { closed(f) } else if let b = desk.busy[f.id] { if b.runs { busy(b) } else if FolderReadStatus.shared.byFolder[f.id] == nil && ReadLine.showFault(hasMail: hasMail, busyMail: b.mail, busyFault: b.fault) { fault(f, b) } }
             if let next {
-                NextMomentCardView(folder: f, card: next, state: state, onRead: { read($0) }, onPaper: { ticket = $0 }, openChat: tripActs(kept).openChat,
+                NextMomentCardView(folder: f, card: next, state: state, onRead: { read($0) }, onPaper: { ticket = $0 }, openChat: tripActs(kept).openChat, acts: tripActs(kept).compare,
                                    onClose: kept && next.closable(tripNow(cardNow) ?? cardNow, tripToday) ? { close(f, next) } : nil,
                                    tickets: shown.isEmpty ? nil : CardTickets(items: shown, open: { openPass = OpenPass(ticket: $0) }, openPaper: { openPaper(f, $0) }, wallet: { walletPass = WalletTarget(pass: $0) }))
                     .id(FolderSpot.Part.card(next.entryId))

@@ -54,7 +54,7 @@ object MomentCard {
         val lat: Double = 0.0, val lon: Double = 0.0, /** Where the address was found when no mail gives it. */ val found: String = "",
         val booking: String = "", val phone: String = "", val hours: String = "", val deposit: String = "", val bring: List<String> = emptyList(),
         val gateLine: String = "", val coverLine: String = "",
-        val after: String = "", val afterDoubtful: Boolean = false, val doubtful: Boolean = false,
+        val after: String = "", val afterDoubtful: Boolean = false, /** The entries of what comes after. */ val afterSources: List<Long> = emptyList(), val doubtful: Boolean = false,
         val entryId: Long = 0, val folderId: Long = 0, val legType: String = "",
         /** The entries that the card shows as one. */ val sources: List<Long> = emptyList(),
         /** Every mail and paper that they come from, for the tickets. */ val mails: Set<Long> = emptySet(),
@@ -269,7 +269,7 @@ object MomentCard {
         } ?: return card.copy(bring = BringLines.shown(card.bring, same))
         val day = when (next.first.day) { card.day -> ""; today -> ", today"; today.plusDays(1) -> ", tomorrow"; else -> ", " + FolderTrip.on(next.first.day) }
         return card.copy(
-            bring = BringLines.shown(card.bring, same), afterDoubtful = next.doubtful,
+            bring = BringLines.shown(card.bring, same), afterDoubtful = next.doubtful, afterSources = next.moments.map { it.stop.entry.id },
             after = day + ": " + said(next),
         )
     }
