@@ -150,7 +150,7 @@ class ImageMakerTest {
 
     private fun said(id: Long, text: String, photo: String? = null) = Message(id, "c", "user", text, id, if (photo != null) "image" else "text", photo)
     private val chat = listOf(Message(4, "c", "assistant", "a cat", 4, "image", "/cat.png", model = "flux", made = ImageChange.encode(Made(42))))
-    private fun meant(all: List<Message>, prompt: String) = runBlocking { maker().meant(all, prompt) }
+    private fun meant(all: List<Message>, prompt: String) = runBlocking { maker().meant(all, prompt)!! }
     @Test fun theDrawToolMeansTheNewestImage() {
         val a = meant(chat + said(5, "make its hat red"), "red hat"); assertEquals(ImageAsk("red hat", source = Source(4, null, "/cat.png", "a cat", 42, "flux"), said = "make its hat red"), a); assertTrue(sent("/v1/systemone").isEmpty())
         run(a); assertTrue("the user is judged by their own words", sent("/v1/systemone").single().contains("make its hat red"))
@@ -160,6 +160,15 @@ class ImageMakerTest {
         val all = chat + said(5, "draw me as a cartoon", "/me.jpg")
         assertEquals(ImageAsk("draw me as a cartoon", source = Source(5, null, "/me.jpg"), sure = true), meant(all, "a man")); change = 0.1; assertEquals(4L, meant(all, "a man").source!!.message)
         assertEquals(4L, meant(all + said(6, "thanks"), "a man").source!!.message)
+        change = 0.4; assertNull("when in doubt the photo is not changed", runBlocking { maker().meant(all, "a man") })
+    }
+    @Test fun aPhotoFromBeforeIsChangedWhenThePersonAsksForThat() {
+        val all = chat + said(5, "What is this?", "/bike.jpg") + Message(6, "c", "assistant", "A bicycle by a door.", 6) + said(7, "Nimm das Fahrrad raus")
+        change = 0.4; assertEquals(4L, meant(all, "Remove the bicycle").source!!.message)
+        change = 0.9; assertEquals(ImageAsk("Nimm das Fahrrad raus", source = Source(5, null, "/bike.jpg"), sure = true), meant(all, "Remove the bicycle"))
+        val sent = sent("/v1/systemone").last(); assertTrue("what the model asks for and the answer to the photo both tell", "Remove the bicycle" in sent && "A bicycle by a door." in sent)
+        val newer = all + Message(8, "c", "assistant", "a cat", 8, "image", "/new.png", model = "flux")
+        assertEquals("a picture that was made after it is newer", 8L, meant(newer + said(9, "make it red"), "red").source!!.message)
     }
     @Test fun aPoolThatMayNotSeeGivesWayToTheVisionModel() {
         Catalog.models = models + RhModel("auto", "text", "auto", true, pool = true) + RhModel("vision", "text", "vision", true, vision = true, pool = true)

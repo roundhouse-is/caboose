@@ -1686,7 +1686,9 @@ import SwiftData
     }
     /// For the draw tool of the chat model.
     private func draw(for prompt: String, _ count: Int) async throws -> String {
-        let n = min(Pictures.most, max(1, count)), all = try await draw(n) { await $0.meant(prompt, self.entries) }
+        let n = min(Pictures.most, max(1, count)), ask = await ImageMaker(app: app, store: store).meant(prompt, entries)
+        guard let ask else { return ImageChange.ask }
+        let all = try await draw(n) { _ in ask }
         return ImageChange.told(all.first?.made ?? Made(), all.count, of: n)
     }
     /// The newest question came with a photo.

@@ -44,8 +44,10 @@ struct PictureAsk: Equatable {
 /// `ImageChange` on Android, where they were measured.
 nonisolated enum ImageChange {
     enum Verdict: Equatable { case yes, no, unsure }
-    static let question = Question(name: "change", words: "`picture` describes the picture on the screen. The user now types `message`. Does the user want that same picture with something altered, instead of an unrelated new picture?")
-    static let photoQuestion = Question(name: "photo", words: "The user just sent a photo together with `message`. Does the user want a new picture drawn from what is in that photo?")
+    /// What the chat model asks for counts too: "take the bicycle out" alone can also be about a ride.
+    static let question = Question(name: "change", words: "`picture` is on the screen. The user now types `message`, and an assistant that sees the picture asks an image model for `drawing`. Does the user want that same picture with something altered, taken out or added, or drawn in another way, instead of an unrelated new picture?")
+    /// How `question` calls a photo. The answer to it says what it shows, once there is one.
+    static func photo(_ answer: String? = nil) -> String { "A photo that the user sent" + (answer.flatMap { $0.isBlank ? nil : ". It was answered with: \($0.prefix(400))" } ?? "") }
     static func verdict(_ chance: Double?) -> Verdict { chance.map { $0 >= 0.6 ? .yes : $0 <= 0.25 ? .no : .unsure } ?? .unsure }
 
     // MARK: Prompts
@@ -105,6 +107,8 @@ nonisolated enum ImageChange {
         let which = photos > 1 ? " Only the first photo is used." : ""
         return edits ? "Your photo is changed as you ask." + which : sees ? noEdits + which : wordsOnly
     }
+    /// What the chat model is told when it wants to change a photo and the words of the person may not mean that.
+    static let ask = "Nothing was drawn, and the photo is as it was. It is not clear whether the user wants that photo changed. Answer what they said about the photo, or ask in one sentence whether it is to be changed. Call this again only once they say so."
     /// What the chat model is told after its draw tool ran.
     /// The same for several pictures of one request.
     static func told(_ made: Made, _ ready: Int, of n: Int) -> String {

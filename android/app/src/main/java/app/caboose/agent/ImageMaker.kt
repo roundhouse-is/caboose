@@ -51,20 +51,25 @@ class ImageMaker(private val s: Settings, /** What the server with the Images jo
             return Redraw(a.words, by.id, a.n, Made(how = Made.EDITED, from = src.message, words = a.words, photo = true), src)
         }
         step("Reading your change")
-        val v = if (a.sure) Word.Yes else judge(ImageChange.QUESTION, "picture" to src.prompt, "message" to a.said)
+        val v = if (a.sure) Word.Yes else same(src.prompt, a.said, a.words) ?: Word.Unsure
         if (v == Word.No) return plain
         val made = Made(src.seed, Made.REDRAWN, src.message, src.take, a.words, unsure = v == Word.Unsure)
         editor(src.model)?.let { return Redraw(rewrite(src.prompt, a.words), it.id, a.n, made.copy(how = Made.EDITED), src) }
         return Redraw(seen(src, a.words, chatModel) ?: rewrite(src.prompt, a.words), drawer(src.model), a.n, made)
     }
 
-    /** What the chat model means by [prompt]: the photo just sent, the newest image or a new picture. It sees too little of the chat to be asked, so the decision model is. */
-    suspend fun meant(messages: List<Message>, prompt: String): ImageAsk {
+    /** What the chat model means by [prompt]: the newest photo, the newest image or a new picture. It sees too little of the chat to be asked, so the decision model is. Null when that cannot tell whether a photo that came with the words is to be changed: then nothing is drawn. */
+    suspend fun meant(messages: List<Message>, prompt: String): ImageAsk? {
         val said = messages.lastOrNull { it.role == "user" }
-        val photo = said?.mediaPath?.takeIf { said.kind == "image" && it != app.caboose.data.ChatFiles.DELETED }
-        if (photo != null && judge(ImageChange.PHOTO_QUESTION, "message" to said.content) != Word.No) return ImageAsk(said.content.ifBlank { prompt }, source = Source(said.id, null, photo), sure = true)
+        val (photo, answer) = ImageChange.photo(messages) ?: (null to null)
+        if (said != null && photo != null) {
+            // One that came with these words is meant, also when nobody could be asked. When it is not clear, the user is. One from before has to be asked for.
+            val v = same(ImageChange.photo(answer), said.content, prompt)
+            if (v == Word.Unsure && answer == null) return null
+            if (v == Word.Yes || (answer == null && v != Word.No)) return ImageAsk(said.content.ifBlank { prompt }, source = photo, sure = true)
+        }
         // A frame of Live is never kept, so nothing is left to edit. The chat model saw it and [prompt] is its description.
-        if (said != null && said.content.endsWith(Look.MARKER) && judge(ImageChange.PHOTO_QUESTION, "message" to said.content.removeSuffix(Look.MARKER).trim()) == Word.Yes && editor(null) == null) return ImageAsk(prompt, frame = true)
+        if (said != null && said.content.endsWith(Look.MARKER) && same(ImageChange.photo(), said.content.removeSuffix(Look.MARKER).trim(), prompt) == Word.Yes && editor(null) == null) return ImageAsk(prompt, frame = true)
         return ImageAsk(prompt, source = ImageChange.latest(messages), said = said?.content?.ifBlank { null } ?: prompt)
     }
 
@@ -110,12 +115,15 @@ class ImageMaker(private val s: Settings, /** What the server with the Images jo
     private suspend fun able(r: Redraw): Drawn = try { drawn(r) } catch (e: NeedsPicture) { drawn(instead(r) ?: throw e) }
     private suspend fun drawn(r: Redraw): Drawn { val seed = seeds(r).first(); return Drawn(bytes(r, seed), r.prompt, r.model, r.made.copy(seed = seed)) }
 
-    private suspend fun judge(question: String, vararg about: Pair<String, String>): Word {
+    /** Whether [said] is about the [picture] that is there. [drawing] is what the chat model asks for. */
+    private suspend fun same(picture: String, said: String, drawing: String) = judge(ImageChange.QUESTION, "picture" to picture, "message" to said, "drawing" to drawing)
+    /** Null when nobody answered. */
+    private suspend fun judge(question: String, vararg about: Pair<String, String>): Word? {
         val state = buildJsonObject { about.forEach { (k, v) -> put(k, v.take(1_500)) } }
         return when (val r = Decide.of(s).score(question, state, 5_000, "interactive")) {
             is Scored.Of -> ImageChange.verdict(r.p())
-            Scored.Missing, Scored.Unread -> Decide(s.of(ModelJob.Chat), null).word(small(), question, state.toString(), 8_000, SESSION, "interactive") ?: Word.Unsure
-            Scored.Silent -> Word.Unsure
+            Scored.Missing, Scored.Unread -> Decide(s.of(ModelJob.Chat), null).word(small(), question, state.toString(), 8_000, SESSION, "interactive")
+            Scored.Silent -> null
         }
     }
 

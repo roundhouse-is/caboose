@@ -224,14 +224,19 @@ struct ImageChangeTests {
     @Test func theDrawToolMeansThePhotoJustSentAndElseTheNewestPicture() async throws {
         let (c, first) = try await cat(), m = ImageMaker(app: a, store: a.store)
         c.submit("make its hat red"); await c.wait()
-        let newest = await m.meant("red hat", c.entries)
+        let newest = try #require(await m.meant("red hat", c.entries))
         #expect(newest == PictureAsk("red hat", source: PictureSource(first), said: "make its hat red"))
         c.photos = [jpeg]; c.draft = "draw me as a cartoon"; c.send(); await c.wait()
-        let photo = await m.meant("a man", c.entries)
+        let photo = try #require(await m.meant("a man", c.entries))
         #expect(photo.words == "draw me as a cartoon" && photo.sure && photo.source?.photo == true)
         set(change: 0.1)
-        let other = await m.meant("a man", c.entries)
+        let other = try #require(await m.meant("a man", c.entries))
         #expect(other.source?.entry == first.id && !other.sure)
+        set(change: 0.4); #expect(await m.meant("a man", c.entries) == nil, "when in doubt the photo is not changed")
+        c.submit("now make him old"); await c.wait()
+        #expect(await m.meant("an old man", c.entries)?.source?.entry == first.id, "a photo from before has to be asked for")
+        set(change: 0.9); let old = try #require(await m.meant("an old man", c.entries))
+        #expect(old.source == photo.source && old.words == "now make him old" && old.sure)
     }
 
     // MARK: Words

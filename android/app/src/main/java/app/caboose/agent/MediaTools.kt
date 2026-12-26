@@ -18,7 +18,8 @@ import kotlinx.serialization.json.jsonPrimitive
 object ImageTool {
     suspend fun run(prompt: String, count: Int, env: ToolEnv): String {
         val maker = ImageMaker(env.prefs.value, note = env.progress)
-        val ask = maker.meant(env.db.dao().messagesOnce(env.chat), prompt).copy(n = count.coerceIn(1, Tiles.MAX))
+        val meant = maker.meant(env.db.dao().messagesOnce(env.chat), prompt) ?: return ImageChange.ASK
+        val ask = meant.copy(n = count.coerceIn(1, Tiles.MAX))
         val r = maker.plan(ask, env.model)
         val at = System.currentTimeMillis()
         fun file(i: String) = env.mediaDir().resolve("img_$at$i.png")

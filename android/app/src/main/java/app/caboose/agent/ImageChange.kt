@@ -52,6 +52,15 @@ object ImageChange {
 
     /** The newest picture of the chat. Of several takes it is the first that arrived. */
     fun latest(messages: List<Message>): Source? = messages.asReversed().firstNotNullOfOrNull { of(it).firstOrNull() }
+    /** The user's newest photo, and what was answered to it, null when it came with the newest words. One from before gives way to a picture that was made since. The first of several that were sent at once. */
+    fun photo(messages: List<Message>): Pair<Source, String?>? {
+        val at = messages.indexOfLast { it.role == "user" && it.kind == "image" && it.mediaPath != null && it.mediaPath != ChatFiles.DELETED }
+        val m = messages.getOrNull(at)?.let { l -> messages.first { it.role == "user" && it.kind == "image" && it.createdAt == l.createdAt && it.mediaPath != null && it.mediaPath != ChatFiles.DELETED } } ?: return null
+        val after = messages.drop(at + 1)
+        val src = Source(m.id, null, m.mediaPath!!)
+        if (after.none { it.role == "user" && it.createdAt != m.createdAt }) return src to null
+        return if (latest(after) != null) null else src to after.firstOrNull { it.role == "assistant" && it.kind == "text" }?.content.orEmpty()
+    }
     fun first(m: Message): Source? = of(m).firstOrNull()
     fun drew(messages: List<Message>, path: String): Boolean = messages.any { m -> of(m).any { it.path == path } }
 
@@ -81,8 +90,10 @@ object ImageChange {
         return ImageAsk(m.content, n, src, sure == "1")
     }
 
-    const val QUESTION = "`picture` describes the picture on the screen. The user now types `message`. Does the user want that same picture with something altered, instead of an unrelated new picture?"
-    const val PHOTO_QUESTION = "The user just sent a photo together with `message`. Does the user want a new picture drawn from what is in that photo?"
+    /** What the chat model asks for counts too: "take the bicycle out" alone can also be about a ride. */
+    const val QUESTION = "`picture` is on the screen. The user now types `message`, and an assistant that sees the picture asks an image model for `drawing`. Does the user want that same picture with something altered, taken out or added, or drawn in another way, instead of an unrelated new picture?"
+    /** How [QUESTION] calls a photo. The answer to it says what it shows, once there is one. */
+    fun photo(answer: String? = null) = "A photo that the user sent" + answer?.ifBlank { null }?.let { ". It was answered with: ${it.take(400)}" }.orEmpty()
     private const val CHANGE_AT = 0.6
     private const val NEW_AT = 0.25
     fun verdict(p: Double?): Word = if (p == null) Word.Unsure else if (p >= CHANGE_AT) Word.Yes else if (p <= NEW_AT) Word.No else Word.Unsure
@@ -141,6 +152,8 @@ object ImageChange {
         }
     }
 
+    /** What the chat model is told when it wants to change a photo and the words of the user may not mean that. */
+    const val ASK = "Nothing was drawn, and the photo is as it was. It is not clear whether the user wants that photo changed. Answer what they said about the photo, or ask in one sentence whether it is to be changed. Call this again only once they say so."
     /** What the chat model is told after its draw tool ran. */
     fun said(made: Made): String = when (made.how) {
         Made.REDRAWN -> "The image was drawn again from a changed description and shown to the user. It is a new picture, so small details may differ."
