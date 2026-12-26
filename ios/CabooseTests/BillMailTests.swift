@@ -25,7 +25,7 @@ import Testing
         func facts(_ said: [BillMail.Said] = []) -> BillMail.MailFacts { BillMail.MailFacts(senderName: "Stromwerk", subject: "Invoice 88", files: [], snippet: "Please pay 84.00 EUR", listed: false, said: said) }
         let l = (0..<3).map { BillMail.SenderFacts(name: "Shop \($0)", domain: "shop\($0).example", mails: 2, subjects: ["Order"], listed: false) }
         for a in [Scored.unread, .missing] {
-            let yes = await BillMail.said(facts(), a) { q, _ in #expect(q == BillMail.word); return .yes }
+            let yes = await BillMail.said(facts(), a) { q, _ in q == BillMail.word ? .yes : .unclear }
             #expect(yes?[BillMail.triageBill] == 1, "\(a)")
             _ = await BillMail.said(facts([BillMail.Said(sender: "Shop", subject: "Order", bill: false)]), a) { q, _ in #expect(q == "\(BillMail.word) \(BillMail.saidHint)"); return .no }
             var words: [DecideWord] = [.yes, .no, .unclear]
@@ -37,6 +37,21 @@ import Testing
         // A server that is late or busy is asked again later. It is not a reason to ask another model.
         let late = await BillMail.said(facts(), .silent) { _, _ in Issue.record("asked"); return .yes }, lateToo = await BillMail.sendersSaid(l, .silent) { _, _ in Issue.record("asked"); return .yes }
         #expect(late == nil && lateToo == nil)
+    }
+
+    /// Without a decision model a payment that arrived is no bill, and a bill that speaks of an earlier payment stays one. Only a mail about a bill or a payment takes a second word.
+    @Test func theChatModelTellsAPaymentFromABill() async throws {
+        let f = BillMail.MailFacts(senderName: "Halden Mobile", subject: "We received your payment", files: [], snippet: "Thank you, your payment of 19.00 EUR arrived.", listed: false)
+        let named: [String: DecideWord] = ["yes": .yes, "no": .no, "unsure": .unsure, "unclear": .unclear]
+        let rows = try #require(try doc()["mailWords"]?.items)
+        #expect(rows.count == 8)
+        for row in rows {
+            let words = (row["words"]?.items ?? []).map { $0.text.flatMap { named[$0] } }
+            var asked: [String] = []
+            let odds = await BillMail.said(f, .missing) { q, _ in asked.append(q); return asked.count <= words.count ? words[asked.count - 1] : nil }
+            #expect(BillMail.triage(odds) ?? "" == s(row, "triage"), "\(row.encoded)")
+            #expect(asked.count == words.count && Set(asked).count == words.count && asked.first == BillMail.word, "\(row.encoded)")
+        }
     }
 
     @Test func sinceDateMatchesVectors() throws {

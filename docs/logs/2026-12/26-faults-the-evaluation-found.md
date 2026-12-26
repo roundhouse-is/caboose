@@ -17,3 +17,4 @@ An evaluation of whole turns with three sets of models found these. Each is repa
 - A model that thinks before it answers used up the small limit of a side question, so mails were not judged and bills not read. It now has room for that, and an answer that never began is a fault and not an empty one.
 - Whether a run only asks was judged with a limit that fits one decision model. Now the likelier of two answers counts.
 - One server puts null where a part of an answer has nothing to say, and Android lost the answer over it. Null now means the same as a field that is left out.
+- On a server without a decision model a mail that confirms a payment was taken for a bill, and a bill that thanks for an earlier payment could be left out. See [how the look works](../../architecture/folders.md#how-the-look-works).

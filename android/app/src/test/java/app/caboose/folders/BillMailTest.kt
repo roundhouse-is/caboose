@@ -222,7 +222,7 @@ class BillMailTest {
         val f = BillMail.MailFacts("Stromwerk", "Invoice 88", emptyList(), "Please pay 84.00 EUR")
         val l = List(3) { BillMail.SenderFacts("Shop $it", "shop$it.example", 2, listOf("Order"), false) }
         for (a in listOf(Scored.Unread, Scored.Missing)) {
-            assertEquals("$a", 1.0, BillMail.said(f, a) { q, _ -> assertEquals(BillMail.WORD, q); Word.Yes }!!.getValue(BillMail.TRIAGE_BILL), 0.0)
+            assertEquals("$a", 1.0, BillMail.said(f, a) { q, _ -> if (q == BillMail.WORD) Word.Yes else Word.Unclear }!!.getValue(BillMail.TRIAGE_BILL), 0.0)
             assertEquals("$a, of a sender whose mails were judged before", "${BillMail.WORD} ${BillMail.SAID}", buildString { BillMail.said(f.copy(said = listOf(BillMail.Said("Shop", "Order", false))), a) { q, _ -> append(q); Word.No } })
             var asked = 0
             assertEquals("$a, one word for each sender", listOf(1.0, 0.0, null), BillMail.sendersSaid(l, a) { _, _ -> listOf(Word.Yes, Word.No, Word.Unclear)[asked++] })
@@ -232,6 +232,18 @@ class BillMailTest {
         assertNull(BillMail.said(f, Scored.Silent) { _, _ -> error("asked") }); assertNull(BillMail.sendersSaid(l, Scored.Silent) { _, _ -> error("asked") })
         val said = Scored.Of(Json.parseToJsonElement("""{"s1":{"noul":0.9},"s2":{"noul":0.1}}""").jsonObject)
         assertEquals(listOf(0.9, 0.1, null), BillMail.sendersSaid(l, said) { _, _ -> error("asked") })
+    }
+
+    /** Without a decision model a payment that arrived is no bill, and a bill that speaks of an earlier payment stays one. Only a mail about a bill or a payment takes a second word. */
+    @Test fun theChatModelTellsAPaymentFromABill() = runBlocking {
+        val f = BillMail.MailFacts("Halden Mobile", "We received your payment", emptyList(), "Thank you, your payment of 19.00 EUR arrived.")
+        for (row in all.getValue("mailWords").jsonArray.map { it.jsonObject }) {
+            val words = row.getValue("words").jsonArray.map { w -> w.jsonPrimitive.contentOrNull?.let { Word.valueOf(it.replaceFirstChar(Char::uppercase)) } }
+            val asked = mutableListOf<String>()
+            val odds = BillMail.said(f, Scored.Missing) { q, _ -> asked += q; words[asked.size - 1] }
+            assertEquals("$row", row.str("triage"), BillMail.triage(odds).orEmpty())
+            assertEquals("$row", words.size, asked.distinct().size); assertEquals("$row", BillMail.WORD, asked.first())
+        }
     }
 
     @Test fun mailLineMatchesVectors() {

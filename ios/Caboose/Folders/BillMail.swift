@@ -51,18 +51,25 @@ nonisolated enum BillMail {
     }
     /// The question about `f`. The sentence about the examples stands there only when there are some.
     static func question(_ f: MailFacts) -> Question { let q = question; return f.said.isEmpty ? q : Question(name: q.name, words: "\(q.words) \(saidHint)", options: q.options) }
-    static let word = "The text is facts of one mail. Is it an invoice, a bill, a payment reminder, a receipt or a payment confirmation? A talk with a help desk is not one, also when its subject names a bill."
+    static let word = "The text is facts of one mail. Is it an invoice, a bill, a payment reminder, a receipt or a payment confirmation? A mail that says that money is due, that a payment failed or that only a part was paid is one too, also when it gives thanks for an earlier payment. A talk with a help desk is not one, also when its subject names a bill."
+    /// Asked after a yes to `word`, since that one word cannot tell a payment that arrived from a bill.
+    static let settled = "The text is facts of one mail. Does it only confirm a payment that was made or arrived, with no new bill and nothing left to pay?"
     /// Its word as chances. An unclear one is no no.
     static func chance(_ w: DecideWord) -> Double? { switch w { case .yes: 1; case .no: 0; default: nil } }
-    static func odds(_ w: DecideWord?) -> [String: Double]? { w.map { let p = chance($0) ?? 0.5; return [triageBill: p, triageOther: 1 - p] } }
+    /// `only` is the word to `settled`. Without a clear yes it stays a bill.
+    private static func odds(_ w: DecideWord, only: DecideWord?) -> [String: Double] { let p = chance(w) ?? 0.5; return [only == .yes ? triagePaid : triageBill: p, triageOther: 1 - p] }
 
     /// What the decision model said of a mail in its answer `a`, as chances. Without that model, or when its answer cannot be read, the small chat
-    /// model says yes or no, see `by`. Nil when nobody answered: then the mail waits and is asked about again.
+    /// model says yes or no, see `by`, once more for a mail that is about a bill or a payment. Nil when nobody answered: then the mail waits and is asked about again.
     static func said(_ f: MailFacts, _ a: Scored, by: (String, JSON) async -> DecideWord?) async -> [String: Double]? {
         switch a {
-        case .of: a.odds(asked)
-        case .silent: nil
-        case .missing, .unread: odds(await by(f.said.isEmpty ? word : "\(word) \(saidHint)", state(f)))
+        case .of: return a.odds(asked)
+        case .silent: return nil
+        case .missing, .unread:
+            guard let w = await by(f.said.isEmpty ? word : "\(word) \(saidHint)", state(f)) else { return nil }
+            var plain = f
+            plain.said = []
+            return odds(w, only: w == .yes ? await by(settled, state(plain)) : nil)
         }
     }
     /// The same for the senders `l`, which the chat model is asked about one by one.

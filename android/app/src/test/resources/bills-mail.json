@@ -11,6 +11,16 @@
     { "id": "below-threshold", "odds": { "bill": 0.55, "paid": 0.25, "other": 0.2 }, "expect": null },
     { "id": "no-answer", "odds": null, "expect": null }
   ],
+  "mailWords": [
+    {"words": ["yes", "yes"], "triage": "paid"},
+    {"words": ["yes", "no"], "triage": "bill"},
+    {"words": ["yes", "unsure"], "triage": "bill"},
+    {"words": ["yes", "unclear"], "triage": "bill"},
+    {"words": ["yes", null], "triage": "bill"},
+    {"words": ["no"], "triage": "other"},
+    {"words": ["unsure"], "triage": ""},
+    {"words": ["unclear"], "triage": ""}
+  ],
   "cleanWho": [
     { "id": "plain-name", "raw": "Stromwerk Beispiel", "fallback": "Fallback GmbH", "expect": "Stromwerk Beispiel" },
     { "id": "email-rejected-uses-fallback", "raw": "billing@stromwerk.example", "fallback": "Stromwerk Beispiel", "expect": "Stromwerk Beispiel" },

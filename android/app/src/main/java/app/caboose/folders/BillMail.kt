@@ -58,18 +58,21 @@ object BillMail {
 
     fun senderQuestions(n: Int): JsonObject = JsonObject((1..n).associate { "s$it" to Decide.noul(senderQuestion(it)) })
     /** What the small chat model is asked about one mail when the server has no decision model. */
-    const val WORD = "The text is facts of one mail. Is it an invoice, a bill, a payment reminder, a receipt or a payment confirmation? A talk with a help desk is not one, also when its subject names a bill."
+    const val WORD = "The text is facts of one mail. Is it an invoice, a bill, a payment reminder, a receipt or a payment confirmation? A mail that says that money is due, that a payment failed or that only a part was paid is one too, also when it gives thanks for an earlier payment. A talk with a help desk is not one, also when its subject names a bill."
+    /** Asked after a yes to [WORD], since that one word cannot tell a payment that arrived from a bill. */
+    const val SETTLED = "The text is facts of one mail. Does it only confirm a payment that was made or arrived, with no new bill and nothing left to pay?"
     /** Its word as chances. An unclear one is no no. */
     fun chance(w: Word): Double? = when (w) { Word.Yes -> 1.0; Word.No -> 0.0; else -> null }
-    fun odds(w: Word?): Map<String, Double>? = w?.let { x -> (chance(x) ?: 0.5).let { mapOf(TRIAGE_BILL to it, TRIAGE_OTHER to 1 - it) } }
+    /** [settled] is the word to [SETTLED]. Without a clear yes it stays a bill. */
+    private fun odds(w: Word, settled: Word?): Map<String, Double> = (chance(w) ?: 0.5).let { mapOf((if (settled == Word.Yes) TRIAGE_PAID else TRIAGE_BILL) to it, TRIAGE_OTHER to 1 - it) }
 
     /**
      * What the decision model said of a mail in its answer [a], as chances. Without that model, or when its answer cannot be read, the small chat
-     * model says yes or no, see [word]. Null when nobody answered: then the mail waits and is asked about again.
+     * model says yes or no, see [word], once more for a mail that is about a bill or a payment. Null when nobody answered: then the mail waits and is asked about again.
      */
     suspend fun said(f: MailFacts, a: Scored, word: suspend (String, JsonObject) -> Word?): Map<String, Double>? = when (a) {
         is Scored.Of -> a.odds(); Scored.Silent -> null
-        Scored.Missing, Scored.Unread -> odds(word(if (f.said.isEmpty()) WORD else "$WORD $SAID", state(f)))
+        Scored.Missing, Scored.Unread -> word(if (f.said.isEmpty()) WORD else "$WORD $SAID", state(f))?.let { odds(it, if (it == Word.Yes) word(SETTLED, state(f.copy(said = emptyList()))) else null) }
     }
     /** The same for the senders [l], which the chat model is asked about one by one. */
     suspend fun sendersSaid(l: List<SenderFacts>, a: Scored, word: suspend (String, JsonObject) -> Word?): List<Double?>? = when (a) {
