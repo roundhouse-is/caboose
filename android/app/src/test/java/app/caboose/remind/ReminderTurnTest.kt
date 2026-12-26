@@ -65,6 +65,8 @@ class ReminderTurnTest {
     @Volatile private var small: Pair<String, String>? = null
     /** What the decision model says, null for a server without one. */
     @Volatile private var corrects: Double? = 0.95
+    /** Raw answers of the model that come before all else: a due time, or words. */
+    private val turn = ArrayDeque<String>()
     private val gates = mutableListOf<String>()
     private val tomorrow = LocalDate.now().plusDays(1)
     private fun at(h: Int) = tomorrow.atTime(LocalTime.of(h, 0)).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
@@ -77,6 +79,7 @@ class ReminderTurnTest {
                 return when (request.path?.substringBefore('?')) {
                     "/v1/chat/completions" -> { chats += body; val last = body["messages"]!!.jsonArray.last().jsonObject; val said = last["content"].toString()
                         when {
+                            turn.isNotEmpty() -> turn.removeFirst().let { a -> if (a.startsWith("T")) sse("""{"tool_calls":[{"index":0,"id":"t${chats.size}","type":"function","function":{"name":"reminder_add","arguments":${Json.encodeToString("""{"title":"$CAKE","due":"$tomorrow$a"}""")}}}]}""", "tool_calls") else sse("""{"content":"$a"}""", "stop") }
                             last["role"]!!.jsonPrimitive.content == "tool" -> sse("""{"content":"Done."}""", "stop")
                             // It thinks before it answers, so a few tokens are not enough.
                             "Question: " in said && small != null -> if (body["max_tokens"]!!.jsonPrimitive.int < 500) sse("""{"reasoning":"Let me see."}""", "length") else sse("""{"content":"${if ("one more reminder" in said) small!!.second else small!!.first}"}""", "stop")
@@ -145,6 +148,34 @@ class ReminderTurnTest {
         say("Remind me tomorrow at 6 of the cake and the bread", CAKE to 18, "Take the bread out" to 18)
         say("No, both an hour earlier", CAKE to 17, "Take the bread out" to 17)
         assertEquals(setOf(CAKE to at(17), "Take the bread out" to at(17)), held().toSet()); assertEquals(2, held().size)
+    }
+
+    /** A whole turn about [words] whose answers of the model are [answers], with what the person reads in the end. */
+    private suspend fun turn(words: String, vararg answers: String): String {
+        turn += answers.toList(); val dao = db.dao(); val now = System.currentTimeMillis(); val text = StringBuilder()
+        if (dao.conversation(CHAT) == null) dao.upsert(Conversation(CHAT, "Cake", now, now))
+        dao.insert(Message(conversationId = CHAT, role = "user", content = words, createdAt = now))
+        Agent(ctx, db).run(CHAT, dao.messagesOnce(CHAT), null, useTools = true, action = Action.Main) { e ->
+            when (e) {
+                is AgentEvent.Text -> text.append(e.delta)
+                is AgentEvent.Unsay -> e.from(text)
+                is AgentEvent.Gate -> { gates += e.summary; e.decide.complete(true) }
+                else -> {}
+            }
+        }
+        return text.toString()
+    }
+
+    @Test fun aHalfHourReadWrongGoesBackBeforeThePersonIsAsked() = runBlocking {
+        turn("Erinnere mich morgen um halb acht abends an den Kuchen", "T20:30", "T19:30", "Ist gestellt.")
+        assertEquals(1, gates.size); assertTrue(gates[0], "19:30" in gates[0])
+        assertEquals(1, held().size)
+        assertTrue(chats[1]["messages"]!!.jsonArray.last().toString(), "Not set yet: the user wrote" in chats[1]["messages"]!!.jsonArray.last().toString())
+    }
+
+    @Test fun aModelThatStaysWithItsTimeIsBelieved() = runBlocking {
+        turn("Erinnere mich nach der Probe um halb acht", "T20:30", "T20:30", "Ist gestellt.")
+        assertEquals(1, gates.size); assertEquals(1, held().size)
     }
 
     @Test fun oneMoreReminderIsOneMore() = runBlocking {

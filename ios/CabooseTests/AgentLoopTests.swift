@@ -137,6 +137,29 @@ struct AgentLoopTests {
         }
     }
 
+    /// One turn with a tool that sets a reminder: the due times that ran, and the words that are left for the person.
+    private func setting(_ words: String, _ answers: [[ChatEvent]]) async throws -> (ran: [String], asked: Int, words: String, sent: Int) {
+        var ran: [String] = [], asked = 0, shown = ""
+        let tool = Tool(name: "reminder_add", label: "Reminder", icon: "bell", description: "Sets a reminder.", usual: .ask, parameters: []) { a, _ in ran.append(a.text("due")); return "Set." }
+        let s = Script(answers)
+        var a = Agent(backend: s, model: "m", session: "s", budget: .of(window: 131_072), tools: [tool], context: { _ in ToolContext(draw: { _, _ in "" }, alarm: { _ in }, search: { _ in "" }) },
+                      level: { _ in .ask }, autoMode: { false }, ask: { _ in asked += 1; return .once })
+        a.question = words
+        try await a.run([Prompt.message(.user, words)]) { e in
+            switch e { case .text(let t): shown += t; case .unsay(let n): shown = String(decoding: shown.utf8.dropLast(n), as: UTF8.self); default: break }
+        }
+        return (ran, asked, shown, s.requests.count)
+    }
+    private func due(_ t: String) -> [ChatEvent] { [.calls([ToolCall(id: "c\(t)", name: "reminder_add", arguments: #"{"title":"Cake","due":"2026-12-27T\#(t)"}"#)]), .done(finish: "tool_calls", model: nil)] }
+    private func said(_ t: String) -> [ChatEvent] { [.text(t), .done(finish: "stop", model: nil)] }
+
+    @Test func aHalfHourReadWrongGoesBackBeforeThePersonIsAsked() async throws {
+        let r = try await setting("Erinnere mich morgen um halb acht abends an den Kuchen", [due("20:30"), due("19:30"), said("Ist gestellt.")])
+        #expect(r.ran == ["2026-12-27T19:30"] && r.asked == 1)
+        let stays = try await setting("Erinnere mich nach der Probe um halb acht", [due("20:30"), due("20:30"), said("Ist gestellt.")])
+        #expect(stays.ran == ["2026-12-27T20:30"] && stays.asked == 1, "a model that stays with its time is believed")
+    }
+
     @Test func deepSeekTakesEveryTurnBack() async throws {
         let s = Rule(), a = agent(s)
         let (first, told) = try await turn(a, [Prompt.message(.user, "What is it?")])

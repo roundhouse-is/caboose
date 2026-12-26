@@ -156,6 +156,8 @@ struct Agent {
             try Task.checkCancellation()
             return RunCheck.asks(scored)
         }
+        /// A call was given back because of its time.
+        var timed = false
         /// The second try failed or said nothing, and did nothing: the first answer stands again, with its question. False when there is none to go back to.
         func backToFirst() async -> Bool {
             guard let a = asked, !touched else { return false }
@@ -352,6 +354,13 @@ struct Agent {
                     steps.append(Step(id: c.id, tool: c.name, arguments: DocWrite.shown(c.arguments), state: out.ok ? .done : .failed, result: String(out.result.prefix(400)), said: led(i))); emit(.steps(steps))
                     answer(out.result)
                     rounds = max(rounds, DocWrite.rounds(c.name, budget))
+                    continue
+                }
+                let changes = kit.find(c.name).map { !RunCheck.reads(c.name, op: RunCheck.op(c.arguments), marked: $0.reads == true, billed: false) } ?? false
+                // The person is asked about a time only once it is the one they wrote, or the model stays with it.
+                if !timed, changes, let at = JSON.parse(c.arguments).flatMap(ClockWords.at), let doubt = ClockWords.doubt(question, at) {
+                    timed = true
+                    answer(doubt)
                     continue
                 }
                 let result = try await perform(c, kit.find(c.name), &steps, said: led(i), slip: TownNow.slip(c.name, c.arguments, messages), known: { await turn.now() }, answer: { told = $0 }, emit)

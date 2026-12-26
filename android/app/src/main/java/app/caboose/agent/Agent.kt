@@ -280,6 +280,8 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
         private var wrote: String? = null
         /** A tool ran that may have changed, sent, paid or shown something. */
         private var touched = false
+        /** A call was given back because of its time, see [ClockWords]. */
+        private var timed = false
         /** A card, a picture or the like came, see [RunCheck.shows]. */
         private var drew = false
         private var asks = false
@@ -544,6 +546,11 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                     // The time a person takes to answer is not the time the step took.
                     t0 = System.currentTimeMillis()
                     return ok
+                }
+                // The person is asked about a time only once it is the one they wrote, or the model stays with it.
+                if (!timed && userTexts.isNotEmpty() && !RunCheck.reads(def.name, RunCheck.op(c.args), def.reads == true, billed = false)) ClockWords.at(args)?.let { ClockWords.doubt(userTexts.last(), it) }?.let {
+                    timed = true
+                    return Used(step, it, t0, dropped = true)
                 }
                 val doubt = CalendarAdd.mustAsk(def.name, args)
                 val selfGate = if (def.name == SelfHelp.CHANGE_NAME) {
