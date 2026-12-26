@@ -79,6 +79,15 @@ class SmallWindowsTest {
         assertNull("no tool can join beside the smallest base", MoreTools.spec(own, Budget.forCtx(2_925)))
     }
 
+    /** A model with 64k had all built-in tools and no way to the mailbox. */
+    @Test fun theMailboxIsReachableAtEveryWindow() {
+        val all = own + app.caboose.mail.MailTools.all + app.caboose.folders.FolderTool.def
+        for (w in windows.filter { it >= 4_096 } + 61_440) {
+            val b = Budget.forCtx(w); val k = kit(all, b); k.answer(MoreTools.NAME, ask("email_search"))
+            assertTrue("$w", k.spec.toString().contains("\"name\":\"email_search\""))
+        }
+    }
+
     @Test fun aServerToolIsReachableAtEveryWindowThatCanCarryOne() {
         for (w in windows) {
             val b = Budget.forCtx(w)

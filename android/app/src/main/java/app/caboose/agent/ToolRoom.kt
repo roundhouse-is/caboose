@@ -128,8 +128,8 @@ class ToolShape(val tools: List<ToolDef>, val spec: JsonObject?, val base: Int, 
                 val left = room - baseCost - moreCost - margin
                 val listed = rest.filter { toolCost(it, b.tier) <= left }
                 if (listed.isEmpty()) continue
-                // A small window has to carry any of its own tools; a large one carries all of them in the base.
-                if (!b.allBuiltIn && !rest.filter(::builtIn).all { it in listed }) continue
+                // A window under 128k has to carry any of the app's own tools, mail too; a larger one carries them in the base.
+                if ((!b.allBuiltIn || b.ctx < 128_000) && !rest.filter { !connectedService(it) }.all { it in listed }) continue
                 val spec = MoreTools.render(listed, b, named)
                 return ToolShape(base, spec, baseCost, estTokens(spec.toString()), listed)
             }
