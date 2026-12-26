@@ -187,3 +187,4 @@ Entries from December 2026.
 - [A parcel to pick up](26-a-parcel-to-pick-up.md)
 - [Faults that the evaluation found](26-faults-the-evaluation-found.md)
 - [Live keeps a second question](26-live-hears-a-second-question.md)
+- [Caboose sees your own answers by mail](26-your-own-answers-by-mail.md)

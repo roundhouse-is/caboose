@@ -46,7 +46,7 @@ A mail server in the person's own network often has a certificate that it made i
 | Numbers | Counted up in `next` and never used twice, also after a removal |
 | Same address | `Providers.key` compares without case, and for Gmail without dots, a `+` part and `googlemail.com`. `MailAccounts.save` is the one way in: it makes an account, or renews the one that has the address. A sign-in for one account with the address of another is refused |
 | OAuth client | Each account keeps the client ids it signed in with, since a refresh token works only with that client. The ids offered for the next account are in `clients` |
-| Message ids | `<account>-i<uid>` and `<account>-a<uid>` (`MsgId`). An id without a number is taken only while account 1 is the only one |
+| Message ids | `<account>-i<uid>`, `<account>-a<uid>` in all mail and `<account>-s<uid>` in sent mail (`MsgId`). An id without a number is taken only while account 1 is the only one |
 | Reading | `MailRoute.readable`: accounts that work and have Read on, all or those that `account` matches (an address, or a part of one). `Fan` asks them at the same time, waits at most 20 seconds and returns what came and what did not |
 | Writing | `MailRoute.sender`: the exact address in `account`, else the account of `reply_to_id`, else the only account, else an error with the list |
 | Gate | `MailGate.pin` writes the settled address into the arguments before the question, so the From on the card is the one used. A call that cannot be settled fails without a question |
@@ -144,8 +144,8 @@ Frozen descriptions, group `Email`, in the tool block while an account can work,
 
 | Tool | Arguments | Result | Limits |
 |---|---|---|---|
-| `email.search` | `from?`, `to?`, `subject?`, `text?`, `after?`, `before?`, `unread?`, `has_attachment?`, `all?`, `limit?`, `account?` | Up to 10 wrapped hits, the newest over all accounts: `id` (`1-i<uid>`, or `1-a<uid>` from all mail), from, subject, date, snippet (160 chars), `unread` | Folder is Inbox unless `all` is set (the `\All` folder). `text` is an IMAP `TEXT` search. Search terms are quoted and stripped of line breaks |
-| `email.read` | `id`, `attachment?`, `pages?`, `search?` | `from`, `to`, `subject`, `date`, `text`, `links[]` (host and path only), `order facts` (`Status` only as stated, `Ships to` unless delivered is stated), `tracking[]` (carrier and public tracking link), `attachments[]` (number, name, size). With `attachment`, the words of that one. With `pages` alone, that part of a long mail (`part` on iPhone) | Wrapped, capped (below) |
+| `email.search` | `from?`, `to?`, `subject?`, `text?`, `after?`, `before?`, `unread?`, `has_attachment?`, `all?`, `limit?`, `account?` | Up to 10 wrapped hits, the newest over all accounts: `id`, from, subject, date, snippet (160 chars), `unread`, `wrote="you"` for one of the user. Under each hit the rest of its [conversation](#conversations), and a line that says which folders were looked in | The inbox and sent mail, or with `all` the `\All` folder. `text` is an IMAP `TEXT` search. Search terms are quoted and stripped of line breaks |
+| `email.read` | `id`, `attachment?`, `pages?`, `search?` | `from`, `to`, `subject`, `date`, `text`, `links[]` (host and path only), `order facts` (`Status` only as stated, `Ships to` unless delivered is stated), `tracking[]` (carrier and public tracking link), `attachments[]` (number, name, size), and the rest of its [conversation](#conversations). With `attachment`, the words of that one. With `pages` alone, that part of a long mail (`part` on iPhone) | Wrapped, capped (below) |
 | `email.verification_code` | `sender_hint?`, `within_s?` (max 600), `wait_s?` (max 60), `account?` | `status` (`found`, `none`, `ambiguous`), `kind` (`code`, `link`), `from_domain`, `age_s`, `ref`, `digits?` | The code and link are never in the result. Polls every 5 s while it waits |
 | `email.draft` | `to`, `subject`, `body`, `mode` (`app` or `drafts`), `reply_to_id?`, `account?` | `ok`. `app` opens a `mailto:` intent. `drafts` appends to the account's Drafts folder | Not a send. Asks |
 | `email.send` | `to`, `subject`, `body`, `reply_to_id?`, `account?` | `sent` with a message id | Asks. Max 50 recipients, 20000 characters, plain text, no attachments |
@@ -156,6 +156,38 @@ With more than one account every result says which mailbox it is from, and a sea
 When a code is found, `MailOps` also hands it to `CodeCards` (in memory) for the card above the chat. The tool result is unchanged: the code never enters it. `CodeCardLife` ends a card 10 minutes after it was shown; `MailCodeCard` clears it on dismiss, when it leaves composition, when mail stops being offered and when the account is removed. It is never written to the database, a log or the history, and a temporary chat behaves the same.
 
 `ref` is resolved only by the browser lane. `browser_type` takes the text `mailref:<ref>` and `browser_open` takes the url `mailref:<ref>`; both call `MailSecrets.take(ref)` at the moment of use. `take` returns the value once and deletes it. A ref ends 10 minutes after creation, on first take, on account removal, or when the process dies. A code goes only into a field that is not a password, card or secret-named field; a link must be https, and opens without a question only on the site the browser is on or a subdomain of it, otherwise the user is asked.
+
+## Conversations
+
+A chat sees what the person answered, from whatever mail program. `MailTalk` looks for the conversation of a mail that was found or read on the connection that is open already, in all mail, or where a server has no such folder in sent mail and the inbox. The model is not asked for it.
+
+| Part | Rule |
+|---|---|
+| Sent folder | The one that LIST marks `\Sent`, else one with a usual name, such as Sent, Sent Items or Gesendet |
+| Same conversation | A mail that names an id of it in Message-ID, References or In-Reply-To, followed through all mails that came |
+| An answer that names no mail | A mail of the person with a reply mark, the same subject, a later day and the sender's domain in To. Not looked for when the asked mail is a newsletter |
+| Not a part | A draft, and a mail from others with the same subject only |
+| Who wrote it | `wrote="you"` in sent mail, in a mail that Gmail itself lists as sent (so from any alias), from the own address without a check of the receiving server, or from another connected mailbox when the server's check of the sender passed. All else is `wrote="they"` |
+| Two copies | A mail that a list sends back is there twice. The copy in sent mail counts |
+| Order | The oldest first. When there is no room for all, the person's own go first, then the newest, and the result says how many are left out |
+| Room | 1,000 characters for each, within the room of the result: beside a long mail a third of it |
+| Quoted text | Left out of a mail beside the asked one. In the asked mail it stands under "Quoted from an earlier email, not written in this one" |
+| Said with the result | Which folders were looked in, that sent mail was not looked in, that the user may have answered from another of their mailboxes, or that the conversation could not be looked up. So "no answer" is never more than what was looked at |
+
+An offer or a question counts as agreed only when a later mail says so, and the result says that too.
+
+At most 15 mails come from each folder. A search costs up to 11 commands and reading a mail up to 10, with one sign-in, and at Gmail up to one more for each folder to ask what was sent. In a mailbox with 20,000 mails a search takes about 0.3 to 1.3 seconds longer than without the conversations, and reading a mail 0.3 seconds. A mail in sent mail has a number of that folder, and **Ask about it** and **Add to a folder** open it there.
+
+## Finding what was agreed
+
+People ask for "the appointment I agreed with my dentist" and do not say that it stands in a mail.
+
+| Where a search ended too early | What happens |
+|---|---|
+| Past chats do not have it, or only an earlier question | The result says to search the mail next, when the chat can |
+| A day for the calendar is not known | `calendar_add` says to look in the mail, and never to guess a day |
+| No mail has the words in the subject, or beside each other | The same search looks once more for each word in any place of the mail, its sender included (`ImapSearch.words`) |
+| Still nothing | The result says to try the name, another word, or only a span of days |
 
 ## The untrusted wrapper
 
@@ -311,6 +343,7 @@ Every row is a unit test in `app/src/test/java/app/caboose/mail/` (`CodesTest`, 
 | Same address twice | Other case, or other Gmail spelling | One account, rules kept |
 | Remove one of two | Both with rules and a code | The other keeps its sign-in, rules, code, card and pending sign-in. The taint set stays |
 | Removed while a token is renewed | The renewed token arrives late | Not stored |
+| Conversations | Invented threads (`mail-talk.json`): an answer from another program, no all-mail folder, a draft, no answer, a server that refuses the search | The mails under each hit, who wrote them, and what is said of the folders |
 | Message id | Same UID in two accounts | Two messages |
 | Old message id | `i7` with two accounts | Refused: search again |
 | One account down | Search over three | Hits of the others, and the missing ones named |
