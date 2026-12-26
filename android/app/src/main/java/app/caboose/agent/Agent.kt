@@ -469,7 +469,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
             val hinted = explainGuide ?: ExplainTail.consume(ctx, conversationId).also { explainGuide = it }
             val repo = skillRepo
             val hint = if (repo == null) "" else SkillText.hintLine(SkillText.hint(repo.pool(), userTexts.lastOrNull().orEmpty(), skillSes.loaded.keys, skillBudget))
-            (engine.tail(conversationId, userTexts.lastOrNull().orEmpty(), sys, budget.memories, hint, spoken, guide = hinted, run = action == Action.Scheduled, asked = history.lastOrNull { it.role == "user" }?.id ?: 0) + PaperTail.line(history, offered = usable.any { it.name == app.caboose.letters.LetterTool.NAME || it.name == app.caboose.bills.BillTool.NAME }).let { if (it.isEmpty()) "" else "\n\n$it" } + Modes.hint(Modes.of(history.lastOrNull { it.role == "user" }?.mediaPath)) + made.tail(conversationId, log, kit, plain, history) + folders.of(log.rows.map { it.tail }) + (if (capsNow.tools) registry.shutTail(conversationId, only) else "") + SelfHelpTail.consume(ctx, conversationId) + ReminderChange.tail(history) + app.caboose.computer.JobNotes.tail(dao, conversationId, history) + app.caboose.shop.GiftTail.consume(ctx, conversationId) + notForMeTail + peopleTail + found.tail + wordsMore()).also(log::tail)
+            (engine.tail(conversationId, userTexts.lastOrNull().orEmpty(), sys, budget.memories, hint, spoken, guide = hinted, run = action == Action.Scheduled, asked = history.lastOrNull { it.role == "user" }?.id ?: 0, here = action != Action.Scheduled && action != Action.Background) + PaperTail.line(history, offered = usable.any { it.name == app.caboose.letters.LetterTool.NAME || it.name == app.caboose.bills.BillTool.NAME }).let { if (it.isEmpty()) "" else "\n\n$it" } + Modes.hint(Modes.of(history.lastOrNull { it.role == "user" }?.mediaPath)) + made.tail(conversationId, log, kit, plain, history) + folders.of(log.rows.map { it.tail }) + (if (capsNow.tools) registry.shutTail(conversationId, only) else "") + SelfHelpTail.consume(ctx, conversationId) + ReminderChange.tail(history) + app.caboose.computer.JobNotes.tail(dao, conversationId, history) + app.caboose.shop.GiftTail.consume(ctx, conversationId) + notForMeTail + peopleTail + found.tail + wordsMore()).also(log::tail)
         }
 
         // Builds the front half again under what this turn has added since.
@@ -520,7 +520,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
             val args0 = settled?.getOrNull()?.let { LinkFields.plain(def.name, it) { known() } }
             val bad = when {
                 settled == null -> "the arguments were not valid JSON."
-                args0 != null -> ToolArgs.error(def, given!!)
+                args0 != null -> ToolArgs.error(def, given!!) ?: app.caboose.place.TownNow.slip(def.name, args0, msgs)
                 else -> null
             }
             if (bad != null) {

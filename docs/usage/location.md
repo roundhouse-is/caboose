@@ -8,7 +8,7 @@ tags: [location, tools, permissions, privacy]
 
 # Location
 
-Caboose can look up where you are when a question needs it.
+Caboose can look up where you are when a question needs it. Once you allow the location, each message also tells your server the town you are in.
 
 | Ask, for example | What happens |
 |---|---|
@@ -55,14 +55,14 @@ After **Directions** for a booking of today, the phone also looks whether you ar
 
 | To | What |
 |---|---|
-| Your server | The position and the address, as part of the answer to your question |
+| Your server | With each message, the town and the country, from a position your phone already has. The position and the address only when an answer needs them |
 | The travel service, for when to leave for a booking | Where you start and where the booking is, rounded to about 100 m, the time to be there and how you go. Transitous on Android, Apple Maps on iPhone. You start from your position, from the booking before or from the place you stay at. The place of a booking or a stay is sent also when the folder is closed and without the location allowed. With **Reminders** of the folder off, only when you tap the travel time |
 | The address lookup of your phone | The coordinates or the place you asked about. For the ways and the sunset on the days of a trip, the places you planned, your bookings on those days and the towns of the trip. On most phones Google runs this service |
 | Web searches and pages | The town or area. The assistant is told not to send coordinates unless your question needs them |
 | The maps app | The place you want to go to, not where you are |
 | Logs | Nothing |
 
-What Caboose says about the position stays in the chat like any other answer. The reading itself is not kept, so a later question reads it again. It goes into About me only when you ask for that. In a [temporary chat](temporary-chat.md) nothing is kept. A followed trip, and the way to a booking after **Directions**, is compared on the phone, kept nowhere and sent nowhere. For the time to leave, Caboose keeps when it read your position, how far away you were in steps of 100 m, the travel time, and where your bookings and stays are, but not the position.
+The town stays with the message in the chat on your phone, and in no backup. It is not sent in a chat on a health folder, in a scheduled run, when **Find where you are** asks first or is off, or in Live while Caboose is not on the screen. What Caboose says about the position stays in the chat like any other answer. The reading itself is not kept, so a later question reads it again. It goes into About me only when you ask for that. In a [temporary chat](temporary-chat.md) nothing is kept. A followed trip, and the way to a booking after **Directions**, is compared on the phone, kept nowhere and sent nowhere. For the time to leave, Caboose keeps when it read your position, how far away you were in steps of 100 m, the travel time, and where your bookings and stays are, but not the position.
 
 ## In a scheduled run
 

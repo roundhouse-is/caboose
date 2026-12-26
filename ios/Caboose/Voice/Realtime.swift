@@ -82,10 +82,10 @@ nonisolated enum RealtimePicker {
 
 nonisolated extension Realtime {
 
-    /// The tail of a session: an item of its own before each answer, after the person's words. Only the time and the days ahead, the same
-    /// bytes apart from them: the words are not written down yet when it goes, so no memories can be matched to them.
-    static func tail(now: Date = .now, zone: TimeZone = .current) -> String {
-        Prompt.tail("", system: "", memories: [], now: now, zone: zone, shift: false).trimmingCharacters(in: .whitespacesAndNewlines)
+    /// The tail of a session: an item of its own before each answer, after the person's words. Only the time, the days ahead and the town the
+    /// phone is in (`here`), the same bytes apart from them: the words are not written down yet when it goes, so no memories can be matched to them.
+    static func tail(now: Date = .now, zone: TimeZone = .current, here: String = "") -> String {
+        Prompt.tail("", system: "", memories: [], now: now, zone: zone, shift: false, here: here).trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     /// The models of a list that can be talked to, in its order. Only a stated fact counts, never the name: `roundhouse.caps.realtime`, an alias

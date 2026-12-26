@@ -18,7 +18,7 @@ The assistant can answer "what is near me", "weather here", "how far is it" and 
 | `maps_open` | Hands a place or a search to the maps app | Asks first, as every action in another app |
 | `trip_follow` | Compares the position with one place until the user is close | Runs by itself, with a notification and Stop |
 
-The text of all three is fixed. A position is only ever the result of a call, so the prompt prefix stays the same. They are chosen per chat like every built-in tool: the decision model first, words only when it does not answer.
+The text of all three is fixed. An exact position is only ever the result of a call, and the town goes at the end of a message, so the prompt prefix stays the same. They are chosen per chat like every built-in tool: the decision model first, words only when it does not answer.
 
 ## Choices
 
@@ -32,6 +32,21 @@ The text of all three is fixed. A position is only ever the result of a call, so
 | Distance and direction | Computed in the app, in a straight line | Models are poor at it. The distance by road needs a map, which the maps app has |
 | Approximate permission | Accepted. Android renews it every 10 minutes at most, so one that is younger is taken as it is. No street and no link, and coordinates with two decimals | A street next to a circle of two kilometres would be made up |
 | Route, turns, traffic | The maps app | A route needs a map service, which is a paid service or a large download |
+
+## The town in each message
+
+Once Android or iOS allows the location, the end of each message says "The phone is in or near Selvhaven, Norway (12 minutes ago).", see `TownNow`. A "what can I do tonight?" then fits the town with no call. The owner approved it on 26 December 2026.
+
+| Question | Choice | Why |
+|---|---|---|
+| Where it comes from | The newest position the phone already has, not older than an hour and right to 10 km | Nothing is asked, no satellite is turned on and no message waits for a position |
+| The town | From the address lookup of the phone, kept in memory until the phone has moved 3 km. A message waits at most 0.3 seconds for it and else goes without it. The next one has it | One lookup for a place, not one for each message |
+| How much | The town and the country. No street and no coordinates | "Near me", distances and "where am I" still read the position |
+| In which messages | In each one, and in Live before each answer | The older ones are sent again as they were, so the newest line has to be there for the model to go by it after a move. Two models took the new town 18 of 18 times |
+| Where it stands | Never in the system prompt or the tools | Both stay the same for the whole chat |
+| Not there | Scheduled runs, helpers, letters and mails the app writes, and a chat on a health folder. Not either when **Find where you are** asks first or is off | A run has no person who is somewhere. A no to the tool is a no to this. Off the screen, as in Live with the phone locked, there is no line either: Android gives no position then, and the iPhone app reads none |
+| What is kept | The end of a message is stored with it on the phone, for as long as the message is, on Android at most until the chat is shortened. It is in no backup and no shared chat | It has to be sent again as it was |
+| About me | A fact that names the town or its country is not kept when only that line named it. The model is told so and saves the fact without it (`TownNow.slip`) | "I love it here" was kept as "loves living in" the town of that day, 3 of 3 times |
 
 ## On iPhone
 

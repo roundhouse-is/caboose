@@ -27,6 +27,12 @@ struct Position {
     var town: (String) async -> [Weather.Town]? = { words in await first(within: .seconds(5)) { await Lookup.towns(words) } ?? nil }
     /// Places of this name or postcode with their country codes, for a search about one. Nil when iOS could not look.
     var places: (String) async -> [FoundPlace]? = { words in await first(within: .seconds(5)) { await Lookup.places(words) } ?? nil }
+    /// The newest position iOS still has, of whatever age, without a question and without measuring.
+    var last: () -> Fix? = { Looking.last() }
+    /// Whether Caboose is on the screen. The privacy page says that it reads no position while it is not, and Live goes on with the screen off.
+    var shown: () -> Bool = { UIApplication.shared.applicationState != .background }
+    /// The town and the country of a spot, for `TownNow`.
+    var townHere: (Spot) async -> TownNow.Town? = { s in await first(within: .seconds(5)) { await Lookup.townHere(s) } ?? nil }
     /// The town at a spot, for the head of the weather card.
     var townAt: (Spot) async -> Weather.Town? = { s in await first(within: .seconds(5)) { await Lookup.town(at: s) } ?? nil }
 }
@@ -94,6 +100,7 @@ private final class Looking: NSObject, CLLocationManagerDelegate {
     /// How old and how far off a rough position may be.
     static let roughAge = 1_800.0, roughWithin = 3_000.0
 
+    static func last() -> Fix? { CLLocationManager().location.map(fix) }
     init(rough: Bool = false) { self.rough = rough; super.init(); manager.delegate = self }
 
     func run() async throws -> Position.Got {
@@ -201,6 +208,10 @@ private enum Lookup {
                 FoundPlace(town: PlaceText.flat($0.addressRepresentations?.cityName ?? ""), country: $0.addressRepresentations?.region?.identifier ?? "")
             }
         } catch let e as MKError where e.code == .placemarkNotFound { return [] } catch { return nil }
+    }
+    static func townHere(_ s: Spot) async -> TownNow.Town? {
+        guard let a = try? await MKReverseGeocodingRequest(location: CLLocation(latitude: s.lat, longitude: s.lon))?.mapItems.first?.addressRepresentations, let c = a.cityName, !c.isBlank else { return nil }
+        return TownNow.Town(name: PlaceText.flat(c), country: PlaceText.flat(a.regionName ?? ""))
     }
     static func town(at s: Spot) async -> Weather.Town? {
         guard let item = try? await MKReverseGeocodingRequest(location: CLLocation(latitude: s.lat, longitude: s.lon))?.mapItems.first else { return nil }

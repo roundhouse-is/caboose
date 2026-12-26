@@ -10,7 +10,7 @@ tags: [chat, context, compaction]
 
 You do not have to watch the length of a chat.
 
-The chat also remembers what its tools found, such as the pages and mails it read, so you can ask about them later without another search. This takes a small part of the room, and the oldest goes first. Codes, passwords and your location are not kept.
+The chat also remembers what its tools found, such as the pages and mails it read, so you can ask about them later without another search. This takes a small part of the room, and the oldest goes first. Codes, passwords and your exact position are not kept.
 
 Once the chat fills about 70% of what its model can read at once, the app drops older tool results first. If that is not enough, it summarizes the older messages after your reply, with your chat model or with the one a Roundhouse has for such short jobs, and keeps the latest few as they were. A line reading "Earlier messages summarized" marks where this happened. Your messages stay in the thread; only what the model receives changes.
 

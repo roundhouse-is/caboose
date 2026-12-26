@@ -140,6 +140,11 @@ object Position {
     suspend fun town(ctx: Context, s: Spot): Town? = lookup(ctx, { it.getFromLocation(s.lat, s.lon, 1) }, { g, l -> g.getFromLocation(s.lat, s.lon, 1, l) })
         ?.firstOrNull()?.let { a -> town(a)?.let { Town(s, it, region(a)) } }
 
+    /** The town and the country of a position, for [TownNow]. */
+    @Suppress("DEPRECATION")
+    suspend fun townAt(ctx: Context, s: Spot): TownNow.Town? = lookup(ctx, { it.getFromLocation(s.lat, s.lon, 1) }, { g, l -> g.getFromLocation(s.lat, s.lon, 1, l) })
+        ?.firstOrNull()?.let { a -> listOf(a.locality, a.subAdminArea, a.adminArea).firstOrNull { !it.isNullOrBlank() }?.let { TownNow.Town(PlaceText.flat(it, 60), PlaceText.flat(a.countryName.orEmpty(), 60)) } }
+
     private fun town(a: Address) = listOf(a.locality, a.subAdminArea, a.featureName.takeIf { a.locality == null && a.featureName?.any { it.isLetter() } == true }).firstOrNull { !it.isNullOrBlank() }?.let { PlaceText.flat(it, 60) }
     private fun region(a: Address) = PlaceText.flat((a.adminArea ?: a.countryName).orEmpty(), 60)
 

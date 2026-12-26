@@ -737,7 +737,9 @@ import SwiftData
                 try Task.checkCancellation()
                 let own = temporary || matches != nil ? AboutDesk.Tail() : await app.about.tail(question, start: sent, ends: live.filter { $0.role == .user && $0 != asked }.map(\.tail).joined(separator: "\n"), room: budget.memories)
                 try Task.checkCancellation()
-                let tail = Prompt.tail(question, system: sent, memories: matches ?? own.known, ranked: true, now: .now, spoken: spokenTurn, phone: .phone(app.settings.language), run: self.run != nil, most: matches == nil ? own.known.count : 3, note: own.note)
+                let here = self.run == nil ? await app.townLine(chat: chat.id, about: about) : ""
+                try Task.checkCancellation()
+                let tail = Prompt.tail(question, system: sent, memories: matches ?? own.known, ranked: true, now: .now, spoken: spokenTurn, phone: .phone(app.settings.language), here: here, run: self.run != nil, most: matches == nil ? own.known.count : 3, note: own.note)
                 let reads = has(DocRead.name), before = entries.last { $0.role == .user && $0.kind == .text && $0 != asked }?.created ?? .distantPast
                 let written = DocRead.tail(chat.papers, open: reading?.doc, kept: reads && !app.plain(model, on: on) ? entries.compactMap(\.kept) : [], since: before, reads: reads, writes: has(DocWrite.name), pictures: DocPictures.of(chat).count)
                 let places = places(asked, budget, reads: reads && !app.plain(model, on: on))

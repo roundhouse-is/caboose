@@ -81,7 +81,7 @@ internal class LiveRealtime(private val vm: LiveVm, private val ctx: Context, pr
         val player = RtPlayer()
         val levels = launch { kotlinx.coroutines.flow.combine(mic.level, player.level) { a, b -> maxOf(a, b) }.collect { level.value = it } }
         val host = object : RtHost {
-            override suspend fun tail(): String = RtSetup.tail()
+            override suspend fun tail(): String = RtSetup.tail(here = app.caboose.place.TownNow.line(ctx, chat))
             override suspend fun run(calls: List<RtCall>): List<Pair<String, String>> = calls.map { c -> c.callId to call(p, c) }
             override suspend fun saved(turn: RtTurn) = save(turn, p)
             override suspend fun reheard(key: String, user: String) = rewrite(key, user)

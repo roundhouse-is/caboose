@@ -241,6 +241,13 @@ struct LastTurn: Equatable { var model: String, usage: Usage, tools: Int }
     /// Whether this chat is open on screen right now, set by `Router`.
     @ObservationIgnored var viewing: ((UUID) -> Bool)?
     @ObservationIgnored var position = Position()
+    @ObservationIgnored let townNow = TownNow()
+    /// The town the phone is in, for the end of a message of the person. Empty for a chat on a health folder, and for whoever set the tool
+    /// to ask first or switched it off: that is no yes to this either.
+    func townLine(chat: UUID?, about: UUID?) async -> String {
+        guard settings.levels[WhereTool.name] ?? .auto == .auto, !lock.covers(chatId: chat, about: about, store: store, links: links) else { return "" }
+        return await townNow.line(position)
+    }
     @ObservationIgnored var calendarAccess = CalendarAccess()
     @ObservationIgnored var reminders = ReminderBook.phone
     /// The mail desk a test puts here, so it does not reach a mail server.

@@ -354,7 +354,7 @@ struct Agent {
                     rounds = max(rounds, DocWrite.rounds(c.name, budget))
                     continue
                 }
-                let result = try await perform(c, kit.find(c.name), &steps, said: led(i), known: { await turn.now() }, answer: { told = $0 }, emit)
+                let result = try await perform(c, kit.find(c.name), &steps, said: led(i), slip: TownNow.slip(c.name, c.arguments, messages), known: { await turn.now() }, answer: { told = $0 }, emit)
                 let printed = net.printed(c.name, c.arguments, result, Cards.Trust(steps))
                 printed.cards.forEach { emit(.card($0)) }
                 answer(c.name == SkillTool.name ? result : Web.fenced(c.name, Prompt.cap(result, [WebPages.name, DocRead.name, MailTools.read].contains(c.name) ? budget.pageChars : budget.resultChars), server: kit.find(c.name)?.server ?? "") + printed.line)
@@ -441,7 +441,7 @@ struct Agent {
     }
 
     /// Runs one call, after the user's answer where it needs one, and returns what the model reads.
-    func perform(_ c: ToolCall, _ tool: Tool?, _ steps: inout [Step], said: String? = nil, known: (@MainActor @Sendable () async -> FoundLinks.Known)? = nil, answer: @escaping @MainActor (String) -> Void = { _ in }, _ emit: @escaping (AgentEvent) -> Void) async throws -> String {
+    func perform(_ c: ToolCall, _ tool: Tool?, _ steps: inout [Step], said: String? = nil, slip: String? = nil, known: (@MainActor @Sendable () async -> FoundLinks.Known)? = nil, answer: @escaping @MainActor (String) -> Void = { _ in }, _ emit: @escaping (AgentEvent) -> Void) async throws -> String {
         var step = Step(id: c.id, tool: c.name, arguments: c.arguments, said: said, acted: false)
         if let tool, !tool.server.isEmpty { step.title = tool.label }
         let at = steps.count
@@ -456,6 +456,7 @@ struct Agent {
         let toolPerm = Permission.strictest(level(tool), guardPerm)
         guard toolPerm != .off else { end(.failed, "This tool is switched off or gone."); return "Error: that tool is not available." }
         guard var args = Arguments(c.arguments) else { end(.failed, "The model asked in a way that Caboose could not read."); return "Error: the arguments were not valid JSON." }
+        if let slip { end(.failed, slip); return "Error: \(slip)" }
         if let check = tool.check {
             do { try check(args) } catch {
                 let why = error.told("It did not work.")

@@ -163,14 +163,15 @@ nonisolated enum Prompt {
     /// The volatile part of one message: the time, the iPhone's country and language, what About me has for it, and which language to write in. Every message has the time: "the next train" needs it
     /// in any language. The next days are there because models get the weekday of a date wrong. `ranked` memories were already matched to this message and to
     /// what the chat was told. What counts again is told again, also when `system` names it.
-    /// At most `most` of `memories` go along. `note` is what no longer counts, see `AboutMe.gone`. `run`: a scheduled run sent the message.
-    static func tail(_ text: String, system: String, memories: [String], ranked: Bool = false, now: Date, zone: TimeZone = .current, shift: Bool = true, spoken: Bool = false, phone: SearchWhere? = nil, run: Bool = false, most: Int = 3, note: String = "") -> String {
+    /// At most `most` of `memories` go along. `note` is what no longer counts, see `AboutMe.gone`. `run`: a scheduled run sent the message. `here`: see `TownNow`.
+    static func tail(_ text: String, system: String, memories: [String], ranked: Bool = false, now: Date, zone: TimeZone = .current, shift: Bool = true, spoken: Bool = false, phone: SearchWhere? = nil, here: String = "", run: Bool = false, most: Int = 3, note: String = "") -> String {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = zone
         let days = (1...6).compactMap { calendar.date(byAdding: .day, value: $0, to: now) }.map { stamp($0, "EEE d MMM", zone) }.joined(separator: ", ")
         var parts = ["Now: \(stamp(now, "EEE d MMM yyyy, HH:mm", zone)) \(clock(now, zone, shift: shift)). Next days: \(days)."]
         // Without it a postcode reads as a US ZIP and a doctor is looked for in another country's health service.
         if let phone, case let line = SearchWhere.line(phone), !line.isEmpty { parts.append(line) }
+        if !here.isEmpty { parts.append(here) }
         let said = words(text)
         let hits = memories.filter { ranked || !system.contains($0) && !words($0).isDisjoint(with: said) }.prefix(most)
         if !hits.isEmpty { parts.append("Also known: " + hits.map { m in

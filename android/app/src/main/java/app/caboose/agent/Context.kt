@@ -59,12 +59,12 @@ class ContextEngine(private val ctx: Context, private val db: AppDb = AppDb.get(
     // ---- tail ----------------------------------------------------------------------------------
 
     /** The volatile bits for this one message. Never written into the system prompt. [spoken]: the words of a loop Live turn, heard through the microphone. [run]: a scheduled run sent the message. */
-    suspend fun tail(convId: String, userText: String, system: String, room: Int, skillHint: String = "", spoken: Boolean = false, guide: String = "", run: Boolean = false, /** The message in the thread, 0 when it is not in it. */ asked: Long = 0): String {
+    suspend fun tail(convId: String, userText: String, system: String, room: Int, skillHint: String = "", spoken: Boolean = false, guide: String = "", run: Boolean = false, /** The message in the thread, 0 when it is not in it. */ asked: Long = 0, /** The person is there, so the town the phone is in goes along. */ here: Boolean = false): String {
         val s = prefs.value
         val mem = !temporary && MemHub.active(s) && convId !in MemSyncStore.get(ctx).value.offline
         val own = if (temporary || mem) null else about.tail(convId, userText, system, room, asked)
         val known = own?.known ?: if (mem) recall.matches(userText).filter { it !in system } else emptyList()
-        return buildTail(userText, system, known, ZonedDateTime.now(), ranked = true, skillHint = skillHint, spoken = spoken, guide = guide, phone = SearchWhere.phone(s.language), run = run, most = if (mem) MEM_MATCHES else known.size, note = own?.note.orEmpty())
+        return buildTail(userText, system, known, ZonedDateTime.now(), ranked = true, skillHint = skillHint, spoken = spoken, guide = guide, phone = SearchWhere.phone(s.language), here = if (here) app.caboose.place.TownNow.line(ctx, convId) else "", run = run, most = if (mem) MEM_MATCHES else known.size, note = own?.note.orEmpty())
     }
 
     /** What a realtime session gets once beside [system], since it hears the words of the person only after its tail went. */

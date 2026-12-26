@@ -181,7 +181,12 @@ import os
             case .ready:
                 if let setup { Refusals.shared.opened(setup.serverURL, model.id, key: setup.key) }
                 show.phase(.listening)
-            case .tail: apply(talk?.take(.tail(Realtime.tail())) ?? [])
+            case .tail:
+                // The town may be looked up for a moment. Until then the talk waits for its tail, as on Android.
+                Task {
+                    let here = await chat.app.townLine(chat: chat.chat?.id, about: chat.about)
+                    apply(talk?.take(.tail(Realtime.tail(here: here))) ?? [])
+                }
             case .play(let pcm):
                 audio.play(pcm)
             case .stop: audio.stop(); event("stop")

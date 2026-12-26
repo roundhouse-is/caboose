@@ -152,10 +152,10 @@ class RtSetup(private val ctx: Context, private val db: AppDb, private val agent
         }
 
         /**
-         * The tail of a realtime session: an item of its own before each answer, after the person's words. Only the time and the days
-         * ahead, the same bytes apart from them: the words are not written down yet when it goes, so no memories can be matched to them.
+         * The tail of a realtime session: an item of its own before each answer, after the person's words. Only the time, the days
+         * ahead and the town the phone is in ([here]), the same bytes apart from them: the words are not written down yet when it goes, so no memories can be matched to them.
          */
-        fun tail(now: java.time.ZonedDateTime = java.time.ZonedDateTime.now()): String = buildTail("", "", emptyList(), now, shift = false).trimStart()
+        fun tail(now: java.time.ZonedDateTime = java.time.ZonedDateTime.now(), here: String = ""): String = buildTail("", "", emptyList(), now, shift = false, here = here).trimStart()
 
         /** The output of a call of any tool but `ask`, which is the only one a session has. */
         const val ONLY_ASK = "Error: that tool is not here. Call ask with the whole question, and the chat model does it."
