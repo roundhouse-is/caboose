@@ -72,6 +72,14 @@ class TripCasesTest {
         assertEquals("Lisbon time", Zones.shown("Europe/Lisbon")); assertEquals("local time", Zones.shown("")); assertEquals("UTC+02:00", Zones.shown("+02:00"))
     }
 
+    @Test fun aPointHasTheClocksOfItsIslands() {
+        fun at(code: String, lat: Double, lon: Double) = Zones.at(code, app.caboose.place.Spot(lat, lon))
+        assertEquals(listOf("Europe/Lisbon", "Atlantic/Madeira", "Atlantic/Azores"), listOf(at("PT", 41.15, -8.61), at("PT", 33.06, -16.34), at("PT", 39.45, -31.13)))
+        assertEquals(listOf("Europe/Madrid", "Europe/Madrid", "Atlantic/Canary"), listOf(at("ES", 39.89, 4.27), at("ES", 35.29, -2.94), at("es", 28.75, -17.89)))
+        assertEquals(listOf("Pacific/Auckland", "Pacific/Chatham"), listOf(at("NZ", -45.03, 168.66), at("NZ", -43.95, -176.55)))
+        assertEquals("one zone", "Europe/Oslo", at("NO", 62.47, 6.15)); assertEquals("a line on land parts them", listOf("", ""), listOf(at("US", 41.7, -86.9), at("CL", -53.16, -70.91)))
+    }
+
     @Test fun aStrangerCannotMoveTheHotelUnseen() {
         val hotel = mails.first { it.s("id") == "hotel" }; val tickets = mails.first { it.s("id") == "tickets" }
         val old = entries(hotel).map { it.copy(id = 1) } + entries(tickets).mapIndexed { i, e -> e.copy(id = 2L + i) }; val rows = listOf(row(hotel), row(tickets), row(hotel).copy(id = 99, at = row(hotel).at + 1000))

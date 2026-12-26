@@ -149,6 +149,17 @@ America/Fortaleza FOR
     /** The zone of a country that has only one, by its two letters. */
     fun country(code: String): String = if (code.length == 2) byKey[code.uppercase()].orEmpty() else ""
 
+    /** The zone of a point in the country [code], also where islands far out at sea have their own time. Blank where only a line on land parts two zones. */
+    fun at(code: String, p: app.caboose.place.Spot): String = country(code).ifEmpty {
+        when (code.uppercase()) {
+            "PT" -> if (p.lon > -12) "Europe/Lisbon" else if (p.lon > -20) "Atlantic/Madeira" else "Atlantic/Azores"
+            "ES" -> if (p.lat < 30) "Atlantic/Canary" else "Europe/Madrid"
+            "NZ" -> if (p.lon < 0) "Pacific/Chatham" else "Pacific/Auckland"
+            "EC" -> if (p.lon < -85) "Pacific/Galapagos" else "America/Guayaquil"
+            else -> ""
+        }
+    }
+
     fun of(zone: String): ZoneId? = if (zone.isEmpty()) null else runCatching { ZoneId.of(zone) }.getOrNull()
 
     /** "Lisbon time", "UTC+01:00", or "local time" when the zone is not known. */
