@@ -8,13 +8,6 @@ extension Debug {
     private static var pageSeed: String? { billSeed.flatMap { $0 == "page" || $0.hasPrefix("page-") ? $0 : nil } }
     static var seedsBillsPage: Bool { pageSeed != nil }
 
-    /// What a search for "roof" finds, in place of a mail server.
-    @MainActor static var foundMails: [(Mailbox, Mail)]? {
-        guard seedsBillsPage, let box = seededBoxes.last else { return nil }
-        return [("Work done, second part", "2026-10-05"), ("When we come", "2026-09-24")].enumerated().map { i, x in
-            (box, Mail(uid: 900 - i, from: "office@gable.example", name: "Gable Roofing", to: "", subject: x.0, date: at(Day(x.1)!), id: "<roof\(i)@gable.example>", unread: false, parsed: Mime.parse(Data())))
-        }
-    }
     @MainActor private static var seededBoxes: [Mailbox] = []
 
     /// What reading a mail that the person called a bill leaves: a bill without a day.

@@ -36,9 +36,7 @@ final class BillsPageShotsUITests: BillsWalk {
     private func looks(_ size: String) {
         tag = size
         open("page", "To pay next"); app.navigationBars.buttons["Add"].firstMatch.tap(); XCTAssert(any("Add to Your bills").waitForExistence(timeout: patience)); shot("17-add")
-        open("page", "To pay next"); tap("Mail checked", then: "Where to look"); shot("16-where"); tap("Read, but no bill", then: "Which mail is it?"); shot("18-find-before")
-        let field = app.searchFields["Sender or subject"].firstMatch
-        field.tap(); field.typeText("roof"); app.buttons["Search"].firstMatch.tap(); XCTAssert(any("Work done").waitForExistence(timeout: patience)); shot("18-find")
+        open("page", "To pay next"); tap("Mail checked", then: "Where to look"); shot("16-where"); tap("Read, but no bill", then: "Read, but no bill"); shot("18-no-bill")
         open("page", "To pay next"); tap("Mail checked", then: "Where to look"); for _ in 0..<3 { app.swipeUp() }; shot("16-where-2")
     }
     private func mails(_ size: String) {
@@ -185,7 +183,7 @@ final class BillsPageShotsUITests: BillsWalk {
         take.tap(); seen("Your answer is taken back"); seen("There is no day"); shot("51-back"); app.buttons["Undo"].firstMatch.tap(); seen("as you said for another bill of Riverside Energy")
         open("page-answers", "Have a look"); bill("Moor Gym", then: "It is taken by itself"); answer("It is taken by itself"); seen("Also for 1 other bill of Moor Gym"); shot("52-taken")
         open("page-answers", "Have a look"); bill("Dune Books", then: "Nothing to pay"); answer("Nothing to pay"); seen("Also for 1 other bill of Dune Books"); shot("53-nothing")
-        back(); for _ in 0..<4 where !with("Mail checked").isHittable { app.swipeDown() }; tap("Mail checked", then: "Where to look"); tap("Read, but no bill", then: "Which mail is it?"); seen("Nothing to pay, as you said"); shot("53-no-bill")
+        back(); for _ in 0..<4 where !with("Mail checked").isHittable { app.swipeDown() }; tap("Mail checked", then: "Where to look"); tap("Read, but no bill", then: "Read, but no bill"); seen("Nothing to pay, as you said"); shot("53-no-bill")
         with("Nothing to pay, as you said").press(forDuration: 1.2); XCTAssert(take.waitForExistence(timeout: patience)); shot("53-menu", page: false); take.tap(); seen("Your answer is taken back"); shot("53-back")
     }
     func testAnswersNormal() { answers("normal") }

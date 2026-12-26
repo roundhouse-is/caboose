@@ -130,16 +130,42 @@ nonisolated final class MailStandIn: @unchecked Sendable {
         guard !l.isEmpty else { return text }
         return "(" + text + l.map { f in
             let type = f.type.split(separator: "/"), place = f.id == nil ? "ATTACHMENT" : "INLINE"
-            return "(\"\(type[0])\" \"\(type[1])\" (\"NAME\" \"\(f.name)\") \(f.id.map { "\"<\($0)>\"" } ?? "NIL") NIL \"BASE64\" \(f.data.count * 78 / 57) NIL (\"\(place)\" (\"FILENAME\" \"\(f.name)\")) NIL NIL)"
+            return "(\"\(type[0])\" \"\(type[1])\" (\"NAME\" \"\(f.name)\") \(f.id.map { "\"<\($0)>\"" } ?? "NIL") NIL \"BASE64\" \(f.data.count * 78 / 57)\(type[0] == "text" ? " 1" : "") NIL (\"\(place)\" (\"FILENAME\" \"\(f.name)\")) NIL NIL)"
         }.joined() + " \"MIXED\" (\"BOUNDARY\" \"B1\") NIL NIL NIL)"
     }
     private static func fits(_ m: String, _ command: Substring) -> Bool {
         let head = (m.components(separatedBy: "\r\n\r\n").first ?? m).components(separatedBy: "\r\n")
         func header(_ n: String) -> String { head.filter { $0.lowercased().hasPrefix(n) }.joined().lowercased() }
-        return command.matches(of: /(FROM|TO|TEXT|SUBJECT) "((?:[^"\\]|\\.)*)"/).allSatisfy { k in
-            let w = String(k.2).replacing(/\\(.)/) { $0.1 }.lowercased()
-            return switch k.1 { case "FROM": header("from:").contains(w); case "TO": header("to:").contains(w); case "SUBJECT": header("subject:").contains(w); default: m.lowercased().contains(w) }
+        // The terms as the grammar has them: OR takes the two that follow, and a bracket holds several that all count.
+        let words = command.matches(of: /"((?:[^"\\]|\\.)*)"|[()]|[^ ()"]+/).map { ($0.1.map { String($0).replacing(/\\(.)/) { $0.1 }.lowercased() }, String($0.0)) }
+        var i = 0
+        func text() -> String { defer { i += 1 }; return i < words.count ? words[i].0 ?? "" : "" }
+        func one() -> Bool {
+            guard i < words.count else { return true }
+            let k = words[i].1
+            i += 1
+            switch k {
+            case "OR": let a = one(), b = one(); return a || b
+            case "(": var ok = true; while i < words.count, words[i].1 != ")" { ok = one() && ok }; i += 1; return ok
+            case "FROM": return header("from:").contains(text())
+            case "TO": return header("to:").contains(text())
+            case "SUBJECT": return header("subject:").contains(text())
+            case "HEADER": let n = i < words.count ? words[i].1.lowercased() + ":" : ""; i += 1; return header(n).contains(text())
+            case "TEXT": return m.lowercased().contains(text())
+            default: return true
+            }
         }
+        var ok = true
+        while i < words.count { ok = one() && ok }
+        return ok
+    }
+    /// When a mail came: the day in its header where the server sifts, so that a test can have old and new ones.
+    private func came(_ i: Int) -> String {
+        let day = mails[i - 1].firstMatch(of: /\r\nDate: (?:\w+, )?(\d{1,2}) (\w{3}) (\d{4}) ([\d:]{8} [+-]\d{4})/)
+        return sifts ? day.map { "\($0.1)-\($0.2)-\($0.3) \($0.4)" } ?? "11-Dec-2026 10:00:00 +0000" : "11-Dec-2026 10:00:00 +0000"
+    }
+    private func numbers(_ ids: Substring) -> [Int] {
+        ids.split(separator: ",").flatMap { p in let l = p.split(separator: ":").compactMap { Int($0) }; return l.count == 2 ? Array(l[0]...l[1]) : l }.filter { mails.indices.contains($0 - 1) }
     }
     private static func uid(_ command: Substring) -> Int { command.firstMatch(of: /^UID FETCH (\d+)\s/).flatMap { Int($0.1) } ?? 0 }
 
@@ -181,6 +207,17 @@ nonisolated final class MailStandIn: @unchecked Sendable {
             let asked = rest.firstMatch(of: /^UID SEARCH UID ([\d,]+)$/).map { $0.1.split(separator: ",").compactMap { Int($0) }.filter { mails.indices.contains($0 - 1) } }
             let all = mails.indices.map { $0 + 1 }.filter { !sifts || Self.fits(mails[$0 - 1], rest) }
             say(t.c, "* SEARCH " + (asked ?? all).map(String.init).joined(separator: " "), "\(tag) OK done")
+        }
+        else if let m = rest.wholeMatch(of: /UID FETCH ([\d,:]+) \(UID INTERNALDATE\)/) {
+            for i in numbers(m.1) { say(t.c, "* \(i) FETCH (UID \(i) INTERNALDATE \"\(came(i))\")") }
+            say(t.c, "\(tag) OK done")
+        }
+        else if let m = rest.firstMatch(of: /^UID FETCH ([\d,]+) \(UID FLAGS INTERNALDATE BODYSTRUCTURE BODY\.PEEK\[HEADER/) {
+            for i in numbers(m.1) {
+                let head = (mails[i - 1].components(separatedBy: "\r\n\r\n").first ?? "") + "\r\n\r\n"
+                say(t.c, "* \(i) FETCH (UID \(i) FLAGS () INTERNALDATE \"\(came(i))\" BODYSTRUCTURE \(structure(i)) BODY[HEADER.FIELDS (FROM)] {\(head.utf8.count)}", head + ")")
+            }
+            say(t.c, "\(tag) OK done")
         }
         else if rest.contains("BODYSTRUCTURE") { let u = Self.uid(rest); say(t.c, "* 1 FETCH (UID \(u) BODYSTRUCTURE \(structure(u)))", "\(tag) OK done") }
         else if let m = rest.firstMatch(of: /BODY\.PEEK\[(\d+)\]/), let n = Int(m.1), case let u = Self.uid(rest), let l = files[u], l.indices.contains(n - 2) {

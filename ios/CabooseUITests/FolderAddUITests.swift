@@ -52,7 +52,7 @@ final class FolderAddUITests: ScreenTest {
     }
     func testAMailOfYourBillsIsFoundOnItsPage() {
         launch(["CABOOSE_SEED_BILL": "page"]); openAdd(); reachRow("statement"); app.swipeDown(); reachRow("mail"); row("mail").tap()
-        seen("Which mail is it?")
+        seen("Add mails")
     }
     func testAClosedOrLockedFolderHasNoAdd() {
         launch(["CABOOSE_SEED_TIDY": "new-closed"]); XCTAssert(button("Open again").waitForExistence(timeout: patience)); XCTAssertFalse(addButton.exists)

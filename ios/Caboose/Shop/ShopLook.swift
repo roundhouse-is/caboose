@@ -132,6 +132,16 @@ extension ShopDesk {
         }
     }
 
+    /// What the server says of the order in `fm`, as the prompt asks for it.
+    func readOrder(_ fm: FolderMail) async throws -> String? {
+        let input = MailText.wrap(id: "m", from: fm.name.isBlank ? fm.sender : fm.name, subject: fm.subject, date: Day(fm.at, .current).iso, body: String(fm.text.prefix(4_000)))
+        if let lookAsk { return try await lookAsk(OrderRead.system, input) }
+        let modelName = app.list?.helper ?? app.model(.chat)
+        let server = app.server, budget = app.budget(of: modelName)
+        let maxOut = max(budget.maxOut, min(4_096, budget.window / 2))
+        return try await server.once(modelName, OrderRead.system, input, session: "shop-look", maxOut: maxOut, intent: "background").text
+    }
+
     /// Checks new mails since Your shopping was last checked, routing updates and creating new order pages with `foundAt`.
     func lookForNewOrders() async {
         guard let (shopping, _) = app.store.shoppingFolder(), shopping.state == .kept, hasMailbox, app.ready || lookMail != nil else { return }
@@ -171,16 +181,9 @@ extension ShopDesk {
             var fm = ShopGate.judged(Self.folderMail(box, m))
             fm.id = 1
             if fm.own || fm.failed || MailText.suspicious(fm.subject, fm.text) { handled.append(key); continue }
-            let input = MailText.wrap(id: "m", from: fm.name.isBlank ? fm.sender : fm.name, subject: fm.subject, date: Day(fm.at, .current).iso, body: String(fm.text.prefix(4_000)))
             let raw: String?
             do {
-                if let lookAsk { raw = try await lookAsk(OrderRead.system, input) }
-                else {
-                    let modelName = app.list?.helper ?? app.model(.chat)
-                    let server = app.server, budget = app.budget(of: modelName)
-                    let maxOut = max(budget.maxOut, min(4_096, budget.window / 2))
-                    raw = try await server.once(modelName, OrderRead.system, input, session: "shop-look", maxOut: maxOut, intent: "background").text
-                }
+                raw = try await readOrder(fm)
             } catch {
                 if (error as? ServerError)?.kind == .unreachable { serverAway = true; break }
                 if Task.isCancelled { break }

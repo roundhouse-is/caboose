@@ -141,6 +141,10 @@ nonisolated protocol MailBackend: Sendable {
     func uids(_ criteria: String) async throws -> (validity: Int, uids: [Int])
     /// The headers of each, without its text.
     func heads(_ uids: [Int]) async throws -> [Mail]
+    /// What `criteria` finds in all mail, the newest first. The times are there when they are asked for with `dates`.
+    func found(_ criteria: String, dates: Bool) async throws -> MailsFound
+    /// The headers of each with the names of its files, without its text.
+    func rows(_ uids: [Int]) async throws -> [Mail]
     /// Each with the start of its text.
     func starts(_ uids: [Int]) async throws -> [Mail]
 }
@@ -153,6 +157,8 @@ extension MailBackend {
         return try await list(all: true, "UID " + uids.map(String.init).joined(separator: ","), 100_000).filter { want.contains($0.uid) }
     }
     func starts(_ uids: [Int]) async throws -> [Mail] { try await heads(uids) }
+    func rows(_ uids: [Int]) async throws -> [Mail] { try await heads(uids) }
+    func found(_ criteria: String, dates: Bool) async throws -> MailsFound { MailsFound(mails: try await list(all: true, criteria, 5_000).map { ($0.uid, $0.date) }.sorted { $0.uid > $1.uid }) }
     func look(_ criteria: [String], _ limit: Int, cursor: ReadPlan.Cursor? = nil, since: String = "") async throws -> BackendLook {
         var out: [Mail] = []
         for c in criteria { out += try await list(all: true, c, limit) }

@@ -41,6 +41,15 @@ nonisolated final class OpenMailbox: MailBackend, @unchecked Sendable {
         try await enter(true)
         return try await client.fetch(uids, part: MailSpan.heads).map(Mail.init)
     }
+    @concurrent func found(_ criteria: String, dates: Bool) async throws -> MailsFound {
+        try await enter(true)
+        let uids = try await client.search(criteria).sorted(by: >), came = dates ? try await client.arrivals(uids) : [:]
+        return MailsFound(mails: uids.map { ($0, came[$0]) }, inboxOnly: at == "INBOX")
+    }
+    @concurrent func rows(_ uids: [Int]) async throws -> [Mail] {
+        try await enter(true)
+        return try await client.rows(uids).map { f, files in var m = Mail(f); m.parsed.attachments = files; return m }
+    }
     @concurrent func starts(_ uids: [Int]) async throws -> [Mail] {
         try await enter(true)
         return try await client.fetch(uids, most: 30_000).map(Mail.init)

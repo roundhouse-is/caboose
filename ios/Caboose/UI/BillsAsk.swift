@@ -281,17 +281,12 @@ private struct MissingPaper: View {
     }
 }
 
-/// "Which mail is it?": the person looks for a mail in the mailboxes by its sender or a word. Before that it shows what was read and gave no bill,
-/// as far as it is kept: nothing is kept of a mail that was left out.
-struct FindMailPage: View {
+/// The mails and papers that were read and gave no bill, as far as they are kept: nothing is kept of a mail that was left out.
+struct NoBillPage: View {
     let folder: Folder, view: BillsView, state: FolderState
     @Environment(AppModel.self) private var app
     @Environment(Router.self) private var router
     @Environment(\.scenePhase) private var phase
-    @State private var words = ""
-    @State private var busy = ""
-    @State private var fault = ""
-    @State private var found: [(Mailbox, Mail)]?
     @State private var back: Back?
     @State private var about: FolderMail?
     @State private var ticket: FolderMail?
@@ -302,16 +297,7 @@ struct FindMailPage: View {
         let none = BillsPage.noBill(state), said = BillVendor.nothing(state.mails, state.given), medical = view.medical, locked = medical.isEmpty ? [:] : app.lock.hides(medical, away: phase == .background)
         VStack(spacing: 0) {
             List {
-                VStack(alignment: .leading, spacing: 12) {
-                    SearchBox(label: "Sender or subject", words: $words).onSubmit(find).onChange(of: words) { found = nil }
-                    if !busy.isEmpty { HStack(alignment: .firstTextBaseline, spacing: 8) { Lamp(color: Ink.amber, pulse: true); Text(busy).voice(.small, Ink.soft) }.accessibilityElement(children: .combine) }
-                    else if !words.isBlank, found == nil { Button("Search", action: find).buttonStyle(MainButton()) }
-                    if !fault.isEmpty { Text(fault).voice(.body, Ink.redText).fixedSize(horizontal: false, vertical: true) }
-                }
-                .padding(.vertical, 8).plainRow().listRowSeparator(.hidden)
-                if words.isBlank {
                     if !none.isEmpty {
-                        BillsHead("Read, but no bill", "\(none.count)")
                         Listed(all: none, most: BillsPage.more) { m in
                             let name = locked[m.id]
                             row(name ?? { let w = BillMail.cleanWho(m.name, fallback: ""); return w.isEmpty ? "A paper" : w }(), name == nil ? m.subject : "Unlock to read it", day(m.at) + (name == nil ? said[m.id].flatMap(FolderBill.of).map { ". " + BillVendor.none($0) } ?? "" : "")) {
@@ -322,22 +308,15 @@ struct FindMailPage: View {
                             .accessibilityAction(named: "More") { about = m }
                         }
                     }
-                } else if let found {
-                    if found.isEmpty { Text("No mail has these words.").voice(.body).fixedSize(horizontal: false, vertical: true).plainRow().listRowSeparator(.hidden) }
-                    ForEach(Array(found.enumerated()), id: \.offset) { _, x in
-                        row({ let w = BillMail.cleanWho(MailText.header(x.1.name), fallback: x.1.from.split(separator: "@").last.map(String.init) ?? ""); return w.isEmpty ? "A mail" : w }(), x.1.subject,
-                            [x.1.date.map(day) ?? "", view.mail.named(x.0.id)].filter { !$0.isEmpty }.joined(separator: ", ")) { add(x.0, x.1) }.accessibilityHint("Takes this mail").plainRow()
-                    }
-                    if !found.isEmpty { Text("Tap the mail that is a bill. Caboose reads it, and the other mails of this sender again.").voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true).padding(.vertical, 8).plainRow().listRowSeparator(.hidden) }
-                }
+                    else { Text("Nothing here any more.").voice(.body).plainRow().listRowSeparator(.hidden) }
             }
-            .listStyle(.plain).scrollContentBackground(.hidden).scrollDismissesKeyboard(.interactively).grounded()
+            .listStyle(.plain).scrollContentBackground(.hidden).grounded()
             .passing { if let back { UndoBar(said: back.said, undo: back.undo.map { undo in { undo(); self.back = nil } }, gone: { self.back = nil }) } }
         }
         .task(id: back?.id) { if back != nil, (try? await Task.sleep(for: .seconds(FolderRenameSheet.undoSeconds))) != nil { back = nil } }
         .background { Color.clear.choices(Binding { about != nil } set: { if !$0 { about = nil } }, about.map { locked[$0.id] ?? MailText.header($0.subject) } ?? "") { about.map(choices) ?? [] } }
         .paperOpen($ticket, covered: { view.medical[$0.id] != nil }) { router.path.append(.mail(FolderPlace(folder: folder.id, mail: $0.id, locked: view.medical[$0.id] != nil))) }
-        .background(Ink.ground).navigationTitle("Which mail is it?").toolbarTitleDisplayMode(.inline)
+        .background(Ink.ground).navigationTitle("Read, but no bill").toolbarTitleDisplayMode(.inline)
     }
     private func day(_ at: Date) -> String { FolderBill.day(Day(at, .current), today) }
     private func row(_ who: String, _ subject: String, _ line: String, _ tap: @escaping () -> Void) -> some View {
@@ -349,7 +328,7 @@ struct FindMailPage: View {
             }
             .multilineTextAlignment(.leading).padding(.vertical, 6).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(.rect)
         }
-        .buttonStyle(.plain).disabled(!busy.isEmpty).accessibilityElement(children: .combine)
+        .buttonStyle(.plain).accessibilityElement(children: .combine)
     }
     private func choices(_ m: FolderMail) -> [Choice] {
         let said = BillVendor.nothing(state.mails, state.given)[m.id]
@@ -365,37 +344,44 @@ struct FindMailPage: View {
             back = Back(said: "Taken out of this folder") { Task { await app.folders.act(folder) { await $0.undo(folder, mails: old) } } }
         }]
     }
+}
 
-    /// The same door to the mailboxes as Add a mail. The person asked for it.
-    private func find() {
-        let q = words.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !q.isEmpty, busy.isEmpty else { return }
-        work("Searching your mail") {
-            #if DEBUG
-            if let seeded = Debug.foundMails { found = seeded; return }
-            #endif
-            let (got, missed) = try await app.mail.desk.look([ImapSearch.build(text: q)], 15)
-            found = Array(got.sorted { ($0.1.date ?? .distantPast) > ($1.1.date ?? .distantPast) }.prefix(20))
-            if got.isEmpty, !missed.isEmpty { fault = missed.joined(separator: " ") }
+/// What came of the mails that the person put in, until it is closed.
+struct AddedCard: View {
+    let folder: Folder, added: BillsPage.Added, locked: [Int: String], say: (String, @escaping () -> Void) -> Void
+    @Environment(AppModel.self) private var app
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(added.title).voice(.strong).accessibilityAddTraits(.isHeader)
+            if added.reading > 0 { Text("You can leave this page.").voice(.body) }
+            ForEach(added.none) { m in
+                let name = locked[m.id] ?? { let s = MailText.header(m.subject); return s.isBlank ? "No subject" : s }()
+                Text(added.all > 1 ? "No bill found in \"\(name)\"." : name).voice(.body)
+                ActionPair {
+                    Button("Take it out") {
+                        let old = app.folders.word(folder) { $0.decide(folder, [m.id], belongs: false) }
+                        say("Taken out of this folder") { Task { await app.folders.act(folder) { await $0.undo(folder, mails: old) } } }
+                    }
+                    .buttonStyle(OutlineButton()).accessibilityLabel("Take it out: \(name)")
+                } main: {
+                    Button("It is a bill") {
+                        let was = app.folders.word(folder) { $0.answerBills(folder, [m.id], bill: true) }
+                        app.folders.look(folder.id, asked: true)
+                        say("Caboose reads it as a bill") { Task { await app.folders.act(folder) { await $0.undoAnswer(folder, was) } } }
+                    }
+                    .buttonStyle(OutlineButton()).accessibilityLabel("It is a bill: \(name)")
+                }
+            }
+            if added.reading == 0 { Button("Close") { folder.told.added = []; try? app.store.context.save() }.buttonStyle(WordButton(color: Ink.text)).accessibilityLabel("Close what came of the mails") }
         }
-    }
-    private func add(_ box: Mailbox, _ m: Mail) {
-        work("Getting the mail") {
-            _ = try await app.folders.work.addBillMail(folder, box, m)
-            app.folders.look(folder.id, asked: true)
-            words = ""; back = Back(said: "Caboose reads the mail now", undo: nil)
-        }
-    }
-    private func work(_ what: String, _ job: @escaping () async throws -> Void) {
-        guard busy.isEmpty else { return }
-        busy = what; fault = ""
-        Task { defer { busy = "" }; do { try await job() } catch { fault = app.folders.told(error) } }
+        .fixedSize(horizontal: false, vertical: true).padding(14).frame(maxWidth: .infinity, alignment: .leading).card(added.reading > 0 ? Ink.amber : Ink.line)
+        .onChange(of: added.title) { AccessibilityNotification.Announcement(added.title).post() }
     }
 }
 
 /// Where to look, for Your bills: each mailbox with what was looked at and found, and the way to a mail that was missed.
 struct BillsWhere: View {
-    let folder: Folder, view: BillsView, state: FolderState, find: () -> Void
+    let folder: Folder, view: BillsView, state: FolderState, noBill: () -> Void, missing: () -> Void
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
     var body: some View {
@@ -406,7 +392,10 @@ struct BillsWhere: View {
                 MailboxRows(boxes: mail.boxes, on: mail.on, onChange: { id, on in BillsMail.turn(app, folder, id, on) }, showAddress: false,
                             note: { b in !mail.on.contains(b.id) ? "Off" : mail.reach.first { $0.boxId == b.id }.map { BillsPage.box($0, of[b.id] ?? 0, since: since) } ?? "On" }).card()
             }
-            Panel { GoRow(title: none > 0 ? "Read, but no bill" : "Is a bill missing?", line: none > 0 ? "\(BillsPage.mails(none)). Is one missing? Find it here" : "Find its mail here") { dismiss(); find() }.inPanel() }
+            Panel {
+                if none > 0 { GoRow(title: "Read, but no bill", line: BillsPage.mails(none)) { dismiss(); noBill() }.inPanel(); Rule() }
+                GoRow(title: BillWords.missing, line: BillWords.missingNote) { dismiss(); missing() }.inPanel()
+            }
             if !mail.on.isEmpty { Text("Checked \(BillsPage.checked(folder.checked, .current, today)).").voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true) }
             Text(FolderWhereToLook.bills).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
         }

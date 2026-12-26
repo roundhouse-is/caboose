@@ -95,6 +95,8 @@ nonisolated struct FolderTold: Codable, Equatable, Sendable {
     var billsAgain = false
     /// The person saw that the first look through the mailboxes of Your bills is done.
     var billsDone = false
+    /// The mails that the person put into Your bills last, until they close the card that says what came of them.
+    var added: [Int] = []
 
     private static let most = 40
     private static func newest(_ d: [String: String]) -> [String: String] {
@@ -135,6 +137,7 @@ nonisolated struct FolderTold: Codable, Equatable, Sendable {
         cancels = try c.get(.cancels, [])
         numbersRead = try c.get(.numbersRead, []); sellerRead = try c.get(.sellerRead, false); sellerTries = try c.get(.sellerTries, 0); sellerFails = try c.get(.sellerFails, 0)
         billsAgain = try c.get(.billsAgain, false); billsDone = try c.get(.billsDone, false)
+        added = try c.get(.added, [])
     }
     init(_ text: String) { self = (try? JSONDecoder().decode(Self.self, from: Data(text.utf8))) ?? Self() }
     var text: String { self == Self() ? "" : (try? JSONEncoder().encode(self)).map { String(decoding: $0, as: UTF8.self) } ?? "" }

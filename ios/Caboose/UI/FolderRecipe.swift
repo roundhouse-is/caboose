@@ -8,7 +8,7 @@ nonisolated struct BillPlace: Hashable { let folder: UUID, step: Int }
 /// A page of Your bills behind its first one: every bill, the old ones that may be paid, the older ones of a subscription, the mails that may
 /// be bills, and the search for a mail that was missed.
 nonisolated struct BillsPlace: Hashable {
-    enum What: Hashable { case all, old, older(Int), maybe, find, sent }
+    enum What: Hashable { case all, old, older(Int), maybe, noBill, sent }
     let folder: UUID, what: What
 }
 
@@ -85,6 +85,7 @@ struct FolderRecipe<Head: View, Work: View, Papers: View, Mails: View>: View {
     let add: () -> Void, whereTo: () -> Void, connect: () -> Void
     /// Tells what was done, with the way back.
     let say: (String, @escaping () -> Void) -> Void
+    let state: FolderState
     @ViewBuilder let head: () -> Head
     /// Work, the questions asked from the box at the foot of the page.
     @ViewBuilder let work: () -> Work
@@ -92,13 +93,19 @@ struct FolderRecipe<Head: View, Work: View, Papers: View, Mails: View>: View {
     @ViewBuilder let mails: () -> Mails
     @Environment(Router.self) private var router
     @Environment(AppModel.self) private var app
+    @Environment(\.scenePhase) private var phase
     private var today: Day { Day(.now, .current) }
     private var cases: [BillCase] { view?.cases ?? [] }
     private var since: Day? { Day(folder.told.billsSince) }
+    /// Where bills stand somebody sees that one is not there. An empty page has its own way to add one.
+    private var missing: Bool { view.map { open && !$0.mail.first && $0.face == .bills } == true }
     private var looking: Bool { view.map { $0.mail.first && open && !$0.mail.failing } == true }
 
     var body: some View {
         head()
+        if let view, open, let a = BillsPage.added(state, folder.told.added) {
+            AddedCard(folder: folder, added: a, locked: view.medical.isEmpty ? [:] : app.lock.hides(view.medical, away: phase == .background)) { say($0, $1) }.block()
+        }
         if let view, looking { LookingBox(mail: view.mail, today: today).block() }
         else if let view, done {
             VStack(alignment: .leading, spacing: 4) {
@@ -108,6 +115,7 @@ struct FolderRecipe<Head: View, Work: View, Papers: View, Mails: View>: View {
             .accessibilityElement(children: .combine).padding(14).frame(maxWidth: .infinity, alignment: .leading).card(Ink.green).block()
         }
         ForEach(Array(parts.enumerated()), id: \.offset) { _, p in part(p) }
+        if missing, !parts.contains(where: { if case .due = $0 { true } else { false } }) { GoRow(title: BillWords.missing, line: BillWords.missingNote, tap: add).plainRow() }
         if !parts.contains(.papers) { work() }
         if let view, open, !view.mail.on.isEmpty, !view.mail.first, !view.mail.failing, view.face == .bills {
             Button(action: whereTo) {
@@ -142,6 +150,7 @@ struct FolderRecipe<Head: View, Work: View, Papers: View, Mails: View>: View {
             BillsHead("To pay next", looking ? "\(l.count) so far" : "", ruled: !card)
             if card, let c = l.first { DueCard(c: c, today: today, hidden: hides(c), open: open, tap: { go(c) }) { paid([c], "Marked paid") }.padding(.bottom, 6).plainRow().listRowSeparator(.hidden) }
             Listed(all: Array(l.dropFirst(card ? 1 : 0)), most: card ? show - 1 : show, says: { BillsPage.days($0, today) }) { c in BillRow(c: c, today: today, hidden: hides(c)) { go(c) } }
+            if missing { GoRow(title: BillWords.missing, line: BillWords.missingNote, tap: add).plainRow() }
         case .look(let l, let senders):
             BillsHead("Have a look")
             Listed(all: l, most: BillsPage.looks) { c in GoRow(title: c.name, line: BillsPage.look(c)) { go(c) } }
@@ -439,6 +448,7 @@ private struct LookingBox: View {
 extension BillWords {
     /// Keeps a number with its currency and a sum's plus with the number before it, so that a line never breaks inside them.
     nonisolated static func glue(_ s: String) -> String { s.replacingOccurrences(of: " + ", with: "\u{00A0}+ ").replacingOccurrences(of: #"(\d) ([A-Z]{3})\b"#, with: "$1\u{00A0}$2", options: .regularExpression) }
+    nonisolated static let missing = "Is a bill missing?", missingNote = "Find its mail, or add the paper"
     /// Keeps a day in one piece: "Mon 28 Dec".
     nonisolated static func days(_ s: String) -> String { s.replacingOccurrences(of: #"\b(Mon|Tue|Wed|Thu|Fri|Sat|Sun) (\d{1,2}) ([A-Z][a-z]{2})\b"#, with: "$1\u{00A0}$2\u{00A0}$3", options: .regularExpression) }
 }
@@ -478,7 +488,7 @@ struct BillsSubPage: View {
                 let t = BillsPage.taken(view.cases, today).first { $0.sub.id == id }
                 page(t?.sub.name ?? "Older bills") { if let t { Listed(all: t.older, most: BillsPage.more) { c in BillRow(c: c, today: today, hidden: view.hidden.contains(c.id)) { go(c) } } } }
             case .maybe: MaybePage(folder: f, view: view, state: state)
-            case .find: FindMailPage(folder: f, view: view, state: state)
+            case .noBill: NoBillPage(folder: f, view: view, state: state)
             case .sent:
                 page("Invoices you sent") {
                     SentRows(folder: f, sent: view.sent, covered: Set(view.medical.keys), open: { id in if let m = state.mails.first(where: { $0.id == id }) { if m.isPaper { ticket = m } else { read(m) } } }) { back = Back(said: $0, undo: $1) }

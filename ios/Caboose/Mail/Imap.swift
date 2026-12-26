@@ -206,6 +206,35 @@ nonisolated final class ImapClient {
         }
     }
 
+    /// Numbers as a server takes them, with those that follow each other as one range.
+    static func set(_ uids: [Int]) -> String {
+        var out: [ClosedRange<Int>] = []
+        for u in Set(uids).sorted() { if let l = out.last, l.upperBound == u - 1 { out[out.count - 1] = l.lowerBound...u } else { out.append(u...u) } }
+        return out.map { $0.count == 1 ? "\($0.lowerBound)" : "\($0.lowerBound):\($0.upperBound)" }.joined(separator: ",")
+    }
+    private static func arrived(_ text: String) -> Date? { date.groups(text).first?[1].flatMap { Mime.date($0.trimmingCharacters(in: .whitespaces), "d-MMM-yyyy HH:mm:ss Z") } }
+    /// When each of `uids` came.
+    func arrivals(_ uids: [Int]) async throws -> [Int: Date] {
+        var out: [Int: Date] = [:]
+        for from in stride(from: 0, to: uids.count, by: 500) {
+            for l in try await need("FETCH", "UID FETCH \(Self.set(Array(uids[from..<min(from + 500, uids.count)]))) (UID INTERNALDATE)").lines {
+                if let uid = Self.uid.groups(l.text).first?[1].flatMap({ Int($0) }) { out[uid] = Self.arrived(l.text) }
+            }
+        }
+        return out
+    }
+    /// The header of each message with the names of its files, without its text.
+    func rows(_ uids: [Int]) async throws -> [(Fetched, [Parsed.Attachment])] {
+        guard !uids.isEmpty else { return [] }
+        return try await need("FETCH", "UID FETCH \(uids.map(String.init).joined(separator: ",")) (UID FLAGS INTERNALDATE BODYSTRUCTURE BODY.PEEK[\(MailSpan.heads)])").lines.compactMap { l in
+            // A name of a file can be a literal too, so the header is the one behind its own word.
+            guard l.text.contains(" FETCH "), let uid = Self.uid.groups(l.text).first?[1].flatMap({ Int($0) }), let at = l.text.range(of: "BODY[", options: .caseInsensitive) else { return nil }
+            let before = l.text[..<at.lowerBound].count { $0 == "\u{1}" }
+            guard l.literals.indices.contains(before) else { return nil }
+            return (Fetched(uid: uid, flags: Self.flags.groups(l.text).first?[1] ?? "", arrived: Self.arrived(l.text), data: l.literals[before]), MailParts.attachments(l.text, l.literals) ?? [])
+        }
+    }
+
     /// The files of a mail, with none of them loaded. Nil when the server does not say.
     func attachments(_ uid: Int) async throws -> [Parsed.Attachment]? {
         try await command("UID FETCH \(uid) (UID BODYSTRUCTURE)").lines.lazy.compactMap { MailParts.attachments($0.text, $0.literals) }.first

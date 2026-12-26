@@ -179,6 +179,7 @@ struct FolderPage: View {
         let watch: ShopWatch
         let deal: ShopDeal?
     }
+    @State private var pickingMails = false
     @State private var addRequest: AddRequest?
     /// What a row of Add goes on with once its sheet is gone.
     @State private var addNext: (() -> Void)?
@@ -386,6 +387,11 @@ struct FolderPage: View {
                 }
             }
         }
+        .sheetUnderLock(isPresented: $pickingMails) {
+            if let folder {
+                MailPickView(purpose: folder.isBills ? .bills : shopPage?.isShopping == true ? .shopping : .folder, known: senders(folder), here: { isHere($0, folder) }) { l, _ in try await putMails(l, folder) }
+            }
+        }
         .sheetUnderLock(item: $writes) { n in if let folder { FolderMailSheet(folder: folder, about: n) { back = Back(said: $0, undo: nil) } } }
         .sheetUnderLock(isPresented: $addReceipt) {
             ShopReceiptSheet(onAdded: { said, undo in back = Back(said: said, undo: undo) }, onOpen: { id in
@@ -393,7 +399,7 @@ struct FolderPage: View {
                 router.path.append(.folder(id))
             })
         }
-        .sheetUnderLock(isPresented: $whereOpen) { if let folder { if let bills, folder.isBills { BillsWhere(folder: folder, view: bills, state: state) { router.path.append(.bills(BillsPlace(folder: folder.id, what: .find))) } } else { FolderWhereToLook(folder: folder) } } }
+        .sheetUnderLock(isPresented: $whereOpen) { if let folder { if let bills, folder.isBills { BillsWhere(folder: folder, view: bills, state: state, noBill: { router.path.append(.bills(BillsPlace(folder: folder.id, what: .noBill))) }, missing: { addRequest = AddRequest(choice: .menu) }) } else { FolderWhereToLook(folder: folder) } } }
         .sheetUnderLock(isPresented: $connecting) { AddMailView() }
         .sheetUnderLock(item: $statementState) { st in
             BillStatementSheet(state: st) { chosen in
@@ -1289,16 +1295,31 @@ struct FolderPage: View {
         readMedicines(.shared, [d], name: u.lastPathComponent)
     }
     private func addMedicine() { if readsMedicinePictures { addingMedicine = true } else { editingMedicine = MedicineSheetTarget(entry: nil) } }
+    /// A mailbox is there to pick from, also one that needs a new sign-in, which the page says.
+    private var picksMail: Bool { desk.mailboxes.contains(where: \.read) }
+    private func putMails(_ l: [(box: Int, mail: Mail)], _ f: Folder) async throws {
+        let a = try await MailsAdded.into(app, f, l)
+        if f.isBills { f.told.added = a.ids; try? app.store.context.save(); desk.look(f.id, asked: true) } else { desk.word(f) { _ in } }
+        back = Back(said: a.line, undo: a.any ? { a.undo.forEach { $0() } } : nil)
+    }
+    private func isHere(_ r: PickRow, _ f: Folder) -> String? {
+        guard let m = f.mails.first(where: { !$0.isPaper && $0.place == .inside && ((!$0.messageId.isEmpty && $0.messageId == r.mail.id) || ($0.box == r.box && $0.uid != 0 && $0.uid == r.mail.uid)) }) else { return nil }
+        return f.isBills && BillsPage.noBill(state).contains { $0.id == m.id } ? "Read, no bill found" : "In this folder"
+    }
+    /// A sender in Your health, or of a mail under the lock, is not offered.
+    private func senders(_ f: Folder) -> [MailPick.Sender] {
+        f.isHealth ? [] : f.mails.filter { !$0.isPaper && !$0.own && $0.place == .inside && medical[$0.id] == nil }.sorted { $0.at > $1.at }.map { MailPick.Sender(name: $0.name, address: $0.sender) }
+    }
     /// What **Add** offers here, nothing while the folder is closed, locked or deleted.
     private var adds: [[FolderAdd]] {
         guard let folder else { return [] }
         let page = shopPage.map { $0.isShopping ? FolderAdd.Page.shopping : .order }
-        return FolderAdd.rows(kind: folder.kindName, page: page, state: folder.state, locked: isHealthLocked, mail: desk.mailboxes.contains(where: desk.usable))
+        return FolderAdd.rows(kind: folder.kindName, page: page, state: folder.state, locked: isHealthLocked, mail: picksMail)
     }
     /// The rows of Add that have a sheet or a page of their own.
     private func addWay(_ r: FolderAdd, _ f: Folder) -> (() -> Void)? {
         switch r {
-        case .mail where f.isBills: { router.path.append(.bills(BillsPlace(folder: f.id, what: .find))) }
+        case .mail: { pickingMails = true }
         case .statement: { statementPick = true }
         case .files: { startBring() }
         case .medicine: { addMedicine() }
@@ -1361,7 +1382,7 @@ struct FolderPage: View {
             // Your bills says on its own page how far the look is and when the mail was checked. A mailbox that fails stays on top.
             let calm = f.isBills && { switch FolderReadStatus.shared.byFolder[f.id]?.state { case nil, .allWell, .reading: true; case .noneOn: view?.cases.isEmpty == true; default: false } }()
             FolderRecipe(folder: f, parts: drawn, view: view, open: f.state == .kept, done: billsDone, add: { addRequest = AddRequest(choice: .menu) }, whereTo: { whereOpen = true }, connect: { connecting = true },
-                         say: { said, undo in back = Back(said: said, undo: undo) },
+                         say: { said, undo in back = Back(said: said, undo: undo) }, state: state,
                          head: { title(f); if !calm { readLine(f) }; if f.state == .closed { closed(f).plainRow().listRowSeparator(.hidden) } }, work: { FolderWorkPart(asking) }, papers: { paperPart(f) }, mails: { mailsPart(f.state == .kept) })
         } else {
             general(f)
@@ -1648,6 +1669,18 @@ struct FolderPage: View {
         if !rest.isEmpty { part("Timeline") { FirstFew(all: rest, first: max(5, noticed(rest)), whole: true) { FolderTimeRow(state: state, entry: $0, acts: acts).plainRow().id(FolderSpot.Part.entry($0.id)) } } }
         paperPart(f)
         mailsPart(open, shortDates: f.isBills, mailLine: f.isBills ? { m in BillMail.mailLine(m, entries: state.given, today: Day(.now, state.zone), papers: f.mails) } : nil)
+        if open, picksMail, !picking, !threads.isEmpty, sp?.isOrder != true { Panel { GoRow(title: "Is a mail missing?", line: "Find it in your mailbox") { pickingMails = true }.inPanel() }.padding(.top, 12).padding(.trailing, 8).plainRow().listRowSeparator(.hidden) }
+        if open, f.mails.isEmpty, state.given.isEmpty, trip(f) == nil, !f.isHealth, sp == nil {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("Nothing in here yet").voice(.title).accessibilityAddTraits(.isHeader)
+                Text("Put in what you have about it. Caboose reads it and tells you what to do next.").voice(.body)
+                Panel {
+                    if picksMail { GoRow(title: "Add a mail", line: "From your mailbox") { pickingMails = true }.inPanel(); Rule() }
+                    GoRow(title: picksMail ? "Add something else" : "Add something", line: "A paper, a photo, an event or a note") { addRequest = AddRequest(choice: .menu) }.inPanel()
+                }
+            }
+            .fixedSize(horizontal: false, vertical: true).padding(.top, 12).padding(.trailing, 8).plainRow().listRowSeparator(.hidden)
+        }
         if open, !state.waiting.isEmpty { part("Not sure about") { FirstFew(all: state.waiting) { waits(f, $0).plainRow() } } }
         if open, sp?.isShopping != true, let remind, let leave { FolderSwitch(folder: f, remind: remind, leave: leave).padding(.top, 24).padding(.trailing, 8).plainRow().listRowSeparator(.hidden) }
     }

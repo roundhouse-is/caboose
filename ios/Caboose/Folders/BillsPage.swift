@@ -289,6 +289,25 @@ nonisolated enum BillsPage {
             m.place == .inside && !m.own && m.read && !used.contains(m.id) && !(m.isPaper && m.part != nil) && !(by[m.id] ?? []).contains { used.contains($0.id) }
         }.sorted { $0.at > $1.at }
     }
+    /// What came of the mails that the person put in: how many are still `reading`, those that are `bills`, and those with none.
+    struct Added {
+        let reading: Int, bills: [Int], none: [FolderMail]
+        var all: Int { reading + bills.count + none.count }
+        var title: String {
+            if reading > 0 { return "Reading \(BillsPage.mails(reading))" }
+            if all == 1 { return none.isEmpty ? "The mail is a bill" : "No bill found in this mail" }
+            return none.isEmpty ? "All \(all) mails are bills" : bills.isEmpty ? "None of the \(all) mails is a bill" : "\(bills.count) of \(all) mails \(bills.count == 1 ? "is a bill" : "are bills")"
+        }
+    }
+    /// Nil when none of them is in the folder any more.
+    static func added(_ state: FolderState, _ ids: [Int]) -> Added? {
+        let l = ids.compactMap { id in state.mails.first { $0.id == id && $0.place == .inside } }
+        guard !l.isEmpty else { return nil }
+        let none = Set(noBill(state).map(\.id))
+        // The paper of a mail is read after it and can be the bill.
+        let done = l.filter { m in m.read && !state.mails.contains { $0.part == m.id && !$0.read } }
+        return Added(reading: l.count - done.count, bills: done.filter { !none.contains($0.id) }.map(\.id), none: done.filter { none.contains($0.id) })
+    }
     static func mails(_ n: Int) -> String { n == 1 ? "1 mail" : "\(count(n)) mails" }
 
     // MARK: Are these bills?

@@ -2,7 +2,7 @@ import PhotosUI
 import SwiftUI
 import UniformTypeIdentifiers
 
-enum FolderAddChoice: Hashable { case menu, mail, photo, event, place, expense, note
+enum FolderAddChoice: Hashable { case menu, photo, event, place, expense, note
     /// What to put on a day of a trip.
     case day, stop
 }
@@ -37,11 +37,6 @@ struct FolderAddSheet: View {
     @State private var photos = false
     @State private var files = false
     @State private var picked: [PhotosPickerItem] = []
-
-    // Mail search
-    @State private var mailQuery = ""
-    @State private var searching = false
-    @State private var searchResults: [(Mailbox, Mail)]?
 
     // Event form
     @State private var evTitle = ""
@@ -92,7 +87,6 @@ struct FolderAddSheet: View {
             if cameraOff { OpenSettings() }
             switch step {
             case .menu: menuBody
-            case .mail: mailBody
             case .photo: photoBody
             case .event: eventBody
             case .place: placeBody
@@ -123,7 +117,6 @@ struct FolderAddSheet: View {
     private var titleText: String {
         switch step {
         case .menu: "Add to \(folder.shown)"
-        case .mail: "Add a mail"
         case .photo: "Add a photo or file"
         case .event: bookingForm ? "Add the booking" : "Add an event"
         case .place: "Add a place"
@@ -165,7 +158,6 @@ struct FolderAddSheet: View {
         fault = ""
         if way(r) { dismiss(); return }
         switch r {
-        case .mail: step = .mail
         case .camera: cameraOff = false; camera = true
         case .photos: photos = true
         case .file: files = true
@@ -206,36 +198,6 @@ struct FolderAddSheet: View {
             .frame(maxWidth: .infinity, minHeight: 54, alignment: .leading).contentShape(.rect)
         }
         .buttonStyle(.plain)
-    }
-
-    @ViewBuilder private var mailBody: some View {
-        TextField("Sender, subject or booking number", text: $mailQuery)
-            .voice(.body).padding(.horizontal, 12).padding(.vertical, 10).frame(minHeight: 48).card(Ink.edge)
-        Button("Search") { runMailSearch() }.buttonStyle(MainButton()).disabled(mailQuery.isBlank || searching || busy)
-        if searching { Text("Searching your mail").voice(.small, Ink.soft) }
-        if let results = searchResults {
-            if results.isEmpty {
-                Text("No mail matched \"\(mailQuery.trimmingCharacters(in: .whitespacesAndNewlines))\".")
-                    .voice(.body, Ink.soft)
-            } else {
-                VStack(alignment: .leading, spacing: 0) {
-                    ForEach(Array(results.enumerated()), id: \.offset) { idx, pair in
-                        if idx > 0 { Rule() }
-                        let (_, m) = pair
-                        HStack(spacing: 8) {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(m.subject.isBlank ? "No subject" : MailText.header(m.subject)).voice(.strong)
-                                Text(m.name.isBlank ? m.from : m.name).voice(.small, Ink.soft)
-                            }
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            Button("Add") { addSelectedMail(pair.0, m) }.buttonStyle(WordButton(color: Ink.redText)).disabled(busy)
-                        }
-                        .padding(.vertical, 8)
-                    }
-                }
-                .padding(.horizontal, 14).card()
-            }
-        }
     }
 
     @ViewBuilder private var photoBody: some View {
@@ -317,38 +279,6 @@ struct FolderAddSheet: View {
     private func field(_ name: String, _ hint: String, _ binding: Binding<String>) -> some View { HintField(name: name, hint: hint, text: binding) }
 
     // MARK: Actions
-
-    private func runMailSearch() {
-        let q = mailQuery.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !q.isEmpty else { return }
-        searching = true; fault = ""
-        Task {
-            defer { searching = false }
-            do {
-                let criteria = try ImapSearch.build(text: q)
-                let (found, _) = try await app.mail.desk.look([criteria], 15)
-                searchResults = found.sorted { ($0.1.date ?? .distantPast) > ($1.1.date ?? .distantPast) }
-            } catch { fault = app.folders.told(error) }
-        }
-    }
-
-    private func addSelectedMail(_ box: Mailbox, _ mail: Mail) {
-        busy = true; fault = ""
-        Task {
-            defer { busy = false }
-            do {
-                let res = try await app.folders.work.addMail(folder, box, mail)
-                app.folders.word(folder) { _ in }
-                let msg = switch res.status {
-                case .already: "Mail is already in this folder"
-                case .added: res.threadMails.isEmpty ? "Added 1 mail" : "Added 1 mail and \(res.threadMails.count) earlier in the thread"
-                case .movedFromWaits: "Moved mail into folder"
-                }
-                dismiss()
-                onAdded(msg, nil)
-            } catch { fault = app.folders.told(error) }
-        }
-    }
 
     private func put(_ e: FolderEntry, _ said: String) {
         guard !saved else { return }
