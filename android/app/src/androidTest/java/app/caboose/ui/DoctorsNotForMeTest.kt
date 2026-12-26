@@ -1,13 +1,17 @@
 package app.caboose.ui
 
+import android.content.Context
+import android.content.ContextWrapper
 import android.content.res.Configuration
 import android.graphics.Bitmap
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
@@ -55,13 +59,19 @@ class DoctorsNotForMeTest {
         Locale.setDefault(Locale.US)
     }
 
+    /** A phone that has no position. The page counts the distances from where the phone was last, and folds what is far from there. */
+    private class Nowhere(real: Context) : ContextWrapper(real) {
+        override fun getSystemService(name: String): Any? = if (name == Context.LOCATION_SERVICE) null else super.getSystemService(name)
+    }
+
     private fun open() {
         val opened = runBlocking { HealthBuild.apply(ctx, "doctors", "light", "DE") }
         val id = opened.folderId!!
         page.setContent {
             val d = LocalDensity.current
             val config = Configuration(LocalConfiguration.current).apply { fontScale = scale }
-            CompositionLocalProvider(LocalDensity provides Density(d.density, scale), LocalConfiguration provides config) {
+            val real = LocalContext.current
+            CompositionLocalProvider(LocalDensity provides Density(d.density, scale), LocalConfiguration provides config, LocalContext provides remember(real) { Nowhere(real) }) {
                 CabooseTheme(theme) { FolderPage(id, at = opened.at) {} }
             }
         }
