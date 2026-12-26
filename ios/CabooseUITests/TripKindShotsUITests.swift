@@ -34,9 +34,9 @@ final class TripKindShotsUITests: ScreenTest {
         scrollTo(mail)
         XCTAssertTrue(button("Map of").exists, "the Next card has no Map button")
         lightAndDark { shot("next-card-\($0)-\(size)") }
-        let add = app.buttons["Add"].firstMatch, ask = app.buttons["Ask about this"].firstMatch
+        let add = app.buttons["Add"].firstMatch, ask = app.buttons["folder-message"].firstMatch
         scrollTo(add)
-        XCTAssertTrue(ask.exists, "no Ask about this")
+        XCTAssertTrue(ask.exists, "no box to ask about this folder")
         lightAndDark { shot("next-\($0)-\(size)") }
         if size != "largest" {
             let day = app.buttons["Add to Wednesday 23 December"].firstMatch
