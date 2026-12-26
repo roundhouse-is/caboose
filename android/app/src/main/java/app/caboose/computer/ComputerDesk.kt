@@ -156,7 +156,14 @@ class ComputerDesk(
 
     private val watching = Mutex()
     /** Goes on until the page is closed, and shows each thing that happens there. One line is enough for all who watch, and an answer that is awaited already will do. */
-    suspend fun watch() = watching.withLock { stay() }
+    suspend fun watch() = watching.withLock {
+        try { stay() } finally {
+            // Who watched has gone when the end came, and nobody hears its news any more.
+            if (early.isNotEmpty()) { early.clear(); after.launch { refresh() } }
+        }
+    }
+    /** The works whose end came over the live line, and their news not yet. Without the number of those the computer does not hear that the end is here. */
+    private val early: MutableSet<ComputerId> = java.util.concurrent.ConcurrentHashMap.newKeySet()
 
     private suspend fun stay() {
         val before = looks
@@ -189,7 +196,13 @@ class ComputerDesk(
                     late.cancel()
                     inRow {
                         write(known.pairing) { it.hears(id, message, now()).book }
-                        if (message is ComputerLive.Turn && message.content.request == onScreen) turns.value = message.content
+                        when (message) {
+                            is ComputerLive.Turn -> if (message.content.request == onScreen) turns.value = message.content
+                            is ComputerLive.State -> early.clear()
+                            is ComputerLive.Work -> if (WorkRules.isOver(message.content)) early += message.content.work
+                            is ComputerLive.News -> (message.content.news as? ComputerNews.WorkEnded)?.let { early -= it.content.work }
+                            else -> Unit
+                        }
                         show(Reach.Here, known.pairing)
                     }
                     if (message is ComputerLive.News) newest = maxOf(newest, message.content.n)
@@ -213,6 +226,7 @@ class ComputerDesk(
             val contract = hello.contract ?: return@reach hello.reach
             val state = bounded { line.state(contract) } ?: return@reach Reach.Failed
             write(known.pairing) { it.hears(id, ComputerLive.State(state), now()).book }
+            early.clear()
             use = contract
             Reach.Here
         }

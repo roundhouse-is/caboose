@@ -232,6 +232,7 @@ nonisolated protocol ComputerChanges: Sendable {
                 guard let contract = hello.contract else { return hello }
                 guard let state = try await self.bounded({ try await line.state(contract) }) else { return Greeting(reach: .failed) }
                 try self.write(known.pairing) { _ = $0.hears(self.id, .state(state), now: self.now()) }
+                early = []
                 use = contract
                 return hello
             }
@@ -244,11 +245,17 @@ nonisolated protocol ComputerChanges: Sendable {
 
     /// Somebody is on the live line. One line is enough for all who watch.
     private var watched = false
+    /// The works whose end came over the live line, and their news not yet. Without the number of those the computer does not hear that the end is here.
+    @ObservationIgnored private var early = Set<ComputerId>()
     /// Goes on until the page is closed, and shows each thing that happens there. An answer that is awaited already will do.
     func watch() async {
         while watched { guard await until({ !self.watched }) else { return } }
         watched = true
-        defer { watched = false }
+        defer {
+            watched = false
+            // Who watched has gone when the end came, and nobody hears its news any more.
+            if !early.isEmpty { early = []; Task { await refresh() } }
+        }
         await stay()
     }
 
@@ -301,8 +308,15 @@ nonisolated protocol ComputerChanges: Sendable {
     }
     private func took(_ message: ComputerLive, _ pairing: String) -> Result<Void, any Error> {
         do { try write(pairing) { _ = $0.hears(self.id, message, now: self.now()) } } catch { return .failure(error) }
+        switch message {
+        case .state: early = []
+        case .work(let w): if WorkRules.isOver(w) { early.insert(w.work) }
+        case .news(let n):
+            newest = max(newest, Int(n.n))
+            if case .workEnded(let end) = n.news { early.remove(end.work) }
+        default: break
+        }
         show(.here, pairing)
-        if case .news(let n) = message { newest = max(newest, Int(n.n)) }
         if case .turn(let t) = message, t.request == onScreen { turn = t }
         return .success(())
     }

@@ -100,12 +100,12 @@ class ComputerJobsTest {
         val asked = CopyOnWriteArrayList<ComputerCall>(); private val live = Channel<ComputerLive>(Channel.UNLIMITED)
         @Volatile var works = emptyList<ComputerWork>(); @Volatile var news = 0L; @Volatile var away = false; private var cards = 0
         /** It does these, and the line breaks before its answer. */
-        @Volatile var deaf: (ComputerCall) -> Boolean = { false }; @Volatile var quiet = false; @Volatile private var shown = emptyList<ComputerWork>()
+        @Volatile var deaf: (ComputerCall) -> Boolean = { false }; @Volatile var quiet = false; /** The news of an end come when nobody is on the line any more. */ @Volatile var late = false; @Volatile private var shown = emptyList<ComputerWork>()
         private fun set(work: String, s: ComputerWorkState): ComputerWork {
             val w = (works.firstOrNull { it.work == work } ?: ComputerWork(work, ComputerWorkKind.Job, "Holiday", now, null, s)).copy(state = s)
             works = works.filter { it.work != work } + w; if (!quiet || s is ComputerWorkState.NeedsOk) shown = works; if (!quiet || s is ComputerWorkState.NeedsOk) live.trySend(ComputerLive.Work(w)); return w
         }
-        fun end(work: String) { set(work, ended); if (quiet) return; live.trySend(ComputerLive.News(ComputerNumbered(++news, now, ComputerNews.WorkEnded(ComputerNewsWorkEndedInner(work))))) }
+        fun end(work: String) { set(work, ended); if (quiet) return; if (late) { news++; return }; live.trySend(ComputerLive.News(ComputerNumbered(++news, now, ComputerNews.WorkEnded(ComputerNewsWorkEndedInner(work))))) }
         private fun ask(work: String) = set(work, ComputerWorkState.NeedsOk(card(ComputerDeed.Move, "o-${++cards}")))
         override suspend fun hello() = if (away) throw IOException("It is away.") else hello
         override suspend fun state(contract: Int) = base.copy(works = if (quiet) shown else works, news = news)
@@ -152,6 +152,14 @@ class ComputerJobsTest {
         // The computer lets go of it, and the phone has it.
         desk.refresh(); desk.view.first { store.book["c-1"]!!.let { it.confirmed > 0 && it.confirmed == it.seen } }
         assertEquals(emptyList<Any>(), pc.works); assertEquals(ended, desk.work(note!!.work)!!.state); assertEquals(listOf(note!!.work), heard)
+    }
+
+    /** The end itself comes before its news, and by then the run waits for nothing more. */
+    @Test fun theComputerHearsThatAnEndIsHereAlsoWhenItsNewsComeTooLate() = soon {
+        val pc = Computer().also { it.late = true }; val (store, desk) = desk(pc); desk.refresh()
+        assertTrue(run(desk) { true }.start(sort, "Holiday") is JobRun.End.Over)
+        store.changes.first { store.book["c-1"]!!.confirmed > 0 }
+        assertEquals(emptyList<Any>(), pc.works); assertEquals(listOf(note!!.work), heard)
     }
 
     @Test fun autoModeSaysYesAndWithoutItThePersonIsAsked() = soon {

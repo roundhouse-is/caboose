@@ -83,6 +83,8 @@ private final class Here {}
         var works: [ComputerWork] = [], news = 0, away = false
         /// It does these, and the line breaks before its answer. `quiet`: nor does it tell of the end.
         var deaf: (ComputerCall) -> Bool = { _ in false }, quiet = false
+        /// The news of an end come when nobody is on the line any more.
+        var late = false
         private var shown: [ComputerWork] = []
         private var cards = 0, live: AsyncStream<ComputerLive>.Continuation?
         init(_ hello: ComputerHello, _ state: ComputerState, ruleIsEnough: Bool = true, asksAgain: Int = 0, card: @escaping (String) -> ComputerOkCard) { its = hello; base = state; self.ruleIsEnough = ruleIsEnough; self.asksAgain = asksAgain; self.card = card }
@@ -92,7 +94,7 @@ private final class Here {}
             if case .needsOk = s { shown = works; live?.yield(.work(w)) } else if !quiet { live?.yield(.work(w)) }
             return w
         }
-        func end(_ work: String) { set(work, ComputerJobsTests.ended); if quiet { return }; news += 1; live?.yield(.news(.init(n: .init(news), at: 1_000_000, news: .workEnded(.init(work: work))))) }
+        func end(_ work: String) { set(work, ComputerJobsTests.ended); if quiet { return }; news += 1; if late { return }; live?.yield(.news(.init(n: .init(news), at: 1_000_000, news: .workEnded(.init(work: work))))) }
         private func ask(_ work: String) -> ComputerWork { cards += 1; return set(work, .needsOk(card("o-\(cards)"))) }
         private var now: ComputerState { let b = base; return .init(news: Int64(news), computer: b.computer, you: b.you, others: [], ai: b.ai, can: b.can, services: [], folders: b.folders, ownFolder: b.ownFolder, works: quiet ? shown : works, asks: []) }
         @MainActor func hello() async throws -> ComputerHello? { if away { throw URLError(.networkConnectionLost) }; return its }
@@ -167,6 +169,14 @@ private final class Here {}
         await desk.refresh(); try await soon { try store.book["c-1"].map { $0.confirmed > 0 && $0.confirmed == $0.seen } == true }
         let work = try #require(note?.work)
         #expect(pc.works.isEmpty); #expect(desk.work(work)?.state == Self.ended); #expect(heard == [work])
+    }
+
+    /// The end itself comes before its news, and by then the run waits for nothing more.
+    @Test func theComputerHearsThatAnEndIsHereAlsoWhenItsNewsComeTooLate() async throws {
+        let pc = try computer(), (store, desk) = try await desk(pc); pc.late = true; await desk.refresh()
+        _ = try await over(run(desk, ask: { true }).start(sort, folder: "Holiday"))
+        try await soon { try store.book["c-1"].map { $0.confirmed > 0 } == true }
+        #expect(pc.works.isEmpty); #expect(heard == [try #require(note?.work)])
     }
 
     @Test func autoModeSaysYesAndWithoutItThePersonIsAsked() async throws {
