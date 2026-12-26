@@ -1,0 +1,103 @@
+package app.caboose.mail
+
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import org.junit.After
+import org.junit.Assert.*
+import org.junit.Test
+import java.time.ZoneId
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+
+/** How the page to pick mails asks the mailboxes, with servers that are slow, away or closed. */
+class MailPickerTest {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val day = 86_400_000L; private val now = 1_798_273_800_000L
+    @After fun end() = scope.cancel()
+
+    /** A mailbox that knows days and words as a server does: whole days, and with [wholeWords] no part of a word. */
+    private inner class Box(val mails: List<Full>, val inbox: Boolean = false, val wholeWords: Boolean = false) : MailBackend by FakeBackend(mails) {
+        val asked = ArrayList<String>(); val read = ArrayList<Long>()
+        @Volatile var fault: Fault? = null; @Volatile var hold: CountDownLatch? = null; var closed = 0; var opened = 0
+        private fun gate() { hold?.await(20, TimeUnit.SECONDS); fault?.let { throw MailException(it, "no") } }
+        override fun found(criteria: String, dates: Boolean): MailsFound {
+            gate(); synchronized(asked) { asked += criteria }
+            val words = Regex("(?:FROM|SUBJECT|TEXT) \"([^\"]*)\"").findAll(criteria).map { it.groupValues[1] }.toSet()
+            return MailsFound(mails.filter { m -> val all = "${m.header.fromName} ${m.header.from} ${m.header.subject}".lowercase()
+                words.isEmpty() || words.any { if (wholeWords) it in all.split(' ') else it in all } }.map { it.header.uid to it.header.dateMs }.sortedByDescending { it.first }, inbox)
+        }
+        override fun heads(uids: List<Long>): List<Full> { gate(); return mails.filter { it.header.uid in uids } }
+        override fun get(folder: String, uid: Long): Full? { gate(); read += uid; return mails.firstOrNull { it.header.uid == uid } }
+        override fun keepOpen(): MailBackend = also { opened++ }
+        override fun close() { closed++ }
+    }
+    private fun mail(uid: Long, who: String, subject: String, ago: Long) = hdr(Header(uid, "$who@example.test", who, subject, now - ago))
+    private fun link(id: String, b: MailBackend, trouble: String? = null) = Linked(id, "$id@example.test", MailStore(MapKv()), trouble) { b }
+    private fun picker(vararg l: Linked, purpose: PickFor = PickFor.FOLDER, slow: Long = 60_000) = MailPicker(l.toList(), purpose, ZoneId.of("UTC"), { now }, slow, scope = scope)
+    private fun MailPicker.wait(f: (PickState) -> Boolean): PickState = runBlocking { withTimeout(10_000) { state.first(f) } }
+    private fun PickState.subjects() = rows.map { it.subject }
+
+    @Test fun `the newest mails of all mailboxes stand in one list and only those of the last days`() {
+        val p = picker(link("1", Box(listOf(mail(1, "tejo", "Old", 8 * day), mail(2, "tejo", "Room", 2 * day)))), link("2", Box(listOf(mail(1, "ferry", "Ticket", day), mail(2, "ferry", "Now", 0)))))
+        p.look()
+        val s = p.wait { !it.open }
+        assertEquals(listOf("Now", "Ticket", "Room"), s.subjects()); assertEquals(3, s.total)
+    }
+    @Test fun `a slow mailbox holds up nobody and its mails come later`() {
+        val slow = Box(listOf(mail(1, "late", "Late", 1))).also { it.hold = CountDownLatch(1) }
+        val p = picker(link("1", slow), link("2", Box(listOf(mail(1, "ferry", "Ticket", day)))), slow = 1)
+        p.look()
+        val s = p.wait { it.boxes["1"] == PickBox.SLOW && it.boxes["2"] == PickBox.DONE }
+        assertEquals(listOf("Ticket"), s.subjects())
+        slow.hold!!.countDown()
+        assertEquals(listOf("Late", "Ticket"), p.wait { !it.open }.subjects())
+    }
+    @Test fun `trying again asks only that mailbox, on a new connection, and keeps the choice`() {
+        val bad = Box(listOf(mail(1, "late", "Late", 1))).also { it.fault = Fault.Offline }; val good = Box(listOf(mail(1, "ferry", "Ticket", day)))
+        val p = picker(link("1", bad), link("2", good)); p.look()
+        val s = p.wait { !it.open }; assertEquals(PickBox.OFFLINE, s.boxes["1"]); p.tick(s.rows[0])
+        bad.fault = null; val before = good.asked.size; p.again("1")
+        val t = p.wait { it.boxes["1"] == PickBox.DONE }
+        assertEquals(listOf("Late", "Ticket"), t.subjects()); assertEquals(listOf("Ticket"), t.picked.map { it.subject }); assertEquals(before, good.asked.size); assertEquals(2, bad.opened)
+    }
+    @Test fun `a mailbox that needs its sign-in is not asked and says so`() {
+        val shut = Box(emptyList()); val p = picker(link("1", shut, MailRoute.NEEDS_SIGN_IN)); p.look()
+        assertEquals(PickBox.SIGN_IN, p.wait { !it.open }.boxes["1"]); assertEquals(0, shut.opened)
+    }
+    @Test fun `nothing found counts the nearest time that has it`() {
+        val p = picker(link("1", Box(listOf(mail(1, "ferry", "Harbour", 20 * day), mail(2, "ferry", "Harbour", 300 * day))))); p.find("harbour")
+        assertEquals(PickMore(PickSpan.MONTH, 1), p.wait { it.more != null }.more)
+        p.find("nobody"); assertEquals(PickMore(null, 0), p.wait { it.typed == "nobody" && it.more != null }.more)
+    }
+    @Test fun `what is ticked stays through a search and a time`() {
+        val p = picker(link("1", Box(listOf(mail(1, "ferry", "Ticket", day), mail(2, "tejo", "Room", 2 * day))))); p.look()
+        val s = p.wait { !it.open }; p.tick(s.rows[0]); p.find("tejo"); p.wait { it.typed == "tejo" && !it.open }.let { p.tick(it.rows[0]) }; p.time(PickTime(PickSpan.DAY))
+        assertEquals(listOf("Ticket", "Room"), p.wait { !it.open }.picked.map { it.subject })
+    }
+    @Test fun `no more go at once than fit`() {
+        val p = picker(link("1", Box((1L..12L).map { mail(it, "a", "M$it", it) })), purpose = PickFor.CHAT); p.look()
+        val s = p.wait { !it.open }
+        assertEquals(List(10) { true } + List(2) { false }, s.rows.map { p.tick(it) }); assertTrue(p.tick(s.rows[0])); assertTrue(p.tick(s.rows[11]))
+    }
+    @Test fun `a part of a word finds what is on the phone though the server knows whole words only`() {
+        val p = picker(link("1", Box(listOf(mail(1, "ferry", "Harbour crossing", day)), wholeWords = true))); p.look(); p.wait { !it.open }
+        p.find("harb"); assertEquals(listOf("Harbour crossing"), p.wait { it.typed == "harb" && !it.open }.subjects())
+    }
+    @Test fun `the list goes on without a mail twice`() {
+        val p = picker(link("1", Box((1L..60L).map { mail(it, "a", "M$it", (60 - it) * 1000) }))); p.look()
+        assertEquals(25, p.wait { !it.open }.rows.size); p.next(); assertEquals(50, p.wait { it.rows.size > 25 && !it.loadingMore }.rows.size)
+        p.next(); val s = p.wait { it.rows.size > 50 && !it.loadingMore }; assertEquals((60 downTo 1).map { "M$it" }, s.subjects()); assertEquals(60, s.total)
+    }
+    @Test fun `a mail that cannot be fetched keeps the choice and the others are not fetched again`() {
+        val b = Box(listOf(mail(1, "a", "One", 2), mail(2, "a", "Two", 1))); val p = picker(link("1", b)); p.look(); val s = p.wait { !it.open }; s.rows.forEach { p.tick(it) }
+        runBlocking { p.read(s.rows[0]) }; b.fault = Fault.Offline
+        assertThrows(MailException::class.java) { runBlocking { p.readPicked() } }
+        assertEquals(2, p.state.value.picked.size); b.fault = null
+        assertEquals(listOf("Two", "One"), runBlocking { p.readPicked() }.map { it.second.header.subject }); assertEquals(listOf(2L, 1L), b.read)
+    }
+}

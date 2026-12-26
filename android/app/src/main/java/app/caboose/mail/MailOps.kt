@@ -8,6 +8,9 @@ import kotlinx.serialization.json.*
 /** One message as a backend returns it: headers, the recipients line and the parsed text. */
 class Full(val header: Header, val to: String, val parsed: Parsed, /** The files that can be opened, in the order of the mail. */ val files: List<MailFile> = emptyList())
 
+/** The numbers of mails, each with the time it came. [inboxOnly] when the mailbox has no folder with all mails. */
+class MailsFound(val mails: List<Pair<Long, Long>>, val inboxOnly: Boolean = false)
+
 /** What one kept pass found, how far it got, and anything that stopped it after some steps finished. */
 data class ReadResult(val mails: List<Full>, val cursor: ReadPlan.Cursor, val error: Throwable? = null, val timedOut: Boolean = false)
 
@@ -26,7 +29,11 @@ interface MailBackend {
     fun mark(): String = ""
     /** Messages that name [messageId] in In-Reply-To or References. */
     fun replies(messageId: String): List<Header>
-    /** Holds one connection for the calls of [get] and [file] until [close], so that many mails are one sign-in. */
+    /** What [criteria] finds in all mail and when each came, the newest first. The time is 0 where it was not asked for with [dates]. */
+    fun found(criteria: String, dates: Boolean): MailsFound = MailsFound(list("all", criteria, 5_000).map { it.header.uid to it.header.dateMs }.sortedByDescending { it.first })
+    /** Those of [found] with their header and the names of their files, without the text. */
+    fun heads(uids: List<Long>): List<Full> = uids.mapNotNull { get("all", it) }
+    /** Holds one connection for the calls of [get], [file], [found] and [heads] until [close], so that many mails are one sign-in. */
     fun keepOpen(): MailBackend = this
     fun close() {}
 }

@@ -257,6 +257,19 @@ object BillsPage {
         val by = state.mails.filter { it.part != 0L }.groupBy { it.part }
         return state.mails.filter { m -> m.place == FolderMail.IN && !m.own && m.readAt > 0L && m.id !in used && by[m.id].orEmpty().none { it.id in used } && m.part !in used && by[m.part].orEmpty().none { it.id in used } && !(m.isPaper && m.part != 0L) }.sortedByDescending { it.at }
     }
+    /** What came of the mails [ids] that the person put in: how many are not read yet, which are bills, and those in which none was found. */
+    class Added(val reading: Int, val bills: List<Long>, val none: List<FolderMail>) {
+        val all get() = reading + bills.size + none.size
+        val title get() = if (reading > 0) "Reading ${mails(reading)}" else if (all == 1) (if (none.isEmpty()) "The mail is a bill" else "No bill found in this mail") else if (none.isEmpty()) "All $all mails are bills" else if (bills.isEmpty()) "None of the $all mails is a bill" else "${bills.size} of $all mails ${if (bills.size == 1) "is a bill" else "are bills"}"
+    }
+    /** Null when none of them is in the folder any more. */
+    fun added(state: FolderState, ids: List<Long>): Added? {
+        val l = ids.mapNotNull { id -> state.mails.firstOrNull { it.id == id && it.place == FolderMail.IN } }.ifEmpty { return null }
+        val none = noBill(state).mapTo(HashSet()) { it.id }
+        // The paper of a mail is read after it and can be the bill.
+        val (done, reading) = l.partition { m -> m.readAt > 0 && state.mails.none { it.part == m.id && it.readAt == 0L } }
+        return Added(reading.size, done.filter { it.id !in none }.map { it.id }, done.filter { it.id in none })
+    }
     fun mails(n: Int) = if (n == 1) "1 mail" else "${count(n)} mails"
     private fun day(d: LocalDate) = d.format(LONG)
 

@@ -78,6 +78,17 @@ class ImapBackend(address: String, private val fakeOpen: (() -> ImapClient)? = n
         c.fetch(listOf(uid), "", "<0.$FULL>").firstOrNull()?.let { MailParse.full(it) }?.let { m -> Full(m.header, m.to, m.parsed, runCatching { c.files(uid) }.getOrDefault(emptyList())) }
     }
 
+    override fun found(criteria: String, dates: Boolean): MailsFound = on { c ->
+        val name = folderName(c, "all"); c.examine(name)
+        val uids = c.search(criteria).sortedDescending(); val at = if (dates) c.arrivals(uids) else emptyMap()
+        MailsFound(uids.map { it to (at[it] ?: 0L) }, name == "INBOX")
+    }
+
+    override fun heads(uids: List<Long>): List<Full> = on { c ->
+        c.examine(folderName(c, "all"))
+        c.heads(uids).map { (f, files) -> MailParse.full(f).let { Full(it.header, it.to, it.parsed, files) } }
+    }
+
     override fun file(folder: String, uid: Long, to: java.io.File, alive: () -> Unit, pick: (List<MailFile>) -> MailFile) = on { c ->
         c.examine(folderName(c, folder))
         val f = pick(c.files(uid))
@@ -170,7 +181,9 @@ object MailHub {
         else -> MailRoute.NEEDS_SIGN_IN
     }) { backend(core) }.also { it.provider = core.auth.who()?.provider ?: "Other" }
 
-    fun linkedAll(ctx: Context) = accounts(ctx).all.map { linked(it) }
+    /** Gives a mailbox without a server in a test. */
+    @Volatile internal var linkFor: ((MailCore) -> Linked)? = null
+    fun linkedAll(ctx: Context) = accounts(ctx).all.map { linkFor?.invoke(it) ?: linked(it) }
 
     /** What the accounts that work allow. Offline never removes a tool, and an account that fails takes none from the others. */
     fun tools(ctx: Context) = if (offered(ctx)) MailTools.offered(accounts(ctx).ready().map { it.store.value }).let { l -> if (l.any { it.name == "email_search" }) l + app.caboose.folders.FolderTool.def else l } else emptyList()

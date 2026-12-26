@@ -25,7 +25,7 @@ enum FolderAdd: String, CaseIterable, Identifiable {
     }
     var note: String {
         switch self {
-        case .mail: "Look for one in your mailbox"
+        case .mail: "One or several from your mailbox"
         case .camera: "A paper, page after page"
         case .photos: "Pages or pictures you have"
         case .file: "A PDF, a picture or a pass, up to \(FolderPapers.mostMB) MB"

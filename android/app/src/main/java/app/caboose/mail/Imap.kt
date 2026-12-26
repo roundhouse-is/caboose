@@ -239,6 +239,28 @@ class ImapClient(private val wire: Wire) : AutoCloseable {
         }
     }
 
+    /** When each of [uids] came. */
+    fun arrivals(uids: List<Long>): Map<Long, Long> = uids.chunked(500).flatMap { l ->
+        need("FETCH", command("UID FETCH ${set(l)} (UID INTERNALDATE)")).lines.mapNotNull { u ->
+            val uid = Regex("UID (\\d+)").find(u.text)?.groupValues?.get(1)?.toLongOrNull() ?: return@mapNotNull null
+            uid to (Regex("INTERNALDATE \"([^\"]+)\"").find(u.text)?.groupValues?.get(1)?.let { internalDate(it) } ?: 0L)
+        }
+    }.toMap()
+
+    /** The header of each message with the names of its files, without its text. */
+    fun heads(uids: List<Long>): List<Pair<Fetched, List<MailFile>>> {
+        if (uids.isEmpty()) return emptyList()
+        val r = need("FETCH", command("UID FETCH ${uids.joinToString(",")} (UID FLAGS INTERNALDATE BODYSTRUCTURE BODY.PEEK[${MailSpan.HEADS}])"))
+        return r.lines.filter { it.text.contains(" FETCH ") }.mapNotNull { u ->
+            val uid = Regex("UID (\\d+)").find(u.text)?.groupValues?.get(1)?.toLongOrNull() ?: return@mapNotNull null
+            val ms = Regex("INTERNALDATE \"([^\"]+)\"").find(u.text)?.groupValues?.get(1)?.let { internalDate(it) } ?: 0L
+            // A name of a file can be a literal too, so the header is the one behind its own word.
+            val at = u.text.indexOf("BODY[", ignoreCase = true).takeIf { it >= 0 } ?: return@mapNotNull null
+            val head = u.literals.getOrNull(u.text.take(at).count { it == '\u0001' }) ?: return@mapNotNull null
+            Fetched(uid, Regex("FLAGS \\(([^)]*)\\)").find(u.text)?.groupValues?.get(1).orEmpty(), ms, head) to BodyStructure.files(u.text, u.literals)
+        }
+    }
+
     /** The files of message [uid], by the number the server gives each part. The message itself is not fetched. */
     fun files(uid: Long): List<MailFile> = need("FETCH", command("UID FETCH $uid (UID BODYSTRUCTURE)")).lines.firstOrNull { it.text.contains("BODYSTRUCTURE", true) }?.let { BodyStructure.files(it.text, it.literals) }.orEmpty()
 
@@ -289,6 +311,12 @@ class ImapClient(private val wire: Wire) : AutoCloseable {
 
     companion object {
         const val MAX_LITERAL = 2_000_000
+        /** Numbers as a server takes them, with those that follow each other as one range. */
+        internal fun set(uids: List<Long>): String {
+            val out = ArrayList<LongArray>()
+            for (u in uids.distinct().sorted()) if (out.isNotEmpty() && out.last()[1] == u - 1) out.last()[1] = u else out += longArrayOf(u, u)
+            return out.joinToString(",") { (a, b) -> if (a == b) "$a" else "$a:$b" }
+        }
         const val PIECE = 1_000_000
 
         fun xoauth2(user: String, token: String): String =

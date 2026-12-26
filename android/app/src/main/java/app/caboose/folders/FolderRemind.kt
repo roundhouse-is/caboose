@@ -73,6 +73,8 @@ data class FolderTold(
     val kept: List<String> = emptyList(),
     /** ISO day (`YYYY-MM-DD`) the person chose as the start of Your bills mail reading. Blank uses 12 months back. */
     val billsSince: String = "",
+    /** The mails that the person put into Your bills last. The page says what came of them until that is closed. */
+    val added: List<Long> = emptyList(),
     /** Pairs of folders that the person kept apart, as "a:b" with the smaller number first. */
     val apart: List<String> = emptyList(),
     /** A folder that the person left whole until a new number comes, as the numbers sorted with a comma. */

@@ -137,7 +137,11 @@ internal fun RecipePage(
             nav.done = true; FolderDesk.word(ctx, f.id) { FolderCare(it).tell(f.id) { t -> t.copy(billsDone = true) } }
         }
     }
+    // Where bills stand somebody sees that one is not there. An empty page has its own way to add one.
+    val missing = !closed && !first && view?.face == BillsPage.Face.BILLS
+    val added = remember(state, f.told) { BillsPage.added(state, FolderTold.of(f).added) }
     Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
+        if (added != null && !closed) AddedCard(f, added, locked, snack, scope, onNotThis)
         if (first && !closed && mail != null && !mail.failing) LookingBox(mail, today)
         else if (nav.done && mail != null) Panel(border = C.green) { Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(BillsPage.done(cases, today), style = T.bold, color = C.text, modifier = Told)
@@ -156,7 +160,10 @@ internal fun RecipePage(
                 val cards = if (p.card) 1 else 0
                 p.cases.take(cards).forEach { c -> DueCard(c, today, covered, closed, onOpen = { open(c) }) { paid(setOf(c.id), "Marked paid") } }
                 val rows = p.cases.drop(cards)
-                if (rows.isNotEmpty()) Panel { Listed(nav, "due", rows, p.show - cards, { BillsPage.days(it, today) }) { c -> BillRow(c, today, covered) { open(c) } } }
+                if (rows.isNotEmpty() || missing) Panel {
+                    if (rows.isNotEmpty()) Listed(nav, "due", rows, p.show - cards, { BillsPage.days(it, today) }) { c -> BillRow(c, today, covered) { open(c) } }
+                    if (missing) { if (rows.isNotEmpty()) Rule(); GoRow(MISSING_BILL, MISSING_BILL_NOTE, "add it", onAdd) }
+                }
             }
             is RecipeParts.Look -> Titled("Have a look") { Panel {
                 Listed(nav, "look", p.cases, BillsPage.LOOKS) { c -> GoRow(c.name, BillsPage.look(c)) { open(c) } }
@@ -186,6 +193,7 @@ internal fun RecipePage(
             RecipeParts.Mails -> mails()
         }
         if (RecipeParts.Papers !in parts) work()
+        if (missing && parts.none { it is RecipeParts.Due }) Panel { GoRow(MISSING_BILL, MISSING_BILL_NOTE, "add it", onAdd) }
         if (view != null && mail != null && !closed && mail.on.isNotEmpty() && !first && !mail.failing && view.face == BillsPage.Face.BILLS) FootLine(f, mail, today, onWhere)
     }
     val at = nav.at
@@ -211,7 +219,7 @@ internal fun RecipePage(
             } }
         at.startsWith("older:") -> BillsPage.taken(cases, today).firstOrNull { "older:${it.sub.id}" == at }?.let { t -> Shown(t.sub.name, { nav.back() }) { Panel { Listed(nav, at, t.older, BillsPage.MORE) { c -> BillRow(c, today, covered) { open(c) } } } } }
         at == "maybe" && view != null -> MaybePage(f, view, nav, state, today, locked, onOpen = { onOpenPaper(it.id) }, onFill = open) { nav.back() }
-        at == "find" -> FindMailPage(f, view?.mail, state, today, locked, onOpen = { m -> onOpenPaper(m.id) }, onAgain = onAgain, onNotThis = onNotThis, snack = snack) { nav.back() }
+        at == "nobill" -> NoBillPage(f, state, today, locked, onOpen = { m -> onOpenPaper(m.id) }, onAgain = onAgain, onNotThis = onNotThis, snack = snack, scope = scope) { nav.back() }
     }
     return true
 }

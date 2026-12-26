@@ -1,0 +1,779 @@
+{
+ "_note": "The page to pick mails. Read by MailPickTest on Android and on the iPhone. Times are local in the zone named, a range is from (included) and before (not included). An absent end is open.",
+ "zone": "Europe/Berlin",
+ "now": "2026-12-26T09:30",
+ "ranges": [
+  {
+   "span": "DAY",
+   "from": "2026-12-25T09:30"
+  },
+  {
+   "span": "THREE",
+   "from": "2026-12-23T09:30"
+  },
+  {
+   "span": "WEEK",
+   "from": "2026-12-19T09:30"
+  },
+  {
+   "span": "MONTH",
+   "from": "2026-11-26T09:30"
+  },
+  {
+   "span": "MONTH",
+   "now": "2027-03-31T10:00",
+   "from": "2027-02-28T10:00"
+  },
+  {
+   "span": "YEAR",
+   "from": "2025-12-26T09:30"
+  },
+  {
+   "span": "ALL"
+  },
+  {
+   "span": "DATES",
+   "days": [
+    "2026-12-01",
+    "2026-12-05"
+   ],
+   "from": "2026-12-01T00:00",
+   "before": "2026-12-06T00:00"
+  },
+  {
+   "span": "DATES",
+   "days": [
+    "2026-12-05",
+    "2026-12-01"
+   ],
+   "from": "2026-12-01T00:00",
+   "before": "2026-12-06T00:00"
+  },
+  {
+   "span": "DATES",
+   "days": [
+    "2026-03-29",
+    "2026-03-29"
+   ],
+   "from": "2026-03-29T00:00",
+   "before": "2026-03-30T00:00"
+  }
+ ],
+ "criteria": [
+  {
+   "name": "the newest mails",
+   "span": "WEEK",
+   "want": "SINCE 18-Dec-2026"
+  },
+  {
+   "name": "one word",
+   "typed": "Tejo",
+   "span": "WEEK",
+   "want": "OR (FROM \"tejo\") (SUBJECT \"tejo\") SINCE 18-Dec-2026"
+  },
+  {
+   "name": "two words both have to be there",
+   "typed": " harbour  ferries ",
+   "span": "ALL",
+   "want": "OR (FROM \"harbour\") (SUBJECT \"harbour\") OR (FROM \"ferries\") (SUBJECT \"ferries\")"
+  },
+  {
+   "name": "a part of an address looks at who it went to too",
+   "typed": "@harbour.example",
+   "span": "ALL",
+   "want": "OR (OR (FROM \"@harbour.example\") (SUBJECT \"@harbour.example\")) (TO \"@harbour.example\")"
+  },
+  {
+   "name": "one address",
+   "address": "tickets@harbour.example",
+   "span": "ALL",
+   "want": "OR (FROM \"tickets@harbour.example\") (TO \"tickets@harbour.example\")"
+  },
+  {
+   "name": "other letters both ways",
+   "typed": "Müller",
+   "span": "ALL",
+   "want": "CHARSET UTF-8 OR (OR (OR (FROM \"müller\") (SUBJECT \"müller\")) (FROM \"mueller\")) (SUBJECT \"mueller\")"
+  },
+  {
+   "name": "written out finds the letter",
+   "typed": "Mueller",
+   "span": "ALL",
+   "want": "CHARSET UTF-8 OR (OR (OR (FROM \"mueller\") (SUBJECT \"mueller\")) (FROM \"müller\")) (SUBJECT \"müller\")"
+  },
+  {
+   "name": "a server without UTF-8",
+   "typed": "Müller",
+   "span": "ALL",
+   "plain": true,
+   "want": "OR (FROM \"mueller\") (SUBJECT \"mueller\")"
+  },
+  {
+   "name": "inside the mail",
+   "typed": "Café",
+   "span": "ALL",
+   "inside": true,
+   "want": "CHARSET UTF-8 TEXT \"café\""
+  },
+  {
+   "name": "a quote cannot end the string",
+   "typed": "a\"b\\c",
+   "span": "ALL",
+   "want": "OR (FROM \"a\\\"b\\\\c\") (SUBJECT \"a\\\"b\\\\c\")"
+  },
+  {
+   "name": "days",
+   "typed": "",
+   "span": "DATES",
+   "days": [
+    "2026-12-01",
+    "2026-12-05"
+   ],
+   "want": "SINCE 30-Nov-2026 BEFORE 07-Dec-2026"
+  },
+  {
+   "name": "everything",
+   "typed": "",
+   "span": "ALL",
+   "want": "ALL"
+  }
+ ],
+ "fits": [
+  [
+   "harb",
+   [
+    "Harbour Ferries",
+    "tickets@harbour.example",
+    "Your crossing"
+   ],
+   true
+  ],
+  [
+   "crossing tickets",
+   [
+    "Harbour Ferries",
+    "tickets@harbour.example",
+    "Your crossing"
+   ],
+   true
+  ],
+  [
+   "harbour tejo",
+   [
+    "Harbour Ferries",
+    "tickets@harbour.example",
+    "Your crossing"
+   ],
+   false
+  ],
+  [
+   "mueller",
+   [
+    "Jonas Müller",
+    "j@post.example",
+    ""
+   ],
+   true
+  ],
+  [
+   "Müller",
+   [
+    "J. Mueller",
+    "j@post.example",
+    ""
+   ],
+   true
+  ],
+  [
+   "cafe",
+   [
+    "Café Lune",
+    "",
+    ""
+   ],
+   true
+  ],
+  [
+   "strasse",
+   [
+    "",
+    "",
+    "Straße 4"
+   ],
+   true
+  ],
+  [
+   "東京",
+   [
+    "",
+    "",
+    "東京 のホテル"
+   ],
+   true
+  ],
+  [
+   "📦",
+   [
+    "",
+    "",
+    "📦 Paket"
+   ],
+   true
+  ],
+  [
+   "",
+   [
+    "A",
+    "b",
+    "c"
+   ],
+   true
+  ]
+ ],
+ "senders": {
+  "all": [
+   [
+    "Harbour Ferries",
+    "tickets@harbour.example"
+   ],
+   [
+    "Harbour Ferries",
+    "Tickets@harbour.example"
+   ],
+   [
+    "Tejo Rooms",
+    "stay@tejo.example"
+   ],
+   [
+    "Jonas Müller",
+    "jonas@post.example"
+   ],
+   [
+    "",
+    "noreply@harbour.example"
+   ]
+  ],
+  "cases": [
+   [
+    "harb",
+    [
+     "tickets@harbour.example",
+     "noreply@harbour.example"
+    ]
+   ],
+   [
+    "muel",
+    [
+     "jonas@post.example"
+    ]
+   ],
+   [
+    "",
+    []
+   ],
+   [
+    "zz",
+    []
+   ]
+  ]
+ },
+ "at": [
+  [
+   "2026-12-26T08:12",
+   "08:12"
+  ],
+  [
+   "2026-12-25T23:59",
+   "Yesterday"
+  ],
+  [
+   "2026-12-23T10:00",
+   "Wed 23 Dec"
+  ],
+  [
+   "2026-02-03T10:00",
+   "Tue 3 Feb"
+  ],
+  [
+   "2025-12-26T10:00",
+   "26 Dec 2025"
+  ],
+  [
+   "2026-12-27T01:00",
+   "27 Dec 2026"
+  ]
+ ],
+ "lines": [
+  [
+   "DAY",
+   [],
+   "Last 24 hours"
+  ],
+  [
+   "MONTH",
+   [],
+   "Last month"
+  ],
+  [
+   "ALL",
+   [],
+   "Any time"
+  ],
+  [
+   "DATES",
+   [
+    "2026-12-01",
+    "2026-12-05"
+   ],
+   "1 Dec to 5 Dec 2026"
+  ],
+  [
+   "DATES",
+   [
+    "2026-12-05",
+    "2026-12-05"
+   ],
+   "5 Dec 2026"
+  ],
+  [
+   "DATES",
+   [
+    "2026-01-02",
+    "2025-12-30"
+   ],
+   "30 Dec 2025 to 2 Jan 2026"
+  ]
+ ],
+ "words": {
+  "button": [
+   [
+    1,
+    "Add 1 mail"
+   ],
+   [
+    2,
+    "Add 2 mails"
+   ]
+  ],
+  "added": [
+   [
+    1,
+    "Added 1 mail"
+   ],
+   [
+    7,
+    "Added 7 mails"
+   ]
+  ],
+  "files": [
+   [
+    0,
+    ""
+   ],
+   [
+    1,
+    "1 file"
+   ],
+   [
+    2,
+    "2 files"
+   ]
+  ],
+  "show": [
+   [
+    1,
+    "Show the mail"
+   ],
+   [
+    4,
+    "Show the 4 mails"
+   ]
+  ],
+  "full": [
+   [
+    10,
+    "Up to 10 mails at once."
+   ]
+  ]
+ },
+ "none": [
+  {
+   "span": "WEEK",
+   "asked": true,
+   "next": "MONTH",
+   "count": 4,
+   "title": "Not in the last 7 days",
+   "line": "There are 4 mails in the last month."
+  },
+  {
+   "span": "DAY",
+   "asked": true,
+   "next": "YEAR",
+   "count": 1,
+   "title": "Not in the last 24 hours",
+   "line": "There is 1 mail in the last year."
+  },
+  {
+   "span": "WEEK",
+   "asked": false,
+   "next": "MONTH",
+   "count": 2,
+   "title": "No mails in the last 7 days",
+   "line": "There are 2 mails in the last month."
+  },
+  {
+   "span": "MONTH",
+   "asked": true,
+   "next": "ALL",
+   "count": 3,
+   "title": "Not in the last month",
+   "line": "There are 3 older mails."
+  },
+  {
+   "span": "DATES",
+   "asked": true,
+   "next": "ALL",
+   "count": 3,
+   "title": "Not on these days",
+   "line": "There are 3 mails on other days."
+  },
+  {
+   "span": "WEEK",
+   "asked": true,
+   "count": 0,
+   "title": "Not in the last 7 days",
+   "line": "No mail has this in its address, name or subject."
+  },
+  {
+   "span": "ALL",
+   "asked": true,
+   "inside": true,
+   "count": 0,
+   "title": "No mail found",
+   "line": "No mail has these words."
+  },
+  {
+   "span": "ALL",
+   "asked": false,
+   "count": 0,
+   "title": "No mails here",
+   "line": "Your mailbox has no mails."
+  }
+ ],
+ "wider": [
+  [
+   "DAY",
+   [
+    "MONTH",
+    "YEAR",
+    "ALL"
+   ]
+  ],
+  [
+   "MONTH",
+   [
+    "YEAR",
+    "ALL"
+   ]
+  ],
+  [
+   "DATES",
+   [
+    "ALL"
+   ]
+  ],
+  [
+   "YEAR",
+   [
+    "ALL"
+   ]
+  ],
+  [
+   "ALL",
+   []
+  ]
+ ],
+ "reach": [
+  [
+   [],
+   1,
+   "Spam and Trash are not searched."
+  ],
+  [
+   [
+    "Fastmail"
+   ],
+   1,
+   "Only the Inbox was searched."
+  ],
+  [
+   [
+    "Fastmail"
+   ],
+   2,
+   "In Fastmail only the Inbox was searched. Spam and Trash are not searched."
+  ],
+  [
+   [
+    "Fastmail",
+    "Work"
+   ],
+   3,
+   "In Fastmail and Work only the Inbox was searched. Spam and Trash are not searched."
+  ]
+ ],
+ "shown": [
+  [
+   [],
+   ""
+  ],
+  [
+   [
+    "Gmail"
+   ],
+   "These are the mails from Gmail."
+  ],
+  [
+   [
+    "Gmail",
+    "Work",
+    "Post"
+   ],
+   "These are the mails from Gmail, Work and Post."
+  ]
+ ],
+ "sets": [
+  [
+   [
+    5,
+    3,
+    4,
+    9
+   ],
+   "3:5,9"
+  ],
+  [
+   [
+    1
+   ],
+   "1"
+  ],
+  [
+   [
+    7,
+    5,
+    3
+   ],
+   "3,5,7"
+  ],
+  [
+   [
+    2,
+    2,
+    1
+   ],
+   "1:2"
+  ]
+ ],
+ "chat": {
+  "text": {
+   "id": "1-a57",
+   "from": "tickets@harbour.example",
+   "name": "Harbour Ferries",
+   "to": "me@example.test",
+   "date": "2026-12-23T08:12",
+   "subject": "Your crossing",
+   "body": "The pier opens at 7.\n\nOn 20 Dec Jo wrote:\n> When does it open?",
+   "files": [
+    "Ticket.pdf"
+   ],
+   "left": [
+    [
+     "tour.mov",
+     "Caboose cannot read it."
+    ],
+    [
+     "map.txt",
+     "The user left it out."
+    ]
+   ],
+   "want": "From: Harbour Ferries <tickets@harbour.example>\nTo: me@example.test\nDate: Wed 23 Dec 2026, 08:12\nSubject: Your crossing\nId: 1-a57\nFile with it: Ticket.pdf\nNot with this message: tour.mov. Caboose cannot read it.\nNot with this message: map.txt. The user left it out.\n\nThe pier opens at 7.\n\nEarlier mails in it:\nOn 20 Dec Jo wrote:\n> When does it open?",
+   "status": "Mail from Harbour Ferries"
+  },
+  "with": [
+   [
+    [],
+    ""
+   ],
+   [
+    [
+     "a.pdf"
+    ],
+    "With a.pdf"
+   ],
+   [
+    [
+     "a.pdf",
+     "b.pdf"
+    ],
+    "With a.pdf and b.pdf"
+   ],
+   [
+    [
+     "a.pdf",
+     "b.pdf",
+     "c.pdf"
+    ],
+    "With a.pdf and 2 more files"
+   ]
+  ],
+  "cards": {
+   "files": [
+    [
+     "note.txt",
+     "All of it read",
+     true
+    ],
+    [
+     "Your crossing",
+     "Mail from Harbour Ferries",
+     true
+    ],
+    [
+     "Ticket.pdf",
+     "With the mail. The page is read",
+     true
+    ],
+    [
+     "Your room",
+     "Mail from Tejo Rooms",
+     false
+    ]
+   ],
+   "want": [
+    [
+     "Your crossing",
+     "Harbour Ferries",
+     [
+      "Ticket.pdf"
+     ],
+     false
+    ],
+    [
+     "Your room",
+     "Tejo Rooms",
+     [],
+     true
+    ]
+   ]
+  },
+  "many": [
+   [
+    [
+     "Harbour Ferries",
+     "Harbour Ferries"
+    ],
+    [
+     1,
+     0
+    ],
+    "2 mails, 1 file",
+    "Harbour Ferries"
+   ],
+   [
+    [
+     "A",
+     "B"
+    ],
+    [
+     0,
+     0
+    ],
+    "2 mails",
+    "A and B"
+   ],
+   [
+    [
+     "Harbour Ferries",
+     "Tejo Rooms",
+     "C",
+     "D"
+    ],
+    [
+     2,
+     1,
+     0,
+     0
+    ],
+    "4 mails, 3 files",
+    "Harbour Ferries, Tejo Rooms and 2 more"
+   ]
+  ]
+ },
+ "added": [
+  [
+   [
+    1,
+    0,
+    0
+   ],
+   "Reading 1 mail"
+  ],
+  [
+   [
+    2,
+    1,
+    0
+   ],
+   "Reading 2 mails"
+  ],
+  [
+   [
+    0,
+    1,
+    0
+   ],
+   "The mail is a bill"
+  ],
+  [
+   [
+    0,
+    0,
+    1
+   ],
+   "No bill found in this mail"
+  ],
+  [
+   [
+    0,
+    3,
+    0
+   ],
+   "All 3 mails are bills"
+  ],
+  [
+   [
+    0,
+    1,
+    1
+   ],
+   "1 of 2 mails is a bill"
+  ],
+  [
+   [
+    0,
+    2,
+    1
+   ],
+   "2 of 3 mails are bills"
+  ],
+  [
+   [
+    0,
+    0,
+    2
+   ],
+   "None of the 2 mails is a bill"
+  ]
+ ]
+}

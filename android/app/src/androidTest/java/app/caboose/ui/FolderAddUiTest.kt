@@ -132,7 +132,7 @@ class FolderAddUiTest {
         mailbox()
         for ((id, name) in listOf(folder("Bike") to "Bike", folder("Winter trip to Kornmark", Folder.TRIP) to "Kornmark")) {
             show(id, name); add(); sees("Mail", "Camera", "Photos", "File", "Event", "Place", "Expense", "Note")
-            sees("Mail"); page.onAllNodes(hasText("Mail") and hasClickAction()).onLast().performClick(); waits("Search"); page.onNodeWithText("Back").performClick(); waits("Add to "); shut()
+            sees("Mail"); page.onAllNodes(hasText("Mail") and hasClickAction()).onLast().performClick(); waits("Add mails"); shut()
         }
     }
 
@@ -145,7 +145,7 @@ class FolderAddUiTest {
     @Test fun thePageHasOneAdd() {
         begins()
         show(folder("Bike"), "Bike")
-        assertEquals(1, page.onAllNodes(hasText("Add", substring = true) and hasClickAction()).fetchSemanticsNodes().size)
+        assertEquals(1, page.onAllNodes(hasText("Add") and hasClickAction()).fetchSemanticsNodes().size)
         assertEquals(0, page.onAllNodes(hasContentDescription("Add")).fetchSemanticsNodes().size)
     }
 
@@ -206,13 +206,13 @@ class FolderAddUiTest {
     @Test fun theRowsOfShoppingOpenTheirSheets() {
         begins()
         mailbox(); val id = runBlocking { ShopDesk.start(ctx) }
-        show(id, "Your shopping"); add(); sees("Mail"); page.onAllNodes(hasText("Mail") and hasClickAction()).onLast().performClick(); waits("Add a mail"); shut()
+        show(id, "Your shopping"); add(); sees("Mail"); page.onAllNodes(hasText("Mail") and hasClickAction()).onLast().performClick(); waits("Add mails"); shut()
         for ((row, to) in listOf("Receipt or invoice" to "Your server gets", "Watch" to "Add a watch", "Gift idea" to "Add an idea")) { show(id, "Your shopping"); goes(row, to); shut() }
     }
     @Test fun aMailOfYourBillsIsFoundOnItsPage() {
         begins()
         val id = runBlocking { bills.folder(BillsPageSeed.Mode.PAGE) }
-        show(id, "Mail checked today"); add(); sees("Bank statement"); sees("Mail"); page.onAllNodes(hasText("Mail") and hasClickAction()).onLast().performClick(); waits("Which mail is it?")
+        show(id, "Mail checked today"); add(); sees("Bank statement"); sees("Mail"); page.onAllNodes(hasText("Mail") and hasClickAction()).onLast().performClick(); waits("Add mails")
     }
     @Test fun aClosedFolderHasNoAdd() {
         begins()

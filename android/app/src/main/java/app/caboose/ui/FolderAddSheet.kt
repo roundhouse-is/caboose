@@ -37,23 +37,18 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.lifecycleScope
 import app.caboose.folders.*
 import app.caboose.mail.*
-import app.caboose.net.told
 import app.caboose.scan.ScanPlan
 import app.caboose.scan.rememberPaperScanner
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.util.Locale
 
-internal enum class AddChoice { Menu, Mail, Photo, Event, Place, Expense, Note, /** What to put on a day of a trip. */ Day, Stop }
+internal enum class AddChoice { Menu, Photo, Event, Place, Expense, Note, /** What to put on a day of a trip. */ Day, Stop }
 
 /** What the list of the sheet offers, see [FolderAdd.rows]. A row of [ways] closes the sheet and goes on with a sheet or a page of its own. [notes] has another second line for a row. */
 internal class FolderAddRows(val groups: List<List<FolderAdd>>, val ways: Map<FolderAdd, () -> Unit> = emptyMap(), val notes: Map<FolderAdd, String> = emptyMap())
@@ -170,7 +165,6 @@ internal fun FolderAddSheet(
                                         FolderAdd.CAMERA -> shoot()
                                         FolderAdd.PHOTOS -> photos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                                         FolderAdd.FILE -> filePick.launch(arrayOf("*/*"))
-                                        FolderAdd.MAIL -> step = AddChoice.Mail
                                         FolderAdd.EVENT -> step = AddChoice.Event
                                         FolderAdd.PLACE -> step = AddChoice.Place
                                         FolderAdd.EXPENSE -> step = AddChoice.Expense
@@ -197,7 +191,6 @@ internal fun FolderAddSheet(
                             SheetRow("File", "A PDF, a picture or a pass, up to ${FolderPapers.MAX_MB} MB") { filePick.launch(arrayOf("*/*")) }
                         }
                     }
-                    AddChoice.Mail -> MailAddForm(folderId, onDone = { msg -> onClose(); onAdded(msg, null) }, onFault = onFault)
                     AddChoice.Event -> EventAddForm(folderId, dayPrefill, timePrefill, titlePrefill, bookingForm, bookingType) { msg, id -> onClose(); onAdded(msg, id) }
                     AddChoice.Place -> PlaceAddForm(folderId) { msg, id -> onClose(); onAdded(msg, id) }
                     AddChoice.Expense -> ExpenseAddForm(
@@ -244,67 +237,6 @@ private class SaveOnce(private val scope: CoroutineScope) {
 }
 @Composable
 private fun rememberSaveOnce(): SaveOnce { val scope = rememberCoroutineScope(); return remember { SaveOnce(scope) } }
-
-@Composable
-private fun MailAddForm(folderId: Long, onDone: (String) -> Unit, onFault: (String) -> Unit) {
-    val ctx = LocalContext.current; val scope = rememberCoroutineScope()
-    var query by rememberSaveable { mutableStateOf("") }
-    var searching by remember { mutableStateOf(false) }
-    var adding by remember { mutableStateOf(false) }
-    var results by remember { mutableStateOf<List<Pair<String, Full>>?>(null) }
-    val fmt = remember { DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH) }
-    fun runSearch() {
-        val q = query.trim(); if (q.isEmpty() || searching) return
-        scope.launch {
-            searching = true
-            try {
-                val got = withContext(Dispatchers.IO) {
-                    val boxes = MailHub.linkedAll(ctx)
-                    val pick = MailRoute.readable(boxes, "", "Search mail") { it.read }
-                    val fan = Fan.out(pick.use) { l -> l.open().list("all", ImapSearch.build(text = q), 15).map { l.id to it } }
-                    fan.got.flatMap { it.second }.sortedByDescending { it.second.header.dateMs }.take(20)
-                }
-                results = got
-            } catch (e: CancellationException) { throw e } catch (e: Exception) { onFault(e.told("The mailbox could not be searched.")) } finally { searching = false }
-        }
-    }
-    Display("Add a mail", 28)
-    Field(query, "Sender, subject or booking number", label = "Search mail") { query = it }
-    if (searching) TaskLine("Searching your mail") else PrimaryButton("Search", Modifier.fillMaxWidth(), enabled = query.isNotBlank(), onClick = ::runSearch)
-    if (adding) TaskLine("Adding mail to folder")
-    results?.let { list ->
-        if (list.isEmpty()) Text("No mail matched \"${query.trim()}\".", style = T.body, color = C.text2)
-        else Panel { Column {
-            list.forEachIndexed { i, (account, full) ->
-                if (i > 0) Rule()
-                val h = full.header
-                val day = Instant.ofEpochMilli(h.dateMs).atZone(ZoneId.systemDefault()).format(fmt)
-                val who = MailText.header(h.fromName).ifBlank { h.from }
-                Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(MailText.header(h.subject).ifBlank { "No subject" }, style = T.bold, color = C.text)
-                        Text("$who, $day", style = T.small, color = C.text2)
-                    }
-                    OutlineButton("Add", enabled = !adding) {
-                        scope.launch {
-                            adding = true
-                            try {
-                                val res = withContext(Dispatchers.IO) { FolderDesk.work(ctx).addMail(folderId, account, full) }
-                                FolderDesk.word(ctx, folderId) {}
-                                val msg = when (res.status) {
-                                    FolderWork.PutStatus.ALREADY -> "Mail is already in this folder"
-                                    FolderWork.PutStatus.ADDED -> if (res.threadMails.isEmpty()) "Added 1 mail" else "Added 1 mail and ${res.threadMails.size} earlier in the thread"
-                                    FolderWork.PutStatus.MOVED_FROM_WAITS -> "Moved mail into folder"
-                                }
-                                onDone(msg)
-                            } catch (e: CancellationException) { throw e } catch (e: Exception) { onFault(e.told("The mail could not be added.")) } finally { adding = false }
-                        }
-                    }
-                }
-            }
-        } }
-    }
-}
 
 @Composable
 private fun EventAddForm(folderId: Long, dayPrefill: LocalDate?, timePrefill: String, titlePrefill: String, booking: Boolean, bookingType: String, onDone: (String, Long) -> Unit) {

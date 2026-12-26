@@ -4,7 +4,7 @@ import app.caboose.shop.ShopPage
 
 /** A thing that **Add** at the top of a folder page puts in, with the words of its row. See "One Add" in docs/design/dossiers.md. */
 enum class FolderAdd(val label: String, val note: String) {
-    MAIL("Mail", "Look for one in your mailbox"),
+    MAIL("Mail", "One or several from your mailbox"),
     CAMERA("Camera", "A paper, page after page"),
     PHOTOS("Photos", "Pages or pictures you have"),
     FILE("File", "A PDF, a picture or a pass, up to ${FolderPapers.MAX_MB} MB"),

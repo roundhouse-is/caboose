@@ -45,7 +45,7 @@ class BillsPageShotsUiTest {
     @get:Rule val page = createAndroidComposeRule<ComponentActivity>()
     private val inst = InstrumentationRegistry.getInstrumentation(); private val ctx = inst.targetContext
     private val dao = FolderDesk.dao(ctx); private val seed = BillsPageSeed(ctx)
-    private var at by mutableStateOf(0L to ""); private var theme by mutableStateOf("light"); private var turn by mutableIntStateOf(0); private var tag = ""; private var sheet = false; private var finding by mutableStateOf(false)
+    private var at by mutableStateOf(0L to ""); private var theme by mutableStateOf("light"); private var turn by mutableIntStateOf(0); private var tag = ""; private var sheet = false
 
     @Before fun clean(): Unit = runBlocking { Locale.setDefault(Locale.US); dao.clear(); FolderReadStatus.clear() }
     @After fun tidy(): Unit = runBlocking { scale(1f); dao.clear(); AppDb.get(ctx).mailReads().clear(); FolderReadStatus.clear(); MailHub.accounts(ctx).all.toList().forEach { MailHub.accounts(ctx).remove(it.id) } }
@@ -75,7 +75,7 @@ class BillsPageShotsUiTest {
     private fun all(size: Float, name: String) {
         tag = name; scale(size)
         page.runOnUiThread { page.activity.enableEdgeToEdge() }
-        page.setContent { CabooseTheme(theme) { val (id, spot) = at; if (id > 0) key(id, turn) { Box(id, spot) }; if (finding) Find(id) } }
+        page.setContent { CabooseTheme(theme) { val (id, spot) = at; if (id > 0) key(id, turn) { Box(id, spot) } } }
         open(BillsPageSeed.Mode.PAGE); waits("Mail checked today"); shot("01-page")
         for ((n, s) in listOf("not counted", "All bills", "Mail checked").withIndex()) { down(s); shot("01-page-${n + 2}") }
         tap("All bills"); waits("Fines and fees"); shot("02-all"); down("Taxes"); shot("02-all-2"); back()
@@ -83,9 +83,8 @@ class BillsPageShotsUiTest {
         runBlocking { seed.read(dao.mailsOnce(at.first).first { it.senderName == "Willow Vet" }.id) }; waits("Add the day"); shot("07-asked"); tap("Add the day"); waits("Until when"); shot("09-day"); back(); back()
         open(BillsPageSeed.Mode.PAGE, "Fern Street Garage"); waits("What is the total?"); shot("08-amount"); back()
         for ((n, b) in listOf("10-upi" to "Bluebird Mobile", "11-link" to "Lakeside Storage", "12-reminder" to "Alder Dental", "13-taken" to "Tidewater Internet")) { open(BillsPageSeed.Mode.PAGE, b); waits("Papers"); shot(n); down("Papers"); shot("$n-2"); back() }
-        open(BillsPageSeed.Mode.PAGE); tap("Mail checked"); waits("Where to look"); sheet = true; shot("16-where"); down("until you close Your bills"); shot("16-where-2"); sheet = false; tap("Read, but no bill"); waits("Which mail is it?"); shot("18-find-before"); back()
+        open(BillsPageSeed.Mode.PAGE); tap("Mail checked"); waits("Where to look"); sheet = true; shot("16-where"); down("until you close Your bills"); shot("16-where-2"); sheet = false; tap("Read, but no bill"); page.waitForIdle(); shot("18-no-bill"); back()
         page.onNodeWithText("Add").performClick(); waits("Add to Your bills"); sheet = true; shot("17-add"); sheet = false; inst.uiAutomation.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK); page.waitForIdle()
-        finding = true; waits("Which mail is it?"); page.onAllNodes(hasSetTextAction()).onLast().performTextInput("roof"); tap("Search"); waits("Work done"); shot("18-find"); finding = false; page.waitForIdle()
         open(BillsPageSeed.Mode.STARTED); waits("No bill yet"); shot("03-started")
         open(BillsPageSeed.Mode.HALFWAY); waits("so far"); shot("04-halfway"); down("StreamBox"); shot("04-halfway-2")
         open(BillsPageSeed.Mode.DONE); waits("All read"); shot("05-done"); down("Have a look"); shot("05-done-2"); tap("Look at them"); waits("Older bills"); shot("05-old"); tap("Birch Joinery"); waits("Not paid yet"); shot("05-old-bill"); back()
@@ -97,8 +96,6 @@ class BillsPageShotsUiTest {
     @Composable private fun Box(id: Long, spot: String) = FolderPage(id, spot) {}
 
     /** The page that looks for a mail, with two mails in place of a mail server. */
-    @Composable private fun Find(id: Long) = FindMailPage(remember { runBlocking { dao.one(id)!! } }, null, remember { FolderState(emptyList(), emptyList(), java.time.ZoneId.systemDefault()) }, java.time.LocalDate.now(), emptyMap(), {}, {}, {}, remember { androidx.compose.material3.SnackbarHostState() }, search = { _, _ -> seed.roof() }) {}
-
     /** The bills of a mail that the person said is paid: the page asks which, and the page of each one has no way to pay before the answer. */
     private fun asked(size: Float, name: String) {
         tag = name; scale(size)

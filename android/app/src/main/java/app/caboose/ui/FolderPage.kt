@@ -48,6 +48,10 @@ import app.caboose.data.AppLock
 import app.caboose.data.Prefs
 import app.caboose.folders.*
 import app.caboose.mail.MailHub
+import app.caboose.mail.MailPick
+
+import app.caboose.mail.PickFor
+import app.caboose.shop.ShopPage
 import app.caboose.share.ShareFiles
 import app.caboose.surfaces.Links
 import app.caboose.surfaces.Place
@@ -196,6 +200,7 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
     var askMic by remember(id) { mutableStateOf(false) }
     var askAgain by remember(id) { mutableStateOf(false) }
     var workAll by rememberSaveable(id) { mutableStateOf(false) }
+    var pickMails by rememberSaveable(id) { mutableStateOf(false) }
     val work = rememberWork(id)
     fun ask(chat: String?, mic: Boolean = false, retry: Boolean = false) {
         val folder = read?.takeIf { it.createdAt >= 0 } ?: return
@@ -346,7 +351,7 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
     var sharing by rememberSaveable { mutableStateOf(false) }
     AppLockUi.UnderLock(isHealth) {
     if (deleting) DeleteFolder(copies, { deleting = false }) { deleting = false; delete(it) }
-    if (where && f != null && bills?.mail != null) BillsWhere(f, bills, state, today, onFind = { billsNav.go("find") }) { where = false }
+    if (where && f != null && bills?.mail != null) BillsWhere(f, bills, state, today, onNone = { billsNav.go("nobill") }, onMissing = { addingAt = AddChoice.Menu to null }) { where = false }
     else if (where && f != null) FolderWhereToLook(f, shopping = shopRole == app.caboose.shop.ShopPage.SHOPPING) { where = false }
     }
     // The PDF can hold the private papers, and the mails of the medical bills. The gate counts as a screen under the lock, so it stands only while the sheet does.
@@ -430,9 +435,9 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
         onOpenPaper = { paperId -> see(paperId) },
     )
     val adds = FolderAddRows(
-        remember(f?.kind, f?.state, shopRole, healthLocked, hasMailbox) { if (f == null) emptyList() else FolderAdd.rows(f.kind, shopRole, f.state, healthLocked, hasMailbox) },
+        remember(f?.kind, f?.state, shopRole, healthLocked, hasMail) { if (f == null) emptyList() else FolderAdd.rows(f.kind, shopRole, f.state, healthLocked, hasMail) },
         listOfNotNull(
-            (FolderAdd.MAIL to { billsNav.go("find") }).takeIf { isBills },
+            FolderAdd.MAIL to { pickMails = true },
             FolderAdd.STATEMENT to launchStatement,
             FolderAdd.FILES to ::startBring,
             FolderAdd.MEDICINE to ::addMedicine,
@@ -445,7 +450,7 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
         remember(ctx) { if (app.caboose.folders.HealthBring.hasDriveProvider(ctx)) emptyMap() else mapOf(FolderAdd.FILES to "${FolderAdd.FILES.note}. ${HealthWords.INSTALL_DRIVE}") },
     )
     // Under Show all or the sheet of a question the page is out of reach of a screen reader, as it is of a finger.
-    val underneath = workAll || asking != null && asks
+    val underneath = pickMails || workAll || asking != null && asks
     Box(Modifier.fillMaxSize().background(C.bg)) { Column(Modifier.fillMaxSize().then(if (underneath) Modifier.clearAndSetSemantics { } else Modifier)) {
         val gone = f == null || f.state == Folder.REMOVED; val closed = f?.state == Folder.CLOSED
         fun reopen() { scope.launch { FolderDesk.reopen(ctx, id) } }
@@ -557,7 +562,15 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
                     startCancel = at.startsWith("cancel:"))) return@Column
             val readsMail = FolderBill.readsMail(f, mails)
             val summary = if (entries.isNotEmpty()) FolderBill.page(f, state, today) ?: state.summary(f.said, hasMail = mailRead?.first != false) else null
-            if (trip == null && shopRole == null && !isHealth) Summary(summary, state.numbers, inside, groups.size, now?.running == true, hasMail && readsMail, if (closed) null else { e -> fixing = e.id },
+            val empty = shopRole == null && !isHealth && f.kind.isBlank() && trip == null && !closed && now?.running != true && mailsRead != null && entriesRead != null && mails.isEmpty() && entries.isEmpty()
+            if (empty) Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Nothing in here yet", style = headText(), color = C.text)
+                Text("Put in what you have about it. Caboose reads it and tells you what to do next.", style = T.body, color = C.text)
+                Panel {
+                    if (hasMail) { GoRow("Add a mail", "From your mailbox", "pick mails") { pickMails = true }; Rule() }
+                    GoRow(if (hasMail) "Add something else" else "Add something", "A paper, a photo, an event or a note", "choose what") { addingAt = AddChoice.Menu to null }
+                }
+            } else if (trip == null && shopRole == null && !isHealth) Summary(summary, state.numbers, inside, groups.size, now?.running == true, hasMail && readsMail, if (closed) null else { e -> fixing = e.id },
                 sure = if (closed) null else { e -> FolderDesk.word(ctx, id) { it.confirm(id, e.id) } })
             if (!closed && shopRole == null) ReminderParts(f, mails, entries, remind, spot, ::away) { following = true }
             // What came from a letter has no mail, so a tap shows its sentence where it can be put right.
@@ -795,6 +808,7 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
                     picking = picking, isPicked = { t -> t.mails.filter { it.place == FolderMail.IN }.let { l -> l.isNotEmpty() && l.all { it.id in picked } } }, onPick = { t -> togglePick(t.mails.filter { it.place == FolderMail.IN }.map { it.id }) },
                     onSelect = { t -> beginPick(t.mails.filter { it.place == FolderMail.IN }) }) { t -> notThese(t.mails.filter { it.place == FolderMail.IN }) }
             }
+            if (inside.isNotEmpty() && !closed && hasMail && !picking && FolderAdd.MAIL in adds.groups.flatten()) Panel { GoRow("Is a mail missing?", "Find it in your mailbox", "pick mails") { pickMails = true } }
             if (!closed && state.waiting.isNotEmpty()) Part("Not sure about") {
                 Some(state.waiting) { row ->
                     val m = if (row.isPaper) FolderPapers.speaker(row, mails) else row
@@ -827,6 +841,7 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
             ExchangeSheet(exchange, appVm, sheet)
         }
         }
+        if (pickMails && f != null && !healthLocked) FolderMailPick(id, f, shopRole, state, medicalMails.keys, scope, snack) { pickMails = false }
         if (tidy.open()) Box(Modifier.fillMaxSize().background(C.bg)) { BackHandler { tidy.close() }; FolderTidyPage(id, tidy, onBack = tidy::close, onOpenFolder = { f -> if (f == id) tidy.close() else Links.wanted.value = Place.Folder(f) }, onOpenMail = { fid, mid -> if (fid == id) see(mid) else Links.wanted.value = Place.Folder(fid) }) }
     }
     AppLockUi.UnderLock(isHealth) {
@@ -1009,6 +1024,22 @@ internal class BoardingSlot(val desk: TicketDesk, val files: List<FolderFile>, v
 private fun BoardingCardHost(boarding: BoardingSlot, card: app.caboose.calendar.MomentCard.Card?) {
     val deck = boarding.desk.without(boarding.desk.on(card))
     if (deck.visible) BoardingPassCard(deck, boarding.files, boarding.open, boarding.openPaper)
+}
+
+/** The page to pick mails for the folder [id], see [MailPickPage]. */
+@Composable
+private fun FolderMailPick(id: Long, f: Folder, page: String?, state: FolderState, medical: Set<Long>, scope: kotlinx.coroutines.CoroutineScope, snack: SnackbarHostState, onClose: () -> Unit) {
+    val ctx = LocalContext.current; val app = ctx.applicationContext
+    val inside = remember(state) { state.mails.filter { !it.isPaper && it.place == FolderMail.IN } }; val none = remember(state) { if (f.kind == Folder.BILLS) BillsPage.noBill(state).mapTo(HashSet()) { it.id } else emptySet() }
+    // A sender in Your health, or of a mail under the lock, is not offered.
+    val known = remember(inside, medical) { if (f.kind == Folder.HEALTH) emptyList() else inside.filter { !it.own && it.id !in medical }.sortedByDescending { it.at }.map { MailPick.Sender(it.senderName, it.sender) } }
+    val ask = remember(id) { PickAsk(when { f.kind == Folder.BILLS -> PickFor.BILLS; page == ShopPage.SHOPPING -> PickFor.SHOPPING; else -> PickFor.FOLDER }, id) }
+    MailPickPage(ask, here = { r -> inside.firstOrNull { m -> if (r.header.messageId.isNotBlank()) m.messageId == r.header.messageId else m.account == r.box && m.uid == r.header.uid }?.let { if (it.id in none) "Read, no bill found" else "In this folder" } },
+        known = known, onSignIn = { box -> Links.wanted.value = Place.Mail(box) }, onAdd = { l, _ ->
+            val added = withContext(Dispatchers.IO) { MailAdd.into(app, id, l.map { (r, m) -> r.box to m }) }
+            if (f.kind == Folder.BILLS) { val ids = added.mails[id].orEmpty(); FolderDesk.word(app, id) { FolderCare(it).tell(id) { t -> t.copy(added = ids) } }; FolderDesk.look(app, id, now = true) } else FolderDesk.word(app, id) { }
+            scope.launch { if (!added.any) snack.showSnackbar(added.line) else if (snack.offerUndo(app, added.line)) FolderDesk.word(app, id) { MailAdd.undo(app, added, it) } }
+        }, onBack = onClose)
 }
 
 /** **Add** in the bar of a folder. Its words stop growing with those of the title, which needs the room beside it. */
