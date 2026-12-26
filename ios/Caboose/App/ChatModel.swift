@@ -1221,7 +1221,7 @@ import SwiftData
                 suggestionsEnabled: app.settings.suggestionsOn,
                 nowMs: Int64(Date.now.timeIntervalSince1970 * 1_000)
             )
-        let said = await app.decide(Sensor.questions(missing.map { ($0.name, $0.description) }, checkMissingMail: checkMail, services: Sensor.services(missing)) + (askPlaces ? [Sensor.placesQuestion] : []) + (askHealth ? [Sensor.healthQuestion] : []), Sensor.state(asked.text), seconds: Sensor.seconds)
+        let said = await app.decide(Sensor.questions(missing.map { ($0.name, $0.description) }, checkMissingMail: checkMail, services: Sensor.services(missing)) + (askPlaces ? [Sensor.placesQuestion] : []) + (askHealth ? [Sensor.healthQuestion, Sensor.healthOther] : []), Sensor.state(asked.text), seconds: Sensor.seconds)
         if !Task.isCancelled {
             if askPlaces, Sensor.wantsPlaces(said) { suggestsPlaces.insert(asked.id) }
             let none = [.silent, .missing, .unread].contains(said)

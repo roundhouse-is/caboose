@@ -66,8 +66,13 @@ nonisolated enum Sensor {
     /// Lower than for a tool: a card too many costs little, one that is missing may leave out an allergy. No near miss of the tried ones came above 0.4.
     static let healthAt = 0.6
     static let healthQuestion = Question(name: "own_health", words: "Is the writer asking whether they themselves can have, eat, drink or take a certain food, drink or medicine, or asking about their own medicines, allergies, diagnoses, symptoms or doctor's appointments? Asking whether a place allows eating or drinking does not count.")
+    /// Small decision models say yes to `healthQuestion` for anybody's health. The card then gave the allergies of the user to a friend, so it comes only when that is likelier than this.
+    static let healthOther = Question(name: "other_health", words: "Is it another person, and not the writer, who would eat, drink or take what this message is about, or whose health it is about?")
     /// Whether the decision model says the message is about the user's own health.
-    static func wantsHealth(_ said: Scored) -> Bool { (said.chance(healthQuestion.name) ?? 0) >= healthAt }
+    static func wantsHealth(_ said: Scored) -> Bool {
+        let own = said.chance(healthQuestion.name) ?? 0
+        return own >= healthAt && own > (said.chance(healthOther.name) ?? 0)
+    }
     /// Whether the decision model says the answer could suggest places to go to.
     static func wantsPlaces(_ said: Scored) -> Bool { (said.chance(places) ?? 0) >= addAt }
     /// Whether the decision model says answering needs a mail connection that is missing.

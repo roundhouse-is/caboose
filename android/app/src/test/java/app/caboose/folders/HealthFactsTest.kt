@@ -44,6 +44,12 @@ class HealthFactsTest {
         for (c in doc["asked"]!!.jsonArray.map { it.jsonArray }) assertEquals(c[0].jsonPrimitive.content, c[1].jsonPrimitive.boolean, HealthFacts.asked(c[0].jsonPrimitive.content))
         fun said(p: Double) = app.caboose.agent.Sensor.verdict(Json.parseToJsonElement("""{"needs_tools":{"noul":0.1},"own_health":{"noul":$p}}""").jsonObject, emptyList())
         assertTrue(said(0.9).health); assertTrue(said(0.65).health); assertFalse(said(0.4).health)
+        for (c in doc["card"]!!.jsonArray.map { it.jsonArray }) {
+            val other = c[2].jsonPrimitive.doubleOrNull?.let { ""","other_health":{"noul":$it}""" }.orEmpty()
+            val v = app.caboose.agent.Sensor.verdict(Json.parseToJsonElement("""{"own_health":{"noul":${c[1]}}$other}""").jsonObject, emptyList())
+            assertEquals(c[0].jsonPrimitive.content, c[3].jsonPrimitive.boolean, v.health)
+        }
+        assertEquals(doc["other"]!!.jsonPrimitive.content, app.caboose.agent.Sensor.questions(emptyList(), health = true)["other_health"]!!.jsonObject["instructions"]!!.jsonPrimitive.content)
         val own = whole(doc["cases"]!!.jsonArray[0].jsonObject)
         for (c in doc["names"]!!.jsonArray.map { it.jsonArray }) assertEquals(c[0].jsonPrimitive.content, c[1].jsonPrimitive.boolean, HealthFacts.names(own, c[0].jsonPrimitive.content))
         assertEquals(doc["question"]!!.jsonPrimitive.content, app.caboose.agent.Sensor.questions(emptyList(), health = true)["own_health"]!!.jsonObject["instructions"]!!.jsonPrimitive.content)

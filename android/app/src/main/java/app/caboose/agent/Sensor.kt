@@ -52,6 +52,8 @@ object Sensor {
     const val MISSING_MAIL = "missing:mail"
     const val PLACES = "places"
     const val HEALTH = "own_health"
+    /** Small decision models say yes to [HEALTH] for anybody's health. The card then gave the allergies of the user to a friend, so it comes only when [HEALTH] is likelier than this. */
+    const val HEALTH_OTHER = "other_health"
     /** Lower than for a tool: a card too many costs little, one that is missing may leave out an allergy. No near miss of the tried ones came above 0.4. */
     const val HEALTH_AT = 0.6
     /** What a chat that starts with no tools gets for a message without a decision. None of them changes anything. */
@@ -83,6 +85,7 @@ object Sensor {
             put(MISSING_MAIL, Decide.noul("Does this message need the person's mail?"))
         }
         if (health) put(HEALTH, Decide.noul("Is the writer asking whether they themselves can have, eat, drink or take a certain food, drink or medicine, or asking about their own medicines, allergies, diagnoses, symptoms or doctor's appointments? Asking whether a place allows eating or drinking does not count."))
+        if (health) put(HEALTH_OTHER, Decide.noul("Is it another person, and not the writer, who would eat, drink or take what this message is about, or whose health it is about?"))
         if (places) {
             put(PLACES, Decide.noul("Could the answer to this message suggest places, businesses or people to go to, such as doctors, shops, restaurants or services?"))
         }
@@ -92,7 +95,7 @@ object Sensor {
     fun verdict(answers: JsonObject, candidates: List<ToolDef>, room: Int = candidates.size, all: List<ToolDef> = candidates): Verdict {
         fun p(k: String) = ((answers[k] as? JsonObject)?.get("noul") as? JsonPrimitive)?.doubleOrNull
         val needs = p("needs_tools")
-        val places = (p(PLACES) ?: 0.0) >= ADD_AT; val health = (p(HEALTH) ?: 0.0) >= HEALTH_AT
+        val places = (p(PLACES) ?: 0.0) >= ADD_AT; val health = (p(HEALTH) ?: 0.0).let { it >= HEALTH_AT && it > (p(HEALTH_OTHER) ?: 0.0) }
         if (needs != null && needs < NEEDS_AT) return Verdict(needs, emptyList(), needsMail = false, places = places, health = health)
         val mail = (p(MISSING_MAIL) ?: 0.0) >= ADD_AT
         val named = services(candidates).filter { (p("service:$it") ?: 0.0) >= ADD_AT }.toSet()
