@@ -22,7 +22,7 @@ Scan a bill, check one card, tap once, and your bank app shows the transfer fill
 
 A bill with a payment code needs no server. A bill with only words is read on the phone too. Your server is asked only when the payee, the amount or the reference was not found, and it gets the words, never the picture. **What else does it say?** on the card reads the paper as a letter. That needs your server.
 
-The currency is the one on the paper. When it is not clear, the card shows the amount without one and asks. A paper that says it was paid, such as a receipt, is no bill to pay.
+The currency is the one on the paper. When it is not clear, the card shows the amount without one and asks. A paper that says it was paid, such as a receipt, is no bill to pay. A reminder, or a bill that only names an earlier payment, still is one.
 
 A space in a sum can stand between thousands or part a quantity from a price. When the bill does not settle it, the card shows both sums and you pick one.
 

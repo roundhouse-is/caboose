@@ -111,13 +111,16 @@ nonisolated struct BillSums {
         return o.contains { $0.value == sum && $0.at > at } || (o.map { sum - $0.value } + [sum - o.reduce(0) { $0 + $1.value }]).contains { left in left > 0 && all.contains { $0.value == left } }
     }
 
-    /// True when `sum` was paid already: nothing is left, the same sum stands after it as paid, or the two sums after it are what was given in cash
-    /// and what came back.
+    /// True when `sum` was paid already: nothing is left after it, the same sum stands after it as paid, or the two sums after it are what was given
+    /// in cash and what came back. A bill that vanishes costs the person more than a paid one that is shown. So a reminder is never paid, nor is a
+    /// payment for another month or a line to fill in, and where the paper asks for `sum` itself the payment has to say how it was made.
     func paid(_ sum: Int) -> Bool {
-        if settled { return true }
         guard let at = lines.indices.last(where: { ranks[$0] != nil && of($0) == sum }) else { return false }
+        if settled, lines.indices.contains(where: { $0 > at && ranks[$0] == 0 && value($0) == 0 }) { return true }
+        if lines.contains(where: Self.reminds.hit) { return false }
         let after = all.filter { $0.at > at }
-        return taken(sum).contains { $0.value == sum && $0.at > at } || zip(after, after.dropFirst()).contains { given, back in back.value > 0 && given.value - back.value == sum }
+        return taken(sum).contains { $0.value == sum && $0.at > at && !Self.form.hit(words[$0.at]) && !Self.elsewhen.hit(words[$0.at]) && !Self.earlier.hit(words[$0.at]) && (ranks[at] != 0 || Self.by.hit(words[$0.at])) }
+            || zip(after, after.dropFirst()).contains { given, back in back.value > 0 && given.value - back.value == sum && Self.change.hit(words[back.at]) }
     }
     /// The paper names a sum as the one that is to pay, and not only as a total.
     var asks: Bool { best == 0 }
@@ -181,6 +184,11 @@ nonisolated struct BillSums {
         word(#"\bsumme\b|\bgesamt\b|\btotal\b|\bbetrag\b|\bamount\b"#)
     ]
     private static let rest = word(#"\brestbetrag|\brestsumme|\brestzahlung|^rest\b|\bremaining (amount|balance)\b"#)
+    private static let reminds = word(#"\bnot (yet )?(been )?paid\b|\bnoch nicht\b|\bpas encore\b|mahnung|erinnerung|\breminder\b|\boverdue\b|\bunpaid\b|\brappel\b|\brelance\b|\bimpay|\bherinnering|\baanmaning|\bp[aåÅ]minnelse"#)
+    private static let form = word(#"_{2,}|\.{4,}|[☐□]|\btick\b|ankreuz|\bcocher\b| / .* / "#)
+    private static let elsewhen = word(#"\b(für|for|pour) (\p{L}+ )?(jan|feb|f[eéÉ]v|mar|mär|apr|avr|mai\b|may\b|ju[nl]|juin|juil|aug|ao[uûÛ]t|sep|o[ck]t|nov|de[zc]|d[eéÉ]c)|\b(last|latest|previous|letzte[rn]?|vorige[rn]?|derni[eèÈ]re?) (\p{L}+ )?(payment|zahlung|paiement|versement|r[eéÉ]glement)"#)
+    private static let by = word(#"karte|\bcard\b|\bcarte\b|\bvisa\b|mastercard|\bmaestro\b|\bpaypal\b|\bcash\b|\bbar\b|\besp[eèÈ]ces\b"#)
+    private static let change = word(#"\bchange\b|r[uüÜ]e?ckgeld|wechselgeld|\bzur[uüÜ]e?ck\b|\brendu\b|\bmonnaie\b|\bwisselgeld|\bresto\b|\bcambio\b"#)
     /// What is left when this bill is paid.
     private static let after = word(#"\bnach (dieser|der|zahlung)\b|\bafter (this|payment)|\bapr[eèÈ]s\b"#)
     private static let notTotal = word(#"zwischensumme|sub-?total|\bnetto|\bnet\b(?! [aàÀäÄ] payer)|\bsteuerbetrag|\bskonto|\bdiscount|\bmindest|sous-total|\b(ex|excl|excluding|without|before)\b\.? (vat|tax|gst)|\bohne (mwst|mehrwertsteuer|umsatzsteuer|ust|steuer)|\bexkl|\bzzgl|\bzuz[uüÜ]e?glich|^(?!.*\bttc\b).*\b(ht|hors taxes?)\b"#)

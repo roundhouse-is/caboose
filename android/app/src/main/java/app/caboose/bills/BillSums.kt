@@ -86,13 +86,16 @@ internal class BillSums(private val lines: List<String>, private val each: List<
     }
 
     /**
-     * True when [sum] was paid already: nothing is left, the same sum stands after it as paid, or the two sums after it are what was given in cash
-     * and what came back.
+     * True when [sum] was paid already: nothing is left after it, the same sum stands after it as paid, or the two sums after it are what was given
+     * in cash and what came back. A bill that vanishes costs the person more than a paid one that is shown. So a reminder is never paid, nor is a
+     * payment for another month or a line to fill in, and where the paper asks for [sum] itself the payment has to say how it was made.
      */
     fun paid(sum: Long): Boolean {
-        if (settled) return true
         val at = lines.indices.lastOrNull { ranks[it] != null && of(it) == sum } ?: return false
-        return taken(sum).any { it.value == sum && it.at > at } || all.filter { it.at > at }.zipWithNext().any { (given, back) -> back.value > 0 && given.value - back.value == sum }
+        if (settled && lines.indices.any { it > at && ranks[it] == 0 && last(it).value == 0L }) return true
+        if (lines.any { REMINDS.containsMatchIn(it) }) return false
+        return taken(sum).any { it.value == sum && it.at > at && !FORM.containsMatchIn(words[it.at]) && !ELSEWHEN.containsMatchIn(words[it.at]) && !BEFORE.containsMatchIn(words[it.at]) && (ranks[at] != 0 || BY.containsMatchIn(words[it.at])) } ||
+            all.filter { it.at > at }.zipWithNext().any { (given, back) -> back.value > 0 && given.value - back.value == sum && CHANGE.containsMatchIn(words[back.at]) }
     }
     /** The paper names a sum as the one that is to pay, and not only as a total. */
     val asks: Boolean get() = best == 0
@@ -153,6 +156,11 @@ internal class BillSums(private val lines: List<String>, private val each: List<
         val LATER = r("künftig|\\bnächste|\\bneue[rn]? (abschl|monat)|\\bmonatliche[rn]? abschl|\\bfuture\\b|\\bnext (bill|month|payment|instal)|\\bprochain")
         val PAID = r("abz[uüÜ]e?glich|\\babzgl|\\bless\\b|\\bminus\\b|\\b(bereits|schon) (\\p{L}+ )?(ge|be|er|ab|ein|über|ver)|\\b(gezahlte|bezahlte|erhaltene)|\\bgeleistete[nrs]? (\\p{L}+ )?(zahl|anzahl|abschl|vorausz|teilz)|\\beingegangen|\\bzahlungseingang|\\balready|\\bpayments? (received|made|to date)|(?<!be )(?<!not )(?<!if )\\bpaid\\b|\\bd[eéÉ]j[aàÀäÄ]|\\bvers[eéÉ]e?s?\\b|\\bguthaben|\\bcredit\\b(?! card)|\\bavoir\\b")
         val PART = r("anzahlung|abschl[aäÄ]g|vorauszahlung|teilzahlung|\\bakonto|\\bdown ?payment|\\bprepayment|\\badvance payment|\\bdeposit\\b|\\bacompte")
+        val REMINDS = r("\\bnot (yet )?(been )?paid\\b|\\bnoch nicht\\b|\\bpas encore\\b|mahnung|erinnerung|\\breminder\\b|\\boverdue\\b|\\bunpaid\\b|\\brappel\\b|\\brelance\\b|\\bimpay|\\bherinnering|\\baanmaning|\\bp[aåÅ]minnelse")
+        val FORM = r("_{2,}|\\.{4,}|[☐□]|\\btick\\b|ankreuz|\\bcocher\\b| / .* / ")
+        val ELSEWHEN = r("\\b(für|for|pour) (\\p{L}+ )?(jan|feb|f[eéÉ]v|mar|mär|apr|avr|mai\\b|may\\b|ju[nl]|juin|juil|aug|ao[uûÛ]t|sep|o[ck]t|nov|de[zc]|d[eéÉ]c)|\\b(last|latest|previous|letzte[rn]?|vorige[rn]?|derni[eèÈ]re?) (\\p{L}+ )?(payment|zahlung|paiement|versement|r[eéÉ]glement)")
+        val BY = r("karte|\\bcard\\b|\\bcarte\\b|\\bvisa\\b|mastercard|\\bmaestro\\b|\\bpaypal\\b|\\bcash\\b|\\bbar\\b|\\besp[eèÈ]ces\\b")
+        val CHANGE = r("\\bchange\\b|r[uüÜ]e?ckgeld|wechselgeld|\\bzur[uüÜ]e?ck\\b|\\brendu\\b|\\bmonnaie\\b|\\bwisselgeld|\\bresto\\b|\\bcambio\\b")
         val CHEAPER = r("\\bskonto|\\bdiscount|\\brabatt|\\bnachlass|\\bremise\\b|\\bescompte")
         /** Only for who pays early. */
         val EARLY = r("\\bskonto|\\bescompte")
