@@ -164,3 +164,4 @@ Entries from December 2026.
 - [Memory is now About me](25-about-me.md)
 - [What was looked up stands on a card you can use](25-cards-under-an-answer.md)
 - [Five restrictions went or got looser](25-restrictions-got-looser.md)
+- [Trips told by several mails](26-trips-told-by-several-mails.md)

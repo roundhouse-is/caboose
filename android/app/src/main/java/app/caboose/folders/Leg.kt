@@ -156,6 +156,15 @@ data class Leg(
         private fun route(a: Leg, b: Leg) = a.from.known && a.to.known && place(a.from) == place(b.from) && place(a.to) == place(b.to)
 
         /**
+         * True when one begins where the other ends: the way back, or the next train after a change. All trains of a line have one number, "RE 5",
+         * so the number alone does not make them one, and the way out would vanish behind the way back.
+         */
+        private fun onward(a: Leg, b: Leg): Boolean {
+            if (!a.from.known || !a.to.known || !b.from.known || !b.to.known || BookingTerms.near(a.from, b.from) && BookingTerms.near(a.to, b.to)) return false
+            return BookingTerms.near(a.to, b.from) || BookingTerms.near(a.from, b.to)
+        }
+
+        /**
          * How surely two entries are about the same booking, 0 for not at all. Two different booking numbers are two bookings. A flight keeps
          * its number when it is moved by a day, and within one booking another number on the same way at about the same time stands in for it.
          */
@@ -164,7 +173,7 @@ data class Leg(
             if (a.type != b.type || a.booking.isNotEmpty() && b.booking.isNotEmpty() && !match(a.booking, b.booking)) return 0
             if (a.notCovered != b.notCovered && !(a.booking.isNotEmpty() && b.booking.isNotEmpty() && match(a.booking, b.booking))) return 0
             val booked = match(a.booking, b.booking); val apart = day(x)?.let { d -> day(y)?.let { abs(ChronoUnit.DAYS.between(d, it)) } }
-            if (a.moves) return when {
+            if (a.moves) return if (onward(a, b)) 0 else when {
                 match(a.number, b.number) -> if (apart == null) 2 else if (apart == 0L) 4 else if (apart == 1L) 3 else if (booked && (route(a, b) || !a.to.known || !b.to.known)) 1 else 0
                 a.number.isNotEmpty() && b.number.isNotEmpty() -> if (booked && route(a, b) && apart != null && apart <= 1) 1 else 0
                 apart == 0L && route(a, b) -> 2
@@ -195,7 +204,7 @@ data class Leg(
          */
         fun once(all: List<FolderEntry>): List<FolderEntry> {
             val sure = all.filter { it.kind == KIND && it.doubt.isEmpty() }
-            fun same(d: FolderEntry, s: FolderEntry) = s.source == d.source && s.sourceId == d.sourceId && (rank(d, s) > 0 || of(d)?.let { a -> of(s)?.let { b -> a.moves && a.type == b.type && match(a.number, b.number) } } == true)
+            fun same(d: FolderEntry, s: FolderEntry) = s.source == d.source && s.sourceId == d.sourceId && (rank(d, s) > 0 || of(d)?.let { a -> of(s)?.let { b -> a.moves && a.type == b.type && match(a.number, b.number) && !onward(a, b) } } == true)
             return all.filter { d -> d.kind != KIND || d.doubt.isEmpty() || sure.none { same(d, it) } }
         }
 

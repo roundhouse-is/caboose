@@ -215,6 +215,13 @@ nonisolated struct Leg: Hashable, Sendable {
     private static func match(_ a: String, _ b: String) -> Bool { !a.isEmpty && plain(a) == plain(b) }
     private static func route(_ a: Leg, _ b: Leg) -> Bool { a.from.known && a.to.known && place(a.from) == place(b.from) && place(a.to) == place(b.to) }
 
+    /// True when one begins where the other ends: the way back, or the next train after a change. All trains of a line have one number, "RE 5",
+    /// so the number alone does not make them one, and the way out would vanish behind the way back.
+    private static func onward(_ a: Leg, _ b: Leg) -> Bool {
+        if !a.from.known || !a.to.known || !b.from.known || !b.to.known || BookingTerms.near(a.from, b.from) && BookingTerms.near(a.to, b.to) { return false }
+        return BookingTerms.near(a.to, b.from) || BookingTerms.near(a.from, b.to)
+    }
+
     /// How surely two entries are about the same booking, 0 for not at all. Two different booking numbers are two bookings. A flight keeps its
     /// number when it is moved by a day, and within one booking another number on the same way at about the same time stands in for it.
     static func rank(_ x: FolderEntry, _ y: FolderEntry) -> Int {
@@ -222,6 +229,7 @@ nonisolated struct Leg: Hashable, Sendable {
         if a.notCovered != b.notCovered && !(!a.booking.isEmpty && !b.booking.isEmpty && match(a.booking, b.booking)) { return 0 }
         let booked = match(a.booking, b.booking), apart = day(x).flatMap { d in day(y).map { abs(d.days(to: $0)) } }
         if a.moves {
+            if onward(a, b) { return 0 }
             if match(a.number, b.number) { return apart == nil ? 2 : apart == 0 ? 4 : apart == 1 ? 3 : booked && (route(a, b) || !a.to.known || !b.to.known) ? 1 : 0 }
             if !a.number.isEmpty, !b.number.isEmpty { return booked && route(a, b) && apart.map { $0 <= 1 } == true ? 1 : 0 }
             if apart == 0, route(a, b) { return 2 }
@@ -261,7 +269,7 @@ nonisolated struct Leg: Hashable, Sendable {
             guard source(d) == source(s), d.letter == s.letter else { return false }
             if rank(d, s) > 0 { return true }
             guard let a = of(d), let b = of(s) else { return false }
-            return a.moves && a.type == b.type && match(a.number, b.number)
+            return a.moves && a.type == b.type && match(a.number, b.number) && !onward(a, b)
         }
         return all.filter { d in d.kind != .plan || d.doubt == nil || !sure.contains { same(d, $0) } }
     }

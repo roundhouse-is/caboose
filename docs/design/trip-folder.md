@@ -322,6 +322,10 @@ A booking that does not agree with its paper says what differs. `BookingCompare`
 | A seat | A later mail with a seat for nobody in particular shows both seats and no choice, since nobody can say whose it is |
 | Shared cases | `booking-compare.json`, and `day` in `boarding-passes.json` for a ticket |
 
+## Trains of one line
+
+Trains of a line have one number, "RE 5", on the way out, on the way back and after a change. Two trains of which one begins where the other ends are never one booking (`Leg.rank`, `Leg.once`), so the way out does not vanish behind the way back. Shared cases are in `trip-ways.json`.
+
 ## Boarding passes and travel tickets
 
 A traveller who adds a boarding pass or ticket to a trip folder needs the code fast on travel day, without opening a file list or zooming a PDF.

@@ -1,0 +1,495 @@
+{
+  "about": "Papers with a way out and a way back: every train stays in the folder. Read by TripWaysTest on Android and TripWaysTests on the iPhone. Everything is invented. mails: what came, with what a model answers for each; orders: the same must hold when the mails came the other way round. expect: the trains as start, from and to, with ? for one in doubt, and the first line of Next at now.",
+  "zone": "Europe/Berlin",
+  "cases": [
+    {
+      "id": "without-numbers",
+      "about": "One paper with the way out and the way back, and no train numbers.",
+      "now": "2027-02-09T06:00",
+      "orders": true,
+      "mails": [
+        {
+          "id": 1,
+          "at": "2027-01-10T09:00:00Z",
+          "paper": true,
+          "text": "Fahrkarte\nHinfahrt 09.02.2027 Ammerfeld ab 08:05 Nordhafen an 11:10\nRückfahrt 14.02.2027 Nordhafen ab 16:20 Ammerfeld an 19:25\nAuftragsnummer 700100",
+          "entries": [
+            {
+              "mail": "1",
+              "kind": "plan",
+              "type": "train",
+              "state": "booked",
+              "start": "2027-02-09T08:05",
+              "from": "Ammerfeld",
+              "to": "Nordhafen",
+              "quote": "Hinfahrt 09.02.2027 Ammerfeld ab 08:05 Nordhafen an 11:10",
+              "until": "2027-02-09T11:10",
+              "booking": "700100"
+            },
+            {
+              "mail": "1",
+              "kind": "plan",
+              "type": "train",
+              "state": "booked",
+              "start": "2027-02-14T16:20",
+              "from": "Nordhafen",
+              "to": "Ammerfeld",
+              "quote": "Rückfahrt 14.02.2027 Nordhafen ab 16:20 Ammerfeld an 19:25",
+              "until": "2027-02-14T19:25",
+              "booking": "700100"
+            }
+          ]
+        }
+      ],
+      "expect": {
+        "trains": [
+          "2027-02-09T08:05 Ammerfeld Nordhafen",
+          "2027-02-14T16:20 Nordhafen Ammerfeld"
+        ],
+        "next": "Train to Nordhafen leaves 08:05"
+      }
+    },
+    {
+      "id": "one-line-both-ways",
+      "about": "Regional trains of one line have the same number on the way out and on the way back.",
+      "now": "2027-02-09T06:00",
+      "orders": true,
+      "mails": [
+        {
+          "id": 1,
+          "at": "2027-01-10T09:00:00Z",
+          "paper": true,
+          "text": "Fahrkarte\nHinfahrt 09.02.2027 Ammerfeld ab 08:05 Nordhafen an 11:10 RE 5\nRückfahrt 14.02.2027 Nordhafen ab 16:20 Ammerfeld an 19:25 RE 5\nAuftragsnummer 700100",
+          "entries": [
+            {
+              "mail": "1",
+              "kind": "plan",
+              "type": "train",
+              "state": "booked",
+              "start": "2027-02-09T08:05",
+              "from": "Ammerfeld",
+              "to": "Nordhafen",
+              "quote": "Hinfahrt 09.02.2027 Ammerfeld ab 08:05 Nordhafen an 11:10 RE 5",
+              "until": "2027-02-09T11:10",
+              "number": "RE 5",
+              "booking": "700100"
+            },
+            {
+              "mail": "1",
+              "kind": "plan",
+              "type": "train",
+              "state": "booked",
+              "start": "2027-02-14T16:20",
+              "from": "Nordhafen",
+              "to": "Ammerfeld",
+              "quote": "Rückfahrt 14.02.2027 Nordhafen ab 16:20 Ammerfeld an 19:25 RE 5",
+              "until": "2027-02-14T19:25",
+              "number": "RE 5",
+              "booking": "700100"
+            }
+          ]
+        }
+      ],
+      "expect": {
+        "trains": [
+          "2027-02-09T08:05 Ammerfeld Nordhafen",
+          "2027-02-14T16:20 Nordhafen Ammerfeld"
+        ],
+        "next": "Train RE 5 to Nordhafen leaves 08:05"
+      }
+    },
+    {
+      "id": "back-on-the-same-day",
+      "about": "Out and back on one day with one line.",
+      "now": "2027-02-09T06:00",
+      "orders": true,
+      "mails": [
+        {
+          "id": 1,
+          "at": "2027-01-10T09:00:00Z",
+          "paper": true,
+          "text": "Fahrkarte\nHinfahrt 09.02.2027 Ammerfeld ab 08:05 Nordhafen an 11:10 RE 5\nRückfahrt 09.02.2027 Nordhafen ab 16:20 Ammerfeld an 19:25 RE 5\nAuftragsnummer 700100",
+          "entries": [
+            {
+              "mail": "1",
+              "kind": "plan",
+              "type": "train",
+              "state": "booked",
+              "start": "2027-02-09T08:05",
+              "from": "Ammerfeld",
+              "to": "Nordhafen",
+              "quote": "Hinfahrt 09.02.2027 Ammerfeld ab 08:05 Nordhafen an 11:10 RE 5",
+              "until": "2027-02-09T11:10",
+              "number": "RE 5"
+            },
+            {
+              "mail": "1",
+              "kind": "plan",
+              "type": "train",
+              "state": "booked",
+              "start": "2027-02-09T16:20",
+              "from": "Nordhafen",
+              "to": "Ammerfeld",
+              "quote": "Rückfahrt 09.02.2027 Nordhafen ab 16:20 Ammerfeld an 19:25 RE 5",
+              "until": "2027-02-09T19:25",
+              "number": "RE 5"
+            }
+          ]
+        }
+      ],
+      "expect": {
+        "trains": [
+          "2027-02-09T08:05 Ammerfeld Nordhafen",
+          "2027-02-09T16:20 Nordhafen Ammerfeld"
+        ],
+        "next": "Train RE 5 to Nordhafen leaves 08:05"
+      }
+    },
+    {
+      "id": "a-doubt-about-the-way-out",
+      "about": "The reading of the way out has a station that the paper does not have, so it is in doubt. The way back of the same line is sure, and it is no better reading of the way out.",
+      "now": "2027-02-09T06:00",
+      "orders": true,
+      "mails": [
+        {
+          "id": 1,
+          "at": "2027-01-10T09:00:00Z",
+          "paper": true,
+          "text": "Fahrkarte\nHinfahrt 09.02.2027 Ammerfeld ab 08:05 Nordhafen an 11:10 RE 5\nRückfahrt 14.02.2027 Nordhafen ab 16:20 Ammerfeld an 19:25 RE 5\nAuftragsnummer 700100",
+          "entries": [
+            {
+              "mail": "1",
+              "kind": "plan",
+              "type": "train",
+              "state": "booked",
+              "start": "2027-02-09T08:05",
+              "from": "Ammerfeld",
+              "to": "Nordhafen Süd",
+              "quote": "Hinfahrt 09.02.2027 Ammerfeld ab 08:05 Nordhafen an 11:10 RE 5",
+              "until": "2027-02-09T11:10",
+              "number": "RE 5"
+            },
+            {
+              "mail": "1",
+              "kind": "plan",
+              "type": "train",
+              "state": "booked",
+              "start": "2027-02-14T16:20",
+              "from": "Nordhafen",
+              "to": "Ammerfeld",
+              "quote": "Rückfahrt 14.02.2027 Nordhafen ab 16:20 Ammerfeld an 19:25 RE 5",
+              "until": "2027-02-14T19:25",
+              "number": "RE 5"
+            }
+          ]
+        }
+      ],
+      "expect": {
+        "trains": [
+          "2027-02-09T08:05 Ammerfeld Nordhafen Süd ?",
+          "2027-02-14T16:20 Nordhafen Ammerfeld"
+        ],
+        "next": "Train RE 5 to Nordhafen Süd leaves 08:05"
+      }
+    },
+    {
+      "id": "two-papers-one-day-apart",
+      "about": "Each way on a paper of its own, of one line, one day after the other. Only one paper has a booking number.",
+      "now": "2027-02-09T06:00",
+      "orders": true,
+      "mails": [
+        {
+          "id": 1,
+          "at": "2027-01-10T09:00:00Z",
+          "paper": true,
+          "text": "Fahrkarte\nHinfahrt 09.02.2027 Ammerfeld ab 08:05 Nordhafen an 11:10 RE 5\nKlasse 2",
+          "entries": [
+            {
+              "mail": "1",
+              "kind": "plan",
+              "type": "train",
+              "state": "booked",
+              "start": "2027-02-09T08:05",
+              "from": "Ammerfeld",
+              "to": "Nordhafen",
+              "quote": "Hinfahrt 09.02.2027 Ammerfeld ab 08:05 Nordhafen an 11:10 RE 5",
+              "until": "2027-02-09T11:10",
+              "number": "RE 5"
+            }
+          ]
+        },
+        {
+          "id": 2,
+          "at": "2027-01-11T09:00:00Z",
+          "paper": true,
+          "text": "Fahrkarte\nRückfahrt 10.02.2027 Nordhafen ab 16:20 Ammerfeld an 19:25 RE 5\nKlasse 2",
+          "entries": [
+            {
+              "mail": "1",
+              "kind": "plan",
+              "type": "train",
+              "state": "booked",
+              "start": "2027-02-10T16:20",
+              "from": "Nordhafen",
+              "to": "Ammerfeld",
+              "quote": "Rückfahrt 10.02.2027 Nordhafen ab 16:20 Ammerfeld an 19:25 RE 5",
+              "until": "2027-02-10T19:25",
+              "number": "RE 5"
+            }
+          ]
+        }
+      ],
+      "expect": {
+        "trains": [
+          "2027-02-09T08:05 Ammerfeld Nordhafen",
+          "2027-02-10T16:20 Nordhafen Ammerfeld"
+        ],
+        "next": "Train RE 5 to Nordhafen leaves 08:05"
+      }
+    },
+    {
+      "id": "two-papers-on-one-day",
+      "about": "Each way on a paper of its own, both on one day.",
+      "now": "2027-02-09T06:00",
+      "orders": true,
+      "mails": [
+        {
+          "id": 1,
+          "at": "2027-01-10T09:00:00Z",
+          "paper": true,
+          "text": "Fahrkarte\nHinfahrt 09.02.2027 Ammerfeld ab 08:05 Nordhafen an 11:10 RE 5\nKlasse 2",
+          "entries": [
+            {
+              "mail": "1",
+              "kind": "plan",
+              "type": "train",
+              "state": "booked",
+              "start": "2027-02-09T08:05",
+              "from": "Ammerfeld",
+              "to": "Nordhafen",
+              "quote": "Hinfahrt 09.02.2027 Ammerfeld ab 08:05 Nordhafen an 11:10 RE 5",
+              "until": "2027-02-09T11:10",
+              "number": "RE 5"
+            }
+          ]
+        },
+        {
+          "id": 2,
+          "at": "2027-01-11T09:00:00Z",
+          "paper": true,
+          "text": "Fahrkarte\nRückfahrt 09.02.2027 Nordhafen ab 16:20 Ammerfeld an 19:25 RE 5\nKlasse 2",
+          "entries": [
+            {
+              "mail": "1",
+              "kind": "plan",
+              "type": "train",
+              "state": "booked",
+              "start": "2027-02-09T16:20",
+              "from": "Nordhafen",
+              "to": "Ammerfeld",
+              "quote": "Rückfahrt 09.02.2027 Nordhafen ab 16:20 Ammerfeld an 19:25 RE 5",
+              "until": "2027-02-09T19:25",
+              "number": "RE 5"
+            }
+          ]
+        }
+      ],
+      "expect": {
+        "trains": [
+          "2027-02-09T08:05 Ammerfeld Nordhafen",
+          "2027-02-09T16:20 Nordhafen Ammerfeld"
+        ],
+        "next": "Train RE 5 to Nordhafen leaves 08:05"
+      }
+    },
+    {
+      "id": "two-papers-of-one-order",
+      "about": "The same order number on both papers, trains without numbers.",
+      "now": "2027-02-09T06:00",
+      "orders": true,
+      "mails": [
+        {
+          "id": 1,
+          "at": "2027-01-10T09:00:00Z",
+          "paper": true,
+          "text": "Fahrkarte\nHinfahrt 09.02.2027 Ammerfeld ab 08:05 Nordhafen an 11:10\nKlasse 2\nAuftragsnummer 700100",
+          "entries": [
+            {
+              "mail": "1",
+              "kind": "plan",
+              "type": "train",
+              "state": "booked",
+              "start": "2027-02-09T08:05",
+              "from": "Ammerfeld",
+              "to": "Nordhafen",
+              "quote": "Hinfahrt 09.02.2027 Ammerfeld ab 08:05 Nordhafen an 11:10",
+              "until": "2027-02-09T11:10",
+              "booking": "700100"
+            }
+          ]
+        },
+        {
+          "id": 2,
+          "at": "2027-01-11T09:00:00Z",
+          "paper": true,
+          "text": "Fahrkarte\nRückfahrt 14.02.2027 Nordhafen ab 16:20 Ammerfeld an 19:25\nKlasse 2\nAuftragsnummer 700100",
+          "entries": [
+            {
+              "mail": "1",
+              "kind": "plan",
+              "type": "train",
+              "state": "booked",
+              "start": "2027-02-14T16:20",
+              "from": "Nordhafen",
+              "to": "Ammerfeld",
+              "quote": "Rückfahrt 14.02.2027 Nordhafen ab 16:20 Ammerfeld an 19:25",
+              "until": "2027-02-14T19:25",
+              "booking": "700100"
+            }
+          ]
+        }
+      ],
+      "expect": {
+        "trains": [
+          "2027-02-09T08:05 Ammerfeld Nordhafen",
+          "2027-02-14T16:20 Nordhafen Ammerfeld"
+        ],
+        "next": "Train to Nordhafen leaves 08:05"
+      }
+    },
+    {
+      "id": "a-change-within-one-line",
+      "about": "Two trains one after the other have the same line. A later mail names them again, one with a new time.",
+      "now": "2027-02-09T06:00",
+      "orders": false,
+      "mails": [
+        {
+          "id": 1,
+          "at": "2027-01-10T09:00:00Z",
+          "paper": false,
+          "text": "Your trains\nTuesday 9 February 2027 Ammerfeld 08:05 to Lindau 09:00, line S 3\nTuesday 9 February 2027 Lindau 09:12 to Nordhafen 11:10, line S 3",
+          "entries": [
+            {
+              "mail": "1",
+              "kind": "plan",
+              "type": "train",
+              "state": "booked",
+              "start": "2027-02-09T08:05",
+              "from": "Ammerfeld",
+              "to": "Lindau",
+              "quote": "Tuesday 9 February 2027 Ammerfeld 08:05 to Lindau 09:00, line S 3",
+              "until": "2027-02-09T09:00",
+              "number": "S 3"
+            },
+            {
+              "mail": "1",
+              "kind": "plan",
+              "type": "train",
+              "state": "booked",
+              "start": "2027-02-09T09:12",
+              "from": "Lindau",
+              "to": "Nordhafen",
+              "quote": "Tuesday 9 February 2027 Lindau 09:12 to Nordhafen 11:10, line S 3",
+              "until": "2027-02-09T11:10",
+              "number": "S 3"
+            }
+          ]
+        },
+        {
+          "id": 2,
+          "at": "2027-01-12T09:00:00Z",
+          "paper": false,
+          "text": "New time\nTuesday 9 February 2027 Lindau 09:20 to Nordhafen 11:18, line S 3",
+          "entries": [
+            {
+              "mail": "1",
+              "kind": "plan",
+              "type": "train",
+              "state": "changed",
+              "start": "2027-02-09T09:20",
+              "from": "Lindau",
+              "to": "Nordhafen",
+              "quote": "Tuesday 9 February 2027 Lindau 09:20 to Nordhafen 11:18, line S 3",
+              "until": "2027-02-09T11:18",
+              "number": "S 3"
+            }
+          ]
+        }
+      ],
+      "expect": {
+        "trains": [
+          "2027-02-09T08:05 Ammerfeld Lindau",
+          "2027-02-09T09:20 Lindau Nordhafen"
+        ],
+        "next": "Train S 3 to Lindau leaves 08:05"
+      }
+    },
+    {
+      "id": "a-mail-about-the-way-back",
+      "about": "A later mail names only the way back, of the same line and on the same day. The way out stays.",
+      "now": "2027-02-09T06:00",
+      "orders": false,
+      "mails": [
+        {
+          "id": 1,
+          "at": "2027-01-10T09:00:00Z",
+          "paper": true,
+          "text": "Fahrkarte\nHinfahrt 09.02.2027 Ammerfeld ab 08:05 Nordhafen an 11:10 RE 5\nRückfahrt 09.02.2027 Nordhafen ab 16:20 Ammerfeld an 19:25 RE 5\nAuftragsnummer 700100",
+          "entries": [
+            {
+              "mail": "1",
+              "kind": "plan",
+              "type": "train",
+              "state": "booked",
+              "start": "2027-02-09T08:05",
+              "from": "Ammerfeld",
+              "to": "Nordhafen",
+              "quote": "Hinfahrt 09.02.2027 Ammerfeld ab 08:05 Nordhafen an 11:10 RE 5",
+              "until": "2027-02-09T11:10",
+              "number": "RE 5"
+            },
+            {
+              "mail": "1",
+              "kind": "plan",
+              "type": "train",
+              "state": "booked",
+              "start": "2027-02-09T16:20",
+              "from": "Nordhafen",
+              "to": "Ammerfeld",
+              "quote": "Rückfahrt 09.02.2027 Nordhafen ab 16:20 Ammerfeld an 19:25 RE 5",
+              "until": "2027-02-09T19:25",
+              "number": "RE 5"
+            }
+          ]
+        },
+        {
+          "id": 2,
+          "at": "2027-01-12T09:00:00Z",
+          "paper": false,
+          "text": "Neue Zeit\nRückfahrt 09.02.2027 Nordhafen ab 16:40 Ammerfeld an 19:45 RE 5",
+          "entries": [
+            {
+              "mail": "1",
+              "kind": "plan",
+              "type": "train",
+              "state": "changed",
+              "start": "2027-02-09T16:40",
+              "from": "Nordhafen",
+              "to": "Ammerfeld",
+              "quote": "Rückfahrt 09.02.2027 Nordhafen ab 16:40 Ammerfeld an 19:45 RE 5",
+              "until": "2027-02-09T19:45",
+              "number": "RE 5"
+            }
+          ]
+        }
+      ],
+      "expect": {
+        "trains": [
+          "2027-02-09T08:05 Ammerfeld Nordhafen",
+          "2027-02-09T16:40 Nordhafen Ammerfeld"
+        ],
+        "next": "Train RE 5 to Nordhafen leaves 08:05"
+      }
+    }
+  ]
+}
