@@ -175,9 +175,6 @@ internal fun PeoplePart(
                 val placeShown = HealthPeople.placeLine(e.words, info.place)
                 if (placeShown.isNotBlank()) Text(placeShown, style = T.small, color = C.text2)
                 if (info.phone.isNotBlank()) Text(info.phone, style = T.small, color = C.text2)
-                if (!ref && role == HealthWords.ROLE_PREFERRED) {
-                    HealthPeople.awayLine(e, state.health)?.let { Text(it, style = T.body, color = C.amberText) }
-                }
                 if (ref) {
                     if (canSearch) OutlineButton(HealthWords.findKind(e.value), Modifier.heightIn(min = 48.dp)) { onFind(e.value) }
                 } else {

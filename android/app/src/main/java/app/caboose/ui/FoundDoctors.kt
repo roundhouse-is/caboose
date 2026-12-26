@@ -34,6 +34,7 @@ import app.caboose.folders.*
 import app.caboose.notforme.NotForMe
 import app.caboose.place.Spot
 import kotlinx.coroutines.launch
+import java.time.LocalDate
 
 /** One found doctor of a list: [key] is its entry id in a folder, or its place in a chat card. */
 internal class FoundDoctor(val key: Long, val info: DoctorFind.CandidateInfo)
@@ -202,7 +203,7 @@ internal fun YourDoctorsPart(state: FolderState, onPractice: () -> Unit, onDocto
     val own = state.people.filter { HealthPeople.isOwnDoctor(it) }.sortedWith(compareBy({ HealthPeople.parse(it).role != "gp" }, { it.id }))
     Part(HealthWords.YOUR_DOCTORS) {
         var n = 0
-        @Composable fun row(label: String, name: String, under: String, address: String, phone: String, site: String, onClick: () -> Unit) {
+        @Composable fun row(label: String, name: String, under: String, address: String, phone: String, site: String, away: String? = null, onClick: () -> Unit) {
             if (n++ > 0) Rule()
             Column(
                 Modifier.fillMaxWidth().focusRing().clickable(role = Role.Button, onClickLabel = "Change", onClick = onClick).padding(14.dp),
@@ -211,6 +212,7 @@ internal fun YourDoctorsPart(state: FolderState, onPractice: () -> Unit, onDocto
                 Stencil(label, color = C.text2)
                 Text(name, style = T.bold, color = C.text)
                 if (under.isNotBlank()) Text(under, style = T.body, color = C.text2)
+                if (away != null) Text(away, style = T.body, color = C.amberText)
                 if (address.isNotBlank() || phone.isNotBlank()) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 2.dp)) {
                     if (address.isNotBlank()) CopyBox(address)
                     if (phone.isNotBlank()) CopyBox(phone)
@@ -225,11 +227,12 @@ internal fun YourDoctorsPart(state: FolderState, onPractice: () -> Unit, onDocto
         }
         if (practice != null) {
             val p = HealthOrders.parsePractice(practice)
-            row(HealthWords.YOUR_PRACTICE, practice.value, practice.words, p.address, p.phone, p.site.ifBlank { p.page }, onPractice)
+            row(HealthWords.YOUR_PRACTICE, practice.value, practice.words, p.address, p.phone, p.site.ifBlank { p.page }, onClick = onPractice)
         }
+        val notices = HealthPage.currentNotices(state.health, LocalDate.now())
         own.forEach { e ->
             val i = HealthPeople.parse(e)
-            row(HealthPeople.roleLabel(i.role), e.value.ifBlank { e.words }, if (e.value.isBlank()) "" else e.words, i.address, i.phone, i.site) { onDoctor(e) }
+            row(HealthPeople.roleLabel(i.role), e.value.ifBlank { e.words }, if (e.value.isBlank()) "" else e.words, i.address, i.phone, i.site, HealthPeople.awayLine(e, notices)) { onDoctor(e) }
         }
         if (n > 0) Rule()
         Box(Modifier.padding(14.dp)) { OutlineButton(HealthWords.ADD_DOCTOR, Modifier.heightIn(min = 48.dp), onClick = onAdd) }

@@ -251,23 +251,24 @@ struct YourDoctorsPart: View {
     let onAdd: () -> Void
     @Environment(\.openURL) private var openURL
 
-    private struct Row: Identifiable { let id: String, label: String, name: String, under: String, address: String, phone: String, site: String, tap: () -> Void }
+    private struct Row: Identifiable { let id: String, label: String, name: String, under: String, address: String, phone: String, site: String, away: String?, tap: () -> Void }
 
     private var rows: [Row] {
         var out: [Row] = []
         let all = FolderPapers.counted(folder.mails, folder.entries)
         if let p = all.first(where: { $0.kind == .person && $0.label == "practice" && !$0.gone && !$0.value.isBlank }) {
             let i = HealthOrders.parsePractice(p)
-            out.append(Row(id: "practice", label: HealthWords.yourPractice, name: p.value, under: p.words, address: i.address, phone: i.phone, site: i.site.isEmpty ? i.page : i.site, tap: onPractice))
+            out.append(Row(id: "practice", label: HealthWords.yourPractice, name: p.value, under: p.words, address: i.address, phone: i.phone, site: i.site.isEmpty ? i.page : i.site, away: nil, tap: onPractice))
         }
         let own = all.filter(HealthPeople.isOwnDoctor).sorted { a, b in
             let ga = HealthPeople.parse(a).role == "gp", gb = HealthPeople.parse(b).role == "gp"
             return ga != gb ? ga : a.id < b.id
         }
+        let notices = HealthPage.currentNotices(all, today: Day(.now, .current))
         for e in own {
             let i = HealthPeople.parse(e)
             out.append(Row(id: "doctor:\(e.id)", label: HealthPeople.roleLabel(i.role), name: e.value.isBlank ? e.words : e.value, under: e.value.isBlank ? "" : e.words,
-                           address: i.address, phone: i.phone, site: i.site, tap: { onDoctor(e) }))
+                           address: i.address, phone: i.phone, site: i.site, away: HealthPeople.awayLine(e, notices: notices), tap: { onDoctor(e) }))
         }
         return out
     }
@@ -288,6 +289,7 @@ struct YourDoctorsPart: View {
                             Stencil(r.label, Ink.soft).fixedSize(horizontal: false, vertical: true)
                             Text(Hyphens.soft(r.name)).voice(.strong).fixedSize(horizontal: false, vertical: true).accessibilityLabel(r.name)
                             if !r.under.isBlank { Text(r.under).voice(.body, Ink.soft).fixedSize(horizontal: false, vertical: true) }
+                            if let away = r.away { Text(away).voice(.body, Ink.amberText).fixedSize(horizontal: false, vertical: true) }
                         }
                         .frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect)
                     }

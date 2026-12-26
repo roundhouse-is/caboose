@@ -134,7 +134,6 @@ struct HealthPeoplePart: View {
         let ref = HealthPeople.isReferral(e)
         let role = HealthPeople.roleLabel(info.role)
         let source = e.added || e.said ? HealthWords.addedByYou : HealthWords.fromLetter(dayText(state.mail(e)?.at ?? e.at))
-        let away = !ref && role == HealthWords.rolePreferred ? HealthPeople.awayLine(e, notices: state.given.filter { $0.kind == .notice }) : nil
         return VStack(alignment: .leading, spacing: 5) {
             Text(e.value.isEmpty ? e.words : e.value).voice(.strong).fixedSize(horizontal: false, vertical: true)
             let what = ref ? e.words : e.words
@@ -145,7 +144,6 @@ struct HealthPeoplePart: View {
             let place = HealthPeople.placeLine(words: e.words, place: info.place)
             if !place.isEmpty { Text(place).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true) }
             if !info.phone.isEmpty { Text(info.phone).voice(.small, Ink.soft) }
-            if let away { Text(away).voice(.body, Ink.amberText).fixedSize(horizontal: false, vertical: true) }
             if open {
                 let compact = !type.isAccessibilitySize
                 if ref {
