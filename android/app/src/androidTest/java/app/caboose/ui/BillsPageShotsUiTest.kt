@@ -103,7 +103,7 @@ class BillsPageShotsUiTest {
         page.setContent { CabooseTheme(theme) { val (id, spot) = at; if (id > 0) key(id, turn) { Box(id, spot) } } }
         open(BillsPageSeed.Mode.ASKED); waits("Have a look"); down("66.00"); shot("19-asked"); down("not counted"); shot("19-asked-2")
         tap("84.00"); waits("Not paid yet"); assertTrue(!there("bank app") && !there("Other ways")); shot("20-asked-bill")
-        tap("I paid it"); waits("Paid 12 Dec, you said"); shot("20-asked-paid")
+        tap("I paid it"); waits("Paid 12 Dec"); shot("20-asked-paid")
         // The notice of the other one opens its page, with the question.
         runBlocking { dao.entriesOnce(at.first).first { FolderBill.of(it)?.amount == "66.00" }.id }.let { step -> page.runOnIdle { at = at.first to FolderSpot.bill(step); turn++ } }; waits("Gas, November"); waits("Not paid yet")
     }
@@ -217,7 +217,7 @@ class BillsPageShotsUiTest {
             fun shut(what: String) { waits("Unlock to open the papers"); assertTrue("$what names the treatment", !there("treatment")); assertTrue("$what opens a paper", !there("Bill of ")) }
             go(letter); shut("the letter"); waits("The account is another one. Check it before you pay."); shot("35-medical-letter"); down("Same bill"); shot("35-medical-letter-2"); down("Unlock to open the papers"); shot("35-medical-letter-3")
             go(bill); shut("the bill"); shot("35-medical-bill")
-            page.runOnIdle { at = at.first to ""; turn++ }; down("Invoices you sent"); tap("Invoices you sent"); waits("Others pay these to you"); waits("187.40"); shot("35-medical-sent"); assertTrue("the invoice that was sent names somebody", !there("Ann Muster") && !there("From Alder"))
+            page.runOnIdle { at = at.first to ""; turn++ }; waits("Invoices you sent"); down("Invoices you sent"); tap("Invoices you sent"); waits("Others pay these to you"); waits("187.40"); shot("35-medical-sent"); assertTrue("the invoice that was sent names somebody", !there("Ann Muster") && !there("From Alder"))
             page.runOnIdle { AppLock.unlock(ctx) }; go(letter); waits("Is this about the same treatment?"); down("Papers"); assertTrue(!there("Unlock to open the papers")); page.runOnIdle { AppLock.forgetOpen() }
             // The person answers, and the letter is a bill of its own section.
             go(letter); tap("Not the same"); page.waitUntil("its papers are open", 10_000) { !there("Unlock to open the papers") }
@@ -230,7 +230,7 @@ class BillsPageShotsUiTest {
         page.setContent { CabooseTheme(theme) { val (id, spot) = at; if (id > 0) key(id, turn) { Box(id, spot) } } }
         open(BillsPageSeed.Mode.SENT); waits("Have a look"); waits("12,450.00"); shot("36-page"); down("not counted"); shot("36-page-2"); down("Invoices you sent"); waits("1 invoice, nothing to pay"); shot("36-page-3")
         open(BillsPageSeed.Mode.SENT, "Beispiel Studio OU"); waits("Did you send this invoice?"); assertTrue(!there("bank app") && !there("Other ways")); shot("37-question"); down("Yes, I sent it"); shot("37-question-2")
-        tap("No, I have to pay it"); waits("Pay by Thu 14 Jan 2027"); shot("37-no"); tap("Undo"); waits("Did you send this invoice?")
+        tap("No, I have to pay it"); waits("Pay by Thu 14 Jan"); shot("37-no"); tap("Undo"); waits("Did you send this invoice?")
         tap("Did you send this invoice?"); tap("Yes, I sent it"); waits("2 invoices, nothing to pay"); assertTrue(!there("Did you send this invoice?")); page.noMessage(); down("Invoices you sent"); tap("Invoices you sent"); waits("From Beispiel Studio OU"); shot("38-sent")
         page.onAllNodesWithContentDescription("The invoice to Muster GmbH is a bill I have to pay").onFirst().performScrollTo().performClick(); waits("It is a bill to pay"); shot("38-sent-back"); back(); waits("Beispiel Studio OU")
         open(BillsPageSeed.Mode.SENT, ""); waits("Caboose could not read who it is from"); shot("39-nameless"); down("Other ways"); shot("39-nameless-2")

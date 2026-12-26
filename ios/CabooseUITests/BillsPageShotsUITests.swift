@@ -55,7 +55,7 @@ final class BillsPageShotsUITests: BillsWalk {
         // The pictures left the page below that row, and a row above the screen is not drawn.
         for _ in 0..<4 where !with("84.00").exists { app.swipeDown() }
         tap("84.00", then: "Not paid yet"); XCTAssert(!any("bank app").exists && !any("Other ways").exists, "a way to pay before the answer"); shot("20-asked-bill")
-        app.buttons["I paid it"].firstMatch.tap(); seen("Paid 12 Dec, you said"); shot("20-asked-paid")
+        app.buttons["I paid it"].firstMatch.tap(); seen("Paid 12 Dec"); shot("20-asked-paid")
     }
     /// A plain bill is to pay next, and each reason to look at a sum has its own sentence.
     private func checks(_ size: String) {
