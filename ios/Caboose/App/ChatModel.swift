@@ -19,6 +19,8 @@ import SwiftData
     @ObservationIgnored var began: Date?
     /// The folder whose page this chat is a question from, see docs/design/folder-work.md. Its context is only the folder card and itself.
     var exchange: UUID?
+    /// Of Your people: whose page the question was begun on. 0 for none.
+    var person = 0
     /// What goes with the next message, see `attach`.
     var photos: [Data] = []
     private(set) var files = FileDrafts()

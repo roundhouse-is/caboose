@@ -26,7 +26,7 @@ extension ChatModel {
             let whole = looks ? desk.folder(id).map { FolderWhole($0) } ?? w : w
             // A question from the folder page carries what the person said and what still runs, as earlier questions are never sent.
             let extras = exchange == id && why == .chat ? FolderTail.notes(whole) + [workLine(of: id)].filter { !$0.isEmpty } : []
-            let c = FolderTail.card(whole, why, news: news, window: window, tool: calls, extras: extras)
+            let c = FolderTail.card(whole, why, news: news, window: window, tool: calls, extras: extras, person: why == .chat ? person : 0, asked: text)
             if why != .shown { desk.saw(c.body) }
             cards.append(c)
         }

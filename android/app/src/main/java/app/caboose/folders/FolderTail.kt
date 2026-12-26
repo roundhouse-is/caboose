@@ -46,16 +46,16 @@ class FolderTail internal constructor(private val cards: List<Card>, internal va
         const val TERMS_RULE = "Use the merged terms from all its papers, naming the source and date for each rule. Never show an email address. Only say not included or 0 when a term entry carries a verbatim quote printing it; if no entry exists, say it was not found, list the checked sources, and offer to read the paper again. Name any failed read with the paper, what cannot be confirmed from it, and offer to try again. Separate general knowledge from facts in the papers."
 
         /** [tool]: the chat can ask the folder for more. [work] is the line of what runs in it now, see [Exchanges.workLine]. */
-        internal fun card(w: FolderWhole, why: Why, news: String, ctx: Int, tool: Boolean, work: String = ""): Card {
+        internal fun card(w: FolderWhole, why: Why, news: String, ctx: Int, tool: Boolean, work: String = "", person: Long = 0, asked: String = ""): Card {
             // What earlier questions decided reaches a new one as the person's notes, and both go in the card's own room.
             val extra = Exchanges.extras(listOfNotNull(work.ifBlank { null }) + notes(w), room(ctx))
             val tail = extra.joinToString("") { "\n" + it }
             return Card(w, why,
                 FolderAsk.about(w, news, FolderWords.checked(w.folder.checkedAt)) + " If the answer is in here, give it from this alone and name where it comes from. " +
-                    TERMS_RULE + " " +
+                    (if (w.folder.isPeople) "" else TERMS_RULE + " ") +
                     (if (!tool) "If it is not, say so." else if (why == Why.Chat) "For anything else about it call ${FolderTool.NAME} with no name." else "For anything else about it call ${FolderTool.NAME} with the name ${MailText.header(w.folder.shown)}."),
                 // Blanked as it would be when it is kept, so that the message has the same bytes in every later turn.
-                KeepRules.result(FolderTool.NAME, FolderAsk.card(w, room(ctx) - tail.length) + tail))
+                KeepRules.result(FolderTool.NAME, FolderAsk.card(w, room(ctx) - tail.length, person, asked) + tail))
         }
 
         /** What the person said into the folder and still holds, newest first, one line each. */
@@ -92,7 +92,7 @@ class FolderTail internal constructor(private val cards: List<Card>, internal va
                 if (looks && work.due(id)) emit(AgentEvent.Working("Looking for new mails"))
                 val news = if (looks) FolderDesk.fresh(ctx, id, if (voice) FolderDesk.WAIT_LIVE_MS else FolderDesk.WAIT_MS) else ""
                 if (y == Why.Named && msgs.none { it.kind == FolderTool.KIND && FolderTool.of(it.content, w.folder) }) emit(AgentEvent.Offer(FolderTool.card(w.folder), late = true))
-                card(if (looks) work.whole(id) ?: w else w, y, news, window, tool, if (y == Why.Chat) working(chats, id, chat) else "").also { if (y != Why.Shown) MailTaint.note(it.body) }
+                card(if (looks) work.whole(id) ?: w else w, y, news, window, tool, if (y == Why.Chat) working(chats, id, chat) else "", if (y == Why.Chat) FolderTool.person(own) else 0, text).also { if (y != Why.Shown) MailTaint.note(it.body) }
             }, active, exchange = asked > 0)
         }
     }

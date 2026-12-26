@@ -32,6 +32,8 @@ import app.caboose.folders.FolderTold
 import app.caboose.folders.FolderWatch
 import app.caboose.folders.HealthOrders
 import app.caboose.folders.Nudge
+import app.caboose.folders.People
+import app.caboose.folders.PeopleWork
 import app.caboose.letters.LetterKeep
 import app.caboose.letters.LetterNote
 import app.caboose.letters.LetterSteps
@@ -258,6 +260,16 @@ object ActionsStore {
         for ((fid, f) in keptFolders) {
             val state = FolderState(mailsByFolder[fid].orEmpty(), entriesByFolder[fid].orEmpty(), zone)
             val told = FolderTold.of(f)
+            if (f.isPeople) {
+                val book = People.Book(state.given, today, zone)
+                for (p in book.people) for (e in p.open(p.next + p.owe)) {
+                    // Without a day it waits on the page of the person.
+                    val by = FolderCheck.date(e.due) ?: continue
+                    out += ActionInput(id = "folder:$fid:step:${e.id}", kind = ActionKind.FOLDER_STEP, title = e.words, fromKind = "Folder", fromName = p.name, at = e.at, dueDay = by, folderId = "$fid",
+                        primaryButton = "Done", snoozedUntil = told.moved["turn:${e.id}:$by"]?.let { runCatching { LocalDate.parse(it) }.getOrNull() }, target = ActionTarget.FolderStep(fid, e.id, people = true))
+                }
+                continue
+            }
             val remind = FolderRemind(state, told, f.seenAt, now)
 
             for (entry in state.openSteps) {
@@ -866,6 +878,11 @@ object ActionsStore {
         val undo: (suspend () -> Unit)? = when (val t = row.input.target) {
             is ActionTarget.FolderStep -> {
                 val work = FolderDesk.work(ctx)
+                if (t.people) {
+                    val was = PeopleWork(work).tick(t.folderId, t.entryId, true) ?: return@withContext null
+                    bump()
+                    return@withContext suspend { PeopleWork(FolderDesk.work(ctx)).undo(t.folderId, was); bump() }
+                }
                 val entryId = FolderCare(work).done(t.folderId, t.entryId) ?: return@withContext null
                 FolderWatch.refresh(ctx)
                 suspend { FolderDesk.work(ctx).untell(t.folderId, listOf(entryId)); FolderWatch.refresh(ctx) }

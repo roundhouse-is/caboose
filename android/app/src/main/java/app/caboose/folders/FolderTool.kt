@@ -78,7 +78,9 @@ object FolderTool {
     ) { a, env -> run(a, env) }
 
     /** What the message of a card holds. With the time, since a chat can come back from a backup to a phone where the number is another folder. [noted] are the entries that it can take back. */
-    fun card(f: Folder, noted: List<Long> = emptyList()) = "${f.id} ${f.createdAt}" + if (noted.isEmpty()) "" else " " + noted.joinToString(",")
+    fun card(f: Folder, noted: List<Long> = emptyList(), person: Long = 0) = "${f.id} ${f.createdAt}" + if (person > 0) " p$person" else if (noted.isEmpty()) "" else " " + noted.joinToString(",")
+    /** The person of Your people that a chat was begun about, see [card]. 0 for none. */
+    fun person(card: String): Long = card.split(' ').getOrNull(2)?.takeIf { it.startsWith("p") }?.drop(1)?.toLongOrNull() ?: 0
     fun receiptText(r: FolderReceipt): String = RECEIPT_PREFIX + json.encodeToString(r)
     fun receipt(card: String): FolderReceipt? = if (!card.startsWith(RECEIPT_PREFIX)) null else runCatching { json.decodeFromString<FolderReceipt>(card.removePrefix(RECEIPT_PREFIX)) }.getOrNull()
 
@@ -176,19 +178,20 @@ object FolderTool {
     private suspend fun read(name: String, search: String, env: ToolEnv): String {
         val work = FolderDesk.work(env.ctx)
         val (hit, ask) = choose(name, work.all(), env, asked = true); if (hit == null) return ask
-        env.progress("Looking for new mails")
+        if (!hit.folder.isPeople) env.progress("Looking for new mails")
         val news = FolderDesk.fresh(env.ctx, hit.folder.id, if (env.voice) FolderDesk.WAIT_LIVE_MS else FolderDesk.WAIT_MS)
         val w = work.whole(hit.folder.id) ?: throw RhException("The folder is no longer there.")
         if (env.chat.isEmpty() || shown(env, w.folder)) env.show(AgentEvent.Offer(card(w.folder), late = true))
         val room = (if (env.chars > 0) env.chars else Budget.forCtx(env.window).toolResultChars)
         val head = FolderAsk.about(w, news, FolderWords.checked(w.folder.checkedAt)) + "\n"
-        val foot = StepText.forModel("Answer from this alone, in one or two sentences. Name where it comes from: the sender and the day of the mail, or that the user said it. Say so when an entry is not confirmed, not checked or undecided. If the answer is not in here, say that" +
+        val foot = if (w.folder.isPeople) StepText.forModel("Answer from this alone, in one or two sentences. The user wrote all of it down. If the answer is not in here, say that. The folder is ${at(env)} and opens with a tap.")
+            else StepText.forModel("Answer from this alone, in one or two sentences. Name where it comes from: the sender and the day of the mail, or that the user said it. Say so when an entry is not confirmed, not checked or undecided. If the answer is not in here, say that" +
             (if (search.isEmpty()) ", or call this again with words to search for in its mails" else "") + ". The folder is ${at(env)} and opens with a tap.")
         val left = room - head.length - foot.length
-        val found = if (search.isEmpty()) "" else FolderAsk.found(w, search.split(',', ';', ' '), left / 2)
-        val page = FolderAsk.page(w, left - found.length - 1)
+        val found = if (search.isEmpty() || w.folder.isPeople) "" else FolderAsk.found(w, search.split(',', ';', ' '), left / 2)
+        val page = FolderAsk.page(w, left - found.length - 1, search)
         MailTaint.note(page + found)
-        return head + page + (if (found.isEmpty()) (if (search.isEmpty()) "" else "\nNo mail in the folder has these words.") else "\n" + found) + foot
+        return head + page + (if (found.isEmpty()) (if (search.isEmpty() || w.folder.isPeople) "" else "\nNo mail in the folder has these words.") else "\n" + found) + foot
     }
 
     /** Shows the card with Undo of a change that this call made. */
@@ -208,6 +211,10 @@ object FolderTool {
     }
 
     private suspend fun checkOpen(f: Folder, env: ToolEnv): String? {
+        if (f.isPeople) {
+            env.show(AgentEvent.Offer(card(f)))
+            return "Nothing changed: the user writes into ${MailText.header(f.shown)} by hand. It is ${at(env)}, and Add on its page puts a person, a date or a note in." + StepText.forModel("Tell the user that. Do not say that anything was noted.")
+        }
         if (f.state != Folder.CLOSED) return null
         env.show(AgentEvent.Offer(card(f)))
         return "Nothing changed: the folder ${MailText.header(f.shown)} is closed. It is ${at(env)}, and Open again on its page lets it take things in." + StepText.forModel("Tell the user that.")
@@ -601,6 +608,7 @@ object FolderTool {
 
     /** Takes one mail or entry out of the folder for good. */
     suspend fun chatMoveOut(work: FolderWork, from: Folder, mailId: Long? = null, entryId: Long? = null): ChatMoveResult {
+        if (from.isPeople) return ChatMoveResult("It could not be moved.", null)
         if (mailId != null) {
             val m = work.dao.mailsOnce(from.id).firstOrNull { it.id == mailId } ?: return ChatMoveResult("No mail in ${from.shown} matches.", null)
             val old = work.decide(from.id, mailId, false)
@@ -634,6 +642,7 @@ object FolderTool {
         val work = FolderDesk.work(env.ctx)
         val (hit, ask) = choose(name, work.all(), env); if (hit == null) return ask
         val from = hit.folder
+        if (from.isPeople) checkOpen(from, env)?.let { return it }
         val dest = toArg.trim()
         if (dest.isEmpty()) return "Say where it goes: a folder, new, or none."
         var mailId: Long? = null; var entryId: Long? = null
@@ -660,6 +669,7 @@ object FolderTool {
                 if (hits.size > 1) return "Several folders fit:\n" + FolderAsk.names(hits) + StepText.forModel("Ask the user which one is meant.")
                 val target = hits.single().folder
                 if (target.id == from.id) return "It is already in ${from.shown}."
+                if (target.isPeople) checkOpen(target, env)?.let { return it }
                 chatMove(work, from, mailId, entryId, target)
             }
         }

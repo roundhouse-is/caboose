@@ -46,6 +46,7 @@ enum FolderAsk {
 
     /// The name with what tells two folders apart: open or closed, and the day of the last mail. The tool takes this label.
     static func label(_ w: FolderWhole) -> String {
+        if w.folder.isPeople { return MailText.header(w.folder.shown) + ", people the user wrote about" + (w.folder.state == .closed ? " (closed)" : "") }
         let numbers = w.state.numbers.filter { $0.kind == .number && $0.sure && !w.held.contains($0.id) }.prefix(3).map { MailText.header($0.value) }.joined(separator: ", ")
         let day = w.state.inside.map(\.at).max().map { on($0, w) }
         var out = MailText.header(w.folder.shown)
@@ -194,7 +195,8 @@ enum FolderAsk {
     }
     private static let cut = "\n[Older entries are left out]"
     /// What the folder holds, in at most `room` characters. The newest and what holds now come first, so a small window loses the oldest.
-    static func page(_ w: FolderWhole, room: Int) -> String {
+    static func page(_ w: FolderWhole, room: Int, /** Whom to look for, in Your people. */ search: String = "") -> String {
+        if w.folder.isPeople { return people(w, room: room, asked: search) }
         let s = w.state, top = Self.top(w), termLines = termPageLines(w)
         let unbooked = TripTickets.missing(terms(w), s).map { "Not booked yet: \(TripTickets.line($0))" }
         let list = s.numbers + s.asks + s.timeline.filter { $0.replaced == nil || !$0.sure }
@@ -231,7 +233,7 @@ enum FolderAsk {
     static func about(_ w: FolderWhole, news: String, checked: String) -> String {
         let n = w.state.waiting.count
         return [
-            w.folder.state == .closed ? "The folder is closed, so it looks for no new mails." : "", w.folder.checked.timeIntervalSince1970 > 0 ? "\(checked)." : "", news,
+            w.folder.state == .closed && !w.folder.isPeople ? "The folder is closed, so it looks for no new mails." : "", w.folder.checked.timeIntervalSince1970 > 0 && !w.folder.isPeople ? "\(checked)." : "", news,
             n == 0 ? "" : n == 1 ? "1 mail waits until the user says whether it belongs. It is not in here." : "\(n) mails wait until the user says whether they belong. They are not in here.",
         ].filter { !$0.isEmpty }.joined(separator: " ")
     }

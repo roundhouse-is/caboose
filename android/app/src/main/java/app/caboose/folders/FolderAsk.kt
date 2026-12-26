@@ -46,6 +46,7 @@ object FolderAsk {
 
     /** The name with what tells two folders apart: open or closed, and the day of the last mail. The tool takes this label. */
     fun label(w: FolderWhole): String {
+        if (w.folder.isPeople) return MailText.header(w.folder.shown) + ", people the user wrote about" + if (w.folder.state == Folder.CLOSED) " (closed)" else ""
         val numbers = w.state.numbers.filter { it.kind == "number" && it.sure && it.id !in w.state.heldAccounts }.take(3).joinToString(", ") { MailText.header(it.value) }
         val day = w.state.inside.maxOfOrNull { it.at }?.let { on(it, w.zone) }
         return MailText.header(w.folder.shown) +
@@ -160,8 +161,20 @@ object FolderAsk {
         s.next?.let { n -> add((if (n.yours) "Whose turn: the user's. " else "Whose turn: the others'. ") + MailText.header(n.words) + (n.by?.let { ", by ${FolderState.on(it)}" } ?: "") + ", since ${FolderState.on(n.since)}" + (n.entry?.let { " [${source(w, it)}]" } ?: "")) }
     } }
 
+    /** Your people in at most [room] characters: whole lines. Whose page the chat was begun on, [first], comes before those that [asked] is about, and they before the others. */
+    private fun people(w: FolderWhole, room: Int, first: Long = 0, asked: String = ""): String {
+        val book = People.Book(w.entries, java.time.LocalDate.now(w.zone), w.zone); val whose = book.person(first)?.takeIf { !it.away }
+        fun put(l: List<String>) = MailText.wrap(MailView(tag(w), "The people of the user, written down by the user", w.folder.shown, "", l.joinToString("\n")))
+        val all = listOfNotNull(whose?.let { "The user asks from the page of ${MailText.header(it.name)}." }) + book.told(listOf(first) + book.asked(asked)).map(MailText::header)
+        val frame = put(emptyList()).length + MORE_PEOPLE.length; var left = room - frame; var n = 0
+        for (l in all) { left -= l.length + 1; if (left < 0) break; n++ }
+        return if (n == all.size) put(all) else put(all.take(n) + MORE_PEOPLE)
+    }
+    private const val MORE_PEOPLE = "[The folder has more than this]"
+
     /** What the folder holds, in at most [room] characters. The newest and what holds now come first, so a small window loses the oldest. */
-    fun page(w: FolderWhole, room: Int): String {
+    fun page(w: FolderWhole, room: Int, /** Whom to look for, in Your people. */ search: String = ""): String {
+        if (w.folder.isPeople) return people(w, room, asked = search)
         val s = w.state; val top = top(w); val terms = termPageLines(w)
         val unbooked = TripTickets.missing(terms(w), s).map { "Not booked yet: ${TripTickets.line(it)}" }
         val list = s.numbers + s.asks + s.timeline.filter { it.replacedBy == null || !it.sure }
@@ -198,7 +211,8 @@ object FolderAsk {
      * The short form for the tail of a message: where it stands, the next step, the bookings of a trip, the numbers and the last change, in at most [room] characters
      * with the fence. Nothing in it changes by itself, so that the same entries give the same card.
      */
-    fun card(w: FolderWhole, room: Int): String {
+    fun card(w: FolderWhole, room: Int, /** Whose page the chat was begun on, in Your people. */ person: Long = 0, /** The question, for the same. */ asked: String = ""): String {
+        if (w.folder.isPeople) return people(w, room, person, asked)
         val s = w.state; val stops = (if (w.folder.kind == Folder.TRIP) s.dayTrip else s.trip)?.stops.orEmpty().sortedBy { it.start }.map { it.entry }
         val last = s.timeline.firstOrNull { it.current && it.kind != "step" && it !in stops }
         val change = s.timeline.firstOrNull { it.sure && s.changed(it) != null && it.kind != "step" }?.let { old -> old to s.changed(old)!! }
@@ -227,7 +241,7 @@ object FolderAsk {
         fun says(s: String) = s.count(Char::isLetterOrDigit) >= 4 && " " + word.findAll(s.lowercase()).joinToString(" ") { it.value } + " " in t
         // A health folder is never meant by a sender or a number it holds, only by its name or its own chat.
         val sure = all.filter { w -> (says(w.folder.shown) || says(w.folder.name)) || (w.folder.kind != Folder.HEALTH && (w.state.numbers.filter { it.kind == "number" && it.sure }.map { it.value } + w.state.inside.map { it.number }).any { n -> n.count(Char::isDigit) >= 4 && says(n) }) }.map { it.folder.id }
-        val open = all.filter { it.folder.state == Folder.KEPT && it.folder.kind != Folder.HEALTH }
+        val open = all.filter { it.folder.state == Folder.KEPT && !it.folder.apart }
         fun senders(w: FolderWhole) = w.state.inside.filter { !it.own }.flatMap { m -> listOf(m.senderName) + FolderFit.sender(m.sender).let { d -> if ('@' in d) emptyList() else listOfNotNull(d.split('.').dropLast(1).maxByOrNull { it.length }) } }.toSet()
         val by = open.filter { w -> senders(w).any(::says) }.map { it.folder.id }
         return sure.associateWith { true } + if (by.size == 1 && by[0] !in sure) mapOf(by[0] to false) else emptyMap()
@@ -236,8 +250,8 @@ object FolderAsk {
 
     /** What the app knows about the folder besides its entries. [news]: how the look for new mails just now went. */
     fun about(w: FolderWhole, news: String, checked: String): String = listOfNotNull(
-        if (w.folder.state == Folder.CLOSED) "The folder is closed, so it looks for no new mails." else null,
-        if (w.folder.checkedAt > 0) "$checked." else null, news.ifBlank { null },
+        if (w.folder.state == Folder.CLOSED && !w.folder.isPeople) "The folder is closed, so it looks for no new mails." else null,
+        if (w.folder.checkedAt > 0 && !w.folder.isPeople) "$checked." else null, news.ifBlank { null },
         w.state.waiting.size.let { if (it == 0) null else if (it == 1) "1 mail waits until the user says whether it belongs. It is not in here." else "$it mails wait until the user says whether they belong. They are not in here." },
     ).joinToString(" ")
 }

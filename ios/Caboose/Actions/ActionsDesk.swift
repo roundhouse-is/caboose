@@ -177,6 +177,18 @@ final class ActionsDesk {
         for f in keptFolders {
             let s = FolderState(f.mails, f.entries, zone: zone)
             let told = f.told
+            if f.isPeople {
+                let book = People.Book(s.given, today: today, zone: zone)
+                for p in book.people {
+                    for e in p.open(p.next + p.owe) {
+                        // Without a day it waits on the page of the person.
+                        guard let by = FolderCheck.date(e.due) else { continue }
+                        out.append(ActionInput(id: "folder:\(f.id.uuidString):step:\(e.id)", kind: .folderStep, title: e.words, fromKind: "Folder", fromName: p.name, at: Int64(e.at.timeIntervalSince1970 * 1000), dueDay: by,
+                                               folderId: f.id.uuidString, folderName: f.shown, snoozedUntil: told.moved["turn:\(e.id):\(by.iso)"].flatMap { Day($0) }, primaryButton: "Done", target: .folderStep(folderId: f.id, entryId: e.id)))
+                    }
+                }
+                continue
+            }
             for entry in s.openSteps where entry.sure {
                 let reply = FolderReply.canReply(s, entry)
                 let rowId = "folder:\(f.id.uuidString):\(reply ? "reply" : "step"):\(entry.id)"
@@ -542,6 +554,11 @@ final class ActionsDesk {
         switch row.input.target {
         case .folderStep(let fid, let entryId), .folderReply(let fid, let entryId):
             guard let f = store.folder(fid) else { return nil }
+            if f.isPeople {
+                guard let was = folders.work.tickPeople(f, entryId, true) else { return nil }
+                bump()
+                return { [weak self] in if let f = store.folder(fid) { folders.work.undoPeople(f, was) }; self?.bump() }
+            }
             guard let doneId = folders.work.done(f, step: entryId) else { return nil }
             undo = { [weak self] in
                 if let f = store.folder(fid) {

@@ -48,7 +48,7 @@ sealed interface ActionTarget {
     data class ChatGate(val gateId: String, val chatId: String?, val temporary: Boolean) : ActionTarget
     /** [asks]: its answer only asks, so it waits for words and not for an OK. */
     data class RunStop(val automationId: Long, val chatId: String?, val asks: Boolean = false) : ActionTarget
-    data class FolderStep(val folderId: Long, val entryId: Long) : ActionTarget
+    data class FolderStep(val folderId: Long, val entryId: Long, /** Of Your people: it opens the page of the person. */ val people: Boolean = false) : ActionTarget
     data class FolderReply(val folderId: Long, val entryId: Long) : ActionTarget
     data class Medicine(val folderId: Long, val entryId: Long, val stage: String) : ActionTarget
     data class FolderDecide(val folderId: Long, val entryId: Long) : ActionTarget

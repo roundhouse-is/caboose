@@ -172,8 +172,8 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
     val folded = MutableStateFlow<String?>(null)
 
     /** Opens the sheet of a question of [f]: [chat] to go on with one, null for a new one. Nothing is sent. */
-    fun openExchange(f: app.caboose.folders.Folder, chat: String?) {
-        exchangeFolder = f.id; exchangeCard = FolderTool.card(f); sheetOpened = clock(); folded.value = null
+    fun openExchange(f: app.caboose.folders.Folder, chat: String?, /** The person of Your people whose page it is asked from, 0 for none. */ person: Long = 0) {
+        exchangeFolder = f.id; exchangeCard = FolderTool.card(f, person = person); sheetOpened = clock(); folded.value = null
         if (chat == null) { open(null); pickAbout(exchangeCard); show(drafts.of(draftKey(null))) } else open(chat)
     }
 

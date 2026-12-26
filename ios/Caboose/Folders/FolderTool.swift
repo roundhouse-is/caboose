@@ -122,6 +122,7 @@ enum FolderTool {
 
     private static func closedReply(_ f: Folder, _ c: Chat, verb: String = "changed") -> String {
         c.show(FolderSlip(f.id))
+        if f.isPeople { return "Nothing was \(verb): the user writes into \(MailText.header(f.shown)) by hand. It is \(c.at), and Add on its page puts a person, a date or a note in." + StepText.forModel("Tell the user that. Do not say that anything was noted.") }
         return "Nothing was \(verb): the folder \(MailText.header(f.shown)) is closed. It is \(c.at), and Open again on its page lets it take things in." + StepText.forModel("Tell the user that.")
     }
 
@@ -140,13 +141,14 @@ enum FolderTool {
         let w = FolderWhole(f), card = FolderSlip(id)
         if !c.shown().contains(where: { $0.folder == id }) { c.show(card) }
         let head = FolderAsk.about(w, news: news, checked: FolderWords.checked(f.checked)) + "\n"
-        let foot = StepText.forModel("Answer from this alone, in one or two sentences. Name where it comes from: the sender and the day of the mail, or that the user said it. Say so when an entry is not confirmed, not checked or undecided. If the answer is not in here, say that"
+        let foot = f.isPeople ? StepText.forModel("Answer from this alone, in one or two sentences. The user wrote all of it down. If the answer is not in here, say that. The folder is \(c.at) and opens with a tap.")
+            : StepText.forModel("Answer from this alone, in one or two sentences. Name where it comes from: the sender and the day of the mail, or that the user said it. Say so when an entry is not confirmed, not checked or undecided. If the answer is not in here, say that"
             + (search.isEmpty ? ", or call this again with words to search for in its mails" : "") + ". The folder is \(c.at) and opens with a tap.")
         let left = c.room - head.count - foot.count
-        let found = search.isEmpty ? "" : FolderAsk.found(w, search.split { ",; ".contains($0) }.map(String.init), room: left / 2)
-        let page = FolderAsk.page(w, room: left - found.count - 1)
+        let found = search.isEmpty || f.isPeople ? "" : FolderAsk.found(w, search.split { ",; ".contains($0) }.map(String.init), room: left / 2)
+        let page = FolderAsk.page(w, room: left - found.count - 1, search: search)
         desk.saw(page + found)
-        return head + page + (found.isEmpty ? search.isEmpty ? "" : "\nNo mail in the folder has these words." : "\n" + found) + foot
+        return head + page + (found.isEmpty ? search.isEmpty || f.isPeople ? "" : "\nNo mail in the folder has these words." : "\n" + found) + foot
     }
 
     /// The message of the person that `words` are in, newest first. The words are found as they stand, also across line breaks and
@@ -171,7 +173,7 @@ enum FolderTool {
         let (hit, ask) = choose(name, desk.work.all, c)
         guard let f = hit?.folder else { return ask }
         if isBlockedLocked(f, c) { return HealthWords.folderIsLockedTool }
-        if f.state == .closed { return closedReply(f, c, verb: "noted") }
+        if f.state == .closed || f.isPeople { return closedReply(f, c, verb: "noted") }
         // The folder's own days are given, so a day without a month, as "the 5th", is one of them or is asked.
         let known = FolderDates.known(FolderState(f.mails, f.entries, zone: desk.work.zone))
         guard let told = try await desk.work.tell(f.id, said, known: known) else { throw gone }
@@ -193,7 +195,7 @@ enum FolderTool {
         let (hit, ask) = choose(name, health.isEmpty ? all : health, c)
         guard let f = hit?.folder else { return ask }
         if isBlockedLocked(f, c) { return HealthWords.folderIsLockedTool }
-        if f.state == .closed { return closedReply(f, c, verb: "saved") }
+        if f.state == .closed || f.isPeople { return closedReply(f, c, verb: "saved") }
         guard f.isHealth else { return "Doctors are kept in a health folder, and \(MailText.header(f.shown)) is none." }
         let name = held(1).isEmpty ? parts[1] : held(1)
         let was = desk.word(f) { $0.saveDoctor(f, entryId: nil, kind: parts[0], name: name, words: "", address: held(2), phone: held(3), site: held(4), said: c.lines.last(where: \.mine)?.id) }
@@ -230,7 +232,7 @@ enum FolderTool {
                 return try await addOrders(mailArg, c, desk) ?? "None of these mails reads as an order. Nothing was added to Your shopping."
             }
             if isBlockedLocked(f, c) { return HealthWords.folderIsLockedTool }
-            if f.state == .closed { return closedReply(f, c, verb: "noted") }
+            if f.state == .closed || f.isPeople { return closedReply(f, c, verb: "noted") }
             if !mailArg.isEmpty { return try await addMails(f, mailArg, c, desk) }
             if !paperArg.isEmpty { return try await addPaper(f, paperArg, c, desk) }
             return "Give mail (ids from email_search) or paper (a file of this chat or a Library document) to add to \(MailText.header(f.shown))."
@@ -438,7 +440,7 @@ enum FolderTool {
         let (hit, ask) = choose(name, desk.work.all, c)
         guard let f = hit?.folder else { return ask }
         if isBlockedLocked(f, c) { return HealthWords.folderIsLockedTool }
-        if f.state == .closed { return closedReply(f, c, verb: "noted") }
+        if f.state == .closed || f.isPeople { return closedReply(f, c, verb: "noted") }
         let live = desk.work.liveEntries(f.id).filter { $0.replaced == nil }
         let (target, reply) = pickEntry(entryRef, fallback: said.text, live: live)
         guard let target else { return reply }
@@ -462,7 +464,7 @@ enum FolderTool {
         guard let whole = hit else { return ask }
         let f = whole.folder, title = MailText.header(f.shown)
         if isBlockedLocked(f, c) { return HealthWords.folderIsLockedTool }
-        if f.state == .closed { return closedReply(f, c, verb: "noted") }
+        if f.state == .closed || f.isPeople { return closedReply(f, c, verb: "noted") }
         if !mailRef.isEmpty {
             let mails = whole.state.inside + whole.state.papers
             let trimmed = mailRef.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -686,6 +688,7 @@ enum FolderTool {
 
     /// Takes one mail or entry out of the folder for good.
     static func chatMoveOut(work: FolderWork, from: Folder, mailId: Int? = nil, entryId: Int? = nil) async -> ChatMoveResult {
+        if from.isPeople { return ChatMoveResult(line: "It could not be moved.", receipt: nil) }
         if let mailId, let m = from.mails.first(where: { $0.id == mailId }) {
             let old = work.decide(from, mailId, belongs: false)
             let r = FolderReceipt(folder: from.id, action: removeAction, mails: [mailId], oldMails: old, mailTitle: m.subject)
@@ -711,6 +714,7 @@ enum FolderTool {
         guard let whole = hit else { return ask }
         let f = whole.folder
         if isBlockedLocked(f, c) { return HealthWords.folderIsLockedTool }
+        if f.isPeople { return closedReply(f, c, verb: "moved") }
         let dest = toArg.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !dest.isEmpty else { return "Say where it goes: a folder, new, or none." }
         var mailId: Int?, entryId: Int?
@@ -740,6 +744,7 @@ enum FolderTool {
             if hits.count > 1 { return "Several folders fit:\n" + FolderAsk.names(hits) + StepText.forModel("Ask the user which one is meant.") }
             let to = hits[0].folder
             if to.id == f.id { return "It is already in \(f.shown)." }
+            if to.isPeople { return closedReply(to, c, verb: "moved") }
             result = chatMove(work: desk.work, from: f, mailId: mailId, entryId: entryId, to: to)
         }
         guard var receipt = result.receipt else { return result.line }
