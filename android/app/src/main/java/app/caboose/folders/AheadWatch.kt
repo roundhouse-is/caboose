@@ -193,12 +193,14 @@ object AheadWatch {
             if (tomorrow !in m.days && FolderDesk.dao(ctx).keptOnce().any { f -> FolderTold.of(f).said.any { (k, d) -> d == "$today" && OLD.any(k::startsWith) } }) return done
             return if (show(ctx, EVENING, first, now, silent = false, day = tomorrow)) done else m
         }
-        val day = stands?.let { runCatching { LocalDate.parse(it.notification.extras.getString("$MARK.day")) }.getOrNull() }
+        val day = stands?.let(::dayOf)
             ?: listOf(tomorrow, today).firstOrNull { again && it in m.days && it !in m.dayGone }
         val say = if (day != null && (day == tomorrow || day == today)) Ahead.eveningOf(all, day, now.zone, today = day == today)?.takeIf { now.toInstant() < it.until } else null
         if (say == null) hide(ctx, EVENING) else if (changed(stands, say)) show(ctx, EVENING, say, now, silent = true, day = day)
         return m
     }
+    /** The day that a standing evening notice is about. */
+    private fun dayOf(n: StatusBarNotification): LocalDate? = runCatching { LocalDate.parse(n.notification.extras.getString("$MARK.day")) }.getOrNull()
     private val OLD = listOf("booking:", "appointment:", "trip:eve:")
     private fun keys(s: Ahead.Say?) = s?.of.orEmpty().map { it.key }.toSet()
 
@@ -240,8 +242,8 @@ object AheadWatch {
         val c = if (!ask.typed) ask.picks.firstOrNull { it.label == intent.getStringExtra(PICK) } else AheadAsk.time(typed.orEmpty())?.let { AheadAsk.typed(ask, o.card, it) }
         if (c == null) {
             // Android waits for the notice to change before it takes the typed words away.
-            val tomorrow = now.toLocalDate().plusDays(1)
-            Ahead.eveningOf(all, tomorrow, now.zone)?.let { s -> show(ctx, EVENING, if (ask.typed) s.copy(text = s.text.replace(ask.words, AheadAsk.AGAIN)) else s, now, silent = true, day = tomorrow, says = s) }
+            val day = standing(ctx, EVENING)?.let(::dayOf) ?: return
+            Ahead.eveningOf(all, day, now.zone, today = day == now.toLocalDate())?.takeIf { now.toInstant() < it.until }?.let { s -> show(ctx, EVENING, if (ask.typed) s.copy(text = s.text.replace(ask.words, AheadAsk.AGAIN)) else s, now, silent = true, day = day, says = s) }
             return
         }
         val was = FolderDesk.work(ctx).choose(id, ask.entry.id, c); if (was.isEmpty()) return

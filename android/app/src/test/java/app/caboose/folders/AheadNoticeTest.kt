@@ -371,6 +371,18 @@ class AheadNoticeTest {
         AheadWatch.run(ctx, now = at("2026-03-17T18:30")); assertEquals("Table at Gasthof Lind, 19:30", words(standing(AheadWatch.GO))!![0])
     }
 
+    @Test fun afterMidnightTheQuestionStandsAndItsAnswerCounts() = runBlocking {
+        val f = folder(); booked(f, mail(f, 1), "2026-03-17", Leg(type = Leg.TABLE, name = "Gasthof Lind"), "Table for two"); booked(f, mail(f, 2), "2026-03-18", Leg(type = Leg.TABLE, name = "Copper Pan"), "Lunch")
+        AheadWatch.run(ctx, now = at("2026-03-16T18:00")); AheadWatch.run(ctx, now = at("2026-03-17T00:00"))
+        val n = standing(AheadWatch.EVENING)!!; assertEquals("Today: Table at Gasthof Lind", words(n)!![0]); assertTrue(words(n)!![1].endsWith(AheadAsk.WHEN))
+        val a = n.actions.single(); fun typed(s: String) = Intent(intent(a.actionIntent)).also { RemoteInput.addResultsToIntent(a.remoteInputs, it, Bundle().apply { putCharSequence(AheadWatch.TYPED, s) }) }
+        AheadWatch.answer(ctx, typed("late"), at("2026-03-17T00:10"))
+        words(standing(AheadWatch.EVENING))!!.let { assertEquals("Today: Table at Gasthof Lind", it[0]); assertTrue(it[1].endsWith(AheadAsk.AGAIN)) }
+        AheadWatch.answer(ctx, typed("19:30"), at("2026-03-17T00:12"))
+        val then = standing(AheadWatch.EVENING)!!; assertEquals("Today 19:30: Table at Gasthof Lind", words(then)!![0]); assertTrue(then.actions.isNullOrEmpty())
+        AheadWatch.run(ctx, now = at("2026-03-17T18:30")); assertEquals("Table at Gasthof Lind, 19:30", words(standing(AheadWatch.GO))!![0])
+    }
+
     @Test fun pickedUpFromTheNoticeThenUndo() = runBlocking {
         val (f, _, _) = trip(); val before = dao.entriesOnce(f)
         AheadWatch.run(ctx, now = at("2026-03-17T10:30"))

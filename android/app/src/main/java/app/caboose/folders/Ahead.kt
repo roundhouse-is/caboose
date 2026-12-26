@@ -97,7 +97,7 @@ object Ahead {
 
     /** The one notice for all of [day], in the order of that day: what has a time first. The day is that of the phone, counted from the instant. */
     fun eveningOf(all: List<One>, day: LocalDate, zone: ZoneId, /** Midnight has passed since it came. */ today: Boolean = false): Say? =
-        daySay(all.filter { !it.card.closed && !it.covered && it.day(zone) == day }, zone, today, day.atTime(MORNING).atZone(zone).toInstant(), asks = !today)
+        daySay(all.filter { !it.card.closed && !it.covered && it.day(zone) == day }, zone, today, day.atTime(MORNING).atZone(zone).toInstant(), asks = true)
 
     /**
      * What of today no evening named, [named], and no time to go says, neither a coming one nor one of [said]: it has no time, or it was read or

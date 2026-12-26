@@ -515,6 +515,36 @@
       "evening": "Tomorrow: check in\nHaus Brandt."
     },
     {
+      "id": "a-museum-ticket",
+      "about": "A ticket for the whole day has no hour, so nobody is asked for one.",
+      "mails": [
+        {
+          "id": 1,
+          "at": "2026-02-03T09:00:00Z",
+          "name": "Museum of Tides",
+          "subject": "Your ticket",
+          "paper": false,
+          "text": "Museum of Tides\nTicket MT-5521, valid on 17 March 2026."
+        }
+      ],
+      "entries": [
+        {
+          "id": 1,
+          "kind": "plan",
+          "words": "Museum ticket",
+          "value": "2026-03-17",
+          "quote": "Ticket MT-5521, valid on 17 March 2026.",
+          "mail": 1,
+          "plan": {
+            "type": "event",
+            "name": "Museum of Tides",
+            "booking": "MT-5521"
+          }
+        }
+      ],
+      "evening": "Tomorrow: Museum ticket\nMuseum of Tides."
+    },
+    {
       "id": "the-person-wrote-it",
       "about": "What the person wrote is never asked about.",
       "mails": [

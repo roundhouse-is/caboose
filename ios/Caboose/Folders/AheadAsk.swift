@@ -23,7 +23,8 @@ nonisolated enum AheadAsk {
             }
         }
         if let n = BookingCompare.card(c, s) { return Ask(words: c.places.count > 1 ? place : time, picks: Array(n.choices.prefix(most)), typed: false, entry: e) }
-        if c.timed || c.legType == Leg.stay || !clear(c, e, s, looked) { return nil }
+        // A room is open all day, and so is what a ticket without an hour is for, such as a museum.
+        if c.timed || c.legType == Leg.stay || c.legType == Leg.event || !clear(c, e, s, looked) { return nil }
         return Ask(words: when, picks: [], typed: true, entry: e)
     }
 

@@ -29,7 +29,7 @@ import Testing
 
     @Test func itAsksOnceAndTheAnswerStands() async throws {
         let cases = doc["cases"]?.items ?? []
-        #expect(cases.count == 12)
+        #expect(cases.count == 13)
         for c in cases {
             let id = s(c, "id"), store = try Store.temporary(), f = try folder(c, store), say = evening(f, c), ask = say?.ask
             #expect(words(say) == s(c, "evening"), "\(id)")
@@ -115,6 +115,24 @@ import Testing
         gives([("time", "19:00", "We expect you at 19:00.")])
         await work.lookAhead(f.id)
         #expect(try evening().title == "Tomorrow 19:00: Table at Gasthof Lind")
+    }
+
+    @Test func theCheckInOfARoomIsKept() async throws {
+        f.entries[0].words = "Room"; f.entries[0].plan = Leg(type: Leg.stay, name: "Haus Brandt").text
+        f.mails[0].text = "Haus Brandt\nYour room from 17 March 2026 to 19 March 2026.\nCheck-in from 15:00, check-out until 11:00."
+        gives([("time", "15:00", "Check-in from 15:00, check-out until 11:00.")])
+        await work.lookAhead(f.id)
+        #expect(try evening().title == "Tomorrow from 15:00: check in")
+    }
+
+    /// Both apps read ahead-look.json.
+    @Test func thePersonsOwnNumberAndOpeningHoursAreNotKept() throws {
+        let all = try vectors("ahead-look")["cases"]?.items ?? []
+        #expect(all.count == 32)
+        for c in all {
+            func s(_ k: String) -> String { c[k]?.text ?? "" }
+            #expect(AheadLook.fits(s("field"), s("value"), s("quote"), s("text")) == (c["kept"]?.flag == true), "\(s("field")) \(s("value")) in: \(s("text"))")
+        }
     }
 
     @Test func whatIsMoreThanTwoDaysAwayWaits() async { now -= 3 * 86_400; await work.lookAhead(f.id); #expect(asked == 0) }

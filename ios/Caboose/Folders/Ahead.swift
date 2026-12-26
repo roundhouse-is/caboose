@@ -106,7 +106,7 @@ nonisolated enum Ahead {
     /// The one notice for all of `day`, in the order of that day: what has a time first. The day is that of the phone, counted from the instant.
     /// `today`: midnight has passed since it came.
     static func eveningOf(_ all: [One], _ day: Day, _ zone: TimeZone, today: Bool = false) -> Say? {
-        daySay(all.filter { !$0.card.closed && !$0.covered && Day($0.card.at, zone) == day }, zone, today: today, until: Moment(day, morning).date(zone), asks: !today)
+        daySay(all.filter { !$0.card.closed && !$0.covered && Day($0.card.at, zone) == day }, zone, today: today, until: Moment(day, morning).date(zone), asks: true)
     }
 
     /// What of today no evening named, `named`, and no time to go says, neither a coming one nor one of `said`: it has no time, or it was read or

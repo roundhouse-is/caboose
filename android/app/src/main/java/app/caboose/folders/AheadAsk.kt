@@ -25,7 +25,8 @@ object AheadAsk {
             Ask("", listOf(BookingCompare.Choice(RentalEnd.IS_RETURN, a.entry, part = Leg.END), BookingCompare.Choice(RentalEnd.OTHER_CAR, a.entry, part = Leg.OWN)), false, a.entry)
         }
         BookingCompare.card(c, s)?.let { n -> return Ask(if (c.places.size > 1) PLACE else TIME, n.choices.take(MOST), false, e) }
-        if (c.timed || c.legType == Leg.STAY || !clear(c, e, s, looked)) return null
+        // A room is open all day, and so is what a ticket without an hour is for, such as a museum.
+        if (c.timed || c.legType == Leg.STAY || c.legType == Leg.EVENT || !clear(c, e, s, looked)) return null
         return Ask(WHEN, emptyList(), true, e)
     }
 

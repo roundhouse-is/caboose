@@ -111,11 +111,13 @@ When a mail leaves something open, the evening notice asks for it, and the answe
 
 | Open | The question | The answer |
 |---|---|---|
-| No time, for anything but a room | "At what time is it?" | **Enter the time**: "19:30", "7.30 pm", "1930" or "19 Uhr" |
+| No time, for a table, a car, a journey or a visit | "At what time is it?" | **Enter the time**: "19:30", "7.30 pm", "1930" or "19 Uhr" |
 | A mail and its paper, or two mails, tell two times | "Which time is right?" | A button for each time |
 | They tell two addresses for one booking number | "Two places are told: 4 Harbour Road and 9 Station Square. Which place is right?" | A button for each street |
 | The end of a rental can be its return or another car | The title asks | **It is the return**, **Another car** |
 
+- A room and a ticket without an hour, such as for a museum or a day pass, are not asked about. A concert whose ticket has no time is not either: its mail mostly has one, and the look finds it.
+- After midnight the question stands until the notice goes at 07:00, and a later answer from the notice still counts for its day. It never brings the notice of the next evening.
 - Nothing else is asked for: never a telephone or a deposit, and never what the person wrote.
 - An answer counts as a correction on the page. "Set to 17:00" stands for 2 minutes with **Undo**, and the time to go is planned for the new time without a second ring.
 - Without an answer the card shows both under **Compare the time** or **Compare the place**, each with its mail, and the same buttons. The time to go then comes for the first of the two: too early is a wait, too late is a fee.
@@ -125,7 +127,7 @@ When a mail leaves something open, the evening notice asks for it, and the answe
 
 ### The look before it
 
-Nobody is asked what a mail already says. From 48 hours before a booking, the regular look for mail also looks through the folder for what the booking lacks: its time, address, number or telephone. The server gets the mails and papers about this booking, those it comes from and those that name its number, or its name and day. Code keeps only a value that stands in the sentence the server names, in that mail, for that day. Two mails that disagree give nothing.
+Nobody is asked what a mail already says. From 48 hours before a booking, the regular look for mail also looks through the folder for what the booking lacks: its time, address, number or telephone. The server gets the mails and papers about this booking, those it comes from and those that name its number, or its name and day. Code keeps only a value that stands in the sentence the server names, in that mail, for that day. Two mails that disagree give nothing. A number that the mail calls the person's own ("Your number in our book", "Ihre Telefonnummer") is neither the booking number nor the telephone of the place, a billing address is not where to go, and opening hours are not the start (`AheadLook.fits`, shared cases in `ahead-look.json`). The check-in time of a hotel is.
 
 It is done once for a booking, and again only when a new mail about it is there (`FolderTold.looked`). While the server is away, a missing time is asked only when no mail about the booking has a time of day at all. Two times or places are seen by code, with or without a server.
 

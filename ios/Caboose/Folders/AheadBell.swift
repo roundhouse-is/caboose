@@ -288,7 +288,7 @@ enum AheadBell {
         case way, ticket: await left(i, app, now)
         case undo:
             if let f = i.folder.flatMap(app.store.folder) {
-                if let was = try? JSONDecoder().decode([FolderEntry].self, from: i.was) { await work.undo(f, entries: was); await stands(app, now) } else { work.reopen(f, i.entry) }
+                if let was = try? JSONDecoder().decode([FolderEntry].self, from: i.was) { await work.undo(f, entries: was); await stands(i, app, now) } else { work.reopen(f, i.entry) }
             }
             center.drop(shown: [done])
         case typed: await answered(i, app, now, words)
@@ -308,22 +308,23 @@ enum AheadBell {
     }
     /// Puts the answer into the folder. What cannot be read as a time leaves the question, which then says how to write one.
     private static func answered(_ i: Info, _ app: AppModel, _ now: Date, _ words: String) async {
-        guard let o = app.folders.moments().first(where: { $0.folder == i.about && $0.ask?.entry.id == i.asked }), let ask = o.ask, let f = i.about.flatMap(app.store.folder) else { return await stands(app, now) }
-        guard let c = ask.typed ? AheadAsk.time(words).map({ AheadAsk.typed(ask, o.card, $0) }) : ask.picks.first(where: { $0.label == words }) else { return await stands(app, now, again: ask.typed) }
+        guard let o = app.folders.moments().first(where: { $0.folder == i.about && $0.ask?.entry.id == i.asked }), let ask = o.ask, let f = i.about.flatMap(app.store.folder) else { return await stands(i, app, now) }
+        guard let c = ask.typed ? AheadAsk.time(words).map({ AheadAsk.typed(ask, o.card, $0) }) : ask.picks.first(where: { $0.label == words }) else { return await stands(i, app, now, again: ask.typed) }
         let was = await app.folders.work.choose(f, ask.entry.id, c)
-        guard !was.isEmpty else { return await stands(app, now) }
+        guard !was.isEmpty else { return await stands(i, app, now) }
         // The person set it, so the evening does not ring once more for the new time.
         var m = memory(app)
         m.named.formUnion(app.folders.moments().filter { $0.folder == i.about && $0.card.sources.contains { o.card.sources.contains($0) } }.map(\.key))
         keep(m, app)
-        await stands(app, now)
+        await stands(i, app, now)
         // A locked iPhone shows this too, so it names nothing.
-        await did(ask.typed || c.part.isEmpty && o.card.places.count < 2 ? "Set to \(c.label)" : "Your answer is kept", Info(folder: f.id, entry: o.card.entryId, was: (try? JSONEncoder().encode(was)) ?? Data()))
+        await did(ask.typed || c.part.isEmpty && o.card.places.count < 2 ? "Set to \(c.label)" : "Your answer is kept", Info(folder: f.id, entry: o.card.entryId, day: i.day, was: (try? JSONEncoder().encode(was)) ?? Data()))
     }
     /// iOS took the evening away with the button. It stands there again without a sound, with what is right now. `again`: what was typed was no time.
-    private static func stands(_ app: AppModel, _ now: Date, again: Bool = false) async {
-        let zone = TimeZone.current, day = Day(now, zone).plus(days: 1)
-        guard var say = Ahead.eveningOf(filled(app, now), day, zone), now < say.until else { return }
+    /// It is the evening that `i` is of, also when midnight has passed since.
+    private static func stands(_ i: Info, _ app: AppModel, _ now: Date, again: Bool = false) async {
+        let zone = TimeZone.current, today = Day(now, zone)
+        guard let day = Day(i.day), day >= today, var say = Ahead.eveningOf(filled(app, now), day, zone, today: day == today), now < say.until else { return }
         var m = memory(app)
         let b = bell(say, evening, day, at: now)
         if again, let w = say.ask?.words { say.text = say.text.replacingOccurrences(of: w, with: AheadAsk.again) }

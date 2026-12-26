@@ -1,6 +1,7 @@
 package app.caboose.folders
 
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.*
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -51,6 +52,21 @@ class AheadLookTest {
     @Test fun aServerThatIsAwayAsksNothingAndIsTriedAgain() = runBlocking {
         answer = { throw IOException("away") }; work.lookAhead(1); assertNull(evening().ask); assertTrue(FolderTold.of(dao.one(1)!!).looked.isEmpty())
         gives(listOf("1", "time", "19:00", "We expect you at 19:00.")); work.lookAhead(1); assertEquals("Tomorrow 19:00: Table at Gasthof Lind", evening().title)
+    }
+
+    @Test fun theCheckInOfARoomIsKept() = runBlocking {
+        dao.updateEntries(listOf(dao.entriesOnce(1).single().copy(words = "Room", quote = "Your room", plan = Leg(type = Leg.STAY, name = "Haus Brandt").text)))
+        dao.updateMails(listOf(dao.mailsOnce(1).single().copy(text = "Haus Brandt\nYour room from 17 March 2026 to 19 March 2026.\nCheck-in from 15:00, check-out until 11:00.")))
+        gives(listOf("1", "time", "15:00", "Check-in from 15:00, check-out until 11:00.")); work.lookAhead(1)
+        assertEquals("Tomorrow from 15:00: check in", evening().title)
+    }
+
+    /** Both apps read ahead-look.json. */
+    @Test fun thePersonsOwnNumberAndOpeningHoursAreNotKept() {
+        for (c in Json.parseToJsonElement(javaClass.getResource("/ahead-look.json")!!.readText()).jsonObject["cases"]!!.jsonArray.map { it.jsonObject }) {
+            fun s(k: String) = c[k]!!.jsonPrimitive.content
+            assertEquals("${s("field")} ${s("value")} in: ${s("text")}", s("kept") == "true", AheadLook.fits(s("field"), s("value"), s("quote"), s("text")))
+        }
     }
 
     @Test fun whatIsMoreThanTwoDaysAwayWaits() = runBlocking { now -= 3 * 86_400_000L; work.lookAhead(1); assertEquals(0, asked) }

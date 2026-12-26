@@ -273,8 +273,26 @@ struct AheadTests {
         #expect(kept.posted.last?.content.body.hasSuffix(AheadAsk.again) == true)
         await AheadBell.did(AheadBell.typed, AheadBell.Info(rang.content.userInfo), app, words: "19:30")
         await PlannedNotices.fit()
-        #expect(kept.posted.last { $0.identifier.hasPrefix(AheadBell.front) }?.content.title == "Tomorrow 19:30: Table at Gasthof Lind")
+        #expect(kept.posted.last { $0.identifier.hasPrefix(AheadBell.front) }?.content.title == "Tomorrow 19:30: a table")
         #expect(waits().first == "2027-03-16T18:30", "the time to go is planned for it")
+    }
+
+    @Test func anAnswerOfTheNextDayCountsAndBringsNoOtherEvening() async throws {
+        let f = try folder("Selvhaven in March", Folder.tripKind)
+        f.entries = [entry(f, .plan, "Table for two", "2027-03-16", Leg(type: Leg.table, name: "Gasthof Lind")), entry(f, .plan, "Lunch", "2027-03-17T12:00", Leg(type: Leg.table, name: "Copper Pan"))]
+        await goes(to: "2027-03-15T17:00")
+        let rang = try #require(await goes(to: "2027-03-15T18:00").first), i = AheadBell.Info(rang.content.userInfo)
+        await goes(to: "2027-03-16T00:10")
+        await AheadBell.did(AheadBell.typed, i, app, words: "late")
+        #expect(kept.posted.last?.content.title == "Today: a table" && kept.posted.last?.content.body.hasSuffix(AheadAsk.again) == true)
+        await goes(to: "2027-03-16T09:00")
+        let before = kept.posted.count
+        await AheadBell.did(AheadBell.typed, i, app, words: "19:30")
+        #expect(kept.posted.dropFirst(before).map(\.identifier) == [AheadBell.done], "nothing of the day after is said now")
+        #expect(f.entries.contains { $0.value == "2027-03-16T19:30" })
+        let did = try #require(kept.posted.last)
+        await AheadBell.did(AheadBell.undo, AheadBell.Info(did.content.userInfo), app)
+        #expect(!kept.posted.dropFirst(before).contains { $0.identifier.hasSuffix("2027-03-17") } && !f.entries.contains { $0.value == "2027-03-16T19:30" })
     }
 
     // MARK: Never wrong, never twice
