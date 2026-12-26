@@ -129,7 +129,7 @@ object FolderShelfRules {
             val start = FolderCheck.date(e.value) ?: continue
             val ends = (l.moves || l.type == Leg.STAY || l.type == Leg.CAR) && FolderCheck.date(l.end) == today
             // What the person closed is no thing of today any more.
-            val begins = start == today && !closed(state, e, l, false, start)
+            val begins = start == today && l.part != Leg.END && !closed(state, e, l, false, start)
             if (l.cancelled || !begins && !(ends && !closed(state, e, l, true, today))) continue
             if (plans.none { (p, pl, day) -> BookingTerms.oneVisit(p, e) || !BookingTerms.apart(p, e) && BookingTerms.sameMoment(pl, day, time(p), p.words, l, start, time(e), e.words) }) plans += Triple(e, l, start)
         }

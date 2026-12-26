@@ -29,8 +29,9 @@ object PlanCheck {
         val end = end(l, day, time, text, at, sent) ?: return doubtful()
         val endTime = endClock(l.end)
         val rows = tableRows(l, text)
-        var startBad = time != null && wrongRole(text, time, Role.DEPART)
-        var endBad = endTime != null && wrongRole(text, endTime, Role.ARRIVE)
+        // The words are those of a timetable. In the mail of a rental or a room "an" and "ab" stand beside any time: "Abholung an der Station um 10:00".
+        var startBad = l.moves && time != null && wrongRole(text, time, Role.DEPART)
+        var endBad = l.moves && endTime != null && wrongRole(text, endTime, Role.ARRIVE)
         if (rows != null) {
             val dep = rowTime(rows.fromLine, Role.DEPART)
             val arr = rowTime(rows.toLine, Role.ARRIVE)

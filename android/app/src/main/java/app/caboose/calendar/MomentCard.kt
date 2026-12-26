@@ -64,9 +64,11 @@ object MomentCard {
         /** The name of the zone that [time] is in, blank when it is not known. */ val zoneId: String = "", val gateCloses: String = "",
         /** The person said that it is done. */ val closed: Boolean = false,
         /** Where and when a journey ends, which is where the person is after it. */ val arrives: Arrival? = null,
+        /** In a notice: nobody knows yet whether the car goes back then or another one starts, see [app.caboose.folders.RentalEnd]. */ val asks: Boolean = false,
+        /** In a notice: the times that the mails tell for it, when they are not one. */ val told: List<String> = emptyList(),
     ) {
         /** The word that closes it, blank when there is none. */
-        val closing: String get() = Closing.word(legType, role)
+        val closing: String get() = if (asks) "" else Closing.word(legType, role)
         val timed: Boolean get() = time != null || times.isNotEmpty()
         /** How long before it the notice of the day comes. */
         val lead: Duration get() = if (legType == Leg.FLIGHT) Duration.ofHours(3) else Duration.ofHours(1)

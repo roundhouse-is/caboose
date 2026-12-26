@@ -59,6 +59,7 @@ data class Leg(
     val people: List<Rider> = emptyList(), val cancelled: Boolean = false, /** It was in the booking data of the mail and was read by code. */ val data: Boolean = false,
     /** The ticket that names this part says that it is not valid for it, and the sentence that says so. */
     val notCovered: Boolean = false, val coverQuote: String = "",
+    /** What the person said a rental without a return is: only the [END] of another one, or a car of its [OWN], see [RentalEnd]. */ val part: String = "",
 ) {
     val moves get() = type in ways
     val text get() = Json.encodeToString(this)
@@ -138,6 +139,7 @@ data class Leg(
     companion object {
         /** The [FolderEntry.kind] of an entry that has one of these. */
         const val KIND = "plan"
+        const val END = "end"; const val OWN = "own"
         const val FLIGHT = "flight"; const val TRAIN = "train"; const val BUS = "bus"; const val BOAT = "boat"; const val STAY = "stay"; const val CAR = "car"; const val TABLE = "table"; const val OTHER = "other"
         val ways = setOf(FLIGHT, TRAIN, BUS, BOAT)
         val types = ways + setOf(STAY, CAR, TABLE, OTHER)

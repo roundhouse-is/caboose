@@ -52,8 +52,12 @@ nonisolated enum MomentCard {
         var closed = false
         /// Where and when a journey ends, which is where the person is after it.
         var arrives: Arrival?
+        /// In a notice: nobody knows yet whether the car goes back then or another one starts, see `RentalEnd`.
+        var asks = false
+        /// In a notice: the times that the mails tell for it, when they are not one.
+        var told: [String] = []
         /// The word that closes it, blank when there is none.
-        var closing: String { Closing.word(legType, role) }
+        var closing: String { asks ? "" : Closing.word(legType, role) }
         var timed: Bool { time != nil || !times.isEmpty }
         /// How long before it the notice of the day comes.
         var lead: TimeInterval { legType == Leg.flight ? 3 * 3_600 : 3_600 }

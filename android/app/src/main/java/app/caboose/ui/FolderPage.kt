@@ -618,6 +618,10 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
                 if (i > 0) Rule()
                 CancelAskRow(a, { see(a.mail.id) }) { t -> away(if (t == null) "None of these" else "Marked as cancelled") { w -> val old = w.cancels(id, a.mail.id, t); { it.undoCancels(id, old) } } }
             } }
+            if (!closed && trip != null && state.rentalAsks.isNotEmpty()) Part("You decide") { state.rentalAsks.forEachIndexed { i, a ->
+                if (i > 0) Rule()
+                RentalAskRow(a, state.mail(a.entry), { show(a.entry) }) { part -> away(if (part == Leg.END) "One rental" else "Two rentals") { w -> val old = w.rental(id, a.entry.id, part); { it.undo(id, entries = old) } } }
+            } }
             if (trip != null && clock != null) TripTop(trip, clock, files, acts, showNext = false)
             if (plan != null && phase != null) TripNotBooked(id, f, plan, phase, today, !closed, tripData, termsResult, state, snack)
             state.stepCards.forEachIndexed { i, e ->
@@ -1268,6 +1272,21 @@ internal fun CancelAskRow(a: TicketCancel.Ask, onOpen: () -> Unit, onPick: (Tick
     Column(Modifier.padding(start = 14.dp, end = 14.dp, bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         a.tickets.forEach { t -> OutlineButton(t.label, Modifier.fillMaxWidth(), spoken = "It cancels: ${t.label}") { onPick(t) } }
         OutlineButton(TicketCancel.NONE_OF_THESE, Modifier.fillMaxWidth(), spoken = "It cancels none of these") { onPick(null) }
+    }
+}
+
+/** A rental that starts where and when another one ends: the return of that car, or another one. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun RentalAskRow(a: RentalEnd.Ask, mail: FolderMail?, onOpen: () -> Unit, onPick: (String) -> Unit) {
+    Column(Modifier.opens(if (mail?.isPaper == true) "open its paper" else "open its mail", onOpen), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        if (mail != null) Text((if (mail.isPaper) "" else "Mail from ") + SourceLabel.of(mail, ZoneId.systemDefault()), style = T.small, color = C.text2)
+        Text(RentalEnd.WHICH, style = T.bold, color = C.text)
+        Text(a.line, style = T.body, color = C.text)
+    }
+    FlowRow(Modifier.padding(start = 14.dp, end = 14.dp, bottom = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlineButton(RentalEnd.IS_RETURN, evenButton()) { onPick(Leg.END) }
+        OutlineButton(RentalEnd.OTHER_CAR, evenButton()) { onPick(Leg.OWN) }
     }
 }
 

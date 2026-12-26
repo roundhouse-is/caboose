@@ -62,7 +62,7 @@ class FolderTrip private constructor(internal val state: FolderState, val stops:
     }
 
     /** In the order of the journey. Who flies across the date line can have the same day twice. */
-    val days: List<TripDay> = stops.flatMap { s -> listOfNotNull(TripRow(s, false, begins(s)), if (s.returns) TripRow(s, true, lands(s)!!) else null) }
+    val days: List<TripDay> = stops.flatMap { s -> listOfNotNull(if (s.leg.part == Leg.END) null else TripRow(s, false, begins(s)), if (s.returns) TripRow(s, true, lands(s)!!) else null) }
         .sortedWith(compareBy({ it.at }, { it.ends }, { it.stop.entry.id })).fold(ArrayList<Pair<LocalDate, ArrayList<TripRow>>>()) { out, r ->
             val d = if (r.ends) r.stop.endDay!! else r.stop.day
             out.apply { if (lastOrNull()?.first == d) last().second += r else add(d to arrayListOf(r)) }
@@ -86,7 +86,7 @@ class FolderTrip private constructor(internal val state: FolderState, val stops:
                     // Nobody picks a car up hours after the time without a word, so the return comes up by itself.
                     if (l.type == Leg.CAR && s.time != null) minOf(end(s.day, from), start.plus(LATE)) else end(s.day, from), role = "start", time = clockText(s.time)),
                 s.endDay?.let { d -> val t = s.endTime; Moment(s, (if (l.type == Leg.CAR) l.giveBack() else "Check out of ${l.name.ifEmpty { "your hotel" }}") + (t?.let { " by $it" } ?: ""), d, lands(s)!!, if (t == null) end(d, l.last.zone) else lands(s)!!, ends = true, role = "end", time = clockText(t)) },
-            )
+            ).filter { it.ends || l.part != Leg.END }
             // Untimed other events stay on their day without appearing in Next.
             s.time == null -> emptyList()
             else -> listOf(Moment(s, l.title(s.entry.words) + stop, s.day, start, start, role = "start", time = clockText(s.time)))

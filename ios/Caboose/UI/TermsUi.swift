@@ -106,6 +106,38 @@ struct CancelAsks: View {
     }
 }
 
+/// The rentals that start where and when another one ends: the return of that car, or another one.
+struct RentalAsks: View {
+    let asks: [RentalEnd.Ask], mail: (FolderEntry) -> FolderMail?, open: (RentalEnd.Ask) -> Void, pick: (RentalEnd.Ask, String) -> Void
+    @Environment(\.dynamicTypeSize) private var type
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Stencil("You decide", Ink.soft)
+            VStack(alignment: .leading, spacing: 14) {
+                ForEach(Array(asks.enumerated()), id: \.element.id) { i, a in
+                    let m = mail(a.entry)
+                    if i > 0 { Rule() }
+                    Button { open(a) } label: {
+                        VStack(alignment: .leading, spacing: 3) {
+                            if let m { Text((m.isPaper ? "" : "Mail from ") + SourceLabel.of(m, zone: .current)).voice(.small, Ink.soft) }
+                            Text(RentalEnd.which).voice(.strong)
+                            Text(a.line).voice(.body)
+                        }
+                        .multilineTextAlignment(.leading).frame(maxWidth: .infinity, minHeight: 48, alignment: .leading).contentShape(.rect)
+                    }
+                    .buttonStyle(.plain).accessibilityElement(children: .combine).accessibilityHint(m?.isPaper == true ? "Opens its paper" : "Opens its mail")
+                    if type.isAccessibilitySize { VStack(spacing: 8) { buttons(a) } } else { Pair { buttons(a) } }
+                }
+            }
+            .padding(14).frame(maxWidth: .infinity, alignment: .leading).card()
+        }
+    }
+    @ViewBuilder private func buttons(_ a: RentalEnd.Ask) -> some View {
+        Button(RentalEnd.isReturn) { pick(a, Leg.partEnd) }.buttonStyle(OutlineButton())
+        Button(RentalEnd.otherCar) { pick(a, Leg.partOwn) }.buttonStyle(OutlineButton())
+    }
+}
+
 private struct DeadlineStripView: View {
     let d: TermsView.Deadline
     @Environment(\.dynamicTypeSize) private var type

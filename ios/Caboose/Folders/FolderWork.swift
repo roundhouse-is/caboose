@@ -1180,6 +1180,14 @@ struct FolderWork {
         settle(cur)
         return [old]
     }
+    /// The person says what a rental without a return is: `Leg.partEnd` of another one or a car of its own. Gives the entry as it was.
+    @discardableResult func rental(_ f: Folder, _ id: Int, _ part: String) async -> [FolderEntry] {
+        guard let cur = editable(f) else { return [] }
+        return change(cur, id) { e in
+            guard var l = Leg.of(e) else { return }
+            l.part = part; e.plan = l.text; e.confirmed = true
+        }
+    }
     /// The person says that this is not so.
     @discardableResult func takeOut(_ f: Folder, _ id: Int) async -> [FolderEntry] {
         guard let cur = editable(f) else { return [] }

@@ -42,6 +42,10 @@ nonisolated struct FolderState: Sendable {
     private let payments: [Int: [FolderEntry]]
     /// What the person closed of the bookings. Only `FolderTrip`, `Ahead` and the count of today read it.
     let closings: [Closing.Kept]
+    /// What may be the return of a rental or the start of another car, for the page to ask, see `RentalEnd`.
+    let rentalAsks: [RentalEnd.Ask]
+    /// The returns that another mail tells, for the notices, see `Ahead`.
+    let rentalEnds: [RentalEnd.End]
     /// Patient name when this health folder is for someone else, or empty for the user's own folder.
     let patient: String
     /// The journey, when the bookings make one.
@@ -59,11 +63,14 @@ nonisolated struct FolderState: Sendable {
         let visible = FolderPapers.counted(mails, entries)
         let live = Self.live(visible, mails), gone = Set(live.filter(\.gone).map(\.id))
         let kept = live.filter { !gone.contains($0.id) && !($0.replaced.map(gone.contains) ?? false) }, ids = Set(kept.filter { !Self.quiet($0, mails, entries) }.map(\.id))
-        let visibleSorted = kept.map { e in var e = e; if let r = e.replaced, !ids.contains(r) { e.replaced = nil }; return e }.sorted { ($0.at, $0.id) > ($1.at, $1.id) }
+        let told = RentalEnd.of(kept.map { e in var e = e; if let r = e.replaced, !ids.contains(r) { e.replaced = nil }; return e }, mails, zone)
+        rentalAsks = told.asks; rentalEnds = told.ends
+        let asked = Set(told.asks.map(\.id)), put = Dictionary(told.entries.map { ($0.id, $0) }) { a, _ in a }
+        let visibleSorted = told.entries.sorted { ($0.at, $0.id) > ($1.at, $1.id) }
         func healthOnly(_ e: FolderEntry) -> Bool { e.kind == .medicine || e.kind == .diagnosis || e.kind == .notice || e.kind == .candidate || (e.kind == .person && (e.label == "practice" || e.label == "patient")) }
         let all = visibleSorted.filter { !healthOnly($0) && $0.kind != .term && $0.kind != .closed && !Self.quiet($0, mails, entries) }
         func known(_ e: FolderEntry) -> Bool { e.kind == .number || e.kind == .person }
-        self.mails = mails; self.zone = zone; self.today = today; given = visible; newest = all
+        self.mails = mails; self.zone = zone; self.today = today; given = visible.filter { !asked.contains($0.id) }.map { $0.kind == .plan ? put[$0.id] ?? $0 : $0 }; newest = all
         now = all.filter(\.current); payments = Self.shared(Self.payments(now, all), all); byId = Dictionary(all.map { ($0.id, $0) }) { a, _ in a }
         medicines = visibleSorted.filter { $0.kind == .medicine }
         diagnoses = visibleSorted.filter { $0.kind == .diagnosis }

@@ -48,14 +48,29 @@ object Ahead {
     private val CLOSE = Duration.ofMinutes(30)
     const val UNLOCK = "Unlock to see where"
     const val UNLOCK_HEALTH = "Unlock to see more"
+    private const val ASK = "Your rental car, return or pick-up?"
+    private const val WHICH = "Open to say which."
 
-    /** The moments of a folder. A doubtful booking speaks up on its page only. [cards]: the days that the card of a letter takes care of, and [ended] those that are done on it. */
+    /** The moments of a folder. A doubtful booking speaks up on its page only, but for a return that another mail is sure of. [cards]: the days that the card of a letter takes care of, and [ended] those that are done on it. */
     fun of(s: FolderState, zone: ZoneId, cards: Set<String> = emptySet(), ended: Set<String> = emptySet(), hidden: Boolean = false, terms: AgreementTerms.Result = AgreementTerms.of(s.given, s.mails, zone)): List<One> {
-        val booked = FolderTrip.of(s, zone, 1, doubts = false)?.let { MomentCard.all(it, terms) }.orEmpty().map { c -> c.copy(bring = BringLines.shown(c.bring) { _, _ -> null }) }
+        val booked = returns(s, zone, terms, FolderTrip.of(s, zone, 1, doubts = false)?.let { MomentCard.all(it, terms) }.orEmpty()).map { c -> c.copy(bring = BringLines.shown(c.bring) { _, _ -> null }) }
         val visits = s.timeline.filter { it.current && it.kind == "appointment" }.mapNotNull { e -> val day = FolderRemind.day(e.kind, e.value); if (day in ended) null else visit(s, e, zone)?.let { One(it, hidden, covered = day in cards) } }
             // A booking that starts then is the same thing.
             .filter { v -> booked.none { it.at == v.card.at && it.timed == v.card.timed } }
         return (booked.map { One(it, hidden) } + visits).sortedBy { it.card.at }
+    }
+
+    /** [l] with the returns that another mail tells, see [RentalEnd.End]. Of two times the first one counts: too early is a wait, too late is a fee. */
+    private fun returns(s: FolderState, zone: ZoneId, terms: AgreementTerms.Result, l: List<MomentCard.Card>): List<MomentCard.Card> {
+        if (s.rentalEnds.isEmpty()) return l
+        val all by lazy { FolderTrip.of(s, zone, 1)?.let { MomentCard.all(it, terms) }.orEmpty() }
+        return s.rentalEnds.fold(l) { out, e ->
+            fun of(c: MomentCard.Card) = c.legType == Leg.CAR && c.role == "end" && e.rental in c.sources
+            val c = out.firstOrNull(::of) ?: all.firstOrNull(::of) ?: return@fold out
+            val had = listOfNotNull(c.time).plus(c.times).mapNotNull(FolderTrip::clock); val times = (had + e.times).distinct().sorted(); val t = times.firstOrNull()
+            val at = if (t == null) c.at else c.at.plus(Duration.between(had.minOrNull() ?: LocalTime.NOON, t))
+            out.filterNot(::of) + c.copy(time = t?.toString(), times = emptyList(), conflict = false, at = at, asks = e.asks, told = if (times.size > 1) times.map { it.toString() } else emptyList(), title = if (e.asks) ASK else c.title)
+        }
     }
 
     private fun visit(s: FolderState, e: FolderEntry, zone: ZoneId): MomentCard.Card? {
@@ -114,12 +129,12 @@ object Ahead {
         val first = l.firstOrNull() ?: return null; val c = first.card
         fun go(o: One) = o.plan?.takeIf { !o.hidden }?.let { Leave.leave(it, zone) }.orEmpty()
         fun rest(o: One) = if (o.hidden) emptyList() else listOf(o.plan?.let { Leave.way(it, zone) + "." }.orEmpty(), where(o.card), if (o.card.gateCloses.isEmpty()) "" else "Gate closes ${o.card.gateCloses}.", if (o.card.booking.isEmpty()) "" else "Booking ${o.card.booking}.", clocks(o.card, zone)).filter { it.isNotEmpty() }
-        val text = rest(first).joinToString(" ") + l.drop(1).joinToString("") { o -> "\n" + (listOf(title(o) + ".", go(o).let { if (it.isEmpty()) "" else "$it." }) + rest(o)).filter { it.isNotEmpty() }.joinToString(" ") } +
+        val text = rest(first).joinToString(" ") + l.drop(1).joinToString("") { o -> "\n" + (listOf(title(o).let { if (it.endsWith("?")) it else "$it." }, go(o).let { if (it.isEmpty()) "" else "$it." }) + rest(o)).filter { it.isNotEmpty() }.joinToString(" ") } +
             // The one behind it is named once: as a line of its own in this notice, or here.
             (if (l.size > 1 || first.hidden) "" else first.plan?.then?.takeIf { it.isNotEmpty() }?.let { "\n$it" }.orEmpty())
         val own = l.drop(1).joinToString("") { "${short(it, zone)}\n" }
         val leave = go(first)
-        return Say(l, if (leave.isEmpty()) title(first) else "$leave: ${small(c)}, ${by(c)}${hour(c)}", text.trim().ifEmpty { if (first.hidden) "Open it to read more." else "" }, short(first, zone), own + if (first.doctor) UNLOCK_HEALTH else UNLOCK,
+        return Say(l, if (leave.isEmpty()) title(first) else "$leave: " + if (c.asks) title(first).replaceFirstChar(Char::lowercase) else "${small(c)}, ${by(c)}${hour(c)}", text.trim().ifEmpty { if (first.hidden) "Open it to read more." else "" }, short(first, zone), own + if (first.doctor) UNLOCK_HEALTH else UNLOCK,
             if (first.hidden || c.legType == Leg.CAR || c.legType == Leg.STAY) "" else c.title + ".", l.maxOf { it.card.past }, quiet = Gate.inQuiet(quiet, now.hour) && l.all { it.covered || it.key in named }, leave = leave)
     }
 
@@ -142,21 +157,22 @@ object Ahead {
 
     // ---- the words ----
 
-    private fun by(c: MomentCard.Card) = if (c.legType == Leg.STAY && c.role == "start") "from " else if (c.role == "end") "by " else ""
+    private fun by(c: MomentCard.Card) = if (c.legType == Leg.STAY && c.role == "start") "from " else if (c.role == "end" && !c.asks) "by " else ""
     private fun hour(c: MomentCard.Card) = c.time ?: c.times.joinToString(" or ")
     private fun own(c: MomentCard.Card) = c.legType == Leg.CAR || c.legType == Leg.STAY
     private fun small(c: MomentCard.Card) = if (own(c)) c.title.replaceFirstChar(Char::lowercase) else c.title
     /** What it is without a name or a place. */
     private fun thing(c: MomentCard.Card) = if (own(c)) small(c) else when (c.legType) { Leg.TABLE -> "a table"; in Leg.ways -> "a ${c.legType}"; Closing.APPOINTMENT -> "an appointment"; else -> "a booking" }
-    private fun title(o: One) = if (o.hidden) "Appointment, ${hour(o.card)}" else "${o.card.title}, ${by(o.card)}${hour(o.card)}"
+    private fun title(o: One) = if (o.hidden) "Appointment, ${hour(o.card)}" else if (o.card.asks) "Your rental car, ${hour(o.card)}, return or pick-up?" else "${o.card.title}, ${by(o.card)}${hour(o.card)}"
     private fun short(o: One, zone: ZoneId): String {
         val c = o.card
-        val name = when (c.legType) { Leg.CAR -> if (c.role == "end") "Car return" else "Pick-up"; Leg.STAY -> if (c.role == "end") "Check-out" else "Check-in"; Leg.TABLE -> "Table"; in Leg.ways -> c.legType.replaceFirstChar(Char::uppercase); else -> "Booking" }
+        val name = when (c.legType) { Leg.CAR -> if (c.asks) "Car return or pick-up" else if (c.role == "end") "Car return" else "Pick-up"; Leg.STAY -> if (c.role == "end") "Check-out" else "Check-in"; Leg.TABLE -> "Table"; in Leg.ways -> c.legType.replaceFirstChar(Char::uppercase); else -> "Booking" }
         return (if (o.doctor) "Appointment, ${hour(c)}" else "$name ${by(c).ifEmpty { "at " }}${hour(c)}") + (here(c, zone)?.let { ", $it on your phone" } ?: "")
     }
-    private fun later(c: MomentCard.Card, zone: ZoneId) = (if (c.timed) "${by(c)}${there(c, zone)}: " else "") + (if (c.timed) c.title else small(c)) + c.companyShown.let { if (it.isEmpty()) "" else if (c.legType == Leg.STAY) (if (c.role == "end") " of $it" else " at $it") else ", $it" } + (if (c.gateCloses.isEmpty()) "" else ", gate closes ${c.gateCloses}") + (here(c, zone)?.let { ", " + (if (far(c, zone)) "${hour(c)} " else "") + Zones.shown(c.zoneId) } ?: "")
+    private fun later(c: MomentCard.Card, zone: ZoneId) = if (c.asks) (if (c.timed) "${there(c, zone)}: " else "") + "${small(c)} ${WHICH.dropLast(1)}" else (if (c.timed) "${by(c)}${there(c, zone)}: " else "") + (if (c.timed) c.title else small(c)) + c.companyShown.let { if (it.isEmpty()) "" else if (c.legType == Leg.STAY) (if (c.role == "end") " of $it" else " at $it") else ", $it" } + (if (c.gateCloses.isEmpty()) "" else ", gate closes ${c.gateCloses}") + (here(c, zone)?.let { ", " + (if (far(c, zone)) "${hour(c)} " else "") + Zones.shown(c.zoneId) } ?: "")
     /** Where to be, as the card says it, with what the card says of an address that no mail gave. */
-    private fun where(c: MomentCard.Card) = listOf(c.placeLine.removePrefix("${c.title}, "), if (c.placeLine.contains(c.placeShown)) "" else c.placeShown, c.gateLine).filter { it.isNotEmpty() && it != c.title }.joinToString(", ").let { if (it.isEmpty()) "" else "$it." } +
+    private fun where(c: MomentCard.Card) = listOf(if (c.asks) WHICH else "", if (c.told.isEmpty()) "" else "${if (c.told.size == 2) "Two" else "${c.told.size}"} times are told: ${c.told.dropLast(1).joinToString(", ")} and ${c.told.last()}.", place(c)).filter { it.isNotEmpty() }.joinToString(" ")
+    private fun place(c: MomentCard.Card) = listOf(c.placeLine.removePrefix("${c.title}, "), if (c.placeLine.contains(c.placeShown)) "" else c.placeShown, c.gateLine).filter { it.isNotEmpty() && it != c.title }.joinToString(", ").let { if (it.isEmpty()) "" else "$it." } +
         listOf(c.found, c.coverLine).filter { it.isNotEmpty() }.joinToString("") { " " + it.trimEnd('.') + "." }
     /** The hour on the phone, when its clock shows another one than that of the place. */
     private fun here(c: MomentCard.Card, zone: ZoneId): String? {

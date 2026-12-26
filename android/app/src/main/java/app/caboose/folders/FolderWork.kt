@@ -1293,6 +1293,9 @@ class FolderWork(
         e.copy(folderId = old.folderId, kind = old.kind, quote = old.quote, source = old.source, sourceId = old.sourceId, at = old.at, doubt = old.doubt, confirmed = false, fix = FolderEntry.MINE, fixedAt = clock(), was = old.was.ifEmpty { old.value.ifEmpty { old.words } })
     }
 
+    /** The person says what a rental without a return is: [Leg.END] of another one or a car of its [Leg.OWN]. Gives the entry as it was. */
+    suspend fun rental(id: Long, entry: Long, part: String): List<FolderEntry> = fix(id, entry) { e -> Leg.of(e)?.let { e.copy(plan = it.copy(part = part).text, confirmed = true) } ?: e }
+
     /** The person says that this is not so. */
     suspend fun takeOut(id: Long, entry: Long): List<FolderEntry> = fix(id, entry) { it.copy(fix = FolderEntry.GONE, fixedAt = clock(), confirmed = false) }
 

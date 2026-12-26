@@ -31,11 +31,13 @@ nonisolated enum Ahead {
     /// Two that come this close are one notice.
     private static let close: TimeInterval = 30 * 60
     static let unlock = "Unlock to see where", unlockHealth = "Unlock to see more", open = "Open it to read more."
+    private static let ask = "Your rental car, return or pick-up?", which = "Open to say which."
 
-    /// The moments of a folder. A doubtful booking speaks up on its page only. `cards`: the days that the card of a letter takes care of, and
+    /// The moments of a folder. A doubtful booking speaks up on its page only, but for a return that another mail is sure of. `cards`: the days that the card of a letter takes care of, and
     /// `ended` those that are done on it.
     static func of(_ s: FolderState, _ zone: TimeZone, cards: Set<String> = [], ended: Set<String> = [], hidden: Bool = false, folder: UUID? = nil, terms: AgreementTerms.Result? = nil) -> [One] {
-        var booked = FolderTrip.of(s, zone, least: 1, doubts: false).map { MomentCard.all($0, terms ?? AgreementTerms.of(s.given, mails: s.mails, zone: zone)) } ?? []
+        func moments(_ t: FolderTrip?) -> [MomentCard.Card] { t.map { MomentCard.all($0, terms ?? AgreementTerms.of(s.given, mails: s.mails, zone: zone)) } ?? [] }
+        var booked = returns(s, moments(FolderTrip.of(s, zone, least: 1, doubts: false))) { moments(FolderTrip.of(s, zone, least: 1)) }
         for i in booked.indices { booked[i].bring = BringLines.shown(booked[i].bring) { _, _ in nil } }
         let visits = s.timeline.filter { $0.current && $0.kind == .appointment }.compactMap { e -> One? in
             let day = FolderRemind.day(e.kind, e.value)
@@ -44,6 +46,21 @@ nonisolated enum Ahead {
         // A booking that starts then is the same thing.
         .filter { v in !booked.contains { $0.at == v.card.at && $0.timed == v.card.timed } }
         return ordered(booked.map { One(card: $0, hidden: hidden, folder: folder) } + visits) { $0.card.at < $1.card.at }
+    }
+
+    /// `l` with the returns that another mail tells, see `RentalEnd.End`. Of two times the first one counts: too early is a wait, too late is a fee.
+    private static func returns(_ s: FolderState, _ l: [MomentCard.Card], _ doubtful: () -> [MomentCard.Card]) -> [MomentCard.Card] {
+        if s.rentalEnds.isEmpty { return l }
+        let all = l + doubtful()
+        return s.rentalEnds.reduce(l) { out, e in
+            func of(_ c: MomentCard.Card) -> Bool { c.legType == Leg.car && c.role == "end" && c.sources.contains(e.rental) }
+            guard var c = all.first(where: of) else { return out }
+            let had = ([c.time].compactMap(\.self) + c.times).compactMap(FolderTrip.clock), times = Set(had + e.times.compactMap(FolderTrip.clock)).sorted()
+            if let t = times.first { c.at += TimeInterval((t - (had.min() ?? 720)) * 60); c.time = FolderTrip.shown(t) }
+            c.times = []; c.conflict = false; c.asks = e.asks; c.told = times.count > 1 ? times.map(FolderTrip.shown) : []
+            if e.asks { c.title = ask }
+            return out.filter { !of($0) } + [c]
+        }
     }
 
     private static func visit(_ s: FolderState, _ e: FolderEntry, _ zone: TimeZone) -> MomentCard.Card? {
@@ -122,11 +139,11 @@ nonisolated enum Ahead {
         func leaves(_ o: One) -> String {
             o.hidden ? "" : o.plan.map { Leave.leave($0, zone) } ?? ""
         }
-        let others = l.dropFirst(), more = others.map { o in "\n" + ([title(o) + ".", leaves(o).isEmpty ? "" : leaves(o) + "."].filter { !$0.isEmpty } + rest(o)).joined(separator: " ") }.joined()
+        let others = l.dropFirst(), more = others.map { o in "\n" + ([title(o).hasSuffix("?") ? title(o) : title(o) + ".", leaves(o).isEmpty ? "" : leaves(o) + "."].filter { !$0.isEmpty } + rest(o)).joined(separator: " ") }.joined()
         // The one behind it is named once: as a line of its own in this notice, or here.
         let then = others.isEmpty && !first.hidden ? first.plan.map { $0.then.isEmpty ? "" : "\n" + $0.then } ?? "" : ""
         let text = (rest(first).joined(separator: " ") + more + then).trimmingCharacters(in: .whitespacesAndNewlines), leave = leaves(first), c = first.card
-        return Say(of: l, title: leave.isEmpty ? title(first) : "\(leave): \(small(c)), \(by(c))\(hour(c))", text: text.isEmpty && first.hidden ? open : text, locked: short(first, zone), lockedText: others.map { "\(short($0, zone))\n" }.joined() + (first.doctor ? unlockHealth : unlock),
+        return Say(of: l, title: leave.isEmpty ? title(first) : "\(leave): " + (c.asks ? title(first).prefix(1).lowercased() + title(first).dropFirst() : "\(small(c)), \(by(c))\(hour(c))"), text: text.isEmpty && first.hidden ? open : text, locked: short(first, zone), lockedText: others.map { "\(short($0, zone))\n" }.joined() + (first.doctor ? unlockHealth : unlock),
                    lead: first.hidden || own(first.card) ? "" : first.card.title + ".", until: until, quiet: FolderRemind.asleep(Moment(now, zone)) && l.allSatisfy { $0.covered || named.contains($0.key) }, leave: leave)
     }
 
@@ -157,7 +174,7 @@ nonisolated enum Ahead {
 
     // MARK: The words
 
-    private static func by(_ c: MomentCard.Card) -> String { c.legType == Leg.stay && c.role == "start" ? "from " : c.role == "end" ? "by " : "" }
+    private static func by(_ c: MomentCard.Card) -> String { c.legType == Leg.stay && c.role == "start" ? "from " : c.role == "end" && !c.asks ? "by " : "" }
     private static func hour(_ c: MomentCard.Card) -> String { c.time ?? c.times.joined(separator: " or ") }
     private static func own(_ c: MomentCard.Card) -> Bool { c.legType == Leg.car || c.legType == Leg.stay }
     private static func small(_ c: MomentCard.Card) -> String { own(c) ? c.title.prefix(1).lowercased() + c.title.dropFirst() : c.title }
@@ -165,14 +182,15 @@ nonisolated enum Ahead {
     private static func thing(_ c: MomentCard.Card) -> String {
         own(c) ? small(c) : c.legType == Leg.table ? "a table" : Leg.ways.contains(c.legType) ? "a \(c.legType)" : c.legType == Closing.appointment ? "an appointment" : "a booking"
     }
-    private static func title(_ o: One) -> String { o.hidden ? "Appointment, \(hour(o.card))" : "\(o.card.title), \(by(o.card))\(hour(o.card))" }
+    private static func title(_ o: One) -> String { o.hidden ? "Appointment, \(hour(o.card))" : o.card.asks ? "Your rental car, \(hour(o.card)), return or pick-up?" : "\(o.card.title), \(by(o.card))\(hour(o.card))" }
     private static func short(_ o: One, _ zone: TimeZone) -> String {
         let c = o.card, end = c.role == "end", at = by(c)
-        let name = c.legType == Leg.car ? end ? "Car return" : "Pick-up" : c.legType == Leg.stay ? end ? "Check-out" : "Check-in" : c.legType == Leg.table ? "Table"
+        let name = c.legType == Leg.car ? c.asks ? "Car return or pick-up" : end ? "Car return" : "Pick-up" : c.legType == Leg.stay ? end ? "Check-out" : "Check-in" : c.legType == Leg.table ? "Table"
             : Leg.ways.contains(c.legType) ? c.legType.prefix(1).uppercased() + c.legType.dropFirst() : "Booking"
         return (o.doctor ? "Appointment, \(hour(c))" : "\(name) \(at.isEmpty ? "at " : at)\(hour(c))") + (here(c, zone).map { ", \($0) on your phone" } ?? "")
     }
     private static func later(_ c: MomentCard.Card, _ zone: TimeZone) -> String {
+        if c.asks { return (c.timed ? "\(there(c, zone)): " : "") + "\(small(c)) \(undotted(which))" }
         let company = c.companyShown, house = company.isEmpty ? "" : c.legType == Leg.stay ? c.role == "end" ? " of \(company)" : " at \(company)" : ", \(company)"
         let clock = here(c, zone).map { _ in ", " + (far(c, zone) ? "\(hour(c)) " : "") + Zones.shown(c.zoneId) } ?? ""
         return (c.timed ? "\(by(c))\(there(c, zone)): \(c.title)" : small(c)) + house + (c.gateCloses.isEmpty ? "" : ", gate closes \(c.gateCloses)") + clock
@@ -181,7 +199,8 @@ nonisolated enum Ahead {
     private static func place(_ c: MomentCard.Card) -> String {
         let line = c.placeLine, start = "\(c.title), ", bare = line.hasPrefix(start) ? String(line.dropFirst(start.count)) : line
         let at = [bare, line.contains(c.placeShown) ? "" : c.placeShown, c.gateLine].filter { !$0.isEmpty && $0 != c.title }.joined(separator: ", ")
-        return (at.isEmpty ? "" : "\(at).") + [c.found, c.coverLine].filter { !$0.isEmpty }.map { " \(undotted($0))." }.joined()
+        let told = c.told.isEmpty ? "" : "\(c.told.count == 2 ? "Two" : "\(c.told.count)") times are told: \(c.told.dropLast().joined(separator: ", ")) and \(c.told[c.told.count - 1])."
+        return [c.asks ? which : "", told, at.isEmpty ? "" : "\(at)."].filter { !$0.isEmpty }.joined(separator: " ") + [c.found, c.coverLine].filter { !$0.isEmpty }.map { " \(undotted($0))." }.joined()
     }
     private static func undotted(_ s: String) -> String { var s = s; while s.hasSuffix(".") { s.removeLast() }; return s }
     /// The hour on the phone, when its clock shows another one than that of the place.

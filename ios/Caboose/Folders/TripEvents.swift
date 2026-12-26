@@ -35,7 +35,7 @@ nonisolated enum TripEvents {
         let end = s.endTime.map(FolderTrip.shown)
         let seats = l.people.filter { !$0.seat.isEmpty }.map { "\($0.name) \($0.seat)".trimmingCharacters(in: .whitespaces) }.joined(separator: ", ")
         let notes = [
-            !l.moves && whole ? time.map { "From \($0)" } ?? "" : "",
+            !l.moves && whole && l.part != Leg.partEnd ? time.map { "From \($0)" } ?? "" : "",
             l.closes.isEmpty ? "" : "Gate closes \(l.closes)",
             end.map { l.moves ? "Arrives \($0), \(Zones.shown(l.to.zone))" : whole ? "Until \($0)" : "" } ?? "",
             l.booking.isEmpty ? "" : "Booking \(l.booking)", seats.isEmpty ? "" : "Seats: \(seats)",

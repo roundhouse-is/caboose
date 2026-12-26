@@ -43,8 +43,9 @@ nonisolated enum PlanCheck {
         guard right, let end = end(l, day, start, text, at, sent) else { return doubtful }
         let endTime = endClock(l.end)
         let rows = tableRows(l, text)
-        var startBad = time.map { wrongRole(text, $0.hour * 60 + $0.minute, .depart) } ?? false
-        var endBad = endTime.map { wrongRole(text, $0, .arrive) } ?? false
+        // The words are those of a timetable. In the mail of a rental or a room "an" and "ab" stand beside any time: "Abholung an der Station um 10:00".
+        var startBad = l.moves && time.map { wrongRole(text, $0.hour * 60 + $0.minute, .depart) } == true
+        var endBad = l.moves && endTime.map { wrongRole(text, $0, .arrive) } == true
         if let rows {
             let dep = rowTime(rows.fromLine, .depart), arr = rowTime(rows.toLine, .arrive)
             let fromDates = FolderDates.find(rows.fromLine), toDates = FolderDates.find(rows.toLine)

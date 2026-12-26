@@ -79,6 +79,9 @@ nonisolated struct Leg: Hashable, Sendable {
     var data = false
     /// The ticket that names this part says that it is not valid for it, and the sentence that says so.
     var notCovered = false, coverQuote = ""
+    /// What the person said a rental without a return is: only the `partEnd` of another one, or a car of its own, see `RentalEnd`.
+    var part = ""
+    static let partEnd = "end", partOwn = "own"
 
     var moves: Bool { Self.ways.contains(type) }
     /// Where it ends: a flight in another place, the rest where they began.
@@ -109,18 +112,19 @@ nonisolated struct Leg: Hashable, Sendable {
         if data { f.append(.init("data", .bool(true))) }
         if notCovered { f.append(.init("notCovered", .bool(true))) }
         if !coverQuote.isEmpty { f.append(.init("coverQuote", .string(coverQuote))) }
+        if !part.isEmpty { f.append(.init("part", .string(part))) }
         return JSON.object(f).encoded
     }
-    init(type: String = Leg.other, number: String = "", name: String = "", booking: String = "", from: TripSpot = TripSpot(), to: TripSpot = TripSpot(), end: String = "", boards: String = "", closes: String = "", people: [Rider] = [], cancelled: Bool = false, data: Bool = false, notCovered: Bool = false, coverQuote: String = "") {
+    init(type: String = Leg.other, number: String = "", name: String = "", booking: String = "", from: TripSpot = TripSpot(), to: TripSpot = TripSpot(), end: String = "", boards: String = "", closes: String = "", people: [Rider] = [], cancelled: Bool = false, data: Bool = false, notCovered: Bool = false, coverQuote: String = "", part: String = "") {
         self.type = type; self.number = number; self.name = name; self.booking = booking; self.from = from; self.to = to; self.end = end; self.boards = boards; self.closes = closes; self.people = people; self.cancelled = cancelled; self.data = data
-        self.notCovered = notCovered; self.coverQuote = coverQuote
+        self.notCovered = notCovered; self.coverQuote = coverQuote; self.part = part
     }
     init?(text: String) {
         guard let j = JSON.parse(text), j.fields != nil else { return nil }
         func s(_ k: String) -> String { j[k]?.text ?? "" }
         self.init(type: s("type").isEmpty ? Self.other : s("type"), number: s("number"), name: s("name"), booking: s("booking"), from: TripSpot(j["from"]), to: TripSpot(j["to"]), end: s("end"), boards: s("boards"), closes: s("closes"),
                   people: (j["people"]?.items ?? []).map { Rider(name: $0["name"]?.text ?? "", seat: $0["seat"]?.text ?? "") }, cancelled: j["cancelled"]?.flag ?? false, data: j["data"]?.flag ?? false,
-                  notCovered: j["notCovered"]?.flag ?? false, coverQuote: s("coverQuote"))
+                  notCovered: j["notCovered"]?.flag ?? false, coverQuote: s("coverQuote"), part: s("part"))
     }
     static func of(_ e: FolderEntry) -> Leg? { e.kind == .plan ? Leg(text: e.plan ?? "") : nil }
 

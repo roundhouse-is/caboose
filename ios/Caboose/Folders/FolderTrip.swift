@@ -41,7 +41,7 @@ nonisolated final class FolderTrip: @unchecked Sendable {
         self.state = state; self.stops = stops; self.home = home
         let held = stops.filter { !$0.leg.cancelled }
         legs = held.isEmpty ? stops : held
-        days = Self.group(stops.flatMap { s in [TripRow(stop: s, ends: false, at: begins(s))] + (s.returns ? [TripRow(stop: s, ends: true, at: lands(s)!)] : []) })
+        days = Self.group(stops.flatMap { s in (s.leg.part == Leg.partEnd ? [] : [TripRow(stop: s, ends: false, at: begins(s))]) + (s.returns ? [TripRow(stop: s, ends: true, at: lands(s)!)] : []) })
     }
     /// In the order of the journey. Who flies across the date line can have the same day twice.
     private static func group(_ rows: [TripRow]) -> [TripDay] {
@@ -122,7 +122,7 @@ nonisolated final class FolderTrip: @unchecked Sendable {
             let name = l.name.isEmpty ? "your hotel" : l.name
             // Nobody picks a car up hours after the time without a word, so the return comes up by itself.
             let over = l.type == Leg.car && s.time != nil ? min(end(s.day, from), start + Self.late) : end(s.day, from)
-            var out = [one(l.type == Leg.car ? l.pickUp() + (s.time.map { ", \(Self.shown($0))" } ?? "") : "Check in at \(name)" + (s.time.map { " from \(Self.shown($0))" } ?? ""), s.day, start, over, role: "start", time: s.time.map(Self.shown))]
+            var out = l.part == Leg.partEnd ? [] : [one(l.type == Leg.car ? l.pickUp() + (s.time.map { ", \(Self.shown($0))" } ?? "") : "Check in at \(name)" + (s.time.map { " from \(Self.shown($0))" } ?? ""), s.day, start, over, role: "start", time: s.time.map(Self.shown))]
             if let d = s.endDay, let a = lands(s) {
                 let t = s.endTime
                 out.append(one((l.type == Leg.car ? l.giveBack() : "Check out of \(name)") + (t.map { " by \(Self.shown($0))" } ?? ""), d, a, t == nil ? end(d, l.last.zone) : a, ends: true, role: "end", time: t.map(Self.shown)))

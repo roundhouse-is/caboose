@@ -1,0 +1,1907 @@
+{
+  "about": "A mail or paper that only tells the end of a rental, read by RentalEndTest on Android and RentalEndTests on the iPhone. Everything is invented. mails: what came, with what a model answers for each as entries; stored takes the place of the reading with entries as an older version left them. notices: what Ahead says at a time, evening and go each as title, text and locked title. answer: what the person said about an entry. expect: the rentals of the trip in their order, what is next at now (the line and the one after it), and what the page asks. The ids of the entries count from 1 in the order of the mails.",
+  "zone": "Europe/Berlin",
+  "cases": [
+    {
+      "id": "a-reminder-in-english",
+      "about": "A second mail gives the end of the rental, without the company or the number. A model reads it as a car that starts then, and nothing says that it is no second car, so the page asks.",
+      "now": "2027-02-09T08:00",
+      "mails": [
+        {
+          "id": 1,
+          "at": "2027-01-20T09:00:00Z",
+          "sender": "noreply@kestrelcars.example",
+          "name": "Kestrel Cars",
+          "paper": false,
+          "text": "Hello Mara Lindqvist,\n\nyour rental car is confirmed.\n\nBooking KC-70418\nPick-up: Thursday 4 February 2027, 10:00, Kornmark\nReturn: Tuesday 9 February 2027, Kornmark\n\nPlease bring your driving licence.\nKestrel Cars",
+          "entries": [
+            {
+              "mail": "1",
+              "kind": "plan",
+              "type": "car",
+              "state": "booked",
+              "words": "Rental car",
+              "at": "Kestrel Cars",
+              "from": "Kornmark",
+              "to": "Kornmark",
+              "start": "2027-02-04T10:00",
+              "until": "2027-02-09",
+              "booking": "KC-70418",
+              "quote": "Pick-up: Thursday 4 February 2027, 10:00, Kornmark"
+            }
+          ]
+        },
+        {
+          "id": 2,
+          "at": "2027-02-08T15:00:00Z",
+          "sender": "noreply@kestrelcars.example",
+          "name": "Rental service",
+          "paper": false,
+          "text": "Hello Mara Lindqvist,\n\nyour rental ends tomorrow, Tuesday 9 February 2027, at 23:00 in Kornmark.\nPlease return the car with a full tank.",
+          "entries": [
+            {
+              "mail": "1",
+              "kind": "plan",
+              "type": "car",
+              "state": "booked",
+              "words": "Rental car",
+              "from": "Kornmark",
+              "to": "Kornmark",
+              "start": "2027-02-09T23:00",
+              "quote": "your rental ends tomorrow, Tuesday 9 February 2027, at 23:00 in Kornmark."
+            }
+          ]
+        }
+      ],
+      "expect": {
+        "rentals": [
+          {
+            "start": "2027-02-04T10:00",
+            "end": "2027-02-09",
+            "doubtful": false
+          }
+        ],
+        "next": [
+          "Return the car to Kestrel Cars, Kornmark"
+        ],
+        "asks": [
+          {
+            "entry": 2,
+            "rental": 1,
+            "line": "Kornmark, Tue 9 Feb, 23:00"
+          }
+        ]
+      }
+    },
+    {
+      "id": "a-paper-in-german",
+      "about": "The same in German, on a paper with few words, and the reading takes the town for the company.",
+      "now": "2027-02-09T08:00",
+      "mails": [
+        {
+          "id": 1,
+          "at": "2027-01-20T09:00:00Z",
+          "sender": "noreply@kestrelcars.example",
+          "name": "Kestrel Cars",
+          "paper": false,
+          "text": "Ihr Mietwagen ist gebucht.\nBuchungsnummer KC-70418\nAbholung: Donnerstag, 4. Februar 2027, ab 10:00 Uhr, Kornmark\nRückgabe: Dienstag, 9. Februar 2027, Kornmark\nKestrel Cars",
+          "entries": [
+            {
+              "mail": "1",
+              "kind": "plan",
+              "type": "car",
+              "state": "booked",
+              "words": "Rental car",
+              "at": "Kestrel Cars",
+              "from": "Kornmark",
+              "to": "Kornmark",
+              "start": "2027-02-04T10:00",
+              "until": "2027-02-09",
+              "booking": "KC-70418",
+              "quote": "Abholung: Donnerstag, 4. Februar 2027, ab 10:00 Uhr, Kornmark"
+            }
+          ]
+        },
+        {
+          "id": 2,
+          "at": "2027-02-08T15:00:00Z",
+          "sender": "noreply@kestrelcars.example",
+          "name": "Kestrel Cars",
+          "paper": true,
+          "text": "Mietwagen\nKornmark\n09.02.2027 23:00 Uhr\nRückgabe\nSchlüssel in den Kasten werfen.",
+          "entries": [
+            {
+              "mail": "1",
+              "kind": "plan",
+              "type": "car",
+              "state": "booked",
+              "words": "Rental car",
+              "at": "Kornmark",
+              "start": "2027-02-09T23:00",
+              "quote": "09.02.2027 23:00 Uhr"
+            }
+          ]
+        }
+      ],
+      "expect": {
+        "rentals": [
+          {
+            "start": "2027-02-04T10:00",
+            "end": "2027-02-09",
+            "doubtful": false
+          }
+        ],
+        "next": [
+          "Return the car to Kestrel Cars, Kornmark"
+        ],
+        "asks": [
+          {
+            "entry": 2,
+            "rental": 1,
+            "line": "Kornmark, Tue 9 Feb, 23:00"
+          }
+        ]
+      }
+    },
+    {
+      "id": "the-same-number",
+      "about": "The reminder names the number of the booking, which would take the place of the whole rental.",
+      "now": "2027-02-09T08:00",
+      "mails": [
+        {
+          "id": 1,
+          "at": "2027-01-20T09:00:00Z",
+          "sender": "noreply@kestrelcars.example",
+          "name": "Kestrel Cars",
+          "paper": false,
+          "text": "Hello Mara Lindqvist,\n\nyour rental car is confirmed.\n\nBooking KC-70418\nPick-up: Thursday 4 February 2027, 10:00, Kornmark\nReturn: Tuesday 9 February 2027, Kornmark\n\nPlease bring your driving licence.\nKestrel Cars",
+          "entries": [
+            {
+              "mail": "1",
+              "kind": "plan",
+              "type": "car",
+              "state": "booked",
+              "words": "Rental car",
+              "at": "Kestrel Cars",
+              "from": "Kornmark",
+              "to": "Kornmark",
+              "start": "2027-02-04T10:00",
+              "until": "2027-02-09",
+              "booking": "KC-70418",
+              "quote": "Pick-up: Thursday 4 February 2027, 10:00, Kornmark"
+            }
+          ]
+        },
+        {
+          "id": 2,
+          "at": "2027-02-08T15:00:00Z",
+          "sender": "noreply@kestrelcars.example",
+          "name": "Rental service",
+          "paper": false,
+          "text": "Hello Mara Lindqvist,\n\nplease bring the car of booking KC-70418 back by Tuesday 9 February 2027, 23:00, to our desk in Kornmark.\nPlease return the car with a full tank.\nKestrel Cars",
+          "entries": [
+            {
+              "mail": "1",
+              "kind": "plan",
+              "type": "car",
+              "state": "booked",
+              "words": "Rental car",
+              "from": "Kornmark",
+              "to": "Kornmark",
+              "start": "2027-02-09T23:00",
+              "quote": "please bring the car of booking KC-70418 back by Tuesday 9 February 2027, 23:00, to our desk in Kornmark.",
+              "number": "KC-70418",
+              "at": "Kestrel Cars"
+            }
+          ]
+        }
+      ],
+      "expect": {
+        "rentals": [
+          {
+            "start": "2027-02-04T10:00",
+            "end": "2027-02-09T23:00",
+            "doubtful": false
+          }
+        ],
+        "next": [
+          "Return the car to Kestrel Cars, Kornmark by 23:00"
+        ],
+        "asks": []
+      },
+      "notices": [
+        {
+          "now": "2027-02-08T18:00",
+          "evening": [
+            "Tomorrow by 23:00: return the car",
+            "Kestrel Cars, Kornmark.",
+            "Tomorrow by 23:00: return the car"
+          ]
+        },
+        {
+          "now": "2027-02-09T22:00",
+          "go": [
+            "Return the car, by 23:00",
+            "Kestrel Cars, Kornmark. Booking KC-70418.",
+            "Car return by 23:00"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "the-reminder-came-first",
+      "about": "The mail with the end is older than the one with the whole rental.",
+      "now": "2027-02-09T08:00",
+      "mails": [
+        {
+          "id": 1,
+          "at": "2027-01-20T09:00:00Z",
+          "sender": "noreply@kestrelcars.example",
+          "name": "Kestrel Cars",
+          "paper": false,
+          "text": "Hello Mara Lindqvist,\n\nyour rental car is confirmed.\n\nBooking KC-70418\nPick-up: Thursday 4 February 2027, 10:00, Kornmark\nReturn: Tuesday 9 February 2027, Kornmark\n\nPlease bring your driving licence.\nKestrel Cars",
+          "entries": [
+            {
+              "mail": "1",
+              "kind": "plan",
+              "type": "car",
+              "state": "booked",
+              "words": "Rental car",
+              "at": "Kestrel Cars",
+              "from": "Kornmark",
+              "to": "Kornmark",
+              "start": "2027-02-04T10:00",
+              "until": "2027-02-09",
+              "booking": "KC-70418",
+              "quote": "Pick-up: Thursday 4 February 2027, 10:00, Kornmark"
+            }
+          ]
+        },
+        {
+          "id": 2,
+          "at": "2027-01-19T15:00:00Z",
+          "sender": "noreply@kestrelcars.example",
+          "name": "Rental service",
+          "paper": false,
+          "text": "Hello Mara Lindqvist,\n\nyour rental ends tomorrow, Tuesday 9 February 2027, at 23:00 in Kornmark.\nPlease return the car with a full tank.\nBooking KC-70418",
+          "entries": [
+            {
+              "mail": "1",
+              "kind": "plan",
+              "type": "car",
+              "state": "booked",
+              "words": "Rental car",
+              "from": "Kornmark",
+              "to": "Kornmark",
+              "start": "2027-02-09T23:00",
+              "quote": "your rental ends tomorrow, Tuesday 9 February 2027, at 23:00 in Kornmark.",
+              "number": "KC-70418"
+            }
+          ]
+        }
+      ],
+      "expect": {
+        "rentals": [
+          {
+            "start": "2027-02-04T10:00",
+            "end": "2027-02-09T23:00",
+            "doubtful": false
+          }
+        ],
+        "next": [
+          "Return the car to Kestrel Cars, Kornmark by 23:00"
+        ],
+        "asks": []
+      }
+    },
+    {
+      "id": "the-rental-changed-before",
+      "about": "A later mail moved the pick-up. Then the reminder came, and the change still holds.",
+      "now": "2027-02-09T08:00",
+      "mails": [
+        {
+          "id": 1,
+          "at": "2027-01-20T09:00:00Z",
+          "sender": "noreply@kestrelcars.example",
+          "name": "Kestrel Cars",
+          "paper": false,
+          "text": "Hello Mara Lindqvist,\n\nyour rental car is confirmed.\n\nBooking KC-70418\nPick-up: Thursday 4 February 2027, 10:00, Kornmark\nReturn: Tuesday 9 February 2027, Kornmark\n\nPlease bring your driving licence.\nKestrel Cars",
+          "entries": [
+            {
+              "mail": "1",
+              "kind": "plan",
+              "type": "car",
+              "state": "booked",
+              "words": "Rental car",
+              "at": "Kestrel Cars",
+              "from": "Kornmark",
+              "to": "Kornmark",
+              "start": "2027-02-04T10:00",
+              "until": "2027-02-09",
+              "booking": "KC-70418",
+              "quote": "Pick-up: Thursday 4 February 2027, 10:00, Kornmark"
+            }
+          ]
+        },
+        {
+          "id": 3,
+          "at": "2027-01-25T09:00:00Z",
+          "sender": "noreply@kestrelcars.example",
+          "name": "Kestrel Cars",
+          "paper": false,
+          "text": "Your booking KC-70418 is changed.\nPick-up: Thursday 4 February 2027, 14:00, Kornmark\nReturn: Tuesday 9 February 2027, Kornmark\nKestrel Cars",
+          "entries": [
+            {
+              "mail": "1",
+              "kind": "plan",
+              "type": "car",
+              "state": "changed",
+              "words": "Rental car",
+              "at": "Kestrel Cars",
+              "from": "Kornmark",
+              "to": "Kornmark",
+              "start": "2027-02-04T14:00",
+              "until": "2027-02-09",
+              "booking": "KC-70418",
+              "quote": "Pick-up: Thursday 4 February 2027, 14:00, Kornmark"
+            }
+          ]
+        },
+        {
+          "id": 2,
+          "at": "2027-02-08T15:00:00Z",
+          "sender": "noreply@kestrelcars.example",
+          "name": "Rental service",
+          "paper": false,
+          "text": "Hello Mara Lindqvist,\n\nyour rental KC-70418 ends tomorrow, Tuesday 9 February 2027, at 23:00 in Kornmark.\nPlease return the car with a full tank.",
+          "entries": [
+            {
+              "mail": "1",
+              "kind": "plan",
+              "type": "car",
+              "state": "booked",
+              "words": "Rental car",
+              "from": "Kornmark",
+              "to": "Kornmark",
+              "start": "2027-02-09T23:00",
+              "quote": "your rental KC-70418 ends tomorrow, Tuesday 9 February 2027, at 23:00 in Kornmark.",
+              "number": "KC-70418"
+            }
+          ]
+        }
+      ],
+      "expect": {
+        "rentals": [
+          {
+            "start": "2027-02-04T14:00",
+            "end": "2027-02-09T23:00",
+            "doubtful": false
+          }
+        ],
+        "next": [
+          "Return the car to Kestrel Cars, Kornmark by 23:00"
+        ],
+        "asks": []
+      }
+    },
+    {
+      "id": "both-say-the-time",
+      "about": "Both give the same time. Without a number it can still be another car.",
+      "now": "2027-02-09T08:00",
+      "mails": [
+        {
+          "id": 1,
+          "at": "2027-01-20T09:00:00Z",
+          "sender": "noreply@kestrelcars.example",
+          "name": "Kestrel Cars",
+          "paper": false,
+          "text": "Hello Mara Lindqvist,\n\nyour rental car is confirmed.\n\nBooking KC-70418\nPick-up: Thursday 4 February 2027, 10:00, Kornmark\nReturn: Tuesday 9 February 2027, 23:00, Kornmark\n\nPlease bring your driving licence.\nKestrel Cars",
+          "entries": [
+            {
+              "mail": "1",
+              "kind": "plan",
+              "type": "car",
+              "state": "booked",
+              "words": "Rental car",
+              "at": "Kestrel Cars",
+              "from": "Kornmark",
+              "to": "Kornmark",
+              "start": "2027-02-04T10:00",
+              "until": "2027-02-09T23:00",
+              "booking": "KC-70418",
+              "quote": "Pick-up: Thursday 4 February 2027, 10:00, Kornmark"
+            }
+          ]
+        },
+        {
+          "id": 2,
+          "at": "2027-02-08T15:00:00Z",
+          "sender": "noreply@kestrelcars.example",
+          "name": "Rental service",
+          "paper": false,
+          "text": "Hello Mara Lindqvist,\n\nyour rental ends tomorrow, Tuesday 9 February 2027, at 23:00 in Kornmark.\nPlease return the car with a full tank.",
+          "entries": [
+            {
+              "mail": "1",
+              "kind": "plan",
+              "type": "car",
+              "state": "booked",
+              "words": "Rental car",
+              "from": "Kornmark",
+              "to": "Kornmark",
+              "start": "2027-02-09T23:00",
+              "quote": "your rental ends tomorrow, Tuesday 9 February 2027, at 23:00 in Kornmark."
+            }
+          ]
+        }
+      ],
+      "expect": {
+        "rentals": [
+          {
+            "start": "2027-02-04T10:00",
+            "end": "2027-02-09T23:00",
+            "doubtful": false
+          }
+        ],
+        "next": [
+          "Return the car to Kestrel Cars, Kornmark by 23:00"
+        ],
+        "asks": [
+          {
+            "entry": 2,
+            "rental": 1,
+            "line": "Kornmark, Tue 9 Feb, 23:00"
+          }
+        ]
+      },
+      "notices": [
+        {
+          "now": "2027-02-08T18:00",
+          "evening": [
+            "Tomorrow 23:00: your rental car, return or pick-up?",
+            "Open to say which. Kestrel Cars, Kornmark.",
+            "Tomorrow 23:00: your rental car, return or pick-up?"
+          ]
+        },
+        {
+          "now": "2027-02-09T22:00",
+          "go": [
+            "Your rental car, 23:00, return or pick-up?",
+            "Open to say which. Kestrel Cars, Kornmark. Booking KC-70418.",
+            "Car return or pick-up at 23:00"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "a-folder-that-holds-both",
+      "about": "An older version read the paper with a doubt about the time of the return and without that time, and the reminder as a car of its own. No reading is asked. Both have the number.",
+      "now": "2027-02-09T08:00",
+      "mails": [
+        {
+          "id": 1,
+          "at": "2027-02-04T10:20:00Z",
+          "sender": "noreply@kestrelcars.example",
+          "name": "Kestrel Cars",
+          "paper": true,
+          "text": "MIETVERTRAG\nKestrel Cars\nÜbernahme an der Station Kornmark 04.02.2027 10:12\nRückgabe spätestens 09.02.2027 ab 22:00 bis 23:00\nStation Kornmark\nBuchungsnummer KC-70418",
+          "entries": []
+        },
+        {
+          "id": 2,
+          "at": "2027-02-08T15:00:00Z",
+          "sender": "noreply@kestrelcars.example",
+          "name": "Rental service",
+          "paper": false,
+          "text": "Hello Mara Lindqvist,\n\nyour rental ends tomorrow, Tuesday 9 February 2027, at 23:00 in Kornmark.\nPlease return the car with a full tank.\nBooking KC-70418",
+          "entries": []
+        }
+      ],
+      "expect": {
+        "rentals": [
+          {
+            "start": "2027-02-04T10:12",
+            "end": "2027-02-09T23:00",
+            "doubtful": false
+          }
+        ],
+        "next": [
+          "Return the car to Kestrel Cars, Station Kornmark by 23:00"
+        ],
+        "asks": []
+      },
+      "stored": [
+        {
+          "id": 1,
+          "kind": "plan",
+          "words": "Rental car",
+          "value": "2027-02-04T10:12",
+          "quote": "Übernahme an der Station Kornmark 04.02.2027 10:12",
+          "mail": 1,
+          "doubt": "compare",
+          "plan": {
+            "type": "car",
+            "name": "Kestrel Cars",
+            "from": {
+              "name": "Station Kornmark"
+            },
+            "to": {
+              "name": "Station Kornmark"
+            },
+            "end": "2027-02-09",
+            "booking": "KC-70418"
+          }
+        },
+        {
+          "id": 2,
+          "kind": "plan",
+          "words": "Rental car",
+          "value": "2027-02-09T23:00",
+          "quote": "your rental ends tomorrow, Tuesday 9 February 2027, at 23:00 in Kornmark.",
+          "mail": 2,
+          "plan": {
+            "type": "car",
+            "from": {
+              "name": "Kornmark"
+            },
+            "to": {
+              "name": "Kornmark"
+            },
+            "booking": "KC-70418"
+          }
+        }
+      ]
+    },
+    {
+      "id": "an-and-ab-are-no-timetable",
+      "about": "\"An\" and \"ab\" beside the times of a rental say nothing about departure and arrival, so the times stay and nothing is in doubt.",
+      "now": "2027-02-09T08:00",
+      "mails": [
+        {
+          "id": 1,
+          "at": "2027-01-20T09:00:00Z",
+          "sender": "noreply@kestrelcars.example",
+          "name": "Kestrel Cars",
+          "paper": false,
+          "text": "Ihr Mietwagen von Kestrel Cars ist gebucht.\nBuchungsnummer KC-70418\nAbholung am 04.02.2027 an der Station Kornmark um 10:00\nRückgabe am 09.02.2027 an der Station Kornmark ab 23:00",
+          "entries": [
+            {
+              "mail": "1",
+              "kind": "plan",
+              "type": "car",
+              "state": "booked",
+              "words": "Rental car",
+              "at": "Kestrel Cars",
+              "from": "Kornmark",
+              "to": "Kornmark",
+              "start": "2027-02-04T10:00",
+              "until": "2027-02-09T23:00",
+              "booking": "KC-70418",
+              "quote": "Abholung am 04.02.2027 an der Station Kornmark um 10:00"
+            }
+          ]
+        }
+      ],
+      "expect": {
+        "rentals": [
+          {
+            "start": "2027-02-04T10:00",
+            "end": "2027-02-09T23:00",
+            "doubtful": false
+          }
+        ],
+        "next": [
+          "Return the car to Kestrel Cars, Kornmark by 23:00"
+        ],
+        "asks": []
+      }
+    },
+    {
+      "id": "another-number",
+      "about": "A second rental with a number of its own starts at the desk where the first ends.",
+      "now": "2027-02-09T08:00",
+      "mails": [
+        {
+          "id": 1,
+          "at": "2027-01-20T09:00:00Z",
+          "sender": "noreply@kestrelcars.example",
+          "name": "Kestrel Cars",
+          "paper": false,
+          "text": "Hello Mara Lindqvist,\n\nyour rental car is confirmed.\n\nBooking KC-70418\nPick-up: Thursday 4 February 2027, 10:00, Kornmark\nReturn: Tuesday 9 February 2027, Kornmark\n\nPlease bring your driving licence.\nKestrel Cars",
+          "entries": [
+            {
+              "mail": "1",
+              "kind": "plan",
+              "type": "car",
+              "state": "booked",
+              "words": "Rental car",
+              "at": "Kestrel Cars",
+              "from": "Kornmark",
+              "to": "Kornmark",
+              "start": "2027-02-04T10:00",
+              "until": "2027-02-09",
+              "booking": "KC-70418",
+              "quote": "Pick-up: Thursday 4 February 2027, 10:00, Kornmark"
+            }
+          ]
+        },
+        {
+          "id": 2,
+          "at": "2027-02-01T09:00:00Z",
+          "sender": "noreply@kestrelcars.example",
+          "name": "Kestrel Cars",
+          "paper": false,
+          "text": "Your car is confirmed.\nBooking KC-81180\nPick-up: Tuesday 9 February 2027, 23:00, Kornmark\nKestrel Cars",
+          "entries": [
+            {
+              "mail": "1",
+              "kind": "plan",
+              "type": "car",
+              "state": "booked",
+              "words": "Rental car",
+              "from": "Kornmark",
+              "start": "2027-02-09T23:00",
+              "quote": "Pick-up: Tuesday 9 February 2027, 23:00, Kornmark",
+              "at": "Kestrel Cars",
+              "number": "KC-81180"
+            }
+          ]
+        }
+      ],
+      "expect": {
+        "rentals": [
+          {
+            "start": "2027-02-04T10:00",
+            "end": "2027-02-09",
+            "doubtful": false
+          },
+          {
+            "start": "2027-02-09T23:00",
+            "end": "",
+            "doubtful": false
+          }
+        ],
+        "next": [
+          "Return the car to Kestrel Cars, Kornmark",
+          "Pick up the car at Kestrel Cars, Kornmark, 23:00"
+        ],
+        "asks": []
+      }
+    },
+    {
+      "id": "another-company",
+      "about": "A second rental of another company starts there on that day.",
+      "now": "2027-02-09T08:00",
+      "mails": [
+        {
+          "id": 1,
+          "at": "2027-01-20T09:00:00Z",
+          "sender": "noreply@kestrelcars.example",
+          "name": "Kestrel Cars",
+          "paper": false,
+          "text": "Hello Mara Lindqvist,\n\nyour rental car is confirmed.\n\nBooking KC-70418\nPick-up: Thursday 4 February 2027, 10:00, Kornmark\nReturn: Tuesday 9 February 2027, Kornmark\n\nPlease bring your driving licence.\nKestrel Cars",
+          "entries": [
+            {
+              "mail": "1",
+              "kind": "plan",
+              "type": "car",
+              "state": "booked",
+              "words": "Rental car",
+              "at": "Kestrel Cars",
+              "from": "Kornmark",
+              "to": "Kornmark",
+              "start": "2027-02-04T10:00",
+              "until": "2027-02-09",
+              "booking": "KC-70418",
+              "quote": "Pick-up: Thursday 4 February 2027, 10:00, Kornmark"
+            }
+          ]
+        },
+        {
+          "id": 2,
+          "at": "2027-02-01T09:00:00Z",
+          "sender": "noreply@kestrelcars.example",
+          "name": "Kestrel Cars",
+          "paper": false,
+          "text": "Your car is confirmed.\nFjordbil\nPick-up: Tuesday 9 February 2027, 23:00, Kornmark",
+          "entries": [
+            {
+              "mail": "1",
+              "kind": "plan",
+              "type": "car",
+              "state": "booked",
+              "words": "Rental car",
+              "from": "Kornmark",
+              "start": "2027-02-09T23:00",
+              "quote": "Pick-up: Tuesday 9 February 2027, 23:00, Kornmark",
+              "at": "Fjordbil"
+            }
+          ]
+        }
+      ],
+      "expect": {
+        "rentals": [
+          {
+            "start": "2027-02-04T10:00",
+            "end": "2027-02-09",
+            "doubtful": false
+          },
+          {
+            "start": "2027-02-09T23:00",
+            "end": "",
+            "doubtful": false
+          }
+        ],
+        "next": [
+          "Return the car to Kestrel Cars, Kornmark",
+          "Pick up the car at Fjordbil, Kornmark, 23:00"
+        ],
+        "asks": []
+      }
+    },
+    {
+      "id": "a-second-one-with-its-own-end",
+      "about": "A second rental without company and number, but with a return of its own.",
+      "now": "2027-02-09T08:00",
+      "mails": [
+        {
+          "id": 1,
+          "at": "2027-01-20T09:00:00Z",
+          "sender": "noreply@kestrelcars.example",
+          "name": "Kestrel Cars",
+          "paper": false,
+          "text": "Hello Mara Lindqvist,\n\nyour rental car is confirmed.\n\nBooking KC-70418\nPick-up: Thursday 4 February 2027, 10:00, Kornmark\nReturn: Tuesday 9 February 2027, Kornmark\n\nPlease bring your driving licence.\nKestrel Cars",
+          "entries": [
+            {
+              "mail": "1",
+              "kind": "plan",
+              "type": "car",
+              "state": "booked",
+              "words": "Rental car",
+              "at": "Kestrel Cars",
+              "from": "Kornmark",
+              "to": "Kornmark",
+              "start": "2027-02-04T10:00",
+              "until": "2027-02-09",
+              "booking": "KC-70418",
+              "quote": "Pick-up: Thursday 4 February 2027, 10:00, Kornmark"
+            }
+          ]
+        },
+        {
+          "id": 2,
+          "at": "2027-02-01T09:00:00Z",
+          "sender": "noreply@kestrelcars.example",
+          "name": "Kestrel Cars",
+          "paper": false,
+          "text": "Your car is confirmed.\nKompaktklasse\nPick-up: Tuesday 9 February 2027, 23:00, Kornmark\nReturn: Friday 12 February 2027, 10:00, Kornmark",
+          "entries": [
+            {
+              "mail": "1",
+              "kind": "plan",
+              "type": "car",
+              "state": "booked",
+              "words": "Rental car",
+              "from": "Kornmark",
+              "start": "2027-02-09T23:00",
+              "quote": "Pick-up: Tuesday 9 February 2027, 23:00, Kornmark",
+              "until": "2027-02-12T10:00"
+            }
+          ]
+        }
+      ],
+      "expect": {
+        "rentals": [
+          {
+            "start": "2027-02-04T10:00",
+            "end": "2027-02-09",
+            "doubtful": false
+          },
+          {
+            "start": "2027-02-09T23:00",
+            "end": "2027-02-12T10:00",
+            "doubtful": false
+          }
+        ],
+        "next": [
+          "Return the car to Kestrel Cars, Kornmark",
+          "Pick up the rental car at Kornmark, 23:00"
+        ],
+        "asks": []
+      }
+    },
+    {
+      "id": "another-place",
+      "about": "It starts in another town than the first one ends.",
+      "now": "2027-02-09T08:00",
+      "mails": [
+        {
+          "id": 1,
+          "at": "2027-01-20T09:00:00Z",
+          "sender": "noreply@kestrelcars.example",
+          "name": "Kestrel Cars",
+          "paper": false,
+          "text": "Hello Mara Lindqvist,\n\nyour rental car is confirmed.\n\nBooking KC-70418\nPick-up: Thursday 4 February 2027, 10:00, Kornmark\nReturn: Tuesday 9 February 2027, Kornmark\n\nPlease bring your driving licence.\nKestrel Cars",
+          "entries": [
+            {
+              "mail": "1",
+              "kind": "plan",
+              "type": "car",
+              "state": "booked",
+              "words": "Rental car",
+              "at": "Kestrel Cars",
+              "from": "Kornmark",
+              "to": "Kornmark",
+              "start": "2027-02-04T10:00",
+              "until": "2027-02-09",
+              "booking": "KC-70418",
+              "quote": "Pick-up: Thursday 4 February 2027, 10:00, Kornmark"
+            }
+          ]
+        },
+        {
+          "id": 2,
+          "at": "2027-02-01T09:00:00Z",
+          "sender": "noreply@kestrelcars.example",
+          "name": "Kestrel Cars",
+          "paper": false,
+          "text": "Your car is confirmed.\nCompact class\nPick-up: Tuesday 9 February 2027, 23:00, Olsund",
+          "entries": [
+            {
+              "mail": "1",
+              "kind": "plan",
+              "type": "car",
+              "state": "booked",
+              "words": "Rental car",
+              "from": "Olsund",
+              "start": "2027-02-09T23:00",
+              "quote": "Pick-up: Tuesday 9 February 2027, 23:00, Olsund"
+            }
+          ]
+        }
+      ],
+      "expect": {
+        "rentals": [
+          {
+            "start": "2027-02-04T10:00",
+            "end": "2027-02-09",
+            "doubtful": false
+          },
+          {
+            "start": "2027-02-09T23:00",
+            "end": "",
+            "doubtful": false
+          }
+        ],
+        "next": [
+          "Return the car to Kestrel Cars, Kornmark",
+          "Pick up the rental car at Olsund, 23:00"
+        ],
+        "asks": []
+      }
+    },
+    {
+      "id": "the-same-company-without-a-number",
+      "about": "The company alone does not say whether it is the return or another car, so the page asks and says no pick-up.",
+      "now": "2027-02-09T08:00",
+      "mails": [
+        {
+          "id": 1,
+          "at": "2027-01-20T09:00:00Z",
+          "sender": "noreply@kestrelcars.example",
+          "name": "Kestrel Cars",
+          "paper": false,
+          "text": "Hello Mara Lindqvist,\n\nyour rental car is confirmed.\n\nBooking KC-70418\nPick-up: Thursday 4 February 2027, 10:00, Kornmark\nReturn: Tuesday 9 February 2027, Kornmark\n\nPlease bring your driving licence.\nKestrel Cars",
+          "entries": [
+            {
+              "mail": "1",
+              "kind": "plan",
+              "type": "car",
+              "state": "booked",
+              "words": "Rental car",
+              "at": "Kestrel Cars",
+              "from": "Kornmark",
+              "to": "Kornmark",
+              "start": "2027-02-04T10:00",
+              "until": "2027-02-09",
+              "booking": "KC-70418",
+              "quote": "Pick-up: Thursday 4 February 2027, 10:00, Kornmark"
+            }
+          ]
+        },
+        {
+          "id": 2,
+          "at": "2027-02-08T15:00:00Z",
+          "sender": "noreply@kestrelcars.example",
+          "name": "Rental service",
+          "paper": false,
+          "text": "Hello Mara Lindqvist,\n\nplease think of your car from Kestrel Cars on Tuesday 9 February 2027, 23:00, Kornmark.\nPlease return the car with a full tank.",
+          "entries": [
+            {
+              "mail": "1",
+              "kind": "plan",
+              "type": "car",
+              "state": "booked",
+              "words": "Rental car",
+              "from": "Kornmark",
+              "to": "Kornmark",
+              "start": "2027-02-09T23:00",
+              "quote": "please think of your car from Kestrel Cars on Tuesday 9 February 2027, 23:00, Kornmark.",
+              "at": "Kestrel Cars"
+            }
+          ]
+        }
+      ],
+      "expect": {
+        "rentals": [
+          {
+            "start": "2027-02-04T10:00",
+            "end": "2027-02-09",
+            "doubtful": false
+          }
+        ],
+        "next": [
+          "Return the car to Kestrel Cars, Kornmark"
+        ],
+        "asks": [
+          {
+            "entry": 2,
+            "rental": 1,
+            "line": "Kornmark, Tue 9 Feb, 23:00"
+          }
+        ]
+      },
+      "notices": [
+        {
+          "now": "2027-02-08T18:00",
+          "evening": [
+            "Tomorrow 23:00: your rental car, return or pick-up?",
+            "Open to say which. Kestrel Cars, Kornmark.",
+            "Tomorrow 23:00: your rental car, return or pick-up?"
+          ]
+        },
+        {
+          "now": "2027-02-09T22:00",
+          "go": [
+            "Your rental car, 23:00, return or pick-up?",
+            "Open to say which. Kestrel Cars, Kornmark. Booking KC-70418.",
+            "Car return or pick-up at 23:00"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "the-answer-end",
+      "about": "The person says that it is the return.",
+      "now": "2027-02-09T08:00",
+      "mails": [
+        {
+          "id": 1,
+          "at": "2027-01-20T09:00:00Z",
+          "sender": "noreply@kestrelcars.example",
+          "name": "Kestrel Cars",
+          "paper": false,
+          "text": "Hello Mara Lindqvist,\n\nyour rental car is confirmed.\n\nBooking KC-70418\nPick-up: Thursday 4 February 2027, 10:00, Kornmark\nReturn: Tuesday 9 February 2027, Kornmark\n\nPlease bring your driving licence.\nKestrel Cars",
+          "entries": [
+            {
+              "mail": "1",
+              "kind": "plan",
+              "type": "car",
+              "state": "booked",
+              "words": "Rental car",
+              "at": "Kestrel Cars",
+              "from": "Kornmark",
+              "to": "Kornmark",
+              "start": "2027-02-04T10:00",
+              "until": "2027-02-09",
+              "booking": "KC-70418",
+              "quote": "Pick-up: Thursday 4 February 2027, 10:00, Kornmark"
+            }
+          ]
+        },
+        {
+          "id": 2,
+          "at": "2027-02-08T15:00:00Z",
+          "sender": "noreply@kestrelcars.example",
+          "name": "Rental service",
+          "paper": false,
+          "text": "Hello Mara Lindqvist,\n\nplease think of your car from Kestrel Cars on Tuesday 9 February 2027, 23:00, Kornmark.\nPlease return the car with a full tank.",
+          "entries": [
+            {
+              "mail": "1",
+              "kind": "plan",
+              "type": "car",
+              "state": "booked",
+              "words": "Rental car",
+              "from": "Kornmark",
+              "to": "Kornmark",
+              "start": "2027-02-09T23:00",
+              "quote": "please think of your car from Kestrel Cars on Tuesday 9 February 2027, 23:00, Kornmark.",
+              "at": "Kestrel Cars"
+            }
+          ]
+        }
+      ],
+      "expect": {
+        "rentals": [
+          {
+            "start": "2027-02-04T10:00",
+            "end": "2027-02-09T23:00",
+            "doubtful": false
+          }
+        ],
+        "next": [
+          "Return the car to Kestrel Cars, Kornmark by 23:00"
+        ],
+        "asks": []
+      },
+      "answer": {
+        "entry": 2,
+        "part": "end"
+      },
+      "notices": [
+        {
+          "now": "2027-02-08T18:00",
+          "evening": [
+            "Tomorrow by 23:00: return the car",
+            "Kestrel Cars, Kornmark.",
+            "Tomorrow by 23:00: return the car"
+          ]
+        },
+        {
+          "now": "2027-02-09T22:00",
+          "go": [
+            "Return the car, by 23:00",
+            "Kestrel Cars, Kornmark. Booking KC-70418.",
+            "Car return by 23:00"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "the-answer-own",
+      "about": "The person says that it is another car.",
+      "now": "2027-02-09T08:00",
+      "mails": [
+        {
+          "id": 1,
+          "at": "2027-01-20T09:00:00Z",
+          "sender": "noreply@kestrelcars.example",
+          "name": "Kestrel Cars",
+          "paper": false,
+          "text": "Hello Mara Lindqvist,\n\nyour rental car is confirmed.\n\nBooking KC-70418\nPick-up: Thursday 4 February 2027, 10:00, Kornmark\nReturn: Tuesday 9 February 2027, Kornmark\n\nPlease bring your driving licence.\nKestrel Cars",
+          "entries": [
+            {
+              "mail": "1",
+              "kind": "plan",
+              "type": "car",
+              "state": "booked",
+              "words": "Rental car",
+              "at": "Kestrel Cars",
+              "from": "Kornmark",
+              "to": "Kornmark",
+              "start": "2027-02-04T10:00",
+              "until": "2027-02-09",
+              "booking": "KC-70418",
+              "quote": "Pick-up: Thursday 4 February 2027, 10:00, Kornmark"
+            }
+          ]
+        },
+        {
+          "id": 2,
+          "at": "2027-02-08T15:00:00Z",
+          "sender": "noreply@kestrelcars.example",
+          "name": "Rental service",
+          "paper": false,
+          "text": "Hello Mara Lindqvist,\n\nplease think of your car from Kestrel Cars on Tuesday 9 February 2027, 23:00, Kornmark.\nPlease return the car with a full tank.",
+          "entries": [
+            {
+              "mail": "1",
+              "kind": "plan",
+              "type": "car",
+              "state": "booked",
+              "words": "Rental car",
+              "from": "Kornmark",
+              "to": "Kornmark",
+              "start": "2027-02-09T23:00",
+              "quote": "please think of your car from Kestrel Cars on Tuesday 9 February 2027, 23:00, Kornmark.",
+              "at": "Kestrel Cars"
+            }
+          ]
+        }
+      ],
+      "expect": {
+        "rentals": [
+          {
+            "start": "2027-02-04T10:00",
+            "end": "2027-02-09",
+            "doubtful": false
+          },
+          {
+            "start": "2027-02-09T23:00",
+            "end": "",
+            "doubtful": false
+          }
+        ],
+        "next": [
+          "Return the car to Kestrel Cars, Kornmark",
+          "Pick up the car at Kestrel Cars, Kornmark, 23:00"
+        ],
+        "asks": []
+      },
+      "answer": {
+        "entry": 2,
+        "part": "own"
+      }
+    },
+    {
+      "id": "two-times",
+      "about": "The first mail has the car back at 10:00, so 23:00 can be another car.",
+      "now": "2027-02-09T08:00",
+      "mails": [
+        {
+          "id": 1,
+          "at": "2027-01-20T09:00:00Z",
+          "sender": "noreply@kestrelcars.example",
+          "name": "Kestrel Cars",
+          "paper": false,
+          "text": "Hello Mara Lindqvist,\n\nyour rental car is confirmed.\n\nBooking KC-70418\nPick-up: Thursday 4 February 2027, 10:00, Kornmark\nReturn: Tuesday 9 February 2027, 10:00, Kornmark\n\nPlease bring your driving licence.\nKestrel Cars",
+          "entries": [
+            {
+              "mail": "1",
+              "kind": "plan",
+              "type": "car",
+              "state": "booked",
+              "words": "Rental car",
+              "at": "Kestrel Cars",
+              "from": "Kornmark",
+              "to": "Kornmark",
+              "start": "2027-02-04T10:00",
+              "until": "2027-02-09T10:00",
+              "booking": "KC-70418",
+              "quote": "Pick-up: Thursday 4 February 2027, 10:00, Kornmark"
+            }
+          ]
+        },
+        {
+          "id": 2,
+          "at": "2027-02-08T15:00:00Z",
+          "sender": "noreply@kestrelcars.example",
+          "name": "Rental service",
+          "paper": false,
+          "text": "Hello Mara Lindqvist,\n\nyour rental ends tomorrow, Tuesday 9 February 2027, at 23:00 in Kornmark.\nPlease return the car with a full tank.",
+          "entries": [
+            {
+              "mail": "1",
+              "kind": "plan",
+              "type": "car",
+              "state": "booked",
+              "words": "Rental car",
+              "from": "Kornmark",
+              "to": "Kornmark",
+              "start": "2027-02-09T23:00",
+              "quote": "your rental ends tomorrow, Tuesday 9 February 2027, at 23:00 in Kornmark."
+            }
+          ]
+        }
+      ],
+      "expect": {
+        "rentals": [
+          {
+            "start": "2027-02-04T10:00",
+            "end": "2027-02-09T10:00",
+            "doubtful": false
+          }
+        ],
+        "next": [
+          "Return the car to Kestrel Cars, Kornmark by 10:00"
+        ],
+        "asks": [
+          {
+            "entry": 2,
+            "rental": 1,
+            "line": "Kornmark, Tue 9 Feb, 23:00"
+          }
+        ]
+      },
+      "notices": [
+        {
+          "now": "2027-02-08T18:00",
+          "evening": [
+            "Tomorrow 10:00: your rental car, return or pick-up?",
+            "Open to say which. Two times are told: 10:00 and 23:00. Kestrel Cars, Kornmark.",
+            "Tomorrow 10:00: your rental car, return or pick-up?"
+          ]
+        },
+        {
+          "now": "2027-02-09T09:00",
+          "go": [
+            "Your rental car, 10:00, return or pick-up?",
+            "Open to say which. Two times are told: 10:00 and 23:00. Kestrel Cars, Kornmark. Booking KC-70418.",
+            "Car return or pick-up at 10:00"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "a-moved-pick-up-is-no-return",
+      "about": "A mail of the same booking moves the pick-up by a day.",
+      "now": "2027-02-05T08:00",
+      "mails": [
+        {
+          "id": 1,
+          "at": "2027-01-20T09:00:00Z",
+          "sender": "noreply@kestrelcars.example",
+          "name": "Kestrel Cars",
+          "paper": false,
+          "text": "Hello Mara Lindqvist,\n\nyour rental car is confirmed.\n\nBooking KC-70418\nPick-up: Thursday 4 February 2027, 10:00, Kornmark\nReturn: Tuesday 9 February 2027, Kornmark\n\nPlease bring your driving licence.\nKestrel Cars",
+          "entries": [
+            {
+              "mail": "1",
+              "kind": "plan",
+              "type": "car",
+              "state": "booked",
+              "words": "Rental car",
+              "at": "Kestrel Cars",
+              "from": "Kornmark",
+              "to": "Kornmark",
+              "start": "2027-02-04T10:00",
+              "until": "2027-02-09",
+              "booking": "KC-70418",
+              "quote": "Pick-up: Thursday 4 February 2027, 10:00, Kornmark"
+            }
+          ]
+        },
+        {
+          "id": 2,
+          "at": "2027-01-25T09:00:00Z",
+          "sender": "noreply@kestrelcars.example",
+          "name": "Kestrel Cars",
+          "paper": false,
+          "text": "Booking KC-70418 is changed.\nPick-up: Friday 5 February 2027, 12:00, Kornmark\nKestrel Cars",
+          "entries": [
+            {
+              "mail": "1",
+              "kind": "plan",
+              "type": "car",
+              "state": "changed",
+              "words": "Rental car",
+              "at": "Kestrel Cars",
+              "from": "Kornmark",
+              "start": "2027-02-05T12:00",
+              "booking": "KC-70418",
+              "quote": "Pick-up: Friday 5 February 2027, 12:00, Kornmark"
+            }
+          ]
+        }
+      ],
+      "expect": {
+        "rentals": [
+          {
+            "start": "2027-02-05T12:00",
+            "end": "",
+            "doubtful": false
+          }
+        ],
+        "next": [
+          "Pick up the car at Kestrel Cars, Kornmark, 12:00"
+        ],
+        "asks": []
+      }
+    },
+    {
+      "id": "a-return-without-its-rental",
+      "about": "The person said that it is a return, and then the mail with the rental was taken out.",
+      "now": "2027-02-09T08:00",
+      "mails": [
+        {
+          "id": 2,
+          "at": "2027-02-08T15:00:00Z",
+          "sender": "noreply@kestrelcars.example",
+          "name": "Rental service",
+          "paper": false,
+          "text": "Hello Mara Lindqvist,\n\nyour rental ends tomorrow, Tuesday 9 February 2027, at 23:00 in Kornmark.\nPlease return the car with a full tank.",
+          "entries": [
+            {
+              "mail": "1",
+              "kind": "plan",
+              "type": "car",
+              "state": "booked",
+              "words": "Rental car",
+              "from": "Kornmark",
+              "to": "Kornmark",
+              "start": "2027-02-09T23:00",
+              "quote": "your rental ends tomorrow, Tuesday 9 February 2027, at 23:00 in Kornmark."
+            }
+          ]
+        }
+      ],
+      "expect": {
+        "rentals": [
+          {
+            "start": "2027-02-09T23:00",
+            "end": "2027-02-09T23:00",
+            "doubtful": false
+          }
+        ],
+        "next": [
+          "Return the rental car at Kornmark by 23:00"
+        ],
+        "asks": []
+      },
+      "answer": {
+        "entry": 1,
+        "part": "end"
+      }
+    },
+    {
+      "id": "both-without-a-number",
+      "about": "An older folder holds both, and no mail has a number. The page asks, without a reading.",
+      "now": "2027-02-09T08:00",
+      "mails": [
+        {
+          "id": 1,
+          "at": "2027-02-04T10:20:00Z",
+          "sender": "noreply@kestrelcars.example",
+          "name": "Kestrel Cars",
+          "paper": true,
+          "text": "MIETVERTRAG\nKestrel Cars\nÜbernahme an der Station Kornmark 04.02.2027 10:12\nRückgabe spätestens 09.02.2027 ab 22:00 bis 23:00\nStation Kornmark",
+          "entries": []
+        },
+        {
+          "id": 2,
+          "at": "2027-02-08T15:00:00Z",
+          "sender": "noreply@kestrelcars.example",
+          "name": "Rental service",
+          "paper": false,
+          "text": "Hello Mara Lindqvist,\n\nyour rental ends tomorrow, Tuesday 9 February 2027, at 23:00 in Kornmark.\nPlease return the car with a full tank.",
+          "entries": []
+        }
+      ],
+      "expect": {
+        "rentals": [
+          {
+            "start": "2027-02-04T10:12",
+            "end": "2027-02-09",
+            "doubtful": true
+          }
+        ],
+        "next": [
+          "Return the car to Kestrel Cars, Station Kornmark"
+        ],
+        "asks": [
+          {
+            "entry": 2,
+            "rental": 1,
+            "line": "Kornmark, Tue 9 Feb, 23:00"
+          }
+        ]
+      },
+      "stored": [
+        {
+          "id": 1,
+          "kind": "plan",
+          "words": "Rental car",
+          "value": "2027-02-04T10:12",
+          "quote": "Übernahme an der Station Kornmark 04.02.2027 10:12",
+          "mail": 1,
+          "doubt": "compare",
+          "plan": {
+            "type": "car",
+            "name": "Kestrel Cars",
+            "from": {
+              "name": "Station Kornmark"
+            },
+            "to": {
+              "name": "Station Kornmark"
+            },
+            "end": "2027-02-09"
+          }
+        },
+        {
+          "id": 2,
+          "kind": "plan",
+          "words": "Rental car",
+          "value": "2027-02-09T23:00",
+          "quote": "your rental ends tomorrow, Tuesday 9 February 2027, at 23:00 in Kornmark.",
+          "mail": 2,
+          "plan": {
+            "type": "car",
+            "from": {
+              "name": "Kornmark"
+            },
+            "to": {
+              "name": "Kornmark"
+            }
+          }
+        }
+      ],
+      "notices": [
+        {
+          "now": "2027-02-08T18:00",
+          "evening": [
+            "Tomorrow 23:00: your rental car, return or pick-up?",
+            "Open to say which. Kestrel Cars, Station Kornmark.",
+            "Tomorrow 23:00: your rental car, return or pick-up?"
+          ]
+        },
+        {
+          "now": "2027-02-09T22:00",
+          "go": [
+            "Your rental car, 23:00, return or pick-up?",
+            "Open to say which. Kestrel Cars, Station Kornmark.",
+            "Car return or pick-up at 23:00"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "one-mail-lists-both",
+      "about": "One mail lists a car until 10:00 and another one from 10:00, without company or number.",
+      "now": "2027-02-09T08:00",
+      "mails": [
+        {
+          "id": 1,
+          "at": "2027-01-20T09:00:00Z",
+          "sender": "noreply@kestrelcars.example",
+          "name": "Kestrel Cars",
+          "paper": false,
+          "text": "Your cars\nCar 1: Thursday 4 February 2027, 10:00 to Tuesday 9 February 2027, 10:00, Kornmark\nCar 2: from Tuesday 9 February 2027, 10:00, Kornmark",
+          "entries": [
+            {
+              "mail": "1",
+              "kind": "plan",
+              "type": "car",
+              "state": "booked",
+              "words": "Rental car",
+              "from": "Kornmark",
+              "to": "Kornmark",
+              "start": "2027-02-04T10:00",
+              "until": "2027-02-09T10:00",
+              "quote": "Car 1: Thursday 4 February 2027, 10:00 to Tuesday 9 February 2027, 10:00, Kornmark"
+            },
+            {
+              "mail": "1",
+              "kind": "plan",
+              "type": "car",
+              "state": "booked",
+              "words": "Rental car",
+              "from": "Kornmark",
+              "start": "2027-02-09T10:00",
+              "quote": "Car 2: from Tuesday 9 February 2027, 10:00, Kornmark"
+            }
+          ]
+        }
+      ],
+      "expect": {
+        "rentals": [
+          {
+            "start": "2027-02-04T10:00",
+            "end": "2027-02-09T10:00",
+            "doubtful": false
+          }
+        ],
+        "next": [
+          "Return the rental car at Kornmark by 10:00"
+        ],
+        "asks": [
+          {
+            "entry": 2,
+            "rental": 1,
+            "line": "Kornmark, Tue 9 Feb, 10:00"
+          }
+        ]
+      }
+    },
+    {
+      "id": "one-mail-and-one-number",
+      "about": "The same with one number for the whole order: a mail that lists two cars means two.",
+      "now": "2027-02-09T08:00",
+      "mails": [
+        {
+          "id": 1,
+          "at": "2027-01-20T09:00:00Z",
+          "sender": "noreply@kestrelcars.example",
+          "name": "Kestrel Cars",
+          "paper": false,
+          "text": "Your cars\nCar 1: Thursday 4 February 2027, 10:00 to Tuesday 9 February 2027, 10:00, Kornmark\nCar 2: from Tuesday 9 February 2027, 10:00, Kornmark\nBooking KC-70418",
+          "entries": [
+            {
+              "mail": "1",
+              "kind": "plan",
+              "type": "car",
+              "state": "booked",
+              "words": "Rental car",
+              "from": "Kornmark",
+              "to": "Kornmark",
+              "start": "2027-02-04T10:00",
+              "until": "2027-02-09T10:00",
+              "quote": "Car 1: Thursday 4 February 2027, 10:00 to Tuesday 9 February 2027, 10:00, Kornmark",
+              "booking": "KC-70418"
+            },
+            {
+              "mail": "1",
+              "kind": "plan",
+              "type": "car",
+              "state": "booked",
+              "words": "Rental car",
+              "from": "Kornmark",
+              "start": "2027-02-09T10:00",
+              "quote": "Car 2: from Tuesday 9 February 2027, 10:00, Kornmark",
+              "booking": "KC-70418"
+            }
+          ]
+        }
+      ],
+      "expect": {
+        "rentals": [
+          {
+            "start": "2027-02-04T10:00",
+            "end": "2027-02-09T10:00",
+            "doubtful": false
+          }
+        ],
+        "next": [
+          "Return the rental car at Kornmark by 10:00"
+        ],
+        "asks": [
+          {
+            "entry": 2,
+            "rental": 1,
+            "line": "Kornmark, Tue 9 Feb, 10:00"
+          }
+        ]
+      }
+    },
+    {
+      "id": "the-second-mail-is-earlier",
+      "about": "The first mail has the car back by 23:00 and the second says 08:00. The earlier one rings.",
+      "now": "2027-02-09T07:30",
+      "mails": [
+        {
+          "id": 1,
+          "at": "2027-01-20T09:00:00Z",
+          "sender": "noreply@kestrelcars.example",
+          "name": "Kestrel Cars",
+          "paper": false,
+          "text": "Hello Mara Lindqvist,\n\nyour rental car is confirmed.\n\nBooking KC-70418\nPick-up: Thursday 4 February 2027, 10:00, Kornmark\nReturn: Tuesday 9 February 2027, 23:00, Kornmark\n\nPlease bring your driving licence.\nKestrel Cars",
+          "entries": [
+            {
+              "mail": "1",
+              "kind": "plan",
+              "type": "car",
+              "state": "booked",
+              "words": "Rental car",
+              "at": "Kestrel Cars",
+              "from": "Kornmark",
+              "to": "Kornmark",
+              "start": "2027-02-04T10:00",
+              "until": "2027-02-09T23:00",
+              "booking": "KC-70418",
+              "quote": "Pick-up: Thursday 4 February 2027, 10:00, Kornmark"
+            }
+          ]
+        },
+        {
+          "id": 2,
+          "at": "2027-02-08T15:00:00Z",
+          "sender": "noreply@kestrelcars.example",
+          "name": "Rental service",
+          "paper": false,
+          "text": "Hello Mara Lindqvist,\n\nplease think of your car from Kestrel Cars on Tuesday 9 February 2027, 08:00, Kornmark.\nPlease return the car with a full tank.",
+          "entries": [
+            {
+              "mail": "1",
+              "kind": "plan",
+              "type": "car",
+              "state": "booked",
+              "words": "Rental car",
+              "from": "Kornmark",
+              "to": "Kornmark",
+              "start": "2027-02-09T08:00",
+              "quote": "please think of your car from Kestrel Cars on Tuesday 9 February 2027, 08:00, Kornmark.",
+              "at": "Kestrel Cars"
+            }
+          ]
+        }
+      ],
+      "expect": {
+        "rentals": [
+          {
+            "start": "2027-02-04T10:00",
+            "end": "2027-02-09T23:00",
+            "doubtful": false
+          }
+        ],
+        "next": [
+          "Return the car to Kestrel Cars, Kornmark by 23:00"
+        ],
+        "asks": [
+          {
+            "entry": 2,
+            "rental": 1,
+            "line": "Kornmark, Tue 9 Feb, 08:00"
+          }
+        ]
+      },
+      "notices": [
+        {
+          "now": "2027-02-08T18:00",
+          "evening": [
+            "Tomorrow 08:00: your rental car, return or pick-up?",
+            "Open to say which. Two times are told: 08:00 and 23:00. Kestrel Cars, Kornmark.",
+            "Tomorrow 08:00: your rental car, return or pick-up?"
+          ]
+        },
+        {
+          "now": "2027-02-09T07:00",
+          "go": [
+            "Your rental car, 08:00, return or pick-up?",
+            "Open to say which. Two times are told: 08:00 and 23:00. Kestrel Cars, Kornmark. Booking KC-70418.",
+            "Car return or pick-up at 08:00"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "in-doubt-and-asked",
+      "about": "The mail of the rental has another time for the pick-up than the reading, so the rental is in doubt. The reminder is sure and still speaks up.",
+      "now": "2027-02-09T08:00",
+      "mails": [
+        {
+          "id": 1,
+          "at": "2027-01-20T09:00:00Z",
+          "sender": "noreply@kestrelcars.example",
+          "name": "Kestrel Cars",
+          "paper": false,
+          "text": "Hello Mara Lindqvist,\n\nyour rental car is confirmed.\n\nBooking KC-70418\nPick-up: Thursday 4 February 2027, 11:00, Kornmark\nReturn: Tuesday 9 February 2027, Kornmark\n\nPlease bring your driving licence.\nKestrel Cars",
+          "entries": [
+            {
+              "mail": "1",
+              "kind": "plan",
+              "type": "car",
+              "state": "booked",
+              "words": "Rental car",
+              "at": "Kestrel Cars",
+              "from": "Kornmark",
+              "to": "Kornmark",
+              "start": "2027-02-04T10:00",
+              "until": "2027-02-09",
+              "booking": "KC-70418",
+              "quote": "Pick-up: Thursday 4 February 2027, 11:00, Kornmark"
+            }
+          ]
+        },
+        {
+          "id": 2,
+          "at": "2027-02-08T15:00:00Z",
+          "sender": "noreply@kestrelcars.example",
+          "name": "Rental service",
+          "paper": false,
+          "text": "Hello Mara Lindqvist,\n\nplease think of your car from Kestrel Cars on Tuesday 9 February 2027, 23:00, Kornmark.\nPlease return the car with a full tank.",
+          "entries": [
+            {
+              "mail": "1",
+              "kind": "plan",
+              "type": "car",
+              "state": "booked",
+              "words": "Rental car",
+              "from": "Kornmark",
+              "to": "Kornmark",
+              "start": "2027-02-09T23:00",
+              "quote": "please think of your car from Kestrel Cars on Tuesday 9 February 2027, 23:00, Kornmark.",
+              "at": "Kestrel Cars"
+            }
+          ]
+        }
+      ],
+      "expect": {
+        "rentals": [
+          {
+            "start": "2027-02-04T10:00",
+            "end": "2027-02-09",
+            "doubtful": true
+          }
+        ],
+        "next": [
+          "Return the car to Kestrel Cars, Kornmark"
+        ],
+        "asks": [
+          {
+            "entry": 2,
+            "rental": 1,
+            "line": "Kornmark, Tue 9 Feb, 23:00"
+          }
+        ]
+      },
+      "notices": [
+        {
+          "now": "2027-02-08T18:00",
+          "evening": [
+            "Tomorrow 23:00: your rental car, return or pick-up?",
+            "Open to say which. Kestrel Cars, Kornmark.",
+            "Tomorrow 23:00: your rental car, return or pick-up?"
+          ]
+        },
+        {
+          "now": "2027-02-09T22:00",
+          "go": [
+            "Your rental car, 23:00, return or pick-up?",
+            "Open to say which. Kestrel Cars, Kornmark. Booking KC-70418.",
+            "Car return or pick-up at 23:00"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "in-doubt-and-joined",
+      "about": "The same with the number in the reminder: it is the return, and its notice comes although the rental is in doubt.",
+      "now": "2027-02-09T08:00",
+      "mails": [
+        {
+          "id": 1,
+          "at": "2027-01-20T09:00:00Z",
+          "sender": "noreply@kestrelcars.example",
+          "name": "Kestrel Cars",
+          "paper": false,
+          "text": "Hello Mara Lindqvist,\n\nyour rental car is confirmed.\n\nBooking KC-70418\nPick-up: Thursday 4 February 2027, 11:00, Kornmark\nReturn: Tuesday 9 February 2027, Kornmark\n\nPlease bring your driving licence.\nKestrel Cars",
+          "entries": [
+            {
+              "mail": "1",
+              "kind": "plan",
+              "type": "car",
+              "state": "booked",
+              "words": "Rental car",
+              "at": "Kestrel Cars",
+              "from": "Kornmark",
+              "to": "Kornmark",
+              "start": "2027-02-04T10:00",
+              "until": "2027-02-09",
+              "booking": "KC-70418",
+              "quote": "Pick-up: Thursday 4 February 2027, 11:00, Kornmark"
+            }
+          ]
+        },
+        {
+          "id": 2,
+          "at": "2027-02-08T15:00:00Z",
+          "sender": "noreply@kestrelcars.example",
+          "name": "Rental service",
+          "paper": false,
+          "text": "Hello Mara Lindqvist,\n\nplease bring the car of booking KC-70418 back by Tuesday 9 February 2027, 23:00, to our desk in Kornmark.\nPlease return the car with a full tank.\nKestrel Cars",
+          "entries": [
+            {
+              "mail": "1",
+              "kind": "plan",
+              "type": "car",
+              "state": "booked",
+              "words": "Rental car",
+              "from": "Kornmark",
+              "to": "Kornmark",
+              "start": "2027-02-09T23:00",
+              "quote": "please bring the car of booking KC-70418 back by Tuesday 9 February 2027, 23:00, to our desk in Kornmark.",
+              "number": "KC-70418",
+              "at": "Kestrel Cars"
+            }
+          ]
+        }
+      ],
+      "expect": {
+        "rentals": [
+          {
+            "start": "2027-02-04T10:00",
+            "end": "2027-02-09T23:00",
+            "doubtful": true
+          }
+        ],
+        "next": [
+          "Return the car to Kestrel Cars, Kornmark by 23:00"
+        ],
+        "asks": []
+      },
+      "notices": [
+        {
+          "now": "2027-02-08T18:00",
+          "evening": [
+            "Tomorrow by 23:00: return the car",
+            "Kestrel Cars, Kornmark.",
+            "Tomorrow by 23:00: return the car"
+          ]
+        },
+        {
+          "now": "2027-02-09T22:00",
+          "go": [
+            "Return the car, by 23:00",
+            "Kestrel Cars, Kornmark. Booking KC-70418.",
+            "Car return by 23:00"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "joined-with-two-times",
+      "about": "The first mail of the booking has 08:00, and a later one 23:00. The page has the later word, and the earlier time rings.",
+      "now": "2027-02-09T08:00",
+      "mails": [
+        {
+          "id": 1,
+          "at": "2027-01-20T09:00:00Z",
+          "sender": "noreply@kestrelcars.example",
+          "name": "Kestrel Cars",
+          "paper": false,
+          "text": "Hello Mara Lindqvist,\n\nyour rental car is confirmed.\n\nBooking KC-70418\nPick-up: Thursday 4 February 2027, 10:00, Kornmark\nReturn: Tuesday 9 February 2027, 08:00, Kornmark\n\nPlease bring your driving licence.\nKestrel Cars",
+          "entries": [
+            {
+              "mail": "1",
+              "kind": "plan",
+              "type": "car",
+              "state": "booked",
+              "words": "Rental car",
+              "at": "Kestrel Cars",
+              "from": "Kornmark",
+              "to": "Kornmark",
+              "start": "2027-02-04T10:00",
+              "until": "2027-02-09T08:00",
+              "booking": "KC-70418",
+              "quote": "Pick-up: Thursday 4 February 2027, 10:00, Kornmark"
+            }
+          ]
+        },
+        {
+          "id": 2,
+          "at": "2027-02-08T15:00:00Z",
+          "sender": "noreply@kestrelcars.example",
+          "name": "Rental service",
+          "paper": false,
+          "text": "Hello Mara Lindqvist,\n\nplease bring the car of booking KC-70418 back by Tuesday 9 February 2027, 23:00, to our desk in Kornmark.\nPlease return the car with a full tank.\nKestrel Cars",
+          "entries": [
+            {
+              "mail": "1",
+              "kind": "plan",
+              "type": "car",
+              "state": "booked",
+              "words": "Rental car",
+              "from": "Kornmark",
+              "to": "Kornmark",
+              "start": "2027-02-09T23:00",
+              "quote": "please bring the car of booking KC-70418 back by Tuesday 9 February 2027, 23:00, to our desk in Kornmark.",
+              "number": "KC-70418",
+              "at": "Kestrel Cars"
+            }
+          ]
+        }
+      ],
+      "expect": {
+        "rentals": [
+          {
+            "start": "2027-02-04T10:00",
+            "end": "2027-02-09T23:00",
+            "doubtful": false
+          }
+        ],
+        "next": [
+          "Return the car to Kestrel Cars, Kornmark by 23:00"
+        ],
+        "asks": []
+      },
+      "notices": [
+        {
+          "now": "2027-02-08T18:00",
+          "evening": [
+            "Tomorrow by 08:00: return the car",
+            "Two times are told: 08:00 and 23:00. Kestrel Cars, Kornmark.",
+            "Tomorrow by 08:00: return the car"
+          ]
+        },
+        {
+          "now": "2027-02-09T07:00",
+          "go": [
+            "Return the car, by 08:00",
+            "Two times are told: 08:00 and 23:00. Kestrel Cars, Kornmark. Booking KC-70418.",
+            "Car return by 08:00"
+          ]
+        }
+      ]
+    }
+  ]
+}

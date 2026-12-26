@@ -31,6 +31,9 @@ object BookingTerms {
         return false
     }
 
+    /** True when [a] and [b] can be one place, also when one names only the town of the other. */
+    fun near(a: Spot, b: Spot): Boolean = sameSpot(a, b)
+
     /**
      * True when [b] is written as the place [a]. Where [a] has an address only an address says so, "4 Harbour Road" and "4 Harbour Road,
      * Selvhaven": branches of one company or in one town have one name. The name counts for an [a] without an address.

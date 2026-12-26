@@ -173,7 +173,7 @@ object Leave {
         val next = all.filter { !it.card.closed && it.card.timed && it.card.at > c.at && it.key != one.key }.minByOrNull { it.card.at }?.takeIf { Duration.between(c.at, it.card.at) <= THEN }
         // A return can be done before its time, so what comes close behind can ask for that. A booking at a fixed time cannot move.
         val sooner = next?.takeIf { c.legType == Leg.CAR && c.role == "end" }?.let { n -> due(n.card, zone)?.let { d -> to(n.card, k)?.let { p -> val m = PlaceText.distance(to, p); d.minus(Duration.ofMinutes(DESK + estimate(m, by(n.card, cards, m, k, null)) + (said?.minutes ?: minutes))) } } }
-        val then = next?.let { "Then ${it.card.time ?: it.card.times.first()}: ${if (it.hidden) "an appointment" else it.card.title}." }.orEmpty()
+        val then = next?.let { "Then ${it.card.time ?: it.card.times.first()}: ${if (it.hidden) "an appointment." else it.card.title + if (it.card.asks) "" else "."}" }.orEmpty()
         return Plan(start, by, minutes, said == null || !start.fresh(now), if (sooner != null && sooner < leave) sooner else leave, then = then, answered = said != null, zone = c.zoneId, far = changes(one, all, now))
     }
 

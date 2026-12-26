@@ -18,7 +18,7 @@ object TripEvents {
             if (end != null && end > s.day.atTime(s.time)) put("end", end.toString())
         }
         l.from.let { listOf(it.shown.takeIf { n -> n != l.name }.orEmpty(), it.address) }.filter { it.isNotEmpty() }.joinToString(", ").ifEmpty { null }?.let { put("location", it) }
-        val from = if (l.moves) "" else if (s.time == null) "" else if (whole) "From ${s.time}" else ""
+        val from = if (l.moves || l.part == Leg.END) "" else if (s.time == null) "" else if (whole) "From ${s.time}" else ""
         listOf(from, if (l.closes.isNotEmpty()) "Gate closes ${l.closes}" else "", if (s.endTime != null && l.moves) "Arrives ${s.endTime}, ${Zones.shown(l.to.zone)}" else if (s.endTime != null && whole) "Until ${s.endTime}" else "",
             if (l.booking.isNotEmpty()) "Booking ${l.booking}" else "", l.people.filter { it.seat.isNotEmpty() }.joinToString(", ") { "${it.name} ${it.seat}".trim() }.let { if (it.isEmpty()) "" else "Seats: $it" }).filter { it.isNotEmpty() }.joinToString(". ").ifEmpty { null }?.let { put("notes", it) }
     }

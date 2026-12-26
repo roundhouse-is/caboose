@@ -1858,6 +1858,14 @@ struct FolderPage: View {
                     settle(f, t == nil ? "None of these" : "Marked as cancelled") { $0.cancels(f, mail: a.mail.id, t) }
                 }
             }
+            if f.state == .kept, trip(f) != nil, !state.rentalAsks.isEmpty {
+                RentalAsks(asks: state.rentalAsks, mail: state.mail, open: { a in if let m = state.mail(a.entry) { ticket = m } }) { a, part in
+                    Task {
+                        let old = await desk.act(f) { await $0.rental(f, a.id, part) }
+                        back = Back(said: part == Leg.partEnd ? "One rental" : "Two rentals") { Task { await desk.act(f) { await $0.undo(f, entries: old) } } }
+                    }
+                }
+            }
             if let trip = trip(f) { TimelineView(.periodic(from: .now, by: 30)) { TripTop(trip: trip, now: tripNow($0.date) ?? $0.date, acts: tripActs(f.state == .kept), showNext: false) } } else if !f.isHealth {
                 let said = state.empty ? nil : FolderBill.page(boxes: f.boxIds, said: f.said, state, today: Day(.now, state.zone)) ?? state.summary(f.said, hasMail: hasMail)
                 FolderSummary(said: said, numbers: state.numbers, threads: threads, papers: FolderPapers.groups(state.papers).count, reading: f.state == .kept && desk.busy[f.id]?.runs == true, hasMail: hasMail && FolderBill.readsMail(f), fix: f.state == .kept ? { fixing = $0 } : nil, sure: f.state == .kept ? { e in Task { await desk.act(f) { await $0.confirm(f, e.id) } } } : nil)

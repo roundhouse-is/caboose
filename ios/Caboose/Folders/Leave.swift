@@ -191,7 +191,7 @@ nonisolated enum Leave {
             let m = PlaceText.distance(to, p)
             sooner = d - desk - Double((estimate(m, self.by(next.card, all, m, k, nil)) + minutes) * 60)
         }
-        let then = next.map { "Then \($0.card.time ?? $0.card.times.first ?? ""): \($0.hidden ? "an appointment" : $0.card.title)." } ?? ""
+        let then = next.map { "Then \($0.card.time ?? $0.card.times.first ?? ""): \($0.hidden ? "an appointment." : $0.card.title + ($0.card.asks ? "" : "."))" } ?? ""
         return Plan(start: start, by: by, minutes: minutes, about: said == nil || !isFresh(start, now), leave: min(leave, sooner ?? leave), then: then, answered: said != nil, zone: c.zoneId, far: changes(one, all, now))
     }
 

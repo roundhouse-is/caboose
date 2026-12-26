@@ -71,7 +71,7 @@ Everything booked has two notices, in every folder that is open and has its remi
 | Today, only for what neither of the two can say: it has no time, or it was read when both were over, and no evening named it | 07:00, or when it is read, until 22:00 | "Today: check out", then the place | "Today: check out", "Unlock to see where" |
 | Any of them, from a health folder | As above | The details as well, unless the lock on health folders is on | "Tomorrow: appointment" or "Appointment, 09:20", "Unlock to see more" |
 
-`Ahead` is pure and works both out from the moments of the trip and `MomentCard`, so a notice names the time, place and mail that the card names. Check-out and the return of a car count like every other moment. Only entries that are sure count. A door code is never in a notice. A booking without a time has no time to go.
+`Ahead` is pure and works both out from the moments of the trip and `MomentCard`, so a notice names the time, place and mail that the card names. Check-out and the return of a car count like every other moment. Only entries that are sure count, but for [the return of a rental](#the-return-of-a-rental) that another mail is sure of. A door code is never in a notice. A booking without a time has no time to go.
 
 | When a booking is read | What the person gets |
 |---|---|
@@ -104,6 +104,18 @@ On the iPhone iOS shows what was planned when the app last ran. With the app clo
 Android shows the short text while its lock screen hides sensitive content, and the full text when it is set to show it.
 
 Android rings at the exact minute where alarms are allowed, else it asks to ring 30 minutes earlier.
+
+### The return of a rental
+
+A second mail can tell when a rental ends, see [A rental car](trip-folder.md#a-rental-car). Its moment is never lost to a doubt or a question.
+
+| Case | Notice |
+|---|---|
+| The page still asks whether it is the return | "Tomorrow 08:00: your rental car, return or pick-up?", then "Open to say which.", and at the time to go "Your rental car, 08:00, return or pick-up?". It has no closing button |
+| It is the return, and the rental itself is in doubt | The notices of a return, "Tomorrow by 08:00: return the car" |
+| The mails tell two times | One notice, at the earlier time, with "Two times are told: 08:00 and 23:00." A time that the person wrote is the one time |
+
+Shared cases are the `notices` in `rental-end.json`.
 
 ## When to leave
 
