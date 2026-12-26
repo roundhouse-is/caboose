@@ -1,5 +1,7 @@
 package app.caboose.ui
 
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.hasScrollToIndexAction
 import android.Manifest
@@ -194,6 +196,18 @@ class AuditShotsTest {
         return (0 until count).any { i -> runCatching { nodes[i].assertIsDisplayed() }.isSuccess }
     }
 
+    /** Drags the list of chats from its top until it shows the row. Today can fill the first screen. False when there is no such row. */
+    private fun bring(row: SemanticsMatcher): Boolean {
+        listToTop()
+        repeat(12) {
+            // The list makes rows ahead of the screen, which have no place yet, and the bar of tabs covers its foot.
+            val shown = runCatching { rule.onAllNodes(row).onFirst().assertIsDisplayed() }.getOrNull()?.fetchSemanticsNode()?.boundsInRoot
+            if (shown != null && shown.center.y < rule.onRoot().fetchSemanticsNode().boundsInRoot.height * 0.75f) return true
+            dragList(up = true)
+        }
+        return false
+    }
+
     private fun listToTop() {
         val nodes = rule.onAllNodes(hasScrollToIndexAction()).fetchSemanticsNodes()
         val idx = nodes.indices.maxByOrNull { i -> val b = nodes[i].boundsInRoot; b.width * b.height } ?: return
@@ -228,13 +242,14 @@ class AuditShotsTest {
 
     @Before fun permissions() {
         runCatching { shell("pm grant ${ctx.packageName} ${Manifest.permission.RECORD_AUDIO}") }
-        runCatching { shell("pm revoke ${ctx.packageName} android.permission.POST_NOTIFICATIONS") }
         runCatching { shell("wm dismiss-keyguard") }
     }
 
     @After fun restore() {
         ctx.stopService(Intent(ctx, LiveService::class.java))
         runCatching { setSystem(1f, 420, animationsOff = false) }
+        // What stands under Today pushes the folders of the next test off its first screen.
+        reset("system")
     }
 
     private fun reset(theme: String) = runBlocking {
@@ -445,6 +460,7 @@ class AuditShotsTest {
                 waitNoText("RECENT CHATS")
                 waitText("CHATS")
 
+                bring(hasContentDescription("Your health", substring = true))
                 clickDesc("Your health", substring = true)
                 // The box at the foot of a folder page is where Ask about this was.
                 waitText("Message")
@@ -454,10 +470,9 @@ class AuditShotsTest {
                 waitText("CHATS")
                 waitNoText("Message")
 
-                listToTop()
                 // At large text the shelf keeps the first folders; the rest are under All folders.
-                val viaAll = rule.onAllNodesWithContentDescription("Shopping orders", substring = true).fetchSemanticsNodes().isEmpty()
-                if (viaAll) clickText("All folders", substring = true)
+                val viaAll = !bring(hasContentDescription("Shopping orders", substring = true))
+                if (viaAll) { bring(hasText("All folders", substring = true)); clickText("All folders", substring = true) }
                 clickDesc("Shopping orders", substring = true)
                 waitText("Message")
                 waitNoText("CHATS")
@@ -491,7 +506,7 @@ class AuditShotsTest {
                 waitText("CHATS")
 
                 clickTab("Timetable")
-                waitText("YOUR TURN")
+                waitText("WAITING FOR YOU")
                 waitNoText("LIBRARY")
                 waitText("Send a mail to Kestrel", substring = true)
                 shot("your-turn-$tag")
