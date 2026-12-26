@@ -40,7 +40,7 @@ final class PeopleShotsUITests: BillsWalk {
         type("Find someone by name, or by what you wrote", "drill"); XCTAssert(!app.buttons["Undo"].exists, "Undo lies over what is found"); seen("Sam Okafor"); gone("Ada Lindner"); shot("15-find")
         tap("Sam Okafor", then: "Born "); shot("16-person"); bring(with("Dark chocolate")); shot("17-person-end")
         start("list", "Coming up"); tap("Turns 39", then: "Born "); press("Done: Ask how the interview went"); gone("Ask how the interview went"); shot("18-ticked"); app.swipeUp()
-        press("Done, 1"); seen("Ticked off"); shot("19-done"); back()
+        bring(with("Done, 1")); press("Done, 1"); seen("Ticked off"); shot("19-done"); back()
         press("More for Sam Okafor"); tap("Put away", then: "Put away Sam Okafor"); back(); gone("Sam Okafor"); bring(with("Put away")); with("Put away").tap(); seen("They are off the list"); shot("20-away"); back()
         press("More for this folder"); seen("Delete folder"); shot("21-menu"); XCTAssert(!with("Tidy").exists && !with("Share as PDF").exists && !with("Where to look").exists)
         tap("Close folder", then: "Your people"); for _ in 0..<4 where !any("Nothing can be added.").isHittable { app.swipeDown() }; seen("This folder is closed. Nothing can be added."); XCTAssert(!app.navigationBars.buttons["Add"].exists); shot("22-closed")
