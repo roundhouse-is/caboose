@@ -88,6 +88,8 @@ In Tools, **Look at this phone** runs by itself once Android allows it. You can 
 
 A [run](timetable.md) such as a morning brief can read the calendar. Android cannot ask anything during a run, so Caboose asks when you add a run that has this tool. Without the permission the run goes on, and its result starts with "Calendar not read" and where to allow it.
 
+When you let a run add events without asking, it still leaves an event with other people alone, since you cannot say yes there. Its result starts with "Not done, it needs your OK" and names the event. Open the chat and tap **Go on**.
+
 ## On iPhone
 
 The questions and the answers are the same. These parts differ:

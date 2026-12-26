@@ -363,6 +363,26 @@ class RunToldTest {
     }
     private fun ms(s: String) = java.time.LocalDateTime.parse(s).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
 
+    @Test fun aRunThatMayAddLeavesAnEventWithOtherPeopleAloneAndSaysSo() = runBlocking {
+        val phone = calendar(); val id = phone.event(1, "Planning", ms("2027-01-14T11:00"), ms("2027-01-14T12:00"))
+        phone.insert(android.provider.CalendarContract.Attendees.CONTENT_URI, android.content.ContentValues().apply { put("event_id", id); put("attendeeName", "Priya Nair"); put("attendeeEmail", "priya@example.test"); put("attendeeRelationship", 1); put("attendeeStatus", 1) })
+        val before = phone.rows("title", "dtstart", "eventLocation"); phone.writes.clear()
+        shadowOf(app).denyPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        // The model claims what did not happen.
+        answers = listOf(calls("calendar_add" to """{"events":[{"title":"Planning","start":"2027-01-14T11:00","location":"Room Birke"}]}"""), words("I added the room to Planning."))
+        val r = run(plan("Keep my calendar complete"))
+        assertEquals(before, phone.rows("title", "dtstart", "eventLocation")); assertEquals(emptyList<String>(), phone.writes)
+        assertEquals("open", r.status)
+        assertTrue(r.text, r.text.startsWith("Not done, it needs your OK: Change \"Planning\" in Family? Open the chat and tap Go on."))
+        val kept = db.dao().messagesOnce(r.conversationId!!).last().toolJson?.let { Json.decodeFromString<List<ToolStep>>(it) }.orEmpty()
+        assertEquals("Go on finds the step", listOf("denied"), kept.map { it.status })
+        assertTrue(chats.last().toString().contains("nobody could be asked here") || chats.last().toString().contains("notifications are off"))
+        // And then it does it, with the person's yes.
+        shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        val done = Agent(app).rerun(kept.single(), r.conversationId!!) { if (it is AgentEvent.Gate) it.decide.complete(true) }
+        assertEquals("done", done.status); assertEquals(listOf("Room Birke"), phone.rows("eventLocation").single())
+    }
+
     @Test fun aTimeZoneThatNobodyNamedIsNotWritten() = runBlocking {
         val phone = calendar(); val there = if (java.time.ZoneId.systemDefault().id == "Asia/Tokyo") "Europe/London" else "Asia/Tokyo"
         answers = listOf(calls("calendar_add" to """{"events":[{"title":"Call with Priya","start":"2027-01-14T10:00","zone":"$there"}],"calendar":"None"}"""), words("none"), words("Added."))

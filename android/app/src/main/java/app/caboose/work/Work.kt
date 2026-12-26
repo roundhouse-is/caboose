@@ -214,6 +214,8 @@ class AutomationWorker(private val ctx: Context, p: WorkerParameters) : Coroutin
         var status = "ok"
         // The steps that waited for an OK which nobody gave.
         val missed = mutableSetOf<String>()
+        // What a calendar tool would have done, by the step: what the model writes about it may be wrong.
+        val undone = LinkedHashMap<String, String>()
         var asks = false
         // A job at the computer waits for a yes, on its card in the chat.
         var card = false
@@ -237,6 +239,7 @@ class AutomationWorker(private val ctx: Context, p: WorkerParameters) : Coroutin
                     is AgentEvent.Gate -> {
                         Gates.outside(ev) { if (ev.onCard) app.caboose.agent.Answer.CannotAsk else Approvals.ask(ctx, a.name, ev.summary, yes = ev.yes) }
                         if (ev.answer == app.caboose.agent.Answer.Late || ev.answer == app.caboose.agent.Answer.Unseen || ev.answer == app.caboose.agent.Answer.CannotAsk) { if (ev.work.isEmpty()) missed += ev.step.id else card = true }
+                        if (ev.step.id in missed && ev.step.name.startsWith("calendar.")) undone[ev.step.id] = ev.summary.lineSequence().first()
                     }
                     is AgentEvent.Steps -> steps = ev.steps
                     is AgentEvent.Doc -> made += ev.card
@@ -246,6 +249,8 @@ class AutomationWorker(private val ctx: Context, p: WorkerParameters) : Coroutin
             val waiting = SavedSteps.waiting(steps).map { it.id }
             missed.removeAll { id -> id !in waiting && steps.any { it.id == id } }
             out = StringBuilder(app.caboose.calendar.CalendarAccess.report(app.caboose.surfaces.PhoneStart.report(out.toString().trim(), steps), steps))
+            undone.keys.retainAll(missed)
+            if (undone.isNotEmpty()) out = StringBuilder(app.caboose.calendar.CalendarAdd.waits(undone.values) + "\n\n" + out)
             dao.insert(Message(conversationId = convId, role = "assistant", content = out.toString().trim(), createdAt = System.currentTimeMillis(),
                 toolJson = SavedSteps.encode(app.caboose.agent.FoundLinks.carried(steps, steps.filter { it.parts.isNotEmpty() || it.id in missed }))))
             made.forEach { dao.insert(it.row(convId, System.currentTimeMillis())) }

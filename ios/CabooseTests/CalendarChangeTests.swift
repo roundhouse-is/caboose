@@ -244,6 +244,30 @@ private nonisolated final class DavWeb: URLProtocol, @unchecked Sendable {
         #expect(CalendarChange.receipt("Added 2 events to Family:\n- A\nChanged 1 event.\n- Dentist") == "Added 2 events and changed 1 event")
     }
 
+    // MARK: Adding by itself, with other people there
+
+    /// A run without a person gets `.stopped`, and its notice says that it needs the OK, see `TimetableTests`.
+    @Test func addingByItselfLeavesOtherPeopleAloneWithoutAnOK() async throws {
+        let rich = try ics("One day of a series gets a text of its own")
+        web.set(web.path, rich)
+        let a = #"{"title":"Choir","start":"2027-01-11T19:00","location":"Town hall"}"#
+        func perform(_ answer: Approval.Answer, auto: Bool = false) async throws -> (asked: [String], steps: [Step]) {
+            var asked: [String] = [], steps: [Step] = []
+            let tool = try #require(Tools.all.first { $0.name == EventPlan.name })
+            let agent = Agent(backend: Server(url: "https://model.example", key: ""), model: "", session: "s", budget: .of(window: 128_000), tools: [tool],
+                              context: { [desk] alarm in ToolContext(draw: { _, _ in "" }, alarm: alarm, search: { _ in "" }, calendars: desk) }, level: { _ in .auto }, autoMode: { auto }, ask: { asked.append($0.summary); return answer })
+            _ = try? await agent.perform(ToolCall(id: "c1", name: tool.name, arguments: a), tool, &steps) { _ in }
+            return (asked, steps)
+        }
+        for answer in [Approval.Answer.stopped, .no] {
+            let (asked, steps) = try await perform(answer)
+            #expect(asked.count == 1 && asked[0].contains("other person is invited"), "\(asked)")
+            #expect(now == rich && web.writes.isEmpty && steps.last?.state == .skipped)
+        }
+        let (asked, _) = try await perform(.no, auto: true)
+        #expect(asked.isEmpty && now != rich, "auto mode is the person's yes to all")
+    }
+
     // MARK: The time zone
 
     @Test func aZoneStaysOnlyWhenASourceNamesIt() async throws {

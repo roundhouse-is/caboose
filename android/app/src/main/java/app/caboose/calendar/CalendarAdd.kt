@@ -131,6 +131,9 @@ object CalendarAdd {
     /** True when the user must be asked whatever they allow: a date that contradicts its own source. */
     fun mustAsk(tool: String, a: JsonObject): Boolean = tool == NAME && INTO in a && runCatching { events(a).any(::doubtful) }.getOrDefault(false)
 
+    /** What the result of a scheduled run says first when nobody gave the OK, whatever the model wrote. */
+    fun waits(asked: Collection<String>) = "Not done, it needs your OK: ${asked.joinToString(" ")} Open the chat and tap Go on."
+
     /** Whether the call changes an event that is there and has other people. Who lets Caboose add events by itself was never told that they may get a mail. */
     suspend fun tells(ctx: Context, tool: String, a: JsonObject): Boolean = tool == NAME && withContext(Dispatchers.IO) {
         try {
