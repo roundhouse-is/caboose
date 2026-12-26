@@ -306,7 +306,7 @@ import Testing
     /// A chat gives the watch at once with its card, waits for the look, and says what is watched. Taken back meanwhile, nothing is.
     @Test func aSentenceStartsTheWatchWithItsCard() async throws {
         net(hit("a.example", "T3", 9000), hit("b.example", "T3", 9100))
-        let m = ChatModel(app), args = try #require(Arguments(#"{"action":"watch","name":"Orrin T3 for Müller","mark":"80"}"#))
+        let m = ChatModel(app), args = try #require(Arguments(#"{"action":"watch","name":"Orrin T3 for Müller","mark":"80 EUR"}"#))
         var drawn: [FactCard] = [], acted = 0
         let said = try await m.shopAction(args, show: { drawn.append($0); #expect(app.store.allShopWatches.isEmpty, "the card is there before the look") }) { acted += 1 }
         #expect(plain(said) == #"The watch "Orrin T3 for Müller" has started. Caboose looks once a day. Now: 90 € at A, the cheapest of 2 shops. The user hears when one costs 80 € or less."#, "\(said)")

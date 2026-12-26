@@ -195,6 +195,8 @@ import Testing
             guard let p else { return .json(500, "{}") }
             return .json(200, #"{"answers":{"wide":{"noul":\#(p)},"same":{"noul":\#(p)}}}"#)
         }
+        // It reads the words of the idea, which name no size, colour or model.
+        s.on("/v1/chat/completions") { _ in .words("{}") }
         s.on("/search") { [hits] _ in
             guard let found = hits.withLock({ $0 }) else { return .json(500, "{}") }
             return .json(200, #"{"results":[\#(found.map { #"{"url":"\#($0)","title":"A shop","content":"teapot"}"# }.joined(separator: ","))]}"#)

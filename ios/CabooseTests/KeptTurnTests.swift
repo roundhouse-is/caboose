@@ -132,9 +132,9 @@ struct KeptTurnTests {
         s.add(.words("Still.")); again.submit("And?"); await again.wait()
         #expect(grows(s))
     }
-    /// A table that a step ends has no half row, also while the answer after the step has not begun.
+    /// A table that a card ends has no half row, also while the answer after the card has not begun. Words before any other step leave the answer.
     @Test func aTextHasEndedWhenAStepCameAfterIt() async throws {
-        let s = try StandIn(.tokens(["| Tree | Price |\n|---|---|\n", "| Oak | 7 €"], call: "memory_search", finish: "tool_calls"), .forever("", gap: 0.05))
+        let s = try StandIn(.tokens(["| Tree | Price |\n|---|---|\n", "| Oak | 7 €"], call: Cards.name, finish: "tool_calls"), .forever("", gap: 0.05))
         let (_, c) = try saved(s)
         c.submit("Trees?")
         try await until { s.chats.count == 2 && c.streaming.hasSuffix("| Oak | 7 €") }
