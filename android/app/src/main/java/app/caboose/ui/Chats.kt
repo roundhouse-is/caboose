@@ -310,7 +310,7 @@ fun ChatsScreen(
             )
         }
     }
-    val groups = remember(foundHits) { Found.groups(asked, foundHits) }
+    val groups = remember(asked, foundHits) { Found.groups(asked, foundHits) }
     var expanded by rememberSaveable { mutableStateOf(emptySet<String>()) }
     LaunchedEffect(asked) { expanded = emptySet() }
     val folderById = remember(folders) { folders.associateBy { "f${it.id}" } }
