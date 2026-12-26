@@ -31,6 +31,7 @@ class RtTalkTest {
         "spoke" in e -> RtIn.Spoke
         "sound" in e -> RtIn.Sound(ByteArray(e["sound"]!!.jsonPrimitive.int))
         "ended" in e -> RtIn.Ended(e["ended"]!!.jsonPrimitive.boolean)
+        "owes" in e -> RtIn.Owes(e["of"]!!.jsonPrimitive.int, e["owes"]!!.jsonPrimitive.boolean)
         "results" in e -> RtIn.Results(e["results"]!!.jsonArray.map { it.jsonObject.let { r -> r.s("call_id") to r.s("output") } })
         else -> RtIn.Tail(e.s("tail"))
     }
@@ -50,9 +51,20 @@ class RtTalkTest {
 
     /** Red while a session that states no turn detection was refused. */
     @Test fun aTalkWithAServerThatHearsNoTurnsSendsAndSavesWhatItsCaseSays() {
-        val own = cases["own"]!!.jsonObject; val opened = own["opened"]!!.jsonObject
+        turnless("own", 27)
+    }
+
+    /** Red while an answer that only promised to look was the end of the turn. */
+    @Test fun aPromiseWithoutACallGetsTheCall() {
+        turnless("owes", 15)
+        assertEquals(cases["owes"]!!.jsonObject.s("question"), RtOwes.QUESTION)
+        assertEquals(cases["owes"]!!.jsonObject.s("waits"), RtOwes.WAITS)
+    }
+
+    private fun turnless(set: String, n: Int) {
+        val own = cases[set]!!.jsonObject; val opened = own["opened"]!!.jsonObject
         val talks = own["talks"]!!.jsonArray.map { it.jsonObject }
-        assertEquals(27, talks.size)
+        assertEquals(n, talks.size)
         for (c in talks) {
             fun all(k: String) = if ("open" in c) c[k]!!.jsonArray else JsonArray(opened[k]!!.jsonArray + c[k]!!.jsonArray)
             holds(JsonObject(c + mapOf("config" to own["config"]!!, "events" to JsonArray((c["open"] ?: own["open"]!!).jsonArray + c["events"]!!.jsonArray), "sent" to all("sent"), "effects" to all("effects"))))
@@ -104,12 +116,40 @@ class RtTalkTest {
             is RtOut.Failed -> effects += "failed ${o.code}"
             is RtOut.Sound -> effects += "sound ${o.pcm.size}"
             is RtOut.Write -> effects += "write ${o.id} ${o.pcm.size}"
+            is RtOut.Judge -> effects += "judge ${o.of}: ${o.answer}"
         }
         assertEquals(name, case["sent"]!!.jsonArray.toList(), sent)
         if ("lost" in case) assertEquals(name, case.s("lost"), talk.lost)
         assertEquals(name, case["effects"]!!.jsonArray.map { it.jsonPrimitive.content }, effects)
         val want = case["turns"]!!.jsonArray.toList()
         assertEquals(name, want, turns.mapIndexed { i, t -> want.getOrNull(i)?.let { w -> like(w, t.jsonObject) } ?: t })
+    }
+
+    /** What an answer is judged by, and what a call of the app carries, where the server writes the person's words down after the answer. */
+    @Test fun aPromiseIsJudgedWithWhatThePersonSaidAndAYesToAQuestionRunsItsCall() {
+        val case = each("talks").first { it.s("name") == "one word after a question of the answer runs its call" }
+        val talk = RtTalk(config(case["config"]!!.jsonObject)); val events = case["events"]!!.jsonArray.map { it.jsonObject }
+        fun json(s: String) = RtIn.Server(Json.parseToJsonElement(s).jsonObject)
+        fun answer(r: String, i: String, words: String) = listOf(
+            json("""{"type":"response.created","response":{"id":"$r"}}"""),
+            json("""{"type":"response.output_item.added","response_id":"$r","item":{"id":"$i","type":"message"}}"""),
+            json("""{"type":"response.output_audio.delta","response_id":"$r","item_id":"$i","delta":"AAAA"}"""),
+            json("""{"type":"response.output_audio_transcript.delta","response_id":"$r","item_id":"$i","delta":"$words"}"""),
+            json("""{"type":"response.done","response":{"id":"$r","status":"completed","output":[{"type":"message","id":"$i"}]}}"""))
+        // The question "Shall I look it up?", heard, and what the person says to it, up to the answer.
+        val said = events.indexOfLast { "server" in it && it["server"]!!.jsonObject.s("type") == "input_audio_buffer.committed" }
+        events.take(said + 1).forEach { talk.step(input(it)) }
+        assertEquals(emptyList<RtOut>(), answer("r1", "i1", "Let me look.").flatMap { talk.step(it) }.filterIsInstance<RtOut.Judge>())
+        val judge = talk.step(json("""{"type":"conversation.item.input_audio_transcription.completed","item_id":"u1","content_index":0,"transcript":"Yes."}""")).filterIsInstance<RtOut.Judge>().single()
+        assertEquals("Yes." to "Let me look.", judge.person to judge.answer)
+        talk.step(RtIn.Owes(judge.of, true)); talk.step(json("""{"type":"response.created","response":{"id":"r2"}}"""))
+        val out = talk.step(json("""{"type":"response.done","response":{"id":"r2","status":"completed","output":[{"type":"function_call","call_id":"c1","name":"ask","arguments":"{}"}]}}"""))
+        assertEquals("Red while the promise took the place of the question", listOf("Yes."), out.filterIsInstance<RtOut.Calls>().single().calls.map { it.person })
+    }
+
+    @Test fun onlyTheSameWordsSayNothingNew() {
+        assertEquals(8, each("same").size)
+        for (c in each("same")) assertEquals(c.s("name"), c["same"]!!.jsonPrimitive.boolean, RtWire.same(c.s("result"), c.s("said")))
     }
 
     @Test fun aCallRunsOnARequestOrOnAWordAfterAQuestion() {

@@ -4,6 +4,8 @@ import app.caboose.agent.Budget
 import app.caboose.agent.LiveText
 import app.caboose.agent.RtSetup
 import app.caboose.data.Message
+import app.caboose.net.Scored
+import app.caboose.net.Word
 import kotlinx.coroutines.*
 import kotlinx.serialization.json.*
 import okhttp3.WebSocket
@@ -113,7 +115,9 @@ class RtOwnTurnsTest {
         override val outDb get() = if (on) -20f else -100f
         override fun duck(on: Boolean) {}
     }
-    private class Chat(val wrote: String = "") : RtHost {
+    private class Chat(val wrote: String = "", val owing: String = "") : RtHost {
+        val judging = kotlinx.coroutines.CompletableDeferred<Unit>(); @Volatile var hangs = false
+        override suspend fun owes(person: String, answer: String): Boolean { if (hangs) { judging.complete(Unit); kotlinx.coroutines.awaitCancellation() }; return answer == owing }
         val saved = LinkedBlockingQueue<RtTurn>(); val words = ConcurrentHashMap<String, String>(); val told = LinkedBlockingQueue<String>()
         val asked = CopyOnWriteArrayList<RtCall>(); val heard = CopyOnWriteArrayList<Int>(); @Volatile var mute = false
         override suspend fun tail() = "Now: 10:00."
@@ -153,6 +157,45 @@ class RtOwnTurnsTest {
         assertTrue(s.instructions.last().contains("Wo ist das Café?\nYou: In der Straße 5, Müller."))
     }
 
+    /** Red while an answer that only promised to look was the end of the turn. */
+    @Test fun aPromiseWithoutACallIsLookedUpByTheChatModel() {
+        val s = server(TurnlessServer.Answer("Let me check, Müller."), TurnlessServer.Answer(call = "{\"question\":\"Is the Café open?\"}"), TurnlessServer.Answer("It is open."))
+        val mic = Mic(); val chat = Chat(owing = "Let me check, Müller."); var got: RtTurn? = null
+        talk(s, mic, Loudspeaker(), chat) { mic.speak(); got = chat.turn() }
+        assertEquals("the server said no to nothing", emptyList<String>(), s.errors.toList())
+        assertEquals("Let me check, Müller. It is open.", got!!.assistant)
+        assertEquals(listOf("{\"question\":\"Is the Café open?\"}"), chat.asked.map { it.arguments })
+        assertEquals(listOf("The Café is open."), got!!.calls.map { it.output })
+    }
+
+    @Test fun whoSaysThatAnAnswerOwesALookUp() = runBlocking {
+        val states = mutableListOf<String>()
+        suspend fun owes(said: Scored, vararg words: Word?, person: String = ""): Boolean {
+            val left = words.toMutableList()
+            return RtOwes.ask(person, "Let me check, Müller.", { _, state, _ -> states += state.toString(); said }) { _, _, _ -> left.removeAt(0) }
+        }
+        fun chance(owes: Double, waits: Double?) = Scored.Of(buildJsonObject { putJsonObject(RtOwes.NAME) { put("noul", owes) }; waits?.let { putJsonObject(RtOwes.WAITS_NAME) { put("noul", it) } } })
+        assertEquals(listOf(true, false, false), listOf(owes(chance(0.7, 0.1)), owes(chance(0.3, 0.1)), owes(Scored.Silent)))
+        assertEquals("a question that waits for the person owes nothing", listOf(false, false), listOf(owes(chance(0.9, 0.8)), owes(chance(0.9, null))))
+        assertEquals(listOf(true, false, false), listOf(owes(Scored.Missing, Word.Yes, Word.No), owes(Scored.Missing, Word.Unsure), owes(Scored.Unread, null)))
+        assertEquals(listOf(false, false, false), listOf(owes(Scored.Missing, Word.Yes, Word.Yes), owes(Scored.Missing, Word.Yes, Word.Unsure), owes(Scored.Missing, Word.Yes, null)))
+        assertEquals("""{"assistant":"Let me check, Müller."}""", states.last())
+        owes(Scored.Silent, person = "Ist das Café offen?")
+        assertEquals("""{"person":"Ist das Café offen?","assistant":"Let me check, Müller."}""", states.last())
+    }
+
+    /** Red while the turn was saved only once its answer was judged. */
+    @Test fun endingLiveWhileAnAnswerIsJudgedKeepsTheTurn() {
+        for (dropped in listOf(false, true)) {
+            val s = server(TurnlessServer.Answer("Let me check, Müller.")); val mic = Mic(); val chat = Chat().apply { hangs = true }
+            runBlocking {
+                val job = launch(Dispatchers.IO) { runCatching { RtSession(s.stand.url, "", "lfm3-audio", config, mic, Loudspeaker(), chat).run() } }
+                try { withTimeout(30_000) { mic.speak(); chat.judging.await(); if (dropped) { s.stand.drop(); job.join() } } } finally { job.cancelAndJoin() }
+            }
+            assertEquals("dropped: $dropped", listOf("Let me check, Müller."), chat.saved.map { it.assistant })
+        }
+    }
+
     @Test fun speakingOverAnAnswerStopsItAndTheTalkGoesOn() {
         val s = server(TurnlessServer.Answer("One two three four.", open = true), TurnlessServer.Answer("Five six nine ten.", open = true), TurnlessServer.Answer("Yes.", open = true))
         val mic = Mic(headset = true); val out = Loudspeaker(stays = true); val chat = Chat(); val got = mutableListOf<RtTurn>()
@@ -175,11 +218,13 @@ class RtOwnTurnsTest {
             mic.speak(); checkNotNull(out.began.poll(10, TimeUnit.SECONDS))
             // The answer comes back, evenly and in bursts.
             mic.hear(-26.0, 60); repeat(4) { mic.hear(-9.0, 4); mic.hear(-26.0, 11) }; mic.done()
+            assertTrue("the answer still plays", chat.saved.isEmpty())
         }
         assertEquals(spoken, s.stand.parts)
         assertEquals(1, s.stand.types().count { it == "response.create" })
         assertEquals(1, s.stand.types().count { it == "input_audio_buffer.commit" })
-        assertTrue(s.cancels.isEmpty() && s.errors.isEmpty() && chat.saved.isEmpty())
+        assertTrue(s.cancels.isEmpty() && s.errors.isEmpty())
+        assertTrue("ending Live keeps what was heard", chat.turn().cut)
     }
 
     @Test fun whatWasSaidUpToAMuteGetsNoAnswer() {

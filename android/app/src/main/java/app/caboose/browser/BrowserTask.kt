@@ -15,6 +15,7 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import app.caboose.agent.Unasked
 import app.caboose.agent.Answer
 import app.caboose.agent.Gates
 import app.caboose.agent.PartLane
@@ -492,7 +493,7 @@ class BrowserTask internal constructor(
         val host = url.host.lowercase()
         step("Open", host)
         if (!SiteList.allows(store.sites.value, host)) {
-            val r = if (Prefs.get(ctx).value.autoMode) ONCE else ask(ctx, Approval("OPEN A SITE", host, listOf("Open $host in the browser?"), "Caboose reads the page and can use it. It asks again before it buys, sends, posts or deletes.", null, true))
+            val r = if (Prefs.get(ctx).value.autoMode && Unasked.now() == null) ONCE else ask(ctx, Approval("OPEN A SITE", host, listOf("Open $host in the browser?"), "Caboose reads the page and can use it. It asks again before it buys, sends, posts or deletes.", null, true))
             if (r == NO) { done("declined"); throw RhException("The user declined to open $host.") }
             if (r == ALWAYS) store.add(SiteList.host(host) ?: host) else oneShot.add(host)
         }
@@ -566,7 +567,7 @@ class BrowserTask internal constructor(
         val label = PageText.line(now).substringAfter(": ")
         step("Click", label)
         // Judging takes a moment, so a press without a card looks at the element once more too.
-        val free = store.trusted(hostOf()) || Prefs.get(ctx).value.autoMode
+        val free = (store.trusted(hostOf()) || Prefs.get(ctx).value.autoMode) && Unasked.now() == null
         val act = if (free) null else PageControl.act(ctx, now, hostOf(), _ui.value.title) { js(w, it) }
         if (act == null && described(w, index)?.let { BrowserPolicy.fingerprint(it) } != BrowserPolicy.fingerprint(now)) throw RhException("The page changed. Read it again.")
         if (act != null) {

@@ -261,7 +261,7 @@ object Delegate {
             val mine = finds[i]
             suspend fun work(page: ToolEnv?) = SubAgent.run(rh, model, pick.intent, tasks[i] + day, tools, b, "sub-${lane.key}", Tally(b.tokens), lane::doing, lane) { d, x ->
                 if (page == null || d.name !in BrowserTools.names) return@run mine.of(d, x) { d.run(x, env.within(b.resultChars, mine::change)) }
-                if (d.name != BrowserTools.OPEN && ToolLevels.of(env.prefs.value, d) == "ask" && !env.prefs.value.autoMode) Browser.task(page).permit(env.ctx, ToolNames.ask(d.label, x))
+                if (d.name != BrowserTools.OPEN && ToolLevels.of(env.prefs.value, d) == "ask" && (!env.prefs.value.autoMode || Unasked.now() != null)) Browser.task(page).permit(env.ctx, ToolNames.ask(d.label, x))
                 mine.of(d, x) { d.run(x, page) }
             }
             if (browses) browsing(lane) { work(env.browsing(b.pageChars, lane, tools, mine::change)) } else work(null)

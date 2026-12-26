@@ -46,6 +46,7 @@ And these places ask in auto mode today, found in the code on 25 December 2026. 
 | The date of an event does not fit the weekday in its source | Both | It is a question which day is right, and only the person knows | `CalendarAdd.mustAsk`, `EventPlan.open` |
 | A mail to an address that was found only in the text of a mail | Both, with a switch for each mailbox | A mail could talk the model into sending something to a stranger | `MailGate.forced`, `MailDesk.settled` |
 | A button that sends or pays on a screen with an IBAN, in an app that is not known as a bank | Android | Money that is gone. Banks themselves are never opened | `ScreenPolicy.transfers`, `ScreenEngine.press` |
+| A call that the app had a voice model make in Live, when it changes something that the person's own words did not clearly ask for. It asks for a tool that is always allowed too | Both | The voice model only promised it, so nobody knows that it was meant. See [A promise without a call](../architecture/realtime-voice.md#a-promise-without-a-call) | `Unasked.changes` |
 | A card of the computer that came again for the third time because the folder had changed | Both, no screen uses it yet | The folder does not hold still, so an old yes may not fit | `WorkRules.byItself` |
 
 What only the person can do is no approval, and auto mode does not change it: signing in, passwords, codes, card details and captchas, a permission of Android or iOS, the certificate of a mail server at home, and an app that is off or can never be used.

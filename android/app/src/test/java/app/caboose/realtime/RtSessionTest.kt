@@ -31,7 +31,10 @@ class RealtimeStandIn(private val script: RealtimeStandIn.(type: String, e: Json
 
     fun upgrade() = server.enqueue(MockResponse().withWebSocketUpgrade(this))
     override fun onClosing(webSocket: WebSocket, code: Int, reason: String) { webSocket.close(1000, null) }
-    override fun onOpen(webSocket: WebSocket, response: Response) { webSocket.send(ev("session.created") { putJsonObject("session") { put("id", "s1") } }) }
+    @Volatile private var open: WebSocket? = null
+    /** The network goes away. */
+    fun drop() { open?.close(1011, null) }
+    override fun onOpen(webSocket: WebSocket, response: Response) { open = webSocket; webSocket.send(ev("session.created") { putJsonObject("session") { put("id", "s1") } }) }
     override fun onMessage(webSocket: WebSocket, text: String) {
         val e = Json.parseToJsonElement(text).jsonObject; val type = e["type"]!!.jsonPrimitive.content
         if (type == "input_audio_buffer.append") { parts++; if (Base64.getDecoder().decode(e["audio"]!!.jsonPrimitive.content).any { it != 0.toByte() }) sounds++ } else got += e
@@ -265,6 +268,7 @@ class RtSessionTest {
         val host = Host(); val inner = Sink(heard = 40); val sink = object : RtSink by inner { override val outDb = -20f }
         val job = async(Dispatchers.IO) { session(s, host, sink, source = Echo()).run() }
         withTimeout(10_000) { while ("conversation.item.delete" !in s.types()) yield() }
+        assertTrue(host.saved.isEmpty())
         // Joined, so the one stop the session makes as it ends has been made, and no other can come after.
         job.cancelAndJoin()
         assertEquals(0, s.sounds)
@@ -272,7 +276,7 @@ class RtSessionTest {
         // The answer played on until the end: nothing stopped, truncated or cancelled it.
         assertEquals(1, inner.stopped)
         assertTrue(s.types().none { it == "conversation.item.truncate" || it == "response.cancel" || it == "response.create" })
-        assertTrue(host.saved.isEmpty())
+        assertEquals("ending Live keeps the turn of the person, and nothing of the echo", listOf("What is Staan?"), host.saved.map { it.user })
     }
 
     @Test fun aLoudVoiceOverTheAnswerStopsIt() = runBlocking {

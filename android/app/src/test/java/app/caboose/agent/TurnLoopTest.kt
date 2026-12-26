@@ -227,6 +227,39 @@ class TurnLoopTest {
 
     private fun readAnswer() = """{"answers":{"needs_tools":{"noul":0.9},"tool:read_out":{"noul":0.95},"tool:web_fetch":{"noul":0.95},"Picture":{"noul":0},"Read":{"noul":0.95},"Report":{"noul":0},"Weather":{"noul":0},"Search":{"noul":0},"document":{"noul":0},"change":{"noul":0},"gift_idea":{"noul":0}}}"""
 
+    /**
+     * A turn of Live that the app started by itself, see [Unasked]: what changes something needs the person's own words, also with auto mode
+     * on and for a tool that is always allowed. Red while the model's question alone was enough.
+     */
+    @Test fun aTurnThatTheAppStartedChangesNothingWithoutTheWordsOfThePerson() = runBlocking {
+        // auto mode, always allowed, what the person said (null: a turn of their own), whether their words ask for it, the tool, whether a card comes
+        data class Case(val auto: Boolean, val always: Boolean, val said: String?, val chance: Double, val tool: String, val card: Boolean)
+        val words = "Buche den Müllers den Tisch 4."
+        val cases = listOf(Case(true, false, "", 0.9, "desk__book", true), Case(false, true, "", 0.9, "desk__book", true), Case(true, false, words, 0.9, "desk__book", false),
+            Case(true, false, "Hello!", 0.3, "desk__book", true), Case(true, false, null, 0.3, "desk__book", false), Case(true, false, "", 0.1, "desk__find", false))
+        fun tool(name: String, read: Boolean) = """{"name":"$name","description":"To $name a table.","annotations":{"readOnlyHint":$read},"inputSchema":{"type":"object","properties":{"table":{"type":"string"}},"required":["table"]}}"""
+        val ran = Collections.synchronizedList(mutableListOf<String>())
+        mcp = { _, body -> when (body.str("method")) {
+            "tools/list" -> """{"tools":[${tool("book", false)},${tool("find", true)}]}"""
+            "tools/call" -> { ran += body["params"]!!.jsonObject.str("name"); """{"content":[{"type":"text","text":"Table 4."}]}""" }
+            else -> null
+        } }
+        db.dao().insert(McpServer(id = 700_019L, name = "Desk", url = "$url/mcp/desk"))
+        decide = { b -> json(if ("\"${AskCheck.NAME}\"" in b.toString()) """{"answers":{"${AskCheck.NAME}":{"noul":${cases[chances].chance}}}}""" else """{"answers":{"needs_tools":{"noul":0.9}}}""") }
+        for ((i, c) in cases.withIndex()) {
+            chances = i; ran.clear()
+            serve("schema", SCHEMA, DECISION, perm = mapOf("desk__book" to if (c.always) "auto" else "ask")); prefs.update { it.copy(autoMode = c.auto) }
+            val from = chats.size
+            chat = { _, n -> when (n - from) { 0 -> calls(call("c1", MoreTools.NAME, """{"names":["${c.tool}"]}""")); 1 -> calls(call("c2", c.tool, """{"table":"4"}""")); else -> words("Done.") } }
+            val cards = mutableListOf<String>()
+            val turn: suspend () -> Turn = { say("unasked-$i", "Book table 4.") { e -> if (e is AgentEvent.Gate) cards += e.tool } }
+            val t = if (c.said == null) turn() else kotlinx.coroutines.withContext(Unasked(c.said)) { turn() }
+            assertEquals("$c: ${t.steps.map { it.name + " " + it.status + " " + it.result }}; a card has no Always", if (c.card) listOf("") else emptyList(), cards)
+            assertEquals("$c", if (c.card) emptyList<String>() else listOf(c.tool.substringAfter("__")), ran.toList())
+        }
+    }
+    @Volatile private var chances = 0
+
     @Test fun rememberInMemHasTheSaveToolInTheFirstRoundAndAsks() = runBlocking {
         serve("deepseek", DEEPSEEK, DECISION)
         prefs.update { it.copy(memOn = true, memUrl = "https://mem.invalid", memKey = "test") }

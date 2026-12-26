@@ -26,6 +26,7 @@ struct RealtimeTests {
         if let s = e["server"] { return .server(s) }
         if let ms = e["played_ms"]?.count { return .played(ms: ms) }
         if e["played_all"] != nil { return .playedAll }
+        if let on = e["owes"]?.flag { return .owes(of: e["of"]?.count ?? 0, on) }
         if let r = e["results"]?.items { return .results(r.map { ($0["call_id"]?.text ?? "", $0["output"]?.text ?? "") }) }
         if let t = e["tail"]?.text { return .tail(t) }
         if e["interrupt"] != nil { return .interrupt }
@@ -51,6 +52,7 @@ struct RealtimeTests {
         case .failed(let why): "failed \(why)"
         case .sound(let d): "sound \(d.count)"
         case .write(let id, let d): "write \(id) \(d.count)"
+        case .judge(let of, _, let answer): "judge \(of): \(answer)"
         }
     }
 
@@ -60,8 +62,53 @@ struct RealtimeTests {
     }
     /// Red while a session that states no turn detection was refused.
     @Test func aTalkWithAServerThatHearsNoTurnsSendsAndSavesAsWritten() throws {
-        let own = try #require(cases["own"]), opened = try #require(own["opened"]), talks = own["talks"]?.items ?? []
-        #expect(talks.count == 27)
+        try turnless("own", 27)
+    }
+    /// Red while an answer that only promised to look was the end of the turn.
+    @Test func aPromiseWithoutACallGetsTheCall() throws {
+        try turnless("owes", 15)
+        #expect(cases["owes"]?["question"]?.text == RealtimeOwes.question.words)
+        #expect(cases["owes"]?["waits"]?.text == RealtimeOwes.waits.words)
+    }
+    /// What an answer is judged by, and what a call of the app carries, where the server writes the person's words down after the answer.
+    @Test func aPromiseIsJudgedWithWhatThePersonSaidAndAYesToAQuestionRunsItsCall() throws {
+        let c = try #require(each("talks").first { $0["name"]?.text == "one word after a question of the answer runs its call" }), events = c["events"]?.items ?? []
+        var talk = RealtimeTalk(Self.config(try #require(c["config"])))
+        func take(_ s: String) throws -> [RealtimeTalk.Effect] { talk.take(.server(try #require(JSON.parse(s)))) }
+        // The question "Shall I look it up?", heard, and what the person says to it, up to the answer.
+        let said = try #require(events.lastIndex { $0["server"]?["type"]?.text == "input_audio_buffer.committed" })
+        for e in events[...said] { _ = talk.take(try #require(Self.input(e))) }
+        var early: [RealtimeTalk.Effect] = []
+        for s in [#"{"type":"response.created","response":{"id":"r1"}}"#, #"{"type":"response.output_item.added","response_id":"r1","item":{"id":"i1","type":"message"}}"#,
+                  #"{"type":"response.output_audio.delta","response_id":"r1","item_id":"i1","delta":"AAAA"}"#, #"{"type":"response.output_audio_transcript.delta","response_id":"r1","item_id":"i1","delta":"Let me look."}"#,
+                  #"{"type":"response.done","response":{"id":"r1","status":"completed","output":[{"type":"message","id":"i1"}]}}"#] { early += try take(s) }
+        #expect(!early.contains { if case .judge = $0 { true } else { false } })
+        let out = try take(#"{"type":"conversation.item.input_audio_transcription.completed","item_id":"u1","content_index":0,"transcript":"Yes."}"#)
+        guard case .judge(let of, let person, let answer)? = out.last else { Issue.record("not judged"); return }
+        #expect(person == "Yes." && answer == "Let me look.")
+        _ = talk.take(.owes(of: of, true)); _ = try take(#"{"type":"response.created","response":{"id":"r2"}}"#)
+        let calls = try take(#"{"type":"response.done","response":{"id":"r2","status":"completed","output":[{"type":"function_call","call_id":"c1","name":"ask","arguments":"{}"}]}}"#)
+        guard case .calls(let made)? = calls.first else { Issue.record("Red while the promise took the place of the question"); return }
+        #expect(made.map(\.person) == ["Yes."])
+    }
+    /// End, or a dropped line, while an answer is judged or its call is made keeps the turn, whole where it was heard whole.
+    @Test func endingLiveWhileAnAnswerIsJudgedKeepsTheTurn() throws {
+        let own = try #require(cases["owes"]), c = try #require(own["talks"]?.items?.first), events = c["events"]?.items ?? []
+        let done = try #require(events.firstIndex { $0["server"]?["type"]?.text == "response.done" })
+        for after in [[], [JSON.parse(#"{"owes":true,"of":1}"#)], [JSON.parse(#"{"owes":true,"of":1}"#), JSON.parse(#"{"server":{"type":"response.created","response":{"id":"r2"}}}"#)]] {
+            var talk = RealtimeTalk(Self.config(try #require(own["config"])))
+            for e in (own["open"]?.items ?? []) + events[...done] + [try #require(JSON.parse(#"{"played_all":true}"#))] + after.compactMap({ $0 }) { _ = talk.take(try #require(Self.input(e))) }
+            let kept = talk.close().compactMap { if case .turn(let t) = $0 { t } else { nil } }
+            #expect(kept.map(\.assistant) == ["Let me check, Müller."] && kept.map(\.cut) == [false], "\(after.count)")
+        }
+    }
+    @Test func onlyTheSameWordsSayNothingNew() {
+        #expect(each("same").count == 8)
+        for c in each("same") { #expect(Realtime.same(c["result"]?.text ?? "", c["said"]?.text ?? "") == c["same"]?.flag, "\(c["name"]?.text ?? "")") }
+    }
+    private func turnless(_ set: String, _ n: Int) throws {
+        let own = try #require(cases[set]), opened = try #require(own["opened"]), talks = own["talks"]?.items ?? []
+        #expect(talks.count == n)
         for c in talks {
             func all(_ k: String) -> JSON { .array((c["open"] == nil ? opened[k]?.items ?? [] : []) + (c[k]?.items ?? [])) }
             let events = ((c["open"] ?? own["open"])?.items ?? []) + (c["events"]?.items ?? [])

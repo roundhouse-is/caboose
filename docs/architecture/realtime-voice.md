@@ -145,6 +145,39 @@ The voice model talks, the chat model acts. Every session has one tool, `ask`, w
 
 `ask` has the argument `question`. Its description tells the voice model to call it only when the person asks for something that the conversation and the background it was given, such as the date and the time, cannot answer, never for small talk or to guess what was meant, and once with the whole request. It runs one turn of the chat model as the loop does: `Agent.run` with the chat's full tool set, its gate and auto mode, the chat's history and the question as the last user message. The question is not written to the chat, the spoken turn is. Its tool steps show as the turn's, its cards and documents are saved, and its answer, capped, is the result that the realtime model says. Its definition is the same bytes in both apps, the `ask` object of `realtime.json`.
 
+### A promise without a call
+
+Small voice models often say "Let me check your calendar" and call nothing. So each answer without a call is judged while its sound plays (`RtOwes`, `RealtimeOwes`): does it still owe the person a look-up or an action? A second question asks whether the answer waits for the person, such as "Which Anna?" or "Shall I send it?": then it owes nothing. Only a yes to the first and a clear no to the second count. The [decision model](model-routing.md) says both at once, or the chat model where there is none, one after the other. They get the person's words where those are written down, and wait for them where the server writes them. There is no word list, and no model is told apart by its name.
+
+| Judged | What follows |
+|---|---|
+| It owes nothing, or no judgement came in 3 s (5 s from the chat model) | Nothing. The turn is saved as it is |
+| It owes a look-up | The model is told in one user text item to call `ask` now, then `response.create` goes with `tool_choice: required` and text alone. That answer has no sound, and its words are dropped. The call runs like any other `ask`, with the same gate, and its result is spoken after the promise, in the same turn. Meanwhile Live shows Thinking and the steps |
+| The person speaks or taps first, also after the sound has ended | The turn is saved, a call that has not begun is dropped, and the new words are answered |
+| The result says nearly the same, in the same words, as the answer the person heard | It is not said again |
+| The server refuses to be told to call | The turn is saved, and nothing is judged for the rest of the session. After an error that passes, such as a busy server, the next answer is judged again |
+| Live ends, or the line drops | The turn is saved as it was heard |
+
+It happens once in a turn, and never after a call that the model made by itself. Once the model has called by itself in three turns with no look-up owed between them, its answers are judged no more in that session. Until then a model that calls when it should has its plain answers judged too, which delays only the saving of the turn.
+
+**What changes something needs the person's own words.** The question of such a call is the model's, so no yes of the person stands behind it. A tool that changes something then runs only when a check says clearly that what the person said asks for it, or agrees to an offer. Else the card comes, also with auto mode on and for a tool that is always allowed, and it has no "Always" (`Unasked` in both apps). Where nobody wrote the words down, the card always comes. The browser asks as if auto mode were off and no site trusted. Reading is not held up. See [approvals](../adr/0003-approvals-are-the-users-to-set.md).
+
+The `owes` cases of `realtime.json` hold both phones to it.
+
+Measured with the real llama.cpp server and LFM3-Audio 2B in Q4_K_M, with a small chat model as the judge and invented results of `ask`. 20 spoken questions, 10 that need a look-up and 10 that do not, each in a session of its own and in sessions of five:
+
+| | Without the judgement | With it |
+|---|---|---|
+| Look-ups that reached `ask` | 2 of 51 | 21 of 30 |
+| Plain questions sent on too | 0 of 50 | 3 of 30 |
+| Questions back to the person, spoken, taken for a promise | | 3 of 12 |
+
+The person's words were not written down there. With the first question alone 52 of 58 look-ups came through, but nearly every question back was taken for a promise. On written examples that the wording was not made with, 8 of 12 promises were found, and of 14 questions back 0 were taken for one with the person's words and 1 without. What is lost most is an answer that only repeats the request as a question.
+
+The judgement took 112 ms at the median and the call 143 ms, which the sound of the answer mostly covers. A plain question that is sent on costs one more answer of the chat model. Most of those had only been said back to the person. An answer that states an invented fact, such as weather that nobody looked up, is not caught. A decision model was not measured here.
+
+A computer that holds one model at a time was tried with the router of llama.cpp and a limit of one model. While the session is open the chat model is not loaded and its request waits, so the voice model is not pushed out. The judgement gives up after 5 s, the turn is saved then, and the talk goes on. An `ask` cannot be answered there either. Other servers, such as Ollama, were not tried.
+
 ## Saving
 
 | What | Where |
@@ -169,6 +202,7 @@ The voice model talks, the chat model acts. Every session has one tool, `ask`, w
 | Android | iPhone | What it does |
 |---|---|---|
 | `realtime/RtTalk.kt`, `RtWire.kt` | `Voice/Realtime.swift` | The state machine and the events it sends |
+| `realtime/RtOwes.kt` | `Voice/RealtimeOwes.swift` | Whether an answer without a call still owes a look-up |
 | `realtime/RtSession.kt` | `Voice/RealtimeSocket.swift` | The socket (`OkHttp` WebSocket, `URLSessionWebSocketTask`), the pings and the bound |
 | `realtime/RtAudio.kt` | `Voice/RealtimeAudio.swift` | Call mode, microphone and streamed player that says when all was played and how loud it plays now. On iPhone both on one engine, so voice processing hears the answer |
 | `realtime/EchoGuard.kt` | `Voice/EchoGuard.swift` | What of the microphone the server gets while an answer sounds |

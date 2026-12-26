@@ -110,6 +110,33 @@ struct AgentLoopTests {
         return (KeptTurn(rounds: rounds, thought: thought), tools)
     }
 
+    /// A turn of Live that the app started by itself, see `Unasked`: what changes something needs the person's own words, also with auto mode
+    /// on and for a tool that is always allowed. Red while the model's question alone was enough.
+    @Test func aTurnThatTheAppStartedChangesNothingWithoutTheWordsOfThePerson() async throws {
+        let words = "Buche den Müllers den Tisch 4."
+        let cases: [(auto: Bool, always: Bool, said: String?, chance: Double, tool: String, card: Bool)] = [
+            (true, false, "", 0.9, "desk__book", true), (false, true, "", 0.9, "desk__book", true), (true, false, words, 0.9, "desk__book", false),
+            (true, false, "Hello!", 0.3, "desk__book", true), (true, false, nil, 0.3, "desk__book", false), (true, false, "", 0.1, "desk__find", false),
+        ]
+        for c in cases {
+            var ran = 0, cards: [Bool] = []
+            let read = c.tool == "desk__find"
+            var tool = Tool(name: c.tool, label: "Desk", icon: "table.furniture", description: "A table.", usual: read ? .auto : .ask, parameters: []) { _, _ in ran += 1; return "Table 4." }
+            tool.reads = read
+            let s = Script([[.calls([ToolCall(id: "c1", name: c.tool, arguments: "{}")]), .done(finish: "tool_calls", model: nil)], [.text("Done."), .done(finish: "stop", model: nil)]])
+            var a = Agent(backend: s, model: "m", session: "s", budget: .of(window: 131_072), tools: [tool], context: { _ in ToolContext(draw: { _, _ in "" }, alarm: { _ in }, search: { _ in "" }) },
+                          level: { _ in c.always || read ? .auto : .ask }, autoMode: { c.auto }, ask: { cards.append($0.once); return .no })
+            if let said = c.said {
+                a.allowed = { tool, summary in
+                    await Unasked(said: said).asked(before: "", tool: tool.label, summary: summary) { _, _, _ in .of(JSON.parse(#"{"asked":{"noul":\#(c.chance)}}"#) ?? .null) } word: { _, _, _ in nil }
+                }
+            }
+            try await Unasked.$now.withValue(c.said.map(Unasked.init)) { try await a.run([Prompt.message(.user, "Book table 4.")]) { _ in } }
+            #expect(cards == (c.card ? [true] : []), "\(c)")
+            #expect(ran == (c.card ? 0 : 1), "\(c)")
+        }
+    }
+
     @Test func deepSeekTakesEveryTurnBack() async throws {
         let s = Rule(), a = agent(s)
         let (first, told) = try await turn(a, [Prompt.message(.user, "What is it?")])

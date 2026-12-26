@@ -131,6 +131,14 @@ object RtWire {
         }
     }
 
+    /** What the model is told when it only promised, see [RtOwes]. As the user's text, since every server takes that. */
+    const val CALL_NOW = "[From the app, not the user: that was not looked up. Call ask now, with the whole request the user just made, in their words.]"
+    /** An answer that is the call and has no sound: the person heard the promise already. */
+    fun callNow(): JsonObject = buildJsonObject {
+        put("type", "response.create")
+        putJsonObject("response") { put("tool_choice", "required"); putJsonArray("output_modalities") { add("text") } }
+    }
+
     /** The end of the person's words, and words that are none, where the phone hears the turns: see [TurnEar]. */
     fun commit(): JsonObject = buildJsonObject { put("type", "input_audio_buffer.commit") }
     fun clear(): JsonObject = buildJsonObject { put("type", "input_audio_buffer.clear") }
@@ -206,6 +214,15 @@ object RtWire {
             }
         }
         return best
+    }
+
+    /**
+     * Whether [a] says nothing that [b] did not: nearly the same letters, and the same words in any order. One other word, such as another
+     * hour or a "not", can be all that matters, however close the letters are.
+     */
+    fun same(a: String, b: String): Boolean {
+        fun words(s: String) = s.split(Regex("[^\\p{L}\\p{N}]+")).map(::letters).filter(String::isNotEmpty).toSet()
+        return closeness(a, b, b.length) >= 0.9 && words(a) == words(b)
     }
 
     /** At least this close, 1 being the same letters: the owner's echoes were 0.6 to 0.75 close, chance matches near the sound rarer. */

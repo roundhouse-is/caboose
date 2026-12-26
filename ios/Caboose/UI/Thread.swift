@@ -204,7 +204,7 @@ struct ApprovalCard: View {
                     Button("Not now") { answer(.no) }.buttonStyle(OutlineButton())
                     Button("Allow once") { answer(.once) }.buttonStyle(MainButton()).disabled(open)
                 }
-                if !open { Button(approval.alwaysLabel) { answer(.always) }.buttonStyle(WordButton(color: Ink.text)) } else { Color.clear.frame(height: 8) }
+                if !open, !approval.once { Button(approval.alwaysLabel) { answer(.always) }.buttonStyle(WordButton(color: Ink.text)) } else { Color.clear.frame(height: 8) }
             }
             .padding([.horizontal, .bottom], type.isAccessibilitySize ? 10 : 14).padding(.bottom, -8)
         }

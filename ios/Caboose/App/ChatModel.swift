@@ -851,6 +851,13 @@ import SwiftData
             let sources = TurnSources(self, read: [folders, explained, asked?.tail ?? ""])
             agent.found = { await sources.with($0, $1) }
             agent.scheduled = self.run.map { .init(tries: !$0.resumed, billed: app.settings.search.billed) }
+            if let unasked = Unasked.now {
+                agent.allowed = { [app, model, on, earlier] tool, summary in
+                    let server = on ?? app.settings.of(.chat)
+                    let helper = app.states[server.url].list?.helper ?? model, client = app.client(server)
+                    return await unasked.asked(before: earlier ?? "", tool: tool.label, summary: summary) { await app.decide($0, $1, seconds: $2) } word: { await client.decideWord(helper, question: $0, data: $1, seconds: $2) }
+                }
+            }
             if self.run == nil {
                 agent.checkAsked = { [app, model, on, question, earlier, unrestrained] tool, summary in
                     let server = on ?? app.settings.of(.chat)

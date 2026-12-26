@@ -51,7 +51,9 @@ extension ChatModel {
     private func realtimeAsk(_ c: RealtimeTalk.Call, _ setup: RealtimeSetup, _ steps: inout [Step], heard: String) async -> String {
         guard let question = Realtime.question(c.arguments) else { return "Error: say the question in the argument question." }
         let before = steps
-        guard let got = await realtimeAsk(question, title: heard.isBlank ? question : heard, system: setup.system) else { return "Error: the chat model did not answer." }
+        let title = heard.isBlank ? question : heard
+        let made = await Unasked.$now.withValue(c.person.map(Unasked.init)) { await realtimeAsk(question, title: title, system: setup.system) }
+        guard let got = made else { return "Error: the chat model did not answer." }
         steps = before + got.steps
         self.steps = steps
         return got.words.isBlank ? "The chat model gave no answer in words. What it made is in the chat." : Prompt.cap(got.words, setup.budget.resultChars)

@@ -480,6 +480,16 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
         private suspend fun settle() = put(links.end())
         private suspend fun unsay() { links.drop(); emit(AgentEvent.Unsay(said.unsay())) }
 
+        /** Whether this call would change something in a turn that the app started by itself, and the person's own words did not ask for it, see [Unasked]. */
+        private suspend fun uncalled(def: ToolDef, c: ToolCall, args: JsonObject, self: Boolean?): Boolean {
+            val u = Unasked.now() ?: return false
+            if (!(self ?: Unasked.changes(def, c.guardTool?.let { n -> Builtins.all.firstOrNull { it.name == n } }, args))) return false
+            val before = history.lastOrNull { it.role == "assistant" && it.content.isNotBlank() }?.content.orEmpty()
+            return !u.asked(before, ToolNames.plain(def.label), summarize(def.label, args), decide = { q, st, ms -> Decide.of(usual).scores(q, st, ms, "interactive") }) { q, data, ms ->
+                Decide(s.of(ModelJob.Chat), null).word(Router.pick(Action.Background, usual, "").model, q, data, ms, "$session.ask", "interactive")
+            }
+        }
+
         /** One call of a tool, asked for first where that is set. */
         private suspend fun use(def: ToolDef, c: ToolCall, at: ToolStep): Used {
             var step = at
@@ -533,12 +543,15 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                     result = "Error: ${selfGate.refused}"
                     return Used(step, result, t0)
                 }
-                val ask = if (selfGate != null) selfGate.asks else ToolGate.asks(prefs.value, def, c, doubt)
-                if (ask && !doubt && interactive && prefs.value.autoMode && !app.caboose.mail.MailHub.mustAsk(ctx, def.name, args)) {
+                val asks = if (selfGate != null) selfGate.asks else ToolGate.asks(prefs.value, def, c, doubt)
+                val auto = asks && !doubt && interactive && prefs.value.autoMode && !app.caboose.mail.MailHub.mustAsk(ctx, def.name, args)
+                val careful = (!asks || auto) && uncalled(def, c, args, selfGate?.asks)
+                val ask = asks || careful
+                if (auto && !careful) {
                     decision = "auto"
                 } else if (ask && !interactive) {
                     allowed = false; decision = "skipped"; answer = Answer.CannotAsk
-                } else if (ask && !registry.asksItself(def, action, passing)) {
+                } else if (ask && (careful || !registry.asksItself(def, action, passing))) {
                     // With a doubt it is about this call, so there is no "Always".
                     val picks = if (doubt) CalendarAdd.picks(ctx, args) else null
                     val askSummary = if (picks != null) picks.state.value.summary else summarize(def.label, args)
@@ -548,11 +561,11 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                     val askTool = ToolGate.asking(prefs.value, def, c)
                     val askDef = if (askTool == def.name) def else Builtins.all.firstOrNull { it.name == askTool } ?: def
                     val saves = ToolGate.saves(prefs.value, def, c)
-                    allowed = if (picks != null) asked(askSummary, "", picks = picks) else asked(askSummary, askTool, saves = saves)
+                    allowed = if (picks != null) asked(askSummary, "", picks = picks) else if (careful) asked(askSummary, "") else asked(askSummary, askTool, saves = saves)
                     // What is written is what the card showed after the picks.
                     if (allowed && picks != null) args = picks.settled() ?: run { allowed = false; answer = Answer.CannotAsk; args }
                     // The UI writes "auto" only for classes GateRule allows, so a changed permission means "always".
-                    decision = if (!allowed) "skipped" else if (registry.perm(askDef) == "auto" && !doubt) "always" else "once"
+                    decision = if (!allowed) "skipped" else if (registry.perm(askDef) == "auto" && !doubt && !careful) "always" else "once"
                 }
                 val download = allowed && PyOffer.needed(def.name, args, conversationId, attended && interactive) { Builtins.python(ctx).installed() }
                 // The card names no tool, so it has no "Always" that would let code run unasked.

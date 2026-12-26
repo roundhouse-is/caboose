@@ -198,6 +198,7 @@ import os
             case .failed: break
             case .sound(let pcm): outbox?.yield(Realtime.append(pcm))
             case .write(let id, let pcm): write(id, pcm)
+            case .judge(let of, let person, let answer): judge(of, person, answer)
             }
         }
     }
@@ -209,6 +210,17 @@ import os
         Task {
             guard let words = try? await app.ear.hear(wav), !words.isBlank, self.socket === socket else { return }
             apply(talk?.take(.server(Realtime.written(id, words))) ?? [])
+            tell()
+        }
+    }
+
+    private func judge(_ of: Int, _ person: String, _ answer: String) {
+        guard let socket else { return }
+        Task {
+            let chats = app.settings.of(.chat), client = app.client(chats), helper = app.states[chats.url].list?.helper ?? app.model(.chat)
+            let on = await RealtimeOwes.ask(person, answer) { await app.decide($0, $1, seconds: $2) } word: { await client.decideWord(helper, question: $0, data: $1, seconds: $2) }
+            guard self.socket === socket else { return }
+            apply(talk?.take(.owes(of: of, on)) ?? [])
             tell()
         }
     }

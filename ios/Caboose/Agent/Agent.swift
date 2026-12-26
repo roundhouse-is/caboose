@@ -9,6 +9,8 @@ struct Approval: Identifiable, Equatable {
     var plan: EventPlan?
     /// Tools that "Always for this tool" saves, at least the step's own unless a swapped call's guard tool made it ask.
     var saves: [String] = []
+    /// It is about this call alone, so there is no "Always".
+    var once = false
     /// "Always for this tool" when it saves only its own step's tool, else the plain names of the tools it allows.
     var alwaysLabel: String {
         var saved: [String] = []
@@ -86,6 +88,8 @@ struct Agent {
     var decide: ([Question], JSON, Double) async -> Scored = { _, _, _ in .missing }
     /// Quiet check before an approval card for a change-making tool, returning false to drop an unasked call.
     var checkAsked: (Tool, String) async -> Bool = { _, _ in true }
+    /// In a turn that the app started by itself, whether the person's own words asked for a call that changes something, see `Unasked`.
+    var allowed: (Tool, String) async -> Bool = { _, _ in false }
     /// Set for a scheduled run.
     var scheduled: RunCheck.Rules?
     /// The documents of this answer.
@@ -455,9 +459,13 @@ struct Agent {
         let open = (plan?.open ?? 0) > 0
         let selfRead = selfGate != nil && selfGate?.asks != true
         // browser_open asks for the site itself on the browser card, so the chat does not ask for the tool first.
-        if open || (tool.name != BrowserTools.openName && (toolPerm == .ask || tool.name == SelfHelp.changeName) && !selfRead), !tool.plans {
-            if autoMode(), !always, !open { step.decision = .auto } else {
-                if tool.usual == .ask, await !checkAsked(tool, question) {
+        let asks = open || (tool.name != BrowserTools.openName && (toolPerm == .ask || tool.name == SelfHelp.changeName) && !selfRead)
+        let auto = autoMode() && !always && !open
+        var careful = Unasked.now != nil && (!asks || auto) && !tool.plans && !selfRead && Unasked.changes(tool, c.guardTool.flatMap(Tools.named), args)
+        if careful { careful = await !allowed(tool, question) }
+        if asks || careful, !tool.plans {
+            if auto, !careful { step.decision = .auto } else {
+                if !careful, tool.usual == .ask, await !checkAsked(tool, question) {
                     live.remove(at: at); emit(.steps(live))
                     return AskCheck.skipResult
                 }
@@ -467,7 +475,7 @@ struct Agent {
                 if level(tool) == .ask { saves.append(tool.name) }
                 if guardAsk, let guardTool = c.guardTool { saves.append(guardTool) }
                 if saves.isEmpty { saves = [tool.name] }
-                switch await ask(Approval(step: step, summary: question, plan: plan, saves: saves)) {
+                switch await ask(Approval(step: step, summary: question, plan: plan, saves: saves, once: careful)) {
                 case .once: step.decision = .once
                 case .always: step.decision = .always
                 case .no: step.decision = .skipped; end(.skipped, "You said no."); return "The user said no. Do not try it again unless they ask."

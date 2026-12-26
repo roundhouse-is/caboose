@@ -1,0 +1,34 @@
+package app.caboose.realtime
+
+import app.caboose.net.Decide
+import app.caboose.net.Scored
+import app.caboose.net.Word
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+
+/**
+ * Whether an answer in Live only promises to look something up. Small voice models say "Let me check your calendar" and call nothing. It is
+ * asked about an answer without a call, whoever made the model, while its sound plays, and a no changes nothing. The decision model says it, else
+ * the chat model. An answer that asks the person something waits for them, and owes nothing. That is a question of its own: a small chat model
+ * that had both in one took nearly every question back for a promise. The same words in both apps, see `realtime.json`.
+ */
+object RtOwes {
+    const val NAME = "owes"
+    const val WAITS_NAME = "waits"
+    const val AT = 0.5
+    const val WAIT_MS = 3_000L
+    const val WORD_WAIT_MS = 5_000L
+    const val QUESTION = "This is what a voice assistant said to a person, and it did nothing else. Does it still owe the person a look-up or an action, such as in their calendar, mail, messages, alarms or on the web? It does also when it says that it cannot do it, or only says the person's request or question back."
+    const val WAITS = "What kind of sentence is this? Answer yes when the assistant asks the person for a choice, a missing detail or permission, such as \"Which one?\", \"At what time?\" or \"Shall I send it?\". Answer no when it repeats a question about facts, such as \"What is on your calendar?\", \"Do you have new mail?\" or \"When does it open?\", and when it says what it does or cannot do."
+
+    /** [person] is blank where nobody wrote the words down. Without a clear answer in time the talk goes on as it is. */
+    suspend fun ask(person: String, answer: String, decide: suspend (JsonObject, JsonObject, Long) -> Scored, word: suspend (String, String, Long) -> Word?): Boolean {
+        val state = buildJsonObject { if (person.isNotBlank()) put("person", person.take(1_500)); put("assistant", answer.take(1_500)) }
+        return when (val said = decide(buildJsonObject { put(NAME, Decide.noul(QUESTION)); put(WAITS_NAME, Decide.noul(WAITS)) }, state, WAIT_MS)) {
+            is Scored.Of -> (said.p(NAME) ?: 0.0) >= AT && (said.p(WAITS_NAME) ?: 1.0) < AT
+            Scored.Silent -> false
+            Scored.Missing, Scored.Unread -> word(QUESTION, state.toString(), WORD_WAIT_MS) == Word.Yes && word(WAITS, state.toString(), WORD_WAIT_MS) == Word.No
+        }
+    }
+}

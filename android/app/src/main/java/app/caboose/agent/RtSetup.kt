@@ -96,11 +96,14 @@ class RtSetup(private val ctx: Context, private val db: AppDb, private val agent
 
     /**
      * The `ask` tool: one turn of the chat model, as the loop would run it, with the chat's whole tool set and its approvals. [question] is
-     * its last user message; it is not written to the chat, where the spoken turn is. Returns the answer, for the realtime model to say.
+     * its last user message; it is not written to the chat, where the spoken turn is. [person]: see [RtCall.person]. Returns the answer, for
+     * the realtime model to say.
      */
-    suspend fun ask(plan: RtPlan, chat: String, question: String, inChat: Boolean, emit: suspend (AgentEvent) -> Unit): String =
+    suspend fun ask(plan: RtPlan, chat: String, question: String, inChat: Boolean, person: String? = null, emit: suspend (AgentEvent) -> Unit): String =
         ask(plan, chat, question, inChat, { db.dao().messagesOnce(chat) }, { id, history, useTools, action, ic, spoken, on ->
-            agent.run(id, history, null, useTools = useTools, action = action, inChat = ic, spoken = spoken, emit = on)
+            kotlinx.coroutines.withContext(person?.let(::Unasked) ?: kotlin.coroutines.EmptyCoroutineContext) {
+                agent.run(id, history, null, useTools = useTools, action = action, inChat = ic, spoken = spoken, emit = on)
+            }
         }, emit)
 
     companion object {

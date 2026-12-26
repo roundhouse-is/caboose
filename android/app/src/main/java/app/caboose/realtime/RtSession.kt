@@ -49,6 +49,8 @@ interface RtHost {
     fun muted(): Boolean
     /** The words of [pcm], at the rate of the session, where the phone writes them down by itself and the server does not. Empty for none. */
     suspend fun write(pcm: ByteArray): String = ""
+    /** Whether [answer] to [person] only promises a look-up, see [RtOwes]. */
+    suspend fun owes(person: String, answer: String): Boolean = false
 }
 
 /** How a session ended. */
@@ -168,6 +170,10 @@ class RtSession(
                         val words = try { host.write(o.pcm).trim() } catch (e: CancellationException) { throw e } catch (e: Exception) { "" }
                         if (words.isNotEmpty()) inbox.send(Box.In(RtIn.Server(RtWire.written(o.id, words))))
                     }
+                    is RtOut.Judge -> launch {
+                        val on = try { host.owes(o.person, o.answer) } catch (e: CancellationException) { throw e } catch (e: Exception) { false }
+                        inbox.send(Box.In(RtIn.Owes(o.of, on)))
+                    }
                     is RtOut.Play -> sink.play(o.pcm)
                     RtOut.Stop -> { sink.stop(); log.event("stop") }
                     is RtOut.Duck -> { sink.duck(o.on); log.event(if (o.on) "duck" else "restore") }
@@ -182,6 +188,11 @@ class RtSession(
             RtEnd.Closed
         } finally {
             log.end(talk)
+            // However it ends: what was said in the last turn stays in the chat.
+            withContext(NonCancellable) {
+                talk.step(RtIn.Played(sink.playedMs()))
+                for (o in talk.close()) if (o is RtOut.Saved) { turns++; host.saved(o.turn) }
+            }
             mic?.cancel(); bound.cancel(); sink.stop()
             socket?.close(1000, null)
             coroutineContext.cancelChildren()

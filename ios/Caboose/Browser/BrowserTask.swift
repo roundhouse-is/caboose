@@ -356,7 +356,7 @@ import Observation
         step("Open", h)
         if !allows(target.absoluteString) {
             let r: String
-            if autoMode() { r = BrowserTask.once } else {
+            if autoMode(), Unasked.now == nil { r = BrowserTask.once } else {
                 r = await ask(BrowserApproval(title: "OPEN A SITE", host: h, lines: ["Open \(h) in the browser?"],
                     consequence: "Caboose reads the page and can use it. It asks again before it buys, sends, posts or deletes.", act: nil, always: true))
             }
@@ -495,7 +495,7 @@ import Observation
         }
         let label = label(now)
         step("Click", label)
-        let free = store.trusted(host) || autoMode()
+        let free = (store.trusted(host) || autoMode()) && Unasked.now == nil
         let act = free ? nil : await PageControl.act(judge, now, host: host, title: title) { [page] script in await page.js(script) }
         if act == nil, let again = await page.described(index), BrowserPolicy.fingerprint(again) != BrowserPolicy.fingerprint(now) {
             throw ToolFault("The page changed. Read it again.")

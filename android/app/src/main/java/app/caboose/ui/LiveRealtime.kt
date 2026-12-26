@@ -6,6 +6,7 @@ import app.caboose.data.AppDb
 import app.caboose.data.Message
 import app.caboose.data.ModelJob
 import app.caboose.data.SavedSteps
+import app.caboose.net.Decide
 import app.caboose.net.told
 import app.caboose.realtime.*
 import app.caboose.speech.PhoneEar
@@ -89,6 +90,12 @@ internal class LiveRealtime(private val vm: LiveVm, private val ctx: Context, pr
             // Only Parakeet, where it is the one that hears today: the sound stays on this phone.
             override suspend fun write(pcm: ByteArray): String = if (WhoHears.now(vm.prefs.value).firstOrNull() != Who.Phone) "" else
                 PhoneEar.hear(app.caboose.audio.pcmToWav(app.caboose.audio.Pcm.resample(pcm, p.config.rate, 16_000), 16_000))
+            override suspend fun owes(person: String, answer: String): Boolean {
+                val s = vm.prefs.value
+                return RtOwes.ask(person, answer, { q, st, ms -> Decide.of(s).scores(q, st, ms, "interactive") }) { q, data, ms ->
+                    Decide(s.of(ModelJob.Chat), null).word(Router.pick(Action.Background, s, "").model, q, data, ms, "$chat.owes", "interactive")
+                }
+            }
         }
         val session = RtSession(route.server.url, route.server.key, route.model.id, p.config.copy(interrupt = call.headset), mic, player, host,
             path = RtProbe.realtimePath(route.server.path(ModelJob.Chat)))
@@ -119,7 +126,7 @@ internal class LiveRealtime(private val vm: LiveVm, private val ctx: Context, pr
         val before = turnSteps.toList()
         return try {
             // Its links are judged already, by what its tools said.
-            setup.ask(p, id, question, inChat) { ev ->
+            setup.ask(p, id, question, inChat, c.person) { ev ->
                 when (ev) {
                     is AgentEvent.Steps -> { turnSteps.clear(); turnSteps += before + ev.steps; vm.steps.value = turnSteps.toList(); vm.gate.update { g -> g?.takeUnless { it.decide.isCompleted } } }
                     is AgentEvent.Gate -> { vm.gate.value = GateReq(ev.step, ev.summary, ev.decide, ev.tool, ev.yes, ev.picks, ev.saves, ev.own); Away.ask(ev, Away.front.map { !it }, id, temporary, live = true) }

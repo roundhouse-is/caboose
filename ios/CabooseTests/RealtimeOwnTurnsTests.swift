@@ -101,6 +101,33 @@ private nonisolated final class CafeEar: EarEngine { func hear(_ pcm: [Int16]) -
         #expect(talks.errors.isEmpty)
     }
 
+    /// Red while an answer that only promised to look was the end of the turn. No decision model is there, so the chat model says that it owes.
+    @Test(.timeLimit(.minutes(1))) func aPromiseWithoutACallIsLookedUpByTheChatModel() async throws {
+        let talks = RealtimeStandIn(.init(heard: "", answer: "Let me check, Müller.", seconds: 0.1), .init(heard: "", call: (Realtime.ask, #"{"question":"Is the Café open?"}"#), answer: "It is open.", seconds: 0.1), hearsTurns: false)
+        let (c, s) = try await chat(talks)
+        s.on("/v1/chat/completions") { r in .words(r.body.contains("Does it still owe") ? "yes" : r.body.contains("What kind of sentence") ? "no" : "The Café in the Straße is open.") }
+        let room = Room()
+        try await live(c, s, room) { room.speak(); try await until { self.texts(c, .assistant) == ["Let me check, Müller. It is open."] } }
+        #expect(talks.errors.isEmpty)
+        #expect(c.entries.filter { $0.role == .user }.compactMap(\.kept).flatMap(\.rounds).flatMap(\.calls).map(\.result) == ["The Café in the Straße is open."])
+    }
+    @Test func whoSaysThatAnAnswerOwesALookUp() async {
+        var states: [String] = []
+        func owes(_ said: Scored, _ words: DecideWord?..., person: String = "") async -> Bool {
+            var left = words
+            return await RealtimeOwes.ask(person, "Let me check, Müller.") { _, state, _ in states.append(state.encoded); return said } word: { _, _, _ in left.removeFirst() }
+        }
+        func chance(_ p: Double, _ waits: Double?) -> Scored { .of(JSON.parse(#"{"owes":{"noul":\#(p)}\#(waits.map { #","waits":{"noul":\#($0)}"# } ?? "")}"#) ?? .null) }
+        #expect(await owes(chance(0.7, 0.1))); #expect(await !owes(chance(0.3, 0.1))); #expect(await !owes(.silent))
+        // A question that waits for the person owes nothing.
+        #expect(await !owes(chance(0.9, 0.8))); #expect(await !owes(chance(0.9, nil)))
+        #expect(await owes(.missing, .yes, .no)); #expect(await !owes(.missing, .unsure)); #expect(await !owes(.unread, nil))
+        #expect(await !owes(.missing, .yes, .yes)); #expect(await !owes(.missing, .yes, .unsure)); #expect(await !owes(.missing, .yes, nil))
+        #expect(states.last == #"{"assistant":"Let me check, Müller."}"#)
+        _ = await owes(.silent, person: "Ist das Café offen?")
+        #expect(states.last == #"{"person":"Ist das Café offen?","assistant":"Let me check, Müller."}"#)
+    }
+
     @Test(.timeLimit(.minutes(1))) func speakingOverAnAnswerStopsItAndTheTalkGoesOn() async throws {
         let talks = RealtimeStandIn(.init(heard: "", answer: "One two three four.", seconds: 0.1, open: true), .init(heard: "", answer: "Five six nine ten.", seconds: 0.1, open: true), .init(heard: "", answer: "Yes.", seconds: 0.1, open: true), hearsTurns: false)
         let (c, s) = try await chat(talks), room = Room(headset: true, stays: true)
