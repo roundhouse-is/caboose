@@ -87,7 +87,7 @@ private struct ChartBody: View {
     var body: some View {
         if look.table {
             let t = chart.table()
-            CardTable(cols: t.cols, rows: t.rows, right: Set(1..<t.cols.count), whole: whole)
+            CardTable(cols: t.cols, rows: t.rows, right: Set(1..<t.cols.count), whole: whole, turns: false)
         } else {
             if chart.series.count > 1, chart.kind != .range { Wrap(gap: 14) { ForEach(chart.series.indices, id: \.self, content: name) } }
             // Large text leaves no room for names under the bars, so they stand above them.

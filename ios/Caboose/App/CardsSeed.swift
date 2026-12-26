@@ -102,6 +102,8 @@ extension Debug {
         case "several":
             var w = Step(id: "seed-weather", tool: WeatherTool.name, arguments: "{}", state: .done, result: "", seconds: 0.4); w.weather = seededWeather
             (said, steps) = ("Rain on Tuesday, and Nadia can take you.", [w, step("calendar_read", dayCard()), step("contacts_read", contacts([nadia]))])
+        // Words of the test, for what an answer draws from them.
+        case "answer": (said, steps) = (env["CABOOSE_SEED_ANSWER"] ?? "", [])
         default: return
         }
         let chat = Chat(title: "Tuesday", system: "")

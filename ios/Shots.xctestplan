@@ -68,6 +68,7 @@
         "Slice17ShotsUITests",
         "Slice18ShotsUITests",
         "Slice19ShotsUITests",
+        "TablesShotsUITests",
         "TermsShotsUITests",
         "TicketDayShotsUITests",
         "TripFrameShotsUITests",

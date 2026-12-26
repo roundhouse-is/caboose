@@ -515,7 +515,7 @@ struct ChatScreen: View {
             if let by = chat.asking, chat.entries.last?.another != by || chat.entries.last?.place != chat.askingAt?.id { AnotherAnswer(model: chat.who(by, chat.askingAt)) }
             if !(chat.looked + chat.steps).isEmpty { TrackView(steps: chat.looked + chat.steps, live: true, folders: chat.temporary ? [] : app.store.folders, temporary: chat.temporary, privateBrowser: app.settings.privateBrowser) }
             ForEach(chat.steps.filter { $0.receipted && $0.state != .running && $0.state != .waiting }) { s in ReceiptView(step: s, change: { await chat.takeBackChange($0) }) }
-            if !chat.streaming.isEmpty { MarkdownView(text: CalendarText.shown(chat.streaming)) }
+            if !chat.streaming.isEmpty { MarkdownView(text: CalendarText.shown(chat.streaming), written: true, ended: chat.streaming == chat.atStep) }
             if let w = WeatherTool.card(chat.steps) { WeatherCardView(card: w).padding(.vertical, 4) }
             ForEach(chat.cards, id: \.self) { CardView(kept: $0) }
             ForEach(chat.papers, id: \.key) { d in DocumentCard(name: d.name, line: d.line, busy: d.busy) { chat.reading = .init(doc: d.doc, key: d.key) } }

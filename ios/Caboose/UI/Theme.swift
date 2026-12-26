@@ -48,6 +48,11 @@ enum Face {
     static func words(_ size: CGFloat) -> UIFont {
         make("a", archivo, size, [axis("wght"): 400, axis("wdth"): 100], false) ?? .systemFont(ofSize: size)
     }
+    /// Words to measure, in the letters of `text` or `mono`.
+    static func ruled(_ words: String, _ size: CGFloat, _ weight: Int = 400, slant: Bool = false, mono m: Bool = false) -> NSAttributedString {
+        let f = m ? make("m", mono, size, [axis("wght"): 400], false) : make("a", archivo, size, [axis("wght"): weight, axis("wdth"): 100], slant)
+        return NSAttributedString(string: words, attributes: [.font: f as UIFont? ?? .systemFont(ofSize: size, weight: weight > 500 ? .bold : .regular)])
+    }
     /// Cap height of Archivo at the given point size and weight.
     static func capHeight(_ size: CGFloat, _ weight: Int = 700) -> CGFloat {
         make("a", archivo, size, [axis("wght"): weight, axis("wdth"): 100], false).map { CTFontGetCapHeight($0) }

@@ -20,7 +20,7 @@ struct CardView: View {
             case .departures(let c): CardFrame(card: card) { RowsToPick(card: c, picks: picks, pick: pick) }
             case .table(let c):
                 VStack(alignment: .leading, spacing: 4) {
-                    CardFrame(card: card) { CardTable(cols: c.cols, rows: c.rows.map { $0.map(\.text) }, right: Set(c.cols.indices.filter { i in c.rows.contains { $0[i].number } }), caption: c.caption) }
+                    CardFrame(card: card) { CardTable(cols: c.cols, rows: c.rows.map { $0.map(\.text) }, right: TableShape.numeric(c.rows.map { $0.map(\.text) }).union(c.cols.indices.filter { i in c.rows.contains { $0[i].number } }), caption: c.caption) }
                     if let chart = ChartData.of(c) { AsChart(chart: chart) }
                 }
             case .code(let c): CardFrame(card: card) { CodeCard(card: c) }
@@ -198,21 +198,9 @@ private struct CodeCard: View {
 /// The rows of a card or of a chart.
 struct CardTable: View {
     let cols: [String], rows: [[String]], right: Set<Int>
-    var caption = ""
-    var whole = false
-    private static let most = 8
-    @State private var all = false
-    @ScaledMetric(relativeTo: .subheadline) private var size = 15
+    var caption = "", whole = false, turns = true
     var body: some View {
-        let shown = whole || all ? rows : Array(rows.prefix(Self.most))
-        Sideways {
-            TableLayout(columns: cols.count, widest: size * 9.5, right: right) {
-                ForEach(cols.indices, id: \.self) { Text(cols[$0]).voice(.smallStrong).fixedSize(horizontal: false, vertical: true) }
-                ForEach(shown.indices, id: \.self) { r in ForEach(cols.indices, id: \.self) { Text(shown[r][$0]).voice(.small).monospacedDigit().fixedSize(horizontal: false, vertical: true) } }
-                ForEach(shown.indices, id: \.self) { Rule(heavy: $0 == 0) }
-            }
-        }
-        if shown.count < rows.count { Button("Show all \(rows.count) rows") { all = true }.buttonStyle(WordButton()) }
+        FittedTable(cols: cols, rows: rows, right: right, marks: false, most: TableShape.few, whole: whole, turns: turns)
         if !caption.isEmpty { Text(caption).voice(.small, Ink.soft) }
     }
 }

@@ -48,6 +48,8 @@ import SwiftData
 
     private(set) var work: Task<Void, Never>?
     private(set) var streaming = ""
+    /// What was on screen of the answer when its last step came.
+    private(set) var atStep: String?
     var steps: [Step] = []
     /// What the app looked up in files before the model began.
     private(set) var looked: [Step] = []
@@ -543,7 +545,7 @@ import SwiftData
         spokenTurn = spoken
         asks = false
         if run == nil, !temporary, let chat { AutomationRun.answered(chat.id, store.context) }
-        streaming = ""; full = ""; steps = []; looked = []; cards = []; papers = []; rounds = []; thought = ""; hint = nil; asking = another; askingAt = at; cut = nil; planned = nil; readBills = []; readLetters = []; readShopCards = []; slips = []
+        streaming = ""; atStep = nil; full = ""; steps = []; looked = []; cards = []; papers = []; rounds = []; thought = ""; hint = nil; asking = another; askingAt = at; cut = nil; planned = nil; readBills = []; readLetters = []; readShopCards = []; slips = []
         let meter = CostMeter()
         self.meter = meter
         began = .now
@@ -902,7 +904,7 @@ import SwiftData
                     case .card(let c): show(c)
                     case .document(let d): show(d)
                     case .reworded(let t): full = t; streaming = t
-                    case .steps(let s): steps = s
+                    case .steps(let s): steps = s; atStep = seen
                     case .rounds(let r): if another == nil { rounds = r }
                     case .thought(let t): if another == nil { thought = t }
                     case .tools(let yes): app.learnTools(model, yes, on: on)

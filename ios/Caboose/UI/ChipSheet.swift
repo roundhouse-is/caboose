@@ -64,12 +64,17 @@ struct ChipWords: View {
     @State private var wide: CGFloat = .infinity
 
     var body: some View {
-        words.lineSpacing(3).fixedSize(horizontal: false, vertical: true)
-            .textRenderer(ChipRenderer(copied: state?.copied, held: state?.held, wide: wide, spot: spot))
+        // The room a renderer asks for moves words that end at the right, so words without a chip are drawn as they are.
+        drawn(spans.contains { $0.code && $0.url == nil })
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { wide = $0 }
             .onGeometryChange(for: CGPoint.self) { g in spots.map { g.frame(in: .named($0.space)).origin } ?? .zero } action: { spot.origin = $0 }
             .onAppear { spots?.add(spot) }
             .onDisappear { spots?.remove(spot) }
+    }
+
+    @ViewBuilder private func drawn(_ chips: Bool) -> some View {
+        let plain = words.lineSpacing(3).fixedSize(horizontal: false, vertical: true)
+        if chips { plain.textRenderer(ChipRenderer(copied: state?.copied, held: state?.held, wide: wide, spot: spot)) } else { plain }
     }
 
     private var words: Text {
@@ -91,6 +96,7 @@ struct ChipWords: View {
             var a = AttributedString(span.text)
             a.font = span.code ? Face.mono(size * 0.9) : Face.text(size, span.bold || strong ? 700 : 400, slant: span.italic)
             if span.code { a.backgroundColor = Ink.raised }
+            if span.soft { a.foregroundColor = Ink.soft; a.font = Face.text(size) }
             if let u = span.url.flatMap(URL.init(string:)) { a.link = u; a.foregroundColor = Ink.redText; a.underlineStyle = .single }
             run += a
         }

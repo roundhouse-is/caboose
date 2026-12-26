@@ -145,7 +145,7 @@ struct DocumentSheet: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 12) {
                         if !p.text.hasPrefix("# ") { title(p.name) }
-                        MarkdownView(text: p.text, page: page(of: p.busy || earlier != nil ? nil : p.doc))
+                        MarkdownView(text: p.text, written: p.busy, page: page(of: p.busy || earlier != nil ? nil : p.doc))
                         if p.text.hasPrefix("# "), let run = chat.chat?.entries.last(where: { $0.kind == .research })?.research, run.light {
                             ReportLightActions(run: run, chat: chat) { leave() }
                         }

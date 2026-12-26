@@ -13,6 +13,8 @@ nonisolated enum Block: Equatable {
 /// A piece of a line in one style.
 nonisolated struct Span: Equatable {
     var text: String, bold = false, italic = false, code = false, url: String? = nil
+    /// Drawn in the quieter colour, for the name of a column.
+    var soft = false
 }
 
 /// Where text is code, for the screen and for the check of the addresses in an answer: in code nothing is a link, so both must see the same.
@@ -66,11 +68,8 @@ nonisolated enum Markdown {
         let cols = cells(lines[at]), marks = cells(lines[at + 1])
         guard cols.count == marks.count else { return nil }
         let rows = lines[(at + 2)...].prefix { $0.contains("|") }.map { l in let c = cells(l); return cols.indices.map { $0 < c.count ? c[$0] : "" } }
-        let number = #"^[-+~<>≈]?\s?[$€£]?\d[\d.,: ]*\s?(%|[a-zA-Z°/]{1,4})?$"#
-        let end = cols.indices.filter { i in
-            (marks[i].hasSuffix(":") && !marks[i].hasPrefix(":"))
-                || (rows.contains { !$0[i].isEmpty } && rows.allSatisfy { $0[i].isEmpty || match(number, $0[i]) != nil })
-        }
+        let numbers = TableShape.numeric(rows)
+        let end = cols.indices.filter { numbers.contains($0) || marks[$0].hasSuffix(":") && !marks[$0].hasPrefix(":") }
         return (.table(cols, rows, Set(end)), at + 2 + rows.count)
     }
 
@@ -271,6 +270,10 @@ struct MarkdownView: View {
     let text: String
     /// A table of names with numbers can be seen as a chart. Not while the answer is still being written.
     var charts = false
+    /// The text is still coming in.
+    var written = false
+    /// Nothing more comes to its last line, as the model has gone on to a step.
+    var ended = false
     /// Set for a whole document, which can be long. `tick` turns the box with this number, counted from the start, and `load` gets a picture from the web.
     struct Page { let tick: ((Int) -> Void)?; let store: Store; let load: ((String) async -> String?)? }
     var page: Page?
@@ -304,7 +307,7 @@ struct MarkdownView: View {
 
     private var rows: some View {
         var boxes = 0
-        let all = Markdown.blocks(text).map { b in
+        let all = Markdown.blocks(written ? TableShape.settled(text, ended: ended) : text).map { b in
             defer { if case .item(_, let t, _) = b, Markdown.box(t) != nil { boxes += 1 } }
             return (b, boxes)
         }
@@ -390,39 +393,7 @@ struct MarkdownView: View {
                 .frame(maxWidth: .infinity, alignment: .leading).background(Ink.raised, in: .rect(cornerRadius: 8))
             }
         case .table(let cols, let rows, let end):
-            if dynamicTypeSize.isAccessibilitySize {
-                VStack(alignment: .leading, spacing: 8) {
-                    ForEach(rows.indices, id: \.self) { r in
-                        VStack(alignment: .leading, spacing: 6) {
-                            ForEach(cols.indices, id: \.self) { c in
-                                let val = c < rows[r].count ? rows[r][c] : ""
-                                if c == 0 {
-                                    line(val, size, strong: true)
-                                } else {
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text(cols[c]).voice(.label, Ink.faint)
-                                        line(val, size * 0.92)
-                                    }
-                                }
-                            }
-                        }
-                        .padding(12)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .card(Ink.line, fill: Ink.surface)
-                    }
-                }
-                .padding(.bottom, 6)
-            } else {
-                Sideways {
-                    TableLayout(columns: cols.count, widest: size * 8.5, right: end) {
-                        ForEach(cols.indices, id: \.self) { line(cols[$0], size * 0.9, strong: true) }
-                        ForEach(rows.indices, id: \.self) { r in ForEach(cols.indices, id: \.self) { line(rows[r][$0], size * 0.9) } }
-                        ForEach(rows.indices, id: \.self) { Rule(heavy: $0 == 0) }
-                    }
-                }
-                .padding(.bottom, 6)
-            }
-            if charts, let c = CardNet.chart(cols, rows) { AsChart(chart: c) }
+            FittedTable(cols: cols, rows: rows, right: end, turns: !written, chart: charts ? CardNet.chart(cols, rows) : nil).padding(.bottom, 6)
         }
     }
 
@@ -435,6 +406,8 @@ struct MarkdownView: View {
 struct Sideways<Content: View>: View {
     /// Where the first line starts. The arrow stands beside it, since the middle of a long table can be out of sight.
     var top: CGFloat = 0
+    /// The width at the start that does not scroll.
+    var pin: CGFloat = 0
     @ViewBuilder let content: Content
     @ScaledMetric(relativeTo: .body) private var wide = 44
     private struct More: Equatable { var left = false, right = false }
@@ -445,12 +418,13 @@ struct Sideways<Content: View>: View {
             .onScrollGeometryChange(for: More.self) { More(left: $0.contentOffset.x > 4, right: $0.contentOffset.x + $0.containerSize.width < $0.contentSize.width - 4) } action: { _, now in more = now }
             .mask {
                 HStack(spacing: 0) {
+                    Color.black.frame(width: pin)
                     edge(more.left, .leading, .trailing)
                     Color.black
                     edge(more.right, .trailing, .leading)
                 }
             }
-            .overlay(alignment: .topLeading) { if more.left { arrow("chevron.left") } }
+            .overlay(alignment: .topLeading) { if more.left { arrow("chevron.left").padding(.leading, pin) } }
             .overlay(alignment: .topTrailing) { if more.right { arrow("chevron.right") } }
     }
     /// Nothing is left of the text where the arrow stands.
@@ -458,40 +432,4 @@ struct Sideways<Content: View>: View {
         LinearGradient(stops: [.init(color: fades ? .clear : .black, location: 0.28), .init(color: .black, location: 1)], startPoint: from, endPoint: to).frame(width: wide)
     }
     private func arrow(_ name: String) -> some View { Image(systemName: name).resizable().scaledToFit().fontWeight(.bold).frame(width: wide * 0.2, height: wide * 0.32).padding(.top, top + wide * 0.06).foregroundStyle(Ink.text).allowsHitTesting(false).accessibilityHidden(true) }
-}
-
-/// The cells row by row, then one rule under each row but the last. `Grid` gives a cell that wraps the height of one line when it
-/// stands in a sideways scroll view.
-nonisolated struct TableLayout: Layout {
-    let columns: Int, widest: CGFloat, right: Set<Int>
-    private let gap = 16.0, air = 8.0
-
-    private func measure(_ views: Subviews) -> (widths: [CGFloat], heights: [CGFloat], rules: Int) {
-        // rows * columns cells and rows - 1 rules
-        let rows = (views.count + 1) / (columns + 1), cells = rows * columns
-        let widths = (0..<columns).map { c in stride(from: c, to: cells, by: columns).map { min(widest, views[$0].sizeThatFits(.unspecified).width.rounded(.up)) }.max() ?? 0 }
-        let heights = (0..<rows).map { r in (0..<columns).map { views[r * columns + $0].sizeThatFits(ProposedViewSize(width: widths[$0], height: nil)).height }.max() ?? 0 }
-        return (widths, heights, cells)
-    }
-    private func width(_ w: [CGFloat]) -> CGFloat { w.reduce(0, +) + gap * Double(columns - 1) }
-
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let m = measure(subviews)
-        return CGSize(width: width(m.widths), height: m.heights.reduce(0, +) + air * 2 * Double(m.heights.count - 1))
-    }
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        let m = measure(subviews)
-        var y = bounds.minY
-        for (r, high) in m.heights.enumerated() {
-            var x = bounds.minX
-            for c in 0..<columns {
-                let w = m.widths[c]
-                subviews[r * columns + c].place(at: CGPoint(x: right.contains(c) ? x + w : x, y: y), anchor: right.contains(c) ? .topTrailing : .topLeading, proposal: ProposedViewSize(width: w, height: high))
-                x += w + gap
-            }
-            y += high + air
-            if m.rules + r < subviews.count { subviews[m.rules + r].place(at: CGPoint(x: bounds.minX, y: y), anchor: .leading, proposal: ProposedViewSize(width: width(m.widths), height: nil)) }
-            y += air
-        }
-    }
 }
