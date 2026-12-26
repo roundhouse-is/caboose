@@ -92,7 +92,7 @@ class MailOps(
 
     // ---- email.search ----
 
-    data class SearchResult(val text: String, val found: Int, val gaps: String = "", val searched: List<String> = emptyList())
+    data class SearchResult(val text: String, val found: Int, val gaps: String = "", val searched: List<String> = emptyList(), val card: app.caboose.cards.FactCard? = null)
 
     suspend fun search(a: JsonObject): String = searchResult(a).text
 
@@ -117,7 +117,7 @@ class MailOps(
         return SearchResult(gaps + note + "Found ${hits.size}. Newest first.$where\n" + hits.joinToString("\n") { (l, f) ->
             val v = view(MsgId(l.id, folder, f.header.uid), f, MailText.around(f.parsed.text, listOf(a.str("text"), a.str("subject")), SNIPPET))
             MailText.wrap(v, v.body, MailText.suspicious(f.header.subject, f.parsed.text), attrs = mapOf("unread" to f.header.unread.toString()), account = tag(l, boxes))
-        }, hits.size, gaps, searched)
+        }, hits.size, gaps, searched, MailFound.card(hits.map { (l, f) -> MsgId(l.id, folder, f.header.uid).toString() to f.header }))
     }
 
     // ---- email.read ----

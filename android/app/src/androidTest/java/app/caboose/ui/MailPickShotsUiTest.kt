@@ -23,7 +23,10 @@ import app.caboose.data.Message
 import app.caboose.docs.DocMessage
 import app.caboose.folders.Folder
 import app.caboose.folders.FolderDesk
+import app.caboose.folders.FolderMail
 import app.caboose.mail.*
+import app.caboose.shop.ShopDesk
+import app.caboose.shop.ShopPage
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -108,7 +111,10 @@ class MailPickShotsUiTest {
     private fun begin(size: Float, name: String) {
         tag = name; scale(size)
         page.runOnUiThread { page.activity.enableEdgeToEdge(); chat = ChatVm(page.activity.application, androidx.lifecycle.SavedStateHandle()); settings = AppVm(page.activity.application) }
-        page.setContent { CabooseTheme(theme) { Box(Modifier.fillMaxSize()) { when (screen) {
+        page.setContent {
+            // As the app's own window has it. It is set here, since a new text size makes a new activity.
+            val view = androidx.compose.ui.platform.LocalView.current; androidx.compose.runtime.SideEffect { (view.context as ComponentActivity).window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE) }
+            CabooseTheme(theme) { Box(Modifier.fillMaxSize()) { when (screen) {
             "folder" -> key(open) { FolderPage(open, onBack = {}) }
             "chats" -> ChatsScreen(chat, markedId = null, onOpenChat = {}, onOpenTemporary = {}, onNewChat = {}, onDocument = {})
             "chat" -> ChatScreen(chat, settings, onLibrary = {}, onTalk = {}, actions = ActionBoard(emptyList(), 0, 0))
@@ -126,7 +132,10 @@ class MailPickShotsUiTest {
         clear(); waits("Which ferry")
         tap("Read this mail: Your crossing"); waits("pier 3"); shot("06-read")
         tap("Add this mail"); waits("Added 1 mail"); shot("07-added"); page.waitUntil("the note went away", 20_000) { !there("Added 1 mail") }
-        tap("Is a mail missing"); waits("In this folder"); shot("08-there-already"); tap("Back")
+        tap("Is a mail missing"); waits("In this folder"); shot("08-there-already")
+        // One that is read goes in together with those that are ticked.
+        tick("Your room is booked"); tap("Read this mail: Which ferry"); waits("The early one"); tap("Add this mail"); waits("Add 2 mails"); shot("11-both")
+        page.onAllNodes(hasScrollToNodeAction()).onLast().performScrollToNode(any("Look further back")); shot("12-further"); page.onNodeWithContentDescription("Back").performClick(); page.waitForIdle()
         fault = Fault.Offline; tap("Is a mail missing"); waits("Try again"); shot("09-offline"); tap("Back"); fault = null
         hold = CountDownLatch(1); tap("Is a mail missing"); waits("Getting your newest"); shot("10-asking"); hold!!.countDown(); hold = null; waits("Which ferry"); tap("Back")
 
@@ -155,9 +164,39 @@ class MailPickShotsUiTest {
         }
         page.runOnIdle { chat.attached.value = emptyList(); chat.open("pick-1") }; waits("At 07:10"); waits("With Ticket"); shot("27-sent")
         page.runOnIdle { chat.open("pick-2") }; waits("Look for it yourself"); shot("28-look-yourself")
+        val box = MailHub.accounts(ctx).all.first().id
+        val card = app.caboose.mail.MailFound.card(mails.take(8).map { "$box-i${it.header.uid}" to it.header } + ("999999-i1" to mails[7].header))!!
+        runBlocking {
+            dao.upsert(Conversation("pick-3", "Mails from the ferry", now, now)); dao.insert(Message(conversationId = "pick-3", role = "user", content = "What came about the ferry?", createdAt = now))
+            dao.insert(Message(conversationId = "pick-3", role = "assistant", content = "There are 9. Which ferry do we take, asks Jonas.", toolJson = kotlinx.serialization.json.Json.encodeToString(listOf(app.caboose.agent.ToolStep("1", "email_search", "{\"text\":\"ferry\"}", "done", "Found 9.", card = card))), createdAt = now + 1))
+        }
+        page.runOnIdle { chat.open("pick-3") }; waits("Mail, 9 found"); page.runOnIdle { chat.attached.value = emptyList() }; shot("40-card"); tap("Show all 9"); waits("Rehearsal"); shot("41-all")
+        tap("Your crossing on 14"); waits("pier 3"); shot("42-mail"); tap("Add to a folder"); waits("Keep in a folder"); shot("43-folders"); tap("Tejo in January"); waits("It is in Tejo in January already"); shot("44-kept"); tap("Back to the chat")
+        tap("Your room is booked"); waits("Room 12"); tap("Add to a folder"); tap("Tejo in January"); waits("Kept in Tejo in January"); shot("46-kept-undo"); tap("Undo"); waits("Taken out of Tejo in January")
+        val folders = FolderDesk.dao(ctx); val bills = runBlocking { folders.insert(Folder(name = "Your bills", kind = Folder.BILLS, state = Folder.KEPT, createdAt = now, checkedAt = now)) }
+        tap("Add to a folder"); tap("Your bills"); waits("Reading 1 mail"); shot("47-bills-reading")
+        runBlocking { folders.updateMails(folders.mailsOnce(bills).map { it.copy(readAt = now) }) }; waits("No bill found in this mail"); shot("48-bills-read"); tap("Back to the chat")
+        tap("Your crossing on 14"); waits("pier 3")
+        tap("Ask about it"); page.waitUntil("the mail is in the message", 20_000) { chat.attached.value.any { it is Attachment.Doc } }; waits("With Ticket"); shot("45-ask")
+        inst.uiAutomation.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK)
         page.runOnIdle { screen = "chats" }; waits("Search chats"); page.onAllNodes(hasSetTextAction()).onFirst().performTextInput("lighthouse ferry"); waits("Look in your mailbox"); shot("29-search")
         tap("Look in your mailbox"); waits("Add mails"); shot("30-from-search")
     }
+    /** A mail that is in an order of Your shopping is there already, and its row says so. */
+    private fun ordered(size: Float, name: String) {
+        begin(size, name)
+        open = runBlocking {
+            val id = ShopDesk.start(ctx); val now = System.currentTimeMillis(); val m = mails.first { it.header.uid == 34L }
+            val order = dao.insert(Folder(name = "Nimbus mini PC N5", state = Folder.KEPT, createdAt = now, checkedAt = now)); ShopDesk.dao(ctx).putPage(ShopPage(order, ShopPage.ORDER, id, "VW-418833", "Voltwerk"))
+            dao.insertMail(FolderMail(folderId = order, account = MailHub.accounts(ctx).all.first().id, box = "all", uid = 34, messageId = m.header.messageId, sender = m.header.from, subject = m.header.subject, at = m.header.dateMs, text = m.parsed.text, place = FolderMail.IN, readAt = now)); id
+        }
+        page.runOnIdle { screen = "folder" }
+        waits("Your shopping"); row("Add"); waits("Mail"); row("Mail"); waits("Harbour Ferries")
+        page.onAllNodes(hasScrollToNodeAction()).onLast().performScrollToNode(any("VW-418833")); waits("In an order"); shot("13-in-an-order")
+        page.onAllNodes(isToggleable() and (any("VW-418833") or hasAnyDescendant(any("VW-418833")))).assertCountEquals(0)
+    }
+    @Test fun orderNormal() = ordered(1f, "normal")
+    @Test fun orderLargest() = ordered(2f, "largest")
     @Test fun picturesNormal() = walk(1f, "normal")
     @Test fun picturesLargest() = walk(2f, "largest")
 }

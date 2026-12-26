@@ -413,7 +413,7 @@ internal fun answerModelName(m: Message): String? =
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun AssistantRow(m: Message, last: Boolean, /** Nobody answered before it. */ first: Boolean, vm: ChatVm, app: AppVm, onPage: (String) -> Unit, speaking: Boolean, canSpeak: Boolean, canDraw: Boolean, skills: Boolean = false, onSkills: () -> Unit = {}, unsearched: Boolean = false, /** Opens the page to pick mails, null without a mailbox. */ onMail: (() -> Unit)? = null, another: List<MsgAction> = emptyList(), onServer: (String) -> String = { "" }, next: String = "", goOn: (() -> Unit)? = null, retry: Boolean = true, onSource: (Long) -> Unit = {}, onModels: () -> Unit = {}, onConnections: (String) -> Unit = {}, /** Given where the chat has a working web search. */ search: ((String) -> Unit)? = null, suggestionAnswering: Boolean = false, suggestionApprovalWaiting: Boolean = false, suggestionResearchRunning: Boolean = false, suggestionComposerNotEmpty: Boolean = false, suggestionComposerFocused: Boolean = false, onImage: (Viewing) -> Unit) {
+private fun AssistantRow(m: Message, last: Boolean, /** Nobody answered before it. */ first: Boolean, vm: ChatVm, app: AppVm, onPage: (String) -> Unit, speaking: Boolean, canSpeak: Boolean, canDraw: Boolean, skills: Boolean = false, onSkills: () -> Unit = {}, unsearched: Boolean = false, /** Opens the page to pick mails, null without a mailbox. */ onMail: (() -> Unit)? = null, /** Opens a mail that a search found. */ onFound: ((app.caboose.cards.FactRow) -> Unit)? = null, another: List<MsgAction> = emptyList(), onServer: (String) -> String = { "" }, next: String = "", goOn: (() -> Unit)? = null, retry: Boolean = true, onSource: (Long) -> Unit = {}, onModels: () -> Unit = {}, onConnections: (String) -> Unit = {}, /** Given where the chat has a working web search. */ search: ((String) -> Unit)? = null, suggestionAnswering: Boolean = false, suggestionApprovalWaiting: Boolean = false, suggestionResearchRunning: Boolean = false, suggestionComposerNotEmpty: Boolean = false, suggestionComposerFocused: Boolean = false, onImage: (Viewing) -> Unit) {
     val drawing by vm.drawing.collectAsStateWithLifecycle()
     val steps = remember(m.toolJson) { m.toolJson?.let { runCatching { Json.decodeFromString<List<ToolStep>>(it) }.getOrNull() }.orEmpty().filter { it.name.isNotEmpty() } }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -471,7 +471,7 @@ private fun AssistantRow(m: Message, last: Boolean, /** Nobody answered before i
                         }
                         CompositionLocalProvider(LocalAnswerPlaces provides places) { AnswerText(shown, vm::sharing, search, vm::askAbout) }
                     }
-                    AnswerCards(steps, cards, say = { vm.notice.tryEmit(it) }, onAsk = vm::askAbout, onChange = { at, c -> vm.changeCard(m, at, c) })
+                    AnswerCards(steps, cards, say = { vm.notice.tryEmit(it) }, onAsk = vm::askAbout, said = m.content, onMail = onFound, onChange = { at, c -> vm.changeCard(m, at, c) })
                     SearchSourceLine(
                         steps,
                         chat = rowChat,
@@ -803,6 +803,8 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
     /** The mail beside the text box that is being read, and the page to pick more of them. */
     var mailOpen by remember { mutableStateOf<Attachment.Doc?>(null) }
     var pickMails by rememberSaveable { mutableStateOf(false) }
+    /** A mail of a card that is being read. */
+    var found by remember { mutableStateOf<app.caboose.cards.FactRow?>(null) }
     val hasMail = rememberHasMail()
     var asking by remember { mutableStateOf<Pair<AskAnother.Offer, String>?>(null) }
     val reads = { Meter.used(convRow?.sys.orEmpty(), convRow?.summary.orEmpty(), messages, convRow?.summaryUpTo ?: 0, kept) }
@@ -1142,7 +1144,7 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
                                     eff.active || eff.preparing
                                 } == true
                             }
-                            AssistantRow(m, last = m.id == lastAssistant && !busy, first = m.id in firsts, vm = vm, app = app, onPage = onPage, speaking = speaking == m.id, canSpeak = caps.tts, canDraw = caps.image, skills = skillsOn, onSkills = onSkills, unsearched = m.id in unsearched, onMail = { pickMails = true }.takeIf { hasMail },
+                            AssistantRow(m, last = m.id == lastAssistant && !busy, first = m.id in firsts, vm = vm, app = app, onPage = onPage, speaking = speaking == m.id, canSpeak = caps.tts, canDraw = caps.image, skills = skillsOn, onSkills = onSkills, unsearched = m.id in unsearched, onFound = { found = it }, onMail = { pickMails = true }.takeIf { hasMail },
                                 another = if (second?.answer?.id == m.id && !busy) another else emptyList(), onServer = { id -> s.server(id)?.takeIf { it.id != usual.server }?.let { s.label(it) }.orEmpty() }, next = next,
                                 goOn = { vm.send(Fault.GO_ON, emptyList(), "Text"); Unit }.takeIf { Fault.canGoOn(messages, m) },
                                 search = { chip: String -> if (!vm.send(Chips.SEARCH, emptyList(), "Search", about = chip)) vm.askAbout(chip) }.takeIf { canSearch },
@@ -1309,6 +1311,7 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
     }
     mailOpen?.let { d -> BackHandler { mailOpen = null }; SentText(d.name, d.text) { mailOpen = null } }
     if (pickMails) ChatMailPick(vm) { pickMails = false }
+    found?.let { r -> FoundMailPage(r, vm) { found = null } }
     pasted?.let { (d, words) -> PasteEditor(words, { pasted = d to it }) { vm.repaste(d, words); pasted = null } }
     asking?.let { (o, why) -> AskAnotherSheet(app, o, why, reads(), { asking = null }) { vm.askAnother(o, it) } }
     viewImage?.let { CompositionLocalProvider(LocalPrivacy provides privacy) { ImageViewer(it, canSave = !temporary, onChange = if (caps.image && ImageChange.drew(messages, it.paths.first())) vm::change else null) { viewImage = null } } }

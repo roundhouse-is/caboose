@@ -23,22 +23,23 @@ import androidx.compose.ui.unit.dp
 import app.caboose.agent.ToolStep
 import app.caboose.cards.FactCard
 import app.caboose.cards.FactCards
+import app.caboose.cards.FactRow
 import app.caboose.data.AppLock
 import java.time.LocalDateTime
 import java.time.ZoneId
 
 /** What a card can do on its place. [say] is a passing message, [ask] puts words above the text box, and [change] keeps a card that the person changed. It is null while the answer is still written. */
-internal class CardActs(val say: (String) -> Unit, val ask: (String) -> Unit, val change: ((FactCard) -> Unit)?)
+internal class CardActs(val say: (String) -> Unit, val ask: (String) -> Unit, val change: ((FactCard) -> Unit)?, /** The answer above the card. */ val said: String = "", /** Opens a mail, null where none can be opened. */ val mail: ((FactRow) -> Unit)? = null)
 
 /** The cards that the app draws from what the tools of an answer returned, in the order of [placed]. See docs/design/answer-cards.md. */
 @Composable
-internal fun AnswerCards(steps: List<ToolStep>, placed: List<FactCards.Placed>, live: Boolean = false, say: (String) -> Unit, onAsk: (String) -> Unit, onChange: ((Int, FactCard) -> Unit)? = null) {
+internal fun AnswerCards(steps: List<ToolStep>, placed: List<FactCards.Placed>, live: Boolean = false, say: (String) -> Unit, onAsk: (String) -> Unit, said: String = "", onMail: ((FactRow) -> Unit)? = null, onChange: ((Int, FactCard) -> Unit)? = null) {
     val ctx = LocalContext.current
     // The lock can be switched on while the chat is open.
     val locked = AppLock.revision.let { AppLock.applies(ctx) }
     placed.forEach { p -> key(p.id) {
         val at = p.id.toInt(); val s = steps.getOrNull(at); val c = remember(s?.card, locked) { s?.card?.let { FactCards.seen(it, locked) } }
-        val acts = CardActs(say, onAsk, onChange?.let { f -> { x -> f(at, x) } })
+        val acts = CardActs(say, onAsk, onChange?.let { f -> { x -> f(at, x) } }, said, onMail)
         if (c == null) s?.weather?.let { WeatherCardView(it, steps, live = live) } else FactCardView(c, p.open, acts)
     } }
 }
@@ -50,6 +51,7 @@ private fun FactCardView(c: FactCard, open: Boolean, acts: CardActs) {
         FactCard.DAY -> CardFrame(c, open) { DayRows(c, acts) }
         FactCard.BOOKING -> BookingCard(c, open, acts)
         FactCard.CONTACTS -> CardFrame(c, open) { ContactRows(c) }
+        FactCard.MAILS -> CardFrame(c, open) { FoundMails(c, acts) }
         FactCard.PLACE -> CardFrame(c, open) { PlaceRows(c) }
         // A card of a later version. The words above it still answer.
         else -> {}

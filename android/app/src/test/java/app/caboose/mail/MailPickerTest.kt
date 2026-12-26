@@ -48,6 +48,17 @@ class MailPickerTest {
         val s = p.wait { !it.open }
         assertEquals(listOf("Now", "Ticket", "Room"), s.subjects()); assertEquals(3, s.total)
     }
+    /** The Inbox and the folder of all mail have numbers of their own. [knows] is whether the server finds a mail by its id. */
+    @Test fun `a mail that was found opens with its number in all mail`() {
+        fun one(uid: Long, subject: String, id: String) = hdr(Header(uid, "ferry@example.test", "ferry", subject, now, messageId = id))
+        fun box(knows: Boolean): MailBackend { val all = listOf(one(3, "Other", "<b@x>"), one(9, "Ticket", "<a@x>")); return object : MailBackend by FakeBackend(all) {
+            override fun get(folder: String, uid: Long) = if (folder == "all") all.firstOrNull { it.header.uid == uid } else one(1, "Ticket", "<a@x>").takeIf { uid == 1L }
+            override fun list(folder: String, criteria: String, limit: Int) = if (knows) all.filter { it.header.messageId in criteria } else all.take(limit)
+        } }
+        assertEquals(9L to "Ticket", MailFound.open("1-i1", listOf(link("1", box(true))))!!.let { it.header.uid to it.subject })
+        assertEquals("another mail never takes its place", "Ticket", MailFound.open("1-i1", listOf(link("1", box(false))))!!.subject)
+        assertEquals(9L, MailFound.open("1-a9", listOf(link("1", box(true))))!!.header.uid); assertNull(MailFound.open("1-i2", listOf(link("1", box(true)))))
+    }
     @Test fun `a slow mailbox holds up nobody and its mails come later`() {
         val slow = Box(listOf(mail(1, "late", "Late", 1))).also { it.hold = CountDownLatch(1) }
         val p = picker(link("1", slow), link("2", Box(listOf(mail(1, "ferry", "Ticket", day)))), slow = 1)
@@ -74,10 +85,30 @@ class MailPickerTest {
         assertEquals(PickMore(PickSpan.MONTH, 1), p.wait { it.more != null }.more)
         p.find("nobody"); assertEquals(PickMore(null, 0), p.wait { it.typed == "nobody" && it.more != null }.more)
     }
+    @Test fun `a mailbox that fails while looking further back is shown and can be asked again`() {
+        // The first question finds nothing, and the wider one gets no answer.
+        val b = Box(listOf(mail(1, "ferry", "Ticket", 20 * day))); var fails = true
+        val p = picker(link("1", object : MailBackend by b {
+            override fun keepOpen(): MailBackend = this
+            override fun found(criteria: String, dates: Boolean): MailsFound { if (fails && b.asked.isNotEmpty()) throw MailException(Fault.Offline, "no"); return b.found(criteria, dates) }
+        })); p.look()
+        assertEquals(PickBox.OFFLINE, p.wait { it.boxes["1"] == PickBox.OFFLINE }.boxes["1"])
+        fails = false; p.again("1"); assertEquals(PickMore(PickSpan.MONTH, 1), p.wait { it.more != null }.more)
+    }
     @Test fun `what is ticked stays through a search and a time`() {
         val p = picker(link("1", Box(listOf(mail(1, "ferry", "Ticket", day), mail(2, "tejo", "Room", 2 * day))))); p.look()
         val s = p.wait { !it.open }; p.tick(s.rows[0]); p.find("tejo"); p.wait { it.typed == "tejo" && !it.open }.let { p.tick(it.rows[0]) }; p.time(PickTime(PickSpan.DAY))
         assertEquals(listOf("Ticket", "Room"), p.wait { !it.open }.picked.map { it.subject })
+    }
+    @Test fun `a mail that is read goes in with those that are ticked`() {
+        val p = picker(link("1", Box((1L..12L).map { mail(it, "a", "M$it", it) })), purpose = PickFor.CHAT); p.look(); val l = p.wait { !it.open }.rows
+        assertFalse(p.others(l[0])); p.tick(l[0]); assertFalse("it alone goes in at once", p.others(l[0]))
+        p.tick(l[1]); assertTrue(p.others(l[0]) && p.others(l[2])); assertTrue(p.hold(l[1]) && p.hold(l[2])); assertEquals(l.take(3).map { it.key }, p.state.value.picked.map { it.key })
+        l.subList(3, 10).forEach { p.tick(it) }; assertFalse(p.hold(l[11])); assertTrue(p.hold(l[0])); assertEquals(10, p.state.value.picked.size)
+    }
+    @Test fun `the same mail of two mailboxes is one`() {
+        val a = PickRow("1", hdr(Header(4, "a@x.test", "a", "Same", now, messageId = "<s@x>"))); val b = PickRow("2", hdr(Header(9, "a@x.test", "a", "Same", now, messageId = "<s@x>"))); val c = PickRow("2", mail(4, "a", "No id", 0))
+        assertEquals(listOf(a, c), MailPick.once(listOf(a to 1, b to 1, c to 1)).map { it.first })
     }
     @Test fun `no more go at once than fit`() {
         val p = picker(link("1", Box((1L..12L).map { mail(it, "a", "M$it", it) })), purpose = PickFor.CHAT); p.look()

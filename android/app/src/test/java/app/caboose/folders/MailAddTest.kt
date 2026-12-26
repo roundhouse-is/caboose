@@ -67,6 +67,41 @@ class MailAddTest {
         MailAdd.undo(app, a, w)
         assertTrue(ShopDesk.dao(app).ordersOnce(id).isEmpty()); assertTrue(dao.mailsOnce(id).none { it.place == FolderMail.IN })
     }
+    @Test fun `a mail that is in an order is there already`() = runBlocking {
+        var asked = 0
+        val w = work(listOf(order)) { asked++; reads(it) }; FolderDesk.workFor = { w }
+        val id = ShopDesk.start(app); MailAdd.into(app, id, listOf("1" to order), w); val once = asked
+        val again = MailAdd.into(app, id, listOf("1" to order), w)
+        assertEquals("Already in this folder", again.line); assertFalse(again.any); assertEquals("nothing is read for it", once, asked)
+        assertTrue(dao.mailsOnce(id).isEmpty()); assertEquals(1, dao.mailsOnce(ShopDesk.dao(app).ordersOnce(id).single().folderId).size)
+    }
+    @Test fun `a mail that waited leaves its place when it becomes an order and Undo puts it back`() = runBlocking {
+        val w = work(listOf(order), reads); FolderDesk.workFor = { w }
+        val id = ShopDesk.start(app)
+        dao.insertMail(w.row(w.accounts().single(), "all", order).copy(folderId = id, place = FolderMail.WAITS, why = FolderFit.UNSURE)); val was = dao.mailsOnce(id)
+        val a = MailAdd.into(app, id, listOf("1" to order), w)
+        assertEquals("Added 1 order", a.line); assertTrue(dao.mailsOnce(id).isEmpty())
+        MailAdd.undo(app, a, w); assertEquals(was, dao.mailsOnce(id))
+    }
+    @Test fun `Undo leaves nothing of an order mail without a number`() = runBlocking {
+        val w = work(listOf(order)) { reads(it).replace("VW-418833", "") }; FolderDesk.workFor = { w }
+        val id = ShopDesk.start(app); val a = MailAdd.into(app, id, listOf("1" to order), w)
+        assertEquals("Added 1 mail", a.line); assertEquals(listOf(FolderMail.IN), dao.mailsOnce(id).map { it.place })
+        MailAdd.undo(app, a, w); assertTrue(dao.mailsOnce(id).isEmpty())
+    }
+    @Test fun `what the person stops does not go in and what is in is said`() = runBlocking {
+        val w = work(listOf(order, chat), reads); FolderDesk.workFor = { w }
+        val id = dao.insert(Folder(name = "Bike", state = Folder.KEPT, createdAt = 1L, checkedAt = 1L)); var n = 0
+        val a = MailAdd.into(app, id, listOf("1" to order, "1" to chat), w) { n++ < 1 }
+        assertEquals("Added 1 mail", a.line); assertFalse(a.nothing); assertEquals(1, dao.mailsOnce(id).size)
+        assertTrue(MailAdd.into(app, id, listOf("1" to chat), w) { false }.nothing)
+        val shop = ShopDesk.start(app); assertTrue(MailAdd.into(app, shop, listOf("1" to order), w) { false }.nothing); assertTrue(ShopDesk.dao(app).ordersOnce(shop).isEmpty())
+    }
+    @Test fun `when one fails the others are said to be in`() = runBlocking {
+        val w = work(listOf(chat), reads); FolderDesk.workFor = { w }
+        val id = dao.insert(Folder(name = "Bike", state = Folder.KEPT, createdAt = 1L, checkedAt = 1L))
+        assertEquals("Added 1 mail. 1 mail was not added.", MailAdd.into(app, id, listOf("1" to chat, "gone" to order), w).line)
+    }
     @Test fun `without the server the mail is kept and it says so`() = runBlocking {
         val w = work(listOf(order)) { throw java.io.IOException("down") }; FolderDesk.workFor = { w }
         val id = ShopDesk.start(app)

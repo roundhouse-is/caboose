@@ -331,8 +331,8 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
      * Adds the [picked] mails to the message with the files that came with them. What cannot go along is named in the mail itself, and its card says so.
      * [skip] are the files that the person left out, by the key of the mail and the number of the part.
      */
-    fun addMails(picked: List<Pair<app.caboose.mail.PickRow, app.caboose.mail.Full>>, skip: Set<Pair<String, String>> = emptySet()) {
-        if (picked.isEmpty()) return
+    fun addMails(all: List<Pair<app.caboose.mail.PickRow, app.caboose.mail.Full>>, skip: Set<Pair<String, String>> = emptySet()) {
+        val picked = app.caboose.mail.MailPick.once(all).filterNot { hasMail(it.first) }; if (picked.isEmpty()) return
         readJobs.removeAll { it.isCompleted }; val before = readJobs.lastOrNull(); val s = prefs.value; val vision = Caps.of(s).vision; val page = pageFiles(); val temp = temp?.files?.dir
         val later = Router.tools(ctx, s, s.chatModel) != Tri.No && ToolLevels.level(s, app.caboose.docs.DocTool.NAME) != "off"
         desk.add(turn.value, app.caboose.docs.Reading(app.caboose.mail.MailPick.mails(picked.size))) { id -> viewModelScope.launch {
@@ -340,7 +340,7 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
             var room = MAX_ATTACH - attached.value.count { it is Attachment.Image }; val got = ArrayList<Attachment>(); val short = ArrayList<String>()
             val links = withContext(Dispatchers.IO) { runCatching { app.caboose.mail.MailHub.linkedAll(ctx) }.getOrDefault(emptyList()) }
             for ((row, mail) in picked) {
-                val ref = app.caboose.docs.DocMessage.id(); val files = ArrayList<Attachment>(); val left = ArrayList<Pair<String, String>>()
+                val ref = app.caboose.docs.DocMessage.id().also { mailIds[it] = mail.header.messageId }; val files = ArrayList<Attachment>(); val left = ArrayList<Pair<String, String>>()
                 for (f in app.caboose.mail.MailPick.files(mail.files)) {
                     val name = app.caboose.docs.DocMessage.name(f.name)
                     if (row.key to f.section in skip) { left += name to app.caboose.docs.ChatMail.LEFT_OUT; continue }
@@ -360,6 +360,9 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
             if (short.isNotEmpty()) notice.tryEmit("Not with your message: " + short.distinct().take(2).joinToString(" ") + if (short.size > 2) " And ${short.size - 2} more." else "")
         } }.let { id -> desk.reads.value[id]?.job?.let { readJobs += it } }
     }
+    /** The mail behind each card that was added, by its Message-ID: two mailboxes can have the same one. */
+    private val mailIds = java.util.concurrent.ConcurrentHashMap<String, String>()
+    fun hasMail(r: app.caboose.mail.PickRow) = r.header.messageId.isNotBlank() && attached.value.any { it is Attachment.Doc && mailIds[it.id] == r.header.messageId }
     private fun named(to: List<Attachment>, more: List<Attachment>) = more.fold(to) { l, a -> l + if (a is Attachment.Doc) a.named(app.caboose.docs.DocMessage.unused(a.name, l.map { it.name })) else a }
 
     private fun attach(more: List<Attachment>, note: String = "") {

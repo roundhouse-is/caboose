@@ -113,8 +113,13 @@ object MailPick {
     fun button(n: Int) = "Add ${mails(n)}"
     fun added(n: Int) = "Added ${mails(n)}"
     fun notAdded(n: Int) = if (n == 1) "The mail was not added." else "The mails were not added."
+    /** Said of the [n] that did not go in while others did. */
+    fun left(n: Int) = "${mails(n)} ${if (n == 1) "was" else "were"} not added."
     fun size(bytes: Long): String = if (bytes >= 1_000_000) String.format(Locale.ENGLISH, "%.1f MB", bytes / 1_000_000.0) else "${maxOf(1, bytes / 1_000)} KB"
     fun full(most: Int) = "Up to $most mails at once."
+
+    /** Each mail once, also when two mailboxes have it. */
+    fun <T> once(l: List<Pair<PickRow, T>>): List<Pair<PickRow, T>> = l.distinctBy { (r, _) -> r.header.messageId.ifBlank { r.key } }
 
     /** Where a look that found nothing goes on, the nearest first. */
     fun wider(t: PickTime): List<PickSpan> = when (t.span) {

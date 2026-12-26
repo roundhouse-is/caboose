@@ -15,8 +15,8 @@ import java.util.Locale
 @Serializable data class FactValue(val kind: String, val text: String, val label: String = "")
 
 /**
- * One row of a card. [start] and [end] are local, as "2026-12-29" or "2026-12-29T13:30". [kind]: event, entry, reminder, private or
- * contact. [free]: it takes no time away, such as an event marked as free. [ref] is what a tap opens on this phone, with [folder] for
+ * One row of a card. [start] and [end] are local, as "2026-12-29" or "2026-12-29T13:30". [kind]: event, entry, reminder, private,
+ * contact or mail. [free]: it takes no time away, such as an event marked as free. [ref] is what a tap opens on this phone, with [folder] for
  * an entry of a folder. [health]: from a health folder, so the lock can still close it.
  */
 @Serializable data class FactRow(
@@ -36,7 +36,7 @@ import java.util.Locale
     val state: String = "", val due: Long = 0, val was: Long = 0, val had: String = "", val changedAt: Long = 0,
 ) {
     companion object {
-        const val REMINDER = "reminder"; const val DAY = "day"; const val BOOKING = "booking"; const val CONTACTS = "contacts"; const val PLACE = "place"
+        const val REMINDER = "reminder"; const val DAY = "day"; const val BOOKING = "booking"; const val CONTACTS = "contacts"; const val PLACE = "place"; const val MAILS = "mails"
         const val SET = "set"; const val CHANGED = "changed"; const val OUT = "out"
     }
     val lookup get() = kind != REMINDER
@@ -107,6 +107,11 @@ object FactCards {
         }
     }
 
+    /** Who wrote a mail and on which day: "Harbour Ferries, Wed 23 Dec". */
+    fun byline(r: FactRow, today: LocalDate): String = listOfNotNull(r.sub.ifBlank { null }, day(r.start)?.let { dayWords(it, today) }).joinToString(", ")
+    /** The rows of a card in their order. Of many mails those that the answer [said] names come first, so that none of them is behind "Show all". */
+    fun ordered(c: FactCard, said: String): List<FactRow> = if (c.kind != FactCard.MAILS || c.rows.size <= FEW + 1) c.rows else c.rows.sortedBy { !named(it, said) }
+
     /** The day of a row, for the small head over the rows of a day in a card of several. */
     fun dayHead(r: FactRow): String = day(r.start)?.let(short::format).orEmpty()
 
@@ -126,6 +131,7 @@ object FactCards {
             }
             FactCard.CONTACTS -> "Contacts, " + if (c.rows.size + c.more == 1) c.rows.first().text else "${c.rows.size + c.more} found"
             FactCard.PLACE -> "Place, ${c.title}"
+            FactCard.MAILS -> "Mail, ${c.rows.size + c.more} found"
             FactCard.BOOKING -> "Booking, ${c.title}"
             else -> "Reminder"
         }
@@ -215,6 +221,8 @@ object FactCards {
     private fun same(a: FactCard, b: FactCard): Boolean = a.kind == b.kind && when (a.kind) {
         FactCard.REMINDER, FactCard.BOOKING -> a.ref.isNotEmpty() && a.ref == b.ref && a.rows.map { it.start } == b.rows.map { it.start }
         FactCard.DAY -> a.first == b.first && a.last == b.last
+        // A wider search that found all of an earlier one.
+        FactCard.MAILS -> b.rows.map { it.ref }.containsAll(a.rows.map { it.ref })
         else -> a.title == b.title && a.rows.map { it.text } == b.rows.map { it.text }
     }
 
@@ -234,6 +242,7 @@ object FactCards {
 
     private fun value(v: FactValue) = v.text + if (v.label.isBlank()) "" else " (${v.label})"
     private fun line(r: FactRow, many: Boolean): String {
+        if (r.kind == "mail") return listOf(r.text, byline(r, LocalDate.of(1, 1, 1))).filter { it.isNotBlank() }.joinToString(", ")
         val d = if (many) day(r.start)?.let { short.format(it) + ", " }.orEmpty() else ""; val t = times(r)
         return d + (if (t.isEmpty()) "" else "$t: ") + (listOf(r.text, r.sub).filter { it.isNotBlank() } ).joinToString(", ") + if (r.values.isEmpty()) "" else ": " + r.values.joinToString(", ", transform = ::value)
     }
@@ -255,7 +264,7 @@ object FactCards {
 
     /** What reading aloud says after the answer: the rows of the open lookups, [FEW] at most, and how many more. */
     fun aloud(open: List<FactCard>): String {
-        val lists = open.filter { it.kind == FactCard.DAY || it.kind == FactCard.CONTACTS }
+        val lists = open.filter { it.kind == FactCard.DAY || it.kind == FactCard.CONTACTS || it.kind == FactCard.MAILS }
         val rows = lists.flatMap { c -> c.rows.map { r -> if (r.values.isNotEmpty()) r.text else line(r, c.first != c.last) } }
         val left = (rows.size - FEW).coerceAtLeast(0) + lists.sumOf { it.more }
         return (rows.take(FEW) + if (left > 0) listOf("And $left more") else emptyList()).joinToString(" ") { it.trimEnd('.') + "." }

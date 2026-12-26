@@ -48,7 +48,7 @@ object MailTools {
             schema(emptyList(), "from" to s("Sender contains"), "to" to s("Recipient contains"), "subject" to s("Subject words"), "text" to s("Words anywhere in the message"),
                 "after" to s("From this date, like 2026-12-01"), "before" to s("Before this date"), "unread" to ("boolean" to "Only unread"), "has_attachment" to ("boolean" to "Only with an attachment"),
                 "all" to ("boolean" to "Search all mail, not only the inbox"), "limit" to ("number" to "How many, at most 10"), "account" to s(WHICH)),
-            "read", "auto", GROUP) { a, env -> io { MailHub.ops(env.ctx).search(a) } },
+            "read", "auto", GROUP) { a, env -> io { MailHub.ops(env.ctx).searchResult(a) }.let { it.text + env.draw(it.card) } },
         ToolDef("email_read", "email.read", "Read one message by id from email.search without asking: plain text, a long one in parts, the links it holds by host, order facts, carrier tracking links and the attachment names. Use order facts as given: a delivery address is Ships to unless the mail says it was delivered, and status only as the mail states. With attachment it opens that one file instead, only when the question needs it." + UNTRUSTED,
             schema(listOf("id"), "id" to s("Message id from email.search"), "attachment" to s("Number or name of one attachment to open: PDF, Word, Excel, text or picture"), "pages" to s("Pages of the attachment, like 2 or 3-5, or the part of a long email, like 2"), "search" to s("Words to find in the attachment, in its language")),
             "read", "auto", GROUP) { a, env -> io { if (MailFiles.wanted(a)) MailFiles.read(a, env) else MailHub.ops(env.ctx).read(a, app.caboose.agent.WebPages.room(env)) } },

@@ -58,6 +58,17 @@ class FactCardsTest {
         c.maybe("search")?.let { assertEquals(n, it, FactCards.words(card, false)) }
     }
 
+    @Test fun aMailSaysWhoAndWhen() = cases("bylines").forEach { c -> assertEquals(c.s("name"), c.list("bylines"), c.card().rows.map { FactCards.byline(it, LocalDate.parse(c.s("today"))) }) }
+
+    @Test fun mailsThatTheAnswerNamesComeFirst() = cases("ordered").forEach { c -> assertEquals(c.s("name"), c.list("rows"), FactCards.ordered(c.card(), c.s("said")).map { it.ref }) }
+
+    @Test fun mailsThatWereFoundComeAsACard() {
+        fun h(uid: Long, name: String, from: String, subject: String, at: Long) = app.caboose.mail.Header(uid = uid, from = from, fromName = name, subject = subject, dateMs = at)
+        val c = app.caboose.mail.MailFound.card(listOf("1-i57" to h(57, "Harbour Ferries", "tickets@harbour.example", "What to bring on board", 1798009080000), "2-a9" to h(9, "", "jo@post.example", " ", 0)), zone)!!
+        assertEquals(listOf(FactRow("What to bring on board", "Harbour Ferries", "2026-12-23", kind = "mail", ref = "1-i57"), FactRow("No subject", "jo@post.example", kind = "mail", ref = "2-a9")), c.rows)
+        assertEquals(null, app.caboose.mail.MailFound.card(emptyList()))
+    }
+
     @Test fun theLockClosesARow() = cases("lock").forEach { c ->
         val card = c.card(); val n = c.s("name")
         assertEquals(n, c.list("locked"), FactCards.seen(card, true).rows.map { it.text }); assertEquals(n, c.list("open"), FactCards.seen(card, false).rows.map { it.text })

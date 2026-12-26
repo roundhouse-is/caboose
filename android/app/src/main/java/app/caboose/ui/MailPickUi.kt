@@ -46,6 +46,7 @@ import app.caboose.mail.*
 import app.caboose.net.told
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -89,28 +90,36 @@ class MailPickVm(app: Application) : AndroidViewModel(app) {
     }
     fun find(words: String, address: String = "") { typing = words; picker.value?.find(words, address) }
 
-    /** Gets [rows] and gives them to [put]. A fault stands on the page, and nothing is ticked off. */
-    fun add(rows: List<PickRow>, put: suspend (List<Pair<PickRow, Full>>) -> Unit) {
+    /** One time that mails are added. [stopped] when the person went back while they went in. */
+    private class Run { var job: Job? = null; @Volatile var putting = false; @Volatile var stopped = false }
+    private var run: Run? = null
+
+    /** Gets [rows] and gives them to [put], which asks before each mail whether it still goes in. A fault stands on the page, and nothing is ticked off. */
+    fun add(rows: List<PickRow>, put: suspend (List<Pair<PickRow, Full>>, alive: () -> Boolean) -> Unit, done: () -> Unit) {
         val p = picker.value ?: return; if (busy.isNotEmpty() || rows.isEmpty()) return
         busy = "Getting ${MailPick.mails(rows.size)}"; fault = ""
-        viewModelScope.launch {
-            try { val got = rows.map { it to p.read(it) }; busy = "Adding ${MailPick.mails(rows.size)}"; put(got); end() } catch (e: CancellationException) { throw e } catch (e: Exception) { fault = "${MailPick.notAdded(rows.size)} ${e.told("Try again.")}" } finally { busy = "" }
+        val mine = Run(); run = mine
+        mine.job = viewModelScope.launch {
+            try { val got = rows.map { it to p.read(it) }; busy = "Adding ${MailPick.mails(rows.size)}"; mine.putting = true; put(got) { !mine.stopped }; if (run === mine) { end(); done() } }
+            catch (e: CancellationException) { throw e } catch (e: Exception) { if (run === mine) fault = "${MailPick.notAdded(rows.size)} ${e.told("Try again.")}" } finally { if (run === mine) { run = null; busy = "" } }
         }
     }
+    /** The person goes back. Nothing more goes in, and what is in already is said by who put it there. */
+    fun leave() { run?.let { if (it.putting) it.stopped = true else it.job?.cancel() }; run = null; busy = ""; end() }
     fun end() { picker.value?.close(); picker.value = null; ask = null; typing = ""; reading = null; fault = ""; skip.clear() }
     override fun onCleared() { picker.value?.close() }
 }
 
 /**
  * "Add mails": the newest mails of the mailboxes with a search, to tick one or several. [here] says of a mail that it is there already, and [known]
- * are senders to offer while typing. [onAdd] gets the whole mails.
+ * are senders to offer while typing. [onAdd] gets the whole mails, and asks before each whether the person still wants it.
  */
 @Composable
-internal fun MailPickPage(ask: PickAsk, here: (PickRow) -> String?, known: List<MailPick.Sender>, onSignIn: (String) -> Unit, onAdd: suspend (List<Pair<PickRow, Full>>, skip: Set<Pair<String, String>>) -> Unit,
+internal fun MailPickPage(ask: PickAsk, here: (PickRow) -> String?, known: List<MailPick.Sender>, onSignIn: (String) -> Unit, onAdd: suspend (List<Pair<PickRow, Full>>, skip: Set<Pair<String, String>>, alive: () -> Boolean) -> Unit,
                           vm: MailPickVm = viewModel(key = "mail-pick"), links: (() -> List<Linked>)? = null, now: Long = remember { System.currentTimeMillis() }, onBack: () -> Unit) {
     LaunchedEffect(ask) { vm.open(ask, links) }
-    fun close() { vm.end(); onBack() }
-    fun add(rows: List<PickRow>) = vm.add(rows) { onAdd(it, vm.skip.toSet()); onBack() }
+    fun close() { vm.leave(); onBack() }
+    fun add(rows: List<PickRow>) = vm.add(rows, { l, alive -> onAdd(l, vm.skip.toSet(), alive) }, onBack)
     LifecycleResumeEffect(ask) { vm.back(); onPauseOrDispose { } }
     // A finger or a screen reader does not reach the page below.
     Box(Modifier.fillMaxSize().background(C.bg).pointerInput(Unit) { }) {
@@ -119,7 +128,7 @@ internal fun MailPickPage(ask: PickAsk, here: (PickRow) -> String?, known: List<
         val row = vm.reading
         when {
             picker == null -> Column(Modifier.fillMaxSize().safeDrawingPadding()) { ScreenBar("Add mails", calm = true, leading = { IconBtn(Ic.Back, "Back", onClick = ::close) }); Box(Modifier.padding(16.dp)) { TaskLine("Getting your newest mails") } }
-            row != null -> ReadFirst(row, picker, ask.purpose, here(row), vm, now, onAdd = { add(listOf(row)) }) { vm.reading = null }
+            row != null -> ReadFirst(row, picker, ask.purpose, here(row), vm, now, onAdd = { if (picker.others(row)) picker.hold(row).also { if (it) vm.reading = null } else { add(listOf(row)); true } }) { vm.reading = null }
             else -> Picks(picker, vm, here, known, now, onSignIn, ::add, ::close)
         }
     }
@@ -168,6 +177,7 @@ private fun Picks(picker: MailPicker, vm: MailPickVm, here: (PickRow) -> String?
                         }
                     }
                     if (s.loadingMore) item("more") { Box(Modifier.padding(top = 12.dp)) { TaskLine("Getting older mails", told = false) } }
+                    else if (!s.open) MailPick.wider(s.time).firstOrNull()?.let { w -> item("further") { OutlineButton("Look further back", Modifier.fillMaxWidth().padding(top = 12.dp), spoken = "Look further back: ${w.line}") { picker.time(PickTime(w)) } } }
                 }
             }
         }
@@ -272,24 +282,19 @@ private fun AddBar(n: Int, purpose: PickFor, vm: MailPickVm, full: Boolean, onAd
 
 /** One mail to read before it goes in. */
 @Composable
-private fun ReadFirst(r: PickRow, picker: MailPicker, purpose: PickFor, here: String?, vm: MailPickVm, now: Long, onAdd: () -> Unit, onBack: () -> Unit) {
-    var mail by remember(r.key) { mutableStateOf(picker.readBefore(r)) }; var fault by remember(r.key) { mutableStateOf("") }; var turn by remember { mutableIntStateOf(0) }
+private fun ReadFirst(r: PickRow, picker: MailPicker, purpose: PickFor, here: String?, vm: MailPickVm, now: Long, /** False when no more go at once. */ onAdd: () -> Boolean, onBack: () -> Unit) {
+    var full by remember { mutableStateOf(false) }; var mail by remember(r.key) { mutableStateOf(picker.readBefore(r)) }; var fault by remember(r.key) { mutableStateOf("") }; var turn by remember { mutableIntStateOf(0) }
     LaunchedEffect(r.key, turn) { if (mail == null) try { fault = ""; mail = picker.read(r) } catch (e: CancellationException) { throw e } catch (e: Exception) { fault = e.told("The mail could not be loaded.") } }
     val big = bigText(); val zone = remember { ZoneId.systemDefault() }
     BackHandler(onBack = onBack)
     val foot: @Composable () -> Unit = { if (here != null) Text(here, style = T.bold, color = C.text) else Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (vm.fault.isNotEmpty()) Text(vm.fault, style = T.body, color = C.accentText, modifier = Told)
-        if (vm.busy.isNotEmpty()) TaskLine(vm.busy) else { Text(purpose.line, style = T.small, color = C.text2); PrimaryButton("Add this mail", Modifier.fillMaxWidth(), enabled = mail != null, onClick = onAdd) }
+        if (vm.busy.isNotEmpty()) TaskLine(vm.busy) else { Text(if (full) MailPick.full(purpose.most) else purpose.line, style = T.small, color = C.text2, modifier = if (full) Told else Modifier); PrimaryButton("Add this mail", Modifier.fillMaxWidth(), enabled = mail != null) { full = !onAdd() } }
     } }
     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
         ScreenBar("Mail", calm = true, leading = { IconBtn(Ic.Back, "Back to the list", onClick = onBack) })
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Text(r.subject, style = headText(), color = C.text)
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(r.who, style = T.bold, color = C.text); if (r.who != r.header.from) Text(r.header.from, style = T.small, color = C.text2)
-                val t = java.time.Instant.ofEpochMilli(r.header.dateMs).atZone(zone).toLocalTime().format(java.time.format.DateTimeFormatter.ofPattern("HH:mm")); val d = MailPick.at(r.header.dateMs, now, zone)
-                Text(days(if (d == t) "Today, $t" else "$d, $t"), style = T.small, color = C.text2)
-            }
+            MailTop(r, now)
             val files = MailPick.files(mail?.files ?: r.mail.files)
             if (files.isNotEmpty()) Panel { files.forEachIndexed { i, f -> if (i > 0) Rule(); if (purpose == PickFor.CHAT && here == null && MailFiles.refusal(f) == null) AlongRow(f, r.key to f.section !in vm.skip) { on -> if (on) vm.skip -= r.key to f.section else vm.skip += r.key to f.section } else Column(Modifier.fillMaxWidth().padding(14.dp).semantics(mergeDescendants = true) { }) { Text(f.name, style = T.bold, color = C.text); Text(MailPick.size(f.bytes.toLong()), style = T.small, color = C.text2) } } }
             val m = mail
@@ -310,6 +315,26 @@ private fun AlongRow(f: MailFile, on: Boolean, onChange: (Boolean) -> Unit) = Ro
 private fun Shape(m: Full) {
     val kept = remember(m) { m.parsed.let { p -> FolderMail(account = "", box = "", uid = m.header.uid, sender = m.header.from, subject = "", at = 0, text = MailText.clean(p.text), look = p.look) } }
     MailLookView(kept, emptyList(), "") { Text(kept.text, style = T.body, color = C.text) }
+}
+
+/** What a mail is about, who wrote it and when. */
+@Composable
+private fun MailTop(r: PickRow, now: Long) {
+    val zone = remember { ZoneId.systemDefault() }
+    Text(r.subject, style = headText(), color = C.text)
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(r.who, style = T.bold, color = C.text); if (r.who != r.header.from) Text(r.header.from, style = T.small, color = C.text2)
+        val t = java.time.Instant.ofEpochMilli(r.header.dateMs).atZone(zone).toLocalTime().format(java.time.format.DateTimeFormatter.ofPattern("HH:mm")); val d = MailPick.at(r.header.dateMs, now, zone)
+        Text(days(if (d == t) "Today, $t" else "$d, $t"), style = T.small, color = C.text2)
+    }
+}
+
+/** A whole mail with the names of its files. */
+@Composable
+internal fun MailToRead(r: PickRow) {
+    MailTop(r, remember { System.currentTimeMillis() })
+    if (r.files.isNotEmpty()) Panel { r.files.forEachIndexed { i, f -> if (i > 0) Rule(); Column(Modifier.fillMaxWidth().padding(14.dp)) { Text(f.name, style = T.bold, color = C.text); Text(MailPick.size(f.bytes.toLong()), style = T.small, color = C.text2) } } }
+    Rule(); Shape(r.mail)
 }
 
 /** Two days, both included. */

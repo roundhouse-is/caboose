@@ -75,7 +75,7 @@ class MailPicker(all: List<Linked>, val purpose: PickFor, private val zone: Zone
     private val seen = LinkedHashMap<String, Pair<PickRow, Long>>()
     private val whole = HashMap<String, Full>()
     private var turn = 0
-    private val jobs = ArrayList<Job>()
+    private val jobs = java.util.concurrent.CopyOnWriteArrayList<Job>()
 
     /** Looks with what is set. Called once for the newest mails, and by each change. */
     fun look() {
@@ -99,7 +99,7 @@ class MailPicker(all: List<Linked>, val purpose: PickFor, private val zone: Zone
     private fun go(t: Int, box: String, s: PickState, range: LongRange?) {
         val desk = desks.getValue(box)
         if (desk.link.trouble != null) { mark(t, box, PickBox.SIGN_IN); settled(t, s); return }
-        jobs += scope.launch { delay(slowAfter); if (_state.value.boxes[box] == PickBox.ASKING) mark(t, box, PickBox.SLOW) }
+        jobs += scope.launch { delay(slowAfter); synchronized(this@MailPicker) { if (_state.value.boxes[box] == PickBox.ASKING) mark(t, box, PickBox.SLOW) } }
         jobs += scope.launch {
             val end = try {
                 val f = found(desk, s, range)
@@ -143,7 +143,12 @@ class MailPicker(all: List<Linked>, val purpose: PickFor, private val zone: Zone
         jobs += scope.launch {
             for (span in MailPick.wider(s.time)) {
                 val range = MailPick.range(PickTime(span), now(), zone)
-                val n = try { _state.value.answered.sumOf { found(desks.getValue(it), s, range).mails.size } } catch (e: CancellationException) { throw e } catch (_: Exception) { return@launch }
+                var n = 0
+                for (box in _state.value.answered) {
+                    val desk = desks.getValue(box)
+                    // One that gives no answer now is shown like one that never did, and the others are looked through without it.
+                    try { n += found(desk, s, range).mails.size } catch (e: CancellationException) { throw e } catch (e: Exception) { if (desks[box] === desk) { mark(t, box, trouble(e)); settled(t, s) }; return@launch }
+                }
                 if (n > 0) { synchronized(this@MailPicker) { if (t == turn) _state.update { it.copy(more = PickMore(span, n)) } }; return@launch }
             }
             synchronized(this@MailPicker) { if (t == turn) _state.update { it.copy(more = PickMore(null, 0)) } }
@@ -179,6 +184,11 @@ class MailPicker(all: List<Linked>, val purpose: PickFor, private val zone: Zone
         if (had.size >= room) return false
         _state.update { it.copy(picked = had + r) }; return true
     }
+
+    /** True when more than [r] is ticked, so that it goes in together with the others. */
+    fun others(r: PickRow) = _state.value.picked.any { it.key != r.key }
+    /** Ticks [r] if it is not. False when no more go at once. */
+    fun hold(r: PickRow) = _state.value.picked.any { it.key == r.key } || tick(r)
 
     /** All of one mail, fetched once. */
     suspend fun read(r: PickRow): Full {

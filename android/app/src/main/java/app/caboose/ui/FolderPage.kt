@@ -1034,11 +1034,13 @@ private fun FolderMailPick(id: Long, f: Folder, page: String?, state: FolderStat
     // A sender in Your health, or of a mail under the lock, is not offered.
     val known = remember(inside, medical) { if (f.kind == Folder.HEALTH) emptyList() else inside.filter { !it.own && it.id !in medical }.sortedByDescending { it.at }.map { MailPick.Sender(it.senderName, it.sender) } }
     val ask = remember(id) { PickAsk(when { f.kind == Folder.BILLS -> PickFor.BILLS; page == ShopPage.SHOPPING -> PickFor.SHOPPING; else -> PickFor.FOLDER }, id) }
-    MailPickPage(ask, here = { r -> inside.firstOrNull { m -> if (r.header.messageId.isNotBlank()) m.messageId == r.header.messageId else m.account == r.box && m.uid == r.header.uid }?.let { if (it.id in none) "Read, no bill found" else "In this folder" } },
-        known = known, onSignIn = { box -> Links.wanted.value = Place.Mail(box) }, onAdd = { l, _ ->
-            val added = withContext(Dispatchers.IO) { MailAdd.into(app, id, l.map { (r, m) -> r.box to m }) }
-            if (f.kind == Folder.BILLS) { val ids = added.mails[id].orEmpty(); FolderDesk.word(app, id) { FolderCare(it).tell(id) { t -> t.copy(added = ids) } }; FolderDesk.look(app, id, now = true) } else FolderDesk.word(app, id) { }
-            scope.launch { if (!added.any) snack.showSnackbar(added.line) else if (snack.offerUndo(app, added.line)) FolderDesk.word(app, id) { MailAdd.undo(app, added, it) } }
+    val orders = produceState(emptyList<FolderMail>(), id, page) { if (page == ShopPage.SHOPPING) value = withContext(Dispatchers.IO) { MailAdd.inOrders(app, id) } }.value
+    fun List<FolderMail>.of(r: app.caboose.mail.PickRow) = firstOrNull { m -> if (r.header.messageId.isNotBlank()) m.messageId == r.header.messageId else m.account == r.box && m.uid == r.header.uid }
+    MailPickPage(ask, here = { r -> inside.of(r)?.let { if (it.id in none) "Read, no bill found" else "In this folder" } ?: orders.of(r)?.let { "In an order" } },
+        known = known, onSignIn = { box -> Links.wanted.value = Place.Mail(box) }, onAdd = { l, _, alive ->
+            val added = withContext(Dispatchers.IO) { MailAdd.into(app, id, l.map { (r, m) -> r.box to m }, alive = alive) }
+            if (added.any) MailAdd.follow(app, id, added)
+            if (!added.nothing) scope.launch { if (!added.any) snack.showSnackbar(added.line) else if (snack.offerUndo(app, added.line)) FolderDesk.word(app, id) { MailAdd.undo(app, added, it) } }
         }, onBack = onClose)
 }
 
