@@ -37,14 +37,14 @@ private fun days(a: LocalDate?, b: LocalDate?): String = if (a == null) "No days
  */
 @Composable
 internal fun TripFrameLine(frame: TripFrame, phase: TripPhase, open: Boolean, receipts: List<Pair<String, String>>, missed: List<String> = emptyList(), onUndo: (String) -> Unit, onChange: () -> Unit, onAnswer: (app.caboose.folders.TripAsk, Boolean) -> Unit) {
-    val held = frame.stops.filter { !it.cancelled }; val soon = listOf(phase.line, phase.where).filter { it.isNotEmpty() }.joinToString(". ")
+    val towns = frame.towns; val soon = listOf(phase.line, phase.where).filter { it.isNotEmpty() }.joinToString(". ")
     val heard = listOfNotNull("Trip to ${frame.places.ifEmpty { "a place not known yet" }}", frame.heard.ifEmpty { null }, soon.ifEmpty { null }?.replaceFirstChar(Char::lowercase)).joinToString(", ") + "." + frame.days.takeIf { it.isNotEmpty() }?.let { " $it." }.orEmpty()
     Panel {
         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Column(Modifier.clearAndSetSemantics { contentDescription = heard }, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Stencil("Your trip", color = C.text2)
                 // At the largest text each stop has a line of its own, so no name is broken.
-                if (held.size > 1 && bigText()) held.forEach { Text(it.place, style = T.bold.copy(fontSize = 20.sp, lineHeight = 26.sp), color = C.text) }
+                if (towns.size > 1 && bigText()) towns.forEach { Text(it, style = T.bold.copy(fontSize = 20.sp, lineHeight = 26.sp), color = C.text) }
                 else Text(frame.places.ifEmpty { "Where to is not known yet" }, style = T.bold.copy(fontSize = 20.sp, lineHeight = 26.sp), color = C.text)
                 frame.stops.filter { it.cancelled }.forEach { TripCancelledStop(it) }
                 if (frame.spoken.isNotEmpty()) {

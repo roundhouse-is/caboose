@@ -20,12 +20,12 @@ struct TripFrameLine: View {
     }
 
     var body: some View {
-        let held = frame.stops.filter { !$0.cancelled }, soon = frame.soon(today), big = type.isAccessibilitySize
+        let towns = frame.towns, soon = frame.soon(today), big = type.isAccessibilitySize
         VStack(alignment: .leading, spacing: 6) {
             VStack(alignment: .leading, spacing: 4) {
                 Stencil("Your trip", Ink.soft)
                 // At the largest text each stop has a line of its own, so no name is broken.
-                if held.count > 1 && big { ForEach(Array(held.enumerated()), id: \.offset) { _, t in Text(t.place).voice(.title) } }
+                if towns.count > 1 && big { ForEach(Array(towns.enumerated()), id: \.offset) { _, t in Text(t).voice(.title) } }
                 else { Text(frame.places.isEmpty ? "Where to is not known yet" : frame.places).voice(.title) }
                 if !frame.spoken.isEmpty {
                     if big, let a = frame.first, let b = frame.last, a != b, !frame.month { Text(TripFrame.short(a) + " to").voice(.body); Text(TripFrame.short(b)).voice(.body) }

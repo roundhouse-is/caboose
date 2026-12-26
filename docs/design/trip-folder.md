@@ -160,6 +160,8 @@ A trip is an ordered list of stops. A trip to one town has one stop. The owner a
 | A calendar event | An event of a whole day or more at a town inside the frame, only with the calendar turned on | "From your calendar" |
 | The person | **Add a stop** in **Change the trip**: a town and its nights | "You set this" |
 
+**One place in a row.** Two stops in a row with the same place are one in the title and in the line of today, also when the person set both: "Kornmark, Olsund". Kornmark, Olsund, Kornmark stays three. **Change the trip** still lists each with its days.
+
 **Order and days.** Stops are put in order by their first day, and the days of the stop come from its bookings: the first night to the morning it is left. A stop from the line without days takes its place in the order written until a booking gives it days. Two stops never share a night; when bookings say so, both stay and the day shows **Compare**: "Two stays on Sat 26 Dec: Hotel Brygga and Pension Lind."
 
 **Legs between stops.** A way (flight, train, bus, boat) that leaves near one stop and arrives near the next is the leg of that hop, shown on its day between the two stops. A rental car whose days cover the hop day counts as the way for that hop: the person drives. "Near" is 30 km in a straight line, computed in the app, or the same town name.

@@ -82,11 +82,13 @@ class TripFrame(
     private val today: LocalDate,
 ) {
     private val held get() = stops.filter { !it.cancelled }
-    val places: String get() = held.joinToString(", ") { it.place }
+    /** The places in their order. Two stops in a row in one place are one to the person, also where they set both. */
+    val towns: List<String> get() = held.fold(emptyList()) { l, s -> if (l.lastOrNull()?.let { plain(it) == plain(s.place) } == true) l else l + s.place }
+    val places: String get() = towns.joinToString(", ")
     /** The days as the page shows them: "Wed 23 to Wed 30 Dec", or "December 2026". */
     val spoken: String get() = first?.let { if (month) it.format(monthYear) else span(it, last ?: it, today) }.orEmpty()
     /** The line under the folder's name. Several stops show their names, and the days go under them. */
-    val line: String get() = if (held.size == 1) listOf(places, spoken).filter { it.isNotEmpty() }.joinToString(", ") else places.ifEmpty { spoken }
+    val line: String get() = if (towns.size == 1) listOf(places, spoken).filter { it.isNotEmpty() }.joinToString(", ") else places.ifEmpty { spoken }
     val empty get() = stops.isEmpty() && first == null
 
     /** Stops that bookings brought in since the person last had the page, each with its receipt: "Kornmark added, from Pension Lind's mail". */

@@ -44,7 +44,8 @@ class TripPlan(val sections: List<TripSection>, val gaps: List<TripGap>) {
             if (today > b) return TripPhase(TripPhase.AFTER, "", "")
             val n = ChronoUnit.DAYS.between(a, today) + 1; val all = ChronoUnit.DAYS.between(a, b) + 1
             val i = plan.sections.indexOfFirst { sec -> sec.days.any { it.day == today } }
-            val where = if (i > 0 && plan.sections[i].stop.from == today) "${plan.sections[i - 1].stop.place} to ${plan.sections[i].stop.place} today" else plan.sections.getOrNull(i)?.stop?.place.orEmpty()
+            val at = plan.sections.getOrNull(i)?.stop; val left = plan.sections.getOrNull(i - 1)?.stop?.place.orEmpty()
+            val where = if (at != null && left.isNotEmpty() && at.from == today && Leg.plain(left) != Leg.plain(at.place)) "$left to ${at.place} today" else at?.place.orEmpty()
             return TripPhase(TripPhase.DURING, "Day $n of $all, ${TripFrame.short(today)}", where)
         }
 
@@ -126,7 +127,6 @@ object TripClose {
 
 /** What the reminders of a trip folder know of the trip: its frame, and how many receipts wait. */
 class Journey(val frame: TripFrame, val receipts: Int) {
-    private val held get() = frame.stops.filter { !it.cancelled }
     /** The trip as a notice names it: "Selvhaven", or "Selvhaven to Tindvik" with several stops. */
-    val name: String get() = if (held.size > 1) "${held.first().place} to ${held.last().place}" else frame.places
+    val name: String get() = frame.towns.let { if (it.size > 1) "${it.first()} to ${it.last()}" else frame.places }
 }

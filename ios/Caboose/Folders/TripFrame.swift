@@ -106,11 +106,13 @@ nonisolated struct TripFrame: Sendable {
     let today: Day
 
     private var held: [TripTown] { stops.filter { !$0.cancelled } }
-    var places: String { held.map(\.place).joined(separator: ", ") }
+    /// The places in their order. Two stops in a row in one place are one to the person, also where they set both.
+    var towns: [String] { held.reduce(into: []) { l, s in if l.last.map(Self.plain) != Self.plain(s.place) { l.append(s.place) } } }
+    var places: String { towns.joined(separator: ", ") }
     /// The days as the page shows them: "Wed 23 to Wed 30 Dec", or "December 2026".
     var spoken: String { first.map { month ? "\(Self.monthNames[$0.month - 1]) \($0.year)" : Self.span($0, last ?? $0, today) } ?? "" }
     /// The line under the folder's name. Several stops show their names, and the days go under them.
-    var line: String { held.count == 1 ? [places, spoken].filter { !$0.isEmpty }.joined(separator: ", ") : places.isEmpty ? spoken : places }
+    var line: String { towns.count == 1 ? [places, spoken].filter { !$0.isEmpty }.joined(separator: ", ") : places.isEmpty ? spoken : places }
     var empty: Bool { stops.isEmpty && first == nil }
 
     /// Stops that bookings brought in since the person last had the page, each with its receipt: "Kornmark added, from Pension Lind's mail".

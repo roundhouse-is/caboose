@@ -52,7 +52,7 @@ nonisolated struct TripPlan: Sendable {
         let n = a.days(to: today) + 1, all = a.days(to: b) + 1
         let i = plan.sections.firstIndex { s in s.days.contains { $0.day == today } }
         let place: String
-        if let i, i > 0, plan.sections[i].stop.from == today { place = "\(plan.sections[i - 1].stop.place) to \(plan.sections[i].stop.place) today" }
+        if let i, i > 0, plan.sections[i].stop.from == today, Leg.plain(plan.sections[i - 1].stop.place) != Leg.plain(plan.sections[i].stop.place) { place = "\(plan.sections[i - 1].stop.place) to \(plan.sections[i].stop.place) today" }
         else { place = i.map { plan.sections[$0].stop.place } ?? "" }
         return TripPhase(name: TripPhase.during, line: "Day \(n) of \(all), \(TripFrame.short(today))", place: place)
     }
@@ -136,7 +136,6 @@ nonisolated enum TripClose {
 /// What the reminders of a trip folder know of the trip: its frame, and how many receipts wait.
 nonisolated struct Journey: Sendable {
     let frame: TripFrame, receipts: Int
-    private var held: [TripTown] { frame.stops.filter { !$0.cancelled } }
     /// The trip as a notice names it: "Selvhaven", or "Selvhaven to Tindvik" with several stops.
-    var name: String { held.count > 1 ? "\(held[0].place) to \(held[held.count - 1].place)" : frame.places }
+    var name: String { let l = frame.towns; return l.count > 1 ? "\(l[0]) to \(l[l.count - 1])" : frame.places }
 }

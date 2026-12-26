@@ -2,6 +2,156 @@
  "about": "Shared cases of trip folders, read by TripFrameTest on Android and TripFrameTests on the iPhone. Every place, person and date is invented. frames: TripFrame.of from what the person or the line stated, the bookings, the line and the calendar, on the day today. added: stops that bookings brought in since the person last had the page, as its receipt says it. kinds: a line, the kind it has, a tap on A trip or This is a trip, Not a trip, the place the model said, the places the geocoder finds, the travel score of the decision model (null without one) and the count of bookings that hold, to the kind and the place. setup: the card on top of a trip after the first look, from the same input as a frame and whether the first look is done, to none, when or known and its words. stops: TripKind.stopFault for a new stop, from the day it arrives and the day it leaves, to the refusal shown or '' when the stop may be added. steps: the steps of a new trip, from the place found in the line. search: TripSearch for a frame built as in frames: from and until of the mail window ('' for none), the words, the receipts window on the day receiptsOn (null for none); a case with booked asks outside for a booking of that place and days, and expects the question or '', and start, the line of Start a folder for it. gaps: TripPlan.of from the same input as frames and the keys the person hid, to sections (title and days with the ids of their rows, the hop's way, the gaps' words) and all gaps. phases: TripPlan.phase on each day today. day_words: the words on a day button of Change the trip, from its word, the words when no day is set and the day ('' for none). closes: whether a folder closes by itself, from the last day, today, the days of what is open ('' for one with no day) and whether receipts wait. papers: what FolderRead.parsed keeps from a model's answer about one paper the person added (added true) or one mail, received at at: one plan per booking, its start, its check, the terminal as Leg reads it and whether its day stands in the text, and the header line with the day of that paper in the request. terminals: a terminal as written and as Leg reads it. doubts: the words under a doubtful row, by its source and whether its day stands nowhere in it.",
  "frames": [
   {
+   "id": "one-place-twice-in-a-row",
+   "line": "Olsund",
+   "today": "2027-02-01",
+   "stated": {
+    "stops": [
+     {
+      "place": "Kornmark",
+      "from": "2027-02-04",
+      "to": "2027-02-06"
+     },
+     {
+      "place": "Kornmark",
+      "from": "2027-02-07",
+      "to": "2027-02-09"
+     },
+     {
+      "place": "Olsund",
+      "from": "2027-02-09",
+      "to": "2027-02-11"
+     }
+    ],
+    "from": "2027-02-04",
+    "to": "2027-02-11"
+   },
+   "bookings": [],
+   "expect": {
+    "stops": [
+     {
+      "place": "Kornmark",
+      "from": "2027-02-04",
+      "to": "2027-02-06",
+      "source": "You set this",
+      "bookings": [],
+      "cancelled": false
+     },
+     {
+      "place": "Kornmark",
+      "from": "2027-02-07",
+      "to": "2027-02-09",
+      "source": "You set this",
+      "bookings": [],
+      "cancelled": false
+     },
+     {
+      "place": "Olsund",
+      "from": "2027-02-09",
+      "to": "2027-02-11",
+      "source": "You set this",
+      "bookings": [],
+      "cancelled": false
+     }
+    ],
+    "first": "2027-02-04",
+    "last": "2027-02-11",
+    "month": false,
+    "days": "You set this",
+    "places": "Kornmark, Olsund",
+    "when": "Thu 4 to Thu 11 Feb",
+    "line": "Kornmark, Olsund",
+    "who": [],
+    "compare": [],
+    "asks": [],
+    "added": []
+   }
+  },
+  {
+   "id": "one-place-set-and-booked",
+   "line": "Kornmark",
+   "today": "2027-02-01",
+   "stated": {
+    "stops": [
+     {
+      "place": "Kornmark",
+      "from": "2027-02-04",
+      "to": "2027-02-08"
+     }
+    ],
+    "from": "2027-02-04",
+    "to": "2027-02-09"
+   },
+   "bookings": [
+    {
+     "id": 1,
+     "start": "2027-02-04T10:00",
+     "mail": "2027-01-20",
+     "leg": {
+      "type": "car",
+      "name": "Kestrel Cars",
+      "from": {
+       "name": "Kornmark"
+      },
+      "to": {
+       "name": "Kornmark"
+      },
+      "end": "2027-02-08"
+     }
+    },
+    {
+     "id": 2,
+     "start": "2027-02-09T23:00",
+     "mail": "2027-02-08",
+     "leg": {
+      "type": "car",
+      "name": "Kestrel Cars",
+      "from": {
+       "name": "Kornmark"
+      },
+      "to": {
+       "name": "Kornmark"
+      }
+     }
+    }
+   ],
+   "expect": {
+    "stops": [
+     {
+      "place": "Kornmark",
+      "from": "2027-02-04",
+      "to": "2027-02-08",
+      "source": "You set this",
+      "bookings": [
+       1
+      ],
+      "cancelled": false
+     },
+     {
+      "place": "Kornmark",
+      "from": "2027-02-09",
+      "to": "2027-02-09",
+      "source": "From the rental's mail of 8 Feb",
+      "bookings": [
+       2
+      ],
+      "cancelled": false
+     }
+    ],
+    "first": "2027-02-04",
+    "last": "2027-02-09",
+    "month": false,
+    "days": "You set this",
+    "places": "Kornmark",
+    "when": "Thu 4 to Tue 9 Feb",
+    "line": "Kornmark, Thu 4 to Tue 9 Feb",
+    "who": [],
+    "compare": [],
+    "asks": [],
+    "added": []
+   }
+  },
+  {
    "id": "one-rental",
    "line": "Selvhaven Trip December 2026",
    "today": "2026-12-19",
@@ -3245,6 +3395,53 @@
   }
  ],
  "phases": [
+  {
+   "id": "one-place-twice-in-a-row",
+   "line": "Olsund",
+   "today": "2027-02-01",
+   "stated": {
+    "stops": [
+     {
+      "place": "Kornmark",
+      "from": "2027-02-04",
+      "to": "2027-02-06"
+     },
+     {
+      "place": "Kornmark",
+      "from": "2027-02-07",
+      "to": "2027-02-09"
+     },
+     {
+      "place": "Olsund",
+      "from": "2027-02-09",
+      "to": "2027-02-11"
+     }
+    ],
+    "from": "2027-02-04",
+    "to": "2027-02-11"
+   },
+   "bookings": [],
+   "at": [
+    {
+     "today": "2027-02-05",
+     "phase": "during",
+     "line": "Day 2 of 8, Fri 5 Feb",
+     "where": "Kornmark"
+    },
+    {
+     "today": "2027-02-07",
+     "phase": "during",
+     "line": "Day 4 of 8, Sun 7 Feb",
+     "where": "Kornmark"
+    },
+    {
+     "today": "2027-02-09",
+     "phase": "during",
+     "line": "Day 6 of 8, Tue 9 Feb",
+     "where": "Kornmark to Olsund today"
+    }
+   ]
+  },
   {
    "id": "three-stops",
    "line": "Norland in winter",
