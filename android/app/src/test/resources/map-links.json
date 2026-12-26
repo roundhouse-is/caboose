@@ -1,0 +1,221 @@
+{
+ "links": [
+  {
+   "say": "a short link leads to the name, the address and the pin",
+   "url": "https://maps.app.goo.gl/AbCdEf1234",
+   "hops": {
+    "https://maps.app.goo.gl/AbCdEf1234": "https://www.google.com/maps/place/Caf%C3%A9+M%C3%BCller,+Stra%C3%9Fe+am+Markt+5,+31785+Kornmark/@52.1,9.35,17z/data=!3m1!4b1!4m6!3m5!1s0x0:0x1!8m2!3d52.1034!4d9.3561"
+   },
+   "name": "Café Müller",
+   "address": "Straße am Markt 5, 31785 Kornmark",
+   "at": [
+    52.1034,
+    9.3561
+   ]
+  },
+  {
+   "say": "a place shared from the app is one line in the query",
+   "url": "https://maps.app.goo.gl/AbCdEf1234",
+   "hops": {
+    "https://maps.app.goo.gl/AbCdEf1234": "https://www.google.com/maps?q=Caf%C3%A9+M%C3%BCller,+Stra%C3%9Fe+am+Markt+5,+31785+Kornmark&ftid=0x0:0x1&entry=gps"
+   },
+   "name": "Café Müller",
+   "address": "Straße am Markt 5, 31785 Kornmark"
+  },
+  {
+   "say": "the question about cookies is passed by its own address",
+   "url": "https://goo.gl/maps/AbC123",
+   "hops": {
+    "https://goo.gl/maps/AbC123": "https://consent.google.com/m?continue=https://www.google.com/maps?q%3DHafenstra%25C3%259Fe%2B3,%2B31785%2BKornmark&gl=DE"
+   },
+   "name": "",
+   "address": "Hafenstraße 3, 31785 Kornmark"
+  },
+  {
+   "say": "a short link that leads away from maps is a page",
+   "url": "https://maps.app.goo.gl/AbCdEf1234",
+   "hops": {
+    "https://maps.app.goo.gl/AbCdEf1234": "https://example.com/login"
+   },
+   "none": true
+  },
+  {
+   "say": "a short link that answers nothing is a page",
+   "url": "https://maps.app.goo.gl/AbCdEf1234",
+   "none": true
+  },
+  {
+   "say": "a short link that goes in circles ends",
+   "url": "https://maps.app.goo.gl/AbCdEf1234",
+   "hops": {
+    "https://maps.app.goo.gl/AbCdEf1234": "https://maps.app.goo.gl/AbCdEf1234"
+   },
+   "none": true
+  },
+  {
+   "say": "goo.gl for something else is a page",
+   "url": "https://goo.gl/abc",
+   "none": true
+  },
+  {
+   "say": "a pin alone",
+   "url": "https://www.google.com/maps/place/52%C2%B0/@52.51627,13.3777,15z/data=!3d52.51627!4d13.3777",
+   "name": "52°",
+   "address": "",
+   "at": [
+    52.51627,
+    13.3777
+   ]
+  },
+  {
+   "say": "the point in the middle of the map",
+   "url": "https://www.google.com/maps/@52.51627,13.3777,15z",
+   "name": "",
+   "address": "",
+   "at": [
+    52.51627,
+    13.3777
+   ]
+  },
+  {
+   "say": "a point as the query",
+   "url": "https://maps.google.com/?q=52.51627,13.3777",
+   "name": "",
+   "address": "",
+   "at": [
+    52.51627,
+    13.3777
+   ]
+  },
+  {
+   "say": "a search by name",
+   "url": "https://www.google.com/maps/search/?api=1&query=%E6%9D%B1%E4%BA%AC%E9%A7%85",
+   "name": "東京駅",
+   "address": ""
+  },
+  {
+   "say": "the end of a way",
+   "url": "https://www.google.com/maps/dir/?api=1&destination=Town+hall,+Kornmark",
+   "name": "Town hall",
+   "address": "Kornmark"
+  },
+  {
+   "say": "a map with a number only is a page",
+   "url": "https://www.google.com/maps?cid=123",
+   "none": true
+  },
+  {
+   "say": "another Google page is a page",
+   "url": "https://www.google.com/search?q=maps",
+   "none": true
+  },
+  {
+   "say": "a site that only sounds like one is a page",
+   "url": "https://www.google.com.example.com/maps/place/Bank",
+   "none": true
+  },
+  {
+   "say": "Apple Maps with all three",
+   "url": "https://maps.apple.com/place?address=Hafenstra%C3%9Fe%203,%2031785%20Kornmark&coordinate=52.1034,9.3561&name=Town%20hall",
+   "name": "Town hall",
+   "address": "Hafenstraße 3, 31785 Kornmark",
+   "at": [
+    52.1034,
+    9.3561
+   ]
+  },
+  {
+   "say": "an old Apple Maps link",
+   "url": "https://maps.apple.com/?q=Town+hall&ll=52.1034,9.3561",
+   "name": "Town hall",
+   "address": "",
+   "at": [
+    52.1034,
+    9.3561
+   ]
+  },
+  {
+   "say": "a short Apple Maps link",
+   "url": "https://maps.apple/p/Ab12",
+   "hops": {
+    "https://maps.apple/p/Ab12": "https://maps.apple.com/place?place-id=I1&coordinate=52.1034,9.3561&name=Town+hall"
+   },
+   "name": "Town hall",
+   "address": "",
+   "at": [
+    52.1034,
+    9.3561
+   ]
+  },
+  {
+   "say": "a pin of OpenStreetMap",
+   "url": "https://www.openstreetmap.org/?mlat=52.51627&mlon=13.3777#map=18/52.5/13.3",
+   "name": "",
+   "address": "",
+   "at": [
+    52.51627,
+    13.3777
+   ]
+  },
+  {
+   "say": "the map of OpenStreetMap",
+   "url": "https://www.openstreetmap.org/#map=18/52.51627/13.3777",
+   "name": "",
+   "address": "",
+   "at": [
+    52.51627,
+    13.3777
+   ]
+  },
+  {
+   "say": "a short OpenStreetMap link",
+   "url": "https://osm.org/go/0MbEUuTh?m=",
+   "hops": {
+    "https://osm.org/go/0MbEUuTh?m=": "https://www.openstreetmap.org/go/0MbEUuTh?m=",
+    "https://www.openstreetmap.org/go/0MbEUuTh?m=": "https://www.openstreetmap.org/?mlat=52.51627&mlon=13.3777#map=16/52.51627/13.3777"
+   },
+   "name": "",
+   "address": "",
+   "at": [
+    52.51627,
+    13.3777
+   ]
+  },
+  {
+   "say": "a thing of OpenStreetMap has a page to read",
+   "url": "https://www.openstreetmap.org/node/123#map=18/52.5/13.3",
+   "none": true
+  },
+  {
+   "say": "geo with a point",
+   "url": "geo:52.51627,13.3777;u=35",
+   "name": "",
+   "address": "",
+   "at": [
+    52.51627,
+    13.3777
+   ]
+  },
+  {
+   "say": "geo with a name for the point",
+   "url": "geo:0,0?q=52.51627,13.3777(Caf%C3%A9%20M%C3%BCller)",
+   "name": "Café Müller",
+   "address": "",
+   "at": [
+    52.51627,
+    13.3777
+   ]
+  },
+  {
+   "say": "geo with an address",
+   "url": "geo:0,0?q=Hafenstra%C3%9Fe%203%2C%20Kornmark",
+   "name": "",
+   "address": "Hafenstraße 3, Kornmark"
+  },
+  {
+   "say": "geo with nothing",
+   "url": "geo:0,0",
+   "none": true
+  }
+ ]
+}

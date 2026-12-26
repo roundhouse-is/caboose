@@ -50,6 +50,9 @@ object WebPages {
 
     internal const val RESULTS = "Error: this is the results page of a search site. Use web_search. If that does not answer, say so: a results page is no source."
 
+    /** Without the place on the page, which on a map is all there is. */
+    private fun address(url: String) = if (app.caboose.place.MapPlaces.isMap(url)) url else url.substringBefore('#')
+
     /** Characters of one result. */
     fun room(env: ToolEnv) = if (env.chars > 0) env.chars else DocTool.cap(Budget.forCtx(env.window))
     /** Reading on is many steps of one size. A first look at a page is not. */
@@ -58,7 +61,7 @@ object WebPages {
 
     suspend fun read(a: JsonObject, room: Int, env: ToolEnv? = null): String {
         fun s(k: String) = (a[k] as? JsonPrimitive)?.contentOrNull.orEmpty().trim()
-        val url = s("url").substringBefore('#'); val search = s("search"); val parts = s("parts")
+        val url = address(s("url")); val search = s("search"); val parts = s("parts")
         if (PageKinds.isResults(url)) return RESULTS
         if (isAbsent(url)) return "Error: $AGAIN"
         val priv = env != null && (env.temporary || env.prefs.value.privateBrowser)
@@ -118,7 +121,7 @@ object WebPages {
     }
 
     /** The page as it is now. It stays for the passages a model asks for next. Without [judge] its words are used as they are (the front page of a missing address). */
-    internal suspend fun page(url: String, judge: Boolean = true): Web.Page = url.substringBefore('#').let { u ->
+    internal suspend fun page(url: String, judge: Boolean = true): Web.Page = address(url).let { u ->
         try { PageReading.read(u, judge = judge).also { keep(u, it) } } catch (e: RhException) { throw e } catch (e: java.io.IOException) {
             // A request that was cancelled ends as an IOException too.
             currentCoroutineContext().ensureActive()

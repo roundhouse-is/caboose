@@ -84,6 +84,8 @@ object PageReading {
         suspend fun kagiRead(url: String): String? = KagiExtract.read(url, settings)
         suspend fun freeRead(kind: SearchKind, url: String): String? = PageReaders.read(kind, settings.searchLogin(kind), url)
         suspend fun phone(url: String): Web.Page = Web.page(url)
+        /** The address of a point on a map, from the phone. */
+        suspend fun near(spot: app.caboose.place.Spot): app.caboose.place.Place? = null
         suspend fun browser(url: String): BrowserOutcome = BrowserOutcome.Nothing
         fun isPublic(url: String): Boolean = PageReading.isPublic(url)
         /** Whether [text], read from [url] under [title], is the article. A doubt is a yes: only a clear no sends the address on. */
@@ -96,6 +98,7 @@ object PageReading {
     private class AndroidHost(private val ctx: Context) : Host {
         override val settings: Settings get() = app.caboose.data.Prefs.get(ctx).value
         override fun saveRests(rests: Map<String, SearchRest>, last: Map<String, Long>) { app.caboose.data.Prefs.get(ctx).update { it.copy(searchRests = rests, searchLast = last) } }
+        override suspend fun near(spot: app.caboose.place.Spot) = app.caboose.place.Position.place(ctx, spot)
         override suspend fun look(model: String, system: String, user: String, jpeg: ByteArray): String {
             val msgs = JsonArray(listOf(
                 buildJsonObject { put("role", "system"); put("content", system) },
@@ -269,6 +272,7 @@ object PageReading {
 
     /** The page at [url], read by the phone first, then its browser, then the public readers. A page that gave words stops the chain when its words are not the article. At most two judge calls are made. */
     suspend fun read(url: String, h: Host? = null, judge: Boolean = true): Web.Page {
+        app.caboose.place.MapPlaces.page(url) { (h ?: host)?.near(it) }?.let { return it }
         val host = h ?: host ?: return Web.page(url)
         var refusal: PageAnswered? = null
         var emptyPage: Web.Page? = null

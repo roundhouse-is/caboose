@@ -62,7 +62,6 @@ extension MailShown {
     init(_ b: Mailbox, _ m: Mailboxes) { self.init(b, hasPassword: m.hasCredential(b), checking: m.checking.contains(b.id)) }
 }
 
-private extension String { var trimmed: String { trimmingCharacters(in: .whitespacesAndNewlines) } }
 /// An address that goes on in the next line before its @ when it is too long for one, and not in the middle of a word.
 private func mailAddress(_ a: String) -> some View { Text(a.replacing("@", with: "\u{200B}@")).accessibilityLabel(a) }
 

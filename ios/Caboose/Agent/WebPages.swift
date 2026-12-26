@@ -25,7 +25,8 @@ enum WebPages {
     }
 
     static func read(_ address: String, search: String, parts: String, room: Int, host: PageReadingHost? = nil, onRead: (String) -> Void = { _ in }, onPage: (Web.Page) -> Void = { _ in }) async throws -> String {
-        let url = String(address.prefix { $0 != "#" })
+        // What stands after the mark is a place on the page, which on a map is all there is.
+        let url = MapPlaces.isMap(address) ? address : String(address.prefix { $0 != "#" })
         // Without a place to look for, the page is wanted as it is now.
         if !(search + parts).isEmpty, let had = seen.last(where: { $0.url == url && $0.at > .now - 1_800 }) {
             if !had.page.readBy.isEmpty { onRead(PageReading.sourceLine(had.page.readBy)) }

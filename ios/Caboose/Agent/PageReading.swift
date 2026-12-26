@@ -45,6 +45,8 @@ nonisolated enum BrowserOutcome: Sendable {
     func kagiRead(_ url: String) async -> String?
     func freeRead(_ kind: SearchKind, _ url: String) async throws -> String?
     func phone(_ url: String) async throws -> Web.Page
+    /// The address of a point on a map, from the iPhone.
+    func near(_ spot: Spot) async -> Place?
     func browser(_ url: String) async throws -> BrowserOutcome
     func isPublic(_ url: String) -> Bool
     /// Whether the text, read from the address under the title, is the article. A doubt is a yes.
@@ -54,6 +56,7 @@ nonisolated enum BrowserOutcome: Sendable {
 extension PageReadingHost {
     func saveRests(_ rests: [String: SearchRest], _ last: [String: Date]) {}
     func caps() -> Caps { Caps() }
+    func near(_ spot: Spot) async -> Place? { await Position().place(spot) }
     func looker() -> String { "" }
     func refusedPhoto(_ model: String) {}
     func prepareImage(_ data: Data) async -> Data? {
@@ -246,6 +249,7 @@ extension PageReadingHost {
     nonisolated static func article(_ said: Scored) -> Bool { (said.chance("article") ?? 1) >= articleAt }
 
     static func read(_ url: String, _ h: PageReadingHost? = nil, judge: Bool = true) async throws -> Web.Page {
+        if let p = await MapPlaces.page(url, near: { await (h ?? host)?.near($0) }) { return p }
         guard let host = h ?? host else { return try await Web.page(url) }
         var refusal: PageAnswered?
         var emptyPage: Web.Page?

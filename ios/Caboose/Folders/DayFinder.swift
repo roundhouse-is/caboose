@@ -347,4 +347,4 @@ nonisolated enum DayFinder {
     private static func s(_ o: JSON?, _ k: String, _ most: Int = 200) -> String { String((o?[k].flatMap(scalar) ?? "").trimmed.prefix(most)) }
     private static func b(_ o: JSON, _ k: String) -> Bool { o[k]?.flag ?? ["yes", "true"].contains(o[k]?.text ?? "") }
 }
-private nonisolated extension StringProtocol { var trimmed: String { trimmingCharacters(in: .whitespacesAndNewlines) } }
+nonisolated extension StringProtocol { var trimmed: String { trimmingCharacters(in: .whitespacesAndNewlines) } }
