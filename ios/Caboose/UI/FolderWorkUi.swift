@@ -20,9 +20,9 @@ import SwiftUI
     init(_ folder: UUID) { self.folder = folder }
 
     /// A fresh question. Nothing is sent.
-    func ask(_ app: AppModel, _ router: Router) {
+    func ask(_ app: AppModel, _ router: Router, person: Int = 0) {
         let c = ChatModel(app)
-        c.about = folder; c.exchange = folder; c.startsTyping = true
+        c.about = folder; c.exchange = folder; c.person = person; c.startsTyping = true
         folded = nil
         show(c, router, new: nil)
     }
@@ -355,12 +355,14 @@ struct FolderWorkHost: ViewModifier {
     let asking: FolderAsking, name: String
     /// The box is there: a server can answer, or the list has not loaded yet.
     let box: Bool
+    /// Of Your people: whose page it is.
+    var person = 0
     @Environment(AppModel.self) private var app
     @Environment(Router.self) private var router
     func body(content: Content) -> some View {
         VStack(spacing: 0) {
             content
-            if box { MessageBox { asking.ask(app, router) } }
+            if box { MessageBox { asking.ask(app, router, person: person) } }
         }
         .sheet(isPresented: Binding(get: { asking.open && !asking.all }, set: { if !$0 { asking.close(app, router) } })) { ExchangeSheet(asking: asking, name: name) }
         .onAppear {

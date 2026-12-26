@@ -195,6 +195,7 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
     var addingAt by remember { mutableStateOf<Pair<AddChoice, LocalDate?>?>(null) }
     LaunchedEffect(id) { if (FolderDesk.addPaper.value == id) { FolderDesk.addPaper.value = null; addingAt = AddChoice.Photo to null } }
     // The question open in the sheet: "" for a new one, a chat id to go on with one, null when the sheet is shut. See docs/design/folder-work.md.
+    val peopleNav = rememberPeopleNav(id)
     var asking by rememberSaveable(id) { mutableStateOf<String?>(null) }
     var askSeen by rememberSaveable(id) { mutableLongStateOf(Long.MAX_VALUE) }
     var askMic by remember(id) { mutableStateOf(false) }
@@ -207,7 +208,7 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
         if (exchange == null) return
         askSeen = if (chat == null) Long.MAX_VALUE else maxOf(settings.chatSeen[chat] ?: 0L, settings.seenFloor)
         askMic = mic; askAgain = retry; workAll = false
-        exchange.openExchange(folder, chat); asking = chat.orEmpty()
+        exchange.openExchange(folder, chat, peopleNav.person); asking = chat.orEmpty()
         // The box was tapped to write: the sheet opens with the keyboard.
         if (chat == null && !mic) ComposerFocus.wanted.value = true
     }
@@ -223,7 +224,7 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
         if (at.startsWith("ask:")) ask(at.removePrefix("ask:").ifEmpty { null }) else if (at == "all") workAll = true
     }
     // After Android ended the app the sheet comes back with its question.
-    LaunchedEffect(asking, read) { val f0 = read; if (asking != null && exchange != null && f0 != null && f0.createdAt >= 0 && exchange.exchangeFolder != id) exchange.openExchange(f0, asking!!.ifEmpty { null }) }
+    LaunchedEffect(asking, read) { val f0 = read; if (asking != null && exchange != null && f0 != null && f0.createdAt >= 0 && exchange.exchangeFolder != id) exchange.openExchange(f0, asking!!.ifEmpty { null }, peopleNav.person) }
     LaunchedEffect(id, isHealth, lockShut) {
         if (isHealth && !lockShut) FolderDesk.resumeUnreadHealthPapers(ctx, id)
     }
@@ -237,6 +238,7 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
     }
     // Where the person is in Your bills stays while a mail or a paper of it is open over the page.
     val billsPath = rememberSaveable(id) { mutableStateOf("") }; val billsNav = remember(id) { BillsNav(billsPath) }
+    BackHandler(peopleNav.path.isNotEmpty()) { peopleNav.back() }
     BackHandler(open != null) { open = null }
     val state = worked?.state ?: remember(mails, entries) { FolderState(mails, entries) }
     /** The rows under the lock in a folder that is not: private papers, and in Your bills those of a medical bill. Each with the name that it shows. */
@@ -281,6 +283,14 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
     fun view(file: FolderFile) = AppLockUi.unlocked(ctx, medical(file), PrivateWords.UNLOCK) { viewed.value = file.id }
     val healthLocked = isHealth && lockShut && read?.state != Folder.REMOVED
     // The box at the foot, where Ask about this was. Hidden with no server to answer, and on a folder of Your shopping.
+    val isPeople = f?.isPeople == true; val dayNow = app.caboose.agent.TripBuild.today()
+    val book = remember(isPeople, entriesRead, dayNow) { if (isPeople && entriesRead != null) People.Book(entriesRead, dayNow) else null }
+    val people = if (f != null && book != null) PeopleView(f, book, peopleNav, ctx, scope, snack) else null
+    // A row of Your turn opens the page of the person that it is about.
+    var toPerson by rememberSaveable(id, at) { mutableStateOf(at.startsWith("person:")) }
+    LaunchedEffect(toPerson, book) { if (toPerson && book != null) { toPerson = false; book.of(at.removePrefix("person:").toLongOrNull() ?: 0L)?.let { peopleNav.home(); peopleNav.go("person:${it.id}") } } }
+    // Each page of it starts at its top.
+    LaunchedEffect(peopleNav.path) { if (isPeople) scroll.scrollTo(0) }
     val asks = exchange != null && appVm != null && read?.state.let { it != null && it != Folder.REMOVED } && !healthLocked && shopRole == null && settings.servers.isNotEmpty()
     // Everything over this page goes through the one gate of the lock. A private paper closes for good, those of a health folder wait for the unlock.
     val covered = isHealth || open?.first?.let { it == medical || it in medicalMails } == true
@@ -435,7 +445,7 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
         onOpenPaper = { paperId -> see(paperId) },
     )
     val adds = FolderAddRows(
-        remember(f?.kind, f?.state, shopRole, healthLocked, hasMail) { if (f == null) emptyList() else FolderAdd.rows(f.kind, shopRole, f.state, healthLocked, hasMail) },
+        remember(f?.kind, f?.state, shopRole, healthLocked, hasMail, people?.person == null) { if (f == null) emptyList() else FolderAdd.rows(f.kind, if (people?.person != null) People.PERSON else shopRole, f.state, healthLocked, hasMail) },
         listOfNotNull(
             FolderAdd.MAIL to { pickMails = true },
             FolderAdd.STATEMENT to launchStatement,
@@ -446,8 +456,8 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
             FolderAdd.RECEIPT to { app.caboose.shop.ShopDesk.addReceipt.value = id },
             FolderAdd.WATCH to { app.caboose.shop.ShopDesk.addWatch.value = true },
             FolderAdd.IDEA to { app.caboose.shop.GiftDesk.addIdea.value = id },
-        ).toMap(),
-        remember(ctx) { if (app.caboose.folders.HealthBring.hasDriveProvider(ctx)) emptyMap() else mapOf(FolderAdd.FILES to "${FolderAdd.FILES.note}. ${HealthWords.INSTALL_DRIVE}") },
+        ).toMap() + people?.ways().orEmpty(),
+        remember(ctx, isPeople) { if (isPeople) mapOf(FolderAdd.PERSON to "A name is enough", FolderAdd.NOTE to "For next time, a promise, or what they like") else if (app.caboose.folders.HealthBring.hasDriveProvider(ctx)) emptyMap() else mapOf(FolderAdd.FILES to "${FolderAdd.FILES.note}. ${HealthWords.INSTALL_DRIVE}") },
     )
     // Under Show all or the sheet of a question the page is out of reach of a screen reader, as it is of a finger.
     val underneath = pickMails || workAll || asking != null && asks
@@ -455,9 +465,10 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
         val gone = f == null || f.state == Folder.REMOVED; val closed = f?.state == Folder.CLOSED
         fun reopen() { scope.launch { FolderDesk.reopen(ctx, id) } }
         val shopActs = FolderShopActs(ctx, id, scope, snack)
-        ScreenBar(folderTitle(shopPage, f, entries, mails), calm = true, fit = true, leading = { IconBtn(Ic.Back, "Back", onClick = onBack) }) {
-            if (adds.groups.isNotEmpty() && !picking) BarAdd { addingAt = AddChoice.Menu to null }
+        ScreenBar(if (people != null && !gone) people.title else folderTitle(shopPage, f, entries, mails), calm = true, fit = true, leading = { IconBtn(Ic.Back, if (peopleNav.path.isEmpty() || '/' in peopleNav.path) "Back" else "Back to ${f?.shown}") { if (peopleNav.path.isEmpty()) onBack() else peopleNav.back() } }) {
+            if (adds.groups.isNotEmpty() && !picking && (people == null || people.adds)) BarAdd { if (people != null && people.book.people.isEmpty() && people.person == null) peopleNav.sheet = "new:0" else addingAt = AddChoice.Menu to null }
             if (!gone && spend) shopPage?.let { SpendMenu(f, it, mails, shopActs) }
+            else if (!gone && people != null && peopleNav.path.isNotEmpty()) people.menu()?.takeIf { peopleNav.at.startsWith("person:") }?.let { l -> SheetMoreMenu(l, C.text, "More for ${people.title}", people.title) }
             else if (!gone) SheetMoreMenu(listOfNotNull(
                 if (shopRole == app.caboose.shop.ShopPage.ORDER && shopTrackId > 0L) MsgAction("Open its folder", note = "The folder of its own in Library") { Links.wanted.value = Place.Folder(shopTrackId) }
                 else if (shopRole == app.caboose.shop.ShopPage.ORDER && hasMailbox) MsgAction("Keep track of this", note = "A folder of its own in Library") {
@@ -487,10 +498,10 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
                     else if (hasMail) { where = true }
                     else { Links.wanted.value = Place.Mail() }
                 } else null,
-                if (hasMail && f.state != Folder.CLOSED) MsgAction("Where to look", note = "Turn mailboxes on or off for this folder") { where = true } else null,
-                if (shopRole == null && !isHealth && tidyAvailable(ctx)) MsgAction("Tidy up this folder", note = "Caboose reads it again and shows what to change") { tidy.begin() } else null,
-                if (shopRole == null && !isHealth) MsgAction("Move some to another folder", note = "Pick some to move or split") { beginPick() } else null,
-                if (shopRole == null && !isHealth) MsgAction("Put together with another folder", note = "Combine both into one folder") { joinPick = true } else null,
+                if (hasMail && f.state != Folder.CLOSED && !isPeople) MsgAction("Where to look", note = "Turn mailboxes on or off for this folder") { where = true } else null,
+                if (shopRole == null && !f.apart && tidyAvailable(ctx)) MsgAction("Tidy up this folder", note = "Caboose reads it again and shows what to change") { tidy.begin() } else null,
+                if (shopRole == null && !f.apart) MsgAction("Move some to another folder", note = "Pick some to move or split") { beginPick() } else null,
+                if (shopRole == null && !f.apart) MsgAction("Put together with another folder", note = "Combine both into one folder") { joinPick = true } else null,
                 MsgAction("Rename", note = "Give it a name of your own", spoken = "Rename folder ${f.shown}") { renaming = true }.takeUnless { isHealth && lockGate },
                 if (f.kind == Folder.TRIP) MsgAction("Not a trip", note = "It shows as an ordinary folder, and stays one") { scope.launch {
                     val old = FolderDesk.work(ctx).setTrip(id, false) ?: return@launch
@@ -501,10 +512,10 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
                     if (snack.offerUndo(ctx, "A trip now.")) { dao.setKind(id, old.first); dao.setTrip(id, old.second) }
                 } }
                 else null,
-                MsgAction("Share as PDF", note = "One document. You see it first") { AppLockUi.unlocked(ctx, medicalMails.isNotEmpty(), PrivateWords.UNLOCK) { sharing = true } }.takeUnless { isHealth && lockGate },
-                if (closed) MsgAction(if (shopRole == app.caboose.shop.ShopPage.SHOPPING) "Open Your shopping" else "Open again", note = "New mail comes in again") { reopen() }
-                else MsgAction(if (shopRole == app.caboose.shop.ShopPage.SHOPPING) "Close Your shopping" else "Close folder", note = if (shopRole == app.caboose.shop.ShopPage.SHOPPING) "It stops reading mails for orders and checking watches" else "It stays here to read. No new mail comes in") { scope.launch { FolderDesk.close(ctx, id) } },
-                MsgAction(if (shopRole == app.caboose.shop.ShopPage.SHOPPING) "Delete" else "Delete folder", note = "Your mailbox and chats stay as they are", danger = true) { if (copies.any { !it.gone && it.source != Filed.DIR }) deleting = true else delete(false) }), C.text, "More for this folder", "Folder options")
+                MsgAction("Share as PDF", note = "One document. You see it first") { AppLockUi.unlocked(ctx, medicalMails.isNotEmpty(), PrivateWords.UNLOCK) { sharing = true } }.takeUnless { isHealth && lockGate || isPeople },
+                if (closed) MsgAction(if (shopRole == app.caboose.shop.ShopPage.SHOPPING) "Open Your shopping" else "Open again", note = if (isPeople) "" else "New mail comes in again") { reopen() }
+                else MsgAction(if (shopRole == app.caboose.shop.ShopPage.SHOPPING) "Close Your shopping" else "Close folder", note = if (shopRole == app.caboose.shop.ShopPage.SHOPPING) "It stops reading mails for orders and checking watches" else if (isPeople) PEOPLE_CLOSE else "It stays here to read. No new mail comes in") { scope.launch { FolderDesk.close(ctx, id) } },
+                MsgAction(if (shopRole == app.caboose.shop.ShopPage.SHOPPING) "Delete" else "Delete folder", note = if (isPeople) PEOPLE_DELETE else "Your mailbox and chats stay as they are", danger = true) { if (copies.any { !it.gone && it.source != Filed.DIR }) deleting = true else delete(false) }), C.text, "More for this folder", "Folder options")
         }
         // The page scrolls under the gesture bar, and its end stops above it.
         val boxed = asks && appVm != null && !picking
@@ -524,18 +535,18 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
                 return@Column
             }
             if (gone) {
-                Text("This folder is deleted, with all copies in it. The mails in your mailbox and your chats stay.", style = T.body, color = C.text, modifier = Told)
+                Text(if (isPeople) "This folder is deleted, with everybody in it. Your chats stay." else "This folder is deleted, with all copies in it. The mails in your mailbox and your chats stay.", style = T.body, color = C.text, modifier = Told)
                 Text("You can undo it until you leave this page.", style = T.small, color = C.text2)
                 PrimaryButton("Undo") { scope.launch { dao.setGone(copies.map { it.id }, false); dao.setState(id, vm.was) } }
                 return@Column
             }
             // Your bills says on its own page how far the look is and when the mail was checked. A mailbox that fails stays on top.
             val calm = bills != null && FolderReadStatus.flow.collectAsStateWithLifecycle().value[id]?.state.let { it == null || it == ReadState.ALL_WELL || it == ReadState.READING || it == ReadState.NONE_ON && bills.cases.isEmpty() }
-            if (!calm) FolderReadLine(id, onWhere = { where = true })
+            if (!calm && !isPeople) FolderReadLine(id, onWhere = { where = true })
             RelookNote(id, mails, closed)
             val now = busy[id]?.takeIf { !closed }
             if (closed) Panel { Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("This folder is closed. No new mail comes in.", style = T.body, color = C.text, modifier = Told)
+                Text(if (isPeople) "This folder is closed. Nothing can be added." else "This folder is closed. No new mail comes in.", style = T.body, color = C.text, modifier = Told)
                 OutlineButton("Open again") { reopen() }
             } }
             if (now?.running == true && !(bills != null && (now.looking || bills.first))) TaskLine(if (now.looking) "Looking for new mails" else if (now.papers.isNotEmpty()) now.papers else if (now.of == 0) "Writing down where it stands" else "Read ${now.done} of ${FolderWords.mails(now.of)}", told = now.of == 0)
@@ -550,6 +561,8 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
             val groups = worked?.papers ?: remember(state, files, known) { if (known) FolderPapers.groups(state.papers, files) else emptyList() }
             FolderShopTop(shopPage, id, f, state.mails, entries, files, closed, shopActs, snack, onOpenMail = { see(it) }, onOpenFile = { view(it) })
             val workPart: @Composable () -> Unit = { WorkPart(work, onOpen = { ask(it.id) }, onRetry = { ask(it.id, retry = true) }) { workAll = true } }
+            // Until its entries are read nobody knows whether anybody is in it.
+            if (isPeople && people == null) return@Column
             if (shopRole == null && !isHealth && RecipePage(f, bills, billsNav, state, files, today, closed, snack, scope, onAdd = { addingAt = AddChoice.Menu to null }, onWhere = { where = true },
                     covered = medicalMails.keys, onOpenPaper = { p -> see(p) }, onPay = onPay,
                     papers = { PapersPart(id, groups, 0, PaperActs(!closed, { view(it) }, { see(it.id) }, ::notThis, null, ::reread, rereading, medical = medicalMails.keys, locked = lockedMails, privacy = ::mark),
@@ -559,7 +572,7 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
                     work = workPart,
                     health = healthLink, onOpenFolder = onOpenFolder, onAgain = ::againMail, onNotThis = ::notThis, locked = lockedMails,
                     startCase = FolderSpot.billOf(at) ?: at.removePrefix("bill:").removePrefix("cancel:").toLongOrNull()?.takeIf { at.startsWith("bill:") || at.startsWith("cancel:") },
-                    startCancel = at.startsWith("cancel:"))) return@Column
+                    startCancel = at.startsWith("cancel:"), people = people)) return@Column
             val readsMail = FolderBill.readsMail(f, mails)
             val summary = if (entries.isNotEmpty()) FolderBill.page(f, state, today) ?: state.summary(f.said, hasMail = mailRead?.first != false) else null
             val empty = shopRole == null && !isHealth && f.kind.isBlank() && trip == null && !closed && now?.running != true && mailsRead != null && entriesRead != null && mails.isEmpty() && entries.isEmpty()
@@ -1009,7 +1022,7 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
     }
     val addChoice = addingAt
     if (addChoice != null && f != null) {
-        FolderAddHost(id, f, addChoice.first, addChoice.second, null, adds, { addingAt = null }, snack, state)
+        FolderAddHost(id, f, addChoice.first, addChoice.second, null, adds, { addingAt = null }, snack, state, people?.person?.name)
     }
     }
 }
@@ -1049,12 +1062,12 @@ private fun FolderMailPick(id: Long, f: Folder, page: String?, state: FolderStat
 private fun BarAdd(onClick: () -> Unit) = CappedFont { OutlineButton("Add", onClick = onClick) }
 
 @Composable
-internal fun FolderAddHost(folderId: Long, folder: Folder, choice: AddChoice, day: LocalDate?, missing: TripTickets.Missing?, rows: FolderAddRows?, onClose: () -> Unit, snack: SnackbarHostState, state: FolderState? = null) {
+internal fun FolderAddHost(folderId: Long, folder: Folder, choice: AddChoice, day: LocalDate?, missing: TripTickets.Missing?, rows: FolderAddRows?, onClose: () -> Unit, snack: SnackbarHostState, state: FolderState? = null, /** What it is added to, when that is not the folder. */ to: String? = null) {
     // The scope of the page: this host goes with its sheet, and the line with Undo comes after it.
     val ctx = LocalContext.current; val scope = LocalLifecycleOwner.current.lifecycleScope
     FolderAddSheet(
         folderId = folderId,
-        folderName = folder.shown,
+        folderName = to ?: folder.shown,
         initialChoice = choice,
         dayPrefill = day,
         expenseDay = remember(folder, state) { state?.let { FolderExpenses.formDay(folder, it, LocalDate.now()) } },

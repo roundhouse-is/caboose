@@ -82,6 +82,15 @@ class BackupAcrossTest {
         val old = listOf(OldMemory(1, "Eats no meat", "you", true, 1), OldMemory(2, "Lives in Bern", "learned", false, 2))
         assertEquals(listOf(Memory(1, "Eats no meat", "you", true, 1), Memory(2, "Lives in Bern", "learned", false, 2)), json.decodeFromString<List<Memory>>(json.encodeToString(old)))
     }
+    /** Version 48 had About me, and neither what was counted nor whom an entry is about. */
+    @Test fun aBackupOfVersion48ComesBackAsItWas() {
+        val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+        fun <T> old(s: kotlinx.serialization.KSerializer<T>, v: T, vararg new: String) = json.encodeToJsonElement(s, v).jsonObject.let { o -> assertTrue(o.keys.containsAll(new.toList())); kotlinx.serialization.json.JsonObject(o - new.toSet()) }
+        val m = Memory(2, "Lives in Bern", "learned", true, 2, topic = "home", chat = "c", said = true)
+        assertEquals(m, json.decodeFromJsonElement(Memory.serializer(), old(Memory.serializer(), m, "key", "counted", "fresh")))
+        val e = app.caboose.folders.FolderEntry(id = 4, folderId = 1, kind = "event", words = "The boiler was repaired", quote = "q")
+        assertEquals(e, json.decodeFromJsonElement(app.caboose.folders.FolderEntry.serializer(), old(app.caboose.folders.FolderEntry.serializer(), e, "about")))
+    }
     @Test fun anOlderVersionReadsAllOfANewBackupAndPutsAlwaysFirst() {
         val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
         val now = listOf(Memory(1, "Eats no meat", "you", true, 1, topic = "food"), Memory(2, "Lives in Bern", "learned", false, 2, chat = "c", said = true), Memory(3, "Likes hostels", "learned", false, 3, never = true, neverAt = 9))

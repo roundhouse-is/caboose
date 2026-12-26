@@ -21,7 +21,7 @@ tags: [design, memory, privacy, android, ios]
 | The first visit | One sentence, **Tell Caboose something**, and that chats add to it |
 | The menu | What Caboose may keep, **Save as a file**, **Delete everything** |
 
-A tap opens one thing: its words, the proof, the three words with one sentence that says what the chosen one does, **Change** and **Delete**. The proof opens the chat when it is still there. The same sheet opens from the search on Chats and, on Android, from the side panel of a chat.
+A tap opens one thing: its words, the proof, the three words with one sentence that says what the chosen one does, **Change** and **Take it out**. The proof opens the chat when it is still there. The same sheet opens from the search on Chats and, on Android, from the side panel of a chat.
 
 Something new shows only on the page itself: no notice, and no mark on the way to it. The page shows what is stored and guesses nothing.
 
@@ -69,7 +69,7 @@ It says "You pay Tonwelle 3.00 EUR more a month" and not that Tonwelle costs mor
 | **Always** | It stays, also when it holds no more or nothing is counted any more. Then it says "Counted until 4 Dec 2026", on the page and to the model |
 | **Never** or **Not for me** | It is remembered by its kind and its subject, so it does not come back with other numbers, for the other way or in another currency. Of a price it is that one rise: the next one is news again. After two of a kind with none kept, that kind brings nothing new, except prices |
 | **Change** | The words of the person count, and it is not counted again |
-| **Delete** | The words are gone. The same tickets do not bring it back, new ones can |
+| **Take it out** | The words are gone. The same tickets do not bring it back, new ones can |
 | Said it before | It is not brought up, also when it was turned down in their own words |
 
 ## The three words
@@ -136,6 +136,7 @@ The rules are pure and the same on both phones: `agent/AboutMe.kt` and `Agent/Ab
 
 - The words **Always**, **When it fits** and **Never**.
 - Diet, likes and dislikes live here, allergies in [Your health](health-folder.md).
-- **Delete** here, and **Take it out** in the folders as it is.
+- **Take it out** for one thing, the same word as in the folders. **Delete** is for all of it at once.
+- One memory of what was turned down: **Not for me** on this page. [Your people](your-people.md) finds nothing by itself, so it keeps no second one.
 - Caboose looks through trips and bills on the phone from the start, and shows one thing at a time with its proof.
 - An answer in a chat may use everything on this page. A lock hides the display only.

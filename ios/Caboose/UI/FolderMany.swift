@@ -588,6 +588,7 @@ struct NewFolderPage: View {
                 }
             }
             billsRowButton
+            peopleRowButton
             shoppingButton
             if tripPlace == nil { tripButton }
         }
@@ -651,6 +652,11 @@ struct NewFolderPage: View {
             else if boxes.contains(where: { desk.usable($0) }) { set { $0.bills = true; $0.step = 2; $0.boxes = []; $0.months = 12 } }
             else { openFolder(desk.startBills()) }
         }
+    }
+
+    private var peopleRowButton: some View {
+        let there = app.store.shelf.contains(where: \.isPeople), title = there ? "Open \(People.name)" : People.name
+        return startRow(title, "Birthdays, children's names, what to ask next time", label: title) { openFolder(desk.work.startPeople()) }
     }
 
     private var healthServerName: String {

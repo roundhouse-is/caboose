@@ -216,22 +216,44 @@ To find bills, your server sees the name, the domain and the subjects of everyon
 
 The papers and the mail of a bill are on its own page. Those of a medical bill open only after your screen lock when the lock of the app is on.
 
+## Your people
+
+**Your people** keeps what you want to remember about the people in your life. Start it under **New folder**. It reads no mail: all of it is what you write. A name is enough for a start.
+
+| On the page | What you can do |
+|---|---|
+| **Coming up** | Birthdays and dates of the next two weeks, also of children and partners |
+| **A to Z** | Everybody. Tap a name for their page. With more people a search stands on top. It also finds what you wrote, such as "drill" |
+| **For next time** | What to ask or tell. Tick it off when you did. With a day it comes to **Your turn** as well |
+| **Open between you** | A promise, or something lent. Works the same way |
+| **Close to** them | Partner, children, parents, pets |
+| **Dates**, **Likes** | A date once or every year, and what they like or do not |
+
+For a birthday you can write "14 June 1990", "14 June", "May 2021" or only an age such as "5". From an age Caboose counts on, and says "5 or 6" when it cannot be sure.
+
+Tap a line to change it or to **take it out**. The three dots on a person's page have **Change**, **Put away** and **Take out**. Someone who is put away is off the list and out of your chats, and the page stays. Each of these has **Undo** for a few seconds.
+
+What you write in Your people is kept on your phone. When you ask from that folder, name it in a chat, or the assistant looks into it, your server gets what is written there. People you put away are left out. Only a backup that you lock with a passphrase contains Your people. An older version of Caboose does not know this folder, see [Restore](backup-and-restore.md#restore).
+
+When there is more than your server can take at once, the person whose page is open comes first, then those that your question names. In a chat nothing is written into Your people: use **Add**. It takes no mails and no papers.
+
 ## Add to a folder
 
 Tap **Add** in the bar at the top of a folder. It lists everything that can go into that folder:
 
 | Choice | In | What it does |
 |---|---|---|
-| **Mail** | Every folder, when a mailbox is connected | [Pick mails](#pick-mails-by-hand) from your mailbox, with their files |
-| **Camera**, **Photos**, **File** | Every folder but Your shopping | A paper: pages from the camera, pictures you have, or a PDF, picture or pass |
+| **Mail** | Every folder but Your people, when a mailbox is connected | [Pick mails](#pick-mails-by-hand) from your mailbox, with their files |
+| **Camera**, **Photos**, **File** | Every folder but Your shopping and Your people | A paper: pages from the camera, pictures you have, or a PDF, picture or pass |
+| **Person**, **Date**, **Note** | Your people | See [Your people](#your-people). It takes nothing else |
 | **Several files** | Your health | Many PDFs or pictures at once |
 | **Bank statement** | Your bills | Read once to mark bills paid, not kept |
 | **Medicine**, **Doctor**, **Person** | Your health | A medicine [from a picture or by hand](#add-a-medicine-in-your-health), a practice you go to, or somebody who is part of your care |
 | **Receipt or invoice**, **Watch**, **Gift idea** | Your shopping | See [Shopping](shopping.md) |
-| **Event** | Every folder but Your shopping | Title, day, clock time if you know it, and place or address |
-| **Place** | Every folder but Your shopping | Name and address |
-| **Expense** | Every folder but Your shopping | Merchant, amount, currency, day and card or payment note, or take/pick a receipt photo |
-| **Note** | Every folder but Your shopping | What happened or what to remember |
+| **Event** | Every folder but Your shopping and Your people | Title, day, clock time if you know it, and place or address |
+| **Place** | Every folder but Your shopping and Your people | Name and address |
+| **Expense** | Every folder but Your shopping and Your people | Merchant, amount, currency, day and card or payment note, or take/pick a receipt photo |
+| **Note** | Every folder but Your shopping and Your people | What happened or what to remember |
 
 Events, places, expenses and notes work without a connection and need no model. Everything you add can be changed or taken out later from its menu, with **Undo** when taken out. A day of a trip has its own **Add**, with the day filled in. It asks first whether it is [a place to go](#a-place-to-go) or a booking.
 

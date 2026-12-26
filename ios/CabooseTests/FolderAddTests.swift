@@ -8,7 +8,7 @@ import Testing
     private struct Case: Decodable {
         let name: String, kind: String, only: String?, page: String?, state: String?, mail: Bool?, locked: Bool?, was: [String: String], rows: [String]
         var groups: [[FolderAdd]] {
-            FolderAdd.rows(kind: kind, page: page.map { $0 == "order" ? .order : .shopping }, state: state.flatMap(Folder.State.init) ?? .kept, locked: locked == true, mail: mail == true)
+            FolderAdd.rows(kind: kind, page: page.map { $0 == "order" ? .order : $0 == "person" ? .person : .shopping }, state: state.flatMap(Folder.State.init) ?? .kept, locked: locked == true, mail: mail == true)
         }
     }
     private final class Here {}

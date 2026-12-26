@@ -463,6 +463,8 @@ struct LabelledField: View {
     var autocorrect = true
     /// More than 1: what does not fit on a line goes on below, up to this many, and return ends the typing.
     var lines = 1
+    /// The first field of a form, which is ready to type in.
+    var first = false
     @FocusState private var typing: Bool
     @Environment(\.dynamicTypeSize) private var type
 
@@ -481,7 +483,7 @@ struct LabelledField: View {
                 if text.isEmpty {
                     Text(shown).voice(.body, Ink.faint).lineLimit(type.isAccessibilitySize ? 4 : 1).fixedSize(horizontal: false, vertical: true).allowsHitTesting(false).accessibilityHidden(true)
                 }
-                TextField("", text: $text, axis: lines > 1 ? .vertical : .horizontal).lineLimit(1...lines).focused($typing).submitLabel(lines > 1 ? .done : .return)
+                TextField("", text: $text, axis: lines > 1 ? .vertical : .horizontal).lineLimit(1...lines).focused($typing).onAppear { if first { typing = true } }.submitLabel(lines > 1 ? .done : .return)
                     .onChange(of: text) { if lines > 1, text.contains(where: \.isNewline) { text = text.split(whereSeparator: \.isNewline).joined(separator: " "); typing = false } }
                     .voice(.body).keyboardType(keyboard).textInputAutocapitalization(capitalization).autocorrectionDisabled(!autocorrect).accessibilityLabel(label)
             }

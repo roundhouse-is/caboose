@@ -396,7 +396,7 @@ private struct AddingToFolder: ViewModifier {
             .onChange(of: shown) { if !shown { thing = nil } }
     }
     private func choices(_ t: Filed) -> [Choice] {
-        app.store.folders.map { f in Choice(label: f.shown, icon: "folder", key: f.id.uuidString) { put(t, f) } }
+        app.store.folders.filter { !$0.isPeople }.map { f in Choice(label: f.shown, icon: "folder", key: f.id.uuidString) { put(t, f) } }
             + [Choice(label: "New folder", detail: "Start one with this in it", icon: "folder.badge.plus") { start(t) }]
     }
     private func put(_ t: Filed, _ f: Folder) {

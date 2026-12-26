@@ -369,8 +369,9 @@ struct YourTurnSection: View {
             }
         case .runStop:
             router.actions.goOnRun(row, router: router)
-        case .folderStep(let fid, _), .folderReply(let fid, _), .folderDecide(let fid, _), .healthMedicine(let fid, _, _):
+        case .folderStep(let fid, let entry), .folderReply(let fid, let entry), .folderDecide(let fid, let entry), .healthMedicine(let fid, let entry, _):
             _ = router.open(folder: fid, at: nil)
+            if let f = app.store.folder(fid), f.isPeople, let p = People.Book(f.entries, today: Day(.now, .current)).of(entry) { router.path.append(.people(PeoplePlace(folder: fid, what: .person(p.id)))) }
         case .folderSilence(let fid, let about):
             _ = router.open(folder: fid, at: about)
         case .letterStep(let entryId, _, _):

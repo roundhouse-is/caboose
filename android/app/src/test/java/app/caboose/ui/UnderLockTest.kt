@@ -91,6 +91,7 @@ class UnderLockTest {
         "ExpenseClaimShareSheet" to "the expenses of a trip",
         "FollowSheet" to "written inside the sheet that the folder page opens through the gate",
         "FolderAddHost" to "adds to a trip",
+        "LineSheet" to "one line that the person wrote about somebody, in a folder without a lock",
         "FindMailPage" to "a page of Your bills that is shown in the place of the folder page, whose rows say nothing of a mail under the lock",
     )
     @Test fun whateverTakesAFolderGoesThroughTheGateInEveryFile() {

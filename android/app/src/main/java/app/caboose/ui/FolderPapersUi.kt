@@ -135,7 +135,7 @@ internal fun SheetRow(title: String, note: String, onClick: () -> Unit) = Panel 
 internal fun openFolders(): List<Folder>? {
     val ctx = LocalContext.current; val dao = remember { FolderDesk.dao(ctx) }
     val all by remember { dao.shelf() }.collectAsState(null)
-    return all?.filter { it.state == Folder.KEPT }
+    return all?.filter { it.state == Folder.KEPT && !it.isPeople }
 }
 
 /** Asks which of [folders] something goes into. */

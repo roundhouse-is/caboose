@@ -30,6 +30,8 @@ struct ShelfFolder: Codable, Equatable, Identifiable {
     var refunded: Bool? = nil
     var closedOn: String? = nil
     var todayCount: Int? = nil
+    /// What the folder says of itself, in place of its turn, mail and last change.
+    var line: String? = nil
     var thingsToday: Int { todayCount ?? 0 }
 }
 
@@ -245,6 +247,7 @@ enum FolderShelfRules {
         if f.state != "closed" && f.thingsToday > 0 { return f.thingsToday == 1 ? "1 thing today" : "\(f.thingsToday) things today" }
         let now = Day(today) ?? Day(.now, .current)
         if f.state == "closed" { return closedLine(f, now) }
+        if let l = f.line, !l.isEmpty { return l }
         if let n = f.next {
             let whose = n.yours ? "Your turn" : "Their turn"
             if let due = n.due {

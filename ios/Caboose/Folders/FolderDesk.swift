@@ -354,6 +354,8 @@ struct FolderStart: Equatable { var step = 1, about = "", boxes: Set<Int> = [], 
         guard !text.isBlank else { return .init() }
         return await work.checkStatement(id, text: text)
     }
+    /// A person who was just taken out on their own page, until the list has said so.
+    var peopleOut: PeopleOut?
     /// Your bills, or nil before it is started.
     var bills: Folder? { app.store.folders.first(where: \.isBills) }
     /// What the page of a folder says once when it opens, such as why something could not go in while it was started.
@@ -385,6 +387,7 @@ struct FolderStart: Equatable { var step = 1, about = "", boxes: Set<Int> = [], 
     }
     /// Puts the mail `id`, as a tool names it, into the folder `f`. Gives what to tell the person.
     func put(_ f: Folder, mail id: String) async -> String {
+        if f.isPeople { return People.only }
         do {
             guard let (box, m) = try await app.mail.desk.mail(id) else { return "This mail is no longer in your mailbox." }
             guard work.put(f, box, m) else { return "It is in \(f.shown) already." }

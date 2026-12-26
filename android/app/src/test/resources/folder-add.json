@@ -16,7 +16,12 @@
     "event": ["Event", "A day, and a time if you know it"],
     "place": ["Place", "A name and an address"],
     "expense": ["Expense", "Type it or photograph the receipt"],
-    "note": ["Note", "In your own words"]
+    "note": ["Note", "In your own words"],
+    "date": ["Date", "Once, or every year"],
+    "next": ["For next time", "Something to ask or to tell"],
+    "owe": ["Open between you", "A promise, or something lent"],
+    "close": ["Someone close", "Partner, child, parent, pet"],
+    "like": ["What they like", "Or what they do not"]
   },
   "cases": [
     {
@@ -54,6 +59,9 @@
       "was": {"Add receipt or watch, A receipt or invoice": "receipt", "Add a watch": "watch", "Add an idea": "idea"},
       "rows": ["receipt", "watch", "idea"]
     },
+    {"name": "your people", "kind": "people", "mail": true, "was": {}, "rows": ["person", "date", "note"]},
+    {"name": "the page of a person", "kind": "people", "page": "person", "mail": true, "was": {}, "rows": ["next", "owe", "close", "date", "like"]},
+    {"name": "your people when closed", "kind": "people", "state": "closed", "was": {}, "rows": []},
     {
       "name": "an order", "kind": "", "page": "order", "only": "iphone", "mail": true,
       "was": {"Add a paper, Camera": "camera", "Add a paper, Photos": "photos", "Add a paper, File": "file", "+, A mail": "mail", "+, An event or appointment": "event", "+, A place": "place", "+, An expense": "expense", "+, A note": "note"},

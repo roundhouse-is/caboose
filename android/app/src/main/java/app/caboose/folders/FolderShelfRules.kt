@@ -32,6 +32,8 @@ data class FolderItem(
     val refunded: Boolean = false,
     val closedOn: String? = null,
     val todayCount: Int = 0,
+    /** What the folder says of itself, in place of its turn, mail and last change. */
+    val line: String = "",
 )
 
 data class FolderHome(val rows: List<FolderItem>, val allFolders: Int, val moreNeed: Int, val closed: Int = 0, val countLine: String = "")
@@ -177,6 +179,7 @@ object FolderShelfRules {
         if (f.state != "closed" && f.todayCount > 0) return if (f.todayCount == 1) "1 thing today" else "${f.todayCount} things today"
         val now = date(today)
         if (f.state == "closed") return closedLine(f, now)
+        if (f.line.isNotEmpty()) return f.line
         val n = f.next
         if (n != null) {
             val whose = if (n.yours) "Your turn" else "Their turn"

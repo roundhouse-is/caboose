@@ -12,6 +12,8 @@ A discovery, not a build spec. The owner asked for a capability that holds a per
 
 Mock: `.agents/brain/scratch/people-artifact/index.html`, light and dark, for the owner's review; it joins `design/mocks/` once read.
 
+What is built stands in [Your people](your-people.md). It is one folder with a page for each person, not the list beside the folders that this page prefers: folders without an end exist now, and one folder does not become forty.
+
 ## Recommendation
 
 **People is its own list in Library, beside Folders, with one page per person. It is not a folder kind: a folder is a matter that ends, a person is not. The page is built on the folder engine's entries, so every fact has a source, the person's word wins, and Undo works. Every page has the same parts; a page for someone close simply holds more. Facts come from the person's own words with a receipt, and from the contact picker, the calendar, mail and kept messages only after a tick. A card drawn by the app, never written by a model, comes up before a call, a meeting, a birthday and in a chat that names the person. Talking a friction through is a chat with a built-in guide that listens, separates what happened from what it meant, never judges the other person on one side's account, never diagnoses anyone, and shows a fixed card with help lines when it is more than a talk can carry. Notes and talks are locked, stay on the phone and the person's own server, and never sync anywhere else.**

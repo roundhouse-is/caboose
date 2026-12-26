@@ -104,7 +104,7 @@ internal fun MoveSheet(fromId: Long, target: MoveTarget, onClose: () -> Unit, on
     LaunchedEffect(shelf, lockRevision, settings) {
         val excluded = withContext(Dispatchers.IO) { shop.allPages().map { it.folderId }.toSet() }
         val usable = shelf.filter {
-            it.id != fromId && it.id !in excluded && (it.state == Folder.KEPT || it.state == Folder.CLOSED) &&
+            it.id != fromId && it.id !in excluded && !it.isPeople && (it.state == Folder.KEPT || it.state == Folder.CLOSED) &&
                 !(it.kind == Folder.HEALTH && AppLock.applies(ctx) && AppLock.shut(ctx))
         }
         val loaded = withContext(Dispatchers.IO) {
@@ -331,7 +331,7 @@ internal fun JoinPickSheet(fromId: Long, fromName: String, onClose: () -> Unit, 
     LaunchedEffect(shelf, lockRevision, settings) {
         val excluded = withContext(Dispatchers.IO) { shop.allPages().map { it.folderId }.toSet() }
         val usable = shelf.filter {
-            it.id != fromId && it.id !in excluded && it.kind != Folder.HEALTH && (it.state == Folder.KEPT || it.state == Folder.CLOSED)
+            it.id != fromId && it.id !in excluded && !it.apart && (it.state == Folder.KEPT || it.state == Folder.CLOSED)
         }
         val loaded = withContext(Dispatchers.IO) {
             usable.map { f ->

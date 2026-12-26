@@ -19,7 +19,12 @@ enum class FolderAdd(val label: String, val note: String) {
     EVENT("Event", "A day, and a time if you know it"),
     PLACE("Place", "A name and an address"),
     EXPENSE("Expense", "Type it or photograph the receipt"),
-    NOTE("Note", "In your own words");
+    NOTE("Note", "In your own words"),
+    DATE("Date", "Once, or every year"),
+    NEXT("For next time", "Something to ask or to tell"),
+    OWE("Open between you", "A promise, or something lent"),
+    CLOSE("Someone close", "Partner, child, parent, pet"),
+    LIKE("What they like", "Or what they do not");
 
     companion object {
         private val papers = listOf(CAMERA, PHOTOS, FILE)
@@ -27,13 +32,15 @@ enum class FolderAdd(val label: String, val note: String) {
 
         /**
          * The rows of the sheet in two groups: what is read, and what fits the folder. Empty where nothing can be added: a folder that is
-         * closed, deleted or [locked], and the page of an order. [mail] says that a mailbox can be searched. The cases are in `folder-add.json`.
+         * closed, deleted or [locked], and the page of an order. [page] is the role of a page of Your shopping, or [People.PERSON] on the page of a person. [mail] says that a mailbox can be searched. The cases are in `folder-add.json`.
          */
         fun rows(kind: String, page: String?, state: String, locked: Boolean, mail: Boolean): List<List<FolderAdd>> {
             val mails = if (mail) listOf(MAIL) else emptyList()
             return when {
                 state != Folder.KEPT || locked || page == ShopPage.ORDER -> emptyList()
                 page == ShopPage.SHOPPING -> listOf(mails + listOf(RECEIPT, WATCH, IDEA))
+                page == People.PERSON -> listOf(listOf(NEXT, OWE, CLOSE, DATE, LIKE))
+                kind == Folder.PEOPLE -> listOf(listOf(PERSON, DATE, NOTE))
                 else -> listOf(
                     mails + papers + (if (kind == Folder.HEALTH) listOf(FILES) else emptyList()),
                     when (kind) { Folder.HEALTH -> listOf(MEDICINE, DOCTOR, PERSON); Folder.BILLS -> listOf(STATEMENT); else -> emptyList() } + typed,

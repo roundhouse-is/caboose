@@ -90,6 +90,9 @@ struct FolderPage: View {
     /// The mails and papers of `state` that are under the lock though the folder is not, each with the name that its row shows, see `PrivatePapers`.
     @State private var medical: [Int: String] = [:]
     @State private var more = false
+    /// Of Your people: the sheet that is open, and the words of its search.
+    @State private var peopleAsk: PeopleAsk?
+    @State private var findPeople = ""
     /// The letter that was tapped is gone.
     @State private var missing = false
     /// What the sheet with the rest of a row is about.
@@ -296,6 +299,7 @@ struct FolderPage: View {
         guard case .entry(let id)? = opened else { return 0 }
         return (l.firstIndex { $0.id == id } ?? -1) + 1
     }
+    private var people: People.Book? { folder?.isPeople == true ? People.Book(state.given, today: Day(.now, state.zone), zone: state.zone) : nil }
     private var isHealthLocked: Bool {
         _ = app.lock.revision
         guard let folder, folder.isHealth else { return false }
@@ -372,7 +376,8 @@ struct FolderPage: View {
                                timePrefill: req.missing.map { String(format: "%02d:%02d", $0.time.hour, $0.time.minute) } ?? "",
                                titlePrefill: req.missing.map { $0.kind.prefix(1).uppercased() + $0.kind.dropFirst() } ?? "", bookingForm: req.missing != nil,
                                bookingType: req.missing?.kind ?? Leg.train,
-                               rows: adds, way: { r in addNext = addWay(r, folder); return addNext != nil }) { msg, undoId in
+                               rows: adds, way: { goesOn($0, folder) },
+                               notes: addNotes(folder)) { msg, undoId in
                     if let undoId {
                         back = Back(said: msg) { desk.word(folder) { $0.dropTyped(folder, [undoId]) } }
                     } else {
@@ -448,7 +453,8 @@ struct FolderPage: View {
                 onKeepBoth: { if let f = folder { desk.word(f) { $0.keepBothTerms(f, c.first.entry.id, c.second.entry.id) } } })
         }
         VStack(spacing: 0) {
-            healthSheets(shopSheets(base)).passing {
+            healthSheets(shopSheets(base)).modifier(PeopleSheets(folder: folder, book: people ?? People.Book([], today: Day(.now, .current)), ask: $peopleAsk, say: { said, undo in back = Back(said: said, undo: undo) },
+                                                                added: { router.path.append(.people(PeoplePlace(folder: id, what: .person($0)))) })).passing {
                 if picking {} else if let back {
                     UndoBar(said: back.said, undo: back.undo.map { undo in { undo(); self.back = nil } }, open: back.open.map { open in { open(); self.back = nil } }, gone: { self.back = nil })
                 } else if let relookLine {
@@ -719,6 +725,7 @@ struct FolderPage: View {
         }
         #endif
         if let folder, folder.isHealth { desk.readPracticeIfDue(folder) }
+        if let o = desk.peopleOut, o.folder == id, let folder { desk.peopleOut = nil; back = Back(said: o.said) { app.folders.work.undoPeople(folder, o.was) } }
         if let n = desk.notes.removeValue(forKey: id) { back = Back(said: n, undo: nil) }
         if app.folders.addPaper == id { app.folders.addPaper = nil; addRequest = AddRequest(choice: .photo) }
     }
@@ -914,7 +921,7 @@ struct FolderPage: View {
             ToolbarItem(placement: .principal) { Text("").accessibilityHidden(true) }
         }
         if !adds.isEmpty, !picking {
-            ToolbarItem(placement: .topBarTrailing) { Button("Add") { addRequest = AddRequest(choice: .menu) }.tint(Ink.text) }
+            ToolbarItem(placement: .topBarTrailing) { Button("Add") { if people?.people.isEmpty == true { peopleAsk = PeopleAsk(what: .person) } else { addRequest = AddRequest(choice: .menu) } }.tint(Ink.text) }
         }
         ToolbarItem(placement: .topBarTrailing) {
             if let folder, folder.state != .removed, !isHealthLocked { Button("More for this folder", systemImage: "ellipsis") { more = true }.tint(Ink.text) }
@@ -962,8 +969,8 @@ struct FolderPage: View {
 
     private func choices(_ f: Folder) -> [Choice] {
         let closeLabel = shopPage?.isShopping == true ? "Close Your shopping" : "Close folder"
-        let closeDetail = shopPage?.isShopping == true ? "Stops reading order mails and checking watches" : "It stays here to read. No new mail comes in"
-        let turn = f.state == .closed ? Choice(label: "Open again", detail: "New mail comes in again", icon: "tray.full") { desk.open(f) }
+        let closeDetail = shopPage?.isShopping == true ? "Stops reading order mails and checking watches" : f.isPeople ? "It stays here to read. Nothing can be added" : "It stays here to read. No new mail comes in"
+        let turn = f.state == .closed ? Choice(label: "Open again", detail: f.isPeople ? nil : "New mail comes in again", icon: "tray.full") { desk.open(f) }
             : Choice(label: closeLabel, detail: closeDetail, icon: "archivebox") { desk.close(f) }
         var orderChoices: [Choice] = []
         if let sp = app.store.shopPage(for: f.id), sp.isSpend {
@@ -1029,11 +1036,11 @@ struct FolderPage: View {
                 }
             },
         ] : []
-        let whereChoice: [Choice] = app.mail.all.contains(where: \.read) && f.state == .kept ? [Choice(label: "Where to look", detail: "Turn mailboxes on or off for this folder", icon: "envelope") { whereOpen = true }] : []
+        let whereChoice: [Choice] = app.mail.all.contains(where: \.read) && f.state == .kept && !f.isPeople ? [Choice(label: "Where to look", detail: "Turn mailboxes on or off for this folder", icon: "envelope") { whereOpen = true }] : []
         // The page has Add the trip to your calendar, so the menu does not repeat it; the order is that of Android.
-        let tidy = app.store.shopPage(for: f.id) == nil && !f.isHealth && tidyAvailable(app) ? [Choice(label: "Tidy up this folder", detail: "Caboose reads it again and shows what to change", icon: "wand.and.stars") { router.path.append(.tidy(f.id)) }] : []
-        let moveSome = app.store.shopPage(for: f.id) == nil && !f.isHealth ? [Choice(label: "Move some to another folder", detail: "Pick some to move or split", icon: "checklist") { picking = true; picked = [] }, Choice(label: "Put together with another folder", detail: "Combine both into one folder", icon: "arrow.triangle.merge") { joinPick = true }] : []
-        return orderChoices + healthMailChoice + whereChoice + tidy + moveSome + [Choice(label: "Rename", detail: "Give it a name of your own", icon: "pencil", spoken: "Rename folder \(f.shown)") { renaming = true }] + kindChoice + [Choice(label: "Share as PDF", detail: "One document. You see it first", icon: "square.and.arrow.up") { sharing = true }] + [turn, Choice(label: "Delete folder", detail: "Your mailbox and chats stay as they are", icon: "trash", red: true) { desk.remove(f) }]
+        let tidy = app.store.shopPage(for: f.id) == nil && !f.apart && tidyAvailable(app) ? [Choice(label: "Tidy up this folder", detail: "Caboose reads it again and shows what to change", icon: "wand.and.stars") { router.path.append(.tidy(f.id)) }] : []
+        let moveSome = app.store.shopPage(for: f.id) == nil && !f.apart ? [Choice(label: "Move some to another folder", detail: "Pick some to move or split", icon: "checklist") { picking = true; picked = [] }, Choice(label: "Put together with another folder", detail: "Combine both into one folder", icon: "arrow.triangle.merge") { joinPick = true }] : []
+        return orderChoices + healthMailChoice + whereChoice + tidy + moveSome + [Choice(label: "Rename", detail: "Give it a name of your own", icon: "pencil", spoken: "Rename folder \(f.shown)") { renaming = true }] + kindChoice + (f.isPeople ? [] : [Choice(label: "Share as PDF", detail: "One document. You see it first", icon: "square.and.arrow.up") { sharing = true }]) + [turn, Choice(label: "Delete folder", detail: f.isPeople ? "With everybody in it. Your chats stay as they are" : "Your mailbox and chats stay as they are", icon: "trash", red: true) { desk.remove(f) }]
     }
     /// A draft to the app or shop about food or a ride, with the order number. The person sends it from Mail.
     private func writeAbout(_ f: Folder, _ sp: ShopPage) {
@@ -1286,9 +1293,14 @@ struct FolderPage: View {
         let page = shopPage.map { $0.isShopping ? FolderAdd.Page.shopping : .order }
         return FolderAdd.rows(kind: folder.kindName, page: page, state: folder.state, locked: isHealthLocked, mail: picksMail)
     }
+    private func addNotes(_ f: Folder) -> [FolderAdd: String] { f.isPeople ? [.person: "A name is enough", .note: "For next time, a promise, or what they like"] : [:] }
+    private func goesOn(_ r: FolderAdd, _ f: Folder) -> Bool { addNext = addWay(r, f); return addNext != nil }
     /// The rows of Add that have a sheet or a page of their own.
     private func addWay(_ r: FolderAdd, _ f: Folder) -> (() -> Void)? {
         switch r {
+        case .person where f.isPeople: { peopleAsk = PeopleAsk(what: .person) }
+        case .date where f.isPeople: { peopleAsk = PeopleAsk(what: .whoDate) }
+        case .note where f.isPeople: { peopleAsk = PeopleAsk(what: .whoNote) }
         case .mail: { pickingMails = true }
         case .statement: { statementPick = true }
         case .files: { startBring() }
@@ -1335,7 +1347,7 @@ struct FolderPage: View {
     @ViewBuilder private func gone(_ f: Folder) -> some View {
         title(f)
         VStack(alignment: .leading, spacing: 12) {
-            Text("This folder is deleted, with its copies of the mails. The mails in your mailbox and your chats stay.").voice(.body).fixedSize(horizontal: false, vertical: true)
+            Text(f.isPeople ? "This folder is deleted, with everybody in it. Your chats stay." : "This folder is deleted, with its copies of the mails. The mails in your mailbox and your chats stay.").voice(.body).fixedSize(horizontal: false, vertical: true)
             Text("You can undo it until you leave this page.").voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
             Button("Undo") { desk.undo(f) }.buttonStyle(MainButton())
         }
@@ -1348,7 +1360,14 @@ struct FolderPage: View {
     /// A folder with a kept recipe that passes is drawn by it; any other is the general folder.
     @ViewBuilder private func parts(_ f: Folder) -> some View {
         let view = f.isBills ? bills : nil
-        if let drawn = shopPage == nil && !f.isHealth ? Recipes.of(f.recipe).flatMap({ RecipeParts.of($0, view?.cases ?? [], today: Day(.now, state.zone), senders: view?.maybes.count ?? 0, first: view?.mail.first == true, sent: view?.sent.count ?? 0) }) : nil {
+        if f.isPeople, let book = people, let recipe = Recipes.of(f.recipe) {
+            title(f)
+            if f.state == .closed { closed(f).plainRow().listRowSeparator(.hidden) }
+            // The line with Undo would lie over what is found.
+            PeopleFind(book: book, text: $findPeople).onChange(of: findPeople) { if !findPeople.isEmpty { back = nil } }
+            ForEach(Array(RecipeParts.people(recipe, book).enumerated()), id: \.offset) { _, p in PeopleRows(folder: f, part: p, book: book, find: findPeople) { peopleAsk = PeopleAsk(what: .person) } }
+            FolderWorkPart(asking)
+        } else if let drawn = shopPage == nil && !f.isHealth ? Recipes.of(f.recipe).flatMap({ RecipeParts.of($0, view?.cases ?? [], today: Day(.now, state.zone), senders: view?.maybes.count ?? 0, first: view?.mail.first == true, sent: view?.sent.count ?? 0) }) : nil {
             // Your bills says on its own page how far the look is and when the mail was checked. A mailbox that fails stays on top.
             let calm = f.isBills && { switch FolderReadStatus.shared.byFolder[f.id]?.state { case nil, .allWell, .reading: true; case .noneOn: view?.cases.isEmpty == true; default: false } }()
             FolderRecipe(folder: f, parts: drawn, view: view, open: f.state == .kept, done: billsDone, add: { addRequest = AddRequest(choice: .menu) }, whereTo: { whereOpen = true }, connect: { connecting = true },
@@ -2028,11 +2047,11 @@ struct FolderPage: View {
     }
     private func closed(_ f: Folder) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("This folder is closed. No new mail comes in.").voice(.body).fixedSize(horizontal: false, vertical: true)
+            Text(f.isPeople ? "This folder is closed. Nothing can be added." : "This folder is closed. No new mail comes in.").voice(.body).fixedSize(horizontal: false, vertical: true)
             Button("Open again") { desk.open(f) }.buttonStyle(OutlineButton())
         }
         .padding(14).frame(maxWidth: .infinity, alignment: .leading).card()
-        .onAppear { AccessibilityNotification.Announcement("This folder is closed. No new mail comes in.").post() }
+        .onAppear { AccessibilityNotification.Announcement(f.isPeople ? "This folder is closed. Nothing can be added." : "This folder is closed. No new mail comes in.").post() }
     }
     private func busy(_ b: FolderDesk.Busy) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) { Lamp(color: Ink.amber, pulse: true); Text(FolderWords.busy(b)).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true) }.accessibilityElement(children: .combine)

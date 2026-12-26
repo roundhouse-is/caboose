@@ -229,7 +229,7 @@ class StepDesk(private val ctx: Context, private val scope: CoroutineScope, priv
                 scope.launch { ActionsStore.clearRunOpen(AppDb.get(ctx), t.automationId) }
                 go.goOn(t.automationId, t.chatId)
             }
-            is ActionTarget.FolderStep -> go.folder(t.folderId, FolderSpot.NEXT)
+            is ActionTarget.FolderStep -> go.folder(t.folderId, if (t.people) "person:${t.entryId}" else FolderSpot.NEXT)
             is ActionTarget.FolderReply -> go.folder(t.folderId, FolderSpot.entry(t.entryId))
             is ActionTarget.Medicine -> go.folder(t.folderId, FolderSpot.NEXT)
             is ActionTarget.FolderDecide -> go.folder(t.folderId, FolderSpot.entry(t.entryId))

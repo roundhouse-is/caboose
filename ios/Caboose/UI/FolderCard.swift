@@ -142,7 +142,7 @@ enum FolderWords {
         let n = s.next
         let lm = s.inside.max { $0.at < $1.at }.map { Day($0.at, .current).iso }
         let changed = [s.given.map(\.at).max(), f.mails.filter(\.isPaper).map(\.at).max()].compactMap { $0 }.max()
-        let kind = f.kindName == Folder.tripKind ? "trip" : f.kindName == Folder.healthKind ? "health" : f.kindName == Folder.bills ? "bills" : f.name == ShopDesk.shoppingName ? "shopping" : ""
+        let kind = f.kindName == Folder.tripKind ? "trip" : f.kindName == Folder.healthKind ? "health" : f.kindName == Folder.bills ? "bills" : f.isPeople ? "people" : f.name == ShopDesk.shoppingName ? "shopping" : ""
         let frame = f.kindName == Folder.tripKind ? s.frame(f.trip, line: f.shown, today: today) : nil
         let item = ShelfFolder(id: f.id.uuidString, name: f.shown, state: f.state == .closed ? "closed" : "kept", locked: locked, order: false,
             next: n.map { FolderNext(yours: $0.yours, due: $0.by?.iso) }, activity: 0, newMails: 0, newMailAt: 0, stepAt: 0, lastMail: lm, busy: false, stopped: false,
@@ -150,7 +150,7 @@ enum FolderWords {
             tripClosed: f.kindName == Folder.tripKind && f.trip.closed,
             refunded: s.given.contains { $0.kind == .money && $0.label == "refund" && $0.current },
             closedOn: f.state == .closed && !f.told.closedOn.isEmpty ? f.told.closedOn : nil,
-            todayCount: f.state == .closed ? 0 : FolderShelfRules.todayCount(s, today))
+            todayCount: f.state == .closed ? 0 : FolderShelfRules.todayCount(s, today), line: f.isPeople ? People.Book(s.given, today: today).stand : nil)
         let line = FolderShelfRules.stands(item, today: today.iso, short: short)
         return locked ? "" : line
     }
@@ -511,7 +511,7 @@ private struct FolderLines: View {
     let fresh = FolderState.fresh(f.mails, f.seen)
     let today = Day(.now, .current)
     let shopping = app.store.shopPage(for: f.id)?.isShopping == true
-    let kind = f.kindName == Folder.tripKind ? "trip" : f.kindName == Folder.healthKind ? "health" : f.kindName == Folder.bills ? "bills" : shopping ? "shopping" : ""
+    let kind = f.kindName == Folder.tripKind ? "trip" : f.kindName == Folder.healthKind ? "health" : f.kindName == Folder.bills ? "bills" : f.isPeople ? "people" : shopping ? "shopping" : ""
     let orders = shopping ? app.store.shopPages.filter { $0.isOrder && $0.parentId == f.id }.count : 0
     let frame = f.kindName == Folder.tripKind ? s.frame(f.trip, line: f.shown, today: today) : nil
     let changed = [s.given.map(\.at).max(), f.mails.filter(\.isPaper).map(\.at).max()].compactMap { $0 }.max()
@@ -529,7 +529,7 @@ private struct FolderLines: View {
         tripClosed: f.kindName == Folder.tripKind && f.trip.closed,
         refunded: s.given.contains { $0.kind == .money && $0.label == "refund" && $0.current },
         closedOn: f.state == .closed && !f.told.closedOn.isEmpty ? f.told.closedOn : nil,
-        todayCount: f.state == .closed ? 0 : FolderShelfRules.todayCount(s, today))
+        todayCount: f.state == .closed ? 0 : FolderShelfRules.todayCount(s, today), line: f.isPeople ? People.Book(s.given, today: today).stand : nil)
 }
 
 /// The folders, above the chats, with the way to start one. The rule decides the rows and their order.
@@ -778,7 +778,7 @@ struct FolderShelf: View {
             Button("Rename", systemImage: "pencil") { rename(f) }
             if f.state == .closed { Button("Open again", systemImage: "tray.full") { app.folders.open(f) } }
             else { Button("Close folder", systemImage: "archivebox") { app.folders.close(f) } }
-            Button("Share as PDF", systemImage: "square.and.arrow.up") { share(f) }
+            if !f.isPeople { Button("Share as PDF", systemImage: "square.and.arrow.up") { share(f) } }
             Button("Delete folder", systemImage: "trash", role: .destructive) { app.folders.remove(f) }
         }
     }

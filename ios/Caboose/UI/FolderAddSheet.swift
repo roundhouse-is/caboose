@@ -20,12 +20,13 @@ struct FolderAddSheet: View {
     var rows: [[FolderAdd]] = []
     /// True for a row that goes on with a sheet or a page of its own. This one closes then.
     var way: (FolderAdd) -> Bool = { _ in false }
+    /// Notes of rows that say something else in this folder.
+    var notes: [FolderAdd: String] = [:]
     let onAdded: (String, Int?) -> Void
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
 
     @State private var step: FolderAddChoice
-    @ScaledMetric(relativeTo: .title3) private var icons: CGFloat = 30
     @State private var fault = ""
     @State private var busy = false
     /// Something typed went in. **Save** can still be tapped while the sheet goes down.
@@ -59,7 +60,7 @@ struct FolderAddSheet: View {
     // Note form
     @State private var noteWords = ""
 
-    init(folder: Folder, initialChoice: FolderAddChoice = .menu, dayPrefill: Day? = nil, expenseDay: Day? = nil, timePrefill: String = "", titlePrefill: String = "", bookingForm: Bool = false, bookingType: String = Leg.train, rows: [[FolderAdd]] = [], way: @escaping (FolderAdd) -> Bool = { _ in false }, onAdded: @escaping (String, Int?) -> Void) {
+    init(folder: Folder, initialChoice: FolderAddChoice = .menu, dayPrefill: Day? = nil, expenseDay: Day? = nil, timePrefill: String = "", titlePrefill: String = "", bookingForm: Bool = false, bookingType: String = Leg.train, rows: [[FolderAdd]] = [], way: @escaping (FolderAdd) -> Bool = { _ in false }, notes: [FolderAdd: String] = [:], onAdded: @escaping (String, Int?) -> Void) {
         self.folder = folder
         self.initialChoice = initialChoice
         self.dayPrefill = dayPrefill
@@ -67,7 +68,7 @@ struct FolderAddSheet: View {
         self.titlePrefill = titlePrefill
         self.bookingForm = bookingForm
         self.bookingType = bookingType
-        self.rows = rows; self.way = way
+        self.rows = rows; self.way = way; self.notes = notes
         self.onAdded = onAdded
         _step = State(initialValue: initialChoice)
         func noon(_ d: Day?) -> Date { d.flatMap { Self.gregorian.date(from: DateComponents(year: $0.year, month: $0.month, day: $0.day, hour: 12)) } ?? .now }
@@ -143,17 +144,7 @@ struct FolderAddSheet: View {
             }
         }
     }
-    private func row(_ r: FolderAdd) -> some View {
-        Button { choose(r) } label: {
-            HStack(spacing: 14) {
-                Image(systemName: icon(r)).font(.title3).foregroundStyle(Ink.text).frame(width: icons).accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 2) { Text(r.label).voice(.strong); Text(r.note).voice(.small, Ink.soft) }
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .padding(.vertical, 6).frame(maxWidth: .infinity, minHeight: 54, alignment: .leading).contentShape(.rect)
-        }
-        .buttonStyle(.plain).accessibilityIdentifier("add-\(r.rawValue)")
-    }
+    private func row(_ r: FolderAdd) -> some View { FolderAddRow(r: r, note: notes[r] ?? r.note) { choose(r) } }
     private func choose(_ r: FolderAdd) {
         fault = ""
         if way(r) { dismiss(); return }
@@ -168,27 +159,6 @@ struct FolderAddSheet: View {
         default: break
         }
     }
-    private func icon(_ r: FolderAdd) -> String {
-        switch r {
-        case .mail: "envelope"
-        case .camera: "camera"
-        case .photos: "photo"
-        case .file: "paperclip"
-        case .files: "doc.on.doc"
-        case .statement: "doc.text.magnifyingglass"
-        case .medicine: "pills"
-        case .doctor: "cross.case"
-        case .person: "person"
-        case .receipt: "doc.text"
-        case .watch: "tag"
-        case .idea: "gift"
-        case .event: "calendar"
-        case .place: "mappin.and.ellipse"
-        case .expense: "eurosign.circle"
-        case .note: "pencil"
-        }
-    }
-
     private func option(_ label: String, _ detail: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             VStack(alignment: .leading, spacing: 2) {
@@ -372,6 +342,49 @@ struct HintField: View {
             Text(name).voice(.smallStrong)
             TextField(name, text: $text, prompt: Text(hint).foregroundStyle(Ink.faint), axis: .vertical)
                 .voice(.body).lineLimit(1...4).padding(.horizontal, 12).padding(.vertical, 10).frame(minHeight: 48).card(Ink.edge).accessibilityLabel(name)
+        }
+    }
+}
+
+/// One thing that can go into a folder, in the sheet of Add.
+struct FolderAddRow: View {
+    let r: FolderAdd, note: String
+    let tap: () -> Void
+    @ScaledMetric(relativeTo: .title3) private var icons: CGFloat = 30
+    var body: some View {
+        Button(action: tap) {
+            HStack(spacing: 14) {
+                Image(systemName: icon).font(.title3).foregroundStyle(Ink.text).frame(width: icons).accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) { Text(r.label).voice(.strong); Text(note).voice(.small, Ink.soft) }
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(.vertical, 6).frame(maxWidth: .infinity, minHeight: 54, alignment: .leading).contentShape(.rect)
+        }
+        .buttonStyle(.plain).accessibilityIdentifier("add-\(r.rawValue)")
+    }
+    private var icon: String {
+        switch r {
+        case .mail: "envelope"
+        case .camera: "camera"
+        case .photos: "photo"
+        case .file: "paperclip"
+        case .files: "doc.on.doc"
+        case .statement: "doc.text.magnifyingglass"
+        case .medicine: "pills"
+        case .doctor: "cross.case"
+        case .person: "person"
+        case .receipt: "doc.text"
+        case .watch: "tag"
+        case .idea: "gift"
+        case .event: "calendar"
+        case .place: "mappin.and.ellipse"
+        case .expense: "eurosign.circle"
+        case .note: "pencil"
+        case .date: "calendar"
+        case .next: "bubble.left"
+        case .owe: "checkmark"
+        case .close: "person"
+        case .like: "tag"
         }
     }
 }

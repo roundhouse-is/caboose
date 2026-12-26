@@ -52,7 +52,7 @@ struct FolderMoveSheet: View {
     private struct Row: Identifiable { let folder: Folder, line: String, needs: Bool, latest: Date; var id: UUID { folder.id } }
     private var usable: [Row] {
         app.store.shelf.filter { f in
-            f.id != from.id && app.store.shopPage(for: f.id) == nil && !app.lock.isLocked(f)
+            f.id != from.id && app.store.shopPage(for: f.id) == nil && !f.isPeople && !app.lock.isLocked(f)
         }.map { f in
             let state = FolderState(f.mails, f.entries, zone: .current)
             return Row(folder: f, line: FolderWords.standsShort(f, state), needs: state.next != nil, latest: f.mails.map(\.at).max() ?? .distantPast)
@@ -223,7 +223,7 @@ struct FolderJoinSheet: View {
     private struct Row: Identifiable { let folder: Folder, line: String, needs: Bool, latest: Date; var id: UUID { folder.id } }
     private var usable: [Row] {
         let rows = app.store.shelf.filter { f in
-            f.id != from.id && app.store.shopPage(for: f.id) == nil && !f.isHealth && !app.lock.isLocked(f)
+            f.id != from.id && app.store.shopPage(for: f.id) == nil && !f.apart && !app.lock.isLocked(f)
         }.map { f in
             let state = FolderState(f.mails, f.entries, zone: .current)
             return Row(folder: f, line: FolderWords.standsShort(f, state), needs: state.next != nil, latest: f.mails.map(\.at).max() ?? .distantPast)

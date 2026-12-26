@@ -113,7 +113,7 @@ internal fun rememberBillsView(f: Folder?, work: BillsWork?): BillsView? {
 
 /**
  * A folder drawn by its kept recipe, block by block, see docs/design/generated-folders.md; the page of Your bills is in
- * docs/design/bills-folder.md. Gives false when the recipe is missing, fails, or leaves nothing to draw: then the general folder is drawn.
+ * docs/design/bills-folder.md, that of Your people in docs/design/your-people.md. Gives false when the recipe is missing, fails, or leaves nothing to draw: then the general folder is drawn.
  */
 @Composable
 internal fun RecipePage(
@@ -122,10 +122,14 @@ internal fun RecipePage(
     onAdd: () -> Unit, onWhere: () -> Unit, /** The rows under the lock, see [PrivatePapers.covered]. */ covered: Set<Long>, onOpenPaper: (paper: Long) -> Unit, /** The last one is true for a medical bill whose paper asks here, so that it asks in the chat too. */ onPay: (File?, String, BillsPage.Said, Boolean) -> Unit,
     papers: @Composable () -> Unit, mails: @Composable () -> Unit, work: @Composable () -> Unit = {},
     health: HealthLink? = null, onOpenFolder: (Long) -> Unit = {}, onAgain: (FolderMail) -> Unit = {}, onNotThis: (FolderMail) -> Unit = {}, locked: Map<Long, String> = emptyMap(),
-    startCase: Long? = null, startCancel: Boolean = false,
+    startCase: Long? = null, startCancel: Boolean = false, /** Your people, for a folder of that kind. */ people: PeopleView? = null,
 ): Boolean {
     val ctx = LocalContext.current
     val recipe = remember(f.recipe) { Recipes.of(f.recipe) } ?: return false
+    if (people != null) {
+        PeopleBody(remember(recipe, people.book) { RecipeParts.people(recipe, people.book) }, people); work()
+        return true
+    }
     val cases = view?.cases.orEmpty(); val senders = view?.maybes.orEmpty().size; val first = view?.first == true
     val sent = view?.sent.orEmpty()
     val parts = remember(recipe, cases, today, senders, first, sent.size) { RecipeParts.of(recipe, cases, today, senders, first, sent.size) } ?: return false
@@ -197,7 +201,7 @@ internal fun RecipePage(
             // What was asked comes before the papers, as on every folder page.
             RecipeParts.Papers -> { work(); papers() }
             RecipeParts.Mails -> mails()
-            // Of Your people.
+            // Of Your people, which [PeopleBody] draws.
             is RecipeParts.Coming, is RecipeParts.Everybody -> {}
         }
         if (RecipeParts.Papers !in parts) work()

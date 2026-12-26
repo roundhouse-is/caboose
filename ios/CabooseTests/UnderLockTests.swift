@@ -21,6 +21,7 @@ import Vision
         "ChatGptView.swift": "settings", "ConnectionsView.swift": "settings", "MailView.swift": "settings", "ServersView.swift": "settings", "SettingsView.swift": "settings", "SkillsView.swift": "settings", "ToolsView.swift": "settings", "SearchSourceView.swift": "settings", "DriveView.swift": "settings",
         "LiveView.swift": "the settings of a talk", "PageCamera.swift": "the camera", "TimetableView.swift": "tasks", "SetUpCardView.swift": "settings",
         "ResearchCard.swift": "the model of a report",
+        "PeoplePage.swift": "what the person writes about people, which holds no papers and has no lock",
     ]
     /// What the other files may open beside it, and why.
     private static let views = [

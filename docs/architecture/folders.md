@@ -446,6 +446,18 @@ A folder may keep a **recipe**: which blocks it has, in order, and how each grou
 
 A recipe holds no words: a section's heading is the app's, for one of the fixed sections. A recipe that fails, or a kept one that a later check refuses, draws the general folder. The catalogue, the lists, the built-in recipes and the cases are in `recipes.json`, read by `RecipesTest` and `RecipesTests` on the iPhone.
 
+### Your people
+
+The second built-in recipe, kind `people`: a `section` of what comes up and a `section` of people by name, both with rows of kind `person`. The recipe page asks `RecipeParts` for the parts of its kind and draws them, so the head, the bar and the way back are the same as in Your bills.
+
+| Topic | How |
+|---|---|
+| Who an entry is about | `about` on `FolderEntry`, the id of the person's entry, 0 or nil for none. Restoring a backup on iPhone gives entries new ids, so `FolderCopy` changes `about` with them |
+| Kinds | `person`, `date`, `like`, `next`, `owe`. A person with `about` is close to that person. No reading of a mail or paper may give the last four, and nothing reads into this folder |
+| Rules | `People` counts ages, finds the next birthday, orders the list and the page, searches, and says what a chat reads and in which order (`told`, `asked`). The cases are in `people.json`, read by `PeopleTest` and `PeopleTests` |
+| Writing | `savePeople` changes, adds and takes out in one step and gives back what `undoPeople` needs. Undo of an added person also drops what was added about them since |
+| Left out | Mail, papers, summary, tidy, move, join, filing and PDF. The writers themselves refuse this folder with the words of `People.ONLY`, so a new picker cannot get anything in |
+
 ### Your bills
 
 The first built-in recipe, kind `bills`, started by a tap on step 1 of New folder: `due` by pay-by day, `totals` by month, a `section` of cases by category with rows of kind `bill`, a `section` of subscriptions, `papers` and `mails`. `RecipeParts` draws them as [the page of its design](../design/bills-folder.md#the-page): sections become one row for **All bills**, and papers and mails stand on the page of their bill. `BillsPage` works out what each part shows and in which words, held to `bills-page.json` on both phones. It has no `summary` and no `turn`, so nothing on it repeats a step. `BillCases` makes one case per bill of the folder (each step from [a paper that is a bill](#a-paper-that-is-a-bill)):

@@ -1,6 +1,6 @@
 /// A thing that **Add** at the top of a folder page puts in, with the words of its row. See "One Add" in docs/design/dossiers.md.
 enum FolderAdd: String, CaseIterable, Identifiable {
-    case mail, camera, photos, file, files, statement, medicine, doctor, person, receipt, watch, idea, event, place, expense, note
+    case mail, camera, photos, file, files, statement, medicine, doctor, person, receipt, watch, idea, event, place, expense, note, date, next, owe, close, like
     var id: Self { self }
 
     var label: String {
@@ -21,6 +21,11 @@ enum FolderAdd: String, CaseIterable, Identifiable {
         case .place: "Place"
         case .expense: "Expense"
         case .note: "Note"
+        case .date: "Date"
+        case .next: "For next time"
+        case .owe: "Open between you"
+        case .close: "Someone close"
+        case .like: "What they like"
         }
     }
     var note: String {
@@ -41,11 +46,17 @@ enum FolderAdd: String, CaseIterable, Identifiable {
         case .place: "A name and an address"
         case .expense: "Type it or photograph the receipt"
         case .note: "In your own words"
+        case .date: "Once, or every year"
+        case .next: "Something to ask or to tell"
+        case .owe: "A promise, or something lent"
+        case .close: "Partner, child, parent, pet"
+        case .like: "Or what they do not"
         }
     }
 
     /// What kind of shopping page a folder is.
-    enum Page { case shopping, order }
+    /// Or `person`, the page of one of Your people.
+    enum Page { case shopping, order, person }
     private static let papers: [FolderAdd] = [.camera, .photos, .file]
     private static let typed: [FolderAdd] = [.event, .place, .expense, .note]
 
@@ -57,8 +68,10 @@ enum FolderAdd: String, CaseIterable, Identifiable {
         switch page {
         case .shopping: return [mails + [.receipt, .watch, .idea]]
         case .order: return [mails + papers, typed]
+        case .person: return [[.next, .owe, .close, .date, .like]]
         case nil: break
         }
+        if kind == Folder.people { return [[.person, .date, .note]] }
         let own: [FolderAdd] = kind == Folder.healthKind ? [.medicine, .doctor, .person] : kind == Folder.bills ? [.statement] : []
         return [mails + papers + (kind == Folder.healthKind ? [.files] : []), own + typed]
     }

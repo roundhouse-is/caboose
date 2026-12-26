@@ -156,6 +156,7 @@ object FolderWords {
             refunded = s.timeline.any { it.kind == "money" && it.label == "refund" && it.current },
             closedOn = if (f.state == Folder.CLOSED) FolderTold.of(f).closedOn.ifBlank { null } else null,
             todayCount = if (f.state == Folder.CLOSED) 0 else FolderShelfRules.todayCount(s, today),
+            line = if (f.isPeople) People.Book(s.given, today).stand else "",
         )
         return FolderShelfRules.stands(item, today.toString(), short)
     }
@@ -163,6 +164,7 @@ object FolderWords {
         f.kind == Folder.TRIP -> "trip"
         f.kind == Folder.HEALTH -> "health"
         f.kind == Folder.BILLS -> "bills"
+        f.isPeople -> "people"
         shopping || f.name == ShopDesk.NAME -> "shopping"
         else -> ""
     }
@@ -203,6 +205,7 @@ internal fun folderItemOf(
         refunded = counted.any { it.kind == "money" && it.label == "refund" && it.current },
         closedOn = if (f.state == Folder.CLOSED) FolderTold.of(f).closedOn.ifBlank { null } else null,
         todayCount = if (f.state == Folder.CLOSED) 0 else FolderShelfRules.todayCount(state, today),
+        line = if (f.isPeople) People.Book(entries, today).stand else "",
     )
 }
 
@@ -495,6 +498,9 @@ fun FolderRow(f: Folder, mails: List<FolderMail>, entries: List<FolderEntry>, on
     DocumentCard(if (locked) HealthWords.lockedLibrary(f.shown) else f.shown, line, icon = Ic.Library, news = news) { onPage(f.id) }
 }
 
+internal const val PEOPLE_CLOSE = "It stays here to read. Nothing can be added"
+internal const val PEOPLE_DELETE = "With everybody in it. Your chats stay as they are"
+
 /** A folder found in search, drawn as its row with the shown name. */
 @Composable
 internal fun FolderSearchRow(f: Folder) {
@@ -571,12 +577,12 @@ fun FolderShelf(home: Boolean = true, modifier: Modifier = Modifier, snack: Snac
             val actions = if (locked) listOf(
                 MsgAction("Unlock") { AppLockUi.ask(ctx, HealthWords.LOCK_REASON) { ok -> if (ok) AppLock.unlock(ctx) } },
                 MsgAction("Delete", note = "Asks for your screen lock first") { deleteLocked() },
-            ) else listOf(
+            ) else listOfNotNull(
                 MsgAction("Rename", spoken = "Rename folder ${f.shown}") { renaming = f },
-                if (f.state == Folder.CLOSED) MsgAction("Open again", note = "New mail comes in again") { scope.launch { FolderDesk.reopen(ctx, f.id) } }
-                else MsgAction("Close folder", note = "It stays here to read. No new mail comes in") { scope.launch { FolderDesk.close(ctx, f.id) } },
-                MsgAction("Share as PDF", note = "One document. You see it first") { scope.launch { val m = holdsPrivate(ctx, f); AppLockUi.unlocked(ctx, m, PrivateWords.UNLOCK) { sharing = f } } },
-                MsgAction("Delete folder", note = "Your mailbox and chats stay as they are") { deleteNow() },
+                if (f.state == Folder.CLOSED) MsgAction("Open again", note = if (f.isPeople) "" else "New mail comes in again") { scope.launch { FolderDesk.reopen(ctx, f.id) } }
+                else MsgAction("Close folder", note = if (f.isPeople) PEOPLE_CLOSE else "It stays here to read. No new mail comes in") { scope.launch { FolderDesk.close(ctx, f.id) } },
+                MsgAction("Share as PDF", note = "One document. You see it first") { scope.launch { val m = holdsPrivate(ctx, f); AppLockUi.unlocked(ctx, m, PrivateWords.UNLOCK) { sharing = f } } }.takeUnless { f.isPeople },
+                MsgAction("Delete folder", note = if (f.isPeople) PEOPLE_DELETE else "Your mailbox and chats stay as they are") { deleteNow() },
             )
             FolderShelfRow(f, itemById[f.id.toString()]!!, mails, actions, { renaming = f }, menu)
         }

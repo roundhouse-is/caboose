@@ -40,6 +40,8 @@ import app.caboose.folders.FolderSpan
 import app.caboose.folders.FolderStart
 import app.caboose.folders.FolderThing
 import app.caboose.folders.HealthWords
+import app.caboose.folders.People
+import app.caboose.folders.PeopleWork
 import app.caboose.folders.TripKind
 import app.caboose.mail.MailHub
 import app.caboose.surfaces.Links
@@ -259,6 +261,11 @@ private fun NewFolder(s: FolderStart, previewBoxes: List<app.caboose.mail.Linked
                         if (bills != null) { FolderDesk.start.value = null; Links.wanted.value = Place.Folder(bills.id) }
                         else if (boxes.any { it.trouble == null }) set { it.copy(bills = true, step = 2, boxes = emptySet(), months = 12) }
                         else if (!busy) FolderDesk.startBills(ctx)
+                    }
+                    val people = shelf.filter { it.isPeople }.minByOrNull { it.state == Folder.CLOSED }
+                    StartRow(if (people != null) "Open ${People.NAME}" else People.NAME, detail = "Birthdays, children's names, what to ask next time",
+                        spoken = (if (people != null) "Open ${People.NAME}" else People.NAME) + ". Birthdays, children's names, what to ask next time") {
+                        scope.launch { val id = people?.id ?: kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { PeopleWork(FolderDesk.work(ctx)).folder() }; FolderDesk.start.value = null; Links.wanted.value = Place.Folder(id) }
                     }
                     val shopping by remember { app.caboose.shop.ShopDesk.dao(ctx).shoppingFlow() }.collectAsStateWithLifecycle(null)
                     val startScope = rememberCoroutineScope()

@@ -42,7 +42,7 @@ import XCTest
         app.launchArguments = textSize(tag == "large" ? "largest" : "normal")
         app.launchEnvironment["CABOOSE_FRESH"] = "1"; app.launchEnvironment["CABOOSE_SEED_THEME"] = "light"; app.launchEnvironment["CABOOSE_SEED_BILL"] = mode; app.launchEnvironment["CABOOSE_SERVER_URL"] = served ? server.url : nil
         // Each launch has only its own seed.
-        for k in ["CABOOSE_SEED_HEALTH", "CABOOSE_CAMERA", "CABOOSE_LOCK", "CABOOSE_LOCK_PROMPT"] { app.launchEnvironment[k] = more[k] }
+        for k in ["CABOOSE_SEED_HEALTH", "CABOOSE_CAMERA", "CABOOSE_LOCK", "CABOOSE_LOCK_PROMPT", "CABOOSE_SEED_PEOPLE"] { app.launchEnvironment[k] = more[k] }
         app.launch()
         XCTAssert(any(text).waitForExistence(timeout: patience), "\(text) is not there")
         let allow = question("Allow")

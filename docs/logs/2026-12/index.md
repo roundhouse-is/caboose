@@ -176,3 +176,4 @@ Entries from December 2026.
 - [Pictures while a computer has the chats](26-pictures-beside-a-computer.md)
 - [Jobs at a computer from a chat](26-jobs-at-a-computer.md)
 - [About me finds what repeats](26-what-repeats-in-trips-and-bills.md)
+- [Your people, by hand](26-your-people.md)

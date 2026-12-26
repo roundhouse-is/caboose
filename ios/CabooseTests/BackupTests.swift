@@ -177,6 +177,7 @@ import UIKit
         let scan = f.mails.first { $0.paper != nil }
         #expect(f.mails.map(\.subject).sorted() == ["S1", "S2"] && scan?.paper == .camera && scan?.file == nil)
         #expect(f.entries.map(\.id) == [1, 2, 3, 4, 5] && f.entries.first?.replaced == 2)
+        #expect(f.entries.allSatisfy { $0.about == nil }, "a backup from before Your people says nothing of a person")
         #expect(f.entries.map(\.letter) == [nil, nil, card, nil, nil] && f.entries.map(\.posted) == [false, false, true, false, false] && f.entries[4].said && f.entries[3].plan == "{}", "a booking comes along")
     }
     @Test func aLetterGoesAlongWithItsFolder() async throws {
