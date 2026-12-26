@@ -191,6 +191,7 @@ Entries from December 2026.
 - [Tools make room for the one you need](26-tools-make-room.md)
 - [A chat changes what is in the calendar](26-a-chat-changes-the-calendar.md)
 - [A no is a no, and a search finds more](26-no-is-no-and-a-search-finds-more.md)
+- [Live says only what was done](26-live-says-only-what-was-done.md)
 - ["Twenty to seven" is 6:40](26-times-in-english-words.md)
 - [Live says only what was done](26-live-says-only-what-was-done.md)
 - [Twenty to seven is 6:40](26-times-in-english-words.md)

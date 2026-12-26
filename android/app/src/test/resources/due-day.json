@@ -1,0 +1,21 @@
+{
+  "about": "The day that an answer says of the one thing that was set in its turn, against the day of the call. fixed is the answer with the right day; without it the answer stays. today is a Saturday unless a case says another day. Both apps read this.",
+  "today": "2026-12-26",
+  "cases": [
+    {"language": "en", "args": {"title": "Call Mum", "due": "2026-12-27T08:00"}, "answer": "It is set for tomorrow, Monday 28 December, at 8.", "fixed": "It is set for tomorrow, Sunday 27 December, at 8."},
+    {"language": "en", "args": {"title": "Call Mum", "due": "2026-12-27T08:00"}, "answer": "It is set for tomorrow, Sunday 27 December, at 8."},
+    {"language": "en", "args": {"title": "Call Mum", "due": "2026-12-27T08:00"}, "answer": "I will remind you on Monday at 8:00.", "fixed": "I will remind you on Sunday at 8:00."},
+    {"language": "en", "args": {"title": "Call Mum", "due": "2026-12-27T08:00"}, "answer": "Done, for December 28th at 8.", "fixed": "Done, for December 27 at 8."},
+    {"language": "en", "args": {"title": "Call Mum", "due": "2026-12-27T08:00"}, "answer": "Set for today at 8.", "fixed": "Set for tomorrow at 8."},
+    {"language": "en", "args": {"title": "Call Mum", "due": "2026-12-28T08:00"}, "answer": "Tomorrow, Monday, at 8 I will remind you.", "fixed": "Monday, at 8 I will remind you."},
+    {"language": "en", "args": {"title": "Call Mum", "due": "2026-12-28T08:00"}, "answer": "I will remind you tomorrow at 8.", "fixed": "I will remind you Monday at 8."},
+    {"language": "en", "args": {"title": "Bake for Friday", "due": "2026-12-27T08:00"}, "answer": "Set: Bake for Friday, tomorrow at 8."},
+    {"language": "en", "args": {"title": "Bake for Friday", "due": "2026-12-27T08:00"}, "answer": "Set: Bake for Friday."},
+    {"language": "en", "args": {"title": "Call Mum", "due": "2026-12-27T08:00"}, "answer": "Set for tomorrow at 8. Your next free day is Thursday."},
+    {"language": "en", "args": {"title": "Call Mum", "due": "2026-12-27T08:00"}, "answer": "It is set for 8:00."},
+    {"language": "en", "args": {"title": "Gym", "due": "2027-01-04T08:00"}, "answer": "Set for Monday, 4 February.", "fixed": "Set for Monday, 4 January."},
+    {"language": "en", "args": {"title": "Call Mum", "due": "2026-12-27T08:00Z"}, "answer": "Set for Monday."},
+    {"language": "en", "args": {"minutes_n": 5}, "answer": "Set for Monday."},
+    {"language": "de", "args": {"title": "Oma", "due": "2026-12-27T20:00"}, "answer": "Ich erinnere dich morgen, Montag, den 28. Dezember, um 20 Uhr.", "fixed": "Ich erinnere dich morgen, Sonntag, den 27. Dezember, um 20 Uhr."}
+  ]
+}

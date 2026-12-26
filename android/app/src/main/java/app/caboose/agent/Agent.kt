@@ -24,6 +24,9 @@ import app.caboose.ui.splitDocs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.*
 import java.time.ZonedDateTime
@@ -37,6 +40,8 @@ sealed interface AgentEvent {
     /** The last [chars] characters of the text were thinking and not a part of the answer. */
     data class Unsay(val chars: Int) : AgentEvent { fun from(text: StringBuilder) = text.setLength(maxOf(0, text.length - chars)) }
     data class Steps(val steps: List<ToolStep>) : AgentEvent
+    /** Whether a spoken answer waits until it is whole, because it may have to be taken back, see [DoneCheck]. */
+    data class Hold(val on: Boolean) : AgentEvent
     data class Gate(val step: ToolStep, val summary: String, val decide: CompletableDeferred<Boolean>, val tool: String = "", /** The words of the button that says yes. */ val yes: String = Approvals.YES, /** The days to pick before this can be allowed. */ val picks: app.caboose.calendar.DayPicks? = null, /** The tools that "Always for this tool" saves. */ val saves: List<String> = emptyList(), /** The card's own step tool name, for "Always for this tool". */ val own: String = "", /** The work at the computer that it is about, whose own card asks in the chat. */ val work: String = "", /** What the person types on the card before this can be allowed. */ val secret: app.caboose.computer.TypedSecret? = null) : AgentEvent {
         /** Only the card itself can say yes, because something has to be picked or typed on it. */
         val onCard get() = picks != null || secret != null
@@ -289,7 +294,19 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
         private var did = false
         /** The answer said that something is done and nothing was, see [DoneCheck]. */
         private var claimed = false
-        private val changedBefore by lazy { DoneCheck.changed(history.flatMap { m -> m.toolJson?.let { j -> runCatching { Json.decodeFromString<List<ToolStep>>(j) }.getOrNull() }.orEmpty() }) }
+        /** What the calls of this turn that set, changed or sent something were for, see [DueDay]. Null for one without a day. */
+        private val dues = ArrayList<DueDay.Set?>()
+        /** What the person wants, asked while the model begins, and only while the voice waits for it. */
+        private var wish: Deferred<Boolean?>? = null
+        /** They want an answer in words, so nothing in it can be a false claim. */
+        private var onlyWords = false
+        /** The voice waits, see [AgentEvent.Hold]. */
+        private var held = false
+        /** The first sentence of an answer that still comes, asked about where no decision model said what the person wants. */
+        private var firstWords: Deferred<Boolean>? = null
+        private val stepsBefore by lazy { history.flatMap { m -> m.toolJson?.let { j -> runCatching { Json.decodeFromString<List<ToolStep>>(j) }.getOrNull() }.orEmpty() } }
+        private val saidBefore by lazy { DoneCheck.before(userTexts.getOrNull(userTexts.size - 2).orEmpty(), history.take(history.indexOfLast { it.role == "user" }.coerceAtLeast(0)).lastOrNull { it.role == "assistant" && it.kind == "text" && it.content.isNotBlank() }?.content.orEmpty()) }
+        private val changedBefore by lazy { DoneCheck.changed(stepsBefore) }
         /** A card, a picture or the like came, see [RunCheck.shows]. */
         private var drew = false
         private var asks = false
@@ -302,7 +319,13 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
             if (!prepare()) return
             if (!start()) return
             build()
-            loop()
+            coroutineScope {
+                if (spoken && tooled()) {
+                    asking = this; hold(true)
+                    wish = async { wants() }
+                }
+                try { loop() } finally { wish?.cancel(); firstWords?.cancel() }
+            }
             finishTurn()
         }
 
@@ -501,11 +524,40 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
         private var skillText = ""
         /** What this chat really has. It is looked up only when an address comes, and again after a round of calls: what they said is in no word that the model wrote before. */
         private suspend fun known(): FoundLinks.Known = known ?: (before ?: FoundLinks.before(db, conversationId, prefs.value.instructions).also { before = it }).with(steps, log.now, folders.words + skillText + log.beside).also { known = it }
-        private suspend fun put(t: String) { said.add(t).let { if (it.isNotEmpty()) emit(AgentEvent.Text(it)) } }
+        private suspend fun put(t: String) {
+            said.add(t).let { if (it.isNotEmpty()) emit(AgentEvent.Text(it)) }
+        }
+        private var asking: kotlinx.coroutines.CoroutineScope? = null
+        private suspend fun hold(on: Boolean) { if (held != on) { held = on; emit(AgentEvent.Hold(on)) } }
+        private suspend fun wished() { wish?.let { if (it.isCompleted) { wish = null; val act = it.await(); onlyWords = act == false; unread = act == null } } }
+        /** Whether something is to be done outside of this chat. Null when nobody could tell in time. */
+        private suspend fun wants(): Boolean? = Decide.of(usual).let { d ->
+            val state = DoneCheck.state(userTexts.lastOrNull().orEmpty(), "", before = saidBefore)
+            when (val r = d.scores(DoneCheck.wish(), state, DoneCheck.SPOKEN_WAIT_MS, "interactive")) {
+                is Scored.Of -> !DoneCheck.onlyWords(r)
+                Scored.Missing -> yes(d.word(useModel, DoneCheck.WISH, state.toString(), DoneCheck.SPOKEN_WAIT_MS, "$session.done", "interactive"))
+                else -> null
+            }
+        }
+        private fun yes(w: app.caboose.net.Word?) = when (w) { app.caboose.net.Word.Yes -> true; app.caboose.net.Word.No -> false; else -> null }
+        private var unread = false
+        /** Lets the voice begin as soon as what is there needs no taking back. */
+        private suspend fun free() {
+            wished(); val t = text.toString()
+            when {
+                !DoneCheck.fits(t) -> hold(false)
+                steps.any { app.caboose.surfaces.PhoneStart.waiting(it.result) != null } -> {}
+                // After a no the whole answer is looked at, whatever else the turn did.
+                DoneCheck.refused(steps).isNotEmpty() -> {}
+                did -> { val due = dues.singleOrNull(); if (due == null || DoneCheck.begun(t) && "http" !in t && DueDay.names(t, dayNames(t))) { if (due != null) sameDay(); hold(false) } }
+                onlyWords -> hold(false)
+                unread && !changedBefore && DoneCheck.begun(t) -> firstWords.let { b -> if (b == null) firstWords = asking?.async { falsely(t) } else if (b.isCompleted && !b.await()) hold(false) }
+            }
+        }
         /** Words that are there as a whole. */
         private suspend fun say(t: String) = put(AnswerLinks.of(t) { known() })
         /** Words that the model is writing. [settle]: these were the last of the round. */
-        private suspend fun write(t: String) = put(links.add(if (spoken) unmarked.add(t) else t))
+        private suspend fun write(t: String) { put(links.add(if (spoken) unmarked.add(t) else t)); if (held) free() }
         private suspend fun settle() { if (spoken) put(links.add(unmarked.end())); put(links.end()) }
         /** What is spoken has no code to show, so markup of a call is never a part of it. */
         private val unmarked = TextCalls.Unmarked()
@@ -800,7 +852,8 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                     maxRounds = maxOf(maxRounds, DocTool.rounds(reads, budget), DocWrite.rounds(c.name, budget), WebPages.rounds(c.name, c.args, budget), ScreenLane.rounds(c.name, budget.ctx, budget.toolResultChars), app.caboose.browser.BrowserTools.rounds(c.name, budget.ctx, budget.toolResultChars))
                     capResult(result, if (reads == DocTool.NAME || c.name == WebPages.NAME || c.name == "email_read") DocTool.cap(budget) else budget.toolResultChars).let { if (def == null) it else WebText.wrap(def, it) } + net.told(c, result, steps, emit)
                 }
-                if (!more && def != null && step.status == "done" && !RunCheck.reads(def.name, RunCheck.op(c.args), def.reads == true, billed = false)) did = true
+                if (spoken && DoneCheck.refused(steps).isNotEmpty()) hold(true)
+                if (!more && def != null && step.status == "done" && !RunCheck.reads(def.name, RunCheck.op(c.args), def.reads == true, billed = false)) { did = true; if (spoken) hold(true); dues += runCatching { DueDay.of(Json.parseToJsonElement(c.args).jsonObject) }.getOrNull() }
                 if (!dropped && def != null && step.status == "done") {
                     skillOk += def.name
                     val repo = skillRepo
@@ -830,7 +883,8 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
 
         /**
          * Takes an answer back that says something is done when no tool did anything or the person said no, and lets the model go on once. True
-         * when the model goes on. An answer that says it again after a no gives way to the words of the app.
+         * when the model goes on. An answer that says it again after a no gives way to the words of the app, and so
+         * does any in Live.
          */
         private suspend fun claims(): Boolean {
             val refused = DoneCheck.refused(steps)
@@ -843,14 +897,54 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                 msgs += buildJsonObject { put("role", "user"); put("content", DoneCheck.DENIED) }
                 return true
             }
-            if (claimed || did || !tooled() || text.isBlank() || !DoneCheck.fits(text.toString()) || changedBefore) return false
-            val said = Decide.of(usual).scores(DoneCheck.questions(), DoneCheck.state(userTexts.lastOrNull().orEmpty(), text.toString()), DoneCheck.WAIT_MS, "interactive")
-            if (!DoneCheck.claims(said)) return false
-            claimed = true
+            if (claimed && !spoken || did || !tooled() || text.isBlank() || !DoneCheck.fits(text.toString()) || changedBefore && !spoken || !lies(text.toString())) return false
             unsay()
+            if (claimed) { say(DoneCheck.PLAIN); text = StringBuilder(DoneCheck.PLAIN); return false }
+            claimed = true
             msgs += buildJsonObject { put("role", "assistant"); put("content", text.toString()) }
             msgs += buildJsonObject { put("role", "user"); put("content", DoneCheck.AGAIN) }
             return true
+        }
+
+        /** [falsely], unless they want nothing done. What they want can still be asked when a short answer is there, and the first of the two that settles it counts. */
+        private suspend fun lies(answer: String): Boolean = coroutineScope {
+            wished(); if (onlyWords) return@coroutineScope false
+            val asked = async { falsely(answer) }
+            wish?.let { w -> kotlinx.coroutines.selects.select<Unit> { w.onAwait { }; asked.onAwait { } }; wished() }
+            if (onlyWords) { asked.cancel(); false } else asked.await()
+        }
+
+        /** Whether [answer] says that something is done, in a turn in which nothing was. */
+        private suspend fun falsely(answer: String): Boolean = coroutineScope {
+            val said = userTexts.lastOrNull().orEmpty(); val earlier = if (changedBefore) DoneCheck.earlier(stepsBefore) else ""
+            if (changedBefore && earlier.isEmpty()) return@coroutineScope false
+            suspend fun scores(ms: Long) = Decide.of(usual).scores(DoneCheck.questions(changedBefore), DoneCheck.state(said, answer, earlier, saidBefore), ms, "interactive")
+            if (!spoken) return@coroutineScope DoneCheck.claims(scores(DoneCheck.WAIT_MS))
+            // Nobody can read a spoken answer again. So where no decision model answers in time, the chat model is asked as well, and the first of them that knows it says it.
+            val scored = async { scores(DoneCheck.SPOKEN_WAIT_MS) }
+            val soon = kotlinx.coroutines.withTimeoutOrNull(DoneCheck.WORD_AFTER_MS) { scored.await() }
+            if (soon is Scored.Of || changedBefore) return@coroutineScope DoneCheck.claims(soon ?: scored.await())
+            val late = async { scored.await().let { if (it is Scored.Of) DoneCheck.claims(it) else null } }
+            val word = async { Decide.of(usual).word(useModel, DoneCheck.WORD, DoneCheck.state(said, answer, before = saidBefore).toString(), DoneCheck.SPOKEN_WAIT_MS, "$session.done", "interactive").let(::yes) }
+            val (first, other) = kotlinx.coroutines.selects.select<Pair<Boolean?, Deferred<Boolean?>>> { late.onAwait { it to word }; word.onAwait { it to late } }
+            (first ?: other.await() ?: false).also { late.cancel(); word.cancel(); scored.cancel() }
+        }
+
+        /** What only waits for a tap is not done, whatever the model says aloud of it. */
+        private suspend fun waits() {
+            if (!spoken || text.isBlank() || steps.none { app.caboose.surfaces.PhoneStart.waiting(it.result) != null } || !falsely(text.toString())) return
+            val right = app.caboose.surfaces.PhoneStart.aloud(text.toString(), steps)
+            unsay(); say(right); text = StringBuilder(right)
+        }
+
+        private suspend fun dayNames(t: String) = DueDay.names(app.caboose.audio.IcuNumbers.language(ctx, t) ?: Locale.ENGLISH)
+        /** Writes the day of the one thing that was set where the model says another one. */
+        private suspend fun sameDay() {
+            val due = dues.singleOrNull() ?: return
+            if (text.isBlank() || !DoneCheck.fits(text.toString())) return
+            if (spoken && !held) return
+            val right = DueDay.fix(text.toString(), due, java.time.LocalDate.now(), dayNames(text.toString())) ?: return
+            unsay(); say(right); text = StringBuilder(right)
         }
 
         /** Whether the answer of a scheduled run leaves its task undone. A run that was told no, or that made something to look at, keeps its own end. */
@@ -914,7 +1008,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                 calls = emptyList()
                 // What the model wrote when its calls came in words.
                 wrote = null
-                said.round(); docs.round(); links.drop(); unmarked.end()
+                said.round(); docs.round(); links.drop(); unmarked.end(); firstWords?.cancel(); firstWords = null
                 val sent = try { sendRound() } catch (e: java.io.IOException) { if (backToFirst()) break; put(links.broken()); throw e }
                 if (!sent) { round--; continue }
                 // A call in words comes before the call the app would make in its place.
@@ -926,6 +1020,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                 if (calls.isEmpty()) {
                     if (tooled() && net.again(text.toString(), steps, usual, msgs) { unsay() }) { maxRounds = maxOf(maxRounds, round + 2); continue }
                     if (claims()) { maxRounds = maxOf(maxRounds, round + 2); continue }
+                    sameDay(); waits()
                     if (asksOnly() && tryAgain()) { maxRounds = maxOf(maxRounds, round + 2); continue }
                     if (!said.any && steps.isEmpty()) { if (backToFirst()) break else throw RhException(Fault.empty(finish)) }
                     // A card or a picture answers on its own. Other steps with no words after them still need some.

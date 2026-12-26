@@ -89,8 +89,9 @@ private nonisolated final class LiveEar: EarEngine { func hear(_ pcm: [Int16]) -
         let s = try StandIn(.words("I hear you."), .words("Typed.")), (_, c) = try saved(s), (l, _, _) = live(c)
         await l.turn("Can you hear me right now?")
         c.submit("And now typed?"); await c.wait()
-        #expect(s.chats.count == 2)
-        let spoken = try #require(JSON.parse(s.chats[0].body)), typed = try #require(JSON.parse(s.chats[1].body))
+        let turns = s.chats.map(\.body)
+        #expect(turns.count == 2 && s.requests.filter { $0.body.contains(DoneCheck.wish) }.count == 1, "a typed answer is not asked about")
+        let spoken = try #require(JSON.parse(turns[0])), typed = try #require(JSON.parse(turns[1]))
         let spokenMessages = try #require(spoken["messages"]?.items), typedMessages = try #require(typed["messages"]?.items)
         #expect(spokenMessages.first?["role"]?.text == "system" && spokenMessages.first?["content"]?.text == typedMessages.first?["content"]?.text)
         #expect(spokenMessages.last?["content"]?.text?.contains(LiveText.tail) == true)
@@ -142,6 +143,15 @@ private nonisolated final class LiveEar: EarEngine { func hear(_ pcm: [Int16]) -
         let s = try StandIn(.call("ui_show", Cards.example), .words("")), (_, c) = try saved(s), (l, _, _) = live(c)
         await l.turn("Make a list")
         if c.entries.contains(where: { $0.kind == .card }) { #expect(l.caption == LiveModel.inChat && s.requests.filter { $0.path == "/v1/audio/speech" }.map(StandIn.input) == [LiveModel.inChat]) } else { Issue.record("no card: \(c.entries.map(\.text))") }
+    }
+
+    /// The connection is lost while the voice waits: nobody could check those words, and no tool ran.
+    @Test func whatWasHeldBackIsNotSpokenAfterAFault() async throws {
+        let s = try StandIn(), (_, c) = try saved(s), (l, _, _) = live(c)
+        s.on("/v1/chat/completions") { r in r.body.contains(DoneCheck.wish) ? .words("yes") : .raw("data: {\"choices\":[{\"delta\":{\"content\":\"I have set the reminder. \"}}]}\n\n", drops: true) }
+        await l.turn("Remind me at nine")
+        #expect(c.entries.last?.kind == .fault && l.problem != nil)
+        #expect(s.requests.filter { $0.path == "/v1/audio/speech" }.isEmpty)
     }
 
     /// A server that lists only chat models, one on chat completions and one only on Responses. The chat model answers, the phone reads

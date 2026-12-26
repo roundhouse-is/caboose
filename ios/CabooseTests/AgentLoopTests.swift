@@ -138,18 +138,18 @@ struct AgentLoopTests {
     }
 
     /// One turn with a tool that sets a reminder: the due times that ran, and the words that are left for the person.
-    private func setting(_ words: String, _ answers: [[ChatEvent]], claims: Bool = false, before: [Step] = [], no: Bool = false, judge: Bool = true) async throws -> (ran: [String], asked: Int, words: String, sent: Int) {
+    private func setting(_ words: String, _ answers: [[ChatEvent]], claims: Bool = false, before: [Step] = [], spoken: Bool = false, word: Bool? = nil, silent: Bool = false, no: Bool = false, judge: Bool = true) async throws -> (ran: [String], asked: Int, words: String, sent: Int) {
         var ran: [String] = [], asked = 0, shown = ""
         let tool = Tool(name: "reminder_add", label: "Reminder", icon: "bell", description: "Sets a reminder.", usual: .ask, parameters: []) { a, _ in ran.append(a.text("due")); return "Set." }
         let s = Script(answers)
         var a = Agent(backend: s, model: "m", session: "s", budget: .of(window: 131_072), tools: [tool], context: { _ in ToolContext(draw: { _, _ in "" }, alarm: { _ in }, search: { _ in "" }) },
                       level: { _ in .ask }, autoMode: { false }, ask: { _ in asked += 1; return no ? .no : .once })
-        a.question = words; a.changedBefore = DoneCheck.changed(before)
+        a.question = words; a.changedBefore = DoneCheck.changed(before); a.doneBefore = DoneCheck.earlier(before); a.spoken = spoken; 
         let refused: (String) -> Bool = { $0.contains("I have set it.") }
-        a.word = { _, data, _ in refused(data) ? .yes : .no }
+        a.word = { q, data, _ in q == DoneCheck.refusedWord ? refused(data) : word }
         a.decide = { q, state, _ in
             if q.map(\.name) == ["says"] { return judge ? .of(JSON.parse(refused(state.encoded) ? #"{"says":{"probabilities":{"done":0.8,"open":0.2}}}"# : #"{"says":{"probabilities":{"done":0.1,"open":0.9}}}"#)!) : .missing }
-            return q.map(\.name) == ["wants", "says"] ? .of(JSON.parse(claims ? #"{"wants":{"probabilities":{"act":0.8,"words":0.2}},"says":{"probabilities":{"done":0.8,"open":0.2}}}"# : #"{"wants":{"probabilities":{"act":0.8,"words":0.2}},"says":{"probabilities":{"done":0.1,"open":0.9}}}"#)!) : .missing
+            return silent ? .silent : word != nil ? .missing : q.map(\.name) == ["wants", "says"] ? .of(JSON.parse(claims ? #"{"wants":{"probabilities":{"act":0.8,"words":0.2}},"says":{"probabilities":{"done":0.8,"open":0.2}}}"# : #"{"wants":{"probabilities":{"act":0.8,"words":0.2}},"says":{"probabilities":{"done":0.1,"open":0.9}}}"#)!) : .missing
         }
         try await a.run([Prompt.message(.user, words)]) { e in
             switch e { case .text(let t): shown += t; case .unsay(let n): shown = String(decoding: shown.utf8.dropLast(n), as: UTF8.self); default: break }
@@ -170,10 +170,27 @@ struct AgentLoopTests {
         #expect(r.ran == ["2026-12-27T18:00"] && r.words == "Done.", "\(r)")
         let again = try await setting("Remind me tomorrow at 6", [said("It is set."), said("It is set.")], claims: true)
         #expect(again.ran.isEmpty && again.words == "It is set.", "\(again)")
+        // Live says itself that it did not work, also where only the chat model can tell.
+        for w in [nil, true] as [Bool?] {
+            let live = try await setting("Remind me tomorrow at 6", [said("It is set."), said("It is set.")], claims: true, spoken: true, word: w)
+            #expect(live.ran.isEmpty && live.words == DoneCheck.plain, "\(live)")
+        }
+        let busy = try await setting("Remind me tomorrow at 6", [said("It is set."), said("It is set.")], spoken: true, word: true, silent: true)
+        #expect(busy.words == DoneCheck.plain, "a busy decision model lets nothing false through: \(busy)")
+        let day = try await setting("Remind me tomorrow at 6", [due("18:00"), said("Set for Saturday at 6.")])
+        #expect(day.words == "Set for Sunday at 6.", "\(day)")
+        let aloud = try await setting("Remind me tomorrow at 6", [due("18:00"), said("Set for Saturday at 6. Anything else?")], spoken: true)
+        #expect(aloud.words == "Set for Sunday at 6. Anything else?", "\(aloud)")
         // "It is already set" is true when an earlier answer set it. Sent back, a model set it a second time.
         let set = Step(id: "a", tool: "reminder_add", arguments: "{}", state: .done), read = Step(id: "b", tool: "weather", arguments: "{}", state: .done)
         let earlier = try await setting("Did you set it?", [said("Yes, it is set."), due("18:00"), said("Set.")], claims: true, before: [read, set])
         #expect(earlier.ran.isEmpty && earlier.words == "Yes, it is set.", "\(earlier)")
+        // A talk often sets two things, and the second is not set because the first was. What is really there is not doubted.
+        var nadia = set; nadia.result = "Reminder set for tomorrow, 17:00: Call Nadia"
+        let second = try await setting("And at 6 to take the cake out", [said("That is set too."), said("It is set.")], claims: true, before: [nadia], spoken: true)
+        #expect(second.words == DoneCheck.plain, "\(second)")
+        let there = try await setting("Did you set it?", [said("Yes, it is set.")], before: [nadia], spoken: true)
+        #expect(there.words == "Yes, it is set." && there.sent == 1, "\(there)")
         #expect(!DoneCheck.changed([read, Step(id: "c", tool: "reminder_add", arguments: "{}", state: .skipped), Step(id: "d", tool: "more_tools", arguments: "{}", state: .done)]))
         let asks = try await setting("Remind me", [said("What day?")])
         #expect(asks.words == "What day?" && asks.sent == 1)

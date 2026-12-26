@@ -43,6 +43,9 @@ object PhoneStart {
         return if (w.isEmpty()) text else "Not done yet. Tap the notification to ${w.joinToString(", and to ")}.\n\n$text".trim()
     }
 
+    /** The same for an answer that is spoken and says that it is done: only what is true. The words of the model stay where something else was really done. */
+    fun aloud(text: String, steps: List<ToolStep>): String = report(if (steps.any { it.status == "done" && it.risk != "read" && waiting(it.result) == null }) text else "", steps)
+
     private fun notify(ctx: Context, i: Intent, what: String): Boolean {
         if (!Notif.canPost(ctx) || !NotificationManagerCompat.from(ctx).areNotificationsEnabled()) return false
         Notif.channels(ctx)

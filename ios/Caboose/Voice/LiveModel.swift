@@ -200,7 +200,7 @@ nonisolated enum LiveBack {
         opened = false; look.off(); sign.end(); chat.reached = nil; chat.talking = nil
         realtime?.keepNow()
         loop?.cancel(); ear?.cancel(); microphone.close()
-        chat.heard = nil; chat.unheard = nil
+        chat.heard = nil; chat.unheard = nil; chat.waits = nil
         chat.resolve(.stopped); chat.stop()
         chat.app.ear.hold(false)
         AudioSession.stop()
@@ -307,18 +307,25 @@ nonisolated enum LiveBack {
         voice.patient = thinksAloud
         chat.heard = { voice.add($0) }
         chat.unheard = { [unowned self] in
-            thinksAloud = true; voice.patient = true
+            // Words that nobody heard yet did no harm.
+            if !voice.patient { thinksAloud = true; voice.patient = true }
             voice.unsay(); caption = ""; phase = .thinking
         }
+        var held = false
+        chat.waits = { [unowned self] in held = $0; voice.patient = $0 || thinksAloud; voice.add("") }
         chat.reached = { [look] in look.sent(seen != nil) }
         hush = { voice.stop() }
         chat.submit(text, waits: false, look: seen, spoken: true)
         turns += 1
         await withTaskCancellationHandler {
             await chat.wait()
-            chat.heard = nil; chat.unheard = nil; chat.reached = nil
+            chat.heard = nil; chat.unheard = nil; chat.waits = nil; chat.reached = nil
             look.sent(false)
-            if let last = chat.entries.last, last.kind == .fault { problem = last.text }
+            if let last = chat.entries.last, last.kind == .fault {
+                problem = last.text
+                // Cut off before it was checked, so it can say that something is done that is not.
+                if held { voice.unsay() }
+            }
             if chat.onlyCard { caption = Self.inChat; voice.add(Self.inChat) }
             await voice.end()
         } onCancel: { Task { @MainActor in voice.stop() } }

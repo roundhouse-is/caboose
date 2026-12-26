@@ -65,6 +65,8 @@ class ReminderTurnTest {
     @Volatile private var small: Pair<String, String>? = null
     /** What the decision model says, null for a server without one. */
     @Volatile private var corrects: Double? = 0.95
+    /** What it answers when there is no [corrects]: 404 for a server without decisions, 503 for a busy one. */
+    @Volatile private var missing = 404
     /** Raw answers of the model that come before all else: a due time, or words. */
     private val turn = ArrayDeque<String>()
     /** The decision model says that an answer claims something was done. */
@@ -77,6 +79,7 @@ class ReminderTurnTest {
     @Volatile private var plain = false
     private val gates = mutableListOf<String>()
     private val tomorrow = LocalDate.now().plusDays(1)
+    private val states = java.util.concurrent.CopyOnWriteArrayList<String>()
     private fun at(h: Int) = tomorrow.atTime(LocalTime.of(h, 0)).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
 
     @Before fun up() = runBlocking {
@@ -86,15 +89,16 @@ class ReminderTurnTest {
                 val body = runCatching { Json.parseToJsonElement(request.body.readUtf8()).jsonObject }.getOrNull() ?: JsonObject(emptyMap())
                 return when (request.path?.substringBefore('?')) {
                     "/v1/chat/completions" -> { chats += body; val last = body["messages"]!!.jsonArray.last().jsonObject; val said = last["content"].toString()
+
                         when {
-                            turn.isNotEmpty() -> turn.removeFirst().let { a -> if (a.startsWith("T")) sse("""{"tool_calls":[{"index":0,"id":"t${chats.size}","type":"function","function":{"name":"reminder_add","arguments":${Json.encodeToString("""{"title":"$CAKE","due":"$tomorrow$a"}""")}}}]}""", "tool_calls") else sse("""{"content":"$a"}""", "stop") }
+                            turn.isNotEmpty() && "Question: This is what a person" !in said -> turn.removeFirst().let { a -> if (a.startsWith("T")) sse("""{"tool_calls":[{"index":0,"id":"t${chats.size}","type":"function","function":{"name":"reminder_add","arguments":${Json.encodeToString("""{"title":"$CAKE","due":"$tomorrow$a"}""")}}}]}""", "tool_calls") else sse("""{"content":"$a"}""", "stop") }
                             last["role"]!!.jsonPrimitive.content == "tool" -> sse("""{"content":"Done."}""", "stop")
                             // It thinks before it answers, so a few tokens are not enough.
                             "Question: " in said && small != null -> if (body["max_tokens"]!!.jsonPrimitive.int < 500) sse("""{"reasoning":"Let me see."}""", "length") else sse("""{"content":"${if ("one more reminder" in said) small!!.second else small!!.first}"}""", "stop")
                             else -> sse("""{"tool_calls":[${calls.removeFirst().mapIndexed { i, a -> """{"index":$i,"id":"c${chats.size}-$i","type":"function","function":{"name":"reminder_add","arguments":${Json.encodeToString(a)}}}""" }.joinToString(",")}]}""", "tool_calls")
                         }
                     }
-                    "/v1/systemone" -> corrects?.let { p -> MockResponse().setBody(buildJsonObject { put("answers", buildJsonObject { body["questions"]!!.jsonObject.keys.forEach { k -> put(k, buildJsonObject { if (k == "wants" || k == "says") put("probabilities", buildJsonObject { val yes = if (claims && lie in body.toString()) 0.8 else 0.1; put(if (k == "wants") "act" else "done", yes); put(if (k == "wants") "words" else "open", 1 - yes) }) else put("noul", if (k.startsWith("moves")) p else if (k.startsWith("more")) 1 - p else if (plain && k != app.caboose.agent.AskCheck.NAME) 0.05 else 0.95) }) } }) }.toString()) } ?: MockResponse().setResponseCode(404)
+                    "/v1/systemone" -> { if (body["questions"]?.jsonObject?.containsKey("wants") == true) states += body["state"].toString(); corrects?.let { p -> MockResponse().setBody(buildJsonObject { put("answers", buildJsonObject { body["questions"]!!.jsonObject.keys.forEach { k -> put(k, buildJsonObject { if (k == "wants" || k == "says") put("probabilities", buildJsonObject { val yes = if (claims && lie in body.toString()) 0.8 else 0.1; put(if (k == "wants") "act" else "done", yes); put(if (k == "wants") "words" else "open", 1 - yes) }) else put("noul", if (k.startsWith("moves")) p else if (k.startsWith("more")) 1 - p else if (plain && k != app.caboose.agent.AskCheck.NAME) 0.05 else 0.95) }) } }) }.toString()) } ?: MockResponse().setResponseCode(missing) }
                     else -> MockResponse().setResponseCode(404)
                 }
             }
@@ -212,6 +216,56 @@ class ReminderTurnTest {
         assertEquals("It is set.", turn("Remind me tomorrow at 6 to take the cake out", "It is set.", "It is set.")); assertEquals(2, chats.size)
         claims = false; chats.clear()
         assertEquals("What day?", turn("Remind me to take the cake out", "What day?")); assertEquals(1, chats.size)
+    }
+
+    /** What Live would say aloud: nothing before it is whole, and never that it is set when it is not. */
+    @Test fun aSpokenAnswerNeverSaysThatItIsSetWhenItIsNot() = runBlocking {
+        claims = true; plain = true
+        val heard = spoken("Remind me tomorrow at 6 to take the cake out", "It is set.", "It is set.")
+        assertEquals(app.caboose.agent.DoneCheck.PLAIN, heard.first); assertEquals(true, heard.second)
+        claims = false; chats.clear()
+        assertEquals("Paris.", spoken("What is the capital of France?", "Paris.").first)
+        corrects = null; small = "yes" to "yes"; chats.clear()
+        assertEquals("the chat model says it", app.caboose.agent.DoneCheck.PLAIN to true, spoken("Remind me tomorrow at 6 to take the cake out", "It is set.", "It is set."))
+        missing = 503; chats.clear()
+        assertEquals("a busy decision model lets nothing false through", app.caboose.agent.DoneCheck.PLAIN to true, spoken("Remind me tomorrow at 6 to take the cake out", "It is set.", "It is set."))
+    }
+    /** A talk often sets two things, and the second is not set because the first was. What is really there is not doubted. */
+    @Test fun aSecondThingThatWasNotSetIsNotClaimedEither() = runBlocking {
+        val before = listOf(Message(conversationId = CHAT, role = "user", content = "Remind me tomorrow at 5 to call Nadia", createdAt = 1),
+            Message(conversationId = CHAT, role = "assistant", content = "It is set.", createdAt = 2, toolJson = app.caboose.data.SavedSteps.encode(listOf(app.caboose.agent.ToolStep("c1", "reminder.add", "{}", "done", "Reminder set for tomorrow, 17:00: Call Nadia", risk = "act")))))
+        claims = true; plain = true
+        assertEquals(app.caboose.agent.DoneCheck.PLAIN to true, spoken("And at 6 to take the cake out", "It is set too.", "It is set.", before = before))
+        claims = false; chats.clear()
+        assertEquals("Yes, it is set.", spoken("Did you set it?", "Yes, it is set.", before = before).first); assertEquals(1, chats.count { "tools" in it })
+    }
+
+    /** A spoken day is put right as soon as its sentence is whole, and only once. */
+    @Test fun aWrongDayIsPutRightBeforeItIsSpoken() = runBlocking {
+        plain = true; val after = tomorrow.plusDays(1).dayOfWeek.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.ENGLISH); val right = tomorrow.dayOfWeek.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.ENGLISH)
+        assertEquals("It is set for $right at 6. Anything else?" to false, spoken("Remind me tomorrow at 6 to take the cake out", "T18:00", "It is set for $after at 6. Anything else?"))
+    }
+
+    /** "Yes, please" alone was taken for words, and a false "it is set" was spoken. */
+    @Test fun aYesIsJudgedByWhatWasOffered() = runBlocking {
+        claims = true; plain = true
+        spoken("Yes, please.", "It is set.", "It is set.", before = listOf(Message(conversationId = CHAT, role = "user", content = "I am boiling eggs.", createdAt = 1), Message(conversationId = CHAT, role = "assistant", content = "Shall I set a timer?", createdAt = 2)))
+        assertTrue(states.isNotEmpty()); assertTrue("$states", states.all { "Assistant: Shall I set a timer?" in it })
+    }
+
+    /** Without a decision model the first sentence is asked about, and the voice begins while the rest still comes. */
+    @Test fun aLongAnswerIsNotWaitedFor() = runBlocking {
+        corrects = null; small = "no" to "no"; plain = true
+        assertEquals(false, spoken("Why is the sky blue?", "Air scatters blue light. " + "It goes in all directions. ".repeat(30)).second)
+    }
+
+    /** The words that are left, and whether the voice still waited for them at the end. */
+    private suspend fun spoken(words: String, vararg answers: String, before: List<Message> = emptyList()): Pair<String, Boolean> {
+        turn += answers; val text = StringBuilder(); var held = false; db.dao().upsert(Conversation(CHAT, "Cake", 0, 0))
+        Agent(ctx, db).run(CHAT, before + Message(conversationId = CHAT, role = "user", content = words, createdAt = 3), null, useTools = true, action = Action.Live, spoken = true) { e ->
+            when (e) { is AgentEvent.Text -> text.append(e.delta); is AgentEvent.Unsay -> { assertTrue("nothing of it was spoken", held); e.from(text) }; is AgentEvent.Hold -> held = e.on; is AgentEvent.Gate -> e.decide.complete(true); else -> {} }
+        }
+        return text.toString() to held
     }
 
     /** "It is already set" is true when an earlier answer set it. Sent back, a model set it a second time. */

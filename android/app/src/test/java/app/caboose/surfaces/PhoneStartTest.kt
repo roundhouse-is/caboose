@@ -13,6 +13,12 @@ class PhoneStartTest {
         assertEquals("Not done yet. Tap the notification to set an alarm for 07:30.\n\nYour alarm is set.", PhoneStart.report("Your alarm is set.", listOf(s)))
         assertEquals("Not done yet. Tap the notification to set an alarm for 07:30, and to open https://example.test.", PhoneStart.report("", listOf(s, step(PhoneStart.pending("open https://example.test")))))
     }
+    /** "Your timer is set" was heard in Live with the phone in the pocket, and no timer ran. */
+    @Test fun aloudOnlyWhatIsTrueIsSaid() {
+        val waits = step(PhoneStart.pending("start a timer for 600 seconds")).copy(risk = "act")
+        assertEquals("Not done yet. Tap the notification to start a timer for 600 seconds.", PhoneStart.aloud("Your timer is set.", listOf(waits, step("Saturday").copy(risk = "read"))))
+        assertEquals("Not done yet. Tap the notification to start a timer for 600 seconds.\n\nThe reminder is set too.", PhoneStart.aloud("The reminder is set too.", listOf(waits, step("Reminder set.").copy(risk = "act"))))
+    }
     @Test fun aRunWithNothingWaitingIsLeftAlone() {
         assertEquals("ok", PhoneStart.report("ok", listOf(step("Alarm set for 07:30."), step("Not done.", "failed")))); assertEquals("ok", PhoneStart.report("ok", emptyList()))
     }

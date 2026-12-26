@@ -179,6 +179,7 @@ internal class EvalSenses(private val app: Application) {
             when (ev) {
                 is AgentEvent.Text -> { if (first < 0 && ev.delta.isNotBlank()) first = since(t0); full.append(ev.delta); voice.add(ev.delta) }
                 is AgentEvent.Unsay -> { ev.from(full); voice.patient = true; voice.unsay() }
+                is AgentEvent.Hold -> { voice.patient = ev.on; voice.add("") }
                 is AgentEvent.Reworded -> { full.setLength(0); full.append(ev.text) }
                 is AgentEvent.Steps -> steps = ev.steps
                 is AgentEvent.Gate -> gates += asked(ev, gate)

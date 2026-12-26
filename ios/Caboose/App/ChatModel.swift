@@ -115,6 +115,8 @@ import SwiftData
     @ObservationIgnored var heard: ((String) -> Void)?
     /// The words it heard in this turn were thinking.
     @ObservationIgnored var unheard: (() -> Void)?
+    /// The words that come may have to be taken back, so they are spoken once all are there. False: they can be spoken as they come.
+    @ObservationIgnored var waits: ((Bool) -> Void)?
 
     /// The picture of a message, or a document, that was deleted and can still be brought back.
     let removal: Removal<Filed>
@@ -924,9 +926,9 @@ import SwiftData
                 guard let self else { return [] }
                 return EventZones.read(entries.compactMap(\.kept).flatMap(\.rounds).flatMap(\.calls) + now) + entries.filter { $0.role == .user }.flatMap { e in e.files.filter { !$0.gone }.compactMap { FileText($0.words)?.parts.joined(separator: "\n") } + [e.text] }
             }
-            agent.word = { [app, model, on] q, data, seconds in
-                let server = on ?? app.settings.of(.chat)
-                return await app.client(server).decideWord(app.states[server.url].list?.helper ?? model, question: q, data: data, seconds: seconds)
+            agent.word = { [app, model, on, spokenTurn] q, data, seconds in
+                let server = on ?? app.settings.of(.chat), helper = spokenTurn ? nil : app.states[server.url].list?.helper
+                return switch await app.client(server).decideWord(helper ?? model, question: q, data: data, seconds: seconds) { case .yes: true; case .no: false; default: nil }
             }
             agent.zoned = { [app, model, on] q in
                 let server = on ?? app.settings.of(.chat), helper = app.states[server.url].list?.helper ?? model, client = app.client(server)
@@ -934,6 +936,10 @@ import SwiftData
                     word: { await client.decideWord(model, question: $0, data: $1, seconds: EventZones.seconds) }
             }
             agent.made = wants?.0; agent.alone = wants.map { !$0.1 }
+            agent.spoken = spokenTurn
+            if spokenTurn { agent.doneBefore = DoneCheck.earlier(entries[..<at].flatMap(\.steps)) }
+            agent.language = { [own = app.phone.own] in PhoneVoices.tell($0, own: own) ?? "en" }
+            agent.saidBefore = DoneCheck.before(entries[..<at].last { $0.role == .user && !$0.text.isBlank }?.text ?? "", earlier ?? "")
             agent.changedBefore = DoneCheck.changed(entries[..<at].flatMap(\.steps))
             agent.scheduled = self.run.map { .init(tries: !$0.resumed, billed: app.settings.search.billed) }
             if let unasked = Unasked.now {
@@ -973,6 +979,7 @@ import SwiftData
                     switch e {
                     case .text(let t): say(t)
                     case .unsay(let n): full.takeBack(n); streaming = full; unheard?()
+                    case .hold(let on): waits?(on)
                     case .card(let c): show(c)
                     case .document(let d): show(d)
                     case .reworded(let t): full = t; streaming = t

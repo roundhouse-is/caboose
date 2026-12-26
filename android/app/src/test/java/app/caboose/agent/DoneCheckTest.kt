@@ -11,18 +11,24 @@ class DoneCheckTest {
     private fun options(k: String) = v[k]!!.jsonObject.mapValues { it.value.jsonPrimitive.content }
 
     @Test fun theWordsAreTheSameOnBothPhones() {
-        assertEquals(listOf("wants", "says", "again", "denied").map { v[it]!!.jsonPrimitive.content }, listOf(DoneCheck.WANTS, DoneCheck.SAYS, DoneCheck.AGAIN, DoneCheck.DENIED))
+        assertEquals(listOf("wants", "says", "again", "denied", "plain", "word").map { v[it]!!.jsonPrimitive.content }, listOf(DoneCheck.WANTS, DoneCheck.SAYS, DoneCheck.AGAIN, DoneCheck.DENIED, DoneCheck.PLAIN, DoneCheck.WORD))
         assertEquals(listOf("refused", "refusedWord", "stands").map { v[it]!!.jsonPrimitive.content }, listOf(DoneCheck.REFUSED, DoneCheck.REFUSED_WORD, DoneCheck.STANDS)); assertEquals(options("refusedOptions"), DoneCheck.REFUSED_OPTIONS)
         assertEquals(options("wantsOptions"), DoneCheck.WANTS_OPTIONS); assertEquals(options("saysOptions"), DoneCheck.SAYS_OPTIONS)
+        assertEquals(v["wish"]!!.jsonPrimitive.content, DoneCheck.WISH)
+        assertEquals(v["saysAfter"]!!.jsonPrimitive.content, DoneCheck.SAYS_AFTER); assertEquals(options("saysAfterOptions"), DoneCheck.SAYS_AFTER_OPTIONS)
+        assertTrue(DoneCheck.begun("It is set. An")); assertFalse(DoneCheck.begun("It is set.")); assertFalse(DoneCheck.begun("At 6.30"))
         assertTrue(DoneCheck.fits("Set.")); assertFalse(DoneCheck.fits("x".repeat(601)))
     }
 
     @Test fun bothHaveToBeLikelier() {
         for (c in v["scores"]!!.jsonArray.map { it.jsonObject }) {
             fun odds(yes: String, no: String) = c[yes]!!.jsonPrimitive.doubleOrNull?.let { p -> buildJsonObject { putJsonObject("probabilities") { put(yes, p); put(no, 1 - p) } } } ?: JsonNull
-            assertEquals("$c", c["claims"]!!.jsonPrimitive.boolean, DoneCheck.claims(Scored.Of(buildJsonObject { put("wants", odds("act", "words")); put("says", odds("done", "open")) })))
+            val says = c["earlier"]?.jsonPrimitive?.doubleOrNull?.let { e -> val d = c["done"]!!.jsonPrimitive.double; buildJsonObject { putJsonObject("probabilities") { put("done", d); put("earlier", e); put("open", 1 - d - e) } } } ?: odds("done", "open")
+            assertEquals("$c", c["claims"]!!.jsonPrimitive.boolean, DoneCheck.claims(Scored.Of(buildJsonObject { put("wants", odds("act", "words")); put("says", says) })))
         }
         assertFalse(DoneCheck.claims(Scored.Missing)); assertFalse(DoneCheck.claims(Scored.Silent))
+        // A late answer holds no voice up. Without an answer the voice waits, and the chat model is asked.
+        for (none in listOf(Scored.Silent, Scored.Missing)) assertFalse("nobody said that nothing is to be done", DoneCheck.onlyWords(none))
     }
 
     @Test fun aNoCountsUntilTheSameToolRan() {

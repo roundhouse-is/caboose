@@ -39,6 +39,8 @@ enum AgentEvent {
     /// The last bytes of the text were thinking and not a part of the answer.
     case unsay(Int)
     case steps([Step])
+    /// Whether a spoken answer waits until it is whole, because it may have to be taken back, see `DoneCheck`.
+    case hold(Bool)
     /// What the next turn sends again, after each result.
     case rounds([KeptRound])
     /// The reasoning_content of the answer, which the next turn sends again with it.
@@ -102,8 +104,6 @@ struct Agent {
     var question = ""
     /// Asks the decision model, for at most this many seconds.
     var decide: ([Question], JSON, Double) async -> Scored = { _, _, _ in .missing }
-    /// A yes or no of the chat model, for a server without a decision model.
-    var word: (String, String, Double) async -> DecideWord? = { _, _, _ in nil }
     /// Quiet check before an approval card for a change-making tool, returning false to drop an unasked call.
     var checkAsked: (Tool, String) async -> Bool = { _, _ in true }
     /// The person's words in this chat and what tools read in it, with the calls of this turn. Nil for a call that the app made itself.
@@ -114,6 +114,16 @@ struct Agent {
     var allowed: (Tool, String) async -> Bool = { _, _ in false }
     /// An earlier answer of the chat did something, see `DoneCheck.changed`.
     var changedBefore = false
+    /// What it did, see `DoneCheck.earlier`.
+    var doneBefore = ""
+    /// The words just before the message, see `DoneCheck.before`.
+    var saidBefore = ""
+    /// The answer is spoken, so what is not true is not said first and put right after.
+    var spoken = false
+    /// Asks the chat model for a yes, where no decision model answers.
+    var word: (String, String, Double) async -> Bool? = { _, _, _ in nil }
+    /// The language that an answer is in.
+    var language: (String) -> String = { _ in "en" }
     /// Set for a scheduled run.
     var scheduled: RunCheck.Rules?
     /// The documents of this answer.
@@ -170,14 +180,58 @@ struct Agent {
         }
         // `did`: a tool ran that may have changed, sent or made something. `claimed`: the answer said that something is done and nothing was. `timed`: a call was given back because of its time.
         var did = false, claimed = false, timed = false
+        // What the calls of this turn that set, changed or sent something were for, see `DueDay`. Nil for one without a day.
+        var dues: [DueDay.Due?] = []
+        // What the person wants, asked while the model begins, and only while the voice waits for it. `onlyWords`: an answer in words, so nothing in it can be a false claim.
+        let wish = Wish()
+        var onlyWords = false, unread = false, firstWords: Wish?
+        func hold(_ on: Bool) { if wish.open != on { wish.open = on; emit(.hold(on)) } }
+        if spoken, !spec.isEmpty || inWords {
+            hold(true)
+            wish.task = Task { [decide, word, question, saidBefore] in
+                let state = DoneCheck.state(question, "", before: saidBefore), s = await decide([DoneCheck.wants], state, DoneCheck.spokenSeconds)
+                let act: Bool? = if case .of = s { !DoneCheck.onlyWords(s) } else if s == .missing { await word(DoneCheck.wish, state.encoded, DoneCheck.spokenSeconds) } else { nil }
+                if !Task.isCancelled { wish.act = act; wish.told = true; wish.settled?() }
+            }
+        }
+        defer { wish.task?.cancel(); firstWords?.task?.cancel() }
+        func wished() { if wish.told { wish.told = false; onlyWords = wish.act == false; unread = wish.act == nil } }
+        /// `falsely`, unless they want nothing done. What they want can still be asked when a short answer is there, and the first of the two that settles it counts.
+        func lies(_ text: String) async -> Bool {
+            wished()
+            if onlyWords { return false }
+            let first = FirstAnswer(1)
+            first.tasks = [Task { first.says(await falsely(text)) }]
+            wish.settled = { if wish.act == false { first.says(false) } }
+            defer { wish.settled = nil; first.tasks.forEach { $0.cancel() } }
+            return await withTaskCancellationHandler { await first.value() } onCancel: { Task { @MainActor in first.says(false) } }
+        }
+        /// Lets the voice begin as soon as what is there needs no taking back.
+        func free(_ text: String) {
+            guard wish.open else { return }
+            wished()
+            if !DoneCheck.fits(text) { if !text.isBlank { hold(false) } }
+            // After a no the whole answer is looked at, whatever else the turn did.
+            else if !DoneCheck.refused(steps).isEmpty { return }
+            else if did {
+                guard dues.count == 1, dues[0] != nil else { return hold(false) }
+                if DoneCheck.begun(text), !text.contains("http"), DueDay.names(text, DueDay.names(language(text))) { sameDay(text); hold(false) }
+            } else if onlyWords { hold(false) }
+            else if unread, !changedBefore, DoneCheck.begun(text) {
+                if let f = firstWords { if f.no { hold(false) }; return }
+                let f = Wish(); firstWords = f
+                f.task = Task { let no = await !falsely(text); if !Task.isCancelled { f.no = no } }
+            }
+        }
         /// Takes an answer back that says something is done when no tool did anything or the person said no, and lets the model go on once. True
-        /// when the model goes on. An answer that says it again after a no gives way to the words of the app.
+        /// when the model goes on. An answer that says it again after a no gives way to the words of the app, and so
+        /// does any in Live.
         func claims(_ text: String) async throws -> Bool {
             let refused = scheduled == nil ? DoneCheck.refused(steps) : []
             if !refused.isEmpty {
                 guard !spec.isEmpty || inWords, DoneCheck.fits(text) else { return false }
                 let state = DoneCheck.refusedState(question, refused, text), says: Bool
-                if let known = DoneCheck.saysDone(await decide([DoneCheck.refusal], state, DoneCheck.seconds)) { says = known } else { says = await word(DoneCheck.refusedWord, state.encoded, DoneCheck.wordSeconds) == .yes }
+                if let known = DoneCheck.saysDone(await decide([DoneCheck.refusal], state, DoneCheck.seconds)) { says = known } else { says = await word(DoneCheck.refusedWord, state.encoded, DoneCheck.wordSeconds) == true }
                 try Task.checkCancellation()
                 guard says else { return false }
                 unsay()
@@ -186,14 +240,20 @@ struct Agent {
                 messages.append(Prompt.message(.assistant, text)); messages.append(Prompt.message(.user, DoneCheck.denied))
                 return true
             }
-            guard !claimed, !did, !changedBefore, !spec.isEmpty || inWords, DoneCheck.fits(text), !steps.contains(where: RunCheck.shows) else { return false }
-            let scored = await decide([DoneCheck.wants, DoneCheck.says], DoneCheck.state(question, text), DoneCheck.seconds)
+            guard !claimed || spoken, !did, !changedBefore || spoken, !spec.isEmpty || inWords, DoneCheck.fits(text), !steps.contains(where: RunCheck.shows) else { return false }
+            let no = await !lies(text)
             try Task.checkCancellation()
-            guard DoneCheck.claims(scored) else { return false }
-            claimed = true
+            if no { return false }
             unsay()
+            if claimed { say(DoneCheck.plain, &said, emit); return false }
+            claimed = true
             messages.append(Prompt.message(.assistant, text)); messages.append(Prompt.message(.user, DoneCheck.again))
             return true
+        }
+        /// Writes the day of the one thing that was set where the model says another one.
+        func sameDay(_ text: String) {
+            guard !spoken || wish.open, dues.count == 1, let due = dues[0], DoneCheck.fits(text), let right = DueDay.fix(text, due, today: .init(.now), names: DueDay.names(language(text))) else { return }
+            unsay(); say(right, &said, emit)
         }
         /// The second try failed or said nothing, and did nothing: the first answer stands again, with its question. False when there is none to go back to.
         func backToFirst() async -> Bool {
@@ -211,7 +271,7 @@ struct Agent {
             var text = "", held = "", calls: [ToolCall] = [], thought = ""
             // What the model wrote when its calls came in words.
             var penned: String?
-            said.round(); links.drop(); _ = unmarked.end(); documents?.next()
+            said.round(); links.drop(); _ = unmarked.end(); documents?.next(); firstWords?.task?.cancel(); firstWords = nil
             let tapped = round == 1 ? made : nil, strictly = strict && !spec.isEmpty && tapped == nil
             let ask = ChatRequest(model: model, messages: messages, tools: strictly ? StrictTools.of(spec) : spec, session: routing, maxOut: budget.maxOut)
             if !counted { est = ToolRoom.counted(ask.messages, ask.tools) }
@@ -222,7 +282,7 @@ struct Agent {
                     switch e {
                     case .text(let t):
                         text += t
-                        if await first?.holds(t) == true { held += t } else { say(await links.add(spoken ? unmarked.add(t) : t), &said, emit) }
+                        if await first?.holds(t) == true { held += t } else { say(await links.add(spoken ? unmarked.add(t) : t), &said, emit); free(text) }
                     case .unsaid:
                         unsay()
                         text = ""; held = ""
@@ -335,6 +395,7 @@ struct Agent {
                     continue
                 }
                 if try await claims(text) { rounds = max(rounds, round + 2); continue }
+                sameDay(text)
                 asks = try await asksOnly()
                 // Once, and not when the run did something: a task must not be done twice.
                 if asks, scheduled?.tries == true, asked == nil, !touched, !spec.isEmpty || inWords, !steps.contains(where: { $0.decision == .once }) {
@@ -403,7 +464,8 @@ struct Agent {
                     continue
                 }
                 let result = try await perform(c, kit.find(c.name), &steps, said: led(i), slip: TownNow.slip(c.name, c.arguments, messages), known: { await turn.now() }, calls: turn.calls, answer: { told = $0 }, emit)
-                if changes, steps.last?.state == .done { did = true }
+                if spoken, !DoneCheck.refused(steps).isEmpty { hold(true) }
+                if changes, steps.last?.state == .done { did = true; if spoken { hold(true) }; dues.append(JSON.parse(c.arguments).flatMap(DueDay.of)) }
                 let printed = net.printed(c.name, c.arguments, result, Cards.Trust(steps))
                 printed.cards.forEach { emit(.card($0)) }
                 answer(c.name == SkillTool.name ? result : Web.fenced(c.name, Prompt.cap(result, [WebPages.name, DocRead.name, MailTools.read].contains(c.name) ? budget.pageChars : budget.resultChars), server: kit.find(c.name)?.server ?? "") + printed.line)
@@ -453,6 +515,42 @@ struct Agent {
         end.cards.forEach { emit(.card($0)) }
         if !end.note.isEmpty { emit(.text("\n\n" + end.note)) }
         emit(.finished(model: served, cut: Self.cut(finish), asks: asks))
+    }
+
+    /// What the decision model said of the message, and whether the voice waits for it.
+    @MainActor private final class Wish { var task: Task<Void, Never>?, open = false, no = false, told = false, act: Bool?, settled: (() -> Void)? }
+
+    /// Whether `answer` says that something is done, in a turn in which nothing was.
+    private func falsely(_ answer: String) async -> Bool {
+        if !spoken { return DoneCheck.claims(await decide([DoneCheck.wants, DoneCheck.says], DoneCheck.state(question, answer, before: saidBefore), DoneCheck.seconds)) }
+        if changedBefore, doneBefore.isEmpty { return false }
+        // Nobody can read a spoken answer again. So where no decision model answers in time, the chat model is asked as well, and the first of them that knows it says it.
+        let first = FirstAnswer(changedBefore ? 1 : 2), nap = Task { try? await Task.sleep(for: .seconds(DoneCheck.wordAfter)) }
+        first.tasks = [Task {
+            let s = await decide([DoneCheck.wants, changedBefore ? DoneCheck.saysAfter : DoneCheck.says], DoneCheck.state(question, answer, earlier: changedBefore ? doneBefore : "", before: saidBefore), DoneCheck.spokenSeconds)
+            if case .of = s { first.says(DoneCheck.claims(s)) } else { nap.cancel(); first.says(nil) }
+        }]
+        if !changedBefore {
+            first.tasks.append(Task {
+                await nap.value
+                if !Task.isCancelled { first.says(await word(DoneCheck.word, DoneCheck.state(question, answer, before: saidBefore).encoded, DoneCheck.spokenSeconds)) }
+            })
+        }
+        defer { nap.cancel(); first.tasks.forEach { $0.cancel() } }
+        return await withTaskCancellationHandler { await first.value() } onCancel: { Task { @MainActor in first.says(false) } }
+    }
+    /// The first of a few questions that knows an answer. False when none does.
+    @MainActor private final class FirstAnswer {
+        var tasks: [Task<Void, Never>] = []
+        private var left: Int, said: Bool?, waits: CheckedContinuation<Bool, Never>?
+        init(_ n: Int) { left = n }
+        func says(_ yes: Bool?) {
+            left -= 1
+            guard said == nil, yes != nil || left == 0 else { return }
+            said = yes ?? false
+            waits?.resume(returning: said ?? false); waits = nil
+        }
+        func value() async -> Bool { if let said { return said }; return await withCheckedContinuation { waits = $0 } }
     }
 
     private func wrote(_ steps: [Step]) -> Bool { steps.contains { $0.tool == DocWrite.name && $0.state == .done } }

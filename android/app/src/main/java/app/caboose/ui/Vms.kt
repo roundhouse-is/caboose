@@ -747,6 +747,7 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
                 is AgentEvent.Plan -> plan = ev.question
                 is AgentEvent.Working -> s.live.update { (it ?: LiveTurn()).said(ev.text) }
                 is AgentEvent.Quiet -> s.live.update { (it ?: LiveTurn()).copy(quiet = ev.silent) }
+                is AgentEvent.Hold -> {}
                 is AgentEvent.Remembered -> remembered += ev.text
                 is AgentEvent.Kept -> s.live.update { (it ?: LiveTurn()).copy(kept = ev.log) }
                 is AgentEvent.Card -> cards.put(ev)
@@ -1998,9 +1999,11 @@ class LiveVm(app: Application) : AndroidViewModel(app) {
                         full.append(ev.delta); said.value = CardText.soFar(full.toString()); voice.add(ev.delta)
                     }
                     is AgentEvent.Unsay -> {
-                        ev.from(full); said.value = full.toString(); thinksAloud = true; voice.patient = true
+                        ev.from(full); said.value = full.toString(); // Words that nobody heard yet did no harm.
+                        if (!voice.patient) { thinksAloud = true; voice.patient = true }
                         voice.unsay(); saying.value = ""; phase.value = LivePhase.Thinking
                     }
+                    is AgentEvent.Hold -> { voice.patient = ev.on || thinksAloud; voice.add("") }
                     is AgentEvent.Steps -> { steps.value = ev.steps; gate.update { g -> g?.takeUnless { it.decide.isCompleted } } }
                     is AgentEvent.Gate -> { gate.value = GateReq(ev.step, ev.summary, ev.decide, ev.tool, ev.yes, ev.picks, ev.saves, ev.own, ev.work, ev.secret); Away.ask(ev, Away.front.map { !it }, id, here?.turn?.temporary == true, live = true) }
                     is AgentEvent.Image, is AgentEvent.Clip, is AgentEvent.Remembered, is AgentEvent.Events, is AgentEvent.AtComputer, is AgentEvent.Bill, is AgentEvent.Letter, is AgentEvent.ShopDraft, is AgentEvent.ShopListing, is AgentEvent.ShopIdeas -> MadeRows.row(ev, id, System.currentTimeMillis())?.let { dao.insert(it) }

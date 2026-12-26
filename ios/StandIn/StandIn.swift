@@ -69,7 +69,9 @@ nonisolated final class StandIn: @unchecked Sendable {
     private var talks: RealtimeStandIn?
     private let scheme: String
     var url: String { "\(scheme)://127.0.0.1:\(listener.port!.rawValue)" }
-    var chats: [Request] { lock.withLock { kept.filter { $0.path == "/v1/chat/completions" } } }
+    var chats: [Request] { lock.withLock { kept.filter { $0.path == "/v1/chat/completions" && !Self.aside($0.body) } } }
+    /// Live asks the chat model about its own turn where the server has no decision model, see `DoneCheck`. Such a question takes no reply of the test: the answer is no.
+    private static func aside(_ body: String) -> Bool { body.contains("This is what a person said to an assistant") }
     var requests: [Request] { lock.withLock { kept } }
     var paths: [String] { lock.withLock { kept.map(\.path) } }
     /// How many connections have ended, either side.
@@ -167,7 +169,7 @@ nonisolated final class StandIn: @unchecked Sendable {
             case "/v1/audio/speech" where Self.input(r).split(whereSeparator: { ",.;:!?".contains($0) }).contains { $0.count > 215 }: return .json(400, #"{"error":{"message":"Pocket sentence exceeds chunk capacity"}}"#)
             case "/v1/audio/speech": return Reply(type: "audio/pcm", pieces: [Data(count: 24_000)])
             case "/v1/images/generations": return .json(200, #"{"data":[{"b64_json":"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg=="}]}"#)
-            case "/v1/chat/completions": return replies.isEmpty ? .words("Nothing more to say.") : replies.removeFirst()
+            case "/v1/chat/completions": return Self.aside(r.body) ? .words("no") : replies.isEmpty ? .words("Nothing more to say.") : replies.removeFirst()
             default:
                 print("Stand-in \(id) on port \(listener.port?.rawValue ?? 0) was asked for \(r.path) of \(r.headers["host"] ?? "no host"), which it does not have. It has \(own.keys.sorted()).")
                 return .json(404, "{}")

@@ -40,9 +40,15 @@ struct ClockWordsTests {
         #expect(v["wants"]?.text == DoneCheck.wants.words && v["says"]?.text == DoneCheck.says.words && v["again"]?.text == DoneCheck.again && v["denied"]?.text == DoneCheck.denied)
         #expect(v["refused"]?.text == DoneCheck.refusal.words && v["refusedWord"]?.text == DoneCheck.refusedWord && v["stands"]?.text == DoneCheck.stands && v["refusedOptions"] == options(DoneCheck.refusal))
         #expect(v["wantsOptions"] == options(DoneCheck.wants) && v["saysOptions"] == options(DoneCheck.says))
+        #expect(v["wish"]?.text == DoneCheck.wish)
+        #expect(v["saysAfter"]?.text == DoneCheck.saysAfter.words && v["saysAfterOptions"] == options(DoneCheck.saysAfter))
+        #expect(DoneCheck.state("Yes, please.", "Done.", before: DoneCheck.before("Eggs.", "Shall I set a timer?")).encoded == #"{"before":"User: Eggs.\nAssistant: Shall I set a timer?","message":"Yes, please.","answer":"Done."}"#)
+        #expect(DoneCheck.begun("It is set. An") && !DoneCheck.begun("It is set.") && !DoneCheck.begun("At 6.30"))
         for c in try #require(v["scores"]?.items) {
             func odds(_ yes: String, _ no: String) -> JSON { c[yes]?.double.map { .obj(("probabilities", .obj((yes, .number("\($0)")), (no, .number("\(1 - $0)"))))) } ?? .null }
-            #expect(DoneCheck.claims(.of(.obj(("wants", odds("act", "words")), ("says", odds("done", "open"))))) == c["claims"]?.flag, "\(c.encoded)")
+            var says = odds("done", "open")
+            if let d = c["done"]?.double, let e = c["earlier"]?.double { says = .obj(("probabilities", .obj(("done", .number("\(d)")), ("earlier", .number("\(e)")), ("open", .number("\(1 - d - e)"))))) }
+            #expect(DoneCheck.claims(.of(.obj(("wants", odds("act", "words")), ("says", says)))) == c["claims"]?.flag, "\(c.encoded)")
         }
         #expect(!DoneCheck.claims(.missing) && !DoneCheck.claims(.silent) && !DoneCheck.fits(" ") && !DoneCheck.fits(String(repeating: "x", count: 601)))
     }
