@@ -1,19 +1,30 @@
 import Foundation
 
 /// What makes an address of the folder a planned stop, kept in `FolderEntry.plan`: the day it is `on`, the time it is `about` or blank, and
-/// `turn`, the second of the day at which the person put one without a time. Version 0.20.0 and older read none of it and show the address in
+/// `turn`, the second of the day at which the person put one without a time. A stop of a plan that Caboose `made` also holds the minutes to
+/// `stay` and what the checks of `DayMaker` need when a booking moves: the opening `hours` as the page of the place gives them, word by word,
+/// the host of that page and the day it was `seen`. Version 0.20.0 and older read none of it and show the address in
 /// Numbers. An entry of the kind `plan` with one more mark would ring there like a booking. The text is the one of the Android app.
 nonisolated struct StopMark: Equatable, Sendable {
     var on = "", about = "", turn: Int?
+    var made = false, stay: Int?, hours = "", site = "", seen = "", outside = false, meal = false
+    /// As in `DayPlace.holiday`.
+    var holiday = 0
     var text: String {
         var f: [JSON.Field] = [.init("on", .string(on))]
         if !about.isEmpty { f.append(.init("about", .string(about))) }
         if let turn { f.append(.init("turn", .int(turn))) }
+        if made { f.append(.init("made", .bool(true))) }
+        if let stay { f.append(.init("stay", .int(stay))) }
+        for (k, v) in [("hours", hours), ("site", site), ("seen", seen)] where !v.isEmpty { f.append(.init(k, .string(v))) }
+        for (k, v) in [("outside", outside), ("meal", meal)] where v { f.append(.init(k, .bool(true))) }
+        if holiday > 0 { f.append(.init("holiday", .int(holiday))) }
         return JSON.object(f).encoded
     }
     static func of(_ e: FolderEntry) -> StopMark? {
         guard e.kind == .number, let t = e.plan, t.contains("\"on\""), let j = JSON.parse(t), let on = j["on"]?.text, FolderCheck.date(on) != nil else { return nil }
-        return StopMark(on: on, about: j["about"]?.text ?? "", turn: j["turn"]?.count)
+        return StopMark(on: on, about: j["about"]?.text ?? "", turn: j["turn"]?.count, made: j["made"]?.flag == true, stay: j["stay"]?.count,
+                        hours: j["hours"]?.text ?? "", site: j["site"]?.text ?? "", seen: j["seen"]?.text ?? "", outside: j["outside"]?.flag == true, meal: j["meal"]?.flag == true, holiday: j["holiday"]?.count ?? 0)
     }
 }
 
@@ -32,10 +43,10 @@ nonisolated struct PlannedStop: Identifiable, Sendable {
 /// The planned stops of a trip among its bookings: their order, the ways between them, the sunset and what goes to the maps app. Pure: it asks
 /// nobody. The Android app has the same rules, and both read stops.json. See docs/design/day-plan.md.
 nonisolated enum TripStops {
-    /// How to get to a stop from the one before. `from` is the stay where the day begins, or blank.
+    /// How to get to a stop from the one before. `from` is the stay where the day begins, or blank. `said`: a travel service said it.
     struct Way: Equatable, Sendable {
-        let minutes: Int, by: Leave.By; var from = ""
-        var words: String { "About \(Leave.span(minutes)) \(by.words)" + (from.isEmpty ? "" : " from \(from)") }
+        let minutes: Int, by: Leave.By; var from = "", said = false
+        var words: String { (said ? "" : "About ") + "\(Leave.span(minutes)) \(by.words)" + (from.isEmpty ? "" : " from \(from)") }
     }
     /// A line of the day: a booking or a planned stop. `at` is the second of the day that puts it in order.
     struct Item: Sendable {
@@ -51,6 +62,12 @@ nonisolated enum TripStops {
             return s.leg.type == Leg.stay && !s.leg.name.isEmpty ? s.leg.name : s.leg.title(s.entry.words)
         }
     }
+    /// Where a flight, a train or a boat of an earlier day comes in, and at which minute of the day. The whole day is gone while it is still
+    /// under way.
+    struct Landed: Sendable {
+        let leg: Leg, at: Int, spot: Spot?
+        var name: String { [leg.to.name, leg.to.code].first { !$0.isEmpty } ?? "where you arrive" }
+    }
     /// A way for the maps app over `places`. The first of them is number `first` of the day. `from` is the place before it, or blank for where
     /// the person is.
     struct Route: Equatable, Sendable { let first: Int, places: [String], from: String, by: String
@@ -63,7 +80,14 @@ nonisolated enum TripStops {
     /// A day with its lines in order. `zone` is the one of the place, or blank. `car`: the person has a rental car for a part of the day.
     struct DayPlan: Sendable {
         let day: Day, items: [Item], zone: String
-        fileprivate let spot: Spot?, car: Bool, last: Leave.By?
+        fileprivate let spot: Spot?, car: Bool
+        let last: Leave.By?
+        /// The journey over night that ends on the day. `home`: no stay and no journey is before the day, so it begins at home.
+        var landed: Landed?, home = false
+        /// Where the day begins, and for each line where one comes to and where one leaves it.
+        var begin: Spot?, places: [(into: Spot?, out: Spot?)] = []
+        /// Whether the car is there on the way to a line, with one more for after the last.
+        var driven: [Bool] = []
         var planned: Bool { items.contains { $0.stop != nil } }
         private func clocks(_ phone: TimeZone) -> TimeZone { Zones.of(zone) ?? phone }
 
@@ -151,6 +175,13 @@ nonisolated enum TripStops {
     static func of(_ entries: [FolderEntry]) -> [PlannedStop] {
         entries.filter { !$0.gone }.sorted { ($0.at, $0.id) < ($1.at, $1.id) }.compactMap { e in StopMark.of(e).map { PlannedStop(entry: e, mark: $0) } }
     }
+    /// The planned stops among `all` by day and time, without those that are booked by now.
+    static func planned(_ trip: FolderTrip?, _ all: [FolderEntry]) -> [PlannedStop] {
+        let booked = trip?.stops ?? []
+        func key(_ s: PlannedStop) -> (String, String) { (s.mark.on, s.mark.about.isEmpty ? "99" : s.mark.about) }
+        return of(all).filter { s in !booked.contains { $0.day == s.day && same(s, $0.leg, $0.entry.words) } }.enumerated()
+            .sorted { a, b in key(a.element) == key(b.element) ? a.offset < b.offset : key(a.element) < key(b.element) }.map(\.element)
+    }
     /// A new stop, as **Add** on a day makes it. `address` can be blank.
     static func entry(_ name: String, _ address: String, _ day: Day, about: String, at: Date) -> FolderEntry {
         var e = FolderEntry(kind: .number, label: "address", words: name, value: address.isBlank ? name : address, quote: "", mail: 0, at: at)
@@ -174,9 +205,25 @@ nonisolated enum TripStops {
     static func search(_ s: PlannedStop, _ town: String) -> String {
         s.address.isEmpty && !town.isEmpty && s.name.range(of: town, options: .caseInsensitive) == nil ? "\(s.name), \(town)" : s.entry.value
     }
+    /// True when `leg`, booked as `words`, is the place that the person planned as `s`. Then it stands once, as the booking, and comes back when
+    /// that is cancelled.
+    static func same(_ s: PlannedStop, _ leg: Leg, _ words: String, _ known: Leave.Known = Leave.Known(), _ town: String = "") -> Bool {
+        let says = booking(leg, words, known).says(s.name, s.address, known.spots[search(s, town)])
+        // The person put it there and booked it later under another name. Of two places in one house that a plan has, both stay.
+        return says >= .likely || says == .maybe && !s.mark.made && !s.address.isEmpty && Leg.plain(leg.from.address) == Leg.plain(s.address)
+    }
+    static func booking(_ leg: Leg, _ words: String, _ known: Leave.Known) -> PlaceAlike.Booking { PlaceAlike.Booking(leg: leg, words: words, at: Leave.point(leg.from.address, leg.from.lat, leg.from.lon, known)) }
+    /// How one gets about over `metres`: by the rental car while it is there, else the way chosen `last`, else on foot when it is near. Nobody
+    /// drives to the `desk` where the car waits.
+    static func by(_ metres: Double, driven: Bool, last: Leave.By?, desk: Bool = false) -> Leave.By {
+        if driven { return .car }
+        if let last, !(desk && last == .car), last != .foot || Leave.estimate(metres, last) <= longWalk { return last }
+        return metres <= walk ? .foot : .transit
+    }
+
     /// The addresses of a day whose places and zones the ways and the sunset need.
     static func addresses(_ day: Day, _ rows: [TripRow], _ stops: [PlannedStop], _ trip: FolderTrip?, _ town: String) -> [String] {
-        let (a, z) = stays(day, trip), l: [Leg] = [a, z].compactMap { $0?.leg } + rows.map { $0.stop.leg }
+        let (a, z) = stays(day, trip), l: [Leg] = [a, z, landing(day, trip)?.stop].compactMap { $0?.leg } + rows.map { $0.stop.leg }
         let places: [TripSpot] = l.flatMap { [$0.from, $0.to] }.filter { $0.lat == 0 && $0.lon == 0 || $0.zone.isEmpty }
         let mine: [String] = stops.filter { $0.day == day }.map { search($0, town) }
         let all: [String] = mine + places.map { $0.address } + [town]
@@ -189,6 +236,16 @@ nonisolated enum TripStops {
         let l = (trip?.stops ?? []).filter { $0.leg.type == Leg.stay && !$0.leg.cancelled }
         func end(_ s: Stop) -> Day { s.endDay ?? s.day.plus(days: 1) }
         return (l.last { $0.day < day && end($0) >= day }, l.last { $0.day <= day && end($0) > day })
+    }
+
+    /// The journey of an earlier day that comes in on `day`, and at which minute, or is under way all through it. An arrival without its day is
+    /// the first such time after the start.
+    private static func landing(_ day: Day, _ trip: FolderTrip?) -> (stop: Stop, at: Int)? {
+        (trip?.stops ?? []).filter { $0.leg.moves && !$0.leg.cancelled && $0.day < day }.compactMap { s -> (stop: Stop, at: Int)? in
+            let end: Int? = s.endTime, start: Int? = s.time
+            guard let on = s.endDay ?? end.flatMap({ e in start.map { e < $0 ? s.day.plus(days: 1) : s.day } }), on >= day else { return nil }
+            return (s, on > day ? 24 * 60 : end ?? 12 * 60)
+        }.max { $0.at < $1.at }
     }
 
     /// The `rows` of `day` with its planned `stops`. A stop with a time stands at that time, and one that the person moved where they put it. One
@@ -205,6 +262,9 @@ nonisolated enum TripStops {
             let l = r.stop.leg
             return l.moves ? at(out ? l.to : l.from) : l.type == Leg.car ? at(l.branch(r.ends)) : (r.ends ? at(l.last) : nil) ?? at(l.from)
         }
+        let landed = landing(day, trip).map { Landed(leg: $0.stop.leg, at: $0.at, spot: at($0.stop.leg.to)?.spot) }
+        // Where the day begins: where a journey over night comes in, else at the stay.
+        let first = landed != nil ? landed?.spot : stay(morning)?.spot
         var items: [Item] = [], top = 0
         // A booking without a time is at noon, as in the days of the trip, and a check-out begins the day.
         for r in rows {
@@ -212,7 +272,7 @@ nonisolated enum TripStops {
             top = max(top, time.map { $0 * 60 } ?? open)
             items.append(Item(row: r, at: top))
         }
-        let mine = stops.filter { $0.day == day }
+        let mine = stops.filter { s in s.day == day && !rows.contains { same(s, $0.stop.leg, $0.stop.entry.words, known, town) } }
         var set: [Item] = []
         for s in mine {
             if let t = s.about { set.append(Item(stop: s, at: t * 60)) } else if let t = s.mark.turn { set.append(Item(stop: s, at: min(max(t, 0), Self.day - 1))) }
@@ -226,7 +286,7 @@ nonisolated enum TripStops {
             var best = items.count, least = Double.greatestFiniteMagnitude
             if let p = looked(search(s, town))?.spot {
                 for n in (0...items.count).reversed() {
-                    let a = (n == 0 ? stay(morning) : spot(items[n - 1], out: true))?.spot, b = (n == items.count ? stay(night) : spot(items[n], out: false))?.spot, more: Double
+                    let a = n == 0 ? first : spot(items[n - 1], out: true)?.spot, b = (n == items.count ? stay(night) : spot(items[n], out: false))?.spot, more: Double
                     if let a, let b { more = PlaceText.distance(a, p) + PlaceText.distance(p, b) - PlaceText.distance(a, b) } else if let one = a ?? b { more = PlaceText.distance(one, p) } else { continue }
                     if more < least - 1 { least = more; best = n }
                 }
@@ -244,15 +304,14 @@ nonisolated enum TripStops {
         }
         func way(_ n: Int) -> Way? {
             let i = items[n], before = items[..<n].last { $0.holds }
-            guard i.holds, let a = before.map({ spot($0, out: true) }) ?? stay(morning), let b = spot(i, out: false) else { return nil }
-            let metres = PlaceText.distance(a.spot, b.spot)
+            guard i.holds, let a = before != nil ? before.flatMap({ spot($0, out: true)?.spot }) : first, let b = spot(i, out: false)?.spot else { return nil }
+            let metres = PlaceText.distance(a, b)
             guard metres > close else { return nil }
             // Nobody drives to the desk where the car waits.
             let desk = i.row.map { $0.stop.leg.type == Leg.car && !$0.ends } ?? false
-            let chosen = last.flatMap { !(desk && $0 == .car) && ($0 != .foot || Leave.estimate(metres, $0) <= longWalk) ? $0 : nil }
-            let by = driven(n) ? .car : chosen ?? (metres <= walk ? .foot : .transit), minutes = Leave.estimate(metres, by)
+            let by = by(metres, driven: driven(n), last: last, desk: desk), go = known.ways[Leave.way(a, b, by)], minutes = go?.minutes ?? Leave.estimate(metres, by)
             guard minutes <= most else { return nil }
-            return Way(minutes: minutes, by: by, from: before != nil ? "" : morning.map { $0.leg.name.isEmpty ? "where you stay" : $0.leg.name } ?? "")
+            return Way(minutes: minutes, by: by, from: before != nil ? "" : landed?.name ?? morning.map { $0.leg.name.isEmpty ? "where you stay" : $0.leg.name } ?? "", said: go != nil)
         }
         let shown = items.contains { $0.stop != nil } ? items.enumerated().map { n, i in var i = i; i.way = way(n); return i } : items
         let held = shown.filter(\.holds), journey = held.lastIndex { $0.row?.stop.leg.moves == true }
@@ -262,7 +321,9 @@ nonisolated enum TripStops {
         let legs = here.compactMap(\.row).filter { !($0.ends && $0.stop.leg.type == Leg.stay) }.map(\.stop.leg), booked = legs.map { $0.moves ? $0.to.zone : $0.from.zone.isEmpty ? $0.last.zone : $0.from.zone }
         let said: [String?] = [booked.last, night?.leg.from.zone, end?.zone, booked.last { !$0.isEmpty }, stayed ? morning?.leg.from.zone : nil, trip?.zoneOn(day)]
         let zone = said.compactMap(\.self).first { !$0.isEmpty } ?? ""
-        return DayPlan(day: day, items: shown, zone: zone, spot: end?.spot, car: items.indices.contains(where: driven), last: last)
+        return DayPlan(day: day, items: shown, zone: zone, spot: end?.spot, car: items.indices.contains(where: driven), last: last, landed: landed,
+                       home: morning == nil && landed == nil && !(trip?.stops ?? []).contains { $0.leg.moves && !$0.leg.cancelled && $0.day < day }, begin: first,
+                       places: items.map { (spot($0, out: false)?.spot, spot($0, out: true)?.spot) }, driven: (0...items.count).map(driven))
     }
 
     /// When the sun sets on `day` at `p`, in minutes of the day on the clocks of `zone`, by the equations of the NOAA solar calculator. Nil where

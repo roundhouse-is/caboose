@@ -5,7 +5,7 @@ extension Step {
     /// The tool in words. A server's tool also says where it is.
     var label: String { Tools.named(tool)?.label ?? title ?? ToolWords.plain(tool.range(of: "__").map { String(tool[$0.upperBound...]) } ?? tool) }
     /// What it did, where that is known, else the tool.
-    var heading: String { PastChats.title(self) ?? DocRead.title(self) ?? MailTools.title(self) ?? SkillTool.title(self) ?? WeatherTool.title(self) ?? SetUpLinkTool.title(self) ?? label }
+    var heading: String { PastChats.title(self) ?? DocRead.title(self) ?? MailTools.title(self) ?? SkillTool.title(self) ?? WeatherTool.title(self) ?? SetUpLinkTool.title(self) ?? FolderTool.title(self) ?? label }
     /// What the call was for, in a sentence. A script stays in sight, as it is what ran. When nobody knows whether a change was made, the step
     /// claims neither and shows what was asked for.
     func about(_ names: [String: String]) -> String {
@@ -67,6 +67,8 @@ struct TrackView: View {
         }
         .choices($picks, "Add to a folder") { picking }
     }
+    /// A plan of a day takes half a minute, and says what it does meanwhile.
+    private func doing(_ line: String) -> some View { Text(line).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true).padding(.leading, 16) }
     @ViewBuilder private func track(_ shown: [Step]) -> some View {
         // In large text a word beside the name would break the name in the middle of its words.
         let line = type.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 6))
@@ -80,6 +82,7 @@ struct TrackView: View {
                 .target()
             }
             .buttonStyle(.plain).accessibilityValue(open ? "Expanded" : "Collapsed")
+            if !open, live { ForEach(shown.filter { $0.state == .running && $0.tool == FolderTool.tool.name && !$0.result.isEmpty }) { doing($0.result) } }
             if open {
                 VStack(alignment: .leading, spacing: 12) {
                     let quiet = JobTold.quiet(shown, live: live)
@@ -129,7 +132,7 @@ struct TrackView: View {
         return list.allSatisfy { $0.state == .skipped || quiet.contains($0.id) } ? Ink.faint : list.allSatisfy { $0.state != .done || $0.readPage?.failed == true } ? Ink.red : Ink.green
     }
     private func summary(_ list: [Step]) -> String {
-        if live, let now = list.last, now.state == .running { return now.label }
+        if live, let now = list.last, now.state == .running { return FolderTool.title(now) ?? now.label }
         let quiet = JobTold.quiet(list, live: live)
         let failed = list.count { $0.state == .failed && !quiet.contains($0.id) || $0.readPage?.failed == true }
         return list.count == 1 ? list[0].heading : "\(list.count) steps" + (failed > 0 ? ", \(failed) failed" : "")
@@ -369,6 +372,7 @@ struct EntryView: View {
         case .folder:
             if let n = FolderTool.tidyCount(entry.text) { TidyChatCard(count: n) }
             else if let c = FolderSlip(entry.text)?.people { PeopleChatCard(entry: entry, card: c, chat: chat) }
+            else if let s = FolderSlip(entry.text), let p = s.plan { DayPlanCard(card: p, live: !chat.busy && chat.app.folders.folder(s.folder)?.state == .kept) { chat.tap(p, $0, entry) } }
             else { FolderCard(FolderSlip(entry.text), here: chat.exchange != nil) { chat.undoNote(entry) } }
         case .audio: if let n = entry.audio { AudioCard(entry: entry, note: n, chat: chat) }
         case .selfHelp: StateCardView(state: SelfHelp.readState(entry.text), chat: chat)

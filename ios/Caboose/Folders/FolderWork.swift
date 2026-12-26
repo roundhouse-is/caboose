@@ -1169,6 +1169,42 @@ struct FolderWork {
         save()
         return old
     }
+    /// Puts the stops `new` of a plan on `day` in place of those of an earlier one, and gives the person's own stops their `times`.
+    func usePlan(_ f: Folder, _ day: Day, _ new: [FolderEntry], _ times: [Int: String]) -> Was {
+        guard let cur = editable(f) else { return Was() }
+        var was = Was()
+        cur.entries = cur.entries.map { e in
+            guard !e.gone, var m = StopMark.of(e), m.on == day.iso, m.made || times[e.id] != nil else { return e }
+            was.entries.append(e)
+            var e = e; e.fixed = now()
+            if let about = times[e.id] { m.about = about; m.turn = nil; e.plan = m.text } else { e.fix = .gone }
+            return e
+        }
+        for n in new { var e = n; e.id = cur.numbered(); e.fix = .mine; e.fixed = now(); cur.entries.append(e); was.added.append(e.id) }
+        settle(cur)
+        return was
+    }
+    /// Takes the stops of the plan off `day`. What the person put there stays. Gives them as they were.
+    @discardableResult func clearPlan(_ f: Folder, _ day: Day) -> [FolderEntry] {
+        guard let cur = editable(f) else { return [] }
+        let old = cur.entries.filter { e in !e.gone && StopMark.of(e).map { $0.on == day.iso && $0.made } == true }, ids = Set(old.map(\.id))
+        cur.entries = cur.entries.map { e in ids.contains(e.id) ? { var e = e; e.fix = .gone; e.fixed = now(); return e }() : e }
+        settle(cur)
+        return old
+    }
+    /// Notes `words` as what a plan of this trip goes by, in place of what the person said before in the words `old`.
+    func goesBy(_ f: Folder, _ words: String, _ old: String) {
+        guard let cur = editable(f) else { return }
+        cur.entries = cur.entries.map { e in
+            guard e.said, e.current, e.kind == .event, e.words == old else { return e }
+            var e = e; e.fix = .gone; e.fixed = now()
+            return e
+        }
+        var e = FolderEntry(kind: .event, words: words, value: "", quote: words, mail: 0, at: now())
+        e.id = cur.numbered(); e.message = UUID()
+        cur.entries.append(e)
+        settle(cur)
+    }
     /// What is right, as `new` with other words, value, day or turn. No later reading changes it. Gives the entry as it was.
     @discardableResult func correct(_ f: Folder, _ new: FolderEntry) async -> [FolderEntry] {
         guard let cur = editable(f), let old = cur.entries.first(where: { $0.id == new.id }) else { return [] }

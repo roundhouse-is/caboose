@@ -183,12 +183,16 @@ nonisolated struct FolderSlip: Equatable {
     /// What a chat found for Your people.
     var people: PeopleCard? = nil
     private static let peoplePrefix = "people:"
+    /// The plan of a day, with its buttons.
+    var plan: PlanCard?
     private static let receiptPrefix = "r:"
+    private static let planPrefix = "plan:"
     private static let tidyPrefix = "tidy:"
 
     var text: String {
         if let tidy { return Self.tidyPrefix + String(tidy) }
         if let people, let data = try? JSONEncoder().encode(people) { return Self.peoplePrefix + String(decoding: data, as: UTF8.self) }
+        if let plan { return Self.planPrefix + folder.uuidString + " " + plan.text }
         if let receipt, let data = try? JSONEncoder().encode(receipt), let json = String(data: data, encoding: .utf8) {
             return Self.receiptPrefix + json
         }
@@ -201,7 +205,14 @@ nonisolated struct FolderSlip: Equatable {
     init(tidy: Int) {
         folder = UUID(); self.tidy = tidy
     }
+    init(_ folder: UUID, _ plan: PlanCard) { self.folder = folder; call = plan.call; self.plan = plan }
     init?(_ text: String) {
+        if text.hasPrefix(Self.planPrefix) {
+            let p = text.dropFirst(Self.planPrefix.count).split(separator: " ", maxSplits: 1).map(String.init)
+            guard p.count == 2, let id = UUID(uuidString: p[0]), let c = PlanCard.of(p[1]) else { return nil }
+            folder = id; call = c.call; plan = c
+            return
+        }
         if text.hasPrefix(Self.tidyPrefix), let n = Int(text.dropFirst(Self.tidyPrefix.count)) {
             folder = UUID(); tidy = n
             return

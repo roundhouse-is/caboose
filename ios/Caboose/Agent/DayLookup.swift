@@ -6,6 +6,8 @@ nonisolated struct LookupFolder: Sendable {
     /// The app's own name, for an order "<shop>: <item>". `shown` is the person's name when they gave one.
     var name = ""
     var entries: [FolderEntry] { state.given }
+    /// The places that the person plans to go to, which are not among `entries`.
+    var planned: [PlannedStop] = []
 }
 
 /// The one lookup behind `calendar_read`: the calendar first, then the dated entries of the folders for the days asked about,
@@ -238,18 +240,27 @@ nonisolated enum DayLookup {
                      cancelled: leg?.cancelled == true, folderId: w.id, entryId: e.id)
     }
 
+    /// The places that the person plans to go to on a day of the trip. They say in their words that nothing is booked.
+    private static func planned(_ w: LookupFolder) -> [Entry] {
+        w.planned.map { s in
+            Entry(folder: MailText.header(w.shown), kind: "planned", words: MailText.header([s.name, s.address].filter { !$0.isEmpty }.joined(separator: ", ")) + " (planned by the user, not booked)",
+                  value: s.mark.on + (s.about == nil ? "" : "T\(s.mark.about)"), end: s.mark.on, shown: s.day.full + (s.about == nil ? "" : ", about \(s.mark.about)"), role: "planned", folderId: w.id, entryId: s.id)
+        }
+    }
+
     /// The current dated entries of every folder that is kept or closed, as journeys, stays, appointments and deliveries.
     /// An unconfirmed entry is kept and marked as such.
     static func entries(_ all: [LookupFolder], zone: TimeZone = .current) -> [Entry] {
         var out: [Entry] = []
         for w in all {
             for e in w.state.timeline { entry(w, e).map { out.append($0) } }
+            out += planned(w)
         }
         return out
     }
 
     @MainActor static func entries(_ all: [FolderWhole], zone: TimeZone = .current) -> [Entry] {
-        let folders = all.map { LookupFolder(id: $0.folder.id, shown: $0.folder.shown, isHealth: $0.folder.isHealth, created: $0.folder.created, state: $0.state) }
+        let folders = all.map { LookupFolder(id: $0.folder.id, shown: $0.folder.shown, isHealth: $0.folder.isHealth, created: $0.folder.created, state: $0.state, planned: $0.planned) }
         return entries(folders, zone: zone)
     }
 }

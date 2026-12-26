@@ -90,6 +90,10 @@ struct Agent {
     var strict = false
     /// The model takes no tools through the interface, so it gets them in words, see `ToolProtocol`.
     var inWords = false
+    /// A call that the person tapped for. It is made before the model is asked for anything, so it cannot miss it.
+    var made: ToolCall?
+    /// Whether the message wants nothing but the plan of a day. Nil when that was not asked yet.
+    var alone: Bool?
     /// The words of `ToolProtocol` for this chat, for when a refusal of the tools in the first round turns them on.
     var words = ""
     /// The message that is answered.
@@ -113,6 +117,8 @@ struct Agent {
     let level: (Tool) -> Permission
     let autoMode: () -> Bool
     let ask: (Approval) async -> Approval.Answer
+
+    private static func only(_ call: ToolCall) -> AsyncThrowingStream<ChatEvent, Error> { AsyncThrowingStream { $0.yield(.calls([call])); $0.finish() } }
 
     /// `front` is the system message, the history and the newest message with its tail. `first` holds the answer back where the question needs a tool, and has the call that the model left out.
     /// `plain` is the front without the calls of earlier turns, when there are any.
@@ -159,17 +165,19 @@ struct Agent {
             served = a.served; finish = a.finish; asks = true; answered = true
             return true
         }
+        /// What the plan of a day said of itself in this turn, see `ToolContext.answer`.
+        var told = "", alone = alone
         while round < rounds {
             round += 1
             var text = "", held = "", calls: [ToolCall] = [], thought = ""
             // What the model wrote when its calls came in words.
             var penned: String?
             said.round(); links.drop(); documents?.next()
-            let strictly = strict && !spec.isEmpty
+            let tapped = round == 1 ? made : nil, strictly = strict && !spec.isEmpty && tapped == nil
             let ask = ChatRequest(model: model, messages: messages, tools: strictly ? StrictTools.of(spec) : spec, session: routing, maxOut: budget.maxOut)
             if !counted { est = ToolRoom.counted(ask.messages, ask.tools) }
             do {
-                for try await e in backend.chat(ask) {
+                for try await e in tapped.map(Self.only) ?? backend.chat(ask) {
                     if let r = refused { refused = nil; emit(.plain(r)) }
                     if dropped { dropped = false; emit(.tools(false)) }
                     switch e {
@@ -272,7 +280,7 @@ struct Agent {
                     try Task.checkCancellation()
                 } else if !held.isEmpty { say(await judged(held), &said, emit) }
             }
-            if !calls.isEmpty, !spec.isEmpty, !called { called = true; emit(.tools(true)) }
+            if !calls.isEmpty, !spec.isEmpty, !called, tapped == nil { called = true; emit(.tools(true)) }
             if !inWords, try await written() { continue }
             if penned != nil { emit(.inWords(true)) }
             if calls.isEmpty {
@@ -307,11 +315,11 @@ struct Agent {
             messages.append(inWords ? ToolProtocol.callsMessage(penned, sent, thought: thought) : Prompt.calls(text, sent, thought: thought))
             log.append(KeptRound(text, asking: sent, thought: thought, aside: !between.isEmpty)); emit(.rounds(log))
             // In words, what the tools said goes back as one message of the user, after the last call.
-            var told: [String] = []
+            var results: [String] = []
             for (i, c) in calls.enumerated() {
                 turn.at(steps)
                 func answer(_ words: String) {
-                    if inWords { told.append(words) } else { messages.append(Prompt.result(c.id, words)) }
+                    if inWords { results.append(words) } else { messages.append(Prompt.result(c.id, words)) }
                     log[log.count - 1].calls[i].result = Kept.result(c.name, words); emit(.rounds(log))
                     turn.heard(KeptCall(id: c.id, name: c.name, arguments: c.arguments, result: words))
                 }
@@ -341,7 +349,7 @@ struct Agent {
                     rounds = max(rounds, DocWrite.rounds(c.name, budget))
                     continue
                 }
-                let result = try await perform(c, kit.find(c.name), &steps, said: led(i), known: { await turn.now() }, emit)
+                let result = try await perform(c, kit.find(c.name), &steps, said: led(i), known: { await turn.now() }, answer: { told = $0 }, emit)
                 let printed = net.printed(c.name, c.arguments, result, Cards.Trust(steps))
                 printed.cards.forEach { emit(.card($0)) }
                 answer(c.name == SkillTool.name ? result : Web.fenced(c.name, Prompt.cap(result, [WebPages.name, DocRead.name, MailTools.read].contains(c.name) ? budget.pageChars : budget.resultChars), server: kit.find(c.name)?.server ?? "") + printed.line)
@@ -350,8 +358,15 @@ struct Agent {
                 if c.name == SkillTool.name, round == 1 { rounds = budget.rounds + 1 }
             }
             turn.at(steps); turn.round()
-            if inWords, !told.isEmpty { messages.append(ToolProtocol.resultsMessage(calls.map(\.name), told)) }
+            if inWords, !results.isEmpty { messages.append(ToolProtocol.resultsMessage(calls.map(\.name), results)) }
             if !spec.isEmpty { spec = kit.next() } else if inWords { _ = kit.next() }
+            // The plan says itself what became of it, since a model would say what it expected. The model answers what else was asked.
+            if !told.isEmpty {
+                said.round(); documents?.next(); links.drop(); say(await judged(told), &said, emit); told = ""
+                if alone == nil { alone = await !FolderTool.planMore(question, decide) }
+                try Task.checkCancellation()
+                if alone == true { answered = true; break }
+            }
         }
         if !answered {
             said.round()
@@ -421,7 +436,7 @@ struct Agent {
     }
 
     /// Runs one call, after the user's answer where it needs one, and returns what the model reads.
-    func perform(_ c: ToolCall, _ tool: Tool?, _ steps: inout [Step], said: String? = nil, known: (@MainActor @Sendable () async -> FoundLinks.Known)? = nil, _ emit: @escaping (AgentEvent) -> Void) async throws -> String {
+    func perform(_ c: ToolCall, _ tool: Tool?, _ steps: inout [Step], said: String? = nil, known: (@MainActor @Sendable () async -> FoundLinks.Known)? = nil, answer: @escaping @MainActor (String) -> Void = { _ in }, _ emit: @escaping (AgentEvent) -> Void) async throws -> String {
         var step = Step(id: c.id, tool: c.name, arguments: c.arguments, said: said, acted: false)
         if let tool, !tool.server.isEmpty { step.title = tool.label }
         let at = steps.count
@@ -453,7 +468,7 @@ struct Agent {
             // What goes on after the answer is there at once, with how far it is.
             if attended, c.kind == FactCard.watch { step.card = c; show(step) }
         }; context.corrects = ReminderChange.Old(); context.onSetUp = { setUp = $0 }; context.onFinds = { finds = $0 }
-        context.acted = { step.acted = true }; context.found = known
+        context.acted = { step.acted = true }; context.answer = answer; context.found = known
         context.onSearch = { trace, problem in foundTrace = trace; foundProblem = problem }
         context.progress = { line in step.result = String(line.prefix(400)); show(step) }
         context.setParts = { parts in step.parts = parts; show(step) }

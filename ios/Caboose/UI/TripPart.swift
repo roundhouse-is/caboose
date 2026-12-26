@@ -13,6 +13,8 @@ struct TripActs {
     var returns: (FolderEntry) -> Void = { _ in }
     /// Opens the menu of a planned stop. Nil where nothing can be changed.
     var planned: ((TripStops.DayPlan, PlannedStop) -> Void)? = nil
+    /// The plan of a day. Nil where nothing can be changed.
+    var day: DayActs? = nil
     /// What the person says is right of a booking that does not agree with its paper.
     var keep: ((FolderEntry, BookingCompare.Choice) -> Void)? = nil
     var compare: CompareActs { open ? CompareActs(keep: keep, fix: fix) : CompareActs() }
@@ -382,6 +384,7 @@ struct TripDayPart: View {
         let day = plan.day, over = now > Moment(day.plus(days: 1), 0).date(Zones.of(plan.zone) ?? .current)
         return VStack(alignment: .leading, spacing: 8) {
             TripDayHead(day: day, acts: acts, sunset: over ? "" : plan.sunset().map(FolderTrip.shown) ?? "")
+            DayPlanNews(plan: plan, now: now, acts: acts)
             VStack(alignment: .leading, spacing: 0) {
                 if plan.items.isEmpty { Text("Nothing planned").voice(.body).padding(.trailing, 14).padding(.vertical, 8) }
                 ForEach(Array(plan.items.enumerated()), id: \.offset) { i, x in
@@ -397,7 +400,10 @@ struct TripDayPart: View {
             }
             .padding(.leading, 14).padding(.vertical, 6).frame(maxWidth: .infinity, alignment: .leading).card()
             if !over { TripRoutes(routes: plan.routes(now, .current, most: MapLink.most, town: town), day: day) }
+            DayPlanPart(plan: plan, now: now, acts: acts, town: town, stops: trip?.stops ?? [])
         }
+        // A list offers a long day less than it needs at the largest text, and the lines of a stop would then stand on each other.
+        .fixedSize(horizontal: false, vertical: true)
     }
 }
 
@@ -430,6 +436,7 @@ private struct PlannedRow: View {
                 }
                 .fixedSize(horizontal: false, vertical: true).padding(.vertical, 6).frame(maxWidth: .infinity, minHeight: 48, alignment: .leading).accessibilityElement(children: .combine)
             }
+            if !past { StopSource(stop: stop, day: plan.day).padding(.trailing, 14) }
             if !past, let u = MapLink.directions(TripStops.search(stop, town), "") {
                 Button("Directions") { open(u) }.buttonStyle(WordButton(color: Ink.redText)).frame(minHeight: 48).accessibilityLabel("Directions to \(stop.name)")
             }
@@ -454,6 +461,33 @@ struct AboutTime: View {
     }
 }
 
+/// The day of a planned stop. The days of a trip are few, so they are a menu, which closes with the choice. A calendar takes one more tap to
+/// close before **Save** works.
+private struct StopDay: View {
+    let days: ClosedRange<Day>
+    @Binding var day: Day
+    @Environment(\.dynamicTypeSize) private var type
+    var body: some View {
+        let n = days.lowerBound.days(to: days.upperBound)
+        if n <= 31 {
+            let layout = type.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(spacing: 8))
+            layout {
+                Text("Day").voice(.body).accessibilityHidden(true).frame(maxWidth: type.isAccessibilitySize ? nil : .infinity, alignment: .leading)
+                Menu {
+                    Picker("Day", selection: $day) { ForEach(0...n, id: \.self) { i in let d = days.lowerBound.plus(days: i); Text(FolderTrip.on(d)).tag(d) } }
+                } label: {
+                    HStack(spacing: 6) { Text(FolderTrip.on(day)).voice(.strong, Ink.redText).multilineTextAlignment(.leading); Image(systemName: "chevron.up.chevron.down").foregroundStyle(Ink.redText) }
+                        .fixedSize(horizontal: false, vertical: true).frame(minHeight: 48).contentShape(.rect)
+                }
+                .accessibilityLabel("Day, \(FolderTrip.on(day))")
+            }
+        } else {
+            DatePicker("Day", selection: Binding { Moment(day, 720).date(.current) } set: { day = Day($0, .current) }, in: Moment(days.lowerBound, 0).date(.current)...Moment(days.upperBound, 1_439).date(.current), displayedComponents: .date)
+                .datePickerStyle(.row).tint(Ink.redText).frame(minHeight: 48)
+        }
+    }
+}
+
 /// What the person says of a planned stop: a new one, or `stop` with what it has. `days` are those it can move to; without them the day is not asked.
 struct StopForm: View {
     let days: ClosedRange<Day>?, save: (_ name: String, _ address: String, _ day: Day, _ about: String) -> Void
@@ -468,10 +502,7 @@ struct StopForm: View {
     var body: some View {
         HintField(name: "Name", hint: "Lighthouse, market, viewpoint", text: $name)
         HintField(name: "Address (optional)", hint: "Street, number, town", text: $address)
-        if let days {
-            DatePicker("Day", selection: Binding { Moment(day, 720).date(.current) } set: { day = Day($0, .current) }, in: Moment(days.lowerBound, 0).date(.current)...Moment(days.upperBound, 1_439).date(.current), displayedComponents: .date)
-                .datePickerStyle(.row).tint(Ink.redText).frame(minHeight: 48)
-        }
+        if let days { StopDay(days: days, day: $day) }
         AboutTime(about: $about)
         Button("Save") { save(name, address, day, about) }.buttonStyle(MainButton()).disabled(name.isBlank)
     }

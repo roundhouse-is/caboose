@@ -10,7 +10,7 @@ struct TripStopsTests {
 
     @Test func eachDayHasItsOrderWaysAndRoutes() throws {
         let cases = try #require(try vectors("stops")["days"]?.items)
-        #expect(cases.count == 21)
+        #expect(cases.count == 27)
         for c in cases {
             let phone = try #require(TimeZone(identifier: s(c, "phone"))), now = try #require(When.date(s(c, "now"), zone: try oslo())), day = try #require(Day(s(c, "day"))), town = s(c, "town"), name = s(c, "name")
             let state = FolderState([], rows(c, "bookings") + rows(c, "stops"), zone: phone), trip = state.dayTrip
@@ -18,7 +18,9 @@ struct TripStopsTests {
             for f in c["spots"]?.fields ?? [] { let p = (f.value.items ?? []).compactMap(\.double); spots[f.key] = Spot(lat: p[0], lon: p[1]) }
             var zones: [String: String] = [:]
             for f in c["zones"]?.fields ?? [] { zones[f.key] = f.value.text }
-            let d = TripStops.day(day, trip?.days.first { $0.day == day }?.rows ?? [], TripStops.of(rows(c, "stops")), trip, Leave.Known(spots: spots, last: Leave.By(rawValue: s(c, "last")), zones: zones), town)
+            var ways: [String: Leave.Go] = [:]
+            for f in c["ways"]?.fields ?? [] { ways[f.key] = Leave.Go(minutes: f.value["minutes"]?.count ?? 0, before: f.value["before"]?.count ?? 0) }
+            let d = TripStops.day(day, trip?.days.first { $0.day == day }?.rows ?? [], TripStops.of(rows(c, "stops")), trip, Leave.Known(spots: spots, last: Leave.By(rawValue: s(c, "last")), zones: zones, ways: ways), town)
             var lines: [String] = []
             for i in d.items {
                 if let w = i.way { lines.append("  " + w.words) }
@@ -130,6 +132,53 @@ struct TripStopsTests {
         #expect(f.entries == before, "\(f.entries.filter { !before.contains($0) }) \(before.filter { !f.entries.contains($0) })")
         #expect(w.plan(f, [4: mark]).isEmpty, "nothing else of the folder is changed by it")
         withExtendedLifetime(store) {}
+    }
+
+    /// A plan of a day goes on it, takes the place of an earlier one, and comes off again. What the person put there stays.
+    @Test func aPlanGoesOnTheDayAndComesOffIt() async throws {
+        let (store, w, f) = try desk(); w.settle(f)
+        let before = f.entries, day = try #require(Day("2027-04-13"))
+        func made(_ name: String, _ about: String) -> FolderEntry { var e = TripStops.entry(name, "", day, about: about, at: .now); e.plan = StopMark(on: day.iso, about: about, made: true, stay: 45).text; return e }
+        func names() -> Set<String> { Set(TripStops.of(f.entries).map { "\($0.mark.about) \($0.name)".trimmingCharacters(in: .whitespaces) }) }
+        let mill = try #require(TripStops.of(before).first { $0.name == "Old mill" }).id
+        let one = w.usePlan(f, day, [made("Grenna Point", "09:30")], [mill: "12:20"])
+        #expect(names() == ["09:30 Grenna Point", "11:10 Tarn Lighthouse", "12:20 Old mill"])
+        let two = w.usePlan(f, day, [made("Glass Museum", "15:00")], [:])
+        #expect(names() == ["15:00 Glass Museum", "11:10 Tarn Lighthouse", "12:20 Old mill"])
+        // The card of the first plan has nothing to take back while the second one is on the day.
+        var first = PlanCard(folder: 7, day: day.iso)
+        first.state = .used; first.added = one.added; first.old = one.entries
+        var second = first, gone = first, other = PlanCard(folder: 7, day: "2027-04-14")
+        second.added = two.added; second.old = two.entries; gone.state = .newer; gone.added = []; gone.old = []; other.state = .used
+        #expect(first.replaced(f.entries) && !second.replaced(f.entries))
+        #expect(first.after(second) == gone && other.after(second) == nil && gone.after(second) == nil)
+        let off = w.clearPlan(f, day)
+        #expect(names() == ["11:10 Tarn Lighthouse", "12:20 Old mill"])
+        await w.undo(f, entries: off)
+        #expect(names() == ["15:00 Glass Museum", "11:10 Tarn Lighthouse", "12:20 Old mill"])
+        w.undoWas(f, two)
+        #expect(names() == ["09:30 Grenna Point", "11:10 Tarn Lighthouse", "12:20 Old mill"])
+        w.undoWas(f, one)
+        #expect(f.entries == before)
+        withExtendedLifetime(store) {}
+    }
+
+    /// A chat about the folder and the lookup of a day know what is planned, and that it is not booked.
+    @Test func aChatKnowsWhatIsPlanned() throws {
+        let (store, _, f) = try desk(), told = try #require(try vectors("stops")["told"]), w = FolderWhole(f, zone: try oslo())
+        #expect(FolderAsk.page(w, room: 8_000).components(separatedBy: "\n").filter { $0.contains("planned by the user") } == (told["page"]?.items ?? []).compactMap(\.text))
+        #expect(DayLookup.entries([w], zone: try oslo()).filter { $0.kind == "planned" }.map { "\($0.words) | \($0.value) | \($0.shown)" } == (told["days"]?.items ?? []).compactMap(\.text))
+        withExtendedLifetime(store) {}
+    }
+
+    /// The tap on **Make a plan** is a call that the app makes, so no model has to understand it.
+    @Test func theCallOfTheTapHasTheDayAndTheWish() throws {
+        let day = try #require(Day("2027-04-13")), c = FolderTool.planCall(day, FolderTool.planWords(day, " the coast: slowly "))
+        let a = try #require(JSON.parse(c.arguments))
+        #expect([a["action"]?.text, a["day"]?.text, a["words"]?.text] == ["plan", "2027-04-13", "the coast: slowly"] && c.name == "folder")
+        #expect(JSON.parse(FolderTool.planCall(day, FolderTool.planWords(day, "")).arguments)?["words"]?.text == "")
+        let slip = FolderSlip(UUID(), PlanCard(folder: 3, day: "2027-04-13", sum: "a\nb", call: "x"))
+        #expect(FolderSlip(slip.text)?.plan == slip.plan)
     }
 
     @Test func aChangeKeepsWhatThePersonDidNotTouch() throws {

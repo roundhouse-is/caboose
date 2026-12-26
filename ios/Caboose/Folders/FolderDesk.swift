@@ -206,7 +206,7 @@ struct FolderStart: Equatable { var step = 1, about = "", boxes: Set<Int> = [], 
         do { try await patiently(Self.wait, look(id)) } catch { return "New mails are still being looked for, so the newest may be missing." }
         return busy[id].flatMap { $0.runs ? nil : "\($0.fault) New mails may be missing here." } ?? ""
     }
-    private static let wait = 8.0
+    static let wait = 8.0
     /// The look of Your bills works in the background, and a small server at home needs longer for ten senders.
     private static let lookWait = 60.0
 

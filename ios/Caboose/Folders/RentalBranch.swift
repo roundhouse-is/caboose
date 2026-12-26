@@ -78,7 +78,7 @@ enum RentalBranch {
         return "Address found \(at)\(day), not in the mail. Check before you go."
     }
 
-    static func host(_ url: String) -> String {
+    nonisolated static func host(_ url: String) -> String {
         let h = URL(string: url)?.host?.lowercased() ?? ""
         return h.hasPrefix("www.") ? String(h.dropFirst(4)) : h
     }

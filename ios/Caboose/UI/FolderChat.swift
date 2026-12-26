@@ -61,6 +61,10 @@ struct LiveFolder: View {
                         Button("Undo") { chat.undoNote(e); AccessibilityNotification.Announcement("Taken out again").post() }.buttonStyle(WordButton(color: Ink.text)).frame(minWidth: 48, minHeight: 48)
                             .accessibilityLabel("Undo, take this out of \(f.shown)")
                     }
+                } else if let p = s.plan {
+                    Text(p.title).voice(.strong)
+                    Text(p.missing == nil ? "It is on the card in the chat, with Use this plan." : p.why).voice(.small, Ink.soft)
+                    Button("End and open the chat") { leave(nil) }.buttonStyle(OutlineButton())
                 } else if f.state == .offer {
                     Text(f.shown + (f.inside == 0 ? "" : ", " + FolderWords.mails(f.inside))).voice(.strong)
                     Text("Pick the mails on the card in the chat. Nothing is kept before that.").voice(.small, Ink.soft)

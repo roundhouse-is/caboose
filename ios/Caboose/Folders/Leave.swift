@@ -30,7 +30,13 @@ nonisolated enum Leave {
         var spots: [String: Spot] = [:], kept: [String: Kept] = [:], last: By?, here: Here?, asked: [String: Spot] = [:]
         /// The time zones of `spots`, where the lookup says them.
         var zones: [String: String] = [:]
+        /// What a service said of the ways of a day, by `way`.
+        var ways: [String: Go] = [:]
     }
+    /// An answer for a way of a day: the `minutes` on it, and how long `before` the time to be there one has to go.
+    struct Go: Codable, Equatable, Sendable { let minutes: Int, before: Int; var at = 0.0 }
+    /// The name of the way from `a` to `b`.
+    static func way(_ a: Spot, _ b: Spot, _ by: By) -> String { "\(place(a))>\(place(b)) \(by.rawValue)" }
     /// `leave` is when to go, on the clocks of `zone`, the place of the booking, or of the phone when that is blank. `far`: the trip changes its
     /// clocks, so the place is named. With `there` the person is at the place, and nothing else counts. `then` is the next booking close behind.
     /// `answered`: a service said it, also when it is `about`.

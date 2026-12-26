@@ -1,0 +1,95 @@
+import Foundation
+import Testing
+@testable import Caboose
+
+/// A plan of a day that is talked about, through the tool, with an invented trip and a web that answers here.
+@MainActor @Suite(.serialized) struct DayTalkTests {
+    private final class Talk {
+        let app: AppModel, folder: UUID
+        var lines: [ChatLine] = [], cards: [FolderSlip] = [], answers: [String] = []
+        init(_ seed: String = "tripday") throws {
+            app = AppModel(store: try .temporary(), defaults: UserDefaults(suiteName: "day-talk-\(UUID().uuidString)")!, secrets: Secrets(saved: false))
+            folder = DebugDay.seed(app, seed)
+        }
+        var f: Folder { app.store.folder(folder)! }
+        var last: PlanCard { cards.compactMap(\.plan).last! }
+        var made: [String] { TripStops.of(f.entries).filter(\.mark.made).map { "\($0.mark.about) \($0.name)" } }
+        func say(_ words: String, day: String = "2027-04-13") async throws -> String {
+            lines.append(ChatLine(id: UUID(), at: .now, text: words, mine: true))
+            let a = try #require(Arguments(#"{"action":"plan","day":"\#(day)"}"#))
+            return try await FolderTool.run(a, .init(lines: lines, keeps: true, room: 8_000, call: "c\(lines.count)", shown: { [] }, show: { self.cards.append($0) }, cards: { self.cards }, about: folder,
+                                                     turned: { old, new in for i in self.cards.indices where self.cards[i].plan == old { self.cards[i] = FolderSlip(self.cards[i].folder, new) } }, answer: { self.answers.append($0) }), app.folders)
+        }
+        func tap(_ to: PlanCard.State) throws {
+            let i = try #require(cards.indices.last), now = try #require(FolderTool.planTap(cards[i].plan!, to, f, app.folders))
+            cards[i] = FolderSlip(folder, now)
+        }
+    }
+
+    /// What is in use is changed, whatever was said before it was used.
+    @Test func aPlanInUseIsChangedByWords() async throws {
+        let t = try Talk()
+        _ = try await t.say("a walk by the coast")
+        _ = try await t.say("an hour later")
+        try t.tap(.used)
+        let was = t.made
+        #expect(!was.isEmpty)
+        let told = try await t.say("make it end by 16:00")
+        #expect(t.last.state == .used && t.last.changes != [], "\(told)")
+        #expect(!t.made.isEmpty)
+    }
+
+    /// Each sentence is what the card shows, and what did not come about is said too.
+    @Test func theToolSaysWhatHappened() async throws {
+        let t = try Talk()
+        let first = try await t.say("a walk by the coast")
+        #expect(t.last.says.hasPrefix("A plan for Tuesday 13 April is on the card.") && first.hasPrefix(t.last.says) && t.answers == [t.last.says])
+        _ = try await t.say("an hour later")
+        #expect(t.last.changes != [PlanCard.same] && t.last.changes.allSatisfy { t.last.says.contains($0) } && t.last.says.contains("stays at 19:00, because it is booked."), "\(t.last.says)")
+        _ = try await t.say("a church instead")
+        #expect(t.last.says.hasPrefix("The plan for Tuesday 13 April is as it was.") && t.last.says.contains("Nothing was found for \"churches\"."), "\(t.last.says)")
+    }
+
+    private nonisolated final class Liar: ChatBackend, @unchecked Sendable {
+        private let lock = NSLock()
+        private var sent: [ChatRequest] = []
+        var requests: [ChatRequest] { lock.withLock { sent } }
+        func chat(_ r: ChatRequest) -> AsyncThrowingStream<ChatEvent, Error> {
+            lock.withLock { sent.append(r) }
+            return AsyncThrowingStream { $0.yield(.text("The museum visit now starts at 12:00.")); $0.yield(.done(finish: "stop", model: nil)); $0.finish() }
+        }
+    }
+    /// The model here would tell of changes that nobody made, and is asked only for what is besides the plan.
+    @Test func aTurnThatOnlyPlansEndsWithTheWordsOfCode() async throws {
+        let told = "The plan for Tuesday 13 April is as it was."
+        for (more, asked) in [(0.02, 0), (0.7, 0), (0.9, 1)] {
+            let liar = Liar()
+            var c = ToolContext(draw: { _, _ in "" }, alarm: { _ in }, search: { _ in "" }), text = ""
+            c.folder = { _, _, _, _, answer in answer(told); return told + " The plan now: about 09:35 Glass Museum." }
+            var a = Agent(backend: liar, model: "m", session: "s", budget: .of(window: 131_072), tools: [FolderTool.tool], context: { [c] _ in c }, level: { _ in .auto }, autoMode: { true }, ask: { _ in .once })
+            a.made = ToolCall(id: "p1", name: FolderTool.tool.name, arguments: #"{"action":"plan","day":"2027-04-13","words":"a church instead"}"#)
+            a.decide = { q, _, _ in .of(.obj((q[0].name, .obj(("noul", .of(more)))))) }
+            try await a.run([Prompt.message(.user, "a church instead")]) { e in if case .text(let t) = e { text += t } }
+            #expect(liar.requests.count == asked && text == told + (asked == 0 ? "" : "\n\nThe museum visit now starts at 12:00."), "\(more): \(text)")
+        }
+    }
+
+    /// The app makes the call for a change of the plan that the chat shows, so a model that only says so cannot miss it.
+    @Test func aChangeOfThePlanInTheChatIsACallOfTheApp() async throws {
+        let t = try Talk()
+        func asks(_ change: Double) async -> (call: ToolCall?, more: Bool)? { await FolderTool.planAsk(t.cards, t.app.folders.folder, "end by 17:00") { q, state, _ in
+            #expect(state["message"]?.text == "end by 17:00")
+            return .of(.obj((FolderTool.planChange.name, .obj(("noul", .of(change)))), (FolderTool.planMore.name, .obj(("noul", .of(0.1))))))
+        } }
+        #expect(await asks(0.9) == nil, "no plan in the chat")
+        _ = try await t.say("a walk by the coast")
+        let sure = await asks(0.55), not = await asks(0.2)
+        #expect(sure?.call?.arguments.contains("2027-04-13") == true && sure?.more == false && not?.call == nil && not?.more == false)
+        try t.tap(.used)
+        #expect(await asks(0.9)?.call != nil, "also once it is in use")
+        try t.tap(.back)
+        #expect(await asks(0.9)?.call != nil, "also once it is taken back")
+        _ = try await t.say("plan the day again")
+        #expect(t.last.state == .open && t.last.says.hasPrefix("A plan for Tuesday 13 April is on the card."), "\(t.last.says)")
+    }
+}

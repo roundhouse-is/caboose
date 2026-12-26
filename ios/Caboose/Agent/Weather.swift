@@ -108,6 +108,15 @@ nonisolated struct WeatherCard: Codable, Equatable, Sendable {
                          gust: i?["wind_speed_of_gust"]?.double, n1: part("next_1_hours"), n6: part("next_6_hours"), n12: part("next_12_hours"))
         }
     }
+    /// The hours of `day` in which it rains, by the forecast for each hour. Beyond those it says nothing.
+    static func wet(_ data: Data, _ day: Caboose.Day, _ zone: TimeZone) -> Set<Int> {
+        let es = (try? entries(data)) ?? []
+        return Set(es.compactMap { e in
+            let at = Moment(e.at, zone)
+            guard at.day == day, let p = e.n1, p.chance.map({ $0 >= 50 }) ?? ((p.mm ?? 0) >= 0.5), p.mm ?? 1 >= 0.2 else { return nil }
+            return at.minute / 60
+        })
+    }
     private static func chance(_ e: Entry) -> Double? { e.n1 != nil ? e.n1?.chance : e.n6?.chance }
     private static func rain(_ es: [Entry]) -> Rain {
         let ps = es.compactMap(chance)

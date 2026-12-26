@@ -13,6 +13,8 @@ import UserNotifications
         var kept: [String: Leave.Kept] = [:], spots: [String: Found] = [:], last: Leave.By? = nil, asked = false
         /// When a travel time was asked for a way and for a booking, and for which there is none.
         var tries: [String: Date] = [:], none: Set<String> = []
+        /// What Apple Maps said of the ways of planned days, by `Leave.way`. Nil from a version before them.
+        var ways: [String: Leave.Go]?
     }
     /// iOS shows notices without Caboose, so they are worked out for the next days.
     static let ahead: TimeInterval = 7 * 86_400
@@ -44,7 +46,7 @@ import UserNotifications
     }
     func known() -> Leave.Known {
         let m = memory
-        return .init(spots: m.spots.compactMapValues { f in f.lat.flatMap { lat in f.lon.map { Spot(lat: lat, lon: $0) } } }, kept: m.kept, last: m.last, here: here, asked: asked, zones: m.spots.compactMapValues(\.zone))
+        return .init(spots: m.spots.compactMapValues { f in f.lat.flatMap { lat in f.lon.map { Spot(lat: lat, lon: $0) } } }, kept: m.kept, last: m.last, here: here, asked: asked, zones: m.spots.compactMapValues(\.zone), ways: m.ways ?? [:])
     }
     private func keep(_ id: String, _ now: Date, _ until: Date, _ change: (inout Leave.Kept) -> Void) {
         var m = memory
@@ -209,6 +211,31 @@ import UserNotifications
         news += 1
         PlannedNotices.soon()
         await ask(f, c)
+    }
+
+    /// A way of a planned day. `due` is when one is there.
+    struct Ask { let from: Spot, to: Spot, by: Leave.By, due: Date }
+    /// Asks for each of `l` once and gives what is known then. Without an answer the estimate stands.
+    func ways(_ l: [Ask]) async -> [String: Leave.Go] {
+        for a in l where live && !Task.isCancelled {
+            let k = Leave.way(a.from, a.to, a.by)
+            if memory.ways?[k] != nil { continue }
+            switch await eta(Leave.rounded(a.from), Leave.rounded(a.to), a.due, a.by) {
+            case .found(let minutes, let before):
+                var m = memory, all = m.ways ?? [:]
+                all[k] = Leave.Go(minutes: minutes, before: max(minutes, before), at: app.folders.now().timeIntervalSince1970)
+                if all.count > 60, let old = all.min(by: { $0.value.at < $1.value.at })?.key { all[old] = nil }
+                m.ways = all; memory = m; news += 1
+            case .nothing: continue
+            case .failed: return memory.ways ?? [:]
+            }
+        }
+        return memory.ways ?? [:]
+    }
+    /// Where `address` is, from a plan that looked it up already.
+    func learn(_ address: String, _ p: Spot) {
+        guard !address.isBlank, memory.spots[address]?.lat == nil else { return }
+        var m = memory; m.spots[address] = .init(at: app.folders.now(), lat: p.lat, lon: p.lon); memory = m
     }
 
     /// The time alone, without the way: Apple Maps shows that itself after a tap on Directions.

@@ -15,6 +15,8 @@ struct FolderWhole {
         unknown = state.unknownBills
         held = state.heldAccounts
     }
+    /// The places that the person plans to go to, which are no bookings and not among `entries`.
+    var planned: [PlannedStop] { TripStops.planned(state.dayTrip, folder.entries) }
     /// What a chat calls it when the name is not enough.
     var id: String { "f\(folder.code)" }
 }
@@ -72,6 +74,13 @@ enum FolderAsk {
 
     /// The merged terms of `w`, checked against their papers.
     static func terms(_ w: FolderWhole) -> AgreementTerms.Result { AgreementTerms.of(w.entries, mails: w.folder.mails, zone: w.state.zone, told: w.folder.told.cancels) }
+
+    static func plannedLines(_ w: FolderWhole) -> [String] {
+        w.planned.map { s in
+            let place = MailText.header([s.name, s.address].filter { !$0.isEmpty }.joined(separator: ", "))
+            return "- planned by the user, not booked: \(s.day.full), \(s.about == nil ? "no time" : "about \(s.mark.about)"): \(place) [e\(s.id)]"
+        }
+    }
 
     static func termCardLines(_ w: FolderWhole) -> [String] {
         let res = terms(w)
@@ -198,7 +207,7 @@ enum FolderAsk {
     static func page(_ w: FolderWhole, room: Int, /** Whom to look for, in Your people. */ search: String = "") -> String {
         if w.folder.isPeople { return people(w, room: room, asked: search) }
         let s = w.state, top = Self.top(w) + HealthFacts.lines(w, room: room * 2 / 3), termLines = termPageLines(w)
-        let unbooked = TripTickets.missing(terms(w), s).map { "Not booked yet: \(TripTickets.line($0))" }
+        let unbooked = TripTickets.missing(terms(w), s).map { "Not booked yet: \(TripTickets.line($0))" } + plannedLines(w)
         let list = s.numbers + s.asks + s.timeline.filter { $0.replaced == nil || !$0.sure }
         let old = s.timeline.filter { $0.replaced != nil && $0.sure && $0.kind != .step && s.changed($0) != nil }
         let mailLines = (s.inside + s.papers).sorted { $0.at < $1.at }.map { "m\($0.id): \(MailText.header($0.subject))" }

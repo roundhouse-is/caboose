@@ -243,7 +243,7 @@ import SwiftData
     }
 
     /// `waits` is false for what somebody is waiting for aloud. `look` is a picture of the camera in Live. `spoken` is a loop Live turn, whose words came from speech recognition.
-    func submit(_ text: String, part: String = "", photos: [String] = [], files: [FileDrafts.Draft] = [], mode: Mode = .text, waits: Bool = true, look: Data? = nil, spoken: Bool = false) {
+    func submit(_ text: String, part: String = "", photos: [String] = [], files: [FileDrafts.Draft] = [], mode: Mode = .text, waits: Bool = true, look: Data? = nil, spoken: Bool = false, plans: Day? = nil) {
         guard !busy else { return }
         seeing = look
         // An address in a mail is not one that the person typed, so writing to it is asked about.
@@ -253,7 +253,7 @@ import SwiftData
         begin(!text.isEmpty ? text : files.first?.name ?? (photos.isEmpty ? text : photos.count == 1 ? "Photo" : "Photos"))
         if later { return hold(Waiting(text: text, part: part, photos: photos, search: mode == .search), kept(files)) }
         typed = waits && !alone(mode) ? (.now, false) : nil
-        put(LiveLook.stored(text, look != nil), part: part, photos: photos, search: mode == .search, files: kept(files), draws: mode == .image)
+        put(LiveLook.stored(text, look != nil), part: part, photos: photos, search: mode == .search, files: kept(files), draws: mode == .image, plans: plans)
         if mode == .research { return research(text) }
         // Nobody waits for a decision that is asked aloud, and what is picked on a card is an answer.
         start(mode, wishes: waits || run != nil || spoken, spoken: spoken)
@@ -500,10 +500,10 @@ import SwiftData
     }
 
     /// Puts a question into the thread. Each photo has a place of its own there, so that it can be opened and deleted by itself.
-    private func put(_ text: String, part: String, photos: [String], search: Bool, files: [Attached], draws: Bool = false) {
+    private func put(_ text: String, part: String, photos: [String], search: Bool, files: [Attached], draws: Bool = false, plans: Day? = nil) {
         photos.dropLast().forEach { add(Entry(order: 0, role: .user, kind: .photo, text: "", file: $0)) }
         let e = Entry(order: 0, role: .user, text: text, file: photos.last)
-        e.part = part; e.search = search; e.draws = draws; e.many = draws && many > 1 ? many : nil
+        e.part = part; e.search = search; e.draws = draws; e.plans = plans?.iso; e.many = draws && many > 1 ? many : nil
         if draws, photos.isEmpty { e.changes = changing?.entry; e.sure = e.changes != nil && tapped != nil }
         if draws { tapped = nil }
         files.forEach { $0.entry = e }
@@ -719,7 +719,12 @@ import SwiftData
             if another == nil { try await makeRoom(budget, block) }
             let searches = search && tools.contains { $0.name == Need.search.tool }
             let skill = has(SkillTool.name) ? SkillTurn(app.skills, window: app.window(of: model, on: on), sent: another == nil && !app.plain(model, on: on) ? live.compactMap(\.kept) : [], tools: tools, others: app.mem.usable, fetch: { [app] in await app.mem.read($0) }) { [app] in app.settings.level($0) } : nil
-            let first = needed(asked, tools, picked: search || asked?.found == true, wishes: wishes, model, on)
+            // The person tapped for a plan of a day, so the app makes the call itself, once.
+            let tapped = !again.isEmpty || !has(MailTools.folder) || asked?.kept != nil ? nil : asked?.plans.flatMap { Day($0) }.map { FolderTool.planCall($0, asked?.text ?? "") }
+            // A change of the plan that the chat shows is a call of the app too, where the decision model is sure.
+            let wants = tapped != nil ? (tapped, false) : !again.isEmpty || !has(MailTools.folder) || asked?.kept != nil || asked?.kind != .text ? nil
+                : await FolderTool.planAsk(entries.filter { $0.kind == .folder }.compactMap { FolderSlip($0.text) }, app.folders.folder, asked?.text ?? "") { [app] in await app.decide($0, $1, seconds: $2) }
+            let first = wants?.0 != nil ? nil : needed(asked, tools, picked: search || asked?.found == true, wishes: wishes, model, on)
             // The words of ToolProtocol list the tools a chat starts with, made once for the chat and its model, so the head of the prompt stays.
             let listed = ToolKit.of(tools, budget, extra: [])
             let words = tools.isEmpty ? "" : ToolProtocol.frozen("\(id)|\(model)") { ToolProtocol.prompt(listed.next()) }
@@ -776,7 +781,7 @@ import SwiftData
                             return try await PastChats.run(words, from, to, in: store.container, not: chat.id, hidden: app.lockedChats(), room: min(budget.resultChars, 4_000), like: like)
                         },
                         document: { DocRead.answer(DocRead.sources(chat), file: $0, pages: $1, search: $2, room: budget.pageChars) }, whole: { try DocRead.whole(DocRead.sources(chat), $0) }, calendarsOff: app.settings.calendarsOff,
-                        position: app.position, near: app.near, chat: chat.id, elsewhere: { [app] in WhereTool.elsewhere(await app.decide([WhereTool.needed], WhereTool.state(question, before: earlier), seconds: 1.5)) }, skill: { await skill?.answer($0) ?? "error: skills are not available here." }, mail: temporary ? nil : app.mail.desk, calendars: temporary ? nil : app.calendars, bill: { [weak self] in await self?.bill(in: $0) ?? Self.closed }, letter: { [weak self] in try await self?.letter(named: $0) ?? Self.closed }, folder: { [weak self] a, call, acted in guard let self else { return Self.closed }; return try await FolderTool.run(a, .init(lines: FolderTool.lines(entries), keeps: !temporary, room: budget.resultChars, call: call, shown: { self.slips }, show: { self.slips.append($0) }, cards: { self.entries.filter { $0.kind == .folder }.compactMap { FolderSlip($0.text) } + self.slips }, about: self.about, voice: self.talking != nil, addPaper: { [unowned self] f, query in
+                        position: app.position, near: app.near, chat: chat.id, elsewhere: { [app] in WhereTool.elsewhere(await app.decide([WhereTool.needed], WhereTool.state(question, before: earlier), seconds: 1.5)) }, skill: { await skill?.answer($0) ?? "error: skills are not available here." }, mail: temporary ? nil : app.mail.desk, calendars: temporary ? nil : app.calendars, bill: { [weak self] in await self?.bill(in: $0) ?? Self.closed }, letter: { [weak self] in try await self?.letter(named: $0) ?? Self.closed }, folder: { [weak self] a, call, acted, says, answer in guard let self else { return Self.closed }; return try await FolderTool.run(a, .init(lines: FolderTool.lines(entries), keeps: !temporary, room: budget.resultChars, call: call, shown: { self.slips }, show: { self.slips.append($0) }, cards: { self.entries.filter { $0.kind == .folder }.compactMap { FolderSlip($0.text) } + self.slips }, about: self.about, voice: self.talking != nil, addPaper: { [unowned self] f, query in
                             let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
                             if let file = chat.files.last(where: { $0.name.localizedStandardContains(q) }) { return await self.app.folders.bring(f, .file(file)) == nil }
                             if let doc = chat.papers.last(where: { $0.name.localizedStandardContains(q) }) { return await self.app.folders.bring(f, .document(doc)) == nil }
@@ -785,7 +790,7 @@ import SwiftData
                                 return await self.app.folders.bring(f, .document(doc)) == nil
                             }
                             return false
-                        }, toolChanges: { [app] f, own in app.lock.toolChanges(f, about: own) }, people: { [weak self] in await self?.notePeople($0) ?? "" }, unnote: { [weak self] s in self?.entries.last { $0.kind == .folder && $0.text == s.text }.map { self?.undoPerson($0, tapped: false) == true } ?? false }, acted: acted), app.folders) }, shop: { [weak self] a, c in guard let self else { return Self.closed }; return try await self.shopAction(a, found: c.found, show: c.onCard, c.acted) }, doctors: { [weak self] a in guard let self else { return Self.closed }; return try await self.doctorsAction(a) }, mem: temporary ? nil : app.mem, research: { [weak self] q in
+                        }, toolChanges: { [app] f, own in app.lock.toolChanges(f, about: own) }, people: { [weak self] in await self?.notePeople($0) ?? "" }, unnote: { [weak self] s in self?.entries.last { $0.kind == .folder && $0.text == s.text }.map { self?.undoPerson($0, tapped: false) == true } ?? false }, says: says, turned: { [weak self] in self?.turned($0, $1) }, tapped: call == tapped?.id, acted: acted, answer: answer), app.folders) }, shop: { [weak self] a, c in guard let self else { return Self.closed }; return try await self.shopAction(a, found: c.found, show: c.onCard, c.acted) }, doctors: { [weak self] a in guard let self else { return Self.closed }; return try await self.doctorsAction(a) }, mem: temporary ? nil : app.mem, research: { [weak self] q in
                             guard let self else { return Research.planned }
                             if planned == nil, !app.research.taken(chat) { planned = q }
                             return app.research.itself && planned != nil ? Research.starts : Research.planned
@@ -905,6 +910,7 @@ import SwiftData
                 level: { [app] in app.settings.level($0) }, autoMode: { [app] in app.settings.autoMode }, ask: { [weak self] in await self?.ask($0) ?? .stopped })
             let sources = TurnSources(self, read: [folders, explained, asked?.tail ?? ""])
             agent.found = { await sources.with($0, $1) }
+            agent.made = wants?.0; agent.alone = wants.map { !$0.1 }
             agent.scheduled = self.run.map { .init(tries: !$0.resumed, billed: app.settings.search.billed) }
             if let unasked = Unasked.now {
                 agent.allowed = { [app, model, on, earlier] tool, summary in
@@ -1085,6 +1091,7 @@ import SwiftData
     func undoNote(_ e: Entry) {
         guard let s = FolderSlip(e.text), let f = app.folders.folder(s.folder) else { return }
         if s.people != nil { undoPerson(e); return }
+        if let p = s.plan { return tap(p, .back, e) }
         FolderTool.undoSlip(s, f, app.folders)
         if var r = s.receipt, !r.undone {
             r.undone = true
@@ -1092,6 +1099,20 @@ import SwiftData
         }
         if !s.call.isEmpty { for row in entries { if let was = row.kept, let now = was.answering(s.call, FolderTool.undone) { row.kept = now } } }
         try? store.context.save()
+    }
+    /// A tap on the card `e` of the plan `p`.
+    func tap(_ p: PlanCard, _ to: PlanCard.State, _ e: Entry) {
+        guard !busy, let s = FolderSlip(e.text), let f = app.folders.folder(s.folder), let now = FolderTool.planTap(p, to, f, app.folders) else { return }
+        // The plan is on its day, so an earlier one in the chat says that a newer one took its place.
+        if to == .used { for row in entries where row.kind == .folder { if let o = FolderSlip(row.text), let old = o.plan?.after(now) { row.text = FolderSlip(o.folder, old).text } } }
+        e.text = FolderSlip(s.folder, now).text
+        if to == .back, now.state == .back, !p.call.isEmpty { for row in entries { if let was = row.kept, let now = was.answering(p.call, FolderTool.undone) { row.kept = now } } }
+        try? store.context.save()
+    }
+    /// Puts `new` on the card that has the plan `old`, in the chat or in the answer that runs.
+    private func turned(_ old: PlanCard, _ new: PlanCard) {
+        for i in slips.indices where slips[i].plan == old { slips[i].plan = new }
+        for e in entries.reversed() where e.kind == .folder { if let s = FolderSlip(e.text), s.plan == old { e.text = FolderSlip(s.folder, new).text; return } }
     }
     /// Active open folder in this chat, only from the chat binding when the person began it about one.
     var activeOpenFolder: Folder? {

@@ -33,6 +33,29 @@ nonisolated enum Holidays {
         }
     }
 
+    /// The holidays of a whole country, for the hours of a place on a trip: "0501" is 1 May, and "e39" is 39 days after Easter Sunday. Those of a
+    /// part of it are not in here.
+    private static let whole = [
+        "AT": "0101 0106 e1 0501 e39 e50 e60 0815 1026 1101 1208 1225 1226", "BE": "0101 e1 0501 e39 e50 0721 0815 1101 1111 1225", "CH": "0101 e39 0801 1225",
+        "DE": "0101 e-2 e1 0501 e39 e50 1003 1225 1226", "DK": "0101 e-3 e-2 e1 e39 e50 1225 1226", "ES": "0101 0106 e-2 0501 0815 1012 1101 1206 1208 1225",
+        "FR": "0101 e1 0501 0508 e39 e50 0714 0815 1101 1111 1225", "GB": "0101 e-2 1225 1226", "IT": "0101 0106 e0 e1 0425 0501 0602 0815 1004 1101 1208 1225 1226",
+        "NL": "0101 e1 0427 e39 e50 1225 1226", "NO": "0101 e-3 e-2 e0 e1 0501 0517 e39 e50 1225 1226", "PT": "0101 e-2 0425 0501 e60 0610 0815 1005 1101 1201 1208 1225",
+        "SE": "0101 0106 e-2 e1 0501 e39 0606 1225 1226",
+    ]
+    private static func whole(_ code: String, _ year: Int) -> Set<Day> {
+        let set = (whole[code] ?? "").split(separator: " ").map { x in x.hasPrefix("e") ? easter(year).plus(days: Int(x.dropFirst())!) : day(year, Int(x.prefix(2))!, Int(x.suffix(2))!) }
+        // The first and the last Monday of May, and the last one of August.
+        return Set(set + (code == "GB" ? [nth(year, 5, 1, 1), nth(year, 5, 1, -1), nth(year, 8, 1, -1)] : []))
+    }
+    /// Whether `on` is a holiday in the `country`, as the place lookup names it: 2 on one, 1 on the day before or after, 0 else and where nothing
+    /// is known of the country.
+    static func near(_ country: String, _ on: Day) -> Int {
+        let name = country.trimmingCharacters(in: .whitespaces)
+        guard !name.isEmpty, let code = whole.keys.first(where: { c in [Locale(identifier: "en"), .current].contains { $0.localizedString(forRegionCode: c)?.caseInsensitiveCompare(name) == .orderedSame } }) else { return 0 }
+        func holiday(_ d: Day) -> Bool { whole(code, d.year).contains(d) }
+        return holiday(on) ? 2 : holiday(on.plus(days: -1)) || holiday(on.plus(days: 1)) ? 1 : 0
+    }
+
     /// Easter Sunday by the Gregorian computus.
     static func easter(_ year: Int) -> Day {
         let a = year % 19, b = year / 100, c = year % 100, d = b / 4, e = b % 4

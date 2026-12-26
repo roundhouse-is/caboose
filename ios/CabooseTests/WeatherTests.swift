@@ -22,6 +22,12 @@ struct WeatherTests {
             #expect(Weather.sky(s["code"]?.text ?? "") == s["words"]?.text, "\(s.encoded)")
         }
     }
+    @Test func theRainOfADayStandsInItsHours() throws {
+        for c in try #require(vectors("weather")["wet"]?.items) {
+            let data = "{\"properties\":{\"timeseries\":\(try #require(c["data"]).encoded)}}", day = try #require(Day(c["day"]?.text ?? "")), zone = try #require(TimeZone(identifier: c["zone"]?.text ?? ""))
+            #expect(WeatherCard.wet(Data(data.utf8), day, zone) == Set((c["hours"]?.items ?? []).compactMap(\.count)), "\(c["name"]?.text ?? "")")
+        }
+    }
     @Test func aPositionLeavesWithTwoDecimals() throws {
         for r in try #require(vectors("weather")["rounding"]?.items) {
             #expect(Weather.query(lat: r["lat"]?.double ?? 0, lon: r["lon"]?.double ?? 0) == r["query"]?.text, "\(r.encoded)")

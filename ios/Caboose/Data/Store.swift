@@ -84,6 +84,8 @@ import SwiftData
     var sure = false
     /// How many pictures were asked for with Make a picture, so that Draw again draws as many. Nil for one.
     var many: Int?
+    /// On a question of **Make a plan**: the day of the trip that it is about.
+    var plans: String?
     /// On a picture: how it came to be.
     var madeData: Data?
     /// On a question: what else went out with it, which every later turn sends again. Nothing on the screen shows either, and they go with it.

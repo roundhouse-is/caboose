@@ -102,8 +102,10 @@ struct ToolContext {
     var letter: @MainActor (String) async throws -> String = { _ in "error: letters are not available here." }
     /// Said once the change of the call is made, see `Step.acted`.
     var acted: @MainActor () -> Void = {}
+    /// Said by a tool that knows by itself all there is to say. The turn ends with these words, unless the person asked for something else too.
+    var answer: @MainActor (String) -> Void = { _ in }
     /// Asks a folder, tells it something or starts one, for a call with this id, and returns what the model is told. The last is `acted`.
-    var folder: @MainActor (Arguments, String, @escaping @MainActor () -> Void) async throws -> String = { _, _, _ in "error: folders are not available here." }
+    var folder: @MainActor (Arguments, String, @escaping @MainActor () -> Void, @escaping @MainActor (String) -> Void, @escaping @MainActor (String) -> Void) async throws -> String = { _, _, _, _, _ in "error: folders are not available here." }
     /// Dated entries of the user's folders for `calendar_read` when the calendar is empty.
     var lookupFolders: @MainActor @Sendable (Day, Day) async -> DayLookup.Folders = { _, _ in .read([]) }
     /// Letters and orders for `calendar_read`, kept for tests that hand them in.

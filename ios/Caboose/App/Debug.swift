@@ -876,7 +876,7 @@ enum Debug {
     /// Towns the geocoder is said to know, for UI tests with invented places (`CABOOSE_SEED_PLACES=Selvhaven,Tindvik`).
     static var places: Set<String>? { env["CABOOSE_SEED_PLACES"].map { Set($0.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }) } }
     /// The nav seeds of trips: the page of one, step 1, 2 or 3 of a new one, a trip that asks When?, and one whose days a booking gave.
-    static let tripSeeds: Set<String> = ["trip", "tripstart", "tripcalendar", "tripwhere", "tripwhen", "tripknown", "tripother", "tripoutside", "triptickets", "triptells", "ticketday", "ticketdaylost", "ticketdaynotice", "ticketdaylink", "ticketdaygo", "ticketdaystands", "tripcancelask", "tripcancelled", "tripreceipts", "tripnomail", "tripfailmail", "tripcalendarasks", "tripboarding1", "tripboarding2", "tripboardingcutout", "trippass", "triprental", "terms", "termschat", "tripnumbers", "tripbybooking", "tripstops", "tripstopsempty", "onball", "onballchats", "onballtrains", "onballafter", "onballreturn", "onballhealth", "onballsoon", "onballmerged", "onballflight", "onballvisits", "onballappointment", "onballcancelled", "onballmoved", "onballoneway", "onballhotel", "onballpaper", "onballearlier", "onballday", "onballdaylist", "onballdayeve", "onballdayevelist", "onballdaylost", "onballnotice", "onballnoticehealth", "onballnoticetoday", "onballeve", "onballstay", "onballleave", "onballleaveask", "onballleavevisit", "onballleavenotice", "onballleavenoticehealth", "onballasks", "onballasknotice", "onballasktime"]
+    static let tripSeeds: Set<String> = ["trip", "tripstart", "tripcalendar", "tripwhere", "tripwhen", "tripknown", "tripother", "tripoutside", "triptickets", "triptells", "ticketday", "ticketdaylost", "ticketdaynotice", "ticketdaylink", "ticketdaygo", "ticketdaystands", "tripcancelask", "tripcancelled", "tripreceipts", "tripnomail", "tripfailmail", "tripcalendarasks", "tripboarding1", "tripboarding2", "tripboardingcutout", "trippass", "triprental", "terms", "termschat", "tripnumbers", "tripbybooking", "tripstops", "tripstopsempty", "onball", "onballchats", "onballtrains", "onballafter", "onballreturn", "onballhealth", "onballsoon", "onballmerged", "onballflight", "onballvisits", "onballappointment", "onballcancelled", "onballmoved", "onballoneway", "onballhotel", "onballpaper", "onballearlier", "onballday", "onballdaylist", "onballdayeve", "onballdayevelist", "onballdaylost", "onballnotice", "onballnoticehealth", "onballnoticetoday", "onballeve", "onballstay", "onballleave", "onballleaveask", "onballleavevisit", "onballleavenotice", "onballleavenoticehealth", "onballasks", "onballasknotice", "onballasktime", "tripday", "tripdayrain", "tripdaybroken", "tripdayweb", "tripdaywait"]
     static var navSeed: String? { env["CABOOSE_SEED_NAV"].flatMap { $0.isEmpty ? nil : $0 } }
     static var foldersSeed: String? { env["CABOOSE_SEED_FOLDERS"].flatMap { $0.isEmpty ? nil : $0 } }
     /// Invented data shared by the shell redesign screenshots on both phones (`home18`, `settings17`, `folders19`, `chat4`).
@@ -1245,7 +1245,8 @@ enum Debug {
     /// (`CABOOSE_SEED_NAV=trip`).
     @MainActor
     static func seedTrip(_ app: AppModel, router: Router) {
-        let offline = "http://127.0.0.1:1/"
+        // A plan of a day ends with words of the model, so its seeds have the server of the test.
+        let offline = env["CABOOSE_SERVER_URL"].flatMap { DebugDay.seeds.contains(navSeed ?? "") ? $0 : nil } ?? "http://127.0.0.1:1/"
         app.settings.servers = [ModelServer(id: ModelServer.first, url: offline, name: "Roundhouse")]
         app.settings.out = false
         app.greeting = false
@@ -2146,6 +2147,7 @@ enum Debug {
             router.path = [.folder(f.id)]
             return
         }
+        if let navSeed, DebugDay.seeds.contains(navSeed) { router.path = [.folder(DebugDay.seed(app, navSeed))]; return }
         // A day of a trip to plan, by car between two towns; `tripstopsempty` has nothing booked and planned stops outside its days.
         if navSeed == "tripstops" || navSeed == "tripstopsempty" {
             for old in app.store.everyFolder where old.name == "Coast trip" { ctx.delete(old) }

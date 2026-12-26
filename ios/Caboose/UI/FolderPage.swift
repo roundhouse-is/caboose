@@ -1124,6 +1124,7 @@ struct FolderPage: View {
             },
             returns: { returning = $0 },
             planned: open ? { planned = ($0, $1); plannedAsks = true } : nil,
+            day: open ? folder.map(dayActs) : nil,
             keep: { e, c in
                 guard let folder else { return }
                 Task {
@@ -1137,6 +1138,28 @@ struct FolderPage: View {
                 }
             }
         )
+    }
+    private func dayActs(_ f: Folder) -> DayActs {
+        DayActs(folder: f, make: asks(f) && (app.list == nil || app.caps.tools) ? { d, w in
+            ask(f)
+            router.exchange?.startsTyping = false; router.exchange?.submit(FolderTool.planWords(d, w), plans: d)
+        } : nil, clear: { d in
+            Task {
+                let old = await desk.act(f) { $0.clearPlan(f, d) }
+                back = Back(said: "The plan of \(FolderTrip.on(d).prefix { $0 != " " }) is off the day") { Task { await desk.act(f) { await $0.undo(f, entries: old) } } }
+            }
+        }, change: replan)
+    }
+    /// What is planned for today before the booking on the `card`, and when it is time for it.
+    private func upNext(_ f: Folder, _ card: MomentCard.Card?, _ now: Date) -> (day: TripStops.DayPlan, item: TripStops.Item, stop: PlannedStop, town: String)? {
+        let now = tripNow(now) ?? now, stops = plannedStops
+        guard !stops.isEmpty else { return nil }
+        let trip = trip(f), today = Day(now, .current), town = towns(dayPlan(f)?.plan)[today] ?? ""
+        guard stops.contains(where: { $0.day == today }) else { return nil }
+        let day = TripStops.day(today, trip?.days.first { $0.day == today }?.rows ?? [], stops, trip, places, town)
+        let booked = card.flatMap { c in c.day == today ? c.time.flatMap(FolderTrip.clock) ?? 0 : c.day < today ? 0 : nil }
+        guard let m = DayDesk.clock(day, now), let x = DayMaker.next(day, m, booked: booked), let s = x.stop else { return nil }
+        return (day, x, s, town)
     }
     private func choices(_ item: FolderItem) -> [Choice] {
         let open = folder?.state == .kept
@@ -1751,6 +1774,10 @@ struct FolderPage: View {
         let stops = plannedStops, trip = trip(f), today = tripToday, towns = towns(dayPlan(f)?.plan)
         var out: [String] = [], seen = Set<String>(), days: [Day] = []
         for s in stops where !days.contains(s.day) { days.append(s.day) }
+        // A day with the car is looked up too: only then a long drive is seen.
+        for d in trip?.days.map(\.day) ?? [] where d >= today && !days.contains(d) {
+            if trip!.stops.contains(where: { $0.leg.type == Leg.car && !$0.leg.cancelled && d >= $0.day && d <= ($0.endDay ?? $0.day) }) { days.append(d) }
+        }
         for d in days.filter({ $0 >= today }) + days.filter({ $0 < today }) { out += TripStops.addresses(d, trip?.days.first { $0.day == d }?.rows ?? [], stops, trip, towns[d] ?? "") }
         out += towns.filter { $0.key >= today }.sorted { $0.key < $1.key }.map(\.value)
         return out.filter { !$0.isBlank && seen.insert($0).inserted }
@@ -1856,9 +1883,16 @@ struct FolderPage: View {
         return VStack(alignment: .leading, spacing: 14) {
             if f.state == .closed { closed(f) } else if let b = desk.busy[f.id] { if b.runs { busy(b) } else if FolderReadStatus.shared.byFolder[f.id] == nil && ReadLine.showFault(hasMail: hasMail, busyMail: b.mail, busyFault: b.fault) { fault(f, b) } }
             ForEach(lost(f, now: cardNow), id: \.entryId) { bookingCard(f, $0, first: false) }
-            let near = cards(f, next, now: cardNow)
+            let up = kept ? upNext(f, next, cardNow) : nil
+            if let up {
+                PlannedNext(plan: up.day, item: up.item, stop: up.stop, town: up.town, skip: { takeOut($0, "Taken out") }, booked: next) {
+                    if let next { NextMomentCardView(folder: f, card: next, state: state, onRead: { read($0) }, onPaper: { ticket = $0 }, openChat: tripActs(kept).openChat, acts: tripActs(kept).compare, next: false) }
+                }
+            }
+            // What is planned next stands first, with the booking after it, and visits stand after both.
+            let near = cards(f, up == nil ? next : nil, now: cardNow)
             ForEach(near, id: \.entryId) { c in
-                bookingCard(f, c, first: c == near.first, tickets: shown.isEmpty || c != next ? nil : CardTickets(items: shown, open: { openPass = OpenPass(ticket: $0) }, openPaper: { openPaper(f, $0) }, wallet: { walletPass = WalletTarget(pass: $0) }))
+                bookingCard(f, c, first: up == nil && c == near.first, tickets: shown.isEmpty || c != next ? nil : CardTickets(items: shown, open: { openPass = OpenPass(ticket: $0) }, openPaper: { openPaper(f, $0) }, wallet: { walletPass = WalletTarget(pass: $0) }))
             }
             if !past.isEmpty { EarlierToday(cards: past, close: kept ? { close(f, $0) } : nil) }
             if below.visible {

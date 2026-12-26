@@ -67,8 +67,9 @@ nonisolated enum LookupSources {
             trips = Set(all.filter { $0.kindName == Folder.tripKind }.map(\.id))
             let kept = all.filter { $0.state == .kept }, closed = all.filter { $0.state == .closed }
             folders = .read((kept + closed).map { f in
-                LookupFolder(id: f.id, shown: f.shown, isHealth: f.isHealth, created: f.created,
-                             state: FolderState(f.mails, f.entries, zone: zone), name: f.name)
+                let state = FolderState(f.mails, f.entries, zone: zone)
+                return LookupFolder(id: f.id, shown: f.shown, isHealth: f.isHealth, created: f.created, state: state, name: f.name,
+                                    planned: TripStops.planned(state.dayTrip, f.entries))
             })
         } catch is CancellationError {
             throw CancellationError()

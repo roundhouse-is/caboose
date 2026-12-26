@@ -16,7 +16,7 @@ extension FolderAsk {
         let change = s.timeline.first { $0.sure && s.changed($0) != nil && $0.kind != .step }.flatMap { old in s.changed(old).map { (old: old, new: $0) } }
         let numbers = s.numbers.filter(\.sure).prefix(6).map { e in MailText.header([e.label.isEmpty ? e.words : e.label, FolderState.shown(e)].filter { !$0.isEmpty }.joined(separator: " ")) + (w.held.contains(e.id) ? " (\(BillsPage.waits))" : "") }.joined(separator: "; ")
         let unsure = (s.timeline + s.numbers + s.asks).count { !$0.sure }
-        let lines = head + HealthFacts.lines(w, room: room * 2 / 3) + booked + termCardLines(w) + [
+        let lines = head + HealthFacts.lines(w, room: room * 2 / 3) + booked + plannedLines(w) + termCardLines(w) + [
             w.folder.isHealth ? HealthPeople.cardLine(w.entries) : nil,
             numbers.isEmpty ? nil : "Numbers and people: \(numbers)",
             change.map { "Last change: \(MailText.header($0.new.words)): \(MailText.header(FolderState.shown($0.new))), before \(MailText.header(FolderState.shown($0.old))) [\(source(w, $0.new))]" },

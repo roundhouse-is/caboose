@@ -20,6 +20,8 @@ struct ChatScreen: View {
     @State private var position = ScrollPosition(edge: .bottom)
     /// The thread follows the answer until the reader scrolls back.
     @State private var follows = true
+    /// The end is a short pull away. There the round arrow would only stand over the buttons of the last card.
+    @State private var close = false
     /// Where the thread stands when its end is seen.
     @State private var end = 0.0
     @State private var bar: CGFloat = 0
@@ -159,7 +161,7 @@ struct ChatScreen: View {
     }
 
     /// The end of the thread is out of sight, and there is a way to it.
-    private var awayFromEnd: Bool { !follows && !chat.empty && approvalAnchor == nil }
+    private var awayFromEnd: Bool { !follows && !close && !chat.empty && approvalAnchor == nil }
     /// What lies over the end of the thread: the box with its lines, and over them what comes and goes.
     private var foot: some View {
         VStack(spacing: 0) {
@@ -464,6 +466,8 @@ struct ChatScreen: View {
             }
             // Also when only the place changes, because iOS moves the thread once more after the keyboard has gone.
             .onScrollGeometryChange(for: [CGFloat].self) { [Self.end($0), $0.contentOffset.y, $0.contentInsets.top] } action: { old, now in
+                let near = now[0] - now[1] < (type.isAccessibilitySize ? 260 : 150)
+                if near != close { close = near }
                 end = now[0]; bar = now[2]
                 #if DEBUG
                 if let s = seedSpot {
