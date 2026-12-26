@@ -415,6 +415,14 @@ class RtTalkTest {
         assertEquals("What is on my list?", gotLastContent)
     }
 
+    /** The voice model hears what was done, not only that something was. */
+    @Test fun theAnswerOfAskSaysWhatTheToolsDid() {
+        fun step(result: String, risk: String, status: String = "done") = app.caboose.agent.ToolStep("1", "reminder.add", "{}", status, result, risk = risk)
+        val all = listOf(step("Nothing found.", "read"), step("Reminder set for Sun 27 Dec 2026, 10:00: Call the dentist\nIt can come late.", "act"), step("You said no.", "act", "denied"), step(app.caboose.surfaces.PhoneStart.pending("start a timer"), "act"))
+        assertEquals("OK, it is set.\nReminder set for Sun 27 Dec 2026, 10:00: Call the dentist", RtSetup.withDone("OK, it is set.", all))
+        assertEquals("Milk.", RtSetup.withDone("Milk.", all.take(1)))
+    }
+
     @Test fun thePickerRulesMatchTheirSharedCases() {
         val picker = cases["picker"]!!.jsonObject
         for (c in picker["sources"]!!.jsonArray.map { it.jsonObject }) {

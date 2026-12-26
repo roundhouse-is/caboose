@@ -133,7 +133,7 @@ internal class LiveRealtime(private val vm: LiveVm, private val ctx: Context, pr
         val before = turnSteps.toList()
         return try {
             // Its links are judged already, by what its tools said.
-            setup.ask(p, id, question, inChat, c.person) { ev ->
+            setup.ask(p, id, question, inChat, c.person, c.heard) { ev ->
                 when (ev) {
                     is AgentEvent.Steps -> { turnSteps.clear(); turnSteps += before + ev.steps; vm.steps.value = turnSteps.toList(); vm.gate.update { g -> g?.takeUnless { it.decide.isCompleted } } }
                     is AgentEvent.Gate -> { vm.gate.value = GateReq(ev.step, ev.summary, ev.decide, ev.tool, ev.yes, ev.picks, ev.saves, ev.own, secret = ev.secret); Away.ask(ev, Away.front.map { !it }, id, temporary, live = true) }

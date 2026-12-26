@@ -25,9 +25,9 @@ data class RtConfig(
 
 /**
  * A call of the model, and its [output] once it ran. [written]: the model wrote it into its words, so its name is as it wrote it. [person]: set
- * when the app had the model make the call, to what the person said, blank when nobody wrote it down, see [app.caboose.agent.Unasked].
+ * when the app had the model make the call, to what the person said, blank when nobody wrote it down, see [app.caboose.agent.Unasked]. [heard]: what the person said, where somebody wrote it down.
  */
-data class RtCall(val callId: String, val name: String, val arguments: String, val output: String? = null, val written: Boolean = false, val person: String? = null)
+data class RtCall(val callId: String, val name: String, val arguments: String, val output: String? = null, val written: Boolean = false, val person: String? = null, val heard: String = "")
 
 /**
  * One question and answer of a session, to be saved as a turn of the chat. [cut]: the person spoke over the answer. [key]: its first input
@@ -723,7 +723,7 @@ class RtTalk(private val c: RtConfig) {
         held = null
         val t = turn
         val asked = if (t?.words?.any { (id, w) -> id in apart && w.isNotBlank() } == true) "" else t?.before ?: lastSaid
-        if (t == null || !writes || RtWire.acts(t.heard, asked)) { out += RtOut.Calls(if (t?.nudged == true) calls.map { it.copy(person = t.heard) } else calls); return }
+        if (t == null || !writes || RtWire.acts(t.heard, asked)) { out += RtOut.Calls(calls.map { it.copy(person = if (t?.nudged == true) t.heard else null, heard = t?.heard.orEmpty()) }); return }
         waiting = emptyList()
         refuse(t, calls, RtWire.FRAGMENT, out)
     }

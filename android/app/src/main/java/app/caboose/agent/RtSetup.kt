@@ -99,9 +99,9 @@ class RtSetup(private val ctx: Context, private val db: AppDb, private val agent
      * its last user message; it is not written to the chat, where the spoken turn is. [person]: see [RtCall.person]. Returns the answer, for
      * the realtime model to say.
      */
-    suspend fun ask(plan: RtPlan, chat: String, question: String, inChat: Boolean, person: String? = null, emit: suspend (AgentEvent) -> Unit): String =
+    suspend fun ask(plan: RtPlan, chat: String, question: String, inChat: Boolean, person: String? = null, heard: String = "", emit: suspend (AgentEvent) -> Unit): String =
         ask(plan, chat, question, inChat, { db.dao().messagesOnce(chat) }, { id, history, useTools, action, ic, spoken, on ->
-            kotlinx.coroutines.withContext(person?.let(::Unasked) ?: kotlin.coroutines.EmptyCoroutineContext) {
+            kotlinx.coroutines.withContext((person?.let(::Unasked) ?: kotlin.coroutines.EmptyCoroutineContext) + OwnWords(heard)) {
                 agent.run(id, history, null, useTools = useTools, action = action, inChat = ic, spoken = spoken, emit = on)
             }
         }, emit)
@@ -117,19 +117,22 @@ class RtSetup(private val ctx: Context, private val db: AppDb, private val agent
             emit: suspend (AgentEvent) -> Unit,
         ): String {
             val history = load() + app.caboose.data.Message(conversationId = chat, role = "user", content = question, createdAt = System.currentTimeMillis())
-            val full = StringBuilder()
+            val full = StringBuilder(); var steps = emptyList<ToolStep>()
             run(chat, history, true, Action.Live, inChat, true) { ev ->
                 when (ev) {
                     is AgentEvent.Text -> full.append(ev.delta)
                     is AgentEvent.Unsay -> ev.from(full)
+                    is AgentEvent.Steps -> steps = ev.steps
                     is AgentEvent.Reworded -> { full.setLength(0); full.append(ev.text) }
                     else -> {}
                 }
                 emit(ev)
             }
             val answer = full.toString().trim()
-            return if (answer.isEmpty()) "The chat model gave no answer in words. What it made is in the chat." else capResult(answer, plan.budget.toolResultChars)
+            return if (answer.isEmpty()) "The chat model gave no answer in words. What it made is in the chat." else withDone(capResult(answer, plan.budget.toolResultChars), steps)
         }
+        /** The [answer] and what the tools really set, sent or changed. After "I set a reminder" alone a voice model told of six days that only its own question had. */
+        internal fun withDone(answer: String, steps: List<ToolStep>): String = DoneCheck.earlier(steps.filter { app.caboose.surfaces.PhoneStart.waiting(it.result) == null }).let { if (it.isEmpty()) answer else "$answer\n$it" }
         /** The words of the chat as a session gets them. The date stands before the person's only, so that the model does not learn to say one. */
         internal fun replayed(history: List<app.caboose.data.Message>, zone: java.time.ZoneId = java.time.ZoneId.systemDefault()): List<Pair<String, String>> =
             history.map { it.role to (if (it.role == "user") saidOn(it.createdAt, zone) else "") + LiveText.shown(it.content) }

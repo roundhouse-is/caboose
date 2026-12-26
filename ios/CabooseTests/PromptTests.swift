@@ -105,6 +105,9 @@ struct PromptTests {
         #expect(LiveText.instructions == live["instructions"]?.text)
         #expect(LiveText.noTranscript == live["placeholder"]?.text)
         #expect(LiveText.spokenTurn == live["spoken"]?.text)
+        for c in try #require(live["asked"]?.items) {
+            #expect(LiveText.asked(c["question"]?.text ?? "", c["heard"]?.text ?? "") == c["text"]?.text)
+        }
     }
 
     @Test func theLanguageStandsLastRightBehindTheMessage() {

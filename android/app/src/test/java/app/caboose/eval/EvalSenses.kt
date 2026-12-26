@@ -28,6 +28,7 @@ import app.caboose.data.AppDb
 import app.caboose.data.Conversation
 import app.caboose.data.Message
 import app.caboose.data.ModelJob
+import app.caboose.data.SavedSteps
 import app.caboose.data.Prefs
 import app.caboose.docs.DocMessage
 import app.caboose.docs.DocReader
@@ -236,7 +237,7 @@ internal class EvalSenses(private val app: Application) {
         val scribe = Jobs.use(prefs.value, ModelJob.Stt, Catalog.lists.value)?.model?.takeIf { it.isNotBlank() }
         val plan = setup.plan(route, c, scribe) ?: return@coroutineScope buildJsonObject { put("end", "no room"); putJsonArray("turns") {} }
         val out = Speaker(); val saved = ArrayList<Pair<RtTurn, Long>>(); val late = HashMap<String, String>(); val steps = ArrayList<ToolStep>(); val gates = ArrayList<JsonObject>()
-        val ends = ArrayList<Long>(); val firsts = ArrayList<Long>(); var asking = false; var answering = false
+        val ends = ArrayList<Long>(); val firsts = ArrayList<Long>(); var asking = false; var answering = false; var noted = 0
         fun now() = System.nanoTime() / 1_000_000
         val mic = object : RtSource {
             override val headset = true
@@ -271,12 +272,12 @@ internal class EvalSenses(private val app: Application) {
                 if (!RtSetup.asks(k)) return RtSetup.ONLY_ASK
                 val q = RtSetup.question(k.arguments) ?: return "Error: say the question in the argument question."
                 asking = true; val before = steps.toList()
-                return try { setup.ask(plan, c, q, inChat, k.person) { ev -> when (ev) { is AgentEvent.Steps -> { steps.clear(); steps += before + ev.steps }; is AgentEvent.Gate -> gates += asked(ev, gate); else -> {} } }
+                return try { setup.ask(plan, c, q, inChat, k.person, k.heard) { ev -> when (ev) { is AgentEvent.Steps -> { steps.clear(); steps += before + ev.steps }; is AgentEvent.Gate -> gates += asked(ev, gate); else -> {} } }
                 } catch (e: CancellationException) { throw e } catch (e: Exception) { "Error: the chat model did not answer." } finally { asking = false }
             }
             override suspend fun saved(turn: RtTurn) { saved += turn to now()
                 db.dao().insert(Message(conversationId = c, role = "user", content = turn.user, createdAt = System.currentTimeMillis()))
-                if (turn.assistant.isNotBlank()) db.dao().insert(Message(conversationId = c, role = "assistant", content = turn.assistant, createdAt = System.currentTimeMillis())) }
+                if (turn.assistant.isNotBlank()) db.dao().insert(Message(conversationId = c, role = "assistant", content = turn.assistant, createdAt = System.currentTimeMillis(), toolJson = SavedSteps.encode(steps.drop(noted)))); noted = steps.size }
             override suspend fun reheard(key: String, user: String) { late[key] = user }
             override fun changed(talk: RtTalk, playing: Boolean) { answering = talk.answering || talk.asking }
             override fun muted() = false

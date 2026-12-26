@@ -11,6 +11,10 @@ object LiveText {
     /** How that turn reads to the model, so it knows the person spoke in Live. */
     const val SPOKEN_TURN = "[The person spoke in Live, and speech recognition did not write down their words.]"
 
+    /** What the chat model gets with the [question] of a voice model, which makes 4:30 of "quarter past eight". The person's words come first: behind the question they were not believed. */
+    private const val MADE = "[That is what the person said, written down by speech recognition. The voice model that talks with them made this of it: \""
+    private const val WRONG = "\". It often gets times, days, numbers and names wrong and adds what nobody said, so take those from the person's words. Where those make no sense or only answer a question, go by the other.]"
+    fun asked(question: String, heard: String): String = heard.trim().take(1_500).let { if (it.isEmpty() || it == NO_TRANSCRIPT || it == question) question else "$it\n\n$MADE$question$WRONG" }
     fun shown(text: String) = if (text == NO_TRANSCRIPT) SPOKEN_TURN else text
     fun instructions(system: String) = "$system\n\n$INSTRUCTIONS"
 
@@ -32,4 +36,11 @@ object LiveText {
         return if (lines.isEmpty()) "" else "\n\n$EARLIER\n" + lines.joinToString("\n")
     }
     private fun short(s: String) = if (s.codePointCount(0, s.length) <= EARLIER_TURN) s else s.substring(0, s.offsetByCodePoints(0, EARLIER_TURN)) + "…"
+}
+
+/** In a turn of `ask`, what the person said. The question stays the message, for all that reads it; only the chat model is sent both, see [LiveText.asked]. */
+class OwnWords(val words: String) : kotlin.coroutines.AbstractCoroutineContextElement(OwnWords) {
+    companion object Key : kotlin.coroutines.CoroutineContext.Key<OwnWords> {
+        suspend fun now(): String = kotlinx.coroutines.currentCoroutineContext()[OwnWords]?.words.orEmpty().trim().takeIf { it != LiveText.NO_TRANSCRIPT }.orEmpty()
+    }
 }

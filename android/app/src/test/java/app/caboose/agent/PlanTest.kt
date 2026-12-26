@@ -139,6 +139,8 @@ class PlanTest {
         assertEquals(live.getValue("instructions").jsonPrimitive.content, LiveText.INSTRUCTIONS)
         assertEquals(live.getValue("placeholder").jsonPrimitive.content, LiveText.NO_TRANSCRIPT)
         assertEquals(live.getValue("spoken").jsonPrimitive.content, LiveText.SPOKEN_TURN)
+        for (c in live.getValue("asked").jsonArray.map { it.jsonObject }) { fun s(k: String) = c.getValue(k).jsonPrimitive.content
+            assertEquals(s("text"), LiveText.asked(s("question"), s("heard"))) }
     }
     /** Only a server that hears no turns, such as llama.cpp, gets fewer words, and never without those about what was done and what is kept. */
     @Test fun theVoiceModelIsNotToldOfToolsItLacksWhereItHearsNoTurns() {

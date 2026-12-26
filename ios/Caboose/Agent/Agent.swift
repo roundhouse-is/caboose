@@ -102,6 +102,8 @@ struct Agent {
     var words = ""
     /// The message that is answered.
     var question = ""
+    /// What the person said, where `question` is what a voice model made of it.
+    var heard = ""
     /// Asks the decision model, for at most this many seconds.
     var decide: ([Question], JSON, Double) async -> Scored = { _, _, _ in .missing }
     /// Quiet check before an approval card for a change-making tool, returning false to drop an unasked call.
@@ -458,7 +460,7 @@ struct Agent {
                 }
                 let changes = kit.find(c.name).map { !RunCheck.reads(c.name, op: RunCheck.op(c.arguments), marked: $0.reads == true, billed: false) } ?? false
                 // The person is asked about a time only once it is the one they wrote, or the model stays with it.
-                if !timed, changes, let at = JSON.parse(c.arguments).flatMap(ClockWords.at), let doubt = ClockWords.doubt(question, at) {
+                if !timed, changes, let at = JSON.parse(c.arguments).flatMap(ClockWords.at), let doubt = ClockWords.doubt(heard.isEmpty ? question : heard, at) {
                     timed = true
                     answer(doubt)
                     continue

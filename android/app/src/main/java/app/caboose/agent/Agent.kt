@@ -504,7 +504,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
         // Into a long file that just came, or that no tool can open, the app looks for the words of the question itself.
         private suspend fun look(canRead: Boolean) = DocTool.found(DocTool.partial(history, conv?.summaryUpTo ?: 0) + made.unseen(log, canRead && !plain), TempChat.mediaDir(ctx.filesDir, tempDir), userTexts.takeLast(2), budget, canRead, made.texts())
 
-        private suspend fun base(): List<JsonElement> = front(photos).request(lastUser) {
+        private suspend fun base(): List<JsonElement> = front(photos).request(lastUser ?: OwnWords.now().ifEmpty { null }?.let { own -> buildJsonObject { put("role", "user"); put("content", LiveText.asked(history.last().content, own)) } }) {
             val hinted = explainGuide ?: ExplainTail.consume(ctx, conversationId).also { explainGuide = it }
             val repo = skillRepo
             val hint = if (repo == null) "" else SkillText.hintLine(SkillText.hint(repo.pool(), userTexts.lastOrNull().orEmpty(), skillSes.loaded.keys, skillBudget))
@@ -622,7 +622,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                     return ok
                 }
                 // The person is asked about a time only once it is the one they wrote, or the model stays with it.
-                if (!timed && userTexts.isNotEmpty() && !RunCheck.reads(def.name, RunCheck.op(c.args), def.reads == true, billed = false)) ClockWords.at(args)?.let { ClockWords.doubt(userTexts.last(), it) }?.let {
+                if (!timed && userTexts.isNotEmpty() && !RunCheck.reads(def.name, RunCheck.op(c.args), def.reads == true, billed = false)) ClockWords.at(args)?.let { ClockWords.doubt(OwnWords.now().ifEmpty { userTexts.last() }, it) }?.let {
                     timed = true
                     return Used(step, it, t0, dropped = true)
                 }

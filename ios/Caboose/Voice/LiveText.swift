@@ -11,6 +11,17 @@ nonisolated enum LiveText {
     /// How that turn reads to the model, so it knows the person spoke in Live.
     static let spokenTurn = "[The person spoke in Live, and speech recognition did not write down their words.]"
 
+    private static let made = "[That is what the person said, written down by speech recognition. The voice model that talks with them made this of it: \""
+    private static let wrong = "\". It often gets times, days, numbers and names wrong and adds what nobody said, so take those from the person's words. Where those make no sense or only answer a question, go by the other.]"
+    /// What the chat model gets with the `question` of a voice model, which makes 4:30 of "quarter past eight". The person's words come first:
+    /// behind the question they were not believed.
+    static func asked(_ question: String, _ heard: String) -> String {
+        let h = String(heard.trimmingCharacters(in: .whitespacesAndNewlines).prefix(1_500))
+        return h.isEmpty || h == noTranscript || h == question ? question : "\(h)\n\n\(made)\(question)\(wrong)"
+    }
+    /// In a turn of `ask`, what the person said. The question stays the message, for all that reads it; only the chat model is sent both, see `asked`.
+    @TaskLocal static var own = ""
+
     static func shown(_ text: String) -> String { text == noTranscript ? spokenTurn : text }
     /// The instructions of a realtime session: the prompt of the chat and that line. A server that hears no turns gets it without the tools, see `Prompt.withoutTools`.
     static func inSession(_ system: String) -> String { system + "\n\n" + instructions }

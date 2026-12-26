@@ -74,9 +74,9 @@ import Testing
     }
 
     @Test(.timeLimit(.minutes(1))) func askRunsTheChatModelWithItsToolsAndApprovals() async throws {
-        let question = "Remember that I like tea."
+        let question = "Remember that I like tea.", said = "Please remember, I like tea."
         let server = try StandIn(.call("memory_save", #"{"text":"Likes tea"}"#), .words("Saved: you like tea."), models: Self.models)
-        let talks = RealtimeStandIn(.init(heard: question, call: (Realtime.ask, #"{"question":"\#(question)"}"#), answer: "I will remember that.", seconds: 0.2))
+        let talks = RealtimeStandIn(.init(heard: said, call: (Realtime.ask, #"{"question":"\#(question)"}"#), answer: "I will remember that.", seconds: 0.2))
         server.realtime = talks
         let a = AppModel(store: try tempStore(), defaults: UserDefaults(suiteName: UUID().uuidString)!)
         try a.connect(url: server.url, key: "", list: ModelList.parse(Data(Self.models.utf8), url: server.url), chatModel: "auto")
@@ -126,7 +126,7 @@ import Testing
         let chats = server.chats.map(\.body)
         #expect(chats.count == 2)
         let body = try #require(chats.first), first = try #require(JSON.parse(body))
-        #expect(first["messages"]?.items?.last?["content"]?.text?.contains(question) == true)
+        #expect(first["messages"]?.items?.last?["content"]?.text?.hasPrefix(LiveText.asked(question, said)) == true, "their own words first")
         #expect(first["messages"]?.items?.last?["content"]?.text?.contains(LiveText.tail) == true)
         #expect(first["messages"]?.items?.first?["content"]?.text?.contains(LiveText.tail) == false)
         let tools = first["tools"]?.items?.compactMap { $0["function"]?["name"]?.text } ?? []
@@ -135,9 +135,9 @@ import Testing
 
         // The realtime model got the answer as the output of its own call, and then answered.
         let call = try #require(turn.calls.first)
-        #expect(turn.calls.count == 1 && call.name == Realtime.ask && call.output == "Saved: you like tea." && turn.assistant == "I will remember that.")
+        #expect(turn.calls.count == 1 && call.name == Realtime.ask && call.output?.hasPrefix("Saved: you like tea.\n") == true && turn.assistant == "I will remember that.")
         let outputs = talks.created.compactMap { JSON.parse($0)?["item"] }.filter { $0["type"]?.text == "function_call_output" }
-        #expect(outputs.count == 1 && outputs.first?["call_id"]?.text == call.id && outputs.first?["output"]?.text == "Saved: you like tea.")
+        #expect(outputs.count == 1 && outputs.first?["call_id"]?.text == call.id && outputs.first?["output"]?.text == call.output)
         let e = talks.events, asked = try #require(e.lastIndex(of: "response.create"))
         #expect(e[asked - 1] == "conversation.item.create")
         let sent = try #require(talks.sessions.first.flatMap(JSON.parse))

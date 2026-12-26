@@ -771,8 +771,10 @@ import SwiftData
             // Of one moment, because a summary can be written while the answer comes.
             var turns = another == nil ? live.compactMap(\.turn) : self.turns(to: at, budget), system = sent
             let calls = !tools.isEmpty && !(gated && carried.isEmpty) && caps.native && !app.plain(model, on: on) && turns.contains { $0.kept != nil }
+            let own = LiveText.own == LiveText.noTranscript ? "" : LiveText.own.trimmingCharacters(in: .whitespacesAndNewlines)
             func front(_ photos: Bool, _ calls: Bool) -> [JSON] {
                 var turns = turns
+                if !own.isEmpty, let at = turns.lastIndex(where: { $0.role == .user }) { turns[at].text = LiveText.asked(turns[at].text, own) }
                 if seeing != nil, let at = turns.lastIndex(where: { $0.role == .user }) { turns[at].photo = LiveLook.marker }
                 return [Prompt.message(.system, caps.native || words.isEmpty ? system : system + "\n\n" + words)] + Prompt.replay(turns, calls: calls) { [store, seeing] file in photos ? (file == LiveLook.marker ? seeing : store.data(file))?.base64EncodedString() : nil }
             }
@@ -936,7 +938,7 @@ import SwiftData
                     word: { await client.decideWord(model, question: $0, data: $1, seconds: EventZones.seconds) }
             }
             agent.made = wants?.0; agent.alone = wants.map { !$0.1 }
-            agent.spoken = spokenTurn
+            agent.spoken = spokenTurn; agent.heard = own
             if spokenTurn { agent.doneBefore = DoneCheck.earlier(entries[..<at].flatMap(\.steps)) }
             agent.language = { [own = app.phone.own] in PhoneVoices.tell($0, own: own) ?? "en" }
             agent.saidBefore = DoneCheck.before(entries[..<at].last { $0.role == .user && !$0.text.isBlank }?.text ?? "", earlier ?? "")

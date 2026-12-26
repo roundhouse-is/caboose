@@ -246,6 +246,16 @@ class ReminderTurnTest {
         assertEquals("It is set for $right at 6. Anything else?" to false, spoken("Remind me tomorrow at 6 to take the cake out", "T18:00", "It is set for $after at 6. Anything else?"))
     }
 
+    /** The chat model is sent what the person said, and the time is checked against that. Everything else reads the question: with both in it, a second reminder took the place of the first. */
+    @Test fun whatThePersonSaidGoesToTheChatModelAlone() = runBlocking {
+        plain = true
+        kotlinx.coroutines.withContext(app.caboose.agent.OwnWords("Remind me tomorrow at quarter past six to take the cake out.")) { spoken("Remind me tomorrow at 18:45 to take the cake out", "T18:45", "T18:15", "Done.") }
+        val sent = chats.first { "tools" in it }["messages"]!!.jsonArray.last().jsonObject["content"]!!.jsonPrimitive.content
+        assertTrue(sent, sent.startsWith("Remind me tomorrow at quarter past six to take the cake out.\n\n[That is what the person said") && "at 18:45" in sent)
+        assertEquals("18:15", java.time.Instant.ofEpochMilli(held().single().second).atZone(ZoneId.systemDefault()).toLocalTime().toString())
+        assertTrue("$states", states.isNotEmpty() && states.none { "quarter past six" in it })
+    }
+
     /** "Yes, please" alone was taken for words, and a false "it is set" was spoken. */
     @Test fun aYesIsJudgedByWhatWasOffered() = runBlocking {
         claims = true; plain = true

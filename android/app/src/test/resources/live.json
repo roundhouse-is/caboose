@@ -9,5 +9,11 @@
   "temporary": ["This chat is temporary: nothing from it is"]
  },
  "placeholder": "[Spoken]",
- "spoken": "[The person spoke in Live, and speech recognition did not write down their words.]"
+ "spoken": "[The person spoke in Live, and speech recognition did not write down their words.]",
+  "asked": [
+    {"question": "Remind me tomorrow at 4:30 AM", "heard": "Remind me tomorrow at quarter past eight.", "text": "Remind me tomorrow at quarter past eight.\n\n[That is what the person said, written down by speech recognition. The voice model that talks with them made this of it: \"Remind me tomorrow at 4:30 AM\". It often gets times, days, numbers and names wrong and adds what nobody said, so take those from the person's words. Where those make no sense or only answer a question, go by the other.]"},
+    {"question": "Remind me at nine", "heard": "", "text": "Remind me at nine"},
+    {"question": "Remind me at nine", "heard": "[Spoken]", "text": "Remind me at nine"},
+    {"question": "Remind me at nine", "heard": "Remind me at nine", "text": "Remind me at nine"}
+  ]
 }
