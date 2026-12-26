@@ -74,7 +74,7 @@ In Live only its own two shortcuts work, so a key press cannot end the call. Ent
 - The answer gets about half of a small phone, and a little less while **Auto on** stands above the text box. Answers start at the edge, and with the keyboard open a small phone hides the title.
 - With large text and the keyboard open there is one row above the text box, so that the answer keeps three lines or more: **Auto on**, and **Offline** when the server cannot be reached. A tap on **Offline** tries again. **Aloud on** and the whole notice are back when the keyboard closes. On a small phone the card of an attached file shows only its name.
 - A passing message, such as "Deleted" with **Undo**, stands above the text box and the switches that are on, and above the keyboard. With large text its button is below the words. A very long one can be scrolled.
-- A table shows one row below the other, each value with the name of its column. A bar chart goes down the side.
+- A table that no longer fits becomes a list, with the name of each column above its value. Nothing scrolls sideways. A bar chart goes down the side.
 - The colours keep their contrast in light and dark: at least 4.5 to 1 for text and 3 to 1 for lamps and outlines.
 - The names in the bar at the foot are in normal case, so all five can be read. On a window too narrow for that only the open page shows its name. Each has a full text label for TalkBack and is announced as a tab, selected or not.
 - The rail, the sidebar, both panes and the panel have names for TalkBack, such as Navigation, Conversations, Thread and Details. Each is read to its end before the next one.

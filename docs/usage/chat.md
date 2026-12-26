@@ -150,6 +150,7 @@ Hold a word in an answer to select it and move the handles for more. The bar has
 | Where | What to expect |
 |---|---|
 | A table | Selecting goes cell by cell, row by row. Copy puts a tab between cells, so a spreadsheet takes it as a table. You cannot select only one column. |
+| A table shown as a list | Copy gives the lines as you see them, with the names of the columns. |
 | Code and wide tables | What is scrolled out of view to the side belongs to the selection when the line does. |
 | Two messages | Not together. A selection stays inside one answer. |
 | An answer that is being written | Not until it is finished. |
@@ -171,7 +172,7 @@ On iPhone it is under **More** below an answer or a picture, with the same text 
 
 ## Links and layout in an answer
 
-Answers show headings, nested lists, tables, quotes, rules, code and links. A table wider than the screen scrolls sideways. A web address is a link whether the model named it or wrote it out. A tap first shows the whole address and asks before your browser opens it. Only http and https addresses become links. The name of one of your own chats opens that chat at once. Of a link to anything else only its name is shown, and it cannot be tapped.
+Answers show headings, nested lists, tables, quotes, rules, code and links. A table that fits stays a table. One with long text is shown as a list on a narrow screen: the first column is the title of each entry, the first number stands at its right, and the rest follows with the names of the columns. A row with one link opens it anywhere. After 8 rows comes **Show all 14 rows**. **Show as a table** under the list turns it into a table that scrolls sideways, and **Show as a list** turns it back. A table of many numbers scrolls sideways, and its first column stays in place. A web address is a link whether the model named it or wrote it out. A tap first shows the whole address and asks before your browser opens it. Only http and https addresses become links. The name of one of your own chats opens that chat at once. Of a link to anything else only its name is shown, and it cannot be tapped.
 
 ## Asking about an earlier chat
 

@@ -182,7 +182,7 @@ A screen change is not done until it is easy to read at the largest text size, i
 | Tab bar | Hidden inside a chat and on pushed pages, so the answer keeps the room |
 | Words in a list or card | As many lines as they take |
 | Answers | Start at the edge, without the mark and its indent |
-| Tables | One row below the other, each value with the name of its column |
+| Tables | As a table while no cell needs more than two lines, else [a list](tables.md) with the names of the columns above the values. Never sideways |
 | Bars of a chart | Down the side, each name above its bar |
 | Icons beside words | Grow with them, to one and a half times the size |
 | Names in the bar at the foot | Normal case without extra space, all in one size from 18 down to 12 dp. A long name uses the room of a short one beside it, and no tab moves. Where five do not fit at 12 dp, only the open page shows its name. A screen reader always has all of them |

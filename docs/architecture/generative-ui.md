@@ -107,7 +107,7 @@ One row valid and the rest invalid: the valid row is kept only if two or more re
 | `rows` | array of array | 1 to 30 | R. Cells are string, number, boolean or null. Short rows are padded, long rows cut to `cols`. |
 | `text` | string | 120 | Optional caption. |
 
-Numbers right-align. The first column stays pinned when the table scrolls sideways. Total cells at most 120.
+Numbers right-align. On a narrow screen the card is a table, a table that scrolls sideways or a list, by the rule for [every table](../design/tables.md). No cell is cut. Total cells at most 120.
 
 ### code (code or tool output)
 
@@ -309,7 +309,7 @@ The client writes one spoken summary per component, used as the content descript
 | Type | Generated summary |
 |---|---|
 | departures | `<title>. <n> options. <first label>, <time>.` Each row: `<time> <label> <meta>. Option <i> of <n>.` Locked: `<label> picked.` |
-| table | `<title>. Table, <rows> rows, <cols> columns: <col names>.` Each cell is read with its column name. |
+| table | `<title>. Table, <rows> rows, <cols> columns: <col names>.` Each row is one stop: `<title>. <column>: <value>.` An empty cell is not read. |
 | code | `<title or "Code">. <lines> lines. Exit <n>.` The body is a selectable text block. |
 | chart | `<title>. <kind> chart, <series> series, <points> points. Highest <label> <value>, lowest <label> <value>.` The table view is one tap away. |
 | card | `<title>. <text>. <facts as key value>. <n> actions.` |

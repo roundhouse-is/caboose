@@ -169,3 +169,4 @@ Entries from December 2026.
 - [One card for every booking, one list by day](26-one-list-by-day.md)
 - [Mails are picked by hand](26-mails-are-picked-by-hand.md)
 - [A price is watched by one tap](26-watch-by-one-tap.md)
+- [Long tables are a list on the phone](26-long-tables-as-a-list.md)
