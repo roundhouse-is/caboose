@@ -12,10 +12,13 @@ final class TripPassShotsUITests: ScreenTest {
 
     private func swipeUntil(_ test: () -> Bool) {
         for _ in 0..<36 where !test() {
-            let a = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.72))
-            let b = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.55))
-            a.press(forDuration: 0.1, thenDragTo: b)
+            drag(0.72, to: 0.55)
         }
+    }
+
+    private func drag(_ from: Double, to: Double, hold: Double = 0) {
+        let a = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: from)), b = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: to))
+        if hold == 0 { a.press(forDuration: 0.1, thenDragTo: b) } else { a.press(forDuration: 0.1, thenDragTo: b, withVelocity: .default, thenHoldForDuration: hold) }
     }
 
     private func has(_ s: String) -> XCUIElement { app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", s)).firstMatch }
@@ -37,8 +40,18 @@ final class TripPassShotsUITests: ScreenTest {
         XCTAssertFalse(has("terminal Terminal").exists, "the word terminal should show once")
         shot("\(theme)-\(size)-terminal")
         let doubt = has("The paper does not name this day.")
-        let title = has("Flight NV421 to Kornmark")
-        swipeUntil { doubt.exists && doubt.isHittable && title.exists && title.frame.minY >= 150 && doubt.frame.maxY <= winH - 120 }
+        // The flight stands under Numbers too. The picture is to have the title of the row that has the doubt, so the row is moved up or
+        // down until both show. A drag that is let go in motion carries the page on by more than the room there is, so it is held first.
+        let titles = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Flight NV421 to Kornmark"))
+        var whole = false
+        for _ in 0..<50 where !whole {
+            let foot = doubt.exists ? doubt.frame : .null
+            if foot.isNull { drag(0.72, to: 0.55); continue }
+            let top = titles.allElementsBoundByIndex.map(\.frame).last { $0.maxY <= foot.minY }?.minY ?? 0
+            whole = top >= 130 && foot.maxY <= winH - 120
+            if !whole { top < 130 && foot.maxY <= winH - 120 ? drag(0.5, to: 0.6, hold: 0.3) : drag(0.6, to: 0.5, hold: 0.3) }
+        }
+        XCTAssertTrue(whole, "the doubt and the flight it is about should show together")
         XCTAssertTrue(doubt.exists, "the doubtful flight should say that the paper names no day")
         XCTAssertFalse(has("in the mail").exists, "no mail is connected")
         XCTAssertFalse(has("Paper of").exists, "the day a paper was added is not its own day")
