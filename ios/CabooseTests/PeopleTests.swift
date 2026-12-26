@@ -66,6 +66,19 @@ import Testing
     }
     private func book(_ d: Desk) -> People.Book { People.Book(d.f.entries, today: day("2026-12-26"), zone: .gmt) }
 
+    /// The mail picker, the papers, the card of a bill, "Move some" and joining two.
+    @Test func noSheetOffersYourPeople() throws {
+        let d = try desk(), s = d.work.store
+        func f(_ name: String, _ state: Folder.State = .kept) -> Folder { let f = Folder(name: name, at: .now); f.state = state; s.context.insert(f); return f }
+        let boiler = f("Boiler repair"), order = f("Lumi order"); _ = (f("Old flat", .closed), f("Gone", .removed)); let bills = d.work.startBills()
+        let all = s.everyFolder, shop = { (f: Folder) in f.id == order.id }
+        #expect(all.contains { $0.isPeople })
+        #expect(Set(FolderPick.add(all).map(\.shown)) == ["Boiler repair", "Lumi order", bills.shown])
+        #expect(Set(FolderPick.move(all, from: boiler.id, shop: shop, locked: { _ in false }).map(\.shown)) == ["Old flat", bills.shown])
+        #expect(Set(FolderPick.join(all, from: boiler.id, shop: shop, locked: { _ in false }).map(\.shown)) == ["Old flat", bills.shown])
+        #expect(FolderPick.move(all, from: boiler.id, shop: shop, locked: { $0.isBills }).map(\.shown) == ["Old flat"])
+    }
+
     @Test func oneFolderAlsoWhenItIsClosed() throws {
         let d = try desk()
         #expect(d.f.shown == "Your people" && d.f.isPeople && Recipes.of(d.f.recipe) != nil); #expect(d.work.startPeople().id == d.f.id)

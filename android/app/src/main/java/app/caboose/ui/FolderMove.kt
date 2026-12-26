@@ -103,10 +103,7 @@ internal fun MoveSheet(fromId: Long, target: MoveTarget, onClose: () -> Unit, on
     var name by rememberSaveable { mutableStateOf("") }
     LaunchedEffect(shelf, lockRevision, settings) {
         val excluded = withContext(Dispatchers.IO) { shop.allPages().map { it.folderId }.toSet() }
-        val usable = shelf.filter {
-            it.id != fromId && it.id !in excluded && !it.isPeople && (it.state == Folder.KEPT || it.state == Folder.CLOSED) &&
-                !(it.kind == Folder.HEALTH && AppLock.applies(ctx) && AppLock.shut(ctx))
-        }
+        val usable = FolderPick.move(shelf, fromId, excluded) { it.kind == Folder.HEALTH && AppLock.applies(ctx) && AppLock.shut(ctx) }
         val loaded = withContext(Dispatchers.IO) {
             usable.map { f ->
                 val mails = dao.mailsOnce(f.id); val entries = dao.entriesOnce(f.id)
@@ -330,9 +327,7 @@ internal fun JoinPickSheet(fromId: Long, fromName: String, onClose: () -> Unit, 
     var closed by remember { mutableStateOf<List<MoveFolderRow>>(emptyList()) }
     LaunchedEffect(shelf, lockRevision, settings) {
         val excluded = withContext(Dispatchers.IO) { shop.allPages().map { it.folderId }.toSet() }
-        val usable = shelf.filter {
-            it.id != fromId && it.id !in excluded && !it.apart && (it.state == Folder.KEPT || it.state == Folder.CLOSED)
-        }
+        val usable = FolderPick.join(shelf, fromId, excluded)
         val loaded = withContext(Dispatchers.IO) {
             usable.map { f ->
                 val mails = dao.mailsOnce(f.id); val entries = dao.entriesOnce(f.id)

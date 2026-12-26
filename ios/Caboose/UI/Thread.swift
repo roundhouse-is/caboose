@@ -121,7 +121,7 @@ struct TrackView: View {
     }
     private var picking: [Choice] {
         guard let s = adding, let add else { return [] }
-        return folders.filter { !$0.isPeople }.map { f in Choice(label: f.shown, icon: "tray.full") { add(s, f) } }
+        return FolderPick.add(folders).map { f in Choice(label: f.shown, icon: "tray.full") { add(s, f) } }
     }
     private func lamp(_ list: [Step]) -> Color {
         if list.contains(where: { $0.state == .running || $0.state == .waiting }) { return Ink.amber }

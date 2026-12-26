@@ -143,7 +143,7 @@ struct FoundMailPage: View {
         }
     }
     @ViewBuilder private func foot(_ m: PickRow) -> some View {
-        let folders = app.store.shelf.filter { $0.state == .kept }, big = type.isAccessibilitySize
+        let folders = FolderPick.add(app.store.shelf), big = type.isAccessibilitySize
         let l = big ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
         VStack(spacing: 0) {
             Rule(heavy: true)
