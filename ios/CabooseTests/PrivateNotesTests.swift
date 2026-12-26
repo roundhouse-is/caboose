@@ -127,6 +127,26 @@ import Testing
         let e = try sound(other); plays(e); #expect(player.entry == e.id, "any other voice goes on"); player.stop()
     }
 
+    /// The word on private notes stands with a question for what was noted, and with no other. Without a decision model the chat model has to tell them apart.
+    @Test func onlyAQuestionForNotesHearsWhereTheyAre() async throws {
+        let all = try vectors("people"), doc = try #require(all["private"]?["noted"]), p = try Phone()
+        #expect(Sensor.notedQuestion.words == doc["question"]?.text)
+        for c in doc["asked"]?.items ?? [] {
+            let i = c.items ?? []
+            #expect(Sensor.wantsNotes(Scored.of(.obj((Sensor.notedQuestion.name, .obj(("noul", .of(i[1].double ?? 0))))))) == i[2].flag, "\(i[0].text ?? "")")
+        }
+        #expect(Sensor.wantsNotes(.silent) == nil)
+        func seen(_ noted: Bool?) async throws -> [String] {
+            [FolderTail.card(FolderWhole(p.folder), .person, news: "", window: 32_000, tool: true, noted: noted).head,
+             try await FolderTool.run(#require(Arguments(#"{"action":"read","name":"Your people"}"#)), .init(lines: [], keeps: true, room: 4_000, call: "1", shown: { [] }, show: { _ in }, noted: { noted }), p.app.folders)]
+        }
+        for s in try await seen(true) { #expect(try s.contains(#require(doc["yes"]?.text)), "\(s)") }
+        for s in try await seen(nil) { #expect(try s.contains(#require(doc["unknown"]?.text)), "\(s)") }
+        for s in try await seen(false) { #expect(!s.contains("rivate notes"), "\(s)") }
+        for (text, yes) in [("When is Noor's birthday?", true), ("What is in Your people?", true), ("How is the weather?", false)] { #expect(PrivateNotes.mayAsk(text, p.work.all, about: nil) == yes, "\(text)") }
+        #expect(PrivateNotes.mayAsk("What did I write?", p.work.all, about: p.folder.id), "on their page")
+    }
+
     /// Files, the search and the other chats have nothing of a chat begun from them, also while the lock is open.
     @Test func itsPapersAreInNoList() async throws {
         let p = try Phone(), router = Router(p.app); await p.app.lock.unlock()

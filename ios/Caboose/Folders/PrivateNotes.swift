@@ -30,8 +30,19 @@ nonisolated enum PrivateNotes {
     /// On an iPhone without a screen lock, and when the person turned the lock off in Settings.
     static let open = "This phone has no screen lock, so anyone who opens it can read these. Set one to lock them."
     static let off = "Not locked: Ask for the screen lock is off in Settings."
-    /// For every chat that does not read them, whoever it is about, so that it says where they are and not whether there are any.
-    static let elsewhere = "Private notes are not in here, and you cannot tell whether there are any. When the user asks what they noted or wrote about somebody, always end the answer with this, in their language: If you wrote private notes, they open only on that person's page. To any other question say nothing about private notes."
+    private static let here = "Private notes are not in here, and you cannot tell whether there are any."
+    private static let say = "If you wrote private notes, they open only on that person's page."
+    /// For every chat that does not read them, whoever it is about, so that it says where they are and not whether there are any. `noted`: the user
+    /// asks for their own notes, as the decision model said. A chat model alone says it after any question for a birthday too, or never.
+    static func elsewhere(_ noted: Bool?) -> String {
+        noted.map { $0 ? "\(here) Always end the answer with this, in the language of the user: \(say) " : "" } ?? "\(elsewhere) "
+    }
+    /// Whether the message is worth that question: it names somebody of Your people or the folder, or the chat is `about` it.
+    @MainActor static func mayAsk(_ text: String, _ all: [FolderWhole], about: UUID?) -> Bool {
+        guard let w = all.first(where: { $0.folder.isPeople && $0.folder.state == .kept }) else { return false }
+        return about == w.folder.id || FolderAsk.meant(text, all)[w.folder.id] != nil || !FolderAsk.named(w, text).isEmpty
+    }
+    static let elsewhere = "\(here) When the user asks what they noted or wrote about somebody, always end the answer with this, in their language: \(say) To any other question say nothing about private notes."
     static let lockedChat = "This chat is locked with your private notes."
     static let reason = "Unlock your private notes"
     static func lockedBody(_ name: String) -> String { "Unlock to read what you wrote about \(name)." }

@@ -195,7 +195,7 @@ object FolderTool {
         val room = (if (env.chars > 0) env.chars else Budget.forCtx(env.window).toolResultChars)
         val head = FolderAsk.about(w, news, FolderWords.checked(w.folder.checkedAt)) + "\n"
         val private = if (w.folder.isPeople) PrivateNotes.forChat(env.ctx, env.chat) else emptyList()
-        val foot = if (w.folder.isPeople) StepText.forModel("Answer from this alone, in one or two sentences. The user wrote all of it down. If the answer is not in here, say that. ${if (private.isEmpty()) PrivateNotes.ELSEWHERE + " " else ""}The folder is ${at(env)} and opens with a tap.")
+        val foot = if (w.folder.isPeople) StepText.forModel("Answer from this alone, in one or two sentences. The user wrote all of it down. If the answer is not in here, say that. ${if (private.isEmpty()) PrivateNotes.elsewhere(env.noted) else ""}The folder is ${at(env)} and opens with a tap.")
             else StepText.forModel((if (isHealth(w.folder)) HealthWords.FROM_HERE else "Answer from this alone, in one or two sentences.") + " Name where it comes from: the sender and the day of the mail, or that the user said it. Say so when an entry is not confirmed, not checked or undecided. If the answer is not in here, say that" +
             (if (search.isEmpty()) ", or call this again with words to search for in its mails" else "") + ". The folder is ${at(env)} and opens with a tap.")
         val left = room - head.length - foot.length

@@ -137,13 +137,13 @@ struct FolderTail {
 
     /// `tool`: the chat can ask the folder for more. `extras` are the standing notes and the work line, which go after the card, whole, in
     /// its room, so that the card is sent again when they change.
-    static func card(_ w: FolderWhole, _ why: Why, news: String, window: Int, tool: Bool, extras: [String] = [], person: Int = 0, asked: String = "", only: [Int] = [], privates: [String] = []) -> Card {
+    static func card(_ w: FolderWhole, _ why: Why, news: String, window: Int, tool: Bool, extras: [String] = [], person: Int = 0, asked: String = "", only: [Int] = [], privates: [String] = [], noted: Bool? = nil) -> Card {
         // The answer is mostly given from the card alone, so all medicines and allergies should fit.
         let r = room(window) * (w.folder.isHealth || !privates.isEmpty ? 2 : 1), more = Exchanges.extras(extras, room: r)
         let used = more.reduce(0) { $0 + $1.count + 1 }
         return Card(w: w, why: why,
              head: FolderAsk.about(w, news: news, checked: FolderWords.checked(w.folder.checked)) + (w.folder.isHealth ? " \(HealthWords.fromHere) Name where it comes from. " : " If the answer is in here, give it from this alone and name where it comes from. ")
-                + (!w.folder.isPeople ? termsRule + " " : privates.isEmpty ? PrivateNotes.elsewhere + " " : "")
+                + (!w.folder.isPeople ? termsRule + " " : privates.isEmpty ? PrivateNotes.elsewhere(noted) : "")
                 + (!tool ? "If it is not, say so." : why == .chat ? "This is only a part of what the folder holds. For anything that is not in here call \(MailTools.folder) with no name, before you say that it was not found."
                     : "This is only a part of what the folder holds. For anything that is not in here call \(MailTools.folder) with the name \(MailText.header(w.folder.shown)), before you say that it was not found."),
              // Blanked as it would be when it is kept, so that the message has the same bytes in every later turn.

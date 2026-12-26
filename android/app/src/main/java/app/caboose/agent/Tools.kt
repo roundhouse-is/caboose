@@ -87,6 +87,8 @@ class ToolEnv(
     val voice: Boolean = false,
     /** The newest user message, so that a model may be picked only when the person named it. */
     val userText: String = "",
+    /** The user asks for their own notes about somebody, see [Sensor.NOTED]. */
+    val noted: Boolean? = null,
     /** A run that Caboose started by itself. Unlike [attended] it is false for a part of a job that a person asked for. */
     val alone: Boolean = false,
     /** The steps of this turn that ran before this call, and what the model was shown for them. */
@@ -355,7 +357,7 @@ class ToolRegistry(private val ctx: Context, private val db: AppDb = AppDb.get(c
     private val servers = shared(auth, db)
     val env get() = ToolEnv(ctx, db, prefs, { }, temporary = temporary, tempDir = tempDir)
 
-    fun env(model: String = "", step: suspend ((ToolStep) -> ToolStep) -> Unit = {}, chat: String = "", tools: List<ToolDef> = emptyList(), attended: Boolean = true, window: Int = 0, plans: Boolean = false, carries: Set<String> = emptySet(), call: String = "", voice: Boolean = false, userText: String = "", before: List<ToolStep> = emptyList(), beforeCalls: List<KeptCall> = emptyList(), show: suspend (AgentEvent) -> Unit) = ToolEnv(ctx, db, prefs, show, model, step, temporary, tempDir, chat, tools, attended, window, plans = plans, carries = carries, call = call, voice = voice, userText = userText, alone = !attended, before = before, beforeCalls = beforeCalls)
+    fun env(model: String = "", step: suspend ((ToolStep) -> ToolStep) -> Unit = {}, chat: String = "", tools: List<ToolDef> = emptyList(), attended: Boolean = true, window: Int = 0, plans: Boolean = false, carries: Set<String> = emptySet(), call: String = "", voice: Boolean = false, userText: String = "", noted: Boolean? = null, before: List<ToolStep> = emptyList(), beforeCalls: List<KeptCall> = emptyList(), show: suspend (AgentEvent) -> Unit) = ToolEnv(ctx, db, prefs, show, model, step, temporary, tempDir, chat, tools, attended, window, plans = plans, carries = carries, call = call, voice = voice, userText = userText, noted = noted, alone = !attended, before = before, beforeCalls = beforeCalls)
 
     fun forget(id: Long) = servers.forget(id)
     suspend fun mcpTools(s: McpServer, refresh: Boolean = false): List<McpTool> = servers.list(s, refresh)

@@ -55,6 +55,8 @@ enum FolderTool {
         var toolChanges: (Folder, Bool) -> Bool = { _, _ in true }
         /// What the chat may read of the private notes, see `PrivateNotes`.
         var privates: (Folder) -> [String] = { _ in [] }
+        /// Whether the user asks for their own notes about somebody, nil when nobody could say.
+        var noted: () -> Bool? = { nil }
         /// Notes a message of the person about somebody of Your people, see `ChatModel.note`. Blank when it says nothing about anybody. And takes the newest of it back.
         var people: ((ChatLine) async -> String)?, unnote: (FolderSlip) -> Bool = { _ in false }
         /// What the step says while it works.
@@ -157,7 +159,7 @@ enum FolderTool {
         if !c.shown().contains(where: { $0.folder == id }) { c.show(card) }
         let head = FolderAsk.about(w, news: news, checked: FolderWords.checked(f.checked)) + "\n"
         let privates = f.isPeople ? c.privates(f) : []
-        let foot = f.isPeople ? StepText.forModel("Answer from this alone, in one or two sentences. The user wrote all of it down. If the answer is not in here, say that. \(privates.isEmpty ? PrivateNotes.elsewhere + " " : "")The folder is \(c.at) and opens with a tap.")
+        let foot = f.isPeople ? StepText.forModel("Answer from this alone, in one or two sentences. The user wrote all of it down. If the answer is not in here, say that. \(privates.isEmpty ? PrivateNotes.elsewhere(c.noted()) : "")The folder is \(c.at) and opens with a tap.")
             : StepText.forModel((w.folder.isHealth ? HealthWords.fromHere : "Answer from this alone, in one or two sentences.") + " Name where it comes from: the sender and the day of the mail, or that the user said it. Say so when an entry is not confirmed, not checked or undecided. If the answer is not in here, say that"
             + (search.isEmpty ? ", or call this again with words to search for in its mails" : "") + ". The folder is \(c.at) and opens with a tap.")
         let left = c.room - head.count - foot.count

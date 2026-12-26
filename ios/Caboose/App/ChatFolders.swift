@@ -5,7 +5,7 @@ extension ChatModel {
     /// The cards of the folders that the newest question `text` is about, for its tail, and the cards of folders that it names and that the chat
     /// does not show yet, which come under the answer so that a tap leads to where it is from. `before` are the tails of the questions before it.
     /// With a name or a number the app looks for new mails first, and `waiting` says so.
-    func folderTail(_ text: String, model: String, on: ModelServer?, tool: Bool, before: [String], health: Bool = false, waiting: (String?) -> Void) async -> (tail: String, named: [FolderSlip]) {
+    func folderTail(_ text: String, model: String, on: ModelServer?, tool: Bool, before: [String], health: Bool = false, noted: Bool? = nil, waiting: (String?) -> Void) async -> (tail: String, named: [FolderSlip]) {
         let desk = app.folders
         // Who turned the tool off wants no folder in a chat.
         guard !temporary, run == nil, desk.any, app.settings.level(FolderTool.tool) != .off else { return ("", []) }
@@ -26,7 +26,7 @@ extension ChatModel {
             let whole = looks ? desk.folder(id).map { FolderWhole($0) } ?? w : w
             // A question from the folder page carries what the person said and what still runs, as earlier questions are never sent.
             let extras = exchange == id && why == .chat ? FolderTail.notes(whole) + [workLine(of: id)].filter { !$0.isEmpty } : []
-            let c = FolderTail.card(whole, why, news: news, window: window, tool: calls, extras: extras, person: why == .chat ? person : 0, asked: text, only: why == .person ? FolderAsk.named(whole, text) : [], privates: why == .chat ? app.privateNotes(secret, in: id) : [])
+            let c = FolderTail.card(whole, why, news: news, window: window, tool: calls, extras: extras, person: why == .chat ? person : 0, asked: text, only: why == .person ? FolderAsk.named(whole, text) : [], privates: why == .chat ? app.privateNotes(secret, in: id) : [], noted: noted)
             if why != .shown { desk.saw(c.body) }
             cards.append(c)
         }

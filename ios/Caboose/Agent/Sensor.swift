@@ -73,6 +73,11 @@ nonisolated enum Sensor {
         let own = said.chance(healthQuestion.name) ?? 0
         return own >= healthAt && own > (said.chance(healthOther.name) ?? 0)
     }
+    /// Of the tried ones no question for a fact came above 0.42 and no question for notes below 0.83.
+    static let notedAt = 0.6
+    static let notedQuestion = Question(name: "own_notes", words: "Does the writer ask what they themselves noted, wrote down or saved about somebody, or for their notes or private notes?")
+    /// Whether the user asks for their own notes about somebody, nil when nobody said.
+    static func wantsNotes(_ said: Scored) -> Bool? { said.chance(notedQuestion.name).map { $0 >= notedAt } }
     /// Whether the decision model says the answer could suggest places to go to.
     static func wantsPlaces(_ said: Scored) -> Bool { (said.chance(places) ?? 0) >= addAt }
     /// Whether the decision model says answering needs a mail connection that is missing.

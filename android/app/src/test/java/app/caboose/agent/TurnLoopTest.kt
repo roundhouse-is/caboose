@@ -395,6 +395,28 @@ class TurnLoopTest {
         } finally { folders.drop(id) }
     }
 
+    /** A question for a birthday does not hear of private notes, one for what was noted does. The same message again keeps what the decision model said. */
+    @Test fun theWordOnPrivateNotesComesWithAQuestionForNotes() = runBlocking {
+        val folders = app.caboose.folders.FolderDesk.dao(ctx); val now = System.currentTimeMillis()
+        val id = folders.insert(app.caboose.folders.Folder(name = "Your people", state = app.caboose.folders.Folder.KEPT, kind = app.caboose.folders.Folder.PEOPLE, createdAt = 1, checkedAt = now, seenAt = now, said = app.caboose.folders.Folder.NONE))
+        folders.insertEntries(listOf(app.caboose.folders.FolderEntry(folderId = id, kind = "person", value = "Ada Berg", quote = "", at = now, confirmed = true)))
+        var asked = 0
+        fun judge(p: Double?) { decide = { b ->
+            val q = b["questions"]?.jsonObject; if (q?.containsKey(Sensor.NOTED) == true) asked++
+            if (p == null || q?.containsKey("needs_tools") != true) MockResponse().setResponseCode(503) else json("""{"answers":{"needs_tools":{"noul":0.05},"own_notes":{"noul":$p}}}""")
+        } }
+        chat = { _, _ -> words("On 4 May.") }
+        fun last() = chats.last()["messages"]!!.jsonArray.last().toString()
+        try {
+            serve("schema", SCHEMA, DECISION)
+            judge(0.04); say("day", "When is Ada's birthday?"); assertTrue(last(), "Ada Berg" in last() && "rivate notes" !in last()); assertEquals(1, asked)
+            judge(0.96); say("day", "When is Ada's birthday?"); assertFalse(last(), "rivate notes" in last()); assertEquals("asked once", 1, asked)
+            say("note", "What did I note about Ada?"); assertTrue(last(), app.caboose.folders.PrivateNotes.elsewhere(true).trim() in last())
+            say("other", "How is the weather?"); assertEquals("not about anybody", 2, asked)
+            judge(null); say("none", "When is Ada's birthday?"); assertTrue(last(), app.caboose.folders.PrivateNotes.ELSEWHERE in last())
+        } finally { folders.drop(id) }
+    }
+
     /** The last word that came waits for the sign behind it. When the connection breaks, it still belongs to the answer. */
     @Test fun aPartOfAnAnswerKeepsItsLastWord() = runBlocking {
         serve("deepseek", DEEPSEEK, DECISION)

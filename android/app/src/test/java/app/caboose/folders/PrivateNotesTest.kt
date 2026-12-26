@@ -7,6 +7,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.caboose.agent.AboutDesk
 import app.caboose.agent.AboutMe
 import app.caboose.agent.PastChats
+import app.caboose.agent.Sensor
 import app.caboose.agent.ToolEnv
 import app.caboose.audio.AudioStore
 import app.caboose.audio.Listen
@@ -118,6 +119,20 @@ class PrivateNotesTest {
         val out = w.dropPrivate(home, n.id)!!; assertTrue(words().isEmpty()); w.undo(home, out); assertEquals(listOf(n), dao.privateOnce(home))
         w.undo(home, was); assertTrue(words().isEmpty()); assertNull("blank", w.keepPrivate(home, noor, " ")); assertNull("nobody", w.keepPrivate(home, 9_999, "x"))
     }
+    /** The word on private notes stands with a question for what was noted, and with no other. Without a decision model the chat model has to tell them apart. */
+    @Test fun onlyAQuestionForNotesHearsWhereTheyAre() = runBlocking {
+        val doc = all["noted"]!!.jsonObject; val w = FolderDesk.work(ctx).whole(home)!!
+        assertEquals(doc["question"]!!.jsonPrimitive.content, Sensor.questions(emptyList(), noted = true)[Sensor.NOTED]!!.jsonObject["instructions"]!!.jsonPrimitive.content); assertFalse(Sensor.NOTED in Sensor.questions(emptyList()))
+        for (c in doc["asked"]!!.jsonArray.map { it.jsonArray }) assertEquals(c[0].jsonPrimitive.content, c[2].jsonPrimitive.boolean, Sensor.verdict(Json.parseToJsonElement("""{"own_notes":{"noul":${c[1]}}}""").jsonObject, emptyList()).noted)
+        assertNull("nobody said", Sensor.verdict(buildJsonObject {}, emptyList()).noted)
+        suspend fun seen(noted: Boolean?) = listOf(FolderTail.card(w, FolderTail.Why.Person, "", 32_000, true, noted = noted).head, FolderTool.def.run(buildJsonObject { put("name", People.NAME) }, ToolEnv(ctx, db, prefs, show = {}, chat = "open", noted = noted)))
+        for (s in seen(true)) assertTrue(s, doc["yes"]!!.jsonPrimitive.content in s)
+        for (s in seen(null)) assertTrue(s, doc["unknown"]!!.jsonPrimitive.content in s)
+        for (s in seen(false)) assertFalse(s, "rivate notes" in s)
+        for ((text, yes) in listOf("When is Noor's birthday?" to true, "What is in Your people?" to true, "How is the weather?" to false)) assertEquals(text, yes, PrivateNotes.mayAsk(ctx, "open", text))
+        assertTrue("on their page", PrivateNotes.mayAsk(ctx, "s", "What did I write?"))
+    }
+
     @Test fun aPersonTakesTheirNotesAlongAndUndoBringsThemBack() = runBlocking {
         note(); val was = people.save(home, drop = setOf(noor))!!; assertTrue("nothing stays on the phone", dao.allPrivate().isEmpty())
         people.undo(home, was); assertEquals(listOf("Has a chemo in January"), words())

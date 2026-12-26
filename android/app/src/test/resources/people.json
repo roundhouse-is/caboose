@@ -349,6 +349,15 @@
       {"name": "nothing written", "person": 13, "page": [], "told": []},
       {"name": "put away hides them", "person": 14, "page": [], "told": []}
     ],
+    "noted": {
+      "question": "Does the writer ask what they themselves noted, wrote down or saved about somebody, or for their notes or private notes?",
+      "asked": [
+        ["What did I note about Ada?", 0.96, true], ["Is Ada ill? What did I write?", 0.83, true], ["Zeig mir meine Notizen zu Sam", 0.97, true], ["Hab ich was zu Noor aufgeschrieben?", 0.93, true],
+        ["What did I want to ask Sam?", 0.3, false], ["When is Ada's birthday?", 0.04, false], ["What could I give Ada for her birthday?", 0.01, false], ["Wer ist Noor?", 0.02, false], ["Note that Ada likes tulips", 0.02, false]
+      ],
+      "yes": "Private notes are not in here, and you cannot tell whether there are any. Always end the answer with this, in the language of the user: If you wrote private notes, they open only on that person's page. ",
+      "unknown": "Private notes are not in here, and you cannot tell whether there are any. When the user asks what they noted or wrote about somebody, always end the answer with this, in their language: If you wrote private notes, they open only on that person's page. To any other question say nothing about private notes. "
+    },
     "marks": [
       {"card": "4 1000 s12", "folder": 4, "person": 12, "private": 12},
       {"card": "4 1000 p12", "folder": 4, "person": 12, "private": 0},

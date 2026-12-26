@@ -753,7 +753,7 @@ import SwiftData
                 let reads = has(DocRead.name), before = entries.last { $0.role == .user && $0.kind == .text && $0 != asked }?.created ?? .distantPast
                 let written = DocRead.tail(chat.papers, open: reading?.doc, kept: reads && !app.plain(model, on: on) ? entries.compactMap(\.kept) : [], since: before, reads: reads, writes: has(DocWrite.name), pictures: DocPictures.of(chat).count)
                 let places = places(asked, budget, reads: reads && !app.plain(model, on: on))
-                let (cards, named) = await folderTail(asked?.personWords ?? "", model: model, on: on, tool: has(MailTools.folder), before: live.filter { $0.role == .user && $0 != asked }.map(\.tail), health: asked.map(asksHealth) == true) { self.waitsFor = $0 }
+                let (cards, named) = await folderTail(asked?.personWords ?? "", model: model, on: on, tool: has(MailTools.folder), before: live.filter { $0.role == .user && $0 != asked }.map(\.tail), health: asked.map(asksHealth) == true, noted: asked.flatMap { ownNotes[$0.id] }) { self.waitsFor = $0 }
                 slips += named; folders = cards
                 // What the message tells about somebody of Your people is read beside the answer, which does not wait for it.
                 let people = another == nil ? peopleTail(asked) : ""
@@ -807,7 +807,7 @@ import SwiftData
                                 return await self.app.folders.bring(f, .document(doc)) == nil
                             }
                             return false
-                        }, toolChanges: { [app] f, own in app.lock.toolChanges(f, about: own) }, privates: { [app, secret, about] f in f.id == about ? app.privateNotes(secret, in: f.id) : [] }, people: { [weak self] in await self?.notePeople($0) ?? "" }, unnote: { [weak self] s in self?.entries.last { $0.kind == .folder && $0.text == s.text }.map { self?.undoPerson($0, tapped: false) == true } ?? false }, says: says, turned: { [weak self] in self?.turned($0, $1) }, tapped: call == tapped?.id, acted: acted, answer: answer), app.folders) }, shop: { [weak self] a, c in guard let self else { return Self.closed }; return try await self.shopAction(a, found: c.found, show: c.onCard, c.acted) }, doctors: { [weak self] a in guard let self else { return Self.closed }; return try await self.doctorsAction(a) }, mem: temporary ? nil : app.mem, research: { [weak self] q in
+                        }, toolChanges: { [app] f, own in app.lock.toolChanges(f, about: own) }, privates: { [app, secret, about] f in f.id == about ? app.privateNotes(secret, in: f.id) : [] }, noted: { [weak self] in asked.flatMap { self?.ownNotes[$0.id] } }, people: { [weak self] in await self?.notePeople($0) ?? "" }, unnote: { [weak self] s in self?.entries.last { $0.kind == .folder && $0.text == s.text }.map { self?.undoPerson($0, tapped: false) == true } ?? false }, says: says, turned: { [weak self] in self?.turned($0, $1) }, tapped: call == tapped?.id, acted: acted, answer: answer), app.folders) }, shop: { [weak self] a, c in guard let self else { return Self.closed }; return try await self.shopAction(a, found: c.found, show: c.onCard, c.acted) }, doctors: { [weak self] a in guard let self else { return Self.closed }; return try await self.doctorsAction(a) }, mem: temporary ? nil : app.mem, research: { [weak self] q in
                             guard let self else { return Research.planned }
                             if planned == nil, !app.research.taken(chat) { planned = q }
                             return app.research.itself && planned != nil ? Research.starts : Research.planned
@@ -1239,6 +1239,8 @@ import SwiftData
     @ObservationIgnored private var suggestsPlaces: Set<UUID> = []
     /// What the decision model said of the questions: whether they are about the user's own health. Without its word the words count.
     @ObservationIgnored private var ownHealth: [UUID: Bool] = [:]
+    /// The same: whether they ask for the user's own notes about somebody, see `PrivateNotes.elsewhere`.
+    @ObservationIgnored private var ownNotes: [UUID: Bool] = [:]
     private func asksHealth(_ e: Entry) -> Bool { ownHealth[e.id] ?? HealthFacts.asked(e.personWords) }
     private(set) var mailOfferEntries: Set<UUID> = []
     @ObservationIgnored private var pendingMailOfferForAsked: UUID?
@@ -1269,7 +1271,8 @@ import SwiftData
         let kit = ToolKit.of(tools, budget, extra: carried, gives: native), missing = kit.missing
         let askPlaces = !NotSuggestedStore(context: app.store.context).all.isEmpty
         let askHealth = !temporary && run == nil && app.settings.level(FolderTool.tool) != .off && HealthFacts.own(app.folders.work.all) != nil
-        guard !missing.isEmpty || askPlaces || askHealth else { return [] }
+        let askNoted = !temporary && run == nil && app.settings.level(FolderTool.tool) != .off && PrivateNotes.mayAsk(asked.personWords, app.folders.work.all, about: about)
+        guard !missing.isEmpty || askPlaces || askHealth || askNoted else { return [] }
         sensed.insert(asked.id)
         let checkMail = !temporary && app.mail.all.isEmpty && app.caps.tools
             && SuggestionRules.mayConsider(
@@ -1278,10 +1281,11 @@ import SwiftData
                 suggestionsEnabled: app.settings.suggestionsOn,
                 nowMs: Int64(Date.now.timeIntervalSince1970 * 1_000)
             )
-        let said = await app.decide(Sensor.questions(missing.map { ($0.name, $0.description) }, checkMissingMail: checkMail, services: Sensor.services(missing)) + (askPlaces ? [Sensor.placesQuestion] : []) + (askHealth ? [Sensor.healthQuestion, Sensor.healthOther] : []), Sensor.state(asked.text), seconds: Sensor.seconds)
+        let said = await app.decide(Sensor.questions(missing.map { ($0.name, $0.description) }, checkMissingMail: checkMail, services: Sensor.services(missing)) + (askPlaces ? [Sensor.placesQuestion] : []) + (askHealth ? [Sensor.healthQuestion, Sensor.healthOther] : []) + (askNoted ? [Sensor.notedQuestion] : []), Sensor.state(asked.text), seconds: Sensor.seconds)
         if !Task.isCancelled {
             if askPlaces, Sensor.wantsPlaces(said) { suggestsPlaces.insert(asked.id) }
             let none = [.silent, .missing, .unread].contains(said)
+            if askNoted { ownNotes[asked.id] = Sensor.wantsNotes(said) }
             if askHealth, !none { ownHealth[asked.id] = Sensor.wantsHealth(said) }
             let order = none && gated ? Sensor.undecided.filter { n in missing.contains { $0.name == n } } : Sensor.ordered(said, missing, all: tools)
             // Those that the chat has from the start stay before what comes now, so that it cannot push them out.

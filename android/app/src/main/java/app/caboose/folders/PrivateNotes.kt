@@ -63,8 +63,19 @@ object PrivateNotes {
     /** On a phone without a screen lock, and when the person turned the lock off in Settings. */
     const val OPEN = "This phone has no screen lock, so anyone who opens it can read these. Set one to lock them."
     const val OFF = "Not locked: Ask for the screen lock is off in Settings."
-    /** For every chat that does not read them, whoever it is about, so that it says where they are and not whether there are any. */
-    const val ELSEWHERE = "Private notes are not in here, and you cannot tell whether there are any. When the user asks what they noted or wrote about somebody, always end the answer with this, in their language: If you wrote private notes, they open only on that person's page. To any other question say nothing about private notes."
+    private const val HERE = "Private notes are not in here, and you cannot tell whether there are any."
+    private const val SAY = "If you wrote private notes, they open only on that person's page."
+    /**
+     * For every chat that does not read them, whoever it is about, so that it says where they are and not whether there are any. [noted]: the user
+     * asks for their own notes, as the decision model said. A chat model alone says it after any question for a birthday too, or never.
+     */
+    fun elsewhere(noted: Boolean?): String = when (noted) { null -> "$ELSEWHERE "; false -> ""; true -> "$HERE Always end the answer with this, in the language of the user: $SAY " }
+    /** Whether the message is worth that question: it names somebody of Your people or the folder, or the chat is about it. */
+    suspend fun mayAsk(ctx: Context, chat: String, text: String): Boolean {
+        val all = FolderDesk.work(ctx).all(); val w = all.firstOrNull { it.folder.isPeople && it.folder.state == Folder.KEPT } ?: return false
+        return FolderTool.of(FolderChats.of(ctx, chat), w.folder) || w.folder.id in FolderAsk.meant(text, all) || FolderAsk.named(w, text).isNotEmpty()
+    }
+    const val ELSEWHERE = "$HERE When the user asks what they noted or wrote about somebody, always end the answer with this, in their language: $SAY To any other question say nothing about private notes."
     /** The person that the chat [c] is private about, 0 for any other chat. */
     fun of(c: Conversation?): Long = c?.folder?.takeIf { it < 0 }?.let { -it } ?: 0
     fun of(ctx: Context, chat: String?): Long = FolderTool.secret(FolderChats.of(ctx, chat))

@@ -98,6 +98,22 @@ import Testing
         #expect(await last("May I eat liquorice?", nil).tail, "by its words")
         #expect(await last("Where is liquorice made?", nil).tail == false)
     }
+    /// A question for a birthday does not hear of private notes, one for what was noted does. The same message again keeps what the decision model said.
+    @Test func theWordOnPrivateNotesComesWithAQuestionForNotes() async throws {
+        let s = try StandIn(models: Self.decides), a = try fresh()
+        try a.connect(url: s.url, key: "", list: ModelList.parse(Data(Self.decides.utf8), url: s.url), chatModel: "auto")
+        let f = a.folders.work.startPeople(); a.folders.work.savePeople(f, add: [FolderEntry(kind: .person, value: "Ada Berg", quote: "", mail: 0, at: .distantPast)]); try a.store.context.save()
+        func judge(_ chance: Double?) { s.on("/v1/systemone") { _ in chance.map { .json(200, #"{"answers":{"needs_tools":{"noul":0.05},"own_notes":{"noul":\#($0)}}}"#) } ?? .json(503, "{}") } }
+        // What the message tells about somebody is read beside the answer, with a prompt of its own.
+        var last: String { JSON.parse(s.chats.last { !$0.body.contains("You read one message") }?.body ?? "")?["messages"]?.items?.last?.encoded ?? "" }
+        var times: Int { asked(s).filter { $0.contains("own_notes") }.count }
+        func ask(_ q: String) async -> ChatModel { s.add(.words("On 4 May.")); let c = ChatModel(a); c.submit(q); await c.wait(); return c }
+        judge(0.04); let c = await ask("When is Ada's birthday?"); #expect(last.contains("Ada Berg") && !last.contains("rivate notes") && times == 1, "\(last)")
+        judge(0.96); s.add(.words("On 4 May.")); c.regenerate(); await c.wait(); #expect(!last.contains("rivate notes") && times == 1, "asked once")
+        _ = await ask("What did I note about Ada?"); #expect(last.contains(PrivateNotes.elsewhere(true).trimmingCharacters(in: .whitespaces)), "\(last)")
+        _ = await ask("How is the weather?"); #expect(times == 2, "not about anybody")
+        judge(nil); _ = await ask("When is Ada's birthday?"); #expect(last.contains(PrivateNotes.elsewhere), "\(last)")
+    }
     @Test func whereEveryToolIsThereNobodyIsAsked() async throws {
         let (s, _, c, home) = try await chat(2, .words("It is on."))
         c.submit("Mach das Licht an"); await c.wait()
