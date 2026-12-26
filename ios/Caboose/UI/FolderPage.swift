@@ -427,7 +427,7 @@ struct FolderPage: View {
                              onOpen: canOpen ? { read(t.row.line.entry) } : nil)
         }
         .sheetUnderLock(item: $termAll) { t in
-            TermsAllSheet(target: t, today: Day(.now, state.zone),
+            TermsAllSheet(target: t, today: tripToday,
                           onRow: { row in
                               DispatchQueue.main.async {
                                   if let c = row.conflict { compare(c) } else { source(row, t.agreement.kind) }
@@ -1876,7 +1876,7 @@ struct FolderPage: View {
             }
             let terms = f.isBills ? AgreementTerms.of([], mails: [], zone: state.zone) : settled(f)
             if trip(f) != nil || !terms.agreements.isEmpty {
-                let today = Day(.now, state.zone)
+                let today = tripToday
                 ForEach(Array(terms.agreements.enumerated()), id: \.offset) { _, a in
                     let card = TermsView.card(a, kind: a.kind, today: today, trip: trip(f)) { x, y in bringAnswers[BringLines.key(x, y)] }
                     if card.count > 0 {
