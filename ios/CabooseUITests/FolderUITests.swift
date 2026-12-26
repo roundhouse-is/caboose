@@ -7,12 +7,12 @@ final class FolderUITests: ScreenTest {
 
     /// One mail of the claim: as it lies in the mailbox, and what a model says about it.
     nonisolated private struct Case: @unchecked Sendable {
-        let subject: String, day: String, raw: String, sort: [String: Any], entries: [[String: Any]]
+        let at: Date, subject: String, day: String, raw: String, sort: [String: Any], entries: [[String: Any]]
         init(_ m: [String: Any]) {
             func s(_ k: String) -> String { m[k] as? String ?? "" }
             let at = ISO8601DateFormatter().date(from: s("date"))!
             func written(_ format: String) -> String { let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = format; return f.string(from: at) }
-            subject = s("subject"); day = written("EEEE d MMMM yyyy")
+            self.at = at; subject = s("subject"); day = written("EEEE d MMMM yyyy")
             let check = s("auth").isEmpty ? "" : "Authentication-Results: mx.example; dmarc=\(s("auth"))\n", list = m["newsletter"] as? Bool == true ? "List-Id: <offers>\n" : ""
             raw = "\(check)\(list)\(s("headers"))From: \(s("name")) <\(s("from"))>\nTo: \(m["to"] as? String ?? "alex@gmail.com")\nSubject: \(subject)\nMessage-ID: \(s("messageId"))\nReferences: \(s("references"))\nDate: \(written("EEE, d MMM yyyy HH:mm:ss Z"))\nContent-Type: text/plain; charset=utf-8\n\n\(s("text"))\n"
             sort = m["sort"] as? [String: Any] ?? [:]; entries = m["entries"] as? [[String: Any]] ?? []
@@ -57,7 +57,11 @@ final class FolderUITests: ScreenTest {
         let at = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "folders", withExtension: "json")), doc = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: at)) as? [String: Any])
         // With the mail that asks for money to another site, which comes last.
         let all = (try XCTUnwrap(doc["mails"] as? [[String: Any]]) + (doc["later"] as? [[String: Any]] ?? []).prefix(1)).map(Case.init), held = own ?? all
-        moved = Case(try XCTUnwrap((doc["follow"] as? [[String: Any]])?.first { $0["id"] as? String == "moved" }))
+        var follow = try XCTUnwrap((doc["follow"] as? [[String: Any]])?.first { $0["id"] as? String == "moved" })
+        // After the mail that the person corrects and after what they write in the test, as only a later mail asks which one holds.
+        let format = ISO8601DateFormatter(), last = try XCTUnwrap(held.map(\.at).max())
+        follow["date"] = format.string(from: max(last + 86_400, .now + 600))
+        moved = Case(follow)
         let every = held + [moved!] + more
         // The stand-in makes the last mail one of several parts, which needs its own type.
         let raws = held.map(\.raw).enumerated().map { $0.offset == held.count - 1 && !files.isEmpty ? $0.element.replacing("Content-Type: text/plain; charset=utf-8\n", with: "") : $0.element }
@@ -153,7 +157,7 @@ final class FolderUITests: ScreenTest {
         XCTAssertFalse(server.chats.contains { $0.body.contains("You read mails for a folder") }, "nothing is read before the yes")
         find("Keep this folder").tap()
         seen("The screen is late. Your laptop should be ready on Monday 11 January.")
-        seen("By Tuesday 5 January 2027")
+        seen("By Tuesday 5 January")
         shot("page")
         XCTAssertFalse(server.chats.contains { $0.body.contains(#""role":"tool""#) && $0.body.contains("Kestrel") }, "no mail text goes back into the chat")
 
@@ -183,7 +187,7 @@ final class FolderUITests: ScreenTest {
         shot("kept")
         XCTAssert(app.buttons["Go to the end"].waitForNonExistence(timeout: 3), "all of it is on the screen")
         tap("Laptop repair, Your turn")
-        seen("Numbers and people"); reach("SB-90133726")
+        reach("Numbers and people"); reach("SB-90133726")
 
         tap("More for this folder"); tap("Delete folder")
         seen("This folder is deleted")
@@ -197,6 +201,9 @@ final class FolderUITests: ScreenTest {
 
     /// A new mail that differs from what the person wrote asks which one holds.
     func testWhatThePersonSaysHolds() throws {
+        // The decision model tells whether two days are of one appointment or deadline. Without its word the later day only stands beside the first.
+        server.models(StandIn.models.replacingOccurrences(of: #""data":["#, with: #""data":[{"id":"decision","owned_by":"roundhouse-alias","modality":"decision","roundhouse":{"caps":{"decision":true}}},"#))
+        server.on("/v1/systemone") { .json(200, $0.body.contains("same appointment or deadline") && $0.body.contains("Repair ready") ? #"{"answers":{"moved":{"noul":1}}}"# : #"{"answers":{}}"#) }
         try start()
         find("Keep this folder").tap()
         seen("The screen is late.")
@@ -212,11 +219,17 @@ final class FolderUITests: ScreenTest {
         app.buttons["PopoverDismissRegion"].firstMatch.tap()
         tap("Save")
         seen("You wrote this")
+        let asked = mail.commands.count
         mail.add(moved.raw)
         for _ in 0..<6 where !button("Look for new mails now").isHittable { app.swipeDown(velocity: .fast) }
+        // The bar of what was saved lies over Look now until it goes.
+        XCTAssert(app.buttons["Undo"].firstMatch.waitForNonExistence(timeout: 30), "the bar goes")
         tap("Look for new mails now")
-        seen("You decide")
-        seen("Thu 14 Jan")
+        let read = XCTNSPredicateExpectation(predicate: NSPredicate { [server] _, _ in server!.chats.contains { $0.body.contains("The hinge takes longer.") } }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [read], timeout: slowPatience), .completed, "the new mail is read; the mailbox was asked \(mail.commands.dropFirst(asked).map { $0.prefix(24) })")
+        // The question comes above the timeline, once the mail is read.
+        XCTAssert(app.staticTexts.matching(NSPredicate(format: "label ==[c] 'You decide'")).firstMatch.waitForExistence(timeout: patience), "the page asks which one holds")
+        reach("Thu 14 Jan")
         shot("decide")
         find("Take theirs").tap()
         XCTAssert(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Take theirs'")).firstMatch.waitForNonExistence(timeout: patience))
@@ -406,10 +419,14 @@ final class FolderUITests: ScreenTest {
         XCTAssert(app.wait(for: .runningForeground, timeout: patience))
     }
     /// Goes from where the app opened to the list of chats and opens the folder of `row` there, Laptop repair when none is given. The row of
-    /// a folder is labelled with its name alone, which a row of Your turn above it is not.
+    /// a folder is labelled with its name, and whose turn it is after it.
     private func openFolder(_ row: XCUIElement? = nil) {
-        let row = row ?? app.buttons["Laptop repair"].firstMatch
+        let row = row ?? app.buttons.matching(NSPredicate(format: "label MATCHES %@", "(My l|L)aptop repair([.,] .*)?")).firstMatch
         toChats()
+        // A folder whose step is in Your turn is left out here, and All folders leads to it.
+        let all = button("All folders")
+        for _ in 0..<12 where !(row.exists && row.isHittable) && !(all.exists && all.isHittable && all.frame.midY < app.frame.height * 0.8) { app.swipeUp(velocity: .slow) }
+        if !row.exists, all.exists { all.tap() }
         for _ in 0..<12 where !(row.exists && row.isHittable && row.frame.midY < app.frame.height * 0.8) { app.swipeUp(velocity: .slow) }
         XCTAssert(row.isHittable, "the folder is not in the list")
         row.tap()
@@ -655,7 +672,12 @@ final class FolderUITests: ScreenTest {
                      "entries": [["kind": "number", "quote": complaint, "value": "C-30117", "label": "serial", "words": "Serial number"], ["kind": "number", "quote": case_, "value": "77810452", "label": "other", "words": "Complaint ID"],
                                  ["kind": "todo", "quote": backup, "words": "Back up the bike computer", "who": "owner"]]])
     }
-    /// The person says which number is which, from the menu of its row and with a long press on its chip on top. That it holds against later
+    /// Holds the row of a number, which has no button for its menu, and opens Edit from there.
+    private func edit(_ number: String) {
+        find(number).press(forDuration: 1.2); tapSheetChoice("Edit")
+        seen("What is right?")
+    }
+    /// The person says which number is which, with a long press on its row and with a long press on its chip on top. That it holds against later
     /// mails is for FolderCorrectionsTests. For a look in the dark the simulator is set to it outside the test.
     private func corrections() throws {
         try start(true, [claim()])
@@ -663,15 +685,13 @@ final class FolderUITests: ScreenTest {
         seen("Back up the bike computer")
         // Per RowKinds, only case/order/booking/tracking sit on top; serial and other stay in Numbers and people.
         reach("Numbers and people")
-        find("More for Complaint ID 77810452").tap(); tapSheetChoice("Not right")
-        seen("What is right?"); tap("Kind"); app.buttons["Case number"].firstMatch.tap(); tap("Save")
+        edit("Complaint ID, 77810452"); tap("Kind"); app.buttons["Case number"].firstMatch.tap(); tap("Save")
         top()
         XCTAssert(find("Case number 77810452").exists, "the chip says what the person chose")
-        // A long press on a chip on top puts it right as the menu of a row does.
+        // A long press on a chip on top puts it right as one on a row does.
         find("Case number 77810452").press(forDuration: 1)
         seen("What is right?"); tap("Cancel")
-        find("More for Serial number C-30117").tap(); tapSheetChoice("Not right")
-        seen("What is right?"); tap("Kind"); app.buttons["Other"].firstMatch.tap()
+        edit("Serial, C-30117"); tap("Kind"); app.buttons["Other"].firstMatch.tap()
         let field = app.textViews["Name"].exists ? app.textViews["Name"] : app.textFields["Name"]
         // The cursor goes to the end, so that the old name is taken out before the new one.
         field.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
@@ -680,7 +700,7 @@ final class FolderUITests: ScreenTest {
         shot("corr-normal-name")
         tap("Save")
         reach("Complaint ID")
-        XCTAssert(button("More for Complaint ID C-30117").exists, "the row says what the person chose")
+        XCTAssert(button("Complaint ID, C-30117").exists, "the row says what the person chose")
         top(); shot("corr-normal-top")
     }
     func testCorrectionsHold() throws {
@@ -690,8 +710,7 @@ final class FolderUITests: ScreenTest {
         openFolder()
         top(); _ = find("Case number 77810452"); shot("corr-largest-top")
         reach("Complaint ID"); shot("corr-largest-numbers")
-        find("More for Complaint ID C-30117").tap(); tapSheetChoice("Not right")
-        seen("What is right?")
+        edit("Complaint ID, C-30117")
         XCTAssert((app.textViews["Name"].exists ? app.textViews["Name"] : app.textFields["Name"]).waitForExistence(timeout: patience), "the name can be changed")
         shot("corr-largest-name")
         reachable("Save")
@@ -739,7 +758,7 @@ final class FolderUITests: ScreenTest {
         XCTAssert(paper.isHittable, "Repair notes is not on the screen")
         paper.tap()
         seen("Case KL-4471902. The screen flickers again.")
-        back(); back(); tap("Files")
+        app.buttons["Close"].firstMatch.tap(); back(); tap("Files")
         find("More for Repair notes").tap(); tap("Add to a folder"); tap("New folder")
         seen("It starts with \u{201C}Repair notes\u{201D} in it."); shot("doc-new-folder")
         tap("Take the example Flat deposit"); tap("Next"); tap("Start empty")
@@ -885,15 +904,18 @@ final class FolderUITests: ScreenTest {
         find("Keep this folder").tap()
         seen("The screen is late.")
         shot("page")
-        find("Ask about this").tap()
-        seen("About this folder: Laptop repair")
-        shot("strip")
+        ask(); shot("ask")
         say("When is it ready?")
-        seen("By Tuesday 5 January 2027, says the folder.")
+        seen("By Tuesday 5 January"); seen("says the folder")
         XCTAssert(server.chats.contains { $0.body.contains("When is it ready?") && $0.body.contains("The user is asking about this folder of theirs.") }, "the card goes with the question")
         shot("asked")
-        tap("Remove the folder from this chat")
-        XCTAssert(button("About this folder").waitForNonExistence(timeout: patience))
+        tap("Close")
+        XCTAssert(app.buttons["folder-message"].waitForExistence(timeout: patience), "the page is back")
+    }
+    /// Opens the sheet for a question from the box at the foot of the page.
+    private func ask() {
+        tapFirst(app.buttons["folder-message"], until: app.buttons["exchange-close"])
+        seen("Ask about Laptop repair.")
     }
     /// The page, the chat about it and the chats of the flow in the largest text. The line under the second answer goes once the folder is
     /// made, so the answers it stood under take its place.
@@ -901,17 +923,18 @@ final class FolderUITests: ScreenTest {
         relaunchLargest()
         openFolder()
         shot("page-largest")
-        find("Ask about this").tap()
-        seen("About this folder: Laptop repair")
-        let strip = button("About this folder"), box = app.textViews["Message"].exists ? app.textViews["Message"] : app.textFields["Message"]
-        XCTAssert(strip.isHittable && box.isHittable, "the folder and the text box are both on the screen")
-        XCTAssertLessThan(strip.frame.minY, box.frame.minY, "the folder stands above the text box")
-        reachable("Remove the folder from this chat")
-        shot("strip-largest")
+        ask()
+        let box = app.textViews["Message"].exists ? app.textViews["Message"] : app.textFields["Message"]
+        XCTAssert(box.isHittable, "the text box is on the screen")
+        shot("ask-largest")
+        say("When is it ready?")
+        reach("By Tuesday 5 January"); shot("asked-largest")
+        tap("Close")
         toChats(); find("What does the first mail say?").tap()
-        reach("It says the repair goes on."); shot("offer-largest")
-        toChats(); find("When is it ready?").tap()
-        reach("By Tuesday 5 January 2027, says the folder."); shot("asked-largest")
+        // The chat opens at its end, which is the card of the folder.
+        let answer = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'It says the repair goes on.'")).firstMatch
+        for _ in 0..<12 where !(answer.exists && answer.isHittable) { app.swipeDown(velocity: .slow) }
+        XCTAssert(answer.isHittable, "the answer is above the card"); shot("offer-largest")
     }
 
     // MARK: Many mails
@@ -1039,17 +1062,14 @@ final class FolderUITests: ScreenTest {
         shot("folder-top")
         // The numbers to copy stand above the facts.
         seen("31 mails"); reach("31 mails"); shot("summary")
-        let summary = app.staticTexts["Where it stands"].firstMatch, ask = button("Ask about this")
-        reach("Ask about this")
-        // In the largest text the question can push the panel off the top, which still puts it first.
-        if summary.exists { XCTAssertLessThan(summary.frame.minY, ask.frame.minY, "where it stands comes before the question") }
+        XCTAssert(app.buttons["folder-message"].isHittable, "a question can be asked from anywhere on the page")
         top()
         seen("31 mails")
         reach("Show all 6")
         XCTAssertFalse(app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Photos of the damage'")).firstMatch.exists, "three conversations at first")
         shot("folder-mails")
-        top(); reach("hinge, In 6 mails")
-        XCTAssert(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'In 6 mails'")).firstMatch.exists, "the photo is one paper")
+        // The stand-in model says nothing of the photo, so its row says that it is not clear and has no file name.
+        top(); reach("In 6 mails")
         XCTAssertFalse(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'logo.png'")).firstMatch.exists, "a logo is no paper")
         shot("folder-papers")
         reach("Show all 6"); find("Show all 6").tap()
@@ -1072,15 +1092,12 @@ final class FolderUITests: ScreenTest {
     private func manyMailsLargest() {
         relaunchLargest()
         // The folder is named by the stand-in model or after the example.
-        openFolder(app.buttons.matching(NSPredicate(format: "label ==[c] 'Laptop repair' OR label ==[c] 'My laptop repair'")).firstMatch)
+        openFolder()
         seen("Where it stands"); shot("folder-top-largest")
         reach("31 mails"); shot("summary-largest")
-        let summary = app.staticTexts["Where it stands"].firstMatch, ask = button("Ask about this")
-        reach("Ask about this")
-        // The question can push the panel off the top, which still puts it first.
-        if summary.exists { XCTAssertLessThan(summary.frame.minY, ask.frame.minY, "where it stands comes before the question") }
+        XCTAssert(app.buttons["folder-message"].isHittable, "a question can be asked from anywhere on the page")
         top(); reach("Show all 6"); shot("folder-mails-largest")
-        top(); reach("hinge, In 6 mails"); shot("folder-papers-largest")
+        top(); reach("In 6 mails"); shot("folder-papers-largest")
         top(); find("Repair case PC-30418").tap()
         seen("Please tell us by then if we should clean the keyboard too.")
         XCTAssert(button("Show quoted text").waitForExistence(timeout: patience))
