@@ -82,6 +82,27 @@ class WorksTest {
 
     private fun card(ok: String) = ComputerOkCard(ok, ComputerDeed.Move, "photos", ComputerPlace.Folder(ComputerPlaceFolderInner("f-1", "Holiday")), 3, null, emptyList(), 0)
 
+    /** From the timetable as from a chat: auto mode counts as it is when the job starts. What it may not say yes to waits for the person. */
+    @Test fun autoModeStartsAJobWithoutATap() = runBlocking {
+        for (c in cases("byRule", 8).map { it.jsonObject }) {
+            val name = c.text("name"); val sent = mutableListOf<ComputerAllow>(); var auto = c["auto"]!!.jsonPrimitive.boolean
+            val said = c.text("why")?.let { w -> ComputerCallResult.Fault(ComputerFault(ComputerWhy.entries.first { it.string == w })) } ?: ComputerCallResult.Done
+            val card = card("o-1").copy(deed = ComputerDeed.entries.first { it.string == c.text("deed") }, items = c["items"]!!.jsonArray.map { it.jsonArray }.map { ComputerOkItem(it[0].jsonPrimitive.content, it[1].jsonPrimitive.contentOrNull) })
+            val answers = CardAnswers(ComputerKeep(java.io.File(tmp.newFolder(), "computer")).of("c-1"), { 100 }) { sent += (it as ComputerCall.Allow).content; said }
+            val yes = JobYes({ auto }, answers); auto = !auto
+            assertEquals(name, c["person"]!!.jsonPrimitive.boolean, yes.to("w-1", card) == null)
+            assertEquals(name, if (c["sent"]!!.jsonPrimitive.boolean) listOf(ComputerAllow("w-1", "o-1", yes = true, rule = true)) else emptyList(), sent)
+            // A tap still counts after that.
+            assertEquals(name, said, answers.answer("w-1", card, null, yes = true, byItself = false)); assertFalse(name, sent.last().rule)
+        }
+    }
+
+    @Test fun theRealTerminalKeepsItsTap() {
+        fun yes(auto: Boolean) = JobYes({ auto }, CardAnswers(ComputerKeep(java.io.File(tmp.newFolder(), "computer")).of("c-1"), { 100 }) { fail(); null })
+        for (auto in listOf(true, false)) { assertNull(yes(auto).command(ComputerRunsOn.ThisComputer, tapped = false)); assertEquals(ComputerSaidYes.Person, yes(auto).command(ComputerRunsOn.ThisComputer, tapped = true)) }
+        assertEquals(ComputerSaidYes.Rule, yes(true).command(ComputerRunsOn.SmallComputer, tapped = false)); assertNull(yes(false).command(ComputerRunsOn.SmallComputer, tapped = false))
+    }
+
     /** Files are added while the person reads, so the second page belongs to another card. */
     @Test fun aYesGoesOutOnlyForTheListThatWasRead() = runBlocking {
         val asked = mutableListOf<String?>(); var now = "o-1"

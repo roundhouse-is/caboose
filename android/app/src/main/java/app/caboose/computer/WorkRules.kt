@@ -68,6 +68,9 @@ object WorkRules {
     fun mayUndo(did: ComputerDid, works: List<ComputerWork>, now: Long): Boolean =
         did.undoUntil?.let { it > now } == true && works.none { it.work == did.work && it.state is ComputerWorkState.Stopped && !isOver(it) }
 
+    /** Whether a card can do without a person at all. A press on something without a name, or with a sum of money beside it, cannot. */
+    fun byRule(card: ComputerOkCard): Boolean = card.deed != ComputerDeed.Press || card.items.isNotEmpty() && card.items.all { it.title.isNotBlank() && it.note == null }
+
     /** Whether auto mode or "always" may answer the card [ok] after the cards [before] of the same work. The same answer may go out again. */
     fun byItself(before: List<AnsweredCard>, ok: ComputerId): Boolean =
         before.firstOrNull { it.ok == ok }?.byItself ?: (before.drop(1).count { it.byItself } < REPEATS)

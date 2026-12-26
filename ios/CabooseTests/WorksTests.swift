@@ -95,6 +95,28 @@ private final class Here {}
 
     private func card(_ ok: String) -> ComputerOkCard { .init(ok: ok, deed: .move, thing: "photos", place: .folder(.init(folder: "f-1", name: "Holiday", inside: nil)), count: 3, folders: nil, items: [], until: 0) }
 
+    /// From the timetable as from a chat: auto mode counts as it is when the job starts. What it may not say yes to waits for the person.
+    @Test func autoModeStartsAJobWithoutATap() async throws {
+        for c in try cases("byRule", 8) {
+            let name = Comment(rawValue: c["name"]?.text ?? ""), said: ComputerCallResult = c["why"]?.text.flatMap(ComputerWhy.init(rawValue:)).map { fault($0) } ?? .done
+            var sent: [ComputerAllow] = [], auto = c["auto"]?.flag == true
+            let deed = try #require(ComputerDeed(rawValue: c["deed"]?.text ?? "")), items = (c["items"]?.items ?? []).map { ComputerOkItem(title: $0.items?[0].text ?? "", note: $0.items?[1].text) }
+            let card = ComputerOkCard(ok: "o-1", deed: deed, thing: "", place: .website(.init(website: "library.example", address: "library.example/loans")), count: 1, folders: nil, items: items, until: 0)
+            let answers = CardAnswers(works: ComputerKeep(.temporaryDirectory.appending(path: UUID().uuidString)).of("c-1"), now: { 100 }) { if case .allow(let a) = $0 { sent.append(a) }; return said }
+            let yes = JobYes(auto: { auto }, answers); auto.toggle()
+            #expect(try await (yes.to("w-1", card) == nil) == c["person"]?.flag, name)
+            #expect(sent == (c["sent"]?.flag == true ? [ComputerAllow(work: "w-1", ok: "o-1", yes: true, rule: true)] : []), name)
+            // A tap still counts after that.
+            #expect(try await answers.answer("w-1", card, nil, yes: true, byItself: false) == said, name); #expect(sent.last?.rule == false, name)
+        }
+    }
+
+    @Test func theRealTerminalKeepsItsTap() {
+        func yes(_ auto: Bool) -> JobYes { JobYes(auto: { auto }, CardAnswers(works: ComputerKeep(.temporaryDirectory.appending(path: UUID().uuidString)).of("c-1"), now: { 100 }) { _ in nil }) }
+        for auto in [true, false] { #expect(yes(auto).command(on: .thisComputer, tapped: false) == nil && yes(auto).command(on: .thisComputer, tapped: true) == .person) }
+        #expect(yes(true).command(on: .smallComputer, tapped: false) == .rule && yes(false).command(on: .smallComputer, tapped: false) == nil)
+    }
+
     /// Files are added while the person reads, so the second page belongs to another card.
     @Test func aYesGoesOutOnlyForTheListThatWasRead() async throws {
         var asked: [String?] = [], now = "o-1"

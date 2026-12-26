@@ -59,6 +59,8 @@ After the answer, a decision model is asked whether the answer did the task or o
 | Access | "Read only. No sending.", or what the run may touch and whether it asks first. It follows your settings: a tool set to always, or auto mode, runs without asking, and the line says so |
 | Next run | The date and time of the first run, or "Never" when a one-off time has passed |
 
+A run that works at [your computer](../design/your-computer.md) follows the same setting: with auto mode on it starts there without a tap, and without it, it asks first. Auto mode counts as it is when the run starts. Something that costs money, has no name or needs the terminal of the computer always waits for your tap, and you get the notice. No release can do this yet.
+
 The same two lines are in the details of a saved run. A run saved before the list was kept may use any tool, and says so. Edit it and pick its tools to limit it.
 
 **Preview** asks the model to describe what a run would do. It calls no tool, so nothing is read or changed, and the result is labelled "nothing was done".

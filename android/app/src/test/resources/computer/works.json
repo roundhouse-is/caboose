@@ -1,5 +1,5 @@
 {
-  "about": "What comes of a work at the computer, to what the phone may offer. Written here, not in the desktop project. 'from' are paths in one folder, 'goOn', 'again' and 'without' the files of the next work, missing when nothing is offered. 'next' is the whole next work after a stop, 'undo' what can be taken back, 'puts' are files put there, files there already, and the words, 'takenUp' the bytes that each try of a kept answer brings, and 'anew' an end of which a and b are here with the mark 'old', 3 did not work, and each look is a new start of the app.",
+  "about": "What comes of a work at the computer, to what the phone may offer. Written here, not in the desktop project. 'from' are paths in one folder, 'goOn', 'again' and 'without' the files of the next work, missing when nothing is offered. 'next' is the whole next work after a stop, 'undo' what can be taken back, 'puts' are files put there, files there already, and the words, 'takenUp' the bytes that each try of a kept answer brings, 'byRule' who says yes when auto mode was on or off as the job started, a card as its deed and the titles and sums on it, and the word that the computer would answer, and 'anew' an end of which a and b are here with the mark 'old', 3 did not work, and each look is a new start of the app.",
   "works": [
     {"name": "stopped after one that worked and one that did not", "job": {"type": "smallerPhotos", "content": {"side": 1600}}, "from": ["a", "b", "c", "d", "e"], "state": {"type": "stopped", "content": {"there": false, "done": [], "count": 1, "open": 3}}, "tried": {"asked": 5, "worked": 1, "failed": 1, "files": [["b", "damaged"]]}, "over": true, "goOn": ["c", "d", "e"]},
     {"name": "the last file is being finished", "job": {"type": "smallerPhotos", "content": {"side": 1600}}, "from": ["a", "b", "c", "d", "e"], "state": {"type": "stopped", "content": {"there": false, "done": [], "count": 1, "open": 4, "ending": true}}, "tried": {"asked": 5, "worked": 1, "failed": 0, "files": []}, "over": false},
@@ -29,6 +29,16 @@
     {"name": "the person said yes to the first", "cards": [["o-1", false], ["o-2", true]], "ok": "o-3", "byItself": true},
     {"name": "the same yes goes out again", "cards": [["o-1", true], ["o-2", true], ["o-3", true]], "ok": "o-3", "byItself": true},
     {"name": "a yes of the person does not become one of a rule", "cards": [["o-1", false]], "ok": "o-1", "byItself": false}
+  ],
+  "byRule": [
+    {"name": "a press with a name", "auto": true, "deed": "press", "items": [["Renew all", null]], "sent": true, "person": false},
+    {"name": "without auto mode it asks", "auto": false, "deed": "press", "items": [["Renew all", null]], "sent": false, "person": true},
+    {"name": "nothing says what it is", "auto": true, "deed": "press", "items": [[" ", null]], "sent": false, "person": true},
+    {"name": "a card with nothing on it", "auto": true, "deed": "press", "items": [], "sent": false, "person": true},
+    {"name": "a sum stands beside it", "auto": true, "deed": "press", "items": [["Continue", "40,00 EUR"]], "sent": false, "person": true},
+    {"name": "one of two has a sum", "auto": true, "deed": "press", "items": [["Renew all", null], ["Order", "5,00 EUR"]], "sent": false, "person": true},
+    {"name": "the computer wants a person: the mouse, or a kind that it does not know", "auto": true, "deed": "press", "items": [["Renew all", null]], "why": "notAllowed", "sent": true, "person": true},
+    {"name": "files are moved", "auto": true, "deed": "move", "items": [], "sent": true, "person": false}
   ],
   "undo": [
     {"name": "for seven days", "until": 1798000060, "now": 1798000000, "may": true},

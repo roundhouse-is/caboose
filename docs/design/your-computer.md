@@ -221,13 +221,17 @@ Looking and reading need no question. Sending, booking, renewing, submitting and
 
 Caboose never buys or pays at the computer. It fills the basket, says the sum and stops, and the person finishes the order. An unknown payment page counts as one where it stops.
 
-The question always comes on the phone, as an amber card with facts: what, how many, where, and a sum that stands on it, such as that of a bill. The phone writes the sentence, so that no website can speak as Caboose. A yes holds for exactly what the card shows. If the page has changed since, a new card comes. A task that meets a question at night stops there and waits for the person.
+The question always comes on the phone, as an amber card with facts: what, how many, where, and a sum that stands on it, such as that of a bill. The phone writes the sentence, so that no website can speak as Caboose. A yes holds for exactly what the card shows. If the page has changed since, a new card comes. A task that meets a question at night stops there and waits for the person, who gets the notice. That nobody is there never counts as yes.
 
-Asking is the default, as for every other tool, see [Approvals are the user's to set](../adr/0003-approvals-are-the-users-to-set.md). Auto mode answers every question of a computer too, and none of them is about paying. No page and no tool of the phone uses websites of a computer yet. The table says what the part that builds them does.
+Asking is the default, as for every other tool, see [Approvals are the user's to set](../adr/0003-approvals-are-the-users-to-set.md). Auto mode answers every question of a computer too, and none of them is about paying. No page and no tool of the phone uses websites of a computer yet. The table says what the part that builds them does. The rule is there on both phones, as `JobYes`, and nothing calls it yet.
+
+A job of the timetable starts without a tap when auto mode is on, like one that was asked for in a chat. Auto mode counts as it is when the job starts, not when the entry was made. Without it the job asks.
 
 | With auto mode on | What the phone does |
 |---|---|
-| A website card comes | It answers at once with `yes: rule` |
+| A card comes, such as that of a website | It answers at once with `yes: rule` |
+| The card has a control without a name, or a sum | It sends nothing and waits for a tap |
+| A command for the real terminal of the computer | It waits for a tap, also in a job of the timetable. In the small computer of the phone it needs none |
 | The computer says `notAllowed` to that | It shows the card and waits for a tap, without an error. A computer up to `1f12b752` does so for every website card. A later one takes the rule, but not for a control without a name or of a kind it does not know, for the mouse, and for a card with a sum |
 
 How a lasting yes works for a computer is [still open](#still-open).

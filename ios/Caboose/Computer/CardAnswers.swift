@@ -19,3 +19,21 @@ nonisolated struct CardAnswers {
         return may ? try await call(.allow(.init(work: work, ok: ok, yes: yes, rule: byItself))) : nil
     }
 }
+
+/// The yes of auto mode to the steps of one job at the computer. A job of the timetable starts like one that was asked for in a chat. `auto` is
+/// read once, as the job starts, and not when the entry of the timetable was made.
+nonisolated struct JobYes {
+    private let auto: Bool, answers: CardAnswers
+    init(auto: () -> Bool, _ answers: CardAnswers) { self.auto = auto(); self.answers = answers }
+
+    /// Nil when only a person may say yes to `card`: then it waits, also when nobody is there, and the phone tells them.
+    func to(_ work: ComputerId, _ card: ComputerOkCard) async throws -> ComputerCallResult? {
+        guard auto, WorkRules.byRule(card) else { return nil }
+        let said = try await answers.answer(work, card, nil, yes: true, byItself: true)
+        // The computer sees more than the card says, such as a control of a kind that it does not know, or the mouse.
+        if case .fault(let f) = said, f.why == .notAllowed { return nil }
+        return said
+    }
+    /// Who said yes to a command, nil when it needs a tap. The real terminal of the computer always does.
+    func command(on: ComputerRunsOn, tapped: Bool) -> ComputerSaidYes? { tapped ? .person : auto && on == .smallComputer ? .rule : nil }
+}

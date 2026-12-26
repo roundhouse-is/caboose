@@ -171,3 +171,4 @@ Entries from December 2026.
 - [A price is watched by one tap](26-watch-by-one-tap.md)
 - [Long tables are a list on the phone](26-long-tables-as-a-list.md)
 - [Chats with a computer](25-chats-with-a-computer.md)
+- [Auto mode at a computer](26-auto-mode-at-a-computer.md)
