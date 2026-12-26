@@ -93,6 +93,8 @@ import SwiftData
     @ObservationIgnored var run: Run?
     /// The answer of the run only asks.
     @ObservationIgnored private(set) var asks = false
+    /// The run has left a question on the card of a job at the computer.
+    @ObservationIgnored private(set) var cardWaits = false
     /// The words of the turn that has just ended, unless somebody stopped it or it failed.
     var answer: Entry? { stopped ? nil : entries.last { !$0.beside }.flatMap { $0.role == .assistant && $0.kind == .text && !$0.text.isEmpty ? $0 : nil } }
     @ObservationIgnored private var waiting: CheckedContinuation<Approval.Answer, Never>?
@@ -543,7 +545,7 @@ import SwiftData
         QuietRead.forget(id.uuidString)
         app.warm.answer(in: id)
         spokenTurn = spoken
-        asks = false
+        asks = false; cardWaits = false
         if run == nil, !temporary, let chat { AutomationRun.answered(chat.id, store.context) }
         streaming = ""; atStep = nil; full = ""; steps = []; looked = []; cards = []; papers = []; rounds = []; thought = ""; hint = nil; asking = another; askingAt = at; cut = nil; planned = nil; readBills = []; readLetters = []; readShopCards = []; slips = []
         let meter = CostMeter()
@@ -601,7 +603,12 @@ import SwiftData
     @ObservationIgnored private var told: UUID?
     /// Says that an approval waits, once for each. It tries again at the next beat while iOS still asks whether Caboose may.
     private func askAway() {
-        if let run { if let a = approval, run.leaves(a.id) { end(.approval) }; return }
+        if let run {
+            guard let a = approval, run.leaves(a.id) else { return }
+            // A job at the computer waits on its card for as long as the computer keeps it, so the run need not end in the middle for it.
+            if a.work != nil { cardWaits = true; resolve(.stopped) } else { end(.approval) }
+            return
+        }
         guard !app.away.open(), let chat, let a = approval, told != a.id else { return }
         // Under the health lock a notice neither says what would be done nor lets anybody allow it.
         let hidden = temporary || app.lock.isEnabled && app.lock.covers(chatId: chat.id, about: about, store: store, links: app.links)
@@ -802,6 +809,13 @@ import SwiftData
                         return await ReminderChange.old(a, cards: ReminderChange.cards(before), message: question, before: earlier ?? "", book: app.reminders, moved: moved,
                                                         decide: { await app.decide($0, $1, seconds: $2) }, word: { q, data, secs in await client.decideWord(helper, question: q, data: data, seconds: secs, room: Server.think) })
                     }
+                    c.computer = ComputerTools.Way(
+                        alone: self.run != nil, chats: app.settings.of(.chat).computer,
+                        auto: { [app] name in app.settings.autoMode || ComputerTools.named(name).map { app.settings.level($0) == .auto } == true },
+                        post: { [weak self] in self?.add(Entry(order: 0, role: .system, kind: .computerJob, text: $0.encode())) },
+                        change: { [store] in JobNotes.change(store.context, $0, $1) },
+                        ask: { [weak self] a in switch await self?.ask(a) { case .once?, .always?: true; case .no?: false; case .stopped?, nil: nil } },
+                        notes: { [weak self] in self?.entries.compactMap { $0.kind == .computerJob ? JobNote.of($0.text) : nil } ?? [] })
                     c.weatherBase = app.settings.weatherAddress
                     c.webSearch = tools.contains { $0.name == "web_search" }
                     c.notForMe = { [app] in NotSuggestedStore(context: app.store.context).all }
@@ -917,7 +931,7 @@ import SwiftData
                     case .added(_, _, _, _): break
                     case .usage(let u): if !temporary { app.last = LastTurn(model: model, usage: u, tools: tools.count) }
                     case .counted(let real, let est): app.counted(model, real: real, est: est, on: on)
-                    case .finished(let m, let cut, let asks): served = m; why = cut; self.asks = asks
+                    case .finished(let m, let cut, let asks): served = m; why = cut; self.asks = asks || cardWaits
                     }
                 } }
             }
@@ -1225,7 +1239,8 @@ import SwiftData
         if !temporary, DoctorTool.available(hasHealthFolder: hasHealth, hasWebSearch: web, carried: carried.contains(DoctorTool.name)) {
             base.append(DoctorTool.tool)
         }
-        return base.filter { !another || !$0.plans } + (temporary ? [] : app.mem.tools) + others
+        let computer = temporary || !caps.tools ? [] : ComputerTools.of(id).filter { app.settings.level($0) != .off }
+        return base.filter { !another || !$0.plans } + (temporary ? [] : app.mem.tools) + computer + others
     }
     /// As Live opens: makes a long chat shorter while somebody begins to speak, so that the voice does not have to wait for it.
     func prepare() {

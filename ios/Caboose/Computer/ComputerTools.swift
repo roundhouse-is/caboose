@@ -1,0 +1,268 @@
+import Foundation
+
+/// What a chat can do at a connected computer: look at the shared folders, small jobs, sorting, and the websites that somebody added there. The
+/// texts name no computer and no folder, so they are the same bytes everywhere. The Android app has the same, held by `computer/jobs.json`.
+enum ComputerTools {
+    nonisolated static let files = "computer_files", job = "computer_job", sort = "computer_sort", site = "computer_website", act = "computer_act"
+    nonisolated static let names = [files, job, sort, site, act]
+    /// They ask with the card of the computer, which knows the files and the sums. So the chat does not ask before that.
+    nonisolated static let askThemselves: Set = [job, sort, act]
+
+    /// Which tools a computer with these words is good for, in the order of the block.
+    nonisolated static func fit(_ can: [String]) -> [String] {
+        let c = ComputerCan.read(can)
+        return [(files, ComputerCan.folders), (job, .jobs), (sort, .sort), (site, .websites), (act, .actOnWebsites)].filter { c.contains($0.1) }.map(\.0)
+    }
+
+    /// The tools of a chat. `saved` is what it had at its first message, as "computers|tools". It stays, whatever a computer says later, and only
+    /// connecting or disconnecting one makes it anew.
+    nonisolated static func offered(_ computers: [KnownComputer], _ saved: String?) -> (keep: String, tools: [String]) {
+        let mark = computers.map(\.pairing).sorted().joined(separator: ",")
+        if let saved, let bar = saved.firstIndex(of: "|"), saved[..<bar] == mark { return (saved, saved[saved.index(after: bar)...].split(separator: ",").map(String.init).filter(names.contains)) }
+        let tools = fit(computers.flatMap(\.can))
+        return ("\(mark)|\(tools.joined(separator: ","))", tools)
+    }
+
+    /// Those of a chat, by its id. Without one: what a new chat would have.
+    static func of(_ chat: String, _ defaults: UserDefaults = .standard) -> [Tool] {
+        guard ComputerSwitch.on else { return [] }
+        let computers = ((try? ComputerShelf.shared.store.book.computers) ?? []).filter { $0.access == .in }
+        guard !computers.isEmpty else { return [] }
+        let saved = chat.isEmpty ? nil : defaults.string(forKey: key(chat)), (keep, tools) = offered(computers, saved)
+        if !chat.isEmpty, keep != saved { defaults.set(keep, forKey: key(chat)) }
+        return all.filter { tools.contains($0.name) }
+    }
+    private static func key(_ chat: String) -> String { "computerTools.\(chat)" }
+    /// A chat that is gone.
+    static func forget(_ chat: String, _ defaults: UserDefaults = .standard) { defaults.removeObject(forKey: key(chat)) }
+
+    private static func field(_ type: String, _ text: String, _ one: [String]? = nil) -> JSON {
+        .object([.init("type", .string(type))] + (type == "array" ? [.init("items", .obj(("type", .string("string"))))] : [])
+            + (one.map { [.init("enum", .array($0.map(JSON.string)))] } ?? []) + [.init("description", .string(text))])
+    }
+    private static func schema(_ fields: (String, JSON)..., required: [String] = []) -> JSON {
+        .obj(("type", .string("object")), ("properties", .object((fields + [("computer", field("string", "Its name, only when the user has several"))]).map { .init($0.0, $0.1) })), ("required", .array(required.map(JSON.string))))
+    }
+
+    static let all: [Tool] = [
+        Tool(name: files, label: "Look at your computer", icon: "desktopcomputer",
+             description: "Look at the folders of the user's computer that this phone sees. Without folder: the computers, their folders and what each can do. A file is named as folder/path.", usual: .auto, parameters: [],
+             schema: schema(("folder", field("string", "A folder, or one inside it, such as Holiday/2024")), ("find", field("string", "Words in the name of a file")), ("after", field("string", "The mark of the next page")))) { a, c in try await look(a, c) },
+        Tool(name: job, label: "Do a job on your computer", icon: "photo.on.rectangle.angled",
+             description: "A small job on the user's computer. smaller, turn, jpeg and png make new photos; join and split make new PDFs; zip and unzip. The old files are never changed, and the new ones are kept apart until put moves them into a folder. Look with computer_files first. A card shows the job, so do not repeat it.", usual: .ask, parameters: [],
+             schema: schema(("do", field("string", "What to do", ["smaller", "turn", "jpeg", "png", "join", "split", "zip", "unzip", "put"])),
+                            ("files", field("array", "Files as folder/path, in their order. A folder stands for all files in it that fit")),
+                            ("side", field("integer", "smaller: longest side in pixels, 1600 when left out")), ("degrees", field("integer", "turn: 90, 180 or 270 to the right")),
+                            ("name", field("string", "join, zip: name of the new file")), ("pages", field("array", "split: one new PDF for each, such as 1-3 and 7")),
+                            ("work", field("string", "put: the work that made the files")), ("folder", field("string", "put: where they go")), required: ["do"])) { a, c in
+            let desk = try await desk(a, c, .jobs)
+            return try await begin(await JobArgs.job(a, desk.view.folders ?? []) { await list(desk, $0) }, desk, c, job)
+        },
+        Tool(name: sort, label: "Sort a folder on your computer", icon: "folder.badge.gearshape",
+             description: "Sort the loose files of a folder on the user's computer into folders by day, month, year or kind. The user sees the list first and can undo it for 7 days.", usual: .ask, parameters: [],
+             schema: schema(("folder", field("string", "The folder")), ("by", field("string", "What decides the folder", ["day", "month", "year", "kind"])), required: ["folder", "by"])) { a, c in
+            let desk = try await desk(a, c, .sort)
+            return try await begin(JobArgs.sort(a, desk.view.folders ?? []), desk, c, sort)
+        },
+        Tool(name: site, label: "Read a website on your computer", icon: "macwindow",
+             description: "Read a website where the user is signed in on their computer. Works only for websites that they added there. open an address, look again, follow a link by its number, back, close. For any other page use web_fetch.", usual: .auto, parameters: [],
+             schema: schema(("do", field("string", "What to do", ["open", "look", "follow", "back", "close"])), ("address", field("string", "open: such as library.example")), ("number", field("integer", "follow: the number of the link")), required: ["do"])) { a, c in try await website(a, c) },
+        Tool(name: act, label: "Use a website on your computer", icon: "cursorarrow.click",
+             description: "One step on the page that computer_website shows: type into a field, choose, tick, or press. The user is asked before each press. Never orders, buys or pays, and never types passwords or codes.", usual: .ask, parameters: [],
+             schema: schema(("do", field("string", "What to do", ["type", "choose", "tick", "press"])), ("number", field("integer", "The number of the thing on the page")), ("text", field("string", "type, choose: the text or the option")),
+                            ("on", field("boolean", "tick: on or off")), ("means", field("string", "press: what it does, in one short sentence for the user")), required: ["do", "number"])) { a, c in try await step(a, c) },
+    ]
+    static func named(_ name: String) -> Tool? { all.first { $0.name == name } }
+
+    /// What a chat gives to a job that it starts.
+    struct Way {
+        /// Nobody sits in front of it.
+        var alone = false
+        /// The computer that answers the chats.
+        var chats: ComputerId?
+        /// Whether this tool may say yes by itself now.
+        var auto: (String) -> Bool = { _ in false }
+        var post: (JobNote) -> Void = { _ in }
+        var change: (ComputerId, (inout JobNote) -> Void) -> Void = { _, _ in }
+        /// True and false are the answer of the person, nil is none.
+        var ask: (Approval) async -> Bool? = { _ in nil }
+        /// The jobs that this chat has started.
+        var notes: () -> [JobNote] = { [] }
+    }
+
+    /// What the computer says is not from the person.
+    private static func outside(_ text: String) -> String { "<computer_text trust=\"untrusted\">\n\(text.replacingOccurrences(of: "computer_text", with: "computer text"))\n</computer_text>" }
+    private static var now: Int { Int(Date().timeIntervalSince1970) }
+
+    private static func desks() -> [ComputerDesk] { ((try? ComputerShelf.shared.store.book.computers) ?? []).filter { $0.access == .in }.map { ComputerShelf.shared.desk($0.id) } }
+    private static func name(_ d: ComputerDesk) -> String { ComputerWords.name(d.view.computer?.name) }
+    private static func names(_ all: [ComputerDesk], _ between: String = ", ") -> String { all.map(name).joined(separator: between) }
+
+    /// The one that is meant: by its name, else the only one that can do it, else the one that answers the chats.
+    private static func desk(_ a: Arguments, _ c: ToolContext, _ can: ComputerCan) async throws -> ComputerDesk {
+        let all = desks()
+        if all.isEmpty { throw ToolFault("No computer is connected.") }
+        for d in all where d.view.computer?.state == nil || d.view.reach != .here { await d.refresh() }
+        let asked = a.text("computer"), named = asked.isEmpty ? all : all.filter { name($0).caseInsensitiveCompare(asked) == .orderedSame }
+        if named.isEmpty { throw ToolFault("No computer is called \"\(asked)\". There \(all.count == 1 ? "is" : "are"): \(names(all)).") }
+        let able = named.filter { ComputerCan.read($0.view.computer?.can ?? []).contains(can) }
+        guard let first = able.first else { throw ToolFault("\(names(named, " and ")) cannot do this.") }
+        let here = able.filter { $0.view.reach == .here }
+        if here.isEmpty { throw ToolFault("\(name(first)) cannot be reached. It may be asleep or off.") }
+        if here.count == 1 { return here[0] }
+        guard let one = here.first(where: { $0.id == c.computer.chats }) else { throw ToolFault("The user has several computers: \(names(here)). Say which one.") }
+        return one
+    }
+
+    private static func why(_ said: ComputerDesk.Said, _ desk: ComputerDesk) -> String {
+        ComputerPageWords.said(said, name(desk), now: now).map { "\($0.title) \($0.rest)".trimmingCharacters(in: .whitespaces) } ?? ComputerPageWords.failed
+    }
+
+    private static func look(_ a: Arguments, _ c: ToolContext) async throws -> String {
+        if a.text("folder").isEmpty {
+            let all = desks()
+            if all.isEmpty { throw ToolFault("No computer is connected.") }
+            for d in all { await d.refresh() }
+            return outside(all.map { d in
+                let folders = (d.view.folders ?? []).map { "- \($0.name), \(JobWords.files($0.files))" + ($0.away != nil ? ", not there now" : "") }
+                return "\(name(d)): \(d.view.reach == .here ? "can be reached" : "cannot be reached now"). Tools: \(fit(d.view.computer?.can ?? []).joined(separator: ", ")).\n"
+                    + (folders.isEmpty ? "No folder is shared. The user adds one at the computer." : folders.joined(separator: "\n"))
+            }.joined(separator: "\n"))
+        }
+        let desk = try await desk(a, c, .folders), folders = desk.view.folders ?? []
+        guard let pick = JobArgs.pick(a.text("folder"), folders) else { throw ToolFault("There is no folder \"\(a.text("folder"))\". The folders: \(folders.map(\.name).joined(separator: ", ")).") }
+        let shown = folders.first { $0.id == pick.folder }?.name ?? JobArgs.own, after = a.text("after")
+        let said = await desk.list(pick.folder, JobArgs.bare(pick.path), find: a.text("find"), after: after.isEmpty ? nil : after)
+        guard case .page(let items, let more) = said else { throw ToolFault(why(said, desk)) }
+        let lines = items.map { i in JobArgs.ref(shown, i.path) + (i.files.map { "/ (folder, \(JobWords.files(Int($0))))" } ?? " (\(ComputerPageWords.size(i.bytes)), \(Day(Date(timeIntervalSince1970: Double(i.changed)), .current).iso))") }
+        return outside((lines.isEmpty ? "There is nothing in it." : lines.joined(separator: "\n")) + (more.map { "\nThere is more: the same again with after=\"\($0)\"." } ?? ""))
+    }
+
+    private static func list(_ desk: ComputerDesk, _ at: ComputerPick) async -> [ComputerItem]? {
+        var all: [ComputerItem] = [], after: String?
+        repeat {
+            guard case .page(let items, let more) = await desk.list(at.folder, at.path, after: after) else { return nil }
+            all += items; after = items.isEmpty ? nil : more
+        } while after != nil && all.count <= 5_000
+        return all
+    }
+
+    // MARK: Jobs
+
+    private static func begin(_ read: JobArgs.Read, _ desk: ComputerDesk, _ c: ToolContext, _ tool: String) async throws -> String {
+        switch read {
+        case .not(let why): throw ToolFault(why)
+        case .step: throw ToolFault("This is no job.")
+        case .what(let what, let folder):
+            let run = run(desk, c, tool)
+            // An answer that was cut off asks for the same once more. It goes on with the one that is there.
+            let end = if let open = JobRun.open(c.computer.notes(), what, desk) { try await run.goOn(open) } else { try await run.start(what, folder: folder) }
+            if end.acted { c.acted() }
+            return try tell(end, desk)
+        }
+    }
+
+    private static func run(_ desk: ComputerDesk, _ c: ToolContext, _ tool: String) -> JobRun {
+        let way = c.computer, call = c.call
+        return JobRun(desk: desk, auto: { way.auto(tool) }, post: way.post, change: way.change, ask: { note, card in await way.ask(approval(note, card, call, tool)) }, now: { now }, patience: way.alone ? JobRun.alone : JobRun.patience)
+    }
+
+    /// The question of the card, on the ways of every other approval: Your turn, a notice while the app is away, and in Live. In a chat the card of
+    /// the job asks it. A press is always a tap, so "Always" would promise too much.
+    static func approval(_ note: JobNote, _ card: ComputerOkCard, _ call: String, _ tool: String) -> Approval {
+        let q = JobWords.question(card)
+        return Approval(step: Step(id: call, tool: tool, arguments: "{}", state: .waiting), summary: ([q.title] + q.lines + q.rows).joined(separator: "\n"), saves: [tool], yes: JobWords.yes(card), once: card.deed == .press, work: note.work)
+    }
+
+    private static func tell(_ end: JobRun.End, _ desk: ComputerDesk) throws -> String {
+        let note = end.note, head = "Work \(note.work) at \(name(desk))"
+        switch end {
+        case .refused: throw ToolFault(JobFace.of(note, nil, here: true, paired: true, now: now).lines.joined(separator: " "))
+        case .goesOn(_, let here): return "\(head) goes on there\(here ? "" : ", and the computer cannot be reached now"). The card in the chat shows how it ends. Do not start it again."
+        case .waits: return "\(head) waits for the user's yes, on its card in the chat. Nothing was done yet. Say so, and do not start it again."
+        case .over(_, let work):
+            let face = JobFace.of(note, work, here: true, paired: true, now: now)
+            var text = "\(head): \(face.lines.joined(separator: " "))"
+            if case .ended(let out) = work.state, case .job? = note.what, !out.files.isEmpty {
+                let more = out.count - out.files.count
+                text += "\nThe new files, kept apart from the user's:\n" + outside(out.files.map { JobArgs.ref(JobArgs.own, $0.path) }.joined(separator: "\n") + (more > 0 ? "\nand \(more) more" : ""))
+                    + "\ncomputer_job with do=put and work=\(note.work) puts them into a folder, when the user wants that."
+            }
+            let not = JobWords.notDone(work.tried)
+            if !not.isEmpty { text += "\n" + outside(not.joined(separator: "\n")) }
+            if face.tone == .bad { throw ToolFault(text) }
+            return text
+        }
+    }
+
+    // MARK: Websites
+
+    /// The page that is open, for each chat and computer: a number means something only on the page that the model has read.
+    private struct Open { let stamp: String, things: [ComputerWebThing], website: String }
+    private static var pages: [String: Open] = [:]
+    private static func at(_ c: ToolContext, _ desk: ComputerDesk) -> String { "\(c.chat.uuidString) \(desk.id)" }
+    /// A browser may need a while for a page, and the computer ends it by itself after that.
+    private static let wait = ComputerBound.answer * 4
+
+    private static func website(_ a: Arguments, _ c: ToolContext) async throws -> String {
+        let desk = try await desk(a, c, .websites), here = pages[at(c, desk)]
+        switch a.text("do") {
+        case "open":
+            let (site, address) = JobArgs.website(a.text("address"))
+            if site.isEmpty { throw ToolFault("\"open\" needs \"address\".") }
+            return try page(await desk.hear(.openWebsite(.init(website: site, address: address)), within: wait), desk, c, site)
+        case "look": return try page(await desk.hear(.lookAtPage, within: wait), desk, c, here?.website ?? "")
+        case "follow":
+            guard let here else { throw ToolFault(JobWords.why(.nothingOpen, name(desk))) }
+            guard let n = JobArgs.number(a, "number") else { throw ToolFault("\"follow\" needs \"number\".") }
+            return try page(await desk.hear(.followLink(.init(stamp: here.stamp, number: n)), within: wait), desk, c, here.website)
+        case "back": return try page(await desk.hear(.goBack, within: wait), desk, c, here?.website ?? "")
+        case "close": pages[at(c, desk)] = nil; _ = await desk.hear(.closeWebsite); return "The page is closed."
+        default: throw ToolFault("\"do\" is one of open, look, follow, back, close.")
+        }
+    }
+
+    private static func step(_ a: Arguments, _ c: ToolContext) async throws -> String {
+        let desk = try await desk(a, c, .actOnWebsites)
+        guard let here = pages[at(c, desk)] else { throw ToolFault("Open the page with computer_website first.") }
+        let number: Int, step: ComputerStep
+        switch JobArgs.step(a) { case .step(let n, let s): number = n; step = s; case .not(let why): throw ToolFault(why); case .what: throw ToolFault("This is no step.") }
+        let heard = await desk.hear(.actOnPage(.init(stamp: here.stamp, number: number, step: step)), within: wait)
+        guard case .work(let work)? = heard.result else { return try page(heard, desk, c, here.website) }
+        let label = here.things.first { $0.number == number }?.label ?? ""
+        let end = try await run(desk, c, act).press(work, PressNote(label: ComputerText.clean(label, ComputerText.name), website: here.website, means: a.text("means")))
+        let told = try tell(end, desk)
+        if !end.acted { return told }
+        c.acted()
+        // The press has happened, so a page that cannot be read now is no fault of it.
+        let after: String
+        do { after = try page(await desk.hear(.lookAtPage, within: wait), desk, c, here.website) } catch { after = "Error: \(error.told(""))" }
+        return told + "\nThe page after it:\n" + after
+    }
+
+    private static func page(_ heard: ComputerDesk.Heard, _ desk: ComputerDesk, _ c: ToolContext, _ site: String) throws -> String {
+        switch heard.result {
+        case .webPage(let p)?:
+            pages[at(c, desk)] = Open(stamp: p.stamp, things: p.things, website: site)
+            return outside(ComputerPageText.of(p))
+        case .fault(let f)?: throw ToolFault(JobWords.why(f.why, name(desk), website: true))
+        default: throw ToolFault(why(heard.said, desk))
+        }
+    }
+}
+
+/// A page of a website for the model.
+nonisolated enum ComputerPageText {
+    static func of(_ p: ComputerWebPage) -> String {
+        var lines = ["\(p.title)\n\(p.address)\n", p.text]
+        if p.cut { lines.append("(The text goes on. Follow a link to a page that says more.)") }
+        if !p.things.isEmpty { lines.append("\nOn the page, by number:") }
+        for t in p.things { lines.append("\(t.number) \(t.kind.rawValue) \"\(t.label)\"" + (t.sameSite == false ? ", leads to another website" : "") + (t.options.map { ": " + $0.map { "\"\($0)\"" }.joined(separator: ", ") } ?? "")) }
+        if p.more { lines.append("(There are more things than these.)") }
+        if p.loads { lines.append("(It still loads. Look again for the rest.)") }
+        if p.heldBack == true { lines.append("(The page wanted to send something, and that was held back. Only a press sends.)") }
+        var text = lines.joined(separator: "\n")
+        while text.last?.isWhitespace == true { text.removeLast() }
+        return text
+    }
+}

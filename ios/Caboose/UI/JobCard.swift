@@ -1,0 +1,99 @@
+import SwiftUI
+
+/// What goes on at a computer, or went on there. It follows the computer as long as it is on the screen, and says at once what is known.
+struct JobCardRow: View {
+    let entry: Entry, note: JobNote
+    @State private var busy: JobTap?
+    @State private var said: ComputerDesk.Said?
+    @State private var list: CardList?
+    @State private var now = Int(Date().timeIntervalSince1970)
+
+    var body: some View {
+        let desk = ComputerShelf.shared.desk(note.computer), work = desk.work(note.work)
+        let card: ComputerOkCard? = if case .needsOk(let c)? = (work ?? note.last)?.state { c } else { nil }
+        let face = JobFace.of(note, work, here: desk.view.reach == .here || desk.view.reach == .asking, paired: desk.view.computer?.access == .in, now: now)
+        let open = desk.view.computer != nil && (face.tone == .going || face.tone == .asks || note.refused != nil && work == nil)
+        let gate = JobNotes.waiting(note.work)?.approval
+        let mine = list?.ok == card?.ok ? list : nil
+        JobCard(face: face, yes: card.map(JobWords.yes), always: gate.flatMap { $0.once ? nil : $0.alwaysLabel }, busy: busy, list: mine,
+                fault: said.flatMap { ComputerPageWords.said($0, ComputerWords.name(note.name), now: now) }.map { "\($0.title) \($0.rest)".trimmingCharacters(in: .whitespaces) },
+                onAlways: { JobNotes.waiting(note.work)?.resolve(.always) }) { tap in
+            guard busy == nil else { return }
+            busy = tap; said = nil
+            // It goes on when the chat is left: a yes must reach the computer.
+            Task {
+                if tap == .showList, let card {
+                    let next = try? await CardLists { await desk.hear(.showList(.init(work: $0, after: $1))).result }.next(note.work, card, mine)
+                    if let next { list = next } else { said = .notReached }
+                } else { said = await JobNotes.tap(entry, note, tap, mine) }
+                busy = nil
+            }
+        }
+        .task(id: open) { if open { await desk.watch() } }
+        .task(id: card?.until) {
+            now = Int(Date().timeIntervalSince1970)
+            guard let until = card?.until, Int(until) > now else { return }
+            try? await Task.sleep(for: .seconds(Int(until) - now + 1))
+            now = Int(Date().timeIntervalSince1970)
+        }
+        .onChange(of: work, initial: true) { if let work, work != note.last, let c = entry.modelContext { JobNotes.change(c, note.work) { $0.last = work } } }
+    }
+}
+
+struct JobCard: View {
+    let face: JobFace
+    var yes: String?, always: String?, busy: JobTap?, list: CardList?, fault: String?
+    var onAlways: () -> Void = {}
+    var onTap: (JobTap) -> Void = { _ in }
+    @Environment(\.dynamicTypeSize) private var type
+
+    private var lamp: Color { switch face.tone { case .going, .asks: Ink.amber; case .done: Ink.green; case .bad: Ink.red; case .over: Ink.faint } }
+    private var rows: [String] {
+        guard let list else { return face.rows }
+        let moves = list.moves.map { "\($0.from.split(separator: "/").last.map(String.init) ?? $0.from) to \($0.to)" }
+        return list.count > moves.count ? moves + ["and \(list.count - moves.count) more"] : moves
+    }
+
+    var body: some View {
+        let asks = face.tone == .asks, more = face.taps.contains(.showList) && (list == nil || list?.more != nil)
+        let others = face.taps.filter { ![.yes, .no, .showList].contains($0) }
+        VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    Lamp(color: lamp, pulse: face.tone == .going || asks).firstLine(of: .body)
+                    Text(face.title).voice(.strong).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
+                }
+                ForEach(face.lines, id: \.self) { Text($0).voice(.small, asks ? Ink.text : Ink.soft).fixedSize(horizontal: false, vertical: true) }
+            }
+            .padding(.horizontal, 14).padding(.vertical, 12).frame(maxWidth: .infinity, alignment: .leading).background(asks ? Ink.amberFill : .clear)
+            ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
+                Rule()
+                Text(row).voice(.small).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 14).padding(.vertical, 10).frame(maxWidth: .infinity, minHeight: 40, alignment: .leading)
+            }
+            if !rows.isEmpty, !face.taps.isEmpty || fault != nil { Rule() }
+            if let fault { Text(fault).voice(.small, Ink.redText).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 14).padding(.vertical, 10) }
+            if more {
+                Button(busy == .showList ? "Getting the list" : list == nil ? "Show the whole list" : "Show more") { onTap(.showList) }
+                    .buttonStyle(WordButton(color: Ink.text)).disabled(busy != nil).padding(.horizontal, 14)
+            }
+            if face.taps.contains(.yes) {
+                VStack(spacing: type.isAccessibilitySize ? 0 : 2) {
+                    Pair {
+                        Button("Not now") { onTap(.no) }.buttonStyle(OutlineButton())
+                        Button(yes ?? "Go on") { onTap(.yes) }.buttonStyle(MainButton())
+                    }
+                    if let always { Button(always, action: onAlways).buttonStyle(WordButton(color: Ink.text)) } else { Color.clear.frame(height: 8) }
+                }
+                .disabled(busy != nil).padding(.horizontal, 14).padding(.top, 10).padding(.bottom, 4)
+            }
+            if !others.isEmpty {
+                Pair { ForEach(others, id: \.self) { t in Button(busy == t ? going(t) : word(t)) { onTap(t) }.buttonStyle(OutlineButton()) } }
+                    .disabled(busy != nil).padding(.horizontal, 14).padding(.top, rows.isEmpty ? 0 : 12).padding(.bottom, 14)
+            }
+        }
+        .clipShape(.rect(cornerRadius: 14)).card(asks ? Ink.amber : Ink.line)
+    }
+
+    private func word(_ t: JobTap) -> String { switch t { case .stop: "Stop it"; case .undo: "Undo"; case .goOn, .yes: "Go on"; case .tryAgain: "Try again"; case .without: "Start without them"; case .no: "Not now"; case .showList: "Show the whole list" } }
+    private func going(_ t: JobTap) -> String { switch t { case .stop: "Stopping"; case .undo: "Taking it back"; default: "Starting" } }
+}

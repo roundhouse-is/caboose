@@ -269,6 +269,7 @@ struct BackupRestore {
             if let rows = doc.reminders, case let live = Set(rows.map(\.id)) { n.reminders = n.reminders.map { var t = $0; if !live.contains(t.id) { t.off = true }; return t } }
             return [Entry(order: 0, role: .system, kind: .letter, text: n.text)]
         case "folder": return [Entry(order: 0, role: .system, kind: .folder, text: m.content)]
+        case "computer_job": return [Entry(order: 0, role: .system, kind: .computerJob, text: m.content)]
         case "doctors": return [Entry(order: 0, role: .system, kind: .doctors, text: m.content)]
         case "research": return ResearchRun(m.content).map { [Entry(order: 0, role: .system, kind: .research, text: $0.halted.text)] } ?? []
         case "document":
@@ -314,7 +315,7 @@ struct BackupRestore {
         s.fromBackup = true
         s.voice = doc.ttsVoice; s.speed = doc.ttsSpeed ?? s.speed; s.phoneSpeaks = doc.phoneSpeaks ?? s.phoneSpeaks; s.look = Settings.Look(rawValue: doc.theme) ?? s.look; s.instructions = doc.instructions
         s.language = doc.language ?? s.language
-        for t in Tools.all + MemTools.all {
+        for t in Tools.all + MemTools.all + ComputerTools.all {
             guard let level = doc.toolOn[t.name] == false ? .off : doc.toolPerm[t.name].flatMap(Permission.init), t.levels.contains(level) else { continue }
             // What runs by itself on Android may only open a draft there, and do the thing itself here. So here it asks until somebody says so.
             s.levels[t.name] = level == .auto && t.usual == .ask && doc.app != BackupDoc.iPhone ? .ask : level

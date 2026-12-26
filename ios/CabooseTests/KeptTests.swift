@@ -17,7 +17,7 @@ import Testing
             #expect(Kept.result("bank__inbox", Kept.result("bank__inbox", says)) == Kept.result("bank__inbox", says), "twice is once")
         }
     }
-    @Test func everyToolOfTheAppIsThoughtAbout() { #expect(Set(Tools.all.map(\.name)) == Kept.whole.union(Kept.gone.keys).union(Kept.blanked) && Kept.whole.isDisjoint(with: Kept.gone.keys) && Kept.whole.isDisjoint(with: Kept.blanked)) }
+    @Test func everyToolOfTheAppIsThoughtAbout() { #expect(Set((Tools.all + ComputerTools.all).map(\.name)) == Kept.whole.union(Kept.gone.keys).union(Kept.blanked) && Kept.whole.isDisjoint(with: Kept.gone.keys) && Kept.whole.isDisjoint(with: Kept.blanked)) }
     /// `kept-asked.json` says what stays of the arguments of a call. The Android app runs the same cases.
     @Test func whatWasAskedOfAServerFollowsTheSameRules() throws {
         let rows = try #require(vectors("kept-asked").items)

@@ -10,7 +10,7 @@ nonisolated enum Kept {
     static let whole: Set<String> = Set([SkillTool.name, "web_search", "web_fetch", "memory_save", "memory_search", "image_generate", "calendar_add", "reminder_add", "alarm_set", "timer_set", ContactsRead.name, PastChats.name, Cards.name, DocWrite.name, DocRead.name, MapLink.name, Research.name, CodeRun.name, "bill_read", LetterTool.name, ShopTool.name, Clip.name, ReadOut.name, SelfHelp.statusName, SelfHelp.changeName, WeatherTool.name, SetUpLinkTool.name, NotForMeTool.name]).union(BrowserTools.names)
 
     /// The tools whose results come from other people, so they are treated like those of a connected server.
-    static let blanked: Set<String> = MailTools.names.union([Delegate.name, CalendarRead.name])
+    static let blanked: Set<String> = MailTools.names.union([Delegate.name, CalendarRead.name]).union(ComputerTools.names)
     /// What Nowledge Mem holds is the user's own data too.
     private static func stays(_ tool: String) -> Bool { whole.contains(tool) || MemTools.names.contains(tool) }
     /// The tools whose results are gone after the answer, with what the person reads in their place.

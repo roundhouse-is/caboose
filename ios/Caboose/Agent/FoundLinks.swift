@@ -73,7 +73,7 @@ nonisolated enum FoundLinks {
     }
 
     /// Tools of the app whose results come from the world and not from the assistant.
-    private static let others: Set<String> = ["app_status", "app_change", "skill", "weather", "doctors", "maps_open", "calendar_read", "contacts_read", "messages_read", "folder", "bill_read", "letter_read", "memory_search", "nowledge_mem__search"]
+    private static let others: Set<String> = ["computer_website", "computer_act", "app_status", "app_change", "skill", "weather", "doctors", "maps_open", "calendar_read", "contacts_read", "messages_read", "folder", "bill_read", "letter_read", "memory_search", "nowledge_mem__search"]
     /// The tools of a connected server have its name in front.
     private static func isOther(_ tool: String) -> Bool { others.contains(tool) || tool.contains("__") && tool != "nowledge_mem__save" }
     private static let pages: Set<String> = BrowserTools.names.union([WebPages.name]), mails: Set<String> = [MailTools.search, MailTools.read], error = "Error:"

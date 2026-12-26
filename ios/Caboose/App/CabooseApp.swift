@@ -127,7 +127,10 @@ extension ChatModel: Hashable {
     /// How often a Shortcut has changed what is open, so that a sheet over the chats gets out of the way.
     private(set) var granted = 0
     /// The router of the running app, for what starts outside its windows.
-    private static weak var current: Router?
+    private static weak var current: Router? {
+        // The end of a job at the computer goes onto its card, also when nobody looks at it.
+        didSet { ComputerShelf.shared.ended = { _, end in if let app = current?.app { JobNotes.change(app.store.context, end.work) { $0.last = end } } } }
+    }
     /// See `dayOrder`.
     static var order: String { current?.dayOrder() ?? "" }
     /// The chats that are open, held or answering, a question of a folder page included.

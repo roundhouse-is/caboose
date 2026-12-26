@@ -1,0 +1,95 @@
+import Foundation
+import SwiftData
+
+/// The cards of jobs in the chats: what is written on them, and what a tap on one does.
+enum JobNotes {
+    private static func row(_ context: ModelContext, _ work: ComputerId) -> (Entry, JobNote)? {
+        let kind = Entry.Kind.computerJob.rawValue
+        let all = (try? context.fetch(FetchDescriptor<Entry>(predicate: #Predicate { $0.kindName == kind }, sortBy: [.init(\.created, order: .reverse)]))) ?? []
+        return all.lazy.compactMap { e in JobNote.of(e.text).flatMap { $0.work == work ? (e, $0) : nil } }.first
+    }
+
+    static func change(_ context: ModelContext, _ work: ComputerId, _ f: (inout JobNote) -> Void) {
+        guard let (entry, note) = row(context, work) else { return }
+        var next = note
+        f(&next)
+        if next != note { entry.text = next.encode(); try? context.save() }
+    }
+
+    /// The chat that waits for the answer to the card of this work.
+    static func waiting(_ work: ComputerId) -> ChatModel? { Router.models.first { $0.approval?.work == work } }
+
+    /// Nil when it was done.
+    static func tap(_ entry: Entry, _ note: JobNote, _ tap: JobTap, _ list: CardList? = nil) async -> ComputerDesk.Said? {
+        guard let context = entry.modelContext else { return .failed }
+        let desk = ComputerShelf.shared.desk(note.computer), work = desk.work(note.work) ?? note.last
+        func change(_ f: (inout JobNote) -> Void) { Self.change(context, note.work, f) }
+        func bad(_ h: ComputerDesk.Heard) -> ComputerDesk.Said? { switch h.result { case nil, .fault?: h.said; default: nil } }
+        func anew(_ what: ComputerWhat) async -> ComputerDesk.Said? {
+            var next = JobNote(computer: note.computer, name: desk.view.computer?.name, work: RequestId.new(), what: what, folder: note.folder)
+            let heard = await desk.hear(.start(.init(work: next.work, what: what)))
+            guard case .work(let began)? = heard.result else { return heard.said }
+            change { $0.wentOn = true }
+            next.last = began
+            add(next, beside: entry, context)
+            return nil
+        }
+        let job: ComputerWhatJobInner? = if case .job(let j)? = note.what { j } else { nil }
+        switch tap {
+        case .yes, .no:
+            guard case .needsOk(let card)? = work?.state else { return nil }
+            let yes = tap == .yes
+            // The chat that waits for the answer hears it first, and says it to the computer.
+            if list == nil, let chat = waiting(note.work) { chat.resolve(yes ? .once : .no); return nil }
+            guard let result = try? await desk.answers()?.answer(note.work, card, list, yes: yes, byItself: false) else { return .notReached }
+            change { $0.yes = yes; $0.byRule = nil }
+            if let chat = entry.chat?.id { AutomationRun.answered(chat, context) }
+            await desk.refresh()
+            if case .fault(let f) = result, f.why != .changed, f.why != .expired { return ComputerDesk.said(result, inside: true, away: nil) }
+            return nil
+        case .showList: return nil
+        case .stop:
+            let heard = await desk.hear(.stop(.init(work: note.work)))
+            await desk.refresh()
+            return bad(heard)
+        case .undo:
+            guard let did = work.flatMap(WorkRules.undo) else { return nil }
+            let heard = await desk.hear(.undo(.init(did: did)))
+            switch heard.result {
+            case .done?: change { $0.undone = 0 }
+            case .moves(let m)?: change { $0.undone = m.count }
+            default: return heard.said
+            }
+            return nil
+        case .goOn:
+            guard let work, let what = note.what, let next = WorkRules.next(work, what) else { return nil }
+            return await anew(next)
+        case .tryAgain:
+            if let work {
+                guard let job else { return nil }
+                return await anew(.job(.init(job: job.job, from: WorkRules.toTryAgain(work))))
+            }
+            // The same id never begins it twice.
+            guard let what = note.what else { return nil }
+            let heard = await desk.hear(.start(.init(work: note.work, what: what)))
+            change {
+                if case .work(let began)? = heard.result { $0.last = began; $0.refused = nil }
+                if case .fault(let f)? = heard.result { $0.refused = f.why }
+            }
+            return bad(heard)
+        case .without:
+            guard let work, let job else { return nil }
+            return await anew(.job(.init(job: job.job, from: WorkRules.withoutThoseInTheWay(work, job))))
+        }
+    }
+
+    /// The card of another job under this one, also in a chat that is not open.
+    private static func add(_ note: JobNote, beside entry: Entry, _ context: ModelContext) {
+        guard let chat = entry.chat else { return }
+        let e = Entry(order: 0, role: .system, kind: .computerJob, text: note.encode())
+        if let open = Router.models.first(where: { $0.chat?.id == chat.id }) { return open.add(e) }
+        e.order = (chat.entries.map(\.order).max() ?? -1) + 1
+        context.insert(e); e.chat = chat
+        try? context.save()
+    }
+}

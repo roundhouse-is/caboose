@@ -13,6 +13,8 @@ struct Approval: Identifiable, Equatable {
     var yes = "Allow once"
     /// It is about this call alone, so there is no "Always".
     var once = false
+    /// The work at the computer that it is about, whose own card asks in the chat.
+    var work: ComputerId?
     /// "Always for this tool" when it saves only its own step's tool, else the plain names of the tools it allows.
     var alwaysLabel: String {
         var saved: [String] = []
@@ -464,8 +466,9 @@ struct Agent {
         }
         let open = (plan?.open ?? 0) > 0
         let selfRead = selfGate != nil && selfGate?.asks != true
-        // browser_open asks for the site itself on the browser card, so the chat does not ask for the tool first.
-        let asks = open || (tool.name != BrowserTools.openName && (toolPerm == .ask || tool.name == SelfHelp.changeName) && !selfRead)
+        // browser_open asks for the site itself on the browser card, and a job at the computer with the card of the computer, so the chat does not
+        // ask for the tool first.
+        let asks = open || (tool.name != BrowserTools.openName && !ComputerTools.askThemselves.contains(tool.name) && (toolPerm == .ask || tool.name == SelfHelp.changeName) && !selfRead)
         let auto = autoMode() && !always && !open
         var careful = Unasked.now != nil && (!asks || auto) && !tool.plans && !selfRead && Unasked.changes(tool, c.guardTool.flatMap(Tools.named), args)
         if careful { careful = await !allowed(tool, question) }

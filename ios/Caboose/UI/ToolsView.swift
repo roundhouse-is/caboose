@@ -3,7 +3,7 @@ import SwiftUI
 /// The level of each tool of the app. The rows are the same groups as on Android.
 struct ToolsView: View {
     @Environment(AppModel.self) private var app
-    private var tools: [Tool] { Tools.listed(app.caps).filter { $0.name != "skill" } }
+    private var tools: [Tool] { Tools.listed(app.caps).filter { $0.name != "skill" } + (app.caps.tools ? ComputerTools.of("") : []) }
     private var groups: [(String, [Tool])] {
         ToolGroups.of(tools).filter { $0.1.contains { ($0.name != CalendarRead.name || app.calendarOffer.read) && ($0.name != ContactsRead.name || app.contactsOffer) } }
     }
@@ -131,6 +131,8 @@ enum ToolGroups {
         ToolGroupDef(name: "Do things on this phone", names: ["calendar_add", "reminder_add", "alarm_set", "timer_set", "message_draft", "maps_open"]),
         ToolGroupDef(name: "Cards, documents and parts", names: ["ui_show", "document_write", "bill_read", "letter_read", "delegate", "messages_read", "messages_draft", "shop"]),
         ToolGroupDef(name: "About Caboose", names: [SelfHelp.statusName, SelfHelp.changeName]),
+        ToolGroupDef(name: "Look at your computer", names: [ComputerTools.files, ComputerTools.site]),
+        ToolGroupDef(name: "Do things on your computer", names: [ComputerTools.job, ComputerTools.sort, ComputerTools.act]),
     ]
     static func of(_ tools: [Tool]) -> [(String, [Tool])] {
         builtin.map { g in (g.name, tools.filter { g.names.contains($0.name) }) }.filter { !$0.1.isEmpty }

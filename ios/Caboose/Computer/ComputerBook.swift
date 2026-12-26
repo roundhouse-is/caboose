@@ -34,6 +34,8 @@ nonisolated struct KnownComputer: Sendable {
     var services: Set<ComputerId> = []
     /// Those whose quiet line the person has had. That is no yes.
     var told: Set<ComputerId> = []
+    /// What it said last that it can. Kept over a restart, because the tools of a chat depend on it before the computer has answered.
+    var can: [String] = []
 
     /// The live line goes on after it, and it is the only number that the computer may get as `seen`: with it the computer forgets the files that
     /// did not work, so it stays before each end that is not whole here, until that is given up. It is sent at each connection until it is
@@ -152,7 +154,7 @@ nonisolated struct ComputerBook: Sendable {
             c.contact = now
             switch live {
             // Only a phone that is in gets a state, so this also puts it back.
-            case .state(let s): c.name = s.computer.name; c.access = .in; c.state = s; c.stateAt = now; c.goodbye = nil; Self.sees(&c.ends, s.works); if let ways = s.ways { c.ways = ways.filter { w in Self.ways.contains { w.hasPrefix($0) } } }
+            case .state(let s): c.name = s.computer.name; c.access = .in; c.state = s; c.can = s.can; c.stateAt = now; c.goodbye = nil; Self.sees(&c.ends, s.works); if let ways = s.ways { c.ways = ways.filter { w in Self.ways.contains { w.hasPrefix($0) } } }
             case .standing(let s): c.access = s
             case .goodbye(let g): c.goodbye = g.removed ? .uninstalled : .closed
             // A work that got further comes alone, without a new state.
@@ -163,6 +165,14 @@ nonisolated struct ComputerBook: Sendable {
         }
         guard case .news(let n) = live, Int(n.n) > known.shown || known.ends[Int(n.n)] != nil, ContractRules.isStillNews(n, known.state) else { return nil }
         return n
+    }
+
+    /// A work that began over a call. The live line changes only those that are there.
+    mutating func has(_ id: String, _ work: ComputerWork) {
+        change(id) { c in
+            guard let s = c.state else { return }
+            c.state = s.with(works: s.works.contains { $0.work == work.work } ? s.works.map { $0.work == work.work ? work : $0 } : [work] + s.works)
+        }
     }
 
     /// News up to this number were shown or written down. It never goes back, also when two come in the wrong order.

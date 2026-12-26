@@ -66,6 +66,26 @@ nonisolated enum StepWords {
         "shop:check": ["Checked|Check a listing on {link}", "Checked|Check a listing"],
         "shop:ideas": ["Gathered|Gather gift ideas for {for}", "Gathered|Gather gift ideas"],
         "shop:track": ["Changed|Change the parcel number of \"{order}\"", "Changed|Change a parcel number"],
+        "computer_files": ["Looked|Look for \"{find}\" in {folder} on your computer", "Looked|Look into {folder} on your computer", "Looked|Look at the folders of your computer"],
+        "computer_job:smaller": ["Made|Make photos smaller on your computer"],
+        "computer_job:turn": ["Turned|Turn photos on your computer"],
+        "computer_job:jpeg": ["Turned|Turn photos into JPEG on your computer"],
+        "computer_job:png": ["Turned|Turn photos into PNG on your computer"],
+        "computer_job:join": ["Joined|Join PDFs on your computer"],
+        "computer_job:split": ["Split|Split a PDF on your computer"],
+        "computer_job:zip": ["Packed|Pack files on your computer"],
+        "computer_job:unzip": ["Unpacked|Unpack a zip on your computer"],
+        "computer_job:put": ["Put|Put files into {folder} on your computer"],
+        "computer_sort": ["Sorted|Sort {folder} on your computer by {by}"],
+        "computer_website:open": ["Opened|Open {address} on your computer"],
+        "computer_website:look": ["Read|Read the page on your computer"],
+        "computer_website:follow": ["Opened|Open a link on your computer"],
+        "computer_website:back": ["Went|Go back a page on your computer"],
+        "computer_website:close": ["Closed|Close the page on your computer"],
+        "computer_act:type": ["Typed|Type \"{text}\" on the page"],
+        "computer_act:choose": ["Chose|Choose \"{text}\" on the page"],
+        "computer_act:tick": ["Ticked|Tick something on the page"],
+        "computer_act:press": ["Pressed|Press something on the page"],
         "doctors": ["Looked|Look for {kind}[ near {place}]"],
         "messages_read": ["Read|Read the chat with {chat}"],
         "messages_draft": ["Drafted|Draft a reply to {chat}"],
@@ -76,7 +96,8 @@ nonisolated enum StepWords {
     ]
     /// Calls that change or make something, and that can end well without doing it: the tool then says in words why not.
     private static let changes: Set = ["folder:note", "folder:add", "folder:change", "folder:remove", "folder:move", "folder:move new", "folder:move none", "folder:undo", "folder:doctor",
-        "shop:watch", "shop:ideas", "shop:track", "trip_follow", "trip_follow:stop"]
+        "shop:watch", "shop:ideas", "shop:track", "trip_follow", "trip_follow:stop",
+        "computer_job:smaller", "computer_job:turn", "computer_job:jpeg", "computer_job:png", "computer_job:join", "computer_job:split", "computer_job:zip", "computer_job:unzip", "computer_job:put", "computer_sort", "computer_act:press"]
     /// Tools whose name says it all, or whose values are only for the model: a place on a page, the name of a tool, a setting.
     private static let silent: Set = ["device_info", "delegate", "ui_show", "more_tools", "app_status", "app_change", "browser_read", "browser_click", "browser_type", "screen"]
     private static let own: Set = silent.union(table.keys.map { String($0.prefix { $0 != ":" }) })
@@ -116,6 +137,7 @@ nonisolated enum StepWords {
         case "not_for_me": return ["yes", "true"].contains(plain(a, "again").lowercased()) ? "again" : ""
         case "trip_follow": return ["stop", "end", "cancel"].contains(to) ? "stop" : ""
         case "folder": return action + (action == "move" && ["new", "none"].contains(to) ? " \(to)" : "")
+        case "computer_job", "computer_website", "computer_act": return plain(a, "do")
         default: return action
         }
     }
@@ -168,7 +190,9 @@ nonisolated enum StepWords {
         case "id", "mail":
             let l = plain(a, key).split(separator: ",").compactMap { names[$0.trimmingCharacters(in: .whitespaces).lowercased()] }
             return l.isEmpty ? nil : (l.count == 1 ? "the mail " : "the mails ") + l.map { "\"\($0)\"" }.joined(separator: ", ")
-        case "by": return ways[plain(a, key).lowercased()]
+        case "by":
+            let by = plain(a, key).lowercased()
+            return tool == "computer_sort" ? (by.isEmpty ? nil : by) : ways[by]
         case "attachment": return words(v, names).flatMap { $0.allSatisfy(\.isNumber) ? nil : $0 }
         case "source": return words(v, names).flatMap { $0.hasPrefix("$") || $0 == "answer" ? nil : $0 }
         // A switch, which a model may also send as text.

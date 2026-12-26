@@ -275,7 +275,7 @@ extension AppModel {
         var rows: [String] = [], fixes: [FixOpt] = []
         var firstOff: String?
         for (name, names) in Self.sahHelpGroups() {
-            let tools = Tools.all.filter { names.contains($0.name) }
+            let tools = (Tools.all + ComputerTools.of("")).filter { names.contains($0.name) }
             if tools.isEmpty { continue }
             let levels = Set(tools.map { settings.level($0) })
             let level = levels.count == 1 ? levels.first!.rawValue : "mixed"
@@ -301,6 +301,8 @@ extension AppModel {
             ("Cards, documents and parts", ["ui_show", "document_write", "bill_read", "letter_read", "delegate", ShopTool.name]),
             ("Read mail", [MailTools.search, MailTools.read, MailTools.draft, MailTools.folder]),
             ("Draft, send and watch", [MailTools.send]),
+            ("Look at your computer", [ComputerTools.files, ComputerTools.site]),
+            ("Do things on your computer", [ComputerTools.job, ComputerTools.sort, ComputerTools.act]),
         ]
     }
 
@@ -377,7 +379,7 @@ extension AppModel {
         case "allow_again":
             let names: [String]
             if let group = Self.sahHelpGroups().first(where: { $0.0 == target }) { names = group.1 } else { names = [target] }
-            let tools = Tools.all.filter { names.contains($0.name) }
+            let tools = (Tools.all + ComputerTools.all).filter { names.contains($0.name) }
             guard !tools.isEmpty else { return out("Error: There is no such tool or group.") }
             if tools.contains(where: { settings.level($0) != .off }) { return out("Error: Only a tool that is off can be set to ask again.") }
             for t in tools { settings.levels[t.name] = .ask }
@@ -422,7 +424,7 @@ extension AppModel {
         case "allow_again":
             let names: [String]
             if let group = Self.sahHelpGroups().first(where: { $0.0 == u.target }) { names = group.1 } else { names = [u.target] }
-            let tools = Tools.all.filter { names.contains($0.name) }
+            let tools = (Tools.all + ComputerTools.all).filter { names.contains($0.name) }
             guard !tools.isEmpty else { return nil }
             for t in tools { settings.levels[t.name] = .off }
             return "\(u.target) is off again."

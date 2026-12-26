@@ -130,6 +130,7 @@ struct BackupMake {
                     m.kind = "folder"; slips.append((messages.count, card))
                 case .shopDraft: m.kind = "shopDraft"
                 case .shopListing: m.kind = "shopListing"
+                case .computerJob: m.kind = "computer_job"
                 case .doctors: m.kind = "doctors"
                 case .shopIdeas: m.kind = "shopIdeas"
                 case .selfHelp, .messageDraft:

@@ -250,6 +250,20 @@ import UserNotifications
         c.resolve(.no); await c.wait(); await t.serve()
         #expect(a.last?.end == .ok && seen.posted.count == 1 && s.chats.count == 3, "the chat is on the screen, so no second notice")
     }
+    /// The card of a job keeps its question at the computer, so the run says that it waits and does not start the job a second time.
+    @Test func aQuestionOfAJobAtTheComputerStaysOnItsCard() async throws {
+        let s = try StandIn(.words(String(repeating: "The photos wait for you. ", count: 20), gap: 0.02)), (r, t, seen) = try table(s), a = t.keep(draft())
+        seen.now = at("2026-12-14T07:00"); seen.open = false
+        async let run: Void = t.serve()
+        try await until { r.app.store.chats == 1 && t.running(a) != nil }
+        let c = try #require(t.running(a)?.chat)
+        var asked = Approval(step: Step(id: "s-1", tool: ComputerTools.sort, arguments: "{}"), summary: "Move 48 files into 5 folders?")
+        asked.work = "w-1"
+        #expect(await c.ask(asked) == .stopped)
+        await run
+        #expect(a.last?.end == .open && a.last?.asks == true && s.chats.count == 1)
+        #expect(seen.posted.count == 1 && seen.posted[0].title == RunCheck.title("Morning"))
+    }
     @Test func whatIOSEndsGoesOnWhenOpened() async throws {
         let s = try StandIn(.words(String(repeating: "slow ", count: 100), gap: 0.05), .words("And so on.")), (r, t, seen) = try table(s), a = t.keep(draft())
         seen.now = at("2026-12-14T07:00"); seen.open = false

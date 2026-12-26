@@ -1,0 +1,221 @@
+import Foundation
+import Synchronization
+import Testing
+@testable import Caboose
+
+private final class Here {}
+
+/// Jobs at the computer: their card, the words of a model, the tools of a chat, and one from its start to its end. The Android app reads the same cases.
+@MainActor final class ComputerJobsTests {
+    private let home = URL.temporaryDirectory.appending(path: "jobs-\(UUID().uuidString)")
+    deinit { try? FileManager.default.removeItem(at: home) }
+
+    private func vector(_ name: String) throws -> JSON {
+        let at = try #require(Bundle(for: Here.self).url(forResource: name, withExtension: "json", subdirectory: "computer"))
+        return try #require(JSON.parse(String(contentsOf: at, encoding: .utf8)))
+    }
+    private func cases(_ key: String, _ count: Int) throws -> [JSON] {
+        let all = try #require(vector("jobs")[key]?.items)
+        #expect(all.count == count, "\(key)")
+        return all
+    }
+    private func words(_ j: JSON?) -> [String] { j?.items?.compactMap(\.text) ?? [] }
+    private func name(_ c: JSON) -> Comment { Comment(rawValue: c["name"]?.text ?? "") }
+    private let now = 1_000_000
+
+    @Test func theCardSaysHowItStandsAndOffersOnlyWhatWorks() throws {
+        #expect(try vector("jobs")["now"]?.count == now)
+        for c in try cases("faces", 33) {
+            let note = try #require(JobNote.of(c["note"]?.encoded ?? ""), name(c))
+            #expect(JobNote.of(note.encode()) == note, name(c))
+            let work = try c["work"].map { try #require(ContractReading.read(ComputerWork.self, $0.encoded), name(c)) }
+            let face = JobFace.of(note, work, here: c["here"]?.flag ?? true, paired: c["paired"]?.flag ?? true, now: now)
+            #expect(face.title == c["title"]?.text, name(c)); #expect(face.tone.rawValue == c["tone"]?.text, name(c)); #expect(face.lines == words(c["lines"]), name(c))
+            #expect(face.taps.map(\.rawValue) == words(c["taps"]), name(c)); #expect(face.rows == words(c["rows"]), name(c))
+        }
+    }
+
+    @Test func theWordsOfAModelBecomeAJobOrSayWhatIsMissing() async throws {
+        let given = try #require(vector("jobs")["folders"]?.fields), folders = given.map { SharedFolder(id: $0.key, name: $0.value["name"]?.text ?? "", files: 1) }
+        func list(_ at: ComputerPick) -> [ComputerItem]? {
+            given.first { $0.key == at.folder }?.value["files"]?.items?.map { .init(name: $0.items?[0].text ?? "", path: $0.items?[0].text ?? "", files: $0.items?[1].count.map { .init($0) }, bytes: 1, changed: 1) }
+        }
+        for c in try cases("args", 17) {
+            let a = try #require(c["args"].flatMap { Arguments(json: $0) })
+            let read: JobArgs.Read = switch c["tool"]?.text { case "job": await JobArgs.job(a, folders) { list($0) }; case "sort": JobArgs.sort(a, folders); default: JobArgs.step(a) }
+            let want: JobArgs.Read = if let not = c["not"]?.text { .not(not) } else if let s = c["step"] { try .step(s["number"]?.count ?? -1, #require(ContractReading.read(ComputerStep.self, s["step"]?.encoded ?? ""))) }
+                else { try .what(#require(ContractReading.read(ComputerWhat.self, c["what"]?.encoded ?? "")), folder: c["folder"]?.text ?? "") }
+            #expect(read == want, name(c))
+        }
+        for w in try cases("websites", 4) { let r = JobArgs.website(w.items?[0].text ?? ""); #expect(r.website == w.items?[1].text && r.page == w.items?[2].text) }
+        for w in try cases("yes", 3) { #expect(try JobWords.yes(card(#require(ComputerDeed(rawValue: w.items?[0].text ?? "")))) == w.items?[1].text) }
+    }
+
+    @Test func aChatKeepsTheToolsOfItsFirstMessage() throws {
+        for c in try cases("offers", 6) {
+            let computers = (c["can"]?.items ?? []).enumerated().map { i, can in KnownComputer(id: "c-\(i)", pairing: "p-\(i + 1)", can: words(can)) }
+            let (keep, tools) = ComputerTools.offered(computers, c["saved"]?.text)
+            #expect(tools == words(c["tools"]), name(c))
+            // What was kept gives the same again, also when the computer has learned something since.
+            #expect(ComputerTools.offered(computers.map { var k = $0; k.can = ["folders", "jobs", "sort", "websites"]; return k }, keep).tools == tools, name(c))
+        }
+        #expect(ComputerTools.all.map(\.name) == ComputerTools.names)
+    }
+
+    /// The lists of the app know each of them, as they know the built-in ones.
+    @Test func everyToolStandsInTheListsOfTheApp() throws {
+        for t in ComputerTools.all {
+            #expect(LinkFields.all[t.name] != nil || LinkFields.none.contains(t.name)); #expect(Kept.blanked.contains(t.name) && PartTools.closed.contains(t.name))
+            #expect(ToolShort.of(t.name) != nil && StepWords.known(t.name) && Tools.named(t.name)?.label == t.label); #expect(ToolGroups.builtin.contains { $0.names.contains(t.name) })
+        }
+        #expect(StepWords.say("computer_job", #"{"do":"put","folder":"Holiday"}"#, done: true, acted: false) == "Asked to put files into Holiday on your computer")
+        #expect(StepWords.say("computer_sort", #"{"folder":"Holiday","by":"month"}"#, done: true, acted: true) == "Sorted Holiday on your computer by month")
+    }
+
+    private func card(_ deed: ComputerDeed, _ ok: String = "o-1") -> ComputerOkCard { .init(ok: ok, deed: deed, thing: "photos", place: .folder(.init(folder: "f-1", name: "Holiday", inside: nil)), count: 3, folders: 2, items: [], until: Int64(now + 500)) }
+    private let job = ComputerWhat.job(.init(job: .unzip, from: [.init(folder: "f-1", path: "a.zip")])), sort = ComputerWhat.sort(.init(folder: "f-1", by: .month))
+    private nonisolated static let ended = ComputerWorkState.ended(.init(files: [], count: 1, parcels: [], bytesBefore: nil, moved: nil, folders: nil, undo: nil, leftBehind: nil, alreadyThere: nil))
+
+    /// A computer that does what a real one does with one work at a time.
+    @MainActor private final class Computer: ComputerLine, ComputerChanges {
+        private let its: ComputerHello, base: ComputerState, ruleIsEnough: Bool, asksAgain: Int, card: (String) -> ComputerOkCard
+        private(set) var asked: [ComputerCall] = []
+        var works: [ComputerWork] = [], news = 0, away = false
+        private var cards = 0, live: AsyncStream<ComputerLive>.Continuation?
+        init(_ hello: ComputerHello, _ state: ComputerState, ruleIsEnough: Bool = true, asksAgain: Int = 0, card: @escaping (String) -> ComputerOkCard) { its = hello; base = state; self.ruleIsEnough = ruleIsEnough; self.asksAgain = asksAgain; self.card = card }
+        @discardableResult private func set(_ work: String, _ s: ComputerWorkState) -> ComputerWork {
+            let w = ComputerWork(work: work, kind: .job, place: "Holiday", started: 1_000_000, doing: nil, state: s, tried: nil)
+            works = works.filter { $0.work != work } + [w]; live?.yield(.work(w)); return w
+        }
+        func end(_ work: String) { set(work, ComputerJobsTests.ended); news += 1; live?.yield(.news(.init(n: .init(news), at: 1_000_000, news: .workEnded(.init(work: work))))) }
+        private func ask(_ work: String) -> ComputerWork { cards += 1; return set(work, .needsOk(card("o-\(cards)"))) }
+        private var now: ComputerState { let b = base; return .init(news: Int64(news), computer: b.computer, you: b.you, others: [], ai: b.ai, can: b.can, services: [], folders: b.folders, ownFolder: b.ownFolder, works: works, asks: []) }
+        @MainActor func hello() async throws -> ComputerHello? { if away { throw URLError(.networkConnectionLost) }; return its }
+        @MainActor func state(_ contract: Int) async throws -> ComputerState? { now }
+        @MainActor func changed() async throws { try await Task.sleep(for: .seconds(600)) }
+        @MainActor func live(_ contract: Int, after: Int, heard: @escaping @MainActor (ComputerLive) async throws -> Void) async throws {
+            let (stream, tell) = AsyncStream.makeStream(of: ComputerLive.self); live = tell
+            try await heard(.state(now))
+            for await m in stream { try await heard(m) }
+        }
+        @MainActor func call(_ contract: Int, _ call: ComputerCall, id: String) async throws -> ComputerCallResult? {
+            asked.append(call)
+            func no(_ why: ComputerWhy) -> ComputerCallResult { .fault(.init(why: why, seconds: nil, until: nil)) }
+            switch call {
+            case .start(let s):
+                if works.count(where: WorkRules.isOver) >= 20 { return no(.endsNotSeen) }
+                if case .sort = s.what { return .work(ask(s.work)) }
+                return .work(set(s.work, .going))
+            case .allow(let a):
+                guard case .needsOk(let open)? = works.first(where: { $0.work == a.work })?.state, open.ok == a.ok else { return no(.changed) }
+                if a.rule, !ruleIsEnough { return no(.notAllowed) }
+                if !a.yes { set(a.work, .stopped(.init(there: false, done: [], count: 0, open: 3, leftBehind: nil, ending: nil))) } else if cards <= asksAgain { _ = ask(a.work) } else { end(a.work) }
+                return .done
+            case .showList: return .tried(.init(asked: 1, worked: 1, failed: 0, files: [], more: nil))
+            case .seen: works = works.filter { !WorkRules.isOver($0) }; return .done
+            default: return .done
+            }
+        }
+        var allows: [[Bool]] { asked.compactMap { if case .allow(let a) = $0 { [a.yes, a.rule] } else { nil } } }
+    }
+
+    private func computer(ruleIsEnough: Bool = true, asksAgain: Int = 0) throws -> Computer {
+        let all = try vector("standing")
+        var hello = try #require(all["hello"]?.fields).filter { !["computer", "contract"].contains($0.key) }, state = try #require(all["state"]?.fields).filter { $0.key != "can" }
+        hello += [.init("computer", .string("c-1")), .init("contract", .obj(("oldest", .int(1)), ("newest", .int(3))))]; state.append(.init("can", .array(["folders", "jobs", "sort"].map(JSON.string))))
+        return Computer(try #require(ContractReading.read(ComputerHello.self, JSON.object(hello).encoded)), try #require(ContractReading.read(ComputerState.self, JSON.object(state).encoded)), ruleIsEnough: ruleIsEnough, asksAgain: asksAgain) { [self] in card(.move, $0) }
+    }
+    private nonisolated final class Drawer: Sendable {
+        let keys = Mutex<[String: String]>([:])
+        var box: ComputerKeys {
+            ComputerKeys(save: { key, id in self.keys.withLock { $0[id] = key } }, look: { id in self.keys.withLock { $0[id] }.map { .text($0) } ?? .gone },
+                         all: { self.keys.withLock { Array($0.keys) } }, remove: { id in self.keys.withLock { $0[id] = nil } })
+        }
+    }
+    private var heard: [String] = []
+    private let drawer = Drawer()
+    /// Another `at` is another phone. The same is the app after a restart.
+    private func desk(_ pc: Computer, _ at: String = "a") async throws -> (ComputerStore, ComputerDesk) {
+        let store = ComputerStore(home.appending(path: at), keys: drawer.box)
+        if try store.book["c-1"] == nil { let hello = try #require(await pc.hello()); try store.connected("c-1", store.meets("c-1", key: "key-1", typed: false), hello, now: now) }
+        return (store, ComputerDesk(store, "c-1", line: { _, _ in pc }, ended: { [weak self] in self?.heard.append($1.work) }) { [now] in now })
+    }
+    private var note: JobNote?
+    private func run(_ desk: ComputerDesk, auto: Bool = false, wait: Duration = JobRun.patience, changed: @escaping (JobNote) -> Void = { _ in }, ask: @escaping () -> Bool? = { Issue.record("Nobody is asked."); return nil }) -> JobRun {
+        JobRun(desk: desk, auto: { auto }, post: { self.note = $0 }, change: { _, f in f(&self.note!); changed(self.note!) }, ask: { _, _ in ask() }, now: { [now] in now }, patience: wait)
+    }
+    private func over(_ end: JobRun.End) throws -> ComputerWork { if case .over(_, let w) = end { return w }; throw ToolFault("It is not over.") }
+    private func soon(_ so: () throws -> Bool) async throws { let clock = ContinuousClock(), late = clock.now + .seconds(10); while try !so() { try #require(clock.now < late); await Task.yield() } }
+
+    @Test func aSmallJobNeedsNoYesAndItsEndComesToThePhone() async throws {
+        let pc = try computer(), (store, desk) = try await desk(pc); await desk.refresh()
+        var told = false
+        let end = try await run(desk, changed: { if $0.last?.state == .going, !told { told = true; pc.end($0.work) } }).start(job, folder: "")
+        #expect(try over(end).state == Self.ended); #expect(note?.last?.state == Self.ended); #expect(pc.allows.isEmpty)
+        // The computer lets go of it, and the phone has it.
+        await desk.refresh(); try await soon { try store.book["c-1"].map { $0.confirmed > 0 && $0.confirmed == $0.seen } == true }
+        let work = try #require(note?.work)
+        #expect(pc.works.isEmpty); #expect(desk.work(work)?.state == Self.ended); #expect(heard == [work])
+    }
+
+    @Test func autoModeSaysYesAndWithoutItThePersonIsAsked() async throws {
+        let auto = try computer(), a = try await desk(auto, "a").1; await a.refresh()
+        _ = try await over(run(a, auto: true).start(sort, folder: "Holiday")); #expect(auto.allows == [[true, true]]); #expect(note?.byRule == true)
+        let tap = try computer(), b = try await desk(tap, "b").1; await b.refresh()
+        _ = try await over(run(b, ask: { true }).start(sort, folder: "Holiday")); #expect(tap.allows == [[true, false]]); #expect(note?.byRule == nil)
+        let no = try computer(), c = try await desk(no, "c").1; await c.refresh()
+        let end = try await run(c, ask: { false }).start(sort, folder: "Holiday"); #expect(no.allows == [[false, false]])
+        #expect(try JobFace.of(end.note, over(end), here: true, paired: true, now: now).lines.first == "You said no, so nothing was done.")
+    }
+
+    @Test func whereTheComputerWantsAPersonTheCardAsksQuietly() async throws {
+        let pc = try computer(ruleIsEnough: false), d = try await desk(pc).1; await d.refresh()
+        var asked = 0
+        _ = try await over(run(d, auto: true, ask: { asked += 1; return true }).start(sort, folder: "Holiday"))
+        #expect(asked == 1); #expect(pc.allows == [[true, true], [true, false]])
+    }
+
+    /// A folder that changes again and again is not sorted by a rule without end.
+    @Test func autoModeDoesNotAnswerTheSameJobWithoutEnd() async throws {
+        let pc = try computer(asksAgain: 3), d = try await desk(pc).1; await d.refresh()
+        var asked = 0
+        _ = try await over(run(d, auto: true, ask: { asked += 1; return true }).start(sort, folder: "Holiday"))
+        #expect(asked == 1); #expect(pc.allows == [[true, true], [true, true], [true, true], [true, false]])
+    }
+
+    @Test func aRunThatNobodyAnswersLeavesTheCardOpen() async throws {
+        let pc = try computer(), d = try await desk(pc).1; await d.refresh()
+        guard case .waits = try await run(d, ask: { nil }).start(sort, folder: "Holiday") else { Issue.record("It does not wait."); return }
+        #expect(pc.allows.isEmpty)
+        let left = try #require(note)
+        #expect(JobFace.of(left, d.work(left.work), here: true, paired: true, now: now).taps.filter { $0 != .showList } == [.no, .yes])
+        // The same once more goes on with it, and nothing begins twice.
+        #expect(JobRun.open([left], sort, d) == left); #expect(JobRun.open([left], job, d) == nil)
+        _ = try await over(run(d, ask: { true }).goOn(left)); #expect(pc.asked.count { if case .start = $0 { true } else { false } } == 1)
+        let over = try #require(note); #expect(JobRun.open([over], sort, d) == nil)
+    }
+
+    @Test func aLongJobGoesOnWithoutTheChat() async throws {
+        let pc = try computer(), d = try await desk(pc).1; await d.refresh()
+        guard case .goesOn = try await run(d, wait: .milliseconds(30)).start(job, folder: "") else { Issue.record("It does not go on."); return }
+        let work = try #require(note?.work); #expect(note?.last?.state == .going)
+        // The app was closed, and the job ended meanwhile.
+        pc.end(work); let later = try await desk(pc).1; heard = []; await later.wake()
+        try await soon { self.heard == [work] }; #expect(later.work(work)?.state == Self.ended)
+    }
+
+    @Test func oneThatNeverArrivedSaysSoAndCanBeTriedAgain() async throws {
+        let pc = try computer(), d = try await desk(pc).1; await d.refresh(); pc.away = true
+        guard case .refused = try await run(d).start(job, folder: "") else { Issue.record("It began."); return }
+        #expect(note?.refused == .unreachable); let left = try #require(note); #expect(JobFace.of(left, nil, here: true, paired: true, now: now).taps == [.tryAgain])
+    }
+
+    /// The computer takes no new work before the phone has seen 20 ends.
+    @Test func twentyEndsDoNotHoldUpTheNextJob() async throws {
+        let pc = try computer()
+        pc.works = (0..<20).map { .init(work: "old-\($0)", kind: .job, place: "Holiday", started: 1_000_000, doing: nil, state: Self.ended, tried: nil) }; pc.news = 20
+        let d = try await desk(pc).1; await d.refresh(); try await soon { pc.works.isEmpty }
+        #expect(pc.asked.compactMap { if case .seen(let s) = $0 { Int(s.news) } else { nil } }.last == 20); #expect(heard.count == 20)
+        _ = try await run(d, wait: .milliseconds(30)).start(job, folder: ""); #expect(pc.works.count == 1)
+    }
+}

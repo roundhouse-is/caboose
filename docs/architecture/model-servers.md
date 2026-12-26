@@ -36,7 +36,7 @@ A computer of the person, see [its design](../design/your-computer.md#chats-with
 | Part | Code | What it does |
 |---|---|---|
 | The entry | `computer/ComputerServer.kt`, `Computer/ComputerServer.swift` | Which jobs a computer can do, its list of models, whether a question goes out now, and who had the chats before. A further ability is one row in `Does` |
-| What nobody does | `ComputerServer.nobody` | Decisions, and pictures that were given to no server by hand, while a computer has the chats |
+| What nobody does | `ComputerServer.nobody` | Decisions while a computer has the chats. Pictures ask once which server may draw, see `PictureServer` |
 | The one place where a question leaves | `Rh.computer` in `net/Rh.kt`, `Server.asks` in `Net/Server.swift` | It hands the body to `ComputerDesk.ask` instead of an address. Everything above it, such as the queue and the tools, knows only a server |
 | One question | `computer/ComputerQuestion.kt`, `Computer/ComputerQuestion.swift` | One id, who answers, and the rest of an answer after a break |
 | How it ends | `Unreachable` when nobody had it, `CutOff` with `again` when somebody may have | The first goes back into the queue, the second is only for the person |

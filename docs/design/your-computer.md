@@ -215,6 +215,41 @@ The computer also says under which addresses it can be found from outside. The p
 
 If the two disagree about what is allowed, the stricter one holds.
 
+## Jobs from a chat
+
+A chat asks a connected computer for something with five tools. They stand in the block only when a computer of the phone can do them, whoever answers the chats, and never in a temporary chat, because their card has to stay. What a chat had at its first message it keeps, so the block has the same bytes to its end. Only connecting or disconnecting a computer makes it anew.
+
+| Tool | What it does | It asks |
+|---|---|---|
+| `computer_files` | The computers, the shared folders and the files in them, by name | No, looking is free |
+| `computer_job` | Photos smaller, turned, as JPEG or PNG. PDFs joined or split. Zip and unzip. `put` moves what came out into a folder | Only `put`. The others make new files in Caboose's own folder |
+| `computer_sort` | The loose files of a folder into folders by day, month, year or kind | Yes, with the list |
+| `computer_website` | Opens and reads a website that somebody added at the computer, and follows its links | No |
+| `computer_act` | Types, chooses, ticks or presses on that page | Before each press |
+
+The tools name a file as `folder/path`, and the phone finds the folder. What comes from the computer reaches the model as text that is not from the person. With several computers the one that can do it is taken, then the one that answers the chats, and else the assistant asks which.
+
+One card in the chat stands for each job, from its start to its end. It takes its state from the computer and its words from the phone. Both apps test them with `computer/jobs.json`.
+
+| Where the job is | The card says | It offers |
+|---|---|---|
+| On its way | Whether it waits or runs, and what the new files will not have, such as the short film of a photo | **Stop it** |
+| It asks | How many files go into which folders, or what will be pressed on which website and what the page shows to pay | **Not now** and a yes in words of its own, such as **Move them**. **Show the whole list**. "Always" for all but a press |
+| Done | What came out, how large it is now, what did not work and why, and that it was allowed without asking when it was | **Undo** for 7 days where something was moved. **Try again** for what did not work |
+| Stopped, by the person or at the computer | How far it came | **Go on** with the rest, **Undo** |
+| Failed | Why, and that nothing was changed | **Try again**, or **Start without them** when single files are in the way |
+| No answer to the start | That nobody knows whether it began | **Try again** asks with the same id, so it never begins twice |
+
+The contract has no number for how far a job is, so the card says that the computer works on it. The chat waits up to a minute for a job that asks nothing, and a run of the timetable up to five. Then the assistant says that it goes on, and the card follows it.
+
+| What happens in the middle | What comes of it |
+|---|---|
+| The computer cannot be reached | The job goes on there. The card says so, and has the end when the computer is back |
+| The app is closed | The same. The end comes onto the card when the phone hears of it, also in a chat that is not open |
+| The answer is cut off and asked for again | It goes on with the job that is there |
+| A run of the timetable meets a question | The card stays open for as long as the computer keeps it, the run ends as waiting, and a notice says so |
+| Many jobs end while nobody looks | The phone takes the ends and tells the computer, which takes no new job while 20 wait for that |
+
 ## Asking first
 
 Looking and reading need no question. Sending, booking, renewing, submitting and fetching do, and so do putting, moving, changing and deleting files in a folder of the person. In Caboose's own folder at the computer it does not ask.
@@ -223,7 +258,7 @@ Caboose never buys or pays at the computer. It fills the basket, says the sum an
 
 The question always comes on the phone, as an amber card with facts: what, how many, where, and a sum that stands on it, such as that of a bill. The phone writes the sentence, so that no website can speak as Caboose. A yes holds for exactly what the card shows. If the page has changed since, a new card comes. A task that meets a question at night stops there and waits for the person, who gets the notice. That nobody is there never counts as yes.
 
-Asking is the default, as for every other tool, see [Approvals are the user's to set](../adr/0003-approvals-are-the-users-to-set.md). Auto mode answers every question of a computer too, and none of them is about paying. No page and no tool of the phone uses websites of a computer yet. The table says what the part that builds them does. The rule is there on both phones, as `JobYes`, and nothing calls it yet.
+Asking is the default, as for every other tool, see [Approvals are the user's to set](../adr/0003-approvals-are-the-users-to-set.md). Auto mode answers every question of a computer too, and none of them is about paying. The rule is `JobYes` on both phones. "Always for this tool" is a yes of the same kind for that tool.
 
 A job of the timetable starts without a tap when auto mode is on, like one that was asked for in a chat. Auto mode counts as it is when the job starts, not when the entry was made. Without it the job asks.
 
@@ -231,10 +266,11 @@ A job of the timetable starts without a tap when auto mode is on, like one that 
 |---|---|
 | A card comes, such as that of a website | It answers at once with `yes: rule` |
 | The card has a control without a name, or a sum | It sends nothing and waits for a tap |
+| The same job asks a fourth time after three such answers, because its files keep changing | It waits for a tap |
 | A command for the real terminal of the computer | It waits for a tap, also in a job of the timetable. In the small computer of the phone it needs none |
 | The computer says `notAllowed` to that | It shows the card and waits for a tap, without an error. A computer up to `1f12b752` does so for every website card. A later one takes the rule, but not for a control without a name or of a kind it does not know, for the mouse, and for a card with a sum |
 
-How a lasting yes works for a computer is [still open](#still-open).
+The question of a job is on every way that other approvals have: Your turn, a notice while the app is away, and Live. How a lasting yes for one place works is [still open](#still-open).
 
 ## The contract in short
 

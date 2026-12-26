@@ -23,6 +23,7 @@ enum LinkFields {
         "shop": ["link": .given, "name": .given, "ideas.link": .given],
         "set_up_from_link": ["url": .given, "services": .given],
         "ui_show": ["link": .given],
+        "computer_website": ["address": .tried],
         "not_for_me": ["site": .site],
         "folder": ["doctor": .given, "words": .plain],
         "document_write": ["text": .plain, "change.put": .plain],
@@ -38,7 +39,8 @@ enum LinkFields {
     ]
     /// Looked at: nothing that they take leads to an address.
     static let none: Set<String> = ["web_search", "code_run", "memory_search", "nowledge_mem__search", "image_generate", "alarm_set", "timer_set", "calendar_read", "location_read", "maps_open", "trip_follow",
-        "document_read", "chats_search", "browser_type", "clip_make", "letter_read", "bill_read", "app_change", "contacts_read", "weather", "email_search", "email_read", "email_watch", "doctors"]
+        "document_read", "chats_search", "browser_type", "clip_make", "letter_read", "bill_read", "app_change", "contacts_read", "weather", "email_search", "email_read", "email_watch", "doctors",
+        "computer_files", "computer_job", "computer_sort", "computer_act"]
 
     /// A document judges its text by itself, since what stood in it before stays.
     private static let own: Set<String> = ["document_write"]

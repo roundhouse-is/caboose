@@ -40,6 +40,8 @@ nonisolated protocol ComputerChanges: Sendable {
     @ObservationIgnored private var desks: [ComputerId: ComputerDesk] = [:]
 
     @ObservationIgnored private let line: (ComputerId, String) -> (any ComputerLine)?
+    /// Hears of each work whose end is whole on this phone.
+    @ObservationIgnored var ended: (ComputerId, ComputerWork) -> Void = { _, _ in }
 
     init(_ store: ComputerStore, line: @escaping (ComputerId, String) -> (any ComputerLine)? = { ComputerBuild.line($0, $1) }) { self.store = store; self.line = line }
 
@@ -75,7 +77,7 @@ nonisolated protocol ComputerChanges: Sendable {
     /// One for each computer, so that every page shows the same.
     func desk(_ id: ComputerId) -> ComputerDesk {
         if let desk = desks[id] { return desk }
-        let desk = ComputerDesk(store, id, line: line, now: { Int(Date().timeIntervalSince1970) })
+        let desk = ComputerDesk(store, id, line: line, ended: { [weak self] in self?.ended($0, $1) }, now: { Int(Date().timeIntervalSince1970) })
         desks[id] = desk
         return desk
     }
@@ -179,10 +181,12 @@ nonisolated protocol ComputerChanges: Sendable {
     private let store: ComputerStore, line: (ComputerId, String) -> (any ComputerLine)?, bound: Duration, now: () -> Int
     /// So long the computer keeps an answer for a phone that is away.
     private let kept: Duration
+    /// Hears of each work whose end is whole on this phone.
+    private let ended: (ComputerId, ComputerWork) -> Void
 
     /// `bound` is the longest that one answer may take, see `ComputerBound`.
-    init(_ store: ComputerStore, _ id: ComputerId, line: @escaping (ComputerId, String) -> (any ComputerLine)?, bound: Duration = ComputerBound.answer, kept: Duration = ComputerBound.kept, now: @escaping () -> Int) {
-        self.kept = kept; self.store = store; self.id = id; self.line = line; self.bound = bound; self.now = now
+    init(_ store: ComputerStore, _ id: ComputerId, line: @escaping (ComputerId, String) -> (any ComputerLine)?, bound: Duration = ComputerBound.answer, kept: Duration = ComputerBound.kept, ended: @escaping (ComputerId, ComputerWork) -> Void = { _, _ in }, now: @escaping () -> Int) {
+        self.ended = ended; self.kept = kept; self.store = store; self.id = id; self.line = line; self.bound = bound; self.now = now
         view = View(computer: try? store.book[id], key: (try? store.keyIs(id)) ?? .notNow)
     }
 
@@ -215,23 +219,44 @@ nonisolated protocol ComputerChanges: Sendable {
     private func ask(_ byHand: Bool) async {
         guard let known = try? store.book[id] else { view = View(); return }
         let line = open()
-        var reach = Reach.notHere
+        var reach = Reach.notHere, use: Int?
         if let line {
             let heard = await hear(known.pairing) {
                 let hello = try await self.greet(line, known.pairing)
                 guard let contract = hello.contract else { return hello }
                 guard let state = try await self.bounded({ try await line.state(contract) }) else { return Greeting(reach: .failed) }
                 try self.write(known.pairing) { _ = $0.hears(self.id, .state(state), now: self.now()) }
+                use = contract
                 return hello
             }
             guard let heard else { return }
             reach = heard.reach
         }
         show(reach, known.pairing, byHand: byHand)
+        if let line, let use { settles(line, known.pairing, use) }
     }
 
+    /// Somebody is on the live line. One line is enough for all who watch.
+    private var watched = false
     /// Goes on until the page is closed, and shows each thing that happens there. An answer that is awaited already will do.
     func watch() async {
+        while watched { guard await until({ !self.watched }) else { return } }
+        watched = true
+        defer { watched = false }
+        await stay()
+    }
+
+    /// Waits until it `is` so. False when nobody waits any more.
+    func until(_ so: @escaping () -> Bool) async -> Bool {
+        while !Task.isCancelled {
+            let (changes, tell) = AsyncStream.makeStream(of: Void.self)
+            if withObservationTracking({ so() }, onChange: { tell.yield(); tell.finish() }) { return true }
+            for await _ in changes {}
+        }
+        return false
+    }
+
+    private func stay() async {
         if asking > 0 { await last?.value } else if !(open() is any ComputerChanges) { await refresh() }
         while !Task.isCancelled, let line = open(), let news = line as? any ComputerChanges {
             await follow(line, news)
@@ -257,6 +282,7 @@ nonisolated protocol ComputerChanges: Sendable {
                 try await news.live(contract, after: after) { message in
                     once.came = true
                     try await self.inRow { self.took(message, known.pairing) }.get()
+                    if case .turn = message {} else { self.settles(line, known.pairing, contract) }
                 }
             }
             let late = Task { try await Task.sleep(for: self.bound); if !once.came { work.cancel() } }
@@ -270,6 +296,7 @@ nonisolated protocol ComputerChanges: Sendable {
     private func took(_ message: ComputerLive, _ pairing: String) -> Result<Void, any Error> {
         do { try write(pairing) { _ = $0.hears(self.id, message, now: self.now()) } } catch { return .failure(error) }
         show(.here, pairing)
+        if case .news(let n) = message { newest = max(newest, Int(n.n)) }
         if case .turn(let t) = message, t.request == onScreen { turn = t }
         return .success(())
     }
@@ -284,6 +311,66 @@ nonisolated protocol ComputerChanges: Sendable {
         // Disconnected or connected anew in between.
         let computer = try? store.book[id], long = computer?.unchecked.map { at - $0 > Since.day } ?? false
         view = View(computer: computer, key: (try? store.keyIs(id)) ?? .notNow, reach: reach, anew: reach == .notChecked && (tries >= 3 || long))
+    }
+
+    // MARK: Jobs
+
+    /// The newest news of the live line, which the state of before does not know.
+    @ObservationIgnored private var newest = 0
+    @ObservationIgnored private var settling: Task<Void, Never>?
+    /// Brings the end of each work onto the phone, and tells the computer so. Only then it lets go of them, and it takes no new work while 20 wait
+    /// for that. Nothing else of the news is lost with it: what is still so stands in the state.
+    private func settles(_ line: any ComputerLine, _ pairing: String, _ contract: Int) {
+        let before = settling
+        settling = Task { await before?.value; try? await settle(line, pairing, contract) }
+    }
+    private func settle(_ line: any ComputerLine, _ pairing: String, _ contract: Int) async throws {
+        guard let c = try store.book[id], c.pairing == pairing, let state = c.state else { return }
+        let over = state.works.filter(WorkRules.isOver)
+        if over.isEmpty, c.ends.isEmpty, c.seen <= c.confirmed { return }
+        let works = store.works(id, pairing), store = store, id = id, bound = bound
+        let ends = WorkEnds(works: works, now: now, state: { try store.book[id]?.state?.works }) { work, after in
+            try await ComputerBound.within(bound) { try await line.call(contract, .showList(.init(work: work, after: after))) }
+        }
+        var all = true
+        for work in over {
+            let new = try works[work.work]?.whole != true
+            guard case .here = try await ends.fetch(work.work, work) else { all = false; continue }
+            if new, let end = try works[work.work]?.end { ended(id, end) }
+        }
+        if all { let news = max(Int(state.news), newest); try store.change(id, pairing) { $0.shown(id, news: news) } }
+        let at = now()
+        _ = try await ComputerCatchUp.settle(store, id, pairing, contract, line, { at })
+        await changes(pairing) { _ in }
+    }
+
+    /// What the computer has kept of a work, also when it has let go of it.
+    func work(_ work: ComputerId) -> ComputerWork? {
+        guard let c = view.computer else { return nil }
+        return (try? store.works(id, c.pairing)[work])?.end ?? c.state?.works.first { $0.work == work }
+    }
+
+    /// `result` is nil when no answer came, and then `said` says why.
+    struct Heard { let result: ComputerCallResult?, said: Said }
+    /// A call whose whole answer counts. A work that comes with it stands in the `view` before this returns.
+    func hear(_ call: ComputerCall, within: Duration? = nil) async -> Heard {
+        var result: ComputerCallResult?
+        let pairing = try? store.book[id]?.pairing, store = store, id = id, at = now()
+        let said = await withLine(within: within.map { min($0, bound) }) { line, number in
+            result = try await self.bounded(within: within) {
+                if case .start(let start) = call, let pairing { return try await WorkStarts(store: store, computer: id, pairing: pairing, contract: number, line: line, now: { at }).start(start) }
+                return try await line.call(number, call)
+            }
+            return Self.said(result, inside: true, away: nil)
+        }
+        if case .work(let work)? = result, let pairing { await changes(pairing) { $0.has(id, work) } }
+        return Heard(result: result, said: said)
+    }
+
+    /// Which cards of which work were answered here. Nil when it is not connected any more.
+    func answers() -> CardAnswers? {
+        guard let c = try? store.book[id] else { return nil }
+        return CardAnswers(works: store.works(id, c.pairing), now: now) { [weak self] in await self?.hear($0).result }
     }
 
     private func open() -> (any ComputerLine)? {

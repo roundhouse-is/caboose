@@ -189,6 +189,8 @@ struct ToolContext {
     var voice = false
     /// What `set_up_from_link` reaches.
     var setUpLink = SetUpLinkTool.Reach()
+    /// What a job at the computer needs of the chat.
+    var computer = ComputerTools.Way()
     /// Records the offer of the set up step that runs.
     var onSetUp: @MainActor (SetUpOffer) -> Void = { _ in }
 }
@@ -437,7 +439,7 @@ enum Tools {
         SetUpLinkTool.tool,
     ]
     private static let byName = Dictionary(uniqueKeysWithValues: all.map { ($0.name, $0) })
-    static func named(_ name: String) -> Tool? { byName[name] ?? MemTools.named(name) ?? byName[name.replacingOccurrences(of: ".", with: "_")] }
+    static func named(_ name: String) -> Tool? { byName[name] ?? MemTools.named(name) ?? ComputerTools.named(name) ?? byName[name.replacingOccurrences(of: ".", with: "_")] }
     /// What a temporary chat does not get.
     static let saved: Set<String> = MailTools.names.union([NearTool.name, "memory_save", "memory_search", NotForMeTool.name, PastChats.name, SkillTool.name, Research.name])
 

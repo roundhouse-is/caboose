@@ -526,7 +526,7 @@ struct ChatScreen: View {
             ForEach(chat.papers, id: \.key) { d in DocumentCard(name: d.name, line: d.line, busy: d.busy) { chat.reading = .init(doc: d.doc, key: d.key) } }
             if let task = chat.browserTask, task.everUsed { BrowserCard(task: task) }
             BrowserOthersLine(own: chat.browserTask)
-            if let a = chat.approval { ApprovalCard(approval: a) { chat.resolve($0) }.id(a.id) }
+            if let a = chat.approval, a.work == nil { ApprovalCard(approval: a) { chat.resolve($0) }.id(a.id) }
             if let drawing = chat.drawing {
                 working(drawing)
                 if let note = chat.drawNote { Text(note).voice(.small, Ink.soft) }

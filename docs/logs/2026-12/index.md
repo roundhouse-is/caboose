@@ -174,3 +174,4 @@ Entries from December 2026.
 - [Auto mode at a computer](26-auto-mode-at-a-computer.md)
 - [A file waits out a pause at the computer](26-a-file-waits-out-a-pause.md)
 - [Pictures while a computer has the chats](26-pictures-beside-a-computer.md)
+- [Jobs at a computer from a chat](26-jobs-at-a-computer.md)

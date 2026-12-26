@@ -148,9 +148,11 @@ import UIKit
             others: going.contains("others") ? [.init(name: "Anna", fetch: false), .init(name: "Ben", fetch: false)] : [],
             ai: .init(state: !answers ? .notTurnedOn : going.contains("waits") ? .gettingReady(.init(seconds: 240)) : .ready, room: answers ? 8192 : 0,
                       answers: service ? .service(.init(service: "4")) : answers ? .computer : .nobody, photos: .nobody, voice: .nobody, aloud: .nobody, pictures: .nobody, computerSwitchedOff: nil),
-            can: ["folders", "jobs"] + (answers ? ["chat"] : []) + (going.contains("fetch") || going.contains("anyfile") ? ["fetch"] : []) + (going.contains("refused") || service ? ["services"] : []),
-            services: going.contains("refused") || service ? [.init(service: "4", name: "Fernwood AI", whose: .yours, signedIn: true, used: again || service, runs: going.contains("home") ? .homeNetwork : .outside, addedAtComputer: true)] : [], folders: none ? [] : folders.map { .init(folder: $0.folder, name: $0.name, files: $0.files, away: gone($0.folder)) }, ownFolder: .init(things: none ? 0 : 12, bytes: none ? 0 : 48_000_000, largest: nil, short: false), works: [], asks: asks)
+            can: ["folders", "jobs"] + (answers ? ["chat"] : []) + (going.contains("fetch") || going.contains("anyfile") ? ["fetch"] : []) + (going.contains("refused") || service ? ["services"] : []) + (going.contains("jobs") ? ["sort", "websites", "actOnWebsites"] : []),
+            services: going.contains("refused") || service ? [.init(service: "4", name: "Fernwood AI", whose: .yours, signedIn: true, used: again || service, runs: going.contains("home") ? .homeNetwork : .outside, addedAtComputer: true)] : [], folders: none ? [] : folders.map { .init(folder: $0.folder, name: $0.name, files: $0.files, away: gone($0.folder)) }, ownFolder: .init(things: none ? 0 : 12, bytes: none ? 0 : 48_000_000, largest: nil, short: false), works: going.contains("jobs") ? jobs.works : [], asks: asks)
     }
+
+    private lazy var jobs = PretendJobs()
 
     // MARK: Files
 
@@ -252,6 +254,7 @@ import UIKit
     // MARK: Calls
 
     private func answer(_ call: ComputerCall) throws -> ComputerCallResult {
+        if going.contains("jobs"), let result = jobs.call(call) { turned(); return result }
         if case .open = call, let next = atFile { going = next; atFile = nil }
         try here()
         func fault(_ why: ComputerWhy, _ seconds: Int? = nil) -> ComputerCallResult { .fault(.init(why: why, seconds: seconds, until: nil)) }

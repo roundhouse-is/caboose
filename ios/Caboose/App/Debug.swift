@@ -3208,7 +3208,7 @@ enum Debug {
             seedBrowserTasks(app, router)
             return
         }
-        if ["readcard", "private", "recovered", "noanswer", "sites", "weather", "weatherfail", "setuplink", "setuplinknewer"].contains(mode) {
+        if ["readcard", "private", "recovered", "noanswer", "sites", "weather", "weatherfail", "setuplink", "setuplinknewer", "jobs"].contains(mode) {
             seedBrowserGap(app, router, mode)
             return
         }
@@ -3348,6 +3348,26 @@ enum Debug {
             ctx.insert(answer); answer.chat = chat
             try? ctx.save()
             router.open(router.model(chat))
+        case "jobs":
+            // One card for each state of a job at the pretend computer, see PretendJobs.
+            let chat = Chat(title: "Photos and papers", system: "")
+            ctx.insert(chat)
+            let asked = Entry(order: 0, role: .user, text: "Make my holiday photos smaller and sort them.")
+            ctx.insert(asked); asked.chat = chat
+            let only = env["CABOOSE_SEED_JOB"]
+            for (i, note) in PretendJobs.notes.enumerated() where only == nil || note.work == only {
+                let e = Entry(order: i + 1, role: .system, kind: .computerJob, text: note.encode())
+                ctx.insert(e); e.chat = chat
+            }
+            try? ctx.save()
+            Task {
+                let store = ComputerShelf.shared.store, id = PretendComputers.first
+                if let book = try? store.book, book[id] == nil, let hello = try? await ComputerBuild.pretend?.line(id).hello() {
+                    try? store.connected(id, store.meets(id, key: "key-1", typed: false), hello, now: Int(Date().timeIntervalSince1970))
+                }
+                await ComputerShelf.shared.desk(id).refresh()
+                router.open(router.model(chat))
+            }
         case "weather", "weatherfail":
             let chat = Chat(title: "Weather today", system: "")
             ctx.insert(chat)
