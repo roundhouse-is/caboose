@@ -135,6 +135,8 @@ data class BillNote(
 ) {
     /** The card as it is made from the paper [from]. */
     fun madeFrom(from: app.caboose.scan.PaperSource) = copy(medical = from.medical)
+    /** Nobody can be paid from here, and all the rest is known: the card keeps the bill, reminds of it and is closed when it is paid. */
+    val keepsOnly get() = with(bill) { kind == Bill.PAY && scheme == null && account == null && accounts.isEmpty() && wrong.isEmpty() && payee != null && amount != null && sums.isEmpty() && coins.isEmpty() }
     val ready get() = with(bill) {
         val destination = if (scheme == Bill.AU) biller != null && reference != null else account != null
         kind == Bill.PAY && destination && payee != null && amount != null && coins.isEmpty() && sums.isEmpty() && differs.isEmpty() && (matched || look.isEmpty())
@@ -293,6 +295,8 @@ object BillSay {
     const val NO_SERVER = "Some details were not found, and your server does not answer. Try again later, or type them from the bill."
     /** There is no server that could answer later. */
     const val NOT_SET_UP = "Some details were not found. Type them from the bill."
+    /** The bill names no account that Caboose knows, so nothing is handed over. The card still keeps it, reminds of it and is closed when it is paid. */
+    const val NO_ACCOUNT = "No account for a bank transfer was found. Pay it the way the bill says, or type the account."
     const val WHICH_SUM = "The numbers on the bill can be read in two ways. How much is it?"
     const val WHICH_COIN = "The bill does not say clearly which currency this is. Which one is it?"
     const val OTHER_COIN = "Another currency"
@@ -318,7 +322,7 @@ object BillTyped {
                 Checks.account(a) -> Ok(a)
                 else -> BillCheck.nzAccount(t)?.let { Ok(it) } ?: when {
                     BillCheck.nzCanonical(t) != null -> No("One character is wrong. Compare it with the bill.")
-                    Checks.length(a.take(2)) == null -> No("It starts with two letters for the country, such as DE.")
+                    Checks.length(a.take(2)) == null -> No("An IBAN starts with two letters for the country, such as DE. A bill without one can stay as it is.")
                     a.length != Checks.length(a.take(2)) -> No("It has ${a.length} characters. One from ${a.take(2)} has ${Checks.length(a.take(2))}.")
                     else -> No("One character is wrong. Compare it with the bill.")
                 }

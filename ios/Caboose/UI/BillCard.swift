@@ -17,7 +17,7 @@ struct BillCard: View {
     @State private var pages: CardPages.Paper?
     @State private var more = false
 
-    private var open: Bool { bill.kind == .pay && !bill.ready }
+    private var open: Bool { bill.kind == .pay && !bill.ready && (bill.amber || !bill.keepsOnly) }
     private var edge: Color { bill.differs.isEmpty ? open ? Ink.amber : Ink.edge : Ink.red }
 
     var body: some View {
@@ -46,7 +46,7 @@ struct BillCard: View {
         switch bill.kind {
         case .several: "Pick one"
         case .collected, .credit, .nothing: "Nothing to do"
-        case .pay: bill.paid != nil ? "Noted as paid" : bill.left != nil ? "Did you pay it?" : !bill.differs.isEmpty ? "Does not match" : bill.ready ? "Ready" : bill.amber && bill.whole ? "Compare" : "Not complete"
+        case .pay: bill.paid != nil ? "Noted as paid" : bill.left != nil ? "Did you pay it?" : !bill.differs.isEmpty ? "Does not match" : bill.ready ? "Ready" : bill.amber && (bill.whole || bill.keepsOnly) ? "Compare" : bill.keepsOnly ? "To pay" : "Not complete"
         }
     }
 
@@ -116,7 +116,7 @@ struct BillCard: View {
         else if bill.asksSum { sums }
         else if bill.asksCoin { coins }
         else if bill.unread { unread }
-        else if !bill.whole { incomplete }
+        else if !bill.whole, !bill.keepsOnly { incomplete }
         else if bill.amber { compare }
         else if bill.paid != nil { BillPaid(bill: bill, temporary: chat.temporary) { chat.unpaid(entry) }; shows }
         else if !live.known { EmptyView() }
@@ -126,6 +126,7 @@ struct BillCard: View {
         else if bill.left != nil { after }
         else if asksReminder { reminds }
         else if let c = live.bill, let now = changed(c) { left(c, now) }
+        else if bill.keepsOnly { keeps(live.bill) }
         else { pay(live.bill) }
     }
     private func changed(_ c: BillCase?) -> BillsPage.Changed? { BillsPage.changed(c, bill.amount.value, left: bill.rest == true) }
@@ -249,6 +250,17 @@ struct BillCard: View {
             Button("Change details") { sheet = .form }.buttonStyle(OutlineButton())
         }
     }
+    /// Nothing is handed over, and the card still reminds of the bill and is closed when it is paid.
+    private func keeps(_ live: BillCase?) -> some View {
+        Group {
+            known(live)
+            Text(BillWords.noAccount).voice(.body)
+            Button("I paid it") { asksReminder = false; chat.paid(entry) }.buttonStyle(MainButton())
+            bell
+            if !chat.temporary, bill.reminder == nil { Button("Remind me") { asksReminder = true }.buttonStyle(OutlineButton()) }
+            Button("More") { more = true }.buttonStyle(OutlineButton()).accessibilityLabel("More for this bill")
+        }
+    }
     private func pay(_ live: BillCase?) -> some View {
         Group {
             known(live)
@@ -286,8 +298,8 @@ struct BillCard: View {
     private func mores() -> [Choice] {
         // The actions both phones have come first, in the order of Android; then what only this phone has.
         var all: [Choice] = []
-        if !chat.temporary, bill.reminder == nil { all.append(Choice(label: "Remind me", icon: "bell") { asksReminder = true }) }
-        all.append(Choice(label: "I paid it", icon: "checkmark.circle") { asksReminder = false; chat.paid(entry) })
+        if !bill.keepsOnly, !chat.temporary, bill.reminder == nil { all.append(Choice(label: "Remind me", icon: "bell") { asksReminder = true }) }
+        if !bill.keepsOnly { all.append(Choice(label: "I paid it", icon: "checkmark.circle") { asksReminder = false; chat.paid(entry) }) }
         // A notice of a fine or a fee has more days than the one to pay by.
         if bill.original != nil, chat.scanning == nil { all.append(Choice(label: "What else does it say?", icon: "text.magnifyingglass") { chat.letter(of: entry) }) }
         if bill.due.value == nil { all.append(Choice(label: "Add the date to pay by", icon: "calendar") { sheet = .form }) }
@@ -370,6 +382,8 @@ enum BillWords {
     static let noServer = "Some details were not found, and your server does not answer. Try again later, or type them from the bill."
     /// There is no server that could answer later.
     static let notSetUp = "Some details were not found. Type them from the bill."
+    /// The bill names no account that Caboose knows, so nothing is handed over.
+    static let noAccount = "No account for a bank transfer was found. Pay it the way the bill says, or type the account."
     static let whichSum = "The numbers on the bill can be read in two ways. How much is it?"
     static let whichCoin = "The bill does not say clearly which currency this is. Which one is it?"
     static let otherCoin = "Another currency"

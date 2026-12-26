@@ -42,7 +42,7 @@ struct BillBook {
     /// When the same bill was marked as paid.
     func paid(_ b: Bill, _ id: UUID) -> Date? {
         all.first { e, o in
-            e.id != id && o.paid != nil && o.keptAccount == b.keptAccount && o.amount.value == b.amount.value && BillCheck.bare(o.reference.value ?? "") == BillCheck.bare(b.reference.value ?? "")
+            e.id != id && o.paid != nil && o.keptAccount == b.keptAccount && (b.keptAccount != nil || o.payee.value.map(Self.key) == b.payee.value.map(Self.key)) && o.amount.value == b.amount.value && BillCheck.bare(o.reference.value ?? "") == BillCheck.bare(b.reference.value ?? "")
                 // The rent has the same words each month.
                 && (o.due.value == b.due.value || o.due.value == nil || b.due.value == nil)
         }?.bill.paid

@@ -26,6 +26,8 @@ The currency is the one on the paper. When it is not clear, the card shows the a
 
 A space in a sum can stand between thousands or part a quantity from a price. When the bill does not settle it, the card shows both sums and you pick one.
 
+A bill without an account for a bank transfer, such as many in pounds or dollars, needs only the payee and the amount. The card can remind you of it, and **I paid it** closes it. There is no code for it.
+
 ## The card
 
 | Word beside a line | Meaning |

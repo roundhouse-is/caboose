@@ -40,10 +40,11 @@ nonisolated extension Bill {
     var asksCoin: Bool { coins?.isEmpty == false && amount.value != nil }
     /// A gap in the sum can part two numbers.
     var asksSum: Bool { sums?.isEmpty == false && amount.value != nil }
-    var whole: Bool {
-        let destination = scheme == "au" ? biller.value != nil && reference.value != nil : account.value != nil
-        return payee.value != nil && destination && (amount.value != nil || code != nil)
-    }
+    /// It says where the money goes.
+    var reaches: Bool { scheme == "au" ? biller.value != nil && reference.value != nil : account.value != nil }
+    var whole: Bool { payee.value != nil && reaches && (amount.value != nil || code != nil) }
+    /// Nobody can be paid from here, and all the rest is known: the card keeps it, reminds of it and is closed when it is paid.
+    var keepsOnly: Bool { kind == .pay && scheme == nil && !reaches && wrong.isEmpty && payee.value != nil && amount.value != nil && !asksSum && !asksCoin }
     /// The account a payee is kept by, or the BPAY biller code.
     var keptAccount: String? { account.value ?? biller.value.map { "BPAY \($0)" } }
     /// The amount the person confirmed for the letter is the amount of this bill. Where the paper reads another one, or the source card was not matched, the amount is marked to compare.
@@ -278,7 +279,7 @@ extension ChatModel {
     func typed(_ e: Entry, _ new: BillTyped) {
         change(e) { b in
             func put(_ f: inout Bill.Field, _ v: String?) { if v != f.value { f = .init(v, .typed) } else if f.mark == .compare { f.mark = .typed } }
-            put(&b.payee, new.payee); if !new.account.isEmpty { put(&b.account, new.account) }
+            put(&b.payee, new.payee); if !new.account.isEmpty { put(&b.account, new.account) } else if b.scheme == nil { b.account = .init() }
             if new.amount != b.amount.value { b.setAmount(new.amount, mark: new.amount == nil ? .missing : .typed) } else if b.amount.mark == .compare { b.setAmount(new.amount, mark: .typed) }
             put(&b.reference, new.reference); put(&b.due, new.due)
             put(&b.particulars, new.particulars); put(&b.codeField, new.code); put(&b.biller, new.biller)

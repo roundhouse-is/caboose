@@ -217,7 +217,7 @@ fun BillCardRow(m: Message, desk: BillDesk, prefs: Prefs, temporary: Boolean) {
             PaperChoice(BillSay.OTHER_COIN, "") { desk.edit(m) { it.coin(null) } }
         }
 
-        val incomplete = b.payee == null || b.amount == null || destination == null || (b.scheme == Bill.AU && b.reference == null)
+        val incomplete = b.payee == null || b.amount == null || destination == null && !n.keepsOnly || (b.scheme == Bill.AU && b.reference == null)
         if (asksNow) After(m, n, live.medical != false, desk, prefs.value.bank, temporary, ::remind, { copyAll(); ask = BillAsk.Copy }, ::again, ::go, { desk.hand(m, Way.saved) }, { ask = BillAsk.Code })
         else if (live.asks == true) {
             PaperLine(BillsPage.WAITS, C.amber)
@@ -231,6 +231,10 @@ fun BillCardRow(m: Message, desk: BillDesk, prefs: Prefs, temporary: Boolean) {
         else if (b.look.isNotEmpty() && !n.matched) {
             Text("Compare the amber lines with your bill.", style = T.body, color = C.text)
             PrimaryButton("They match", Modifier.fillMaxWidth()) { desk.change(m) { x, _ -> x.copy(matched = true) } }
+        } else if (n.keepsOnly) {
+            Text(BillSay.NO_ACCOUNT, style = T.body, color = C.text)
+            PrimaryButton("I paid it", Modifier.fillMaxWidth()) { desk.paid(m) }
+            if (!temporary && n.remindOn == null) OutlineButton("Remind me", Modifier.fillMaxWidth()) { remind() }
         } else if (copyOnly) {
             Text("Copy the details into your bank app, in the order it asks for them.", style = T.small, color = C.text2)
             PrimaryButton("Copy details", Modifier.fillMaxWidth()) { copyAll(); ask = BillAsk.Copy }
@@ -255,7 +259,7 @@ fun BillCardRow(m: Message, desk: BillDesk, prefs: Prefs, temporary: Boolean) {
         val more = listOfNotNull(
             MsgAction("Remind me") { remind() }.takeIf { destination != null && b.payee != null && !temporary && n.remindOn == null && !n.notYet },
             MsgAction("I paid it") { desk.paid(m) }.takeIf { destination != null && b.payee != null && !asksNow && !back },
-            MsgAction("What else does it say?") { desk.letter(m) }.takeIf { destination != null && b.payee != null && m.mediaPath != null },
+            MsgAction("What else does it say?") { desk.letter(m) }.takeIf { (destination != null || n.keepsOnly) && b.payee != null && m.mediaPath != null },
             MsgAction("Add the date to pay by") { ask = BillAsk.Type("due", "Date to pay by", "") }.takeIf { b.due == null },
             keepAction,
         )

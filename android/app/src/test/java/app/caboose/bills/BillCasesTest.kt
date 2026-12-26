@@ -62,6 +62,14 @@ class BillCasesTest {
         listOf(BillRead.cents(line) to whole, BillRead.cents(line, behind = true) to behind).filter { it.first != it.second }.map { "$line: ${it.first}, not ${it.second}" }
     }.joinToString("\n"))
 
+    /** Pounds and dollars go another way than by a code, and the card is closed all the same. */
+    @Test fun `a bill without an account is kept`() {
+        val n = BillNote(BillRead.read(listOf("Harbour Water\nTotal to pay £53.95\nPlease pay by 8 January 2027."), emptyList(), today))
+        assertFalse(n.keepsOnly)
+        val typed = n.type("payee", "Harbour Water"); assertTrue(typed.keepsOnly && !typed.ready); assertNull(PaymentPicture.code(typed.bill))
+        assertFalse("an account that was misread is typed first", typed.copy(bill = typed.bill.copy(wrong = listOf("DE00"))).keepsOnly)
+    }
+
     @Test fun `a model that takes one side of a gap is not enough`() {
         fun filled(page: String) = BillAnswer.fill(Bill(), page, mapOf("amount" to "250,00"), today)
         assertEquals("1250.00" to listOf("1250.00", "250.00"), filled("To pay 1 250,00").let { it.amount to it.sums })

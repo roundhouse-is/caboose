@@ -36,6 +36,15 @@ struct BillTests {
             #expect(BillSums.sums(line, behind: true) == behind, "\(line) behind")
         }
     }
+    /// Pounds and dollars go another way than by a code, and the card is closed all the same.
+    @Test func aBillWithoutAnAccountIsKept() throws {
+        var b = BillRead.read([["Harbour Water", "Total to pay £53.95", "Please pay by 8 January 2027."]], codes: [], today: today)
+        #expect(!b.keepsOnly && !b.whole)
+        b.payee = .init("Harbour Water", .typed)
+        #expect(b.keepsOnly && !b.ready && PaymentPicture.code(b) == nil)
+        b.wrong = ["DE00"]
+        #expect(!b.keepsOnly, "an account that was misread is typed first")
+    }
     @Test func aModelThatTakesOneSideOfAGapIsNotEnough() {
         #expect(BillRead.either(["To pay 1 250,00"], "250.00") == ["1250.00", "250.00"])
         #expect(BillRead.either(["To pay 1 250,00", "250,00"], "250.00") == nil && BillRead.either(["To pay 250,00"], "250.00") == nil)

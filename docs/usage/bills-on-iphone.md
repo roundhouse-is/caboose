@@ -32,7 +32,7 @@ It reads codes on German, Austrian, other euro, Swiss, Slovak and Indian UPI bil
 | Amber, **Compare** | Nothing proves it. The place on your bill is shown beside it. Tap **They match** when you have compared. A BPAY reference says **Compare with the bill** because it has no public check |
 | Red | Code and print say different things. Pick the one that is right, or ask the sender |
 
-When something is missing, tap **Type the details**. An account number with a mistake in it is not taken.
+When something is missing, tap **Type the details**. An account number with a mistake in it is not taken. A bill that names no account for a bank transfer needs only the payee and the amount: leave the account empty, and the card can remind you of it and note that you paid.
 
 A space in a sum can stand between thousands or part a quantity from a price. When the bill does not settle it, the card shows both sums and you pick one.
 
