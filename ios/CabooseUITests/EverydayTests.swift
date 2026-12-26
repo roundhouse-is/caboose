@@ -233,8 +233,8 @@ final class EverydayTests: ScreenTest {
     /// After a no iOS does not ask again, so the receipt has the way to the place where it can be changed.
     func testWhatIOSRefusedIsOneTapFromItsSetting() {
         app.resetAuthorizationStatus(for: .calendar)
-        server.add(.call("calendar_add", #"{"title":"Dentist","start":"2027-01-12T09:00"}"#), .words("It was not added."))
-        open(); say("Dentist on 12 January at nine")
+        server.add(.call("calendar_add", #"{"title":"Dentist","start":"\#(Self.day(17, "yyyy-MM-dd"))T09:00"}"#), .words("It was not added."))
+        open(); say("Dentist on \(Self.day(17, "d MMMM")) at nine")
         tap("Allow once")
         allow("Don\u{2019}t Allow")
         seen("It was not added.")
@@ -244,7 +244,14 @@ final class EverydayTests: ScreenTest {
     }
 
     private func shot(_ name: String) { let a = XCTAttachment(screenshot: app.screenshot()); a.name = name; a.lifetime = .keepAlways; add(a) }
-    private static let letter = #"{"events":[{"title":"Parents' evening","start":"2027-01-14T19:00","end":"2027-01-14T20:30","location":"Room 4, Elm School","weekday":"Thursday"},{"title":"Swimming trip","start":"2027-01-22","weekday":"Thursday","notes":"Bring a towel and 5 euros"}]}"#
+    /// A day so many days after the run of the test, as `format` writes it. A day that is over is not offered.
+    private static func day(_ n: Int, _ format: String) -> String {
+        let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = format
+        return f.string(from: Calendar.current.date(byAdding: .day, value: n, to: .now)!)
+    }
+    /// The date of the trip is one day after the weekday that the letter names, which is the day to pick.
+    private static let letter = #"{"events":[{"title":"Parents' evening","start":"\#(day(19, "yyyy-MM-dd"))T19:00","end":"\#(day(19, "yyyy-MM-dd"))T20:30","location":"Room 4, Elm School","weekday":"\#(day(19, "EEEE"))"},{"title":"Swimming trip","start":"\#(day(27, "yyyy-MM-dd"))","weekday":"\#(day(26, "EEEE"))","notes":"Bring a towel and 5 euros"}]}"#
+    private static let named = day(26, "EEE d")
     /// Two dates of a letter, one of which does not fit its weekday: pick the day, one OK, and Undo. iOS lets Caboose only add.
     func testSeveralEventsTakeOneOKAndComeBackOut() {
         app.resetAuthorizationStatus(for: .calendar)
@@ -253,13 +260,13 @@ final class EverydayTests: ScreenTest {
         seen("Add 2 events to your calendar?")
         XCTAssertFalse(app.buttons["Allow once"].isEnabled, "the day is asked first")
         shot("events-open")
-        tap("Thu 21")
+        tap(Self.named)
         shot("events-picked")
         tap("Allow once")
         allow("Allow")
         seen("Both are in your calendar.")
         seen("2 events added to your calendar")
-        XCTAssert(server.chats[1].body.contains("Added 2 events") && server.chats[1].body.contains("Swimming trip, Thu 21"))
+        XCTAssert(server.chats[1].body.contains("Added 2 events") && server.chats[1].body.contains("Swimming trip, \(Self.named)"))
         shot("events-added")
         tap("Undo")
         if question("Allow Full Access").waitForExistence(timeout: 5) { allow("Allow Full Access") }
@@ -273,7 +280,7 @@ final class EverydayTests: ScreenTest {
         app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
         server.add(.call("calendar_add", Self.letter), .words("Not added."))
         open(); say("Add these")
-        let pick = button("Thu 21")
+        let pick = button(Self.named)
         XCTAssert(pick.waitForExistence(timeout: patience))
         shot("events-large-end")
         app.swipeDown(); settled(pick); shot("events-large-middle")

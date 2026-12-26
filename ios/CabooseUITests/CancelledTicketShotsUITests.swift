@@ -13,6 +13,8 @@ final class CancelledTicketShotsUITests: ScreenTest {
     private func open(_ seed: String, _ look: String, large: Bool) {
         XCUIDevice.shared.appearance = .light
         app.launchEnvironment["CABOOSE_SEED_NAV"] = seed
+        // After the mail of 5 January and before the trip of 9 to 14 February 2027.
+        app.launchEnvironment["CABOOSE_SEED_TODAY"] = "2027-01-20"
         app.launchEnvironment["CABOOSE_SEED_THEME"] = look
         app.launchArguments += textSize(large ? "largest" : "normal")
         app.launch()

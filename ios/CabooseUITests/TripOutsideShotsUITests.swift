@@ -19,6 +19,8 @@ final class TripOutsideShotsUITests: ScreenTest {
         XCUIDevice.shared.appearance = .light
         app.launchEnvironment["CABOOSE_SEED_THEME"] = "light"
         app.launchEnvironment["CABOOSE_SEED_NAV"] = "tripoutside"
+        // The trip is from 9 to 11 January 2027 and is looked at before it.
+        app.launchEnvironment["CABOOSE_SEED_TODAY"] = "2026-12-28"
         app.launchArguments += textSize(size)
         app.launch()
         seen("Dresden trip")

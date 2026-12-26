@@ -25,6 +25,8 @@ final class TripPassShotsUITests: ScreenTest {
         app.launchEnvironment["CABOOSE_FRESH"] = "1"
         app.launchEnvironment["CABOOSE_SEED_THEME"] = theme
         app.launchEnvironment["CABOOSE_SEED_NAV"] = "trippass"
+        // The trip is from 21 to 27 December 2026 and is looked at before it.
+        app.launchEnvironment["CABOOSE_SEED_TODAY"] = "2026-12-19"
         app.launchArguments += ["-UIPreferredContentSizeCategoryName", large ? "UICTContentSizeCategoryAccessibilityXXXL" : "UICTContentSizeCategoryL"]
         app.launch()
         seen("Tindvik trip")

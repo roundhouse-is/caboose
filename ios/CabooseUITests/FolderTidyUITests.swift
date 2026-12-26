@@ -2,6 +2,8 @@ import XCTest
 
 /// Tidy up this folder: each row's change or Keep, reasons, Make changes with one Undo; hidden when no decision model is listed.
 final class FolderTidyUITests: ScreenTest {
+    /// The year of the made trip to Lyon: the next one in which 12 March is ahead of the day of the run.
+    private var spring: Int { let c = Calendar.current.dateComponents([.year, .month, .day], from: .now); return (c.month!, c.day!) < (3, 12) ? c.year! : c.year! + 1 }
     private var shots = false
     private let decisionModels = #"{"object":"list","data":[{"id":"auto","owned_by":"roundhouse-alias","modality":"text","context_length":131072,"supported_parameters":["max_tokens","tools"],"architecture":{"input_modalities":["text","image"]},"roundhouse":{"kind":"alias"}},{"id":"small-9b","owned_by":"roundhouse","modality":"text","context_length":32768,"supported_parameters":["tools"],"roundhouse":{"kind":"model"}},{"id":"decision-1","owned_by":"roundhouse-alias","modality":"decision","context_length":8192,"roundhouse":{"kind":"alias","caps":{"decision":true}}}]}"#
 
@@ -66,7 +68,7 @@ final class FolderTidyUITests: ScreenTest {
         tap("Tidy up this folder")
         seen("2 suggestions. Nothing changes until you say so.")
         seen("Its booking number CA-8841 is the one in Car service")
-        seen("Dated 2 November 2026; the trip is 12 to 16 March 2027")
+        seen("Dated 2 November 2026; the trip is 12 to 16 March \(spring)")
     }
 
     private func openTidy(_ tag: String) {
@@ -213,7 +215,7 @@ final class FolderTidyUITests: ScreenTest {
         seen("Move")
         seen("Take out")
         seen("Its booking number CA-8841 is the one in Car service")
-        seen("Dated 2 November 2026; the trip is 12 to 16 March 2027")
+        seen("Dated 2 November 2026; the trip is 12 to 16 March \(spring)")
     }
 
     func testTidyAllFromTheFoldersPage() {
@@ -227,7 +229,7 @@ final class FolderTidyUITests: ScreenTest {
         seen("Move")
         seen("Take out")
         seen("Its booking number CA-8841 is the one in Car service")
-        seen("Dated 2 November 2026; the trip is 12 to 16 March 2027")
+        seen("Dated 2 November 2026; the trip is 12 to 16 March \(spring)")
         tap("Not now")
         seen("2 changes to look at")
         tap("Tidy up all folders")

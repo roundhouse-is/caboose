@@ -10,6 +10,8 @@ final class TripFrameShotsUITests: ScreenTest {
     private func run(_ size: String) {
         XCUIDevice.shared.appearance = .light
         app.launchEnvironment["CABOOSE_SEED_NAV"] = "trip"
+        // The trip is from 23 to 30 December 2026 and is looked at before it.
+        app.launchEnvironment["CABOOSE_SEED_TODAY"] = "2026-12-20"
         app.launchEnvironment["CABOOSE_SEED_TRIP_SEEN"] = "new"
         app.launchEnvironment["CABOOSE_SEED_THEME"] = "light"
         app.launchArguments += textSize(size)

@@ -93,6 +93,8 @@ enum Debug {
     static var weatherSeed: Bool { env["CABOOSE_WEATHER_SEED"] == "1" }
     /// The year of 2 January in the notices of the seeded practice, so that they are never past: a notice goes with its last day.
     static var noticeYear: Int { let t = Day(.now, .current); return t.month == 1 && t.day <= 2 ? t.year : t.year + 1 }
+    /// The trip to Lyon is from 12 to 16 March in the next year in which that is ahead of the day of the run. After it, its folder is one to close.
+    static var tidySpring: Int { let today = Day(.now, .current); return today < Day("\(today.year)-03-12")! ? today.year : today.year + 1 }
     /// The day by which others have their turn in the seed `tidy` (`CABOOSE_SEED_DUE=2026-12-21`).
     static var tidyDue: String { env["CABOOSE_SEED_DUE"] ?? "2026-12-21" }
     static var tidySeed: String? { env["CABOOSE_SEED_TIDY"]?.lowercased() }
@@ -1247,6 +1249,9 @@ enum Debug {
     /// (`CABOOSE_SEED_NAV=trip`).
     @MainActor
     static func seedTrip(_ app: AppModel, router: Router) {
+        // A trip folder closes by itself 14 days after its trip. The made trips have fixed days, so they are marked as closed once, as after Open
+        // again, and stay open whatever day a test runs on.
+        defer { for f in app.store.everyFolder where f.kindName == Folder.tripKind && f.state == .kept { f.trip.closed = true } }
         // A plan of a day ends with words of the model, so its seeds have the server of the test.
         let offline = env["CABOOSE_SERVER_URL"].flatMap { DebugDay.seeds.contains(navSeed ?? "") ? $0 : nil } ?? "http://127.0.0.1:1/"
         app.settings.servers = [ModelServer(id: ModelServer.first, url: offline, name: "Roundhouse")]
@@ -4105,14 +4110,14 @@ enum Debug {
             _ = folder("Old taxi papers", state: .closed, created: now.addingTimeInterval(-20))
             let garage = mail(1, trip, "service@garage-nordlicht.example", "Garage Nordlicht", "Service due for CA-8841", "2026-12-10T09:00:00Z", "<garage@nordlicht.example>", "Your car CA-8841 is due for service at the garage in Lyon.")
             let taxi = mail(2, trip, "receipts@taxis-lyon.example", "Taxis Lyon", "Your ride receipt", "2026-11-02T09:30:00Z", "<taxi@taxis.example>", "Thank you for riding with Taxis Lyon on 2 November 2026. Total paid: 18.40 EUR.")
-            let hotel = mail(3, trip, "desk@hotel-rivage.example", "Hotel Rivage", "Booking LY-20418", "2026-12-05T08:00:00Z", "<hotel@rivage.example>", "Hotel Rivage, Lyon. Check-in 12 March 2027, check-out 16 March 2027. Total paid: 410.00 EUR.")
+            let hotel = mail(3, trip, "desk@hotel-rivage.example", "Hotel Rivage", "Booking LY-20418", "2026-12-05T08:00:00Z", "<hotel@rivage.example>", "Hotel Rivage, Lyon. Check-in 12 March \(tidySpring), check-out 16 March \(tidySpring). Total paid: 410.00 EUR.")
             let carMail = mail(4, car, "service@garage-nordlicht.example", "Garage Nordlicht", "Booking CA-8841", "2026-12-01T09:00:00Z", "<car@nordlicht.example>", "We booked your car CA-8841 for service.", "CA-8841")
-            var e1 = FolderEntry(id: trip.numbered(), kind: .plan, words: "Hotel Rivage", value: "2027-03-12T15:00", quote: "Check-in 12 March 2027, check-out 16 March 2027.", mail: hotel.id, at: date("2026-12-05T08:00:00Z"))
-            e1.plan = Leg(type: Leg.stay, name: "Hotel Rivage", from: TripSpot(name: "Lyon", code: "LYS", zone: "Europe/Paris"), end: "2027-03-16T11:00").text
-            var returnTrain = FolderEntry(id: trip.numbered(), kind: .plan, words: "Train home", value: "2027-03-16T18:00", quote: "Train home on 16 March 2027 at 18:00.", mail: 0, at: date("2026-12-10T08:00:00Z"))
-            returnTrain.plan = Leg(type: Leg.train, number: "T1", from: TripSpot(name: "Lyon", code: "LYS", zone: "Europe/Paris"), to: TripSpot(name: "Paris", code: "PAR"), end: "2027-03-16T22:00").text
+            var e1 = FolderEntry(id: trip.numbered(), kind: .plan, words: "Hotel Rivage", value: "\(tidySpring)-03-12T15:00", quote: "Check-in 12 March \(tidySpring), check-out 16 March \(tidySpring).", mail: hotel.id, at: date("2026-12-05T08:00:00Z"))
+            e1.plan = Leg(type: Leg.stay, name: "Hotel Rivage", from: TripSpot(name: "Lyon", code: "LYS", zone: "Europe/Paris"), end: "\(tidySpring)-03-16T11:00").text
+            var returnTrain = FolderEntry(id: trip.numbered(), kind: .plan, words: "Train home", value: "\(tidySpring)-03-16T18:00", quote: "Train home on 16 March \(tidySpring) at 18:00.", mail: 0, at: date("2026-12-10T08:00:00Z"))
+            returnTrain.plan = Leg(type: Leg.train, number: "T1", from: TripSpot(name: "Lyon", code: "LYS", zone: "Europe/Paris"), to: TripSpot(name: "Paris", code: "PAR"), end: "\(tidySpring)-03-16T22:00").text
             var e2 = FolderEntry(id: trip.numbered(), kind: .money, label: "paid", words: "Hotel Rivage", value: "410.00 EUR", quote: "Total paid: 410.00 EUR.", mail: hotel.id, at: date("2026-12-05T08:00:00Z"))
-            e2.plan = FolderExpenses.encodeInfo(ExpenseInfo(day: "2027-03-12", merchant: "Hotel Rivage"))
+            e2.plan = FolderExpenses.encodeInfo(ExpenseInfo(day: "\(tidySpring)-03-12", merchant: "Hotel Rivage"))
             let e3 = FolderEntry(id: trip.numbered(), kind: .number, label: "booking", words: "Booking number", value: "CA-8841", quote: "Your car CA-8841 is due for service at the garage in Lyon.", mail: garage.id, at: date("2026-12-10T09:00:00Z"))
             let e4 = FolderEntry(id: trip.numbered(), kind: .event, words: "Called the garage", quote: "I called the garage today", mail: 0, message: UUID(), at: date("2026-12-14T10:00:00Z"), fix: .mine, fixed: date("2026-12-14T10:00:00Z"))
             let c1 = FolderEntry(id: car.numbered(), kind: .number, label: "booking", words: "Booking number", value: "CA-8841", quote: "We booked your car CA-8841 for service.", mail: carMail.id, at: date("2026-12-01T09:00:00Z"))

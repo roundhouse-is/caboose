@@ -12,6 +12,8 @@ final class TripSearchShotsUITests: ScreenTest {
         XCUIDevice.shared.appearance = .light
         app.launchEnvironment["CABOOSE_SEED_THEME"] = "light"
         app.launchEnvironment["CABOOSE_SEED_NAV"] = "tripother"
+        // The trip is from 23 to 30 December 2026 and is looked at before it.
+        app.launchEnvironment["CABOOSE_SEED_TODAY"] = "2026-12-20"
         app.launchArguments += textSize(size)
         app.launch()
         // The page is long and its rows come as they are scrolled to; at the largest text the row is taller than the usual margins allow.

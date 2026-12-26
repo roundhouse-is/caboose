@@ -19,6 +19,33 @@ final class TripUITests: ScreenTest {
             entries = m["entries"] as? [[String: Any]] ?? []
         }
     }
+    /// The trip of folders.json is in March 2027. Once that is over, all its days are whole weeks later, so that the flight is ahead of the day of the run.
+    nonisolated private enum Later {
+        private static let plain: Calendar = { var c = Calendar(identifier: .gregorian); c.timeZone = .gmt; return c }()
+        private static func at(_ year: Int, _ month: Int, _ day: Int) -> Date { plain.date(from: DateComponents(year: year, month: month, day: day))! }
+        private static let by: Int = {
+            let flight = at(2027, 3, 19), ahead = Date.now.addingTimeInterval(14 * 86_400), days = Int((ahead.timeIntervalSince(flight) / 86_400).rounded(.up))
+            return max(0, (days + 6) / 7 * 7)
+        }()
+        private static func written(_ day: Date, _ format: String, _ language: String) -> String {
+            let f = DateFormatter(); f.locale = Locale(identifier: language); f.timeZone = .gmt; f.dateFormat = format; return f.string(from: day)
+        }
+        private static func moved(_ month: Int, _ day: Int) -> Date { at(2027, month, day).addingTimeInterval(Double(by) * 86_400) }
+        static func day(_ march: Int) -> String { written(moved(3, march), "d MMMM", "en_US_POSIX") }
+        static func on(_ text: String) -> String {
+            guard by > 0 else { return text }
+            return text.replacing(/2027-(\d\d)-(\d\d)/) { written(moved(Int($0.1)!, Int($0.2)!), "yyyy-MM-dd", "en_US_POSIX") }
+                .replacing(/(\d\d) March 2027/) { written(moved(3, Int($0.1)!), "d MMMM yyyy", "en_US_POSIX") }
+                .replacing(/(\d\d)\. März 2027/) { written(moved(3, Int($0.1)!), "d. MMMM yyyy", "de_DE") }
+                .replacing(/(\d\d) de março de 2027/) { written(moved(3, Int($0.1)!), "d 'de' MMMM 'de' yyyy", "pt_PT") }
+        }
+        static func on(_ part: Any) -> Any {
+            if let s = part as? String { return on(s) as String }
+            if let l = part as? [Any] { return l.map { on($0) as Any } }
+            if let o = part as? [String: Any] { return o.mapValues { on($0) as Any } }
+            return part
+        }
+    }
     nonisolated private static func reply(_ r: StandIn.Request, _ all: [Case]) -> StandIn.Reply {
         func json(_ o: Any) -> String { String(decoding: (try? JSONSerialization.data(withJSONObject: o)) ?? Data(), as: UTF8.self) }
         if r.body.contains("You read a chat between a person") { return .words(#"{"name":"Lisbon trip","search":["NordVia","Casa Azulina"]}"#) }
@@ -34,11 +61,13 @@ final class TripUITests: ScreenTest {
 
     private func start() throws {
         let at = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "folders", withExtension: "json")), doc = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: at)) as? [String: Any])
-        let mails = try XCTUnwrap((doc["trips"] as? [String: Any])?["mails"] as? [[String: Any]])
+        let mails = try XCTUnwrap(Later.on(try XCTUnwrap((doc["trips"] as? [String: Any])?["mails"])) as? [[String: Any]])
         let subjects = ["tickets": "Buchung NV8K2P", "hotel": "Reserva CA-5521", "moved": "Your flight NV 412 has changed"]
         let all = try subjects.keys.sorted().map { id in Case(try XCTUnwrap(mails.first { $0["id"] as? String == id }), subject: subjects[id]!, number: id == "hotel" ? "CA-5521" : "NV8K2P") }
         mail = try MailStandIn(password: "abcdefghijklmnop", mails: all.map(\.raw))
         app.launchEnvironment["CABOOSE_MAIL_PORTS"] = mail.ports
+        // The page is looked at two days before the flight.
+        app.launchEnvironment["CABOOSE_SEED_TODAY"] = Later.on("2027-03-17")
         server.on("/v1/chat/completions") { Self.reply($0, all) }
         open(); openSettings(); openAddMail()
         write("alex@gmail.com", into: mailAddressField); tap("Continue"); tap("I have one already")
@@ -89,8 +118,8 @@ final class TripUITests: ScreenTest {
         seen("After that: Check in at Casa Azulina from 15:00")
         shot("trip-next")
         XCTAssertFalse(app.staticTexts["Your trip to Lisbon is booked."].exists, "the trip says by itself where it stands")
-        text("Friday 19 March")
-        seen("From NordVia's mail of 16 March. Check the board.")
+        text("Friday \(Later.day(19))")
+        seen("From NordVia's mail of \(Later.day(16)). Check the board.")
         shot("trip-day")
         find("More for Flight NV 412").tap()
         tap("Add to your calendar")
@@ -105,7 +134,7 @@ final class TripUITests: ScreenTest {
         seen("Add 3 events to your calendar?")
         shot("trip-calendar-all")
         tap("Not now")
-        text("Tuesday 23 March")
+        text("Tuesday \(Later.day(23))")
         shot("trip-back")
         // A booking that changes in its last day may speak up once more.
         let more = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "one more when a booking changes on its last day")).firstMatch
@@ -119,7 +148,7 @@ final class TripUITests: ScreenTest {
         try start()
         seenNext()
         shot("trip-next-largest")
-        text("Friday 19 March")
+        text("Friday \(Later.day(19))")
         shot("trip-day-largest")
         find("More for Flight NV 412").tap()
         tap("Add to your calendar")

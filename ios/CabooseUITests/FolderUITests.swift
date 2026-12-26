@@ -5,6 +5,45 @@ final class FolderUITests: ScreenTest {
     private func shot(_ name: String) { let a = XCTAttachment(screenshot: app.screenshot()); a.name = name; a.lifetime = .keepAlways; add(a) }
     private var mail: MailStandIn!
 
+    /// The days of the claim in folders.json, moved so that the day after its last mail, 1 January 2027, is the day of the run: the claim is then as
+    /// old and its last days are as far ahead in every run.
+    nonisolated private enum Moved {
+        private static let plain = { var c = Calendar(identifier: .gregorian); c.timeZone = .gmt; return c }()
+        private static func at(_ y: Int, _ m: Int, _ d: Int) -> Date { plain.date(from: DateComponents(year: y, month: m, day: d))! }
+        private static let by = { let t = Calendar.current.dateComponents([.year, .month, .day], from: .now); return plain.dateComponents([.day], from: at(2027, 1, 1), to: at(t.year!, t.month!, t.day!)).day! }()
+        private static let months = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
+        private static let week = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+        private static func later(_ d: Date) -> DateComponents { plain.dateComponents([.year, .month, .day], from: plain.date(byAdding: .day, value: by, to: d)!) }
+
+        /// `text` with each day in it moved, in the form that it has there: 2027-01-05, Tuesday 5 January 2027, 5 January, Tue 5 Jan. A weekday that
+        /// does not fit its date does not fit after it either.
+        static func on(_ text: String) -> String {
+            text.replacing(/(202[67])-(\d\d)-(\d\d)/) { m in
+                let c = later(at(Int(m.1)!, Int(m.2)!, Int(m.3)!))
+                return String(format: "%04d-%02d-%02d", c.year!, c.month!, c.day!)
+            }.replacing(/(?:([A-Z][a-z]{2,8}) )?(\d{1,2}) (January|December|Jan|Dec)\b( 202[67])?/) { m in
+                let january = m.3.hasPrefix("Jan"), c = later(at(january ? 2027 : 2026, january ? 1 : 12, Int(m.2)!)), month = months[c.month! - 1]
+                let day = "\(c.day!) \(m.3.count == 3 ? String(month.prefix(3)) : month)\(m.4 == nil ? "" : " \(c.year!)")"
+                guard let named = m.1 else { return day }
+                guard let i = week.firstIndex(where: { $0.hasPrefix(named) }) else { return "\(named) \(day)" }
+                let name = week[((i + by) % 7 + 7) % 7]
+                return "\(named.count == 3 ? String(name.prefix(3)) : name) \(day)"
+            }
+        }
+        /// The day after `iso`, or the one before it when that is in another month, as a calendar shows one month.
+        static func beside(_ iso: String) -> (day: Int, month: String) {
+            let p = iso.split(separator: "-").map { Int($0)! }, d = later(at(p[0], p[1], p[2])), after = DateComponents(year: d.year, month: d.month, day: d.day! + 1)
+            let next = plain.dateComponents([.month, .day], from: plain.date(from: after)!)
+            return (next.month == d.month ? next.day! : d.day! - 1, months[d.month! - 1])
+        }
+        /// The same for every text in a part of folders.json.
+        static func on(_ part: Any) -> Any {
+            if let s = part as? String { return on(s) as String }
+            if let l = part as? [Any] { return l.map { on($0) as Any } }
+            if let o = part as? [String: Any] { return o.mapValues { on($0) as Any } }
+            return part
+        }
+    }
     /// One mail of the claim: as it lies in the mailbox, and what a model says about it.
     nonisolated private struct Case: @unchecked Sendable {
         let at: Date, subject: String, day: String, raw: String, sort: [String: Any], entries: [[String: Any]]
@@ -21,11 +60,11 @@ final class FolderUITests: ScreenTest {
     /// Answers each request of a folder as a model would that reads well, and the chat with the tool.
     nonisolated private static func reply(_ r: StandIn.Request, _ all: [Case]) -> StandIn.Reply {
         func json(_ o: Any) -> String { String(decoding: (try? JSONSerialization.data(withJSONObject: o)) ?? Data(), as: UTF8.self) }
-        if r.body.contains("You tell a person where") { return .words("The screen is late. Your laptop should be ready on Monday 11 January.") }
+        if r.body.contains("You tell a person where") { return .words(Moved.on("The screen is late. Your laptop should be ready on Monday 11 January.")) }
         if r.body.contains("You write a short mail") { return .words("Dear Sir or Madam,\n\nI am still waiting for my laptop, KL-4471902. Please tell me how the repair stands.\n\nKind regards") }
         if r.body.contains("You read what a person wrote in a chat") {
             if r.body.contains("at the repair shop") { return .words(json(["entries": [["mail": "1", "kind": "event", "quote": "My laptop is at the repair shop", "words": "Brought it to the shop"]]])) }
-            return .words(json(["entries": [["mail": "1", "kind": "event", "quote": "I called them", "words": "Called the workshop"], ["mail": "1", "kind": "promise", "quote": "they promised me 8 January 2027", "words": "Repair ready", "value": "2027-01-08"]]]))
+            return .words(json(["entries": [["mail": "1", "kind": "event", "quote": "I called them", "words": "Called the workshop"], ["mail": "1", "kind": "promise", "quote": Moved.on("they promised me 8 January 2027"), "words": "Repair ready", "value": Moved.on("2027-01-08")]]]))
         }
         if r.body.contains("You read a chat between a person") { return .words(#"{"name":"Laptop repair","search":["laptop","repair"]}"#) }
         if r.body.contains("You give the matter of a mail a name") { return .words(#"{"name":"Laptop repair","number":"KL-4471902"}"#) }
@@ -56,8 +95,8 @@ final class FolderUITests: ScreenTest {
     private func start(_ folder: Bool = true, _ own: [Case]? = nil, sends: Bool = false, files: [MailStandIn.File] = [], more: [Case] = [], reply: @escaping @Sendable (StandIn.Request, [Case]) -> StandIn.Reply = FolderUITests.reply) throws {
         let at = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "folders", withExtension: "json")), doc = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: at)) as? [String: Any])
         // With the mail that asks for money to another site, which comes last.
-        let all = (try XCTUnwrap(doc["mails"] as? [[String: Any]]) + (doc["later"] as? [[String: Any]] ?? []).prefix(1)).map(Case.init), held = own ?? all
-        var follow = try XCTUnwrap((doc["follow"] as? [[String: Any]])?.first { $0["id"] as? String == "moved" })
+        let all = try XCTUnwrap(Moved.on(try XCTUnwrap(doc["mails"] as? [[String: Any]]) + (doc["later"] as? [[String: Any]] ?? []).prefix(1)) as? [[String: Any]]).map(Case.init), held = own ?? all
+        var follow = try XCTUnwrap(Moved.on((doc["follow"] as? [[String: Any]])?.first { $0["id"] as? String == "moved" } as Any) as? [String: Any])
         // After the mail that the person corrects and after what they write in the test, as only a later mail asks which one holds.
         let format = ISO8601DateFormatter(), last = try XCTUnwrap(held.map(\.at).max())
         follow["date"] = format.string(from: max(last + 86_400, .now + 600))
@@ -156,19 +195,19 @@ final class FolderUITests: ScreenTest {
         shot("card")
         XCTAssertFalse(server.chats.contains { $0.body.contains("You read mails for a folder") }, "nothing is read before the yes")
         find("Keep this folder").tap()
-        seen("The screen is late. Your laptop should be ready on Monday 11 January.")
-        seen("By Tuesday 5 January")
+        seen(Moved.on("The screen is late. Your laptop should be ready on Monday 11 January."))
+        seen(Moved.on("By Tuesday 5 January"))
         shot("page")
         XCTAssertFalse(server.chats.contains { $0.body.contains(#""role":"tool""#) && $0.body.contains("Kestrel") }, "no mail text goes back into the chat")
 
         tapFirst(button("Your turn"), until: app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'From Kestrel Laptops'")).firstMatch)
-        seen("Please tell us yes or no by Tuesday 5 January 2027.")
+        seen(Moved.on("Please tell us yes or no by Tuesday 5 January 2027."))
         shot("mail")
         back()
         tapFirst(button("Case number"), until: app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Copied'")).firstMatch)
 
-        find("Mail of 31 Dec").tap()
-        seen("Pay 2.99 euros by 2 January 2027")
+        find(Moved.on("Mail of 31 Dec")).tap()
+        seen(Moved.on("Pay 2.99 euros by 2 January 2027"))
         back()
         shot("timeline")
         find("Belongs here: Your parcel").tap()
@@ -214,7 +253,8 @@ final class FolderUITests: ScreenTest {
         seen("What is right?"); seen("The mail says:")
         shot("fix")
         app.datePickers.firstMatch.buttons.firstMatch.tap()
-        app.buttons.matching(NSPredicate(format: "label MATCHES %@", ".*\\b12\\b.*")).firstMatch.tap()
+        let (day, month) = Moved.beside("2027-01-11")
+        app.buttons.matching(NSPredicate(format: "label MATCHES %@ AND label CONTAINS %@", ".*\\b\(day)\\b.*", month)).firstMatch.tap()
         shot("fix-day")
         app.buttons["PopoverDismissRegion"].firstMatch.tap()
         tap("Save")
@@ -229,7 +269,7 @@ final class FolderUITests: ScreenTest {
         XCTAssertEqual(XCTWaiter.wait(for: [read], timeout: slowPatience), .completed, "the new mail is read; the mailbox was asked \(mail.commands.dropFirst(asked).map { $0.prefix(24) })")
         // The question comes above the timeline, once the mail is read.
         XCTAssert(app.staticTexts.matching(NSPredicate(format: "label ==[c] 'You decide'")).firstMatch.waitForExistence(timeout: patience), "the page asks which one holds")
-        reach("Thu 14 Jan")
+        reach(Moved.on("Thu 14 Jan"))
         shot("decide")
         find("Take theirs").tap()
         XCTAssert(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Take theirs'")).firstMatch.waitForNonExistence(timeout: patience))
@@ -248,7 +288,7 @@ final class FolderUITests: ScreenTest {
         find("Keep this folder").tap()
         seen("The screen is late.")
         back()
-        say("I called them, they promised me 8 January 2027.")
+        say(Moved.on("I called them, they promised me 8 January 2027."))
         seen("Noted"); seen("Called the workshop")
         shot("noted")
         find("Undo, take this out of Laptop repair").tap()
@@ -289,7 +329,7 @@ final class FolderUITests: ScreenTest {
         shot("numbers-largest")
         _ = find("This is right")
         shot("doubt-largest")
-        find("Mail of 29 Dec").tap()
+        find(Moved.on("Mail of 29 Dec")).tap()
         seen("Repairing it costs")
         shot("mail-largest")
         back()
@@ -878,9 +918,9 @@ final class FolderUITests: ScreenTest {
         let messages = (try? JSONSerialization.jsonObject(with: Data(r.body.utf8)) as? [String: Any])?["messages"] as? [[String: Any]] ?? []
         let role = messages.last?["role"] as? String ?? "", text = messages.last?["content"] as? String ?? ""
         if role == "user", text.hasPrefix("What does the first mail say?") { return .call("email_read", #"{"id":"1-i1"}"#) }
-        if role == "user", text.hasPrefix("And the one from 21 December?") { return .call("email_read", #"{"id":"1-i4"}"#) }
+        if role == "user", text.hasPrefix(Moved.on("And the one from 21 December?")) { return .call("email_read", #"{"id":"1-i4"}"#) }
         if role == "tool" { return .words("It says the repair goes on.") }
-        if role == "user", text.hasPrefix("When is it ready?") { return .words("By Tuesday 5 January 2027, says the folder.") }
+        if role == "user", text.hasPrefix("When is it ready?") { return .words(Moved.on("By Tuesday 5 January 2027, says the folder.")) }
         return reply(r, all)
     }
 
@@ -895,7 +935,7 @@ final class FolderUITests: ScreenTest {
         say("What does the first mail say?")
         seen("It says the repair goes on.")
         XCTAssertFalse(button("Make a folder").exists, "one mail is no matter")
-        say("And the one from 21 December?")
+        say(Moved.on("And the one from 21 December?"))
         seen("Keep track of this?")
         shot("offer")
         find("Make a folder").tap()
@@ -906,7 +946,7 @@ final class FolderUITests: ScreenTest {
         shot("page")
         ask(); shot("ask")
         say("When is it ready?")
-        seen("By Tuesday 5 January"); seen("says the folder")
+        seen(Moved.on("By Tuesday 5 January")); seen("says the folder")
         XCTAssert(server.chats.contains { $0.body.contains("When is it ready?") && $0.body.contains("The user is asking about this folder of theirs.") }, "the card goes with the question")
         shot("asked")
         tap("Close")
@@ -928,7 +968,7 @@ final class FolderUITests: ScreenTest {
         XCTAssert(box.isHittable, "the text box is on the screen")
         shot("ask-largest")
         say("When is it ready?")
-        reach("By Tuesday 5 January"); shot("asked-largest")
+        reach(Moved.on("By Tuesday 5 January")); shot("asked-largest")
         tap("Close")
         toChats(); find("What does the first mail say?").tap()
         // The chat opens at its end, which is the card of the folder.

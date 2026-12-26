@@ -22,6 +22,8 @@ final class TripKindUITests: ScreenTest {
 
     private func openTheFrameSheet() {
         app.launchEnvironment["CABOOSE_SEED_NAV"] = "trip"
+        // The trip is from 23 to 30 December 2026 and is looked at before it.
+        app.launchEnvironment["CABOOSE_SEED_TODAY"] = "2026-12-20"
         app.launch()
         let change = app.buttons["Change the trip"].firstMatch
         for _ in 0..<10 where !(change.exists && change.isHittable) { app.swipeUp() }

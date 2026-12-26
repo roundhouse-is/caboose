@@ -24,6 +24,8 @@ final class TripKindShotsUITests: ScreenTest {
         app.terminate()
 
         app.launchEnvironment["CABOOSE_SEED_NAV"] = "trip"
+        // The trip is from 23 to 30 December 2026 and is looked at before it.
+        app.launchEnvironment["CABOOSE_SEED_TODAY"] = "2026-12-20"
         app.launch()
         XCTAssert(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Trip to Selvhaven")).firstMatch.waitForExistence(timeout: patience))
         let notices = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Allow notices")).firstMatch
