@@ -268,7 +268,9 @@ class FolderManyUiTest {
     @Test fun thirtyFoldersLeaveTheChatsOnTheFirstScreen() = runBlocking {
         dao.clear()
         val db = AppDb.get(ctx)
-        db.dao().let { d -> d.clearMessages(); d.clearConversations() }
+        db.dao().let { d -> d.clearMessages(); d.clearConversations(); d.clearAutomations() }
+        // What another test left under Today would stand above the folders.
+        db.queue().allOnce().forEach { db.queue().delete(it.id) }; db.reminders().clear()
         // The line about an update stands above the chats until it is closed.
         Prefs.get(ctx).update { it.copy(newsSeen = BuildConfig.VERSION_NAME) }
         val now = System.currentTimeMillis(); val today = LocalDate.now()
