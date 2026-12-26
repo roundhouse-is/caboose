@@ -35,6 +35,7 @@ class TownNowTest {
     private val app: Application = ApplicationProvider.getApplicationContext()
     private val prefs get() = Prefs.get(app)
     private val was = TownNow.look to TownNow.fix
+    private val saved = prefs.value
     private val home = Spot(62.47, 6.15)
     private var at: Fix? = Fix(home, 40f, 12 * 60_000L)
     private var looked = 0
@@ -46,7 +47,11 @@ class TownNowTest {
         TownNow.forget(); TownNow.fix = { at }
         TownNow.look = { _, s -> looked++; TownNow.Town(if (s.lat < 63) "Selvhaven" else "Kornmark", "Norway") }
     }
-    @After fun back() { TownNow.look = was.first; TownNow.fix = was.second; TownNow.forget() }
+    @After fun back() = runBlocking {
+        TownNow.look = was.first; TownNow.fix = was.second; TownNow.forget(); prefs.update { saved }
+        // A folder that stays brings its tool into the chats of the next class.
+        FolderDesk.dao(app).clear()
+    }
     private fun line(chat: String? = "c") = runBlocking { TownNow.line(app, chat) }
 
     @Test fun theTownAndTheCountryAndNothingFiner() {
