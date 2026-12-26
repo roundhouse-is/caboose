@@ -26,12 +26,21 @@ enum JobNotes {
         func change(_ f: (inout JobNote) -> Void) { Self.change(context, note.work, f) }
         func bad(_ h: ComputerDesk.Heard) -> ComputerDesk.Said? { switch h.result { case nil, .fault?: h.said; default: nil } }
         func anew(_ what: ComputerWhat) async -> ComputerDesk.Said? {
-            var next = JobNote(computer: note.computer, name: desk.name, work: RequestId.new(), what: what, folder: note.folder)
-            let heard = await desk.hear(.start(.init(work: next.work, what: what)))
-            guard case .work(let began)? = heard.result else { return heard.said }
+            let next = JobNote(computer: note.computer, name: desk.name, work: RequestId.new(), what: what, folder: note.folder)
+            // Its card is there before the computer hears of it. When the app ends in between, the same job is asked for again and not another one.
+            JobRun.starts.insert(next.work); defer { JobRun.starts.remove(next.work) }
+            guard let row = add(next, beside: entry, context) else { return .failed }
             change { $0.wentOn = true }
-            next.last = began
-            add(next, beside: entry, context)
+            let heard = await desk.hear(.start(.init(work: next.work, what: what)))
+            switch heard.result {
+            case nil: Self.change(context, next.work) { $0.refused = .unreachable }
+            case .work(let began)?: Self.change(context, next.work) { $0.last = began }
+            default:
+                // The computer said no, so there is no other job, and the card of before offers it again.
+                if let open = Router.models.first(where: { m in m.entries.contains { $0 === row } }) { open.remove(row) } else { context.delete(row); try? context.save() }
+                change { $0.wentOn = nil }
+                return heard.said
+            }
             return nil
         }
         let job: ComputerWhatJobInner? = if case .job(let j)? = note.what { j } else { nil }
@@ -54,10 +63,10 @@ enum JobNotes {
             return bad(heard)
         case .undo:
             guard let did = work.flatMap(WorkRules.undo) else { return nil }
-            let heard = await desk.hear(.undo(.init(did: did)))
+            let heard = await desk.hear(.undo(.init(did: did)), within: ComputerBound.of(.undo(.init(did: did))))
             switch heard.result {
-            case .done?: change { $0.undone = 0 }
-            case .moves(let m)?: change { $0.undone = m.count }
+            case .done?: change { $0.undone = 0; $0.undoneAt = Date.now.ms }
+            case .moves(let m)?: change { $0.undone = m.count; $0.undoneAt = Date.now.ms }
             default: return heard.said
             }
             return nil
@@ -84,12 +93,13 @@ enum JobNotes {
     }
 
     /// The card of another job under this one, also in a chat that is not open.
-    private static func add(_ note: JobNote, beside entry: Entry, _ context: ModelContext) {
-        guard let chat = entry.chat else { return }
+    private static func add(_ note: JobNote, beside entry: Entry, _ context: ModelContext) -> Entry? {
+        guard let chat = entry.chat else { return nil }
         let e = Entry(order: 0, role: .system, kind: .computerJob, text: note.encode())
-        if let open = Router.models.first(where: { $0.chat?.id == chat.id }) { return open.add(e) }
+        if let open = Router.models.first(where: { $0.chat?.id == chat.id }) { open.add(e); return e }
         e.order = (chat.entries.map(\.order).max() ?? -1) + 1
         context.insert(e); e.chat = chat
         try? context.save()
+        return e
     }
 }

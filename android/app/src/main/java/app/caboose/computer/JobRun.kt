@@ -35,12 +35,17 @@ class JobRun(
         /** It is not over, and nobody here waits for it any more. */
         data class GoesOn(override val note: JobNote, val here: Boolean) : End
         /** The computer waits for the yes of a person, on the card. */
-        data class Waits(override val note: JobNote, val card: ComputerOkCard) : End
+        data class Waits(override val note: JobNote, val card: ComputerOkCard, /** Somebody said yes, and no answer came to it: it may be done. */ val lost: Boolean = false) : End
     }
 
-    suspend fun start(what: ComputerWhat, folder: String): End = coroutineScope {
-        val note = JobNote(desk.id, desk.name, RequestId.new(), what, folder = folder)
-        post(note)
+    /** [again] is one that got no answer to its start. The same id never begins twice at the computer. */
+    suspend fun start(what: ComputerWhat, folder: String, again: JobNote? = null): End {
+        val note = again?.copy(refused = null) ?: JobNote(desk.id, desk.name, RequestId.new(), what, folder = folder)
+        starts += note.work
+        return try { if (again == null) post(note) else change(note.work) { it.copy(refused = null) }; begin(note, what) } finally { starts -= note.work }
+    }
+
+    private suspend fun begin(note: JobNote, what: ComputerWhat): End = coroutineScope {
         // It tells what will be lost while the job begins, and the job does not wait for that.
         val look = (what as? ComputerWhat.Job)?.let { launch {
             val files = LookAhead { desk.hear(it).result }.into(it.content, desk.view.value.computer?.state?.can.orEmpty()) ?: return@launch
@@ -77,7 +82,7 @@ class JobRun(
         try {
             val answers = desk.answers() ?: return@coroutineScope End.GoesOn(note, here = false)
             val rule = JobYes(auto, answers)
-            val answered = mutableSetOf<ComputerId>()
+            val answered = mutableSetOf<ComputerId>(); var lost = false
             fun card(w: ComputerWork?) = (w?.state as? ComputerWorkState.NeedsOk)?.content
             fun next(w: ComputerWork?) = w != null && (WorkRules.isOver(w) || card(w)?.let { it.ok !in answered } == true)
             while (true) {
@@ -89,10 +94,11 @@ class JobRun(
                 answered += card.ok
                 val said = rule.to(note.work, card)
                 if (said != null) { write { it.copy(yes = true, byRule = true, answered = card.ok) }; continue }
-                val yes = person(note, card, ::card) ?: return@coroutineScope if (desk.work(note.work).let { it == null || card(it)?.ok == card.ok }) End.Waits(note, card) else continue
+                lost = rule.lost
+                val yes = person(note, card, ::card) ?: return@coroutineScope if (desk.work(note.work).let { it == null || card(it)?.ok == card.ok }) End.Waits(note, card, lost) else continue
                 write { it.copy(yes = yes, byRule = false, answered = card.ok) }
                 // One that did not reach the computer is asked again by the card, which stays open there.
-                if (answers.answer(note.work, card, null, yes, byItself = false) == null) return@coroutineScope End.Waits(note, card)
+                if (answers.answer(note.work, card, null, yes, byItself = false) == null) return@coroutineScope End.Waits(note, card, lost = yes || lost)
             }
             @Suppress("UNREACHABLE_CODE") End.GoesOn(note, true)
         } finally { watch.cancel() }
@@ -110,9 +116,41 @@ class JobRun(
         /** Nobody waits in front of a run of the timetable, and Android ends it after ten minutes. */
         val ALONE = 5.minutes
 
-        /** One of [notes] that is the same and not over, so that nothing begins twice. */
-        fun open(notes: List<JobNote>, what: ComputerWhat, desk: ComputerDesk): JobNote? =
-            notes.lastOrNull { n -> n.computer == desk.id && n.what == what && n.refused == null && (desk.work(n.work) ?: n.last)?.let { !WorkRules.isOver(it) } == true }
+        /** The starts that wait for their answer in this process. A card of any other that knows nothing yet was left behind by one that ended. */
+        val starts: MutableSet<ComputerId> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+
+        /** The works whose end was told to a call that came later. Made anew, an answer has not heard it, see [app.caboose.ui.ChatVm.regenerateFrom]. */
+        val handed: MutableSet<ComputerId> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+
+        /** What the same call does with a job that is there: ask for it again with its id, wait for it, or say how it ended. */
+        enum class Then { Same, Follow, Over }
+        data class Before(val note: JobNote, val then: Then, val work: ComputerWork?)
+
+        /**
+         * The one of [notes] that [what] already asked for, so that nothing is done twice. [work] is what the computer says of one, and [got]
+         * whether the chat still has the call that told the model its end. One that came to nothing is not in the way of another try.
+         */
+        fun before(notes: List<JobNote>, what: ComputerWhat?, computer: ComputerId, now: Long, work: (ComputerId) -> ComputerWork?, got: (JobNote) -> Boolean): Before? {
+            val all = notes.filter { it.computer == computer && it.what == what }.mapNotNull { n ->
+                val w = work(n.work) ?: n.last
+                when {
+                    n.undone != null -> null
+                    w == null -> if (n.refused == null || n.refused == ComputerWhy.Unreachable) Before(n, Then.Same, null) else null
+                    WorkRules.isOver(w) -> if (n.yes == false || !did(w)) null else Before(n, Then.Over, w)
+                    w.started + JobFace.KEPT < now -> null
+                    // An answer that got lost may have counted, so that one is asked about.
+                    (w.state as? ComputerWorkState.NeedsOk)?.content?.let { it.until <= now && n.yes != true } == true -> null
+                    else -> Before(n, Then.Follow, w)
+                }
+            }
+            return all.lastOrNull { it.then != Then.Over } ?: all.lastOrNull()?.takeUnless { got(it.note) }
+        }
+        /** The first of [notes] that is this press, so that a run that starts anew takes each of them once. */
+        fun pressed(notes: List<JobNote>, press: PressNote, computer: ComputerId, now: Long, work: (ComputerId) -> ComputerWork?): Before? =
+            notes.filter { it.press?.label == press.label && it.press.website == press.website }.firstNotNullOfOrNull { n -> before(listOf(n), null, computer, now, work) { false } }
+
+        /** Something came of it, or nobody knows that nothing did. */
+        fun did(work: ComputerWork): Boolean = when (val s = work.state) { is ComputerWorkState.Ended -> true; is ComputerWorkState.Stopped -> s.content.count > 0; is ComputerWorkState.Failed -> s.content.why == ComputerWhy.Unclear; else -> false }
 
         /** Null when it is not known for each file. */
         fun loses(files: List<BeforeStart>): List<String>? =

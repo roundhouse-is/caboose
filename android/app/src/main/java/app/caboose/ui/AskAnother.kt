@@ -146,6 +146,6 @@ object AskAnother {
         // Words of one model do not go because another is asked.
         if (at < 0 || was == null || (Fault.isPartial(card) && was != tag)) return emptyList()
         val part = if (Fault.isPartial(card)) all.subList(0, at).indexOfLast { it.role == "user" || it.mediaPath == tag } else -1
-        return if (part >= 0 && all[part].mediaPath == tag) all.subList(part, at + 1) else listOf(all[at])
+        return if (part >= 0 && all[part].mediaPath == tag) all.subList(part, at + 1).filter { it.kind != app.caboose.computer.JobNote.KIND } else listOf(all[at])
     }
 }

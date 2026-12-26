@@ -17,8 +17,8 @@ object StepText {
     /** The tools whose fences hold messages. In the others, such as a folder, a fence holds what the app made from mail. */
     private val messages = setOf("email_search", "email_read", "email_watch")
 
-    /** [result] of the step [label], as the screen shows it. Doing it twice gives the same. */
-    fun shown(label: String, result: String): String = app.caboose.contacts.ContactsText.shown(CalendarText.shown(DocMessage.unfenced(PastChats.unfenced(PageText.unfenced(WebText.unfenced(mail(label, result)))))))
+    /** [result] of the step [label], as the screen shows it. Doing it twice gives the same. A step at a computer says by its lamp that it failed, as on the iPhone. */
+    fun shown(label: String, result: String): String = app.caboose.contacts.ContactsText.shown(CalendarText.shown(DocMessage.unfenced(PastChats.unfenced(PageText.unfenced(WebText.unfenced(mail(label, if (label.startsWith("computer.")) result.removePrefix("Error: ") else result)))))))
 
     /** Only the mail. It is done when the step is made, because a step keeps only the start of a result and the senders come later. */
     fun mail(label: String, result: String): String {

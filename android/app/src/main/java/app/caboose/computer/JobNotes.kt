@@ -5,6 +5,7 @@ import app.caboose.agent.AgentEvent
 import app.caboose.agent.Gates
 import app.caboose.agent.MadeRows
 import app.caboose.data.AppDb
+import app.caboose.data.ChatDao
 import app.caboose.data.Message
 import app.caboose.data.Prefs
 import kotlinx.coroutines.sync.Mutex
@@ -32,11 +33,20 @@ object JobNotes {
         fun bad(h: ComputerDesk.Heard) = h.said.takeIf { h.result == null || h.result is ComputerCallResult.Fault }
         suspend fun anew(what: ComputerWhat): ComputerDesk.Said? {
             val next = JobNote(note.computer, desk.name, RequestId.new(), what, folder = note.folder)
-            val heard = hear(ComputerCall.Start(ComputerStart(next.work, what)))
-            val began = (heard.result as? ComputerCallResult.Work)?.content ?: return heard.said
-            change(ctx, note.work) { it.copy(wentOn = true) }
-            MadeRows.row(AgentEvent.AtComputer(next.copy(last = began)), m.conversationId, System.currentTimeMillis())?.let { AppDb.get(ctx).dao().insert(it) }
-            return null
+            val dao = AppDb.get(ctx).dao()
+            // Its card is there before the computer hears of it. When the app ends in between, the same job is asked for again and not another one.
+            JobRun.starts += next.work
+            try {
+                val row = MadeRows.row(AgentEvent.AtComputer(next), m.conversationId, System.currentTimeMillis())?.let { dao.insert(it) } ?: return ComputerDesk.Said.Failed
+                change(ctx, note.work) { it.copy(wentOn = true) }
+                val heard = hear(ComputerCall.Start(ComputerStart(next.work, what)))
+                val began = (heard.result as? ComputerCallResult.Work)?.content
+                if (heard.result == null) { change(ctx, next.work) { it.copy(refused = ComputerWhy.Unreachable) }; return null }
+                // The computer said no, so there is no other job, and the card of before offers it again.
+                if (began == null) { dao.deleteMessage(row); change(ctx, note.work) { it.copy(wentOn = false) }; return heard.said }
+                change(ctx, next.work) { it.copy(last = began) }
+                return null
+            } finally { JobRun.starts -= next.work }
         }
         val job = (note.what as? ComputerWhat.Job)?.content
         return when (tap) {
@@ -55,9 +65,9 @@ object JobNotes {
             JobTap.ShowList -> null
             JobTap.Stop -> bad(hear(ComputerCall.Stop(ComputerCallStopInner(note.work)))).also { desk.refresh() }
             JobTap.Undo -> {
-                val heard = hear(ComputerCall.Undo(ComputerCallUndoInner(work?.let(WorkRules::undo) ?: return null)))
+                val heard = ComputerCall.Undo(ComputerCallUndoInner(work?.let(WorkRules::undo) ?: return null)).let { desk.hear(it, ComputerBound.of(it)) }
                 val left = when (val r = heard.result) { ComputerCallResult.Done -> 0; is ComputerCallResult.Moves -> r.content.count; else -> return heard.said }
-                change(ctx, note.work) { it.copy(undone = left) }
+                change(ctx, note.work) { it.copy(undone = left, undoneAt = System.currentTimeMillis()) }
                 null
             }
             JobTap.GoOn -> anew(work?.let { w -> note.what?.let { WorkRules.next(w, it) } } ?: return null)
@@ -71,6 +81,23 @@ object JobNotes {
             JobTap.Without -> anew(ComputerWhat.Job(job!!.copy(from = WorkRules.withoutThoseInTheWay(work ?: return null, job))))
         }
     }
+
+    /** For the end of the newest message of [chat], see [JobTold.tail]. */
+    suspend fun tail(dao: ChatDao, id: String, chat: List<Message>): String {
+        val asked = chat.filter { it.role == "user" }
+        return JobTold.tail(dao.messagesOnce(id).filter { it.kind == JobNote.KIND }.mapNotNull { JobNote.of(it.content) }, asked.getOrNull(asked.size - 2)?.createdAt ?: 0)
+    }
+
+    /** Puts the [cards] of a chat under its newest message, whose answer is made anew. */
+    suspend fun below(dao: ChatDao, chat: String, cards: List<Long>) { one.withLock {
+        dao.messagesOnce(chat).filter { it.id in cards }.forEach { dao.deleteMessage(it.id); dao.insert(it.copy(id = 0)) }
+    } }
+
+    /** Puts the card of [work] into [chat], where its run goes on. So one job keeps one card. */
+    suspend fun move(ctx: Context, work: ComputerId, chat: String) { one.withLock {
+        val dao = AppDb.get(ctx).dao()
+        dao.ofKind(JobNote.KIND).lastOrNull { JobNote.of(it.content)?.work == work }?.let { dao.update(it.copy(conversationId = chat)) }
+    } }
 
     /** "Always" of a card that a chat waits for: the tool is not asked about any more. */
     fun always(ctx: Context, work: ComputerId): Boolean = Gates.openFlow.value.firstOrNull { it.gate.work == work }?.let { Gates.resolve(it.id, allow = true, always = true, prefs = Prefs.get(ctx)) } == true

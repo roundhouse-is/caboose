@@ -321,8 +321,11 @@ import SwiftData
         // One that was added is asked for again in its place. The answer above it stays.
         if let e = entries.last, let another = e.another { return ask(another: another, on: e.place) }
         guard !busy, let at = entries.lastIndex(where: { $0.role == .user }) else { return }
+        // A job at a computer goes on whatever the answer says, and its card is the only place for its Undo.
+        let jobs = entries[(at + 1)...].filter { $0.kind == .computerJob }
+        forget(jobs)
         // A card that a person scanned after the answer is no part of it.
-        let after = entries[(at + 1)...], tools = Set(after.flatMap(\.steps).map(\.tool))
+        let after = entries[(at + 1)...].filter { !jobs.contains($0) }, tools = Set(after.flatMap(\.steps).map(\.tool))
         let old = after.filter { !($0.kind == .letter && !tools.contains(LetterTool.name) || $0.kind == .bill && !tools.contains("bill_read")) }
         let written = old.compactMap { DocCard.of($0)?.doc }
         // Research that was started behind the plus has no answer in front of it.
@@ -343,6 +346,9 @@ import SwiftData
         start(drew ? .image : entries[at].search ? .search : .text, again: written)
     }
 
+    /// An answer that is made anew has not heard how these ended.
+    private func forget(_ jobs: [Entry]) { jobs.forEach { e in JobNote.of(e.text).map { _ = JobRun.handed.remove($0.work) } } }
+
     /// Puts the newest question to `model` too, once. Its answer goes to the end, and the chat stays with its own model.
     /// `place` is the id of its server, nil for the one of the chats.
     func ask(another model: String, on place: String? = nil) {
@@ -350,8 +356,9 @@ import SwiftData
         let place = place == app.settings.of(.chat).id ? nil : place, at = place.flatMap(app.settings.server(_:))
         // Nobody else gets the words of a chat in its place.
         if place != nil, at == nil { hint = "The server that has \(model) was removed."; return }
-        let old = Array(entries.reversed().prefix { $0.another == model && $0.place == place }), written = old.compactMap { DocCard.of($0)?.doc }
-        entries.removeLast(old.count)
+        let last = entries.reversed().prefix { $0.another == model && $0.place == place }, old = last.filter { $0.kind != .computerJob }, written = old.compactMap { DocCard.of($0)?.doc }
+        forget(last.filter { $0.kind == .computerJob })
+        entries.removeAll(where: old.contains)
         app.audio.drop(old); store.delete(old)
         try? store.context.save()
         start(question.search ? .search : .text, another: model, at: at, wishes: false, again: written)
@@ -729,7 +736,8 @@ import SwiftData
                 // What the person changed on a card since the message before. What the model read then stays as it was.
                 let answers = entries.prefix { $0 != asked }.filter { $0.role == .assistant && $0.kind == .text }.map(\.steps)
                 let taps = FactCards.tail(ReminderChange.made(answers), since: before.ms, zone: .current)
-                asked?.tail = places + tail + taps + (skill?.hint(question) ?? "") + written + cards + (searches ? Prompt.searchHint : "") + more + shut + changed + explainTail + (notForMe.isEmpty ? "" : "\n\n" + notForMe) + (card.isEmpty ? "" : "\n\n" + card)
+                let undone = JobTold.tail(entries.compactMap { $0.kind == .computerJob ? JobNote.of($0.text) : nil }, since: before.ms)
+                asked?.tail = places + tail + taps + undone + (skill?.hint(question) ?? "") + written + cards + (searches ? Prompt.searchHint : "") + more + shut + changed + explainTail + (notForMe.isEmpty ? "" : "\n\n" + notForMe) + (card.isEmpty ? "" : "\n\n" + card)
             }
             // Of one moment, because a summary can be written while the answer comes.
             var turns = another == nil ? live.compactMap(\.turn) : self.turns(to: at, budget), system = sent
@@ -815,7 +823,12 @@ import SwiftData
                         post: { [weak self] in self?.add(Entry(order: 0, role: .system, kind: .computerJob, text: $0.encode())) },
                         change: { [store] in JobNotes.change(store.context, $0, $1) },
                         ask: { [weak self] a in switch await self?.ask(a) { case .once?, .always?: true; case .no?: false; case .stopped?, nil: nil } },
-                        notes: { [weak self] in self?.entries.compactMap { $0.kind == .computerJob ? JobNote.of($0.text) : nil } ?? [] })
+                        notes: { [weak self] in self?.entries.compactMap { $0.kind == .computerJob ? JobNote.of($0.text) : nil } ?? [] },
+                        heard: { [weak self] n in
+                            guard let self, let call = n.told, !call.isEmpty else { return false }
+                            // The answer stands after the card, and some models count their calls anew in each.
+                            return (self.steps + entries.drop { JobNote.of($0.text)?.work != n.work }.flatMap(\.steps)).contains { $0.id == call && ComputerTools.names.contains($0.tool) && ![.running, .waiting].contains($0.state) }
+                        })
                     c.weatherBase = app.settings.weatherAddress
                     c.webSearch = tools.contains { $0.name == "web_search" }
                     c.notForMe = { [app] in NotSuggestedStore(context: app.store.context).all }
@@ -1654,11 +1667,14 @@ import SwiftData
         }
         AccessibilityNotification.Announcement(said).post()
     }
-    func undoMemory(_ e: Entry) {
-        app.about.undo(e.text, chat: chat?.id)
+    func remove(_ e: Entry) {
         entries.removeAll { $0.id == e.id }
         store.delete([e])
         try? store.context.save()
+    }
+    func undoMemory(_ e: Entry) {
+        app.about.undo(e.text, chat: chat?.id)
+        remove(e)
     }
 
     /// A temporary chat is gone with this.

@@ -49,6 +49,14 @@ nonisolated enum ComputerBound {
     /// So many times as long for a file. The computer reads all of it before it answers, and nobody knows how fast its disk is. A line that is
     /// lost ends by its own signs of life long before that, so this is only for a computer that never answers.
     static let reads = 60
+    /// The answer to `call` may take so long. Undo moves each file back before it answers, and a browser may need a while for a page.
+    static func of(_ call: ComputerCall) -> Duration {
+        switch call {
+        case .open, .take, .undo: answer * reads
+        case .openWebsite, .followLink, .actOnPage, .lookAtPage, .goBack: answer * 4
+        default: answer
+        }
+    }
     /// What the contract says of an answer that nobody has taken up.
     static let kept = Duration.seconds(30 * 60)
     /// What this phone says when it goes. The computer can do without it.

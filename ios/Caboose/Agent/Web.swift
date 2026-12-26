@@ -30,8 +30,9 @@ nonisolated enum WebText {
     static let webTag = "web_text", serviceTag = "service_text"
     private static let safeMark = Finder(#"(?i)<(/?)\s*(web_text|service_text)"#)
     private static let open = Finder(#"^<(?:web_text|service_text) trust="untrusted">\n"#)
-    private static let anyOpen = Finder(#"<(?:web_text|service_text) trust="untrusted">\n?"#)
-    private static let close = Finder(#"\n</(?:web_text|service_text)>"#)
+    /// With what a computer says, see `ComputerTools`.
+    private static let anyOpen = Finder(#"<(?:web_text|service_text|computer_text) trust="untrusted">\n?"#)
+    private static let close = Finder(#"\n</(?:web_text|service_text|computer_text)>"#)
 
     static func safe(_ s: String) -> String { safeMark.replacing(s) { "&lt;\($0[1])\($0[2])" } }
     static func web(_ shown: String) -> String { "<\(webTag) trust=\"untrusted\">\n\(safe(shown))\n</\(webTag)>" }

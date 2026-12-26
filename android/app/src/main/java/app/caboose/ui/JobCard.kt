@@ -36,11 +36,13 @@ import app.caboose.computer.ComputerDesk
 import app.caboose.computer.ComputerPageWords
 import app.caboose.computer.ComputerStanding
 import app.caboose.computer.ComputerTools
+import app.caboose.computer.ComputerWhy
 import app.caboose.computer.ComputerWords
 import app.caboose.computer.ComputerWorkState
 import app.caboose.computer.JobFace
 import app.caboose.computer.JobNote
 import app.caboose.computer.JobNotes
+import app.caboose.computer.JobRun
 import app.caboose.computer.JobTap
 import app.caboose.data.Message
 import kotlinx.coroutines.delay
@@ -49,11 +51,13 @@ import kotlinx.coroutines.launch
 /** What goes on at a computer, or went on there. It follows the computer as long as it is on the screen, and says at once what is known. */
 @Composable
 fun JobCardRow(m: Message) {
-    val note = remember(m.content) { JobNote.of(m.content) } ?: return
+    val kept = remember(m.content) { JobNote.of(m.content) } ?: return
     val ctx = LocalContext.current
-    val desk = remember(note.computer) { ComputerDesk.of(ctx, note.computer) }
+    val desk = remember(kept.computer) { ComputerDesk.of(ctx, kept.computer) }
     val view by desk.view.collectAsState()
-    val work = remember(view, note) { desk.work(note.work) }
+    val work = remember(view, kept) { desk.work(kept.work) }
+    // The app was closed while it began, and the computer knows nothing of it: the same one can be asked for again.
+    val note = if (work == null && kept.last == null && kept.refused == null && view.reach == ComputerDesk.Reach.Here && kept.work !in JobRun.starts) kept.copy(refused = ComputerWhy.Unreachable) else kept
     val until = ((work ?: note.last)?.state as? ComputerWorkState.NeedsOk)?.content?.until
     var now by remember { mutableLongStateOf(System.currentTimeMillis() / 1000) }
     LaunchedEffect(until) { now = System.currentTimeMillis() / 1000; until?.let { delay(maxOf(0, it - now) * 1000 + 1000); now = System.currentTimeMillis() / 1000 } }

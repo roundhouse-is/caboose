@@ -28,6 +28,8 @@ nonisolated enum ContractReading {
                 if looked, f.key == "content", case .object(let content) = f.value { return .init(f.key, Self.looked(content)) }
                 if f.key == "why", !service, j["at"] == nil, let why = f.value.text, ComputerWhy(rawValue: why) == nil { return .init(f.key, .string(ComputerWhy.failed.rawValue)) }
                 if f.key == "works", let works = f.value.items { return .init(f.key, .array(works.map(known).filter { reads(ComputerWork.self, $0) })) }
+                // A number that is left out here is one that nobody can press.
+                if f.key == "things", let things = f.value.items { return .init(f.key, .array(things.map(known).filter { reads(ComputerWebThing.self, $0) })) }
                 if let least = least(f.key, j) { let value = known(f.value); return .init(f.key, value == .null || least.fits(value) ? value : least.instead) }
                 return .init(f.key, known(f.value))
             })

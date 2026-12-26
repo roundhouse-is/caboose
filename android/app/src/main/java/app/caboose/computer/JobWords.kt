@@ -106,6 +106,9 @@ object JobWords {
         return "Not in the new files: $list. The old files still have it."
     }
 
+    /** Empty when it was not taken back. */
+    fun undone(note: JobNote) = when (val n = note.undone) { null -> ""; 0 -> "Everything is back."; 1 -> "It was taken back, but 1 file could not go back."; else -> "It was taken back, but $n files could not go back." }
+
     fun going(at: String) = "$at works on it."
 
     fun ended(work: ComputerWork, note: JobNote, end: ComputerOutcome, at: String): String = when {

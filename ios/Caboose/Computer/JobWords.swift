@@ -122,6 +122,9 @@ nonisolated enum JobWords {
         return "Not in the new files: \(names.count == 1 ? last : names.dropLast().joined(separator: ", ") + " and " + last). The old files still have it."
     }
 
+    /// Empty when it was not taken back.
+    static func undone(_ note: JobNote) -> String { switch note.undone { case nil: ""; case 0?: "Everything is back."; case 1?: "It was taken back, but 1 file could not go back."; case let n?: "It was taken back, but \(n) files could not go back." } }
+
     static func going(_ at: String) -> String { "\(at) works on it." }
 
     static func ended(_ work: ComputerWork, _ note: JobNote, _ end: ComputerOutcome, _ at: String) -> String {

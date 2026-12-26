@@ -81,15 +81,20 @@ private final class Here {}
         private let its: ComputerHello, base: ComputerState, ruleIsEnough: Bool, asksAgain: Int, card: (String) -> ComputerOkCard
         private(set) var asked: [ComputerCall] = []
         var works: [ComputerWork] = [], news = 0, away = false
+        /// It does these, and the line breaks before its answer. `quiet`: nor does it tell of the end.
+        var deaf: (ComputerCall) -> Bool = { _ in false }, quiet = false
+        private var shown: [ComputerWork] = []
         private var cards = 0, live: AsyncStream<ComputerLive>.Continuation?
         init(_ hello: ComputerHello, _ state: ComputerState, ruleIsEnough: Bool = true, asksAgain: Int = 0, card: @escaping (String) -> ComputerOkCard) { its = hello; base = state; self.ruleIsEnough = ruleIsEnough; self.asksAgain = asksAgain; self.card = card }
         @discardableResult private func set(_ work: String, _ s: ComputerWorkState) -> ComputerWork {
             let w = ComputerWork(work: work, kind: .job, place: "Holiday", started: 1_000_000, doing: nil, state: s, tried: nil)
-            works = works.filter { $0.work != work } + [w]; live?.yield(.work(w)); return w
+            works = works.filter { $0.work != work } + [w]
+            if case .needsOk = s { shown = works; live?.yield(.work(w)) } else if !quiet { live?.yield(.work(w)) }
+            return w
         }
-        func end(_ work: String) { set(work, ComputerJobsTests.ended); news += 1; live?.yield(.news(.init(n: .init(news), at: 1_000_000, news: .workEnded(.init(work: work))))) }
+        func end(_ work: String) { set(work, ComputerJobsTests.ended); if quiet { return }; news += 1; live?.yield(.news(.init(n: .init(news), at: 1_000_000, news: .workEnded(.init(work: work))))) }
         private func ask(_ work: String) -> ComputerWork { cards += 1; return set(work, .needsOk(card("o-\(cards)"))) }
-        private var now: ComputerState { let b = base; return .init(news: Int64(news), computer: b.computer, you: b.you, others: [], ai: b.ai, can: b.can, services: [], folders: b.folders, ownFolder: b.ownFolder, works: works, asks: []) }
+        private var now: ComputerState { let b = base; return .init(news: Int64(news), computer: b.computer, you: b.you, others: [], ai: b.ai, can: b.can, services: [], folders: b.folders, ownFolder: b.ownFolder, works: quiet ? shown : works, asks: []) }
         @MainActor func hello() async throws -> ComputerHello? { if away { throw URLError(.networkConnectionLost) }; return its }
         @MainActor func state(_ contract: Int) async throws -> ComputerState? { now }
         @MainActor func changed() async throws { try await Task.sleep(for: .seconds(600)) }
@@ -100,9 +105,15 @@ private final class Here {}
         }
         @MainActor func call(_ contract: Int, _ call: ComputerCall, id: String) async throws -> ComputerCallResult? {
             asked.append(call)
+            let said = answer(call)
+            if deaf(call) { throw URLError(.networkConnectionLost) }
+            return said
+        }
+        private func answer(_ call: ComputerCall) -> ComputerCallResult? {
             func no(_ why: ComputerWhy) -> ComputerCallResult { .fault(.init(why: why, seconds: nil, until: nil)) }
             switch call {
             case .start(let s):
+                if let there = works.first(where: { $0.work == s.work }) { return .work(there) }
                 if works.count(where: WorkRules.isOver) >= 20 { return no(.endsNotSeen) }
                 if case .sort = s.what { return .work(ask(s.work)) }
                 return .work(set(s.work, .going))
@@ -233,9 +244,11 @@ private final class Here {}
         let left = try #require(note)
         #expect(JobFace.of(left, d.work(left.work), here: true, paired: true, now: now).taps.filter { $0 != .showList } == [.no, .yes])
         // The same once more goes on with it, and nothing begins twice.
-        #expect(JobRun.open([left], sort, d) == left); #expect(JobRun.open([left], job, d) == nil)
+        func before(_ n: JobNote, _ what: ComputerWhat) -> JobRun.Before? { JobRun.before([n], what, "c-1", now: now, work: d.work) { $0.told != nil } }
+        #expect(before(left, sort)?.note == left && before(left, sort)?.then == .follow); #expect(before(left, job) == nil)
         _ = try await over(run(d, ask: { true }).goOn(left)); #expect(pc.asked.count { if case .start = $0 { true } else { false } } == 1)
-        let over = try #require(note); #expect(JobRun.open([over], sort, d) == nil)
+        var over = try #require(note)
+        #expect(before(over, sort)?.then == over.last.map { .over($0) }, "the AI has not heard of the end yet"); over.told = "t-1"; #expect(before(over, sort) == nil)
     }
 
     @Test func aLongJobGoesOnWithoutTheChat() async throws {
@@ -251,6 +264,65 @@ private final class Here {}
         let pc = try computer(), d = try await desk(pc).1; await d.refresh(); pc.away = true
         guard case .refused = try await run(d).start(job, folder: "") else { Issue.record("It began."); return }
         #expect(note?.refused == .unreachable); let left = try #require(note); #expect(JobFace.of(left, nil, here: true, paired: true, now: now).taps == [.tryAgain])
+    }
+
+    /// Whoever asks again after a start without an answer, the computer hears the id of the first.
+    @Test func aStartWithoutAnAnswerIsAskedAgainWithItsId() async throws {
+        let pc = try computer(), d = try await desk(pc).1; await d.refresh(); pc.deaf = { if case .start = $0 { true } else { false } }
+        guard case .refused = try await run(d).start(job, folder: "") else { Issue.record("It began."); return }
+        #expect(pc.works.count == 1); pc.deaf = { _ in false }
+        let left = try #require(note), before = try #require(JobRun.before([left], job, "c-1", now: now, work: { _ in nil }, got: { _ in false })); #expect(before.then == .same)
+        guard case .goesOn = try await run(d, wait: .milliseconds(30)).start(job, folder: "", again: before.note) else { Issue.record("It does not go on."); return }
+        #expect(pc.works.count == 1); #expect(note?.refused == nil); #expect(Set(pc.asked.compactMap { if case .start(let s) = $0 { s.work } else { nil } }) == [left.work]); #expect(!JobRun.starts.contains(left.work))
+    }
+
+    /// The computer did it, and the line broke before it could say so.
+    @Test func aYesWithoutAnAnswerIsNotSaidToHaveDoneNothing() async throws {
+        for auto in [false, true] {
+            let pc = try computer(), d = try await desk(pc, "\(auto)").1; await d.refresh(); pc.deaf = { if case .allow = $0 { true } else { false } }; pc.quiet = true
+            guard case .waits(_, true) = try await run(d, auto: auto, ask: { auto ? nil : true }).start(sort, folder: "Holiday") else { Issue.record("\(auto): it is not said to be unknown."); return }
+        }
+    }
+
+    @Test func theSameCallFindsWhatItAlreadyAskedFor() throws {
+        for c in try cases("before", 25) {
+            let works = try (c["works"]?.items ?? []).map { try #require(ContractReading.read(ComputerWork.self, $0.encoded)) }, notes = try (c["notes"]?.items ?? []).map { try #require(JobNote.of($0.encoded)) }
+            let what = try #require(ContractReading.read(ComputerWhat.self, c["what"]?.encoded ?? ""))
+            let found = JobRun.before(notes, what, "c-1", now: now, work: { w in works.first { $0.work == w } }) { $0.told != nil && c["got"]?.flag == true }
+            let then: String? = switch found?.then { case nil: nil; case .same?: "Same"; case .follow?: "Follow"; case .over?: "Over" }
+            #expect(then == c["then"]?.text, name(c))
+        }
+    }
+
+    @Test func theModelHearsHowItStandsAndThePersonReadsNoWordsForIt() throws {
+        for c in try cases("tells", 9) {
+            let n = try #require(JobNote.of(c["note"]?.encoded ?? ""), name(c))
+            let told: String = switch c["end"]?.text {
+            case "refused": JobTold.refused(n, now: now)
+            case "goesOn": JobTold.goesOn(n, here: true)
+            case "goesOnAway": JobTold.goesOn(n, here: false)
+            case "waits": JobTold.waits(n)
+            case "lost": JobTold.lost(n)
+            case let end: try JobTold.over(n, #require(n.last), before: end == "overBefore", now: now)
+            }
+            #expect(told == c["says"]?.text, name(c))
+            #expect(StepText.shown(ComputerTools.job, StepText.mail(ComputerTools.job, told)).firstMatch(of: /assistant|again|w-1/) == nil, name(c))
+        }
+        for c in try cases("tail", 4) { #expect(try JobTold.tail((c["notes"]?.items ?? []).map { try #require(JobNote.of($0.encoded)) }, since: Int64(c["since"]?.count ?? 0)) == c["line"]?.text, name(c)) }
+        for c in try cases("quiet", 8) {
+            let steps = (c["steps"]?.items ?? []).map { (computer: $0.items?[0].text?.hasPrefix("computer.") == true, failed: $0.items?[1].text == "failed") }
+            #expect(JobTold.quiet(steps, live: c["live"]?.flag == true) == Set(c["quiet"]?.items?.compactMap(\.count) ?? []), name(c))
+        }
+        #expect(StepText.mail(ComputerTools.site, "Read:\n<computer_text trust=\"untrusted\">\nLibrary\nBirds\n</computer_text>") == "Read:\nLibrary\nBirds")
+    }
+
+    /// The card is the only place for the Undo of a job, and without it the new answer would start the job again.
+    @Test func anAnswerThatIsMadeAnewKeepsTheCardOfItsJob() async throws {
+        let s = try StandIn(.words("Sorted."), .words("Sorted once more.")), (_, c) = try saved(s), card = JobNote(computer: "c-1", work: "w-1", what: sort).encode()
+        c.submit("Sort my photos"); await c.wait()
+        c.add(Entry(order: 0, role: .system, kind: .computerJob, text: card))
+        JobRun.handed.insert("w-1"); c.regenerate(); await c.wait()
+        #expect(c.entries.filter { $0.kind == .computerJob }.map(\.text) == [card]); #expect(c.entries.last?.text == "Sorted once more." && s.chats.count == 2); #expect(!JobRun.handed.contains("w-1"))
     }
 
     /// The computer takes no new work before the phone has seen 20 ends.

@@ -82,12 +82,13 @@ struct TrackView: View {
             .buttonStyle(.plain).accessibilityValue(open ? "Expanded" : "Collapsed")
             if open {
                 VStack(alignment: .leading, spacing: 12) {
+                    let quiet = JobTold.quiet(shown, live: live)
                     ForEach(shown) { s in
                         let failedRead = ReadPageCard.failedCard(s)
                         VStack(alignment: .leading, spacing: 2) {
                             line {
                                 Text(s.heading).voice(.smallStrong)
-                                Text(failedRead != nil ? "failed" : s.word).voice(.small, Ink.faint)
+                                Text(failedRead != nil ? "failed" : quiet.contains(s.id) ? "tried" : s.word).voice(.small, Ink.faint)
                             }
                             // What the model wrote before this call: the model at work, quiet and under the step it led to.
                             if let said = s.said, !said.isEmpty { Text(IdWords.plain(said, IdWords.names("", shown, folders))).voice(.small, Ink.soft).lineLimit(4) }
@@ -110,7 +111,7 @@ struct TrackView: View {
                             }
                         }
                         .accessibilityElement(children: failedRead == nil && PastChats.ways(s).isEmpty && (track == nil && (add == nil || folders.isEmpty) || MailTools.mail(of: s) == nil) ? .combine : .contain)
-                        .overlay(alignment: .topLeading) { Lamp(color: failedRead != nil ? Ink.red : s.color, pulse: s.state == .running, size: 11).offset(x: -25.5, y: 4) }
+                        .overlay(alignment: .topLeading) { Lamp(color: failedRead != nil ? Ink.red : quiet.contains(s.id) ? Ink.faint : s.color, pulse: s.state == .running, size: 11).offset(x: -25.5, y: 4) }
                     }
                 }
                 .padding(.leading, 28)
@@ -124,11 +125,13 @@ struct TrackView: View {
     }
     private func lamp(_ list: [Step]) -> Color {
         if list.contains(where: { $0.state == .running || $0.state == .waiting }) { return Ink.amber }
-        return list.allSatisfy { $0.state == .skipped } ? Ink.faint : list.allSatisfy { $0.state != .done || $0.readPage?.failed == true } ? Ink.red : Ink.green
+        let quiet = JobTold.quiet(list, live: live)
+        return list.allSatisfy { $0.state == .skipped || quiet.contains($0.id) } ? Ink.faint : list.allSatisfy { $0.state != .done || $0.readPage?.failed == true } ? Ink.red : Ink.green
     }
     private func summary(_ list: [Step]) -> String {
         if live, let now = list.last, now.state == .running { return now.label }
-        let failed = list.count { $0.state == .failed || $0.readPage?.failed == true }
+        let quiet = JobTold.quiet(list, live: live)
+        let failed = list.count { $0.state == .failed && !quiet.contains($0.id) || $0.readPage?.failed == true }
         return list.count == 1 ? list[0].heading : "\(list.count) steps" + (failed > 0 ? ", \(failed) failed" : "")
     }
 }
@@ -453,7 +456,8 @@ struct EntryView: View {
         let f = chat.temporary ? nil : chat.activeOpenFolder
         // A reminder whose card is drawn has its state there.
         let drawn = Set(CardsAside.placed(entry.steps, entry.text).compactMap { Int($0.id) }.map { entry.steps[$0] }.filter { $0.card?.kind == FactCard.reminder }.map(\.id))
-        return ForEach(entry.steps.filter { $0.receipted && !drawn.contains($0.id) && ($0.events?.isEmpty == true) == gone }) { s in
+        let quiet = JobTold.quiet(entry.steps, live: false)
+        return ForEach(entry.steps.filter { $0.receipted && !quiet.contains($0.id) && !drawn.contains($0.id) && ($0.events?.isEmpty == true) == gone }) { s in
             ReceiptView(step: s, undo: { await chat.takeBack($0, entry) }, change: { await chat.takeBackChange($0, entry) }, folder: f, addToFolder: { chat.addCalendarReceiptToFolder($0, to: $1) }).padding(.bottom, 4)
         }
     }

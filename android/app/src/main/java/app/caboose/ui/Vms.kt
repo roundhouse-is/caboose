@@ -35,6 +35,9 @@ import app.caboose.audio.Recorder
 import app.caboose.audio.Speaker
 import app.caboose.documents.*
 import app.caboose.computer.PictureServer
+import app.caboose.computer.JobNote
+import app.caboose.computer.JobNotes
+import app.caboose.computer.JobRun
 import app.caboose.data.*
 import app.caboose.folders.FolderOffers
 import app.caboose.folders.FolderTool
@@ -665,7 +668,7 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
      * [ref] tags a typed message with the card it answers (`ui:`); Search and Phone tag themselves with `mode:`. [count] is for Make a picture.
      * [about] is the quote above the text box. It goes in front of the words, and only the composer sends one.
      */
-    fun send(text: String, attach: List<Attachment>, mode: String, ref: String? = null, count: Int = 1, about: String = "", title: String? = null, prepare: ((String) -> Unit)? = null): Boolean {
+    fun send(text: String, attach: List<Attachment>, mode: String, ref: String? = null, count: Int = 1, about: String = "", title: String? = null, /** The cards of jobs that the old answer had. */ jobs: List<Long> = emptyList(), prepare: ((String) -> Unit)? = null): Boolean {
         val typed = text.trim()
         if (typed.isEmpty() && attach.isEmpty()) return false
         if (busy) return false
@@ -686,7 +689,7 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
             val paths = savePhotos(typed, attach, mode, s) ?: return@start
             val id = ensureConversation(s, title ?: name)
             prepare?.invoke(id)
-            turn(s, id, t, paths, tag, if (mode == "Image") count else 0)
+            turn(s, id, t, paths, tag, if (mode == "Image") count else 0, jobs = jobs)
         }
         return true
     }
@@ -790,7 +793,7 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
     }
 
     /** One turn. [draw] is how many pictures to make, 0 for a chat turn. [from] is the waiting message this turn sends, if it came from the queue. [on] answers in place of the usual model, see [Spare]. */
-    private suspend fun turn(s: Here, id: String, t: String, paths: List<String>, tag: String?, draw: Int, from: QueuedMessage? = null, on: JobPick? = null) {
+    private suspend fun turn(s: Here, id: String, t: String, paths: List<String>, tag: String?, draw: Int, from: QueuedMessage? = null, on: JobPick? = null, jobs: List<Long> = emptyList()) {
         val dao = s.dao
         val tagged = on?.let { AnswerTag.also(it.model, it.server) }
         val c = Collect(s, id)
@@ -811,6 +814,7 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
                 true
             }
             if (!taken) return
+            if (jobs.isNotEmpty()) JobNotes.below(dao, id, jobs)
             if (!s.temp) app.caboose.actions.ActionsStore.runAnswered(s.db, id)
             touch(dao, id)
             s.live.value = LiveTurn(working = if (draw > 1) "Drawing $draw images" else if (draw == 1) "Drawing" else LiveTurn.THINKING)
@@ -1246,8 +1250,11 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
             if (text.isBlank() && atts.isEmpty()) { notice.tryEmit("The picture of that message was deleted, so it cannot be asked again."); return@launch }
             val mode = when (Modes.of(msgs[u].mediaPath)) { Modes.SEARCH -> "Search"; Modes.PHONE -> "Phone"; else -> "Text" }
             DocAgain.put(id, msgs.drop(u + 1).takeWhile { it.role != "user" }.mapNotNull { DocCard.of(it)?.doc })
-            msgs.drop(first).forEach { if (it.kind == ResearchJob.KIND) ResearchWorker.cancel(ctx, it.id); dao.deleteMessage(it.id) }
-            send(text, atts, mode, ref = msgs[u].mediaPath?.takeIf { it.startsWith("ui:") })
+            // A job at a computer goes on whatever the answer says, and its card is the only place for its Undo.
+            val (jobs, old) = msgs.drop(first).partition { it.kind == JobNote.KIND }
+            jobs.forEach { j -> JobNote.of(j.content)?.let { JobRun.handed -= it.work } }
+            old.forEach { if (it.kind == ResearchJob.KIND) ResearchWorker.cancel(ctx, it.id); dao.deleteMessage(it.id) }
+            send(text, atts, mode, ref = msgs[u].mediaPath?.takeIf { it.startsWith("ui:") }, jobs = jobs.map { it.id })
         }
     }
 

@@ -186,6 +186,18 @@ internal object SecondTry {
     }
 }
 
+/** The chats of one run of the timetable. Android stops a run after ten minutes, or kills it, and starts it anew under the same [work] id with another chat. */
+object RunChats {
+    private fun file(ctx: Context) = ctx.getSharedPreferences("run_chats", Context.MODE_PRIVATE)
+    /** [chat] is the one that this try writes into. Written before it does anything. */
+    fun begin(ctx: Context, automation: Long, work: String, chat: String) {
+        val sp = file(ctx); val was = sp.getString("$automation", null)?.split('|').orEmpty()
+        sp.edit().putString("$automation", ((if (was.firstOrNull() == work) was else listOf(work)) + chat).joinToString("|")).commit()
+    }
+    /** Those of the tries before the one of [chat], the oldest first. */
+    fun before(ctx: Context, chat: String): List<String> = file(ctx).all.values.firstNotNullOfOrNull { v -> (v as? String)?.split('|')?.drop(1)?.takeIf { it.lastOrNull() == chat } }?.dropLast(1).orEmpty()
+}
+
 /** Runs one automation without a screen: the agent may only use tools that need no approval. */
 class AutomationWorker(private val ctx: Context, p: WorkerParameters) : CoroutineWorker(ctx, p) {
     override suspend fun doWork(): Result {
@@ -213,6 +225,7 @@ class AutomationWorker(private val ctx: Context, p: WorkerParameters) : Coroutin
             if (!s.of(ModelJob.Chat).ready) throw app.caboose.net.RhException("No server is set up. Open Settings, then Models.")
             app.caboose.agent.Catalog.load(s)
             dao.upsert(Conversation(convId, a.name, now, now)); chat = convId
+            RunChats.begin(ctx, a.id, id.toString(), convId)
             val user = Message(conversationId = convId, role = "user", content = a.prompt, createdAt = now).let { it.copy(id = dao.insert(it)) }
             // Interactive so that a tool needing approval raises a Gate; here the gate becomes a notification, and no answer means no.
             Agent(ctx).run(convId, listOf(user), null, useTools = true, interactive = true, action = app.caboose.agent.Action.Scheduled, only = RunTools.get(ctx).of(a.id, a.prompt), again = { SecondTry.take(ctx, a.id, id.toString()) }) { ev ->

@@ -463,7 +463,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
             val hinted = explainGuide ?: ExplainTail.consume(ctx, conversationId).also { explainGuide = it }
             val repo = skillRepo
             val hint = if (repo == null) "" else SkillText.hintLine(SkillText.hint(repo.pool(), userTexts.lastOrNull().orEmpty(), skillSes.loaded.keys, skillBudget))
-            (engine.tail(conversationId, userTexts.lastOrNull().orEmpty(), sys, budget.memories, hint, spoken, guide = hinted, run = action == Action.Scheduled, asked = history.lastOrNull { it.role == "user" }?.id ?: 0) + PaperTail.line(history, offered = usable.any { it.name == app.caboose.letters.LetterTool.NAME || it.name == app.caboose.bills.BillTool.NAME }).let { if (it.isEmpty()) "" else "\n\n$it" } + Modes.hint(Modes.of(history.lastOrNull { it.role == "user" }?.mediaPath)) + made.tail(conversationId, log, kit, plain, history) + folders.of(log.rows.map { it.tail }) + (if (capsNow.tools) registry.shutTail(conversationId, only) else "") + SelfHelpTail.consume(ctx, conversationId) + ReminderChange.tail(history) + app.caboose.shop.GiftTail.consume(ctx, conversationId) + notForMeTail + found.tail + wordsMore()).also(log::tail)
+            (engine.tail(conversationId, userTexts.lastOrNull().orEmpty(), sys, budget.memories, hint, spoken, guide = hinted, run = action == Action.Scheduled, asked = history.lastOrNull { it.role == "user" }?.id ?: 0) + PaperTail.line(history, offered = usable.any { it.name == app.caboose.letters.LetterTool.NAME || it.name == app.caboose.bills.BillTool.NAME }).let { if (it.isEmpty()) "" else "\n\n$it" } + Modes.hint(Modes.of(history.lastOrNull { it.role == "user" }?.mediaPath)) + made.tail(conversationId, log, kit, plain, history) + folders.of(log.rows.map { it.tail }) + (if (capsNow.tools) registry.shutTail(conversationId, only) else "") + SelfHelpTail.consume(ctx, conversationId) + ReminderChange.tail(history) + app.caboose.computer.JobNotes.tail(dao, conversationId, history) + app.caboose.shop.GiftTail.consume(ctx, conversationId) + notForMeTail + found.tail + wordsMore()).also(log::tail)
         }
 
         // Builds the front half again under what this turn has added since.
@@ -979,7 +979,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
         var cur = step
         return try {
             if (download) Builtins.python(ctx).install()
-            val env = registry.env(chat = chat, tools = all, step = { change -> cur = change(cur) }, voice = voice) { emit(it) }
+            val env = registry.env(chat = chat, tools = all, call = step.id, step = { change -> cur = change(cur) }, voice = voice) { emit(it) }
             val r = def.run(args, env)
             cur.copy(status = if (r.startsWith("Error:")) "failed" else "done", result = StepText.mail(def.label, r).take(400), keep = StepText.mail(def.label, KeepRules.result(def.name, r)).take(400), decision = decision, ms = System.currentTimeMillis() - t0, undo = env.undo) to r
         } catch (e: kotlinx.coroutines.CancellationException) { throw e

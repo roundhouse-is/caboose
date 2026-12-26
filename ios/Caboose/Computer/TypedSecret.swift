@@ -6,12 +6,16 @@ import Observation
 @MainActor @Observable final class TypedSecret: Equatable, CustomStringConvertible, CustomReflectable {
     /// A code, not a password.
     let code: Bool
+    /// Where it goes, which stays in sight above the field.
+    let website: String
+    /// The keyboard is open for it.
+    var typing = false
     var text = "" { didSet { if text.count > Self.most { text = String(text.prefix(Self.most)) } } }
     var ready: Bool { !text.isEmpty }
     /// The contract takes no more.
     nonisolated static let most = 2_000
 
-    init(code: Bool) { self.code = code }
+    init(code: Bool, website: String = "") { self.code = code; self.website = website }
     /// Gives it once and forgets it.
     func take() -> String { defer { text = "" }; return text }
 

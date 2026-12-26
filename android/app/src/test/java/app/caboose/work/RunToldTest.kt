@@ -23,7 +23,9 @@ import app.caboose.agent.SavedList
 import app.caboose.agent.SelfHelpApp
 import app.caboose.agent.ToolRegistry
 import app.caboose.agent.ToolStep
+import app.caboose.computer.ComputerAllow
 import app.caboose.computer.ComputerBuild
+import app.caboose.computer.ComputerCall
 import app.caboose.computer.ComputerDesk
 import app.caboose.computer.ComputerStore
 import app.caboose.computer.ComputerWorkState
@@ -329,7 +331,7 @@ class RunToldTest {
             val (note, state) = state(db.dao().messagesOnce(r.conversationId!!))
             assertTrue("nothing moved and nothing was refused", state is ComputerWorkState.NeedsOk)
             assertNull(note.yes)
-            assertTrue("the assistant knows it", "waits for the user's yes" in chats.last().toString())
+            assertTrue("the assistant knows it", "Nothing was done yet" in chats.last().toString())
             assertEquals("one job", 1, ComputerBuild.pretend!!.jobs.works.count { !it.work.startsWith("w-") })
 
             chats.clear(); prefs.update { it.copy(autoMode = true) }
@@ -338,8 +340,42 @@ class RunToldTest {
             assertEquals("ok", done.status)
             val (by, end) = state(db.dao().messagesOnce(done.conversationId!!))
             assertTrue(end is ComputerWorkState.Ended && by.byRule)
+
+            // Android stopped a run and starts it anew under the same id. Its chat is new, and the job is the one of before.
+            chats.clear(); prefs.update { it.copy(autoMode = false) }
+            answers = listOf(sorts, words("The photos wait."), sorts, words("They still wait."))
+            val again = plan("Sort my photos"); val work = UUID.randomUUID()
+            val one = run(again, work).conversationId!!; val jobs = ComputerBuild.pretend!!.jobs.works.size
+            val two = run(again, work).conversationId!!
+            assertNotEquals(one, two); assertEquals("no second job", jobs, ComputerBuild.pretend!!.jobs.works.size)
+            assertEquals("one card, where the run goes on", listOf(0, 1), listOf(one, two).map { c -> db.dao().messagesOnce(c).count { it.kind == JobNote.KIND } })
         } finally { ComputerStore.get(app).disconnect("pretend-1"); ComputerBuild.given(app, "") }
     }
+
+    /** The answer was cut off or is made anew. Its job is there, so the AI hears how it ended, and what the person took back since. */
+    @Test fun aJobIsToldAndNotDoneTwice() = runBlocking {
+        ComputerBuild.given(app, "pretend:jobs")
+        try {
+            val book = ComputerStore.get(app); val line = ComputerBuild.pretend!!.line("pretend-1")
+            book.connected("pretend-1", book.meets("pretend-1", "key-1", typed = false), line.hello()!!, 1000)
+            val note = ComputerBuild.pretend!!.jobs.notes.single { it.work == "w-asks" }
+            ComputerBuild.pretend!!.jobs.call(ComputerCall.Allow(ComputerAllow("w-asks", "o-1", yes = true, rule = false)))
+            ComputerDesk.of(app, "pretend-1").refresh()
+            db.dao().upsert(Conversation("c-again", "Photos", 1, 1))
+            suspend fun ask(text: String, at: Long) = db.dao().insert(Message(conversationId = "c-again", role = "user", content = text, createdAt = at))
+            ask("Sort my photos", 1)
+            val row = db.dao().insert(Message(conversationId = "c-again", role = "system", content = note.copy(yes = true).encode(), createdAt = 2, kind = JobNote.KIND))
+            val jobs = ComputerBuild.pretend!!.jobs.works.size
+            answers = listOf(calls("computer_sort" to """{"folder":"Photos 2026","by":"month"}"""), words("They are sorted."), words("Yes, they are back."))
+            Agent(app).run("c-again", db.dao().messagesOnce("c-again"), null, useTools = true) { fail0(it) }
+            assertTrue("It was done before this call" in chats.last().toString()); assertEquals(jobs, ComputerBuild.pretend!!.jobs.works.size)
+            db.dao().messagesOnce("c-again").single { it.id == row }.let { m -> db.dao().update(m.copy(content = JobNote.of(m.content)!!.copy(undone = 0, undoneAt = 5).encode())) }
+            ask("Are they back?", 6)
+            Agent(app).run("c-again", db.dao().messagesOnce("c-again"), null, useTools = true) { fail0(it) }
+            assertTrue("took back a job at the computer" in chats.last().toString()); assertEquals("the start stays", chats.first().toString().substringBefore("Sort my photos"), chats.last().toString().substringBefore("Sort my photos"))
+        } finally { ComputerStore.get(app).disconnect("pretend-1"); ComputerBuild.given(app, "") }
+    }
+    private fun fail0(e: AgentEvent) = assertFalse("nobody is asked", e is AgentEvent.Gate)
 
     /** The person types it on the card. No chat, no model and no other yes has it. */
     @Test fun aPasswordGoesFromTheCardToTheComputerAndNowhereElse() = runBlocking {
@@ -377,7 +413,7 @@ class RunToldTest {
             shadowOf(app).denyPermissions(Manifest.permission.POST_NOTIFICATIONS)
             chats.clear(); answers = listOf(open, secret, words("It needs your password."))
             val r = run(plan("Look at my loans"))
-            assertTrue("nobody is there now" in chats.last().toString()); assertNotEquals("failed", r.status)
+            assertTrue("nobody was there" in chats.last().toString()); assertNotEquals("failed", r.status)
         } finally { ComputerStore.get(app).disconnect("pretend-1"); ComputerBuild.given(app, "") }
     }
 

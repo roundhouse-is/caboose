@@ -205,7 +205,7 @@ class RealLines(
         suspend fun call(contract: Int, call: ComputerCall, id: String): ComputerCallResult? = patiently {
             greet()
             ask("POST", "/caboose/$contract/call", listOf(Header("content-type", "application/json")), Json.encodeToString(ComputerCalled(id, call)),
-                bound = ComputerBound.ANSWER * if (call is ComputerCall.Open || call is ComputerCall.Take) ComputerBound.READS else 1) { LineRules.answer(it.ok, it.text(LineRules.most(call)), id) }
+                bound = ComputerBound.of(call)) { LineRules.answer(it.ok, it.text(LineRules.most(call)), id) }
         }
 
         suspend fun parcel(contract: Int, parcel: ComputerId, from: Long, take: suspend (ByteArray) -> Unit): Boolean? {

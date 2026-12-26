@@ -3359,6 +3359,14 @@ enum Debug {
                 let e = Entry(order: i + 1, role: .system, kind: .computerJob, text: note.encode())
                 ctx.insert(e); e.chat = chat
             }
+            // A try that the assistant put right by itself.
+            if only == "w-done" {
+                let e = Entry(order: 100, role: .assistant, text: "The three photos are smaller now.")
+                func result(_ told: String) -> String { StepText.mail(ComputerTools.job, told) }
+                e.steps = [Step(id: "s-1", tool: ComputerTools.job, arguments: #"{"do":"smaller"}"#, state: .failed, result: result(JobTold.both("That was not clear, so nothing was done.", "\"files\" is missing."))),
+                           Step(id: "s-2", tool: ComputerTools.job, arguments: #"{"do":"smaller","files":["Photos 2026"]}"#, state: .done, result: result(JobTold.both("3 new files at Home computer.", "It is work w-done.")))]
+                ctx.insert(e); e.chat = chat
+            }
             try? ctx.save()
             Task {
                 let store = ComputerShelf.shared.store, id = PretendComputers.first
@@ -3368,7 +3376,7 @@ enum Debug {
                 await ComputerShelf.shared.desk(id).refresh()
                 let model = router.model(chat)
                 router.open(model)
-                if only == "w-secret" { model.seedApproval(JobWords.secret(code: false, website: "library.example", field: "Password", at: "Home computer"), tool: ComputerTools.act, secret: TypedSecret(code: false)) }
+                if only == "w-secret" { model.seedApproval(JobWords.secret(code: false, website: "library.example", field: "Password", at: "Home computer"), tool: ComputerTools.act, secret: TypedSecret(code: false, website: "library.example")) }
             }
         case "weather", "weatherfail":
             let chat = Chat(title: "Weather today", system: "")

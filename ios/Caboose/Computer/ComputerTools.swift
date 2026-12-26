@@ -88,6 +88,8 @@ enum ComputerTools {
         var ask: (Approval) async -> Bool? = { _ in nil }
         /// The jobs that this chat has started.
         var notes: () -> [JobNote] = { [] }
+        /// The chat still has the call that told the model how this one ended.
+        var heard: (JobNote) -> Bool = { _ in false }
     }
 
     /// What the computer says is not from the person.
@@ -112,9 +114,13 @@ enum ComputerTools {
         if here.count == 1 { return here[0] }
         let root = JobArgs.root(a), sharing = here.filter { d in (d.view.folders ?? []).contains { $0.name.caseInsensitiveCompare(root) == .orderedSame } }
         if sharing.count == 1 { return sharing[0] }
-        guard let one = here.first(where: { $0.id == c.computer.chats }) else { throw ToolFault("The user has several computers: \(names(here)). Say which one.") }
+        guard let one = here.first(where: { $0.id == c.computer.chats }) else { throw not("There are several computers: \(names(here)).", "Say which one as computer. Ask the user when it is not clear.") }
         return one
     }
+
+    private static let unclear = "That was not clear, so nothing was done."
+    /// `text` is for the person as well, `model` only for the model.
+    private static func not(_ text: String, _ model: String = "") -> ToolFault { ToolFault(JobTold.both(text, model)) }
 
     private static func why(_ said: ComputerDesk.Said, _ desk: ComputerDesk) -> String {
         ComputerPageWords.said(said, name(desk), now: now).map { "\($0.title) \($0.rest)".trimmingCharacters(in: .whitespaces) } ?? ComputerPageWords.failed
@@ -125,11 +131,12 @@ enum ComputerTools {
             let all = desks()
             if all.isEmpty { throw ToolFault("No computer is connected.") }
             for d in all { await d.refresh() }
-            return outside(all.map { d in
+            let tools = all.map { d in "\(name(d)) can do \(d.view.computer.map { fit($0.can) }.flatMap { $0.isEmpty ? nil : $0.joined(separator: ", ") } ?? "nothing of this")." }.joined(separator: " ")
+            return JobTold.both(outside(all.map { d in
                 let folders = (d.view.folders ?? []).map { "- \($0.name), \(JobWords.files($0.files))" + ($0.away != nil ? ", not there now" : "") }
-                return "\(name(d)): \(d.view.reach == .here ? "can be reached" : "cannot be reached now"). Tools: \(fit(d.view.computer?.can ?? []).joined(separator: ", ")).\n"
+                return "\(name(d)): \(d.view.reach == .here ? "can be reached" : "cannot be reached now").\n"
                     + (folders.isEmpty ? "No folder is shared. The user adds one at the computer." : folders.joined(separator: "\n"))
-            }.joined(separator: "\n"))
+            }.joined(separator: "\n")), tools)
         }
         let desk = try await desk(a, c, .folders), folders = desk.view.folders ?? []
         guard let pick = JobArgs.pick(a.text("folder"), folders) else { throw ToolFault("There is no folder \"\(a.text("folder"))\". The folders: \(folders.map(\.name).joined(separator: ", ")).") }
@@ -137,7 +144,7 @@ enum ComputerTools {
         let said = await desk.list(pick.folder, JobArgs.bare(pick.path), find: a.text("find"), after: after.isEmpty ? nil : after)
         guard case .page(let items, let more) = said else { throw ToolFault(why(said, desk)) }
         let lines = items.map { i in JobArgs.ref(shown, i.path) + (i.files.map { "/ (folder, \(JobWords.files(Int($0))))" } ?? " (\(ComputerPageWords.size(i.bytes)), \(Day(Date(timeIntervalSince1970: Double(i.changed)), .current).iso))") }
-        return outside((lines.isEmpty ? "There is nothing in it." : lines.joined(separator: "\n")) + (more.map { "\nThere is more: the same again with after=\"\($0)\"." } ?? ""))
+        return outside((lines.isEmpty ? "There is nothing in it." : lines.joined(separator: "\n"))) + (more.map { StepText.forModel("There is more: the same again with after=\"\($0)\".") } ?? "")
     }
 
     private static func list(_ desk: ComputerDesk, _ at: ComputerPick) async -> [ComputerItem]? {
@@ -153,14 +160,22 @@ enum ComputerTools {
 
     private static func begin(_ read: JobArgs.Read, _ desk: ComputerDesk, _ c: ToolContext, _ tool: String) async throws -> String {
         switch read {
-        case .not(let why): throw ToolFault(why)
-        case .step, .secret: throw ToolFault("This is no job.")
+        case .not(let why): throw not(unclear, why)
+        case .step, .secret: throw not(unclear)
         case .what(let what, let folder):
             let run = run(desk, c, tool)
             // An answer that was cut off asks for the same once more. It goes on with the one that is there.
-            let end = if let open = JobRun.open(c.computer.notes(), what, desk) { try await run.goOn(open) } else { try await run.start(what, folder: folder) }
+            let before = JobRun.before(c.computer.notes(), what, desk.id, now: now, work: desk.work) { JobRun.handed.contains($0.work) || c.computer.heard($0) }
+            var over = false
+            let end: JobRun.End
+            switch before?.then {
+            case nil: end = try await run.start(what, folder: folder)
+            case .same?: end = try await run.start(what, folder: folder, again: before!.note)
+            case .follow?: end = try await run.goOn(before!.note)
+            case .over(let work)?: end = .over(before!.note, work); over = true; JobRun.handed.insert(before!.note.work)
+            }
             if end.acted { c.acted() }
-            return try tell(end, desk)
+            return try tell(end, desk, c, before: over)
         }
     }
 
@@ -176,23 +191,25 @@ enum ComputerTools {
         return Approval(step: Step(id: call, tool: tool, arguments: "{}", state: .waiting), summary: ([q.title] + q.lines + q.rows).joined(separator: "\n"), saves: [tool], yes: JobWords.yes(card), once: card.deed == .press, work: note.work)
     }
 
-    private static func tell(_ end: JobRun.End, _ desk: ComputerDesk) throws -> String {
-        let note = end.note, head = "Work \(note.work) at \(name(desk))"
+    /// The end of a work is told once: from then on the chat has it.
+    private static func tell(_ end: JobRun.End, _ desk: ComputerDesk, _ c: ToolContext, before: Bool = false) throws -> String {
+        let note = end.note
         switch end {
-        case .refused: throw ToolFault(JobFace.of(note, nil, here: true, paired: true, now: now).lines.joined(separator: " "))
-        case .goesOn(_, let here): return "\(head) goes on there\(here ? "" : ", and the computer cannot be reached now"). The card in the chat shows how it ends. Do not start it again."
-        case .waits: return "\(head) waits for the user's yes, on its card in the chat. Nothing was done yet. Say so, and do not start it again."
+        case .refused: throw ToolFault(JobTold.refused(note, now: now))
+        case .goesOn(_, let here): return JobTold.goesOn(note, here: here)
+        case .waits(_, let lost): return lost ? JobTold.lost(note) : JobTold.waits(note)
         case .over(_, let work):
-            let face = JobFace.of(note, work, here: true, paired: true, now: now)
-            var text = "\(head): \(face.lines.joined(separator: " "))"
+            c.computer.change(note.work) { $0.told = c.call }
+            var files = "", put = ""
             if case .ended(let out) = work.state, case .job? = note.what, !out.files.isEmpty {
-                let more = out.count - out.files.count
-                text += "\nThe new files, kept apart from the user's:\n" + outside(out.files.map { JobArgs.ref(JobArgs.own, $0.path) }.joined(separator: "\n") + (more > 0 ? "\nand \(more) more" : ""))
-                    + "\ncomputer_job with do=put and work=\(note.work) puts them into a folder, when the user wants that."
+                let more = Int(out.count) - out.files.count
+                files = "\nThe new files, kept apart from the old ones:\n" + outside(out.files.map { JobArgs.ref(JobArgs.own, $0.path) }.joined(separator: "\n") + (more > 0 ? "\nand \(more) more" : ""))
+                put = " computer_job with do=put and work=\(note.work) puts them into a folder, when the user wants that."
             }
             let not = JobWords.notDone(work.tried)
-            if !not.isEmpty { text += "\n" + outside(not.joined(separator: "\n")) }
-            if face.tone == .bad { throw ToolFault(text) }
+            if !not.isEmpty { files += "\n" + outside(not.joined(separator: "\n")) }
+            let text = JobTold.over(note, work, before: before, now: now, files: files, put: put)
+            if JobFace.of(note, work, here: true, paired: true, now: now).tone == .bad { throw ToolFault(text) }
             return text
         }
     }
@@ -211,32 +228,32 @@ enum ComputerTools {
         switch a.text("do") {
         case "open":
             let (site, address) = JobArgs.website(a.text("address"))
-            if site.isEmpty { throw ToolFault("\"open\" needs \"address\".") }
+            if site.isEmpty { throw not(unclear, "\"open\" needs \"address\".") }
             return try page(await desk.hear(.openWebsite(.init(website: site, address: address)), within: wait), desk, c, site)
         case "look": return try page(await desk.hear(.lookAtPage, within: wait), desk, c, here?.website ?? "")
         case "follow":
             guard let here else { throw ToolFault(JobWords.why(.nothingOpen, name(desk))) }
-            guard let n = JobArgs.number(a, "number") else { throw ToolFault("\"follow\" needs \"number\".") }
+            guard let n = JobArgs.number(a, "number") else { throw not(unclear, "\"follow\" needs \"number\".") }
             return try page(await desk.hear(.followLink(.init(stamp: here.stamp, number: n)), within: wait), desk, c, here.website)
         case "back": return try page(await desk.hear(.goBack, within: wait), desk, c, here?.website ?? "")
         case "close": pages[at(c, desk)] = nil; _ = await desk.hear(.closeWebsite); return "The page is closed."
-        default: throw ToolFault("\"do\" is one of open, look, follow, back, close.")
+        default: throw not(unclear, "\"do\" is one of open, look, follow, back, close.")
         }
     }
 
     private static func step(_ a: Arguments, _ c: ToolContext) async throws -> String {
         let desk = try await desk(a, c, .actOnWebsites)
-        guard let here = pages[at(c, desk)] else { throw ToolFault("Open the page with computer_website first.") }
+        guard let here = pages[at(c, desk)] else { throw not("No page is open.", "Open it with computer_website first.") }
         let number: Int, step: ComputerStep
-        switch JobArgs.step(a) { case .step(let n, let s): number = n; step = s; case .secret(let n): return try await secret(n, here, desk, c); case .not(let why): throw ToolFault(why); case .what: throw ToolFault("This is no step.") }
+        switch JobArgs.step(a) { case .step(let n, let s): number = n; step = s; case .secret(let n): return try await secret(n, here, desk, c); case .not(let why): throw not(unclear, why); case .what: throw not(unclear) }
         let heard = await desk.hear(.actOnPage(.init(stamp: here.stamp, number: number, step: step)), within: wait)
         if case .type = step, case .fault(let f)? = heard.result, f.why == .secret {
-            throw ToolFault("This field takes no text from you. For a password or a code use do=secret: the user types it on the phone. A card number only the user types, at \(name(desk)).")
+            throw not("Caboose types nothing into this field by itself.", "For a password or a code use do=secret: the user types it on the phone. A card number only the user types, at \(name(desk)).")
         }
         guard case .work(let work)? = heard.result else { return try page(heard, desk, c, here.website) }
         let label = here.things.first { $0.number == number }?.label ?? ""
         let end = try await run(desk, c, act).press(work, PressNote(label: ComputerText.clean(label, ComputerText.name), website: here.website, means: a.text("means")))
-        let told = try tell(end, desk)
+        let told = try tell(end, desk, c)
         if !end.acted { return told }
         c.acted()
         // The press has happened, so a page that cannot be read now is no fault of it.
@@ -250,12 +267,12 @@ enum ComputerTools {
         guard let thing = here.things.first(where: { $0.number == number }) else { throw ToolFault("There is no \(number) on the page.") }
         // In any other field the page would show it afterwards, and the model reads the page.
         guard thing.kind == .password || thing.kind == .code else { throw ToolFault("This is no field for a password or a code.") }
-        let typed = TypedSecret(code: thing.kind == .code), host = JobWords.website(here.address)
+        let shown = JobWords.website(here.address), host = shown.isEmpty ? here.website : shown, typed = TypedSecret(code: thing.kind == .code, website: host)
         defer { _ = typed.take() }
-        let words = JobWords.secret(code: typed.code, website: host.isEmpty ? here.website : host, field: ComputerText.clean(thing.label, ComputerText.name), at: name(desk))
+        let words = JobWords.secret(code: typed.code, website: host, field: ComputerText.clean(thing.label, ComputerText.name), at: name(desk))
         let asked = Approval(step: Step(id: c.call, tool: act, arguments: "{}", state: .waiting), summary: words, yes: JobWords.fill, once: true, secret: typed)
         guard await c.computer.ask(asked) == true, typed.ready else {
-            return "The user has not typed it\(c.computer.alone ? ", because nobody is there now" : ""). Nothing was filled in. Do not ask for it in the chat."
+            return JobTold.both("The \(typed.code ? "code" : "password") was not typed\(c.computer.alone ? ", because nobody was there" : ""), so nothing was filled in.", "Do not ask for it in the chat.")
         }
         let heard = await desk.hear(.actOnPage(.init(stamp: here.stamp, number: number, step: .secret(.init(text: typed.take())), yes: .person)), within: wait)
         if case .fault(let f)? = heard.result, f.why == .callNotKnown {

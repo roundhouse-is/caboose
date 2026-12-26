@@ -35,6 +35,10 @@ data class JobNote(
     val byRule: Boolean = false,
     /** Taken back, and so many files could not go back. */
     val undone: Int? = null,
+    /** When it was taken back, in milliseconds, so that the next message tells the model. */
+    val undoneAt: Long? = null,
+    /** The call that the model was told the end by. It counts as long as the chat still has that call: an answer that was dropped or cut off told nothing. */
+    val told: String? = null,
     /** Another one goes on with the rest, so this one offers no more than Undo. */
     val wentOn: Boolean = false,
 ) {
@@ -57,7 +61,7 @@ data class JobFace(val title: String, val tone: Tone, val lines: List<String>, v
     companion object {
         private const val UNDO = 7 * Since.DAY
         /** So long a computer keeps a work, and a day more. */
-        private const val KEPT = 8 * Since.DAY
+        const val KEPT = 8 * Since.DAY
 
         /**
          * [work] is the newest that is known, null when nothing is. [here]: the computer is reached now, so that a tap can do something. [paired]:
@@ -96,7 +100,7 @@ data class JobFace(val title: String, val tone: Tone, val lines: List<String>, v
 
         private fun goesOn(away: String) = if (away.isEmpty()) "" else "$away It goes on there."
         private fun auto(note: JobNote) = if (note.byRule) "Allowed without asking." else ""
-        private fun undone(note: JobNote) = listOf(when (val n = note.undone) { null -> ""; 0 -> "Everything is back."; 1 -> "It was taken back, but 1 file could not go back."; else -> "It was taken back, but $n files could not go back." })
+        private fun undone(note: JobNote) = listOf(JobWords.undone(note))
         private fun undo(note: JobNote, w: ComputerWork, now: Long) = listOfNotNull(JobTap.Undo.takeIf { note.undone == null && WorkRules.undo(w) != null && now < w.started + UNDO })
         private fun again(note: JobNote, w: ComputerWork) = listOfNotNull(JobTap.TryAgain.takeIf { !note.wentOn && note.what is ComputerWhat.Job && WorkRules.toTryAgain(w).isNotEmpty() })
         private fun without(note: JobNote, w: ComputerWork) = listOfNotNull(JobTap.Without.takeIf { !note.wentOn && (note.what as? ComputerWhat.Job)?.let { WorkRules.withoutThoseInTheWay(w, it.content) }.orEmpty().size > 1 })

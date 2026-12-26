@@ -2,14 +2,18 @@ import SwiftUI
 
 /// What goes on at a computer, or went on there. It follows the computer as long as it is on the screen, and says at once what is known.
 struct JobCardRow: View {
-    let entry: Entry, note: JobNote
+    let entry: Entry, kept: JobNote
+    init(entry: Entry, note: JobNote) { self.entry = entry; kept = note }
     @State private var busy: JobTap?
     @State private var said: ComputerDesk.Said?
     @State private var list: CardList?
     @State private var now = Int(Date().timeIntervalSince1970)
 
     var body: some View {
-        let desk = ComputerShelf.shared.desk(note.computer), work = desk.work(note.work)
+        let desk = ComputerShelf.shared.desk(kept.computer), work = desk.work(kept.work)
+        // The app was closed while it began, and the computer knows nothing of it: the same one can be asked for again.
+        let left = work == nil && kept.last == nil && kept.refused == nil && desk.view.reach == .here && !JobRun.starts.contains(kept.work)
+        let note: JobNote = if left { { var n = kept; n.refused = .unreachable; return n }() } else { kept }
         let card: ComputerOkCard? = if case .needsOk(let c)? = (work ?? note.last)?.state { c } else { nil }
         let face = JobFace.of(note, work, here: desk.view.reach == .here || desk.view.reach == .asking, paired: desk.view.computer?.access == .in, now: now)
         let open = desk.view.computer != nil && (face.tone == .going || face.tone == .asks || note.refused != nil && work == nil)
@@ -102,9 +106,21 @@ struct JobCard: View {
 struct SecretEntry: View {
     @Bindable var secret: TypedSecret
     let done: () -> Void
+    @FocusState private var typing: Bool
+    @Environment(\.dynamicTypeSize) private var type
     var body: some View {
+        // With large text the keyboard leaves no room for the whole card. The chat then shows this part of it, so it says itself where the words go.
+        VStack(alignment: .leading, spacing: 4) {
+            if type.isAccessibilitySize, secret.typing, !secret.website.isEmpty { Text(secret.website).voice(.smallStrong).lineLimit(2).minimumScaleFactor(0.8) }
+            field
+        }
+        .onChange(of: typing) { secret.typing = typing }
+        .onDisappear { secret.typing = false }
+        .id(ObjectIdentifier(secret))
+    }
+    private var field: some View {
         let name = secret.code ? "Code" : "Password"
-        SecureField("", text: $secret.text, prompt: Text(name).foregroundStyle(Ink.faint)).textContentType(secret.code ? .oneTimeCode : .password).submitLabel(.done)
-            .onSubmit { if secret.ready { done() } }.padding(.horizontal, 16).frame(minHeight: 50).voice(.body).card(Ink.edge).accessibilityLabel(name)
+        return SecureField("", text: $secret.text, prompt: Text(name).foregroundStyle(Ink.faint)).textContentType(secret.code ? .oneTimeCode : .password).submitLabel(.done)
+            .onSubmit { if secret.ready { done() } }.padding(.horizontal, 16).frame(minHeight: 50).voice(.body).card(Ink.edge).accessibilityLabel(name).focused($typing)
     }
 }

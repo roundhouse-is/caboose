@@ -101,6 +101,7 @@ object StepWords {
         "computer_act:type" to listOf("Typed|Type \"{text}\" on the page"),
         "computer_act:choose" to listOf("Chose|Choose \"{text}\" on the page"),
         "computer_act:tick" to listOf("Ticked|Tick something on the page"),
+        "computer_act:secret" to listOf("Asked|Ask you for a password or a code"),
         "computer_act:press" to listOf("Pressed|Press something on the page"),
         "messages_read" to listOf("Read|Read the chat with {chat}"),
         "messages_draft" to listOf("Drafted|Draft a reply to {chat}"),

@@ -245,7 +245,7 @@ nonisolated final class RealLines: ComputerMeeting {
         private func once(_ contract: Int, _ call: ComputerCall, id: String) async throws -> ComputerCallResult? {
             try await greet()
             let body = try JSONEncoder().encode(ComputerCalled(id: id, call: call))
-            let bound = switch call { case .open, .take: ComputerBound.answer * ComputerBound.reads; default: ComputerBound.answer }
+            let bound = ComputerBound.of(call)
             return try await ask("POST", "/caboose/\(contract)/call", [Header(name: "content-type", value: "application/json")], body, bound: bound) { LineRules.answer(ok: Self.ok($0), try await Self.text($0, LineRules.most(call)), id: id) }
         }
         func parcel(_ contract: Int, _ parcel: ComputerId, from: Int64, take: @escaping @MainActor (Data) async throws -> Void) async throws -> Bool? {

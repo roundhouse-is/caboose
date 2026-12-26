@@ -62,6 +62,7 @@ class Journal(private val dir: File, private val run: String = RUN) {
     }
 
     companion object {
+        const val CLOSED = "Caboose was closed during this step."
         const val EVERY_MS = 1_000L
         const val WHY = "Caboose was closed before the answer was finished."
         const val WHY_EMPTY = "Caboose was closed before the answer began."
@@ -69,7 +70,7 @@ class Journal(private val dir: File, private val run: String = RUN) {
 
         /** A step that was going on when the process ended. Whether it was done is not known, and must not be claimed. */
         fun settle(s: ToolStep): ToolStep = when (s.status) {
-            "running" -> s.copy(status = "failed", result = "Caboose was closed during this step.")
+            "running" -> s.copy(status = "failed", result = CLOSED)
             "waiting" -> s.copy(status = "denied", result = "Caboose was closed before you answered, so it was not done.", decision = "skipped")
             else -> s
         }

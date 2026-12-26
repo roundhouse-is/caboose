@@ -184,6 +184,7 @@ final class ComputerShotsUITests: ScreenTest {
             app.launchArguments = ["-UIPreferredContentSizeCategoryName", large ? "UICTContentSizeCategoryAccessibilityXXXL" : "UICTContentSizeCategoryL"]
             app.launchEnvironment["CABOOSE_SERVER_URL"] = server.url; app.launch(); seen(says); shots("\(130 + n)-\(work)")
             if work == "w-asks" { tap("Show the whole list"); seen("Picture 8.jpg to June/Picture 8.jpg"); shots("137-list"); tap("Move them"); seen("48 files went into 5 folders."); shots("138-moved"); tap("Undo"); seen("Everything is back.") }
+            if work == "w-done" { tap("2 steps"); seen("tried"); shot("139-tried") }
             if work == "w-secret" {
                 XCTAssertFalse(button("Fill it in").isEnabled)
                 let field = app.secureTextFields["Password"].firstMatch; field.tap(); field.typeText("Fern-4711")

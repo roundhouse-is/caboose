@@ -10,6 +10,7 @@ import app.caboose.shop.SharedShopRow
 import app.caboose.shop.ShopLinks
 import app.caboose.shop.ShopDraftCardRow
 import app.caboose.computer.JobNote
+import app.caboose.computer.JobTold
 import app.caboose.shop.ShopDraftNote
 import app.caboose.shop.ShopListingNote
 import app.caboose.shop.ShopListingCardRow
@@ -349,8 +350,9 @@ fun StepsView(steps: List<ToolStep>, startOpen: Boolean = false, live: Boolean =
     val panel = LocalPanel.current
     val names = rememberIdNames("", steps)
     val total = steps.sumOf { it.ms }
-    val failed = steps.count { it.status == "failed" || it.readPage?.failed == true }
-    val lamp = when { steps.any { it.status == "running" || it.status == "waiting" } -> C.amber; failed == steps.size -> C.accent; steps.all { it.status == "denied" } -> C.text3; else -> C.green }
+    val quiet = remember(steps, live) { JobTold.quiet(steps.map { it.name to it.status }, live) }
+    val failed = steps.withIndex().count { (i, it) -> i !in quiet && it.status == "failed" || it.readPage?.failed == true }
+    val lamp = when { steps.any { it.status == "running" || it.status == "waiting" } -> C.amber; quiet.size == steps.size -> C.text3; failed == steps.size -> C.accent; steps.all { it.status == "denied" } -> C.text3; else -> C.green }
     Column {
         Row(Modifier.heightIn(min = 48.dp).focusRing().clickable { open = !open }.semantics { stateDescription = if (open) "Expanded" else "Collapsed" }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Lamp(lamp, pulse = lamp == C.amber)
@@ -359,9 +361,9 @@ fun StepsView(steps: List<ToolStep>, startOpen: Boolean = false, live: Boolean =
         }
         AnimatedVisibility(open) {
             Track(Modifier.padding(top = 4.dp, bottom = 4.dp)) {
-                steps.forEach { s ->
+                steps.forEachIndexed { i, s ->
                     val failedRead = remember(s) { ReadPageCard.failedCard(s) }
-                    val col = when { failedRead != null -> C.accent; s.status == "done" -> C.green; s.status == "failed" -> C.accent; s.status == "denied" -> C.text3; else -> C.amber }
+                    val col = when { failedRead != null -> C.accent; s.status == "done" -> C.green; i in quiet -> C.text3; s.status == "failed" -> C.accent; s.status == "denied" -> C.text3; else -> C.amber }
                     TrackStop(col, pulse = s.status == "running" || s.status == "waiting") {
                         Column {
                             Column(if (panel == null) Modifier else Modifier.fillMaxWidth().heightIn(min = 48.dp).focusRing(RoundedCornerShape(4.dp)).clickable(onClickLabel = "Show details") { panel.pick(s) }) {
@@ -370,7 +372,7 @@ fun StepsView(steps: List<ToolStep>, startOpen: Boolean = false, live: Boolean =
                                 val chats = remember(s.result) { PastChats.chats(s) }
                                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                     Text(read ?: ToolNames.full(s.name), style = T.small.copy(fontWeight = FontWeight.SemiBold), color = C.text, modifier = Modifier.weight(1f, fill = false))
-                                    Text(when { failedRead != null -> "failed"; s.status == "waiting" -> "needs approval"; s.status == "running" -> "running"; s.status == "denied" -> "skipped"; s.status == "failed" -> "failed"; else -> took(s.ms) ?: "done" }, style = T.small, color = C.text3)
+                                    Text(when { failedRead != null -> "failed"; s.status == "waiting" -> "needs approval"; s.status == "running" -> "running"; s.status == "denied" -> "skipped"; i in quiet -> "tried"; s.status == "failed" -> "failed"; else -> took(s.ms) ?: "done" }, style = T.small, color = C.text3)
                                 }
                                 // What the model wrote before this call: the model at work, quiet and under the step it led to.
                                 if (s.said.isNotBlank()) Text(remember(s.said, names) { IdWords.plain(s.said, names) }, style = T.small, color = C.text2, maxLines = 4, overflow = TextOverflow.Ellipsis)
@@ -464,7 +466,8 @@ private fun AssistantRow(m: Message, last: Boolean, /** Nobody answered before i
                     val cards = remember(steps, m.content) { CardsAside.placed(steps, m.content) }
                     // The card names its source and opens the step, so the weather alone needs no step line.
                     if (!WeatherTool.alone(steps)) StepsView(steps, chat = rowChat, temporary = rowTemp)
-                    steps.filterIndexed { i, st -> st.decision.isNotBlank() && (st.card?.kind != FactCard.REMINDER || cards.none { it.id == "$i" }) }.forEach { st -> Receipt(st, if (st.decision == "skipped" && st.status == "denied" && KeepRules.whole(st)) ({ vm.askAgain(m, st) }) else null, if (st.undo.isNotBlank()) ({ vm.undoChange(m, st) }) else null) }
+                    val quiet = remember(steps) { JobTold.quiet(steps.map { it.name to it.status }, live = false) }
+                    steps.filterIndexed { i, st -> i !in quiet && st.decision.isNotBlank() && (st.card?.kind != FactCard.REMINDER || cards.none { it.id == "$i" }) }.forEach { st -> Receipt(st, if (st.decision == "skipped" && st.status == "denied" && KeepRules.whole(st)) ({ vm.askAgain(m, st) }) else null, if (st.undo.isNotBlank()) ({ vm.undoChange(m, st) }) else null) }
                     if (skills) SkillChat(steps, onSkills)
                     SetUpCard(steps, onSkills)
                     val names = rememberIdNames(m.content, steps)
@@ -1192,7 +1195,8 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
                                 val liveWeather = remember(lt.steps) { weatherOf(lt.steps) }
                                 if (liveWeather == null || !WeatherTool.alone(lt.steps)) StepsView(lt.steps, startOpen = true, live = true, chat = convId, temporary = temporary)
                                 val liveCards = remember(lt.steps) { CardsAside.placed(lt.steps, "") }
-                                lt.steps.filterIndexed { i, it -> it.decision.isNotBlank() && it.status != "running" && it.status != "waiting" && (it.card?.kind != FactCard.REMINDER || liveCards.none { c -> c.id == "$i" }) }.forEach { step -> Receipt(step, onUndo = if (step.undo.isNotBlank()) ({ vm.undoChange(null, step) }) else null) }
+                                val liveQuiet = remember(lt.steps) { JobTold.quiet(lt.steps.map { it.name to it.status }, live = true) }
+                                lt.steps.filterIndexed { i, it -> i !in liveQuiet && it.decision.isNotBlank() && it.status != "running" && it.status != "waiting" && (it.card?.kind != FactCard.REMINDER || liveCards.none { c -> c.id == "$i" }) }.forEach { step -> Receipt(step, onUndo = if (step.undo.isNotBlank()) ({ vm.undoChange(null, step) }) else null) }
                                 remember(lt.text) { CalendarText.shown(CardText.soFar(lt.text)) }.let { if (it.isNotBlank()) Markdown(it, written = true, ended = lt.ended) }
                                 AnswerCards(lt.steps, liveCards, live = true, say = { vm.notice.tryEmit(it) }, onAsk = vm::askAbout)
                                 val liveHasAnswer = lt.text.isNotBlank()

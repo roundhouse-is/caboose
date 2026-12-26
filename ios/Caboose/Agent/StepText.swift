@@ -15,7 +15,7 @@ nonisolated enum StepText {
 
     /// Only the mail. It is done when the step is made, because a step keeps only the start of a result and the senders come later.
     static func mail(_ tool: String, _ result: String) -> String {
-        let parts = MailText.fences(result), lines = messages.contains(tool)
+        let result = WebText.unfenced(result), parts = MailText.fences(result), lines = messages.contains(tool)
         if parts.count == 1 && !lines { return personal(result) }
         var out = "", n = 0
         for (before, f) in parts {

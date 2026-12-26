@@ -85,6 +85,7 @@ nonisolated enum StepWords {
         "computer_act:type": ["Typed|Type \"{text}\" on the page"],
         "computer_act:choose": ["Chose|Choose \"{text}\" on the page"],
         "computer_act:tick": ["Ticked|Tick something on the page"],
+        "computer_act:secret": ["Asked|Ask you for a password or a code"],
         "computer_act:press": ["Pressed|Press something on the page"],
         "doctors": ["Looked|Look for {kind}[ near {place}]"],
         "messages_read": ["Read|Read the chat with {chat}"],

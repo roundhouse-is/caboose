@@ -3,6 +3,7 @@ package app.caboose.computer
 import app.caboose.agent.KeepRules
 import app.caboose.agent.LinkFields
 import app.caboose.agent.PartTools
+import app.caboose.agent.StepText
 import app.caboose.agent.StepWords
 import app.caboose.agent.ToolNames
 import app.caboose.agent.ToolShort
@@ -98,20 +99,25 @@ class ComputerJobsTest {
     private inner class Computer(private val ruleIsEnough: Boolean = true, private val asksAgain: Int = 0) : ComputerLine, ComputerChanges {
         val asked = CopyOnWriteArrayList<ComputerCall>(); private val live = Channel<ComputerLive>(Channel.UNLIMITED)
         @Volatile var works = emptyList<ComputerWork>(); @Volatile var news = 0L; @Volatile var away = false; private var cards = 0
+        /** It does these, and the line breaks before its answer. */
+        @Volatile var deaf: (ComputerCall) -> Boolean = { false }; @Volatile var quiet = false; @Volatile private var shown = emptyList<ComputerWork>()
         private fun set(work: String, s: ComputerWorkState): ComputerWork {
             val w = (works.firstOrNull { it.work == work } ?: ComputerWork(work, ComputerWorkKind.Job, "Holiday", now, null, s)).copy(state = s)
-            works = works.filter { it.work != work } + w; live.trySend(ComputerLive.Work(w)); return w
+            works = works.filter { it.work != work } + w; if (!quiet || s is ComputerWorkState.NeedsOk) shown = works; if (!quiet || s is ComputerWorkState.NeedsOk) live.trySend(ComputerLive.Work(w)); return w
         }
-        fun end(work: String) { set(work, ended); live.trySend(ComputerLive.News(ComputerNumbered(++news, now, ComputerNews.WorkEnded(ComputerNewsWorkEndedInner(work))))) }
+        fun end(work: String) { set(work, ended); if (quiet) return; live.trySend(ComputerLive.News(ComputerNumbered(++news, now, ComputerNews.WorkEnded(ComputerNewsWorkEndedInner(work))))) }
         private fun ask(work: String) = set(work, ComputerWorkState.NeedsOk(card(ComputerDeed.Move, "o-${++cards}")))
         override suspend fun hello() = if (away) throw IOException("It is away.") else hello
-        override suspend fun state(contract: Int) = base.copy(works = works, news = news)
+        override suspend fun state(contract: Int) = base.copy(works = if (quiet) shown else works, news = news)
         override suspend fun changed() = awaitCancellation()
         override suspend fun live(contract: Int, after: Long, heard: suspend (ComputerLive) -> Unit) { while (live.tryReceive().isSuccess) Unit; heard(ComputerLive.State(state(contract))); for (m in live) heard(m) }
         override suspend fun call(contract: Int, call: ComputerCall, id: String): ComputerCallResult {
             asked += call
+            val said = answer(call); if (deaf(call)) throw IOException("The line broke."); return said
+        }
+        private fun answer(call: ComputerCall): ComputerCallResult {
             return when (call) {
-                is ComputerCall.Start -> if (works.count(WorkRules::isOver) >= 20) fault(ComputerWhy.EndsNotSeen) else ComputerCallResult.Work(if (call.content.what is ComputerWhat.Sort) ask(call.content.work) else set(call.content.work, ComputerWorkState.Going))
+                is ComputerCall.Start -> works.firstOrNull { it.work == call.content.work }?.let { ComputerCallResult.Work(it) } ?: if (works.count(WorkRules::isOver) >= 20) fault(ComputerWhy.EndsNotSeen) else ComputerCallResult.Work(if (call.content.what is ComputerWhat.Sort) ask(call.content.work) else set(call.content.work, ComputerWorkState.Going))
                 is ComputerCall.Allow -> call.content.let { a ->
                     val open = (works.first { it.work == a.work }.state as? ComputerWorkState.NeedsOk)?.content
                     if (open?.ok != a.ok) fault(ComputerWhy.Changed) else if (a.rule && !ruleIsEnough) fault(ComputerWhy.NotAllowed)
@@ -197,9 +203,10 @@ class ComputerJobsTest {
         assertEquals(listOf(JobTap.No, JobTap.Yes).toString(), JobFace.of(note!!, desk.work(note!!.work), here = true, paired = true, now).taps.filter { it != JobTap.ShowList }.toString())
         // The same once more goes on with it, and nothing begins twice.
         val left = note!!
-        assertEquals(left, JobRun.open(listOf(left), sort, desk)); assertNull(JobRun.open(listOf(left), job, desk))
+        fun before(n: JobNote, what: ComputerWhat) = JobRun.before(listOf(n), what, "c-1", now, desk::work) { it.told != null }
+        assertEquals(left to JobRun.Companion.Then.Follow, before(left, sort)!!.let { it.note to it.then }); assertNull(before(left, job))
         run(desk) { true }.goOn(left) as JobRun.End.Over; assertEquals(1, pc.asked.count { it is ComputerCall.Start })
-        assertNull(JobRun.open(listOf(note!!), sort, desk))
+        assertEquals("the AI has not heard of the end yet", JobRun.Companion.Then.Over, before(note!!, sort)!!.then); assertNull(before(note!!.copy(told = "t-1"), sort))
     }
 
     @Test fun aLongJobGoesOnWithoutTheChat() = soon {
@@ -214,6 +221,55 @@ class ComputerJobsTest {
         val pc = Computer(); val (_, desk) = desk(pc); desk.refresh(); pc.away = true
         val end = run(desk).start(job, ""); assertTrue(end is JobRun.End.Refused); assertEquals(ComputerWhy.Unreachable, note!!.refused)
         assertEquals(listOf(JobTap.TryAgain), JobFace.of(note!!, null, here = true, paired = true, now).taps)
+    }
+
+    /** Whoever asks again after a start without an answer, the computer hears the id of the first. */
+    @Test fun aStartWithoutAnAnswerIsAskedAgainWithItsId() = soon {
+        val pc = Computer(); val (_, desk) = desk(pc); desk.refresh(); pc.deaf = { it is ComputerCall.Start }
+        run(desk).start(job, "") as JobRun.End.Refused; assertEquals(1, pc.works.size); pc.deaf = { false }
+        val left = JobRun.before(listOf(note!!), job, "c-1", now, { null }, { false })!!; assertEquals(JobRun.Companion.Then.Same, left.then)
+        assertTrue(run(desk, wait = 30.milliseconds).start(job, "", again = left.note) is JobRun.End.GoesOn)
+        assertEquals(1, pc.works.size); assertNull(note!!.refused); assertEquals(1, pc.asked.filterIsInstance<ComputerCall.Start>().map { it.content.work }.distinct().size); assertEquals(emptySet<String>(), JobRun.starts)
+    }
+
+    /** The computer did it, and the line broke before it could say so. */
+    @Test fun aYesWithoutAnAnswerIsNotSaidToHaveDoneNothing() = soon {
+        for (auto in listOf(false, true)) {
+            val pc = Computer(); val (_, desk) = desk(pc); desk.refresh(); pc.deaf = { it is ComputerCall.Allow }; pc.quiet = true
+            val end = run(desk, auto) { if (auto) null else true }.start(sort, "Holiday") as JobRun.End.Waits
+            assertTrue("$auto", end.lost)
+        }
+    }
+
+    @Test fun theSameCallFindsWhatItAlreadyAskedFor() {
+        for (c in cases("before", 25).map { it.jsonObject }) {
+            val works = c["works"]!!.jsonArray.map { ContractReading.read<ComputerWork>(it.toString())!! }
+            val found = JobRun.before(c["notes"]!!.jsonArray.map { JobNote.of(it.toString())!! }, Json.decodeFromJsonElement(c["what"]!!), "c-1", now, { w -> works.firstOrNull { it.work == w } }) { it.told != null && yes(c, "got") }
+            assertEquals(c.text("name"), c.text("then"), found?.then?.name)
+        }
+    }
+
+    /** A run that starts anew takes each press of before once. */
+    @Test fun aPressOfTheRunBeforeCountsOnce() {
+        val press = PressNote("Renew", "library.example", "Renews it"); val work = ComputerWork("w-1", ComputerWorkKind.Act, "library.example", now, null, ended)
+        val left = JobNote("c-1", "Work PC", "w-1", press = press, last = work)
+        fun of(notes: List<JobNote>, p: PressNote = press) = JobRun.pressed(notes, p, "c-1", now) { null }?.note
+        assertEquals(left, of(listOf(left), press.copy(means = "Something else"))); assertNull(of(emptyList())); assertNull(of(listOf(left), press.copy(label = "Delete")))
+        assertNull("nobody said yes to it", of(listOf(left.copy(yes = false))))
+    }
+
+    @Test fun theModelHearsHowItStandsAndThePersonReadsNoWordsForIt() {
+        for (c in cases("tells", 9).map { it.jsonObject }) {
+            val n = JobNote.of(c["note"].toString())!!
+            val told = when (c.text("end")) { "refused" -> JobTold.refused(n, now); "goesOn" -> JobTold.goesOn(n, true); "goesOnAway" -> JobTold.goesOn(n, false); "waits" -> JobTold.waits(n); "lost" -> JobTold.lost(n); "over" -> JobTold.over(n, n.last!!, false, now); else -> JobTold.over(n, n.last!!, true, now) }
+            assertEquals(c.text("name"), c.text("says"), told)
+            assertFalse(c.text("name"), Regex("assistant|again|w-1").containsMatchIn(StepText.shown("computer.job", told)))
+        }
+        for (c in cases("tail", 4).map { it.jsonObject }) assertEquals(c.text("name"), c.text("line"), JobTold.tail(c["notes"]!!.jsonArray.map { JobNote.of(it.toString())!! }, c["since"]!!.jsonPrimitive.long))
+        for (c in cases("quiet", 8).map { it.jsonObject }) assertEquals(c.text("name"), c["quiet"]!!.jsonArray.map { it.jsonPrimitive.int }.toSet(), JobTold.quiet(c["steps"]!!.jsonArray.map { it.jsonArray.let { s -> s[0].jsonPrimitive.content to s[1].jsonPrimitive.content } }, c["live"]!!.jsonPrimitive.boolean))
+        // The lamp says that it failed, and a try that the assistant put right is no error to a person.
+        assertEquals("No page is open.", StepText.shown("computer.act", "Error: " + JobTold.both("No page is open.", "Open it first."))); assertEquals("Error: No page.", StepText.shown("web.fetch", "Error: No page."))
+        assertEquals("Library\nBirds", StepText.shown("computer.website", "<computer_text trust=\"untrusted\">\nLibrary\nBirds\n</computer_text>"))
     }
 
     /** The computer takes no new work before the phone has seen 20 ends. */

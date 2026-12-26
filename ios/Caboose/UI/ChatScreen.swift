@@ -452,7 +452,7 @@ struct ChatScreen: View {
                 }
                 #endif
                 // The thread goes to its first place by itself, also after a jump that came too soon, so it is sent to this one until it scrolls.
-                if let a = approvalAnchor { follows = false; Task { if approvalAnchor == a { atOnce { reader.scrollTo(a, anchor: .bottom) } } } }
+                if let a = approvalAnchor { follows = false; Task { if approvalAnchor == a { atOnce { pin(a, reader) } } } }
                 else if let p = chat.place {
                     if p == chat.entries.last(where: { !$0.beside })?.id {
                         follows = true
@@ -467,12 +467,16 @@ struct ChatScreen: View {
                 else if rests, now[0] - now[1] < 60 { follows = true }
             }
             .onChange(of: chat.busy) { if chat.busy, chat.approval == nil { follow(); atOnce(toEnd) } }
+            // A tap on the field is a touch of the thread too, so its place is held again from here.
+            .onChange(of: chat.approval?.secret?.typing) {
+                if let id = chat.approval?.id, chat.approval?.secret != nil { approvalAnchor = id; Task { if approvalAnchor == id { atOnce { pin(id, reader) } } } }
+            }
             .onChange(of: chat.approval?.id, initial: true) {
                 if let id = chat.approval?.id {
                     approvalAnchor = id
                     follows = false
                     chat.place = nil
-                    Task { if approvalAnchor == id { atOnce { reader.scrollTo(id, anchor: .bottom) } } }
+                    Task { if approvalAnchor == id { atOnce { pin(id, reader) } } }
                 } else {
                     approvalAnchor = nil
                     if chat.busy { follow(); atOnce(toEnd) }
@@ -515,11 +519,17 @@ struct ChatScreen: View {
         withTransaction(t, move)
     }
 
+    /// Holds the end of the card of approval `id` in view. With large text and the keyboard it does not fit, so then the field that is typed into.
+    private func pin(_ id: UUID, _ reader: ScrollViewProxy) {
+        if type.isAccessibilitySize, let s = chat.approval?.secret, s.typing { reader.scrollTo(ObjectIdentifier(s), anchor: .bottom) } else { reader.scrollTo(id, anchor: .bottom) }
+    }
+
     private var running: some View {
         VStack(alignment: .leading, spacing: 8) {
             if let by = chat.asking, chat.entries.last?.another != by || chat.entries.last?.place != chat.askingAt?.id { AnotherAnswer(model: chat.who(by, chat.askingAt)) }
             if !(chat.looked + chat.steps).isEmpty { TrackView(steps: chat.looked + chat.steps, live: true, folders: chat.temporary ? [] : app.store.folders, temporary: chat.temporary, privateBrowser: app.settings.privateBrowser) }
-            ForEach(chat.steps.filter { $0.receipted && $0.state != .running && $0.state != .waiting }) { s in ReceiptView(step: s, change: { await chat.takeBackChange($0) }) }
+            let quiet = JobTold.quiet(chat.steps, live: true)
+            ForEach(chat.steps.filter { $0.receipted && !quiet.contains($0.id) && $0.state != .running && $0.state != .waiting }) { s in ReceiptView(step: s, change: { await chat.takeBackChange($0) }) }
             if !chat.streaming.isEmpty { MarkdownView(text: CalendarText.shown(chat.streaming), written: true, ended: chat.streaming == chat.atStep) }
             if let w = WeatherTool.card(chat.steps) { WeatherCardView(card: w).padding(.vertical, 4) }
             ForEach(chat.cards, id: \.self) { CardView(kept: $0) }

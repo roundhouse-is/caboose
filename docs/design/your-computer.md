@@ -256,7 +256,11 @@ A bank or a payment service that somebody added is only read. The contract has n
 |---|---|
 | The computer cannot be reached | The job goes on there. The card says so, and has the end when the computer is back |
 | The app is closed | The same. The end comes onto the card when the phone hears of it, also in a chat that is not open |
-| The answer is cut off and asked for again | It goes on with the job that is there |
+| The answer is cut off, made anew, or asked for again | The card stays with its **Undo**. The job that is there goes on. One that has ended in between is told to the assistant as done, and is not started again |
+| No answer comes to the start | The card says that it is not known whether it began. **Try again**, and the assistant too, ask with the same id, so it never runs twice |
+| No answer comes to a yes | The assistant is told that it is not known whether it was done |
+| The person taps **Undo** | The next message tells the assistant, at its end. The phone waits up to half an hour for the answer, because each file is moved back first |
+| Android stops a run of the timetable and starts it anew | The new run finds the jobs, the presses and the cards of the one before |
 | A run of the timetable meets a question | The card stays open for as long as the computer keeps it, the run ends as waiting, and a notice says so |
 | Many jobs end while nobody looks | The phone takes the ends and tells the computer, which takes no new job while 20 wait for that |
 

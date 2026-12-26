@@ -58,6 +58,12 @@ object ComputerBound {
      * lost ends by its own signs of life long before that, so this is only for a computer that never answers.
      */
     const val READS = 60
+    /** The answer to [call] may take so long. Undo moves each file back before it answers, and a browser may need a while for a page. */
+    fun of(call: ComputerCall): Duration = ANSWER * when (call) {
+        is ComputerCall.Open, is ComputerCall.Take, is ComputerCall.Undo -> READS
+        is ComputerCall.OpenWebsite, is ComputerCall.FollowLink, is ComputerCall.ActOnPage, ComputerCall.LookAtPage, ComputerCall.GoBack -> 4
+        else -> 1
+    }
     /** What the contract says of an answer that nobody has taken up. */
     val KEPT = 30.minutes
     /** What this phone says when it goes. The computer can do without it. */

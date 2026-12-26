@@ -29,6 +29,8 @@ object WebText {
     /** For the screen: [s] without any of the marks. A mark inside the text was made harmless by [safe], so those found are ours. */
     fun unfenced(s: String): String = s.replace(anyOpen, "").replace(close, "")
     private val open = Regex("^<(?:$WEB|$SERVICE) trust=\"untrusted\">\n")
-    private val anyOpen = Regex("<(?:$WEB|$SERVICE) trust=\"untrusted\">\n?")
-    private val close = Regex("\n</(?:$WEB|$SERVICE)>")
+    /** What a computer says, see [app.caboose.computer.ComputerTools]. */
+    private const val COMPUTER = "computer_text"
+    private val anyOpen = Regex("<(?:$WEB|$SERVICE|$COMPUTER) trust=\"untrusted\">\n?")
+    private val close = Regex("\n</(?:$WEB|$SERVICE|$COMPUTER)>")
 }

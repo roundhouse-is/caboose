@@ -4,11 +4,16 @@ import android.content.Context
 import app.caboose.agent.AgentEvent
 import app.caboose.agent.Answer
 import app.caboose.agent.Gates
+import app.caboose.agent.StepText
 import app.caboose.agent.ToolDef
 import app.caboose.agent.ToolEnv
 import app.caboose.agent.ToolLevels
 import app.caboose.agent.ToolStep
 import app.caboose.data.AppDb
+import app.caboose.data.Message
+import app.caboose.net.Json
+import app.caboose.turns.Journal
+import app.caboose.work.RunChats
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -102,7 +107,9 @@ object ComputerTools {
     /** What the computer says is not from the person. */
     private fun outside(text: String) = "<computer_text trust=\"untrusted\">\n${text.replace("computer_text", "computer text")}\n</computer_text>"
 
-    private class Not(message: String) : Exception(message)
+    /** [model] is what only the model needs, and no step shows it. */
+    private class Not(message: String, model: String = "") : Exception(JobTold.both(message, model))
+    private const val UNCLEAR = "That was not clear, so nothing was done."
     private suspend fun told(go: suspend () -> String) = try { go() } catch (e: Not) { "Error: ${e.message}" }
 
     private fun desks(ctx: Context) = ComputerStore.get(ctx).book.computers.filter { it.access == ComputerStanding.In }.map { ComputerDesk.of(ctx, it.id) }
@@ -120,7 +127,7 @@ object ComputerTools {
         if (here.isEmpty()) throw Not("${name(able.first())} cannot be reached. It may be asleep or off.")
         val chats = env.prefs.value.of(app.caboose.data.ModelJob.Chat).computer
         val root = JobArgs.root(a)
-        return here.singleOrNull() ?: here.singleOrNull { d -> d.view.value.folders.orEmpty().any { it.name.equals(root, ignoreCase = true) } } ?: here.firstOrNull { it.id == chats } ?: throw Not("The user has several computers: ${here.joinToString(", ", transform = ::name)}. Say which one.")
+        return here.singleOrNull() ?: here.singleOrNull { d -> d.view.value.folders.orEmpty().any { it.name.equals(root, ignoreCase = true) } } ?: here.firstOrNull { it.id == chats } ?: throw Not("There are several computers: ${here.joinToString(", ", transform = ::name)}.", "Say which one as computer. Ask the user when it is not clear.")
     }
 
     private fun why(said: ComputerDesk.Said, desk: ComputerDesk) = ComputerPageWords.said(said, name(desk), System.currentTimeMillis() / 1000)?.let { "${it.title} ${it.rest}".trim() } ?: ComputerPageWords.FAILED
@@ -129,11 +136,12 @@ object ComputerTools {
         if (a.text("folder").isEmpty()) {
             val all = desks(env.ctx).ifEmpty { throw Not("No computer is connected.") }
             for (d in all) d.refresh()
-            return@told outside(all.joinToString("\n") { d ->
+            val tools = all.joinToString(" ") { d -> "${name(d)} can do ${fit(d.view.value.computer?.can.orEmpty()).joinToString(", ").ifEmpty { "nothing of this" }}." }
+            return@told JobTold.both(outside(all.joinToString("\n") { d ->
                 val v = d.view.value
-                "${name(d)}: ${if (v.reach == ComputerDesk.Reach.Here) "can be reached" else "cannot be reached now"}. Tools: ${fit(v.computer?.can.orEmpty()).joinToString(", ")}.\n" +
+                "${name(d)}: ${if (v.reach == ComputerDesk.Reach.Here) "can be reached" else "cannot be reached now"}.\n" +
                     v.folders.orEmpty().joinToString("\n") { "- ${it.name}, ${JobWords.files(it.files)}" + if (it.away != null) ", not there now" else "" }.ifEmpty { "No folder is shared. The user adds one at the computer." }
-            })
+            }), tools)
         }
         val desk = desk(a, env, ComputerCan.Folders)
         val folders = desk.view.value.folders.orEmpty()
@@ -141,7 +149,7 @@ object ComputerTools {
         val shown = folders.firstOrNull { it.id == pick.folder }?.name ?: JobArgs.OWN
         when (val said = desk.list(pick.folder, pick.path.trimEnd('/'), a.text("find"), a.text("after").ifEmpty { null })) {
             is ComputerDesk.Said.Page -> outside(said.items.joinToString("\n") { i -> JobArgs.ref(shown, i.path) + if (i.files != null) "/ (folder, ${JobWords.files(i.files)})" else " (${ComputerPageWords.size(i.bytes)}, ${day(i.changed)})" }.ifEmpty { "There is nothing in it." } +
-                (said.more?.let { "\nThere is more: the same again with after=\"$it\"." }.orEmpty()))
+                said.more?.let { StepText.forModel("There is more: the same again with after=\"$it\".") }.orEmpty())
             else -> throw Not(why(said, desk))
         }
     }
@@ -165,16 +173,34 @@ object ComputerTools {
         begin(JobArgs.sort(a, desk.view.value.folders.orEmpty()), desk, env, SORT)
     }
     private suspend fun begin(read: JobArgs.Read, desk: ComputerDesk, env: ToolEnv, tool: String): String = when (read) {
-        is JobArgs.Read.Not -> throw Not(read.why)
-        is JobArgs.Read.Step, is JobArgs.Read.Secret -> throw Not("This is no job.")
+        is JobArgs.Read.Not -> throw Not(UNCLEAR, read.why)
+        is JobArgs.Read.Step, is JobArgs.Read.Secret -> throw Not(UNCLEAR)
         is JobArgs.Read.What -> {
             // An answer that was cut off asks for the same once more. It goes on with the one that is there.
-            val notes = env.db.dao().messagesOnce(env.chat).filter { it.kind == JobNote.KIND }.mapNotNull { JobNote.of(it.content) }
-            val run = run(desk, env, tool)
-            val end = JobRun.open(notes, read.what, desk)?.let { run.goOn(it) } ?: run.start(read.what, read.folder)
+            val run = run(desk, env, tool); val rows = env.db.dao().messagesOnce(env.chat)
+            val left = left(env); val here = rows.mapNotNull(::note)
+            val before = JobRun.before(left + here, read.what, desk.id, now(), desk::work) { n -> n.work in JobRun.handed || heard(n, rows, env) }
+            if (before != null && left.any { it.work == before.note.work }) JobNotes.move(env.ctx, before.note.work, env.chat)
+            val end = when (before?.then) {
+                null -> run.start(read.what, read.folder)
+                JobRun.Companion.Then.Same -> run.start(read.what, read.folder, again = before.note)
+                JobRun.Companion.Then.Follow -> run.goOn(before.note)
+                JobRun.Companion.Then.Over -> JobRun.End.Over(before.note, before.work!!).also { JobRun.handed += before.note.work }
+            }
             if (done(end)) env.acted()
-            tell(end, desk)
+            tell(end, env, before = before?.then == JobRun.Companion.Then.Over)
         }
+    }
+
+    private fun now() = System.currentTimeMillis() / 1000
+    private fun note(m: Message) = if (m.kind == JobNote.KIND) JobNote.of(m.content) else null
+    /** The cards of the same run of the timetable, which Android stopped or killed and started anew in another chat. */
+    private suspend fun left(env: ToolEnv): List<JobNote> = if (!env.alone) emptyList() else RunChats.before(env.ctx, env.chat).flatMap { env.db.dao().messagesOnce(it) }.mapNotNull(::note)
+    /** The chat still has the call that told the model how [n] ended. The answer stands after the card, and some models count their calls anew in each. */
+    private fun heard(n: JobNote, rows: List<Message>, env: ToolEnv): Boolean {
+        val call = n.told?.ifEmpty { null } ?: return false
+        fun List<ToolStep>.has() = any { it.id == call && it.name.startsWith("computer.") && it.result != Journal.CLOSED }
+        return env.before.has() || rows.dropWhile { note(it)?.work != n.work }.any { m -> m.toolJson?.let { runCatching { Json.decodeFromString<List<ToolStep>>(it) }.getOrNull() }.orEmpty().has() }
     }
 
     private fun done(end: JobRun.End) = end is JobRun.End.Over && end.work.state is ComputerWorkState.Ended && end.note.yes != false
@@ -204,21 +230,21 @@ object ComputerTools {
     /** The word on the button. */
     fun yes(card: ComputerOkCard) = when (card.deed) { ComputerDeed.Press -> "Press it"; ComputerDeed.Move -> "Move them"; ComputerDeed.Put -> "Put them there"; ComputerDeed.Delete -> "Delete them"; else -> "Go on" }
 
-    private fun tell(end: JobRun.End, desk: ComputerDesk): String {
+    /** The end of a work is told once: from then on the chat has it. */
+    private suspend fun tell(end: JobRun.End, env: ToolEnv, before: Boolean = false): String {
         val note = end.note
-        val face = JobFace.of(note, (end as? JobRun.End.Over)?.work, here = true, paired = true, System.currentTimeMillis() / 1000)
-        val head = "Work ${note.work} at ${name(desk)}"
         return when (end) {
-            is JobRun.End.Refused -> "Error: ${face.lines.joinToString(" ")}"
-            is JobRun.End.GoesOn -> "$head goes on there${if (end.here) "" else ", and the computer cannot be reached now"}. The card in the chat shows how it ends. Do not start it again."
-            is JobRun.End.Waits -> "$head waits for the user's yes, on its card in the chat. Nothing was done yet. Say so, and do not start it again."
+            is JobRun.End.Refused -> "Error: ${JobTold.refused(note, now())}"
+            is JobRun.End.GoesOn -> JobTold.goesOn(note, end.here)
+            is JobRun.End.Waits -> if (end.lost) JobTold.lost(note) else JobTold.waits(note)
             is JobRun.End.Over -> {
+                JobNotes.change(env.ctx, note.work) { it.copy(told = env.call) }
                 val made = (end.work.state as? ComputerWorkState.Ended)?.content?.files.orEmpty().takeIf { note.what is ComputerWhat.Job }.orEmpty()
                 val more = (end.work.state as? ComputerWorkState.Ended)?.content?.count?.minus(made.size)?.takeIf { it > 0 && made.isNotEmpty() }
-                val failed = face.tone == JobFace.Tone.Bad
-                (if (failed) "Error: " else "") + "$head: ${face.lines.joinToString(" ")}" +
-                    (if (made.isEmpty()) "" else "\nThe new files, kept apart from the user's:\n" + outside(made.joinToString("\n") { JobArgs.ref(JobArgs.OWN, it.path) } + (more?.let { "\nand $it more" }.orEmpty())) + "\ncomputer_job with do=put and work=${note.work} puts them into a folder, when the user wants that.") +
+                val files = (if (made.isEmpty()) "" else "\nThe new files, kept apart from the old ones:\n" + outside(made.joinToString("\n") { JobArgs.ref(JobArgs.OWN, it.path) } + (more?.let { "\nand $it more" }.orEmpty()))) +
                     JobWords.notDone(end.work.tried).let { if (it.isEmpty()) "" else "\n" + outside(it.joinToString("\n")) }
+                (if (JobFace.of(note, end.work, here = true, paired = true, now()).tone == JobFace.Tone.Bad) "Error: " else "") +
+                    JobTold.over(note, end.work, before, now(), files, if (made.isEmpty()) "" else " computer_job with do=put and work=${note.work} puts them into a folder, when the user wants that.")
             }
         }
     }
@@ -235,31 +261,38 @@ object ComputerTools {
         val here = pages[at(env, desk)]
         when (a.text("do")) {
             "open" -> {
-                val (site, address) = JobArgs.website(a.text("address")).also { if (it.first.isEmpty()) throw Not("\"open\" needs \"address\".") }
+                val (site, address) = JobArgs.website(a.text("address")).also { if (it.first.isEmpty()) throw Not(UNCLEAR, "\"open\" needs \"address\".") }
                 page(desk.hear(ComputerCall.OpenWebsite(ComputerCallOpenWebsiteInner(site, address)), PAGE), desk, env, site)
             }
             "look" -> page(desk.hear(ComputerCall.LookAtPage, PAGE), desk, env, here?.website.orEmpty())
             "follow" -> {
                 here ?: throw Not(JobWords.why(ComputerWhy.NothingOpen, name(desk)))
-                page(desk.hear(ComputerCall.FollowLink(ComputerCallFollowLinkInner(here.stamp, a.number("number") ?: throw Not("\"follow\" needs \"number\"."))), PAGE), desk, env, here.website)
+                page(desk.hear(ComputerCall.FollowLink(ComputerCallFollowLinkInner(here.stamp, a.number("number") ?: throw Not(UNCLEAR, "\"follow\" needs \"number\"."))), PAGE), desk, env, here.website)
             }
             "back" -> page(desk.hear(ComputerCall.GoBack, PAGE), desk, env, here?.website.orEmpty())
             "close" -> { pages.remove(at(env, desk)); desk.hear(ComputerCall.CloseWebsite); "The page is closed." }
-            else -> throw Not("\"do\" is one of open, look, follow, back, close.")
+            else -> throw Not(UNCLEAR, "\"do\" is one of open, look, follow, back, close.")
         }
     }
 
     private suspend fun act(a: JsonObject, env: ToolEnv): String = told {
         val desk = desk(a, env, ComputerCan.ActOnWebsites)
-        val here = pages[at(env, desk)] ?: throw Not("Open the page with computer_website first.")
-        val step = when (val s = JobArgs.step(a)) { is JobArgs.Read.Step -> s; is JobArgs.Read.Secret -> return@told secret(s.number, here, desk, env); is JobArgs.Read.Not -> throw Not(s.why); else -> throw Not("This is no step.") }
+        val here = pages[at(env, desk)] ?: throw Not("No page is open.", "Open it with computer_website first.")
+        val step = when (val s = JobArgs.step(a)) { is JobArgs.Read.Step -> s; is JobArgs.Read.Secret -> return@told secret(s.number, here, desk, env); is JobArgs.Read.Not -> throw Not(UNCLEAR, s.why); else -> throw Not(UNCLEAR) }
+        val press = PressNote(ComputerText.clean(here.things.firstOrNull { it.number == step.number }?.label.orEmpty(), ComputerText.NAME), here.website, a.text("means"))
+        // The run was stopped and began anew: each press of before counts once, and is not done a second time.
+        if (step.step is ComputerStep.Press) JobRun.pressed(left(env), press, desk.id, now(), desk::work)?.let { b ->
+            JobNotes.move(env.ctx, b.note.work, env.chat)
+            val end = if (b.then == JobRun.Companion.Then.Over) JobRun.End.Over(b.note, b.work!!) else run(desk, env, ACT).goOn(b.note)
+            if (done(end)) env.acted()
+            return@told tell(end, env, before = true)
+        }
         val heard = desk.hear(ComputerCall.ActOnPage(ComputerCallActOnPageInner(here.stamp, step.number, step.step)), PAGE)
         if (step.step is ComputerStep.Type && (heard.result as? ComputerCallResult.Fault)?.content?.why == ComputerWhy.Secret)
-            throw Not("This field takes no text from you. For a password or a code use do=secret: the user types it on the phone. A card number only the user types, at ${name(desk)}.")
+            throw Not("Caboose types nothing into this field by itself.", "For a password or a code use do=secret: the user types it on the phone. A card number only the user types, at ${name(desk)}.")
         val work = (heard.result as? ComputerCallResult.Work)?.content ?: return@told page(heard, desk, env, here.website)
-        val label = here.things.firstOrNull { it.number == step.number }?.label.orEmpty()
-        val end = run(desk, env, ACT).press(work, PressNote(ComputerText.clean(label, ComputerText.NAME), here.website, a.text("means")))
-        val told = tell(end, desk)
+        val end = run(desk, env, ACT).press(work, press)
+        val told = tell(end, env)
         if (!done(end)) return@told told
         env.acted()
         told + "\nThe page after it:\n" + page(desk.hear(ComputerCall.LookAtPage, PAGE), desk, env, here.website)
@@ -277,7 +310,7 @@ object ComputerTools {
         val title = AppDb.get(env.ctx).dao().conversation(env.chat)?.title.orEmpty()
         try {
             if (!Gates.ask(gate, chatId = env.chat, chatTitle = title, isRun = env.alone, temporary = env.temporary) { env.show(gate) } || !typed.ready)
-                return "The user has not typed it${if (gate.answer == Answer.CannotAsk) ", because nobody is there now" else ""}. Nothing was filled in. Do not ask for it in the chat."
+                return JobTold.both("The ${if (code) "code" else "password"} was not typed${if (gate.answer == Answer.CannotAsk) ", because nobody was there" else ""}, so nothing was filled in.", "Do not ask for it in the chat.")
             val heard = desk.hear(ComputerCall.ActOnPage(ComputerCallActOnPageInner(here.stamp, number, ComputerStep.Secret(ComputerStepSecretInner(typed.take())), ComputerSaidYes.Person)), PAGE)
             if ((heard.result as? ComputerCallResult.Fault)?.content?.why == ComputerWhy.CallNotKnown)
                 throw Not("Caboose on ${name(desk)} is too old to take a password from the phone. The user can sign in there, under Websites, or update it.")

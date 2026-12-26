@@ -32,6 +32,10 @@ nonisolated struct JobNote: Codable, Equatable, Sendable {
     var byRule: Bool?
     /// Taken back, and so many files could not go back.
     var undone: Int?
+    /// When it was taken back, in milliseconds, so that the next message tells the model.
+    var undoneAt: Int64?
+    /// The call that the model was told the end by. It counts as long as the chat still has that call: an answer that was dropped or cut off told nothing.
+    var told: String?
     /// Another one goes on with the rest, so this one offers no more than Undo.
     var wentOn: Bool?
 
@@ -52,7 +56,7 @@ nonisolated struct JobFace: Equatable, Sendable {
 
     private static let undoFor = 7 * Since.day
     /// So long a computer keeps a work, and a day more.
-    private static let kept = 8 * Since.day
+    static let kept = 8 * Since.day
 
     /// `work` is the newest that is known, nil when nothing is. `here`: the computer is reached now, so that a tap can do something. `paired`: it
     /// is still a computer of this phone.
@@ -70,7 +74,7 @@ nonisolated struct JobFace: Equatable, Sendable {
         }
         if !WorkRules.isOver(known), Int(known.started) + kept < now { return face(.over, ["How it ended is not known any more."]) }
         let lost = JobWords.loses(note), wentOn = note.wentOn == true
-        let undone = switch note.undone { case nil: ""; case 0?: "Everything is back."; case 1?: "It was taken back, but 1 file could not go back."; case let n?: "It was taken back, but \(n) files could not go back." }
+        let undone = JobWords.undone(note)
         let undo: [JobTap] = note.undone == nil && WorkRules.undo(known) != nil && now < Int(known.started) + undoFor ? [.undo] : []
         var again: [JobTap] = [], without: [JobTap] = []
         if !wentOn, case .job(let job)? = note.what {

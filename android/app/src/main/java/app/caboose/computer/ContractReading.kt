@@ -29,7 +29,7 @@ object ContractReading {
      *
      * The contract may get another word or another kind of thing without another number. One that this app does not know becomes the one that
      * says least, which is the one that the computer itself puts there for an older phone. Otherwise one file with a new reason would make the
-     * whole state unreadable. A work of such a kind is left out. A question never is, because the computer waits for an answer: see [NOT_KNOWN].
+     * whole state unreadable. A work of such a kind is left out, and so is a part of a page. A question never is, because the computer waits for an answer: see [NOT_KNOWN].
      *
      * An AI is switched off only when the computer says `true`. Anything else there is the same as nothing.
      */
@@ -42,6 +42,8 @@ object ContractReading {
             else if (key == "content" && value is JsonObject && e.type() == "looked") looked(value)
             else if (key == "why" && "service" !in e && "at" !in e && value is JsonPrimitive && value.isString && value.content !in whys) JsonPrimitive(ComputerWhy.Failed.string)
             else if (key == "works" && value is JsonArray) JsonArray(value.map(::known).filter { reads(serializer<ComputerWork>(), it) })
+            // A number that is left out here is one that nobody can press.
+            else if (key == "things" && value is JsonArray) JsonArray(value.map(::known).filter { reads(serializer<ComputerWebThing>(), it) })
             else least(key, e)?.let { l -> known(value).takeIf { it is JsonNull || reads(l.type, it) } ?: l.instead } ?: known(value)
         })
         is JsonArray -> JsonArray(e.map(::known))

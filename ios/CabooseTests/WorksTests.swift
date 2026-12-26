@@ -104,7 +104,9 @@ private final class Here {}
             let card = ComputerOkCard(ok: "o-1", deed: deed, thing: c["thing"]?.text ?? "Renew all", place: .website(.init(website: "library.example", address: "library.example/loans")), count: 1, folders: nil, items: items, until: 0)
             let answers = CardAnswers(works: ComputerKeep(.temporaryDirectory.appending(path: UUID().uuidString)).of("c-1"), now: { 100 }) { if case .allow(let a) = $0 { sent.append(a) }; return said }
             let yes = JobYes(auto: { auto }, answers); auto.toggle()
-            #expect(try await (yes.to("w-1", card) == nil) == c["person"]?.flag, name)
+            var lost = false
+            let answer = try await yes.to("w-1", card, lost: &lost)
+            #expect((answer == nil) == c["person"]?.flag, name)
             #expect(sent == (c["sent"]?.flag == true ? [ComputerAllow(work: "w-1", ok: "o-1", yes: true, rule: true)] : []), name)
             // A tap still counts after that.
             #expect(try await answers.answer("w-1", card, nil, yes: true, byItself: false) == said, name); #expect(sent.last?.rule == false, name)

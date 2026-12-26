@@ -13,6 +13,7 @@ import app.caboose.TestKeyStore
 import app.caboose.agent.Answer
 import app.caboose.agent.ToolStep
 import app.caboose.audio.Listen
+import app.caboose.computer.JobNote
 import app.caboose.data.AppDb
 import app.caboose.data.Conversation
 import app.caboose.data.JobPick
@@ -187,6 +188,25 @@ class ChatVmNavTest {
             db.openHelper.writableDatabase.execSQL("DROP TRIGGER gone")
             Prefs.get(app).update { saved }; GatewayLink.forget(ModelServer.FIRST)
         }
+    }
+
+    /** The card is the only place for the Undo of a job, and without it the new answer would start the job again. */
+    @Test fun anAnswerThatIsMadeAnewKeepsTheCardOfItsJob() {
+        val db = AppDb.get(app); val saved = Prefs.get(app).value
+        val url = MockWebServer().use { it.url("/").toString().trimEnd('/') }
+        Prefs.get(app).update { it.copy(servers = listOf(ModelServer(ModelServer.FIRST, url, key = "stand-in")), jobs = mapOf(ModelJob.Chat to JobPick("", "chat-a")), onboarded = true) }
+        val note = JobNote("c-1", work = "w-1", folder = "Holiday").encode()
+        runBlocking {
+            db.dao().upsert(Conversation("jobs", "Photos", 1, 1))
+            fun row(role: String, text: String, kind: String = "text") = Message(conversationId = "jobs", role = role, content = text, createdAt = 1, kind = kind)
+            listOf(row("user", "Sort my photos"), row("system", note, JobNote.KIND), row("assistant", "Cut off.", "error")).forEach { db.dao().insert(it) }
+        }
+        try {
+            val chat = vm(); chat.open("jobs"); until { chat.convId.value == "jobs" }
+            // The message waits for the server, and the card waits with it.
+            chat.regenerateFrom(runBlocking { db.dao().messagesOnce("jobs").last() }); until { !chat.busy && runBlocking { db.dao().messagesOnce("jobs").none { it.kind == "error" && it.content == "Cut off." } } }
+            assertEquals(listOf(note), runBlocking { db.dao().messagesOnce("jobs").filter { it.kind == JobNote.KIND }.map { it.content } })
+        } finally { Prefs.get(app).update { saved }; GatewayLink.forget(ModelServer.FIRST) }
     }
 
     /** The app has a model for the chat and one for the questions of a folder page. */
