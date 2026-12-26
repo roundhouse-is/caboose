@@ -14,7 +14,7 @@
 - [Folders](folders.md) - Keep track of a repair, a claim or a trip: the card, the page, the days of a trip, papers, sharing as a PDF, copies in your Drive, new mails, corrections, closing, and what is kept.
 - [Your shopping](shopping.md) - Orders as pages inside one folder, tracking links, the last day to return, watched prices that start with one sentence, and the one notice a day when something gets cheaper.
 - [Chat, approvals and attachments](chat.md) - Approval cards, message actions, sharing and saving, asking about a part of an answer, attachments, Live cues and accessibility.
-- [About me](about-me.md) - What Caboose knows about you, where it has it from and how much it counts, and how to change, turn down, save or delete it.
+- [About me](about-me.md) - What Caboose knows about you and finds in your trips and bills, where it has it from and how much it counts, and how to change, turn down, save or delete it.
 - [Library](library.md) - Documents, pictures and files: open their chat, share, delete, and search.
 - [Documents](documents.md) - Reports, plans, lists and tables to keep: read them, ask for a change, go back to an earlier version.
 - [Voice](voice.md) - Who reads your answers aloud, your server or the phone, in which voice and how fast.

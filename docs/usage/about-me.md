@@ -16,7 +16,27 @@ tags: [memory, privacy, chat]
 |---|---|
 | Tell Caboose something | **Add** on the page, one thing at a time. Or say it in a chat, such as "Remember that I eat no meat" |
 | Keep an answer | **Keep in About me**, see [chats](chat.md) |
+| Let trips and bills add to it | Nothing to do, see [what Caboose finds](#what-caboose-finds) |
 | Let chats add to it | Nothing to do. When you mention something lasting about yourself, the assistant can keep it. The chat then says so and has **Undo** |
+
+## What Caboose finds
+
+Caboose counts what repeats in your trips and in **Your bills**: that tickets on a way cost less when you book early, that you pay more for a subscription, when your trains leave and where your trips begin. The counting happens on your phone, and nothing is sent for it. When your mail address has your name, as in mara.lind@, tickets for others are left out.
+
+Something new stands on top of the page, one thing at a time. You get no notice for it.
+
+| What you want | How |
+|---|---|
+| See what it was counted from | Tap it. The tickets or bills are listed, and each opens its folder |
+| Leave it as it is | **Keep**, or nothing. It helps in answers when it fits |
+| Not hear of it again | **Not for me**. When a price goes up once more, Caboose tells you about that rise |
+| Stop the counting | The three dots, **Only what comes up in chats**. What you set to **Always** stays, with the day it was counted until |
+
+Prices are counted only for music, video, phone, power, software, news, gym, rent, car insurance and home insurance, and only when the bill says clearly what it is for. The newest two bills of each company from before this came are read again once by your server, as part of a usual look. It needs a few trips or bills first, so the page may stay without such a thing for months. Caboose does not work out anything about your health, faith, politics, love life, money worries or other people.
+
+## In an answer
+
+When something from this page went along with your question, the answer has the line **From About me: 2 things**. Tap it to see them, and tap one to change how much it counts.
 
 ## One thing
 
@@ -44,7 +64,8 @@ When you delete a thing instead, its words are gone. The chat it came from then 
 
 | Choice | What it does |
 |---|---|
-| **What comes up in chats** | Caboose keeps what you mention about yourself and uses it in answers |
+| **Chats, trips and bills** | Caboose keeps what you mention about yourself, and counts what repeats in your trips and bills |
+| **Only what comes up in chats** | Nothing is counted. What was counted goes, except what you set to **Always** |
 | **Nothing** | Nothing new is kept and nothing is used. What is there stays until you delete it |
 | **Save as a file** | All of it as plain text, to read, print or send |
 | **Delete everything** | Asks first. What you turned down goes too, so it could come back |

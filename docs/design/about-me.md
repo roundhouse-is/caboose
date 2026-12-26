@@ -1,7 +1,7 @@
 ---
 type: Design
 title: About me
-description: One page for what Caboose knows about the person, by topic and with its proof. Three words say how much a thing counts, what was turned down stays away, and all of it can be changed, taken back, saved or deleted.
+description: One page for what Caboose knows about the person, by topic and with its proof. The phone counts what repeats in trips and bills, and an answer names what went along with its question. Three words say how much a thing counts, what was turned down stays away, and all of it can be changed, taken back, saved or deleted.
 status: stable
 tags: [design, memory, privacy, android, ios]
 ---
@@ -14,6 +14,7 @@ tags: [design, memory, privacy, android, ios]
 
 | Part | What it holds |
 |---|---|
+| New for you | One thing that was [counted](#what-caboose-counts) and has no answer yet, with its numbers, **Not for me** and **Keep**. It counts already, so nothing has to be done. After two weeks it is a row like any other |
 | Travel, Food, Shopping, Home, Other | The things of that topic, those that count always first, then the newest. Three of them, or four when there are just four, and **Show all** with the number behind that. A topic with nothing in it is not there |
 | Each thing | Its words, its proof and **Always** when it counts always. No other mark, as **When it fits** is the usual case |
 | Also here | **How Caboose talks to you** (the instructions), **Not for me**, **Payees from your bills**, and where all of it is stored with the last backup |
@@ -22,7 +23,7 @@ tags: [design, memory, privacy, android, ios]
 
 A tap opens one thing: its words, the proof, the three words with one sentence that says what the chosen one does, **Change** and **Delete**. The proof opens the chat when it is still there. The same sheet opens from the search on Chats and, on Android, from the side panel of a chat.
 
-The page has no count, no notice and no "new" mark. It shows what is stored and guesses nothing.
+Something new shows only on the page itself: no notice, and no mark on the way to it. The page shows what is stored and guesses nothing.
 
 ## Proof
 
@@ -32,8 +33,44 @@ The page has no count, no notice and no "new" mark. It shows what is stored and 
 | From a chat on 24 Dec | It came from a chat, and that is not sure. Everything a model kept before this page has this |
 | You added this on 24 Dec | Written on the page |
 | Saved from an answer on 24 Dec | The person kept an answer |
+| 7 tickets in your trips, 8 bills in Your bills, Your last 6 trips | It was counted on the phone. The sheet has the sums and each ticket or bill, and a tap on one opens its folder |
 
 Things from before this page have no chat to open, as it was not stored.
+
+## What Caboose counts
+
+Code on the phone looks through the trips and **Your bills** that are kept or closed. It runs when folders changed and when the page opens. No model is asked, so nothing is sent for it. A model adds no kind and writes no sentence.
+
+| Kind | Becomes a thing when | Stays out |
+|---|---|---|
+| Tickets that cost less early | Three tickets or more at least 14 days ahead and three in the last 3 days, on different days, on one way or there and back, with one currency and as many people. The early ones cost at least a quarter less on average and are spread over more than 90 days, with late ones among them, and the newest is at most half a year old. Both ways, every currency and every number of people are one thing, and the newest tickets speak for it | Cheap tickets of one season. A mail with two sums, or with a hotel or a car in it. A ticket booked nobody knows when. Points, and a ticket for nothing |
+| A subscription for which the person pays more | Two bills or more at one price, then two or more at a higher one, higher than any before, at least 12 a year in its currency. They come 20 to 45 days apart, also when a paper says that it is monthly, and the last is at most 45 days old. The papers were read as music, video, phone, power, software, news, gym, rent, car insurance or home insurance | Everything of another kind, or that no paper gives a kind. A price that fell or is back at an old level, one dear month, a bill that is another one each month, free months at the start, two plans of one provider, a bill once a quarter or a year |
+| The time of trains | The first train of five trips or more, on five days, leaves after 8:00 to 11:00 or before 5:00 to 9:00. From six trips on one may be an exception, but none of the newest three. These are at most half a year old | Trips that all begin after noon: that is when work ends. A folder that has only the way home |
+| Where trips begin | The first train or bus of three trips or more, and of three in four, leaves from one place. The newest three do, and are at most half a year old: people move and jobs end. Something shows that it is home: a trip ends there again, or trips lead from it to two places | Flights. A folder that has only the way home |
+
+All of it is from the last 12 months, and only from what is over. A cancelled ride and a ticket that names only somebody else, or only a child, are left out. The person is who their mail address names, as in mara.lind@, else who most trips name. When that is not known and a second person travels alone on two trips or more, nobody can tell whose habit it is, so nothing is said of a time or a place. Two trips are no habit.
+
+**Never about** health, faith, politics, love life, money worries or other people. Your health and medical bills are not read. Four kinds are all there is, and none of them is about a person. A price could still say something delicate, such as that of a dating service or a loan. So only the ten harmless kinds in the table are counted. The model that reads a bill for its folder answers two questions more, so no word is sent for the counting:
+
+- Does it have to do with faith, politics, health, care, love, sex or debts? It copies the line that says what is paid for first, and is told to look at who sells it and for whom it is made: a paper of a party is politics, and not news.
+- Which of the ten kinds is it?
+
+Both have to say that it is harmless. A yes, or another kind, makes it silent. When one of the two is missing, nothing is known. The answer to the first question is not kept, only the kind.
+
+**Bills without a kind.** They take the kind of the provider's other bills when those agree. One bill that was read as something else silences the provider when it is the newest that has a kind, when there is a second one, or when fewer than two are harmless. The newest two bills of each provider that were read before there was a kind are read again once, quietly, with a later look at **Your bills**. That fills only blank fields of the subscription, and on a bill that the person corrected only the kind. Without a server it is tried three times.
+
+It says "You pay Tonwelle 3.00 EUR more a month" and not that Tonwelle costs more: the person may have taken a bigger plan or a bigger flat.
+
+**A few, one after the other.** A new thing comes when the last one has its answer, or after a week without one, and at most three in a week. What helps most comes first: a dearer subscription, then tickets, then the two habits.
+
+| The person | What happens |
+|---|---|
+| Does nothing | It counts **When it fits**. New numbers take the place of the old ones, and a thing that holds no more goes without a word |
+| **Always** | It stays, also when it holds no more or nothing is counted any more. Then it says "Counted until 4 Dec 2026", on the page and to the model |
+| **Never** or **Not for me** | It is remembered by its kind and its subject, so it does not come back with other numbers, for the other way or in another currency. Of a price it is that one rise: the next one is news again. After two of a kind with none kept, that kind brings nothing new, except prices |
+| **Change** | The words of the person count, and it is not counted again |
+| **Delete** | The words are gone. The same tickets do not bring it back, new ones can |
+| Said it before | It is not brought up, also when it was turned down in their own words |
 
 ## The three words
 
@@ -46,7 +83,11 @@ Things from before this page have no chat to open, as it was not stored.
 
 The start takes 3, 8, 20 or 40 things by the size of the window, and one message at most as many that fit, what fits best first. Things under no topic are asked about one by one, and so are those of a topic that has more than may go along, so that an old allergy does not lose to newer dishes. When a thing has no place in the start the sheet says so. A thing goes along once in a chat, because the model reads the earlier messages again.
 
-**The start of a chat never changes.** What was turned down, changed or deleted after the chat began is named at the end of each message from then on: "No longer counts for the user, do not use it". So is what an earlier message brought. The last word counts: what the person uses again is told again with the next message, and turning About me on again is said once.
+What the person said goes before what was counted, so a counted thing never takes the place of an allergy. A counted thing goes along with its numbers.
+
+**Under an answer** stands "From About me: 3 things" when something went along with its question. A tap lists them, and each opens as on the page. It is a line and no card, because the answer is what matters and most people read past it. It names what went with this message. What went with the start of the chat or an earlier message is not named again, so without a decision model, where things go with the start, the line is rare.
+
+**The start of a chat never changes.** What was turned down, changed or deleted after the chat began is named at the end of each message from then on: "No longer counts for the user, do not use it". So is what an earlier message brought. A counted thing that still holds with new numbers is not named. The last word counts: what the person uses again is told again with the next message, and turning About me on again is said once.
 
 ## What was turned down
 
@@ -64,7 +105,7 @@ The tool tells the model which of these it was, so that the answer in the chat i
 
 ## What Caboose may keep
 
-**What comes up in chats** or **Nothing**. With **Nothing** nothing is kept, nothing goes along and the search tool finds none of it. What is there stays, and the page says **About me is off**. An open chat is told with each message not to use what stands in its start.
+**Chats, trips and bills**, **Only what comes up in chats** or **Nothing**. The first is how it begins. With the second nothing is counted, and what was counted goes, except what the person set to **Always**. What was turned down stays remembered. With **Nothing** nothing is kept, nothing goes along and the search tool finds none of it. What is there stays, and the page says **About me is off**. An open chat is told with each message not to use what stands in its start.
 
 ## Nowledge Mem
 
@@ -80,17 +121,21 @@ No second store and no copy: the table `memories` (Android, from database versio
 | `never`, `neverAt` | Turned down, and when |
 | `topic` | travel, food, shopping, home or other. Empty until it is sorted |
 | `chat`, `said` | The chat it came from, and whether the person said it there |
+| `key`, `counted`, `fresh` | Of a counted thing: its kind and subject, what it was counted from, and that it has no answer yet. Android from database version 50. It has the source `found` |
 | `forgot`, on the chat | Something that came from this chat was deleted |
 
 **Topics.** `memory_save` takes an optional topic from the fixed list, so its text is the same in every turn. What has none is sorted when the page opens, by the decision model, 20 at a time. Under 0.6 it stands under Other, and without a decision model all of it does. The person can move a thing under **Change**. No topic is about health, faith, money or people: such a thing stands under Other, as visible as it was.
 
-**Backup.** The new fields are in the backup, on both phones under the same names. A backup from an older version brings its memories back as **Always** or **When it fits**. An older version reads a new backup, keeps every thing and does not know **Never**, so it uses those things again.
+**Backup.** The new fields are in the backup, on both phones under the same names. A backup from an older version brings its memories back as **Always** or **When it fits**. An older version reads a new backup, keeps every thing and does not know **Never**, so it uses those things again. What was counted and deleted, and whether anything is counted, are settings in the backup. A backup that is not locked has no trips and no bills, so of what was counted it has only what counts always, with its day and without its tickets and bills, and the words of what was turned down.
 
-The rules are pure and the same on both phones: `agent/AboutMe.kt` and `Agent/AboutMe.swift`, fed by the shared cases in `about-me.json`. `AboutDesk` asks the models and writes the store.
+**Search by meaning.** The words of a thing go to the model that makes numbers of them, as before. Those of a counted thing do not.
+
+The rules are pure and the same on both phones: `agent/AboutMe.kt` and `Agent/AboutMe.swift`, fed by the shared cases in `about-me.json`. `AboutDesk` asks the models and writes the store. The counting is in `Insights` with the cases in `insights.json`, most of them things that must not become one, and `InsightDesk` reads the folders for it.
 
 ## Decided by the owner
 
 - The words **Always**, **When it fits** and **Never**.
 - Diet, likes and dislikes live here, allergies in [Your health](health-folder.md).
 - **Delete** here, and **Take it out** in the folders as it is.
-- Caboose will look through trips and bills on the phone by itself, and shows one insight at a time with its proof. This is not built and the page does not offer it. It waits for the words in the privacy policy.
+- Caboose looks through trips and bills on the phone from the start, and shows one thing at a time with its proof.
+- An answer in a chat may use everything on this page. A lock hides the display only.
