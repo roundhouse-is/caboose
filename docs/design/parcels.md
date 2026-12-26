@@ -27,7 +27,7 @@ flowchart LR
   L --> E[Picked up, with Undo]
 ```
 
-Caboose looks for these mails in every mailbox that may be read, also without Your shopping. Each mail is read once. When the server is away it stays on the list.
+Caboose looks for these mails in every mailbox that may be read, also without Your shopping. Each mail is read once. When the server is away it stays on the list. Each mailbox has its own last look: one that needs a sign-in or cannot be reached was not looked at, and a mailbox added later is looked at from 14 days back, about as long as a parcel is kept.
 
 ## When it shows, how loud, when it goes
 
@@ -39,15 +39,16 @@ Caboose looks for these mails in every mailbox that may be read, also without Yo
 | The last day | Card on top of Chats, count 1, and "Pick up a parcel" on the home screen. A booking whose time to go has come stands before it |
 | Two hours before the shop closes, 19:00 at the latest, 16:00 without known hours | Notice, only while the parcel still waits |
 | **Picked up**, on the card, the code page or the notice | It goes, with **Undo**. The order becomes Received |
-| A mail says picked up or sent back | It goes, when the number fits and the sender is as good as before |
-| The day after the last day | "Did you pick up your parcel?" for one day. Never overdue in red |
+| A mail says picked up or sent back | It goes, when the number fits, the sender is as good as before, and a second look with other words says the same |
+| A mail may say so, but not surely | The row stays and says "A newer mail may say that it went back". A newer mail that says it waits takes that away |
+| The shop has closed on the last day, or the day after | "Did you pick up your parcel?" for one day. Never overdue in red |
 | No last day is known | One notice the next evening. The row goes after 14 days |
 
 A record is dropped 60 days after the last thing that happened to it.
 
 ## The last day
 
-The mail gives a date or a number of days, and code works out the day: the day of the mail plus n minus 1. A date in words beats a count, a count beats the rule of the service. Of two counts the earlier wins, of two dates the newer mail. A worked-out day says "about". Holidays the phone knows count as closed for shops, not for lockers.
+The mail gives a date or a number of hours, days or weeks, also as a word ("zwei Wochen"), and code works out the day from these words: the day of the mail plus n minus 1. The number that the model gives only says which of two spans is meant. A date in words beats a count, a count beats the rule of the service. Of two counts the earlier wins, of two dates the newer mail. A worked-out day says "about", and on that day "Probably the last day today". Holidays the phone knows count as closed for shops, not for lockers.
 
 | The mail says | Mail of | Last day | Shown as | Why |
 |---|---|---|---|---|
@@ -61,6 +62,9 @@ The mail gives a date or a number of days, and code works out the day: the day o
 | No days, known service | Thu 7 Jan | By its own rule | until about Wed 13 Jan, with "Parcelway usually keeps it 7 days" | The rule stands in our list with its page and the day it was read |
 | No days, unknown service | Thu 7 Jan | None | "The mail does not say how long" | No day is made up. One notice the next evening, then quiet |
 | The last day is a Sunday, shop closed | Mon 11 Jan | Sun 17 Jan | Go on Sat 16 Jan, open until 14:00 | The last hour the shop is open is what counts |
+| "48 hours", mail of 09:00 | Thu 7 Jan | Fri 8 Jan | until about Fri 8 Jan | The hours run from the mail. The last twelve do not count, so that no shop has to open before they end |
+| "zwei Wochen" | Thu 7 Jan | Wed 20 Jan | until about Wed 20 Jan | 14 days, the day of the mail is day 1 |
+| "5 to 7 days", "one month", or another time that code does not understand | Thu 7 Jan | None | The mail says: "..." | The words are shown as they are, and no rule of a service takes their place |
 | The model says a day that is not in the mail |  | Thrown away | as if no date | Only words of the mail count |
 
 The rules of the services stand in `ParcelServices` with their page and the day it was read. Where the pages of one service differ, the shorter time stands there, or none.
@@ -69,7 +73,7 @@ The rules of the services stand in `ParcelServices` with their page and the day 
 
 1. The reader of the phone looks at the pictures inside the mail, at most 10, without a model. It keeps the one whose code holds the parcel number, else one that is no web address.
 2. The picture of the mail is shown. When it is too small or blurred it is drawn again from its bytes, and only when the same reader reads the same bytes back. The original is one tap away.
-3. A picture that the mail only links to is loaded when the mail is read, for a checked sender without a mask, over https and up to 2 MB. Otherwise it waits for **Get the code**. A mail that is not sure offers none.
+3. A picture that the mail only links to is loaded when the mail is read, for a checked sender without a mask, over https and up to 2 MB. By itself this never goes on to another host. Otherwise it waits for **Get the code**. A mail that is not sure offers it only after **It is real**.
 4. What the code says is never opened, never sent to the model and never logged. It is in the backup only when that is locked with a password.
 5. A locker gives a number to type. Without any code the page shows the parcel number in large type.
 
@@ -91,9 +95,12 @@ The page is bright, keeps the screen on and needs no network.
 | "Choose a parcel shop near you" | Out | Nothing waits yet |
 | "Click and collect: we tell you when it is ready" | Out until the next mail | Not ready |
 | "Your order is ready in our shop" | In | Same card, the shop is the seller |
-| "You picked up your parcel" | Closes the row | Only by the same number and a sender as good as before |
-| "Your parcel is on its way back" | Closes the row | No notice after that |
+| "You picked up your parcel" | Closes the row | Only by the same number, a sender as good as before and two looks. A mail that still gives days, or that names a neighbour, closes nothing |
+| "Your parcel is on its way back" | Closes the row, by the same rules | No notice after that |
+| "If nobody comes, it goes back" | In | A reminder. It still waits |
 | "Pay 1.95 EUR, then pick up" | "New. Check it" | Money, a sign-in, a new address or card data: never a card or a notice |
+| "Your parcel comes tomorrow. Redirect it to a shop, kept there 7 days" | Out | It still comes to the door |
+| "Your meal is ready to pick up" | Out | No parcel |
 | "Drop your return at the parcel shop" | Out | The other way round. This is a return |
 
 ## Who sent it
@@ -106,12 +113,37 @@ The page is bright, keeps the screen on and needs no network.
 | A real relay names a known carrier, no order fits | Likely | "The mask names Parcelway as the sender, but Caboose cannot check that." | As above |
 | Confirmed, not on our list, and the number fits a kept order | Likely | Nothing | As above |
 | The provider writes no check, and the carrier is known | Likely | "Your mail provider did not say whether the sender is real." | As above |
-| Not confirmed, not known, or a carrier named by somebody else | Not sure | "The sender is not Parcelway, and no order has this number. Check the number with Parcelway before you go." | No card on Chats, no notice, no picture from the net |
+| Not confirmed, not known, or a carrier named by somebody else | Not sure | "The mail names Parcelway, but Caboose does not know the address it came from, and no order has this number. Check the number with Parcelway before you go." | No card on Chats, no notice, no picture from the net |
 | Somebody sent the mail on | Not sure | "This mail was sent on to you, so Caboose cannot check who wrote it first." | The same |
 | The check failed | Out | Nothing | All |
 | Asks for money, card data, a sign-in or an address | New. Check it | "Do not pay from the mail. Check with Parcelway first." | All but the words |
 
+**It is real** and **Not mine** stand on the page of a mail that is not sure. After "It is real" the parcel has its card, notices and code like any other, and the page says "You said that this one is real." It counts for that sender only, and only until he asks for something new.
+
 A relay counts only when the mail comes from the domain of that relay and the check of that domain passed.
+
+### The senders on our list
+
+A carrier counts only with a domain that a source names as his. A domain left out makes a mail "Not sure", never false.
+
+| Sender | Domains | Checked at, on 26 December 2026 |
+|---|---|---|
+| DPD | also dpd.com.pl | The documents of DPD Poland. dpd.pl belongs to a charity and dpd.it does not answer, so both are left out |
+| DHL | also dhl.at, dhl.es, dhl.fr, dhl.it, dhl.nl, dhl.pl, dpdhl.com, dhl-news.com | The DHL page on fraud, and the mail policy record of each domain |
+| La Poste, Colissimo | laposte.fr, colissimo.fr | Their own sites. Not laposte.net, where anybody can have a mailbox |
+| Chronopost | chronopost.fr, network.pickup.fr | Its page on scams |
+| Correos, Correos Express | correos.es, correos.com, correosexpress.com | Their own sites |
+| SEUR | seur.com, seur.net | Its own site |
+| Poste Italiane | poste.it, posteitaliane.it | Its own site |
+| BRT | brt.it | Its own site |
+| bpost | bpost.be | Its page on phishing |
+| Austrian Post | post.at | Its page on online risks |
+| Swiss Post | post.ch | Its page on phishing |
+| Poczta Polska | poczta-polska.pl | Its own news page |
+| Amazon | amazon.com, .de, .at, .co.uk, .fr, .it, .es, .nl, .pl, .se, .com.be | Its help page, and the mail policy record of each domain |
+| Vinted | vinted.com, .co.uk, .de, .fr, .it, .es, .nl, .pl | Its help page on real mails |
+
+Amazon and Vinted sell and let others carry, so their mail may name another carrier. The other carriers stand in `ParcelServices` with their page.
 
 ## What goes where
 
@@ -130,7 +162,9 @@ A relay counts only when the mail comes from the domain of that relay and the ch
 | The earlier of two readings of the last day | You may go a day before you must | A parcel that went back costs far more |
 | No links, phone numbers or payments of the mail on the card | To move the parcel to another shop you open the mail | This is all a fake mail wants |
 | A linked picture through a mask needs one tap | One tap, once | You use a mask to stay unknown |
-| A mail that is not sure makes no notice | A parcel of an unknown service shows only as a row | Otherwise anybody can ring your phone with a mail |
+| A row closes only after two looks that agree | A parcel you have may stay as a row until you tap **Picked up** | One wrong reading would lose a parcel that still waits |
+| A linked picture does not go on to another host by itself | One tap for services whose pictures lie elsewhere | That host would learn of you without a yes |
+| A mail that is not sure makes no notice | A parcel of an unknown service shows only as a row until you tap **It is real** | Otherwise anybody can ring your phone with a mail |
 
 ## In code
 

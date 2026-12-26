@@ -13,4 +13,5 @@ status: stable
 | The code | Read on the phone in the pictures of the mail, kept there and shown large and bright without a network. A small one is drawn again and checked |
 | The last day | Worked out by code from the words of the mail, else from the rule of the service |
 | Two notices at most | The evening before and two hours before closing. A single parcel rings on Android too |
-| Who sent it | Masks are named. A sender that nobody confirms, or a mail that asks for money, is "Not sure" and stays silent |
+| Who sent it | Masks are named. A sender that nobody confirms, or a mail that asks for money, is "Not sure" and stays silent, until you say **It is real** |
+| Closing | A mail closes a parcel only when two looks agree. Else the row stays and says what came |
