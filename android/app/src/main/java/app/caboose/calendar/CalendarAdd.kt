@@ -53,6 +53,8 @@ data class Written(
 object CalendarAdd {
     const val NAME = "calendar_add"
     const val LABEL = "calendar.add"
+    /** The end of what the tool says of itself. A model that knows no day writes one down that nobody named. */
+    const val KNOWN = "Never guess a day they did not name: look in their mail first."
     const val KIND = "events"
     const val MAX = 40
     /** Set by the app before it asks, so that the calendar on the card is the one that is written to. */

@@ -73,8 +73,14 @@ object PastChats {
             // A model often gives a single word. What the user asked says more about what it should be.
             val like = if (s("words").isEmpty()) null else Meaning.of(env.db.meanings(), env.prefs.value, splitDocs(dao.askedBefore(here, Long.MAX_VALUE).orEmpty()).first.trim().take(500) + "\n" + s("words"))
             search(chats.filter { it.id !in locked }, here, s("words"), span, now, minOf(Budget.forCtx(env.window).toolResultChars, MOST), like) { dao.pastLines(it, span.from, span.to) + papers[it].orEmpty() }
+                .let { if (env.tools.any { t -> t.name == "email_search" }) mailToo(it) else it }
         }
     }
+
+    /** What the user agreed with somebody stands in their mail, so a search here is not the end of the look. The hit is often only an earlier question of the user. */
+    internal fun mailToo(result: String) = result.replace(" $OTHER_WORDS", "") + StepText.forModel(MAIL_TOO)
+    private const val OTHER_WORDS = "Try other words, or a time without words."
+    private const val MAIL_TOO = "If the answer is not here, it may have come by mail. Then call email_search now, before you search here again and before you ask the user."
 
     // ---- time ----
 
@@ -86,7 +92,7 @@ object PastChats {
         fun week(n: Long) = today.with(TemporalAdjusters.previousOrSame(weekStart)).plusWeeks(n).let { it to it.plusDays(6) }
         fun month(m: YearMonth) = m.atDay(1) to m.atEndOfMonth()
         return when (val w = s.lowercase().replace('_', ' ')) {
-            "today" -> today to today
+            "today", "now" -> today to today
             "yesterday" -> today.minusDays(1).let { it to it }
             "this week" -> week(0)
             "last week" -> week(-1)
@@ -170,7 +176,7 @@ object PastChats {
         val best = ranked.firstOrNull()?.second ?: 0.0
         val byWords = ranked.filter { it.second * 10 >= best * 4 }.map { it.first }.groupBy { it.chat.id }.values.take(CHATS)
         val byMeaning = alike.sortedByDescending { it.second }.map { it.first }.groupBy { it.chat.id }.values.take(NEAREST).map { it.take(1) }
-        if (byWords.isEmpty() && byMeaning.isEmpty()) return if (span.all) page.nothing("Nothing found for these words in the saved chats. Try other words, or a time without words.")
+        if (byWords.isEmpty() && byMeaning.isEmpty()) return if (span.all) page.nothing("Nothing found for these words in the saved chats. $OTHER_WORDS")
             else page.list(chats.map { all(it) }.filter { it.isNotEmpty() }, "Nothing with these words in that time. ")
         // The two ratings have no common scale, so only the places count: a chat that both found comes first, then the first of each.
         val place = HashMap<String, Double>()

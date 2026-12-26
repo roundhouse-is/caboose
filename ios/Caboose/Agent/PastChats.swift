@@ -28,6 +28,12 @@ nonisolated enum PastChats {
     /// No chat has the words. There is always a nearest one, so it may be no find at all.
     private static let nearest = "Nearest in meaning: "
 
+    /// What the user agreed with somebody stands in their mail, so a search here is not the end of the look. The hit
+    /// is often only an earlier question of the user.
+    static func mailToo(_ result: String) -> String { result.replacingOccurrences(of: " " + otherWords, with: "") + StepText.forModel(tooMail) }
+    private static let otherWords = "Try other words, or a time without words."
+    private static let tooMail = "If the answer is not here, it may have come by mail. Then call email_search now, before you search here again and before you ask the user."
+
     // MARK: Time
 
     /// From `from`, up to but not including `to`.
@@ -48,7 +54,7 @@ nonisolated enum PastChats {
             if s.isEmpty { return nil }
             let w = s.lowercased().replacingOccurrences(of: "_", with: " "), days = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"]
             switch w {
-            case "today": return one(today)
+            case "today", "now": return one(today)
             case "yesterday": return one(day(-1, today))
             case "this week": return whole(.weekOfYear, 0)
             case "last week": return whole(.weekOfYear, -1)
@@ -166,7 +172,7 @@ nonisolated enum PastChats {
         let best = ranked.first?.score ?? 0, byWords = grouped(ranked.filter { $0.score * 10 >= best * 4 }.map(\.talk)).prefix(most)
         let byMeaning = grouped(alike.enumerated().sorted { ($1.element.near, $0.offset) < ($0.element.near, $1.offset) }.map(\.element.talk)).prefix(3).map { Array($0.prefix(1)) }
         if byWords.isEmpty, byMeaning.isEmpty {
-            return all ? page.nothing("Nothing found for these words in the saved chats. Try other words, or a time without words.") : page.list(told, "Nothing with these words in that time. ")
+            return all ? page.nothing("Nothing found for these words in the saved chats. \(otherWords)") : page.list(told, "Nothing with these words in that time. ")
         }
         // The two ratings have no common scale, so only the places count: a chat that both found comes first, then the first of each.
         var place: [String: Double] = [:]

@@ -68,4 +68,11 @@ import Testing
         let t = ChatModel(a, store: try .temporary()); t.submit("Hi"); await t.wait()
         #expect(s.chats.last?.body.contains(PastChats.name) == false)
     }
+
+    /// What was agreed by mail is in no chat, so a search leads on to the mail, where the chat can search it.
+    @Test func aSearchLeadsToTheMail() {
+        let none = PastChats.mailToo("Nothing found for these words in the saved chats. Try other words, or a time without words. Today is Sat 26 Dec 2026.")
+        #expect(none.contains("email_search") && !none.contains("Try other words"))
+        let hit = "Found in: [A](chat:1a2b3c4d)"; #expect(PastChats.mailToo(hit).hasPrefix(hit + "\nFor the assistant: ") && PastChats.mailToo(hit).contains("email_search"))
+    }
 }

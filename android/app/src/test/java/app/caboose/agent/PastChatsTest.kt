@@ -161,4 +161,10 @@ class PastChatsTest {
         for (q in listOf("What did we decide last week?", "Find the old chat about boats", "You told me a recipe")) assertTrue(q, PastChats.NAME in ruleHits(Builtins.all, q))
         assertFalse(PastChats.NAME in ruleHits(Builtins.all, "What is the weather?"))
     }
+
+    /** What was agreed by mail is in no chat, so a search leads on to the mail, where the chat can search it. */
+    @Test fun aSearchLeadsToTheMail() {
+        val none = PastChats.mailToo("Nothing found for these words in the saved chats. Try other words, or a time without words. Today is Sat 26 Dec 2026.")
+        assertTrue(none, "email_search" in none && "Try other words" !in none); val hit = "Found in: [A](chat:1a2b3c4d)"; assertTrue(PastChats.mailToo(hit).startsWith("$hit\nFor the assistant: ") && "email_search" in PastChats.mailToo(hit))
+    }
 }
