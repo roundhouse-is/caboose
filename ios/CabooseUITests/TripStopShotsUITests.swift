@@ -69,18 +69,12 @@ final class TripStopShotsUITests: ScreenTest {
         // Rain on Tuesday: the museum goes to another day, and back.
         show(museum); museum.tap(); press("Change")
         XCTAssert(element("Change the place").waitForExistence(timeout: patience))
-        let day = app.datePickers.firstMatch
+        let day = exactly("Day, Tuesday 13 April")
         XCTAssert(day.waitForExistence(timeout: patience)); if !day.isHittable { app.swipeUp() }
-        day.buttons.firstMatch.tap()
-        let next = app.buttons.matching(NSPredicate(format: "label MATCHES %@", ".*14[.]? April.*")).firstMatch
-        XCTAssert(next.waitForExistence(timeout: patience), "no 14 April in the calendar"); next.tap()
-        // A tap beside the calendar closes it.
-        let calendar = app.buttons["DatePicker.NextMonth"].firstMatch
-        for y in [0.06, 0.13, 0.95] where calendar.exists {
-            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: y)).tap()
-            if calendar.waitForNonExistence(timeout: 5) { break }
-        }
-        XCTAssertFalse(calendar.exists, "the calendar stays open")
+        day.tap()
+        let next = app.buttons["Wednesday 14 April"].firstMatch
+        XCTAssert(next.waitForExistence(timeout: patience), "no 14 April in the days of the trip"); shot("15-days"); next.tap()
+        XCTAssert(exactly("Day, Wednesday 14 April").waitForExistence(timeout: patience), "the day is not taken")
         if !exactly("Save").isHittable { app.swipeUp() }
         press("Save")
         XCTAssert(element("Moved to Wednesday 14 April").waitForExistence(timeout: patience), "it did not move"); shot("14-moved"); press("Undo")
