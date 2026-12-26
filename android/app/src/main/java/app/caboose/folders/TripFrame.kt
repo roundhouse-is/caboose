@@ -35,7 +35,9 @@ data class TripData(val stops: List<TripStated> = emptyList(), val from: String 
     /** The span the mail search last covered, as [TripSearch.Window.key]: a frame that changes it is searched once over the new span. */
     val searched: String = "",
     /** The folder closed by itself after the trip once. Open again is for good: it does not close by itself again. */
-    val closed: Boolean = false) {
+    val closed: Boolean = false,
+    /** What the person did on the packing list. */
+    val pack: PackData = PackData()) {
     val text: String get() = if (this == TripData()) "" else json.encodeToString(this)
     companion object {
         private val json = Json { ignoreUnknownKeys = true }

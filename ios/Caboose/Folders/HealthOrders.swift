@@ -57,7 +57,7 @@ nonisolated struct MedicineInfo: Codable, Equatable, Sendable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         if let d = try? c.decodeIfPresent(Double.self, forKey: .perDay) {
             perDay = d
-        } else if let s = try? c.decodeIfPresent(String.self, forKey: .perDay), let d = Double(s) {
+        } else if let s = try? c.decodeIfPresent(String.self, forKey: .perDay), let d = Double(s.replacing(",", with: ".")) {
             perDay = d
         }
         asNeeded = (try? c.decodeIfPresent(Bool.self, forKey: .asNeeded)) ?? false
@@ -387,7 +387,18 @@ nonisolated enum HealthOrders {
         return start.plus(days: days - 1)
     }
 
-    static func plan(name: String, info: MedicineInfo, region: String, closed: [Closed] = [], patient: String = "") -> OrderPlan {
+    /// A trip that is still to come, by its first and last day.
+    struct Away: Equatable, Sendable { let first: Day, last: Day }
+
+    /// The order day that the first of `trips` asks for: so early that the new pack is there the day before leaving, when the pack does not last
+    /// until two days after the trip or its `usual` order day falls on it. Nil when no trip moves it. Never stored, so it moves back with the trip.
+    private static func beforeTrip(_ out: Day, _ usual: Day, _ needs: Int, _ region: String, _ closed: [Closed], _ trips: [Away]) -> (trip: Away, by: Day)? {
+        let all = trips.sorted { $0.first < $1.first }.filter { out < $0.last.plus(days: Packing.extra) || usual >= $0.first && usual <= $0.last }
+            .map { ($0, stepBackWorking($0.first.plus(days: -1), needs, region: region, closed: closed)) }
+        return all.min { $0.1 < $1.1 }.flatMap { $0.1 < usual ? (trip: $0.0, by: $0.1) : nil }
+    }
+
+    static func plan(name: String, info: MedicineInfo, region: String, closed: [Closed] = [], patient: String = "", trips: [Away] = []) -> OrderPlan {
         let needs = info.needs ?? defaultNeeds
         let runs = runsOut(info)
         if info.stage == "collect" {
@@ -405,9 +416,10 @@ nonisolated enum HealthOrders {
         }
         let computed = stepBackWorking(runs, needs, region: region, closed: closed)
         let earliest = Day(info.earliest)
-        let by = [computed, earliest].compactMap { $0 }.min()!
+        let usual = [computed, earliest].compactMap { $0 }.min()!, trip = beforeTrip(runs, usual, needs, region, closed, trips), by = trip?.by ?? usual
+        let line = trip.map { "Your trip starts on \(shortDay($0.trip.first)). Without it the day would be \(shortDay(usual))." }
         let early = stepBackWorking(by, 3, region: region, closed: closed)
-        return OrderPlan(runsOut: runs, orderBy: by, early: early, ready: nil, turnTitle: HealthWords.orderAction(name, patient: patient), turnDue: by, line: nil)
+        return OrderPlan(runsOut: runs, orderBy: by, early: early, ready: nil, turnTitle: HealthWords.orderAction(name, patient: patient), turnDue: by, line: line)
     }
 
     /// Marks a medicine as ordered on `day`.
@@ -522,7 +534,7 @@ nonisolated enum HealthOrders {
     }
 
     static func closureThatMoved(info: MedicineInfo, plan: OrderPlan, region: String, closed: [Closed]) -> Closed? {
-        guard info.stage != "collect", !closed.isEmpty, let out = runsOut(info), let by = plan.orderBy else { return nil }
+        guard info.stage != "collect", plan.line == nil, !closed.isEmpty, let out = runsOut(info), let by = plan.orderBy else { return nil }
         let needs = info.needs ?? defaultNeeds
         let without = stepBackWorking(out, needs, region: region)
         if by >= without { return nil }
@@ -546,11 +558,11 @@ nonisolated enum HealthOrders {
     }
 
     /// Sort order: current with order/ready day ascending, then as-needed, then missing pack or dose.
-    static func sorted(_ entries: [FolderEntry], region: String, closed: [Closed] = []) -> [FolderEntry] {
+    static func sorted(_ entries: [FolderEntry], region: String, closed: [Closed] = [], trips: [Away] = []) -> [FolderEntry] {
         entries.filter { $0.sure && !$0.gone }.sorted { a, b in
             let ia = parseInfo(a), ib = parseInfo(b)
-            let pa = plan(name: a.value, info: ia, region: region, closed: closed)
-            let pb = plan(name: b.value, info: ib, region: region, closed: closed)
+            let pa = plan(name: a.value, info: ia, region: region, closed: closed, trips: trips)
+            let pb = plan(name: b.value, info: ib, region: region, closed: closed, trips: trips)
             func rank(_ i: MedicineInfo, _ p: OrderPlan) -> (Int, String) {
                 if let due = p.turnDue { return (0, due.iso) }
                 if i.asNeeded { return (1, "") }

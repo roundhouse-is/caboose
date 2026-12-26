@@ -263,6 +263,16 @@ object HealthOrders {
         return workdaysAfter(ordered, needs, region, closed)
     }
 
+    /** A trip that is still to come, by its first and last day. */
+    data class Away(val first: LocalDate, val last: LocalDate)
+
+    /**
+     * The order day that the first of [trips] asks for: so early that the new pack is there the day before leaving, when the pack does not last until
+     * two days after the trip or its [usual] order day falls on it. Null when no trip moves it. Never stored, so it moves back with the trip.
+     */
+    private fun beforeTrip(out: LocalDate, usual: LocalDate, needs: Int, region: String, closed: List<Closed>, trips: List<Away>): Pair<Away, LocalDate>? = trips.sortedBy { it.first }
+        .filter { t -> out < t.last.plusDays(Packing.EXTRA.toLong()) || usual in t.first..t.last }.map { it to orderBy(it.first.minusDays(1), needs, region, closed) }.minByOrNull { it.second }?.takeIf { it.second < usual }
+
     data class Turn(val title: String, val due: LocalDate, val line: String? = null)
 
     /** Everything the folder computes for one medicine on a day. */
@@ -275,7 +285,7 @@ object HealthOrders {
         val line: String? = null,
     )
 
-    fun order(name: String, info: MedicineInfo, region: String = Locale.getDefault().country, closed: List<Closed> = emptyList(), patient: String = ""): Order {
+    fun order(name: String, info: MedicineInfo, region: String = Locale.getDefault().country, closed: List<Closed> = emptyList(), patient: String = "", trips: List<Away> = emptyList()): Order {
         val out = runsOut(info)
         if (info.stage == "collect") {
             val r = ready(info, region)
@@ -287,9 +297,12 @@ object HealthOrders {
         val needs = info.needs.trim().toIntOrNull() ?: 5
         val computed = out?.let { orderBy(it, needs, region, closed) }
         val earliest = FolderCheck.date(info.earliest)
-        val by = listOfNotNull(computed, earliest).minOrNull()
+        val usual = listOfNotNull(computed, earliest).minOrNull()
+        val trip = if (out == null || usual == null) null else beforeTrip(out, usual, needs, region, closed, trips)
+        val by = trip?.second ?: usual
         val early = by?.let { early(it, region, closed) }
-        return Order(out, by, early, ready(info, region), by?.let { Turn(HealthWords.orderAction(name, patient), it, null) }, null)
+        val line = trip?.let { (t, _) -> "Your trip starts on ${shortDate(t.first)}. Without it the day would be ${shortDate(usual!!)}." }
+        return Order(out, by, early, ready(info, region), by?.let { Turn(HealthWords.orderAction(name, patient), it, line) }, null)
     }
 
     /** Collected on [on]: the next pack starts that day, pill count clears, and it is order again. */
@@ -393,15 +406,10 @@ object HealthOrders {
     }
 
     /** Words for the spoken row: "Ramipril 5 milligrams, one a day. Order by Monday 14 December." */
-    fun spoken(e: FolderEntry, info: MedicineInfo, region: String, today: LocalDate, closed: List<Closed> = emptyList()): String {
-        val o = order(e.value, info, region, closed)
-        val strength = unitWords(e.words)
-        val name = listOf(e.value, strength).filter { it.isNotEmpty() }.joinToString(" ")
-        val dose = when {
-            info.as_needed -> "as needed"
-            decimal(info.per_day) != null -> "${numberWords(decimal(info.per_day)!!)} a day"
-            else -> ""
-        }
+    fun spoken(e: FolderEntry, info: MedicineInfo, region: String, today: LocalDate, closed: List<Closed> = emptyList(), trips: List<Away> = emptyList()): String {
+        val o = order(e.value, info, region, closed, trips = trips)
+        val name = spokenName(e.value, e.words)
+        val dose = if (info.as_needed) "as needed" else spokenDose(info)
         val line = o.turn?.let { t ->
             when {
                 info.stage == "collect" -> if (region.equals("DE", true)) "Pick up by ${spokenDay(t.due)}." else "Collect by ${spokenDay(t.due)}."
@@ -410,6 +418,13 @@ object HealthOrders {
         }
         return listOfNotNull(name, dose, line).filter { it.isNotEmpty() }.joinToString(". ").let { if (it.isEmpty()) "" else "$it." }
     }
+
+    /** "Ramipril 5 milligrams". */
+    fun spokenName(name: String, strength: String): String = listOf(name, unitWords(strength)).filter { it.isNotEmpty() }.joinToString(" ")
+    /** "one a day", or empty when it is not known. */
+    fun spokenDose(info: MedicineInfo): String = perDay(info)?.let { "${numberWords(it)} a day" }.orEmpty()
+    /** How many a day, or null when Your health does not know it. */
+    fun perDay(info: MedicineInfo): BigDecimal? = decimal(info.per_day)?.takeIf { it > BigDecimal.ZERO }
 
     private fun spokenDay(d: LocalDate): String = d.format(DateTimeFormatter.ofPattern("EEEE d MMMM", Locale.ENGLISH))
 
@@ -440,12 +455,12 @@ object HealthOrders {
     private fun BigDecimal.isOne() = compareTo(BigDecimal.ONE) == 0
 
     /** Display of an order day in a row: "1 a day. Order by Mon 14 Dec". */
-    fun rowLine(e: FolderEntry, info: MedicineInfo, region: String, today: LocalDate, closed: List<Closed> = emptyList()): String {
-        val o = order(e.value, info, region, closed)
+    fun rowLine(e: FolderEntry, info: MedicineInfo, region: String, today: LocalDate, closed: List<Closed> = emptyList(), trips: List<Away> = emptyList()): String {
+        val o = order(e.value, info, region, closed, trips = trips)
         val dose = dosePerDay(info).takeIf { it.isNotEmpty() }
         val day = o.turn?.let { t ->
             val label = if (info.stage == "collect") (if (region.equals("DE", true)) "Pick up by" else "Collect by") else "Order by"
-            val moved = if (info.stage == "collect") null else closureThatMoved(e, info, region, closed)
+            val moved = if (info.stage == "collect" || t.line != null) null else closureThatMoved(e, info, region, closed)
             val base = "$label ${t.due.format(shortDay)}"
             if (moved != null) "$base, ${HealthWords.closureLine(moved.from, moved.to)}" else base
         }

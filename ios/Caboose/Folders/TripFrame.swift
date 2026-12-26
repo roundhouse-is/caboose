@@ -30,7 +30,8 @@ nonisolated struct TripData: Codable, Hashable, Sendable {
     var searched = ""
     /// The folder closed by itself after the trip once. Open again is for good: it does not close by itself again.
     var closed = false
-    private enum CodingKeys: String, CodingKey { case stops, from, to, who, hidden, dropped, seen, not, calendar, unsure, returned, searched, closed }
+    var pack = PackData()
+    private enum CodingKeys: String, CodingKey { case stops, from, to, who, hidden, dropped, seen, not, calendar, unsure, returned, searched, closed, pack }
     init(stops: [TripStated] = [], from: String = "", to: String = "", who: [String] = [], hidden: [String] = [], dropped: [String] = [], seen: [String] = [], not: Bool = false, calendar: Bool = false, unsure: Bool = false, returned: Bool = false, searched: String = "", closed: Bool = false) {
         self.stops = stops; self.from = from; self.to = to; self.who = who; self.hidden = hidden; self.dropped = dropped; self.seen = seen; self.not = not
         self.calendar = calendar; self.unsure = unsure; self.returned = returned; self.searched = searched; self.closed = closed
@@ -46,6 +47,7 @@ nonisolated struct TripData: Codable, Hashable, Sendable {
         returned = try c.decodeIfPresent(Bool.self, forKey: .returned) ?? false
         searched = try c.decodeIfPresent(String.self, forKey: .searched) ?? ""
         closed = try c.decodeIfPresent(Bool.self, forKey: .closed) ?? false
+        pack = try c.decodeIfPresent(PackData.self, forKey: .pack) ?? PackData()
     }
     /// The new flags are written only when on, so a folder of before reads and writes the same.
     func encode(to e: Encoder) throws {
@@ -58,6 +60,7 @@ nonisolated struct TripData: Codable, Hashable, Sendable {
         if returned { try c.encode(returned, forKey: .returned) }
         if !searched.isEmpty { try c.encode(searched, forKey: .searched) }
         if closed { try c.encode(closed, forKey: .closed) }
+        if pack != PackData() { try c.encode(pack, forKey: .pack) }
     }
     var text: String { self == TripData() ? "" : (try? JSONEncoder().encode(self)).flatMap { String(data: $0, encoding: .utf8) } ?? "" }
     static func of(_ s: String) -> TripData { s.isBlank ? TripData() : (try? JSONDecoder().decode(TripData.self, from: Data(s.utf8))) ?? TripData() }
