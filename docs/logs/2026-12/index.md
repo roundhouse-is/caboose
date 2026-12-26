@@ -183,3 +183,4 @@ Entries from December 2026.
 - [One question the evening before](26-one-question-the-evening-before.md)
 - [The page goes on behind the message box](26-the-page-behind-the-box.md)
 - [Plan this day](26-plan-this-day.md)
+- [A packing list for a trip](26-packing-list.md)

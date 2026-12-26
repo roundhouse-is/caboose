@@ -216,6 +216,21 @@ On a day with a long drive in an electric rental car, **Charging points on the m
 
 An older Caboose that opens a [backup](backup-and-restore.md) with planned places shows them as addresses in **Numbers**. It does not ring for them either.
 
+### Packing list
+
+From 9 days before a trip its page has the row **Packing list**, above the days. For an earlier start tap **Add**, then **Packing list**. Tap a line when it is in the bag; tap again to take the tick off.
+
+| On the list | Where it comes from |
+|---|---|
+| **Papers** | ID when you leave the country or fly, what your bookings ask you to bring, and which tickets are on this phone |
+| **Medicines** | [Your health](#add-a-medicine-in-your-health): how many you need for the trip and 2 days more. When a pack runs out on the way, the list says by when to order. Under the screen lock they show after **Unlock** |
+| **Clothes** | The forecast for each place, as far as it reaches: warm, mild and light days, and rain |
+| **Your things** | What you add, and **Always pack** in [About me](about-me.md) |
+
+**Add** on the list takes one thing on each line. With **Pack every time** they are on your next trips too. The three dots beside a line change it or take it out of this trip, and **Not on this trip** brings it back. The three dots at the top untick everything for the way home, or take the list off the trip.
+
+Caboose does not know which entry papers you need. Look that up for your nationality.
+
 ### After the trip
 
 From the day after the last one, the page offers **Close folder**. It does not close by itself, since a refund may still come.
@@ -281,6 +296,7 @@ Tap **Add** in the bar at the top of a folder. It lists everything that can go i
 | **Mail** | Every folder but Your people, when a mailbox is connected | [Pick mails](#pick-mails-by-hand) from your mailbox, with their files |
 | **Camera**, **Photos**, **File** | Every folder but Your shopping and Your people | A paper: pages from the camera, pictures you have, or a PDF, picture or pass |
 | **Person**, **From your contacts**, **Birthdays from your calendar**, **Date**, **Note** | Your people | See [Your people](#your-people). It takes nothing else |
+| **Packing list** | A trip | What to take, see [Packing list](#packing-list). Only while it is not on the page yet |
 | **Several files** | Your health | Many PDFs or pictures at once |
 | **Bank statement** | Your bills | Read once to mark bills paid, not kept |
 | **Medicine**, **Doctor**, **Person** | Your health | A medicine [from a picture or by hand](#add-a-medicine-in-your-health), a practice you go to, or somebody who is part of your care |

@@ -119,7 +119,7 @@ No second store and no copy: the table `memories` (Android, from database versio
 |---|---|
 | `pinned` | Counts always. A pinned memory of an older version stays what it was. New on iPhone |
 | `never`, `neverAt` | Turned down, and when |
-| `topic` | travel, food, shopping, home or other. Empty until it is sorted |
+| `topic` | travel, food, shopping, home or other, or `pack` for what is on every [packing list](packing-list.md), which is in no start of a chat. Empty until it is sorted |
 | `chat`, `said` | The chat it came from, and whether the person said it there |
 | `key`, `counted`, `fresh` | Of a counted thing: its kind and subject, what it was counted from, and that it has no answer yet. Android from database version 50. It has the source `found` |
 | `forgot`, on the chat | Something that came from this chat was deleted |

@@ -251,7 +251,7 @@ A medicine is an entry with its name, strength, dose a day, the size of the last
 | Step | Rule |
 |---|---|
 | Runs out | The day the pack began, plus the tablets divided by the dose, minus one day. **Pill count** puts in today's count instead |
-| Order by | Runs out, minus the days the practice needs, counted in working days, minus the days the practice is closed in between |
+| Order by | Runs out, minus the days the practice needs, counted in working days, minus the days the practice is closed in between. Before a trip that the pack does not last for it is earlier, see [Packing list](packing-list.md#medicine) |
 | Reminders | One three working days before **Order by**, and one on the day at 09:00. On a locked screen: "Reminder from Caboose" |
 | In Your turn | A `folder_step` "Order Ramipril", by the order day, with **Done** and **Later**, as any step |
 | **Order now** | Shows the order, drafted, and opens the way the practice takes it: its app or web form, a phone call with the words ready, or a mail only where the practice takes mail. The person sends it. See [Ordering a repeat, by country](#ordering-a-repeat-by-country) |

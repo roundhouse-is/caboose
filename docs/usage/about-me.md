@@ -49,6 +49,7 @@ Tap a thing to open it. It says where Caboose has it from, such as "You said thi
 | Never hear of it again | **Never**. It moves to **Not for me** |
 | Put it right or move it to another topic | **Change** |
 | Remove it | **Take it out** |
+| Have it on every packing list | **Pack this every time** on the [packing list](folders.md#packing-list) of a trip. It stands under **Always pack** in Travel, where **When it fits** puts it under "Maybe for this trip" and **Never** on no list |
 
 Each of these has **Undo** for a few seconds. An open chat follows with your next message.
 
