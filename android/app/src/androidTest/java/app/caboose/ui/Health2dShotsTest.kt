@@ -10,6 +10,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.Density
@@ -109,8 +110,8 @@ class Health2dShotsTest {
         }
     }
 
-    private fun bringTop(text: String, inSheet: Boolean = false) {
-        val matcher = hasText(text, substring = true, ignoreCase = true)
+    private fun bringTop(text: String, inSheet: Boolean = false) = bringTop(hasText(text, substring = true, ignoreCase = true), inSheet)
+    private fun bringTop(matcher: SemanticsMatcher, inSheet: Boolean = false) {
         page.waitUntil(8_000) { page.onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty() }
         val scrollMatcher = hasScrollAction()
         if (!inSheet) {
@@ -198,27 +199,37 @@ class Health2dShotsTest {
         })
     }
 
+    /** A found doctor is a folded row, whose name stays its head once it is open. One whose distance is not known is behind the last row. */
+    private fun openDoctor(name: String, last: Boolean = false) {
+        fun row(does: String) = hasText(name) and SemanticsMatcher("does $does") { it.config.getOrNull(SemanticsActions.OnClick)?.label == does }
+        if (page.onAllNodes(row("Fold")).fetchSemanticsNodes().isEmpty()) {
+            if (last) { bringTop("distance not known"); page.onNodeWithText("distance not known", substring = true).performClick(); page.waitForIdle() }
+            bringTop(row("Open")); page.onNode(row("Open")).performClick(); page.waitForIdle()
+        }
+        bringTop(row("Fold"))
+    }
+
     @Test fun cardsSort() {
         shoot("cards-sort", "cards", before = {
-            bringTop("3 doctors found")
+            bringTop("found \u00B7 3")
         })
     }
 
     @Test fun cardsClosed() {
         shoot("cards-closed", "cards", before = {
-            bringTop("Dr Erika Muster, Dermatologin")
+            openDoctor("Dr Erika Muster")
         }, endAt = { _, tag -> if (tag == "largest") "Not for your insurance" else null })
     }
 
     @Test fun cards() {
         shoot("cards", "cards", before = {
-            bringTop("Dr Lena Haut, Dermatologin")
+            openDoctor("Dr Lena Haut")
         }, endAt = { _, tag -> if (tag == "largest") "Many recent complaints about waiting" else null })
     }
 
     @Test fun cardsUnknown() {
         shoot("cards-unknown", "cards", before = {
-            bringTop("Musterweg 2, 12345 Musterstadt")
+            openDoctor("Dr Max Muster", last = true)
         }, endAt = { _, tag -> if (tag == "largest") "Identity unclear" else null })
     }
 

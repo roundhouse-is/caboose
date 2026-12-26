@@ -232,14 +232,14 @@ class Health2eShotsTest {
 
     @Test fun doctorChat() {
         shoot("doctor-chat", "doctor-chat", before = {
-            page.waitUntil(10_000) { page.onAllNodesWithText("3 doctors found", substring = true, ignoreCase = true).fetchSemanticsNodes().isNotEmpty() }
+            page.waitUntil(10_000) { page.onAllNodesWithText("found \u00B7 3", substring = true, ignoreCase = true).fetchSemanticsNodes().isNotEmpty() }
             repeat(4) {
                 page.onAllNodes(hasScrollAction())[0].performTouchInput { swipeDown() }
                 page.waitForIdle()
             }
         }, also = { _, _ ->
             listOf(
-                "-cards" to { bringTop(HealthWords.SORT_NEAREST, inSheet = false) },
+                "-cards" to { bringTop("Dr Erika Muster", inSheet = false) },
                 "-end" to { scrollBottom() },
             )
         })

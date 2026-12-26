@@ -34,10 +34,12 @@ final class Health2dShotsUITests: ScreenTest {
 
     private func runAppearance(size: String) {
         launch("people", size: size, at: "People")
-        XCTAssertTrue(on("Dr Lena Beispiel").waitForExistence(timeout: patience))
+        XCTAssertTrue(on("Abkl\u{00e4}rung eines Muttermals").waitForExistence(timeout: patience))
         lightAndDark { shot("ios-people-\($0)-\(size)") }
-        launch("people", size: size, at: "person:Dr Max Muster")
-        XCTAssertTrue(on("Away 4 to 15 Jan, the practice's page says").waitForExistence(timeout: patience))
+        launch("people", size: size, at: "Your doctors")
+        let away = on("Away 4 to 15 Jan, the practice's page says")
+        for _ in 0..<8 where !(away.waitForExistence(timeout: 2) && away.isHittable) { app.swipeUp(velocity: .slow) }
+        XCTAssertTrue(away.isHittable)
         lightAndDark { shot("ios-people-away-\($0)-\(size)") }
 
         launch("people-empty", size: size, at: "People")
@@ -81,8 +83,9 @@ final class Health2dShotsUITests: ScreenTest {
         XCTAssertTrue(on("found \u{00B7} 3").waitForExistence(timeout: patience))
         lightAndDark { shot("ios-cards-sort-\($0)-\(size)") }
         // A found doctor is a folded row now; DoctorsNotForMeUITests opens one.
-        launch("cards", size: size, at: "doctors@end")
-        XCTAssertTrue(app.buttons.matching(contains("Dr Erika Muster")).firstMatch.waitForExistence(timeout: patience))
+        let last = app.buttons.matching(contains("Dr Erika Muster")).firstMatch
+        for _ in 0..<8 where !(last.exists && last.isHittable) { app.swipeUp(velocity: .slow) }
+        XCTAssertTrue(last.isHittable)
         lightAndDark { shot("ios-cards-\($0)-\(size)-end") }
 
         launch("no-results", size: size, at: "no-doctors@end")

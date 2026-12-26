@@ -37,6 +37,7 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import java.io.File
+import java.time.LocalDate
 
 /** Shots of the flight terms summary, All terms, the source sheet and the games-console chat answer, light and dark, normal and largest. */
 class TermsShotsUiTest {
@@ -47,11 +48,14 @@ class TermsShotsUiTest {
     private var vmStore: ViewModelStore? = null
 
     @Before fun clean() = runBlocking {
+        // Two days before the invented flight. Once it is over, its card shows no lines.
+        TripBuild.todayOverride = LocalDate.of(2026, 12, 19)
         FolderDesk.dao(ctx).clear()
         AppDb.get(ctx).dao().let { d -> d.clearMessages(); d.clearConversations() }
     }
 
     @After fun tidy() {
+        TripBuild.todayOverride = null
         inst.runOnMainSync { vmStore?.clear(); vmStore = null }
         runBlocking {
             FolderDesk.dao(ctx).clear()
@@ -85,8 +89,7 @@ class TermsShotsUiTest {
         page.waitUntil(5_000) { has("Key terms") || has("More terms") }
         shot("terms-android-all-terms-$tag")
         if (scale > 1.5f) {
-            val asks = page.onAllNodesWithText("Ask about this", substring = true)
-            asks[asks.fetchSemanticsNodes().size - 1].performScrollTo()
+            page.onAllNodes(hasText("Sources checked", substring = true, ignoreCase = true))[0].performScrollTo()
             shot("terms-android-all-terms-$tag-end")
         }
         val close = page.onAllNodes(hasContentDescription("Close", substring = false))

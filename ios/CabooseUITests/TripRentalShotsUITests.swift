@@ -20,11 +20,10 @@ final class TripRentalShotsUITests: ScreenTest {
     private func bring(_ e: XCUIElement) {
         let winH = app.windows.firstMatch.frame.height
         for _ in 0..<36 where !(e.exists && e.isHittable && e.frame.minY <= winH * 0.45 && e.frame.minY >= 100) {
-            // Back down when it is above the top, else up.
-            let back = e.exists && e.frame.minY < 100
-            let a = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: back ? 0.42 : 0.72))
-            let b = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: back ? 0.72 : 0.42))
-            a.press(forDuration: 0.1, thenDragTo: b)
+            // As far as it still has to go: a drag of one length can jump over the place to and fro.
+            let way = e.exists ? min(max((e.frame.minY - winH * 0.28) / winH, -0.3), 0.3) : 0.3
+            let a = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.57 + way / 2)), b = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.57 - way / 2))
+            a.press(forDuration: 0.1, thenDragTo: b, withVelocity: .default, thenHoldForDuration: 0.2)
         }
         XCTAssertTrue(e.exists && e.isHittable, "\(e) did not come into view")
     }
@@ -35,7 +34,7 @@ final class TripRentalShotsUITests: ScreenTest {
         app.launchEnvironment["CABOOSE_SEED_TODAY"] = "2026-12-26"
         app.launchArguments += textSize(large ? "largest" : "normal")
         app.launch()
-        XCTAssertTrue(has("Pick up the car at Kestrel Cars, 4\u{00a0}Harbour Road").waitForExistence(timeout: patience), "the rental did not show")
+        XCTAssertTrue(has("Next: ").waitForExistence(timeout: patience), "the rental did not show")
     }
 
     private func shots(_ tag: String) {
@@ -48,15 +47,18 @@ final class TripRentalShotsUITests: ScreenTest {
         let directions = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Directions")).firstMatch
         if !(directions.exists && directions.isHittable) { bring(directions); shot("\(tag)-next-actions") }
         bring(day("Sunday 27 December"))
+        XCTAssertTrue(has("Pick up the car at Kestrel Cars, 4\u{00a0}Harbour Road").exists, "the day says where")
         shot("\(tag)-days")
         // The row's own words and its two text actions, when the day's title left no room for them.
-        let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Directions")).element(boundBy: 1)
-        if row.exists, !row.isHittable { bring(row); shot("\(tag)-days-actions") }
+        // By number it could be the button of the Next card, which is above the screen by now.
+        let rows = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Directions")).allElementsBoundByIndex
+        if let row = rows.last, !rows.contains(where: \.isHittable) { bring(row); shot("\(tag)-days-actions") }
     }
 
     func testRentalLightNormal() {
         open(theme: "light", large: false)
-        XCTAssertGreaterThanOrEqual(any("Pick up the car at Kestrel Cars, 4\u{00a0}Harbour Road").count, 2, "Next and the day both say where")
+        // The card says it in lines of their own, the day in one.
+        for line in ["Pick up the car", "Kestrel Cars", "Harbour Road, 7410 Brightwater"] { XCTAssertTrue(has(line).exists, "Next says \(line)") }
         XCTAssertTrue(has("Opening hours: Mon-Sat 08:00-18:00").exists)
         XCTAssertTrue(has("Address found on kestrelcars.example on 21 December, not in the mail. Check before you go.").exists)
         XCTAssertFalse(has("Pick up:").exists)

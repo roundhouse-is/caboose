@@ -8,32 +8,35 @@ final class TermsShotsUITests: ScreenTest {
     private func label(_ text: String) -> XCUIElement { app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch }
     private func starts(_ text: String) -> XCUIElement { app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", text)).firstMatch }
 
+    /// Drags beside the rows: a drag that starts on one can open it on a slow machine.
+    private func bring(_ el: XCUIElement, up: Bool = true) { scrollTo(el, up: up, x: 0.995) }
+
     private func folder(large: Bool) {
         func tag(_ look: String) -> String { "\(look)-\(large ? "largest" : "normal")" }
         XCUIDevice.shared.appearance = .light
         app.launchEnvironment["CABOOSE_SEED_NAV"] = "terms"
+        // Two days before the invented flight. Once it is over, its card shows no lines.
+        app.launchEnvironment["CABOOSE_SEED_TODAY"] = "2026-12-19"
         app.launchEnvironment["CABOOSE_SEED_THEME"] = "light"
         app.launchArguments += textSize(large ? "largest" : "normal")
         app.launch()
         let title = label("What your ticket allows")
         XCTAssert(title.waitForExistence(timeout: patience), "The terms card did not show")
-        if large { scrollTo(title) }
+        if large { bring(title) }
         lightAndDark { shot("flight-summary-\(tag($0))") }
         let all = starts("All terms (")
         if large {
-            scrollTo(all)
+            bring(all)
             lightAndDark { shot("flight-summary-\(tag($0))-end") }
         }
         tapFirst(all, until: label("Key terms"))
         lightAndDark { shot("all-terms-\(tag($0))") }
         if large {
-            let asks = app.buttons.matching(NSPredicate(format: "label == %@", "Ask about this"))
-            var reached = false
-            for _ in 0..<16 {
-                if asks.allElementsBoundByIndex.contains(where: { $0.exists && $0.isHittable && $0.frame.maxY < app.frame.height - 50 }) { reached = true; break }
-                app.swipeUp()
-            }
-            if reached { lightAndDark { shot("all-terms-\(tag($0))-end") } }
+            // Swiped and not dragged: a drag that rests on the card on top first opens it.
+            let sources = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH[c] %@", "Sources checked")).firstMatch
+            for _ in 0..<16 where !(sources.exists && sources.isHittable && sources.frame.maxY < app.frame.height - 60) { app.swipeUp(velocity: .slow) }
+            XCTAssertTrue(sources.exists && sources.isHittable, "Sources checked did not come")
+            lightAndDark { shot("all-terms-\(tag($0))-end") }
             let back = app.navigationBars.buttons["Close"].firstMatch
             XCTAssert(back.waitForExistence(timeout: patience), "No way back from All terms")
             back.tap()
@@ -44,13 +47,19 @@ final class TermsShotsUITests: ScreenTest {
         }
         let bag = starts("Checked bag")
         XCTAssert(bag.waitForExistence(timeout: patience), "No Checked bag row")
-        if large { scrollTo(bag, up: false) }
+        if large { bring(bag, up: false) }
         tapFirst(bag, until: label("In the paper"))
         lightAndDark { shot("source-sheet-\(tag($0))") }
         if large {
             let close = app.buttons["Close"].firstMatch
-            scrollTo(close, up: true)
+            bring(close, up: true)
             lightAndDark { shot("source-sheet-\(tag($0))-end") }
+        } else {
+            // Compare closes All terms, which would else keep it behind until the person closes that.
+            tapFirst(app.buttons["Close"].firstMatch, until: all); tapFirst(all, until: label("Key terms"))
+            tapFirst(starts("Compare: "), until: app.buttons["Keep both"])
+            XCTAssertFalse(label("Key terms").exists, "All terms is closed")
+            lightAndDark { shot("compare-\(tag($0))") }
         }
     }
 

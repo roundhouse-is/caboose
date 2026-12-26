@@ -95,8 +95,11 @@ final class Health2eShotsUITests: ScreenTest {
         launch("booked", size: size, at: "Timeline")
         XCTAssertTrue(on("Timeline").waitForExistence(timeout: patience))
         lightAndDark { shot("ios-booked-\($0)-\(size)-timeline") }
-        launch("booked", size: size, at: "person:Dr Lena Beispiel")
-        XCTAssertTrue(on("Dermatologin, Hautpraxis").waitForExistence(timeout: patience))
+        launch("booked", size: size, at: "People")
+        XCTAssertTrue(on("People").waitForExistence(timeout: patience))
+        let lena = on("Dermatologin, Hautpraxis")
+        for _ in 0..<8 where !(lena.waitForExistence(timeout: 2) && lena.isHittable) { app.swipeUp(velocity: .slow) }
+        XCTAssertTrue(lena.isHittable)
         lightAndDark { shot("ios-booked-\($0)-\(size)-people") }
 
         launch("doctor-chat", size: size, at: "top")

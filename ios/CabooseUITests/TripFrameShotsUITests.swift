@@ -42,7 +42,7 @@ final class TripFrameShotsUITests: ScreenTest {
 
 extension ScreenTest {
     /// Scrolls the page until `el` is whole on the screen, above the footer (Save or home indicator) and below the bar.
-    func scrollTo(_ el: XCUIElement, up: Bool = true, _ file: StaticString = #filePath, _ line: UInt = #line) {
+    func scrollTo(_ el: XCUIElement, up: Bool = true, x: CGFloat = 0.5, _ file: StaticString = #filePath, _ line: UInt = #line) {
         let h = app.windows.firstMatch.frame.height
         let save = app.buttons["Save"].firstMatch
         let bottomBound = save.exists && save.frame.minY > 200 ? save.frame.minY - 8 : h - 60
@@ -54,7 +54,8 @@ extension ScreenTest {
                 if el.frame.minY < topBound { dragUp = false }
                 else if el.frame.maxY >= bottomBound { dragUp = true }
             }
-            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: dragUp ? 0.65 : 0.25)).press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: dragUp ? 0.25 : 0.65)))
+            // Held at the end: a page that flies on lands elsewhere each time, and can jump over the place to and fro.
+            app.coordinate(withNormalizedOffset: CGVector(dx: x, dy: dragUp ? 0.65 : 0.25)).press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: x, dy: dragUp ? 0.25 : 0.65)), withVelocity: .default, thenHoldForDuration: 0.2)
         }
         XCTAssert(el.exists && el.isHittable, "\(el) did not come whole on the screen", file: file, line: line)
     }
