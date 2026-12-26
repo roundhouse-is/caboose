@@ -421,7 +421,7 @@ internal fun answerModelName(m: Message): String? =
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun AssistantRow(m: Message, last: Boolean, /** Nobody answered before it. */ first: Boolean, vm: ChatVm, app: AppVm, onPage: (String) -> Unit, speaking: Boolean, canSpeak: Boolean, canDraw: Boolean, skills: Boolean = false, onSkills: () -> Unit = {}, unsearched: Boolean = false, /** Opens the page to pick mails, null without a mailbox. */ onMail: (() -> Unit)? = null, /** Opens a mail that a search found. */ onFound: ((app.caboose.cards.FactRow) -> Unit)? = null, another: List<MsgAction> = emptyList(), onServer: (String) -> String = { "" }, next: String = "", goOn: (() -> Unit)? = null, retry: Boolean = true, onSource: (Long) -> Unit = {}, onModels: () -> Unit = {}, onConnections: (String) -> Unit = {}, /** Given where the chat has a working web search. */ search: ((String) -> Unit)? = null, suggestionAnswering: Boolean = false, suggestionApprovalWaiting: Boolean = false, suggestionResearchRunning: Boolean = false, suggestionComposerNotEmpty: Boolean = false, suggestionComposerFocused: Boolean = false, onImage: (Viewing) -> Unit) {
+private fun AssistantRow(m: Message, snack: SnackbarHostState, last: Boolean, /** Nobody answered before it. */ first: Boolean, vm: ChatVm, app: AppVm, onPage: (String) -> Unit, speaking: Boolean, canSpeak: Boolean, canDraw: Boolean, skills: Boolean = false, onSkills: () -> Unit = {}, unsearched: Boolean = false, /** Opens the page to pick mails, null without a mailbox. */ onMail: (() -> Unit)? = null, /** Opens a mail that a search found. */ onFound: ((app.caboose.cards.FactRow) -> Unit)? = null, another: List<MsgAction> = emptyList(), onServer: (String) -> String = { "" }, next: String = "", goOn: (() -> Unit)? = null, retry: Boolean = true, onSource: (Long) -> Unit = {}, onModels: () -> Unit = {}, onConnections: (String) -> Unit = {}, /** Given where the chat has a working web search. */ search: ((String) -> Unit)? = null, suggestionAnswering: Boolean = false, suggestionApprovalWaiting: Boolean = false, suggestionResearchRunning: Boolean = false, suggestionComposerNotEmpty: Boolean = false, suggestionComposerFocused: Boolean = false, onImage: (Viewing) -> Unit) {
     val drawing by vm.drawing.collectAsStateWithLifecycle()
     val steps = remember(m.toolJson) { m.toolJson?.let { runCatching { Json.decodeFromString<List<ToolStep>>(it) }.getOrNull() }.orEmpty().filter { it.name.isNotEmpty() } }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -616,6 +616,7 @@ private fun AssistantRow(m: Message, last: Boolean, /** Nobody answered before i
                     }
                 }
             }
+            if (m.kind != "error" && m.id !in drawing) FromAboutMe(m, snack) { vm.open(it) }
             MadeLine(m, canDraw, onSource, onModels) { vm.newPicture(m) }
             // Nothing is finished yet, so there is nothing to act on.
             if (m.id !in drawing) MessageActions(m, vm, last, canSpeak, speaking, skills, canDraw, another)
@@ -1161,7 +1162,7 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
                                     eff.active || eff.preparing
                                 } == true
                             }
-                            AssistantRow(m, last = m.id == lastAssistant && !busy, first = m.id in firsts, vm = vm, app = app, onPage = onPage, speaking = speaking == m.id, canSpeak = caps.tts, canDraw = caps.image, skills = skillsOn, onSkills = onSkills, unsearched = m.id in unsearched, onFound = { found = it }, onMail = { pickMails = true }.takeIf { hasMail },
+                            AssistantRow(m, snack, last = m.id == lastAssistant && !busy, first = m.id in firsts, vm = vm, app = app, onPage = onPage, speaking = speaking == m.id, canSpeak = caps.tts, canDraw = caps.image, skills = skillsOn, onSkills = onSkills, unsearched = m.id in unsearched, onFound = { found = it }, onMail = { pickMails = true }.takeIf { hasMail },
                                 another = if (second?.answer?.id == m.id && !busy) another else emptyList(), onServer = { id -> s.server(id)?.takeIf { it.id != usual.server }?.let { s.label(it) }.orEmpty() }, next = next,
                                 goOn = { vm.send(Fault.GO_ON, emptyList(), "Text"); Unit }.takeIf { Fault.canGoOn(messages, m) },
                                 search = { chip: String -> if (!vm.send(Chips.SEARCH, emptyList(), "Search", about = chip)) vm.askAbout(chip) }.takeIf { canSearch },

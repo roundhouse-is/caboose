@@ -51,11 +51,17 @@ import app.caboose.agent.AboutMe
 import app.caboose.agent.Budget
 import app.caboose.agent.Catalog
 import app.caboose.agent.ContextWindow
+import app.caboose.agent.InsightDesk
+import app.caboose.agent.Insights
 import app.caboose.agent.shorten
 import app.caboose.data.*
+import app.caboose.folders.FolderCheck
+import app.caboose.folders.FolderSpot
 import app.caboose.mem.MemHub
 import app.caboose.notforme.NotForMe
 import app.caboose.notforme.NotSuggestedStore
+import app.caboose.surfaces.Links
+import app.caboose.surfaces.Place
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -84,8 +90,13 @@ fun AboutMePage(onBack: () -> Unit, onBackup: () -> Unit, onInstructions: () -> 
     val list = rememberLazyListState()
     val open = rememberAboutThing(snack, onChat)
     val all = stored.orEmpty()
-    val parts = remember(all) { AboutMe.parts(all) }; val never = remember(all) { all.filter { it.never }.sortedByDescending { it.neverAt } }
+    val top = remember(all) { Insights.top(all, System.currentTimeMillis()) }
+    val parts = remember(all, top) { AboutMe.parts(all.filter { it.id != top?.id }) }; val never = remember(all) { all.filter { it.never }.sortedByDescending { it.neverAt } }
     LaunchedEffect(all.count { it.topic.isEmpty() }, s.aboutOff) { withContext(Dispatchers.IO) { desk.sort() } }
+    LaunchedEffect(Unit) { withContext(Dispatchers.IO) { InsightDesk(ctx).look() } }
+    // A new thing comes above the row the list holds on to, so a person at the top would not see it. Who has scrolled stays where they are.
+    val topped = remember { mutableStateOf(top?.id) }
+    SideEffect { if (topped.value != top?.id) { topped.value = top?.id; if (top != null && !list.canScrollBackward) list.requestScrollToItem(0) } }
     // The words that it is off come above the list, where a list further down would not show them.
     LaunchedEffect(s.aboutOff) { if (s.aboutOff) list.scrollToItem(0) }
     BackHandler(sub.isNotEmpty()) { sub = "" }
@@ -99,7 +110,7 @@ fun AboutMePage(onBack: () -> Unit, onBackup: () -> Unit, onInstructions: () -> 
         Column(Modifier.fillMaxSize()) {
             ScreenBar(when (sub) { "" -> AboutMe.TITLE; NOT_FOR_ME -> NotForMe.NOT_FOR_ME; PAYEES -> "Payees from your bills"; else -> AboutMe.topics[sub].orEmpty() }, calm = true, leading = { IconBtn(Ic.Back, "Back", onClick = back) }) {
                 if (sub.isEmpty()) {
-                    if (parts.isNotEmpty() && !s.aboutOff) OutlineButton("Add", spoken = "Add something about you") { adding = true }
+                    if ((parts.isNotEmpty() || top != null) && !s.aboutOff) OutlineButton("Add", spoken = "Add something about you") { adding = true }
                     IconBtn(Ic.More, "More for About me") { menu = true }
                 }
             }
@@ -108,8 +119,9 @@ fun AboutMePage(onBack: () -> Unit, onBackup: () -> Unit, onInstructions: () -> 
                     when (sub) {
                         "" -> {
                             if (s.aboutOff) item("off") { Off { prefs.update { it.copy(aboutOff = false) } } }
-                            else if (parts.isEmpty()) item("empty") { Nothing { adding = true } }
+                            else if (parts.isEmpty() && top == null) item("empty") { Nothing { adding = true } }
                             if (MemHub.active(s) && !s.aboutOff) item("mem") { Text(MEM, style = T.small, color = C.text2, modifier = Modifier.padding(bottom = 16.dp)) }
+                            if (top != null && !s.aboutOff) item("new") { NewForYou(top, { open(top) }, onKeep = { scope.launch { desk.keep(top) } }, onNot = { scope.launch { desk.set(top, AboutMe.NEVER); if (snack.offerUndo(ctx, notCounts(top))) desk.back(listOf(top)) } }) }
                             parts.forEach { (t, l) -> item(t) { Topic(AboutMe.topics.getValue(t), l, open) { sub = t } } }
                             item("also") {
                                 AboutPart("Also here") {
@@ -139,7 +151,10 @@ fun AboutMePage(onBack: () -> Unit, onBackup: () -> Unit, onInstructions: () -> 
         adding = false
         scope.launch { if (!desk.add(t)) snack.offer(ctx, "That is here already.") }
     }
-    if (menu) AboutMenu(s.aboutOff, all, { menu = false }, { off -> prefs.update { it.copy(aboutOff = off) } }, snack) {
+    if (menu) AboutMenu(if (s.aboutOff) Keeps.Nothing else if (s.aboutCount) Keeps.Counts else Keeps.Chats, all, { menu = false }, { k ->
+        prefs.update { it.copy(aboutOff = k == Keeps.Nothing) }
+        if (k != Keeps.Nothing) scope.launch { InsightDesk(ctx).count(k == Keeps.Counts) }
+    }, snack) {
         menu = false
         scope.launch { val forgot = desk.delete(all); if (snack.offerUndo(ctx, "Everything in About me is deleted.")) desk.back(all, forgot) }
     }
@@ -161,13 +176,83 @@ private fun Topic(title: String, l: List<Memory>, open: (Memory) -> Unit, onAll:
     if (some.size < l.size) { Rule(); WayInto("Show all ${l.size}", spoken = "Show all ${l.size}: $title", onClick = onAll) }
 }
 
+private fun notCounts(m: Memory) = "\"${shorten(m.text, 40)}\" does not count and will not come back."
+
+/** The newest thing that was counted, until the person says something to it. It counts already, so nothing has to be done. */
+@Composable
+private fun NewForYou(m: Memory, onOpen: () -> Unit, onKeep: () -> Unit, onNot: () -> Unit) = AboutPart("New for you") {
+    Column(Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = "See what it was counted from", onClick = onOpen).padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(oneLine(m.text), style = T.bold.copy(fontSize = 20.sp, lineHeight = 26.sp), color = C.text)
+        Insights.counted(m)?.line?.let { Text(oneLine(it), style = T.body, color = C.text) }
+        Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(AboutMe.proof(m), style = T.small, color = C.text2, modifier = Modifier.weight(1f))
+            Image(rememberVectorPainter(Ic.Chevron), null, colorFilter = ColorFilter.tint(C.text2), modifier = Modifier.size(minOf(iconSize(20), 28.dp)))
+        }
+    }
+    ButtonPair(Modifier.padding(start = 14.dp, end = 14.dp, bottom = 14.dp), gap = 10.dp) { OutlineButton(NotForMe.NOT_FOR_ME, onClick = onNot); OutlineButton("Keep", onClick = onKeep) }
+}
+
+/** What a thing was counted from: the sums, then each ticket or bill. A tap opens its folder. */
+@Composable
+private fun CountedFrom(m: Memory, onOpen: (Insights.From) -> Unit) {
+    val c = remember(m.counted) { Insights.counted(m) } ?: return
+    var whole by rememberSaveable(m.id) { mutableStateOf(false) }
+    Text(oneLine(c.line), style = T.body, color = C.text)
+    if (c.until.isNotEmpty()) Text("Counted until ${c.day}.", style = T.bold, color = C.text)
+    if (c.groups.isNotEmpty()) Panel { c.groups.forEachIndexed { i, g -> if (i > 0) Rule(); val big = bigText()
+        val words = @Composable { mod: Modifier -> Text(g.name, style = T.body, color = C.text, modifier = mod) }; val sum = @Composable { Text(g.sum, style = T.bold, color = C.text) }
+        if (big) Column(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}.padding(horizontal = 14.dp, vertical = 10.dp)) { words(Modifier); sum() }
+        else Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}.padding(horizontal = 14.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) { words(Modifier.weight(1f)); sum() }
+    } }
+    if (c.from.isNotEmpty()) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(c.proof, style = T.bold, color = C.text, modifier = Modifier.semantics { heading() })
+        Panel {
+            (if (whole || c.from.size <= SHOWN + 1) c.from else c.from.take(SHOWN)).forEachIndexed { i, f -> if (i > 0) Rule()
+                WayInto(listOf(FolderCheck.date(f.day)?.let(::fromDay) ?: f.day, oneLine(f.sum)).filter { it.isNotEmpty() }.joinToString(", "), listOf(f.name, f.note).filter { it.isNotEmpty() }.joinToString(". ")) { onOpen(f) } }
+            if (!whole && c.from.size > SHOWN + 1) { Rule(); WayInto("Show ${c.from.size - SHOWN} more") { whole = true } }
+        }
+        Text(Insights.note(m.key), style = T.small, color = C.text2)
+    }
+}
+/** An amount and its currency stay on one line. Only on the screen: what goes along keeps its plain words. */
+private val sum = Regex("(\\d) ([A-Z]{3})\\b")
+private fun oneLine(s: String) = s.replace(sum, "$1\u00A0$2")
+private val fromDays = java.time.format.DateTimeFormatter.ofPattern("EEE d MMM yyyy", java.util.Locale.ENGLISH)
+private fun fromDay(d: java.time.LocalDate) = d.format(fromDays)
+
+/** Under an answer: what of About me went along with its question. The words open the list, and each thing opens as on the page. */
+@Composable
+internal fun FromAboutMe(m: Message, snack: SnackbarHostState, onChat: (String) -> Unit) {
+    val ctx = LocalContext.current; val db = remember { AppDb.get(ctx) }
+    val end by remember(m.id) { db.turns().end(m.conversationId, m.id) }.collectAsStateWithLifecycle(null)
+    // Most answers have none, and they read nothing more.
+    if (end?.contains("Also known: ") != true) return
+    val all by remember { db.dao().memories() }.collectAsStateWithLifecycle(emptyList())
+    val sent = remember(all, end) { AboutMe.sent(all, end.orEmpty()) }
+    var list by rememberSaveable(m.id) { mutableStateOf(false) }
+    val open = rememberAboutThing(snack, onChat)
+    if (sent.isEmpty()) return
+    Box(Modifier.clickable(role = Role.Button, onClickLabel = "See what went along") { list = true }.heightIn(min = 44.dp), contentAlignment = Alignment.CenterStart) { Text(AboutMe.sentLine(sent.size), style = T.small.copy(textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline), color = C.text2) }
+    if (list) WentAlong(sent, { list = false }) { list = false; open(it) }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun WentAlong(sent: List<Memory>, onClose: () -> Unit, onOpen: (Memory) -> Unit) = ModalBottomSheet(onDismissRequest = onClose, sheetState = wholeSheet(), containerColor = C.bg, contentColor = C.text, shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)) {
+    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).navigationBarsPadding().padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("From About me", style = T.bold.copy(fontSize = 20.sp, lineHeight = 26.sp), color = C.text, modifier = Modifier.semantics { heading() })
+        Text("${if (sent.size == 1) "This" else "These"} went to your server with your question. Open one to change it.", style = T.body, color = C.text)
+        Panel { sent.forEachIndexed { i, m -> if (i > 0) Rule(); key(m.id) { AboutRow(m, Modifier.padding(horizontal = 14.dp)) { onOpen(m) } } } }
+    }
+}
+
 /** One thing: its words, where it comes from, and a mark when it counts always. */
 @Composable
 internal fun AboutRow(m: Memory, modifier: Modifier = Modifier, onOpen: () -> Unit) {
     val big = bigText()
     Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = "Open", onClick = onOpen).then(modifier).heightIn(min = 60.dp).padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(m.text, style = T.bold, color = C.text, maxLines = if (big) 6 else 3, overflow = TextOverflow.Ellipsis)
+            Text(oneLine(m.text), style = T.bold, color = C.text, maxLines = if (big) 6 else 3, overflow = TextOverflow.Ellipsis)
             Text(AboutMe.proof(m), style = T.small, color = C.text2)
             if (big) LeverMark(m, Modifier.padding(top = 4.dp))
         }
@@ -200,7 +285,7 @@ private fun Nothing(onAdd: () -> Unit) = Column(Modifier.padding(bottom = 22.dp)
     Text("Nothing here yet", style = T.bold.copy(fontSize = 20.sp, lineHeight = 26.sp), color = C.text, modifier = Modifier.semantics { heading() })
     Text("Tell Caboose what it should know about you, such as what you eat, where you live or how you like to travel.", style = T.body, color = C.text)
     PrimaryButton("Tell Caboose something", Modifier.fillMaxWidth(), onClick = onAdd)
-    Text("It also keeps what you mention in chats. You see all of it here.", style = T.small, color = C.text2)
+    Text("It also keeps what you mention in chats, and counts what repeats in your trips and bills. You see all of it here.", style = T.small, color = C.text2)
 }
 
 @Composable
@@ -263,9 +348,10 @@ private fun AboutThing(m: Memory, all: List<Memory>, chats: List<app.caboose.dat
     if (changing) { AboutWrite("What is right?", m.text, AboutMe.topic(m.topic).ifEmpty { AboutMe.OTHER }, { changing = false }, onChange); return }
     ModalBottomSheet(onDismissRequest = onClose, sheetState = wholeSheet(), containerColor = C.bg, contentColor = C.text, shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).navigationBarsPadding().padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Text(m.text, style = if (m.text.length > 120) T.body else T.bold.copy(fontSize = 20.sp, lineHeight = 26.sp), color = C.text, modifier = Modifier.semantics { heading() })
+            Text(oneLine(m.text), style = if (m.text.length > 120) T.body else T.bold.copy(fontSize = 20.sp, lineHeight = 26.sp), color = C.text, modifier = Modifier.semantics { heading() })
             val from = chats?.firstOrNull { it.id == m.chat }
-            if (from != null) Panel { WayInto(AboutMe.proof(m), chatShownTitle(ctx, from), spoken = "${AboutMe.proof(m)}. Open the chat") { onChat(from.id) } }
+            if (m.source == Insights.FOUND) CountedFrom(m) { f -> if (f.folder != 0L) onClose(); if (f.folder != 0L) Links.wanted.value = Place.Folder(f.folder, if (Insights.kind(m.key) == Insights.PRICE) FolderSpot.bill(f.entry) else FolderSpot.entry(f.entry)) }
+            else if (from != null) Panel { WayInto(AboutMe.proof(m), chatShownTitle(ctx, from), spoken = "${AboutMe.proof(m)}. Open the chat") { onChat(from.id) } }
             else Text(AboutMe.proof(m) + if (m.chat.isNotEmpty() && chats != null) ". The chat is no longer here." else "", style = T.small, color = C.text2)
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("How much does it count?", style = T.bold, color = C.text, modifier = Modifier.semantics { heading() })
@@ -317,10 +403,17 @@ private fun AboutWrite(title: String, start: String, topic: String?, onClose: ()
     }
 }
 
+/** What Caboose may keep. */
+private enum class Keeps(val title: String, val line: String) {
+    Counts("Chats, trips and bills", "Keeps what you mention about yourself, and counts what repeats in your trips and bills. The counting happens on this phone, and nothing is sent for it."),
+    Chats("Only what comes up in chats", "Counts nothing. What was counted from trips and bills goes, except what you set to Always."),
+    Nothing("Nothing", "Nothing new is kept and nothing is used. What is here stays until you delete it."),
+}
+
 /** What Caboose may keep, and what can be done with all of it. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun AboutMenu(off: Boolean, all: List<Memory>, onClose: () -> Unit, onOff: (Boolean) -> Unit, snack: SnackbarHostState, onDelete: () -> Unit) {
+private fun AboutMenu(on: Keeps, all: List<Memory>, onClose: () -> Unit, onPick: (Keeps) -> Unit, snack: SnackbarHostState, onDelete: () -> Unit) {
     val ctx = LocalContext.current; val scope = rememberCoroutineScope()
     var sure by remember { mutableStateOf(false) }; var fault by remember { mutableStateOf(false) }
     val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { to -> if (to != null) scope.launch {
@@ -336,10 +429,10 @@ private fun AboutMenu(off: Boolean, all: List<Memory>, onClose: () -> Unit, onOf
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).navigationBarsPadding().padding(bottom = 16.dp)) {
             Text("What Caboose may keep", style = T.bold.copy(fontSize = 20.sp, lineHeight = 26.sp), color = C.text, modifier = Modifier.padding(bottom = 6.dp).semantics { heading() })
             Column(Modifier.selectableGroup()) {
-                listOf(Triple(false, "What comes up in chats", "Keeps what you mention about yourself and uses it in answers."), Triple(true, "Nothing", "Nothing new is kept and nothing is used. What is here stays until you delete it.")).forEach { (o, name, line) ->
-                    Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).selectable(o == off, role = Role.RadioButton) { onOff(o) }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        RadioButton(o == off, null, colors = RadioButtonDefaults.colors(C.text, C.text3))
-                        Column(Modifier.weight(1f)) { Text(name, style = T.bold, color = C.text); Text(line, style = T.small, color = C.text2) }
+                Keeps.entries.forEach { o ->
+                    Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).selectable(o == on, role = Role.RadioButton) { if (o != on) onPick(o) }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        RadioButton(o == on, null, colors = RadioButtonDefaults.colors(C.text, C.text3))
+                        Column(Modifier.weight(1f)) { Text(o.title, style = T.bold, color = C.text); Text(o.line, style = T.small, color = C.text2) }
                     }
                 }
             }
