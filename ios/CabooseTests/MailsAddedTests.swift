@@ -29,6 +29,43 @@ import Testing
         a.undo.forEach { $0() }
         #expect(app.store.orderPages(parent: shopping.id).filter { $0.0.state == .kept }.isEmpty); #expect(shopping.mails.allSatisfy { $0.place != .inside })
     }
+    @Test func aMailThatIsInAnOrderIsThereAlready() async throws {
+        let (app, box) = try makeApp(), shopping = app.shop.openOrCreateShopping()
+        var asked = 0
+        app.shop.lookAsk = { _, _ in asked += 1; return Self.read }
+        _ = try await MailsAdded.into(app, shopping, [(box.id, order)])
+        let once = asked, again = try await MailsAdded.into(app, shopping, [(box.id, order)])
+        #expect(again.line == "Already in this folder"); #expect(!again.any); #expect(asked == once, "nothing is read for it")
+        #expect(shopping.mails.isEmpty); #expect(app.store.orderPages(parent: shopping.id).first?.0.mails.count == 1)
+    }
+    @Test func aMailThatWaitedLeavesItsPlaceWhenItBecomesAnOrderAndUndoPutsItBack() async throws {
+        let (app, box) = try makeApp(), shopping = app.shop.openOrCreateShopping()
+        app.shop.lookAsk = { _, _ in Self.read }
+        var w = ShopDesk.folderMail(box, order); w.id = shopping.numbered(); w.place = .waits; w.why = .unsure
+        shopping.mails = [w]
+        let a = try await MailsAdded.into(app, shopping, [(box.id, order)])
+        #expect(a.line == "Added 1 order"); #expect(shopping.mails.isEmpty)
+        a.undo.forEach { $0() }
+        #expect(shopping.mails.map(\.id) == [w.id] && shopping.mails.first?.place == .waits)
+    }
+    @Test func whatThePersonStopsDoesNotGoInAndWhatIsInIsSaid() async throws {
+        let (app, box) = try makeApp(), f = Folder(name: "Bike", at: .now), shopping = app.shop.openOrCreateShopping()
+        app.shop.lookAsk = { _, _ in Self.read }
+        f.state = .kept; app.store.context.insert(f)
+        var n = 0
+        let a = try await MailsAdded.into(app, f, [(box.id, order), (box.id, chat)]) { n += 1; return n < 2 }
+        #expect(a.line == "Added 1 mail" && !a.nothing && f.mails.count == 1)
+        #expect(try await MailsAdded.into(app, f, [(box.id, chat)]) { false }.nothing)
+        #expect(try await MailsAdded.into(app, shopping, [(box.id, order)]) { false }.nothing); #expect(app.store.orderPages(parent: shopping.id).isEmpty && shopping.mails.isEmpty)
+    }
+    @Test func theSameMailOfTwoMailboxesGoesIntoAMessageOnce() async throws {
+        let files = FileDrafts()
+        func add(_ l: [(box: Int, mail: Mail)]) async { files.add(mails: l, skip: [], sees: false, pictures: 4) { _, _, _ in nil }
+            let deadline = ContinuousClock.now + .seconds(20); while files.reading != nil, ContinuousClock.now < deadline { await Task.yield() } }
+        let twin = Mail(uid: 77, from: chat.from, name: chat.name, to: chat.to, subject: chat.subject, date: chat.date, id: chat.id, unread: true, parsed: chat.parsed)
+        await add([(1, chat), (2, twin)]); #expect(files.all.count == 1)
+        await add([(2, twin), (2, order)]); #expect(files.all.count == 2)
+    }
     @Test func withoutTheServerTheMailIsKeptAndItSaysSo() async throws {
         let (app, box) = try makeApp(), shopping = app.shop.openOrCreateShopping()
         app.shop.lookAsk = { _, _ in throw URLError(.cannotConnectToHost) }

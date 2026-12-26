@@ -10,8 +10,8 @@ nonisolated struct FactValue: Codable, Equatable, Hashable {
     }
 }
 
-/// One row of a card. `start` and `end` are local, as "2026-12-29" or "2026-12-29T13:30". `kind`: event, entry, reminder, private or
-/// contact. `free`: it takes no time away, such as an event marked as free. `ref` is what a tap opens on this phone, with `folder` for
+/// One row of a card. `start` and `end` are local, as "2026-12-29" or "2026-12-29T13:30". `kind`: event, entry, reminder, private,
+/// contact or mail. `free`: it takes no time away, such as an event marked as free. `ref` is what a tap opens on this phone, with `folder` for
 /// an entry of a folder. `health`: from a health folder, so the lock can still close it.
 nonisolated struct FactRow: Codable, Equatable, Hashable {
     var text: String, sub = "", start = "", end = "", kind = "event", free = false, ref = "", folder = "", health = false, values: [FactValue] = []
@@ -33,7 +33,7 @@ nonisolated struct FactRow: Codable, Equatable, Hashable {
 /// be worked out. `more`: rows that were found and are not here. `due`, `was`, `had`, `state` and `changedAt` belong to a reminder: its
 /// time, the time and the words before a change, how it stands, and when the person last changed it on the card.
 nonisolated struct FactCard: Codable, Equatable, Hashable {
-    static let reminder = "reminder", day = "day", booking = "booking", contacts = "contacts", place = "place"
+    static let reminder = "reminder", day = "day", booking = "booking", contacts = "contacts", place = "place", mails = "mails"
     static let set = "set", changed = "changed", out = "out"
     var kind: String, at: Int64 = 0, title = "", sub = "", first = "", last = "", whole = false, more = 0, rows: [FactRow] = [], ref = ""
     var state = "", due: Int64 = 0, was: Int64 = 0, had = "", changedAt: Int64 = 0
@@ -123,6 +123,16 @@ nonisolated enum FactCards {
     /// The day of a row, for the small head over the rows of a day in a card of several.
     static func dayHead(_ r: FactRow) -> String { day(r.start).map { say("EEE d MMM", $0) } ?? "" }
 
+    /// Who wrote a mail and on which day: "Harbour Ferries, Wed 23 Dec".
+    static func byline(_ r: FactRow, now: Date?, zone: TimeZone) -> String {
+        [r.sub, day(r.start).map { dayWords($0, now.map { local($0, zone) }) } ?? ""].filter { !$0.isBlank }.joined(separator: ", ")
+    }
+    /// The rows of a card in their order. Of many mails those that the answer `said` names come first, so that none of them is behind "Show all".
+    static func ordered(_ c: FactCard, _ said: String) -> [FactRow] {
+        guard c.kind == FactCard.mails, c.rows.count > few + 1 else { return c.rows }
+        return c.rows.filter { named($0, said) } + c.rows.filter { !named($0, said) }
+    }
+
     /// The row as the lock lets it be seen. A row that was saved as private stays so.
     static func seen(_ r: FactRow, locked: Bool) -> FactRow {
         guard r.kind == "private" || r.health && locked else { return r }
@@ -144,6 +154,7 @@ nonisolated enum FactCards {
             return "\(span), \(entries(c))"
         case FactCard.contacts: return "Contacts, " + (c.rows.count + c.more == 1 ? c.rows.first?.text ?? "" : "\(c.rows.count + c.more) found")
         case FactCard.place: return "Place, \(c.title)"
+        case FactCard.mails: return "Mail, \(c.rows.count + c.more) found"
         case FactCard.booking: return "Booking, \(c.title)"
         default: return "Reminder"
         }
@@ -260,6 +271,8 @@ nonisolated enum FactCards {
         return switch a.kind {
         case FactCard.reminder, FactCard.booking: !a.ref.isEmpty && a.ref == b.ref && a.rows.map(\.start) == b.rows.map(\.start)
         case FactCard.day: a.first == b.first && a.last == b.last
+        // A wider search that found all of an earlier one.
+        case FactCard.mails: Set(a.rows.map(\.ref)).isSubset(of: b.rows.map(\.ref))
         default: a.title == b.title && a.rows.map(\.text) == b.rows.map(\.text)
         }
     }
@@ -284,6 +297,7 @@ nonisolated enum FactCards {
     // MARK: Outside the screen
 
     private static func line(_ r: FactRow, many: Bool) -> String {
+        if r.kind == "mail" { return [r.text, byline(r, now: nil, zone: .gmt)].filter { !$0.isBlank }.joined(separator: ", ") }
         let d = many ? day(r.start).map { say("EEE d MMM", $0) + ", " } ?? "" : "", t = times(r)
         return d + (t.isEmpty ? "" : "\(t): ") + [r.text, r.sub].filter { !$0.isBlank }.joined(separator: ", ")
             + (r.values.isEmpty ? "" : ": " + r.values.map { $0.text + ($0.label.isBlank ? "" : " (\($0.label))") }.joined(separator: ", "))
@@ -304,7 +318,7 @@ nonisolated enum FactCards {
 
     /// What reading aloud says after the answer: the rows of the open lookups, `few` at most, and how many more.
     static func aloud(_ open: [FactCard]) -> String {
-        let lists = open.filter { $0.kind == FactCard.day || $0.kind == FactCard.contacts }
+        let lists = open.filter { $0.kind == FactCard.day || $0.kind == FactCard.contacts || $0.kind == FactCard.mails }
         let rows = lists.flatMap { c in c.rows.map { $0.values.isEmpty ? line($0, many: c.first != c.last) : $0.text } }
         let left = max(0, rows.count - few) + lists.reduce(0) { $0 + $1.more }
         return (rows.prefix(few) + (left > 0 ? ["And \(left) more"] : [])).map { s in String(s.reversed().drop { $0 == "." }.reversed()) + "." }.joined(separator: " ")

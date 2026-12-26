@@ -115,7 +115,7 @@ struct MailDesk {
 
     // MARK: Read
 
-    struct SearchResult { var text: String, found: Int; var gaps: [String] = []; var searched: [String] = [] }
+    struct SearchResult { var text: String, found: Int; var gaps: [String] = []; var searched: [String] = [], card: FactCard? = nil }
 
     func search(_ a: Arguments) async throws -> String { try await searchResult(a).text }
 
@@ -133,7 +133,22 @@ struct MailDesk {
         if hits.isEmpty { return SearchResult(text: "\(gaps)No messages found.\(place)", found: 0, gaps: out, searched: searched) }
         hits.forEach { found.note($0.1.parsed.text, now: now()) }
         let acts = hits.contains { MailText.suspicious($0.1.subject, $0.1.parsed.text) } ? MailText.actsSome + "\n" : ""
-        return SearchResult(text: "\(gaps)\(acts)Found \(hits.count). Newest first.\(place)\n" + hits.map { b, m in wrapped(b, all, m, body: MailText.around(m.parsed.text, words: [a.text("text"), a.text("subject")], most: MailDesk.snippet), unread: m.unread) }.joined(separator: "\n"), found: hits.count, gaps: out, searched: searched)
+        return SearchResult(text: "\(gaps)\(acts)Found \(hits.count). Newest first.\(place)\n" + hits.map { b, m in wrapped(b, all, m, body: MailText.around(m.parsed.text, words: [a.text("text"), a.text("subject")], most: MailDesk.snippet), unread: m.unread) }.joined(separator: "\n"), found: hits.count, gaps: out, searched: searched,
+                            card: MailFound.card(hits.map { b, m in (MailId(box: b.id, all: all, uid: m.uid).text, m) }))
+    }
+
+    /// The whole mail behind `ref`, with its number in the folder of all mail, which is what the files of a picked mail are read by. Nil when
+    /// it is not in the mailbox any more.
+    func open(_ ref: String) async throws -> PickRow? {
+        let (id, b) = try of(ref)
+        try usable(b, .read)
+        guard let m = try await ask(b, { try await $0.get(all: id.all, id.uid) }) else { return nil }
+        if id.all || m.id.isBlank { return PickRow(box: b.id, mail: m) }
+        let there = try await ask(b) { s in
+            guard let h = try await s.list(all: true, ImapSearch.byId(m.id), 1).first(where: { $0.id == m.id }) else { return nil as Mail? }
+            return try await s.get(all: true, h.uid)
+        }
+        return PickRow(box: b.id, mail: there ?? m)
     }
 
     /// One part of a long mail, or with `attachment` the words of that file, in as many characters as there is `room` for.

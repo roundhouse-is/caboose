@@ -324,7 +324,7 @@ struct ChatsView: View {
                 Panel { GoRow(title: "Look in your mailbox", line: "For \"\(words)\"") { mailWords = PickWords(words: words) }.inPanel() }.plainRow().listRowSeparator(.hidden)
                     .sheetUnderLock(item: $mailWords) { w in
                         // What is picked begins a new chat.
-                        MailPickView(purpose: .chat, words: w.words, here: { _ in nil }) { l, skip in router.new(); router.now?.attach(mails: l, skip: skip) }
+                        MailPickView(purpose: .chat, words: w.words, here: { _ in nil }) { l, skip, _ in router.new(); router.now?.attach(mails: l, skip: skip) }
                     }
             }
         } else {

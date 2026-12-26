@@ -132,6 +132,13 @@ nonisolated enum MailPick {
     static func full(_ most: Int) -> String { "Up to \(most) mails at once." }
 
     /// Where a look that found nothing goes on, the nearest first.
+    /// Each mail once, also when two mailboxes have it, and without those of `had`, by their Message-ID.
+    static func once(_ l: [(box: Int, mail: Mail)], had: Set<String> = []) -> [(box: Int, mail: Mail)] {
+        var seen = had
+        return l.filter { seen.insert($0.mail.id.isBlank ? "\($0.box) \($0.mail.uid)" : $0.mail.id).inserted }
+    }
+    /// Said of the `n` that did not go in while others did.
+    static func left(_ n: Int) -> String { "\(mails(n)) \(n == 1 ? "was" : "were") not added." }
     static func wider(_ t: PickTime) -> [PickSpan] {
         switch t.span { case .day, .three, .week: [.month, .year, .all]; case .month: [.year, .all]; case .dates, .year: [.all]; case .all: [] }
     }

@@ -9,7 +9,7 @@ final class MailPickShotsUITests: ScreenTest {
         let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "EEE, d MMM yyyy HH:mm:ss Z"
         return "From: \(from) <\(address)>\nTo: Mara <mara@post.example>\nSubject: \(subject)\nMessage-ID: <\(Int(hours))@\(address.split(separator: "@")[1])>\nDate: \(f.string(from: .now - hours * 3_600))\nMIME-Version: 1.0\nContent-Type: text/plain; charset=utf-8\nContent-Transfer-Encoding: 8bit\n\n\(words)\n"
     }
-    private func begin(_ size: String) throws {
+    private func begin(_ size: String, _ seed: String = "mail") throws {
         self.size = size
         XCUIDevice.shared.appearance = .light
         mail = try MailStandIn(password: "abcdefghijklmnop", mails: [
@@ -17,16 +17,19 @@ final class MailPickShotsUITests: ScreenTest {
             Self.letter("Tejo Rooms", "stay@tejo.example", "Your room is booked", 26, "Dear Mara,\n\nyour room is ready from 15:00.\n\nTejo Rooms"),
             Self.letter("Jonas Müller", "jonas@post.example", "Which ferry do we take?", 50, "Shall we take the early one?"),
             Self.letter("Straßenbahn Café", "tisch@strassenbahn.example", "A table for two on Saturday, by the window as you asked", 74, "We keep the table until 19:30."),
-            Self.letter("", "noreply@voltwerk.example", "Your order VW-418833", 100, "Thank you for your order.")],
+            Self.letter("", "noreply@voltwerk.example", "Your order VW-418833", 100, "Thank you for your order.\nOrder number: VW-418833\nNimbus mini PC N5  229.00 EUR\nTotal 229.00 EUR")],
             each: [1: [.init(name: "Ticket HF 48213.txt", type: "text/plain", data: Data("Seat 14, car deck 2".utf8)), .init(name: "Timetable.txt", type: "text/plain", data: Data("07:40 and 12:10".utf8))]], sifts: true)
         server.on("/v1/chat/completions") { r in
+            if seed == "mail-shopping" { return .words(#"{"kind":"order","booking":"none","order":"VW-418833","shop":"Voltwerk","step":"ordered","words":"Thank you for your order.","items":[{"name":"Nimbus mini PC N5","qty":1,"amount":"229.00 EUR"}],"paid":{"amount":"229.00 EUR"}}"#) }
             if r.body.contains("You read mails for a folder") { return .words(#"{"entries":[]}"#) }
+            if r.body.contains("came about the ferry"), !r.body.contains(#""role":"tool""#) || r.body.range(of: "came about the ferry")!.lowerBound > r.body.range(of: #""role":"tool""#, options: .backwards)!.lowerBound { return .call("email_search", #"{"limit":10}"#) }
+            if r.body.contains("came about the ferry") { return .words("There are 5. Which ferry do we take, asks Jonas.") }
             if r.body.contains("lighthouse tour"), !r.body.contains(#""role":"tool""#) { return .call("email_search", #"{"text":"lighthouse tour"}"#) }
             if r.body.contains("lighthouse tour") { return .words("I found no mail about a lighthouse tour.") }
             return .words("At 07:10. The crossing leaves at 07:40 from pier 3, and they ask you to be there 30 minutes before.")
         }
         app.launchArguments += textSize(size)
-        app.launchEnvironment.merge(["CABOOSE_SERVER_URL": server.url, "CABOOSE_LOCK": "off", "CABOOSE_SEED_TIDY": "mail", "CABOOSE_SEED_THEME": "light", "CABOOSE_MAIL_PORTS": mail.ports]) { $1 }
+        app.launchEnvironment.merge(["CABOOSE_SERVER_URL": server.url, "CABOOSE_LOCK": "off", "CABOOSE_SEED_TIDY": seed, "CABOOSE_SEED_THEME": "light", "CABOOSE_MAIL_PORTS": mail.ports]) { $1 }
         app.launch()
     }
     private func shot(_ name: String) { lightAndDark { t in let a = XCTAttachment(screenshot: XCUIScreen.main.screenshot()); a.name = "ios-pick-\(name)-\(size)-\(t)"; a.lifetime = .keepAlways; add(a) } }
@@ -55,6 +58,10 @@ final class MailPickShotsUITests: ScreenTest {
         tap("Read this mail"); seen("pier 3"); shot("06-read")
         tap("Add this mail"); seen("Added 1 mail"); shot("07-added")
         tap("Is a mail missing"); seen("In this folder"); shot("08-there-already")
+        // One that is read goes in together with those that are ticked.
+        tick("Your room is booked"); tap("Read this mail: Which ferry"); seen("the early one"); tap("Add this mail"); seen("Add 2 mails"); shot("11-both")
+        for _ in 0..<6 where !app.buttons["Look further back: Last month"].isHittable { app.swipeUp() }
+        shot("12-further")
         app.buttons["Close"].firstMatch.tap()
     }
     private func chat() {
@@ -73,7 +80,24 @@ final class MailPickShotsUITests: ScreenTest {
         XCTAssert(sent.contains("a mail the user added to this message") && sent.contains("Seat 14, car deck 2") && !sent.contains("07:40 and 12:10"), "the mail and only the ticked file go along")
         say("Find the mail of the lighthouse tour"); seen("Look for it yourself"); shot("28-look-yourself")
         tap("Look for it yourself"); seen("Harbour Ferries"); app.buttons["Close"].firstMatch.tap()
+        say("What came about the ferry?"); seen("Mail, 5 found"); shot("40-card")
+        tap("Your crossing on 14 January, Harbour"); seen("pier 3"); shot("42-mail")
+        tap("Add to a folder"); seen("Tejo in January"); shot("43-folders"); tap("Tejo in January"); seen("It is in Tejo in January already"); shot("44-kept"); app.buttons["Close"].firstMatch.tap()
+        tap("Your room is booked, Tejo"); seen("Dear Mara"); tap("Add to a folder"); tap("Tejo in January"); seen("Kept in Tejo in January"); shot("46-kept-undo"); tap("Undo"); seen("Taken out of Tejo in January"); app.buttons["Close"].firstMatch.tap()
+        tap("Your crossing on 14 January, Harbour"); seen("Ask about it")
+        tap("Ask about it"); seen("With Ticket HF 48213.txt"); shot("45-ask")
     }
+    /// A mail that became an order of Your shopping is there already, and its row says so.
+    private func ordered() {
+        // Your shopping looks for orders itself when it opens, so nobody has to add this one.
+        seen("Nimbus mini PC N5")
+        tapFirst(app.buttons["Add"].firstMatch, until: app.staticTexts["Mail"].firstMatch); tap("Mail"); seen("Harbour Ferries")
+        let mark = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'In an order'")).firstMatch
+        for _ in 0..<8 where !(mark.exists && mark.isHittable) { app.swipeUp(velocity: .slow) }
+        XCTAssert(mark.exists, "the row says where the mail is"); shot("13-in-an-order")
+    }
+    func testOrderNormal() throws { try begin("normal", "mail-shopping"); ordered() }
+    func testOrderLargest() throws { try begin("largest", "mail-shopping"); ordered() }
     func testFolderNormal() throws { try begin("normal"); folder(); chat() }
     func testFolderLargest() throws { try begin("largest"); folder(); chat() }
 }

@@ -201,7 +201,14 @@ struct PickMore: Equatable { var span: PickSpan?, count = 0 }
             for span in MailPick.wider(time) {
                 let range = MailPick.range(PickTime(span: span), now: now(), calendar)
                 var n = 0
-                for b in answered { guard let l = lines[b], let f = try? await found(l, range) else { return }; n += f.mails.count }
+                for b in answered {
+                    guard let l = lines[b] else { return }
+                    // One that gives no answer now is shown like one that never did, and the others are looked through without it.
+                    do { n += try await found(l, range).mails.count } catch {
+                        if !(error is CancellationError), t == turn, lines[b] === l { mark(t, b, Self.trouble(error)); settled(t) }
+                        return
+                    }
+                }
                 guard t == turn else { return }
                 if n > 0 { more = PickMore(span: span, count: n); return }
             }
@@ -240,6 +247,11 @@ struct PickMore: Equatable { var span: PickSpan?, count = 0 }
         guard picked.count < room else { return false }
         picked.append(r); return true
     }
+
+    /// True when more than `r` is ticked, so that it goes in together with the others.
+    func others(_ r: PickRow) -> Bool { picked.contains { $0 != r } }
+    /// Ticks `r` if it is not. False when no more go at once.
+    func hold(_ r: PickRow) -> Bool { picked.contains(r) || tick(r) }
 
     /// All of one mail, fetched once.
     func read(_ r: PickRow) async throws -> Mail {

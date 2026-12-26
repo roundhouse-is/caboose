@@ -49,6 +49,21 @@ struct FactCardsTests {
     @Test func theButtonSaysWhatItDoes() throws {
         for c in try cases("back") { #expect(FactCards.back(try card(c["card"]), now: Int64(c["now"]?.double ?? 0)) == c["word"]?.text, "\(c["name"]?.text ?? "")") }
     }
+    @Test func aMailSaysWhoAndWhen() throws {
+        for c in try cases("bylines") {
+            let day = try #require(When.date("\(c["today"]?.text ?? "")T10:00", zone: zone))
+            #expect(try card(c["card"]).rows.map { FactCards.byline($0, now: day, zone: zone) } == list(c["bylines"]), "\(c["name"]?.text ?? "")")
+        }
+    }
+    @Test func mailsThatTheAnswerNamesComeFirst() throws {
+        for c in try cases("ordered") { #expect(FactCards.ordered(try card(c["card"]), c["said"]?.text ?? "").map(\.ref) == list(c["rows"]), "\(c["name"]?.text ?? "")") }
+    }
+    @Test func mailsThatWereFoundComeAsACard() throws {
+        func m(_ uid: Int, _ name: String, _ from: String, _ subject: String, _ at: Date?) -> Mail { Mail(uid: uid, from: from, name: name, to: "me@example.test", subject: subject, date: at, id: "", unread: false, parsed: Parsed(text: "")) }
+        let c = try #require(MailFound.card([("1-i57", m(57, "Harbour Ferries", "tickets@harbour.example", "What to bring on board", Date(ms: 1_798_009_080_000))), ("2-a9", m(9, "", "jo@post.example", " ", nil))], zone: zone))
+        #expect(c.rows == [FactRow("What to bring on board", sub: "Harbour Ferries", start: "2026-12-23", kind: "mail", ref: "1-i57"), FactRow("No subject", sub: "jo@post.example", kind: "mail", ref: "2-a9")])
+        #expect(MailFound.card([]) == nil)
+    }
     @Test func theLockClosesARow() throws {
         for c in try cases("lock") {
             let x = try card(c["card"])

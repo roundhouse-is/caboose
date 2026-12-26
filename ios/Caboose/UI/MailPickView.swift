@@ -1,7 +1,8 @@
 import SwiftUI
 
 /// "Add mails": the newest mails of the mailboxes with a search, to tick one or several. `here` says of a mail that it is there already, and `known`
-/// are senders to offer while typing. `add` gets the whole mails, and in a chat the files that the person left out, by the row and the part.
+/// are senders to offer while typing. `add` gets the whole mails, in a chat the files that the person left out, by the row and the part, and what says
+/// before each mail whether the person still wants it.
 struct MailPickView: View {
     typealias Skip = Set<String>
     let purpose: PickFor
@@ -10,7 +11,7 @@ struct MailPickView: View {
     var room: Int?
     var known: [MailPick.Sender] = []
     let here: (PickRow) -> String?
-    let add: ([(box: Int, mail: Mail)], Skip) async throws -> Void
+    let add: ([(box: Int, mail: Mail)], Skip, _ alive: @escaping () -> Bool) async throws -> Void
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var type
@@ -21,20 +22,23 @@ struct MailPickView: View {
     @State private var busy = ""
     @State private var fault = ""
     @State private var full = false
+    @State private var run: Run?
     @State private var asksTime = false
     @State private var asksDays = false
     @State private var signing: Mailbox?
     @FocusState private var writes: Bool
     private var big: Bool { type.isAccessibilitySize }
+    /// One time that mails are added. `stopped` when the person closed the page while they went in.
+    private final class Run { var task: Task<Void, Never>?, putting = false, stopped = false }
     static func key(_ box: Int, _ uid: Int, _ f: Parsed.Attachment) -> String { "\(box) \(uid) \(f.part) \(f.name)" }
 
     var body: some View {
         NavigationStack {
             Group { if let picker { list(picker) } else { Color.clear } }
                 .background(Ink.ground).navigationTitle("Add mails").toolbarTitleDisplayMode(.inline)
-                .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close", systemImage: "xmark") { dismiss() }.tint(Ink.text) } }
+                .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close", systemImage: "xmark") { if let run { if run.putting { run.stopped = true } else { run.task?.cancel() } }; dismiss() }.tint(Ink.text) } }
                 .navigationDestination(item: $reading) { r in
-                    if let picker { MailPickRead(row: r, picker: picker, purpose: purpose, here: here(r), busy: busy, fault: fault, skip: $skip) { put([r]) } }
+                    if let picker { MailPickRead(row: r, picker: picker, purpose: purpose, here: here(r), busy: busy, fault: fault, skip: $skip) { if picker.others(r) { let fits = picker.hold(r); if fits { reading = nil }; return fits }; put([r]); return true } }
                 }
         }
         .interactiveDismissDisabled(!busy.isEmpty || picker?.picked.isEmpty == false)
@@ -55,14 +59,17 @@ struct MailPickView: View {
     private func put(_ rows: [PickRow]) {
         guard let picker, busy.isEmpty, !rows.isEmpty else { return }
         busy = "Getting \(MailPick.mails(rows.count))"; fault = ""
-        Task {
-            defer { busy = "" }
+        let mine = Run()
+        run = mine
+        mine.task = Task {
+            defer { busy = ""; run = nil }
             do {
                 var got: [(box: Int, mail: Mail)] = []
                 for r in rows { got.append((r.box, try await picker.read(r))) }
                 busy = "Adding \(MailPick.mails(rows.count))"
-                try await add(got, skip)
-                dismiss()
+                mine.putting = true
+                try await add(got, skip) { !mine.stopped }
+                if !mine.stopped { dismiss() }
             } catch { fault = "\(MailPick.notAdded(rows.count)) \(app.folders.told(error))" }
         }
     }
@@ -110,7 +117,8 @@ struct MailPickView: View {
     @ViewBuilder private func results(_ p: MailPicker) -> some View {
         if big { Panel { GoRow(title: MailPick.line(p.time, .current)) { asksTime = true }.inPanel().accessibilityHint("Changes the time") } }
         else {
-            Wrap(gap: 6) { ForEach(PickSpan.buttons, id: \.self) { s in Chip(text: s.label, on: p.time.span == s) { time(s, p) } } }
+            // One row where it fits, and else two that are even: one button alone looks lost.
+            ViewThatFits(in: .horizontal) { chips(PickSpan.buttons, p); VStack(alignment: .leading, spacing: 8) { chips(PickSpan.buttons.prefix(3), p); chips(PickSpan.buttons.dropFirst(3), p) } }
             if p.time.span == .dates || !PickSpan.buttons.contains(p.time.span) { Text(MailPick.line(p.time, .current)).voice(.small, Ink.soft) }
         }
         if !p.address.isEmpty { Text("From and to \(p.address)").voice(.small, Ink.soft) }
@@ -129,8 +137,11 @@ struct MailPickView: View {
             }
             .card()
             if p.loadingMore { PickBusy(text: "Getting older mails") }
+            else if !p.open, let w = MailPick.wider(p.time).first { Button("Look further back") { p.set(PickTime(span: w)) }.buttonStyle(OutlineButton()).accessibilityLabel("Look further back: \(w.line)") }
         }
     }
+
+    private func chips(_ l: some Sequence<PickSpan>, _ p: MailPicker) -> some View { HStack(spacing: 5) { ForEach(Array(l), id: \.self) { s in Chip(text: s.label, on: p.time.span == s, slim: true) { time(s, p) } } } }
 
     /// What a mailbox needs when it did not answer. Nothing for one that did.
     @ViewBuilder private func card(_ p: MailPicker, _ box: Int, _ name: String, _ how: PickBox) -> some View {
@@ -168,7 +179,7 @@ struct MailPickView: View {
 }
 
 /// Something is being done, with a lamp.
-private struct PickBusy: View {
+struct PickBusy: View {
     let text: String
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) { Lamp(color: Ink.amber, pulse: true); Text(text).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true) }.accessibilityElement(children: .combine)
@@ -247,9 +258,11 @@ private struct MailPickLine: View {
 private struct MailPickRead: View {
     let row: PickRow, picker: MailPicker, purpose: PickFor, here: String?, busy: String, fault: String
     @Binding var skip: MailPickView.Skip
-    let add: () -> Void
+    /// False when no more go at once.
+    let add: () -> Bool
     @Environment(AppModel.self) private var app
     @Environment(\.dynamicTypeSize) private var type
+    @State private var full = false
     @State private var mail: Mail?
     @State private var missing = ""
     @State private var turn = 0
@@ -258,15 +271,10 @@ private struct MailPickRead: View {
         let big = type.isAccessibilitySize
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                Text(row.subject).voice(.title).accessibilityAddTraits(.isHeader)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(row.who).voice(.strong)
-                    if row.who != row.mail.from { Text(row.mail.from).voice(.small, Ink.soft) }
-                    if let d = row.mail.date { let day = MailPick.at(d, now: .now, .current), t = Self.clock(d); Text(BillWords.days(day == t ? "Today, \(t)" : "\(day), \(t)")).voice(.small, Ink.soft) }
-                }
+                MailTop(row: row)
                 let files = MailPick.files(mail?.parsed.attachments ?? row.mail.parsed.attachments)
                 if !files.isEmpty { Panel { ForEach(Array(files.enumerated()), id: \.offset) { i, f in if i > 0 { Rule() }; file(f) } } }
-                if let mail { Rule(); shape(mail) } else if !missing.isEmpty { Text(missing).voice(.body); Button("Try again") { turn += 1 }.buttonStyle(OutlineButton()) } else { PickBusy(text: "Getting the mail") }
+                if let mail { Rule(); MailShape(mail: mail) } else if !missing.isEmpty { Text(missing).voice(.body); Button("Try again") { turn += 1 }.buttonStyle(OutlineButton()) } else { PickBusy(text: "Getting the mail") }
             }
             .fixedSize(horizontal: false, vertical: true).padding(16).frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -274,14 +282,13 @@ private struct MailPickRead: View {
         .background(Ink.ground).navigationTitle("Mail").toolbarTitleDisplayMode(.inline).toolbarBackground(Ink.ground, for: .navigationBar).toolbarBackgroundVisibility(.visible, for: .navigationBar)
         .task(id: turn) { guard mail == nil else { return }; missing = ""; do { mail = try await picker.read(row) } catch is CancellationError {} catch { missing = app.folders.told(error) } }
     }
-    private static func clock(_ d: Date) -> String { d.formatted(Date.VerbatimFormatStyle(format: "\(hour: .twoDigits(clock: .twentyFourHour, hourCycle: .zeroBased)):\(minute: .twoDigits)", locale: Locale(identifier: "en_US_POSIX"), timeZone: .current, calendar: .current)) }
     @ViewBuilder private var foot: some View {
         if let here { Text(here).voice(.strong).frame(maxWidth: .infinity, alignment: .leading) } else {
             VStack(alignment: .leading, spacing: 8) {
                 if !fault.isEmpty { Text(fault).voice(.body, Ink.redText).fixedSize(horizontal: false, vertical: true) }
                 if !busy.isEmpty { PickBusy(text: busy) } else {
-                    Text(purpose.line).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
-                    Button("Add this mail", action: add).buttonStyle(MainButton()).disabled(mail == nil)
+                    Text(full ? MailPick.full(purpose.most) : purpose.line).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
+                    Button("Add this mail") { full = !add(); if full { AccessibilityNotification.Announcement(MailPick.full(purpose.most)).post() } }.buttonStyle(MainButton()).disabled(mail == nil)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -303,8 +310,27 @@ private struct MailPickRead: View {
             VStack(alignment: .leading, spacing: 2) { Text(name).voice(.strong); Text(size).voice(.small, Ink.soft) }.padding(14).frame(maxWidth: .infinity, alignment: .leading).accessibilityElement(children: .combine)
         }
     }
-    private func shape(_ m: Mail) -> some View {
-        let kept = { var k = FolderMail(); k.sender = m.from; k.text = MailText.clean(m.parsed.text); k.look = m.parsed.look; return k }()
+}
+
+/// What a mail is about, who wrote it and when.
+struct MailTop: View {
+    let row: PickRow
+    var body: some View {
+        Text(row.subject).voice(.title).accessibilityAddTraits(.isHeader)
+        VStack(alignment: .leading, spacing: 2) {
+            Text(row.who).voice(.strong)
+            if row.who != row.mail.from { Text(row.mail.from).voice(.small, Ink.soft) }
+            if let d = row.mail.date { let day = MailPick.at(d, now: .now, .current), t = Self.clock(d); Text(BillWords.days(day == t ? "Today, \(t)" : "\(day), \(t)")).voice(.small, Ink.soft) }
+        }
+    }
+    private static func clock(_ d: Date) -> String { d.formatted(Date.VerbatimFormatStyle(format: "\(hour: .twoDigits(clock: .twentyFourHour, hourCycle: .zeroBased)):\(minute: .twoDigits)", locale: Locale(identifier: "en_US_POSIX"), timeZone: .current, calendar: .current)) }
+}
+
+/// The words of a mail, those of older mails in it folded away.
+struct MailShape: View {
+    let mail: Mail
+    var body: some View {
+        let kept = { var k = FolderMail(); k.sender = mail.from; k.text = MailText.clean(mail.parsed.text); k.look = mail.parsed.look; return k }()
         return MailLookView(mail: kept, entries: [], quote: "") { _ in Text(kept.text).voice(.body).textSelection(.enabled) }
     }
 }

@@ -109,12 +109,14 @@ struct MailPickTests {
     nonisolated private final class Box: MailBackend, @unchecked Sendable {
         let mails: [Mail], wholeWords: Bool
         var asked: [String] = [], read: [Int] = [], fault: MailFault.Kind?, sessions = 0
+        /// After so many questions it gives no answer.
+        var least: Int?
         var gate: AsyncStream<Void>?
         init(_ mails: [Mail], wholeWords: Bool = false) { self.mails = mails; self.wholeWords = wholeWords }
         private func pass() async throws { if let gate { for await _ in gate { break } }; if let fault { throw MailFault(fault, "no") } }
         func session(_ act: @MainActor @Sendable (MailBackend) async throws -> Void) async throws { sessions += 1; try await act(self) }
         func found(_ criteria: String, dates: Bool) async throws -> MailsFound {
-            try await pass(); asked.append(criteria)
+            try await pass(); if let least, asked.count >= least { throw MailFault(.offline, "no") }; asked.append(criteria)
             let words = Set(criteria.matches(of: /(?:FROM|SUBJECT|TEXT) "([^"]*)"/).map { String($0.1) })
             return MailsFound(mails: mails.filter { m in
                 let all = "\(m.name) \(m.from) \(m.subject)".lowercased(), split = all.split(separator: " ").map(String.init)
@@ -144,6 +146,27 @@ struct MailPickTests {
                 await withCheckedContinuation { c in withObservationTracking { _ = f(p) } onChange: { Task { @MainActor in c.resume() } } }
             }
         })
+    }
+
+    /// The Inbox and the folder of all mail have numbers of their own. `knows` is whether the server finds a mail by its id.
+    nonisolated private struct Two: MailBackend {
+        let knows: Bool
+        let all: [Mail]
+        init(knows: Bool) { self.knows = knows; all = [Self.one(3, "Other", "<b@x>"), Self.one(9, "Ticket", "<a@x>")] }
+        static func one(_ uid: Int, _ subject: String, _ id: String) -> Mail { Mail(uid: uid, from: "ferry@example.test", name: "ferry", to: "me@example.test", subject: subject, date: nil, id: id, unread: true, parsed: Parsed(text: "")) }
+        func list(all: Bool, _ criteria: String, _ limit: Int) async throws -> [Mail] { knows ? self.all.filter { criteria.contains($0.id) } : Array(self.all.prefix(limit)) }
+        func get(all: Bool, _ uid: Int) async throws -> Mail? { all ? self.all.first { $0.uid == uid } : uid == 1 ? Self.one(1, "Ticket", "<a@x>") : nil }
+        func file(all: Bool, _ uid: Int, _ a: Parsed.Attachment) async throws -> Data? { nil }
+        func saveDraft(_ raw: Data) async throws {}
+        func send(_ to: [String], _ raw: Data) async throws {}
+    }
+    @Test func aMailThatWasFoundOpensWithItsNumberInAllMail() async throws {
+        var b = Mailbox("me@example.test", Provider(name: "Other", imap: "i", smtp: "s")); b.id = 1
+        let box = b
+        func desk(_ knows: Bool) -> MailDesk { MailDesk(boxes: { [box] }, works: { _ in true }, found: FoundAddresses(), open: { _ in Two(knows: knows) }) }
+        let one = try await desk(true).open("1-i1"), other = try await desk(false).open("1-i1"), known = try await desk(true).open("1-a9"), gone = try await desk(true).open("1-i2")
+        #expect(one?.mail.uid == 9 && one?.subject == "Ticket"); #expect(other?.subject == "Ticket", "another mail never takes its place")
+        #expect(known?.mail.uid == 9); #expect(gone == nil)
     }
 
     @Test func theNewestOfAllMailboxesStandInOneList() async throws {
@@ -179,12 +202,26 @@ struct MailPickTests {
         p.find("harbour"); try await wait(p) { $0.more != nil }; #expect(p.more == PickMore(span: .month, count: 1))
         p.find("nobody"); try await wait(p) { $0.more != nil }; #expect(p.more == PickMore())
     }
+    @Test func aMailboxThatFailsWhileLookingFurtherBackIsShownAndCanBeAskedAgain() async throws {
+        // The first question finds nothing, and the wider one gets no answer.
+        let b = Box([mail(1, "ferry", "Ticket", 20 * day)]), p = picker([b])
+        b.least = 1; p.look(); try await wait(p) { $0.state(1) == .offline }
+        b.least = nil; p.again(1); try await wait(p) { $0.more != nil }; #expect(p.more == PickMore(span: .month, count: 1))
+    }
     @Test func whatIsTickedStaysThroughASearchAndATime() async throws {
         let p = picker([Box([mail(1, "ferry", "Ticket", day / 2), mail(2, "tejo", "Room", 2 * day)])])
         p.look(); try await wait(p) { !$0.open }; p.tick(p.rows[0])
         p.find("tejo"); try await wait(p) { !$0.open }; p.tick(p.rows[0])
         p.set(PickTime(span: .day)); try await wait(p) { !$0.open }
         #expect(p.picked.map(\.subject) == ["Ticket", "Room"])
+    }
+    @Test func aMailThatIsReadGoesInWithThoseThatAreTicked() async throws {
+        let p = picker([Box((1...12).map { mail($0, "a", "M\($0)", Double($0)) })], for: .chat)
+        p.look(); try await wait(p) { !$0.open }
+        let l = p.rows
+        #expect(!p.others(l[0])); p.tick(l[0]); #expect(!p.others(l[0]), "it alone goes in at once")
+        p.tick(l[1]); #expect(p.others(l[0]) && p.others(l[2])); #expect(p.hold(l[1]) && p.hold(l[2])); #expect(p.picked == Array(l.prefix(3)))
+        l[3..<10].forEach { p.tick($0) }; #expect(!p.hold(l[11])); #expect(p.hold(l[0])); #expect(p.picked.count == 10)
     }
     @Test func noMoreGoAtOnceThanFit() async throws {
         let p = picker([Box((1...12).map { mail($0, "a", "M\($0)", Double($0)) })], for: .chat)

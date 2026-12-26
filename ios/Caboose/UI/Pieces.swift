@@ -142,6 +142,8 @@ struct Chip: View {
     var lit: Lit?
     /// For an answer that has to be given, with more room for the finger.
     var tall = false
+    /// With less room at its sides, for a row that has to fit.
+    var slim = false
     let action: () -> Void
     @ScaledMetric(relativeTo: .subheadline) private var padH: CGFloat = 14
     @ScaledMetric(relativeTo: .subheadline) private var padV: CGFloat = 8
@@ -154,7 +156,7 @@ struct Chip: View {
                 if let icon { Image(systemName: icon).imageScale(.small) }
                 Text(text).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
             }
-            .voice(.smallStrong, on ? Ink.ground : Ink.text).multilineTextAlignment(.leading).padding(.horizontal, min(padH, 24)).padding(.vertical, min(padV, 16)).frame(minHeight: 36)
+            .voice(.smallStrong, on ? Ink.ground : Ink.text).multilineTextAlignment(.leading).padding(.horizontal, slim ? 10.5 : min(padH, 24)).padding(.vertical, min(padV, 16)).frame(minHeight: 36)
             .background(on ? Ink.text : lit == .amber ? Ink.amberFill : lit == .green ? Ink.greenFill : .clear, in: .rect(cornerRadius: min(radius, 24), style: .circular)).overlay { RoundedRectangle(cornerRadius: min(radius, 24), style: .circular).strokeBorder(on ? Ink.text : lamp ?? Ink.edge, lineWidth: 2) }
             .padding(.vertical, tall ? 6 : 4).contentShape(.rect)
         }

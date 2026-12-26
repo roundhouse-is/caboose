@@ -3950,7 +3950,7 @@ enum Debug {
     /// Seeds invented folders for the tidy-folder UI tests and screenshots (`CABOOSE_SEED_TIDY=move|pick|join|tidy|new|new-trip|new-health|new-closed`).
     @MainActor
     static func seedTidy(_ app: AppModel, router: Router) {
-        guard let mode = tidySeed, ["move", "pick", "join", "tidy", "receipts", "chat", "empty", "new", "new-trip", "new-health", "new-closed", "mail"].contains(mode) else { return }
+        guard let mode = tidySeed, ["move", "pick", "join", "tidy", "receipts", "chat", "empty", "new", "new-trip", "new-health", "new-closed", "mail", "mail-shopping"].contains(mode) else { return }
         if let look = env["CABOOSE_SEED_THEME"]?.lowercased(), let l = Settings.Look(rawValue: look) { app.settings.look = l }
         if !app.ready, env["CABOOSE_SERVER_URL"] == nil {
             app.settings.servers = [ModelServer(url: "http://127.0.0.1:1", name: "Example AI")]
@@ -3984,12 +3984,12 @@ enum Debug {
             try? ctx.save()
             router.path = [.folder(f.id)]
         // An empty folder and a mailbox, which is the stand-in of `CABOOSE_MAIL_PORTS`.
-        case "mail":
+        case "mail", "mail-shopping":
             for b in app.mail.all { app.mail.remove(b) }
             var b = Mailbox("mara@post.example", Provider(name: "Post", imap: "imap.example.com", smtp: "smtp.example.com"), user: "mara@post.example")
             b.read = true
             _ = try? app.mail.keep(b, "abcdefghijklmnop")
-            let f = folder("Tejo in January")
+            let f = mode == "mail" ? folder("Tejo in January") : app.shop.openOrCreateShopping()
             try? ctx.save()
             router.path = [.folder(f.id)]
         case "move":

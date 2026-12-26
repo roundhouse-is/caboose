@@ -389,7 +389,7 @@ struct FolderPage: View {
         }
         .sheetUnderLock(isPresented: $pickingMails) {
             if let folder {
-                MailPickView(purpose: folder.isBills ? .bills : shopPage?.isShopping == true ? .shopping : .folder, known: senders(folder), here: { isHere($0, folder) }) { l, _ in try await putMails(l, folder) }
+                MailPickView(purpose: folder.isBills ? .bills : shopPage?.isShopping == true ? .shopping : .folder, known: senders(folder), here: { isHere($0, folder) }) { l, _, alive in try await putMails(l, folder, alive) }
             }
         }
         .sheetUnderLock(item: $writes) { n in if let folder { FolderMailSheet(folder: folder, about: n) { back = Back(said: $0, undo: nil) } } }
@@ -1297,13 +1297,16 @@ struct FolderPage: View {
     private func addMedicine() { if readsMedicinePictures { addingMedicine = true } else { editingMedicine = MedicineSheetTarget(entry: nil) } }
     /// A mailbox is there to pick from, also one that needs a new sign-in, which the page says.
     private var picksMail: Bool { desk.mailboxes.contains(where: \.read) }
-    private func putMails(_ l: [(box: Int, mail: Mail)], _ f: Folder) async throws {
-        let a = try await MailsAdded.into(app, f, l)
-        if f.isBills { f.told.added = a.ids; try? app.store.context.save(); desk.look(f.id, asked: true) } else { desk.word(f) { _ in } }
+    private func putMails(_ l: [(box: Int, mail: Mail)], _ f: Folder, _ alive: () -> Bool) async throws {
+        let a = try await MailsAdded.into(app, f, l, alive: alive)
+        if a.nothing { return }
+        if a.any { a.follow(app, f) }
         back = Back(said: a.line, undo: a.any ? { a.undo.forEach { $0() } } : nil)
     }
     private func isHere(_ r: PickRow, _ f: Folder) -> String? {
-        guard let m = f.mails.first(where: { !$0.isPaper && $0.place == .inside && ((!$0.messageId.isEmpty && $0.messageId == r.mail.id) || ($0.box == r.box && $0.uid != 0 && $0.uid == r.mail.uid)) }) else { return nil }
+        guard let m = f.mails.first(where: { !$0.isPaper && $0.place == .inside && ((!$0.messageId.isEmpty && $0.messageId == r.mail.id) || ($0.box == r.box && $0.uid != 0 && $0.uid == r.mail.uid)) }) else {
+            return shopPage?.isShopping == true && MailsAdded.inOrders(app, f).contains { MailsAdded.same($0, r.mail, r.box) } ? "In an order" : nil
+        }
         return f.isBills && BillsPage.noBill(state).contains { $0.id == m.id } ? "Read, no bill found" : "In this folder"
     }
     /// A sender in Your health, or of a mail under the lock, is not offered.

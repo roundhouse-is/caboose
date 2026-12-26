@@ -22,7 +22,11 @@ enum MailTools {
              ask: { a in ["Search your mail", ToolWords.values(a.json)].filter { !$0.isEmpty }.joined(separator: "\n") },
              schema: schema([], ("from", "string", "Sender contains"), ("to", "string", "Recipient contains"), ("subject", "string", "Subject words"), ("text", "string", "Words anywhere in the message"),
                             ("after", "string", "From this date, like 2026-12-01"), ("before", "string", "Before this date"), ("unread", "boolean", "Only unread"), ("has_attachment", "boolean", "Only with an attachment"),
-                            ("all", "boolean", "Search all mail, not only the inbox"), ("limit", "number", "How many, at most 10"), ("account", "string", which))) { a, c in try await desk(c).search(a) },
+                            ("all", "boolean", "Search all mail, not only the inbox"), ("limit", "number", "How many, at most 10"), ("account", "string", which))) { a, c in
+                 let r = try await desk(c).searchResult(a)
+                 if let card = r.card { await c.onCard(card) }
+                 return r.text
+             },
         Tool(name: read, label: "Read an email", icon: "envelope.open", description: "Read one email by id, or one attachment of it, without asking. An email comes as plain text, a long one in parts, with the hosts of its links, order facts, carrier tracking links and the names of its attachments. Use order facts as given: a delivery address is Ships to unless the mail says it was delivered, and status only as the mail states." + untrusted, usual: .auto, parameters: [],
              ask: { a in a.text("attachment").isEmpty ? "Read one email" : "Open \(MailText.header(a.text("attachment"))) from an email" },
              schema: schema(["id"], ("id", "string", "Message id from email.search"), ("attachment", "string", "Name of one attachment to open. Only when the user asks about what is in it"),

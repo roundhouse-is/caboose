@@ -8,6 +8,8 @@ import UIKit
         var codes: [String] = []
         /// The file while it waits beside the text box, where one tap can make it a card. It is in no message.
         var pdf: Data?
+        /// The Message-ID of a picked mail: two mailboxes can have the same one.
+        var from = ""
         /// As it goes to a chat model that `sees` or not. Another one can be chosen until it is sent.
         func seen(_ sees: Bool) -> Draft { var d = self; if !sees { d.text.shown = []; d.pictures = [] }; return d }
     }
@@ -68,7 +70,8 @@ import UIKit
     /// Adds the picked `mails` with the files that came with them. What cannot go along is named in the mail itself. `skip` are the files that the
     /// person left out. `pictures` is how many more go with the message.
     func add(mails: [(box: Int, mail: Mail)], skip: MailPickView.Skip, sees: Bool, pictures: Int, eye: (@Sendable (Data) async -> String?)? = nil, taken: [String] = [], file: @escaping (Int, Int, Parsed.Attachment) async throws -> Data?) {
-        let before = work
+        let mails = MailPick.once(mails, had: froms), before = work
+        guard !mails.isEmpty else { return }
         problem = nil; reading = "Reading \(MailPick.mails(mails.count))"
         work = Task {
             await before?.value
@@ -99,11 +102,14 @@ import UIKit
                 }
                 guard !Task.isCancelled else { return }
                 all.append(Draft(name: FileMessage.unused(FileMessage.name(ChatMail.subject(m.mail)), all.map(\.name) + got.map(\.name) + taken), text: ChatMail.text(m.mail, id: "\(m.box)-a\(m.mail.uid)", files: names, left: left, .current), pictures: shown))
+                all[all.count - 1].from = m.mail.id
                 all += got
             }
             if !short.isEmpty { problem = "Not with your message: " + short.prefix(2).joined(separator: " ") + (short.count > 2 ? " And \(short.count - 2) more." : "") }
         }
     }
+    /// The Message-IDs of the mails that wait.
+    var froms: Set<String> { Set(all.map(\.from).filter { !$0.isBlank }) }
     /// The mail `d` with all that came with it.
     func together(_ d: Draft) -> [Draft] { guard let i = all.firstIndex(where: { $0.id == d.id }) else { return [] }; return [all[i]] + all[(i + 1)...].prefix { $0.text.mail == .with } }
     func remove(mail d: Draft) { let gone = Set(together(d).map(\.id)); all.removeAll { gone.contains($0.id) } }
