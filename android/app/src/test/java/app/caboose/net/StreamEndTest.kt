@@ -3,7 +3,11 @@ package app.caboose.net
 import app.caboose.NO_LOOK
 import app.caboose.data.one
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.mockwebserver.MockResponse
 import app.caboose.MockWebServer
 import okhttp3.mockwebserver.SocketPolicy
@@ -51,5 +55,19 @@ class StreamEndTest {
     @Test fun aStreamThatEndsBeforeItStartsIsTriedAgain() {
         val (got, e) = ask(sse(""), sse(hel + "data: [DONE]\n\n"))
         assertNull(e); assertEquals(ChatEvent.Delta("Hel"), got.first())
+    }
+    /** Some servers send every field and put null where there is nothing to say, such as `"tool_calls": null` beside the words. */
+    @Test fun nullInAPartMeansTheSameAsNothing() {
+        val cases = Json.parseToJsonElement(javaClass.getResource("/stream-nulls.json")!!.readText()).jsonObject.getValue("cases").jsonArray.map { it.jsonObject }
+        assertEquals(5, cases.size)
+        for (c in cases) {
+            val name = c.getValue("name").jsonPrimitive.content
+            val (got, e) = ask(sse(c.getValue("parts").jsonArray.joinToString("") { "data: $it\n\n" } + "data: [DONE]\n\n"))
+            assertNull("$name: $e", e)
+            assertEquals(name, c.getValue("text").jsonPrimitive.content, got.filterIsInstance<ChatEvent.Delta>().joinToString("") { it.text })
+            assertEquals(name, c.getValue("calls").jsonArray.map { it.jsonObject }.map { ToolCall(it.getValue("id").jsonPrimitive.content, it.getValue("name").jsonPrimitive.content, it.getValue("arguments").jsonPrimitive.content) },
+                got.filterIsInstance<ChatEvent.Calls>().flatMap { it.calls })
+            assertEquals(name, c.getValue("finish").jsonPrimitive.content, (got.last() as ChatEvent.Done).finish)
+        }
     }
 }

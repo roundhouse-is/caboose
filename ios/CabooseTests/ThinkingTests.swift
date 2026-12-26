@@ -183,6 +183,22 @@ struct ThinkingTests {
             #expect(got == [.reasoning("Hm", echo: echo)])
         }
     }
+    /// Some servers send every field and put null where there is nothing to say, such as `"tool_calls": null` beside the words.
+    @Test func nullInAPartMeansTheSameAsNothing() throws {
+        let cases = try #require(try vectors("stream-nulls")["cases"]?.items)
+        #expect(cases.count == 5)
+        for c in cases {
+            let name = Comment(rawValue: c["name"]?.text ?? "")
+            var s = ChatStream(), got: [ChatEvent] = []
+            for p in c["parts"]?.items ?? [] { got += try s.read("data: \(p.encoded)") }
+            _ = try s.read("data: [DONE]")
+            got += s.rest(); got += try s.close()
+            #expect(got.map { if case .text(let t) = $0 { t } else { "" } }.joined() == c["text"]?.text, name)
+            let want = (c["calls"]?.items ?? []).map { ToolCall(id: $0["id"]?.text ?? "", name: $0["name"]?.text ?? "", arguments: $0["arguments"]?.text ?? "") }
+            #expect(got.flatMap { if case .calls(let l) = $0 { l } else { [ToolCall]() } } == want, name)
+            #expect(got.last == .done(finish: c["finish"]?.text, model: nil), name)
+        }
+    }
     /// A model with little room may only get to think when its name is tried.
     @Test func thinkingInEitherFieldIsAnAnswerToATest() async throws {
         for field in ["reasoning", "reasoning_content"] {

@@ -96,6 +96,8 @@ A model flagged as a decision model that states no kind gets the kind `decision`
 
 The code of a refusal says little: Lemonade sends 500 inside a stream that began with 200. `Overflow` must know the words for a chat that is too long, or its 400 is taken for a model without tools.
 
+Some servers send every field of a part and put null where there is nothing to say, such as `"tool_calls": null`. It means the same as a field that is left out, also inside a list (`stream-nulls.json`).
+
 A 400 to a request with tools is tried again without them. That the model has no tools is learned only when the second try went through.
 
 For a person with one server the result is what it was before there could be several.

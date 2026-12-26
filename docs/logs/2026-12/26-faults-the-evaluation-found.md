@@ -16,3 +16,4 @@ An evaluation of whole turns with three sets of models found these. Each is repa
 - "10 janvier 2027" on a bill was no date. The month names are now those of the folders, in 13 languages.
 - A model that thinks before it answers used up the small limit of a side question, so mails were not judged and bills not read. It now has room for that, and an answer that never began is a fault and not an empty one.
 - Whether a run only asks was judged with a limit that fits one decision model. Now the likelier of two answers counts.
+- One server puts null where a part of an answer has nothing to say, and Android lost the answer over it. Null now means the same as a field that is left out.

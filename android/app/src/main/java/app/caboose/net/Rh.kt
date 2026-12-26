@@ -599,7 +599,8 @@ class Rh(private val sv: ModelServer, label: String = "", private val quietMs: L
                 // Only what may pass by itself. A refusal, also of a photo, and a chat that is too long would be the same the second time.
                 throw if (final(why)) why else Broke(why.message!!, why.code, why.said, false)
             }
-            o["model"]?.jsonPrimitive?.contentOrNull?.let { served = if (file.containsMatchIn(it)) model else it }
+            // Null in a field, or in a list, means the same as nothing there: some servers send every field.
+            (o["model"] as? JsonPrimitive)?.contentOrNull?.let { served = if (file.containsMatchIn(it)) model else it }
             (o["usage"] as? JsonObject)?.let { u ->
                 currentCoroutineContext()[CostMeter]?.add(u)
                 val pt = u["prompt_tokens"]?.jsonPrimitive?.intOrNull ?: 0
@@ -610,19 +611,18 @@ class Rh(private val sv: ModelServer, label: String = "", private val quietMs: L
                 val n = t["prompt_n"]?.jsonPrimitive?.intOrNull ?: 0; val c = t["cache_n"]?.jsonPrimitive?.intOrNull ?: 0
                 if (n + c > 0) onEvent(ChatEvent.Usage(n + c, c, t["predicted_n"]?.jsonPrimitive?.intOrNull ?: 0))
             }
-            val ch = o["choices"]?.jsonArray?.firstOrNull()?.jsonObject ?: return true
-            ch["finish_reason"]?.jsonPrimitive?.contentOrNull?.let { finish = it }
-            val d = ch["delta"]?.jsonObject ?: return true
+            val ch = (o["choices"] as? JsonArray)?.firstOrNull() as? JsonObject ?: return true
+            (ch["finish_reason"] as? JsonPrimitive)?.contentOrNull?.let { finish = it }
+            val d = ch["delta"] as? JsonObject ?: return true
             sequenceOf("reasoning_content", "reasoning").firstNotNullOfOrNull { k -> (d[k] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotEmpty() }?.let { k to it } }?.let { (k, t) -> onEvent(ChatEvent.Reasoning(t, echo = k == "reasoning_content")) }
-            d["content"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotEmpty() }?.let { think.take(it).forEach { e -> onEvent(e) } }
-            d["tool_calls"]?.jsonArray?.forEach { tc ->
-                val t = tc.jsonObject
-                val idx = t["index"]?.jsonPrimitive?.intOrNull ?: 0
+            (d["content"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotEmpty() }?.let { think.take(it).forEach { e -> onEvent(e) } }
+            (d["tool_calls"] as? JsonArray)?.filterIsInstance<JsonObject>()?.forEach { t ->
+                val idx = (t["index"] as? JsonPrimitive)?.intOrNull ?: 0
                 val cur = acc.getOrPut(idx) { Triple("", StringBuilder(), StringBuilder()) }
-                val id = t["id"]?.jsonPrimitive?.contentOrNull ?: cur.first
-                val fn = t["function"]?.jsonObject
-                fn?.get("name")?.jsonPrimitive?.contentOrNull?.let { cur.second.append(it) }
-                fn?.get("arguments")?.jsonPrimitive?.contentOrNull?.let { cur.third.append(it); if (it.isNotEmpty()) onEvent(ChatEvent.Writing(idx, cur.second.toString(), it)) }
+                val id = (t["id"] as? JsonPrimitive)?.contentOrNull ?: cur.first
+                val fn = t["function"] as? JsonObject
+                (fn?.get("name") as? JsonPrimitive)?.contentOrNull?.let { cur.second.append(it) }
+                (fn?.get("arguments") as? JsonPrimitive)?.contentOrNull?.let { cur.third.append(it); if (it.isNotEmpty()) onEvent(ChatEvent.Writing(idx, cur.second.toString(), it)) }
                 acc[idx] = Triple(id, cur.second, cur.third)
             }
             return true

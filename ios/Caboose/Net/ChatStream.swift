@@ -150,7 +150,8 @@ nonisolated struct ChatStream {
         if let r = delta["reasoning_content"] as? String, !r.isEmpty { out.append(.reasoning(r, echo: true)) }
         else if let r = delta["reasoning"] as? String, !r.isEmpty { out.append(.reasoning(r)) }
         if let t = delta["content"] as? String, !t.isEmpty { out += thinking.take(t) }
-        for c in delta["tool_calls"] as? [[String: Any]] ?? [] {
+        // Null in the list means the same as nothing there, and the calls beside it still count.
+        for c in (delta["tool_calls"] as? [Any] ?? []).compactMap({ $0 as? [String: Any] }) {
             let i = c["index"] as? Int ?? 0
             var call = calls[i] ?? ToolCall(id: "", name: "", arguments: "")
             if let id = c["id"] as? String { call.id = id }
