@@ -28,18 +28,20 @@ nonisolated enum DueDay {
         init(_ d: Date) { let c = Calendar(identifier: .gregorian).dateComponents([.year, .month, .day], from: d); (year, month, day) = (c.year ?? 1, c.month ?? 1, c.day ?? 1) }
     }
     private static let iso = Finder(#"^(\d{4}-\d{2}-\d{2})(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?)?$"#)
+    /// A call with more than one day says nothing for sure. A changed event has two true days, the old one and the new one.
     static func of(_ args: JSON) -> Due? {
-        var day: Day?, words = ""
+        if args["changes"] != nil || args["id"] != nil && args["start"] != nil { return nil }
+        var days: [Day] = [], words = ""
         func walk(_ e: JSON) {
             switch e {
-            case .string(let s): if let d = iso.groups(s).first?[1].flatMap(Day.init) { day = day ?? d } else { words += s + "\n" }
+            case .string(let s): if let d = iso.groups(s).first?[1].flatMap(Day.init) { if !days.contains(d) { days.append(d) } } else { words += s + "\n" }
             case .array(let l): l.forEach(walk)
             case .object(let l): l.forEach { walk($0.value) }
             default: break
             }
         }
         walk(args)
-        return day.map { Due(day: $0, words: words) }
+        return days.count == 1 ? Due(day: days[0], words: words) : nil
     }
 
     private enum Kind { case week, near, date }

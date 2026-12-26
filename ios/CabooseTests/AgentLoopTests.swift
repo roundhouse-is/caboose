@@ -144,7 +144,7 @@ struct AgentLoopTests {
         let s = Script(answers)
         var a = Agent(backend: s, model: "m", session: "s", budget: .of(window: 131_072), tools: [tool], context: { _ in ToolContext(draw: { _, _ in "" }, alarm: { _ in }, search: { _ in "" }) },
                       level: { _ in .ask }, autoMode: { false }, ask: { _ in asked += 1; return no ? .no : .once })
-        a.question = words; a.changedBefore = DoneCheck.changed(before); a.doneBefore = DoneCheck.earlier(before); a.spoken = spoken; 
+        a.question = words; a.changedBefore = DoneCheck.changed(before); a.doneBefore = DoneCheck.earlier(before); a.spoken = spoken;
         let refused: (String) -> Bool = { $0.contains("I have set it.") }
         a.word = { q, data, _ in q == DoneCheck.refusedWord ? refused(data) : word }
         a.decide = { q, state, _ in
@@ -206,6 +206,9 @@ struct AgentLoopTests {
         // Without a decision model the chat model is asked.
         let word = try await setting("Remind me tomorrow at 6", [due("18:00"), said("I have set it."), said("It is not set.")], no: true, judge: false)
         #expect(word.words == "It is not set.", "\(word)")
+        // Live says it aloud, so there the voice waits after a no.
+        let live = try await setting("Remind me tomorrow at 6", [due("18:00"), said("I have set it."), said("I have set it.")], spoken: true, no: true)
+        #expect(live.words == DoneCheck.stands, "\(live)")
         let read = Step(id: "b", tool: "folder", arguments: #"{"action":"read"}"#, state: .done)
         #expect(!DoneCheck.changed([read]) && DoneCheck.refused([Step(id: "c", tool: "x", arguments: "{}", state: .skipped, result: DoneCheck.no), Step(id: "d", tool: "x", arguments: "{}", state: .done)]).isEmpty)
     }

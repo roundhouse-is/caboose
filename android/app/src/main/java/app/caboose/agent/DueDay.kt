@@ -27,18 +27,19 @@ object DueDay {
             java.time.Month.entries.map { m -> listOf(TextStyle.FULL, TextStyle.FULL_STANDALONE, TextStyle.SHORT).map { m.getDisplayName(it, l).trimEnd('.') }.distinct() })
     }
 
-    /** The day a call is for, and its other words: a title can name another day. Null when it has none, or none that is surely the phone's. */
+    /** The day a call is for, and its other words: a title can name another day. Null when it has none, none that is surely the phone's, or more than one. A changed event has two true days, the old one and the new one. */
     class Set(val day: LocalDate, val words: String)
     private val iso = Regex("^(\\d{4}-\\d{2}-\\d{2})(?:[T ]\\d{2}:\\d{2}(?::\\d{2}(?:\\.\\d+)?)?)?$")
     fun of(args: JsonObject): Set? {
-        var day: LocalDate? = null; val words = StringBuilder()
+        if ("changes" in args || "id" in args && "start" in args) return null
+        val days = LinkedHashSet<LocalDate>(); val words = StringBuilder()
         fun walk(e: JsonElement) { when (e) {
-            is JsonPrimitive -> if (e.isString) e.contentOrNull?.let { s -> val d = iso.find(s)?.let { runCatching { LocalDate.parse(it.groupValues[1]) }.getOrNull() }; if (d == null) words.append(s).append('\n') else if (day == null) day = d }
+            is JsonPrimitive -> if (e.isString) e.contentOrNull?.let { s -> val d = iso.find(s)?.let { runCatching { LocalDate.parse(it.groupValues[1]) }.getOrNull() }; if (d == null) words.append(s).append('\n') else days += d }
             is JsonArray -> e.forEach(::walk)
             is JsonObject -> e.values.forEach(::walk)
         } }
         walk(args)
-        return day?.let { Set(it, words.toString()) }
+        return days.singleOrNull()?.let { Set(it, words.toString()) }
     }
 
     private enum class Kind { Week, Near, Date }

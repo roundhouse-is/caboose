@@ -16,6 +16,9 @@
     {"language": "en", "args": {"title": "Gym", "due": "2027-01-04T08:00"}, "answer": "Set for Monday, 4 February.", "fixed": "Set for Monday, 4 January."},
     {"language": "en", "args": {"title": "Call Mum", "due": "2026-12-27T08:00Z"}, "answer": "Set for Monday."},
     {"language": "en", "args": {"minutes_n": 5}, "answer": "Set for Monday."},
-    {"language": "de", "args": {"title": "Oma", "due": "2026-12-27T20:00"}, "answer": "Ich erinnere dich morgen, Montag, den 28. Dezember, um 20 Uhr.", "fixed": "Ich erinnere dich morgen, Sonntag, den 27. Dezember, um 20 Uhr."}
+    {"language": "de", "args": {"title": "Oma", "due": "2026-12-27T20:00"}, "answer": "Ich erinnere dich morgen, Montag, den 28. Dezember, um 20 Uhr.", "fixed": "Ich erinnere dich morgen, Sonntag, den 27. Dezember, um 20 Uhr."},
+    {"language": "en", "args": {"events": [{"title": "Choir", "start": "2026-12-29T10:00", "end": "2026-12-29T11:00"}, {"title": "Call with Priya", "start": "2026-12-31T09:00", "end": "2026-12-31T10:00"}]}, "answer": "Both are added. The call with Priya is on Thursday now."},
+    {"language": "en", "args": {"changes": [{"id": "e7", "start": "2026-12-29T10:00", "end": "2026-12-29T11:00"}]}, "answer": "I moved the dentist from Monday to Tuesday."},
+    {"language": "en", "args": {"changes": [{"id": "e7", "start": "2026-12-29T10:00", "end": "2026-12-29T11:00"}]}, "answer": "Your dentist appointment of Monday is an hour later on the day after."}
   ]
 }

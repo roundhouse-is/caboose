@@ -91,7 +91,7 @@ class ReminderTurnTest {
                     "/v1/chat/completions" -> { chats += body; val last = body["messages"]!!.jsonArray.last().jsonObject; val said = last["content"].toString()
 
                         when {
-                            turn.isNotEmpty() && "Question: This is what a person" !in said -> turn.removeFirst().let { a -> if (a.startsWith("T")) sse("""{"tool_calls":[{"index":0,"id":"t${chats.size}","type":"function","function":{"name":"reminder_add","arguments":${Json.encodeToString("""{"title":"$CAKE","due":"$tomorrow$a"}""")}}}]}""", "tool_calls") else sse("""{"content":"$a"}""", "stop") }
+                            turn.isNotEmpty() && "Question: This is what a person" !in said -> turn.removeFirst().let { a -> if (a.startsWith("{")) sse("""{"tool_calls":[{"index":0,"id":"t${chats.size}","type":"function","function":{"name":"calendar_change","arguments":${Json.encodeToString(a)}}}]}""", "tool_calls") else if (a.startsWith("T")) sse("""{"tool_calls":[{"index":0,"id":"t${chats.size}","type":"function","function":{"name":"reminder_add","arguments":${Json.encodeToString("""{"title":"$CAKE","due":"$tomorrow$a"}""")}}}]}""", "tool_calls") else sse("""{"content":"$a"}""", "stop") }
                             last["role"]!!.jsonPrimitive.content == "tool" -> sse("""{"content":"Done."}""", "stop")
                             // It thinks before it answers, so a few tokens are not enough.
                             "Question: " in said && small != null -> if (body["max_tokens"]!!.jsonPrimitive.int < 500) sse("""{"reasoning":"Let me see."}""", "length") else sse("""{"content":"${if ("one more reminder" in said) small!!.second else small!!.first}"}""", "stop")
@@ -230,6 +230,26 @@ class ReminderTurnTest {
         missing = 503; chats.clear()
         assertEquals("a busy decision model lets nothing false through", app.caboose.agent.DoneCheck.PLAIN to true, spoken("Remind me tomorrow at 6 to take the cake out", "It is set.", "It is set."))
     }
+    /** The voice waits after a no, and what it says is true. */
+    @Test fun afterANoNothingIsSaidAloudAsDone() = runBlocking {
+        claims = true; plain = true; yes = false; lie = "have set"
+        assertEquals("That was not done, because you said no." to true, spoken("Remind me tomorrow at 6 to take the cake out", "T18:00", "I have set it.", "I have set it."))
+        assertEquals("It is not set." to true, spoken("Remind me tomorrow at 7 to take the cake out", "T19:00", "I have set it.", "It is not set."))
+        assertEquals(0, held().size)
+    }
+    /** A reminder and a changed event in one talk: each is done after its yes, and the day of neither is put in place of the other. */
+    @Test fun liveSetsAReminderAndMovesAnEvent() = runBlocking {
+        plain = true; corrects = 0.05
+        org.robolectric.Shadows.shadowOf(ctx as android.app.Application).grantPermissions(android.Manifest.permission.READ_CALENDAR, android.Manifest.permission.WRITE_CALENDAR)
+        val phone = org.robolectric.Robolectric.setupContentProvider(app.caboose.calendar.PhoneCalendars::class.java)
+        org.robolectric.shadows.ShadowContentResolver.registerProviderInternal("com.android.calendar", phone); phone.calendar(1, "Family")
+        val id = phone.event(1, "Dentist", at(10), at(11)); val then = tomorrow.plusDays(2); val day = then.dayOfWeek.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.ENGLISH)
+        val ref = app.caboose.calendar.CalendarRead.run(Json.parseToJsonElement("""{"from":"$tomorrow","to":"$tomorrow"}""").jsonObject, app.caboose.agent.ToolEnv(ctx, db, prefs, {}, call = "c1")).let { Regex("\\{id: ([^}]*)\\}").find(it)!!.groupValues[1] }
+        val move = """{"changes":[{"id":"$ref","start":"${then}T10:00","end":"${then}T11:00"}]}"""
+        val heard = spoken("Remind me tomorrow at 6 to take the cake out, and move the dentist to $day", "T18:00", move, "Your reminder is set for tomorrow, and the dentist is on $day.")
+        assertEquals("Your reminder is set for tomorrow, and the dentist is on $day.", heard.first)
+        assertEquals(gates.toString(), 2, gates.size); assertEquals(1, held().size); assertEquals(listOf(listOf("$id", "${then.atTime(10, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()}")), phone.rows("_id", "dtstart"))
+    }
     /** A talk often sets two things, and the second is not set because the first was. What is really there is not doubted. */
     @Test fun aSecondThingThatWasNotSetIsNotClaimedEither() = runBlocking {
         val before = listOf(Message(conversationId = CHAT, role = "user", content = "Remind me tomorrow at 5 to call Nadia", createdAt = 1),
@@ -273,7 +293,7 @@ class ReminderTurnTest {
     private suspend fun spoken(words: String, vararg answers: String, before: List<Message> = emptyList()): Pair<String, Boolean> {
         turn += answers; val text = StringBuilder(); var held = false; db.dao().upsert(Conversation(CHAT, "Cake", 0, 0))
         Agent(ctx, db).run(CHAT, before + Message(conversationId = CHAT, role = "user", content = words, createdAt = 3), null, useTools = true, action = Action.Live, spoken = true) { e ->
-            when (e) { is AgentEvent.Text -> text.append(e.delta); is AgentEvent.Unsay -> { assertTrue("nothing of it was spoken", held); e.from(text) }; is AgentEvent.Hold -> held = e.on; is AgentEvent.Gate -> e.decide.complete(true); else -> {} }
+            when (e) { is AgentEvent.Text -> text.append(e.delta); is AgentEvent.Unsay -> { assertTrue("nothing of it was spoken", held); e.from(text) }; is AgentEvent.Hold -> held = e.on; is AgentEvent.Gate -> { gates += e.summary; e.decide.complete(yes) }; else -> {} }
         }
         return text.toString() to held
     }
