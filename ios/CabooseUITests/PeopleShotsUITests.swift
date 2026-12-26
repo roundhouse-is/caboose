@@ -58,8 +58,8 @@ final class PeopleShotsUITests: BillsWalk {
     func testSearchNormal() { search("normal") }
     func testSearchLargest() { search("large") }
     private func search(_ size: String) {
-        tag = size; open("", "Settings", ["CABOOSE_SEED_PEOPLE": "search"])
-        let field = app.searchFields["Search chats, files, About me"].firstMatch; if !field.waitForExistence(timeout: 2) || !field.isHittable { app.swipeDown() }; field.tap(); field.typeText("Sam")
+        tag = size; open("", "working on", ["CABOOSE_SEED_PEOPLE": "search"]); back()
+        let field = app.searchFields["Search chats, files, About me"].firstMatch; XCTAssert(field.waitForExistence(timeout: patience)); field.tap(); field.typeText("Sam")
         seen("Your people \u{B7} 1"); shot("30-search", page: false); with("Sam Okafor").tap(); seen("Close to Sam")
     }
 
