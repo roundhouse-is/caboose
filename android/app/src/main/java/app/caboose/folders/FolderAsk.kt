@@ -12,6 +12,8 @@ import java.util.Locale
 class FolderWhole(val folder: Folder, val mails: List<FolderMail>, entries: List<FolderEntry>, val zone: ZoneId = ZoneId.systemDefault()) {
     val entries: List<FolderEntry> = FolderPapers.counted(mails, entries)
     val state = FolderState(mails, this.entries, zone)
+    /** The places that the person plans to go to, which are no bookings and count for nothing else. */
+    val planned: List<PlannedStop> = FolderAsk.planned(state, entries)
     /** What a chat calls it when the name is not enough. */
     val id get() = "f${folder.id}"
 }
@@ -107,6 +109,13 @@ object FolderAsk {
         return out
     }
 
+    /** The planned stops among [all] by day and time, without those that are booked by now. */
+    fun planned(state: FolderState, all: List<FolderEntry>): List<PlannedStop> = TripStops.of(all).let { l -> if (l.isEmpty()) l else state.dayTrip?.stops.orEmpty().let { b -> l.filter { s -> b.none { (it.day == s.day) && TripStops.same(s, it.leg, it.entry.words) } } }.sortedWith(compareBy({ it.mark.on }, { it.mark.about.ifEmpty { "99" } })) }
+    private const val PLANNED = "- planned by the user, not booked: "
+    private fun plannedLines(w: FolderWhole): List<String> = w.planned.map { s ->
+        PLANNED + "${FolderState.on(s.day)}, " + (if (s.about == null) "no time" else "about ${s.mark.about}") + ": " + MailText.header(listOf(s.name, s.address).filter { it.isNotEmpty() }.joinToString(", ")) + " [e${s.entry.id}]"
+    }
+
     private val kinds = mapOf("deadline" to "promised", "person" to "contact", Leg.KIND to "booking")
     /** Where a car goes back when that is another branch. */
     private fun back(l: Leg): String = l.branch(true).let { b -> if (l.type != Leg.CAR || b == l.from) "" else "returned at " + listOf(b.shown, b.address, b.phone).filter { it.isNotEmpty() }.distinct().joinToString(", ") }
@@ -176,7 +185,7 @@ object FolderAsk {
     fun page(w: FolderWhole, room: Int, /** Whom to look for, in Your people. */ search: String = ""): String {
         if (w.folder.isPeople) return people(w, room, asked = search)
         val s = w.state; val top = top(w) + HealthFacts.lines(w, room * 2 / 3); val terms = termPageLines(w)
-        val unbooked = TripTickets.missing(terms(w), s).map { "Not booked yet: ${TripTickets.line(it)}" }
+        val unbooked = TripTickets.missing(terms(w), s).map { "Not booked yet: ${TripTickets.line(it)}" } + plannedLines(w)
         val list = s.numbers + s.asks + s.timeline.filter { it.replacedBy == null || !it.sure }
         val old = s.timeline.filter { it.replacedBy != null && it.sure && it.kind != "step" && s.changed(it) != null }
         fun body(l: List<String>, o: List<String>, t: List<String> = terms) = (top + (if (t.isEmpty()) emptyList() else listOf("Terms:")) + t + unbooked + (if (l.isEmpty()) emptyList() else listOf("Entries:")) + l + (if (o.isEmpty()) emptyList() else listOf("No longer so:")) + o).joinToString("\n")
@@ -217,7 +226,7 @@ object FolderAsk {
         val last = s.timeline.firstOrNull { it.current && it.kind != "step" && it !in stops }
         val change = s.timeline.firstOrNull { it.sure && s.changed(it) != null && it.kind != "step" }?.let { old -> old to s.changed(old)!! }
         // All bookings and not what is next, which would change by itself.
-        val lines = (if (stops.isEmpty()) top(w) else top(w).filter { !it.startsWith(STANDS) }) + HealthFacts.lines(w, room * 2 / 3) + stops.map { line(w, it, false) } + termCardLines(w) + listOfNotNull(
+        val lines = (if (stops.isEmpty()) top(w) else top(w).filter { !it.startsWith(STANDS) }) + HealthFacts.lines(w, room * 2 / 3) + stops.map { line(w, it, false) } + plannedLines(w) + termCardLines(w) + listOfNotNull(
             if (w.folder.kind == Folder.HEALTH) HealthPeople.cardLine(s.health + s.people) else null,
             s.numbers.filter { it.sure }.take(CARD_NUMBERS).joinToString("; ") { e -> MailText.header(listOf(e.label.ifEmpty { e.words }, FolderState.shown(e)).filter { it.isNotEmpty() }.joinToString(" ")) + if (e.id in s.heldAccounts) " (${BillsPage.WAITS})" else "" }.ifEmpty { null }?.let { "Numbers and people: $it" },
             change?.let { (old, new) -> "Last change: ${MailText.header(new.words)}: ${MailText.header(FolderState.shown(new))}, before ${MailText.header(FolderState.shown(old))} [${source(w, new)}]" },

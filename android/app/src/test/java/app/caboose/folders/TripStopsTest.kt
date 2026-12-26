@@ -27,7 +27,7 @@ class TripStopsTest {
             val booked = rows(c, "bookings"); val state = FolderState(emptyList(), booked + rows(c, "stops"), phone); val trip = state.dayTrip
             val spots = c.getValue("spots").jsonObject.mapValues { (_, v) -> v.jsonArray.map { it.jsonPrimitive.double }.let { Point(it[0], it[1]) } }
             val zones = c["zones"]?.jsonObject.orEmpty().mapValues { it.value.jsonPrimitive.content }
-            val d = TripStops.day(day, trip?.days?.firstOrNull { it.day == day }?.rows.orEmpty(), TripStops.of(rows(c, "stops")), trip, Leave.Known(spots, last = Leave.By.entries.firstOrNull { it.name == c.s("last") }, zones = zones), town)
+            val d = TripStops.day(day, trip?.days?.firstOrNull { it.day == day }?.rows.orEmpty(), TripStops.of(rows(c, "stops")), trip, Leave.Known(spots, last = Leave.By.entries.firstOrNull { it.name == c.s("last") }, zones = zones, ways = c["ways"]?.let { Json.decodeFromJsonElement<Map<String, Leave.Go>>(it) }.orEmpty()), town)
             val got = buildJsonObject {
                 putJsonArray("lines") { d.items.forEach { i ->
                     i.way?.let { add("  " + it.words) }
@@ -118,6 +118,40 @@ class TripStopsTest {
         val out = w.takeOut(7, s.entry.id); assertEquals(listOf("Old mill"), TripStops.of(dao.entriesOnce(7)).map { it.name })
         w.undo(7, entries = out); assertEquals(before, dao.entriesOnce(7).toSet())
         assertTrue("nothing else of the folder is changed by it", w.plan(7, mapOf(4L to s.mark)).isEmpty())
+    }
+
+    /** A plan of a day goes on it, takes the place of an earlier one, and comes off again. What the person put there stays. */
+    @Test fun aPlanGoesOnTheDayAndComesOffIt() = runBlocking {
+        val dao = restored(); val w = work(dao); val before = dao.entriesOnce(7).toSet(); val day = "2027-04-13"
+        fun made(name: String, about: String) = TripStops.entry(7, name, "", LocalDate.parse(day), about, 1).let { it.copy(plan = StopMark(day, about, made = true, stay = 45).text) }
+        suspend fun names() = TripStops.of(dao.entriesOnce(7)).map { "${it.mark.about} ${it.name}".trim() }.toSet()
+        val mill = TripStops.of(dao.entriesOnce(7)).first { it.name == "Old mill" }.entry.id
+        val one = w.usePlan(7, day, listOf(made("Grenna Point", "09:30")), mapOf(mill to "12:20"))
+        assertEquals(setOf("09:30 Grenna Point", "11:10 Tarn Lighthouse", "12:20 Old mill"), names())
+        val two = w.usePlan(7, day, listOf(made("Glass Museum", "15:00")), emptyMap()); assertEquals(setOf("15:00 Glass Museum", "11:10 Tarn Lighthouse", "12:20 Old mill"), names())
+        // The card of the first plan has nothing to take back while the second one is on the day.
+        val old = DayCard(7, 1, day, state = DayCard.USED, added = one.added, old = one.entries); val new = old.copy(added = two.added, old = two.entries)
+        assertEquals(listOf(true, false), listOf(old, new).map { it.replaced(dao.entriesOnce(7)) })
+        assertEquals(old.copy(state = DayCard.NEWER, added = emptyList(), old = emptyList()), old.after(new)); assertNull("another day", old.after(new.copy(day = "2027-04-14"))); assertNull("not used", old.copy(state = DayCard.LEFT).after(new))
+        val off = w.clearPlan(7, day); assertEquals(setOf("11:10 Tarn Lighthouse", "12:20 Old mill"), names())
+        w.undo(7, entries = off); assertEquals(setOf("15:00 Glass Museum", "11:10 Tarn Lighthouse", "12:20 Old mill"), names())
+        w.undoWas(7, two); assertEquals(setOf("09:30 Grenna Point", "11:10 Tarn Lighthouse", "12:20 Old mill"), names())
+        w.undoWas(7, one); assertEquals(before, dao.entriesOnce(7).toSet())
+    }
+
+    /** A chat about the folder and the lookup of a day know what is planned, and that it is not booked. */
+    @Test fun aChatKnowsWhatIsPlanned() = runBlocking {
+        val dao = restored(); val f = dao.one(7)!!; val l = dao.entriesOnce(7); val told = doc.getValue("told").jsonObject
+        assertEquals(told.getValue("page").jsonArray.map { it.jsonPrimitive.content }, FolderAsk.page(FolderWhole(f, emptyList(), l, oslo), 8_000).lines().filter { "planned by the user" in it })
+        assertEquals(told.getValue("days").jsonArray.map { it.jsonPrimitive.content }, app.caboose.calendar.DayLookup.planned(f, state(l), l).map { "${it.words} | ${it.value} | ${it.shown}" })
+    }
+
+    /** The tap on **Make a plan** is a call that the app makes, so no model has to understand it. */
+    @Test fun theCallOfTheTapHasTheDayAndTheWish() {
+        val day = LocalDate.parse("2027-04-13"); fun call(wish: String) = Json.parseToJsonElement(FolderTool.planCall(FolderTool.planRef(day), FolderTool.planWords(day, wish))!!.args).jsonObject
+        assertEquals(listOf("plan", "2027-04-13", "the coast: slowly"), call(" the coast: slowly ").let { listOf(it.s("action"), it.s("day"), it.s("words")) }); assertEquals("", call("").s("words"))
+        assertNull(FolderTool.planCall("mode:search", "Plan Tuesday 13 April")); assertNull(FolderTool.planCall(null, "Plan Tuesday 13 April"))
+        val c = DayCard(3, 5, "$day", sum = "a\nb"); assertEquals(c, DayCard.of(c.text))
     }
 
     @Test fun aChangeKeepsWhatThePersonDidNotTouch() {

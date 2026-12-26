@@ -28,6 +28,7 @@ import java.time.ZoneId
 /** The planned stops of a folder, with what the phone knows of the places of its days. */
 internal class DayStops(val stops: List<PlannedStop> = emptyList(), private val trip: FolderTrip? = null, private val towns: Map<LocalDate, String> = emptyMap(), private val known: Leave.Known = Leave.Known()) {
     val days: Set<LocalDate> = stops.mapTo(HashSet()) { it.day }
+    val booked: List<Stop> = trip?.stops.orEmpty()
     fun town(day: LocalDate) = towns[day].orEmpty()
     /** The days that a stop of [day] can move to: those of the trip and its own. */
     fun span(day: LocalDate): ClosedRange<LocalDate> = (towns.keys + trip?.days.orEmpty().map { it.day } + day).let { it.min()..it.max() }
@@ -40,7 +41,8 @@ internal fun rememberDayStops(entries: List<FolderEntry>, trip: FolderTrip?, pla
     val ctx = LocalContext.current; val stops = remember(entries) { TripStops.of(entries) }
     val towns = remember(plan) { plan?.sections.orEmpty().flatMap { s -> s.days.map { it.day to s.stop.place } }.toMap() }
     val asked = remember(stops, trip, towns) {
-        val days = stops.map { it.day }.distinct().sortedBy { it < today }
+        // A day with the car is looked up too: only then a long drive is seen.
+        val days = (stops.map { it.day } + trip?.days.orEmpty().filter { d -> d.day >= today && trip!!.stops.any { it.leg.type == Leg.CAR && !it.leg.cancelled && d.day >= it.day && d.day <= (it.endDay ?: it.day) } }.map { it.day }).distinct().sortedBy { it < today }
         (days.flatMap { d -> TripStops.addresses(d, trip?.days?.firstOrNull { it.day == d }?.rows.orEmpty(), stops, trip, towns[d].orEmpty()) } + towns.filterKeys { it >= today }.values).filter { it.isNotBlank() }.distinct()
     }
     val news by LeaveDesk.news.collectAsState()
@@ -59,6 +61,7 @@ internal fun TripDayPart(d: TripStops.DayPlan, now: Instant, acts: TripActs, pla
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         val over = now > d.day.plusDays(1).atStartOfDay(Zones.of(d.zone) ?: phone).toInstant()
         TripDayHead(d.day, acts, if (over) "" else d.sunset()?.let { TripStops.clock(it.toSecondOfDay() / 60) }.orEmpty())
+        DayPlanNews(d, now, acts)
         Panel {
             if (d.items.isEmpty()) Text("Nothing planned", style = T.body, color = C.text, modifier = Modifier.padding(14.dp))
             d.items.forEachIndexed { i, x ->
@@ -69,6 +72,7 @@ internal fun TripDayPart(d: TripStops.DayPlan, now: Instant, acts: TripActs, pla
                 if (s == null) booked(x.row!!) else PlannedRow(d, s, d.past(x, now, phone), acts, planned)
             }
         }
+        DayPlanPart(d, now, acts, planned.town(d.day), planned.booked)
         val app = remember { Intent(Intent.ACTION_VIEW, Uri.parse(MapLinks.geo("a"))).setPackage(MapLinks.GOOGLE).resolveActivity(ctx.packageManager) != null }
         val routes = if (over) emptyList() else d.routes(now, phone, MapLinks.most(app), planned.town(d.day))
         routes.forEach { r -> OutlineButton(r.label(routes.size == 1), Modifier.fillMaxWidth(), spoken = "${r.label(routes.size == 1)}, ${FolderTrip.on(d.day)}") { route(ctx, r) } }
@@ -93,6 +97,7 @@ private fun PlannedRow(d: TripStops.DayPlan, s: PlannedStop, past: Boolean, acts
                 if (s.about != null) Text("about ${s.mark.about}", style = T.bold.copy(fontSize = 18.sp, lineHeight = 24.sp), color = ink)
                 Text(s.name, style = T.bold, color = ink)
                 if (s.address.isNotEmpty()) Text(s.address, style = T.body, color = ink)
+                if (!past) StopSource(s, d.day)
             }
             if (!past) Box(Modifier.padding(start = 6.dp)) { TextAction("Directions", C.accentText, "Directions to ${s.name}") { directions(ctx, TripStops.where(s, planned.town(d.day)), null) } }
         }

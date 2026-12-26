@@ -1632,6 +1632,8 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
 
     /** A tap on the card [m] that asks about somebody of Your people, 0 for somebody new. */
     fun choosePerson(m: Message, person: Long) { val s = here(); viewModelScope.launch(Dispatchers.IO) { app.caboose.folders.PeopleDesk.choose(ctx, s.db, m, person) } }
+    /** A tap on the plan of a day [m]: use it, leave it, or take it back. */
+    fun planTap(m: Message, to: String) { val s = here(); viewModelScope.launch(Dispatchers.IO) { FolderTool.planTap(ctx, s.db, m, to) } }
 
     /** Copies the events of a calendar receipt [m] into the active open [folderId] of this chat. */
     fun addCalendarReceiptToFolder(m: Message, folderId: Long) {

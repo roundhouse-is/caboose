@@ -14,11 +14,22 @@ import app.caboose.data.McpServer
 import app.caboose.data.Prefs
 import app.caboose.data.SavedSteps
 import app.caboose.data.Settings
+import app.caboose.folders.DayCard
+import app.caboose.folders.DayDesk
+import app.caboose.folders.DayFinder
 import app.caboose.folders.Folder
 import app.caboose.folders.FolderChats
 import app.caboose.folders.FolderDesk
+import app.caboose.folders.FolderEntry
 import app.caboose.folders.FolderMail
 import app.caboose.folders.FolderTool
+import app.caboose.folders.LeaveDesk
+import app.caboose.folders.Leg
+import app.caboose.folders.RentalBranch
+import app.caboose.folders.Spot
+import app.caboose.folders.TripData
+import app.caboose.folders.TripStated
+import app.caboose.folders.TripStops
 import app.caboose.mail.MailAccount
 import app.caboose.mail.MailHub
 import app.caboose.net.parseModels
@@ -1031,6 +1042,55 @@ class TurnLoopTest {
         assertTrue(chats[3].messages().last().str("content").contains(app.caboose.calendar.CalendarAccess.MISSING))
         assertEquals("The battery is fine. I could not look at your calendar.", t.text)
         assertNotNull(t.finished)
+    }
+
+    /** What a change of a plan did is said by code. The model here would tell of changes that nobody made, and is asked only for what is besides the plan. */
+    @Test fun thePlanOfADayIsToldByCodeWhateverTheModelWouldSay() = runBlocking {
+        val dao = FolderDesk.dao(ctx); val now = System.currentTimeMillis(); val was = DayDesk.web; val lookup = LeaveDesk.lookup; val service = LeaveDesk.service
+        fun booked(name: String, value: String, leg: Leg) = FolderEntry(source = FolderEntry.ADDED, sourceId = 0, kind = "plan", words = name, value = value, quote = "", plan = leg.text, fix = FolderEntry.MINE, at = now)
+        val id = dao.insert(Folder(name = "Coast trip", kind = Folder.TRIP, trip = TripData(listOf(TripStated("Kornmark", source = TripStated.LINE)), from = "2027-04-12", to = "2027-04-15", seen = listOf("Kornmark")).text, state = Folder.KEPT, createdAt = now, checkedAt = now, said = Folder.NONE))
+        dao.insertEntries(listOf(
+            booked("Hotel Brygga", "2027-04-12T15:00", Leg(type = Leg.STAY, name = "Hotel Brygga", end = "2027-04-15T11:00", from = Spot(name = "Hotel Brygga", address = "2 Quay Street, Kornmark", zone = "Europe/Oslo"))),
+            booked("Table at Tangmoor", "2027-04-13T19:00", Leg(type = Leg.TABLE, name = "Tangmoor", from = Spot(address = "8 Mill Lane, Kornmark", zone = "Europe/Oslo"))),
+        ).map { it.copy(folderId = id) })
+        var wish = """{"search":["walks Kornmark"]}"""; var read = ""
+        DayDesk.web = { _, _, _ -> object : DayFinder.Web {
+            override suspend fun search(q: String) = if ("walks" in q) listOf(RentalBranch.Hit("https://kornmark.example/walks", "Walks")) else emptyList()
+            override suspend fun page(url: String) = "Walks: Grenna Point and the Rope Walk. " + "Kornmark lies on the fjord and has a long quay. ".repeat(6)
+            override suspend fun ask(system: String, user: String) = if ("what a person wants" in system) wish.also { read = user } else if ("names places in" in system) """{"places":[{"name":"Grenna Point","minutes":60},{"name":"Rope Walk","minutes":45}]}""" else "{}"
+            override suspend fun country(town: String): String? = null
+            override suspend fun listings(q: String) = listOf(if ("Grenna" in q) RentalBranch.Listing("Grenna Point", "1 Shore Path, Kornmark", 62.7385, 7.162) else RentalBranch.Listing("Rope Walk", "3 Long Street, Kornmark", 62.7387, 7.1622))
+            override suspend fun coords(address: String): Pair<Double, Double>? = null
+        } }
+        LeaveDesk.lookup = { _, a -> app.caboose.place.Spot(62.737, 7.16).takeIf { "Kornmark" in a }?.let { app.caboose.place.Located(it, "Europe/Oslo") } }; LeaveDesk.service = { null }; TripBuild.todayOverride = java.time.LocalDate.parse("2027-04-10")
+        try {
+            serve("schema", SCHEMA, DECISION)
+            var more = 0.7
+            decide = { b -> json(if ("\"change\"" in "$b") """{"answers":{"change":{"noul":0.55},"more":{"noul":$more}}}""" else if ("\"more\"" in "$b") """{"answers":{"more":{"noul":0.7}}}""" else """{"answers":{}}""") }
+            chat = { _, n -> if (n == 0) calls(call("call_1", "folder", """{"action":"plan","name":"Coast trip","day":"2027-04-13","words":"walks"}""")) else words("The museum visit now starts at 12:00 and a church is in.") }
+            val on = { e: AgentEvent -> if (e is AgentEvent.Offer) runBlocking { db.dao().insert(Message(conversationId = "day-talk", role = "assistant", kind = FolderTool.KIND, content = e.card, createdAt = System.currentTimeMillis())) } }
+            suspend fun card() = db.dao().messagesOnce("day-talk").filter { it.kind == FolderTool.KIND }.mapNotNull { m -> DayCard.of(m.content)?.let { m to it } }.last()
+            val first = say("day-talk", "Plan 13 April with a walk", on = { on(it) })
+            assertEquals("${first.steps}", card().second.says, first.text); assertTrue(first.text, first.text.startsWith("A plan for Tuesday 13 April is on the card.")); assertEquals("the model called, and was not asked again", 1, chats.size)
+            wish = """{"later":60}"""; val began = card().second.stops.first().about
+            val later = say("day-talk", "start an hour later", on = { on(it) }); val now2 = card().second
+            assertEquals(now2.says, later.text); assertTrue(later.text, now2.changes.all { it in later.text } && "${now2.stops.first().about}." in later.text && "Tangmoor stays at 19:00, because it is booked." in later.text); assertTrue(now2.stops.first().about > began)
+            wish = """{"search":["churches Kornmark"]}"""
+            val church = say("day-talk", "a church instead", on = { on(it) }).text
+            assertTrue(church, church.startsWith("The plan for Tuesday 13 April is as it was.") && "Nothing was found for \"churches\"." in church); assertEquals("no model said a word of it", 1, chats.size)
+            // After Use the plan on the day is changed, and no new one is made.
+            assertTrue(FolderTool.planTap(ctx, db, card().first, DayCard.USED)); wish = """{"end":"16:00"}"""
+            val end = say("day-talk", "make it end by 16:00", on = { on(it) }).text; val used = card().second
+            assertEquals(DayCard.USED, used.state); assertTrue(end, "The last stop is done about" in end && "Tangmoor stays at 19:00" in end); assertEquals(used.stops.size, TripStops.of(dao.entriesOnce(id)).size)
+            // Off the day, the plan is still what the chat is about, and the wish before counts.
+            assertTrue(FolderTool.planTap(ctx, db, card().first, DayCard.BACK)); FolderDesk.work(ctx).clearPlan(id, "2027-04-13"); wish = """{"search":["walks Kornmark"]}"""
+            val again = say("day-talk", "plan the day again", on = { on(it) }).text
+            assertTrue(again, again.startsWith("A plan for Tuesday 13 April is on the card.")); assertTrue(read, "What they asked for before for this day" in read && "Plan 13 April with a walk" in read); assertEquals(1, chats.size)
+            // Something besides the plan is for the model, which gets what happened as a fact.
+            more = 0.9; wish = """{"later":30}"""
+            val both = say("day-talk", "half an hour later, and what does a tram cost?", on = { on(it) })
+            assertEquals(2, chats.size); assertTrue(chats[1].messages().last().str("content").startsWith(card().second.says)); assertTrue(both.text, both.text.startsWith(card().second.says + "\n\n") && "The museum visit" in both.text)
+        } finally { DayDesk.web = was; LeaveDesk.lookup = lookup; LeaveDesk.service = service; TripBuild.todayOverride = null; dao.drop(id) }
     }
 
     /** A lone Harrowmere trip folder is not read for an order question and the chat is not attached to it. */

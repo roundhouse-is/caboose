@@ -138,6 +138,9 @@ object WeatherTool {
     private val clients = HashMap<String, MetClient>()
     private fun client(base: String) = synchronized(clients) { clients.getOrPut(base) { MetClient({ base }) } }
 
+    /** The forecast of MET for a point as it came. */
+    internal var raw: suspend (android.content.Context, Double, Double) -> String = { ctx, lat, lon -> client(app.caboose.data.Prefs.get(ctx).value.weatherUrl.trim()).forecast(lat, lon) }
+
     private suspend fun run(place: String, env: ToolEnv): String {
         val sources = listOfNotNull<WeatherSource>(MetSource(client(env.prefs.value.weatherUrl.trim())),
             // Only offer what the chat has: the web path needs a web search it may use.

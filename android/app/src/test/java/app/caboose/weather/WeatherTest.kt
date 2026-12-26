@@ -31,6 +31,11 @@ class WeatherTest {
         assertEquals(c.s("code"), (c["words"] as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { it !is JsonNull }?.contentOrNull, Sky.words(c.s("code")))
     }
 
+    @Test fun theRainOfADayStandsInItsHours() = v["wet"]!!.jsonArray.map { it.jsonObject }.forEach { c ->
+        val data = JsonObject(mapOf("properties" to JsonObject(mapOf("timeseries" to c["data"]!!))))
+        assertEquals(c.s("name"), c["hours"]!!.jsonArray.map { it.jsonPrimitive.int }.toSet(), Met.wet("$data", java.time.LocalDate.parse(c.s("day")), ZoneId.of(c.s("zone"))))
+    }
+
     @Test fun aPositionIsRoundedToTwoDecimals() = v["rounding"]!!.jsonArray.map { it.jsonObject }.forEach { c ->
         assertEquals(c.toString(), c.s("query"), Met.query(c["lat"]!!.jsonPrimitive.double, c["lon"]!!.jsonPrimitive.double))
     }

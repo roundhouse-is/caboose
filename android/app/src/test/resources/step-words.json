@@ -33,6 +33,7 @@
     { "say": "Nothing was noted", "tool": "folder", "args": { "action": "note", "words": "They call on Friday" }, "acted": false, "done": "Asked to note \"They call on Friday\"" },
     { "say": "Nothing was taken back", "tool": "folder", "args": { "action": "undo" }, "acted": false, "done": "Asked to take back the last change" },
     { "say": "Reading changes nothing, so it was done", "tool": "folder", "args": { "action": "read", "name": "Winter trip" }, "acted": false, "done": "Read the folder \"Winter trip\"" },
+    { "say": "A day is planned", "tool": "folder", "args": { "action": "plan", "name": "Coast trip", "day": "2027-04-13", "words": "a walk" }, "done": "Planned a day of \"Coast trip\"" },
     { "say": "A new folder is only an offer", "tool": "folder", "args": { "action": "start", "name": "Winter trip" }, "acted": false, "done": "Looked for mails for a folder \"Winter trip\"" },
     { "say": "No kept order was meant", "tool": "shop", "args": { "action": "track", "order": "Lamp", "parcel": "JD014600003SE" }, "acted": false, "done": "Asked to change the parcel number of \"Lamp\"" },
     { "say": "The parcel number was set", "tool": "shop", "args": { "action": "track", "order": "Lamp", "parcel": "JD014600003SE" }, "done": "Changed the parcel number of \"Lamp\"" },

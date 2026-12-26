@@ -33,7 +33,7 @@ import app.caboose.place.Spot as Point
  * to [Transitous]. The file "leave" has none of it, see [Leave.Kept], and "leave_asked" has the times of the requests. Neither is in a backup.
  */
 object LeaveDesk {
-    private const val KEPT = "kept"; private const val SPOTS = "spots"; private const val LAST = "last"; private const val ASKED = "asked"; private const val SEED = "seed"; private const val BOOK = "book"
+    private const val KEPT = "kept"; private const val SPOTS = "spots"; private const val LAST = "last"; private const val ASKED = "asked"; private const val SEED = "seed"; private const val BOOK = "book"; private const val WAYS = "ways"
     private val json = Json { ignoreUnknownKeys = true }
     private val AHEAD = Duration.ofHours(3); private val HOUR = Duration.ofHours(1)
     /** So that not every phone asks on the hour. */
@@ -61,7 +61,7 @@ object LeaveDesk {
 
     internal fun known(ctx: Context): Leave.Known {
         val found = read<Found>(ctx, SPOTS)
-        return Leave.Known(found.mapNotNull { (k, f) -> if (f.lat != null && f.lon != null) k to Point(f.lat, f.lon) else null }.toMap(), read(ctx, KEPT), Leave.By.entries.firstOrNull { it.name == kv(ctx).getString(LAST, null) }, here, asked.toMap(), found.mapValues { it.value.zone.orEmpty() })
+        return Leave.Known(found.mapNotNull { (k, f) -> if (f.lat != null && f.lon != null) k to Point(f.lat, f.lon) else null }.toMap(), read(ctx, KEPT), Leave.By.entries.firstOrNull { it.name == kv(ctx).getString(LAST, null) }, here, asked.toMap(), found.mapValues { it.value.zone.orEmpty() }, read(ctx, WAYS))
     }
     private fun keep(ctx: Context, id: String, now: Instant, until: Instant, change: (Leave.Kept) -> Leave.Kept) = synchronized(file) {
         val all = read<Leave.Kept>(ctx, KEPT).filterValues { it.until > now.toEpochMilli() }
@@ -207,6 +207,28 @@ object LeaveDesk {
         news.update { it + 1 }
         true
     }
+
+    /** A way of a planned day. [due] is when one is there. */
+    class Ask(val from: Point, val to: Point, val by: Leave.By, val due: Instant)
+    /** Asks for each of [l] once, as long as the requests of the day last, and gives what is known then. Without an answer the estimate stands. */
+    suspend fun ways(ctx: Context, l: List<Ask>): Map<String, Leave.Go> = line.withLock {
+        for (a in l) {
+            val k = Leave.way(a.from, a.to, a.by); val service = service(ctx) ?: break; val ms = System.currentTimeMillis(); val book = book(ctx, Instant.ofEpochMilli(ms))
+            if (k in read<Leave.Go>(ctx, WAYS)) continue
+            if (ctx.getSystemService(ConnectivityManager::class.java).activeNetwork == null || !book.may(k, k, ms, tap = false)) continue
+            val sent = book.began(k, k, ms); if (!books(ctx).edit().putString(BOOK, sent.text).commit()) break
+            val r = service.ask(Leave.place(a.from), Leave.place(a.to), a.due, when (a.by) { Leave.By.FOOT -> Way.WALK; Leave.By.CAR -> Way.CAR; Leave.By.TRANSIT -> Way.TRANSIT })
+            books(ctx).edit().putString(BOOK, sent.ended(r, ms).text).commit()
+            if (r is Transitous.Reply.Pause) break
+            // Asked for a bus, they say that walking is all there is. That is no answer for the bus.
+            if (r !is Transitous.Reply.Found || r.way == Way.WALK && a.by != Leave.By.FOOT) continue
+            synchronized(file) { kv(ctx).edit().putString(WAYS, json.encodeToString((read<Leave.Go>(ctx, WAYS) + (k to Leave.Go(r.minutes, r.before, ms))).entries.sortedByDescending { it.value.at }.take(60).associate { it.toPair() })).commit() }
+            news.update { it + 1 }
+        }
+        read(ctx, WAYS)
+    }
+    /** Where [address] is, from a plan that looked it up already. */
+    fun learn(ctx: Context, address: String, p: Point) { if (address.isNotBlank()) synchronized(file) { val all = read<Found>(ctx, SPOTS); if (all[address]?.lat == null) kv(ctx).edit().putString(SPOTS, json.encodeToString(all + (address to Found(System.currentTimeMillis(), p.lat, p.lon)))).commit() } }
 
     /** The person chose how to go to [card], and the choice holds for the next ones too. */
     suspend fun choose(ctx: Context, card: MomentCard.Card, by: Leave.By, now: ZonedDateTime = ZonedDateTime.now()) {

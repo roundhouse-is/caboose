@@ -22,7 +22,11 @@ import app.caboose.folders.TermsView
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.time.Instant
+import app.caboose.folders.DayDesk
+import app.caboose.folders.DayMaker
+import app.caboose.folders.TripRow
 import java.time.LocalDate
+import java.time.ZoneId
 import java.time.LocalTime
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
@@ -72,13 +76,17 @@ internal fun TripTermsCards(trip: FolderTrip, terms: AgreementTerms.Result, toda
 
 /** One place where the next card is drawn, with its own mark and the marks of every booking folded into it, and under it what of today is past. */
 @Composable
-internal fun MomentPart(folder: Folder, next: MomentHost, remind: FolderRemind?, state: FolderState, files: List<app.caboose.folders.FolderFile>, acts: TripActs, spot: PageSpot, away: Away, tickets: CardTickets? = null) {
+internal fun MomentPart(folder: Folder, next: MomentHost, remind: FolderRemind?, state: FolderState, files: List<app.caboose.folders.FolderFile>, acts: TripActs, spot: PageSpot, away: Away, tickets: CardTickets? = null, planned: Pair<DayStops, List<TripRow>>? = null) {
     val ctx = LocalContext.current; val card = next.card; val clock = next.clock
     LaunchedEffect(card?.entryId, card?.role, clock) { if (folder.state == Folder.KEPT) AheadWatch.seen(ctx, card) }
+    val at = clock ?: rememberNow(); val day = planned?.let { (p, rows) -> remember(p, rows, at) { val today = at.atZone(ZoneId.systemDefault()).toLocalDate(); p.day(today, rows.filter { r -> (if (r.ends) r.stop.endDay ?: r.stop.day else r.stop.day) == today }) } }
+    val upNext = day?.let { d -> DayDesk.clock(d, at.atZone(ZoneId.systemDefault()))?.let { m -> DayMaker.next(d, m, card?.takeIf { it.day == d.day }?.time?.let(DayMaker::minutes) ?: card?.takeIf { it.day <= d.day }?.let { 0 }) } }
     val now = ZonedDateTime.now(); val visits = remember(remind, clock, now.minute) { if (acts.open) Ahead.visits(remind?.ahead.orEmpty(), now) else emptyList() }
     fun close(c: MomentCard.Card): (() -> Unit)? = if (acts.open && c.closable(clock ?: now.toInstant(), next.today ?: now.toLocalDate())) ({ closeMoment(folder.id, c, away) }) else null
     if (acts.open) next.lost.forEach { c -> NextMomentCard(c, state, files, acts, spot.markCard(c.sources), close(c), next = false) }
-    (listOfNotNull(card) + visits).sortedBy { it.at }.forEachIndexed { i, c -> NextMomentCard(c, state, files, acts, spot.markCard(c.sources), close(c), next = i == 0, tickets = if (c === card) tickets else null, way = true) }
+    if (upNext != null) PlannedNext(day, upNext, planned.first.town(day.day), acts, card) { NextMomentCard(card!!, state, files, acts, tickets = tickets, next = false) }
+    // What is planned next stands first, with the booking after it, and visits stand after both.
+    (if (upNext != null) visits else (listOfNotNull(card) + visits)).sortedBy { it.at }.forEachIndexed { i, c -> NextMomentCard(c, state, files, acts, spot.markCard(c.sources), close(c), next = i == 0 && upNext == null, tickets = if (c === card) tickets else null, way = true) }
     val missed = remember(remind, clock) { Ahead.missed(remind?.ahead.orEmpty(), ZonedDateTime.now()) }
     EarlierToday(next.earlier + missed, if (acts.open) { c -> closeMoment(folder.id, c, away) } else null)
 }

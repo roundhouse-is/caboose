@@ -23,6 +23,24 @@ object Holidays {
         else -> emptySet()
     }
 
+    /** The holidays of a whole country, for the hours of a place on a trip: "0501" is 1 May, and "e39" is 39 days after Easter Sunday. Those of a part of it are not in here. */
+    private val whole = mapOf(
+        "AT" to "0101 0106 e1 0501 e39 e50 e60 0815 1026 1101 1208 1225 1226", "BE" to "0101 e1 0501 e39 e50 0721 0815 1101 1111 1225", "CH" to "0101 e39 0801 1225",
+        "DE" to "0101 e-2 e1 0501 e39 e50 1003 1225 1226", "DK" to "0101 e-3 e-2 e1 e39 e50 1225 1226", "ES" to "0101 0106 e-2 0501 0815 1012 1101 1206 1208 1225",
+        "FR" to "0101 e1 0501 0508 e39 e50 0714 0815 1101 1111 1225", "GB" to "0101 e-2 1225 1226", "IT" to "0101 0106 e0 e1 0425 0501 0602 0815 1004 1101 1208 1225 1226",
+        "NL" to "0101 e1 0427 e39 e50 1225 1226", "NO" to "0101 e-3 e-2 e0 e1 0501 0517 e39 e50 1225 1226", "PT" to "0101 e-2 0425 0501 e60 0610 0815 1005 1101 1201 1208 1225",
+        "SE" to "0101 0106 e-2 e1 0501 e39 0606 1225 1226",
+    )
+    private fun whole(code: String, year: Int): Set<LocalDate> = whole.getValue(code).split(' ').map { x -> if (x[0] == 'e') easter(year).plusDays(x.drop(1).toLong()) else LocalDate.of(year, x.take(2).toInt(), x.drop(2).toInt()) }.toSet() +
+        // The first and the last Monday of May, and the last one of August.
+        if (code == "GB") setOf(LocalDate.of(year, 5, 1).with(TemporalAdjusters.nextOrSame(DayOfWeek.MONDAY)), LocalDate.of(year, 5, 31).with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)), LocalDate.of(year, 8, 31).with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))) else emptySet()
+    /** Whether [day] is a holiday in the [country], as the place lookup names it: 2 on one, 1 on the day before or after, 0 else and where nothing is known of the country. */
+    fun near(country: String, day: LocalDate): Int {
+        val code = whole.keys.firstOrNull { c -> java.util.Locale.Builder().setRegion(c).build().let { l -> country.isNotBlank() && listOf(java.util.Locale.ENGLISH, java.util.Locale.getDefault()).any { l.getDisplayCountry(it).equals(country.trim(), true) } } } ?: return 0
+        fun on(d: LocalDate) = d in whole(code, d.year)
+        return if (on(day)) 2 else if (on(day.minusDays(1)) || on(day.plusDays(1))) 1 else 0
+    }
+
     /** Easter Sunday by the Gregorian computus. */
     fun easter(year: Int): LocalDate {
         val a = year % 19

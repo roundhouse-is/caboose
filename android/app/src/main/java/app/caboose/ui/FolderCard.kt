@@ -219,11 +219,12 @@ private val toPage: (Long) -> Unit = { Links.wanted.value = Place.Folder(it) }
  * gave, and with entries in it the card says what was noted, with a way back. [page] is the folder whose page the chat lies over, 0 for none.
  */
 @Composable
-fun FolderCard(card: String, onUndo: () -> Unit = {}, onPerson: (Long) -> Unit = {}, onPage: (Long) -> Unit = toPage, here: Boolean = false, page: Long = 0) {
+fun FolderCard(card: String, onUndo: () -> Unit = {}, onPerson: (Long) -> Unit = {}, onPage: (Long) -> Unit = toPage, here: Boolean = false, page: Long = 0, /** A tap on the plan of a day. */ onPlan: ((String) -> Unit)? = null) {
     val ctx = LocalContext.current
     val tidyCount = remember(card) { FolderTool.tidyCount(card) }
     if (tidyCount != null) { TidyChatCard(tidyCount, page); return }
     remember(card) { app.caboose.folders.PeopleCard.of(card) }?.let { PeopleChatCard(it, onUndo, onPerson); return }
+    remember(card) { DayCard.of(card) }?.let { c -> DayPlanCard(c, onPlan != null) { onPlan?.invoke(it) }; return }
     val receipt = remember(card) { FolderTool.receipt(card) }
     val id = remember(card) { FolderTool.folder(card) }; val noted = remember(card) { FolderTool.noted(card) }
     val dao = remember { FolderDesk.dao(ctx) }

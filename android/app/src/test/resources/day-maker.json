@@ -1,0 +1,6468 @@
+{
+ "about": "Cases of the plan of a day: opening hours, plans, their check, what a model gave, and changes. All names and places are invented. Both phones read it.",
+ "same": [
+  [
+   "European Boat Museum",
+   "Quay Street 12, Kornmark",
+   null,
+   "European Boat Museum",
+   "Quay Street 12, 6400 Kornmark",
+   null,
+   "other",
+   "SAME"
+  ],
+  [
+   "Europaisches Bootsmuseum",
+   "Quay Street 12, Kornmark",
+   null,
+   "European Boat Museum",
+   "Quay Street 12, 6400 Kornmark",
+   null,
+   "other",
+   "MAYBE"
+  ],
+  [
+   "Europaisches Bootsmuseum",
+   "An der Quay 1",
+   [
+    62.7373,
+    7.1615
+   ],
+   "European Boat Museum",
+   "Quay Street 12, 6400 Kornmark",
+   [
+    62.7374,
+    7.1616
+   ],
+   "other",
+   "MAYBE"
+  ],
+  [
+   "Europäisches Hansemuseum",
+   "An der Quay 1, Kornmark",
+   null,
+   "European Hansemuseum",
+   "An der Quay 1, 6400 Kornmark",
+   null,
+   "other",
+   "SAME"
+  ],
+  [
+   "Restaurant Tangmoor",
+   "Mill Lane 8, Kornmark",
+   null,
+   "Tangmoor",
+   "8 Mill Lane, Kornmark",
+   null,
+   "table",
+   "SAME"
+  ],
+  [
+   "Restaurant Tangmoor",
+   "",
+   null,
+   "Tangmoor",
+   "",
+   null,
+   "table",
+   "SAME"
+  ],
+  [
+   "Tangmoor Museum",
+   "Mill Lane 8, Kornmark",
+   null,
+   "Tangmoor",
+   "8 Mill Lane, Kornmark",
+   null,
+   "table",
+   "MAYBE"
+  ],
+  [
+   "Museum Cafe",
+   "Quay Street 12, Kornmark",
+   [
+    62.7373,
+    7.1615
+   ],
+   "Boat Museum",
+   "Quay Street 12, Kornmark",
+   [
+    62.7373,
+    7.1615
+   ],
+   "other",
+   "MAYBE"
+  ],
+  [
+   "Tarn Lighthouse",
+   "Cliff Road 9, Tarn",
+   null,
+   "Tarn Museum",
+   "Cliff Road 20, Tarn",
+   null,
+   "other",
+   "OTHER"
+  ],
+  [
+   "Harbour Kitchen",
+   "Quay Street 3, Kornmark",
+   [
+    62.7373,
+    7.1615
+   ],
+   "Harbour Kitchen",
+   "Long Street 1, Farum",
+   [
+    62.8,
+    7.5
+   ],
+   "table",
+   "LIKELY"
+  ],
+  [
+   "Glass Museum",
+   "Quay Street 9, Kornmark",
+   [
+    62.7373,
+    7.1615
+   ],
+   "Tangmoor",
+   "8 Mill Lane, Kornmark",
+   [
+    62.8,
+    7.5
+   ],
+   "table",
+   "OTHER"
+  ],
+  [
+   "Rope Walk",
+   "Lanestrasse 14a, 12345 Kornmark",
+   null,
+   "Boat Tour",
+   "Lanestr. 14 A, Kornmark",
+   null,
+   "other",
+   "MAYBE"
+  ],
+  [
+   "Rope Walk",
+   "6400 Kornmark",
+   null,
+   "Boat Tour",
+   "6400 Kornmark, Norway",
+   null,
+   "other",
+   "OTHER"
+  ],
+  [
+   "Rope Walk",
+   "",
+   null,
+   "Boat Tour",
+   "",
+   null,
+   "other",
+   "OTHER"
+  ]
+ ],
+ "told": [
+  {
+   "name": "a new plan",
+   "day": "on foot in one town, with a meal",
+   "ask": {},
+   "words": "x",
+   "was": null,
+   "none": [],
+   "silent": false,
+   "want": "A plan for Tuesday 13 April is on the card. Write what should be different, or tap Use this plan."
+  },
+  {
+   "name": "a new plan, and nothing was found for one wish",
+   "day": "on foot in one town, with a meal",
+   "ask": {},
+   "words": "x",
+   "was": null,
+   "none": [
+    "old boats"
+   ],
+   "silent": false,
+   "want": "A plan for Tuesday 13 April is on the card. Nothing was found for \"old boats\". Write what should be different, or tap Use this plan."
+  },
+  {
+   "name": "later: the first stop, and the table that stays",
+   "day": "on foot in one town, with a meal",
+   "ask": {
+    "later": 60
+   },
+   "words": "x",
+   "was": [
+    [
+     "Glass Museum",
+     "10:00"
+    ],
+    [
+     "Harbour Kitchen",
+     "12:00"
+    ]
+   ],
+   "none": [],
+   "silent": false,
+   "want": "The plan for Tuesday 13 April is changed: Paper House: new, about 10:00; Harbour Kitchen: about 11:30 instead of 12:00; Glass Museum: about 13:00 instead of 10:00. The first stop is Paper House, about 10:00. Tangmoor stays at 19:00, because it is booked. Tap Use this plan to put it on the day."
+  },
+  {
+   "name": "later changed nothing",
+   "day": "on foot in one town, with a meal",
+   "ask": {
+    "later": 60
+   },
+   "words": "x",
+   "was": "same",
+   "none": [],
+   "silent": false,
+   "want": "The plan for Tuesday 13 April is as it was. The first stop is Paper House, about 10:00. Tangmoor stays at 19:00, because it is booked. Tap Use this plan to put it on the day."
+  },
+  {
+   "name": "a church that was not found",
+   "day": "on foot in one town, with a meal",
+   "ask": {
+    "search": [
+     "churches"
+    ]
+   },
+   "words": "x",
+   "was": "same",
+   "none": [
+    "churches"
+   ],
+   "silent": false,
+   "want": "The plan for Tuesday 13 April is as it was. Nothing was found for \"churches\". Tap Use this plan to put it on the day."
+  },
+  {
+   "name": "a kind of place that brought nothing new",
+   "day": "on foot in one town, with a meal",
+   "ask": {
+    "search": [
+     "churches"
+    ]
+   },
+   "words": "x",
+   "was": "same",
+   "none": [],
+   "silent": false,
+   "want": "The plan for Tuesday 13 April is as it was. Nothing new was found for \"churches\". Tap Use this plan to put it on the day."
+  },
+  {
+   "name": "the search does not answer",
+   "day": "on foot in one town, with a meal",
+   "ask": {
+    "search": [
+     "churches"
+    ]
+   },
+   "words": "x",
+   "was": "same",
+   "none": [],
+   "silent": true,
+   "want": "The plan for Tuesday 13 April is as it was. The web search does not answer, so no new place was looked for. Tap Use this plan to put it on the day."
+  },
+  {
+   "name": "done by five, and the table is later",
+   "day": "on foot in one town, with a meal",
+   "ask": {
+    "end": "17:00"
+   },
+   "words": "x",
+   "was": "same",
+   "none": [],
+   "silent": false,
+   "want": "The plan for Tuesday 13 April is as it was. The last stop is done about 14:30. Tangmoor stays at 19:00, because it is booked. Tap Use this plan to put it on the day."
+  },
+  {
+   "name": "not understood",
+   "day": "on foot in one town, with a meal",
+   "ask": {},
+   "words": "x",
+   "was": "same",
+   "none": [],
+   "silent": false,
+   "want": "The plan for Tuesday 13 April is as it was. It is not clear what should be different. Say a time, a place or a kind of place. Tap Use this plan to put it on the day."
+  },
+  {
+   "name": "a place that did not fit",
+   "day": "on foot in one town, with a meal",
+   "ask": {
+    "places": [
+     "Old Mill"
+    ]
+   },
+   "words": "x",
+   "was": "same",
+   "none": [],
+   "silent": false,
+   "want": "The plan for Tuesday 13 April is as it was. Old Mill is not in the plan: closed on Tuesday. Tap Use this plan to put it on the day."
+  },
+  {
+   "name": "a place that is booked",
+   "day": "on foot in one town, with a meal",
+   "ask": {
+    "places": [
+     "Tangmoor"
+    ]
+   },
+   "words": "x",
+   "was": "same",
+   "none": [],
+   "silent": false,
+   "want": "The plan for Tuesday 13 April is as it was. Tangmoor is booked already. Tap Use this plan to put it on the day."
+  },
+  {
+   "name": "a church instead of what is booked, and an hour later",
+   "day": "on foot in one town, with a meal",
+   "ask": {
+    "search": [
+     "churches"
+    ],
+    "drop": [
+     "19:00 Tangmoor (booked)"
+    ],
+    "later": 60
+   },
+   "words": "x",
+   "was": "same",
+   "none": [
+    "churches"
+   ],
+   "silent": false,
+   "want": "The plan for Tuesday 13 April is as it was. Nothing was found for \"churches\". Tangmoor stays at 19:00, because it is booked. The first stop is Paper House, about 10:00. Tap Use this plan to put it on the day."
+  },
+  {
+   "name": "no plan, and none before",
+   "day": "nothing fits",
+   "ask": {},
+   "words": "x",
+   "was": null,
+   "none": [],
+   "silent": false,
+   "want": "No plan for Tuesday 13 April. Nothing fits between what is booked on this day."
+  },
+  {
+   "name": "no plan, and the one before stays",
+   "day": "nothing fits",
+   "ask": {},
+   "words": "x",
+   "was": [
+    [
+     "Glass Museum",
+     "10:00"
+    ]
+   ],
+   "none": [],
+   "silent": false,
+   "want": "No plan for Tuesday 13 April. Nothing fits between what is booked on this day. The plan that was there stays as it is."
+  }
+ ],
+ "hours": [
+  {
+   "text": "Tue-Sun 10:00-16:00",
+   "on": "2027-04-13",
+   "got": "10:00 to 16:00",
+   "holiday": 0
+  },
+  {
+   "text": "Tue-Sun 10:00-16:00",
+   "on": "2027-04-12",
+   "got": "closed",
+   "holiday": 0
+  },
+  {
+   "text": "Monday to Friday: 9 am - 5:30 pm, Saturday 10 am to 1 pm",
+   "on": "2027-04-13",
+   "got": "09:00 to 17:30",
+   "holiday": 0
+  },
+  {
+   "text": "Monday to Friday: 9 am - 5:30 pm, Saturday 10 am to 1 pm",
+   "on": "2027-04-17",
+   "got": "10:00 to 13:00",
+   "holiday": 0
+  },
+  {
+   "text": "Monday to Friday: 9 am - 5:30 pm, Saturday 10 am to 1 pm",
+   "on": "2027-04-18",
+   "got": "closed",
+   "holiday": 0
+  },
+  {
+   "text": "Dienstag bis Sonntag 10 bis 18 Uhr, Montag geschlossen",
+   "on": "2027-04-13",
+   "got": "10:00 to 18:00",
+   "holiday": 0
+  },
+  {
+   "text": "Montag Ruhetag, Di - So 11.30 - 14.00 Uhr und 17.30 - 22.00 Uhr",
+   "on": "2027-04-13",
+   "got": "11:30 to 14:00 and 17:30 to 22:00",
+   "holiday": 0
+  },
+  {
+   "text": "Montag Ruhetag, Di - So 11.30 - 14.00 Uhr und 17.30 - 22.00 Uhr",
+   "on": "2027-04-12",
+   "got": "closed",
+   "holiday": 0
+  },
+  {
+   "text": "Monday\nClosed\nTuesday\n10:00 – 17:00\nWednesday\n10:00 – 17:00\nThursday\n10:00 – 20:00",
+   "on": "2027-04-13",
+   "got": "10:00 to 17:00",
+   "holiday": 0
+  },
+  {
+   "text": "Monday\nClosed\nTuesday\n10:00 – 17:00\nWednesday\n10:00 – 17:00\nThursday\n10:00 – 20:00",
+   "on": "2027-04-15",
+   "got": "10:00 to 20:00",
+   "holiday": 0
+  },
+  {
+   "text": "Open daily 10-17",
+   "on": "2027-04-13",
+   "got": "10:00 to 17:00",
+   "holiday": 0
+  },
+  {
+   "text": "10:00 - 17:00",
+   "on": "2027-04-13",
+   "got": "10:00 to 17:00",
+   "holiday": 0
+  },
+  {
+   "text": "Open 10-5pm",
+   "on": "2027-04-13",
+   "got": "10:00 to 17:00",
+   "holiday": 0
+  },
+  {
+   "text": "Open 1-5pm",
+   "on": "2027-04-13",
+   "got": "13:00 to 17:00",
+   "holiday": 0
+  },
+  {
+   "text": "1 May - 30 September: daily 10-18. October to April: Sat, Sun 11-15",
+   "on": "2027-04-13",
+   "got": "closed",
+   "holiday": 0
+  },
+  {
+   "text": "1 May - 30 September: daily 10-18. October to April: Sat, Sun 11-15",
+   "on": "2027-04-17",
+   "got": "11:00 to 15:00",
+   "holiday": 0
+  },
+  {
+   "text": "1 May - 30 September: daily 10-18. October to April: Sat, Sun 11-15",
+   "on": "2027-06-01",
+   "got": "10:00 to 18:00",
+   "holiday": 0
+  },
+  {
+   "text": "May 1 - September 30 daily 10:00-18:00",
+   "on": "2027-04-13",
+   "got": "closed",
+   "holiday": 0
+  },
+  {
+   "text": "mardi au dimanche de 10h00 à 18h30, fermé le lundi",
+   "on": "2027-04-13",
+   "got": "10:00 to 18:30",
+   "holiday": 0
+  },
+  {
+   "text": "martes a domingo 10:00-14:00 y 16:00-19:00, lunes cerrado",
+   "on": "2027-04-13",
+   "got": "10:00 to 14:00 and 16:00 to 19:00",
+   "holiday": 0
+  },
+  {
+   "text": "Tirsdag–søndag kl. 11–16",
+   "on": "2027-04-13",
+   "got": "11:00 to 16:00",
+   "holiday": 0
+  },
+  {
+   "text": "Mandag: Stengt, Tirsdag: 11-16",
+   "on": "2027-04-12",
+   "got": "closed",
+   "holiday": 0
+  },
+  {
+   "text": "Mon - Sun 17:00 - 01:00",
+   "on": "2027-04-13",
+   "got": "17:00 to 01:00",
+   "holiday": 0
+  },
+  {
+   "text": "Tue-Sun 10:00-17:00, last entry 16:15",
+   "on": "2027-04-13",
+   "got": "10:00 to 17:00, last 16:15",
+   "holiday": 0
+  },
+  {
+   "text": "Tue - Fri 10-17, Sun and public holidays 11-16",
+   "on": "2027-04-13",
+   "got": "10:00 to 17:00",
+   "holiday": 0
+  },
+  {
+   "text": "2027: Tue-Sun 10-16",
+   "on": "2027-04-13",
+   "got": "10:00 to 16:00",
+   "holiday": 0
+  },
+  {
+   "text": "2025: Tue-Sun 10-16",
+   "on": "2027-04-13",
+   "got": "?, between 10:00 and 16:00",
+   "holiday": 0
+  },
+  {
+   "text": "Open by appointment",
+   "on": "2027-04-13",
+   "got": "?",
+   "holiday": 0
+  },
+  {
+   "text": "Every first Tuesday 10-12",
+   "on": "2027-04-13",
+   "got": "?, between 10:00 and 12:00",
+   "holiday": 0
+  },
+  {
+   "text": "Open from 10",
+   "on": "2027-04-13",
+   "got": "?, between 10:00 and",
+   "holiday": 0
+  },
+  {
+   "text": "10-5",
+   "on": "2027-04-13",
+   "got": "?",
+   "holiday": 0
+  },
+  {
+   "text": "Tue 10-16, except in the school holidays",
+   "on": "2027-04-13",
+   "got": "?, between 10:00 and 16:00",
+   "holiday": 0
+  },
+  {
+   "text": "Closed Monday Tue-Sun 10-17",
+   "on": "2027-04-13",
+   "got": "10:00 to 17:00",
+   "holiday": 0
+  },
+  {
+   "text": "Closed Mon & Tue. Wed-Sun 10-17",
+   "on": "2027-04-13",
+   "got": "closed",
+   "holiday": 0
+  },
+  {
+   "text": "Closed Mon & Tue. Wed-Sun 10-17",
+   "on": "2027-04-14",
+   "got": "10:00 to 17:00",
+   "holiday": 0
+  },
+  {
+   "text": "Closed Mon & Tue, Wed-Sun 10-17",
+   "on": "2027-04-13",
+   "got": "closed",
+   "holiday": 0
+  },
+  {
+   "text": "Closed Mon & Tue, Wed-Sun 10-17",
+   "on": "2027-04-14",
+   "got": "10:00 to 17:00",
+   "holiday": 0
+  },
+  {
+   "text": "Closed Mondays; Tuesday to Sunday 10-17",
+   "on": "2027-04-13",
+   "got": "10:00 to 17:00",
+   "holiday": 0
+  },
+  {
+   "text": "Closed Mon & Tue for cleaning. Else from 10",
+   "on": "2027-04-13",
+   "got": "?, between 10:00 and, shut",
+   "holiday": 0
+  },
+  {
+   "text": "Closed Mon & Tue for cleaning. Else from 10",
+   "on": "2027-04-14",
+   "got": "?, between 10:00 and",
+   "holiday": 0
+  },
+  {
+   "text": "Not closed on Tuesdays, from 10",
+   "on": "2027-04-13",
+   "got": "?, between 10:00 and",
+   "holiday": 0
+  },
+  {
+   "text": "Tue closed for lunch 12-13",
+   "on": "2027-04-13",
+   "got": "?, between 12:00 and 13:00",
+   "holiday": 0
+  },
+  {
+   "text": "Tue 10-17 closed 12-13",
+   "on": "2027-04-13",
+   "got": "?, between 10:00 and 17:00",
+   "holiday": 0
+  },
+  {
+   "text": "",
+   "on": "2027-04-13",
+   "got": "?",
+   "holiday": 0
+  },
+  {
+   "text": "24h/24",
+   "on": "2027-04-13",
+   "got": "all day",
+   "holiday": 0
+  },
+  {
+   "text": "Open 24 hrs",
+   "on": "2027-04-13",
+   "got": "all day",
+   "holiday": 0
+  },
+  {
+   "text": "10.00–17.00, except 24 – 26 December",
+   "on": "2027-04-13",
+   "got": "10:00 to 17:00",
+   "holiday": 0
+  },
+  {
+   "text": "10.00–17.00, except 24 – 26 December",
+   "on": "2027-12-25",
+   "got": "closed",
+   "holiday": 0
+  },
+  {
+   "text": "10am to 5pm, every day, except 24 to 26 December and 1 January",
+   "on": "2027-01-01",
+   "got": "closed",
+   "holiday": 0
+  },
+  {
+   "text": "May-September Monday - Sunday 10-17 October-December Tuesday - Sunday 11-16",
+   "on": "2027-04-13",
+   "got": "?, between 11:00 and 16:00",
+   "holiday": 0
+  },
+  {
+   "text": "Mon–Fri, all year: 07:30–17:30; Saturday: 07:30–12:30, then 16:30–17:30; Sunday and holy days: 07:30–12:30",
+   "on": "2027-04-17",
+   "got": "07:30 to 12:30 and 16:30 to 17:30",
+   "holiday": 0
+  },
+  {
+   "text": "Segunda: 15:00h às 17:15h, Terça a Sexta: 9:00h às 12:15h e das 15:00h às 17:15h, Domingo/Dias Santos: 9:00h às 12:45h",
+   "on": "2027-04-13",
+   "got": "09:00 to 12:15 and 15:00 to 17:15",
+   "holiday": 0
+  },
+  {
+   "text": "Montag bis Freitag von 8.30 Uhr bis 19.00 Uhr, Samstags von 8.30 Uhr bis 13.00Uhr",
+   "on": "2027-04-13",
+   "got": "08:30 to 19:00",
+   "holiday": 0
+  },
+  {
+   "text": "Monday to Friday: From 7:15am to 7pm Saturday & Sunday (and holidays): From 09:00Am to 6:45Pm.",
+   "on": "2027-04-13",
+   "got": "07:15 to 19:00",
+   "holiday": 0
+  },
+  {
+   "text": "May-September Monday - Sunday - 10am to 17pm",
+   "on": "2027-04-13",
+   "got": "?, between 10:00 and",
+   "holiday": 0
+  },
+  {
+   "text": "Tue-Sun 10:00-17:00, closed on public holidays",
+   "on": "2027-04-13",
+   "got": "10:00 to 17:00",
+   "holiday": 0
+  },
+  {
+   "text": "Tue-Sun 10:00-17:00, closed on public holidays",
+   "on": "2027-04-13",
+   "got": "closed",
+   "holiday": 2
+  },
+  {
+   "text": "Tue - Fri 10-17, Sun and public holidays 11-16",
+   "on": "2027-04-13",
+   "got": "11:00 to 16:00",
+   "holiday": 2
+  },
+  {
+   "text": "Tue-Sun 10:00-16:00",
+   "on": "2027-04-13",
+   "got": "10:00 to 16:00",
+   "holiday": 2
+  },
+  {
+   "text": "Mon-Fri 9-17, closed on Sundays and holidays",
+   "on": "2027-04-13",
+   "got": "09:00 to 17:00",
+   "holiday": 0
+  },
+  {
+   "text": "Mon-Fri 9-17, closed on Sundays and holidays",
+   "on": "2027-04-13",
+   "got": "closed",
+   "holiday": 2
+  },
+  {
+   "text": "Tue-Sun 10:00-17:00, closed on public holidays",
+   "on": "2027-04-13",
+   "got": "10:00 to 17:00",
+   "holiday": 1
+  },
+  {
+   "text": "| SundaySun | 11AM-12AM | | --- | --- | | MondayMon | 11AM-12:30AM | | TuesdayTue | 12PM-1AM |",
+   "on": "2027-04-13",
+   "got": "12:00 to 01:00",
+   "holiday": 0
+  },
+  {
+   "text": "| SundaySun | 11AM-12AM | | --- | --- | | MondayMon | 11AM-12:30AM | | TuesdayTue | 12PM-1AM |",
+   "on": "2027-04-18",
+   "got": "11:00 to 00:00",
+   "holiday": 0
+  },
+  {
+   "text": "Tuesdays 11AM - 10PM, kitchen until 9PM",
+   "on": "2027-04-13",
+   "got": "?, between 11:00 and 22:00",
+   "holiday": 0
+  },
+  {
+   "text": "ab 17 Uhr, je nach Wetter",
+   "on": "2027-04-13",
+   "got": "?, between 17:00 and",
+   "holiday": 0
+  }
+ ],
+ "days": [
+  {
+   "name": "between two stays with a car, before a table",
+   "day": "2027-04-13",
+   "now": "2027-04-10T09:00",
+   "town": "Kornmark",
+   "last": "",
+   "bookings": [
+    {
+     "id": 1,
+     "kind": "plan",
+     "words": "Pension Lind",
+     "value": "2027-04-12",
+     "source": "added",
+     "fix": "mine",
+     "at": 1,
+     "plan": {
+      "type": "stay",
+      "name": "Pension Lind",
+      "end": "2027-04-13T10:30",
+      "from": {
+       "name": "Pension Lind",
+       "address": "1 Quay Street, Olsund",
+       "zone": "Europe/Oslo"
+      }
+     }
+    },
+    {
+     "id": 2,
+     "kind": "plan",
+     "words": "Hotel Brygga",
+     "value": "2027-04-13T15:00",
+     "source": "added",
+     "fix": "mine",
+     "at": 2,
+     "plan": {
+      "type": "stay",
+      "name": "Hotel Brygga",
+      "end": "2027-04-15T11:00",
+      "from": {
+       "name": "Hotel Brygga",
+       "address": "2 Quay Street, Kornmark",
+       "zone": "Europe/Oslo"
+      }
+     }
+    },
+    {
+     "id": 3,
+     "kind": "plan",
+     "words": "Fjordbil",
+     "value": "2027-04-12T09:00",
+     "source": "added",
+     "fix": "mine",
+     "at": 3,
+     "plan": {
+      "type": "car",
+      "name": "Fjordbil",
+      "from": {
+       "address": "Desk 4, Olsund",
+       "zone": "Europe/Oslo"
+      },
+      "end": "2027-04-15T18:00"
+     }
+    },
+    {
+     "id": 4,
+     "kind": "plan",
+     "words": "Tangmoor",
+     "value": "2027-04-13T19:00",
+     "source": "added",
+     "fix": "mine",
+     "at": 4,
+     "plan": {
+      "type": "table",
+      "name": "Tangmoor",
+      "from": {
+       "address": "8 Mill Lane, Kornmark",
+       "zone": "Europe/Oslo"
+      }
+     }
+    }
+   ],
+   "stops": [],
+   "wish": {},
+   "most": 0,
+   "was": [],
+   "pool": [
+    {
+     "name": "Tarn Lighthouse",
+     "address": "Tarn Lighthouse Road 1",
+     "lat": 62.56,
+     "lon": 6.0,
+     "stay": 60,
+     "outside": false,
+     "hours": "Tue-Sun 10:00-16:00",
+     "site": "tarnlighthouse.example",
+     "seen": "2027-04-10",
+     "url": "https://tarnlighthouse.example/visit"
+    },
+    {
+     "name": "Grenna Point",
+     "address": "Grenna Point Road 1",
+     "lat": 62.6,
+     "lon": 6.45,
+     "stay": 45,
+     "outside": true
+    },
+    {
+     "name": "Glass Museum",
+     "address": "Glass Museum Road 1",
+     "lat": 62.738,
+     "lon": 7.158,
+     "stay": 90,
+     "hours": "Tuesday to Sunday 11-18",
+     "site": "glassmuseum.example",
+     "seen": "2027-04-10",
+     "url": "https://glassmuseum.example/visit"
+    }
+   ],
+   "wet": [],
+   "lines": [
+    "  About 40 min by car",
+    "about 11:10 Tarn Lighthouse",
+    "    1 h there",
+    "    Open 10:00 to 16:00, tarnlighthouse.example",
+    "  About 1 h by car",
+    "about 13:25 Grenna Point",
+    "    45 min there",
+    "    Opening hours not found. Look before you go.",
+    "  About 1 h 30 min by car",
+    "15:00 Hotel Brygga (booked)",
+    "about 16:20 Glass Museum",
+    "    1 h 30 min there",
+    "    Open 11:00 to 18:00, glassmuseum.example",
+    "  About 5 min by car",
+    "19:00 Tangmoor (booked)"
+   ],
+   "left": [],
+   "sum": "About 3 h 15 min by car, 107 km. Done about 17:50, before Tangmoor at 19:00.",
+   "why": "",
+   "notes": []
+  },
+  {
+   "name": "on foot in one town, with a meal",
+   "day": "2027-04-13",
+   "now": "2027-04-10T09:00",
+   "town": "Kornmark",
+   "last": "",
+   "bookings": [
+    {
+     "id": 2,
+     "kind": "plan",
+     "words": "Hotel Brygga",
+     "value": "2027-04-12T15:00",
+     "source": "added",
+     "fix": "mine",
+     "at": 2,
+     "plan": {
+      "type": "stay",
+      "name": "Hotel Brygga",
+      "end": "2027-04-15T11:00",
+      "from": {
+       "name": "Hotel Brygga",
+       "address": "2 Quay Street, Kornmark",
+       "zone": "Europe/Oslo"
+      }
+     }
+    },
+    {
+     "id": 4,
+     "kind": "plan",
+     "words": "Tangmoor",
+     "value": "2027-04-13T19:00",
+     "source": "added",
+     "fix": "mine",
+     "at": 4,
+     "plan": {
+      "type": "table",
+      "name": "Tangmoor",
+      "from": {
+       "address": "8 Mill Lane, Kornmark",
+       "zone": "Europe/Oslo"
+      }
+     }
+    }
+   ],
+   "stops": [],
+   "wish": {},
+   "most": 0,
+   "was": [],
+   "pool": [
+    {
+     "name": "Glass Museum",
+     "address": "Glass Museum Road 1",
+     "lat": 62.738,
+     "lon": 7.158,
+     "stay": 90,
+     "hours": "Tuesday to Sunday 11-17",
+     "site": "glassmuseum.example",
+     "seen": "2027-04-10",
+     "url": "https://glassmuseum.example/visit"
+    },
+    {
+     "name": "Harbour Kitchen",
+     "address": "Harbour Kitchen Road 1",
+     "lat": 62.741,
+     "lon": 7.165,
+     "stay": 60,
+     "meal": true,
+     "hours": "Daily 11:30-21:00",
+     "site": "harbourkitchen.example",
+     "seen": "2027-04-10",
+     "url": "https://harbourkitchen.example/visit"
+    },
+    {
+     "name": "Paper House",
+     "address": "Paper House Road 1",
+     "lat": 62.739,
+     "lon": 7.17,
+     "stay": 60,
+     "hours": "Tue 10:00-12:00",
+     "site": "paperhouse.example",
+     "seen": "2027-04-10",
+     "url": "https://paperhouse.example/visit"
+    },
+    {
+     "name": "Old Mill",
+     "address": "Old Mill Road 1",
+     "lat": 62.75,
+     "lon": 7.18,
+     "stay": 45,
+     "hours": "Sat, Sun 10-15",
+     "site": "oldmill.example",
+     "seen": "2027-04-10",
+     "url": "https://oldmill.example/visit"
+    }
+   ],
+   "wet": [],
+   "lines": [
+    "  About 15 min on foot",
+    "about 10:00 Paper House",
+    "    1 h there",
+    "    Open 10:00 to 12:00, paperhouse.example",
+    "  About 10 min on foot",
+    "about 11:30 Harbour Kitchen",
+    "    1 h there",
+    "    Open 11:30 to 21:00, harbourkitchen.example",
+    "    Say there what you cannot eat.",
+    "  About 15 min on foot",
+    "about 13:00 Glass Museum",
+    "    1 h 30 min there",
+    "    Open 11:00 to 17:00, glassmuseum.example",
+    "  About 20 min on foot",
+    "19:00 Tangmoor (booked)"
+   ],
+   "left": [
+    "Old Mill: Closed on Tuesday"
+   ],
+   "sum": "About 1 h on foot, 3 km. Done about 14:30, before Tangmoor at 19:00.",
+   "why": "",
+   "notes": []
+  },
+  {
+   "name": "starts when the person says",
+   "day": "2027-04-13",
+   "now": "2027-04-10T09:00",
+   "town": "Kornmark",
+   "last": "",
+   "bookings": [
+    {
+     "id": 2,
+     "kind": "plan",
+     "words": "Hotel Brygga",
+     "value": "2027-04-12T15:00",
+     "source": "added",
+     "fix": "mine",
+     "at": 2,
+     "plan": {
+      "type": "stay",
+      "name": "Hotel Brygga",
+      "end": "2027-04-15T11:00",
+      "from": {
+       "name": "Hotel Brygga",
+       "address": "2 Quay Street, Kornmark",
+       "zone": "Europe/Oslo"
+      }
+     }
+    },
+    {
+     "id": 4,
+     "kind": "plan",
+     "words": "Tangmoor",
+     "value": "2027-04-13T19:00",
+     "source": "added",
+     "fix": "mine",
+     "at": 4,
+     "plan": {
+      "type": "table",
+      "name": "Tangmoor",
+      "from": {
+       "address": "8 Mill Lane, Kornmark",
+       "zone": "Europe/Oslo"
+      }
+     }
+    }
+   ],
+   "stops": [],
+   "wish": {
+    "start": "13:25"
+   },
+   "most": 0,
+   "was": [],
+   "pool": [
+    {
+     "name": "Glass Museum",
+     "address": "Glass Museum Road 1",
+     "lat": 62.738,
+     "lon": 7.158,
+     "stay": 90,
+     "hours": "Tuesday to Sunday 11-17",
+     "site": "glassmuseum.example",
+     "seen": "2027-04-10",
+     "url": "https://glassmuseum.example/visit"
+    },
+    {
+     "name": "Harbour Kitchen",
+     "address": "Harbour Kitchen Road 1",
+     "lat": 62.741,
+     "lon": 7.165,
+     "stay": 60,
+     "meal": true,
+     "hours": "Daily 11:30-21:00",
+     "site": "harbourkitchen.example",
+     "seen": "2027-04-10",
+     "url": "https://harbourkitchen.example/visit"
+    }
+   ],
+   "wet": [],
+   "lines": [
+    "about 13:30 Harbour Kitchen",
+    "    1 h there",
+    "    Open 11:30 to 21:00, harbourkitchen.example",
+    "    Say there what you cannot eat.",
+    "  About 15 min on foot",
+    "about 15:00 Glass Museum",
+    "    1 h 30 min there",
+    "    Open 11:00 to 17:00, glassmuseum.example",
+    "  About 20 min on foot",
+    "19:00 Tangmoor (booked)"
+   ],
+   "left": [],
+   "sum": "About 35 min on foot, 2 km. Done about 16:30, before Tangmoor at 19:00.",
+   "why": "",
+   "notes": []
+  },
+  {
+   "name": "today only what is left of it",
+   "day": "2027-04-13",
+   "now": "2027-04-13T14:10",
+   "town": "Kornmark",
+   "last": "",
+   "bookings": [
+    {
+     "id": 2,
+     "kind": "plan",
+     "words": "Hotel Brygga",
+     "value": "2027-04-12T15:00",
+     "source": "added",
+     "fix": "mine",
+     "at": 2,
+     "plan": {
+      "type": "stay",
+      "name": "Hotel Brygga",
+      "end": "2027-04-15T11:00",
+      "from": {
+       "name": "Hotel Brygga",
+       "address": "2 Quay Street, Kornmark",
+       "zone": "Europe/Oslo"
+      }
+     }
+    },
+    {
+     "id": 4,
+     "kind": "plan",
+     "words": "Tangmoor",
+     "value": "2027-04-13T19:00",
+     "source": "added",
+     "fix": "mine",
+     "at": 4,
+     "plan": {
+      "type": "table",
+      "name": "Tangmoor",
+      "from": {
+       "address": "8 Mill Lane, Kornmark",
+       "zone": "Europe/Oslo"
+      }
+     }
+    }
+   ],
+   "stops": [],
+   "wish": {},
+   "most": 0,
+   "was": [],
+   "pool": [
+    {
+     "name": "Glass Museum",
+     "address": "Glass Museum Road 1",
+     "lat": 62.738,
+     "lon": 7.158,
+     "stay": 90,
+     "hours": "Tuesday to Sunday 11-17",
+     "site": "glassmuseum.example",
+     "seen": "2027-04-10",
+     "url": "https://glassmuseum.example/visit"
+    },
+    {
+     "name": "Harbour Kitchen",
+     "address": "Harbour Kitchen Road 1",
+     "lat": 62.741,
+     "lon": 7.165,
+     "stay": 60,
+     "meal": true,
+     "hours": "Daily 11:30-21:00",
+     "site": "harbourkitchen.example",
+     "seen": "2027-04-10",
+     "url": "https://harbourkitchen.example/visit"
+    }
+   ],
+   "wet": [],
+   "lines": [
+    "about 14:35 Glass Museum",
+    "    1 h 30 min there",
+    "    Open 11:00 to 17:00, glassmuseum.example",
+    "  About 20 min on foot",
+    "19:00 Tangmoor (booked)"
+   ],
+   "left": [
+    "Harbour Kitchen: No time to eat there that fits"
+   ],
+   "sum": "About 20 min on foot, 1 km. Done about 16:05, before Tangmoor at 19:00.",
+   "why": "",
+   "notes": []
+  },
+  {
+   "name": "a stop with a time of the person stays",
+   "day": "2027-04-13",
+   "now": "2027-04-10T09:00",
+   "town": "Kornmark",
+   "last": "",
+   "bookings": [
+    {
+     "id": 2,
+     "kind": "plan",
+     "words": "Hotel Brygga",
+     "value": "2027-04-12T15:00",
+     "source": "added",
+     "fix": "mine",
+     "at": 2,
+     "plan": {
+      "type": "stay",
+      "name": "Hotel Brygga",
+      "end": "2027-04-15T11:00",
+      "from": {
+       "name": "Hotel Brygga",
+       "address": "2 Quay Street, Kornmark",
+       "zone": "Europe/Oslo"
+      }
+     }
+    },
+    {
+     "id": 4,
+     "kind": "plan",
+     "words": "Tangmoor",
+     "value": "2027-04-13T19:00",
+     "source": "added",
+     "fix": "mine",
+     "at": 4,
+     "plan": {
+      "type": "table",
+      "name": "Tangmoor",
+      "from": {
+       "address": "8 Mill Lane, Kornmark",
+       "zone": "Europe/Oslo"
+      }
+     }
+    }
+   ],
+   "stops": [
+    {
+     "id": 20,
+     "kind": "number",
+     "label": "address",
+     "words": "Station clock",
+     "value": "4 Station Road, Kornmark",
+     "source": "added",
+     "fix": "mine",
+     "at": 20,
+     "plan": {
+      "on": "2027-04-13",
+      "about": "12:00"
+     }
+    }
+   ],
+   "wish": {},
+   "most": 0,
+   "was": [],
+   "pool": [
+    {
+     "name": "Glass Museum",
+     "address": "Glass Museum Road 1",
+     "lat": 62.738,
+     "lon": 7.158,
+     "stay": 90,
+     "hours": "Tuesday to Sunday 11-17",
+     "site": "glassmuseum.example",
+     "seen": "2027-04-10",
+     "url": "https://glassmuseum.example/visit"
+    },
+    {
+     "name": "Harbour Kitchen",
+     "address": "Harbour Kitchen Road 1",
+     "lat": 62.741,
+     "lon": 7.165,
+     "stay": 60,
+     "meal": true,
+     "hours": "Daily 11:30-21:00",
+     "site": "harbourkitchen.example",
+     "seen": "2027-04-10",
+     "url": "https://harbourkitchen.example/visit"
+    }
+   ],
+   "wet": [],
+   "lines": [
+    "  About 15 min on foot",
+    "12:00 Station clock",
+    "  About 20 min on foot",
+    "about 13:35 Harbour Kitchen",
+    "    1 h there",
+    "    Open 11:30 to 21:00, harbourkitchen.example",
+    "    Say there what you cannot eat.",
+    "  About 15 min on foot",
+    "about 15:05 Glass Museum",
+    "    1 h 30 min there",
+    "    Open 11:00 to 17:00, glassmuseum.example",
+    "  About 20 min on foot",
+    "19:00 Tangmoor (booked)"
+   ],
+   "left": [],
+   "sum": "About 1 h 10 min on foot, 3 km. Done about 16:35, before Tangmoor at 19:00.",
+   "why": "",
+   "notes": []
+  },
+  {
+   "name": "a stop of an earlier plan is made anew",
+   "day": "2027-04-13",
+   "now": "2027-04-10T09:00",
+   "town": "Kornmark",
+   "last": "",
+   "bookings": [
+    {
+     "id": 2,
+     "kind": "plan",
+     "words": "Hotel Brygga",
+     "value": "2027-04-12T15:00",
+     "source": "added",
+     "fix": "mine",
+     "at": 2,
+     "plan": {
+      "type": "stay",
+      "name": "Hotel Brygga",
+      "end": "2027-04-15T11:00",
+      "from": {
+       "name": "Hotel Brygga",
+       "address": "2 Quay Street, Kornmark",
+       "zone": "Europe/Oslo"
+      }
+     }
+    },
+    {
+     "id": 4,
+     "kind": "plan",
+     "words": "Tangmoor",
+     "value": "2027-04-13T19:00",
+     "source": "added",
+     "fix": "mine",
+     "at": 4,
+     "plan": {
+      "type": "table",
+      "name": "Tangmoor",
+      "from": {
+       "address": "8 Mill Lane, Kornmark",
+       "zone": "Europe/Oslo"
+      }
+     }
+    }
+   ],
+   "stops": [
+    {
+     "id": 20,
+     "kind": "number",
+     "label": "address",
+     "words": "Station clock",
+     "value": "4 Station Road, Kornmark",
+     "source": "added",
+     "fix": "mine",
+     "at": 20,
+     "plan": {
+      "on": "2027-04-13",
+      "about": "12:00",
+      "made": true
+     }
+    }
+   ],
+   "wish": {},
+   "most": 0,
+   "was": [],
+   "pool": [
+    {
+     "name": "Glass Museum",
+     "address": "Glass Museum Road 1",
+     "lat": 62.738,
+     "lon": 7.158,
+     "stay": 90,
+     "hours": "Tuesday to Sunday 11-17",
+     "site": "glassmuseum.example",
+     "seen": "2027-04-10",
+     "url": "https://glassmuseum.example/visit"
+    }
+   ],
+   "wet": [],
+   "lines": [
+    "about 11:00 Glass Museum",
+    "    1 h 30 min there",
+    "    Open 11:00 to 17:00, glassmuseum.example",
+    "  About 20 min on foot",
+    "19:00 Tangmoor (booked)"
+   ],
+   "left": [],
+   "sum": "About 20 min on foot, 1 km. Done about 12:30, before Tangmoor at 19:00.",
+   "why": "",
+   "notes": []
+  },
+  {
+   "name": "outside only while it is light",
+   "day": "2027-04-13",
+   "now": "2027-04-10T09:00",
+   "town": "Kornmark",
+   "last": "",
+   "bookings": [
+    {
+     "id": 2,
+     "kind": "plan",
+     "words": "Hotel Brygga",
+     "value": "2027-04-12T15:00",
+     "source": "added",
+     "fix": "mine",
+     "at": 2,
+     "plan": {
+      "type": "stay",
+      "name": "Hotel Brygga",
+      "end": "2027-04-15T11:00",
+      "from": {
+       "name": "Hotel Brygga",
+       "address": "2 Quay Street, Kornmark",
+       "zone": "Europe/Oslo"
+      }
+     }
+    }
+   ],
+   "stops": [],
+   "wish": {
+    "start": "19:30",
+    "end": "23:00",
+    "by": "CAR"
+   },
+   "most": 0,
+   "was": [],
+   "pool": [
+    {
+     "name": "Grenna Point",
+     "address": "Grenna Point Road 1",
+     "lat": 62.6,
+     "lon": 6.45,
+     "stay": 45,
+     "outside": true
+    }
+   ],
+   "wet": [],
+   "lines": [],
+   "left": [
+    "Grenna Point: It is dark before you can be there"
+   ],
+   "sum": "",
+   "why": "Nothing fits between what is booked on this day.",
+   "notes": []
+  },
+  {
+   "name": "nothing fits",
+   "day": "2027-04-13",
+   "now": "2027-04-10T09:00",
+   "town": "Kornmark",
+   "last": "",
+   "bookings": [
+    {
+     "id": 2,
+     "kind": "plan",
+     "words": "Hotel Brygga",
+     "value": "2027-04-12T15:00",
+     "source": "added",
+     "fix": "mine",
+     "at": 2,
+     "plan": {
+      "type": "stay",
+      "name": "Hotel Brygga",
+      "end": "2027-04-15T11:00",
+      "from": {
+       "name": "Hotel Brygga",
+       "address": "2 Quay Street, Kornmark",
+       "zone": "Europe/Oslo"
+      }
+     }
+    },
+    {
+     "id": 4,
+     "kind": "plan",
+     "words": "Tangmoor",
+     "value": "2027-04-13T10:30",
+     "source": "added",
+     "fix": "mine",
+     "at": 4,
+     "plan": {
+      "type": "table",
+      "name": "Tangmoor",
+      "from": {
+       "address": "8 Mill Lane, Kornmark",
+       "zone": "Europe/Oslo"
+      }
+     }
+    },
+    {
+     "id": 5,
+     "kind": "plan",
+     "words": "Lakeside",
+     "value": "2027-04-13T13:00",
+     "source": "added",
+     "fix": "mine",
+     "at": 5,
+     "plan": {
+      "type": "table",
+      "name": "Lakeside",
+      "from": {
+       "address": "8 Mill Lane, Kornmark",
+       "zone": "Europe/Oslo"
+      },
+      "end": "2027-04-13T18:00"
+     }
+    }
+   ],
+   "stops": [],
+   "wish": {},
+   "most": 0,
+   "was": [],
+   "pool": [
+    {
+     "name": "Glass Museum",
+     "address": "Glass Museum Road 1",
+     "lat": 62.738,
+     "lon": 7.158,
+     "stay": 90,
+     "hours": "Tuesday to Sunday 11-17",
+     "site": "glassmuseum.example",
+     "seen": "2027-04-10",
+     "url": "https://glassmuseum.example/visit"
+    }
+   ],
+   "wet": [],
+   "lines": [],
+   "left": [
+    "Glass Museum: Not enough time before Tangmoor at 10:30"
+   ],
+   "sum": "",
+   "why": "Nothing fits between what is booked on this day.",
+   "notes": []
+  },
+  {
+   "name": "a booking without a time is said",
+   "day": "2027-04-13",
+   "now": "2027-04-10T09:00",
+   "town": "Kornmark",
+   "last": "",
+   "bookings": [
+    {
+     "id": 2,
+     "kind": "plan",
+     "words": "Hotel Brygga",
+     "value": "2027-04-12T15:00",
+     "source": "added",
+     "fix": "mine",
+     "at": 2,
+     "plan": {
+      "type": "stay",
+      "name": "Hotel Brygga",
+      "end": "2027-04-15T11:00",
+      "from": {
+       "name": "Hotel Brygga",
+       "address": "2 Quay Street, Kornmark",
+       "zone": "Europe/Oslo"
+      }
+     }
+    },
+    {
+     "id": 4,
+     "kind": "plan",
+     "words": "Tangmoor",
+     "value": "2027-04-13",
+     "source": "added",
+     "fix": "mine",
+     "at": 4,
+     "plan": {
+      "type": "table",
+      "name": "Tangmoor",
+      "from": {
+       "address": "8 Mill Lane, Kornmark",
+       "zone": "Europe/Oslo"
+      }
+     }
+    }
+   ],
+   "stops": [],
+   "wish": {},
+   "most": 0,
+   "was": [],
+   "pool": [
+    {
+     "name": "Glass Museum",
+     "address": "Glass Museum Road 1",
+     "lat": 62.738,
+     "lon": 7.158,
+     "stay": 90,
+     "hours": "Tuesday to Sunday 11-17",
+     "site": "glassmuseum.example",
+     "seen": "2027-04-10",
+     "url": "https://glassmuseum.example/visit"
+    }
+   ],
+   "wet": [],
+   "lines": [
+    "about 11:00 Glass Museum",
+    "    1 h 30 min there",
+    "    Open 11:00 to 17:00, glassmuseum.example",
+    "  About 20 min on foot",
+    "Tangmoor (booked)"
+   ],
+   "left": [],
+   "sum": "About 20 min on foot, 1 km. Done about 12:30, before Tangmoor.",
+   "why": "",
+   "notes": [
+    "The time of Tangmoor is not known."
+   ]
+  },
+  {
+   "name": "two at most",
+   "day": "2027-04-13",
+   "now": "2027-04-10T09:00",
+   "town": "Kornmark",
+   "last": "",
+   "bookings": [
+    {
+     "id": 2,
+     "kind": "plan",
+     "words": "Hotel Brygga",
+     "value": "2027-04-12T15:00",
+     "source": "added",
+     "fix": "mine",
+     "at": 2,
+     "plan": {
+      "type": "stay",
+      "name": "Hotel Brygga",
+      "end": "2027-04-15T11:00",
+      "from": {
+       "name": "Hotel Brygga",
+       "address": "2 Quay Street, Kornmark",
+       "zone": "Europe/Oslo"
+      }
+     }
+    },
+    {
+     "id": 4,
+     "kind": "plan",
+     "words": "Tangmoor",
+     "value": "2027-04-13T19:00",
+     "source": "added",
+     "fix": "mine",
+     "at": 4,
+     "plan": {
+      "type": "table",
+      "name": "Tangmoor",
+      "from": {
+       "address": "8 Mill Lane, Kornmark",
+       "zone": "Europe/Oslo"
+      }
+     }
+    }
+   ],
+   "stops": [],
+   "wish": {},
+   "most": 2,
+   "was": [],
+   "pool": [
+    {
+     "name": "Glass Museum",
+     "address": "Glass Museum Road 1",
+     "lat": 62.738,
+     "lon": 7.158,
+     "stay": 90,
+     "hours": "Tuesday to Sunday 11-17",
+     "site": "glassmuseum.example",
+     "seen": "2027-04-10",
+     "url": "https://glassmuseum.example/visit"
+    },
+    {
+     "name": "Harbour Kitchen",
+     "address": "Harbour Kitchen Road 1",
+     "lat": 62.741,
+     "lon": 7.165,
+     "stay": 60,
+     "meal": true,
+     "hours": "Daily 11:30-21:00",
+     "site": "harbourkitchen.example",
+     "seen": "2027-04-10",
+     "url": "https://harbourkitchen.example/visit"
+    },
+    {
+     "name": "Rope Walk",
+     "address": "Rope Walk Road 1",
+     "lat": 62.7385,
+     "lon": 7.162,
+     "stay": 45
+    }
+   ],
+   "wet": [],
+   "lines": [
+    "about 09:35 Rope Walk",
+    "    45 min there",
+    "    Opening hours not found. Look before you go.",
+    "about 11:00 Glass Museum",
+    "    1 h 30 min there",
+    "    Open 11:00 to 17:00, glassmuseum.example",
+    "  About 20 min on foot",
+    "19:00 Tangmoor (booked)"
+   ],
+   "left": [
+    "Harbour Kitchen: The plan has 2 places already"
+   ],
+   "sum": "About 20 min on foot, 1 km. Done about 12:30, before Tangmoor at 19:00.",
+   "why": "",
+   "notes": []
+  },
+  {
+   "name": "a known order is kept",
+   "day": "2027-04-13",
+   "now": "2027-04-10T09:00",
+   "town": "Kornmark",
+   "last": "",
+   "bookings": [
+    {
+     "id": 2,
+     "kind": "plan",
+     "words": "Hotel Brygga",
+     "value": "2027-04-12T15:00",
+     "source": "added",
+     "fix": "mine",
+     "at": 2,
+     "plan": {
+      "type": "stay",
+      "name": "Hotel Brygga",
+      "end": "2027-04-15T11:00",
+      "from": {
+       "name": "Hotel Brygga",
+       "address": "2 Quay Street, Kornmark",
+       "zone": "Europe/Oslo"
+      }
+     }
+    },
+    {
+     "id": 4,
+     "kind": "plan",
+     "words": "Tangmoor",
+     "value": "2027-04-13T19:00",
+     "source": "added",
+     "fix": "mine",
+     "at": 4,
+     "plan": {
+      "type": "table",
+      "name": "Tangmoor",
+      "from": {
+       "address": "8 Mill Lane, Kornmark",
+       "zone": "Europe/Oslo"
+      }
+     }
+    }
+   ],
+   "stops": [],
+   "wish": {},
+   "most": 0,
+   "was": [
+    2,
+    0,
+    1
+   ],
+   "pool": [
+    {
+     "name": "Rope Walk",
+     "address": "Rope Walk Road 1",
+     "lat": 62.7385,
+     "lon": 7.162,
+     "stay": 45
+    },
+    {
+     "name": "Net Loft",
+     "address": "Net Loft Road 1",
+     "lat": 62.7387,
+     "lon": 7.1622,
+     "stay": 45
+    },
+    {
+     "name": "Bell Tower",
+     "address": "Bell Tower Road 1",
+     "lat": 62.7384,
+     "lon": 7.1615,
+     "stay": 45
+    }
+   ],
+   "wet": [],
+   "lines": [
+    "about 09:35 Bell Tower",
+    "    45 min there",
+    "    Opening hours not found. Look before you go.",
+    "about 10:40 Rope Walk",
+    "    45 min there",
+    "    Opening hours not found. Look before you go.",
+    "about 11:45 Net Loft",
+    "    45 min there",
+    "    Opening hours not found. Look before you go.",
+    "  About 15 min on foot",
+    "19:00 Tangmoor (booked)"
+   ],
+   "left": [],
+   "sum": "About 15 min on foot, 1 km. Done about 12:30, before Tangmoor at 19:00.",
+   "why": "",
+   "notes": []
+  },
+  {
+   "name": "rain moves the place outside",
+   "day": "2027-04-13",
+   "now": "2027-04-10T09:00",
+   "town": "Kornmark",
+   "last": "",
+   "bookings": [
+    {
+     "id": 2,
+     "kind": "plan",
+     "words": "Hotel Brygga",
+     "value": "2027-04-12T15:00",
+     "source": "added",
+     "fix": "mine",
+     "at": 2,
+     "plan": {
+      "type": "stay",
+      "name": "Hotel Brygga",
+      "end": "2027-04-15T11:00",
+      "from": {
+       "name": "Hotel Brygga",
+       "address": "2 Quay Street, Kornmark",
+       "zone": "Europe/Oslo"
+      }
+     }
+    },
+    {
+     "id": 4,
+     "kind": "plan",
+     "words": "Tangmoor",
+     "value": "2027-04-13T19:00",
+     "source": "added",
+     "fix": "mine",
+     "at": 4,
+     "plan": {
+      "type": "table",
+      "name": "Tangmoor",
+      "from": {
+       "address": "8 Mill Lane, Kornmark",
+       "zone": "Europe/Oslo"
+      }
+     }
+    }
+   ],
+   "stops": [],
+   "wish": {},
+   "most": 0,
+   "was": [],
+   "pool": [
+    {
+     "name": "Herb Garden",
+     "address": "Herb Garden Road 1",
+     "lat": 62.7385,
+     "lon": 7.162,
+     "stay": 60,
+     "outside": true
+    },
+    {
+     "name": "Net Loft",
+     "address": "Net Loft Road 1",
+     "lat": 62.7387,
+     "lon": 7.1622,
+     "stay": 90
+    }
+   ],
+   "wet": [
+    9,
+    10
+   ],
+   "lines": [
+    "about 09:35 Net Loft",
+    "    1 h 30 min there",
+    "    Opening hours not found. Look before you go.",
+    "about 11:25 Herb Garden",
+    "    1 h there",
+    "    Opening hours not found. Look before you go.",
+    "  About 15 min on foot",
+    "19:00 Tangmoor (booked)"
+   ],
+   "left": [],
+   "sum": "About 15 min on foot, 1 km. Done about 12:25, before Tangmoor at 19:00.",
+   "why": "",
+   "notes": []
+  },
+  {
+   "name": "a flight over night: nothing before it lands",
+   "day": "2027-04-13",
+   "now": "2027-04-10T09:00",
+   "town": "Kornmark",
+   "last": "",
+   "bookings": [
+    {
+     "id": 1,
+     "kind": "plan",
+     "words": "NX 412",
+     "value": "2027-04-12T23:30",
+     "source": "added",
+     "fix": "mine",
+     "at": 1,
+     "plan": {
+      "type": "flight",
+      "number": "NX 412",
+      "end": "2027-04-13T13:00",
+      "from": {
+       "name": "Farum",
+       "address": "Long Street 1, Farum",
+       "zone": "Europe/Oslo"
+      },
+      "to": {
+       "name": "Kornmark Airport",
+       "address": "5 Airfield, Kornmark",
+       "zone": "Europe/Oslo"
+      }
+     }
+    },
+    {
+     "id": 2,
+     "kind": "plan",
+     "words": "Hotel Brygga",
+     "value": "2027-04-13T15:00",
+     "source": "added",
+     "fix": "mine",
+     "at": 2,
+     "plan": {
+      "type": "stay",
+      "name": "Hotel Brygga",
+      "end": "2027-04-15T11:00",
+      "from": {
+       "name": "Hotel Brygga",
+       "address": "2 Quay Street, Kornmark",
+       "zone": "Europe/Oslo"
+      }
+     }
+    }
+   ],
+   "stops": [],
+   "wish": {},
+   "most": 0,
+   "was": [],
+   "pool": [
+    {
+     "name": "Glass Museum",
+     "address": "Glass Museum Road 1",
+     "lat": 62.738,
+     "lon": 7.158,
+     "stay": 90,
+     "hours": "Tuesday to Sunday 11-17",
+     "site": "glassmuseum.example",
+     "seen": "2027-04-10",
+     "url": "https://glassmuseum.example/visit"
+    },
+    {
+     "name": "Harbour Kitchen",
+     "address": "Harbour Kitchen Road 1",
+     "lat": 62.741,
+     "lon": 7.165,
+     "stay": 60,
+     "meal": true,
+     "hours": "Daily 11:30-21:00",
+     "site": "harbourkitchen.example",
+     "seen": "2027-04-10",
+     "url": "https://harbourkitchen.example/visit"
+    }
+   ],
+   "wet": [],
+   "lines": [
+    "  About 35 min by public transport",
+    "about 14:35 Glass Museum",
+    "    1 h 30 min there",
+    "    Open 11:00 to 17:00, glassmuseum.example",
+    "15:00 Hotel Brygga (booked)",
+    "about 17:30 Harbour Kitchen",
+    "    1 h there",
+    "    Open 11:30 to 21:00, harbourkitchen.example",
+    "    Say there what you cannot eat."
+   ],
+   "left": [],
+   "sum": "About 35 min by public transport, 7 km. Done about 18:30.",
+   "why": "",
+   "notes": [
+    "You land at 13:00, so the day begins after that."
+   ]
+  },
+  {
+   "name": "a flight that began when a stay was booked already",
+   "day": "2027-04-13",
+   "now": "2027-04-10T09:00",
+   "town": "Kornmark",
+   "last": "",
+   "bookings": [
+    {
+     "id": 1,
+     "kind": "plan",
+     "words": "NX 412",
+     "value": "2027-04-12T23:30",
+     "source": "added",
+     "fix": "mine",
+     "at": 1,
+     "plan": {
+      "type": "flight",
+      "number": "NX 412",
+      "end": "2027-04-13T13:00",
+      "from": {
+       "name": "Farum",
+       "address": "Long Street 1, Farum",
+       "zone": "Europe/Oslo"
+      },
+      "to": {
+       "name": "Kornmark Airport",
+       "address": "5 Airfield, Kornmark",
+       "zone": "Europe/Oslo"
+      }
+     }
+    },
+    {
+     "id": 2,
+     "kind": "plan",
+     "words": "Hotel Brygga",
+     "value": "2027-04-12T15:00",
+     "source": "added",
+     "fix": "mine",
+     "at": 2,
+     "plan": {
+      "type": "stay",
+      "name": "Hotel Brygga",
+      "end": "2027-04-15T11:00",
+      "from": {
+       "name": "Hotel Brygga",
+       "address": "2 Quay Street, Kornmark",
+       "zone": "Europe/Oslo"
+      }
+     }
+    }
+   ],
+   "stops": [],
+   "wish": {},
+   "most": 0,
+   "was": [],
+   "pool": [
+    {
+     "name": "Glass Museum",
+     "address": "Glass Museum Road 1",
+     "lat": 62.738,
+     "lon": 7.158,
+     "stay": 90,
+     "hours": "Tuesday to Sunday 11-17",
+     "site": "glassmuseum.example",
+     "seen": "2027-04-10",
+     "url": "https://glassmuseum.example/visit"
+    }
+   ],
+   "wet": [],
+   "lines": [
+    "  About 35 min by public transport",
+    "about 14:35 Glass Museum",
+    "    1 h 30 min there",
+    "    Open 11:00 to 17:00, glassmuseum.example"
+   ],
+   "left": [],
+   "sum": "About 35 min by public transport, 7 km. Done about 16:05.",
+   "why": "",
+   "notes": [
+    "You land at 13:00, so the day begins after that."
+   ]
+  },
+  {
+   "name": "a night train: the day begins at the station",
+   "day": "2027-04-13",
+   "now": "2027-04-10T09:00",
+   "town": "Kornmark",
+   "last": "",
+   "bookings": [
+    {
+     "id": 1,
+     "kind": "plan",
+     "words": "NT 7",
+     "value": "2027-04-12T21:00",
+     "source": "added",
+     "fix": "mine",
+     "at": 1,
+     "plan": {
+      "type": "train",
+      "number": "NT 7",
+      "end": "2027-04-13T10:40",
+      "from": {
+       "name": "Farum",
+       "address": "Long Street 1, Farum",
+       "zone": "Europe/Oslo"
+      },
+      "to": {
+       "name": "Kornmark Station",
+       "address": "4 Station Road, Kornmark",
+       "zone": "Europe/Oslo"
+      }
+     }
+    },
+    {
+     "id": 2,
+     "kind": "plan",
+     "words": "Hotel Brygga",
+     "value": "2027-04-13T15:00",
+     "source": "added",
+     "fix": "mine",
+     "at": 2,
+     "plan": {
+      "type": "stay",
+      "name": "Hotel Brygga",
+      "end": "2027-04-15T11:00",
+      "from": {
+       "name": "Hotel Brygga",
+       "address": "2 Quay Street, Kornmark",
+       "zone": "Europe/Oslo"
+      }
+     }
+    }
+   ],
+   "stops": [],
+   "wish": {
+    "start": "08:00"
+   },
+   "most": 0,
+   "was": [],
+   "pool": [
+    {
+     "name": "Glass Museum",
+     "address": "Glass Museum Road 1",
+     "lat": 62.738,
+     "lon": 7.158,
+     "stay": 90,
+     "hours": "Tuesday to Sunday 11-17",
+     "site": "glassmuseum.example",
+     "seen": "2027-04-10",
+     "url": "https://glassmuseum.example/visit"
+    }
+   ],
+   "wet": [],
+   "lines": [
+    "about 11:00 Glass Museum",
+    "    1 h 30 min there",
+    "    Open 11:00 to 17:00, glassmuseum.example",
+    "15:00 Hotel Brygga (booked)"
+   ],
+   "left": [],
+   "sum": "All of it is close together. Done about 12:30, before Hotel Brygga.",
+   "why": "",
+   "notes": [
+    "You arrive at 10:40, so the day begins after that."
+   ]
+  },
+  {
+   "name": "a ferry that is under way all day",
+   "day": "2027-04-13",
+   "now": "2027-04-10T09:00",
+   "town": "Kornmark",
+   "last": "",
+   "bookings": [
+    {
+     "id": 1,
+     "kind": "plan",
+     "words": "MS Lind",
+     "value": "2027-04-12T21:00",
+     "source": "added",
+     "fix": "mine",
+     "at": 1,
+     "plan": {
+      "type": "boat",
+      "number": "MS Lind",
+      "end": "2027-04-14T08:00",
+      "from": {
+       "name": "Farum",
+       "address": "Long Street 1, Farum",
+       "zone": "Europe/Oslo"
+      },
+      "to": {
+       "name": "Kornmark Station",
+       "address": "4 Station Road, Kornmark",
+       "zone": "Europe/Oslo"
+      }
+     }
+    }
+   ],
+   "stops": [],
+   "wish": {},
+   "most": 0,
+   "was": [],
+   "pool": [
+    {
+     "name": "Glass Museum",
+     "address": "Glass Museum Road 1",
+     "lat": 62.738,
+     "lon": 7.158,
+     "stay": 90,
+     "hours": "Tuesday to Sunday 11-17",
+     "site": "glassmuseum.example",
+     "seen": "2027-04-10",
+     "url": "https://glassmuseum.example/visit"
+    }
+   ],
+   "wet": [],
+   "lines": [],
+   "left": [
+    "Glass Museum: No time for it"
+   ],
+   "sum": "",
+   "why": "Nothing fits between what is booked on this day.",
+   "notes": []
+  },
+  {
+   "name": "the first flight of a trip on the day: nothing before it",
+   "day": "2027-04-13",
+   "now": "2027-04-10T09:00",
+   "town": "Kornmark",
+   "last": "",
+   "bookings": [
+    {
+     "id": 1,
+     "kind": "plan",
+     "words": "NX 412",
+     "value": "2027-04-13T15:00",
+     "source": "added",
+     "fix": "mine",
+     "at": 1,
+     "plan": {
+      "type": "flight",
+      "number": "NX 412",
+      "end": "2027-04-13T16:10",
+      "from": {
+       "name": "Farum",
+       "address": "",
+       "zone": "Europe/Oslo"
+      },
+      "to": {
+       "name": "Kornmark",
+       "address": "",
+       "zone": "Europe/Oslo"
+      }
+     }
+    },
+    {
+     "id": 2,
+     "kind": "plan",
+     "words": "Hotel Brygga",
+     "value": "2027-04-13T15:00",
+     "source": "added",
+     "fix": "mine",
+     "at": 2,
+     "plan": {
+      "type": "stay",
+      "name": "Hotel Brygga",
+      "end": "2027-04-15T11:00",
+      "from": {
+       "name": "Hotel Brygga",
+       "address": "2 Quay Street, Kornmark",
+       "zone": "Europe/Oslo"
+      }
+     }
+    }
+   ],
+   "stops": [],
+   "wish": {
+    "end": "21:00"
+   },
+   "most": 0,
+   "was": [],
+   "pool": [
+    {
+     "name": "Glass Museum",
+     "address": "Glass Museum Road 1",
+     "lat": 62.738,
+     "lon": 7.158,
+     "stay": 90,
+     "hours": "Tuesday to Sunday 11-17",
+     "site": "glassmuseum.example",
+     "seen": "2027-04-10",
+     "url": "https://glassmuseum.example/visit"
+    },
+    {
+     "name": "Rope Walk",
+     "address": "Rope Walk Road 1",
+     "lat": 62.7385,
+     "lon": 7.162,
+     "stay": 45
+    }
+   ],
+   "wet": [],
+   "lines": [
+    "about 17:15 Rope Walk",
+    "    45 min there",
+    "    Opening hours not found. Look before you go."
+   ],
+   "left": [
+    "Glass Museum: Open 11:00 to 17:00, which does not fit"
+   ],
+   "sum": "All of it is close together. Done about 18:00.",
+   "why": "",
+   "notes": [
+    "You land at 16:10, so the day begins after that."
+   ]
+  },
+  {
+   "name": "the flight home at the end leaves the morning free",
+   "day": "2027-04-13",
+   "now": "2027-04-10T09:00",
+   "town": "Kornmark",
+   "last": "",
+   "bookings": [
+    {
+     "id": 9,
+     "kind": "plan",
+     "words": "NX 1",
+     "value": "2027-04-10T08:00",
+     "source": "added",
+     "fix": "mine",
+     "at": 9,
+     "plan": {
+      "type": "flight",
+      "number": "NX 1",
+      "end": "2027-04-10T10:00",
+      "from": {
+       "name": "Farum",
+       "address": "Long Street 1, Farum",
+       "zone": "Europe/Oslo"
+      },
+      "to": {
+       "name": "Kornmark Airport",
+       "address": "5 Airfield, Kornmark",
+       "zone": "Europe/Oslo"
+      }
+     }
+    },
+    {
+     "id": 1,
+     "kind": "plan",
+     "words": "NX 413",
+     "value": "2027-04-13T19:00",
+     "source": "added",
+     "fix": "mine",
+     "at": 1,
+     "plan": {
+      "type": "flight",
+      "number": "NX 413",
+      "end": "2027-04-13T21:10",
+      "from": {
+       "name": "Kornmark Airport",
+       "address": "5 Airfield, Kornmark",
+       "zone": "Europe/Oslo"
+      },
+      "to": {
+       "name": "Farum",
+       "address": "Long Street 1, Farum",
+       "zone": "Europe/Oslo"
+      }
+     }
+    }
+   ],
+   "stops": [],
+   "wish": {},
+   "most": 0,
+   "was": [],
+   "pool": [
+    {
+     "name": "Glass Museum",
+     "address": "Glass Museum Road 1",
+     "lat": 62.738,
+     "lon": 7.158,
+     "stay": 90,
+     "hours": "Tuesday to Sunday 11-17",
+     "site": "glassmuseum.example",
+     "seen": "2027-04-10",
+     "url": "https://glassmuseum.example/visit"
+    }
+   ],
+   "wet": [],
+   "lines": [
+    "about 11:00 Glass Museum",
+    "    1 h 30 min there",
+    "    Open 11:00 to 17:00, glassmuseum.example",
+    "  About 35 min by public transport",
+    "19:00 Flight NX 413 to Farum (booked)"
+   ],
+   "left": [],
+   "sum": "About 35 min by public transport, 7 km. Done about 12:30, before Flight NX 413 to Farum at 19:00.",
+   "why": "",
+   "notes": []
+  },
+  {
+   "name": "rain: the order that is dry, though it is longer",
+   "day": "2027-04-13",
+   "now": "2027-04-10T09:00",
+   "town": "Kornmark",
+   "last": "",
+   "bookings": [
+    {
+     "id": 2,
+     "kind": "plan",
+     "words": "Hotel Brygga",
+     "value": "2027-04-12T15:00",
+     "source": "added",
+     "fix": "mine",
+     "at": 2,
+     "plan": {
+      "type": "stay",
+      "name": "Hotel Brygga",
+      "end": "2027-04-15T11:00",
+      "from": {
+       "name": "Hotel Brygga",
+       "address": "2 Quay Street, Kornmark",
+       "zone": "Europe/Oslo"
+      }
+     }
+    },
+    {
+     "id": 4,
+     "kind": "plan",
+     "words": "Tangmoor",
+     "value": "2027-04-13T19:00",
+     "source": "added",
+     "fix": "mine",
+     "at": 4,
+     "plan": {
+      "type": "table",
+      "name": "Tangmoor",
+      "from": {
+       "address": "8 Mill Lane, Kornmark",
+       "zone": "Europe/Oslo"
+      }
+     }
+    }
+   ],
+   "stops": [],
+   "wish": {},
+   "most": 0,
+   "was": [],
+   "pool": [
+    {
+     "name": "Herb Garden",
+     "address": "Herb Garden Road 1",
+     "lat": 62.7385,
+     "lon": 7.162,
+     "stay": 60,
+     "outside": true
+    },
+    {
+     "name": "Net Loft",
+     "address": "Net Loft Road 1",
+     "lat": 62.752,
+     "lon": 7.215,
+     "stay": 60
+    }
+   ],
+   "wet": [
+    9,
+    10
+   ],
+   "lines": [
+    "  About 30 min by public transport",
+    "about 10:00 Net Loft",
+    "    1 h there",
+    "    Opening hours not found. Look before you go.",
+    "  About 30 min by public transport",
+    "about 11:45 Herb Garden",
+    "    1 h there",
+    "    Opening hours not found. Look before you go.",
+    "  About 15 min on foot",
+    "19:00 Tangmoor (booked)"
+   ],
+   "left": [],
+   "sum": "About 1 h 15 min on the way, 9 km. Done about 12:45, before Tangmoor at 19:00.",
+   "why": "",
+   "notes": []
+  },
+  {
+   "name": "rain the whole day keeps the place outside",
+   "day": "2027-04-13",
+   "now": "2027-04-10T09:00",
+   "town": "Kornmark",
+   "last": "",
+   "bookings": [
+    {
+     "id": 2,
+     "kind": "plan",
+     "words": "Hotel Brygga",
+     "value": "2027-04-12T15:00",
+     "source": "added",
+     "fix": "mine",
+     "at": 2,
+     "plan": {
+      "type": "stay",
+      "name": "Hotel Brygga",
+      "end": "2027-04-15T11:00",
+      "from": {
+       "name": "Hotel Brygga",
+       "address": "2 Quay Street, Kornmark",
+       "zone": "Europe/Oslo"
+      }
+     }
+    },
+    {
+     "id": 4,
+     "kind": "plan",
+     "words": "Tangmoor",
+     "value": "2027-04-13T19:00",
+     "source": "added",
+     "fix": "mine",
+     "at": 4,
+     "plan": {
+      "type": "table",
+      "name": "Tangmoor",
+      "from": {
+       "address": "8 Mill Lane, Kornmark",
+       "zone": "Europe/Oslo"
+      }
+     }
+    }
+   ],
+   "stops": [],
+   "wish": {},
+   "most": 0,
+   "was": [],
+   "pool": [
+    {
+     "name": "Herb Garden",
+     "address": "Herb Garden Road 1",
+     "lat": 62.7385,
+     "lon": 7.162,
+     "stay": 60,
+     "outside": true
+    }
+   ],
+   "wet": [
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19
+   ],
+   "lines": [
+    "about 09:35 Herb Garden",
+    "    1 h there",
+    "    Opening hours not found. Look before you go.",
+    "  About 15 min on foot",
+    "19:00 Tangmoor (booked)"
+   ],
+   "left": [],
+   "sum": "About 15 min on foot, 1 km. Done about 10:35, before Tangmoor at 19:00.",
+   "why": "",
+   "notes": []
+  },
+  {
+   "name": "not before the opening that the card quotes",
+   "day": "2027-04-13",
+   "now": "2027-04-10T09:00",
+   "town": "Kornmark",
+   "last": "",
+   "bookings": [
+    {
+     "id": 2,
+     "kind": "plan",
+     "words": "Hotel Brygga",
+     "value": "2027-04-12T15:00",
+     "source": "added",
+     "fix": "mine",
+     "at": 2,
+     "plan": {
+      "type": "stay",
+      "name": "Hotel Brygga",
+      "end": "2027-04-15T11:00",
+      "from": {
+       "name": "Hotel Brygga",
+       "address": "2 Quay Street, Kornmark",
+       "zone": "Europe/Oslo"
+      }
+     }
+    },
+    {
+     "id": 4,
+     "kind": "plan",
+     "words": "Tangmoor",
+     "value": "2027-04-13T19:00",
+     "source": "added",
+     "fix": "mine",
+     "at": 4,
+     "plan": {
+      "type": "table",
+      "name": "Tangmoor",
+      "from": {
+       "address": "8 Mill Lane, Kornmark",
+       "zone": "Europe/Oslo"
+      }
+     }
+    }
+   ],
+   "stops": [],
+   "wish": {},
+   "most": 0,
+   "was": [],
+   "pool": [
+    {
+     "name": "Copper Kettle",
+     "address": "Copper Kettle Road 1",
+     "lat": 62.7385,
+     "lon": 7.162,
+     "stay": 60,
+     "hours": "Tuesdays 11AM - 10PM, kitchen until 9PM",
+     "site": "copperkettle.example",
+     "seen": "2027-04-10",
+     "url": "https://copperkettle.example/visit"
+    }
+   ],
+   "wet": [],
+   "lines": [
+    "about 11:00 Copper Kettle",
+    "    1 h there",
+    "    Its page says: Tuesdays 11AM - 10PM, kitchen until 9PM, copperkettle.example",
+    "  About 15 min on foot",
+    "19:00 Tangmoor (booked)"
+   ],
+   "left": [],
+   "sum": "About 15 min on foot, 1 km. Done about 12:00, before Tangmoor at 19:00.",
+   "why": "",
+   "notes": []
+  },
+  {
+   "name": "closed on a holiday",
+   "day": "2027-04-13",
+   "now": "2027-04-10T09:00",
+   "town": "Kornmark",
+   "last": "",
+   "bookings": [
+    {
+     "id": 2,
+     "kind": "plan",
+     "words": "Hotel Brygga",
+     "value": "2027-04-12T15:00",
+     "source": "added",
+     "fix": "mine",
+     "at": 2,
+     "plan": {
+      "type": "stay",
+      "name": "Hotel Brygga",
+      "end": "2027-04-15T11:00",
+      "from": {
+       "name": "Hotel Brygga",
+       "address": "2 Quay Street, Kornmark",
+       "zone": "Europe/Oslo"
+      }
+     }
+    },
+    {
+     "id": 4,
+     "kind": "plan",
+     "words": "Tangmoor",
+     "value": "2027-04-13T19:00",
+     "source": "added",
+     "fix": "mine",
+     "at": 4,
+     "plan": {
+      "type": "table",
+      "name": "Tangmoor",
+      "from": {
+       "address": "8 Mill Lane, Kornmark",
+       "zone": "Europe/Oslo"
+      }
+     }
+    }
+   ],
+   "stops": [],
+   "wish": {},
+   "most": 0,
+   "was": [],
+   "pool": [
+    {
+     "name": "Net Loft",
+     "address": "Net Loft Road 1",
+     "lat": 62.7387,
+     "lon": 7.1622,
+     "stay": 60,
+     "holiday": 2,
+     "hours": "Tue-Sun 10-17, closed on public holidays",
+     "site": "netloft.example",
+     "seen": "2027-04-10",
+     "url": "https://netloft.example/visit"
+    },
+    {
+     "name": "Rope Walk",
+     "address": "Rope Walk Road 1",
+     "lat": 62.7385,
+     "lon": 7.162,
+     "stay": 45,
+     "holiday": 2,
+     "hours": "Tue-Sun 10-17",
+     "site": "ropewalk.example",
+     "seen": "2027-04-10",
+     "url": "https://ropewalk.example/visit"
+    }
+   ],
+   "wet": [],
+   "lines": [
+    "about 10:00 Rope Walk",
+    "    45 min there",
+    "    Open 10:00 to 17:00, ropewalk.example",
+    "  About 15 min on foot",
+    "19:00 Tangmoor (booked)"
+   ],
+   "left": [
+    "Net Loft: Closed on Tuesday"
+   ],
+   "sum": "About 15 min on foot, 1 km. Done about 10:45, before Tangmoor at 19:00.",
+   "why": "",
+   "notes": [
+    "This is a holiday there, so opening hours can differ."
+   ]
+  },
+  {
+   "name": "one of each wish before two of one, and a wish that does not fit is named",
+   "day": "2027-04-13",
+   "now": "2027-04-10T09:00",
+   "town": "Kornmark",
+   "last": "",
+   "bookings": [
+    {
+     "id": 2,
+     "kind": "plan",
+     "words": "Hotel Brygga",
+     "value": "2027-04-12T15:00",
+     "source": "added",
+     "fix": "mine",
+     "at": 2,
+     "plan": {
+      "type": "stay",
+      "name": "Hotel Brygga",
+      "end": "2027-04-15T11:00",
+      "from": {
+       "name": "Hotel Brygga",
+       "address": "2 Quay Street, Kornmark",
+       "zone": "Europe/Oslo"
+      }
+     }
+    },
+    {
+     "id": 4,
+     "kind": "plan",
+     "words": "Tangmoor",
+     "value": "2027-04-13T19:00",
+     "source": "added",
+     "fix": "mine",
+     "at": 4,
+     "plan": {
+      "type": "table",
+      "name": "Tangmoor",
+      "from": {
+       "address": "8 Mill Lane, Kornmark",
+       "zone": "Europe/Oslo"
+      }
+     }
+    }
+   ],
+   "stops": [],
+   "wish": {},
+   "most": 2,
+   "was": [],
+   "pool": [
+    {
+     "name": "Net Loft",
+     "address": "Net Loft Road 1",
+     "lat": 62.7387,
+     "lon": 7.1622,
+     "stay": 60,
+     "wish": "museums"
+    },
+    {
+     "name": "Bell Tower",
+     "address": "Bell Tower Road 1",
+     "lat": 62.7384,
+     "lon": 7.1615,
+     "stay": 60,
+     "wish": "museums"
+    },
+    {
+     "name": "Rope Walk",
+     "address": "Rope Walk Road 1",
+     "lat": 62.7385,
+     "lon": 7.162,
+     "stay": 45,
+     "wish": "walks"
+    },
+    {
+     "name": "Old Mill",
+     "address": "Old Mill Road 1",
+     "lat": 62.75,
+     "lon": 7.18,
+     "stay": 45,
+     "hours": "Sat, Sun 10-15",
+     "site": "oldmill.example",
+     "seen": "2027-04-10",
+     "url": "https://oldmill.example/visit",
+     "wish": "views"
+    }
+   ],
+   "wet": [],
+   "lines": [
+    "about 09:35 Net Loft",
+    "    1 h there",
+    "    Opening hours not found. Look before you go.",
+    "about 10:55 Rope Walk",
+    "    45 min there",
+    "    Opening hours not found. Look before you go.",
+    "  About 15 min on foot",
+    "19:00 Tangmoor (booked)"
+   ],
+   "left": [
+    "Bell Tower: The plan has 2 places already",
+    "Old Mill: Closed on Tuesday"
+   ],
+   "sum": "About 15 min on foot, 1 km. Done about 11:40, before Tangmoor at 19:00.",
+   "why": "",
+   "notes": [
+    "Nothing for \"views\" fits on this day, see Left out."
+   ]
+  },
+  {
+   "name": "a day that its page calls closed, though the rest cannot be read",
+   "day": "2027-04-13",
+   "now": "2027-04-10T09:00",
+   "town": "Kornmark",
+   "last": "",
+   "bookings": [
+    {
+     "id": 2,
+     "kind": "plan",
+     "words": "Hotel Brygga",
+     "value": "2027-04-12T15:00",
+     "source": "added",
+     "fix": "mine",
+     "at": 2,
+     "plan": {
+      "type": "stay",
+      "name": "Hotel Brygga",
+      "end": "2027-04-15T11:00",
+      "from": {
+       "name": "Hotel Brygga",
+       "address": "2 Quay Street, Kornmark",
+       "zone": "Europe/Oslo"
+      }
+     }
+    },
+    {
+     "id": 4,
+     "kind": "plan",
+     "words": "Tangmoor",
+     "value": "2027-04-13T19:00",
+     "source": "added",
+     "fix": "mine",
+     "at": 4,
+     "plan": {
+      "type": "table",
+      "name": "Tangmoor",
+      "from": {
+       "address": "8 Mill Lane, Kornmark",
+       "zone": "Europe/Oslo"
+      }
+     }
+    }
+   ],
+   "stops": [],
+   "wish": {},
+   "most": 0,
+   "was": [],
+   "pool": [
+    {
+     "name": "Net Loft",
+     "address": "Net Loft Road 1",
+     "lat": 62.7387,
+     "lon": 7.1622,
+     "stay": 60,
+     "hours": "Closed Mon & Tue for cleaning. Else from 10",
+     "site": "netloft.example",
+     "seen": "2027-04-10",
+     "url": "https://netloft.example/visit"
+    },
+    {
+     "name": "Rope Walk",
+     "address": "Rope Walk Road 1",
+     "lat": 62.7385,
+     "lon": 7.162,
+     "stay": 45
+    }
+   ],
+   "wet": [],
+   "lines": [
+    "about 09:35 Rope Walk",
+    "    45 min there",
+    "    Opening hours not found. Look before you go.",
+    "  About 15 min on foot",
+    "19:00 Tangmoor (booked)"
+   ],
+   "left": [
+    "Net Loft: Its page speaks of Tuesday as a closed day"
+   ],
+   "sum": "About 15 min on foot, 1 km. Done about 10:20, before Tangmoor at 19:00.",
+   "why": "",
+   "notes": []
+  },
+  {
+   "name": "the same, where the person named the place",
+   "day": "2027-04-13",
+   "now": "2027-04-10T09:00",
+   "town": "Kornmark",
+   "last": "",
+   "bookings": [
+    {
+     "id": 2,
+     "kind": "plan",
+     "words": "Hotel Brygga",
+     "value": "2027-04-12T15:00",
+     "source": "added",
+     "fix": "mine",
+     "at": 2,
+     "plan": {
+      "type": "stay",
+      "name": "Hotel Brygga",
+      "end": "2027-04-15T11:00",
+      "from": {
+       "name": "Hotel Brygga",
+       "address": "2 Quay Street, Kornmark",
+       "zone": "Europe/Oslo"
+      }
+     }
+    },
+    {
+     "id": 4,
+     "kind": "plan",
+     "words": "Tangmoor",
+     "value": "2027-04-13T19:00",
+     "source": "added",
+     "fix": "mine",
+     "at": 4,
+     "plan": {
+      "type": "table",
+      "name": "Tangmoor",
+      "from": {
+       "address": "8 Mill Lane, Kornmark",
+       "zone": "Europe/Oslo"
+      }
+     }
+    }
+   ],
+   "stops": [],
+   "wish": {},
+   "most": 0,
+   "was": [],
+   "pool": [
+    {
+     "name": "Net Loft",
+     "address": "Net Loft Road 1",
+     "lat": 62.7387,
+     "lon": 7.1622,
+     "stay": 60,
+     "must": true,
+     "hours": "Closed Mon & Tue for cleaning. Else from 10",
+     "site": "netloft.example",
+     "seen": "2027-04-10",
+     "url": "https://netloft.example/visit"
+    }
+   ],
+   "wet": [],
+   "lines": [
+    "about 10:00 Net Loft",
+    "    1 h there",
+    "    Its page says: Closed Mon & Tue for cleaning. Else from 10, netloft.example",
+    "  About 15 min on foot",
+    "19:00 Tangmoor (booked)"
+   ],
+   "left": [],
+   "sum": "About 15 min on foot, 1 km. Done about 11:00, before Tangmoor at 19:00.",
+   "why": "",
+   "notes": []
+  },
+  {
+   "name": "a flight that does not say when it arrives",
+   "day": "2027-04-13",
+   "now": "2027-04-10T09:00",
+   "town": "Kornmark",
+   "last": "",
+   "bookings": [
+    {
+     "id": 1,
+     "kind": "plan",
+     "words": "NX 412",
+     "value": "2027-04-13T11:00",
+     "source": "added",
+     "fix": "mine",
+     "at": 1,
+     "plan": {
+      "type": "flight",
+      "number": "NX 412",
+      "from": {
+       "name": "Farum",
+       "address": "",
+       "zone": "Europe/Oslo"
+      },
+      "to": {
+       "name": "Kornmark",
+       "address": "",
+       "zone": "Europe/Oslo"
+      }
+     }
+    },
+    {
+     "id": 2,
+     "kind": "plan",
+     "words": "Hotel Brygga",
+     "value": "2027-04-13T15:00",
+     "source": "added",
+     "fix": "mine",
+     "at": 2,
+     "plan": {
+      "type": "stay",
+      "name": "Hotel Brygga",
+      "end": "2027-04-15T11:00",
+      "from": {
+       "name": "Hotel Brygga",
+       "address": "2 Quay Street, Kornmark",
+       "zone": "Europe/Oslo"
+      }
+     }
+    }
+   ],
+   "stops": [],
+   "wish": {
+    "end": "21:00"
+   },
+   "most": 0,
+   "was": [],
+   "pool": [
+    {
+     "name": "Glass Museum",
+     "address": "Glass Museum Road 1",
+     "lat": 62.738,
+     "lon": 7.158,
+     "stay": 90,
+     "hours": "Daily 10-22",
+     "site": "glassmuseum.example",
+     "seen": "2027-04-10",
+     "url": "https://glassmuseum.example/visit"
+    }
+   ],
+   "wet": [],
+   "lines": [
+    "about 16:05 Glass Museum",
+    "    1 h 30 min there",
+    "    Open 10:00 to 22:00, glassmuseum.example"
+   ],
+   "left": [],
+   "sum": "All of it is close together. Done about 17:35.",
+   "why": "",
+   "notes": [
+    "When Flight NX 412 to Kornmark arrives is not known, so the times after it are a guess.",
+    "You leave at 11:00, so the day begins after that."
+   ]
+  },
+  {
+   "name": "a place that was left out does not push out what stays",
+   "day": "2027-04-13",
+   "now": "2027-04-10T09:00",
+   "town": "Kornmark",
+   "last": "",
+   "bookings": [
+    {
+     "id": 4,
+     "kind": "plan",
+     "words": "Tangmoor",
+     "value": "2027-04-13T19:00",
+     "source": "added",
+     "fix": "mine",
+     "at": 4,
+     "plan": {
+      "type": "table",
+      "name": "Tangmoor",
+      "from": {
+       "address": "8 Mill Lane, Kornmark",
+       "zone": "Europe/Oslo"
+      }
+     }
+    }
+   ],
+   "stops": [],
+   "wish": {},
+   "most": 2,
+   "was": [
+    0,
+    1
+   ],
+   "pool": [
+    {
+     "name": "Rope Walk",
+     "address": "Rope Walk Road 1",
+     "lat": 62.7,
+     "lon": 7.02,
+     "stay": 30
+    },
+    {
+     "name": "Glass Museum",
+     "address": "Glass Museum Road 1",
+     "lat": 62.738,
+     "lon": 7.158,
+     "stay": 90,
+     "hours": "Tuesday to Sunday 11-17",
+     "site": "glassmuseum.example",
+     "seen": "2027-04-10",
+     "url": "https://glassmuseum.example/visit"
+    },
+    {
+     "name": "Fjord Table",
+     "address": "Fjord Table Road 1",
+     "lat": 62.7385,
+     "lon": 7.159,
+     "stay": 60,
+     "meal": true,
+     "wish": "lunch"
+    }
+   ],
+   "wet": [],
+   "core": 2,
+   "lines": [
+    "about 10:00 Rope Walk",
+    "    30 min there",
+    "    Opening hours not found. Look before you go.",
+    "  About 45 min by public transport",
+    "about 11:30 Glass Museum",
+    "    1 h 30 min there",
+    "    Open 11:00 to 17:00, glassmuseum.example",
+    "  About 20 min on foot",
+    "19:00 Tangmoor (booked)"
+   ],
+   "left": [
+    "Fjord Table: The plan has 2 places already"
+   ],
+   "sum": "About 1 h 5 min on the way, 12 km. Done about 13:00, before Tangmoor at 19:00.",
+   "why": "",
+   "notes": [
+    "Nothing for \"lunch\" fits on this day, see Left out."
+   ]
+  },
+  {
+   "name": "a stop that stays counts as much as a second place to eat",
+   "day": "2027-04-13",
+   "now": "2027-04-10T09:00",
+   "town": "Kornmark",
+   "last": "",
+   "bookings": [
+    {
+     "id": 4,
+     "kind": "plan",
+     "words": "Tangmoor",
+     "value": "2027-04-13T19:00",
+     "source": "added",
+     "fix": "mine",
+     "at": 4,
+     "plan": {
+      "type": "table",
+      "name": "Tangmoor",
+      "from": {
+       "address": "8 Mill Lane, Kornmark",
+       "zone": "Europe/Oslo"
+      }
+     }
+    }
+   ],
+   "stops": [],
+   "wish": {},
+   "most": 2,
+   "was": [
+    0
+   ],
+   "pool": [
+    {
+     "name": "Harbour Kitchen",
+     "address": "Harbour Kitchen Road 1",
+     "lat": 62.741,
+     "lon": 7.165,
+     "stay": 60,
+     "meal": true,
+     "hours": "Daily 11:30-21:00",
+     "site": "harbourkitchen.example",
+     "seen": "2027-04-10",
+     "url": "https://harbourkitchen.example/visit"
+    },
+    {
+     "name": "Fjord Table",
+     "address": "Fjord Table Road 1",
+     "lat": 62.7385,
+     "lon": 7.159,
+     "stay": 60,
+     "meal": true,
+     "wish": "lunch"
+    }
+   ],
+   "wet": [],
+   "core": 2,
+   "lines": [
+    "about 11:30 Harbour Kitchen",
+    "    1 h there",
+    "    Open 11:30 to 21:00, harbourkitchen.example",
+    "    Say there what you cannot eat.",
+    "  About 20 min on foot",
+    "19:00 Tangmoor (booked)"
+   ],
+   "left": [
+    "Fjord Table: One place to eat is in the plan already"
+   ],
+   "sum": "About 20 min on foot, 1 km. Done about 12:30, before Tangmoor at 19:00.",
+   "why": "",
+   "notes": [
+    "Nothing for \"lunch\" fits on this day, see Left out."
+   ]
+  },
+  {
+   "name": "what was left out comes in where another one does not fit any more",
+   "day": "2027-04-13",
+   "now": "2027-04-10T09:00",
+   "town": "Kornmark",
+   "last": "",
+   "bookings": [
+    {
+     "id": 4,
+     "kind": "plan",
+     "words": "Tangmoor",
+     "value": "2027-04-13T19:00",
+     "source": "added",
+     "fix": "mine",
+     "at": 4,
+     "plan": {
+      "type": "table",
+      "name": "Tangmoor",
+      "from": {
+       "address": "8 Mill Lane, Kornmark",
+       "zone": "Europe/Oslo"
+      }
+     }
+    }
+   ],
+   "stops": [],
+   "wish": {},
+   "most": 2,
+   "was": [
+    0,
+    1
+   ],
+   "pool": [
+    {
+     "name": "Glass Museum",
+     "address": "Glass Museum Road 1",
+     "lat": 62.738,
+     "lon": 7.158,
+     "stay": 90,
+     "hours": "Tuesday to Sunday 11-17",
+     "site": "glassmuseum.example",
+     "seen": "2027-04-10",
+     "url": "https://glassmuseum.example/visit"
+    },
+    {
+     "name": "Old Mill",
+     "address": "Old Mill Road 1",
+     "lat": 62.75,
+     "lon": 7.18,
+     "stay": 45,
+     "hours": "Sat, Sun 10-15",
+     "site": "oldmill.example",
+     "seen": "2027-04-10",
+     "url": "https://oldmill.example/visit"
+    },
+    {
+     "name": "Fjord Table",
+     "address": "Fjord Table Road 1",
+     "lat": 62.7385,
+     "lon": 7.159,
+     "stay": 60,
+     "meal": true,
+     "wish": "lunch"
+    }
+   ],
+   "wet": [],
+   "core": 2,
+   "lines": [
+    "about 11:00 Glass Museum",
+    "    1 h 30 min there",
+    "    Open 11:00 to 17:00, glassmuseum.example",
+    "about 12:50 Fjord Table",
+    "    1 h there",
+    "    Opening hours not found. Look before you go.",
+    "    Say there what you cannot eat.",
+    "  About 20 min on foot",
+    "19:00 Tangmoor (booked)"
+   ],
+   "left": [
+    "Old Mill: Closed on Tuesday"
+   ],
+   "sum": "About 20 min on foot, 1 km. Done about 13:50, before Tangmoor at 19:00.",
+   "why": "",
+   "notes": []
+  },
+  {
+   "name": "one meal is enough",
+   "day": "2027-04-13",
+   "now": "2027-04-10T09:00",
+   "town": "Kornmark",
+   "last": "",
+   "bookings": [
+    {
+     "id": 2,
+     "kind": "plan",
+     "words": "Hotel Brygga",
+     "value": "2027-04-12T15:00",
+     "source": "added",
+     "fix": "mine",
+     "at": 2,
+     "plan": {
+      "type": "stay",
+      "name": "Hotel Brygga",
+      "end": "2027-04-15T11:00",
+      "from": {
+       "name": "Hotel Brygga",
+       "address": "2 Quay Street, Kornmark",
+       "zone": "Europe/Oslo"
+      }
+     }
+    }
+   ],
+   "stops": [],
+   "wish": {
+    "end": "21:30"
+   },
+   "most": 0,
+   "was": [],
+   "pool": [
+    {
+     "name": "Harbour Kitchen",
+     "address": "Harbour Kitchen Road 1",
+     "lat": 62.741,
+     "lon": 7.165,
+     "stay": 60,
+     "meal": true,
+     "hours": "Daily 11:30-21:00",
+     "site": "harbourkitchen.example",
+     "seen": "2027-04-10",
+     "url": "https://harbourkitchen.example/visit"
+    },
+    {
+     "name": "Fjord Table",
+     "address": "Fjord Table Road 1",
+     "lat": 62.742,
+     "lon": 7.166,
+     "stay": 90,
+     "meal": true,
+     "hours": "Daily 17-23",
+     "site": "fjordtable.example",
+     "seen": "2027-04-10",
+     "url": "https://fjordtable.example/visit"
+    }
+   ],
+   "wet": [],
+   "lines": [
+    "about 11:30 Harbour Kitchen",
+    "    1 h there",
+    "    Open 11:30 to 21:00, harbourkitchen.example",
+    "    Say there what you cannot eat."
+   ],
+   "left": [
+    "Fjord Table: One place to eat is in the plan already"
+   ],
+   "sum": "All of it is close together. Done about 12:30.",
+   "why": "",
+   "notes": []
+  }
+ ],
+ "spots": {
+  "1 Quay Street, Olsund": [
+   62.47,
+   6.15
+  ],
+  "2 Quay Street, Kornmark": [
+   62.74,
+   7.16
+  ],
+  "Desk 4, Olsund": [
+   62.46,
+   6.12
+  ],
+  "8 Mill Lane, Kornmark": [
+   62.735,
+   7.17
+  ],
+  "9 Cliff Road, Tarn": [
+   62.56,
+   6.0
+  ],
+  "4 Station Road, Kornmark": [
+   62.736,
+   7.155
+  ],
+  "Kornmark": [
+   62.737,
+   7.16
+  ],
+  "5 Airfield, Kornmark": [
+   62.76,
+   7.25
+  ],
+  "Long Street 1, Farum": [
+   55.8,
+   12.3
+  ],
+  "6 Mill Lane, Kornmark": [
+   62.7352,
+   7.168
+  ],
+  "7 North Pier, Nordvik": [
+   65.0,
+   10.5
+  ]
+ },
+ "asks": [
+  {
+   "name": "a wish",
+   "words": "A lighthouse, and fish for lunch",
+   "plan": [],
+   "raw": "Sure: {\"search\":[\"lighthouses Kornmark\",\"fish restaurants Kornmark\"],\"places\":[],\"start\":\"\",\"most\":0}",
+   "got": {
+    "search": [
+     "lighthouses Kornmark",
+     "fish restaurants Kornmark"
+    ]
+   },
+   "about": []
+  },
+  {
+   "name": "a new plan starts when it can, so nothing makes it later",
+   "words": "a lighthouse",
+   "plan": [],
+   "raw": "{\"search\":[\"lighthouses Kornmark\"],\"later\":60}",
+   "got": {
+    "search": [
+     "lighthouses Kornmark"
+    ]
+   },
+   "about": []
+  },
+  {
+   "name": "three things",
+   "words": "old tiles, lunch and a view",
+   "plan": [],
+   "raw": "{\"search\":[\"tile museums Kornmark\",\"restaurants Kornmark\",\"viewpoints Kornmark\",\"shops Kornmark\"]}",
+   "got": {
+    "search": [
+     "tile museums Kornmark",
+     "restaurants Kornmark",
+     "viewpoints Kornmark"
+    ]
+   },
+   "about": []
+  },
+  {
+   "name": "a search keeps what is no illness",
+   "words": "lunch please",
+   "plan": [],
+   "raw": "{\"search\":[\"celiac restaurants Kornmark\"]}",
+   "got": {
+    "search": [
+     "restaurants Kornmark"
+    ]
+   },
+   "about": []
+  },
+  {
+   "name": "how the person likes to eat may be searched for",
+   "words": "lunch and a walk",
+   "plan": [],
+   "about": [
+    "Eats vegetarian food"
+   ],
+   "raw": "{\"search\":[\"vegetarian restaurants Kornmark\",\"parks Kornmark\"]}",
+   "got": {
+    "search": [
+     "vegetarian restaurants Kornmark",
+     "parks Kornmark"
+    ]
+   }
+  },
+  {
+   "name": "nothing said",
+   "words": "",
+   "plan": [],
+   "raw": "{\"search\":[]}",
+   "got": {
+    "search": [
+     "things to see in Kornmark"
+    ]
+   },
+   "about": []
+  },
+  {
+   "name": "no answer of the model",
+   "words": "a lighthouse",
+   "plan": [],
+   "raw": null,
+   "got": {
+    "search": [
+     "a lighthouse Kornmark"
+    ]
+   },
+   "about": []
+  },
+  {
+   "name": "a time only when it was said",
+   "words": "we only leave at 13:25",
+   "plan": [
+    "about 09:35 Glass Museum",
+    "about 13:00 Harbour Kitchen"
+   ],
+   "raw": "{\"search\":[],\"start\":\"13:25\",\"end\":\"18:00\"}",
+   "got": {
+    "start": "13:25"
+   },
+   "about": []
+  },
+  {
+   "name": "half past one in short",
+   "words": "back by 5 pm please",
+   "plan": [
+    "about 09:35 Glass Museum",
+    "about 13:00 Harbour Kitchen"
+   ],
+   "raw": "{\"end\":\"17:00\"}",
+   "got": {
+    "end": "17:00"
+   },
+   "about": []
+  },
+  {
+   "name": "later",
+   "words": "start later",
+   "plan": [
+    "about 09:35 Glass Museum",
+    "about 13:00 Harbour Kitchen"
+   ],
+   "raw": "{\"later\":60,\"search\":[]}",
+   "got": {
+    "later": 60
+   },
+   "about": []
+  },
+  {
+   "name": "a place that nobody named",
+   "words": "something for children",
+   "plan": [],
+   "raw": "{\"search\":[\"children Kornmark\"],\"places\":[\"Toy Castle\"]}",
+   "got": {
+    "search": [
+     "children Kornmark"
+    ]
+   },
+   "about": []
+  },
+  {
+   "name": "a named place, without its accents",
+   "words": "Musée d'Été please",
+   "plan": [],
+   "raw": "{\"places\":[\"Musee d Ete\"],\"search\":[\"museums\"]}",
+   "got": {
+    "places": [
+     "Musee d Ete"
+    ],
+    "search": [
+     "museums Kornmark"
+    ]
+   },
+   "about": []
+  },
+  {
+   "name": "a place in other words is a search",
+   "words": "add the glass museum",
+   "plan": [
+    "about 13:00 Harbour Kitchen"
+   ],
+   "raw": "{\"search\":[],\"places\":[\"Glassmuseet\"]}",
+   "got": {
+    "search": [
+     "Glassmuseet Kornmark"
+    ]
+   },
+   "about": []
+  },
+  {
+   "name": "drop one of the plan and no other",
+   "words": "not the museum",
+   "plan": [
+    "about 09:35 Glass Museum",
+    "about 13:00 Harbour Kitchen"
+   ],
+   "raw": "{\"drop\":[\"Glass Museum\",\"Old Mill\"]}",
+   "got": {
+    "drop": [
+     "Glass Museum"
+    ]
+   },
+   "about": []
+  },
+  {
+   "name": "what counts for the kitchen goes into no search",
+   "words": "somewhere nice to eat",
+   "plan": [],
+   "raw": "{\"search\":[\"celiac restaurants Kornmark\",\"restaurants Kornmark\"]}",
+   "got": {
+    "search": [
+     "restaurants Kornmark"
+    ]
+   },
+   "about": []
+  },
+  {
+   "name": "how one gets about, and too many",
+   "words": "by bus, a slow day",
+   "plan": [],
+   "raw": "{\"search\":[\"sights Kornmark\"],\"by\":\"transit\",\"most\":99}",
+   "got": {
+    "search": [
+     "sights Kornmark"
+    ],
+    "by": "TRANSIT",
+    "most": 6
+   },
+   "about": []
+  },
+  {
+   "name": "which search is for a meal",
+   "words": "a lighthouse and fish",
+   "plan": [],
+   "raw": "{\"search\":[\"lighthouses Kornmark\",\"fish restaurants\"],\"eat\":\"fish restaurants\"}",
+   "got": {
+    "search": [
+     "lighthouses Kornmark",
+     "fish restaurants Kornmark"
+    ],
+    "eat": "fish restaurants Kornmark"
+   },
+   "about": []
+  },
+  {
+   "name": "a meal that is no search",
+   "words": "a lighthouse",
+   "plan": [],
+   "raw": "{\"search\":[\"lighthouses Kornmark\"],\"eat\":\"cafes\"}",
+   "got": {
+    "search": [
+     "lighthouses Kornmark"
+    ]
+   },
+   "about": []
+  },
+  {
+   "name": "a time in words",
+   "words": "Museum, ab halb zehn",
+   "plan": [],
+   "raw": "{\"search\":[\"museums\"],\"start\":\"09:30\"}",
+   "got": {
+    "search": [
+     "museums Kornmark"
+    ],
+    "start": "09:30"
+   },
+   "about": []
+  },
+  {
+   "name": "half before the hour in digits",
+   "words": "Museum ab halb 10",
+   "plan": [],
+   "raw": "{\"search\":[\"museums\"],\"start\":\"09:30\"}",
+   "got": {
+    "search": [
+     "museums Kornmark"
+    ],
+    "start": "09:30"
+   },
+   "about": []
+  },
+  {
+   "name": "a time in words that the person did not say",
+   "words": "Museum, ab halb zehn",
+   "plan": [],
+   "raw": "{\"search\":[\"museums\"],\"start\":\"11:00\",\"end\":\"17:00\"}",
+   "got": {
+    "search": [
+     "museums Kornmark"
+    ]
+   },
+   "about": []
+  },
+  {
+   "name": "noon",
+   "words": "done by noon",
+   "plan": [
+    "about 09:35 Glass Museum",
+    "about 13:00 Harbour Kitchen"
+   ],
+   "raw": "{\"end\":\"12:00\"}",
+   "got": {
+    "end": "12:00"
+   },
+   "about": []
+  },
+  {
+   "name": "an evening hour in words",
+   "words": "back at seven",
+   "plan": [
+    "about 09:35 Glass Museum",
+    "about 13:00 Harbour Kitchen"
+   ],
+   "raw": "{\"end\":\"19:00\"}",
+   "got": {
+    "end": "19:00"
+   },
+   "about": []
+  },
+  {
+   "name": "an allergy of About me helps to find a kitchen",
+   "words": "lunch",
+   "plan": [],
+   "about": [
+    "Allergic to gluten"
+   ],
+   "raw": "{\"search\":[\"gluten free restaurants Kornmark\"],\"eat\":\"gluten free restaurants Kornmark\"}",
+   "got": {
+    "search": [
+     "gluten free restaurants Kornmark"
+    ],
+    "eat": "gluten free restaurants Kornmark"
+   }
+  },
+  {
+   "name": "a place to take out as words and not a list",
+   "words": "without lunch",
+   "plan": [
+    "about 13:00 Harbour Kitchen"
+   ],
+   "raw": "{\"search\":[],\"drop\":\"Harbour Kitchen\"}",
+   "got": {
+    "search": [],
+    "drop": [
+     "Harbour Kitchen"
+    ]
+   },
+   "about": []
+  }
+ ],
+ "web": {
+  "country": "Norway",
+  "searches": {
+   "sights Kornmark Norway": [
+    [
+     "https://visitkornmark.example/see",
+     "See Kornmark"
+    ],
+    [
+     "https://blocked.example/a",
+     "Blocked"
+    ]
+   ],
+   "fish restaurants Kornmark Norway": [
+    [
+     "https://visitkornmark.example/eat",
+     "Eat in Kornmark"
+    ]
+   ],
+   "Glass Museum Kornmark opening hours": [
+    [
+     "https://visitkornmark.example/glass",
+     "Glass Museum in Kornmark"
+    ],
+    [
+     "https://glassmuseum.example/visit",
+     "Visit us"
+    ]
+   ],
+   "Harbour Kitchen Kornmark opening hours": [
+    [
+     "https://harbourkitchen.example/",
+     "Harbour Kitchen"
+    ]
+   ],
+   "Old Mill Kornmark opening hours": [
+    [
+     "https://oldmill.example/",
+     "The Old Mill"
+    ]
+   ],
+   "Paper House Kornmark opening hours": [
+    [
+     "https://paperhouse.example/",
+     "Paper House"
+    ]
+   ],
+   "Rope Walk Kornmark opening hours": [],
+   "old boats Kornmark Norway": [
+    [
+     "https://visitkornmark.example/boats",
+     "Boats"
+    ]
+   ],
+   "inns Kornmark Norway": [
+    [
+     "https://visitkornmark.example/inns",
+     "Inns"
+    ]
+   ],
+   "museums Kornmark Norway": [
+    [
+     "https://visitkornmark.example/museums",
+     "Museums"
+    ]
+   ],
+   "lunch Kornmark Norway": [
+    [
+     "https://visitkornmark.example/office",
+     "Lunch in Kornmark"
+    ]
+   ],
+   "lofts Kornmark Norway": [
+    [
+     "https://visitkornmark.example/lofts",
+     "Lofts"
+    ]
+   ],
+   "Ghost Inn Kornmark opening hours": [],
+   "Lost Inn Kornmark opening hours": [],
+   "Moon Inn Kornmark opening hours": [],
+   "Tourist Office Kornmark opening hours": [],
+   "Skerry Kornmark opening hours": [],
+   "Longboat Kornmark opening hours": [
+    [
+     "https://longboat.example/",
+     "Longboat"
+    ]
+   ],
+   "Net Loft Kornmark opening hours": [
+    [
+     "https://netloft.example/",
+     "Net Loft"
+    ]
+   ],
+   "Sail Loft Kornmark opening hours": [
+    [
+     "https://sailloft.example/",
+     "Sail Loft"
+    ]
+   ],
+   "Rope Walk Kornmark Norway": [],
+   "Museum of Panes Kornmark Norway": [
+    [
+     "https://visitkornmark.example/panes",
+     "Museum of Panes"
+    ]
+   ],
+   "Museum of Panes Kornmark opening hours": [],
+   "tile museums Kornmark Norway": [
+    [
+     "https://blocked.example/b",
+     "Blocked"
+    ]
+   ],
+   "parks Kornmark Norway": [
+    [
+     "https://visitkornmark.example/green",
+     "Green Kornmark"
+    ]
+   ],
+   "Elm Park Kornmark opening hours": [
+    [
+     "https://elmpark-pharmacy.example/",
+     "Elm Park Pharmacy"
+    ]
+   ],
+   "Sea Park (Havparken) Kornmark opening hours": [
+    [
+     "https://havparken.example/",
+     "Havparken"
+    ]
+   ],
+   "Art House Kornmark opening hours": [
+    [
+     "https://arthouse.example/",
+     "Art House"
+    ]
+   ],
+   "history Kornmark Norway": [
+    [
+     "https://visitkornmark.example/history",
+     "History"
+    ]
+   ],
+   "Nordisk Batmuseum Kornmark opening hours": [],
+   "Sextant Kornmark opening hours": [],
+   "Restaurant Tangmoor Kornmark opening hours": [],
+   "courts Kornmark Norway": [
+    [
+     "https://visitkornmark.example/courts",
+     "Courts"
+    ]
+   ],
+   "Old Court Kornmark opening hours": [
+    [
+     "https://visitkornmark.example/restroom",
+     "Public restroom in the Old Court"
+    ]
+   ]
+  },
+  "pages": {
+   "https://visitkornmark.example/boats": "Old boats: the Skerry and the Longboat. Kornmark lies on the fjord and has a harbour, a market and a long quay with old houses, and its people like to show them. Boats go out in summer.  Kornmark lies on the fjord and has a harbour, a market and a long quay with old houses, and its people like to show them. Boats go out in summer. ",
+   "https://visitkornmark.example/inns": "Inns: Ghost Inn, Lost Inn, Moon Inn and Harbour Kitchen. Kornmark lies on the fjord and has a harbour, a market and a long quay with old houses, and its people like to show them. Boats go out in summer.  Kornmark lies on the fjord and has a harbour, a market and a long quay with old houses, and its people like to show them. Boats go out in summer. ",
+   "https://visitkornmark.example/museums": "Many museums, among them the Glass Museum. Kornmark lies on the fjord and has a harbour, a market and a long quay with old houses, and its people like to show them. Boats go out in summer.  Kornmark lies on the fjord and has a harbour, a market and a long quay with old houses, and its people like to show them. Boats go out in summer. ",
+   "https://visitkornmark.example/office": "Ask the Tourist Office for lunch. Kornmark lies on the fjord and has a harbour, a market and a long quay with old houses, and its people like to show them. Boats go out in summer.  Kornmark lies on the fjord and has a harbour, a market and a long quay with old houses, and its people like to show them. Boats go out in summer. ",
+   "https://visitkornmark.example/lofts": "The Net Loft and the Sail Loft. Kornmark lies on the fjord and has a harbour, a market and a long quay with old houses, and its people like to show them. Boats go out in summer.  Kornmark lies on the fjord and has a harbour, a market and a long quay with old houses, and its people like to show them. Boats go out in summer. ",
+   "https://netloft.example/": "Net Loft, Long Street 1, Farum. Daily 9-20",
+   "https://sailloft.example/": "Sail Loft, Mill Road 3, 6400 Kornmark. Our opening hours: Daily 9-20",
+   "https://visitkornmark.example/panes": "The museum of panes is the Glass Museum on the quay. Kornmark lies on the fjord and has a harbour, a market and a long quay with old houses, and its people like to show them. Boats go out in summer.  Kornmark lies on the fjord and has a harbour, a market and a long quay with old houses, and its people like to show them. Boats go out in summer. ",
+   "https://visitkornmark.example/see": "See the Glass Museum, the Old Mill and the Paper House. Kornmark lies on the fjord and has a harbour, a market and a long quay with old houses, and its people like to show them. Boats go out in summer.  Kornmark lies on the fjord and has a harbour, a market and a long quay with old houses, and its people like to show them. Boats go out in summer. ",
+   "https://visitkornmark.example/eat": "Harbour Kitchen serves fish. Kornmark lies on the fjord and has a harbour, a market and a long quay with old houses, and its people like to show them. Boats go out in summer.  Kornmark lies on the fjord and has a harbour, a market and a long quay with old houses, and its people like to show them. Boats go out in summer. ",
+   "https://glassmuseum.example/visit": "The Glass Museum. Tuesday – Sunday 11:00 – 17:00 Quay Street 9, Kornmark",
+   "https://visitkornmark.example/glass": "Glass Museum: daily 9-20",
+   "https://harbourkitchen.example/": "Harbour Kitchen, Kornmark. Good fish.",
+   "https://oldmill.example/": "Old Mill, Mill Road 3, 6400 Kornmark. Sat, Sun 10-15",
+   "https://visitkornmark.example/green": "Green Kornmark: Elm Park, the Sea Park (Havparken) and the Art House. Kornmark lies on the fjord and has a harbour, a market and a long quay with old houses, and its people like to show them. Boats go out in summer.  Kornmark lies on the fjord and has a harbour, a market and a long quay with old houses, and its people like to show them. Boats go out in summer. ",
+   "https://elmpark-pharmacy.example/": "Elm Park Pharmacy. Monday to Friday 8:30-19:00",
+   "https://havparken.example/": "Havparken. Daily 10-16",
+   "https://arthouse.example/": "Art House, Kornmark. Daily 10-17",
+   "https://longboat.example/": "Longboat, Kornmark. Closed, opens on Friday until 18:20",
+   "https://paperhouse.example/": "Paper House, Long Street 1, Farum",
+   "https://visitkornmark.example/history": "History: the Nordisk Batmuseum, the Sextant and Restaurant Tangmoor. Kornmark lies on the fjord and has a harbour, a market and a long quay with old houses, and its people like to show them. Boats go out in summer.  Kornmark lies on the fjord and has a harbour, a market and a long quay with old houses, and its people like to show them. Boats go out in summer. ",
+   "https://visitkornmark.example/courts": "Courts: the Old Court. Kornmark lies on the fjord and has a harbour, a market and a long quay with old houses, and its people like to show them. Boats go out in summer.  Kornmark lies on the fjord and has a harbour, a market and a long quay with old houses, and its people like to show them. Boats go out in summer. ",
+   "https://visitkornmark.example/restroom": "Public restroom in the Old Court\nOpening hours: daily 8:30-19:00"
+  },
+  "sures": [
+   [
+    "one and the same place",
+    "Nordisk Batmuseum",
+    0.93
+   ],
+   [
+    "one and the same place",
+    "Sextant",
+    0.08
+   ],
+   [
+    "one and the same place",
+    "A tour",
+    0.8
+   ],
+   [
+    "go into the place itself",
+    "restroom",
+    0.04
+   ]
+  ],
+  "answers": [
+   [
+    "names places in",
+    "History:",
+    "{\"places\":[{\"name\":\"Nordisk Batmuseum\"},{\"name\":\"Sextant\"},{\"name\":\"Restaurant Tangmoor\",\"eat\":true}]}"
+   ],
+   [
+    "names places in",
+    "Courts:",
+    "{\"places\":[{\"name\":\"Old Court\"}]}"
+   ],
+   [
+    "about Old Court",
+    "",
+    "{\"address\":\"\",\"hours\":\"daily 8:30-19:00\",\"of\":\"Old Court\"}"
+   ],
+   [
+    "fit this wish: \"old boats\"",
+    "Old boats",
+    "{\"places\":[{\"name\":\"Skerry\"},{\"name\":\"Longboat\"}]}"
+   ],
+   [
+    "fit this wish: \"inns\"",
+    "Inns",
+    "{\"places\":[{\"name\":\"Ghost Inn\",\"eat\":true},{\"name\":\"Lost Inn\",\"eat\":true},{\"name\":\"Moon Inn\",\"eat\":true},{\"name\":\"Harbour Kitchen\",\"eat\":true}]}"
+   ],
+   [
+    "fit this wish: \"museums\"",
+    "Many museums",
+    "{\"places\":[{\"name\":\"Glass Museum\"}]}"
+   ],
+   [
+    "names places in",
+    "Ask the Tourist",
+    "{\"places\":[{\"name\":\"Tourist Office\",\"eat\":true}]}"
+   ],
+   [
+    "names places in",
+    "The Net Loft",
+    "{\"places\":[{\"name\":\"Net Loft\"},{\"name\":\"Sail Loft\"}]}"
+   ],
+   [
+    "about Net Loft",
+    "",
+    "{\"address\":\"Long Street 1, Farum\",\"hours\":\"Daily 9-20\",\"of\":\"Net Loft\"}"
+   ],
+   [
+    "about Sail Loft",
+    "",
+    "{\"address\":\"Mill Road 3, 6400 Kornmark\",\"hours\":\"Daily 9-20\",\"of\":\"Our opening hours\"}"
+   ],
+   [
+    "names places in",
+    "museum of panes",
+    "{\"places\":[{\"name\":\"Glass Museum\"}]}"
+   ],
+   [
+    "names places in",
+    "Green Kornmark",
+    "{\"places\":[{\"name\":\"Elm Park\",\"outside\":true},{\"name\":\"Sea Park (Havparken)\"},{\"name\":\"Art House\"}]}"
+   ],
+   [
+    "about Elm Park",
+    "",
+    "{\"address\":\"\",\"hours\":\"Monday to Friday 8:30-19:00\",\"of\":\"Elm Park Pharmacy\"}"
+   ],
+   [
+    "about Sea Park",
+    "",
+    "{\"address\":\"\",\"hours\":\"Daily 10-16\",\"of\":\"Havparken\"}"
+   ],
+   [
+    "about Art House",
+    "",
+    "{\"address\":\"Kornmark\",\"hours\":\"Daily 10-17\",\"of\":\"Art House\"}"
+   ],
+   [
+    "names places in",
+    "See the Glass",
+    "{\"places\":[{\"name\":\"Glass Museum\",\"minutes\":90},{\"name\":\"Toy Castle\"},{\"name\":\"Old Mill\",\"outside\":true,\"minutes\":45},{\"name\":\"Paper House\"},{\"name\":\"Kornmark\"}]}"
+   ],
+   [
+    "names places in",
+    "Harbour Kitchen serves",
+    "{\"places\":[{\"name\":\"Harbour Kitchen\",\"eat\":true}]}"
+   ],
+   [
+    "about Glass Museum",
+    "Tuesday",
+    "{\"address\":\"Quay Street 9, Kornmark\",\"hours\":\"Tuesday - Sunday 11:00 - 17:00\"}"
+   ],
+   [
+    "about Harbour Kitchen",
+    "",
+    "{\"address\":\"\",\"hours\":\"Daily 11:30-21:00\"}"
+   ],
+   [
+    "about Old Mill",
+    "",
+    "{\"address\":\"Mill Road 3\\n6400 Kornmark\",\"hours\":\"Sat, Sun 10-15\"}"
+   ],
+   [
+    "about Longboat",
+    "",
+    "{\"address\":\"\",\"hours\":\"Closed, opens on Friday until 18:20\"}"
+   ],
+   [
+    "about Paper House",
+    "",
+    "{\"address\":\"Long Street 1, Farum\",\"hours\":\"\"}"
+   ]
+  ],
+  "listings": {
+   "Skerry, Kornmark": [
+    [
+     "Skerry",
+     "Pier 1, Kornmark",
+     62.7331,
+     7.141
+    ]
+   ],
+   "Longboat, Kornmark": [
+    [
+     "Longboat",
+     "Pier 2, Kornmark",
+     62.7341,
+     7.143
+    ]
+   ],
+   "Tourist Office, Kornmark": [
+    [
+     "Tourist Office",
+     "Quay Street 1, Kornmark",
+     62.7371,
+     7.161
+    ]
+   ],
+   "Nordisk Batmuseum, Kornmark": [
+    [
+     "Nordisk Batmuseum",
+     "Quay Street 12, 6400 Kornmark, Norway",
+     62.7373,
+     7.1615
+    ]
+   ],
+   "Sextant, Kornmark": [
+    [
+     "Sextant",
+     "Quay Street 12, 6400 Kornmark, Norway",
+     62.7374,
+     7.1616
+    ]
+   ],
+   "Restaurant Tangmoor, Kornmark": [
+    [
+     "Restaurant Tangmoor",
+     "Mill Lane 8, Kornmark",
+     62.735,
+     7.17
+    ]
+   ],
+   "Old Court, Kornmark": [
+    [
+     "Old Court",
+     "Court Hill 1, Kornmark",
+     62.7365,
+     7.159
+    ]
+   ],
+   "Net Loft, Kornmark": [
+    [
+     "Net Loft",
+     "Loft Lane 1, Kornmark",
+     62.7387,
+     7.1622
+    ]
+   ],
+   "Sail Loft, Kornmark": [
+    [
+     "Sail Loft",
+     "Mill Road 3, Kornmark",
+     62.7501,
+     7.1801
+    ]
+   ],
+   "Glass Museum, Kornmark": [
+    [
+     "Glass Museum",
+     "Quay Street 9, Kornmark",
+     62.738,
+     7.158
+    ]
+   ],
+   "Harbour Kitchen, Kornmark": [
+    [
+     "Harbour Kitchen",
+     "Harbour Road 3, Kornmark",
+     62.741,
+     7.165
+    ]
+   ],
+   "Old Mill, Kornmark": [
+    [
+     "Kornmark",
+     "Kornmark",
+     62.737,
+     7.16
+    ]
+   ],
+   "Elm Park, Kornmark": [
+    [
+     "Elm Park",
+     "Elm Park, Kornmark",
+     62.742,
+     7.15
+    ]
+   ],
+   "Havparken, Kornmark": [
+    [
+     "Havparken",
+     "Pier 4, Kornmark",
+     62.733,
+     7.14
+    ]
+   ],
+   "Rope Walk, Kornmark": [
+    [
+     "Rope Walk",
+     "Far Street 1, Sydtown",
+     55.0,
+     9.0
+    ]
+   ]
+  },
+  "coords": {
+   "Kornmark": [
+    62.76,
+    7.25
+   ],
+   "Mill Road 3, 6400 Kornmark": [
+    62.75,
+    7.18
+   ],
+   "Long Street 1, Farum": [
+    55.8,
+    12.3
+   ]
+  }
+ },
+ "finds": [
+  {
+   "name": "places of two searches, each checked",
+   "ask": {
+    "search": [
+     "sights Kornmark",
+     "fish restaurants Kornmark"
+    ]
+   },
+   "had": [],
+   "pool": [
+    "Glass Museum | Quay Street 9, Kornmark | 90 | Tuesday - Sunday 11:00 - 17:00 | glassmuseum.example",
+    "Harbour Kitchen | Harbour Road 3, Kornmark | 60 eat |  | ",
+    "Old Mill | Mill Road 3, 6400 Kornmark | 45 outside | Sat, Sun 10-15 | oldmill.example"
+   ],
+   "lost": [],
+   "none": [],
+   "booked": []
+  },
+  {
+   "name": "a place that the person names, and one that is elsewhere",
+   "ask": {
+    "places": [
+     "Glass Museum",
+     "Rope Walk"
+    ]
+   },
+   "had": [],
+   "pool": [
+    "Glass Museum | Quay Street 9, Kornmark | 60 must | Tuesday - Sunday 11:00 - 17:00 | glassmuseum.example"
+   ],
+   "lost": [
+    "Rope Walk"
+   ],
+   "none": [],
+   "booked": []
+  },
+  {
+   "name": "the pharmacy at a park, a name in brackets, and the town as an address",
+   "ask": {
+    "search": [
+     "parks Kornmark"
+    ]
+   },
+   "had": [],
+   "pool": [
+    "Elm Park | Elm Park, Kornmark | 60 outside |  | ",
+    "Sea Park (Havparken) | Pier 4, Kornmark | 60 | Daily 10-16 | havparken.example"
+   ],
+   "lost": [],
+   "none": [],
+   "booked": []
+  },
+  {
+   "name": "what is known is not looked up again",
+   "ask": {
+    "search": [
+     "fish restaurants Kornmark"
+    ],
+    "places": [
+     "Glass Museum"
+    ]
+   },
+   "had": [
+    "Glass Museum"
+   ],
+   "pool": [
+    "Harbour Kitchen | Harbour Road 3, Kornmark | 60 eat |  | "
+   ],
+   "lost": [],
+   "none": [],
+   "booked": []
+  },
+  {
+   "name": "each page is read for its own search, and the next inn when the first ones are not on the map",
+   "ask": {
+    "search": [
+     "museums Kornmark",
+     "old boats Kornmark",
+     "inns Kornmark"
+    ],
+    "eat": "inns Kornmark"
+   },
+   "had": [],
+   "pool": [
+    "Glass Museum | Quay Street 9, Kornmark | 60 | Tuesday - Sunday 11:00 - 17:00 | glassmuseum.example",
+    "Skerry | Pier 1, Kornmark | 60 |  | ",
+    "Harbour Kitchen | Harbour Road 3, Kornmark | 60 eat |  | ",
+    "Longboat | Pier 2, Kornmark | 60 |  | "
+   ],
+   "lost": [],
+   "none": [],
+   "booked": []
+  },
+  {
+   "name": "the hours of the same name elsewhere are dropped, and our opening hours are its own",
+   "ask": {
+    "search": [
+     "lofts Kornmark"
+    ]
+   },
+   "had": [],
+   "pool": [
+    "Net Loft | Loft Lane 1, Kornmark | 60 |  | ",
+    "Sail Loft | Mill Road 3, Kornmark | 60 | Daily 9-20 | sailloft.example"
+   ],
+   "lost": [],
+   "none": [],
+   "booked": []
+  },
+  {
+   "name": "a place that is booked by its name or its address is not planned as well",
+   "ask": {
+    "search": [
+     "old boats Kornmark",
+     "inns Kornmark"
+    ],
+    "eat": "inns Kornmark"
+   },
+   "had": [],
+   "booked": [
+    {
+     "type": "table",
+     "name": "Harbour Kitchen",
+     "from": {
+      "address": "Somewhere 1, Kornmark"
+     }
+    },
+    {
+     "type": "other",
+     "name": "A tour",
+     "from": {
+      "address": "Pier 1, Kornmark"
+     }
+    }
+   ],
+   "pool": [
+    "Longboat | Pier 2, Kornmark | 60 |  | "
+   ],
+   "lost": [],
+   "none": []
+  },
+  {
+   "name": "a museum that is booked in another language and a restaurant without that word are not planned as well, their neighbour is",
+   "ask": {
+    "search": [
+     "history Kornmark"
+    ]
+   },
+   "had": [],
+   "booked": [
+    {
+     "type": "other",
+     "name": "Nordic Boat Museum",
+     "from": {
+      "address": "Quay Street 12, Kornmark"
+     }
+    },
+    {
+     "type": "table",
+     "name": "Tangmoor",
+     "from": {
+      "address": "8 Mill Lane, Kornmark"
+     }
+    }
+   ],
+   "pool": [
+    "Sextant | Quay Street 12, 6400 Kornmark, Norway | 60 |  | "
+   ],
+   "lost": [],
+   "none": []
+  },
+  {
+   "name": "the hours of the toilets there are not those of the place",
+   "ask": {
+    "search": [
+     "courts Kornmark"
+    ]
+   },
+   "had": [],
+   "pool": [
+    "Old Court | Court Hill 1, Kornmark | 60 |  | "
+   ],
+   "lost": [],
+   "none": [],
+   "booked": []
+  },
+  {
+   "name": "a search that brings nothing is named",
+   "ask": {
+    "search": [
+     "tile museums Kornmark",
+     "fish restaurants Kornmark"
+    ]
+   },
+   "had": [],
+   "pool": [
+    "Harbour Kitchen | Harbour Road 3, Kornmark | 60 eat |  | "
+   ],
+   "lost": [],
+   "none": [
+    "tile museums"
+   ],
+   "booked": []
+  },
+  {
+   "name": "a search that finds what is known brings something",
+   "ask": {
+    "search": [
+     "fish restaurants Kornmark"
+    ]
+   },
+   "had": [
+    "Harbour Kitchen"
+   ],
+   "pool": [],
+   "lost": [],
+   "none": [],
+   "booked": []
+  },
+  {
+   "name": "a named place that the map has under another name is searched for",
+   "ask": {
+    "places": [
+     "Museum of Panes"
+    ]
+   },
+   "had": [],
+   "pool": [
+    "Glass Museum | Quay Street 9, Kornmark | 60 must | Tuesday - Sunday 11:00 - 17:00 | glassmuseum.example"
+   ],
+   "lost": [],
+   "none": [],
+   "booked": []
+  },
+  {
+   "name": "a tourist office is no lunch",
+   "ask": {
+    "search": [
+     "lunch Kornmark"
+    ],
+    "eat": "lunch Kornmark"
+   },
+   "had": [],
+   "pool": [],
+   "lost": [],
+   "none": [
+    "lunch"
+   ],
+   "booked": []
+  }
+ ],
+ "next": [
+  {
+   "name": "later",
+   "ask": {
+    "later": 60
+   },
+   "wish": {},
+   "now": [
+    "Glass Museum",
+    "Harbour Kitchen"
+   ],
+   "rest": [
+    "Old Mill"
+   ],
+   "found": [],
+   "from": "09:30",
+   "pool": [
+    "Glass Museum",
+    "Harbour Kitchen",
+    "Old Mill"
+   ],
+   "start": "10:30",
+   "most": 2,
+   "was": [
+    0,
+    1
+   ],
+   "core": 2
+  },
+  {
+   "name": "later than what was said before",
+   "ask": {
+    "later": 60
+   },
+   "wish": {
+    "start": "11:00"
+   },
+   "now": [
+    "Glass Museum",
+    "Harbour Kitchen"
+   ],
+   "rest": [
+    "Old Mill"
+   ],
+   "found": [],
+   "from": "09:30",
+   "pool": [
+    "Glass Museum",
+    "Harbour Kitchen",
+    "Old Mill"
+   ],
+   "start": "12:00",
+   "most": 2,
+   "was": [
+    0,
+    1
+   ],
+   "core": 2
+  },
+  {
+   "name": "at a time",
+   "ask": {
+    "start": "13:25"
+   },
+   "wish": {},
+   "now": [
+    "Glass Museum",
+    "Harbour Kitchen"
+   ],
+   "rest": [
+    "Old Mill"
+   ],
+   "found": [],
+   "from": "09:30",
+   "pool": [
+    "Glass Museum",
+    "Harbour Kitchen",
+    "Old Mill"
+   ],
+   "start": "13:25",
+   "most": 2,
+   "was": [
+    0,
+    1
+   ],
+   "core": 2
+  },
+  {
+   "name": "without one",
+   "ask": {
+    "drop": [
+     "museum"
+    ]
+   },
+   "wish": {},
+   "now": [
+    "Glass Museum",
+    "Harbour Kitchen"
+   ],
+   "rest": [
+    "Old Mill"
+   ],
+   "found": [],
+   "from": "09:30",
+   "pool": [
+    "Harbour Kitchen",
+    "Old Mill"
+   ],
+   "start": "",
+   "most": 1,
+   "was": [
+    0
+   ],
+   "core": 1
+  },
+  {
+   "name": "one that was left out after all",
+   "ask": {
+    "places": [
+     "Old Mill"
+    ]
+   },
+   "wish": {},
+   "now": [
+    "Glass Museum",
+    "Harbour Kitchen"
+   ],
+   "rest": [
+    "Old Mill"
+   ],
+   "found": [],
+   "from": "09:30",
+   "pool": [
+    "Old Mill!",
+    "Glass Museum",
+    "Harbour Kitchen"
+   ],
+   "start": "",
+   "most": 3,
+   "was": [
+    1,
+    2
+   ],
+   "core": 3
+  },
+  {
+   "name": "another one in its place",
+   "ask": {
+    "drop": [
+     "Harbour Kitchen"
+    ],
+    "search": [
+     "x"
+    ]
+   },
+   "wish": {},
+   "now": [
+    "Glass Museum",
+    "Harbour Kitchen"
+   ],
+   "rest": [
+    "Old Mill"
+   ],
+   "found": [
+    "Net Loft"
+   ],
+   "from": "09:30",
+   "pool": [
+    "Glass Museum",
+    "Net Loft",
+    "Old Mill"
+   ],
+   "start": "",
+   "most": 2,
+   "was": [
+    0
+   ],
+   "core": 2
+  }
+ ],
+ "holidays": [
+  [
+   "Germany",
+   "2027-05-06",
+   2
+  ],
+  [
+   "Germany",
+   "2027-05-07",
+   1
+  ],
+  [
+   "Germany",
+   "2027-04-13",
+   0
+  ],
+  [
+   "Germany",
+   "2027-08-15",
+   0
+  ],
+  [
+   "Belgium",
+   "2027-07-21",
+   2
+  ],
+  [
+   "Norway",
+   "2027-05-17",
+   2
+  ],
+  [
+   "Italy",
+   "2027-04-25",
+   2
+  ],
+  [
+   "United Kingdom",
+   "2027-05-31",
+   2
+  ],
+  [
+   "United Kingdom",
+   "2027-05-24",
+   0
+  ],
+  [
+   "France",
+   "2027-07-15",
+   1
+  ],
+  [
+   "Portugal",
+   "2027-06-10",
+   2
+  ],
+  [
+   "Atlantis",
+   "2027-05-06",
+   0
+  ],
+  [
+   "",
+   "2027-12-25",
+   0
+  ]
+ ],
+ "about_me": [
+  {
+   "text": "Usually takes trains around 08:20",
+   "source": "found",
+   "key": "train_time",
+   "topic": "travel",
+   "pinned": false,
+   "at": 9
+  },
+  {
+   "text": "Pays 9.99 a month for music",
+   "source": "found",
+   "key": "sub_price:music",
+   "topic": "travel",
+   "pinned": true,
+   "at": 8
+  },
+  {
+   "text": "Eats vegetarian food",
+   "source": "you",
+   "key": "",
+   "topic": "food",
+   "pinned": false,
+   "at": 2
+  },
+  {
+   "text": "Walks slowly",
+   "source": "you",
+   "key": "",
+   "topic": "other",
+   "pinned": true,
+   "at": 1
+  },
+  {
+   "text": "Has a cat",
+   "source": "you",
+   "key": "",
+   "topic": "home",
+   "pinned": false,
+   "at": 7
+  }
+ ],
+ "about_lines": [
+  "Walks slowly",
+  "Eats vegetarian food",
+  "Usually takes trains around 08:20"
+ ],
+ "quotes": [
+  [
+   "Regular hours: Mon–Fri closed; Sat–Sun 11:00 – 16:00. Different hours apply depending on the season, and all times are listed below in the section Opening hours.",
+   "museums.example",
+   "Its page says: Regular hours: Mon–Fri closed; Sat–Sun 11:00 – 16:00. Different hours apply depending on the season, and all times are listed below in the…, museums.example"
+  ],
+  [
+   "Summer from 10 to 16, else by appointment.",
+   "",
+   "Its page says: Summer from 10 to 16, else by appointment"
+  ]
+ ],
+ "held": [
+  {
+   "name": "everything fits",
+   "day": "2027-04-13",
+   "now": "2027-04-13T09:00",
+   "town": "Kornmark",
+   "last": "",
+   "bookings": [
+    {
+     "id": 1,
+     "kind": "plan",
+     "words": "Pension Lind",
+     "value": "2027-04-12",
+     "source": "added",
+     "fix": "mine",
+     "at": 1,
+     "plan": {
+      "type": "stay",
+      "name": "Pension Lind",
+      "end": "2027-04-13T10:30",
+      "from": {
+       "name": "Pension Lind",
+       "address": "1 Quay Street, Olsund",
+       "zone": "Europe/Oslo"
+      }
+     }
+    },
+    {
+     "id": 2,
+     "kind": "plan",
+     "words": "Hotel Brygga",
+     "value": "2027-04-13T15:00",
+     "source": "added",
+     "fix": "mine",
+     "at": 2,
+     "plan": {
+      "type": "stay",
+      "name": "Hotel Brygga",
+      "end": "2027-04-15T11:00",
+      "from": {
+       "name": "Hotel Brygga",
+       "address": "2 Quay Street, Kornmark",
+       "zone": "Europe/Oslo"
+      }
+     }
+    },
+    {
+     "id": 3,
+     "kind": "plan",
+     "words": "Fjordbil",
+     "value": "2027-04-12T09:00",
+     "source": "added",
+     "fix": "mine",
+     "at": 3,
+     "plan": {
+      "type": "car",
+      "name": "Fjordbil",
+      "from": {
+       "address": "Desk 4, Olsund",
+       "zone": "Europe/Oslo"
+      },
+      "end": "2027-04-15T18:00"
+     }
+    },
+    {
+     "id": 4,
+     "kind": "plan",
+     "words": "Tangmoor",
+     "value": "2027-04-13T19:00",
+     "source": "added",
+     "fix": "mine",
+     "at": 4,
+     "plan": {
+      "type": "table",
+      "name": "Tangmoor",
+      "from": {
+       "address": "8 Mill Lane, Kornmark",
+       "zone": "Europe/Oslo"
+      }
+     }
+    }
+   ],
+   "stops": [
+    {
+     "id": 11,
+     "kind": "number",
+     "label": "address",
+     "words": "Tarn Lighthouse",
+     "value": "9 Cliff Road, Tarn",
+     "source": "added",
+     "fix": "mine",
+     "at": 11,
+     "plan": {
+      "on": "2027-04-13",
+      "about": "10:00",
+      "made": true,
+      "stay": 60,
+      "hours": "Tue-Sun 10:00-16:00",
+      "site": "tarnlighthouse.example",
+      "seen": "2027-04-10"
+     }
+    },
+    {
+     "id": 12,
+     "kind": "number",
+     "label": "address",
+     "words": "Grenna Point",
+     "value": "4 Station Road, Kornmark",
+     "source": "added",
+     "fix": "mine",
+     "at": 12,
+     "plan": {
+      "on": "2027-04-13",
+      "about": "14:00",
+      "made": true,
+      "stay": 45,
+      "outside": true
+     }
+    },
+    {
+     "id": 13,
+     "kind": "number",
+     "label": "address",
+     "words": "Glass Museum",
+     "value": "6 Mill Lane, Kornmark",
+     "source": "added",
+     "fix": "mine",
+     "at": 13,
+     "plan": {
+      "on": "2027-04-13",
+      "about": "15:30",
+      "made": true,
+      "stay": 60,
+      "hours": "Tuesday to Sunday 11-18"
+     }
+    }
+   ],
+   "wet": [],
+   "booked": "19:00",
+   "broken": [],
+   "rain": "",
+   "next": "Tarn Lighthouse",
+   "drives": [],
+   "electric": false,
+   "gap": "Nothing planned until 19:00",
+   "begun": "09:20"
+  },
+  {
+   "name": "a table that moved onto a stop",
+   "day": "2027-04-13",
+   "now": "2027-04-13T09:00",
+   "town": "Kornmark",
+   "last": "",
+   "bookings": [
+    {
+     "id": 1,
+     "kind": "plan",
+     "words": "Pension Lind",
+     "value": "2027-04-12",
+     "source": "added",
+     "fix": "mine",
+     "at": 1,
+     "plan": {
+      "type": "stay",
+      "name": "Pension Lind",
+      "end": "2027-04-13T10:30",
+      "from": {
+       "name": "Pension Lind",
+       "address": "1 Quay Street, Olsund",
+       "zone": "Europe/Oslo"
+      }
+     }
+    },
+    {
+     "id": 2,
+     "kind": "plan",
+     "words": "Hotel Brygga",
+     "value": "2027-04-13T15:00",
+     "source": "added",
+     "fix": "mine",
+     "at": 2,
+     "plan": {
+      "type": "stay",
+      "name": "Hotel Brygga",
+      "end": "2027-04-15T11:00",
+      "from": {
+       "name": "Hotel Brygga",
+       "address": "2 Quay Street, Kornmark",
+       "zone": "Europe/Oslo"
+      }
+     }
+    },
+    {
+     "id": 3,
+     "kind": "plan",
+     "words": "Fjordbil",
+     "value": "2027-04-12T09:00",
+     "source": "added",
+     "fix": "mine",
+     "at": 3,
+     "plan": {
+      "type": "car",
+      "name": "Fjordbil",
+      "from": {
+       "address": "Desk 4, Olsund",
+       "zone": "Europe/Oslo"
+      },
+      "end": "2027-04-15T18:00"
+     }
+    },
+    {
+     "id": 4,
+     "kind": "plan",
+     "words": "Tangmoor",
+     "value": "2027-04-13T14:15",
+     "source": "added",
+     "fix": "mine",
+     "at": 4,
+     "plan": {
+      "type": "table",
+      "name": "Tangmoor",
+      "from": {
+       "address": "8 Mill Lane, Kornmark",
+       "zone": "Europe/Oslo"
+      }
+     }
+    }
+   ],
+   "stops": [
+    {
+     "id": 11,
+     "kind": "number",
+     "label": "address",
+     "words": "Tarn Lighthouse",
+     "value": "9 Cliff Road, Tarn",
+     "source": "added",
+     "fix": "mine",
+     "at": 11,
+     "plan": {
+      "on": "2027-04-13",
+      "about": "10:00",
+      "made": true,
+      "stay": 60,
+      "hours": "Tue-Sun 10:00-16:00",
+      "site": "tarnlighthouse.example",
+      "seen": "2027-04-10"
+     }
+    },
+    {
+     "id": 12,
+     "kind": "number",
+     "label": "address",
+     "words": "Grenna Point",
+     "value": "4 Station Road, Kornmark",
+     "source": "added",
+     "fix": "mine",
+     "at": 12,
+     "plan": {
+      "on": "2027-04-13",
+      "about": "14:00",
+      "made": true,
+      "stay": 45,
+      "outside": true
+     }
+    },
+    {
+     "id": 13,
+     "kind": "number",
+     "label": "address",
+     "words": "Glass Museum",
+     "value": "6 Mill Lane, Kornmark",
+     "source": "added",
+     "fix": "mine",
+     "at": 13,
+     "plan": {
+      "on": "2027-04-13",
+      "about": "15:30",
+      "made": true,
+      "stay": 60,
+      "hours": "Tuesday to Sunday 11-18"
+     }
+    }
+   ],
+   "wet": [],
+   "booked": "14:15",
+   "broken": [
+    "Grenna Point: Not enough time before Tangmoor at 14:15",
+    "Glass Museum: Too soon after Tangmoor at 14:15"
+   ],
+   "rain": "",
+   "next": "Tarn Lighthouse",
+   "drives": [],
+   "electric": false,
+   "gap": "",
+   "begun": "09:20"
+  },
+  {
+   "name": "rain at the stop outside, with a dry order",
+   "day": "2027-04-13",
+   "now": "2027-04-13T09:00",
+   "town": "Kornmark",
+   "last": "",
+   "bookings": [
+    {
+     "id": 1,
+     "kind": "plan",
+     "words": "Pension Lind",
+     "value": "2027-04-12",
+     "source": "added",
+     "fix": "mine",
+     "at": 1,
+     "plan": {
+      "type": "stay",
+      "name": "Pension Lind",
+      "end": "2027-04-13T10:30",
+      "from": {
+       "name": "Pension Lind",
+       "address": "1 Quay Street, Olsund",
+       "zone": "Europe/Oslo"
+      }
+     }
+    },
+    {
+     "id": 2,
+     "kind": "plan",
+     "words": "Hotel Brygga",
+     "value": "2027-04-13T15:00",
+     "source": "added",
+     "fix": "mine",
+     "at": 2,
+     "plan": {
+      "type": "stay",
+      "name": "Hotel Brygga",
+      "end": "2027-04-15T11:00",
+      "from": {
+       "name": "Hotel Brygga",
+       "address": "2 Quay Street, Kornmark",
+       "zone": "Europe/Oslo"
+      }
+     }
+    },
+    {
+     "id": 3,
+     "kind": "plan",
+     "words": "Fjordbil",
+     "value": "2027-04-12T09:00",
+     "source": "added",
+     "fix": "mine",
+     "at": 3,
+     "plan": {
+      "type": "car",
+      "name": "Fjordbil",
+      "from": {
+       "address": "Desk 4, Olsund",
+       "zone": "Europe/Oslo"
+      },
+      "end": "2027-04-15T18:00"
+     }
+    },
+    {
+     "id": 4,
+     "kind": "plan",
+     "words": "Tangmoor",
+     "value": "2027-04-13T19:00",
+     "source": "added",
+     "fix": "mine",
+     "at": 4,
+     "plan": {
+      "type": "table",
+      "name": "Tangmoor",
+      "from": {
+       "address": "8 Mill Lane, Kornmark",
+       "zone": "Europe/Oslo"
+      }
+     }
+    }
+   ],
+   "stops": [
+    {
+     "id": 12,
+     "kind": "number",
+     "label": "address",
+     "words": "Grenna Point",
+     "value": "4 Station Road, Kornmark",
+     "source": "added",
+     "fix": "mine",
+     "at": 12,
+     "plan": {
+      "on": "2027-04-13",
+      "about": "14:00",
+      "made": true,
+      "stay": 45,
+      "outside": true
+     }
+    },
+    {
+     "id": 13,
+     "kind": "number",
+     "label": "address",
+     "words": "Glass Museum",
+     "value": "6 Mill Lane, Kornmark",
+     "source": "added",
+     "fix": "mine",
+     "at": 13,
+     "plan": {
+      "on": "2027-04-13",
+      "about": "15:30",
+      "made": true,
+      "stay": 60,
+      "hours": "Tuesday to Sunday 11-18"
+     }
+    }
+   ],
+   "wet": [
+    14
+   ],
+   "booked": "19:00",
+   "broken": [],
+   "rain": "Grenna Point 14: Glass Museum 14:00, Grenna Point 15:45",
+   "next": "Grenna Point",
+   "drives": [],
+   "electric": false,
+   "gap": "Nothing planned until 19:00",
+   "begun": "11:55"
+  },
+  {
+   "name": "rain the whole day has no other order",
+   "day": "2027-04-13",
+   "now": "2027-04-13T09:00",
+   "town": "Kornmark",
+   "last": "",
+   "bookings": [
+    {
+     "id": 1,
+     "kind": "plan",
+     "words": "Pension Lind",
+     "value": "2027-04-12",
+     "source": "added",
+     "fix": "mine",
+     "at": 1,
+     "plan": {
+      "type": "stay",
+      "name": "Pension Lind",
+      "end": "2027-04-13T10:30",
+      "from": {
+       "name": "Pension Lind",
+       "address": "1 Quay Street, Olsund",
+       "zone": "Europe/Oslo"
+      }
+     }
+    },
+    {
+     "id": 2,
+     "kind": "plan",
+     "words": "Hotel Brygga",
+     "value": "2027-04-13T15:00",
+     "source": "added",
+     "fix": "mine",
+     "at": 2,
+     "plan": {
+      "type": "stay",
+      "name": "Hotel Brygga",
+      "end": "2027-04-15T11:00",
+      "from": {
+       "name": "Hotel Brygga",
+       "address": "2 Quay Street, Kornmark",
+       "zone": "Europe/Oslo"
+      }
+     }
+    },
+    {
+     "id": 3,
+     "kind": "plan",
+     "words": "Fjordbil",
+     "value": "2027-04-12T09:00",
+     "source": "added",
+     "fix": "mine",
+     "at": 3,
+     "plan": {
+      "type": "car",
+      "name": "Fjordbil",
+      "from": {
+       "address": "Desk 4, Olsund",
+       "zone": "Europe/Oslo"
+      },
+      "end": "2027-04-15T18:00"
+     }
+    },
+    {
+     "id": 4,
+     "kind": "plan",
+     "words": "Tangmoor",
+     "value": "2027-04-13T19:00",
+     "source": "added",
+     "fix": "mine",
+     "at": 4,
+     "plan": {
+      "type": "table",
+      "name": "Tangmoor",
+      "from": {
+       "address": "8 Mill Lane, Kornmark",
+       "zone": "Europe/Oslo"
+      }
+     }
+    }
+   ],
+   "stops": [
+    {
+     "id": 12,
+     "kind": "number",
+     "label": "address",
+     "words": "Grenna Point",
+     "value": "4 Station Road, Kornmark",
+     "source": "added",
+     "fix": "mine",
+     "at": 12,
+     "plan": {
+      "on": "2027-04-13",
+      "about": "14:00",
+      "made": true,
+      "stay": 45,
+      "outside": true
+     }
+    },
+    {
+     "id": 13,
+     "kind": "number",
+     "label": "address",
+     "words": "Glass Museum",
+     "value": "6 Mill Lane, Kornmark",
+     "source": "added",
+     "fix": "mine",
+     "at": 13,
+     "plan": {
+      "on": "2027-04-13",
+      "about": "15:30",
+      "made": true,
+      "stay": 60,
+      "hours": "Tuesday to Sunday 11-18"
+     }
+    }
+   ],
+   "wet": [
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19
+   ],
+   "booked": "19:00",
+   "broken": [],
+   "rain": "Grenna Point 14: ",
+   "next": "Grenna Point",
+   "drives": [],
+   "electric": false,
+   "gap": "Nothing planned until 19:00",
+   "begun": "11:55"
+  },
+  {
+   "name": "rain at a stop inside says nothing",
+   "day": "2027-04-13",
+   "now": "2027-04-13T09:00",
+   "town": "Kornmark",
+   "last": "",
+   "bookings": [
+    {
+     "id": 1,
+     "kind": "plan",
+     "words": "Pension Lind",
+     "value": "2027-04-12",
+     "source": "added",
+     "fix": "mine",
+     "at": 1,
+     "plan": {
+      "type": "stay",
+      "name": "Pension Lind",
+      "end": "2027-04-13T10:30",
+      "from": {
+       "name": "Pension Lind",
+       "address": "1 Quay Street, Olsund",
+       "zone": "Europe/Oslo"
+      }
+     }
+    },
+    {
+     "id": 2,
+     "kind": "plan",
+     "words": "Hotel Brygga",
+     "value": "2027-04-13T15:00",
+     "source": "added",
+     "fix": "mine",
+     "at": 2,
+     "plan": {
+      "type": "stay",
+      "name": "Hotel Brygga",
+      "end": "2027-04-15T11:00",
+      "from": {
+       "name": "Hotel Brygga",
+       "address": "2 Quay Street, Kornmark",
+       "zone": "Europe/Oslo"
+      }
+     }
+    },
+    {
+     "id": 3,
+     "kind": "plan",
+     "words": "Fjordbil",
+     "value": "2027-04-12T09:00",
+     "source": "added",
+     "fix": "mine",
+     "at": 3,
+     "plan": {
+      "type": "car",
+      "name": "Fjordbil",
+      "from": {
+       "address": "Desk 4, Olsund",
+       "zone": "Europe/Oslo"
+      },
+      "end": "2027-04-15T18:00"
+     }
+    },
+    {
+     "id": 4,
+     "kind": "plan",
+     "words": "Tangmoor",
+     "value": "2027-04-13T19:00",
+     "source": "added",
+     "fix": "mine",
+     "at": 4,
+     "plan": {
+      "type": "table",
+      "name": "Tangmoor",
+      "from": {
+       "address": "8 Mill Lane, Kornmark",
+       "zone": "Europe/Oslo"
+      }
+     }
+    }
+   ],
+   "stops": [
+    {
+     "id": 11,
+     "kind": "number",
+     "label": "address",
+     "words": "Tarn Lighthouse",
+     "value": "9 Cliff Road, Tarn",
+     "source": "added",
+     "fix": "mine",
+     "at": 11,
+     "plan": {
+      "on": "2027-04-13",
+      "about": "10:00",
+      "made": true,
+      "stay": 60,
+      "hours": "Tue-Sun 10:00-16:00",
+      "site": "tarnlighthouse.example",
+      "seen": "2027-04-10"
+     }
+    },
+    {
+     "id": 13,
+     "kind": "number",
+     "label": "address",
+     "words": "Glass Museum",
+     "value": "6 Mill Lane, Kornmark",
+     "source": "added",
+     "fix": "mine",
+     "at": 13,
+     "plan": {
+      "on": "2027-04-13",
+      "about": "15:30",
+      "made": true,
+      "stay": 60,
+      "hours": "Tuesday to Sunday 11-18"
+     }
+    }
+   ],
+   "wet": [
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19
+   ],
+   "booked": "19:00",
+   "broken": [],
+   "rain": "",
+   "next": "Tarn Lighthouse",
+   "drives": [],
+   "electric": false,
+   "gap": "Nothing planned until 19:00",
+   "begun": "09:20"
+  },
+  {
+   "name": "rain that is over by then says nothing",
+   "day": "2027-04-13",
+   "now": "2027-04-13T15:05",
+   "town": "Kornmark",
+   "last": "",
+   "bookings": [
+    {
+     "id": 1,
+     "kind": "plan",
+     "words": "Pension Lind",
+     "value": "2027-04-12",
+     "source": "added",
+     "fix": "mine",
+     "at": 1,
+     "plan": {
+      "type": "stay",
+      "name": "Pension Lind",
+      "end": "2027-04-13T10:30",
+      "from": {
+       "name": "Pension Lind",
+       "address": "1 Quay Street, Olsund",
+       "zone": "Europe/Oslo"
+      }
+     }
+    },
+    {
+     "id": 2,
+     "kind": "plan",
+     "words": "Hotel Brygga",
+     "value": "2027-04-13T15:00",
+     "source": "added",
+     "fix": "mine",
+     "at": 2,
+     "plan": {
+      "type": "stay",
+      "name": "Hotel Brygga",
+      "end": "2027-04-15T11:00",
+      "from": {
+       "name": "Hotel Brygga",
+       "address": "2 Quay Street, Kornmark",
+       "zone": "Europe/Oslo"
+      }
+     }
+    },
+    {
+     "id": 3,
+     "kind": "plan",
+     "words": "Fjordbil",
+     "value": "2027-04-12T09:00",
+     "source": "added",
+     "fix": "mine",
+     "at": 3,
+     "plan": {
+      "type": "car",
+      "name": "Fjordbil",
+      "from": {
+       "address": "Desk 4, Olsund",
+       "zone": "Europe/Oslo"
+      },
+      "end": "2027-04-15T18:00"
+     }
+    },
+    {
+     "id": 4,
+     "kind": "plan",
+     "words": "Tangmoor",
+     "value": "2027-04-13T19:00",
+     "source": "added",
+     "fix": "mine",
+     "at": 4,
+     "plan": {
+      "type": "table",
+      "name": "Tangmoor",
+      "from": {
+       "address": "8 Mill Lane, Kornmark",
+       "zone": "Europe/Oslo"
+      }
+     }
+    }
+   ],
+   "stops": [
+    {
+     "id": 12,
+     "kind": "number",
+     "label": "address",
+     "words": "Grenna Point",
+     "value": "4 Station Road, Kornmark",
+     "source": "added",
+     "fix": "mine",
+     "at": 12,
+     "plan": {
+      "on": "2027-04-13",
+      "about": "14:00",
+      "made": true,
+      "stay": 45,
+      "outside": true
+     }
+    },
+    {
+     "id": 13,
+     "kind": "number",
+     "label": "address",
+     "words": "Glass Museum",
+     "value": "6 Mill Lane, Kornmark",
+     "source": "added",
+     "fix": "mine",
+     "at": 13,
+     "plan": {
+      "on": "2027-04-13",
+      "about": "15:30",
+      "made": true,
+      "stay": 60,
+      "hours": "Tuesday to Sunday 11-18"
+     }
+    }
+   ],
+   "wet": [
+    14
+   ],
+   "booked": "19:00",
+   "broken": [],
+   "rain": "",
+   "next": "Glass Museum",
+   "drives": [],
+   "electric": false,
+   "gap": "Nothing planned until 19:00",
+   "begun": "11:55"
+  },
+  {
+   "name": "the booking comes first an hour before it",
+   "day": "2027-04-13",
+   "now": "2027-04-13T18:05",
+   "town": "Kornmark",
+   "last": "",
+   "bookings": [
+    {
+     "id": 1,
+     "kind": "plan",
+     "words": "Pension Lind",
+     "value": "2027-04-12",
+     "source": "added",
+     "fix": "mine",
+     "at": 1,
+     "plan": {
+      "type": "stay",
+      "name": "Pension Lind",
+      "end": "2027-04-13T10:30",
+      "from": {
+       "name": "Pension Lind",
+       "address": "1 Quay Street, Olsund",
+       "zone": "Europe/Oslo"
+      }
+     }
+    },
+    {
+     "id": 2,
+     "kind": "plan",
+     "words": "Hotel Brygga",
+     "value": "2027-04-13T15:00",
+     "source": "added",
+     "fix": "mine",
+     "at": 2,
+     "plan": {
+      "type": "stay",
+      "name": "Hotel Brygga",
+      "end": "2027-04-15T11:00",
+      "from": {
+       "name": "Hotel Brygga",
+       "address": "2 Quay Street, Kornmark",
+       "zone": "Europe/Oslo"
+      }
+     }
+    },
+    {
+     "id": 3,
+     "kind": "plan",
+     "words": "Fjordbil",
+     "value": "2027-04-12T09:00",
+     "source": "added",
+     "fix": "mine",
+     "at": 3,
+     "plan": {
+      "type": "car",
+      "name": "Fjordbil",
+      "from": {
+       "address": "Desk 4, Olsund",
+       "zone": "Europe/Oslo"
+      },
+      "end": "2027-04-15T18:00"
+     }
+    },
+    {
+     "id": 4,
+     "kind": "plan",
+     "words": "Tangmoor",
+     "value": "2027-04-13T19:00",
+     "source": "added",
+     "fix": "mine",
+     "at": 4,
+     "plan": {
+      "type": "table",
+      "name": "Tangmoor",
+      "from": {
+       "address": "8 Mill Lane, Kornmark",
+       "zone": "Europe/Oslo"
+      }
+     }
+    }
+   ],
+   "stops": [
+    {
+     "id": 13,
+     "kind": "number",
+     "label": "address",
+     "words": "Glass Museum",
+     "value": "6 Mill Lane, Kornmark",
+     "source": "added",
+     "fix": "mine",
+     "at": 13,
+     "plan": {
+      "on": "2027-04-13",
+      "about": "15:30",
+      "made": true,
+      "stay": 60,
+      "hours": "Tuesday to Sunday 11-18"
+     }
+    }
+   ],
+   "wet": [],
+   "booked": "19:00",
+   "broken": [],
+   "rain": "",
+   "next": "",
+   "drives": [],
+   "electric": false,
+   "gap": "",
+   "begun": "15:25"
+  },
+  {
+   "name": "a long drive with an electric car",
+   "day": "2027-04-13",
+   "now": "2027-04-10T09:00",
+   "town": "Kornmark",
+   "last": "",
+   "bookings": [
+    {
+     "id": 1,
+     "kind": "plan",
+     "words": "Pension Lind",
+     "value": "2027-04-12",
+     "source": "added",
+     "fix": "mine",
+     "at": 1,
+     "plan": {
+      "type": "stay",
+      "name": "Pension Lind",
+      "end": "2027-04-13T10:30",
+      "from": {
+       "name": "Pension Lind",
+       "address": "1 Quay Street, Olsund",
+       "zone": "Europe/Oslo"
+      }
+     }
+    },
+    {
+     "id": 2,
+     "kind": "plan",
+     "words": "Hotel Brygga",
+     "value": "2027-04-13T15:00",
+     "source": "added",
+     "fix": "mine",
+     "at": 2,
+     "plan": {
+      "type": "stay",
+      "name": "Hotel Brygga",
+      "end": "2027-04-15T11:00",
+      "from": {
+       "name": "Hotel Brygga",
+       "address": "7 North Pier, Nordvik",
+       "zone": "Europe/Oslo"
+      }
+     }
+    },
+    {
+     "id": 3,
+     "kind": "plan",
+     "words": "Fjordbil",
+     "value": "2027-04-12T09:00",
+     "source": "added",
+     "fix": "mine",
+     "at": 3,
+     "plan": {
+      "type": "car",
+      "name": "Fjordbil",
+      "from": {
+       "address": "Desk 4, Olsund",
+       "zone": "Europe/Oslo"
+      },
+      "end": "2027-04-15T18:00",
+      "number": "Compact, electric"
+     }
+    },
+    {
+     "id": 4,
+     "kind": "plan",
+     "words": "Tangmoor",
+     "value": "2027-04-13T19:00",
+     "source": "added",
+     "fix": "mine",
+     "at": 4,
+     "plan": {
+      "type": "table",
+      "name": "Tangmoor",
+      "from": {
+       "address": "8 Mill Lane, Kornmark",
+       "zone": "Europe/Oslo"
+      }
+     }
+    }
+   ],
+   "stops": [],
+   "wet": [],
+   "booked": "",
+   "broken": [],
+   "rain": "",
+   "next": "",
+   "drives": [
+    "Hotel Brygga 490",
+    "Table at Tangmoor 420"
+   ],
+   "electric": true,
+   "gap": "Nothing planned until 19:00",
+   "begun": ""
+  },
+  {
+   "name": "a hybrid needs no plug",
+   "day": "2027-04-13",
+   "now": "2027-04-10T09:00",
+   "town": "Kornmark",
+   "last": "",
+   "bookings": [
+    {
+     "id": 1,
+     "kind": "plan",
+     "words": "Pension Lind",
+     "value": "2027-04-12",
+     "source": "added",
+     "fix": "mine",
+     "at": 1,
+     "plan": {
+      "type": "stay",
+      "name": "Pension Lind",
+      "end": "2027-04-13T10:30",
+      "from": {
+       "name": "Pension Lind",
+       "address": "1 Quay Street, Olsund",
+       "zone": "Europe/Oslo"
+      }
+     }
+    },
+    {
+     "id": 2,
+     "kind": "plan",
+     "words": "Hotel Brygga",
+     "value": "2027-04-13T15:00",
+     "source": "added",
+     "fix": "mine",
+     "at": 2,
+     "plan": {
+      "type": "stay",
+      "name": "Hotel Brygga",
+      "end": "2027-04-15T11:00",
+      "from": {
+       "name": "Hotel Brygga",
+       "address": "7 North Pier, Nordvik",
+       "zone": "Europe/Oslo"
+      }
+     }
+    },
+    {
+     "id": 3,
+     "kind": "plan",
+     "words": "Fjordbil",
+     "value": "2027-04-12T09:00",
+     "source": "added",
+     "fix": "mine",
+     "at": 3,
+     "plan": {
+      "type": "car",
+      "name": "Fjordbil",
+      "from": {
+       "address": "Desk 4, Olsund",
+       "zone": "Europe/Oslo"
+      },
+      "end": "2027-04-15T18:00",
+      "number": "Compact, electric hybrid"
+     }
+    },
+    {
+     "id": 4,
+     "kind": "plan",
+     "words": "Tangmoor",
+     "value": "2027-04-13T19:00",
+     "source": "added",
+     "fix": "mine",
+     "at": 4,
+     "plan": {
+      "type": "table",
+      "name": "Tangmoor",
+      "from": {
+       "address": "8 Mill Lane, Kornmark",
+       "zone": "Europe/Oslo"
+      }
+     }
+    }
+   ],
+   "stops": [],
+   "wet": [],
+   "booked": "",
+   "broken": [],
+   "rain": "",
+   "next": "",
+   "drives": [
+    "Hotel Brygga 490",
+    "Table at Tangmoor 420"
+   ],
+   "electric": false,
+   "gap": "Nothing planned until 19:00",
+   "begun": ""
+  },
+  {
+   "name": "a day that is full in the evening",
+   "day": "2027-04-13",
+   "now": "2027-04-13T17:00",
+   "town": "Kornmark",
+   "last": "",
+   "bookings": [
+    {
+     "id": 1,
+     "kind": "plan",
+     "words": "Pension Lind",
+     "value": "2027-04-12",
+     "source": "added",
+     "fix": "mine",
+     "at": 1,
+     "plan": {
+      "type": "stay",
+      "name": "Pension Lind",
+      "end": "2027-04-13T10:30",
+      "from": {
+       "name": "Pension Lind",
+       "address": "1 Quay Street, Olsund",
+       "zone": "Europe/Oslo"
+      }
+     }
+    },
+    {
+     "id": 2,
+     "kind": "plan",
+     "words": "Hotel Brygga",
+     "value": "2027-04-13T15:00",
+     "source": "added",
+     "fix": "mine",
+     "at": 2,
+     "plan": {
+      "type": "stay",
+      "name": "Hotel Brygga",
+      "end": "2027-04-15T11:00",
+      "from": {
+       "name": "Hotel Brygga",
+       "address": "2 Quay Street, Kornmark",
+       "zone": "Europe/Oslo"
+      }
+     }
+    },
+    {
+     "id": 3,
+     "kind": "plan",
+     "words": "Fjordbil",
+     "value": "2027-04-12T09:00",
+     "source": "added",
+     "fix": "mine",
+     "at": 3,
+     "plan": {
+      "type": "car",
+      "name": "Fjordbil",
+      "from": {
+       "address": "Desk 4, Olsund",
+       "zone": "Europe/Oslo"
+      },
+      "end": "2027-04-15T18:00"
+     }
+    },
+    {
+     "id": 4,
+     "kind": "plan",
+     "words": "Tangmoor",
+     "value": "2027-04-13T19:00",
+     "source": "added",
+     "fix": "mine",
+     "at": 4,
+     "plan": {
+      "type": "table",
+      "name": "Tangmoor",
+      "from": {
+       "address": "8 Mill Lane, Kornmark",
+       "zone": "Europe/Oslo"
+      }
+     }
+    }
+   ],
+   "stops": [],
+   "wet": [],
+   "booked": "19:00",
+   "broken": [],
+   "rain": "",
+   "next": "",
+   "drives": [],
+   "electric": false,
+   "gap": "",
+   "begun": ""
+  },
+  {
+   "name": "nothing on the day",
+   "day": "2027-04-13",
+   "now": "2027-04-10T09:00",
+   "town": "Kornmark",
+   "last": "",
+   "bookings": [],
+   "stops": [],
+   "wet": [],
+   "booked": "",
+   "broken": [],
+   "rain": "",
+   "next": "",
+   "drives": [],
+   "electric": false,
+   "gap": "Nothing planned yet",
+   "begun": ""
+  },
+  {
+   "name": "rain in the morning goes over while one waits",
+   "day": "2027-04-13",
+   "now": "2027-04-13T07:00",
+   "town": "Kornmark",
+   "last": "",
+   "bookings": [
+    {
+     "id": 1,
+     "kind": "plan",
+     "words": "Pension Lind",
+     "value": "2027-04-12",
+     "source": "added",
+     "fix": "mine",
+     "at": 1,
+     "plan": {
+      "type": "stay",
+      "name": "Pension Lind",
+      "end": "2027-04-13T10:30",
+      "from": {
+       "name": "Pension Lind",
+       "address": "1 Quay Street, Olsund",
+       "zone": "Europe/Oslo"
+      }
+     }
+    },
+    {
+     "id": 2,
+     "kind": "plan",
+     "words": "Hotel Brygga",
+     "value": "2027-04-13T15:00",
+     "source": "added",
+     "fix": "mine",
+     "at": 2,
+     "plan": {
+      "type": "stay",
+      "name": "Hotel Brygga",
+      "end": "2027-04-15T11:00",
+      "from": {
+       "name": "Hotel Brygga",
+       "address": "2 Quay Street, Kornmark",
+       "zone": "Europe/Oslo"
+      }
+     }
+    },
+    {
+     "id": 3,
+     "kind": "plan",
+     "words": "Fjordbil",
+     "value": "2027-04-12T09:00",
+     "source": "added",
+     "fix": "mine",
+     "at": 3,
+     "plan": {
+      "type": "car",
+      "name": "Fjordbil",
+      "from": {
+       "address": "Desk 4, Olsund",
+       "zone": "Europe/Oslo"
+      },
+      "end": "2027-04-15T18:00"
+     }
+    },
+    {
+     "id": 4,
+     "kind": "plan",
+     "words": "Tangmoor",
+     "value": "2027-04-13T19:00",
+     "source": "added",
+     "fix": "mine",
+     "at": 4,
+     "plan": {
+      "type": "table",
+      "name": "Tangmoor",
+      "from": {
+       "address": "8 Mill Lane, Kornmark",
+       "zone": "Europe/Oslo"
+      }
+     }
+    }
+   ],
+   "stops": [
+    {
+     "id": 12,
+     "kind": "number",
+     "label": "address",
+     "words": "Grenna Point",
+     "value": "4 Station Road, Kornmark",
+     "source": "added",
+     "fix": "mine",
+     "at": 12,
+     "plan": {
+      "on": "2027-04-13",
+      "about": "10:00",
+      "made": true,
+      "stay": 45,
+      "outside": true
+     }
+    },
+    {
+     "id": 13,
+     "kind": "number",
+     "label": "address",
+     "words": "Glass Museum",
+     "value": "6 Mill Lane, Kornmark",
+     "source": "added",
+     "fix": "mine",
+     "at": 13,
+     "plan": {
+      "on": "2027-04-13",
+      "about": "11:30",
+      "made": true,
+      "stay": 60
+     }
+    }
+   ],
+   "wet": [
+    10,
+    11
+   ],
+   "booked": "19:00",
+   "broken": [],
+   "rain": "Grenna Point 10: Glass Museum 10:00, Grenna Point 12:00",
+   "next": "Grenna Point",
+   "drives": [],
+   "electric": false,
+   "gap": "Nothing planned until 19:00",
+   "begun": "07:55"
+  },
+  {
+   "name": "a flight that lands later than planned",
+   "day": "2027-04-13",
+   "now": "2027-04-10T09:00",
+   "town": "Kornmark",
+   "last": "",
+   "bookings": [
+    {
+     "id": 1,
+     "kind": "plan",
+     "words": "NX 412",
+     "value": "2027-04-12T23:30",
+     "source": "added",
+     "fix": "mine",
+     "at": 1,
+     "plan": {
+      "type": "flight",
+      "number": "NX 412",
+      "end": "2027-04-13T14:30",
+      "from": {
+       "name": "Farum",
+       "address": "Long Street 1, Farum",
+       "zone": "Europe/Oslo"
+      },
+      "to": {
+       "name": "Kornmark Airport",
+       "address": "5 Airfield, Kornmark",
+       "zone": "Europe/Oslo"
+      }
+     }
+    },
+    {
+     "id": 2,
+     "kind": "plan",
+     "words": "Hotel Brygga",
+     "value": "2027-04-13T15:00",
+     "source": "added",
+     "fix": "mine",
+     "at": 2,
+     "plan": {
+      "type": "stay",
+      "name": "Hotel Brygga",
+      "end": "2027-04-15T11:00",
+      "from": {
+       "name": "Hotel Brygga",
+       "address": "2 Quay Street, Kornmark",
+       "zone": "Europe/Oslo"
+      }
+     }
+    }
+   ],
+   "stops": [
+    {
+     "id": 13,
+     "kind": "number",
+     "label": "address",
+     "words": "Glass Museum",
+     "value": "6 Mill Lane, Kornmark",
+     "source": "added",
+     "fix": "mine",
+     "at": 13,
+     "plan": {
+      "on": "2027-04-13",
+      "about": "15:30",
+      "made": true,
+      "stay": 60,
+      "hours": "Tuesday to Sunday 11-18"
+     }
+    }
+   ],
+   "wet": [],
+   "booked": "",
+   "broken": [
+    "Glass Museum: You land at 14:30"
+   ],
+   "rain": "",
+   "next": "",
+   "drives": [],
+   "electric": false,
+   "gap": "Nothing planned besides what is booked",
+   "begun": "15:10"
+  },
+  {
+   "name": "hours are free only with the way and the margin before a table",
+   "day": "2027-04-13",
+   "now": "2027-04-10T09:00",
+   "town": "Kornmark",
+   "last": "",
+   "bookings": [
+    {
+     "id": 1,
+     "kind": "plan",
+     "words": "Pension Lind",
+     "value": "2027-04-12",
+     "source": "added",
+     "fix": "mine",
+     "at": 1,
+     "plan": {
+      "type": "stay",
+      "name": "Pension Lind",
+      "end": "2027-04-13T10:30",
+      "from": {
+       "name": "Pension Lind",
+       "address": "1 Quay Street, Olsund",
+       "zone": "Europe/Oslo"
+      }
+     }
+    },
+    {
+     "id": 2,
+     "kind": "plan",
+     "words": "Hotel Brygga",
+     "value": "2027-04-13T15:00",
+     "source": "added",
+     "fix": "mine",
+     "at": 2,
+     "plan": {
+      "type": "stay",
+      "name": "Hotel Brygga",
+      "end": "2027-04-15T11:00",
+      "from": {
+       "name": "Hotel Brygga",
+       "address": "2 Quay Street, Kornmark",
+       "zone": "Europe/Oslo"
+      }
+     }
+    },
+    {
+     "id": 3,
+     "kind": "plan",
+     "words": "Fjordbil",
+     "value": "2027-04-12T09:00",
+     "source": "added",
+     "fix": "mine",
+     "at": 3,
+     "plan": {
+      "type": "car",
+      "name": "Fjordbil",
+      "from": {
+       "address": "Desk 4, Olsund",
+       "zone": "Europe/Oslo"
+      },
+      "end": "2027-04-15T18:00"
+     }
+    },
+    {
+     "id": 4,
+     "kind": "plan",
+     "words": "Tangmoor",
+     "value": "2027-04-13T12:50",
+     "source": "added",
+     "fix": "mine",
+     "at": 4,
+     "plan": {
+      "type": "table",
+      "name": "Tangmoor",
+      "from": {
+       "address": "8 Mill Lane, Kornmark",
+       "zone": "Europe/Oslo"
+      }
+     }
+    }
+   ],
+   "stops": [],
+   "wet": [],
+   "booked": "",
+   "broken": [],
+   "rain": "",
+   "next": "",
+   "drives": [],
+   "electric": false,
+   "gap": "Nothing planned after 14:20",
+   "begun": ""
+  },
+  {
+   "name": "a place that is booked too stands once",
+   "day": "2027-04-13",
+   "now": "2027-04-13T09:00",
+   "town": "Kornmark",
+   "last": "",
+   "bookings": [
+    {
+     "id": 1,
+     "kind": "plan",
+     "words": "Pension Lind",
+     "value": "2027-04-12",
+     "source": "added",
+     "fix": "mine",
+     "at": 1,
+     "plan": {
+      "type": "stay",
+      "name": "Pension Lind",
+      "end": "2027-04-13T10:30",
+      "from": {
+       "name": "Pension Lind",
+       "address": "1 Quay Street, Olsund",
+       "zone": "Europe/Oslo"
+      }
+     }
+    },
+    {
+     "id": 2,
+     "kind": "plan",
+     "words": "Hotel Brygga",
+     "value": "2027-04-13T15:00",
+     "source": "added",
+     "fix": "mine",
+     "at": 2,
+     "plan": {
+      "type": "stay",
+      "name": "Hotel Brygga",
+      "end": "2027-04-15T11:00",
+      "from": {
+       "name": "Hotel Brygga",
+       "address": "2 Quay Street, Kornmark",
+       "zone": "Europe/Oslo"
+      }
+     }
+    },
+    {
+     "id": 3,
+     "kind": "plan",
+     "words": "Fjordbil",
+     "value": "2027-04-12T09:00",
+     "source": "added",
+     "fix": "mine",
+     "at": 3,
+     "plan": {
+      "type": "car",
+      "name": "Fjordbil",
+      "from": {
+       "address": "Desk 4, Olsund",
+       "zone": "Europe/Oslo"
+      },
+      "end": "2027-04-15T18:00"
+     }
+    },
+    {
+     "id": 4,
+     "kind": "plan",
+     "words": "Tangmoor",
+     "value": "2027-04-13T19:00",
+     "source": "added",
+     "fix": "mine",
+     "at": 4,
+     "plan": {
+      "type": "table",
+      "name": "Glass Museum",
+      "from": {
+       "address": "8 Mill Lane, Kornmark",
+       "zone": "Europe/Oslo"
+      }
+     }
+    }
+   ],
+   "stops": [
+    {
+     "id": 13,
+     "kind": "number",
+     "label": "address",
+     "words": "Glass Museum",
+     "value": "6 Mill Lane, Kornmark",
+     "source": "added",
+     "fix": "mine",
+     "at": 13,
+     "plan": {
+      "on": "2027-04-13",
+      "about": "15:30",
+      "made": true,
+      "stay": 60,
+      "hours": "Tuesday to Sunday 11-18"
+     }
+    },
+    {
+     "id": 12,
+     "kind": "number",
+     "label": "address",
+     "words": "Grenna Point",
+     "value": "4 Station Road, Kornmark",
+     "source": "added",
+     "fix": "mine",
+     "at": 12,
+     "plan": {
+      "on": "2027-04-13",
+      "about": "14:00",
+      "made": true,
+      "stay": 45,
+      "outside": true
+     }
+    }
+   ],
+   "wet": [],
+   "booked": "19:00",
+   "broken": [],
+   "rain": "",
+   "next": "Grenna Point",
+   "drives": [],
+   "electric": false,
+   "gap": "Nothing planned until 19:00",
+   "begun": "11:55"
+  }
+ ]
+}

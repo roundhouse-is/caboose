@@ -103,6 +103,8 @@ class ToolEnv(
     }
     /** Set by an `app_change` that can be undone, for the step that it became. */
     var undo: String = ""
+    /** Set by a tool that knows by itself all there is to say. The turn ends with these words, unless the person asked for something else too. */
+    var answer: String = ""
     /** Puts one short line on the running step. */
     val progress: suspend (String) -> Unit = { line -> step { it.copy(result = line) } }
     /** Said once the change of the call is made, see [ToolStep.acted]. */

@@ -1292,6 +1292,26 @@ class FolderWork(
         old
     }
 
+    /** Puts the stops [new] of a plan on [day] in place of those of an earlier one, and gives the person's own stops their [times]. */
+    suspend fun usePlan(id: Long, day: String, new: List<FolderEntry>, times: Map<Long, String>): Was = writing.withLock {
+        val mine = dao.entriesOnce(id).filter { !it.gone }.mapNotNull { e -> StopMark.of(e)?.takeIf { it.on == day }?.let { e to it } }; val now = clock()
+        val changed = mine.mapNotNull { (e, m) -> if (e.id in times) e to e.copy(plan = m.copy(about = times.getValue(e.id), turn = null).text, fixedAt = now) else if (m.made) e to e.copy(fix = FolderEntry.GONE, fixedAt = now) else null }
+        dao.updateEntries(changed.map { it.second })
+        val added = if (new.isEmpty()) emptyList() else dao.insertEntries(new.map { it.copy(folderId = id, source = FolderEntry.ADDED, sourceId = 0, fix = FolderEntry.MINE, fixedAt = now) })
+        settled(id); Was(changed.map { it.first }, added)
+    }
+    /** Takes the stops of the plan off [day]. What the person put there stays. Gives them as they were. */
+    suspend fun clearPlan(id: Long, day: String): List<FolderEntry> = writing.withLock {
+        val old = dao.entriesOnce(id).filter { e -> !e.gone && StopMark.of(e)?.let { it.on == day && it.made } == true }
+        dao.updateEntries(old.map { it.copy(fix = FolderEntry.GONE, fixedAt = clock()) }); settled(id); old
+    }
+
+    /** Notes [words] as what a plan of this trip goes by, in place of what the person said before in the words [old]. */
+    suspend fun goesBy(id: Long, words: String, old: String) = writing.withLock {
+        val now = clock(); dao.updateEntries(dao.entriesOnce(id).filter { it.said && it.current && it.kind == "event" && it.words == old }.map { it.copy(fix = FolderEntry.GONE, fixedAt = now) })
+        dao.insertEntries(listOf(FolderEntry(folderId = id, kind = "event", words = words, quote = words, source = FolderEntry.SAID, sourceId = -now, at = now))); settled(id)
+    }
+
     /** Undoes a typed entry add by removing that entry. */
     suspend fun dropTyped(id: Long, entryIds: List<Long>) = writing.withLock {
         if (entryIds.isNotEmpty()) { dao.dropEntries(entryIds); settled(id) }

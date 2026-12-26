@@ -146,7 +146,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
     suspend fun warm(conversationId: String, history: List<Message>) = turn(conversationId, history, null, true, null, true, Action.Main, null, null, false, false, DocTurn(db.documents(), conversationId), {}, {}, warm = true)
 
     /** How a tool call went. [since]: when it began to run, after the answer of the user. [dropped]: an unasked change-making call was skipped silently. */
-    private class Used(val step: ToolStep, val result: String, val since: Long, val dropped: Boolean = false)
+    private class Used(val step: ToolStep, val result: String, val since: Long, val dropped: Boolean = false, /** See [ToolEnv.answer]. */ val answer: String = "")
 
     private suspend fun checkAsked(
         def: ToolDef,
@@ -508,6 +508,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
             var t0 = System.currentTimeMillis()
             val result: String
             val given = runCatching { Json.parseToJsonElement(c.args.ifBlank { "{}" }).jsonObject }.getOrNull()
+            var answers = ""
             val attended = action != Action.Scheduled && action != Action.Background
             val settled = given?.let { g ->
                 try { Result.success(CalendarAdd.pin(ctx, def.name, app.caboose.mail.MailHub.pin(ctx, def.name, g), attended && interactive).let { a ->
@@ -594,7 +595,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                         if (download) { steps[steps.lastIndex] = step.copy(result = PyOffer.NOTE); emit(AgentEvent.Steps(steps.toList())); Builtins.python(ctx).install() }
                         val env = registry.env(if (elsewhere) usual.chatModel else useModel, { change -> steps[steps.lastIndex] = change(steps.last()); emit(AgentEvent.Steps(steps.toList())) }, ledger, offered, attended = attended, window = ctxWindow, plans = Research.plans(action, passing), carries = kit.names, call = step.id, voice = action == Action.Live, userText = userTexts.lastOrNull().orEmpty(), before = steps.dropLast(1), beforeCalls = log.now) { emit(it) }
                         val r = (Research.waits(steps, def.name) ?: def.run(args, env)).let { if (args0 === settled?.getOrNull() || it.startsWith("Error:")) it else it + LinkFields.NOTE }
-                        step = steps.last().copy(status = if (r.startsWith("Error:")) "failed" else "done", result = StepText.mail(def.label, WebText.plain(r)).take(400), keep = StepText.mail(def.label, WebText.plain(KeepRules.result(def.name, r))).take(400), undo = env.undo)
+                        step = steps.last().copy(status = if (r.startsWith("Error:")) "failed" else "done", result = StepText.mail(def.label, WebText.plain(r)).take(400), keep = StepText.mail(def.label, WebText.plain(KeepRules.result(def.name, r))).take(400), undo = env.undo); answers = env.answer
                         if (def.name == "memory_save" && r.startsWith(AboutMe.KEPT)) emit(AgentEvent.Remembered(args["text"]?.jsonPrimitive?.contentOrNull.orEmpty().trim()))
                         r
                     } catch (e: kotlinx.coroutines.CancellationException) { throw e
@@ -605,7 +606,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                     }
                 }
             }
-            return Used(step, result, t0)
+            return Used(step, result, t0, answer = answers)
         }
 
         /** What a refused request teaches. True when the turn can be sent once more, and [msgs] are ready for it. [nothing]: no word of an answer came. */
@@ -755,7 +756,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                     step = s; result = r
                 } else {
                     val u = use(def, c, step)
-                    step = u.step; result = u.result; t0 = u.since; dropped = u.dropped
+                    step = u.step; result = u.result; t0 = u.since; dropped = u.dropped; if (u.answer.isNotEmpty()) told = u.answer
                 }
                 if (dropped) steps.removeAt(steps.lastIndex) else {
                     step = step.copy(ms = System.currentTimeMillis() - t0)
@@ -817,7 +818,32 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
             return true
         }
 
+        /** What the plan of a day said of itself in this turn, and what the message wants of the plan in the chat. */
+        private var told = ""
+        private var wants: app.caboose.folders.FolderTool.PlanAsk? = null
+        /**
+         * A plan of a day that the person tapped for, or a change of the one that the chat shows: the call is made before the model is asked
+         * for anything, so it cannot miss it. True when that is the whole answer.
+         */
+        private suspend fun planned(): Boolean {
+            val m = history.lastOrNull { it.role == "user" } ?: return false; if (action != Action.Main && action != Action.Live || !tooled() || kit.find(app.caboose.folders.FolderTool.NAME) == null) return false
+            val tapped = app.caboose.folders.FolderTool.planCall(m.mediaPath, userTexts.last())
+            wants = if (tapped != null) app.caboose.folders.FolderTool.PlanAsk(tapped, false) else if (m.kind != "text") null else app.caboose.folders.FolderTool.planAsk(history, userTexts.last()) { q, st -> Decide.of(usual).scores(q, st, app.caboose.folders.FolderDesk.WAIT_MS, "interactive") }
+            val c = wants?.call ?: return false
+            text = StringBuilder(); thought = StringBuilder(); calls = listOf(c); wrote = null
+            runCalls(""); return ended()
+        }
+        /** The plan says itself what became of it, since a model would say what it expected. True when nobody asked for more, else the model answers the rest. */
+        private suspend fun ended(): Boolean {
+            if (told.isEmpty()) return false
+            said.round(); docs.round(); links.drop(); say(told); text = StringBuilder(told); told = ""
+            if ((wants ?: more().also { wants = it }).more) return false
+            answered = true; log.answered(""); return true
+        }
+        private suspend fun more(): app.caboose.folders.FolderTool.PlanAsk = app.caboose.folders.FolderTool.PlanAsk(null, app.caboose.folders.FolderTool.planMore(userTexts.last()) { q, st -> Decide.of(usual).scores(q, st, app.caboose.folders.FolderDesk.WAIT_MS, "interactive") })
+
         private suspend fun loop() {
+            if (planned()) return
             while (round++ < maxRounds) {
                 text = StringBuilder()
                 thought = StringBuilder()
@@ -846,6 +872,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                 // The model still sees what it wrote, see callMessage below; the person sees it under the step it came before. A card is a part of the answer, so the words with it stay.
                 val between = if (calls.all { it.name == UiShow.NAME }) "" else said.aside().let { (words, n) -> if (n > 0) emit(AgentEvent.Unsay(n)); words }
                 runCalls(between)
+                if (ended()) break
             }
         }
 

@@ -75,6 +75,7 @@ object StepWords {
         "folder:tidy" to listOf("Read|Read all open folders again{all}", "Read|Read the folder \"{name}\" again", "Read|Read the folder again"),
         // It only shows an offer, and the person makes the folder with a tap.
         "folder:start" to listOf("Looked|Look for mails for a folder \"{name}\"", "Looked|Look for mails for a new folder"),
+        "folder:plan" to listOf("Planned|Plan a day of \"{name}\"", "Planned|Plan a day of the trip"),
         "folder:undo" to listOf("Took|Take back the last change"),
         "folder:doctor" to listOf("Saved|Save a doctor in your health folder"),
         "shop:watch" to listOf("Drafted|Draft a price watch for \"{name}\"", "Drafted|Draft a price watch for a page on {link}", "Drafted|Draft a price watch"),

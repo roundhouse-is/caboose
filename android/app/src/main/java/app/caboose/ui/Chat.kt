@@ -302,7 +302,7 @@ fun Receipt(step: ToolStep, onAskAgain: (() -> Unit)? = null, onUndo: (() -> Uni
 }
 
 /** What a finished step did, where that says more than its name and its result. */
-private fun stepTitle(s: ToolStep): String? = app.caboose.weather.WeatherTool.title(s) ?: app.caboose.docs.DocTool.title(s) ?: PastChats.title(s) ?: CalendarAdd.title(s) ?: app.caboose.automation.ScreenLane.stepTitle(s)
+private fun stepTitle(s: ToolStep): String? = app.caboose.weather.WeatherTool.title(s) ?: app.caboose.docs.DocTool.title(s) ?: PastChats.title(s) ?: CalendarAdd.title(s) ?: app.caboose.folders.FolderTool.title(s) ?: app.caboose.automation.ScreenLane.stepTitle(s)
 
 /** The way to a saved chat that a search found. Quiet, because it stands under an answer and is not a part of it. */
 @Composable
@@ -390,7 +390,7 @@ fun StepsView(steps: List<ToolStep>, startOpen: Boolean = false, live: Boolean =
                                     val shown = remember(s.name, s.result) { StepText.shown(s.name, s.result) }
                                     val (warns, rest) = StepText.warned(shown)
                                     if (warns && read == null) MailWarning()
-                                    if (rest.isNotBlank() && read == null) Text(rest.take(200), style = T.small.copy(fontSize = 13.sp), color = C.text2, maxLines = if (s.status == "running") Int.MAX_VALUE else upTo(3), overflow = TextOverflow.Ellipsis)
+                                    if (rest.isNotBlank() && (read == null || s.status == "running" && s.name == FolderTool.NAME)) Text(rest.take(200), style = T.small.copy(fontSize = 13.sp), color = C.text2, maxLines = if (s.status == "running") Int.MAX_VALUE else upTo(3), overflow = TextOverflow.Ellipsis)
                                 }
                             }
                             if (failedRead != null) ReadStepActions(failedRead, chat, temporary)
@@ -1111,7 +1111,7 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
                             extraLabel = activeFolder?.let { "Also add to ${it.shown}" }.orEmpty(),
                             onExtra = activeFolder?.let { f -> { vm.addCalendarReceiptToFolder(m, f.id) } },
                         ) { vm.undoEvents(m) }
-                        m.kind == FolderTool.KIND -> Box(Modifier.padding(start = gutter())) { FolderCard(m.content, onUndo = { vm.undoNote(m) }, onPerson = { vm.choosePerson(m, it) }, here = sheet != null, page = if (sheet != null) vm.exchangeFolder else 0) }
+                        m.kind == FolderTool.KIND -> Box(Modifier.padding(start = gutter())) { FolderCard(m.content, onUndo = { vm.undoNote(m) }, onPerson = { vm.choosePerson(m, it) }, here = sheet != null, page = if (sheet != null) vm.exchangeFolder else 0, onPlan = { vm.planTap(m, it) }) }
                         m.kind == BillNote.KIND -> BillCardRow(m, vm.bills, app.prefs, temporary)
                         m.kind == LetterNote.KIND -> CompositionLocalProvider(LocalPrivacy provides privacy) { LetterCardRow(m, vm.letters, vm.bills, temporary) }
                         m.kind == JobNote.KIND -> JobCardRow(m)

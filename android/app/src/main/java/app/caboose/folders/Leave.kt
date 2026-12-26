@@ -38,7 +38,11 @@ object Leave {
     /** Everything the rules look at beside the bookings. [spots]: where the addresses are. [last]: the way the person chose last. [asked]: the
      *  position that the answer of a way is for, in memory only like [here]. */
     data class Known(val spots: Map<String, Point> = emptyMap(), val kept: Map<String, Kept> = emptyMap(), val last: By? = null, val here: Here? = null, val asked: Map<String, Point> = emptyMap(),
-        /** The time zones of [spots], where the lookup says them. */ val zones: Map<String, String> = emptyMap())
+        /** The time zones of [spots], where the lookup says them. */ val zones: Map<String, String> = emptyMap(), /** What a service said of the ways of a day, by [way]. */ val ways: Map<String, Go> = emptyMap())
+    /** An answer for a way of a day: the [minutes] on it, and how long [before] the time to be there one has to go. */
+    @Serializable data class Go(val minutes: Int, val before: Int, val at: Long = 0)
+    /** The name of the way from [a] to [b]. */
+    fun way(a: Point, b: Point, by: By) = "${place(a)}>${place(b)} $by"
     /** [leave] is when to go, on the clocks of [zone], the place of the booking, or of the phone when that is null. [far]: the trip changes its
      *  clocks, so the place is named. With [there] the person is at the place, and nothing else counts. [answered]: a service said it, also when it is [about]. */
     data class Plan(val start: Start, val by: By, val minutes: Int, val about: Boolean, val leave: Instant, val there: Boolean = false, /** The next booking close behind: "Then 17:40: Train to Nordhafen." */ val then: String = "",

@@ -21,7 +21,7 @@ object RentalDesk {
         try { w.branches(id, web(ctx, w)) } catch (e: CancellationException) { throw e } catch (_: Exception) {}
     }
 
-    private fun web(ctx: Context, w: FolderWork) = object : RentalBranch.Web {
+    internal fun web(ctx: Context, w: FolderWork) = object : RentalBranch.Web {
         override suspend fun search(q: String) = WebSearch.hits(q).map { RentalBranch.Hit(it.url, it.title) }
         override suspend fun page(url: String): String? = withContext(Dispatchers.IO) {
             val safe = runCatching { Ssrf.check(url).toString() }.getOrNull() ?: return@withContext null

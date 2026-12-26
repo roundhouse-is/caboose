@@ -56,6 +56,8 @@ class TripActs(
     /** The same for a planned stop with another name, address, day or time. */
     val change: ((String, FolderEntry) -> Unit)? = null,
     val takeOut: ((FolderEntry) -> Unit)? = null,
+    /** The plan of a day. Null where nothing can be changed. */
+    val day: DayActs? = null,
     val close: () -> Unit,
     /** What the person says is right of a booking that does not agree with its paper, see [BookingCompare]. */ val keep: ((FolderEntry, BookingCompare.Choice) -> Unit)? = null,
     /** Opens a new chat with these words in it, not sent. */ val ask: ((String) -> Unit)? = null,

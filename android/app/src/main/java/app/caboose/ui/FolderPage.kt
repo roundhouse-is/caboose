@@ -608,6 +608,8 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
                 plan = if (closed) null else ({ said, marks -> away(said) { w -> val old = w.plan(id, marks); { it.undo(id, entries = old) } } }),
                 change = if (closed) null else ({ said, e -> away(said) { w -> val old = w.correct(id, e); { it.undo(id, entries = old) } } }),
                 takeOut = if (closed) null else ({ e -> away("Taken out") { w -> val old = w.takeOut(id, e.id); { it.undo(id, entries = old) } } }),
+                day = if (closed) null else DayActs(if (asks && appVm!!.caps.collectAsStateWithLifecycle().value.tools) ({ d, w -> ask(null); exchange?.send(FolderTool.planWords(d, w), emptyList(), "Text", FolderTool.planRef(d)); ComposerFocus.wanted.value = false }) else null,
+                    { d -> away("The plan of ${FolderTrip.on(d).substringBefore(' ')} is off the day") { w -> val old = w.clearPlan(id, "$d"); { it.undo(id, entries = old) } } }, id),
                 keep = keep, ask = if (asks) ({ q -> FolderDesk.question.value = id to q }) else null, close = { scope.launch { FolderDesk.close(ctx, id) } })
             // One booking alone makes no trip, but it has the same card.
             val booking = trip ?: state.dayTrip.takeIf { shopRole == null }
@@ -639,7 +641,10 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
                 val towns = frame.stops.filter { !it.cancelled }.map { it.place }
                 if (towns.any { p -> tripData.seen.none { TripFrame.same(it, p) } }) FolderDesk.setTrip(ctx, id, tripData.copy(seen = (tripData.seen + towns).distinct()))
             }
-            MomentPart(f, next, remind, state, files, acts, spot, ::away, boarding.on(next.card))
+            // A trip that nothing is booked for yet has its days too, so that they can be planned.
+            val byDay = remember(frame, plan, trip == null, f.kind) { if (frame != null && plan != null && plan.sections.isEmpty() && trip == null) TripPlan.bare(frame) else plan }
+            val planned = rememberDayStops(entriesRead.orEmpty(), trip, byDay, today)
+            MomentPart(f, next, remind, state, files, acts, spot, ::away, boarding.on(next.card), if (closed || today !in planned.days) null else planned to trip?.days?.firstOrNull { it.day == today }?.rows.orEmpty())
             BoardingCardHost(boarding, next.card)
             if (frame != null && phase != null) TripFrameLine(frame, phase, !closed && phase.name != TripPhase.AFTER, receipts, missed = calendar.missed, onUndo = { key -> receipts.removeAll { it.first == key }; scope.launch { FolderDesk.setTrip(ctx, id, TripData.of(f.trip).let { it.copy(dropped = it.dropped + key) }) } }, onChange = { framing = true }) { ask, yes ->
                 val next = if (!yes) tripData.copy(hidden = tripData.hidden + ask.key) else if (ask.end) tripData.copy(to = ask.day.toString()) else tripData.copy(from = ask.day.toString())
@@ -748,9 +753,6 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
                 onSame = { t, yes -> away(if (yes) "Counted once" else "Both are counted") { w -> FolderCare(w).samePayment(id, t.key, yes); { FolderCare(it).samePayment(id, t.key, null) } } }, covered = ::medical) }
             val afterTrip = phase?.name == TripPhase.AFTER
             if (afterTrip) expenses()
-            // A trip that nothing is booked for yet has its days too, so that they can be planned.
-            val byDay = remember(frame, plan, trip == null, f.kind) { if (frame != null && plan != null && plan.sections.isEmpty() && trip == null) TripPlan.bare(frame) else plan }
-            val planned = rememberDayStops(entriesRead.orEmpty(), trip, byDay, today)
             val days = byDay != null && phase != null && byDay.sections.isNotEmpty() && (trip != null || f.kind == Folder.TRIP)
             if (trip != null || days || planned.days.isNotEmpty()) CompositionLocalProvider(LocalChips provides chips) {
                 val mark = { eid: Long -> spot.mark(FolderSpot.entry(eid)) }; val at = clock ?: rememberNow()

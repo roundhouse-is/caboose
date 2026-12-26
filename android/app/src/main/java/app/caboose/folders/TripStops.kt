@@ -23,11 +23,14 @@ import app.caboose.place.Spot as Point
 
 /**
  * What makes an address of the folder a planned stop, kept in [FolderEntry.plan]: the day it is [on], the time it is [about] or blank, and
- * [turn], the second of the day at which the person put one without a time. Version 0.20.0 and older read none of it and show the address
+ * [turn], the second of the day at which the person put one without a time. A stop of a plan that Caboose [made] also holds the minutes to
+ * [stay] and what the checks of [DayMaker] need when a booking moves. Version 0.20.0 and older read none of it and show the address
  * in Numbers. An entry of the kind [Leg.KIND] with one more mark would ring there like a booking.
  */
 @Serializable
-data class StopMark(val on: String = "", val about: String = "", val turn: Int? = null) {
+data class StopMark(val on: String = "", val about: String = "", val turn: Int? = null, val made: Boolean = false, val stay: Int? = null,
+    /** The opening hours as the page of the place gives them, word by word, the host of that page and the day it was read. */
+    val hours: String = "", val site: String = "", val seen: String = "", val outside: Boolean = false, val meal: Boolean = false, /** As in [DayPlace.holiday]. */ val holiday: Int = 0) {
     val text: String get() = json.encodeToString(this)
 
     companion object {
@@ -51,8 +54,8 @@ class PlannedStop(val entry: FolderEntry, val mark: StopMark) {
  */
 object TripStops {
     /** How to get to a stop from the one before. [from] is the stay where the day begins, or blank. */
-    data class Way(val minutes: Int, val by: Leave.By, val from: String = "") {
-        val words get() = "About ${Leave.span(minutes)} ${by.words}" + if (from.isEmpty()) "" else " from $from"
+    data class Way(val minutes: Int, val by: Leave.By, val from: String = "", /** A travel service said it. */ val said: Boolean = false) {
+        val words get() = (if (said) "" else "About ") + "${Leave.span(minutes)} ${by.words}" + if (from.isEmpty()) "" else " from $from"
     }
     /** A line of the day: a booking or a planned stop. [at] is the second of the day that puts it in order. */
     class Item(val row: TripRow?, val stop: PlannedStop?, val at: Int, val way: Way? = null) {
@@ -60,6 +63,8 @@ object TripStops {
         /** As the menu of a stop beside it names it. */
         val name: String get() = stop?.name ?: row!!.stop.let { s -> if (row.ends && s.leg.type == Leg.STAY) "the check-out" else if (row.ends) "the return of the car" else if (s.leg.type == Leg.STAY && s.leg.name.isNotEmpty()) s.leg.name else s.leg.title(s.entry.words) }
     }
+    /** Where a flight, a train or a boat of an earlier day comes in, called [name], and at which minute of the day. The whole day is gone while it is still under way. */
+    class Landed(val leg: Leg, val at: Int, val spot: Point?) { val name get() = leg.to.name.ifEmpty { leg.to.code }.ifEmpty { "where you arrive" } }
     /** A way for the maps app over [places]. The first of them is number [first] of the day. [from] is the place before it, or blank for where the person is. */
     data class Route(val first: Int, val places: List<String>, val from: String, val by: String) {
         /** The words on its button. [only]: the whole day is in it. */
@@ -67,7 +72,9 @@ object TripStops {
     }
 
     /** A day with its lines in order. [zone] is the one of the place, or blank. [car]: the person has a rental car for a part of the day. */
-    class DayPlan(val day: LocalDate, val items: List<Item>, val zone: String, private val spot: Point?, private val car: Boolean, private val last: Leave.By?) {
+    class DayPlan(val day: LocalDate, val items: List<Item>, val zone: String, private val spot: Point?, private val car: Boolean, internal val last: Leave.By?,
+        /** Where the day begins, and for each line where one comes to and where one leaves it. [driven]: whether the car is there on the way to a line, with one more for after the last. */
+        val begin: Point? = null, /** The journey over night that ends on the day. */ val landed: Landed? = null, /** No stay and no journey is before the day, so it begins at home. */ val home: Boolean = false, val places: List<Pair<Point?, Point?>> = emptyList(), val driven: List<Boolean> = emptyList()) {
         val planned get() = items.any { it.stop != null }
         private fun clocks(phone: ZoneId) = Zones.of(zone) ?: phone
 
@@ -148,10 +155,21 @@ object TripStops {
     }
     /** What the lookup and the maps app are asked for. A name alone is looked for in the town of that day. */
     fun where(s: PlannedStop, town: String) = if (s.address.isEmpty() && town.isNotEmpty() && !s.name.contains(town, true)) "${s.name}, $town" else s.entry.value
+    /** True when [leg], booked as [words], is the place that the person planned as [s]. Then it stands once, as the booking, and comes back when that is cancelled. */
+    fun same(s: PlannedStop, leg: Leg, words: String, known: Leave.Known = Leave.Known(), town: String = ""): Boolean {
+        val b = booking(leg, words, known); val says = b.says(s.name, s.address, known.spots[where(s, town)])
+        // The person put it there and booked it later under another name. Of two places in one house that a plan has, both stay.
+        return says >= PlaceAlike.Says.LIKELY || says == PlaceAlike.Says.MAYBE && !s.mark.made && s.address.isNotEmpty() && Leg.plain(leg.from.address) == Leg.plain(s.address)
+    }
+    fun booking(leg: Leg, words: String, known: Leave.Known) = PlaceAlike.Booking(leg, words, Leave.point(leg.from.address, leg.from.lat, leg.from.lon, known))
+    /** How one gets about over [metres]: by the rental car while it is there, else the way chosen [last], else on foot when it is near. Nobody drives to the [desk] where the car waits. */
+    fun by(metres: Double, driven: Boolean, last: Leave.By?, desk: Boolean = false): Leave.By =
+        if (driven) Leave.By.CAR else last?.takeIf { !(desk && it == Leave.By.CAR) && (it != Leave.By.FOOT || Leave.estimate(metres, it) <= LONG_WALK) } ?: if (metres <= WALK_M) Leave.By.FOOT else Leave.By.TRANSIT
+
     /** The addresses of a day whose places and zones the ways and the sunset need. */
     fun addresses(day: LocalDate, rows: List<TripRow>, stops: List<PlannedStop>, trip: FolderTrip?, town: String): List<String> {
         val (a, z) = stays(day, trip); val l = listOfNotNull(a, z).map { it.leg } + rows.map { it.stop.leg }
-        return (stops.filter { it.day == day }.map { where(it, town) } + l.flatMap { listOf(it.from, it.to) }.filter { it.lat == 0.0 && it.lon == 0.0 || it.zone.isEmpty() }.map { it.address } + town).filter { it.isNotBlank() }.distinct()
+        return (stops.filter { it.day == day }.map { where(it, town) } + (l + listOfNotNull(landing(day, trip)?.first?.leg)).flatMap { listOf(it.from, it.to) }.filter { it.lat == 0.0 && it.lon == 0.0 || it.zone.isEmpty() }.map { it.address } + town).filter { it.isNotBlank() }.distinct()
     }
 
     /** The stays of the night before [day] and of the night after it. */
@@ -159,6 +177,12 @@ object TripStops {
         val l = trip?.stops.orEmpty().filter { it.leg.type == Leg.STAY && !it.leg.cancelled }; fun end(s: Stop) = s.endDay ?: s.day.plusDays(1)
         return l.lastOrNull { it.day < day && end(it) >= day } to l.lastOrNull { it.day <= day && end(it) > day }
     }
+
+    /** The journey of an earlier day that comes in on [day], and at which minute, or is under way all through it. An arrival without its day is the first such time after the start. */
+    private fun landing(day: LocalDate, trip: FolderTrip?): Pair<Stop, Int>? = trip?.stops.orEmpty().filter { it.leg.moves && !it.leg.cancelled && it.day < day }.mapNotNull { s ->
+        val on = s.endDay ?: s.endTime?.let { e -> s.time?.let { if (e < it) s.day.plusDays(1) else s.day } } ?: return@mapNotNull null
+        if (on < day) null else s to if (on > day) DAY / 60 else (s.endTime?.toSecondOfDay() ?: (DAY / 2)) / 60
+    }.maxByOrNull { it.second }
 
     /**
      * The [rows] of [day] with its planned [stops]. A stop with a time stands at that time, and one that the person moved where they put it. One
@@ -175,15 +199,18 @@ object TripStops {
             val l = i.row!!.stop.leg
             return if (l.moves) at(if (out) l.to else l.from) else if (l.type == Leg.CAR) at(l.branch(i.row.ends)) else (if (i.row.ends) at(l.last) else null) ?: at(l.from)
         }
+        val landed = landing(day, trip)?.let { (s, t) -> Landed(s.leg, t, at(s.leg.to)?.spot) }
+        /** Where the day begins: where a journey over night comes in, else at the stay. */
+        val first = if (landed != null) landed.spot else stay(morning)?.spot
         val items = ArrayList<Item>(); var top = 0
         // A booking without a time is at noon, as in the days of the trip, and a check-out begins the day.
         for (r in rows) { val t = if (r.ends) r.stop.endTime else r.stop.time; top = maxOf(top, t?.toSecondOfDay() ?: if (r.ends && r.stop.leg.type == Leg.STAY) 0 else DAY / 2); items += Item(r, null, top) }
-        val mine = stops.filter { it.day == day }
+        val mine = stops.filter { s -> s.day == day && rows.none { same(s, it.stop.leg, it.stop.entry.words, known, town) } }
         mine.mapNotNull { s -> (s.about?.toSecondOfDay() ?: s.mark.turn?.coerceIn(0, DAY - 1))?.let { Item(null, s, it) } }.sortedBy { it.at }.forEach { i -> items.add(items.indexOfFirst { it.at > i.at }.let { if (it < 0) items.size else it }, i) }
         for (s in mine.filter { it.about == null && it.mark.turn == null }) {
             val p = looked(where(s, town))?.spot; var best = items.size; var least = Double.MAX_VALUE
             if (p != null) for (n in items.size downTo 0) {
-                val a = (if (n == 0) stay(morning) else spot(items[n - 1], true))?.spot; val b = (if (n == items.size) stay(night) else spot(items[n], false))?.spot
+                val a = if (n == 0) first else spot(items[n - 1], true)?.spot; val b = (if (n == items.size) stay(night) else spot(items[n], false))?.spot
                 val more = if (a != null && b != null) PlaceText.distance(a, p) + PlaceText.distance(p, b) - PlaceText.distance(a, b) else PlaceText.distance(a ?: b ?: continue, p)
                 if (more < least - 1) { least = more; best = n }
             }
@@ -197,12 +224,13 @@ object TripStops {
         }
         fun way(n: Int): Way? {
             val i = items[n]; if (!i.holds) return null
-            val before = items.take(n).lastOrNull { it.holds }; val a = (if (before != null) spot(before, true) else stay(morning)) ?: return null; val b = spot(i, false) ?: return null
-            val metres = PlaceText.distance(a.spot, b.spot); if (metres <= CLOSE_M) return null
+            val before = items.take(n).lastOrNull { it.holds }; val a = (if (before != null) spot(before, true)?.spot else first) ?: return null; val b = spot(i, false)?.spot ?: return null
+            val metres = PlaceText.distance(a, b); if (metres <= CLOSE_M) return null
             // Nobody drives to the desk where the car waits.
             val desk = i.row?.let { it.stop.leg.type == Leg.CAR && !it.ends } == true
-            val by = if (driven(n)) Leave.By.CAR else last?.takeIf { !(desk && it == Leave.By.CAR) && (it != Leave.By.FOOT || Leave.estimate(metres, it) <= LONG_WALK) } ?: if (metres <= WALK_M) Leave.By.FOOT else Leave.By.TRANSIT
-            return Way(Leave.estimate(metres, by), by, if (before == null) morning!!.leg.name.ifEmpty { "where you stay" } else "").takeIf { it.minutes <= MOST }
+            val by = by(metres, driven(n), last, desk)
+            val go = known.ways[Leave.way(a, b, by)]
+            return Way(go?.minutes ?: Leave.estimate(metres, by), by, if (before != null) "" else landed?.name ?: morning!!.leg.name.ifEmpty { "where you stay" }, go != null).takeIf { it.minutes <= MOST }
         }
         val shown = if (items.none { it.stop != null }) items else items.mapIndexed { n, i -> Item(i.row, i.stop, i.at, way(n)) }
         val held = shown.filter { it.holds }; val journey = held.indexOfLast { it.row?.stop?.leg?.moves == true }
@@ -211,7 +239,8 @@ object TripStops {
         val end = here.reversed().firstNotNullOfOrNull { spot(it, true) } ?: stay(night) ?: (if (journey < 0) stay(morning) else null) ?: looked(town)
         val booked = here.mapNotNull { i -> i.row?.takeIf { !(it.ends && it.stop.leg.type == Leg.STAY) }?.stop?.leg }.map { l -> if (l.moves) l.to.zone else l.from.zone.ifEmpty { l.last.zone } }
         val zone = sequenceOf(booked.lastOrNull(), night?.leg?.from?.zone, end?.zone, booked.lastOrNull { it.isNotEmpty() }, morning?.takeIf { stayed }?.leg?.from?.zone, trip?.zoneOn(day)).firstOrNull { !it.isNullOrEmpty() }.orEmpty()
-        return DayPlan(day, shown, zone, end?.spot, items.indices.any(::driven), last)
+        return DayPlan(day, shown, zone, end?.spot, items.indices.any(::driven), last, first, landed, morning == null && landed == null && trip?.stops.orEmpty().none { it.leg.moves && !it.leg.cancelled && it.day < day },
+            items.map { spot(it, false)?.spot to spot(it, true)?.spot }, (0..items.size).map(::driven))
     }
 
     /**

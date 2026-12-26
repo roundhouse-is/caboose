@@ -99,6 +99,13 @@ object Met {
         )
     }
 
+    /** The hours of [day] in which it rains, by the forecast for each hour. Beyond those it says nothing. */
+    fun wet(json: String, day: LocalDate, zone: ZoneId): Set<Int> {
+        val series = ((((runCatching { Json.parseToJsonElement(json) as? JsonObject }.getOrNull() ?: return emptySet())["properties"]) as? JsonObject)?.get("timeseries") as? JsonArray) ?: return emptySet()
+        return series.mapNotNull { (it as? JsonObject)?.let(::entry) }.filter { it.t.atZone(zone).toLocalDate() == day && it.n1 != null && (it.n1.chance?.let { c -> c >= WET_CHANCE } ?: ((it.n1.mm ?: 0.0) >= WET_MM)) && (it.n1.mm ?: 1.0) >= WET_LEAST }.map { it.t.atZone(zone).hour }.toSet()
+    }
+    private const val WET_CHANCE = 50.0; private const val WET_MM = 0.5; private const val WET_LEAST = 0.2
+
     private fun day(d: LocalDate, es: List<Entry>, zone: ZoneId): WeatherCard.Day? {
         val temps = es.mapNotNull { it.temp } + es.flatMap { listOfNotNull(it.n6?.max, it.n6?.min) }
         if (temps.isEmpty()) return null

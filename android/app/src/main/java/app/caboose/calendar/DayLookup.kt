@@ -2,6 +2,7 @@ package app.caboose.calendar
 
 import app.caboose.data.AppDb
 import app.caboose.folders.Folder
+import app.caboose.folders.FolderAsk
 import app.caboose.folders.FolderCheck
 import app.caboose.folders.FolderEntry
 import app.caboose.folders.FolderMail
@@ -203,6 +204,12 @@ object DayLookup {
         return Built(lines.joinToString("\n"))
     }
 
+    /** The places that the person plans to go to on a day of the trip. They say in their words that nothing is booked. */
+    internal fun planned(f: Folder, state: FolderState, own: List<FolderEntry>): List<Entry> = FolderAsk.planned(state, own).map { s ->
+        Entry(MailText.header(f.shown), "planned", MailText.header(listOf(s.name, s.address).filter { it.isNotEmpty() }.joinToString(", ")) + " (planned by the user, not booked)", s.mark.on + if (s.about != null) "T${s.mark.about}" else "",
+            s.mark.on, FolderState.on(s.day) + if (s.about != null) ", about ${s.mark.about}" else "", role = "planned", folderId = f.id, entryId = s.entry.id)
+    }
+
     private fun entry(e: FolderState, f: Folder, e0: FolderEntry, zone: ZoneId): Entry? {
         if (e0.kind !in KINDS) return null
         if (!e0.current && e0.sure) return null
@@ -258,6 +265,7 @@ object DayLookup {
             val state = FolderState(mails[f.id].orEmpty(), own, zone)
             views += ScanFolder(f, state, own)
             for (e in state.timeline) entry(state, f, e, zone)?.let { dated += it }
+            dated += planned(f, state, own)
         }
         return Scan(views, dated, allFolders.associateBy { it.id })
     }
@@ -279,6 +287,7 @@ object DayLookup {
         val entries = dao.allEntries().filter { it.folderId in ids }.groupBy { it.folderId }
         for (f in folders) {
             val state = FolderState(mails[f.id].orEmpty(), entries[f.id].orEmpty(), zone)
+            if (app.caboose.folders.TripStops.of(entries[f.id].orEmpty()).isNotEmpty()) return true
             if (state.timeline.any { it.kind in KINDS && FolderCheck.date(it.value) != null && (it.replacedBy == null || !it.sure) }) return true
         }
         return false

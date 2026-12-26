@@ -92,7 +92,12 @@ fun TalkFolder(card: String, onUndo: () -> Unit, onPerson: (Long) -> Unit = {}, 
         NotedPanel(f, entries.filter { it.id in noted && !it.gone }.sortedBy { it.id }, onUndo, quotes = false)
         return
     }
-    if (f.state == Folder.OFFER) {
+    val plan = remember(card) { DayCard.of(card) }
+    if (plan != null) {
+        Text(plan.title, style = T.bold, color = C.text, textAlign = TextAlign.Center, modifier = Told)
+        Text(if (plan.missing.isEmpty()) "It is on the card in the chat, with Use this plan." else plan.why, style = T.small, color = C.text2, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 4.dp, bottom = 12.dp))
+        OutlineButton("End and open the chat") { onLeave(null) }
+    } else if (f.state == Folder.OFFER) {
         val mails by remember(card) { dao.mails(id) }.collectAsStateWithLifecycle(emptyList())
         Text(f.shown + mails.count { it.place == FolderMail.IN }.let { if (it == 0) "" else ", " + FolderWords.mails(it) }, style = T.bold, color = C.text, textAlign = TextAlign.Center, modifier = Told)
         Text("Pick the mails on the card in the chat. Nothing is kept before that.", style = T.small, color = C.text2, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 4.dp, bottom = 12.dp))
