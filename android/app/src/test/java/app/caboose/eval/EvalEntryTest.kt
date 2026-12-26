@@ -19,6 +19,7 @@ import java.util.Collections
 /** The shape of [EvalEntry], which another repository leans on, and that nothing is allowed there unless the question says so. */
 @RunWith(AndroidJUnit4::class)
 @Config(application = Application::class)
+@org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
 class EvalEntryTest {
     private val server = MockWebServer()
     private val asked = Collections.synchronizedList(mutableListOf<JsonObject>())
@@ -67,5 +68,15 @@ class EvalEntryTest {
 
     @Test fun `what breaks off is said and not thrown`() {
         assertTrue("unknown kind dance" in ask("dance", JsonObject(emptyMap()))["fault"]!!.jsonPrimitive.content)
+    }
+
+    @Test fun aPhotoGoesWithTheQuestion() {
+        val photo = java.io.File.createTempFile("one", ".png").apply { outputStream().use { android.graphics.Bitmap.createBitmap(40, 30, android.graphics.Bitmap.Config.ARGB_8888).compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }; deleteOnExit() }
+        val got = entry.answer(buildJsonObject {
+            put("task", "two"); put("kind", "chat"); put("server", server.url("/").toString().trimEnd('/')); put("models", """{"data":[{"id":"chat","context_length":200000}]}""")
+            putJsonObject("input") { putJsonArray("say") { add("What is this?") }; putJsonArray("photos") { add(photo.path) } }
+        })
+        assertTrue(got.toString(), "fault" !in got)
+        assertTrue(asked.any { a -> a["messages"]!!.jsonArray.last { it.jsonObject["role"]?.jsonPrimitive?.content == "user" }.toString().let { "data:image/jpeg;base64," in it && "What is this?" in it } })
     }
 }

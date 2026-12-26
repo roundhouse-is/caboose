@@ -3,6 +3,7 @@ package app.caboose.eval
 import android.app.Application
 import android.app.NotificationManager
 import androidx.test.core.app.ApplicationProvider
+import app.caboose.audio.AudioStore
 import app.caboose.TestKeyStore
 import app.caboose.agent.Agent
 import app.caboose.agent.AgentEvent
@@ -60,9 +61,9 @@ import java.util.concurrent.TimeUnit
  * the way in for the evaluation of models, which lies in a repository of its own and must not lean on the inside of the app: only the shape of
  * the JSON here is agreed on. Test code only. To be called from the main thread of a Robolectric test, one question after the other.
  *
- * In: `task` a name of its own, `kind` (chat, read, mail, price, bill, asks), `server` the address and `models` its model list, `language`,
+ * In: `task` a name of its own, `kind` (chat, read, mail, price, bill, asks, look, picture, scan, hear, speak, talk, live), `server` the address and `models` its model list, `language`,
  * `zone`, `setup` (folders, services, about_me, history, in_folder, allow, tools_off, instructions) and `input`. An approval is given only for
- * the tools named in `allow`.
+ * the tools named in `allow`. Pictures and sounds are paths of files, and `keep` is a folder for those that came out.
  *
  * Out, for a chat, `turns`: `answer`, `steps`, `gates` (what was asked for approval), `cards`, `reminders`, `first_ms`, `all_ms`, `cut`. For
  * the others the fields that the app read. `fault` when it broke off.
@@ -119,12 +120,22 @@ class EvalEntry : AutoCloseable {
 
     private suspend fun one(t: JsonObject): JsonObject = when (t.text("kind")) {
         "chat" -> chat(t); "read" -> read(t); "mail" -> mail(t); "price" -> price(t); "bill" -> bill(t); "asks" -> asks(t)
+        "look" -> senses.look(t.obj("input").text("photo")); "picture" -> senses.picture(t.obj("input")); "scan" -> senses.scan(t.obj("input").text("photo")); "hear" -> senses.hear(t.obj("input").text("sound"))
+        "speak" -> senses.speak(t.obj("input").text("text"), kept(t, "wav")); "talk" -> talk(t); "live" -> senses.live(chatOf(t), t.obj("input").list("sounds").map { it.jsonObject }, t.obj("setup").list("history").isNotEmpty(), kept(t, "wav"), gate(t))
         else -> error("unknown kind ${t.text("kind")}")
     }
 
     // A chat turn, from the message of the person to the last word of the answer
 
-    private suspend fun chat(t: JsonObject): JsonObject {
+    private val senses = EvalSenses(app)
+    private fun kept(t: JsonObject, kind: String, n: Int = 1) = File(t.text("keep").ifEmpty { app.cacheDir.path }, "${t.text("task")}.$n.$kind").path
+    private fun gate(t: JsonObject): (AgentEvent.Gate) -> Boolean { val allow = t.obj("setup").list("allow").map { plain(it.jsonPrimitive.content) }.toSet(); return { ev -> listOf(ev.tool, ev.step.name).any { plain(it) in allow } } }
+
+    private suspend fun talk(t: JsonObject): JsonObject { val c = chatOf(t); val i = t.obj("input")
+        return buildJsonObject { putJsonArray("turns") { i.list("sounds").map { it.jsonObject }.forEachIndexed { n, s -> add(senses.talk(c, s.text("wav"), s.text("frame").ifEmpty { null }, kept(t, "wav", n + 1), gate(t))) } } } }
+
+    /** The chat of a question, with all that was there before it. */
+    private suspend fun chatOf(t: JsonObject): String {
         val setup = t.obj("setup"); val now = System.currentTimeMillis()
         for (a in setup.list("about_me").map { it.jsonObject }) db.dao().insert(Memory(text = a.text("text"), source = "you", pinned = a.flag("always"), createdAt = now - DAY, topic = a.text("topic"), said = true))
         for (s in setup.list("services").map { it.jsonObject }) db.dao().insert(McpServer(name = s.text("name"), url = "${t.text("server")}/mcp/${s.text("name")}", permission = "ask"))
@@ -134,24 +145,30 @@ class EvalEntry : AutoCloseable {
         db.dao().upsert(Conversation(c, "New chat", now, now))
         setup.text("in_folder").takeIf { it.isNotEmpty() }?.let { n -> FolderChats.mark(app, c, FolderTool.card(FolderDesk.dao(app).one(ids.getValue(n))!!)); AppLock.unlock(app) }
         val said = setup.list("history").map { it.jsonObject }
-        said.forEachIndexed { i, m -> db.dao().insert(Message(conversationId = c, role = m.text("role"), content = m.text("text"), createdAt = now - (said.size - i) * 60_000L)) }
-        val allow = setup.list("allow").map { it.jsonPrimitive.content }.toSet()
-        val turns = ArrayList<JsonObject>()
-        for (say in t.obj("input").list("say").map { it.jsonPrimitive.content }) {
-            db.dao().insert(Message(conversationId = c, role = "user", content = say, createdAt = System.currentTimeMillis()))
+        said.forEachIndexed { i, m -> if (m.text("picture").isNotEmpty()) senses.drawn(c, m.text("picture"), m.text("text"), now - (said.size - i) * 60_000L) else db.dao().insert(Message(conversationId = c, role = m.text("role"), content = m.text("text"), createdAt = now - (said.size - i) * 60_000L)) }
+        return c
+    }
+
+    private suspend fun chat(t: JsonObject): JsonObject {
+        val c = chatOf(t); val i = t.obj("input"); val allowed = gate(t)
+        val turns = ArrayList<JsonObject>(); val says = i.list("say").map { it.jsonPrimitive.content }
+        for ((n, say) in says.withIndex()) {
+            // Photos and files go with the first message.
+            val newest = senses.attach(c, say, if (n > 0) emptyList() else i.list("photos").map { it.jsonPrimitive.content }, if (n > 0) emptyList() else i.list("files").map { it.jsonObject }, System.currentTimeMillis())
+            val pictures = ArrayList<JsonObject>(); val clips = ArrayList<JsonObject>()
             val out = StringBuilder(); var steps: List<ToolStep> = emptyList(); val gates = ArrayList<JsonObject>(); val cards = ArrayList<String>()
             val t0 = System.nanoTime(); var first = -1L; var cut: String? = null
-            Agent(app).run(c, db.dao().messagesOnce(c), null, useTools = true) { ev ->
+            Agent(app).run(c, db.dao().messagesOnce(c), newest, useTools = true) { ev ->
                 when (ev) {
                     is AgentEvent.Text -> { if (first < 0 && ev.delta.isNotBlank()) first = (System.nanoTime() - t0) / 1_000_000; out.append(ev.delta) }
                     is AgentEvent.Unsay -> ev.from(out)
                     is AgentEvent.Reworded -> { out.setLength(0); out.append(ev.text) }
                     is AgentEvent.Steps -> steps = ev.steps
                     is AgentEvent.Gate -> {
-                        val yes = listOf(ev.tool, ev.step.name).any { n -> allow.any { plain(it) == plain(n) } }
-                        gates += buildJsonObject { put("tool", ev.step.name); put("summary", ev.summary); put("args", ev.step.args); put("allowed", yes) }
-                        ev.decide.complete(yes)
+                        gates += senses.asked(ev, allowed)
                     }
+                    is AgentEvent.Image -> pictures += buildJsonObject { val to = File(kept(t, "jpg", turns.size * 10 + pictures.size + 1)); if (ev.path.isNotEmpty()) { to.writeBytes(senses.small(ev.path)); put("file", to.name) }; put("prompt", ev.prompt); put("model", ev.model); put("made", ev.made) }
+                    is AgentEvent.Clip -> clips += buildJsonObject { val to = File(kept(t, "wav", turns.size * 10 + clips.size + 1)); AudioStore.sound(ev.path).copyTo(to, overwrite = true); put("sound", to.name); put("text", ev.text) }
                     is AgentEvent.Card -> cards += ev.stored ?: ev.fallback.orEmpty()
                     is AgentEvent.Finished -> cut = ev.cut
                     else -> {}
@@ -162,8 +179,10 @@ class EvalEntry : AutoCloseable {
                 put("said", say); put("answer", out.toString()); put("first_ms", first); put("all_ms", (System.nanoTime() - t0) / 1_000_000); put("cut", cut)
                 putJsonArray("steps") { steps.forEach { s -> addJsonObject { put("name", s.name); put("args", s.args); put("status", s.status); put("result", s.result.take(1_500)) } } }
                 putJsonArray("gates") { gates.forEach { add(it) } }
+                putJsonArray("pictures") { pictures.forEach { add(it) } }
+                putJsonArray("clips") { clips.forEach { add(it) } }
                 putJsonArray("cards") { cards.forEach { add(it) } }
-                putJsonArray("reminders") { db.reminders().allOnce().forEach { r -> addJsonObject { put("text", r.text); put("at", java.time.Instant.ofEpochMilli(r.at).atZone(java.time.ZoneId.systemDefault()).toLocalDateTime().toString()) } } }
+                put("reminders", senses.reminders())
             }
         }
         return buildJsonObject { putJsonArray("turns") { turns.forEach { add(it) } } }
@@ -226,7 +245,7 @@ class EvalEntry : AutoCloseable {
 
     private suspend fun bill(t: JsonObject): JsonObject {
         val i = t.obj("input"); val dir = File(app.cacheDir, "eval").apply { mkdirs() }
-        val page = PaperPage(i.text("page").lines().map { Piece(it, PaperPages.NOWHERE) }, emptyList(), false) { null }
+        val page = if (i.text("photo").isNotEmpty()) senses.paper(i.text("photo")) ?: return buildJsonObject { put("kind", "nothing") } else PaperPage(i.text("page").lines().map { Piece(it, PaperPages.NOWHERE) }, emptyList(), false) { null }
         val made = BillRun.make(app, listOf(Sheet(null, page)), prefs.value, null, dir) ?: return buildJsonObject { put("kind", "nothing") }
         val b = made.note.bill
         return buildJsonObject {
