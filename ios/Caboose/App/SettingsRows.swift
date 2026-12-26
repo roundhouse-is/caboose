@@ -92,6 +92,7 @@ struct SettingsRows {
         top.append(SettingsEntry("look", "Look", i.look))
         top.append(SettingsEntry("backup", "Backup", i.backup, amber: i.backup == "Not backed up"))
         top.append(SettingsEntry("more", "More", moreValue, amber: moreNeeds > 0))
+        top.append(SettingsEntry("report", Report.row))
         return SettingsResult(top: top, more: more, moreValue: moreValue, moreAmber: moreNeeds > 0)
     }
 }

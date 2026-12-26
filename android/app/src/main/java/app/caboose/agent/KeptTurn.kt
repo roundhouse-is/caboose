@@ -255,7 +255,7 @@ object KeepRules {
     private val reference = Regex(Regex.escape(MailSecrets.PREFIX) + "\\w+")
 
     /** Doing it twice gives the same: steps of an earlier version are gone over again when a backup is made or put back. */
-    private fun blank(s: String): String {
+    internal fun blank(s: String): String {
         val text = link.replace(keys(s)) { m -> if (signsIn(m.value) && "/[not" !in m.value) m.value.split('/').take(3).joinToString("/") + "/$HIDDEN" else m.value }
         // The digits of an address that may stay are no code, unless they stand beside it too.
         return Codes.candidates(link.replace(text) { " ".repeat(it.value.length) }).sortedByDescending { it.length }.fold(named.replace(field.replace(text) { it.groupValues[1] + HIDDEN }) { it.groupValues[1] + HIDDEN }) { t, c -> t.replace(Regex("(?<![A-Za-z0-9])" + Regex.escape(c) + "(?![A-Za-z0-9])"), HIDDEN) }

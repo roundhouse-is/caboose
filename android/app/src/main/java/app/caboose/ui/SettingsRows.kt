@@ -76,6 +76,7 @@ object SettingsRows {
             add(SettingsEntry("look", "Look", i.look))
             add(SettingsEntry("backup", "Backup", i.backup, amber = i.backup == "Not backed up"))
             add(SettingsEntry("more", "More", moreValue, amber = moreNeeds > 0))
+            add(SettingsEntry("report", Report.ROW))
         }
         return SettingsResult(top, more, moreValue, moreNeeds > 0)
     }

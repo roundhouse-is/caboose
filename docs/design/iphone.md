@@ -75,7 +75,7 @@ Read on 13 December 2026 from the log and the usage pages. What is not there yet
 | Scheduled runs with a list, the last runs and the tools of each | The same [rules](../architecture/scheduling.md#on-iphone), with a notification at the time instead of an exact start | Built |
 | The phone listens by itself when the server cannot, or when the person wants it | The same model and [rules](../architecture/speech.md#the-iphone-listens), in Live. The keyboard has the dictation key | Built |
 | Nowledge Mem in the place of the memory of the phone, its skills, and chats that go there | The same [rules](../architecture/memory-source.md#on-iphone). A memory named in Working Memory is not opened with a tap | Built |
-| Report this answer | The same, under More below an answer or a picture. A mail draft holds no picture, sharing does | Built |
+| Report a problem or a wish, Report this answer | The same [page](report-a-problem.md), from the last row of Settings and under More below an answer or a picture. A mail draft holds no picture, sharing does | Built |
 
 | Android has | Why it makes no sense here |
 |---|---|
@@ -158,7 +158,7 @@ Chats ── search, Folders, Pinned / Today / This week / Earlier, Memory   roo
   └─ Chat ── thread, approval, composer                              pushed, open at launch
        ├─ Live ── turntable, captions, camera, Mute, End                  full screen
        ├─ Picture ── zoom, Delete with Undo, Share                   sheet
-       └─ Report this answer ── the whole report, mail, Share        sheet
+       └─ Report this answer ── your words, what goes along, mail     sheet
 Share sheet of iOS ── New draft: what is shared, Add               sheet
 Settings ── server, models, tools, instructions, look, last answer   sheet
   ├─ Web search ── who answers, key and address, Save and check      pushed

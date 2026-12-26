@@ -164,11 +164,9 @@ Exact strings in an answer, such as a booking code, a train number, an address o
 
 ### Report an answer
 
-**Report this answer** is for an answer that is offensive or wrong in a way someone should know. A model on the server you chose wrote it, so whoever runs that server can change the model. The sheet says so and shows the whole report before anything opens: the model name, the app version and the answer, or for an image its description with the picture attached. The rest of the chat and the server's address are not in it.
+**Report this answer** is for an answer that is offensive or wrong in a way someone should know. It opens the page of [Report a problem or a wish](report-a-problem.md) with that answer attached, and one tap opens a finished mail to the makers of Caboose. The rest of the chat is not in it. A model on the server you chose wrote the answer, so whoever runs that server can change the model.
 
-**Share** opens the share sheet of Android. **Write a mail** opens a draft in your mail app and is addressed to the makers of Caboose, or to whoever [made the build](build-and-run.md#address-for-reports). They get the report and your mail address. Caboose sends nothing itself.
-
-On iPhone it is under **More** below an answer or a picture, with the same text and the same two buttons. A mail draft there holds the description of a picture and not the picture. **Share with the picture** holds both.
+On iPhone it is under **More** below an answer or a picture.
 
 ## Links and layout in an answer
 

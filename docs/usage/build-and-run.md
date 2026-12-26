@@ -30,13 +30,13 @@ The app allows cleartext `http://` so a gateway on a private network works witho
 
 ## Address for reports
 
-[Report this answer](chat.md#report-an-answer) offers a mail draft to the makers of Caboose, `hello@caboose.roundhouse.is`. A build of your own can name another address:
+[Report a problem or a wish](report-a-problem.md) and Report this answer open a finished mail to the makers of Caboose, `hello@caboose.roundhouse.is`. An Android build of your own can name another address:
 
 ```sh
 ./gradlew :app:assemblePlayDebug -Pcaboose.reportTo=reports@example.org   # or CABOOSE_REPORT_TO in the environment
 ```
 
-Set it empty and the app offers only the share sheet. A value that is not a mail address stops the build.
+The page then names that address. Set it empty and the button is **Share**. A value that is not a mail address stops the build.
 
 ## Google Drive
 

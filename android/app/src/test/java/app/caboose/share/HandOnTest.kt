@@ -14,8 +14,8 @@ import app.caboose.data.MediaItem
 import app.caboose.folders.FolderFile
 import app.caboose.ui.OneSheet
 import app.caboose.ui.PanelLogic
+import app.caboose.ui.Report
 import app.caboose.ui.openElsewhere
-import app.caboose.ui.openReport
 import app.caboose.ui.openStored
 import app.caboose.ui.shareAudio
 import app.caboose.ui.shareFile
@@ -56,9 +56,9 @@ class HandOnTest {
     @After fun back() = Dispatchers.resetMain()
 
     /** A phone whose other apps take everything, or nothing. */
-    private class Phone(base: Context, val takes: Boolean) : ContextWrapper(base) {
+    private class Phone(base: Context, val takes: Boolean, val mail: Boolean = true) : ContextWrapper(base) {
         val started = mutableListOf<Intent>()
-        override fun startActivity(intent: Intent) { if (!takes) throw ActivityNotFoundException("no app"); started += intent }
+        override fun startActivity(intent: Intent) { if (!takes || !mail && intent.action == Intent.ACTION_SENDTO)throw ActivityNotFoundException("no app"); started += intent }
     }
 
     private fun sound() = File(app.cacheDir, "audio").apply { mkdirs() }.resolve("read_1.wav").apply { writeBytes(ByteArray(64) { it.toByte() }) }
@@ -103,13 +103,28 @@ class HandOnTest {
         assertEquals(ShareFiles.NO_APP, toast({ shareFile(it, file(kept.path)) }, false))
         assertEquals(gone, toast({ openElsewhere(it, lost, row) }, true))
         assertEquals(unmade, toast({ shareImage(it, lost.path) }, true))
-        assertEquals(ShareFiles.NO_APP, toast({ openReport(it, Intent(Intent.ACTION_SEND), false) }, false))
+        assertEquals(ShareFiles.NO_APP, toast({ assertEquals(Report.Went.NOWHERE, Report.open(it, Intent(Intent.ACTION_SENDTO), Intent(Intent.ACTION_SEND))) }, false))
         val said = mutableListOf<String>()
         openStored(Phone(app, true), item(lost.path)) { said += it }
         openStored(Phone(app, false), item(kept.path)) { said += it }
         assertEquals(listOf(gone, ShareFiles.NO_APP), said)
         openStored(Phone(app, true), item(kept.path)) { said += it }
         assertEquals(2, said.size)
+    }
+
+    /** A phone with apps that take a share and none that takes a mail. */
+    @Test fun aReportGoesToTheMailAppAndWithoutOneToTheShareSheet() {
+        val d = Report.Draft(words = "The button Paid does nothing.", app = "Caboose 0.21.0, Pixel 9, Android 16")
+        fun go(phone: Phone) = Report.open(phone, Report.intent(d, emptyList(), "reports@example.org", mail = true), Report.intent(d, emptyList(), "reports@example.org", mail = false))
+        val all = Phone(app, true)
+        assertEquals(Report.Went.MAIL, go(all))
+        val mail = all.started.single()
+        assertEquals(listOf(Intent.ACTION_SENDTO, d.subject, d.mail), listOf(mail.action, mail.getStringExtra(Intent.EXTRA_SUBJECT), mail.getStringExtra(Intent.EXTRA_TEXT)))
+        assertArrayEquals(arrayOf("reports@example.org"), mail.getStringArrayExtra(Intent.EXTRA_EMAIL))
+        val noMail = Phone(app, true, mail = false)
+        assertEquals(Report.Went.SHARE, go(noMail))
+        @Suppress("DEPRECATION") val share = noMail.started.single().getParcelableExtra<Intent>(Intent.EXTRA_INTENT)!!
+        assertEquals(listOf(Intent.ACTION_SEND, d.mail), listOf(share.action, share.getStringExtra(Intent.EXTRA_TEXT)))
     }
 
     @Test fun skillsThatDoNotGoSayWhyAndLeavingThePageSaysNothing() = runBlocking {

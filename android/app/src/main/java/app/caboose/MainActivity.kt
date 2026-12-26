@@ -362,6 +362,7 @@ class MainActivity : ComponentActivity() {
                 val nav = rememberNavController()
                 val back by nav.currentBackStackEntryAsState()
                 val route = back?.destination?.route ?: ChatNav.CHATS
+                LaunchedEffect(route, settings.onboarded) { if (settings.onboarded) ReportPlace.ofRoute(route)?.let(LastPages::at) }
                 val markedChat = remember { mutableStateOf<String?>(null) }
                 val recentOpen = remember { mutableStateOf(false) }
                 val chatSearchFocus = remember { mutableStateOf(0) }
@@ -733,6 +734,7 @@ class MainActivity : ComponentActivity() {
                     WatchPageHost()
                     GiftCalendarHost()
                     GiftPageHost()
+                    ReportHost()
                 }
             }
         }

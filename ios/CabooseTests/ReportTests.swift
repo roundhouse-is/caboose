@@ -3,14 +3,69 @@ import Testing
 @testable import Caboose
 
 struct ReportTests {
-    @Test func aReportHoldsTheAnswerAndNothingElseOfTheChat() {
-        #expect(Report.text("It is 23 m long.", model: "a/b", picture: false, version: "0.1.0") == "Model: a/b\nApp: Caboose 0.1.0 (iPhone)\n\nThe answer:\nIt is 23 m long.")
-        #expect(Report.text("A red train", model: nil, picture: true, version: "0.1.0") == "Model: not recorded\nApp: Caboose 0.1.0 (iPhone)\n\nThe picture was made from this description:\nA red train")
-        #expect(Report.text(String(repeating: "a", count: Report.most + 1), model: "m", picture: false, version: "1").hasSuffix("a\n(The rest is left out.)"))
+    private struct Doc: Decodable {
+        struct Page: Decodable { let id, name: String; let only: String? }
+        struct Shelf: Decodable { let kind, shop, page: String }
+        struct Title: Decodable { let title, page: String }
+        struct Visit: Decodable { let before: [String], now: String, after: [String] }
+        struct Model: Decodable { let given, goes: String }
+        struct Secret: Decodable { let id, words, text: String, back, taken: [String] }
+        struct Server: Decodable { let kind, model, line: String }
+        struct Case: Decodable {
+            struct In: Decodable {
+                let wish: Bool, words, app, page, server: String
+                let onlyWords, picture: Bool?, back: [String]?, answer: String?, attached, most, mostWords: Int?
+            }
+            let id: String, `in`: In, rows: [[String]], ready: Bool, long: Bool?, subject, mail: String
+        }
+        let pages: [Page], folders: [Shelf], titles: [Title], visits: [Visit], models: [Model], secrets: [Secret], servers: [Server], reports: [Case]
+    }
+    private func doc() throws -> Doc {
+        final class Here {}
+        return try JSONDecoder().decode(Doc.self, from: Data(contentsOf: #require(Bundle(for: Here.self).url(forResource: "reports", withExtension: "json"))))
+    }
+
+    @Test func aPageIsOneOfTheFixedNames() throws {
+        let d = try doc()
+        #expect(ReportPlace.allCases.map { "\($0.id): \($0.rawValue)" } == d.pages.filter { $0.only != "android" }.map { "\($0.id): \($0.name)" })
+        for f in d.folders { #expect(ReportPlace(kind: f.kind, shop: f.shop).id == f.page, "\(f)") }
+        for t in d.titles { #expect((ReportPlace(rawValue: t.title)?.id ?? "") == t.page, "\(t)") }
+    }
+    @Test func theLastPagesAreKeptOnceEach() throws {
+        for v in try doc().visits {
+            let now = try #require(ReportPlace(id: v.now))
+            #expect(LastPages.visited(v.before.compactMap(ReportPlace.init(id:)), now).map(\.id) == v.after, "\(v)")
+        }
+    }
+    @Test func theServerIsItsKindAndTheNameOfTheModel() throws {
+        for m in try doc().models { #expect(Report.model(m.given) == m.goes) }
+        for s in try doc().servers { #expect(Report.server(s.kind, s.model) == s.line) }
+    }
+    @Test func keysAndPasswordsAreTakenOutUntilPutBack() throws {
+        for s in try doc().secrets {
+            let got = Report.clean(s.words, back: Set(s.back))
+            #expect(got.text == s.text, "\(s.id)")
+            #expect(got.taken == s.taken, "\(s.id)")
+            #expect(Report.clean(s.words, back: Set(s.back + got.taken)).text == s.words, "\(s.id)")
+        }
+    }
+    @Test func theMailHoldsWhatThePageShowed() throws {
+        for c in try doc().reports {
+            let i = c.in
+            var d = Report(wish: i.wish, words: i.words, onlyWords: i.onlyWords ?? false, back: Set(i.back ?? []), app: i.app, place: ReportPlace(id: i.page), server: i.server,
+                           answer: i.answer.map { .init(words: $0, picture: i.picture ?? false, attached: i.attached ?? 0) })
+            if let m = i.most { d.most = m }
+            if let m = i.mostWords { d.mostWords = m }
+            #expect(d.rows.map { [$0.label, $0.value] } == c.rows, "\(c.id)")
+            #expect(d.ready == c.ready, "\(c.id)")
+            #expect(d.long == (c.long ?? false), "\(c.id)")
+            #expect(d.subject == c.subject, "\(c.id)")
+            #expect(d.mail == c.mail, "\(c.id)")
+        }
     }
     @Test func theMailKeepsEverySign() throws {
-        let said = "1 + 1 = 2 & 50%? Größe\nnext #1", u = try #require(Report.mail(said)), c = try #require(URLComponents(url: u, resolvingAgainstBaseURL: false))
+        let said = "1 + 1 = 2 & 50%? Größe\nnext #1", d = Report(words: said, onlyWords: true), u = try #require(d.url), c = try #require(URLComponents(url: u, resolvingAgainstBaseURL: false))
         #expect(c.scheme == "mailto" && c.path == "hello@caboose.roundhouse.is")
-        #expect(c.queryItems?.map(\.value) == [Report.subject, said] && !u.absoluteString.contains("+"))
+        #expect(c.queryItems?.map(\.value) == [d.subject, said] && !u.absoluteString.contains("+"))
     }
 }

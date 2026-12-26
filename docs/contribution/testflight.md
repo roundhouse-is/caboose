@@ -153,7 +153,7 @@ The steps were walked on a simulator with build 2. Not tried there are Live, whi
 >
 > Any http address is allowed (NSAllowsArbitraryLoads), because many people run their server at home without a certificate.
 >
-> "Report this answer", under More at each answer, shows a report that the user can send to us by mail.
+> "Report this answer", under More at each answer, and "Report a problem or a wish", the last row of Settings, show a report that the user can send to us by mail.
 
 An answer can say that it wrote a document when the model never called the tool for it. Then there is no card. It happened once in four tries through OpenRouter, although the instructions forbid it. Asking again helps.
 

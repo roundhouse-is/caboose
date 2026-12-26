@@ -1,7 +1,7 @@
 import SwiftUI
 
 enum SettingsPage: Hashable {
-    case server, connections, search, mayDo, instructions, voice, look, backup, more, skills, suggestions, browser, lock, about, shopping, runTimes, whatsNew
+    case server, connections, search, mayDo, instructions, voice, look, backup, more, skills, suggestions, browser, lock, about, shopping, runTimes, whatsNew, report
     case computer(ComputerAt)
 }
 
@@ -11,6 +11,7 @@ struct SettingsView: View {
     static let privacy = URL(string: "https://caboose.roundhouse.is/privacy/")!
     var focus: ConnectionsFocus? = nil
     @Environment(AppModel.self) private var app
+    @Environment(Router.self) private var router
     @Environment(\.dismiss) private var dismiss
     @State private var path: [SettingsPage] = []
     private enum ConnectionsSheet: Identifiable {
@@ -93,6 +94,7 @@ struct SettingsView: View {
                         case "backup": NavigationLink(value: SettingsPage.backup) { settingsRow(e) }
                         case "lock": NavigationLink(value: SettingsPage.lock) { settingsRow(e) }
                         case "more": NavigationLink(value: SettingsPage.more) { settingsRow(e) }
+                        case "report": NavigationLink(value: SettingsPage.report) { settingsRow(e) }
                         default: EmptyView()
                         }
                     }
@@ -124,7 +126,8 @@ struct SettingsView: View {
                     case .shopping: ShoppingSettingsPage()
                     case .runTimes: RunTimesPage()
                     case .whatsNew: WhatsNewPage()
-                    case .computer(let place): ComputerPages(place: place, path: $path) { dismiss() }
+                    case .report: ReportPage()
+                    case .computer(let place): ComputerPages(place: place, path: $path) { dismiss() }.onAppear { LastPages.at(.computer) }
                     }
                 }
                 .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() }.tint(Ink.text) } }
@@ -170,6 +173,8 @@ struct SettingsView: View {
             #endif
             await app.refresh()
         }
+        // Back on the page under this sheet.
+        .onDisappear { LastPages.at(router.place) }
         .presentationBackground(Ink.ground)
     }
 }
@@ -575,6 +580,7 @@ extension View {
     /// A page of Settings under the first one.
     func settingsPage(_ title: String) -> some View {
         tint(Ink.soft).scrollContentBackground(.hidden).groundedFlush().navigationTitle(title).toolbarTitleDisplayMode(.inline)
+            .onAppear { if let p = ReportPlace(rawValue: title) { LastPages.at(p) } }
     }
 }
 

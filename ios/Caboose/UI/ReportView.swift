@@ -1,53 +1,166 @@
 import SwiftUI
 
-/// A report about one answer. It holds the answer, the model and the app version, and nothing else of the chat.
-nonisolated enum Report {
-    static let label = "Report this answer", subject = "Report about an answer in Caboose"
-    /// Where a mail goes. The same address as in the Android app.
-    static let to = "hello@caboose.roundhouse.is"
-    /// A mail app takes the whole text as a part of an address.
-    static let most = 8_000
-
-    static func text(_ answer: String, model: String?, picture: Bool, version: String) -> String {
-        let words = PastChats.plain(answer)
-        return ["Model: \(model?.isEmpty == false ? model! : "not recorded")", "App: Caboose \(version) (iPhone)", "",
-         picture ? "The picture was made from this description:" : "The answer:",
-         words.count > most ? words.prefix(most) + "\n(The rest is left out.)" : words].joined(separator: "\n")
-    }
-    static func mail(_ text: String) -> URL? { Mailto.url([to], subject, text) }
-}
-
-/// Shows the whole report first. Nothing leaves the app until the user sends it in the app they picked.
+/// The report about one answer, as a sheet over its chat.
 struct ReportView: View {
     let entry: Entry, store: Store
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.openURL) private var open
-    @State private var noMail = false
-    private var text: String {
-        Report.text(entry.text, model: entry.model, picture: entry.kind == .picture, version: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")
-    }
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    Text("A model on the server you chose made this answer. The makers of Caboose do not run that server and cannot see your chats. To have the model changed, share the report with whoever runs the server.").voice(.body)
-                    Text("Nothing is sent by itself. This opens in an app you pick, and you can change it there first.").voice(.small, Ink.soft)
-                    Text(text).voice(.small).textSelection(.enabled).padding(14).frame(maxWidth: .infinity, alignment: .leading).card(Ink.line)
-                    Text("A mail goes to \(Report.to), the makers of Caboose. They get this report and your mail address, and nothing else of the chat.").voice(.small, Ink.soft)
-                    if noMail { NoteCard(color: Ink.amber, title: "No mail app on this iPhone", line: "Share the report instead.") }
-                    Button("Write a mail") { if let u = Report.mail(text) { open(u) { noMail = !$0 } } }.buttonStyle(MainButton())
-                    share.buttonStyle(OutlineButton())
-                }
-                .padding(20)
-            }
-            .grounded().navigationTitle(Report.label).toolbarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close", systemImage: "xmark") { dismiss() }.tint(Ink.text) } }
+            ReportPage(entry: entry, store: store)
+                .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close", systemImage: "xmark") { dismiss() }.tint(Ink.text) } }
         }
     }
-    /// A picture goes along, because it is what the report is about.
-    @ViewBuilder private var share: some View {
-        if entry.kind == .picture, let f = entry.file {
-            ShareLink(item: store.media.appending(path: f), subject: Text(Report.subject), message: Text(text)) { Text("Share with the picture") }
-        } else { ShareLink(item: text, subject: Text(Report.subject)) { Text("Share") } }
+}
+
+/// The whole of a report: the words, what goes with them, and the button. Nothing leaves the app until the person sends it in the app that opens.
+struct ReportPage: View {
+    /// The answer that it is about, and where its picture is.
+    var entry: Entry?, store: Store?
+    @Environment(AppModel.self) private var app
+    @Environment(\.openURL) private var open
+    @Environment(\.dynamicTypeSize) private var type
+    @Environment(\.verticalSizeClass) private var high
+    @State private var wish = false
+    @State private var words = ""
+    @State private var back: Set<String> = []
+    @State private var onlyWords = false
+    @State private var places = LastPages.list
+    @State private var place = LastPages.list.first
+    @State private var changing = false
+    @State private var shown = false
+    @State private var sharing = false
+    @State private var after = ""
+    @FocusState private var typing: Bool
+
+    private func report(attached: Int = 0) -> Report {
+        Report(wish: wish, words: words, onlyWords: onlyWords, back: back, app: Report.thisPhone, place: place, server: Report.server(app, wrote: entry?.model),
+               answer: entry.map { .init(words: PastChats.plain($0.text), picture: $0.kind == .picture, attached: attached) })
+    }
+
+    var body: some View {
+        let r = report(), fixed = high != .compact
+        // Beside the keyboard and with the largest text only the button stays, to leave room for the words.
+        let whole = fixed && !typing && (!type.isAccessibilitySize || !after.isEmpty)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                kinds
+                field(r)
+                if r.long { Text(Report.long).voice(.body) }
+                if !r.taken.isEmpty { key(r.taken) }
+                if onlyWords {
+                    Text("Only your words are sent.").voice(.body, Ink.soft)
+                    link("Send the rest too") { onlyWords = false }
+                } else {
+                    head("This goes with it").accessibilityAddTraits(.isHeader).padding(.top, 8)
+                    VStack(alignment: .leading, spacing: 0) { ForEach(r.rows) { row in if row.id != r.rows[0].id { Rule() }; line(row) } }.padding(.horizontal, 14).card()
+                    link("Send only my words") { onlyWords = true }
+                }
+                if !whole { about }
+                if !fixed { buttons(r) }
+            }
+            .padding(16).frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect).onTapGesture { typing = false }
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) { if fixed { VStack(spacing: 0) { Rule(heavy: true); VStack(alignment: .leading, spacing: 0) { if whole { about }; buttons(r) }.padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 12) }.background(Ink.ground) } }
+        .scrollDismissesKeyboard(.interactively).grounded().navigationTitle(Report.title).toolbarTitleDisplayMode(.inline)
+        // A pull that is meant for the keyboard would close the sheet, and the words with it.
+        .interactiveDismissDisabled(!words.isEmpty)
+        .sheetUnderLock(isPresented: $sharing, when: .closes) { SystemShare(items: [r.mail]) }
+    }
+
+    private var kinds: some View {
+        ButtonPairView {
+            ForEach([false, true], id: \.self) { miss in
+                Button { wish = miss } label: {
+                    Text(miss ? Report.miss : Report.wrong).voice(.smallStrong, wish == miss ? Ink.ground : Ink.text).multilineTextAlignment(.center)
+                        .padding(.horizontal, 10).padding(.vertical, 10).frame(maxWidth: .infinity, minHeight: 48)
+                        .background(wish == miss ? Ink.text : .clear, in: .rect(cornerRadius: 14)).overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(wish == miss ? Ink.text : Ink.edge, lineWidth: 2) }
+                        .contentShape(.rect)
+                }
+                .buttonStyle(.plain).accessibilityAddTraits(wish == miss ? .isSelected : [])
+            }
+        }
+    }
+
+    /// The words as they were typed while the person types, and as they go when not: then the places where a key stood are marked.
+    @ViewBuilder private func field(_ r: Report) -> some View {
+        let label = wish ? "What do you miss?" : entry != nil ? "What is wrong with the answer?" : "What is wrong?"
+        let marked = !typing && r.text.contains(Report.gone)
+        ZStack(alignment: .topLeading) {
+            if words.isEmpty { Text("\(label) \(entry != nil && !wish ? "You can leave this empty." : "One sentence is enough.")").voice(.body, Ink.faint).allowsHitTesting(false).accessibilityHidden(true) }
+            if marked { Text(shows(r.text)).voice(.body).frame(maxWidth: .infinity, alignment: .leading).accessibilityHidden(true) }
+            // It stays under the marked words, so that a tap goes on writing where the finger is.
+            TextField("", text: $words, axis: .vertical).voice(.body).focused($typing).opacity(marked ? 0.02 : 1).frame(maxHeight: marked ? 0 : nil, alignment: .top).clipped()
+                .accessibilityLabel(label).accessibilityValue(r.text)
+                .onChange(of: words) { if words.count > Report.field { words = String(words.prefix(Report.field)) } }
+        }
+        .padding(12).frame(maxWidth: .infinity, minHeight: 112, alignment: .topLeading).card(Ink.edge).contentShape(.rect).onTapGesture { typing = true }
+    }
+    private func shows(_ text: String) -> AttributedString {
+        var all = AttributedString()
+        for (i, part) in text.components(separatedBy: Report.gone).enumerated() {
+            if i > 0 { var mark = AttributedString(Report.gone); mark.backgroundColor = Ink.amberFill; mark.foregroundColor = Ink.amberText; all += mark }
+            all += AttributedString(part)
+        }
+        return all
+    }
+
+    private func key(_ taken: [String]) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(taken.count == 1 ? "A key is taken out" : "\(taken.count) keys are taken out").voice(.strong)
+            Text("We never need a key or a password.").voice(.body, Ink.soft)
+            Button(taken.count == 1 ? "It is not a key, put it back" : "They are not keys, put them back") { typing = false; back.formUnion(taken) }.buttonStyle(OutlineButton()).padding(.top, 6)
+        }
+        .padding(14).frame(maxWidth: .infinity, alignment: .leading).card(Ink.amber)
+        .onAppear { AccessibilityNotification.Announcement("A key is taken out").post() }
+    }
+
+    /// One line of what goes along. The page can be another one of the last, and what is long opens under its line.
+    @ViewBuilder private func line(_ row: Report.Row) -> some View {
+        let others = row.label == "Page" ? places.filter { $0 != place } : []
+        let name = Text(row.label).voice(.small, Ink.soft), value = Text(row.value).voice(.body).frame(maxWidth: .infinity, alignment: .leading)
+        let act = Group {
+            if !others.isEmpty { link(changing ? "Close" : "Change", "\(changing ? "Close" : "Change"): Page") { changing.toggle() } }
+            else if !row.all.isEmpty { link(shown ? "Close" : "Show", "\(shown ? "Close" : "Show"): \(row.label)") { shown.toggle() } }
+        }
+        if type.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: 2) { name; value; act }.padding(.vertical, 10)
+        } else {
+            HStack(spacing: 12) { name.frame(width: 84, alignment: .leading); value; act }.padding(.vertical, 10).frame(minHeight: 52)
+        }
+        if shown, !row.all.isEmpty { Text(row.all).voice(.body).textSelection(.enabled).padding(.bottom, 14) }
+        if changing {
+            ForEach(others) { p in
+                Rule()
+                Button { place = p; changing = false } label: { Text(p.rawValue).voice(.body).frame(maxWidth: .infinity, minHeight: 48, alignment: .leading).contentShape(.rect) }.buttonStyle(.plain)
+            }
+        }
+    }
+
+    private var about: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(after.isEmpty ? "Goes to the makers of Caboose. It is not public." : after).voice(after.isEmpty ? .small : .body, after.isEmpty ? Ink.soft : Ink.text)
+            link("What happens with it") { open(SettingsView.privacy) }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+    private func buttons(_ r: Report) -> some View {
+        VStack(spacing: 0) {
+            Button("Send by mail") { send(r) }.buttonStyle(MainButton()).disabled(!r.ready)
+            // A mail of another app takes words only, and the picture is what the report is about.
+            if let entry, entry.kind == .picture, let f = entry.file, let store, !wish, !onlyWords {
+                let with = report(attached: 1)
+                ShareLink(item: store.media.appending(path: f), subject: Text(with.subject), message: Text(with.mail)) { Text("Share with the picture") }.buttonStyle(OutlineButton()).padding(.top, 8)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+    private func send(_ r: Report) {
+        typing = false
+        let share = { after = "There is no mail app on this iPhone. Send it to \(Report.to) with the app you pick."; sharing = true }
+        guard let u = r.url else { return share() }
+        open(u) { if $0 { after = "It is in your mail app. It goes out when you send it there." } else { share() } }
+    }
+    private func link(_ words: String, _ spoken: String? = nil, _ act: @escaping () -> Void) -> some View {
+        Button(action: act) { Text(words).underline().multilineTextAlignment(.leading) }.buttonStyle(WordButton(color: Ink.text)).accessibilityLabel(spoken ?? words)
     }
 }

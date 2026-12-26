@@ -144,7 +144,7 @@ nonisolated enum Kept {
 
     private static func keys(_ s: String) -> String { keyBlocks.reduce(s) { t, f in f.replacing(t) { _ in hidden } } }
 
-    private static func blank(_ s: String) -> String {
+    static func blank(_ s: String) -> String {
         var t = link.replacing(keys(s)) { m in
             signsIn(m[0]) && !m[0].contains("/[not") ? m[0].split(separator: "/", omittingEmptySubsequences: false).prefix(3).joined(separator: "/") + "/\(hidden)" : m[0]
         }

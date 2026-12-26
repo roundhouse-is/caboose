@@ -178,3 +178,4 @@ Entries from December 2026.
 - [About me finds what repeats](26-what-repeats-in-trips-and-bills.md)
 - [Your people, by hand](26-your-people.md)
 - [Your people from chats, contacts and calendars](26-your-people-from-chats.md)
+- [Report a problem or a wish](26-report-a-problem-or-a-wish.md)

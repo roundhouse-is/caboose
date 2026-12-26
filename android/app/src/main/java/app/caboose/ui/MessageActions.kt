@@ -61,7 +61,6 @@ fun MessageActions(m: Message, vm: ChatVm, last: Boolean, canSpeak: Boolean, spe
     // Pinning and saving a decision both write to memory, so a temporary chat does not offer them.
     val temporary by vm.temporary.collectAsStateWithLifecycle()
     var sheet by remember { mutableStateOf(false) }
-    var report by remember { mutableStateOf(false) }
     var sharing by remember { mutableStateOf(false) }
     var receipt by remember { mutableStateOf<String?>(null) }
     var failed by remember { mutableStateOf<String?>(null) }
@@ -92,7 +91,7 @@ fun MessageActions(m: Message, vm: ChatVm, last: Boolean, canSpeak: Boolean, spe
             }
         }))
         if (words) m.model?.ifBlank { null }?.let { add(MsgAction("Who wrote this") { wrote = AnswerTag.about(m.mediaPath, it) }) }
-        if (Report.offered(m)) add(MsgAction(Report.LABEL) { report = true })
+        if (Report.offered(m)) add(MsgAction(Report.LABEL) { ReportDesk.answer.value = m })
     }
     if (last && m.kind != "error") BoxWithConstraints {
         val shown = all.filter { it.icon != null }.let { it.take(iconsThatFit(maxWidth.value, it.size)) }
@@ -108,7 +107,6 @@ fun MessageActions(m: Message, vm: ChatVm, last: Boolean, canSpeak: Boolean, spe
     }
     if (sharing) ShareSheet(m, vm) { sharing = false }
     wrote?.let { AlertDialog(onDismissRequest = { wrote = null }, containerColor = C.surface, text = { Text(it, style = T.body, color = C.text) }, confirmButton = { TextAction("Close") { wrote = null } }) }
-    if (report) ReportDialog(m) { report = false }
     if (sheet) SaveDecisionDialog(mem, text, { sheet = false }, { id -> receipt = id; failed = null }, { failed = it })
     if (receipt != null || failed != null) DecisionReceipt(mem, receipt, failed, { sheet = true }) { receipt = null; failed = null }
 }

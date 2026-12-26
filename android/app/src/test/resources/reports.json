@@ -1,0 +1,193 @@
+{
+  "about": "Report a problem or a wish, the same on both phones. Everything here is invented.",
+  "pages": [
+    { "id": "chats", "name": "Chats" },
+    { "id": "chat", "name": "A chat" },
+    { "id": "live", "name": "Live" },
+    { "id": "turn", "name": "Your turn" },
+    { "id": "run", "name": "A scheduled run", "only": "iphone" },
+    { "id": "files", "name": "Files" },
+    { "id": "aboutMe", "name": "About me" },
+    { "id": "folders", "name": "Folders" },
+    { "id": "newFolder", "name": "New folder" },
+    { "id": "folder", "name": "A folder" },
+    { "id": "trip", "name": "A trip" },
+    { "id": "bills", "name": "Your bills" },
+    { "id": "bill", "name": "A bill" },
+    { "id": "health", "name": "Your health" },
+    { "id": "people", "name": "Your people" },
+    { "id": "shopping", "name": "Your shopping" },
+    { "id": "order", "name": "An order" },
+    { "id": "watch", "name": "A price watch", "only": "iphone" },
+    { "id": "mail", "name": "A mail or a paper" },
+    { "id": "server", "name": "Server" },
+    { "id": "computer", "name": "Your computer" },
+    { "id": "connections", "name": "Connections" },
+    { "id": "search", "name": "Web search", "only": "iphone" },
+    { "id": "mayDo", "name": "What Caboose may do" },
+    { "id": "lock", "name": "Lock" },
+    { "id": "instructions", "name": "Your instructions" },
+    { "id": "voice", "name": "Voice" },
+    { "id": "look", "name": "Look" },
+    { "id": "backup", "name": "Backup" },
+    { "id": "skills", "name": "Skills" },
+    { "id": "suggestions", "name": "Suggestions" },
+    { "id": "browser", "name": "Browser" },
+    { "id": "bank", "name": "Bank app", "only": "android" },
+    { "id": "scanning", "name": "Scanning", "only": "android" },
+    { "id": "python", "name": "Run code", "only": "android" },
+    { "id": "news", "name": "What's new" },
+    { "id": "about", "name": "About" }
+  ],
+  "folders": [
+    { "kind": "", "shop": "", "page": "folder" },
+    { "kind": "trip", "shop": "", "page": "trip" },
+    { "kind": "bills", "shop": "", "page": "bills" },
+    { "kind": "health", "shop": "", "page": "health" },
+    { "kind": "people", "shop": "", "page": "people" },
+    { "kind": "", "shop": "shopping", "page": "shopping" },
+    { "kind": "", "shop": "order", "page": "order" },
+    { "kind": "Grandma's flat", "shop": "", "page": "folder" }
+  ],
+  "titles": [
+    { "title": "Backup", "page": "backup" },
+    { "title": "What's new", "page": "news" },
+    { "title": "Settings", "page": "" },
+    { "title": "The box in Orla's cellar", "page": "" }
+  ],
+  "visits": [
+    { "before": [], "now": "chats", "after": ["chats"] },
+    { "before": ["bills", "chats"], "now": "bill", "after": ["bill", "bills", "chats"] },
+    { "before": ["bill", "bills", "chats"], "now": "bills", "after": ["bills", "bill", "chats"] },
+    { "before": ["bill", "bills", "chat", "chats", "voice"], "now": "look", "after": ["look", "bill", "bills", "chat", "chats"] }
+  ],
+  "models": [
+    { "given": "lfm3-8b", "goes": "lfm3-8b" },
+    { "given": "acme/lfm3-8b", "goes": "acme/lfm3-8b" },
+    { "given": "/home/orla/models/lfm3-8b.gguf", "goes": "lfm3-8b.gguf" },
+    { "given": "C:\\Users\\Orla\\lfm3-8b.gguf", "goes": "lfm3-8b.gguf" },
+    { "given": "", "goes": "" }
+  ],
+  "secrets": [
+    { "id": "none", "words": "The button Paid does nothing.", "back": [], "text": "The button Paid does nothing.", "taken": [] },
+    { "id": "a key", "words": "It does not take my key sk-abcdefghijklmnop1234 although I copied it.", "back": [], "text": "It does not take my key [taken out] although I copied it.", "taken": ["sk-abcdefghijklmnop1234"] },
+    { "id": "a password", "words": "I typed password: Lantern77 and nothing came.", "back": [], "text": "I typed password: [taken out] and nothing came.", "taken": ["Lantern77"] },
+    { "id": "two", "words": "Passwort: Laterne77, then ghp_abcdefghijklmnopqrstuvwx. Müller, 東京 🚂", "back": [], "text": "Passwort: [taken out], then [taken out]. Müller, 東京 🚂", "taken": ["Laterne77", "ghp_abcdefghijklmnopqrstuvwx"] },
+    { "id": "a link to sign in", "words": "The link https://mail.example/login?token=abc123 opens nothing", "back": [], "text": "The link https://mail.example/[taken out] opens nothing", "taken": ["login?token=abc123"] },
+    { "id": "put back", "words": "I typed password: Lantern77 and nothing came.", "back": ["Lantern77"], "text": "I typed password: Lantern77 and nothing came.", "taken": [] },
+    { "id": "one put back, one new", "words": "password: Lantern77 and sk-abcdefghijklmnop1234", "back": ["Lantern77"], "text": "password: Lantern77 and [taken out]", "taken": ["sk-abcdefghijklmnop1234"] },
+    { "id": "a Roundhouse key", "words": "It refuses rh_abababababababab1212 here", "back": [], "text": "It refuses [taken out] here", "taken": ["rh_abababababababab1212"] },
+    { "id": "a Hugging Face key", "words": "It refuses hf_abababababababab1212 here", "back": [], "text": "It refuses [taken out] here", "taken": ["hf_abababababababab1212"] },
+    { "id": "a Groq key", "words": "It refuses gsk_abababababababab1212 here", "back": [], "text": "It refuses [taken out] here", "taken": ["gsk_abababababababab1212"] },
+    { "id": "a GitLab key", "words": "It refuses glpat-abababababababab1212 here", "back": [], "text": "It refuses [taken out] here", "taken": ["glpat-abababababababab1212"] },
+    { "id": "a bearer token", "words": "Authorization: Bearer abababababababab1212", "back": [], "text": "Authorization: Bearer [taken out]", "taken": ["abababababababab1212"] },
+    { "id": "a password in an address", "words": "I typed http://orla:Lantern77@192.0.2.7:11434/v1 there", "back": [], "text": "I typed http://[taken out]@192.0.2.7:11434/v1 there", "taken": ["orla:Lantern77"] },
+    { "id": "a password and a token in an address", "words": "https://orla:Lantern77@box.example/?api_key=abc123", "back": [], "text": "https://[taken out]@box.example/[taken out]", "taken": ["orla:Lantern77", "?api_key=abc123"] },
+    { "id": "plain words and addresses stay", "words": "The bearer of news at http://192.0.2.7:11434 wrote to orla@example.org about rh_research_seed", "back": [], "text": "The bearer of news at http://192.0.2.7:11434 wrote to orla@example.org about rh_research_seed", "taken": [] },
+    { "id": "a password in plain words is missed", "words": "my password is sunflower", "back": [], "text": "my password is sunflower", "taken": [] }
+  ],
+  "servers": [
+    { "kind": "Ollama", "model": "LFM3 8B", "line": "Ollama, LFM3 8B" },
+    { "kind": "", "model": "LFM3 8B", "line": "LFM3 8B" },
+    { "kind": "Ollama", "model": "", "line": "Ollama" }
+  ],
+  "reports": [
+    {
+      "id": "a problem on a page",
+      "in": { "wish": false, "words": " The button Paid does nothing. ", "app": "Caboose 0.21.0, Pixel 9, Android 16", "page": "bills", "server": "Ollama, LFM3 8B" },
+      "rows": [["App, phone", "Caboose 0.21.0, Pixel 9, Android 16"], ["Page", "Your bills"], ["AI server", "Ollama, LFM3 8B"]],
+      "ready": true,
+      "subject": "A problem in Caboose",
+      "mail": "The button Paid does nothing.\n\nApp, phone: Caboose 0.21.0, Pixel 9, Android 16\nPage: Your bills\nAI server: Ollama, LFM3 8B"
+    },
+    {
+      "id": "a wish sends the words, the version and the phone",
+      "in": { "wish": true, "words": "I would like a dark blue look.", "app": "Caboose 0.21.0, iPhone 17, iOS 26.2", "page": "look", "server": "Ollama, LFM3 8B" },
+      "rows": [["App, phone", "Caboose 0.21.0, iPhone 17, iOS 26.2"]],
+      "ready": true,
+      "subject": "A wish for Caboose",
+      "mail": "I would like a dark blue look.\n\nApp, phone: Caboose 0.21.0, iPhone 17, iOS 26.2"
+    },
+    {
+      "id": "only the words",
+      "in": { "wish": false, "words": "The voice stops.", "onlyWords": true, "app": "Caboose 0.21.0, Pixel 9, Android 16", "page": "voice", "server": "Ollama", "answer": "The bill is paid." },
+      "rows": [],
+      "ready": true,
+      "subject": "A problem in Caboose",
+      "mail": "The voice stops."
+    },
+    {
+      "id": "words that are too long are cut in the open",
+      "in": { "wish": true, "words": "one two three four", "mostWords": 7, "app": "Caboose 0.21.0, Pixel 9, Android 16", "page": "", "server": "" },
+      "rows": [["App, phone", "Caboose 0.21.0, Pixel 9, Android 16"]],
+      "ready": true,
+      "long": true,
+      "subject": "A wish for Caboose",
+      "mail": "one two\n(The rest is left out.)\n\nApp, phone: Caboose 0.21.0, Pixel 9, Android 16"
+    },
+    {
+      "id": "nothing said yet",
+      "in": { "wish": false, "words": " \n ", "app": "Caboose 0.21.0, Pixel 9, Android 16", "page": "", "server": "" },
+      "rows": [["App, phone", "Caboose 0.21.0, Pixel 9, Android 16"]],
+      "ready": false,
+      "subject": "A problem in Caboose",
+      "mail": "App, phone: Caboose 0.21.0, Pixel 9, Android 16"
+    },
+    {
+      "id": "an answer needs no words",
+      "in": { "wish": false, "words": "", "app": "Caboose 0.21.0, Pixel 9, Android 16", "page": "chat", "server": "LFM3 8B", "answer": "The bill is paid." },
+      "rows": [["App, phone", "Caboose 0.21.0, Pixel 9, Android 16"], ["Page", "A chat"], ["AI server", "LFM3 8B"], ["Answer", "The one you picked, 4 words"]],
+      "ready": true,
+      "subject": "A problem in Caboose",
+      "mail": "App, phone: Caboose 0.21.0, Pixel 9, Android 16\nPage: A chat\nAI server: LFM3 8B\n\nThe answer:\nThe bill is paid."
+    },
+    {
+      "id": "a wish beside an answer leaves it out",
+      "in": { "wish": true, "words": "", "app": "Caboose 0.21.0, Pixel 9, Android 16", "page": "chat", "server": "LFM3 8B", "answer": "Paid." },
+      "rows": [["App, phone", "Caboose 0.21.0, Pixel 9, Android 16"]],
+      "ready": false,
+      "subject": "A wish for Caboose",
+      "mail": "App, phone: Caboose 0.21.0, Pixel 9, Android 16"
+    },
+    {
+      "id": "a long answer is cut in the open",
+      "in": { "wish": false, "words": "Too long", "app": "Caboose 0.21.0, Pixel 9, Android 16", "page": "chat", "server": "", "answer": "one two three four", "most": 7 },
+      "rows": [["App, phone", "Caboose 0.21.0, Pixel 9, Android 16"], ["Page", "A chat"], ["Answer", "The one you picked, 4 words"]],
+      "ready": true,
+      "subject": "A problem in Caboose",
+      "mail": "Too long\n\nApp, phone: Caboose 0.21.0, Pixel 9, Android 16\nPage: A chat\n\nThe answer:\none two\n(The rest is left out.)"
+    },
+    {
+      "id": "a picture that goes along",
+      "in": { "wish": false, "words": "Three wheels", "app": "Caboose 0.21.0, Pixel 9, Android 16", "page": "chat", "server": "", "answer": "A red train", "picture": true, "attached": 1 },
+      "rows": [["App, phone", "Caboose 0.21.0, Pixel 9, Android 16"], ["Page", "A chat"], ["Answer", "The picture you picked"]],
+      "ready": true,
+      "subject": "A problem in Caboose",
+      "mail": "Three wheels\n\nApp, phone: Caboose 0.21.0, Pixel 9, Android 16\nPage: A chat\n\nThe picture is attached. It was made from this description:\nA red train"
+    },
+    {
+      "id": "a picture that a mail cannot hold",
+      "in": { "wish": false, "words": "Three wheels", "app": "Caboose 0.21.0, iPhone 17, iOS 26.2", "page": "chat", "server": "", "answer": "A red train", "picture": true, "attached": 0 },
+      "rows": [["App, phone", "Caboose 0.21.0, iPhone 17, iOS 26.2"], ["Page", "A chat"], ["Answer", "The description of the picture"]],
+      "ready": true,
+      "subject": "A problem in Caboose",
+      "mail": "Three wheels\n\nApp, phone: Caboose 0.21.0, iPhone 17, iOS 26.2\nPage: A chat\n\nThe picture was made from this description:\nA red train"
+    },
+    {
+      "id": "keys are taken out of the words and the answer",
+      "in": { "wish": false, "words": "password: Lantern77 fails", "app": "Caboose 0.21.0, Pixel 9, Android 16", "page": "chat", "server": "", "answer": "Use sk-abcdefghijklmnop1234 now" },
+      "rows": [["App, phone", "Caboose 0.21.0, Pixel 9, Android 16"], ["Page", "A chat"], ["Answer", "The one you picked, 3 words"]],
+      "ready": true,
+      "subject": "A problem in Caboose",
+      "mail": "password: [taken out] fails\n\nApp, phone: Caboose 0.21.0, Pixel 9, Android 16\nPage: A chat\n\nThe answer:\nUse [taken out] now"
+    },
+    {
+      "id": "what was put back goes",
+      "in": { "wish": false, "words": "password: Lantern77 fails", "back": ["Lantern77"], "app": "Caboose 0.21.0, Pixel 9, Android 16", "page": "", "server": "" },
+      "rows": [["App, phone", "Caboose 0.21.0, Pixel 9, Android 16"]],
+      "ready": true,
+      "subject": "A problem in Caboose",
+      "mail": "password: Lantern77 fails\n\nApp, phone: Caboose 0.21.0, Pixel 9, Android 16"
+    }
+  ]
+}

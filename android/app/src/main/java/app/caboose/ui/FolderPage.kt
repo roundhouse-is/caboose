@@ -238,6 +238,10 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
     }
     // Where the person is in Your bills stays while a mail or a paper of it is open over the page.
     val billsPath = rememberSaveable(id) { mutableStateOf("") }; val billsNav = remember(id) { BillsNav(billsPath) }
+    LaunchedEffect(id, read?.kind, read?.createdAt, open != null, billsNav.at) {
+        val f0 = read?.takeIf { it.createdAt >= 0 } ?: return@LaunchedEffect
+        LastPages.at(when { open != null -> ReportPlace.MAIL; isBills && billsNav.at.startsWith("bill:") -> ReportPlace.BILL; else -> ReportPlace.ofFolder(f0.kind, shopDao.page(id)?.role.orEmpty()) })
+    }
     BackHandler(peopleNav.path.isNotEmpty()) { peopleNav.back() }
     BackHandler(open != null) { open = null }
     val state = worked?.state ?: remember(mails, entries) { FolderState(mails, entries) }

@@ -81,6 +81,19 @@ private fun topPage(id: String): String = when (id) {
     else -> id
 }
 
+private fun pageTitle(page: String): String = when {
+    page == "connections" -> "Connections"
+    page == "may-do" -> "What Caboose may do"
+    page == "server" -> "Server"
+    page == "more" -> "More settings"
+    page == "report" -> Report.TITLE
+    page == "whats-new" -> News.TITLE
+    page == "skills" -> "Skills"
+    page == "computer" -> ComputerPageWords.TITLE
+    page.startsWith("section:") -> page.removePrefix("section:")
+    else -> "Settings"
+}
+
 @Composable
 private fun SettingsEntryRow(e: SettingsEntry, note: String = "", onClick: () -> Unit) {
     Column(Modifier.fillMaxWidth().heightIn(min = 52.dp).focusRing(CardShape).clickable(role = Role.Button, onClick = onClick).padding(vertical = 8.dp),
@@ -229,6 +242,8 @@ fun SettingsHomePanes(win: Win, app: AppVm, start: String, onBack: () -> Unit, o
     val page = stack.value.lastOrNull() ?: rootStart
     fun push(p: String) { stack.value = stack.value + p }
     fun pop() { if (stack.value.isNotEmpty()) stack.value = stack.value.dropLast(1) else onBack() }
+    val title = pageTitle(page)
+    LaunchedEffect(title) { ReportPlace.titled(title)?.let(LastPages::at) }
     // Beside the side list these pages stay open while it leads to another one of them.
     var asked by rememberSaveable { mutableStateOf(start) }
     LaunchedEffect(start) { if (start != asked) { asked = start; val to = startPage(start); if (to.isNotEmpty() && to != page) push(to) } }
@@ -247,6 +262,7 @@ fun SettingsHomePanes(win: Win, app: AppVm, start: String, onBack: () -> Unit, o
             page == "server" -> ServerSettingsPage(app, { pop() }, onServer)
             page == "more" -> Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp)) { MoreSettingsPage(result, s.googleScanner) { p -> push(p) } }
             page == "whats-new" -> Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).navigationBarsPadding()) { WhatsNewPage() }
+            page == "report" -> ReportPage()
             page == "computer" && ComputerSwitch.on -> ComputerPages(onBack = { pop() })
             page == "skills" -> SkillsScreen(onBack = { pop() }, onSettings = { push("section:Skills") })
             page.startsWith("section:") -> LegacySection(page.removePrefix("section:"), app, { pop() }, onServer)
@@ -266,17 +282,6 @@ fun SettingsHomePanes(win: Win, app: AppVm, start: String, onBack: () -> Unit, o
             Box(Modifier.weight(1f).fillMaxHeight().semantics { isTraversalGroup = true }) {
                 Constrained(win) {
                     Column(Modifier.fillMaxSize().background(C.bg)) {
-                        val title = when {
-                            page == "connections" -> "Connections"
-                            page == "may-do" -> "What Caboose may do"
-                            page == "server" -> "Server"
-                            page == "more" -> "More settings"
-                            page == "whats-new" -> News.TITLE
-                            page == "skills" -> "Skills"
-                            page == "computer" -> ComputerPageWords.TITLE
-                            page.startsWith("section:") -> page.removePrefix("section:")
-                            else -> "Settings"
-                        }
                         if (page.isEmpty()) ScreenBar(title, calm = true, leading = { IconBtn(Ic.Back, "Back", onClick = onBack) })
                         else if (page != "connections" && page != "may-do" && page != "server" && page != "skills" && page != "computer" && !page.startsWith("section:")) ScreenBar(title, calm = true, leading = { IconBtn(Ic.Back, "Back", onClick = { pop() }) })
                         Box(Modifier.weight(1f)) { content() }
@@ -286,18 +291,6 @@ fun SettingsHomePanes(win: Win, app: AppVm, start: String, onBack: () -> Unit, o
         }
     } else {
         Column(Modifier.fillMaxSize().background(C.bg)) {
-            val title = when {
-                page.isEmpty() -> "Settings"
-                page == "connections" -> "Connections"
-                page == "may-do" -> "What Caboose may do"
-                page == "server" -> "Server"
-                page == "more" -> "More settings"
-                page == "whats-new" -> News.TITLE
-                page == "skills" -> "Skills"
-                page == "computer" -> ComputerPageWords.TITLE
-                page.startsWith("section:") -> page.removePrefix("section:")
-                else -> "Settings"
-            }
             if (page.isEmpty()) ScreenBar(title, calm = true, leading = { IconBtn(Ic.Back, "Back", onClick = { pop() }) })
             else if (page != "connections" && page != "may-do" && page != "server" && page != "skills" && page != "computer" && !page.startsWith("section:")) ScreenBar(title, calm = true, leading = { IconBtn(Ic.Back, "Back", onClick = { pop() }) })
             Box(Modifier.weight(1f)) { content() }

@@ -97,7 +97,7 @@ This is a reading, not a ruling.
 | Sign-in page that can also sell | Sign-up flows that lead to another payment method are named as not allowed [S3] | Same direction | **Risk.** OpenRouter's page has a credit shop behind it. Ask before release |
 | Several sign-in choices | None found | Rule 4.8 asks for a private login when a third party signs people in to the app's own account [S2]. Caboose has no account (inferred: does not apply) | Own server always works without a sign-in |
 | Telling people who gets their data | User Data rules, see [Play policy](../reference/play-policy.md) | Rule 5.1.2(i): say where data goes, "including with third-party AI", and get a clear yes [S2] | The page before each sign-in says it, and the button says "Agree" |
-| Reporting bad answers | Needed in the app [S4] | Rule 1.2, for apps that create content with AI [S2] | "Report this answer" exists on Android |
+| Reporting bad answers | Needed in the app [S4] | Rule 1.2, for apps that create content with AI [S2] | "Report this answer" exists on both phones |
 | Permission of the service | None found | Rule 5.2.2: show on request that the service allows it [S2] | Keep the linked pages. This also rules out the plans in section 1 |
 
 OpenAI asks for a **Manage usage** link near its plan [P6]. That page can also turn on paid credit, so it pulls against the rule on buttons. This needs an answer before a store release.

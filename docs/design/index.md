@@ -21,6 +21,7 @@
 - [Email](email.md) - Connect mailboxes for sign-in codes, alerts, reply reminders and drafts. Routes compared, one default, states, several accounts and open questions. Mock at `design/mocks/email.html`.
 - [Set up from a link](set-up-from-link.md) - One tool and one card that offer the skill and the service a page provides, on both phones: skill by structure, service by the decision model and a probe, consent by the approvals. Mockups in `design/set-up-from-link/`.
 - [What's new](whats-new.md) - How a person hears what changed after an update: one line on Chats, one page in Settings, when each shows, and the one file behind them.
+- [Report a problem or a wish](report-a-problem.md) - One page from the last row of Settings and from an answer: what goes with it, keys taken out, the page it was about, and a finished mail.
 - [Weather](weather.md) - The built-in weather tool and its card on both phones: MET Norway as the source and what its terms ask, from numbers to words, the card in chats and Live, and what leaves the phone. Mock at `design/weather/index.html`.
 - [Long tables on a phone](tables.md) - When a table of an answer or a card stays a table, scrolls sideways or becomes a list, how the list looks, and what copying, reading aloud and writing do.
 - [Answers you can use](answer-cards.md) - Which results in a chat are drawn as a card, who draws it, what the model is told, and how a card behaves in old chats, copies, speech and backups.

@@ -784,6 +784,7 @@ struct RootView: View {
             await router.askNoticesIfDue()
             await app.shop.waiting.resume()
         }
+        .onChange(of: router.place, initial: true) { LastPages.at(router.place) }
         .modifier(NetworkWatch())
         .modifier(SignOutUnsure())
         .modifier(BrowserPanelHost())
