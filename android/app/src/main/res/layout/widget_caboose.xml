@@ -58,6 +58,7 @@
         android:paddingEnd="4dp"
         android:paddingBottom="6dp">
         <LinearLayout
+            android:id="@+id/w_head"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="horizontal"

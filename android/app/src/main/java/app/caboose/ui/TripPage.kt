@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
+import app.caboose.actions.DayList
 import app.caboose.calendar.MomentCard
 import app.caboose.folders.*
 import app.caboose.place.MapLinks
@@ -111,7 +112,33 @@ internal fun NextMomentCard(card: MomentCard.Card, state: FolderState, files: Li
     val hasCall = card.phone.isNotBlank(); val leads = way; val leave = rememberLeave(card, brief == null && leads && acts.open && card.timed && !card.closed && !lost); val scope = rememberCoroutineScope()
     Panel(if (brief == null) modifier else modifier.clip(CardShape).clickable(role = Role.Button, onClickLabel = "Open the folder", onClick = brief.onOpen), border = if (lost) C.accent else if (next) C.amber else C.edge, fill = if (lost) C.redBg else if (next) C.amberBg else C.surface) {
         Column(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            if (brief == null || lost || card.day != brief.today) Stencil((if (lost) "Cancelled: " else if (next) "Next: " else "") + (if (bigText()) shortDay(card.day) else day(card.day)), color = C.text)
+            val buttons: @Composable () -> Unit = {
+                if (own.isNotEmpty() || source.isNotBlank() || hasCall || hasWay || card.map.isNotBlank() || onClose != null || brief != null) {
+                    FlowRow(Modifier.padding(top = 4.dp, bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        val lead: () -> Unit = { scope.launch { if (leads) followTo(ctx, card); directions(ctx, card.directions, leave.plan?.by) } }
+                        val even = evenButton()
+                        if (hasWay && tickets == null) PrimaryButton("Directions", even, spoken = "Directions to ${card.placeLine}", onClick = lead)
+                        if (hasCall && !hasWay && !lost && tickets == null && brief == null) PrimaryButton("Call", even, spoken = "Call ${card.phone}") { dial(ctx, card.phone) }
+                        val open = { primary?.let { if (chat) acts.openChat?.invoke(it.sourceId) else acts.show(it) } }
+                        val main = lost || !hasWay && !hasCall && tickets == null
+                        if (brief != null && !hasWay) PrimaryButton("Open", even, spoken = "Open ${card.title}", onClick = brief.onOpen)
+                        if (source.isNotBlank() && main) PrimaryButton(source, even, spoken = source) { open() }
+                        val ask = acts.ask?.takeIf { card.others.isNotEmpty() }
+                        if (ask != null) OutlineButton(card.others, even, spoken = "${card.others}, opens a chat with the question") { ask(card.question) }
+                        if (onClose != null) OutlineButton(card.closing, even, spoken = "${card.closing}: ${card.title}") { onClose() }
+                        if (hasWay && tickets != null) OutlineButton("Directions", even, spoken = "Directions to ${card.placeLine}", onClick = lead)
+                        if (brief == null && hasCall && (hasWay || lost || tickets != null)) OutlineButton("Call", even, spoken = "Call ${card.phone}") { dial(ctx, card.phone) }
+                        if (brief == null && card.map.isNotBlank() && !lost) OutlineButton("Map", even, spoken = "Map of ${card.map}") { map(ctx, card.map) }
+                        own.forEach { f -> Box(even, contentAlignment = Alignment.Center) { FileAction(f, named = own.count { it.mime == f.mime } > 1, acts.file) } }
+                        if (source.isNotBlank() && !main) Box(even, contentAlignment = Alignment.Center) { TextAction(source, C.text2, source) { open() } }
+                    }
+                }
+            }
+            // The short card at the largest text has its buttons before the details, so that the first one is on the screen.
+            val early = brief != null && bigText()
+            val eve = brief != null && !lost && card.day == brief.today.plusDays(1)
+            if (eve) Stencil("Tomorrow", color = C.text) else if (brief == null || lost || card.day != brief.today) Stencil((if (lost) "Cancelled: " else if (next) "Next: " else "") + (if (bigText()) shortDay(card.day) else day(card.day)), color = C.text)
+            if (brief != null && !lost && !eve && card.timed) Stencil(DayList.until(card.at, brief.now).replaceFirstChar(Char::uppercase), color = C.text)
             if (time.isNotBlank()) Text(time, style = T.bold.copy(fontSize = if (bigText()) 34.sp else 42.sp, lineHeight = if (bigText()) 38.sp else 46.sp, textDecoration = if (lost) TextDecoration.LineThrough else null), color = if (lost) C.text2 else C.text)
             if (card.before.isNotBlank()) Struck("Was ${card.before}", "Before it was ${card.before}")
             // The clock of the place is large. That of the phone stands beside it only where the two differ.
@@ -120,6 +147,7 @@ internal fun NextMomentCard(card: MomentCard.Card, state: FolderState, files: Li
             if (brief == null) CompareNotes(state, card.sources, acts)
             Ahead.told(card).let { if (it.isNotEmpty()) Text(it, style = T.body, color = C.text) }
             if (brief != null) { if (brief.leave.isNotEmpty() && !lost) Text(brief.leave, style = T.bold.copy(fontSize = 22.sp, lineHeight = 28.sp), color = C.text) } else if (leads && !lost) LeaveLines(card, leave, rememberNow())
+            if (early) buttons()
             // At the largest text the code and its button come before the details.
             if (tickets != null && bigText()) CardTicket(card, tickets, state, acts)
             if (card.way.isNotBlank()) Text(card.way, style = T.body, color = C.text)
@@ -159,26 +187,7 @@ internal fun NextMomentCard(card: MomentCard.Card, state: FolderState, files: Li
                 CompareNotes(state, card.afterSources, null)
             }
             if (tickets != null && !bigText()) CardTicket(card, tickets, state, acts)
-            if (own.isNotEmpty() || source.isNotBlank() || hasCall || hasWay || card.map.isNotBlank() || onClose != null || brief != null) {
-                FlowRow(Modifier.padding(top = 4.dp, bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    val lead: () -> Unit = { scope.launch { if (leads) followTo(ctx, card); directions(ctx, card.directions, leave.plan?.by) } }
-                    val even = evenButton()
-                    if (hasWay && tickets == null) PrimaryButton("Directions", even, spoken = "Directions to ${card.placeLine}", onClick = lead)
-                    if (hasCall && !hasWay && !lost && tickets == null && brief == null) PrimaryButton("Call", even, spoken = "Call ${card.phone}") { dial(ctx, card.phone) }
-                    val open = { primary?.let { if (chat) acts.openChat?.invoke(it.sourceId) else acts.show(it) } }
-                    val main = lost || !hasWay && !hasCall && tickets == null
-                    if (brief != null && !hasWay) PrimaryButton("Open", even, spoken = "Open ${card.title}", onClick = brief.onOpen)
-                    if (source.isNotBlank() && main) PrimaryButton(source, even, spoken = source) { open() }
-                    val ask = acts.ask?.takeIf { card.others.isNotEmpty() }
-                    if (ask != null) OutlineButton(card.others, even, spoken = "${card.others}, opens a chat with the question") { ask(card.question) }
-                    if (onClose != null) OutlineButton(card.closing, even, spoken = "${card.closing}: ${card.title}") { onClose() }
-                    if (hasWay && tickets != null) OutlineButton("Directions", even, spoken = "Directions to ${card.placeLine}", onClick = lead)
-                    if (brief == null && hasCall && (hasWay || lost || tickets != null)) OutlineButton("Call", even, spoken = "Call ${card.phone}") { dial(ctx, card.phone) }
-                    if (brief == null && card.map.isNotBlank() && !lost) OutlineButton("Map", even, spoken = "Map of ${card.map}") { map(ctx, card.map) }
-                    own.forEach { f -> Box(even, contentAlignment = Alignment.Center) { FileAction(f, named = own.count { it.mime == f.mime } > 1, acts.file) } }
-                    if (source.isNotBlank() && !main) Box(even, contentAlignment = Alignment.Center) { TextAction(source, C.text2, source) { open() } }
-                }
-            }
+            if (!early) buttons()
         }
     }
 }

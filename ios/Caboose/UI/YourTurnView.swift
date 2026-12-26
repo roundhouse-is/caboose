@@ -9,7 +9,7 @@ struct YourTurnUndo: Identifiable {
 
 /// Renders either the full grouped Your turn sections (Timetable) or a compact top-3 preview (Chats).
 struct YourTurnSection: View {
-    let board: ActionBoard
+    let list: DayList.Board, board: ActionBoard, now: Date
     var limit: Int? = nil
     let onUndo: (String, @escaping () -> Void) -> Void
     var onBanner: (String) -> Void = { _ in }
@@ -17,83 +17,15 @@ struct YourTurnSection: View {
     @Environment(AppModel.self) private var app
     @Environment(Router.self) private var router
     @Environment(\.openURL) private var openURL
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var reply: ReplyTarget?
     @State private var cancelSub: ReplyTarget?
+    @State private var all = false
     private struct ReplyTarget: Identifiable { let id = UUID(), folder: UUID, entry: Int }
 
     var body: some View {
-        let allRows = board.rows
         Group {
-        if limit != nil, allRows.isEmpty {
-            EmptyView()
-        } else if allRows.isEmpty {
-            VStack(alignment: .leading, spacing: 6) {
-                Text("Your turn").voice(.title).accessibilityAddTraits(.isHeader)
-                Text("Nothing waiting on you.").voice(.small, Ink.soft)
-            }
-            .padding(.top, 8)
-            .plainRow()
-            .listRowSeparator(.hidden)
-        } else if let limit {
-            let preview = Array(allRows.prefix(limit))
-            let counts = ActionRules.turnCounts(board, limit: limit)
-            ViewThatFits(in: .horizontal) {
-                HStack(alignment: .firstTextBaseline) {
-                    Text("Your turn").voice(.title).fixedSize(horizontal: true, vertical: false).accessibilityAddTraits(.isHeader)
-                    Spacer(minLength: 12)
-                    if let headerText = counts.headerText {
-                        Text(headerText)
-                            .voice(.smallStrong, counts.overdue > 0 ? Ink.redText : Ink.amberText)
-                            .fixedSize(horizontal: true, vertical: false)
-                    }
-                }
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Your turn").voice(.title).accessibilityAddTraits(.isHeader)
-                    if let headerText = counts.headerText {
-                        Text(headerText)
-                            .voice(.smallStrong, counts.overdue > 0 ? Ink.redText : Ink.amberText)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .padding(.top, 6)
-            .plainRow()
-            .listRowSeparator(.hidden)
-
-            ForEach(preview) { row in
-                rowView(row, grouped: false)
-                    .plainRow()
-            }
-
-            if let seeAll = counts.seeAllText {
-                NavigationLink(value: Router.Page.timetable) {
-                    Text(seeAll)
-                        .voice(.smallStrong, Ink.redText)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.vertical, 8)
-                }
-                .plainRow()
-                .listRowSeparator(.hidden)
-            }
-        } else {
-            Stencil("Your turn").padding(.top, 8).accessibilityAddTraits(.isHeader).plainRow().listRowSeparator(.hidden)
-            let headings = ActionRules.groupHeadings(board)
-            ForEach(board.sections) { section in
-                if headings {
-                    Stencil(section.group.title, sectionColor(section.group))
-                        .padding(.top, 14)
-                        .accessibilityAddTraits(.isHeader)
-                        .plainRow()
-                        .listRowSeparator(.hidden)
-                }
-
-                ForEach(section.rows) { row in
-                    rowView(row, grouped: true)
-                        .plainRow()
-                }
-            }
-        }
+            if let limit { short(limit) } else { whole }
         }
         .sheetUnderLock(item: $reply, covered: { app.store.folder($0.folder)?.isHealth == true }) { t in
             if let f = app.store.folder(t.folder), let e = f.entries.first(where: { $0.id == t.entry }) {
@@ -103,6 +35,114 @@ struct YourTurnSection: View {
         .sheet(item: $cancelSub) { t in
             if let f = app.store.folder(t.folder) { CancelSubSheet(folder: f, stepId: t.entry) { msg in onUndo(msg, {}) } }
         }
+    }
+
+    /// The first ones of today on Chats.
+    @ViewBuilder private func short(_ limit: Int) -> some View {
+        let near = DayList.near(list, most: limit), head = DayList.head(list, near)
+        if !near.isEmpty {
+            let counts = ActionRules.turnCounts(board, limit: limit)
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text(head).voice(.title).fixedSize(horizontal: true, vertical: false).accessibilityAddTraits(.isHeader)
+                    Spacer(minLength: 12)
+                    if let headerText = counts.headerText {
+                        Text(headerText).voice(.smallStrong, counts.overdue > 0 ? Ink.redText : Ink.amberText).fixedSize(horizontal: true, vertical: false)
+                    }
+                }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(head).voice(.title).accessibilityAddTraits(.isHeader)
+                    if !typeSize.isAccessibilitySize, let headerText = counts.headerText {
+                        Text(headerText).voice(.smallStrong, counts.overdue > 0 ? Ink.redText : Ink.amberText).fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .padding(.top, 6)
+            .plainRow()
+            .listRowSeparator(.hidden)
+            items(near, grouped: false)
+            // At the largest text the count comes after them, so that the button of the card is on the screen.
+            if typeSize.isAccessibilitySize, let headerText = counts.headerText {
+                Text(headerText).voice(.smallStrong, counts.overdue > 0 ? Ink.redText : Ink.amberText).fixedSize(horizontal: false, vertical: true).plainRow().listRowSeparator(.hidden)
+            }
+            if list.items.count > near.count {
+                NavigationLink(value: Router.Page.timetable) {
+                    Text("See all").voice(.smallStrong, Ink.redText).frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 8)
+                }
+                .plainRow()
+                .listRowSeparator(.hidden)
+            }
+        }
+    }
+
+    /// The one list by day on the Timetable.
+    @ViewBuilder private var whole: some View {
+        if list.quiet {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Nothing for you now.").voice(.strong)
+                if list.sections.isEmpty { Text("Bookings, days from your folders, letters and reminders, and what waits for your OK or your answer, come here.").voice(.small, Ink.soft) }
+            }
+            .padding(.top, 8).plainRow().listRowSeparator(.hidden)
+        }
+        items(list.of(.wrong))
+        let today = list.of(.now, .today), past = list.of(.earlier).flatMap { i in ([i.one].compactMap(\.self) + i.then) }
+        if !today.isEmpty { heading(.today); items(today) }
+        if !past.isEmpty {
+            EarlierToday(cards: past.map { o in var c = o.card; c.title = DayList.title(o); return c }) { c in if let o = past.first(where: { $0.card.entryId == c.entryId && $0.card.role == c.role }) { close(o) } }
+                .padding(.top, 14).plainRow().listRowSeparator(.hidden)
+        }
+        let ok = list.of(.ok), late = list.of(.overdue), tomorrow = list.of(.tomorrow), later = list.of(.later)
+        if !ok.isEmpty { heading(.ok); items(ok) }
+        if !late.isEmpty { heading(.overdue); items(late) }
+        if !tomorrow.isEmpty { heading(.tomorrow); items(tomorrow) }
+        if !later.isEmpty {
+            Button { all.toggle() } label: {
+                HStack(spacing: 10) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Stencil("Later", Ink.soft)
+                        Text(DayList.later(later, now, .current)).voice(.body).fixedSize(horizontal: false, vertical: true)
+                    }.frame(maxWidth: .infinity, alignment: .leading)
+                    Image(systemName: all ? "chevron.up" : "chevron.down").foregroundStyle(Ink.soft).accessibilityHidden(true)
+                }.frame(minHeight: 48).contentShape(.rect)
+            }
+            .buttonStyle(.plain).padding(.top, 14).accessibilityLabel("Later, \(DayList.later(later, now, .current))").accessibilityValue(all ? "Open" : "Closed").plainRow()
+            if all {
+                items(later.filter { $0.one != nil || $0.row?.group == .later }, dated: true)
+                ForEach([ActionGroup.noday, .look], id: \.self) { g in
+                    let l = later.filter { $0.row?.group == g }
+                    if !l.isEmpty { heading(g); items(l) }
+                }
+            }
+        }
+    }
+
+    private func heading(_ g: ActionGroup) -> some View {
+        Stencil(g.title, sectionColor(g)).padding(.top, 14).accessibilityAddTraits(.isHeader).plainRow().listRowSeparator(.hidden)
+    }
+
+    private func items(_ l: [DayList.Item], grouped: Bool = true, dated: Bool = false) -> some View {
+        ForEach(l) { i in
+            if let row = i.row { rowView(row, grouped: grouped).plainRow() } else if let o = i.one {
+                if o.card.cancelled || i.id == list.hero, !o.hidden, let f = o.folder.flatMap({ app.store.folder($0) }) {
+                    NextMomentCardView(folder: f, card: o.card, state: FolderState([], []), onClose: closing(o), next: true, ask: { ask(f, $0) },
+                                       brief: .init(now: now, today: Day(now, .current), leave: o.plan.map { Leave.leave($0, .current) } ?? "", onOpen: { openBooking(o) }))
+                        .padding(.vertical, 4).plainRow().listRowSeparator(.hidden)
+                } else { BookingLine(one: o, dated: dated, eve: !grouped && o.card.day == Day(now, .current).plus(days: 1), onClose: closing(o)) { openBooking(o) }.plainRow() }
+                ForEach(Array(i.then.enumerated()), id: \.offset) { _, t in BookingLine(one: t, dated: dated, eve: !grouped && t.card.day == Day(now, .current).plus(days: 1), onClose: nil) { openBooking(t) }.plainRow() }
+            }
+        }
+    }
+    private func openBooking(_ o: Ahead.One) { if let id = o.folder { _ = router.open(folder: id, at: "booking:\(o.card.entryId)") } }
+    private func closing(_ o: Ahead.One) -> (() -> Void)? { o.card.closable(now, Day(now, .current)) ? { close(o) } : nil }
+    private func close(_ o: Ahead.One) {
+        guard let f = o.folder.flatMap({ app.store.folder($0) }), let done = app.folders.closed(f, o.card) else { return }
+        onUndo(done.said, done.undo)
+    }
+    private func ask(_ f: Folder, _ words: String) {
+        let c = ChatModel(app)
+        c.about = f.id; c.draft = words
+        router.open(c)
     }
 
     private func sectionColor(_ group: ActionGroup) -> Color {
@@ -516,3 +556,60 @@ private struct YourTurnRowCard: View {
         }
     }
 }
+
+/// A booking of the list that is not the next one, `eve` of tomorrow with no heading that says it: when, what, where, and its closing button on its day.
+private struct BookingLine: View {
+    let one: Ahead.One, dated: Bool, eve: Bool, onClose: (() -> Void)?, onOpen: () -> Void
+    @Environment(\.dynamicTypeSize) private var type
+    var body: some View {
+        let c = one.card, title = DayList.title(one)
+        let head = [eve ? "Tomorrow" : "", dated ? "" : c.clock, title].filter { !$0.isEmpty }.joined(separator: " ")
+        let when = dated ? [TripFrame.short(c.day), c.clock].filter { !$0.isEmpty }.joined(separator: ", ") : ""
+        let leave = one.hidden ? "" : one.plan.map { Leave.leave($0, .current) } ?? ""
+        let sub = [when, leave, one.hidden ? "" : c.placeLine, Ahead.onPhone(c, .current)].filter { !$0.isEmpty && !title.contains($0) }.joined(separator: " · ")
+        let words = VStack(alignment: .leading, spacing: 4) {
+            Text(head).voice(.strong).fixedSize(horizontal: false, vertical: true)
+            if !sub.isEmpty { Text(sub).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true) }
+        }
+        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(.rect).onTapGesture(perform: onOpen)
+        .accessibilityElement(children: .combine).accessibilityAddTraits(.isButton).accessibilityAction(.default, onOpen)
+        let done = onClose.map { Button(c.closing, action: $0).buttonStyle(OutlineButton()).accessibilityLabel("\(c.closing): \(title)") }
+        Group {
+            if type.isAccessibilitySize { VStack(alignment: .leading, spacing: 10) { words; done } } else { HStack(spacing: 12) { words; done } }
+        }.padding(.vertical, 6)
+    }
+}
+
+/// The list as it holds still while it is looked at. Coming back to the screen, or a new day, puts it in its order.
+@MainActor final class HeldDay {
+    private var was: DayList.Board?, day: Day?
+    /// `read`: the folders were read, so there is an order to hold.
+    func of(_ new: DayList.Board, _ now: Date, read: Bool) -> DayList.Board {
+        guard read else { return new }
+        let today = Day(now, .current)
+        let list = DayList.hold(day == today ? was : nil, new)
+        was = list; day = today
+        return list
+    }
+    func renew() { was = nil }
+}
+
+/// Gives the time to a list by day, each minute and when the screen comes back.
+private struct DayClock: ViewModifier {
+    @Binding var now: Date
+    let held: HeldDay
+    @Environment(AppModel.self) private var app
+    @Environment(\.scenePhase) private var phase
+    func body(content: Content) -> some View {
+        content.onAppear { held.renew(); now = app.folders.now(); app.folders.days.look() }
+            // Whatever changes a folder is saved.
+            .onReceive(NotificationCenter.default.publisher(for: ModelContext.didSave, object: app.store.context)) { _ in app.folders.days.look() }
+            .onChange(of: app.lock.isEnabled) { app.folders.days.look() }
+            .task(id: phase) {
+                guard phase == .active else { return }
+                held.renew(); now = app.folders.now(); app.folders.days.look()
+                while (try? await Task.sleep(for: .seconds(60 - Int(Date.now.timeIntervalSince1970) % 60))) != nil { now = app.folders.now(); app.folders.days.look() }
+            }
+    }
+}
+extension View { func dayClock(_ now: Binding<Date>, _ held: HeldDay) -> some View { modifier(DayClock(now: now, held: held)) } }

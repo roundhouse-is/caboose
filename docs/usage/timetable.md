@@ -10,11 +10,15 @@ tags: [timetable, automation]
 
 This page is about the Android app. [On iPhone](#on-iphone) says what differs there.
 
-Timetable opens on **Your turn**, the single list of what waits for you, with saved **Runs** below it. The Timetable tab badge shows how many items are in **Waiting for you**, **Overdue** and **Today**; when any of them is overdue, its lamp turns red.
+Timetable opens on your day: what is booked and what waits for you, in one list by day, with saved **Runs** below it. Chats, the [widget](home-widget.md) and [Live](voice.md) read the same list. The Timetable tab badge shows how many items are in **Waiting for you**, **Overdue** and **Today**; when any of them is overdue, its lamp turns red. A booking is nothing to do, so it does not count.
 
-## Your turn
+## The list by day
 
-Rows point at the source that raised them (a chat or run approval, a folder's open steps or `You decide` question, a folder waiting with no reply, a letter card, a bill, or a reminder). Every open step of a folder has its own row; when a mail asks you a question its button is **Reply**, with **Done**, **Later** and **Open the folder** in the menu. The step for a train that your ticket does not cover has **I have one** in place of **Done**. Nothing is copied: **Done**, **Later** and approvals change the original and leave an **Undo** bar for steps and bills. Tomorrow, Later and No day appear in the list without adding to the tab badge. When everything waiting is later, the rows stand under **Your turn** without a **Later** heading; each says its day.
+**Chats** shows the first three things of this list on top. The next booking is always one of them.
+
+The next booking of today is a card with its time, place, number and **Directions**, **Call** or **Show ticket**. From 18:00 a flight, the return of a car or a check-out of the next day is that card when nothing of today is left, with "Tomorrow" over its time. What has begun gives way when it is time to leave for the next one. The other bookings are one line each; a tap opens the folder at that booking. A booking that was cancelled stands on top in red until its old time, or until you tap **Done**. One that is over and not closed stands in grey under **Earlier today** with its button, such as **On board**. While you look at the list its order does not change.
+
+Rows point at the source that raised them (a chat or run approval, a folder's open steps or `You decide` question, a folder waiting with no reply, a letter card, a bill, or a reminder). Every open step of a folder has its own row; when a mail asks you a question its button is **Reply**, with **Done**, **Later** and **Open the folder** in the menu. The step for a train that your ticket does not cover has **I have one** in place of **Done**. Nothing is copied: **Done**, **Later** and approvals change the original and leave an **Undo** bar for steps and bills. Tomorrow and Later appear in the list without adding to the tab badge. What comes later is one row that opens with a tap, such as "4. Next: Sat, Return the car".
 
 | Group | What lands here | Main button |
 |---|---|---|
@@ -22,12 +26,13 @@ Rows point at the source that raised them (a chat or run approval, a folder's op
 | Overdue | Dated items from earlier days, longest overdue first | **Done**, **Open**, **Check the mail** or **Write the mail** |
 | Today | Items due today, timed before untimed | **Done**, **Open**, **Check the mail** or **Write the mail** |
 | Tomorrow | Steps, bills and letters due tomorrow | **Done** or **Open** |
-| Later | Dated items two or more days away | **Done** or **Open** |
-| No day | Undated steps and folder `You decide` questions | **Done**, **Reply** or **Open** |
+| Later | Dated items two or more days away, then undated steps and folder `You decide` questions | **Done**, **Reply** or **Open** |
+
+On the last day of a bill its button is **Pay**.
 
 A draft of a reply that you asked for and did not send waits under **Today** for 24 hours at most. **Open** goes to its card or the WhatsApp page; **Dismiss** removes it. It never becomes overdue.
 
-Approvals in **Your turn** keep the same gate choices as a chat (never **Allow all**). Future reminders wait for their own day instead of appearing in Tomorrow or Later. If a letter is kept in a folder and lists the same next step, **Your turn** keeps the letter step so it is not listed twice.
+Approvals in the list keep the same gate choices as a chat (never **Allow all**). Future reminders wait for their own day instead of appearing in Tomorrow or Later. If a letter is kept in a folder and lists the same next step, the list keeps the letter step so it is not listed twice.
 
 A run is a saved instruction plus a repeat. Say it in plain words and Caboose drafts it; nothing runs until you add it. The drafted instruction says what to do in one run and leaves out when and how often, which the repeat and the time hold.
 
@@ -42,7 +47,7 @@ After the answer, a decision model is asked whether the answer did the task or o
 | Did the task, also when it ends with a question such as "Shall I look further?" | Done |
 | Stands under something the run made to look at: a document, a picture, the weather, entries in the calendar | Done, and the model is not asked. A question there is an offer |
 | Only asks, and the run has changed, sent and paid nothing | One more try in the same run, never a second one. When the server fails in it, the first question stands |
-| Only asks again, or asks after the run did something | The run **needs you**. The notice is titled "Morning reading needs you" and shows what is asked. Reply on it answers, and **Reply** in **Your turn** opens the chat to write in. Your next message in that chat settles it; opening it or a later run does not |
+| Only asks again, or asks after the run did something | The run **needs you**. The notice is titled "Morning reading needs you" and shows what is asked. Reply on it answers, and **Reply** on the Timetable opens the chat to write in. Your next message in that chat settles it; opening it or a later run does not |
 | Not sure, no answer in 10 seconds, or no decision model | Done, as the answer stands |
 
 ## Draft card
@@ -123,7 +128,7 @@ Runs and reminders fire at the exact minute when the Alarms and reminders permis
 
 ## On iPhone
 
-**Timetable** opens from **Chats**, above the list, and **Chats** opens directly with the top three **Your turn** items at the top (plus **See all N** when more wait). The count says what it counts: `N for today`, with `, M overdue` when any are late. An empty non-temporary new chat also shows one button with the live count (`Your turn: N for today` or `Your turn: N for today, M overdue`) when items need you today or earlier. The Timetable row in Chats shows the live count and overdue status, and the app badge tracks it too. Caboose asks once for notices, at the first item that comes due. Drafting, the repeats, the tools of a run and the last 20 runs are the same. What differs is the start, because iOS promises no app a time at which it may run by itself.
+**Timetable** opens from **Chats**, above the list, and **Chats** opens directly with **Today**, the first three things of the list by day (**See all** opens the rest). The count says what it counts: `N for today`, with `, M overdue` when any are late. An empty non-temporary new chat also shows one button with the live count (`Your turn: N for today` or `Your turn: N for today, M overdue`) when items need you today or earlier. The Timetable row in Chats shows the live count and overdue status, and the app badge tracks it too. Caboose asks once for notices, at the first item that comes due. Drafting, the repeats, the tools of a run and the last 20 runs are the same. What differs is the start, because iOS promises no app a time at which it may run by itself.
 
 | What starts a run | When |
 |---|---|

@@ -229,6 +229,18 @@ struct LookupTurnTests {
         #expect(toolResult.contains("Train to Kornmark"))
     }
 
+    /// Live and a chat name the same first thing as the screens.
+    @Test func aQuestionAboutTodayEndsWithTheOneListByDay() async throws {
+        func ask(_ from: String, _ words: String = "", temporary: Bool = false) async throws -> Bool {
+            try await CalendarRead.run(from, "", words, off: [], desk: nil, askUser: false, access: CalendarAccess(status: { .fullAccess }, consent: { true }, request: { true }),
+                                       phoneRead: { _, _ in .init(events: [], any: true, used: true) }, order: { "\nThe list." }, temporary: temporary).hasSuffix("\nThe list.")
+        }
+        #expect(try await ask("today"))
+        #expect(try await !ask("tomorrow"))
+        #expect(try await !ask("today", "train"))
+        #expect(try await !ask("today", temporary: true), "a temporary chat reads nothing that is kept")
+    }
+
     @Test func aRealStalledPhoneCalendarRunsItsCatchAndStillReadsFolders() async throws {
         let zone = Calendar.current.timeZone
         let w = try CalendarRead().window("tomorrow", "", searching: true)

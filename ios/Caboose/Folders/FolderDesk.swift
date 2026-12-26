@@ -755,12 +755,10 @@ struct FolderStart: Equatable { var step = 1, about = "", boxes: Set<Int> = [], 
     }
     /// The bookings and appointments of every folder whose reminders are on, for the notices of `Ahead`. `page`: a folder that is
     /// open counts too.
-    func moments(page: UUID? = nil) -> [Ahead.One] {
-        let locks = app.lock.isEnabled, letters = LetterBook(store: app.store)
-        return app.store.folders.filter { (!$0.told.off || $0.id == page) && app.store.shopPage(for: $0.id)?.isShopping != true }.flatMap { f in
-            Ahead.of(FolderState(f.mails, f.entries), .current, cards: letters.told(f.id), ended: letters.ended(f.id), hidden: locks && f.isHealth, folder: f.id)
-        }
-    }
+    /// `all`: also those of the folders whose reminders are off, for the list by day.
+    func moments(page: UUID? = nil, all: Bool = false) -> [Ahead.One] { days.booked(page: page, all: all) }
+    /// What the folders have for the list by day.
+    @ObservationIgnored private(set) lazy var days = FolderDays(app)
     @ObservationIgnored private var bells: [UUID: [Folder.Bell]] = [:]
     /// iOS took the notices `ids`. Once their time is over, they were said.
     func planned(_ ids: Set<String>) {

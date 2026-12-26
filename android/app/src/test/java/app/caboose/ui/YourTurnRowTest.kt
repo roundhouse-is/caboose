@@ -15,6 +15,7 @@ import app.caboose.actions.ActionInput
 import app.caboose.actions.ActionKind
 import app.caboose.actions.ActionRow
 import app.caboose.actions.ActionSection
+import app.caboose.actions.DayDesk
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -34,7 +35,7 @@ class YourTurnRowTest {
         rule.setContent {
             for (theme in listOf("light", "dark")) CabooseTheme(theme) {
                 colors += C.text2
-                Column { YourTurnSection(ActionBoard(listOf(ActionSection(row.group, listOf(row.copy(id = theme, note = "From $theme")))), 1, 1), emptyList(), emptyMap(), Win(400, 800, 1f), {}, {}, {}, { _, _ -> }, {}, { _, _, _, _, _ -> }) }
+                Column { DaySection(DayDesk.Known(ActionBoard(listOf(ActionSection(row.group, listOf(row.copy(id = theme, note = "From $theme")))), 1, 1)).at(java.time.ZonedDateTime.now()), java.time.ZonedDateTime.now(), emptyList(), Win(400, 800, 1f), BookingActs({}, {}, {}), StepActs()) }
             }
         }
         for ((i, theme) in listOf("light", "dark").withIndex()) {

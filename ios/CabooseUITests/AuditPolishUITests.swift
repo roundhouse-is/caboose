@@ -63,9 +63,9 @@ final class AuditPolishUITests: ScreenTest {
         XCTAssert(app.buttons["Second opinion, Off"].waitForExistence(timeout: patience), "Second opinion row should show Off")
 
         relaunch(size: "normal", env: ["CABOOSE_SEED_ACTIONS": "demo", "CABOOSE_SEED_SCREEN": "chats"])
-        seen("Your turn")
-        XCTAssert(app.buttons["See all"].waitForExistence(timeout: patience), "Chats Your turn link should read See all")
-        XCTAssertFalse(app.buttons["See all 6"].exists, "Chats Your turn link should not show a conflicting count")
+        seen("Today")
+        XCTAssert(app.buttons["See all"].waitForExistence(timeout: patience), "Chats list link should read See all")
+        XCTAssertFalse(app.buttons["See all 6"].exists, "Chats list link should not show a conflicting count")
 
         tap("About me")
         seen("Nothing here yet")
@@ -85,7 +85,7 @@ final class AuditPolishUITests: ScreenTest {
         XCTAssertLessThanOrEqual(heading.frame.maxY, app.frame.height, "NEEDS YOUR OK heading below screen")
 
         relaunch(size: "largest", env: ["CABOOSE_SEED_ACTIONS": "demo", "CABOOSE_SEED_SCREEN": "chats"])
-        seen("Your turn")
+        seen("Today")
         let billsChat = button(containing: "Oakridge & Streamly")
         scrollTo(billsChat, name: "Oakridge & Streamly")
         billsChat.tap()

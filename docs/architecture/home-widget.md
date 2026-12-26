@@ -12,7 +12,7 @@ The widget is an `AppWidgetProvider` that draws `RemoteViews`. Jetpack Glance is
 
 | Piece | Role |
 |---|---|
-| `WidgetLogic` | Pure: automations, setup flag, Live flag, lock-screen flag, `Your turn` count and overdue count, and the clock in; a `WidgetModel` of plain text and flags out. Unit tested. It reuses `Plan.nextRun`, `Plan.nextIndex` and `ActionRules.widgetLine` |
+| `WidgetLogic` | Pure: automations, setup flag, Live flag, lock-screen flag, `Your turn` count and overdue count, the booking that stands now (`DayList.glances`: kind, day and time only) and the clock in; a `WidgetModel` of plain text and flags out. Unit tested. It reuses `Plan.nextRun`, `Plan.nextIndex` and `ActionRules.widgetLine` |
 | `WidgetSync` | Reads the automation table, builds the model, updates every widget. Triggered by the provider, by a collector on the automation table and the setup flag, by a capability change, by `TextSizeWork` and by the hourly platform update |
 | `TextSizeWork` | One WorkManager job with a content trigger on the `font_scale` setting. It draws the widget and sets the next watch. Started by `onUpdate`, ended when the last widget is removed |
 | `CabooseWidget` | The provider, registered in the manifest |
@@ -23,7 +23,9 @@ The launcher inflates the widget and enlarges its words by itself. Which lines h
 
 ## State
 
-The widget keeps one flag for whether Live is offered and the numeric `Your turn` count (`ActionsStore.count` on Android, App Group `TurnBadge` via `group.is.roundhouse.caboose` on iPhone). On iPhone, tapping the count button triggers `OpenYourTurn` (`Wish.yourTurn`). Item titles, prompts, results and chat text are never written to shared widget storage or shown in the widget.
+What stands goes on with the time, so each drawing plans the next one with an alarm that does not wake the phone, for the moment at which another booking comes up, today begins or one is over. No line counts minutes.
+
+The widget keeps one flag for whether Live is offered, on iPhone the kind and time of the next bookings with from when until when each stands (`TurnBadge.Next`, a timeline entry at each change), and the numeric `Your turn` count (`ActionsStore.count` on Android, App Group `TurnBadge` via `group.is.roundhouse.caboose` on iPhone). On iPhone, tapping the count button triggers `OpenYourTurn` (`Wish.yourTurn`). Item titles, prompts, results and chat text are never written to shared widget storage or shown in the widget.
 
 ## Taps
 

@@ -68,6 +68,8 @@ struct ChatsView: View {
     @State private var more: Chat?
     @State private var asks = false
     @State private var turnUndo: YourTurnUndo?
+    @State private var now = Date.now
+    @State private var held = HeldDay()
     @State private var mailBanner: String?
     @State private var back: Back?
     @State private var renaming: Folder?
@@ -105,8 +107,11 @@ struct ChatsView: View {
         let hits = searchHits(asked, hiddenChats: hiddenChats, chats: there, files: files, known: known, folders: keptFolders,
             closeChats: closeChats, closeFiles: closeFiles, closeMemories: closeMemories)
         let foundGroups = Found.groups(query: asked, hits: hits)
-        let board = router.actionsBoard()
-        let inTurn: Set<String> = Set(board.rows.prefix(3).compactMap { row -> String? in
+        // A search shows neither, so typing does not wait for them.
+        let board = words.isEmpty ? router.actionsBoard() : ActionBoard.none
+        let day = words.isEmpty ? held.of(router.dayList(board, now: now), now, read: app.folders.days.known != nil) : DayList.Board()
+        // A folder whose step stands on top is not in the short row of folders again.
+        let inTurn: Set<String> = Set(DayList.near(day).compactMap(\.row).compactMap { row -> String? in
             let id: UUID?
             switch row.input.target {
             case .folderStep(let f, _), .folderReply(let f, _), .folderDecide(let f, _), .folderSilence(let f, _), .healthMedicine(let f, _, _), .shopParcel(let f, _), .shopReturn(let f, _), .shopOrderMail(let f, _), .shopCarrierAsk(let f, _, _): id = f
@@ -128,7 +133,7 @@ struct ChatsView: View {
                         if let temp = router.temporary {
                             temporaryRow(temp)
                         }
-                        YourTurnSection(board: board, limit: 3, onUndo: { msg, undo in turnUndo = YourTurnUndo(message: msg, undo: undo) }, onBanner: { mailBanner = $0 })
+                        YourTurnSection(list: day, board: board, now: now, limit: 3, onUndo: { msg, undo in turnUndo = YourTurnUndo(message: msg, undo: undo) }, onBanner: { mailBanner = $0 })
                         if updated || newsRoom {
                             NewsLine(on: updated, open: { router.settingsFocus = .whatsNew; router.showSettings = true }, close: { app.settings.newsSeen = WhatsNew.seen(app.settings.newsSeen, app: WhatsNew.version) })
                         }
@@ -155,6 +160,7 @@ struct ChatsView: View {
                 .padding(.bottom, typed.isEmpty ? bar + 12 : 12)
                 .contentMargins(.bottom, typed.isEmpty ? bar : 12, for: .scrollContent)
                 .scrollDismissesKeyboard(.interactively)
+                .dayClock($now, held)
                 .onAppear { newsRoom = updated; focusReturned(proxy) }
                 .onChange(of: updated) { if updated { newsRoom = true } }
                 // Under the sheet of Settings the rows may close up.

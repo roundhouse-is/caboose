@@ -8,8 +8,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -25,47 +27,101 @@ import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import app.caboose.actions.ActionBoard
 import app.caboose.actions.ActionGroup
 import app.caboose.actions.ActionKind
 import app.caboose.actions.ActionRow
 import app.caboose.actions.ActionRules
 import app.caboose.actions.ActionTarget
+import app.caboose.actions.DayDesk
+import app.caboose.actions.DayList
 import app.caboose.agent.Gates
 import app.caboose.agent.OpenGate
+import app.caboose.calendar.MomentCard
+import app.caboose.folders.Ahead
+import app.caboose.folders.FolderCare
+import app.caboose.folders.FolderDesk
+import app.caboose.folders.FolderSpot
+import app.caboose.folders.FolderState
 import app.caboose.folders.HealthWords
+import app.caboose.folders.Leave
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.time.ZonedDateTime
 
 data class StruckAction(
     val row: ActionRow,
     val undo: suspend () -> Unit,
 )
 
+/** The one list by day: what is booked and what there is to do, see [DayList]. [limit]: only the first ones, for Chats, and [onAll] shows the rest. */
 @Composable
-fun YourTurnSection(
-    board: ActionBoard,
+fun DaySection(
+    list: DayList.Board,
+    now: ZonedDateTime,
     gates: List<OpenGate>,
-    struck: Map<String, StruckAction>,
     win: Win,
-    onPrimary: (ActionRow) -> Unit,
-    onHaveIt: (ActionRow) -> Unit,
-    onUndo: (ActionRow) -> Unit,
-    onMenu: (ActionRow, String) -> Unit,
-    onOpen: (ActionRow) -> Unit,
-    onGate: (gateId: String, allow: Boolean, always: Boolean, picksOpen: Boolean, chatId: String?) -> Unit,
+    booking: BookingActs,
+    steps: StepActs,
+    limit: Int? = null,
+    onAll: () -> Unit = {},
 ) {
     val byId = gates.associateBy { it.id }
-    val merged = remember(board, struck) { mergeBoard(board, struck) }
+    var all by rememberSaveable { mutableStateOf(false) }
+    @Composable fun step(row: ActionRow) {
+        if (row.kind == ActionKind.APPROVAL) {
+            val target = row.input.target as? ActionTarget.ChatGate
+            val open = target?.let { byId[it.gateId] }
+            ApprovalActionRow(
+                row = row,
+                open = open,
+                onAllow = { steps.gate(target?.gateId.orEmpty(), true, false, open?.gate?.picks?.state?.value?.open?.let { it > 0 } == true, target?.chatId) },
+                onDeny = { steps.gate(target?.gateId.orEmpty(), false, false, false, target?.chatId) },
+                onAlways = { steps.gate(target?.gateId.orEmpty(), true, true, false, target?.chatId) },
+                onOpenChat = { steps.open(row) },
+            )
+        } else {
+            val isStruck = row.id in steps.struck
+            ActionItemRow(
+                row = row,
+                struck = isStruck,
+                big = win.bigFont,
+                onPrimary = { if (isStruck) steps.undo(row) else steps.primary(row) },
+                onHaveIt = { steps.haveIt(row) },
+                onMenu = { choice -> steps.menu(row, choice) },
+                onOpen = { steps.open(row) },
+            )
+        }
+    }
+    @Composable fun items(l: List<DayList.Item>, dated: Boolean = false, named: Boolean = false) = l.forEach { i ->
+        key(i.key) {
+            if (i.row != null) { step(i.row); Rule() } else BookingItem(i, list, now, booking, dated, named)
+        }
+    }
 
+    if (limit != null) {
+        val near = DayList.near(list, limit); if (near.isEmpty()) return
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Stencil(DayList.head(list, near), C.text2, Modifier.semantics { heading() })
+            items(near, named = true)
+            if (list.items.size > near.size) TextAction("See all", C.text) { onAll() }
+        }
+        return
+    }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Section("Your turn")
-        if (merged.empty) {
+        if (list.quiet) {
             Row(
                 Modifier.fillMaxWidth().padding(vertical = 8.dp).semantics(mergeDescendants = true) {},
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -74,42 +130,107 @@ fun YourTurnSection(
                 Box(Modifier.padding(top = 6.dp)) { Lamp(C.green) }
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text("Nothing for you now.", style = T.bold, color = C.text)
-                    Text("Days from your folders, letters and reminders, and what waits for your OK or your answer, come here.", style = T.small, color = C.text2)
-                }
-            }
-        } else {
-            val headings = ActionRules.groupHeadings(merged)
-            merged.sections.forEach { section ->
-                if (headings) GroupHeading(section.group)
-                section.rows.forEach { row ->
-                    if (row.kind == ActionKind.APPROVAL) {
-                        val target = row.input.target as? ActionTarget.ChatGate
-                        val open = target?.let { byId[it.gateId] }
-                        ApprovalActionRow(
-                            row = row,
-                            open = open,
-                            onAllow = { onGate(target?.gateId.orEmpty(), true, false, open?.gate?.picks?.state?.value?.open?.let { it > 0 } == true, target?.chatId) },
-                            onDeny = { onGate(target?.gateId.orEmpty(), false, false, false, target?.chatId) },
-                            onAlways = { onGate(target?.gateId.orEmpty(), true, true, false, target?.chatId) },
-                            onOpenChat = { onOpen(row) },
-                        )
-                    } else {
-                        val isStruck = row.id in struck
-                        ActionItemRow(
-                            row = row,
-                            struck = isStruck,
-                            big = win.bigFont,
-                            onPrimary = { if (isStruck) onUndo(row) else onPrimary(row) },
-                            onHaveIt = { onHaveIt(row) },
-                            onMenu = { choice -> onMenu(row, choice) },
-                            onOpen = { onOpen(row) },
-                        )
-                    }
-                    Rule()
+                    if (list.sections.isEmpty()) Text("Bookings, days from your folders, letters and reminders, and what waits for your OK or your answer, come here.", style = T.small, color = C.text2)
                 }
             }
         }
+        items(list.of(DayList.Part.WRONG))
+        list.of(DayList.Part.NOW, DayList.Part.TODAY).let { if (it.isNotEmpty()) { GroupHeading(ActionGroup.TODAY); items(it) } }
+        EarlierToday(list.of(DayList.Part.EARLIER).flatMap { i -> (listOf(i.one!!) + i.then).map { o -> if (o.hidden) o.card.copy(title = DayList.title(o)) else o.card } }, booking.onClose)
+        list.of(DayList.Part.OK).let { if (it.isNotEmpty()) { GroupHeading(ActionGroup.OK); items(it) } }
+        list.of(DayList.Part.OVERDUE).let { if (it.isNotEmpty()) { GroupHeading(ActionGroup.OVERDUE); items(it) } }
+        list.of(DayList.Part.TOMORROW).let { if (it.isNotEmpty()) { GroupHeading(ActionGroup.TOMORROW); items(it) } }
+        list.of(DayList.Part.LATER).let { l -> if (l.isNotEmpty()) {
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(role = Role.Button, onClickLabel = if (all) "Show less" else "Show all") { all = !all }
+                    .semantics(mergeDescendants = true) { stateDescription = if (all) "Open" else "Closed" }.padding(vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Stencil("Later", C.text2)
+                    Text(DayList.later(l, now), style = T.body, color = C.text)
+                }
+                Text(if (all) "Show less" else "Show all", style = T.small.copy(fontWeight = FontWeight.SemiBold), color = C.text)
+            }
+            Rule()
+            if (all) {
+                items(l.filter { it.one != null || it.row?.group == ActionGroup.LATER }, dated = true)
+                listOf(ActionGroup.NO_DAY, ActionGroup.LOOK).forEach { g -> l.filter { it.row?.group == g }.let { if (it.isNotEmpty()) { GroupHeading(g); items(it) } } }
+            }
+        } }
     }
+}
+
+/** What a booking in the list can do. */
+class BookingActs(val onOpen: (MomentCard.Card) -> Unit, val onClose: (MomentCard.Card) -> Unit, val onAsk: (MomentCard.Card) -> Unit)
+
+private val bookingDay = java.time.format.DateTimeFormatter.ofPattern("EEE d MMM", java.util.Locale.ENGLISH)
+
+/** A booking of the list: the next one as the short card, what was cancelled as well, and every other one as a line. [named]: no heading says that it is of tomorrow. */
+@Composable
+internal fun BookingItem(i: DayList.Item, list: DayList.Board, now: ZonedDateTime, acts: BookingActs, dated: Boolean = false, named: Boolean = false) {
+    val o = i.one ?: return; val c = o.card; val at = now.toInstant()
+    val close: (() -> Unit)? = if (c.closable(at, now.toLocalDate())) ({ acts.onClose(c) }) else null
+    if ((c.cancelled || i.key == list.hero) && !o.hidden) {
+        val leave = o.plan?.let { Leave.leave(it, now.zone) }.orEmpty()
+        val none = remember(now.zone) { FolderState(emptyList(), emptyList(), now.zone) }
+        NextMomentCard(c.copy(title = DayList.title(o)), none, emptyList(), TripActs(open = true, show = {}, fix = {}, file = {}, close = {}, ask = { acts.onAsk(c) }), onClose = close, brief = Brief(at, now.toLocalDate(), leave) { acts.onOpen(c) })
+        i.then.forEach { t -> BookingLine(t, now, dated, named, null) { acts.onOpen(t.card) } }
+        return
+    }
+    BookingLine(o, now, dated, named, close) { acts.onOpen(c) }
+    i.then.forEach { t -> BookingLine(t, now, dated, named, null) { acts.onOpen(t.card) } }
+}
+
+@Composable
+private fun BookingLine(o: Ahead.One, now: ZonedDateTime, dated: Boolean, named: Boolean, onClose: (() -> Unit)?, onOpen: () -> Unit) {
+    val c = o.card; val title = DayList.title(o)
+    val head = listOf(if (named && c.day == now.toLocalDate().plusDays(1)) "Tomorrow" else "", if (dated) "" else c.clock, title).filter { it.isNotEmpty() }.joinToString(" ")
+    val sub = listOf(
+        if (dated) listOf(bookingDay.format(c.day), c.clock).filter { it.isNotEmpty() }.joinToString(", ") else "",
+        o.plan?.takeIf { !o.hidden }?.let { Leave.leave(it, now.zone) }.orEmpty(), if (o.hidden) "" else c.placeLine, Ahead.onPhone(c, now.zone),
+    ).filter { it.isNotEmpty() && it !in title }.joinToString(" · ")
+    val big = bigText()
+    @Composable fun words(m: Modifier) = Column(m, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Text(head, style = T.bold, color = C.text)
+        if (sub.isNotEmpty()) Text(sub, style = T.small, color = C.text2)
+    }
+    val row = Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Button, onClickLabel = "Open the folder", onClick = onOpen).semantics(mergeDescendants = true) {}.padding(vertical = 8.dp)
+    val done: @Composable () -> Unit = { if (onClose != null) OutlineButton(c.closing, if (big) Modifier.fillMaxWidth() else Modifier, spoken = "${c.closing}: $title", onClick = onClose) }
+    if (big) Column(row, verticalArrangement = Arrangement.spacedBy(8.dp)) { words(Modifier); done() }
+    else Row(row, horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) { words(Modifier.weight(1f)); done() }
+    Rule()
+}
+
+/** What the person says of a booking in the list, with a way back in [snack]. */
+@Composable
+internal fun rememberBookingActs(snack: SnackbarHostState, onOpenFolder: (Long, String) -> Unit): BookingActs {
+    val ctx = LocalContext.current; val scope = rememberCoroutineScope(); val open by rememberUpdatedState(onOpenFolder)
+    return remember(snack) { BookingActs(
+        onOpen = { c -> open(c.folderId, FolderSpot.entry(c.entryId)) },
+        onClose = { c -> scope.launch {
+            val care = FolderCare(FolderDesk.work(ctx)); val at = java.time.LocalTime.now().format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"))
+            val e = withContext(Dispatchers.IO) { care.close(c.folderId, c) } ?: return@launch
+            if (snack.offerUndo(ctx, "${c.closing} at $at")) withContext(Dispatchers.IO) { care.reopen(c.folderId, e) }
+        } },
+        onAsk = { c -> FolderDesk.question.value = c.folderId to c.question },
+    ) }
+}
+
+/** The list as it goes on with the time and holds still while it is looked at. Coming back to the screen puts it in its order. */
+@Composable
+internal fun rememberDay(known: DayDesk.Known, struck: Map<String, StruckAction> = emptyMap()): Pair<DayList.Board, ZonedDateTime> {
+    val now = rememberNow().atZone(java.time.ZoneId.systemDefault()); val owner = LocalLifecycleOwner.current
+    var visit by remember { mutableIntStateOf(0) }
+    DisposableEffect(owner) {
+        val o = LifecycleEventObserver { _, e -> if (e == Lifecycle.Event.ON_START) visit++ }
+        owner.lifecycle.addObserver(o); onDispose { owner.lifecycle.removeObserver(o) }
+    }
+    val was = remember(visit, now.toLocalDate()) { arrayOfNulls<DayList.Board>(1) }
+    val steps = remember(known.board, struck.toMap()) { mergeBoard(known.board, struck) }
+    val list = remember(known, steps, now, visit) { DayList.hold(was[0], known.at(now, steps)) }
+    SideEffect { if (known.read) was[0] = list }
+    return list to now
 }
 
 private fun mergeBoard(board: ActionBoard, struck: Map<String, StruckAction>): ActionBoard {

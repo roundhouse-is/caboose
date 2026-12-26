@@ -41,6 +41,12 @@ struct LetterBook {
     func told(_ id: UUID) -> Set<String> { Set(kept(id).flatMap(LetterSteps.told)) }
     /// Those of `told` that are done on their card.
     func ended(_ id: UUID) -> Set<String> { Set(kept(id).flatMap(LetterSteps.ended)) }
+    /// `told` and `ended` of every folder that has a letter, read once.
+    var days: [UUID: (told: Set<String>, ended: Set<String>)] {
+        var by: [UUID: [LetterNote]] = [:]
+        for n in all.map(\.note) where n.kept { if let home = n.home { by[home, default: []].append(n) } }
+        return by.mapValues { (Set($0.flatMap(LetterSteps.told)), Set($0.flatMap(LetterSteps.ended))) }
+    }
     private func kept(_ id: UUID) -> [LetterNote] { all.map(\.note).filter { $0.kept && $0.home == id } }
     /// **Done** on a notice.
     func done(_ notice: String) {

@@ -357,4 +357,55 @@ final class OnBallShotsUITests: ScreenTest {
     func testFlightDay() { extraFolder("onballflight", "flight", "Boarding") }
     func testTwoVisits() { extraFolder("onballvisits", "visits", "After that: Fortress tour at 14:00") }
     func testLockedHealthInSearch() { lockedHealthSearch() }
+
+    /// The day in one list, on Chats and on the Timetable.
+    func testOneListByDay() {
+        for size in ["normal", "largest"] {
+            launchExtra("onballday", size, today: nil)
+            seen("Pick up the car")
+            lightAndDark { shot("iphone-day-chats-\($0)-\(size)") }
+            launchExtra("onballdaylist", size, today: nil)
+            seen("Pick up the car")
+            lightAndDark { shot("iphone-day-timetable-\($0)-\(size)") }
+            for n in 1...(size == "largest" ? 4 : 2) { app.swipeUp(velocity: .slow); shot("iphone-day-timetable-down\(n)-\(size)") }
+        }
+    }
+    /// The evening before a flight, and what comes later when it is opened.
+    func testTheEveningBefore() {
+        for size in ["normal", "largest"] {
+            launchExtra("onballdayeve", size, today: nil)
+            seen(size == "largest" ? "Sign the flat contract" : "NV 210")
+            lightAndDark { shot("iphone-eve-chats-\($0)-\(size)") }
+            if size == "largest" {
+                for _ in 0..<4 where !app.buttons["Open Flight NV 210 to Oslo Airport"].firstMatch.isHittable { app.swipeUp(velocity: .slow) }
+                shot("iphone-eve-chats-down-largest")
+            }
+            launchExtra("onballdayevelist", size, today: nil)
+            seen(size == "largest" ? "Sign the flat contract" : "NV 210")
+            lightAndDark { shot("iphone-eve-timetable-\($0)-\(size)") }
+            let later = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Later, '")).firstMatch
+            for _ in 0..<8 where !(later.exists && later.isHittable) { app.swipeUp(velocity: .slow) }
+            later.tap()
+            app.swipeUp(velocity: .slow)
+            lightAndDark { shot("iphone-later-\($0)-\(size)") }
+        }
+    }
+    /// A train in two weeks that was cancelled, on Chats.
+    func testACancelledTrainOnChats() {
+        for size in ["normal", "largest"] {
+            launchExtra("onballdaylost", size, today: nil)
+            seen("ancelled")
+            lightAndDark { shot("iphone-lost-chats-\($0)-\(size)") }
+        }
+    }
+    /// One card for each kind of booking, and one that was cancelled.
+    func testCardsByKind() {
+        for (nav, name, wait) in [("onballflight", "flight", "Oslo"), ("onballhotel", "hotel", "Casa Azulina"), ("onballvisits", "visits", "Harbour museum"), ("onballcancelled", "cancelled", "ancelled")] {
+            for size in ["normal", "largest"] {
+                launchExtra(nav, size)
+                XCTAssertTrue(holding(wait).firstMatch.waitForExistence(timeout: patience), "\(name): \(wait) is not on the screen")
+                lightAndDark { shot("iphone-card-\(name)-\($0)-\(size)") }
+            }
+        }
+    }
 }

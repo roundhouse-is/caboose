@@ -187,7 +187,7 @@ object ActionRules {
                 ActionKind.FOLDER_SILENCE -> FolderRemind.newsLine(item.title, item.folderName)
                 else -> item.note
             }
-            val button = item.primaryButton.ifEmpty { defaultButton(item.kind) }
+            val button = item.primaryButton.ifEmpty { if (item.kind == ActionKind.BILL && (overdue || group == ActionGroup.TODAY)) "Pay" else defaultButton(item.kind) }
             val menu = when (val t = item.target) {
                 is ActionTarget.Gift -> listOf(app.caboose.shop.GiftStop.of(t.occasion, t.title).menu)
                 else -> menuFor(item.kind).let { if (item.kind == ActionKind.ORDER_MISSING) it - "Done" else it }

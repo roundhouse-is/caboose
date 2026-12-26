@@ -52,7 +52,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import app.caboose.actions.ActionBoard
+import app.caboose.actions.DayDesk
 import app.caboose.messages.MessagesActivity
 import app.caboose.actions.ActionKind
 import app.caboose.actions.ActionRow
@@ -133,19 +133,18 @@ fun TimetableScreen(
     val view = LocalView.current
     val list by dao.automations().collectAsStateWithLifecycle(emptyList())
     val reminders by remember { AppDb.get(ctx).reminders().all() }.collectAsStateWithLifecycle(emptyList())
-    val board by remember { ActionsStore.flow(ctx) }.collectAsStateWithLifecycle(ActionBoard(emptyList(), 0, 0))
+    val known by remember { DayDesk.flow(ctx) }.collectAsStateWithLifecycle(DayDesk.Known())
     val openGates by Gates.openFlow.collectAsStateWithLifecycle()
     val snack = remember { SnackbarHostState() }
-    val struck = remember { mutableStateMapOf<String, StruckAction>() }
-    val undoJobs = remember { mutableMapOf<String, kotlinx.coroutines.Job>() }
+    val bookings = rememberBookingActs(snack, onOpenFolder)
     val auto by app.settings.collectAsStateWithLifecycle()
     var sheet by rememberSaveable { mutableStateOf(false) }
     // Ids and not rows, so a rotation keeps the choice and a paused run shows as paused.
     var detailId by rememberSaveable { mutableStateOf<Long?>(null) }
     var editingId by rememberSaveable { mutableStateOf<Long?>(null) }
+    val steps = rememberStepDesk(snack, StepWays(onOpenChat, onOpenAt, onOpenFolder, onOpenMail, onGoOnRun, onReply) { detailId = it })
+    val (day, dayNow) = rememberDay(known, steps.struck)
     var exact by remember { mutableStateOf(Scheduler.canExact(ctx)) }
-    var replying by remember { mutableStateOf<Triple<Long, Long, Boolean>?>(null) }
-    var mailBanner by remember { mutableStateOf<String?>(null) }
     val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
     DisposableEffect(owner) {
         val o = androidx.lifecycle.LifecycleEventObserver { _, e ->
@@ -174,236 +173,23 @@ fun TimetableScreen(
     val over = win.bigFont && !win.split
     val timeW = if (over) 0.dp else 62.dp * win.fontScale.coerceAtLeast(1f)
 
-    fun markDone(row: ActionRow) {
-        scope.launch {
-            val undo = ActionsStore.done(ctx, row) ?: return@launch
-            struck[row.id] = StruckAction(row, undo)
-            view.announceForAccessibility("${row.title}, done. Undo is in the bar")
-            undoJobs[row.id]?.cancel()
-            undoJobs[row.id] = scope.launch {
-                val took = try { snack.offerUndo(ctx, "${row.title} marked done.") } finally { struck.remove(row.id) }
-                if (took) undo()
-            }
-        }
-    }
-
-    fun undoRow(row: ActionRow) {
-        val s = struck.remove(row.id) ?: return
-        undoJobs.remove(row.id)?.cancel()
-        snack.currentSnackbarData?.dismiss()
-        scope.launch { s.undo() }
-    }
-
-    fun keepStill(row: ActionRow) {
-        val t = row.input.target as? ActionTarget.WatchStill ?: return
-        scope.launch {
-            val dao = ShopDesk.dao(ctx)
-            val before = dao.allWatchesOnce().filter { it.id == t.groupId || it.groupId == t.groupId }.map { it.id to it.stillAt }
-            val now = System.currentTimeMillis()
-            dao.setStillGroup(t.groupId, now)
-            ActionsStore.bump()
-            view.announceForAccessibility("Keeping the watch")
-            if (snack.offerUndo(ctx, "Still watching")) dao.allWatchesOnce().forEach { w -> before.firstOrNull { it.first == w.id }?.let { dao.setStillAt(w.id, it.second) } }
-        }
-    }
-
-    fun stopStill(row: ActionRow) {
-        val t = row.input.target as? ActionTarget.WatchStill ?: return
-        scope.launch {
-            val dao = ShopDesk.dao(ctx)
-            val before = dao.allWatchesOnce().filter { it.id == t.groupId || it.groupId == t.groupId }.map { it.id to it.state }
-            dao.setGroupState(t.groupId, ShopWatch.STOPPED)
-            dao.goneAll(t.groupId)
-            ActionsStore.bump()
-            view.announceForAccessibility("Stopped watching")
-            if (snack.offerUndo(ctx, "Watch stopped")) dao.allWatchesOnce().forEach { w -> before.firstOrNull { it.first == w.id }?.let { dao.setWatchState(w.id, it.second) } }
-        }
-    }
-
-    fun markGift(row: ActionRow, said: String) {
-        scope.launch {
-            val undo = ActionsStore.skipGift(ctx, row) ?: return@launch
-            view.announceForAccessibility("$said. Undo is in the bar")
-            if (snack.offerUndo(ctx, said)) undo()
-        }
-    }
-
-    fun stopGift(row: ActionRow) {
-        val t = row.input.target as? ActionTarget.Gift ?: return
-        val said = GiftStop.of(t.occasion, t.title).said
-        scope.launch {
-            val undo = ActionsStore.stopGift(ctx, row) ?: return@launch
-            view.announceForAccessibility("$said. Undo is in the bar")
-            if (snack.offerUndo(ctx, said)) undo()
-        }
-    }
-
-    fun openGift(row: ActionRow) {
-        val t = row.input.target as? ActionTarget.Gift ?: return
-        GiftDesk.startIdea.value = GiftTarget(t.occasion, t.title, t.day, t.eventKey, t.person)
-    }
-
-    fun markHaveIt(row: ActionRow) {
-        if (row.kind == ActionKind.GIFT) { markGift(row, "No gift this year"); return }
-        if (row.kind == ActionKind.SUBSCRIPTION_CANCEL) {
-            scope.launch {
-                val undo = ActionsStore.keepCancel(ctx, row) ?: return@launch
-                view.announceForAccessibility("Kept it")
-                if (snack.offerUndo(ctx, "Kept it")) { undo(); ActionsStore.bump() }
-            }
-            return
-        }
-        scope.launch {
-            val undo = ActionsStore.markOrderReceived(ctx, row) ?: return@launch
-            view.announceForAccessibility("${row.title}, marked received. Undo is in the bar")
-            if (snack.offerUndo(ctx, "Marked received")) undo()
-        }
-    }
-
-    fun markLater(row: ActionRow) {
-        scope.launch {
-            val undo = ActionsStore.later(ctx, row) ?: return@launch
-            view.announceForAccessibility("${row.title}, moved to tomorrow")
-            if (snack.offerUndo(ctx, "${row.title} moved to tomorrow.")) undo()
-        }
-    }
-
-    fun openUrl(url: String) {
-        val opened = runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }.isSuccess
-        if (!opened) scope.launch { snack.showSnackbar("Could not open that page.") }
-    }
-    fun returnIt(row: ActionRow) {
-        val t = row.input.target as? ActionTarget.ReturnDay ?: return
-        if (t.returnUrl.isNotBlank()) openUrl(t.returnUrl) else ShopDesk.returnOrder.value = t.orderId
-    }
-    fun writeOrderMail(row: ActionRow) {
-        val target = row.input.target
-        val orderId = when (target) {
-            is ActionTarget.OrderLate -> target.orderId
-            is ActionTarget.OrderMissing -> target.orderId
-            else -> return
-        }
-        scope.launch {
-            val fdao = FolderDesk.dao(ctx); val shopDao = ShopDesk.dao(ctx)
-            val folder = fdao.one(orderId) ?: return@launch
-            val page = shopDao.page(orderId) ?: return@launch
-            val isoDate: (Long) -> String = { Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).toLocalDate().toString() }
-            val kind = if (target is ActionTarget.OrderLate) OrderMailDraft.LATE else OrderMailDraft.MISSING
-            val mails = fdao.mailsOnce(orderId)
-            val draft = ShopOrderActions.draft(folder.name, page, folder.createdAt, mails, FolderPapers.counted(mails, fdao.entriesOnce(orderId)), kind, isoDate)
-            val opened = ShopOrderActions.openDraft(ctx, draft)
-            if (opened) {
-                if (draft.note.isNotBlank()) mailBanner = draft.note
-                val undo = ShopDesk.markAsked(ctx, orderId)
-                if (undo != null) {
-                    ActionsStore.bump()
-                    view.announceForAccessibility("Marked as asked")
-                    if (snack.offerUndo(ctx, "Marked as asked")) { undo(); ActionsStore.bump() }
-                } else snack.showSnackbar("Opened in your mail app")
-            } else {
-                ShopOrderActions.copyDraft(ctx, draft)
-                snack.showSnackbar("${ShareFiles.NO_APP} The mail is copied.")
-            }
-        }
-    }
-    fun openAsks(row: ActionRow) {
-        val t = row.input.target as? ActionTarget.CarrierAsks ?: return
-        if (t.trackingUrl.isNotBlank()) openUrl(t.trackingUrl) else onOpenFolder(t.orderId, "")
-    }
-    fun openSource(row: ActionRow) {
-        when (val t = row.input.target) {
-            is ActionTarget.ChatGate -> if (t.chatId != null) onOpenChat(t.chatId)
-            is ActionTarget.RunStop -> if (t.asks) scope.launch { (ActionsStore.runToAnswer(AppDb.get(ctx), t.automationId) ?: t.chatId)?.let(onReply) } else {
-                scope.launch { ActionsStore.clearRunOpen(AppDb.get(ctx), t.automationId) }
-                onGoOnRun(t.automationId, t.chatId)
-            }
-            is ActionTarget.FolderStep -> onOpenFolder(t.folderId, FolderSpot.NEXT)
-            is ActionTarget.FolderReply -> onOpenFolder(t.folderId, FolderSpot.entry(t.entryId))
-            is ActionTarget.Medicine -> onOpenFolder(t.folderId, FolderSpot.NEXT)
-            is ActionTarget.FolderDecide -> onOpenFolder(t.folderId, FolderSpot.entry(t.entryId))
-            is ActionTarget.FolderSilence -> onOpenFolder(t.folderId, FolderSpot.READ)
-            is ActionTarget.LetterStep -> {
-                scope.launch {
-                    val m = AppDb.get(ctx).dao().message(t.messageId)
-                    val chat = m?.conversationId
-                    if (chat != null && AppDb.get(ctx).dao().conversation(chat) != null) onOpenAt(chat, t.messageId)
-                    else if (t.folderId > 0L) onOpenFolder(t.folderId, "")
-                }
-            }
-            is ActionTarget.BillPay -> {
-                scope.launch {
-                    val m = AppDb.get(ctx).dao().message(t.messageId)
-                    if (m != null) onOpenAt(m.conversationId, t.messageId)
-                }
-            }
-            is ActionTarget.Plain -> {}
-            is ActionTarget.Mail -> onOpenMail(t.accountId)
-            is ActionTarget.ReplyDraft -> if (t.chatId != null) onOpenChat(t.chatId) else ctx.startActivity(Intent(ctx, MessagesActivity::class.java))
-            is ActionTarget.ParcelToday -> if (t.trackingUrl.isNotBlank()) openUrl(t.trackingUrl) else onOpenFolder(t.orderId, "")
-            is ActionTarget.ReturnDay -> onOpenFolder(t.orderId, "")
-            is ActionTarget.Deal -> ShopDesk.dealOpen.value = t.dealId
-            is ActionTarget.OrderLate -> onOpenFolder(t.orderId, "")
-            is ActionTarget.OrderMissing -> onOpenFolder(t.orderId, "")
-            is ActionTarget.CarrierAsks -> if (t.trackingUrl.isNotBlank()) openUrl(t.trackingUrl) else onOpenFolder(t.orderId, "")
-            is ActionTarget.WatchStill -> ShopDesk.watchOpen.value = t.watchId
-            is ActionTarget.SubscriptionCancel -> onOpenFolder(t.folderId, "cancel:${t.entryId}")
-            is ActionTarget.Gift -> openGift(row)
-            ActionTarget.None -> {}
-        }
-    }
-
     val futureReminders = reminders.filter { Instant.ofEpochMilli(it.at).atZone(ZoneId.systemDefault()).toLocalDate() > LocalDate.now() }
 
     Box(Modifier.fillMaxSize()) {
     ListDetail(win, win.split && shown != null, "Timetable", "Run", detail = { shown?.let { a -> key(a.id) { RunPane(a, runs, onOpenChat, { Scheduler.runNow(ctx, a) }, { editingId = a.id }, { pause(a) }, { delete(a) }) } } }) {
     Column(Modifier.fillMaxSize().background(C.bg)) {
         ScreenBar("Timetable") { IconBtn(Ic.Plus, "New run") { sheet = true } }
-        mailBanner?.let { note -> TurnBanner(note) { mailBanner = null } }
-        if (replying?.third == true) ReplyWaits()
+        steps.note?.let { note -> TurnBanner(note) { steps.note = null } }
+        if (steps.replying?.third == true) ReplyWaits()
         UnderMessage(Modifier.weight(1f), message = { PassingMessage(snack, Modifier.fillMaxWidth()) }) { room ->
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp).padding(bottom = room), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            YourTurnSection(
-                board = board,
+            DaySection(
+                list = day,
+                now = dayNow,
                 gates = openGates,
-                struck = struck,
                 win = win,
-                onPrimary = { row ->
-                    when (row.kind) {
-                        ActionKind.FOLDER_REPLY -> (row.input.target as? ActionTarget.FolderReply)?.let { t -> scope.launch { val health = FolderDesk.dao(ctx).one(t.folderId)?.kind == Folder.HEALTH; AppLockUi.unlocked(ctx, health) { replying = Triple(t.folderId, t.entryId, health) } } }
-                        ActionKind.ORDER_MISSING -> writeOrderMail(row)
-                        ActionKind.CARRIER_ASKS -> openAsks(row)
-                        ActionKind.PARCEL_TODAY -> markHaveIt(row)
-                        ActionKind.WATCH_STILL -> keepStill(row)
-                        ActionKind.FOLDER_STEP, ActionKind.LETTER_STEP, ActionKind.REMINDER, ActionKind.RETURN_DAY -> markDone(row)
-                        ActionKind.GIFT -> openGift(row)
-                        ActionKind.ORDER_LATE -> writeOrderMail(row)
-                        ActionKind.BILL, ActionKind.FOLDER_DECIDE, ActionKind.MAIL_REMINDER, ActionKind.FOLDER_SILENCE, ActionKind.RUN, ActionKind.DEAL, ActionKind.SUBSCRIPTION_CANCEL -> openSource(row)
-                        ActionKind.APPROVAL -> {}
-                        ActionKind.REPLY_DRAFT -> openSource(row)
-                    }
-                },
-                onHaveIt = ::markHaveIt,
-                onUndo = ::undoRow,
-                onMenu = { row, choice ->
-                    when (choice) {
-                        "Done" -> markDone(row)
-                        "Later" -> markLater(row)
-                        "Open the run" -> detailId = (row.input.target as? ActionTarget.RunStop)?.automationId
-                        "Dismiss" -> { ActionsStore.dismissDraft(ctx, row); openSource(row) }
-                        "Return it" -> returnIt(row)
-                        "Track" -> openAsks(row)
-                        "Stop watching" -> stopStill(row)
-                        "No gift this year" -> markGift(row, "No gift this year")
-                        else -> if (row.kind == ActionKind.GIFT) stopGift(row) else openSource(row)
-                    }
-                },
-                onOpen = ::openSource,
-                onGate = { gateId, allow, always, picksOpen, chatId ->
-                    if (picksOpen && chatId != null) onOpenChat(chatId)
-                    else if (!Gates.resolve(gateId, allow, always, app.prefs)) {
-                        scope.launch { snack.showSnackbar("Already answered") }
-                    }
-                },
+                booking = bookings,
+                steps = steps,
             )
             Section("Runs")
             if (list.isEmpty() && futureReminders.isEmpty()) {
@@ -447,7 +233,8 @@ fun TimetableScreen(
             }
             }
             ReminderList(futureReminders, anyReminders = reminders.isNotEmpty())
-            PrimaryButton("Describe a new run", Modifier.fillMaxWidth()) { sheet = true }
+            // The + of the bar does the same. Here it says what a run is made of.
+            OutlineButton("Describe a new run") { sheet = true }
             if (list.isNotEmpty()) {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
                     Lamp(if (exact) C.green else C.amber)
@@ -469,7 +256,7 @@ fun TimetableScreen(
     }
     }
     }
-    replying?.let { (fid, eid, health) -> AppLockUi.UnderLock(health) { ReplySheet(fid, eid, { replying = null }) { said -> replying = null; scope.launch { snack.showSnackbar(said) } } } }
+    StepSheets(steps, snack)
     if (sheet) RunSheet(app, null, onClose = { sheet = false }) { a, t -> scope.launch { val id = dao.insert(a); RunTools.get(ctx).set(id, a.prompt, t); Scheduler.schedule(ctx, a.copy(id = id)) }; sheet = false; ensureCalendar(t) }
     list.firstOrNull { it.id == editingId }?.let { e ->
         RunSheet(app, e, onClose = { editingId = null }) { a, t -> scope.launch { RunTools.get(ctx).set(a.id, a.prompt, t); dao.update(a); Scheduler.schedule(ctx, a) }; editingId = null; ensureCalendar(t) }

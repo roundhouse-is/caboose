@@ -1,15 +1,19 @@
 package app.caboose.widget
 
+import android.app.AlarmManager
+import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
 import android.appwidget.AppWidgetProviderInfo
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.util.TypedValue
 import android.view.View
 import android.widget.RemoteViews
 import app.caboose.R
-import app.caboose.actions.ActionsStore
+import app.caboose.actions.DayDesk
+import app.caboose.actions.DayList
 import app.caboose.data.AppDb
 import app.caboose.data.Prefs
 import app.caboose.surfaces.Handoff
@@ -22,7 +26,6 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
-import java.time.ZonedDateTime
 
 /** The 4x2 home-screen widget. It reads the local database and draws; it makes no network call. */
 class CabooseWidget : AppWidgetProvider() {
@@ -66,7 +69,7 @@ object WidgetSync {
         scope.launch {
             combine(
                 AppDb.get(app).dao().automations(),
-                ActionsStore.flow(app).map { it.count to it.overdueCount }.distinctUntilChanged(),
+                DayDesk.flow(app).map { val now = DayDesk.now(); Triple(it.board.count, it.board.overdueCount, DayList.glances(it.booked, now.toInstant(), now.zone)) }.distinctUntilChanged(),
                 Prefs.get(app).flow.map { it.onboarded }.distinctUntilChanged(),
             ) { a, t, o -> Triple(a, t, o) }
                 .collect { runCatching { render(app) } }
@@ -86,19 +89,25 @@ object WidgetSync {
         val ids = only ?: ids(ctx)
         if (ids.isEmpty()) return
         val list = AppDb.get(ctx).dao().automationsOnce()
-        val (turnCount, turnOverdue) = ActionsStore.count(ctx)
+        val now = DayDesk.now(); val day = DayDesk.known(ctx, now); val next = DayList.glances(day.booked, now.toInstant(), now.zone)
         val signedIn = Prefs.get(ctx).value.onboarded
         val live = live(ctx)
         val fontScale = ctx.resources.configuration.fontScale
         ids.forEach { id ->
             val o = mgr.getAppWidgetOptions(id)
             val locked = o.getInt(AppWidgetManager.OPTION_APPWIDGET_HOST_CATEGORY, -1) == AppWidgetProviderInfo.WIDGET_CATEGORY_KEYGUARD
-            val model = WidgetLogic.build(signedIn, live, locked, list, ZonedDateTime.now(), turnCount, turnOverdue)
+            val model = WidgetLogic.build(signedIn, live, locked, list, now, day.board.count, day.board.overdueCount, DayList.glance(next, now.toInstant()))
             // Android gives two heights: the lower is for landscape, the higher for portrait.
             fun at(key: String) = views(ctx, model, WidgetLogic.fit(o.getInt(key, 0).takeIf { it > 0 } ?: 130, fontScale))
             mgr.updateAppWidget(id, RemoteViews(at(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT), at(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT)))
         }
+        // It is drawn again when what it says changes, so that a booking is not of tomorrow after midnight. It does not wake the phone.
+        val due = due(ctx); val alarms = ctx.getSystemService(AlarmManager::class.java)
+        val change = next.flatMap { listOf(it.from, it.until) }.filter { it > now.toInstant() }.minOrNull()
+        if (change == null) alarms.cancel(due) else alarms.set(AlarmManager.RTC, change.toEpochMilli(), due)
     }
+
+    private fun due(ctx: Context) = PendingIntent.getBroadcast(ctx, 0, Intent(ctx, CabooseWidget::class.java).setAction(AppWidgetManager.ACTION_APPWIDGET_UPDATE).putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, ids(ctx)), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
 
     private fun vis(b: Boolean) = if (b) View.VISIBLE else View.GONE
 
@@ -116,9 +125,14 @@ object WidgetSync {
         setViewVisibility(R.id.w_signed_out, vis(fit.showTop && m.kind == WidgetKind.SIGNED_OUT))
         setTextViewText(R.id.w_label, m.label)
         setTextViewText(R.id.w_time, m.time)
-        setTextViewText(R.id.w_title, m.title)
+        val one = fit.oneLine && showTurn && m.kind == WidgetKind.BOOKED
+        setViewVisibility(R.id.w_head, vis(!one))
+        setTextViewText(R.id.w_title, if (one) m.oneLine else m.title)
+        // In one line "Tomorrow 11:00 Check-out" is whole up to 20 dp, which is larger than the normal text.
+        if (one && m.label == TOMORROW) setTextViewTextSize(R.id.w_title, TypedValue.COMPLEX_UNIT_DIP, minOf(16 * ctx.resources.configuration.fontScale, 20f))
+        else setTextViewTextSize(R.id.w_title, TypedValue.COMPLEX_UNIT_SP, 16f)
         setTextViewText(R.id.w_sub, m.sub)
-        setViewVisibility(R.id.w_sub, vis(fit.showSub && m.sub.isNotEmpty()))
+        setViewVisibility(R.id.w_sub, vis(fit.showSub && !one && m.sub.isNotEmpty()))
         setViewVisibility(R.id.w_lamp, vis(m.lamp != WidgetLamp.NONE))
         setViewVisibility(R.id.w_ask, vis(m.showEntry))
         setViewVisibility(R.id.w_voice, vis(m.showVoice))

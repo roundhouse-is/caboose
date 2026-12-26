@@ -1,6 +1,7 @@
 import CoreLocation
 import UIKit
 import UserNotifications
+import WidgetKit
 
 /// Shows the notices of `Ahead`. iOS shows what is planned without Caboose, so all of it is worked out from the store each time that
 /// `PlannedNotices` brings iOS in line, which is at every change of a folder, every start and every return to the app. `stand` puts right what
@@ -54,14 +55,22 @@ enum AheadBell {
     private static func keep(_ m: Memory, _ app: AppModel) { if m != memory(app), let d = try? JSONEncoder().encode(m) { app.defaults.set(d, forKey: told) } }
 
     /// The bookings with the time to leave. A new travel time does not bring a notice once more.
-    static func filled(_ app: AppModel, _ now: Date) -> [Ahead.One] {
+    static func filled(_ app: AppModel, _ now: Date, all: Bool = false) -> [Ahead.One] { filled(app, now, app.folders.moments(all: all)) }
+    static func filled(_ app: AppModel, _ now: Date, _ moments: [Ahead.One]) -> [Ahead.One] {
         var m = memory(app)
         m.caughtUp(now)
-        return app.leave.filled(app.folders.moments().map { o in
+        return app.leave.filled(moments.map { o in
             var o = o
             if m.said.contains(o.key), let t = m.rang?[o.key], Double(t * 60) <= now.timeIntervalSince1970 { o.rang = Date(timeIntervalSince1970: Double(t * 60)) }
             return o
         }, now)
+    }
+    /// Gives the home screen the bookings of the next days, as kind and time.
+    static func home(_ app: AppModel, _ now: Date) {
+        let next = DayList.glances(filled(app, now, all: true), now, .current)
+        guard next != TurnBadge.next() else { return }
+        TurnBadge.write(next: next)
+        WidgetCenter.shared.reloadTimelines(ofKind: "home")
     }
     /// What the notice with `i` is about.
     static func one(_ i: Info, _ app: AppModel) -> Ahead.One? { app.folders.moments().first { $0.folder == i.folder && $0.key == i.keys.first && $0.card.sources.contains(i.entry) } }

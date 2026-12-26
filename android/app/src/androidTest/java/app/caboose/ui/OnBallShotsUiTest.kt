@@ -5,6 +5,8 @@ import android.graphics.Bitmap
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -18,16 +20,23 @@ import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.SavedStateHandle
 import androidx.test.platform.app.InstrumentationRegistry
+import app.caboose.R
+import app.caboose.actions.DayList
 import app.caboose.agent.TripBuild
 import app.caboose.data.AppDb
 import app.caboose.data.AppLock
@@ -39,6 +48,8 @@ import app.caboose.folders.FolderTrip
 import app.caboose.folders.Leg
 import app.caboose.folders.Spot
 import app.caboose.mail.MailHub
+import app.caboose.widget.WidgetLogic
+import app.caboose.widget.WidgetSync
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assume.assumeTrue
@@ -59,7 +70,7 @@ class OnBallShotsUiTest {
     private var id = 0L
 
     @Before fun clean(): Unit = runBlocking {
-        folders.clear(); FolderDesk.start.value = null; FolderDesk.busy.value = emptyMap(); TripBuild.todayOverride = null
+        folders.clear(); FolderDesk.start.value = null; FolderDesk.busy.value = emptyMap(); TripBuild.todayOverride = null; TripBuild.timeOverride = null
         MailHub.accounts(ctx).all.forEach { MailHub.accounts(ctx).remove(it.id) }
         AppDb.get(app).shop().clearPages()
         Prefs.get(ctx).update { it.copy(lockOn = false) }
@@ -67,7 +78,7 @@ class OnBallShotsUiTest {
         ctx.getSharedPreferences("folder_watch", android.content.Context.MODE_PRIVATE).edit().putBoolean("asked", true).commit()
     }
     @After fun tidy(): Unit = runBlocking {
-        folders.clear(); FolderDesk.start.value = null; FolderDesk.busy.value = emptyMap(); TripBuild.todayOverride = null
+        folders.clear(); FolderDesk.start.value = null; FolderDesk.busy.value = emptyMap(); TripBuild.todayOverride = null; TripBuild.timeOverride = null
         Prefs.get(ctx).update { it.copy(lockOn = false) }
         AppLock.install(ctx)
         ctx.getSharedPreferences("folder_watch", android.content.Context.MODE_PRIVATE).edit().putBoolean("asked", false).commit()
@@ -302,6 +313,8 @@ class OnBallShotsUiTest {
 
     @Test fun chatsPutsTheFolderOfTodayFirst() {
         chats("light", 1f, "light-normal")
+        // The card of the day stands above the folders, so they may be under the edge of the screen.
+        page.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasContentDescription("Bike service.", substring = true))
         page.waitUntil(10_000) { hasDesc("Selvhaven in December. 1 thing today") }
         val tops = listOf("Selvhaven in December", "Bike service").map { s ->
             page.onAllNodesWithContentDescription("$s.", substring = true).onFirst().fetchSemanticsNode().boundsInRoot.top
@@ -332,4 +345,72 @@ class OnBallShotsUiTest {
     @Test fun flightDay() = extraFolder(TripBuild.ONBALL_FLIGHT, "flight", "Boarding")
     @Test fun twoVisits() = extraFolder(TripBuild.ONBALL_VISITS, "visits", "After that: Fortress tour at 14:00")
     @Test fun lockedHealthInSearch() = lockedHealthSearch()
+
+    /** The day in one list, on Chats and on the Timetable. */
+    @Test fun oneListByDay() = day(TripBuild.ONBALL_DAY, "day", "Pick up the car") { show, opened ->
+        show("timetable", "light", 1f)
+        for (scaleValue in listOf(1f, 2f)) for (words in listOf("Sign the flat contract", "Send the meter reading", "Call about the keys")) {
+            show("timetable", "light", scaleValue)
+            page.waitUntil(10_000) { has(words) }
+            page.onAllNodesWithText(words, substring = true).onFirst().performScrollTo()
+            shot("android-day-timetable-$scaleValue-${words.substringAfterLast(' ')}")
+        }
+        show("chats", "light", 1f)
+        page.waitUntil(10_000) { has("Pick up the car") }
+        page.onAllNodesWithText("Pick up the car", substring = true).onFirst().performClick()
+        page.waitUntil(10_000) { opened() != 0L }
+    }
+    /** The evening before a flight, and what comes later when it is opened. */
+    @Test fun theEveningBefore() = day(TripBuild.ONBALL_DAY_EVE, "eve", "NV 210") { show, _ ->
+        page.onNodeWithText("Show all").performScrollTo().performClick()
+        for ((look, scaleValue, tag) in appearances) { show("timetable", look, scaleValue); page.onAllNodesWithText("Return the car", substring = true).onLast().performScrollTo(); shot("android-later-$tag") }
+    }
+    @Test fun aCancelledTrainOnChats() = day(TripBuild.ONBALL_DAY_LOST, "lost", "ancelled") { _, _ -> }
+
+    private fun day(seed: String, name: String, words: String, then: (show: (String, String, Float) -> Unit, opened: () -> Long) -> Unit) {
+        runBlocking { TripBuild.apply(ctx, seed, "light") }
+        lateinit var vmChat: ChatVm; lateinit var vmApp: AppVm
+        page.runOnIdle { vmChat = ChatVm(app, SavedStateHandle()); vmApp = AppVm(app) }
+        var theme by mutableStateOf("light"); var scale by mutableFloatStateOf(1f); var tab by mutableStateOf("timetable"); var opened = 0L
+        page.setContent {
+            val d = LocalDensity.current
+            val c = Configuration(LocalConfiguration.current).apply { fontScale = scale }
+            CompositionLocalProvider(LocalDensity provides Density(d.density, scale), LocalConfiguration provides c) {
+                CabooseTheme(theme) { Column(Modifier.fillMaxSize()) {
+                    Box(Modifier.weight(1f)) {
+                        if (tab == "chats") ChatsScreen(vmChat, markedId = null, onOpenChat = {}, onOpenTemporary = {}, onNewChat = {}, onDocument = {}, onOpenFolder = { f, _ -> opened = f })
+                        else TimetableScreen(vmApp, Win(411, 900, scale), onSettings = {}, onOpenChat = {})
+                    }
+                    NavBar(tab, live = true) {}
+                } }
+            }
+        }
+        fun show(t: String, look: String, scaleValue: Float) = page.runOnIdle { theme = look; scale = scaleValue; tab = t }
+        for (t in listOf("chats", "timetable")) for ((look, scaleValue, tag) in appearances) {
+            show(t, look, scaleValue)
+            page.waitUntil(10_000) { has(words) }
+            shot("android-$name-$t-$tag")
+        }
+        then(::show) { opened }
+    }
+
+    /** The widget as the home screen draws it: the booking of tomorrow by its day, its kind and its time. */
+    @Test fun theWidgetSaysKindAndTime() {
+        val now = java.time.ZonedDateTime.of(2027, 3, 17, 10, 47, 0, 0, java.time.ZoneId.of("Europe/Berlin"))
+        val model = WidgetLogic.build(signedIn = true, live = true, locked = false, automations = emptyList(), now = now, turnCount = 4, turnOverdue = 1,
+            booked = DayList.Next("Check-out", "11:00", true, now.toInstant(), now.plusDays(1).toInstant()))
+        var scale by mutableFloatStateOf(1f); var look by mutableStateOf(Configuration.UI_MODE_NIGHT_NO); var drawn: android.view.View? = null
+        page.setContent { androidx.compose.runtime.key(scale, look) {
+            androidx.compose.ui.viewinterop.AndroidView({ c ->
+                val themed = c.createConfigurationContext(Configuration(c.resources.configuration).apply { fontScale = scale; uiMode = look })
+                WidgetSync.views(themed, model, WidgetLogic.fit(180, scale)).apply(themed, android.widget.FrameLayout(themed)).also { drawn = it }
+            }, Modifier.width(320.dp).height(180.dp))
+        } }
+        for ((theme, scaleValue, tag) in appearances) {
+            page.runOnIdle { scale = scaleValue; look = if (theme == "dark") Configuration.UI_MODE_NIGHT_YES else Configuration.UI_MODE_NIGHT_NO }
+            page.waitForIdle()
+            assertEquals("cut at $tag", 0, drawn!!.findViewById<android.widget.TextView>(R.id.w_title).layout.getEllipsisCount(0))
+            shot("android-widget-$tag")
+        }
+    }
 }

@@ -12,7 +12,7 @@ An empty chat shows at most three starters, each only when its tool can work: ne
 
 ## Approvals
 
-A gated tool shows an amber card that takes focus when it appears. Open approvals also surface at the top of [Timetable](timetable.md#your-turn) (and **Your turn** at the top of Chats on iPhone) with the same three choices (`Allow once`, `Not now`, `Always for this tool`, never `Allow all`), so answering in either place closes the original gate. After a choice it collapses to one receipt line. The card checks the call before it is shown, so a call with a missing or wrong argument never asks; the error goes back to the model. At the largest text the card scrolls inside itself so its buttons rest in view above the composer. An empty non-temporary new chat shows one quiet line with the live **Your turn** count while items need you today or earlier, and hides it once you start typing.
+A gated tool shows an amber card that takes focus when it appears. Open approvals also surface at the top of [Timetable](timetable.md#the-list-by-day) and of Chats with the same three choices (`Allow once`, `Not now`, `Always for this tool`, never `Allow all`), so answering in either place closes the original gate. After a choice it collapses to one receipt line. The card checks the call before it is shown, so a call with a missing or wrong argument never asks; the error goes back to the model. At the largest text the card scrolls inside itself so its buttons rest in view above the composer. An empty non-temporary new chat shows one quiet line with the live **Your turn** count while items need you today or earlier, and hides it once you start typing.
 
 | Choice | Effect |
 |---|---|

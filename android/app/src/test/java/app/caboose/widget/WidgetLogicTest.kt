@@ -90,6 +90,7 @@ class WidgetLogicTest {
 
     @Test fun fitDropsTopThenSub() {
         assertFalse(WidgetLogic.fit(60, 1f).showTop)
+        assertTrue("at the largest text the count and one line fit", WidgetLogic.fit(180, 2f).oneLine); assertFalse(WidgetLogic.fit(180, 1f).oneLine)
         assertTrue(WidgetLogic.fit(120, 1f).showTop)
         assertFalse(WidgetLogic.fit(120, 2f).showSub)
         assertTrue(WidgetLogic.fit(160, 1.3f).showSub)
@@ -115,5 +116,18 @@ class WidgetLogicTest {
         assertEquals("Your turn: 4 for today, 1 overdue", late.turnLine)
         assertTrue(late.turnOverdue)
         assertFalse(late.toString().contains("dentist"))
+    }
+
+    @Test fun `the next booking of today stands before the next run and says kind and time only`() {
+        val now = java.time.ZonedDateTime.of(2027, 3, 17, 10, 47, 0, 0, java.time.ZoneId.of("Europe/Berlin"))
+        val run = app.caboose.data.Automation(id = 1, name = "Morning mail", prompt = "", kind = app.caboose.surfaces.Repeat.ONCE, hour = 18, minute = 0, onceAt = now.plusHours(7).toInstant().toEpochMilli(), enabled = true)
+        val b = app.caboose.actions.DayList.Next("Pick-up", "11:30", false, now.minusHours(1).toInstant(), now.plusHours(3).toInstant())
+        val m = WidgetLogic.build(signedIn = true, live = true, locked = true, automations = listOf(run), now = now, booked = b)
+        // It is drawn only now and then, so no line counts the minutes.
+        assertEquals(listOf("TODAY", "11:30", "Pick-up", "", "11:30 Pick-up"), listOf(m.label, m.time, m.title, m.sub, m.oneLine)); assertTrue(m.showEntry && m.showVoice)
+        val eve = WidgetLogic.build(signedIn = true, live = true, locked = true, automations = listOf(run), now = now, booked = b.copy(kind = "Flight", time = "06:00", tomorrow = true))
+        assertEquals(listOf("TOMORROW", "06:00", "Flight", "Tomorrow 06:00 Flight"), listOf(eve.label, eve.time, eve.title, eve.oneLine))
+        assertEquals("NEXT RUN", WidgetLogic.build(signedIn = true, live = true, locked = false, automations = listOf(run), now = now).label)
+        assertEquals("a run that failed can still be helped", "FAILED", WidgetLogic.build(signedIn = true, live = true, locked = false, automations = listOf(run.copy(lastStatus = "fault")), now = now, booked = b).label)
     }
 }

@@ -47,6 +47,7 @@ import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.RecordedRequest
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -365,6 +366,20 @@ class LookupTurnTest {
         val got = CalendarRead.run(Json.parseToJsonElement("""{"from":"tomorrow","words":"train"}""").jsonObject, env, boxes) { ops.searchResult(it) }
         assertTrue("folder entry and mail ticket are both named: $got", got.contains("Dentist") && got.contains("Mail has:") && got.contains("Your train ticket"))
         assertTrue("mail was searched by words: ${box.criteria}", box.criteria.contains("TEXT \"train\""))
+    }
+
+    /** Live and a chat name the same first thing as the screens. */
+    @Test fun aQuestionAboutTodayEndsWithTheOneListByDay() = runBlocking {
+        // The list is read as the screens read it, from the database of the app.
+        val own = app.caboose.data.AppDb.get(ctx).folders(); val now = System.currentTimeMillis()
+        val id = own.insert(Folder(name = "Flat on Elm Street", state = Folder.KEPT, createdAt = now, checkedAt = now, seenAt = now, said = Folder.NONE))
+        own.insertEntries(listOf(1L to "Call about the keys", 0L to "Sign the flat contract").map { (days, words) ->
+            FolderEntry(folderId = id, kind = "step", who = "person", words = words, quote = "Please sign", due = "${LocalDate.now().plusDays(days)}", at = now) })
+        val env = allowedMailEnv()
+        suspend fun ask(from: String) = CalendarRead.run(Json.parseToJsonElement("""{"from":"$from"}""").jsonObject, env, emptyList())
+        val list = ask("today").substringAfter(app.caboose.actions.DayList.ORDER, "").trim().lines()
+        assertEquals(listOf("- Today: Sign the flat contract", "- Tomorrow: Call about the keys"), list.map { it.substringBefore(",") })
+        assertFalse("tomorrow is not today", ask("tomorrow").contains(app.caboose.actions.DayList.ORDER))
     }
 
     @Test fun switchedOffCalendarAndPastDayMailWordingArePlain() = runBlocking {

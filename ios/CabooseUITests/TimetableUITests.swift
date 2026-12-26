@@ -2,9 +2,10 @@ import XCTest
 
 /// A run is described, added and tried. Its result comes as a notice when Caboose is not on the screen, and the notice opens the chat.
 final class TimetableUITests: ScreenTest {
+    private static let chat = "/v1/chat/completions"
     func testARunIsDescribedAddedAndToldAbout() throws {
         server.add(.words("On weekdays, then."), .words(#"{"name":"Morning brief","prompt":"List my calendar and the weather in Bremen.","kind":"weekdays","hour":7,"minute":0,"tools":["web_search"],"needs_place":false}"#),
-                   .words("Sunny all day, and nothing in your calendar before noon.", gap: 0.5))
+                   .words("Sunny all day, and nothing in your calendar before noon."))
         open()
         app.navigationBars.buttons.firstMatch.tap()
         tap("Timetable")
@@ -25,9 +26,13 @@ final class TimetableUITests: ScreenTest {
         seen("Read only. No sending.")
         seen("Has not run yet.")
 
+        // A run that ends while the app is looked at has no notice, so its answer waits until the app is left.
+        server.hold(Self.chat)
         tap("Run now")
         XCTAssert(app.buttons["Open chat"].waitForExistence(timeout: patience))
         XCUIDevice.shared.press(.home)
+        XCTAssert(app.wait(for: .runningBackground, timeout: patience) || app.state == .runningBackgroundSuspended)
+        server.release(Self.chat)
         let notice = XCUIApplication(bundleIdentifier: "com.apple.springboard").descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Morning brief' AND label CONTAINS 'Sunny all day'")).firstMatch
         XCTAssert(notice.waitForExistence(timeout: patience), "the result is not told")
         notice.tap()

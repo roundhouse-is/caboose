@@ -40,6 +40,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
@@ -52,6 +53,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.caboose.actions.DayDesk
+import app.caboose.agent.Gates
 import app.caboose.agent.Meaning
 import app.caboose.data.*
 import app.caboose.agent.ExplainChats
@@ -202,6 +205,9 @@ fun ChatsScreen(
     onOpenFiles: () -> Unit = {},
     onNews: () -> Unit = {},
     onSettings: () -> Unit = {},
+    onOpenFolder: (Long, String) -> Unit = { _, _ -> },
+    onOpenTimetable: () -> Unit = {},
+    onOpenMail: (String) -> Unit = {},
     /** What comes closest in meaning, null when only words can be compared. */
     closest: suspend (Context, String) -> Meaning.Near? = { c, words -> Meaning.near(AppDb.get(c).meanings(), Prefs.get(c).value, words) },
 ) {
@@ -230,6 +236,13 @@ fun ChatsScreen(
     val tempMessages by chat.messages.collectAsStateWithLifecycle()
     val tempActive = temporary && tempConvId != null && tempMessages.isNotEmpty()
     val snack = remember { SnackbarHostState() }
+    val win = rememberWin()
+    val known by remember { DayDesk.flow(ctx) }.collectAsStateWithLifecycle(DayDesk.Known())
+    val openGates by Gates.openFlow.collectAsStateWithLifecycle()
+    val bookings = rememberBookingActs(snack, onOpenFolder)
+    fun openIt(id: String) { chat.open(id); onOpenChat(id) }
+    val steps = rememberStepDesk(snack, StepWays(::openIt, { id, m -> chat.openAt(Place(id, m)); onOpenChat(id) }, onOpenFolder, onOpenMail, { _, id -> if (id != null) { chat.goOnRun(id); onOpenChat(id) } }, { openIt(it); ComposerFocus.wanted.value = true }) { onOpenTimetable() })
+    val (day, dayNow) = rememberDay(known, steps.struck)
     val listState = rememberLazyListState()
     val markedFocus = remember { FocusRequester() }
     var q by rememberSaveable { mutableStateOf("") }
@@ -404,14 +417,21 @@ fun ChatsScreen(
                 }
             } else Box(Modifier.weight(1f)) { LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(start = 16.dp, top = 4.dp, end = 16.dp, bottom = 32.dp)) {
                 item("ways") {
+                    // The first of the day stands in the same item, so that the list does not start below it when it comes.
                     Column(Modifier.padding(bottom = 8.dp)) {
+                        steps.note?.let { note -> TurnBanner(note) { steps.note = null } }
+                        if (steps.replying?.third == true) ReplyWaits()
+                        DaySection(day, dayNow, openGates, win, bookings, steps, limit = 3, onAll = onOpenTimetable)
+                        if (day.items.isNotEmpty()) Spacer(Modifier.height(8.dp))
                         NewsLine(onOpen = onNews)
                         WayRow("About me", if (mems.isEmpty()) "None yet" else "${mems.size} saved", onOpenMemory)
                         Rule()
                         WayRow("Files", entries.count { it.chat !in lockedChats }.let { if (it > 0) "$it kept" else if (entries.isEmpty()) "None yet" else "Locked" }, onOpenFiles)
                     }
                 }
-                item("folders") { if (convs.isNotEmpty() || tempActive || folders.isNotEmpty()) FolderShelf(home = true, modifier = Modifier.padding(bottom = 8.dp), snack = snack) }
+                item("folders") {
+                    if (convs.isNotEmpty() || tempActive || folders.isNotEmpty()) FolderShelf(home = true, modifier = Modifier.padding(bottom = 8.dp), snack = snack)
+                }
                 if (tempActive) item("temp") {
                     Box(Modifier.padding(bottom = 8.dp)) {
                         TemporaryChatRow(
@@ -449,6 +469,7 @@ fun ChatsScreen(
             }
         }
         PassingMessage(snack, Modifier.align(Alignment.BottomCenter).padding(16.dp))
+        StepSheets(steps, snack)
     }
 }
 

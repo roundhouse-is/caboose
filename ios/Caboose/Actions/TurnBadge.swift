@@ -11,6 +11,14 @@ nonisolated enum TurnBadge {
     static let suite = "group.is.roundhouse.caboose"
     private static let countKey = "your_turn_count"
     private static let overdueKey = "your_turn_overdue"
+    private static let nextKey = "day_next"
+
+    /// A booking as the home screen says it: its kind and its time, from when until when. Never a name, a place or a number.
+    struct Next: Codable, Equatable, Sendable { let words: String, from: Date, until: Date }
+    static func next(from store: UserDefaults? = nil) -> [Next] { (store ?? defaults).data(forKey: nextKey).flatMap { try? JSONDecoder().decode([Next].self, from: $0) } ?? [] }
+    static func write(next: [Next], to store: UserDefaults? = nil) { (store ?? defaults).set(try? JSONEncoder().encode(next), forKey: nextKey) }
+    /// What stands at `now`, blank when nothing does.
+    static func words(_ all: [Next], _ now: Date) -> String { all.first { $0.from <= now && now < $0.until }?.words ?? "" }
 
     private static var defaults: UserDefaults {
         UserDefaults(suiteName: suite) ?? .standard

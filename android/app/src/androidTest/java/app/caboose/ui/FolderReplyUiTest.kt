@@ -125,6 +125,12 @@ class FolderReplyUiTest {
         return out.first { it.layoutInput.text.text == text }
     }
 
+    /** Steps without a day are under Later, which opens with a tap. */
+    private fun later() {
+        waitText("Show all")
+        page.onNodeWithText("Show all").performScrollTo().performClick()
+    }
+
     @Test fun timetableRowsShowFullTitlesAndStackAtLargestText() {
         lateinit var vmApp: AppVm
         page.runOnIdle {
@@ -139,6 +145,7 @@ class FolderReplyUiTest {
                 }
             }
         }
+        later()
         waitText("Let them know about onboarding or hardware")
         waitText("E-sign the employment contract")
         val root = page.onRoot().fetchSemanticsNode().boundsInRoot
@@ -188,6 +195,7 @@ class FolderReplyUiTest {
 
         // Both open steps are rows on the Timetable.
         page.runOnUiThread { screen.value = "timetable" }
+        later()
         waitText("Let them know about onboarding or hardware")
         page.onAllNodesWithText("E-sign the employment contract").onFirst().assertExists()
         page.onAllNodesWithContentDescription("Reply: Let them know about onboarding or hardware").assertCountEquals(1)

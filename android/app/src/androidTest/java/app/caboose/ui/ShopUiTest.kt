@@ -2,6 +2,7 @@ package app.caboose.ui
 
 import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import app.caboose.data.Prefs
@@ -363,8 +364,10 @@ class ShopUiTest {
         rule.onNodeWithText("Done").performClick()
         rule.waitUntil(5_000) { runBlocking { Prefs.get(ctx).value.shopGifts && Prefs.get(ctx).value.giftCalendars == setOf(1L, 2L) } }
         rule.runOnIdle { turn.value = true }
+        // Ten days ahead, so the gift is the first thing of Later, which opens with a tap.
         rule.waitUntil(5_000) { rule.onAllNodesWithText("A gift: Mia's birthday", substring = true).fetchSemanticsNodes().isNotEmpty() }
-        rule.onNodeWithText("A gift: Mia's birthday", substring = true).assertExists()
+        rule.onNodeWithText("Show all").performClick()
+        rule.onAllNodesWithText("A gift: Mia's birthday", substring = true).assertCountEquals(2)
         rule.onNodeWithText("End-of-year gifts").assertExists()
     }
 }

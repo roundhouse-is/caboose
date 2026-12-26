@@ -135,7 +135,7 @@ final class FlowShotsUITests: ScreenTest {
 
     private func folderAndTurn() {
         launch(["CABOOSE_SEED_ACTIONS": "demo", "CABOOSE_SEED_SCREEN": "chats"])
-        _ = soft("Your turn", patience)
+        _ = soft("Today", patience)
         shot("turn-1-chats")
         if reach("See all") { shot("turn-2-all"); backOnce() }
         if reach("Timetable") { _ = soft("Morning mail digest"); shot("turn-3-timetable"); backOnce() }

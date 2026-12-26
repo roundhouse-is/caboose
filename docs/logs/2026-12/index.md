@@ -166,3 +166,4 @@ Entries from December 2026.
 - [Five restrictions went or got looser](25-restrictions-got-looser.md)
 - [Trips told by several mails](26-trips-told-by-several-mails.md)
 - [Live does the look-up it promised](26-live-does-what-it-promises.md)
+- [One card for every booking, one list by day](26-one-list-by-day.md)

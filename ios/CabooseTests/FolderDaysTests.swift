@@ -2,92 +2,57 @@ import Foundation
 import Testing
 @testable import Caboose
 
-/// Which days a folder tells as to come, and which as over. A repair with a promise of November and a pickup in December, as `FolderDaysTest`
-/// on Android.
-struct FolderDaysTests {
-    let zone = TimeZone(identifier: "Europe/Berlin")!
-    let today = Day("2026-12-16")!
-    func date(_ t: String) -> Date { When.date(t) ?? .distantPast }
-    func mail(_ id: Int, _ at: String, _ text: String) -> FolderMail {
+/// What the folders have for the list by day: worked out once, beside the main thread, and again when a folder changes. Invented data.
+@MainActor struct FolderDaysTests {
+    private let store: Store, app: AppModel
+    init() throws {
+        store = try Store.temporary()
+        app = AppModel(store: store, defaults: UserDefaults(suiteName: "days-\(UUID().uuidString)")!, lock: AppLock(evaluate: { _ in true }, canEvaluate: { true }))
+    }
+    private func at(_ s: String) throws -> Date { try #require(When.date(s, zone: .current)) }
+    private func folder(_ n: Int, _ legs: [(value: String, leg: Leg)], fill: Int = 0, kind: String = Folder.tripKind) throws -> Folder {
+        let old = try at("2027-03-01T09:00"), f = Folder(name: "Trip \(n)", at: old)
+        f.state = .kept; f.kindName = kind; f.said = Folder.none
+        store.context.insert(f); store.number(f)
         var m = FolderMail()
-        m.id = id; m.sender = "help@tern-repairs.example"; m.name = "Tern Repairs"; m.subject = "Your repair TR-5521"; m.at = date(at); m.text = text
-        m.place = .inside; m.read = true; m.readAt = m.at
-        return m
+        m.id = f.numbered(); m.sender = "bookings@kestrel.example"; m.subject = "Booking"; m.at = old; m.text = "Your booking KC-7719."; m.place = .inside; m.read = true; m.readAt = old
+        f.mails = [m]
+        f.entries = legs.map { FolderEntry(id: f.numbered(), kind: .plan, words: "Booking", value: $0.value, quote: "Booking", mail: m.id, at: old, plan: $0.leg.text) }
+            + (0..<fill).map { FolderEntry(id: f.numbered(), kind: .event, words: "Note \($0) of the trip", value: "\($0)", quote: "Note", mail: m.id, at: old) }
+        return f
     }
-    func step(_ id: Int, _ m: FolderMail, _ words: String, yours: Bool) -> FolderEntry { FolderEntry(id: id, kind: .step, words: words, yours: yours, quote: words, mail: m.id, at: m.at) }
+    private let car = Leg(type: Leg.car, name: "Kestrel Cars", booking: "KC-7719", from: TripSpot(name: "Kestrel Cars", address: "4 Harbour Road, Selvhaven"), end: "2027-03-20T17:00")
 
-    var first: FolderMail { mail(1, "2026-11-20T09:00:00+01:00", "We will call you by 26 November. The courier contacts you.") }
-    var second: FolderMail { mail(2, "2026-12-15T09:00:00+01:00", "The courier collects the laptop on 17 December. Back up your files. Take out the passwords. Pack the charger.") }
-    func promise(_ day: String) -> FolderEntry { FolderEntry(id: 1, kind: .deadline, words: "They call you", value: day, quote: "We will call you by 26 November.", mail: 1, at: first.at) }
-    var courier: FolderEntry { step(2, first, "The courier contacts you", yours: false) }
-    var pickup: FolderEntry { FolderEntry(id: 3, kind: .appointment, words: "The courier collects the laptop", value: "2026-12-17", quote: "The courier collects the laptop on 17 December.", mail: 2, at: second.at) }
-    var asked: [FolderEntry] { [step(4, second, "Back up your files", yours: true), step(5, second, "Take out the passwords", yours: true), step(6, second, "Pack the charger", yours: true)] }
-    var did: FolderEntry {
-        let at = date("2026-12-16T10:00:00+01:00")
-        return FolderEntry(id: 7, kind: .event, label: FolderEntry.done, words: FolderState.did("Back up your files"), quote: "Done", mail: 0, message: UUID(), at: at, fix: .mine, fixed: at)
-    }
-
-    var dids: [FolderEntry] {
-        let at = date("2026-12-16T10:00:00+01:00")
-        return asked.enumerated().map { i, a in FolderEntry(id: 7 + i, kind: .event, label: FolderEntry.done, words: FolderState.did(a.words), quote: "Done", mail: 0, message: UUID(), at: at, fix: .mine, fixed: at) }
-    }
-    func state(promised: String = "2026-11-26", done: Bool = true) -> FolderState {
-        let mails = [first, second]
-        return FolderState(mails, FolderState.settle([promise(promised), courier, pickup] + asked + (done ? dids : []), mails, zone: zone), zone: zone)
+    @Test func aScreenDrawsWhatWasWorkedOutUntilAFolderChanges() async throws {
+        let f = try folder(1, [("2027-03-16T11:30", car)]), days = app.folders.days
+        try store.context.save()
+        #expect(days.known == nil)
+        await days.ready()
+        #expect(days.known?.booked.map(\.card.title) == ["Pick up the car", "Return the car"])
+        #expect(days.known?.booked == app.folders.moments(all: true))
+        f.entries = []
+        #expect(app.folders.moments(all: true).isEmpty, "who asks now gets what is there now")
+        await days.ready()
+        #expect(days.known?.booked.isEmpty == true)
     }
 
-    @Test func aPromiseThatWasOverWhenThePersonDidTheirPartIsNoDayToWaitFor() throws {
-        let n = try #require(state().next)
-        #expect(n.words == "You did your part. Wait for Tern Repairs" && !n.yours)
-        #expect(n.by == nil, "26 November was over when they did their part on 16 December")
-        #expect(!state().own().contains("26 November"), "the app's own words leave the old promise out")
+    /// Red while what was cancelled in Your health was named on the display of a locked iPhone.
+    @Test func aCancelledBookingOfYourHealthIsHiddenByTheLock() async throws {
+        var leg = Leg(type: Leg.table, name: "Praxis Linde"); leg.cancelled = true
+        _ = try folder(1, [("2027-03-17T11:30", leg)], kind: Folder.healthKind)
+        app.lock.isOn = { true }
+        #expect(app.folders.days.lost(try at("2027-02-01T12:00")).map(DayList.title) == ["A cancelled appointment"])
     }
 
-    @Test func eachStepThePersonDidLeavesTheOpenSteps() {
-        #expect(state(done: false).openSteps.map(\.words) == asked.map(\.words))
-        #expect(state().openSteps.isEmpty, "all three are done")
-    }
-
-    @Test func aPromiseStillAheadWhenThePersonActedStays() {
-        #expect(state(promised: "2026-12-20").next?.by == Day("2026-12-20"))
-        #expect(state(promised: "2026-12-20").own().hasSuffix("They call you: Sunday 20 December 2026."))
-    }
-
-    @Test func theFactsSayTodayAndMarkWhatIsOver() {
-        let f = state().facts("Laptop repair", today: today)
-        #expect(f.hasPrefix("Today: Wednesday 16 December 2026\n"), Comment(rawValue: f))
-        #expect(f.contains("They call you: Thursday 26 November 2026 (over)"), Comment(rawValue: f))
-        #expect(f.contains("The courier collects the laptop: Thursday 17 December 2026\n"), Comment(rawValue: f))
-        #expect(!f.contains("did your part"), "no turn words of the page that the model could take as what was done")
-        #expect(!f.contains("by Thursday 26 November"), Comment(rawValue: f))
-    }
-
-    @Test func aDayThatWentBySinceTheLastLookIsSeen() {
-        let s = state()
-        #expect(s.passed(from: today, to: Day("2026-12-18")!))
-        #expect(!s.passed(from: Day("2026-12-18")!, to: Day("2026-12-19")!))
-        #expect(!s.passed(from: today, to: today), "the same day")
-    }
-
-    @Test func aNewStepOfTheOtherSideIsNoNewVersionOfAnOldOne() throws {
-        let s = state(done: false)
-        #expect(try #require(s.timeline.first { $0.id == 2 }).current, "a step of the other side never takes the place of the person's")
-        for a in asked { #expect(s.before(try #require(s.timeline.first { $0.id == a.id })) == nil, Comment(rawValue: "\(a.words) took the place of nothing, it is not the same task")) }
-    }
-
-    @Test func aStepToldAnewShowsWhatItWasBefore() throws {
-        let again = step(8, second, "The courier calls you first", yours: false), mails = [first, second]
-        let s = FolderState(mails, FolderState.settle([courier, again], mails, zone: zone), zone: zone)
-        #expect(s.before(try #require(s.timeline.first { $0.id == 8 }))?.words == courier.words)
-    }
-
-    @Test func aRowSaysWhereItsDayComesFrom() {
-        let now = date("2026-12-16T12:00:00+01:00")
-        #expect(FolderWords.came(pickup, paper: false, now: now, zone: zone) == "Mail of 15 Dec")
-        #expect(FolderWords.came(pickup, paper: true, now: now, zone: zone) == "Paper added 15 Dec")
-        #expect(FolderWords.came(did, paper: false, now: now, zone: zone) == "Said on 16 Dec")
-        var letter = pickup
-        letter.mail = -3
-        #expect(FolderWords.came(letter, paper: false, now: now, zone: zone) == "Letter of 15 Dec")
+    /// 60 folders with 2,000 entries. Before, each letter typed into the search worked all of it out twice.
+    @Test func theMainThreadDoesNotWorkOutManyFolders() async throws {
+        for n in 0..<60 { _ = try folder(n, [("2027-03-16T11:30", car)], fill: n < 20 ? 33 : 32) }
+        try store.context.save()
+        let days = app.folders.days, clock = ContinuousClock(), whole = clock.measure { _ = app.store.folders.map { FolderDay($0.id, .init(mails: $0.mailData, entries: $0.entryData, told: [], ended: [], hidden: false, zone: .current, day: Day(.now, .current))) } }
+        await days.ready()
+        let again = clock.measure { _ = app.folders.moments(all: true) }, drawn = clock.measure { _ = days.known?.booked.count }
+        print("DAYS worked out \(whole), asked again \(again), drawn \(drawn)")
+        #expect(days.known?.booked.count == 120)
+        #expect(again < whole / 4, "what did not change is worked out again")
     }
 }

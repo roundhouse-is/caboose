@@ -198,7 +198,7 @@ class LockKeepsTest {
     private fun yourTurn() {
         val gate = OpenGate("g", chat, "Arztbrief", isRun = false, temporary = false, at = 1, gate = AgentEvent.Gate(ToolStep("c1", "email_send", "{}"), "Send the blood values", CompletableDeferred()))
         val board = runBlocking { ActionsStore.snapshot(ctx, gates = listOf(gate), mailAccounts = emptyList()) }
-        show { YourTurnSection(board, listOf(gate), emptyMap(), Win(400, 800, 1f), {}, {}, {}, { _, _ -> }, {}, { _, _, _, _, _ -> }) }
+        show { DaySection(app.caboose.actions.DayDesk.Known(board).at(java.time.ZonedDateTime.now()), java.time.ZonedDateTime.now(), listOf(gate), Win(400, 800, 1f), BookingActs({}, {}, {}), StepActs()) }
     }
     @Test fun yourTurnNamesNeitherALockedChatNorWhatItAsks() {
         health(); yourTurn()

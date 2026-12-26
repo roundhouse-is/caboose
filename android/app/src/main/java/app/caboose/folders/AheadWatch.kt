@@ -26,6 +26,7 @@ import app.caboose.surfaces.Links
 import app.caboose.surfaces.Pile
 import app.caboose.surfaces.Place
 import app.caboose.surfaces.Shade
+import app.caboose.widget.WidgetSync
 import app.caboose.work.Notif
 import app.caboose.work.Scheduler
 import kotlinx.coroutines.Dispatchers
@@ -79,11 +80,32 @@ object AheadWatch {
     }
 
     /** The moments of every folder whose reminders are on. */
-    private suspend fun items(ctx: Context, now: ZonedDateTime, /** The folder of the open page, also without reminders. */ page: Long = -1): List<Ahead.One> {
-        val dao = FolderDesk.dao(ctx); val locks = AppLock.applies(ctx)
-        return dao.keptOnce().filter { it.id == page || !FolderTold.of(it).off && !ShopLook.skipWatch(ctx, it.id) }.flatMap { f ->
-            Ahead.of(FolderState(dao.mailsOnce(f.id), dao.entriesOnce(f.id), now.zone), now.zone, LetterKeep.told(ctx, f.id), LetterKeep.ended(ctx, f.id), hidden = locks && f.kind == Folder.HEALTH)
+    private suspend fun items(ctx: Context, now: ZonedDateTime, /** The folder of the open page, also without reminders. */ page: Long = -1): List<Ahead.One> =
+        read(ctx, now) { it.id == page || !FolderTold.of(it).off && !ShopLook.skipWatch(ctx, it.id) }.flatMap { it.booked }
+
+    /** What the one list by day has of the folders: every moment, also where the reminders are off, and what was cancelled with nothing in its place. */
+    internal suspend fun day(ctx: Context, now: ZonedDateTime): Pair<List<Ahead.One>, List<Ahead.One>> {
+        val all = read(ctx, now) { !ShopLook.skipWatch(ctx, it.id) }
+        return LeaveDesk.plans(ctx, all.flatMap { it.booked }, now) to all.flatMap { it.lost }
+    }
+
+    /** What a folder has for the list and the notices, and what it was worked out from. */
+    internal class Kept(val from: List<Any?>, val booked: List<Ahead.One>, val lost: List<Ahead.One>)
+    private val kept = java.util.concurrent.ConcurrentHashMap<Long, Kept>()
+    /** Each folder is worked out once, until its mails, its entries, the card of its letter, the lock, the zone or the day change. */
+    internal suspend fun read(ctx: Context, now: ZonedDateTime, which: suspend (Folder) -> Boolean): List<Kept> {
+        val dao = FolderDesk.dao(ctx); val locks = AppLock.applies(ctx); val all = dao.keptOnce(); val letters = LetterKeep.all(ctx)
+        kept.keys.retainAll(all.map { it.id }.toSet())
+        return all.filter { which(it) }.map { f ->
+            val mails = dao.mailsOnce(f.id); val entries = dao.entriesOnce(f.id); val (told, ended) = letters[f.id] ?: (emptySet<String>() to emptySet<String>()); val hidden = locks && f.kind == Folder.HEALTH
+            val from = listOf(mails, entries, told, ended, hidden, now.zone, now.toLocalDate())
+            kept[f.id]?.takeIf { it.from == from } ?: worked(FolderState(mails, entries, now.zone), now.zone, told, ended, hidden, from).also { kept[f.id] = it }
         }
+    }
+    internal fun worked(s: FolderState, zone: java.time.ZoneId, told: Set<String> = emptySet(), ended: Set<String> = emptySet(), hidden: Boolean = false, from: List<Any?> = emptyList()): Kept {
+        val terms = AgreementTerms.of(s.given, s.mails, zone)
+        val lost = FolderTrip.of(s, zone, 1, doubts = false)?.let { MomentCard.cancelled(it, terms, Instant.MIN) }.orEmpty()
+        return Kept(from, Ahead.of(s, zone, told, ended, hidden, terms), lost.map { Ahead.One(it, hidden) })
     }
 
     /** The booking that somebody is on the way to, or null when it is closed or not there any more. */
@@ -112,7 +134,10 @@ object AheadWatch {
     /** [again]: the phone was started or the app updated, which takes the notices away, so those that nobody answered come back without a sound. */
     suspend fun run(ctx: Context, again: Boolean = false, now: ZonedDateTime = ZonedDateTime.now()) {
         // What stands and what is planned does not wait for the travel service. Its answer moves the one notice.
-        val t0 = SystemClock.elapsedRealtime(); val all = look(ctx, again, now) ?: return
+        val t0 = SystemClock.elapsedRealtime(); val seen = look(ctx, again, now)
+        // The home screen shows the same first booking.
+        runCatching { WidgetSync.render(ctx) }
+        val all = seen ?: return
         if (LeaveDesk.due(ctx, all, now)) run(ctx, now = now.plus(Duration.ofMillis(SystemClock.elapsedRealtime() - t0)))
     }
 

@@ -16,11 +16,15 @@ nonisolated private struct Still: TimelineProvider {
     struct Entry: TimelineEntry {
         let date: Date
         let turn: TurnBadge.State
+        var next = ""
     }
     func placeholder(in context: Context) -> Entry { Entry(date: .now, turn: .zero) }
-    func getSnapshot(in context: Context, completion: @escaping (Entry) -> Void) { completion(Entry(date: .now, turn: TurnBadge.load())) }
+    func getSnapshot(in context: Context, completion: @escaping (Entry) -> Void) { completion(Entry(date: .now, turn: TurnBadge.load(), next: TurnBadge.words(TurnBadge.next(), .now))) }
     func getTimeline(in context: Context, completion: @escaping (Timeline<Entry>) -> Void) {
-        completion(Timeline(entries: [Entry(date: .now, turn: TurnBadge.load())], policy: .never))
+        let all = TurnBadge.next(), turn = TurnBadge.load(), now = Date.now
+        // It goes on by itself, as each booking comes up and is past.
+        let times = [now] + Set(all.flatMap { [$0.from, $0.until] }.filter { $0 > now }).sorted()
+        completion(Timeline(entries: times.map { Entry(date: $0, turn: turn, next: TurnBadge.words(all, $0)) }, policy: .never))
     }
 }
 
@@ -31,6 +35,12 @@ private struct HomeButtons: View {
     private var turnLine: String { TurnBadge.line(count: entry.turn.count, overdue: entry.turn.overdue) }
     var body: some View {
         VStack(spacing: 8) {
+            if !entry.next.isEmpty {
+                Button(intent: OpenYourTurn()) {
+                    Text(entry.next).voice(.strong).lineLimit(1).minimumScaleFactor(0.8).frame(maxWidth: .infinity, alignment: small ? .center : .leading).padding(.horizontal, small ? 8 : 16)
+                }
+                .accessibilityLabel(entry.next.hasPrefix("Tomorrow") ? entry.next : "Today, \(entry.next)")
+            }
             if !turnLine.isEmpty {
                 Button(intent: OpenYourTurn()) {
                     Text(turnLine)

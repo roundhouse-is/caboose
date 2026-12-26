@@ -1,0 +1,1515 @@
+{
+ "about": "Shared cases for the one list by day (docs/design/actions.md). Both apps read this file. Everything is invented.",
+ "zone": "Europe/Berlin",
+ "cases": [
+  {
+   "id": "a-pick-up-today-above-a-gift",
+   "why": "A pick-up today stands above a gift in two weeks.",
+   "now": "2027-03-17T10:47",
+   "rows": [
+    {
+     "id": "gift",
+     "kind": "gift",
+     "title": "A gift for Mara in two weeks",
+     "at": 0,
+     "due": "2027-03-31"
+    }
+   ],
+   "booked": [
+    {
+     "entry": 1,
+     "type": "car",
+     "title": "Pick up the car",
+     "start": "2027-03-17T11:30",
+     "past": "2027-03-17T14:30",
+     "booking": "KC-7719",
+     "place": "Harbour Road"
+    }
+   ],
+   "lost": [],
+   "want": {
+    "order": [
+     "now:one:1:start",
+     "later:row:gift"
+    ],
+    "count": 0,
+    "overdue": 0,
+    "hero": "one:1:start",
+    "later": "1. Next: Wed 31 Mar, A gift for Mara in two weeks",
+    "glance": "11:30 Pick-up"
+   }
+  },
+  {
+   "id": "the-whole-day",
+   "why": "Every group in its order, and the return of the car among what comes later.",
+   "now": "2027-03-17T10:47",
+   "rows": [
+    {
+     "id": "ok",
+     "kind": "run",
+     "title": "Morning mail stopped for your OK",
+     "at": 0
+    },
+    {
+     "id": "water",
+     "kind": "bill",
+     "title": "Pay Elm Water",
+     "at": 0,
+     "due": "2027-03-10"
+    },
+    {
+     "id": "repair",
+     "kind": "folder_step",
+     "title": "Say yes to the price of the repair",
+     "at": 0,
+     "due": "2027-03-17"
+    },
+    {
+     "id": "call",
+     "kind": "reminder",
+     "title": "Call the garage",
+     "at": 0,
+     "due": "2027-03-17",
+     "time": "14:00"
+    },
+    {
+     "id": "tom",
+     "kind": "folder_step",
+     "title": "Send the form",
+     "at": 0,
+     "due": "2027-03-18"
+    },
+    {
+     "id": "gift",
+     "kind": "gift",
+     "title": "A gift for Mara in two weeks",
+     "at": 0,
+     "due": "2027-03-31"
+    },
+    {
+     "id": "noday",
+     "kind": "folder_step",
+     "title": "Ask for the second key",
+     "at": 0
+    }
+   ],
+   "booked": [
+    {
+     "entry": 1,
+     "type": "car",
+     "title": "Pick up the car",
+     "start": "2027-03-17T11:30",
+     "past": "2027-03-17T14:30",
+     "booking": "KC-7719",
+     "place": "Harbour Road"
+    },
+    {
+     "entry": 1,
+     "type": "car",
+     "title": "Return the car",
+     "start": "2027-03-20T17:00",
+     "past": "2027-03-21T00:00",
+     "role": "end",
+     "booking": "KC-7719"
+    },
+    {
+     "entry": 2,
+     "type": "table",
+     "title": "Table at Gasthof Lind",
+     "start": "2027-03-17T19:00",
+     "past": "2027-03-17T21:00"
+    },
+    {
+     "entry": 3,
+     "type": "boat",
+     "title": "Ferry to Tindvik",
+     "start": "2027-03-18T09:40",
+     "past": "2027-03-18T13:05"
+    }
+   ],
+   "lost": [],
+   "want": {
+    "order": [
+     "now:one:1:start",
+     "today:row:call",
+     "today:one:2:start",
+     "today:row:repair",
+     "ok:row:ok",
+     "overdue:row:water",
+     "tomorrow:one:3:start",
+     "tomorrow:row:tom",
+     "later:one:1:end",
+     "later:row:gift",
+     "later:row:noday"
+    ],
+    "count": 4,
+    "overdue": 1,
+    "hero": "one:1:start",
+    "later": "3. Next: Sat, Return the car. 1 without a day",
+    "near": [
+     "one:1:start",
+     "row:call",
+     "one:2:start"
+    ],
+    "glance": "11:30 Pick-up",
+    "buttons": {
+     "row:water": "Pay"
+    }
+   }
+  },
+  {
+   "id": "an-empty-day",
+   "why": "Nothing booked and nothing to do.",
+   "now": "2027-03-17T10:47",
+   "rows": [],
+   "booked": [],
+   "lost": [],
+   "want": {
+    "order": [],
+    "count": 0,
+    "overdue": 0,
+    "hero": "",
+    "later": "",
+    "glance": ""
+   }
+  },
+  {
+   "id": "only-steps",
+   "why": "Without a booking every step is there, and the count is as before.",
+   "now": "2027-03-17T10:47",
+   "rows": [
+    {
+     "id": "ok",
+     "kind": "run",
+     "title": "Morning mail stopped for your OK",
+     "at": 0
+    },
+    {
+     "id": "water",
+     "kind": "bill",
+     "title": "Pay Elm Water",
+     "at": 0,
+     "due": "2027-03-10"
+    },
+    {
+     "id": "repair",
+     "kind": "folder_step",
+     "title": "Say yes to the price of the repair",
+     "at": 0,
+     "due": "2027-03-17"
+    },
+    {
+     "id": "tom",
+     "kind": "folder_step",
+     "title": "Send the form",
+     "at": 0,
+     "due": "2027-03-18"
+    },
+    {
+     "id": "noday",
+     "kind": "folder_step",
+     "title": "Ask for the second key",
+     "at": 0
+    }
+   ],
+   "booked": [],
+   "lost": [],
+   "want": {
+    "order": [
+     "today:row:repair",
+     "ok:row:ok",
+     "overdue:row:water",
+     "tomorrow:row:tom",
+     "later:row:noday"
+    ],
+    "count": 3,
+    "overdue": 1,
+    "hero": "",
+    "later": "1 without a day",
+    "glance": ""
+   }
+  },
+  {
+   "id": "a-cancelled-train-comes-first",
+   "why": "Another train can still be had, so it stands above what is on now.",
+   "now": "2027-03-17T10:47",
+   "rows": [],
+   "booked": [
+    {
+     "entry": 1,
+     "type": "car",
+     "title": "Pick up the car",
+     "start": "2027-03-17T11:30",
+     "past": "2027-03-17T14:30",
+     "booking": "KC-7719",
+     "place": "Harbour Road"
+    }
+   ],
+   "lost": [
+    {
+     "entry": 9,
+     "type": "train",
+     "title": "Train R 41 to Selvhaven",
+     "start": "2027-03-17T12:21",
+     "past": "2027-03-17T16:05",
+     "booking": "TR-20",
+     "cancelled": true
+    }
+   ],
+   "want": {
+    "order": [
+     "wrong:lost:9:start",
+     "now:one:1:start"
+    ],
+    "count": 0,
+    "overdue": 0,
+    "hero": "one:1:start",
+    "later": "",
+    "glance": "11:30 Pick-up"
+   }
+  },
+  {
+   "id": "two-trains-of-one-booking",
+   "why": "They are one line, with the first on top.",
+   "now": "2027-03-17T07:30",
+   "rows": [],
+   "booked": [
+    {
+     "entry": 4,
+     "type": "train",
+     "title": "Train R 41 to Kornmark",
+     "start": "2027-03-17T07:52",
+     "past": "2027-03-18T00:00",
+     "booking": "TR-20"
+    },
+    {
+     "entry": 5,
+     "type": "train",
+     "title": "Train R 7 to Selvhaven",
+     "start": "2027-03-17T12:21",
+     "past": "2027-03-17T16:05",
+     "booking": "TR-20"
+    }
+   ],
+   "lost": [],
+   "want": {
+    "order": [
+     "now:one:4:start"
+    ],
+    "then": {
+     "one:4:start": [
+      5
+     ]
+    },
+    "count": 0,
+    "overdue": 0,
+    "hero": "one:4:start",
+    "later": "",
+    "glance": "07:52 Train"
+   }
+  },
+  {
+   "id": "the-first-train-is-over",
+   "why": "The second train takes its place, and the first, which named no arrival, waits behind it.",
+   "now": "2027-03-17T11:40",
+   "rows": [],
+   "booked": [
+    {
+     "entry": 4,
+     "type": "train",
+     "title": "Train R 41 to Kornmark",
+     "start": "2027-03-17T07:52",
+     "past": "2027-03-18T00:00",
+     "booking": "TR-20"
+    },
+    {
+     "entry": 5,
+     "type": "train",
+     "title": "Train R 7 to Selvhaven",
+     "start": "2027-03-17T12:21",
+     "past": "2027-03-17T16:05",
+     "booking": "TR-20"
+    }
+   ],
+   "lost": [],
+   "want": {
+    "order": [
+     "now:one:5:start",
+     "today:one:4:start"
+    ],
+    "then": {},
+    "count": 0,
+    "overdue": 0,
+    "hero": "one:5:start",
+    "later": "",
+    "glance": "12:21 Train"
+   }
+  },
+  {
+   "id": "closed-is-gone",
+   "why": "What the person said is done has no line.",
+   "now": "2027-03-17T10:47",
+   "rows": [],
+   "booked": [
+    {
+     "entry": 1,
+     "type": "car",
+     "title": "Pick up the car",
+     "start": "2027-03-17T11:30",
+     "past": "2027-03-17T14:30",
+     "booking": "KC-7719",
+     "place": "Harbour Road",
+     "closed": true
+    },
+    {
+     "entry": 2,
+     "type": "table",
+     "title": "Table at Gasthof Lind",
+     "start": "2027-03-17T19:00",
+     "past": "2027-03-17T21:00"
+    }
+   ],
+   "lost": [],
+   "want": {
+    "order": [
+     "today:one:2:start"
+    ],
+    "count": 0,
+    "overdue": 0,
+    "hero": "one:2:start",
+    "later": "",
+    "glance": "19:00 Table"
+   }
+  },
+  {
+   "id": "a-letter-has-the-appointment",
+   "why": "A step and an appointment about the same thing are one line, the step.",
+   "now": "2027-03-17T10:47",
+   "rows": [
+    {
+     "id": "letter",
+     "kind": "letter_step",
+     "title": "Blood test at Dr. Wendel",
+     "at": 0,
+     "due": "2027-03-17",
+     "time": "15:00"
+    }
+   ],
+   "booked": [
+    {
+     "entry": 6,
+     "type": "appointment",
+     "title": "Dr. Wendel, blood test",
+     "start": "2027-03-17T15:00",
+     "past": "2027-03-17T17:00",
+     "covered": true
+    }
+   ],
+   "lost": [],
+   "want": {
+    "order": [
+     "today:row:letter"
+    ],
+    "count": 1,
+    "overdue": 0,
+    "hero": "",
+    "later": "",
+    "glance": "15:00 Appointment"
+   }
+  },
+  {
+   "id": "the-step-of-the-letter-rests",
+   "why": "Later on the step does not hide the appointment of today.",
+   "now": "2027-03-17T10:47",
+   "rows": [],
+   "booked": [
+    {
+     "entry": 6,
+     "type": "appointment",
+     "title": "Dr. Wendel, blood test",
+     "start": "2027-03-17T15:00",
+     "past": "2027-03-17T17:00",
+     "covered": true
+    }
+   ],
+   "lost": [],
+   "want": {
+    "order": [
+     "today:one:6:start"
+    ],
+    "count": 0,
+    "overdue": 0,
+    "hero": "one:6:start",
+    "later": "",
+    "glance": "15:00 Appointment"
+   }
+  },
+  {
+   "id": "health-says-only-that",
+   "why": "Behind the lock the line and the home screen name no doctor.",
+   "now": "2027-03-17T10:47",
+   "rows": [],
+   "booked": [
+    {
+     "entry": 6,
+     "type": "appointment",
+     "title": "Dr. Wendel, blood test",
+     "start": "2027-03-17T15:00",
+     "past": "2027-03-17T17:00",
+     "hidden": true
+    }
+   ],
+   "lost": [],
+   "want": {
+    "order": [
+     "today:one:6:start"
+    ],
+    "count": 0,
+    "overdue": 0,
+    "hero": "one:6:start",
+    "later": "",
+    "glance": "15:00 Appointment",
+    "titles": {
+     "one:6:start": "An appointment"
+    }
+   }
+  },
+  {
+   "id": "no-time-comes-after",
+   "why": "What has no time stands after what has one.",
+   "now": "2027-03-17T10:47",
+   "rows": [],
+   "booked": [
+    {
+     "entry": 7,
+     "type": "other",
+     "title": "Boat house open day",
+     "start": "2027-03-17",
+     "past": "2027-03-18T00:00"
+    },
+    {
+     "entry": 2,
+     "type": "table",
+     "title": "Table at Gasthof Lind",
+     "start": "2027-03-17T19:00",
+     "past": "2027-03-17T21:00"
+    }
+   ],
+   "lost": [],
+   "want": {
+    "order": [
+     "today:one:2:start",
+     "today:one:7:start"
+    ],
+    "count": 0,
+    "overdue": 0,
+    "hero": "one:2:start",
+    "later": "",
+    "glance": "19:00 Table"
+   }
+  },
+  {
+   "id": "the-return-asks-the-evening-before",
+   "why": "From 18:00 on the return of tomorrow is the card, with its day in the words.",
+   "now": "2027-03-19T18:10",
+   "rows": [],
+   "booked": [
+    {
+     "entry": 1,
+     "type": "car",
+     "title": "Return the car",
+     "start": "2027-03-20T17:00",
+     "past": "2027-03-21T00:00",
+     "role": "end",
+     "booking": "KC-7719"
+    }
+   ],
+   "lost": [],
+   "want": {
+    "order": [
+     "tomorrow:one:1:end"
+    ],
+    "count": 0,
+    "overdue": 0,
+    "hero": "one:1:end",
+    "later": "",
+    "near": [
+     "one:1:end"
+    ],
+    "glance": "Tomorrow 17:00 Return"
+   }
+  },
+  {
+   "id": "an-early-flight-is-on-in-the-night",
+   "why": "Its notice came, so it is on now although it is tomorrow.",
+   "now": "2027-03-17T23:10",
+   "rows": [],
+   "booked": [
+    {
+     "entry": 8,
+     "type": "flight",
+     "title": "Flight KA 12",
+     "start": "2027-03-18T01:30",
+     "past": "2027-03-18T05:10"
+    }
+   ],
+   "lost": [],
+   "want": {
+    "order": [
+     "now:one:8:start"
+    ],
+    "count": 0,
+    "overdue": 0,
+    "hero": "one:8:start",
+    "later": "",
+    "glance": "Tomorrow 01:30 Flight"
+   }
+  },
+  {
+   "id": "yesterday-is-gone",
+   "why": "What is over since yesterday has no line, and nothing is red.",
+   "now": "2027-03-17T10:47",
+   "rows": [],
+   "booked": [
+    {
+     "entry": 4,
+     "type": "train",
+     "title": "Train R 41 to Kornmark",
+     "start": "2027-03-16T07:52",
+     "past": "2027-03-17T00:00"
+    }
+   ],
+   "lost": [],
+   "want": {
+    "order": [],
+    "count": 0,
+    "overdue": 0,
+    "hero": "",
+    "later": "",
+    "glance": ""
+   }
+  },
+  {
+   "id": "a-car-that-may-go-back-or-start",
+   "why": "Nobody knows which, so the line asks and names both.",
+   "now": "2027-03-20T09:20",
+   "rows": [],
+   "booked": [
+    {
+     "entry": 1,
+     "type": "car",
+     "title": "Your rental car, return or pick-up?",
+     "start": "2027-03-20T10:00",
+     "past": "2027-03-21T00:00",
+     "role": "end",
+     "booking": "KC-7719",
+     "asks": true
+    }
+   ],
+   "lost": [],
+   "want": {
+    "order": [
+     "now:one:1:end"
+    ],
+    "count": 0,
+    "overdue": 0,
+    "hero": "one:1:end",
+    "later": "",
+    "glance": "10:00 Rental car",
+    "titles": {
+     "one:1:end": "Your rental car, return or pick-up?"
+    }
+   }
+  },
+  {
+   "id": "a-bill-in-a-week",
+   "why": "Before its last day a bill is only opened.",
+   "now": "2027-03-17T10:47",
+   "rows": [
+    {
+     "id": "water",
+     "kind": "bill",
+     "title": "Pay Elm Water",
+     "at": 0,
+     "due": "2027-03-24"
+    }
+   ],
+   "booked": [],
+   "lost": [],
+   "want": {
+    "order": [
+     "later:row:water"
+    ],
+    "count": 0,
+    "overdue": 0,
+    "hero": "",
+    "later": "1. Next: Wed 24 Mar, Pay Elm Water",
+    "glance": "",
+    "buttons": {
+     "row:water": "Open"
+    }
+   }
+  },
+  {
+   "id": "a-bill-on-its-last-day",
+   "why": "On its last day the button says what to do.",
+   "now": "2027-03-17T10:47",
+   "rows": [
+    {
+     "id": "water",
+     "kind": "bill",
+     "title": "Pay Elm Water",
+     "at": 0,
+     "due": "2027-03-17"
+    }
+   ],
+   "booked": [],
+   "lost": [],
+   "want": {
+    "order": [
+     "today:row:water"
+    ],
+    "count": 1,
+    "overdue": 0,
+    "hero": "",
+    "later": "",
+    "glance": "",
+    "buttons": {
+     "row:water": "Pay"
+    }
+   }
+  },
+  {
+   "id": "an-old-train-is-on-until-the-next",
+   "why": "No mail says when it arrives, so it is on now until the notice of the next booking.",
+   "now": "2027-03-17T09:30",
+   "rows": [],
+   "booked": [
+    {
+     "entry": 4,
+     "type": "train",
+     "title": "Train R 41 to Kornmark",
+     "start": "2027-03-17T07:52",
+     "past": "2027-03-18T00:00",
+     "booking": "TR-20"
+    },
+    {
+     "entry": 1,
+     "type": "car",
+     "title": "Pick up the car",
+     "start": "2027-03-17T11:30",
+     "past": "2027-03-17T14:30",
+     "booking": "KC-7719",
+     "place": "Harbour Road"
+    }
+   ],
+   "lost": [],
+   "want": {
+    "order": [
+     "now:one:4:start",
+     "today:one:1:start"
+    ],
+    "count": 0,
+    "overdue": 0,
+    "hero": "one:4:start",
+    "later": "",
+    "glance": "07:52 Train"
+   }
+  },
+  {
+   "id": "an-old-train-gives-way",
+   "why": "The notice of the pick-up came, so the pick-up is on top.",
+   "now": "2027-03-17T10:47",
+   "rows": [],
+   "booked": [
+    {
+     "entry": 4,
+     "type": "train",
+     "title": "Train R 41 to Kornmark",
+     "start": "2027-03-17T07:52",
+     "past": "2027-03-18T00:00",
+     "booking": "TR-20"
+    },
+    {
+     "entry": 1,
+     "type": "car",
+     "title": "Pick up the car",
+     "start": "2027-03-17T11:30",
+     "past": "2027-03-17T14:30",
+     "booking": "KC-7719",
+     "place": "Harbour Road"
+    }
+   ],
+   "lost": [],
+   "want": {
+    "order": [
+     "now:one:1:start",
+     "today:one:4:start"
+    ],
+    "count": 0,
+    "overdue": 0,
+    "hero": "one:1:start",
+    "later": "",
+    "near": [
+     "one:1:start",
+     "one:4:start"
+    ],
+    "glance": "11:30 Pick-up"
+   }
+  },
+  {
+   "id": "an-old-train-stays-behind",
+   "why": "It does not come back on top once the next booking is over.",
+   "now": "2027-03-17T15:00",
+   "rows": [],
+   "booked": [
+    {
+     "entry": 4,
+     "type": "train",
+     "title": "Train R 41 to Kornmark",
+     "start": "2027-03-17T07:52",
+     "past": "2027-03-18T00:00",
+     "booking": "TR-20"
+    },
+    {
+     "entry": 2,
+     "type": "table",
+     "title": "Table at Gasthof Lind",
+     "start": "2027-03-17T12:00",
+     "past": "2027-03-17T14:00"
+    }
+   ],
+   "lost": [],
+   "want": {
+    "order": [
+     "today:one:4:start"
+    ],
+    "count": 0,
+    "overdue": 0,
+    "hero": "",
+    "later": "",
+    "glance": ""
+   }
+  },
+  {
+   "id": "what-is-still-to-come-goes-first",
+   "why": "A begun booking that gave way stands behind the rest of the day.",
+   "now": "2027-03-17T10:47",
+   "rows": [
+    {
+     "id": "repair",
+     "kind": "folder_step",
+     "title": "Say yes to the price of the repair",
+     "at": 0,
+     "due": "2027-03-17"
+    }
+   ],
+   "booked": [
+    {
+     "entry": 4,
+     "type": "train",
+     "title": "Train R 41 to Kornmark",
+     "start": "2027-03-17T07:52",
+     "past": "2027-03-18T00:00",
+     "booking": "TR-20"
+    },
+    {
+     "entry": 1,
+     "type": "car",
+     "title": "Pick up the car",
+     "start": "2027-03-17T11:30",
+     "past": "2027-03-17T14:30",
+     "booking": "KC-7719",
+     "place": "Harbour Road"
+    },
+    {
+     "entry": 2,
+     "type": "table",
+     "title": "Table at Gasthof Lind",
+     "start": "2027-03-17T19:00",
+     "past": "2027-03-17T21:00"
+    }
+   ],
+   "lost": [],
+   "want": {
+    "order": [
+     "now:one:1:start",
+     "today:one:2:start",
+     "today:row:repair",
+     "today:one:4:start"
+    ],
+    "count": 1,
+    "overdue": 0,
+    "hero": "one:1:start",
+    "later": "",
+    "near": [
+     "one:1:start",
+     "one:2:start",
+     "row:repair"
+    ],
+    "glance": "11:30 Pick-up"
+   }
+  },
+  {
+   "id": "a-table-gives-way-to-the-train",
+   "why": "It is two hours long, and the train leaves before.",
+   "now": "2027-03-17T12:40",
+   "rows": [],
+   "booked": [
+    {
+     "entry": 2,
+     "type": "table",
+     "title": "Table at Gasthof Lind",
+     "start": "2027-03-17T12:00",
+     "past": "2027-03-17T14:00"
+    },
+    {
+     "entry": 12,
+     "type": "train",
+     "title": "Train R 9 to Selvhaven",
+     "start": "2027-03-17T13:30",
+     "past": "2027-03-18T00:00"
+    }
+   ],
+   "lost": [],
+   "want": {
+    "order": [
+     "now:one:12:start",
+     "today:one:2:start"
+    ],
+    "count": 0,
+    "overdue": 0,
+    "hero": "one:12:start",
+    "later": "",
+    "glance": "13:30 Train"
+   }
+  },
+  {
+   "id": "a-pick-up-gives-way-to-the-train",
+   "why": "Nobody said that the car is picked up, and the train is next.",
+   "now": "2027-03-17T13:10",
+   "rows": [],
+   "booked": [
+    {
+     "entry": 1,
+     "type": "car",
+     "title": "Pick up the car",
+     "start": "2027-03-17T11:30",
+     "past": "2027-03-17T14:30",
+     "booking": "KC-7719",
+     "place": "Harbour Road"
+    },
+    {
+     "entry": 12,
+     "type": "train",
+     "title": "Train R 9 to Selvhaven",
+     "start": "2027-03-17T14:00",
+     "past": "2027-03-18T00:00"
+    }
+   ],
+   "lost": [],
+   "want": {
+    "order": [
+     "now:one:12:start",
+     "today:one:1:start"
+    ],
+    "count": 0,
+    "overdue": 0,
+    "hero": "one:12:start",
+    "later": "",
+    "glance": "14:00 Train"
+   }
+  },
+  {
+   "id": "a-closed-booking-counts-too",
+   "why": "The car is picked up, and the old train does not come back.",
+   "now": "2027-03-17T11:35",
+   "rows": [],
+   "booked": [
+    {
+     "entry": 4,
+     "type": "train",
+     "title": "Train R 41 to Kornmark",
+     "start": "2027-03-17T07:52",
+     "past": "2027-03-18T00:00",
+     "booking": "TR-20"
+    },
+    {
+     "entry": 1,
+     "type": "car",
+     "title": "Pick up the car",
+     "start": "2027-03-17T11:30",
+     "past": "2027-03-17T14:30",
+     "booking": "KC-7719",
+     "place": "Harbour Road",
+     "closed": true
+    }
+   ],
+   "lost": [],
+   "want": {
+    "order": [
+     "today:one:4:start"
+    ],
+    "count": 0,
+    "overdue": 0,
+    "hero": "",
+    "later": "",
+    "glance": ""
+   }
+  },
+  {
+   "id": "the-evening-before-a-flight",
+   "why": "At 20:00 the flight of tomorrow is the card.",
+   "now": "2027-03-17T20:00",
+   "rows": [
+    {
+     "id": "ok",
+     "kind": "run",
+     "title": "Morning mail stopped for your OK",
+     "at": 0
+    }
+   ],
+   "booked": [
+    {
+     "entry": 8,
+     "type": "flight",
+     "title": "Flight KA 12",
+     "start": "2027-03-18T06:00",
+     "past": "2027-03-18T11:30"
+    }
+   ],
+   "lost": [],
+   "want": {
+    "order": [
+     "ok:row:ok",
+     "tomorrow:one:8:start"
+    ],
+    "count": 1,
+    "overdue": 0,
+    "hero": "one:8:start",
+    "later": "",
+    "near": [
+     "row:ok",
+     "one:8:start"
+    ],
+    "glance": "Tomorrow 06:00 Flight"
+   }
+  },
+  {
+   "id": "the-evening-before-a-check-out",
+   "why": "A check-out comes up as a return does.",
+   "now": "2027-03-17T20:00",
+   "rows": [],
+   "booked": [
+    {
+     "entry": 11,
+     "type": "stay",
+     "title": "Check out of Casa Azulina",
+     "start": "2027-03-18T11:00",
+     "past": "2027-03-18T12:00",
+     "role": "end"
+    }
+   ],
+   "lost": [],
+   "want": {
+    "order": [
+     "tomorrow:one:11:end"
+    ],
+    "count": 0,
+    "overdue": 0,
+    "hero": "one:11:end",
+    "later": "",
+    "near": [
+     "one:11:end"
+    ],
+    "glance": "Tomorrow 11:00 Check-out"
+   }
+  },
+  {
+   "id": "a-dinner-comes-before-tomorrow",
+   "why": "While something of today is on, it is the card, and the flight stands below it.",
+   "now": "2027-03-17T20:00",
+   "rows": [],
+   "booked": [
+    {
+     "entry": 2,
+     "type": "table",
+     "title": "Table at Gasthof Lind",
+     "start": "2027-03-17T19:00",
+     "past": "2027-03-17T21:00"
+    },
+    {
+     "entry": 8,
+     "type": "flight",
+     "title": "Flight KA 12",
+     "start": "2027-03-18T06:00",
+     "past": "2027-03-18T11:30"
+    }
+   ],
+   "lost": [],
+   "want": {
+    "order": [
+     "now:one:2:start",
+     "tomorrow:one:8:start"
+    ],
+    "count": 0,
+    "overdue": 0,
+    "hero": "one:2:start",
+    "later": "",
+    "near": [
+     "one:2:start",
+     "one:8:start"
+    ],
+    "glance": "19:00 Table"
+   }
+  },
+  {
+   "id": "a-boat-waits-for-its-day",
+   "why": "A boat comes up in its morning, so in the evening it is only under Tomorrow.",
+   "now": "2027-03-17T20:00",
+   "rows": [],
+   "booked": [
+    {
+     "entry": 3,
+     "type": "boat",
+     "title": "Ferry to Tindvik",
+     "start": "2027-03-18T09:40",
+     "past": "2027-03-18T13:05"
+    }
+   ],
+   "lost": [],
+   "want": {
+    "order": [
+     "tomorrow:one:3:start"
+    ],
+    "count": 0,
+    "overdue": 0,
+    "hero": "",
+    "later": "",
+    "near": [],
+    "glance": ""
+   }
+  },
+  {
+   "id": "one-place-for-the-next-booking",
+   "why": "Three things come first, and the next booking still has a place on Chats.",
+   "now": "2027-03-17T10:47",
+   "rows": [
+    {
+     "id": "repair",
+     "kind": "folder_step",
+     "title": "Say yes to the price of the repair",
+     "at": 0,
+     "due": "2027-03-17"
+    },
+    {
+     "id": "ok",
+     "kind": "run",
+     "title": "Morning mail stopped for your OK",
+     "at": 0
+    },
+    {
+     "id": "call",
+     "kind": "reminder",
+     "title": "Call the garage",
+     "at": 0,
+     "due": "2027-03-17",
+     "time": "14:00"
+    },
+    {
+     "id": "c2",
+     "kind": "reminder",
+     "title": "Water the plants",
+     "at": 0,
+     "due": "2027-03-17",
+     "time": "15:00"
+    },
+    {
+     "id": "c3",
+     "kind": "reminder",
+     "title": "Lock the shed",
+     "at": 0,
+     "due": "2027-03-17",
+     "time": "20:00"
+    }
+   ],
+   "booked": [
+    {
+     "entry": 2,
+     "type": "table",
+     "title": "Table at Gasthof Lind",
+     "start": "2027-03-17T19:00",
+     "past": "2027-03-17T21:00"
+    }
+   ],
+   "lost": [],
+   "want": {
+    "order": [
+     "today:row:call",
+     "today:row:c2",
+     "today:one:2:start",
+     "today:row:c3",
+     "today:row:repair",
+     "ok:row:ok"
+    ],
+    "count": 5,
+    "overdue": 0,
+    "hero": "one:2:start",
+    "later": "",
+    "near": [
+     "row:call",
+     "row:c2",
+     "one:2:start"
+    ],
+    "glance": "19:00 Table"
+   }
+  },
+  {
+   "id": "a-place-is-kept-behind-the-steps",
+   "why": "The booking of the evening has no earlier place, so it takes the third.",
+   "now": "2027-03-17T10:47",
+   "rows": [
+    {
+     "id": "call",
+     "kind": "reminder",
+     "title": "Call the garage",
+     "at": 0,
+     "due": "2027-03-17",
+     "time": "14:00"
+    },
+    {
+     "id": "c2",
+     "kind": "reminder",
+     "title": "Water the plants",
+     "at": 0,
+     "due": "2027-03-17",
+     "time": "15:00"
+    },
+    {
+     "id": "c4",
+     "kind": "reminder",
+     "title": "Fetch the parcel",
+     "at": 0,
+     "due": "2027-03-17",
+     "time": "16:00"
+    }
+   ],
+   "booked": [
+    {
+     "entry": 2,
+     "type": "table",
+     "title": "Table at Gasthof Lind",
+     "start": "2027-03-17T19:00",
+     "past": "2027-03-17T21:00"
+    }
+   ],
+   "lost": [],
+   "want": {
+    "order": [
+     "today:row:call",
+     "today:row:c2",
+     "today:row:c4",
+     "today:one:2:start"
+    ],
+    "count": 3,
+    "overdue": 0,
+    "hero": "one:2:start",
+    "later": "",
+    "near": [
+     "row:call",
+     "row:c2",
+     "one:2:start"
+    ],
+    "glance": "19:00 Table"
+   }
+  },
+  {
+   "id": "some-without-a-day",
+   "why": "The row that holds what comes later says how many have no day.",
+   "now": "2027-03-17T10:47",
+   "rows": [
+    {
+     "id": "noday",
+     "kind": "folder_step",
+     "title": "Ask for the second key",
+     "at": 0
+    },
+    {
+     "id": "nod2",
+     "kind": "folder_step",
+     "title": "Look for the old key",
+     "at": 0
+    }
+   ],
+   "booked": [
+    {
+     "entry": 1,
+     "type": "car",
+     "title": "Return the car",
+     "start": "2027-03-20T17:00",
+     "past": "2027-03-21T00:00",
+     "role": "end",
+     "booking": "KC-7719"
+    }
+   ],
+   "lost": [],
+   "want": {
+    "order": [
+     "later:one:1:end",
+     "later:row:nod2",
+     "later:row:noday"
+    ],
+    "count": 0,
+    "overdue": 0,
+    "hero": "",
+    "later": "3. Next: Sat, Return the car. 2 without a day",
+    "glance": ""
+   }
+  },
+  {
+   "id": "a-cancelled-visit-of-your-health",
+   "why": "While the lock is on it says only that one is cancelled.",
+   "now": "2027-03-17T10:47",
+   "rows": [],
+   "booked": [],
+   "lost": [
+    {
+     "entry": 6,
+     "type": "appointment",
+     "title": "Dr. Wendel, blood test",
+     "start": "2027-03-17T15:00",
+     "past": "2027-03-17T17:00",
+     "cancelled": true,
+     "hidden": true
+    }
+   ],
+   "want": {
+    "order": [
+     "wrong:lost:6:start"
+    ],
+    "count": 0,
+    "overdue": 0,
+    "hero": "",
+    "later": "",
+    "near": [
+     "lost:6:start"
+    ],
+    "glance": "",
+    "titles": {
+     "lost:6:start": "A cancelled appointment"
+    }
+   }
+  }
+ ],
+ "glances": [
+  {
+   "id": "tomorrow-becomes-today",
+   "why": "From 18:00 the return is of tomorrow, and from midnight of today.",
+   "now": "2027-03-19T10:00",
+   "booked": [
+    {
+     "entry": 1,
+     "type": "car",
+     "title": "Return the car",
+     "start": "2027-03-20T17:00",
+     "past": "2027-03-21T00:00",
+     "role": "end",
+     "booking": "KC-7719"
+    }
+   ],
+   "want": [
+    [
+     "2027-03-19T18:00",
+     "2027-03-20T00:00",
+     "Tomorrow 17:00 Return"
+    ],
+    [
+     "2027-03-20T00:00",
+     "2027-03-21T00:00",
+     "17:00 Return"
+    ]
+   ]
+  },
+  {
+   "id": "each-gives-way",
+   "why": "Each stands until it is past or the notice of the next one came.",
+   "now": "2027-03-17T07:30",
+   "booked": [
+    {
+     "entry": 2,
+     "type": "table",
+     "title": "Table at Gasthof Lind",
+     "start": "2027-03-17T19:00",
+     "past": "2027-03-17T21:00"
+    },
+    {
+     "entry": 12,
+     "type": "train",
+     "title": "Train R 9 to Selvhaven",
+     "start": "2027-03-17T14:00",
+     "past": "2027-03-18T00:00"
+    },
+    {
+     "entry": 6,
+     "type": "appointment",
+     "title": "Dr. Wendel, blood test",
+     "start": "2027-03-17T15:00",
+     "past": "2027-03-17T17:00",
+     "closed": true
+    },
+    {
+     "entry": 1,
+     "type": "car",
+     "title": "Pick up the car",
+     "start": "2027-03-17T11:30",
+     "past": "2027-03-17T14:30",
+     "booking": "KC-7719",
+     "place": "Harbour Road"
+    },
+    {
+     "entry": 4,
+     "type": "train",
+     "title": "Train R 41 to Kornmark",
+     "start": "2027-03-17T07:52",
+     "past": "2027-03-18T00:00",
+     "booking": "TR-20"
+    }
+   ],
+   "want": [
+    [
+     "2027-03-17T00:00",
+     "2027-03-17T10:30",
+     "07:52 Train"
+    ],
+    [
+     "2027-03-17T07:00",
+     "2027-03-17T13:00",
+     "11:30 Pick-up"
+    ],
+    [
+     "2027-03-17T07:00",
+     "2027-03-17T14:00",
+     "14:00 Train"
+    ],
+    [
+     "2027-03-17T07:00",
+     "2027-03-17T21:00",
+     "19:00 Table"
+    ]
+   ]
+  }
+ ],
+ "hold": [
+  {
+   "id": "nothing-moves-while-it-is-looked-at",
+   "why": "At 14:10 the table was still the card of the day, and an hour later it still stands where it stood.",
+   "rows": [
+    {
+     "id": "repair",
+     "kind": "folder_step",
+     "title": "Say yes to the price of the repair",
+     "at": 0,
+     "due": "2027-03-17"
+    },
+    {
+     "id": "ok",
+     "kind": "run",
+     "title": "Morning mail stopped for your OK",
+     "at": 0
+    }
+   ],
+   "booked": [
+    {
+     "entry": 2,
+     "type": "table",
+     "title": "Table at Gasthof Lind",
+     "start": "2027-03-17T19:00",
+     "past": "2027-03-17T21:00"
+    },
+    {
+     "entry": 10,
+     "type": "event",
+     "title": "Concert in the old hall",
+     "start": "2027-03-17T17:00",
+     "past": "2027-03-17T21:00"
+    }
+   ],
+   "first": "2027-03-17T10:47",
+   "then": "2027-03-17T18:20",
+   "late": [
+    {
+     "id": "water",
+     "kind": "bill",
+     "title": "Pay Elm Water",
+     "at": 0,
+     "due": "2027-03-10"
+    }
+   ],
+   "want": {
+    "order": [
+     "today:one:10:start",
+     "today:one:2:start",
+     "today:row:repair",
+     "ok:row:ok",
+     "overdue:row:water"
+    ],
+    "hero": "one:10:start"
+   },
+   "again": [
+    "now:one:2:start",
+    "today:row:repair",
+    "today:one:10:start",
+    "ok:row:ok",
+    "overdue:row:water"
+   ]
+  },
+  {
+   "id": "what-is-done-goes",
+   "why": "A closed booking leaves and the next one is the card.",
+   "rows": [
+    {
+     "id": "repair",
+     "kind": "folder_step",
+     "title": "Say yes to the price of the repair",
+     "at": 0,
+     "due": "2027-03-17"
+    }
+   ],
+   "booked": [
+    {
+     "entry": 1,
+     "type": "car",
+     "title": "Pick up the car",
+     "start": "2027-03-17T11:30",
+     "past": "2027-03-17T14:30",
+     "booking": "KC-7719",
+     "place": "Harbour Road"
+    },
+    {
+     "entry": 2,
+     "type": "table",
+     "title": "Table at Gasthof Lind",
+     "start": "2027-03-17T19:00",
+     "past": "2027-03-17T21:00"
+    }
+   ],
+   "first": "2027-03-17T10:47",
+   "then": "2027-03-17T11:52",
+   "late": [],
+   "closed": [
+    1
+   ],
+   "want": {
+    "order": [
+     "today:one:2:start",
+     "today:row:repair"
+    ],
+    "hero": "one:2:start"
+   },
+   "again": [
+    "today:one:2:start",
+    "today:row:repair"
+   ]
+  }
+ ]
+}

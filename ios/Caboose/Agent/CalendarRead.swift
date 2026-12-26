@@ -261,8 +261,28 @@ nonisolated struct CalendarRead {
         return block
     }
 
-    /// The calendar first, then dated entries of folders for the days asked about, then mail. The result names its source.
+    /// `answer`, and for a question about today the one list by day, so that Live and a chat name the same first thing as the screens.
     @concurrent static func run(_ from: String, _ to: String, _ words: String, off: Set<String>, desk: CalendarDesk? = nil, askUser: Bool = true, access: CalendarAccess = CalendarAccess(),
+                                folders: @escaping @MainActor @Sendable (Day, Day) async throws -> DayLookup.Folders = { _, _ in .read([]) },
+                                mail: @escaping @MainActor @Sendable (Day, Day, String) async -> DayLookup.Mail = { _, _, _ in .notSearched("No mail account is connected.") },
+                                other: @escaping @MainActor @Sendable () async throws -> [String: Moments.Read] = { [:] },
+                                lookup: (@MainActor @Sendable () async throws -> LookupSources.Snapshot)? = nil,
+                                calendar: (@MainActor @Sendable (Window, String) async -> Reading)? = nil,
+                                phoneRead: (@Sendable (Window, Set<String>) async throws -> PhoneRead)? = nil,
+                                order: @escaping @MainActor @Sendable () -> String = { "" },
+                                now: Date = .now, zone: TimeZone? = nil, temporary: Bool = false, alone: Bool = false,
+                                draw: @escaping @Sendable (FactCard) async -> Void = { _ in }) async throws -> String {
+        let text = try await answer(from, to, words, off: off, desk: desk, askUser: askUser, access: access, folders: folders, mail: mail, other: other, lookup: lookup, calendar: calendar, phoneRead: phoneRead, now: now, zone: zone, temporary: temporary, alone: alone, draw: draw)
+        guard !temporary, words.isEmpty else { return text }
+        var read = CalendarRead()
+        read.now = now
+        if let zone { read.calendar.timeZone = zone }
+        let w = try read.window(from, to, searching: false)
+        return w.from <= now && now <= w.to ? text + (await order()) : text
+    }
+
+    /// The calendar first, then dated entries of folders for the days asked about, then mail. The result names its source.
+    @concurrent static func answer(_ from: String, _ to: String, _ words: String, off: Set<String>, desk: CalendarDesk? = nil, askUser: Bool = true, access: CalendarAccess = CalendarAccess(),
                                 folders: @escaping @MainActor @Sendable (Day, Day) async throws -> DayLookup.Folders = { _, _ in .read([]) },
                                 mail: @escaping @MainActor @Sendable (Day, Day, String) async -> DayLookup.Mail = { _, _, _ in .notSearched("No mail account is connected.") },
                                 other: @escaping @MainActor @Sendable () async throws -> [String: Moments.Read] = { [:] },

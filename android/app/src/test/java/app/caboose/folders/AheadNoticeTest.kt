@@ -90,6 +90,32 @@ class AheadNoticeTest {
     private suspend fun returnWaits(f: Long, t: String) { assertNull("the return waits", card(f, t)); assertEquals("Return the car", card(f, "2026-03-20T09:00")!!.title) }
     private suspend fun earlier(f: Long, t: String): List<String> = FolderState(dao.mailsOnce(f), dao.entriesOnce(f), berlin).let { s -> val now = at(t); MomentCard.earlier(FolderTrip.of(s, berlin, 1)!!, AgreementTerms.of(s.given, s.mails, berlin), now.toInstant(), now.toLocalDate()).map { it.title } }
 
+    // ---- the list by day ----
+
+    @Test fun aFolderIsWorkedOutOnceUntilItChanges() = runBlocking {
+        val (f, m, _) = trip(); val now = at("2026-03-16T12:00"); val first = AheadWatch.read(ctx, now) { true }.single()
+        assertSame("nothing changed", first, AheadWatch.read(ctx, now) { true }.single())
+        booked(f, m, "2026-03-18T19:00", Leg(type = Leg.TABLE, name = "Gasthof Lind"), "Table")
+        assertEquals(3, AheadWatch.read(ctx, now) { true }.single().booked.size)
+    }
+
+    /** Red while what was cancelled in Your health was named on the display of a locked phone. */
+    @Test fun aCancelledBookingOfYourHealthIsHiddenByTheLock() = runBlocking {
+        val f = folder("Your health", Folder.HEALTH); val m = mail(f, 1); booked(f, m, "2026-03-17T11:30", Leg(type = Leg.TABLE, name = "Praxis Linde", cancelled = true), "Blood test")
+        shadowOf(ctx.getSystemService(KeyguardManager::class.java)).setIsDeviceSecure(true); Prefs.get(ctx).update { it.copy(lockOn = true) }
+        val lost = AheadWatch.day(ctx, at("2026-02-01T12:00")).second
+        assertEquals(listOf("A cancelled appointment"), lost.map { app.caboose.actions.DayList.title(it) })
+    }
+
+    /** 60 folders with 2,000 entries. */
+    @Test fun manyFoldersAreWorkedOutOnce() = runBlocking {
+        repeat(60) { n -> val f = folder("Trip $n"); val m = mail(f, n + 1L); booked(f, m, "2026-03-17T11:30", car)
+            dao.insertEntries(List(if (n < 20) 33 else 32) { FolderEntry(folderId = f, kind = "event", words = "Note $it of the trip", value = "$it", quote = "Note", source = FolderEntry.MAIL, sourceId = m, at = ms, plan = "") }) }
+        val now = at("2026-03-16T12:00"); fun took(t: Long) = (System.nanoTime() - t) / 1_000_000
+        val a = System.nanoTime(); val first = AheadWatch.read(ctx, now) { true }; val whole = took(a); val b = System.nanoTime(); val second = AheadWatch.read(ctx, now) { true }; val again = took(b)
+        println("DAYS worked out $whole ms, asked again $again ms"); assertEquals(120, second.sumOf { it.booked.size }); assertTrue(first.zip(second).all { (x, y) -> x === y })
+    }
+
     // ---- when it comes ----
 
     @Test fun theEveningBeforeAndTheTimeToGoComeAlsoWhenTheFolderSpokeAndThePageWasOpened() = runBlocking {

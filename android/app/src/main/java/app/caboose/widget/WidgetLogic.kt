@@ -1,6 +1,7 @@
 package app.caboose.widget
 
 import app.caboose.actions.ActionRules
+import app.caboose.actions.DayList
 import app.caboose.data.Automation
 import app.caboose.surfaces.Plan
 import app.caboose.surfaces.Repeat
@@ -10,7 +11,9 @@ import java.time.ZonedDateTime
 import java.time.format.TextStyle
 import java.util.Locale
 
-enum class WidgetKind { NEXT, FAULT, EMPTY, PAUSED, SIGNED_OUT }
+enum class WidgetKind { BOOKED, NEXT, FAULT, EMPTY, PAUSED, SIGNED_OUT }
+
+internal const val TOMORROW = "TOMORROW"
 
 enum class WidgetLamp { NONE, RED }
 
@@ -29,10 +32,12 @@ data class WidgetModel(
 ) {
     /** Signed out: one button in place of the entry row. */
     val showOpen get() = !showEntry
+    /** A booking in one line, "11:30 Pick-up" or "Tomorrow 06:00 Flight". */
+    val oneLine get() = listOf(if (label == TOMORROW) "Tomorrow" else "", time, title).filter { it.isNotEmpty() }.joinToString(" ")
 }
 
-/** How much of the widget fits the size the launcher gave it. [padding] is in dp. */
-data class WidgetFit(val showTop: Boolean, val showSub: Boolean, val padding: Int)
+/** How much of the widget fits the size the launcher gave it. [padding] is in dp. [oneLine]: under the count only one line fits, so a booking says "11:30 Pick-up" in it. */
+data class WidgetFit(val showTop: Boolean, val showSub: Boolean, val padding: Int, val oneLine: Boolean = false)
 
 object WidgetLogic {
     const val SCHEDULED = "Scheduled run"
@@ -40,6 +45,7 @@ object WidgetLogic {
     private const val REST_DP = 80
     private const val TOP_DP = 36
     private const val SUB_DP = 16
+    private const val TURN_DP = 22
     private const val BUTTON_DP = 48
     private const val PADDING_DP = 12
     private const val BIG_FONT = 1.5f
@@ -50,6 +56,7 @@ object WidgetLogic {
         showSub = fontScale < BIG_FONT && heightDp - REST_DP >= (TOP_DP + SUB_DP) * fontScale,
         // One cell holds the buttons only, so the edge gives way before they are cut.
         padding = ((heightDp - BUTTON_DP) / 2).coerceIn(0, PADDING_DP),
+        oneLine = heightDp - REST_DP < (TOP_DP + TURN_DP) * fontScale,
     )
 
     /**
@@ -64,6 +71,8 @@ object WidgetLogic {
         now: ZonedDateTime,
         turnCount: Int = 0,
         turnOverdue: Int = 0,
+        /** The next booking, as its kind, its day and its time. Never a name, a place or a number. */
+        booked: DayList.Next? = null,
     ): WidgetModel {
         if (!signedIn) return WidgetModel(WidgetKind.SIGNED_OUT, "", "Set up Caboose", "", "", WidgetLamp.NONE, showEntry = false, showVoice = false)
         val turnLine = ActionRules.widgetLine(turnCount, turnOverdue)
@@ -75,6 +84,7 @@ object WidgetLogic {
         automations.filter { it.enabled && it.lastStatus == "fault" }.maxByOrNull { it.lastRun }?.let {
             return model(WidgetKind.FAULT, "FAILED", name(it), "", "Open to retry", WidgetLamp.RED)
         }
+        if (booked != null) return model(WidgetKind.BOOKED, if (booked.tomorrow) TOMORROW else "TODAY", booked.kind, booked.time, "")
         val nexts = automations.map { Plan.nextRun(it.kind, it.hour, it.minute, it.onceAt, it.enabled, now) }
         val i = Plan.nextIndex(nexts)
         if (i >= 0) {

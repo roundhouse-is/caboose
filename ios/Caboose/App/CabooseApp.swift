@@ -93,6 +93,16 @@ extension ChatModel: Hashable {
             giftEnabled: app.settings.shopGifts, giftCalendars: app.settings.giftCalendars, giftEvents: app.shop.giftEvents,
             locked: { [app] c in app.lock.lockedFolder(for: c.chat?.id, about: c.about, store: app.store, links: app.links) })
     }
+    /// The one list by day for a screen, see `DayList`. Its bookings are those that were worked out last, see `FolderDays`.
+    func dayList(_ board: ActionBoard, now: Date) -> DayList.Board {
+        let known = app.folders.days.known ?? .init()
+        return DayList.build(board, AheadBell.filled(app, now, known.booked), lost: known.lost.filter { now < $0.card.past }, now, .current)
+    }
+    /// The list as Live and a chat read it: the same things in the same order. Blank when it is empty.
+    func dayOrder() -> String {
+        let now = app.folders.now(), lines = DayList.lines(DayList.build(actionsBoard(), AheadBell.filled(app, now, all: true), lost: app.folders.days.lost(now), now, .current), .current)
+        return lines.isEmpty ? "" : "\n\(DayList.order)\n" + lines.joined(separator: "\n")
+    }
     /// Asks iOS for notices once, when the first folder item or run is due to come.
     func askNoticesIfDue() async {
         guard app.ready, await Bell.needsAsk() else { return }
@@ -118,6 +128,8 @@ extension ChatModel: Hashable {
     private(set) var granted = 0
     /// The router of the running app, for what starts outside its windows.
     private static weak var current: Router?
+    /// See `dayOrder`.
+    static var order: String { current?.dayOrder() ?? "" }
     /// The chats that are open, held or answering, a question of a folder page included.
     static var models: [ChatModel] { (current?.chats ?? []) + [current?.exchange].compactMap(\.self) }
     /// The question of a folder page that its sheet shows, see `ExchangeSheet`.
@@ -283,7 +295,9 @@ extension ChatModel: Hashable {
     /// Puts right what is shown about bookings. Gives the bookings, which `notices` plans from, so that they are read from the folders once.
     static func stand(_ leave: FolderBell.Leave, now: Date) async -> [Ahead.One] {
         guard let a = current?.app, a.ready else { return [] }
+        await a.folders.days.ready()
         let moments = AheadBell.filled(a, now)
+        AheadBell.home(a, now)
         // The card on the page says when to leave also without notices.
         a.leave.learn(moments)
         guard leave.may else { return [] }

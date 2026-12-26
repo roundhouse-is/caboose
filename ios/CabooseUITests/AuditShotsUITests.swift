@@ -183,7 +183,7 @@ final class AuditShotsUITests: ScreenTest {
 
         // 4. Your turn preview, About me, Timetable, Folder page, and Bills/Letter chat.
         relaunch(size: size, env: ["CABOOSE_SEED_ACTIONS": "demo", "CABOOSE_SEED_SCREEN": "chats"])
-        seen("Your turn")
+        seen("Today")
         lightAndDark { shot("chats-yourturn", theme: $0, size: size) }
 
         scrollTap("About me")

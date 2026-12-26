@@ -861,7 +861,7 @@ enum Debug {
     /// Towns the geocoder is said to know, for UI tests with invented places (`CABOOSE_SEED_PLACES=Selvhaven,Tindvik`).
     static var places: Set<String>? { env["CABOOSE_SEED_PLACES"].map { Set($0.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }) } }
     /// The nav seeds of trips: the page of one, step 1, 2 or 3 of a new one, a trip that asks When?, and one whose days a booking gave.
-    static let tripSeeds: Set<String> = ["trip", "tripstart", "tripcalendar", "tripwhere", "tripwhen", "tripknown", "tripother", "tripoutside", "triptickets", "triptells", "ticketday", "ticketdaylost", "ticketdaynotice", "ticketdaylink", "ticketdaygo", "ticketdaystands", "tripcancelask", "tripcancelled", "tripreceipts", "tripnomail", "tripfailmail", "tripcalendarasks", "tripboarding1", "tripboarding2", "tripboardingcutout", "trippass", "triprental", "terms", "termschat", "tripnumbers", "tripbybooking", "tripstops", "tripstopsempty", "onball", "onballchats", "onballtrains", "onballafter", "onballreturn", "onballhealth", "onballsoon", "onballmerged", "onballflight", "onballvisits", "onballappointment", "onballcancelled", "onballmoved", "onballoneway", "onballhotel", "onballpaper", "onballearlier", "onballnotice", "onballnoticehealth", "onballnoticetoday", "onballeve", "onballstay", "onballleave", "onballleaveask", "onballleavevisit", "onballleavenotice", "onballleavenoticehealth"]
+    static let tripSeeds: Set<String> = ["trip", "tripstart", "tripcalendar", "tripwhere", "tripwhen", "tripknown", "tripother", "tripoutside", "triptickets", "triptells", "ticketday", "ticketdaylost", "ticketdaynotice", "ticketdaylink", "ticketdaygo", "ticketdaystands", "tripcancelask", "tripcancelled", "tripreceipts", "tripnomail", "tripfailmail", "tripcalendarasks", "tripboarding1", "tripboarding2", "tripboardingcutout", "trippass", "triprental", "terms", "termschat", "tripnumbers", "tripbybooking", "tripstops", "tripstopsempty", "onball", "onballchats", "onballtrains", "onballafter", "onballreturn", "onballhealth", "onballsoon", "onballmerged", "onballflight", "onballvisits", "onballappointment", "onballcancelled", "onballmoved", "onballoneway", "onballhotel", "onballpaper", "onballearlier", "onballday", "onballdaylist", "onballdayeve", "onballdayevelist", "onballdaylost", "onballnotice", "onballnoticehealth", "onballnoticetoday", "onballeve", "onballstay", "onballleave", "onballleaveask", "onballleavevisit", "onballleavenotice", "onballleavenoticehealth"]
     static var navSeed: String? { env["CABOOSE_SEED_NAV"].flatMap { $0.isEmpty ? nil : $0 } }
     static var foldersSeed: String? { env["CABOOSE_SEED_FOLDERS"].flatMap { $0.isEmpty ? nil : $0 } }
     /// Invented data shared by the shell redesign screenshots on both phones (`home18`, `settings17`, `folders19`, `chat4`).
@@ -1272,10 +1272,10 @@ enum Debug {
             return
         }
         // On the ball extra shots: two trains under one booking number, tomorrow after a pick-up, the car return, and a locked health folder.
-        if ["onballtrains", "onballafter", "onballreturn", "onballhealth", "onballsoon", "onballmerged", "onballflight", "onballvisits", "onballappointment", "onballcancelled", "onballmoved", "onballoneway", "onballhotel", "onballpaper", "onballearlier", "onballnotice", "onballnoticehealth", "onballnoticetoday", "onballeve", "onballstay", "onballleave", "onballleaveask", "onballleavevisit", "onballleavenotice", "onballleavenoticehealth"].contains(navSeed) {
+        if ["onballtrains", "onballafter", "onballreturn", "onballhealth", "onballsoon", "onballmerged", "onballflight", "onballvisits", "onballappointment", "onballcancelled", "onballmoved", "onballoneway", "onballhotel", "onballpaper", "onballearlier", "onballday", "onballdaylist", "onballdayeve", "onballdayevelist", "onballdaylost", "onballnotice", "onballnoticehealth", "onballnoticetoday", "onballeve", "onballstay", "onballleave", "onballleaveask", "onballleavevisit", "onballleavenotice", "onballleavenoticehealth"].contains(navSeed) {
             // The notices of a day ahead are planned at any time of the day, see `CABOOSE_NOTICE_SECONDS`.
             let ctx = app.store.context, real = Date.now, today = ["onballnotice", "onballnoticehealth", "onballleavenotice", "onballleavenoticehealth"].contains(navSeed) ? Day(real, .current).plus(days: 2) : Debug.today ?? Day(real, .current)
-            let names = Set(["Tindvik rail day", "Tindvik soon", "Brightwater pickup", "Brightwater car return", "Oslo flight day", "Selvhaven visits", "Selvhaven stay", "Brightwater one way", "Your health", "Selvhaven in March"])
+            let names = Set(["Tindvik rail day", "Tindvik soon", "Brightwater pickup", "Brightwater car return", "Oslo flight day", "Selvhaven visits", "Selvhaven stay", "Brightwater one way", "Your health", "Selvhaven in March", "Flat on Elm Street"])
             for f in app.store.everyFolder where names.contains(f.name) { ctx.delete(f) }
             let sent = real.addingTimeInterval(-10 * 86_400)
             func mail(_ f: Folder, _ uid: Int, _ sender: String, _ name: String, _ subject: String, _ text: String) -> FolderMail {
@@ -1354,7 +1354,11 @@ enum Debug {
             }
             // A train of the early morning that nobody closed, and the car at 11:30, which has to come back with a full tank. The hotel is only
             // for the notice of the evening, which names all of the day.
-            if navSeed == "onballearlier" || navSeed == "onballnotice" {
+            // The day in one list: `onballday` on Chats and `onballdaylist` on the Timetable.
+            // `onballdayeve`: at eight in the evening, with a flight at six the next morning. `onballdaylost`: with a train in two weeks that
+            // was cancelled.
+            let eve = navSeed?.hasPrefix("onballdayeve") == true, gone = navSeed == "onballdaylost", whole = eve || gone || navSeed == "onballday" || navSeed == "onballdaylist"
+            if navSeed == "onballearlier" || navSeed == "onballnotice" || whole {
                 let f = start("Brightwater pickup", today, today.plus(days: 4)), local = navSeed == "onballnotice" ? TimeZone.current.identifier : "Europe/Berlin"
                 let m1 = mail(f, 1, "tickets@norland-rail.example", "Norland Rail", "Your train ticket", "Train R 41 Tindvik to Selvhaven at 05:10.")
                 let m2 = mail(f, 2, "bookings@kestrel-cars.example", "Kestrel Cars", "Your Kestrel Cars booking KC-7719", "Booking number KC-7719. Pick-up at 11:30.")
@@ -1370,6 +1374,38 @@ enum Debug {
                     term(f, m2, 2, "car", "KC-7719", "price.deposit", "Deposit", "250 EUR, held on the card", "Deposit: 250 EUR, held on the card."),
                     term(f, m2, 3, "car", "KC-7719", "allowance.fuel", "Fuel", "Bring it back with a full tank", "Bring it back with a full tank."),
                 ]
+                if whole {
+                    // Ten in the morning of the day of the phone, from which the steps count.
+                    app.folders.now = { Moment(today, eve ? 20 * 60 : 10 * 60).date(.current) ?? .now }
+                    let m4 = mail(f, 4, "tickets@norland-rail.example", "Norland Rail", "Your train ticket", "Train R 43 Selvhaven to Kornmark at 09:00.")
+                    f.mails.append(m4)
+                    f.entries.append(plan(f, m4, Moment(today.plus(days: 1), 9 * 60).iso, "Train to Kornmark", "Train R 43 Selvhaven to Kornmark at 09:00.",
+                        Leg(type: Leg.train, number: "R 43", booking: "RT-0913", from: TripSpot(name: "Selvhaven", zone: local), to: TripSpot(name: "Kornmark", zone: local), end: Moment(today.plus(days: 1), 10 * 60 + 20).iso)))
+                    if eve {
+                        let m = mail(f, 5, "tickets@nordvind.example", "Nordvind", "Your flight NV 210", "Flight NV 210 Selvhaven to Oslo at 06:00.")
+                        f.mails.append(m)
+                        f.entries.append(plan(f, m, Moment(today.plus(days: 1), 6 * 60).iso, "Flight to Oslo", "Flight NV 210 Selvhaven to Oslo at 06:00.",
+                            Leg(type: Leg.flight, number: "NV 210", booking: "FL7Q2K", from: TripSpot(name: "Selvhaven Airport", code: "SLV", zone: local), to: TripSpot(name: "Oslo Airport", code: "OSL", zone: "Europe/Oslo"), end: Moment(today.plus(days: 1), 7 * 60 + 40).iso)))
+                    }
+                    if gone {
+                        let m = mail(f, 5, "tickets@norland-rail.example", "Norland Rail", "Your train is cancelled", "Train R 60 Kornmark to Tindvik at 08:15 is cancelled.")
+                        var leg = Leg(type: Leg.train, number: "R 60", booking: "RT-0960", from: TripSpot(name: "Kornmark", zone: local), to: TripSpot(name: "Tindvik", zone: local))
+                        leg.cancelled = true
+                        f.mails.append(m)
+                        f.entries.append(plan(f, m, Moment(today.plus(days: 14), 8 * 60 + 15).iso, "Train to Tindvik", "Train R 60 Kornmark to Tindvik at 08:15 is cancelled.", leg))
+                    }
+                    let flat = Folder(name: "Flat on Elm Street", at: real)
+                    flat.given = flat.name; flat.state = .kept; flat.said = Folder.none; flat.checked = real; flat.saw(real)
+                    ctx.insert(flat); app.store.number(flat)
+                    let m = mail(flat, 1, "office@oakridge.example", "Oakridge Homes", "Your contract", "Please sign the contract, send the meter reading and pay the deposit.")
+                    flat.mails = [m]
+                    flat.entries = [("Send the meter reading", -2), ("Sign the flat contract", 0), ("Call about the keys", 1), ("Buy a gift for Ada", 14)].map { words, days in
+                        FolderEntry(id: flat.numbered(), kind: .step, words: words, yours: true, due: today.plus(days: days).iso, quote: "Please sign the contract", mail: m.id, at: sent)
+                    }
+                    try? ctx.save(); router.actions.bump()
+                    router.path = navSeed?.hasSuffix("list") == true ? [.timetable] : []
+                    return
+                }
                 try? ctx.save()
                 router.path = [.folder(f.id)]
                 return

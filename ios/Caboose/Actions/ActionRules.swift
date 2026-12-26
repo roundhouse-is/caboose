@@ -116,6 +116,7 @@ nonisolated struct ActionBoard: Sendable {
     let overdueCount: Int
     var rows: [ActionRow] { sections.flatMap(\.rows) }
     var empty: Bool { sections.isEmpty }
+    static let none = ActionBoard(sections: [], count: 0, overdueCount: 0)
 }
 
 nonisolated struct TurnCounts: Equatable, Sendable {
@@ -187,7 +188,7 @@ nonisolated enum ActionRules {
             if item.kind == .parcelToday, case .shopParcel(_, let url) = item.target, url.isEmpty {
                 menu.removeAll { $0 == "Track" }
             }
-            var button = item.primaryButton.isEmpty ? defaultButton(item.kind) : item.primaryButton
+            var button = !item.primaryButton.isEmpty ? item.primaryButton : item.kind == .bill && (g == .overdue || g == .today) ? "Pay" : defaultButton(item.kind)
             if item.kind == .carrierAsk, case .shopCarrierAsk(_, _, let url) = item.target, url.isEmpty {
                 menu.removeAll { $0 == "Track" }
                 if item.primaryButton.isEmpty { button = "Done" }

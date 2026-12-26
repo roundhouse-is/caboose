@@ -1,7 +1,7 @@
 ---
 type: Design
 title: On the ball
-description: The next booking first in a trip folder, with its number, opening hours, what to bring, deposit, Call and Directions; which moment is next comes from the trip; passed deadlines in grey; folders with something today first on Chats; the notice of the evening before and the one when it is time to go, with what a locked phone shows; closing a booking with Picked up, Returned and so on; when to leave, from which start and whose travel time, with the limits of the travel service; the steps not built yet.
+description: The next booking first in a trip folder, with its number, opening hours, what to bring, deposit, Call and Directions; which moment is next comes from the trip; passed deadlines in grey; folders with something today first on Chats; the notice of the evening before and the one when it is time to go, with what a locked phone shows; closing a booking with Picked up, Returned and so on; when to leave, from which start and whose travel time, with the limits of the travel service; one card for every kind of booking; the steps not built yet.
 status: draft
 tags: [design, folder, trips, terms, moments, android, ios]
 ---
@@ -195,7 +195,7 @@ The first card that needs a start asks for the location, once: "Tell you when to
 
 ## One card for every kind
 
-Every booking is drawn by the same card. What is large and what the button does depends on the kind. `booking-kinds.json` has a case for each row, which both apps read.
+Every booking is drawn by the same card, in its folder, on Chats and on the Timetable. What is large and what the button does depends on the kind. `booking-kinds.json` has a case for each row, which both apps read.
 
 | Kind | What the card adds | When it is not so plain |
 |---|---|---|
@@ -206,6 +206,10 @@ Every booking is drawn by the same card. What is large and what the button does 
 | Table, event | How many people | Out of the way two hours after its time |
 | Visit, appointment | What to bring | In Your health only "An appointment", behind the lock |
 | Cancelled | Red, its words struck through, above the next card. **Other trains** and **Done** | From the mail that says so until its old time |
+
+A bill on its last day and a parcel to collect are lines of the [list by day](actions.md#order), with **Pay** or their own button. They have no card.
+
+On Chats the next booking of today is a small card above the folders, with the button **Directions** or **Show ticket**. A tap opens the folder at that booking.
 
 ## Closing a booking
 
@@ -236,4 +240,4 @@ A question in the chat of the folder finds the bookings with time, place and tel
 
 ## Not built yet
 
-The later steps of the approved design remain open: a map on the card (step 3, #135), one list by day in Timetable, widget and Live (step 5, #137), and looking ahead with one question (step 6). The widget still shows only the next run; no map is drawn on the card yet.
+A map on the card (step 3, #135) and looking ahead with one question (step 6) remain open. So do a door code or Wi-Fi password typed in by hand (#95, #97, #103).

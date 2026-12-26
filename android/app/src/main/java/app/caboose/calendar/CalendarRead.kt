@@ -227,7 +227,15 @@ object CalendarRead {
     }
 
     suspend fun run(a: JsonObject, env: ToolEnv, mailBoxes: List<Linked>? = null, mailSearch: (suspend (JsonObject) -> MailOps.SearchResult)? = null): String =
-        runAt(a, env, mailBoxes, mailSearch, ZonedDateTime.now(), null)
+        ZonedDateTime.now().let { now -> runAt(a, env, mailBoxes, mailSearch, now, null) + order(a, env, now) }
+
+    /** For a question about today: the one list by day, so that Live and a chat name the same first thing as the screens. */
+    private suspend fun order(a: JsonObject, env: ToolEnv, now: ZonedDateTime): String {
+        fun arg(k: String) = (a[k] as? JsonPrimitive)?.contentOrNull.orEmpty().trim()
+        if (env.temporary || arg("words").isNotEmpty()) return ""
+        val w = window(arg("from"), arg("to"), false, now)
+        return if (now.toInstant() in w.from.toInstant()..w.to.toInstant()) app.caboose.actions.DayDesk.said(env.ctx, now) else ""
+    }
 
     private suspend fun readCalendar(env: ToolEnv, w: TimeWindow, words: String, now: ZonedDateTime): Reading {
         val ctx = env.ctx

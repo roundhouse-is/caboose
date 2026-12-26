@@ -10,6 +10,8 @@ tags: [design, ux, folder, reminders, approvals, timetable]
 
 **Recommendation: option A.** The Timetable opens on **Your turn**, a list of everything the person has to do or say yes to, ordered by day, with the runs below it. The Timetable tab gets a count. On iPhone the same list stands at the top of Chats, and an empty new chat shows one line with the count. No new tab, no new setting, no new kind of notice: one morning notice takes the place of several on the same day.
 
+Since 26 December 2026 the bookings of the day stand in the same list, and **Your turn** has lost its heading: the list is the day. [Order](#order) has the rule.
+
 Mock: `design/mocks/actions.html`, light and dark, at the normal and the largest text size.
 
 ## The problem
@@ -35,10 +37,12 @@ An item is something the person, and only the person, can move forward. Each one
 | Waiting for you | A run whose [answer only asks](../usage/timetable.md#what-a-run-is-told) | A scheduled run | **Reply**, which opens its chat to write in. The row stays until you write there | **Open the run** |
 | Your turn | Open steps of a folder, soonest first | A folder | **Done** | **Later**, **Open the folder** |
 | Your turn | A dated step of a letter | A letter in a chat, or kept in a folder | **Done** | **Later**, **Open the letter** |
-| Your turn | A bill to pay, with its last day | [Pay a bill](pay-a-bill.md) | **Open**, the filled-in bill | **Done**, **Later** |
+| Your turn | A bill to pay, with its last day | [Pay a bill](pay-a-bill.md) | **Open**, the filled-in bill. **Pay** from its last day on | **Done**, **Later** |
 | Reminder | A reminder that is due, or due today | Timetable | **Done** | **Later** |
 | Reminder | No reply came | A mail reply reminder, or a folder waiting for news | **Check the mail** when the draft is ready, else **Write the mail** | **Done**, **Later** |
 | Your turn | A folder asks **You decide**: keep yours or take theirs | A folder | **Open** | |
+
+**Bookings** stand in the list beside these: the next one of today as the card of [On the ball](on-the-ball.md), the others as one line each. A booking is no task, so it adds nothing to the count. A step and a booking about the same thing show once, as the step. A booking of Your health says only "An appointment", and a closed folder, a closed booking or a planned stop of a trip has no line.
 
 **Not on the list**
 
@@ -46,6 +50,7 @@ An item is something the person, and only the person, can move forward. Each one
 |---|---|
 | **Their turn** | There is nothing for the person to do |
 | **Not sure about** in a folder | Mails that may not belong. A long, doubtful list would bury the real steps. The folder's own card shows them |
+| A trip whose days are only planned | Nothing is booked yet, so nothing has a time |
 | Drafts of the [message assistant](messages.md) | They come and go within minutes and have their own notice and undo window |
 | Runs that are on, and reminders days ahead | They are the Timetable's own board, below the list. A reminder joins the list on its day |
 | A closed folder, a deleted chat | What they held is gone. A letter in a deleted chat that was kept in a folder stays, through the folder |
@@ -53,16 +58,28 @@ An item is something the person, and only the person, can move forward. Each one
 
 ## Order
 
-By day, never by a guess of what matters most. Groups have a fixed order, and a group with nothing in it is not shown. When **Later** is the only group, it has no heading: it would stand right under **Your turn** with nothing between, and each of its rows says its day.
+By day, never by a guess of what matters most. `DayList` has the rule in both apps, and Chats, the Timetable, the widget and Live read it, so the first thing is the same everywhere. Both apps read its cases from `daylist.json`. A group with nothing in it is not shown.
 
 | Group | Holds | Order inside |
 |---|---|---|
+| **Cancelled** | A booking that was cancelled, from the mail that says so until its old time or **Done**. It is the only red card | The soonest first |
+| **Today**, on now | A booking whose time to leave has come, until it is over or the time to leave for the next one has come | The soonest first |
+| **Today** | The other bookings of today, and what is due today | By time, then without a time. A booking that gave way to the next one comes last |
+| **Earlier today** | A booking that is over and that nobody closed, in grey with its one button | By time |
 | **Waiting for you** | OKs, stopped runs and runs that asked something | Oldest first, since it waits longest |
 | **Overdue** | Its last day has passed | Longest overdue first |
-| **Today** | Due today | By time, then without a time |
-| **Tomorrow** | Due tomorrow | By time |
-| **Later** | Any later day | By day |
-| **No day** | A step without a day, **You decide** | When it was found, oldest first |
+| **Tomorrow** | Booked or due tomorrow | By time |
+| **Later** | Any later day, then what has no day. One folded row: "4. Next: Sat, Return the car. 2 without a day" | By day, then when it was found |
+
+A train whose mail names no arrival has no end before midnight, and nobody says that a car is picked up. So what has begun gives way at the notice of the next booking, and it does not come back on top after that one.
+
+**The evening before.** From 18:00 a flight, the return of a car and a check-out of the next day are up, as on [the page of the folder](on-the-ball.md). When nothing of today is left, the first of them is the card, and it says "Tomorrow" over its time.
+
+**Chats** shows the first three of cancelled, today, waiting, overdue and what is up for tomorrow, above everything else, on both phones. One of the three places is always kept for the next booking. **See all** opens the Timetable. At the largest text the buttons of the card come before its details, so that the first one is on the screen.
+
+What the folders have is worked out once for each folder and again when the folder changes, beside the main thread. In a search it is not drawn at all.
+
+The order holds still while the screen is looked at: what is done goes, and what is new comes in at its place, but nothing else moves under a finger. Coming back to the screen, or a new day, puts the list in its order.
 
 **Overdue** is said in words on each row, "Was due Tue 15 Dec", in the red text colour and with a red lamp. The colour is never the only sign. **Later** hides an item until the next morning, then it comes back to its group.
 
@@ -143,7 +160,11 @@ Reminders with their own time, such as "Call the dentist at 09:00", still come a
 
 ## Widget
 
-The 4x2 widget on Android and the iPhone widget show one line above the next run: "Your turn: 4, 1 overdue", with the red lamp when something is overdue. A tap opens the list. It names no step, since the widget shows [no words of the person's own](../usage/home-widget.md). With a count of nothing the line is not there.
+The widget shows the booking that is the card, as its kind and its time: "11:30 Pick-up", and the evening before "Tomorrow 06:00 Flight". Never a name, a place or a number, and no minutes that count down, because it is not drawn each minute. `DayList.glances` says what stands from when until when. Above the next run stands one line with the count, "Your turn: 4, 1 overdue", with the red lamp when something is overdue. With a count of nothing the line is not there. A tap opens the list, where the booking stands first. The widget names no step, see [Home-screen widget](../usage/home-widget.md).
+
+## Live
+
+A question about today or what is next is answered from the calendar tool, and its answer ends with this list in its order. So Live names first what stands first. It also names what the display hides of Your health while the lock is on, because the answer is for the person. Nothing is added to the prompt.
 
 ## The empty list
 
@@ -176,4 +197,5 @@ The list is always there on the Timetable, also when empty, so it does not jump 
 - An item is a pointer to its place. The list stores nothing and adds nothing to the prompt of a chat.
 - Order is by day. Nothing is ranked by a guess of what matters.
 - A bill to pay is a step with a day like any other, and is on the list.
+- One list by day (26 December 2026, #137): bookings and steps together, the same first thing on Chats, the Timetable, the widget and in Live. Only the heading **Your turn** went; no step, button or count did.
 - There is no **Allow all**. Auto mode stays the one way to let everything through.

@@ -34,7 +34,7 @@ The draft sheet shows the last kept messages, a field **What should it say?**, a
 
 ## In a chat
 
-Ask Caboose what a kept chat said, or to draft a reply. Caboose reads the kept lines for the added chat and range with the read tool. A requested draft appears as a card in the chat and waits in **Your turn** under **Today** for a day at most until you send it or dismiss it.
+Ask Caboose what a kept chat said, or to draft a reply. Caboose reads the kept lines for the added chat and range with the read tool. A requested draft appears as a card in the chat and waits on the Timetable under **Today** for a day at most until you send it or dismiss it.
 
 ## What is kept and cleared
 

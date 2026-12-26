@@ -43,6 +43,8 @@ struct TimetableView: View {
     @State private var refused = false
     @State private var turnUndo: YourTurnUndo?
     @State private var mailBanner: String?
+    @State private var now = Date.now
+    @State private var held = HeldDay()
     var body: some View {
         let board = router.actionsBoard()
         List {
@@ -50,7 +52,7 @@ struct TimetableView: View {
                 Display("Timetable", 44); Rule(heavy: true)
             }
             .padding(.trailing, 8).plainRow().listRowSeparator(.hidden)
-            YourTurnSection(board: board, onUndo: { msg, undo in turnUndo = YourTurnUndo(message: msg, undo: undo) }, onBanner: { mailBanner = $0 })
+            YourTurnSection(list: held.of(router.dayList(board, now: now), now, read: app.folders.days.known != nil), board: board, now: now, onUndo: { msg, undo in turnUndo = YourTurnUndo(message: msg, undo: undo) }, onBanner: { mailBanner = $0 })
             Stencil("Runs").padding(.top, 20).accessibilityAddTraits(.isHeader).plainRow().listRowSeparator(.hidden)
             VStack(alignment: .leading, spacing: 10) {
                 if all.isEmpty {
@@ -61,7 +63,7 @@ struct TimetableView: View {
                     Text(refused ? "Notifications are off for Caboose, so nothing comes at the time. A run starts when you open Caboose, or with Shortcuts." : "When a run is due, you get a notification. Tap it to run it now. iOS may also start it by itself, and opening Caboose does too.").voice(.small, refused ? Ink.text : Ink.soft)
                 }
                 if refused { OpenSettings().buttonStyle(WordButton()) }
-                Button("Describe a new run") { sheet = true }.buttonStyle(MainButton())
+                Button("Describe a new run") { sheet = true }.buttonStyle(OutlineButton())
             }
             .padding(.trailing, 8).plainRow().listRowSeparator(.hidden)
             ForEach(all) { a in
@@ -69,6 +71,7 @@ struct TimetableView: View {
                     .swipeActions { Button("Delete", systemImage: "trash", role: .destructive) { router.timetable.delete(a) }.tint(Ink.button) }
             }
         }
+        .dayClock($now, held)
         .listStyle(.plain).scrollContentBackground(.hidden).grounded()
         .navigationTitle("Timetable").toolbarTitleDisplayMode(.inline).toolbar { ToolbarItem(placement: .principal) { Text("").accessibilityHidden(true) } }
         .sheet(isPresented: $sheet) { RunSheet() }
