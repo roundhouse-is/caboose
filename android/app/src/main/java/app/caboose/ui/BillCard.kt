@@ -52,6 +52,7 @@ import app.caboose.data.Prefs
 import app.caboose.folders.BillCase
 import app.caboose.folders.BillCases
 import app.caboose.folders.BillLink
+import app.caboose.folders.BillTotals
 import app.caboose.folders.BillsPage
 import app.caboose.folders.Folder
 import app.caboose.folders.FolderDesk
@@ -192,6 +193,8 @@ fun BillCardRow(m: Message, desk: BillDesk, prefs: Prefs, temporary: Boolean) {
         // One line at most: the account that changed says more than the country.
         val changed = n.before?.let(BillSay::changed) ?: live.bill?.takeIf { it.info.account.filterNot(Char::isWhitespace).equals(b.account?.filterNot(Char::isWhitespace), true) }?.newAccount.orEmpty()
         if (changed.isNotEmpty()) PaperLine(changed, C.amber) else b.abroad?.let { Text(BillSay.abroad(it), style = T.small, color = C.text2) }
+        // A part was paid since, so what is left is to pay and no longer the sum of this card.
+        val left = live.bill?.takeIf { it.open && it.rest != null && BillTotals.cents(it.info.amount) != b.amount?.let(BillTotals::cents) }
         if (asksKeep) {
             Text(BillSay.keep(b.payee!!), style = T.body, color = C.text)
             ButtonPair {
@@ -207,7 +210,10 @@ fun BillCardRow(m: Message, desk: BillDesk, prefs: Prefs, temporary: Boolean) {
             PaperLine(BillsPage.WAITS, C.amber)
             live.page?.let { p -> PrimaryButton("Look at it", Modifier.fillMaxWidth(), spoken = "Look at the bill in Your bills") { Links.wanted.value = p } }
         } else if (held) {}
-        else if (incomplete) Text("Type what is missing from the bill.", style = T.small, color = C.text2)
+        else if (left != null) {
+            Text("${glue(left.partly)}.", style = T.bold, color = C.text)
+            PrimaryButton("Pay what is left", Modifier.fillMaxWidth()) { desk.edit(m) { it.yours(BillsPage.details(left.info)) } }
+        } else if (incomplete) Text("Type what is missing from the bill.", style = T.small, color = C.text2)
         else if (b.look.isNotEmpty() && !n.matched) {
             Text("Compare the amber lines with your bill.", style = T.body, color = C.text)
             PrimaryButton("They match", Modifier.fillMaxWidth()) { desk.change(m) { x, _ -> x.copy(matched = true) } }
@@ -226,8 +232,8 @@ fun BillCardRow(m: Message, desk: BillDesk, prefs: Prefs, temporary: Boolean) {
         }
         if (!asksNow) n.remindOn?.let { Text("Reminder on ${BillSay.date(it, today)}.", style = T.small, color = C.text2) }
         // At most two ways besides the bank app stand as buttons; the rest is in More, in the same order on both phones.
-        val showCode = !held && destination != null && b.payee != null && n.ready && n.took != false && PaymentPicture.code(b) != null
-        val copyDetails = !held && destination != null && b.payee != null && n.took != false && !copyOnly
+        val showCode = !held && left == null && destination != null && b.payee != null && n.ready && n.took != false && PaymentPicture.code(b) != null
+        val copyDetails = !held && left == null && destination != null && b.payee != null && n.took != false && !copyOnly
         if (showCode || copyDetails) ButtonPair {
             if (showCode) OutlineButton("Show the code") { ask = BillAsk.Code }
             if (copyDetails) OutlineButton("Copy details") { copyAll(); ask = BillAsk.Copy }

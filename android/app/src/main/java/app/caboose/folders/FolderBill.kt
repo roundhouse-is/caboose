@@ -68,7 +68,11 @@ object FolderBill {
         /** The answer about this bill counts for no other one: the person took it back there. */
         val alone: Boolean = false,
         /** What the look at the paper said of the money, see [BillSide.Said.money]. */
-        val money: String = "") {
+        val money: String = "",
+        /** The step of the bill that this receipt paid a part of, 0 for none. [join] stays [BillJoin.NEW], so that an earlier version shows the bill as open. */
+        val part: Long = 0,
+        /** The parts of it that the person said they paid. An earlier version asks for the whole sum. */
+        val parts: List<Part> = emptyList()) {
         /** All the ways to pay that stand on it, the best first: [ACCOUNT], [CODE], [LINK], and always [PAPER]. */
         val ways: List<String> get() = listOfNotNull(ACCOUNT.takeIf { account.isNotEmpty() }, CODE.takeIf { codes.isNotEmpty() }, LINK.takeIf { link.isNotEmpty() }, PAPER)
         /** What a bill to pay does not say, never guessed: [AMOUNT], [DAY]. */
@@ -80,6 +84,9 @@ object FolderBill {
             else -> "See the paper for how to pay."
         }
     }
+    /** A part of a bill: its [amount], the [day] it was paid and when the person said so, in ms. */
+    @Serializable
+    data class Part(val amount: String, val day: String = "", val at: Long = 0)
     /** What [carry] put something else in place of: the fields that came from the bill of the mail, and what the paper said there. */
     @Serializable
     data class Held(val fields: List<String> = emptyList(), val amount: String = "", val currency: String = "", val due: String = "", val counted: Boolean = false, val check: Boolean = false, val why: String = "", /** The bill of the mail that this was said of. */ val of: Of? = null)
@@ -256,7 +263,7 @@ object FolderBill {
         if (new.paper in BillPaper.settled) return moved
         val sum = if (AMOUNT in old.typed) moved.copy(amount = old.amount, currency = old.currency, check = false, why = "") else moved
         val day = if (DAY in old.typed) sum.copy(due = old.due, counted = false) else if (old.noDay && old.follows.isEmpty() && sum.due.isEmpty()) sum.copy(noDay = true) else sum
-        return day.copy(typed = old.typed, owed = old.owed, apart = old.apart).let { if (old.side.isEmpty()) it else it.copy(side = old.side, looked = true) }
+        return day.copy(typed = old.typed, owed = old.owed, apart = old.apart, parts = old.parts).let { if (old.side.isEmpty()) it else it.copy(side = old.side, looked = true) }
     }
     /** [carried] for the paper that has the bill of its mail, see [one], with what it said itself kept for [released]. [alone] is false for any other: nobody knows whether a sum, a day or a word was about it. */
     fun carry(new: Info, old: Info, alone: Boolean, of: Of = mark(old)): Info {
@@ -289,7 +296,7 @@ object FolderBill {
     /** [i] with what only its twin [b] says. A sum that one of them is sure of needs no look. */
     fun filled(i: Info, b: Info): Info = i.copy(payee = i.payee.ifEmpty { b.payee }, currency = i.currency.ifEmpty { b.currency }, number = i.number.ifEmpty { b.number }, reference = i.reference.ifEmpty { b.reference }, account = i.account.ifEmpty { b.account },
         due = i.due.ifEmpty { b.due }, counted = if (i.due.isEmpty()) b.counted else i.counted, noDay = i.noDay && b.due.isEmpty(), check = i.check && b.check, why = if (b.check) i.why else "", doctor = i.doctor.ifEmpty { b.doctor }, treated = i.treated.ifEmpty { b.treated },
-        codes = (i.codes + b.codes).distinct(), link = i.link.ifEmpty { b.link }, held = i.held?.let { h -> if (h.due.isEmpty()) h.copy(due = b.due, counted = b.counted) else h })
+        codes = (i.codes + b.codes).distinct(), link = i.link.ifEmpty { b.link }, parts = i.parts.ifEmpty { b.parts }, held = i.held?.let { h -> if (h.due.isEmpty()) h.copy(due = b.due, counted = b.counted) else h })
     /**
      * The place in [bills], all that came with one mail, of the one that is the bill [of] of that mail: the only one with its number, else the only
      * one with its sum. Null when none or several fit, and when they add up to its sum: then the mail was about all of them. With [paid] a
@@ -315,10 +322,12 @@ object FolderBill {
 
     /** [e] as it is when the steps have the numbers in [to]. A bill whose case did not come along is matched again. */
     fun renumbered(e: FolderEntry, to: Map<Long, Long>): FolderEntry {
-        val i = of(e)?.takeIf { it.into != 0L || it.ask != 0L } ?: return e
-        val into = if (i.into == 0L) 0L else to[i.into]; val ask = if (i.ask == 0L) 0L else to[i.ask]
-        return e.copy(plan = write(if (into == null || ask == null) unmatched(i) else i.copy(into = into, ask = ask)))
+        val i = of(e)?.takeIf { l -> named(l).any { it != 0L } } ?: return e
+        val new = named(i).map { if (it == 0L) 0L else to[it] }
+        return e.copy(plan = write(if (null in new) unmatched(i) else i.copy(into = new[0]!!, ask = new[1]!!, part = new[2]!!)))
     }
+    /** The other bills that [i] names. */
+    private fun named(i: Info) = listOf(i.into, i.ask, i.part)
     /** After two folders became one: what names a bill that another one took the place of names the one that stays. */
     fun toTwins(l: List<FolderEntry>): List<FolderEntry> {
         val byId = l.associateBy { it.id }
@@ -332,13 +341,13 @@ object FolderBill {
             val p = BillMail.paidOf(e); val i = if (p == null) of(e) else null
             when {
                 p != null && (p.step in to || p.asks.any { it in to }) -> e.copy(plan = BillMail.writePaid(p.copy(step = to[p.step] ?: p.step, asks = p.asks.map { to[it] ?: it }.distinct())))
-                i != null && (i.into in to || i.ask in to) -> { val into = to[i.into] ?: i.into; val ask = to[i.ask] ?: i.ask
-                    e.copy(plan = write(if (into == e.id || ask == e.id) unmatched(i) else i.copy(into = into, ask = ask))) }
+                i != null && named(i).any { it in to } -> { val new = named(i).map { to[it] ?: it }
+                    e.copy(plan = write(if (e.id in new) unmatched(i) else i.copy(into = new[0], ask = new[1], part = new[2]))) }
                 else -> e
             }
         }
     }
-    internal fun unmatched(i: Info) = i.copy(join = "", into = 0, ask = 0, rule = 0)
+    internal fun unmatched(i: Info) = i.copy(join = "", into = 0, ask = 0, rule = 0, part = 0)
 
     /**
      * The [entries] of one folder from a backup of before the links between bills went along: one that names something else than a bill of the
@@ -348,9 +357,9 @@ object FolderBill {
         val bills = entries.filter { !it.gone }.mapNotNull { e -> of(e)?.let { e.id to it } }.toMap(); val there = mails.associateBy { it.id }
         fun fits(i: Info, head: Info) = i.rule !in 1..2 && BillJoin.sender(i, head) || BillJoin.key(head.number).let { n -> n.isNotEmpty() && (n == BillJoin.key(i.number) || n == BillJoin.key(i.names)) }
         return entries.map { e ->
-            val i = of(e)?.takeIf { it.into != 0L || it.ask != 0L }; val p = if (i == null) BillMail.paidOf(e) else null
+            val i = of(e)?.takeIf { l -> named(l).any { it != 0L } }; val p = if (i == null) BillMail.paidOf(e) else null
             when {
-                i != null -> if (listOf(i.into, i.ask).all { n -> n == 0L || n != e.id && bills[n]?.let { fits(i, it) } == true }) e else e.copy(plan = write(unmatched(i)))
+                i != null -> if (named(i).all { n -> n == 0L || n != e.id && bills[n]?.let { fits(i, it) } == true }) e else e.copy(plan = write(unmatched(i)))
                 p != null && p.mail != 0L && there[p.mail]?.let { m -> p.who.isEmpty() || BillMail.cleanWho(m.senderName) == p.who } != true -> e.copy(plan = BillMail.writePaid(p.copy(mail = 0)))
                 else -> e
             }
@@ -413,7 +422,10 @@ object FolderBill {
     fun readsMail(f: Folder, mails: List<FolderMail>): Boolean = f.boxIds().isNotEmpty() || mails.any { !it.isPaper }
 
     /** The newest bill of the folder whose step is not taken out. */
-    fun newest(state: FolderState): Pair<FolderEntry, Info>? = state.bills.lastOrNull()
+    fun newest(state: FolderState): Pair<FolderEntry, Info>? = state.bills.lastOrNull()?.let { (e, i) ->
+        // A receipt of a part is about its bill, with what is left of it.
+        BillJoin.groups(state.bills).firstOrNull { g -> g.rest != null && g.all.any { it.id == e.id } }?.let { g -> state.bills.first { it.first.id == g.newest.id }.first to g.owed } ?: (e to i)
+    }
 
     /** The payee as the folder's name, when the folder holds papers only, has the app's first name, and the person gave none. */
     fun name(f: Folder, mails: List<FolderMail>, entries: List<FolderEntry>): String? {
@@ -440,7 +452,7 @@ object FolderBill {
                 if (d < today) "collected ${BillCases.short(d, today)}, not checked." else "collected on ${BillCases.short(d, today)}."
             } ?: "collected.")
             i.paper in setOf(BillPaper.RECEIPT, BillPaper.PAID) -> "$head, " + (paid?.let { "paid ${BillCases.short(it, today)}, by mail." } ?: "paid, by mail.")
-            !open -> "$head, paid, you said."
+            !open -> "$head, paid" + if (state.paidBy(e) == null) "." else ", you said."
             due == null -> "$head. It names no day."
             due < today -> "$head. The pay-by day was ${day(due, today)}."
             else -> "$head, to pay by ${day(due, today)}" + (if (i.counted) ", counted from the date of the bill." else ".")

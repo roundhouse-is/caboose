@@ -65,4 +65,17 @@ class BillUndoUiTest {
         tap("Same bill"); until("the receipt is that of the bill") { asks() == 0 }
         tap("Undo"); until("the page asks again") { asks() == 1 }
     }
+
+    @Test fun aPartThatIsPaidLeavesTheRestAndUndoTakesItBack() {
+        open(BillsPageSeed.Mode.CHECKS, "Fennel Dental")
+        fun there(text: String) = page.onAllNodes(hasText(text, substring = true)).fetchSemanticsNodes().isNotEmpty()
+        tap("I paid a part"); page.waitUntil("the field is there", 10_000) { page.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().isNotEmpty() }
+        page.onNode(hasSetTextAction()).performTextInput("50"); page.waitUntil("more than the bill is refused", 10_000) { there("That is more than") }
+        page.onNode(hasSetTextAction()).performTextReplacement("20"); tap("Save")
+        page.waitUntil("the page says what is left", 10_000) { there("20.00 of 48.50 paid") }
+        tap("Undo"); page.waitUntil("the whole bill is open again", 10_000) { !there("20.00 of 48.50 paid") && there("48.50") }
+        // The whole sum is no part: the bill is paid.
+        tap("I paid a part"); page.waitUntil("the field is there again", 10_000) { page.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().isNotEmpty() }
+        page.onNode(hasSetTextAction()).performTextInput("48,50"); tap("Save"); page.waitUntil("the bill is paid", 10_000) { there("you said") }
+    }
 }

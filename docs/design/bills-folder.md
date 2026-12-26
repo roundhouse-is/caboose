@@ -123,10 +123,10 @@ The first row that fits decides. Codes and rules decide first; the model only pr
 | 1 | The same invoice or reference number, sign by sign after spaces are taken out, from the same payee or the same account | Same case, when nothing else differs. Else **Compare** |
 | 2 | The same payee, a number that the new paper names as the earlier one ("your invoice of 3 November"), and the new total equals the earlier amount plus the fees and interest the new paper lists, to the cent | Same case |
 | 3 | Medical: the same treatment days and the same doctor's name, as printed, also when the billing service differs | Same case when the amounts also add up. Else **Compare**: "Is this about the same treatment?" |
-| 4 | The same payee, an amount that adds up, no number | **Compare**, with both papers side by side |
+| 4 | The same payee, an amount that adds up, no number, whichever of the bill and its reminder came first | **Compare**, with both papers side by side |
 | 5 | The decision model says the paper follows an open case, at 0.6 or more | **Compare**, never joined by the model alone |
 | 6 | A plain bill from the same payee, with the same amount and the same pay-by day as a bill that is listed, paid or not, where not both name a number | **Compare**: it may be a second copy |
-| 7 | A receipt or paid invoice that stands alone, also in two copies, and a bill from the same payee with the same amount, where not both name a number. Not when it was paid 28 days or more before the pay-by day: then it belongs to the bill before | **Compare**: the receipt may be that of the bill |
+| 7 | A receipt or paid invoice that stands alone, also in two copies, and a bill from the same payee with the same amount, or with that amount left to pay, where not both name a number. Not when it was paid 28 days or more before the pay-by day: then it belongs to the bill before | **Compare**: the receipt may be that of the bill |
 | 8 | None | A new case |
 
 A paper with the number of a case, but with no name and no account to compare, belongs to it when the amount agrees.
@@ -147,11 +147,20 @@ A paper with the number of a case, but with no name and no account to compare, b
 
 **What was paid.** The word "I paid it" and a receipt pay a bill that asks for no more. The word counts for all papers of the bill that had come by then, when their days to pay by are less than 28 days apart. A receipt of before counts for a new day to pay by that is less than 21 days later. So the payment of one month never pays the next.
 
+**A part of a bill.** A receipt for less than its bill never pays it. After **Same bill** the bill stays open with the rest, whichever of the two came first: the page says "50.00 of 84.00 paid, 34.00 EUR left", and what is left is the sum in the lists, the month, Your turn, the notices, the ways to pay and the payment card. **I paid a part** stands beside **I paid it** and asks for the sum, with **Undo**. The whole of the rest is no part and marks the bill paid, and more than the rest is not taken. The menu has **Take back the part you paid**. Once the parts make the whole sum the bill is paid.
+
+- A card in a chat that was made before the part was paid says what is left and has one way on: **Pay what is left**, which puts the rest on the card.
+- Each payment counts once. The receipt of a part that the person told before joins without a question. The same sum on another day, or without a day, is asked about.
+- A reminder that asks for the whole sum again crossed with the payment, so the part is taken off it. One that asks for less than before took it off already. When only the receipt and the reminder are there, the part is taken off when it is the whole sum without the fees. Else nobody can tell, and the sum of the reminder stands.
+- A part of one month pays nothing of the next.
+- A version that does not know parts shows the bill as open with its whole sum, and the receipt as a payment of its own. It never shows the bill as paid.
+- Nobody is asked about a receipt for another sum when not both papers name a number: it may be of any bill of that sender. So it is with a receipt and a corrected invoice, and with a receipt for a part. The person says there that they paid a part.
+
 **The newest paper of a case** is the newest one that asks again, says something new, or settles it. "Something new" is another sum, account or later day, once the person said **Same bill** or an earlier version joined it. A second copy of the invoice never is, whenever it comes: it takes no fee off a reminder and makes no paid bill late. An invoice that is put in after its receipt stays paid. A reminder older than the last one, or the same one again, changes nothing. A copy that the person marked paid settles the case too, and **Not paid after all** takes the word off both. What each pair of papers comes to, in both orders, is in `bills-pairs.json`, which both apps are held to. The same file has the papers from which the tests make every row of three, with the answers of the person, and hold these rules over all of them.
 
 A billing service (a medical billing office, a collection agency) collects for someone else. The case keeps both: the **creditor**, whom the debt is owed to, as the row's name, and **paid to**, whose account is on the paper, inside the case. The payee rule of [Pay a bill](pay-a-bill.md#bills-without-a-code) stays: the name beside the account is handed to the bank.
 
-**The sum is checked in code.** The new paper's lines (old amount, fee, interest, costs) must add up to its total, and the old amount must equal the open amount of the case. A part payment that the person marked is taken off first. When the sum does not hold, the case shows both amounts and "These do not add up: 187.40 + 2.50 is 189.90, the reminder asks for 192.40." The person decides; nothing is joined by a guess.
+**The sum is checked in code.** The new paper's lines (old amount, fee, interest, costs) must add up to its total, and the old amount must equal the open amount of the case. What was paid in parts is taken off first. When the sum does not hold, the case shows both amounts and "These do not add up: 187.40 + 2.50 is 189.90, the reminder asks for 192.40." The person decides; nothing is joined by a guess.
 
 ### What a case holds
 

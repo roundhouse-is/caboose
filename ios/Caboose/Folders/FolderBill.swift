@@ -13,6 +13,10 @@ nonisolated enum FolderBill {
         var kind = "", word = "", number = "", names = "", collector = "", lines: [BillJoin.Line] = []
         /// Whether the paper joins an earlier bill, see `BillJoin`: blank until decided; `into` is the step of the case it joined, `ask` the one it may belong to, `rule` the row of the matching table that decided, 0 for the person.
         var join = "", into = 0, ask = 0, rule = 0
+        /// The step of the bill that this receipt paid a part of, 0 for none. `join` stays `BillJoin.new`, so that an earlier version shows the bill as open.
+        var part = 0
+        /// The parts of it that the person said they paid. An earlier version asks for the whole sum.
+        var parts: [Part] = []
         /// The subscription contract read from the paper, see `BillSubs`.
         var sub = BillSubs.Data()
         /// What the model said the paper is, see `BillPaper`: `BillPaper.pay` for a bill to pay, a debit, a paid invoice, a receipt or other,
@@ -95,8 +99,19 @@ nonisolated enum FolderBill {
             marked = try c.decodeIfPresent(Bool.self, forKey: .marked) ?? false; direct = try c.decodeIfPresent(Bool.self, forKey: .direct) ?? false; lock = try c.decodeIfPresent(Bool.self, forKey: .lock) ?? false
             told = try text(.told); follows = try text(.follows); was = try c.decodeIfPresent(BillVendor.Was.self, forKey: .was)
             alone = try c.decodeIfPresent(Bool.self, forKey: .alone) ?? false; money = try text(.money)
+            part = try c.decodeIfPresent(Int.self, forKey: .part) ?? 0; parts = try c.decodeIfPresent([Part].self, forKey: .parts) ?? []
         }
-        private enum Keys: String, CodingKey { case told, follows, was, alone, money, marked, direct, lock, refused, payee, amount, currency, due, counted, account, reference, section, how, check, why, creditor, doctor, treated, kind, word, number, names, collector, lines, join, into, ask, rule, sub, paper, paperWord, paid, codes, link, owed, typed, noDay, held, noPay, chosen, apart, billedTo, side, looked }
+        private enum Keys: String, CodingKey { case part, parts, told, follows, was, alone, money, marked, direct, lock, refused, payee, amount, currency, due, counted, account, reference, section, how, check, why, creditor, doctor, treated, kind, word, number, names, collector, lines, join, into, ask, rule, sub, paper, paperWord, paid, codes, link, owed, typed, noDay, held, noPay, chosen, apart, billedTo, side, looked }
+    }
+    /// A part of a bill: its `amount`, the `day` it was paid and when the person said so, in ms.
+    struct Part: Codable, Hashable, Sendable {
+        var amount: String, day = "", at = 0
+        init(amount: String, day: String, at: Int) { self.amount = amount; self.day = day; self.at = at }
+        init(from d: Decoder) throws {
+            let c = try d.container(keyedBy: CodingKeys.self)
+            self.init(amount: try c.decodeIfPresent(String.self, forKey: .amount) ?? "", day: try c.decodeIfPresent(String.self, forKey: .day) ?? "", at: try c.decodeIfPresent(Int.self, forKey: .at) ?? 0)
+        }
+        private enum CodingKeys: String, CodingKey { case amount, day, at }
     }
     /// What `carry` put something else in place of: the fields that came from the bill of the mail, and what the paper said there.
     struct Held: Codable, Equatable, Sendable {
@@ -301,7 +316,7 @@ nonisolated enum FolderBill {
         if BillPaper.settled.contains(new.paper) { return i }
         if old.typed.contains(amount) { i.amount = old.amount; i.currency = old.currency; i.check = false; i.why = "" }
         if old.typed.contains(day) { i.due = old.due; i.counted = false } else if old.noDay, old.follows.isEmpty, i.due.isEmpty { i.noDay = true }
-        i.typed = old.typed; i.owed = old.owed; i.apart = old.apart
+        i.typed = old.typed; i.owed = old.owed; i.apart = old.apart; i.parts = old.parts
         if !old.side.isEmpty { i.side = old.side; i.looked = true }
         return i
     }
@@ -352,6 +367,7 @@ nonisolated enum FolderBill {
         if o.due.isEmpty { o.due = b.due; o.counted = b.counted }
         o.noDay = i.noDay && b.due.isEmpty; o.check = i.check && b.check; o.why = b.check ? i.why : ""; o.codes += b.codes.filter { !i.codes.contains($0) }
         if let h = i.held, h.due.isEmpty { o.held?.due = b.due; o.held?.counted = b.counted }
+        if o.parts.isEmpty { o.parts = b.parts }
         return o
     }
     /// The place in `bills`, all that came with one mail, of the one that is the bill `of` of that mail: the only one with its number, else the
@@ -382,9 +398,9 @@ nonisolated enum FolderBill {
 
     /// `e` as it is when the steps have the numbers in `to`. A bill whose case did not come along is matched again.
     static func renumbered(_ e: FolderEntry, _ to: [Int: Int]) -> FolderEntry {
-        guard var i = of(e), i.into != 0 || i.ask != 0 else { return e }
-        let into = i.into == 0 ? 0 : to[i.into], ask = i.ask == 0 ? 0 : to[i.ask]
-        if let into, let ask { i.into = into; i.ask = ask } else { i = unmatched(i) }
+        guard var i = of(e), named(i).contains(where: { $0 != 0 }) else { return e }
+        let into = i.into == 0 ? 0 : to[i.into], ask = i.ask == 0 ? 0 : to[i.ask], part = i.part == 0 ? 0 : to[i.part]
+        if let into, let ask, let part { i.into = into; i.ask = ask; i.part = part } else { i = unmatched(i) }
         var x = e; x.plan = write(i); return x
     }
     /// After two folders became one: what names a bill that another one took the place of names the one that stays.
@@ -404,14 +420,16 @@ nonisolated enum FolderBill {
                 p.step = to[p.step] ?? p.step; p.asks = p.asks.reduce(into: []) { l, n in let n = to[n] ?? n; if !l.contains(n) { l.append(n) } }
                 x.plan = BillMail.writePaid(p)
             }
-            else if var i = of(e), to[i.into] != nil || to[i.ask] != nil {
-                i.into = to[i.into] ?? i.into; i.ask = to[i.ask] ?? i.ask
-                x.plan = write(i.into == e.id || i.ask == e.id ? unmatched(i) : i)
+            else if var i = of(e), named(i).contains(where: { to[$0] != nil }) {
+                i.into = to[i.into] ?? i.into; i.ask = to[i.ask] ?? i.ask; i.part = to[i.part] ?? i.part
+                x.plan = write(named(i).contains(e.id) ? unmatched(i) : i)
             }
             return x
         }
     }
-    static func unmatched(_ i: Info) -> Info { var o = i; o.join = ""; o.into = 0; o.ask = 0; o.rule = 0; return o }
+    static func unmatched(_ i: Info) -> Info { var o = i; o.join = ""; o.into = 0; o.ask = 0; o.rule = 0; o.part = 0; return o }
+    /// The other bills that `i` names.
+    private static func named(_ i: Info) -> [Int] { [i.into, i.ask, i.part] }
 
     /// The `entries` of one folder from a backup of before the links between bills went along: one that names something else than a bill of the
     /// same payee or number is matched again, also when only the payee fits though a number decided, as with a bill of every month, and a word that a bill is paid names no mail that is another one.
@@ -421,7 +439,7 @@ nonisolated enum FolderBill {
         return entries.map { e in
             var x = e
             if let i = of(e) {
-                if [i.into, i.ask].contains(where: { n in n != 0 && !(n != e.id && bills[n].map { fits(i, $0) } == true) }) { x.plan = write(unmatched(i)) }
+                if named(i).contains(where: { n in n != 0 && !(n != e.id && bills[n].map { fits(i, $0) } == true) }) { x.plan = write(unmatched(i)) }
             } else if var p = BillMail.paidOf(e), p.mail != 0, there[p.mail].map({ p.who.isEmpty || BillMail.cleanWho($0.name) == p.who }) != true { p.mail = 0; x.plan = BillMail.writePaid(p) }
             return x
         }
@@ -505,11 +523,19 @@ nonisolated enum FolderBill {
         return payee.isEmpty ? nil : payee
     }
 
+    /// The newest bill of the folder whose step is not taken out. A receipt of a part is about its bill, with what is left of it.
+    static func newest(_ state: FolderState) -> (FolderEntry, Info)? {
+        let bills = state.bills
+        guard let last = bills.last else { return nil }
+        guard let g = BillJoin.groups(bills).first(where: { g in g.rest != nil && g.all.contains { $0.id == last.0.id } }), let step = bills.first(where: { $0.0.id == g.newest.id })?.0 else { return last }
+        return (step, g.owed)
+    }
+
     /// The sentence on top of a folder that holds a bill, drawn from the bill alone: always in a folder of papers only, see `drawn`, and in one
     /// that reads mail while no model wrote a sentence. A model's sentence could say what a bill cannot hold, such as an answer to wait for. It
     /// names no step: Your turn under it does. Nil when the folder holds no bill, or a model's sentence stands.
     static func line(boxes: Set<Int>, said: String, _ state: FolderState, today: Day) -> String? {
-        guard !readsMail(boxes: boxes, state.mails) || said.isBlank, let (e, i) = state.bills.last else { return nil }
+        guard !readsMail(boxes: boxes, state.mails) || said.isBlank, let (e, i) = newest(state) else { return nil }
         let head = (i.payee.isEmpty ? "A bill" : "A bill from \(i.payee)") + (money(i).map { ", \($0)" } ?? "")
         let paid = Day(i.paid)
         if i.paper == BillPaper.debit {
@@ -520,7 +546,7 @@ nonisolated enum FolderBill {
         }
         if BillSide.asks(i) { return "\(head). It is not known whether you sent it." }
         if state.askedBills.contains(where: { $0.id == e.id }) { return "\(head). It is not known whether it is paid." }
-        guard state.stepCards.contains(where: { $0.id == e.id }) else { return "\(head), paid, you said." }
+        guard state.stepCards.contains(where: { $0.id == e.id }) else { return "\(head), paid\(state.paidBy(e) == nil ? "" : ", you said")." }
         guard let d = Day(i.due) else { return "\(head). It names no day." }
         if d < today { return "\(head). The pay-by day was \(day(d, today))." }
         return "\(head), to pay by \(day(d, today))" + (i.counted ? ", counted from the date of the bill." : ".")
@@ -530,7 +556,7 @@ nonisolated enum FolderBill {
     /// day was counted, when it was. Nil where a model's sentence stands, as for `line`. The same as Android's `FolderBill.page`.
     static func page(boxes: Set<Int>, said: String, _ state: FolderState, today: Day) -> String? {
         guard let line = line(boxes: boxes, said: said, state, today: today) else { return nil }
-        guard let (e, i) = state.bills.last, state.stepCards.contains(where: { $0.id == e.id }) else { return line }
+        guard let (e, i) = newest(state), state.stepCards.contains(where: { $0.id == e.id }) else { return line }
         return i.counted && !i.due.isEmpty ? "The pay-by day is counted from the date of the bill." : ""
     }
 

@@ -122,7 +122,17 @@ struct BillCard: View {
         else if live.held != nil { waits }
         else if bill.left != nil { after }
         else if asksReminder { reminds }
+        else if let c = live.bill, c.open, c.rest != nil, BillTotals.cents(c.info.amount) != bill.amount.value.flatMap(BillTotals.cents) { left(c) }
         else { pay(live.bill) }
+    }
+    /// A part was paid since, so what is left is to pay and no longer the sum of this card.
+    private func left(_ c: BillCase) -> some View {
+        Group {
+            known(c)
+            Text("\(BillWords.glue(c.partly)).").voice(.strong).fixedSize(horizontal: false, vertical: true)
+            Button("Pay what is left") { chat.change(entry) { $0 = $0.yours(BillsPage.details(c.info)) } }.buttonStyle(MainButton())
+            Button("I paid it") { asksReminder = false; chat.paid(entry) }.buttonStyle(OutlineButton())
+        }
     }
     /// The bill of this card as Your bills has it now.
     private var live: (bill: BillCase?, held: BillLink.Held?, known: Bool) { app.live(bill, in: chat.store) }

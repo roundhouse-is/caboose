@@ -88,7 +88,8 @@ class BillThreeTest {
         fun number(a: FolderBill.Info, b: FolderBill.Info) = a.number.isNotEmpty() && a.number == b.number
         fun asked(c: BillCase) = r.shown.any { c.id in it } || c.again.isNotEmpty()
         for (c in open.filter { !asked(it) }) {
-            val now = c.info
+            // What its paper asks for, whatever was paid of it.
+            val now = c.papers.first { it.step == c.id }.info
             val proof = r.cases.flatMap { from -> from.papers.map { from to it } }.any { (from, p) ->
                 val i = p.info
                 fun next() = from.id == c.id && from.papers.any { it.info.paper !in BillPaper.settled && days(it.info.due, now.due) >= 21 }
@@ -100,7 +101,8 @@ class BillThreeTest {
             if (proof || word) bad("a paid bill asks for no money without a question", r)
         }
         for ((n, a) in open.withIndex()) for (b in open.drop(n + 1)) if (!apart(a, b) && !asked(a) && !asked(b) && a.papers.any { x -> x.info.paper !in BillPaper.settled && b.papers.any { it.info.paper !in BillPaper.settled && number(x.info, it.info) } }) bad("two papers of one number do not both stand to pay without a question", r)
-        for (c in r.cases.filter { !it.open && !it.settledByPaper }) if (r.words.none { w -> c.papers.firstOrNull { it.step == w.step }?.info?.let { covers(it, c.info) && Math.abs(days(it.due, c.info.due)) < 28 } == true }) bad("what paid one bill pays none for more or of another month", r)
+        for (c in r.cases.filter { !it.open && !it.settledByPaper }) if (r.words.none { w -> c.papers.firstOrNull { it.step == w.step }?.info?.let { covers(it, c.info) && Math.abs(days(it.due, c.info.due)) < 28 } == true } &&
+            c.papers.map { it.info }.filter { it.paper == BillPaper.RECEIPT && days(it.paid, c.info.due) < 28 }.distinctBy { it.amount to it.paid }.sumOf { BillTotals.cents(it.amount)!! } < BillTotals.cents(c.info.amount)!!) bad("what paid one bill pays none for more or of another month", r)
         if (r.asking.any { (from, to) -> setOf(r.holder(from), r.holder(to)).let { it.size == 2 && it !in r.shown } } || last != null && last.said == r.said && last.asking.keys.any { it !in r.asking }) bad("a question goes away only by an answer", r)
         // An account that another paper of the bill does not name is asked about, and said after the answer. The papers of a paid bill count too: its receipt names none.
         fun into(c: BillCase) = BillJoin.payInto(c.info)

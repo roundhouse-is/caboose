@@ -18,11 +18,17 @@ import Testing
         for (at, step) in steps.enumerated() {
             time += 86_400
             switch step {
-            case "marked paid": w.done(f, step: try #require(state().bills.last).0.id)
+            case "marked paid":
+                let last = try #require(state().bills.last).0.id
+                w.done(f, step: try #require(BillCases.with(last, BillCases.of(state(), zone: zone, today: today))).id)
             case "same bill", "not the same":
                 let asked = try #require(BillCases.of(state(), zone: zone, today: today).lazy.compactMap(\.compare).first)
                 old = w.joinBill(f, step: asked.step, same: step == "same bill", other: asked.there.step)
             case "undo": await w.undo(f, entries: old)
+            case "take back": old = w.partBack(f, step: try #require(BillCases.of(state(), zone: zone, today: today).first { !$0.said.isEmpty }).id)
+            case _ where step.hasPrefix("paid "):
+                let bill = try #require(BillCases.of(state(), zone: zone, today: today).last { $0.open })
+                if let o = w.partBill(f, step: bill.id, amount: String(step.dropFirst(5))) { old = [o] }
             case _ where step.hasPrefix("move to "): old = w.moveBill(f, step: try #require(BillCases.of(state(), zone: zone, today: today).last).id, to: String(step.dropFirst(8)))
             default:
                 let earlier = step.hasPrefix(before), paper = try #require(papers[earlier ? String(step.dropFirst(before.count)) : step])
@@ -46,6 +52,28 @@ import Testing
         return last.join + ": " + BillCases.of(s, zone: zone, today: today).sorted { $0.id < $1.id }.map { c in
             "\(c.info.amount)\(c.info.account == "DE02120300000000202051" ? " to the other account" : "") \(c.state)\(c.compare != nil ? ", asked" : "")\(c.again.isEmpty ? "" : ", again")\(quiet.contains(c.id) ? ", no notice" : "")"
         }.joined(separator: " + ")
+    }
+
+    private func told(_ cases: [BillCase]) -> String {
+        cases.sorted { $0.id < $1.id }.map { c in "\(c.info.amount) \(c.state)\(c.compare != nil ? ", asked" : "")\(c.again.isEmpty ? "" : ", again")\(c.partly.isEmpty ? "" : " (\(c.partly))")" }.joined(separator: " + ")
+    }
+
+    @Test func aBillKeepsWhatWasPaidOfItInPartsAndNoVersionTakesItAsPaidTooEarly() async throws {
+        let data = try vectors("bills-pairs"), papers = try #require(data["papers"]), rows = try #require(data["parts"]?["rows"]?.items)
+        #expect(rows.count > 25)
+        for r in rows {
+            let steps = try #require(r["steps"]?.text), s = try await folder(steps.components(separatedBy: " > "), "both", papers), cases = BillCases.of(s, zone: zone, today: today)
+            // An earlier version reads the same entries and passes over the fields that it does not know.
+            let before = FolderState(s.mails, s.given.map { e in
+                guard FolderBill.of(e) != nil, let plan = e.plan, var o = try? JSONSerialization.jsonObject(with: Data(plan.utf8)) as? [String: Any] else { return e }
+                o["part"] = nil; o["parts"] = nil
+                var e = e; e.plan = (try? JSONSerialization.data(withJSONObject: o)).flatMap { String(data: $0, encoding: .utf8) }; return e
+            }, zone: zone, today: today)
+            #expect(told(cases) == r["expect"]?.text, "\(steps)")
+            #expect((BillTotals.line(BillTotals.month(cases, today: today)) ?? "") == r["month"]?.text, "\(steps), month")
+            #expect(told(BillCases.of(before, zone: zone, today: today)) == r["older"]?.text, "\(steps), older")
+            for c in cases where c.open { #expect(s.stepCards.first { $0.id == c.id }?.words == FolderBill.words(c.info), "\(steps), words") }
+        }
     }
 
     @Test func everyPairOfPapersEndsAsTheSharedTableSaysAndNoDifferentBillIsTakenAsPaid() async throws {

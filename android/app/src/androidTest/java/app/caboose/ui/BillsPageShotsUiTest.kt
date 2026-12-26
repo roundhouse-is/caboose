@@ -172,6 +172,26 @@ class BillsPageShotsUiTest {
         waits("Another paper of this bill names another account."); shot("34-back"); assertTrue(!there("New account."))
         scope.cancel()
     }
+    /** A part of a bill is paid: by a receipt, and by the word of the person. */
+    private fun parts(size: Float, name: String) {
+        tag = name; scale(size); val prefs = Prefs.get(ctx); val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+        val desk = BillDesk(ctx, scope, prefs, {}, { _, _ -> }) { BillDesk.Place(AppDb.get(ctx), File(ctx.cacheDir, "chat"), false, null, { null }) { it } }
+        page.runOnUiThread { page.activity.enableEdgeToEdge() }; var card by mutableStateOf<Message?>(null)
+        page.setContent { CabooseTheme(theme) { val c = card; val (id, spot) = at
+            if (c != null) Column(Modifier.fillMaxSize().background(C.bg).safeDrawingPadding().verticalScroll(rememberScrollState()).padding(16.dp)) { BillCardRow(c, desk, prefs, false) }
+            else if (id > 0) key(id, turn) { Box(id, spot) } } }
+        open(BillsPageSeed.Mode.CHECKS); val bill = runBlocking { seed.step("Fennel Dental").also { seed.follow("Fennel Dental", { it.copy(amount = "20.00", paper = BillPaper.RECEIPT, kind = BillPaper.RECEIPT, due = "", account = "", paid = "2026-12-12") }) } }
+        page.runOnIdle { at = at.first to FolderSpot.bill(bill); turn++ }; waits("Is this the same bill?"); shot("60-receipt"); down("Same bill"); shot("60-receipt-2")
+        tap("Same bill"); waits("20.00 of 48.50 paid"); shot("60-receipt-joined")
+        open(BillsPageSeed.Mode.CHECKS, "Fennel Dental"); down("I paid a part"); shot("61-ways"); tap("I paid a part"); waits("How much did you pay?"); page.onNode(hasSetTextAction()).performTextInput("90"); waits("That is more than"); shot("61-more")
+        page.onNode(hasSetTextAction()).performTextReplacement("20"); inst.uiAutomation.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK); tap("Save"); waits("20.00 of 48.50 paid"); shot("61-part"); down("Papers"); shot("61-part-2")
+        tap("More for this bill"); waits("Take back the part you paid"); sheet = true; shot("61-menu"); sheet = false; inst.uiAutomation.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK)
+        page.runOnIdle { at = at.first to ""; turn++ }; waits("Have a look"); shot("61-page"); down("20.00 of 48.50 paid"); shot("61-row")
+        val step = runBlocking { seed.step("Fennel Dental") }; val paper = runBlocking { dao.entriesOnce(at.first).first { it.id == step }.sourceId }
+        page.runOnIdle { card = BillNote(Bill(payee = "Fennel Dental", account = "DE89370400440532013000", amount = "48.50", currency = "EUR", due = "2026-12-30", marks = Marks(Mark.sum, Mark.sum, Mark.sum, Mark.sum, Mark.printed)), keepAsked = true, keepDone = true, keptIn = at.first, keptPaper = paper).row("chat", 0, null).copy(id = 1) }
+        waits("Pay what is left"); assertTrue("the whole sum can still be paid", listOf("Open in my bank app", "Show the code", "Copy details").none(::there)); shot("61-card")
+        scope.cancel()
+    }
     /** Is it the same bill as a medical one? While the lock is shut neither page names the treatment or opens a paper. */
     private fun medical(size: Float, name: String) {
         tag = name; scale(size); val prefs = Prefs.get(ctx); val before = prefs.value.lockOn
@@ -227,6 +247,8 @@ class BillsPageShotsUiTest {
     @Test fun sentLargest() = sent(2f, "large")
     @Test fun medicalNormal() = medical(1f, "normal")
     @Test fun medicalLargest() = medical(2f, "large")
+    @Test fun partsNormal() = parts(1f, "normal")
+    @Test fun partsLargest() = parts(2f, "large")
     @Test fun differsNormal() = differs(1f, "normal")
     @Test fun differsLargest() = differs(2f, "large")
     @Test fun checksNormal() = checks(1f, "normal")

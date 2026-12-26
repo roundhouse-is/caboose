@@ -33,8 +33,12 @@ object BillTotals {
         // Whether there is anything to pay is asked about an old bill too.
         val (doubt, old) = unknown.filter { it.asked == null && it.compare == null }.partition { BillsPage.doubted(it.info) }
         fun sum(l: List<BillCase>) = l.filter(::sure).groupBy { it.info.currency }.toSortedMap().map { (cur, v) -> Money(cur, v.sumOf { cents(it.info.amount)!! }) }
+        // A part counts in the month in which it was paid, also of a bill that is still open, and the last of a bill in that of its word.
+        fun parts(c: BillCase): List<Pair<LocalDate?, Long>> = c.rest?.let { r -> r.paid.map { FolderCheck.date(it.day) to it.cents } + if (c.open || r.left == 0L) emptyList() else listOf(c.paid to r.left) }.orEmpty()
+        val part = cases.filter { it.rest != null && sure(it) }.flatMap { c -> parts(c).filter { (d, _) -> d != null && YearMonth.from(d) == here }.map { Money(c.info.currency, it.second) } }
+        val settled = (sum(paid.filter { it.rest == null }) + part).groupBy { it.currency }.toSortedMap().map { (cur, l) -> Money(cur, l.sumOf { it.cents }) }
         return Month(today.month.getDisplayName(TextStyle.FULL, Locale.ENGLISH), BillCases.order(open), BillCases.order(paid), BillCases.order((open + paid).filter { !sure(it) && it.compare == null } + doubt), BillCases.order((open + paid).filter { it.compare != null } + unknown.filter { it.asked != null || it.compare != null }),
-            sum(open), sum(paid), BillCases.order(old))
+            sum(open), settled, BillCases.order(old))
     }
 
     /** "December: 234.89 EUR due, 211.85 EUR paid. 1 bill still needs a check, so it is not in this total." Null when there is nothing to say. */

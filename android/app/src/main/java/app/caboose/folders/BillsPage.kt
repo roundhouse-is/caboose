@@ -126,7 +126,9 @@ object BillsPage {
     fun about(c: BillCase, today: LocalDate, shut: Boolean): String = if (shut && c.medical) "" else day(c.info.treated)?.let { "Treatment on ${BillCases.short(it, today)}" }
         ?: c.info.sub.what.trim().ifEmpty { c.info.paperWord.trim().takeIf { c.section == "fines" || c.section == "taxes" }.orEmpty() }.replaceFirstChar(Char::uppercase)
 
-    fun spoken(c: BillCase, today: LocalDate, shut: Boolean): String = listOfNotNull(c.name, BillCases.spokenAmount(c.info), line(c), about(c, today, shut).ifEmpty { null }).joinToString(". ") + "."
+    /** The last line of a row: what was paid of the bill, else what it is for. */
+    fun note(c: BillCase, today: LocalDate, shut: Boolean): String = c.part.takeIf { c.open }.orEmpty().ifEmpty { about(c, today, shut) }
+    fun spoken(c: BillCase, today: LocalDate, shut: Boolean): String = listOfNotNull(c.name, BillCases.spokenAmount(c.info), line(c), note(c, today, shut).ifEmpty { null }).joinToString(". ") + "."
 
     /** The days of the bills behind "2 more": "Wed 30 and Thu 31 Dec", or the first and the last of more. */
     fun days(rest: List<BillCase>, today: LocalDate): String {
@@ -281,6 +283,8 @@ object BillsPage {
 
     // One bill
 
+    /** Whether [amount] is a part of what is left to pay of the open bill [c]. */
+    fun part(c: BillCase, amount: String): Boolean = c.open && BillTotals.cents(amount).let { it != null && it > 0 && it < (BillTotals.cents(c.info.amount) ?: 0) }
     /** What the page says when it asks about something else first, see [BillCase.waits]. */
     const val HELD = "Another paper that may be about this bill names another account. You can pay after your answer."
     /** What the payment card in a chat says, and the answer about the folder, in place of the ways to pay while the page of its bill asks which of two accounts is right. */
@@ -320,7 +324,7 @@ object BillsPage {
     /** What the person said on the page of a bill, for the payment card, which reads the paper again and else asks the same: the bill with the sum that they [typed], and the [account] that they took of two or that another paper of the bill names. The bill comes from the [paper] in the folder Your bills [folder]. */
     data class Said(val typed: Bill? = null, val account: String = "", val folder: Long = 0, val paper: Long = 0)
     fun said(i: FolderBill.Info) = Said(own(i), i.chosen.takeIf { it == i.account }.orEmpty())
-    fun said(c: BillCase) = said(c.info).let { s -> s.copy(account = s.account.ifEmpty { c.info.account.takeIf { c.current?.info?.account.isNullOrEmpty() }.orEmpty() }, paper = c.current?.mail ?: 0) }
+    fun said(c: BillCase) = said(c.info).let { s -> s.copy(typed = s.typed ?: details(c.info).takeIf { c.rest != null }, account = s.account.ifEmpty { c.info.account.takeIf { c.current?.info?.account.isNullOrEmpty() }.orEmpty() }, paper = c.current?.mail ?: 0) }
     /** "bluebird.example" of a link. */
     fun host(link: String): String = runCatching { java.net.URI(link).host }.getOrNull().orEmpty().removePrefix("www.")
 

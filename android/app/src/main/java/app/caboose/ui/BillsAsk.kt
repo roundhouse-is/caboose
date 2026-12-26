@@ -145,7 +145,7 @@ internal fun MissingPage(f: Folder, c: BillCase, cases: List<BillCase>, state: F
                 PrimaryButton("I have to pay it") { answer("It is a bill to pay") }
             }
         } else if (ask == BillsPage.Ask.SUM) {
-            var t by rememberSaveable(c.id) { mutableStateOf(c.info.amount) }
+            var t by rememberSaveable(c.id) { mutableStateOf(c.current?.info?.amount ?: c.info.amount) }
             // The money of most bills, when the paper names none.
             var currency by rememberSaveable(c.id) { mutableStateOf(c.info.currency.ifEmpty { cases.map { it.info.currency }.filter { it.isNotEmpty() }.groupingBy { it }.eachCount().maxByOrNull { it.value }?.key ?: runCatching { java.util.Currency.getInstance(java.util.Locale.getDefault()).currencyCode }.getOrNull() ?: "EUR" }) }
             val known = c.info.currency.isNotEmpty() && c.info.why != FolderBill.CURRENCY; val ok = BillMail.normalizeAmount(t)?.let { BillTotals.cents(it) }?.let { it > 0 } == true && currency.trim().length == 3
@@ -153,9 +153,7 @@ internal fun MissingPage(f: Folder, c: BillCase, cases: List<BillCase>, state: F
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(BillsPage.question(c.info), style = headText(), color = C.text)
                 if (c.info.check) Text(BillsPage.checkWhy(c.info), style = T.body, color = C.text)
-                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(C.surface).border(2.dp, C.text, RoundedCornerShape(14.dp)).padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    val style = T.bold.copy(fontSize = 22.sp, lineHeight = 28.sp, color = C.text)
-                    BasicTextField(t, { n -> t = n.filter { it.isDigit() || it == '.' || it == ',' }.take(12) }, Modifier.weight(1f).focusRequester(focus).semantics { contentDescription = "The total" }, textStyle = style, singleLine = true, cursorBrush = SolidColor(C.accent), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                SumField(t, { t = it }, "The total", focus) { style ->
                     if (known) Text(currency, style = style) else BasicTextField(currency, { n -> currency = n.filter(Char::isLetter).take(3).uppercase() }, Modifier.width(if (bigText()) 110.dp else 64.dp).semantics { contentDescription = "The currency, three letters" }, textStyle = style, singleLine = true, cursorBrush = SolidColor(C.accent))
                 }
                 c.due?.let { Text(days("${if (FolderBill.DAY in c.info.typed) "You typed the day" else "Read from the paper"}: pay by ${FolderBill.day(it, today)}."), style = T.small, color = C.text2) }
@@ -177,6 +175,15 @@ internal fun MissingPage(f: Folder, c: BillCase, cases: List<BillCase>, state: F
         }
     }
 }
+
+/** The box for a sum of money, [said] is what it asks for. [after] stands behind it: the currency. */
+@Composable
+internal fun SumField(value: String, onChange: (String) -> Unit, said: String, focus: FocusRequester, after: @Composable (androidx.compose.ui.text.TextStyle) -> Unit) =
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(C.surface).border(2.dp, C.text, RoundedCornerShape(14.dp)).padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        val style = T.bold.copy(fontSize = 22.sp, lineHeight = 28.sp, color = C.text)
+        BasicTextField(value, { n -> onChange(n.filter { it.isDigit() || it == '.' || it == ',' }.take(12)) }, Modifier.weight(1f).focusRequester(focus).semantics { contentDescription = said }, textStyle = style, singleLine = true, cursorBrush = SolidColor(C.accent), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+        after(style)
+    }
 
 /** The invoices that the person sent: nothing on them is to pay. Each one opens its paper, and can go back to the bills. */
 @Composable

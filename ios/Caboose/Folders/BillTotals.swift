@@ -32,7 +32,14 @@ nonisolated enum BillTotals {
         func sum(_ l: [BillCase]) -> [Money] {
             Dictionary(grouping: l.filter(sure), by: { $0.info.currency }).sorted { $0.key < $1.key }.map { Money(currency: $0.key, cents: $0.value.reduce(0) { $0 + cents($1.info.amount)! }) }
         }
-        return Month(name: months[today.month - 1], open: BillCases.order(open), paid: BillCases.order(paid), check: BillCases.order((open + paid).filter { !sure($0) && $0.compare == nil } + doubt), waiting: BillCases.order((open + paid).filter { $0.compare != nil } + all.filter { $0.unknown && ($0.asked != nil || $0.compare != nil) }), due: sum(open), settled: sum(paid), unknown: BillCases.order(lone.filter { !BillsPage.doubted($0.info) }))
+        // A part counts in the month in which it was paid, also of a bill that is still open, and the last of a bill in that of its word.
+        func parts(_ c: BillCase) -> [(day: Day?, cents: Int)] {
+            guard let r = c.rest else { return [] }
+            return r.paid.map { (Day($0.day), $0.cents) } + (c.open || r.left == 0 ? [] : [(c.paid, r.left)])
+        }
+        let part = cases.filter { $0.rest != nil && sure($0) }.flatMap { c in parts(c).filter { p in p.day.map { here($0) == 0 } == true }.map { Money(currency: c.info.currency, cents: $0.cents) } }
+        let settled = Dictionary(grouping: sum(paid.filter { $0.rest == nil }) + part, by: \.currency).sorted { $0.key < $1.key }.map { Money(currency: $0.key, cents: $0.value.reduce(0) { $0 + $1.cents }) }
+        return Month(name: months[today.month - 1], open: BillCases.order(open), paid: BillCases.order(paid), check: BillCases.order((open + paid).filter { !sure($0) && $0.compare == nil } + doubt), waiting: BillCases.order((open + paid).filter { $0.compare != nil } + all.filter { $0.unknown && ($0.asked != nil || $0.compare != nil) }), due: sum(open), settled: settled, unknown: BillCases.order(lone.filter { !BillsPage.doubted($0.info) }))
     }
 
     /// "December: 234.89 EUR due, 211.85 EUR paid. 1 bill still needs a check, so it is not in this total." Nil when there is nothing to say.

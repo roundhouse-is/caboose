@@ -24,10 +24,11 @@ class BillPairsTest {
         for ((at, step) in steps.withIndex()) {
             time += 86_400_000
             when (step) {
-                "marked paid" -> FolderCare(w).done(id, state().bills.last().first.id)
+                "marked paid" -> FolderCare(w).done(id, state().let { s -> BillCases.with(s.bills.last().first.id, BillCases.of(s, zone, today))!!.id })
                 "same bill", "not the same" -> old = BillCases.of(state(), zone, today).firstNotNullOfOrNull { it.compare }.let { checkNotNull(it) { "nothing is asked" } }.let { w.joinBill(id, it.step, step == "same bill", it.there.step) }
                 "undo" -> w.undo(id, entries = old)
-                else -> if (step.startsWith("move to ")) old = w.moveBill(id, BillCases.of(state(), zone, today).last().id, step.removePrefix("move to ")) else {
+                "take back" -> old = w.partBack(id, BillCases.of(state(), zone, today).single { it.said.isNotEmpty() }.id)
+                else -> if (step.startsWith("paid ")) w.partBill(id, BillCases.of(state(), zone, today).last { it.open }.id, step.removePrefix("paid "))?.let { old = listOf(it) } else if (step.startsWith("move to ")) old = w.moveBill(id, BillCases.of(state(), zone, today).last().id, step.removePrefix("move to ")) else {
                     val paper = json.decodeFromJsonElement(FolderBill.Info.serializer(), data.getValue("papers").jsonObject.getValue(step.removePrefix(before)))
                     val i = paper.copy(number = paper.number.takeIf { numbers == "both" || numbers == if (at == 0) "first" else "second" }.orEmpty())
                         .let { if (step.startsWith(before)) it.copy(join = BillJoin.SAME, into = bills().first().id, rule = 1) else it }
@@ -58,6 +59,21 @@ class BillPairsTest {
         val wrong = data.getValue("longer").jsonArray.map { it.jsonObject }.mapNotNull { o ->
             val steps = o.getValue("steps").jsonPrimitive.content; val want = o.getValue("expect").jsonPrimitive.content
             runCatching { after(steps.split(" > "), "both") }.getOrElse { it.message.orEmpty() }.takeIf { it != want }?.let { "$steps\n  want $want\n  got  $it" } }
+        assertEquals("", wrong.joinToString("\n"))
+    }
+
+    private fun List<BillCase>.told() = sortedBy { it.id }.joinToString(" + ") { c -> c.info.amount + " " + c.state + (if (c.compare != null) ", asked" else "") + (if (c.again.isNotEmpty()) ", again" else "") + if (c.partly.isEmpty()) "" else " (${c.partly})" }
+
+    @Test fun `a bill keeps what was paid of it in parts, and no version takes it as paid too early`() {
+        val gone = setOf("part", "parts")
+        val wrong = data.getValue("parts").jsonObject.getValue("rows").jsonArray.map { it.jsonObject }.mapNotNull { o ->
+            val steps = o.getValue("steps").jsonPrimitive.content; val s = runCatching { folder(steps.split(" > "), "both") }.getOrElse { return@mapNotNull "$steps\n  ${it.message}" }; val cases = BillCases.of(s, zone, today)
+            // An earlier version reads the same entries and passes over the fields that it does not know.
+            val before = FolderState(s.mails, s.given.map { e -> if (FolderBill.of(e) == null) e else e.copy(plan = JsonObject(Json.parseToJsonElement(e.plan).jsonObject - gone).toString()) }, zone, today)
+            val got = listOf(cases.told(), BillTotals.line(BillTotals.month(cases, today)).orEmpty(), BillCases.of(before, zone, today).told())
+            val words = cases.filter { it.open }.map { c -> s.stepCards.first { it.id == c.id }.words }; assertEquals(steps, cases.filter { it.open }.map { FolderBill.pay(it.info) }, words)
+            val want = listOf("expect", "month", "older").map { o.getValue(it).jsonPrimitive.content }
+            if (got == want) null else "$steps\n  want $want\n  got  ${got.joinToString("\n       ")}" }
         assertEquals("", wrong.joinToString("\n"))
     }
 

@@ -280,7 +280,7 @@ nonisolated struct FolderState: Sendable {
     private static func shared(_ words: [Int: [FolderEntry]], _ all: [FolderEntry]) -> [Int: [FolderEntry]] {
         guard !words.isEmpty else { return words }
         return BillJoin.groups(bills(all)).reduce(into: words) { out, g in
-            let l = g.items.flatMap { x in (words[x.id] ?? []).filter { g.told(x, $0.at) } }
+            let l = g.all.flatMap { x in (words[x.id] ?? []).filter { g.told(x, $0.at) } }
             if !l.isEmpty { out[g.newest.id] = l }
         }
     }
@@ -330,7 +330,7 @@ nonisolated struct FolderState: Sendable {
     /// The steps of bills that a later paper of their case has taken over, see `BillJoin.superseded`.
     private var taken: Set<Int> { BillJoin.superseded(BillJoin.groups(bills)) }
     /// The steps of cases that a receipt, paid invoice or direct debit settles, whatever the order within one mail.
-    private var settledCases: Set<Int> { Set(BillJoin.groups(bills).filter { BillPaper.settled.contains(BillJoin.deciding($0).info.paper) }.flatMap { $0.items.map(\.id) }) }
+    private var settledCases: Set<Int> { Set(BillJoin.groups(bills).filter(\.done).flatMap { $0.all.map(\.id) }) }
     /// The start and leg of `x` as the chain of newer readings leaves it, as `FolderTrip.of` reads them.
     private func effective(_ x: FolderEntry) -> (String, Leg)? {
         var old: (String, Leg)?
@@ -353,10 +353,14 @@ nonisolated struct FolderState: Sendable {
         }
     }
     private var activeSteps: [FolderEntry] {
-        let taken = taken, settled = settledCases
+        let taken = taken, settled = settledCases, partly = BillJoin.groups(bills).filter { $0.rest != nil }
         return now.filter { e in
             guard e.kind == .step, !over(e), !taken.contains(e.id), !settled.contains(e.id), !covered(e), !(e.label == FolderBill.pay && notOwed.contains(e.mail) && FolderBill.of(e) == nil) else { return false }
             return true
+        }.map { e in
+            // What is left to pay of a bill, when a part of it was paid.
+            guard let g = partly.first(where: { $0.newest.id == e.id }) else { return e }
+            var e = e; e.words = FolderBill.words(g.owed); return e
         }
     }
     private var pendingSteps: [FolderEntry] { newest.filter { $0.kind == .step && $0.yours && $0.doubt == .new && !$0.sure } }

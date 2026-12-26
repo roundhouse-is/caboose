@@ -36,6 +36,14 @@ nonisolated struct BillCase: Equatable, Identifiable, Sendable {
     var medical: Bool { section == BillSections.medical || besideMedical }
     /// "New account. Last time it ended in 000." or, when the account is not new, "Another paper of this bill names another account", with what to do, else blank.
     var newAccount: String { otherAccount.map { $0.first ? BillWords.changed($0.account) : BillWords.another($0.account) } ?? "" }
+    /// What was paid of it in parts, or nil. An open bill has what is left as its sum, in `info` and `amount`, and a paid one the whole.
+    var rest: BillJoin.Rest?
+    /// "50.00 of 84.00 paid, 34.00 EUR left", blank without a part.
+    var partly: String { part.isEmpty || !open ? part : "\(part), \(amount) left" }
+    /// "50.00 of 84.00 paid", for a row, which has what is left as its sum.
+    var part: String { rest.map { "\(BillJoin.plain($0.sum)) of \(BillJoin.plain($0.total)) paid" } ?? "" }
+    /// The parts that the person said, which they can take back.
+    var said: [BillJoin.Paid] { rest?.paid.filter { $0.step == 0 } ?? [] }
     /// The question that its page asks.
     var question: Compare? { compare ?? held }
     /// Why there is no way to pay, when the `question` is about something else than the account, else blank.
@@ -51,7 +59,7 @@ nonisolated struct BillCase: Equatable, Identifiable, Sendable {
     /// The same case as one of which nobody knows whether it is paid.
     var asUnknown: BillCase {
         BillCase(id: id, info: info, due: due, paid: paid, open: open, name: name, amount: amount, payBy: payBy, state: BillCases.unknownState, lamp: .off, spoken: spoken.replacingOccurrences(of: "\(state).", with: "\(BillCases.unknownState)."),
-                 section: section, how: how, paidTo: paidTo, papers: papers, sums: sums, compare: compare, again: again, paidProof: paidProof, asked: asked, earlier: earlier, held: held, otherAccount: otherAccount, besideMedical: besideMedical)
+                 section: section, how: how, paidTo: paidTo, papers: papers, sums: sums, compare: compare, again: again, paidProof: paidProof, asked: asked, earlier: earlier, held: held, otherAccount: otherAccount, besideMedical: besideMedical, rest: rest)
     }
 }
 
@@ -92,7 +100,7 @@ nonisolated enum BillCases {
     /// called late and gives no notice. A bill that got late while the folder knew it stays late, and so does one that the person said is not paid.
     static func unknown(_ c: BillCase, found: Day?) -> Bool {
         guard c.open, let due = c.due, let found else { return false }
-        return due < found.plus(days: -longPast) && c.papers.allSatisfy { $0.info.kind.isEmpty && !$0.info.owed } && c.info.kind.isEmpty && c.again.isEmpty
+        return due < found.plus(days: -longPast) && c.papers.allSatisfy { $0.info.kind.isEmpty && !$0.info.owed } && c.info.kind.isEmpty && c.again.isEmpty && c.rest == nil
     }
 
     /// The case of the bill `info` of step `id`, which the person said was paid on `paid`, or that is still open when that is nil.
@@ -247,7 +255,7 @@ nonisolated enum BillCases {
         }
         func papers(_ g: BillJoin.Group) -> [CasePaper] {
             var n = 0
-            return g.items.map { x in
+            return g.all.map { x in
                 let e = steps[x.id]!
                 // A second copy of a reminder is no second reminder.
                 if x.info.kind == BillJoin.reminder, g.claims.contains(where: { $0.id == x.id }) { n += 1 }
@@ -262,11 +270,16 @@ nonisolated enum BillCases {
             let newest = steps[g.newest.id]!, head = g.head.info, controller = BillJoin.deciding(g)
             // A receipt, a paid invoice or a direct debit settles its case, whatever file order it came in.
             let byPaper = BillPaper.settled.contains(controller.info.paper)
-            let isOpen = open.contains(newest.id) && !byPaper
+            // A receipt without a day counts on the day it came.
+            var rest = g.rest
+            if let paid = rest?.paid { rest?.paid = paid.map { p in var p = p; if p.day.isEmpty { p.day = Day(Date(timeIntervalSince1970: p.at), zone).iso }; return p } }
+            // All its parts were paid, the last one on its day.
+            let last = rest?.left == 0 ? rest?.paid.last : nil
+            let isOpen = open.contains(newest.id) && !byPaper && last == nil
             let paidEntry = isOpen || byPaper ? nil : paidBy(newest, state)
-            let paidProof = paidEntry.flatMap(BillMail.paidOf) ?? proofOf(controller.info, steps[controller.id]!.mail)
+            let paidProof = paidEntry.flatMap(BillMail.paidOf) ?? last.map { p in BillMail.PaidProof(how: steps[p.step] == nil ? BillMail.howYou : BillMail.howMail, who: controller.info.payee, day: p.day, mail: steps[p.step]?.mail ?? 0) } ?? proofOf(controller.info, steps[controller.id]!.mail)
             let paid = paidProof.flatMap { $0.day.isEmpty ? nil : Day($0.day) } ?? (paidProof?.undated == true ? nil : paidEntry.map { Day($0.at, zone) })
-            var info = controller.info
+            var info = isOpen ? g.owed : controller.info
             // A paper that names no account, such as a copy with a day, does not hide the one that is known.
             if isOpen, info.account.isEmpty, info.noPay.isEmpty, let into = BillJoin.paysInto(g)?.info {
                 info.account = into.account
@@ -276,7 +289,7 @@ nonisolated enum BillCases {
             if g.items.count > 1 {
                 if info.payee.isEmpty { info.payee = !head.payee.isEmpty ? head.payee : g.newest.info.payee }
                 info.creditor = head.creditor.isEmpty ? (head.payee.isEmpty ? (base.creditor.isEmpty ? g.newest.info.creditor : base.creditor) : head.payee) : head.creditor
-                let leads = BillSections.leads(g.items.map(\.info)); info.section = leads.section; info.how = leads.how
+                let leads = BillSections.leads(g.all.map(\.info)); info.section = leads.section; info.how = leads.how
                 if info.doctor.isEmpty { info.doctor = head.doctor }; if info.treated.isEmpty { info.treated = head.treated }
             }
             let text = state.mails.first { $0.id == steps[controller.id]!.mail }.map { FolderPapers.words($0, state.mails) } ?? ""
@@ -285,13 +298,14 @@ nonisolated enum BillCases {
             let title = !info.creditor.isEmpty || !info.payee.isEmpty ? "" : g.items.reversed().lazy.compactMap { x in state.mails.first { $0.id == steps[x.id]!.mail }?.title }.first { !$0.isBlank } ?? ""
             var c = `case`(newest.id, info, paid: paid, today: today, open: isOpen, pick: BillSections.of(info, text), reminders: reminders, paidProof: paidProof, title: title)
             c.papers = papers(g)
+            c.rest = rest
             c.sums = BillJoin.message(g)
             if isOpen { c.otherAccount = BillJoin.otherAccount(g) }
             // The word about the bill of the mail asks only while no paper of the case has a word of its own. A reminder that came after it asks again, as after any payment.
             let word = isOpen && !g.items.contains { $0.info.owed } ? g.items.lazy.compactMap { asked[$0.id] }.first : nil
             let late = word.map { w in g.items.contains { !$0.info.kind.isEmpty && steps[$0.id]!.at > w.at } } ?? false
             // The words that a paper of the case is paid which do not settle it: another paper asked again after them.
-            let back = g.items.lazy.filter { $0.id != g.newest.id }.compactMap { x in state.paidWords(steps[x.id]!).filter { !g.told(x, $0.at) }.max { $0.at < $1.at } }.first
+            let back = g.all.lazy.filter { $0.id != g.newest.id }.compactMap { x in state.paidWords(steps[x.id]!).filter { !g.told(x, $0.at) }.max { $0.at < $1.at } }.first
             if isOpen, let backEntry = back ?? (late ? word : nil) {
                 c.earlier = backEntry
                 let backProof = BillMail.paidOf(backEntry)
@@ -300,7 +314,7 @@ nonisolated enum BillCases {
             }
             if let word, c.earlier == nil { c.asked = BillMail.paidOf(word); return c.asUnknown }
             // The day its first paper came to the folder. A paper of a mail came with that mail. One that the person put in is no old mail: they know what it is.
-            let from = g.items.compactMap { x in state.mails.first { $0.id == steps[x.id]!.mail } }
+            let from = g.all.compactMap { x in state.mails.first { $0.id == steps[x.id]!.mail } }
             let found = from.contains(where: \.added) ? nil : from.compactMap { m in m.found ?? m.part.flatMap { p in state.mails.first { $0.id == p }?.found } }.min()
             return unknown(c, found: found.map { Day($0, zone) }) ? c.asUnknown : c
         }
@@ -309,7 +323,7 @@ nonisolated enum BillCases {
         var asks: [Int: Compare] = [:], about: [Int: [Compare]] = [:], pairs: [(Int, Int)] = []
         for i in groups.indices {
             // Either side may have got more papers since, and only an answer ends the question.
-            guard let x = groups[i].items.first(where: { $0.info.join == BillJoin.ask }), let at = groups.firstIndex(where: { $0.items.contains { $0.id == x.info.ask } }), at != i,
+            guard let x = groups[i].all.first(where: { $0.info.join == BillJoin.ask }), let at = groups.firstIndex(where: { $0.all.contains { $0.id == x.info.ask } }), at != i,
                   let there = cases[at].current, let here = cases[i].current else { continue }
             pairs.append((i, at))
             var asked = Compare(rule: x.info.rule, why: why(x.info.rule, here.info, there.info, BillJoin.differ(here.info, there.info, into[i], into[at])), here: here, there: there, other: cases[at].id, step: x.id, hereInto: into[i], thereInto: into[at])
@@ -378,7 +392,7 @@ nonisolated enum BillCases {
         case BillJoin.settles: return "From the same sender, for the same amount."
         case 3: return "The same doctor on the same treatment day. Is this about the same treatment?"
         case 4:
-            guard let s = BillJoin.sum(here, there), let open = s.open else { return "" }
+            guard let s = [BillJoin.sum(here, there), BillJoin.sum(there, here)].compactMap(\.self).max(by: { !$0.ok && $1.ok }), let open = s.open else { return "" }
             return s.fees == 0 ? "From the same sender, for the same amount." : "From the same sender, and it adds up: \(BillJoin.plain(open)) + \(BillJoin.plain(s.fees)) is \(BillJoin.plain(open + s.fees))."
         default: return "It may follow this bill."
         }

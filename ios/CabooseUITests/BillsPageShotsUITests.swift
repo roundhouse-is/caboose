@@ -110,6 +110,28 @@ final class BillsPageShotsUITests: BillsWalk {
         // The first account is back after another one: it is not called new.
         open("page-back", "Fennel Dental"); bill("Fennel Dental", then: "Another paper of this bill names another account."); XCTAssert(!any("New account.").exists); shot("34-back")
     }
+    /// A part of a bill is paid: by a receipt, and by the word of the person.
+    private func parts(_ size: String) {
+        tag = size
+        // At the largest text Save stands on the keys. The bar there does not name its button to a test, so the place is tapped.
+        func keep() {
+            let save = app.buttons["Save"].firstMatch
+            if size == "large" { app.toolbars.element(boundBy: app.toolbars.count - 1).coordinate(withNormalizedOffset: CGVector(dx: 0.86, dy: 0.5)).tap() }
+            else { XCTAssert(save.isHittable && save.frame.maxY <= app.keyboards.keys["1"].firstMatch.frame.minY, "Save is under the keys"); save.tap() }
+        }
+        open("page-part", "Have a look"); tap("May be the same bill", then: "Is this the same bill?"); shot("60-receipt")
+        let yes = app.buttons["These papers are the same bill"]; bring(yes); shot("60-receipt-2"); yes.tap()
+        seen("Joined to the bill"); seen("20.00 of 48.50 paid"); shot("60-receipt-joined")
+        open("page-same", "Have a look"); tap("Fennel Dental", then: "Is this the same bill?"); let no = app.buttons["These papers are not the same bill"]; bring(no); no.tap(); back(); bill("Fennel Dental", then: "I paid a part")
+        bring(with("I paid a part")); shot("61-ways"); tap("I paid a part", then: "How much did you pay?")
+        let field = app.textFields["The part you paid"]; XCTAssert(field.waitForExistence(timeout: patience)); field.tap(); field.typeText("90"); seen("That is more than"); shot("61-more")
+        field.typeText(XCUIKeyboardKey.delete.rawValue + XCUIKeyboardKey.delete.rawValue + "20"); keep()
+        seen("20.00 of 48.50 paid"); app.buttons["Undo"].firstMatch.tap(); XCTAssert(any("20.00 of 48.50 paid").waitForNonExistence(timeout: patience), "Undo left the part")
+        tap("I paid a part", then: "How much did you pay?"); field.tap(); field.typeText("20"); keep(); seen("20.00 of 48.50 paid"); shot("61-part"); app.swipeUp(); shot("61-part-2")
+        app.swipeDown(); app.buttons["More for this bill"].firstMatch.tap(); seen("Take back the part you paid"); shot("61-menu", page: false); with("Take back the part you paid").tap()
+        XCTAssert(any("20.00 of 48.50 paid").waitForNonExistence(timeout: patience), "the part is still there"); app.buttons["Undo"].firstMatch.tap(); seen("20.00 of 48.50 paid"); back(); bring(any("20.00 of 48.50 paid")); shot("61-page")
+        open("page-part-card", "20.00 of 48.50 paid"); XCTAssert(!any("Open in my bank app").exists, "the whole sum can still be paid"); shot("61-card"); tap("Pay what is left", then: "Open in my bank app"); XCTAssert(any("28.50").exists || any("28,50").exists, "the card does not ask for the rest"); shot("61-card-left")
+    }
     /// Is it the same bill as a medical one? While the lock is shut neither page names the treatment or opens a paper.
     private func medical(_ size: String) {
         tag = size
@@ -162,6 +184,8 @@ final class BillsPageShotsUITests: BillsWalk {
     func testSentLargest() { sent("large") }
     func testMedicalNormal() { medical("normal") }
     func testMedicalLargest() { medical("large") }
+    func testPartsNormal() { parts("normal") }
+    func testPartsLargest() { parts("large") }
     func testAccountNormal() { account("normal") }
     func testAccountLargest() { account("large") }
     func testSameNormal() { same("normal") }

@@ -77,6 +77,22 @@ struct MaybePage: View {
     }
 }
 
+/// The box for a sum of money, `said` is what it asks for. `after` stands behind it: the currency.
+struct SumField<After: View>: View {
+    @Binding var sum: String
+    let said: String
+    var typing: FocusState<Bool>.Binding
+    @ViewBuilder let after: After
+    var body: some View {
+        HStack(spacing: 8) {
+            TextField("", text: $sum).voice(.title).keyboardType(.decimalPad).focused(typing).accessibilityLabel(said)
+                .onChange(of: sum) { sum = String(sum.filter { $0.isNumber || $0 == "." || $0 == "," }.prefix(12)) }
+            after
+        }
+        .padding(14).frame(minHeight: 56).card(Ink.text)
+    }
+}
+
 /// The one thing of a bill that could not be read or is in doubt, beside its paper: whether the person sent it, whether it has to be paid, the account, the total, or the day to pay by.
 struct MissingPart: View {
     let folder: Folder, bill: BillCase, cases: [BillCase], state: FolderState, today: Day
@@ -143,21 +159,19 @@ struct MissingPart: View {
             VStack(alignment: .leading, spacing: 8) {
                 Text(BillsPage.question(bill.info)).voice(.title).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
                 if bill.info.check { Text(BillsPage.checkWhy(bill.info)).voice(.body).fixedSize(horizontal: false, vertical: true) }
-                HStack(spacing: 8) {
-                    TextField("", text: $total).voice(.title).keyboardType(.decimalPad).focused($typing).accessibilityLabel("The total")
-                        .onChange(of: total) { total = String(total.filter { $0.isNumber || $0 == "." || $0 == "," }.prefix(12)) }
+                SumField(sum: $total, said: "The total", typing: $typing) {
                     if bill.info.currency.isEmpty || bill.info.why == FolderBill.currency {
                         TextField("", text: $currency).voice(.title).textInputAutocapitalization(.characters).autocorrectionDisabled().frame(width: type.isAccessibilitySize ? 110 : 64).accessibilityLabel("The currency, three letters")
                             .onChange(of: currency) { currency = String(currency.filter(\.isLetter).prefix(3)).uppercased() }
                     } else { Text(currency).voice(.title).fixedSize() }
                 }
-                .padding(14).frame(minHeight: 56).card(Ink.text).padding(.bottom, 4).id(Self.field)
+                .padding(.bottom, 4).id(Self.field)
                 if let d = bill.due { Text(BillWords.days("\(bill.info.typed.contains(FolderBill.day) ? "You typed the day" : "Read from the paper"): pay by \(FolderBill.day(d, today)).")).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true) }
             }
             .onAppear {
                 // The money of most bills, when the paper names none.
                 let most = Dictionary(grouping: cases.map(\.info.currency).filter { !$0.isEmpty }, by: \.self).max { ($0.value.count, $1.key) < ($1.value.count, $0.key) }?.key
-                total = bill.info.amount; currency = bill.info.currency.isEmpty ? most ?? Locale.current.currency?.identifier ?? "EUR" : bill.info.currency
+                total = bill.current?.info.amount ?? bill.info.amount; currency = bill.info.currency.isEmpty ? most ?? Locale.current.currency?.identifier ?? "EUR" : bill.info.currency
             }
             // Once the page stands: the button on the keys is only there when the page has it before the keys come.
             .task { typing = true }

@@ -124,7 +124,9 @@ nonisolated enum BillsPage {
         let what = c.info.sub.what.trimmingCharacters(in: .whitespaces), word = c.section == "fines" || c.section == "taxes" ? c.info.paperWord.trimmingCharacters(in: .whitespaces) : "", s = what.isEmpty ? word : what
         return s.prefix(1).uppercased() + s.dropFirst()
     }
-    static func spoken(_ c: BillCase, _ today: Day, shut: Bool) -> String { [c.name, BillCases.spokenAmount(c.info), line(c), about(c, today, shut: shut)].compactMap { $0?.isEmpty == false ? $0 : nil }.joined(separator: ". ") + "." }
+    /// The last line of a row: what was paid of the bill, else what it is for.
+    static func note(_ c: BillCase, _ today: Day, shut: Bool) -> String { c.open && !c.part.isEmpty ? c.part : about(c, today, shut: shut) }
+    static func spoken(_ c: BillCase, _ today: Day, shut: Bool) -> String { [c.name, BillCases.spokenAmount(c.info), line(c), note(c, today, shut: shut)].compactMap { $0?.isEmpty == false ? $0 : nil }.joined(separator: ". ") + "." }
 
     /// The days of the bills behind "2 more": "Wed 30 and Thu 31 Dec", or the first and the last of more.
     static func days(_ rest: [BillCase], _ today: Day) -> String {
@@ -321,6 +323,8 @@ nonisolated enum BillsPage {
 
     // MARK: One bill
 
+    /// Whether `amount` is a part of what is left to pay of the open bill `c`.
+    static func part(_ c: BillCase, _ amount: String) -> Bool { c.open && (BillTotals.cents(amount) ?? 0) > 0 && (BillTotals.cents(amount) ?? 0) < (BillTotals.cents(c.info.amount) ?? 0) }
     /// What the page says when it asks about something else first, see `BillCase.waits`.
     static let held = "Another paper that may be about this bill names another account. You can pay after your answer."
     /// What the payment card in a chat says, and the answer about the folder, in place of the ways to pay while the page of its bill asks which of two accounts is right.
@@ -377,6 +381,7 @@ nonisolated enum BillsPage {
     static func said(_ i: FolderBill.Info) -> Said { .init(typed: own(i), account: i.chosen == i.account ? i.chosen : "") }
     static func said(_ c: BillCase, _ folder: UUID? = nil) -> Said {
         var s = said(c.info)
+        if s.typed == nil, c.rest != nil { s.typed = details(c.info) }
         if s.account.isEmpty, c.current?.info.account.isEmpty ?? true { s.account = c.info.account }
         s.folder = folder; s.paper = c.current?.mail
         return s

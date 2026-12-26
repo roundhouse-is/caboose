@@ -1723,7 +1723,7 @@ struct FolderWork {
                 .sorted { ($0.at, $0.id) < ($1.at, $1.id) }.compactMap { e in FolderBill.of(e).flatMap { BillSide.asks($0) ? nil : (e, $0) } })
             var got = info
             switch BillJoin.match(info, groups) {
-            case .same(let head, let rule): got.join = BillJoin.same; got.into = head; got.rule = rule
+            case .same(let head, let rule): got = BillJoin.joined(info, groups.first { $0.head.id == head }!, rule: rule)
             case .ask(let head, let rule): got.join = BillJoin.ask; got.ask = head; got.rule = rule
             case .none:
                 if !byModel { continue }
@@ -1734,8 +1734,8 @@ struct FolderWork {
                 } else { got.join = BillJoin.new }
             }
             // A paper of a case has the section of the case.
-            if got.join == BillJoin.same, let g = groups.first(where: { $0.head.id == got.into }), !g.head.info.section.isEmpty {
-                var leads = BillSections.leads(g.items.map(\.info)); leads.creditor = g.head.info.creditor
+            if got.into + got.part != 0, let g = groups.first(where: { $0.all.contains { $0.id == got.into + got.part } }), !g.head.info.section.isEmpty {
+                var leads = BillSections.leads(g.all.map(\.info)); leads.creditor = g.head.info.creditor
                 got = BillSections.joined(got, leads)
             }
             // Not when the person answered while the model was asked.
@@ -1786,14 +1786,25 @@ struct FolderWork {
         }
         let old = f.entries[at]
         let free = f.entries.map(BillVendor.free), head = free.first { $0.id == info.ask && !$0.gone }.flatMap(FolderBill.of)
+        let groups = BillJoin.groups(FolderState(f.mails, free, zone: zone).bills)
         /// Keeps the accounts of the bill that this one is not, and gives the next one to ask about.
         func refuse() -> (head: Int, rule: Int)? {
-            let groups = BillJoin.groups(FolderState(f.mails, free, zone: zone).bills)
             info.refused += BillJoin.accounts(info.ask, groups).filter { !info.refused.contains($0) }
             return BillJoin.next(entry, info, not: info.ask, groups)
         }
-        if same, let head {
-            info.join = BillJoin.same; info.into = info.ask; info.ask = 0; info.rule = 0; info = BillSections.joined(info, head)
+        let ask = info.ask
+        if same, let head, let into = groups.first(where: { $0.all.contains { $0.id == ask } }) {
+            if !BillPaper.settled.contains(info.paper), into.items.count == 1, var paid = Optional(into.items[0].info), paid.paper == BillPaper.receipt, BillJoin.less(paid, info), let receipt = f.entries.firstIndex(where: { $0.id == into.items[0].id }) {
+                // The receipt of a part came before its bill, so the bill stays the one to pay and the receipt is with it.
+                let before = [old, f.entries[receipt]], leads = paid
+                paid.join = BillJoin.new; paid.into = 0; paid.ask = 0; paid.part = entry; f.entries[receipt].plan = FolderBill.write(paid)
+                info.join = BillJoin.new; info.ask = 0; info.rule = 0; f.entries[at].plan = FolderBill.write(BillSections.joined(info, leads))
+                followed(f); save()
+                return before
+            }
+            info = BillJoin.joined(info, into, rule: 0)
+            if info.join == BillJoin.same { info.into = ask }
+            info = BillSections.joined(info, head)
         } else if !same, let more = refuse() {
             info.ask = more.head; info.rule = more.rule
         } else {
@@ -1844,7 +1855,7 @@ struct FolderWork {
         /// The bills whose case is not paid.
         func unpaid(_ s: FolderState) -> Set<Int> {
             let open = Set(s.stepCards.map(\.id))
-            return Set(BillJoin.groups(s.bills).filter { open.contains($0.newest.id) }.flatMap { $0.items.map(\.id) })
+            return Set(BillJoin.groups(s.bills).filter { open.contains($0.newest.id) }.flatMap { $0.all.map(\.id) })
         }
         let cases = unpaid(state)
         let want = state.bills.filter { e, i in e.mail > 0 && e.fix == nil && !e.confirmed && BillSide.wants(i, texts[e.mail] ?? "") && (BillPaper.settled.contains(i.paper) || cases.contains(e.id)) }.map(\.0)
@@ -1886,7 +1897,7 @@ struct FolderWork {
             if !settled, !unpaid(here).contains(first.id) { continue }
             // The person said that it is not paid after this paper of it had come.
             let days = Dictionary(f.entries.map { ($0.id, $0.at) }) { a, _ in a }
-            let owed = BillJoin.groups(here.bills).first { $0.items.contains { $0.id == now.id } }?.items.contains { x in x.info.owed && (days[x.id] ?? now.at, x.id) >= (now.at, now.id) } == true
+            let owed = BillJoin.groups(here.bills).first { $0.all.contains { $0.id == now.id } }?.all.contains { x in x.info.owed && (days[x.id] ?? now.at, x.id) >= (now.at, now.id) } == true
             var base = kept
             base.marked = kept.marked && !owed
             var i = BillSide.filled(base, said, facts)
@@ -1924,7 +1935,7 @@ struct FolderWork {
         func codes(_ e: FolderEntry) -> [String] { mails[e.mail].map(FolderBill.codes) ?? [] }
         let state = FolderState(f.mails, old, zone: zone), lock = sent ? locked(state) : [], own = mail.boxes().map(\.address).filter { !$0.isBlank }
         // A reminder of the person is about the same invoice, so a case goes as a whole.
-        let all = sent ? BillJoin.groups(state.bills).first { $0.items.contains { $0.id == entry } }?.items.map(\.id) ?? [] : [entry], whole = Set(all)
+        let all = sent ? BillJoin.groups(state.bills).first { $0.all.contains { $0.id == entry } }?.all.map(\.id) ?? [] : [entry], whole = Set(all)
         // The one who wrote the invoice itself is the company of the person, and not a collector whose letter is about it.
         let bills = old.filter { whole.contains($0.id) }.compactMap(FolderBill.of)
         let issuer = (bills.first { $0.kind.isEmpty } ?? bills.first { $0.kind != BillJoin.collector }).map { BillSections.payeeKey($0.payee) }
@@ -1971,12 +1982,36 @@ struct FolderWork {
     /// The person moves the bill of step `entry` to `section`, with all its papers. Gives their steps as they were, for Undo with `undo(_:entries:)`,
     /// none when there is no such bill. Later bills of that payee follow it.
     @discardableResult func moveBill(_ f: Folder, step entry: Int, to section: String) -> [FolderEntry] {
-        guard BillSections.all.contains(where: { $0.key == section }), let g = BillJoin.groups(f.entries.filter { !$0.gone }.compactMap { e in FolderBill.of(e).map { (e, $0) } }).first(where: { $0.items.contains { $0.id == entry } }) else { return [] }
-        let own = Set(g.items.map(\.id)), old = f.entries.filter { own.contains($0.id) }
+        guard BillSections.all.contains(where: { $0.key == section }), let g = BillJoin.groups(f.entries.filter { !$0.gone }.compactMap { e in FolderBill.of(e).map { (e, $0) } }).first(where: { $0.all.contains { $0.id == entry } }) else { return [] }
+        let own = Set(g.all.map(\.id)), old = f.entries.filter { own.contains($0.id) }
         for at in f.entries.indices where own.contains(f.entries[at].id) {
             guard var info = FolderBill.of(f.entries[at]) else { continue }
             info.section = section; info.how = BillSections.person
             f.entries[at].plan = FolderBill.write(info)
+        }
+        followed(f); save()
+        return old
+    }
+
+    /// The person says that they paid `amount` of the bill of step `entry`, so the rest stays open. Gives its step as it was, for Undo with
+    /// `undo(_:entries:)`, or nil when that is no part of what is left.
+    @discardableResult func partBill(_ f: Folder, step entry: Int, amount: String) -> FolderEntry? {
+        let at = now(), day = Day(at, zone)
+        guard let sum = BillMail.typedAmount(amount), let c = BillCases.of(FolderState(f.mails, f.entries, zone: zone), zone: zone, today: day).first(where: { $0.id == entry }), BillsPage.part(c, sum),
+              let n = f.entries.firstIndex(where: { $0.id == entry && !$0.gone }), var info = FolderBill.of(f.entries[n]) else { return nil }
+        let old = f.entries[n]
+        info.parts.append(.init(amount: sum, day: day.iso, at: Int(at.timeIntervalSince1970 * 1000)))
+        f.entries[n].plan = FolderBill.write(info)
+        followed(f); save()
+        return old
+    }
+    /// The person takes back what they said they paid of the bill of step `entry`. Gives the steps as they were, for Undo with `undo(_:entries:)`.
+    @discardableResult func partBack(_ f: Folder, step entry: Int) -> [FolderEntry] {
+        guard let g = BillJoin.groups(f.entries.filter { !$0.gone }.compactMap { e in FolderBill.of(e).map { (e, $0) } }).first(where: { $0.all.contains { $0.id == entry } }) else { return [] }
+        let own = Set(g.all.filter { !$0.info.parts.isEmpty }.map(\.id)), old = f.entries.filter { own.contains($0.id) }
+        for n in f.entries.indices where own.contains(f.entries[n].id) {
+            guard var info = FolderBill.of(f.entries[n]) else { continue }
+            info.parts = []; f.entries[n].plan = FolderBill.write(info)
         }
         followed(f); save()
         return old

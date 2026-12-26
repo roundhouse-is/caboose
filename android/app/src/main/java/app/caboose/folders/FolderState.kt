@@ -89,9 +89,9 @@ class FolderState(val mails: List<FolderMail>, private val all: List<FolderEntry
         }.groupBy({ it.first }, { it.second })
     }
     /** The words that settle the bill of step [e]: those about it, and for the newest paper of a case those about its copies, see [BillJoin.Group.told]. */
-    fun paidWords(e: FolderEntry): List<FolderEntry> = cases[e.id]?.let { g -> g.items.flatMap { x -> payments[x.id].orEmpty().filter { g.told(x, it.at) } } } ?: payments[e.id].orEmpty()
+    fun paidWords(e: FolderEntry): List<FolderEntry> = cases[e.id]?.let { g -> g.all.flatMap { x -> payments[x.id].orEmpty().filter { g.told(x, it.at) } } } ?: payments[e.id].orEmpty()
     /** The words that a paper of the case of [e] is paid which do not settle it, the newest of each paper: another paper asked again after them. */
-    fun paidBefore(e: FolderEntry): List<FolderEntry> = cases[e.id]?.let { g -> g.items.mapNotNull { x -> payments[x.id].orEmpty().filterNot { g.told(x, it.at) }.maxByOrNull { it.at } } }.orEmpty()
+    fun paidBefore(e: FolderEntry): List<FolderEntry> = cases[e.id]?.let { g -> g.all.mapNotNull { x -> payments[x.id].orEmpty().filterNot { g.told(x, it.at) }.maxByOrNull { it.at } } }.orEmpty()
     private val cases: Map<Long, BillJoin.Group> by lazy { BillJoin.groups(bills).associateBy { it.newest.id } }
     /** The word that the bill of step [e] is paid, the newest, or null. */
     fun paidBy(e: FolderEntry): FolderEntry? = paidWords(e).maxByOrNull { it.at }
@@ -223,7 +223,7 @@ class FolderState(val mails: List<FolderMail>, private val all: List<FolderEntry
     /** The steps of bills that a later paper of their case has taken over, see [BillJoin.superseded]. */
     private val taken: Set<Long> = BillJoin.superseded(BillJoin.groups(bills))
     /** The steps of cases that a receipt, paid invoice or direct debit settles, whatever the order within one mail. */
-    private val settledCases: Set<Long> = BillJoin.groups(bills).filter { BillJoin.deciding(it).info.paper in BillPaper.settled }.flatMap { g -> g.items.map { it.id } }.toSet()
+    private val settledCases: Set<Long> = BillJoin.groups(bills).filter { it.done }.flatMap { g -> g.all.map { it.id } }.toSet()
     /** The start and leg of [x] as the chain of newer readings leaves it, as [FolderTrip.of] reads them. */
     private fun effective(x: FolderEntry): Pair<String, Leg>? {
         var old: Pair<String, Leg>? = null
@@ -246,6 +246,8 @@ class FolderState(val mails: List<FolderMail>, private val all: List<FolderEntry
         }
     }
     private val activeSteps = now.filter { it.kind == "step" && !over(it) && it.id !in taken && it.id !in settledCases && !covered(it) && !(it.label == FolderBill.PAY && it.source == FolderEntry.MAIL && it.sourceId in notOwed && FolderBill.of(it) == null) }
+        // What is left to pay of a bill, when a part of it was paid.
+        .map { e -> cases[e.id]?.takeIf { it.rest != null }?.let { e.copy(words = FolderBill.pay(it.owed)) } ?: e }
     private val pendingSteps = newest.filter { it.kind == "step" && it.who == "person" && it.doubt == FolderEntry.NEW && !it.sure }
     private val endedSteps = (activeSteps + pendingSteps).mapNotNull { e -> (ended(e) ?: redone(e))?.let { e.id to it } }.toMap()
     /** Every open step of the folder, the person's first and then the others, soonest first. */

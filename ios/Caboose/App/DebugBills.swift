@@ -3,7 +3,7 @@ import SwiftData
 import SwiftUI
 
 /// Your bills as its design shows it, with invented companies and sums, for the pictures of its page: `CABOOSE_SEED_BILL` with `page`,
-/// `page-started`, `page-halfway`, `page-done`, `page-nothing`, `page-no-mail`, `page-asked`, `page-same`, `page-account`, `page-sum`, `page-day`, `page-card`, `page-medical`, `page-paid`, `page-paid-card`, `page-waits`, `page-back`, `page-sent`, `page-answers` or `page-checks`. The same as `BillsPageSeed` of the Android app.
+/// `page-started`, `page-halfway`, `page-done`, `page-nothing`, `page-no-mail`, `page-asked`, `page-same`, `page-account`, `page-sum`, `page-day`, `page-card`, `page-medical`, `page-paid`, `page-paid-card`, `page-waits`, `page-back`, `page-part`, `page-part-card`, `page-sent`, `page-answers` or `page-checks`. The same as `BillsPageSeed` of the Android app.
 extension Debug {
     private static var pageSeed: String? { billSeed.flatMap { $0 == "page" || $0.hasPrefix("page-") ? $0 : nil } }
     static var seedsBillsPage: Bool { pageSeed != nil }
@@ -34,7 +34,7 @@ extension Debug {
     }
 
     /// A bill and a paper that may be about it, one mode for each way in which the two differ.
-    private static let same: Set = ["page-same", "page-account", "page-sum", "page-day", "page-card", "page-medical"]
+    private static let same: Set = ["page-same", "page-account", "page-sum", "page-day", "page-card", "page-medical", "page-part", "page-part-card"]
     /// A bill with two more papers of its number, of which one names another account.
     private static let three: Set = ["page-paid", "page-paid-card", "page-waits", "page-back"]
     @MainActor static func seedBillsPage(_ app: AppModel, router: Router) {
@@ -68,7 +68,7 @@ extension Debug {
         if mode == "page" || mode == "page-done" || mode == "page-halfway" || mode == "page-asked" || mode == "page-sent" || mode == "page-answers" || mode == "page-checks" || same.contains(mode) || three.contains(mode) { bills(app, f, mode, harbour, oakpost, today) }
         // The card of the first bill in a chat, as Pay on its page leaves it, or that of the last one beside a paid bill.
         let owing = f.entries.filter { FolderBill.of($0) != nil }
-        if let e = mode == "page-card" ? owing.first : mode == "page-paid-card" ? owing.last : nil, let i = FolderBill.of(e) {
+        if let e = mode == "page-card" || mode == "page-part-card" ? owing.first : mode == "page-paid-card" ? owing.last : nil, let i = FolderBill.of(e) {
             var b = BillsPage.details(i)
             b.due = .init(i.due, .printed); b.keep = .skipped; b.keepDone = true; b.keptIn = f.id; b.keptPaper = e.mail
             let chat = ChatModel(app)
@@ -164,6 +164,9 @@ extension Debug {
                 switch mode {
                 case "page-account", "page-card": $0.account = "FR1420041010050500013M02606"
                 case "page-sum": $0.amount = "52.00"
+                case "page-part", "page-part-card":
+                    $0.amount = "20.00"; $0.account = ""; $0.due = ""; $0.paid = "2026-12-12"; $0.paper = BillPaper.receipt; $0.kind = BillPaper.receipt
+                    if mode == "page-part-card" { $0.join = BillJoin.new; $0.ask = 0; $0.rule = 0; $0.part = first }
                 case "page-day": $0.due = "2027-01-12"
                 default: $0.number = ""; $0.account = ""; $0.due = ""; $0.paid = "2026-12-14"; $0.paper = BillPaper.receipt; $0.kind = BillPaper.receipt
                 }

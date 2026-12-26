@@ -11,6 +11,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -43,6 +44,7 @@ internal fun BillPage(f: Folder, c: BillCase, taken: BillsPage.Taken?, step: Fol
     var writing by rememberSaveable(c.id) { mutableStateOf(false) }
     var copying by rememberSaveable(c.id) { mutableStateOf(false) }
     var code by rememberSaveable(c.id) { mutableStateOf(false) }
+    var asksPart by rememberSaveable(c.id) { mutableStateOf(false) }
     val seen by remember { app.caboose.data.AppDb.get(ctx).bills().all() }.collectAsStateWithLifecycle(emptyList())
     /** Does what the person says of the bill, shows the top of the page where it is seen, and offers the way back. [word] gives null when there was nothing to change. */
     fun say(said: String, word: suspend (FolderWork) -> (suspend (FolderWork) -> Unit)?) = FolderDesk.word(ctx, f.id) { w ->
@@ -51,6 +53,9 @@ internal fun BillPage(f: Folder, c: BillCase, taken: BillsPage.Taken?, step: Fol
         scope.launch { if (snack.offerUndo(ctx, said)) FolderDesk.word(ctx, f.id) { back(it) } }
     }
     fun paid() { say("Marked paid") { w -> (if (c.unknown) w.oldPaid(f.id, setOf(c.id)) else listOfNotNull(FolderCare(w).done(f.id, c.id))).takeIf { it.isNotEmpty() }?.let { ids -> { x: FolderWork -> x.untell(f.id, ids) } } } }
+    // The whole of what is left is no part, so that marks the bill paid.
+    fun part(amount: String) { asksPart = false; if (BillTotals.cents(amount) == BillTotals.cents(c.info.amount)) paid() else say("$amount ${c.info.currency}".trim() + " marked paid") { w -> w.partBill(f.id, c.id, amount)?.let { old -> { x: FolderWork -> x.undo(f.id, entries = listOf(old)) } } } }
+    fun partBack() = say("Taken back") { w -> w.partBack(f.id, c.id).takeIf { it.isNotEmpty() }?.let { old -> { x: FolderWork -> x.undo(f.id, entries = old) } } }
     fun owed() { say("Marked not paid yet") { w -> w.notPaidYet(f.id, c.id)?.let { old -> { x: FolderWork -> x.undo(f.id, entries = listOf(old)) } } } }
     fun move(key: String) { moving = false; say("Moved to ${BillSections.heading(key)}") { w -> w.moveBill(f.id, c.id, key).takeIf { it.isNotEmpty() }?.let { old -> { x: FolderWork -> x.undo(f.id, entries = old) } } } }
     // Both bills ask which of two accounts is right, since neither can be paid before.
@@ -91,12 +96,14 @@ internal fun BillPage(f: Folder, c: BillCase, taken: BillsPage.Taken?, step: Fol
         if (!closed) SheetMoreMenu(listOfNotNull(MsgAction("Move to another section", note = "Now under ${BillSections.heading(c.section)}") { moving = true },
             if (answer.isEmpty()) null else MsgAction(BillVendor.TAKE_BACK, note = answer) { takeBack() },
             if (!c.open && !c.settledByPaper) MsgAction("Not paid after all", note = "It goes back to the bills to pay") { unpaid(step?.let { BillCases.paidBy(state, it) }) } else null,
+            if (c.said.isEmpty()) null else MsgAction("Take back the part you paid", note = "You said ${BillTotals.text(BillTotals.Money(c.info.currency, c.said.sumOf { it.cents }))}") { partBack() },
             if (c.open) MsgAction("I sent this invoice", note = "Somebody else pays it, so it is no bill of yours") { sent() } else null,
             if (own.isEmpty()) null else privacy.action(own.any { it.id in covered }) { own.mapNotNull { PrivatePapers.key(ctx, it, files) }.distinctBy { it.hash } }), C.text, "More for this bill", c.name)
     }, scroll = scroll, snack = snack) {
         val debit = c.info.paper == BillPaper.DEBIT
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             if (c.info.amount.isNotEmpty()) BigMoney(c, if (debit) when (c.info.sub.billing) { BillSubs.MONTH -> " a month"; BillSubs.YEAR -> " a year"; else -> "" } else "")
+            if (c.partly.isNotEmpty()) Text(glue(c.partly), style = T.bold, color = C.text)
             BillsPage.about(c, today, locked).takeIf { it.isNotEmpty() }?.let { Text(it, style = T.body, color = C.text) }
             LampLine(if (debit) c.paid?.let { "${if (it < today) "Taken" else "Will be taken"} from your account on ${FolderBill.day(it, today)}" } ?: "Taken from your account" else BillsPage.line(c), BillsPage.lamp(c))
             for (l in listOf(BillsPage.parts(c), BillsPage.typed(c.info), BillVendor.line(c.info, vendor), if (c.info.counted) "The day is counted from the date of the bill." else "", c.sums,
@@ -124,7 +131,9 @@ internal fun BillPage(f: Folder, c: BillCase, taken: BillsPage.Taken?, step: Fol
             // While two papers are compared or a sender asks again, that question is the main one.
             val main = ways.firstOrNull(); val quiet = asked != null || c.again.isNotEmpty()
             if (main != null) { if (quiet) OutlineButton(wayName(main), Modifier.fillMaxWidth()) { go(main) } else PrimaryButton(wayName(main), Modifier.fillMaxWidth()) { go(main) } }
-            OutlineButton("I paid it", Modifier.fillMaxWidth()) { paid() }
+            if (asksPart) PartField(c, { asksPart = false }, ::part)
+            else if (BillTotals.cents(c.info.amount) == null) OutlineButton("I paid it", Modifier.fillMaxWidth()) { paid() }
+            else ButtonPair { OutlineButton("I paid it") { paid() }; OutlineButton("I paid a part") { asksPart = true } }
             main?.let { wayHint(it, c) }?.let { Text(it, style = T.small, color = C.text2) }
         }
         if (!locked) BillVisit.line(c.info, today)?.let { Text(it, style = T.body, color = C.text) }
@@ -154,6 +163,20 @@ internal fun BillPage(f: Folder, c: BillCase, taken: BillsPage.Taken?, step: Fol
         val proof = earlierPaid?.let(BillMail::paidOf)
         val day = proof?.day?.takeIf { it.isNotEmpty() }?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: earlierPaid?.takeIf { proof?.undated != true }?.let { Instant.ofEpochMilli(it.at).atZone(ZoneId.systemDefault()).toLocalDate() }
         BillPaidMailSheet(f.id, c.name, BillMail.paidDraft(c, proof, day, mail?.sender.orEmpty(), today), mail?.account.orEmpty(), onClose = { writing = false }) { msg -> writing = false; scope.launch { snack.showSnackbar(msg) } }
+    }
+}
+
+/** Asks how much of the bill was paid, right where the person says that it was. */
+@Composable
+private fun PartField(c: BillCase, onClose: () -> Unit, onSave: (String) -> Unit) {
+    var t by rememberSaveable(c.id) { mutableStateOf("") }
+    val sum = BillMail.normalizeAmount(t)?.takeIf { it != "0.00" }; val more = sum != null && !BillsPage.part(c, sum) && BillTotals.cents(sum) != BillTotals.cents(c.info.amount)
+    val focus = remember { FocusRequester() }; LaunchedEffect(c.id) { runCatching { focus.requestFocus() } }
+    Column(Modifier.padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("How much did you pay?", style = headText(), color = C.text)
+        SumField(t, { t = it }, "The part you paid", focus) { Text(c.info.currency, style = it) }
+        if (more) Text("That is more than the ${glue(c.amount)} that is left.", style = T.body, color = C.text)
+        ButtonPair { OutlineButton("Cancel", onClick = onClose); PrimaryButton("Save", enabled = sum != null && !more) { sum?.let(onSave) } }
     }
 }
 

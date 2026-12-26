@@ -100,7 +100,8 @@ import Testing
         func apart(_ a: BillCase, _ b: BillCase) -> Bool { said(a, b) || !month(a, b) && open.contains { o in said(a, o) && !month(a, o) || said(b, o) && !month(b, o) } }
         func asked(_ c: BillCase) -> Bool { r.shown.contains { $0.contains(c.id) } || !c.again.isEmpty }
         for c in open where !asked(c) {
-            let now = c.info
+            // What its paper asks for, whatever was paid of it.
+            let now = c.papers.first { $0.step == c.id }!.info
             func proves(_ from: BillCase, _ i: FolderBill.Info) -> Bool {
                 let next = from.id == c.id && from.papers.contains { !settled($0) && days($0.info.due, now.due) >= 21 }
                 if BillPaper.settled.contains(i.paper), !apart(from, c), days(i.paid, now.due) < 28, !next, from.id == c.id || !asked(from), number(i, now) { return covers(i, now) }
@@ -118,7 +119,9 @@ import Testing
             bad("two papers of one number do not both stand to pay without a question", r)
         } }
         for c in r.cases where !c.open && !c.settledByPaper {
-            if !r.words.contains(where: { w in c.papers.first { $0.step == w.step }.map { covers($0.info, c.info) && abs(days($0.info.due, c.info.due)) < 28 } ?? false }) { bad("what paid one bill pays none for more or of another month", r) }
+            // All its parts have a paper: each receipt once, none of a month before.
+            let parts = c.papers.map(\.info).filter { $0.paper == BillPaper.receipt && days($0.paid, c.info.due) < 28 }.reduce(into: [String: Int]()) { $0["\($1.amount) \($1.paid)"] = BillTotals.cents($1.amount) }.values.reduce(0, +)
+            if parts < BillTotals.cents(c.info.amount)!, !r.words.contains(where: { w in c.papers.first { $0.step == w.step }.map { covers($0.info, c.info) && abs(days($0.info.due, c.info.due)) < 28 } ?? false }) { bad("what paid one bill pays none for more or of another month", r) }
         }
         let lost = r.asking.contains { from, to in let s = Set([r.holder(from).id, r.holder(to).id]); return s.count == 2 && !r.shown.contains(s) }
         if lost || last.map({ l in l.said == r.said && l.asking.keys.contains { r.asking[$0] == nil } }) ?? false { bad("a question goes away only by an answer", r) }

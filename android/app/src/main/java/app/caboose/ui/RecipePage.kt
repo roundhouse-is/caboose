@@ -279,7 +279,7 @@ private fun FootLine(f: Folder, mail: BillsMail, today: LocalDate, onWhere: () -
 /** The soonest bill, which stands out with what to do about it. Pay opens the bill with its ways to pay and pays nothing. */
 @Composable
 private fun DueCard(c: BillCase, today: LocalDate, covered: Set<Long>, closed: Boolean, onOpen: () -> Unit, onPaid: () -> Unit) = Panel(border = C.text) { Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-    val shut = billLocked(c, covered); val about = BillsPage.about(c, today, shut)
+    val shut = billLocked(c, covered); val about = BillsPage.note(c, today, shut)
     Column(Modifier.fillMaxWidth().clickable(onClickLabel = "open the bill", role = Role.Button, onClick = onOpen).semantics(mergeDescendants = true) { contentDescription = BillsPage.spoken(c, today, shut) }, verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(c.name, style = T.bold.copy(fontSize = 18.sp, lineHeight = 24.sp), color = C.text)
         BigMoney(c)
@@ -302,7 +302,7 @@ internal fun BigMoney(c: BillCase, per: String = "") {
 @Composable
 internal fun BillRow(c: BillCase, today: LocalDate, covered: Set<Long>, about: Boolean = false, onOpen: () -> Unit) {
     val shut = billLocked(c, covered)
-    MoneyRow(c.name, BillsPage.sum(c), BillsPage.line(c), BillsPage.lamp(c), if (about) BillsPage.about(c, today, shut) else "", BillsPage.spoken(c, today, shut), onOpen)
+    MoneyRow(c.name, BillsPage.sum(c), BillsPage.line(c), BillsPage.lamp(c), if (about) BillsPage.note(c, today, shut) else if (c.open) c.part else "", BillsPage.spoken(c, today, shut), onOpen)
 }
 
 /** A name with its sum at the end, the state with its lamp, and one more line. At the largest text the sum goes under the name. */

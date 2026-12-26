@@ -285,7 +285,7 @@ private struct DueCard: View {
     let c: BillCase, today: Day, hidden: Bool, open: Bool, tap: () -> Void, paid: () -> Void
     var body: some View { Covered(covered: hidden) { card(shut: false) } shut: { card(shut: true) } }
     private func card(shut: Bool) -> some View {
-        let about = BillsPage.about(c, today, shut: shut)
+        let about = BillsPage.note(c, today, shut: shut)
         return VStack(alignment: .leading, spacing: 10) {
             Button(action: tap) {
                 VStack(alignment: .leading, spacing: 2) {
@@ -328,7 +328,7 @@ struct BillRow: View {
     let tap: () -> Void
     var body: some View { Covered(covered: hidden) { row(shut: false) } shut: { row(shut: true) } }
     private func row(shut: Bool) -> some View {
-        MoneyRow(name: c.name, amount: BillsPage.sum(c), line: BillsPage.line(c), lamp: BillsPage.lamp(c), third: about ? BillsPage.about(c, today, shut: shut) : "", spoken: BillsPage.spoken(c, today, shut: shut), tap: tap)
+        MoneyRow(name: c.name, amount: BillsPage.sum(c), line: BillsPage.line(c), lamp: BillsPage.lamp(c), third: about ? BillsPage.note(c, today, shut: shut) : c.open ? c.part : "", spoken: BillsPage.spoken(c, today, shut: shut), tap: tap)
     }
 }
 
@@ -551,6 +551,7 @@ struct BillCasePage: View {
     @State private var writing = false
     @State private var copying = false
     @State private var code = false
+    @State private var asksPart = false
     private struct Back: Identifiable { let id = UUID(), said: String, undo: (() -> Void)? }
 
     private var desk: FolderDesk { app.folders }
@@ -571,7 +572,7 @@ struct BillCasePage: View {
                             }
                             if BillsPage.asks(c), f.state == .kept {
                                 MissingPart(folder: f, bill: c, cases: view.cases, state: state, today: today, covered: Set(view.medical.keys), paper: { ticket = $0 }, mail: { read($0, view) }) { said, undo in back = Back(said: said, undo: undo) } show: { reader.scrollTo($0) }.id(c.info.missing + [c.info.why])
-                            } else { page(f, c, view, state) }
+                            } else { page(f, c, view, state) { reader.scrollTo($0) } }
                         } else {
                             Text("This bill is no longer in the folder.").voice(.body).fixedSize(horizontal: false, vertical: true)
                         }
@@ -623,6 +624,7 @@ struct BillCasePage: View {
             + (!c.open && !c.settledByPaper ? [Choice(label: "Not paid after all", detail: "It goes back to the bills to pay", icon: "arrow.uturn.backward") {
                 if let done = state.bills.first(where: { $0.0.id == c.id }).flatMap({ BillCases.paidBy($0.0, state) }) { unpaid(f, c, done) }
             }] : [])
+            + (c.said.isEmpty ? [] : [Choice(label: "Take back the part you paid", detail: "You said \(BillTotals.text(.init(currency: c.info.currency, cents: c.said.reduce(0) { $0 + $1.cents })))", icon: "arrow.uturn.backward") { partBack(f, c) }])
             + (c.open ? [Choice(label: "I sent this invoice", detail: "Somebody else pays it, so it is no bill of yours", icon: "paperplane") { sent(f, c) }] : [])
             + (own.isEmpty ? [] : [privacy.choice(app, on: own.contains { view.medical[$0.id] != nil }, said: { back = Back(said: $0, undo: $1) }) { own.compactMap(app.store.privates.key) }])
     }
@@ -639,10 +641,11 @@ struct BillCasePage: View {
         }
     }
 
-    @ViewBuilder private func page(_ f: Folder, _ c: BillCase, _ view: BillsView, _ state: FolderState) -> some View {
+    @ViewBuilder private func page(_ f: Folder, _ c: BillCase, _ view: BillsView, _ state: FolderState, show: @escaping (String) -> Void) -> some View {
         let open = f.state == .kept, debit = c.info.paper == BillPaper.debit, locked = app.hides(view.hidden.contains(c.id)), about = BillsPage.about(c, today, shut: locked)
         VStack(alignment: .leading, spacing: 4) {
             if !c.info.amount.isEmpty { BigMoney(c: c, per: !debit ? "" : c.info.sub.billing == BillSubs.month ? " a month" : c.info.sub.billing == BillSubs.year ? " a year" : "") }
+            if !c.partly.isEmpty { Text(BillWords.glue(c.partly)).voice(.strong).fixedSize(horizontal: false, vertical: true) }
             if !about.isEmpty { Text(about).voice(.body).fixedSize(horizontal: false, vertical: true) }
             LampLine(text: debit ? c.paid.map { "\($0 < today ? "Taken" : "Will be taken") from your account on \(FolderBill.day($0, today))" } ?? "Taken from your account" : BillsPage.line(c), lamp: BillsPage.lamp(c))
             ForEach([BillsPage.parts(c), BillsPage.typed(c.info), BillVendor.line(c.info, FolderBill.who(c.info.payee)), c.info.counted ? "The day is counted from the date of the bill." : "", c.sums, c.paidTo.isEmpty ? "" : "Paid to \(c.paidTo)",
@@ -680,7 +683,9 @@ struct BillCasePage: View {
             VStack(alignment: .leading, spacing: 8) {
                 // While two papers are compared or a sender asks again, that question is the main one.
                 if let main { if asked != nil || !c.again.isEmpty { Button(name(main)) { go(main, f, c, view, state) }.buttonStyle(OutlineButton()) } else { Button(name(main)) { go(main, f, c, view, state) }.buttonStyle(MainButton()) } }
-                Button("I paid it") { paid(f, c) }.buttonStyle(OutlineButton())
+                if asksPart { PartField(bill: c, close: { asksPart = false }, show: show) { part(f, c, $0) } }
+                else if BillTotals.cents(c.info.amount) == nil { Button("I paid it") { paid(f, c) }.buttonStyle(OutlineButton()) }
+                else { ActionPair { Button("I paid it") { paid(f, c) }.buttonStyle(OutlineButton()) } main: { Button("I paid a part") { asksPart = true }.buttonStyle(OutlineButton()) } }
                 if let hint = main.flatMap({ hint($0, c) }) { Text(hint).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true) }
             }
         }
@@ -795,6 +800,16 @@ struct BillCasePage: View {
     // MARK: What the person says of it
 
     private func paid(_ f: Folder, _ c: BillCase) { if let undo = BillsPaid.mark(app, f, [c]) { back = Back(said: "Marked paid", undo: undo) } }
+    /// The whole of what is left is no part, so that marks the bill paid.
+    private func part(_ f: Folder, _ c: BillCase, _ amount: String) {
+        asksPart = false
+        if BillTotals.cents(amount) == BillTotals.cents(c.info.amount) { paid(f, c) }
+        else if let old = desk.word(f, { $0.partBill(f, step: c.id, amount: amount) }) { back = Back(said: "\(BillTotals.shown(amount, c.info.currency)) marked paid") { undo(f, [old]) } }
+    }
+    private func partBack(_ f: Folder, _ c: BillCase) {
+        let old = desk.word(f) { $0.partBack(f, step: c.id) }
+        if !old.isEmpty { back = Back(said: "Taken back") { undo(f, old) } }
+    }
     private func owed(_ f: Folder, _ c: BillCase) {
         if let old = desk.word(f, { $0.notPaidYet(f, step: c.id) }) { back = Back(said: "Marked not paid yet") { undo(f, [old]) } }
     }
@@ -868,6 +883,40 @@ private struct PaperRow: View {
             .accessibilityHint(mail.isPaper ? "Opens its paper" : "Opens its mail").inPanel()
             .task { if let file = mail.file, file.kind == PaperFile.pdf { pages = PDFDocument(url: FolderFiles.url(app.store, file))?.pageCount } }
     }
+}
+
+/// Asks how much of the bill was paid, right where the person says that it was.
+private struct PartField: View {
+    let bill: BillCase, close: () -> Void
+    /// Scrolls the page to its part of that name.
+    let show: (String) -> Void
+    let save: (String) -> Void
+    @Environment(\.dynamicTypeSize) private var type
+    @State private var sum = ""
+    @FocusState private var typing: Bool
+    private static let field = "part", actions = "part actions"
+    private var amount: String? { BillMail.typedAmount(sum).flatMap { (BillTotals.cents($0) ?? 0) > 0 ? $0 : nil } }
+    private var more: Bool { amount.map { !BillsPage.part(bill, $0) && BillTotals.cents($0) != BillTotals.cents(bill.info.amount) } ?? false }
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("How much did you pay?").voice(.title).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
+            VStack(alignment: .leading, spacing: 8) {
+                SumField(sum: $sum, said: "The part you paid", typing: $typing) { Text(bill.info.currency).voice(.title).fixedSize() }
+                if more { Text("That is more than the \(BillWords.glue(bill.amount)) that is left.").voice(.body).fixedSize(horizontal: false, vertical: true) }
+            }
+            .padding(.bottom, 4).id(Self.field)
+            ActionPair { Button("Cancel", action: close).buttonStyle(OutlineButton()) } main: { Button("Save", action: keep).buttonStyle(MainButton()).disabled(amount == nil || more) }
+                .padding(.bottom, 8).id(Self.actions)
+                // At the largest text the button is under the keys, so one stands on them.
+                .toolbar { if type.isAccessibilitySize { ToolbarItemGroup(placement: .keyboard) { Spacer(); Button("Save", action: keep).font(.title2.weight(.semibold)).disabled(amount == nil || more) } } }
+        }
+        .padding(.vertical, 8).task { typing = true }
+        // iOS brings the line that is typed over the keys, and what is under it stays behind them.
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidShowNotification)) { _ in reveal() }
+        .onChange(of: more) { reveal() }
+    }
+    private func reveal() { if typing { withAnimation { show(type.isAccessibilitySize ? Self.field : Self.actions) } } }
+    private func keep() { typing = false; if let amount { save(amount) } }
 }
 
 /// Two papers side by side, and the question whether they are one bill. At the largest text they stand one above the other.
