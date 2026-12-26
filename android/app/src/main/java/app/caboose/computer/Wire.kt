@@ -109,7 +109,9 @@ data class ComputerAllow (
 	val ok: ComputerId,
 	val yes: Boolean,
 	/// Said by a rule of the phone or by auto mode, not by a tap now. It counts like any other yes,
-	/// but for a press: then it is refused with `notAllowed`, and the card waits for a tap.
+	/// also for a press. Only a press on something without a name or of an unknown kind, or with money
+	/// on the card or perhaps on the page, is refused with `notAllowed`, and the card waits for a tap.
+	/// When money came onto the page since the card, nothing is pressed and the work gets a new card.
 	val rule: Boolean
 )
 
@@ -301,7 +303,10 @@ data class ComputerCallFollowLinkInner (
 data class ComputerCallActOnPageInner (
 	val stamp: String,
 	val number: Int,
-	val step: ComputerStep
+	val step: ComputerStep,
+	/// Who said yes to this very step. Needed for `secret` alone: a press gets its yes with
+	/// `Allow`.
+	val yes: ComputerSaidYes? = null
 )
 
 /// Generated type representing the anonymous struct variant `ResizeTerminal` of the `Call` Rust enum
@@ -316,6 +321,12 @@ data class ComputerCallResizeTerminalInner (
 @Serializable
 data class ComputerCallEndTerminalInner (
 	val terminal: ComputerId
+)
+
+/// Generated type representing the anonymous struct variant `EndJob` of the `Call` Rust enum
+@Serializable
+data class ComputerCallEndJobInner (
+	val job: ComputerId
 )
 
 @Serializable
@@ -359,7 +370,8 @@ sealed class ComputerCall {
 	/// Things in the phone's own folder. At most 500, otherwise `tooMany`. Answered with `Done` when
 	/// all of it is gone, also when it was gone before. Otherwise with a `Page` of the files that are
 	/// still there, such as one that a program has open. The same again as a new call tries only
-	/// those.
+	/// those. Most of it can come back with `Undo`: the `Did` in the news says until when, and it is
+	/// `expired` sooner when the disk needs the room.
 	@Serializable
 	@SerialName("deleteOwn")
 	data class DeleteOwn(val content: ComputerCallDeleteOwnInner): ComputerCall()
@@ -421,7 +433,7 @@ sealed class ComputerCall {
 	@Serializable
 	@SerialName("lookAtPage")
 	object LookAtPage: ComputerCall()
-	/// Opens where a link of the page with this stamp leads. Nothing is pressed: scripts of the page
+	/// Opens where a link of the page with this stamp leads, also on another website. Nothing is pressed: scripts of the page
 	/// do not hear of it. Answered with a `WebPage`.
 	@Serializable
 	@SerialName("followLink")
@@ -441,7 +453,7 @@ sealed class ComputerCall {
 	@SerialName("actOnPage")
 	data class ActOnPage(val content: ComputerCallActOnPageInner): ComputerCall()
 	/// Answered with the `Terminal` as soon as it runs. The same id never runs it twice. Only for a
-	/// computer with "terminal" in `Hello.can`, like the next five. Since contract 3.
+	/// computer with "terminal" in `Hello.can`, like the next six. Since contract 3.
 	@Serializable
 	@SerialName("runCommand")
 	data class RunCommand(val content: ComputerRunCommand): ComputerCall()
@@ -463,6 +475,12 @@ sealed class ComputerCall {
 	@Serializable
 	@SerialName("endTerminal")
 	data class EndTerminal(val content: ComputerCallEndTerminalInner): ComputerCall()
+	/// This job of the phone is over, and with it the yes to all of its commands: see
+	/// `RunCommand.job`. What still runs goes on. Answered with `Done`, also when the yes was over
+	/// before.
+	@Serializable
+	@SerialName("endJob")
+	data class EndJob(val content: ComputerCallEndJobInner): ComputerCall()
 	/// Answered with `Terminals`.
 	@Serializable
 	@SerialName("showTerminals")
@@ -530,7 +548,8 @@ enum class ComputerWhy(val string: String) {
 	VisitOver("visitOver"),
 	@SerialName("phoneNotKnown")
 	PhoneNotKnown("phoneNotKnown"),
-	/// This phone may only use the AI, or may not fetch. For a terminal: a rule said yes, no person.
+	/// This phone may only use the AI, or may not fetch. For a terminal, and for some
+	/// presses on a website: a rule said yes, no person.
 	@SerialName("notAllowed")
 	NotAllowed("notAllowed"),
 	/// For everybody, or for this phone.
@@ -626,23 +645,26 @@ enum class ComputerWhy(val string: String) {
 	/// contract 3.
 	@SerialName("noBrowser")
 	NoBrowser("noBrowser"),
-	/// A bank or a payment service, or a page that takes a card. Caboose stays away from them.
+	/// A bank or a payment service that nobody added for this phone at the computer. No link of
+	/// another website leads to one either.
 	@SerialName("money")
 	Money("money"),
-	/// It leads to the computer itself or into the network at home.
+	/// It leads to the computer itself or into the network at home, and nobody typed exactly this
+	/// address for this phone at the computer. No page leads to one that somebody typed either.
 	@SerialName("homeNetwork")
 	HomeNetwork("homeNetwork"),
 	/// No address of a website.
 	@SerialName("noWebsite")
 	NoWebsite("noWebsite"),
-	/// A file, or something else that is no page to read.
+	/// A file, or something else that is no page to read. Also a bank that shows nothing until the page
+	/// sends something, which it may not there.
 	@SerialName("noPage")
 	NoPage("noPage"),
 	/// The website did not answer.
 	@SerialName("unreachable")
 	Unreachable("unreachable"),
-	/// It leads to another website. Often a sign-in that has run out: the person signs in again at
-	/// the computer.
+	/// It would carry to another website what was typed on the page. A press asks first, with that
+	/// name on its card. Or the address is not on the website that was named.
 	@SerialName("elsewhere")
 	Elsewhere("elsewhere"),
 	/// Opening it might change something, or a script of the page sends a form another way than it
@@ -657,7 +679,7 @@ enum class ComputerWhy(val string: String) {
 	NothingOpen("nothingOpen"),
 	@SerialName("noWayBack")
 	NoWayBack("noWayBack"),
-	/// So many pages in a row are enough.
+	/// So many pages in a row are enough. No computer says it any more.
 	@SerialName("tooManyPages")
 	TooManyPages("tooManyPages"),
 	/// Somebody signs in to a website for this phone at the computer right now.
@@ -670,8 +692,8 @@ enum class ComputerWhy(val string: String) {
 	/// A step to an order, a purchase or a payment. The person does that, whatever the phone says.
 	@SerialName("order")
 	Order("order"),
-	/// A field for a password, a code or a card, or a text that is the number of a card or an
-	/// account. A phone never fills one in.
+	/// A field for a password or a code, which takes only a `secret` that the person typed. Or a field
+	/// for a card, or a text that is the number of a card or an account: a phone never fills one in.
 	@SerialName("secret")
 	Secret("secret"),
 	/// The thing with this number cannot take this step, such as a link to type into. Look again.
@@ -681,11 +703,20 @@ enum class ComputerWhy(val string: String) {
 	/// yet: `can` says what works now. Since contract 3.
 	@SerialName("terminalOff")
 	TerminalOff("terminalOff"),
+	/// The yes of the person to all commands of this job is over, or never was. Nothing ran: the phone
+	/// asks the person again. Since contract 3.
+	@SerialName("yesOver")
+	YesOver("yesOver"),
 	/// For a quick decision: this computer would answer later than the phone waits, or others wait
 	/// for it already. The phone decides this one its own way. A shorter one may pass. Since
 	/// contract 3.
 	@SerialName("tooSlow")
 	TooSlow("tooSlow"),
+	/// For a step at a bank or a payment service. Somebody at the computer added it for this phone to
+	/// look at: its pages open and its links are followed, and nothing else is ever done there, for no
+	/// yes. Since contract 3; an older phone takes it for `failed`.
+	@SerialName("onlyLooking")
+	OnlyLooking("onlyLooking"),
 	@SerialName("failed")
 	Failed("failed"),
 }
@@ -1079,7 +1110,9 @@ sealed class ComputerPlace {
 	@Serializable
 	@SerialName("folder")
 	data class Folder(val content: ComputerPlaceFolderInner): ComputerPlace()
-	/// The page of a press: the website and the address without a session. Since contract 3.
+	/// Of a press: the website that it sends something to or leads to, and the address of its page
+	/// without a session. A `website` that is not the one of the address is another website, and only
+	/// a tap of the person counts. Since contract 3.
 	@Serializable
 	@SerialName("website")
 	data class Website(val content: ComputerPlaceWebsiteInner): ComputerPlace()
@@ -1127,7 +1160,9 @@ enum class ComputerSaidYes(val string: String) {
 	/// phone.
 	@SerialName("person")
 	Person("person"),
-	/// A rule of the phone or its auto mode. On `ThisComputer` it is `notAllowed`, and nothing runs.
+	/// No person for this step: a rule of the phone, its auto mode, or an assistant within a job. On
+	/// `ThisComputer` it is `notAllowed`, and nothing runs, but for a command of a job that a person
+	/// said yes to: see `RunCommand.job`.
 	@SerialName("rule")
 	Rule("rule"),
 }
@@ -1218,7 +1253,13 @@ data class ComputerRunCommand (
 	/// Below the folder, with "/". Missing: the folder itself.
 	val path: String? = null,
 	/// At most 64 KB, like everything that is typed.
-	val command: String
+	val command: String,
+	/// Only when the person says yes to all commands of a job, and only on `ThisComputer`: a name for
+	/// this job, which no other one ever gets. With `Person` that yes begins, and with `Rule` a later
+	/// command of the job runs by it. When it is over, or never was, `Rule` gets `yesOver` and nothing
+	/// runs: then the phone asks the person again. Missing: the yes is for this command alone. An
+	/// older computer does not know it, and answers a `Rule` with `notAllowed`. Since contract 3.
+	val job: ComputerId? = null
 )
 
 /// Generated type representing the anonymous struct variant `Everyone` of the `Whose` Rust enum
@@ -1521,7 +1562,8 @@ enum class ComputerTerminalEnd(val string: String) {
 	/// A pause, of the computer or for this phone, ends everything that runs.
 	@SerialName("paused")
 	Paused("paused"),
-	/// An open terminal in which nothing ran, and nobody typed or looked for an hour.
+	/// An open terminal in which nothing ran, and nobody typed or looked for an hour. Only from an
+	/// earlier version of Caboose: a newer one lets it stay.
 	@SerialName("idle")
 	Idle("idle"),
 	/// The phone does not see everything any more that it saw when this began.
@@ -1639,12 +1681,12 @@ enum class ComputerThingKind(val string: String) {
 	Password("password"),
 	@SerialName("code")
 	Code("code"),
-	/// The number of a card. A page that takes cards that pay is not shown at all.
+	/// A field for a card that pays, or for the number of a library card. No step goes into it.
 	@SerialName("card")
 	Card("card"),
 }
 
-/// A thing on a page. What stands in a field is never read, of whatever kind it is.
+/// A thing on a page.
 @Serializable
 data class ComputerWebThing (
 	/// From 1 on.
@@ -1652,14 +1694,20 @@ data class ComputerWebThing (
 	val kind: ComputerThingKind,
 	/// At most 80 letters on one line. Empty when the page has none.
 	val label: String,
-	/// For a link: where it leads, without anything that could be a session. Empty when it leads to
-	/// no website.
+	/// For a link: where it leads, without what looks like a session or a key. Empty when it leads
+	/// to no website.
 	val leads: String? = null,
-	/// For a link: whether it leads to the same website. Only then `followLink` opens it.
+	/// For a link: whether it leads to the same website. `followLink` opens it in either case.
 	val sameSite: Boolean? = null,
 	/// For a choice: its options as the page names them, at most 50 of at most 80 letters. Missing
 	/// for every other kind, and on a computer without "actOnWebsites".
-	val options: List<String>? = null
+	val options: List<String>? = null,
+	/// What stands in a field, or what is chosen in a choice, at most 300 letters. Missing for every
+	/// other kind, and where it could be a secret: a password, a code, the number of a card or an
+	/// account. Computers of before leave it out too.
+	val value: String? = null,
+	/// For a tick: whether it is on. Missing for every other kind, and from computers of before.
+	val on: Boolean? = null
 )
 
 /// What a phone gets to see of a page. All of it comes from the website.
@@ -1668,7 +1716,7 @@ data class ComputerWebPage (
 	/// Changes with the page. A number of a thing means something only together with it.
 	val stamp: String,
 	val title: String,
-	/// Without anything that could be a session. At most 300 letters.
+	/// Without what looks like a session or a key. At most 300 letters.
 	val address: String,
 	/// At most 8,000 letters.
 	val text: String,
@@ -1680,9 +1728,9 @@ data class ComputerWebPage (
 	val more: Boolean,
 	/// Something still comes. Looking again later may show more.
 	val loads: Boolean,
-	/// True when the page wanted to send something after a step, such as hints for what is typed,
-	/// and it was held back: from the first step on a page until a press with an OK nothing leaves
-	/// it. Missing when nothing was held back, and before contract 3.
+	/// True when the page wanted to send something and it was held back. From the first step on a page
+	/// until a press with an OK only its own website hears from it. At a bank nothing is sent at all
+	/// but the question for a page. Missing when nothing was held back, and before contract 3.
 	val heldBack: Boolean? = null
 )
 
@@ -1807,6 +1855,12 @@ data class ComputerStepTypeInner (
 	val text: String
 )
 
+/// Generated type representing the anonymous struct variant `Secret` of the `Step` Rust enum
+@Serializable
+data class ComputerStepSecretInner (
+	val text: String
+)
+
 /// Generated type representing the anonymous struct variant `Choose` of the `Step` Rust enum
 @Serializable
 data class ComputerStepChooseInner (
@@ -1832,6 +1886,13 @@ sealed class ComputerStep {
 	@Serializable
 	@SerialName("type")
 	data class Type(val content: ComputerStepTypeInner): ComputerStep()
+	/// A password or a code that the person typed on the phone for this one field, at most 2,000
+	/// letters, after a card that shows the name of the website. Only with `ActOnPage.yes` `person`,
+	/// or it is `notAllowed`. The computer writes it down nowhere and never tells it back. The number
+	/// of a card stays `secret`. A computer of before answers `callNotKnown`.
+	@Serializable
+	@SerialName("secret")
+	data class Secret(val content: ComputerStepSecretInner): ComputerStep()
 	/// The option of a choice with this label, one of `WebThing.options`.
 	@Serializable
 	@SerialName("choose")

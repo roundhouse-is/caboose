@@ -127,7 +127,7 @@ nonisolated enum LineRules {
     static let list = 8 << 20
     static func most(_ call: ComputerCall) -> Int {
         switch call {
-        case .introduce, .seen, .disconnect, .pauseForMe, .answer, .useService, .addFolder, .removeFolder, .open, .take, .typeInTerminal, .resizeTerminal, .endTerminal: self.call
+        case .introduce, .seen, .disconnect, .pauseForMe, .answer, .useService, .addFolder, .removeFolder, .open, .take, .typeInTerminal, .resizeTerminal, .endTerminal, .endJob: self.call
         default: list
         }
     }

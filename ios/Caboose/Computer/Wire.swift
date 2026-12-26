@@ -215,7 +215,9 @@ nonisolated public struct ComputerAllow: Codable, Sendable, Equatable, Hashable 
 	public let ok: ComputerId
 	public let yes: Bool
 	/// Said by a rule of the phone or by auto mode, not by a tap now. It counts like any other yes,
-	/// but for a press: then it is refused with `notAllowed`, and the card waits for a tap.
+	/// also for a press. Only a press on something without a name or of an unknown kind, or with money
+	/// on the card or perhaps on the page, is refused with `notAllowed`, and the card waits for a tap.
+	/// When money came onto the page since the card, nothing is pressed and the work gets a new card.
 	public let rule: Bool
 
 	public init(work: ComputerId, ok: ComputerId, yes: Bool, rule: Bool) {
@@ -622,11 +624,15 @@ nonisolated public struct ComputerCallActOnPageInner: Codable, Sendable, Equatab
 	public let stamp: String
 	public let number: Int
 	public let step: ComputerStep
+	/// Who said yes to this very step. Needed for `secret` alone: a press gets its yes with
+	/// `Allow`.
+	public let yes: ComputerSaidYes?
 
-	public init(stamp: String, number: Int, step: ComputerStep) {
+	public init(stamp: String, number: Int, step: ComputerStep, yes: ComputerSaidYes? = nil) {
 		self.stamp = stamp
 		self.number = number
 		self.step = step
+		self.yes = yes
 	}
 }
 
@@ -651,6 +657,15 @@ nonisolated public struct ComputerCallEndTerminalInner: Codable, Sendable, Equat
 		self.terminal = terminal
 	}
 }
+
+/// Generated type representing the anonymous struct variant `EndJob` of the `Call` Rust enum
+nonisolated public struct ComputerCallEndJobInner: Codable, Sendable, Equatable, Hashable {
+	public let job: ComputerId
+
+	public init(job: ComputerId) {
+		self.job = job
+	}
+}
 nonisolated public enum ComputerCall: Codable, Sendable, Equatable, Hashable {
 	/// The first call of a phone that was let in, and again after an update of either
 	/// side and when what it lacks has changed.
@@ -673,7 +688,8 @@ nonisolated public enum ComputerCall: Codable, Sendable, Equatable, Hashable {
 	/// Things in the phone's own folder. At most 500, otherwise `tooMany`. Answered with `Done` when
 	/// all of it is gone, also when it was gone before. Otherwise with a `Page` of the files that are
 	/// still there, such as one that a program has open. The same again as a new call tries only
-	/// those.
+	/// those. Most of it can come back with `Undo`: the `Did` in the news says until when, and it is
+	/// `expired` sooner when the disk needs the room.
 	case deleteOwn(ComputerCallDeleteOwnInner)
 	/// Answered like `DeleteOwn`.
 	case emptyOwnFolder
@@ -709,7 +725,7 @@ nonisolated public enum ComputerCall: Codable, Sendable, Equatable, Hashable {
 	case openWebsite(ComputerCallOpenWebsiteInner)
 	/// The page that is open, as it is now. Answered with a `WebPage`.
 	case lookAtPage
-	/// Opens where a link of the page with this stamp leads. Nothing is pressed: scripts of the page
+	/// Opens where a link of the page with this stamp leads, also on another website. Nothing is pressed: scripts of the page
 	/// do not hear of it. Answered with a `WebPage`.
 	case followLink(ComputerCallFollowLinkInner)
 	/// The page before this one. Answered with a `WebPage`.
@@ -721,7 +737,7 @@ nonisolated public enum ComputerCall: Codable, Sendable, Equatable, Hashable {
 	/// Only for a computer with "actOnWebsites" in `Hello.can`. Since contract 3.
 	case actOnPage(ComputerCallActOnPageInner)
 	/// Answered with the `Terminal` as soon as it runs. The same id never runs it twice. Only for a
-	/// computer with "terminal" in `Hello.can`, like the next five. Since contract 3.
+	/// computer with "terminal" in `Hello.can`, like the next six. Since contract 3.
 	case runCommand(ComputerRunCommand)
 	/// Answered with the `Terminal`.
 	case openTerminal(ComputerOpenTerminal)
@@ -733,6 +749,10 @@ nonisolated public enum ComputerCall: Codable, Sendable, Equatable, Hashable {
 	/// Ends a command or an open terminal at once, with everything that it started. Its output stays.
 	/// Answered with `Done`, also when it had ended before.
 	case endTerminal(ComputerCallEndTerminalInner)
+	/// This job of the phone is over, and with it the yes to all of its commands: see
+	/// `RunCommand.job`. What still runs goes on. Answered with `Done`, also when the yes was over
+	/// before.
+	case endJob(ComputerCallEndJobInner)
 	/// Answered with `Terminals`.
 	case showTerminals
 
@@ -768,6 +788,7 @@ nonisolated public enum ComputerCall: Codable, Sendable, Equatable, Hashable {
 			typeInTerminal,
 			resizeTerminal,
 			endTerminal,
+			endJob,
 			showTerminals
 	}
 
@@ -922,6 +943,11 @@ nonisolated public enum ComputerCall: Codable, Sendable, Equatable, Hashable {
 					self = .endTerminal(content)
 					return
 				}
+			case .endJob:
+				if let content = try? container.decode(ComputerCallEndJobInner.self, forKey: .content) {
+					self = .endJob(content)
+					return
+				}
 			case .showTerminals:
 				self = .showTerminals
 				return
@@ -1020,6 +1046,9 @@ nonisolated public enum ComputerCall: Codable, Sendable, Equatable, Hashable {
 		case .endTerminal(let content):
 			try container.encode(CodingKeys.endTerminal, forKey: .type)
 			try container.encode(content, forKey: .content)
+		case .endJob(let content):
+			try container.encode(CodingKeys.endJob, forKey: .type)
+			try container.encode(content, forKey: .content)
 		case .showTerminals:
 			try container.encode(CodingKeys.showTerminals, forKey: .type)
 		}
@@ -1094,7 +1123,8 @@ nonisolated public enum ComputerWhy: String, Codable, Sendable, Equatable, Hasha
 	case removed
 	case visitOver
 	case phoneNotKnown
-	/// This phone may only use the AI, or may not fetch. For a terminal: a rule said yes, no person.
+	/// This phone may only use the AI, or may not fetch. For a terminal, and for some
+	/// presses on a website: a rule said yes, no person.
 	case notAllowed
 	/// For everybody, or for this phone.
 	case paused
@@ -1158,18 +1188,21 @@ nonisolated public enum ComputerWhy: String, Codable, Sendable, Equatable, Hasha
 	/// For a website, like the next twelve: no browser is installed that the computer can use. Since
 	/// contract 3.
 	case noBrowser
-	/// A bank or a payment service, or a page that takes a card. Caboose stays away from them.
+	/// A bank or a payment service that nobody added for this phone at the computer. No link of
+	/// another website leads to one either.
 	case money
-	/// It leads to the computer itself or into the network at home.
+	/// It leads to the computer itself or into the network at home, and nobody typed exactly this
+	/// address for this phone at the computer. No page leads to one that somebody typed either.
 	case homeNetwork
 	/// No address of a website.
 	case noWebsite
-	/// A file, or something else that is no page to read.
+	/// A file, or something else that is no page to read. Also a bank that shows nothing until the page
+	/// sends something, which it may not there.
 	case noPage
 	/// The website did not answer.
 	case unreachable
-	/// It leads to another website. Often a sign-in that has run out: the person signs in again at
-	/// the computer.
+	/// It would carry to another website what was typed on the page. A press asks first, with that
+	/// name on its card. Or the address is not on the website that was named.
 	case elsewhere
 	/// Opening it might change something, or a script of the page sends a form another way than it
 	/// stands. Nothing was sent: a press with an OK, or the person, does this.
@@ -1179,7 +1212,7 @@ nonisolated public enum ComputerWhy: String, Codable, Sendable, Equatable, Hasha
 	/// No page is open, or it was closed after a while. Open the website again.
 	case nothingOpen
 	case noWayBack
-	/// So many pages in a row are enough.
+	/// So many pages in a row are enough. No computer says it any more.
 	case tooManyPages
 	/// Somebody signs in to a website for this phone at the computer right now.
 	case signsIn
@@ -1188,18 +1221,25 @@ nonisolated public enum ComputerWhy: String, Codable, Sendable, Equatable, Hasha
 	case unclear
 	/// A step to an order, a purchase or a payment. The person does that, whatever the phone says.
 	case order
-	/// A field for a password, a code or a card, or a text that is the number of a card or an
-	/// account. A phone never fills one in.
+	/// A field for a password or a code, which takes only a `secret` that the person typed. Or a field
+	/// for a card, or a text that is the number of a card or an account: a phone never fills one in.
 	case secret
 	/// The thing with this number cannot take this step, such as a link to type into. Look again.
 	case notThisThing
 	/// Nobody at the computer has switched this on for this phone, or its small computer is not ready
 	/// yet: `can` says what works now. Since contract 3.
 	case terminalOff
+	/// The yes of the person to all commands of this job is over, or never was. Nothing ran: the phone
+	/// asks the person again. Since contract 3.
+	case yesOver
 	/// For a quick decision: this computer would answer later than the phone waits, or others wait
 	/// for it already. The phone decides this one its own way. A shorter one may pass. Since
 	/// contract 3.
 	case tooSlow
+	/// For a step at a bank or a payment service. Somebody at the computer added it for this phone to
+	/// look at: its pages open and its links are followed, and nothing else is ever done there, for no
+	/// yes. Since contract 3; an older phone takes it for `failed`.
+	case onlyLooking
 	case failed
 }
 
@@ -1894,7 +1934,9 @@ nonisolated public struct ComputerPlaceWebsiteInner: Codable, Sendable, Equatabl
 }
 nonisolated public enum ComputerPlace: Codable, Sendable, Equatable, Hashable {
 	case folder(ComputerPlaceFolderInner)
-	/// The page of a press: the website and the address without a session. Since contract 3.
+	/// Of a press: the website that it sends something to or leads to, and the address of its page
+	/// without a session. A `website` that is not the one of the address is another website, and only
+	/// a tap of the person counts. Since contract 3.
 	case website(ComputerPlaceWebsiteInner)
 
 	enum CodingKeys: String, CodingKey, Codable {
@@ -1989,7 +2031,9 @@ nonisolated public enum ComputerSaidYes: String, Codable, Sendable, Equatable, H
 	/// A person tapped for it, or typed it with their own hands into the open terminal on the
 	/// phone.
 	case person
-	/// A rule of the phone or its auto mode. On `ThisComputer` it is `notAllowed`, and nothing runs.
+	/// No person for this step: a rule of the phone, its auto mode, or an assistant within a job. On
+	/// `ThisComputer` it is `notAllowed`, and nothing runs, but for a command of a job that a person
+	/// said yes to: see `RunCommand.job`.
 	case rule
 }
 
@@ -2119,13 +2163,20 @@ nonisolated public struct ComputerRunCommand: Codable, Sendable, Equatable, Hash
 	public let path: String?
 	/// At most 64 KB, like everything that is typed.
 	public let command: String
+	/// Only when the person says yes to all commands of a job, and only on `ThisComputer`: a name for
+	/// this job, which no other one ever gets. With `Person` that yes begins, and with `Rule` a later
+	/// command of the job runs by it. When it is over, or never was, `Rule` gets `yesOver` and nothing
+	/// runs: then the phone asks the person again. Missing: the yes is for this command alone. An
+	/// older computer does not know it, and answers a `Rule` with `notAllowed`. Since contract 3.
+	public let job: ComputerId?
 
-	public init(on: ComputerRunsOn, yes: ComputerSaidYes, folder: ComputerId? = nil, path: String? = nil, command: String) {
+	public init(on: ComputerRunsOn, yes: ComputerSaidYes, folder: ComputerId? = nil, path: String? = nil, command: String, job: ComputerId? = nil) {
 		self.on = on
 		self.yes = yes
 		self.folder = folder
 		self.path = path
 		self.command = command
+		self.job = job
 	}
 }
 
@@ -2662,7 +2713,8 @@ nonisolated public enum ComputerTerminalEnd: String, Codable, Sendable, Equatabl
 	case stoppedThere
 	/// A pause, of the computer or for this phone, ends everything that runs.
 	case paused
-	/// An open terminal in which nothing ran, and nobody typed or looked for an hour.
+	/// An open terminal in which nothing ran, and nobody typed or looked for an hour. Only from an
+	/// earlier version of Caboose: a newer one lets it stay.
 	case idle
 	/// The phone does not see everything any more that it saw when this began.
 	case foldersChanged
@@ -2807,33 +2859,41 @@ nonisolated public enum ComputerThingKind: String, Codable, Sendable, Equatable,
 	case tick
 	case password
 	case code
-	/// The number of a card. A page that takes cards that pay is not shown at all.
+	/// A field for a card that pays, or for the number of a library card. No step goes into it.
 	case card
 }
 
-/// A thing on a page. What stands in a field is never read, of whatever kind it is.
+/// A thing on a page.
 nonisolated public struct ComputerWebThing: Codable, Sendable, Equatable, Hashable {
 	/// From 1 on.
 	public let number: Int
 	public let kind: ComputerThingKind
 	/// At most 80 letters on one line. Empty when the page has none.
 	public let label: String
-	/// For a link: where it leads, without anything that could be a session. Empty when it leads to
-	/// no website.
+	/// For a link: where it leads, without what looks like a session or a key. Empty when it leads
+	/// to no website.
 	public let leads: String?
-	/// For a link: whether it leads to the same website. Only then `followLink` opens it.
+	/// For a link: whether it leads to the same website. `followLink` opens it in either case.
 	public let sameSite: Bool?
 	/// For a choice: its options as the page names them, at most 50 of at most 80 letters. Missing
 	/// for every other kind, and on a computer without "actOnWebsites".
 	public let options: [String]?
+	/// What stands in a field, or what is chosen in a choice, at most 300 letters. Missing for every
+	/// other kind, and where it could be a secret: a password, a code, the number of a card or an
+	/// account. Computers of before leave it out too.
+	public let value: String?
+	/// For a tick: whether it is on. Missing for every other kind, and from computers of before.
+	public let on: Bool?
 
-	public init(number: Int, kind: ComputerThingKind, label: String, leads: String? = nil, sameSite: Bool? = nil, options: [String]? = nil) {
+	public init(number: Int, kind: ComputerThingKind, label: String, leads: String? = nil, sameSite: Bool? = nil, options: [String]? = nil, value: String? = nil, on: Bool? = nil) {
 		self.number = number
 		self.kind = kind
 		self.label = label
 		self.leads = leads
 		self.sameSite = sameSite
 		self.options = options
+		self.value = value
+		self.on = on
 	}
 }
 
@@ -2842,7 +2902,7 @@ nonisolated public struct ComputerWebPage: Codable, Sendable, Equatable, Hashabl
 	/// Changes with the page. A number of a thing means something only together with it.
 	public let stamp: String
 	public let title: String
-	/// Without anything that could be a session. At most 300 letters.
+	/// Without what looks like a session or a key. At most 300 letters.
 	public let address: String
 	/// At most 8,000 letters.
 	public let text: String
@@ -2854,9 +2914,9 @@ nonisolated public struct ComputerWebPage: Codable, Sendable, Equatable, Hashabl
 	public let more: Bool
 	/// Something still comes. Looking again later may show more.
 	public let loads: Bool
-	/// True when the page wanted to send something after a step, such as hints for what is typed,
-	/// and it was held back: from the first step on a page until a press with an OK nothing leaves
-	/// it. Missing when nothing was held back, and before contract 3.
+	/// True when the page wanted to send something and it was held back. From the first step on a page
+	/// until a press with an OK only its own website hears from it. At a bank nothing is sent at all
+	/// but the question for a page. Missing when nothing was held back, and before contract 3.
 	public let heldBack: Bool?
 
 	public init(stamp: String, title: String, address: String, text: String, cut: Bool, things: [ComputerWebThing], more: Bool, loads: Bool, heldBack: Bool? = nil) {
@@ -3146,6 +3206,15 @@ nonisolated public struct ComputerStepTypeInner: Codable, Sendable, Equatable, H
 	}
 }
 
+/// Generated type representing the anonymous struct variant `Secret` of the `Step` Rust enum
+nonisolated public struct ComputerStepSecretInner: Codable, Sendable, Equatable, Hashable {
+	public let text: String
+
+	public init(text: String) {
+		self.text = text
+	}
+}
+
 /// Generated type representing the anonymous struct variant `Choose` of the `Step` Rust enum
 nonisolated public struct ComputerStepChooseInner: Codable, Sendable, Equatable, Hashable {
 	public let option: String
@@ -3171,6 +3240,11 @@ nonisolated public enum ComputerStep: Codable, Sendable, Equatable, Hashable {
 	case press(ComputerStepPressInner)
 	/// Into a field, in place of what stands there, at most 2,000 letters. It sends nothing.
 	case type(ComputerStepTypeInner)
+	/// A password or a code that the person typed on the phone for this one field, at most 2,000
+	/// letters, after a card that shows the name of the website. Only with `ActOnPage.yes` `person`,
+	/// or it is `notAllowed`. The computer writes it down nowhere and never tells it back. The number
+	/// of a card stays `secret`. A computer of before answers `callNotKnown`.
+	case secret(ComputerStepSecretInner)
 	/// The option of a choice with this label, one of `WebThing.options`.
 	case choose(ComputerStepChooseInner)
 	case tick(ComputerStepTickInner)
@@ -3178,6 +3252,7 @@ nonisolated public enum ComputerStep: Codable, Sendable, Equatable, Hashable {
 	enum CodingKeys: String, CodingKey, Codable {
 		case press,
 			type,
+			secret,
 			choose,
 			tick
 	}
@@ -3198,6 +3273,11 @@ nonisolated public enum ComputerStep: Codable, Sendable, Equatable, Hashable {
 			case .type:
 				if let content = try? container.decode(ComputerStepTypeInner.self, forKey: .content) {
 					self = .type(content)
+					return
+				}
+			case .secret:
+				if let content = try? container.decode(ComputerStepSecretInner.self, forKey: .content) {
+					self = .secret(content)
 					return
 				}
 			case .choose:
@@ -3223,6 +3303,9 @@ nonisolated public enum ComputerStep: Codable, Sendable, Equatable, Hashable {
 			try container.encode(content, forKey: .content)
 		case .type(let content):
 			try container.encode(CodingKeys.type, forKey: .type)
+			try container.encode(content, forKey: .content)
+		case .secret(let content):
+			try container.encode(CodingKeys.secret, forKey: .type)
 			try container.encode(content, forKey: .content)
 		case .choose(let content):
 			try container.encode(CodingKeys.choose, forKey: .type)

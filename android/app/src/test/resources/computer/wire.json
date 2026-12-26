@@ -196,67 +196,83 @@
               "label": "My loans",
               "leads": "https://library.example/loans",
               "number": 1,
+              "on": null,
               "options": null,
-              "sameSite": true
+              "sameSite": true,
+              "value": null
             },
             {
               "kind": "button",
               "label": "Search",
               "leads": null,
               "number": 2,
+              "on": null,
               "options": null,
-              "sameSite": null
+              "sameSite": null,
+              "value": null
             },
             {
               "kind": "field",
               "label": "Search",
               "leads": null,
               "number": 3,
+              "on": null,
               "options": null,
-              "sameSite": null
+              "sameSite": null,
+              "value": "The Lighthouse"
             },
             {
               "kind": "choice",
               "label": "Search in",
               "leads": null,
               "number": 4,
+              "on": null,
               "options": [
                 "Books",
                 "Films"
               ],
-              "sameSite": null
+              "sameSite": null,
+              "value": "Books"
             },
             {
               "kind": "tick",
-              "label": "Search",
+              "label": "Only free ones",
               "leads": null,
               "number": 5,
+              "on": true,
               "options": null,
-              "sameSite": null
+              "sameSite": null,
+              "value": null
             },
             {
               "kind": "password",
               "label": "Search",
               "leads": null,
               "number": 6,
+              "on": null,
               "options": null,
-              "sameSite": null
+              "sameSite": null,
+              "value": null
             },
             {
               "kind": "code",
               "label": "Search",
               "leads": null,
               "number": 7,
+              "on": null,
               "options": null,
-              "sameSite": null
+              "sameSite": null,
+              "value": null
             },
             {
               "kind": "card",
               "label": "Search",
               "leads": null,
               "number": 8,
+              "on": null,
               "options": null,
-              "sameSite": null
+              "sameSite": null,
+              "value": null
             }
           ],
           "title": "Town library"
@@ -798,7 +814,8 @@
               "means": "Renews The Lighthouse"
             },
             "type": "press"
-          }
+          },
+          "yes": null
         },
         "type": "actOnPage"
       },
@@ -809,6 +826,7 @@
         "content": {
           "command": "ls -l | sort",
           "folder": "f-1",
+          "job": null,
           "on": "thisComputer",
           "path": "June",
           "yes": "person"
@@ -864,9 +882,18 @@
     },
     {
       "call": {
-        "type": "showTerminals"
+        "content": {
+          "job": "j-1"
+        },
+        "type": "endJob"
       },
       "id": "k-32"
+    },
+    {
+      "call": {
+        "type": "showTerminals"
+      },
+      "id": "k-33"
     },
     {
       "call": {
@@ -882,7 +909,7 @@
         },
         "type": "introduce"
       },
-      "id": "k-33"
+      "id": "k-34"
     },
     {
       "call": {
@@ -898,7 +925,7 @@
         },
         "type": "introduce"
       },
-      "id": "k-34"
+      "id": "k-35"
     },
     {
       "call": {
@@ -910,7 +937,7 @@
         },
         "type": "list"
       },
-      "id": "k-35"
+      "id": "k-36"
     },
     {
       "call": {
@@ -924,7 +951,7 @@
         },
         "type": "find"
       },
-      "id": "k-36"
+      "id": "k-37"
     },
     {
       "call": {
@@ -934,7 +961,7 @@
         },
         "type": "showList"
       },
-      "id": "k-37"
+      "id": "k-38"
     },
     {
       "call": {
@@ -946,7 +973,7 @@
         },
         "type": "allow"
       },
-      "id": "k-38"
+      "id": "k-39"
     },
     {
       "call": {
@@ -958,7 +985,7 @@
         },
         "type": "allow"
       },
-      "id": "k-39"
+      "id": "k-40"
     },
     {
       "call": {
@@ -989,20 +1016,49 @@
         },
         "type": "lookInto"
       },
-      "id": "k-40"
+      "id": "k-41"
     },
     {
       "call": {
         "content": {
           "command": "ls -l | sort",
           "folder": "f-1",
+          "job": null,
           "on": "smallComputer",
           "path": "June",
           "yes": "rule"
         },
         "type": "runCommand"
       },
-      "id": "k-41"
+      "id": "k-42"
+    },
+    {
+      "call": {
+        "content": {
+          "command": "du -sh June",
+          "folder": null,
+          "job": "j-1",
+          "on": "thisComputer",
+          "path": null,
+          "yes": "person"
+        },
+        "type": "runCommand"
+      },
+      "id": "k-43"
+    },
+    {
+      "call": {
+        "content": {
+          "command": "du -sh June",
+          "folder": null,
+          "job": "j-1",
+          "on": "thisComputer",
+          "path": null,
+          "yes": "rule"
+        },
+        "type": "runCommand"
+      },
+      "id": "k-44"
     },
     {
       "call": {
@@ -1014,11 +1070,29 @@
               "text": "Winter Birds"
             },
             "type": "type"
-          }
+          },
+          "yes": null
         },
         "type": "actOnPage"
       },
-      "id": "k-42"
+      "id": "k-45"
+    },
+    {
+      "call": {
+        "content": {
+          "number": 4,
+          "stamp": "p-3",
+          "step": {
+            "content": {
+              "text": "Fern-4711"
+            },
+            "type": "secret"
+          },
+          "yes": "person"
+        },
+        "type": "actOnPage"
+      },
+      "id": "k-46"
     },
     {
       "call": {
@@ -1030,11 +1104,12 @@
               "option": "Books"
             },
             "type": "choose"
-          }
+          },
+          "yes": null
         },
         "type": "actOnPage"
       },
-      "id": "k-43"
+      "id": "k-47"
     },
     {
       "call": {
@@ -1046,11 +1121,12 @@
               "on": true
             },
             "type": "tick"
-          }
+          },
+          "yes": null
         },
         "type": "actOnPage"
       },
-      "id": "k-44"
+      "id": "k-48"
     },
     {
       "call": {
@@ -1067,7 +1143,7 @@
         },
         "type": "start"
       },
-      "id": "k-45"
+      "id": "k-49"
     },
     {
       "call": {
@@ -1083,7 +1159,7 @@
         },
         "type": "start"
       },
-      "id": "k-46"
+      "id": "k-50"
     },
     {
       "call": {
@@ -1113,7 +1189,7 @@
         },
         "type": "start"
       },
-      "id": "k-47"
+      "id": "k-51"
     },
     {
       "call": {
@@ -1143,7 +1219,7 @@
         },
         "type": "start"
       },
-      "id": "k-48"
+      "id": "k-52"
     },
     {
       "call": {
@@ -1173,7 +1249,7 @@
         },
         "type": "start"
       },
-      "id": "k-49"
+      "id": "k-53"
     },
     {
       "call": {
@@ -1203,7 +1279,7 @@
         },
         "type": "start"
       },
-      "id": "k-50"
+      "id": "k-54"
     },
     {
       "call": {
@@ -1236,7 +1312,7 @@
         },
         "type": "start"
       },
-      "id": "k-51"
+      "id": "k-55"
     },
     {
       "call": {
@@ -1266,7 +1342,7 @@
         },
         "type": "start"
       },
-      "id": "k-52"
+      "id": "k-56"
     },
     {
       "call": {
@@ -1293,7 +1369,7 @@
         },
         "type": "start"
       },
-      "id": "k-53"
+      "id": "k-57"
     },
     {
       "call": {
@@ -1309,7 +1385,7 @@
         },
         "type": "start"
       },
-      "id": "k-54"
+      "id": "k-58"
     },
     {
       "call": {
@@ -1325,7 +1401,7 @@
         },
         "type": "start"
       },
-      "id": "k-55"
+      "id": "k-59"
     },
     {
       "call": {
@@ -1341,7 +1417,7 @@
         },
         "type": "start"
       },
-      "id": "k-56"
+      "id": "k-60"
     },
     {
       "call": {
@@ -1357,7 +1433,7 @@
         },
         "type": "start"
       },
-      "id": "k-57"
+      "id": "k-61"
     }
   ],
   "Fault": [
@@ -1629,7 +1705,17 @@
     {
       "seconds": null,
       "until": null,
+      "why": "yesOver"
+    },
+    {
+      "seconds": null,
+      "until": null,
       "why": "tooSlow"
+    },
+    {
+      "seconds": null,
+      "until": null,
+      "why": "onlyLooking"
     },
     {
       "seconds": null,

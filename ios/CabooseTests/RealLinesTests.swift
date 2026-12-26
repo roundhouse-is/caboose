@@ -74,7 +74,7 @@ private final class Here {}
         let most = try #require(Self.vector("line")["most"]), short = try #require(most["short"]?.items).compactMap(\.text)
         #expect(["hello", "state", "call", "list"].map { most[$0]?.count } == [LineRules.hello, LineRules.state, LineRules.call, LineRules.list])
         let calls = try #require(Self.vector("wire")["Called"]?.items).compactMap { $0["call"] }
-        #expect(Set(calls.compactMap { $0["type"]?.text }).count == 32)
+        #expect(Set(calls.compactMap { $0["type"]?.text }).count == 33)
         for c in calls { #expect(LineRules.most(try #require(ContractReading.read(ComputerCall.self, c.encoded))) == (short.contains(c["type"]?.text ?? "") ? LineRules.call : LineRules.list), "\(c)") }
     }
     @Test func aPlainDoorNeverGetsTheKeyOfARealComputer() throws {

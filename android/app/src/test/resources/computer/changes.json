@@ -16,6 +16,7 @@
     "answer",
     "closeWebsite",
     "disconnect",
+    "endJob",
     "endTerminal",
     "find",
     "followLink",

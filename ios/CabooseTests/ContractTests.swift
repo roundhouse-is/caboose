@@ -42,7 +42,7 @@ private final class Here {}
     @Test func everyExampleIsReadAndWrittenWithTheSameMeaning() throws {
         let all = try #require(vector("wire").fields)
         #expect(Set(all.map(\.key)) == Set(types.keys))
-        #expect(all.reduce(0) { $0 + ($1.value.items?.count ?? 0) } >= 173)
+        #expect(all.reduce(0) { $0 + ($1.value.items?.count ?? 0) } >= 174)
         for f in all {
             let type = try #require(types[f.key])
             for (i, e) in (f.value.items ?? []).enumerated() { #expect(try meaning(written(type, e)) == meaning(e), "\(f.key) \(i)") }
