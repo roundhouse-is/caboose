@@ -51,6 +51,7 @@ extension ChatModel: Hashable {
     var activeChats: [ChatModel] { chats }
     /// Chats that were left while an answer was still coming. It goes on, and opening the chat again shows it.
     private var running: [ChatModel] = []
+    private var readingPeople = false
     /// A temporary chat with messages, kept in memory while Chats is shown until another chat opens.
     private(set) var temporary: ChatModel?
     /// The row in Chats that the person just left (or the saved talk from Live), marked and focused on return.
@@ -58,7 +59,7 @@ extension ChatModel: Hashable {
     /// Increments when Chats should scroll and move accessibility focus onto `lastLeft`.
     private(set) var returned = 0
     /// Keeps a chat whose answer began without being opened.
-    func hold(_ c: ChatModel) { running.removeAll { !$0.busy }; if !running.contains(c) { running.append(c) } }
+    func hold(_ c: ChatModel) { running.removeAll { !$0.busy && $0.readsPeople == 0 }; if !running.contains(c) { running.append(c) } }
     func isViewing(_ id: UUID) -> Bool { now?.chat?.id == id || exchange?.chat?.id == id }
     func isWriting(_ chat: Chat) -> Bool { activeChats.contains { $0.chat?.id == chat.id && $0.busy && $0.work?.isCancelled != true } }
     func markReturned(_ mark: ReturnMark?) { lastLeft = mark; if mark != nil { returned += 1 } }
@@ -410,7 +411,7 @@ extension ChatModel: Hashable {
                 if path.isEmpty { markReturned(.temporary) }
             }
         } else {
-            if c.busy, c.work?.isCancelled != true { hold(c) }
+            if c.busy && c.work?.isCancelled != true || c.readsPeople > 0 { hold(c) }
             if path.isEmpty {
                 markReturned(c.chat.map { .chat($0.id) })
             }
@@ -419,8 +420,26 @@ extension ChatModel: Hashable {
     func new() { path = [.chat(ChatModel(app))] }
     /// After a start the app comes back to the chat that still has something to send.
     func start() { if let c = app.store.waits()?.chat { open(c) } else { new() } }
-    /// The one that still answers, or a new one.
-    func model(_ chat: Chat) -> ChatModel { running.first { $0.chat?.id == chat.id && $0.busy } ?? ChatModel(app, chat: chat) }
+    /// The one that still answers or reads for Your people, or a new one.
+    func model(_ chat: Chat) -> ChatModel { running.first { $0.chat?.id == chat.id && ($0.busy || $0.readsPeople > 0) } ?? ChatModel(app, chat: chat) }
+    /// At the opening, when the server answers: reads once more what was not read to its end for Your people, because the app was killed or nobody
+    /// answered.
+    func readPeople() {
+        let l = PeopleWaits(defaults: app.defaults).all
+        guard !l.isEmpty, !readingPeople, app.ready else { return }
+        readingPeople = true
+        Task {
+            defer { readingPeople = false }
+            for one in l {
+                guard let chat = app.store.chat(one.chat.uuidString) else { PeopleWaits(defaults: app.defaults).drop(one.message); continue }
+                let c = chats.first { $0.chat?.id == chat.id } ?? model(chat)
+                // It is being read at this moment.
+                if c.peopleReads[one.message] != nil { continue }
+                if !chats.contains(c) { running.append(c) }
+                await c.readAgain(one)
+            }
+        }
+    }
     /// The way back leads to where it was opened from.
     func open(_ chat: Chat, at place: UUID? = nil) {
         let c = model(chat)
@@ -808,14 +827,14 @@ struct RootView: View {
             switch now { case .active: lines.front(); case .background: lines.away(); default: lines.covered() }
         }
         #endif
-        .onChange(of: app.link) { if app.link == .ok { app.research.wake(); app.shop.waiting.kick(); app.shop.resumeWatches(); Task { await router.timetable.wake(); await app.backups.wake() } } }
+        .onChange(of: app.link) { if app.link == .ok { router.readPeople(); app.research.wake(); app.shop.waiting.kick(); app.shop.resumeWatches(); Task { await router.timetable.wake(); await app.backups.wake() } } }
         .onChange(of: ComputerShelf.shared.computers?.map(\.id)) { app.settleComputers() }
         .onChange(of: phase) { _, now in
             if now == .active { router.receive(); Bell.clear(); Task { await app.phone.look(); await app.near.look(); await router.askNoticesIfDue(); await app.shop.waiting.resume() } }
             if now == .active { app.reopen(); app.shop.waiting.kick(); app.shop.resumeWatches() }
             if now == .background { app.shop.waiting.schedule() }
             if now == .active { if let c = router.now { router.timetable.opened(c) }; Task { await router.timetable.wake(); await router.askNoticesIfDue() } }
-            if now == .active, app.link == .ok { app.research.wake() }
+            if now == .active, app.link == .ok { router.readPeople(); app.research.wake() }
             if now == .active, ComputerSwitch.on { ComputerShelf.shared.load(); Task { await ComputerShelf.shared.wake() } }
             if now == .active { app.settleComputers() }
             if now == .active { Task { await app.backups.wake() }; app.mem.wake(); Task { await app.folders.pass(); router.timetable.plan(); await router.askNoticesIfDue() } }

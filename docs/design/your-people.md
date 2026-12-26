@@ -53,19 +53,24 @@ A question from the folder gets its text at the tail of the message, as every fo
 | Is it true to the message? | Code. Person, name, day and words must stand in the message, or the note is dropped |
 | Which person? | Code, by the names of the folder. Two people of one name, or nobody: one question with a button for each choice |
 | Is it meant so? | The model and the decision model. What may be irony, or of a film or a book, is asked first |
-| Is it private? | The model or the decision model. Illness, faith, debts or a quarrel is noted only when the person asked for a note, and after one tap. When the model finds nothing to note in such a request, the card asks about the person's own sentence |
+| Is it private? | The model or the decision model. Illness, faith or a quarrel is noted only after one tap. When such a thing does not fit a note, the card asks about the person's own sentence. An allergy, no coffee and what is owed are private for the decision model alone, and it is not asked about those |
 
 | Said | What happens |
 |---|---|
 | About somebody of the folder, for sure | Noted, with **Undo** |
 | About one of two people of that name | "Which Anna?" |
 | About somebody who is not there | "Nora is not in Your people", with **Add Nora** |
-| A question, perhaps irony or a film, something for next time that nobody asked to note, a day in the next two weeks, or no decision model to ask | "Note this about Ada?" with one tap |
-| Lent, owed or promised | The person's own sentence, whole. Other words easily turn round who promised it to whom. When the sentence tells something private besides, such as "Jonas is broke and has asked me for money", one tap first |
+| A question, perhaps irony or a film, something private, a quoted sentence of somebody else, something for next time that nobody asked to note, or no decision model to ask | "Note this about Ada?" with one tap |
+| What somebody likes, where the words of the model leave out the "not" of the sentence, or are not those of the message | The person's own sentence, after one tap |
+| The age of a child or partner who is listed already | Their birthday. A day that is known stays, with the year that follows from the age |
+| What somebody likes, in a sentence with "I" | The decision model says whether the person or the user is meant. In doubt one tap |
+| Lent, owed or promised | The person's own sentence, whole. Other words easily turn round who promised it to whom. |
 | A meal, a visit, a call, who comes when | Nothing |
 | About oneself, somebody famous, a joke, a message to write | Nothing |
 
 **Undo** takes back what the card wrote and nothing else. What the person changed since stays, and somebody who came in with the card stays when there is more on their page by now. The card then says so in one line.
+
+An answer that is made anew does not read the message anew: its card stays, also when the note was taken back. When the app is closed or no server answers before the message is read, it is read once more at the next opening, and the card comes into the same chat.
 
 The model that answers cannot know yet what comes of the message, so it reads only that a card will show it. With the next message it reads what was noted, asked or taken back. The part of a chat that was sent before stays as it was. The `folder` tool can write a note as well when the person asks for it in other words, by the same rules. A message of more than 600 characters is not read for this, and neither is a file or a pasted text: that is seldom the person telling about a friend.
 

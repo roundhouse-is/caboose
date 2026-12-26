@@ -97,6 +97,8 @@ Paul was born on 4 May 1990 -> {"notes":[{"person":"Paul","whose":"","who":"know
 My colleague Olga knits -> {"notes":[{"person":"Olga","whose":"","who":"known","kind":"like","words":"knits","name":"","day":""}],"private":false,"joke":false,"doubt":false,"asked":false}
 Paul and I both love jazz -> {"notes":[{"person":"Paul","whose":"","who":"known","kind":"like","words":"loves jazz","name":"","day":""}],"private":false,"joke":false,"doubt":false,"asked":false}
 I told Paul that I love cheese -> {"notes":[],"private":false,"joke":false,"doubt":false,"asked":false}
+Unlike Paul, I hate rain -> {"notes":[],"private":false,"joke":false,"doubt":false,"asked":false}
+Last week Paul was in Rome -> {"notes":[],"private":false,"joke":false,"doubt":false,"asked":false}
 What does Paul like? -> {"notes":[],"private":false,"joke":false,"doubt":false,"asked":false}
 Remember that Paul does not want to talk about his divorce -> {"notes":[{"person":"Paul","whose":"","who":"known","kind":"next","words":"does not want to talk about his divorce","name":"","day":""}],"private":true,"joke":false,"doubt":false,"asked":true}
 Eva and I have dinner on Friday -> {"notes":[],"private":false,"joke":false,"doubt":false,"asked":false}
@@ -106,14 +108,14 @@ Write to Eva that I am late -> {"notes":[],"private":false,"joke":false,"doubt":
     static func input(_ text: String, _ today: Day) -> String { "Today is \(today.full.split(separator: " ")[0]) \(today.iso).\nMessage:\n\(text)" }
 
     private static let kinds: [String: FolderEntry.Kind] = ["like": .like, "dislike": .like, "close": .person, "birthday": .date, "date": .date, "next": .next, "owe": .owe]
-    private static let most = 3, longestWords = 200, soon = 14, enough = 0.7
+    private static let most = 3, longestWords = 200, enough = 0.7
 
     /// What `raw`, the answer of the model, has of `text` that may be kept. Nil when the answer cannot be read.
     static func of(_ raw: String, _ text: String, _ book: People.Book, _ today: Day, _ say: Say?) -> [Found]? {
         guard let all = FolderRead.whole(raw), let list = all["notes"]?.items?.filter({ $0.fields != nil }) else { return nil }
         func told(_ k: String) -> Bool { all[k]?.word == "true" }
         if told("joke") { return [] }
-        var out: [Found] = []
+        var out: [Found] = [], lost = false
         for o in list {
             func s(_ k: String) -> String { (o[k]?.word ?? "").split(whereSeparator: \.isWhitespace).joined(separator: " ") }
             guard let kind = kinds[s("kind").lowercased()] else { continue }
@@ -122,53 +124,61 @@ Write to Eva that I am late -> {"notes":[],"private":false,"joke":false,"doubt":
             if who == "public" || who == "self" || !stands(name, text) { continue }
             // The two are easily turned round: "Tobi, son of Sam" is told of Sam.
             if !whose.isEmpty, book.named(name, text).none, !book.named(whose, text).none { swap(&name, &whose) }
-            // What is owed between them and the user is about money and no secret.
-            let secret = told("private") || (say?.secret ?? 0) >= secretAt && kind != .owe
-            if secret, !told("asked") { continue }
-            // What stands before them soon may be a plain appointment, and what to say next time only the user knows.
-            // A whole sentence about a debt can tell more: "Jonas is broke and has asked me for money".
-            let more = kind == .owe && (say?.secret ?? 0) >= secretAt && joined.hit(text)
-            let firm = sure(text, say) && !more && !told("doubt") && (told("asked") || kind != .next && (say?.other ?? 1) < otherSure)
+            // What is owed between them and the user is about money, and an allergy or no coffee is what they like or not. The decision model
+            // takes both for private.
+            let secret = told("private") || (say?.secret ?? 0) >= secretAt && kind != .owe && kind != .like
+            // What to say next time only the user knows.
+            let firm = !secret && sure(text, say) && !told("doubt") && !quoted(text) && (kind != .like && s("kind").lowercased() != "date" || own(text, s("words"))) && !(kind == .like && turned(text, s("words"))) && !(s("kind").lowercased() == "date" && guessed(given(s), text, today)) && (told("asked") || kind != .next && (say?.other ?? 1) < otherSure)
             // "My brother Jonas" and "Tante Vera" are Jonas and Vera.
             if flat(text).contains("\(flat(whose)) \(flat(name))") { whose = "" }
             let at = book.named(name, text)
-            guard let note = note(kind, s, whose, at, name, text, today) else { continue }
+            // "Lea and Sam are fighting" makes neither the son or partner of the other.
+            guard !(secret && kind == .person), var note = note(kind, s, whose, at, name, text, today) else { lost = true; continue }
             let f: Found
             if let p = at.sure {
+                note = fit(note, p, today)
                 if known(note, p) { continue }
-                let near = note.kind == .date && note.label == People.once && FolderCheck.date(note.value).map { $0 <= today.plus(days: soon) } == true
-                f = Found(state: secret || !firm || near ? .ask : .keep, person: p.id, name: p.name, notes: [note], secret: secret)
+                f = Found(state: firm ? .keep : .ask, person: p.id, name: p.name, notes: [note], secret: secret)
             } else if !at.maybe.isEmpty {
-                f = Found(state: .which, person: 0, name: said(name, text), notes: [note], options: at.maybe.map(\.id))
+                f = Found(state: .which, person: 0, name: said(name, text), notes: [note], options: at.maybe.map(\.id), secret: secret)
             } else {
                 let proper = People.proper(name)
-                if at.away || secret || proper.isEmpty || who != "known" { continue }
-                f = Found(state: .new, person: 0, name: said(proper, text), notes: [note])
+                if at.away || proper.isEmpty || who != "known" { continue }
+                f = Found(state: .new, person: 0, name: said(proper, text), notes: [note], secret: secret)
             }
             if let i = out.firstIndex(where: { $0.state == f.state && $0.person == f.person && $0.name == f.name }) {
                 if !out[i].notes.contains(note) { out[i].notes.append(note) }
                 out[i].secret = out[i].secret || f.secret
             } else { out.append(f) }
         }
-        // The user asked for a note on something private and the model gave none: the card asks about their own sentence.
-        if out.isEmpty, told("asked"), told("private") || (say?.secret ?? 0) >= secretAt {
+        // Something private that the user asked to note, or that the model found and could not put into a note: the card asks about their own
+        // sentence.
+        if out.isEmpty, told("asked") || lost, told("private") || (say?.secret ?? 0) >= secretAt {
             let l = book.there(text), note = PersonNote(kind: .next, words: sentence(text, ""))
             if l.count == 1 { return [Found(state: .ask, person: l[0].id, name: l[0].name, notes: [note], secret: true)] }
             if l.count > 1 { return [Found(state: .which, person: 0, name: "", notes: [note], options: l.map(\.id), secret: true)] }
         }
         // The message names somebody else of the list and tells nothing of them: "Lea told me that Ada climbs".
         let there = book.there(text).map(\.id), whom = Set(out.map(\.person))
+        // "Unlike Theo, I can't stand cheese" tells of the user.
+        let own = me.hit(text)
         var done: [Found] = []
         for var f in out.prefix(most) {
             if f.state == .keep || f.state == .ask, there.count > 1 {
                 // A note about Lea that names Ada is not read right.
                 if f.notes.contains(where: { n in book.there(n.words).contains { $0.id != f.person } }) { f.state = .which; f.person = 0; f.name = ""; f.options = there }
                 else if !whom.isSuperset(of: there) { f.options = there }
-            }
+            } else if f.state == .keep, own, f.notes.contains(where: { $0.kind == .like }) { f.options = [f.person, user] }
             if !done.contains(where: { $0.state == f.state && $0.person == f.person && $0.name == f.name && $0.options == f.options }) { done.append(f) }
         }
         return done
     }
+
+    /// Among the options of a `Found` the user themselves, who can be meant with "I" and is on no page.
+    private static let user = 0
+    private static let me = Finder(#"\b(?:I|[Ii]ch)\b"#)
+    /// The names of the options of `f`, for `whose`.
+    static func names(_ f: Found, _ book: People.Book) -> [String] { f.options.compactMap { $0 == user ? "the user themselves" : book.person($0)?.name } }
 
     /// Asked of the decision model for a `Found` that is kept and has options.
     static func whose(_ f: Found, _ today: Day, _ names: [String]) -> Question {
@@ -178,14 +188,14 @@ Write to Eva that I am late -> {"notes":[],"private":false,"joke":false,"doubt":
     static func settled(_ f: Found, _ odds: [String: Double]?) -> Found {
         guard f.state == .keep || f.state == .ask, !f.options.isEmpty else { return f }
         var f = f
-        if (f.options.firstIndex(of: f.person).flatMap { odds?["p\($0)"] } ?? 0) >= enough { f.options = [] } else { f.state = .which; f.person = 0; f.name = "" }
+        if (f.options.firstIndex(of: f.person).flatMap { odds?["p\($0)"] } ?? 0) >= enough { f.options = [] } else if f.options.contains(user) { f.state = .ask; f.options = [] } else { f.state = .which; f.person = 0; f.name = "" }
         return f
     }
 
     /// `notes` as entries of the person `p`, the changed ones first: a person has one birthday, so another one takes its place.
-    static func entries(_ notes: [PersonNote], _ p: People.Person) -> (change: [FolderEntry], add: [[FolderEntry]]) {
+    static func entries(_ notes: [PersonNote], _ p: People.Person, _ today: Day) -> (change: [FolderEntry], add: [[FolderEntry]]) {
         var change: [FolderEntry] = [], add: [[FolderEntry]] = []
-        for n in notes where !known(n, p) {
+        for n in notes.map({ fit($0, p, today) }) where !known(n, p) {
             guard let whose = n.of == 0 ? p : p.close.first(where: { $0.id == n.of }) else { continue }
             if n.label == People.birthday, var b = whose.birthday { b.value = n.value; change.append(b); continue }
             var e = FolderEntry(kind: n.kind, label: n.label, words: n.label == People.birthday ? "" : n.words, value: n.value, due: n.kind == .person ? "" : n.due, quote: "", mail: 0, at: .distantPast)
@@ -197,10 +207,15 @@ Write to Eva that I am late -> {"notes":[],"private":false,"joke":false,"doubt":
         return (change, add)
     }
 
+    /// The day of the model. "03-14" is one without a year.
+    private static func given(_ s: (String) -> String) -> String {
+        let d = s("day").isEmpty ? s("date") : s("day")
+        return d.wholeMatch(of: /[0-9]{2}-[0-9]{2}/) == nil ? d : "--" + d
+    }
     private static func note(_ kind: FolderEntry.Kind, _ s: (String) -> String, _ whose: String, _ at: People.Named, _ name: String, _ text: String, _ today: Day) -> PersonNote? {
         var w = s("words"); while w.hasSuffix(".") { w.removeLast() }
         w = String(w.prefix(longestWords))
-        let words = !w.isEmpty && holds(text, w) ? w : nil
+        let words = Self.own(text, w) ? w : nil
         // Somebody close to them, whom the message names or calls their son.
         let l = whose.isEmpty ? [] : (at.sure?.close ?? []).filter { People.alike(whose, $0.name) || $0.role.lowercased() == whose.lowercased() }
         let close = at.close ?? (l.count == 1 ? l[0] : nil), him = close?.name ?? whose
@@ -210,7 +225,7 @@ Write to Eva that I am late -> {"notes":[],"private":false,"joke":false,"doubt":
             guard let x = words ?? (t.count <= longestWords ? t : nil) else { return nil }
             return People.upper(him.isEmpty || x.lowercased().contains(him.lowercased()) ? x : "\(him): \(x)")
         }
-        let day = s("day").isEmpty ? s("date") : s("day")
+        let day = given(s)
         switch kind {
         case .person:
             guard let n = [s("name"), whose].first(where: { stands($0, text) && !People.alike($0, name) }) else { return nil }
@@ -221,9 +236,9 @@ Write to Eva that I am late -> {"notes":[],"private":false,"joke":false,"doubt":
             if him.isEmpty { return PersonNote(kind: kind, value: v, label: People.birthday) }
             return close.map { PersonNote(kind: kind, words: $0.name, value: v, label: People.birthday, of: $0.id) }
         case .date:
-            guard let words = own(), let d = self.day(day, text, today) else { return nil }
+            guard let words = own(), let d = self.day(day, text, today) ?? named(day, text, today) else { return nil }
             return PersonNote(kind: kind, words: words, value: d.iso, label: People.once)
-        case .like: return own().map { PersonNote(kind: kind, words: $0) }
+        case .like: return (turned(text, words ?? "") ? String(sentence(text, words ?? "").prefix(longestWords)) : own()).map { PersonNote(kind: kind, words: $0) }
         // Who promised or lent it to whom is easily turned round by other words, so the user's own sentence stands there.
         case .owe: return PersonNote(kind: kind, words: sentence(text, s("words")), due: due(day, text, today))
         default: return own().map { PersonNote(kind: kind, words: $0, due: due(day, text, today)) }
@@ -240,16 +255,51 @@ Write to Eva that I am late -> {"notes":[],"private":false,"joke":false,"doubt":
         while x.hasSuffix(".") { x.removeLast() }
         return People.upper(x)
     }
-    private static let joined = Finder(#"(?i),|\b(?:and|but|because|und|aber|weil)\b"#)
+    private static let not = Finder(#"(?i)n['\u2019]t\b|\b(?:not|cannot|no|never|without|nicht|kein\p{L}*|nie|niemals|ohne)\b"#)
+    private static let against = Finder(#"(?i)\b(?:dislik|hat(?:es?|ed)\b|avoid|allerg|hass|verabscheu)"#)
+    /// True when `words` leave out the "not" of the sentence they are from, so that they may say the opposite: "Unlike Theo, I can't stand
+    /// cheese".
+    private static func turned(_ text: String, _ words: String) -> Bool { !words.isEmpty && not.hit(sentence(text, words)) && !not.hit(words) && !against.hit(words) }
+    /// True when `words` are of `text`. Others can say something else, and then the sentence itself stands on the card.
+    private static func own(_ text: String, _ words: String) -> Bool { !words.isBlank && holds(text, words) && People.words(words).contains { !not.hit($0) } }
+    private static let quote = Finder(#"["\u201c\u201d\u201e\u00ab\u00bb]([^"\u201c\u201d\u201e\u00ab\u00bb]+)["\u201c\u201d\u201e\u00ab\u00bb]"#)
+    /// True when `text` has a sentence of somebody else in it. One or two words are a title.
+    private static func quoted(_ text: String) -> Bool { quote.groups(text).contains { People.words(($0.last ?? "") ?? "").count > 2 } }
     /// With an hour it is a reminder, which rings and is no line of Your turn.
     private static let clock = Finder(#"(?i)(?<!\d)\d{1,2}(?::\d{2}|\s*(?:uhr|am|pm|o'clock)\b)"#)
+
+    /// `n` as it goes to the page of `p`: the age of somebody who is listed there already is their birthday, and what is known of a day stays
+    /// next to a new age or year.
+    private static func fit(_ n: PersonNote, _ p: People.Person, _ today: Day) -> PersonNote {
+        var b = n
+        if n.kind == .person {
+            guard !n.due.isEmpty, let c = p.close.first(where: { People.alike(n.value, $0.name) }) else { return n }
+            b = PersonNote(kind: .date, words: c.name, value: n.due, label: People.birthday, of: c.id)
+        }
+        guard b.label == People.birthday, let was = (b.of == 0 ? p : p.close.first { $0.id == b.of })?.birthday?.value else { return b }
+        b.value = joined(was, b.value, today)
+        return b
+    }
+    /// The birthday `now`, with the day or the year of `was` where it has none.
+    static func joined(_ was: String, _ now: String, _ today: Day) -> String {
+        let day = was.wholeMatch(of: /(?:-|[0-9]{4})-([0-9]{2}-[0-9]{2})/).map { String($0.1) }, year = was.count == 4 ? Int(was) : nil
+        if now.hasPrefix("--") { return year != nil ? was + now.dropFirst() : day.map(now.hasSuffix) == true ? was : now }
+        let age = now.hasPrefix("age:") ? Int(now.dropFirst(4)) : nil
+        guard let day else { return year.flatMap { y in age.map { (today.year - y - 1...today.year - y).contains($0) } } == true ? was : now }
+        guard let y = age.map({ today.year - $0 - (day > String(format: "%02d-%02d", today.month, today.day) ? 1 : 0) }) ?? (now.count == 4 ? Int(now) : nil) else { return now }
+        let whole = String(format: "%04d-", y) + day
+        return Day(whole) == nil ? now : whole
+    }
+    private static let likes: Set = ["likes", "like", "loves", "love", "enjoys", "mag", "liebt"]
+    /// "Likes tulips" and "Tulips" are one.
+    private static func gist(_ s: String) -> [String] { let l = People.words(s), rest = l.filter { !likes.contains($0) }; return rest.isEmpty ? l : rest }
 
     /// True when the page of `p` says it already.
     private static func known(_ n: PersonNote, _ p: People.Person) -> Bool {
         switch n.kind {
         case .person: p.close.contains { People.alike(n.value, $0.name) }
         case .date: (n.of != 0 ? p.close.first { $0.id == n.of }?.dates ?? [] : p.dates).contains { $0.label == n.label && $0.value == n.value }
-        default: (p.likes + p.open(p.next) + p.open(p.owe)).contains { $0.kind == n.kind && flat($0.words) == flat(n.words) }
+        default: (p.likes + p.open(p.next) + p.open(p.owe)).contains { $0.kind == n.kind && gist($0.words) == gist(n.words) }
         }
     }
 
@@ -302,13 +352,25 @@ Write to Eva that I am late -> {"notes":[],"private":false,"joke":false,"doubt":
     }
     /// The day that `text` names, where the model means `day` by it, or nil.
     static func day(_ day: String, _ text: String, _ today: Day) -> Day? {
-        guard let d = FolderCheck.date(day) ?? ymd(day).flatMap({ Day(String(format: "%04d-%02d-%02d", today.year, $0.m, $0.d)) }) else { return nil }
+        guard let d = meant(day, today) else { return nil }
         if let s = FolderDates.find(text).first(where: { $0.day == d.day && $0.month == d.month && !$0.unsure }) {
             func of(_ y: Int) -> Day? { Day(String(format: "%04d-%02d-%02d", y, s.month, s.day)) }
             return s.year.map(of) ?? of(today.year).flatMap { $0 < today ? of(today.year + 1) : $0 }
         }
         return days(text, today).contains(d) ? d : nil
     }
+    private static func meant(_ day: String, _ today: Day) -> Day? { FolderCheck.date(day) ?? ymd(day).flatMap { Day(String(format: "%04d-%02d-%02d", today.year, $0.m, $0.d)) } }
+    /// The one day that `text` writes out, else the first that it means with "tomorrow" or "Friday", for when the model gave another or none.
+    /// What was "last Tuesday" for the model is over.
+    private static func named(_ day: String, _ text: String, _ today: Day) -> Day? {
+        written(text, today) ?? (meant(day, today).map { $0 < today } == true ? nil : days(text, today).min())
+    }
+    private static func written(_ text: String, _ today: Day) -> Day? {
+        let l = FolderDates.find(text)
+        return l.count == 1 && !l[0].unsure ? day(String(format: "--%02d-%02d", l[0].month, l[0].day), text, today) : nil
+    }
+    /// True when neither the model nor a written date says which day it is, as with "Friday" and another day of the model.
+    private static func guessed(_ day: String, _ text: String, _ today: Day) -> Bool { self.day(day, text, today) == nil && written(text, today) == nil }
     /// The days of the next two weeks that `text` means with "tomorrow" or "Friday".
     private static func days(_ text: String, _ today: Day) -> [Day] {
         let w = FolderDates.weekdays(text)

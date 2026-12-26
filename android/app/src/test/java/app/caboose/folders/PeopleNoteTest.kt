@@ -41,7 +41,7 @@ class PeopleNoteTest {
 
     @Test fun anotherBirthdayTakesThePlaceOfTheOneOnThePage() {
         val lea = book.person(5)!!
-        val (change, add) = PeopleNote.entries(listOf(PersonNote(People.DATE, value = "1990-06-12", label = People.BIRTHDAY), PersonNote(People.PERSON, "son", "Tobi", due = "age:4")), lea)
+        val (change, add) = PeopleNote.entries(listOf(PersonNote(People.DATE, value = "1990-06-12", label = People.BIRTHDAY), PersonNote(People.PERSON, "son", "Tobi", due = "age:4")), lea, today)
         assertEquals(listOf(21L to "1990-06-12"), change.map { it.id to it.value })
         assertEquals(listOf(listOf("person" to 5L, "date" to PeopleWork.FIRST)), add.map { l -> l.map { it.kind to it.about } })
     }

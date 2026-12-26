@@ -119,7 +119,9 @@ import SwiftData
     /// The message that stands on the screen first, instead of the newest.
     @ObservationIgnored var place: UUID?
     /// The messages that were read for Your people or still are, see `peopleTail`.
-    @ObservationIgnored var peopleReads: [UUID: Task<[PeopleCard]?, Never>] = [:]
+    @ObservationIgnored var peopleReads: [UUID: Task<PeopleRead, Never>] = [:]
+    /// How many of them still are.
+    @ObservationIgnored var readsPeople = 0
 
     init(_ app: AppModel, store: Store? = nil, chat: Chat? = nil) {
         let store = store ?? app.store
@@ -329,8 +331,11 @@ import SwiftData
         let jobs = entries[(at + 1)...].filter { $0.kind == .computerJob }
         forget(jobs)
         // A card that a person scanned after the answer is no part of it.
-        // What was noted about somebody of Your people stays noted, so its card and Undo stay too.
-        let after = entries[(at + 1)...].filter { !jobs.contains($0) && ($0.kind != .folder || FolderSlip($0.text)?.people?.state != .kept) }, tools = Set(after.flatMap(\.steps).map(\.tool))
+        // What was noted about somebody of Your people stays noted, so its card and Undo stay too. A card of this very message stays as it is, so
+        // nothing is noted twice or against an Undo.
+        let of = entries[at].id
+        func stays(_ e: Entry) -> Bool { (e.kind == .folder ? FolderSlip(e.text)?.people : nil).map { $0.state == .kept || $0.message == of } == true }
+        let after = entries[(at + 1)...].filter { !jobs.contains($0) && !stays($0) }, tools = Set(after.flatMap(\.steps).map(\.tool))
         let old = after.filter { !($0.kind == .letter && !tools.contains(LetterTool.name) || $0.kind == .bill && !tools.contains("bill_read")) }
         let written = old.compactMap { DocCard.of($0)?.doc }
         // Research that was started behind the plus has no answer in front of it.

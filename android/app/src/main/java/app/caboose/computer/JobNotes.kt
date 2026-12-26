@@ -6,6 +6,7 @@ import app.caboose.agent.Gates
 import app.caboose.agent.MadeRows
 import app.caboose.data.AppDb
 import app.caboose.data.ChatDao
+import app.caboose.folders.PeopleCard
 import app.caboose.data.Message
 import app.caboose.data.Prefs
 import kotlinx.coroutines.sync.Mutex
@@ -90,7 +91,12 @@ object JobNotes {
 
     /** Puts the [cards] of a chat under its newest message, whose answer is made anew. */
     suspend fun below(dao: ChatDao, chat: String, cards: List<Long>) { one.withLock {
-        dao.messagesOnce(chat).filter { it.id in cards }.forEach { dao.deleteMessage(it.id); dao.insert(it.copy(id = 0)) }
+        val all = dao.messagesOnce(chat); val newest = all.lastOrNull { it.role == "user" }?.id ?: 0
+        all.filter { it.id in cards }.forEach { m ->
+            // The message has another number now.
+            val people = PeopleCard.of(m.content)?.takeIf { it.message == PeopleCard.NEWEST }?.copy(message = newest)
+            dao.deleteMessage(m.id); dao.insert(m.copy(id = 0, content = people?.text() ?: m.content))
+        }
     } }
 
     /** Puts the card of [work] into [chat], where its run goes on. So one job keeps one card. */

@@ -93,6 +93,8 @@ Paul was born on 4 May 1990 -> {"notes":[{"person":"Paul","whose":"","who":"know
 My colleague Olga knits -> {"notes":[{"person":"Olga","whose":"","who":"known","kind":"like","words":"knits","name":"","day":""}],"private":false,"joke":false,"doubt":false,"asked":false}
 Paul and I both love jazz -> {"notes":[{"person":"Paul","whose":"","who":"known","kind":"like","words":"loves jazz","name":"","day":""}],"private":false,"joke":false,"doubt":false,"asked":false}
 I told Paul that I love cheese -> {"notes":[],"private":false,"joke":false,"doubt":false,"asked":false}
+Unlike Paul, I hate rain -> {"notes":[],"private":false,"joke":false,"doubt":false,"asked":false}
+Last week Paul was in Rome -> {"notes":[],"private":false,"joke":false,"doubt":false,"asked":false}
 What does Paul like? -> {"notes":[],"private":false,"joke":false,"doubt":false,"asked":false}
 Remember that Paul does not want to talk about his divorce -> {"notes":[{"person":"Paul","whose":"","who":"known","kind":"next","words":"does not want to talk about his divorce","name":"","day":""}],"private":true,"joke":false,"doubt":false,"asked":true}
 Eva and I have dinner on Friday -> {"notes":[],"private":false,"joke":false,"doubt":false,"asked":false}
@@ -102,14 +104,14 @@ Write to Eva that I am late -> {"notes":[],"private":false,"joke":false,"doubt":
     private val DAY = DateTimeFormatter.ofPattern("EEEE yyyy-MM-dd", Locale.ENGLISH)
 
     private val KIND = mapOf("like" to People.LIKE, "dislike" to People.LIKE, "close" to People.PERSON, "birthday" to People.DATE, "date" to People.DATE, "next" to People.NEXT, "owe" to People.OWE)
-    private const val MOST = 3; private const val WORDS = 200; private const val SOON = 14L
+    private const val MOST = 3; private const val WORDS = 200
 
     /** What [raw], the answer of the model, has of [text] that may be kept. Null when the answer cannot be read. */
     fun of(raw: String, text: String, book: People.Book, today: LocalDate, say: Say?): List<Found>? {
         val all = FolderRead.whole(raw) ?: return null; val list = (all["notes"] as? JsonArray ?: return null).mapNotNull { it as? JsonObject }
         fun told(k: String) = (all[k] as? JsonPrimitive)?.contentOrNull == "true"
         if (told("joke")) return emptyList()
-        val out = LinkedHashMap<Triple<String, Long, String>, Found>()
+        val out = LinkedHashMap<Triple<String, Long, String>, Found>(); var lost = false
         for (o in list) {
             fun s(k: String) = (o[k] as? JsonPrimitive)?.contentOrNull.orEmpty().replace(Regex("\\s+"), " ").trim()
             val kind = KIND[s("kind").lowercase()] ?: continue; val who = s("who").lowercase()
@@ -117,34 +119,36 @@ Write to Eva that I am late -> {"notes":[],"private":false,"joke":false,"doubt":
             if (who == "public" || who == "self" || !stands(name, text)) continue
             // The two are easily turned round: "Tobi, son of Sam" is told of Sam.
             if (whose.isNotEmpty() && book.named(name, text).none && !book.named(whose, text).none) name = whose.also { whose = name }
-            // What is owed between them and the user is about money and no secret.
-            val secret = told("private") || say != null && say.private >= PRIVATE_AT && kind != People.OWE
-            if (secret && !told("asked")) continue
-            // What stands before them soon may be a plain appointment, and what to say next time only the user knows.
-            // A whole sentence about a debt can tell more: "Jonas is broke and has asked me for money".
-            val firm = sure(text, say) && !(kind == People.OWE && say!!.private >= PRIVATE_AT && joined.containsMatchIn(text)) && !told("doubt") && (told("asked") || kind != People.NEXT && say!!.other < OTHER_SURE)
+            // What is owed between them and the user is about money, and an allergy or no coffee is what they like or not. The decision model takes both for private.
+            val secret = told("private") || say != null && say.private >= PRIVATE_AT && kind != People.OWE && kind != People.LIKE
+            // What to say next time only the user knows.
+            val firm = !secret && sure(text, say) && !told("doubt") && !quoted(text) && (kind != People.LIKE && s("kind").lowercase() != "date" || own(text, s("words"))) && !(kind == People.LIKE && turned(text, s("words"))) && !(kind == People.DATE && s("kind").lowercase() == "date" && guessed(given(::s), text, today)) && (told("asked") || kind != People.NEXT && say!!.other < OTHER_SURE)
             // "My brother Jonas" and "Tante Vera" are Jonas and Vera.
             if ("${flat(whose)} ${flat(name)}" in flat(text)) whose = ""
             val at = book.named(name, text)
-            val p = at.sure; val note = note(kind, ::s, whose, at, name, text, today) ?: continue
+            val p = at.sure; // "Lea and Sam are fighting" makes neither the son or partner of the other.
+            val note = (if (secret && kind == People.PERSON) null else note(kind, ::s, whose, at, name, text, today))?.let { n -> if (p == null) n else fit(n, p, today) } ?: run { lost = true; null } ?: continue
             val f = when {
-                p != null -> if (known(note, p)) continue else Found(if (secret || !firm || note.kind == People.DATE && note.label == People.ONCE && LocalDate.parse(note.value) <= today.plusDays(SOON)) ASK else KEEP, p.id, p.name, listOf(note), secret = secret)
-                at.maybe.isNotEmpty() -> Found(WHICH, 0, said(name, text), listOf(note), at.maybe.map { it.id })
-                at.away || secret || People.proper(name).isEmpty() -> continue
-                else -> if (who != "known") continue else Found(NEW, 0, said(People.proper(name), text), listOf(note))
+                p != null -> if (known(note, p)) continue else Found(if (firm) KEEP else ASK, p.id, p.name, listOf(note), secret = secret)
+                at.maybe.isNotEmpty() -> Found(WHICH, 0, said(name, text), listOf(note), at.maybe.map { it.id }, secret)
+                at.away || People.proper(name).isEmpty() -> continue
+                else -> if (who != "known") continue else Found(NEW, 0, said(People.proper(name), text), listOf(note), secret = secret)
             }
             val key = Triple(f.state, f.person, f.name)
             out[key] = out[key]?.let { it.copy(notes = (it.notes + note).distinct(), secret = it.secret || f.secret) } ?: f
         }
-        // The user asked for a note on something private and the model gave none: the card asks about their own sentence.
-        if (out.isEmpty() && told("asked") && (told("private") || say != null && say.private >= PRIVATE_AT)) book.there(text).let { l ->
+        // Something private that the user asked to note, or that the model found and could not put into a note: the card asks about their own sentence.
+        if (out.isEmpty() && (told("asked") || lost) && (told("private") || say != null && say.private >= PRIVATE_AT)) book.there(text).let { l ->
             val note = PersonNote(People.NEXT, sentence(text, ""))
             if (l.size == 1) return listOf(Found(ASK, l[0].id, l[0].name, listOf(note), secret = true)) else if (l.size > 1) return listOf(Found(WHICH, 0, "", listOf(note), l.map { it.id }, secret = true))
         }
         // The message names somebody else of the list and tells nothing of them: "Lea told me that Ada climbs".
         val there = book.there(text)
+        // "Unlike Theo, I can't stand cheese" tells of the user.
+        val self = if (me.containsMatchIn(text)) listOf(USER) else emptyList()
         return out.values.take(MOST).map { f -> when {
-            f.state != KEEP && f.state != ASK || there.size < 2 -> f
+            f.state != KEEP && f.state != ASK -> f
+            there.size < 2 -> if (self.isEmpty() || f.state != KEEP || f.notes.none { it.kind == People.LIKE }) f else f.copy(options = listOf(f.person) + self)
             // A note about Lea that names Ada is not read right.
             f.notes.any { n -> book.there(n.words).any { it.id != f.person } } -> f.copy(state = WHICH, person = 0, name = "", options = there.map { it.id })
             out.values.map { it.person }.containsAll(there.map { it.id }) -> f
@@ -155,13 +159,18 @@ Write to Eva that I am late -> {"notes":[],"private":false,"joke":false,"doubt":
     /** Asked of the decision model for a [Found] that is kept and has options. */
     fun whose(f: Found, today: LocalDate, names: List<String>): JsonObject = Decide.choice("The message names more than one person. Of whom does it tell this: \"${f.notes.joinToString("; ") { it.line(today) }}\"?", names.withIndex().associate { (i, n) -> "p$i" to n })
     /** [f] as it is after that: kept only when [odds] are for the same person, else the person is asked. */
-    fun settled(f: Found, odds: Map<String, Double>?): Found = if (f.state != KEEP && f.state != ASK || f.options.isEmpty()) f else if ((odds?.get("p${f.options.indexOf(f.person)}") ?: 0.0) >= SURE) f.copy(options = emptyList()) else f.copy(state = WHICH, person = 0, name = "")
+    fun settled(f: Found, odds: Map<String, Double>?): Found = if (f.state != KEEP && f.state != ASK || f.options.isEmpty()) f else if ((odds?.get("p${f.options.indexOf(f.person)}") ?: 0.0) >= SURE) f.copy(options = emptyList()) else if (USER in f.options) f.copy(state = ASK, options = emptyList()) else f.copy(state = WHICH, person = 0, name = "")
     private const val SURE = 0.7
+    /** Among the options of a [Found] the user themselves, who can be meant with "I" and is on no page. */
+    private const val USER = 0L
+    private val me = Regex("\\b(?:I|[Ii]ch)\\b")
+    /** The names of the options of [f], for [whose]. */
+    fun names(f: Found, book: People.Book): List<String> = f.options.mapNotNull { if (it == USER) "the user themselves" else book.person(it)?.name }
 
     /** [notes] as entries of the person [p], the changed ones first: a person has one birthday, so another one takes its place. */
-    fun entries(notes: List<PersonNote>, p: People.Person): Pair<List<FolderEntry>, List<List<FolderEntry>>> {
+    fun entries(notes: List<PersonNote>, p: People.Person, today: LocalDate): Pair<List<FolderEntry>, List<List<FolderEntry>>> {
         val change = ArrayList<FolderEntry>(); val add = ArrayList<List<FolderEntry>>()
-        for (n in notes) {
+        for (n in notes.map { fit(it, p, today) }) {
             if (known(n, p)) continue
             val whose = if (n.of == 0L) p else p.close.firstOrNull { it.id == n.of } ?: continue
             if (n.label == People.BIRTHDAY && whose.birthday != null) { change += whose.birthday.copy(value = n.value); continue }
@@ -171,14 +180,17 @@ Write to Eva that I am late -> {"notes":[],"private":false,"joke":false,"doubt":
         return change to add
     }
 
+    /** The day of the model. "03-14" is one without a year. */
+    private fun given(s: (String) -> String) = s("day").ifEmpty { s("date") }.let { if (Regex("\\d{2}-\\d{2}").matches(it)) "--$it" else it }
+
     private fun note(kind: String, s: (String) -> String, whose: String, at: People.Named, name: String, text: String, today: LocalDate): PersonNote? {
-        val words = s("words").trimEnd('.').take(WORDS).takeIf { it.isNotEmpty() && holds(text, it) }
+        val words = s("words").trimEnd('.').take(WORDS).takeIf { own(text, it) }
         // Somebody close to them, whom the message names or calls their son.
         val close = at.close ?: at.sure?.close.orEmpty().filter { whose.isNotEmpty() && (People.alike(whose, it.name) || it.role.equals(whose, true)) }.singleOrNull()
         val him = close?.name ?: whose
         // Said with the sentence itself where the words of the model are not in it.
         fun own() = (words ?: text.trim().trimEnd('.').takeIf { it.length <= WORDS })?.let { (if (him.isEmpty() || him.lowercase() in it.lowercase()) it else "$him: $it").replaceFirstChar(Char::uppercase) }
-        val day = s("day").ifEmpty { s("date") }
+        val day = given(s)
         return when {
             kind == People.PERSON -> { val n = listOf(s("name"), whose).firstOrNull { stands(it, text) && !People.alike(it, name) } ?: return null
                 PersonNote(kind, words?.takeIf { it.length <= 40 && !People.alike(it, n) }.orEmpty(), n, due = birth(day, text, today).orEmpty()) }
@@ -186,8 +198,8 @@ Write to Eva that I am late -> {"notes":[],"private":false,"joke":false,"doubt":
                 // A birthday of somebody close to them needs their entry.
                 if (him.isEmpty()) PersonNote(kind, value = v, label = People.BIRTHDAY)
                 else close?.let { PersonNote(kind, it.name, v, People.BIRTHDAY, of = it.id) } }
-            kind == People.DATE -> PersonNote(kind, own() ?: return null, "${day(day, text, today) ?: return null}", People.ONCE)
-            kind == People.LIKE -> PersonNote(kind, own() ?: return null)
+            kind == People.DATE -> PersonNote(kind, own() ?: return null, "${day(day, text, today) ?: named(day, text, today) ?: return null}", People.ONCE)
+            kind == People.LIKE -> PersonNote(kind, (if (turned(text, words.orEmpty())) sentence(text, words.orEmpty()).take(WORDS) else own()) ?: return null)
             // Who promised or lent it to whom is easily turned round by other words, so the user's own sentence stands there.
             kind == People.OWE -> PersonNote(kind, sentence(text, s("words")), due = due(day, text, today))
             else -> PersonNote(kind, own() ?: return null, due = due(day, text, today))
@@ -199,15 +211,41 @@ Write to Eva that I am late -> {"notes":[],"private":false,"joke":false,"doubt":
         val w = People.words(words).filter { it.length > 2 }.toSet()
         return text.split(Regex("(?<=[.!?])\\s+|\\n+")).map { it.trim() }.filter { it.isNotEmpty() }.maxBy { x -> People.words(x).count { it in w } }.trimEnd('.').replaceFirstChar(Char::uppercase)
     }
-    private val joined = Regex("(?i),|\\b(?:and|but|because|und|aber|weil)\\b")
+    private val not = Regex("(?i)n['\u2019]t\\b|\\b(?:not|cannot|no|never|without|nicht|kein\\p{L}*|nie|niemals|ohne)\\b")
+    private val against = Regex("(?i)\\b(?:dislik|hat(?:es?|ed)\\b|avoid|allerg|hass|verabscheu)")
+    /** True when [words] leave out the "not" of the sentence they are from, so that they may say the opposite: "Unlike Theo, I can't stand cheese". */
+    private fun turned(text: String, words: String) = words.isNotEmpty() && not.containsMatchIn(sentence(text, words)) && !not.containsMatchIn(words) && !against.containsMatchIn(words)
+    /** True when [words] are of [text]. Others can say something else, and then the sentence itself stands on the card. */
+    private fun own(text: String, words: String) = words.isNotBlank() && holds(text, words) && People.words(words).any { !not.matches(it) }
+    private val quote = Regex("[\"\u201c\u201d\u201e\u00ab\u00bb]([^\"\u201c\u201d\u201e\u00ab\u00bb]+)[\"\u201c\u201d\u201e\u00ab\u00bb]")
+    /** True when [text] has a sentence of somebody else in it. One or two words are a title. */
+    private fun quoted(text: String) = quote.findAll(text).any { People.words(it.groupValues[1]).size > 2 }
     /** With an hour it is a reminder, which rings and is no line of Your turn. */
     private val clock = Regex("(?<!\\d)\\d{1,2}(?::\\d{2}|\\s*(?:uhr|am|pm|o'clock)\\b)", RegexOption.IGNORE_CASE)
+
+    /** [n] as it goes to the page of [p]: the age of somebody who is listed there already is their birthday, and what is known of a day stays next to a new age or year. */
+    private fun fit(n: PersonNote, p: People.Person, today: LocalDate): PersonNote {
+        val b = if (n.kind != People.PERSON) n else p.close.firstOrNull { People.alike(n.value, it.name) }?.takeIf { n.due.isNotEmpty() }?.let { PersonNote(People.DATE, it.name, n.due, People.BIRTHDAY, of = it.id) } ?: return n
+        val was = (if (b.of == 0L) p else p.close.firstOrNull { it.id == b.of })?.birthday?.value
+        return if (b.label != People.BIRTHDAY || was == null) b else b.copy(value = joined(was, b.value, today))
+    }
+    /** The birthday [now], with the day or the year of [was] where it has none. */
+    internal fun joined(was: String, now: String, today: LocalDate): String {
+        val day = Regex("(?:-|\\d{4})-(\\d{2}-\\d{2})").matchEntire(was)?.groupValues?.get(1)
+        if (now.startsWith("--")) return if (Regex("\\d{4}").matches(was)) was + now.drop(1) else if (day != null && now.endsWith(day)) was else now
+        if (day == null) return if (now.startsWith("age:") && was.length == 4 && now.removePrefix("age:").toInt() in today.year - was.toInt() - 1..today.year - was.toInt()) was else now
+        val year = if (now.startsWith("age:")) today.year - now.removePrefix("age:").toInt() - (if (day > "%02d-%02d".format(today.monthValue, today.dayOfMonth)) 1 else 0) else if (now.length == 4) now.toInt() else return now
+        return "%04d-%s".format(year, day).takeIf { FolderCheck.date(it) != null } ?: now
+    }
+    private val likes = setOf("likes", "like", "loves", "love", "enjoys", "mag", "liebt")
+    /** "Likes tulips" and "Tulips" are one. */
+    private fun gist(s: String) = People.words(s).let { l -> l.filter { it !in likes }.ifEmpty { l } }
 
     /** True when the page of [p] says it already. */
     private fun known(n: PersonNote, p: People.Person): Boolean = when (n.kind) {
         People.PERSON -> p.close.any { People.alike(n.value, it.name) }
         People.DATE -> (if (n.of != 0L) p.close.firstOrNull { it.id == n.of }?.dates.orEmpty() else p.dates).any { it.label == n.label && it.value == n.value }
-        else -> (p.likes + p.open(p.next) + p.open(p.owe)).any { it.kind == n.kind && flat(it.words) == flat(n.words) }
+        else -> (p.likes + p.open(p.next) + p.open(p.owe)).any { it.kind == n.kind && gist(it.words) == gist(n.words) }
     }
 
     /** The name as the message has it, without the s of "Sams". */
@@ -245,13 +283,19 @@ Write to Eva that I am late -> {"notes":[],"private":false,"joke":false,"doubt":
     }
     /** The day that [text] names, where the model means [day] by it, or null. */
     internal fun day(day: String, text: String, today: LocalDate): LocalDate? {
-        val d = FolderCheck.date(day) ?: Regex("--(\\d{2})-(\\d{2})").matchEntire(day)?.destructured?.let { (m, x) -> runCatching { LocalDate.of(today.year, m.toInt(), x.toInt()) }.getOrNull() } ?: return null
+        val d = meant(day, today) ?: return null
         FolderDates.find(text).firstOrNull { it.day == d.dayOfMonth && it.month == d.monthValue && !it.unsure }?.let { s ->
             if (s.year != null) return runCatching { LocalDate.of(s.year, s.month, s.day) }.getOrNull()
             return runCatching { LocalDate.of(today.year, s.month, s.day) }.getOrNull()?.let { if (it < today) it.plusYears(1) else it }
         }
         return d.takeIf { it in days(text, today) }
     }
+    private fun meant(day: String, today: LocalDate): LocalDate? = FolderCheck.date(day) ?: Regex("--(\\d{2})-(\\d{2})").matchEntire(day)?.destructured?.let { (m, x) -> runCatching { LocalDate.of(today.year, m.toInt(), x.toInt()) }.getOrNull() }
+    /** The one day that [text] writes out, else the first that it means with "tomorrow" or "Friday", for when the model gave another or none. What was "last Tuesday" for the model is over. */
+    private fun named(day: String, text: String, today: LocalDate): LocalDate? = written(text, today) ?: days(text, today).minOrNull()?.takeIf { meant(day, today)?.let { it < today } != true }
+    private fun written(text: String, today: LocalDate): LocalDate? = FolderDates.find(text).singleOrNull()?.takeIf { !it.unsure }?.let { day("--%02d-%02d".format(it.month, it.day), text, today) }
+    /** True when neither the model nor a written date says which day it is, as with "Friday" and another day of the model. */
+    private fun guessed(day: String, text: String, today: LocalDate) = day(day, text, today) == null && written(text, today) == null
     /** The days of the next two weeks that [text] means with "tomorrow" or "Friday". */
     private fun days(text: String, today: LocalDate): List<LocalDate> = FolderDates.near(text).map { today.plusDays(it.toLong()) } +
         FolderDates.weekdays(text).let { w -> (1L..14L).map(today::plusDays).filter { it.dayOfWeek in w } }
@@ -296,6 +340,7 @@ data class PeopleCard(val folder: Long, val createdAt: Long, /** A state of [Peo
         /** The first line of the card. */
         fun title(c: PeopleCard) = when (c.state) { KEPT -> "Noted about ${c.name}"; PeopleNote.WHICH -> if (c.name.isEmpty()) "Who is this about?" else "Which ${c.name}?"; PeopleNote.NEW -> "${c.name} is not in ${People.NAME}"; PeopleNote.ASK -> "Note this about ${c.name}?"; else -> if (c.all) "Nothing was taken out" else "Taken out again" }
         const val PREFIX = "people:"; const val KEPT = "kept"; const val UNDONE = "undone"
+        /** In [message] while the message is asked again and has no number yet. */ const val NEWEST = -1L
         private val json = Json { ignoreUnknownKeys = true }
         fun of(card: String): PeopleCard? = if (!card.startsWith(PREFIX)) null else runCatching { json.decodeFromString<PeopleCard>(card.removePrefix(PREFIX)) }.getOrNull()
     }

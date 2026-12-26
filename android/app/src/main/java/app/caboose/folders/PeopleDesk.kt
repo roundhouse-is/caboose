@@ -8,6 +8,8 @@ import app.caboose.data.Message
 import app.caboose.data.Prefs
 import app.caboose.net.Decide
 import app.caboose.net.Scored
+import app.caboose.ui.GatewayLink
+import app.caboose.ui.Link
 import app.caboose.agent.StepText
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -15,10 +17,13 @@ import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import java.time.Instant
 import java.time.LocalDate
 
 /** Writes what a chat tells about somebody of Your people onto their page, see [PeopleNote]. */
@@ -27,10 +32,14 @@ object PeopleDesk {
     private const val JUDGE_MS = 10_000L; private const val READ_MS = 60_000L
     /** So long the folder tool waits for a message that is still being read. */
     private const val ASKED_MS = 15_000L
+    /** So long an opening waits for a server. After that the next opening tries. */
+    private const val SERVER_MS = 60_000L
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    /** What came of reading one: null [cards] when it is not worth reading, and [failed] when nobody answered. */
+    private class Read(val cards: List<PeopleCard>?, val failed: Boolean = false)
     /** The last messages that were read or still are, by chat and message. */
-    private val going = LinkedHashMap<Pair<String, Long>, Deferred<List<PeopleCard>?>>()
+    private val going = LinkedHashMap<Pair<String, Long>, Deferred<Read>>()
     /** The cards as they come into a chat, for Live, which shows what it is handed. */
     val placed = MutableSharedFlow<Message>(extraBufferCapacity = 8)
 
@@ -55,14 +64,32 @@ object PeopleDesk {
         return said.joinToString("") { "\n\n[$it]" }
     }
 
-    /** Reads [m] and puts what comes of it into its chat. It goes on when the answer has ended. Null when the message is not worth reading. */
-    private fun reading(ctx: Context, db: AppDb, m: Message, work: FolderWork, f: Folder, text: String, asked: Boolean): Deferred<List<PeopleCard>?> = synchronized(going) {
+    /** Reads [m] and puts what comes of it into its chat. It goes on when the answer has ended. A message that is not read to its end waits in [PeopleWaits], unless this is the second time. */
+    private fun reading(ctx: Context, db: AppDb, m: Message, work: FolderWork, f: Folder, text: String, asked: Boolean, again: Boolean = false): Deferred<Read> = synchronized(going) {
         val key = m.conversationId to m.id
         going[key]?.takeIf { it.isActive } ?: scope.async {
-            read(ctx, work, f, text, asked, m.id) { db.dao().messagesOnce(m.conversationId).any { it.id == m.id } }?.onEach { c ->
+            PeopleWaits.put(ctx, PeopleWaits.One(m.conversationId, m.id, asked, again))
+            val got = read(ctx, work, f, text, asked, m) { db.dao().messagesOnce(m.conversationId).any { it.id == m.id } }
+            got.cards?.forEach { c ->
                 app.caboose.agent.MadeRows.row(AgentEvent.Offer(c.text()), m.conversationId, System.currentTimeMillis())?.let { placed.tryEmit(it.copy(id = db.dao().insert(it))) }
             }
+            if (!got.failed || again) PeopleWaits.drop(ctx, m.conversationId, m.id)
+            got
         }.also { d -> going[key] = d; if (going.size > 20) going -= going.keys.first() }
+    }
+
+    /** At the opening of the app: reads once more what was not read to its end, because the app was killed or no server answered. It waits for a server first. */
+    fun open(ctx: Context) {
+        val left = PeopleWaits.all(ctx); if (left.isEmpty()) return
+        scope.launch {
+            withTimeoutOrNull(SERVER_MS) { GatewayLink.chat().first { it.link == Link.Ok } } ?: return@launch
+            val db = AppDb.get(ctx); val work = FolderDesk.work(ctx)
+            for (one in left) {
+                if (synchronized(going) { going[one.chat to one.message]?.isActive == true } || one !in PeopleWaits.all(ctx)) continue
+                val m = db.dao().messagesOnce(one.chat).firstOrNull { it.id == one.message }; val text = m?.let { FolderTool.lines(listOf(it)).singleOrNull() }?.text; val f = open(work)
+                if (one.again || text == null || f == null || cards(db, m).isNotEmpty()) PeopleWaits.drop(ctx, one.chat, one.message) else reading(ctx, db, m, work, f, text, one.asked, again = true).await()
+            }
+        }
     }
 
     /** The folder tool was asked to note [said]. What the message led to already stands. Blank when it says nothing about anybody. */
@@ -72,30 +99,35 @@ object PeopleDesk {
         env.progress("Looking at ${People.NAME}")
         val cards = withTimeoutOrNull(ASKED_MS) {
             val read = synchronized(going) { going[m.conversationId to m.id] }?.await()
-            cards(env.db, m).ifEmpty { if (read != null) read else reading(env.ctx, env.db, m, work, f, said.text, asked = true).await().orEmpty() }
-        } ?: return StepText.forModel("The message is still being read. A card on the screen shows what is noted from it. Nothing is noted yet. Say so in one short sentence.")
+            cards(env.db, m).ifEmpty { read?.cards ?: reading(env.ctx, env.db, m, work, f, said.text, asked = true).await().let { if (it.failed) null else it.cards.orEmpty() } }
+        } ?: return LATER
         if (cards.isEmpty()) return ""
         env.acted(); val today = LocalDate.now(work.zone)
         return StepText.forModel(cards.joinToString("\n") { it.tail(today) })
     }
 
-    private suspend fun read(ctx: Context, work: FolderWork, f: Folder, text: String, asked: Boolean, message: Long, there: suspend () -> Boolean): List<PeopleCard>? = try {
-        val book = book(work, f); val today = LocalDate.now(work.zone)
-        if (text.length > PeopleNote.LONGEST) null else {
+    private val LATER = StepText.forModel("The message is still being read. A card on the screen shows what is noted from it. Nothing is noted yet. Say so in one short sentence.")
+
+    private suspend fun read(ctx: Context, work: FolderWork, f: Folder, text: String, asked: Boolean, m: Message, there: suspend () -> Boolean): Read = try {
+        // "Tomorrow" is told from the day of the message.
+        val book = book(work, f); val today = Instant.ofEpochMilli(m.createdAt).atZone(work.zone).toLocalDate()
+        if (text.length > PeopleNote.LONGEST) Read(null) else {
             val decide = Decide.of(Prefs.get(ctx).value); val state = buildJsonObject { put("message", text) }
-            val got = decide.scores(buildJsonObject { put("other", Decide.noul(PeopleNote.OTHER)); put("worth", Decide.noul(PeopleNote.WORTH)); put("private", Decide.noul(PeopleNote.PRIVATE)); put("doubt", Decide.noul(PeopleNote.DOUBT)) }, state, JUDGE_MS, "interactive") as? Scored.Of
-            val say = got?.let { g -> PeopleNote.Say(g.p("other") ?: return@let null, g.p("worth") ?: return@let null, g.p("private") ?: return@let null, g.p("doubt") ?: return@let null) }
-            if (!asked && !PeopleNote.reads(text, book, say)) null else {
+            val got = decide.scores(buildJsonObject { put("other", Decide.noul(PeopleNote.OTHER)); put("worth", Decide.noul(PeopleNote.WORTH)); put("private", Decide.noul(PeopleNote.PRIVATE)); put("doubt", Decide.noul(PeopleNote.DOUBT)) }, state, JUDGE_MS, "interactive")
+            val say = (got as? Scored.Of)?.let { g -> PeopleNote.Say(g.p("other") ?: return@let null, g.p("worth") ?: return@let null, g.p("private") ?: return@let null, g.p("doubt") ?: return@let null) }
+            // Without a word of the decision model nobody knows whether somebody new is meant.
+            if (!asked && !PeopleNote.reads(text, book, say)) Read(null, failed = got is Scored.Silent) else {
                 val raw = withTimeoutOrNull(READ_MS) { work.model().ask(PeopleNote.SYSTEM, PeopleNote.input(text, today)) }.orEmpty()
-                PeopleNote.of(raw, text, book, today, say).orEmpty().map { x ->
-                    if (x.options.isEmpty() || x.state == PeopleNote.WHICH) x else PeopleNote.settled(x, (decide.scores(buildJsonObject { put(Decide.ONE, PeopleNote.whose(x, today, x.options.mapNotNull { book.person(it)?.name })) }, state, JUDGE_MS, "interactive") as? Scored.Of)?.odds())
+                val found = PeopleNote.of(raw, text, book, today, say)
+                if (found == null) Read(null, failed = true) else Read(found.map { x ->
+                    if (x.options.isEmpty() || x.state == PeopleNote.WHICH) x else PeopleNote.settled(x, (decide.scores(buildJsonObject { put(Decide.ONE, PeopleNote.whose(x, today, PeopleNote.names(x, book))) }, state, JUDGE_MS, "interactive") as? Scored.Of)?.odds())
                 }.let { l -> if (there()) l else emptyList() }.mapNotNull { x ->
-                    val card = PeopleCard(f.id, f.createdAt, x.state, x.person, x.name, x.notes, x.options, x.secret, message = message)
+                    val card = PeopleCard(f.id, f.createdAt, x.state, x.person, x.name, x.notes, x.options, x.secret, message = m.id)
                     if (x.state == PeopleNote.KEEP) keep(work, card, x.person) else card
-                }
+                })
             }
         }
-    } catch (e: CancellationException) { throw e } catch (_: Exception) { emptyList() }
+    } catch (e: CancellationException) { throw e } catch (_: Exception) { Read(null, failed = true) }
 
     /** Writes what [card] has onto the page of [person], 0 for somebody new of that name. Null when it cannot be written. */
     private suspend fun keep(work: FolderWork, card: PeopleCard, person: Long): PeopleCard? {
@@ -104,7 +136,7 @@ object PeopleDesk {
         suspend fun save(change: List<FolderEntry> = emptyList(), add: List<FolderEntry> = emptyList()) = people.save(f.id, change, add)?.also { added += it.added; was += it.entries } != null
         val id = if (person > 0) person else { if (!save(add = listOf(FolderEntry(kind = People.PERSON, value = card.name, quote = "")))) return null; added.single() }
         val p = book(work, f).person(id) ?: return null
-        val (change, add) = PeopleNote.entries(card.notes, p)
+        val (change, add) = PeopleNote.entries(card.notes, p, LocalDate.now(work.zone))
         if (change.isNotEmpty() && !save(change = change)) return null
         for (l in add) if (!save(add = l)) return null
         if (added.isEmpty() && was.isEmpty()) return null

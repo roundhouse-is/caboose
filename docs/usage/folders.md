@@ -239,7 +239,7 @@ For a birthday you can write "14 June 1990", "14 June", "May 2021" or only an ag
 | **Add**, **Birthdays from your calendar** | Choose from the birthdays that your calendars have. Nothing comes in by itself |
 | Say it in any chat | "Ada likes tulips", "Sam's son is called Tobi", "remind me to ask Lea about the interview". A card shows what was noted, with **Undo** and **Open** |
 
-In a chat Caboose asks with one tap when two people have the name, when somebody is not in the folder yet, or when it is not sure. Something private, such as an illness, is noted only when you ask for it and tap **Keep it**. The answer does not wait for the card, which comes a few seconds later. **Undo** leaves what you changed yourself since then. It needs a folder Your people to begin with.
+In a chat Caboose asks with one tap when two people have the name, when somebody is not in the folder yet, or when it is not sure. Something private, such as an illness, is noted only when you tap **Keep it**. The answer does not wait for the card, which comes a few seconds later. **Undo** leaves what you changed yourself since then, and the same message is not noted again. When the server does not answer, the message is read once more the next time you open Caboose. It needs a folder Your people to begin with.
 
 Tap a line to change it or to **take it out**. The three dots on a person's page have **Change**, **Put away** and **Take out**. Someone who is put away is off the list and out of your chats, and the page stays. Each of these has **Undo** for a few seconds.
 

@@ -15,6 +15,7 @@ import app.caboose.agent.Catalog
 import app.caboose.data.*
 import app.caboose.folders.*
 import app.caboose.net.parseList
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.*
 import okhttp3.mockwebserver.Dispatcher
@@ -67,6 +68,7 @@ class PeopleChatUiTest {
                         val reads = PeopleNote.SYSTEM.take(40) in body; if (!reads) asked += body
                         // The first message is read only when its answer is on the screen.
                         if (reads && "Ada likes tulips" in body) answered.await(30, TimeUnit.SECONDS)
+                        if (reads) { readings += body.takeLast(200); if (fails) return MockResponse().setResponseCode(400).setBody("{}") }
                         MockResponse().setHeader("Content-Type", "text/event-stream").setBody(said(if (reads) read.entries.firstOrNull { it.key in body }?.value ?: """{"notes":[]}""" else "All right."))
                     }
                     else -> MockResponse().setResponseCode(404).setBody("{}")
@@ -101,8 +103,14 @@ class PeopleChatUiTest {
         page.onAllNodes(hasContentDescription("Send") and hasClickAction()).onLast().performClick(); page.waitUntil("the chat model was asked", 30_000) { asked.size > n } }
     private fun tap(text: String) { waits(text); page.onAllNodes(hasClickAction() and named(text)).onLast().let { runCatching { it.performScrollTo() }; it.performClick() }; page.waitForIdle() }
     private fun shot(name: String) { if (tag.isEmpty()) return; page.waitUntil("the answer is whole", 20_000) { !there(hasContentDescription("Stop")) }; page.waitForIdle(); runCatching { inst.uiAutomation.waitForIdle(700, 5_000) }
-        File(ctx.getExternalFilesDir(null), "shots").apply { mkdirs() }.resolve("android-people-chat-$name-$tag.png").outputStream().use { inst.uiAutomation.takeScreenshot().compress(Bitmap.CompressFormat.PNG, 100, it) } }
+        File(ctx.getExternalFilesDir(null), "shots").apply { mkdirs() }.resolve("android-people-chat-$name-$tag.png").outputStream().use { still().compress(Bitmap.CompressFormat.PNG, 100, it) } }
+    /** The screen once two pictures in a row are the same: a card that comes in is there for the test before it is drawn. */
+    private fun still(): Bitmap { var last = inst.uiAutomation.takeScreenshot(); page.waitUntil("the screen stands still", 15_000) { SystemClock.sleep(400); val now = inst.uiAutomation.takeScreenshot(); chat(now).sameAs(chat(last)).also { last = now } }; return last }
+    /** Without the clock above it and the blinking cursor below it. */
+    private fun chat(b: Bitmap) = b.copy(Bitmap.Config.ARGB_8888, false).let { Bitmap.createBitmap(it, 0, it.height / 10, it.width, it.height * 6 / 10) }
     private fun of(id: String) = runBlocking { dao.entriesOnce(folder) }.filter { it.kind == id }.sortedBy { it.id }
+
+    @Volatile private var fails = false; private val readings: MutableList<String> = Collections.synchronizedList(mutableListOf())
 
     @Test fun byHand() = way(1f, "light")
     @Test fun picturesLight() { tag = "normal-light"; way(1f, "light") }
@@ -128,6 +136,19 @@ class PeopleChatUiTest {
         tap("Undo, take this back from Nora"); waits("Nora stays in Your people"); shot("8-stays"); assertEquals(listOf("Old maps"), of(People.LIKE).filter { it.about == nora }.map { it.words })
         tell("Note that Lea is allergic to nuts"); waits("Note this about Lea Brandt?"); assertEquals(2, of(People.LIKE).size); shot("6-private"); tap("Keep it"); page.waitUntil("it is kept", 10_000) { of(People.LIKE).size == 3 }
         tap("Open the page of Lea Brandt"); waits("Likes"); waits("Allergic to nuts"); shot("7-page")
+    }
+
+    /** An undone note stays undone when the message is asked again, and what nobody read is read at the next opening, in the chat it is from. */
+    @Test fun askedAgainAndOpenedAgain() {
+        answered.countDown(); open(1f, "light"); tell("Ada likes tulips"); waits("Noted about Ada Berg"); tap("Undo, take this back"); waits("Taken out again")
+        val n = asked.size; page.onAllNodes(hasClickAction() and named("Regenerate")).onLast().performClick(); page.waitUntil("asked again", 30_000) { asked.size > n }; waits("Taken out again")
+        assertEquals("the message is not read again", 1, readings.size); assertTrue("The user took back what was noted about Ada Berg" in asked.last()); assertTrue(of(People.LIKE).isEmpty())
+        fails = true; tell("Remind me to ask Lea about the interview"); page.waitUntil("the reading has failed", 30_000) { readings.size == 2 && PeopleWaits.all(ctx).size == 1 && !PeopleWaits.all(ctx).single().again }
+        page.waitUntil("the answer is whole", 20_000) { !there(hasContentDescription("Stop")) }; fails = false; new(); tell("Good morning"); page.waitUntil("only the new one is read", 30_000) { readings.size == 3 && PeopleWaits.all(ctx).size == 1 }
+        app!!.moveToState(androidx.lifecycle.Lifecycle.State.CREATED); app!!.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
+        page.waitUntil("it is noted", 30_000) { of(People.NEXT).size == 1 }; page.waitUntil("nothing waits", 10_000) { PeopleWaits.all(ctx).isEmpty() }; assertEquals(4, readings.size)
+        val card = runBlocking { chats.conversations().first().flatMap { chats.messagesOnce(it.id) }.single { PeopleCard.of(it.content)?.name == "Lea Brandt" } }
+        assertTrue("the card is in its own chat", runBlocking { chats.messagesOnce(card.conversationId) }.any { it.content == "Ada likes tulips" })
     }
 
     @Test fun searchFindsAPerson() = search(1f, "light")

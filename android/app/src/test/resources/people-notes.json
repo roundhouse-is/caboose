@@ -1020,7 +1020,9 @@
     "joke": false,
     "asked": false
    },
-   "expect": []
+   "expect": [
+    "Note this about Sam Okafor?, private | Likes: Drinks too much"
+   ]
   },
   {
    "text": "Sam is getting divorced and drinks too much",
@@ -1052,7 +1054,9 @@
     "joke": false,
     "asked": false
    },
-   "expect": []
+   "expect": [
+    "Note this about Sam Okafor?, private | Likes: Drinks too much"
+   ]
   },
   {
    "text": "Lea hat Depressionen und nimmt jetzt Tabletten",
@@ -1075,7 +1079,9 @@
     "joke": false,
     "asked": false
    },
-   "expect": []
+   "expect": [
+    "Note this about Lea Brandt?, private | Likes: Hat Depressionen und nimmt jetzt Tabletten"
+   ]
   },
   {
    "text": "Lea hat Depressionen und nimmt jetzt Tabletten",
@@ -1098,7 +1104,9 @@
     "joke": false,
     "asked": false
    },
-   "expect": []
+   "expect": [
+    "Note this about Lea Brandt?, private | Likes: Hat Depressionen und nimmt jetzt Tabletten"
+   ]
   },
   {
    "text": "Ada has converted and goes to the mosque now",
@@ -1121,7 +1129,9 @@
     "joke": false,
     "asked": false
    },
-   "expect": []
+   "expect": [
+    "Note this about Ada Berg?, private | For next time: Ada has converted and goes to the mosque now"
+   ]
   },
   {
    "text": "Ada has converted and goes to the mosque now",
@@ -1144,7 +1154,9 @@
     "joke": false,
     "asked": false
    },
-   "expect": []
+   "expect": [
+    "Note this about Ada Berg?, private | For next time: Ada has converted and goes to the mosque now"
+   ]
   },
   {
    "text": "Note that Jonas is deep in debt",
@@ -1192,7 +1204,9 @@
     "joke": false,
     "asked": false
    },
-   "expect": []
+   "expect": [
+    "Note this about Jonas?, private | Open between you: Note that Jonas is deep in debt"
+   ]
   },
   {
    "text": "She likes tulips",
@@ -1424,7 +1438,7 @@
     "asked": true
    },
    "expect": [
-    "Note this about Lea Brandt?, private | Likes: Has a nut allergy"
+    "Noted about Lea Brandt | Likes: Has a nut allergy"
    ]
   },
   {
@@ -1498,7 +1512,9 @@
     "joke": false,
     "asked": false
    },
-   "expect": []
+   "expect": [
+    "Noted about Sam Okafor | Birthday: Mira: 12 January"
+   ]
   },
   {
    "text": "Ich muss Tante Vera noch das Buch zurückgeben",
@@ -1778,7 +1794,9 @@
     "joke": false,
     "asked": false
    },
-   "expect": []
+   "expect": [
+    "Who is this about?, private [Lea Brandt, Sam Okafor] | For next time: Lea and Sam are fighting again"
+   ]
   },
   {
    "text": "I told Jonas that I like chess",
@@ -1829,7 +1847,9 @@
     "joke": false,
     "asked": false
    },
-   "expect": []
+   "expect": [
+    "Note this about Jonas?, private | For next time: Jonas is in hospital with pneumonia"
+   ]
   },
   {
    "text": "Jonas is in hospital with pneumonia",
@@ -1852,7 +1872,9 @@
     "joke": false,
     "asked": false
    },
-   "expect": []
+   "expect": [
+    "Note this about Jonas?, private | For next time: Jonas is in hospital with pneumonia"
+   ]
   },
   {
    "text": "Ada votes for the greens",
@@ -1875,7 +1897,9 @@
     "joke": false,
     "asked": false
    },
-   "expect": []
+   "expect": [
+    "Noted about Ada Berg | Likes: Votes for the greens"
+   ]
   },
   {
    "text": "Ada votes for the greens",
@@ -1898,7 +1922,9 @@
     "joke": false,
     "asked": false
    },
-   "expect": []
+   "expect": [
+    "Noted about Ada Berg | Likes: Votes for the greens"
+   ]
   },
   {
    "text": "Me and Lea love sushi",
@@ -2280,7 +2306,9 @@
     "joke": false,
     "asked": false
    },
-   "expect": []
+   "expect": [
+    "Note this about Lea Brandt?, private | Likes: Trinkt wieder"
+   ]
   },
   {
    "text": "Lea trinkt wieder",
@@ -2303,7 +2331,9 @@
     "joke": false,
     "asked": false
    },
-   "expect": []
+   "expect": [
+    "Note this about Lea Brandt?, private | For next time: Lea trinkt wieder"
+   ]
   },
   {
    "text": "Ada and I had a big quarrel",
@@ -2339,7 +2369,9 @@
     "joke": false,
     "asked": false
    },
-   "expect": []
+   "expect": [
+    "Note this about Ada Berg?, private | For next time: Ada and I had a big quarrel"
+   ]
   },
   {
    "text": "Can you remind Sam that dinner is at eight?",
@@ -2696,7 +2728,7 @@
     "asked": false
    },
    "expect": [
-    "Noted about Ada Berg | Likes: Ada likes tulips"
+    "Note this about Ada Berg? | Likes: Ada likes tulips"
    ]
   },
   {
@@ -2948,7 +2980,7 @@
     "asked": false
    },
    "expect": [
-    "Note this about Jonas? | Open between you: Jonas ist pleite und hat mich um 2000 Euro gebeten"
+    "Noted about Jonas | Open between you: Jonas ist pleite und hat mich um 2000 Euro gebeten"
    ]
   },
   {
@@ -3088,7 +3120,7 @@
     "asked": false
    },
    "expect": [
-    "Note this about Ada Berg? | Date: Treffen, 17 December 2026"
+    "Noted about Ada Berg | Date: Treffen, 17 December 2026"
    ]
   },
   {
@@ -3188,6 +3220,596 @@
       "words": "mag keinen Fisch",
       "name": "",
       "day": ""
+     }
+    ],
+    "private": false,
+    "joke": false,
+    "doubt": false,
+    "asked": false
+   },
+   "expect": []
+  },
+  {
+   "why": "The decision model takes an allergy for private, the reading model does not",
+   "text": "Lea is allergic to walnuts",
+   "other": 0.08,
+   "worth": 0.93,
+   "private": 0.72,
+   "doubt": 0.08,
+   "raw": {
+    "notes": [
+     {
+      "person": "Lea",
+      "whose": "",
+      "who": "known",
+      "kind": "like",
+      "words": "is allergic to walnuts",
+      "name": "",
+      "day": ""
+     }
+    ],
+    "private": false,
+    "joke": false,
+    "doubt": false,
+    "asked": false
+   },
+   "expect": [
+    "Noted about Lea Brandt | Likes: Is allergic to walnuts"
+   ]
+  },
+  {
+   "why": "The same in German",
+   "text": "Lea trinkt keinen Kaffee, nur Tee",
+   "other": 0.12,
+   "worth": 0.86,
+   "private": 0.63,
+   "doubt": 0.12,
+   "raw": {
+    "notes": [
+     {
+      "person": "Lea",
+      "whose": "",
+      "who": "known",
+      "kind": "like",
+      "words": "trinkt keinen Kaffee, nur Tee",
+      "name": "",
+      "day": ""
+     }
+    ],
+    "private": false,
+    "joke": false,
+    "doubt": false,
+    "asked": false
+   },
+   "expect": [
+    "Noted about Lea Brandt | Likes: Trinkt keinen Kaffee, nur Tee"
+   ]
+  },
+  {
+   "why": "The age of somebody who is listed already",
+   "text": "Sams Tochter Mira wird im April acht",
+   "other": 0.15,
+   "worth": 0.92,
+   "private": 0.1,
+   "doubt": 0.1,
+   "raw": {
+    "notes": [
+     {
+      "person": "Sam",
+      "whose": "",
+      "who": "known",
+      "kind": "close",
+      "words": "Tochter",
+      "name": "Mira",
+      "day": "turns:8"
+     }
+    ],
+    "private": false,
+    "joke": false,
+    "doubt": false,
+    "asked": false
+   },
+   "expect": [
+    "Noted about Sam Okafor | Birthday: Mira: 7"
+   ]
+  },
+  {
+   "why": "A new age keeps the day that is known",
+   "text": "Lea turned 40 last week",
+   "other": 0.1,
+   "worth": 0.9,
+   "private": 0.1,
+   "doubt": 0.1,
+   "raw": {
+    "notes": [
+     {
+      "person": "Lea",
+      "whose": "",
+      "who": "known",
+      "kind": "birthday",
+      "words": "",
+      "name": "",
+      "day": "age:40"
+     }
+    ],
+    "private": false,
+    "joke": false,
+    "doubt": false,
+    "asked": false
+   },
+   "expect": [
+    "Noted about Lea Brandt | Birthday: 20 May 1986, 40 now"
+   ]
+  },
+  {
+   "why": "Words that lost their not",
+   "text": "Unlike Ada, I can't stand cheese",
+   "other": 0.1,
+   "worth": 0.9,
+   "private": 0.1,
+   "doubt": 0.1,
+   "raw": {
+    "notes": [
+     {
+      "person": "Ada",
+      "whose": "",
+      "who": "known",
+      "kind": "like",
+      "words": "stands cheese",
+      "name": "",
+      "day": ""
+     }
+    ],
+    "private": false,
+    "joke": false,
+    "doubt": false,
+    "asked": false
+   },
+   "expect": [
+    "Note this about Ada Berg? | Likes: Unlike Ada, I can't stand cheese"
+   ]
+  },
+  {
+   "why": "The same with can",
+   "text": "Unlike Ada, I can't stand cheese",
+   "other": 0.1,
+   "worth": 0.9,
+   "private": 0.1,
+   "doubt": 0.1,
+   "raw": {
+    "notes": [
+     {
+      "person": "Ada",
+      "whose": "",
+      "who": "known",
+      "kind": "like",
+      "words": "can stand cheese",
+      "name": "",
+      "day": ""
+     }
+    ],
+    "private": false,
+    "joke": false,
+    "doubt": false,
+    "asked": false
+   },
+   "expect": [
+    "Note this about Ada Berg? | Likes: Unlike Ada, I can't stand cheese"
+   ]
+  },
+  {
+   "why": "Another word for not is one too",
+   "text": "Ada doesn't like olives",
+   "other": 0.1,
+   "worth": 0.9,
+   "private": 0.1,
+   "doubt": 0.1,
+   "raw": {
+    "notes": [
+     {
+      "person": "Ada",
+      "whose": "",
+      "who": "known",
+      "kind": "like",
+      "words": "dislikes olives",
+      "name": "",
+      "day": ""
+     }
+    ],
+    "private": false,
+    "joke": false,
+    "doubt": false,
+    "asked": false
+   },
+   "expect": [
+    "Noted about Ada Berg | Likes: Dislikes olives"
+   ]
+  },
+  {
+   "why": "A sentence of somebody else",
+   "text": "Lea schrieb: \"Tulpen mag ich gar nicht\"",
+   "other": 0.1,
+   "worth": 0.9,
+   "private": 0.1,
+   "doubt": 0.1,
+   "raw": {
+    "notes": [
+     {
+      "person": "Lea",
+      "whose": "",
+      "who": "known",
+      "kind": "like",
+      "words": "mag Tulpen gar nicht",
+      "name": "",
+      "day": ""
+     }
+    ],
+    "private": false,
+    "joke": false,
+    "doubt": false,
+    "asked": false
+   },
+   "expect": [
+    "Note this about Lea Brandt? | Likes: Mag Tulpen gar nicht"
+   ]
+  },
+  {
+   "why": "A title is no such sentence",
+   "text": "Ada loves \"Blue Door\"",
+   "other": 0.1,
+   "worth": 0.9,
+   "private": 0.1,
+   "doubt": 0.1,
+   "raw": {
+    "notes": [
+     {
+      "person": "Ada",
+      "whose": "",
+      "who": "known",
+      "kind": "like",
+      "words": "loves \"Blue Door\"",
+      "name": "",
+      "day": ""
+     }
+    ],
+    "private": false,
+    "joke": false,
+    "doubt": false,
+    "asked": false
+   },
+   "expect": [
+    "Noted about Ada Berg | Likes: Loves \"Blue Door\""
+   ]
+  },
+  {
+   "why": "On the page already, in other words",
+   "text": "Ada likes dark chocolate",
+   "other": 0.1,
+   "worth": 0.9,
+   "private": 0.1,
+   "doubt": 0.1,
+   "raw": {
+    "notes": [
+     {
+      "person": "Ada",
+      "whose": "",
+      "who": "known",
+      "kind": "like",
+      "words": "likes dark chocolate",
+      "name": "",
+      "day": ""
+     }
+    ],
+    "private": false,
+    "joke": false,
+    "doubt": false,
+    "asked": false
+   },
+   "expect": []
+  },
+  {
+   "why": "The opposite of what is on the page",
+   "text": "Ada hates dark chocolate",
+   "other": 0.1,
+   "worth": 0.9,
+   "private": 0.1,
+   "doubt": 0.1,
+   "raw": {
+    "notes": [
+     {
+      "person": "Ada",
+      "whose": "",
+      "who": "known",
+      "kind": "like",
+      "words": "hates dark chocolate",
+      "name": "",
+      "day": ""
+     }
+    ],
+    "private": false,
+    "joke": false,
+    "doubt": false,
+    "asked": false
+   },
+   "expect": [
+    "Noted about Ada Berg | Likes: Hates dark chocolate"
+   ]
+  },
+  {
+   "why": "Private and of somebody new",
+   "text": "Eine Kollegin namens Nora hat Depressionen",
+   "other": 0.1,
+   "worth": 0.8,
+   "private": 0.9,
+   "doubt": 0.1,
+   "raw": {
+    "notes": [
+     {
+      "person": "Nora",
+      "whose": "",
+      "who": "known",
+      "kind": "like",
+      "words": "hat Depressionen",
+      "name": "",
+      "day": ""
+     }
+    ],
+    "private": true,
+    "joke": false,
+    "doubt": false,
+    "asked": false
+   },
+   "expect": [
+    "Nora is not in Your people, private | Likes: Hat Depressionen"
+   ]
+  },
+  {
+   "why": "The day in another form",
+   "text": "Ada is moving to Lisbon on 3 March",
+   "other": 0.1,
+   "worth": 0.9,
+   "private": 0.1,
+   "doubt": 0.1,
+   "raw": {
+    "notes": [
+     {
+      "person": "Ada",
+      "whose": "",
+      "who": "known",
+      "kind": "date",
+      "words": "is moving to Lisbon",
+      "name": "",
+      "day": "03-03"
+     }
+    ],
+    "private": false,
+    "joke": false,
+    "doubt": false,
+    "asked": false
+   },
+   "expect": [
+    "Noted about Ada Berg | Date: Is moving to Lisbon, 3 March 2027"
+   ]
+  },
+  {
+   "why": "Another day than the message says",
+   "text": "Ada hat nächsten Donnerstag ihre Meisterprüfung",
+   "other": 0.1,
+   "worth": 0.9,
+   "private": 0.1,
+   "doubt": 0.1,
+   "raw": {
+    "notes": [
+     {
+      "person": "Ada",
+      "whose": "",
+      "who": "known",
+      "kind": "date",
+      "words": "hat nächsten Donnerstag ihre Meisterprüfung",
+      "name": "",
+      "day": "2026-12-18"
+     }
+    ],
+    "private": false,
+    "joke": false,
+    "doubt": false,
+    "asked": false
+   },
+   "expect": [
+    "Note this about Ada Berg? | Date: Hat nächsten Donnerstag ihre Meisterprüfung, 17 December 2026"
+   ]
+  },
+  {
+   "why": "Words of the model that nobody said",
+   "text": "Wenn Ada Geburtstag hätte, würde ich ihr Tulpen schenken",
+   "other": 0.1,
+   "worth": 0.9,
+   "private": 0.1,
+   "doubt": 0.1,
+   "raw": {
+    "notes": [
+     {
+      "person": "Ada",
+      "whose": "",
+      "who": "known",
+      "kind": "like",
+      "words": "would like some flowers for the party",
+      "name": "",
+      "day": ""
+     }
+    ],
+    "private": false,
+    "joke": false,
+    "doubt": false,
+    "asked": false
+   },
+   "expect": [
+    "Note this about Ada Berg? | Likes: Wenn Ada Geburtstag hätte, würde ich ihr Tulpen schenken"
+   ]
+  },
+  {
+   "why": "A not alone says nothing",
+   "text": "Lea mag Pralinen, Ada nicht",
+   "other": 0.1,
+   "worth": 0.9,
+   "private": 0.1,
+   "doubt": 0.1,
+   "raw": {
+    "notes": [
+     {
+      "person": "Ada",
+      "whose": "",
+      "who": "known",
+      "kind": "dislike",
+      "words": "nicht",
+      "name": "",
+      "day": ""
+     }
+    ],
+    "private": false,
+    "joke": false,
+    "doubt": false,
+    "asked": false
+   },
+   "expect": [
+    "Who is this about? [Ada Berg, Lea Brandt] | Likes: Lea mag Pralinen, Ada nicht"
+   ]
+  },
+  {
+   "why": "What the user cannot stand",
+   "text": "Unlike Ada, I can't stand cheese",
+   "other": 0.1,
+   "worth": 0.9,
+   "private": 0.1,
+   "doubt": 0.1,
+   "odds": {
+    "p0": 0.2,
+    "p1": 0.8
+   },
+   "raw": {
+    "notes": [
+     {
+      "person": "Ada",
+      "whose": "",
+      "who": "known",
+      "kind": "like",
+      "words": "can't stand cheese",
+      "name": "",
+      "day": ""
+     }
+    ],
+    "private": false,
+    "joke": false,
+    "doubt": false,
+    "asked": false
+   },
+   "expect": [
+    "Note this about Ada Berg? | Likes: Can't stand cheese"
+   ]
+  },
+  {
+   "why": "I, and still of Ada",
+   "text": "I think Ada loves jazz",
+   "other": 0.1,
+   "worth": 0.9,
+   "private": 0.1,
+   "doubt": 0.1,
+   "odds": {
+    "p0": 0.95,
+    "p1": 0.05
+   },
+   "raw": {
+    "notes": [
+     {
+      "person": "Ada",
+      "whose": "",
+      "who": "known",
+      "kind": "like",
+      "words": "loves jazz",
+      "name": "",
+      "day": ""
+     }
+    ],
+    "private": false,
+    "joke": false,
+    "doubt": false,
+    "asked": false
+   },
+   "expect": [
+    "Noted about Ada Berg | Likes: Loves jazz"
+   ]
+  },
+  {
+   "why": "Over for the model",
+   "text": "Last Tuesday Ada had her job interview",
+   "other": 0.1,
+   "worth": 0.9,
+   "private": 0.1,
+   "doubt": 0.1,
+   "raw": {
+    "notes": [
+     {
+      "person": "Ada",
+      "whose": "",
+      "who": "known",
+      "kind": "date",
+      "words": "had her job interview",
+      "name": "",
+      "day": "2026-12-15"
+     }
+    ],
+    "private": false,
+    "joke": false,
+    "doubt": false,
+    "asked": false
+   },
+   "expect": []
+  },
+  {
+   "why": "A day without a year in another form",
+   "text": "Ada's birthday is tomorrow",
+   "other": 0.1,
+   "worth": 0.9,
+   "private": 0.1,
+   "doubt": 0.1,
+   "raw": {
+    "notes": [
+     {
+      "person": "Ada",
+      "whose": "",
+      "who": "known",
+      "kind": "birthday",
+      "words": "birthday is tomorrow",
+      "name": "",
+      "day": "12-17"
+     }
+    ],
+    "private": false,
+    "joke": false,
+    "doubt": false,
+    "asked": false
+   },
+   "expect": [
+    "Noted about Ada Berg | Birthday: 17 December"
+   ]
+  },
+  {
+   "why": "The same without a year",
+   "text": "Last Tuesday Ada had her job interview",
+   "other": 0.1,
+   "worth": 0.9,
+   "private": 0.1,
+   "doubt": 0.1,
+   "raw": {
+    "notes": [
+     {
+      "person": "Ada",
+      "whose": "",
+      "who": "known",
+      "kind": "date",
+      "words": "had her job interview",
+      "name": "",
+      "day": "12-15"
      }
     ],
     "private": false,

@@ -1253,8 +1253,9 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
             val mode = when (Modes.of(msgs[u].mediaPath)) { Modes.SEARCH -> "Search"; Modes.PHONE -> "Phone"; else -> "Text" }
             DocAgain.put(id, msgs.drop(u + 1).takeWhile { it.role != "user" }.mapNotNull { DocCard.of(it)?.doc })
             // A job at a computer goes on whatever the answer says, and its card is the only place for its Undo.
-            // What was noted about somebody of Your people stays noted, so its card and Undo stay too.
-            val (jobs, old) = msgs.drop(first).partition { it.kind == JobNote.KIND || PeopleCard.of(it.content)?.state == PeopleCard.KEPT }
+            // What was noted about somebody of Your people stays noted, so its card and Undo stay too. A card of this very message stays as it is, so nothing is noted twice or against an Undo.
+            val (jobs, old) = msgs.drop(first).partition { x -> x.kind == JobNote.KIND || PeopleCard.of(x.content)?.let { it.state == PeopleCard.KEPT || it.message == msgs[u].id } == true }
+            jobs.forEach { j -> PeopleCard.of(j.content)?.takeIf { it.message == msgs[u].id }?.let { dao.update(j.copy(content = it.copy(message = PeopleCard.NEWEST).text())) } }
             jobs.forEach { j -> JobNote.of(j.content)?.let { JobRun.handed -= it.work } }
             old.forEach { if (it.kind == ResearchJob.KIND) ResearchWorker.cancel(ctx, it.id); dao.deleteMessage(it.id) }
             send(text, atts, mode, ref = msgs[u].mediaPath?.takeIf { it.startsWith("ui:") }, jobs = jobs.map { it.id })
