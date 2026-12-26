@@ -520,7 +520,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
             val attended = action != Action.Scheduled && action != Action.Background
             val settled = given?.let { g ->
                 try { Result.success(CalendarAdd.pin(ctx, def.name, app.caboose.mail.MailHub.pin(ctx, def.name, g), attended && interactive).let { a ->
-                    ReminderChange.pin(ctx, def.name, a, if (attended) history else emptyList(), usual, moved) { q, data -> Decide(s.of(ModelJob.Chat), null).word(Router.pick(Action.Background, usual, "").model, q, data, 8_000, "$session.ask", "interactive", Decide.THINK) }
+                    ReminderChange.pin(ctx, def.name, a, if (attended) history else emptyList(), usual, moved) { q, data -> Decide(s.of(ModelJob.Chat), null).word(Router.pick(Action.Background, usual, "").model, q, data, 8_000, "$session.ask", "interactive") }
                 }) }
                 catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { Result.failure(e) }
             }

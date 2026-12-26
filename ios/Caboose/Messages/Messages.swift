@@ -338,7 +338,7 @@ nonisolated enum MessageAsk {
     static func text(server: Server, model: String, messages: [JSON], maxOut: Int = 600, session: String) async -> String? {
         var out = ""
         do {
-            for try await e in server.chat(ChatRequest(model: model, messages: messages, session: session, maxOut: maxOut, intent: "background")) {
+            for try await e in server.chat(ChatRequest(model: model, messages: messages, session: session, maxOut: maxOut, intent: "background", aside: true)) {
                 if case .text(let t) = e { out += t }
             }
             return out.isEmpty ? nil : out

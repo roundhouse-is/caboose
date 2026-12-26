@@ -105,6 +105,12 @@ nonisolated struct Budget: Equatable {
     var hard: Int { Self.hardLimit(window, maxOut) }
     /// A server that states its raw window counts the answer in it, so the prompt leaves `maxOut` free.
     static func hardLimit(_ window: Int, _ maxOut: Int) -> Int { min(window * 85 / 100, window - maxOut) }
+    /// The tokens a model may think before a short answer.
+    private static let thought = 4_096
+    /// The limit to send for an answer of at most `words` tokens. A model that thinks first spends the same limit on that, and nothing says
+    /// beforehand that it does, so every model gets the room on top. One that does not think stops by itself. Both together take at most half of a `window`,
+    /// so that what is asked still fits. A `window` of 0 is not known.
+    static func roomy(_ words: Int, window: Int) -> Int { window > 0 ? max(words, min(words + min(thought, window / 8), window / 2)) : words + thought }
     /// Before a message goes out: the turn would fill the window.
     func overflows(_ size: Int) -> Bool { size > hard }
     /// Tokens that the files of one message may take whole, and that what tools said may take in a chat. It does not grow with `full`: the

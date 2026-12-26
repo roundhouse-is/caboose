@@ -320,4 +320,32 @@ import Testing
         #expect(full.contains("greeting"))
         #expect(full.contains("not to look around first"))
     }
+
+    /// A server whose model thinks for `thought` tokens and then says `says`. The limit of the request counts for both, as it does with every server.
+    private func thinker(_ thought: Int, _ says: String) throws -> StandIn {
+        let s = try StandIn()
+        s.on("/v1/chat/completions") { r in
+            let most = JSON.parse(r.body)?["max_tokens"]?.count ?? 0
+            let end = most > thought ? #"{"delta":{"content":"\#(says)"},"finish_reason":"stop"}"# : #"{"delta":{"content":""},"finish_reason":"length"}"#
+            return .raw("data: {\"choices\":[{\"delta\":{\"reasoning_content\":\"We need answer one word: no\"}}]}\n\ndata: {\"choices\":[\(end)]}\n\ndata: [DONE]\n\n")
+        }
+        return s
+    }
+    private func read(_ s: StandIn) async throws -> String { try await Server(url: s.url, key: "").once("m", "Read the bill.", "A bill", session: "bill", maxOut: 1_500, intent: "interactive").text }
+
+    @Test func aModelThatThinksFirstHasRoomForItsAnswer() async throws {
+        let short = try thinker(600, "yes"), bill = try thinker(2_300, "payee: Lindenwerk")
+        #expect(await Server(url: short.url, key: "").decideWord("m", question: "Is it a bill?", data: "Total 20 EUR", seconds: 5) == .yes)
+        #expect(try await read(bill) == "payee: Lindenwerk")
+        #expect([0, 8_192, 1_000_000].map { Budget.roomy(8, window: $0) } == [4_104, 1_032, 4_104])
+        #expect([8_192, 16_384, 131_072].map { Budget.roomy(6_000, window: $0) } == [6_000, 8_048, 10_096], "the page of a paper still fits beside a long answer")
+    }
+
+    @Test func anAnswerThatEndedInTheThoughtsIsAFaultAndNotEmpty() async throws {
+        let s = try thinker(90_000, "yes")
+        #expect(await Server(url: s.url, key: "").decideWord("m", question: "Is it a bill?", data: "Total 20 EUR", seconds: 5) == nil)
+        await #expect(throws: ServerError.unspoken) { _ = try await read(s) }
+        let nothing = try StandIn(.tokens([]))
+        #expect(try await read(nothing).isEmpty)
+    }
 }

@@ -520,7 +520,7 @@ nonisolated struct PageUnread: Error, Told {
         guard let app else { return "" }
         let msgs = [Prompt.message(.system, system), Prompt.userPhotos(user, [jpeg.base64EncodedString()])]
         var said = ""
-        for try await e in app.server.chat(ChatRequest(model: model, messages: msgs, session: "page-picture", maxOut: 600)) { said.collect(e) }
+        for try await e in app.server.chat(ChatRequest(model: model, messages: msgs, session: "page-picture", maxOut: 600, aside: true)) { said.collect(e) }
         return said.trimmingCharacters(in: .whitespacesAndNewlines)
     }
     func refusedPhoto(_ model: String) { app?.refusedPhoto(model) }

@@ -47,7 +47,7 @@ nonisolated enum PaperServer {
         let msgs = [Prompt.message(.system, ask), Prompt.userPhotos("The picture.", [jpeg.base64EncodedString()])]
         let work = Task<String?, Error> {
             var said = ""
-            for try await e in backend.chat(ChatRequest(model: model, messages: msgs, session: session, maxOut: 6_000, intent: "background")) { said.collect(e) }
+            for try await e in backend.chat(ChatRequest(model: model, messages: msgs, session: session, maxOut: 6_000, intent: "background", aside: true)) { said.collect(e) }
             return said.trimmingCharacters(in: .whitespacesAndNewlines)
         }
         guard let text = try? await patiently(wait, work), !text.isEmpty else { return nil }
@@ -59,7 +59,7 @@ nonisolated enum PaperServer {
         let msgs = [Prompt.message(.system, PhotoLook.ask), Prompt.userPhotos("The picture.", [jpeg.base64EncodedString()])]
         let work = Task<String?, Error> {
             var said = ""
-            for try await e in backend.chat(ChatRequest(model: looker.id, messages: msgs, session: session, maxOut: 6_000, intent: "background")) { said.collect(e) }
+            for try await e in backend.chat(ChatRequest(model: looker.id, messages: msgs, session: session, maxOut: 6_000, intent: "background", aside: true)) { said.collect(e) }
             return said.trimmingCharacters(in: .whitespacesAndNewlines)
         }
         do {

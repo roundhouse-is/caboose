@@ -87,6 +87,8 @@ class SubAgentTest {
     @Test fun aPartStopsOnlyWhereItWouldNeverEnd() {
         for (ctx in listOf(8_192, 32_768, 200_000)) SubBudget.of(Budget.forCtx(ctx)).let { assertEquals(12, it.rounds); assertEquals(500_000, it.tokens); assertTrue(it.window <= ctx * 0.7) }
         assertEquals(3, SubBudget.MAX_AGENTS)
+        // The last request has one more result in it than the check saw, and the model may think before it answers.
+        for (ctx in listOf(4_096, 8_192, 16_384, 65_536)) SubBudget.of(Budget.forCtx(ctx)).let { b -> val all = b.window + b.resultChars * 10 / 36 + roomy(b.maxOut, ctx); assertTrue("$ctx: $all", all <= ctx) }
     }
 
     @Test fun aBareToolCallTagIsNoAnswer() {

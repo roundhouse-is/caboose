@@ -80,12 +80,6 @@ struct ReminderCardTests {
         let next = try await say("Also at 5, in case I miss it", [(cake, 17)], after: [first.steps], corrects: nil, small: (.yes, .yes))
         #expect(next.steps[0].card?.ref != first.steps[0].card?.ref)
     }
-    /// A model that thinks first says nothing in a few tokens.
-    @Test func theSmallModelHasRoomToThink() async throws {
-        let s = try StandIn(.words("yes"))
-        #expect(await Server(url: s.url, key: "").decideWord("m", question: "Is it?", data: "{}", seconds: 8, room: Server.think) == .yes)
-        #expect(JSON.parse(s.chats[0].body)?["max_tokens"]?.count == Server.think)
-    }
     /// It had no time before, so that is what Undo gives back.
     @Test func undoGivesBackNoTime() async throws {
         let id = try await book.add(cake, nil).id

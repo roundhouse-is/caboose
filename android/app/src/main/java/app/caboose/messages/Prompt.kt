@@ -90,7 +90,7 @@ object Summariser {
         val lines = view.lines.map { ChatKeep.lineFor(it, zone) }
         val sb = StringBuilder()
         kotlinx.coroutines.withTimeout(45_000) {
-            Rh(s).chat(s.chatModel, Prompt.summaryMessages(name, msgApp, group, view.title, lines), null, "messages", intent = "background", maxTokens = 600) { sb.collect(it) }
+            Rh(s).let { rh -> rh.chat(s.chatModel, Prompt.summaryMessages(name, msgApp, group, view.title, lines), null, "messages", intent = "background", maxTokens = rh.roomy(s.chatModel, 600)) { sb.collect(it) } }
         }
         if (BuildConfig.DEBUG) android.util.Log.d("CabooseMsg", "summary points=${Prompt.parseSummary(sb.toString()).size}")
         val points = Prompt.parseSummary(sb.toString())

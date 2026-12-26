@@ -3,6 +3,7 @@ package app.caboose.net
 import kotlinx.coroutines.*
 import kotlinx.serialization.json.*
 import app.caboose.MockWebServer
+import app.caboose.agent.ask as side
 import okhttp3.mockwebserver.*
 import org.junit.After
 import org.junit.Assert.*
@@ -145,5 +146,33 @@ class DecideTest {
         answered.countDown()
         assertEquals("it was never sent", 1, asked.get()); assertTrue(first.await() is Scored.Of)
         assertTrue("the next one is asked again", client().score("Is it?", buildJsonObject { }, 3_000, "interactive") is Scored.Of)
+    }
+
+    /** A server whose model thinks for [thought] tokens and then says [says]. The limit of the request counts for both, as it does with every server. */
+    private fun thinks(thought: Int, says: String, block: suspend (Rh) -> Unit) = MockWebServer().use { s ->
+        s.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                val most = Json.parseToJsonElement(request.body.readUtf8()).jsonObject["max_tokens"]!!.jsonPrimitive.int
+                val end = if (most > thought) """{"content":${JsonPrimitive(says)}},"finish_reason":"stop"""" else """{"content":""},"finish_reason":"length""""
+                return MockResponse().setHeader("Content-Type", "text/event-stream")
+                    .setBody("data: {\"choices\":[{\"delta\":{\"reasoning_content\":\"We need answer one word: no\"}}]}\n\ndata: {\"choices\":[{\"delta\":$end}]}\n\ndata: [DONE]\n\n")
+            }
+        }
+        s.start(); thinker = server(s); runBlocking { block(Rh(thinker)) }
+    }
+    private lateinit var thinker: app.caboose.data.ModelServer
+    private fun server(s: MockWebServer) = app.caboose.data.ModelServer(id = "s", url = s.url("/").toString(), key = "k")
+    private suspend fun Rh.read(words: Int) = side("m", "Read the bill.", "A bill", "bill", "interactive", words, app.caboose.agent.Tally(9_000))
+
+    @Test fun aModelThatThinksFirstHasRoomForItsWord() = thinks(600, "yes") { assertEquals(Word.Yes, Decide(thinker, null).word("m", "Is it a bill?", "Total 20 EUR", 5_000, "mail")) }
+    @Test fun aWordThatNeverCameIsNoAnswerAndNotANo() = thinks(90_000, "yes") { assertNull(Decide(thinker, null).word("m", "Is it a bill?", "Total 20 EUR", 5_000, "mail")) }
+    @Test fun aBillIsReadByAModelThatThinksForLong() = thinks(2_300, "payee: Lindenwerk") { assertEquals("payee: Lindenwerk", it.read(1_500)) }
+    @Test fun anAnswerThatEndedInTheThoughtsIsAFaultAndNotEmpty() = thinks(90_000, "never") { rh ->
+        assertTrue(runCatching { rh.read(1_500) }.exceptionOrNull() is Unspoken)
+        word = ""; assertEquals("an answer that ended by itself may be empty", "", Rh(server(srv)).read(1_500))
+    }
+    @Test fun aSmallWindowGivesOnlyAnEighthToTheThoughts() {
+        assertEquals(listOf(4_104, 1_032, 4_104), listOf(0, 8_192, 1_000_000).map { app.caboose.agent.roomy(8, it) })
+        assertEquals("the page of a paper still fits beside a long answer", listOf(6_000, 8_048, 10_096), listOf(8_192, 16_384, 131_072).map { app.caboose.agent.roomy(6_000, it) })
     }
 }

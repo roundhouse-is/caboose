@@ -139,6 +139,8 @@ Two checks give the model one more round, and never more than one in a turn:
 
 `RunCheck` and `DoneCheck` offer two answers and take the likelier one. A fixed limit fits one decision model only: another one said 0.6 for a clear yes where the limit was 0.8.
 
+Short questions beside a chat, such as the one word above, the reading of a bill or a note for a folder, carry a limit for their words. A model that thinks first spends the same limit on that, and no list says so for sure. So every such request gets up to 4,096 tokens on top, or an eighth of a small window, and both together at most half of it (`roomy`). An answer that ended at the limit before its first word is a fault of that request, never a "no" and never "nothing found". Asking for less thinking [does not help](../design/quick-answers.md#what-does-not-help).
+
 ## Sensor
 
 `Sensor.plan` asks the decision model (`decision` if listed, else the first by id) which tools a new message needs that its chat does not carry. It sends one batched question set to `/v1/systemone`: one noul question for "does this message need a tool at all" and one per missing tool. Code applies the thresholds: below 0.1 on the first question nothing is added, otherwise a tool at 0.8 or more is added. What happens before and after it is described in [which tools a chat carries](context-engine.md#which-tools-a-chat-carries).

@@ -14,4 +14,5 @@ An evaluation of whole turns with three sets of models found these. Each is repa
 - "Um halb acht" was set as 20:30, and an answer said that a reminder was set when no tool had run. See [the two checks](../../architecture/model-routing.md).
 - With all tools of the phone on, a window of 64k had no way to reach the folders or a connected service. See [small windows](../../design/small-windows.md).
 - "10 janvier 2027" on a bill was no date. The month names are now those of the folders, in 13 languages.
+- A model that thinks before it answers used up the small limit of a side question, so mails were not judged and bills not read. It now has room for that, and an answer that never began is a fault and not an empty one.
 - Whether a run only asks was judged with a limit that fits one decision model. Now the likelier of two answers counts.

@@ -159,7 +159,7 @@ struct ImageMaker {
     private func ask(_ model: String, _ system: String, _ words: String, _ picture: Data? = nil, most: Int = 900) async throws -> String {
         let user = picture.map { Prompt.userPhotos(words, [$0.base64EncodedString()]) } ?? Prompt.message(.user, words)
         var said = ""
-        for try await e in app.server.chat(ChatRequest(model: model, messages: [Prompt.message(.system, system), user], session: "image", maxOut: most)) { said.collect(e) }
+        for try await e in app.server.chat(ChatRequest(model: model, messages: [Prompt.message(.system, system), user], session: "image", maxOut: most, aside: true)) { said.collect(e) }
         return said.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }

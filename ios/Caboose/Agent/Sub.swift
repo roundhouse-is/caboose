@@ -421,8 +421,10 @@ nonisolated struct SubBudget: Equatable, Sendable {
     static let maxAgents = 3
 
     static func of(_ b: Budget) -> SubBudget {
-        SubBudget(rounds: 12, tokens: 500_000, answerChars: 1_200, resultChars: min(b.resultChars, 6_000), maxOut: min(b.maxOut, 1_024),
-                  window: b.full, tier: b.tier == .full ? .compact : b.tier, pageRounds: 12, pageChars: b.resultChars)
+        let result = min(b.resultChars, 6_000), out = Budget.roomy(min(b.maxOut, 1_024), window: b.window)
+        // One more result and the answer, with the thoughts before it, still fit behind the window.
+        return SubBudget(rounds: 12, tokens: 500_000, answerChars: 1_200, resultChars: result, maxOut: out,
+                  window: min(b.full, b.window - out - result * 10 / 36), tier: b.tier == .full ? .compact : b.tier, pageRounds: 12, pageChars: b.resultChars)
     }
 }
 

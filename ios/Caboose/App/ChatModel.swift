@@ -837,7 +837,7 @@ import SwiftData
                         let server = on ?? app.settings.of(.chat), helper = app.states[server.url].list?.helper ?? model, client = app.client(server)
                         let before = entries.prefix { $0 != asked }.filter { $0.role == .assistant && $0.kind == .text }.map(\.steps)
                         return await ReminderChange.old(a, cards: ReminderChange.cards(before), message: question, before: earlier ?? "", book: app.reminders, moved: moved,
-                                                        decide: { await app.decide($0, $1, seconds: $2) }, word: { q, data, secs in await client.decideWord(helper, question: q, data: data, seconds: secs, room: Server.think) })
+                                                        decide: { await app.decide($0, $1, seconds: $2) }, word: { q, data, secs in await client.decideWord(helper, question: q, data: data, seconds: secs) })
                     }
                     c.computer = ComputerTools.Way(
                         alone: self.run != nil, chats: app.settings.of(.chat).computer,

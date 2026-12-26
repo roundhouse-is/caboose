@@ -48,6 +48,9 @@ val Json = Json { ignoreUnknownKeys = true; encodeDefaults = true; isLenient = t
 /** [said] is what the server wrote, also when [message] puts it in plainer words. */
 open class RhException(message: String, val code: Int = 0, val said: String = message) : IOException(message), Told
 
+/** The model reached its limit before it said a word, mostly because it thought first. That is no answer, and never the answer "nothing". */
+class Unspoken : RhException("The model used all of its room before it said anything. Try again, or pick another model.")
+
 /** [model] was sent a photo and the server said that it takes none. */
 class PhotoRefused(val model: String, code: Int) : RhException("This model could not read the photo.", code)
 
@@ -242,6 +245,8 @@ class Rh(private val sv: ModelServer, label: String = "", private val quietMs: L
     constructor(s: Settings, job: ModelJob = ModelJob.Chat, quietMs: Long = 5_000) : this(s.of(job), s.label(job), quietMs)
 
     private val base get() = sv.url.trimEnd('/')
+    /** The limit for a short answer of [model], see [app.caboose.agent.roomy]. */
+    fun roomy(model: String, words: Int) = app.caboose.agent.roomy(words, Catalog.lists.value[sv.id]?.models?.firstOrNull { it.id == model }?.ctx ?: 0)
     private val named = label.isNotBlank()
     private val shut = sv.keyWords(label)
     private val the = label.ifBlank { "the server" }

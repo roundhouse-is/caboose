@@ -225,7 +225,7 @@ extension Server {
     /// One question to a model whose answer is read when it is whole, and how many tokens it took. `heard` gets how much is there.
     func once(_ model: String, _ system: String, _ text: String, session: String, maxOut: Int?, intent: String, heard: (Int) -> Void = { _ in }) async throws -> (text: String, tokens: Int) {
         var said = "", used: Usage?
-        for try await e in chat(ChatRequest(model: model, messages: [Prompt.message(.system, system), Prompt.message(.user, text)], session: session, maxOut: maxOut, intent: intent)) {
+        for try await e in chat(ChatRequest(model: model, messages: [Prompt.message(.system, system), Prompt.message(.user, text)], session: session, maxOut: maxOut, intent: intent, aside: true)) {
             if case .usage(let u) = e { used = u }
             said.collect(e); heard(said.count)
         }

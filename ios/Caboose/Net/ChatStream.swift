@@ -57,6 +57,8 @@ nonisolated struct ServerError: Told, Equatable {
     private static let named = Pattern(#"(?:maximum|max|limit|window|context size)[^0-9]{0,40}(\d{3,7})"#, .caseInsensitive)
 
     static let unreachable = ServerError(kind: .unreachable, message: "Cannot reach the server.")
+    /// The model reached its limit before it said a word, mostly because it thought first. That is no answer, and never the answer "nothing".
+    static let unspoken = ServerError(kind: .refused, message: "The model used all of its room before it said anything. Try again, or pick another model.")
     static let lost = ServerError(kind: .cutOff, message: "The connection to the server was lost.")
     /// The same error of a server that has a name among others.
     func by(_ name: String) -> ServerError {

@@ -38,22 +38,24 @@ suspend fun Rh.ask(
     return converse(model, msgs, null, session, intent, maxTokens, tally).first
 }
 
-/** Runs one request and returns its text and tool calls. Usage from the gateway wins over the estimate. */
+/** Runs one request and returns its text and tool calls. [maxTokens] is for the words alone, see [roomy]. Usage from the gateway wins over the estimate. */
 suspend fun Rh.converse(
     model: String, msgs: JsonArray, tools: JsonArray?, session: String, intent: String, maxTokens: Int, tally: Tally,
 ): Pair<String, List<ToolCall>> {
     val sb = StringBuilder()
     var calls: List<ToolCall> = emptyList()
-    var used: ChatEvent.Usage? = null
-    chat(model, msgs, tools, session, intent, maxTokens) { ev ->
+    var used: ChatEvent.Usage? = null; var finish: String? = null
+    chat(model, msgs, tools, session, intent, roomy(model, maxTokens)) { ev ->
         when (ev) {
             is ChatEvent.Delta, ChatEvent.Unsaid -> sb.collect(ev)
             is ChatEvent.Calls -> calls = ev.calls
             is ChatEvent.Usage -> used = ev
+            is ChatEvent.Done -> finish = ev.finish
             else -> {}
         }
     }
     tally.add(used?.let { it.prompt + it.completion } ?: (estTokens(msgs.toString()) + estTokens(sb.toString())))
+    if (finish == "length" && calls.isEmpty() && sb.isBlank()) throw Unspoken()
     return sb.toString().trim() to calls
 }
 
@@ -133,7 +135,7 @@ object SubAgent {
                 // Where a loop would go on, or the window is full, it answers with what it has.
                 val last = round == most || tally.exceeded || fixed + estTokens(msgs.toString()) > b.window
                 if (last && round > 1) msgs += buildJsonObject { put("role", "user"); put("content", END) }
-                val send = suspend { rh.converse(model, JsonArray(msgs), if (last) null else spec, session, intent, b.maxOut, tally) }
+                val send = suspend { try { rh.converse(model, JsonArray(msgs), if (last) null else spec, session, intent, b.maxOut, tally) } catch (_: Unspoken) { "" to emptyList() } }
                 val (text, calls) = steady(doing) { if (lane == null) send() else lane.ask(send) }
                 if (calls.isEmpty() && clean(text).isEmpty() && !retried && !last) { retried = true; continue }
                 if (calls.isEmpty() || last) { answer = clean(text); break }

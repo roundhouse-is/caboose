@@ -279,7 +279,7 @@ nonisolated enum DeepResearch {
         @Sendable func ask(_ system: String, _ user: String, intent: String = "background", maxOut: Int = 900, seconds: Double = 35) async -> String {
             guard !Task.isCancelled else { return "" }
             if await state.serverAway { return "" }
-            let req = ChatRequest(model: model, messages: [Prompt.message(.system, system), Prompt.message(.user, user)], session: session, maxOut: maxOut, intent: intent)
+            let req = ChatRequest(model: model, messages: [Prompt.message(.system, system), Prompt.message(.user, user)], session: session, maxOut: maxOut, intent: intent, aside: true)
             let result: String? = await first(within: .seconds(seconds)) { () -> String in
                 var out = ""
                 do {

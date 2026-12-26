@@ -88,7 +88,7 @@ object Drafter {
     suspend fun askChat(s: app.caboose.data.Settings, contact: Contact, app: MsgApp, group: Boolean, lines: List<String>, instruction: String = ""): Verdict = try {
         val sb = StringBuilder()
         withTimeout(45_000) {
-            Rh(s).chat(s.chatModel, Prompt.chatMessages(contact.name, app, group, lines, instruction, contact.style), null, "messages", intent = "background", maxTokens = 400) { sb.collect(it) }
+            Rh(s).let { rh -> rh.chat(s.chatModel, Prompt.chatMessages(contact.name, app, group, lines, instruction, contact.style), null, "messages", intent = "background", maxTokens = rh.roomy(s.chatModel, 400)) { sb.collect(it) } }
         }
         if (BuildConfig.DEBUG) android.util.Log.d("CabooseMsg", "draft lines=${lines.size} out=${Redact.tag(sb.toString())}")
         val incoming = lines.joinToString("\n")
@@ -102,7 +102,7 @@ object Drafter {
     suspend fun ask(s: app.caboose.data.Settings, p: Pending): Verdict = try {
         val sb = StringBuilder()
         withTimeout(45_000) {
-            Rh(s).chat(s.chatModel, Prompt.messages(p.contact.name, p.app, p.incoming, p.contact.style), null, "messages", intent = "background", maxTokens = 400) { sb.collect(it) }
+            Rh(s).let { rh -> rh.chat(s.chatModel, Prompt.messages(p.contact.name, p.app, p.incoming, p.contact.style), null, "messages", intent = "background", maxTokens = rh.roomy(s.chatModel, 400)) { sb.collect(it) } }
         }
         if (BuildConfig.DEBUG) android.util.Log.d("CabooseMsg", "draft in=${Redact.tag(p.incoming)} out=${Redact.tag(sb.toString())}")
         Prompt.parse(sb.toString()).let { if (Echo.of(p.incoming, it.draft)) it.copy(sensitive = true, draft = "") else it }

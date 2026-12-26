@@ -70,6 +70,16 @@ data class Budget(
     }
 }
 
+/** The tokens a model may think before a short answer. */
+private const val THOUGHT = 4_096
+
+/**
+ * The limit to send for an answer of at most [words] tokens. A model that thinks first spends the same limit on that, and nothing says beforehand
+ * that it does, so every model gets the room on top. One that does not think stops by itself. Both together take at most half of a
+ * [window], so that what is asked still fits. A [window] of 0 is not known.
+ */
+fun roomy(words: Int, window: Int): Int = if (window > 0) maxOf(words, minOf(words + minOf(THOUGHT, window / 8), window / 2)) else words + THOUGHT
+
 /**
  * Rounds for a turn whose every step returns a page or a screen of up to [chars] characters. Such a task is many small steps, so the
  * ordinary limit is too low; half the window divided by the size of one step keeps a small window from filling up.
@@ -89,7 +99,8 @@ data class SubBudget(val rounds: Int, val tokens: Int, val answerChars: Int, val
             answerChars = 1_200,
             resultChars = minOf(b.toolResultChars, 6_000),
             maxOut = minOf(b.maxOut ?: 1_024, 1_024),
-            window = b.compactAt,
+            // One more result and the answer, with the thoughts before it, still fit behind it.
+            window = minOf(b.compactAt, b.ctx - roomy(minOf(b.maxOut ?: 1_024, 1_024), b.ctx) - minOf(b.toolResultChars, 6_000) * 10 / 36),
             tier = if (b.tier == Tier.Full) Tier.Compact else b.tier,
             pageRounds = maxOf(12, app.caboose.browser.BrowserTools.rounds(app.caboose.browser.BrowserTools.OPEN, b.ctx, b.toolResultChars)),
             pageChars = b.toolResultChars,

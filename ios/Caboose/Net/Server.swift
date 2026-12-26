@@ -5,6 +5,9 @@ nonisolated struct ChatRequest: Sendable {
     var model: String, messages: [JSON], tools: [JSON] = [], toolChoice = "auto", session: String, maxOut: Int?
     /// What a Roundhouse lets go first.
     var intent = "interactive"
+    /// A short question beside the chat. `maxOut` is then for the words alone, see `Budget.roomy`, and an answer that ends before its first
+    /// word is an error.
+    var aside = false
     /// Only so that a computer has read the beginning before the person asks.
     static let warm = "warm"
     var timeout: TimeInterval? = nil
@@ -92,6 +95,7 @@ nonisolated struct Server: ChatBackend, Sendable {
     /// The models its list says it serves only in the Responses format.
     private let talkers: Set<String>
     private let responsesOnly: Set<String>
+    private let windows: [String: Int]
     /// There is a key, and it does not open now. Nothing is sent without it.
     private let shut: Bool
     /// The computer of the person that this is, and where the app has its line.
@@ -107,6 +111,7 @@ nonisolated struct Server: ChatBackend, Sendable {
         let mine = list?.url == url ? list : nil
         bare = service == nil && mine?.bare == true
         talkers = Set(mine?.models.filter(\.speaks).map(\.id) ?? [])
+        windows = Dictionary(mine?.models.map { ($0.id, $0.window) } ?? [], uniquingKeysWith: { a, _ in a })
         responsesOnly = Set(mine?.models.filter { Wire.onlyResponses($0.wires) }.map(\.id) ?? [])
     }
     private func path(_ job: Job) -> String { service?.paths[job] ?? Self.under(job.paths[0], bare) }
@@ -286,7 +291,7 @@ nonisolated struct Server: ChatBackend, Sendable {
 
     /// A short answer to a side question, or nil when none came within `seconds`.
     func ask(_ model: String, _ system: String, _ text: String, session: String, seconds: Double) async -> String? {
-        let ask = ChatRequest(model: model, messages: [Prompt.message(.system, system), Prompt.message(.user, text)], session: session, maxOut: 1_024)
+        let ask = ChatRequest(model: model, messages: [Prompt.message(.system, system), Prompt.message(.user, text)], session: session, maxOut: 1_024, aside: true)
         return await first(within: .seconds(seconds)) { () -> String? in
             var said = ""
             do { for try await e in chat(ask) { said.collect(e) } } catch { return nil }
@@ -310,18 +315,23 @@ nonisolated struct Server: ChatBackend, Sendable {
 
     // MARK: Chat
 
-    func chat(_ ask: ChatRequest) -> AsyncThrowingStream<ChatEvent, Error> {
-        AsyncThrowingStream { out in
+    func chat(_ asked: ChatRequest) -> AsyncThrowingStream<ChatEvent, Error> {
+        var ask = asked
+        if ask.aside, let words = ask.maxOut { ask.maxOut = Budget.roomy(words, window: windows[ask.model] ?? 0) }
+        return AsyncThrowingStream { [ask] out in
             let task = Task {
-                var started = false
+                var started = false, spoke = false
                 var signs = SameSignGuard()
                 func send(_ e: ChatEvent) throws {
                     started = true
-                    if e == .unsaid { signs = SameSignGuard() }
+                    if e == .unsaid { signs = SameSignGuard(); spoke = false }
                     let trips: Bool
                     switch e {
-                    case .text(let t): trips = signs.add(t)
-                    case .done, .calls: trips = signs.end()
+                    case .text(let t): trips = signs.add(t); spoke = spoke || !t.isBlank
+                    case .calls: trips = signs.end(); spoke = true
+                    case .done(let finish, _):
+                        trips = signs.end()
+                        if ask.aside, finish == "length", !spoke { throw ServerError.unspoken }
                     default: trips = false
                     }
                     if trips {
