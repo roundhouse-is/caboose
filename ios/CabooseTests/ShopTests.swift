@@ -748,7 +748,7 @@ import Testing
             }
             let arrived = c["arrived"]?.text.flatMap(Day.init)
             let lastReturn = c["lastReturnDay"]?.text.flatMap(Day.init)
-            let got = OrderWords.of(shop: shop, carrier: carrier, step: step, stageAt: stageAt, expected: expected, arrived: arrived, lastReturnDay: lastReturn, zone: utc)
+            let got = OrderWords.of(shop: shop, carrier: carrier, step: step, stageAt: stageAt, expected: expected, arrived: arrived, lastReturnDay: lastReturn, here: c["here"]?.flag ?? false, zone: utc)
             #expect(got == (c["expect"]?.text ?? ""), Comment(rawValue: "\(name): got '\(got)'"))
         }
     }

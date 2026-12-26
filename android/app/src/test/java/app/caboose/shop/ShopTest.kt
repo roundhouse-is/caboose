@@ -297,7 +297,7 @@ class ShopTest {
         for (c in doc.cases("words")) {
             val name = c.s("name")
             val exp = c.obj("expected")?.let { OrderWords.Expected(it.s("from"), it.s("to"), it.s("by")) }
-            val got = OrderWords.of(c.s("shop"), c.s("carrier"), c.s("step"), c.text("stageAt"), exp, c.text("arrived"), c.text("lastReturnDay"))
+            val got = OrderWords.of(c.s("shop"), c.s("carrier"), c.s("step"), c.text("stageAt"), exp, c.text("arrived"), c.text("lastReturnDay"), c["here"] != null)
             assertEquals(name, c.s("expect"), got)
         }
     }

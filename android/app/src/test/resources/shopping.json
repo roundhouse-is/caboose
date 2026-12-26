@@ -898,6 +898,7 @@
     "lastReturnDay": null,
     "expect": "Cancelled by Voltwerk on Fri 18 Dec."
    },
+   {"name": "nobody waits for the shop while the parcel lies there", "shop": "Voltwerk", "carrier": "", "step": "paid", "stageAt": "2026-12-15T09:20", "expected": null, "arrived": null, "lastReturnDay": null, "expect": "Paid on Tue 15 Dec.", "here": true},
    {"name": "paid with no day given waits for the shop", "shop": "Voltwerk", "carrier": "", "step": "paid", "stageAt": "2026-12-15T09:20", "expected": null, "arrived": null, "lastReturnDay": null, "expect": "Paid on Tue 15 Dec. Waiting for Voltwerk to send it."},
    {"name": "paid through a payment service with no shop named", "shop": "", "carrier": "", "step": "paid", "stageAt": "2026-12-14T18:40", "expected": null, "arrived": null, "lastReturnDay": null, "expect": "Paid on Mon 14 Dec. Waiting for the seller to send it."},
    {"name": "paid with a day given by a seller not named", "shop": "", "carrier": "", "step": "paid", "stageAt": "2026-12-14T18:40", "expected": {"from": "2026-12-18", "to": "2026-12-18", "by": ""}, "arrived": null, "lastReturnDay": null, "expect": "Paid on Mon 14 Dec. The seller expects it Fri 18 Dec."}

@@ -37,7 +37,8 @@ nonisolated enum OrderWords {
     /// A sentence that starts with a name starts with a capital: "The seller expects it Fri 18 Dec."
     static func capital(_ s: String) -> String { s.prefix(1).uppercased() + s.dropFirst() }
 
-    /// `shop` is the shop a mail named, or empty when none did: then the words say "the seller". Shared cases: `words`.
+    /// `shop` is the shop a mail named, or empty when none did: then the words say "the seller". `here`: its parcel waits to be picked up, so
+    /// nobody waits for the shop or the carrier. Shared cases: `words`.
     static func of(
         shop: String,
         carrier: String,
@@ -46,6 +47,7 @@ nonisolated enum OrderWords {
         expected: Expected?,
         arrived: Day?,
         lastReturnDay: Day?,
+        here: Bool = false,
         zone: TimeZone = .current
     ) -> String {
         let stageDay = stageAt.map { Day($0, zone) }
@@ -106,6 +108,7 @@ nonisolated enum OrderWords {
             waits = true
         }
 
+        if here { return capital(first) }
         let second: String
         if let expected {
             second = capital("\(expectedText(expected, fallbackShop: shop)).")

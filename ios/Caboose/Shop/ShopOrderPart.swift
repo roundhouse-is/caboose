@@ -112,7 +112,7 @@ nonisolated struct OrderSummary: Sendable {
         entries.filter { !onPage.contains($0.kind) }
     }
 
-    static func build(folder: Folder, page: ShopPage, state: FolderState, now: Date = .now, zone: TimeZone = .current, waiting: Bool = false) -> OrderSummary {
+    static func build(folder: Folder, page: ShopPage, state: FolderState, now: Date = .now, zone: TimeZone = .current, waiting: Bool = false, here: Bool = false) -> OrderSummary {
         let mails = state.inside
         let allEntries = state.given.filter { !$0.gone }
         let sureEntries = allEntries.filter { $0.sure }
@@ -230,6 +230,7 @@ nonisolated struct OrderSummary: Sendable {
             expected: expected,
             arrived: arrivedDay,
             lastReturnDay: nil,
+            here: here,
             zone: zone
         )
         func invoiceWord(_ s: String) -> Bool {
@@ -331,7 +332,8 @@ struct ShopOrderPart: View {
 
     var body: some View {
         let _ = app.shop.revision
-        let summary = OrderSummary.build(folder: folder, page: page, state: state, waiting: app.store.shopWaiting(for: page.folderId) != nil)
+        let summary = OrderSummary.build(folder: folder, page: page, state: state, waiting: app.store.shopWaiting(for: page.folderId) != nil,
+                                         here: app.parcels.all.contains { $0.order == folder.id.uuidString && $0.state == Parcel.waiting && !$0.unsure })
         let sentences = summary.sentences
 
         Group {

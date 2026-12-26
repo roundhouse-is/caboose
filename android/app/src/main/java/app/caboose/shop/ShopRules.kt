@@ -372,8 +372,8 @@ object OrderStep {
 object OrderWords {
     data class Expected(val from: String, val to: String, val by: String)
 
-    /** [shop] is blank when no mail named the seller; the words then say "the seller". Shared cases: `words`. */
-    fun of(shop: String, carrier: String, step: String, stageAt: String?, expected: Expected?, arrived: String?, lastReturnDay: String?): String {
+    /** [shop] is blank when no mail named the seller; the words then say "the seller". [here]: its parcel waits to be picked up, so nobody waits for the shop or the carrier. Shared cases: `words`. */
+    fun of(shop: String, carrier: String, step: String, stageAt: String?, expected: Expected?, arrived: String?, lastReturnDay: String?, here: Boolean = false): String {
         val day = ShopText.day(stageAt)
         val seller = shop.ifBlank { "the seller" }
         fun exp(): String {
@@ -405,7 +405,7 @@ object OrderWords {
             "failed" -> "Delivery failed on $day."
             else -> ""
         }
-        val second = when (step) {
+        val second = if (here) "" else when (step) {
             "ordered", "paid", "packed", "carrier", "out", "failed" -> exp()
             else -> ""
         }
