@@ -100,8 +100,8 @@ struct ParcelPage: View {
         }
         .tint(Ink.text)
         .onAppear { if at.code, waits { code = true }; if at.mail, let m = p.mails.first { mail = Shown(mail: m) } }
-        .fullScreenCover(isPresented: $code) { ParcelCodePage(id: p.id) }
-        .sheet(item: $mail) { ParcelMailPage(mail: $0.mail) }
+        .viewerUnderLock(isPresented: $code) { ParcelCodePage(id: p.id) }
+        .sheetUnderLock(item: $mail) { ParcelMailPage(mail: $0.mail) }
     }
     private func head(_ s: String) -> some View { Text(s).font(.title2.weight(.bold)).foregroundStyle(Ink.text).accessibilityAddTraits(.isHeader) }
 

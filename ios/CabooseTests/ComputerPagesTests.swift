@@ -756,7 +756,8 @@ private final class Here {}
 
     /// Codes are only scanned. The rules for typed ones are there for the talks with the pretend program, and no page asks for them.
     @Test func noPageTakesATypedCode() throws {
-        let own: Set = ["ContractRules.swift", "ComputerStore.swift", "ComputerBook.swift", "PlainLine.swift"]
+        // The question before a day knows a typed answer from a tap, which is no code.
+        let own: Set = ["ContractRules.swift", "ComputerStore.swift", "ComputerBook.swift", "PlainLine.swift", "AheadAsk.swift"]
         for word in ["typedCode(", "theyMatch(", "typed: true"] { #expect(try sources().filter { $0.text.contains(word) && !own.contains($0.name) }.isEmpty, "\(word)") }
     }
 }

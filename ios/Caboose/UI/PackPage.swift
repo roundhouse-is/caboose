@@ -115,9 +115,9 @@ struct PackPage: View {
         .toolbarBackground(Ink.ground, for: .navigationBar).toolbarBackgroundVisibility(.visible, for: .navigationBar)
         .background { Color.clear.choices($more, FolderAdd.pack.label) { menu } }
         .background { Color.clear.choices(Binding { lines && line.map(names) != true } set: { lines = $0 }, line?.title ?? "") { line.map(choices) ?? [] } }
-        .sheet(isPresented: $adding) { PackWrite(title: "What do you want to pack?", every: !app.settings.aboutOff, save: add) }
-        .sheet(item: $changing) { o in PackWrite(title: "What is right?", text: o.text, button: "Save") { t, _ in change("Changed") { $0.change(o.id, t) } } }
-        .sheet(isPresented: $outside) { out }
+        .sheetUnderLock(isPresented: $adding) { PackWrite(title: "What do you want to pack?", every: !app.settings.aboutOff, save: add) }
+        .sheetUnderLock(item: $changing) { o in PackWrite(title: "What is right?", text: o.text, button: "Save") { t, _ in change("Changed") { $0.change(o.id, t) } } }
+        .sheetUnderLock(isPresented: $outside) { out }
         .aboutThing($thing, $about)
         // The page counts as one under the lock while it names medicines, so the five minutes begin when it closes.
         .onChange(of: s.map(protects) ?? false, initial: true) { _, on in if on { app.lock.screenShowed(token) } else { app.lock.screenLeft(token) } }
