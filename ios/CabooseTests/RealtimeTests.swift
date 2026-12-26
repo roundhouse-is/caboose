@@ -272,6 +272,8 @@ struct RealtimeTests {
         for c in each("acts") { #expect(Realtime.acts(c["heard"]?.text ?? "", before: c["before"]?.text ?? "") == c["acts"]?.flag, "\(c["name"]?.text ?? "")") }
     }
     @Test func aRefusalCountsAsLongAsItsCauseLasts() {
+        #expect(each("loads").count == 8)
+        for c in each("loads") { #expect(RealtimeProbeRules.loads(c["list"]?.encoded ?? "", c["model"]?.text ?? "") == c["loads"]?.flag, "\(c["name"]?.text ?? "")") }
         #expect(!each("refusals").isEmpty)
         for c in each("refusals") { #expect(RealtimeProbeRules.no(c["status"]?.count ?? -1, c["code"]?.text ?? "").rawValue == c["lasts"]?.text, "\(c["name"]?.text ?? "")") }
     }

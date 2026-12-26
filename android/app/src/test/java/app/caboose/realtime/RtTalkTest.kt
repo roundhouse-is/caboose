@@ -194,6 +194,8 @@ class RtTalkTest {
     }
 
     @Test fun aRefusalCountsAsLongAsItsCauseLasts() {
+        assertEquals(8, each("loads").size)
+        for (c in each("loads")) assertEquals(c.s("name"), c["loads"]!!.jsonPrimitive.boolean, RtProbe.loads(c["list"].toString(), c.s("model")))
         assertTrue(each("refusals").isNotEmpty())
         for (c in each("refusals")) assertEquals(c.s("name"), c.s("lasts"), RtProbe.no(c["status"]!!.jsonPrimitive.int, c.s("code")).name.lowercase())
     }

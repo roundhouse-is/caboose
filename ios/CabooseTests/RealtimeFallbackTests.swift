@@ -37,6 +37,32 @@ import Testing
         #expect(!Refusals.shared.refused(route.server.url, route.model.id, key: ""), "the next Live tries again")
     }
 
+    @Test(.timeLimit(.minutes(1))) func aModelThatLoadsIsWaitedFor() async throws {
+        let s = try StandIn()
+        let (v, _) = try voice(s)
+        s.hold("/v1/realtime?model=\(v.model.id)")
+        func list(_ state: String) -> String { #"{"data":[{"id":"\#(v.model.id)","owned_by":"roundhouse","roundhouse":{"state":"\#(state)"}}]}"# }
+        nonisolated(unsafe) var asked = 0
+        let loading = list("on_demand"), there = list("served")
+        s.on("/v1/models") { _ in asked += 1; return .json(200, asked < 4 ? loading : there) }
+        var phases: [LiveModel.Phase] = []
+        v.show.phase = { if phases.last != $0 { phases.append($0) } }
+        v.opening = .milliseconds(200)
+        #expect(await v.run() == .fallback(RealtimeVoice.didNotStart))
+        #expect(asked == 5, "three times it loads, then one bound more: \(asked)")
+        #expect(phases == [.starting])
+    }
+    /// There is no room for it, and the server says "on demand" of it for ever.
+    @Test(.timeLimit(.minutes(1))) func aModelThatNeverComesIsTold() async throws {
+        let s = try StandIn()
+        let (v, _) = try voice(s)
+        s.hold("/v1/realtime?model=\(v.model.id)")
+        let list = #"{"data":[{"id":"\#(v.model.id)","owned_by":"roundhouse","roundhouse":{"state":"on_demand"}}]}"#
+        s.on("/v1/models") { _ in .json(200, list) }
+        v.opening = .milliseconds(50)
+        #expect(await v.run() == .fallback(RealtimeVoice.didNotStart))
+    }
+
     @Test(.timeLimit(.minutes(1)), arguments: [503, 429]) func aBusyServerIsAskedAgainByTheNextLive(status: Int) async throws {
         let s = try StandIn()
         s.on("/v1/realtime") { _ in .json(status, "{}") }

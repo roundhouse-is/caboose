@@ -346,6 +346,23 @@ class RtSessionTest {
         assertEquals(RtEnd.Refused("http_403", 403), withContext(Dispatchers.IO) { session(s, Host()).run() })
     }
 
+    @Test fun aModelThatLoadsIsWaitedFor() = runBlocking {
+        // The server answers only after the list was asked four times and still said that it loads: far past the bound.
+        var opens: WebSocket? = null; var asked = 0
+        val s = stand { type, _, ws -> if (type == "session.update") opens = ws }
+        val host = object : RtHost by Host() { override suspend fun loads(): Boolean { if (++asked == 5) { opens!!.send(RealtimeStandIn.ev("session.updated")); opens!!.close(1000, null) }; return true } }
+        assertEquals(RtEnd.Dropped, withContext(Dispatchers.IO) { withTimeout(20_000) { session(s, host, openMs = 200).run() } })
+        assertEquals(5, asked)
+        // It was loaded in time and says nothing all the same: one more bound, and no longer.
+        asked = 0
+        val late = object : RtHost by Host() { override suspend fun loads() = ++asked < 3 }
+        assertEquals(RtEnd.Refused("timeout", 0), withContext(Dispatchers.IO) { withTimeout(20_000) { session(stand { _, _, _ -> }, late, openMs = 200).run() } })
+        assertEquals(4, asked)
+        // One that never comes, because there is no room for it: the server says "on demand" of it for ever.
+        val never = object : RtHost by Host() { override suspend fun loads() = true }
+        assertEquals(RtEnd.Refused("timeout", 0), withContext(Dispatchers.IO) { withTimeout(20_000) { session(stand { _, _, _ -> }, never, openMs = 50).run() } })
+    }
+
     @Test fun aServerThatNeverAnswersEndsTheWaitAtItsBound() = runBlocking {
         val s = stand { _, _, _ -> }
         assertEquals(RtEnd.Refused("timeout", 0), withContext(Dispatchers.IO) { session(s, Host(), openMs = 300).run() })

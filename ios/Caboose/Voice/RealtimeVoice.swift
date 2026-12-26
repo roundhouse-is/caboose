@@ -8,8 +8,16 @@ import os
     static let didNotStart = "Talk anytime did not start, so Live goes one at a time."
     static let switched = "Talk anytime stopped, so Live goes one at a time."
     static let toSee = "Live goes one at a time, so it can see."
-    /// Only a bound for a session that never opens: it goes on at `session.updated`, not after a wait.
+    /// How long a server may say nothing at all before Live goes on without it. A session goes on at `session.updated`, not after a wait.
     static let opening = Duration.seconds(15)
+    /// How many times that a model may take to load: three minutes.
+    private static let loadings = 12
+    var opening = RealtimeVoice.opening
+    /// Whether the server says that the model of the session is not loaded yet, see `RealtimeProbeRules.loads`.
+    private func loads() async -> Bool {
+        guard let body = try? await app.client(server ?? app.settings.of(.live)).page() else { return false }
+        return RealtimeProbeRules.loads(body, model.id)
+    }
 
     struct Show {
         var phase: (LiveModel.Phase) -> Void = { _ in }
@@ -134,13 +142,20 @@ import os
         var config = setup.config
         config.interrupt = audio.headset
         self.socket = socket; talk = RealtimeTalk(config); ear = TurnEar(); hold = HoldEar(); steps = []; silent = false
-        show.phase(.thinking)
+        show.phase(.starting)
         let events = socket.open()
         let (out, box) = AsyncStream<JSON>.makeStream()
         outbox = box
         let writing = Task { for await j in out { try? await socket.send(j) } }
         let bound = Task { [weak self] in
-            try? await Task.sleep(for: Self.opening)
+            // While the server says that it still loads the model, and for one bound after that, it goes on, up to `loadings` bounds: a model that finds no room says so for ever.
+            guard let wait = self?.opening, var loading = await self?.loads() else { return }
+            for _ in 0..<Self.loadings where !Task.isCancelled {
+                try? await Task.sleep(for: wait)
+                let before = loading
+                loading = await self?.loads() ?? false
+                if !before, !loading { break }
+            }
             if !Task.isCancelled, let self, talk?.ready == false { silent = true; socket.close() }
         }
         defer {
@@ -343,6 +358,6 @@ import os
         if line != lost { lost = line; show.lost(line) }
         show.heard(talk.question)
         show.caption(spoken(talk.said))
-        show.phase(audio.playing ? .speaking : talk.answering || talk.asking ? .thinking : talk.ready ? .listening : .thinking)
+        show.phase(audio.playing ? .speaking : talk.answering || talk.asking ? .thinking : talk.ready ? .listening : .starting)
     }
 }

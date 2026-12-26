@@ -17,6 +17,18 @@ nonisolated enum RealtimeProbeRules {
     static let day: TimeInterval = 86_400
     private static let hint = "(realtime|real-time|audio|voice|live|speech|talk|omni)"
 
+    /// Whether the model list `body` says that `model` is not loaded yet: Roundhouse states it for a model, and for an alias by its members,
+    /// others in the row. False where nothing is said.
+    static func loads(_ body: String, _ model: String) -> Bool {
+        let rows = Dictionary((JSON.parse(body)?["data"]?.items ?? []).compactMap { r in r["id"]?.text.map { ($0, r) } }) { a, _ in a }
+        func state(_ id: String) -> String? { rows[id].flatMap { $0["roundhouse"]?["state"]?.text ?? $0["status"]?["value"]?.text ?? $0["state"]?.text } }
+        if let own = state(model) { return waits.contains(own) }
+        guard let to = rows[model]?["roundhouse"]?["target"] else { return false }
+        let behind = (to["members"]?.items?.compactMap(\.text) ?? [to["model"]?.text].compactMap(\.self)).compactMap(state)
+        return !behind.isEmpty && behind.allSatisfy(waits.contains)
+    }
+    private static let waits: Set = ["on_demand", "loading", "unloaded", "not-loaded"]
+
     /// A server that says nothing until the bound of the opening.
     static let silent = "timeout"
     /// A server that took the socket and closed it before the session opened, see `Refusals.refuse`.

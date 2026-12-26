@@ -49,6 +49,8 @@ interface RtHost {
     fun muted(): Boolean
     /** The words of [pcm], at the rate of the session, where the phone writes them down by itself and the server does not. Empty for none. */
     suspend fun write(pcm: ByteArray): String = ""
+    /** Whether the server says that the model of the session is not loaded yet, see [RtProbe.loads]. */
+    suspend fun loads(): Boolean = false
     /** Whether [answer] to [person] only promises a look-up, see [RtOwes]. */
     suspend fun owes(person: String, answer: String): Boolean = false
     /** What the person meant who said [pcm] while [calls] ran, see [RtMeant]. */
@@ -123,8 +125,14 @@ class RtSession(
         })
         var mic: Job? = null
         var running: Job? = null
-        // Only a bound for a server that never answers: the first event that opens or refuses ends the wait.
-        val bound = launch { delay(openMs); if (!talk.ready) inbox.trySend(Box.Gone(0, RtProbe.SILENT, false)) }
+        // Only a bound for a server that never answers: the first event that opens or refuses ends the wait. While the server says that it
+        // still loads the model, and for one bound after that, it goes on, up to [LOADS] bounds: a model that finds no room says so for ever.
+        val bound = launch {
+            suspend fun loads() = try { host.loads() } catch (e: CancellationException) { throw e } catch (e: Exception) { false }
+            var loading = loads()
+            for (n in 1..LOADS) { delay(openMs); val before = loading; loading = loads(); if (!before && !loading) break }
+            if (!talk.ready) inbox.trySend(Box.Gone(0, RtProbe.SILENT, false))
+        }
         try {
             for (box in inbox) {
                 val outs = when (box) {
@@ -211,8 +219,10 @@ class RtSession(
     }
 
     companion object {
-        /** How long opening may take before Live goes on without it. */
+        /** How long a server may say nothing at all before Live goes on without it. */
         const val OPEN_MS = 15_000L
+        /** How many times that a model may take to load: three minutes. */
+        const val LOADS = 12
         val CLIENT: OkHttpClient by lazy { Http.client.newBuilder().pingInterval(20, TimeUnit.SECONDS).build() }
     }
 }

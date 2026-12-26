@@ -80,7 +80,7 @@ private const val LEVEL_DP = 20
 /** The turntable, with [size] across. [tapOver] is on the turntable alone, not on the bar below it. */
 @Composable
 internal fun Turntable(level: Float, phase: LivePhase, muted: Boolean, still: Boolean, size: Dp = Adaptive.DIAL_DP.dp, tapOver: (() -> Unit)? = null) = Column(horizontalAlignment = Alignment.CenterHorizontally) {
-    val spin by if (still) remember { mutableStateOf(0f) } else rememberInfiniteTransition(label = "spin").animateFloat(0f, 360f, infiniteRepeatable(tween(if (phase == LivePhase.Thinking) 6000 else 24000, easing = LinearEasing)), label = "r")
+    val spin by if (still) remember { mutableStateOf(0f) } else rememberInfiniteTransition(label = "spin").animateFloat(0f, 360f, infiniteRepeatable(tween(if (phase == LivePhase.Thinking || phase == LivePhase.Starting) 6000 else 24000, easing = LinearEasing)), label = "r")
     // The turntable swings into place once when the screen opens.
     val enter = remember { Animatable(if (still) 1f else 0f) }
     LaunchedEffect(Unit) { if (!still) enter.animateTo(1f, tween(600, easing = FastOutSlowInEasing)) }
@@ -101,7 +101,7 @@ internal fun Turntable(level: Float, phase: LivePhase, muted: Boolean, still: Bo
             Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
                 val idle by if (still) remember { mutableStateOf(0f) } else rememberInfiniteTransition(label = "idle").animateFloat(0f, 1f, infiniteRepeatable(tween(1200), RepeatMode.Reverse), label = "i")
                 for (i in 0 until 7) {
-                    val base = if (still) 20f else if (phase == LivePhase.Thinking) 8f + 18f * ((idle + i * 0.15f) % 1f) else 8f + 52f * smooth * (0.55f + 0.45f * sin(i * 1.7f + idle * 3f).let { (it + 1) / 2 })
+                    val base = if (still) 20f else if (phase == LivePhase.Thinking || phase == LivePhase.Starting) 8f + 18f * ((idle + i * 0.15f) % 1f) else 8f + 52f * smooth * (0.55f + 0.45f * sin(i * 1.7f + idle * 3f).let { (it + 1) / 2 })
                     Box(Modifier.width(6.dp).height(base.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(2.dp)).background(if (i % 2 == 0) DarkC.text else accent))
                 }
             }
@@ -272,7 +272,7 @@ fun LiveScreen(vm: LiveVm, look: Boolean = true, /** Adds a server that can list
     val short = rememberWin().short; val big = androidx.compose.ui.platform.LocalConfiguration.current.fontScale
     val failed = phase == LivePhase.Error
     val label = when { failed -> "MIC OFF"; muted -> "MUTED"; phase == LivePhase.Idle -> "READY"; else -> "ON AIR" }
-    val phaseWord = if (muted) "" else when (phase) { LivePhase.Listening -> "LISTENING"; LivePhase.Thinking -> "THINKING"; LivePhase.Speaking -> "SPEAKING"; else -> "" }
+    val phaseWord = if (muted) "" else when (phase) { LivePhase.Starting -> "STARTING"; LivePhase.Listening -> "LISTENING"; LivePhase.Thinking -> "THINKING"; LivePhase.Speaking -> "SPEAKING"; else -> "" }
     val clock = "%d:%02d".format(secs / 60, secs % 60)
     Column(Modifier.fillMaxSize().background(Coal950).systemBarsPadding().displayCutoutPadding().padding(horizontal = 20.dp, vertical = if (short) 0.dp else 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -339,7 +339,7 @@ fun LiveScreen(vm: LiveVm, look: Boolean = true, /** Adds a server that can list
                     Text(words.uppercase(), style = T.display(Adaptive.headingSp(if (words.length > 110) 21 else 26, big)), color = DarkC.text, textAlign = TextAlign.Center)
                 }
                 heard.isNotBlank() -> Text("“$heard”", style = T.body, color = DarkC.text2, textAlign = TextAlign.Center)
-                else -> if (firstTime.isEmpty() || !bigText()) Text("Say something", style = T.display(Adaptive.headingSp(40, big)), color = DarkC.text, textAlign = TextAlign.Center)
+                else -> if (firstTime.isEmpty() || !bigText()) Text(if (phase == LivePhase.Starting) "One moment" else "Say something", style = T.display(Adaptive.headingSp(40, big)), color = DarkC.text, textAlign = TextAlign.Center)
             }
             if (firstTime.isNotEmpty() && !denied && !earless && needs.isEmpty() && heard.isBlank() && said.isBlank()) Text(firstTime, style = T.body, color = DarkC.text2, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 12.dp))
             // Beside the words, which are then the only answer there is.

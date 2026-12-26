@@ -47,7 +47,7 @@ nonisolated enum LiveBack {
 
 /// The spoken loop: listen, write down, answer, speak. What was said goes into the chat it was opened from.
 @Observable final class LiveModel {
-    enum Phase { case idle, listening, thinking, speaking, fault }
+    enum Phase { case idle, starting, listening, thinking, speaking, fault }
     private(set) var phase = Phase.idle
     private(set) var said = ""
     /// The sentence the voice is at.

@@ -1804,14 +1804,14 @@ private suspend fun answerAnew(db: AppDb, m: Message, call: String, text: String
 /** A chat that is open, for Live to talk in. [title] is blank before its first message, and [began] is told when that has made it. */
 class TalkIn(val db: AppDb, val agent: Agent, val turn: Turn, val title: String, val began: (String) -> Unit)
 
-enum class LivePhase { Idle, Listening, Thinking, Speaking, Error }
+enum class LivePhase { Idle, /** A realtime session opens. The server may have to load its model first. */ Starting, Listening, Thinking, Speaking, Error }
 
 internal fun micOf(p: LivePhase, muted: Boolean): Mic = when {
     p == LivePhase.Error -> Mic.Failed
     // The answer goes on while muted, and the microphone stays off after it.
     muted -> Mic.Muted
     p == LivePhase.Listening -> Mic.Listening
-    p == LivePhase.Idle -> Mic.Off
+    p == LivePhase.Idle || p == LivePhase.Starting -> Mic.Off
     else -> Mic.Answering
 }
 

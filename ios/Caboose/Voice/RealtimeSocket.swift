@@ -20,6 +20,8 @@ nonisolated final class RealtimeSocket: NSObject, URLSessionWebSocketDelegate, @
     init(_ url: URL, key: String) {
         var r = URLRequest(url: url)
         if !key.isEmpty { r.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization") }
+        // The upgrade may wait until the server has loaded the model. Who waits for how long is decided in `RealtimeVoice`.
+        r.timeoutInterval = 3_600
         request = r
         super.init()
         session = URLSession(configuration: .default, delegate: self, delegateQueue: nil)

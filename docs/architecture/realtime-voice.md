@@ -46,7 +46,7 @@ A session that Live opens is also its own check. Only an answer that says it is 
 |---|---|
 | 401, or an error event with the code `invalid_api_key` or the type `authentication_error` | Until the key is another one |
 | 403, 404, 405, 501 and other answers without an upgrade, a session without turn detection that states no sound for its answers, takes no end of speech or answers by itself, or an error event that says the request or the model is not possible | A day |
-| No answer until the bound of 15 s | Until the model list of the server loads again |
+| No answer until the bound of 15 s, while the server does not say that the model loads, or three minutes while it does | Until the model list of the server loads again |
 | 402, 408, 429, other 5xx, any other error event, no network | Not at all: the next Live tries again |
 | The server takes the socket and closes it before the session opens | Not at all, but from the third in a row on an hour. A session that opens starts the count again |
 
@@ -77,7 +77,7 @@ sequenceDiagram
 | Part | Rule |
 |---|---|
 | Key | The server's own key in the upgrade request, sealed as for every request. Client secrets are for browsers and are not used |
-| Opening | The session goes on at `session.created` and `session.updated`. 15 s only bound a server that never answers |
+| Opening | The session goes on at `session.created` and `session.updated`. A model that was not in memory is waited for as long as the model list of the server says that it loads (`RtProbe.loads`, `RealtimeProbeRules.loads`, the `loads` cases of `realtime.json`). Live says "Starting" and "One moment" then, the microphone is not open, and closing Live ends the wait. After three minutes Live says that it did not start: a model that finds no room is "on demand" for ever. 15 s only bound a server that says nothing of the kind |
 | Pings | Every 20 s on the socket |
 | Instructions | The chat's frozen system prompt from the [context engine](context-engine.md), then one fixed line that the person is talking by voice in Live on their phone, the model hears their audio directly, answers as in a spoken conversation, briefly, never says it cannot hear them, and a word that looks wrong may be misheard. Sent once per session, so the session stays stable; the chat keeps the frozen prompt without it. A [server without turn detection](#a-server-without-turn-detection) gets fewer words |
 | Tools | The one tool `ask`, in every session, see below |

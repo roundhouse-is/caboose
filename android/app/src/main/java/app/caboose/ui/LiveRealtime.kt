@@ -57,6 +57,7 @@ internal class LiveRealtime(private val vm: LiveVm, private val ctx: Context, pr
             val chat = vm.chatId()
             val p = setup.plan(route, chat, transcriber()) ?: return RtSwitch.NoRoom
             plan = p
+            if (!vm.muted.value) vm.phase.value = LivePhase.Starting
             vm.realtimeModel.value = route.model.name.ifBlank { route.model.id }
             val end = session(p, chat)
             when (end) {
@@ -88,6 +89,7 @@ internal class LiveRealtime(private val vm: LiveVm, private val ctx: Context, pr
             override suspend fun reheard(key: String, user: String) = rewrite(key, user)
             override fun changed(talk: RtTalk, playing: Boolean) { show(talk, playing); vm.speakOver.value = current?.takeIf { it.tapToSpeak }?.let { it::interrupt } }
             override fun muted() = vm.muted.value
+            override suspend fun loads() = RtProbe.loads(app.caboose.net.Rh(route.server).page(), route.model.id)
             // Only Parakeet, where it is the one that hears today: the sound stays on this phone.
             override suspend fun write(pcm: ByteArray): String = if (WhoHears.now(vm.prefs.value).firstOrNull() != Who.Phone) "" else
                 PhoneEar.hear(wav(pcm, p))
@@ -173,7 +175,7 @@ internal class LiveRealtime(private val vm: LiveVm, private val ctx: Context, pr
         val question = talk.question
         if (question.isNotEmpty() && question != vm.heard.value) { vm.heard.value = question; if (talk.said.isEmpty()) { vm.said.value = ""; vm.saying.value = ""; vm.steps.value = emptyList() } }
         if (talk.said.isNotEmpty()) { vm.said.value = talk.said; vm.saying.value = lastWords(talk.said, CAPTION_CHARS) }
-        vm.phase.value = when { talk.asking -> LivePhase.Thinking; playing -> LivePhase.Speaking; talk.answering -> LivePhase.Thinking; else -> LivePhase.Listening }
+        vm.phase.value = when { talk.asking -> LivePhase.Thinking; playing -> LivePhase.Speaking; talk.answering -> LivePhase.Thinking; !talk.ready -> LivePhase.Starting; else -> LivePhase.Listening }
     }
 
     companion object {

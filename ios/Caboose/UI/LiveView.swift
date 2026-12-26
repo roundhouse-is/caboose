@@ -279,7 +279,7 @@ struct LiveView: View {
     private func content(dial: CGFloat?) -> some View {
         VStack(spacing: 18) {
             if let dial, inMiddle { LookPreview(look: live.look, height: max(dial, 128), large: $large) } else if let dial {
-                Turntable(level: live.level, thinking: live.phase == .thinking, muted: live.muted, size: dial).contentShape(.circle)
+                Turntable(level: live.level, thinking: live.phase == .thinking || live.phase == .starting, muted: live.muted, size: dial).contentShape(.circle)
                     .onTapGesture { if live.speaksOver { live.speakOver() } }
                     .accessibilityAction(named: "Speak over the answer") { if live.speaksOver { live.speakOver() } }
             }
@@ -338,7 +338,7 @@ struct LiveView: View {
     }
     private var phase: String {
         if live.muted { return "" }
-        return switch live.phase { case .listening: "Listening"; case .thinking: "Thinking"; case .speaking: "Speaking"; default: "" }
+        return switch live.phase { case .starting: "Starting"; case .listening: "Listening"; case .thinking: "Thinking"; case .speaking: "Speaking"; default: "" }
     }
     @ViewBuilder private var words: some View {
         if live.denied {
@@ -349,7 +349,7 @@ struct LiveView: View {
         } else if live.phase == .thinking, !live.chat.streaming.isEmpty {
             LiveAnswer(String(spoken(live.chat.streaming).suffix(160)), cap: .accessibility2)
         } else if live.said.isEmpty, live.problem == nil, live.note == nil || !type.isAccessibilitySize {
-            Display("Say something", 40)
+            Display(live.phase == .starting ? "One moment" : "Say something", 40)
         }
         if let n = live.note { Text(n).voice(.body, Ink.soft) }
         if let p = live.problem { Text(p).voice(.body, Ink.redText) }

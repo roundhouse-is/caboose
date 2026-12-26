@@ -37,6 +37,21 @@ object RtProbe {
 
     private val hint = Regex("(realtime|real-time|audio|voice|live|speech|talk|omni)")
 
+    /**
+     * Whether the model list [body] says that [model] is not loaded yet: Roundhouse states it for a model, and for an alias by its members,
+     * others in the row. False where nothing is said.
+     */
+    fun loads(body: String, model: String): Boolean {
+        fun JsonObject.text(k: String) = (this[k] as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { it.isString }?.content
+        val rows = ((runCatching { Json.parseToJsonElement(body) }.getOrNull() as? JsonObject)?.get("data") as? kotlinx.serialization.json.JsonArray)?.mapNotNull { it as? JsonObject }.orEmpty().associateBy { it.text("id") }
+        fun state(id: String): String? = rows[id]?.let { r -> (r["roundhouse"] as? JsonObject)?.text("state") ?: (r["status"] as? JsonObject)?.text("value") ?: r.text("state") }
+        val own = state(model); if (own != null) return own in LOADS
+        val to = (rows[model]?.get("roundhouse") as? JsonObject)?.get("target") as? JsonObject ?: return false
+        val behind = ((to["members"] as? kotlinx.serialization.json.JsonArray)?.mapNotNull { (it as? kotlinx.serialization.json.JsonPrimitive)?.content } ?: listOfNotNull(to.text("model"))).mapNotNull(::state)
+        return behind.isNotEmpty() && behind.all { it in LOADS }
+    }
+    private val LOADS = setOf("on_demand", "loading", "unloaded", "not-loaded")
+
     /** A server that says nothing until the bound of the opening. */
     const val SILENT = "timeout"
     /** A server that took the socket and closed it before the session opened, see [app.caboose.agent.RtRoutes.refuse]. */

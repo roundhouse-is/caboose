@@ -303,6 +303,8 @@ class Rh(private val sv: ModelServer, label: String = "", private val quietMs: L
         else -> msg.takeUnless(Reason::machine) ?: run { if (code > 0) (if (named) "$the error $code" else "Server error $code") else "$The reported an error." }
     }, code, msg)
 
+    /** The model list as the server writes it. */
+    suspend fun page(): String = Http.fresh.newCall(req(sv.listPath).get().build()).await().reading { if (!it.isSuccessful) fail(it); withContext(Dispatchers.IO) { it.body.string() } }
     suspend fun models(): List<RhModel> {
         val r = Http.fresh.newCall(req(sv.listPath).get().build()).await()
         r.reading {

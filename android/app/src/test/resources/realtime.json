@@ -14020,6 +14020,16 @@
    "heard_as": "person"
   }
  ],
+ "loads": [
+  {"name": "an alias whose model is on the disk", "list": {"data": [{"id": "realtime", "roundhouse": {"kind": "alias", "target": {"kind": "pool", "members": ["talk-2b"], "model": "talk-2b"}}}, {"id": "talk-2b", "roundhouse": {"kind": "model", "state": "on_demand"}}]}, "model": "realtime", "loads": true},
+  {"name": "the same once it is there", "list": {"data": [{"id": "realtime", "roundhouse": {"kind": "alias", "target": {"kind": "pool", "members": ["talk-2b"], "model": "talk-2b"}}}, {"id": "talk-2b", "roundhouse": {"kind": "model", "state": "served"}}]}, "model": "realtime", "loads": false},
+  {"name": "one of two members is there", "list": {"data": [{"id": "realtime", "roundhouse": {"target": {"members": ["a", "b"]}}}, {"id": "a", "roundhouse": {"state": "on_demand"}}, {"id": "b", "roundhouse": {"state": "pinned"}}]}, "model": "realtime", "loads": false},
+  {"name": "an alias to one model", "list": {"data": [{"id": "talk", "roundhouse": {"target": {"kind": "local", "model": "talk-2b"}, "state": "on_demand"}}]}, "model": "talk", "loads": true},
+  {"name": "the router of llama.cpp loads it", "list": {"data": [{"id": "talk-2b", "status": {"value": "loading"}}]}, "model": "talk-2b", "loads": true},
+  {"name": "another program has it loaded", "list": {"data": [{"id": "talk-2b", "state": "loaded"}]}, "model": "talk-2b", "loads": false},
+  {"name": "a list that says nothing of it", "list": {"data": [{"id": "talk-2b", "object": "model"}]}, "model": "talk-2b", "loads": false},
+  {"name": "a model that is not in the list", "list": {"data": []}, "model": "talk-2b", "loads": false}
+ ],
  "refusals": [
   { "name": "a refused key", "status": 401, "code": "http_401", "lasts": "key" },
   { "name": "a 403 that says nothing of the key", "status": 403, "code": "http_403", "lasts": "day" },
