@@ -17,7 +17,7 @@ extension ChatModel: Hashable {
     var settingsFocus: ConnectionsFocus? = nil
     var live: LiveModel?
     let app: AppModel
-    enum Page: Hashable { case files, timetable, run(Int), watch(UUID), chat(ChatModel), folder(UUID), mail(FolderPlace), newFolder, bill(BillPlace), bills(BillsPlace), people(PeoplePlace), folders, work(UUID), /** One folder, or all of them. */ tidy(UUID?) }
+    enum Page: Hashable { case files, timetable, run(Int), watch(UUID), chat(ChatModel), folder(UUID), mail(FolderPlace), newFolder, bill(BillPlace), bills(BillsPlace), people(PeoplePlace), pack(UUID), folders, work(UUID), /** One folder, or all of them. */ tidy(UUID?) }
     var path: [Page] = [] {
         didSet {
             let openChats = path.compactMap { if case .chat(let c) = $0 { c } else { nil } }
@@ -322,6 +322,7 @@ extension ChatModel: Hashable {
             await AheadBell.did(act, i, r.app)
             if let o = AheadBell.one(i, r.app) { await r.app.leave.follow(o.folder.flatMap(r.app.store.folder), o.card) }
             if let u = URL(string: i.to) { await UIApplication.shared.open(u) }
+        case AheadBell.list: if let f = i.pack, r.open(folder: f, at: FolderSpot.pack) { r.granted += 1 }
         case AheadBell.ticket:
             await AheadBell.did(act, i, r.app)
             if let f = i.folder, r.open(folder: f, at: FolderSpot.ticket + i.ticket) { r.granted += 1 }
@@ -468,6 +469,7 @@ extension ChatModel: Hashable {
         spot = about.map { FolderSpot(folder: id, about: $0) }
         if path.last != .folder(id) { path = path.filter { $0 != .folder(id) } + [.folder(id)] }
         if case .bill(let step) = spot?.part { let page = Page.bill(BillPlace(folder: id, step: step)); spot = nil; path = path.filter { $0 != page } + [page] }
+        if spot?.part == .pack { spot = nil; path = path.filter { $0 != .pack(id) } + [.pack(id)] }
         return true
     }
     /// The page of the person whom the entry is about, over Your people.
@@ -751,7 +753,7 @@ struct RootView: View {
         Group {
             if app.ready, !app.greeting {
                 NavigationStack(path: $router.path) {
-                    ChatsView().navigationDestination(for: Router.Page.self) { switch $0 { case .files: FilesView(); case .timetable: TimetableView(); case .run(let n): RunView(number: n); case .chat(let c): ChatScreen(chat: c).id(c.id); case .folder(let id): FolderPage(id: id); case .watch(let id): WatchPlaceView(id: id); case .mail(let p): FolderReading(place: p); case .newFolder: NewFolderPage(); case .bill(let p): BillCasePage(place: p); case .bills(let p): BillsSubPage(place: p); case .people(let p): PeoplePage(place: p); case .folders: FoldersPage(); case .work(let id): FolderWorkAll(router.asking(id)); case .tidy(let id): FolderTidyView(focus: id) } }
+                    ChatsView().navigationDestination(for: Router.Page.self) { switch $0 { case .files: FilesView(); case .timetable: TimetableView(); case .run(let n): RunView(number: n); case .chat(let c): ChatScreen(chat: c).id(c.id); case .folder(let id): FolderPage(id: id); case .watch(let id): WatchPlaceView(id: id); case .mail(let p): FolderReading(place: p); case .newFolder: NewFolderPage(); case .bill(let p): BillCasePage(place: p); case .bills(let p): BillsSubPage(place: p); case .people(let p): PeoplePage(place: p); case .pack(let id): PackPage(id: id).id(id); case .folders: FoldersPage(); case .work(let id): FolderWorkAll(router.asking(id)); case .tidy(let id): FolderTidyView(focus: id) } }
                 }
                 .onAppear {
                     #if DEBUG

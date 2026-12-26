@@ -11,7 +11,7 @@ class FolderAddTest {
     private fun JsonObject.text(k: String) = this[k]?.jsonPrimitive?.content.orEmpty()
     private val cases = doc["cases"]!!.jsonArray.map { it.jsonObject }.filter { it.text("only").ifEmpty { "android" } == "android" }
     private fun rows(c: JsonObject) = FolderAdd.rows(c.text("kind"), c.text("page").ifEmpty { null }, c.text("state").ifEmpty { Folder.KEPT },
-        c["locked"]?.jsonPrimitive?.boolean == true, c["mail"]?.jsonPrimitive?.boolean == true)
+        c["locked"]?.jsonPrimitive?.boolean == true, c["mail"]?.jsonPrimitive?.boolean == true, c["pack"]?.jsonPrimitive?.boolean == true)
 
     @Test fun eachKindOfFolderOffersItsRows() = cases.forEach { c ->
         val l = rows(c).flatMapIndexed { i, g -> (if (i > 0) listOf("|") else emptyList()) + g.map { it.name.lowercase() } }

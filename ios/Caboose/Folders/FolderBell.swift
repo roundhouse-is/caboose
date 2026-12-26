@@ -2,16 +2,21 @@ import UserNotifications
 
 /// The part of a folder's page that a notice leads to, by what it was about.
 nonisolated struct FolderSpot: Equatable {
-    enum Part: Hashable { case next, quiet, news, entry(Int), card(Int), ticket(String), bill(Int) }
+    enum Part: Hashable { case next, quiet, news, entry(Int), card(Int), ticket(String), bill(Int), pack, medicine(Int), order(Int) }
     /// What the about of a ticket begins with. Its id follows.
     static let ticket = "ticket:"
     /// What the about of a question begins with, see `Nudge.question`. The step of its bill follows, whose page asks it.
     static let bill = "bill:"
+    /// The packing list, a medicine of Your health, and the sheet that orders it.
+    static let pack = "pack", medicine = "medicine:", order = "order:"
     let folder: UUID, part: Part
     init(folder: UUID, about: String) {
         self.folder = folder
         if about.hasPrefix(Self.ticket) { part = .ticket(String(about.dropFirst(Self.ticket.count))); return }
         if about.hasPrefix(Self.bill), let id = Int(about.dropFirst(Self.bill.count)) { part = .bill(id); return }
+        if about == Self.pack { part = .pack; return }
+        if about.hasPrefix(Self.medicine), let id = Int(about.dropFirst(Self.medicine.count)) { part = .medicine(id); return }
+        if about.hasPrefix(Self.order), let id = Int(about.dropFirst(Self.order.count)) { part = .order(id); return }
         if let id = Self.entry(about) { part = .entry(id); return }
         part = about.hasPrefix("silence:") ? .quiet : about.hasPrefix("change:") ? .news : .next
     }

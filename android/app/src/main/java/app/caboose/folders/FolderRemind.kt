@@ -128,7 +128,7 @@ data class Nudge(val kind: Kind, val about: String, val key: String, val at: Zon
 }
 
 /** When a folder has something to say, and in which words. Pure: the same entries, memory and time give the same reminders. */
-class FolderRemind(private val s: FolderState, private val told: FolderTold, private val seenAt: Long, private val now: ZonedDateTime, /** Days that the card of a letter takes care of, as [day] writes them. */ private val cards: Set<String> = emptySet(), /** The phone's region, to say Redeem or Collect and the order line. */ private val region: String = Locale.getDefault().country, /** The trip of a trip folder, which adds its own notices. */ private val journey: Journey? = null) {
+class FolderRemind(private val s: FolderState, private val told: FolderTold, private val seenAt: Long, private val now: ZonedDateTime, /** Days that the card of a letter takes care of, as [day] writes them. */ private val cards: Set<String> = emptySet(), /** The phone's region, to say Redeem or Collect and the order line. */ private val region: String = Locale.getDefault().country, /** The trip of a trip folder, which adds its own notices. */ private val journey: Journey? = null, /** Those to come, which can move the order day of a medicine. */ private val trips: List<HealthOrders.Away> = emptyList()) {
     private val today = now.toLocalDate(); private val zone: ZoneId = now.zone
     private val closedRanges get() = HealthOrders.closed(s.health)
     private fun at(d: LocalDate, t: LocalTime = MORNING) = d.atTime(t).atZone(zone)
@@ -272,7 +272,7 @@ class FolderRemind(private val s: FolderState, private val told: FolderTold, pri
     /** The two reminders of a medicine in stage order: the early working day and the order day, both at 09:00. */
     private fun medicines(): List<Nudge> = s.health.filter { it.kind == "medicine" && it.sure && !it.gone }.flatMap { e ->
         val info = HealthOrders.parseInfo(e)
-        val o = HealthOrders.order(e.value, info, region, closedRanges)
+        val o = HealthOrders.order(e.value, info, region, closedRanges, trips = trips)
         if (info.stage == "collect") return@flatMap emptyList()
         val by = o.orderBy ?: return@flatMap emptyList()
         val early = o.early ?: return@flatMap emptyList()
@@ -324,7 +324,7 @@ class FolderRemind(private val s: FolderState, private val told: FolderTold, pri
             val e = n.entry ?: return ""
             val name = e.value.ifBlank { e.words }
             val action = HealthWords.orderAction(name, s.patient)
-            val o = HealthOrders.order(name, HealthOrders.parseInfo(e), region, closedRanges, s.patient)
+            val o = HealthOrders.order(name, HealthOrders.parseInfo(e), region, closedRanges, s.patient, trips)
             val by = o.orderBy
             return if (by == today) "$action today" else if (by != null) "$action by ${by.format(DateTimeFormatter.ofPattern("EEEE", Locale.ENGLISH))}" else action
         }

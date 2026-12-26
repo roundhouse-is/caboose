@@ -372,11 +372,17 @@ object FolderDesk {
 
     private suspend fun daoSetBoxes(ctx: Context, id: Long, boxes: Set<String>) = dao(ctx).setBoxes(id, boxes.joinToString(","))
 
-    /** What the person set of the trip of folder [id]. Gives what was there, for Undo. */
-    suspend fun setTrip(ctx: Context, id: Long, trip: TripData): TripData {
-        val old = dao(ctx).one(id)?.trip.orEmpty()
-        dao(ctx).setTrip(id, trip.text)
-        return TripData.of(old)
+    /** What the person set of the trip of folder [id]. Gives what was there, for Undo. The packing list has its own way in, [pack], so an older [trip] never takes a tick back. */
+    suspend fun setTrip(ctx: Context, id: Long, trip: TripData): TripData = FolderWork.writing.withLock {
+        val old = TripData.of(dao(ctx).one(id)?.trip.orEmpty())
+        dao(ctx).setTrip(id, trip.copy(pack = old.pack).text)
+        old
+    }
+    /** Changes the packing list of the trip [id]. Gives what was there, for Undo, or null when the folder is gone. */
+    suspend fun pack(ctx: Context, id: Long, change: (PackData) -> PackData): PackData? = FolderWork.writing.withLock {
+        val old = TripData.of(dao(ctx).one(id)?.trip ?: return@withLock null); val new = change(old.pack)
+        if (new != old.pack) dao(ctx).setTrip(id, old.copy(pack = new).text)
+        old.pack
     }
 
     /** Why something that the guided start was to bring could not go into the folder, for its page. */

@@ -49,6 +49,7 @@ extension Router {
         case .bill: .bill
         case .bills: .bills
         case .people: .people
+        case .pack: .trip
         case .folders, .tidy(nil): .folders
         case .folder(let id), .work(let id), .tidy(.some(let id)): ReportPlace(kind: app.store.folder(id)?.kindName ?? "", shop: app.store.shopPage(for: id)?.role ?? "")
         }

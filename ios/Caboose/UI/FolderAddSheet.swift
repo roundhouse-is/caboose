@@ -391,6 +391,7 @@ struct FolderAddRow: View {
         case .owe: "checkmark"
         case .close: "person"
         case .like: "tag"
+        case .pack: "suitcase"
         }
     }
 }

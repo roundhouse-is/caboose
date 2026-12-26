@@ -419,7 +419,10 @@ struct FolderStart: Equatable { var step = 1, about = "", boxes: Set<Int> = [], 
     func restoreGiven(_ f: Folder, _ given: String) { work.restoreGiven(f, given) }
     /// What the person set of the trip of `f`. Gives what was there, for Undo.
     @discardableResult func setTrip(_ f: Folder, _ trip: TripData) -> TripData {
+        var trip = trip
         let old = f.trip
+        // A page writes from what it read before, and what was ticked in the meantime stays.
+        trip.pack = old.pack
         if old != trip { f.trip = trip; try? app.store.context.save() }
         return old
     }

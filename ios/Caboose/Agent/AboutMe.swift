@@ -16,9 +16,13 @@ nonisolated enum AboutMe {
     static let topics = [("travel", "Travel"), ("food", "Food"), ("shopping", "Shopping"), ("home", "Home"), (other, "Other")]
     static func name(_ topic: String) -> String { topics.first { $0.0 == topic }?.1 ?? "Other" }
     static let topicParam = "travel, food, shopping, home or other"
+    /// The topic of the things of Always pack. They are on the packing list of each trip and never in the fixed start of a chat, so they stand on
+    /// a page of their own and not among `topics`.
+    static let pack = "pack", alwaysPack = "Always pack"
+    static func packs(_ m: AboutThing) -> Bool { topic(m.topic) == pack }
     static func topic(_ t: String) -> String {
         let t = t.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        return topics.contains { $0.0 == t } ? t : ""
+        return t == pack || topics.contains { $0.0 == t } ? t : ""
     }
 
     enum Lever: String, CaseIterable, Identifiable { case always = "Always", fits = "When it fits", never = "Never"; var id: String { rawValue } }
@@ -53,7 +57,7 @@ nonisolated enum AboutMe {
     /// What the fixed start of a new chat holds, newest first and at most `room`: what counts always. `tells` is false where no decision
     /// model can say when a thing fits. Then what counts when it fits goes in as well, as every memory did before there was a choice.
     static func start(_ all: [AboutThing], room: Int, tells: Bool) -> [AboutThing] {
-        let live = all.filter { !$0.never }.sorted(by: newest), first = live.filter(\.pinned)
+        let live = all.filter { !$0.never && !packs($0) }.sorted(by: newest), first = live.filter(\.pinned)
         return Array((tells ? first : first + ownFirst(live.filter { !$0.pinned })).prefix(room))
     }
     /// What a chat was told and what was taken back, in order, read from the `ends` of its messages. The things stand between "; ", also the
@@ -70,33 +74,36 @@ nonisolated enum AboutMe {
     }
 
     private static let fitAt = 0.5
+    /// Goes along with every message. A thing to pack goes along when the question is about packing.
+    private static func always(_ m: AboutThing) -> Bool { m.pinned && !packs(m) }
     /// One question for each topic that has something. A thing gets its own when it is under no topic, or when its topic has more than the `room`.
     static func questions(_ waiting: [AboutThing], room: Int) -> [Question] {
-        let fits = waiting.filter { !$0.pinned }, count = Dictionary(grouping: fits, by: \.topic).mapValues(\.count)
-        return topics.compactMap { t in asks[t.0].flatMap { ask in fits.contains { $0.topic == t.0 } ? Question(name: "topic:\(t.0)", words: ask) : nil } }
+        let fits = waiting.filter { !always($0) }, count = Dictionary(grouping: fits, by: \.topic).mapValues(\.count)
+        return (topics.map(\.0) + [pack]).compactMap { t in asks[t].flatMap { ask in fits.contains { $0.topic == t } ? Question(name: "topic:\(t)", words: ask) : nil } }
             + fits.filter { asks[$0.topic] == nil || count[$0.topic, default: 0] > room }.map { Question(name: "thing:\($0.id)", words: "Would a good answer to this message take into account that this is true of the user: \"\(words($0).prefix(end))\"?") }
     }
     private static let asks = [
         "travel": "Is this message about a trip, getting somewhere, a ticket, a place to stay or a place to go to?",
         "food": "Is this message about food, drink, cooking or a place to eat?",
         "shopping": "Is this message about something to buy, wear or give?",
-        "home": "Is this message about where the user lives, their home, their area or things in it?"]
+        "home": "Is this message about where the user lives, their home, their area or things in it?",
+        pack: "Is this message about packing, or about what to take along on a trip?"]
     /// Which of `waiting` the decision model finds fitting, by itself or by its topic, and how well. Nil when it said nothing that can be read.
     static func fitting(_ waiting: [AboutThing], _ said: Scored) -> [UUID: Double]? {
         guard case .of = said else { return nil }
         return waiting.reduce(into: [:]) { all, m in
             let own = said.chance("thing:\(m.id)"), topic = said.chance("topic:\(m.topic)")
-            if !m.pinned, max(own ?? 0, topic ?? 0) >= fitAt { all[m.id] = own ?? topic }
+            if !always(m), max(own ?? 0, topic ?? 0) >= fitAt { all[m.id] = own ?? topic }
         }
     }
     /// What goes with this message. What counts always goes without a question. Of the rest go those that share a word with it and those in
     /// `fit`, at most as many as the start of a chat takes, what fits best first. When nobody could say what fits, `fit` is nil and the newest go
     /// along too, so that a thing is rather once too often there than missing.
     static func along(_ waiting: [AboutThing], _ text: String, fit: [UUID: Double]?, room: Int) -> [AboutThing] {
-        let rest = ownFirst(waiting.filter { !$0.pinned }), said = Prompt.words(text)
+        let rest = ownFirst(waiting.filter { !always($0) }), said = Prompt.words(text)
         func shares(_ m: AboutThing) -> Bool { let w = Prompt.words(m.text); return !(m.found ? w.subtracting(usual) : w).isDisjoint(with: said) }
-        let near = rest.filter(shares), others = rest.filter { !shares($0) }, first = waiting.filter(\.pinned).prefix(room)
-        guard let fit else { return Array(first) + (near + others).prefix(room) }
+        let near = rest.filter(shares), others = rest.filter { !shares($0) }, first = waiting.filter(always).prefix(room)
+        guard let fit else { return Array(first) + (near + others.filter { !packs($0) }).prefix(room) }
         let ranked = near.map { ($0, max(fit[$0.id] ?? 0, fitAt)) } + others.compactMap { m in fit[m.id].map { (m, $0) } }
         // The first of two that fit as well stays first.
         return Array(first) + ranked.enumerated().sorted { ($1.element.1, $0.offset) < ($0.element.1, $1.offset) }.prefix(room).map(\.element.0)
@@ -202,11 +209,26 @@ nonisolated enum AboutMe {
         let live = all.filter { !$0.never }.sorted(by: newest), by = Dictionary(grouping: live.filter(\.pinned) + live.filter { !$0.pinned }) { let t = topic($0.topic); return t.isEmpty ? other : t }
         return topics.compactMap { t in by[t.0].map { (t.0, $0) } }
     }
+    /// What is under Always pack: what is on every list first, then in the order in which it came.
+    static func packing(_ all: [AboutThing]) -> [AboutThing] {
+        let l = all.filter { !$0.never && packs($0) }.sorted { $0.created < $1.created }
+        return l.filter(\.pinned) + l.filter { !$0.pinned }
+    }
+    /// What a lever says of a thing of Always pack.
+    static func packs(_ l: Lever) -> String {
+        switch l {
+        case .always: "On the list of every trip."
+        case .never: "On no list."
+        case .fits: "On the list of each trip under Maybe for this trip. You decide each time."
+        }
+    }
     /// All of it as plain text, for Save as a file.
     static func file(_ all: [AboutThing], day: (Date) -> String = AboutMe.day) -> String {
         func line(_ m: AboutThing) -> String { "- \(words(m)) (\(m.pinned ? "\(Lever.always.rawValue). " : "")\(proof(m, day: day(m.created))))\n" }
         var out = title + "\n"
         for p in parts(all) { out += "\n\(name(p.topic))\n" + p.things.map(line).joined() }
+        let packing = packing(all)
+        if !packing.isEmpty { out += "\n\(alwaysPack)\n" + packing.map(line).joined() }
         let never = all.filter(\.never).sorted(by: newest)
         if !never.isEmpty { out += "\nNot for me\n" + never.map(line).joined() }
         return out.replacingOccurrences(of: "\u{00A0}", with: " ")

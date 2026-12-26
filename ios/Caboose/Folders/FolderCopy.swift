@@ -63,7 +63,8 @@ nonisolated struct FolderCopy: Codable {
 
     /// `messages` are the numbers that the messages of the chats have in the file. Also gives the numbers of the entries, for the cards, and the
     /// papers that go along with their names in the file.
-    @MainActor static func of(_ all: [Folder], _ messages: [UUID: Int]) -> (copy: FolderCopy, entries: [UUID: [Int: Int]], papers: [(saved: String, file: PaperFile)]) {
+    /// `things` are the numbers of the things of About me, for the packing lists.
+    @MainActor static func of(_ all: [Folder], _ messages: [UUID: Int], things: [UUID: Int] = [:]) -> (copy: FolderCopy, entries: [UUID: [Int: Int]], papers: [(saved: String, file: PaperFile)]) {
         var c = FolderCopy(), numbers: [UUID: [Int: Int]] = [:], gone: [UUID: Int] = [:], papers: [(saved: String, file: PaperFile)] = [], files: [File] = []
         // What was said in a chat that is no longer there still comes from one message.
         func message(_ id: UUID) -> Int { if let n = messages[id] { return n }; let n = gone[id] ?? -gone.count - 1; gone[id] = n; return n }
@@ -102,12 +103,20 @@ nonisolated struct FolderCopy: Codable {
             numbers[f.id] = ids
             c.folders[c.folders.count - 1].told = f.told.renumbered(ids, mails).text
         }
+        // What is ticked on a packing list goes by the numbers of this file. The medicines are those of Your health.
+        let own = all.first { $0.isHealth && FolderState($0.mails, $0.entries).patient.isEmpty }.flatMap { numbers[$0.id] } ?? [:]
+        for (i, f) in all.enumerated() where f.trip.pack != PackData() {
+            var t = f.trip
+            t.pack = t.pack.renumbered(entry: { numbers[f.id]?[$0] }, medicine: { own[$0] }, thing: { UUID(uuidString: $0).flatMap { things[$0] }.map(String.init) })
+            c.folders[i].trip = t.text
+        }
         c.files = files; c.links = true
         return (c, numbers, papers)
     }
     /// The folders as this iPhone keeps them. Mails and entries keep the numbers of the file. `messages` are the messages of the chats by theirs.
     /// `file` puts a paper that came with the file in its place.
-    @MainActor func all(_ messages: [Int: UUID], file: (File) -> PaperFile? = { _ in nil }) -> [Folder] {
+    /// `things` are those of About me by their numbers in the file.
+    @MainActor func all(_ messages: [Int: UUID], things: [Int: UUID] = [:], file: (File) -> PaperFile? = { _ in nil }) -> [Folder] {
         let known = self.mails, ids = Set(known.map(\.id)), files = Dictionary((self.files ?? []).map { ($0.id, $0) }) { a, _ in a }
         let mails = Dictionary(grouping: known, by: \.folderId)
         // What a paper said has nothing here that it could be looked up in.
@@ -116,7 +125,7 @@ nonisolated struct FolderCopy: Codable {
         func message(_ n: Int) -> UUID { if let id = messages[n] ?? gone[n] { return id }; let id = UUID(); gone[n] = id; return id }
         return folders.filter { [Folder.State.kept, .closed].contains(Folder.State(rawValue: $0.state)) }.map { r in
             let f = Folder(name: r.name, at: Date(milliseconds: r.createdAt))
-            f.code = r.id; f.stateName = r.state; f.checked = Self.time(r.checkedAt) ?? f.created; f.given = r.given ?? ""; f.kindName = r.kind ?? ""; f.trip = TripData.of(r.trip ?? ""); f.recipe = r.recipe ?? ""
+            f.code = r.id; f.stateName = r.state; f.checked = Self.time(r.checkedAt) ?? f.created; f.given = r.given ?? ""; f.kindName = r.kind ?? ""; f.trip = Self.trip(r.trip ?? "", things); f.recipe = r.recipe ?? ""
             if let seen = Self.time(r.seenAt) { f.saw(seen) }
             f.mails = (mails[r.id] ?? []).map { m in var o = Self.mail(m); if let n = m.file, let r = files[n] { o.file = file(r) }; return o }
             f.entries = (entries[r.id] ?? []).compactMap { e in Self.entry(e) { message(e.sourceId) } }
@@ -137,6 +146,11 @@ nonisolated struct FolderCopy: Codable {
             }
             return f
         }
+    }
+    private static func trip(_ text: String, _ things: [Int: UUID]) -> TripData {
+        var t = TripData.of(text)
+        t.pack = t.pack.renumbered(entry: { $0 }, medicine: { $0 }) { Int($0).flatMap { things[$0]?.uuidString } }
+        return t
     }
     private static func mail(_ r: Mail) -> FolderMail {
         var m = FolderMail()

@@ -53,7 +53,7 @@ class AboutDesk(private val db: AppDb, private val s: () -> Settings,
         val ends = ends(chat)
         if (s().aboutOff) return AboutMe.offLine(start, ends).let { if (it.isEmpty()) "" else "\n\n" + it }
         val all = dao.memoriesOnce(); val note = note(all, start, ends)
-        val more = AboutMe.waiting(all, start, ends).sortedByDescending { it.pinned }.take(room)
+        val more = AboutMe.waiting(all, start, ends).filter { !AboutMe.packs(it) }.sortedByDescending { it.pinned }.take(room)
         return (if (more.isEmpty()) "" else "\n\nAlso known about the user, use it only where it fits:\n" + more.joinToString("\n") { "- " + AboutMe.atEnd(AboutMe.words(it)) }) + if (note.isEmpty()) "" else "\n\n" + note
     }
 
@@ -73,7 +73,7 @@ class AboutDesk(private val db: AppDb, private val s: () -> Settings,
         val likest = exact ?: turned.maxByOrNull { said?.p("same:${it.id}") ?: -1.0 }
         val same = if (exact != null) AboutMe.Same.Yes else if (turned.isEmpty()) AboutMe.Same.No
             else if (turned.all { said?.p("same:${it.id}") != null }) AboutMe.same(said?.p("same:${likest!!.id}")) else bySmall(fact, turned)
-        val m = Memory(text = fact, source = "learned", createdAt = now, topic = AboutMe.topic(topic).ifEmpty { said?.let(::sorted).orEmpty() }, chat = chat,
+        val m = Memory(text = fact, source = "learned", createdAt = now, topic = AboutMe.topic(topic).takeIf { it in AboutMe.topics }.orEmpty().ifEmpty { said?.let(::sorted).orEmpty() }, chat = chat,
             said = said?.p("said")?.let { it >= SURE } ?: AboutMe.saidIn(fact, message))
         when (AboutMe.verdict(same, asked, forgot, turned.isEmpty(), AboutMe.near(fact, chat, turned))) {
             AboutMe.Verdict.Refuse -> Kept(if (forgot && same != AboutMe.Same.Yes) AboutMe.FORGOT else AboutMe.REFUSED, null)
@@ -103,7 +103,7 @@ class AboutDesk(private val db: AppDb, private val s: () -> Settings,
     /** The person writes a thing on the page. It takes the same one off Not for me. */
     suspend fun add(text: String, now: Long = System.currentTimeMillis()): Boolean = lock.withLock {
         val t = text.trim().ifEmpty { return false }
-        val old = dao.memoriesOnce().firstOrNull { AboutMe.flat(it.text) == AboutMe.flat(t) }
+        val old = dao.memoriesOnce().firstOrNull { AboutMe.flat(it.text) == AboutMe.flat(t) && !AboutMe.packs(it) }
         when {
             old == null -> dao.insert(Memory(text = t, source = "you", createdAt = now))
             old.never -> dao.update(old.copy(text = t, source = "you", counted = "", never = false, neverAt = 0))
@@ -111,6 +111,16 @@ class AboutDesk(private val db: AppDb, private val s: () -> Settings,
         }
         true
     }
+    /** [text] is on the packing list of every trip from now on. Gives the thing, and what it was before when it was there already. */
+    suspend fun pack(text: String, now: Long = System.currentTimeMillis()): Pair<Memory, Memory?>? = lock.withLock {
+        val t = text.trim().ifEmpty { return null }
+        val old = dao.memoriesOnce().firstOrNull { AboutMe.packs(it) && AboutMe.flat(it.text) == AboutMe.flat(t) }
+        if (old != null) return (old.copy(pinned = true, never = false, neverAt = 0).also { if (it != old) dao.update(it) }) to old
+        val m = Memory(text = t, source = "you", createdAt = now, topic = AboutMe.PACK, pinned = true)
+        m.copy(id = dao.insert(m)) to null
+    }
+    /** Undo of [pack]. */
+    suspend fun unpack(done: Pair<Memory, Memory?>) { val (m, old) = done; if (old != null) dao.update(old) else dao.deleteMemory(m.id) }
     /** The words of the person count from here on. With [topic] it also moves. */
     suspend fun change(m: Memory, text: String, topic: String) = text.trim().let { t ->
         dao.update(if (t == m.text || t.isEmpty()) m.copy(topic = topic, fresh = false) else m.copy(text = t, topic = topic, counted = "", fresh = false, source = "you", chat = "", said = false, createdAt = System.currentTimeMillis()))

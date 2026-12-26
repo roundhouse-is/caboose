@@ -116,8 +116,8 @@ struct HealthMedicinesPart: View {
     @State private var redeemNote = ""
 
     var body: some View {
-        let closed = HealthOrders.closed(state.given)
-        let rows = HealthOrders.sorted(state.medicines, region: region, closed: closed)
+        let closed = HealthOrders.closed(state.given), trips = app.folders.work.away(folder, state)
+        let rows = HealthOrders.sorted(state.medicines, region: region, closed: closed, trips: trips)
         Stencil(HealthWords.medicinesTitle)
             .fixedSize(horizontal: false, vertical: true)
             .padding(.top, 24)
@@ -134,7 +134,7 @@ struct HealthMedicinesPart: View {
                 .listRowSeparator(.hidden)
         } else {
             ForEach(rows) { entry in
-                medicineRow(entry)
+                medicineRow(entry, trips)
                     .plainRow()
             }
         }
@@ -153,10 +153,10 @@ struct HealthMedicinesPart: View {
         }
     }
 
-    private func medicineRow(_ e: FolderEntry) -> some View {
+    private func medicineRow(_ e: FolderEntry, _ trips: [HealthOrders.Away]) -> some View {
         let closed = HealthOrders.closed(state.given)
         let info = HealthOrders.parseInfo(e)
-        let plan = HealthOrders.plan(name: e.value, info: info, region: region, closed: closed)
+        let plan = HealthOrders.plan(name: e.value, info: info, region: region, closed: closed, trips: trips)
         let title = [e.value, e.words].filter { !$0.isEmpty }.joined(separator: " ")
         let subtitle = HealthOrders.rowSubtitle(info: info, plan: plan, region: region, closed: closed)
         let spoken = HealthOrders.spokenRow(name: e.value, strength: e.words, info: info, plan: plan, region: region)
@@ -177,7 +177,7 @@ struct HealthMedicinesPart: View {
                         Text(subtitle).voice(.body, Ink.soft)
                             .fixedSize(horizontal: false, vertical: true)
                     }
-                    if info.stage == "collect", region.uppercased() != "DE", let line = plan.line {
+                    if info.stage != "collect" || region.uppercased() != "DE", let line = plan.line {
                         Text(line).voice(.small, Ink.soft)
                             .fixedSize(horizontal: false, vertical: true)
                     }

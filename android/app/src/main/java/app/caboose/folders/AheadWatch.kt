@@ -186,7 +186,7 @@ object AheadWatch {
     private suspend fun evening(ctx: Context, all: List<Ahead.One>, m: Memory, now: ZonedDateTime, again: Boolean): Memory {
         val today = now.toLocalDate(); val tomorrow = today.plusDays(1); val stands = standing(ctx, EVENING)
         // It rings for what it names for the first time, also when that was read after 18:00.
-        val first = if (Ahead.evening(now)) Ahead.eveningOf(all, tomorrow, now.zone)?.takeUnless { m.named.containsAll(keys(it)) } else null
+        val first = if (Ahead.evening(now)) Ahead.eveningOf(all, tomorrow, now.zone)?.takeUnless { m.named.containsAll(keys(it)) }?.let { packed(ctx, it, tomorrow, now) } else null
         if (first != null) {
             val done = m.copy(days = m.days + tomorrow, dayGone = m.dayGone - tomorrow, named = m.named + keys(first))
             // The last version had an evening notice for each folder. What it said today is not said once more.
@@ -195,12 +195,15 @@ object AheadWatch {
         }
         val day = stands?.let(::dayOf)
             ?: listOf(tomorrow, today).firstOrNull { again && it in m.days && it !in m.dayGone }
-        val say = if (day != null && (day == tomorrow || day == today)) Ahead.eveningOf(all, day, now.zone, today = day == today)?.takeIf { now.toInstant() < it.until } else null
+        val say = if (day != null && (day == tomorrow || day == today)) Ahead.eveningOf(all, day, now.zone, today = day == today)?.takeIf { now.toInstant() < it.until }?.let { packed(ctx, it, day, now) } else null
         if (say == null) hide(ctx, EVENING) else if (changed(stands, say)) show(ctx, EVENING, say, now, silent = true, day = day)
         return m
     }
     /** The day that a standing evening notice is about. */
     private fun dayOf(n: StatusBarNotification): LocalDate? = runCatching { LocalDate.parse(n.notification.extras.getString("$MARK.day")) }.getOrNull()
+    /** [say] with what is still to pack for the trip that starts on [day]. A locked phone shows what it showed before. */
+    private suspend fun packed(ctx: Context, say: Ahead.Say, day: LocalDate, now: ZonedDateTime): Ahead.Say =
+        runCatching { PackDesk.still(ctx, day, now.toInstant()) }.getOrNull()?.let { (id, line) -> say.copy(text = "${say.text}\n$line", pack = id) } ?: say
     private val OLD = listOf("booking:", "appointment:", "trip:eve:")
     private fun keys(s: Ahead.Say?) = s?.of.orEmpty().map { it.key }.toSet()
 
@@ -243,7 +246,7 @@ object AheadWatch {
         if (c == null) {
             // Android waits for the notice to change before it takes the typed words away.
             val day = standing(ctx, EVENING)?.let(::dayOf) ?: return
-            Ahead.eveningOf(all, day, now.zone, today = day == now.toLocalDate())?.takeIf { now.toInstant() < it.until }?.let { s -> show(ctx, EVENING, if (ask.typed) s.copy(text = s.text.replace(ask.words, AheadAsk.AGAIN)) else s, now, silent = true, day = day, says = s) }
+            Ahead.eveningOf(all, day, now.zone, today = day == now.toLocalDate())?.takeIf { now.toInstant() < it.until }?.let { packed(ctx, it, day, now) }?.let { s -> show(ctx, EVENING, if (ask.typed) s.copy(text = s.text.replace(ask.words, AheadAsk.AGAIN)) else s, now, silent = true, day = day, says = s) }
             return
         }
         val was = FolderDesk.work(ctx).choose(id, ask.entry.id, c); if (was.isEmpty()) return
@@ -304,7 +307,9 @@ object AheadWatch {
             .setContentIntent(Links.pending(ctx, "$TAG:$id".hashCode(), Links.of(Place.Folder(c.folderId, FolderSpot.entry(c.entryId)))))
             .setDeleteIntent(act(ctx, ACTION_GONE, id) { putExtra(KEY, day?.toString() ?: keys) })
         b.extras.apply { putInt(MARK, mark(says)); putString("$MARK.keys", keys); if (day != null) putString("$MARK.day", "$day") }
+        // The answers come first: Android shows three buttons, and the list is a tap away in the trip too.
         s.ask?.let { a -> s.asked?.let { o -> answers(ctx, a, o).forEach(b::addAction) } }
+        if (s.pack != null) b.addAction(button("Open the list", Links.pending(ctx, "$TAG:pack".hashCode(), Links.of(Place.Folder(s.pack, FolderSpot.PACK)))))
         if (id == GO) {
             if (c.closing.isNotEmpty() && !first.hidden) b.addAction(button(c.closing, act(ctx, ACTION_CLOSE, id) { putExtra(FOLDER, c.folderId); putExtra(ENTRY, c.entryId); putExtra(KEY, first.key) }))
             // The ticket is what a journey asks for. Its page has the way there.

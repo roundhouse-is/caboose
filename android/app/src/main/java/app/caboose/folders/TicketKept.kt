@@ -19,14 +19,20 @@ object TicketKept {
     suspend fun of(ctx: Context, card: MomentCard.Card, now: ZonedDateTime): String? = withContext(Dispatchers.IO) {
         if (card.legType !in Leg.ways) return@withContext null
         val dao = FolderDesk.dao(ctx); val f = dao.one(card.folderId)?.takeIf { it.kind == Folder.TRIP } ?: return@withContext null
-        val files = dao.allFiles().filter { it.folderId == f.id && FolderFiles.file(ctx, it).isFile }.associateBy { it.id }
         val mails = dao.mailsOnce(f.id); val state = FolderState(mails, FolderPapers.counted(mails, dao.entriesOnce(f.id)), now.zone)
-        val codes = state.papers.filter { it.place == FolderMail.IN }.mapNotNull { p -> files[p.file]?.let { codes(ctx, it) }?.takeIf { it.isNotEmpty() }?.let { p.id to it } }.toMap()
+        val codes = codes(ctx, f.id, state)
         if (codes.isEmpty()) return@withContext null
         val today = now.toLocalDate()
         // With what was said of a cancelled ticket, as on the page: its train may run, and the ticket is no good.
         val terms = AgreementTerms.of(state.given, mails, now.zone, FolderTold.of(f).cancels)
         TicketDesk.of(state, codes, state.dayTrip, state.frame(TripData.of(f.trip), f.shown, today), terms, now.toInstant(), today).on(card).firstOrNull()?.id
+    }
+
+    /** The codes that are kept of the papers in the folder [id], by the paper. */
+    internal suspend fun codes(ctx: Context, id: Long, state: FolderState): Map<Long, List<DetectedCode>> {
+        val papers = state.papers.filter { it.place == FolderMail.IN }.ifEmpty { return emptyMap() }
+        val files = FolderDesk.dao(ctx).allFiles().filter { it.folderId == id && FolderFiles.file(ctx, it).isFile }.associateBy { it.id }
+        return papers.mapNotNull { p -> files[p.file]?.let { codes(ctx, it) }?.takeIf { it.isNotEmpty() }?.let { p.id to it } }.toMap()
     }
 
     /** What [TravelCodeStore.scan] left for [f]. A picture that is gone would be cut out anew on the page, so its codes do not count here. */

@@ -76,7 +76,7 @@ struct DayDesk {
     /// Lines of About me that a day of a trip can go by: what counts always, and of the rest what is about travel and food. Never what the person
     /// turned down. The person's own words come first, and of what Caboose counted only when they take their trains.
     static func goesBy(_ all: [AboutThing]) -> [AboutThing] {
-        Array(all.filter { !$0.never && (!$0.found || Insights.kind($0.key) == Insights.time) && ($0.pinned || ["travel", "food"].contains(AboutMe.topic($0.topic))) }
+        Array(all.filter { !$0.never && !AboutMe.packs($0) && (!$0.found || Insights.kind($0.key) == Insights.time) && ($0.pinned || ["travel", "food"].contains(AboutMe.topic($0.topic))) }
             .sorted { $0.found != $1.found ? $1.found : $0.pinned != $1.pinned ? $0.pinned : $0.created > $1.created }.prefix(20))
     }
     static func lines(_ app: AppModel) -> [AboutThing] { app.settings.aboutOff ? [] : goesBy(app.about.all.map(\.thing)) }

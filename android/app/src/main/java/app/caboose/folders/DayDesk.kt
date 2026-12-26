@@ -76,7 +76,7 @@ object DayDesk {
     suspend fun notes(ctx: Context, id: Long): List<String> = said(FolderDesk.dao(ctx).entriesOnce(id))
 
     /** Lines of About me that a day of a trip can go by: what counts always, and of the rest what is about travel and food. Never what the person turned down. The person's own words come first, and of what Caboose counted only when they take their trains. */
-    fun goesBy(all: List<Memory>): List<Memory> = all.filter { !it.never && (it.source != Insights.FOUND || Insights.kind(it.key) == Insights.TIME) && (it.pinned || AboutMe.topic(it.topic) in setOf("travel", "food")) }.sortedWith(compareBy<Memory> { it.source == Insights.FOUND }.thenByDescending { it.pinned }.thenByDescending { it.createdAt }).take(20)
+    fun goesBy(all: List<Memory>): List<Memory> = all.filter { !it.never && !AboutMe.packs(it) && (it.source != Insights.FOUND || Insights.kind(it.key) == Insights.TIME) && (it.pinned || AboutMe.topic(it.topic) in setOf("travel", "food")) }.sortedWith(compareBy<Memory> { it.source == Insights.FOUND }.thenByDescending { it.pinned }.thenByDescending { it.createdAt }).take(20)
     suspend fun lines(ctx: Context): List<Memory> = if (Prefs.get(ctx).value.aboutOff) emptyList() else goesBy(AppDb.get(ctx).dao().memoriesOnce())
     fun words(m: Memory): String = AboutMe.atEnd(AboutMe.words(m))
     private suspend fun about(ctx: Context) = lines(ctx).map { AboutMe.topic(it.topic) to words(it) }

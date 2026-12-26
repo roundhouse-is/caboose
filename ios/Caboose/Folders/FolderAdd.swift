@@ -1,6 +1,6 @@
 /// A thing that **Add** at the top of a folder page puts in, with the words of its row. See "One Add" in docs/design/dossiers.md.
 enum FolderAdd: String, CaseIterable, Identifiable {
-    case mail, camera, photos, file, files, statement, medicine, doctor, person, receipt, watch, idea, event, place, expense, note, date, contacts, birthdays, next, owe, close, like
+    case mail, camera, photos, file, files, statement, medicine, doctor, person, receipt, watch, idea, event, place, expense, note, date, contacts, birthdays, next, owe, close, like, pack
     var id: Self { self }
 
     var label: String {
@@ -28,9 +28,10 @@ enum FolderAdd: String, CaseIterable, Identifiable {
         case .owe: "Open between you"
         case .close: "Someone close"
         case .like: "What they like"
+        case .pack: "Packing list"
         }
     }
-    var note: String {
+    nonisolated var note: String {
         switch self {
         case .mail: "One or several from your mailbox"
         case .camera: "A paper, page after page"
@@ -55,6 +56,7 @@ enum FolderAdd: String, CaseIterable, Identifiable {
         case .owe: "A promise, or something lent"
         case .close: "Partner, child, parent, pet"
         case .like: "Or what they do not"
+        case .pack: Packing.ask
         }
     }
 
@@ -65,8 +67,9 @@ enum FolderAdd: String, CaseIterable, Identifiable {
     private static let typed: [FolderAdd] = [.event, .place, .expense, .note]
 
     /// The rows of the sheet in two groups: what is read, and what fits the folder. Empty where nothing can be added: a folder that is
-    /// closed, deleted or `locked`. `mail` says that a mailbox can be searched. The cases are in `folder-add.json`.
-    static func rows(kind: String, page: Page?, state: Folder.State, locked: Bool, mail: Bool) -> [[FolderAdd]] {
+    /// closed, deleted or `locked`. `mail` says that a mailbox can be searched, and `pack` that a trip
+    /// has no packing list on its page. The cases are in `folder-add.json`.
+    static func rows(kind: String, page: Page?, state: Folder.State, locked: Bool, mail: Bool, pack: Bool = false) -> [[FolderAdd]] {
         guard state == .kept, !locked else { return [] }
         let mails: [FolderAdd] = mail ? [.mail] : []
         switch page {
@@ -76,7 +79,7 @@ enum FolderAdd: String, CaseIterable, Identifiable {
         case nil: break
         }
         if kind == Folder.people { return [[.person, .contacts, .birthdays], [.date, .note]] }
-        let own: [FolderAdd] = kind == Folder.healthKind ? [.medicine, .doctor, .person] : kind == Folder.bills ? [.statement] : []
+        let own: [FolderAdd] = kind == Folder.healthKind ? [.medicine, .doctor, .person] : kind == Folder.bills ? [.statement] : kind == Folder.tripKind && pack ? [.pack] : []
         return [mails + papers + (kind == Folder.healthKind ? [.files] : []), own + typed]
     }
 }

@@ -220,7 +220,7 @@ private fun icon(r: FolderAdd): ImageVector = when (r) {
     FolderAdd.MAIL -> Ic.Mail; FolderAdd.CAMERA -> Ic.Camera; FolderAdd.PHOTOS -> Ic.Image; FolderAdd.FILE -> Ic.Attach; FolderAdd.FILES -> Ic.Doc
     FolderAdd.STATEMENT, FolderAdd.RECEIPT -> Ic.Bill; FolderAdd.MEDICINE -> Ic.Pill; FolderAdd.DOCTOR -> Ic.Clinic; FolderAdd.PERSON -> Ic.Person
     FolderAdd.WATCH -> Ic.Tag; FolderAdd.IDEA -> Ic.Gift; FolderAdd.EVENT -> Ic.Calendar; FolderAdd.PLACE -> Ic.Place; FolderAdd.EXPENSE -> Ic.Coin; FolderAdd.NOTE -> Ic.Edit
-    FolderAdd.DATE, FolderAdd.BIRTHDAYS -> Ic.Calendar; FolderAdd.CONTACTS -> Ic.Person; FolderAdd.NEXT -> Ic.Chat; FolderAdd.OWE -> Ic.Check; FolderAdd.CLOSE -> Ic.Person; FolderAdd.LIKE -> Ic.Tag
+    FolderAdd.DATE, FolderAdd.BIRTHDAYS -> Ic.Calendar; FolderAdd.CONTACTS -> Ic.Person; FolderAdd.NEXT -> Ic.Chat; FolderAdd.OWE -> Ic.Check; FolderAdd.CLOSE -> Ic.Person; FolderAdd.LIKE -> Ic.Tag; FolderAdd.PACK -> Ic.Bag
 }
 
 @Composable

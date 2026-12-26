@@ -10,13 +10,16 @@ extension FolderWork {
     func remind(_ f: Folder, _ state: FolderState? = nil) -> FolderRemind {
         let s = state ?? FolderState(f.mails, f.entries, zone: zone)
         let journey = f.kindName == Folder.tripKind ? s.frame(f.trip, line: f.shown, today: moment.day).map { Journey(frame: $0, receipts: f.told.receipts.count) } : nil
-        return FolderRemind(s, f.told, seen: f.seen, now: moment, cards: LetterBook(store: store).told(f.id), journey: journey)
+        return FolderRemind(s, f.told, seen: f.seen, now: moment, cards: LetterBook(store: store).told(f.id), journey: journey, trips: away(f, s))
     }
+
+    /// The trips that count for the medicines of `f`: those of the person, for the folder about them.
+    func away(_ f: Folder, _ s: FolderState) -> [HealthOrders.Away] { f.isHealth && s.patient.isEmpty ? PackDesk.away(store.folders, zone, moment.day) : [] }
 
     /// The same beside the main thread, for a page that has the state of `f` already.
     func remindApart(_ f: Folder, _ state: FolderState) async -> FolderRemind {
-        let told = f.told, seen = f.seen, at = moment, cards = LetterBook(store: store).told(f.id)
-        return await Task.detached(priority: .userInitiated) { let r = FolderRemind(state, told, seen: seen, now: at, cards: cards); _ = r.moments; return r }.value
+        let told = f.told, seen = f.seen, at = moment, cards = LetterBook(store: store).told(f.id), trips = away(f, state)
+        return await Task.detached(priority: .userInitiated) { let r = FolderRemind(state, told, seen: seen, now: at, cards: cards, trips: trips); _ = r.moments; return r }.value
     }
 
     /// The day a trip folder closes by itself, or nil when it does not: another kind, closed already, or still open for what is open.

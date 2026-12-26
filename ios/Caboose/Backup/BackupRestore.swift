@@ -46,15 +46,16 @@ struct BackupRestore {
         let rows = Dictionary(grouping: doc.messages, by: \.conversationId), papers = Dictionary(grouping: doc.documents ?? [], by: \.conversationId), texts = Dictionary(grouping: doc.documentVersions ?? [], by: \.documentId)
         var chats: [String: UUID] = [:], said: [Int: UUID] = [:]
         for t in doc.conversations { chats[t.id] = chat(t, (rows[t.id] ?? []).sorted { $0.id < $1.id }, papers[t.id] ?? [], texts, &said) }
+        var things: [Int: UUID] = [:]
         for m in doc.memories {
             let new = Memory(text: m.text, learned: m.source != "you" && m.source != Insights.found)
             new.created = Date(milliseconds: m.createdAt); new.origin = nil
             new.pinned = m.pinned ?? false; new.never = m.never ?? false; new.topic = AboutMe.topic(m.topic ?? ""); new.said = m.said ?? false
             new.key = m.key ?? ""; new.counted = m.counted ?? ""; new.fresh = m.fresh ?? false; new.found = m.source == Insights.found
             new.neverAt = m.neverAt.flatMap { $0 > 0 ? Date(milliseconds: $0) : nil }; new.chat = m.chat.flatMap { chats[$0] }
-            context.insert(new)
+            context.insert(new); things[m.id] = new.id
         }
-        try folders(said)
+        try folders(said, things)
         // A question of a folder page goes back to its folder. If the folder is not in the file, it is a chat of Chats.
         let codes = Dictionary(store.everyFolder.map { ($0.code, $0.id) }, uniquingKeysWith: { a, _ in a })
         let asked = Dictionary(doc.conversations.compactMap { t in t.folder.flatMap { n in n == 0 ? nil : chats[t.id].map { ($0, n) } } }, uniquingKeysWith: { a, _ in a })
@@ -107,12 +108,12 @@ struct BackupRestore {
     }
 
     /// Puts the folders of the file in the place of those of the phone. Without any in it those stay, and the cards lead to them.
-    private func folders(_ said: [Int: UUID]) throws {
+    private func folders(_ said: [Int: UUID], _ things: [Int: UUID]) throws {
         if let new = doc.folders {
             app.folders.stop()
             for f in store.everyFolder { store.erase(f) }
             let health = Set(new.folders.filter { $0.kind == Folder.healthKind }.map(\.id))
-            new.all(said) { f in
+            new.all(said, things: things) { f in
                 let name = FolderCopy.saved(f), from = folder.appending(path: name)
                 guard media.contains(name), let d = try? Data(contentsOf: from), let kind = FolderFiles.kind(d) else { return nil }
                 return try? FolderFiles.put(store, d, kind, complete: health.contains(f.folderId))

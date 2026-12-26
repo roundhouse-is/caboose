@@ -210,6 +210,8 @@ nonisolated struct FolderRemind: Sendable {
     private let cards: Set<String>
     /// The trip of a trip folder, which adds its own notices.
     private let journey: Journey?
+    /// The trips to come, which can bring the day to order a medicine forward.
+    private let trips: [HealthOrders.Away]
     /// The day of the last word from the others, and of the last one from anybody. What they said on the phone counts too.
     private let theirs: Day?, last: Day?
     /// Everything that is or will be worth a notice, also what was said already.
@@ -218,8 +220,8 @@ nonisolated struct FolderRemind: Sendable {
     private var said: [String: Said] = [:]
     private struct Said: Sendable { let words: String, plain: String }
 
-    init(_ s: FolderState, _ told: FolderTold, seen: Date?, now: Moment, cards: Set<String> = [], journey: Journey? = nil) {
-        self.s = s; self.told = told; self.seen = seen; self.now = now; self.cards = cards; self.journey = journey
+    init(_ s: FolderState, _ told: FolderTold, seen: Date?, now: Moment, cards: Set<String> = [], journey: Journey? = nil, trips: [HealthOrders.Away] = []) {
+        self.s = s; self.told = told; self.seen = seen; self.now = now; self.cards = cards; self.journey = journey; self.trips = trips
         let spoken = s.timeline.filter { $0.said || $0.label == FolderEntry.done }
         theirs = (s.inside.filter { !$0.own }.map(\.at) + spoken.filter { $0.label != FolderEntry.done }.map(\.at)).max().map(s.day)
         last = (s.inside.map(\.at) + spoken.map(\.at)).max().map(s.day)
@@ -280,8 +282,8 @@ nonisolated struct FolderRemind: Sendable {
         var out: [Planned] = [], told = told, at = now
         // A day can also have nothing left to say.
         for _ in 0..<most * 2 where out.count < most {
-            guard let t = FolderRemind(s, told, seen: seen, now: at, cards: cards, journey: journey).next else { break }
-            let r = FolderRemind(s, told, seen: seen, now: t, cards: cards, journey: journey), l = r.notice
+            guard let t = FolderRemind(s, told, seen: seen, now: at, cards: cards, journey: journey, trips: trips).next else { break }
+            let r = FolderRemind(s, told, seen: seen, now: t, cards: cards, journey: journey, trips: trips), l = r.notice
             at = t
             // A second notice of a day would take the place of the first, so what cannot wait is said when Caboose looks.
             if l.isEmpty || told.day == t.day.iso { continue }
@@ -324,7 +326,7 @@ nonisolated struct FolderRemind: Sendable {
         s.medicines.filter { $0.sure && !$0.gone }.flatMap { e -> [Nudge] in
             let info = HealthOrders.parseInfo(e)
             guard info.stage != "collect" else { return [] }
-            let plan = HealthOrders.plan(name: e.value, info: info, region: "", closed: closedRanges)
+            let plan = HealthOrders.plan(name: e.value, info: info, region: "", closed: closedRanges, trips: trips)
             guard let orderBy = plan.orderBy, let early = plan.early else { return [] }
             return nudges(
                 .medicine,
@@ -513,7 +515,7 @@ nonisolated struct FolderRemind: Sendable {
         case .medicine:
             let name = MailText.header(e?.value ?? "")
             let action = HealthWords.orderAction(name, patient: s.patient)
-            guard let orderBy = e.flatMap({ HealthOrders.plan(name: name, info: HealthOrders.parseInfo($0), region: "", closed: closedRanges, patient: s.patient).orderBy }) else { return action }
+            guard let orderBy = e.flatMap({ HealthOrders.plan(name: name, info: HealthOrders.parseInfo($0), region: "", closed: closedRanges, patient: s.patient, trips: trips).orderBy }) else { return action }
             if orderBy <= now.day { return "\(action) today" }
             if now.day.days(to: orderBy) <= 7 { return "\(action) by \(HealthOrders.weekdayName(orderBy))" }
             return "\(action) by \(orderBy.full)"

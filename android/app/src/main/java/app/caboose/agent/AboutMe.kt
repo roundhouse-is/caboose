@@ -18,7 +18,10 @@ object AboutMe {
     /** The parts of the page in their order. A thing that nobody sorted stands under the last. */
     val topics = linkedMapOf("travel" to "Travel", "food" to "Food", "shopping" to "Shopping", "home" to "Home", OTHER to "Other")
     const val TOPIC_PARAM = "travel, food, shopping, home or other"
-    fun topic(t: String) = t.trim().lowercase().takeIf { it in topics }.orEmpty()
+    /** The topic of the things of Always pack. They are on the packing list of each trip and never in the fixed start of a chat, so they stand on a page of their own and not among [topics]. */
+    const val PACK = "pack"; const val ALWAYS_PACK = "Always pack"
+    fun packs(m: Memory) = topic(m.topic) == PACK
+    fun topic(t: String) = t.trim().lowercase().takeIf { it in topics || it == PACK }.orEmpty()
 
     const val ALWAYS = "Always"; const val FITS = "When it fits"; const val NEVER = "Never"
     val levers = listOf(ALWAYS, FITS, NEVER)
@@ -44,7 +47,7 @@ object AboutMe {
      * goes before what was counted.
      */
     fun start(all: List<Memory>, room: Int, tells: Boolean): List<Memory> {
-        val (first, rest) = all.filter { !it.never }.sortedWith(newest).partition { it.pinned }
+        val (first, rest) = all.filter { !it.never && !packs(it) }.sortedWith(newest).partition { it.pinned }
         return (if (tells) first else first + rest.sortedBy { it.source == Insights.FOUND }).take(room)
     }
     private val newest = compareByDescending<Memory> { it.createdAt }.thenByDescending { it.id }
@@ -67,9 +70,11 @@ object AboutMe {
     }
 
     private const val FIT_AT = 0.5
+    /** Goes along with every message. A thing to pack goes along when the question is about packing. */
+    private fun always(m: Memory) = m.pinned && !packs(m)
     /** One question for each topic that has something. A thing gets its own when it is under no topic, or when its topic has more than the [room]. */
     fun questions(waiting: List<Memory>, room: Int): JsonObject = buildJsonObject {
-        val by = waiting.filter { !it.pinned }.groupBy { m -> topic(m.topic).takeIf { it != OTHER }.orEmpty() }
+        val by = waiting.filter { !always(it) }.groupBy { m -> topic(m.topic).takeIf { it != OTHER }.orEmpty() }
         by.keys.filter { it.isNotEmpty() }.forEach { put("topic:$it", Decide.noul(asks.getValue(it))) }
         by.filter { it.key.isEmpty() || it.value.size > room }.values.flatten().forEach { put("thing:${it.id}", Decide.noul("Would a good answer to this message take into account that this is true of the user: \"${words(it).take(END)}\"?")) }
     }
@@ -77,12 +82,13 @@ object AboutMe {
         "travel" to "Is this message about a trip, getting somewhere, a ticket, a place to stay or a place to go to?",
         "food" to "Is this message about food, drink, cooking or a place to eat?",
         "shopping" to "Is this message about something to buy, wear or give?",
-        "home" to "Is this message about where the user lives, their home, their area or things in it?")
+        "home" to "Is this message about where the user lives, their home, their area or things in it?",
+        PACK to "Is this message about packing, or about what to take along on a trip?")
 
     /** Which of [waiting] the decision model finds fitting, by itself or by its topic, and how well. Null when it said nothing that can be read. */
     fun fitting(waiting: List<Memory>, said: Scored?): Map<Long, Double>? {
         if (said !is Scored.Of) return null
-        return waiting.filter { !it.pinned }.mapNotNull { m ->
+        return waiting.filter { !always(it) }.mapNotNull { m ->
             val own = said.p("thing:${m.id}"); val topic = said.p("topic:${m.topic}")
             if (maxOf(own ?: 0.0, topic ?: 0.0) >= FIT_AT) m.id to (own ?: topic!!) else null
         }.toMap()
@@ -94,11 +100,11 @@ object AboutMe {
      * too, so that a thing is rather once too often there than missing.
      */
     fun along(waiting: List<Memory>, text: String, fit: Map<Long, Double>?, room: Int): List<Memory> {
-        val (first, rest) = waiting.partition { it.pinned }
+        val (first, rest) = waiting.partition(::always)
         val said = tailWords(text)
         val (shares, others) = rest.sortedBy { it.source == Insights.FOUND }.partition { m -> tailWords(m.text).any { it in said && (m.source != Insights.FOUND || it !in usual) } }
         val near = shares.map { it.id }.toSet()
-        val go = if (fit == null) shares + others else (shares + others.filter { it.id in fit }).sortedByDescending { maxOf(fit[it.id] ?: 0.0, if (it.id in near) FIT_AT else 0.0) }
+        val go = if (fit == null) shares + others.filter { !packs(it) } else (shares + others.filter { it.id in fit }).sortedByDescending { maxOf(fit[it.id] ?: 0.0, if (it.id in near) FIT_AT else 0.0) }
         return first.take(room) + go.take(room)
     }
 
@@ -183,10 +189,19 @@ object AboutMe {
     /** The things of a topic in the order of the page: what counts always first, then the newest. */
     fun parts(all: List<Memory>): List<Pair<String, List<Memory>>> = all.filter { !it.never }.sortedWith(compareByDescending<Memory> { it.pinned }.then(newest)).groupBy { topic(it.topic).ifEmpty { OTHER } }.let { by -> topics.keys.mapNotNull { t -> by[t]?.let { t to it } } }
 
+    /** What is under Always pack: what is on every list first, then in the order in which it came. */
+    fun packing(all: List<Memory>): List<Memory> = all.filter { !it.never && packs(it) }.sortedWith(compareByDescending<Memory> { it.pinned }.thenBy { it.id })
+    /** What a lever says of a thing of Always pack. */
+    fun packs(lever: String) = when (lever) {
+        ALWAYS -> "On the list of every trip."
+        NEVER -> "On no list."
+        else -> "On the list of each trip under Maybe for this trip. You decide each time."
+    }
+
     /** All of it as plain text, for Save as a file. */
     fun file(all: List<Memory>, day: (Long) -> String = ::day): String = buildString {
         append(TITLE).append('\n')
-        parts(all).forEach { (t, l) -> append('\n').append(topics[t]).append('\n'); l.forEach { append("- ").append(words(it)).append(" (").append(if (it.pinned) "$ALWAYS. " else "").append(proof(it, day(it.createdAt))).append(")\n") } }
+        (parts(all).map { (t, l) -> topics[t] to l } + listOf(ALWAYS_PACK to packing(all)).filter { it.second.isNotEmpty() }).forEach { (t, l) -> append('\n').append(t).append('\n'); l.forEach { append("- ").append(words(it)).append(" (").append(if (it.pinned) "$ALWAYS. " else "").append(proof(it, day(it.createdAt))).append(")\n") } }
         all.filter { it.never }.sortedWith(newest).takeIf { it.isNotEmpty() }?.let { l -> append("\nNot for me\n"); l.forEach { append("- ").append(words(it)).append(" (").append(proof(it, day(it.createdAt))).append(")\n") } }
     }.replace(' ', ' ')
 }

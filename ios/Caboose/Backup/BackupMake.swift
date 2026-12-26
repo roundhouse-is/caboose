@@ -150,7 +150,8 @@ struct BackupMake {
             talks.append(.init(id: id, title: c.title, createdAt: c.created.milliseconds, updatedAt: c.changed.milliseconds, pinned: c.pinned, summary: c.summary, summaryUpTo: summed,
                                folder: keys ? c.folder.flatMap(store.folder)?.code : nil, closedAt: c.closed?.milliseconds, forgot: c.forgot))
         }
-        let folders = FolderCopy.of(store.shelf, said), papered = Dictionary(grouping: folders.copy.mails, by: \.folderId), saved = Set(talks.map(\.id)), shelf = Set(folders.copy.folders.map(\.id))
+        let kept = Array(Insights.carried(app.memories.all.map(\.thing), locked: keys).reversed()), numbered = kept.enumerated().reduce(into: [UUID: Int]()) { $0[$1.element.id] = $1.offset + 1 }
+        let folders = FolderCopy.of(store.shelf, said, things: numbered), papered = Dictionary(grouping: folders.copy.mails, by: \.folderId), saved = Set(talks.map(\.id)), shelf = Set(folders.copy.folders.map(\.id))
         // A paper has its number in the file only where the folders go along. The rows of a folder stand there in its own order.
         let links = ChatFolders.held(store, app.links) { f, n in keys ? f.mails.firstIndex { $0.id == n }.flatMap { i in papered[f.code].flatMap { i < $0.count ? $0[i].id : nil } } ?? 0 : 0 }
             .filter { saved.contains($0.chat) && shelf.contains($0.folder) }, about = keys ? links : ChatFolders.bare(links)
@@ -160,7 +161,7 @@ struct BackupMake {
         func fact(_ n: Int, _ m: AboutThing) -> BackupDoc.Fact {
             .init(id: n, text: m.text, source: m.found ? Insights.found : m.learned ? "learned" : "you", createdAt: m.created.milliseconds, pinned: m.pinned, never: m.never, neverAt: m.neverAt?.milliseconds ?? 0, topic: m.topic, chat: m.chat?.uuidString.lowercased() ?? "", said: m.said, key: m.key, counted: m.counted, fresh: m.fresh)
         }
-        let facts = Insights.carried(app.memories.all.map(\.thing), locked: keys).reversed().enumerated().map { fact($0.offset + 1, $0.element) }
+        let facts = kept.enumerated().map { fact($0.offset + 1, $0.element) }
         let services = app.connections.all.enumerated().map { BackupDoc.Service(id: $0.offset + 1, name: $0.element.name, url: $0.element.url, token: keys ? app.connections.key($0.element) : "", enabled: $0.element.on, permission: "ask") }
         let plans = (try? store.context.fetch(FetchDescriptor<Automation>(sortBy: [SortDescriptor(\.number)]))) ?? [], there = Set(chats.map(\.id))
         func ended(_ r: AutomationRun) -> (status: String, text: String) {

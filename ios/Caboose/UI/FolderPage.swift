@@ -186,6 +186,7 @@ struct FolderPage: View {
     @State private var editingMedicine: MedicineSheetTarget?
     private struct MedicineSheetTarget: Identifiable { let id = UUID(); let entry: FolderEntry? }
     @State private var orderingMedicine: FolderEntry?
+    @State private var pack = PackLook()
     /// **Add a medicine**: its three ways, the camera, the files, and the review of what a picture held.
     @State private var addingMedicine = false
     @State private var medCamera = false
@@ -283,7 +284,12 @@ struct FolderPage: View {
     /// The part that a notice leads to, when it is on the page.
     private var goal: FolderSpot.Part? {
         guard let s = router.spot, s.folder == id, remind != nil else { return nil }
-        return switch s.part { case .next: .next; case .quiet: quiet == nil ? nil : .quiet; case .news: state.news(since ?? nil).none ? nil : .news; case .entry, .card: s.part; case .ticket, .bill: nil }
+        return switch s.part { case .next: .next; case .quiet: quiet == nil ? nil : .quiet; case .news: state.news(since ?? nil).none ? nil : .news; case .entry, .card: s.part; case .ticket, .bill, .pack, .medicine, .order: nil }
+    }
+    /// The medicine that a packing list leads to, or the sheet that orders it.
+    private var askedMedicine: FolderSpot.Part? {
+        guard let s = router.spot, s.folder == id, folder?.isHealth == true, !isHealthLocked else { return nil }
+        return switch s.part { case .medicine, .order: s.part; default: nil }
     }
     /// The ticket that a notice leads to, once the codes of the papers are read. The full screen opens at it.
     private var askedTicket: String? {
@@ -353,6 +359,16 @@ struct FolderPage: View {
         .background { Color.clear.choices($stopAsks, stop.map { $0.leg.title($0.entry.words) } ?? "") { stop.map(choices) ?? [] } }
         .sheetUnderLock(item: $adding) { TripCalendar(stops: $0.stops) }
         .sheetUnderLock(item: $returning, onDismiss: { let next = returned; returned = nil; next?() }) { e in returnSheet(e) }
+        .onChange(of: askedMedicine, initial: true) { _, asked in
+            guard let asked, let folder else { return }
+            router.spot = nil
+            switch asked {
+            case .medicine(let n): if let e = folder.entries.first(where: { $0.id == n }) { editingMedicine = MedicineSheetTarget(entry: e) }
+            case .order(let n): orderingMedicine = folder.entries.first { $0.id == n }
+            default: break
+            }
+        }
+        .packs(folder, pack)
         .onChange(of: askedTicket, initial: true) { _, asked in
             guard let asked, let folder else { return }
             router.spot = nil
@@ -1019,11 +1035,11 @@ struct FolderPage: View {
         var kindChoice: [Choice] = []
         if f.kindName == Folder.tripKind {
             kindChoice = [Choice(label: "Not a trip", detail: "It shows as an ordinary folder, and stays one", icon: "suitcase") {
-                let old = desk.work.setTrip(f, on: false); back = Back(said: "Not a trip.") { f.kindName = old.kind; f.trip = old.trip; try? app.store.context.save() }
+                let old = desk.work.setTrip(f, on: false); back = Back(said: "Not a trip.") { f.kindName = old.kind; desk.setTrip(f, old.trip); try? app.store.context.save() }
             }]
         } else if f.kindName.isEmpty, app.store.shopPage(for: f.id) == nil, f.state != .closed {
             kindChoice = [Choice(label: "This is a trip", detail: "Days, stops and bookings in one place", icon: "suitcase") {
-                let old = desk.work.setTrip(f, on: true); back = Back(said: "A trip now.") { f.kindName = old.kind; f.trip = old.trip; try? app.store.context.save() }
+                let old = desk.work.setTrip(f, on: true); back = Back(said: "A trip now.") { f.kindName = old.kind; desk.setTrip(f, old.trip); try? app.store.context.save() }
             }]
         }
         let healthMailChoice: [Choice] = f.isHealth && f.state == .kept ? [
@@ -1315,7 +1331,7 @@ struct FolderPage: View {
     private var adds: [[FolderAdd]] {
         guard let folder else { return [] }
         let page = shopPage.map { $0.isShopping ? FolderAdd.Page.shopping : .order }
-        return FolderAdd.rows(kind: folder.kindName, page: page, state: folder.state, locked: isHealthLocked, mail: picksMail)
+        return FolderAdd.rows(kind: folder.kindName, page: page, state: folder.state, locked: isHealthLocked, mail: picksMail, pack: pack.held?.at == .nowhere)
     }
     private func addNotes(_ f: Folder) -> [FolderAdd: String] { f.isPeople ? [.person: "A name is enough", .note: "For next time, a promise, or what they like"] : [:] }
     private func goesOn(_ r: FolderAdd, _ f: Folder) -> Bool { addNext = addWay(r, f); return addNext != nil }
@@ -1336,6 +1352,7 @@ struct FolderPage: View {
         case .receipt: { addReceipt = true }
         case .watch: { showAddWatch = true }
         case .idea: { addingIdea = true }
+        case .pack: { PackDesk(app).change(f) { var d = $0; d.on = PackData.yes; return d }; router.path.append(.pack(f.id)) }
         default: nil
         }
     }
@@ -1555,6 +1572,7 @@ struct FolderPage: View {
             if let p = dayPlan(f), !p.plan.sections.isEmpty {
                 if trip != nil, p.phase.name == TripPhase.after { expenses(f, open) }
                 planDays(trip, p, tripActs(open), stops)
+                if let held = pack.held, held.at == .below { PackRow(folder: f.id, held: held).padding(.top, 12).padding(.trailing, 8).plainRow().listRowSeparator(.hidden) }
             } else if trip != nil || !stops.isEmpty { days(trip, tripActs(open), stops) }
             if f.isHealth {
                 YourDoctorsPart(folder: f, open: open, onPractice: { editingPractice = true }, onDoctor: { doctorTarget = DoctorTarget(entry: $0) },
@@ -1976,6 +1994,7 @@ struct FolderPage: View {
                     TripGapsPanel(gaps: gaps, open: true, hide: { hide($0, f) }, missing: missing, addMissing: { m in addRequest = AddRequest(choice: .event, day: m.day, missing: m) })
                 }
             }
+            if let held = pack.held, held.at == .above { PackRow(folder: f.id, held: held) }
             ForEach(Array(state.stepCards.enumerated()), id: \.element.id) { i, e in
                 stepCard(e).id(i == 0 ? AnyHashable(FolderSpot.Part.next) : AnyHashable("step-\(e.id)"))
                 if f.state == .kept, e.yours {
@@ -2022,8 +2041,9 @@ struct FolderPage: View {
     private func nearestMedicineTurn(_ f: Folder) -> (entry: FolderEntry, plan: HealthOrders.OrderPlan)? {
         let region = HealthRegion.current
         let closed = HealthOrders.closed(state.given)
-        return HealthOrders.sorted(state.medicines, region: region, closed: closed).compactMap { entry -> (FolderEntry, HealthOrders.OrderPlan)? in
-            let p = HealthOrders.plan(name: entry.value, info: HealthOrders.parseInfo(entry), region: region, closed: closed)
+        let trips = desk.work.away(f, state)
+        return HealthOrders.sorted(state.medicines, region: region, closed: closed, trips: trips).compactMap { entry -> (FolderEntry, HealthOrders.OrderPlan)? in
+            let p = HealthOrders.plan(name: entry.value, info: HealthOrders.parseInfo(entry), region: region, closed: closed, trips: trips)
             return p.turnTitle != nil && p.turnDue != nil ? (entry, p) : nil
         }.first
     }

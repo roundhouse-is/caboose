@@ -126,7 +126,9 @@ class AheadNoticeTest {
         dao.setSeen(f,at("2026-03-16T15:00").toInstant().toEpochMilli()); AheadWatch.seen(ctx, card(f, "2026-03-16T15:00"), at("2026-03-16T15:00"))
         AheadWatch.run(ctx, now = at("2026-03-16T17:59")); assertNull(standing(AheadWatch.EVENING)); assertEquals("2026-03-16T18:00", "${planned()}")
         AheadWatch.run(ctx, now = at("2026-03-16T18:00"))
-        assertEquals(listOf("Tomorrow 11:30: pick up the car", "Kestrel Cars, 4 Harbour Road, Selvhaven."), words(standing(AheadWatch.EVENING)))
+        assertEquals(listOf("Tomorrow 11:30: pick up the car", "Kestrel Cars, 4 Harbour Road, Selvhaven.\nStill to pack: 1 thing"), words(standing(AheadWatch.EVENING)))
+        val list = tap(standing(AheadWatch.EVENING)!!, "Open the list"); assertTrue("${list.data}", FolderSpot.PACK in "${list.data} ${list.extras?.keySet()?.map { list.extras?.get(it) }}")
+        assertTrue("a locked phone says nothing of it", locked(standing(AheadWatch.EVENING))!!.none { "pack" in it })
         assertEquals(listOf("Tomorrow 11:30: pick up the car", "Unlock to see where"), locked(standing(AheadWatch.EVENING)))
         assertEquals(Notification.VISIBILITY_PRIVATE, standing(AheadWatch.EVENING)!!.visibility)
         assertEquals("the next look is at midnight, for the word Tomorrow", "2026-03-17T00:00", "${planned()}")
@@ -236,7 +238,7 @@ class AheadNoticeTest {
         val (f, _, _) = trip(); AheadWatch.run(ctx, now = at("2026-03-16T18:00")); assertTrue(rings(standing(AheadWatch.EVENING)))
         val gone = intent(standing(AheadWatch.EVENING)!!.deleteIntent); nm.cancelAll(); AheadWatch.answer(ctx, gone, at("2026-03-16T18:20")); assertEquals(emptyList<String>(), says())
         booked(f, mail(f, 2), "2026-03-17T06:10", flight, "Flight"); AheadWatch.run(ctx, now = at("2026-03-16T19:30")); val n = standing(AheadWatch.EVENING)
-        assertEquals(listOf("Tomorrow 06:10: Flight NV 415 to Lisbon", "Berlin (BER).\nThen 11:30: Pick up the car, Kestrel Cars."), words(n)); assertTrue("it is new, so it rings", rings(n))
+        assertEquals(listOf("Tomorrow 06:10: Flight NV 415 to Lisbon", "Berlin (BER).\nThen 11:30: Pick up the car, Kestrel Cars.\nStill to pack: 2 things"), words(n)); assertTrue("it is new, so it rings", rings(n))
         AheadWatch.run(ctx, now = at("2026-03-16T19:31")); assertSame("once", n, standing(AheadWatch.EVENING))
         AheadWatch.run(ctx, now = at("2026-03-17T03:10")); assertEquals("Flight NV 415 to Lisbon, 06:10", words(standing(AheadWatch.GO))!![0]); assertTrue("it was said aloud, so the night stays quiet", !rings(standing(AheadWatch.GO)))
     }
@@ -349,11 +351,11 @@ class AheadNoticeTest {
         val f = folder(); val m = mail(f, 1); booked(f, m, "2026-03-17T10:00", car); booked(f, mail(f, 2), "2026-03-17T17:00", car)
         AheadWatch.run(ctx, now = at("2026-03-16T18:00"))
         val n = standing(AheadWatch.EVENING)!!
-        assertEquals(listOf("10:00", "17:00"), n.actions.map { it.title.toString() }); assertTrue(n.actions.all { it.isAuthenticationRequired }); assertTrue(words(n)!![1].endsWith("Which time is right?"))
+        assertEquals("the answers come before the packing list", listOf("10:00", "17:00", "Open the list"), n.actions.map { it.title.toString() }); assertTrue(n.actions.all { it.isAuthenticationRequired }); assertTrue(words(n)!![1].endsWith("Which time is right?\nStill to pack: 1 thing"))
         assertTrue("the locked phone shows no question", locked(n)!!.none { "?" in it })
         AheadWatch.answer(ctx, tap(n, "17:00"), at("2026-03-16T18:05"))
         val then = standing(AheadWatch.EVENING)!!
-        assertEquals("Tomorrow 17:00: pick up the car", words(then)!![0]); assertTrue(then.actions.isNullOrEmpty()); assertFalse("no second ring", rings(then))
+        assertEquals("Tomorrow 17:00: pick up the car", words(then)!![0]); assertEquals("the answered question goes and the list stays", listOf("Open the list"), then.actions.map { it.title.toString() }); assertFalse("no second ring", rings(then))
         val did = standing(AheadWatch.DID)!!; assertEquals("Set to 17:00", did.extras.getCharSequence(Notification.EXTRA_TITLE).toString())
         AheadWatch.answer(ctx, tap(did, "Undo"), at("2026-03-16T18:06"))
         assertEquals("Tomorrow 10:00 or 17:00: pick up the car", words(standing(AheadWatch.EVENING))!![0]); assertNull(standing(AheadWatch.DID))

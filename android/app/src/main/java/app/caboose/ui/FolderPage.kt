@@ -203,6 +203,7 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
     var askAgain by remember(id) { mutableStateOf(false) }
     var workAll by rememberSaveable(id) { mutableStateOf(false) }
     var pickMails by rememberSaveable(id) { mutableStateOf(false) }
+    var packing by rememberSaveable(id) { mutableStateOf(false) }
     val work = rememberWork(id)
     fun ask(chat: String?, mic: Boolean = false, retry: Boolean = false) {
         val folder = read?.takeIf { it.createdAt >= 0 } ?: return
@@ -222,7 +223,7 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
     LaunchedEffect(at, read?.createdAt) {
         if (linked || read == null || read!!.createdAt < 0) return@LaunchedEffect
         linked = true
-        if (at.startsWith("ask:")) ask(at.removePrefix("ask:").ifEmpty { null }) else if (at == "all") workAll = true
+        if (at.startsWith("ask:")) ask(at.removePrefix("ask:").ifEmpty { null }) else if (at == "all") workAll = true else if (at == FolderSpot.PACK) packing = true
     }
     // After Android ended the app the sheet comes back with its question.
     LaunchedEffect(asking, read) { val f0 = read; if (asking != null && exchange != null && f0 != null && f0.createdAt >= 0 && exchange.exchangeFolder != id) exchange.openExchange(f0, asking!!.ifEmpty { null }, peopleNav.person) }
@@ -411,6 +412,7 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
                 val target = at.removePrefix("order:").toLongOrNull()
                 er.firstOrNull { it.id == target }?.let { ordering = it; atDone = at }
             }
+            at.startsWith("medicine:") -> er.firstOrNull { "medicine:${it.id}" == at }?.let { medSheet = it.id; atDone = at }
             at == "add-person" -> { addingPerson = true; atDone = at }
             at == "add-doctor" -> { addingDoctor = true; atDone = at }
             at == "find" -> { findInitialKind = ""; findDoctorSheet = true; atDone = at }
@@ -449,8 +451,9 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
         same = bringSame.value,
         onOpenPaper = { paperId -> see(paperId) },
     )
+    val pack = rememberPack(id, f?.kind == Folder.TRIP && (f.state == Folder.KEPT || f.state == Folder.CLOSED), packing); val packAt = pack.view?.at
     val adds = FolderAddRows(
-        remember(f?.kind, f?.state, shopRole, healthLocked, hasMail, people?.person == null) { if (f == null) emptyList() else FolderAdd.rows(f.kind, if (people?.person != null) People.PERSON else shopRole, f.state, healthLocked, hasMail) },
+        remember(packAt, f?.kind, f?.state, shopRole, healthLocked, hasMail, people?.person == null) { if (f == null) emptyList() else FolderAdd.rows(f.kind, if (people?.person != null) People.PERSON else shopRole, f.state, healthLocked, hasMail, pack = packAt == Packing.At.NOWHERE) },
         listOfNotNull(
             FolderAdd.MAIL to { pickMails = true },
             FolderAdd.STATEMENT to launchStatement,
@@ -460,12 +463,13 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
             FolderAdd.PERSON to { addingPerson = true },
             FolderAdd.RECEIPT to { app.caboose.shop.ShopDesk.addReceipt.value = id },
             FolderAdd.WATCH to { app.caboose.shop.ShopDesk.addWatch.value = true },
+            FolderAdd.PACK to { scope.launch { FolderDesk.pack(ctx, id) { it.copy(on = PackData.YES) }; packing = true }; Unit },
             FolderAdd.IDEA to { app.caboose.shop.GiftDesk.addIdea.value = id },
         ).toMap() + people?.ways().orEmpty(),
         remember(ctx, isPeople) { if (isPeople) mapOf(FolderAdd.PERSON to "A name is enough", FolderAdd.NOTE to "For next time, a promise, or what they like") else if (app.caboose.folders.HealthBring.hasDriveProvider(ctx)) emptyMap() else mapOf(FolderAdd.FILES to "${FolderAdd.FILES.note}. ${HealthWords.INSTALL_DRIVE}") },
     )
     // Under Show all or the sheet of a question the page is out of reach of a screen reader, as it is of a finger.
-    val underneath = pickMails || workAll || asking != null && asks
+    val underneath = pickMails || workAll || packing || asking != null && asks
     Box(Modifier.fillMaxSize().background(C.bg)) { Column(Modifier.fillMaxSize().then(if (underneath) Modifier.clearAndSetSemantics { } else Modifier)) {
         val gone = f == null || f.state == Folder.REMOVED; val closed = f?.state == Folder.CLOSED
         fun reopen() { scope.launch { FolderDesk.reopen(ctx, id) } }
@@ -510,11 +514,11 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
                 MsgAction("Rename", note = "Give it a name of your own", spoken = "Rename folder ${f.shown}") { renaming = true }.takeUnless { isHealth && lockGate },
                 if (f.kind == Folder.TRIP) MsgAction("Not a trip", note = "It shows as an ordinary folder, and stays one") { scope.launch {
                     val old = FolderDesk.work(ctx).setTrip(id, false) ?: return@launch
-                    if (snack.offerUndo(ctx, "Not a trip.")) { dao.setKind(id, old.first); dao.setTrip(id, old.second) }
+                    if (snack.offerUndo(ctx, "Not a trip.")) { dao.setKind(id, old.first); FolderDesk.setTrip(ctx, id, TripData.of(old.second)) }
                 } }
                 else if (f.kind.isEmpty() && shopRole == null && !closed) MsgAction("This is a trip", note = "Days, stops and bookings in one place") { scope.launch {
                     val old = FolderDesk.work(ctx).setTrip(id, true) ?: return@launch
-                    if (snack.offerUndo(ctx, "A trip now.")) { dao.setKind(id, old.first); dao.setTrip(id, old.second) }
+                    if (snack.offerUndo(ctx, "A trip now.")) { dao.setKind(id, old.first); FolderDesk.setTrip(ctx, id, TripData.of(old.second)) }
                 } }
                 else null,
                 MsgAction("Share as PDF", note = "One document. You see it first") { AppLockUi.unlocked(ctx, medicalMails.isNotEmpty(), PrivateWords.UNLOCK) { sharing = true } }.takeUnless { isHealth && lockGate || isPeople },
@@ -666,6 +670,7 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
             } }
             if (trip != null && clock != null) TripTop(trip, clock, files, acts, showNext = false)
             if (plan != null && phase != null) TripNotBooked(id, f, plan, phase, today, !closed, tripData, termsResult, state, snack)
+            if (packAt == Packing.At.ABOVE) PackRow(pack.view!!) { packing = true }
             state.stepCards.forEachIndexed { i, e ->
                 Column(if (i == 0) spot.mark(FolderSpot.NEXT) else Modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     StepCard(e, show)
@@ -758,6 +763,7 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
                 val mark = { eid: Long -> spot.mark(FolderSpot.entry(eid)) }; val at = clock ?: rememberNow()
                 if (days) TripPlanDays(byDay, phase, today, trip, at, files, acts, planned, mark = mark) else TripDays(trip, at, files, acts, planned, mark = mark)
             }
+            if (packAt == Packing.At.BELOW) PackRow(pack.view!!) { packing = true }
             // An order page says what was paid once, in its Paid row; an expense list there repeated it with the payment service as payee.
             if (!afterTrip && shopRole != app.caboose.shop.ShopPage.ORDER) expenses()
             if (trip != null && shopRole == null) TripSpend(trip)
@@ -864,6 +870,7 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
             ExchangeSheet(exchange, appVm, sheet)
         }
         }
+        if (packing && f != null) PackPage(id, pack, onBack = { packing = false }) { see(it) }
         if (pickMails && f != null && !healthLocked) FolderMailPick(id, f, shopRole, state, medicalMails.keys, scope, snack) { pickMails = false }
         if (tidy.open()) Box(Modifier.fillMaxSize().background(C.bg)) { BackHandler { tidy.close() }; FolderTidyPage(id, tidy, onBack = tidy::close, onOpenFolder = { f -> if (f == id) tidy.close() else Links.wanted.value = Place.Folder(f) }, onOpenMail = { fid, mid -> if (fid == id) see(mid) else Links.wanted.value = Place.Folder(fid) }) }
     }

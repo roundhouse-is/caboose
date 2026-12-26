@@ -279,9 +279,10 @@ final class ActionsDesk {
                 }
             }
             if f.isHealth {
+                let trips = s.patient.isEmpty ? PackDesk.away(store.folders, zone, today) : []
                 for e in s.medicines where e.sure && !e.gone {
                     let info = HealthOrders.parseInfo(e)
-                    let plan = HealthOrders.plan(name: e.value, info: info, region: region, closed: HealthOrders.closed(s.notices), patient: s.patient)
+                    let plan = HealthOrders.plan(name: e.value, info: info, region: region, closed: HealthOrders.closed(s.notices), patient: s.patient, trips: trips)
                     guard let title = plan.turnTitle, let due = plan.turnDue else { continue }
                     let stage = info.stage == "collect" ? "collect" : "order"
                     let rowId = "folder:\(f.id.uuidString):med:\(e.id):\(stage)"

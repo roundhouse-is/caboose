@@ -68,7 +68,7 @@ import kotlinx.coroutines.withContext
 
 /** So many things of a topic stand on the page. The others are behind Show all. */
 private const val SHOWN = 3
-private const val NOT_FOR_ME = "not-for-me"; private const val PAYEES = "payees"
+private const val NOT_FOR_ME = "not-for-me"; private const val PACKING = AboutMe.PACK; private const val PAYEES = "payees"
 
 /** What Caboose knows about the person, by what it is useful for. A tap opens one thing. See docs/design/about-me.md. */
 @Composable
@@ -91,7 +91,7 @@ fun AboutMePage(onBack: () -> Unit, onBackup: () -> Unit, onInstructions: () -> 
     val open = rememberAboutThing(snack, onChat)
     val all = stored.orEmpty()
     val top = remember(all) { Insights.top(all, System.currentTimeMillis()) }
-    val parts = remember(all, top) { AboutMe.parts(all.filter { it.id != top?.id }) }; val never = remember(all) { all.filter { it.never }.sortedByDescending { it.neverAt } }
+    val parts = remember(all, top) { AboutMe.parts(all.filter { it.id != top?.id }) }; val packing = remember(all) { AboutMe.packing(all) }; val never = remember(all) { all.filter { it.never }.sortedByDescending { it.neverAt } }
     LaunchedEffect(all.count { it.topic.isEmpty() }, s.aboutOff) { withContext(Dispatchers.IO) { desk.sort() } }
     LaunchedEffect(Unit) { withContext(Dispatchers.IO) { InsightDesk(ctx).look() } }
     // A new thing comes above the row the list holds on to, so a person at the top would not see it. Who has scrolled stays where they are.
@@ -103,26 +103,30 @@ fun AboutMePage(onBack: () -> Unit, onBackup: () -> Unit, onInstructions: () -> 
     val back = { if (sub.isEmpty()) onBack() else sub = "" }
     // The last one of a list that stands on its own went.
     LaunchedEffect(sub, all, payees, places) {
-        if (stored != null && when (sub) { "" -> false; NOT_FOR_ME -> false; PAYEES -> false; else -> parts.none { it.first == sub } }) sub = ""
+        if (stored != null && when (sub) { "" -> false; NOT_FOR_ME -> false; PAYEES -> false; PACKING -> false; else -> parts.none { it.first == sub } }) sub = ""
     }
 
     Box(Modifier.fillMaxSize().background(C.bg)) {
         Column(Modifier.fillMaxSize()) {
-            ScreenBar(when (sub) { "" -> AboutMe.TITLE; NOT_FOR_ME -> NotForMe.NOT_FOR_ME; PAYEES -> "Payees from your bills"; else -> AboutMe.topics[sub].orEmpty() }, calm = true, leading = { IconBtn(Ic.Back, "Back", onClick = back) }) {
+            ScreenBar(when (sub) { "" -> AboutMe.TITLE; NOT_FOR_ME -> NotForMe.NOT_FOR_ME; PAYEES -> "Payees from your bills"; PACKING -> AboutMe.ALWAYS_PACK; else -> AboutMe.topics[sub].orEmpty() }, calm = true, leading = { IconBtn(Ic.Back, "Back", onClick = back) }) {
                 if (sub.isEmpty()) {
-                    if ((parts.isNotEmpty() || top != null) && !s.aboutOff) OutlineButton("Add", spoken = "Add something about you") { adding = true }
+                    if ((parts.isNotEmpty() || packing.isNotEmpty() || top != null) && !s.aboutOff) OutlineButton("Add", spoken = "Add something about you") { adding = true }
                     IconBtn(Ic.More, "More for About me") { menu = true }
-                }
+                } else if (sub == PACKING && !s.aboutOff) OutlineButton("Add", modifier = Modifier.padding(end = if (bigText()) 0.dp else 12.dp), spoken = "Add to Always pack") { adding = true }
             }
             if (stored != null) key(sub) {
                 LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = if (sub.isEmpty()) list else rememberLazyListState(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 24.dp)) {
                     when (sub) {
                         "" -> {
                             if (s.aboutOff) item("off") { Off { prefs.update { it.copy(aboutOff = false) } } }
-                            else if (parts.isEmpty() && top == null) item("empty") { Nothing { adding = true } }
+                            else if (parts.isEmpty() && packing.isEmpty() && top == null) item("empty") { Nothing { adding = true } }
                             if (MemHub.active(s) && !s.aboutOff) item("mem") { Text(MEM, style = T.small, color = C.text2, modifier = Modifier.padding(bottom = 16.dp)) }
                             if (top != null && !s.aboutOff) item("new") { NewForYou(top, { open(top) }, onKeep = { scope.launch { desk.keep(top) } }, onNot = { scope.launch { desk.set(top, AboutMe.NEVER); if (snack.offerUndo(ctx, notCounts(top))) desk.back(listOf(top)) } }) }
-                            parts.forEach { (t, l) -> item(t) { Topic(AboutMe.topics.getValue(t), l, open) { sub = t } } }
+                            // The way to Always pack stands under Travel, also when nothing else does.
+                            val travel = AboutMe.topics.keys.first()
+                            (if (packing.isEmpty() || parts.any { it.first == travel }) parts else listOf(travel to emptyList<Memory>()) + parts).forEach { (t, l) -> item(t) {
+                                Topic(AboutMe.topics.getValue(t), l, open, below = if (t != travel || packing.isEmpty()) null else ({ WayInto(AboutMe.ALWAYS_PACK, packed(packing)) { sub = PACKING } })) { sub = t }
+                            } }
                             item("also") {
                                 AboutPart("Also here") {
                                     WayInto("How Caboose talks to you", s.instructions.trim().lineSequence().firstOrNull().orEmpty().ifEmpty { "Nothing written yet" }, onClick = onInstructions)
@@ -135,6 +139,10 @@ fun AboutMePage(onBack: () -> Unit, onBackup: () -> Unit, onInstructions: () -> 
                         }
                         NOT_FOR_ME -> notForMe(never, places, again = { m -> scope.launch { desk.set(m, AboutMe.FITS); if (snack.offerUndo(ctx, "\"${shorten(m.text, 40)}\" counts again when it fits.")) desk.back(listOf(m)) } },
                             suggest = { p -> scope.launch { val undo = NotSuggestedStore.remove(ctx, p); if (snack.offerUndo(ctx, NotForMe.againNote(p.name))) undo() } })
+                        PACKING -> {
+                            item("why") { Text("These are on the packing list of your trips.", style = T.body, color = C.text, modifier = Modifier.padding(bottom = 14.dp)) }
+                            items(packing, { it.id }) { m -> AboutRow(m, Modifier.padding(vertical = 2.dp)) { open(m) }; Rule() }
+                        }
                         PAYEES -> {
                             item("why") { Text("Payees and accounts you chose to keep from bills. They warn you when an account changes. They stay on this phone and in a locked backup, and no server gets them.", style = T.small, color = C.text2, modifier = Modifier.padding(bottom = 10.dp)) }
                             items(payees, { "${it.name} ${it.account}" }) { p -> Box(Modifier.padding(bottom = 10.dp)) { PayeeRow(p) { scope.launch { val old = db.bills().allOnce(); db.bills().forget(p.name, p.account)
@@ -147,7 +155,8 @@ fun AboutMePage(onBack: () -> Unit, onBackup: () -> Unit, onInstructions: () -> 
         }
         PassingMessage(snack, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(16.dp))
     }
-    if (adding) AboutWrite("What should Caboose know?", "", null, { adding = false }) { t, _ ->
+    if (adding && sub == PACKING) PackWrite("What do you want to pack?", "", "Add", false, { adding = false }) { t, _ -> adding = false; scope.launch { app.caboose.folders.PackData.lines(t).forEach { desk.pack(it) } } }
+    else if (adding) AboutWrite("What should Caboose know?", "", null, { adding = false }) { t, _ ->
         adding = false
         scope.launch { if (!desk.add(t)) snack.offer(ctx, "That is here already.") }
     }
@@ -169,12 +178,15 @@ private suspend fun SnackbarHostState.offer(ctx: Context, text: String) { curren
 private fun AboutPart(title: String, content: @Composable ColumnScope.() -> Unit) = Column(Modifier.padding(bottom = 18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { Section(title); Panel(content = content) }
 
 @Composable
-private fun Topic(title: String, l: List<Memory>, open: (Memory) -> Unit, onAll: () -> Unit) = AboutPart(title) {
+private fun Topic(title: String, l: List<Memory>, open: (Memory) -> Unit, below: (@Composable () -> Unit)? = null, onAll: () -> Unit) = AboutPart(title) {
     // One more row takes the place of the way to it.
     val some = if (l.size <= SHOWN + 1) l else l.take(SHOWN)
     some.forEachIndexed { i, m -> if (i > 0) Rule(); key(m.id) { AboutRow(m, Modifier.padding(horizontal = 14.dp)) { open(m) } } }
     if (some.size < l.size) { Rule(); WayInto("Show all ${l.size}", spoken = "Show all ${l.size}: $title", onClick = onAll) }
+    if (below != null) { if (l.isNotEmpty()) Rule(); below() }
 }
+/** "Charger, ear plugs, tripod and 1 more". */
+private fun packed(l: List<Memory>): String = l.take(SHOWN).mapIndexed { i, m -> shorten(m.text, 40).let { if (i == 0) it else it.replaceFirstChar(Char::lowercase) } }.joinToString(", ") + if (l.size > SHOWN) " and ${l.size - SHOWN} more" else ""
 
 private fun notCounts(m: Memory) = "\"${shorten(m.text, 40)}\" does not count and will not come back."
 
@@ -332,7 +344,7 @@ internal fun rememberAboutThing(snack: SnackbarHostState, onChat: (String) -> Un
     if (m != null) AboutThing(m, all.orEmpty(), chats, { id = null }, onChat = { id = null; onChat(it) },
         onLever = { l ->
             if (l == AboutMe.NEVER) id = null
-            scope.launch { desk.set(m, l); if (snack.offerUndo(ctx, "\"${shorten(m.text, 40)}\" " + when (l) { AboutMe.NEVER -> "does not count and will not come back."; AboutMe.ALWAYS -> "counts always."; else -> "counts when it fits." })) desk.back(listOf(m)) }
+            scope.launch { desk.set(m, l); if (snack.offerUndo(ctx, "\"${shorten(m.text, 40)}\" " + when (l) { AboutMe.NEVER -> if (AboutMe.packs(m)) "is on no list." else "does not count and will not come back."; AboutMe.ALWAYS -> if (AboutMe.packs(m)) "is on every list." else "counts always."; else -> if (AboutMe.packs(m)) "waits under Maybe for this trip." else "counts when it fits." })) desk.back(listOf(m)) }
         },
         onChange = { t, topic -> id = null; scope.launch { desk.change(m, t, topic); if (snack.offerUndo(ctx, "Changed")) desk.back(listOf(m)) } },
         onDelete = { id = null; scope.launch { val forgot = desk.delete(listOf(m)); if (snack.offerUndo(ctx, "Taken out: ${shorten(m.text, 40)}")) desk.back(listOf(m), forgot) } })
@@ -345,6 +357,7 @@ private fun AboutThing(m: Memory, all: List<Memory>, chats: List<app.caboose.dat
     val ctx = LocalContext.current
     val s by Prefs.get(ctx).flow.collectAsStateWithLifecycle(); val lists by Catalog.lists.collectAsStateWithLifecycle()
     var changing by rememberSaveable(m.id) { mutableStateOf(false) }
+    if (changing && AboutMe.packs(m)) { PackWrite("What is right?", m.text, "Save", false, { changing = false }) { t, _ -> onChange(t.lineSequence().first { it.isNotBlank() }, AboutMe.PACK) }; return }
     if (changing) { AboutWrite("What is right?", m.text, AboutMe.topic(m.topic).ifEmpty { AboutMe.OTHER }, { changing = false }, onChange); return }
     ModalBottomSheet(onDismissRequest = onClose, sheetState = wholeSheet(), containerColor = C.bg, contentColor = C.text, shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).navigationBarsPadding().padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -354,11 +367,11 @@ private fun AboutThing(m: Memory, all: List<Memory>, chats: List<app.caboose.dat
             else if (from != null) Panel { WayInto(AboutMe.proof(m), chatShownTitle(ctx, from), spoken = "${AboutMe.proof(m)}. Open the chat") { onChat(from.id) } }
             else Text(AboutMe.proof(m) + if (m.chat.isNotEmpty() && chats != null) ". The chat is no longer here." else "", style = T.small, color = C.text2)
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("How much does it count?", style = T.bold, color = C.text, modifier = Modifier.semantics { heading() })
+                Text(if (AboutMe.packs(m)) "When is it on the list?" else "How much does it count?", style = T.bold, color = C.text, modifier = Modifier.semantics { heading() })
                 val lever = AboutMe.lever(m)
                 Levers(lever) { if (it != lever) onLever(it) }
                 val room = remember(s, lists) { Budget.forCtx(ContextWindow.of(ctx, s.url, s.chatModel, Catalog.find(s.chatModel))).memories }; val tells = remember(s, lists) { AboutDesk.mayTell(s) }
-                Text(when { s.aboutOff -> "About me is off, so nothing goes along."; MemHub.active(s) && lever != AboutMe.NEVER -> "Nowledge Mem is on, and chats read that instead."
+                Text(when { AboutMe.packs(m) -> if (s.aboutOff) "About me is off, so it is on no list." else AboutMe.packs(lever); s.aboutOff -> "About me is off, so nothing goes along."; MemHub.active(s) && lever != AboutMe.NEVER -> "Nowledge Mem is on, and chats read that instead."
                     else -> AboutMe.does(lever, tells, room, out = AboutMe.start(all, room, tells).none { it.id == m.id }) }, style = T.small, color = C.text2)
             }
             // Under each other the last one of a pair stands on top, and that is no place for Take it out.

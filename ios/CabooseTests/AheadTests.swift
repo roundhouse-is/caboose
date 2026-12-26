@@ -224,7 +224,7 @@ struct AheadTests {
         // From here on Caboose is closed: only iOS acts.
         let rang = kept.ring(until: at("2027-03-16T10:30")).filter { $0.identifier.hasPrefix(AheadBell.front) }
         #expect(rang.count == 2)
-        #expect(try words(rang.first) == ["Tomorrow 11:30: pick up the car", "Kestrel Cars, 4 Harbour Road, Selvhaven.", "Unlock to see where"])
+        #expect(try words(rang.first) == ["Tomorrow 11:30: pick up the car", "Kestrel Cars, 4 Harbour Road, Selvhaven.\nStill to pack: 1 thing", "Unlock to see where", "Open the list"])
         #expect(try words(rang.last) == ["Pick-up at 11:30", "Kestrel Cars, 4 Harbour Road, Selvhaven. Booking KC-7719.", "Unlock to see where", "Picked up", "Directions"])
         #expect(rang.allSatisfy { $0.content.sound != nil && !"\($0.content.title)\($0.content.body)".contains("4471") }, "it rings, and no code of a mail is in it")
         // The next start takes away what is over, and nothing comes twice.
@@ -253,10 +253,10 @@ struct AheadTests {
         f.entries = [entry(f, .plan, "Rental car", "2027-03-16T10:00", car), second]
         await goes(to: "2027-03-15T17:00")
         let rang = await goes(to: "2027-03-15T18:00")
-        #expect(try words(rang.first) == ["Tomorrow 10:00 or 17:00: pick up the car", "Kestrel Cars, 4 Harbour Road, Selvhaven. Which time is right?".replacingOccurrences(of: ". Which", with: ".\nWhich"), "Unlock to see where", "10:00", "17:00"])
+        #expect(try words(rang.first) == ["Tomorrow 10:00 or 17:00: pick up the car", "Kestrel Cars, 4 Harbour Road, Selvhaven. Which time is right?".replacingOccurrences(of: ". Which", with: ".\nWhich") + "\nStill to pack: 1 thing", "Unlock to see where", "10:00", "17:00", "Open the list"], "the answers come before the packing list")
         try await tap(rang.first, AheadBell.pick + "17:00", "2027-03-15T18:05")
         let then = try #require(kept.posted.last { $0.identifier.hasPrefix(AheadBell.front) })
-        #expect(try then.content.sound == nil && words(then) == ["Tomorrow 17:00: pick up the car", "Kestrel Cars, 4 Harbour Road, Selvhaven.", "Unlock to see where"])
+        #expect(try then.content.sound == nil && words(then) == ["Tomorrow 17:00: pick up the car", "Kestrel Cars, 4 Harbour Road, Selvhaven.\nStill to pack: 1 thing", "Unlock to see where", "Open the list"])
         let did = try #require(kept.posted.last { $0.identifier == AheadBell.done })
         #expect(did.content.title == "Set to 17:00")
         try await tap(did, AheadBell.undo, "2027-03-15T18:06")

@@ -31,6 +31,7 @@ import app.caboose.folders.FolderState
 import app.caboose.folders.FolderTold
 import app.caboose.folders.FolderWatch
 import app.caboose.folders.HealthOrders
+import app.caboose.folders.PackDesk
 import app.caboose.folders.Nudge
 import app.caboose.folders.People
 import app.caboose.folders.PeopleWork
@@ -255,6 +256,7 @@ object ActionsStore {
 
         val mailsByFolder = db.folders().allMails().groupBy { it.folderId }
         val entriesByFolder = db.folders().allEntries().groupBy { it.folderId }
+        val away = keptFolders.values.filter { it.kind == Folder.TRIP }.mapNotNull { PackDesk.away(it, FolderState(mailsByFolder[it.id].orEmpty(), entriesByFolder[it.id].orEmpty(), zone), today) }
         val region = java.util.Locale.getDefault().country
         fun rowKey(fid: Long, entry: Long, stage: String) = "row:folder:$fid:med:$entry:$stage"
         for ((fid, f) in keptFolders) {
@@ -276,7 +278,8 @@ object ActionsStore {
                 }
                 continue
             }
-            val remind = FolderRemind(state, told, f.seenAt, now)
+            val trips = if (f.kind == Folder.HEALTH && state.patient.isEmpty()) away else emptyList()
+            val remind = FolderRemind(state, told, f.seenAt, now, trips = trips)
 
             for (entry in state.openSteps) {
                 val by = FolderCheck.date(entry.due)
@@ -317,7 +320,7 @@ object ActionsStore {
             if (f.kind == Folder.HEALTH) {
                 for (e in state.health.filter { it.kind == "medicine" && it.sure }) {
                     val info = HealthOrders.parseInfo(e)
-                    val order = HealthOrders.order(e.value, info, region, HealthOrders.closed(state.health), state.patient)
+                    val order = HealthOrders.order(e.value, info, region, HealthOrders.closed(state.health), state.patient, trips)
                     val turn = order.turn ?: continue
                     val stage = if (info.stage == "collect") "collect" else "order"
                     val key = rowKey(fid, e.id, stage)
@@ -622,18 +625,20 @@ object ActionsStore {
         val keptFolders = db.folders().keptOnce().associateBy { it.id }
         val mailsByFolder = db.folders().allMails().groupBy { it.folderId }
         val entriesByFolder = db.folders().allEntries().groupBy { it.folderId }
+        val away = keptFolders.values.filter { it.kind == Folder.TRIP }.mapNotNull { PackDesk.away(it, FolderState(mailsByFolder[it.id].orEmpty(), entriesByFolder[it.id].orEmpty(), zone), today) }
 
         for ((fid, f) in keptFolders) {
             val told = FolderTold.of(f)
             if (told.off) continue
             val state = FolderState(mailsByFolder[fid].orEmpty(), entriesByFolder[fid].orEmpty(), zone)
             val cards = LetterKeep.told(ctx, fid)
-            val r = FolderRemind(state, told, f.seenAt, now, cards)
+            val trips = if (f.kind == Folder.HEALTH && state.patient.isEmpty()) away else emptyList()
+            val r = FolderRemind(state, told, f.seenAt, now, cards, trips = trips)
             for (n in r.due) {
                 if (n.kind == Nudge.Kind.Turn || n.kind == Nudge.Kind.Silence || n.kind == Nudge.Kind.Medicine) {
                     val snoozed = told.moved[n.about]?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
                     val by = when (n.kind) {
-                        Nudge.Kind.Medicine -> n.entry?.let { HealthOrders.order(it.value, HealthOrders.parseInfo(it), java.util.Locale.getDefault().country, HealthOrders.closed(state.health)).orderBy }
+                        Nudge.Kind.Medicine -> n.entry?.let { HealthOrders.order(it.value, HealthOrders.parseInfo(it), java.util.Locale.getDefault().country, HealthOrders.closed(state.health), trips = trips).orderBy }
                         else -> n.entry?.let { FolderCheck.date(it.due) }
                     }
                     out += MorningCandidate(

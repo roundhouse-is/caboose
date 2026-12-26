@@ -41,6 +41,7 @@ import app.caboose.agent.Router
 import app.caboose.agent.Tri
 import app.caboose.data.ModelJob
 import app.caboose.data.Prefs
+import app.caboose.data.AppDb
 import app.caboose.folders.*
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
@@ -76,6 +77,13 @@ private fun SourceLine(state: FolderState, e: FolderEntry, onOpenPaper: (() -> U
         Text(label, style = T.small, color = C.text2)
         if (onOpenPaper != null) TextAction(HealthWords.MED_OPEN_PAPER, C.text, spoken = "${HealthWords.OPEN_ITS_PAPER}") { onOpenPaper() }
     }
+}
+
+/** The trips that are still to come, for Your health and not for that of somebody else. */
+@Composable
+internal fun rememberAway(state: FolderState): List<HealthOrders.Away> {
+    val ctx = LocalContext.current; if (state.patient.isNotEmpty()) return emptyList()
+    return produceState(emptyList(), state) { AppDb.get(ctx).invalidationTracker.createFlow("folders", "folder_entries").collect { value = PackDesk.away(ctx, app.caboose.agent.TripBuild.today()) } }.value
 }
 
 @Composable
@@ -123,16 +131,16 @@ internal fun MedicinesPart(
     val meds = state.health.filter { it.kind == "medicine" && it.sure && !it.gone }
     val keptDiags = state.health.filter { it.kind == "diagnosis" && it.sure && !it.gone }
     val practice = state.health.firstOrNull { it.kind == "person" && it.label == "practice" && !it.gone }
-    val closed = HealthOrders.closed(state.health)
+    val closed = HealthOrders.closed(state.health); val trips = rememberAway(state)
     val ordered = meds.sortedWith(compareBy<FolderEntry> {
-        val info = HealthOrders.parseInfo(it); val o = HealthOrders.order(it.value, info, region, closed)
+        val info = HealthOrders.parseInfo(it); val o = HealthOrders.order(it.value, info, region, closed, trips = trips)
         when {
             o.turn != null -> 0
             info.as_needed -> 1
             else -> 2
         }
     }.thenBy {
-        val info = HealthOrders.parseInfo(it); val o = HealthOrders.order(it.value, info, region, closed)
+        val info = HealthOrders.parseInfo(it); val o = HealthOrders.order(it.value, info, region, closed, trips = trips)
         (o.orderBy ?: o.turn?.due)?.toEpochDay() ?: Long.MAX_VALUE
     }.thenBy { it.id })
     Part(HealthWords.MEDICINES) {
@@ -142,16 +150,16 @@ internal fun MedicinesPart(
         ordered.forEachIndexed { i, e ->
             if (i > 0) Rule()
             val info = HealthOrders.parseInfo(e)
-            val order = HealthOrders.order(e.value, info, region, closed)
+            val order = HealthOrders.order(e.value, info, region, closed, trips = trips)
             Column(
                 Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = "edit medicine") { onEdit(e) }
-                    .semantics(mergeDescendants = true) { contentDescription = HealthOrders.spoken(e, info, region, today, closed) }
+                    .semantics(mergeDescendants = true) { contentDescription = HealthOrders.spoken(e, info, region, today, closed, trips) }
                     .padding(14.dp),
                 verticalArrangement = Arrangement.spacedBy(3.dp),
             ) {
                 val title = listOf(e.value, e.words).filter { it.isNotBlank() }.joinToString(" ")
                 Text(title, style = T.bold, color = C.text)
-                val line = HealthOrders.rowLine(e, info, region, today, closed)
+                val line = HealthOrders.rowLine(e, info, region, today, closed, trips)
                 if (line.isNotBlank()) {
                     val past = order.turn?.due?.isBefore(today) == true
                     if (past) {
@@ -162,6 +170,7 @@ internal fun MedicinesPart(
                         }, style = T.body, color = C.text2)
                     } else Text(line, style = T.body, color = C.text2)
                 }
+                if (info.stage != "collect") order.turn?.line?.let { Text(it, style = T.small, color = C.text2) }
                 val isLinked = info.links.any { l -> keptDiags.any { it.id == l.diagnosis } }
                 if (isLinked) {
                     Text(HealthRead.medicineLinks(e, keptDiags), style = T.small, color = C.text2)

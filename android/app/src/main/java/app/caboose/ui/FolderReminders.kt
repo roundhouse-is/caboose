@@ -82,8 +82,8 @@ fun folderReminders(f: Folder?, state: FolderState): FolderRemind? {
     if (f == null || f.state != Folder.KEPT || f.createdAt < 0) return null
     LaunchedEffect(f.id, state, seen) { if (seen > 0) FolderWatch.seen(ctx, f.id) }
     val cards by produceState<Set<String>?>(null, f.id, state, seen) { value = app.caboose.letters.LetterKeep.told(ctx, f.id) }
-    val region = app.caboose.folders.HealthOrders.region()
-    if (f.kind != Folder.BILLS) return cards?.let { c -> remember(f.told, f.seenAt, state, seen, c, region) { FolderRemind(state, FolderTold.of(f), f.seenAt, ZonedDateTime.now(), c, region) } }
+    val region = app.caboose.folders.HealthOrders.region(); val trips = if (f.kind == Folder.HEALTH) rememberAway(state) else emptyList()
+    if (f.kind != Folder.BILLS) return cards?.let { c -> remember(f.told, f.seenAt, state, seen, c, region, trips) { FolderRemind(state, FolderTold.of(f), f.seenAt, ZonedDateTime.now(), c, region, trips = trips) } }
     // Your bills can hold many hundred of them, so this is not worked out on the thread that draws.
     return produceState<FolderRemind?>(null, f.id, f.told, f.seenAt, state, seen, cards, region) {
         value = cards?.let { c -> withContext(Dispatchers.Default) { FolderRemind(state, FolderTold.of(f), f.seenAt, ZonedDateTime.now(), c, region) } }

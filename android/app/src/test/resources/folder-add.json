@@ -23,7 +23,8 @@
     "next": ["For next time", "Something to ask or to tell"],
     "owe": ["Open between you", "A promise, or something lent"],
     "close": ["Someone close", "Partner, child, parent, pet"],
-    "like": ["What they like", "Or what they do not"]
+    "like": ["What they like", "Or what they do not"],
+    "pack": ["Packing list", "What to take on this trip"]
   },
   "cases": [
     {
@@ -71,6 +72,8 @@
     },
     {"name": "an order, which has no Add", "kind": "", "page": "order", "only": "android", "mail": true, "was": {}, "rows": []},
     {"name": "your health while it is locked", "kind": "health", "mail": true, "locked": true, "was": {}, "rows": []},
+    {"name": "a trip without its packing list", "kind": "trip", "mail": false, "pack": true, "was": {}, "rows": ["camera", "photos", "file", "|", "pack", "event", "place", "expense", "note"]},
+    {"name": "a closed trip", "kind": "trip", "state": "closed", "mail": true, "pack": true, "was": {}, "rows": []},
     {"name": "a closed folder", "kind": "", "state": "closed", "mail": true, "was": {}, "rows": []},
     {"name": "your bills when closed", "kind": "bills", "state": "closed", "mail": true, "was": {}, "rows": []},
     {"name": "your shopping when closed", "kind": "", "page": "shopping", "state": "closed", "mail": true, "was": {}, "rows": []},

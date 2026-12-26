@@ -16,7 +16,7 @@ struct AboutMeView: View {
     @State private var page: Page?
     @Environment(\.dynamicTypeSize) private var type
     /// Opened by a button, so that every row has the same arrow. The one of a link is fainter.
-    private enum Page: Hashable, Identifiable { case topic(String), notForMe, payees; var id: Self { self } }
+    private enum Page: Hashable, Identifiable { case topic(String), notForMe, payees, pack; var id: Self { self } }
     private enum Sheet: String, Identifiable { case add, menu, backup, words; var id: String { rawValue } }
     /// So many things of a topic stand on the page. The others are behind Show all.
     private static let shown = 3
@@ -26,15 +26,16 @@ struct AboutMeView: View {
         return app.backups.state.last.map { "Last backup \(AboutMe.day($0.at))" } ?? "Not backed up yet"
     }
     var body: some View {
-        let all = memories.map(\.thing), top = Insights.top(all, now: .now), parts = AboutMe.parts(all.filter { $0.id != top?.id }), never = all.count(where: \.never)
+        let all = memories.map(\.thing), top = Insights.top(all, now: .now), parts = AboutMe.parts(all.filter { $0.id != top?.id }), never = all.count(where: \.never), packing = AboutMe.packing(all), travel = AboutMe.topics[0].0
         List {
             VStack(alignment: .leading, spacing: 10) { Display(AboutMe.title, 44); Rule(heavy: true) }.padding(.trailing, 8).plainRow().listRowSeparator(.hidden)
-            if app.settings.aboutOff { off } else if parts.isEmpty, top == nil { nothing }
+            if app.settings.aboutOff { off } else if parts.isEmpty, top == nil, packing.isEmpty { nothing }
             if app.settings.mem.active, !app.settings.aboutOff {
                 Text("Nowledge Mem is on, and chats read that instead of this page. A new fact is kept here or, when you allow it, in your Mem.").voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true).plainRow().listRowSeparator(.hidden)
             }
             if let top, !app.settings.aboutOff { Section { fresh(top) } header: { PlainSectionHeader("New for you") } }
-            ForEach(parts, id: \.topic) { p in
+            // The way to Always pack stands under Travel, also when nothing else does.
+            ForEach(packing.isEmpty || parts.contains { $0.topic == travel } ? parts : [(topic: travel, things: [])] + parts, id: \.topic) { p in
                 // One more row takes the place of the way to it.
                 let some = p.things.count <= Self.shown + 1 ? p.things : Array(p.things.prefix(Self.shown))
                 Section {
@@ -42,6 +43,7 @@ struct AboutMeView: View {
                     if some.count < p.things.count {
                         Button { page = .topic(p.topic) } label: { AboutWay(title: "Show all \(p.things.count)", chevron: true) }.buttonStyle(.plain).accessibilityLabel("Show all \(p.things.count): \(AboutMe.name(p.topic))").plainRow()
                     }
+                    if p.topic == travel, !packing.isEmpty { Button { page = .pack } label: { AboutWay(title: AboutMe.alwaysPack, line: Self.packed(packing), chevron: true) }.buttonStyle(.plain).plainRow() }
                 } header: { PlainSectionHeader(AboutMe.name(p.topic)) }
             }
             Section {
@@ -54,10 +56,10 @@ struct AboutMeView: View {
         }
         .aboutList("About me", $back).aboutThing($open, $back)
         .navigationDestination(item: $page) { p in
-            switch p { case .topic(let t): AboutPart(topic: t); case .notForMe: NotForMePage(); case .payees: PayeesPage() }
+            switch p { case .topic(let t): AboutPart(topic: t); case .notForMe: NotForMePage(); case .payees: PayeesPage(); case .pack: AlwaysPackPage() }
         }
         .toolbar {
-            if !parts.isEmpty || top != nil, !app.settings.aboutOff { ToolbarItem(placement: .topBarTrailing) { Button("Add") { sheet = .add }.tint(Ink.text).accessibilityLabel("Add something about you") } }
+            if !parts.isEmpty || top != nil || !packing.isEmpty, !app.settings.aboutOff { ToolbarItem(placement: .topBarTrailing) { Button("Add") { sheet = .add }.tint(Ink.text).accessibilityLabel("Add something about you") } }
             ToolbarItem(placement: .topBarTrailing) { Button("More for About me", systemImage: "ellipsis") { sheet = .menu }.tint(Ink.text) }
         }
         .task(id: "\(memories.count { $0.topic.isEmpty })\(app.settings.aboutOff)") { await app.about.sort() }
@@ -76,6 +78,11 @@ struct AboutMeView: View {
             case .words: NavigationStack { InstructionsPage().toolbar { close } }
             }
         }
+    }
+    /// "Charger, ear plugs, tripod and 1 more".
+    private static func packed(_ l: [AboutThing]) -> String {
+        let some = l.prefix(shown).enumerated().map { i, m in let t = AboutUndo.short(m.text); return i == 0 ? t : t.prefix(1).lowercased() + t.dropFirst() }
+        return some.joined(separator: ", ") + (l.count > shown ? " and \(l.count - shown) more" : "")
     }
     private var close: some ToolbarContent { ToolbarItem(placement: .cancellationAction) { Button("Close", systemImage: "xmark") { sheet = nil }.tint(Ink.text) } }
     private var nothing: some View {
@@ -220,6 +227,28 @@ private struct AboutPart: View {
     }
 }
 
+/// What is on the packing list of each trip.
+private struct AlwaysPackPage: View {
+    @Environment(AppModel.self) private var app
+    @Query(sort: \Memory.created, order: .reverse) private var memories: [Memory]
+    @State private var back: AboutUndo?
+    @State private var open: AboutThing.ID?
+    @State private var adding = false
+    var body: some View {
+        List {
+            VStack(alignment: .leading, spacing: 10) {
+                Display(AboutMe.alwaysPack, 44); Rule(heavy: true)
+                Text("These are on the packing list of your trips.").voice(.body).fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(.trailing, 8).plainRow().listRowSeparator(.hidden)
+            ForEach(AboutMe.packing(memories.map(\.thing))) { t in AboutRow(thing: t) { open = t.id } }
+        }
+        .aboutList(AboutMe.alwaysPack, $back).aboutThing($open, $back)
+        .toolbar { if !app.settings.aboutOff { ToolbarItem(placement: .topBarTrailing) { Button("Add") { adding = true }.tint(Ink.text).accessibilityLabel("Add to Always pack") } } }
+        .sheet(isPresented: $adding) { PackWrite(title: "What do you want to pack?") { t, _ in for l in PackData.lines(t) { _ = app.about.pack(l) } } }
+    }
+}
+
 private struct NotForMePage: View {
     @Environment(AppModel.self) private var app
     @Query(sort: \Memory.created, order: .reverse) private var memories: [Memory]
@@ -297,7 +326,7 @@ private struct AboutThingSheet: View {
                 Text(oneLine(m.text)).voice(.title).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
                 from(m)
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("How much does it count?").voice(.strong).accessibilityAddTraits(.isHeader)
+                    Text(AboutMe.packs(m) ? "When is it on the list?" : "How much does it count?").voice(.strong).accessibilityAddTraits(.isHeader)
                     levers(m)
                     Text(says(m, all)).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
                 }
@@ -311,12 +340,17 @@ private struct AboutThingSheet: View {
                     }.buttonStyle(OutlineButton())
                 }
                 .sheet(isPresented: $changes) {
-                    AboutWrite(title: "What is right?", text: m.text, topic: AboutMe.topic(m.topic).isEmpty ? AboutMe.other : m.topic) { t, topic in
+                    if AboutMe.packs(m) { PackWrite(title: "What is right?", text: m.text, button: "Save") { t, _ in
+                        let old = app.about.old([m.id])
+                        app.about.change(m.id, PackData.lines(t).first ?? m.text, topic: AboutMe.pack)
+                        back = AboutUndo(said: "Changed") { app.about.back(old) }
+                        dismiss()
+                    } } else { AboutWrite(title: "What is right?", text: m.text, topic: AboutMe.topic(m.topic).isEmpty ? AboutMe.other : m.topic) { t, topic in
                         let old = app.about.old([m.id])
                         app.about.change(m.id, t, topic: topic)
                         back = AboutUndo(said: "Changed") { app.about.back(old) }
                         dismiss()
-                    }
+                    } }
                 }
             }
         }
@@ -334,6 +368,7 @@ private struct AboutThingSheet: View {
     }
     private func says(_ m: AboutThing, _ all: [AboutThing]) -> String {
         let l = AboutMe.lever(m), room = app.budget.memories, tells = app.tells || app.list == nil
+        if AboutMe.packs(m) { return app.settings.aboutOff ? "About me is off, so it is on no list." : AboutMe.packs(l) }
         if app.settings.aboutOff { return "About me is off, so nothing goes along." }
         if app.settings.mem.active, l != .never { return "Nowledge Mem is on, and chats read that instead." }
         return AboutMe.does(l, tells: tells, room: room, out: !AboutMe.start(all, room: room, tells: tells).contains { $0.id == m.id })
@@ -356,7 +391,7 @@ private struct AboutThingSheet: View {
     private func pick(_ m: AboutThing, _ l: AboutMe.Lever) {
         let old = app.about.old([m.id]), name = "\"\(AboutUndo.short(m.text))\""
         app.about.set(m.id, l)
-        back = AboutUndo(said: name + (l == .never ? " does not count and will not come back." : l == .always ? " counts always." : " counts when it fits.")) { app.about.back(old) }
+        back = AboutUndo(said: name + (AboutMe.packs(m) ? (l == .never ? " is on no list." : l == .always ? " is on every list." : " waits under Maybe for this trip.") : l == .never ? " does not count and will not come back." : l == .always ? " counts always." : " counts when it fits.")) { app.about.back(old) }
         if l == .never { dismiss() }
     }
 }

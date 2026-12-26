@@ -284,6 +284,8 @@ object FolderSpot {
     const val NEXT = "next"; const val QUIET = "quiet"; const val NEWS = "news"
     /** At [QUIET], with the mail open. */
     const val READ = "read"
+    /** The packing list of a trip. */
+    const val PACK = "pack"
     fun entry(id: Long) = "e$id"
     /** The full screen of a ticket, see [BoardingPassItem.id]. A link takes no colon. */
     fun ticket(id: String) = TICKET + id.replace(':', '-')

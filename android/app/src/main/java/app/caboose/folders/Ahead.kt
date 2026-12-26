@@ -40,7 +40,8 @@ object Ahead {
      */
     data class Say(val of: List<One>, val title: String, val text: String, val locked: String, val lockedText: String, val lead: String, val until: Instant, val quiet: Boolean = false,
         /** "Leave by 10:55", which [title] begins with already. Blank when it is not known, and for what is hidden. */ val leave: String = "",
-        /** The one question of an evening notice, and the moment it is about. */ val ask: AheadAsk.Ask? = null, val asked: One? = null)
+        /** The one question of an evening notice, and the moment it is about. */ val ask: AheadAsk.Ask? = null, val asked: One? = null,
+        /** The trip whose packing list the notice of the evening speaks of. */ val pack: Long? = null)
 
     val EVENING: LocalTime = LocalTime.of(18, 0)
     private val MORNING: LocalTime = LocalTime.of(7, 0)

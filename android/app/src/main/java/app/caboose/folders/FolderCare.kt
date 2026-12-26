@@ -23,7 +23,8 @@ class FolderCare(private val work: FolderWork) {
     private suspend fun rules(f: Folder): FolderRemind = withContext(Dispatchers.Default) {
         val s = state(f.id); val told = FolderTold.of(f)
         val journey = if (f.kind != Folder.TRIP) null else TripData.of(f.trip).let { d -> s.frame(d, f.shown, now().toLocalDate())?.let { Journey(it, told.receipts.size) } }
-        FolderRemind(s, told, f.seenAt, now(), work.cards(f.id), journey = journey)
+        val trips = if (f.kind == Folder.HEALTH && s.patient.isEmpty()) PackDesk.away(dao, now().toLocalDate(), work.zone) else emptyList()
+        FolderRemind(s, told, f.seenAt, now(), work.cards(f.id), journey = journey, trips = trips)
     }
 
     /** The day a trip folder closes by itself, or null when it does not: another kind, closed already, or still open for what is open. */

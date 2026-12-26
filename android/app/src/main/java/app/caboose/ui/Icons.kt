@@ -77,6 +77,7 @@ object Ic {
     val Clinic = ic("clinic", "M4 4h16v16H4zM12 8v8M8 12h8")
     val Person = ic("person", "M12 3a4 4 0 1 0 0.01 0zM4 21a8 8 0 0 1 16 0")
     val Tag = ic("tag", "M4 4h8l8 8-8 8-8-8zM8 8v0.01")
+    val Bag = ic("bag", "M3 8h18v12H3zM9 8V4h6v4M3 13h18")
     val Gift = ic("gift", "M3 7h18v4H3zM5 11h14v9H5zM12 7v13M8 3l4 4 4-4")
     val Coin = ic("coin", "M12 3a9 9 0 1 0 0.01 0zM15 9a4 4 0 1 0 0 6M7 12h6")
     val Plug = ic("plug", "M9 3v5M15 3v5M6 8h12v4a6 6 0 0 1-12 0zM12 18v3")

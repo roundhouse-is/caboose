@@ -45,7 +45,7 @@ struct AboutDesk {
     /// For a session that hears a message only after it was sent: everything that counts and is not in its start.
     func beside(start: String, ends: String, room: Int) -> String {
         if off { let l = AboutMe.offLine(start: start, ends: ends); return l.isEmpty ? "" : "\n\n" + l }
-        let all = all.map(\.thing), waiting = AboutMe.waiting(all, start: start, ends: ends), more = (waiting.filter(\.pinned) + waiting.filter { !$0.pinned }).prefix(room)
+        let all = all.map(\.thing), waiting = AboutMe.waiting(all, start: start, ends: ends).filter { !AboutMe.packs($0) }, more = (waiting.filter(\.pinned) + waiting.filter { !$0.pinned }).prefix(room)
         let gone = note(all, start, ends)
         return (more.isEmpty ? "" : "\n\nAlso known about the user, use it only where it fits:\n" + more.map { "- " + AboutMe.atEnd(AboutMe.words($0)) }.joined(separator: "\n")) + (gone.isEmpty ? "" : "\n\n" + gone)
     }
@@ -77,7 +77,7 @@ struct AboutDesk {
         let old = verdict == .back && (exact != nil || said != nil) ? likest.flatMap { row($0.id) } : nil, m = old ?? Memory(text: fact, learned: true)
         if old == nil { context.insert(m) }
         m.text = fact; m.learned = true; m.created = .now; m.origin = m.id; m.pinned = false; m.never = false; m.neverAt = nil; m.chat = id; m.found = false; m.counted = ""; m.fresh = false
-        let named = AboutMe.topic(topic), placed = named.isEmpty ? said.map { Self.sorted($0) } ?? "" : named
+        let topic = AboutMe.topic(topic), named = topic == AboutMe.pack ? "" : topic, placed = named.isEmpty ? said.map { Self.sorted($0) } ?? "" : named
         if !placed.isEmpty || old == nil { m.topic = placed }
         m.said = said?.chance("said").map { $0 >= Self.sure } ?? AboutMe.saidIn(fact, message)
         save()
@@ -107,12 +107,34 @@ struct AboutDesk {
     @discardableResult func add(_ text: String) -> Bool {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty else { return false }
-        if let old = all.first(where: { AboutMe.flat($0.text) == AboutMe.flat(t) }) {
+        if let old = all.first(where: { AboutMe.flat($0.text) == AboutMe.flat(t) && !AboutMe.packs($0.thing) }) {
             guard old.never else { return false }
             old.text = t; old.never = false; old.neverAt = nil; if old.found { old.found = false; old.counted = "" }
         } else { context.insert(Memory(text: t, learned: false)) }
         save()
         return true
+    }
+    /// `text` is on the packing list of every trip from now on. Gives the thing, and what it was before when it was there already.
+    func pack(_ text: String) -> (id: UUID, old: AboutThing?)? {
+        let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !t.isEmpty else { return nil }
+        if let m = all.first(where: { AboutMe.packs($0.thing) && AboutMe.flat($0.text) == AboutMe.flat(t) }) {
+            let old = m.thing
+            m.pinned = true; m.never = false; m.neverAt = nil
+            save()
+            return (m.id, old)
+        }
+        let m = Memory(text: t, learned: false)
+        m.topic = AboutMe.pack; m.pinned = true
+        context.insert(m)
+        save()
+        return (m.id, nil)
+    }
+    /// Undo of `pack`.
+    func unpack(_ done: (id: UUID, old: AboutThing?)) {
+        guard let m = row(done.id) else { return }
+        if let old = done.old { m.take(old) } else { context.delete(m) }
+        save()
     }
     /// The words of the person count from here on. It can move to another topic too.
     func change(_ id: UUID, _ text: String, topic: String) {
