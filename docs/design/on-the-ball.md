@@ -105,6 +105,30 @@ Android shows the short text while its lock screen hides sensitive content, and 
 
 Android rings at the exact minute where alarms are allowed, else it asks to ring 30 minutes earlier.
 
+### One question
+
+When a mail leaves something open, the evening notice asks for it, and the answer is given in the notice. A booking has one question at most, and there is one question at a time: the next one stands there when the first has its answer.
+
+| Open | The question | The answer |
+|---|---|---|
+| No time, for anything but a room | "At what time is it?" | **Enter the time**: "19:30", "7.30 pm", "1930" or "19 Uhr" |
+| A mail and its paper, or two mails, tell two times | "Which time is right?" | A button for each time |
+| They tell two addresses for one booking number | "Two places are told: 4 Harbour Road and 9 Station Square. Which place is right?" | A button for each street |
+| The end of a rental can be its return or another car | The title asks | **It is the return**, **Another car** |
+
+- Nothing else is asked for: never a telephone or a deposit, and never what the person wrote.
+- An answer counts as a correction on the page. "Set to 17:00" stands for 2 minutes with **Undo**, and the time to go is planned for the new time without a second ring.
+- Without an answer the card shows both under **Compare the time** or **Compare the place**, each with its mail, and the same buttons. The time to go then comes for the first of the two: too early is a wait, too late is a fee.
+- The buttons need the phone unlocked, and a locked phone shows no question. The question about an appointment of a locked health folder names nothing.
+
+`AheadAsk` finds the question and `BookingCompare.card` the two values. Both are pure, so nothing is remembered: a question ends when its answer stands in the folder. Shared cases are in `ahead-ask.json`.
+
+### The look before it
+
+Nobody is asked what a mail already says. From 48 hours before a booking, the regular look for mail also looks through the folder for what the booking lacks: its time, address, number or telephone. The server gets the mails and papers about this booking, those it comes from and those that name its number, or its name and day. Code keeps only a value that stands in the sentence the server names, in that mail, for that day. Two mails that disagree give nothing.
+
+It is done once for a booking, and again only when a new mail about it is there (`FolderTold.looked`). While the server is away, a missing time is asked only when no mail about the booking has a time of day at all. Two times or places are seen by code, with or without a server.
+
 ### The return of a rental
 
 A second mail can tell when a rental ends, see [A rental car](trip-folder.md#a-rental-car). Its moment is never lost to a doubt or a question.
@@ -240,4 +264,4 @@ A question in the chat of the folder finds the bookings with time, place and tel
 
 ## Not built yet
 
-A map on the card (step 3, #135) and looking ahead with one question (step 6) remain open. So do a door code or Wi-Fi password typed in by hand (#95, #97, #103).
+A map on the card (step 3, #135) remains open. So do a door code or Wi-Fi password typed in by hand (#95, #97, #103).

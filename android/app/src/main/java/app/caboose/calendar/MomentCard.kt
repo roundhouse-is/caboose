@@ -69,6 +69,7 @@ object MomentCard {
         /** Where and when a journey ends, which is where the person is after it. */ val arrives: Arrival? = null,
         /** In a notice: nobody knows yet whether the car goes back then or another one starts, see [app.caboose.folders.RentalEnd]. */ val asks: Boolean = false,
         /** In a notice: the times that the mails tell for it, when they are not one. */ val told: List<String> = emptyList(),
+        /** The places that the mails of one booking tell, when they are not one. */ val places: List<String> = emptyList(),
         /** The time that a later mail changed, with its day when that is another one. */ val before: String = "",
         /** The booking was cancelled and nothing took its place. */ val cancelled: Boolean = false,
         /** Who goes, with the seats, when that says more than that the person goes. */ val people: List<String> = emptyList(),
@@ -133,7 +134,18 @@ object MomentCard {
 
     private fun sameMoment(a: Moment, b: Moment): Boolean =
         a.role == b.role && (BookingTerms.oneVisit(a.stop.entry, b.stop.entry) || !BookingTerms.apart(a.stop.entry, b.stop.entry) &&
-            BookingTerms.sameMoment(a.stop.leg, a.day, a.time, a.stop.entry.words, b.stop.leg, b.day, b.time, b.stop.entry.words))
+            BookingTerms.sameMoment(a.stop.leg, a.day, a.time, a.stop.entry.words, b.stop.leg, b.day, b.time, b.stop.entry.words) || twoPlaces(a, b))
+
+    /** One booking for which two mails tell two places: only its number says that it is one, so nothing else may differ. */
+    private fun twoPlaces(a: Moment, b: Moment): Boolean {
+        val x = a.stop.leg; val y = b.stop.leg
+        return !x.moves && x.type == y.type && a.day == b.day && (a.time == null || b.time == null || a.time == b.time) && (a.stop.entry.source != b.stop.entry.source || a.stop.entry.sourceId != b.stop.entry.sourceId) &&
+            x.booking.isNotBlank() && y.booking.isNotBlank() && BookingTerms.sameBooking(x.booking, y.booking) && (plain(x.name).isEmpty() || plain(y.name).isEmpty() || plain(x.name) == plain(y.name)) && BookingTerms.twoPlaces(spot(a), spot(b))
+    }
+    /** A place in one line: its street, or its name. */
+    fun desk(s: Spot): String = s.street.ifEmpty { s.shown }
+    /** The places of [l] that contradict each other, in their order. */
+    private fun places(l: List<Moment>): List<String> = l.sortedBy { it.stop.entry.id }.map(::spot).filter { it.address.isNotBlank() }.fold(ArrayList<Spot>()) { out, s -> out.apply { if (isEmpty() || any { BookingTerms.twoPlaces(it, s) } && none { BookingTerms.onePlace(it, s) }) add(s) } }.map(::desk).distinct().takeIf { it.size > 1 }.orEmpty()
 
     private fun score(s: Stop): Int = listOf(
         s.entry.words.isNotBlank(), s.leg.name.isNotBlank(), s.leg.booking.isNotBlank(),
@@ -143,12 +155,11 @@ object MomentCard {
     ).count { it }
 
     /** Where the person has to be for [m], or where they arrive. */
-    private fun spot(m: Moment): Spot {
-        val l = m.stop.leg
+    private fun spot(m: Moment): Spot = if (m.role == "arrival" && m.stop.leg.type != Leg.CAR) m.stop.leg.to else spot(m.stop.leg, m.ends)
+    fun spot(l: Leg, ends: Boolean): Spot {
         return when {
-            l.type == Leg.CAR -> l.branch(m.ends)
-            m.role == "arrival" -> l.to
-            m.ends -> if (l.last.address.isEmpty() && l.from.address.isNotEmpty()) l.from else l.last
+            l.type == Leg.CAR -> l.branch(ends)
+            ends -> if (l.last.address.isEmpty() && l.from.address.isNotEmpty()) l.from else l.last
             else -> l.from
         }
     }
@@ -231,7 +242,7 @@ object MomentCard {
             fuel = if (leg.type == Leg.CAR && g.first.ends) BookingTerms.fuel(stops, trip, terms.agreements) else "",
             role = g.first.role, at = g.begins, past = past(trip, g),
             zoneId = if (g.first.role == "arrival" || g.first.ends) leg.last.zone else leg.from.zone, gateCloses = if (g.first.role == "departure") near.pick { it.stop.leg.closes }.removePrefix("T") else "",
-            closed = g.moments.any(trip::closed), arrives = if (leg.moves) arrival(trip, stops) else null,
+            places = if (leg.moves) emptyList() else places(g.moments), closed = g.moments.any(trip::closed), arrives = if (leg.moves) arrival(trip, stops) else null,
             before = before(g.first), people = people(leg.type, stops), agreed = if (g.first.ends) emptyList() else BookingTerms.agreed(stops, trip, terms.agreements),
             elsewhere = there.firstOrNull { it.ends && elsewhere(it.stop.leg, stops) }?.let { m -> val from = named(m.stop.leg.from); if (from.isEmpty()) "" else "Return it at ${named(m.stop.leg.to)}, not at $from" }.orEmpty(),
             change = change?.second.orEmpty(), short = change != null && change.first < SHORT, cancelled = leg.cancelled, question = if (leg.cancelled) question(leg, title, g) else "",

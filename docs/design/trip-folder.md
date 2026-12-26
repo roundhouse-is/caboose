@@ -320,6 +320,7 @@ A booking that does not agree with its paper says what differs. `BookingCompare`
 | The choices | **Keep 08:05** and **Use 08:20**, up to three values of the mail, or **Leave it out** for what is not there. Each has **Undo**. When several things differ, one tap keeps all or takes all. A day that stands nowhere in the mail is a guess, so it cannot be kept. With nothing to use there is **Edit** |
 | Where | The next booking card, the days of the trip and the sheet of a return have the choices. "After that", a return in the list and the full screen of a ticket have one line, "Compare the time: 08:05 or 08:20?". A closed folder has no choices |
 | A seat | A later mail with a seat for nobody in particular shows both seats and no choice, since nobody can say whose it is |
+| Two mails that disagree | The next booking card compares two times or two addresses of one booking, see [One question](on-the-ball.md#one-question) |
 | Shared cases | `booking-compare.json`, and `day` in `boarding-passes.json` for a ticket |
 
 ## Trains of one line

@@ -9,6 +9,7 @@ import android.net.Uri
 import android.os.SystemClock
 import android.service.notification.StatusBarNotification
 import androidx.core.app.NotificationCompat
+import androidx.core.app.RemoteInput
 import app.caboose.R
 import app.caboose.agent.ContextEngine
 import app.caboose.calendar.MomentCard
@@ -39,6 +40,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.json.Json
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
@@ -56,7 +59,11 @@ object AheadWatch {
     const val ACTION_CLOSE = "app.caboose.AHEAD_CLOSE"
     const val ACTION_UNDO = "app.caboose.AHEAD_UNDO"
     const val ACTION_GONE = "app.caboose.AHEAD_GONE"
-    private const val FOLDER = "folder"; private const val KEY = "key"; private const val ENTRY = "entry"
+    /** The answer to the question of an evening, see [AheadAsk]: a button, or what was typed. */
+    const val ACTION_ANSWER = "app.caboose.AHEAD_ANSWER"
+    const val ACTION_ASK_AGAIN = "app.caboose.AHEAD_ASK_AGAIN"
+    const val PICK = "pick"; const val TYPED = "typed"; private const val WAS = "was"
+    private const val FOLDER = "folder"; private const val KEY = "key"; private const val ENTRY = "entry"; private const val ASKED = "asked"
     const val TAG = "ahead"
     const val EVENING = 1; const val GO = 2; const val DID = 3; const val MORNING = 4
     /** What a notice says and is about, so that one that says the same is not posted anew. */
@@ -97,15 +104,15 @@ object AheadWatch {
         val dao = FolderDesk.dao(ctx); val locks = AppLock.applies(ctx); val all = dao.keptOnce(); val letters = LetterKeep.all(ctx)
         kept.keys.retainAll(all.map { it.id }.toSet())
         return all.filter { which(it) }.map { f ->
-            val mails = dao.mailsOnce(f.id); val entries = dao.entriesOnce(f.id); val (told, ended) = letters[f.id] ?: (emptySet<String>() to emptySet<String>()); val hidden = locks && f.kind == Folder.HEALTH
-            val from = listOf(mails, entries, told, ended, hidden, now.zone, now.toLocalDate())
-            kept[f.id]?.takeIf { it.from == from } ?: worked(FolderState(mails, entries, now.zone), now.zone, told, ended, hidden, from).also { kept[f.id] = it }
+            val mails = dao.mailsOnce(f.id); val entries = dao.entriesOnce(f.id); val (told, ended) = letters[f.id] ?: (emptySet<String>() to emptySet<String>()); val hidden = locks && f.kind == Folder.HEALTH; val looked = FolderTold.of(f).looked
+            val from = listOf(mails, entries, told, ended, hidden, looked, now.zone, now.toLocalDate())
+            kept[f.id]?.takeIf { it.from == from } ?: worked(FolderState(mails, entries, now.zone), now.zone, told, ended, hidden, from, looked).also { kept[f.id] = it }
         }
     }
-    internal fun worked(s: FolderState, zone: java.time.ZoneId, told: Set<String> = emptySet(), ended: Set<String> = emptySet(), hidden: Boolean = false, from: List<Any?> = emptyList()): Kept {
+    internal fun worked(s: FolderState, zone: java.time.ZoneId, told: Set<String> = emptySet(), ended: Set<String> = emptySet(), hidden: Boolean = false, from: List<Any?> = emptyList(), looked: Map<Long, Long> = emptyMap()): Kept {
         val terms = AgreementTerms.of(s.given, s.mails, zone)
         val lost = FolderTrip.of(s, zone, 1, doubts = false)?.let { MomentCard.cancelled(it, terms, Instant.MIN) }.orEmpty()
-        return Kept(from, Ahead.of(s, zone, told, ended, hidden, terms), lost.map { Ahead.One(it, hidden) })
+        return Kept(from, Ahead.of(s, zone, told, ended, hidden, terms, looked), lost.map { Ahead.One(it, hidden) })
     }
 
     /** The booking that somebody is on the way to, or null when it is closed or not there any more. */
@@ -210,12 +217,39 @@ object AheadWatch {
         val id = intent.getLongExtra(FOLDER, -1); val entry = intent.getLongExtra(ENTRY, -1)
         when (intent.action) {
             ACTION_CLOSE -> items(ctx, now).firstOrNull { it.card.folderId == id && it.key == intent.getStringExtra(KEY) && entry in it.card.sources }?.let { one ->
-                care(ctx).close(id, one.card)?.let { did(ctx, "${one.card.closing} at ${now.format(clock)}", id, it) }
+                care(ctx).close(id, one.card)?.let { x -> did(ctx, "${one.card.closing} at ${now.format(clock)}", id, act(ctx, ACTION_UNDO, DID) { putExtra(FOLDER, id); putExtra(ENTRY, x) }) }
             }
             ACTION_UNDO -> { care(ctx).reopen(id, entry); hide(ctx, DID) }
+            ACTION_ANSWER -> answered(ctx, intent, id, entry, now)
+            ACTION_ASK_AGAIN -> {
+                val was = runCatching { Json.decodeFromString(entries, intent.getStringExtra(WAS).orEmpty()) }.getOrDefault(emptyList())
+                if (was.isNotEmpty()) FolderDesk.work(ctx).undo(id, entries = was)
+                hide(ctx, DID)
+            }
             ACTION_GONE -> turn.withLock { gone(ctx, intent.getStringExtra(KEY).orEmpty(), now) }
         }
         run(ctx, now = now)
+    }
+
+    private val entries = ListSerializer(FolderEntry.serializer())
+    /** Puts the answer into the folder. What cannot be read as a time leaves the question, which then says how to write one. */
+    private suspend fun answered(ctx: Context, intent: Intent, id: Long, entry: Long, now: ZonedDateTime) {
+        fun about(l: List<Ahead.One>) = l.filter { it.card.folderId == id && entry in it.card.sources }
+        val all = items(ctx, now); val o = about(all).firstOrNull { it.ask?.entry?.id == intent.getLongExtra(ASKED, -1) }; val ask = o?.ask ?: return
+        val typed = RemoteInput.getResultsFromIntent(intent)?.getCharSequence(TYPED)?.toString()
+        val c = if (!ask.typed) ask.picks.firstOrNull { it.label == intent.getStringExtra(PICK) } else AheadAsk.time(typed.orEmpty())?.let { AheadAsk.typed(ask, o.card, it) }
+        if (c == null) {
+            // Android waits for the notice to change before it takes the typed words away.
+            val tomorrow = now.toLocalDate().plusDays(1)
+            Ahead.eveningOf(all, tomorrow, now.zone)?.let { s -> show(ctx, EVENING, if (ask.typed) s.copy(text = s.text.replace(ask.words, AheadAsk.AGAIN)) else s, now, silent = true, day = tomorrow, says = s) }
+            return
+        }
+        val was = FolderDesk.work(ctx).choose(id, ask.entry.id, c); if (was.isEmpty()) return
+        // The person set it, so the evening does not ring once more for the new time.
+        val keys = about(items(ctx, now)).map { it.key }
+        turn.withLock { memory(ctx).let { m -> keep(ctx, m.copy(named = m.named + keys), now) } }
+        // A locked phone shows this too, so it names nothing.
+        did(ctx, if (ask.typed || c.part.isEmpty() && o.card.places.size < 2) "Set to ${c.label}" else "Your answer is kept", id, act(ctx, ACTION_ASK_AGAIN, DID) { putExtra(FOLDER, id); putExtra(WAS, Json.encodeToString(entries, was)) })
     }
 
     private fun gone(ctx: Context, what: String, now: ZonedDateTime) {
@@ -252,11 +286,11 @@ object AheadWatch {
     private fun pile(id: Int) = Pile.alone("$TAG:$id")
     private fun standing(ctx: Context, id: Int): StatusBarNotification? = ctx.getSystemService(NotificationManager::class.java).activeNotifications.orEmpty().firstOrNull { it.tag == TAG && it.id == id }
     private fun hide(ctx: Context, id: Int) { if (standing(ctx, id) != null) Shade.cancel(ctx, pile(id), id, TAG) }
-    private fun mark(s: Ahead.Say) = listOf(s.title, s.text, s.locked, s.lockedText, s.of.joinToString("|") { "${it.key}/${it.card.entryId}" + it.ticket?.let { t -> "/$t" }.orEmpty() }).joinToString("\n").hashCode()
+    private fun mark(s: Ahead.Say) = listOf(s.title, s.text, s.locked, s.lockedText, s.of.joinToString("|") { "${it.key}/${it.card.entryId}" + it.ticket?.let { t -> "/$t" }.orEmpty() }, s.ask?.picks?.joinToString("/") { it.label }.orEmpty()).joinToString("\n").hashCode()
     private fun changed(n: StatusBarNotification?, s: Ahead.Say) = n == null || n.notification.extras.getInt(MARK) != mark(s)
     private fun builder(ctx: Context) = NotificationCompat.Builder(ctx, Notif.CH_REMIND).setSmallIcon(R.drawable.ic_stat_caboose)
 
-    private fun show(ctx: Context, id: Int, s: Ahead.Say, now: ZonedDateTime, silent: Boolean, day: LocalDate? = null): Boolean {
+    private fun show(ctx: Context, id: Int, s: Ahead.Say, now: ZonedDateTime, silent: Boolean, day: LocalDate? = null, /** The notice that this one says in other words, so that it stays. */ says: Ahead.Say = s): Boolean {
         val first = s.of.first(); val c = first.card; val keys = s.of.joinToString("|") { it.key }
         // The words are names and hours and no prose, so they are shown as they are and not cut after "Dr.".
         val b = builder(ctx).setContentTitle(s.title).setContentText(s.text.lineSequence().first()).setStyle(NotificationCompat.BigTextStyle().bigText(s.text))
@@ -267,7 +301,8 @@ object AheadWatch {
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setPublicVersion(builder(ctx).setShowWhen(false).setContentTitle(s.locked).setContentText(s.lockedText.lineSequence().first()).setStyle(NotificationCompat.BigTextStyle().bigText(s.lockedText)).build())
             .setContentIntent(Links.pending(ctx, "$TAG:$id".hashCode(), Links.of(Place.Folder(c.folderId, FolderSpot.entry(c.entryId)))))
             .setDeleteIntent(act(ctx, ACTION_GONE, id) { putExtra(KEY, day?.toString() ?: keys) })
-        b.extras.apply { putInt(MARK, mark(s)); putString("$MARK.keys", keys); if (day != null) putString("$MARK.day", "$day") }
+        b.extras.apply { putInt(MARK, mark(says)); putString("$MARK.keys", keys); if (day != null) putString("$MARK.day", "$day") }
+        s.ask?.let { a -> s.asked?.let { o -> answers(ctx, a, o).forEach(b::addAction) } }
         if (id == GO) {
             if (c.closing.isNotEmpty() && !first.hidden) b.addAction(button(c.closing, act(ctx, ACTION_CLOSE, id) { putExtra(FOLDER, c.folderId); putExtra(ENTRY, c.entryId); putExtra(KEY, first.key) }))
             // The ticket is what a journey asks for. Its page has the way there.
@@ -280,6 +315,16 @@ object AheadWatch {
     /** A button of a locked phone asks for its unlocking first. */
     private fun button(label: String, to: PendingIntent) = NotificationCompat.Action.Builder(0, label, to).setAuthenticationRequired(true).build()
 
+    /** A button for each answer, or one to enter the time in the notice. */
+    private fun answers(ctx: Context, a: AheadAsk.Ask, o: Ahead.One): List<NotificationCompat.Action> {
+        fun to(code: String, flag: Int, pick: String) = PendingIntent.getBroadcast(ctx, "$TAG:$code".hashCode(), Intent(ctx, ActionReceiver::class.java).setAction(ACTION_ANSWER)
+            .putExtra(FOLDER, o.card.folderId).putExtra(ENTRY, o.card.entryId).putExtra(ASKED, a.entry.id).putExtra(PICK, pick), flag or PendingIntent.FLAG_UPDATE_CURRENT)
+        // Mutable, because Android writes what was typed into it.
+        if (a.typed) return listOf(NotificationCompat.Action.Builder(0, AheadAsk.ENTER, to("type", PendingIntent.FLAG_MUTABLE, "")).setAuthenticationRequired(true).setAllowGeneratedReplies(false)
+            .addRemoteInput(RemoteInput.Builder(TYPED).setLabel("Time, such as 14:30").build()).build())
+        return a.picks.mapIndexed { i, p -> button(p.label, to("pick:$i", PendingIntent.FLAG_IMMUTABLE, p.label)) }
+    }
+
     /** The way there, else the telephone. */
     private fun way(ctx: Context, c: MomentCard.Card, by: Leave.By?): Pair<String, Intent>? = when {
         c.directions.isNotEmpty() -> "Directions" to Intent(Intent.ACTION_VIEW, Uri.parse(MapLinks.directions(c.directions, (by ?: Leave.By.CAR).maps)))
@@ -287,9 +332,9 @@ object AheadWatch {
         else -> null
     }?.takeIf { it.second.resolveActivity(ctx.packageManager) != null }
 
-    private fun did(ctx: Context, words: String, folder: Long, closing: Long) {
+    private fun did(ctx: Context, words: String, folder: Long, undo: PendingIntent) {
         Shade.post(ctx, pile(DID), DID, builder(ctx).setContentTitle(words).setSilent(true).setTimeoutAfter(DID_MS).setAutoCancel(true).setContentIntent(Links.pending(ctx, "$TAG:$DID".hashCode(), Links.of(Place.Folder(folder))))
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setPublicVersion(builder(ctx).setContentTitle(words).build())
-            .addAction(button("Undo", act(ctx, ACTION_UNDO, DID) { putExtra(FOLDER, folder); putExtra(ENTRY, closing) })), tag = TAG)
+            .addAction(button("Undo", undo)), tag = TAG)
     }
 }

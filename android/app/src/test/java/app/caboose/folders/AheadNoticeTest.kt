@@ -1,5 +1,8 @@
 package app.caboose.folders
 
+import org.junit.Assert.assertFalse
+import android.os.Bundle
+import android.app.RemoteInput
 import android.Manifest
 import android.app.AlarmManager
 import android.app.Application
@@ -340,6 +343,32 @@ class AheadNoticeTest {
         for (t in listOf("09:00", "17:00")) dao.insertEntries(listOf(FolderEntry(folderId = f, kind = "appointment", words = "Blood test", value = "2026-03-17T$t", quote = "At $t.", source = FolderEntry.MAIL, sourceId = m, at = ms)))
         AheadWatch.run(ctx, now = at("2026-03-17T08:00")); AheadWatch.answer(ctx, tap(standing(AheadWatch.GO)!!, "Done"), at("2026-03-17T08:50"))
         assertEquals("2026-03-17T16:00", "${planned()}"); AheadWatch.run(ctx, now = at("2026-03-17T16:00")); assertEquals("Blood test, 17:00", words(standing(AheadWatch.GO))!![0])
+    }
+
+    @Test fun oneOfTwoTimesIsTappedInTheNoticeAndUndoAsksAgain() = runBlocking {
+        val f = folder(); val m = mail(f, 1); booked(f, m, "2026-03-17T10:00", car); booked(f, mail(f, 2), "2026-03-17T17:00", car)
+        AheadWatch.run(ctx, now = at("2026-03-16T18:00"))
+        val n = standing(AheadWatch.EVENING)!!
+        assertEquals(listOf("10:00", "17:00"), n.actions.map { it.title.toString() }); assertTrue(n.actions.all { it.isAuthenticationRequired }); assertTrue(words(n)!![1].endsWith("Which time is right?"))
+        assertTrue("the locked phone shows no question", locked(n)!!.none { "?" in it })
+        AheadWatch.answer(ctx, tap(n, "17:00"), at("2026-03-16T18:05"))
+        val then = standing(AheadWatch.EVENING)!!
+        assertEquals("Tomorrow 17:00: pick up the car", words(then)!![0]); assertTrue(then.actions.isNullOrEmpty()); assertFalse("no second ring", rings(then))
+        val did = standing(AheadWatch.DID)!!; assertEquals("Set to 17:00", did.extras.getCharSequence(Notification.EXTRA_TITLE).toString())
+        AheadWatch.answer(ctx, tap(did, "Undo"), at("2026-03-16T18:06"))
+        assertEquals("Tomorrow 10:00 or 17:00: pick up the car", words(standing(AheadWatch.EVENING))!![0]); assertNull(standing(AheadWatch.DID))
+    }
+
+    @Test fun aMissingTimeIsTypedInTheNotice() = runBlocking {
+        val f = folder(); booked(f, mail(f, 1), "2026-03-17", Leg(type = Leg.TABLE, name = "Gasthof Lind"), "Table for two")
+        AheadWatch.run(ctx, now = at("2026-03-16T18:00"))
+        val n = standing(AheadWatch.EVENING)!!; val a = n.actions.single(); assertEquals(AheadAsk.ENTER, a.title); assertEquals(1, a.remoteInputs.size)
+        fun typed(s: String) = Intent(intent(a.actionIntent)).also { RemoteInput.addResultsToIntent(a.remoteInputs, it, Bundle().apply { putCharSequence(AheadWatch.TYPED, s) }) }
+        AheadWatch.answer(ctx, typed("in the evening"), at("2026-03-16T18:05"))
+        assertTrue(words(standing(AheadWatch.EVENING))!![1].endsWith(AheadAsk.AGAIN))
+        AheadWatch.answer(ctx, typed("19:30"), at("2026-03-16T18:06"))
+        val then = standing(AheadWatch.EVENING)!!; assertEquals("Tomorrow 19:30: Table at Gasthof Lind", words(then)!![0]); assertTrue(then.actions.isNullOrEmpty())
+        AheadWatch.run(ctx, now = at("2026-03-17T18:30")); assertEquals("Table at Gasthof Lind, 19:30", words(standing(AheadWatch.GO))!![0])
     }
 
     @Test fun pickedUpFromTheNoticeThenUndo() = runBlocking {

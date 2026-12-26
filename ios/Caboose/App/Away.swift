@@ -208,7 +208,7 @@ final class Bell: NSObject, UNUserNotificationCenterDelegate {
         let booking = AheadBell.mine(name) ? AheadBell.Info(r.content.userInfo) : nil
         nonisolated(unsafe) let done = done
         MainActor.assumeIsolated {
-            if let booking { Task { await Router.did(act, booking: booking); done() }; return }
+            if let booking { Task { await Router.did(act, booking: booking, words: words); done() }; return }
             if [FolderBell.done, FolderBell.later, FolderBell.close, FolderBell.ordered].contains(act) { Task { await Router.did(act, folder: name, folder.about, folder.step); done() }; return }
             if act == LetterBell.done { Router.did(letter: name); return done() }
             if act == RunBell.reply { Router.reply(name, words); return done() }

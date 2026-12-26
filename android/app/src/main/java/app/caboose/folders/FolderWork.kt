@@ -634,6 +634,41 @@ class FolderWork(
     }
 
     /**
+     * Looks through the folder once for what each booking of the next two days lacks: its time, address, number or telephone. After that only
+     * when a new mail about it is there. What stands in a mail as the model says is kept with that mail, and all else stays open. A server that
+     * does not answer leaves it for the next time.
+     */
+    suspend fun lookAhead(id: Long) {
+        val f = dao.one(id)?.takeIf { it.state == Folder.KEPT } ?: return
+        val s = FolderState(dao.mailsOnce(id), dao.entriesOnce(id), zone); val now = Instant.ofEpochMilli(clock()); var told = FolderTold.of(f).looked
+        for (c in Ahead.of(s, zone, looked = told).map { it.card }.filter { !it.closed && !it.cancelled && !it.asks && it.at > now && it.at <= now.plusSeconds(AheadLook.HOURS * 3_600) }) {
+            val e = s.given.firstOrNull { it.id == c.entryId } ?: continue; val lacks = AheadLook.lacks(c).ifEmpty { continue }
+            val mails = AheadLook.about(c, e, s).sortedBy { it.at }; val newest = mails.maxOfOrNull { it.id } ?: continue
+            if ((told[e.id] ?: 0) >= newest) continue
+            val m = try { model() } catch (x: CancellationException) { throw x } catch (_: Throwable) { return }
+            val found = ArrayList<AheadLook.Found>()
+            try {
+                for (pieces in FolderRead.batches(mails, m.room - AheadLook.ASK.length)) for (tryNo in 0..1) {
+                    found += AheadLook.found(m.ask(AheadLook.ASK, AheadLook.input(c, lacks, pieces, f.shown, zone)), pieces, c, lacks) ?: continue; break
+                }
+            } catch (x: CancellationException) { throw x } catch (_: Throwable) { return }
+            writing.withLock {
+                val cur = dao.entriesOnce(id).firstOrNull { it.id == e.id }?.takeIf { it.value == e.value && it.plan == e.plan && !it.mine && !it.gone } ?: return@withLock
+                val ids = dao.entriesOnce(id).map { it.id }.toSet(); told = told.filterKeys(ids::contains) + (e.id to newest)
+                FolderCare(this).looked(id, told)
+                // Two mails that disagree are for the person to say, not for this look.
+                val sure = found.groupBy { it.field }.values.mapNotNull { l -> l.first().takeIf { l.all { o -> Leg.plain(o.value) == Leg.plain(l[0].value) } } }
+                // An appointment keeps its one entry. A booking takes from another mail as from any that is read.
+                val (own, other) = sure.partition { cur.kind != Leg.KIND || it.mail.id == cur.sourceId && cur.source == FolderEntry.MAIL }
+                if (own.isNotEmpty()) dao.updateEntries(listOf(AheadLook.with(cur, c, own)))
+                val more = other.groupBy { it.mail.id }.values.map { l -> AheadLook.with(cur, c, l).copy(id = 0, source = FolderEntry.MAIL, sourceId = l[0].mail.id, at = l[0].mail.at, quote = l[0].quote, doubt = "", confirmed = false, replacedBy = null) }
+                if (more.isNotEmpty()) dao.insertEntries(more)
+                if (sure.isNotEmpty()) settled(id)
+            }
+        }
+    }
+
+    /**
      * The added papers of Your bills whose bill was turned into history because its day had passed, by version 0.18.1 or 0.19.0 or in another folder:
      * the whole bill is still kept with that entry, so it is a bill again and no paper is sent a second time. Not one that the person put a word on,
      * nor one that is listed already: these stay history and are not looked at again. The others are matched with the papers that are here, and so
@@ -1297,6 +1332,10 @@ class FolderWork(
     suspend fun correct(id: Long, e: FolderEntry): List<FolderEntry> = fix(id, e.id) { old ->
         e.copy(folderId = old.folderId, kind = old.kind, quote = old.quote, source = old.source, sourceId = old.sourceId, at = old.at, doubt = old.doubt, confirmed = false, fix = FolderEntry.MINE, fixedAt = clock(), was = old.was.ifEmpty { old.value.ifEmpty { old.words } })
     }
+
+    /** The person picks [c] for the booking [entry], see [BookingCompare.card]. Gives the entries as they were. */
+    suspend fun choose(id: Long, entry: Long, c: BookingCompare.Choice): List<FolderEntry> =
+        if (c.part.isNotEmpty()) rental(id, entry, c.part) else (listOfNotNull(c.entry) + c.also).flatMap { correct(id, it) }
 
     /** The person says what a rental without a return is: [Leg.END] of another one or a car of its [Leg.OWN]. Gives the entry as it was. */
     suspend fun rental(id: Long, entry: Long, part: String): List<FolderEntry> = fix(id, entry) { e -> Leg.of(e)?.let { e.copy(plan = it.copy(part = part).text, confirmed = true) } ?: e }

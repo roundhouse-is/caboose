@@ -12,6 +12,8 @@ nonisolated enum Ahead {
         var hidden = false, covered = false, folder: UUID?, plan: Leave.Plan?, rang: Date?
         /// The ticket of its card whose code is kept, see `TicketKept`.
         var ticket: String?
+        /// What the evening asks about it, see `AheadAsk`.
+        var ask: AheadAsk.Ask?
         /// What the phone remembers as said: another time is another notice, and the same booking in two folders is one.
         var key: String { "\(card.legType):\(card.role):\(Int(named.timeIntervalSince1970) / 60)" }
         /// A visit has only the clock of its mail, so the same visit keeps its name when the iPhone lands in another zone.
@@ -24,7 +26,14 @@ nonisolated enum Ahead {
     /// A notice. `locked` and `lockedText` are what a locked phone shows: what and when, and never where, which number or what for. `lead` names
     /// the thing where `locked` says less than `title`, for a phone whose notice has one title. `leave`: "Leave by 10:55", which `title` begins with
     /// already. Blank when it is not known, and for what is hidden.
-    struct Say: Equatable, Sendable { let of: [One], title: String, text: String, locked: String, lockedText: String, lead: String, until: Date, quiet: Bool; var leave = "" }
+    struct Say: Equatable, Sendable {
+        let of: [One], title: String
+        var text: String
+        let locked: String, lockedText: String, lead: String, until: Date, quiet: Bool
+        var leave = ""
+        /// The one question of an evening notice, and the moment it is about.
+        var ask: AheadAsk.Ask?, asked: One?
+    }
 
     static let evening = 18 * 60
     static let morning = 7 * 60
@@ -43,8 +52,8 @@ nonisolated enum Ahead {
     }
 
     /// The moments of a folder. A doubtful booking speaks up on its page only, but for a return that another mail is sure of. `cards`: the days that the card of a letter takes care of, and
-    /// `ended` those that are done on it.
-    static func of(_ s: FolderState, _ zone: TimeZone, cards: Set<String> = [], ended: Set<String> = [], hidden: Bool = false, folder: UUID? = nil, terms: AgreementTerms.Result? = nil) -> [One] {
+    /// `ended` those that are done on it. `looked`: see `AheadAsk.of`.
+    static func of(_ s: FolderState, _ zone: TimeZone, cards: Set<String> = [], ended: Set<String> = [], hidden: Bool = false, folder: UUID? = nil, terms: AgreementTerms.Result? = nil, looked: [Int: Int] = [:]) -> [One] {
         func moments(_ t: FolderTrip?) -> [MomentCard.Card] { t.map { MomentCard.all($0, terms ?? AgreementTerms.of(s.given, mails: s.mails, zone: zone)) } ?? [] }
         var booked = returns(s, moments(FolderTrip.of(s, zone, least: 1, doubts: false))) { moments(FolderTrip.of(s, zone, least: 1)) }
         for i in booked.indices { booked[i].bring = BringLines.shown(booked[i].bring) { _, _ in nil } }
@@ -54,7 +63,7 @@ nonisolated enum Ahead {
         }
         // A booking that starts then is the same thing.
         .filter { v in !booked.contains { $0.at == v.card.at && $0.timed == v.card.timed } }
-        return ordered(booked.map { One(card: $0, hidden: hidden, folder: folder) } + visits) { $0.card.at < $1.card.at }
+        return ordered(booked.map { One(card: $0, hidden: hidden, folder: folder) } + visits) { $0.card.at < $1.card.at }.map { o in var o = o; o.ask = AheadAsk.of(o.card, s, looked); return o }
     }
 
     /// `l` with the returns that another mail tells, see `RentalEnd.End`. Of two times the first one counts: too early is a wait, too late is a fee.
@@ -97,7 +106,7 @@ nonisolated enum Ahead {
     /// The one notice for all of `day`, in the order of that day: what has a time first. The day is that of the phone, counted from the instant.
     /// `today`: midnight has passed since it came.
     static func eveningOf(_ all: [One], _ day: Day, _ zone: TimeZone, today: Bool = false) -> Say? {
-        daySay(all.filter { !$0.card.closed && !$0.covered && Day($0.card.at, zone) == day }, zone, today: today, until: Moment(day, morning).date(zone))
+        daySay(all.filter { !$0.card.closed && !$0.covered && Day($0.card.at, zone) == day }, zone, today: today, until: Moment(day, morning).date(zone), asks: !today)
     }
 
     /// What of today no evening named, `named`, and no time to go says, neither a coming one nor one of `said`: it has no time, or it was read or
@@ -112,16 +121,18 @@ nonisolated enum Ahead {
         return l.map(\.card.past).max().flatMap { daySay(l, zone, today: true, until: $0) }
     }
 
-    private static func daySay(_ all: [One], _ zone: TimeZone, today: Bool, until: Date) -> Say? {
+    private static func daySay(_ all: [One], _ zone: TimeZone, today: Bool, until: Date, asks: Bool = false) -> Say? {
         let l = ordered(distinct(all)) { a, b in a.card.timed == b.card.timed ? a.card.at < b.card.at : a.card.timed }
         guard let first = l.first else { return nil }
-        let c = first.card, then = l.dropFirst().map { o in "Then " + (o.hidden ? "an appointment" : later(o.card, zone)) + "." }
+        // One question at a time. The next one stands there when this one has its answer.
+        let at = asks ? l.firstIndex { $0.ask != nil } : nil, question = at.flatMap { l[$0].ask }
+        let c = first.card, then = l.enumerated().dropFirst().map { i, o in "Then " + (o.hidden ? "an appointment" : later(o.card, zone)) + "." + (i == at && question?.words.isEmpty == false ? " " + (question?.words ?? "") : "") }
         let own = first.hidden ? [] : [place(c), c.gateCloses.isEmpty ? "" : "Gate closes \(c.gateCloses).", c.bring.isEmpty ? "" : "Bring: \(undotted(c.bring.joined(separator: "; "))).", clocks(c, zone)]
         let on = (today ? "Today" : "Tomorrow") + (c.timed ? " \(by(c))\(there(c, zone))" : "") + ": ", short = first.doctor ? "\(today ? "Today" : "Tomorrow"): appointment" : on + thing(c)
-        let text = (own + then).filter { !$0.isEmpty }.joined(separator: "\n")
+        let text = (own + [at == 0 ? question?.words ?? "" : ""] + then).filter { !$0.isEmpty }.joined(separator: "\n")
         return Say(of: l, title: first.hidden ? short : on + small(c), text: text.isEmpty && first.hidden ? open : text, locked: short, lockedText: first.doctor ? unlockHealth : c.legType == People.birthday ? unlockBirthday : unlock,
                    // The locked words of a visit leave the hour out as well.
-                   lead: first.hidden || small(c) == thing(c) ? "" : (first.doctor && c.timed ? "\(there(c, zone)), " : "") + c.title + ".", until: until, quiet: false)
+                   lead: first.hidden || small(c) == thing(c) ? "" : (first.doctor && c.timed ? "\(there(c, zone)), " : "") + c.title + ".", until: until, quiet: false, ask: question, asked: at.map { l[$0] })
     }
 
     /// The moments with a time, together where their notices come close. Closed ones count, so that a word of the person does not move another notice.
@@ -210,7 +221,7 @@ nonisolated enum Ahead {
     private static func place(_ c: MomentCard.Card) -> String {
         let line = c.placeLine, start = "\(c.title), ", bare = line.hasPrefix(start) ? String(line.dropFirst(start.count)) : line
         let at = [bare, line.contains(c.placeShown) ? "" : c.placeShown, c.gateLine].filter { !$0.isEmpty && $0 != c.title }.joined(separator: ", ")
-        return [c.asks ? which : "", told(c), at.isEmpty ? "" : "\(at)."].filter { !$0.isEmpty }.joined(separator: " ") + [c.found, c.coverLine].filter { !$0.isEmpty }.map { " \(undotted($0))." }.joined()
+        return [c.asks ? which : "", told(c), c.places.count > 1 ? "Two places are told: \(c.places.joined(separator: " and "))." : at.isEmpty ? "" : "\(at)."].filter { !$0.isEmpty }.joined(separator: " ") + [c.found, c.coverLine].filter { !$0.isEmpty }.map { " \(undotted($0))." }.joined()
     }
     /// "Two times are told: 10:00 and 17:00.", blank when there is one.
     static func told(_ c: MomentCard.Card) -> String {

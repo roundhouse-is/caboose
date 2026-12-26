@@ -4,7 +4,8 @@ import Foundation
 /// would keep. Pure, so both phones give the same from the same cases in `booking-compare.json`.
 nonisolated enum BookingCompare {
     /// `entry` is the booking as it then stands, or nil when it stays as it is.
-    struct Choice: Equatable, Sendable { let label: String, entry: FolderEntry? }
+    /// `also` are the others about it that change too. `part`: what a rental without a return is, see `FolderWork.rental`.
+    struct Choice: Equatable, Sendable { let label: String, entry: FolderEntry?; var also: [FolderEntry] = [], part = "" }
     /// `lines` stand under one another, the first says what to compare. `line` says the same in one line, for a row without the choices.
     struct Note: Equatable, Sendable { let lines: [String], line: String, choices: [Choice] }
 
@@ -22,6 +23,53 @@ nonisolated enum BookingCompare {
 
     /// "Mail from Nordbahn, 4 Feb", or the name of the paper with its day.
     static func source(_ m: FolderMail, _ zone: TimeZone) -> String { (m.isPaper || SourceLabel.name(m) == SourceLabel.own ? "" : "Mail from ") + SourceLabel.of(m, zone: zone) }
+
+    /// The two times or places that two mails tell for the one booking of `c`, with their mails. A choice puts right each entry that says
+    /// otherwise. Nil when they agree.
+    static func card(_ c: MomentCard.Card, _ s: FolderState) -> Note? {
+        typealias Told = (value: String, entry: FolderEntry)
+        func from(_ e: FolderEntry) -> String { s.mail(e).map { source($0, s.zone) } ?? "The \(s.from(e))" }
+        func note(_ what: String, _ told: [Told], _ put: (FolderEntry, Told) -> FolderEntry) -> Note? {
+            let l = once(told.map { "\(from($0.entry)): \($0.value)" }), each = once(told.map(\.value)).compactMap { v in told.first { $0.value == v } }
+            guard each.count > 1 else { return nil }
+            let choices = each.map { o in
+                var seen = Set<Int>()
+                let all = told.filter { $0.value != o.value && seen.insert($0.entry.id).inserted }.map { put($0.entry, o) }
+                return Choice(label: o.value, entry: all.first, also: Array(all.dropFirst()))
+            }
+            return Note(lines: ["Compare the \(what)"] + l, line: "Compare the \(what): \(each.map(\.value).joined(separator: " or "))?", choices: choices)
+        }
+        let ends = c.role == "end", all = s.given.filter { c.sources.contains($0.id) }
+        // Only the rental itself is put right: what the person says of it counts more than a mail about its end.
+        if c.legType == Leg.car, ends, let end = s.rentalEnds.first(where: { c.sources.contains($0.rental) && !$0.asks }), let rental = s.given.first(where: { $0.id == end.rental }),
+           let n = note("time", end.by.sorted { $0.time < $1.time }.compactMap { t in s.given.first { $0.id == t.entry }.map { (t.time, $0) } }, { timed($0.id == rental.id ? $0 : rental, c, $1.value) }) {
+            return Note(lines: n.lines, line: n.line, choices: n.choices.map { Choice(label: $0.label, entry: $0.entry) })
+        }
+        if c.times.count > 1 {
+            return note("time", all.compactMap { e in
+                let t = ends ? Leg.of(e).flatMap { l in FolderCheck.time(l.end).map(Leg.clock) ?? FolderTrip.clock(l.end).map(FolderTrip.shown) } : FolderCheck.time(e.value).map(Leg.clock)
+                return t.map { ($0, e) }
+            }.sorted { $0.value < $1.value }) { timed($0, c, $1.value) }
+        }
+        guard c.places.count > 1 else { return nil }
+        func order(_ v: String) -> Int { c.places.firstIndex(of: v) ?? c.places.count }
+        return note("place", all.compactMap { e in
+            guard let l = Leg.of(e) else { return nil }
+            let spot = MomentCard.spot(l, ends)
+            return spot.address.isBlank ? nil : (MomentCard.desk(spot), e)
+        }.sorted { order($0.value) < order($1.value) }) { e, o in
+            guard var leg = Leg.of(e), let right = Leg.of(o.entry).map({ MomentCard.spot($0, ends) }) else { return e }
+            if ends, leg.to.known { leg.to = right } else { leg.from = right }
+            var e = e; e.plan = leg.text; return e
+        }
+    }
+
+    /// `e` with the time `t` for the moment of `c`.
+    static func timed(_ e: FolderEntry, _ c: MomentCard.Card, _ t: String) -> FolderEntry {
+        var e = e
+        if c.role == "end", var leg = Leg.of(e) { leg.end = "\(c.day.iso)T\(t)"; e.plan = leg.text } else { e.value = at(e.value.isEmpty ? c.day.iso : e.value, t) }
+        return e
+    }
 
     /// What of the doubtful `e` is not in its mail.
     static func of(_ e: FolderEntry, _ state: FolderState) -> Note? {

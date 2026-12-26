@@ -17,8 +17,8 @@ nonisolated enum RentalEnd {
         }
     }
     /// The return of `rental` that another, sure mail tells, for the notices: they come also when the rental is in doubt, and at the first of
-    /// `times`. `asks`: nobody knows yet whether it is the return.
-    struct End: Sendable { let rental: Int, asks: Bool, times: [String] }
+    /// `times`. `asks`: nobody knows yet whether it is the return. `by`: each time with the entry that tells it.
+    struct End: Sendable { let rental: Int, asks: Bool, times: [String]; var by: [(time: String, entry: Int)] = [] }
     struct Read: Sendable { let entries: [FolderEntry], asks: [Ask]; var ends: [End] = [] }
 
     private enum Fit { case join, ask }
@@ -55,7 +55,9 @@ nonisolated enum RentalEnd {
             // What the person wrote is the one time.
             if a.mine && !end.isEmpty && !asks { return nil }
             let day = FolderCheck.date(asks ? end : l[l.count - 1].end.e.value)
-            return End(rental: id, asks: asks, times: Set((l.map(\.end.e.value) + [end]).filter { FolderCheck.date($0) == day }.compactMap { FolderCheck.time($0).map(Leg.clock) }).sorted())
+            var seen = Set<String>()
+            let by = (l.map { ($0.end.e.value, $0.end.e.id) } + [(end, id)]).filter { FolderCheck.date($0.0) == day }.compactMap { v, from in FolderCheck.time(v).map { (time: Leg.clock($0), entry: from) } }.filter { seen.insert($0.time).inserted }
+            return End(rental: id, asks: asks, times: seen.sorted(), by: by)
         }
         for h in hits {
             let b = h.end

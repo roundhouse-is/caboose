@@ -311,7 +311,7 @@ extension ChatModel: Hashable {
         return ready
     }
     /// A tap on a notice about a booking, a button of it, or its end.
-    static func did(_ act: String, booking i: AheadBell.Info) async {
+    static func did(_ act: String, booking i: AheadBell.Info, words: String = "") async {
         guard let r = current else { return }
         switch act {
         case UNNotificationDefaultActionIdentifier: if let f = i.folder, r.open(folder: f, at: "booking:\(i.entry)") { r.granted += 1; r.person(i.entry, in: f) }
@@ -324,7 +324,7 @@ extension ChatModel: Hashable {
             await AheadBell.did(act, i, r.app)
             if let f = i.folder, r.open(folder: f, at: FolderSpot.ticket + i.ticket) { r.granted += 1 }
         default:
-            await AheadBell.did(act, i, r.app)
+            await AheadBell.did(act, i, r.app, words: words)
             await PlannedNotices.fit()
         }
     }

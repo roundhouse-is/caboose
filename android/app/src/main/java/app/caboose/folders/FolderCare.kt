@@ -45,6 +45,7 @@ class FolderCare(private val work: FolderWork) {
         }
     }
     private suspend fun note(id: Long, to: (FolderTold) -> FolderTold) { val f = dao.one(id) ?: return; val old = FolderTold.of(f); val new = to(old); if (new != old) dao.setTold(id, FolderTold.write(new)) }
+    internal suspend fun looked(id: Long, l: Map<Long, Long>) = note(id) { it.copy(looked = l) }
     suspend fun tell(id: Long, to: (FolderTold) -> FolderTold) = FolderWork.writing.withLock { note(id, to) }
     /** The person says whether the two payments of [key] are one, see [FolderExpenses.twins]. Null takes the answer back. */
     suspend fun samePayment(id: Long, key: String, yes: Boolean?) = tell(id) { t -> t.copy(movedSame = if (yes == null) t.movedSame - key else t.movedSame + (key to yes)) }

@@ -327,7 +327,7 @@
         {"id": 1, "kind": "appointment", "words": "Blood test with Dr. Linde", "value": "2026-03-17", "quote": "On 17 March.", "at": 1000, "mail": 1}
       ],
       "looks": [
-        {"now": "2026-03-16T18:00", "evening": {"title": "Tomorrow: Blood test with Dr. Linde", "text": "", "lead": "Blood test with Dr. Linde.", "locked": "Tomorrow: appointment", "lockedText": "Unlock to see more"}},
+        {"now": "2026-03-16T18:00", "evening": {"title": "Tomorrow: Blood test with Dr. Linde", "text": "At what time is it?", "lead": "Blood test with Dr. Linde.", "locked": "Tomorrow: appointment", "lockedText": "Unlock to see more"}},
         {"now": "2026-03-17T07:00", "today": {"title": "Today: Blood test with Dr. Linde", "text": "", "lead": "Blood test with Dr. Linde.", "locked": "Today: appointment", "lockedText": "Unlock to see more"}}
       ]
     },

@@ -136,6 +136,8 @@ An appointment and a booking are not in this table. `Ahead` works out their [two
 Both remember the moments by kind, role and minute: `said` by the time to go, `named` by an evening notice that rang, `told` by a notice of the morning, and `gone`, which is not said any more because it was swiped away or had begun before anything was said. So the evening rings again only for what is new, and the night is quiet only for what was named.
 
 
+- `AheadAsk` finds the [one question](../design/on-the-ball.md#one-question) of a card: a rental end, two times, two places or no time. The cases are in `ahead-ask.json`. It is worked out from the entries each time, so nothing remembers that it was asked: an answer is a correction, and a corrected entry is not asked about.
+- `AheadLook` reads the folder's mails about a booking before that, within 48 hours. `FolderTold.looked` keeps the newest mail it has read for each entry, so the same mails are not read twice. After a server fault nothing is kept, and the next pass tries again.
 - `Closing` keeps **Picked up** and the like as a `FolderEntry` of the kind `closed`, with the entries it closes in `plan`. No column is new. `FolderState` leaves it out, so it is in no timeline, count, prompt or PDF.
 - The keys `booking:`, `appointment:` and `trip:eve:` in `folders.told` are from older versions. One said today stands for the evening notice of today.
 - Only entries that are sure count. A mail that waits sets off nothing, but one from a known sender holds back the silence, because it may be the answer.

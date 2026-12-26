@@ -32,6 +32,13 @@ nonisolated enum BookingTerms {
     /// True when `a` and `b` can be one place, also when one names only the town of the other.
     static func near(_ a: TripSpot, _ b: TripSpot) -> Bool { sameSpot(a, b) }
 
+    /// True when `a` and `b` are two places for sure: two addresses, each with its house. A town, a station or a desk without one can be the
+    /// same place in other words.
+    static func twoPlaces(_ a: TripSpot, _ b: TripSpot) -> Bool {
+        func house(_ s: TripSpot) -> Bool { parts(s).contains { p in let w = words(p); return p.contains(where: \.isNumber) && w.contains { $0.count >= 3 && $0.allSatisfy(\.isLetter) } && !w.contains(where: postcode) } }
+        return house(a) && house(b) && !onePart(street(a), street(b)) && !onePlace(a, b) && !onePlace(b, a)
+    }
+
     /// True when `b` is written as the place `a`. Where `a` has an address only an address says so, "4 Harbour Road" and "4 Harbour Road,
     /// Selvhaven": branches of one company or in one town have one name. The name counts for an `a` without an address.
     static func onePlace(_ a: TripSpot, _ b: TripSpot) -> Bool {

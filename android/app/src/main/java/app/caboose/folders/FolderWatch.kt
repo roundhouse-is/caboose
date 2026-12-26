@@ -151,6 +151,9 @@ object FolderWatch {
                 if ((dao.one(f.id)?.checkedAt ?: 0) >= now) looked += f.id
             }
         }
+        // What the evening would have to ask is looked for in the folder first.
+        Catalog.load(Prefs.get(ctx).value)
+        for (f in open) if (!app.caboose.shop.ShopLook.skipWatch(ctx, f.id)) runCatching { FolderDesk.work(ctx).lookAhead(f.id) }
         runCatching { app.caboose.shop.ShopLook.look(ctx) }
         runCatching { app.caboose.shop.WaitingJob.resume(ctx) }
         say(ctx, open, looked); refresh(ctx); relookOld(ctx, open)

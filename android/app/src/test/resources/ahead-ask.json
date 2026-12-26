@@ -1,0 +1,671 @@
+{
+  "about": "What the evening notice asks about a booking of tomorrow: one question for a booking at most, and only when the time is missing or two times or places are told. 'evening' is the text of the notice, 'picks' its buttons, 'typed' that a time can be entered. 'compare' is what the card shows for the same, with 'choices'. 'answer' is a tap or what was typed, and 'then' the notice after it with what it asks next. 'looked' is the newest mail that the folder was looked through with, by booking. A case without 'picks' and 'typed' asks nothing.",
+  "zone": "Europe/Berlin",
+  "day": "2026-03-17",
+  "times": [
+    [
+      "19:30",
+      "19:30"
+    ],
+    [
+      "7.30 pm",
+      "19:30"
+    ],
+    [
+      "19",
+      "19:00"
+    ],
+    [
+      "19 Uhr",
+      "19:00"
+    ],
+    [
+      "1930",
+      "19:30"
+    ],
+    [
+      "at 8:15",
+      "08:15"
+    ],
+    [
+      "25:00",
+      ""
+    ],
+    [
+      "10:00 or 17:00",
+      ""
+    ],
+    [
+      "no idea",
+      ""
+    ],
+    [
+      "",
+      ""
+    ]
+  ],
+  "cases": [
+    {
+      "id": "no-time",
+      "about": "No mail gives the time of a table. The notice asks, and what is typed stands from then on.",
+      "mails": [
+        {
+          "id": 1,
+          "at": "2026-02-03T09:00:00Z",
+          "name": "Gasthof Lind",
+          "subject": "Your table",
+          "paper": false,
+          "text": "Your table for two on 17 March 2026 is booked.\nGasthof Lind"
+        }
+      ],
+      "entries": [
+        {
+          "id": 1,
+          "kind": "plan",
+          "words": "Table for two",
+          "value": "2026-03-17",
+          "quote": "Your table for two on 17 March 2026 is booked.",
+          "mail": 1,
+          "plan": {
+            "type": "table",
+            "name": "Gasthof Lind",
+            "from": {
+              "name": "Gasthof Lind",
+              "address": "2 Mill Lane"
+            }
+          }
+        }
+      ],
+      "typed": true,
+      "answer": "7.30 pm",
+      "evening": "Tomorrow: Table at Gasthof Lind\nGasthof Lind, 2 Mill Lane.\nAt what time is it?",
+      "then": "Tomorrow 19:30: Table at Gasthof Lind\nGasthof Lind, 2 Mill Lane."
+    },
+    {
+      "id": "two-times",
+      "about": "A mail and its paper tell two times for one pick-up. Both are buttons, and the card compares them.",
+      "mails": [
+        {
+          "id": 1,
+          "at": "2026-02-03T09:00:00Z",
+          "name": "Kestrel Cars",
+          "subject": "Your booking",
+          "paper": false,
+          "text": "Booking KC-7719\nPick-up 17 March 2026 at 10:00, 4 Harbour Road."
+        },
+        {
+          "id": 2,
+          "at": "2026-02-03T09:00:00Z",
+          "name": "Kestrel Cars",
+          "subject": "voucher.pdf",
+          "paper": true,
+          "text": "Voucher KC-7719\nPick-up 17 March 2026, 17:00, 4 Harbour Road."
+        }
+      ],
+      "entries": [
+        {
+          "id": 1,
+          "kind": "plan",
+          "words": "Rental car",
+          "value": "2026-03-17T10:00",
+          "quote": "Pick-up 17 March 2026 at 10:00, 4 Harbour Road.",
+          "mail": 1,
+          "plan": {
+            "type": "car",
+            "name": "Kestrel Cars",
+            "booking": "KC-7719",
+            "from": {
+              "name": "Kestrel Cars",
+              "address": "4 Harbour Road"
+            }
+          }
+        },
+        {
+          "id": 2,
+          "kind": "plan",
+          "words": "Rental car",
+          "value": "2026-03-17T17:00",
+          "quote": "Pick-up 17 March 2026, 17:00, 4 Harbour Road.",
+          "mail": 2,
+          "plan": {
+            "type": "car",
+            "name": "Kestrel Cars",
+            "booking": "KC-7719",
+            "from": {
+              "name": "Kestrel Cars",
+              "address": "4 Harbour Road"
+            }
+          }
+        }
+      ],
+      "answer": "17:00",
+      "evening": "Tomorrow 10:00 or 17:00: pick up the car\nKestrel Cars, 4 Harbour Road.\nWhich time is right?",
+      "picks": [
+        "10:00",
+        "17:00"
+      ],
+      "compare": [
+        "Compare the time",
+        "Mail from Kestrel Cars, 3 Feb: 10:00",
+        "voucher.pdf, 3 Feb: 17:00"
+      ],
+      "choices": [
+        "10:00",
+        "17:00"
+      ],
+      "then": "Tomorrow 17:00: pick up the car\nKestrel Cars, 4 Harbour Road."
+    },
+    {
+      "id": "two-places",
+      "about": "A mail and its paper tell two desks for one pick-up. It is one booking, so it is one card and one question.",
+      "mails": [
+        {
+          "id": 1,
+          "at": "2026-02-03T09:00:00Z",
+          "name": "Kestrel Cars",
+          "subject": "Your booking",
+          "paper": false,
+          "text": "Booking KC-7719\nPick-up 17 March 2026 at 10:00, 4 Harbour Road."
+        },
+        {
+          "id": 2,
+          "at": "2026-02-03T09:00:00Z",
+          "name": "Kestrel Cars",
+          "subject": "voucher.pdf",
+          "paper": true,
+          "text": "Voucher KC-7719\nPick-up 17 March 2026, 10:00, 9 Station Square."
+        }
+      ],
+      "entries": [
+        {
+          "id": 1,
+          "kind": "plan",
+          "words": "Rental car",
+          "value": "2026-03-17T10:00",
+          "quote": "Pick-up 17 March 2026 at 10:00, 4 Harbour Road.",
+          "mail": 1,
+          "plan": {
+            "type": "car",
+            "name": "Kestrel Cars",
+            "booking": "KC-7719",
+            "from": {
+              "name": "Kestrel Cars",
+              "address": "4 Harbour Road"
+            }
+          }
+        },
+        {
+          "id": 2,
+          "kind": "plan",
+          "words": "Rental car",
+          "value": "2026-03-17T10:00",
+          "quote": "Pick-up 17 March 2026, 10:00, 9 Station Square.",
+          "mail": 2,
+          "plan": {
+            "type": "car",
+            "name": "Kestrel Cars",
+            "booking": "KC-7719",
+            "from": {
+              "name": "Kestrel Cars",
+              "address": "9 Station Square"
+            }
+          }
+        }
+      ],
+      "answer": "9 Station Square",
+      "evening": "Tomorrow 10:00: pick up the car\nTwo places are told: 4 Harbour Road and 9 Station Square.\nWhich place is right?",
+      "picks": [
+        "4 Harbour Road",
+        "9 Station Square"
+      ],
+      "compare": [
+        "Compare the place",
+        "Mail from Kestrel Cars, 3 Feb: 4 Harbour Road",
+        "voucher.pdf, 3 Feb: 9 Station Square"
+      ],
+      "choices": [
+        "4 Harbour Road",
+        "9 Station Square"
+      ],
+      "then": "Tomorrow 10:00: pick up the car\nKestrel Cars, 9 Station Square."
+    },
+    {
+      "id": "two-numbers",
+      "about": "Two desks under two numbers are two cars, so there is nothing to ask.",
+      "mails": [
+        {
+          "id": 1,
+          "at": "2026-02-03T09:00:00Z",
+          "name": "Kestrel Cars",
+          "subject": "Your booking",
+          "paper": false,
+          "text": "Booking KC-7719\nPick-up 17 March 2026 at 10:00, 4 Harbour Road."
+        },
+        {
+          "id": 2,
+          "at": "2026-02-03T09:00:00Z",
+          "name": "Kestrel Cars",
+          "subject": "Your booking",
+          "paper": false,
+          "text": "Booking KC-8820\nPick-up 17 March 2026, 12:00, 9 Station Square."
+        }
+      ],
+      "entries": [
+        {
+          "id": 1,
+          "kind": "plan",
+          "words": "Rental car",
+          "value": "2026-03-17T10:00",
+          "quote": "Pick-up 17 March 2026 at 10:00, 4 Harbour Road.",
+          "mail": 1,
+          "plan": {
+            "type": "car",
+            "name": "Kestrel Cars",
+            "booking": "KC-7719",
+            "from": {
+              "name": "Kestrel Cars",
+              "address": "4 Harbour Road"
+            }
+          }
+        },
+        {
+          "id": 2,
+          "kind": "plan",
+          "words": "Rental car",
+          "value": "2026-03-17T12:00",
+          "quote": "Pick-up 17 March 2026, 12:00, 9 Station Square.",
+          "mail": 2,
+          "plan": {
+            "type": "car",
+            "name": "Kestrel Cars",
+            "booking": "KC-8820",
+            "from": {
+              "name": "Kestrel Cars",
+              "address": "9 Station Square"
+            }
+          }
+        }
+      ],
+      "evening": "Tomorrow 10:00: pick up the car\nKestrel Cars, 4 Harbour Road.\nThen 12:00: Pick up the car, Kestrel Cars."
+    },
+    {
+      "id": "two-times-of-the-return",
+      "about": "The booking gives one time for the return and a later mail another one.",
+      "mails": [
+        {
+          "id": 1,
+          "at": "2026-02-03T09:00:00Z",
+          "name": "Kestrel Cars",
+          "subject": "Your booking",
+          "paper": false,
+          "text": "Booking KC-7719\nPick-up 12 March 2026 at 10:00, 4 Harbour Road.\nReturn 17 March 2026 at 10:00."
+        },
+        {
+          "id": 2,
+          "at": "2026-02-05T09:00:00Z",
+          "name": "Kestrel Cars",
+          "subject": "Your return",
+          "paper": false,
+          "text": "Booking KC-7719: your rental ends on 17 March 2026 at 17:00."
+        }
+      ],
+      "entries": [
+        {
+          "id": 1,
+          "kind": "plan",
+          "words": "Rental car",
+          "value": "2026-03-12T10:00",
+          "quote": "Pick-up 12 March 2026 at 10:00, 4 Harbour Road.",
+          "mail": 1,
+          "plan": {
+            "type": "car",
+            "name": "Kestrel Cars",
+            "booking": "KC-7719",
+            "from": {
+              "name": "Kestrel Cars",
+              "address": "4 Harbour Road"
+            },
+            "end": "2026-03-17T10:00"
+          }
+        },
+        {
+          "id": 2,
+          "kind": "plan",
+          "words": "Rental car",
+          "value": "2026-03-17T17:00",
+          "quote": "Booking KC-7719: your rental ends on 17 March 2026 at 17:00.",
+          "mail": 2,
+          "plan": {
+            "type": "car",
+            "name": "Kestrel Cars",
+            "booking": "KC-7719",
+            "part": "end"
+          }
+        }
+      ],
+      "answer": "17:00",
+      "evening": "Tomorrow by 10:00: return the car\nTwo times are told: 10:00 and 17:00. Kestrel Cars, 4 Harbour Road.\nWhich time is right?",
+      "picks": [
+        "10:00",
+        "17:00"
+      ],
+      "compare": [
+        "Compare the time",
+        "Mail from Kestrel Cars, 3 Feb: 10:00",
+        "Mail from Kestrel Cars, 5 Feb: 17:00"
+      ],
+      "choices": [
+        "10:00",
+        "17:00"
+      ],
+      "then": "Tomorrow by 17:00: return the car\nKestrel Cars, 4 Harbour Road."
+    },
+    {
+      "id": "return-or-pick-up",
+      "about": "Nobody knows whether the car goes back then. The question of the page has its two answers in the notice.",
+      "mails": [
+        {
+          "id": 1,
+          "at": "2026-02-03T09:00:00Z",
+          "name": "Kestrel Cars",
+          "subject": "Your booking",
+          "paper": false,
+          "text": "Booking KC-7719\nPick-up 12 March 2026 at 10:00, 4 Harbour Road.\nReturn 17 March 2026."
+        },
+        {
+          "id": 2,
+          "at": "2026-02-05T09:00:00Z",
+          "name": "Rental service",
+          "subject": "Your rental",
+          "paper": false,
+          "text": "Your rental ends on 17 March 2026 at 23:00."
+        }
+      ],
+      "entries": [
+        {
+          "id": 1,
+          "kind": "plan",
+          "words": "Rental car",
+          "value": "2026-03-12T10:00",
+          "quote": "Pick-up 12 March 2026 at 10:00, 4 Harbour Road.",
+          "mail": 1,
+          "plan": {
+            "type": "car",
+            "name": "Kestrel Cars",
+            "booking": "KC-7719",
+            "from": {
+              "name": "Kestrel Cars",
+              "address": "4 Harbour Road"
+            },
+            "end": "2026-03-17"
+          }
+        },
+        {
+          "id": 2,
+          "kind": "plan",
+          "words": "Rental car",
+          "value": "2026-03-17T23:00",
+          "quote": "Your rental ends on 17 March 2026 at 23:00.",
+          "mail": 2,
+          "plan": {
+            "type": "car"
+          }
+        }
+      ],
+      "answer": "It is the return",
+      "evening": "Tomorrow 23:00: your rental car, return or pick-up?\nOpen to say which. Kestrel Cars, 4 Harbour Road.",
+      "picks": [
+        "It is the return",
+        "Another car"
+      ],
+      "then": "Tomorrow by 23:00: return the car\nKestrel Cars, 4 Harbour Road."
+    },
+    {
+      "id": "a-mail-has-a-time",
+      "about": "A mail about the booking has a time that the reading did not take. Nobody is asked before the folder was looked through for it.",
+      "mails": [
+        {
+          "id": 1,
+          "at": "2026-02-03T09:00:00Z",
+          "name": "Gasthof Lind",
+          "subject": "Your table",
+          "paper": false,
+          "text": "Your table for two on 17 March 2026 is booked.\nWe expect you at 19:00.\nGasthof Lind"
+        }
+      ],
+      "entries": [
+        {
+          "id": 1,
+          "kind": "plan",
+          "words": "Table for two",
+          "value": "2026-03-17",
+          "quote": "Your table for two on 17 March 2026 is booked.",
+          "mail": 1,
+          "plan": {
+            "type": "table",
+            "name": "Gasthof Lind"
+          }
+        }
+      ],
+      "evening": "Tomorrow: Table at Gasthof Lind\nGasthof Lind."
+    },
+    {
+      "id": "looked-through",
+      "about": "The same after the look, which was not sure.",
+      "looked": {
+        "1": 1
+      },
+      "mails": [
+        {
+          "id": 1,
+          "at": "2026-02-03T09:00:00Z",
+          "name": "Gasthof Lind",
+          "subject": "Your table",
+          "paper": false,
+          "text": "Your table for two on 17 March 2026 is booked.\nWe expect you at 19:00.\nGasthof Lind"
+        }
+      ],
+      "entries": [
+        {
+          "id": 1,
+          "kind": "plan",
+          "words": "Table for two",
+          "value": "2026-03-17",
+          "quote": "Your table for two on 17 March 2026 is booked.",
+          "mail": 1,
+          "plan": {
+            "type": "table",
+            "name": "Gasthof Lind"
+          }
+        }
+      ],
+      "typed": true,
+      "answer": "19",
+      "evening": "Tomorrow: Table at Gasthof Lind\nGasthof Lind.\nAt what time is it?",
+      "then": "Tomorrow 19:00: Table at Gasthof Lind\nGasthof Lind."
+    },
+    {
+      "id": "a-room",
+      "about": "A room without a time is no question.",
+      "mails": [
+        {
+          "id": 1,
+          "at": "2026-02-03T09:00:00Z",
+          "name": "Haus Brandt",
+          "subject": "Your room",
+          "paper": false,
+          "text": "Your room from 17 March 2026 to 19 March 2026."
+        }
+      ],
+      "entries": [
+        {
+          "id": 1,
+          "kind": "plan",
+          "words": "Room",
+          "value": "2026-03-17",
+          "quote": "Your room from 17 March 2026 to 19 March 2026.",
+          "mail": 1,
+          "plan": {
+            "type": "stay",
+            "name": "Haus Brandt",
+            "end": "2026-03-19"
+          }
+        }
+      ],
+      "evening": "Tomorrow: check in\nHaus Brandt."
+    },
+    {
+      "id": "the-person-wrote-it",
+      "about": "What the person wrote is never asked about.",
+      "mails": [
+        {
+          "id": 1,
+          "at": "2026-02-03T09:00:00Z",
+          "name": "Gasthof Lind",
+          "subject": "Your table",
+          "paper": false,
+          "text": "Your table for two on 17 March 2026 is booked."
+        }
+      ],
+      "entries": [
+        {
+          "id": 1,
+          "kind": "plan",
+          "words": "Table for two",
+          "value": "2026-03-17",
+          "quote": "Your table for two on 17 March 2026 is booked.",
+          "mail": 1,
+          "plan": {
+            "type": "table",
+            "name": "Gasthof Lind"
+          },
+          "fix": "mine"
+        }
+      ],
+      "evening": "Tomorrow: Table at Gasthof Lind\nGasthof Lind."
+    },
+    {
+      "id": "one-after-the-other",
+      "about": "Two open bookings on one day: one question at a time, in the order of the day.",
+      "mails": [
+        {
+          "id": 1,
+          "at": "2026-02-03T09:00:00Z",
+          "name": "Kestrel Cars",
+          "subject": "Your booking",
+          "paper": false,
+          "text": "Booking KC-7719\nPick-up 17 March 2026 at 10:00, 4 Harbour Road."
+        },
+        {
+          "id": 2,
+          "at": "2026-02-03T09:00:00Z",
+          "name": "Kestrel Cars",
+          "subject": "voucher.pdf",
+          "paper": true,
+          "text": "Voucher KC-7719\nPick-up 17 March 2026, 17:00, 4 Harbour Road."
+        },
+        {
+          "id": 3,
+          "at": "2026-02-05T09:00:00Z",
+          "name": "Gasthof Lind",
+          "subject": "Your table",
+          "paper": false,
+          "text": "Your table for two on 17 March 2026 is booked."
+        }
+      ],
+      "entries": [
+        {
+          "id": 1,
+          "kind": "plan",
+          "words": "Rental car",
+          "value": "2026-03-17T10:00",
+          "quote": "Pick-up 17 March 2026 at 10:00, 4 Harbour Road.",
+          "mail": 1,
+          "plan": {
+            "type": "car",
+            "name": "Kestrel Cars",
+            "booking": "KC-7719",
+            "from": {
+              "name": "Kestrel Cars",
+              "address": "4 Harbour Road"
+            }
+          }
+        },
+        {
+          "id": 2,
+          "kind": "plan",
+          "words": "Rental car",
+          "value": "2026-03-17T17:00",
+          "quote": "Pick-up 17 March 2026, 17:00, 4 Harbour Road.",
+          "mail": 2,
+          "plan": {
+            "type": "car",
+            "name": "Kestrel Cars",
+            "booking": "KC-7719",
+            "from": {
+              "name": "Kestrel Cars",
+              "address": "4 Harbour Road"
+            }
+          }
+        },
+        {
+          "id": 3,
+          "kind": "plan",
+          "words": "Table for two",
+          "value": "2026-03-17",
+          "quote": "Your table for two on 17 March 2026 is booked.",
+          "mail": 3,
+          "plan": {
+            "type": "table",
+            "name": "Gasthof Lind"
+          }
+        }
+      ],
+      "answer": "10:00",
+      "evening": "Tomorrow 10:00 or 17:00: pick up the car\nKestrel Cars, 4 Harbour Road.\nWhich time is right?\nThen Table at Gasthof Lind.",
+      "picks": [
+        "10:00",
+        "17:00"
+      ],
+      "compare": [
+        "Compare the time",
+        "Mail from Kestrel Cars, 3 Feb: 10:00",
+        "voucher.pdf, 3 Feb: 17:00"
+      ],
+      "choices": [
+        "10:00",
+        "17:00"
+      ],
+      "then": "Tomorrow 10:00: pick up the car\nKestrel Cars, 4 Harbour Road.\nThen Table at Gasthof Lind. At what time is it?"
+    },
+    {
+      "id": "behind-the-lock",
+      "about": "An appointment of Your health with the lock on: the question names nothing.",
+      "hidden": true,
+      "mails": [
+        {
+          "id": 1,
+          "at": "2026-02-03T09:00:00Z",
+          "name": "Practice Dr. Weidmann",
+          "subject": "Your appointment",
+          "paper": false,
+          "text": "Your blood test is on 17 March 2026."
+        }
+      ],
+      "entries": [
+        {
+          "id": 1,
+          "kind": "appointment",
+          "words": "Blood test",
+          "value": "2026-03-17",
+          "quote": "Your blood test is on 17 March 2026.",
+          "mail": 1
+        }
+      ],
+      "typed": true,
+      "answer": "08:15",
+      "evening": "Tomorrow: appointment\nAt what time is it?",
+      "then": "Tomorrow: appointment\nOpen it to read more."
+    }
+  ]
+}

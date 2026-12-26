@@ -1,5 +1,6 @@
 package app.caboose.folders
 
+import app.caboose.calendar.MomentCard
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
@@ -9,8 +10,8 @@ import java.time.ZoneId
  * would keep. Pure, so both phones give the same from the same cases in `booking-compare.json`.
  */
 object BookingCompare {
-    /** [entry] is the booking as it then stands, or null when it stays as it is. */
-    class Choice(val label: String, val entry: FolderEntry?)
+    /** [entry] is the booking as it then stands, or null when it stays as it is, and [also] are the others about it that change too. [part]: what a rental without a return is, see [FolderWork.rental]. */
+    class Choice(val label: String, val entry: FolderEntry?, val also: List<FolderEntry> = emptyList(), val part: String = "")
     /** [lines] stand under one another, the first says what to compare. [line] says the same in one line, for a row without the choices. */
     class Note(val lines: List<String>, val line: String, val choices: List<Choice>)
 
@@ -23,6 +24,35 @@ object BookingCompare {
 
     /** "Mail from Nordbahn, 4 Feb", or the name of the paper with its day. */
     fun source(m: FolderMail, zone: ZoneId): String = (if (m.isPaper || SourceLabel.name(m) == SourceLabel.OWN) "" else "Mail from ") + SourceLabel.of(m, zone)
+
+    /** The two times or places that two mails tell for the one booking of [c], with their mails. A choice puts right each entry that says otherwise. Null when they agree. */
+    fun card(c: MomentCard.Card, s: FolderState): Note? {
+        fun from(e: FolderEntry) = s.mail(e)?.let { source(it, s.zone) } ?: "The ${s.from(e)}"
+        fun note(what: String, told: List<Pair<String, FolderEntry>>, put: (FolderEntry, Pair<String, FolderEntry>) -> FolderEntry): Note? {
+            val l = told.distinctBy { it.first to from(it.second) }; val each = told.distinctBy { it.first }; if (each.size < 2) return null
+            val choices = each.map { o -> told.filter { it.first != o.first }.map { put(it.second, o) }.distinctBy { it.id }.let { Choice(o.first, it.first(), it.drop(1)) } }
+            return Note(listOf("Compare the $what") + l.map { (v, e) -> "${from(e)}: $v" }, "Compare the $what: ${each.joinToString(" or ") { it.first }}?", choices)
+        }
+        val ends = c.role == "end"; val all = s.given.filter { it.id in c.sources }
+        val end = if (c.legType == Leg.CAR && ends) s.rentalEnds.firstOrNull { it.rental in c.sources && !it.asks } else null
+        val rental = end?.let { r -> s.given.firstOrNull { it.id == r.rental } }
+        // Only the rental itself is put right: what the person says of it counts more than a mail about its end.
+        if (rental != null) note("time", end.by.sortedBy { it.first }.mapNotNull { (t, id) -> s.given.firstOrNull { it.id == id }?.let { "$t" to it } }) { _, o -> timed(rental, c, LocalTime.parse(o.first)) }
+            ?.let { n -> return Note(n.lines, n.line, n.choices.map { Choice(it.label, it.entry) }) }
+        fun at(e: FolderEntry) = if (ends) Leg.of(e)?.end?.let { FolderCheck.time(it) ?: FolderTrip.clock(it.removePrefix("T")) } else FolderCheck.time(e.value)
+        if (c.times.size > 1) return note("time", all.mapNotNull { e -> at(e)?.let { "$it" to e } }.sortedBy { it.first }) { e, o -> timed(e, c, LocalTime.parse(o.first)) }
+        if (c.places.size < 2) return null
+        return note("place", all.mapNotNull { e -> Leg.of(e)?.let { MomentCard.spot(it, ends) }?.takeIf { it.address.isNotBlank() }?.let { MomentCard.desk(it) to e } }.sortedBy { c.places.indexOf(it.first) }) { e, o ->
+            val leg = Leg.of(e)!!; val right = MomentCard.spot(Leg.of(o.second)!!, ends)
+            e.copy(plan = (if (ends && leg.to.known) leg.copy(to = right) else leg.copy(from = right)).text)
+        }
+    }
+
+    /** [e] with the time [t] for the moment of [c]. */
+    fun timed(e: FolderEntry, c: MomentCard.Card, t: LocalTime): FolderEntry {
+        val leg = Leg.of(e)
+        return if (c.role == "end" && leg != null) e.copy(plan = leg.copy(end = "${c.day}T$t").text) else e.copy(value = at(e.value.ifEmpty { "${c.day}" }, t))
+    }
 
     /** What of the doubtful [e] is not in its mail. */
     fun of(e: FolderEntry, state: FolderState): Note? {

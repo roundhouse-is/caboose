@@ -410,6 +410,7 @@ When a mailbox cannot be reached, the page says so and stays as it was. **Mail c
 |---|---|
 | It is your turn and there is a last day | On the morning of the day before, and on the last day |
 | Everything that is booked for tomorrow, appointments too | One notice at 18:00, such as "Tomorrow 11:30: pick up the car", with the place, what to bring and what comes after it. It comes again when something new for tomorrow is read before 22:00 |
+| The time of something for tomorrow is missing, or your mails tell two times or two places for it | The notice at 18:00 asks. Tap the right one, or enter the time, in the notice. Without an answer the card in the folder shows both under **Compare** |
 | What is booked for today, when no evening notice named it and there is no time to go | From 7:00, once, such as "Today: check out" |
 | Time to go to a booking or an appointment | 60 minutes before, 3 hours before a flight. Two within half an hour come as one |
 | A booking was moved or cancelled, or there is less time to change | When Caboose sees it |

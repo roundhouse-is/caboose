@@ -58,6 +58,8 @@ nonisolated enum MomentCard {
         var asks = false
         /// In a notice: the times that the mails tell for it, when they are not one.
         var told: [String] = []
+        /// The places that the mails of one booking tell, when they are not one.
+        var places: [String] = []
         /// The time that a later mail changed, with its day when that is another one.
         var before = ""
         /// The booking was cancelled and nothing took its place.
@@ -166,7 +168,22 @@ nonisolated enum MomentCard {
     fileprivate static func plain(_ s: String) -> String { String(s.lowercased().filter { $0.isLetter || $0.isNumber }) }
     private static func sameMoment(_ a: TripMoment, _ b: TripMoment) -> Bool {
         a.role == b.role && (BookingTerms.oneVisit(a.stop.entry, b.stop.entry) || !BookingTerms.apart(a.stop.entry, b.stop.entry) &&
-            BookingTerms.sameMoment(a.stop.leg, a.day, a.time, a.stop.entry.words, b.stop.leg, b.day, b.time, b.stop.entry.words))
+            BookingTerms.sameMoment(a.stop.leg, a.day, a.time, a.stop.entry.words, b.stop.leg, b.day, b.time, b.stop.entry.words) || twoPlaces(a, b))
+    }
+    /// One booking for which two mails tell two places: only its number says that it is one, so nothing else may differ.
+    private static func twoPlaces(_ a: TripMoment, _ b: TripMoment) -> Bool {
+        let x = a.stop.leg, y = b.stop.leg, n = plain(x.name), m = plain(y.name)
+        return !x.moves && x.type == y.type && a.day == b.day && (a.time == nil || b.time == nil || a.time == b.time) && a.stop.entry.mail != b.stop.entry.mail
+            && !x.booking.isBlank && !y.booking.isBlank && BookingTerms.sameBooking(x.booking, y.booking) && (n.isEmpty || m.isEmpty || n == m) && BookingTerms.twoPlaces(spot(a), spot(b))
+    }
+    /// A place in one line: its street, or its name.
+    static func desk(_ s: TripSpot) -> String { s.street.isEmpty ? s.shown : s.street }
+    /// The places of `l` that contradict each other, in their order.
+    private static func places(_ l: [TripMoment]) -> [String] {
+        let all = l.sorted { $0.stop.entry.id < $1.stop.entry.id }.map(spot).filter { !$0.address.isBlank }.reduce(into: [TripSpot]()) { out, s in
+            if out.isEmpty || out.contains(where: { BookingTerms.twoPlaces($0, s) }) && !out.contains(where: { BookingTerms.onePlace($0, s) }) { out.append(s) }
+        }.map(desk)
+        return Set(all).count > 1 ? all : []
     }
     private static func score(_ s: Stop) -> Int {
         [!s.entry.words.isEmpty, !s.leg.name.isEmpty, !s.leg.booking.isEmpty, !s.leg.number.isEmpty,
@@ -175,10 +192,11 @@ nonisolated enum MomentCard {
     }
     /// Where the person has to be for `m`, or where they arrive.
     private static func spot(_ m: TripMoment) -> TripSpot {
-        let l = m.stop.leg
-        if l.type == Leg.car { return l.branch(m.ends) }
-        if m.role == "arrival" { return l.to }
-        return m.ends && (!l.last.address.isEmpty || l.from.address.isEmpty) ? l.last : l.from
+        m.role == "arrival" && m.stop.leg.type != Leg.car ? m.stop.leg.to : spot(m.stop.leg, m.ends)
+    }
+    static func spot(_ l: Leg, _ ends: Bool) -> TripSpot {
+        if l.type == Leg.car { return l.branch(ends) }
+        return ends && (!l.last.address.isEmpty || l.from.address.isEmpty) ? l.last : l.from
     }
     /// True when `l` says that a car goes back at another place than where any of `stops` picks it up.
     private static func elsewhere(_ l: Leg, _ stops: [Stop]) -> Bool {
@@ -263,6 +281,7 @@ nonisolated enum MomentCard {
             fuel: leg.type == Leg.car && g.first.ends ? BookingTerms.fuel(stops, trip, terms.agreements) : "",
             role: g.first.role, at: g.begins, past: past(trip, g), zoneId: (g.first.role == "arrival" || g.first.ends ? leg.last : leg.from).zone,
             gateCloses: g.first.role == "departure" ? FolderTrip.clock(pick(near) { $0.stop.leg.closes }).map(FolderTrip.shown) ?? "" : "", closed: g.moments.contains(where: trip.closed), arrives: leg.moves ? arrival(trip, stops) : nil)
+        if !leg.moves { card.places = Self.places(g.moments) }
         card.before = before(g.first); card.people = people(stops)
         if !g.first.ends { card.agreed = BookingTerms.agreed(stops, trip, terms.agreements) }
         if let m = there.first(where: { $0.ends && elsewhere($0.stop.leg, stops) }), !named(m.stop.leg.from).isEmpty { card.elsewhere = "Return it at \(named(m.stop.leg.to)), not at \(named(m.stop.leg.from))" }

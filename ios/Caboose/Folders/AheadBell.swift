@@ -8,6 +8,11 @@ import WidgetKit
 /// is shown already, and `planned` gives what is still to come. No mailbox and no server is asked.
 enum AheadBell {
     nonisolated static let front = "ahead:", done = "aheaddone", closed = "ahead closed", undo = "ahead undo", way = "ahead way", ticket = "ahead ticket"
+    /// The answers to the question of an evening, see `AheadAsk`: a button with its words behind this, or what was typed.
+    nonisolated static let pick = "ahead pick:", typed = "ahead typed"
+    nonisolated private static let asks = front + "asks:"
+    /// The questions whose buttons iOS knows by now, as the names of their kinds.
+    private static var asking: Set<String> = []
     /// The notice at the place, which iOS shows by itself. It is not one that is planned for a time.
     nonisolated static let arrived = "arrived:"
     /// One that names the place.
@@ -105,6 +110,7 @@ enum AheadBell {
         for id in there where id.hasPrefix(evening) && (fresh == nil || id != evening + tomorrow.iso) {
             let day = String(id.dropFirst(evening.count))
             if day == today.iso || day == tomorrow.iso, let d = Day(day), let say = Ahead.eveningOf(all, d, zone, today: d == today), now < say.until {
+                offer(say)
                 let b = bell(say, evening, d, at: now)
                 if m.shown.first(where: { $0.id == id })?.mark != b.mark { await post(b, say, sound: false, &m) }
             } else { center.drop(shown: [id]) }
@@ -168,7 +174,7 @@ enum AheadBell {
     private static func bell(_ say: Ahead.Say, _ kind: String, _ day: Day?, at: Date) -> Memory.Bell {
         let alert = say.of.map(\.alert).min() ?? at
         return .init(id: kind + (day?.iso ?? "\(Int(alert.timeIntervalSince1970) / 60)"), at: at, keys: say.of.map(\.key), day: day?.iso ?? "",
-                     mark: ([say.title, say.text, say.locked, say.lockedText] + say.of.map { "\($0.key)/\($0.folder?.uuidString ?? "")/\($0.card.entryId)/\($0.ticket ?? "")" }).joined(separator: "\n"))
+                     mark: ([say.title, say.text, say.locked, say.lockedText] + (asked(say).map { [$0] } ?? []) + say.of.map { "\($0.key)/\($0.folder?.uuidString ?? "")/\($0.card.entryId)/\($0.ticket ?? "")" }).joined(separator: "\n"))
     }
 
     // MARK: How it looks
@@ -182,13 +188,19 @@ enum AheadBell {
         c.sound = b.day.isEmpty && say.quiet ? nil : .default
         c.threadIdentifier = stack
         let open = b.day.isEmpty && !first.hidden
+        offer(say)
         // The ticket is what a journey asks for. Its page has the way there.
         let pass = open ? first.ticket : nil, to = open && pass == nil ? there(first) : nil
         c.categoryIdentifier = kind(open ? first.card.closing : "", pass == nil ? to?.word ?? "" : TicketDesk.button(first.card), first.doctor)
+        if let k = asked(say) { c.categoryIdentifier = k }
         // A swipe ends what a morning or a time to go said. After that of an evening the time to go still comes.
-        c.userInfo = Info(folder: first.folder, entry: first.card.entryId, keys: b.keys, day: b.id.hasPrefix(evening) ? b.day : "", to: to?.url.absoluteString ?? "", ticket: pass ?? "").fields
+        c.userInfo = Info(folder: first.folder, entry: first.card.entryId, keys: b.keys, day: b.id.hasPrefix(evening) ? b.day : "", to: to?.url.absoluteString ?? "", ticket: pass ?? "", about: say.asked?.folder, asked: say.ask?.entry.id ?? 0).fields
         return c
     }
+    /// The name of the kind of an evening with a question: its answers stand in it.
+    private static func asked(_ s: Ahead.Say) -> String? { s.ask.map { a in "\(asks)\(s.of[0].doctor):\(a.typed ? "" : a.picks.map(\.label).joined(separator: "\n"))" } }
+    /// iOS wants the buttons of a question said before its notice, also of one that stands since before this start.
+    private static func offer(_ s: Ahead.Say) { if let k = asked(s), asking.insert(k).inserted { Bell.prepare() } }
     /// The way there, else the telephone.
     private static func there(_ o: Ahead.One) -> (word: String, url: URL)? {
         let c = o.card
@@ -207,18 +219,26 @@ enum AheadBell {
             words.flatMap { w in (["", "Directions", "Call"] + TicketDesk.buttons).map { to in
                 one(kind(w, to, doctor), (w.isEmpty ? [] : [button(closed, w)]) + (to.isEmpty ? [] : [button(TicketDesk.buttons.contains(to) ? ticket : way, to, opens: true)]), doctor ? Ahead.unlockHealth : Ahead.unlock)
             } }
+        } + asking.sorted().map { k in
+            let parts = k.dropFirst(asks.count).split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false).map(String.init), labels = parts[1].split(separator: "\n").map(String.init)
+            let enter = UNTextInputNotificationAction(identifier: typed, title: AheadAsk.enter, options: .authenticationRequired, textInputButtonTitle: "Save", textInputPlaceholder: "14:30")
+            return one(k, labels.isEmpty ? [enter] : labels.map { button(pick + $0, $0) }, parts[0] == "true" ? Ahead.unlockHealth : Ahead.unlock)
         } + [one(done, [button(undo, "Undo")], " ")]
     }
 
     /// What a notice carries for its buttons.
     nonisolated struct Info: Sendable {
         var folder: UUID?, entry = 0, keys: [String] = [], day = "", to = "", ticket = ""
-        var fields: [String: Any] { ["folder": folder?.uuidString ?? "", "entry": entry, "keys": keys, "day": day, "to": to, "ticket": ticket] }
-        init(folder: UUID?, entry: Int, keys: [String] = [], day: String = "", to: String = "", ticket: String = "") {
+        /// The booking that an evening asks about, and for Undo what an answer changed, as it was.
+        var about: UUID?, asked = 0, was = Data()
+        var fields: [String: Any] { ["folder": folder?.uuidString ?? "", "entry": entry, "keys": keys, "day": day, "to": to, "ticket": ticket, "about": about?.uuidString ?? "", "asked": asked, "was": was] }
+        init(folder: UUID?, entry: Int, keys: [String] = [], day: String = "", to: String = "", ticket: String = "", about: UUID? = nil, asked: Int = 0, was: Data = Data()) {
+            self.about = about; self.asked = asked; self.was = was
             self.folder = folder; self.entry = entry; self.keys = keys; self.day = day; self.to = to; self.ticket = ticket
         }
         init(_ f: [AnyHashable: Any]) {
-            self.init(folder: (f["folder"] as? String).flatMap(UUID.init), entry: f["entry"] as? Int ?? 0, keys: f["keys"] as? [String] ?? [], day: f["day"] as? String ?? "", to: f["to"] as? String ?? "", ticket: f["ticket"] as? String ?? "")
+            self.init(folder: (f["folder"] as? String).flatMap(UUID.init), entry: f["entry"] as? Int ?? 0, keys: f["keys"] as? [String] ?? [], day: f["day"] as? String ?? "", to: f["to"] as? String ?? "", ticket: f["ticket"] as? String ?? "",
+                      about: (f["about"] as? String).flatMap(UUID.init), asked: f["asked"] as? Int ?? 0, was: f["was"] as? Data ?? Data())
         }
     }
 
@@ -258,19 +278,21 @@ enum AheadBell {
     nonisolated static func mine(_ name: String) -> Bool { name.hasPrefix(front) || name == done || name.hasPrefix(arrived) }
 
     /// A button of a notice, or its end. No page has to be open for it.
-    static func did(_ act: String, _ i: Info, _ app: AppModel) async {
+    static func did(_ act: String, _ i: Info, _ app: AppModel, words: String = "") async {
         let work = app.folders.work, now = app.folders.now()
         switch act {
         case closed:
             guard let one = one(i, app), let f = one.folder.flatMap(app.store.folder), let id = work.close(f, one.card) else { return }
-            let c = UNMutableNotificationContent()
-            c.title = "\(one.card.closing) at \(FolderTrip.shown(Moment(now, .current).minute))"; c.categoryIdentifier = done; c.interruptionLevel = .passive; c.userInfo = Info(folder: f.id, entry: id).fields
-            _ = await center.add(UNNotificationRequest(identifier: done, content: c, trigger: nil))
+            await did("\(one.card.closing) at \(FolderTrip.shown(Moment(now, .current).minute))", Info(folder: f.id, entry: id))
             await left(i, app, now)
         case way, ticket: await left(i, app, now)
         case undo:
-            if let f = i.folder.flatMap(app.store.folder) { work.reopen(f, i.entry) }
+            if let f = i.folder.flatMap(app.store.folder) {
+                if let was = try? JSONDecoder().decode([FolderEntry].self, from: i.was) { await work.undo(f, entries: was); await stands(app, now) } else { work.reopen(f, i.entry) }
+            }
             center.drop(shown: [done])
+        case typed: await answered(i, app, now, words)
+        case _ where act.hasPrefix(pick): await answered(i, app, now, String(act.dropFirst(pick.count)))
         case UNNotificationDismissActionIdentifier:
             var m = memory(app)
             m.caughtUp(now)
@@ -278,6 +300,35 @@ enum AheadBell {
             keep(m, app)
         default: break
         }
+    }
+    private static func did(_ words: String, _ i: Info) async {
+        let c = UNMutableNotificationContent()
+        c.title = words; c.categoryIdentifier = done; c.interruptionLevel = .passive; c.userInfo = i.fields
+        _ = await center.add(UNNotificationRequest(identifier: done, content: c, trigger: nil))
+    }
+    /// Puts the answer into the folder. What cannot be read as a time leaves the question, which then says how to write one.
+    private static func answered(_ i: Info, _ app: AppModel, _ now: Date, _ words: String) async {
+        guard let o = app.folders.moments().first(where: { $0.folder == i.about && $0.ask?.entry.id == i.asked }), let ask = o.ask, let f = i.about.flatMap(app.store.folder) else { return await stands(app, now) }
+        guard let c = ask.typed ? AheadAsk.time(words).map({ AheadAsk.typed(ask, o.card, $0) }) : ask.picks.first(where: { $0.label == words }) else { return await stands(app, now, again: ask.typed) }
+        let was = await app.folders.work.choose(f, ask.entry.id, c)
+        guard !was.isEmpty else { return await stands(app, now) }
+        // The person set it, so the evening does not ring once more for the new time.
+        var m = memory(app)
+        m.named.formUnion(app.folders.moments().filter { $0.folder == i.about && $0.card.sources.contains { o.card.sources.contains($0) } }.map(\.key))
+        keep(m, app)
+        await stands(app, now)
+        // A locked iPhone shows this too, so it names nothing.
+        await did(ask.typed || c.part.isEmpty && o.card.places.count < 2 ? "Set to \(c.label)" : "Your answer is kept", Info(folder: f.id, entry: o.card.entryId, was: (try? JSONEncoder().encode(was)) ?? Data()))
+    }
+    /// iOS took the evening away with the button. It stands there again without a sound, with what is right now. `again`: what was typed was no time.
+    private static func stands(_ app: AppModel, _ now: Date, again: Bool = false) async {
+        let zone = TimeZone.current, day = Day(now, zone).plus(days: 1)
+        guard var say = Ahead.eveningOf(filled(app, now), day, zone), now < say.until else { return }
+        var m = memory(app)
+        let b = bell(say, evening, day, at: now)
+        if again, let w = say.ask?.words { say.text = say.text.replacingOccurrences(of: w, with: AheadAsk.again) }
+        await post(b, say, sound: false, &m)
+        keep(m, app)
     }
     /// iOS takes a notice away with every button of it. What of `i` is still open is shown again without a sound.
     private static func left(_ i: Info, _ app: AppModel, _ now: Date) async {

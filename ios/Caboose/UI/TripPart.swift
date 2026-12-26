@@ -154,6 +154,7 @@ struct NextMomentCardView: View {
             Text(card.title).voice(.title).fixedSize(horizontal: false, vertical: true)
             if !Ahead.told(card).isEmpty { Text(Ahead.told(card)).voice(.body).fixedSize(horizontal: false, vertical: true) }
             if brief == nil { CompareNotes(state: state, ids: card.sources, acts: acts) }
+            if brief == nil, let primary, let two = BookingCompare.card(card, state) { CompareNote(entry: primary, note: two, acts: acts) }
             if let brief, !brief.leave.isEmpty, !lost { Text(brief.leave).voice(.title).fixedSize(horizontal: false, vertical: true) }
             if brief == nil, leads, !lost, !leaving.isEmpty { LeaveLines(folder: folder, card: card, state: leaving) }
             // The short card at the largest text has its buttons before the details, so that the first one is on the screen.

@@ -137,6 +137,41 @@ class AheadShotsUiTest {
         runBlocking { stay(); health(); val f = dao.keptOnce().single { it.kind == Folder.HEALTH }.id; dao.updateEntries(dao.entriesOnce(f).map { it.copy(place = """{"at":"Praxis Linde","address":"7 Elm Street, Selvhaven","lat":54.325,"lon":10.16}""") }) }
         look("leave-health", at(day, "08:20"), "Leave by 08:50", "Unlock to see more")
     }
+    /** The evening asks: which of two times is right, and at what time something is. */
+    @Test fun theQuestionOfTwoTimes() { runBlocking { asks(two = true) }; look("ask", at(day.minusDays(1), "18:00"), "Which time is right?", "Unlock to see where") }
+    @Test fun theQuestionForATime() { runBlocking { asks(two = false) }; look("asktime", at(day.minusDays(1), "18:00"), "At what time is it?", "Unlock to see where") }
+    /** Tapped and typed in the shade itself: the entry has the answer, and the notice says so with **Undo**. */
+    @Test fun theAnswerInTheNotice() {
+        for (two in listOf(true, false)) {
+            clean(); runBlocking { asks(two) }; unlock(); shell("cmd statusbar expand-notifications")
+            val label = if (two) "17:00" else "Enter the time"
+            wait(label) {
+                val nm = ctx.getSystemService(NotificationManager::class.java)
+                if (nm.activeNotifications.none { it.tag == AheadWatch.TAG }) { ctx.getSharedPreferences(AheadWatch.TAG, Application.MODE_PRIVATE).edit().clear().commit(); runBlocking { AheadWatch.run(ctx, now = at(day.minusDays(1), "18:00")) } }
+                button(label) != null
+            }
+            press(button(label)!!)
+            if (!two) { wait("the field") { nodes(inst.uiAutomation.rootInActiveWindow).any { it.isEditable } }; shot("notice-asktime-typing"); shell("input text 19:30"); shell("input keyevent ENTER") }
+            val time = if (two) "17:00" else "19:30"
+            val f = runBlocking { dao.keptOnce().single().id }
+            wait("the folder has $time") { runBlocking { dao.entriesOnce(f) }.any { it.value == "${day}T$time" && it.fix == FolderEntry.MINE } }
+            // Android closes the shade on some taps. The answer stands in it all the same.
+            shell("cmd statusbar expand-notifications"); wait("Set to $time") { "Set to $time" in shown() }; shot("notice-answered-${if (two) "tapped" else "typed"}")
+            shell("cmd statusbar collapse")
+        }
+    }
+    private fun nodes(n: AccessibilityNodeInfo?): List<AccessibilityNodeInfo> = if (n == null) emptyList() else listOf(n) + (0 until n.childCount).flatMap { nodes(n.getChild(it)) }
+    private fun button(label: String) = nodes(inst.uiAutomation.rootInActiveWindow).firstOrNull { it.text?.toString() == label }
+    /** A tap where the person taps, once the shade rests. */
+    private fun press(n: AccessibilityNodeInfo) { inst.uiAutomation.waitForIdle(700, 10_000); val r = android.graphics.Rect(); n.refresh(); n.getBoundsInScreen(r); shell("input tap ${r.centerX()} ${r.centerY()}") }
+    private suspend fun asks(two: Boolean) {
+        val ms = System.currentTimeMillis() - 864_000_000L; val f = dao.insert(Folder(name = "Selvhaven in March", state = Folder.KEPT, createdAt = ms, checkedAt = ms, seenAt = ms, kind = Folder.TRIP))
+        suspend fun mail(uid: Long, name: String, text: String) = dao.insertMail(FolderMail(folderId = f, account = "1", box = "all", uid = uid, messageId = "<a$uid@trip.example>", sender = "post@trip.example", senderName = name, subject = "Booking", at = ms, text = text, place = FolderMail.IN, readAt = ms))
+        fun plan(mail: Long, words: String, value: String, leg: Leg) = FolderEntry(folderId = f, kind = Leg.KIND, words = words, value = value, quote = words, source = FolderEntry.MAIL, sourceId = mail, at = ms, plan = leg.text)
+        val car = Leg(type = Leg.CAR, name = "Kestrel Cars", booking = "KC-7719", from = Spot("Kestrel Cars", address = "4 Harbour Road, 7410 Selvhaven"), end = "${day.plusDays(4)}T17:00")
+        dao.insertEntries(if (two) listOf(plan(mail(1, "Kestrel Cars", "Pick-up at 10:00."), "Rental car", "${day}T10:00", car), plan(mail(2, "Kestrel Cars", "Pick-up at 17:00."), "Rental car", "${day}T17:00", car))
+            else listOf(plan(mail(3, "Gasthof Lind", "Your table is booked."), "Table for two", "$day", Leg(type = Leg.TABLE, name = "Gasthof Lind", from = Spot("Gasthof Lind", address = "2 Mill Lane, Selvhaven")))))
+    }
     private fun known(vararg l: Pair<String, Pair<Double, Double>>) { val m = l.toMap(); LeaveDesk.lookup = { _, a -> m[a]?.let { app.caboose.place.Located(app.caboose.place.Spot(it.first, it.second)) } } }
     private suspend fun stay() {
         val ms = System.currentTimeMillis() - 864_000_000L; val f = dao.insert(Folder(name = "The night before", state = Folder.KEPT, createdAt = ms, checkedAt = ms, seenAt = ms, kind = Folder.TRIP))

@@ -235,6 +235,41 @@ final class OnBallShotsUITests: ScreenTest {
     func testNotices() throws { try locks { try notices("onballnotice", ["evening": "Tomorrow 11:30: pick up the car", "go": "Pick-up at 11:30"], open: "4 Harbour Road", $0, "Unlock to see where") } }
     func testNoticesOfAVisit() throws { try locks { try notices("onballnoticehealth", ["evening": "Tomorrow: appointment", "go": "Appointment, 09:30"], open: "Dr. Linde", $0, "Unlock to see more") } }
     func testNoticeOfToday() throws { try locks { try notices("onballnoticetoday", ["today": "Today: a booking"], open: "2 Castle Hill", $0, "Unlock to see where") } }
+    /// The evening asks which of two times is right. For its buttons see `AheadTests`: the simulator shows none on its lock screen.
+    func testNoticeThatAsks() throws { try locks { try notices("onballasknotice", ["ask": "Tomorrow 10:00 or 17:00: pick up the car"], open: "Which time is right?", $0, "Unlock to see where") } }
+    func testNoticeThatAsksForATime() throws { try locks { try notices("onballasktime", ["asktime": "Tomorrow: "], open: "At what time is it?", $0, "Unlock to see where") } }
+    /// Pulled open on the Home Screen, the notice has the two times as buttons, and the tapped one is on the card.
+    func testTheAnswerInTheNotice() {
+        app.launchEnvironment = ["CABOOSE_FRESH": "1", "CABOOSE_SEED_NAV": "onballasknotice", "CABOOSE_SEED_THEME": "light", "CABOOSE_NOTICE_SECONDS": "15", "CABOOSE_LOCK": "none"]
+        app.launch()
+        if question("Allow").waitForExistence(timeout: 5) { allow("Allow") }
+        seen("Compare the time")
+        XCUIDevice.shared.press(.home)
+        let home = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let notice = home.descendants(matching: .any).matching(identifier: "NotificationShortLookView").firstMatch
+        XCTAssertTrue(notice.waitForExistence(timeout: 40), home.debugDescription)
+        notice.press(forDuration: 1.5)
+        let time = home.buttons["17:00"].firstMatch
+        XCTAssertTrue(time.waitForExistence(timeout: patience), home.debugDescription)
+        shotNow("iphone-notice-ask-open")
+        time.tap()
+        app.activate()
+        XCTAssertTrue(holding("Compare the time").firstMatch.waitForNonExistence(timeout: patience), "the answer is in the folder")
+        XCTAssertTrue(holding("17:00").firstMatch.exists)
+    }
+    /// Without an answer the card has both times with their mails.
+    func testTheCardComparesTwoTimes() {
+        for size in ["normal", "largest"] {
+            launchExtra("onballasks", size); seen("Compare the time"); seen("Mail from Kestrel Cars")
+            let use = app.buttons["17:00"].firstMatch
+            lightAndDark { shot("iphone-card-compare-\($0)-\(size)") }
+            for _ in 0..<12 where !(use.exists && use.isHittable) { app.swipeUp(velocity: .slow) }
+            lightAndDark { shot("iphone-card-choices-\($0)-\(size)") }
+            use.tap()
+            XCTAssertTrue(app.buttons["Undo"].firstMatch.waitForExistence(timeout: patience)); XCTAssertFalse(use.exists, "one time is left")
+            app.buttons["Undo"].firstMatch.tap(); XCTAssertTrue(app.buttons["17:00"].firstMatch.waitForExistence(timeout: patience))
+        }
+    }
     private func locks(_ look: (_ hides: Bool) throws -> Void) throws {
         // Settings has a page for the notices of an app that has asked for them.
         app.launchEnvironment = ["CABOOSE_FRESH": "1", "CABOOSE_SEED_NAV": "onballnotice", "CABOOSE_NOTICE_SECONDS": "600"]

@@ -600,7 +600,7 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
                     if (cid != null) Links.wanted.value = Place.Chat(cid)
                 }
             }
-            val keep = { e: FolderEntry, c: BookingCompare.Choice -> away(if (c.entry == null) "Kept" else "Changed") { w -> if (c.entry == null) w.confirm(id, e.id).let { old -> { it.undoWas(id, old) } } else w.correct(id, c.entry).let { old -> { it.undo(id, entries = old) } } } }
+            val keep = { e: FolderEntry, c: BookingCompare.Choice -> away(if (c.entry == null) "Kept" else "Changed") { w -> if (c.entry == null) w.confirm(id, e.id).let { old -> { it.undoWas(id, old) } } else w.choose(id, e.id, c).let { old -> { it.undo(id, entries = old) } } } }
             val acts = TripActs(!closed, show, { fixing = it.id }, { view(it) }, addOnDay = { d -> addingAt = AddChoice.Day to d }, openChat = openChat,
                 plan = if (closed) null else ({ said, marks -> away(said) { w -> val old = w.plan(id, marks); { it.undo(id, entries = old) } } }),
                 change = if (closed) null else ({ said, e -> away(said) { w -> val old = w.correct(id, e); { it.undo(id, entries = old) } } }),

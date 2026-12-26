@@ -1126,8 +1126,8 @@ struct FolderPage: View {
             keep: { e, c in
                 guard let folder else { return }
                 Task {
-                    if let new = c.entry {
-                        let old = await desk.act(folder) { await $0.correct(folder, new) }
+                    if c.entry != nil {
+                        let old = await desk.act(folder) { await $0.choose(folder, e.id, c) }
                         back = Back(said: "Changed") { Task { await desk.act(folder) { await $0.undo(folder, entries: old) } } }
                     } else {
                         let old = await desk.act(folder) { await $0.confirm(folder, e.id) }

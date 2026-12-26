@@ -3,13 +3,13 @@ import Foundation
 /// What a folder has for the list by day and for the notices: its bookings and appointments, and what was cancelled with nothing in its place.
 /// It is worked out once, and again when what it was worked out from changes.
 nonisolated struct FolderDay: Sendable {
-    struct From: Equatable, Sendable { let mails: Data, entries: Data, told: Set<String>, ended: Set<String>, hidden: Bool, zone: TimeZone, day: Day }
+    struct From: Equatable, Sendable { let mails: Data, entries: Data, told: Set<String>, ended: Set<String>, looked: [Int: Int], hidden: Bool, zone: TimeZone, day: Day }
     let from: From, booked: [Ahead.One], lost: [Ahead.One]
 
     init(_ id: UUID, _ from: From) {
         let s = FolderState(Folder.mails(from.mails), Folder.entries(from.entries), zone: from.zone), terms = AgreementTerms.of(s.given, mails: s.mails, zone: from.zone)
         self.from = from
-        booked = Ahead.of(s, from.zone, cards: from.told, ended: from.ended, hidden: from.hidden, folder: id, terms: terms)
+        booked = Ahead.of(s, from.zone, cards: from.told, ended: from.ended, hidden: from.hidden, folder: id, terms: terms, looked: from.looked)
         lost = FolderTrip.of(s, from.zone, least: 1, doubts: false).map { MomentCard.cancelled($0, terms, now: .distantPast) }.map { l in l.map { Ahead.One(card: $0, hidden: from.hidden, folder: id) } } ?? []
     }
     @concurrent static func all(_ ids: [UUID: From]) async -> [UUID: FolderDay] { Dictionary(uniqueKeysWithValues: ids.map { ($0, FolderDay($0, $1)) }) }
@@ -31,7 +31,7 @@ nonisolated struct FolderDay: Sendable {
         let shops = Set(app.store.shopPages.filter(\.isShopping).map(\.folderId)), locks = app.lock.isEnabled, letters = LetterBook(store: app.store).days
         let zone = TimeZone.current, day = Day(.now, zone)
         return app.store.folders.filter { (all || !$0.told.off || $0.id == page) && !shops.contains($0.id) }.map { f in
-            (f.id, f.state == .kept, .init(mails: f.mailData, entries: f.entryData, told: letters[f.id]?.told ?? [], ended: letters[f.id]?.ended ?? [], hidden: locks && f.isHealth, zone: zone, day: day))
+            (f.id, f.state == .kept, .init(mails: f.mailData, entries: f.entryData, told: letters[f.id]?.told ?? [], ended: letters[f.id]?.ended ?? [], looked: f.told.looked, hidden: locks && f.isHealth, zone: zone, day: day))
         }
     }
     private func day(_ id: UUID, _ from: FolderDay.From) -> FolderDay {

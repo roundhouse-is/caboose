@@ -18,7 +18,7 @@ object RentalEnd {
         val line: String get() = listOfNotNull(Leg.of(entry)?.let { desk(it, Leg.of(rental)) }?.let { it.name.ifEmpty { it.street } }, FolderCheck.date(entry.value)?.let(TripFrame::short), FolderCheck.time(entry.value)?.toString()).filter { it.isNotEmpty() }.joinToString(", ")
     }
     /** The return of [rental] that another, sure mail tells, for the notices: they come also when the rental is in doubt, and at the first of [times]. [asks]: nobody knows yet whether it is the return. */
-    class End(val rental: Long, val asks: Boolean, val times: List<LocalTime>)
+    class End(val rental: Long, val asks: Boolean, val times: List<LocalTime>, /** Each time with the entry that tells it. */ val by: List<Pair<LocalTime, Long>> = emptyList())
     class Read(val entries: List<FolderEntry>, val asks: List<Ask>, val ends: List<End> = emptyList())
 
     private enum class Fit { JOIN, ASK }
@@ -48,7 +48,8 @@ object RentalEnd {
             // What the person wrote is the one time.
             if (a.mine && end.isNotEmpty() && !asks) return@mapNotNull null
             val day = FolderCheck.date(if (asks) end else l.last().end.e.value)
-            End(id, asks, (l.map { it.end.e.value } + end).filter { FolderCheck.date(it) == day }.mapNotNull(FolderCheck::time).distinct().sorted())
+            val by = (l.map { it.end.e.value to it.end.e.id } + (end to id)).filter { FolderCheck.date(it.first) == day }.mapNotNull { (v, from) -> FolderCheck.time(v)?.let { it to from } }.distinctBy { it.first }
+            End(id, asks, by.map { it.first }.sorted(), by)
         }
         for (h in hits) {
             val b = h.end

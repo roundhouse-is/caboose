@@ -244,6 +244,39 @@ struct AheadTests {
         f.state = .closed; await goes(to: "2027-03-15T17:02"); #expect(waits().isEmpty)
     }
 
+    // MARK: The question of the evening
+
+    @Test func oneOfTwoTimesIsTappedInTheNoticeAndUndoAsksAgain() async throws {
+        let f = try folder("Selvhaven in March", Folder.tripKind)
+        f.mails.append(mail(f)); f.mails[1].paper = .mail
+        var second = entry(f, .plan, "Rental car", "2027-03-16T17:00", car); second.mail = f.mails[1].id
+        f.entries = [entry(f, .plan, "Rental car", "2027-03-16T10:00", car), second]
+        await goes(to: "2027-03-15T17:00")
+        let rang = await goes(to: "2027-03-15T18:00")
+        #expect(try words(rang.first) == ["Tomorrow 10:00 or 17:00: pick up the car", "Kestrel Cars, 4 Harbour Road, Selvhaven. Which time is right?".replacingOccurrences(of: ". Which", with: ".\nWhich"), "Unlock to see where", "10:00", "17:00"])
+        try await tap(rang.first, AheadBell.pick + "17:00", "2027-03-15T18:05")
+        let then = try #require(kept.posted.last { $0.identifier.hasPrefix(AheadBell.front) })
+        #expect(try then.content.sound == nil && words(then) == ["Tomorrow 17:00: pick up the car", "Kestrel Cars, 4 Harbour Road, Selvhaven.", "Unlock to see where"])
+        let did = try #require(kept.posted.last { $0.identifier == AheadBell.done })
+        #expect(did.content.title == "Set to 17:00")
+        try await tap(did, AheadBell.undo, "2027-03-15T18:06")
+        #expect(kept.posted.last { $0.identifier.hasPrefix(AheadBell.front) }?.content.title == "Tomorrow 10:00 or 17:00: pick up the car")
+    }
+
+    @Test func aMissingTimeIsTypedInTheNotice() async throws {
+        let f = try folder("Selvhaven in March", Folder.tripKind)
+        f.entries = [entry(f, .plan, "Table for two", "2027-03-16", Leg(type: Leg.table, name: "Gasthof Lind"))]
+        await goes(to: "2027-03-15T17:00")
+        let rang = try #require(await goes(to: "2027-03-15T18:00").first), kind = try #require(AheadBell.kinds.first { $0.identifier == rang.content.categoryIdentifier })
+        #expect(kind.actions.count == 1 && kind.actions[0] is UNTextInputNotificationAction && rang.content.body.hasSuffix(AheadAsk.when))
+        await AheadBell.did(AheadBell.typed, AheadBell.Info(rang.content.userInfo), app, words: "in the evening")
+        #expect(kept.posted.last?.content.body.hasSuffix(AheadAsk.again) == true)
+        await AheadBell.did(AheadBell.typed, AheadBell.Info(rang.content.userInfo), app, words: "19:30")
+        await PlannedNotices.fit()
+        #expect(kept.posted.last { $0.identifier.hasPrefix(AheadBell.front) }?.content.title == "Tomorrow 19:30: Table at Gasthof Lind")
+        #expect(waits().first == "2027-03-16T18:30", "the time to go is planned for it")
+    }
+
     // MARK: Never wrong, never twice
 
     @Test func aMailThatMovesTheTimeLeavesOneNoticeWithTheNewTime() async throws {

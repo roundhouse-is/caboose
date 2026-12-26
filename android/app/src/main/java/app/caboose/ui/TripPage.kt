@@ -145,6 +145,8 @@ internal fun NextMomentCard(card: MomentCard.Card, state: FolderState, files: Li
             if (time.isNotBlank()) listOf(if (brief == null || elsewhere.isNotEmpty()) card.zone else "", elsewhere).filter { it.isNotEmpty() }.joinToString(", ").let { if (it.isNotEmpty()) Text(it, style = T.small, color = C.text) }
             Text(if (card.legType == Leg.CAR) street(card.title) else card.title, style = T.bold.copy(fontSize = if (bigText()) 22.sp else 24.sp, lineHeight = if (bigText()) 28.sp else 30.sp), color = C.text)
             if (brief == null) CompareNotes(state, card.sources, acts)
+            val two = remember(card, state) { if (brief == null) BookingCompare.card(card, state) else null }
+            if (two != null && primary != null) CompareNote(primary, two, acts)
             Ahead.told(card).let { if (it.isNotEmpty()) Text(it, style = T.body, color = C.text) }
             if (brief != null) { if (brief.leave.isNotEmpty() && !lost) Text(brief.leave, style = T.bold.copy(fontSize = 22.sp, lineHeight = 28.sp), color = C.text) } else if (leads && !lost) LeaveLines(card, leave, rememberNow())
             if (early) buttons()

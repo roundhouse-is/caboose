@@ -279,7 +279,7 @@ nonisolated enum FolderRead {
         guard let from = raw.firstIndex(of: "{"), let to = raw.lastIndex(of: "}"), from < to, let o = JSON.parse(String(raw[from...to])), o.fields != nil else { return nil }
         return o
     }
-    private static func items(_ raw: String, _ name: String) -> [JSON]? { whole(raw)?[name]?.items?.filter { $0.fields != nil } }
+    static func items(_ raw: String, _ name: String) -> [JSON]? { whole(raw)?[name]?.items?.filter { $0.fields != nil } }
     private static func word(_ o: JSON, _ k: String) -> String { (o[k]?.word ?? "").trimmingCharacters(in: .whitespacesAndNewlines) }
 
     /// The title the reading gave each paper in `pieces`, by its id. A file name copied back as the title is left out.

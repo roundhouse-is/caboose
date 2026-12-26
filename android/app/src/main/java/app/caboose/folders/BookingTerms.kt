@@ -45,6 +45,12 @@ object BookingTerms {
         return a.name.isNotBlank() && plain(a.name) == plain(b.name)
     }
 
+    /** True when [a] and [b] are two places for sure: two addresses, each with its house. A town, a station or a desk without one can be the same place in other words. */
+    fun twoPlaces(a: Spot, b: Spot): Boolean {
+        fun house(s: Spot) = parts(s).any { p -> p.any(Char::isDigit) && words(p).any { it.length >= 3 && it.all(Char::isLetter) } && words(p).none(::postcode) }
+        return house(a) && house(b) && !onePart(street(a), street(b)) && !onePlace(a, b) && !onePlace(b, a)
+    }
+
     /** True when [b] has the address [a], with the street too: "Selvhaven" is only the town of "9 Station Square, Selvhaven". */
     fun oneDesk(a: Spot, b: Spot): Boolean = b.address.isNotBlank() && onePlace(a, b) && onePart(street(a), street(b))
 

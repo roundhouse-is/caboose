@@ -36,7 +36,7 @@ class ActionReceiver : BroadcastReceiver() {
             FolderWatch.ACTION_DUE -> async { FolderWatch.ring(ctx) }
             FolderWatch.ACTION_DONE, FolderWatch.ACTION_MEDICINE, FolderWatch.ACTION_LATER, FolderWatch.ACTION_CLOSE, FolderWatch.ACTION_GONE -> async { FolderWatch.answer(ctx, intent.action!!, intent.getLongExtra(FolderWatch.EXTRA_ID, -1)) }
             AheadWatch.ACTION_DUE -> async { AheadWatch.run(ctx) }
-            AheadWatch.ACTION_CLOSE, AheadWatch.ACTION_UNDO, AheadWatch.ACTION_GONE -> async { AheadWatch.answer(ctx, intent) }
+            AheadWatch.ACTION_CLOSE, AheadWatch.ACTION_UNDO, AheadWatch.ACTION_GONE, AheadWatch.ACTION_ANSWER, AheadWatch.ACTION_ASK_AGAIN -> async { AheadWatch.answer(ctx, intent) }
             Scheduler.ACTION_ALARM -> if (auto >= 0) Scheduler.fire(ctx, auto)
         }
     }

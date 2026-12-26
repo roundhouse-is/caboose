@@ -2013,7 +2013,7 @@
           "now": "2027-02-08T18:00",
           "evening": [
             "Tomorrow by 08:00: return the car",
-            "Two times are told: 08:00 and 23:00. Kestrel Cars, Kornmark.",
+            "Two times are told: 08:00 and 23:00. Kestrel Cars, Kornmark.\nWhich time is right?",
             "Tomorrow by 08:00: return the car"
           ]
         },

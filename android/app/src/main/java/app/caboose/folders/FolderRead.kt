@@ -246,7 +246,7 @@ object FolderRead {
         if (from < 0 || to < from) return null
         return runCatching { Json.parseToJsonElement(raw.substring(from, to + 1)).jsonObject }.getOrNull()
     }
-    private fun items(raw: String, name: String): List<JsonObject>? = (whole(raw)?.get(name) as? JsonArray)?.mapNotNull { it as? JsonObject }
+    internal fun items(raw: String, name: String): List<JsonObject>? = (whole(raw)?.get(name) as? JsonArray)?.mapNotNull { it as? JsonObject }
 
     /** The title the reading gave each paper in [pieces], by its id. A file name copied back as the title is left out. */
     fun titles(raw: String, pieces: List<Piece>): Map<Long, String> = (whole(raw)?.get("titles") as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }.mapNotNull { o ->

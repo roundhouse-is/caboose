@@ -101,6 +101,8 @@ data class FolderTold(
     val kinds: Int = 0,
     /** The person saw that the first look through the mailboxes of Your bills is done. */
     val billsDone: Boolean = false,
+    /** The newest mail with which the folder was looked through for what a booking lacks, by the entry of the booking, see [FolderWork.lookAhead]. */
+    val looked: Map<Long, Long> = emptyMap(),
 ) {
     fun say(keys: Collection<String>, day: LocalDate) = copy(said = (said - keys.toSet() + keys.map { it to (said[it] ?: "$day") }).entries.toList().takeLast(MOST).associate { it.key to it.value })
     fun move(about: String, to: LocalDate) = copy(moved = (moved - about + (about to "$to")).entries.toList().takeLast(MOST).associate { it.key to it.value }, out = emptyList())

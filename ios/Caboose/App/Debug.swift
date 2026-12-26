@@ -865,7 +865,7 @@ enum Debug {
     /// Towns the geocoder is said to know, for UI tests with invented places (`CABOOSE_SEED_PLACES=Selvhaven,Tindvik`).
     static var places: Set<String>? { env["CABOOSE_SEED_PLACES"].map { Set($0.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }) } }
     /// The nav seeds of trips: the page of one, step 1, 2 or 3 of a new one, a trip that asks When?, and one whose days a booking gave.
-    static let tripSeeds: Set<String> = ["trip", "tripstart", "tripcalendar", "tripwhere", "tripwhen", "tripknown", "tripother", "tripoutside", "triptickets", "triptells", "ticketday", "ticketdaylost", "ticketdaynotice", "ticketdaylink", "ticketdaygo", "ticketdaystands", "tripcancelask", "tripcancelled", "tripreceipts", "tripnomail", "tripfailmail", "tripcalendarasks", "tripboarding1", "tripboarding2", "tripboardingcutout", "trippass", "triprental", "terms", "termschat", "tripnumbers", "tripbybooking", "tripstops", "tripstopsempty", "onball", "onballchats", "onballtrains", "onballafter", "onballreturn", "onballhealth", "onballsoon", "onballmerged", "onballflight", "onballvisits", "onballappointment", "onballcancelled", "onballmoved", "onballoneway", "onballhotel", "onballpaper", "onballearlier", "onballday", "onballdaylist", "onballdayeve", "onballdayevelist", "onballdaylost", "onballnotice", "onballnoticehealth", "onballnoticetoday", "onballeve", "onballstay", "onballleave", "onballleaveask", "onballleavevisit", "onballleavenotice", "onballleavenoticehealth"]
+    static let tripSeeds: Set<String> = ["trip", "tripstart", "tripcalendar", "tripwhere", "tripwhen", "tripknown", "tripother", "tripoutside", "triptickets", "triptells", "ticketday", "ticketdaylost", "ticketdaynotice", "ticketdaylink", "ticketdaygo", "ticketdaystands", "tripcancelask", "tripcancelled", "tripreceipts", "tripnomail", "tripfailmail", "tripcalendarasks", "tripboarding1", "tripboarding2", "tripboardingcutout", "trippass", "triprental", "terms", "termschat", "tripnumbers", "tripbybooking", "tripstops", "tripstopsempty", "onball", "onballchats", "onballtrains", "onballafter", "onballreturn", "onballhealth", "onballsoon", "onballmerged", "onballflight", "onballvisits", "onballappointment", "onballcancelled", "onballmoved", "onballoneway", "onballhotel", "onballpaper", "onballearlier", "onballday", "onballdaylist", "onballdayeve", "onballdayevelist", "onballdaylost", "onballnotice", "onballnoticehealth", "onballnoticetoday", "onballeve", "onballstay", "onballleave", "onballleaveask", "onballleavevisit", "onballleavenotice", "onballleavenoticehealth", "onballasks", "onballasknotice", "onballasktime"]
     static var navSeed: String? { env["CABOOSE_SEED_NAV"].flatMap { $0.isEmpty ? nil : $0 } }
     static var foldersSeed: String? { env["CABOOSE_SEED_FOLDERS"].flatMap { $0.isEmpty ? nil : $0 } }
     /// Invented data shared by the shell redesign screenshots on both phones (`home18`, `settings17`, `folders19`, `chat4`).
@@ -1305,9 +1305,9 @@ enum Debug {
             return
         }
         // On the ball extra shots: two trains under one booking number, tomorrow after a pick-up, the car return, and a locked health folder.
-        if ["onballtrains", "onballafter", "onballreturn", "onballhealth", "onballsoon", "onballmerged", "onballflight", "onballvisits", "onballappointment", "onballcancelled", "onballmoved", "onballoneway", "onballhotel", "onballpaper", "onballearlier", "onballday", "onballdaylist", "onballdayeve", "onballdayevelist", "onballdaylost", "onballnotice", "onballnoticehealth", "onballnoticetoday", "onballeve", "onballstay", "onballleave", "onballleaveask", "onballleavevisit", "onballleavenotice", "onballleavenoticehealth"].contains(navSeed) {
+        if ["onballtrains", "onballafter", "onballreturn", "onballhealth", "onballsoon", "onballmerged", "onballflight", "onballvisits", "onballappointment", "onballcancelled", "onballmoved", "onballoneway", "onballhotel", "onballpaper", "onballearlier", "onballday", "onballdaylist", "onballdayeve", "onballdayevelist", "onballdaylost", "onballnotice", "onballnoticehealth", "onballnoticetoday", "onballeve", "onballstay", "onballleave", "onballleaveask", "onballleavevisit", "onballleavenotice", "onballleavenoticehealth", "onballasks", "onballasknotice", "onballasktime"].contains(navSeed) {
             // The notices of a day ahead are planned at any time of the day, see `CABOOSE_NOTICE_SECONDS`.
-            let ctx = app.store.context, real = Date.now, today = ["onballnotice", "onballnoticehealth", "onballleavenotice", "onballleavenoticehealth"].contains(navSeed) ? Day(real, .current).plus(days: 2) : Debug.today ?? Day(real, .current)
+            let ctx = app.store.context, real = Date.now, today = ["onballnotice", "onballnoticehealth", "onballleavenotice", "onballleavenoticehealth", "onballasknotice", "onballasktime"].contains(navSeed) ? Day(real, .current).plus(days: 2) : Debug.today ?? Day(real, .current)
             let names = Set(["Tindvik rail day", "Tindvik soon", "Brightwater pickup", "Brightwater car return", "Oslo flight day", "Selvhaven visits", "Selvhaven stay", "Brightwater one way", "Your health", "Selvhaven in March", "Flat on Elm Street"])
             for f in app.store.everyFolder where names.contains(f.name) { ctx.delete(f) }
             let sent = real.addingTimeInterval(-10 * 86_400)
@@ -1392,6 +1392,22 @@ enum Debug {
             // `onballdayeve`: at eight in the evening, with a flight at six the next morning. `onballdaylost`: with a train in two weeks that
             // was cancelled.
             let eve = navSeed?.hasPrefix("onballdayeve") == true, gone = navSeed == "onballdaylost", whole = eve || gone || navSeed == "onballday" || navSeed == "onballdaylist"
+            // A booking whose mail and paper tell two times, or a table without one: the card compares, and the evening asks.
+            if ["onballasks", "onballasknotice", "onballasktime"].contains(navSeed) {
+                let f = start("Brightwater pickup", today, today.plus(days: 4)), local = navSeed == "onballasks" ? "Europe/Berlin" : TimeZone.current.identifier
+                let m1 = mail(f, 1, "bookings@kestrel-cars.example", "Kestrel Cars", "Your Kestrel Cars booking KC-7719", "Booking number KC-7719. Pick-up at 10:00.")
+                var m2 = mail(f, 2, "bookings@kestrel-cars.example", "Kestrel Cars", "Voucher KC-7719.pdf", "Voucher KC-7719. Pick-up at 17:00.")
+                m2.paper = .mail
+                let car = Leg(type: Leg.car, name: "Kestrel Cars", booking: "KC-7719", from: TripSpot(name: "Kestrel Cars", address: "4 Harbour Road, 7410 Selvhaven", phone: "+49 30 5550 7788", zone: local), end: Moment(today.plus(days: 4), 17 * 60).iso)
+                let m3 = mail(f, 3, "post@gasthof-lind.example", "Gasthof Lind", "Your table", "Your table for two is booked.")
+                let table = Leg(type: Leg.table, name: "Gasthof Lind", from: TripSpot(name: "Gasthof Lind", address: "2 Mill Lane, Selvhaven", zone: local))
+                f.mails = navSeed == "onballasktime" ? [m3] : [m1, m2]
+                f.entries = navSeed == "onballasktime" ? [plan(f, m3, today.iso, "Table for two", "Your table for two is booked.", table)]
+                    : [plan(f, m1, Moment(today, 10 * 60).iso, "Rental car", "Pick-up at 10:00.", car), plan(f, m2, Moment(today, 17 * 60).iso, "Rental car", "Pick-up at 17:00.", car)]
+                try? ctx.save()
+                router.path = [.folder(f.id)]
+                return
+            }
             if navSeed == "onballearlier" || navSeed == "onballnotice" || whole {
                 let f = start("Brightwater pickup", today, today.plus(days: 4)), local = navSeed == "onballnotice" ? TimeZone.current.identifier : "Europe/Berlin"
                 let m1 = mail(f, 1, "tickets@norland-rail.example", "Norland Rail", "Your train ticket", "Train R 41 Tindvik to Selvhaven at 05:10.")

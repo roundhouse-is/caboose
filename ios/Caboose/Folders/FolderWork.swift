@@ -1182,6 +1182,13 @@ struct FolderWork {
         settle(cur)
         return [old]
     }
+    /// The person picks `c` for the booking `entry`, see `BookingCompare.card`. Gives the entries as they were.
+    @discardableResult func choose(_ f: Folder, _ entry: Int, _ c: BookingCompare.Choice) async -> [FolderEntry] {
+        if !c.part.isEmpty { return await rental(f, entry, c.part) }
+        var old: [FolderEntry] = []
+        for e in [c.entry].compactMap(\.self) + c.also { old += await correct(f, e) }
+        return old
+    }
     /// The person says what a rental without a return is: `Leg.partEnd` of another one or a car of its own. Gives the entry as it was.
     @discardableResult func rental(_ f: Folder, _ id: Int, _ part: String) async -> [FolderEntry] {
         guard let cur = editable(f) else { return [] }
@@ -1642,6 +1649,41 @@ struct FolderWork {
             all[i].place = p
             now.entries = all
             save()
+        }
+    }
+
+    /// Looks through the folder once for what each booking of the next two days lacks: its time, address, number or telephone. After that only
+    /// when a new mail about it is there. What stands in a mail as the model says is kept with that mail, and all else stays open. A server that
+    /// does not answer leaves it for the next time.
+    func lookAhead(_ id: UUID) async {
+        guard let f = open(id) else { return }
+        let s = FolderState(f.mails, f.entries, zone: zone), start = now()
+        for c in Ahead.of(s, zone).map(\.card) where !c.closed && !c.cancelled && !c.asks && c.at > start && c.at <= start + AheadLook.within {
+            guard let e = s.given.first(where: { $0.id == c.entryId }), let cur = open(id) else { continue }
+            let lacks = AheadLook.lacks(c), mails = AheadLook.about(c, e, s).sorted { $0.at < $1.at }
+            guard !lacks.isEmpty, let newest = mails.map(\.id).max(), cur.told.looked[e.id] ?? 0 < newest else { continue }
+            var found: [AheadLook.Found] = []
+            do {
+                let m = try await model()
+                for pieces in FolderRead.batches(mails, room: m.room - AheadLook.ask.count) {
+                    for _ in 0..<2 {
+                        if let l = AheadLook.found(try await m.ask(AheadLook.ask, AheadLook.input(c, lacks, pieces, cur.shown, zone)), pieces, c, lacks) { found += l; break }
+                    }
+                }
+            } catch { return }
+            // The folder may have changed while the server read: only the same booking, as it was, takes it.
+            guard let now = open(id), let i = now.entries.firstIndex(where: { $0.id == e.id }), now.entries[i].value == e.value, now.entries[i].plan == e.plan, !now.entries[i].mine, !now.entries[i].gone else { continue }
+            let ids = Set(now.entries.map(\.id)), old = now.entries[i]
+            now.told.looked = now.told.looked.filter { ids.contains($0.key) }.merging([e.id: newest]) { $1 }
+            // An appointment keeps its one entry. A booking takes from another mail as from any that is read.
+            let sure = AheadLook.sure(found), own = sure.filter { old.kind != .plan || $0.mail.id == old.mail }
+            if !own.isEmpty { now.entries[i] = AheadLook.with(old, c, own) }
+            for l in Dictionary(grouping: sure.filter { f in !own.contains(f) }, by: \.mail.id).sorted(by: { $0.key < $1.key }).map(\.value) {
+                var new = AheadLook.with(old, c, l)
+                new.id = now.numbered(); new.mail = l[0].mail.id; new.at = l[0].mail.at; new.quote = l[0].quote; new.doubt = nil; new.confirmed = false; new.replaced = nil
+                now.entries.append(new)
+            }
+            if sure.isEmpty { save() } else { settle(now) }
         }
     }
 

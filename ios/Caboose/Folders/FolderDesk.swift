@@ -708,6 +708,8 @@ struct FolderStart: Equatable { var step = 1, about = "", boxes: Set<Int> = [], 
             // iOS may have started the app for this, and then nothing is known of the server yet.
             if app.link != .ok { await app.refresh(quiet: true) }
             for id in regular.map(\.id) where !Task.isCancelled { await look(id).value }
+            // What the evening would have to ask is looked for in the folder first.
+            for id in regular.map(\.id) where !Task.isCancelled { await work.lookAhead(id) }
             if let timed { RunLog.shared.end(timed, Task.isCancelled ? .cut : .done) }
             RunLog.shared.ask(.mail, at: start + Self.every)
         } else if !looks { RunLog.shared.forget(.mail) }
