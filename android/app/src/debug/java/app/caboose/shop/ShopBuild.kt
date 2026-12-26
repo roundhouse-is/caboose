@@ -9,6 +9,7 @@ import app.caboose.data.Conversation
 import app.caboose.data.Message
 import app.caboose.data.ModelServer
 import app.caboose.data.Prefs
+import app.caboose.data.SavedSteps
 import app.caboose.folders.Folder
 import app.caboose.folders.FolderDesk
 import app.caboose.folders.FolderEntry
@@ -661,7 +662,7 @@ object ShopBuild {
                 m.upsert(Conversation(cid, "Headphones", now - 60_000L, now))
                 m.insert(Message(conversationId = cid, role = "user", content = "Tell me when the Orrin T3 headphones in black get cheaper", createdAt = now - 50_000L))
                 val step = app.caboose.agent.ToolStep(id = "w", name = ShopTool.NAME, status = "done", card = app.caboose.cards.FactCard(app.caboose.cards.FactCard.WATCH, at = at, title = "Orrin T3 headphones, black", ref = "$w", state = app.caboose.cards.FactCard.SET))
-                m.insert(Message(conversationId = cid, role = "assistant", kind = "text", content = "Done. I look at the 3 shops once a day and tell you when the price drops.", toolJson = kotlinx.serialization.json.Json.encodeToString(kotlinx.serialization.builtins.ListSerializer(app.caboose.agent.ToolStep.serializer()), listOf(step)), createdAt = now - 40_000L))
+                m.insert(Message(conversationId = cid, role = "assistant", kind = "text", content = "Done. I look at the 3 shops once a day and tell you when the price drops.", toolJson = SavedSteps.encode(listOf(step)), createdAt = now - 40_000L))
                 chat.open(cid)
                 "chat"
             }

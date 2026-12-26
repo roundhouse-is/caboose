@@ -20,6 +20,7 @@ import app.caboose.actions.ActionBoard
 import app.caboose.data.AppDb
 import app.caboose.data.Conversation
 import app.caboose.data.Message
+import app.caboose.data.SavedSteps
 import app.caboose.docs.DocMessage
 import app.caboose.folders.Folder
 import app.caboose.folders.FolderDesk
@@ -160,7 +161,7 @@ class MailPickShotsUiTest {
             dao.insert(Message(conversationId = "pick-1", role = "user", content = "When do I have to be at the pier?$sent", createdAt = now))
             dao.insert(Message(conversationId = "pick-1", role = "assistant", content = "At 07:10. The crossing leaves at 07:40 from pier 3, and they ask you to be there 30 minutes before.", createdAt = now + 1))
             dao.upsert(Conversation("pick-2", "The invoice", now, now)); dao.insert(Message(conversationId = "pick-2", role = "user", content = "Find the mail of the lighthouse tour", createdAt = now))
-            dao.insert(Message(conversationId = "pick-2", role = "assistant", content = "I found no mail about a lighthouse tour.", toolJson = kotlinx.serialization.json.Json.encodeToString(listOf(app.caboose.agent.ToolStep("1", "email_search", "{\"text\":\"lighthouse\"}", "done", "No messages found."))), createdAt = now + 1))
+            dao.insert(Message(conversationId = "pick-2", role = "assistant", content = "I found no mail about a lighthouse tour.", toolJson = SavedSteps.encode(listOf(app.caboose.agent.ToolStep("1", "email_search", "{\"text\":\"lighthouse\"}", "done", "No messages found."))), createdAt = now + 1))
         }
         page.runOnIdle { chat.attached.value = emptyList(); chat.open("pick-1") }; waits("At 07:10"); waits("With Ticket"); shot("27-sent")
         page.runOnIdle { chat.open("pick-2") }; waits("Look for it yourself"); shot("28-look-yourself")
@@ -168,7 +169,7 @@ class MailPickShotsUiTest {
         val card = app.caboose.mail.MailFound.card(mails.take(8).map { "$box-i${it.header.uid}" to it.header } + ("999999-i1" to mails[7].header))!!
         runBlocking {
             dao.upsert(Conversation("pick-3", "Mails from the ferry", now, now)); dao.insert(Message(conversationId = "pick-3", role = "user", content = "What came about the ferry?", createdAt = now))
-            dao.insert(Message(conversationId = "pick-3", role = "assistant", content = "There are 9. Which ferry do we take, asks Jonas.", toolJson = kotlinx.serialization.json.Json.encodeToString(listOf(app.caboose.agent.ToolStep("1", "email_search", "{\"text\":\"ferry\"}", "done", "Found 9.", card = card))), createdAt = now + 1))
+            dao.insert(Message(conversationId = "pick-3", role = "assistant", content = "There are 9. Which ferry do we take, asks Jonas.", toolJson = SavedSteps.encode(listOf(app.caboose.agent.ToolStep("1", "email_search", "{\"text\":\"ferry\"}", "done", "Found 9.", card = card))), createdAt = now + 1))
         }
         page.runOnIdle { chat.open("pick-3") }; waits("Mail, 9 found"); page.runOnIdle { chat.attached.value = emptyList() }; shot("40-card"); tap("Show all 9"); waits("Rehearsal"); shot("41-all")
         tap("Your crossing on 14"); waits("pier 3"); shot("42-mail"); tap("Add to a folder"); waits("Keep in a folder"); shot("43-folders"); tap("Tejo in January"); waits("It is in Tejo in January already"); shot("44-kept"); tap("Back to the chat")
