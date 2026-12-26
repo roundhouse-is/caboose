@@ -24,7 +24,8 @@ class DayListTest {
 
     private fun board(rows: List<JsonObject>, now: ZonedDateTime) = ActionRules.build(rows.map { o ->
         ActionInput(id = o.str("id"), kind = ActionKind.of(o.str("kind"))!!, title = o.str("title"), fromKind = "Folder", fromName = "Bike service", at = 0,
-            dueDay = o.str("due").ifEmpty { null }?.let(LocalDate::parse), dueTime = o.str("time").ifEmpty { null }?.let(LocalTime::parse))
+            dueDay = o.str("due").ifEmpty { null }?.let(LocalDate::parse), dueTime = o.str("time").ifEmpty { null }?.let(LocalTime::parse),
+            target = if ("pickup" in o) ActionTarget.Pickup(o.str("id"), last = o.str("pickup") == "last", unsure = o.str("pickup") == "unsure") else ActionTarget.None)
     }, now.toLocalDate())
     private fun one(o: JsonObject): Ahead.One {
         val start = at(o.str("start")); val timed = 'T' in o.str("start")
@@ -37,12 +38,12 @@ class DayListTest {
     private fun hero(b: DayList.Board) = b.card?.let(::name).orEmpty()
 
     @Test fun `every case has its order`() {
-        val wrong = ArrayList<String>(); val cases = doc.list("cases"); assertEquals(33, cases.size)
+        val wrong = ArrayList<String>(); val cases = doc.list("cases"); assertEquals(36, cases.size)
         for (c in cases) {
             val now = at(c.str("now")); val want = c.getValue("want").jsonObject; val id = c.str("id")
             fun same(what: String, a: Any?, b: Any?) { if (a != b) wrong += "$id $what: want $a, got $b" }
             val plain = board(c.list("rows"), now); val b = DayList.build(plain, c.list("booked").map(::one), c.list("lost").map(::one), now)
-            same("order", want.words("order"), order(b)); same("hero", want.str("hero"), hero(b)); same("glance", want.str("glance"), DayList.glance(DayList.glances(c.list("booked").map(::one), now.toInstant(), zone), now.toInstant())?.words.orEmpty())
+            same("order", want.words("order"), order(b)); same("hero", want.str("hero"), hero(b)); same("glance", want.str("glance"), DayList.glance(DayList.glances(c.list("booked").map(::one), now.toInstant(), zone), c.list("rows").filter { it.str("pickup") == "last" }.map { DayList.Next("Pick up a parcel", "", false, now.toLocalDate().atStartOfDay(zone).toInstant(), now.toLocalDate().plusDays(1).atStartOfDay(zone).toInstant()) }, now.toInstant())?.words.orEmpty())
             if ("near" in want) same("near", want.words("near"), DayList.near(b).map(::name))
             same("count", want.getValue("count").jsonPrimitive.int, b.count); same("overdue", want.getValue("overdue").jsonPrimitive.int, b.overdue)
             same("later", want.str("later"), b.of(DayList.Part.LATER).let { if (it.isEmpty()) "" else DayList.later(it, now) })

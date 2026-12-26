@@ -412,60 +412,7 @@ internal fun BoardingPassFullDialog(
 ) {
     val ids = passes.map { it.id }; val start = ids.indexOf(at)
     if (start < 0) { LaunchedEffect(at) { onDismiss() }; return }
-    val outerDensity = LocalDensity.current
-    val outerConfig = LocalConfiguration.current
-    FullScreenDialog(ground = PureCodeWhite, onDismiss = onDismiss) {
-        val dialogWindow = (LocalView.current.parent as? DialogWindowProvider)?.window
-        val hostWindow = LocalContext.current.findActivity()?.window
-        LifecycleResumeEffect(dialogWindow, hostWindow) {
-            val savedDialog = dialogWindow?.attributes?.screenBrightness
-            val savedHost = hostWindow?.attributes?.screenBrightness
-            dialogWindow?.let { w ->
-                w.attributes = w.attributes.apply { screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_FULL }
-                w.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-            }
-            hostWindow?.let { w ->
-                w.attributes = w.attributes.apply { screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_FULL }
-                w.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-            }
-            onPauseOrDispose {
-                dialogWindow?.let { w ->
-                    w.attributes = w.attributes.apply {
-                        screenBrightness = savedDialog ?: WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
-                    }
-                    w.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-                }
-                hostWindow?.let { w ->
-                    w.attributes = w.attributes.apply {
-                        screenBrightness = savedHost ?: WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
-                    }
-                    w.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-                }
-            }
-        }
-
-        val lightScheme = lightColorScheme().copy(
-            primary = LightC.accentText,
-            onPrimary = LightC.bg,
-            background = PureCodeWhite,
-            onBackground = LightC.text,
-            surface = PureCodeWhite,
-            onSurface = LightC.text,
-            surfaceVariant = LightC.surface2,
-            onSurfaceVariant = LightC.text2,
-            outline = LightC.edge,
-            secondary = LightC.text,
-            error = LightC.accentText,
-        )
-        CompositionLocalProvider(
-            LocalDensity provides outerDensity,
-            LocalConfiguration provides outerConfig,
-            LocalC provides LightC,
-        ) {
-            MaterialTheme(
-                colorScheme = lightScheme,
-                typography = Typography().copy(bodyLarge = T.body, bodyMedium = T.small),
-            ) { key(ids) {
+    CodeDialog(onDismiss) { key(ids) {
             val pager = rememberPager(ids, start, onTurn)
             // A notice can ask for another ticket than the one that is open.
             LaunchedEffect(start) { if (!pager.isScrollInProgress && pager.settledPage != start) pager.scrollToPage(start) }
@@ -538,7 +485,66 @@ internal fun BoardingPassFullDialog(
                     }
                 }
             }
-            } }
+    } }
+}
+
+/** A white full screen for a code in both light and dark mode, as bright as the screen gets and awake for as long as it is open. */
+@Composable
+internal fun CodeDialog(onDismiss: () -> Unit, content: @Composable () -> Unit) {
+    val outerDensity = LocalDensity.current
+    val outerConfig = LocalConfiguration.current
+    FullScreenDialog(ground = PureCodeWhite, onDismiss = onDismiss) {
+        val dialogWindow = (LocalView.current.parent as? DialogWindowProvider)?.window
+        val hostWindow = LocalContext.current.findActivity()?.window
+        LifecycleResumeEffect(dialogWindow, hostWindow) {
+            val savedDialog = dialogWindow?.attributes?.screenBrightness
+            val savedHost = hostWindow?.attributes?.screenBrightness
+            dialogWindow?.let { w ->
+                w.attributes = w.attributes.apply { screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_FULL }
+                w.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            }
+            hostWindow?.let { w ->
+                w.attributes = w.attributes.apply { screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_FULL }
+                w.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            }
+            onPauseOrDispose {
+                dialogWindow?.let { w ->
+                    w.attributes = w.attributes.apply {
+                        screenBrightness = savedDialog ?: WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+                    }
+                    w.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                }
+                hostWindow?.let { w ->
+                    w.attributes = w.attributes.apply {
+                        screenBrightness = savedHost ?: WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+                    }
+                    w.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                }
+            }
+        }
+
+        val lightScheme = lightColorScheme().copy(
+            primary = LightC.accentText,
+            onPrimary = LightC.bg,
+            background = PureCodeWhite,
+            onBackground = LightC.text,
+            surface = PureCodeWhite,
+            onSurface = LightC.text,
+            surfaceVariant = LightC.surface2,
+            onSurfaceVariant = LightC.text2,
+            outline = LightC.edge,
+            secondary = LightC.text,
+            error = LightC.accentText,
+        )
+        CompositionLocalProvider(
+            LocalDensity provides outerDensity,
+            LocalConfiguration provides outerConfig,
+            LocalC provides LightC,
+        ) {
+            MaterialTheme(
+                colorScheme = lightScheme,
+                typography = Typography().copy(bodyLarge = T.body, bodyMedium = T.small),
+            ) { content() }
         }
     }
 }

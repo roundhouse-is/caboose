@@ -25,6 +25,8 @@ sealed interface Place {
     data class Connections(val target: String = "") : Place
     /** Your shopping, at one deal when [deal] is not 0. */
     data class Shop(val deal: Long = 0) : Place
+    /** The page of a parcel, or its code. */
+    data class Parcel(val id: String, val code: Boolean = false) : Place
     /** The Settings screen, scrolled to [at] when not blank. */
     data class Settings(val at: String = "") : Place
     /** All folders on the Folders page. */
@@ -43,13 +45,14 @@ object Links {
     private const val SEARCH = ROOT + "search"
     private const val CONNECTIONS = ROOT + "connections"
     private const val SHOP = ROOT + "shop"
+    private const val PARCEL = ROOT + "parcel/"
     private const val SETTINGS = ROOT + "settings"
     private const val FOLDERS = ROOT + "folders"
     private val id = Regex("[A-Za-z0-9-]{1,80}")
 
     val wanted = MutableStateFlow<Place?>(null)
 
-    fun of(p: Place) = when (p) { is Place.Chat -> CHAT + p.id; is Place.Mail -> if (p.account.isBlank()) MAIL else "$MAIL/${p.account}"; is Place.Skill -> SKILL + p.id + if (p.name.isBlank()) "" else "/${p.name}"; is Place.Folder -> FOLDER + p.id + if (p.at.isBlank()) "" else "/${p.at}"; is Place.Page -> PAGE + p.task + if (p.chat.isBlank()) "" else "/${p.chat}"; Place.Temporary -> TEMPORARY; Place.Search -> SEARCH; is Place.Connections -> if (p.target.isBlank()) CONNECTIONS else "$CONNECTIONS/${p.target}"; is Place.Shop -> if (p.deal > 0) "$SHOP/deal/${p.deal}" else SHOP; is Place.Settings -> if (p.at.isBlank()) SETTINGS else "$SETTINGS/${p.at}"; Place.Folders -> FOLDERS }
+    fun of(p: Place) = when (p) { is Place.Parcel -> PARCEL + p.id + if (p.code) "/code" else ""; is Place.Chat -> CHAT + p.id; is Place.Mail -> if (p.account.isBlank()) MAIL else "$MAIL/${p.account}"; is Place.Skill -> SKILL + p.id + if (p.name.isBlank()) "" else "/${p.name}"; is Place.Folder -> FOLDER + p.id + if (p.at.isBlank()) "" else "/${p.at}"; is Place.Page -> PAGE + p.task + if (p.chat.isBlank()) "" else "/${p.chat}"; Place.Temporary -> TEMPORARY; Place.Search -> SEARCH; is Place.Connections -> if (p.target.isBlank()) CONNECTIONS else "$CONNECTIONS/${p.target}"; is Place.Shop -> if (p.deal > 0) "$SHOP/deal/${p.deal}" else SHOP; is Place.Settings -> if (p.at.isBlank()) SETTINGS else "$SETTINGS/${p.at}"; Place.Folders -> FOLDERS }
 
     fun place(uri: String?): Place? = when {
         uri == MAIL -> Place.Mail()
@@ -61,6 +64,7 @@ object Links {
         uri?.startsWith("$SHOP/deal/") == true -> uri.removePrefix("$SHOP/deal/").toLongOrNull()?.let { Place.Shop(it) }
         uri?.startsWith("$CONNECTIONS/") == true -> uri.removePrefix("$CONNECTIONS/").takeIf { id.matches(it) }?.let { Place.Connections(it) }
         uri?.startsWith("$MAIL/") == true -> uri.removePrefix("$MAIL/").takeIf { id.matches(it) }?.let { Place.Mail(it) }
+        uri?.startsWith(PARCEL) == true -> uri.removePrefix(PARCEL).split('/').takeIf { it.size <= 2 && it.all(id::matches) }?.let { Place.Parcel(it[0], it.getOrNull(1) == "code") }
         uri?.startsWith(CHAT) == true -> uri.removePrefix(CHAT).takeIf { id.matches(it) }?.let { Place.Chat(it) }
         uri?.startsWith(SKILL) == true -> uri.removePrefix(SKILL).split('/').takeIf { it.size <= 2 && it.all(id::matches) }?.let { Place.Skill(it[0], it.getOrElse(1) { "" }) }
         uri?.startsWith(PAGE) == true -> uri.removePrefix(PAGE).split('/').takeIf { it.size <= 2 && it.all(id::matches) }?.let { Place.Page(it[0], it.getOrElse(1) { "" }) }

@@ -123,7 +123,9 @@ struct YourTurnSection: View {
 
     private func items(_ l: [DayList.Item], grouped: Bool = true, dated: Bool = false) -> some View {
         ForEach(l) { i in
-            if let row = i.row { rowView(row, grouped: grouped).plainRow() } else if let o = i.one {
+            if i.id == list.hero, let row = i.row, case .pickup(let id, _, _) = row.input.target, let p = app.parcels.one(id) {
+                ParcelCard(parcel: p, moment: app.parcels.now, region: app.parcels.region, onOpen: { open(row) }, onCode: { app.parcels.open = .init(id: id, code: true) }, onPicked: { sayParcel(row, Parcel.picked) }).padding(.vertical, 4).plainRow().listRowSeparator(.hidden)
+            } else if let row = i.row { rowView(row, grouped: grouped).plainRow() } else if let o = i.one {
                 if o.card.cancelled || i.id == list.hero, !o.hidden, let f = o.folder.flatMap({ app.store.folder($0) }) {
                     NextMomentCardView(folder: f, card: o.card, state: FolderState([], []), onClose: closing(o), next: true, ask: { ask(f, $0) },
                                        brief: .init(now: now, today: Day(now, .current), leave: o.plan.map { Leave.leave($0, .current) } ?? "", onOpen: { openBooking(o) }))
@@ -203,7 +205,10 @@ struct YourTurnSection: View {
                 onTrack: { runTrack(row) },
                 onReturn: { runReturn(row) },
                 onNoGift: { markGiftSkipped(row, said: "No gift this year") },
-                onStopGift: { stopGift(row) }
+                onStopGift: { stopGift(row) },
+                onPicked: { sayParcel(row, Parcel.picked) },
+                onNotMine: { sayParcel(row, Parcel.notMine) },
+                onMail: { if case .pickup(let id, _, _) = row.input.target { app.parcels.open = .init(id: id, mail: true) } }
             )
         }
     }
@@ -249,7 +254,16 @@ struct YourTurnSection: View {
             open(row)
         case .approval, .reminder, .mailReminder, .replyDraft:
             open(row)
+        case .pickup:
+            guard case .pickup(let id, _, let unsure) = row.input.target else { return }
+            if row.button == "Picked up" { sayParcel(row, Parcel.picked) } else { app.parcels.open = .init(id: id, code: !unsure) }
         }
+    }
+
+    private func sayParcel(_ row: ActionRow, _ state: String) {
+        guard case .pickup(let id, _, _) = row.input.target, let undo = app.parcels.say(id, state) else { return }
+        onUndo(state == Parcel.picked ? "Picked up" : "Not your parcel", undo)
+        router.actions.sync(board: router.actionsBoard())
     }
 
     private func writeOrderMail(_ row: ActionRow) {
@@ -392,6 +406,8 @@ struct YourTurnSection: View {
             startGiftIdeas(row)
         case .replyDraft:
             break
+        case .pickup(let id, _, _):
+            app.parcels.open = .init(id: id)
         case .plain, .none:
             break
         }
@@ -440,6 +456,9 @@ private struct YourTurnRowCard: View {
     let onReturn: () -> Void
     let onNoGift: () -> Void
     let onStopGift: () -> Void
+    let onPicked: () -> Void
+    let onNotMine: () -> Void
+    let onMail: () -> Void
 
     @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -529,7 +548,9 @@ private struct YourTurnRowCard: View {
             if row.kind == .gift, let stop = row.menu.first {
                 Button(stop, systemImage: "bell.slash", action: onStopGift)
             }
-            if let openLabel = row.menu.first(where: { $0.hasPrefix("Open") }) {
+            if row.menu.contains("Picked up") { Button("Picked up", systemImage: "checkmark", action: onPicked) }
+            if row.menu.contains("Not my parcel") { Button("Not my parcel", systemImage: "xmark", action: onNotMine) }
+            if row.kind == .pickup { Button("Open mail", systemImage: "envelope", action: onMail) } else if let openLabel = row.menu.first(where: { $0.hasPrefix("Open") }) {
                 Button(openLabel, systemImage: "arrow.up.right.square", action: onOpen)
             }
         }

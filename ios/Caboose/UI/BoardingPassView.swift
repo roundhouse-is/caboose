@@ -308,6 +308,39 @@ struct BoardingPassCard: View {
     }
 }
 
+/// Full brightness and no sleep while a code is on the screen, for a scanner.
+struct BrightScreen: ViewModifier {
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var savedBrightness: CGFloat?
+
+    func body(content: Content) -> some View {
+        content
+            .onAppear { boostScreen() }
+            .onDisappear { restoreScreen() }
+            .onChange(of: scenePhase) { _, phase in if phase == .active { boostScreen() } else { restoreScreen() } }
+    }
+
+    private var activeScreen: UIScreen? {
+        (UIApplication.shared.connectedScenes.first { $0.activationState == .foregroundActive } as? UIWindowScene)?.screen
+    }
+
+    private func boostScreen() {
+        if let screen = activeScreen {
+            if savedBrightness == nil { savedBrightness = screen.brightness }
+            screen.brightness = 1.0
+        }
+        UIApplication.shared.isIdleTimerDisabled = true
+    }
+
+    private func restoreScreen() {
+        if let was = savedBrightness {
+            activeScreen?.brightness = was
+            savedBrightness = nil
+        }
+        UIApplication.shared.isIdleTimerDisabled = false
+    }
+}
+
 /// Full-screen pass view: always pure white in both light and dark mode, max brightness while active,
 /// screen stays awake, works offline, adapts to rotation and largest text. It holds on to the ticket and not to its place in `passes`, and closes
 /// when that ticket is gone.
@@ -318,10 +351,8 @@ struct BoardingPassFullView: View {
     let onOpenPaper: (Int) -> Void
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dynamicTypeSize) private var type
     @State private var at: String?
-    @State private var savedBrightness: CGFloat?
     @State private var walletSheet: WalletItem?
     /// The pass of the ticket that shows, once its file is read.
     @State private var wallet: PKPass?
@@ -341,11 +372,7 @@ struct BoardingPassFullView: View {
         .environment(\.colorScheme, .light)
         .preferredColorScheme(.light)
         .sheet(item: $walletSheet) { AddToWalletSheet(pass: $0.pass) }
-        .onAppear { boostScreen() }
-        .onDisappear { restoreScreen() }
-        .onChange(of: scenePhase) { _, phase in
-            if phase == .active { boostScreen() } else { restoreScreen() }
-        }
+        .modifier(BrightScreen())
         .onChange(of: place == nil, initial: true) { _, gone in if gone { dismiss() } }
     }
 
@@ -390,26 +417,6 @@ struct BoardingPassFullView: View {
             .background(Color.white.ignoresSafeArea())
         }
         .task(id: active.id) { wallet = nil; wallet = await BoardingPassImage.walletPass(for: active, store: app.store) }
-    }
-
-    private var activeScreen: UIScreen? {
-        (UIApplication.shared.connectedScenes.first { $0.activationState == .foregroundActive } as? UIWindowScene)?.screen
-    }
-
-    private func boostScreen() {
-        if let screen = activeScreen {
-            if savedBrightness == nil { savedBrightness = screen.brightness }
-            screen.brightness = 1.0
-        }
-        UIApplication.shared.isIdleTimerDisabled = true
-    }
-
-    private func restoreScreen() {
-        if let was = savedBrightness {
-            activeScreen?.brightness = was
-            savedBrightness = nil
-        }
-        UIApplication.shared.isIdleTimerDisabled = false
     }
 
     private func topBar(current: Int, total: Int) -> some View {

@@ -92,7 +92,7 @@ extension ChatModel: Hashable {
     func actionsBoard(today: Day = Day(.now, .current)) -> ActionBoard {
         actions.board(store: app.store, folders: app.folders, timetable: timetable, chats: chats + timetable.live.values, today: today, hasMailbox: app.shop.hasMailbox,
             giftEnabled: app.settings.shopGifts, giftCalendars: app.settings.giftCalendars, giftEvents: app.shop.giftEvents,
-            locked: { [app] c in app.lock.lockedFolder(for: c.chat?.id, about: c.about, store: app.store, links: app.links) })
+            parcels: app.parcels.all, moment: app.parcels.now, locked: { [app] c in app.lock.lockedFolder(for: c.chat?.id, about: c.about, store: app.store, links: app.links) })
     }
     /// The one list by day for a screen, see `DayList`. Its bookings are those that were worked out last, see `FolderDays`.
     func dayList(_ board: ActionBoard, now: Date) -> DayList.Board {
@@ -108,6 +108,10 @@ extension ChatModel: Hashable {
     }
     /// Asks iOS for notices once, when the first folder item or run is due to come.
     func askNoticesIfDue() async {
+        #if DEBUG
+        // The question of iOS would lie over the pictures.
+        if ParcelDebug.seed != nil { return }
+        #endif
         guard app.ready, await Bell.needsAsk() else { return }
         let folders = app.store.folders.contains { f in
             guard f.state == .kept else { return false }
@@ -292,9 +296,9 @@ extension ChatModel: Hashable {
             return item(day).map { [$0] } ?? []
         }
         // The notices about bookings are of their own hour, so they are not gathered with those of the morning.
-        return runs + MorningBell.gather(bills + letters + folders + returns + shopRows, named: leave.named) + (leave.may ? AheadBell.planned(moments, a, now: now) : [])
+        return runs + MorningBell.gather(bills + letters + folders + returns + shopRows, named: leave.named) + (leave.may ? ParcelBell.planned(a.parcels, named: leave.named, now: now) + AheadBell.planned(moments, a, now: now) : [])
     }
-    static func planned(_ ids: Set<String>) { if let a = current?.app { a.folders.planned(ids); AheadBell.planned(ids, a) } }
+    static func planned(_ ids: Set<String>) { if let a = current?.app { a.folders.planned(ids); AheadBell.planned(ids, a); ParcelBell.planned(ids, a.parcels) } }
     /// The clock of the folders, which their notices keep.
     static var now: Date { current?.app.folders.now() ?? .now }
     /// Puts right what is shown about bookings. Gives the bookings, which `notices` plans from, so that they are read from the folders once.
@@ -310,7 +314,13 @@ extension ChatModel: Hashable {
         guard leave.may else { return [] }
         let ready = await TicketKept.filled(moments, a, now)
         await AheadBell.stand(a, ready, now: now)
+        await ParcelBell.stand(a.parcels, named: leave.named, now: now)
         return ready
+    }
+    static func did(_ act: String, parcel notice: String) async {
+        guard let r = current else { return }
+        if let o = await ParcelBell.did(act, notice, r.app.parcels) { r.app.parcels.open = o; r.granted += 1 }
+        await PlannedNotices.fit()
     }
     /// A tap on a notice about a booking, a button of it, or its end.
     static func did(_ act: String, booking i: AheadBell.Info, words: String = "") async {
@@ -644,6 +654,7 @@ struct CabooseApp: App {
         if ShopDebug.seed != nil {
             ShopDebug.apply(app, router: router)
         }
+        ParcelDebug.apply(app, router: router)
         if Debug.browserSeed != nil {
             Debug.seedBrowser(app, router: router)
         }
@@ -757,7 +768,7 @@ struct RootView: View {
                 }
                 .onAppear {
                     #if DEBUG
-                    let seededScreen = Debug.seedScreen != nil || Debug.mailAddSeed != nil || Debug.selfHelpSeed != nil || Debug.slashSeed != nil || Debug.contactsSeed != nil || Debug.probeSeed != nil || Debug.messagesSeed != nil || Debug.searchSeed != nil || Debug.calendarSeed != nil || Debug.pagesSeed != nil || Debug.partsSeed != nil || Debug.browserSeed != nil || Debug.orderSeed != nil || Debug.navSeed != nil || Debug.foldersSeed != nil || Debug.shellSeed != nil || ShopDebug.seed != nil || Debug.healthSeed != nil || Debug.tidySeed != nil || Debug.lookupSeed != nil || Debug.pictureSeed != nil
+                    let seededScreen = Debug.seedScreen != nil || Debug.mailAddSeed != nil || Debug.selfHelpSeed != nil || Debug.slashSeed != nil || Debug.contactsSeed != nil || Debug.probeSeed != nil || Debug.messagesSeed != nil || Debug.searchSeed != nil || Debug.calendarSeed != nil || Debug.pagesSeed != nil || Debug.partsSeed != nil || Debug.browserSeed != nil || Debug.orderSeed != nil || Debug.navSeed != nil || Debug.foldersSeed != nil || Debug.shellSeed != nil || ShopDebug.seed != nil || ParcelDebug.seed != nil || Debug.healthSeed != nil || Debug.tidySeed != nil || Debug.lookupSeed != nil || Debug.pictureSeed != nil
                     #else
                     let seededScreen = false
                     #endif
@@ -817,6 +828,7 @@ struct RootView: View {
             }
         }
         .fullScreenCover(item: $router.live) { LiveView(live: $0) }
+        .sheet(item: Binding(get: { app.parcels.open }, set: { app.parcels.open = $0 })) { ParcelPage(at: $0) }
         .sheet(isPresented: $mailDraft) { AddMailView() }
         .alert("Read your calendar?", isPresented: Binding(get: { consent.asking }, set: { if !$0 { consent.answer(false) } })) {
             Button("Not now", role: .cancel) { consent.answer(false) }

@@ -26,6 +26,8 @@ import app.caboose.shop.GiftStop
 import app.caboose.shop.GiftTarget
 import app.caboose.shop.OrderMailDraft
 import app.caboose.shop.PriceWatches
+import app.caboose.parcel.Parcel
+import app.caboose.parcel.ParcelDesk
 import app.caboose.shop.ShopDesk
 import app.caboose.shop.ShopOrderActions
 import kotlinx.coroutines.CoroutineScope
@@ -65,6 +67,7 @@ class StepDesk(private val ctx: Context, private val scope: CoroutineScope, priv
         ActionKind.CARRIER_ASKS -> openAsks(row)
         ActionKind.PARCEL_TODAY -> haveIt(row)
         ActionKind.WATCH_STILL -> keepStill(row)
+        ActionKind.PICKUP -> pickup(row)
         ActionKind.FOLDER_STEP, ActionKind.LETTER_STEP, ActionKind.REMINDER, ActionKind.RETURN_DAY -> done(row)
         ActionKind.GIFT -> openGift(row)
         ActionKind.BILL, ActionKind.FOLDER_DECIDE, ActionKind.MAIL_REMINDER, ActionKind.FOLDER_SILENCE, ActionKind.RUN, ActionKind.DEAL, ActionKind.SUBSCRIPTION_CANCEL, ActionKind.REPLY_DRAFT -> open(row)
@@ -79,6 +82,9 @@ class StepDesk(private val ctx: Context, private val scope: CoroutineScope, priv
             "Dismiss" -> { ActionsStore.dismissDraft(ctx, row); open(row) }
             "Return it" -> returnIt(row)
             "Track" -> openAsks(row)
+            "Picked up" -> sayParcel(row, Parcel.PICKED, "Picked up")
+            "Not my parcel" -> sayParcel(row, Parcel.NOT_MINE, "Not your parcel")
+            "Open mail" -> (row.input.target as? ActionTarget.Pickup)?.let { t -> ParcelDesk.open.value = ParcelDesk.Open(t.parcelId, mail = true) }
             "Stop watching" -> stopStill(row)
             "No gift this year" -> markGift(row, "No gift this year")
             else -> if (row.kind == ActionKind.GIFT) stopGift(row) else open(row)
@@ -108,6 +114,19 @@ class StepDesk(private val ctx: Context, private val scope: CoroutineScope, priv
         undoJobs.remove(row.id)?.cancel()
         snack.currentSnackbarData?.dismiss()
         scope.launch { s.undo() }
+    }
+
+    private fun pickup(row: ActionRow) {
+        val t = row.input.target as? ActionTarget.Pickup ?: return
+        when { t.unsure -> open(row); row.button == "Picked up" -> sayParcel(row, Parcel.PICKED, "Picked up"); else -> ParcelDesk.open.value = ParcelDesk.Open(t.parcelId, code = true) }
+    }
+    private fun sayParcel(row: ActionRow, state: String, said: String) {
+        val t = row.input.target as? ActionTarget.Pickup ?: return
+        scope.launch {
+            val undo = ParcelDesk.say(ctx, t.parcelId, state) ?: return@launch
+            view.announceForAccessibility("$said. Undo is in the bar")
+            if (snack.offerUndo(ctx, said)) undo()
+        }
     }
 
     private fun keepStill(row: ActionRow) {
@@ -258,6 +277,7 @@ class StepDesk(private val ctx: Context, private val scope: CoroutineScope, priv
             is ActionTarget.OrderLate -> go.folder(t.orderId, "")
             is ActionTarget.OrderMissing -> go.folder(t.orderId, "")
             is ActionTarget.CarrierAsks -> if (t.trackingUrl.isNotBlank()) openUrl(t.trackingUrl) else go.folder(t.orderId, "")
+            is ActionTarget.Pickup -> ParcelDesk.open.value = ParcelDesk.Open(t.parcelId)
             is ActionTarget.WatchStill -> ShopDesk.watchOpen.value = t.watchId
             is ActionTarget.SubscriptionCancel -> go.folder(t.folderId, "cancel:${t.entryId}")
             is ActionTarget.Gift -> openGift(row)

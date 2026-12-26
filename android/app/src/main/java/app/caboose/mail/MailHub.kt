@@ -240,10 +240,9 @@ object MailHub {
         job(ctx); MailIdle.apply(ctx)
     }
 
-    /** One job serves the rules of a mailbox and the open folders. The yes to a folder covers its mails also where nothing else is watched. */
+    /** One job serves the rules of a mailbox, the open folders and the parcels that wait. A mailbox that may be read is enough for the parcels. */
     fun job(ctx: Context) {
-        val folder = app.caboose.folders.FolderWatch.wanted(ctx)
-        if (accounts(ctx).ready().any { it.store.value.run { watch || folder && read } }) MailWatch.schedule(ctx) else MailWatch.cancel(ctx)
+        if (accounts(ctx).ready().any { it.store.value.run { watch || read } }) MailWatch.schedule(ctx) else MailWatch.cancel(ctx)
     }
 
     fun remove(ctx: Context, id: String) { accounts(ctx).remove(id); MailFiles.forget(); MailNotif.forget(ctx, id); sync(ctx) }

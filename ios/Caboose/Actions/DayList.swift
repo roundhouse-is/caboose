@@ -85,7 +85,9 @@ nonisolated enum DayList {
             return l.isEmpty ? nil : Section(part: p, items: l)
         }
         func up(_ p: Part) -> [Item] { sections.filter { $0.part == p }.flatMap(\.items).filter { i in i.one.map { $0.card.comes(zone) <= now } == true && !behind.contains { $0.id == i.id } } }
-        let eve = up(.tomorrow), hero = (up(.now) + up(.today) + eve).first
+        // A parcel on its last day stands before a booking whose time to go has not come yet.
+        let parcel = sections.first { $0.part == .today }?.items.first { if case .pickup(_, true, _) = $0.row?.input.target { true } else { false } }
+        let eve = up(.tomorrow), hero = up(.now).first ?? parcel ?? (up(.today) + eve).first
         return Board(sections: sections, count: board.count, overdue: board.overdueCount, hero: hero?.id ?? "", eve: Set(eve.map(\.id)))
     }
 
@@ -93,6 +95,7 @@ nonisolated enum DayList {
     /// has a place, the last one if it comes after.
     static func near(_ b: Board, most: Int = 3) -> [Item] {
         let all = b.of(.wrong, .now, .today, .ok, .overdue) + b.of(.tomorrow).filter { b.eve.contains($0.id) }
+        if let c = b.card, c.row != nil { return [c] + all.filter { $0.id != c.id }.prefix(most - 1) }
         guard let next = b.card ?? all.first(where: { $0.one?.card.cancelled == false }), !all.prefix(most).contains(where: { $0.id == next.id }) else { return Array(all.prefix(most)) }
         return all.prefix(most - 1) + [next]
     }
@@ -185,8 +188,21 @@ nonisolated enum DayList {
         Array(inTime(all.filter { !$0.card.closed && !$0.card.cancelled }, zone).flatMap { o -> [TurnBadge.Next] in
             let day = day(o, zone), midnight = Moment(day, 0).date(zone), from = max(min(o.card.comes(zone), o.alert), Moment(day.plus(days: -1), 0).date(zone)), end = until(o, all)
             let words = [o.card.time ?? o.card.times.first ?? "", kind(o)].filter { !$0.isEmpty }.joined(separator: " ")
-            return [.init(words: "Tomorrow " + words, from: from, until: min(midnight, end)), .init(words: words, from: max(from, midnight), until: end)].filter { $0.from < $0.until && now < $0.until }
+            return [.init(words: "Tomorrow " + words, from: from, until: min(midnight, end), go: o.alert), .init(words: words, from: max(from, midnight), until: end, go: o.alert)].filter { $0.from < $0.until && now < $0.until }
         }.prefix(12))
+    }
+    /// The same with the `parcels` of today: one of them stands before a booking whose time to go has not come. The widget needs no rule for it.
+    static func glances(_ all: [TurnBadge.Next], parcels: [TurnBadge.Next], _ now: Date) -> [TurnBadge.Next] {
+        guard !parcels.isEmpty else { return all }
+        let times = Set((all + parcels).flatMap { [$0.from, $0.until, $0.go].compactMap(\.self) }.filter { $0 > now } + [now]).sorted()
+        var out: [TurnBadge.Next] = []
+        for (a, z) in zip(times, times.dropFirst()) {
+            func at(_ l: [TurnBadge.Next]) -> TurnBadge.Next? { l.first { $0.from <= a && a < $0.until } }
+            let b = at(all), p = at(parcels), won = b.map { ($0.go ?? $0.from) <= a } == true ? b : p ?? b
+            guard let won else { continue }
+            if let l = out.last, l.words == won.words, l.until == a { out[out.count - 1] = .init(words: l.words, from: l.from, until: z) } else { out.append(.init(words: won.words, from: a, until: z)) }
+        }
+        return Array(out.prefix(12))
     }
     private static func kind(_ o: Ahead.One) -> String {
         if o.hidden { return "Appointment" }
@@ -211,7 +227,7 @@ nonisolated enum DayList {
     static func lines(_ b: Board, _ zone: TimeZone, most: Int = 12) -> [String] {
         let all = b.sections.filter { $0.part != .earlier }.flatMap { s in s.items.map { i -> String in
             let group = s.part == .now ? "Now" : s.part.title
-            guard let o = i.one else { return "- \(group): " + [i.row?.title ?? "", i.row?.whenText ?? ""].filter { !$0.isEmpty }.joined(separator: ", ") }
+            guard let o = i.one else { return "- \(group): " + [i.row?.title ?? "", i.row?.whenText ?? "", i.row?.kind == .pickup ? i.row?.fromText ?? "" : ""].filter { !$0.isEmpty }.joined(separator: ", ") }
             return "- \(group): " + [s.part == .later || s.part == .wrong ? TripFrame.short(day(o, zone)) : "", o.card.clock, o.card.title].filter { !$0.isEmpty }.joined(separator: " ")
         } }
         return Array(all.prefix(most))

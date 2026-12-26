@@ -398,7 +398,7 @@ private fun MailPermissions(core: MailCore, ctx: android.content.Context, detail
         Rule()
     }
     row("Read and search", "Codes, rules, digests", p.read) { v -> core.store.update { it.copy(read = v) }; MailHub.sync(ctx) }
-    row("Watch for new mail", "About every 15 minutes" + if (!p.watch && p.read && app.caboose.folders.FolderWatch.wanted(ctx)) ". Your open folders look for their mails even when this is off" else "", p.watch) { v ->
+    row("Watch for new mail", "About every 15 minutes" + if (!p.watch && p.read) ". Parcels to pick up" + (if (app.caboose.folders.FolderWatch.wanted(ctx)) " and your open folders are" else " are") + " looked for even when this is off" else "", p.watch) { v ->
         core.store.update { it.copy(watch = v, watchContinuously = it.watchContinuously && v) }
         MailHub.sync(ctx)
     }

@@ -134,7 +134,7 @@ object MailWatch {
      */
     fun wake(ctx: Context, pkg: String, now: Long = System.currentTimeMillis()) {
         if (!isMailApp(pkg) || now - lastWake < 60_000) return
-        if (!app.caboose.folders.FolderWatch.wanted(ctx) && MailHub.accounts(ctx).ready().none { it.store.value.watch }) return
+        if (MailHub.accounts(ctx).ready().none { it.store.value.run { watch || read } }) return
         lastWake = now
         WorkManager.getInstance(ctx).enqueueUniqueWork(WAKE, ExistingWorkPolicy.KEEP,
             OneTimeWorkRequestBuilder<MailWatchWorker>().setInputData(workDataOf("wake" to true)).setConstraints(Constraints(requiredNetworkType = NetworkType.CONNECTED))

@@ -1,0 +1,389 @@
+import CoreGraphics
+import Foundation
+import UIKit
+import UserNotifications
+
+/// The parcels with their pictures by name, for the locked backup.
+nonisolated struct ParcelCopy: Codable, Sendable { var parcels: [Parcel], pictures: [String: String]? }
+
+/// A picture with a code in it, and what the reader of the phone read there. `poor`: too small or too blurred to be shown to a scanner as it is.
+nonisolated struct CodePicture: Sendable { let bytes: Data, value: String, format: String, raw: Data, poor: Bool }
+
+/// Finds the code for the pick-up among the pictures of a mail, on the phone and without a model.
+nonisolated enum ParcelCode {
+    private static let small = 240, digits = Finder(#"\d{6,}"#)
+    private static func link(_ v: String) -> Bool { v.lowercased().hasPrefix("http") }
+
+    /// The code of the pictures `l`: the one that holds the number, else one that is no address, else an address with a long number in it. A link to an app or a site is none.
+    @concurrent static func pick(_ l: [Data], number: String) async -> CodePicture? {
+        func rank(_ c: CodePicture) -> Int { !number.isEmpty && ParcelRead.flat(c.value).localizedCaseInsensitiveContains(number) ? 0 : link(c.value) ? 2 : 1 }
+        return l.compactMap(read).filter { !link($0.value) || digits.hit($0.value) }.enumerated().min { (rank($0.element), $0.offset) < (rank($1.element), $1.offset) }?.element
+    }
+
+    static func read(_ bytes: Data) -> CodePicture? {
+        guard let source = CGImageSourceCreateWithData(bytes as CFData, nil),
+              let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceThumbnailMaxPixelSize: 2_400, kCGImageSourceCreateThumbnailWithTransform: true] as CFDictionary) else { return nil }
+        let w = image.width, h = image.height
+        // A small code without a white edge is read when it is larger and has one.
+        let by = min(w, h) < 400 ? 3 : 1, edge = 24
+        guard let ctx = CGContext(data: nil, width: w * by + 2 * edge, height: h * by + 2 * edge, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return nil }
+        ctx.setFillColor(CGColor(gray: 1, alpha: 1)); ctx.fill(CGRect(x: 0, y: 0, width: w * by + 2 * edge, height: h * by + 2 * edge))
+        ctx.interpolationQuality = .none
+        ctx.draw(image, in: CGRect(x: edge, y: edge, width: w * by, height: h * by))
+        guard let on = ctx.makeImage(), case let hits = TravelCodeScanner.scan(image: on, all: true), let hit = hits.first else { return nil }
+        // With two codes in one picture nobody can say which is meant, so the picture is shown as it is.
+        let square = hit.format == TravelCodeFormat.qr || hit.format == TravelCodeFormat.aztec
+        return CodePicture(bytes: bytes, value: hits.map(\.value).joined(separator: " "), format: hit.format, raw: hits.count == 1 ? hit.raw : Data(), poor: square && hits.count == 1 && (hit.blurry || min(w, h) < small))
+    }
+}
+
+/// The parcels of the phone, where they are found, and what they say. They lie in the app's own files beside the store, with the pictures of
+/// their codes, and nothing of them is logged.
+@Observable final class ParcelDesk {
+    nonisolated struct Open: Identifiable, Equatable { let id: String; var code = false, mail = false }
+    struct Order { let id: String, number: String, parcel: String, shop: String }
+
+    @ObservationIgnored unowned let app: AppModel
+    private(set) var all: [Parcel]
+    /// The parcel whose page is open, and whether its code or its newest mail is. A notice, a row and the card open it.
+    var open: Open?
+    @ObservationIgnored private var undo: (id: String, act: () -> Void)?
+    /// A test puts its own mailbox, server and network.
+    @ObservationIgnored var lookMail: (([String]) async throws -> (found: [(Mailbox, Mail)], missed: [String]))?
+    @ObservationIgnored var whole: ((Mailbox, Int) async throws -> Mail?)?
+    @ObservationIgnored var ask: ((String, String) async throws -> String)?
+    @ObservationIgnored var fetch: (String) async -> Data? = { await ParcelDesk.load($0) }
+    @ObservationIgnored private var looking = false
+
+    init(_ app: AppModel) {
+        self.app = app
+        all = (try? Data(contentsOf: Self.folder(app.store).appending(path: "parcels.json"))).flatMap { try? JSONDecoder().decode([Parcel].self, from: $0) } ?? []
+    }
+    private static func folder(_ store: Store) -> URL { store.home.appending(path: "parcels") }
+    private var folder: URL { Self.folder(app.store) }
+    var zone: TimeZone { .current }
+    var region: String { Locale.current.region?.identifier ?? "" }
+    var now: Moment { Moment(app.folders.now(), zone) }
+    private var stamp: Int { Int(Date.now.timeIntervalSince1970 * 1000) }
+    func one(_ id: String) -> Parcel? { all.first { $0.id == id } }
+    func picture(_ p: Parcel) -> Data? { p.picture.isEmpty ? nil : try? Data(contentsOf: folder.appending(path: p.picture)) }
+
+    /// Changes the parcels and brings the lists, the widget and the notices in line.
+    func change(quiet: Bool = false, _ by: ([Parcel]) -> [Parcel]) {
+        let l = by(all)
+        guard l != all else { return }
+        all = l
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try? JSONEncoder().encode(l).write(to: folder.appending(path: "parcels.json"), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        let held = Set(l.map(\.picture) + ["parcels.json"])
+        for f in (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? [] where !held.contains(f) { try? FileManager.default.removeItem(at: folder.appending(path: f)) }
+        guard !quiet else { return }
+        AheadBell.home(app, app.folders.now())
+        PlannedNotices.soon()
+    }
+    private func store(_ c: CodePicture) -> String {
+        let name = UUID().uuidString
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try? c.bytes.write(to: folder.appending(path: name), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        return name
+    }
+    private static func with(_ p: Parcel, _ name: String, _ c: CodePicture) -> Parcel {
+        var p = p
+        p.picture = name; p.raw = c.raw.base64EncodedString(); p.format = c.format; p.poor = c.poor; p.link = ""
+        return p
+    }
+
+    /// Keeps the parcel of one mail with its code, see `ParcelJoin.add`.
+    func keep(_ p: Parcel, _ code: CodePicture?) {
+        let name = code.map(store), new = code.map { Self.with(p, name!, $0) } ?? p
+        change { ParcelJoin.tidy(ParcelJoin.add($0, new) { UUID().uuidString }, now: stamp) }
+        // What nobody took is of no use.
+        if let name, !all.contains(where: { $0.picture == name }) { try? FileManager.default.removeItem(at: folder.appending(path: name)) }
+    }
+
+    /// What the person says of a parcel. The returned step takes it back.
+    @discardableResult func say(_ id: String, _ state: String) -> (() -> Void)? {
+        guard let was = one(id) else { return nil }
+        change { $0.map { p in var p = p; if p.id == id { p.state = state; p.stateAt = stamp; p.mine = true }; return p } }
+        var order: (() -> Void)?
+        if state == Parcel.picked, let f = UUID(uuidString: was.order), let page = app.store.shopPage(for: f), page.receivedAt == nil {
+            page.receivedAt = .now
+            try? app.store.context.save(); app.shop.bump()
+            order = { [app] in app.store.shopPage(for: f)?.receivedAt = nil; try? app.store.context.save(); app.shop.bump() }
+        }
+        let back = { [weak self] in
+            order?()
+            self?.change { $0.map { p in var p = p; if p.id == id { p.state = was.state; p.stateAt = was.stateAt; p.mine = was.mine }; return p } }
+        }
+        undo = (id, back)
+        return back
+    }
+    /// Takes back what the person said, also after a restart.
+    func back(_ id: String) {
+        if let undo, undo.id == id { self.undo = nil; return undo.act() }
+        guard let was = one(id), was.mine else { return }
+        change { $0.map { p in var p = p; if p.id == id { p.state = Parcel.waiting; p.stateAt = 0; p.mine = false }; return p } }
+        // Received is taken back too, when it was this parcel that made it so.
+        if was.state == Parcel.picked, let f = UUID(uuidString: was.order), let page = app.store.shopPage(for: f), let at = page.receivedAt, at.timeIntervalSince1970 * 1000 >= Double(was.stateAt) - 1 {
+            page.receivedAt = nil
+            try? app.store.context.save(); app.shop.bump()
+        }
+    }
+
+    // MARK: A picture that the mail only links to
+
+    nonisolated private static let most = 2_000_000
+    /// Loads the one picture at `url`. Only over https, without a cookie or a name of the person.
+    @concurrent nonisolated private static func load(_ url: String) async -> Data? {
+        guard let u = URL(string: url), u.scheme?.lowercased() == "https" else { return nil }
+        let c = URLSessionConfiguration.ephemeral
+        c.httpShouldSetCookies = false; c.httpCookieAcceptPolicy = .never; c.timeoutIntervalForRequest = 20; c.timeoutIntervalForResource = 20
+        let session = URLSession(configuration: c)
+        defer { session.finishTasksAndInvalidate() }
+        var r = URLRequest(url: u)
+        r.setValue("image/*", forHTTPHeaderField: "Accept")
+        guard let (bytes, answer) = try? await session.bytes(for: r), (answer as? HTTPURLResponse)?.statusCode == 200, answer.expectedContentLength <= Int64(most) else { return nil }
+        var out = Data()
+        do { for try await b in bytes { out.append(b); if out.count > most { return nil } } } catch { return nil }
+        return out
+    }
+    /// Loads the linked code of `id`, as the person asked. False when it did not load or holds no code.
+    func getCode(_ id: String) async -> Bool {
+        guard let p = one(id) else { return false }
+        if p.link.isEmpty { return !p.picture.isEmpty }
+        guard let d = await fetch(p.link), let c = await ParcelCode.pick([d], number: p.number), one(id) != nil else { return false }
+        let name = store(c)
+        change { $0.map { $0.id == id ? Self.with($0, name, c) : $0 } }
+        return true
+    }
+
+    // MARK: Orders
+
+    /// The kept orders, each with its order number, its parcel number and the domain of its shop.
+    func orders() -> [Order] {
+        guard let (shopping, _) = app.store.shoppingFolder() else { return [] }
+        return app.store.orderPages(parent: shopping.id).filter { $0.0.state == .kept }.map { f, page in
+            Order(id: f.id.uuidString, number: page.number, parcel: ParcelRead.flat(ShopLook.piece(f, page).parcel), shop: page.shop.lowercased())
+        }
+    }
+    /// Joins parcels to orders whose mail brought the number only later.
+    func relink() {
+        let orders = orders()
+        change { $0.map { p in
+            guard p.order.isEmpty, !p.number.isEmpty, let o = orders.first(where: { $0.parcel == p.number }) else { return p }
+            var p = p
+            p.order = o.id; if p.trust == Parcel.likely, !p.relay.isEmpty { p.trust = Parcel.mask }
+            return p
+        } }
+    }
+
+    // MARK: The backup
+
+    /// `codes`: the number that both apps give the folder of an order in a backup.
+    func copy() -> ParcelCopy {
+        let code = Dictionary(app.store.shelf.map { ($0.id.uuidString, $0.code) }, uniquingKeysWith: { a, _ in a })
+        return ParcelCopy(parcels: all.map { p in var p = p; p.order = code[p.order].flatMap { $0 == 0 ? nil : "\($0)" } ?? ""; return p },
+                          pictures: Dictionary(all.compactMap { p in picture(p).map { (p.picture, $0.base64EncodedString()) } }, uniquingKeysWith: { a, _ in a }))
+    }
+    func replace(_ c: ParcelCopy, _ folders: [Folder]) {
+        let ids = Dictionary(folders.map { ("\($0.code)", $0.id.uuidString) }, uniquingKeysWith: { a, _ in a }), name = Finder("^[A-Za-z0-9-]{1,64}$")
+        let new = c.parcels.map { p in var p = p; p.order = ids[p.order] ?? ""; if !name.hit(p.picture) || c.pictures?[p.picture] == nil { p.picture = "" }; return p }
+        change { _ in new }
+        for p in new where !p.picture.isEmpty { if let d = c.pictures?[p.picture].flatMap({ Data(base64Encoded: $0) }) { try? d.write(to: folder.appending(path: p.picture), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication]) } }
+    }
+}
+
+// MARK: The look
+
+extension ParcelDesk {
+    /// How far the first look goes back. No shop keeps a parcel much longer.
+    private static let firstDays = 14, keepDealt: TimeInterval = 21 * 86_400, lastKey = "parcel.look.last", dealtKey = "parcel.look.dealt"
+
+    /// Looks for mails that say a parcel waits, in every mailbox that may be read, with or without Your shopping. A mail that no server could
+    /// read stays on the list: the look is marked as done only when none is left.
+    func look(services: [ParcelService] = ParcelServices.all) async {
+        guard !looking, lookMail != nil || app.ready && app.shop.hasMailbox else { return }
+        looking = true
+        defer { looking = false }
+        let start = app.folders.now(), last = app.defaults.object(forKey: Self.lastKey) as? Date
+        let since = last.map { ShopLook.since(last: $0) } ?? Day(start, zone).plus(days: -Self.firstDays).iso
+        let got: (found: [(Mailbox, Mail)], missed: [String])
+        do {
+            if let lookMail { got = try await lookMail(ParcelRead.terms) } else { got = try await app.mail.desk.look(try ParcelRead.terms.map { try ImapSearch.build(text: $0, after: since) }, 200) }
+        } catch { return }
+        var dealt = (app.defaults.dictionary(forKey: Self.dealtKey) as? [String: Double] ?? [:]).filter { start.timeIntervalSince1970 - $0.value < Self.keepDealt }
+        var seen = Set<String>()
+        let fresh = got.found.map { ($0, $1, FolderWork.row($0, $1)) }.filter { !$2.own && !$2.failed && dealt[Self.key($2)] == nil && seen.insert(Self.key($2)).inserted }.sorted { $0.2.at < $1.2.at }
+        if !fresh.isEmpty {
+            var ask = ask
+            if ask == nil {
+                guard let m = try? await app.folders.shortModel() else { return }
+                ask = m.ask
+            }
+            let orders = orders()
+            for (box, head, _) in fresh {
+                guard !Task.isCancelled, let ask else { return }
+                let mail: Mail
+                do {
+                    guard let m = whole != nil ? try await whole?(box, head.uid) : try await app.mail.desk.open(box).get(all: true, head.uid) else { continue }
+                    mail = m
+                } catch { return }
+                let row = FolderWork.row(box, mail), input = ParcelRead.input(sender: row.sender, subject: row.subject, sent: Moment(row.at, zone).iso, text: row.text, linked: mail.parsed.linked.prefix(12).map(\.near))
+                do {
+                    var a = Self.parse(try await ask(ParcelRead.ask, input))
+                    if a == nil { a = Self.parse(try await ask(ParcelRead.ask, input)) }
+                    if let a { await take(box, mail, row, a, orders, services) }
+                } catch { return }
+                // The server was there. Without an answer that can be read the mail is no parcel.
+                dealt[Self.key(row)] = start.timeIntervalSince1970
+                app.defaults.set(dealt, forKey: Self.dealtKey)
+            }
+        }
+        if got.missed.isEmpty { app.defaults.set(start, forKey: Self.lastKey) }
+        relink()
+    }
+    private static func key(_ m: FolderMail) -> String { m.messageId.isBlank ? "\(m.box):\(m.uid)" : m.messageId }
+    private static func parse(_ s: String) -> JSON? {
+        guard let a = s.firstIndex(of: "{"), let b = s.lastIndex(of: "}"), a < b, let j = JSON.parse(String(s[a...b])), j.fields != nil else { return nil }
+        return j
+    }
+
+    /// Keeps what `answer` says of the mail `m`, as far as the mail and its sender bear it out.
+    func take(_ box: Mailbox, _ mail: Mail, _ m: FolderMail, _ answer: JSON, _ orders: [Order], _ services: [ParcelService] = ParcelServices.all) async {
+        guard var p = ParcelRead.accept(m.text + "\n" + m.subject, sender: m.sender, at: Int(m.at.timeIntervalSince1970 * 1000), answer, zone: zone, services: services, name: m.name) else { return }
+        let byNumber = orders.first { !p.number.isEmpty && $0.parcel == p.number }, said = ParcelRead.order(m.text, answer)
+        let order = byNumber ?? (said.isEmpty ? nil : orders.first { $0.number == said })
+        let who = Self.sender(box, mail, m, p, orders, fits: byNumber != nil, own: app.mail.all.map { $0.address.lowercased() }, services)
+        guard who.trust != Parcel.failed else { return }
+        p.order = order?.id ?? ""; p.trust = who.trust; p.relay = who.relay; p.poses = who.poses; p.silent = who.silent; p.forwarded = who.forwarded
+        p.mails = [ParcelMail(account: "\(m.box)", box: "all", uid: m.uid, messageId: m.messageId, at: Int(m.at.timeIntervalSince1970 * 1000), sender: m.sender, name: m.name, subject: m.subject)]
+        if p.state != Parcel.waiting || p.kind == Parcel.neighbour { return keep(p, nil) }
+        let inside = await ParcelCode.pick(mail.parsed.pictures, number: p.number), n = ParcelRead.picture(answer), linked = mail.parsed.linked.prefix(12)
+        let link = inside == nil && (1...max(1, linked.count)).contains(n) && !linked.isEmpty ? linked[n - 1].url : ""
+        // Loading a picture tells its site the address of the phone. Through a mask that is what the person hides, so it waits for a tap.
+        var got = inside
+        if !link.isEmpty, who.trust == Parcel.checked, who.relay.isEmpty, let d = await fetch(link) { got = await ParcelCode.pick([d], number: p.number) }
+        p.link = got == nil && who.trust != Parcel.unsure ? link : ""
+        keep(p, got)
+    }
+
+    struct Who { var trust = "", relay = "", poses = false, silent = false, forwarded = false }
+    /// Who sent the mail `m`, by its headers and not by its words, see `ParcelTrust`.
+    static func sender(_ box: Mailbox, _ mail: Mail, _ m: FolderMail, _ p: Parcel, _ orders: [Order], fits: Bool, own: [String], _ services: [ParcelService]) -> Who {
+        let host = Providers.domain(m.sender), relay = Relay.through(mail.parsed, address: box.address, provider: box.provider), known = ParcelServices.of(host: host, services)
+        // A mail that somebody sent on is judged by the sender it names, which no provider can confirm.
+        let forwarded = relay == nil && m.sender.lowercased() != mail.from.lowercased()
+        let named = ParcelServices.named(p.carrier, services), poses = named != nil && known?.name != named?.name
+        let silent = forwarded ? own.contains(mail.from.lowercased()) : !mail.parsed.trace.contains { $0.name == "authentication-results" }
+        let trust = ParcelTrust.of(failed: m.failed, proven: !forwarded && relay == nil && !host.isEmpty && Relay.proven(mail.parsed.trace, [host], address: box.address, provider: box.provider), known: known != nil,
+                                   ours: !host.isEmpty && orders.contains { !$0.shop.isEmpty && TrackLink.hostMatches(host, domain: $0.shop) }, relay: relay != nil, relayProven: relay?.checked == true,
+                                   fits: fits, poses: poses, silent: silent, asks: p.asks)
+        return Who(trust: trust, relay: relay?.name ?? "", poses: poses, silent: silent && !forwarded && trust == Parcel.likely, forwarded: forwarded)
+    }
+}
+
+// MARK: The lists
+
+extension ParcelDesk {
+    /// How long the row that an order made of the carrier's words stays when they name no day.
+    private static let oldDays = 14
+
+    /// The parcels in Your turn.
+    static func rows(_ all: [Parcel], _ now: Moment, _ region: String, _ zone: TimeZone) -> [ActionInput] {
+        all.compactMap { p in
+            let phase = ParcelPlan.phase(p, now, region, zone)
+            // What a mail asks for stands in red on the page of its order.
+            if phase == ParcelPlan.gone || !p.asks.isEmpty && !p.order.isEmpty { return nil }
+            return ActionInput(id: "pickup:\(p.id)", kind: .pickup, title: ParcelPlan.title(p, phase), fromKind: "Parcel", fromName: ParcelPlan.detail(p, now, region, zone), at: Int64(p.at),
+                               primaryButton: phase == ParcelPlan.unsure ? "Look" : phase == ParcelPlan.ask || p.kind == Parcel.neighbour ? "Picked up" : ParcelPlan.show(p),
+                               target: .pickup(id: p.id, last: phase == ParcelPlan.last, unsure: phase == ParcelPlan.unsure))
+        }
+    }
+    func rows() -> [ActionInput] { Self.rows(all, now, region, zone) }
+
+    /// What the home screen says on the last day of a parcel, until the place closes. It never says where or from whom.
+    func glances() -> [TurnBadge.Next] {
+        all.filter { $0.state == Parcel.waiting && !$0.unsure }.compactMap { p in
+            guard let go = ParcelPlan.goDay(p, region, zone) else { return nil }
+            let end = ParcelPlan.open(p, go, region)?.map(\.to).max().map { Moment(go, $0) } ?? Moment(go.plus(days: 1), 0)
+            return TurnBadge.Next(words: "Pick up a parcel", from: Moment(go, 0).date(zone), until: end.date(zone))
+        }.sorted { $0.until < $1.until }
+    }
+
+    /// True while the row that an order `folder` makes of the carrier's words may stand: no parcel has it, and its day is not over.
+    static func old(_ all: [Parcel], _ folder: UUID, _ numbers: [String], due: Day?, at: Date, today: Day, _ zone: TimeZone) -> Bool {
+        let numbers = numbers.map(ParcelRead.flat)
+        return !all.contains { $0.order == folder.uuidString || !$0.number.isEmpty && numbers.contains($0.number) } && today <= due?.plus(days: 1) ?? Day(at, zone).plus(days: oldDays)
+    }
+}
+
+// MARK: The notices
+
+/// The notices of `ParcelPlan`, two at most for each parcel. iOS rings them at their time without Caboose, see `PlannedNotices`.
+enum ParcelBell {
+    nonisolated static let front = "parcel:", done = "parceldone:", code = "parcel code", picked = "parcel picked", undo = "parcel undo"
+    private static let kind = "parcel", number = "parcelnumber", said = "parcelsaid"
+    /// One that could not ring in time still says what it has to for this long.
+    private static let late: TimeInterval = 3 * 3_600
+
+    static var kinds: [UNNotificationCategory] {
+        func one(_ id: String, _ l: [UNNotificationAction], _ hidden: String) -> UNNotificationCategory { UNNotificationCategory(identifier: id, actions: l, intentIdentifiers: [], hiddenPreviewsBodyPlaceholder: hidden) }
+        func button(_ id: String, _ t: String, opens: Bool = false) -> UNNotificationAction { UNNotificationAction(identifier: id, title: t, options: opens ? [.authenticationRequired, .foreground] : .authenticationRequired) }
+        let hidden = "A parcel to pick up. Unlock to see where"
+        return [one(kind, [button(code, "Show code", opens: true), button(picked, "Picked up")], hidden), one(number, [button(code, "Show number", opens: true), button(picked, "Picked up")], hidden), one(said, [button(undo, "Undo")], "Picked up")]
+    }
+    nonisolated static func mine(_ id: String) -> Bool { id.hasPrefix(front) || id.hasPrefix(done) }
+    nonisolated static func parcel(_ id: String) -> String { id.split(separator: ":").last.map(String.init) ?? "" }
+    nonisolated private static func id(_ p: Parcel, _ n: ParcelPlan.Notice) -> String { "\(front)\(n.kind):\(p.id)" }
+    nonisolated private static func mark(_ n: ParcelPlan.Notice) -> String { "\(n.kind) \(n.at.iso)" }
+
+    private static func content(_ p: Parcel, _ at: Moment, _ d: ParcelDesk, named: Bool) -> UNMutableNotificationContent {
+        let s = ParcelPlan.said(p, at, d.region, d.zone), c = UNMutableNotificationContent()
+        c.title = named ? s.title : s.lockedTitle; c.body = named ? NoticeText.plain(s.text) : s.lockedText
+        c.sound = .default; c.categoryIdentifier = ParcelPlan.show(p) == "Show code" ? kind : number; c.threadIdentifier = front + p.id
+        return c
+    }
+    /// What is still to come.
+    static func planned(_ d: ParcelDesk, named: Bool, now: Date) -> [Planned] {
+        let here = Moment(now, d.zone)
+        return d.all.flatMap { p in
+            ParcelPlan.notices(p, d.region, d.zone).filter { n in n.at > here && !p.told.contains { $0.hasPrefix(n.key) && $0.dropFirst(n.kind.count + 1) <= here.iso } }.map { Planned(id: id(p, $0), at: $0.at.date(d.zone), content: content(p, $0.at, d, named: named)) }
+        }
+    }
+    /// Remembers what iOS has now, so that it is not said a second time.
+    static func planned(_ ids: Set<String>, _ d: ParcelDesk) {
+        d.change(quiet: true) { $0.map { p in
+            let new = ParcelPlan.notices(p, d.region, d.zone).filter { ids.contains(id(p, $0)) }.map(mark).filter { !p.told.contains($0) }
+            guard !new.isEmpty else { return p }
+            var p = p
+            p.told += new
+            return p
+        } }
+    }
+    /// Takes away what is over, and says at once what was due before the mail was read.
+    static func stand(_ d: ParcelDesk, named: Bool, now: Date) async {
+        let center = Notices.center, here = Moment(now, d.zone), waiting = Set(d.all.filter { $0.state == Parcel.waiting }.map(\.id))
+        center.drop(shown: (await center.shown() ?? []).filter { $0.hasPrefix(front) && !waiting.contains(parcel($0)) })
+        for p in d.all where [ParcelPlan.waiting, ParcelPlan.last].contains(ParcelPlan.phase(p, here, d.region, d.zone)) {
+            for n in ParcelPlan.notices(p, d.region, d.zone) where n.at <= here && now.timeIntervalSince(n.at.date(d.zone)) < late && !p.told.contains(where: { $0.hasPrefix(n.key) }) {
+                guard await center.add(UNNotificationRequest(identifier: id(p, n), content: content(p, here, d, named: named), trigger: nil)) else { continue }
+                d.change(quiet: true) { $0.map { x in var x = x; if x.id == p.id { x.told.append(mark(n)) }; return x } }
+            }
+        }
+    }
+    /// A tap on a notice or a button of it. Gives what is to be opened.
+    static func did(_ act: String, _ notice: String, _ d: ParcelDesk) async -> ParcelDesk.Open? {
+        let id = parcel(notice)
+        switch act {
+        case picked:
+            guard d.say(id, Parcel.picked) != nil else { return nil }
+            let c = UNMutableNotificationContent()
+            c.title = "Picked up"; c.categoryIdentifier = said; c.interruptionLevel = .passive
+            _ = await Notices.center.add(UNNotificationRequest(identifier: done + id, content: c, trigger: nil))
+            return nil
+        case undo: d.back(id); return nil
+        case UNNotificationDismissActionIdentifier: return nil
+        default: return d.one(id) == nil ? nil : .init(id: id, code: act == code)
+        }
+    }
+}

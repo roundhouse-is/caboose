@@ -67,6 +67,8 @@ data class BackupDoc(
     val folders: app.caboose.folders.FolderCopy? = null,
     /** Shopping pages, watches, prices and deals, under the same rule as [bills]. */
     val shop: app.caboose.shop.ShopCopy? = null,
+    /** The parcels to pick up with their codes, under the same rule as [bills]. */
+    val parcels: app.caboose.parcel.ParcelCopy? = null,
     /** Quiet suggestions switch and offer ledger, so a restored phone does not re-offer kinds. */
     val suggestionsOn: Boolean? = null,
     /** About me was turned off. Null in a file from before there was a choice. */

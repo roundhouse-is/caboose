@@ -167,7 +167,7 @@ final class Bell: NSObject, UNUserNotificationCenterDelegate {
     /// The buttons under a question. Both need the iPhone unlocked. Until then the notice says only that there is one.
     static func prepare() {
         let buttons = [UNNotificationAction(identifier: yes, title: "Allow once", options: .authenticationRequired), UNNotificationAction(identifier: no, title: "Not now", options: .authenticationRequired)]
-        center.set(Set([UNNotificationCategory(identifier: asks, actions: buttons, intentIdentifiers: [], hiddenPreviewsBodyPlaceholder: Notice.asks.title), LetterBell.category, RunBell.category, RunBell.waitingCategory, MorningBell.category, ShopBell.category] + FolderBell.categories + AheadBell.kinds))
+        center.set(Set([UNNotificationCategory(identifier: asks, actions: buttons, intentIdentifiers: [], hiddenPreviewsBodyPlaceholder: Notice.asks.title), LetterBell.category, RunBell.category, RunBell.waitingCategory, MorningBell.category, ShopBell.category] + FolderBell.categories + AheadBell.kinds + ParcelBell.kinds))
     }
     /// What fits into an open notice. Nobody should allow what is cut off.
     static let most = 400
@@ -198,7 +198,7 @@ final class Bell: NSObject, UNUserNotificationCenterDelegate {
         // What only changed in a folder is in the list and calls nobody.
         if AheadBell.over(n.request, .now) { return done([]) }
         if n.request.identifier.hasPrefix(FolderBell.front) || AheadBell.mine(n.request.identifier) { return done(n.request.content.sound == nil ? [.list] : [.banner, .list, .sound]) }
-        done(near || n.request.identifier.hasPrefix(BillBell.front) || n.request.identifier.hasPrefix(LetterBell.front) || n.request.identifier.hasPrefix(MorningBell.front) || n.request.identifier.hasPrefix("shopreturn:") || n.request.identifier.hasPrefix(ShopBell.front) || n.request.identifier.hasPrefix(RunBell.front) && n.request.trigger == nil ? [.banner, .list, .sound] : [])
+        done(near || n.request.identifier.hasPrefix(BillBell.front) || n.request.identifier.hasPrefix(LetterBell.front) || n.request.identifier.hasPrefix(MorningBell.front) || n.request.identifier.hasPrefix("shopreturn:") || n.request.identifier.hasPrefix(ParcelBell.front) || n.request.identifier.hasPrefix(ShopBell.front) || n.request.identifier.hasPrefix(RunBell.front) && n.request.trigger == nil ? [.banner, .list, .sound] : [])
     }
     /// iOS calls this on the main thread and wants its answer there, which the form with `async` does not do.
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse, withCompletionHandler done: @escaping () -> Void) {
@@ -208,6 +208,7 @@ final class Bell: NSObject, UNUserNotificationCenterDelegate {
         let booking = AheadBell.mine(name) ? AheadBell.Info(r.content.userInfo) : nil
         nonisolated(unsafe) let done = done
         MainActor.assumeIsolated {
+            if ParcelBell.mine(name) { Task { await Router.did(act, parcel: name); done() }; return }
             if let booking { Task { await Router.did(act, booking: booking, words: words); done() }; return }
             if [FolderBell.done, FolderBell.later, FolderBell.close, FolderBell.ordered].contains(act) { Task { await Router.did(act, folder: name, folder.about, folder.step); done() }; return }
             if act == LetterBell.done { Router.did(letter: name); return done() }

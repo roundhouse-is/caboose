@@ -84,6 +84,8 @@ nonisolated struct BackupDoc: Codable, Sendable {
     var folders: FolderCopy?
     /// Only in a locked backup. Nil in an unlocked backup.
     var shop: ShopCopy?
+    /// The parcels to pick up with their codes, under the same rule as `shop`.
+    var parcels: ParcelCopy?
     var suggestionsOn: Bool?
     /// About me was turned off. Nil in a file from before there was a choice.
     var aboutOff: Bool?

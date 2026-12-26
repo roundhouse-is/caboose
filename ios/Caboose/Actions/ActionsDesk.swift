@@ -77,6 +77,8 @@ final class ActionsDesk {
         giftEnabled: Bool = false,
         giftCalendars: Set<String> = [],
         giftEvents: [GiftDays.Event] = [],
+        parcels: [Parcel] = [],
+        moment: Moment? = nil,
         locked: (ChatModel) -> Folder? = { _ in nil }
     ) -> ActionBoard {
         _ = revision
@@ -94,6 +96,8 @@ final class ActionsDesk {
             giftEnabled: giftEnabled,
             giftCalendars: giftCalendars,
             giftEvents: giftEvents,
+            parcels: parcels,
+            moment: moment,
             locked: locked
         )
         return ActionRules.build(inputs, today: today)
@@ -114,6 +118,8 @@ final class ActionsDesk {
         giftEnabled: Bool = false,
         giftCalendars: Set<String> = [],
         giftEvents: [GiftDays.Event] = [],
+        parcels: [Parcel] = [],
+        moment: Moment? = nil,
         locked: (ChatModel) -> Folder? = { _ in nil }
     ) -> [ActionInput] {
         var out: [ActionInput] = []
@@ -426,10 +432,11 @@ final class ActionsDesk {
                     ))
                 }
             }
-            let parcels = summary.parcels.map(\.number).filter { !$0.isEmpty }
+            let numbers = summary.parcels.map(\.number).filter { !$0.isEmpty }
             for entry in summary.actEntries {
                 guard let m = folder.mails.first(where: { $0.id == entry.mail }), !m.own, !m.failed else { continue }
-                guard !parcels.isEmpty, parcels.contains(where: { FolderCheck.has(m.text, $0) }) else { continue }
+                guard !numbers.isEmpty, numbers.contains(where: { FolderCheck.has(m.text, $0) }) else { continue }
+                if entry.value == "pickup", !ParcelDesk.old(parcels, folder.id, numbers, due: Day(entry.due), at: entry.at, today: today, zone) { continue }
                 let trackUrl = summary.parcels.first(where: { !$0.track.url.isEmpty })?.track.url ?? ""
                 let carrier = summary.carrier.isEmpty ? "The carrier" : summary.carrier
                 let title: String
@@ -538,6 +545,7 @@ final class ActionsDesk {
                 ))
             }
         }
+        out += ParcelDesk.rows(parcels, moment ?? Moment(Date.now, zone), region, zone)
         return out
     }
 

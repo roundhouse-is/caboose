@@ -21,6 +21,8 @@ nonisolated enum ActionKind: String, CaseIterable, Sendable {
     case watchStill = "watch_still"
     case subscriptionCancel = "subscription_cancel"
     case gift
+    /// A parcel that waits at a shop or a locker, see `Parcel`.
+    case pickup
 }
 
 nonisolated enum ActionGroup: String, CaseIterable, Sendable {
@@ -66,6 +68,8 @@ nonisolated enum ActionTarget: Equatable, Sendable {
     case shopStill(watchId: UUID)
     case subscriptionCancel(folderId: UUID, entryId: Int, cancelBy: String)
     case shopGift(GiftTarget)
+    /// `last`: it is the last day.
+    case pickup(id: String, last: Bool = false, unsure: Bool = false)
     case plain(id: String)
     case none
 }
@@ -229,7 +233,10 @@ nonisolated enum ActionRules {
         let count = sections
             .filter { $0.group == .ok || $0.group == .overdue || $0.group == .today }
             .flatMap(\.rows)
-            .filter { $0.kind != .parcelToday }
+            .filter { r in
+                if case .pickup(_, let last, _) = r.input.target { return last }
+                return r.kind != .parcelToday
+            }
             .count
         let overdueCount = byGroup[.overdue]?.count ?? 0
         return ActionBoard(sections: sections, count: count, overdueCount: overdueCount)
@@ -240,6 +247,8 @@ nonisolated enum ActionRules {
         if item.kind == .watchStill { return .look }
         if item.kind == .orderMissing { return .today }
         if item.kind == .replyDraft || item.kind == .parcelToday || item.kind == .deal { return .today }
+        // A parcel lies under Today for as long as it waits, and never as overdue.
+        if case .pickup(_, _, let unsure) = item.target { return unsure ? .look : .today }
         guard let d = item.dueDay else { return .noday }
         if d < today { return .overdue }
         if d == today { return .today }
@@ -278,6 +287,7 @@ nonisolated enum ActionRules {
         if item.kind == .folderSilence { return "" }
         // The title already says it is a gift and for whom.
         if item.kind == .gift { return "" }
+        if item.kind == .pickup { return item.fromName }
         if item.kind == .letterStep, !item.folderName.isEmpty { return "Letter from \(item.fromName) (\(item.folderName))" }
         if item.kind == .reminder { return "Reminder" }
         if item.kind == .run { return "Timetable" }
@@ -305,6 +315,7 @@ nonisolated enum ActionRules {
         case .watchStill: "Keep watching"
         case .subscriptionCancel: "Write to cancel"
         case .gift: "Gift ideas"
+        case .pickup: "Picked up"
         }
     }
 
@@ -339,6 +350,7 @@ nonisolated enum ActionRules {
         case .watchStill: ["Stop watching"]
         case .subscriptionCancel: ["Open the folder"]
         case .gift: []
+        case .pickup: ["Picked up", "Not my parcel", "Open mail"]
         }
     }
 
@@ -352,6 +364,7 @@ nonisolated enum ActionRules {
         case .watchStill: "A watch to look at"
         case .subscriptionCancel: "A subscription to cancel"
         case .gift: "A gift to think about"
+        case .pickup: "A parcel to pick up"
         default: nil
         }
     }

@@ -13,6 +13,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
@@ -78,7 +79,7 @@ fun DaySection(
     limit: Int? = null,
     onAll: () -> Unit = {},
 ) {
-    val byId = gates.associateBy { it.id }
+    val byId = gates.associateBy { it.id }; val ctx = LocalContext.current
     var all by rememberSaveable { mutableStateOf(false) }
     @Composable fun step(row: ActionRow) {
         if (row.kind == ActionKind.APPROVAL) {
@@ -105,9 +106,12 @@ fun DaySection(
             )
         }
     }
+    val parcels by remember { app.caboose.parcel.ParcelDesk.flow(ctx) }.collectAsStateWithLifecycle()
     @Composable fun items(l: List<DayList.Item>, dated: Boolean = false, named: Boolean = false) = l.forEach { i ->
         key(i.key) {
-            if (i.row != null) { step(i.row); Rule() } else BookingItem(i, list, now, booking, dated, named)
+            val parcel = (i.row?.input?.target as? ActionTarget.Pickup)?.takeIf { i.key == list.hero && i.row.id !in steps.struck }?.let { t -> parcels?.firstOrNull { it.id == t.parcelId } }
+            if (parcel != null) app.caboose.parcel.ParcelCard(parcel, app.caboose.parcel.ParcelActs({ steps.open(i.row) }, { steps.primary(i.row) }, { steps.menu(i.row, "Picked up") }))
+            else if (i.row != null) { step(i.row); Rule() } else BookingItem(i, list, now, booking, dated, named)
         }
     }
 

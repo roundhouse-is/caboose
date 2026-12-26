@@ -125,6 +125,7 @@ object Backup {
                 bills = if (pass.isNullOrEmpty()) null else AppDb.get(ctx).bills().allOnce(),
                 folders = if (pass.isNullOrEmpty()) null else AppDb.get(ctx).folders().copy(),
                 shop = if (pass.isNullOrEmpty()) null else AppDb.get(ctx).shop().copy(keptIds(AppDb.get(ctx).folders().copy())),
+                parcels = if (pass.isNullOrEmpty()) null else app.caboose.parcel.ParcelDesk.copy(ctx),
                 suggestionsOn = s.suggestionsOn,
                 aboutOff = s.aboutOff, aboutCount = s.aboutCount, aboutGone = s.aboutGone,
                 suggestionLedger = s.suggestionLedger,
@@ -185,6 +186,7 @@ object Backup {
         d.bills?.let { l -> AppDb.get(ctx).bills().let { b -> b.clear(); l.forEach { b.insert(it) } } }
         d.folders?.let { app.caboose.folders.FolderDesk.replace(ctx, it) } ?: app.caboose.folders.FolderDesk.repack(ctx, before)
         d.shop?.let { app.caboose.shop.ShopDesk.replace(ctx, it); runCatching { app.caboose.shop.GiftDesk.settle(ctx) } }
+        d.parcels?.let { app.caboose.parcel.ParcelDesk.replace(ctx, it) }
         d.notSuggested?.let { AppDb.get(ctx).notSuggested().replace(it) }
         if (d.skillsIncluded) app.caboose.skills.SkillRuntime.repo(ctx).replaceAll(d.skills, d.skillVersions, d.skillFiles)
         onStage(RestoreStage.Automations)

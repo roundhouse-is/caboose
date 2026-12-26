@@ -69,6 +69,7 @@
         "ModelCheckShotsUITests",
         "NoMailFolderShotsUITests",
         "PackShotsUITests",
+        "ParcelShotsUITests",
         "PeopleShotsUITests",
         "ReportShotsUITests",
         "OnBallShotsUITests\/testAnOpenPageSeesTheDaysGoBy()",

@@ -133,7 +133,9 @@ internal fun ShopOrderTop(
                 }
             }
         }
-        if (current.any { it.doubt == FolderEntry.NEW && !it.confirmed }) {
+        val parcels by remember { app.caboose.parcel.ParcelDesk.flow(ctx) }.collectAsStateWithLifecycle()
+        if (!closed) app.caboose.parcel.ParcelsPart(id)
+        if (current.any { it.doubt == FolderEntry.NEW && !it.confirmed } && parcels.orEmpty().none { it.order == "$id" && it.asks.isNotEmpty() }) {
             Panel(border = C.amber, fill = C.amberBg) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text("New. Check it", style = T.bold, color = C.accentText)

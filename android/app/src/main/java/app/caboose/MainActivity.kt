@@ -57,6 +57,9 @@ import app.caboose.shop.GiftCalendarHost
 import app.caboose.shop.GiftPageHost
 import app.caboose.shop.WatchPageHost
 import app.caboose.shop.ShopWatchHost
+import app.caboose.parcel.ParcelBuild
+import app.caboose.parcel.ParcelDesk
+import app.caboose.parcel.ParcelHost
 import app.caboose.shop.OrderParcelHost
 import app.caboose.net.ChatGptSignIn
 import app.caboose.net.KagiSignIn
@@ -259,6 +262,7 @@ class MainActivity : ComponentActivity() {
         var tidySeed: String? = null
         var tidyTheme: String? = null
         var pictureSeed: String? = null
+        var parcelFolder = 0L
         var pictureTheme: String? = null
         var workSeed: String? = null
         var workTheme: String? = null
@@ -271,6 +275,7 @@ class MainActivity : ComponentActivity() {
             i.getStringExtra("rh_drop")?.let { app.caboose.ui.DebugDrop.modalities = it.split(',').toSet() }
             i.getStringExtra("news_had")?.let { had -> Prefs.get(this).run { update { it.copy(newsSeen = had) }; keep(ran.copy(before = had)) } }
             ActionsBuild.read(this, i)
+            parcelFolder = ParcelBuild.read(this, i)
             researchSeed = i.getStringExtra("rh_research_seed")?.takeIf { it.isNotBlank() }
             if (researchSeed != null) Prefs.get(this).update { if (it.servers.isEmpty()) it.at("http://127.0.0.1:1/", "k").copy(onboarded = true) else it.copy(onboarded = true) }
             connSeed = i.getStringExtra("seed_connections")?.takeIf { it.isNotBlank() }
@@ -477,6 +482,7 @@ class MainActivity : ComponentActivity() {
                                     Browser.find(p.task)?.let(Browser::show) }
                                 Place.Temporary -> { Links.wanted.value = null; chat.newTemporaryChat(); if (route != ChatNav.CHAT) goChat(); ComposerFocus.wanted.value = true }
                                 is Place.Shop -> { Links.wanted.value = null; val f = ShopDesk.shopping(this@MainActivity); if (f != null) { if (p.deal > 0) ShopDesk.dealOpen.value = p.deal; ChatNav.openFolder(nav, f.id) } }
+                                is Place.Parcel -> { Links.wanted.value = null; ParcelDesk.open.value = ParcelDesk.Open(p.id, p.code) }
                                 is Place.Settings -> { Links.wanted.value = null; goSettings(p.at) }
                                 Place.Folders -> { Links.wanted.value = null; nav.navigate("folders") { launchSingleTop = true } }
                                 // Beside the list of chats the palette finds them; on a phone the search box on Chats does.
@@ -587,6 +593,7 @@ class MainActivity : ComponentActivity() {
                         if (mode == "terms_chat") { chat.open("seed-terms"); goChat() }
                         else if (id > 0) ChatNav.openFolder(nav, id)
                     } }
+                    if (parcelFolder > 0) LaunchedEffect(parcelFolder) { ChatNav.openFolder(nav, parcelFolder) }
                     workSeed?.let { mode -> LaunchedEffect(mode, workTheme) {
                         val (id, at) = WorkBuild.apply(this@MainActivity, mode, workTheme)
                         if (id > 0L) ChatNav.openFolder(nav, id, at)
@@ -731,6 +738,7 @@ class MainActivity : ComponentActivity() {
                         onAll = { recentOpen.value = false; goChatsList(false) })
                     ShopWatchHost()
                     OrderParcelHost()
+                    ParcelHost()
                     WatchPageHost()
                     GiftCalendarHost()
                     GiftPageHost()

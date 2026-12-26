@@ -691,7 +691,7 @@ struct FolderStart: Equatable { var step = 1, about = "", boxes: Set<Int> = [], 
     private func marked() -> Int { app.store.everyFolder.filter { $0.state == .kept }.reduce(into: Hasher()) { h, f in h.combine(f.id); h.combine(f.name); h.combine(f.given); h.combine(f.turns); h.combine(f.toldText); h.combine(f.seen) }.finalize() }
 
     /// Whether there is anything to look for while nobody uses Caboose: an open folder, and a mailbox that can be read.
-    private var looks: Bool { app.ready && starts && !app.store.folders.isEmpty }
+    private var looks: Bool { app.ready && starts && (!app.store.folders.isEmpty || app.shop.hasMailbox) }
     /// When iOS should start Caboose to look again.
     var wakes: Date? { looks ? .now + Self.every : nil }
     private static let every = 900.0, ahead = 12
@@ -722,6 +722,7 @@ struct FolderStart: Equatable { var step = 1, about = "", boxes: Set<Int> = [], 
         let leave = await FolderBell.Leave.now()
         // The look for new orders needs no permission to notify: it runs with the notices refused too.
         if !Task.isCancelled { await app.shop.lookForNewOrders() }
+        if !Task.isCancelled { await app.parcels.look() }
         if leave.may, !Task.isCancelled {
             for f in app.store.folders where app.store.shopPage(for: f.id)?.isShopping != true {
                 guard let n = work.notice(f, looked: f.checked >= start || !work.due(f)) else { continue }

@@ -16,6 +16,7 @@ import app.caboose.actions.DayDesk
 import app.caboose.actions.DayList
 import app.caboose.data.AppDb
 import app.caboose.data.Prefs
+import app.caboose.parcel.ParcelRows
 import app.caboose.surfaces.Handoff
 import app.caboose.surfaces.Links
 import app.caboose.surfaces.Prefill
@@ -89,21 +90,21 @@ object WidgetSync {
         val ids = only ?: ids(ctx)
         if (ids.isEmpty()) return
         val list = AppDb.get(ctx).dao().automationsOnce()
-        val now = DayDesk.now(); val day = DayDesk.known(ctx, now); val next = DayList.glances(day.booked, now.toInstant(), now.zone)
+        val now = DayDesk.now(); val day = DayDesk.known(ctx, now); val next = DayList.glances(day.booked, now.toInstant(), now.zone); val parcels = ParcelRows.glances(ctx)
         val signedIn = Prefs.get(ctx).value.onboarded
         val live = live(ctx)
         val fontScale = ctx.resources.configuration.fontScale
         ids.forEach { id ->
             val o = mgr.getAppWidgetOptions(id)
             val locked = o.getInt(AppWidgetManager.OPTION_APPWIDGET_HOST_CATEGORY, -1) == AppWidgetProviderInfo.WIDGET_CATEGORY_KEYGUARD
-            val model = WidgetLogic.build(signedIn, live, locked, list, now, day.board.count, day.board.overdueCount, DayList.glance(next, now.toInstant()))
+            val model = WidgetLogic.build(signedIn, live, locked, list, now, day.board.count, day.board.overdueCount, DayList.glance(next, parcels, now.toInstant()))
             // Android gives two heights: the lower is for landscape, the higher for portrait.
             fun at(key: String) = views(ctx, model, WidgetLogic.fit(o.getInt(key, 0).takeIf { it > 0 } ?: 130, fontScale))
             mgr.updateAppWidget(id, RemoteViews(at(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT), at(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT)))
         }
         // It is drawn again when what it says changes, so that a booking is not of tomorrow after midnight. It does not wake the phone.
         val due = due(ctx); val alarms = ctx.getSystemService(AlarmManager::class.java)
-        val change = next.flatMap { listOf(it.from, it.until) }.filter { it > now.toInstant() }.minOrNull()
+        val change = (next + parcels).flatMap { listOf(it.from, it.until, it.go) }.filter { it > now.toInstant() }.minOrNull()
         if (change == null) alarms.cancel(due) else alarms.set(AlarmManager.RTC, change.toEpochMilli(), due)
     }
 

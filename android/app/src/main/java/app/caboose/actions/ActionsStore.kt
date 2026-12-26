@@ -9,6 +9,7 @@ import app.caboose.bills.BillMemory
 import app.caboose.bills.BillNote
 import app.caboose.bills.BillSay
 import app.caboose.data.AppDb
+import app.caboose.parcel.ParcelRows
 import app.caboose.data.Automation
 import app.caboose.data.AutomationRun
 import app.caboose.data.Prefs
@@ -123,7 +124,8 @@ object ActionsStore {
             Gates.openFlow,
             bumps,
             mailPing,
-        ) { _, gates, _, _ -> gates }
+            ParcelRows.clock(),
+        ) { _, gates, _, _, _ -> gates }
             .debounce(80)
             .map { gates -> withContext(Dispatchers.IO) { snapshot(app, db, ZonedDateTime.now(), gates, MailHub.accounts(app).all) } }
     }
@@ -491,6 +493,7 @@ object ActionsStore {
                 if (m.failed || parcel.isBlank()) continue
                 val order = app.caboose.shop.CarrierOrder(folder.id.toString(), parcel, carrierDomains)
                 if (app.caboose.shop.OrderFit.carrier(m.sender, m.text, listOf(order)) != folder.id.toString()) continue
+                if (e.value == "pickup" && !ParcelRows.old(ctx, folder.id, parcel, app.caboose.shop.ShopText.date(e.due), e.at, today)) continue
                 if (entries.any { d -> d.label == app.caboose.folders.FolderEntry.DONE && d.words == app.caboose.folders.FolderState.did(e.words) && d.at >= e.at }) continue
                 val carrierName = tracking?.who?.ifBlank { null } ?: m.senderName.ifBlank { null } ?: "The carrier"
                 val dueDate = app.caboose.shop.ShopText.date(e.due)
@@ -512,6 +515,7 @@ object ActionsStore {
                 )
             }
         }
+        out += ParcelRows.of(ctx)
         for ((w, drops) in app.caboose.shop.PriceWatches.told(ctx, shopDao.openDealsOnce().filter { it.laterUntil <= today.toEpochDay() })) {
             if (allFolders.firstOrNull { it.id == w.folderId }?.state != Folder.KEPT) continue
             val (d, told) = app.caboose.shop.WatchRules.biggest(drops) { it.second } ?: continue
@@ -744,6 +748,7 @@ object ActionsStore {
                 if (m.failed || parcel.isBlank()) continue
                 val order = app.caboose.shop.CarrierOrder(folder.id.toString(), parcel, carrierDomains)
                 if (app.caboose.shop.OrderFit.carrier(m.sender, m.text, listOf(order)) != folder.id.toString()) continue
+                if (e.value == "pickup" && !ParcelRows.old(ctx, folder.id, parcel, app.caboose.shop.ShopText.date(e.due), e.at, today)) continue
                 if (entries.any { d -> d.label == app.caboose.folders.FolderEntry.DONE && d.words == app.caboose.folders.FolderState.did(e.words) && d.at >= e.at }) continue
                 val carrierName = tracking?.who?.ifBlank { null } ?: m.senderName.ifBlank { null } ?: "The carrier"
                 val dueDate = app.caboose.shop.ShopText.date(e.due)
@@ -982,6 +987,7 @@ object ActionsStore {
                 app.caboose.shop.ShopDesk.dao(ctx).setKeepingAt(t.orderId, System.currentTimeMillis())
                 suspend { app.caboose.shop.ShopDesk.dao(ctx).setKeepingAt(t.orderId, old); bump() }
             }
+            is ActionTarget.Pickup -> app.caboose.parcel.ParcelDesk.say(ctx, t.parcelId, app.caboose.parcel.Parcel.PICKED)
             is ActionTarget.CarrierAsks -> {
                 val work = FolderDesk.work(ctx)
                 val e = work.dao.entriesOnce(t.orderId).firstOrNull { it.id == t.entryId } ?: return@withContext null

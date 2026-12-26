@@ -45,6 +45,7 @@ struct ShopFolderPart: View {
     var body: some View {
         let _ = app.shop.revision
         VStack(alignment: .leading, spacing: 16) {
+            ParcelsPart()
             if !app.shop.sortedMoved.isEmpty {
                 VStack(alignment: .leading, spacing: 12) {
                     Text(FoodRides.moved(app.shop.sortedMoved.count))

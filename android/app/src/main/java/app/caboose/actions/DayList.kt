@@ -76,7 +76,9 @@ object DayList {
         val sections = Part.entries.mapNotNull { p -> parts[p]?.let { l -> Section(p, if (p in BY_TIME) l.sortedWith(compareBy({ on(it, zone) ?: LocalDate.MAX }, { time(it, zone) ?: LocalTime.MAX })) else l) } }
             .let { l -> if (behind.isEmpty()) l else Part.entries.mapNotNull { p -> (l.firstOrNull { it.part == p }?.items.orEmpty() + if (p == Part.TODAY) behind else emptyList()).let { if (it.isEmpty()) null else Section(p, it) } } }
         fun up(p: Part) = sections.filter { it.part == p }.flatMap { it.items }.filter { it !in behind && it.one?.card?.let { c -> c.comes(zone) <= at } == true }
-        val eve = up(Part.TOMORROW); val hero = (up(Part.NOW) + up(Part.TODAY) + eve).firstOrNull()
+        // A parcel on its last day stands before a booking whose time to go has not come yet.
+        val parcel = sections.filter { it.part == Part.TODAY }.flatMap { it.items }.firstOrNull { (it.row?.input?.target as? ActionTarget.Pickup)?.last == true }
+        val eve = up(Part.TOMORROW); val hero = up(Part.NOW).firstOrNull() ?: parcel ?: (up(Part.TODAY) + eve).firstOrNull()
         return Board(sections, board.count, board.overdueCount, hero?.key.orEmpty(), eve.map { it.key }.toSet())
     }
 
@@ -86,6 +88,7 @@ object DayList {
      */
     fun near(b: Board, most: Int = 3): List<Item> {
         val all = b.of(Part.WRONG, Part.NOW, Part.TODAY, Part.OK, Part.OVERDUE) + b.of(Part.TOMORROW).filter { it.key in b.eve }
+        b.card?.takeIf { it.row != null }?.let { c -> return listOf(c) + (all - c).take(most - 1) }
         val next = b.card ?: all.firstOrNull { it.one?.card?.cancelled == false }
         return if (next == null || next in all.take(most)) all.take(most) else all.take(most - 1) + next
     }
@@ -146,14 +149,16 @@ object DayList {
     }
 
     /** A booking as the home screen says it, [from] when [until] when, such as "11:30 Pick-up" or "Tomorrow 06:00 Flight". Never a name, a place or a number. */
-    data class Next(val kind: String, val time: String, val tomorrow: Boolean, val from: Instant, val until: Instant) { val words: String get() = listOf(if (tomorrow) "Tomorrow" else "", time, kind).filter { it.isNotEmpty() }.joinToString(" ") }
+    data class Next(val kind: String, val time: String, val tomorrow: Boolean, val from: Instant, val until: Instant, /** When it is time to go. */ val go: Instant = from) { val words: String get() = listOf(if (tomorrow) "Tomorrow" else "", time, kind).filter { it.isNotEmpty() }.joinToString(" ") }
     /** What the home screen says one after the other, so that it goes on by itself: each booking from when it is the card until it is past or gives way, with its day in the words before midnight. */
     fun glances(all: List<Ahead.One>, now: Instant, zone: ZoneId): List<Next> = all.filter { !it.card.closed && !it.card.cancelled }.sortedWith(inTime(zone)).flatMap { o ->
         val day = day(o, zone); val midnight = day.atStartOfDay(zone).toInstant(); val from = maxOf(minOf(o.card.comes(zone), o.alert), day.minusDays(1).atStartOfDay(zone).toInstant()); val end = until(o, all)
-        fun one(tomorrow: Boolean, a: Instant, z: Instant) = Next(kind(o), o.card.time ?: o.card.times.firstOrNull().orEmpty(), tomorrow, a, z)
+        fun one(tomorrow: Boolean, a: Instant, z: Instant) = Next(kind(o), o.card.time ?: o.card.times.firstOrNull().orEmpty(), tomorrow, a, z, o.alert)
         listOf(one(true, from, minOf(midnight, end)), one(false, maxOf(from, midnight), end)).filter { it.from < it.until && now < it.until }
     }.take(12)
     fun glance(all: List<Next>, now: Instant): Next? = all.firstOrNull { it.from <= now && now < it.until }
+    /** The same with the [parcels] of today: one of them stands before a booking whose time to go has not come. */
+    fun glance(all: List<Next>, parcels: List<Next>, now: Instant): Next? { val b = glance(all, now); val p = glance(parcels, now); return if (p == null || b != null && b.go <= now) b else p }
 
     private fun kind(o: Ahead.One): String {
         val end = o.card.role == "end"
@@ -168,7 +173,7 @@ object DayList {
     /** The list for the answer to "what is next", in its order, one line for each, also for what the display hides. At most [most] lines. */
     fun lines(b: Board, now: ZonedDateTime, most: Int = 12): List<String> {
         fun one(p: Part, i: Item): String {
-            val o = i.one ?: return "- ${group(p)}: " + i.row!!.let { r -> listOf(r.title, r.whenText).filter { it.isNotEmpty() }.joinToString(", ") }
+            val o = i.one ?: return "- ${group(p)}: " + i.row!!.let { r -> listOf(r.title, r.whenText, if (r.kind == ActionKind.PICKUP) r.fromText else "").filter { it.isNotEmpty() }.joinToString(", ") }
             val c = o.card; val d = day(o, now.zone)
             return "- ${group(p)}: " + listOf(if (p == Part.LATER || p == Part.WRONG) far.format(d) else "", c.clock, c.title).filter { it.isNotEmpty() }.joinToString(" ")
         }

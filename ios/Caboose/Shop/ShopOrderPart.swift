@@ -349,6 +349,7 @@ struct ShopOrderPart: View {
                 .card()
             } else {
         VStack(alignment: .leading, spacing: 14) {
+            if open { ParcelsPart(order: folder.id) }
             if let tid = page.trackId, let tracked = app.store.folder(tid), tracked.state != .removed {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Kept as its own folder too: \(tracked.shown)")

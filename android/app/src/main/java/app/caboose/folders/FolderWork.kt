@@ -225,6 +225,11 @@ class FolderWork(
         val got = same(search(terms.map { ImapSearch.build(text = it, after = since) }, per, reach, folderId, readListHeaders).first).sortedByDescending { it.at }.take(most)
         return got
     }
+    /** Each of [l] as a whole, with its mailbox and its headers, on one connection for each mailbox. One that is gone is left out. */
+    internal suspend fun fulls(l: List<FolderMail>): List<Triple<FolderMail, Linked, Full>> = withContext(Dispatchers.IO) {
+        val boxes = accounts().associateBy { it.id }
+        Held(boxes.values.toList()).use { held -> l.mapNotNull { m -> val box = boxes[m.account] ?: return@mapNotNull null; held.of(m.account)?.get(m.box, m.uid)?.let { Triple(row(box, m.box, it), box, it) } } }
+    }
     /** One mail by where it is in the mailbox, for the small waiting list. Null when it is gone. */
     suspend fun mailAt(account: String, box: String, uid: Long): FolderMail? = withContext(Dispatchers.IO) {
         val l = accounts().firstOrNull { it.id == account } ?: return@withContext null

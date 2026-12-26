@@ -1,0 +1,521 @@
+{
+ "about": "Invented mails about a parcel, what a model answers, and what is kept, for both phones. The code in the pictures is invented too.",
+ "address": "lena@home.example",
+ "provider": "Other",
+ "cases": [
+  {
+   "name": "the code is a small picture without a file ending, named only by its Content-ID",
+   "raw": "Received: from out-7.host.example (out-7.host.example [192.0.2.7])\n by mx.home.example with ESMTPS id k7 for <lena@home.example>; Thu, 07 Jan 2027 08:02:11 +0000\nAuthentication-Results: mx.home.example;\n dkim=pass header.i=@parcelway.example header.s=k1 header.b=Ab12Cd34;\n dmarc=pass (p=REJECT sp=REJECT dis=NONE) header.from=parcelway.example\nFrom: reply@parcelway.example\nSubject: Your parcel\nDate: Thu, 07 Jan 2027 09:00:00 +0100\nMessage-ID: <m1@parcelway.example>\nMIME-Version: 1.0\nContent-Type: multipart/related; boundary=\"b1\"\n\n--b1\nContent-Type: text/html; charset=utf-8\n\n<table><tr><td>Ihr Paket liegt im Paketshop bereit.</td></tr><tr><td>Sendung</td><td>551200987705</td><td>von Voltwerk</td></tr><tr><td>Kiosk Lindenblatt</td></tr><tr><td>Müllerstraße 12</td></tr><tr><td>10117 Musterstadt</td></tr><tr><td>Noch</td></tr><tr><td>7</td></tr><tr><td>Kalendertage</td></tr></table><img src=\"cid:c1\"><img src=\"cid:c2\">\n--b1\nContent-Type: image/png\nContent-ID: <c2>\nContent-Disposition: inline; filename=logo.png\nContent-Transfer-Encoding: base64\n\niVBORw0KGgoAAAANSUhEUgAAAHgAAAA8CAIAAAAiz+n/AAABAUlEQVR42u3bQQrCMBAFUB08h271\nLF5Xz+Lam3gChYpN88f3t4UWHj+FkMn+djzvZP0UAtCgBTRo0AIatICeNYeRH7s+H+8e3U+X3tD7\nAVvwD77/I74u9CLi3txrQX9N3JW7plX+4Xt6Qv9Wp411zazcyboiRBpYV4pFunUFKURb24LnQI8s\nWm6pNToEenzFQkut0aBBb76KE/8eGg0atIAGDRoBaNAyGHqrU+rE03GNBg1621UcOlWj0TnQIyuW\nOySm0VHQY4oWPfNYKQrpk6UVYdFgfrfmF+kxJV2Tu7SZRa+ZV3qniX93WNzKAu2e4ezQdoYCGrSA\nBg1aQIOWJXkBSg5TQ9XyNX4AAAAASUVORK5CYII=\n--b1\nContent-Type: image/png; name=\"a71f\"\nContent-ID: <c1>\nContent-Transfer-Encoding: base64\n\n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\nYII=\n--b1--\n",
+   "answer": {
+    "waits": "yes",
+    "words": "Ihr Paket liegt im Paketshop bereit",
+    "kind": "shop",
+    "carrier": "Parcelway",
+    "number": "551200987705",
+    "shop": "Voltwerk",
+    "place": {
+     "name": "Kiosk Lindenblatt",
+     "street": "Müllerstraße 12",
+     "postcode": "10117",
+     "town": "Musterstadt"
+    },
+    "until": {
+     "count": 7,
+     "words": "7 Kalendertage"
+    }
+   },
+   "orders": [],
+   "want": {
+    "trust": "checked",
+    "day": "2027-01-13",
+    "code": "PW1|551200987705|K7F3",
+    "poor": true,
+    "link": false,
+    "sender": ""
+   }
+  },
+  {
+   "name": "a large code is shown as it is",
+   "raw": "Received: from out-7.host.example (out-7.host.example [192.0.2.7])\n by mx.home.example with ESMTPS id k7 for <lena@home.example>; Thu, 07 Jan 2027 08:02:11 +0000\nAuthentication-Results: mx.home.example;\n dkim=pass header.i=@parcelway.example header.s=k1 header.b=Ab12Cd34;\n dmarc=pass (p=REJECT sp=REJECT dis=NONE) header.from=parcelway.example\nFrom: reply@parcelway.example\nSubject: Your parcel\nDate: Thu, 07 Jan 2027 09:00:00 +0100\nMessage-ID: <m1@parcelway.example>\nMIME-Version: 1.0\nContent-Type: multipart/related; boundary=\"b1\"\n\n--b1\nContent-Type: text/html; charset=utf-8\n\n<table><tr><td>Ihr Paket liegt im Paketshop bereit.</td></tr><tr><td>Sendung</td><td>551200987705</td><td>von Voltwerk</td></tr><tr><td>Kiosk Lindenblatt</td></tr><tr><td>Müllerstraße 12</td></tr><tr><td>10117 Musterstadt</td></tr><tr><td>Noch</td></tr><tr><td>7</td></tr><tr><td>Kalendertage</td></tr></table>\n--b1\nContent-Type: image/png\nContent-ID: <c1>\nContent-Transfer-Encoding: base64\n\niVBORw0KGgoAAAANSUhEUgAAAZAAAAGQCAAAAACl1GkQAAAD60lEQVR42u3dQW4bMRBFwd9B7n/l\nzg2EAdOkqXG9rRPJUoFcEHRPdXRTf3wFQAQEiIAAERAgAgJEQAQEiIAAERAgAgJEQAQEiIAAERAg\nAvJb+/vph7X5zfvDu334WT/+lfvpp+kf/NxWiC1LQIAICBABASIgAgJEQPK+w8U8PRF7XC3+y157\nyZr4AGc/uBViyxIQIAICRECACAgQAREQIMre094sHtt2Bi6WZunO6YZq9yGxFWLLEhAgAgJEQIAI\nCBABERAgysnT3uw+SF08+83aleC2QgQEiIAAERAgAgJEQAQEiIDEaW+2D42duFFbVoiAABEQIAIC\nREAEBIiAABGQOO1Nzl6GfXz227vn9p793FaILUtAgAgIEAEBIiBABERA8rrDxe03MR//KX9PTACo\ntRNKK8SWJSACAkRAgAgIEAEBIiACcmfVl46JzebLncbECggQAQEiIEAERECACAgQAcmvOe2ttSmu\ni/NeRyYA1MSxcE08WWzxN7FCbFkCAkRAgAgIEAEBIiACAkQZn+TQa1dva/7BX50vv+nbVogtS0CA\nCAgQAREQIAICRECAKHfM7R25GrthBm4dfYRXWSG2LAERECACAkRAgAgIEAFR/mtwwIYDvvkJA6t/\n8z8yPiEGB9iyBASIgAAREAEBIiBABASIcuNV0tW/8q/x/1abT5NX37usEFuWgAAREAEBIiBABASI\ngABR3jQm9uy13O3zZD98CxuGFlghtiwBASIgQAQEiIAAERABAaKMT3I4O61hZJpCH50F2/PfkBVi\nyxIQIAICRECACAgQARGQvOEq6eMjvbMTXrN2StgjcxDmZ81aIbYsAQEiIEAEBIiACAgQAQGinBwc\nkIlj25ET3Q3HwiMXS10ltWUJCBABERAgAgJEQIAICBDlCx4KlonLsD3/kjUx53bDk8WsEFuWgAAR\nECACIiBABASIgABRrpzkkKPHwjODW7M2yaHmbzib5GDLEhAgAgJEQAQEiIAAERAgyiV3e88+bmvm\nUVy19gH67FG2FWLLEhAgAgJEQIAIiIAAEZD8psEBNX/I1muzZkdGyNb8wNoyJtaWJSBABASIgAgI\nEAEBIiBAlO8eE5vNz/rqn7ydOjH5wOAAW5aAABEQIAICREAEBIiAAFFefNqbzSNqFy/bfrpX/Pwl\n3e21ZQkIEAEBIiACAkRAgAgIEOXK097O0UeE1eb3nv8ljYm1ZQkIEAEBIiACAkRAgAgIEOXO097K\nnbd5a/eUh/mPY5KDLUtAgAgIEAEBIiACAkRA3lC178AKERAgAgJEQIAICBABERAgAgJEQIAICBAB\nERAgAgJEQIAICBDd0D8xUYM97ZW4fAAAAABJRU5ErkJggg==\n--b1--\n",
+   "answer": {
+    "waits": "yes",
+    "words": "Ihr Paket liegt im Paketshop bereit",
+    "kind": "shop",
+    "carrier": "Parcelway",
+    "number": "551200987705",
+    "shop": "Voltwerk",
+    "place": {
+     "name": "Kiosk Lindenblatt",
+     "street": "Müllerstraße 12",
+     "postcode": "10117",
+     "town": "Musterstadt"
+    },
+    "until": {
+     "count": 7,
+     "words": "7 Kalendertage"
+    }
+   },
+   "orders": [],
+   "want": {
+    "trust": "checked",
+    "code": "PW1|551200987705|K7F3",
+    "poor": false,
+    "link": false
+   }
+  },
+  {
+   "name": "a code written into the page",
+   "raw": "Received: from out-7.host.example (out-7.host.example [192.0.2.7])\n by mx.home.example with ESMTPS id k7 for <lena@home.example>; Thu, 07 Jan 2027 08:02:11 +0000\nAuthentication-Results: mx.home.example;\n dkim=pass header.i=@parcelway.example header.s=k1 header.b=Ab12Cd34;\n dmarc=pass (p=REJECT sp=REJECT dis=NONE) header.from=parcelway.example\nFrom: reply@parcelway.example\nSubject: Your parcel\nDate: Thu, 07 Jan 2027 09:00:00 +0100\nMessage-ID: <m1@parcelway.example>\nMIME-Version: 1.0\nContent-Type: text/html; charset=utf-8\n\n<table><tr><td>Ihr Paket liegt im Paketshop bereit.</td></tr><tr><td>Sendung</td><td>551200987705</td><td>von Voltwerk</td></tr><tr><td>Kiosk Lindenblatt</td></tr><tr><td>Müllerstraße 12</td></tr><tr><td>10117 Musterstadt</td></tr><tr><td>Noch</td></tr><tr><td>7</td></tr><tr><td>Kalendertage</td></tr></table><img alt=\"\" src=\"data:image/png;base64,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\">\n",
+   "answer": {
+    "waits": "yes",
+    "words": "Ihr Paket liegt im Paketshop bereit",
+    "kind": "shop",
+    "carrier": "Parcelway",
+    "number": "551200987705",
+    "shop": "Voltwerk",
+    "place": {
+     "name": "Kiosk Lindenblatt",
+     "street": "Müllerstraße 12",
+     "postcode": "10117",
+     "town": "Musterstadt"
+    },
+    "until": {
+     "count": 7,
+     "words": "7 Kalendertage"
+    }
+   },
+   "orders": [],
+   "want": {
+    "trust": "checked",
+    "code": "PW1|551200987705|K7F3",
+    "poor": true,
+    "link": false
+   }
+  },
+  {
+   "name": "a logo is no code, and neither is the way to an app",
+   "raw": "Received: from out-7.host.example (out-7.host.example [192.0.2.7])\n by mx.home.example with ESMTPS id k7 for <lena@home.example>; Thu, 07 Jan 2027 08:02:11 +0000\nAuthentication-Results: mx.home.example;\n dkim=pass header.i=@parcelway.example header.s=k1 header.b=Ab12Cd34;\n dmarc=pass (p=REJECT sp=REJECT dis=NONE) header.from=parcelway.example\nFrom: reply@parcelway.example\nSubject: Your parcel\nDate: Thu, 07 Jan 2027 09:00:00 +0100\nMessage-ID: <m1@parcelway.example>\nMIME-Version: 1.0\nContent-Type: multipart/related; boundary=\"b1\"\n\n--b1\nContent-Type: text/html; charset=utf-8\n\n<table><tr><td>Ihr Paket liegt im Paketshop bereit.</td></tr><tr><td>Sendung</td><td>551200987705</td><td>von Voltwerk</td></tr><tr><td>Kiosk Lindenblatt</td></tr><tr><td>Müllerstraße 12</td></tr><tr><td>10117 Musterstadt</td></tr><tr><td>Noch</td></tr><tr><td>7</td></tr><tr><td>Kalendertage</td></tr></table>\n--b1\nContent-Type: image/png\nContent-ID: <c2>\nContent-Transfer-Encoding: base64\n\niVBORw0KGgoAAAANSUhEUgAAAHgAAAA8CAIAAAAiz+n/AAABAUlEQVR42u3bQQrCMBAFUB08h271\nLF5Xz+Lam3gChYpN88f3t4UWHj+FkMn+djzvZP0UAtCgBTRo0AIatICeNYeRH7s+H+8e3U+X3tD7\nAVvwD77/I74u9CLi3txrQX9N3JW7plX+4Xt6Qv9Wp411zazcyboiRBpYV4pFunUFKURb24LnQI8s\nWm6pNToEenzFQkut0aBBb76KE/8eGg0atIAGDRoBaNAyGHqrU+rE03GNBg1621UcOlWj0TnQIyuW\nOySm0VHQY4oWPfNYKQrpk6UVYdFgfrfmF+kxJV2Tu7SZRa+ZV3qniX93WNzKAu2e4ezQdoYCGrSA\nBg1aQIOWJXkBSg5TQ9XyNX4AAAAASUVORK5CYII=\n--b1\nContent-Type: image/png\nContent-ID: <c3>\nContent-Transfer-Encoding: base64\n\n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\nTkSuQmCC\n--b1--\n",
+   "answer": {
+    "waits": "yes",
+    "words": "Ihr Paket liegt im Paketshop bereit",
+    "kind": "shop",
+    "carrier": "Parcelway",
+    "number": "551200987705",
+    "shop": "Voltwerk",
+    "place": {
+     "name": "Kiosk Lindenblatt",
+     "street": "Müllerstraße 12",
+     "postcode": "10117",
+     "town": "Musterstadt"
+    },
+    "until": {
+     "count": 7,
+     "words": "7 Kalendertage"
+    }
+   },
+   "orders": [],
+   "want": {
+    "trust": "checked",
+    "code": "",
+    "link": false
+   }
+  },
+  {
+   "name": "a linked code of a checked sender is loaded by itself",
+   "raw": "Received: from out-7.host.example (out-7.host.example [192.0.2.7])\n by mx.home.example with ESMTPS id k7 for <lena@home.example>; Thu, 07 Jan 2027 08:02:11 +0000\nAuthentication-Results: mx.home.example;\n dkim=pass header.i=@parcelway.example header.s=k1 header.b=Ab12Cd34;\n dmarc=pass (p=REJECT sp=REJECT dis=NONE) header.from=parcelway.example\nFrom: reply@parcelway.example\nSubject: Your parcel\nDate: Thu, 07 Jan 2027 09:00:00 +0100\nMessage-ID: <m1@parcelway.example>\nMIME-Version: 1.0\nContent-Type: text/html; charset=utf-8\n\n<table><tr><td>Ihr Paket liegt im Paketshop bereit.</td></tr><tr><td>Sendung</td><td>551200987705</td><td>von Voltwerk</td></tr><tr><td>Kiosk Lindenblatt</td></tr><tr><td>Müllerstraße 12</td></tr><tr><td>10117 Musterstadt</td></tr><tr><td>Noch</td></tr><tr><td>7</td></tr><tr><td>Kalendertage</td></tr></table><p>Zeigen Sie diesen Code vor</p><img alt=\"QR-Code\" src=\"https://img.parcelway.example/q/7\"><img src=\"https://img.parcelway.example/open.gif\">\n",
+   "answer": {
+    "waits": "yes",
+    "words": "Ihr Paket liegt im Paketshop bereit",
+    "kind": "shop",
+    "carrier": "Parcelway",
+    "number": "551200987705",
+    "shop": "Voltwerk",
+    "place": {
+     "name": "Kiosk Lindenblatt",
+     "street": "Müllerstraße 12",
+     "postcode": "10117",
+     "town": "Musterstadt"
+    },
+    "until": {
+     "count": 7,
+     "words": "7 Kalendertage"
+    },
+    "picture": 1
+   },
+   "orders": [],
+   "want": {
+    "trust": "checked",
+    "code": "PW1|551200987705|K7F3",
+    "link": false,
+    "asked": [
+     "https://img.parcelway.example/q/7"
+    ]
+   },
+   "fetch": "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"
+  },
+  {
+   "name": "one that did not load can be tried again",
+   "raw": "Received: from out-7.host.example (out-7.host.example [192.0.2.7])\n by mx.home.example with ESMTPS id k7 for <lena@home.example>; Thu, 07 Jan 2027 08:02:11 +0000\nAuthentication-Results: mx.home.example;\n dkim=pass header.i=@parcelway.example header.s=k1 header.b=Ab12Cd34;\n dmarc=pass (p=REJECT sp=REJECT dis=NONE) header.from=parcelway.example\nFrom: reply@parcelway.example\nSubject: Your parcel\nDate: Thu, 07 Jan 2027 09:00:00 +0100\nMessage-ID: <m1@parcelway.example>\nMIME-Version: 1.0\nContent-Type: text/html; charset=utf-8\n\n<table><tr><td>Ihr Paket liegt im Paketshop bereit.</td></tr><tr><td>Sendung</td><td>551200987705</td><td>von Voltwerk</td></tr><tr><td>Kiosk Lindenblatt</td></tr><tr><td>Müllerstraße 12</td></tr><tr><td>10117 Musterstadt</td></tr><tr><td>Noch</td></tr><tr><td>7</td></tr><tr><td>Kalendertage</td></tr></table><p>Zeigen Sie diesen Code vor</p><img alt=\"QR-Code\" src=\"https://img.parcelway.example/q/7\"><img src=\"https://img.parcelway.example/open.gif\">\n",
+   "answer": {
+    "waits": "yes",
+    "words": "Ihr Paket liegt im Paketshop bereit",
+    "kind": "shop",
+    "carrier": "Parcelway",
+    "number": "551200987705",
+    "shop": "Voltwerk",
+    "place": {
+     "name": "Kiosk Lindenblatt",
+     "street": "Müllerstraße 12",
+     "postcode": "10117",
+     "town": "Musterstadt"
+    },
+    "until": {
+     "count": 7,
+     "words": "7 Kalendertage"
+    },
+    "picture": 1
+   },
+   "orders": [],
+   "want": {
+    "trust": "checked",
+    "code": "",
+    "link": true,
+    "asked": [
+     "https://img.parcelway.example/q/7"
+    ]
+   }
+  },
+  {
+   "name": "a mask waits for a tap",
+   "raw": "Received: from out-7.host.example (out-7.host.example [192.0.2.7])\n by mx.home.example with ESMTPS id k7 for <lena@home.example>; Thu, 07 Jan 2027 08:02:11 +0000\nAuthentication-Results: mx.home.example;\n dkim=pass header.i=@mozmail.com header.s=k1 header.b=Ab12Cd34;\n dmarc=pass (p=REJECT sp=REJECT dis=NONE) header.from=mozmail.com\nFrom: \"reply@parcelway.example [via Relay]\" <k3x9q2@mozmail.com>\nResent-From: reply@parcelway.example\nSubject: Your parcel\nDate: Thu, 07 Jan 2027 09:00:00 +0100\nMessage-ID: <m1@parcelway.example>\nMIME-Version: 1.0\nContent-Type: text/html; charset=utf-8\n\n<table><tr><td>Ihr Paket liegt im Paketshop bereit.</td></tr><tr><td>Sendung</td><td>551200987705</td><td>von Voltwerk</td></tr><tr><td>Kiosk Lindenblatt</td></tr><tr><td>Müllerstraße 12</td></tr><tr><td>10117 Musterstadt</td></tr><tr><td>Noch</td></tr><tr><td>7</td></tr><tr><td>Kalendertage</td></tr></table><p>Zeigen Sie diesen Code vor</p><img alt=\"QR-Code\" src=\"https://img.parcelway.example/q/7\"><img src=\"https://img.parcelway.example/open.gif\">\n",
+   "answer": {
+    "waits": "yes",
+    "words": "Ihr Paket liegt im Paketshop bereit",
+    "kind": "shop",
+    "carrier": "Parcelway",
+    "number": "551200987705",
+    "shop": "Voltwerk",
+    "place": {
+     "name": "Kiosk Lindenblatt",
+     "street": "Müllerstraße 12",
+     "postcode": "10117",
+     "town": "Musterstadt"
+    },
+    "until": {
+     "count": 7,
+     "words": "7 Kalendertage"
+    },
+    "picture": 1
+   },
+   "orders": [],
+   "want": {
+    "trust": "likely",
+    "relay": "Firefox Relay",
+    "code": "",
+    "link": true,
+    "asked": [],
+    "sender": "The mask names Parcelway as the sender, but Caboose cannot check that."
+   },
+   "fetch": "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"
+  },
+  {
+   "name": "a mask with the number of a kept order",
+   "raw": "Received: from out-7.host.example (out-7.host.example [192.0.2.7])\n by mx.home.example with ESMTPS id k7 for <lena@home.example>; Thu, 07 Jan 2027 08:02:11 +0000\nAuthentication-Results: mx.home.example;\n dkim=pass header.i=@mozmail.com header.s=k1 header.b=Ab12Cd34;\n dmarc=pass (p=REJECT sp=REJECT dis=NONE) header.from=mozmail.com\nFrom: \"reply@parcelway.example [via Relay]\" <k3x9q2@mozmail.com>\nResent-From: reply@parcelway.example\nSubject: Your parcel\nDate: Thu, 07 Jan 2027 09:00:00 +0100\nMessage-ID: <m1@parcelway.example>\nMIME-Version: 1.0\nContent-Type: text/plain; charset=utf-8\n\nIhr Paket liegt im Paketshop bereit.\nSendung 551200987705 von Voltwerk\nKiosk Lindenblatt, Müllerstraße 12, 10117 Musterstadt\n7 Kalendertage\n",
+   "answer": {
+    "waits": "yes",
+    "words": "Ihr Paket liegt im Paketshop bereit",
+    "kind": "shop",
+    "carrier": "Parcelway",
+    "number": "551200987705",
+    "shop": "Voltwerk",
+    "place": {
+     "name": "Kiosk Lindenblatt",
+     "street": "Müllerstraße 12",
+     "postcode": "10117",
+     "town": "Musterstadt"
+    },
+    "until": {
+     "count": 7,
+     "words": "7 Kalendertage"
+    }
+   },
+   "orders": [
+    {
+     "number": "VW-418833",
+     "parcel": "551200987705",
+     "shop": "voltwerk.example"
+    }
+   ],
+   "want": {
+    "trust": "mask",
+    "relay": "Firefox Relay",
+    "order": true,
+    "sender": "Came through your mask for Voltwerk (Firefox Relay). The parcel number fits your order."
+   }
+  },
+  {
+   "name": "a mask of SimpleLogin",
+   "raw": "Received: from out-7.host.example (out-7.host.example [192.0.2.7])\n by mx.home.example with ESMTPS id k7 for <lena@home.example>; Thu, 07 Jan 2027 08:02:11 +0000\nAuthentication-Results: mx.home.example;\n dkim=pass header.i=@simplelogin.co header.s=k1 header.b=Ab12Cd34;\n dmarc=pass (p=REJECT sp=REJECT dis=NONE) header.from=simplelogin.co\nFrom: \"Parcelway\" <reply.a1@simplelogin.co>\nX-SimpleLogin-Original-From: Parcelway <reply@parcelway.example>\nSubject: Your parcel\nDate: Thu, 07 Jan 2027 09:00:00 +0100\nMessage-ID: <m1@parcelway.example>\nMIME-Version: 1.0\nContent-Type: text/plain; charset=utf-8\n\nIhr Paket liegt im Paketshop bereit.\nSendung 551200987705 von Voltwerk\nKiosk Lindenblatt, Müllerstraße 12, 10117 Musterstadt\n7 Kalendertage\n",
+   "answer": {
+    "waits": "yes",
+    "words": "Ihr Paket liegt im Paketshop bereit",
+    "kind": "shop",
+    "carrier": "Parcelway",
+    "number": "551200987705",
+    "shop": "Voltwerk",
+    "place": {
+     "name": "Kiosk Lindenblatt",
+     "street": "Müllerstraße 12",
+     "postcode": "10117",
+     "town": "Musterstadt"
+    },
+    "until": {
+     "count": 7,
+     "words": "7 Kalendertage"
+    }
+   },
+   "orders": [],
+   "want": {
+    "trust": "likely",
+    "relay": "SimpleLogin"
+   }
+  },
+  {
+   "name": "addy.io passes on its own check",
+   "raw": "Received: from out-7.host.example (out-7.host.example [192.0.2.7])\n by mx.home.example with ESMTPS id k7 for <lena@home.example>; Thu, 07 Jan 2027 08:02:11 +0000\nAuthentication-Results: mx.home.example;\n dkim=pass header.i=@anonaddy.me header.s=k1 header.b=Ab12Cd34;\n dmarc=pass (p=REJECT sp=REJECT dis=NONE) header.from=anonaddy.me\nFrom: \"Parcelway\" <a1@anonaddy.me>\nX-AnonAddy-Original-From-Header: Parcelway <reply@parcelway.example>\nX-AnonAddy-Authentication-Results: mail.anonaddy.me; dkim=pass header.d=parcelway.example; dmarc=pass header.from=parcelway.example\nSubject: Your parcel\nDate: Thu, 07 Jan 2027 09:00:00 +0100\nMessage-ID: <m1@parcelway.example>\nMIME-Version: 1.0\nContent-Type: text/plain; charset=utf-8\n\nIhr Paket liegt im Paketshop bereit.\nSendung 551200987705 von Voltwerk\nKiosk Lindenblatt, Müllerstraße 12, 10117 Musterstadt\n7 Kalendertage\n",
+   "answer": {
+    "waits": "yes",
+    "words": "Ihr Paket liegt im Paketshop bereit",
+    "kind": "shop",
+    "carrier": "Parcelway",
+    "number": "551200987705",
+    "shop": "Voltwerk",
+    "place": {
+     "name": "Kiosk Lindenblatt",
+     "street": "Müllerstraße 12",
+     "postcode": "10117",
+     "town": "Musterstadt"
+    },
+    "until": {
+     "count": 7,
+     "words": "7 Kalendertage"
+    }
+   },
+   "orders": [],
+   "want": {
+    "trust": "checked",
+    "relay": "addy.io",
+    "sender": "Came through your mask (addy.io)."
+   }
+  },
+  {
+   "name": "a stranger who copies the words of the mask, with the right number",
+   "raw": "Received: from out-7.host.example (out-7.host.example [192.0.2.7])\n by mx.home.example with ESMTPS id k7 for <lena@home.example>; Thu, 07 Jan 2027 08:02:11 +0000\nAuthentication-Results: mx.home.example;\n dkim=pass header.i=@stranger.example header.s=k1 header.b=Ab12Cd34;\n dmarc=pass (p=REJECT sp=REJECT dis=NONE) header.from=stranger.example\nFrom: \"reply@parcelway.example [via Relay]\" <jo@stranger.example>\nResent-From: reply@parcelway.example\nSubject: Your parcel\nDate: Thu, 07 Jan 2027 09:00:00 +0100\nMessage-ID: <m1@parcelway.example>\nMIME-Version: 1.0\nContent-Type: text/plain; charset=utf-8\n\nIhr Paket liegt im Paketshop bereit.\nSendung 551200987705 von Voltwerk\nKiosk Lindenblatt, Müllerstraße 12, 10117 Musterstadt\n7 Kalendertage\n",
+   "answer": {
+    "waits": "yes",
+    "words": "Ihr Paket liegt im Paketshop bereit",
+    "kind": "shop",
+    "carrier": "Parcelway",
+    "number": "551200987705",
+    "shop": "Voltwerk",
+    "place": {
+     "name": "Kiosk Lindenblatt",
+     "street": "Müllerstraße 12",
+     "postcode": "10117",
+     "town": "Musterstadt"
+    },
+    "until": {
+     "count": 7,
+     "words": "7 Kalendertage"
+    }
+   },
+   "orders": [],
+   "want": {
+    "trust": "unsure",
+    "relay": "",
+    "sender": "The sender is not Parcelway, and no order has this number. Check the number with Parcelway before you go."
+   }
+  },
+  {
+   "name": "the same stranger, and an order has the number",
+   "raw": "Received: from out-7.host.example (out-7.host.example [192.0.2.7])\n by mx.home.example with ESMTPS id k7 for <lena@home.example>; Thu, 07 Jan 2027 08:02:11 +0000\nAuthentication-Results: mx.home.example;\n dkim=pass header.i=@stranger.example header.s=k1 header.b=Ab12Cd34;\n dmarc=pass (p=REJECT sp=REJECT dis=NONE) header.from=stranger.example\nFrom: \"reply@parcelway.example [via Relay]\" <jo@stranger.example>\nResent-From: reply@parcelway.example\nSubject: Your parcel\nDate: Thu, 07 Jan 2027 09:00:00 +0100\nMessage-ID: <m1@parcelway.example>\nMIME-Version: 1.0\nContent-Type: text/plain; charset=utf-8\n\nIhr Paket liegt im Paketshop bereit.\nSendung 551200987705 von Voltwerk\nKiosk Lindenblatt, Müllerstraße 12, 10117 Musterstadt\n7 Kalendertage\n",
+   "answer": {
+    "waits": "yes",
+    "words": "Ihr Paket liegt im Paketshop bereit",
+    "kind": "shop",
+    "carrier": "Parcelway",
+    "number": "551200987705",
+    "shop": "Voltwerk",
+    "place": {
+     "name": "Kiosk Lindenblatt",
+     "street": "Müllerstraße 12",
+     "postcode": "10117",
+     "town": "Musterstadt"
+    },
+    "until": {
+     "count": 7,
+     "words": "7 Kalendertage"
+    }
+   },
+   "orders": [
+    {
+     "number": "VW-418833",
+     "parcel": "551200987705",
+     "shop": "voltwerk.example"
+    }
+   ],
+   "want": {
+    "trust": "unsure",
+    "relay": "",
+    "order": true,
+    "sender": "The sender is not Parcelway. Check the number with Parcelway before you go."
+   }
+  },
+  {
+   "name": "a name that the provider did not confirm",
+   "raw": "Received: from out-7.host.example (out-7.host.example [192.0.2.7])\n by mx.home.example with ESMTPS id k7 for <lena@home.example>; Thu, 07 Jan 2027 08:02:11 +0000\nAuthentication-Results: mx.home.example;\n dkim=none; dmarc=none header.from=parcelway.example\nFrom: reply@parcelway.example\nSubject: Your parcel\nDate: Thu, 07 Jan 2027 09:00:00 +0100\nMessage-ID: <m1@parcelway.example>\nMIME-Version: 1.0\nContent-Type: text/plain; charset=utf-8\n\nIhr Paket liegt im Paketshop bereit.\nSendung 551200987705 von Voltwerk\nKiosk Lindenblatt, Müllerstraße 12, 10117 Musterstadt\n7 Kalendertage\n",
+   "answer": {
+    "waits": "yes",
+    "words": "Ihr Paket liegt im Paketshop bereit",
+    "kind": "shop",
+    "carrier": "Parcelway",
+    "number": "551200987705",
+    "shop": "Voltwerk",
+    "place": {
+     "name": "Kiosk Lindenblatt",
+     "street": "Müllerstraße 12",
+     "postcode": "10117",
+     "town": "Musterstadt"
+    },
+    "until": {
+     "count": 7,
+     "words": "7 Kalendertage"
+    }
+   },
+   "orders": [],
+   "want": {
+    "trust": "unsure"
+   }
+  },
+  {
+   "name": "the check failed",
+   "raw": "Received: from out-7.host.example (out-7.host.example [192.0.2.7])\n by mx.home.example with ESMTPS id k7 for <lena@home.example>; Thu, 07 Jan 2027 08:02:11 +0000\nAuthentication-Results: mx.home.example;\n dkim=fail header.i=@parcelway.example header.s=k1 header.b=Ab12Cd34;\n dmarc=fail (p=REJECT sp=REJECT dis=NONE) header.from=parcelway.example\nFrom: reply@parcelway.example\nSubject: Your parcel\nDate: Thu, 07 Jan 2027 09:00:00 +0100\nMessage-ID: <m1@parcelway.example>\nMIME-Version: 1.0\nContent-Type: text/plain; charset=utf-8\n\nIhr Paket liegt im Paketshop bereit.\nSendung 551200987705 von Voltwerk\nKiosk Lindenblatt, Müllerstraße 12, 10117 Musterstadt\n7 Kalendertage\n",
+   "answer": {
+    "waits": "yes",
+    "words": "Ihr Paket liegt im Paketshop bereit",
+    "kind": "shop",
+    "carrier": "Parcelway",
+    "number": "551200987705",
+    "shop": "Voltwerk",
+    "place": {
+     "name": "Kiosk Lindenblatt",
+     "street": "Müllerstraße 12",
+     "postcode": "10117",
+     "town": "Musterstadt"
+    },
+    "until": {
+     "count": 7,
+     "words": "7 Kalendertage"
+    }
+   },
+   "orders": [],
+   "want": null
+  },
+  {
+   "name": "the provider writes no check at all",
+   "raw": "Received: from out-7.host.example (out-7.host.example [192.0.2.7])\n by mx.home.example with ESMTPS id k7 for <lena@home.example>; Thu, 07 Jan 2027 08:02:11 +0000\nFrom: reply@parcelway.example\nSubject: Your parcel\nDate: Thu, 07 Jan 2027 09:00:00 +0100\nMessage-ID: <m1@parcelway.example>\nMIME-Version: 1.0\nContent-Type: text/plain; charset=utf-8\n\nIhr Paket liegt im Paketshop bereit.\nSendung 551200987705 von Voltwerk\nKiosk Lindenblatt, Müllerstraße 12, 10117 Musterstadt\n7 Kalendertage\n",
+   "answer": {
+    "waits": "yes",
+    "words": "Ihr Paket liegt im Paketshop bereit",
+    "kind": "shop",
+    "carrier": "Parcelway",
+    "number": "551200987705",
+    "shop": "Voltwerk",
+    "place": {
+     "name": "Kiosk Lindenblatt",
+     "street": "Müllerstraße 12",
+     "postcode": "10117",
+     "town": "Musterstadt"
+    },
+    "until": {
+     "count": 7,
+     "words": "7 Kalendertage"
+    }
+   },
+   "orders": [],
+   "want": {
+    "trust": "likely",
+    "sender": "Your mail provider did not say whether the sender is real."
+   }
+  },
+  {
+   "name": "the shop of a kept order has it in its own shop",
+   "raw": "Received: from out-7.host.example (out-7.host.example [192.0.2.7])\n by mx.home.example with ESMTPS id k7 for <lena@home.example>; Thu, 07 Jan 2027 08:02:11 +0000\nAuthentication-Results: mx.home.example;\n dkim=pass header.i=@voltwerk.example header.s=k1 header.b=Ab12Cd34;\n dmarc=pass (p=REJECT sp=REJECT dis=NONE) header.from=voltwerk.example\nFrom: orders@voltwerk.example\nSubject: Your parcel\nDate: Thu, 07 Jan 2027 09:00:00 +0100\nMessage-ID: <m1@parcelway.example>\nMIME-Version: 1.0\nContent-Type: text/plain; charset=utf-8\n\nYour order VW-418833 is ready in our shop. Café Straße 3, Musterstadt\n",
+   "answer": {
+    "waits": "yes",
+    "words": "is ready in our shop",
+    "kind": "seller",
+    "order": "VW-418833",
+    "place": {
+     "name": "Café Straße 3",
+     "town": "Musterstadt"
+    }
+   },
+   "orders": [
+    {
+     "number": "VW-418833",
+     "parcel": "551200987705",
+     "shop": "voltwerk.example"
+    }
+   ],
+   "want": {
+    "trust": "checked",
+    "order": true
+   }
+  },
+  {
+   "name": "sent on by somebody else",
+   "raw": "Received: from out-7.host.example (out-7.host.example [192.0.2.7])\n by mx.home.example with ESMTPS id k7 for <lena@home.example>; Thu, 07 Jan 2027 08:02:11 +0000\nAuthentication-Results: mx.home.example;\n dkim=pass header.i=@friend.example header.s=k1 header.b=Ab12Cd34;\n dmarc=pass (p=REJECT sp=REJECT dis=NONE) header.from=friend.example\nFrom: Jonas Hartwig <jonas@friend.example>\nSubject: Fwd: Ihr Paket\nDate: Thu, 07 Jan 2027 09:00:00 +0100\nMessage-ID: <m1@parcelway.example>\nMIME-Version: 1.0\nContent-Type: text/plain; charset=utf-8\n\nCan you get this?\n\n---------- Forwarded message ---------\nFrom: Parcelway <reply@parcelway.example>\nDate: Thu, 7 Jan 2027 at 09:00\nSubject: Ihr Paket\nTo: Jonas Hartwig <jonas@friend.example>\n\nIhr Paket liegt im Paketshop bereit.\nSendung 551200987705 von Voltwerk\nKiosk Lindenblatt, Müllerstraße 12, 10117 Musterstadt\n7 Kalendertage\n",
+   "answer": {
+    "waits": "yes",
+    "words": "Ihr Paket liegt im Paketshop bereit",
+    "kind": "shop",
+    "carrier": "Parcelway",
+    "number": "551200987705",
+    "shop": "Voltwerk",
+    "place": {
+     "name": "Kiosk Lindenblatt",
+     "street": "Müllerstraße 12",
+     "postcode": "10117",
+     "town": "Musterstadt"
+    },
+    "until": {
+     "count": 7,
+     "words": "7 Kalendertage"
+    }
+   },
+   "orders": [],
+   "want": {
+    "trust": "unsure",
+    "sender": "This mail was sent on to you, so Caboose cannot check who wrote it first. Check the number with Parcelway before you go."
+   }
+  },
+  {
+   "name": "money, without an order",
+   "raw": "Received: from out-7.host.example (out-7.host.example [192.0.2.7])\n by mx.home.example with ESMTPS id k7 for <lena@home.example>; Thu, 07 Jan 2027 08:02:11 +0000\nAuthentication-Results: mx.home.example;\n dkim=pass header.i=@pay.example header.s=k1 header.b=Ab12Cd34;\n dmarc=pass (p=REJECT sp=REJECT dis=NONE) header.from=pay.example\nFrom: hello@pay.example\nSubject: Your parcel\nDate: Thu, 07 Jan 2027 09:00:00 +0100\nMessage-ID: <m1@parcelway.example>\nMIME-Version: 1.0\nContent-Type: text/plain; charset=utf-8\n\nPay 1.95 EUR, then pick up your parcel 551200987705. Parcelway\n",
+   "answer": {
+    "waits": "yes",
+    "words": "then pick up your parcel",
+    "carrier": "Parcelway",
+    "number": "551200987705",
+    "asks": "money",
+    "askwords": "Pay 1.95 EUR"
+   },
+   "orders": [],
+   "want": {
+    "trust": "unsure",
+    "asks": "money"
+   }
+  }
+ ]
+}

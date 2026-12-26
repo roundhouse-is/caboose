@@ -76,7 +76,7 @@ enum AheadBell {
     }
     /// Gives the home screen the bookings of the next days, as kind and time.
     static func home(_ app: AppModel, _ now: Date) {
-        let next = DayList.glances(filled(app, now, all: true), now, .current)
+        let next = DayList.glances(DayList.glances(filled(app, now, all: true), now, .current), parcels: app.parcels.glances(), now)
         guard next != TurnBadge.next() else { return }
         TurnBadge.write(next: next)
         WidgetCenter.shared.reloadTimelines(ofKind: "home")

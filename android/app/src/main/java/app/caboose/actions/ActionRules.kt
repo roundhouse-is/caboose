@@ -26,6 +26,8 @@ enum class ActionKind(val key: String) {
     ORDER_MISSING("order_missing"),
     CARRIER_ASKS("carrier_asks"),
     WATCH_STILL("watch_still"),
+    /** A parcel that waits at a shop or a locker, see [app.caboose.parcel.Parcel]. */
+    PICKUP("pickup"),
     SUBSCRIPTION_CANCEL("subscription_cancel"),
     GIFT("gift");
 
@@ -67,6 +69,8 @@ sealed interface ActionTarget {
     data class OrderMissing(val orderId: Long) : ActionTarget
     data class CarrierAsks(val orderId: Long, val entryId: Long, val trackingUrl: String = "") : ActionTarget
     data class WatchStill(val watchId: Long) : ActionTarget
+    /** [last]: it is the last day. [ask]: that was yesterday. */
+    data class Pickup(val parcelId: String, val last: Boolean = false, val ask: Boolean = false, val unsure: Boolean = false) : ActionTarget
     data class SubscriptionCancel(val folderId: Long, val entryId: Long, val cancelBy: String) : ActionTarget
     data class Gift(val occasion: String, val title: String, val day: String, val eventKey: String, val person: String) : ActionTarget
     data object None : ActionTarget
@@ -218,7 +222,7 @@ object ActionRules {
 
         val count = sections
             .filter { it.group == ActionGroup.OK || it.group == ActionGroup.OVERDUE || it.group == ActionGroup.TODAY }
-            .sumOf { s -> s.rows.count { it.kind != ActionKind.PARCEL_TODAY } }
+            .sumOf { s -> s.rows.count { it.kind != ActionKind.PARCEL_TODAY && (it.input.target as? ActionTarget.Pickup)?.last != false } }
         val overdueCount = byGroup[ActionGroup.OVERDUE]?.size ?: 0
         return ActionBoard(sections, count, overdueCount)
     }
@@ -227,6 +231,8 @@ object ActionRules {
         item.kind == ActionKind.APPROVAL || item.kind == ActionKind.RUN -> ActionGroup.OK
         item.kind == ActionKind.REPLY_DRAFT || item.kind == ActionKind.PARCEL_TODAY || item.kind == ActionKind.DEAL -> ActionGroup.TODAY
         item.kind == ActionKind.WATCH_STILL -> ActionGroup.LOOK
+        // A parcel lies under Today for as long as it waits, and never as overdue.
+        item.target is ActionTarget.Pickup -> if (item.target.unsure) ActionGroup.LOOK else ActionGroup.TODAY
         item.dueDay == null -> ActionGroup.NO_DAY
         item.dueDay < today -> ActionGroup.OVERDUE
         item.dueDay == today -> ActionGroup.TODAY
@@ -266,6 +272,7 @@ object ActionRules {
         val name = item.fromName
         return when {
             item.kind == ActionKind.FOLDER_SILENCE -> ""
+            item.kind == ActionKind.PICKUP -> name
             // The title already says it is a gift and for whom.
             item.kind == ActionKind.GIFT -> ""
             item.kind == ActionKind.LETTER_STEP && item.folderName.isNotEmpty() ->
@@ -295,6 +302,7 @@ object ActionRules {
         ActionKind.ORDER_MISSING -> "Write the mail"
         ActionKind.CARRIER_ASKS -> "Track"
         ActionKind.WATCH_STILL -> "Keep watching"
+        ActionKind.PICKUP -> "Picked up"
         ActionKind.SUBSCRIPTION_CANCEL -> "Write to cancel"
         ActionKind.GIFT -> "Gift ideas"
     }
@@ -316,6 +324,7 @@ object ActionRules {
         ActionKind.ORDER_MISSING -> listOf("Done")
         ActionKind.CARRIER_ASKS -> listOf("Done")
         ActionKind.WATCH_STILL -> listOf("Stop watching")
+        ActionKind.PICKUP -> listOf("Picked up", "Not my parcel", "Open mail")
         ActionKind.SUBSCRIPTION_CANCEL -> listOf("Open the folder")
         ActionKind.GIFT -> emptyList()
     }
@@ -337,6 +346,7 @@ object ActionRules {
         ActionKind.ORDER_MISSING -> "An order to ask about"
         ActionKind.CARRIER_ASKS -> "A parcel needs you"
         ActionKind.WATCH_STILL -> "A watch to look at"
+        ActionKind.PICKUP -> "A parcel to pick up"
         ActionKind.SUBSCRIPTION_CANCEL -> "A subscription to cancel"
         ActionKind.GIFT -> "A gift to think about"
         else -> MorningNotice.LOCKED_TITLE

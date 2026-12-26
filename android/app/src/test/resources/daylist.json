@@ -1299,6 +1299,134 @@
      "lost:6:start": "A cancelled appointment"
     }
    }
+  },
+  {
+   "id": "a-parcel-on-its-last-day-is-on-top",
+   "why": "A booking later today, whose time to go has not come, gives way to a parcel on its last day.",
+   "now": "2027-03-17T09:00",
+   "rows": [
+    {
+     "id": "repair",
+     "kind": "folder_step",
+     "title": "Say yes to the price of the repair",
+     "at": 0,
+     "due": "2027-03-17"
+    },
+    {
+     "id": "p1",
+     "kind": "pickup",
+     "title": "Pick up your parcel",
+     "at": 0,
+     "pickup": "last"
+    }
+   ],
+   "booked": [
+    {
+     "entry": 1,
+     "type": "car",
+     "title": "Pick up the car",
+     "start": "2027-03-17T17:30",
+     "past": "2027-03-17T20:30",
+     "booking": "KC-7719",
+     "place": "Harbour Road"
+    }
+   ],
+   "lost": [],
+   "want": {
+    "order": [
+     "today:one:1:start",
+     "today:row:repair",
+     "today:row:p1"
+    ],
+    "near": [
+     "row:p1",
+     "one:1:start",
+     "row:repair"
+    ],
+    "count": 2,
+    "overdue": 0,
+    "hero": "row:p1",
+    "later": "",
+    "glance": "Pick up a parcel"
+   }
+  },
+  {
+   "id": "the-time-to-go-stands-before-a-parcel",
+   "why": "A booking whose time to go has come stands before a parcel on its last day.",
+   "now": "2027-03-17T10:47",
+   "rows": [
+    {
+     "id": "p1",
+     "kind": "pickup",
+     "title": "Pick up your parcel",
+     "at": 0,
+     "pickup": "last"
+    }
+   ],
+   "booked": [
+    {
+     "entry": 1,
+     "type": "car",
+     "title": "Pick up the car",
+     "start": "2027-03-17T11:30",
+     "past": "2027-03-17T14:30",
+     "booking": "KC-7719",
+     "place": "Harbour Road"
+    }
+   ],
+   "lost": [],
+   "want": {
+    "order": [
+     "now:one:1:start",
+     "today:row:p1"
+    ],
+    "near": [
+     "one:1:start",
+     "row:p1"
+    ],
+    "count": 1,
+    "overdue": 0,
+    "hero": "one:1:start",
+    "later": "",
+    "glance": "11:30 Pick-up"
+   }
+  },
+  {
+   "id": "a-parcel-that-waits-is-quiet",
+   "why": "A parcel that still has days lies under Today and is not counted, and one that is not sure lies under To look at.",
+   "now": "2027-03-17T10:47",
+   "rows": [
+    {
+     "id": "p1",
+     "kind": "pickup",
+     "title": "Pick up your parcel",
+     "at": 0,
+     "pickup": "waiting"
+    },
+    {
+     "id": "p2",
+     "kind": "pickup",
+     "title": "A mail about a parcel",
+     "at": 0,
+     "pickup": "unsure"
+    }
+   ],
+   "booked": [],
+   "lost": [],
+   "want": {
+    "order": [
+     "today:row:p1",
+     "later:row:p2"
+    ],
+    "near": [
+     "row:p1"
+    ],
+    "count": 0,
+    "overdue": 0,
+    "hero": "",
+    "later": "1 without a day",
+    "glance": ""
+   }
   }
  ],
  "glances": [

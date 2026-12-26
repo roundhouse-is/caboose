@@ -130,6 +130,8 @@ object FolderWatch {
      */
     suspend fun pass(ctx: Context, last: Boolean = false): Boolean = turn.withLock {
         val dao = FolderDesk.dao(ctx); val open = dao.keptOnce(); val now = System.currentTimeMillis()
+        // A parcel needs no folder and no Your shopping.
+        runCatching { app.caboose.parcel.ParcelLook.look(ctx) }
         if (open.isEmpty()) {
             say(ctx, emptyList(), emptySet())
             refresh(ctx)

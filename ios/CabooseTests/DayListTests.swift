@@ -9,7 +9,8 @@ struct DayListTests {
         ActionRules.build(try rows.map { o in
             let t = (o["time"]?.text ?? "").split(separator: ":").compactMap { Int($0) }
             return ActionInput(id: o["id"]?.text ?? "", kind: try #require(ActionKind(rawValue: o["kind"]?.text ?? "")), title: o["title"]?.text ?? "", fromKind: "Folder", fromName: "Bike service", at: 0,
-                               dueDay: o["due"]?.text.flatMap { Day($0) }, dueMinute: t.count == 2 ? t[0] * 60 + t[1] : nil)
+                               dueDay: o["due"]?.text.flatMap { Day($0) }, dueMinute: t.count == 2 ? t[0] * 60 + t[1] : nil,
+                               target: o["pickup"] == nil ? .none : .pickup(id: o["id"]?.text ?? "", last: o["pickup"]?.text == "last", unsure: o["pickup"]?.text == "unsure"))
         }, today: Day(now, zone))
     }
     private func at(_ s: String, _ zone: TimeZone) throws -> Date { try #require(When.date(s.contains("T") ? s : s + "T12:00", zone: zone)) }
@@ -27,7 +28,7 @@ struct DayListTests {
 
     @Test func everyCaseHasItsOrder() throws {
         let doc = try vectors("daylist"), zone = try #require(TimeZone(identifier: doc["zone"]?.text ?? "")), cases = try #require(doc["cases"]?.items)
-        #expect(cases.count == 33)
+        #expect(cases.count == 36)
         for c in cases {
             let id = c["id"]?.text ?? "", now = try at(c["now"]?.text ?? "", zone), want = try #require(c["want"])
             let plain = try board(c["rows"]?.items ?? [], now, zone)
@@ -35,7 +36,8 @@ struct DayListTests {
             #expect(order(b) == words(want["order"]), "\(id)")
             #expect(b.card.map(name) ?? "" == want["hero"]?.text, "\(id): the card")
             let booked = try (c["booked"]?.items ?? []).map { try one($0, zone) }
-            #expect(TurnBadge.words(DayList.glances(booked, now, zone), now) == want["glance"]?.text, "\(id): the home screen")
+            let midnight = Moment(Day(now, zone), 0).date(zone), parcels = (c["rows"]?.items ?? []).filter { $0["pickup"]?.text == "last" }.map { _ in TurnBadge.Next(words: "Pick up a parcel", from: midnight, until: midnight + 86_400) }
+            #expect(TurnBadge.words(DayList.glances(DayList.glances(booked, now, zone), parcels: parcels, now), now) == want["glance"]?.text, "\(id): the home screen")
             if let near = want["near"] { #expect(DayList.near(b).map(name) == words(near), "\(id): on Chats") }
             #expect(b.count == want["count"]?.count && b.overdue == want["overdue"]?.count, "\(id): the count")
             let later = b.of(.later)
@@ -77,7 +79,8 @@ struct DayListTests {
         for g in try #require(doc["glances"]?.items) {
             let all = DayList.glances(try (g["booked"]?.items ?? []).map { try one($0, zone) }, try at(g["now"]?.text ?? "", zone), zone)
             let want = try (g["want"]?.items ?? []).map { l in let t = words(l); return TurnBadge.Next(words: t[2], from: try at(t[0], zone), until: try at(t[1], zone)) }
-            #expect(all == want, "\(g["id"]?.text ?? "")")
+            // When it is time to go is only for a parcel beside it.
+            #expect(all.map { var n = $0; n.go = nil; return n } == want, "\(g["id"]?.text ?? "")")
             let store = try #require(UserDefaults(suiteName: "day-\(home)")); defer { store.removePersistentDomain(forName: "day-\(home)") }
             TurnBadge.write(next: all, to: store)
             #expect(TurnBadge.next(from: store) == all)
