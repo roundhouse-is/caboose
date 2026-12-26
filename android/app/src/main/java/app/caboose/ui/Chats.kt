@@ -211,6 +211,9 @@ fun ChatsScreen(
     /** What comes closest in meaning, null when only words can be compared. */
     closest: suspend (Context, String) -> Meaning.Near? = { c, words -> Meaning.near(AppDb.get(c).meanings(), Prefs.get(c).value, words) },
 ) {
+    val hasMail = rememberHasMail()
+    /** The words that found nothing here and are looked for in the mailbox. */
+    var mailWords by rememberSaveable { mutableStateOf<String?>(null) }
     val ctx = LocalContext.current
     val dao = remember { AppDb.get(ctx).dao() }
     val documents = remember { AppDb.get(ctx).documents() }
@@ -377,9 +380,13 @@ fun ChatsScreen(
             Column(Modifier.padding(horizontal = 16.dp, vertical = if (squeezed) 4.dp else 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 SearchField(q, if (bigText()) "Search" else "Search chats, files, About me", Modifier.focusRequester(find).onFocusChanged { finding = it.hasFocus }, spoken = "Search chats, folders, files and About me") { q = it }
             }
+            mailWords?.let { w -> ChatMailPick(chat, w, onBegin = onNewChat) { mailWords = null } }
             if (searching) {
                 val alike = groups.any { it.key == "similar" }
-                if (groups.isEmpty()) { if (said?.done == true) Empty("Nothing found for \"$asked\"", "Try other words.") else Text("Searching", style = T.body, color = C.text2, modifier = Modifier.padding(horizontal = 16.dp)) }
+                if (groups.isEmpty()) { if (said?.done == true) Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+                    Empty("Nothing found for \"$asked\"", "Try other words.")
+                    if (hasMail) Panel(Modifier.padding(horizontal = 16.dp)) { GoRow("Look in your mailbox", "For \"$asked\"", "pick mails") { mailWords = asked } }
+                } else Text("Searching", style = T.body, color = C.text2, modifier = Modifier.padding(horizontal = 16.dp)) }
                 else Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     groups.forEachIndexed { gi, g ->
                         Section(g.title, modifier = Modifier.padding(top = if (gi == 0) 0.dp else 8.dp))

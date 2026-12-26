@@ -241,7 +241,7 @@ internal fun FileWords(path: String, modifier: Modifier) {
         text?.by?.let { app.caboose.scan.Reader.line(it) }?.let { line -> item { Text(line, style = T.small, color = C.text2, modifier = Modifier.padding(bottom = 4.dp)) } }
         text?.pages?.forEachIndexed { i, p -> item {
             if (text.unit == DocText.PAGE) Stencil("Page ${i + 1}", modifier = Modifier.padding(top = 12.dp, bottom = 6.dp))
-            androidx.compose.foundation.text.selection.SelectionContainer { Text(p.ifBlank { if (i + 1 in text.unread) "This page is a picture. It is read when an answer needs it." else "No words on this page" }, style = T.body, color = C.text, modifier = Modifier.padding(bottom = 8.dp)) }
+            androidx.compose.foundation.text.selection.SelectionContainer { Text(app.caboose.docs.ChatMail.shown(text, i).ifBlank { if (i + 1 in text.unread) "This page is a picture. It is read when an answer needs it." else "No words on this page" }, style = T.body, color = C.text, modifier = Modifier.padding(bottom = 8.dp)) }
         } }
     }
 }

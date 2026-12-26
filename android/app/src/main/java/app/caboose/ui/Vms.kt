@@ -275,13 +275,13 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
 
     /** The text box says [now]. A very long paste becomes a card, so that the words around it stay in sight. */
     fun typed(now: String) {
-        val put = if (quotes(mode.value) && attached.value.size < MAX_ATTACH) Paste.of(draft.value, now) else null
+        val put = if (quotes(mode.value) && attached.value.own().size < MAX_ATTACH) Paste.of(draft.value, now) else null
         draft.value = put?.rest ?: now
         if (put != null) paste(put.text)
     }
     /** Adds a long text as a card, or to the words of the text box when the message holds no more. */
     fun paste(text: String) {
-        if (attached.value.size < MAX_ATTACH) attached.value += Paste.card(text, attached.value.map { it.name })
+        if (attached.value.own().size < MAX_ATTACH) attached.value += Paste.card(text, attached.value.map { it.name })
         else draft.value = app.caboose.surfaces.Handoff.after(draft.value, text)
     }
     /** A drawing, a clip and a research job work with the words of the text box only, so those of a card go back there. */
@@ -297,7 +297,7 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
 
     /** Files picked together. Those that do not fit are left out, and a line says so. */
     fun attachFiles(uris: List<Uri>) {
-        val room = (MAX_ATTACH - attached.value.size - desk.waiting(turn.value)).coerceAtLeast(0)
+        val room = (MAX_ATTACH - attached.value.own().size - desk.waiting(turn.value)).coerceAtLeast(0)
         uris.take(room).forEach { attachFile(it) }
         if (uris.size > room) notice.tryEmit("Up to $MAX_ATTACH attachments.")
     }
@@ -314,7 +314,7 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
             viewModelScope.launch {
                 val r = try {
                     before?.join()
-                    app.caboose.docs.DocReader.load(ctx, uri, shared?.name, shared?.mime, MAX_ATTACH - attached.value.size - desk.others(id), vision, later, page, keepPdf) { if (isActive) desk.page(id, it) }
+                    app.caboose.docs.DocReader.load(ctx, uri, shared?.name, shared?.mime, MAX_ATTACH - attached.value.own().size - desk.others(id), vision, later, page, keepPdf) { if (isActive) desk.page(id, it) }
                 } finally { if (shared != null) withContext(NonCancellable + Dispatchers.IO) { dropCopy(uri) } }
                 val home = desk.done(id) ?: return@launch
                 val here = FileDesk.same(home, turn.value)
@@ -327,18 +327,53 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
         }.let { id -> desk.reads.value[id]?.job?.let { readJobs += it } }
     }
 
+    /**
+     * Adds the [picked] mails to the message with the files that came with them. What cannot go along is named in the mail itself, and its card says so.
+     * [skip] are the files that the person left out, by the key of the mail and the number of the part.
+     */
+    fun addMails(picked: List<Pair<app.caboose.mail.PickRow, app.caboose.mail.Full>>, skip: Set<Pair<String, String>> = emptySet()) {
+        if (picked.isEmpty()) return
+        readJobs.removeAll { it.isCompleted }; val before = readJobs.lastOrNull(); val s = prefs.value; val vision = Caps.of(s).vision; val page = pageFiles(); val temp = temp?.files?.dir
+        val later = Router.tools(ctx, s, s.chatModel) != Tri.No && ToolLevels.level(s, app.caboose.docs.DocTool.NAME) != "off"
+        desk.add(turn.value, app.caboose.docs.Reading(app.caboose.mail.MailPick.mails(picked.size))) { id -> viewModelScope.launch {
+            before?.join()
+            var room = MAX_ATTACH - attached.value.count { it is Attachment.Image }; val got = ArrayList<Attachment>(); val short = ArrayList<String>()
+            val links = withContext(Dispatchers.IO) { runCatching { app.caboose.mail.MailHub.linkedAll(ctx) }.getOrDefault(emptyList()) }
+            for ((row, mail) in picked) {
+                val ref = app.caboose.docs.DocMessage.id(); val files = ArrayList<Attachment>(); val left = ArrayList<Pair<String, String>>()
+                for (f in app.caboose.mail.MailPick.files(mail.files)) {
+                    val name = app.caboose.docs.DocMessage.name(f.name)
+                    if (row.key to f.section in skip) { left += name to app.caboose.docs.ChatMail.LEFT_OUT; continue }
+                    if (isActive) desk.page(id, app.caboose.docs.Reading(name))
+                    when (val r = app.caboose.docs.MailFileIn.load(ctx, links.firstOrNull { it.id == row.box }, mail.header.uid, f, ref, room, vision, later, page, { d, pdf -> Originals.put(ctx, temp, d, pdf) }) { if (isActive) desk.page(id, it) }) {
+                        is app.caboose.docs.Loaded.No -> left += name to r.why
+                        is app.caboose.docs.Loaded.Ok -> { files += r.items; room -= r.items.count { it is Attachment.Image } }
+                    }
+                }
+                val doc = app.caboose.docs.ChatMail.text(mail, "${row.box}-a${mail.header.uid}", files.filter { it is Attachment.Doc || (it as Attachment.Image).of == ref }.map { it.name }.distinct(), left, java.time.ZoneId.systemDefault())
+                got += Attachment.Doc(app.caboose.docs.DocMessage.name(app.caboose.docs.ChatMail.subject(mail)), doc, ref); got += files
+                left.filter { it.second != app.caboose.docs.ChatMail.LEFT_OUT }.forEach { short += it.second }
+            }
+            val home = desk.done(id) ?: return@launch; val here = FileDesk.same(home, turn.value)
+            if (!here && home.temporary) return@launch
+            if (here) attached.value = named(attached.value, got) else drafts.of(home.chat).let { d -> drafts.put(home.chat, d.copy(files = named(d.files, got))) }
+            if (short.isNotEmpty()) notice.tryEmit("Not with your message: " + short.distinct().take(2).joinToString(" ") + if (short.size > 2) " And ${short.size - 2} more." else "")
+        } }.let { id -> desk.reads.value[id]?.job?.let { readJobs += it } }
+    }
+    private fun named(to: List<Attachment>, more: List<Attachment>) = more.fold(to) { l, a -> l + if (a is Attachment.Doc) a.named(app.caboose.docs.DocMessage.unused(a.name, l.map { it.name })) else a }
+
     private fun attach(more: List<Attachment>, note: String = "") {
         if (more.isEmpty()) { if (note.isNotBlank()) notice.tryEmit(note); return }
-        val room = MAX_ATTACH - attached.value.size
+        val room = MAX_ATTACH - attached.value.own().size
         attached.value = added(attached.value, more)
         if (more.size > room) notice.tryEmit("Up to $MAX_ATTACH attachments.") else if (note.isNotBlank()) notice.tryEmit(note)
     }
 
-    private fun added(to: List<Attachment>, more: List<Attachment>): List<Attachment> = more.take((MAX_ATTACH - to.size).coerceAtLeast(0))
+    private fun added(to: List<Attachment>, more: List<Attachment>): List<Attachment> = more.take((MAX_ATTACH - to.own().size).coerceAtLeast(0))
         .fold(to) { l, a -> l + if (a is Attachment.Doc) a.named(app.caboose.docs.DocMessage.unused(a.name, l.map { it.name })) else a }
 
     /** The window of the chat model, which decides how much of a file goes into a message. */
-    private fun window(): Int = prefs.value.let { s -> Router.pick(Action.Main, s, "").model.let { ContextWindow.of(ctx, s.url, it, Catalog.find(it)) } }
+    fun window(): Int = prefs.value.let { s -> Router.pick(Action.Main, s, "").model.let { ContextWindow.of(ctx, s.url, it, Catalog.find(it)) } }
 
     /** The part of an answer that goes with the next message. Blank for none. It belongs to the open chat and is not kept when that changes. */
     val quote = mutableStateOf("")
@@ -578,6 +613,8 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
     /** Copies the photos of a message. When one cannot be read nothing is sent: the message goes back to the composer without it, and null is returned. */
     private suspend fun savePhotos(typed: String, attach: List<Attachment>, mode: String, s: Here): List<String>? {
         val docs = docsOf(attach)
+        // An address in a mail is not one that the person typed, so writing to it is asked about.
+        docs.filter { it.text.mail.isNotEmpty() }.forEach { d -> d.text.pages.forEach { app.caboose.mail.MailTaint.note(it) } }
         docs.forEach { runCatching { it.pdf?.copyTo(s.dir.resolve(app.caboose.docs.DocScan.pdf(it.id)), overwrite = true); s.dir.resolve(it.id).writeText(it.text.encode()) } }
         val images = attach.filterIsInstance<Attachment.Image>()
         val (paths, bad) = allOrBad(images, { a ->

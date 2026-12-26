@@ -72,3 +72,17 @@ internal fun SentFile(name: String, path: File, onClose: () -> Unit) = FullScree
         FileWords(path.path, Modifier.weight(1f).fillMaxWidth())
     }
 }
+
+/** The words of a mail that still waits beside the text box. */
+@Composable
+internal fun SentText(name: String, text: app.caboose.docs.DocText, onClose: () -> Unit) = FullScreenDialog(C.bg, onClose) {
+    Column(Modifier.fillMaxSize().background(C.bg).safeDrawingPadding()) {
+        Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconBtn(Ic.Close, "Close", C.text, onClose)
+            Text(name, style = T.bold, color = C.text, modifier = Modifier.weight(1f).semantics { heading() })
+        }
+        androidx.compose.foundation.lazy.LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(16.dp)) {
+            items(text.pages.size) { i -> androidx.compose.foundation.text.selection.SelectionContainer { Text(app.caboose.docs.ChatMail.shown(text, i), style = T.body, color = C.text) } }
+        }
+    }
+}

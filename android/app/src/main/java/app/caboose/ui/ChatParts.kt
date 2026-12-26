@@ -19,6 +19,20 @@ sealed interface Attachment {
     }
 }
 
+/** Those that the person attached by themselves. A mail and all that came with it do not count for [MAX_ATTACH]. */
+fun List<Attachment>.own(): List<Attachment> { val mail = filterIsInstance<Attachment.Doc>().filter { it.text.mail.isNotEmpty() }.mapTo(HashSet()) { it.id }; return filter { a -> if (a is Attachment.Doc) a.text.mail.isEmpty() else (a as Attachment.Image).of !in mail } }
+/** The mail [d] with its files and their pictures. */
+fun List<Attachment>.together(d: Attachment.Doc): List<Attachment> {
+    val docs = filterIsInstance<Attachment.Doc>(); val l = listOf(d) + docs.drop(docs.indexOf(d) + 1).takeWhile { it.text.mail == app.caboose.docs.ChatMail.WITH }; val ids = l.map { it.id }.toSet()
+    return l + filterIsInstance<Attachment.Image>().filter { it.of in ids }
+}
+/** The mails that wait beside the text box, as cards. */
+fun List<Attachment>.mailCards(ctx: Int): List<Pair<Attachment.Doc, app.caboose.docs.ChatMail.Card>> {
+    val docs = filterIsInstance<Attachment.Doc>(); val whole = DocMessage.whole(docs.map { Triple(it.name, it.id, it.text) }, ctx)
+    val pictures = filterIsInstance<Attachment.Image>().groupBy { it.of }
+    return app.caboose.docs.ChatMail.cards(docs.map { Triple(it.name, it.text.status, it.id in whole) }).map { c -> docs[c.at].let { d -> d to app.caboose.docs.ChatMail.Card(c.at, c.subject, c.sender, c.files + pictures[d.id].orEmpty().map { it.name }.distinct(), c.long) } }
+}
+
 /** The files of a message. One with unread pages says which of them go along as pictures, after the user may have removed some. */
 fun docsOf(attach: List<Attachment>): List<Attachment.Doc> = attach.filterIsInstance<Attachment.Doc>().map { d ->
     if (d.text.scan == null) d else Attachment.Doc(d.name, d.text.with(attach.filterIsInstance<Attachment.Image>().filter { it.of == d.id }.map { it.page }), d.id, d.pdf)

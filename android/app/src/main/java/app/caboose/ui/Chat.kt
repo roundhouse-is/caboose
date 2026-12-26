@@ -1,5 +1,7 @@
 package app.caboose.ui
 
+import androidx.activity.compose.BackHandler
+import app.caboose.docs.ChatMail
 import app.caboose.notforme.NotForMeChip
 import app.caboose.notforme.NotSuggestedStore
 import app.caboose.bills.BillNote
@@ -411,7 +413,7 @@ internal fun answerModelName(m: Message): String? =
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun AssistantRow(m: Message, last: Boolean, /** Nobody answered before it. */ first: Boolean, vm: ChatVm, app: AppVm, onPage: (String) -> Unit, speaking: Boolean, canSpeak: Boolean, canDraw: Boolean, skills: Boolean = false, onSkills: () -> Unit = {}, unsearched: Boolean = false, another: List<MsgAction> = emptyList(), onServer: (String) -> String = { "" }, next: String = "", goOn: (() -> Unit)? = null, retry: Boolean = true, onSource: (Long) -> Unit = {}, onModels: () -> Unit = {}, onConnections: (String) -> Unit = {}, /** Given where the chat has a working web search. */ search: ((String) -> Unit)? = null, suggestionAnswering: Boolean = false, suggestionApprovalWaiting: Boolean = false, suggestionResearchRunning: Boolean = false, suggestionComposerNotEmpty: Boolean = false, suggestionComposerFocused: Boolean = false, onImage: (Viewing) -> Unit) {
+private fun AssistantRow(m: Message, last: Boolean, /** Nobody answered before it. */ first: Boolean, vm: ChatVm, app: AppVm, onPage: (String) -> Unit, speaking: Boolean, canSpeak: Boolean, canDraw: Boolean, skills: Boolean = false, onSkills: () -> Unit = {}, unsearched: Boolean = false, /** Opens the page to pick mails, null without a mailbox. */ onMail: (() -> Unit)? = null, another: List<MsgAction> = emptyList(), onServer: (String) -> String = { "" }, next: String = "", goOn: (() -> Unit)? = null, retry: Boolean = true, onSource: (Long) -> Unit = {}, onModels: () -> Unit = {}, onConnections: (String) -> Unit = {}, /** Given where the chat has a working web search. */ search: ((String) -> Unit)? = null, suggestionAnswering: Boolean = false, suggestionApprovalWaiting: Boolean = false, suggestionResearchRunning: Boolean = false, suggestionComposerNotEmpty: Boolean = false, suggestionComposerFocused: Boolean = false, onImage: (Viewing) -> Unit) {
     val drawing by vm.drawing.collectAsStateWithLifecycle()
     val steps = remember(m.toolJson) { m.toolJson?.let { runCatching { Json.decodeFromString<List<ToolStep>>(it) }.getOrNull() }.orEmpty().filter { it.name.isNotEmpty() } }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -484,6 +486,7 @@ private fun AssistantRow(m: Message, last: Boolean, /** Nobody answered before i
                     ReadCards(steps, rowChat, rowTemp, hasAnswer = hasAnswer, finished = true)
                     PageButtons(steps, m.content, skip = readUrls)
                     if (last) AllowButton(steps) { vm.regenerate() }
+                    if (last && onMail != null && remember(steps) { ChatMail.nothingFound(steps) }) Panel { GoRow("Look for it yourself", "Your newest mails, with a search", "pick mails", onMail) }
                     remember(m.content, steps) { PastChats.unlinked(m.content, steps) }.takeIf { it.isNotEmpty() }?.let { l -> Column { l.forEach { (title, to) -> ChatLink(title, to) } } }
                     if (unsearched) Text(SearchCheck.NOTE, style = T.small, color = C.text3)
                     val lists by Catalog.lists.collectAsStateWithLifecycle(); val chats by Catalog.chat.collectAsStateWithLifecycle()
@@ -629,7 +632,11 @@ private fun UserRow(m: Message, vm: ChatVm, onImage: (Viewing) -> Unit) {
         else if (m.kind == "image" && m.mediaPath != null) FileImage(m.mediaPath, Modifier.fillMaxWidth(0.6f), 600, desc = "Attached photo") { onImage(Viewing(listOf(m.mediaPath), own = true)) }
         val kept = remember(m.content) { app.caboose.docs.DocMessage.refs(m.content) }
         var open by rememberSaveable { mutableStateOf<String?>(null) }
-        files.forEach { (name, status) ->
+        // A mail stands with its files in one card, see [MailCards]. One whose words were deleted is a line like any file.
+        val cards = remember(kept) { app.caboose.docs.ChatMail.cards(kept.map { Triple(it.name, it.status, it.whole) }) }
+        if (cards.isNotEmpty()) { val private = cards.any { asks(PrivatePapers.kept(vm.filesDir().resolve(kept[it.at].id))) }
+            MailCards(cards, Modifier.widthIn(max = 320.dp), locked = AppLockUi.hides(private), onOpen = { c -> AppLockUi.unlocked(ctx, private, PrivateWords.UNLOCK) { open = kept[c.at].id } }) }
+        files.filter { (_, status) -> !app.caboose.docs.ChatMail.isMail(status) && !app.caboose.docs.ChatMail.isWith(status) }.forEach { (name, status) ->
             val ref = kept.firstOrNull { it.name == name }; val private = ref != null && asks(PrivatePapers.kept(vm.filesDir().resolve(ref.id))); val shut = AppLockUi.hides(private)
             DocCard(name, if (shut) PrivateWords.PRIVATE else if (private) PrivateWords.line(status) else status, Modifier.widthIn(max = 320.dp), ref?.let { { AppLockUi.unlocked(ctx, private, PrivateWords.UNLOCK) { open = it.id } } }, locked = shut)
         }
@@ -793,6 +800,10 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
     val next = if (vm.spare.collectAsStateWithLifecycle().value is Spare.Use) "" else remember(messages, shownModel) { AskAnother.next(messages, shownModel) }
     /** The pasted text that is open, with its words as they are now. */
     var pasted by remember { mutableStateOf<Pair<Attachment.Doc, String>?>(null) }
+    /** The mail beside the text box that is being read, and the page to pick more of them. */
+    var mailOpen by remember { mutableStateOf<Attachment.Doc?>(null) }
+    var pickMails by rememberSaveable { mutableStateOf(false) }
+    val hasMail = rememberHasMail()
     var asking by remember { mutableStateOf<Pair<AskAnother.Offer, String>?>(null) }
     val reads = { Meter.used(convRow?.sys.orEmpty(), convRow?.summary.orEmpty(), messages, convRow?.summaryUpTo ?: 0, kept) }
     val another = remember(second, s, lists, links) { second?.let { o ->
@@ -804,7 +815,7 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
     fun add(items: List<Attachment>, note: String = "") {
         scope.launch {
             val good = items.filter { it !is Attachment.Image || readablePhoto(ctx, it.uri) }
-            val room = MAX_ATTACH - attach.size
+            val room = MAX_ATTACH - attach.own().size
             attach = attach + good.take(room.coerceAtLeast(0))
             val msg = if (good.size < items.size) photoNote(items.size - good.size) else if (good.size > room) "Up to $MAX_ATTACH attachments." else note
             if (msg.isNotBlank()) snack.showSnackbar(msg)
@@ -847,7 +858,7 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
             if (camBill) {
                 vm.bills.scan(ScanPlan.paperInputs(res.pdf, res.pages, PaperPages.MAX_PAGES))
             } else {
-                val room = (MAX_ATTACH - attach.size).coerceAtLeast(1)
+                val room = (MAX_ATTACH - attach.own().size).coerceAtLeast(1)
                 val pages = res.pages.take(room)
                 scope.launch {
                     val copied = withContext(Dispatchers.IO) { copyScanned(pages) }
@@ -1131,7 +1142,7 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
                                     eff.active || eff.preparing
                                 } == true
                             }
-                            AssistantRow(m, last = m.id == lastAssistant && !busy, first = m.id in firsts, vm = vm, app = app, onPage = onPage, speaking = speaking == m.id, canSpeak = caps.tts, canDraw = caps.image, skills = skillsOn, onSkills = onSkills, unsearched = m.id in unsearched,
+                            AssistantRow(m, last = m.id == lastAssistant && !busy, first = m.id in firsts, vm = vm, app = app, onPage = onPage, speaking = speaking == m.id, canSpeak = caps.tts, canDraw = caps.image, skills = skillsOn, onSkills = onSkills, unsearched = m.id in unsearched, onMail = { pickMails = true }.takeIf { hasMail },
                                 another = if (second?.answer?.id == m.id && !busy) another else emptyList(), onServer = { id -> s.server(id)?.takeIf { it.id != usual.server }?.let { s.label(it) }.orEmpty() }, next = next,
                                 goOn = { vm.send(Fault.GO_ON, emptyList(), "Text"); Unit }.takeIf { Fault.canGoOn(messages, m) },
                                 search = { chip: String -> if (!vm.send(Chips.SEARCH, emptyList(), "Search", about = chip)) vm.askAbout(chip) }.takeIf { canSearch },
@@ -1235,11 +1246,14 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
                 OutlineButton("Read it as a bill or letter", Modifier.padding(vertical = 4.dp)) { focus.clearFocus(); val l = attach; attach = emptyList(); vm.paper.value = false; vm.bills.attached(l) }
             }
             OptionSlot(shared && attach.isNotEmpty() && !temporary) { KeepAttached(attach, { attach = attach - it.toSet() }) { vm.notice.tryEmit(it) } }
-            OptionSlot(attach.isNotEmpty()) { BoxWithConstraints {
+            val cards = remember(attach) { if (attach.none { it is Attachment.Doc && it.text.mail.isNotEmpty() }) emptyList() else attach.mailCards(vm.window()) }
+            OptionSlot(cards.isNotEmpty()) { MailCards(cards.map { it.second }, Modifier.padding(vertical = 4.dp), onOpen = { c -> mailOpen = cards.first { it.second === c }.first }) { c -> cards.firstOrNull { it.second === c }?.let { (d, _) -> attach = attach - attach.together(d).toSet() } } }
+            OptionSlot(attach.own().isNotEmpty()) { BoxWithConstraints {
                 // Never wider than the place for it, so the way to take a file off again is always in view.
                 val card = minOf(maxWidth, 320.dp * LocalDensity.current.fontScale)
                 Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    attach.forEachIndexed { i, a ->
+                    val own = attach.own().toSet()
+                    attach.forEachIndexed { i, a -> if (a !in own) return@forEachIndexed
                         when (a) {
                             is Attachment.Image -> AttachThumb(a.uri)
                             is Attachment.Doc -> { DocCard(a.name, if (crowded || tight) "" else a.text.status, Modifier.widthIn(max = card), if (a.text.pasted) ({ pasted = a to Paste.text(a.text) }) else null) { attach = attach - a }; return@forEachIndexed }
@@ -1282,17 +1296,19 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
     }
     PassingMessage(snack, Modifier.align(Alignment.BottomCenter).statusBarsPadding().imePadding().padding(bottom = with(density) { foot.toDp() }))
     }
-    if (showAttach) AddSheet({ showAttach = false }, attach.size < MAX_ATTACH, caps.vision, { pickPhotos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
-        { camBill = false; scanPaper(ScanPlan.requestForChat(MAX_ATTACH - attach.size)) },
+    if (showAttach) AddSheet({ showAttach = false }, attach.own().size < MAX_ATTACH, caps.vision, { pickPhotos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+        { camBill = false; scanPaper(ScanPlan.requestForChat(MAX_ATTACH - attach.own().size)) },
         { pickFile.launch(arrayOf("text/*", *docMime.keys.toTypedArray(), "application/msword", "image/*", "application/json", "application/xml", "application/octet-stream")) },
         { scanning = true }.takeIf { !busy && bill == null },
-        menu, { vm.pickMode(it); ComposerFocus.wanted.value = true }, onConnections = { onConnections("") },
+        menu, { vm.pickMode(it); ComposerFocus.wanted.value = true }, onConnections = { onConnections("") }, onMail = { pickMails = true }.takeIf { hasMail && mode == "Text" },
         onTalk = if (bigText() && !busy && input.isBlank() && attach.isEmpty() && onTalk != null && caps.live && (convId != null || temporary)) ({ focus.clearFocus(); onTalk() }) else null)
     if (scanning) ScanSheet({ scanning = false }, { camBill = true; scanPaper(ScanPlan.requestForBill(PaperPages.MAX_PAGES)) }, { pickBill.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, { pickBillFile.launch(arrayOf("application/pdf", "image/*")) })
     if (askEar) EarSheet(s, { askEar = false }, { askEar = false; onPage(ADD_SERVER) }) {
         askEar = false
         startMic()
     }
+    mailOpen?.let { d -> BackHandler { mailOpen = null }; SentText(d.name, d.text) { mailOpen = null } }
+    if (pickMails) ChatMailPick(vm) { pickMails = false }
     pasted?.let { (d, words) -> PasteEditor(words, { pasted = d to it }) { vm.repaste(d, words); pasted = null } }
     asking?.let { (o, why) -> AskAnotherSheet(app, o, why, reads(), { asking = null }) { vm.askAnother(o, it) } }
     viewImage?.let { CompositionLocalProvider(LocalPrivacy provides privacy) { ImageViewer(it, canSave = !temporary, onChange = if (caps.image && ImageChange.drew(messages, it.paths.first())) vm::change else null) { viewImage = null } } }
