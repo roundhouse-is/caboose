@@ -150,7 +150,7 @@ class ComputerJobsTest {
         val end = JobRun(desk, { false }, post = { note = it }, change = { _, f -> note = f(note!!); if (note!!.last?.state == ComputerWorkState.Going && going.complete(Unit)) pc.end(note!!.work) }, ask = { _, _ -> fail(); null }, now = { now }).start(job, "")
         assertEquals(ended, (end as JobRun.End.Over).work.state); assertEquals(ended, note!!.last!!.state); assertEquals(emptyList<Any>(), pc.allows())
         // The computer lets go of it, and the phone has it.
-        desk.refresh(); desk.view.first { store.book["c-1"]!!.let { it.confirmed > 0 && it.confirmed == it.seen } }
+        desk.refresh(); store.changes.first { store.book["c-1"]!!.let { it.confirmed > 0 && it.confirmed == it.seen } }
         assertEquals(emptyList<Any>(), pc.works); assertEquals(ended, desk.work(note!!.work)!!.state); assertEquals(listOf(note!!.work), heard)
     }
 
