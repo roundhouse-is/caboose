@@ -1,16 +1,16 @@
 ---
 type: Design
 title: A plan for a day of a trip
-description: Places that the person plans to go to, between the bookings of a trip day, with their order, the ways, the sunset and the day in the maps app (slice 1, built on both phones). Then a plan made on request and checked by code, the first card on the day, preferences and electric cars (proposed).
+description: Places that the person plans to go to, between the bookings of a trip day, with their order, the ways and the day in the maps app. A plan made on request, whose places, hours and times code checks. The first card on the day, rain, a booking that moves, and what a plan goes by. Built on both phones, by voice proposed.
 status: draft
 tags: [design, folder, trips, planning, travel, preferences]
 ---
 
 # A plan for a day of a trip
 
-Proposed on 25 December 2026. [Slice 1](#your-own-stops-as-built) is built on both phones, everything after it is not. Every name, place and time is invented.
+Proposed and accepted on 25 December 2026. Built on both phones, but for the talk [by voice](#where-one-talks-about-it). Every name, place and time is invented.
 
-**The plan is not a new thing beside the trip. It is stops marked "Planned" on the day of the trip page, between those marked "Booked". The person puts them there. In a later slice Caboose makes a plan when asked, and the person takes it or not.**
+**The plan is not a new thing beside the trip. It is stops marked "Planned" on the day of the trip page, between those marked "Booked". The person puts them there, or Caboose makes a plan when asked, and the person takes it or not.**
 
 Builds on [A trip folder](trip-folder.md), [On the ball](on-the-ball.md), [Questions fold into Work](folder-work.md), [Location](location.md) and [Weather](weather.md).
 
@@ -19,13 +19,13 @@ Builds on [A trip folder](trip-folder.md), [On the ball](on-the-ball.md), [Quest
 On 25 December 2026:
 
 - A planned stop does not ring.
-- Charging: nothing is mapped out and nothing is asked. A later slice shows one quiet line on a day with a long drive when the car is electric. The line opens the charging points in the maps app.
+- Charging: nothing is mapped out and nothing is asked. One quiet line stands on a day with a long drive when the car is electric. It opens the charging points in the maps app.
 
 ## Booked and planned
 
 | | Booked | Planned |
 |---|---|---|
-| Comes from | A mail, a paper, the person | The person, or later a plan they took |
+| Comes from | A mail, a paper, the person | The person, or a plan they took |
 | Time | Fixed | "about", or none |
 | Notices | The two of On the ball | None |
 | When its time has passed | As today | Grey, no tick asked, never red |
@@ -64,9 +64,9 @@ The rules are pure code, the same on both phones (`TripStops`), and both read `s
 | By what | A rental car while the person has it. Else the way they chose last. Else on foot up to 1.5 km and public transport beyond it |
 | Passed | An hour after "about". Without a time, when the day is over |
 | Sunset | From the place where the day ends and the clocks there, by the equations of the NOAA solar calculator [3]. No line where the sun does not set, or where the place or its clocks are not known |
-| Clocks | Those a booking gives for the place, else those of the lookup of its address. Apple gives a time zone for each place. Android gives only the country, which counts when all of it has one time (`Zones.country`), so a day in Portugal or Spain shows no sunset there until a booking says the zone. "Passed" goes by the same clocks, and by those of the phone while none are known |
+| Clocks | Those a booking gives for the place, else those of the lookup of its address. Apple gives a time zone for each place. Android gives only the country. That says the time where all of the country has one, and where only islands have another (`Zones.at`: Portugal, Spain, New Zealand, Ecuador). In a country like the USA there is no sunset until a booking says the zone. "Passed" goes by the same clocks, and by those of the phone while none are known |
 
-No travel service is asked in this slice. Where an address is, the phone's own lookup says, as for the bookings: Google on most Android phones, Apple on an iPhone. Each address is asked at most once while the page is open, and kept on the phone. A name without an address is looked for in the town of that day.
+For stops put there by hand no travel service is asked. Where an address is, the phone's own lookup says, as for the bookings: Google on most Android phones, Apple on an iPhone. Each address is asked at most once while the page is open, and kept on the phone. A name without an address is looked for in the town of that day.
 
 ### The day in the maps app
 
@@ -91,69 +91,102 @@ The kind is chosen for older versions. Version 0.20.0 does not know the mark. Te
 
 So the second form is not used. `FolderPapers.counted` leaves planned stops out of everything that follows from entries. Only the days of the trip read them.
 
-### Not in this slice
+### Planned, and booked later
 
-- **Plan this day**, a plan by the model, opening hours, weather
-- The message box and the tools of a chat do not know the planned stops
-- A booking for the same place does not take the place of the planned stop
+A booking of the same day at the same address, or with the same name, takes the place of the planned stop: the place stands once, as "Booked". The stop stays stored, so it stands there again when the booking is cancelled.
 
 ## Making a plan
 
-Proposed. Starts with **Plan this day** on a day of the trip with a free gap of 3 hours or more, or with a sentence in a chat. Never by itself, and without a notice of its own.
+**Plan this day** stands on a day of the trip that has 3 free hours or more, with what is free under it. The hours count without the way to the next booking and the time that one is there before it. A sentence in the message box or in a chat does the same. No plan comes by itself, and none has a notice.
 
-1. **The wish.** One field, may stay empty. Below it what is taken for granted, each with its source and **Change**: how one gets about, how far on foot, diet.
-2. **The frame, by code.** Bookings with a time, check-in and check-out, return of the car, sunset, weather while the page is open.
-3. **Places, by the model.** From web search. A place counts only when a page that was read names it and the phone's place lookup finds it.
-4. **Checks, by code.** Opening hours only word by word from the page of the place, with the day they were read, by the rule of `RentalBranch`. Else "Opening hours not found. Look before you go."
-5. **Order and times, by code.** Length of stay, ways, hours, 15 minutes of slack between stops, half an hour before a booking. What does not fit is named with the reason.
-6. **The proposal** stands in the sheet of the message box: **Not this**, **Use this plan**, or words below it.
-
-The `folder` tool gains one action, `plan`, in its fixed text. The day asked about goes to the tail of the newest message (invariant 1).
+1. **The wish.** One field, which may stay empty. Below it what a plan goes by, each line with its source and **Change**, see [Preferences](#preferences).
+2. **The call.** The tap makes the call of the `folder` tool itself, with the action `plan`, the day and the wish. So no model can miss it. In a chat that shows a plan the app makes the call too, when the decision model is sure that the message asks for a change of it: a model that said "is on the card" once can say it again without a change. Else the model calls it. The action stands in the fixed text of the tool, and the day in the message (invariant 1).
+3. **What the words ask for.** The model turns them into at most three searches, one for each thing that is wanted, and says which of them is for a meal. It also reads places by name, a time to begin or to be done, a way of getting about. Code takes only a name that the person wrote, and a time only when its hour is in their words, in digits or as "ab halb zehn".
+4. **Places.** `DayFinder` reads two or three pages of each search, each page for the words of its own search and not for the whole wish: a page of museums has no walk by the canal. Pages and places are read three at a time. A place counts only when its name stands on a page that was read and the phone's place lookup finds it near the town: within 25 km, by car 80 km. When the first restaurant is not on the map, the next one of that search is looked up. For a meal only a place to eat counts, so a tourist office is no lunch. The lookup of an Android phone answers a name with the house at which the place stands, and with the town where it knows none, so a house to a question without a number counts. What is booked on that day is not planned as well, also under another name: `PlaceAlike` goes by street and number, by the spot on the map and by the name without words for a kind of place, and where that does not settle it the decision model says whether the two are one. Two places in one house stay two. A place that the person named and the map does not know is searched for once, since a page can have its other name; a search or a name that brings nothing is named on the card, and so is a thing that was found but does not fit. When nothing was found, or all of it is closed on that day, it looks once more in general.
+5. **Hours.** Word by word from the page of the place, with its host: "Open 11:30 to 21:00, fiskebrygga.example". `OpenHours` reads them for the day. They count only when they are those of the place itself: the decision model sees what stands before them on the page, and hours of the toilets there are none. Where the page calls the day closed, the place is not planned, also when the rest cannot be read, unless the person named it. What it does not understand in full stands there in the words of the page, and the stop is not put before the first or after the last time in them. Without any: "Opening hours not found. Look before you go." What the page says of holidays counts on a holiday of that country (`Holidays.near`, 13 countries of Europe). Where it says nothing of them, one line on the card says that hours can differ, only on a holiday and the day beside it. The address on the page goes through the phone's lookup: more than 2 km from the place on the map it is another place of the same name, and its hours are dropped. Without an address they stay, and the card names the page.
+6. **Order and times.** `DayMaker` tries the orders: length of stay, ways, hours, 15 minutes between stops, half an hour before a booking, the way to the booking, dark for a place outside. A place outside goes into the rain only when no order with as many stops is dry. One of each thing that the person wants comes before a second one of the same. In a change the stops of the plan stay before all others, and what was left out comes in only where there is room. At most four stops, six when asked. What does not fit is named with the reason under "Left out".
+   The day begins at 9:30, or when the person says. After a journey over night, and on the day of the first journey of a trip, it begins where that comes in, with an hour for the way out of an airport, half an hour from a boat and a quarter from a train or a bus. The card says "You land at 13:00, so the day begins after that."
+7. **The last check.** `DayMaker.faults` goes over the finished plan again. One with a stop at a closed hour, with a way that does not fit or over a booking is not shown.
+8. **The proposal** is a card in the sheet of the message box: **Not this**, **Use this plan**, or other words below it. Nothing is on the day before **Use this plan**. After it the card has **Undo**.
+9. **What the chat says** is written by code from the card: what changed, what was asked for and did not come about, and which booking stays where it is. The turn ends there. When the person asked for something else too, the model answers that after it.
 
 | Change | What happens |
 |---|---|
-| The person says it ("we only leave at 13:25") | Applied at once, before and after shown, **Undo** |
-| Caboose has an idea (rain at an outside stop) | One line on the day with one tap. Nothing changes before it |
-| A booking moves by mail | The day says what no longer fits |
-| By hand | As in slice 1, and **Clear the plan of Tuesday** |
+| Other words before it is used ("start later") | A new card with what changed on top. The old one says "A newer plan took its place" |
+| Words about a plan in use | The day is changed at once, and the new card has **Undo**. The card of the plan before says "A newer plan took its place" and has none, since there is nothing that it could take back |
+| By hand | As with a stop of one's own, and **Clear the plan of Tuesday** with **Undo**. What the person put there stays |
+| Again on the same day | A new plan takes the place of the old one, never of the person's own stops. After **Undo** or **Not this** the wish from before still counts |
+
+Measured on 26 December 2026 with two small models (Qwen 35B and `gemma-4-26b-a4b-it`) on 8 days of invented trips to Bamberg on Ascension Day, Ghent on a Sunday, Bologna with a diet, Bergen in the rain, Ålesund, Freiburg, Porto and York, with real pages:
+
+| | Qwen 35B | Gemma 26B |
+|---|---|---|
+| Things that the person asked for | 20 | 20 |
+| On the plan | 19 | 18 |
+| Named on the card as not found | 1 | 2 |
+| Clash with a booking, an hour or a way | 0 | 0 |
+| Stops | 29 | 29 |
+| Without hours, and the card says so | 16 | 19 |
+| Seconds for a plan, pages from a file at the speed of the first visit | 18 to 51, median 31 | 19 to 73, median 38 |
+
+Searches and pages take a few seconds of it. The rest is the model, and it changes with how busy the server is. What nobody found was indoor things to do for a child in York, where every page of the search turned the reader away, and beer in Ghent with one of the models. While it works the chat says what it does, such as "Searching: coast walks Kornmark".
 
 ## On the day
 
-Proposed. The first card takes the next thing in time, also when it is planned, in a plain frame instead of amber. **Booked next** always stands in it. Main button **Directions**, second **Skip it**. Below it today's rows.
+| On the page | When |
+|---|---|
+| The first card says "Next, planned" with the time, when to leave, the hours and **Directions** and **Skip it** | A planned stop with a time comes before the next booking. **Booked next** stands in the same card and opens the booking |
+| "Rain from 10:00 at Grenna Point", with an order that keeps the stop dry | The day is today or one of the next two, and a stop outside is in an hour of rain. **Change the plan** takes it, with **Undo**. **Leave it** lets it be |
+| "The plan does not fit any more", with each stop and the reason | A booking moved onto the plan, or its way no longer fits. **Plan it again** |
+
+The rain comes from MET Norway while the page is open. MET forbids fetching while the app is not in use [5], so no notice speaks of rain.
+
+The chat about the folder, and the lookup of a day ("what is on Tuesday?"), name the planned stops with "planned by the user, not booked".
 
 ## Where one talks about it
 
-Proposed. The message box of the trip page. Not a chat for each day (the plan would be in two places), not one long thread (the whole history goes along each time, see [folder-work](folder-work.md)). Live is the same talk by voice and comes with slice 4 of that page. Weak side: a new question does not know the words of the morning, only the plan and the notes. So what counts must become one of the two.
+The message box of the trip page. Not a chat for each day (the plan would be in two places), not one long thread (the whole history goes along each time, see [folder-work](folder-work.md)). A new question does not know the words of the morning, only the plan and the notes, so what counts is one of the two.
+
+A talk in Live can ask for a plan, and points to the card in the chat. Using and changing it by voice is proposed.
 
 ## Getting about
 
 | Way | Known | Not said |
 |---|---|---|
-| Rental car | Times, branch and fuel rule from the booking and its terms. Driving time by estimate or travel service. One line when a drive is over 2 hours without a stop | Parking, tolls and zones, unless a mail, a paper or the page of the place says it |
+| Rental car | Times, branch and fuel rule from the booking and its terms. Driving time by estimate or travel service. One line when a drive is over 140 km by the estimate, with no stop on it | Parking, tolls and zones, unless a mail, a paper or the page of the place says it |
 | Electric car | That the booking says the car is electric. On a day with a long drive one quiet line, which opens the charging points in the maps app | A range, a free point, a plug, a price. Nothing is asked |
 | Public transport | Minutes from Transitous (Android) or Apple Maps (iPhone), as in [When to leave](on-the-ball.md#when-to-leave) | Line, platform, delay: today only the minutes are read |
-| On foot | Up to the person's own limit at a time, starting with 2 km | |
+| On foot | Up to 1.5 km at a time, unless the person said they go on foot | |
 | Taxi, bike, ferry | Taxi as a car without a price, bike as an estimate, ferry when booked or on its own page | |
 
 ### Requests to the travel service
 
-While one looks at a proposal, ways by car and on foot are estimates of `Leave.estimate`. After **Use this plan** each way is asked once, within the ten a day of `TransitousBook`. Public transport is asked in the proposal, at most four ways. Transitous names 720 `/plan` requests in 24 hours as the point from which projects should talk to them, wants open source and no commercial use, and shows its sources [4]. **Before slice 2: write to them, with the owner's yes.**
+While one looks at a proposal, ways by car and on foot are estimates of `Leave.estimate`. After **Use this plan** each way is asked once, on Android within the ten a day of `TransitousBook`. Public transport is asked in the proposal, at most four ways. The iPhone asks Apple Maps and never Transitous. Transitous names 720 `/plan` requests in 24 hours as the point from which projects should talk to them, wants open source and no commercial use, and shows its sources [4]. The owner writes to them before the app is in the public App Store.
 
 ## Preferences
 
-Proposed. One home, no form. Lasting ones live in **About me** (proposed; whether diet lives there is a question on that page): getting about, walking, pace, early or late, diet. A wish for one trip is a note in its folder. **Change** asks: only today, this trip, all trips. The plan only reads.
+One home, no second place for likes. The sheet of **Plan this day** shows what a plan goes by under "Caboose plans with this":
 
-Allergies stay in **Your health** behind the lock. They do not choose a place, since no source can prove a kitchen safe. A planned meal says "Ask at the place" after the unlock. They are not on the day, in a notice, in what is shared or in a search.
+| Line | Comes from |
+|---|---|
+| How one gets about | The rental car of that day, else the way taken last, else on foot and by public transport |
+| Likes, pace, diet | [About me](about-me.md): what is set to Always, and of the rest what is about travel and food. Their own words come first. Of what Caboose counted only when they take their trains. Nothing set to Never |
+| Something for this trip | A note in the folder |
+
+**Change** and **Add something** ask for how long it counts: **Only for this day**, **For this trip**, **For every trip**. The last one is kept in About me.
+
+Food in About me and the diagnoses in **Your health** count for a restaurant, also while the lock is shut. A diagnosis goes to the model that picks among the places to eat on a page and nowhere else: not into a search, not on the card, not into the chat. What About me says of food, such as vegetarian or an allergy, may be part of the search for a restaurant, since it finds the right kitchen. No source proves a kitchen safe, so the first place to eat says "Say there what you cannot eat."
 
 ## When something is missing
 
 | Missing | What happens |
 |---|---|
 | Connection | The stops, addresses and estimates are on the phone. Changes by hand work |
-| Web search | No places are proposed. **Add** still works; order and ways still come |
-| A model that can fill the form | As without web search |
+| Web search | Also when the search turned the phone away and only Wikipedia answered. The card says that Caboose cannot look for places now, and has a way to the settings of the web search. **Add** still works; order and ways still come |
+| A place that fits | The card says why: nothing found, closed on this day, or no room between the bookings |
+| A model that can use tools | **Plan this day** is not offered |
 | Location | The plan does not need it |
-| Weather | No line. MET Norway forbids fetching while the app is not in use [5], so no notice speaks of rain |
+| Weather | No line |
 
 ## Safety
 
@@ -164,11 +197,13 @@ Nothing sent on the way wants typing. The driver uses the maps app. Caboose does
 | Slice | Holds | State |
 |---|---|---|
 | 1 Your own stops | Planned places by hand, order, ways, sunset, the day in Maps | Built |
-| 2 Make a plan | Wish, proposal, changes in the message box, hours with source | Proposed |
-| 3 On the day | First card, rain, running late | Proposed |
-| 4 Preferences | Only today, this trip, all trips | Proposed |
-| 5 Electric car | The one quiet line on a day with a long drive | Decided, not built |
+| 2 Make a plan | Wish, proposal, changes in the message box, hours with source | Built |
+| 3 On the day | First card, rain, a booking that moved | Built. Running late is told in words, as "start later" |
+| 4 Preferences | Only this day, this trip, every trip | Built |
+| 5 Electric car | The one quiet line on a day with a long drive | Built |
 | 6 By voice | Live from the message box | Proposed |
+
+The evening notice of [On the ball](on-the-ball.md) does not name planned stops.
 
 ## Sources
 

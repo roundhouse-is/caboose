@@ -185,11 +185,34 @@ Tap **Add** on a day of the trip, then **A place to go**, for a lighthouse or a 
 |---|---|
 | Notices | None. A planned place never rings, and nothing turns red when you skip it. For something fixed, choose **A booking or an appointment** instead: it rings the evening before and when it is time to go |
 | Time | "about 11:10", or none. Without a time, Caboose puts it where it makes your way the shortest |
-| Ways | "About 40 min by car" between the lines is an estimate from the distance. Caboose asks no travel service for it |
+| Ways | "About 40 min by car" between the lines is an estimate from the distance. For a place that you put there Caboose asks no travel service |
 | **Directions** | Opens your map app with the way there |
 | **Open the day in Maps** | Hands what is left of the day to your map app, in order. A day with many places, or with a train in it, has a button for each part |
 
 The menu beside the place has **Earlier** and **Later**, which say what comes out of it, **Change** for its name, address, day or time, and **Take it out**. When it rains, give it another day of the trip. Each of them can be undone for a few seconds.
+
+When you book the place later, it stands once, as "Booked".
+
+### Plan a day
+
+Tap **Plan this day** on a day of the trip with 3 free hours or more, or write "plan Tuesday, the coast and lunch at the harbour" in the box below. Say what you would like, or leave it empty, and tap **Make a plan**. Caboose looks for places on the web and puts them between what you booked. It needs a [web search](web-search.md) and a model that can use tools.
+
+| On the card | What it means |
+|---|---|
+| **Use this plan** | The places go on the day as "Planned". Nothing is booked. **Undo** takes them off again |
+| **Not this** | Nothing changes |
+| Other words below it | "Start later" or "no museum" gives a new card with what changed on top. The chat says what changed, and what did not and why |
+| "Open 11:00 to 17:00, glassmuseum.example" | The hours, and the page that gives them. Near a holiday one line says that they can differ |
+| "Opening hours not found. Look before you go." | No page said it for sure |
+| **Left out** | What did not fit or was not found, and why |
+| "Nothing was found for ..." | One of the things that you asked for brought no place. Ask for it in other words |
+| "You land at 13:00, so the day begins after that." | A flight, a train or a boat of the night before comes in on this day. Nothing is planned before you are there |
+
+Under "Caboose plans with this" stands what a plan goes by: your rental car, what [About me](about-me.md) says of travel and food, and your notes for this trip. **Change** or **Add something** asks if it counts **Only for this day**, **For this trip** or **For every trip**. What you do not eat counts for restaurants. No page shows for sure what a kitchen uses, so the card says at the first place to eat: "Say there what you cannot eat."
+
+On the day the first card shows the next planned place, with **Directions** and **Skip it**, and what is booked next. When rain is forecast for a place outside, the day shows an order that stays dry. When a booking moves onto the plan, the day says so and offers **Plan it again**. **Clear the plan of Tuesday** takes off what Caboose planned and leaves what you put there.
+
+On a day with a long drive in an electric rental car, **Charging points on the map** opens them in your map app. You can also ask in a chat: "what is on Tuesday?"
 
 An older Caboose that opens a [backup](backup-and-restore.md) with planned places shows them as addresses in **Numbers**. It does not ring for them either.
 
