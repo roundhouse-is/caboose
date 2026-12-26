@@ -14,6 +14,11 @@ class ToolArgsTest {
     private val delegate = Builtins.all.first { it.name == "delegate" }
     private fun args(s: String) = Json.parseToJsonElement(s).jsonObject
 
+    @Test fun aFieldLeftEmptyIsNotAFault() {
+        val def = app.caboose.mail.MailTools.all.first { it.name == "email_search" }
+        fun why(s: String) = ToolArgs.error(def, Json.parseToJsonElement(s).jsonObject)
+        assertNull(why("""{"text":"Müller","unread":"","has_attachment":"","all":"","limit":""}""")); assertEquals("The unread must be boolean.", why("""{"text":"Müller","unread":"maybe"}"""))
+    }
     @Test fun aTimerNeedsItsLength() {
         assertEquals("Missing length.", ToolArgs.error(timer, args("""{"seconds":"0","label":"Tea"}""")))
         assertEquals("Missing length.", ToolArgs.error(timer, args("""{"seconds_n":null}""")))

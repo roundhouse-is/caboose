@@ -27,6 +27,8 @@ object ToolArgs {
             if (v is JsonNull) continue
             val p = props[key] as? JsonObject ?: continue
             val type = (p["type"] as? JsonPrimitive)?.contentOrNull ?: continue
+            // A model that fills all fields leaves the ones it does not need empty.
+            if (key !in required && type != "string" && v is JsonPrimitive && v.isString && v.content.isEmpty()) continue
             val ok = when (type) {
                 "string" -> v is JsonPrimitive
                 "number" -> v is JsonPrimitive && v.doubleOrNull != null
