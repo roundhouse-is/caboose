@@ -341,7 +341,7 @@ struct TermsAllSheet: View {
                     if !a.conflicts.isEmpty || !a.asks.isEmpty || !a.failedReads.isEmpty {
                         HStack(spacing: 8) { Lamp(color: Ink.amber); Stencil("Needs checking", Ink.text).dynamicTypeSize(...DynamicTypeSize.accessibility1) }.accessibilityElement(children: .combine).accessibilityAddTraits(.isHeader)
                         ForEach(Array(a.conflicts.enumerated()), id: \.offset) { _, c in
-                            Button { onCompare(c) } label: {
+                            Button { dismiss(); onCompare(c) } label: {
                                 VStack(alignment: .leading, spacing: 4) {
                                     HStack(spacing: 8) { Lamp(color: Ink.amber); Text("Compare: \(c.first.fact.plainLabel)").voice(.strong).fontWeight(.bold) }
                                     Text("\(c.first.fact.summary) vs \(c.second.fact.summary)").voice(.body).fixedSize(horizontal: false, vertical: true)
