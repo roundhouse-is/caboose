@@ -7,11 +7,14 @@ import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import androidx.activity.ComponentActivity
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
@@ -27,6 +30,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
@@ -151,6 +155,16 @@ class ClearBoxUiTest : ClearBoxPages() {
     }
     @Test fun theLastButtonsAreFree() = lastRowIsFree(1f)
     @Test fun theLastButtonsAreFreeInTheLargestText() = lastRowIsFree(2f)
+
+    /** A window that is short for a moment, as while the keyboard goes, left the word in the box at half its size. */
+    @Test fun theWordInTheBoxKeepsItsSizeAfterAShortWindow() {
+        var high by mutableStateOf(48.dp)
+        page.setContent { CabooseTheme("light") { Box(Modifier.size(300.dp, high)) { FitLabel("Message", T.body, C.text3) } } }
+        fun size() = page.onNodeWithText("Message").fetchSemanticsNode().size
+        val before = size()
+        page.runOnIdle { high = 6.dp }; page.waitForIdle(); page.runOnIdle { high = 48.dp }; page.waitForIdle()
+        assertEquals(before, size())
+    }
 
     @Test fun aFingerBesideTheBoxMovesTheThreadAndOneOnItsEdgeTypes() {
         open(); by(100_000f); by(-900f); val dp = page.density.density

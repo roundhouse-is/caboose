@@ -177,7 +177,7 @@ internal fun FitLabel(text: String, style: TextStyle, color: Color, modifier: Mo
     val conf = LocalConfiguration.current
     var k by remember(text, conf.fontScale, conf.screenWidthDp) { mutableFloatStateOf(1f) }
     Text(text, modifier, color, style = style.copy(fontSize = style.fontSize * k, letterSpacing = if (k < 1f) 0.sp else style.letterSpacing),
-        maxLines = 1, softWrap = false, onTextLayout = { if (it.hasVisualOverflow && k > 0.5f) k -= 0.06f })
+        maxLines = 1, softWrap = false, onTextLayout = { if (it.didOverflowWidth && k > 0.5f) k -= 0.06f })
 }
 
 @Composable

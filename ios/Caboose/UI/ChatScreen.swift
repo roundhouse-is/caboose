@@ -627,7 +627,7 @@ private struct Composer: View {
             if lit {
                 Wrap { chips }.padding(.horizontal, 14).frame(maxWidth: .infinity, alignment: .leading)
             }
-            if app.onPlan, !lit, atEnd { PlanLine().card().padding(.horizontal, 12) }
+            if app.onPlan, !lit, atEnd { PlanLine().padding(.vertical, type.isAccessibilitySize ? 10 : 0).card().padding(.horizontal, 12) }
             if let link = chat.sharedLink {
                 SharedShopRow(link: link, canCheck: caps.tools, onWatch: { taken(link); app.shop.beginWatch(link, in: router) }, onCheck: {
                     taken(link)
