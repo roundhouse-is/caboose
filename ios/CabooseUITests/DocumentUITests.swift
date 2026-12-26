@@ -21,10 +21,11 @@ final class DocumentUITests: ScreenTest {
     }
 
     /// The link opens nothing by itself: its address is shown first.
+    /// The address is in the message, as a link that nobody gave loses its address, see AnswerLinks.
     func testAWebPageIsShownAndItsLinkAsks() {
         server.add(call(#"{"name":"Hours","kind":"html","text":"<h1>Opening hours</h1><p><a href='https://example.org/hours'>The whole plan</a></p>"}"#), .words("The hours as a page."))
         open()
-        say("Make a page of the hours"); seen("The hours as a page.")
+        say("Make a page of the hours with https://example.org/hours"); seen("The hours as a page.")
         tap("Document. Hours")
         let link = app.webViews.links["The whole plan"]
         XCTAssert(link.waitForExistence(timeout: patience)); link.tap()
@@ -32,13 +33,13 @@ final class DocumentUITests: ScreenTest {
         XCTAssert(app.buttons["Open"].exists)
     }
 
-    /// Nothing is asked of the site before the tap.
+    /// Nothing is asked of the site before the tap. The person gives the address, as in the test above.
     func testAPictureFromTheWebIsShownAfterATap() {
         let dot = Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==")!
         server.on("/pots.png") { _ in .init(type: "image/png", pieces: [dot]) }
         server.add(call("{\"name\":\"Pots\",\"text\":\"Two of them.\\n\\n![Two pots](\(server.url)/pots.png)\"}"), .words("The pots are in it."))
         open()
-        say("Write about the pots"); seen("The pots are in it.")
+        say("Write about the pots with \(server.url)/pots.png"); seen("The pots are in it.")
         tap("Document. Pots"); seen("Picture from 127.0.0.1, not loaded")
         XCTAssertFalse(server.paths.contains("/pots.png"))
         tap("Show")
