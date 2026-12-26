@@ -456,6 +456,7 @@ nonisolated func spoken(_ text: String) -> String { text.replacingOccurrences(of
     private var work: Task<Void, Never>?
     /// What the Lock Screen and a headset reach while it reads, see `Remote`.
     private var token = 0
+    private var hushed: Task<Void, Never>?
 
     func toggle(_ e: Entry, _ chat: ChatModel) {
         let same = reading == e.id
@@ -474,13 +475,14 @@ nonisolated func spoken(_ text: String) -> String { text.replacingOccurrences(of
             do {
                 try await Speech.read(text, numbers: LocalNumbers.of(language, own: app.phone.own), by: app.voiceMaker({ _ in language }) { self.steppedIn = e.id }) { try await speaker.play(aloud: $0, speed: app.settings.speed) }
             } catch is CancellationError { return } catch { if !Task.isCancelled { fault = Speech.why(error, voice: voice) } else { return } }
-            reading = nil
+            reading = nil; hushed?.cancel()
             Remote.shared.leave(token)
         }
+        hushed = app.hush(chat.chat?.id, about: chat.about) { [weak self] in self?.stop() }
     }
     private func shown(_ title: String) { Remote.shared.show(token, title: title, rate: speaker.held ? 0 : 1) }
     func stop() {
-        work?.cancel(); work = nil; reading = nil
+        work?.cancel(); work = nil; reading = nil; hushed?.cancel(); hushed = nil
         speaker.reset()
         Remote.shared.leave(token)
     }

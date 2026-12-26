@@ -8,6 +8,8 @@ import app.caboose.agent.AboutDesk
 import app.caboose.agent.AboutMe
 import app.caboose.agent.PastChats
 import app.caboose.agent.ToolEnv
+import app.caboose.audio.AudioStore
+import app.caboose.audio.Listen
 import app.caboose.data.AppDb
 import app.caboose.data.AppLock
 import app.caboose.data.Backup
@@ -21,6 +23,7 @@ import app.caboose.data.Prefs
 import app.caboose.mem.MemSyncStore
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.*
 import org.junit.After
@@ -56,6 +59,39 @@ class PrivateNotesTest {
     private suspend fun chat(id: String, title: String, folder: Long) {
         db.dao().upsert(Conversation(id, title, 1_000, 1_000, folder = folder)); db.dao().insert(Message(conversationId = id, role = "user", content = "$title, what helps?", createdAt = 1_000))
         val doc = db.documents().insert(Document(conversationId = id, name = "$title letter", kind = "text", createdAt = 1, updatedAt = 1)); db.documents().insert(DocVersion(documentId = doc, number = 1, text = "About $title", createdAt = 1))
+    }
+    /** A sound that plays until it is stopped. */
+    private object Endless : Listen.ListenPlayer {
+        override fun open(rate: Int) = object : Listen.ListenTrack {
+            override val bufferFrames = 100; override val head = 0L; override var marker = 0
+            override fun onMarker(reached: () -> Unit) {}
+            override fun start() {}
+            override fun pause() {}
+            override fun flush() {}
+            override fun stop() {}
+            override fun release() {}
+            override fun speed(s: Float) {}
+            override fun write(buf: ByteArray, offset: Int, size: Int): Int { Thread.sleep(1); return 2 }
+        }
+    }
+    @Test fun aVoiceStopsWhenTheLockShutsOverItsChat() = runBlocking {
+        val sound = File(ctx.cacheDir, "under-the-lock.wav").apply { writeBytes(AudioStore.wav(ByteArray(480_000), 24_000)) }; val was = Listen.player; val clock = AppLock.clock; var on = 0L
+        val health = dao.insert(Folder(name = "Your health", state = Folder.KEPT, createdAt = 1, kind = Folder.HEALTH)); FolderChats.mark(ctx, "open", FolderTool.card(dao.one(health)!!))
+        suspend fun over() = withTimeout(10_000) { Listen.now.first { it == null } }
+        try {
+            Listen.player = Endless; AppLock.clock = { clock() + on }
+            for (chat in listOf("s", "open")) {
+                on = 0; unlock(); AppLock.enterScreen(ctx); Listen.play(ctx, sound.path, "Title", chat); AppLock.leaveScreen(ctx)
+                assertEquals("it goes on for the five minutes", chat, Listen.now.value?.chat)
+                on = AppLock.AWAY_MS; AppLock.look(); over()
+                Listen.play(ctx, sound.path, "Title", chat); over()
+                on = 0; unlock(); Listen.play(ctx, sound.path, "Title", chat); Listen.pause(); on = AppLock.AWAY_MS; AppLock.look(); over()
+            }
+            // The last 50 ms run out by themselves.
+            on = 0; unlock(); on = AppLock.AWAY_MS - 50; Listen.play(ctx, sound.path, "Title", "s"); over()
+            FolderChats.forget(ctx, "open"); Listen.play(ctx, sound.path, "Title", "open"); Listen.play(ctx, sound.path, "Title", null)
+            assertTrue("any other voice goes on", Listen.now.value?.playing == true)
+        } finally { AppLock.clock = clock; Listen.stop(ctx); Listen.join(); Listen.player = was; sound.delete() }
     }
     private suspend fun note(words: String = "Has a chemo in January") = people.keepPrivate(home, noor, words)!!.newNotes.single()
     private suspend fun words() = dao.privateOnce(home).map { it.words }

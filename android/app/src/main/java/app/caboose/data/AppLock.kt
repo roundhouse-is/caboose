@@ -9,6 +9,9 @@ import app.caboose.folders.HealthWords
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * One lock for every health folder and every chat on it. The state is for this run of the app: the screen lock opens it
@@ -52,7 +55,9 @@ object AppLock {
     /** Bumped on every change, so screens reading the lock look again. */
     var revision by mutableIntStateOf(0)
         private set
-    private fun bump() { revision += 1 }
+    /** The same for what is no screen. */
+    private val changes = MutableStateFlow(0)
+    private fun bump() { revision += 1; changes.value = revision }
 
     fun hasScreenLock(ctx: Context): Boolean {
         val can = ctx.applicationContext.getSystemService(KeyguardManager::class.java)?.isDeviceSecure == true
@@ -79,6 +84,16 @@ object AppLock {
 
     /** How long it is still open after the last screen under it closed, null while it is shut or one is on view. */
     fun left(): Long? = if (openedAt > 0L && leftAt > 0L) (AWAY_MS - (clock() - leftAt)).takeIf { it > 0L } else null
+    /** Returns once the lock is shut, for what goes on without a screen, such as a voice. Never on a phone where it does not apply. */
+    suspend fun awaitShut(ctx: Context) {
+        while (true) {
+            val seen = changes.value
+            if (shut(ctx)) return
+            val left = left()
+            if (left == null) changes.first { it != seen } else withTimeoutOrNull(left) { changes.first { it != seen } }
+        }
+    }
+
     /** Nothing changes when the five minutes end, so what hides on an open page asks to be looked at again. */
     fun look() = bump()
 

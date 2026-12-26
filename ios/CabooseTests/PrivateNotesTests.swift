@@ -17,8 +17,8 @@ import Testing
     private final class Phone {
         let app: AppModel, folder: Folder, noor: Int, open: Chat, secret: Chat
         var work: FolderWork { app.folders.work }
-        init() throws {
-            app = try Phone.new()
+        init(now: (() -> Date)? = nil) throws {
+            app = try Phone.new(now: now)
             folder = app.folders.work.startPeople()
             noor = try #require(app.folders.work.savePeople(folder, add: [FolderEntry(kind: .person, value: "Noor Haddad", quote: "", mail: 0, at: .distantPast)])?.added.first)
             open = Phone.chat(app, "Garden plans"); secret = Phone.chat(app, "Chemo in January")
@@ -27,8 +27,8 @@ import Testing
             try app.store.context.save()
         }
         /// The lock is on and shut, and an unlock is granted.
-        static func new() throws -> AppModel {
-            let a = AppModel(store: try .temporary(), defaults: UserDefaults(suiteName: "private-\(UUID().uuidString)")!, secrets: Secrets(saved: false), lock: AppLock(evaluate: { _ in true }, canEvaluate: { true }))
+        static func new(now: (() -> Date)? = nil) throws -> AppModel {
+            let a = AppModel(store: try .temporary(), defaults: UserDefaults(suiteName: "private-\(UUID().uuidString)")!, secrets: Secrets(saved: false), lock: AppLock(now: now, evaluate: { _ in true }, canEvaluate: { true }))
             a.settings.lockOn = true
             return a
         }
@@ -100,6 +100,31 @@ import Testing
         let none = try await seen(); for s in none { #expect(s.contains(PrivateNotes.elsewhere), "\(s)") }
         p.note(); #expect(try await seen() == none); await p.app.lock.unlock(); #expect(try await seen() == none)
         #expect(!FolderTail.card(FolderWhole(p.folder), .chat, news: "", window: 32_000, tool: true, person: p.noor, privates: p.app.privateNotes(p.noor, in: p.folder.id)).head.contains(PrivateNotes.elsewhere))
+    }
+
+    @Test func aVoiceStopsWhenTheLockShutsOverItsChat() async throws {
+        var on: TimeInterval = 0
+        let p = try Phone { .now + on }, lock = p.app.lock, player = p.app.audio.player, page = UUID()
+        let health = Folder(name: "Your health", at: .now); health.kindName = Folder.healthKind; health.stateName = p.folder.stateName; p.app.store.context.insert(health); FolderChats.mark(p.open.id, health.id, p.app.links)
+        let other = Phone.chat(p.app, "Boats")
+        func sound(_ c: Chat) throws -> Entry {
+            let e = Entry(order: 1, role: .assistant, kind: .audio, text: ""); p.app.store.context.insert(e); e.chat = c
+            var n = AudioNote(title: "Title"); n.file = "read_\(UUID().uuidString.lowercased()).wav"; n.seconds = 60; e.audio = n
+            let w = try GrowingWave(#require(AudioDesk.url(n, p.app.store))); try w.add(Sound(pcm: Data(count: 2_880_000), rate: 24_000))
+            return e
+        }
+        func plays(_ e: Entry) { p.app.audio.play(e, p.app.store, speed: 1) }
+        for c in [p.secret, p.open] {
+            let e = try sound(c)
+            on = 0; await lock.unlock(); lock.screenShowed(page); plays(e); lock.screenLeft(page)
+            #expect(player.entry == e.id, "it goes on for the five minutes")
+            on = AppLock.timeout; lock.look(); try await until { player.entry == nil }
+            plays(e); #expect(player.entry == nil)
+            on = 0; await lock.unlock(); plays(e); player.pause(); on = AppLock.timeout; lock.look(); try await until { player.entry == nil }
+        }
+        // The last 50 ms run out by themselves.
+        on = 0; await lock.unlock(); on = AppLock.timeout - 0.05; plays(try sound(p.secret)); try await until { player.entry == nil }
+        let e = try sound(other); plays(e); #expect(player.entry == e.id, "any other voice goes on"); player.stop()
     }
 
     /// Files, the search and the other chats have nothing of a chat begun from them, also while the lock is open.

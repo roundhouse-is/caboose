@@ -3,6 +3,7 @@ package app.caboose.folders
 import android.content.Context
 import app.caboose.agent.ExplainChats
 import app.caboose.data.AppLock
+import kotlinx.coroutines.awaitCancellation
 
 /** A chat that belongs under the one lock: an Explain chat on a health folder's paper, or a chat begun on a health folder or from the private notes about a person. */
 object HealthChats {
@@ -30,6 +31,9 @@ object HealthChats {
 
     /** True while the chat stands behind the shut lock: nothing of it is spoken then. */
     suspend fun shut(ctx: Context, chat: String?): Boolean = AppLock.applies(ctx) && AppLock.shut(ctx) && healthFolder(ctx, chat) != null
+
+    /** Returns once [chat] stands behind the shut lock, never for one that is not under it. */
+    suspend fun awaitShut(ctx: Context, chat: String) { if (healthFolder(ctx, chat) == null) awaitCancellation(); AppLock.awaitShut(ctx) }
 
     /** Those of [chats] that stand behind the shut lock. No list, search or tool gives anything of them then but the title that Chats shows. */
     suspend fun shut(ctx: Context, chats: Collection<String>): Set<String> = if (!AppLock.applies(ctx) || !AppLock.shut(ctx)) emptySet() else chats.filter { healthFolder(ctx, it) != null }.toSet()

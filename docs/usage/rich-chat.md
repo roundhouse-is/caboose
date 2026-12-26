@@ -110,7 +110,7 @@ Ask to hear a web page, a file or document in the chat, or an answer, and Caboos
 | **Share** | Sends the sound as an m4a file named after its title, such as `The Old Bridge.m4a`, once it is whole |
 | `Audio no longer stored.` and **Make it again** | The file was cleared from the cache. It is read again from the page, the file or the answer |
 
-- It goes on when you leave the app or lock the phone. The notice and the lock screen have the title, play and pause, and a headset's buttons work. Pulling out the headset pauses it. Only one sound plays at a time, and clips play the same way.
+- It goes on when you leave the app or lock the phone. The notice and the lock screen have the title, play and pause, and a headset's buttons work. Pulling out the headset pauses it. What is read from a chat about Your health or from your private notes stops when their lock shuts, 5 minutes after you leave. Only one sound plays at a time, and clips play the same way.
 - Of a page only the main text is read, without menus, headers and footers. A page that wants a sign-in is not read.
 - The server's voice reads it when it has one, else the phone's. With the phone's voice the words stay on the phone. See [Voice](voice.md#who-speaks).
 - **Keep as audio** in the menu of an answer makes the same card from that answer. **Read aloud** keeps nothing, and it too goes on with the screen off, with play and pause on the lock screen.

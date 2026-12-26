@@ -86,7 +86,7 @@ What only the person should read about somebody, such as an illness or a separat
 | A form that was open | It is covered. What was typed is there again after the unlock | As every form |
 | Search, Your turn, notices, gift ideas, the list | Nothing | Nothing |
 | The app switcher | Nothing | Nothing |
-| A chat begun from the notes | Covered whole. It is in no list of chats | It reads the notes, and stands on their page |
+| A chat begun from the notes | Covered whole. It is in no list of chats, and a voice that reads from it stops | It reads the notes, and stands on their page |
 | Every other chat | It reads nothing of them. Asked what was noted about somebody, it says that private notes, if there are any, open on their page. It says so of everybody | The same |
 | Files, pictures and documents of such a chat | Only in that chat | Only in that chat |
 | The card in the chat where it was said | "Kept as a private note about Ada", without the words | The same. The message itself stays in that chat, which is not locked, and the card says so |

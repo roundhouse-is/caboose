@@ -157,6 +157,9 @@ import Foundation
     @ObservationIgnored private var sped = false
     /// What the Lock Screen calls a sound of a chat, see `AppModel.playing`.
     @ObservationIgnored var title: (String, UUID?) -> String = { t, _ in t }
+    /// Ends a sound of a chat when the lock shuts over that chat, see `AppModel.hush`.
+    @ObservationIgnored var hush: (UUID?, @escaping () -> Void) -> Task<Void, Never>? = { _, _ in nil }
+    @ObservationIgnored private var hushed: Task<Void, Never>?
     func faster(_ s: Double) { sped = true; player.faster(s) }
 
     func play(_ e: Entry, _ store: Store, speed: Double, from: Double? = nil) {
@@ -167,6 +170,8 @@ import Foundation
             if let s = self?.making[id] { return (s, true) }
             return (e.audio?.seconds ?? 0, false)
         }
+        hushed?.cancel()
+        hushed = hush(e.chat?.id) { [weak self] in if self?.player.entry == id { self?.player.stop() } }
     }
     func pause() { if player.playing { player.pause() } }
     /// Ends the making of `id`, and its playing.

@@ -303,6 +303,7 @@ struct LastTurn: Equatable { var model: String, usage: Usage, tools: Int }
         plainPage = { try await PageReading.read($0, pageHost, judge: false) }
         lock.isOn = { [weak self] in self?.settings.lockOn ?? true }
         audio.title = { [weak self] in self?.playing($0, $1) ?? $0 }
+        audio.hush = { [weak self] in self?.hush($0, $1) }
         keep(WhatsNew.start(ran, app: version, fresh: fresh))
     }
 
@@ -318,6 +319,13 @@ struct LastTurn: Equatable { var model: String, usage: Usage, tools: Int }
     }
     /// What the controls on the Lock Screen call something that is read from `chat`.
     func playing(_ title: String, _ chat: UUID?, about: UUID? = nil) -> String { lock.isEnabled && lock.covers(chatId: chat, about: about, store: store, links: links) ? "Caboose" : title }
+
+    /// Calls `stop` when the lock shuts over `chat`, whose words a voice reads: the chat itself is hidden then. Nil for a chat that is not under it.
+    func hush(_ chat: UUID?, about: UUID? = nil, _ stop: @escaping () -> Void) -> Task<Void, Never>? {
+        guard lock.covers(chatId: chat, about: about, store: store, links: links) else { return nil }
+        guard !lock.isShut else { stop(); return nil }
+        return Task { [lock] in await lock.shuts(); if !Task.isCancelled { stop() } }
+    }
 
     /// The Settings switch. Turning it off asks for the screen lock first; a refused or cancelled prompt leaves it on.
     func setLockOn(_ on: Bool) async {

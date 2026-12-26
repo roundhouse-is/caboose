@@ -111,6 +111,16 @@ nonisolated struct AppLockState: Equatable, Sendable {
 
     /// How long it is still open after the last screen under it closed, nil while it is shut or one is on the screen.
     var left: TimeInterval? { state.left(at: timestamp) }
+    /// Returns once the lock is shut, or when its task is cancelled. For what goes on without a screen, such as a voice.
+    func shuts() async {
+        while !isShut, !Task.isCancelled {
+            let (news, tell) = AsyncStream<Void>.makeStream()
+            withObservationTracking { _ = revision } onChange: { tell.finish() }
+            let end = left.map { s in Task { try? await Task.sleep(for: .seconds(s)); tell.finish() } }
+            for await _ in news {}
+            end?.cancel()
+        }
+    }
     /// Nothing changes when the five minutes end, so what hides on an open page asks to be looked at again.
     func look() { revision += 1 }
     /// The mails and papers of `medical` whose rows show no picture and no words now, each with the name of its bill. `away` is a page in the

@@ -19,7 +19,7 @@ The fix is a tool that takes a **source**, not text. The app fetches the words i
 | They ask to hear a page, a file or an answer | The model calls `read_out` with the source. No summary is typed. |
 | The first words | Heard after one short part is made, a few seconds. A card stands in the chat. |
 | The card | Title, length so far, play and pause, a bar to move in what is made, speed, share. While it is still made it says so, and the length grows. |
-| They press Home or lock the phone | It goes on. The notice (Android) or the lock screen (iPhone) has the title, play and pause. Headset buttons work. |
+| They press Home or lock the phone | It goes on. The notice (Android) or the lock screen (iPhone) has the title, play and pause. Headset buttons work. Of a chat under the lock of [Your health](health-folder.md) it stops when that lock shuts, 5 minutes later. |
 | Later | The card plays the whole file again, also without a connection. Share sends the file. |
 | The file is gone (cache full or old) | "Audio no longer stored." with **Make it again**, which reads the source again. |
 

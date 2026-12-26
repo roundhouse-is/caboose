@@ -7,6 +7,7 @@ import android.media.AudioFormat
 import android.media.AudioManager
 import android.media.AudioTrack
 import android.media.PlaybackParams
+import app.caboose.folders.HealthChats
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -108,6 +109,7 @@ object Listen {
     private val ctl = MutableStateFlow(Ctl())
     @Volatile private var track: ListenTrack? = null
     private var playing: Job? = null
+    private var hush: Job? = null
     private var focus: AudioFocusRequest? = null
     @Volatile private var lost = false
     /** Counts what was started and stopped. A playback whose number is no longer this one is over, and leaves the state to the one after it. */
@@ -126,13 +128,20 @@ object Listen {
         ctl.value = Ctl(seek = fromMs?.let { bytesAt(path, it) })
         now.value = Now(path, title, chat, true, fromMs ?: 0, lengthOf(path), path in making.value)
         if (!askFocus(app)) { now.value = now.value?.copy(playing = false); ctl.value = Ctl(playing = false) }
-        ListenService.start(app)
+        ListenService.start(app); hush(app)
         playing = scope.launch(dispatcher) {
             try { loop(path, turn) }
             catch (e: CancellationException) { throw e }
             catch (e: Exception) { if (turn == turns) trouble.trySend(NOT_PLAYED) }
-            finally { synchronized(this@Listen) { if (turn == turns) { now.value = null; giveUpFocus(app) } } }
+            finally { synchronized(this@Listen) { if (turn == turns) { hush?.cancel(); now.value = null; giveUpFocus(app) } } }
         }
+    }
+
+    /** Ends what is read from a chat under the lock when the lock shuts, as the chat itself is hidden then. Also while it is paused: the controls stand on the lock screen. */
+    @Synchronized private fun hush(app: Context) {
+        hush?.cancel()
+        val chat = now.value?.chat ?: return; val turn = turns
+        hush = scope.launch { HealthChats.awaitShut(app, chat); synchronized(this@Listen) { if (turn == turns) stop(app) } }
     }
 
     /** Waits for the current playback to finish; tests call it after stopping so none outlive them. */
@@ -174,6 +183,7 @@ object Listen {
 
     @Synchronized private fun stopPlayer() {
         turns++
+        hush?.cancel()
         ctl.value = Ctl(playing = false, stop = true)
         runCatching { track?.pause(); track?.flush() }
         playing?.cancel()
