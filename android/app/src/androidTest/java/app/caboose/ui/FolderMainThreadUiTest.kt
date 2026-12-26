@@ -86,7 +86,7 @@ class FolderMainThreadUiTest {
         page.setContent {
             // Forgotten only here, so that no other part of the app can read them again before the page does.
             val noting = remember { kept.set(MailHub, null); Noting() }
-            CompositionLocalProvider(LocalContext provides noting) { CabooseTheme("light") { Column { ShopHome(id, folder, false, {}, {}, {}, remember { SnackbarHostState() }) } } }
+            CompositionLocalProvider(LocalContext provides noting) { CabooseTheme("light") { Column { ShopHome(id, folder, false, {}, {}, remember { SnackbarHostState() }) } } }
         }
         page.waitUntil(10_000) { page.onAllNodesWithText("Add an idea").fetchSemanticsNodes().isNotEmpty() }
         assertTrue("nobody read the mailboxes", readers.isNotEmpty())

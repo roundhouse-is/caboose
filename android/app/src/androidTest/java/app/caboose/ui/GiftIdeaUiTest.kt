@@ -93,17 +93,17 @@ class GiftIdeaUiTest {
     private fun await(text: String) = page.waitUntil(text, 10_000) { page.onAllNodesWithText(text, substring = true, ignoreCase = true).fetchSemanticsNodes().isNotEmpty() }
     private fun gone(text: String) = page.waitUntil(10_000) { page.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isEmpty() }
 
-    /** A tap on the row, a watch with Undo, and bought with the choice of the product. */
+    /** A tap on the row, all prices watched with Undo, and bought with the choice of the product. */
     @Test fun theRowOpensThePageAndTheWatchAndBoughtGoBack() {
         val id = idea(all); content()
         await("From 36.90"); page.onNodeWithText("Glass teapot with a warmer").performClick()
         await("Cheapest first"); page.onNodeWithText("This one").assertDoesNotExist()
-        page.onNodeWithText("Watch its price").performClick(); await("Checked once a day"); await("Watching its price")
-        page.onNodeWithText("Undo").performClick(); gone("Checked once a day"); assertEquals(0L, gift(id).watchId)
-        page.onNodeWithText("Watch its price").performClick(); await("Stop watching")
+        page.onNodeWithText("Watch these prices").performClick(); await("Watching 3 items"); await("Stop watching")
+        page.onNodeWithText("Undo").performClick(); gone("Stop watching"); assertEquals(0L, gift(id).watchId)
+        page.onNodeWithText("Watch these prices").performClick(); await("Stop watching")
         page.onNodeWithText("Bought it").performClick(); await("Which one did you buy?")
         page.onAllNodesWithText("Teapot Fjord with a warmer").onLast().performClick()
-        await("Its price is no longer watched."); await("You bought"); page.onNodeWithText("Open the shop").assertDoesNotExist()
+        await("Its prices are no longer watched."); await("You bought"); page.onNodeWithText("Open the shop").assertDoesNotExist()
         page.onNodeWithText("Undo").performClick(); await("Stop watching"); assertEquals(ShopGift.IDEA, gift(id).state)
     }
 
@@ -149,11 +149,11 @@ class GiftIdeaUiTest {
             GiftDesk.giftOpen.value = null; GiftLooks.live.value = emptyMap(); page.waitForIdle()
         }
         // The rows of the list first.
-        idea(null, "Linen apron", price = "45 EUR"); val w = idea(null, "Bread knife with an olive wood handle"); runBlocking { GiftLooks.watch(ctx, w, p("Bread knife Olive", "millstreet.example", 4400, -1)) }
+        idea(null, "Linen apron", price = "45 EUR"); val w = idea(all.copy(found = listOf(p("Bread knife Olive", "millstreet.example", 4400, -1))), "Bread knife with an olive wood handle"); runBlocking { GiftLooks.watch(ctx, w) }
         idea(null, "Merino hiking socks", state = ShopGift.BOUGHT); idea(null, "Harbour Lanterns board game", state = ShopGift.GIVEN); idea(null, "Star map of her birthday", price = "")
         idea(GiftLook("cape", old, listOf(p("Rain cape", "birchlane.example", 4800, 0, at = old)), 4, old), "Rain cape for the bike")
         val found = idea(all)
-        await("Watched, 44"); shot("10-list-$tag", big)
+        await("Watching 1 item"); shot("10-list-$tag", big)
 
         state("looking", idea(null), "5 of 9", GiftLooks.Live("glass teapot with a warmer", 5, 9))
         state("looking-again", found, "5 of 9", GiftLooks.Live("glass teapot blue", 5, 9))
@@ -168,8 +168,8 @@ class GiftIdeaUiTest {
         val link = "https://millstreet.example/p"
         state("kept", idea(all.copy(found = listOf(alma, fjord), kept = lumi), link = link), "The page you kept")
         state("kept-unread", idea(all.copy(found = listOf(alma, fjord), keptFault = ShopWatch.NOPRICE, byHand = true), link = link), "The page you kept")
-        val watched = idea(all); runBlocking { GiftLooks.watch(ctx, watched, alma) }
-        state("watched", watched, "Checked once a day")
+        val watched = idea(all); runBlocking { GiftLooks.watch(ctx, watched) }
+        state("watched", watched, "Stop watching")
         state("bought", idea(all.copy(bought = fjord, boughtAt = now), state = ShopGift.BOUGHT), "You bought")
         state("given", idea(all.copy(bought = fjord, boughtAt = now), state = ShopGift.GIVEN), "Not given")
         state("broad", idea(GiftLook("something for the garden", tried = now, fault = GiftLook.BROAD), "Something for the garden"), "Many things would fit")

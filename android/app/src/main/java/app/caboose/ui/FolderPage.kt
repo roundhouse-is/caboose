@@ -444,7 +444,7 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
             FolderAdd.DOCTOR to { addingDoctor = true },
             FolderAdd.PERSON to { addingPerson = true },
             FolderAdd.RECEIPT to { app.caboose.shop.ShopDesk.addReceipt.value = id },
-            FolderAdd.WATCH to { app.caboose.shop.ShopDesk.watchSheet.value = app.caboose.shop.ShopDesk.WatchSheet(id) },
+            FolderAdd.WATCH to { app.caboose.shop.ShopDesk.addWatch.value = true },
             FolderAdd.IDEA to { app.caboose.shop.GiftDesk.addIdea.value = id },
         ).toMap(),
         remember(ctx) { if (app.caboose.folders.HealthBring.hasDriveProvider(ctx)) emptyMap() else mapOf(FolderAdd.FILES to "${FolderAdd.FILES.note}. ${HealthWords.INSTALL_DRIVE}") },

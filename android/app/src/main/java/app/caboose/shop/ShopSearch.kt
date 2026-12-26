@@ -52,6 +52,10 @@ object ShopNameSearch {
         val host: String, val url: String, val title: String, val price: PriceRead.Price,
         val etag: String = "", val modified: String = "", val ticked: Boolean = true, val doubt: Boolean = false,
         val source: String = ShopPrice.PAGE, val stated30Cents: Long = -1, val pieces: Int = 0, val unit: String = "",
+        /** What the person named and the page does not state, see [Wants.note]. */
+        val note: String = "",
+        /** The person asked for a used one, or the page sells one. */
+        val used: Boolean = false,
     )
     /** The person's country and its currency. A shop must price in that currency and, where it says where it delivers, deliver there. */
     data class Home(val country: String = "", val currency: String = "") {
@@ -100,6 +104,8 @@ object ShopNameSearch {
         search: suspend (String) -> List<Builtins.Hit>,
         read: suspend (String) -> ShopWatchDraft.ReadResult,
         score: suspend (String) -> Double?,
+        wants: suspend () -> Wants? = { Wants() },
+        look: suspend (ShopWatchDraft.ReadPage) -> PageLook? = { null },
         onPage: (read: Int, of: Int) -> Unit = { _, _ -> },
     ): Outcome = coroutineScope {
         val lists = listOf(name.trim(), shopQuery(name, language)).map { q ->
@@ -109,15 +115,16 @@ object ShopNameSearch {
         val answered = lists.any { it != null && it.none { h -> h.wikipediaOnly } }
         val hits = lists.filterNotNull().flatten().filter { !it.wikipediaOnly }
         if (hits.isEmpty()) return@coroutineScope if (answered) Outcome.Nothing(0) else Outcome.Refused
-        val d = run(name, hits, read, score, home, onPage)
+        val d = run(name, hits, read, score, home, wants, look, onPage)
         if (d.all.isEmpty()) Outcome.Nothing(d.read) else Outcome.Found(d)
     }
 
     /**
      * Reads one page for each of at most [MAX_PAGES] shops among the first [MAX_RESULTS] links, side by side, then judges each against
      * the product name with the decision model's score. A shop that does not price in the person's currency, or says it does not
-     * deliver to their country, is left out. When the model gave no score, a page with a price is kept as a doubt for the person to
-     * tick, unless its name is the same. [onPage] hears how many pages are done of how many, for a person who waits.
+     * deliver to their country, is left out, and so is a list, and a used one or that of a private person unless [wants] says so. When the
+     * model gave no score, a page with a price is kept as a doubt for the person to tick, unless its name is the same. So is a page that
+     * does not state what the person named, and every page when nobody could read their words. [onPage] hears how many pages are done of how many, for a person who waits.
      */
     suspend fun run(
         name: String,
@@ -125,9 +132,12 @@ object ShopNameSearch {
         read: suspend (String) -> ShopWatchDraft.ReadResult,
         score: suspend (String) -> Double?,
         home: Home = Home(),
+        wants: suspend () -> Wants? = { Wants() },
+        look: suspend (ShopWatchDraft.ReadPage) -> PageLook? = { null },
         onPage: (read: Int, of: Int) -> Unit = { _, _ -> },
     ): Draft = coroutineScope {
-        val links = hits.map { it.url.trim() }.filter { it.startsWith("http://") || it.startsWith("https://") }
+        val fixed = async { wants() }
+        val links = hits.map { it.url.trim() }.filter { (it.startsWith("http://") || it.startsWith("https://")) && !ShopLinks.isSearch(it) }
             .distinctBy { it.substringBefore('#') }
             .take(MAX_RESULTS)
             .distinctBy { ShopWatchDraft.hostOf(it) }
@@ -135,12 +145,16 @@ object ShopNameSearch {
         val done = java.util.concurrent.atomic.AtomicInteger()
         onPage(0, links.size)
         val pages = links.map { url -> async { (read(url) as? ShopWatchDraft.ReadResult.Ok)?.page.also { onPage(done.incrementAndGet(), links.size) } } }.awaitAll().filterNotNull()
-        val fit = pages.distinctBy { it.host }.filter { !it.price.gone && home.fits(it.price) }
+        val asked = fixed.await()
+        val priced = pages.distinctBy { it.host }.filter { !it.price.gone && home.fits(it.price) && (asked?.used == true || !it.price.used) }
+        val fit = priced.map { p -> async { p.takeIf { look(it)?.fits(asked) != false } } }.awaitAll().filterNotNull()
         val scores = fit.map { p -> async { score(p.title.ifBlank { name }) } }.awaitAll()
         val picks = fit.zip(scores).mapNotNull { (page, pct) ->
             val (ticked, doubt) = state(pct, page.title, name)
+            val note = asked?.note(page.title, page.url, page.price.facts, page.pieces).orEmpty()
+            val sure = ticked && asked != null && note.isEmpty()
             if (!ticked && !doubt) null
-            else Pick(page.host, page.url, page.title.ifBlank { name }, page.price, page.etag, page.modified, ticked, doubt, page.source, page.stated30Cents, page.pieces, page.unit)
+            else Pick(page.host, page.url, page.title.ifBlank { name }, page.price, page.etag, page.modified, sure, !sure, page.source, page.stated30Cents, page.pieces, page.unit, note, asked?.used == true || page.price.used)
         }
         val order = picks.sortedWith(compareBy<Pick>({ if (it.doubt) 1 else 0 }, { it.price.cents + if (it.price.deliveryCents >= 0) it.price.deliveryCents else 0 }))
         Draft(name, order.filter { !it.doubt }, order.filter { it.doubt }, pages.size)

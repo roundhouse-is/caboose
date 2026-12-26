@@ -78,7 +78,7 @@ object ShopAlerts {
         val shopping = dao.shoppingOnce() ?: return
         if (shopping.state != Folder.KEPT) return
         val keptIds = FolderDesk.dao(app).allOnce().filter { it.state == Folder.KEPT }.map { it.id }.toSet()
-        val watches = dao.allWatchesOnce().filter { it.state == ShopWatch.ON && it.folderId in keptIds }
+        val watches = dao.watched().filter { it.folderId in keptIds }
         if (watches.isEmpty()) return
         val remembered = dao.allAlertsOnce().filter { it.state == ShopAlert.YES || it.state == ShopAlert.NO }.map { AlertMatch.Remembered(it.sender, it.title, it.state, it.watchId.toString()) }
         val byLinkOrMemory = AlertMatch.of(read, mail.sender, mail.subject, watches.map { AlertMatch.Watch(it.id.toString(), it.title, it.url) }, remembered)
@@ -101,21 +101,16 @@ object ShopAlerts {
         val dao = ShopDesk.dao(ctx)
         if (dao.pricesOnce(watch.id).any { it.ref == ref && ref.isNotEmpty() }) return
         dao.insertPrice(ShopPrice(watchId = watch.id, at = at, cents = read.cents, deliveryCents = -1, listCents = -1, currency = read.currency, source = ShopPrice.MAIL, ref = ref))
-        judge(ctx, watch, now)
+        judge(ctx, watch)
     }
 
-    suspend fun judge(ctx: Context, watch: ShopWatch, now: Long) {
+    suspend fun judge(ctx: Context, watch: ShopWatch) {
         val dao = ShopDesk.dao(ctx)
         val prices = dao.pricesOnce(watch.id)
         val last = prices.lastOrNull() ?: return
         val total = ShopCheck.total(last.cents, last.deliveryCents)
         dao.goneBelow(watch.id, total)
-        val rows = prices.map { Verdict.Row(ShopText.dateMs(it.at), it.cents, it.deliveryCents, it.source) }
-        val deals = dao.dealsOnce(watch.id)
-        val piece = ShopPiece.of(ctx, watch.orderId)
-        val v = Verdict.of(rows, watch.markCents, last.listCents, deals.map { it.cents }, last.stated30Cents, watch.pieces, watch.unit,
-            piece?.totalCents ?: -1, piece?.qty ?: 1, piece?.day.orEmpty())
-        if (v.deal) dao.insertDeal(ShopDeal(watchId = watch.id, priceId = last.id, cents = total, at = now, verdict = v.verdict))
+        dao.priceWatch(watch.groupId)?.let { ShopCheckRunner.judge(ctx, it) }
         shopDealNotice(ctx)
     }
 
@@ -133,6 +128,6 @@ object ShopAlerts {
         if (dao.pricesOnce(watch.id).none { it.ref == alert.mailKey && alert.mailKey.isNotEmpty() }) {
             dao.insertPrice(ShopPrice(watchId = watch.id, at = alert.at, cents = alert.cents, deliveryCents = -1, listCents = -1, currency = alert.currency, source = ShopPrice.MAIL, ref = alert.mailKey))
         }
-        judge(app, watch, System.currentTimeMillis())
+        judge(app, watch)
     }
 }

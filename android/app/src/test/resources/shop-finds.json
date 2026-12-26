@@ -1,5 +1,5 @@
 {
- "about": "ShopNameSearch.find: a product's name to the shops with a price. country is the phone's. lists maps a query to its result links; a missing query means the search was refused; wikipedia marks results from Wikipedia alone. pages maps a link to its HTML; a missing one cannot be read. scores maps a page title to the decision model's chance; a missing one means it gave none. expect.kind is found, nothing or refused; picks and doubts are hosts, cheapest first.",
+ "about": "ShopNameSearch.find: a product's name to the shops with a price. country is the phone's. lists maps a query to its result links; a missing query means the search was refused; wikipedia marks results from Wikipedia alone. pages maps a link to its HTML; a missing one cannot be read. scores maps a page title to the decision model's chance; a missing one means it gave none. expect.kind is found, nothing or refused; picks and doubts are hosts, cheapest first. wants is what the person's words fix, as the model answered; null means it did not, and a case without it names nothing. looks maps a link to the chances that its page is a list, used, and of a private person. expect.notes maps a host to what its row says was not checked.",
  "queries": [
   {
    "name": "DDR5 SODIMM 2x48gb",
@@ -209,6 +209,306 @@
     "kind": "nothing",
     "picks": [],
     "doubts": []
+   }
+  },
+  {
+   "name": "a page of search results is never read",
+   "product": "Regenjacke",
+   "country": "DE",
+   "language": "de",
+   "lists": {
+    "Regenjacke": {
+     "links": [
+      "https://tidewear.example/regenjacke/s?k=regenjacke"
+     ]
+    },
+    "Regenjacke kaufen": {
+     "links": []
+    }
+   },
+   "pages": {
+    "https://tidewear.example/regenjacke/s?k=regenjacke": "<script type=\"application/ld+json\">{\"@type\": \"Product\", \"name\": \"Regenjacke\", \"offers\": {\"@type\": \"Offer\", \"price\": \"56.09\", \"priceCurrency\": \"EUR\"}}</script>"
+   },
+   "scores": {
+    "Regenjacke": 0.92
+   },
+   "expect": {
+    "kind": "nothing",
+    "picks": [],
+    "doubts": []
+   }
+  },
+  {
+   "name": "a page that shows a list is left out",
+   "product": "Halden Air",
+   "country": "DE",
+   "language": "de",
+   "lists": {
+    "Halden Air": {
+     "links": [
+      "https://kleinmarkt.example/s-schuhe/halden/k0c158"
+     ]
+    },
+    "Halden Air kaufen": {
+     "links": []
+    }
+   },
+   "pages": {
+    "https://kleinmarkt.example/s-schuhe/halden/k0c158": "<script type=\"application/ld+json\">{\"@type\": \"Product\", \"name\": \"Halden Air\", \"offers\": {\"@type\": \"Offer\", \"price\": \"45.00\", \"priceCurrency\": \"EUR\"}}</script>"
+   },
+   "scores": {
+    "Halden Air": 0.9
+   },
+   "looks": {
+    "https://kleinmarkt.example/s-schuhe/halden/k0c158": {
+     "many": 0.95,
+     "used": 0.1,
+     "private": 0.1
+    }
+   },
+   "expect": {
+    "kind": "nothing",
+    "picks": [],
+    "doubts": []
+   }
+  },
+  {
+   "name": "used is not new, by the shop's data and by the page",
+   "product": "Halden Air",
+   "country": "DE",
+   "language": "de",
+   "lists": {
+    "Halden Air": {
+     "links": [
+      "https://bytehaus.example/p/halden-air",
+      "https://pixelmarkt.example/halden",
+      "https://copperlane.example/halden"
+     ]
+    },
+    "Halden Air kaufen": {
+     "links": []
+    }
+   },
+   "pages": {
+    "https://bytehaus.example/p/halden-air": "<script type=\"application/ld+json\">{\"@type\": \"Product\", \"name\": \"Halden Air\", \"offers\": {\"@type\": \"Offer\", \"price\": \"45.00\", \"priceCurrency\": \"EUR\", \"itemCondition\": \"https://schema.org/UsedCondition\"}}</script>",
+    "https://pixelmarkt.example/halden": "<script type=\"application/ld+json\">{\"@type\": \"Product\", \"name\": \"Halden Air\", \"offers\": {\"@type\": \"Offer\", \"price\": \"46.00\", \"priceCurrency\": \"EUR\"}}</script>",
+    "https://copperlane.example/halden": "<script type=\"application/ld+json\">{\"@type\": \"Product\", \"name\": \"Halden Air\", \"offers\": {\"@type\": \"Offer\", \"price\": \"99.00\", \"priceCurrency\": \"EUR\"}}</script>"
+   },
+   "scores": {
+    "Halden Air": 0.95
+   },
+   "looks": {
+    "https://pixelmarkt.example/halden": {
+     "many": 0.1,
+     "used": 0.87,
+     "private": 0.1
+    }
+   },
+   "expect": {
+    "kind": "found",
+    "picks": [
+     "copperlane.example"
+    ],
+    "doubts": []
+   }
+  },
+  {
+   "name": "an ad of a private person is no shop",
+   "product": "Halden Air",
+   "country": "DE",
+   "language": "de",
+   "lists": {
+    "Halden Air": {
+     "links": [
+      "https://pixelmarkt.example/halden"
+     ]
+    },
+    "Halden Air kaufen": {
+     "links": []
+    }
+   },
+   "pages": {
+    "https://pixelmarkt.example/halden": "<script type=\"application/ld+json\">{\"@type\": \"Product\", \"name\": \"Halden Air\", \"offers\": {\"@type\": \"Offer\", \"price\": \"46.00\", \"priceCurrency\": \"EUR\"}}</script>"
+   },
+   "scores": {
+    "Halden Air": 0.95
+   },
+   "looks": {
+    "https://pixelmarkt.example/halden": {
+     "many": 0.4,
+     "used": 0.2,
+     "private": 0.96
+    }
+   },
+   "expect": {
+    "kind": "nothing",
+    "picks": [],
+    "doubts": []
+   }
+  },
+  {
+   "name": "the person wants a used one",
+   "product": "Halden Air gebraucht",
+   "country": "DE",
+   "language": "de",
+   "lists": {
+    "Halden Air gebraucht": {
+     "links": [
+      "https://bytehaus.example/p/halden-air",
+      "https://pixelmarkt.example/halden"
+     ]
+    },
+    "Halden Air gebraucht kaufen": {
+     "links": []
+    }
+   },
+   "pages": {
+    "https://bytehaus.example/p/halden-air": "<script type=\"application/ld+json\">{\"@type\": \"Product\", \"name\": \"Halden Air\", \"offers\": {\"@type\": \"Offer\", \"price\": \"45.00\", \"priceCurrency\": \"EUR\", \"itemCondition\": \"https://schema.org/UsedCondition\"}}</script>",
+    "https://pixelmarkt.example/halden": "<script type=\"application/ld+json\">{\"@type\": \"Product\", \"name\": \"Halden Air\", \"offers\": {\"@type\": \"Offer\", \"price\": \"46.00\", \"priceCurrency\": \"EUR\"}}</script>"
+   },
+   "scores": {
+    "Halden Air": 0.95
+   },
+   "wants": {
+    "used": true,
+    "colour": "",
+    "colour_in_english": "",
+    "colour_there": "",
+    "size": "",
+    "model": ""
+   },
+   "looks": {
+    "https://pixelmarkt.example/halden": {
+     "many": 0.4,
+     "used": 0.9,
+     "private": 0.96
+    }
+   },
+   "expect": {
+    "kind": "found",
+    "picks": [
+     "bytehaus.example",
+     "pixelmarkt.example"
+    ],
+    "doubts": []
+   }
+  },
+  {
+   "name": "a size that the page does not state is asked about",
+   "product": "Halden Air weiß Größe 44",
+   "country": "DE",
+   "language": "de",
+   "lists": {
+    "Halden Air weiß Größe 44": {
+     "links": [
+      "https://bytehaus.example/p/halden-air",
+      "https://pixelmarkt.example/halden",
+      "https://copperlane.example/halden"
+     ]
+    },
+    "Halden Air weiß Größe 44 kaufen": {
+     "links": []
+    }
+   },
+   "pages": {
+    "https://bytehaus.example/p/halden-air": "<script type=\"application/ld+json\">{\"@type\": \"Product\", \"name\": \"Halden Air White\", \"offers\": {\"@type\": \"Offer\", \"price\": \"45.00\", \"priceCurrency\": \"EUR\"}}</script>",
+    "https://pixelmarkt.example/halden": "<script type=\"application/ld+json\">{\"@type\": \"Product\", \"name\": \"Halden Air weiße Sneaker, Größe 44\", \"offers\": {\"@type\": \"Offer\", \"price\": \"49.00\", \"priceCurrency\": \"EUR\"}}</script>",
+    "https://copperlane.example/halden": "<script type=\"application/ld+json\">{\"@type\": \"Product\", \"name\": \"Halden Air\", \"offers\": {\"@type\": \"Offer\", \"price\": \"39.00\", \"priceCurrency\": \"EUR\"}}</script>"
+   },
+   "scores": {
+    "Halden Air White": 0.94,
+    "Halden Air weiße Sneaker, Größe 44": 0.95,
+    "Halden Air": 0.94
+   },
+   "wants": {
+    "used": false,
+    "colour": "weiß",
+    "colour_in_english": "white",
+    "colour_there": "weiß",
+    "size": "44",
+    "model": ""
+   },
+   "expect": {
+    "kind": "found",
+    "picks": [
+     "pixelmarkt.example"
+    ],
+    "doubts": [
+     "copperlane.example",
+     "bytehaus.example"
+    ],
+    "notes": {
+     "pixelmarkt.example": "",
+     "copperlane.example": "Size and colour not checked",
+     "bytehaus.example": "Size not checked"
+    }
+   }
+  },
+  {
+   "name": "the shop's data states the size",
+   "product": "Halden Air weiß Größe 44",
+   "country": "DE",
+   "language": "de",
+   "lists": {
+    "Halden Air weiß Größe 44": {
+     "links": [
+      "https://bytehaus.example/p/halden-air"
+     ]
+    },
+    "Halden Air weiß Größe 44 kaufen": {
+     "links": []
+    }
+   },
+   "pages": {
+    "https://bytehaus.example/p/halden-air": "<script type=\"application/ld+json\">{\"@type\": \"Product\", \"name\": \"Halden Air\", \"size\": \"44\", \"color\": \"White\", \"offers\": {\"@type\": \"Offer\", \"price\": \"45.00\", \"priceCurrency\": \"EUR\"}}</script>"
+   },
+   "scores": {
+    "Halden Air": 0.94
+   },
+   "wants": {
+    "used": false,
+    "colour": "weiß",
+    "colour_in_english": "white",
+    "colour_there": "weiß",
+    "size": "44",
+    "model": ""
+   },
+   "expect": {
+    "kind": "found",
+    "picks": [
+     "bytehaus.example"
+    ],
+    "doubts": []
+   }
+  },
+  {
+   "name": "nobody read the words, so nothing starts by itself",
+   "product": "Halden Air",
+   "country": "DE",
+   "language": "de",
+   "lists": {
+    "Halden Air": {
+     "links": [
+      "https://bytehaus.example/p/halden-air"
+     ]
+    },
+    "Halden Air kaufen": {
+     "links": []
+    }
+   },
+   "pages": {
+    "https://bytehaus.example/p/halden-air": "<script type=\"application/ld+json\">{\"@type\": \"Product\", \"name\": \"Halden Air\", \"offers\": {\"@type\": \"Offer\", \"price\": \"45.00\", \"priceCurrency\": \"EUR\"}}</script>"
+   },
+   "scores": {
+    "Halden Air": 0.95
+   },
+   "wants": null,
+   "expect": {
+    "kind": "found",
+    "picks": [],
+    "doubts": [
+     "bytehaus.example"
+    ]
    }
   }
  ]

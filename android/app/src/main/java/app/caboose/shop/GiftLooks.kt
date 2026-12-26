@@ -2,9 +2,6 @@ package app.caboose.shop
 
 import android.content.Context
 import app.caboose.agent.ContextEngine
-import app.caboose.data.Prefs
-import app.caboose.net.Decide
-import app.caboose.net.Scored
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -64,6 +61,7 @@ object GiftLooks {
             val kept = page?.await()
             change(ctx, id) { l -> ended(l, broad, shops, kept, System.currentTimeMillis()) }
         }
+        fill(ctx, id)
     }
 
     /** The idea's look after a look ended. What a failed look did not bring stays from before, with its day. */
@@ -90,7 +88,7 @@ object GiftLooks {
 
     /** Whether the words name only a wide kind of gift. No model or no answer: just look. */
     private suspend fun wide(ctx: Context, words: String): Boolean =
-        ((Decide.of(Prefs.get(ctx).value).score(GiftPage.BROAD_QUESTION, buildJsonObject { put("words", words) }, 3_000, "interactive") as? Scored.Of)?.p() ?: 0.0) >= GiftPage.BROAD
+        (ShopTool.chance(ctx, GiftPage.BROAD_QUESTION, buildJsonObject { put("words", words) }) ?: 0.0) >= GiftPage.BROAD
 
     /** Changes the look on the idea's own row. An idea taken out meanwhile has no row, and none comes back. */
     private suspend fun change(ctx: Context, id: Long, to: (GiftLook) -> GiftLook) = edit.withLock {
@@ -104,24 +102,19 @@ object GiftLooks {
         dao.gift(id)?.let { g -> GiftLook.of(g.look).let { if (g.link == link && it.byHand == null) dao.setGiftLook(id, it.copy(byHand = byHand).encode()) } }
     }
 
-    /** The product of the idea's running watch with its latest price, or null when nothing is watched. */
-    suspend fun watched(ctx: Context, g: ShopGift): GiftProduct? {
-        val dao = ShopDesk.dao(ctx)
-        return group(dao, g.watchId).filter { it.state == ShopWatch.ON }.map { w ->
-            val p = dao.pricesOnce(w.id).lastOrNull()
-            GiftProduct(GiftPage.clean(w.title), GiftPage.clean(w.host), w.url, p?.cents ?: -1, p?.deliveryCents ?: -1, p?.currency ?: w.currency, p?.source ?: ShopPrice.PAGE, p?.at ?: 0)
-        }.minByOrNull { if (it.cents >= 0) it.total else Long.MAX_VALUE }
-    }
+    /** The watch of the idea, when it runs. */
+    suspend fun watched(ctx: Context, g: ShopGift): PriceWatches.State? = if (g.watchId > 0) PriceWatches.state(ctx, g.watchId)?.takeIf { it.watch.state == ShopWatch.ON } else null
 
-    private suspend fun group(dao: ShopDao, watchId: Long): List<ShopWatch> {
-        val w = if (watchId > 0) dao.watch(watchId) ?: return emptyList() else return emptyList()
-        return if (w.groupId > 0) dao.allWatchesOnce().filter { it.groupId == w.groupId || it.id == w.groupId } else listOf(w)
+    /** The watched pages as products, for Which one did you buy. */
+    fun products(s: PriceWatches.State): List<GiftProduct> = s.on.map { w ->
+        val p = s.latest[w.id]
+        GiftProduct(GiftPage.clean(w.title), GiftPage.clean(w.host), w.url, p?.cents ?: -1, p?.deliveryCents ?: -1, p?.currency ?: w.currency, p?.source ?: ShopPrice.PAGE, p?.at ?: 0)
     }
 
     /** What became of an idea's watch: it ended, or it goes on without the idea. */
-    private enum class End(val said: String) { NONE(""), STOPPED(". Its price is no longer watched."), LEFT(". Its price is still watched.") }
-    /** What an Undo puts back: the watch the idea had, and where it ended, its shops' states and the deals that were open. */
-    private class Before(val watchId: Long, val own: Boolean, val states: List<Pair<Long, String>>, val deals: List<Long>, val end: End)
+    private enum class End(val said: String) { NONE(""), STOPPED(". Its prices are no longer watched."), LEFT(". Its prices are still watched.") }
+    /** What an Undo puts back: the watch the idea had, and how it ended. */
+    private class Before(val watchId: Long, val own: Boolean, val end: End, val undo: suspend () -> Unit = {})
 
     /** The idea gets the watch, or none with 0. [own]: a gift idea started it. */
     private suspend fun link(dao: ShopDao, id: Long, watchId: Long, own: Boolean) {
@@ -130,61 +123,65 @@ object GiftLooks {
         val l = GiftLook.of(g.look)
         if (l.own != own) dao.setGiftLook(id, l.copy(own = own).encode())
     }
-    private suspend fun back(dao: ShopDao, id: Long, b: Before) {
-        if (b.end == End.STOPPED) {
-            b.states.forEach { (w, s) -> dao.setWatchState(w, s) }
-            if (b.deals.isNotEmpty()) dao.dealsBack(b.deals)
-        }
-        link(dao, id, b.watchId, b.own)
-    }
-    /** The other ideas that watch one of [watches]. */
-    private suspend fun others(dao: ShopDao, id: Long, watches: Collection<Long>): List<ShopGift> =
-        dao.allGiftsOnce().filter { o -> o.id != id && o.state == ShopGift.IDEA && o.watchId > 0 && group(dao, o.watchId).any { it.id in watches } }
+    private suspend fun back(dao: ShopDao, id: Long, b: Before) { b.undo(); link(dao, id, b.watchId, b.own) }
 
-    /** Takes the watch off the idea. It ends only when a gift idea started it and no other idea watches the same: else it is not the idea's to end. */
+    /** Takes the watch off the idea. It ends only when a gift idea started it and no other idea has the same: else it is not the idea's to end. */
     private suspend fun end(ctx: Context, dao: ShopDao, g: ShopGift): Before {
-        val ws = group(dao, g.watchId); val own = GiftLook.of(g.look).own
-        val end = when {
-            ws.none { it.state == ShopWatch.ON } -> End.NONE
-            own && others(dao, g.id, ws.map { it.id }).isEmpty() -> End.STOPPED
-            else -> End.LEFT
-        }
-        val b = Before(g.watchId, own, ws.map { it.id to it.state }, ws.flatMap { dao.dealsOnce(it.id) }.filter { !it.gone }.map { it.id }, end)
-        if (end == End.STOPPED) ShopWatchDraft.stop(ctx, g.watchId)
-        if (end != End.NONE) link(dao, g.id, 0, false)
+        val own = GiftLook.of(g.look).own
+        if (watched(ctx, g) == null) return Before(g.watchId, own, End.NONE)
+        val alone = dao.allGiftsOnce().none { it.id != g.id && it.state == ShopGift.IDEA && it.watchId == g.watchId }
+        val b = if (own && alone) Before(g.watchId, own, End.STOPPED, PriceWatches.stop(ctx, g.watchId)) else Before(g.watchId, own, End.LEFT)
+        link(dao, g.id, 0, false)
         return b
     }
 
-    /** Watches [p] for the idea; the watch it had before ends. Gives the Undo, or null when there is nothing to watch. */
-    suspend fun watch(ctx: Context, id: Long, p: GiftProduct): (suspend () -> Unit)? = edit.withLock {
+    /** What the looks of an idea found, as pages of a watch: the sure ones, and the doubtful ones for later. */
+    private fun pages(g: ShopGift): List<WatchPick> {
+        val v = GiftPage.view(g.copy(state = ShopGift.IDEA), true)
+        fun pick(p: GiftProduct, doubt: Boolean) = WatchPick(p.host, p.url, p.name, PriceRead.Price(p.cents, p.currency, p.delivery, -1, p.name), doubt = doubt, source = p.source)
+        return (listOfNotNull(v.first) + v.others).filter { it.cents >= 0 }.map { pick(it, false) } + v.doubts.map { pick(it, true) }
+    }
+
+    /**
+     * Watches what shops have for the idea, all of it with one tap. Nothing is read again. While a look is under way the watch starts with
+     * what that look finds. Gives the Undo, or null when it is watched already.
+     */
+    suspend fun watch(ctx: Context, id: Long): Did? = edit.withLock {
         val dao = ShopDesk.dao(ctx)
         val g = dao.gift(id) ?: return@withLock null
-        if (p.cents < 0 || !GiftPage.web(p.url)) return@withLock null
-        // The person or another idea may watch this very page already: one page is checked once a day, not twice.
-        val same = dao.watchesOnce(g.folderId).firstOrNull { it.state == ShopWatch.ON && it.url == p.url }
-        if (same != null && group(dao, g.watchId).any { it.id == same.id }) return@withLock null
-        val b = end(ctx, dao, g)
-        val price = PriceRead.Price(p.cents, p.currency, p.delivery, -1, p.name)
-        val made = if (same != null) 0L else ShopWatchDraft.create(ctx, g.folderId, WatchDraft(p.url, p.host, p.name, price, -1, picks = listOf(WatchPick(p.host, p.url, p.name, price, source = p.source))), p.at).first()
-        link(dao, id, same?.id ?: made, same == null || others(dao, id, listOf(same.id)).any { GiftLook.of(it.look).own })
-        suspend {
-            edit.withLock {
-                // Another idea may watch it by now.
-                if (made > 0 && others(dao, id, listOf(made)).isEmpty()) { dao.deleteWatch(made); dao.dropAlertsFor(made) }
-                back(dao, id, b)
-            }
-        }
+        if (g.state != ShopGift.IDEA || watched(ctx, g) != null) return@withLock null
+        val l = GiftLook.of(g.look); val looking = id in live.value && l.fault == GiftLook.STOPPED
+        val words = l.words.ifEmpty { GiftPage.words(g.idea, GiftPage.names(g)) }
+        val made = PriceWatches.startWith(ctx, PriceWatch(folderId = g.folderId, name = g.idea, words = words, createdAt = System.currentTimeMillis()),
+            if (looking) emptyList() else pages(g), l.at.takeIf { it > 0 } ?: System.currentTimeMillis())
+        link(dao, id, made, true)
+        // Without anything found the watch looks by itself.
+        if (!looking && ShopDesk.dao(ctx).pagesOf(made).none { it.state == ShopWatch.ON }) PriceWatches.look(ctx, made)
+        val n = watched(ctx, dao.gift(id) ?: g)?.on?.size ?: 0
+        Did(if (n > 0) "Watching $n ${if (n == 1) "item" else "items"}" else "Watching ${WatchRules.short(g.idea)}") { edit.withLock { PriceWatches.undo(ctx, made); link(dao, id, g.watchId, l.own) } }
+    }
+
+    /** A look of an idea has ended: a watch that was started meanwhile gets what it found. */
+    private suspend fun fill(ctx: Context, id: Long) = edit.withLock {
+        val g = ShopDesk.dao(ctx).gift(id) ?: return@withLock
+        val s = watched(ctx, g) ?: return@withLock
+        if (s.pages.isNotEmpty() || s.watch.fault != WatchRules.STOPPED) return@withLock
+        PriceWatches.fill(ctx, s.watch.id, pages(g), System.currentTimeMillis())
     }
 
     /** What was done, for the line with Undo. */
-    class Did(val said: String, val undo: suspend () -> Unit)
+    class Did(val said: String, val undo: suspend () -> Unit) {
+        private val at = System.currentTimeMillis()
+        /** The page that shows it may open much later. */
+        val fresh get() = System.currentTimeMillis() - at < 10_000
+    }
 
     suspend fun stopWatching(ctx: Context, id: Long): Did? = edit.withLock {
         val dao = ShopDesk.dao(ctx)
         val g = dao.gift(id) ?: return@withLock null
         val b = end(ctx, dao, g)
         if (b.end == End.NONE) return@withLock null
-        Did(if (b.end == End.STOPPED) "Its price is no longer watched" else "Taken off this idea. Its price is still watched.") { edit.withLock { back(dao, id, b) } }
+        Did(if (b.end == End.STOPPED) "Its prices are no longer watched" else "Taken off this idea. Its prices are still watched.") { edit.withLock { back(dao, id, b) } }
     }
 
     /** Takes the idea out, and its watch with it. */

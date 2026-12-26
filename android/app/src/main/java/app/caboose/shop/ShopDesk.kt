@@ -7,6 +7,7 @@ import app.caboose.folders.FolderDesk
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 
 /** The shopping folder and its rows, kept on the phone. */
 object ShopDesk {
@@ -67,13 +68,23 @@ object ShopDesk {
         dao(ctx).replace(c, ids)
     }
 
+    /** A drop that a notice or Your turn opened. Its watch opens. */
     val dealOpen = MutableStateFlow<Long?>(null)
+    /** The [PriceWatch] whose page is open. */
     val watchOpen = MutableStateFlow<Long?>(null)
+    /** A watch that a tap elsewhere has just started: its page offers the Undo. */
+    val begun = MutableStateFlow<Long?>(null)
+    /** What was done with a watch, for the Undo in Your shopping. */
+    val ended = MutableStateFlow<GiftLooks.Did?>(null)
     /** An order whose return should open a new chat with its card and a draft, not sent. */
     val returnOrder = MutableStateFlow<Long?>(null)
-    data class OrderStart(val orderId: Long, val name: String = "", val qty: Int = 1, val totalCents: Long = -1, val unit: String = "")
-    data class WatchSheet(val folderId: Long, val draft: WatchDraft? = null, val link: String = "", val groupId: Long = 0, val order: OrderStart? = null)
     /** The folder whose **Add** asked for a receipt. */
     val addReceipt = MutableStateFlow<Long?>(null)
-    val watchSheet = MutableStateFlow<WatchSheet?>(null)
+    val addWatch = MutableStateFlow(false)
+
+    /** Starts a watch from a card or a row, and opens its page. */
+    fun beginFrom(ctx: Context, text: String, orderId: Long = 0, unit: String = "") = app.caboose.agent.ContextEngine.scope.launch(Dispatchers.IO) {
+        val id = PriceWatches.start(ctx, text, orderId = orderId, unit = unit)
+        begun.value = id; watchOpen.value = id
+    }
 }

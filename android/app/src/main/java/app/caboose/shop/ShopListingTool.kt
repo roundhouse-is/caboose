@@ -59,7 +59,7 @@ object ShopListingTool {
         var known = ShopText.cents(a.s("mark")) ?: -1
         if (known < 0) {
             val title = fields.title.ifBlank { page.title }
-            val watches = ShopDesk.dao(env.ctx).allWatchesOnce().filter { it.state == ShopWatch.ON }
+            val watches = ShopDesk.dao(env.ctx).watched()
             val match = watches.filter { ShopNameSearch.sameName(it.title, title) }
             if (match.isNotEmpty()) {
                 val prices = match.flatMap { w -> ShopDesk.dao(env.ctx).pricesOnce(w.id).map { p -> ShopCheck.total(p.cents, p.deliveryCents) } }

@@ -239,9 +239,7 @@ internal fun ShopOrderTop(
                                         val h = runCatching { java.net.URI(l).host }.getOrNull()?.lowercase().orEmpty()
                                         domain.isNotBlank() && !ShopLinks.isSearch(l) && (h == domain || h.endsWith(".$domain"))
                                     }.orEmpty()
-                                    val host = runCatching { java.net.URI(link).host }.getOrNull()?.lowercase().orEmpty()
-                                    ShopDesk.watchSheet.value = ShopDesk.WatchSheet(folderId = p.parentId, link = link,
-                                        order = ShopDesk.OrderStart(orderId = id, name = e.words, qty = e.label.toIntOrNull() ?: 1, totalCents = ShopText.cents(e.value) ?: -1, unit = unit))
+                                    ShopDesk.beginFrom(ctx, link.ifEmpty { e.words }, id, unit)
                                 }), C.text2, "More for ${e.words}", menu)
                             }
                         }

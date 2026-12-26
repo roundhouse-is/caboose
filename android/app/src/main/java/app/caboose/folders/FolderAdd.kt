@@ -14,7 +14,7 @@ enum class FolderAdd(val label: String, val note: String) {
     DOCTOR("Doctor", "A practice or a clinic you go to"),
     PERSON("Person", "Who else is part of your care"),
     RECEIPT("Receipt or invoice", "A photo or a PDF"),
-    WATCH("Watch", "A product page whose price you want to follow"),
+    WATCH("Watch", "A product or a kind of thing to follow the price of"),
     IDEA("Gift idea", "Who it is for, and what"),
     EVENT("Event", "A day, and a time if you know it"),
     PLACE("Place", "A name and an address"),

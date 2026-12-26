@@ -28,7 +28,7 @@ object ToolNames {
         "location.read" to "Find where you are", app.caboose.weather.WeatherTool.LABEL to "Weather", app.caboose.skills.SetUpLink.LABEL to "Set up from a link", app.caboose.notforme.NotForMeTool.LABEL to "Not for me", "maps.open" to "Open the maps app", "trip.follow" to "Follow a trip",
         "alarm.set" to "Set an alarm", "reminder.add" to "Set a reminder", "timer.set" to "Start a timer", "message.draft" to "Draft a text", "phone.open" to "Offer a link", "messages.read" to "Read kept chats", "messages.draft" to "Draft a reply",
         "email.search" to "Search mail", "email.read" to "Read an email", "email.verification_code" to "Find a sign-in code",
-        "email.draft" to "Draft an email", app.caboose.shop.ShopTool.LABEL to "Help with shopping", "email.send" to "Send an email", "email.watch" to "Watch for mail", "folder" to "Use a folder",
+        "email.draft" to "Draft an email", app.caboose.shop.ShopTool.LABEL to "Help with shopping", app.caboose.shop.ShopTool.NAME to "Help with shopping", "email.send" to "Send an email", "email.watch" to "Watch for mail", "folder" to "Use a folder",
         "browser.open" to "Open a page", "browser.read" to "Read the open page", "browser.click" to "Click on the page",
         "browser.type" to "Type on the page", "screen" to "Use another app", "skill" to "Skills", UiShow.LABEL to "Show a card", MoreTools.LABEL to "Get more tools",
         "app.status" to "Read Caboose's state", "app.change" to "Change an app setting", "app_status" to "Read Caboose's state", "app_change" to "Change an app setting",

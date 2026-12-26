@@ -58,7 +58,9 @@
     {"name": "the cheapest counts with its delivery", "price": "", "look": {"at": "2026-12-24T14:30", "found": [
         {"name": "A", "host": "a-shop.example", "cents": 3500, "delivery": 900}, {"name": "B", "host": "b-shop.example", "cents": 4000, "delivery": 0}]},
       "expect": "From 40 € at B-shop", "lamp": "none"},
-    {"name": "watched", "price": "45 EUR", "watched": {"name": "Bread knife", "host": "millstreet.example", "cents": 4400, "delivery": -1}, "expect": "Watched, 44 € at Millstreet", "lamp": "amber"},
+    {"name": "watched", "price": "45 EUR", "watched": {"kind": "each", "count": 4}, "expect": "Watching 4 items", "lamp": "amber"},
+    {"name": "watched, one product", "price": "45 EUR", "watched": {"kind": "one", "count": 3}, "expect": "Watching 3 shops", "lamp": "amber"},
+    {"name": "watched, nothing found yet", "price": "45 EUR", "watched": {"kind": "", "count": 0}, "expect": "Watching, no shop yet", "lamp": "amber"},
     {"name": "bought says no price", "price": "55 EUR", "state": "bought", "expect": "Bought", "lamp": "green"},
     {"name": "given", "price": "", "state": "given", "expect": "Given", "lamp": "green"}
   ],
@@ -83,10 +85,6 @@
       "expect": {"kind": "products", "first": "kept", "card": "glass teapot", "others": [], "doubts": []}},
     {"name": "the kept page shows with web search off", "searchOn": false, "link": "https://millstreet.example/lumi", "look": {"at": "2026-12-24T14:30", "kept": {"name": "Lumi", "host": "millstreet.example", "url": "https://millstreet.example/lumi", "cents": 4800, "delivery": -1}},
       "expect": {"kind": "products", "first": "kept", "card": "Lumi", "others": [], "doubts": []}},
-    {"name": "the watched product stands before the kept page", "link": "https://millstreet.example/lumi", "watched": {"name": "Fjord", "host": "kanneundkrug.example", "cents": 3950, "delivery": 490},
-      "look": {"at": "2026-12-24T14:30", "kept": {"name": "Lumi", "host": "millstreet.example", "url": "https://millstreet.example/lumi", "cents": 4800, "delivery": -1}, "found": [
-        {"name": "Fjord", "host": "kanneundkrug.example", "cents": 3950, "delivery": 490}, {"name": "Alma", "host": "teehaus-nord.example", "cents": 3690, "delivery": 0}]},
-      "expect": {"kind": "products", "first": "watched", "card": "Fjord", "others": ["Alma", "Lumi"], "doubts": []}},
     {"name": "bought is quiet", "state": "bought", "look": {"at": "2026-12-24T14:30", "found": [{"name": "Alma", "host": "teehaus-nord.example", "cents": 3690, "delivery": 0}]}, "expect": {"kind": "done", "first": "none"}},
     {"name": "a link that is no web page is left out", "look": {"at": "2026-12-24T14:30", "found": [{"name": "Trick", "host": "x.example", "url": "javascript:alert(1)", "cents": 100, "delivery": 0}, {"name": "Alma", "host": "teehaus-nord.example", "cents": 3690, "delivery": 0}]},
       "expect": {"kind": "products", "first": "cheapest", "card": "Alma", "others": [], "doubts": []}},

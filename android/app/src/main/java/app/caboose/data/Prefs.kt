@@ -215,6 +215,8 @@ data class Settings(
     val chatUsed: Map<String, Long> = emptyMap(),
     /** The last day a deal notice went out, so there is at most one a day. */
     val shopNoticeDay: String = "",
+    /** The day of the last web search for more shops, which all watches share. */
+    val shopSearchDay: String = "",
     /** Birthday and end-of-year reminders in Your turn. Off until the person turns them on. */
     val shopGifts: Boolean = false,
     /** Calendars picked for birthday and Christmas steps. */
@@ -428,6 +430,7 @@ class Prefs(private val sp: SharedPreferences, private val box: SecretBox = Vaul
         seenFloor = sp.getLong("seenFloor", 0),
         chatUsed = runCatching { Json.decodeFromString<Map<String, Long>>(sp.getString("chatUsed", "").orEmpty()) }.getOrDefault(emptyMap()),
         shopNoticeDay = sp.getString("shopNoticeDay", "") ?: "",
+        shopSearchDay = sp.getString("shopSearchDay", "") ?: "",
         shopGifts = sp.getBoolean("shop.gifts", false),
         giftCalendars = sp.getString("shop.giftCalendars", "").orEmpty().split(",").mapNotNull { it.toLongOrNull() }.toSet(),
         rxApp = sp.getString("rxApp", "") ?: "",
@@ -452,7 +455,7 @@ class Prefs(private val sp: SharedPreferences, private val box: SecretBox = Vaul
             .putBoolean("privateBrowser", n.privateBrowser)
             .putBoolean("googleScanner", n.googleScanner)
             .putBoolean("suggestionsOn", n.suggestionsOn).putString("suggestionLedger", Json.encodeToString(n.suggestionLedger))
-            .putString("chatSeen", Json.encodeToString(n.chatSeen)).putLong("seenFloor", n.seenFloor).putString("chatUsed", Json.encodeToString(n.chatUsed)).putString("shopNoticeDay", n.shopNoticeDay)
+            .putString("chatSeen", Json.encodeToString(n.chatSeen)).putLong("seenFloor", n.seenFloor).putString("chatUsed", Json.encodeToString(n.chatUsed)).putString("shopNoticeDay", n.shopNoticeDay).putString("shopSearchDay", n.shopSearchDay)
             .putBoolean("shop.gifts", n.shopGifts).putString("shop.giftCalendars", n.giftCalendars.joinToString(","))
             .putString("rxApp", n.rxApp).putString("rxAppName", n.rxAppName)
             .putString("bringServer", n.bringServer).putString("newsSeen", n.newsSeen).putBoolean("aboutOff", n.aboutOff)

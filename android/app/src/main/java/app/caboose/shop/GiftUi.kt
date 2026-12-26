@@ -109,7 +109,7 @@ internal fun ShopGiftsPart(id: Long, closed: Boolean, gifts: List<ShopGift>, sna
     var buying by rememberSaveable { mutableStateOf<Long?>(null) }
     val blocks = remember(gifts) { GiftListRules.blocks(gifts) }
     val watches by remember { ShopDesk.dao(ctx).allWatchesFlow() }.collectAsStateWithLifecycle(emptyList())
-    val watched by produceState(emptyMap<Long, GiftProduct>(), gifts, watches) { value = gifts.mapNotNull { g -> GiftLooks.watched(ctx, g)?.let { g.id to it } }.toMap() }
+    val watched by produceState(emptyMap<Long, PriceWatches.State>(), gifts, watches) { value = gifts.mapNotNull { g -> GiftLooks.watched(ctx, g)?.let { g.id to it } }.toMap() }
     val today = java.time.LocalDate.now().toString()
     LaunchedEffect(id) { GiftDesk.addIdea.collect { if (it == id) { GiftDesk.addIdea.value = null; adding = true } } }
     LaunchedEffect(Unit) {
@@ -129,7 +129,7 @@ internal fun ShopGiftsPart(id: Long, closed: Boolean, gifts: List<ShopGift>, sna
                     Text(block.heading, style = T.bold, color = C.text)
                     block.rows.forEach { gift ->
                         val menu = remember(gift.id) { mutableStateOf(false) }
-                        val line = GiftPage.row(gift, watched[gift.id], today)
+                        val line = GiftPage.row(gift, watched[gift.id]?.let { GiftPage.Watched(it.watch.kind, it.on.size) }, today)
                         Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Column(Modifier.weight(1f).heightIn(min = 48.dp).then(if (closed) Modifier else Modifier.focusRing(CardShape).clickable(onClickLabel = "open", role = Role.Button) { GiftDesk.giftOpen.value = gift.id }).padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically)) {
                                 Text(gift.idea, style = T.body, color = C.text)

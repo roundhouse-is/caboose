@@ -289,8 +289,6 @@ class ShopTest {
         assertEquals("84.90${nbsp}€", ShopText.money(8490))
         assertEquals("554.90${nbsp}€", ShopText.money("554.90 EUR"))
         assertEquals("59.90${nbsp}\$", ShopText.money("59.90 USD"))
-        val verdict = Verdict.of(listOf(Verdict.Row("2026-12-18", 8490, 0)), 9000, -1, emptyList())
-        assertEquals("Under your 90${nbsp}€.", verdict.words)
         val refund = OrderStep.of(listOf(OrderStep.Stage("refunded", "2027-01-07T09:00", "shop", "Refunded", "554.90 EUR")), null, "Voltwerk", "")
         assertTrue(refund.label.contains("554.90${nbsp}€"))
     }
@@ -574,6 +572,8 @@ class ShopTest {
                 assertEquals("$name gone", e.b("gone"), got.gone)
                 if ("shipsTo" in e) assertEquals("$name ships to", e.strs("shipsTo"), got.shipsTo)
                 if ("availability" in e) assertEquals("$name availability", e.s("availability"), got.availability)
+                if ("used" in e) assertEquals("$name used", e.b("used"), got.used)
+                if ("facts" in e) assertEquals("$name facts", e.strs("facts"), got.facts)
             }
         }
     }
@@ -591,46 +591,55 @@ class ShopTest {
                     l.strs("links").map { app.caboose.agent.Builtins.Hit("", it, "", wikipediaOnly = l.b("wikipedia")) }
                 },
                 read = { u -> pages.text(u)?.let { ShopWatchDraft.rendered(u, ShopWatchDraft.hostOf(u), it) { null } } ?: ShopWatchDraft.ReadResult.Fail("noanswer") },
-                score = { t -> scores[t]?.jsonPrimitive?.double })
+                score = { t -> scores[t]?.jsonPrimitive?.double },
+                wants = { when (val w = c["wants"]) { null -> Wants(); is JsonObject -> Wants.accept(c.s("product"), w); else -> null } },
+                look = { p -> c["looks"]?.jsonObject?.get(p.url)?.jsonObject?.let { l -> PageLook(l["many"]?.jsonPrimitive?.double, l["used"]?.jsonPrimitive?.double, l["private"]?.jsonPrimitive?.double) } })
             val e = c.getValue("expect").jsonObject
             assertEquals(name, e.s("kind"), when (got) { is ShopNameSearch.Outcome.Found -> "found"; is ShopNameSearch.Outcome.Nothing -> "nothing"; ShopNameSearch.Outcome.Refused -> "refused" })
             val draft = (got as? ShopNameSearch.Outcome.Found)?.draft
             assertEquals("$name picks", e.strs("picks"), draft?.picks.orEmpty().map { it.host })
             assertEquals("$name doubts", e.strs("doubts"), draft?.doubts.orEmpty().map { it.host })
+            e["notes"]?.jsonObject?.forEach { (host, note) -> assertEquals("$name note of $host", note.jsonPrimitive.content, draft?.all.orEmpty().first { it.host == host }.note) }
         }
     }
 
-    @Test fun verdictJudgesByFactsAndNeverTellsTheSamePriceTwice() {
+    @Test fun aRowSaysWhatThePageDidNotState() {
+        val fit = Json.parseToJsonElement(javaClass.getResource("/shop-fit.json")!!.readText()).jsonObject
+        for (c in fit.arr("notes").map { it.jsonObject })
+            assertEquals(c.s("name"), c.s("expect"), Wants.accept(c.s("words"), c.getValue("answer").jsonObject).note(c.s("title"), c.s("url"), c.strs("facts"), c["pieces"]?.jsonPrimitive?.int ?: 0))
+    }
+
+    @Test fun aUsedOneCountsOnlyWhereItIsWanted() {
+        val fit = Json.parseToJsonElement(javaClass.getResource("/shop-fit.json")!!.readText()).jsonObject
+        for (c in fit.arr("used").map { it.jsonObject })
+            assertEquals(c.s("name"), if (c.b("expect")) c.getValue("then").jsonPrimitive.int else null, ShopCheck.takes(c.getValue("takes").jsonPrimitive.int, c.b("used")))
+    }
+
+    @Test fun aSumKeepsItsCurrency() {
+        val fit = Json.parseToJsonElement(javaClass.getResource("/shop-fit.json")!!.readText()).jsonObject
+        for (c in fit.arr("sums").map { it.jsonObject })
+            assertEquals("${c.s("text")} at home in ${c.s("home")}", c.getValue("cents").jsonPrimitive.long.takeIf { it >= 0 }?.let { ShopText.Sum(it, c.s("currency")) }, ShopText.sum(c.s("text"), c.s("home")))
+    }
+
+    @Test fun theVerdictNamesThePiecePriceAndTheRaisedPrice() {
         for (c in doc.cases("verdicts")) {
             val name = c.s("name")
-            val record = c.arr("record").map { o ->
-                val j = o.jsonObject
-                Verdict.Row(j.s("day"), j.getValue("cents").jsonPrimitive.long, j.getValue("deliveryCents").jsonPrimitive.long)
-            }
-            val mark = c.getValue("markCents").jsonPrimitive.long
-            val list = c.getValue("listCents").jsonPrimitive.long
-            val told = c.arr("toldCents").map { it.jsonPrimitive.long }
-            val got = Verdict.of(record, mark, list, told)
+            fun n(k: String) = c[k]?.jsonPrimitive?.long ?: -1
+            val record = c.arr("record").map { o -> val j = o.jsonObject; Verdict.Row(j.s("day"), j.getValue("cents").jsonPrimitive.long, j.getValue("deliveryCents").jsonPrimitive.long) }
+            val got = Verdict.of(record, n("listCents"), n("stated30Cents"), c["pieces"]?.jsonPrimitive?.int ?: 0, c.text("unit").orEmpty(), n("orderTotalCents"), c["orderPieces"]?.jsonPrimitive?.int ?: 1, c.text("orderDay").orEmpty())
             val e = c.getValue("expect").jsonObject
-            assertEquals("$name verdict", e.s("verdict"), got.verdict)
-            assertEquals("$name words", e.s("words"), plain(got.words))
-            assertEquals("$name deal", e.b("deal"), got.deal)
+            assertEquals("$name piece", e.s("piece"), plain(got.piece))
             assertEquals("$name flag", e.s("flag"), plain(got.flag))
+            assertEquals("$name void", e.b("void"), got.void)
         }
     }
 
     @Test fun dealNoticeSendsAtMostOneADayAndNeverAtNight() {
         for (c in doc.cases("notices")) {
-            val name = c.s("name")
-            val deals = c.arr("deals").map { it.jsonObject }.map { DealNotice.Deal(it.s("title"), it.s("foundAt")) }
-            val got = DealNotice.plan(deals, c.text("lastNoticeDay"), c.s("now"))
+            val now = java.time.LocalDateTime.parse(c.s("now")); val got = DealNotice.at(c.text("lastNoticeDay").orEmpty(), now)
             val e = c.getValue("expect").jsonObject
-            assertEquals("$name send", e.s("send"), got.send)
-            if (e.containsKey("at")) assertEquals("$name at", e.s("at"), got.at)
-            if (e.containsKey("title")) assertEquals("$name title", e.s("title"), got.title)
-            if (e.containsKey("body")) assertEquals("$name body", e.s("body"), got.body)
-            if (e.containsKey("lockedTitle")) assertEquals("$name lockedTitle", e.s("lockedTitle"), got.lockedTitle)
-            if (e.containsKey("lockedBody")) assertEquals("$name lockedBody", e.s("lockedBody"), got.lockedBody)
+            assertEquals("${c.s("name")} send", e.s("send"), when (got) { null -> "none"; now -> "now"; else -> "at" })
+            if (e.containsKey("at")) assertEquals(c.s("name"), java.time.LocalDateTime.parse(e.s("at")), got)
         }
     }
 
@@ -661,33 +670,8 @@ class ShopTest {
             assertEquals("$name gone", e.b("gone"), got.gone)
             assertEquals("$name delivers", e.strs("delivers"), got.delivers)
             assertEquals("$name stock", e.s("stock"), got.stock)
-        }
-    }
-
-    @Test fun verdicts2CoverStated30PieceAndModelPrices() {
-        for (c in doc.cases("verdicts2")) {
-            val name = c.s("name")
-            val record = c.arr("record").map { o ->
-                val j = o.jsonObject
-                Verdict.Row(j.s("day"), j.getValue("cents").jsonPrimitive.long, j.getValue("deliveryCents").jsonPrimitive.long, j.s("source").ifEmpty { "page" })
-            }
-            val got = Verdict.of(
-                record,
-                c.getValue("markCents").jsonPrimitive.long,
-                c.getValue("listCents").jsonPrimitive.long,
-                c.arr("toldCents").map { it.jsonPrimitive.long },
-                c.getValue("stated30Cents").jsonPrimitive.long,
-                c.getValue("pieces").jsonPrimitive.int,
-                c.s("unit"),
-                c.getValue("orderTotalCents").jsonPrimitive.long,
-                c.getValue("orderPieces").jsonPrimitive.int,
-                c.s("orderDay"),
-            )
-            val e = c.getValue("expect").jsonObject
-            assertEquals("$name verdict", e.s("verdict"), got.verdict)
-            assertEquals("$name words", e.s("words"), plain(got.words))
-            assertEquals("$name deal", e.b("deal"), got.deal)
-            assertEquals("$name flag", e.s("flag"), plain(got.flag))
+            assertEquals("$name many", e.b("many"), got.many)
+            assertEquals("$name used", e.b("used"), got.used)
         }
     }
 

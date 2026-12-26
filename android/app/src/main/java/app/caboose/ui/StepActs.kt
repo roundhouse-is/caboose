@@ -25,9 +25,9 @@ import app.caboose.shop.GiftDesk
 import app.caboose.shop.GiftStop
 import app.caboose.shop.GiftTarget
 import app.caboose.shop.OrderMailDraft
+import app.caboose.shop.PriceWatches
 import app.caboose.shop.ShopDesk
 import app.caboose.shop.ShopOrderActions
-import app.caboose.shop.ShopWatch
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -114,25 +114,21 @@ class StepDesk(private val ctx: Context, private val scope: CoroutineScope, priv
         val t = row.input.target as? ActionTarget.WatchStill ?: return
         scope.launch {
             val dao = ShopDesk.dao(ctx)
-            val before = dao.allWatchesOnce().filter { it.id == t.groupId || it.groupId == t.groupId }.map { it.id to it.stillAt }
-            val now = System.currentTimeMillis()
-            dao.setStillGroup(t.groupId, now)
+            val before = dao.priceWatch(t.watchId)?.stillAt ?: 0
+            dao.setStillAt(t.watchId, System.currentTimeMillis())
             ActionsStore.bump()
             view.announceForAccessibility("Keeping the watch")
-            if (snack.offerUndo(ctx, "Still watching")) dao.allWatchesOnce().forEach { w -> before.firstOrNull { it.first == w.id }?.let { dao.setStillAt(w.id, it.second) } }
+            if (snack.offerUndo(ctx, "Still watching")) dao.setStillAt(t.watchId, before)
         }
     }
 
     private fun stopStill(row: ActionRow) {
         val t = row.input.target as? ActionTarget.WatchStill ?: return
         scope.launch {
-            val dao = ShopDesk.dao(ctx)
-            val before = dao.allWatchesOnce().filter { it.id == t.groupId || it.groupId == t.groupId }.map { it.id to it.state }
-            dao.setGroupState(t.groupId, ShopWatch.STOPPED)
-            dao.goneAll(t.groupId)
+            val back = PriceWatches.stop(ctx, t.watchId)
             ActionsStore.bump()
             view.announceForAccessibility("Stopped watching")
-            if (snack.offerUndo(ctx, "Watch stopped")) dao.allWatchesOnce().forEach { w -> before.firstOrNull { it.first == w.id }?.let { dao.setWatchState(w.id, it.second) } }
+            if (snack.offerUndo(ctx, "Watch stopped")) back()
         }
     }
 

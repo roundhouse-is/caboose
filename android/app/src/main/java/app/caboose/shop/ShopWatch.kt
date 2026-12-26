@@ -1,12 +1,10 @@
 package app.caboose.shop
 
-import android.app.NotificationManager
 import android.content.Context
 import androidx.core.app.NotificationCompat
 import androidx.work.*
 import app.caboose.R
 import app.caboose.agent.ContextEngine
-import app.caboose.data.ModelJob
 import app.caboose.data.Prefs
 import app.caboose.folders.Folder
 import app.caboose.surfaces.Links
@@ -14,25 +12,27 @@ import app.caboose.surfaces.Pile
 import app.caboose.surfaces.Place
 import app.caboose.surfaces.Shade
 import app.caboose.work.Notif
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
 import java.time.Duration
-import java.time.Instant
 import java.time.LocalDateTime
-import java.time.ZoneId
 import java.time.ZonedDateTime
-import java.time.format.DateTimeFormatter
-import java.util.Locale
 import java.util.concurrent.TimeUnit
 
 /** One page of a watch draft, or one shop of a product found by name. */
 data class WatchPick(
     val host: String, val url: String, val title: String, val price: PriceRead.Price,
     val etag: String = "", val modified: String = "", val ticked: Boolean = true, val doubt: Boolean = false,
-    val source: String = ShopPrice.PAGE, val stated30Cents: Long = -1,
+    val source: String = ShopPrice.PAGE, val stated30Cents: Long = -1, val pieces: Int = 0, val unit: String = "", val note: String = "", val takesUsed: Int = -1,
 )
 
-/** What Add a watch reads before making the watch. */
+/** A watch as a draft card of an old chat holds it. */
 data class WatchDraft(
     val url: String, val host: String, val title: String, val price: PriceRead.Price, val markCents: Long,
     val etag: String = "", val modified: String = "",
@@ -44,16 +44,14 @@ data class WatchDraft(
         get() = if (picks.isNotEmpty()) picks else listOf(WatchPick(host, url, title, price, etag, modified))
 }
 
-sealed interface WatchRead {
-    data class Draft(val draft: WatchDraft) : WatchRead
-    data class Fault(val fault: String) : WatchRead
-}
-
 object ShopWatchDraft {
     fun hostOf(url: String): String = runCatching { java.net.URI(url).host }.getOrNull()?.lowercase().orEmpty()
 
+    fun pathOf(url: String): String = runCatching { java.net.URI(url).path }.getOrNull().orEmpty()
+
+    /** [start]: how its visible text begins, to tell what kind of page it is. */
     data class ReadPage(val url: String, val host: String, val title: String, val price: PriceRead.Price, val etag: String = "", val modified: String = "",
-        val source: String = ShopPrice.PAGE, val stated30Cents: Long = -1, val pieces: Int = 0, val unit: String = "", val piecesKnown: Boolean = false)
+        val source: String = ShopPrice.PAGE, val stated30Cents: Long = -1, val pieces: Int = 0, val unit: String = "", val piecesKnown: Boolean = false, val start: String = "")
     sealed interface ReadResult {
         data class Ok(val page: ReadPage) : ReadResult
         data class Fail(val fault: String) : ReadResult
@@ -75,9 +73,10 @@ object ShopWatchDraft {
     suspend fun fetchPage(url: String, search: Boolean = false, ask: suspend (String) -> PageRead.Result? = { null }, browser: suspend (String) -> String? = { null }): ReadResult {
         val clean = url.trim()
         val parsed = runCatching { app.caboose.agent.Ssrf.check(clean) }.getOrNull() ?: return ReadResult.Fail("noanswer")
+        if (ShopLinks.isSearch(clean, priced = true)) return ReadResult.Fail(ShopWatch.MANY)
         val host = parsed.host.lowercase()
         val plain = plainRead(clean, host, ask)
-        if (plain !is ReadResult.Fail || plain.fault == ShopWatch.GONE || (search && plain.fault == ShopWatch.NOPRICE)) return plain
+        if (plain !is ReadResult.Fail || plain.fault == ShopWatch.GONE || plain.fault == ShopWatch.MANY || (search && plain.fault == ShopWatch.NOPRICE)) return plain
         val html = try { browser(clean) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null } ?: return plain
         return rendered(clean, host, html, ask) ?: plain
     }
@@ -85,7 +84,7 @@ object ShopWatchDraft {
     private const val THIN = 200
 
     private fun PageRead.Result.price() = PriceRead.Price(cents, currency, deliveryCents, listCents, title, shipsTo = delivers,
-        availability = when (stock) { "in" -> "InStock"; "out" -> "OutOfStock"; else -> "" })
+        availability = when (stock) { "in" -> "InStock"; "out" -> ShopPrice.OUT; else -> "" }, used = used)
 
     private suspend fun plainRead(clean: String, host: String, ask: suspend (String) -> PageRead.Result?): ReadResult {
         val res = ShopFetch.get(clean)
@@ -100,90 +99,35 @@ object ShopWatchDraft {
         if (byCode?.gone == true || (byCode == null && model?.gone == true)) return ReadResult.Fail(ShopWatch.GONE)
         if (byCode != null) {
             val stated30 = model?.stated30Cents ?: -1
-            return ReadResult.Ok(ReadPage(clean, host, byCode.title.ifBlank { host }, byCode, res.etag, res.modified, ShopPrice.PAGE, stated30, model?.pieces ?: 0, model?.unit.orEmpty(), (model?.pieces ?: 0) > 0))
+            return ReadResult.Ok(ReadPage(clean, host, byCode.title.ifBlank { host }, byCode, res.etag, res.modified, ShopPrice.PAGE, stated30, model?.pieces ?: 0, model?.unit.orEmpty(), (model?.pieces ?: 0) > 0, text.take(Wants.START)))
         }
+        if (model?.many == true) return ReadResult.Fail(ShopWatch.MANY)
         if (model == null || model.cents < 0) return ReadResult.Fail(ShopWatch.NOPRICE)
         val price = model.price()
-        return ReadResult.Ok(ReadPage(clean, host, model.title.ifBlank { host }, price, res.etag, res.modified, ShopPrice.MODEL, model.stated30Cents, model.pieces, model.unit, model.pieces > 0))
+        return ReadResult.Ok(ReadPage(clean, host, model.title.ifBlank { host }, price, res.etag, res.modified, ShopPrice.MODEL, model.stated30Cents, model.pieces, model.unit, model.pieces > 0, text.take(Wants.START)))
     }
 
     /** The page as the browser drew it: structured data first, then the model on its visible text. Null when neither has a price. */
     internal suspend fun rendered(url: String, host: String, html: String, ask: suspend (String) -> PageRead.Result?): ReadResult? {
-        val byCode = PriceRead.of(html, url)
-        val model = if (byCode == null || byCode.listCents >= 0) runCatching { ask(PageRead.visible(html)) }.getOrNull() else null
+        val byCode = PriceRead.of(html, url); val text = PageRead.visible(html)
+        val model = if (byCode == null || byCode.listCents >= 0) runCatching { ask(text) }.getOrNull() else null
         if (byCode?.gone == true || (byCode == null && model?.gone == true)) return ReadResult.Fail(ShopWatch.GONE)
         if (byCode != null) return ReadResult.Ok(ReadPage(url, host, byCode.title.ifBlank { host }, byCode, source = ShopPrice.BROWSER, stated30Cents = model?.stated30Cents ?: -1,
-            pieces = model?.pieces ?: 0, unit = model?.unit.orEmpty(), piecesKnown = (model?.pieces ?: 0) > 0))
+            pieces = model?.pieces ?: 0, unit = model?.unit.orEmpty(), piecesKnown = (model?.pieces ?: 0) > 0, start = text.take(Wants.START)))
+        if (model?.many == true) return ReadResult.Fail(ShopWatch.MANY)
         if (model == null || model.cents < 0) return null
         val price = model.price()
-        return ReadResult.Ok(ReadPage(url, host, model.title.ifBlank { host }, price, source = ShopPrice.BROWSER, stated30Cents = model.stated30Cents, pieces = model.pieces, unit = model.unit, piecesKnown = model.pieces > 0))
+        return ReadResult.Ok(ReadPage(url, host, model.title.ifBlank { host }, price, source = ShopPrice.BROWSER, stated30Cents = model.stated30Cents, pieces = model.pieces, unit = model.unit, piecesKnown = model.pieces > 0, start = text.take(Wants.START)))
     }
 
-    suspend fun read(ctx: Context, url: String, markCents: Long): WatchRead {
-        val clean = url.trim()
-        val parsed = runCatching { app.caboose.agent.Ssrf.check(clean) }.getOrNull() ?: return WatchRead.Fault("noanswer")
-        val res = fetchPage(ctx, clean)
-        return when (res) {
-            is ReadResult.Ok -> WatchRead.Draft(WatchDraft(clean, parsed.host.lowercase(), res.page.title, res.page.price, markCents, res.page.etag, res.page.modified,
-                picks = listOf(WatchPick(res.page.host, res.page.url, res.page.title, res.page.price, res.page.etag, res.page.modified, true, false, res.page.source, res.page.stated30Cents)),
-                pieces = if (res.page.pieces > 0) res.page.pieces else 1, unit = res.page.unit, piecesKnown = res.page.piecesKnown))
-            is ReadResult.Fail -> WatchRead.Fault(res.fault)
-        }
-    }
-
-    private suspend fun insertWatch(ctx: Context, folderId: Long, pick: WatchPick, markCents: Long, now: Long, groupId: Long = 0, orderId: Long = 0, pieces: Int = 1, unit: String = "", readAt: Long = now): Long {
-        val dao = ShopDesk.dao(ctx)
-        val id = dao.insertWatch(ShopWatch(folderId = folderId, url = pick.url, host = pick.host, title = pick.title, currency = pick.price.currency.ifBlank { "EUR" },
-            markCents = markCents, state = ShopWatch.ON, createdAt = now, checkedAt = readAt, etag = pick.etag, modified = pick.modified,
-            groupId = groupId, orderId = orderId, pieces = pieces, unit = unit))
-        dao.insertPrice(ShopPrice(watchId = id, at = readAt, cents = pick.price.cents, deliveryCents = pick.price.deliveryCents, listCents = pick.price.listCents,
-            currency = pick.price.currency.ifBlank { "EUR" }, source = pick.source, stated30Cents = pick.stated30Cents))
-        return id
-    }
-
-    /** Watches the pages of [draft]. [readAt] is when their prices were read, so that one of an earlier day is checked soon. */
-    suspend fun create(ctx: Context, folderId: Long, draft: WatchDraft, readAt: Long = 0): List<Long> {
+    /** Watches the pages of a [draft] in an old chat. [readAt] is when their prices were read, so that one of an earlier day is checked soon. */
+    suspend fun create(ctx: Context, folderId: Long, draft: WatchDraft, readAt: Long = 0): Long {
         val now = System.currentTimeMillis()
-        val dao = ShopDesk.dao(ctx)
-        val picks = draft.allPicks.filter { it.ticked && !it.doubt }.ifEmpty { draft.allPicks.take(1) }
-        val ids = ArrayList<Long>()
-        for (p in picks) {
-            val pick = p.copy(title = when { draft.title.isNotBlank() -> draft.title; p.title.isNotBlank() -> p.title; else -> p.host })
-            ids += insertWatch(ctx, folderId, pick, draft.markCents, now, orderId = draft.orderId, pieces = draft.pieces, unit = draft.unit, readAt = if (readAt in 1..now) readAt else now)
-        }
-        val first = ids.firstOrNull() ?: return emptyList()
-        if (ids.size > 1) {
-            dao.setGroup(first, first)
-            ids.drop(1).forEach { dao.setGroup(it, first) }
-        }
-        ShopCheckRunner.schedule(ctx)
-        return ids
-    }
-
-    /** Adds another shop to an existing watch group. */
-    suspend fun addShop(ctx: Context, folderId: Long, groupId: Long, url: String, markCents: Long): ReadResult {
-        val res = fetchPage(ctx, url)
-        if (res !is ReadResult.Ok) return res
-        val page = res.page
-        val now = System.currentTimeMillis()
-        val existing = ShopDesk.dao(ctx).allWatchesOnce().filter { it.id == groupId || it.groupId == groupId }
-        if (existing.any { it.url == page.url || it.host == page.host }) return ReadResult.Fail("same")
-        val w = existing.firstOrNull()
-        val pick = WatchPick(page.host, page.url, page.title, page.price, page.etag, page.modified, true, false, page.source, page.stated30Cents)
-        insertWatch(ctx, folderId, pick, if (markCents >= 0) markCents else (w?.markCents ?: -1), now, groupId = groupId, orderId = w?.orderId ?: 0, pieces = w?.pieces ?: 1, unit = w?.unit.orEmpty())
-        return res
-    }
-
-    suspend fun stop(ctx: Context, watchId: Long) {
-        val dao = ShopDesk.dao(ctx)
-        val w = dao.watch(watchId)
-        if (w != null && w.groupId > 0) {
-            dao.setGroupState(w.groupId, ShopWatch.STOPPED)
-            dao.allWatchesOnce().filter { it.groupId == w.groupId || it.id == w.groupId }.forEach { dao.goneAll(it.id) }
-        } else {
-            dao.setWatchState(watchId, ShopWatch.STOPPED)
-            dao.goneAll(watchId)
-        }
+        val name = draft.name.ifBlank { draft.title }.ifBlank { draft.host }
+        val one = draft.allPicks.size == 1
+        return PriceWatches.startWith(ctx, PriceWatch(folderId = folderId, name = name, words = name, link = if (one) draft.url else "", targetCents = draft.markCents, targetCurrency = draft.allPicks.first().price.currency.ifBlank { "EUR" }, kind = if (one) WatchRules.ONE else "",
+            createdAt = now, more = !one, orderId = draft.orderId, unit = draft.unit),
+            draft.allPicks.map { it.copy(doubt = it.doubt || !it.ticked, pieces = if (draft.piecesKnown || draft.orderId > 0) draft.pieces else it.pieces, unit = draft.unit) }, if (readAt in 1..now) readAt else now)
     }
 
     suspend fun buy(ctx: Context, watchId: Long): Long? {
@@ -201,9 +145,8 @@ object ShopWatchDraft {
         folderDao.insertEntries(listOf(app.caboose.folders.FolderEntry(folderId = id, kind = "stage", value = "ordered", quote = sentence, words = sentence,
             source = app.caboose.folders.FolderEntry.SAID, sourceId = -now, at = now, fix = app.caboose.folders.FolderEntry.MINE, fixedAt = now)))
         folderDao.setSaid(id, Folder.NONE)
-        dao.setWatchState(watchId, ShopWatch.BOUGHT)
+        dao.setPriceWatchState(w.groupId, ShopWatch.BOUGHT)
         dao.setWatchOrder(watchId, id)
-        dao.goneAll(watchId)
         return id
     }
 }
@@ -214,8 +157,6 @@ object ShopCheckRunner {
     const val NOTICE_WORK = "shop-deal-notice"
     private const val TWELVE_HOURS = 12 * 3_600_000L
     private const val DAY = 24 * 3_600_000L
-    private val fmt = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm", Locale.ENGLISH)
-
     fun schedule(ctx: Context) {
         val now = ZonedDateTime.now()
         val minute = 7 * 60 + java.util.Random().nextInt(180)
@@ -234,75 +175,97 @@ object ShopCheckRunner {
         ContextEngine.scope.launch(Dispatchers.IO) { runCatching { runAll(app, open = true) } }
     }
 
+    private val once = Mutex()
+
     /**
-     * [open]: the person opened Your shopping. Only then is a page read in the browser: a watch that was read there before, or on a
-     * site whose terms forbid background reads, at most once a day, and one the plain check could not read. The background never does.
+     * Checks the watched pages, tells what got cheaper, and looks for more shops for one watch. [open]: the person opened Your shopping.
+     * Only then is a page read in the browser: a page that was read there before, or on a site whose terms forbid background reads, at
+     * most once a day, and one the plain check could not read. The background never does.
      */
-    suspend fun runAll(ctx: Context, open: Boolean = false) {
+    suspend fun runAll(ctx: Context, open: Boolean = false) = once.withLock {
+        PriceWatches.resume(ctx)
+        val watches = PriceWatches.running(ctx)
         val dao = ShopDesk.dao(ctx)
-        val shopping = dao.shoppingOnce() ?: return
-        if (shopping.state != Folder.KEPT) return
-        val page = dao.page(shopping.id) ?: return
-        if (page.paused) return
-        val now = System.currentTimeMillis()
-        val store = DbShopStore(dao)
-        for (w in dao.watchesOnce(shopping.id).filter { it.state == ShopWatch.ON }) {
-            val visit = store.prices(w.id).lastOrNull()?.source == ShopPrice.BROWSER || Closed.isClosed(w.host)
-            val age = now - w.checkedAt
-            if (if (visit) !open || age < DAY else age < TWELVE_HOURS) continue
-            suspend fun rendered(of: ShopWatch) = ShopCheck.rendered(store, of, now, { text -> ShopPageRead.ask(ctx, text) }) { ShopWatchDraft.drawn(it) }
-            var updated = if (visit) rendered(w) else ShopCheck.check(store, w, now) { text -> ShopPageRead.ask(ctx, text) }
-            if (!visit && open && updated.fault in ShopCheck.BROWSER_FAULTS) updated = rendered(updated)
-            val prices = store.prices(w.id)
-            val last = prices.lastOrNull() ?: continue
-            if (updated.fault.isNotEmpty()) continue
-            val rows = prices.map { Verdict.Row(ShopText.dateMs(it.at), it.cents, it.deliveryCents, it.source) }
-            val deals = store.deals(w.id)
-            val piece = ShopPiece.of(ctx, updated.orderId)
-            val v = Verdict.of(rows, updated.markCents, last.listCents, deals.map { it.cents }, last.stated30Cents, updated.pieces, updated.unit,
-                piece?.totalCents ?: -1, piece?.qty ?: 1, piece?.day.orEmpty())
-            if (v.deal) store.addDeal(ShopDeal(watchId = w.id, priceId = last.id, cents = ShopCheck.total(last.cents, last.deliveryCents), at = now, verdict = v.verdict))
-        }
+        val ids = watches.map { it.id }.toSet()
+        // Several watches can hold the same page: it is read once, but apart when only one of them takes a used one.
+        val pages = dao.watched().filter { it.groupId in ids }.groupBy { it.url to it.takesUsed }.values.sortedBy { same -> same.minOf { it.checkedAt } }
+        val side = Semaphore(SIDE)
+        coroutineScope { pages.forEach { same -> launch { side.withPermit { runCatching { check(ctx, same, open) }.onFailure { if (it is CancellationException) throw it } } } } }
+        for (w in watches) judge(ctx, w)
         sendNotice(ctx)
+        PriceWatches.more(ctx)
     }
+    /** Shops read side by side. */
+    private const val SIDE = 4
 
-    suspend fun sendNotice(ctx: Context) {
-        if (!Notif.canPost(ctx)) return
-        val dao = ShopDesk.dao(ctx)
-        val shopping = dao.shoppingOnce() ?: return
-        if (shopping.state != Folder.KEPT) return
-        val nowMs = System.currentTimeMillis()
-        val zone = ZoneId.systemDefault()
-        val now = Instant.ofEpochMilli(nowMs).atZone(zone)
-        val watches = dao.allWatchesOnce().associateBy { it.id }
-        val deals = dao.allDeals().filter { !it.gone && it.toldAt == 0L && it.lookedAt == 0L && watches[it.watchId]?.state == ShopWatch.ON }
-        val list = deals.map { DealNotice.Deal(watches[it.watchId]?.title.orEmpty(), Instant.ofEpochMilli(it.at).atZone(zone).toLocalDateTime().format(fmt)) }
-        val current = now.toLocalDateTime().format(fmt)
-        val plan = DealNotice.plan(list, Prefs.get(ctx).value.shopNoticeDay, current)
-        when (plan.send) {
-            "now" -> {
-                post(ctx, plan, deals.firstOrNull()?.id ?: 0L)
-                deals.forEach { dao.setDealTold(it.id, nowMs) }
-                Prefs.get(ctx).update { it.copy(shopNoticeDay = now.toLocalDate().toString()) }
+    /** One check of a page, for each watch that holds it. */
+    private suspend fun check(ctx: Context, same: List<ShopWatch>, open: Boolean) {
+        val dao = ShopDesk.dao(ctx); val store = DbShopStore(dao)
+        val now = System.currentTimeMillis(); val w = same.minBy { it.checkedAt }
+        val visit = store.prices(w.id).lastOrNull()?.source == ShopPrice.BROWSER || Closed.isClosed(w.host)
+        val age = now - w.checkedAt
+        if (if (visit) !open || age < DAY else age < TWELVE_HOURS) return
+        suspend fun rendered(of: ShopWatch) = ShopCheck.rendered(store, of, now, { text -> ShopPageRead.ask(ctx, text) }) { ShopWatchDraft.drawn(it) }
+        var updated = if (visit) rendered(w) else ShopCheck.check(store, w, now) { text -> ShopPageRead.ask(ctx, text) }
+        if (!visit && open && updated.fault in ShopCheck.BROWSER_FAULTS) updated = rendered(updated)
+        val price = if (updated.fault.isEmpty()) store.prices(w.id).lastOrNull() else null
+        for (o in same) {
+            var n = updated
+            if (o.id != w.id) {
+                n = o.copy(checkedAt = updated.checkedAt, fault = updated.fault, faultSince = updated.faultSince, etag = updated.etag, modified = updated.modified, title = updated.title, currency = updated.currency, takesUsed = updated.takesUsed)
+                price?.let { store.addPrice(it.copy(id = 0, watchId = o.id)); ShopCheck.ended(store, o, it.currency, ShopCheck.total(it.cents, it.deliveryCents)) }
             }
-            "at" -> {
-                val target = runCatching { LocalDateTime.parse(plan.at) }.getOrNull() ?: return
-                val delay = Duration.between(now.toLocalDateTime(), target).toMillis().coerceAtLeast(1000)
-                WorkManager.getInstance(ctx).enqueueUniqueWork(NOTICE_WORK, ExistingWorkPolicy.REPLACE,
-                    OneTimeWorkRequestBuilder<ShopWorker>().setInitialDelay(delay, TimeUnit.MILLISECONDS)
-                        .setInputData(workDataOf("notice" to true))
-                        .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()).build())
-            }
-            else -> {}
+            if (n.fault == ShopWatch.GONE && WatchRules.leaves(ShopText.dateMs(n.faultSince), ShopText.dateMs(now))) n = n.copy(state = ShopWatch.STOPPED)
+            if (n != updated || n.state != updated.state) store.updateWatch(n)
         }
     }
 
-    private fun post(ctx: Context, plan: DealNotice.Plan, dealId: Long) {
+    /** Keeps what got cheaper today in [w], by the rules of [WatchRules.drops]. For something bought before also what costs less for each piece. */
+    suspend fun judge(ctx: Context, w: PriceWatch) {
+        val dao = ShopDesk.dao(ctx); val now = System.currentTimeMillis(); val today = ShopText.dateMs(now)
+        val pages = dao.pagesOf(w.id).filter { it.state == ShopWatch.ON }
+        val rows = pages.associate { it.id to dao.pricesOnce(it.id) }; val deals = pages.associate { it.id to dao.dealsOnce(it.id) }
+        val order = ShopPiece.of(ctx, w.orderId)
+        val beside = pages.associate { p ->
+            val last = rows.getValue(p.id).lastOrNull()
+            p.id to Verdict.of(rows.getValue(p.id).filter { it.currency == last?.currency }.map { Verdict.Row(ShopText.dateMs(it.at), it.cents, it.deliveryCents) }, last?.listCents ?: -1, last?.stated30Cents ?: -1,
+                if (p.piecesKnown) p.pieces else 0, p.unit, order?.totalCents ?: -1, order?.qty ?: 1, order?.day.orEmpty())
+        }
+        val drops = WatchRules.drops(w.kind, pages.map { p ->
+            WatchRules.Page("${p.id}", rows.getValue(p.id).map { WatchRules.Check(ShopText.dateMs(it.at), ShopCheck.total(it.cents, it.deliveryCents), it.sold, it.cents, it.deliveryCents >= 0, it.currency) }, deals.getValue(p.id).map { it.cents }, beside.getValue(p.id).void)
+        }, w.targetCents, today, w.targetCurrency)
+        suspend fun keep(p: ShopWatch, cents: Long, verdict: String, low: Long) { dao.insertDeal(ShopDeal(watchId = p.id, priceId = rows.getValue(p.id).last().id, cents = cents, at = now, verdict = verdict, lowCents = low)) }
+        for (d in drops) keep(pages.first { "${it.id}" == d.id }, d.total, if (d.price) ShopDeal.MARK else ShopDeal.LOWEST, d.low)
+        if (order != null) for (p in pages) {
+            val last = rows.getValue(p.id).lastOrNull() ?: continue; val total = ShopCheck.total(last.cents, last.deliveryCents); val v = beside.getValue(p.id)
+            if (v.piece.isNotEmpty() && !v.void && !last.sold && ShopText.dateMs(last.at) == today && drops.none { it.id == "${p.id}" } && deals.getValue(p.id).none { it.cents == total }) keep(p, total, ShopDeal.PIECE, -1)
+        }
+    }
+
+    /** Tells of all open drops in one notice, the biggest by name. */
+    suspend fun sendNotice(ctx: Context) {
+        if (!Notif.canPost(ctx) || PriceWatches.running(ctx).isEmpty()) return
+        val dao = ShopDesk.dao(ctx); val nowMs = System.currentTimeMillis()
+        val told = PriceWatches.told(ctx, dao.openDealsOnce().filter { it.toldAt == 0L }).values.flatten()
+        val big = WatchRules.biggest(told) { it.second } ?: return
+        val now = LocalDateTime.now()
+        val at = DealNotice.at(Prefs.get(ctx).value.shopNoticeDay, now) ?: return
+        if (at <= now) {
+            val (title, body) = WatchRules.notice(told.map { it.second })
+            post(ctx, title, body, big.first.id)
+            told.forEach { dao.setDealTold(it.first.id, nowMs) }
+            Prefs.get(ctx).update { it.copy(shopNoticeDay = now.toLocalDate().toString()) }
+        } else WorkManager.getInstance(ctx).enqueueUniqueWork(NOTICE_WORK, ExistingWorkPolicy.REPLACE,
+            OneTimeWorkRequestBuilder<ShopWorker>().setInitialDelay(Duration.between(now, at).toMillis().coerceAtLeast(1000), TimeUnit.MILLISECONDS)
+                .setInputData(workDataOf("notice" to true)).build())
+    }
+
+    private fun post(ctx: Context, title: String, body: String, dealId: Long) {
         fun base() = NotificationCompat.Builder(ctx, Notif.CH_DEALS).setSmallIcon(R.drawable.ic_stat_caboose)
-        val b = base().setContentTitle(plan.title).setContentText(plan.body).setAutoCancel(true)
+        val b = base().setContentTitle(title).setContentText(body).setStyle(NotificationCompat.BigTextStyle().bigText(body)).setAutoCancel(true)
             .setCategory(NotificationCompat.CATEGORY_REMINDER).setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
-            .setPublicVersion(base().setContentTitle(plan.lockedTitle).setContentText(plan.lockedBody).build())
+            .setPublicVersion(base().setContentTitle(DealNotice.LOCKED).setContentText(DealNotice.LOCKED_LINE).build())
             .setContentIntent(Links.pending(ctx, 8512, Links.of(Place.Shop(dealId))))
         Shade.post(ctx, Pile.alone("shop_deal"), 8511, b, tag = "shop_deal")
     }

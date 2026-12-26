@@ -8,6 +8,7 @@ import app.caboose.agent.AgentEvent
 import app.caboose.agent.SearchSource
 import app.caboose.agent.ToolRegistry
 import app.caboose.agent.ToolStep
+import app.caboose.cards.FactCard
 import app.caboose.data.AppDb
 import app.caboose.data.Conversation
 import app.caboose.data.Message
@@ -37,13 +38,13 @@ class ShopToolLinksTest {
     private val alma = "https://teehaus-nord.example/alma"; private val fjord = "https://kanneundkrug.example/fjord"; private val madeUp = "https://findall.example/search?q=teapot"
 
     @Before fun up() = runBlocking {
-        TestKeyStore.install(); before = Prefs.get(app).value
+        TestKeyStore.install(); if (!androidx.work.WorkManager.isInitialized()) androidx.work.WorkManager.initialize(app, androidx.work.Configuration.Builder().build()); before = Prefs.get(app).value
         // No web search is set up, so a watch by name ends at once.
         Prefs.get(app).update { it.copy(searchBy = "searxng", searchLogins = emptyMap()) }
         dao.upsert(Conversation(id = chat, title = "Gifts", createdAt = 1, updatedAt = 1))
         dao.insert(Message(conversationId = chat, role = "assistant", content = "Two teapots.", createdAt = 2, toolJson = SavedSteps.encode(listOf(search(alma))))); Unit
     }
-    @After fun down() = runBlocking { Prefs.get(app).update { before }; dao.deleteConversation(chat) }
+    @After fun down() = runBlocking { Prefs.get(app).update { before }; dao.deleteConversation(chat); AppDb.get(app).folders().clear(); AppDb.get(app).shop().clearPages() }
 
     private fun search(url: String) = ToolStep("s", "web.search", status = "done", result = "1. A shop", sources = listOf(SearchSource("A shop", url)))
     private suspend fun run(args: JsonObject, now: List<ToolStep> = emptyList(), of: String = chat): Pair<String, List<AgentEvent>> {
@@ -79,9 +80,15 @@ class ShopToolLinksTest {
         }
     }
 
+    /** A page that nothing gave is never read: the watch goes by the name, and without one nothing starts. */
     @Test fun aWatchOnAMadeUpPageGoesByTheName() = runBlocking {
-        val (said, shown) = run(buildJsonObject { put("action", "watch"); put("link", madeUp); put("name", "Teapot Alma") })
-        assertEquals("No web search is set up, so a watch needs the product's link. Ask the user for it.", said); assertTrue(shown.isEmpty())
-        assertEquals("Ask the user for the product's link or its name.", run(buildJsonObject { put("action", "watch"); put("link", madeUp) }).first)
+        var step = ToolStep("w", ShopTool.NAME)
+        val said = ShopTool.run(buildJsonObject { put("action", "watch"); put("link", madeUp); put("name", "Teapot Alma"); put("mark", "35 EUR") }, ToolRegistry(app).env(step = { step = it(step) }, chat = chat) {})
+        val card = step.card!!; val w = AppDb.get(app).shop().priceWatch(card.ref.toLong())!!
+        assertEquals(listOf("Teapot Alma", "Teapot Alma", "", 3500L), listOf(w.name, w.words, w.link, w.targetCents))
+        assertEquals(FactCard.WATCH to w.createdAt, card.kind to card.at); assertEquals(true, step.acted); assertTrue(said, said.startsWith("The watch \"Teapot Alma\" has started. Web search is off"))
+        PriceWatches.undo(app, w.id); val before = AppDb.get(app).shop().priceWatches().size
+        assertTrue(run(buildJsonObject { put("action", "watch"); put("link", madeUp) }).first.startsWith("Nothing is watched"))
+        assertTrue(run(buildJsonObject { put("action", "watch") }).first.startsWith("Nothing is watched")); assertEquals(before, AppDb.get(app).shop().priceWatches().size)
     }
 }

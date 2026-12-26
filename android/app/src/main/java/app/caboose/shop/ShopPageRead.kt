@@ -8,16 +8,14 @@ import kotlinx.serialization.json.jsonObject
 
 /** One separate request with no tools reads a page's visible text into fields checked against that text. */
 object ShopPageRead {
-    suspend fun ask(ctx: Context, text: String): PageRead.Result? {
-        val raw = runCatching {
-            val model = FolderDesk.work(ctx).model()
-            val input = PageRead.input(text)
-            model.ask(PageRead.ASK, input) ?: model.ask(PageRead.ASK, input)
-        }.getOrNull() ?: return null
-        val obj = runCatching {
+    suspend fun ask(ctx: Context, text: String): PageRead.Result? = json(ctx, PageRead.ASK, PageRead.input(text))?.let { PageRead.accept(text, it) }
+
+    /** The JSON object of the model's answer, or null when none came. */
+    suspend fun json(ctx: Context, ask: String, input: String): JsonObject? {
+        val raw = runCatching { FolderDesk.work(ctx).model().ask(ask, input) }.getOrNull() ?: return null
+        return runCatching {
             val from = raw.indexOf('{'); val to = raw.lastIndexOf('}')
             if (from < 0 || to < from) null else Json.parseToJsonElement(raw.substring(from, to + 1)).jsonObject
-        }.getOrNull() ?: return null
-        return PageRead.accept(text, obj)
+        }.getOrNull()
     }
 }

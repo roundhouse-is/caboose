@@ -12,6 +12,11 @@ import androidx.test.platform.app.InstrumentationRegistry
 import android.app.Application
 import androidx.lifecycle.SavedStateHandle
 import app.caboose.shop.ShopWatchHost
+import app.caboose.shop.WatchRules
+import app.caboose.shop.WatchPageHost
+import app.caboose.shop.ShopWatch
+import app.caboose.shop.ShopPrice
+import app.caboose.shop.PriceWatch
 import app.caboose.shop.GiftCalendarHost
 import app.caboose.surfaces.Handoff
 import app.caboose.data.AppDb
@@ -27,7 +32,6 @@ import app.caboose.shop.GiftDays
 import app.caboose.shop.ShopBuild
 import app.caboose.data.Conversation
 import app.caboose.data.Message
-import app.caboose.shop.ShopTool
 import app.caboose.surfaces.Links
 import app.caboose.surfaces.Place
 import kotlinx.coroutines.runBlocking
@@ -120,7 +124,7 @@ class ShopUiTest {
         }
         rule.onNodeWithText("Your shopping").assertExists()
         rule.onNodeWithText("Your shopping").performClick()
-        rule.waitUntil(5_000) { rule.onAllNodesWithText("Add a watch to hear when a price drops.").fetchSemanticsNodes().isNotEmpty() }
+        rule.waitUntil(5_000) { rule.onAllNodesWithText("Nothing watched yet. Caboose tells you when a price drops.").fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithText("Your shopping").assertExists()
     }
 
@@ -222,7 +226,7 @@ class ShopUiTest {
         rule.waitUntil(5_000) { rule.onAllNodesWithText("Gamma SSD 2 TB").fetchSemanticsNodes().isNotEmpty() }
         // A row never says how it was paid; the page of the order does.
         assertEquals(0, rule.onAllNodesWithText("PayPal", substring = true).fetchSemanticsNodes().size)
-        rule.onNodeWithText("Nothing watched yet. Caboose tells you when a price drops or an item is back in stock.").assertExists()
+        rule.onNodeWithText("Nothing watched yet. Caboose tells you when a price drops.").assertExists()
         assertEquals(1, rule.onAllNodesWithText("Add a watch").fetchSemanticsNodes().size)
         assertEquals(0, rule.onAllNodesWithText("service@", substring = true).fetchSemanticsNodes().size)
     }
@@ -277,51 +281,66 @@ class ShopUiTest {
         assertEquals(2, rule.onAllNodesWithText("I have it").fetchSemanticsNodes().size)
     }
 
-    @Test fun aSharedLinkShowsWatchItsPriceAndOpensTheSheetWithTheLinkInIt() {
+    /** One tap starts the watch and opens its page, and Undo there leaves nothing of it. */
+    @Test fun aSharedLinkIsWatchedWithOneTap() {
         val app = ctx.applicationContext as Application
         lateinit var vmApp: AppVm
         lateinit var vmChat: ChatVm
+        // An address on the phone itself is never opened, so nothing is read here.
+        val link = "http://127.0.0.1:1/tern-nv2"
         rule.runOnIdle {
             vmApp = AppVm(app)
             vmChat = ChatVm(app, SavedStateHandle())
-            Handoff.offer(Handoff.start(Handoff.ASK, "https://bytehaus.example/p/tern-nv2-2tb"))
+            // What is shared opens a new chat, away from the one that is open.
+            vmChat.open("gift-ui-chat")
+            Handoff.offer(Handoff.start(Handoff.ASK, link))
         }
         rule.setContent { CabooseTheme("light") {
             ChatScreen(vmChat, vmApp, onLibrary = null)
-            ShopWatchHost()
+            WatchPageHost()
         } }
         rule.waitUntil(5_000) { rule.onAllNodesWithText("Watch its price").fetchSemanticsNodes().isNotEmpty() }
-        rule.onNodeWithText("Watch its price").assertExists()
         rule.onNodeWithText("Watch its price").performClick()
-        rule.waitUntil(5_000) { rule.onAllNodesWithText("ADD A WATCH").fetchSemanticsNodes().isNotEmpty() }
-        rule.onNodeWithText("ADD A WATCH").assertExists()
-        rule.waitUntil(5_000) { rule.onAllNodesWithText("https://bytehaus.example/p/tern-nv2-2tb").fetchSemanticsNodes().isNotEmpty() }
-        rule.onNodeWithText("https://bytehaus.example/p/tern-nv2-2tb").assertExists()
+        rule.waitUntil(10_000) { rule.onAllNodesWithText("Undo").fetchSemanticsNodes().isNotEmpty() }
+        assertEquals(link, runBlocking { shop.priceWatches() }.single().link)
+        rule.onNodeWithText("Undo").performClick()
+        rule.waitUntil(5_000) { runBlocking { shop.priceWatches() }.isEmpty() }
     }
 
-    @Test fun aProductNameWithASpaceCanBeTypedWhole() {
-        val app = ctx.applicationContext as Application
-        lateinit var vmApp: AppVm
-        lateinit var vmChat: ChatVm
-        rule.runOnIdle {
-            vmApp = AppVm(app)
-            vmChat = ChatVm(app, SavedStateHandle())
-            Handoff.offer(Handoff.start(Handoff.ASK, "https://bytehaus.example/p/tern-nv2-2tb"))
+    /** A name is typed, the sheet closes at once, and the row is there. A space at the end of a word stays while the person types. */
+    @Test fun aWatchStartsFromANameWithOneField() {
+        val id = runBlocking { ShopDesk.start(ctx).also { shop.setFindAsked(it, ShopPage.ASK_NO) } }
+        rule.setContent { CabooseTheme("light") { FolderPage(id) {}; ShopWatchHost(); WatchPageHost() } }
+        rule.waitUntil(5_000) { rule.onAllNodesWithText("Add a watch").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText("Add a watch").performScrollTo().performClick()
+        val field = rule.onNodeWithContentDescription("What do you want to watch?")
+        "DDR5 32GB für Café".forEach { field.performTextInput(it.toString()) }
+        rule.onNodeWithText("Watch it").performClick()
+        rule.waitUntil(5_000) { runBlocking { shop.priceWatches() }.singleOrNull()?.name == "DDR5 32GB für Café" }
+        rule.waitUntil(5_000) { rule.onAllNodesWithText("DDR5 32GB für Café").fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    /** The page of a watch from its row: take a shop out, set a price and stop, each with Undo. */
+    @Test fun aWatchPageChangesAndEachChangeGoesBack() {
+        val now = System.currentTimeMillis(); var w = 0L
+        val id = runBlocking {
+            val id = ShopDesk.start(ctx); shop.setFindAsked(id, ShopPage.ASK_NO)
+            w = shop.insertPriceWatch(PriceWatch(folderId = id, name = "Orrin T3 headphones", words = "Orrin T3", kind = WatchRules.ONE, createdAt = now, nextDay = "2099-01-01"))
+            for ((host, cents) in listOf("pixelmarkt.example" to 8490L, "bytehaus.example" to 9250L)) {
+                val p = shop.insertWatch(ShopWatch(folderId = id, url = "https://$host/t3", host = host, title = "Orrin T3", createdAt = now, checkedAt = now, groupId = w))
+                shop.insertPrice(ShopPrice(watchId = p, at = now, cents = cents, deliveryCents = 0))
+            }
+            id
         }
-        rule.setContent { CabooseTheme("light") {
-            ChatScreen(vmChat, vmApp, onLibrary = null)
-            ShopWatchHost()
-        } }
-        rule.waitUntil(5_000) { rule.onAllNodesWithText("Watch its price").fetchSemanticsNodes().isNotEmpty() }
-        rule.onNodeWithText("Watch its price").performClick()
-        rule.waitUntil(5_000) { rule.onAllNodesWithText("https://bytehaus.example/p/tern-nv2-2tb").fetchSemanticsNodes().isNotEmpty() }
-        val canName = ShopTool.searchOn(ctx)
-        val label = if (canName) "Link or product name" else "Link to the product page"
-        val field = rule.onNodeWithContentDescription(label)
-        field.performTextClearance()
-        // One key at a time, as a person types: a space at the end of "DDR5" must stay.
-        "DDR5 32GB".forEach { field.performTextInput(it.toString()) }
-        rule.onNodeWithText("DDR5 32GB").assertExists()
+        fun await(t: String) = rule.waitUntil(8_000) { rule.onAllNodesWithText(t, substring = true, ignoreCase = true).fetchSemanticsNodes().isNotEmpty() }
+        rule.setContent { CabooseTheme("light") { FolderPage(id) {}; WatchPageHost() } }
+        await("at Pixelmarkt, 2 shops"); rule.onNodeWithText("Orrin T3 headphones").performScrollTo().performClick()
+        await("Watching 2 shops"); rule.onNodeWithContentDescription("Take out Bytehaus").performScrollTo().performClick()
+        await("Taken out: Bytehaus"); assertEquals(1, runBlocking { shop.pagesOf(w) }.count { it.state == ShopWatch.ON }); rule.onNodeWithText("Undo").performClick(); await("Watching 2 shops")
+        rule.onNodeWithText("Set a price").performScrollTo().performClick(); rule.onNodeWithContentDescription("It costs this or less").performTextInput("80 €"); rule.onNodeWithText("Set the price").performClick()
+        await("costs 80"); assertEquals(8000L, runBlocking { shop.priceWatch(w) }!!.targetCents); rule.onNodeWithText("Undo").performClick(); await("clearly cheaper")
+        rule.onNodeWithText("Stop watching").performScrollTo().performClick(); await("Stopped: Orrin T3"); rule.onNodeWithText("Undo").performClick()
+        rule.waitUntil(5_000) { runBlocking { shop.priceWatch(w) }!!.state == ShopWatch.ON }
     }
 
     @Test fun turnOnGiftOfferPickCalendarAndSeeGiftInYourTurn() {

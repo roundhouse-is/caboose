@@ -491,45 +491,34 @@ object ActionsStore {
                 )
             }
         }
-        val watchById = shopDao.allWatchesOnce().associateBy { it.id }
-        for (d in shopDao.openDealsOnce()) {
-            val w = watchById[d.watchId] ?: continue
-            if (w.state != app.caboose.shop.ShopWatch.ON || d.lookedAt > 0 || d.laterUntil > today.toEpochDay()) continue
-            val sf = allFolders.firstOrNull { it.id == w.folderId }
-            if (sf?.state != Folder.KEPT) continue
+        for ((w, drops) in app.caboose.shop.PriceWatches.told(ctx, shopDao.openDealsOnce().filter { it.laterUntil <= today.toEpochDay() })) {
+            if (allFolders.firstOrNull { it.id == w.folderId }?.state != Folder.KEPT) continue
+            val (d, told) = app.caboose.shop.WatchRules.biggest(drops) { it.second } ?: continue
             out += ActionInput(
-                id = "shop:deal:${d.id}",
+                id = "shop:deal:${w.id}",
                 kind = ActionKind.DEAL,
-                title = "A deal: ${w.title}",
+                title = app.caboose.shop.WatchRules.turnTitle(told),
                 fromKind = "Watch",
-                fromName = w.title,
+                fromName = w.name,
                 at = d.at,
                 dueDay = today,
                 target = ActionTarget.Deal(w.id, d.id),
             )
         }
 
-        val allW = shopDao.allWatchesOnce()
-        val allDeals = shopDao.allDeals()
-        val stillWatches = allW.filter { w -> w.state == app.caboose.shop.ShopWatch.ON && keptFolders[w.folderId]?.state == Folder.KEPT }
-            .map { w ->
-                val key = if (w.groupId > 0) w.groupId.toString() else w.id.toString()
-                app.caboose.shop.WatchStill.Watch(w.id.toString(), if (w.groupId > 0) w.groupId.toString() else "", w.title, dateOf(w.createdAt), if (w.stillAt > 0) dateOf(w.stillAt) else "", w.state)
-            }
-        val stillDeals = allDeals.map { d -> app.caboose.shop.WatchStill.Deal(d.watchId.toString(), dateOf(d.at)) }
-        val still = app.caboose.shop.WatchStill.of(stillWatches, stillDeals, today.toString())
-        if (still.row) {
-            val first = allW.firstOrNull { it.id.toString() == still.watchId }
-            val groupKey = first?.let { if (it.groupId > 0) it.groupId else it.id } ?: still.watchId.toLongOrNull() ?: 0L
-            val title = still.title
+        val running = shopDao.priceWatches().filter { it.state == app.caboose.shop.ShopWatch.ON && keptFolders[it.folderId]?.state == Folder.KEPT }
+        val pageOf = shopDao.allWatchesOnce().associate { it.id to it.groupId }
+        val still = app.caboose.shop.WatchStill.of(running.map { app.caboose.shop.WatchStill.Watch("${it.id}", "", it.name, dateOf(it.createdAt), if (it.stillAt > 0) dateOf(it.stillAt) else "") },
+            shopDao.allDeals().map { d -> app.caboose.shop.WatchStill.Deal("${pageOf[d.watchId]}", dateOf(d.at)) }, today.toString())
+        running.firstOrNull { still.row && "${it.id}" == still.watchId }?.let { w ->
             out += ActionInput(
-                id = "shop:still:$groupKey",
+                id = "shop:still:${w.id}",
                 kind = ActionKind.WATCH_STILL,
-                title = title,
+                title = still.title,
                 fromKind = "Watch",
-                fromName = first?.title.orEmpty(),
-                at = first?.createdAt ?: today.atStartOfDay(zone).toInstant().toEpochMilli(),
-                target = ActionTarget.WatchStill(groupKey, first?.id ?: groupKey),
+                fromName = w.name,
+                at = w.createdAt,
+                target = ActionTarget.WatchStill(w.id),
             )
         }
 
@@ -754,22 +743,17 @@ object ActionsStore {
                 )
             }
         }
-        val watchByMorning = shopMorning.allWatchesOnce().associateBy { it.id }
-        for (d in shopMorning.openDealsOnce()) {
-            val w = watchByMorning[d.watchId] ?: continue
-            if (w.state != app.caboose.shop.ShopWatch.ON || d.lookedAt > 0) continue
-            val sf = keptFolders[w.folderId] ?: continue
-            if (sf.state != Folder.KEPT) continue
-            val id = "shop:deal:${d.id}"
-            val later = if (d.laterUntil > today.toEpochDay()) LocalDate.ofEpochDay(d.laterUntil) else null
+        for ((w, drops) in app.caboose.shop.PriceWatches.told(ctx, shopMorning.openDealsOnce())) {
+            if (keptFolders[w.folderId]?.state != Folder.KEPT) continue
+            val (d, told) = app.caboose.shop.WatchRules.biggest(drops) { it.second } ?: continue
             out += MorningCandidate(
-                id = id,
-                label = "A deal: ${w.title}",
+                id = "shop:deal:${w.id}",
+                label = app.caboose.shop.WatchRules.turnTitle(told),
                 at = Instant.ofEpochMilli(d.at).atZone(zone).toLocalDateTime(),
                 overdue = false,
                 ownTime = false,
                 done = false,
-                snoozedUntil = later,
+                snoozedUntil = if (d.laterUntil > today.toEpochDay()) LocalDate.ofEpochDay(d.laterUntil) else null,
             )
         }
 
@@ -1069,9 +1053,10 @@ object ActionsStore {
                 }
             }
             is ActionTarget.Deal -> {
-                val old = app.caboose.shop.ShopDesk.dao(ctx).deal(t.dealId)?.laterUntil ?: return@withContext null
-                app.caboose.shop.ShopDesk.dao(ctx).setDealLater(t.dealId, tomorrow.toEpochDay())
-                suspend { app.caboose.shop.ShopDesk.dao(ctx).setDealLater(t.dealId, old); bump() }
+                val dao = app.caboose.shop.ShopDesk.dao(ctx)
+                val was = dao.openDealsOnce().filter { dao.watch(it.watchId)?.groupId == t.watchId }.map { it.id to it.laterUntil }.ifEmpty { return@withContext null }
+                was.forEach { dao.setDealLater(it.first, tomorrow.toEpochDay()) }
+                suspend { was.forEach { dao.setDealLater(it.first, it.second) }; bump() }
             }
             else -> null
         }

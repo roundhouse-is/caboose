@@ -55,7 +55,7 @@ import app.caboose.shop.ShopDesk
 import app.caboose.shop.GiftDesk
 import app.caboose.shop.GiftCalendarHost
 import app.caboose.shop.GiftPageHost
-import app.caboose.shop.ShopDealHost
+import app.caboose.shop.WatchPageHost
 import app.caboose.shop.ShopWatchHost
 import app.caboose.shop.OrderParcelHost
 import app.caboose.net.ChatGptSignIn
@@ -136,10 +136,10 @@ class CabooseApp : Application() {
         app.caboose.folders.FolderWatch.watch(this)
         app.caboose.folders.AheadWatch.watch(this)
         app.caboose.agent.ContextEngine.scope.launch { runCatching { app.caboose.mail.MailHub.recheck(this@CabooseApp, start = true) } }
-        app.caboose.agent.ContextEngine.scope.launch { runCatching { app.caboose.shop.WaitingJob.resume(this@CabooseApp) } }
+        app.caboose.agent.ContextEngine.scope.launch { runCatching { app.caboose.shop.WaitingJob.resume(this@CabooseApp) }; runCatching { app.caboose.shop.PriceWatches.resume(this@CabooseApp) } }
         runCatching {
             getSystemService(android.net.ConnectivityManager::class.java).registerDefaultNetworkCallback(object : android.net.ConnectivityManager.NetworkCallback() {
-                override fun onAvailable(network: android.net.Network) { app.caboose.agent.ContextEngine.scope.launch { runCatching { app.caboose.shop.WaitingJob.resume(this@CabooseApp) } } }
+                override fun onAvailable(network: android.net.Network) { app.caboose.agent.ContextEngine.scope.launch { runCatching { app.caboose.shop.WaitingJob.resume(this@CabooseApp) }; runCatching { app.caboose.shop.PriceWatches.resume(this@CabooseApp) } } }
             })
         }
         app.caboose.shop.ShopCheckRunner.schedule(this)
@@ -729,7 +729,7 @@ class MainActivity : ComponentActivity() {
                         onAll = { recentOpen.value = false; goChatsList(false) })
                     ShopWatchHost()
                     OrderParcelHost()
-                    ShopDealHost()
+                    WatchPageHost()
                     GiftCalendarHost()
                     GiftPageHost()
                 }

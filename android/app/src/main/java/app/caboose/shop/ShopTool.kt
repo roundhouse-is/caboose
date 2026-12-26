@@ -17,12 +17,14 @@ import app.caboose.data.ModelJob
 import app.caboose.data.Prefs
 import app.caboose.net.Scored
 import app.caboose.net.Decide
+import app.caboose.net.Word
+import app.caboose.cards.FactCard
+import app.caboose.agent.Router
+import app.caboose.agent.Action
 import app.caboose.ui.searchReady
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.*
-import java.time.Instant
-import java.time.ZoneId
 
 @Serializable
 data class ShopDraftNote(
@@ -83,14 +85,14 @@ object ShopTool {
         }
         put("type", "object")
         put("properties", buildJsonObject {
-            put("action", s("watch: draft a price watch for one product from its page link or its name. check: check a listing link for warning signs. ideas: show gift ideas for one person as a card. track: set, change or remove the parcel number and carrier of a kept order, when the user gives one", "watch", "check", "ideas", "track"))
+            put("action", s("watch: start a price watch from a page link or from the words for a product or a kind of thing. check: check a listing link for warning signs. ideas: show gift ideas for one person as a card. track: set, change or remove the parcel number and carrier of a kept order, when the user gives one", "watch", "check", "ideas", "track"))
             put("order", s("For track: the kept order, by its product or shop as the user said it"))
             put("parcel", s("For track: the parcel number, copied sign by sign from the user's message"))
             put("carrier", s("For track: the carrier the user or their message names, like DHL"))
             put("remove", buildJsonObject { put("type", "boolean"); put("description", "For track: true to take out the parcel number the user gave") })
             put("link", s("The product page or listing link the user gave or shared. For track: the carrier's tracking link the user shared"))
-            put("name", s("A product's name, for watch when the user named the product without a link"))
-            put("mark", s("The price the user named, like 90 EUR"))
+            put("name", s("For watch without a link: the product or the kind of thing in the user's own words, with the size, colour or material they said"))
+            put("mark", s("The price the user named, with its currency code, like 90 EUR or 150 USD"))
             put("for", s("Who the gift is for, as the user said it"))
             put("ideas", buildJsonObject {
                 put("type", JsonPrimitive("array"))
@@ -110,7 +112,7 @@ object ShopTool {
 
     val def = ToolDef(
         NAME, LABEL,
-        "Shopping help. watch: draft a price watch for one product from its page link or its name; the app shows the draft and the user starts it with a tap. " +
+        "Shopping help. watch: when the user wants to hear when something gets cheaper, start a price watch from its page link or its name; it starts at once, finds the shops itself, checks them once a day, and the user can undo it on the card. Start a watch only when the user asks you to watch or to tell them. To a wish or a hope that something gets cheaper, or a question if a price is good, answer in words only; you may offer a watch. " +
             "check: check a listing link from a marketplace or a shop for warning signs; the app shows the facts as a card. " +
             "ideas: show gift ideas for one person as a card, each with a price range and maybe a link; the user keeps the ones they like. " +
             "track: put the parcel number the user gives on a kept order in Your shopping, so its page can track the parcel; also to change or remove it. Never use it to buy, pay or write to a seller.",
@@ -133,16 +135,21 @@ object ShopTool {
     const val MATCH_QUESTION = "Is the page title a product that the person's words describe? The words may be a full product name, or only a kind of product with its size, amount or other details; " +
         "then a product of any brand that fits all of them counts. When the words name a brand or a model, only that one counts. Sizes and amounts written another way, like 96 GB for 2x48GB, still count. Answer yes or no."
 
-    private suspend fun scoreName(ctx: Context, product: String, title: String): Double? {
-        val settings = Prefs.get(ctx).value
-        val decide = Decide.of(settings)
-        val state = buildJsonObject { put("product", product.take(200)); put("title", title.take(200)) }
-        val got = decide.score(MATCH_QUESTION, state, 3_000, "interactive")
-        return (got as? Scored.Of)?.p()
+    internal suspend fun scoreName(ctx: Context, product: String, title: String): Double? =
+        chance(ctx, MATCH_QUESTION, buildJsonObject { put("product", product.take(200)); put("title", title.take(200)) })
+
+    /** The chance that the answer to [question] about [state] is yes: by the decision model, else by the word of the chat model. Null when neither answers. */
+    internal suspend fun chance(ctx: Context, question: String, state: JsonObject): Double? {
+        val s = Prefs.get(ctx).value
+        (Decide.of(s).score(question, state, 3_000, "interactive") as? Scored.Of)?.p()?.let { return it }
+        if (!s.of(ModelJob.Chat).ready) return null
+        return when (Decide(s.of(ModelJob.Chat), null).word(Router.pick(Action.Background, s, "").model, question, state.toString(), 8_000, "shop", "background")) { Word.Yes -> 1.0; Word.No -> 0.0; else -> null }
     }
 
     /** One slow shop must not hold up the others: what is not read by then is left out. */
     private const val READ_MS = 45_000L
+
+    internal suspend fun wants(ctx: Context, name: String, home: ShopNameSearch.Home): Wants? = kotlinx.coroutines.withTimeoutOrNull(READ_MS) { Wants.read(ctx, name, home.country) }
 
     /** The one search for shops by a product's name or a person's words, for a watch and for a gift idea. Only [name] leaves the phone. */
     suspend fun findByName(ctx: Context, name: String, onPage: (Int, Int) -> Unit = { _, _ -> },
@@ -151,24 +158,8 @@ object ShopTool {
         val searching = Searching.of(settings)
         val language = app.caboose.agent.WebSearch.wikiLanguage(settings.language)
         val home = ShopNameSearch.Home.of(app.caboose.agent.SearchWhere.phone(settings.language).country)
-        return ShopNameSearch.find(name, language, home, search = { searching.hits(it) },
+        return ShopNameSearch.find(name, language, home, wants = { wants(ctx, name, home) }, look = { Wants.look(ctx, it) }, search = { searching.hits(it) },
             read = { kotlinx.coroutines.withTimeoutOrNull(READ_MS) { read(it) } ?: ShopWatchDraft.ReadResult.Fail("noanswer") }, score = { scoreName(ctx, name, it) }, onPage = onPage)
-    }
-
-    /** Faults: nosearch (no web search set up), search (no web search answered), noprice (searched, no shop with a price matched). */
-    suspend fun nameDraft(ctx: Context, name: String, markCents: Long, progress: suspend (String) -> Unit = {}): WatchRead {
-        if (name.isBlank()) return WatchRead.Fault("noanswer")
-        if (!searchOn(ctx)) return WatchRead.Fault("nosearch")
-        progress("Searching the web")
-        val draft = when (val got = findByName(ctx, name, read = { progress("Reading the shops"); ShopWatchDraft.fetchPage(ctx, it, search = true) })) {
-            ShopNameSearch.Outcome.Refused -> return WatchRead.Fault("search")
-            is ShopNameSearch.Outcome.Nothing -> return WatchRead.Fault("noprice")
-            is ShopNameSearch.Outcome.Found -> got.draft
-        }
-        val picks = draft.all.map { WatchPick(it.host, it.url, it.title, it.price, it.etag, it.modified, it.ticked, it.doubt, it.source, it.stated30Cents) }
-        val first = draft.all.first()
-        return WatchRead.Draft(WatchDraft(first.url, first.host, name, first.price, markCents, first.etag, first.modified,
-            picks = picks, name = name))
     }
 
     suspend fun run(a: JsonObject, env: ToolEnv): String {
@@ -230,36 +221,36 @@ object ShopTool {
     private fun leftOutLine(n: Int): String = if (n == 0) "" else
         " ${if (n == 1) "1 link was" else "$n links were"} left out: no web search or page read in this chat gave ${if (n == 1) "it" else "them"}, or it was a page of search results. Do not give such a link in the answer."
 
+    /** Starts the watch at once and draws its card, then waits for the first look, so that the answer can say what is watched. */
     private suspend fun watch(a: JsonObject, env: ToolEnv): String {
-        val link = a.str("link").let { if (ShopLinks.isLink(it)) ShopLinks.given(it, FoundLinks.inChat(env))?.url.orEmpty() else "" }
-        val name = a.str("name").let { if (it.isBlank() && !ShopLinks.isLink(a.str("link"))) a.str("link") else it }
-        val mark = ShopText.cents(a.str("mark")) ?: -1
-        if (link.isEmpty()) {
-            if (name.isBlank()) return "Ask the user for the product's link or its name."
-            val read = nameDraft(env.ctx, name, mark) { env.progress(it) }
-            if (read is WatchRead.Fault) return when (read.fault) {
-                "nosearch" -> "No web search is set up, so a watch needs the product's link. Ask the user for it."
-                "search" -> "The web search does not answer right now. Ask the user for the product's link."
-                else -> "Caboose found no shop with a price for $name. Ask the user for the product's link."
-            }
-            val d = (read as WatchRead.Draft).draft
-            val note = ShopDraftNote.watch(d.title, d.name, d.url, d.host, d.price, mark, picks = d.picks)
-            env.show(AgentEvent.ShopDraft(note)); env.acted()
-            return if (d.allPicks.size == 1) "A draft watch for $name at ${d.host}, ${ShopText.money(d.price.cents, d.price.currency)} today, is shown to the user. Nothing is watched until they tap Watch it."
-            else "A draft watch for $name at ${d.allPicks.size} shops is shown to the user. Nothing is watched until they tap Watch it."
+        val said = a.str("link")
+        val link = if (ShopLinks.isLink(said)) ShopLinks.given(said, FoundLinks.inChat(env))?.url.orEmpty() else ""
+        val name = a.str("name").ifBlank { if (ShopLinks.isLink(said)) "" else said }
+        if (link.isEmpty() && name.isBlank()) return if (said.isEmpty()) "Nothing is watched: ask the user what to watch." else "Nothing is watched: no message, web search or page in this chat gave that link. Call again with name, the product in the user's words."
+        val mark = ShopText.sum(a.str("mark"), PriceWatches.home(env.ctx).currency)
+        env.progress("Looking in shops")
+        val id = PriceWatches.start(env.ctx, link.ifEmpty { name }, mark)
+        // The number and the moment of the start together name the watch, also after a backup went to another phone.
+        val at = ShopDesk.dao(env.ctx).priceWatch(id)?.createdAt ?: 0
+        val note = env.draw(FactCard(FactCard.WATCH, at = at, title = name.ifBlank { ShopText.shopName(ShopWatchDraft.hostOf(link)) }, ref = "$id", state = FactCard.SET))
+        env.acted()
+        PriceWatches.wait(id)
+        val s = PriceWatches.state(env.ctx, id) ?: return "The user took the watch back. Nothing is watched."
+        return said(s, searchOn(env.ctx)) + note
+    }
+
+    private fun said(s: PriceWatches.State, searchOn: Boolean): String {
+        val w = s.watch
+        val hears = if (w.targetCents >= 0) "The user hears when one costs ${ShopText.money(w.targetCents, w.targetCurrency)} or less." + (if (s.apart.isEmpty()) "" else " But the shops found price in ${s.apart.joinToString()}, which Caboose does not compare with ${w.targetCurrency}. Tell the user they can set a price in ${s.apart.first()}.") else "The user hears when it is at least ${WatchRules.PERCENT} percent under its lowest price so far."
+        return "The watch \"${w.name}\" has started. " + when (s.shows(false, searchOn)) {
+            WatchRules.Shows.ITEMS -> "Caboose looks once a day. Now: ${s.chat}. $hears"
+            WatchRules.Shows.LOOKING -> "Caboose is still looking in shops."
+            WatchRules.Shows.BROAD -> "The words are very wide, so Caboose has not looked in shops yet. Ask the user for more exact words, or they can open the watch and tap Watch anyway."
+            WatchRules.Shows.OFF -> "Web search is off, so nothing was found yet. The watch stays and looks as soon as the user turns web search on."
+            WatchRules.Shows.SILENT -> "The web search does not answer right now, so nothing was found yet. The watch stays and tries again by itself."
+            WatchRules.Shows.DOUBT -> "Caboose is not sure that what it found fits, so nothing is watched yet. The user can open the watch and choose."
+            WatchRules.Shows.LINK -> WatchFaults.link(w.fault) + " No price is watched yet. The user can open the watch and then the page."
+            WatchRules.Shows.NONE -> "Caboose found no shop with a price yet. The watch stays and looks again tomorrow. Other words may help."
         }
-        env.progress("Reading the page")
-        val got = ShopWatchDraft.fetchPage(env.ctx, link)
-        if (got is ShopWatchDraft.ReadResult.Fail) return when (got.fault) {
-            ShopWatch.GONE -> "The page says this is no longer listed. Tell the user; no watch was drafted."
-            ShopWatch.NOPRICE -> "Caboose cannot read a price on this page, also not in its browser. The user can open the page and look."
-            else -> "Caboose could not read this page, also not in its browser. The user can open the page and look."
-        }
-        val page = (got as ShopWatchDraft.ReadResult.Ok).page
-        val note = ShopDraftNote.watch(page.title, page.title, page.url, page.host, page.price, mark,
-            picks = listOf(WatchPick(page.host, page.url, page.title, page.price, page.etag, page.modified, true, false, page.source, page.stated30Cents)),
-            pieces = if (page.pieces > 0) page.pieces else 1, unit = page.unit, piecesKnown = page.piecesKnown)
-        env.show(AgentEvent.ShopDraft(note)); env.acted()
-        return "A draft watch for ${page.title} at ${page.host}, ${ShopText.money(page.price.cents, page.price.currency)} today, is shown to the user. Nothing is watched until they tap Watch it."
     }
 }

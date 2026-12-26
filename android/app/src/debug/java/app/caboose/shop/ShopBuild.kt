@@ -43,7 +43,7 @@ object ShopBuild {
     suspend fun apply(ctx: Context, mode: String, theme: String?, chat: ChatVm): String = withContext(Dispatchers.IO) {
         val prefs = Prefs.get(ctx)
         val before = prefs.value
-        prefs.update { it.copy(servers = listOf(ModelServer(ModelServer.FIRST, "http://127.0.0.1:1/", "Roundhouse", key = "k")), onboarded = true, theme = theme ?: it.theme, shopNoticeDay = "", saidIn = app.caboose.data.PersonLanguage.name(before)) }
+        prefs.update { it.copy(servers = listOf(ModelServer(ModelServer.FIRST, "http://127.0.0.1:1/", "Roundhouse", key = "k")), onboarded = true, theme = theme ?: it.theme, shopNoticeDay = "", shopSearchDay = today().toString(), searchBy = app.caboose.agent.SearchKind.BuiltIn.id, searchOff = emptySet(), saidIn = app.caboose.data.PersonLanguage.name(before)) }
         Catalog.put(ModelServer.FIRST, SavedList(listOf(RhModel("auto", "text", "auto", alias = true, tools = true)), state = ListState.Full), keep = false)
         runCatching { app.caboose.ui.GatewayLink.set(ModelServer.FIRST, app.caboose.ui.Link.Ok, "1 model") }
         ShopOffer.lines.value = emptyMap()
@@ -54,7 +54,10 @@ object ShopBuild {
         ShopDesk.dealOpen.value = null
         ShopDesk.watchOpen.value = null
         ShopDesk.returnOrder.value = null
-        ShopDesk.watchSheet.value = null
+        ShopDesk.addWatch.value = false
+        ShopDesk.begun.value = null
+        ShopDesk.ended.value = null
+        PriceWatches.live.value = emptyMap()
         OrderParcelUi.open.value = null
         ShopSpend.listOpen.value = false
         ShopSpend.moved.value = emptyMap()
@@ -128,7 +131,7 @@ object ShopBuild {
                 seedVw(ctx, id)
                 seedFjellbrook(ctx, id)
                 seedLumenOrder(ctx, id)
-                val deal = seedDealWatch(ctx, id, true, System.currentTimeMillis())
+                val deal = seedDealWatch(ctx, id)
                 seedSecondWatch(ctx, id)
                 "folder:$id"
             }
@@ -253,60 +256,22 @@ object ShopBuild {
                 app.caboose.surfaces.Handoff.offer(app.caboose.surfaces.Handoff.start(app.caboose.surfaces.Handoff.ASK, "https://bytehaus.example/p/tern-nv2-2tb"))
                 "chat"
             }
-            "shops" -> {
+            "shops", "items", "watch_cheaper", "watch_none", "watch_silent", "watch_off", "watch_doubt", "watch_broad", "watch_link", "watch_apart", "watches", "add_watch", "watch_card", "watch_card_looking", "piece", "draft" -> {
                 seedBox()
                 val id = ShopDesk.start(ctx)
                 ShopDesk.dao(ctx).setFindAsked(id, ShopPage.ASK_NO)
-                val mark = 9000L
-                val picks = listOf(
-                    WatchPick("pixelmarkt.example", "https://pixelmarkt.example/tern-nv2", "Tern NV2 2 TB", PriceRead.Price(9900, "EUR", -1, -1, "Tern NV2 2 TB"), ticked = true),
-                    WatchPick("bytehaus.example", "https://bytehaus.example/p/tern-nv2-2tb", "Tern NV2 2 TB", PriceRead.Price(10490, "EUR", 0, -1, "Tern NV2 2 TB"), ticked = true),
-                    WatchPick("datamax.example", "https://datamax.example/tern-nv2-2tb", "Tern NV2 2 TB", PriceRead.Price(10900, "EUR", 490, -1, "Tern NV2 2 TB"), ticked = true),
-                )
-                val draft = WatchDraft(picks[0].url, picks[0].host, "Tern NV2 2 TB", picks[0].price, mark, picks = picks, name = "Tern NV2 2 TB")
-                ShopDesk.watchSheet.value = ShopDesk.WatchSheet(id, draft)
-                "folder:$id"
+                seedWatches(ctx, id, mode, chat)
             }
-            "group" -> {
-                seedBox()
-                val id = ShopDesk.start(ctx)
-                ShopDesk.dao(ctx).setFindAsked(id, ShopPage.ASK_NO)
-                val w1 = seedTernWatch(ctx, id, 9000L)
-                ShopDesk.dao(ctx).setGroup(w1, w1)
-                val w2 = seedGroupShop(ctx, id, "bytehaus.example", "Tern NV2 2 TB", 10490, 0, w1, 2)
-                val w3 = seedGroupShop(ctx, id, "datamax.example", "Tern NV2 2 TB", 10900, 490, w1, 1)
-                ShopDesk.watchOpen.value = w1
-                "folder:$id"
-            }
-            "piece" -> {
-                seedBox()
-                val id = ShopDesk.start(ctx)
-                ShopDesk.dao(ctx).setFindAsked(id, ShopPage.ASK_NO)
-                val d = today()
-                val orderedAt = at(java.time.LocalDate.of(2026, 3, 3), 10, 0)
-                val oid = newOrderFolder(ctx, id, "Fjellbrook", "Merino socks, 6 pairs", "FB-55102", "fjellbrook.example", orderedAt)
-                entry(oid, "number", label = "order", value = "FB-55102", quote = "Order number: FB-55102", sourceId = 0, at = orderedAt)
-                entry(oid, "item", label = "6", words = "Merino socks, 6 pairs", value = "34.98 EUR", quote = "Merino socks, 6 pairs, 6 x 5.83 EUR", sourceId = 0, at = orderedAt)
-                entry(oid, "stage", value = "ordered", words = "Thank you for your order.", quote = "Order number: FB-55102", sourceId = 0, at = orderedAt)
-                FolderDesk.dao(ctx).setSaid(oid, Folder.NONE)
-                val dao = ShopDesk.dao(ctx)
-                val checked = System.currentTimeMillis() - 300_000L
-                val wid = dao.insertWatch(ShopWatch(folderId = id, url = "https://fjellbrook.example/trail-merino-6", host = "fjellbrook.example", title = "Merino socks", currency = "EUR", markCents = -1, state = ShopWatch.ON, createdAt = at(d.minusDays(4), 7, 10), checkedAt = checked, orderId = oid, pieces = 6, unit = "pair"))
-                dao.insertPrice(ShopPrice(watchId = wid, at = checked, cents = 2490, deliveryCents = 490, listCents = -1, currency = "EUR", source = ShopPrice.PAGE))
-                ShopDesk.dealOpen.value = 0L
-                ShopDesk.watchOpen.value = wid
-                "folder:$id"
-            }
-            "alert" -> {
+            "alert", "alert_row" -> {
                 seedBox()
                 val id = ShopDesk.start(ctx)
                 ShopDesk.dao(ctx).setFindAsked(id, ShopPage.ASK_NO)
                 val dao = ShopDesk.dao(ctx)
                 val d = today()
-                val checked = System.currentTimeMillis() - 300_000L
-                val wid = dao.insertWatch(ShopWatch(folderId = id, url = "https://pixelmarkt.example/tern-nv2", host = "pixelmarkt.example", title = "Tern NV2 2 TB", currency = "EUR", markCents = 9000, state = ShopWatch.ON, createdAt = at(d.minusDays(14), 8, 0), checkedAt = checked))
-                dao.insertPrice(ShopPrice(watchId = wid, at = checked, cents = 8490, deliveryCents = 0, listCents = -1, currency = "EUR", source = ShopPrice.PAGE))
+                val w = seedWatch(ctx, id, "Tern NV2 2 TB", WatchRules.ONE, listOf(Shop("pixelmarkt.example", "Tern NV2 2 TB", listOf(9990, 9900, 8490), 0)))
+                val wid = dao.pagesOf(w).first().id
                 dao.insertAlert(ShopAlert(watchId = wid, mailKey = "seed-alert", sender = "alerts@idealo.example", title = "Your price alarm: Tern NV2 SSD 2TB now 86.49 €", currency = "EUR", state = ShopAlert.ASKED, cents = 8649, at = at(d, 6, 58)))
+                if (mode == "alert") ShopDesk.watchOpen.value = w
                 "folder:$id"
             }
             "listing" -> {
@@ -367,19 +332,11 @@ object ShopBuild {
                 chat.open(cid)
                 "chat"
             }
-            "draft" -> {
-                seedBox()
-                val id = ShopDesk.start(ctx)
-                ShopDesk.dao(ctx).setFindAsked(id, ShopPage.ASK_NO)
-                val draft = WatchDraft("https://bytehaus.example/p/tern-nv2-2tb", "bytehaus.example", "Tern NV2 2 TB", PriceRead.Price(10490, "EUR", 490, -1, "Tern NV2 2 TB"), -1)
-                ShopDesk.watchSheet.value = ShopDesk.WatchSheet(id, draft)
-                "folder:$id"
-            }
             "deal" -> {
                 seedBox()
                 val id = ShopDesk.start(ctx)
                 ShopDesk.dao(ctx).setFindAsked(id, ShopPage.ASK_NO)
-                val deal = seedDealWatch(ctx, id, true, System.currentTimeMillis())
+                val deal = seedDealWatch(ctx, id)
                 postNotice(ctx, deal)
                 ShopDesk.dealOpen.value = deal
                 "folder:$id"
@@ -416,7 +373,7 @@ object ShopBuild {
                 ShopDesk.dao(ctx).setFindAsked(id, ShopPage.ASK_NO)
                 seedVw(ctx, id, expectedToday = true)
                 seedFjellbrook(ctx, id)
-                seedDealWatch(ctx, id, true, System.currentTimeMillis())
+                seedDealWatch(ctx, id)
                 "timetable"
             }
             "late" -> {
@@ -636,54 +593,113 @@ object ShopBuild {
         entry(id, "stage", value = "packed", quote = "Status: Packed and ready for dispatch", sourceId = m, at = at(d.minusDays(1), 9, 0))
     }
 
-    private suspend fun seedDealWatch(ctx: Context, shoppingId: Long, withDeal: Boolean, dealAt: Long): Long {
-        val dao = ShopDesk.dao(ctx)
-        val d = today()
-        val first = at(d.minusDays(14), 7, 10)
-        val checked = System.currentTimeMillis() - 300_000L
-        val id = dao.insertWatch(ShopWatch(folderId = shoppingId, url = "https://pixelmarkt.example/tern-nv2", host = "pixelmarkt.example", title = "Tern NV2 2 TB", currency = "EUR", markCents = -1, state = ShopWatch.ON, createdAt = first, checkedAt = checked, etag = "\"p\"", modified = ""))
-        var lastId = 0L
-        for (i in 0 until 15) {
-            val day = d.minusDays((14 - i).toLong())
-            val cents = when { i == 14 -> 8000L; i % 3 == 0 -> 10490L; i % 3 == 1 -> 9990L; else -> 10490L }
-            val delivery = if (i == 14) 490L else 0L
-            lastId = dao.insertPrice(ShopPrice(watchId = id, at = at(day, 7, 10 + (i % 5)), cents = cents, deliveryCents = delivery, listCents = -1, currency = "EUR", source = ShopPrice.PAGE))
+    /** One shop of an invented watch. [cents]: a price for each check, one a day, the last of today. */
+    private class Shop(val host: String, val title: String, val cents: List<Long>, val delivery: Long = -1, val state: String = ShopWatch.ON, val newDays: Long = 0, val note: String = "", val url: String = "https://$host/p/${title.lowercase().replace(Regex("[^a-z0-9]+"), "-")}")
+
+    private suspend fun seedWatch(ctx: Context, folder: Long, name: String, kind: String, shops: List<Shop>, w: PriceWatch = PriceWatch(folderId = 0, name = "", createdAt = 0)): Long {
+        val dao = ShopDesk.dao(ctx); val now = System.currentTimeMillis(); val days = shops.maxOfOrNull { it.cents.size } ?: 1
+        val began = now - (days - 1) * 86_400_000L - 600_000L
+        val id = dao.insertPriceWatch(w.copy(folderId = folder, name = name, words = w.words.ifEmpty { name }, kind = kind, createdAt = began, lookedAt = now - 300_000L, nextDay = w.nextDay.ifEmpty { today().plusDays(5).toString() }))
+        for (x in shops) {
+            val page = dao.insertWatch(ShopWatch(folderId = folder, url = x.url, host = x.host, title = x.title, state = x.state, createdAt = began, checkedAt = now - 300_000L, groupId = id, orderId = w.orderId, unit = w.unit, foundAt = if (x.newDays > 0) now - x.newDays * 86_400_000L else 0, note = x.note))
+            x.cents.forEachIndexed { i, c -> dao.insertPrice(ShopPrice(watchId = page, at = now - 300_000L - (x.cents.size - 1 - i) * 86_400_000L, cents = c, deliveryCents = x.delivery)) }
         }
-        return if (withDeal) dao.insertDeal(ShopDeal(watchId = id, priceId = lastId, cents = 8490, at = dealAt, verdict = "lowest")) else 0L
+        dao.priceWatch(id)?.let { ShopCheckRunner.judge(ctx, it) }
+        return id
+    }
+    private fun steady(c: Long, days: Int = 12) = List(days) { c }
+    private val headphones = listOf(
+        Shop("pixelmarkt.example", "Orrin T3 headphones, black", List(4) { 9900L } + List(4) { 9400L } + List(4) { 8990L }, 0),
+        Shop("bytehaus.example", "Orrin T3 over-ear, black", steady(9250), 490),
+        Shop("voltwerk.example", "ORRIN T3 black", steady(9900), 0))
+    private val teapots = listOf(
+        Shop("teehaus.example", "Teapot Alma, glass, 1 l, with warmer", steady(3690, 9), 0),
+        Shop("kanneundkrug.example", "Glass teapot Fjord, 1.2 l, with warmer", steady(3950, 9), 490),
+        Shop("millstreet.example", "Teapot set Lumi, glass, candle warmer", steady(4800, 9)),
+        Shop("harbourhome.example", "Teapot Iva, glass, 1 l, warmer", listOf(5400, 5400), 0, newDays = 2))
+    private val unsure = listOf(
+        Shop("copperlane.example", "Tea warmer, steel, for all pots", listOf(1990), 390, ShopWatch.DOUBT),
+        Shop("littlefern.example", "Glass teapot Runa, 0.8 l", listOf(2450), 0, ShopWatch.DOUBT, note = "Size not checked"))
+
+    /** The states of a watch, each with invented shops. */
+    private suspend fun seedWatches(ctx: Context, id: Long, mode: String, chat: ChatVm): String {
+        val dao = ShopDesk.dao(ctx); val now = System.currentTimeMillis()
+        fun blank(fault: String, link: String = "", read: Int = 0) = PriceWatch(folderId = 0, name = "", createdAt = 0, fault = fault, link = link, more = link.isEmpty(), read = read, empty = 1, nextDay = today().plusDays(1).toString())
+        suspend fun show(w: Long): String { ShopDesk.watchOpen.value = w; return "folder:$id" }
+        return when (mode) {
+            "shops" -> show(seedWatch(ctx, id, "Orrin T3 headphones, black", WatchRules.ONE, headphones))
+            // A price in dollars where all shops have euros, a shop that does not state the colour, and one that sells more than was asked.
+            "watch_apart" -> show(seedWatch(ctx, id, "Orrin T3 headphones, black", WatchRules.ONE, headphones.mapIndexed { i, x -> when (i) { 0 -> Shop(x.host, "Orrin T3 headphones, black, with case, cable and stand", x.cents, x.delivery); 1 -> Shop(x.host, "Orrin T3 over-ear", x.cents, note = "Colour not checked"); else -> x } },
+                PriceWatch(folderId = 0, name = "", createdAt = 0, targetCents = 15000, targetCurrency = "USD")))
+            "items" -> show(seedWatch(ctx, id, "Glass teapot with a warmer", WatchRules.EACH, teapots + unsure))
+            "watch_cheaper" -> show(seedWatch(ctx, id, "Glass teapot with a warmer", WatchRules.EACH, listOf(
+                Shop("teehaus.example", "Teapot Alma, glass, 1 l, with warmer", steady(3690, 9), 0),
+                Shop("kanneundkrug.example", "Glass teapot Fjord, 1.2 l, with warmer", steady(3950, 8) + 3150, 490),
+                Shop("millstreet.example", "Teapot set Lumi, glass, candle warmer", steady(4800, 8) + 4200),
+                Shop("birchlane.example", "Teapot Vera, 1.5 l, steel warmer", steady(6200, 8) + 5700, 0)) + (1..6).map { Shop("shop$it.example", "Teapot No. $it, glass", steady(6000L + it * 100, 9), 0) }))
+            "watch_none" -> show(seedWatch(ctx, id, "Hand-blown glass teapot, 3 l", "", emptyList(), blank(WatchRules.NOTHING, read = 8)))
+            "watch_silent" -> show(seedWatch(ctx, id, "Orrin T3 headphones, black", "", emptyList(), blank(WatchRules.SILENT)))
+            "watch_off" -> { Prefs.get(ctx).update { p -> p.copy(searchOff = app.caboose.agent.SearchTable.freeOrder.map { it.id }.toSet() + app.caboose.agent.SearchKind.Wikipedia.id) }; show(seedWatch(ctx, id, "Orrin T3 headphones, black", "", emptyList(), blank(WatchRules.OFF))) }
+            "watch_doubt" -> show(seedWatch(ctx, id, "Teapot with a warmer", "", unsure, blank(WatchRules.NOTHING, read = 6)))
+            "watch_broad" -> show(seedWatch(ctx, id, "Something for the kitchen", "", emptyList(), blank(WatchRules.BROAD)))
+            "watch_link" -> show(seedWatch(ctx, id, "Pixelmarkt", WatchRules.ONE, emptyList(), blank("noanswer", "https://pixelmarkt.example/orrin-t3")))
+            "watches", "add_watch" -> {
+                seedWatch(ctx, id, "Rain cape, blue, size M", WatchRules.EACH, listOf(4800L, 5200, 5900, 6100, 7400).mapIndexed { i, c -> Shop("tidewear$i.example", "Rain cape No. $i", listOf(c, c), 0) })
+                seedWatch(ctx, id, "Orrin T3 headphones, black", WatchRules.ONE, headphones)
+                val w = seedWatch(ctx, id, "Merino socks for Müller, size 42", "", emptyList())
+                PriceWatches.live.value = mapOf(w to PriceWatches.Live(4, 9))
+                val gift = seedWatch(ctx, id, "Glass teapot with a warmer", WatchRules.EACH, teapots)
+                dao.insertGift(ShopGift(folderId = id, occasion = ShopGift.BIRTHDAY, title = "Mia's birthday", day = today().plusDays(21).toString(), eventKey = "seed-mia", person = "Mia", idea = "Glass teapot with a warmer", price = "", link = "", state = ShopGift.IDEA, createdAt = now, look = GiftLook(tried = now, own = true).encode()).copy(watchId = gift))
+                ShopDesk.addWatch.value = mode == "add_watch"
+                "folder:$id"
+            }
+            "watch_card", "watch_card_looking" -> {
+                val w = seedWatch(ctx, id, "Orrin T3 headphones, black", WatchRules.ONE, if (mode == "watch_card") headphones.map { x -> Shop(x.host, x.title, x.cents.takeLast(1), x.delivery) } else emptyList())
+                if (mode == "watch_card_looking") PriceWatches.live.value = mapOf(w to PriceWatches.Live(4, 9))
+                val at = dao.priceWatch(w)!!.createdAt; val cid = "seed-shop-chat"; val m = AppDb.get(ctx).dao()
+                m.deleteMessages(cid); m.deleteConversation(cid)
+                m.upsert(Conversation(cid, "Headphones", now - 60_000L, now))
+                m.insert(Message(conversationId = cid, role = "user", content = "Tell me when the Orrin T3 headphones in black get cheaper", createdAt = now - 50_000L))
+                val step = app.caboose.agent.ToolStep(id = "w", name = ShopTool.NAME, status = "done", card = app.caboose.cards.FactCard(app.caboose.cards.FactCard.WATCH, at = at, title = "Orrin T3 headphones, black", ref = "$w", state = app.caboose.cards.FactCard.SET))
+                m.insert(Message(conversationId = cid, role = "assistant", kind = "text", content = "Done. I look at the 3 shops once a day and tell you when the price drops.", toolJson = kotlinx.serialization.json.Json.encodeToString(kotlinx.serialization.builtins.ListSerializer(app.caboose.agent.ToolStep.serializer()), listOf(step)), createdAt = now - 40_000L))
+                chat.open(cid)
+                "chat"
+            }
+            "draft" -> {
+                val cid = "seed-shop-chat"; val m = AppDb.get(ctx).dao()
+                m.deleteMessages(cid); m.deleteConversation(cid)
+                m.upsert(Conversation(cid, "Headphones", now - 60_000L, now))
+                m.insert(Message(conversationId = cid, role = "user", content = "Watch the Orrin T3 headphones", createdAt = now - 50_000L))
+                val picks = headphones.map { WatchPick(it.host, it.url, it.title, PriceRead.Price(it.cents.last(), "EUR", it.delivery, -1, it.title)) }
+                m.insert(Message(conversationId = cid, role = "system", kind = ShopDraftNote.KIND, content = ShopDraftNote.watch("Orrin T3 headphones", "Orrin T3 headphones", picks[0].url, picks[0].host, picks[0].price, -1, picks).encode(), createdAt = now - 30_000L))
+                chat.open(cid)
+                "chat"
+            }
+            else -> {
+                val orderedAt = at(LocalDate.of(2026, 3, 3), 10, 0)
+                val oid = newOrderFolder(ctx, id, "Fjellbrook", "Merino socks, 6 pairs", "FB-55102", "fjellbrook.example", orderedAt)
+                entry(oid, "item", label = "6", words = "Merino socks, 6 pairs", value = "34.98 EUR", quote = "Merino socks, 6 pairs, 6 x 5.83 EUR", sourceId = 0, at = orderedAt)
+                entry(oid, "stage", value = "ordered", words = "Thank you for your order.", quote = "Order number: FB-55102", sourceId = 0, at = orderedAt)
+                FolderDesk.dao(ctx).setSaid(oid, Folder.NONE)
+                show(seedWatch(ctx, id, "Merino socks", WatchRules.ONE, listOf(Shop("fjellbrook.example", "Merino socks", listOf(2490), 490)), PriceWatch(folderId = 0, name = "", createdAt = 0, orderId = oid, unit = "pair")))
+            }
+        }
     }
 
+    private suspend fun seedDealWatch(ctx: Context, shoppingId: Long): Long {
+        val w = seedWatch(ctx, shoppingId, "Tern NV2 2 TB", WatchRules.ONE, listOf(Shop("pixelmarkt.example", "Tern NV2 2 TB", List(14) { if (it % 3 == 1) 9990L else 10490L } + 8000, 490)))
+        return ShopDesk.dao(ctx).openDealsOnce().first { d -> ShopDesk.dao(ctx).watch(d.watchId)?.groupId == w }.id
+    }
     private fun postNotice(ctx: Context, dealId: Long) {
         val c = ctx.applicationContext
         fun base() = androidx.core.app.NotificationCompat.Builder(c, app.caboose.work.Notif.CH_DEALS).setSmallIcon(app.caboose.R.drawable.ic_stat_caboose)
-        val b = base().setContentTitle("A deal from your watches").setContentText("Tern NV2 2 TB").setAutoCancel(true)
+        val b = base().setContentTitle("Tern NV2 2 TB: 80 €").setContentText("At Pixelmarkt. Its lowest price until now was 99.90 €.").setAutoCancel(true)
             .setVisibility(androidx.core.app.NotificationCompat.VISIBILITY_PRIVATE)
             .setPublicVersion(base().setContentTitle("A deal from your watches").setContentText("Unlock to see it").build())
             .setContentIntent(app.caboose.surfaces.Links.pending(c, 8512, app.caboose.surfaces.Links.of(app.caboose.surfaces.Place.Shop(dealId))))
         app.caboose.surfaces.Shade.post(c, app.caboose.surfaces.Pile.alone("shop_deal"), 8511, b, tag = "shop_deal")
     }
 
-    private suspend fun seedTernWatch(ctx: Context, shoppingId: Long, markCents: Long): Long {
-        val dao = ShopDesk.dao(ctx)
-        val d = today()
-        val checked = System.currentTimeMillis() - 300_000L
-        val id = dao.insertWatch(ShopWatch(folderId = shoppingId, url = "https://pixelmarkt.example/tern-nv2", host = "pixelmarkt.example", title = "Tern NV2 2 TB", currency = "EUR", markCents = markCents, state = ShopWatch.ON, createdAt = at(d.minusDays(14), 8, 0), checkedAt = checked))
-        var lastId = 0L
-        for (i in 0 until 15) {
-            val day = d.minusDays((14 - i).toLong())
-            val cents = 10490L - i * 100L
-            lastId = dao.insertPrice(ShopPrice(watchId = id, at = at(day, 7, 10 + (i % 5)), cents = if (i == 14) 8490 else cents, deliveryCents = 0, listCents = -1, currency = "EUR", source = ShopPrice.PAGE, stated30Cents = if (i == 14) 9990 else -1))
-        }
-        return id
-    }
-
-    private suspend fun seedGroupShop(ctx: Context, folderId: Long, host: String, title: String, cents: Long, delivery: Long, groupId: Long, daysAgo: Int): Long {
-        val dao = ShopDesk.dao(ctx)
-        val d = today()
-        val checked = System.currentTimeMillis() - 300_000L
-        val id = dao.insertWatch(ShopWatch(folderId = folderId, url = "https://$host/p/tern-nv2-2tb", host = host, title = title, currency = "EUR", markCents = 9000, state = ShopWatch.ON, createdAt = at(d.minusDays(14 - daysAgo.toLong()), 8, 0), checkedAt = checked, groupId = groupId, pieces = 1, unit = ""))
-        dao.insertPrice(ShopPrice(watchId = id, at = checked, cents = cents, deliveryCents = delivery, listCents = -1, currency = "EUR", source = ShopPrice.PAGE))
-        return id
-    }
 
     /** Three orders as the design draws them after the row fixes: a title and a step, an order with only a number, one paid with a card and no shop. */
     private suspend fun seedFoodOrders(ctx: Context, shoppingId: Long): Long {
@@ -751,10 +767,6 @@ object ShopBuild {
     }
 
     private suspend fun seedSecondWatch(ctx: Context, shoppingId: Long) {
-        val dao = ShopDesk.dao(ctx)
-        val d = today()
-        val checked = System.currentTimeMillis() - 300_000L
-        val id = dao.insertWatch(ShopWatch(folderId = shoppingId, url = "https://bytehaus.example/p/lumen-p5", host = "bytehaus.example", title = "Lumen P5 1 TB", currency = "EUR", markCents = 5000, state = ShopWatch.ON, createdAt = at(d.minusDays(5), 8, 0), checkedAt = checked))
-        dao.insertPrice(ShopPrice(watchId = id, at = checked, cents = 5200, deliveryCents = 0, listCents = -1, currency = "EUR", source = ShopPrice.PAGE))
+        seedWatch(ctx, shoppingId, "Lumen P5 1 TB", WatchRules.ONE, listOf(Shop("bytehaus.example", "Lumen P5 1 TB", listOf(5200, 5200), 0)))
     }
 }

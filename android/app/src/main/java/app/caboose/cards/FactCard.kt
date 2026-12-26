@@ -28,7 +28,7 @@ import java.util.Locale
  * What a tool found or made, for the card under the answer. It is saved with its step, see docs/design/answer-cards.md. [at]: when it
  * was looked up. [first] and [last]: the days that were read. [whole]: nothing in them is missing, so the free time can be worked out.
  * [more]: rows that were found and are not here. [due], [was], [had], [state] and [changedAt] belong to a reminder: its time, the time and
- * the words before a change, how it stands, and when the person last changed it on the card.
+ * the words before a change, how it stands, and when the person last changed it on the card. A price watch has [state] and [changedAt] too.
  */
 @Serializable data class FactCard(
     val kind: String, val at: Long = 0, val title: String = "", val sub: String = "", val first: String = "", val last: String = "",
@@ -36,10 +36,11 @@ import java.util.Locale
     val state: String = "", val due: Long = 0, val was: Long = 0, val had: String = "", val changedAt: Long = 0,
 ) {
     companion object {
-        const val REMINDER = "reminder"; const val DAY = "day"; const val BOOKING = "booking"; const val CONTACTS = "contacts"; const val PLACE = "place"; const val MAILS = "mails"
+        const val REMINDER = "reminder"; const val DAY = "day"; const val BOOKING = "booking"; const val CONTACTS = "contacts"; const val PLACE = "place"; const val MAILS = "mails"; const val WATCH = "watch"
         const val SET = "set"; const val CHANGED = "changed"; const val OUT = "out"
     }
-    val lookup get() = kind != REMINDER
+    /** What was looked up. The others show something that the answer made and that goes on. */
+    val lookup get() = kind != REMINDER && kind != WATCH
 }
 
 /** The rules of the cards, without Android, so the iPhone has the same ones: the shared cases are in answer-cards.json. */
@@ -133,13 +134,14 @@ object FactCards {
             FactCard.PLACE -> "Place, ${c.title}"
             FactCard.MAILS -> "Mail, ${c.rows.size + c.more} found"
             FactCard.BOOKING -> "Booking, ${c.title}"
+            FactCard.WATCH -> if (c.state == FactCard.OUT) "Not watching" else "Watching"
             else -> "Reminder"
         }
     }
 
     /** "As of Fri 25 Dec" for a card of an earlier day. Blank for one of today, and for those that show how things stand now. */
     fun asOf(c: FactCard, now: LocalDateTime, zone: ZoneId): String {
-        if (c.kind == FactCard.REMINDER || c.kind == FactCard.BOOKING || c.at <= 0) return ""
+        if (!c.lookup || c.kind == FactCard.BOOKING || c.at <= 0) return ""
         val d = Instant.ofEpochMilli(c.at).atZone(zone).toLocalDate()
         return if (d == now.toLocalDate()) "" else "As of ${dayWords(d, now.toLocalDate())}"
     }
@@ -219,7 +221,7 @@ object FactCards {
     data class Drawn(val id: String, val kind: String, val card: FactCard? = null)
 
     private fun same(a: FactCard, b: FactCard): Boolean = a.kind == b.kind && when (a.kind) {
-        FactCard.REMINDER, FactCard.BOOKING -> a.ref.isNotEmpty() && a.ref == b.ref && a.rows.map { it.start } == b.rows.map { it.start }
+        FactCard.REMINDER, FactCard.BOOKING, FactCard.WATCH -> a.ref.isNotEmpty() && a.ref == b.ref && a.rows.map { it.start } == b.rows.map { it.start }
         FactCard.DAY -> a.first == b.first && a.last == b.last
         // A wider search that found all of an earlier one.
         FactCard.MAILS -> b.rows.map { it.ref }.containsAll(a.rows.map { it.ref })
@@ -228,7 +230,7 @@ object FactCards {
 
     /**
      * The cards of an answer in their order, at most [CARDS]. A later look at the same thing takes the place of the earlier one. The
-     * weather and reminders are always open. A lookup is open when it is the only kind and the answer does not list its rows.
+     * weather, reminders and watches are always open. A lookup is open when it is the only kind and the answer does not list its rows.
      */
     fun arrange(all: List<Drawn>, said: String): List<Placed> {
         val once = all.filterIndexed { i, x -> x.card == null && all.drop(i + 1).none { it.kind == x.kind } || x.card != null && all.drop(i + 1).none { it.card != null && same(x.card, it.card) } }
@@ -254,6 +256,7 @@ object FactCards {
         val old = if (c.lookup && c.at > 0 && d != now.toLocalDate()) listOf("As of ${shortYear.format(d)}") else emptyList()
         val l = when (c.kind) {
             FactCard.REMINDER -> listOf("Reminder, ${if (c.due > 0) dueWords(c.due, far, zone) else "without a time"}: ${c.title}" + if (c.state == FactCard.OUT) " (taken out)" else "")
+            FactCard.WATCH -> listOf("${head(c, now)}: ${c.title}")
             FactCard.PLACE -> listOf(listOf(c.title, c.sub).filter { it.isNotBlank() }.joinToString(", "))
             FactCard.CONTACTS -> c.rows.map { line(it, false) }
             FactCard.BOOKING -> listOf(listOf(day(c.first)?.let { shortYear.format(it) }.orEmpty(), c.rows.firstOrNull()?.let { line(it, false) } ?: c.title).filter { it.isNotBlank() }.joinToString(", "))
@@ -282,11 +285,11 @@ object FactCards {
 
     // ---- what the model hears later ----
 
-    /** For the end of the newest message: what the person changed on the reminder cards [l] after [since]. Blank for nothing. */
+    /** For the end of the newest message: what the person changed on the cards [l] of reminders and watches after [since]. Blank for nothing. */
     fun tail(l: List<FactCard>, since: Long, zone: ZoneId): String {
         val far = LocalDate.of(1, 1, 1).atStartOfDay()
-        val now = l.filter { it.kind == FactCard.REMINDER && it.changedAt > since }.distinctBy { it.ref.ifEmpty { it.title } }
+        val now = l.filter { !it.lookup && it.changedAt > since }.distinctBy { it.kind to it.ref.ifEmpty { it.title } }
         if (now.isEmpty()) return ""
-        return "\n\n[On the card in this chat the user changed: " + now.joinToString(" ") { c -> "The reminder \"${c.title}\" " + if (c.state == FactCard.OUT) "was taken out and is not set." else if (c.due > 0) "is set for ${dueWords(c.due, far, zone)}." else "is set, without a time." } + "]"
+        return "\n\n[On the card in this chat the user changed: " + now.joinToString(" ") { c -> if (c.kind == FactCard.WATCH) "The watch \"${c.title}\" was taken back, nothing is watched for it." else "The reminder \"${c.title}\" " + if (c.state == FactCard.OUT) "was taken out and is not set." else if (c.due > 0) "is set for ${dueWords(c.due, far, zone)}." else "is set, without a time." } + "]"
     }
 }

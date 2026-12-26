@@ -54,7 +54,7 @@ class GiftLooksTest {
     @Volatile private var wide: Double? = 0.1
 
     @Before fun up() = runBlocking {
-        TestKeyStore.install(); Decide.memory = Decide.InMemory(); db.folders().clear(); db.shop().clearPages(); db.shop().clearGifts()
+        TestKeyStore.install(); Decide.memory = Decide.InMemory(); db.folders().clear(); db.shop().clearPages(); db.shop().clearGifts(); clearWatches()
         // A new watch plans the daily check.
         if (!WorkManager.isInitialized()) WorkManager.initialize(app, Configuration.Builder().build())
         before = Prefs.get(app).value
@@ -66,6 +66,10 @@ class GiftLooksTest {
                     val p = if ("words" in body.getValue("state").jsonObject) wide ?: return MockResponse().setResponseCode(500) else 0.9
                     return json.setBody("""{"answers":{"answer":{"noul":$p}}}""")
                 }
+                // The words of the person name no size, colour or model.
+                if (request.path == "/v1/chat/completions" && "colour_there" in request.body.peek().readUtf8())
+                    return MockResponse().setHeader("Content-Type", "text/event-stream").setBody("data: {\"choices\":[{\"delta\":{\"content\":\"{}\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n")
+                if ("/search" !in request.path.orEmpty()) return MockResponse().setResponseCode(500)
                 searched += request.requestUrl!!.queryParameter("q").orEmpty()
                 val found = hits ?: return MockResponse().setResponseCode(500)
                 return json.setBody(buildJsonObject { putJsonArray("results") { found.forEach { u -> addJsonObject { put("url", u); put("title", "A shop"); put("content", "teapot") } } } }.toString())
@@ -80,9 +84,10 @@ class GiftLooksTest {
 
     @After fun down() = runBlocking {
         Prefs.get(app).update { before }; Decide.memory = Decide.InMemory(); GiftLooks.live.value = emptyMap()
-        db.shop().clearGifts(); db.folders().clear(); db.shop().clearPages(); server.shutdown()
+        db.shop().clearGifts(); clearWatches(); db.folders().clear(); db.shop().clearPages(); server.shutdown()
     }
 
+    private suspend fun clearWatches() { db.shop().clearPriceWatches(); db.shop().clearWatches() }
     private suspend fun idea(text: String = "Glass teapot with a warmer", link: String = "", look: GiftLook? = null) = db.shop().insertGift(ShopGift(folderId = folder, occasion = ShopGift.BIRTHDAY, title = "Mia's birthday",
         day = "2027-01-16", eventKey = "cal1:mia", person = "Mia Müller", idea = text, price = "30 to 70 EUR", link = link, createdAt = 5, look = look?.encode().orEmpty()))
     private suspend fun row(id: Long) = db.shop().gift(id)!!
@@ -133,7 +138,7 @@ class GiftLooksTest {
         hits = listOf(alma); val id = idea(); val reading = CompletableDeferred<Unit>()
         val job = async(Dispatchers.IO) { GiftLooks.look(app, id, null, true) { _, _ -> reading.complete(Unit); CompletableDeferred<ShopWatchDraft.ReadResult>().await() } }
         reading.await(); job.cancel(); job.join()
-        assertEquals(GiftPage.Kind.STOPPED, GiftPage.view(row(id), null, true).kind)
+        assertEquals(GiftPage.Kind.STOPPED, GiftPage.view(row(id), true).kind)
         val n = searched.size; GiftLooks.look(app, id, null, true, shops); assertEquals(n, searched.size)
     }
 
@@ -174,16 +179,16 @@ class GiftLooksTest {
         Prefs.get(app).update { it.copy(searchLogins = emptyMap()) }
         val plain = idea(); GiftLooks.look(app, plain, null, true, shops); assertEquals("it looks once web search is on", GiftLook(), look(plain))
         val kept = idea(link = alma); GiftLooks.look(app, kept, null, true, shops)
-        assertEquals(3690L, look(kept).kept?.cents); assertEquals(GiftPage.First.KEPT, GiftPage.view(row(kept), null, false).firstIs)
+        assertEquals(3690L, look(kept).kept?.cents); assertEquals(GiftPage.First.KEPT, GiftPage.view(row(kept), false).firstIs)
         val poor = idea(link = "https://millstreet.example/lumi", look = GiftLook(byHand = true)); GiftLooks.look(app, poor, null, true) { _, _ -> ShopWatchDraft.ReadResult.Fail(ShopWatch.NOPRICE) }
-        assertEquals(ShopWatch.NOPRICE, look(poor).keptFault); assertEquals("https://millstreet.example/lumi", GiftPage.view(row(poor), null, false).first?.url)
+        assertEquals(ShopWatch.NOPRICE, look(poor).keptFault); assertEquals("https://millstreet.example/lumi", GiftPage.view(row(poor), false).first?.url)
         assertTrue(searched.isEmpty())
     }
 
     /** A link the person kept is exact by itself, so nothing asks whether the words are wide. */
     @Test fun aKeptLinkIsReadNextToTheSearch() = runBlocking {
         wide = 0.9; hits = listOf(fjord); val id = idea("Something for the garden", link = alma); GiftLooks.look(app, id, null, true, shops)
-        val v = GiftPage.view(row(id), null, true)
+        val v = GiftPage.view(row(id), true)
         assertEquals(alma to listOf(fjord), v.first?.url to v.others.map { it.url })
     }
 
@@ -191,10 +196,10 @@ class GiftLooksTest {
     @Test fun aSearchPageFromTheAssistantIsNotRead() = runBlocking {
         hits = listOf(alma); val read = Collections.synchronizedList(mutableListOf<String>()); val made = "https://findall.example/search?q=teapot"
         val id = idea(link = made, look = GiftLook(byHand = false)); GiftLooks.look(app, id, null, true) { url, s -> read += url; shops(url, s) }
-        assertEquals(listOf(alma), read); assertEquals(alma, GiftPage.view(row(id), null, true).first?.url)
+        assertEquals(listOf(alma), read); assertEquals(alma, GiftPage.view(row(id), true).first?.url)
         val own = db.shop().gift(GiftDesk.addByHand(app, "Jonas", "Teapot", "", made))!!; read.clear()
         GiftLooks.look(app, own.id, null, true) { url, s -> read += url; shops(url, s) }
-        assertTrue("the person's own is read", made in read); assertEquals(made, GiftPage.view(row(own.id), null, true).first?.url)
+        assertTrue("the person's own is read", made in read); assertEquals(made, GiftPage.view(row(own.id), true).first?.url)
         assertEquals("one kept from the card is not the person's", false, GiftLook.of(row(GiftDesk.addIdea(app, GiftTarget(), "Jonas", "Teapot", "", alma)).look).byHand)
     }
 
@@ -206,7 +211,7 @@ class GiftLooksTest {
         val note = ShopIdeasNote(forWhom = "Mia", ideas = listOf(ShopIdeasNote.Idea(row(carded).idea, "", alma, kept = true, giftId = "$carded")))
         db.dao().insert(Message(conversationId = chat, role = "system", content = note.encode(), createdAt = 2, kind = ShopIdeasNote.KIND))
         GiftDesk.settle(app); db.dao().deleteConversation(chat)
-        assertEquals(lumi, GiftPage.view(row(typed), null, false).first?.url); assertNull(GiftPage.view(row(carded), null, false).first)
+        assertEquals(lumi, GiftPage.view(row(typed), false).first?.url); assertNull(GiftPage.view(row(carded), false).first)
         assertEquals(old.copy(byHand = true), look(typed)); assertEquals(old.copy(byHand = false), look(carded)); assertEquals(old, look(none))
         // The card is gone by now, and what was worked out stays.
         assertTrue(db.shop().giftsUnsettled().isEmpty()); GiftDesk.settle(app); assertEquals(false, look(carded).byHand)
@@ -218,80 +223,62 @@ class GiftLooksTest {
         assertNull(db.shop().gift(id)); assertTrue(db.shop().giftsOnce(folder).isEmpty())
     }
 
-    /** One product for each idea: another moves the watch, and Undo brings back the first with its open deal. */
-    @Test fun watchingAnotherProductMovesTheWatchAndUndoBringsItBack() = runBlocking {
-        val id = idea()
-        GiftLooks.watch(app, id, product(alma, "Alma", 3690)); val first = row(id).watchId
-        assertEquals(3690L, GiftLooks.watched(app, row(id))?.cents)
-        val price = db.shop().pricesOnce(first).single().id; val deal = db.shop().insertDeal(ShopDeal(watchId = first, priceId = price, cents = 3000, at = 9))
-        val undo = GiftLooks.watch(app, id, product(fjord, "Fjord", 3950))!!; val second = row(id).watchId
-        assertEquals("Fjord", GiftLooks.watched(app, row(id))?.name); assertEquals(ShopWatch.STOPPED, db.shop().watch(first)!!.state); assertTrue(db.shop().dealsOnce(first).single().gone)
-        assertEquals(1, db.shop().allWatchesOnce().count { it.state == ShopWatch.ON })
-        undo()
-        assertEquals(first, row(id).watchId); assertEquals(ShopWatch.ON, db.shop().watch(first)!!.state); assertNull(db.shop().watch(second))
-        assertEquals(deal to false, db.shop().dealsOnce(first).single().let { it.id to it.gone })
-        assertNull("the same page again is no change", GiftLooks.watch(app, id, product(alma, "Alma", 3690)))
-        GiftLooks.stopWatching(app, id)!!.undo(); assertEquals("Alma", GiftLooks.watched(app, row(id))?.name)
-        assertNull("nothing without a price", GiftLooks.watch(app, id, product(fjord, "Fjord", -1)))
+    private suspend fun found(vararg p: GiftProduct, at: Long = 5) = idea(look = GiftLook(words = "teapot", at = at, tried = at, found = p.toList()))
+    private suspend fun pages(id: Long) = db.shop().pagesOf(row(id).watchId).filter { it.state == ShopWatch.ON }
+    private suspend fun state(watch: Long) = db.shop().priceWatch(watch)!!.state
+
+    /** One tap watches everything that was found, reads nothing again, and gives the pages the day of their price. */
+    @Test fun oneTapWatchesAllThatWasFoundAndUndoLeavesNothing() = runBlocking {
+        val saturday = System.currentTimeMillis() - 5 * 86_400_000L
+        val id = found(product(alma, "Alma", 3690), product(fjord, "Fjord", 3950), product("https://copperlane.example/w", "A warmer", 1990).copy(doubt = true), product("https://millstreet.example/n", "No price", -1), at = saturday); val was = row(id)
+        val did = GiftLooks.watch(app, id)!!
+        assertEquals("Watching 2 items", did.said); assertTrue(searched.isEmpty())
+        assertEquals(listOf(alma, fjord), pages(id).map { it.url }); assertEquals(setOf(saturday), pages(id).map { it.checkedAt }.toSet()); assertEquals(saturday, db.shop().pricesOnce(pages(id).first().id).single().at)
+        val w = db.shop().priceWatch(row(id).watchId)!!; assertEquals(listOf("Glass teapot with a warmer", "teapot", true), listOf(w.name, w.words, w.more))
+        assertEquals(listOf("A warmer"), GiftLooks.watched(app, row(id))!!.doubts.map { it.title })
+        assertNull("a second tap starts no other", GiftLooks.watch(app, id)); assertEquals("Watching 2 items", GiftPage.row(row(id), GiftPage.Watched("", 2), "2026-12-26").line)
+        did.undo(); assertEquals(was, row(id)); assertTrue(db.shop().priceWatches().isEmpty() && db.shop().allWatchesOnce().isEmpty())
+    }
+
+    /** Watched while Caboose still looks: the same look fills the watch, and no second one starts. */
+    @Test fun aWatchStartedDuringTheLookGetsWhatItFinds() = runBlocking {
+        hits = listOf(alma, fjord); val id = idea(); val reading = CompletableDeferred<Unit>(); val go = CompletableDeferred<Unit>()
+        GiftLooks.live.value = mapOf(id to GiftLooks.Live())
+        val job = async(Dispatchers.IO) { GiftLooks.look(app, id, null, true) { url, s -> reading.complete(Unit); go.await(); shops(url, s) } }
+        reading.await(); assertEquals("Watching Glass teapot with a warmer", GiftLooks.watch(app, id)!!.said); assertTrue(pages(id).isEmpty())
+        go.complete(Unit); job.await()
+        assertEquals(setOf(alma, fjord), pages(id).map { it.url }.toSet()); assertEquals("", db.shop().priceWatch(row(id).watchId)!!.fault); assertEquals(2, searched.size)
     }
 
     @Test fun boughtEndsTheWatchAndUndoBringsBackExactlyWhatWas() = runBlocking {
-        val id = idea(look = GiftLook(words = "teapot", at = 5, tried = 5, found = listOf(product(alma, "Alma", 3690)))); GiftLooks.watch(app, id, product(alma, "Alma", 3690)); val was = row(id)
+        val id = found(product(alma, "Alma", 3690)); GiftLooks.watch(app, id); val was = row(id)
         val m = GiftLooks.bought(app, id, product(fjord, "Fjord", 3950))!!
-        assertEquals("Marked bought. Its price is no longer watched.", m.said); assertEquals(ShopGift.BOUGHT, row(id).state); assertEquals("Fjord", look(id).bought?.name); assertNull(GiftLooks.watched(app, row(id)))
-        assertEquals(GiftPage.Kind.DONE, GiftPage.view(row(id), null, true).kind)
-        m.undo(); assertEquals(was, row(id)); assertEquals("Alma", GiftLooks.watched(app, row(id))?.name)
+        assertEquals("Marked bought. Its prices are no longer watched.", m.said); assertEquals(ShopGift.BOUGHT, row(id).state); assertEquals("Fjord", look(id).bought?.name); assertNull(GiftLooks.watched(app, row(id)))
+        assertEquals(GiftPage.Kind.DONE, GiftPage.view(row(id), true).kind)
+        m.undo(); assertEquals(was, row(id)); assertEquals(1, GiftLooks.watched(app, row(id))?.on?.size)
         // Not bought, later: the shops are back, and the watch stays ended until the person starts one.
         GiftLooks.bought(app, id, null); GiftLooks.unmark(app, id)
         assertEquals(ShopGift.IDEA to GiftLook.of(was.look).found, row(id).state to look(id).found); assertNull(GiftLooks.watched(app, row(id)))
     }
 
-    private suspend fun state(watch: Long) = db.shop().watch(watch)!!.state
-
-    /** A price of Saturday stays one of Saturday, so the watch reads the page at its next check. */
-    @Test fun aWatchStartsWithTheDayOfThePrice() = runBlocking {
-        val saturday = System.currentTimeMillis() - 5 * 86_400_000L; val id = idea()
-        GiftLooks.watch(app, id, product(alma, "Alma", 3690).copy(at = saturday)); val w = db.shop().watch(row(id).watchId)!!
-        assertEquals(saturday to saturday, w.checkedAt to db.shop().pricesOnce(w.id).single().at); assertEquals(saturday, GiftLooks.watched(app, row(id))?.at)
-    }
-
-    /** Two ideas watch one page with one watch, and it ends with the last of them. */
-    @Test fun aWatchThatAnotherIdeaUsesGoesOn() = runBlocking {
-        val a = idea(); val b = idea("Teapot for the office"); val undoFirst = GiftLooks.watch(app, a, product(alma, "Alma", 3690))!!; GiftLooks.watch(app, b, product(alma, "Alma", 3690))
-        val w = row(a).watchId; assertEquals(w, row(b).watchId); assertEquals(1, db.shop().allWatchesOnce().size)
+    /** Two ideas of an earlier release can hold one watch, and it ends with the last of them. One of the person's own goes on. */
+    @Test fun aWatchEndsWithTheLastIdeaThatStartedIt() = runBlocking {
+        val a = found(product(alma, "Alma", 3690)); val b = idea("Teapot for the office"); GiftLooks.watch(app, a); val w = row(a).watchId
+        db.shop().setGiftWatch(b, w); db.shop().setGiftLook(b, look(b).copy(own = true).encode())
         val m = GiftLooks.bought(app, a, null)!!
-        assertEquals("Marked bought. Its price is still watched.", m.said); assertEquals(ShopWatch.ON, state(w)); assertNull(GiftLooks.watched(app, row(a))); assertEquals("Alma", GiftLooks.watched(app, row(b))?.name)
-        m.undo(); assertEquals("Alma", GiftLooks.watched(app, row(a))?.name)
-        val move = GiftLooks.watch(app, a, product(fjord, "Fjord", 3950))!!; assertEquals(ShopWatch.ON, state(w)); move(); assertEquals(w, row(a).watchId)
-        undoFirst(); assertNull(GiftLooks.watched(app, row(a))); assertEquals("the Undo of the first leaves the second its watch", "Alma", GiftLooks.watched(app, row(b))?.name)
-        val stop = GiftLooks.stopWatching(app, b)!!
-        assertEquals("Its price is no longer watched", stop.said); assertEquals("the last idea ends it", ShopWatch.STOPPED, state(w))
-        stop.undo(); assertEquals(ShopWatch.ON, state(w)); assertEquals("Alma", GiftLooks.watched(app, row(b))?.name)
-    }
-
-    /** A watch of the person's own is only taken off the idea. */
-    @Test fun aWatchThePersonStartedGoesOn() = runBlocking {
-        val price = PriceRead.Price(3690, "EUR", 0, -1, "Alma"); val own = ShopWatchDraft.create(app, folder, WatchDraft(alma, "teehaus-nord.example", "Alma", price, -1)).single()
-        val id = idea(); GiftLooks.watch(app, id, product(alma, "Alma", 3690)); assertEquals(own, row(id).watchId)
-        val stop = GiftLooks.stopWatching(app, id)!!
-        assertEquals("Taken off this idea. Its price is still watched.", stop.said); assertEquals(ShopWatch.ON, state(own)); assertNull(GiftLooks.watched(app, row(id)))
-        stop.undo(); assertEquals(own, row(id).watchId)
-        val ways = listOf<suspend () -> GiftLooks.Did?>({ GiftLooks.given(app, id) }, { GiftLooks.bought(app, id, null) }, { GiftLooks.takeOut(app, id) })
-        for (way in ways) { val done = way()!!; assertEquals(ShopWatch.ON, state(own)); done.undo(); assertEquals(own, row(id).watchId) }
-        GiftLooks.watch(app, id, product(fjord, "Fjord", 3950))!!(); assertEquals(ShopWatch.ON, state(own)); assertEquals(own, row(id).watchId)
-    }
-
-    /** An idea of an earlier release may hold a watch, and nothing says who started it. */
-    @Test fun aWatchOfAnEarlierReleaseGoesOn() = runBlocking {
-        val price = PriceRead.Price(3690, "EUR", 0, -1, "Alma"); val own = ShopWatchDraft.create(app, folder, WatchDraft(alma, "teehaus-nord.example", "Alma", price, -1)).single()
-        val id = idea(); db.shop().setGiftWatch(id, own); assertEquals("Marked given. Its price is still watched.", GiftLooks.given(app, id)!!.said); assertEquals(ShopWatch.ON, state(own))
+        assertEquals("Marked bought. Its prices are still watched.", m.said); assertEquals(ShopWatch.ON, state(w)); assertNull(GiftLooks.watched(app, row(a)))
+        val stop = GiftLooks.stopWatching(app, b)!!; assertEquals("Its prices are no longer watched", stop.said); assertEquals(ShopWatch.STOPPED, state(w))
+        stop.undo(); assertEquals(ShopWatch.ON, state(w)); assertEquals(w, row(b).watchId)
+        db.shop().setGiftLook(b, look(b).copy(own = false).encode())
+        val off = GiftLooks.stopWatching(app, b)!!; assertEquals("Taken off this idea. Its prices are still watched.", off.said); assertEquals(ShopWatch.ON, state(w))
+        off.undo(); assertEquals(w, row(b).watchId)
     }
 
     @Test fun takenOutEndsTheWatchOfTheIdeaAndUndoBringsBothBack() = runBlocking {
-        val id = idea(look = GiftLook(words = "teapot", at = 5, tried = 5, found = listOf(product(alma, "Alma", 3690)))); GiftLooks.watch(app, id, product(alma, "Alma", 3690)); val was = row(id)
+        val id = found(product(alma, "Alma", 3690)); GiftLooks.watch(app, id); val was = row(id)
         val out = GiftLooks.takeOut(app, id)!!
-        assertEquals("Idea taken out. Its price is no longer watched.", out.said); assertNull(db.shop().gift(id)); assertEquals(ShopWatch.STOPPED, state(was.watchId))
-        out.undo(); assertEquals(was, row(id)); assertEquals("Alma", GiftLooks.watched(app, row(id))?.name)
+        assertEquals("Idea taken out. Its prices are no longer watched.", out.said); assertNull(db.shop().gift(id)); assertEquals(ShopWatch.STOPPED, state(was.watchId))
+        out.undo(); assertEquals(was, row(id)); assertEquals(1, GiftLooks.watched(app, row(id))?.on?.size)
         assertEquals("Idea taken out", GiftLooks.takeOut(app, idea("Linen apron"))!!.said)
     }
 

@@ -67,7 +67,7 @@ class FolderAddUiTest {
         scale(v); page.runOnUiThread { page.activity.enableEdgeToEdge() }
         page.setContent { CabooseTheme(theme) { if (at > 0) key(at, turn) { FolderPage(at, "", chat, appVm) {} }; app.caboose.shop.ShopWatchHost() } }
     }
-    @After fun end() { ShopDesk.watchSheet.value = null; scale(1f); inst.runOnMainSync { store.clear() }; wipe(); Prefs.get(ctx).update { it.copy(servers = emptyList()) } }
+    @After fun end() { ShopDesk.addWatch.value = false; scale(1f); inst.runOnMainSync { store.clear() }; wipe(); Prefs.get(ctx).update { it.copy(servers = emptyList()) } }
     private fun wipe() = runBlocking<Unit> { dao.clear(); MailHub.accounts(ctx).all.toList().forEach { MailHub.accounts(ctx).remove(it.id) } }
     private fun mailbox() { MailHub.accounts(ctx).save(MailAccount(address = "mara@post.example", imapHost = "imap.post.example", smtpHost = "smtp.post.example", secret = "invented"), "", System.currentTimeMillis()) }
 
@@ -207,7 +207,7 @@ class FolderAddUiTest {
         begins()
         mailbox(); val id = runBlocking { ShopDesk.start(ctx) }
         show(id, "Your shopping"); add(); sees("Mail"); page.onAllNodes(hasText("Mail") and hasClickAction()).onLast().performClick(); waits("Add mails"); shut()
-        for ((row, to) in listOf("Receipt or invoice" to "Your server gets", "Watch" to "Add a watch", "Gift idea" to "Add an idea")) { show(id, "Your shopping"); goes(row, to); shut() }
+        for ((row, to) in listOf("Receipt or invoice" to "Your server gets", "Watch" to "What do you want to watch?", "Gift idea" to "Add an idea")) { show(id, "Your shopping"); goes(row, to); shut() }
     }
     @Test fun aMailOfYourBillsIsFoundOnItsPage() {
         begins()

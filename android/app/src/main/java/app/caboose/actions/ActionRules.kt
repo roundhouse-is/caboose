@@ -64,7 +64,7 @@ sealed interface ActionTarget {
     data class OrderLate(val orderId: Long) : ActionTarget
     data class OrderMissing(val orderId: Long) : ActionTarget
     data class CarrierAsks(val orderId: Long, val entryId: Long, val trackingUrl: String = "") : ActionTarget
-    data class WatchStill(val groupId: Long, val watchId: Long) : ActionTarget
+    data class WatchStill(val watchId: Long) : ActionTarget
     data class SubscriptionCancel(val folderId: Long, val entryId: Long, val cancelBy: String) : ActionTarget
     data class Gift(val occasion: String, val title: String, val day: String, val eventKey: String, val person: String) : ActionTarget
     data object None : ActionTarget

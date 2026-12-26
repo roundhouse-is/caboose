@@ -49,6 +49,46 @@ data class ShopPage(
     }
 }
 
+/**
+ * What the person watches: a product or a kind of thing. Its pages are the [ShopWatch] rows that name it in `groupId`, and a gift idea
+ * names it in `watchId`. It can stand here before its first page.
+ */
+@Serializable @Entity(tableName = "price_watches", indices = [Index("folderId")],
+    foreignKeys = [ForeignKey(entity = Folder::class, parentColumns = ["id"], childColumns = ["folderId"], onDelete = ForeignKey.CASCADE)])
+data class PriceWatch(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val folderId: Long,
+    val name: String,
+    /** The words that go to the web search. Blank: nothing is searched. */
+    val words: String = "",
+    /** The page of a link of the person, when the watch began with one. */
+    val link: String = "",
+    val targetCents: Long = -1,
+    /** The currency the person named with [targetCents]. Pages in another one are not compared with it. */
+    val targetCurrency: String = "EUR",
+    /** [WatchRules.ONE], [WatchRules.EACH], or blank while nobody answered. */
+    val kind: String = "",
+    val state: String = ShopWatch.ON,
+    val createdAt: Long,
+    /** Looks for more shops by itself. False for a link and for a watch from before, until the person asks for it. */
+    val more: Boolean = true,
+    /** The day of the next look, as 2027-01-09. */
+    val nextDay: String = "",
+    /** How many looks in a row found nothing. */
+    val empty: Int = 0,
+    /** The last look that a web search answered. */
+    val lookedAt: Long = 0,
+    /** How the last look ended: blank, [WatchRules.STOPPED], [WatchRules.NOTHING], [WatchRules.SILENT], [WatchRules.BROAD], or why the page of [link] cannot be read. */
+    val fault: String = "",
+    /** Pages read by the last look. */
+    val read: Int = 0,
+    val stillAt: Long = 0,
+    /** The order of something bought before, whose price for each piece is compared. */
+    val orderId: Long = 0,
+    val unit: String = "",
+)
+
+/** One shop page of a [PriceWatch]. */
 @Serializable @Entity(tableName = "shop_watches", indices = [Index("folderId")],
     foreignKeys = [ForeignKey(entity = Folder::class, parentColumns = ["id"], childColumns = ["folderId"], onDelete = ForeignKey.CASCADE)])
 data class ShopWatch(
@@ -58,6 +98,7 @@ data class ShopWatch(
     val host: String,
     val title: String,
     val currency: String = "EUR",
+    /** Only in rows and backups from before [PriceWatch], as is [stillAt]. */
     val markCents: Long = -1,
     val state: String = ON,
     val createdAt: Long,
@@ -66,18 +107,35 @@ data class ShopWatch(
     val modified: String = "",
     val fault: String = "",
     val faultSince: Long = 0,
+    /** The [PriceWatch] it belongs to. */
     @ColumnInfo(defaultValue = "0") val groupId: Long = 0,
     @ColumnInfo(defaultValue = "0") val stillAt: Long = 0,
     @ColumnInfo(defaultValue = "0") val orderId: Long = 0,
     @ColumnInfo(defaultValue = "1") val pieces: Int = 1,
     @ColumnInfo(defaultValue = "") val unit: String = "",
+    /** The page or the person said how many pieces are in a pack. */
+    @ColumnInfo(defaultValue = "0") val piecesKnown: Boolean = false,
+    /** When a later look found it. 0: it is there from the start, or the person added it. */
+    @ColumnInfo(defaultValue = "0") val foundAt: Long = 0,
+    /** What the person named and the page does not state, like Size not checked. */
+    @ColumnInfo(defaultValue = "") val note: String = "",
+    /** 1: the page may sell a used one, because the person asked for one or gave such a page. 0: only a new one. -1: from before, so the next check tells. */
+    @ColumnInfo(defaultValue = "-1") val takesUsed: Int = -1,
 ) {
     companion object {
         const val ON = "on"
         const val STOPPED = "stopped"
         const val BOUGHT = "bought"
+        /** The person took it out. It never comes back by itself. */
+        const val OUT = "out"
+        /** Found, but not sure that it fits. It waits for the person and is not checked. */
+        const val DOUBT = "doubt"
         const val ROBOTS = "robots"
         const val NOPRICE = "noprice"
+        /** A list of offers, so no price on it is that of one product. */
+        const val MANY = "many"
+        /** The page sells a used one now, and nobody asked for one. */
+        const val USED = "used"
         const val ANSWERED = "answered"
         const val SERVER = "server"
         /** The page says the item or listing is no longer offered. */
@@ -98,10 +156,14 @@ data class ShopPrice(
     val source: String = PAGE,
     @ColumnInfo(defaultValue = "-1") val stated30Cents: Long = -1,
     @ColumnInfo(defaultValue = "") val ref: String = "",
+    /** The shop said that it is sold out. */
+    @ColumnInfo(defaultValue = "0") val sold: Boolean = false,
 ) {
     companion object { const val PAGE = "page"; const val SAME = "same"; const val PERSON = "person"; const val MODEL = "model"; const val MAIL = "mail"
         /** Read in Caboose's browser, as the person's own visit, because the plain read was refused. */
-        const val BROWSER = "browser" }
+        const val BROWSER = "browser"
+        /** What a shop's data says of an item that is sold out for now. */
+        const val OUT = "OutOfStock" }
 }
 
 @Serializable @Entity(tableName = "shop_deals", indices = [Index("watchId")],
@@ -116,9 +178,11 @@ data class ShopDeal(
     val lookedAt: Long = 0,
     val laterUntil: Long = 0,
     val gone: Boolean = false,
-    val verdict: String = "mark",
+    val verdict: String = MARK,
+    /** The price without delivery of the lowest check before this one, or -1. */
+    @ColumnInfo(defaultValue = "-1") val lowCents: Long = -1,
 ) {
-    companion object { const val PIECE = "piece" }
+    companion object { const val MARK = "mark"; const val LOWEST = "lowest"; const val PIECE = "piece" }
 }
 
 @Serializable @Entity(tableName = "shop_robots")
@@ -188,6 +252,7 @@ class ShopCopy(
     val alerts: List<ShopAlert> = emptyList(),
     val gifts: List<ShopGift> = emptyList(),
     val waiting: List<WaitingItem> = emptyList(),
+    val priceWatches: List<PriceWatch> = emptyList(),
 )
 
 @Dao
@@ -230,7 +295,8 @@ interface ShopDao {
     @Query("UPDATE shop_pages SET number = :number, shop = :shop, parentId = :parentId WHERE folderId = :folderId") suspend fun setOrder(folderId: Long, number: String, shop: String, parentId: Long)
     @Query("UPDATE shop_pages SET receiptKey = :key WHERE folderId = :folderId") suspend fun setReceiptKey(folderId: Long, key: String)
 
-    @Query("SELECT * FROM shop_watches WHERE folderId = :folderId AND state = 'on' ORDER BY createdAt DESC") fun watchesFlow(folderId: Long): Flow<List<ShopWatch>>
+    @Query("SELECT * FROM shop_watches WHERE state = 'on' AND groupId IN (SELECT id FROM price_watches WHERE state = 'on') ORDER BY createdAt, id") suspend fun watched(): List<ShopWatch>
+    @Query("SELECT * FROM shop_watches WHERE state = 'on' AND groupId IN (SELECT id FROM price_watches WHERE state = 'on') ORDER BY createdAt, id") fun watchedFlow(): Flow<List<ShopWatch>>
     @Query("SELECT * FROM shop_watches WHERE folderId = :folderId ORDER BY createdAt DESC") suspend fun watchesOnce(folderId: Long): List<ShopWatch>
     @Query("SELECT * FROM shop_watches ORDER BY createdAt DESC") suspend fun allWatchesOnce(): List<ShopWatch>
     @Query("SELECT * FROM shop_watches WHERE id = :id") suspend fun watch(id: Long): ShopWatch?
@@ -240,13 +306,35 @@ interface ShopDao {
     @Query("UPDATE shop_watches SET state = :state WHERE id = :id") suspend fun setWatchState(id: Long, state: String)
     @Query("UPDATE shop_watches SET checkedAt = :at, etag = :etag, modified = :modified, fault = :fault, faultSince = :faultSince, title = :title, currency = :currency WHERE id = :id")
     suspend fun setWatchChecked(id: Long, at: Long, etag: String, modified: String, fault: String, faultSince: Long, title: String, currency: String)
-    @Query("UPDATE shop_watches SET groupId = :groupId WHERE id = :id") suspend fun setGroup(id: Long, groupId: Long)
-    @Query("UPDATE shop_watches SET stillAt = :at WHERE id = :id") suspend fun setStillAt(id: Long, at: Long)
-    @Query("UPDATE shop_watches SET stillAt = :at WHERE id = :groupId OR groupId = :groupId") suspend fun setStillGroup(groupId: Long, at: Long)
-    @Query("UPDATE shop_watches SET state = :state WHERE id = :groupId OR groupId = :groupId") suspend fun setGroupState(groupId: Long, state: String)
+
+    @Insert suspend fun insertPriceWatch(w: PriceWatch): Long
+    @Update suspend fun updatePriceWatch(w: PriceWatch)
+    @Query("SELECT * FROM price_watches WHERE id = :id") suspend fun priceWatch(id: Long): PriceWatch?
+    /** Reads and writes in one go, so a stop or a new price at the same moment is not written over. */
+    @Transaction suspend fun changePriceWatch(id: Long, to: (PriceWatch) -> PriceWatch): PriceWatch? = priceWatch(id)?.let { to(it).also { n -> updatePriceWatch(n) } }
+    @Query("SELECT * FROM price_watches WHERE id = :id") fun priceWatchFlow(id: Long): Flow<PriceWatch?>
+    @Query("SELECT id FROM price_watches WHERE createdAt = :at") fun priceWatchAtFlow(at: Long): Flow<Long?>
+    @Query("SELECT * FROM price_watches ORDER BY createdAt DESC, id DESC") suspend fun priceWatches(): List<PriceWatch>
+    @Query("SELECT * FROM price_watches ORDER BY createdAt DESC, id DESC") fun priceWatchesFlow(): Flow<List<PriceWatch>>
+    @Query("UPDATE price_watches SET state = :state WHERE id = :id") suspend fun setPriceWatchState(id: Long, state: String)
+    @Query("UPDATE price_watches SET targetCents = :cents, targetCurrency = :currency WHERE id = :id") suspend fun setTarget(id: Long, cents: Long, currency: String)
+    @Query("UPDATE price_watches SET stillAt = :at WHERE id = :id") suspend fun setStillAt(id: Long, at: Long)
+    @Query("DELETE FROM price_watches WHERE id = :id") suspend fun deletePriceWatch(id: Long)
+    @Query("DELETE FROM price_watches") suspend fun clearPriceWatches()
+    @Query("SELECT * FROM shop_watches WHERE groupId = :groupId ORDER BY createdAt, id") suspend fun pagesOf(groupId: Long): List<ShopWatch>
+    @Query("SELECT * FROM shop_watches WHERE groupId = :groupId ORDER BY createdAt, id") fun pagesOfFlow(groupId: Long): Flow<List<ShopWatch>>
+    @Query("SELECT p.* FROM shop_prices p JOIN shop_watches w ON w.id = p.watchId WHERE w.groupId = :groupId ORDER BY p.at, p.id") fun pricesOfFlow(groupId: Long): Flow<List<ShopPrice>>
+    @Query("SELECT d.* FROM shop_deals d JOIN shop_watches w ON w.id = d.watchId WHERE w.groupId = :groupId ORDER BY d.at") fun dealsOfFlow(groupId: Long): Flow<List<ShopDeal>>
+    @Query("SELECT p.* FROM shop_prices p JOIN (SELECT MAX(id) AS id FROM shop_prices GROUP BY watchId) l ON l.id = p.id") fun latestPricesFlow(): Flow<List<ShopPrice>>
+    @Query(MOVE_WATCHES) suspend fun moveWatches()
+    @Query(MOVE_PIECES) suspend fun movePieces()
+    @Query(MOVE_READS) suspend fun moveReads()
+    @Query(MOVE_DELIVERY) suspend fun moveDelivery()
+    @Query(MOVE_PAGES) suspend fun movePages()
+    @Query(MOVE_GIFTS) suspend fun moveGifts()
     @Query("DELETE FROM shop_watches WHERE id = :id") suspend fun deleteWatch(id: Long)
     @Query("UPDATE shop_watches SET orderId = :orderId WHERE id = :id") suspend fun setWatchOrder(id: Long, orderId: Long)
-    @Query("UPDATE shop_watches SET pieces = :pieces, unit = :unit WHERE id = :id") suspend fun setWatchPieces(id: Long, pieces: Int, unit: String)
+    @Query("UPDATE shop_watches SET pieces = :pieces, piecesKnown = 1 WHERE id = :id") suspend fun setPieces(id: Long, pieces: Int)
     @Query("SELECT * FROM shop_watches WHERE folderId = :folderId ORDER BY createdAt DESC") fun allFolderWatchesFlow(folderId: Long): Flow<List<ShopWatch>>
 
     @Query("SELECT * FROM waiting ORDER BY id") fun waitingFlow(): Flow<List<WaitingItem>>
@@ -261,6 +349,7 @@ interface ShopDao {
     @Query("DELETE FROM waiting WHERE ref = :ref") suspend fun dropWaitingFor(ref: Long)
     @Query("DELETE FROM waiting") suspend fun clearWaiting()
 
+    @Query("SELECT * FROM shop_prices WHERE id IN (:ids)") suspend fun pricesById(ids: List<Long>): List<ShopPrice>
     @Query("SELECT * FROM shop_prices WHERE watchId = :watchId ORDER BY at, id") suspend fun pricesOnce(watchId: Long): List<ShopPrice>
     @Query("SELECT * FROM shop_prices WHERE watchId = :watchId ORDER BY at, id") fun pricesFlow(watchId: Long): Flow<List<ShopPrice>>
     @Insert suspend fun insertPrice(p: ShopPrice): Long
@@ -272,15 +361,16 @@ interface ShopDao {
     @Query("SELECT * FROM shop_deals WHERE watchId = :watchId ORDER BY at") suspend fun dealsOnce(watchId: Long): List<ShopDeal>
     @Query("SELECT * FROM shop_deals WHERE id = :id") suspend fun deal(id: Long): ShopDeal?
     @Query("SELECT * FROM shop_deals WHERE watchId = :watchId ORDER BY at") fun dealsFlow(watchId: Long): Flow<List<ShopDeal>>
-    @Query("SELECT d.* FROM shop_deals d JOIN shop_watches w ON w.id = d.watchId WHERE w.folderId = :folderId AND d.gone = 0 AND d.lookedAt = 0 ORDER BY d.at DESC") fun openDealsFlow(folderId: Long): Flow<List<ShopDeal>>
+    @Query("SELECT d.* FROM shop_deals d JOIN shop_watches w ON w.id = d.watchId WHERE w.state = 'on' AND w.groupId IN (SELECT id FROM price_watches WHERE state = 'on') AND d.gone = 0 AND d.at >= :since ORDER BY d.at DESC") fun dealsSinceFlow(since: Long): Flow<List<ShopDeal>>
     @Query("SELECT * FROM shop_watches") fun allWatchesFlow(): Flow<List<ShopWatch>>
-    @Query("SELECT d.* FROM shop_deals d JOIN shop_watches w ON w.id = d.watchId JOIN folders f ON f.id = w.folderId WHERE d.gone = 0 ORDER BY d.at DESC") suspend fun openDealsOnce(): List<ShopDeal>
+    @Query("SELECT d.* FROM shop_deals d JOIN shop_watches w ON w.id = d.watchId WHERE w.state = 'on' AND w.groupId IN (SELECT id FROM price_watches WHERE state = 'on') AND d.gone = 0 AND d.lookedAt = 0 ORDER BY d.at DESC") suspend fun openDealsOnce(): List<ShopDeal>
     @Insert suspend fun insertDeal(d: ShopDeal): Long
     @Update suspend fun updateDeal(d: ShopDeal)
     @Query("UPDATE shop_deals SET toldAt = :at WHERE id = :id") suspend fun setDealTold(id: Long, at: Long)
     @Query("UPDATE shop_deals SET lookedAt = :at WHERE id = :id") suspend fun setDealLooked(id: Long, at: Long)
     @Query("UPDATE shop_deals SET laterUntil = :day WHERE id = :id") suspend fun setDealLater(id: Long, day: Long)
     @Query("UPDATE shop_deals SET gone = 1 WHERE watchId = :watchId AND cents < :cents AND gone = 0") suspend fun goneBelow(watchId: Long, cents: Long)
+    @Query("UPDATE shop_deals SET lookedAt = :at WHERE lookedAt = 0 AND watchId IN (SELECT id FROM shop_watches WHERE groupId = :groupId)") suspend fun lookedAll(groupId: Long, at: Long)
     @Query("UPDATE shop_deals SET gone = 0 WHERE id IN (:ids)") suspend fun dealsBack(ids: List<Long>)
     @Query("UPDATE shop_deals SET gone = 1 WHERE watchId = :watchId") suspend fun goneAll(watchId: Long)
 
@@ -326,10 +416,10 @@ interface ShopDao {
         val alerts = allAlertsOnce().filter { it.watchId in watchIds }
         val gifts = allGifts().filter { it.folderId in ids }
         val waiting = allWaiting().filter { it.ref in pageIds }.map { it.copy(failures = 0, lastAt = 0) }
-        return ShopCopy(pages, watches, prices, deals, allRobots(), alerts, gifts, waiting)
+        return ShopCopy(pages, watches, prices, deals, allRobots(), alerts, gifts, waiting, priceWatches().filter { it.folderId in ids })
     }
     @Transaction suspend fun replace(c: ShopCopy, folderIds: Set<Long>) {
-        clearPages(); clearWatches(); clearPrices(); clearDeals(); clearRobots(); clearAlerts(); clearGifts(); clearWaiting()
+        clearPages(); clearWatches(); clearPrices(); clearDeals(); clearRobots(); clearAlerts(); clearGifts(); clearWaiting(); clearPriceWatches()
         c.pages.filter { it.folderId in folderIds }.forEach { putPage(it) }
         val watches = c.watches.filter { it.folderId in folderIds }
         watches.forEach { insertWatch(it) }
@@ -339,6 +429,9 @@ interface ShopDao {
         c.robots.forEach { putRobots(it) }
         c.alerts.filter { it.watchId in watchIds }.forEach { insertAlert(it) }
         c.gifts.filter { it.folderId in folderIds }.forEach { insertGift(it) }
+        c.priceWatches.filter { it.folderId in folderIds }.forEach { insertPriceWatch(it) }
+        // A backup from before the watches had a row of their own.
+        if (c.priceWatches.isEmpty()) { moveWatches(); movePieces(); moveReads(); moveDelivery(); movePages(); moveGifts() }
         c.waiting.filter { it.ref in folderIds }.forEach { insertWaiting(it.copy(id = 0, failures = 0, nextAt = it.since, lastAt = 0)) }
     }
     @Query("SELECT * FROM shop_pages") suspend fun allPages(): List<ShopPage>
@@ -402,3 +495,31 @@ internal val MIGRATION_WAITING = listOf(
 
 /** The look in shops of a gift idea. */
 internal val MIGRATION_SHOP_GIFT_LOOK = listOf("ALTER TABLE `shop_gifts` ADD COLUMN `look` TEXT NOT NULL DEFAULT ''")
+
+/** Every watch from before gets its own row, under the number that its pages and its gift idea know it by. It looks for no new shops until the person asks. */
+internal const val MOVE_WATCHES = "INSERT INTO price_watches (id, folderId, name, words, link, targetCents, targetCurrency, kind, state, createdAt, more, nextDay, empty, lookedAt, fault, read, stillAt, orderId, unit) " +
+    "SELECT CASE WHEN groupId > 0 THEN groupId ELSE id END AS k, folderId, title, title, '', markCents, currency, 'one', " +
+    "CASE WHEN SUM(state = 'on') > 0 THEN 'on' WHEN SUM(state = 'bought') > 0 THEN 'bought' ELSE 'stopped' END, MIN(createdAt), 0, '', 0, 0, '', 0, stillAt, orderId, unit FROM shop_watches GROUP BY k"
+/** The old form asked for the pieces in a pack of something bought before. */
+internal const val MOVE_PIECES = "UPDATE shop_watches SET piecesKnown = 1 WHERE orderId > 0"
+/**
+ * A model may have read a day of delivery as its price, and it read pages in the browser too. So nobody knows what delivery cost there,
+ * nor on the days after without a change, and such a page is read again, even when it did not change.
+ */
+internal const val MOVE_READS = "UPDATE shop_watches SET etag = '', modified = '' WHERE id IN (SELECT watchId FROM shop_prices WHERE source = 'model')"
+internal const val MOVE_DELIVERY = "UPDATE shop_prices SET deliveryCents = -1 WHERE source IN ('model', 'browser') OR source = 'same' AND " +
+    "(SELECT b.source FROM shop_prices b WHERE b.watchId = shop_prices.watchId AND b.source != 'same' AND (b.at < shop_prices.at OR b.at = shop_prices.at AND b.id < shop_prices.id) ORDER BY b.at DESC, b.id DESC LIMIT 1) IN ('model', 'browser')"
+internal const val MOVE_PAGES = "UPDATE shop_watches SET groupId = id WHERE groupId = 0"
+internal const val MOVE_GIFTS = "UPDATE shop_gifts SET watchId = COALESCE((SELECT groupId FROM shop_watches WHERE shop_watches.id = shop_gifts.watchId), 0) WHERE watchId > 0"
+
+internal val MIGRATION_PRICE_WATCHES = listOf(
+    "CREATE TABLE IF NOT EXISTS `price_watches` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `folderId` INTEGER NOT NULL, `name` TEXT NOT NULL, `words` TEXT NOT NULL, `link` TEXT NOT NULL, `targetCents` INTEGER NOT NULL, `targetCurrency` TEXT NOT NULL, `kind` TEXT NOT NULL, `state` TEXT NOT NULL, `createdAt` INTEGER NOT NULL, `more` INTEGER NOT NULL, `nextDay` TEXT NOT NULL, `empty` INTEGER NOT NULL, `lookedAt` INTEGER NOT NULL, `fault` TEXT NOT NULL, `read` INTEGER NOT NULL, `stillAt` INTEGER NOT NULL, `orderId` INTEGER NOT NULL, `unit` TEXT NOT NULL, FOREIGN KEY(`folderId`) REFERENCES `folders`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+    "CREATE INDEX IF NOT EXISTS `index_price_watches_folderId` ON `price_watches` (`folderId`)",
+    "ALTER TABLE `shop_watches` ADD COLUMN `piecesKnown` INTEGER NOT NULL DEFAULT 0",
+    "ALTER TABLE `shop_watches` ADD COLUMN `foundAt` INTEGER NOT NULL DEFAULT 0",
+    "ALTER TABLE `shop_watches` ADD COLUMN `note` TEXT NOT NULL DEFAULT ''",
+    "ALTER TABLE `shop_watches` ADD COLUMN `takesUsed` INTEGER NOT NULL DEFAULT -1",
+    "ALTER TABLE `shop_prices` ADD COLUMN `sold` INTEGER NOT NULL DEFAULT 0",
+    "ALTER TABLE `shop_deals` ADD COLUMN `lowCents` INTEGER NOT NULL DEFAULT -1",
+    MOVE_WATCHES, MOVE_PIECES, MOVE_READS, MOVE_DELIVERY, MOVE_PAGES, MOVE_GIFTS,
+)

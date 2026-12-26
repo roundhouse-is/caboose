@@ -52,6 +52,7 @@ private fun FactCardView(c: FactCard, open: Boolean, acts: CardActs) {
         FactCard.BOOKING -> BookingCard(c, open, acts)
         FactCard.CONTACTS -> CardFrame(c, open) { ContactRows(c) }
         FactCard.MAILS -> CardFrame(c, open) { FoundMails(c, acts) }
+        FactCard.WATCH -> app.caboose.shop.WatchCard(c, acts)
         FactCard.PLACE -> CardFrame(c, open) { PlaceRows(c) }
         // A card of a later version. The words above it still answer.
         else -> {}

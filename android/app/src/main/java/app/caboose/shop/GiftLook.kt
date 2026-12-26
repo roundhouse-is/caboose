@@ -40,7 +40,7 @@ data class GiftLook(
     val keptFault: String = "",
     val bought: GiftProduct? = null,
     val boughtAt: Long = 0,
-    /** The watch of the idea was started from a gift idea, this one or another. False: the person started it themselves, or nothing says who. */
+    /** The watch of the idea was started from its page. False: the person started it themselves, or nothing says who. */
     val own: Boolean = false,
     /** The person typed the idea's link. False: the assistant gave it. Null: an idea from before this was kept, until [GiftDesk.settle] has told. */
     val byHand: Boolean? = null,
@@ -147,11 +147,14 @@ object GiftPage {
     enum class Lamp { NONE, AMBER, GREEN }
     data class Row(val line: String, val lamp: Lamp = Lamp.NONE)
 
-    /** The second line of an idea's row. [watched]: the product of its running watch, or null. */
-    fun row(g: ShopGift, watched: GiftProduct?, today: String): Row {
+    /** What the running watch of an idea watches. */
+    data class Watched(val kind: String, val count: Int)
+
+    /** The second line of an idea's row. [watched]: its running watch, or null. */
+    fun row(g: ShopGift, watched: Watched?, today: String): Row {
         if (g.state == ShopGift.BOUGHT) return Row("Bought", Lamp.GREEN)
         if (g.state == ShopGift.GIVEN) return Row("Given", Lamp.GREEN)
-        if (watched != null) return Row(if (watched.cents >= 0) "Watched, ${priceAt(watched)}" else "Watched at ${shop(watched)}", Lamp.AMBER)
+        if (watched != null) return Row(if (watched.count > 0) "Watching ${WatchRules.many(watched.kind, watched.count)}" else "Watching, no shop yet", Lamp.AMBER)
         val look = GiftLook.of(g.look)
         val low = sure(look, kept(g, look)).minByOrNull { it.total }
         if (low != null) return Row("From ${priceAt(low)}" + if (ShopText.dateMs(low.at) == today) "" else ", ${ShopText.day(ShopText.dateMs(low.at))}")
@@ -180,7 +183,7 @@ object GiftPage {
     private fun sure(l: GiftLook, kept: GiftProduct?): List<GiftProduct> = (listOfNotNull(kept) + l.found.filter { !it.doubt }).filter { it.cents >= 0 }.distinctBy { it.url }
 
     enum class Kind { NEW, OFF, BROAD, NOTHING, SILENT, STOPPED, PRODUCTS, DONE }
-    enum class First { NONE, WATCHED, KEPT, CHEAPEST }
+    enum class First { NONE, KEPT, CHEAPEST }
 
     /** What the page shows. [first] is the card; [others] and [doubts] are rows, cheapest first. */
     data class View(
@@ -194,13 +197,13 @@ object GiftPage {
         val choices: List<GiftProduct> get() = listOfNotNull(first) + others + doubts
     }
 
-    fun view(g: ShopGift, watched: GiftProduct?, searchOn: Boolean): View {
+    /** While the idea is watched, its page shows the watch in place of this. */
+    fun view(g: ShopGift, searchOn: Boolean): View {
         if (g.state == ShopGift.BOUGHT || g.state == ShopGift.GIVEN) return View(Kind.DONE)
         val l = GiftLook.of(g.look)
         val kept = kept(g, l)
         val fits = sure(l, kept).sortedBy { it.total }
         val (which, first) = when {
-            watched != null -> First.WATCHED to watched
             kept != null -> First.KEPT to kept
             fits.isNotEmpty() -> First.CHEAPEST to fits.first()
             else -> First.NONE to null

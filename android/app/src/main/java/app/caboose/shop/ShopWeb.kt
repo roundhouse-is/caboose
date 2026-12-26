@@ -17,8 +17,9 @@ object PriceRead {
      * [shipsTo]: the countries the shop says it delivers this to, as ISO codes, empty when it does not say. [availability]: the
      * schema.org state, like InStock or OutOfStock, empty when not stated. One offer of one shop; a watch keeps a list of them.
      */
+    /** [used]: the shop's data says used, refurbished or damaged. [facts]: the colour, size and model of its data. */
     data class Price(val cents: Long, val currency: String, val deliveryCents: Long, val listCents: Long, val title: String = "", val gone: Boolean = false,
-        val shipsTo: List<String> = emptyList(), val availability: String = "")
+        val shipsTo: List<String> = emptyList(), val availability: String = "", val used: Boolean = false, val facts: List<String> = emptyList())
 
     private val script = Regex("(?is)<script\\b[^>]*\\btype\\s*=\\s*[\"']application/ld\\+json[\"'][^>]*>(.*?)</script\\s*>")
     private val tag = Regex("(?is)<[^>]+>")
@@ -78,7 +79,17 @@ object PriceRead {
         val list = listOfSpec(offer)
         val title = p.s("name")
         val availability = offer.s("availability").substringAfterLast('/')
-        return Price(cents, currency, delivery, list, title, gone = availability in GONE, shipsTo = shipsTo(offer), availability = availability)
+        return Price(cents, currency, delivery, list, title, gone = availability in GONE, shipsTo = shipsTo(offer), availability = availability,
+            used = listOf(offer, p).map { it.s("itemCondition").substringAfterLast('/') }.any { it.isNotEmpty() && !it.startsWith("New", true) },
+            facts = listOf("color", "size", "model", "mpn").flatMap { words(p[it]) })
+    }
+
+    /** The text of a value, which may be a list or an object with a name. */
+    private fun words(e: JsonElement?): List<String> = when (e) {
+        is JsonPrimitive -> listOfNotNull(e.contentOrNull?.trim()?.takeIf { it.isNotEmpty() })
+        is JsonArray -> e.flatMap(::words)
+        is JsonObject -> words(e["name"] as? JsonPrimitive)
+        else -> emptyList()
     }
 
     private fun deliveryOf(offer: JsonObject): Long? {
@@ -214,13 +225,15 @@ object ShopCheck {
         fun fault(code: String) = watch.copy(checkedAt = now, fault = code, faultSince = if (watch.fault == code && watch.faultSince > 0) watch.faultSince else now)
         val html = runCatching { browser(watch.url) }.getOrNull()
         val got = html?.let { ShopWatchDraft.rendered(watch.url, watch.host, it, ask) }
+        val takes = takes(watch.takesUsed, (got as? ShopWatchDraft.ReadResult.Ok)?.page?.price?.used == true)
         val updated = when {
             html == null -> fault(ShopWatch.ANSWERED)
+            takes == null -> fault(ShopWatch.USED)
             got is ShopWatchDraft.ReadResult.Ok -> {
                 val p = got.page.price
-                store.addPrice(ShopPrice(watchId = watch.id, at = now, cents = p.cents, deliveryCents = p.deliveryCents, listCents = p.listCents, currency = p.currency, source = ShopPrice.BROWSER, stated30Cents = got.page.stated30Cents))
-                store.markDealsGone(watch.id, total(p.cents, p.deliveryCents))
-                watch.copy(checkedAt = now, fault = "", faultSince = 0, currency = p.currency.ifBlank { watch.currency })
+                store.addPrice(ShopPrice(watchId = watch.id, at = now, cents = p.cents, deliveryCents = p.deliveryCents, listCents = p.listCents, currency = p.currency, source = ShopPrice.BROWSER, stated30Cents = got.page.stated30Cents, sold = p.availability == ShopPrice.OUT))
+                ended(store, watch, p.currency, total(p.cents, p.deliveryCents))
+                watch.copy(checkedAt = now, fault = "", faultSince = 0, currency = p.currency.ifBlank { watch.currency }, takesUsed = takes)
             }
             got is ShopWatchDraft.ReadResult.Fail -> fault(got.fault)
             else -> fault(ShopWatch.NOPRICE)
@@ -243,7 +256,7 @@ object ShopCheck {
         val res = ShopFetch.get(watch.url, headers)
         if (res.status == 304) {
             val last = store.prices(watch.id).lastOrNull()
-            if (last != null) store.addPrice(ShopPrice(watchId = watch.id, at = now, cents = last.cents, deliveryCents = last.deliveryCents, listCents = last.listCents, currency = last.currency, source = ShopPrice.SAME, stated30Cents = last.stated30Cents))
+            if (last != null) store.addPrice(ShopPrice(watchId = watch.id, at = now, cents = last.cents, deliveryCents = last.deliveryCents, listCents = last.listCents, currency = last.currency, source = ShopPrice.SAME, stated30Cents = last.stated30Cents, sold = last.sold))
             val updated = watch.copy(checkedAt = now, fault = "", faultSince = 0, etag = res.etag.ifBlank { watch.etag }, modified = res.modified.ifBlank { watch.modified })
             store.updateWatch(updated)
             return updated
@@ -253,15 +266,16 @@ object ShopCheck {
             val price = PriceRead.of(res.body, res.url.ifBlank { watch.url })
             if (price?.gone == true) return gone(store, watch, now)
             if (price != null) {
+                val takes = takes(watch.takesUsed, price.used) ?: return faulty(store, watch, ShopWatch.USED, now)
                 var stated30 = -1L
                 if (price.listCents >= 0) {
                     val result = readModel(res.body, pageRead)
                     if (result == null) return serverFault(store, watch, now)
                     stated30 = result.stated30Cents
                 }
-                store.addPrice(ShopPrice(watchId = watch.id, at = now, cents = price.cents, deliveryCents = price.deliveryCents, listCents = price.listCents, currency = price.currency, source = ShopPrice.PAGE, stated30Cents = stated30))
-                store.markDealsGone(watch.id, total(price.cents, price.deliveryCents))
-                val updated = watch.copy(checkedAt = now, fault = "", faultSince = 0, etag = res.etag, modified = res.modified, title = price.title.ifBlank { watch.title }, currency = price.currency.ifBlank { watch.currency })
+                store.addPrice(ShopPrice(watchId = watch.id, at = now, cents = price.cents, deliveryCents = price.deliveryCents, listCents = price.listCents, currency = price.currency, source = ShopPrice.PAGE, stated30Cents = stated30, sold = price.availability == ShopPrice.OUT))
+                ended(store, watch, price.currency, total(price.cents, price.deliveryCents))
+                val updated = watch.copy(checkedAt = now, fault = "", faultSince = 0, etag = res.etag, modified = res.modified, title = price.title.ifBlank { watch.title }, currency = price.currency.ifBlank { watch.currency }, takesUsed = takes)
                 store.updateWatch(updated)
                 return updated
             }
@@ -269,15 +283,16 @@ object ShopCheck {
             if (result == null) return serverFault(store, watch, now)
             if (result.gone) return gone(store, watch, now)
             if (result.cents < 0) {
-                val updated = watch.copy(checkedAt = now, fault = ShopWatch.NOPRICE, faultSince = if (watch.fault == ShopWatch.NOPRICE && watch.faultSince > 0) watch.faultSince else now)
+                val updated = (if (result.many) ShopWatch.MANY else ShopWatch.NOPRICE).let { f -> watch.copy(checkedAt = now, fault = f, faultSince = if (watch.fault == f && watch.faultSince > 0) watch.faultSince else now) }
                 store.updateWatch(updated)
                 return updated
             }
+            val takes = takes(watch.takesUsed, result.used) ?: return faulty(store, watch, ShopWatch.USED, now)
             val total = total(result.cents, result.deliveryCents)
-            store.addPrice(ShopPrice(watchId = watch.id, at = now, cents = result.cents, deliveryCents = result.deliveryCents, listCents = result.listCents, currency = result.currency, source = ShopPrice.MODEL, stated30Cents = result.stated30Cents))
-            store.markDealsGone(watch.id, total)
+            store.addPrice(ShopPrice(watchId = watch.id, at = now, cents = result.cents, deliveryCents = result.deliveryCents, listCents = result.listCents, currency = result.currency, source = ShopPrice.MODEL, stated30Cents = result.stated30Cents, sold = result.stock == "out"))
+            ended(store, watch, result.currency, total)
             val updated = watch.copy(checkedAt = now, fault = "", faultSince = 0, etag = res.etag, modified = res.modified,
-                title = result.title.ifBlank { watch.title }, currency = result.currency.ifBlank { watch.currency }, pieces = if (result.pieces > 0) result.pieces else watch.pieces, unit = result.unit.ifBlank { watch.unit })
+                title = result.title.ifBlank { watch.title }, currency = result.currency.ifBlank { watch.currency }, pieces = if (result.pieces > 0) result.pieces else watch.pieces, piecesKnown = watch.piecesKnown || result.pieces > 0, unit = result.unit.ifBlank { watch.unit }, takesUsed = takes)
             store.updateWatch(updated)
             return updated
         }
@@ -291,17 +306,20 @@ object ShopCheck {
         return pageRead(PageRead.visible(html))
     }
 
-    private suspend fun gone(store: ShopStore, watch: ShopWatch, now: Long): ShopWatch {
-        val updated = watch.copy(checkedAt = now, fault = ShopWatch.GONE, faultSince = if (watch.fault == ShopWatch.GONE && watch.faultSince > 0) watch.faultSince else now)
+    private suspend fun gone(store: ShopStore, watch: ShopWatch, now: Long) = faulty(store, watch, ShopWatch.GONE, now)
+    private suspend fun serverFault(store: ShopStore, watch: ShopWatch, now: Long) = faulty(store, watch, ShopWatch.SERVER, now)
+    private suspend fun faulty(store: ShopStore, watch: ShopWatch, fault: String, now: Long): ShopWatch {
+        val updated = watch.copy(checkedAt = now, fault = fault, faultSince = if (watch.fault == fault && watch.faultSince > 0) watch.faultSince else now)
         store.updateWatch(updated)
         return updated
     }
 
-    private suspend fun serverFault(store: ShopStore, watch: ShopWatch, now: Long): ShopWatch {
-        val updated = watch.copy(checkedAt = now, fault = ShopWatch.SERVER, faultSince = if (watch.fault == ShopWatch.SERVER && watch.faultSince > 0) watch.faultSince else now)
-        store.updateWatch(updated)
-        return updated
-    }
+    /** Takes back the drops that a new sum of [total] is above. A page that changed its currency has none left. */
+    suspend fun ended(store: ShopStore, watch: ShopWatch, currency: String, total: Long) =
+        store.markDealsGone(watch.id, if (currency.isNotBlank() && currency != watch.currency) Long.MAX_VALUE else total)
+
+    /** What a page that [takes] used ones or not takes after a day on which it sold a [used] one or a new one, see [ShopWatch.takesUsed]. Null: the price of the day does not count. */
+    fun takes(takes: Int, used: Boolean): Int? = if (takes >= 0) takes.takeIf { it == 1 || !used } else if (used) 1 else 0
 
     fun total(cents: Long, deliveryCents: Long): Long = cents + if (deliveryCents >= 0) deliveryCents else 0
 }

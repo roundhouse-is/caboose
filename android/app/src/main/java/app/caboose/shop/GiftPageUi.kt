@@ -74,9 +74,9 @@ internal suspend fun giftBought(ctx: Context, id: Long, p: GiftProduct?, snack: 
 /** Which product was bought. Without anything to choose from the idea is marked at once. [scope] is that of the page, since the Undo outlives this sheet. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun GiftWhichOne(g: ShopGift, watched: GiftProduct?, snack: SnackbarHostState, scope: CoroutineScope, onClose: () -> Unit) {
+internal fun GiftWhichOne(g: ShopGift, watched: PriceWatches.State?, snack: SnackbarHostState, scope: CoroutineScope, onClose: () -> Unit) {
     val ctx = LocalContext.current
-    val choices = remember(g, watched) { GiftPage.view(g, watched, true).choices }
+    val choices = remember(g, watched) { watched?.let(GiftLooks::products)?.ifEmpty { null } ?: GiftPage.view(g, true).choices }
     fun pick(p: GiftProduct?) { onClose(); scope.launch { giftBought(ctx, g.id, p, snack) } }
     if (choices.isEmpty()) { LaunchedEffect(g.id) { pick(null) }; return }
     ModalBottomSheet(onDismissRequest = onClose, sheetState = wholeSheet(), containerColor = C.bg, contentColor = C.text, shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)) {
@@ -116,8 +116,7 @@ private fun GiftScreen(g: ShopGift, onClose: () -> Unit) {
     val settings by Prefs.get(ctx).flow.collectAsStateWithLifecycle()
     val searchOn = remember(settings) { ShopTool.searchOn(ctx) }
     val looks by GiftLooks.live.collectAsStateWithLifecycle()
-    val watches by remember { dao.allWatchesFlow() }.collectAsStateWithLifecycle(emptyList())
-    val watched by produceState<GiftProduct?>(null, g.watchId, watches) { value = GiftLooks.watched(ctx, g) }
+    val watch = rememberWatch(g.watchId).value?.takeIf { it.state.watch.state == ShopWatch.ON }
     val snack = remember { SnackbarHostState() }
     var again by rememberSaveable { mutableStateOf(false) }
     var linking by rememberSaveable { mutableStateOf(false) }
@@ -127,14 +126,14 @@ private fun GiftScreen(g: ShopGift, onClose: () -> Unit) {
 
     val today = java.time.LocalDate.now().toString()
     val look = remember(g.look) { GiftLook.of(g.look) }
-    val view = remember(g, watched, searchOn) { GiftPage.view(g, watched, searchOn) }
+    val view = remember(g, searchOn) { GiftPage.view(g, searchOn) }
     val live = looks[g.id]
     val done = view.kind == GiftPage.Kind.DONE
     val words = look.words.ifEmpty { GiftPage.words(g.idea, GiftPage.names(g)) }
     // Offered only where an app of the phone takes it.
     val toBrowser: (() -> Unit)? = remember(words) { browserSearch(words).takeIf { words.isNotEmpty() && it.resolveActivity(ctx.packageManager) != null } }?.let { i -> { ShareFiles.startOrSay(ctx, i, false) } }
 
-    fun watch(p: GiftProduct) { scope.launch { GiftLooks.watch(ctx, g.id, p)?.let { undo -> if (snack.offerUndo(ctx, "Watching its price")) undo() } } }
+    fun watch() { scope.launch { GiftLooks.watch(ctx, g.id)?.let { if (snack.offerUndo(ctx, it.said)) it.undo() } } }
     fun unwatch() { scope.launch { GiftLooks.stopWatching(ctx, g.id)?.let { if (snack.offerUndo(ctx, it.said)) it.undo() } } }
 
     FullScreenDialog(C.bg, onClose) {
@@ -151,10 +150,11 @@ private fun GiftScreen(g: ShopGift, onClose: () -> Unit) {
                     Head(g, view, today) { if (done) scope.launch { GiftLooks.unmark(ctx, g.id) } else buying = true }
                     Rule()
                     if (done) look.bought?.let { p -> Bought(p, today) { openShop(ctx, p) } }
+                    else if (watch != null) WatchBody(watch, snack, onClose, null, ::unwatch) { onClose(); GiftDesk.startIdea.value = GiftTarget(g.occasion, g.title, g.day, g.eventKey, g.person) }
                     else {
                         val looking = live != null || view.kind == GiftPage.Kind.NEW
-                        if (looking) Looking(live ?: GiftLooks.Live(), view.kind == GiftPage.Kind.PRODUCTS)
-                        if (view.kind == GiftPage.Kind.PRODUCTS) Products(view, look, { GiftPage.ownDay(it, if (searchOn) look.at else 0, today) }, ::watch, ::unwatch) { scope.launch { giftBought(ctx, g.id, it, snack) } }
+                        if (looking) { Looking(live ?: GiftLooks.Live(), view.kind == GiftPage.Kind.PRODUCTS); if (view.kind != GiftPage.Kind.PRODUCTS && searchOn) WatchThese(::watch) }
+                        if (view.kind == GiftPage.Kind.PRODUCTS) Products(view, look, { GiftPage.ownDay(it, if (searchOn) look.at else 0, today) }, ::watch) { scope.launch { giftBought(ctx, g.id, it, snack) } }
                         if (!looking) when (view.kind) {
                             GiftPage.Kind.PRODUCTS -> if (searchOn) Foot(GiftPage.lookedUp(look, today)) { again = true } else SearchOff(null, null, onClose)
                             GiftPage.Kind.BROAD -> Told("Many things would fit", "Caboose did not look in shops yet. Pick a more exact idea first, then prices can be compared.",
@@ -174,7 +174,7 @@ private fun GiftScreen(g: ShopGift, onClose: () -> Unit) {
         }
         if (again) WordsSheet(words, { again = false }) { again = false; GiftLooks.again(ctx, g.id, it) }
         if (linking) LinkSheet(g, { linking = false }) { link -> linking = false; scope.launch { GiftLooks.addLink(ctx, g.id, link) } }
-        if (buying) GiftWhichOne(g, watched, snack, scope) { buying = false }
+        if (buying) GiftWhichOne(g, watch?.state, snack, scope) { buying = false }
     }
 }
 
@@ -205,25 +205,25 @@ private fun Looking(live: GiftLooks.Live, more: Boolean) {
 
 /** A part's heading with a quiet word at its end; one under the other in large text. */
 @Composable
-private fun PartHead(title: String, end: String = "") {
+internal fun PartHead(title: String, end: String = "") {
     if (end.isEmpty()) Section(title)
     else if (bigText()) Column { Section(title); Stencil(end) }
     else Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Section(title, Modifier.weight(1f)); Stencil(end) }
 }
 
 @Composable
-private fun Products(v: GiftPage.View, look: GiftLook, day: (GiftProduct) -> String, onWatch: (GiftProduct) -> Unit, onUnwatch: () -> Unit, onBought: (GiftProduct) -> Unit) {
+private fun Products(v: GiftPage.View, look: GiftLook, day: (GiftProduct) -> String, onWatch: () -> Unit, onBought: (GiftProduct) -> Unit) {
     val ctx = LocalContext.current
     @Composable fun rows(list: List<GiftProduct>) = Panel {
-        list.forEachIndexed { i, p -> if (i > 0) Rule(); ProductRow(p, day(p), { openShop(ctx, p) }, { onWatch(p) }, { onBought(p) }) }
+        list.forEachIndexed { i, p -> if (i > 0) Rule(); ProductRow(p, day(p), { openShop(ctx, p) }) { onBought(p) } }
     }
     v.first?.let { p ->
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             when (v.firstIs) {
-                GiftPage.First.WATCHED -> PartHead("Watched")
                 GiftPage.First.KEPT -> PartHead("The page you kept")
                 else -> PartHead("In shops", if (v.others.isNotEmpty()) "Cheapest first" else "")
             }
+            if ((listOf(p) + v.others).any { it.cents >= 0 }) WatchThese(onWatch)
             Column(Modifier.fillMaxWidth().clip(CardShape).background(C.surface).border(3.dp, C.text, CardShape).padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(p.name.ifBlank { GiftPage.shop(p) }, style = T.bold.copy(fontSize = 18.sp, lineHeight = 24.sp), color = C.text, modifier = Modifier.semantics { heading() })
                 if (p.cents >= 0) {
@@ -236,13 +236,7 @@ private fun Products(v: GiftPage.View, look: GiftLook, day: (GiftProduct) -> Str
                     Text(GiftPage.shop(p), style = T.body, color = C.text)
                     Text(WatchFaults.link(look.keptFault), style = T.small, color = C.text2)
                 }
-                val on = v.firstIs == GiftPage.First.WATCHED
-                if (on) GiftLampLine("Checked once a day. You hear when it gets cheaper.", GiftPage.Lamp.AMBER)
-                val open = @Composable { PrimaryButton("Open the shop", if (p.cents < 0) Modifier.fillMaxWidth() else Modifier) { openShop(ctx, p) } }
-                if (p.cents < 0 && !on) open() else ButtonPair {
-                    OutlineButton(if (on) "Stop watching" else "Watch its price") { if (on) onUnwatch() else onWatch(p) }
-                    open()
-                }
+                PrimaryButton("Open the shop", Modifier.fillMaxWidth()) { openShop(ctx, p) }
             }
         }
         if (v.others.isNotEmpty()) {
@@ -253,8 +247,12 @@ private fun Products(v: GiftPage.View, look: GiftLook, day: (GiftProduct) -> Str
     if (v.doubts.isNotEmpty()) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { PartHead("Not sure these fit"); rows(v.doubts) }
 }
 
+/** One tap for the whole list, also while Caboose is still looking. */
 @Composable
-private fun ProductRow(p: GiftProduct, day: String, onOpen: () -> Unit, onWatch: () -> Unit, onBought: () -> Unit) {
+private fun WatchThese(onWatch: () -> Unit) = OutlineButton("Watch these prices", Modifier.fillMaxWidth(), onClick = onWatch)
+
+@Composable
+private fun ProductRow(p: GiftProduct, day: String, onOpen: () -> Unit, onBought: () -> Unit) {
     val menu = remember(p.url) { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth().clickable(onClickLabel = "open the shop", role = Role.Button, onClick = onOpen).padding(start = 14.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -263,18 +261,15 @@ private fun ProductRow(p: GiftProduct, day: String, onOpen: () -> Unit, onWatch:
             if (p.cents >= 0) Text(GiftPage.delivery(p), style = T.small, color = C.text2)
             if (p.cents >= 0 && day.isNotEmpty()) Text(day, style = T.small, color = C.text2)
         }
-        MoreMenu(listOfNotNull(
-            if (p.cents >= 0) MsgAction("Watch its price") { menu.value = false; onWatch() } else null,
-            MsgAction("Bought this one") { menu.value = false; onBought() },
-        ), C.text2, "More for ${p.name}", menu)
+        MoreMenu(listOf(MsgAction("Bought this one") { menu.value = false; onBought() }), C.text2, "More for ${p.name}", menu)
     }
 }
 
 @Composable
-private fun Foot(line: String, onAgain: () -> Unit) {
+internal fun Foot(line: String, word: String = "Look again", onAgain: () -> Unit) {
     val act = @Composable {
         Box(Modifier.heightIn(min = 48.dp).focusRing().clickable(role = Role.Button, onClick = onAgain), contentAlignment = Alignment.CenterStart) {
-            Text("Look again", style = T.bold, color = C.text, textDecoration = TextDecoration.Underline)
+            Text(word, style = T.bold, color = C.text, textDecoration = TextDecoration.Underline)
         }
     }
     if (bigText()) Column { Text(line, style = T.small, color = C.text2); act() }
@@ -282,12 +277,12 @@ private fun Foot(line: String, onAgain: () -> Unit) {
 }
 
 @Composable
-private fun Title(text: String) = Text(text, style = T.bold.copy(fontSize = 22.sp, lineHeight = 28.sp), color = C.text, modifier = Told.semantics { heading() })
+internal fun PageTitle(text: String) = Text(text, style = T.bold.copy(fontSize = 22.sp, lineHeight = 28.sp), color = C.text, modifier = Told.semantics { heading() })
 
 /** What stands where products would: a title, what it means, the main action and one other. */
 @Composable
 private fun Told(title: String, line: String, main: String, onMain: () -> Unit, other: String, onOther: (() -> Unit)?) = Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-    Title(title)
+    PageTitle(title)
     Text(line, style = T.body, color = C.text)
     PrimaryButton(main, Modifier.fillMaxWidth(), onClick = onMain)
     if (onOther != null) OutlineButton(other, Modifier.fillMaxWidth(), onClick = onOther)
@@ -297,7 +292,7 @@ private fun Told(title: String, line: String, main: String, onMain: () -> Unit, 
 private fun Nothing(look: GiftLook, toBrowser: (() -> Unit)?, onAgain: (String) -> Unit) {
     var words by rememberSaveable(look.tried) { mutableStateOf(look.words) }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Title("No shop with a price found")
+        PageTitle("No shop with a price found")
         Text((if (look.read == 1) "Caboose read 1 shop page. " else if (look.read > 1) "Caboose read ${look.read} shop pages. " else "") + "Other words may help.", style = T.body, color = C.text)
         Text("Words for the search", style = T.bold, color = C.text)
         Field(words, "glass teapot with a warmer", label = "Words for the search") { words = it }
@@ -340,14 +335,14 @@ private fun Bought(p: GiftProduct, today: String, onOpen: () -> Unit) = Part("Yo
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun OneFieldSheet(title: String, label: String, hint: String, note: String, start: String, main: String, onClose: () -> Unit, fault: (String) -> String?, onDone: (String) -> Unit) {
+internal fun OneFieldSheet(title: String, label: String, hint: String, note: String, start: String, main: String, onClose: () -> Unit, fault: (String) -> String?, shown: Boolean = true, onDone: (String) -> Unit) {
     var value by rememberSaveable { mutableStateOf(start) }
     var said by rememberSaveable { mutableStateOf("") }
     ModalBottomSheet(onDismissRequest = onClose, sheetState = wholeSheet(), containerColor = C.bg, contentColor = C.text, shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().imePadding()) {
             Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Display(title, 28)
-                Text(label, style = T.bold, color = C.text)
+                if (shown) Text(label, style = T.bold, color = C.text)
                 Field(value, hint, label = label) { value = it; said = "" }
                 if (said.isNotEmpty()) Text(said, style = T.body, color = C.text, modifier = Told)
                 Text(note, style = T.small, color = C.text2)
@@ -364,9 +359,9 @@ private fun OneFieldSheet(title: String, label: String, hint: String, note: Stri
 
 @Composable
 private fun WordsSheet(words: String, onClose: () -> Unit, onLook: (String) -> Unit) =
-    OneFieldSheet("Look again", "Words for the search", "glass teapot with a warmer", "Only these words go to the web search.", words, "Look again", onClose, { null }, onLook)
+    OneFieldSheet("Look again", "Words for the search", "glass teapot with a warmer", "Only these words go to the web search.", words, "Look again", onClose, { null }, onDone = onLook)
 
 @Composable
 private fun LinkSheet(g: ShopGift, onClose: () -> Unit, onLink: (String) -> Unit) =
     OneFieldSheet("Add a link", "Link of the shop page", "https://shop.example/item", "Caboose reads the price on this page.", GiftPage.link(g), "Read the page", onClose,
-        { if (GiftPage.web(ShopLinks.one(it).ifEmpty { it.trim() })) null else "This is not a web link. It starts with https://." }, onLink)
+        { if (GiftPage.web(ShopLinks.one(it).ifEmpty { it.trim() })) null else "This is not a web link. It starts with https://." }, onDone = onLink)

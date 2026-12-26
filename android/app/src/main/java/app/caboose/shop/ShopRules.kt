@@ -67,6 +67,27 @@ object ShopText {
         return normal.toBigDecimalOrNull()?.multiply(BigDecimal(100))?.setScale(0, RoundingMode.HALF_UP)?.toLong()
     }
 
+    val currencies: Set<String> by lazy { java.util.Currency.getAvailableCurrencies().map { it.currencyCode }.toSet() }
+    private val dollars = setOf("AUD", "CAD", "HKD", "MXN", "NZD", "SGD", "TWD")
+    private val crowns = setOf("DKK", "ISK", "NOK", "SEK")
+
+    data class Sum(val cents: Long, val currency: String)
+    /** A sum as a person says it, with the currency they name, else that of their [home]. */
+    fun sum(text: String, home: String): Sum? {
+        val here = home.ifEmpty { "EUR" }
+        fun says(words: String) = Regex("(?i)(?<!\\p{L})(?:$words)(?!\\p{L})").containsMatchIn(text)
+        val named = Regex("(?<!\\p{L})[A-Z]{3}(?!\\p{L})").findAll(text).map { it.value }.firstOrNull { it in currencies } ?: when {
+            '\u20AC' in text || says("euros?|eur") -> "EUR"
+            '\u00A3' in text || says("pounds?") -> "GBP"
+            '$' in text || says("dollars?") -> if (here in dollars) here else "USD"
+            '\u00A5' in text || says("yen") -> if (here == "CNY") here else "JPY"
+            says("zł") -> "PLN"
+            says("kr") -> if (here in crowns) here else "SEK"
+            else -> here
+        }
+        return cents(text)?.let { Sum(it, named) }
+    }
+
     private const val NBSP = "\u00A0"
     fun money(cents: Long, currency: String = "EUR"): String {
         val v = BigDecimal.valueOf(cents).divide(BigDecimal(100))
@@ -632,88 +653,44 @@ object ReturnDay {
     }
 }
 
-/** Judges a watch's newest price against the rest of its record. */
+/** What stands beside the newest price of a page: the shop's own discount, and the price for each piece of something bought before. What counts as a drop is in [WatchRules.drops]. */
 object Verdict {
-    data class Row(val day: String, val cents: Long, val deliveryCents: Long, val source: String = "page")
-    data class Result(val verdict: String, val words: String, val deal: Boolean, val flag: String)
+    data class Row(val day: String, val cents: Long, val deliveryCents: Long)
+    /** [void]: the shop's own lowest price of the last 30 days denies its discount, so the price is no drop. */
+    data class Result(val piece: String, val flag: String, val void: Boolean)
     fun total(r: Row): Long = r.cents + if (r.deliveryCents >= 0) r.deliveryCents else 0
 
-    fun of(record: List<Row>, markCents: Long, listCents: Long, toldCents: List<Long>, stated30Cents: Long = -1, pieces: Int = 1, unit: String = "", orderTotalCents: Long = -1, orderPieces: Int = 1, orderDay: String = ""): Result {
-        if (record.isEmpty()) return Result("", "", false, "")
-        val newest = record.last(); val newestTotal = total(newest)
-        val earlier = record.dropLast(1)
-        var verdict = ""; var words = ""
-        if (markCents >= 0 && newestTotal <= markCents) {
-            verdict = "mark"
-            words = "Under your ${ShopText.money(markCents)}."
-            if (newest.deliveryCents < 0) words += " Delivery not stated on the page."
-        } else if (earlier.isNotEmpty()) {
-            val first = ShopText.date(record.first().day); val last = ShopText.date(newest.day)
-            val days = if (first != null && last != null) java.time.temporal.ChronoUnit.DAYS.between(first, last) else 0
-            if (days >= 7 && earlier.all { total(it) > newestTotal }) {
-                verdict = "lowest"
-                words = "The lowest Caboose has seen since it began watching on ${ShopText.day(record.first().day)}."
-            }
+    /** [pieces] is 0 while nobody knows how many are in a pack. */
+    fun of(record: List<Row>, listCents: Long, stated30Cents: Long = -1, pieces: Int = 1, unit: String = "", orderTotalCents: Long = -1, orderPieces: Int = 1, orderDay: String = ""): Result {
+        val now = record.lastOrNull()?.let(::total) ?: return Result("", "", false)
+        val void = listCents >= 0 && stated30Cents in 0..now
+        var piece = ""
+        if (orderTotalCents > 0 && orderPieces > 0 && pieces > 0) {
+            fun each(cents: Long, n: Int) = BigDecimal.valueOf(cents).divide(BigDecimal.valueOf(n.toLong()), 0, RoundingMode.HALF_UP).toLong()
+            val today = each(now, pieces); val then = each(orderTotalCents, orderPieces); val u = unit.trim().ifEmpty { "piece" }
+            if (today < then) piece = "Cheaper per $u than last time: ${ShopText.money(today)} a $u. You paid ${ShopText.money(then)} on ${ShopText.day(orderDay)}."
         }
-        if (verdict.isNotEmpty() && stated30Cents >= 0 && stated30Cents > newestTotal) {
-            words += " ${ShopText.money(stated30Cents - newestTotal)} under the shop's own lowest price of the last 30 days."
+        // Like with like: a sum with delivery is compared only with one that has it too.
+        val last = record.last(); fun beside(a: Row, b: Row) = if (a.deliveryCents >= 0 && b.deliveryCents >= 0) total(a) else a.cents
+        val low = record.dropLast(1).filter { beside(it, last) <= beside(last, it) }.minWithOrNull(compareBy({ beside(it, last) }, { it.day }))
+        val flag = when {
+            void -> "Not lower than before. The shop's own lowest price of the last 30 days was ${ShopText.money(stated30Cents)}."
+            listCents < 0 -> ""
+            else -> "The discount is from a list price, not from an earlier price at this shop." + if (low == null) "" else " Not lower than before. Caboose saw ${ShopText.money(beside(low, last))} here on ${ShopText.day(low.day)}."
         }
-        if (verdict.isEmpty() && orderTotalCents > 0 && orderPieces > 0 && pieces > 0) {
-            val perToday = BigDecimal.valueOf(newestTotal).divide(BigDecimal.valueOf(pieces.toLong()), 0, RoundingMode.HALF_UP).toLong()
-            val perOrder = BigDecimal.valueOf(orderTotalCents).divide(BigDecimal.valueOf(orderPieces.toLong()), 0, RoundingMode.HALF_UP).toLong()
-            if (perToday < perOrder) {
-                verdict = "piece"
-                val u = unit.trim().ifEmpty { "piece" }
-                words = "Cheaper per $u than last time: ${ShopText.money(perToday)} a $u. You paid ${ShopText.money(perOrder)} on ${ShopText.day(orderDay)}."
-            }
-        }
-        val redFlag = listCents >= 0 && stated30Cents >= 0 && stated30Cents <= newestTotal
-        var flag = ""
-        if (redFlag) {
-            verdict = ""; words = ""
-            flag = "Not lower than before. The shop's own lowest price of the last 30 days was ${ShopText.money(stated30Cents)}."
-        } else if (listCents >= 0) {
-            flag = "The discount is from a list price, not from an earlier price at this shop."
-            val lower = earlier.filter { total(it) <= newestTotal }
-            if (lower.isNotEmpty()) {
-                val low = lower.minOf { total(it) }
-                val on = lower.filter { total(it) == low }.minByOrNull { it.day }
-                if (on != null) flag += " Not lower than before. Caboose saw ${ShopText.money(low)} here on ${ShopText.day(on.day)}."
-            }
-        }
-        val deal = verdict.isNotEmpty() && newestTotal !in toldCents
-        return Result(verdict, words, deal, flag)
+        return Result(piece, flag, void)
     }
 }
 
-/** When and how the one deal notice of the day goes out. */
+/** When the one notice of a day about cheaper prices goes out. Its words are in [WatchRules.notice]. */
 object DealNotice {
-    data class Deal(val title: String, val foundAt: String)
-    data class Plan(val send: String, val at: String, val title: String, val body: String, val lockedTitle: String, val lockedBody: String)
+    const val LOCKED = "A deal from your watches"
+    const val LOCKED_LINE = "Unlock to see it"
 
-    private val fmt = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm", Locale.ENGLISH)
-
-    fun plan(deals: List<Deal>, lastNoticeDay: String?, now: String): Plan {
-        val none = Plan("none", "", "", "", "", "")
-        if (deals.isEmpty()) return none
-        val nowAt = ShopText.dateTime(now) ?: return none
-        val quiet = nowAt.hour >= 22 || nowAt.hour < 7
-        val target = when {
-            !quiet -> nowAt.withSecond(0).withNano(0)
-            nowAt.hour >= 22 -> nowAt.toLocalDate().plusDays(1).atTime(7, 0)
-            else -> nowAt.toLocalDate().atTime(7, 0)
-        }
-        if (lastNoticeDay == target.toLocalDate().toString()) return none
-        val first = deals.sortedBy { it.foundAt }.first().title
-        val title = if (deals.size == 1) "A deal from your watches" else "${deals.size} deals from your watches"
-        return Plan(
-            send = if (quiet) "at" else "now",
-            at = target.format(fmt),
-            title = title,
-            body = first,
-            lockedTitle = "A deal from your watches",
-            lockedBody = "Unlock to see it",
-        )
+    /** The time for the notice: [now], or 7:00 when it is night. Null when that day had one. */
+    fun at(lastNoticeDay: String, now: LocalDateTime): LocalDateTime? {
+        val at = when { now.hour >= 22 -> now.toLocalDate().plusDays(1).atTime(7, 0); now.hour < 7 -> now.toLocalDate().atTime(7, 0); else -> now }
+        return at.takeIf { it.toLocalDate().toString() != lastNoticeDay }
     }
 }
 

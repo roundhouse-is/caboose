@@ -88,7 +88,7 @@ internal fun folderTitle(page: ShopPage?, f: Folder?, entries: List<FolderEntry>
 @Composable
 internal fun FolderShopTop(page: ShopPage?, id: Long, f: Folder, mails: List<FolderMail>, entries: List<FolderEntry>, files: List<FolderFile>, closed: Boolean, acts: FolderShopActs, snack: SnackbarHostState, onOpenMail: (Long) -> Unit, onOpenFile: (FolderFile) -> Unit) {
     when {
-        page?.role == ShopPage.SHOPPING -> ShopHome(id, f, closed, onOpenOrder = { Links.wanted.value = Place.Folder(it) }, onOpenDeal = { ShopDesk.dealOpen.value = it }, onSnack = acts::say, snack = snack)
+        page?.role == ShopPage.SHOPPING -> ShopHome(id, f, closed, onOpenOrder = { Links.wanted.value = Place.Folder(it) }, onSnack = acts::say, snack = snack)
         page?.role != ShopPage.ORDER -> {}
         page.spend -> ShopSpendTop(id, f, mails, entries, files, onOpenMail = onOpenMail, onSnack = acts::say)
         else -> ShopOrderTop(id, f, mails, entries, files, closed, onOpenMail = onOpenMail, onOpenFile = onOpenFile, onSnack = acts::say, onNotOrder = acts::notMine, onTakeOut = acts::takeOut)

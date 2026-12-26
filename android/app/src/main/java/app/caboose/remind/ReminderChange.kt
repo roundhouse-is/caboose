@@ -44,14 +44,17 @@ object ReminderChange {
     }
 
     /** The reminders that the last answers of the chat have set, newest first. */
-    internal fun cards(chat: List<Message>, out: Boolean = false): List<FactCard> = chat.dropLastWhile { it.role != "user" }.filter { it.role == "assistant" && it.kind == "text" }.takeLast(ANSWERS).reversed()
-        .flatMap { m -> m.toolJson?.takeIf { "\"kind\":\"${FactCard.REMINDER}\"" in it }?.let { j -> runCatching { Json.decodeFromString<List<ToolStep>>(j) }.getOrNull() }.orEmpty().mapNotNull { it.card } }
-        .filter { it.kind == FactCard.REMINDER && (out || it.state != FactCard.OUT) }.distinctBy { it.ref }
+    internal fun cards(chat: List<Message>): List<FactCard> = made(chat).filter { it.kind == FactCard.REMINDER && it.state != FactCard.OUT }
+
+    /** The cards of reminders and watches under the last answers. */
+    private fun made(chat: List<Message>): List<FactCard> = chat.dropLastWhile { it.role != "user" }.filter { it.role == "assistant" && it.kind == "text" }.takeLast(ANSWERS).reversed()
+        .flatMap { m -> m.toolJson?.takeIf { "\"kind\":\"${FactCard.REMINDER}\"" in it || "\"kind\":\"${FactCard.WATCH}\"" in it }?.let { j -> runCatching { Json.decodeFromString<List<ToolStep>>(j) }.getOrNull() }.orEmpty().mapNotNull { it.card } }
+        .filter { !it.lookup }.distinctBy { it.kind to it.ref }
 
     /** For the end of the newest message of [chat]: what the person changed on a card since the message before it. */
     fun tail(chat: List<Message>): String {
         val asked = chat.filter { it.role == "user" }
-        return FactCards.tail(cards(chat, out = true), asked.getOrNull(asked.size - 2)?.createdAt ?: 0, java.time.ZoneId.systemDefault())
+        return FactCards.tail(made(chat), asked.getOrNull(asked.size - 2)?.createdAt ?: 0, java.time.ZoneId.systemDefault())
     }
 
     fun corrects(old: PlainReminder) = "A reminder \"${old.text}\" is set for ${Reminders.time(old.at)}. Is the message a correction of that reminder, such as \"no, at 5\" or \"I meant Sunday\", so that the reminder at the old time is wrong now and has to go?"

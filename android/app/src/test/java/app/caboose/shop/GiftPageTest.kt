@@ -36,13 +36,13 @@ class GiftPageTest {
     @Test fun aStrangersWordsAreOneShortLine() = cases("clean").forEach { c -> assertEquals(c.s("name"), c.s("expect"), GiftPage.clean(c.s("text"), c.getValue("max").jsonPrimitive.int)) }
 
     @Test fun theRowSaysTheOneThingKnown() = cases("rows").forEach { c ->
-        val row = GiftPage.row(gift(c), c["watched"]?.jsonObject?.let { product(it, 1) }, today)
+        val row = GiftPage.row(gift(c), c["watched"]?.jsonObject?.let { GiftPage.Watched(it.s("kind"), it.getValue("count").jsonPrimitive.int) }, today)
         assertEquals(c.s("name"), c.s("expect") to c.s("lamp"), row.line.replace(' ', ' ') to row.lamp.name.lowercase())
     }
 
     @Test fun thePageShowsWhatIsThere() = cases("views").forEach { c ->
         val want = c.getValue("expect").jsonObject
-        val got = GiftPage.view(gift(c), c["watched"]?.jsonObject?.let { product(it, 1) }, c["searchOn"]?.jsonPrimitive?.boolean ?: true)
+        val got = GiftPage.view(gift(c), c["searchOn"]?.jsonPrimitive?.boolean ?: true)
         fun names(key: String) = want[key]?.jsonArray.orEmpty().map { it.jsonPrimitive.content }
         assertEquals(c.s("name"), listOf(want.s("kind"), want.s("first"), want.s("card"), names("others"), names("doubts")),
             listOf(got.kind.name.lowercase(), got.firstIs.name.lowercase(), got.first?.name.orEmpty(), got.others.map { it.name }, got.doubts.map { it.name }))

@@ -39,7 +39,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @Composable
-internal fun ShopHome(id: Long, f: Folder, closed: Boolean, onOpenOrder: (Long) -> Unit, onOpenDeal: (Long) -> Unit, onSnack: (String) -> Unit, snack: SnackbarHostState) {
+internal fun ShopHome(id: Long, f: Folder, closed: Boolean, onOpenOrder: (Long) -> Unit, onSnack: (String) -> Unit, snack: SnackbarHostState) {
     val ctx = LocalContext.current
     app.caboose.scan.WarmUpScanner()
     val scope = rememberCoroutineScope()
@@ -47,10 +47,7 @@ internal fun ShopHome(id: Long, f: Folder, closed: Boolean, onOpenOrder: (Long) 
     LaunchedEffect(id) { ShopDesk.addReceipt.collect { if (it == id) { ShopDesk.addReceipt.value = null; adding = true } } }
     val page by remember(id) { ShopDesk.dao(ctx).pageFlow(id) }.collectAsStateWithLifecycle(null)
     val orders by remember(id) { ShopDesk.dao(ctx).ordersFlow(id) }.collectAsStateWithLifecycle(emptyList())
-    val watches by remember(id) { ShopDesk.dao(ctx).watchesFlow(id) }.collectAsStateWithLifecycle(emptyList())
     val gifts by remember(id) { ShopDesk.dao(ctx).giftsFlow(id) }.collectAsStateWithLifecycle(emptyList())
-    val deals by remember(id) { ShopDesk.dao(ctx).openDealsFlow(id) }.collectAsStateWithLifecycle(emptyList())
-    val allWatches by remember { ShopDesk.dao(ctx).allWatchesFlow() }.collectAsStateWithLifecycle(emptyList())
     // The mailboxes come from the disk and the key store, so they are read on IO.
     val mailboxes by produceState<List<Linked>?>(null, ctx) {
         withContext(Dispatchers.IO) { MailHub.accounts(ctx) }.flow.collect { value = withContext(Dispatchers.IO) { MailHub.linkedAll(ctx).filter { b -> b.store.value.read } } }
@@ -116,32 +113,11 @@ internal fun ShopHome(id: Long, f: Folder, closed: Boolean, onOpenOrder: (Long) 
     val foodRides = rememberFoodRides()
     val foodOpen by ShopSpend.listOpen.collectAsStateWithLifecycle()
     FoodRidesMoved(id)
-    val todayDeals = deals.filter { ShopText.dateMs(it.at) == java.time.LocalDate.now().toString() }
-    if (todayDeals.isNotEmpty()) {
-        val watchTitles = allWatches.associate { it.id to it.title }
-        Part("A deal came in today") {
-            todayDeals.forEachIndexed { i, d ->
-                if (i > 0) Rule()
-                Column(Modifier.fillMaxWidth().clickable(onClickLabel = "look at the deal", role = Role.Button) { onOpenDeal(d.id) }.padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(watchTitles[d.watchId] ?: "A deal", style = T.bold, color = C.text)
-                    Text(if (d.verdict == "lowest") "The lowest Caboose has seen" else "Under your mark", style = T.small, color = C.text2)
-                }
-            }
-        }
-    }
     ShopOrdersPart(id, closed, orders, onOpenOrder, canFurther = hasMailbox && p.findAsked != ShopPage.ASK_NOT)
-    ShopWatchesPart(id, closed, p, watches, hasMailbox, orders.isNotEmpty(), onOpenDeal, onSnack)
+    ShopWatchesPart(id, closed, p, gifts, snack)
     if (!closed || gifts.any { it.state != ShopGift.SKIP && it.idea.isNotBlank() }) ShopGiftsPart(id, closed, gifts, snack)
     FoodRidesPart(foodRides) { ShopSpend.listOpen.value = true }
     if (foodOpen) FoodRidesScreen(foodRides, onOpen = { oid -> ShopSpend.listOpen.value = false; onOpenOrder(oid) }) { ShopSpend.listOpen.value = false }
-    if (!hasMailbox && orders.isEmpty() && watches.isEmpty() && foodRides.isNullOrEmpty()) {
-        Panel {
-            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Add a watch to hear when a price drops.", style = T.body, color = C.text)
-                OutlineButton("Add a watch") { ShopDesk.watchSheet.value = ShopDesk.WatchSheet(id) }
-            }
-        }
-    }
     if (adding) ShopReceiptSheet(id, onClose = { adding = false }, onAdded = { kept ->
         scope.launch {
             if (snack.offerUndo(ctx, "Receipt kept")) {
@@ -262,10 +238,4 @@ private fun ShopAllOrders(rows: List<ShopPage>, onOpenOrder: (Long) -> Unit, sho
             }
         }
     }
-}
-
-@Composable
-private fun ShopWatchesPart(id: Long, closed: Boolean, page: ShopPage, watches: List<ShopWatch>, hasMailbox: Boolean, hasOrders: Boolean, onOpenDeal: (Long) -> Unit, onSnack: (String) -> Unit) {
-    if (watches.isEmpty() && (!hasOrders || !hasMailbox)) return
-    ShopWatchesList(id, closed, page, watches, onSnack)
 }

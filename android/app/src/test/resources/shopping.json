@@ -1990,6 +1990,46 @@
   "about": "PriceRead.of(html, pageUrl): the price by code from structured data, or null. cents and deliveryCents and listCents are integers, -1 when not stated. gone, shipsTo and availability are checked where the case names them.",
   "cases": [
    {
+    "name": "new, with its colour and size",
+    "pageUrl": "https://bytehaus.example/p/halden",
+    "html": "<script type=\"application/ld+json\">{\"@type\": \"Product\", \"name\": \"Halden Air\", \"color\": \"White\", \"size\": \"44\", \"offers\": {\"@type\": \"Offer\", \"price\": \"45.00\", \"priceCurrency\": \"EUR\", \"itemCondition\": \"https://schema.org/NewCondition\"}}</script>",
+    "expect": {
+     "cents": 4500,
+     "currency": "EUR",
+     "deliveryCents": -1,
+     "listCents": -1,
+     "used": false,
+     "facts": [
+      "White",
+      "44"
+     ]
+    }
+   },
+   {
+    "name": "used, said by the offer",
+    "pageUrl": "https://bytehaus.example/p/halden",
+    "html": "<script type=\"application/ld+json\">{\"@type\": \"Product\", \"name\": \"Halden Air\", \"color\": \"White\", \"size\": \"44\", \"offers\": {\"@type\": \"Offer\", \"price\": \"45.00\", \"priceCurrency\": \"EUR\", \"itemCondition\": \"https://schema.org/UsedCondition\"}}</script>",
+    "expect": {
+     "cents": 4500,
+     "currency": "EUR",
+     "deliveryCents": -1,
+     "listCents": -1,
+     "used": true
+    }
+   },
+   {
+    "name": "refurbished, said by the product",
+    "pageUrl": "https://bytehaus.example/p/halden",
+    "html": "<script type=\"application/ld+json\">{\"@type\": \"Product\", \"name\": \"Halden Air\", \"color\": \"White\", \"size\": \"44\", \"itemCondition\": \"RefurbishedCondition\", \"offers\": {\"@type\": \"Offer\", \"price\": \"45.00\", \"priceCurrency\": \"EUR\"}}</script>",
+    "expect": {
+     "cents": 4500,
+     "currency": "EUR",
+     "deliveryCents": -1,
+     "listCents": -1,
+     "used": true
+    }
+   },
+   {
     "name": "the page's product twice, first without offers",
     "pageUrl": "https://bytehaus.example/p/ram-96",
     "html": "<script type=\"application/ld+json\">[{\"@type\": \"Product\", \"name\": \"Tern SO-DIMM 96 GB\", \"url\": \"https://bytehaus.example/p/ram-96\"}, {\"@type\": \"Product\", \"name\": \"Tern SO-DIMM 96 GB\", \"url\": \"https://bytehaus.example/p/ram-96\", \"offers\": {\"@type\": \"AggregateOffer\", \"lowPrice\": 189.9, \"priceCurrency\": \"EUR\"}}]</script>",
@@ -2109,203 +2149,37 @@
   ]
  },
  "verdicts": {
-  "about": "Verdict.of(record, markCents, listCents, toldCents): the newest record row against the earlier ones. A row's total is cents plus deliveryCents when that is stated. Days of record: newest day minus the first day, at least 7 for lowest. lowest needs a total lower than every earlier total. deal is false when a deal at the same total was told before. flag is the red-flag line or empty; the earlier price it names is the lowest earlier total at or under today's, the earliest of equal ones.",
+  "about": "Verdict.of(record, listCents, stated30Cents, pieces, unit, orderTotalCents, orderPieces, orderDay): what stands beside the newest price of a page. What counts as a drop is in price-watch.json. A row's total is cents plus deliveryCents when that is stated. flag: a list or strike price with stated30Cents at or under today's total is never a drop (void) and the flag says so; else the flag says that the discount is from a list price, and names the lowest earlier total at or under today's, the earliest of equal ones. piece: with an order record, today's total divided by pieces (rounded half up) under the order's amount divided by orderPieces, with unit as written, 'piece' when blank.",
   "cases": [
    {
-    "name": "under the mark with delivery",
-    "markCents": 9000,
-    "listCents": -1,
-    "toldCents": [],
+    "name": "delivery stated then and not today, so the prices are compared",
     "record": [
      {
-      "day": "2026-12-15",
-      "cents": 9990,
-      "deliveryCents": 490
+      "day": "2026-11-28",
+      "cents": 5000,
+      "deliveryCents": 500
      },
      {
       "day": "2026-12-18",
-      "cents": 8000,
-      "deliveryCents": 490
-     }
-    ],
-    "expect": {
-     "verdict": "mark",
-     "words": "Under your 90 €.",
-     "deal": true,
-     "flag": ""
-    }
-   },
-   {
-    "name": "under the mark, delivery not stated",
-    "markCents": 9000,
-    "listCents": -1,
-    "toldCents": [],
-    "record": [
-     {
-      "day": "2026-12-15",
-      "cents": 9990,
-      "deliveryCents": -1
-     },
-     {
-      "day": "2026-12-18",
-      "cents": 8800,
+      "cents": 5200,
       "deliveryCents": -1
      }
     ],
+    "listCents": 8000,
+    "stated30Cents": -1,
+    "pieces": 1,
+    "unit": "",
+    "orderTotalCents": -1,
+    "orderPieces": 1,
+    "orderDay": "",
     "expect": {
-     "verdict": "mark",
-     "words": "Under your 90 €. Delivery not stated on the page.",
-     "deal": true,
-     "flag": ""
-    }
-   },
-   {
-    "name": "delivery takes it over the mark",
-    "markCents": 9000,
-    "listCents": -1,
-    "toldCents": [],
-    "record": [
-     {
-      "day": "2026-12-15",
-      "cents": 9990,
-      "deliveryCents": 490
-     },
-     {
-      "day": "2026-12-18",
-      "cents": 8800,
-      "deliveryCents": 490
-     }
-    ],
-    "expect": {
-     "verdict": "",
-     "words": "",
-     "deal": false,
-     "flag": ""
-    }
-   },
-   {
-    "name": "the lowest after a week",
-    "markCents": -1,
-    "listCents": -1,
-    "toldCents": [],
-    "record": [
-     {
-      "day": "2026-12-03",
-      "cents": 10490,
-      "deliveryCents": 0
-     },
-     {
-      "day": "2026-12-06",
-      "cents": 9990,
-      "deliveryCents": 0
-     },
-     {
-      "day": "2026-12-11",
-      "cents": 9990,
-      "deliveryCents": 0
-     },
-     {
-      "day": "2026-12-18",
-      "cents": 8490,
-      "deliveryCents": 0
-     }
-    ],
-    "expect": {
-     "verdict": "lowest",
-     "words": "The lowest Caboose has seen since it began watching on Thu 3 Dec.",
-     "deal": true,
-     "flag": ""
-    }
-   },
-   {
-    "name": "too short a record",
-    "markCents": -1,
-    "listCents": -1,
-    "toldCents": [],
-    "record": [
-     {
-      "day": "2026-12-13",
-      "cents": 10490,
-      "deliveryCents": 0
-     },
-     {
-      "day": "2026-12-18",
-      "cents": 8490,
-      "deliveryCents": 0
-     }
-    ],
-    "expect": {
-     "verdict": "",
-     "words": "",
-     "deal": false,
-     "flag": ""
-    }
-   },
-   {
-    "name": "equal to an earlier low is not lower",
-    "markCents": -1,
-    "listCents": -1,
-    "toldCents": [],
-    "record": [
-     {
-      "day": "2026-12-03",
-      "cents": 8490,
-      "deliveryCents": 0
-     },
-     {
-      "day": "2026-12-10",
-      "cents": 9990,
-      "deliveryCents": 0
-     },
-     {
-      "day": "2026-12-18",
-      "cents": 8490,
-      "deliveryCents": 0
-     }
-    ],
-    "expect": {
-     "verdict": "",
-     "words": "",
-     "deal": false,
-     "flag": ""
-    }
-   },
-   {
-    "name": "the same price is never told twice",
-    "markCents": 9000,
-    "listCents": -1,
-    "toldCents": [
-     8490
-    ],
-    "record": [
-     {
-      "day": "2026-12-16",
-      "cents": 8000,
-      "deliveryCents": 490
-     },
-     {
-      "day": "2026-12-17",
-      "cents": 9990,
-      "deliveryCents": 490
-     },
-     {
-      "day": "2026-12-18",
-      "cents": 8000,
-      "deliveryCents": 490
-     }
-    ],
-    "expect": {
-     "verdict": "mark",
-     "words": "Under your 90 €.",
-     "deal": false,
-     "flag": ""
+     "piece": "",
+     "flag": "The discount is from a list price, not from an earlier price at this shop. Not lower than before. Caboose saw 50 € here on Sat 28 Nov.",
+     "void": false
     }
    },
    {
     "name": "a list price discount that is not lower",
-    "markCents": 22000,
-    "listCents": 41500,
-    "toldCents": [],
     "record": [
      {
       "day": "2026-10-01",
@@ -2323,18 +2197,21 @@
       "deliveryCents": -1
      }
     ],
+    "listCents": 41500,
+    "stated30Cents": -1,
+    "pieces": 1,
+    "unit": "",
+    "orderTotalCents": -1,
+    "orderPieces": 1,
+    "orderDay": "",
     "expect": {
-     "verdict": "",
-     "words": "",
-     "deal": false,
-     "flag": "The discount is from a list price, not from an earlier price at this shop. Not lower than before. Caboose saw 239 € here on Sat 28 Nov."
+     "piece": "",
+     "flag": "The discount is from a list price, not from an earlier price at this shop. Not lower than before. Caboose saw 239 € here on Sat 28 Nov.",
+     "void": false
     }
    },
    {
     "name": "a list price discount that is lower",
-    "markCents": -1,
-    "listCents": 41500,
-    "toldCents": [],
     "record": [
      {
       "day": "2026-12-01",
@@ -2347,144 +2224,191 @@
       "deliveryCents": -1
      }
     ],
+    "listCents": 41500,
+    "stated30Cents": -1,
+    "pieces": 1,
+    "unit": "",
+    "orderTotalCents": -1,
+    "orderPieces": 1,
+    "orderDay": "",
     "expect": {
-     "verdict": "lowest",
-     "words": "The lowest Caboose has seen since it began watching on Tue 1 Dec.",
-     "deal": true,
-     "flag": "The discount is from a list price, not from an earlier price at this shop."
+     "piece": "",
+     "flag": "The discount is from a list price, not from an earlier price at this shop.",
+     "void": false
+    }
+   },
+   {
+    "name": "a list price and a stated low at today's price is a red flag",
+    "record": [
+     {
+      "day": "2026-12-20",
+      "cents": 7990,
+      "deliveryCents": 0
+     },
+     {
+      "day": "2027-01-05",
+      "cents": 7990,
+      "deliveryCents": 0
+     }
+    ],
+    "listCents": 12900,
+    "stated30Cents": 7990,
+    "pieces": 1,
+    "unit": "",
+    "orderTotalCents": -1,
+    "orderPieces": 1,
+    "orderDay": "",
+    "expect": {
+     "piece": "",
+     "flag": "Not lower than before. The shop's own lowest price of the last 30 days was 79.90 €.",
+     "void": true
+    }
+   },
+   {
+    "name": "a list price and a stated low under today's price is a red flag",
+    "record": [
+     {
+      "day": "2026-12-20",
+      "cents": 7990,
+      "deliveryCents": 0
+     },
+     {
+      "day": "2027-01-05",
+      "cents": 7990,
+      "deliveryCents": 0
+     }
+    ],
+    "listCents": 12900,
+    "stated30Cents": 6990,
+    "pieces": 1,
+    "unit": "",
+    "orderTotalCents": -1,
+    "orderPieces": 1,
+    "orderDay": "",
+    "expect": {
+     "piece": "",
+     "flag": "Not lower than before. The shop's own lowest price of the last 30 days was 69.90 €.",
+     "void": true
+    }
+   },
+   {
+    "name": "cheaper per pair than last time",
+    "record": [
+     {
+      "day": "2027-01-05",
+      "cents": 2490,
+      "deliveryCents": 490
+     }
+    ],
+    "listCents": -1,
+    "stated30Cents": -1,
+    "pieces": 6,
+    "unit": "pair",
+    "orderTotalCents": 3498,
+    "orderPieces": 6,
+    "orderDay": "2026-03-03",
+    "expect": {
+     "piece": "Cheaper per pair than last time: 4.97 € a pair. You paid 5.83 € on Tue 3 Mar.",
+     "flag": "",
+     "void": false
+    }
+   },
+   {
+    "name": "blank unit reads piece",
+    "record": [
+     {
+      "day": "2027-01-05",
+      "cents": 2490,
+      "deliveryCents": 490
+     }
+    ],
+    "listCents": -1,
+    "stated30Cents": -1,
+    "pieces": 6,
+    "unit": "",
+    "orderTotalCents": 3498,
+    "orderPieces": 6,
+    "orderDay": "2026-03-03",
+    "expect": {
+     "piece": "Cheaper per piece than last time: 4.97 € a piece. You paid 5.83 € on Tue 3 Mar.",
+     "flag": "",
+     "void": false
+    }
+   },
+   {
+    "name": "not cheaper per piece than last time",
+    "record": [
+     {
+      "day": "2027-01-05",
+      "cents": 3600,
+      "deliveryCents": 0
+     }
+    ],
+    "listCents": -1,
+    "stated30Cents": -1,
+    "pieces": 6,
+    "unit": "pair",
+    "orderTotalCents": 3498,
+    "orderPieces": 6,
+    "orderDay": "2026-03-03",
+    "expect": {
+     "piece": "",
+     "flag": "",
+     "void": false
     }
    }
   ]
  },
  "notices": {
-  "about": "DealNotice.plan(deals, lastNoticeDay, now): one notice a day at most, none from 22:00 up to 07:00. send is now, at (with the time) or none. The body names the first deal by its time found.",
+  "about": "DealNotice.at(lastNoticeDay, now): one notice a day at most, none from 22:00 up to 07:00. send is now, at (with the time) or none. Its words are in price-watch.json.",
   "cases": [
    {
     "name": "one deal in the day",
-    "deals": [
-     {
-      "title": "Tern NV2 2 TB",
-      "foundAt": "2026-12-18T09:12"
-     }
-    ],
     "lastNoticeDay": "2026-12-17",
     "now": "2026-12-18T09:12",
     "expect": {
      "send": "now",
-     "at": "2026-12-18T09:12",
-     "title": "A deal from your watches",
-     "body": "Tern NV2 2 TB",
-     "lockedTitle": "A deal from your watches",
-     "lockedBody": "Unlock to see it"
-    }
-   },
-   {
-    "name": "two deals gathered",
-    "deals": [
-     {
-      "title": "Tern NV2 2 TB",
-      "foundAt": "2026-12-18T07:15"
-     },
-     {
-      "title": "Northpeak Arete jacket",
-      "foundAt": "2026-12-18T07:20"
-     }
-    ],
-    "lastNoticeDay": "2026-12-17",
-    "now": "2026-12-18T07:20",
-    "expect": {
-     "send": "now",
-     "at": "2026-12-18T07:20",
-     "title": "2 deals from your watches",
-     "body": "Tern NV2 2 TB",
-     "lockedTitle": "A deal from your watches",
-     "lockedBody": "Unlock to see it"
+     "at": "2026-12-18T09:12"
     }
    },
    {
     "name": "found at night waits until seven",
-    "deals": [
-     {
-      "title": "Tern NV2 2 TB",
-      "foundAt": "2026-12-17T23:10"
-     }
-    ],
     "lastNoticeDay": "2026-12-17",
     "now": "2026-12-17T23:10",
     "expect": {
      "send": "at",
-     "at": "2026-12-18T07:00",
-     "title": "A deal from your watches",
-     "body": "Tern NV2 2 TB",
-     "lockedTitle": "A deal from your watches",
-     "lockedBody": "Unlock to see it"
+     "at": "2026-12-18T07:00"
     }
    },
    {
     "name": "ten o'clock at night is quiet",
-    "deals": [
-     {
-      "title": "Tern NV2 2 TB",
-      "foundAt": "2026-12-18T22:00"
-     }
-    ],
     "lastNoticeDay": "2026-12-17",
     "now": "2026-12-18T22:00",
     "expect": {
      "send": "at",
-     "at": "2026-12-19T07:00",
-     "title": "A deal from your watches",
-     "body": "Tern NV2 2 TB",
-     "lockedTitle": "A deal from your watches",
-     "lockedBody": "Unlock to see it"
+     "at": "2026-12-19T07:00"
     }
    },
    {
     "name": "just before seven waits for seven",
-    "deals": [
-     {
-      "title": "Tern NV2 2 TB",
-      "foundAt": "2026-12-18T06:59"
-     }
-    ],
     "lastNoticeDay": "2026-12-17",
     "now": "2026-12-18T06:59",
     "expect": {
      "send": "at",
-     "at": "2026-12-18T07:00",
-     "title": "A deal from your watches",
-     "body": "Tern NV2 2 TB",
-     "lockedTitle": "A deal from your watches",
-     "lockedBody": "Unlock to see it"
+     "at": "2026-12-18T07:00"
     }
    },
    {
     "name": "seven is not quiet",
-    "deals": [
-     {
-      "title": "Tern NV2 2 TB",
-      "foundAt": "2026-12-18T07:00"
-     }
-    ],
     "lastNoticeDay": "2026-12-17",
     "now": "2026-12-18T07:00",
     "expect": {
      "send": "now",
-     "at": "2026-12-18T07:00",
-     "title": "A deal from your watches",
-     "body": "Tern NV2 2 TB",
-     "lockedTitle": "A deal from your watches",
-     "lockedBody": "Unlock to see it"
+     "at": "2026-12-18T07:00"
     }
    },
    {
     "name": "one notice a day",
-    "deals": [
-     {
-      "title": "Northpeak Arete jacket",
-      "foundAt": "2026-12-18T15:00"
-     }
-    ],
     "lastNoticeDay": "2026-12-18",
     "now": "2026-12-18T15:00",
     "expect": {
@@ -2496,6 +2420,195 @@
  "pageReads": {
   "about": "PageRead.accept(text, answer): a page's visible text and a model answer to the fields round 1b reads when a page has no structured price or states a 30-day lowest in words. title is kept when its words are found in the text (FolderCheck.find); price, delivery and list are kept only when the amount stands in the text sign by sign (FolderCheck.has), in cents, -1 when absent; stated30 is kept only when stated30words is a quote found in the text and stated30 stands in the text sign by sign; pieces is kept above 0 and unit as written. dropped names the answer fields refused: title, price, delivery, list, stated30. currency is the answer's currency in capitals, EUR when blank.",
   "cases": [
+   {
+    "name": "a day of delivery is no price",
+    "text": "Tern NV2 2 TB\n43,99 €\nGRATIS Lieferung Mi., 30. Dez. für dich",
+    "answer": {
+     "title": "Tern NV2 2 TB",
+     "price": "43,99 €",
+     "currency": "EUR",
+     "delivery": "GRATIS Lieferung Mi., 30. Dez."
+    },
+    "expect": {
+     "title": "Tern NV2 2 TB",
+     "priceCents": 4399,
+     "currency": "EUR",
+     "deliveryCents": -1,
+     "listCents": -1,
+     "stated30Cents": -1,
+     "stated30Words": "",
+     "pieces": 0,
+     "unit": "",
+     "dropped": [
+      "delivery"
+     ]
+    }
+   },
+   {
+    "name": "the bare number of a day is no price",
+    "text": "Tern NV2 2 TB\n43,99 €\nLieferung am 30. Dezember",
+    "answer": {
+     "title": "Tern NV2 2 TB",
+     "price": "43,99 €",
+     "currency": "EUR",
+     "delivery": "30"
+    },
+    "expect": {
+     "title": "Tern NV2 2 TB",
+     "priceCents": 4399,
+     "currency": "EUR",
+     "deliveryCents": -1,
+     "listCents": -1,
+     "stated30Cents": -1,
+     "stated30Words": "",
+     "pieces": 0,
+     "unit": "",
+     "dropped": [
+      "delivery"
+     ]
+    }
+   },
+   {
+    "name": "delivery with the sign before or after its sum",
+    "text": "Tern NV2 2 TB\n43,99 €\nVersand € 4,95",
+    "answer": {
+     "title": "Tern NV2 2 TB",
+     "price": "43,99 €",
+     "currency": "EUR",
+     "delivery": "4,95"
+    },
+    "expect": {
+     "title": "Tern NV2 2 TB",
+     "priceCents": 4399,
+     "currency": "EUR",
+     "deliveryCents": 495,
+     "listCents": -1,
+     "stated30Cents": -1,
+     "stated30Words": "",
+     "pieces": 0,
+     "unit": "",
+     "dropped": []
+    }
+   },
+   {
+    "name": "delivery in words with its sum",
+    "text": "Tern NV2 2 TB\n£43.99\nDelivery from 3.50 GBP, Tuesday 29 Dec",
+    "answer": {
+     "title": "Tern NV2 2 TB",
+     "price": "£43.99",
+     "currency": "GBP",
+     "delivery": "Delivery from 3.50 GBP"
+    },
+    "expect": {
+     "title": "Tern NV2 2 TB",
+     "priceCents": 4399,
+     "currency": "GBP",
+     "deliveryCents": 350,
+     "listCents": -1,
+     "stated30Cents": -1,
+     "stated30Words": "",
+     "pieces": 0,
+     "unit": "",
+     "dropped": []
+    }
+   },
+   {
+    "name": "delivery that would cost more digits than the page has",
+    "text": "Tern NV2 2 TB\n43,99 €\nVersand 14,95 €",
+    "answer": {
+     "title": "Tern NV2 2 TB",
+     "price": "43,99 €",
+     "currency": "EUR",
+     "delivery": "4,95 €"
+    },
+    "expect": {
+     "title": "Tern NV2 2 TB",
+     "priceCents": 4399,
+     "currency": "EUR",
+     "deliveryCents": -1,
+     "listCents": -1,
+     "stated30Cents": -1,
+     "stated30Words": "",
+     "pieces": 0,
+     "unit": "",
+     "dropped": [
+      "delivery"
+     ]
+    }
+   },
+   {
+    "name": "a list of offers has no price",
+    "text": "Schuhe 44\n1 - 25 von 9.606\nHalden Air weiß\n45 €\nHalden Air rot\n60 €",
+    "answer": {
+     "title": "Halden Air weiß",
+     "price": "45 €",
+     "currency": "EUR",
+     "shows": "many"
+    },
+    "expect": {
+     "title": "Halden Air weiß",
+     "priceCents": -1,
+     "currency": "EUR",
+     "deliveryCents": -1,
+     "listCents": -1,
+     "stated30Cents": -1,
+     "stated30Words": "",
+     "pieces": 0,
+     "unit": "",
+     "dropped": [],
+     "many": true
+    }
+   },
+   {
+    "name": "a used one of a private person",
+    "text": "Halden Air weiß 44\n45 € VB\nZustand: gut\nPrivater Nutzer",
+    "answer": {
+     "title": "Halden Air weiß 44",
+     "price": "45 €",
+     "currency": "EUR",
+     "shows": "one",
+     "condition": "used",
+     "private": true
+    },
+    "expect": {
+     "title": "Halden Air weiß 44",
+     "priceCents": 4500,
+     "currency": "EUR",
+     "deliveryCents": -1,
+     "listCents": -1,
+     "stated30Cents": -1,
+     "stated30Words": "",
+     "pieces": 0,
+     "unit": "",
+     "dropped": [],
+     "used": true
+    }
+   },
+   {
+    "name": "a new one of a private person is no shop either",
+    "text": "Halden Air weiß 44\n45 € VB\nNeu mit Etikett\nPrivater Nutzer",
+    "answer": {
+     "title": "Halden Air weiß 44",
+     "price": "45 €",
+     "currency": "EUR",
+     "shows": 1,
+     "condition": "new",
+     "private": true
+    },
+    "expect": {
+     "title": "Halden Air weiß 44",
+     "priceCents": 4500,
+     "currency": "EUR",
+     "deliveryCents": -1,
+     "listCents": -1,
+     "stated30Cents": -1,
+     "stated30Words": "",
+     "pieces": 0,
+     "unit": "",
+     "dropped": [],
+     "used": true
+    }
+   },
    {
     "name": "a listing that is no longer offered",
     "text": "Tern NV2 2 TB\nThis listing was deleted",
@@ -2746,254 +2859,6 @@
      "pieces": 6,
      "unit": "pair",
      "dropped": []
-    }
-   }
-  ]
- },
- "verdicts2": {
-  "about": "Verdict.of(record, markCents, listCents, toldCents, stated30Cents, pieces, unit, orderTotalCents, orderPieces, orderDay): the verdict of verdicts extended by round 1b. A row's source is page, same, mail or model and changes no rule. A deal with stated30Cents above today's total adds '15 € under the shop's own lowest price of the last 30 days.' A list or strike price with stated30Cents at or under today's total is never a deal: the flag says 'Not lower than before. The shop's own lowest price of the last 30 days was 79.90 €.' and there is no verdict. Else the list flag stands as in verdicts. piece: with no mark hit and no lowest, an order record and today's total with delivery divided by pieces (rounded half up) under the order's amount divided by orderPieces gives 'Cheaper per pair than last time: 4.97 € a pair. You paid 5.83 € on Tue 3 Mar.' with unit as written, 'piece' when blank.",
-  "cases": [
-   {
-    "name": "under the mark and under the stated 30-day lowest",
-    "record": [
-     {
-      "day": "2027-01-05",
-      "cents": 8490,
-      "deliveryCents": 0
-     }
-    ],
-    "markCents": 9000,
-    "listCents": -1,
-    "toldCents": [],
-    "stated30Cents": 9990,
-    "pieces": 1,
-    "unit": "",
-    "orderTotalCents": -1,
-    "orderPieces": 1,
-    "orderDay": "",
-    "expect": {
-     "verdict": "mark",
-     "words": "Under your 90 €. 15 € under the shop's own lowest price of the last 30 days.",
-     "deal": true,
-     "flag": ""
-    }
-   },
-   {
-    "name": "the lowest with a stated 30-day lowest above it",
-    "record": [
-     {
-      "day": "2026-12-20",
-      "cents": 10490,
-      "deliveryCents": 0
-     },
-     {
-      "day": "2027-01-05",
-      "cents": 7990,
-      "deliveryCents": 0
-     }
-    ],
-    "markCents": -1,
-    "listCents": -1,
-    "toldCents": [],
-    "stated30Cents": 8990,
-    "pieces": 1,
-    "unit": "",
-    "orderTotalCents": -1,
-    "orderPieces": 1,
-    "orderDay": "",
-    "expect": {
-     "verdict": "lowest",
-     "words": "The lowest Caboose has seen since it began watching on Sun 20 Dec. 10 € under the shop's own lowest price of the last 30 days.",
-     "deal": true,
-     "flag": ""
-    }
-   },
-   {
-    "name": "a list price and a stated low at today's price is a red flag",
-    "record": [
-     {
-      "day": "2026-12-20",
-      "cents": 7990,
-      "deliveryCents": 0
-     },
-     {
-      "day": "2027-01-05",
-      "cents": 7990,
-      "deliveryCents": 0
-     }
-    ],
-    "markCents": 9000,
-    "listCents": 12900,
-    "toldCents": [],
-    "stated30Cents": 7990,
-    "pieces": 1,
-    "unit": "",
-    "orderTotalCents": -1,
-    "orderPieces": 1,
-    "orderDay": "",
-    "expect": {
-     "verdict": "",
-     "words": "",
-     "deal": false,
-     "flag": "Not lower than before. The shop's own lowest price of the last 30 days was 79.90 €."
-    }
-   },
-   {
-    "name": "a list price and a stated low under today's price is a red flag",
-    "record": [
-     {
-      "day": "2026-12-20",
-      "cents": 7990,
-      "deliveryCents": 0
-     },
-     {
-      "day": "2027-01-05",
-      "cents": 7990,
-      "deliveryCents": 0
-     }
-    ],
-    "markCents": 9000,
-    "listCents": 12900,
-    "toldCents": [],
-    "stated30Cents": 6990,
-    "pieces": 1,
-    "unit": "",
-    "orderTotalCents": -1,
-    "orderPieces": 1,
-    "orderDay": "",
-    "expect": {
-     "verdict": "",
-     "words": "",
-     "deal": false,
-     "flag": "Not lower than before. The shop's own lowest price of the last 30 days was 69.90 €."
-    }
-   },
-   {
-    "name": "a model-read price is judged by the same facts",
-    "record": [
-     {
-      "day": "2027-01-05",
-      "cents": 8490,
-      "deliveryCents": 0,
-      "source": "model"
-     }
-    ],
-    "markCents": 9000,
-    "listCents": -1,
-    "toldCents": [],
-    "stated30Cents": -1,
-    "pieces": 1,
-    "unit": "",
-    "orderTotalCents": -1,
-    "orderPieces": 1,
-    "orderDay": "",
-    "expect": {
-     "verdict": "mark",
-     "words": "Under your 90 €.",
-     "deal": true,
-     "flag": ""
-    }
-   },
-   {
-    "name": "cheaper per pair than last time",
-    "record": [
-     {
-      "day": "2027-01-05",
-      "cents": 2490,
-      "deliveryCents": 490
-     }
-    ],
-    "markCents": -1,
-    "listCents": -1,
-    "toldCents": [],
-    "stated30Cents": -1,
-    "pieces": 6,
-    "unit": "pair",
-    "orderTotalCents": 3498,
-    "orderPieces": 6,
-    "orderDay": "2026-03-03",
-    "expect": {
-     "verdict": "piece",
-     "words": "Cheaper per pair than last time: 4.97 € a pair. You paid 5.83 € on Tue 3 Mar.",
-     "deal": true,
-     "flag": ""
-    }
-   },
-   {
-    "name": "blank unit reads piece",
-    "record": [
-     {
-      "day": "2027-01-05",
-      "cents": 2490,
-      "deliveryCents": 490
-     }
-    ],
-    "markCents": -1,
-    "listCents": -1,
-    "toldCents": [],
-    "stated30Cents": -1,
-    "pieces": 6,
-    "unit": "",
-    "orderTotalCents": 3498,
-    "orderPieces": 6,
-    "orderDay": "2026-03-03",
-    "expect": {
-     "verdict": "piece",
-     "words": "Cheaper per piece than last time: 4.97 € a piece. You paid 5.83 € on Tue 3 Mar.",
-     "deal": true,
-     "flag": ""
-    }
-   },
-   {
-    "name": "not cheaper per piece than last time",
-    "record": [
-     {
-      "day": "2027-01-05",
-      "cents": 3600,
-      "deliveryCents": 0
-     }
-    ],
-    "markCents": -1,
-    "listCents": -1,
-    "toldCents": [],
-    "stated30Cents": -1,
-    "pieces": 6,
-    "unit": "pair",
-    "orderTotalCents": 3498,
-    "orderPieces": 6,
-    "orderDay": "2026-03-03",
-    "expect": {
-     "verdict": "",
-     "words": "",
-     "deal": false,
-     "flag": ""
-    }
-   },
-   {
-    "name": "the same piece price is never told twice",
-    "record": [
-     {
-      "day": "2027-01-05",
-      "cents": 2490,
-      "deliveryCents": 490
-     }
-    ],
-    "markCents": -1,
-    "listCents": -1,
-    "toldCents": [
-     2980
-    ],
-    "stated30Cents": -1,
-    "pieces": 6,
-    "unit": "pair",
-    "orderTotalCents": 3498,
-    "orderPieces": 6,
-    "orderDay": "2026-03-03",
-    "expect": {
-     "verdict": "piece",
-     "words": "Cheaper per pair than last time: 4.97 € a pair. You paid 5.83 € on Tue 3 Mar.",
-     "deal": false,
-     "flag": ""
     }
    }
   ]

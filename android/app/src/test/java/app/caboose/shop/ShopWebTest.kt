@@ -133,15 +133,4 @@ class ShopWebTest {
             assertEquals(ShopWatch.GONE, ShopCheck.check(store, watch(server.url("/p/tern").toString()), 1_000_000L).fault)
         }
     }
-
-    @Test fun eachEndOfAddAWatchHasItsWordsAndItsNextStep() {
-        assertEquals(Next.AGAIN, WatchFaults.next(false, "search"))
-        assertEquals(Next.LINK, WatchFaults.next(false, "noprice"))
-        assertEquals(Next.OPEN, WatchFaults.next(true, "noanswer"))
-        assertEquals(Next.NONE, WatchFaults.next(true, ShopWatch.GONE))
-        fun p(c: Long) = PriceRead.Price(c, "EUR", -1, -1)
-        assertTrue(WatchFaults.found(listOf(p(9900), p(10900)), "Tern").replace("\u00A0", " ").startsWith("Caboose found 2 shops with a price for Tern, from 99 € to 109 €."))
-        assertTrue(WatchFaults.found(listOf(p(9900)), "Tern").startsWith("Caboose found 1 shop with a price for Tern."))
-        assertTrue("Tick" in WatchFaults.found(emptyList(), "Tern"))
-    }
 }

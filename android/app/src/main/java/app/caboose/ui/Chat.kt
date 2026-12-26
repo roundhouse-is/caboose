@@ -712,7 +712,9 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
     }
     val chatHealth = chatFolderLoaded && chatFolder?.kind == Folder.HEALTH
     var input by vm.draft
-    var shareLink by rememberSaveable(convId) { mutableStateOf<String?>(null) }
+    // Told by the chat it came to: what is shared can open that chat, so a state of the chat before would take it.
+    var sharedLink by rememberSaveable { mutableStateOf("") }; var sharedTo by rememberSaveable { mutableStateOf("") }
+    val shareLink = sharedLink.takeIf { it.isNotEmpty() && sharedTo == convId.orEmpty() }
     var mode by vm.mode
     val caps by app.caps.collectAsStateWithLifecycle()
     val skillsOn = caps.skills && SkillPrefs.get(ctx).on.collectAsStateWithLifecycle().value
@@ -899,7 +901,7 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
             if (p.text.isNotEmpty() || p.images.isNotEmpty() || p.files.isNotEmpty() || p.pasted.isNotEmpty()) mode = "Text"
             input = Handoff.after(input, p.text)
             if (p.pasted.isNotEmpty()) vm.paste(p.pasted)
-            if (p.shared && mode == "Text") { ShopLinks.one(p.text).takeIf { it.isNotEmpty() }?.let { shareLink = it } }
+            if (p.shared && mode == "Text") { ShopLinks.one(p.text).takeIf { it.isNotEmpty() }?.let { sharedLink = it; sharedTo = vm.convId.value.orEmpty() } }
             vm.bills.shared(p) {
                 vm.paper.value = p.files.all { classify(it.mime, it.name) == FileKind.Pdf }
                 if (p.images.isNotEmpty()) add(p.images.map { Attachment.Image(it, "shared image") })
@@ -1235,10 +1237,10 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
             OptionSlot(vm.quote.value.isNotEmpty() && vm.quotes(mode)) { QuoteStrip(vm.quote.value) { vm.quote.value = "" } }
             OptionSlot(pickedLine(mode) != null) { PickedLine(pickedLine(mode).orEmpty()) { mode = "Text" } }
             OptionSlot(shareLink != null) { shareLink?.let { link -> SharedShopRow(link, canCheck = caps.tools, onWatch = {
-                shareLink = null
-                ShopDesk.watchSheet.value = ShopDesk.WatchSheet(folderId = 0, link = link)
+                sharedLink = ""; if (input.trim() == link) input = ""
+                ShopDesk.beginFrom(ctx, link)
             }, onCheck = {
-                shareLink = null
+                sharedLink = ""; if (input.trim() == link) input = ""
                 vm.send("Check this listing: $link", emptyList(), "Text")
             }) } }
             OptionSlot(reading != null) { reading?.let { ReadingLine(it, vm::stopReading) } }
@@ -1273,7 +1275,7 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
                     if (input.isEmpty()) FitLabel(when { recording -> if (big) "Listening" else "Listening, tap the mic to finish"; transcribing -> "Transcribing"; else -> "Message" }, T.body, C.text3, Modifier.padding(start = 3.dp))
                     // Text that was shared, dictated or picked is there to be gone on with, so the cursor stands after it.
                     var field by remember { mutableStateOf(TextFieldValue(input, TextRange(input.length))) }
-                    BasicTextField(if (field.text == input) field else TextFieldValue(input, TextRange(input.length)), { if (shareLink != null) shareLink = null; field = it; vm.typed(it.text) }, textStyle = T.body.copy(color = C.text), cursorBrush = SolidColor(C.accent), maxLines = 6,
+                    BasicTextField(if (field.text == input) field else TextFieldValue(input, TextRange(input.length)), { if (it.text != input) sharedLink = ""; field = it; vm.typed(it.text) }, textStyle = T.body.copy(color = C.text), cursorBrush = SolidColor(C.accent), maxLines = 6,
                         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Default), modifier = Modifier.fillMaxWidth().focusRequester(typeHere).onFocusChanged { if (it.isFocused || (focused && life.currentState == androidx.lifecycle.Lifecycle.State.RESUMED)) typing = it.isFocused; focused = it.isFocused }.sendOnEnter { if (!busy && (input.isNotBlank() || attach.isNotEmpty()) && !cannotSend) submit() }.semantics { contentDescription = "Message" })
                 }
                 // One button for all it can do: a screen reader that pressed it still stands on it when it turns into the next.

@@ -62,7 +62,8 @@ class ShopMigrationTest {
             } else if (sql.contains("CREATE TABLE IF NOT EXISTS `shop_gifts`")) {
                 sql.replace(", `look` TEXT NOT NULL DEFAULT ''", "")
             } else MIGRATION_ABOUT_ME.filter { sql.contains("CREATE TABLE IF NOT EXISTS ${it.split(" ")[2]} ") }.fold(sql) { s, add -> s.replace(", " + add.substringAfter("ADD COLUMN "), "") }
-            raw.execSQL(v40)
+            if ("price_watches" !in v40) raw.execSQL(listOf("`piecesKnown` INTEGER NOT NULL DEFAULT 0", "`foundAt` INTEGER NOT NULL DEFAULT 0", "`note` TEXT NOT NULL DEFAULT ''", "`takesUsed` INTEGER NOT NULL DEFAULT -1", "`sold` INTEGER NOT NULL DEFAULT 0", "`lowCents` INTEGER NOT NULL DEFAULT -1")
+                .fold(v40) { s, c -> if ("shop_watches" in v40 || "shop_prices" in v40 || "shop_deals" in v40) s.replace(", $c", "") else s })
         }
         raw.execSQL("INSERT INTO `folders` (`id`, `name`, `state`, `createdAt`, `checkedAt`, `said`, `seenAt`, `told`, `filed`, `given`, `kind`, `boxes`, `trip`, `recipe`) VALUES (5, 'Your shopping', 'kept', 100, 100, '', 0, '', '', '', '', '', '', '')")
         raw.execSQL("INSERT INTO `shop_pages` (`folderId`, `role`, `parentId`, `number`, `shop`, `findAsked`, `paused`, `receivedAt`, `keepingAt`, `foundAt`, `trackId`, `missingAt`, `lateAt`, `kind`, `kindBy`, `kindAt`, `sender`, `sortedAt`) VALUES (5, 'shopping', 0, '', '', 0, 0, 0, 0, 0, 0, 0, 0, 'order', '', 0, '', 0)")
@@ -109,6 +110,11 @@ class ShopMigrationTest {
                 object : Migration(47, 48) {
                     override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
                         MIGRATION_ABOUT_ME.forEach { db.execSQL(it) }
+                    }
+                },
+                object : Migration(48, 49) {
+                    override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                        MIGRATION_PRICE_WATCHES.forEach { db.execSQL(it) }
                     }
                 },
             )

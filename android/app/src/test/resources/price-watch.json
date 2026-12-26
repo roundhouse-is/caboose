@@ -1,0 +1,149 @@
+{
+  "about": "The rules of a price watch, the same on both phones, see docs/design/watch-by-one-tap.md. All shops, products and prices are invented. Sums are cents with delivery where the shop states it, and item is the price without it. open marks a sum whose delivery the shop does not state. currency is EUR when a row names none, and so is targetCurrency.",
+  "drops": [
+    {"name": "exactly five percent under its lowest", "kind": "each", "target": -1, "today": "2027-01-02", "pages": [{"id": "a", "rows": [{"day": "2026-12-25", "cents": 4000}, {"day": "2027-01-02", "cents": 3800}]}], "expect": [{"id": "a", "cents": 3800, "low": 4000, "why": "low"}]},
+    {"name": "a cent short of five percent", "kind": "each", "target": -1, "today": "2027-01-02", "pages": [{"id": "a", "rows": [{"day": "2026-12-25", "cents": 4000}, {"day": "2027-01-02", "cents": 3801}]}], "expect": []},
+    {"name": "39.50 has to fall to 37.52", "kind": "each", "target": -1, "today": "2027-01-02", "pages": [{"id": "a", "rows": [{"day": "2026-12-25", "cents": 3950}, {"day": "2027-01-02", "cents": 3752}]}, {"id": "b", "rows": [{"day": "2026-12-25", "cents": 3950}, {"day": "2027-01-02", "cents": 3753}]}], "expect": [{"id": "a", "cents": 3752, "low": 3950, "why": "low"}]},
+    {"name": "six days of record are too few", "kind": "each", "target": -1, "today": "2027-01-02", "pages": [{"id": "a", "rows": [{"day": "2026-12-27", "cents": 4000}, {"day": "2027-01-02", "cents": 3000}]}], "expect": []},
+    {"name": "seven days of record are enough", "kind": "each", "target": -1, "today": "2027-01-02", "pages": [{"id": "a", "rows": [{"day": "2026-12-26", "cents": 4000}, {"day": "2027-01-02", "cents": 3000}]}], "expect": [{"id": "a", "cents": 3000, "low": 4000, "why": "low"}]},
+    {"name": "the first price of all is no drop", "kind": "each", "target": -1, "today": "2027-01-02", "pages": [{"id": "a", "rows": [{"day": "2027-01-02", "cents": 3000}]}], "expect": []},
+    {"name": "a price from before is no news", "kind": "each", "target": -1, "today": "2027-01-02", "pages": [{"id": "a", "rows": [{"day": "2026-12-25", "cents": 4000}, {"day": "2027-01-01", "cents": 3000}]}], "expect": []},
+    {"name": "back to an earlier low is no drop", "kind": "each", "target": -1, "today": "2027-01-02", "pages": [{"id": "a", "rows": [{"day": "2026-12-25", "cents": 3000}, {"day": "2027-01-01", "cents": 4000}, {"day": "2027-01-02", "cents": 3000}]}], "expect": []},
+    {"name": "each thing has its own lowest", "kind": "each", "target": -1, "today": "2027-01-02", "pages": [{"id": "a", "rows": [{"day": "2026-12-25", "cents": 3690}, {"day": "2027-01-02", "cents": 3690}]}, {"id": "b", "rows": [{"day": "2026-12-25", "cents": 6200}, {"day": "2027-01-02", "cents": 5700}]}, {"id": "c", "rows": [{"day": "2026-12-25", "cents": 3950}, {"day": "2027-01-02", "cents": 3150}]}], "expect": [{"id": "b", "cents": 5700, "low": 6200, "why": "low"}, {"id": "c", "cents": 3150, "low": 3950, "why": "low"}]},
+    {"name": "one product looks at all its shops, so a dearer shop is no news", "kind": "one", "target": -1, "today": "2027-01-02", "pages": [{"id": "a", "rows": [{"day": "2026-12-25", "cents": 8490}, {"day": "2027-01-02", "cents": 8490}]}, {"id": "b", "rows": [{"day": "2026-12-25", "cents": 9900}, {"day": "2027-01-02", "cents": 8900}]}], "expect": []},
+    {"name": "one product is told once, at its cheapest shop", "kind": "one", "target": -1, "today": "2027-01-02", "pages": [{"id": "a", "rows": [{"day": "2026-12-25", "cents": 8490}, {"day": "2027-01-02", "cents": 7900}]}, {"id": "b", "rows": [{"day": "2026-12-25", "cents": 9900}, {"day": "2027-01-02", "cents": 7500}]}], "expect": [{"id": "b", "cents": 7500, "low": 8490, "why": "low"}]},
+    {"name": "the lowest of a shop that was not read today counts", "kind": "one", "target": -1, "today": "2027-01-02", "pages": [{"id": "a", "rows": [{"day": "2026-12-25", "cents": 7000}, {"day": "2027-01-01", "cents": 7100}]}, {"id": "b", "rows": [{"day": "2026-12-25", "cents": 9900}, {"day": "2027-01-02", "cents": 6800}]}], "expect": []},
+    {"name": "a shop that joined later counts from the first day of the product", "kind": "one", "target": -1, "today": "2027-01-02", "pages": [{"id": "a", "rows": [{"day": "2026-12-25", "cents": 8490}, {"day": "2027-01-02", "cents": 8490}]}, {"id": "b", "rows": [{"day": "2027-01-01", "cents": 8300}, {"day": "2027-01-02", "cents": 7000}]}], "expect": [{"id": "b", "cents": 7000, "low": 8300, "why": "low"}]},
+    {"name": "no answer about the kind counts each for itself", "kind": "", "target": -1, "today": "2027-01-02", "pages": [{"id": "a", "rows": [{"day": "2026-12-25", "cents": 8490}, {"day": "2027-01-02", "cents": 8490}]}, {"id": "b", "rows": [{"day": "2026-12-25", "cents": 9900}, {"day": "2027-01-02", "cents": 8900}]}], "expect": [{"id": "b", "cents": 8900, "low": 9900, "why": "low"}]},
+    {"name": "sold out is not told", "kind": "each", "target": -1, "today": "2027-01-02", "pages": [{"id": "a", "rows": [{"day": "2026-12-25", "cents": 4000}, {"day": "2027-01-02", "cents": 3000, "sold": true}]}], "expect": []},
+    {"name": "the price of a sold out day is no record", "kind": "each", "target": -1, "today": "2027-01-02", "pages": [{"id": "a", "rows": [{"day": "2026-12-25", "cents": 4000}, {"day": "2027-01-01", "cents": 3000, "sold": true}, {"day": "2027-01-02", "cents": 3000}]}], "expect": [{"id": "a", "cents": 3000, "low": 4000, "why": "low"}]},
+    {"name": "a sold out shop gives way to the next one", "kind": "one", "target": -1, "today": "2027-01-02", "pages": [{"id": "a", "rows": [{"day": "2026-12-25", "cents": 8490}, {"day": "2027-01-02", "cents": 6000, "sold": true}]}, {"id": "b", "rows": [{"day": "2026-12-25", "cents": 9900}, {"day": "2027-01-02", "cents": 7500}]}], "expect": [{"id": "b", "cents": 7500, "low": 8490, "why": "low"}]},
+    {"name": "the same price is told once", "kind": "each", "target": -1, "today": "2027-01-02", "pages": [{"id": "a", "rows": [{"day": "2026-12-25", "cents": 4000}, {"day": "2026-12-30", "cents": 4000}, {"day": "2027-01-02", "cents": 3000}], "told": [3000]}], "expect": []},
+    {"name": "one product told at one shop is not told again at another", "kind": "one", "target": -1, "today": "2027-01-02", "pages": [{"id": "a", "rows": [{"day": "2026-12-25", "cents": 8490}, {"day": "2027-01-02", "cents": 8490}], "told": [7500]}, {"id": "b", "rows": [{"day": "2026-12-25", "cents": 9900}, {"day": "2027-01-02", "cents": 7500}]}], "expect": []},
+    {"name": "a discount that the shop's own record denies", "kind": "each", "target": -1, "today": "2027-01-02", "pages": [{"id": "a", "rows": [{"day": "2026-12-25", "cents": 4000}, {"day": "2027-01-02", "cents": 3000}], "void": true}], "expect": []},
+    {"name": "the person's price, reached", "kind": "each", "target": 3500, "today": "2027-01-02", "pages": [{"id": "a", "rows": [{"day": "2027-01-01", "cents": 4000}, {"day": "2027-01-02", "cents": 3400}]}], "expect": [{"id": "a", "cents": 3400, "low": 4000, "why": "price"}]},
+    {"name": "exactly the person's price", "kind": "each", "target": 3500, "today": "2027-01-02", "pages": [{"id": "a", "rows": [{"day": "2027-01-01", "cents": 3600}, {"day": "2027-01-02", "cents": 3500}]}], "expect": [{"id": "a", "cents": 3500, "low": 3600, "why": "price"}]},
+    {"name": "over the person's price nothing else counts", "kind": "each", "target": 3500, "today": "2027-01-02", "pages": [{"id": "a", "rows": [{"day": "2026-12-25", "cents": 6000}, {"day": "2027-01-02", "cents": 3600}]}], "expect": []},
+    {"name": "a thing that was under the person's price already is no news", "kind": "each", "target": 3500, "today": "2027-01-02", "pages": [{"id": "a", "rows": [{"day": "2026-12-25", "cents": 3400}, {"day": "2027-01-02", "cents": 3000}]}, {"id": "b", "rows": [{"day": "2026-12-25", "cents": 3600}, {"day": "2027-01-02", "cents": 3500}]}], "expect": [{"id": "b", "cents": 3500, "low": 3600, "why": "price"}]},
+    {"name": "up and under the person's price again, at a new price", "kind": "each", "target": 3500, "today": "2027-01-02", "pages": [{"id": "a", "rows": [{"day": "2026-12-25", "cents": 3400}, {"day": "2027-01-01", "cents": 4000}, {"day": "2027-01-02", "cents": 3300}], "told": [3400]}], "expect": [{"id": "a", "cents": 3300, "low": 3400, "why": "price"}]},
+    {"name": "a new find under the person's price is no news", "kind": "each", "target": 3500, "today": "2027-01-02", "pages": [{"id": "a", "rows": [{"day": "2027-01-02", "cents": 3000}]}], "expect": []},
+    {"name": "one product under the person's price at one shop already", "kind": "one", "target": 3500, "today": "2027-01-02", "pages": [{"id": "a", "rows": [{"day": "2026-12-25", "cents": 3400}, {"day": "2027-01-02", "cents": 3400}]}, {"id": "b", "rows": [{"day": "2026-12-25", "cents": 3900}, {"day": "2027-01-02", "cents": 3300}]}], "expect": []},
+    {"name": "two checks on the first day", "kind": "each", "target": 3500, "today": "2027-01-02", "pages": [{"id": "a", "rows": [{"day": "2027-01-02", "cents": 4000}, {"day": "2027-01-02", "cents": 3400}]}], "expect": [{"id": "a", "cents": 3400, "low": 4000, "why": "price"}]},
+    {"name": "compared with delivery, and named without it", "kind": "each", "target": -1, "today": "2027-01-02", "pages": [{"id": "a", "rows": [{"day": "2026-12-25", "cents": 4440, "item": 3950}, {"day": "2027-01-02", "cents": 3640, "item": 3150}]}, {"id": "b", "rows": [{"day": "2026-12-25", "cents": 4000, "item": 4000}, {"day": "2027-01-02", "cents": 3900, "item": 3400}]}], "expect": [{"id": "a", "cents": 3640, "low": 3950, "why": "low"}]},
+    {"name": "nothing is watched", "kind": "each", "target": -1, "today": "2027-01-02", "pages": [], "expect": []},
+    {"name": "delivery stated then and not today is no fall", "kind": "each", "target": -1, "today": "2027-01-02", "pages": [{"id": "a", "rows": [{"day": "2026-12-25", "cents": 4500, "item": 4000}, {"day": "2027-01-02", "cents": 4000, "item": 4000, "open": true}]}], "expect": []},
+    {"name": "delivery not stated then and stated today is no rise that hides a fall", "kind": "each", "target": -1, "today": "2027-01-02", "pages": [{"id": "a", "rows": [{"day": "2026-12-25", "cents": 4500, "item": 4500, "open": true}, {"day": "2027-01-02", "cents": 4400, "item": 3900}]}], "expect": [{"id": "a", "cents": 4400, "low": 4500, "why": "low"}]},
+    {"name": "a fall of the price itself counts without delivery", "kind": "each", "target": -1, "today": "2027-01-02", "pages": [{"id": "a", "rows": [{"day": "2026-12-25", "cents": 4500, "item": 4000}, {"day": "2027-01-02", "cents": 3000, "item": 3000, "open": true}]}], "expect": [{"id": "a", "cents": 3000, "low": 4000, "why": "low", "open": true}]},
+    {"name": "a day read as a delivery price long ago is no fall now", "kind": "each", "target": -1, "today": "2027-01-02", "pages": [{"id": "a", "rows": [{"day": "2026-12-25", "cents": 7399, "item": 4399}, {"day": "2027-01-02", "cents": 4399, "item": 4399, "open": true}]}], "expect": []},
+    {"name": "one shop with delivery and one without are compared by the price", "kind": "one", "target": -1, "today": "2027-01-02", "pages": [{"id": "a", "rows": [{"day": "2026-12-25", "cents": 4500, "item": 4000}, {"day": "2027-01-02", "cents": 4500, "item": 4000}]}, {"id": "b", "rows": [{"day": "2026-12-25", "cents": 4100, "item": 4100, "open": true}, {"day": "2027-01-02", "cents": 3900, "item": 3900, "open": true}]}], "expect": []},
+    {"name": "a target is not reached because the delivery is no longer stated", "kind": "each", "target": 4200, "today": "2027-01-02", "pages": [{"id": "a", "rows": [{"day": "2027-01-01", "cents": 4500, "item": 4000}, {"day": "2027-01-02", "cents": 4000, "item": 4000, "open": true}]}], "expect": []},
+    {"name": "a target is reached with delivery not stated", "kind": "each", "target": 4200, "today": "2027-01-02", "pages": [{"id": "a", "rows": [{"day": "2027-01-01", "cents": 4500, "item": 4500, "open": true}, {"day": "2027-01-02", "cents": 4000, "item": 4000, "open": true}]}], "expect": [{"id": "a", "cents": 4000, "low": 4500, "why": "price", "open": true}]},
+    {"name": "a page that changed its currency starts its record again", "kind": "each", "target": -1, "today": "2027-01-02", "pages": [{"id": "a", "rows": [{"day": "2026-12-25", "cents": 9000, "currency": "USD"}, {"day": "2027-01-02", "cents": 7900, "currency": "EUR"}]}], "expect": []},
+    {"name": "days in another currency are left out", "kind": "each", "target": -1, "today": "2027-01-02", "pages": [{"id": "a", "rows": [{"day": "2026-12-25", "cents": 9000}, {"day": "2026-12-28", "cents": 2000, "currency": "USD"}, {"day": "2027-01-02", "cents": 8000}]}], "expect": [{"id": "a", "cents": 8000, "low": 9000, "why": "low"}]},
+    {"name": "a target in dollars is not reached in euros", "kind": "each", "target": 15000, "targetCurrency": "USD", "today": "2027-01-02", "pages": [{"id": "a", "rows": [{"day": "2027-01-01", "cents": 16000}, {"day": "2027-01-02", "cents": 14000}]}], "expect": []},
+    {"name": "a target in dollars is reached in dollars", "kind": "each", "target": 15000, "targetCurrency": "USD", "today": "2027-01-02", "pages": [{"id": "a", "rows": [{"day": "2027-01-01", "cents": 16000, "currency": "USD"}, {"day": "2027-01-02", "cents": 14000, "currency": "USD"}]}], "expect": [{"id": "a", "cents": 14000, "low": 16000, "why": "price"}]},
+    {"name": "two shops in two currencies are never compared", "kind": "one", "target": -1, "today": "2027-01-02", "pages": [{"id": "a", "rows": [{"day": "2026-12-25", "cents": 9000}, {"day": "2027-01-02", "cents": 9000}]}, {"id": "b", "rows": [{"day": "2026-12-25", "cents": 7000, "currency": "GBP"}, {"day": "2027-01-02", "cents": 7000, "currency": "GBP"}]}], "expect": []}
+  ],
+  "notices": [
+    {"name": "three, the biggest first", "drops": [{"name": "Teapot Vera", "shop": "Birch Lane Home", "cents": 5700, "low": 6200}, {"name": "Glass teapot Fjord", "shop": "Kanne und Krug", "cents": 3150, "low": 3950}, {"name": "Teapot set Lumi", "shop": "Mill Street Goods", "cents": 4200, "low": 4800}], "title": "Glass teapot Fjord: 31.50 €", "body": "At Kanne und Krug. Its lowest price until now was 39.50 €. Two more items got cheaper."},
+    {"name": "two", "drops": [{"name": "Teapot set Lumi", "shop": "Mill Street Goods", "cents": 4200, "low": 4800}, {"name": "Glass teapot Fjord", "shop": "Kanne und Krug", "cents": 3150, "low": 3950}], "title": "Glass teapot Fjord: 31.50 €", "body": "At Kanne und Krug. Its lowest price until now was 39.50 €. One more item got cheaper."},
+    {"name": "one", "drops": [{"name": "Glass teapot Fjord", "shop": "Kanne und Krug", "cents": 3150, "low": 3950}], "title": "Glass teapot Fjord: 31.50 €", "body": "At Kanne und Krug. Its lowest price until now was 39.50 €."},
+    {"name": "the biggest is the one that fell most of its own price", "drops": [{"name": "Bike", "shop": "Radhaus", "cents": 90000, "low": 95000}, {"name": "Glass teapot Fjord", "shop": "Kanne und Krug", "cents": 3150, "low": 3950}], "title": "Glass teapot Fjord: 31.50 €", "body": "At Kanne und Krug. Its lowest price until now was 39.50 €. One more item got cheaper."},
+    {"name": "thirteen", "drops": [{"name": "Glass teapot Fjord", "shop": "Kanne und Krug", "cents": 3150, "low": 3950}, {"name": "Teapot 0", "shop": "Birch Lane Home", "cents": 5700, "low": 6200}, {"name": "Teapot 1", "shop": "Birch Lane Home", "cents": 5700, "low": 6200}, {"name": "Teapot 2", "shop": "Birch Lane Home", "cents": 5700, "low": 6200}, {"name": "Teapot 3", "shop": "Birch Lane Home", "cents": 5700, "low": 6200}, {"name": "Teapot 4", "shop": "Birch Lane Home", "cents": 5700, "low": 6200}, {"name": "Teapot 5", "shop": "Birch Lane Home", "cents": 5700, "low": 6200}, {"name": "Teapot 6", "shop": "Birch Lane Home", "cents": 5700, "low": 6200}, {"name": "Teapot 7", "shop": "Birch Lane Home", "cents": 5700, "low": 6200}, {"name": "Teapot 8", "shop": "Birch Lane Home", "cents": 5700, "low": 6200}, {"name": "Teapot 9", "shop": "Birch Lane Home", "cents": 5700, "low": 6200}, {"name": "Teapot 10", "shop": "Birch Lane Home", "cents": 5700, "low": 6200}, {"name": "Teapot 11", "shop": "Birch Lane Home", "cents": 5700, "low": 6200}], "title": "Glass teapot Fjord: 31.50 €", "body": "At Kanne und Krug. Its lowest price until now was 39.50 €. 12 more items got cheaper."},
+    {"name": "the person's price, not its lowest", "drops": [{"name": "Rain cape", "shop": "Tidewear", "cents": 3400, "low": 3200, "target": 3500}], "title": "Rain cape: 34 €", "body": "At Tidewear. You asked for 35 € or less."},
+    {"name": "the person's price, and its lowest", "drops": [{"name": "Rain cape", "shop": "Tidewear", "cents": 3400, "low": 3900, "target": 3500}], "title": "Rain cape: 34 €", "body": "At Tidewear. Its lowest price until now was 39 €."},
+    {"name": "cheaper for each piece", "drops": [{"name": "Merino socks", "shop": "Fjellbrook", "cents": 2980, "low": -1, "piece": "pair"}], "title": "Merino socks: 29.80 €", "body": "At Fjellbrook. Cheaper per pair than last time."},
+    {"name": "a long name leaves room for the price", "drops": [{"name": "Teekanne für Müller, Café Straße, glass, with a warmer and six cups", "shop": "Kanne und Krug", "cents": 3150, "low": 3950}], "title": "Teekanne für Müller, Café Straße, glass...: 31.50 €", "body": "At Kanne und Krug. Its lowest price until now was 39.50 €."},
+    {"name": "a price of the person with delivery not stated", "drops": [{"name": "Orrin T3 headphones, black", "shop": "Pixelmarkt", "cents": 8990, "low": -1, "target": 9000, "open": true}], "title": "Orrin T3 headphones, black: 89.90 €", "body": "At Pixelmarkt, delivery not stated. You asked for 90 € or less."},
+    {"name": "a price of the person in dollars", "drops": [{"name": "Orrin T3 headphones, black", "shop": "Pixelmarkt", "cents": 14000, "low": -1, "target": 15000, "currency": "USD"}], "title": "Orrin T3 headphones, black: 140 $", "body": "At Pixelmarkt. You asked for 150 $ or less."},
+    {"name": "a page that sells more than was asked", "drops": [{"name": "Halden GSR 12V-15", "page": "Halden GSR 12V-15 drill set, 39 pieces, in a case", "shop": "Pixelmarkt", "cents": 8990, "low": 9900}], "title": "Halden GSR 12V-15: 89.90 €", "body": "At Pixelmarkt as \"Halden GSR 12V-15 drill set, 39 pieces, in a case\". Its lowest price until now was 99 €."},
+    {"name": "such a page with delivery not stated", "drops": [{"name": "Halden GSR 12V-15", "page": "Halden drill set", "shop": "Pixelmarkt", "cents": 8990, "low": -1, "target": 9000, "open": true}], "title": "Halden GSR 12V-15: 89.90 €", "body": "At Pixelmarkt as \"Halden drill set\", delivery not stated. You asked for 90 € or less."}
+  ],
+  "titles": [
+    {"name": "a set for the bare drill", "asked": "Halden GSR 12V-15", "title": "Halden GSR 12V-15 drill set, 39 pieces", "host": "bytehaus.example", "expect": "Halden GSR 12V-15 drill set, 39 pieces"},
+    {"name": "the same name in other signs", "asked": "Halden WH-1000XM5", "title": "HALDEN WH 1000 XM5", "host": "bytehaus.example", "expect": ""},
+    {"name": "a page without a title", "asked": "Halden WH-1000XM5", "title": "bytehaus.example", "host": "bytehaus.example", "expect": ""},
+    {"name": "no title is kept", "asked": "Halden WH-1000XM5", "title": "", "host": "bytehaus.example", "expect": ""}
+  ],
+  "choose": [
+    {"name": "six at most, the cheapest", "have": 0, "finds": [{"url": "https://h.example/p", "cents": 100}, {"url": "https://g.example/p", "cents": 200}, {"url": "https://f.example/p", "cents": 300}, {"url": "https://e.example/p", "cents": 400}, {"url": "https://d.example/p", "cents": 500}, {"url": "https://c.example/p", "cents": 600}, {"url": "https://b.example/p", "cents": 700}, {"url": "https://a.example/p", "cents": 800}], "expect": ["h", "g", "f", "e", "d", "c"]},
+    {"name": "shops that allow a daily check first", "have": 0, "finds": [{"url": "https://a.example/p", "cents": 100, "closed": true}, {"url": "https://b.example/p", "cents": 500}, {"url": "https://c.example/p", "cents": 400}, {"url": "https://d.example/p", "cents": 300}, {"url": "https://e.example/p", "cents": 200}, {"url": "https://f.example/p", "cents": 600}, {"url": "https://g.example/p", "cents": 700}], "expect": ["e", "d", "c", "b", "f", "g"]},
+    {"name": "only shops that close their site", "have": 0, "finds": [{"url": "https://a.example/p", "cents": 300, "closed": true}, {"url": "https://b.example/p", "cents": 200, "closed": true}], "expect": ["b", "a"]},
+    {"name": "the free places only", "have": 4, "finds": [{"url": "https://a.example/p", "cents": 300}, {"url": "https://b.example/p", "cents": 200}, {"url": "https://c.example/p", "cents": 100}], "expect": ["c", "b"]},
+    {"name": "no place", "have": 7, "finds": [{"url": "https://a.example/p", "cents": 300}], "expect": []}
+  ],
+  "turn": [
+    {"name": "nothing is due", "today": "2027-01-02", "watches": [{"id": "a", "next": "2027-01-03"}], "expect": ""},
+    {"name": "the one that waits longest", "today": "2027-01-02", "watches": [{"id": "a", "next": "2027-01-01"}, {"id": "b", "next": "2026-12-30"}], "expect": "b"},
+    {"name": "one with nothing found goes first", "today": "2027-01-02", "watches": [{"id": "a", "next": "2026-12-28"}, {"id": "b", "next": "2027-01-02", "bare": true}], "expect": "b"},
+    {"name": "a page that is gone goes first, before its week is over", "today": "2027-01-02", "watches": [{"id": "a", "next": "2026-12-28"}, {"id": "b", "next": "2027-01-06", "gap": true}], "expect": "b"},
+    {"name": "nothing found and not due yet waits", "today": "2027-01-02", "watches": [{"id": "b", "next": "2027-01-06", "bare": true}], "expect": ""},
+    {"name": "the same day, the older one", "today": "2027-01-02", "watches": [{"id": "a", "next": "2027-01-02"}, {"id": "b", "next": "2027-01-02"}], "expect": "a"},
+    {"name": "no watch", "today": "2027-01-02", "watches": [], "expect": ""}
+  ],
+  "next": [
+    {"name": "found something", "outcome": "found", "empty": 0, "today": "2027-01-02", "next": "2027-01-09", "left": 0},
+    {"name": "nothing, the first time", "outcome": "nothing", "empty": 0, "today": "2027-01-02", "next": "2027-01-03", "left": 1},
+    {"name": "nothing, again", "outcome": "nothing", "empty": 1, "today": "2027-01-02", "next": "2027-01-09", "left": 2},
+    {"name": "the search did not answer", "outcome": "refused", "empty": 1, "today": "2027-01-02", "next": "2027-01-03", "left": 1},
+    {"name": "found after nothing", "outcome": "found", "empty": 3, "today": "2026-12-28", "next": "2027-01-04", "left": 0}
+  ],
+  "states": [
+    {"name": "shops with a price", "expect": "items", "on": 3},
+    {"name": "shops win over a search that did not answer", "expect": "items", "on": 1, "fault": "silent"},
+    {"name": "a look is under way", "expect": "looking", "live": true},
+    {"name": "more are looked for, and the shops stay", "expect": "items", "on": 2, "live": true},
+    {"name": "cut short, it goes on by itself", "expect": "looking", "fault": "stopped"},
+    {"name": "web search was off and is on now", "expect": "looking", "fault": "off"},
+    {"name": "cut short, and web search is off now", "expect": "off", "fault": "stopped", "searchOn": false},
+    {"name": "a link goes on without web search", "expect": "looking", "fault": "stopped", "searchOn": false, "link": true},
+    {"name": "very wide words", "expect": "broad", "fault": "broad"},
+    {"name": "the search did not answer", "expect": "silent", "fault": "silent"},
+    {"name": "web search is off", "expect": "off", "searchOn": false},
+    {"name": "web search is off, and one link is watched", "expect": "items", "on": 1, "searchOn": false},
+    {"name": "only doubtful finds", "expect": "doubt", "doubts": 2},
+    {"name": "doubtful finds stay when web search goes off", "expect": "doubt", "doubts": 2, "searchOn": false},
+    {"name": "nothing with a price", "expect": "none", "fault": "nothing"},
+    {"name": "a link that cannot be read", "expect": "link", "fault": "noanswer", "link": true},
+    {"name": "a link without a price", "expect": "link", "fault": "noprice", "link": true},
+    {"name": "all taken out", "expect": "none"}
+  ],
+  "rows": [
+    {"name": "one product, three shops", "expect": "84.90 € at Pixelmarkt, 3 shops", "chat": "84.90 € at Pixelmarkt, the cheapest of 3 shops", "kind": "one", "count": 3, "cents": 8490, "shop": "Pixelmarkt"},
+    {"name": "one shop", "expect": "84.90 € at Pixelmarkt", "chat": "84.90 € at Pixelmarkt", "kind": "one", "count": 1, "cents": 8490, "shop": "Pixelmarkt"},
+    {"name": "a kind of thing", "expect": "From 48 €, 5 items", "chat": "48 € at Tidewear, the cheapest of 5 items", "kind": "each", "count": 5, "cents": 4800, "shop": "Tidewear"},
+    {"name": "one item of a kind", "expect": "48 € at Tidewear", "chat": "48 € at Tidewear", "kind": "each", "count": 1, "cents": 4800, "shop": "Tidewear"},
+    {"name": "no answer about the kind", "expect": "From 48 €, 2 items", "chat": "48 € at Tidewear, the cheapest of 2 items", "kind": "", "count": 2, "cents": 4800, "shop": "Tidewear"},
+    {"name": "no price yet", "expect": "No price yet, 2 shops", "chat": "No price yet, 2 shops", "kind": "one", "count": 2, "cents": -1, "shop": ""}
+  ],
+  "heads": [
+    {"kind": "one", "count": 3, "head": "Cheapest of 3 shops", "rest": "Other shops"},
+    {"kind": "each", "count": 4, "head": "Cheapest of 4 items", "rest": "Other items"},
+    {"kind": "", "count": 2, "head": "Cheapest of 2 items", "rest": "Other items"},
+    {"kind": "one", "count": 1, "head": "Watching 1 shop", "rest": "Other shops"},
+    {"kind": "each", "count": 1, "head": "Watching 1 item", "rest": "Other items"}
+  ],
+  "looking": [
+    {"read": 4, "pages": 9, "expect": "Looking in shops, 4 of 9 pages read"},
+    {"read": 0, "pages": 9, "expect": "Looking in shops, 0 of 9 pages read"},
+    {"read": 0, "pages": 1, "expect": "Looking in shops, 0 of 1 page read"},
+    {"read": 0, "pages": 0, "expect": "Searching the web"}
+  ],
+  "gone": [
+    {"name": "gone today", "since": "2027-01-02", "today": "2027-01-02", "expect": false},
+    {"name": "gone since yesterday", "since": "2027-01-01", "today": "2027-01-02", "expect": true}
+  ],
+  "kinds": [
+    {"chance": null, "expect": ""},
+    {"chance": 0.6, "expect": "one"},
+    {"chance": 0.59, "expect": "each"},
+    {"chance": 0.05, "expect": "each"}
+  ],
+  "units": [
+    {"name": "all in euros", "target": "", "pages": ["EUR", "EUR"], "expect": "EUR"},
+    {"name": "the one of most pages", "target": "", "pages": ["USD", "EUR", "EUR"], "expect": "EUR"},
+    {"name": "the price of the person comes first", "target": "USD", "pages": ["EUR", "EUR"], "expect": "USD"},
+    {"name": "as many of each, the first", "target": "", "pages": ["GBP", "EUR"], "expect": "GBP"},
+    {"name": "no page", "target": "", "pages": [], "expect": ""}
+  ]
+}

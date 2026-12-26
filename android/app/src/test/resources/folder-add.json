@@ -11,7 +11,7 @@
     "doctor": ["Doctor", "A practice or a clinic you go to"],
     "person": ["Person", "Who else is part of your care"],
     "receipt": ["Receipt or invoice", "A photo or a PDF"],
-    "watch": ["Watch", "A product page whose price you want to follow"],
+    "watch": ["Watch", "A product or a kind of thing to follow the price of"],
     "idea": ["Gift idea", "Who it is for, and what"],
     "event": ["Event", "A day, and a time if you know it"],
     "place": ["Place", "A name and an address"],
