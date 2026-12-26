@@ -1,7 +1,7 @@
 import Foundation
 
-/// A time that the person wrote as a half hour, against the time of the call that is to set it. "Halb acht" is 7:30, and models read it as 8:30.
-/// A call that says another time goes back to the model once, before anybody is asked. The Android app does the same, and both read `clock-words.json`.
+/// A time that the person said in words, against the time of the call that is to set it. "Halb acht" is 7:30, and models read it as 8:30. In
+/// English also the minutes before and after the hour: "twenty to seven" is 6:40, and models read it as 7:40. A call that says another time goes back to the model once, before anybody is asked. The Android app does the same, and both read `clock-words.json`.
 nonisolated enum ClockWords {
     private static let halfDay = 720
     /// The hours after the word that says half, by that word.
@@ -18,6 +18,10 @@ nonisolated enum ClockWords {
     }()
     private static let english = Dictionary(uniqueKeysWithValues: "one two three four five six seven eight nine ten eleven twelve".split(separator: " ").enumerated().map { (String($1), $0 + 1) })
     private static let half = Finder(#"(?i)(?<!\p{L})(halb|half|halv|wpół do|dreiviertel)\s+(\p{L}+|\d{1,2})(?![\p{L}\d:.]\d|\p{L})"#)
+    private static let minutes = ["five": 5, "ten": 10, "quarter": 15, "twenty": 20, "twenty-five": 25, "half": 30]
+    /// What stands before the time tells "at ten to twelve" from the hours from ten to twelve. In digits only what is no hour is taken before "to".
+    private static let beside = Finder(#"(?i)(?<!\p{L})(at |by |about |around |for )?(five|ten|(?:a )?quarter|twenty(?:[ -]five)?|half|[12]?[05])(?:\s+minutes?)?\s+(past|after|to|till|before|of)\s+("#
+        + english.keys.sorted().joined(separator: "|") + #"|\d{1,2})(?![\p{L}\d]|[:.]\d)"#)
     private static let clock = Finder(#"(?i)(?<![\d:.])(\d{1,2})(?:[:.](\d{2})(?!\d)|\s?(?:uhr|h|am|pm|a\.m|p\.m|o'clock|uur)\b)"#)
     /// Another time in words, or a span such as an hour before.
     private static let other = Finder(#"(?i)(?<!\p{L})(?:(?:um|gegen|ab|bis|auf|vor|nach|und|oder|at|to|by|until|till|about|around|past|and|or|om|tegen|tot|naar|voor|na|en|of|kl\.?|klokken|klockan|klokka|til|og|och|eller|o)\s+(?:\d{1,2}|"#
@@ -25,6 +29,21 @@ nonisolated enum ClockWords {
         + #"\p{L}*stunden?|\p{L}*minuten?|hours?|minutes?|minuter|minutter|timmar?|timme|timer|godzin\p{L}*|minut\p{L}*)(?![\p{L}\d])"#)
     private static let iso = Finder(#"^\d{4}-\d{2}-\d{2}[T ](\d{2}):(\d{2})"#)
 
+    /// The words of each time beside an hour with the minutes after 12 o'clock that they mean, and `also` those of an hour that they can begin with. Such words
+    /// can count things too, "ten to twelve eggs", so they are held only against a call in the `hour` they name.
+    private static func besides(_ text: String) -> [(place: NSRange, words: String, at: [Int], also: Int?, hour: Int)] {
+        beside.all(in: text).compactMap { place, g in
+            let at = g[1] ?? "", all = g[0] ?? "", way = (g[3] ?? "").lowercased(), h = (g[4] ?? "").lowercased()
+            var word = (g[2] ?? "").lowercased()
+            if word.hasPrefix("a ") { word.removeFirst(2) }
+            word = word.replacingOccurrences(of: " ", with: "-")
+            guard let n = minutes[word] ?? Int(word).flatMap({ (5...25).contains($0) ? $0 : nil }), let hour = english[h] ?? Int(h).flatMap({ (1...12).contains($0) ? $0 : nil }) else { return nil }
+            let after = ["past", "after"].contains(way), digits = word.first?.isNumber == true
+            if way == "of" && word != "quarter" || !after && digits && n <= 12 { return nil }
+            return (place, String(all.dropFirst(at.count)).trimmingCharacters(in: .whitespaces), [(hour * 60 + (after ? n : -n) + halfDay) % halfDay],
+                    after || !at.isEmpty || n > 12 || all.lowercased().contains("minute") ? nil : n * 60, hour % 12)
+        }
+    }
     /// The words of each half hour with the minutes after 12 o'clock that they can mean.
     private static func said(_ text: String) -> [(words: String, at: [Int])] {
         half.groups(text.precomposedStringWithCanonicalMapping).compactMap { g in
@@ -60,10 +79,12 @@ nonisolated enum ClockWords {
 
     /// What the model is told when the person wrote `text` and the call says `at`, or nil when nothing speaks against it.
     static func doubt(_ text: String, _ at: Int) -> String? {
-        let l = said(text), now = at % halfDay
-        guard let s = l.first, !l.contains(where: { $0.at.contains(now) }) else { return nil }
+        let here = text.precomposedStringWithCanonicalMapping, beside = besides(here), l = said(text) + beside.map { ($0.words, $0.at) }, now = at % halfDay
+        guard let s = l.first, !l.contains(where: { $0.at.contains(now) }), !beside.contains(where: { $0.also != nil && ($0.also == now || now / 60 != $0.hour) }) else { return nil }
+        let rest = NSMutableString(string: here)
+        for b in beside.reversed() { rest.replaceCharacters(in: b.place, with: " ") }
         // With another time in the message, nobody but the person knows which of the two is for the call. Models that were right took the wrong one when told.
-        if clock.hit(text) || other.hit(text.precomposedStringWithCanonicalMapping) { return nil }
+        if clock.hit(rest as String) || other.hit(rest as String) { return nil }
         let call = shown(at), meant = s.at.map { shown(near($0, at)) }.joined(separator: " or ")
         return "Not set yet: the user wrote \"\(s.words)\". On a clock that is \(meant), and this call says \(call). Call the tool again now with \(meant). "
             + "Keep \(call) only when the user asked for another time than the one they wrote, such as an hour after it."

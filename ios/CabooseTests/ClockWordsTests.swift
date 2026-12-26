@@ -20,6 +20,13 @@ struct ClockWordsTests {
         }
         #expect(ClockWords.doubt("Um halb acht abends", minutes("20:30")) == v["told"]?.text)
     }
+    @Test func theDayOfAnAnswerIsTheDayOfTheCall() throws {
+        let v = try vectors("due-day")
+        for c in try #require(v["cases"]?.items) {
+            let got = DueDay.of(c["args"]!).flatMap { DueDay.fix(c["answer"]?.text ?? "", $0, today: .init(v["today"]?.text ?? "")!, names: DueDay.names(c["language"]?.text ?? "")) }
+            #expect(got == c["fixed"]?.text, "\(c.encoded): \(got ?? "nothing")")
+        }
+    }
     @Test func theTimeOfACallIsFoundInItsArguments() throws {
         let v = try vectors("clock-words")
         for c in try #require(v["calls"]?.items) {
