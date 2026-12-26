@@ -51,6 +51,7 @@ import app.caboose.connections.ConnGroup
 import app.caboose.connections.ConnRules
 import app.caboose.connections.ConnSnapshot
 import app.caboose.connections.ConnState
+import app.caboose.computer.ComputerTools
 import app.caboose.data.*
 import app.caboose.mail.MailHub
 import app.caboose.mem.MemHub
@@ -193,7 +194,7 @@ fun ToolsScreen(app: AppVm, win: Win, onSettings: (String) -> Unit, onServer: (S
         else -> null
     }
     // The skill tool has its own row above.
-    val builtins = remember(caps) { visibleBuiltins(caps) }
+    val builtins = remember(caps) { visibleBuiltins(caps, ComputerTools.of(ctx, "")) }
     val groups = remember(builtins) { ToolGroups.of(ToolGroups.builtin, builtins) }
     val picked = groups.firstOrNull { it.first == group }
     // Kept here, so that Back from one tool returns to the open list.

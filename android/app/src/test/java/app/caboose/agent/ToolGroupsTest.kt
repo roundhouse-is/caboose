@@ -7,12 +7,12 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ToolGroupsTest {
-    private val groups = ToolGroups.of(ToolGroups.builtin, Builtins.all.filter { it.name != "skill" }).toMap()
+    private val groups = ToolGroups.of(ToolGroups.builtin, (Builtins.all + app.caboose.computer.ComputerTools.all).filter { it.name != "skill" }).toMap()
     private fun level(s: Settings, l: List<ToolDef>) = ToolLevels.one(l.map { builtinLevel(s, it) })
 
     @Test fun everyToolIsInOneGroupAndNoNameIsMisspelled() {
-        assertEquals(Builtins.all.map { it.name }.filter { it != "skill" }.sorted(), groups.values.flatten().map { it.name }.sorted())
-        (ToolGroups.builtin + ToolGroups.mail).flatMap { it.tools }.let { l -> assertEquals(l.size, l.toSet().size); assertEquals(emptySet<String>(), l.toSet() - (Builtins.all + MailTools.all + app.caboose.folders.FolderTool.def).map { it.name }.toSet()) }
+        assertEquals((Builtins.all + app.caboose.computer.ComputerTools.all).map { it.name }.filter { it != "skill" }.sorted(), groups.values.flatten().map { it.name }.sorted())
+        (ToolGroups.builtin + ToolGroups.mail).flatMap { it.tools }.let { l -> assertEquals(l.size, l.toSet().size); assertEquals(emptySet<String>(), l.toSet() - (Builtins.all + app.caboose.computer.ComputerTools.all + MailTools.all + app.caboose.folders.FolderTool.def).map { it.name }.toSet()) }
         assertEquals(setOf("Draw an image", "Research a question", "Make an audio clip", "Read out a page or file"), groups.keys - ToolGroups.builtin.map { it.name }.toSet())
     }
 

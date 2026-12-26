@@ -53,6 +53,12 @@ private val intents = listOf(
     "email_watch" to Regex("\\b(tell me when|let me know when|notify me when|remind me if|no reply|hasn.t replied|watch (for )?(my )?(e-?mail|mail|inbox)|when .{1,30} (writes|e-?mails|replies))\\b", RegexOption.IGNORE_CASE),
     "folder" to Regex("\\b(keep track of|keep (an eye|tabs) on|track (my|the|our)|folders?|this trip|the trip|a trip)\\b", RegexOption.IGNORE_CASE),
     app.caboose.shop.ShopTool.NAME to Regex("\\b(watch|price|price alert|deal|deals|listing|gift|used|refurbished|preis|preisalarm|angebot|schn(ä|ae)ppchen|geschenk|gebraucht|general(ü|ue)berholt)\\b", RegexOption.IGNORE_CASE),
+    // Only there while a computer is connected.
+    app.caboose.computer.ComputerTools.FILES to Regex("\\b((my|the|mein(em|en)?) (computer|laptop|pc|rechner)|photos?|pictures?|fotos?|bilder|pdfs?|zip|files?|folders?|dateien|ordner)\\b", RegexOption.IGNORE_CASE),
+    app.caboose.computer.ComputerTools.JOB to Regex("\\b(smaller|shrink|resize|rotate|turn|convert|jpe?g|png|pdfs?|join|merge|split|zip|unzip|unpack|kleiner|drehen|zusammenf(ü|ue)gen|teilen|entpacken)\\b", RegexOption.IGNORE_CASE),
+    app.caboose.computer.ComputerTools.SORT to Regex("\\b(sort|tidy|organi[sz]e|sortier(e|en)?|aufr(ä|ae)umen)\\b", RegexOption.IGNORE_CASE),
+    app.caboose.computer.ComputerTools.SITE to Regex("\\b(website|web ?page|account|renew|loans?|signed in|[a-z0-9-]+\\.[a-z]{2,}|webseite|konto|verl(ä|ae)ngern)\\b", RegexOption.IGNORE_CASE),
+    app.caboose.computer.ComputerTools.ACT to Regex("\\b(renew|press|fill (in|out)|submit|book|cancel|verl(ä|ae)ngern|ausf(ü|ue)llen|absenden)\\b", RegexOption.IGNORE_CASE),
 ) + app.caboose.automation.ScreenLane.intents
 
 internal fun tailWords(s: String) = words(s)
@@ -61,7 +67,7 @@ private fun words(s: String) = Regex("[\\p{L}\\p{N}]{4,}").findAll(s.nfc().lower
 private fun remoteScore(t: ToolDef, text: String, tw: Set<String>) =
     words(t.name.replace('_', ' ') + " " + t.label + " " + t.description).count { it in tw } + if (t.group.lowercase() in text.lowercase()) 3 else 0
 
-private val builtInGroups = setOf("Built in", "Phone", "Browser")
+private val builtInGroups = setOf("Built in", "Phone", "Browser", app.caboose.computer.ComputerTools.GROUP)
 
 /**
  * Names of the tools one message asks for by its words: intent words first, then remote keyword overlap by score. Mostly

@@ -48,10 +48,14 @@ import app.caboose.computer.ComputerService
 import app.caboose.computer.ComputerStore
 import app.caboose.computer.ComputerWhose
 import app.caboose.computer.ComputerWords
+import app.caboose.computer.JobNote
 import app.caboose.computer.PretendComputers
+import app.caboose.computer.PretendJobs
 import app.caboose.computer.WhoAnswers
 import app.caboose.data.AppDb
 import app.caboose.data.ChatFiles
+import app.caboose.data.Conversation
+import app.caboose.data.Message
 import app.caboose.data.ModelJob
 import app.caboose.data.ModelServer
 import app.caboose.data.Prefs
@@ -317,6 +321,24 @@ class ComputerShotsTest {
     }
 
     /** Without the switch there is no row, and the pages draw nothing. That is all a release has. */
+    /** Each card of a job by itself in a chat, see [PretendJobs]. */
+    @Test fun a10_jobs() {
+        door("jobs"); start(); connect("", "jobs"); wait(ComputerPageWords.FOLDERS)
+        runBlocking { ComputerDesk.of(ctx, PretendComputers.FIRST).refresh() }
+        lateinit var chats: ChatVm; page.runOnIdle { chats = ChatVm(app, SavedStateHandle()) }
+        full.value = true
+        val dao = AppDb.get(ctx).dao()
+        for ((n, c) in listOf("w-asks" to "Move 48 files into 5 folders in Photos 2026?", "w-press" to "Caboose never buys or pays.", "w-going" to "works on it.", "w-done" to "3 new files at", "w-put" to "Undo", "w-stopped" to "Somebody stopped it", "w-failed" to "did not work").withIndex()) {
+            val id = "shots-${c.first}-$look-${ctx.resources.configuration.fontScale}"; val at = System.currentTimeMillis()
+            runBlocking {
+                dao.upsert(Conversation(id, "Photos and papers", at, at)); dao.insert(Message(conversationId = id, role = "user", content = "Make my holiday photos smaller and sort them.", createdAt = at))
+                dao.insert(Message(conversationId = id, role = "system", content = PretendJobs().notes.first { it.work == c.first }.encode(), createdAt = at + 1, kind = JobNote.KIND))
+            }
+            page.runOnIdle { only.value = null; chats.open(id); only.value = { ChatScreen(chats, vmApp, onLibrary = {}, onTalk = {}, actions = ActionBoard(emptyList(), 0, 0)) } }
+            wait(c.second); shot("${130 + n}-${c.first}")
+            if (c.first == "w-asks") { tap("Show the whole list"); wait("Picture 8.jpg to June/Picture 8.jpg"); shot("137-list"); tap("Move them"); wait("48 files went into 5 folders."); shot("138-moved"); tap("Undo"); wait("Everything is back.") }
+        }
+    }
     @Test fun a4_withoutTheSwitchThereIsNoWayIn() {
         door("off"); settings.value = true; start()
         wait("Connections"); page.waitForIdle(); assertTrue(!has(ComputerPageWords.TITLE))

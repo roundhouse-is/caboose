@@ -1,0 +1,205 @@
+package app.caboose.computer
+
+import app.caboose.agent.KeepRules
+import app.caboose.agent.LinkFields
+import app.caboose.agent.PartTools
+import app.caboose.agent.StepWords
+import app.caboose.agent.ToolNames
+import app.caboose.agent.ToolShort
+import app.caboose.agent.builtIn
+import app.caboose.mail.PlainBox
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.json.*
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.File
+import java.io.IOException
+import java.util.concurrent.CopyOnWriteArrayList
+import kotlin.time.Duration.Companion.milliseconds
+
+/** Jobs at the computer: their card, the words of a model, the tools of a chat, and one from its start to its end. The iPhone app reads the same cases. */
+class ComputerJobsTest {
+    @get:Rule val tmp = TemporaryFolder()
+    private val doc = Json.parseToJsonElement(javaClass.getResource("/computer/jobs.json")!!.readText()).jsonObject
+    private val now = doc["now"]!!.jsonPrimitive.long
+    private fun cases(k: String, count: Int) = doc[k]!!.jsonArray.also { assertEquals(k, count, it.size) }
+    private fun JsonObject.text(k: String) = this[k]?.jsonPrimitive?.contentOrNull
+    private fun words(e: JsonElement?) = e?.jsonArray?.map { it.jsonPrimitive.content }.orEmpty()
+    private fun yes(c: JsonObject, k: String) = c[k]?.jsonPrimitive?.boolean ?: true
+
+    @Test fun theCardSaysHowItStandsAndOffersOnlyWhatWorks() {
+        for (c in cases("faces", 33).map { it.jsonObject }) {
+            val name = c.text("name")!!
+            val note = JobNote.of(c["note"].toString())!!
+            assertEquals(name, note, JobNote.of(note.encode()))
+            val work = c["work"]?.let { ContractReading.read<ComputerWork>(it.toString())!! }
+            val face = JobFace.of(note, work, yes(c, "here"), yes(c, "paired"), now)
+            assertEquals(name, c.text("title"), face.title)
+            assertEquals(name, c.text("tone"), face.tone.name)
+            assertEquals(name, words(c["lines"]), face.lines)
+            assertEquals(name, words(c["taps"]), face.taps.map { it.name })
+            assertEquals(name, words(c["rows"]), face.rows)
+        }
+    }
+
+    @Test fun theWordsOfAModelBecomeAJobOrSayWhatIsMissing() = runBlocking {
+        val folders = doc["folders"]!!.jsonObject.map { (id, f) -> SharedFolder(id, f.jsonObject.text("name")!!, 1) }
+        fun list(at: ComputerPick) = doc["folders"]!!.jsonObject[at.folder]!!.jsonObject["files"]!!.jsonArray.map { it.jsonArray }.map { ComputerItem(it[0].jsonPrimitive.content, it[0].jsonPrimitive.content, it[1].jsonPrimitive.intOrNull, 1, 1) }
+        for (c in cases("args", 17).map { it.jsonObject }) {
+            val a = c["args"]!!.jsonObject
+            val read = when (c.text("tool")) { "job" -> JobArgs.job(a, folders) { list(it) }; "sort" -> JobArgs.sort(a, folders); else -> JobArgs.step(a) }
+            val want = c.text("not")?.let { JobArgs.Read.Not(it) }
+                ?: c["step"]?.jsonObject?.let { JobArgs.Read.Step(it["number"]!!.jsonPrimitive.int, Json.decodeFromJsonElement(it["step"]!!)) }
+                ?: JobArgs.Read.What(Json.decodeFromJsonElement(c["what"]!!), c.text("folder")!!)
+            assertEquals(c.text("name"), want, read)
+        }
+        for (w in cases("websites", 4).map { it.jsonArray }) assertEquals(w[1].jsonPrimitive.content to w[2].jsonPrimitive.contentOrNull, JobArgs.website(w[0].jsonPrimitive.content))
+        for (w in cases("yes", 3).map { it.jsonArray }) assertEquals(w[1].jsonPrimitive.content, ComputerTools.yes(card(ComputerDeed.entries.first { it.string == w[0].jsonPrimitive.content })))
+    }
+
+    @Test fun aChatKeepsTheToolsOfItsFirstMessage() {
+        for (c in cases("offers", 6).map { it.jsonObject }) {
+            val computers = c["can"]!!.jsonArray.mapIndexed { i, can -> KnownComputer("c-$i", "p-${i + 1}", can = words(can)) }
+            val (keep, tools) = ComputerTools.offered(computers, c.text("saved"))
+            assertEquals(c.text("name"), words(c["tools"]), tools)
+            // What was kept gives the same again, also when the computer has learned something since.
+            assertEquals(c.text("name"), tools, ComputerTools.offered(computers.map { it.copy(can = listOf("folders", "jobs", "sort", "websites")) }, keep).second)
+        }
+        assertEquals(ComputerTools.names, ComputerTools.all.map { it.name })
+    }
+
+    /** The lists of the app know each of them, as they know the built-in ones. */
+    @Test fun everyToolStandsInTheListsOfTheApp() {
+        for (t in ComputerTools.all) {
+            assertTrue(t.name, t.name in LinkFields.all || t.name in LinkFields.none); assertTrue(t.name, KeepRules.sorted(t.name)); assertTrue(t.name, t.name in PartTools.closed)
+            assertNotNull(t.name, ToolShort.of(t.name)); assertTrue(t.name, ToolNames.known(t.label)); assertTrue(t.name, StepWords.known(t.label)); assertTrue(t.name, builtIn(t))
+        }
+        assertEquals("Asked to put files into Holiday on your computer", StepWords.say("computer.job", """{"do":"put","folder":"Holiday"}""", done = true, acted = false))
+        assertEquals("Sorted Holiday on your computer by month", StepWords.say("computer.sort", """{"folder":"Holiday","by":"month"}""", done = true, acted = true))
+    }
+
+    private fun card(deed: ComputerDeed, ok: String = "o-1") = ComputerOkCard(ok, deed, "photos", ComputerPlace.Folder(ComputerPlaceFolderInner("f-1", "Holiday")), 3, 2, emptyList(), now + 500)
+    private val standing = Json.parseToJsonElement(javaClass.getResource("/computer/standing.json")!!.readText()).jsonObject
+    private val hello = ContractReading.read<ComputerHello>(standing["hello"]!!.toString())!!.copy(computer = "c-1", contract = ComputerVersions(1, 3))
+    private val base = ContractReading.read<ComputerState>(standing["state"]!!.toString())!!.copy(can = listOf("folders", "jobs", "sort"))
+    private val job = ComputerWhat.Job(ComputerWhatJobInner(ComputerJob.Unzip, listOf(ComputerPick("f-1", "a.zip"))))
+    private val sort = ComputerWhat.Sort(ComputerWhatSortInner("f-1", ComputerSortBy.Month))
+    private val ended = ComputerWorkState.Ended(ComputerOutcome(emptyList(), 1, emptyList()))
+
+    /** A computer that does what a real one does with one work at a time. */
+    private inner class Computer(private val ruleIsEnough: Boolean = true, private val asksAgain: Int = 0) : ComputerLine, ComputerChanges {
+        val asked = CopyOnWriteArrayList<ComputerCall>(); private val live = Channel<ComputerLive>(Channel.UNLIMITED)
+        @Volatile var works = emptyList<ComputerWork>(); @Volatile var news = 0L; @Volatile var away = false; private var cards = 0
+        private fun set(work: String, s: ComputerWorkState): ComputerWork {
+            val w = (works.firstOrNull { it.work == work } ?: ComputerWork(work, ComputerWorkKind.Job, "Holiday", now, null, s)).copy(state = s)
+            works = works.filter { it.work != work } + w; live.trySend(ComputerLive.Work(w)); return w
+        }
+        fun end(work: String) { set(work, ended); live.trySend(ComputerLive.News(ComputerNumbered(++news, now, ComputerNews.WorkEnded(ComputerNewsWorkEndedInner(work))))) }
+        private fun ask(work: String) = set(work, ComputerWorkState.NeedsOk(card(ComputerDeed.Move, "o-${++cards}")))
+        override suspend fun hello() = if (away) throw IOException("It is away.") else hello
+        override suspend fun state(contract: Int) = base.copy(works = works, news = news)
+        override suspend fun changed() = awaitCancellation()
+        override suspend fun live(contract: Int, after: Long, heard: suspend (ComputerLive) -> Unit) { while (live.tryReceive().isSuccess) Unit; heard(ComputerLive.State(state(contract))); for (m in live) heard(m) }
+        override suspend fun call(contract: Int, call: ComputerCall, id: String): ComputerCallResult {
+            asked += call
+            return when (call) {
+                is ComputerCall.Start -> if (works.count(WorkRules::isOver) >= 20) fault(ComputerWhy.EndsNotSeen) else ComputerCallResult.Work(if (call.content.what is ComputerWhat.Sort) ask(call.content.work) else set(call.content.work, ComputerWorkState.Going))
+                is ComputerCall.Allow -> call.content.let { a ->
+                    val open = (works.first { it.work == a.work }.state as? ComputerWorkState.NeedsOk)?.content
+                    if (open?.ok != a.ok) fault(ComputerWhy.Changed) else if (a.rule && !ruleIsEnough) fault(ComputerWhy.NotAllowed)
+                    else { if (!a.yes) set(a.work, ComputerWorkState.Stopped(ComputerWorkStateStoppedInner(false, emptyList(), 0, 3))) else if (cards <= asksAgain) ask(a.work) else end(a.work); ComputerCallResult.Done }
+                }
+                is ComputerCall.ShowList -> ComputerCallResult.Tried(ComputerTried(1, 1, 0, emptyList()))
+                is ComputerCall.Seen -> { works = works.filterNot(WorkRules::isOver); ComputerCallResult.Done }
+                else -> ComputerCallResult.Done
+            }
+        }
+        private fun fault(why: ComputerWhy) = ComputerCallResult.Fault(ComputerFault(why))
+        fun allows() = asked.filterIsInstance<ComputerCall.Allow>().map { it.content.yes to it.content.rule }
+    }
+
+    private val dir by lazy { File(tmp.newFolder(), "computer") }
+    private val heard = CopyOnWriteArrayList<String>()
+    private fun desk(line: ComputerLine): Pair<ComputerStore, ComputerDesk> {
+        val store = ComputerStore(dir, PlainBox())
+        if (store.book["c-1"] == null) store.connected("c-1", store.meets("c-1", "key-1", typed = false), hello, now)
+        return store to ComputerDesk(store, "c-1", { _, _ -> line }, ended = { w, _ -> heard += w }) { now }
+    }
+    private var note: JobNote? = null
+    private fun run(desk: ComputerDesk, auto: Boolean = false, wait: kotlin.time.Duration = JobRun.PATIENCE, ask: suspend () -> Boolean? = { fail("Nobody is asked."); null }) =
+        JobRun(desk, { auto }, post = { note = it }, change = { _, f -> note = f(note!!) }, ask = { _, _ -> ask() }, now = { now }, patience = wait)
+    private fun soon(test: suspend CoroutineScope.() -> Unit) = runBlocking { withTimeout(20_000, test) }
+
+    @Test fun aSmallJobNeedsNoYesAndItsEndComesToThePhone() = soon {
+        val pc = Computer(); val (store, desk) = desk(pc); desk.refresh()
+        val going = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val end = JobRun(desk, { false }, post = { note = it }, change = { _, f -> note = f(note!!); if (note!!.last?.state == ComputerWorkState.Going && going.complete(Unit)) pc.end(note!!.work) }, ask = { _, _ -> fail(); null }, now = { now }).start(job, "")
+        assertEquals(ended, (end as JobRun.End.Over).work.state); assertEquals(ended, note!!.last!!.state); assertEquals(emptyList<Any>(), pc.allows())
+        // The computer lets go of it, and the phone has it.
+        desk.refresh(); desk.view.first { store.book["c-1"]!!.let { it.confirmed > 0 && it.confirmed == it.seen } }
+        assertEquals(emptyList<Any>(), pc.works); assertEquals(ended, desk.work(note!!.work)!!.state); assertEquals(listOf(note!!.work), heard)
+    }
+
+    @Test fun autoModeSaysYesAndWithoutItThePersonIsAsked() = soon {
+        val auto = Computer(); (run(desk(auto).second.also { it.refresh() }, auto = true).start(sort, "Holiday") as JobRun.End.Over)
+        assertEquals(listOf(true to true), auto.allows()); assertTrue(note!!.byRule)
+        val tap = Computer(); run(desk(tap).second.also { it.refresh() }) { true }.start(sort, "Holiday") as JobRun.End.Over
+        assertEquals(listOf(true to false), tap.allows()); assertFalse(note!!.byRule)
+        val no = Computer(); val end = run(desk(no).second.also { it.refresh() }) { false }.start(sort, "Holiday") as JobRun.End.Over
+        assertEquals(listOf(false to false), no.allows()); assertEquals("You said no, so nothing was done.", JobFace.of(end.note, end.work, here = true, paired = true, now).lines[0])
+    }
+
+    @Test fun whereTheComputerWantsAPersonTheCardAsksQuietly() = soon {
+        val pc = Computer(ruleIsEnough = false); var asked = 0
+        run(desk(pc).second.also { it.refresh() }, auto = true) { asked++; true }.start(sort, "Holiday") as JobRun.End.Over
+        assertEquals(1, asked); assertEquals(listOf(true to true, true to false), pc.allows())
+    }
+
+    /** A folder that changes again and again is not sorted by a rule without end. */
+    @Test fun autoModeDoesNotAnswerTheSameJobWithoutEnd() = soon {
+        val pc = Computer(asksAgain = 3); var asked = 0
+        run(desk(pc).second.also { it.refresh() }, auto = true) { asked++; true }.start(sort, "Holiday") as JobRun.End.Over
+        assertEquals(1, asked); assertEquals(listOf(true to true, true to true, true to true, true to false), pc.allows())
+    }
+
+    @Test fun aRunThatNobodyAnswersLeavesTheCardOpen() = soon {
+        val pc = Computer(); val (_, desk) = desk(pc); desk.refresh()
+        val end = run(desk) { null }.start(sort, "Holiday")
+        assertTrue(end is JobRun.End.Waits); assertEquals(emptyList<Any>(), pc.allows())
+        assertEquals(listOf(JobTap.No, JobTap.Yes).toString(), JobFace.of(note!!, desk.work(note!!.work), here = true, paired = true, now).taps.filter { it != JobTap.ShowList }.toString())
+        // The same once more goes on with it, and nothing begins twice.
+        val left = note!!
+        assertEquals(left, JobRun.open(listOf(left), sort, desk)); assertNull(JobRun.open(listOf(left), job, desk))
+        run(desk) { true }.goOn(left) as JobRun.End.Over; assertEquals(1, pc.asked.count { it is ComputerCall.Start })
+        assertNull(JobRun.open(listOf(note!!), sort, desk))
+    }
+
+    @Test fun aLongJobGoesOnWithoutTheChat() = soon {
+        val pc = Computer(); val (_, desk) = desk(pc); desk.refresh()
+        assertTrue(run(desk, wait = 30.milliseconds).start(job, "") is JobRun.End.GoesOn); assertEquals(ComputerWorkState.Going, note!!.last!!.state)
+        // The app was closed, and the job ended meanwhile.
+        pc.end(note!!.work); val later = desk(pc).second; heard.clear(); later.wake(); later.view.first { later.work(note!!.work)?.state == ended }
+        withTimeout(5_000) { while (heard.isEmpty()) kotlinx.coroutines.yield() }; assertEquals(listOf(note!!.work), heard)
+    }
+
+    @Test fun oneThatNeverArrivedSaysSoAndCanBeTriedAgain() = soon {
+        val pc = Computer(); val (_, desk) = desk(pc); desk.refresh(); pc.away = true
+        val end = run(desk).start(job, ""); assertTrue(end is JobRun.End.Refused); assertEquals(ComputerWhy.Unreachable, note!!.refused)
+        assertEquals(listOf(JobTap.TryAgain), JobFace.of(note!!, null, here = true, paired = true, now).taps)
+    }
+
+    /** The computer takes no new work before the phone has seen 20 ends. */
+    @Test fun twentyEndsDoNotHoldUpTheNextJob() = soon {
+        val pc = Computer(); pc.works = List(20) { ComputerWork("old-$it", ComputerWorkKind.Job, "Holiday", now, null, ended) }; pc.news = 20
+        val (_, desk) = desk(pc); desk.refresh(); withTimeout(5_000) { while (pc.works.isNotEmpty()) kotlinx.coroutines.yield() }
+        assertEquals(20L, (pc.asked.last { it is ComputerCall.Seen } as ComputerCall.Seen).content.news); assertEquals(20, heard.size)
+        run(desk, wait = 30.milliseconds).start(job, ""); assertEquals(1, pc.works.size)
+    }
+}

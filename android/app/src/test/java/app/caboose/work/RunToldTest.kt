@@ -22,6 +22,11 @@ import app.caboose.agent.SavedList
 import app.caboose.agent.SelfHelpApp
 import app.caboose.agent.ToolRegistry
 import app.caboose.agent.ToolStep
+import app.caboose.computer.ComputerBuild
+import app.caboose.computer.ComputerDesk
+import app.caboose.computer.ComputerStore
+import app.caboose.computer.ComputerWorkState
+import app.caboose.computer.JobNote
 import app.caboose.data.AppDb
 import app.caboose.data.Automation
 import app.caboose.data.AutomationRun
@@ -304,6 +309,34 @@ class RunToldTest {
         assertEquals("words in its chat are no OK", "open", db.runs().latestPerAutomationOnce().single { it.id == r.id }.status)
         val status = SelfHelpApp.report(app, "runs")!!
         assertTrue(status, "It waited for your OK, and nobody answered in 5 minutes." in status)
+    }
+
+    /** The timetable has the same tools as a chat. Nobody is there for the question of the computer, so it stays on the card. */
+    @Test fun aRunWithAQuestionAtTheComputerWaitsAndAutoModeAnswersIt() = runBlocking {
+        shadowOf(app).denyPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        ComputerBuild.given(app, "pretend:jobs")
+        try {
+            val book = ComputerStore.get(app); val line = ComputerBuild.pretend!!.line("pretend-1")
+            book.connected("pretend-1", book.meets("pretend-1", "key-1", typed = false), line.hello()!!, 1000)
+            ComputerDesk.of(app, "pretend-1").refresh()
+            val sorts = calls("computer_sort" to """{"folder":"Photos 2026","by":"month"}""")
+            answers = listOf(sorts, words("The photos wait for your yes."))
+            val r = run(plan("Sort my photos"))
+            assertEquals(RunHistory.ASKS, r.status)
+            fun state(rows: List<Message>) = JobNote.of(rows.single { it.kind == JobNote.KIND }.content)!!.let { n -> n to ComputerBuild.pretend!!.jobs.works.single { it.work == n.work }.state }
+            val (note, state) = state(db.dao().messagesOnce(r.conversationId!!))
+            assertTrue("nothing moved and nothing was refused", state is ComputerWorkState.NeedsOk)
+            assertNull(note.yes)
+            assertTrue("the assistant knows it", "waits for the user's yes" in chats.last().toString())
+            assertEquals("one job", 1, ComputerBuild.pretend!!.jobs.works.count { !it.work.startsWith("w-") })
+
+            chats.clear(); prefs.update { it.copy(autoMode = true) }
+            answers = listOf(sorts, words("The photos are sorted."))
+            val done = run(plan("Sort my photos"))
+            assertEquals("ok", done.status)
+            val (by, end) = state(db.dao().messagesOnce(done.conversationId!!))
+            assertTrue(end is ComputerWorkState.Ended && by.byRule)
+        } finally { ComputerStore.get(app).disconnect("pretend-1"); ComputerBuild.given(app, "") }
     }
 
     /** Red while a step stayed open that a later call of the run had done: "Go on" then did it twice. */

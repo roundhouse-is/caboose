@@ -82,6 +82,26 @@ object StepWords {
         "shop:ideas" to listOf("Gathered|Gather gift ideas for {for}", "Gathered|Gather gift ideas"),
         "shop:track" to listOf("Changed|Change the parcel number of \"{order}\"", "Changed|Change a parcel number"),
         "doctors" to listOf("Looked|Look for {kind}[ near {place}]"),
+        "computer_files" to listOf("Looked|Look for \"{find}\" in {folder} on your computer", "Looked|Look into {folder} on your computer", "Looked|Look at the folders of your computer"),
+        "computer_job:smaller" to listOf("Made|Make photos smaller on your computer"),
+        "computer_job:turn" to listOf("Turned|Turn photos on your computer"),
+        "computer_job:jpeg" to listOf("Turned|Turn photos into JPEG on your computer"),
+        "computer_job:png" to listOf("Turned|Turn photos into PNG on your computer"),
+        "computer_job:join" to listOf("Joined|Join PDFs on your computer"),
+        "computer_job:split" to listOf("Split|Split a PDF on your computer"),
+        "computer_job:zip" to listOf("Packed|Pack files on your computer"),
+        "computer_job:unzip" to listOf("Unpacked|Unpack a zip on your computer"),
+        "computer_job:put" to listOf("Put|Put files into {folder} on your computer"),
+        "computer_sort" to listOf("Sorted|Sort {folder} on your computer by {by}"),
+        "computer_website:open" to listOf("Opened|Open {address} on your computer"),
+        "computer_website:look" to listOf("Read|Read the page on your computer"),
+        "computer_website:follow" to listOf("Opened|Open a link on your computer"),
+        "computer_website:back" to listOf("Went|Go back a page on your computer"),
+        "computer_website:close" to listOf("Closed|Close the page on your computer"),
+        "computer_act:type" to listOf("Typed|Type \"{text}\" on the page"),
+        "computer_act:choose" to listOf("Chose|Choose \"{text}\" on the page"),
+        "computer_act:tick" to listOf("Ticked|Tick something on the page"),
+        "computer_act:press" to listOf("Pressed|Press something on the page"),
         "messages_read" to listOf("Read|Read the chat with {chat}"),
         "messages_draft" to listOf("Drafted|Draft a reply to {chat}"),
         "browser_open" to listOf("Opened|Open {url}"),
@@ -92,7 +112,8 @@ object StepWords {
 
     /** Calls that change or make something, and that can end well without doing it: the tool then says in words why not. */
     private val changes = setOf("folder:note", "folder:add", "folder:change", "folder:remove", "folder:move", "folder:move new", "folder:move none", "folder:undo", "folder:doctor",
-        "shop:watch", "shop:ideas", "shop:track", "trip_follow", "trip_follow:stop")
+        "shop:watch", "shop:ideas", "shop:track", "trip_follow", "trip_follow:stop", "computer_sort", "computer_act:press") +
+        listOf("smaller", "turn", "jpeg", "png", "join", "split", "zip", "unzip", "put").map { "computer_job:$it" }
 
     /** Tools whose name says it all, or whose values are only for the model: a place on a page, the name of a tool, a setting. */
     private val silent = setOf("device_info", "delegate", "ui_show", "more_tools", "app_status", "app_change", "browser_read", "browser_click", "browser_type", "screen")
@@ -122,6 +143,7 @@ object StepWords {
         "not_for_me" -> if (plain(a, "again").lowercase() in setOf("yes", "true")) "again" else ""
         "trip_follow" -> if (plain(a, "to").lowercase() in stop) "stop" else ""
         "folder" -> plain(a, "action") + plain(a, "to").lowercase().let { if (plain(a, "action") == "move" && it in setOf("new", "none")) " $it" else "" }
+        "computer_job", "computer_website", "computer_act" -> plain(a, "do")
         else -> plain(a, "action")
     }
 
@@ -157,7 +179,7 @@ object StepWords {
             "events" -> (list(v) ?: listOfNotNull(words(a["title"], names))).takeIf { it.isNotEmpty() }?.joinToString(", ") { "\"$it\"" }
             "rule" -> words((v as? JsonObject)?.get("label"), names)
             "id", "mail" -> plain(a, key).split(',').mapNotNull { names[it.trim().lowercase()] }.takeIf { it.isNotEmpty() }?.let { l -> (if (l.size == 1) "the mail " else "the mails ") + l.joinToString(", ") { "\"$it\"" } }
-            "by" -> ways[plain(a, key).lowercase()]
+            "by" -> plain(a, key).lowercase().let { if (tool == "computer_sort") it.ifEmpty { null } else ways[it] }
             "attachment" -> words(v, names)?.takeUnless { it.all(Char::isDigit) }
             "source" -> words(v, names)?.takeUnless { it.startsWith("$") || it == "answer" }
             // A switch, which a model may also send as text.

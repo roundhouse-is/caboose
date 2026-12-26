@@ -51,6 +51,8 @@ class ComputerDesk(
     private val bound: Duration = ComputerBound.ANSWER,
     /** So long the computer keeps an answer for a phone that is away. */
     private val kept: Duration = ComputerBound.KEPT,
+    /** Hears of each work whose end is whole on this phone. */
+    private val ended: suspend (ComputerId, ComputerWork) -> Unit = { _, _ -> },
     private val now: () -> Long,
 ) {
     enum class Reach {
@@ -150,8 +152,11 @@ class ComputerDesk(
     private suspend fun askUnlessHeard(before: Int) = withContext(Dispatchers.IO) { one.withLock { if (looks == before) { ask(byHand = false); looks++ } } }
     private val connected get() = views.value.let { it.reach == Reach.Here && it.computer?.access == ComputerStanding.In }
 
-    /** Goes on until the page is closed, and shows each thing that happens there. An answer that is awaited already will do. */
-    suspend fun watch() {
+    private val watching = Mutex()
+    /** Goes on until the page is closed, and shows each thing that happens there. One line is enough for all who watch, and an answer that is awaited already will do. */
+    suspend fun watch() = watching.withLock { stay() }
+
+    private suspend fun stay() {
         val before = looks
         withContext(Dispatchers.IO) {
             if (one.isLocked) one.withLock { }
@@ -185,6 +190,8 @@ class ComputerDesk(
                         if (message is ComputerLive.Turn && message.content.request == onScreen) turns.value = message.content
                         show(Reach.Here, known.pairing)
                     }
+                    if (message is ComputerLive.News) newest = maxOf(newest, message.content.n)
+                    if (message !is ComputerLive.Turn) after.launch { settle(line, known.pairing, contract) }
                 }
                 late.cancel()
             }
@@ -197,16 +204,64 @@ class ComputerDesk(
 
     private suspend fun ask(byHand: Boolean) {
         val known = store.book[id]
+        var use: Int? = null
         val line = open()
         val reach = if (known == null || line == null) Reach.NotHere else reach(known.pairing) {
             val hello = greet(line, known.pairing)
             val contract = hello.contract ?: return@reach hello.reach
             val state = bounded { line.state(contract) } ?: return@reach Reach.Failed
             write(known.pairing) { it.hears(id, ComputerLive.State(state), now()).book }
+            use = contract
             Reach.Here
         }
         show(reach, known?.pairing, byHand)
+        use?.let { if (known != null && line != null) after.launch { settle(line, known.pairing, it) } }
     }
+
+    /** The newest news of the live line, which the state of before does not know. */
+    @Volatile private var newest = 0L
+    private val settling = Mutex()
+    /**
+     * Brings the end of each work onto the phone, and tells the computer so. Only then it lets go of them, and it takes no new work while 20 wait
+     * for that. Nothing else of the news is lost with it: what is still so stands in the state.
+     */
+    private suspend fun settle(line: ComputerLine, pairing: String, contract: Int): Unit = settling.withLock {
+        try {
+            val c = store.book[id]?.takeIf { it.pairing == pairing } ?: return
+            val state = c.state ?: return
+            val over = state.works.filter(WorkRules::isOver)
+            if (over.isEmpty() && c.ends.isEmpty() && c.seen <= c.confirmed) return
+            val works = store.works(id, pairing)
+            val ends = WorkEnds(works, now, { store.book[id]?.state?.works }) { work, after -> bounded { line.call(contract, ComputerCall.ShowList(ComputerCallShowListInner(work, after))) } }
+            var all = true
+            for (work in over) {
+                val new = works[work.work]?.whole != true
+                if (ends.fetch(work.work, work) != EndOf.Here) all = false else if (new) works[work.work]?.end?.let { ended(work.work, it) }
+            }
+            if (all) store.change(id, pairing) { it.shown(id, maxOf(state.news, newest)) }
+            ComputerCatchUp.settle(store, id, pairing, contract, line, now)
+        } catch (_: IOException) { /* With the next look. */ }
+    }
+
+    /** What the computer has kept of a work, also when it has let go of it. */
+    fun work(work: ComputerId): ComputerWork? = view.value.computer?.let { c -> runCatching { store.works(id, c.pairing)[work]?.end }.getOrNull() ?: c.state?.works?.firstOrNull { it.work == work } }
+
+    /** [result] is null when no answer came, and then [said] says why. */
+    data class Heard(val result: ComputerCallResult?, val said: Said)
+    /** A call whose whole answer counts. A work that comes with it stands in the [view] before this returns. */
+    suspend fun hear(call: ComputerCall, within: Duration = bound): Heard {
+        var result: ComputerCallResult? = null
+        val pairing = store.book[id]?.pairing
+        val said = withLine(minOf(within, bound)) { line, number ->
+            result = if (call is ComputerCall.Start && pairing != null) bounded(within) { WorkStarts(store, id, pairing, number, line, now).start(call.content) } else bounded(within) { line.call(number, call) }
+            said(result, inside = true, away = null)
+        }
+        (result as? ComputerCallResult.Work)?.let { r -> if (pairing != null) changes(pairing) { it.has(id, r.content) } }
+        return Heard(result, said)
+    }
+
+    /** Which cards of which work were answered here. Null when it is not connected any more. */
+    fun answers(): CardAnswers? = store.book[id]?.let { c -> CardAnswers(store.works(id, c.pairing), now) { hear(it).result } }
 
     private fun show(reach: Reach, pairing: String?, byHand: Boolean = false) {
         if (pairing != null && reach == Reach.NotChecked) {
@@ -490,7 +545,7 @@ class ComputerDesk(
         private val desks = mutableMapOf<ComputerId, ComputerDesk>()
         /** One for each computer, so that every page shows the same. */
         fun of(ctx: Context, id: ComputerId) = synchronized(desks) {
-            desks.getOrPut(id) { ComputerDesk(ComputerStore.get(ctx), id, ComputerBuild::line) { System.currentTimeMillis() / 1000 } }
+            desks.getOrPut(id) { ComputerDesk(ComputerStore.get(ctx), id, ComputerBuild::line, ended = { work, end -> JobNotes.ended(ctx, work, end) }) { System.currentTimeMillis() / 1000 } }
         }
     }
 }

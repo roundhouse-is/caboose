@@ -203,6 +203,8 @@ class AutomationWorker(private val ctx: Context, p: WorkerParameters) : Coroutin
         // The steps that waited for an OK which nobody gave.
         val missed = mutableSetOf<String>()
         var asks = false
+        // A job at the computer waits for a yes, on its card in the chat.
+        var card = false
         var done = false
         var steps: List<app.caboose.agent.ToolStep> = emptyList()
         val made = mutableListOf<app.caboose.documents.DocCard>()
@@ -221,7 +223,7 @@ class AutomationWorker(private val ctx: Context, p: WorkerParameters) : Coroutin
                     // A day in doubt is picked on the card, so nothing here can allow it.
                     is AgentEvent.Gate -> {
                         Gates.outside(ev) { if (ev.picks != null) app.caboose.agent.Answer.CannotAsk else Approvals.ask(ctx, a.name, ev.summary, yes = ev.yes) }
-                        if (ev.answer == app.caboose.agent.Answer.Late || ev.answer == app.caboose.agent.Answer.Unseen || ev.answer == app.caboose.agent.Answer.CannotAsk) missed += ev.step.id
+                        if (ev.answer == app.caboose.agent.Answer.Late || ev.answer == app.caboose.agent.Answer.Unseen || ev.answer == app.caboose.agent.Answer.CannotAsk) { if (ev.work.isEmpty()) missed += ev.step.id else card = true }
                     }
                     is AgentEvent.Steps -> steps = ev.steps
                     is AgentEvent.Doc -> made += ev.card
@@ -235,6 +237,7 @@ class AutomationWorker(private val ctx: Context, p: WorkerParameters) : Coroutin
                 toolJson = SavedSteps.encode(app.caboose.agent.FoundLinks.carried(steps, steps.filter { it.parts.isNotEmpty() || it.id in missed }))))
             made.forEach { dao.insert(it.row(convId, System.currentTimeMillis())) }
             done = true
+            asks = asks || card
             if (asks) status = RunHistory.ASKS else if (missed.isNotEmpty()) status = "open"
         } catch (e: CancellationException) {
             throw e

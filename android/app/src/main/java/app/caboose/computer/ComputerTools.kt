@@ -1,0 +1,291 @@
+package app.caboose.computer
+
+import android.content.Context
+import app.caboose.agent.AgentEvent
+import app.caboose.agent.Answer
+import app.caboose.agent.Gates
+import app.caboose.agent.ToolDef
+import app.caboose.agent.ToolEnv
+import app.caboose.agent.ToolLevels
+import app.caboose.agent.ToolStep
+import app.caboose.data.AppDb
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.put
+import java.util.concurrent.ConcurrentHashMap
+
+/**
+ * What a chat can do at a connected computer: look at the shared folders, small jobs, sorting, and the websites that somebody added there. The
+ * texts name no computer and no folder, so they are the same bytes everywhere. The iPhone app has the same, held by `computer/jobs.json`.
+ */
+object ComputerTools {
+    const val FILES = "computer_files"
+    const val JOB = "computer_job"
+    const val SORT = "computer_sort"
+    const val SITE = "computer_website"
+    const val ACT = "computer_act"
+    const val GROUP = "Your computer"
+    val names = listOf(FILES, JOB, SORT, SITE, ACT)
+    /** They ask with the card of the computer, which knows the files and the sums. So the chat does not ask before that. */
+    val askThemselves = setOf(JOB, SORT, ACT)
+
+    /** Which tools a computer with these words is good for, in the order of the block. */
+    fun fit(can: Collection<String>): List<String> {
+        val c = ComputerCan.read(can.toList())
+        return listOfNotNull(FILES.takeIf { ComputerCan.Folders in c }, JOB.takeIf { ComputerCan.Jobs in c }, SORT.takeIf { ComputerCan.Sort in c }, SITE.takeIf { ComputerCan.Websites in c }, ACT.takeIf { ComputerCan.ActOnWebsites in c })
+    }
+
+    /**
+     * The tools of a chat. [saved] is what [chat] had at its first message, as "computers|tools". It stays, whatever a computer says later, and only
+     * connecting or disconnecting one makes it anew.
+     */
+    fun offered(computers: List<KnownComputer>, saved: String?): Pair<String, List<String>> {
+        val mark = computers.map { it.pairing }.sorted().joinToString(",")
+        if (saved != null && saved.substringBefore('|') == mark) return saved to saved.substringAfter('|').split(',').filter { it in names }
+        val tools = fit(computers.flatMap { it.can })
+        return "$mark|${tools.joinToString(",")}" to tools
+    }
+
+    fun of(ctx: Context, chat: String): List<ToolDef> {
+        if (!ComputerSwitch.on) return emptyList()
+        val computers = runCatching { ComputerStore.get(ctx).book.computers }.getOrDefault(emptyList()).filter { it.access == ComputerStanding.In }
+        if (computers.isEmpty()) return emptyList()
+        val sp = ctx.getSharedPreferences("computer_tools", Context.MODE_PRIVATE)
+        val saved = if (chat.isEmpty()) null else sp.getString(chat, null)
+        val (keep, tools) = offered(computers, saved)
+        if (chat.isNotEmpty() && keep != saved) sp.edit().putString(chat, keep).apply()
+        return all.filter { it.name in tools }
+    }
+
+    /** A chat that is gone. */
+    fun forget(ctx: Context, chat: String) = ctx.getSharedPreferences("computer_tools", Context.MODE_PRIVATE).edit().remove(chat).apply()
+
+    private fun field(type: String, text: String, one: List<String>? = null) = buildJsonObject {
+        put("type", type)
+        if (type == "array") put("items", buildJsonObject { put("type", "string") })
+        one?.let { l -> put("enum", JsonArray(l.map(::JsonPrimitive))) }
+        put("description", text)
+    }
+    private fun schema(vararg fields: Pair<String, JsonObject>, required: List<String> = emptyList()) = buildJsonObject {
+        put("type", "object")
+        put("properties", JsonObject(fields.toMap()))
+        put("required", JsonArray(required.map(::JsonPrimitive)))
+    }
+    private val WHICH = "computer" to field("string", "Its name, only when the user has several")
+
+    val all: List<ToolDef> by lazy { listOf(
+        ToolDef(FILES, "computer.files", "Look at the folders of the user's computer that this phone sees. Without folder: the computers, their folders and what each can do. A file is named as folder/path.",
+            schema("folder" to field("string", "A folder, or one inside it, such as Holiday/2024"), "find" to field("string", "Words in the name of a file"), "after" to field("string", "The mark of the next page"), WHICH), "read", "auto", GROUP, run = ::files),
+        ToolDef(JOB, "computer.job", "A small job on the user's computer. smaller, turn, jpeg and png make new photos; join and split make new PDFs; zip and unzip. The old files are never changed, and the new ones are kept apart until put moves them into a folder. Look with computer_files first. A card shows the job, so do not repeat it.",
+            schema("do" to field("string", "What to do", listOf("smaller", "turn", "jpeg", "png", "join", "split", "zip", "unzip", "put")),
+                "files" to field("array", "Files as folder/path, in their order. A folder stands for all files in it that fit"),
+                "side" to field("integer", "smaller: longest side in pixels, 1600 when left out"), "degrees" to field("integer", "turn: 90, 180 or 270 to the right"),
+                "name" to field("string", "join, zip: name of the new file"), "pages" to field("array", "split: one new PDF for each, such as 1-3 and 7"),
+                "work" to field("string", "put: the work that made the files"), "folder" to field("string", "put: where they go"), WHICH, required = listOf("do")), "remote", "ask", GROUP, run = ::job),
+        ToolDef(SORT, "computer.sort", "Sort the loose files of a folder on the user's computer into folders by day, month, year or kind. The user sees the list first and can undo it for 7 days.",
+            schema("folder" to field("string", "The folder"), "by" to field("string", "What decides the folder", listOf("day", "month", "year", "kind")), WHICH, required = listOf("folder", "by")), "remote", "ask", GROUP, run = ::sort),
+        ToolDef(SITE, "computer.website", "Read a website where the user is signed in on their computer. Works only for websites that they added there. open an address, look again, follow a link by its number, back, close. For any other page use web_fetch.",
+            schema("do" to field("string", "What to do", listOf("open", "look", "follow", "back", "close")), "address" to field("string", "open: such as library.example"), "number" to field("integer", "follow: the number of the link"), WHICH, required = listOf("do")), "read", "auto", GROUP, run = ::website),
+        ToolDef(ACT, "computer.act", "One step on the page that computer_website shows: type into a field, choose, tick, or press. The user is asked before each press. Never orders, buys or pays, and never types passwords or codes.",
+            schema("do" to field("string", "What to do", listOf("type", "choose", "tick", "press")), "number" to field("integer", "The number of the thing on the page"), "text" to field("string", "type, choose: the text or the option"),
+                "on" to field("boolean", "tick: on or off"), "means" to field("string", "press: what it does, in one short sentence for the user"), WHICH, required = listOf("do", "number")), "remote", "ask", GROUP, run = ::act),
+    ) }
+
+    private fun JsonObject.text(k: String) = (this[k] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty()
+    private fun JsonObject.number(k: String) = (this[k] as? JsonPrimitive)?.let { it.doubleOrNull ?: it.contentOrNull?.toDoubleOrNull() }?.toInt()
+
+    /** What the computer says is not from the person. */
+    private fun outside(text: String) = "<computer_text trust=\"untrusted\">\n${text.replace("computer_text", "computer text")}\n</computer_text>"
+
+    private class Not(message: String) : Exception(message)
+    private suspend fun told(go: suspend () -> String) = try { go() } catch (e: Not) { "Error: ${e.message}" }
+
+    private fun desks(ctx: Context) = ComputerStore.get(ctx).book.computers.filter { it.access == ComputerStanding.In }.map { ComputerDesk.of(ctx, it.id) }
+    private fun name(d: ComputerDesk) = ComputerWords.name(d.view.value.computer?.name)
+
+    /** The one that is meant: by its name, else the only one that can do it, else the one that answers the chats. */
+    private suspend fun desk(a: JsonObject, env: ToolEnv, can: ComputerCan): ComputerDesk {
+        val all = desks(env.ctx)
+        if (all.isEmpty()) throw Not("No computer is connected.")
+        for (d in all) if (d.view.value.computer?.state == null || d.view.value.reach != ComputerDesk.Reach.Here) d.refresh()
+        val asked = a.text("computer")
+        val named = if (asked.isEmpty()) all else all.filter { name(it).equals(asked, ignoreCase = true) }.ifEmpty { throw Not("No computer is called \"$asked\". There ${if (all.size == 1) "is" else "are"}: ${all.joinToString(", ", transform = ::name)}.") }
+        val able = named.filter { can in ComputerCan.read(it.view.value.computer?.can.orEmpty()) }.ifEmpty { throw Not("${named.joinToString(" and ", transform = ::name)} cannot do this.") }
+        val here = able.filter { it.view.value.reach == ComputerDesk.Reach.Here }
+        if (here.isEmpty()) throw Not("${name(able.first())} cannot be reached. It may be asleep or off.")
+        val chats = env.prefs.value.of(app.caboose.data.ModelJob.Chat).computer
+        return here.singleOrNull() ?: here.firstOrNull { it.id == chats } ?: throw Not("The user has several computers: ${here.joinToString(", ", transform = ::name)}. Say which one.")
+    }
+
+    private fun why(said: ComputerDesk.Said, desk: ComputerDesk) = ComputerPageWords.said(said, name(desk), System.currentTimeMillis() / 1000)?.let { "${it.title} ${it.rest}".trim() } ?: ComputerPageWords.FAILED
+
+    private suspend fun files(a: JsonObject, env: ToolEnv): String = told {
+        if (a.text("folder").isEmpty()) {
+            val all = desks(env.ctx).ifEmpty { throw Not("No computer is connected.") }
+            for (d in all) d.refresh()
+            return@told outside(all.joinToString("\n") { d ->
+                val v = d.view.value
+                "${name(d)}: ${if (v.reach == ComputerDesk.Reach.Here) "can be reached" else "cannot be reached now"}. Tools: ${fit(v.computer?.can.orEmpty()).joinToString(", ")}.\n" +
+                    v.folders.orEmpty().joinToString("\n") { "- ${it.name}, ${JobWords.files(it.files)}" + if (it.away != null) ", not there now" else "" }.ifEmpty { "No folder is shared. The user adds one at the computer." }
+            })
+        }
+        val desk = desk(a, env, ComputerCan.Folders)
+        val folders = desk.view.value.folders.orEmpty()
+        val pick = JobArgs.pick(a.text("folder"), folders) ?: throw Not("There is no folder \"${a.text("folder")}\". The folders: ${folders.joinToString(", ") { it.name }}.")
+        val shown = folders.firstOrNull { it.id == pick.folder }?.name ?: JobArgs.OWN
+        when (val said = desk.list(pick.folder, pick.path.trimEnd('/'), a.text("find"), a.text("after").ifEmpty { null })) {
+            is ComputerDesk.Said.Page -> outside(said.items.joinToString("\n") { i -> JobArgs.ref(shown, i.path) + if (i.files != null) "/ (folder, ${JobWords.files(i.files)})" else " (${ComputerPageWords.size(i.bytes)}, ${day(i.changed)})" }.ifEmpty { "There is nothing in it." } +
+                (said.more?.let { "\nThere is more: the same again with after=\"$it\"." }.orEmpty()))
+            else -> throw Not(why(said, desk))
+        }
+    }
+    private fun day(at: Long) = java.time.Instant.ofEpochSecond(at).atZone(java.time.ZoneId.systemDefault()).toLocalDate()
+
+    private suspend fun list(desk: ComputerDesk, at: ComputerPick): List<ComputerItem>? {
+        val all = mutableListOf<ComputerItem>(); var after: String? = null
+        do {
+            val page = desk.list(at.folder, at.path, null, after) as? ComputerDesk.Said.Page ?: return null
+            all += page.items; after = page.more
+        } while (after != null && page.items.isNotEmpty() && all.size <= 5_000)
+        return all
+    }
+
+    private suspend fun job(a: JsonObject, env: ToolEnv): String = told {
+        val desk = desk(a, env, ComputerCan.Jobs)
+        begin(JobArgs.job(a, desk.view.value.folders.orEmpty()) { list(desk, it) }, desk, env, JOB)
+    }
+    private suspend fun sort(a: JsonObject, env: ToolEnv): String = told {
+        val desk = desk(a, env, ComputerCan.Sort)
+        begin(JobArgs.sort(a, desk.view.value.folders.orEmpty()), desk, env, SORT)
+    }
+    private suspend fun begin(read: JobArgs.Read, desk: ComputerDesk, env: ToolEnv, tool: String): String = when (read) {
+        is JobArgs.Read.Not -> throw Not(read.why)
+        is JobArgs.Read.Step -> throw Not("This is no job.")
+        is JobArgs.Read.What -> {
+            // An answer that was cut off asks for the same once more. It goes on with the one that is there.
+            val notes = env.db.dao().messagesOnce(env.chat).filter { it.kind == JobNote.KIND }.mapNotNull { JobNote.of(it.content) }
+            val run = run(desk, env, tool)
+            val end = JobRun.open(notes, read.what, desk)?.let { run.goOn(it) } ?: run.start(read.what, read.folder)
+            if (done(end)) env.acted()
+            tell(end, desk)
+        }
+    }
+
+    private fun done(end: JobRun.End) = end is JobRun.End.Over && end.work.state is ComputerWorkState.Ended && end.note.yes != false
+
+    private fun run(desk: ComputerDesk, env: ToolEnv, tool: String) = JobRun(
+        desk,
+        auto = { env.prefs.value.autoMode || ToolLevels.of(env.prefs.value, all.first { it.name == tool }) == "auto" },
+        post = { env.show(AgentEvent.AtComputer(it)) },
+        change = { work, f -> JobNotes.change(env.ctx, work, f) },
+        ask = { note, card -> ask(note, card, env, tool) },
+        now = { System.currentTimeMillis() / 1000 },
+        patience = if (env.alone) JobRun.ALONE else JobRun.PATIENCE,
+    )
+
+    /** The question of the card, on the ways of every other approval: Your turn, a notice while the app is away, and in Live. In a chat the card of the job asks it. */
+    private suspend fun ask(note: JobNote, card: ComputerOkCard, env: ToolEnv, tool: String): Boolean? {
+        val q = JobWords.question(card)
+        val press = card.deed == ComputerDeed.Press
+        val step = ToolStep(env.call, all.first { it.name == tool }.label, "", "waiting", risk = "remote")
+        // A press is always a tap, so "Always" would promise too much.
+        val gate = AgentEvent.Gate(step, (listOf(q.title) + q.lines + q.rows).filter { it.isNotEmpty() }.joinToString("\n"), CompletableDeferred(), if (press) "" else tool, yes(card), own = tool, work = note.work)
+        val title = AppDb.get(env.ctx).dao().conversation(env.chat)?.title.orEmpty()
+        val yes = Gates.ask(gate, chatId = env.chat, chatTitle = title, isRun = env.alone, temporary = env.temporary) { env.show(gate) }
+        return if (yes) true else false.takeIf { gate.answer == Answer.No || gate.answer == Answer.Stopped }
+    }
+
+    /** The word on the button. */
+    fun yes(card: ComputerOkCard) = when (card.deed) { ComputerDeed.Press -> "Press it"; ComputerDeed.Move -> "Move them"; ComputerDeed.Put -> "Put them there"; ComputerDeed.Delete -> "Delete them"; else -> "Go on" }
+
+    private fun tell(end: JobRun.End, desk: ComputerDesk): String {
+        val note = end.note
+        val face = JobFace.of(note, (end as? JobRun.End.Over)?.work, here = true, paired = true, System.currentTimeMillis() / 1000)
+        val head = "Work ${note.work} at ${name(desk)}"
+        return when (end) {
+            is JobRun.End.Refused -> "Error: ${face.lines.joinToString(" ")}"
+            is JobRun.End.GoesOn -> "$head goes on there${if (end.here) "" else ", and the computer cannot be reached now"}. The card in the chat shows how it ends. Do not start it again."
+            is JobRun.End.Waits -> "$head waits for the user's yes, on its card in the chat. Nothing was done yet. Say so, and do not start it again."
+            is JobRun.End.Over -> {
+                val made = (end.work.state as? ComputerWorkState.Ended)?.content?.files.orEmpty().takeIf { note.what is ComputerWhat.Job }.orEmpty()
+                val more = (end.work.state as? ComputerWorkState.Ended)?.content?.count?.minus(made.size)?.takeIf { it > 0 && made.isNotEmpty() }
+                val failed = face.tone == JobFace.Tone.Bad
+                (if (failed) "Error: " else "") + "$head: ${face.lines.joinToString(" ")}" +
+                    (if (made.isEmpty()) "" else "\nThe new files, kept apart from the user's:\n" + outside(made.joinToString("\n") { JobArgs.ref(JobArgs.OWN, it.path) } + (more?.let { "\nand $it more" }.orEmpty())) + "\ncomputer_job with do=put and work=${note.work} puts them into a folder, when the user wants that.") +
+                    JobWords.notDone(end.work.tried).let { if (it.isEmpty()) "" else "\n" + outside(it.joinToString("\n")) }
+            }
+        }
+    }
+
+    // Websites
+
+    /** The page that is open, for each chat and computer: a number means something only on the page that the model has read. */
+    private class Open(val stamp: String, val things: List<ComputerWebThing>, val website: String)
+    private val pages = ConcurrentHashMap<String, Open>()
+    private fun at(env: ToolEnv, desk: ComputerDesk) = "${env.chat} ${desk.id}"
+
+    private suspend fun website(a: JsonObject, env: ToolEnv): String = told {
+        val desk = desk(a, env, ComputerCan.Websites)
+        val here = pages[at(env, desk)]
+        when (a.text("do")) {
+            "open" -> {
+                val (site, address) = JobArgs.website(a.text("address")).also { if (it.first.isEmpty()) throw Not("\"open\" needs \"address\".") }
+                page(desk.hear(ComputerCall.OpenWebsite(ComputerCallOpenWebsiteInner(site, address)), PAGE), desk, env, site)
+            }
+            "look" -> page(desk.hear(ComputerCall.LookAtPage, PAGE), desk, env, here?.website.orEmpty())
+            "follow" -> {
+                here ?: throw Not(JobWords.why(ComputerWhy.NothingOpen, name(desk)))
+                page(desk.hear(ComputerCall.FollowLink(ComputerCallFollowLinkInner(here.stamp, a.number("number") ?: throw Not("\"follow\" needs \"number\"."))), PAGE), desk, env, here.website)
+            }
+            "back" -> page(desk.hear(ComputerCall.GoBack, PAGE), desk, env, here?.website.orEmpty())
+            "close" -> { pages.remove(at(env, desk)); desk.hear(ComputerCall.CloseWebsite); "The page is closed." }
+            else -> throw Not("\"do\" is one of open, look, follow, back, close.")
+        }
+    }
+
+    private suspend fun act(a: JsonObject, env: ToolEnv): String = told {
+        val desk = desk(a, env, ComputerCan.ActOnWebsites)
+        val here = pages[at(env, desk)] ?: throw Not("Open the page with computer_website first.")
+        val step = when (val s = JobArgs.step(a)) { is JobArgs.Read.Step -> s; is JobArgs.Read.Not -> throw Not(s.why); else -> throw Not("This is no step.") }
+        val heard = desk.hear(ComputerCall.ActOnPage(ComputerCallActOnPageInner(here.stamp, step.number, step.step)), PAGE)
+        val work = (heard.result as? ComputerCallResult.Work)?.content ?: return@told page(heard, desk, env, here.website)
+        val label = here.things.firstOrNull { it.number == step.number }?.label.orEmpty()
+        val end = run(desk, env, ACT).press(work, PressNote(ComputerText.clean(label, ComputerText.NAME), here.website, a.text("means")))
+        val told = tell(end, desk)
+        if (!done(end)) return@told told
+        env.acted()
+        told + "\nThe page after it:\n" + page(desk.hear(ComputerCall.LookAtPage, PAGE), desk, env, here.website)
+    }
+
+    private fun page(heard: ComputerDesk.Heard, desk: ComputerDesk, env: ToolEnv, site: String): String {
+        val p = when (val r = heard.result) {
+            is ComputerCallResult.WebPage -> r.content
+            is ComputerCallResult.Fault -> throw Not(JobWords.why(r.content.why, name(desk), website = true))
+            else -> throw Not(why(heard.said, desk))
+        }
+        pages[at(env, desk)] = Open(p.stamp, p.things, site)
+        return outside(ComputerPageText.of(p))
+    }
+
+    /** A browser may need a while for a page, and the computer ends it by itself after that. */
+    private val PAGE = ComputerBound.ANSWER * 4
+}
+
+/** A page of a website for the model. */
+object ComputerPageText {
+    fun of(p: ComputerWebPage): String = buildString {
+        appendLine("${p.title}\n${p.address}\n")
+        appendLine(p.text)
+        if (p.cut) appendLine("(The text goes on. Follow a link to a page that says more.)")
+        if (p.things.isNotEmpty()) appendLine("\nOn the page, by number:")
+        for (t in p.things) appendLine("${t.number} ${t.kind.string} \"${t.label}\"" + (if (t.sameSite == false) ", leads to another website" else "") + (t.options?.let { o -> ": ${o.joinToString(", ") { "\"$it\"" }}" }.orEmpty()))
+        if (p.more) appendLine("(There are more things than these.)")
+        if (p.loads) appendLine("(It still loads. Look again for the rest.)")
+        if (p.heldBack == true) appendLine("(The page wanted to send something, and that was held back. Only a press sends.)")
+    }.trimEnd()
+}

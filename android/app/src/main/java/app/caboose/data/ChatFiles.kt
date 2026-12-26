@@ -61,7 +61,7 @@ object ChatFiles {
             val paths = msgs.flatMap(::of) + db.queue().allOnce().filter { it.conversationId == id }.flatMap { it.photoPaths + texts(it.content) }
             db.withTransaction { dao.deleteMessages(id); db.documents().deleteOf(id); db.bills().deleteOf(id); dao.deleteConversation(id) }
             app.caboose.letters.LetterKeep.forget(ctx, msgs)
-            app.caboose.agent.Sensor.PrefsMemo(ctx).forget(id)
+            app.caboose.agent.Sensor.PrefsMemo(ctx).forget(id); app.caboose.computer.ComputerTools.forget(ctx, id)
             app.caboose.folders.FolderChats.forget(ctx, id); app.caboose.folders.FolderOffers.done(ctx, id)
             release(paths, dirs(ctx), used(db))
         }

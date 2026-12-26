@@ -33,7 +33,7 @@ sealed interface AgentEvent {
     /** The last [chars] characters of the text were thinking and not a part of the answer. */
     data class Unsay(val chars: Int) : AgentEvent { fun from(text: StringBuilder) = text.setLength(maxOf(0, text.length - chars)) }
     data class Steps(val steps: List<ToolStep>) : AgentEvent
-    data class Gate(val step: ToolStep, val summary: String, val decide: CompletableDeferred<Boolean>, val tool: String = "", /** The words of the button that says yes. */ val yes: String = Approvals.YES, /** The days to pick before this can be allowed. */ val picks: app.caboose.calendar.DayPicks? = null, /** The tools that "Always for this tool" saves. */ val saves: List<String> = emptyList(), /** The card's own step tool name, for "Always for this tool". */ val own: String = "") : AgentEvent {
+    data class Gate(val step: ToolStep, val summary: String, val decide: CompletableDeferred<Boolean>, val tool: String = "", /** The words of the button that says yes. */ val yes: String = Approvals.YES, /** The days to pick before this can be allowed. */ val picks: app.caboose.calendar.DayPicks? = null, /** The tools that "Always for this tool" saves. */ val saves: List<String> = emptyList(), /** The card's own step tool name, for "Always for this tool". */ val own: String = "", /** The work at the computer that it is about, whose own card asks in the chat. */ val work: String = "") : AgentEvent {
         /** Why [decide] was completed with false. Set it first when that was not the user. */
         @Volatile var answer = Answer.No
     }
@@ -76,6 +76,8 @@ sealed interface AgentEvent {
     data class SelfHelp(val card: String) : AgentEvent
     /** A watch draft card the shop tool made, drawn under the answer. */
     data class ShopDraft(val note: app.caboose.shop.ShopDraftNote) : AgentEvent
+    /** Something that goes on at the person's computer. Its card follows it, see [app.caboose.computer.JobNote]. */
+    data class AtComputer(val note: app.caboose.computer.JobNote) : AgentEvent
     /** A listing check card the shop tool made. */
     data class ShopListing(val note: app.caboose.shop.ShopListingNote) : AgentEvent
     /** A gift ideas card the shop tool made. */
@@ -944,7 +946,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
         if (selfGate?.refused != null) return no(step.copy(status = "failed", result = selfGate.refused))
         val askOnce = if (selfGate != null) selfGate.asks else (registry.perm(def) == "ask" || doubt)
         if (auto && askOnce && !doubt && prefs.value.autoMode && !app.caboose.mail.MailHub.mustAsk(ctx, def.name, args)) decision = "auto"
-        else if (askOnce || doubt) {
+        else if ((askOnce || doubt) && def.name !in app.caboose.computer.ComputerTools.askThemselves) {
             val d = CompletableDeferred<Boolean>()
             val picks = if (doubt) CalendarAdd.picks(ctx, args) else null
             val gate = if (picks != null) AgentEvent.Gate(step.copy(status = "waiting"), picks.state.value.summary, d, "", picks = picks) else AgentEvent.Gate(step.copy(status = "waiting"), summarize(def.label, args), d, def.name)

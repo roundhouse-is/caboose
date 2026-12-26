@@ -9,6 +9,7 @@ import app.caboose.shop.ShopDesk
 import app.caboose.shop.SharedShopRow
 import app.caboose.shop.ShopLinks
 import app.caboose.shop.ShopDraftCardRow
+import app.caboose.computer.JobNote
 import app.caboose.shop.ShopDraftNote
 import app.caboose.shop.ShopListingNote
 import app.caboose.shop.ShopListingCardRow
@@ -1098,6 +1099,7 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
                         m.kind == FolderTool.KIND -> Box(Modifier.padding(start = gutter())) { FolderCard(m.content, onUndo = { vm.undoNote(m) }, here = sheet != null, page = if (sheet != null) vm.exchangeFolder else 0) }
                         m.kind == BillNote.KIND -> BillCardRow(m, vm.bills, app.prefs, temporary)
                         m.kind == LetterNote.KIND -> CompositionLocalProvider(LocalPrivacy provides privacy) { LetterCardRow(m, vm.letters, vm.bills, temporary) }
+                        m.kind == JobNote.KIND -> JobCardRow(m)
                         m.kind == ShopDraftNote.KIND -> ShopDraftCardRow(m, temporary)
                         m.kind == ShopListingNote.KIND -> ShopListingCardRow(m)
                         m.kind == DoctorTool.KIND -> DoctorChatCardRow(m)
@@ -1196,7 +1198,7 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
                                 WorkingLine(lt.line)
                                 if (lt.quiet) QuietLine { vm.tryAgain() }
                                 if (lt.note.isNotBlank()) Text(lt.note, style = T.small, color = C.text2, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
-                                lt.gate?.let { g -> GateCard(g, { decide(true) }, { decide(false) }, { decide(true, always = true) }) }
+                                lt.gate?.takeIf { it.work.isEmpty() }?.let { g -> GateCard(g, { decide(true) }, { decide(false) }, { decide(true, always = true) }) }
                             }
                         }
                     }

@@ -31,6 +31,7 @@ object LinkFields {
         "shop" to mapOf("link" to Rule.GIVEN, "name" to Rule.GIVEN, "ideas.link" to Rule.GIVEN),
         app.caboose.skills.SetUpLink.NAME to mapOf("url" to Rule.GIVEN, "services" to Rule.GIVEN),
         UiShow.NAME to mapOf("link" to Rule.GIVEN),
+        app.caboose.computer.ComputerTools.SITE to mapOf("address" to Rule.TRIED),
         "not_for_me" to mapOf("site" to Rule.SITE),
         "folder" to mapOf("doctor" to Rule.GIVEN, "words" to Rule.PLAIN),
         "document_write" to mapOf("text" to Rule.PLAIN, "change.put" to Rule.PLAIN),
@@ -48,7 +49,7 @@ object LinkFields {
     /** Looked at: nothing that they take leads to an address. */
     val none = setOf("web_search", "code_run", "memory_search", "image_generate", "alarm_set", "timer_set", "calendar_read", "location_read", "maps_open", "trip_follow", "document_read",
         "chats_search", "browser_type", "clip_make", "letter_read", "app_change", "messages_read", "contacts_read", "weather", "email_search", "email_read", "email_verification_code", "email_watch",
-        MemTools.SEARCH, "doctors")
+        MemTools.SEARCH, "doctors", app.caboose.computer.ComputerTools.FILES, app.caboose.computer.ComputerTools.JOB, app.caboose.computer.ComputerTools.SORT, app.caboose.computer.ComputerTools.ACT)
 
     /** A document judges its text by itself, since what stood in it before stays. */
     private val own = setOf("document_write")

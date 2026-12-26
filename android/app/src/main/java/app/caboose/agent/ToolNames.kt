@@ -31,6 +31,7 @@ object ToolNames {
         "email.draft" to "Draft an email", app.caboose.shop.ShopTool.LABEL to "Help with shopping", app.caboose.shop.ShopTool.NAME to "Help with shopping", "email.send" to "Send an email", "email.watch" to "Watch for mail", "folder" to "Use a folder",
         "browser.open" to "Open a page", "browser.read" to "Read the open page", "browser.click" to "Click on the page",
         "browser.type" to "Type on the page", "screen" to "Use another app", "skill" to "Skills", UiShow.LABEL to "Show a card", MoreTools.LABEL to "Get more tools",
+        "computer.files" to "Look at your computer", "computer.job" to "Do a job on your computer", "computer.sort" to "Sort a folder on your computer", "computer.website" to "Read a website on your computer", "computer.act" to "Use a website on your computer",
         "app.status" to "Read Caboose's state", "app.change" to "Change an app setting", "app_status" to "Read Caboose's state", "app_change" to "Change an app setting",
         "Nowledge Mem/search" to "Search Nowledge Mem", "Nowledge Mem/save" to "Save to Nowledge Mem",
     )

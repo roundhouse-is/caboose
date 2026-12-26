@@ -137,7 +137,7 @@ object KeepRules {
     /** Where the user is, the other apps on the screen, and facts about the phone that are old a minute later. */
     val never = setOf("location_read", "trip_follow", "screen", "device_info", "email_verification_code")
     /** Text from other people, or from a service that may hold anything. Codes and passwords in it are blanked. A part of a job may have read a mail, and a folder is made from them. */
-    private val blanked = MailTools.names + "delegate" + app.caboose.folders.FolderTool.NAME + app.caboose.calendar.CalendarRead.NAME
+    private val blanked = MailTools.names + "delegate" + app.caboose.folders.FolderTool.NAME + app.caboose.calendar.CalendarRead.NAME + app.caboose.computer.ComputerTools.names
     /** Kept as they were. Listed so that a new tool has to be thought about. */
     val kept = setOf("web_search", "web_fetch", "code_run", "memory_save", "memory_search", "image_generate", "calendar_add", "reminder_add", "alarm_set", "timer_set", "message_draft", "open_url",
         "messages_read", "messages_draft", "contacts_read", "maps_open", "document_read", "document_write", "bill_read", "letter_read", PastChats.NAME, "skill", "research", ClipTool.NAME, ReadOut.NAME, SelfHelp.STATUS_NAME, SelfHelp.CHANGE_NAME, "ui_show", "more_tools", app.caboose.shop.ShopTool.NAME, app.caboose.folders.DoctorTool.NAME, "browser_open", "browser_read", "browser_click", "browser_type", MemTools.SEARCH, MemTools.SAVE, app.caboose.weather.WeatherTool.NAME, app.caboose.skills.SetUpLink.NAME, app.caboose.notforme.NotForMeTool.NAME)

@@ -57,6 +57,8 @@ data class KnownComputer(
     val services: Set<ComputerId> = emptySet(),
     /** Those whose quiet line the person has had. That is no yes. */
     val told: Set<ComputerId> = emptySet(),
+    /** What it said last that it can. Kept over a restart, because the tools of a chat depend on it before the computer has answered. */
+    val can: List<String> = emptyList(),
 ) {
     /**
      * The live line goes on after it, and it is the only number that the computer may get as `seen`: with it the computer forgets the files that
@@ -141,7 +143,7 @@ data class ComputerBook(val computers: List<KnownComputer> = emptyList(), val me
             val c = known.copy(contact = now)
             when (live) {
                 // Only a phone that is in gets a state, so this also puts it back.
-                is ComputerLive.State -> c.copy(name = live.content.computer.name, access = ComputerStanding.In, state = live.content, stateAt = now, goodbye = null, ends = c.ends.sees(live.content.works), ways = live.content.ways?.filter { w -> WAYS.any(w::startsWith) } ?: c.ways)
+                is ComputerLive.State -> c.copy(name = live.content.computer.name, access = ComputerStanding.In, state = live.content, can = live.content.can, stateAt = now, goodbye = null, ends = c.ends.sees(live.content.works), ways = live.content.ways?.filter { w -> WAYS.any(w::startsWith) } ?: c.ways)
                 is ComputerLive.Standing -> c.copy(access = live.content)
                 is ComputerLive.Goodbye -> c.copy(goodbye = if (live.content.removed) KnownComputer.Goodbye.Uninstalled else KnownComputer.Goodbye.Closed)
                 // A work that got further comes alone, without a new state.
@@ -154,6 +156,9 @@ data class ComputerBook(val computers: List<KnownComputer> = emptyList(), val me
         val news = (live as? ComputerLive.News)?.content
         return Heard(book, news?.takeIf { n -> this[id]?.let { (n.n > it.shown || n.n in it.ends) && ContractRules.isStillNews(n, it.state) } == true })
     }
+
+    /** A work that began over a call. The live line changes only those that are there. */
+    fun has(id: String, work: ComputerWork) = change(id) { c -> c.copy(state = c.state?.let { s -> s.copy(works = if (s.works.any { it.work == work.work }) s.works.map { if (it.work == work.work) work else it } else listOf(work) + s.works) }) }
 
     /** News up to this number were shown or written down. It never goes back, also when two come in the wrong order. */
     fun shown(id: String, news: Long) = change(id) { it.copy(shown = maxOf(it.shown, news)).tidy() }

@@ -78,7 +78,7 @@ object FoundLinks {
     private val pages = BrowserTools.names + WebPages.NAME + "open_url"
     private val mails = setOf("email_search", "email_read")
     /** Tools of the app whose results come from the world and not from the assistant. */
-    private val others = setOf("app_status", "app_change", "skill", "weather", "doctors", "maps_open", "calendar_read", "contacts_read", "messages_read", "folder", "bill_read", "letter_read", "memory_search", MemTools.SEARCH)
+    private val others = setOf(app.caboose.computer.ComputerTools.SITE, app.caboose.computer.ComputerTools.ACT, "app_status", "app_change", "skill", "weather", "doctors", "maps_open", "calendar_read", "contacts_read", "messages_read", "folder", "bill_read", "letter_read", "memory_search", MemTools.SEARCH)
     /** The tools of a connected server have its name in front, see [ToolLevels.toolName]. */
     private fun isOther(tool: String) = tool in others || "__" in tool && tool != MemTools.SAVE
     private const val ERROR = "Error:"

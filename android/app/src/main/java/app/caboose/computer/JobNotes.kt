@@ -1,0 +1,77 @@
+package app.caboose.computer
+
+import android.content.Context
+import app.caboose.agent.AgentEvent
+import app.caboose.agent.Gates
+import app.caboose.agent.MadeRows
+import app.caboose.data.AppDb
+import app.caboose.data.Message
+import app.caboose.data.Prefs
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+
+/** The cards of jobs in the chats: what is written on them, and what a tap on one does. */
+object JobNotes {
+    private val one = Mutex()
+
+    /** The card may be written on by the run, by the line and by a tap, so one after the other. */
+    suspend fun change(ctx: Context, work: ComputerId, f: (JobNote) -> JobNote) { one.withLock {
+        val dao = AppDb.get(ctx).dao()
+        val (row, note) = dao.ofKind(JobNote.KIND).asReversed().firstNotNullOfOrNull { m -> JobNote.of(m.content)?.takeIf { it.work == work }?.let { m to it } } ?: return
+        val next = f(note)
+        if (next != note) dao.update(row.copy(content = next.encode()))
+    } }
+
+    suspend fun ended(ctx: Context, work: ComputerId, end: ComputerWork) = change(ctx, work) { it.copy(last = end) }
+
+    /** Null when it was done. */
+    suspend fun tap(ctx: Context, m: Message, note: JobNote, tap: JobTap, list: CardList? = null): ComputerDesk.Said? {
+        val desk = ComputerDesk.of(ctx, note.computer)
+        val work = desk.work(note.work) ?: note.last
+        suspend fun hear(call: ComputerCall) = desk.hear(call)
+        fun bad(h: ComputerDesk.Heard) = h.said.takeIf { h.result == null || h.result is ComputerCallResult.Fault }
+        suspend fun anew(what: ComputerWhat): ComputerDesk.Said? {
+            val next = JobNote(note.computer, desk.view.value.computer?.name, RequestId.new(), what, folder = note.folder)
+            val heard = hear(ComputerCall.Start(ComputerStart(next.work, what)))
+            val began = (heard.result as? ComputerCallResult.Work)?.content ?: return heard.said
+            change(ctx, note.work) { it.copy(wentOn = true) }
+            MadeRows.row(AgentEvent.AtComputer(next.copy(last = began)), m.conversationId, System.currentTimeMillis())?.let { AppDb.get(ctx).dao().insert(it) }
+            return null
+        }
+        val job = (note.what as? ComputerWhat.Job)?.content
+        return when (tap) {
+            JobTap.Yes, JobTap.No -> {
+                val yes = tap == JobTap.Yes
+                val card = (work?.state as? ComputerWorkState.NeedsOk)?.content ?: return null
+                // The chat that waits for the answer hears it first, and says it to the computer.
+                val open = Gates.openFlow.value.firstOrNull { it.gate.work == note.work }
+                if (open != null && list == null && Gates.resolve(open.id, yes, prefs = Prefs.get(ctx))) return null
+                val result = desk.answers()?.answer(note.work, card, list, yes, byItself = false)
+                if (result == null) return ComputerDesk.Said.NotReached
+                change(ctx, note.work) { it.copy(yes = yes, byRule = false) }
+                app.caboose.actions.ActionsStore.runAnswered(AppDb.get(ctx), m.conversationId)
+                (result as? ComputerCallResult.Fault)?.takeIf { it.content.why != ComputerWhy.Changed && it.content.why != ComputerWhy.Expired }?.let { ComputerDesk.said(it, inside = true, away = null) }.also { desk.refresh() }
+            }
+            JobTap.ShowList -> null
+            JobTap.Stop -> bad(hear(ComputerCall.Stop(ComputerCallStopInner(note.work)))).also { desk.refresh() }
+            JobTap.Undo -> {
+                val heard = hear(ComputerCall.Undo(ComputerCallUndoInner(work?.let(WorkRules::undo) ?: return null)))
+                val left = when (val r = heard.result) { ComputerCallResult.Done -> 0; is ComputerCallResult.Moves -> r.content.count; else -> return heard.said }
+                change(ctx, note.work) { it.copy(undone = left) }
+                null
+            }
+            JobTap.GoOn -> anew(work?.let { w -> note.what?.let { WorkRules.next(w, it) } } ?: return null)
+            // The same id never begins it twice.
+            JobTap.TryAgain -> if (work == null) {
+                val heard = hear(ComputerCall.Start(ComputerStart(note.work, note.what ?: return null)))
+                val began = (heard.result as? ComputerCallResult.Work)?.content
+                change(ctx, note.work) { it.copy(last = began, refused = if (began != null) null else (heard.result as? ComputerCallResult.Fault)?.content?.why ?: it.refused) }
+                bad(heard)
+            } else anew(ComputerWhat.Job(job!!.copy(from = WorkRules.toTryAgain(work))))
+            JobTap.Without -> anew(ComputerWhat.Job(job!!.copy(from = WorkRules.withoutThoseInTheWay(work ?: return null, job))))
+        }
+    }
+
+    /** "Always" of a card that a chat waits for: the tool is not asked about any more. */
+    fun always(ctx: Context, work: ComputerId): Boolean = Gates.openFlow.value.firstOrNull { it.gate.work == work }?.let { Gates.resolve(it.id, allow = true, always = true, prefs = Prefs.get(ctx)) } == true
+}

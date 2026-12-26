@@ -394,13 +394,14 @@ class ToolRegistry(private val ctx: Context, private val db: AppDb = AppDb.get(c
             val health = app.caboose.folders.DoctorTool.healthFolders(ctx).isNotEmpty()
             val carried = Sensor.PrefsMemo(ctx).extras(chat)?.contains(app.caboose.folders.DoctorTool.NAME) == true
             if (app.caboose.folders.DoctorTool.available(health, app.caboose.folders.DoctorTool.searchOn(ctx), carried)) list += app.caboose.folders.DoctorTool.def
+            list += app.caboose.computer.ComputerTools.of(ctx, chat)
         }
         return TempChat.offer(list, temporary)
     }
 
     fun perm(t: ToolDef): String = ToolLevels.of(prefs.value, t)
-    /** The browser asks for each site, and research with its plan. */
-    fun asksItself(t: ToolDef, action: Action, passing: Boolean) = t.name == app.caboose.browser.BrowserTools.OPEN || (t.name == Wish.Report.tool && Research.plans(action, passing))
+    /** The browser asks for each site, research with its plan, and a job at the computer with the card of the computer. */
+    fun asksItself(t: ToolDef, action: Action, passing: Boolean) = t.name in app.caboose.computer.ComputerTools.askThemselves || t.name == app.caboose.browser.BrowserTools.OPEN || (t.name == Wish.Report.tool && Research.plans(action, passing))
     fun enabled(t: ToolDef): Boolean = prefs.value.toolOn[t.name] ?: true
 
     /** The tool block, rendered the same way every time for a given tier. Smaller tiers trim words, never reorder. */

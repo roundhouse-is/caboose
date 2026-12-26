@@ -24,7 +24,7 @@ import app.caboose.data.McpServer
 import app.caboose.data.Settings
 
 /** Built-in tools shown on the Tools screen and in its audit pane: everything except `skill` that [caps] offers. */
-fun visibleBuiltins(caps: Caps): List<ToolDef> = Builtins.all.filter { it.name != "skill" && caps.offers(it.name) }
+fun visibleBuiltins(caps: Caps, /** Those of the connected computers. */ computer: List<ToolDef> = emptyList()): List<ToolDef> = Builtins.all.filter { it.name != "skill" && caps.offers(it.name) } + computer
 
 /** True when a tool group page holds calendar reading and should show calendar choices. */
 fun showsCalendars(tools: List<ToolDef>): Boolean = tools.any { it.name == app.caboose.calendar.CalendarRead.NAME }

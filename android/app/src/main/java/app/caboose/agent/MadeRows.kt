@@ -21,6 +21,7 @@ object MadeRows {
         is AgentEvent.ShopDraft -> Message(conversationId = conv, role = "system", content = ev.note.encode(), createdAt = now, kind = app.caboose.shop.ShopDraftNote.KIND)
         is AgentEvent.ShopListing -> Message(conversationId = conv, role = "system", content = ev.note.encode(), createdAt = now, kind = app.caboose.shop.ShopListingNote.KIND)
         is AgentEvent.ShopIdeas -> Message(conversationId = conv, role = "system", content = ev.note.encode(), createdAt = now, kind = app.caboose.shop.ShopIdeasNote.KIND)
+        is AgentEvent.AtComputer -> Message(conversationId = conv, role = "system", content = ev.note.encode(), createdAt = now, kind = app.caboose.computer.JobNote.KIND)
         else -> null
     }
 }
