@@ -3,9 +3,11 @@ package app.caboose.parcel
 import android.app.Application
 import android.app.NotificationManager
 import android.content.Context
+import android.os.SystemClock
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.caboose.TestKeyStore
+import app.caboose.agent.TripBuild
 import app.caboose.data.AppDb
 import app.caboose.folders.Folder
 import app.caboose.folders.FolderDesk
@@ -34,7 +36,7 @@ import java.util.Base64
 
 /** From a mail in the mailbox to one parcel, without a folder and without Your shopping. The mails of parcel-mails.json are those the iPhone app reads too. */
 @RunWith(AndroidJUnit4::class)
-@Config(application = Application::class)
+@Config(application = Application::class, instrumentedPackages = ["app.caboose.parcel"])
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class ParcelLookTest {
     private val app: Application = ApplicationProvider.getApplicationContext()
@@ -44,6 +46,16 @@ class ParcelLookTest {
     private fun JsonObject.s(k: String) = (this[k] as? JsonPrimitive)?.contentOrNull.orEmpty()
     private fun raw(name: String) = doc["cases"]!!.jsonArray.map { it.jsonObject }.first { it.s("name").startsWith(name) }
     private fun ms(t: String) = LocalDateTime.parse(t).atZone(zone).toInstant().toEpochMilli()
+
+    /**
+     * The mails are of January 2027, and a parcel goes from the list some time after its last day. The clock is that of the pages, and that of
+     * Robolectric for what the instrumented package reads from the system.
+     */
+    @Before fun day() {
+        val at = LocalDateTime.parse(TODAY); TripBuild.todayOverride = at.toLocalDate(); TripBuild.timeOverride = at.toLocalTime()
+        SystemClock.setCurrentTimeMillis(ms(TODAY))
+    }
+    @After fun ownDay() { TripBuild.todayOverride = null; TripBuild.timeOverride = null }
 
     @Before @After fun clean() = runBlocking {
         TestKeyStore.install(); FolderDesk.workFor = null; ParcelDesk.fetch = { _, _ -> null }; ParcelDesk.open.value = null
@@ -105,7 +117,7 @@ class ParcelLookTest {
         assertEquals(emptyList<String>(), wrong)
     }
 
-    private val now = ms("2027-01-07T12:00")
+    private val now = ms(TODAY)
     @Test fun `it is found without a folder, read once and kept once`() = runBlocking {
         val first = raw("a large code"); var asks = 0; val b = box(full(first.s("raw")))
         use(b) { asks++; first["answer"].toString() }
@@ -202,4 +214,6 @@ class ParcelLookTest {
         ParcelDesk.replace(app, Json.decodeFromString(ParcelCopy.serializer(), copy))
         assertEquals(was, ParcelDesk.all(app)); assertNotNull(ParcelDesk.picture(app, ParcelDesk.all(app).single()))
     }
+
+    private companion object { const val TODAY = "2027-01-07T12:00" }
 }

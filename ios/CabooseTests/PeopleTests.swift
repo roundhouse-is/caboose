@@ -69,8 +69,8 @@ import Testing
 
     private struct Desk { let work: FolderWork, f: Folder, sam: Int }
     /// Sam, born on 10 January, with his son Tobi, 2, and something for next time.
-    private func desk() throws -> Desk {
-        let store = try Store.temporary(), now = Moment(day("2026-12-26"), 600).date(.gmt)
+    private func desk(at now: Date? = nil) throws -> Desk {
+        let store = try Store.temporary(), now = now ?? Moment(day("2026-12-26"), 600).date(.gmt)
         let mail = MailDesk(boxes: { [] }, works: { _ in false }, found: FoundAddresses(), open: { _ in fatalError("no mailbox") })
         let work = FolderWork(store: store, mail: mail, model: { throw CancellationError() }, now: { now }, zone: .gmt, language: "English"), f = work.startPeople()
         let sam = try #require(work.savePeople(f, add: [e(.person, "Sam Okafor", "a friend"), e(.date, "--01-10", label: "birthday", about: FolderWork.first)])).added[0]
@@ -167,6 +167,8 @@ import Testing
     }
     @Test func whomAQuestionOrASearchNamesComesFirst() throws {
         let d = try desk(); for i in 1...60 { d.work.savePeople(d.f, add: [e(.person, "Person number \(i)")]) }
+        // Without his birthday, which brings Sam to the front by itself in the days before it.
+        d.work.savePeople(d.f, drop: Set(d.f.entries.filter { $0.kind == .date && $0.about == d.sam }.map(\.id)))
         let w = FolderWhole(d.f, zone: .gmt), nine = try #require(d.f.entries.first { $0.value == "Person number 9" }).id
         #expect(!FolderAsk.card(w, room: 1_200).contains("Sam Okafor"))
         for s in [FolderAsk.card(w, room: 1_200, asked: "What was it with Sam?"), FolderAsk.page(w, room: 1_200, search: "Tobi"), FolderAsk.page(w, room: 1_200, search: "about the move")] { #expect(s.contains("\nSam Okafor: a friend\n- Close to them: Tobi"), "\(s)") }
@@ -189,7 +191,8 @@ import Testing
         #expect(tail("Will it rain?", [hint]).isEmpty, "the hint goes out once")
     }
     @Test func aChatReadsThePageItWasBegunOnFirst() throws {
-        let d = try desk(); d.work.savePeople(d.f, add: [e(.person, "Ada Lindner")])
+        // The card counts the age of Tobi to the day of the phone.
+        let d = try desk(at: .now); d.work.savePeople(d.f, add: [e(.person, "Ada Lindner")])
         let said = FolderAsk.card(FolderWhole(d.f, zone: .gmt), room: 1_200, person: d.sam)
         #expect(said.contains("The user asks from the page of Sam Okafor.\nSam Okafor: a friend\n- Close to them: Tobi, son, 2"), "\(said)")
         for i in 1...60 { d.work.savePeople(d.f, add: [e(.person, "Person number \(i)")]) }

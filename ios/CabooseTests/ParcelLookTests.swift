@@ -10,8 +10,20 @@ import UserNotifications
     init() throws {
         app = AppModel(store: try .temporary(), defaults: UserDefaults(suiteName: "parcel-\(UUID().uuidString)")!, secrets: Secrets(saved: false))
         desk = app.parcels
-        doc = try vectors("parcel-mails"); services = try ParcelRulesTests.services()
+        doc = try #require(JSON.parse(Self.later(try vectors("parcel-mails").encoded))); services = try ParcelRulesTests.services()
         desk.fetch = { _, _ in nil }
+    }
+    /// A parcel goes from the list 60 days after its mail, and the mails are of January 2027. Later than that all their days are whole weeks later.
+    private static let by: Int = {
+        let most = Moment(Day("2027-01-07")!.plus(days: 35), 0).date(.current)
+        return max(0, Int((Date.now.timeIntervalSince(most) / 604_800).rounded(.up)) * 7)
+    }()
+    private static func later(_ s: String) -> String {
+        guard by > 0 else { return s }
+        func day(_ n: Int) -> Day { Day(String(format: "2027-01-%02d", n))!.plus(days: by) }
+        let months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+        return s.replacing(/2027-01-(\d\d)/) { day(Int($0.1)!).iso }
+            .replacing(/(\d?\d) Jan 2027/) { let d = day(Int($0.1)!); return "\($0.1.count == 2 ? String(format: "%02d", d.day) : "\(d.day)") \(months[d.month - 1]) \(d.year)" }
     }
     private func text(_ o: JSON?, _ k: String) -> String { o?[k]?.word ?? "" }
     private func box() -> Mailbox { { var b = Mailbox(text(doc, "address"), Provider(name: text(doc, "provider"), imap: "imap.home.example", smtp: "smtp.home.example")); b.id = 1; return b }() }
@@ -73,7 +85,7 @@ import UserNotifications
         said = answer.replacing("7 Kalendertage", with: "2 Kalendertage").replacing(#/"count": ?7/#, with: "\"count\":2")
         await desk.look(services: services)
         let p = try #require(desk.all.first)
-        #expect(desk.all.count == 1 && asks == 2 && p.until.day == "2027-01-13" && !p.picture.isEmpty && server.state.withLock { $0.fetched } == [1, 1, 2, 2])
+        #expect(desk.all.count == 1 && asks == 2 && p.until.day == Self.later("2027-01-13") && !p.picture.isEmpty && server.state.withLock { $0.fetched } == [1, 1, 2, 2])
     }
     private func json(_ j: JSON?) throws -> String { try #require(j).encoded }
 
@@ -142,7 +154,7 @@ import UserNotifications
     @Test func itIsRealMakesItAParcelLikeAnyOther() async throws {
         let c = try raw("a name that the provider did not confirm"), m = mail(text(c, "raw"))
         await desk.take(box(), m, FolderWork.row(box(), m), try #require(c["answer"]), [], services)
-        let p = try #require(desk.all.first), now = Moment(try #require(Day("2027-01-08")), 600)
+        let p = try #require(desk.all.first), now = Moment(try #require(Day(Self.later("2027-01-08"))), 600)
         func button() -> String? { ParcelDesk.rows(desk.all, now, "", zone).first?.primaryButton }
         #expect(button() == "Look" && ParcelPlan.notices(p, "", zone).isEmpty)
         desk.real(p.id)

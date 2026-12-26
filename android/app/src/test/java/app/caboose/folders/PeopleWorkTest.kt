@@ -90,13 +90,17 @@ class PeopleWorkTest {
     }
 
     @Test fun `whom a question or a search names comes first`() = runBlocking {
-        val id = people.folder(); repeat(60) { people.save(id, add = listOf(e("person", "Person number $it"))) }; sam(id); val w = work.whole(id)!!
+        val id = people.folder(); repeat(60) { people.save(id, add = listOf(e("person", "Person number $it"))) }
+        // Without his birthday, which brings Sam to the front by itself in the days before it.
+        people.save(id, drop = setOf(sam(id).birthday!!.id)); val w = work.whole(id)!!
         assertFalse(FolderAsk.card(w, 1_200).contains("Sam Okafor"))
         for (s in listOf(FolderAsk.card(w, 1_200, asked = "What was it with Sam?"), FolderAsk.page(w, 1_200, "Tobi"), FolderAsk.page(w, 1_200, "about the move"))) assertTrue(s, s.contains("\nSam Okafor: a friend\n- Close to them: Tobi"))
         val own = FolderAsk.card(w, 1_200, dao.entriesOnce(id).first { it.value == "Person number 9" }.id, "And Sam?"); assertTrue(own, own.indexOf("number 9\n") in 0..<own.indexOf("Sam Okafor"))
     }
 
     @Test fun `a chat reads the page it was begun on first, and no more than fits`() = runBlocking {
+        // The card counts the age of Tobi to the day of the phone.
+        now = System.currentTimeMillis()
         val id = people.folder(); people.save(id, add = listOf(e("person", "Ada Lindner"))); val p = sam(id); val w = work.whole(id)!!
         val card = FolderTool.card(w.folder, person = p.id)
         assertTrue(FolderTool.of(card, w.folder)); assertEquals(p.id to id, FolderTool.person(card) to FolderTool.folder(card)); assertTrue(FolderTool.noted(card).isEmpty()); assertEquals(0L, FolderTool.person(FolderTool.card(w.folder, listOf(4))))
