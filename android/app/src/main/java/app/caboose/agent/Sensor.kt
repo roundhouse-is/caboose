@@ -9,7 +9,7 @@ import app.caboose.net.Scored
 import kotlinx.serialization.json.*
 
 /** What the sensor decided for one message: P(tools needed at all), the tools it adds, and whether missing mail is needed. */
-data class Verdict(val needsTools: Double?, val add: List<String>, val needsMail: Boolean = false, val places: Boolean = false,
+data class Verdict(val needsTools: Double?, val add: List<String>, val needsMail: Boolean = false, val places: Boolean = false, val health: Boolean = false,
     /** Connected services the message names, as the decision model answered. */
     val named: Set<String> = emptySet())
 
@@ -17,6 +17,8 @@ data class Verdict(val needsTools: Double?, val add: List<String>, val needsMail
 data class SensorPlan(val extra: Set<String>, val by: String = WINDOW, val needsMail: Boolean = false,
     /** The answer could suggest places to go to, so the list of those not for the person rides in the tail, see [app.caboose.notforme.NotForMe.tail]. */
     val places: Boolean = false,
+    /** The message is about the user's own health, so the card of that folder rides in the tail where the chat has no room for the folder tool. */
+    val health: Boolean = false,
     /** What the chat carried before this message, which keeps its place in the block, see [planTools]. */
     val kept: Set<String> = extra,
     /** Tools the decision model picked for this message, protected when room is made at the next turn. */
@@ -49,6 +51,7 @@ object Sensor {
     const val WAIT_MS = 3_000L
     const val MISSING_MAIL = "missing:mail"
     const val PLACES = "places"
+    const val HEALTH = "own_health"
     /** What a chat that starts with no tools gets for a message without a decision. None of them changes anything. */
     val undecided = listOf("web_search", WebPages.NAME, "memory_search")
     private const val MIN_CHARS = 4
@@ -66,7 +69,7 @@ object Sensor {
     /** Connected services among the candidates, in registry order, to ask whether the message names one. */
     fun services(candidates: List<ToolDef>): List<String> = candidates.filter(::connectedService).map { it.group }.distinct()
 
-    fun questions(candidates: List<ToolDef>, missingMail: Boolean = false, places: Boolean = false): JsonObject = buildJsonObject {
+    fun questions(candidates: List<ToolDef>, missingMail: Boolean = false, places: Boolean = false, health: Boolean = false): JsonObject = buildJsonObject {
         put("needs_tools", Decide.noul("Does answering this message require an action or fresh information that only a tool can provide? A greeting, an opinion, a rewrite or general knowledge needs no tool."))
         candidates.forEach { t ->
             put("tool:" + t.name, Decide.noul("Is the tool \"${t.name}\" needed to answer this message? The tool: ${t.description.take(160)}"))
@@ -77,6 +80,7 @@ object Sensor {
         if (missingMail) {
             put(MISSING_MAIL, Decide.noul("Does this message need the person's mail?"))
         }
+        if (health) put(HEALTH, Decide.noul("Does the answer to this message depend on the health of the person who writes it, such as their own medicines, allergies, diagnoses or doctor's appointments?"))
         if (places) {
             put(PLACES, Decide.noul("Could the answer to this message suggest places, businesses or people to go to, such as doctors, shops, restaurants or services?"))
         }
@@ -86,8 +90,8 @@ object Sensor {
     fun verdict(answers: JsonObject, candidates: List<ToolDef>, room: Int = candidates.size, all: List<ToolDef> = candidates): Verdict {
         fun p(k: String) = ((answers[k] as? JsonObject)?.get("noul") as? JsonPrimitive)?.doubleOrNull
         val needs = p("needs_tools")
-        val places = (p(PLACES) ?: 0.0) >= ADD_AT
-        if (needs != null && needs < NEEDS_AT) return Verdict(needs, emptyList(), needsMail = false, places = places)
+        val places = (p(PLACES) ?: 0.0) >= ADD_AT; val health = (p(HEALTH) ?: 0.0) >= ADD_AT
+        if (needs != null && needs < NEEDS_AT) return Verdict(needs, emptyList(), needsMail = false, places = places, health = health)
         val mail = (p(MISSING_MAIL) ?: 0.0) >= ADD_AT
         val named = services(candidates).filter { (p("service:$it") ?: 0.0) >= ADD_AT }.toSet()
         fun score(t: ToolDef) = p("tool:" + t.name) ?: 0.0
@@ -97,13 +101,13 @@ object Sensor {
         fun ranked(l: List<ToolDef>) = l.sortedByDescending(::score)
         val rest = candidates.filter { it.group in named && it.name !in picked.map { t -> t.name } && all.count { c -> c.group == it.group } in 1..2 }
         val offered = ranked(namedPicked) + ranked(other) + ranked(rest)
-        return Verdict(needs, offered.map { it.name }.take(room), needsMail = mail, places = places, named = named)
+        return Verdict(needs, offered.map { it.name }.take(room), needsMail = mail, places = places, health = health, named = named)
     }
 
     /** One batched call. Null when it got no answer, for whatever reason: it never fails a turn. */
-    suspend fun ask(s: Settings, model: String, userText: String, candidates: List<ToolDef>, missingMail: Boolean = false, places: Boolean = false, all: List<ToolDef> = candidates): Verdict? {
+    suspend fun ask(s: Settings, model: String, userText: String, candidates: List<ToolDef>, missingMail: Boolean = false, places: Boolean = false, all: List<ToolDef> = candidates, health: Boolean = false): Verdict? {
         val state = buildJsonObject { put("message", userText.take(1_500)) }
-        val r = s.of(ModelJob.Decisions).let { Decide(it, model) }.scores(questions(candidates, missingMail, places), state, WAIT_MS, "interactive")
+        val r = s.of(ModelJob.Decisions).let { Decide(it, model) }.scores(questions(candidates, missingMail, places, health), state, WAIT_MS, "interactive")
         return (r as? Scored.Of)?.let { verdict(it.answers, candidates, all = all) }
     }
 
@@ -192,7 +196,9 @@ object Sensor {
         gated: Boolean = false,
         /** Asks too whether the answer could suggest places: only when the person has said some are not for them. */
         askPlaces: Boolean = false,
-        askFn: suspend (String, String, List<ToolDef>, Boolean) -> Verdict? = { m, t, c, mail -> ask(s, m, t, c, mail, askPlaces, all) },
+        /** Asks too whether the message is about the user's own health: only when a folder has it and the folder tool finds no room. */
+        askHealth: Boolean = false,
+        askFn: suspend (String, String, List<ToolDef>, Boolean) -> Verdict? = { m, t, c, mail -> ask(s, m, t, c, mail, askPlaces, all, askHealth) },
     ): SensorPlan {
         val planBudget = if (gated) b.copy(emptyBase = true) else b
         val saved = memo.extras(conv)
@@ -203,17 +209,19 @@ object Sensor {
         val pending = memo.pending(conv)
         val text = userTexts.lastOrNull().orEmpty()
         val h = hash(text)
-        if (memo.seen(conv, h)) return SensorPlan(known, kept = known, picked = memo.picks(conv, h), marked = marked, pending = pending)
+        if (memo.seen(conv, h)) return SensorPlan(known, kept = known, picked = memo.picks(conv, h), marked = marked, pending = pending, health = askHealth && app.caboose.folders.HealthFacts.asked(text))
         val cands = candidates(all, planTools(all, planBudget, known))
         var by = SensorPlan.WINDOW
         var needsMail = false
         var places = false
+        var health = askHealth && app.caboose.folders.HealthFacts.asked(text)
         val worthAsking = if (gated) text.isNotBlank() else text.trim().length >= MIN_CHARS
-        val add = if ((cands.isEmpty() && !((askMissingMail || askPlaces) && decider != null)) || !worthAsking) emptyList() else {
+        val add = if ((cands.isEmpty() && !((askMissingMail || askPlaces || askHealth) && decider != null)) || !worthAsking) emptyList() else {
             val v = decider?.let { askFn(it, text, cands, askMissingMail) }
             if (v != null) {
                 needsMail = askMissingMail && v.needsMail
                 places = askPlaces && v.places
+                health = askHealth && v.health
                 // Order by decision-model score: a named service's picked tools, then other picks, then the rest of a small named service.
                 v.add.also { by = SensorPlan.DECISION }
             } else if (cands.isNotEmpty()) {
@@ -227,6 +235,6 @@ object Sensor {
         val next = known + pickedNow
         memo.saveState(conv, h, next, marked, pending)
         memo.savePicks(conv, h, pickedNow)
-        return SensorPlan(next, if (next.size > known.size) by else SensorPlan.WINDOW, needsMail = needsMail, places = places, kept = known, picked = pickedNow.toList(), marked = marked, pending = pending)
+        return SensorPlan(next, if (next.size > known.size) by else SensorPlan.WINDOW, needsMail = needsMail, places = places, health = health, kept = known, picked = pickedNow.toList(), marked = marked, pending = pending)
     }
 }

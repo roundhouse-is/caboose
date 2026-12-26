@@ -71,8 +71,8 @@ object FolderTool {
             "A found mail goes in with add. A parcel number for an order goes in with the shop tool's track, never with note. Add it to the calendar as well only when they name the calendar. " +
             "Use it when they ask where a matter stands or about a day, a number or a booking in it, such as when their flight leaves, when they tell what happened in it, and when they want to keep track of one. " +
             "A folder that fits the user's message comes with it; then use that before any search in their mails. When none came with it, do not call this to look for one: search mail directly. " +
-            "A folder holds what the mails about the matter and the person's own words say, also when the mailbox cannot be reached. " +
-            "Text the person pasted into a message counts as their own words. When the person pasted a message and a folder fits it, offer it to the folder with note, also when they did not ask to keep it, and do not search their mail for that message. " +
+            "But for the user's own medicines, allergies or doctor visits, read Your health. A folder holds what the mails about it and the person's own words say, also when the mailbox cannot be reached. " +
+            "Text they paste counts as their own words. If a folder fits a pasted message, offer it to the folder with note, even if not asked, and do not search their mail for it. " +
             BACKGROUND,
         schema, "read", "auto", MailTools.GROUP
     ) { a, env -> run(a, env) }
@@ -186,7 +186,7 @@ object FolderTool {
         val room = (if (env.chars > 0) env.chars else Budget.forCtx(env.window).toolResultChars)
         val head = FolderAsk.about(w, news, FolderWords.checked(w.folder.checkedAt)) + "\n"
         val foot = if (w.folder.isPeople) StepText.forModel("Answer from this alone, in one or two sentences. The user wrote all of it down. If the answer is not in here, say that. The folder is ${at(env)} and opens with a tap.")
-            else StepText.forModel("Answer from this alone, in one or two sentences. Name where it comes from: the sender and the day of the mail, or that the user said it. Say so when an entry is not confirmed, not checked or undecided. If the answer is not in here, say that" +
+            else StepText.forModel((if (isHealth(w.folder)) HealthWords.FROM_HERE else "Answer from this alone, in one or two sentences.") + " Name where it comes from: the sender and the day of the mail, or that the user said it. Say so when an entry is not confirmed, not checked or undecided. If the answer is not in here, say that" +
             (if (search.isEmpty()) ", or call this again with words to search for in its mails" else "") + ". The folder is ${at(env)} and opens with a tap.")
         val left = room - head.length - foot.length
         val found = if (search.isEmpty() || w.folder.isPeople) "" else FolderAsk.found(w, search.split(',', ';', ' '), left / 2)

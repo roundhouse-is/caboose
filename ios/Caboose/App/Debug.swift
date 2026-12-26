@@ -583,6 +583,17 @@ enum Debug {
             ctx.insert(q); ctx.insert(a)
             ExplainChats.mark(chat.id, folder: f.id, mail: p2.id, app.links)
             router.path = mode == "locked-chat" ? [.chat(router.model(chat))] : []
+        case "locked-answers":
+            // Any other chat answers from the folder while it is locked.
+            app.lock.reset()
+            let f = makeHealthFolder(), chat = Chat(title: "An allergy", system: "")
+            ctx.insert(chat)
+            let q = Entry(order: 0, role: .user, text: "What am I allergic to?")
+            let a = Entry(order: 1, role: .assistant, text: "According to your allergy pass of 25 December you are allergic to **penicillin** and **hazelnuts**.")
+            a.steps = [Step(id: "seed-health", tool: MailTools.folder, arguments: #"{"action":"read","name":"Your health"}"#, state: .done, result: "about allergies", seconds: 0.2)]
+            let c = Entry(order: 2, role: .assistant, kind: .folder, text: FolderSlip(f.id).text)
+            for e in [q, a, c] { e.chat = chat; ctx.insert(e) }
+            router.path = [.chat(router.model(chat))]
         case "locked-papers", "locked-mail":
             // A mail of the practice and the paper that it brought, both open to view after the lock.
             app.lock.reset()

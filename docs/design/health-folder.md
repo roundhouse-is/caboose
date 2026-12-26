@@ -227,7 +227,7 @@ Why B: it costs least that solves the miss, and the person already knows folders
 
 **Your practice** is a name. Caboose searches for it, shows the top three with their address, and the person taps theirs. Then it shows the news page it found, with **Use this page** or **Not this page**. Nobody types a web address. Without a web search the field takes an address, or is skipped.
 
-At the end one line says what goes where: "Letters and photos you add are read by your server, Example AI. Everything else stays on this phone." The lock is on by default, with one switch in Settings; see [Round 1](#round-1-the-lock-phase-1b).
+At the end one line says what goes where: "This folder is kept on this phone. The letters and papers you add are read by Example AI, and the server of a chat gets what it needs from here to answer you." The lock is on by default, with one switch in Settings; see [Round 1](#round-1-the-lock-phase-1b).
 
 ### The page
 
@@ -664,10 +664,10 @@ A flag says what was found, never "avoid". A flag from people's reviews always s
 | Data | Stays on the phone | Goes to the person's server | Elsewhere |
 |---|---|---|---|
 | A doctor search | The cards and their sources | The kind, the town, the insurance kind and the pages read, see [What goes where](#what-goes-where) | The web search service gets the queries |
-| Medicines, results, notices, people, reminders | Yes | Only in a chat the person opens with **Ask about this**, or that names the folder | Never |
+| Medicines, results, notices, people, reminders | Yes | What a chat needs to answer, also while the folder is locked | Never |
 | A letter, a photo, a PDF | Yes | Its words, once, when it is read, and its pages to a server that reads pictures | Never |
 | Explain this report | The chat and a saved explanation | The report's text, and what the person asks | A term alone to web search, when the model needs it |
-| Diagnoses and their links | Yes | Only in a chat on them | Never |
+| Diagnoses and their links | Yes | What a chat needs to answer, also while the folder is locked | Never |
 | Papers brought in from a drive | A copy | Their words, once each | The drive is not touched |
 | The practice page | Last copy | The page's text, once a day, only when it changed | The practice's site sees the request |
 | Apple Health, Health Connect | Read on demand, the values kept like a paper's | As above | Never written back |
@@ -793,7 +793,7 @@ ALTER TABLE `folders` ADD COLUMN `kind` TEXT NOT NULL DEFAULT ''
 | Where | What |
 |---|---|
 | New folder, step 1 (`ui/FolderStart.kt`, `UI/FolderMany.swift`) | Under the examples, a full-width row button **Your health**, spoken "Start Your health, a folder for medicines, letters and reports". It shows only while no kept health folder exists; when one does, the row reads **Open Your health** and opens it |
-| After the tap | The step's body becomes one card: title "Your health", text "Keep your medicines, letters and reports in one place. Caboose reminds you to order a repeat in time." and the line "Letters and papers you add are read by your server, {server}. Everything else stays on this phone." {server} is the chat server's name as Settings shows it. Buttons **Back** and **Start** |
+| After the tap | The step's body becomes one card: title "Your health", text "Keep your medicines, letters and reports in one place. Caboose reminds you to order a repeat in time." and the line "This folder is kept on this phone. The letters and papers you add are read by {server}, and the server of a chat gets what it needs from here to answer you." {server} is the chat server's name as Settings shows it. Buttons **Back** and **Start** |
 | **Start** | Makes a kept folder named "Your health", `kind` health, with no mail search and no **How far back**, and opens its page |
 | The page (`ui/FolderPage.kt`, `UI/FolderPage.swift`) | For a health folder: no two sentences on top. The parts, from the top: **Your turn** (the nearest step, as today), **Check these** (slice 3), **Medicines**, **Diagnoses**, then the parts every folder has: appointments and steps, **Papers**, **Mails**, **Not sure about**. Hidden: **Filed in your drive** on Android, the drive offer on both |
 | Library | The row reads "Your health" like any folder |
@@ -1085,7 +1085,7 @@ There is no lock per folder any more. Android deletes the `folder_lock` preferen
 | No screen lock | The switch is shown on and cannot be changed; under it "Set a screen lock on this phone first" with **Open settings** (`ACTION_SECURITY_SETTINGS`; on iPhone `UIApplication.openSettingsURLString`, as iOS has no link to Face ID settings) |
 | Turning it off | Asks for the screen lock first, with the reason "Turn off the lock". A refused or cancelled prompt leaves it on |
 
-**The locked page** keeps phase 1's words: title "Your health is locked", "Unlock it to see its medicines, letters and reports. A chat answers from it without the unlock.", **Unlock**. A second health folder (round 2c) says its own name: "Mum's health is locked". The system prompt's reason is "Unlock Your health" for a health folder and "Unlock" elsewhere.
+**The locked page** keeps phase 1's words: title "Your health is locked", "Unlock it to see its medicines, letters and reports. A chat answers from it without the unlock.", **Unlock**. The page of a locked chat leaves out the second sentence, as that chat answers nothing until the unlock. A second health folder (round 2c) says its own name: "Mum's health is locked". The system prompt's reason is "Unlock Your health" for a health folder and "Unlock" elsewhere.
 
 #### Slice 1.2: What stays shut
 

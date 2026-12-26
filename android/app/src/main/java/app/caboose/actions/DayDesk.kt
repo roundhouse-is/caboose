@@ -5,6 +5,8 @@ import app.caboose.data.AppDb
 import app.caboose.data.Prefs
 import app.caboose.folders.Ahead
 import app.caboose.folders.AheadWatch
+import app.caboose.folders.Folder
+import app.caboose.folders.FolderDesk
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.Flow
@@ -32,9 +34,14 @@ object DayDesk {
 
     suspend fun known(ctx: Context, now: ZonedDateTime = now()): Known = AheadWatch.day(ctx, now).let { (ones, lost) -> Known(ActionsStore.snapshot(ctx, now = now), ones, lost, true) }
 
-    /** The list as Live and a chat read it: the same things in the same order. Blank when it is empty. */
-    suspend fun said(ctx: Context, now: ZonedDateTime): String =
-        DayList.lines(known(ctx, now).at(now), now).let { if (it.isEmpty()) "" else "\n${DayList.ORDER}\n" + it.joinToString("\n") }
+    /** The list as Live and a chat read it: the same things in the same order. Blank when it is empty. [health] is called when something of a folder about health is in it. */
+    suspend fun said(ctx: Context, now: ZonedDateTime, health: () -> Unit = {}): String {
+        val board = known(ctx, now).at(now); val l = DayList.lines(board, now)
+        if (l.isEmpty()) return ""
+        val dao = FolderDesk.dao(ctx)
+        if (board.items.any { i -> i.row?.input?.health?.isNotEmpty() == true || (i.one?.card?.folderId ?: i.row?.input?.folderId?.toLongOrNull())?.let { dao.one(it)?.kind } == Folder.HEALTH }) health()
+        return "\n${DayList.ORDER}\n" + l.joinToString("\n")
+    }
 
     /** The clock of the list, which a debug build can stop. */
     fun now(): ZonedDateTime = app.caboose.agent.TripBuild.now().atZone(java.time.ZoneId.systemDefault())

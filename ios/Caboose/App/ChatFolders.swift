@@ -5,13 +5,13 @@ extension ChatModel {
     /// The cards of the folders that the newest question `text` is about, for its tail, and the cards of folders that it names and that the chat
     /// does not show yet, which come under the answer so that a tap leads to where it is from. `before` are the tails of the questions before it.
     /// With a name or a number the app looks for new mails first, and `waiting` says so.
-    func folderTail(_ text: String, model: String, on: ModelServer?, tool: Bool, before: [String], waiting: (String?) -> Void) async -> (tail: String, named: [FolderSlip]) {
+    func folderTail(_ text: String, model: String, on: ModelServer?, tool: Bool, before: [String], health: Bool = false, waiting: (String?) -> Void) async -> (tail: String, named: [FolderSlip]) {
         let desk = app.folders
         // Who turned the tool off wants no folder in a chat.
         guard !temporary, run == nil, desk.any, app.settings.level(FolderTool.tool) != .off else { return ("", []) }
         let window = app.window(of: model, on: on), calls = tool && !app.plain(model, on: on)
         let all = desk.work.all
-        let meant = FolderTail.meant(text, all, own: about)
+        let meant = FolderTail.meant(text, all, own: about, health: health && !calls ? HealthFacts.own(all)?.folder.id : nil)
         let active = meant.first { $0.why == .chat }?.w.id
         var cards: [FolderTail.Card] = [], named: [FolderSlip] = []
         for (w, why) in meant {
@@ -30,7 +30,7 @@ extension ChatModel {
             if why != .shown { desk.saw(c.body) }
             cards.append(c)
         }
-        return (FolderTail(cards: cards, active: active, exchange: exchange != nil).of(before), named)
+        return (FolderTail(cards: cards, active: active, exchange: exchange != nil, health: calls ? HealthFacts.own(all)?.folder.shown : nil).of(before), named)
     }
 
     /// What other questions of the folder `id` are still answering.

@@ -130,14 +130,16 @@ import UserNotifications
     }
 
     /// The chat may use what is under the lock, and a notice can be read on a locked phone.
-    @Test func aRunThatReadYourHealthIsToldWithoutItsWords() async throws {
-        let s = try StandIn(.call("calendar_read", #"{"from":"2026-12-15"}"#), .words("Your blood test is at 08:00."))
+    /// More goes to the model than the card shows: an entry that does not fit the words of the search is told as well.
+    @Test(arguments: [#"{"from":"2026-12-15"}"#, #"{"from":"2026-12-15","words":"appointment"}"#]) func aRunThatReadYourHealthIsToldWithoutItsWords(_ args: String) async throws {
+        let s = try StandIn(.call("calendar_read", args), .words("Your blood test is at 08:00."))
         let (r, t, seen) = try table(s, lock: AppLock(evaluate: { _ in false }, canEvaluate: { true }))
         r.app.calendarAccess = CalendarAccess(status: { .fullAccess }, consent: { true }, request: { true })
         _ = r.app.folders.work.addTyped(r.app.folders.work.startHealth(), FolderEntry(kind: .appointment, words: "Blood test", value: "2026-12-15T08:00", quote: "Added by you", mail: 0, at: .now)); try r.app.store.context.save()
         let a = t.keep(draft(tools: nil))
         seen.now = at("2026-12-14T07:20"); seen.open = false
         await t.serve()
+        #expect(s.chats.last?.body.contains("Blood test") == true, "the run may use it")
         #expect(a.last?.text == "Your blood test is at 08:00.", "the run keeps its answer")
         #expect(seen.posted.map(\.text) == [HealthWords.runReady])
     }

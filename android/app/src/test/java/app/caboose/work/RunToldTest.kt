@@ -240,6 +240,24 @@ class RunToldTest {
         } finally { folders.drop(health) }
     }
 
+    /** More goes to the model than the card shows: an entry that does not fit the words of the search, and the list of the days to come. */
+    @Test fun aRunThatGotMoreOfYourHealthThanItsCardHasIsToldWithoutItsWordsToo() = runBlocking {
+        shadowOf(app).grantPermissions(Manifest.permission.READ_CALENDAR)
+        shadowOf(app.getSystemService(android.app.KeyguardManager::class.java)).setIsDeviceSecure(true)
+        Prefs.get(app).update { it.copy(lockOn = true) }
+        val folders = FolderDesk.dao(app)
+        val health = folders.insert(Folder(name = "Your health", state = Folder.KEPT, kind = Folder.HEALTH, createdAt = 1, checkedAt = 1, seenAt = 1, said = Folder.NONE))
+        folders.insertEntries(listOf(FolderEntry(folderId = health, kind = "appointment", words = "Blood test", value = "${LocalDate.now().plusDays(1)}T08:00", quote = "Blood test", at = 1, confirmed = true)))
+        try {
+            for (args in listOf("""{"from":"${LocalDate.now().plusDays(1)}","words":"appointment"}""", """{"from":"${LocalDate.now()}"}""")) {
+                chats.clear(); answers = listOf(calls("calendar_read" to args), words("Your blood test is at 08:00."))
+                val id = plan("What appointments do I have?"); run(id)
+                assertTrue("the run got it with $args", "Blood test" in chats.last()["messages"].toString())
+                assertEquals(args, HealthWords.RUN_READY, notice(id).big())
+            }
+        } finally { folders.drop(health) }
+    }
+
     @Test fun aRunThatWroteADocumentAndThenAsksIsDoneAndWritesNoSecondOne() = runBlocking {
         answers = listOf(calls(DOCUMENT), words(ASKS), calls(DOCUMENT), words("Written."))
         val r = run(plan("Write the list of the day"))

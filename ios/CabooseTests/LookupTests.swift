@@ -232,7 +232,7 @@ struct LookupTurnTests {
     @Test func aQuestionAboutTodayEndsWithTheOneListByDay() async throws {
         func ask(_ from: String, _ words: String = "", temporary: Bool = false) async throws -> Bool {
             try await CalendarRead.run(from, "", words, off: [], desk: nil, askUser: false, access: CalendarAccess(status: { .fullAccess }, consent: { true }, request: { true }),
-                                       phoneRead: { _, _ in .init(events: [], any: true, used: true) }, order: { "\nThe list." }, temporary: temporary).hasSuffix("\nThe list.")
+                                       phoneRead: { _, _ in .init(events: [], any: true, used: true) }, order: { .init(text: "\nThe list.") }, temporary: temporary).hasSuffix("\nThe list.")
         }
         #expect(try await ask("today"))
         #expect(try await !ask("tomorrow"))

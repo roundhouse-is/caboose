@@ -448,7 +448,7 @@ struct Agent {
         if plain, let a = Arguments(json: written) { args = a; step.arguments = written.encoded }
         var alarm: UUID?
         var events: [String]?, undo: String?, foundTrace: SearchTrace?, foundProblem: SearchProblem?, readNote: String?, readPage: ReadPageCard?, weather: WeatherCard?, card: FactCard?, setUp: SetUpOffer?, finds: [FoundLinks.Found]?, context = context { alarm = $0 }
-        context.events = { events = $0 }; context.call = c.id; context.setUndo = { undo = $0 }; context.onRead = { readNote = $0 }; context.onReadPage = { readPage = $0 }; context.onWeather = { weather = $0 }; context.onCard = { [attended = context.attended && !context.scheduled] c in
+        context.events = { events = $0 }; context.call = c.id; context.setUndo = { undo = $0 }; context.onRead = { readNote = $0 }; context.onReadPage = { readPage = $0 }; context.onWeather = { weather = $0 }; context.onHealth = { step.health = true }; context.onCard = { [attended = context.attended && !context.scheduled] c in
             card = c
             // What goes on after the answer is there at once, with how far it is.
             if attended, c.kind == FactCard.watch { step.card = c; show(step) }
@@ -511,8 +511,6 @@ struct Agent {
             step.seconds = Date.now.timeIntervalSince(start); step.alarm = alarm; step.events = events; step.undo = undo
             step.sources = foundTrace?.sources; step.searchNote = foundTrace?.note; step.leftOut = foundTrace.flatMap { $0.leftOut.isEmpty ? nil : $0.leftOut }; step.searchProblem = foundProblem; step.readNote = readNote; step.readPage = readPage; step.weather = weather; step.setUp = setUp; step.finds = finds
             if context.attended, !context.scheduled { step.card = card }
-            // A run keeps no card, and its notice has to know.
-            if card?.rows.contains(where: { $0.health || $0.kind == "private" }) == true { step.health = true }
             end(.done, result)
             // Only for the model, so the step does not show it. A spoken answer is all there is, and names the rows itself.
             if step.card?.lookup == true, !context.voice { result += "\n" + FactCards.note }

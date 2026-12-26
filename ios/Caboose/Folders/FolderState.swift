@@ -64,6 +64,9 @@ nonisolated struct FolderState: Sendable {
         return f.empty ? nil : f
     }
 
+    /// Medicines, diagnoses, notices, candidate cards, the practice and the patient stay out of the ordinary page; only the health parts read them.
+    static func health(_ e: FolderEntry) -> Bool { e.kind == .medicine || e.kind == .diagnosis || e.kind == .notice || e.kind == .candidate || (e.kind == .person && (e.label == "practice" || e.label == "patient")) }
+
     init(_ mails: [FolderMail], _ entries: [FolderEntry], zone: TimeZone = .current, today: Day = Day(.now, .current)) {
         let visible = FolderPapers.counted(mails, entries)
         let live = Self.live(visible, mails), gone = Set(live.filter(\.gone).map(\.id))
@@ -72,8 +75,7 @@ nonisolated struct FolderState: Sendable {
         rentalAsks = told.asks; rentalEnds = told.ends
         let asked = Set(told.asks.map(\.id)), put = Dictionary(told.entries.map { ($0.id, $0) }) { a, _ in a }
         let visibleSorted = told.entries.sorted { ($0.at, $0.id) > ($1.at, $1.id) }
-        func healthOnly(_ e: FolderEntry) -> Bool { e.kind == .medicine || e.kind == .diagnosis || e.kind == .notice || e.kind == .candidate || (e.kind == .person && (e.label == "practice" || e.label == "patient")) }
-        let all = visibleSorted.filter { !healthOnly($0) && !People.kinds.contains($0.kind) && $0.kind != .term && $0.kind != .closed && !Self.quiet($0, mails, entries) }
+        let all = visibleSorted.filter { !Self.health($0) && !People.kinds.contains($0.kind) && $0.kind != .term && $0.kind != .closed && !Self.quiet($0, mails, entries) }
         func known(_ e: FolderEntry) -> Bool { e.kind == .number || e.kind == .person }
         self.mails = mails; self.zone = zone; self.today = today; given = visible.filter { !asked.contains($0.id) }.map { $0.kind == .plan ? put[$0.id] ?? $0 : $0 }; newest = all
         let owing = Self.bills(all), groups = BillJoin.groups(owing)

@@ -83,6 +83,10 @@ final class HealthLockShotsUITests: ScreenTest {
         seen("This chat is locked with Your health.")
         lightAndDark { shot("locked-chat-\($0)-\(size)") }
 
+        launch("locked-answers", lock: "on", size: size)
+        seen("What am I allergic to?")
+        lightAndDark { shot("chat-answers-\($0)-\(size)") }
+
         launch("locked-explain-list", lock: "on", size: size)
         reach("Explain: locked report")
         lightAndDark { shot("chats-list-locked-\($0)-\(size)") }
@@ -117,13 +121,11 @@ final class HealthLockShotsUITests: ScreenTest {
         // The app is in the background for this picture, so each look is set while it is in front.
         for look in ["light", "dark"] {
             switchLook(look)
-            XCUIDevice.shared.press(.home)
-            let cover = app.otherElements["lock-cover"]
-            XCTAssertTrue(cover.waitForExistence(timeout: patience), "The cover is not over the window")
+            // From the bottom edge and held in the middle: the app switcher, which shows the cover in place of the page.
+            let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.999)), end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 1)
             let spring = XCUIApplication(bundleIdentifier: "com.apple.springboard")
-            let start = spring.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.995))
-            let end = spring.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.55))
-            start.press(forDuration: 0.1, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.6)
+            XCTAssertTrue(spring.otherElements.matching(NSPredicate(format: "identifier CONTAINS 'AppSwitcher' OR identifier CONTAINS 'card:'")).firstMatch.waitForExistence(timeout: patience), "The app switcher is not open: \(spring.debugDescription.prefix(6000))")
             shot("cover-\(look)-\(size)")
             app.activate()
         }

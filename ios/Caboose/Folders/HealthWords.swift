@@ -15,7 +15,7 @@ nonisolated enum HealthWords {
     static let startSpoken = "Start Your health, a folder for medicines, letters and reports"
     static let startBody = "Keep your medicines, letters and reports in one place. Caboose reminds you to order a repeat in time."
     static func startServerLine(_ server: String) -> String {
-        "Letters and papers you add are read by your server, \(server). Everything else stays on this phone."
+        "This folder is kept on this phone. The letters and papers you add are read by \(server), and the server of a chat gets what it needs from here to answer you."
     }
     static let back = "Back"
     static let start = "Start"
@@ -163,6 +163,8 @@ nonisolated enum HealthWords {
     static let lockedExplainTitle = "Explain: locked report"
     static let noticeReady = "Your answer is ready"
     static let lockReason = "Unlock Your health"
+    /// How the model answers from a folder about health.
+    static let fromHere = "Take what is said about the user from this alone, in a few sentences. It does not say what goes with a medicine: tell a known risk as generally known, never tell the user that something is safe or has no risk, and say to ask the practice or the pharmacy."
     /// In place of the answer of a scheduled run that read a folder under the lock.
     static let runReady = "The result is ready. Open it to read it."
     static let folderIsLockedTool = "Nothing was changed. With the lock on, this folder is changed on its page or in a chat begun there. Tell the user to open it in Library and ask in the box on its page."

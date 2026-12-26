@@ -8,7 +8,8 @@ object HealthWords {
     const val START_DETAIL = "Prescriptions, results and appointments"
     const val OPEN_START = "Your health"
     const val START_TEXT = "Keep your medicines, letters and reports in one place. Caboose reminds you to order a repeat in time."
-    fun startLine(server: String) = "Letters and papers you add are read by your server, $server. Everything else stays on this phone."
+    /** The server of a chat is not named: another one can be asked, or take over. */
+    fun startLine(server: String) = "This folder is kept on this phone. The letters and papers you add are read by $server, and the server of a chat gets what it needs from here to answer you."
     const val START_BACK = "Back"
     const val START_BUTTON = "Start"
 
@@ -124,6 +125,8 @@ object HealthWords {
     fun lockedLibrary(name: String) = "$name, locked"
     const val LOCKED_TITLE = "Your health is locked"
     fun lockedTitle(name: String) = "$name is locked"
+    /** On the page of a chat that is locked: it answers nothing until the unlock. */
+    const val LOCKED_CHAT_BODY = "Unlock it to see its medicines, letters and reports."
     const val LOCKED_BODY = "Unlock it to see its medicines, letters and reports. A chat answers from it without the unlock."
     const val UNLOCK = "Unlock"
     const val LOCKED_FILES = "Some files are locked with Your health"
@@ -150,6 +153,8 @@ object HealthWords {
     /** In place of the answer of a scheduled run that read a folder under the lock. */
     const val RUN_READY = "The result is ready. Open it to read it."
     const val LOCKED_TOOL = "Nothing was changed. With the lock on, this folder is changed on its page or in a chat begun there. Tell the user to open it in Library and ask in the box on its page."
+    /** How the model answers from a folder about health. */
+    const val FROM_HERE = "Take what is said about the user from this alone, in a few sentences. It does not say what goes with a medicine: tell a known risk as generally known, never tell the user that something is safe or has no risk, and say to ask the practice or the pharmacy."
     const val ANSWER_READY = "Your answer is ready"
     const val EXPLAIN_PLACEHOLDER = "Explain: locked report"
 
@@ -204,7 +209,7 @@ object HealthWords {
         MED_NO_PACK, MED_NO_DOSE, MED_AS_NEEDED_ROW, MED_NO_LINK, MED_COLLECT, MED_REDEEM, MED_TAKE_PHOTO, MED_TAKE_PHOTO_NOTE, MED_CHOOSE, MED_CHOOSE_NOTE, MED_TYPE, MED_TYPE_NOTE, MED_READING, MED_READING_NOTE, MED_REVIEW, MED_REVIEW_NOTE, MED_PRESCRIBER, MED_WRITTEN, MED_LEAVE_OUT, MED_NONE_FOUND, MED_NOT_KEPT, MED_NOT_READ, MED_CAMERA_BLOCKED, MED_NO_CAMERA, CLOSE, MED_ORDER_BY, ORDER_NOW, I_ORDERED, ORDERED_SNACK, COLLECTED, COLLECTED_SNACK, COPY, COPIED, CALL_PRACTICE, ORDER_CARD, ORDER_TAKE_CARD, GERMAN_TO_SEND, ENGLISH_FOR_YOU,
         DIAGNOSES, NO_DIAGNOSES, TRANSLATION, MARK_CHRONIC, NOT_CHRONIC, EXPLAIN_LETTER, CHRONIC_PERSON, CONFIRMED, SUSPECTED, RULED_OUT, PAST_CONDITION, MEDICINES_FOR,
         EXPLAIN_REPORT, EXPLAIN_ASK, WHOM_TO_CALL, EXPLAIN_NOTE, OPEN_THE_REPORT, ROW_EMERGENCY, ROW_OUT_OF_HOURS, ROW_NOT_EMERGENCY, ROW_DOCTOR,
-        LOCKED_LIBRARY, LOCKED_TITLE, LOCKED_BODY, UNLOCK, LOCKED_FILES, LOCK_REASON, LOCK_STAYS, LOCKED_CHAT, LIVE_HIDDEN, LIVE_HIDDEN_ASKS, REPLY_WAITS, SET_LOCK_FIRST, OPEN_SETTINGS, NO_BIOMETRIC,
+        LOCKED_LIBRARY, LOCKED_TITLE, LOCKED_BODY, LOCKED_CHAT_BODY, UNLOCK, LOCKED_FILES, LOCK_REASON, LOCK_STAYS, LOCKED_CHAT, LIVE_HIDDEN, LIVE_HIDDEN_ASKS, REPLY_WAITS, SET_LOCK_FIRST, OPEN_SETTINGS, NO_BIOMETRIC,
         START_LOCK_ON, START_NO_LOCK, LOCK_SECTION, LOCK_SWITCH, LOCK_NOTE, LOCK_OFF_REASON, LOCK_STATE_ON, LOCK_STATE_OFF, LOCK_STATE_NO_SCREEN, LOCKED_TOOL, RUN_READY, ANSWER_READY, EXPLAIN_PLACEHOLDER,
         PRACTICE_PART, FIND_IT, THIS_ONE, NONE_OF_THESE, USE_THIS_PAGE, NOT_THIS_PAGE, CHANGE_THE_PAGE, FROM_ITS_WEB_PAGE, WOULD_READ_PAGE, PRACTICE_PAGE_HOW,
         OPEN_THE_PAGE, REMIND_ME, PAST, ROBOTS_REFUSED, SAVE_CHANGES, MORE, LESS, ITS_PAGE, ITS_PAGE_HINT, NO_PRACTICES,

@@ -204,6 +204,8 @@ nonisolated enum DayList {
         }
     }
 
+    /// The list for a chat. `health`: something of a folder about health is in it.
+    struct Said: Sendable { var text = "", health = false }
     static let order = "The person's list by day in the app, first thing first:"
     /// The list for the answer to "what is next", in its order, one line for each, also for what the display hides. At most `most` lines.
     static func lines(_ b: Board, _ zone: TimeZone, most: Int = 12) -> [String] {

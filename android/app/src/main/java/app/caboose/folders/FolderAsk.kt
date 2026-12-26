@@ -60,7 +60,7 @@ object FolderAsk {
     fun names(l: List<FolderWhole>): String = MailText.wrap(MailView("folders", "The user's folders", "Their names", "", l.take(LISTED).joinToString("\n") { label(it) } +
         if (l.size > LISTED) "\nand ${l.size - LISTED} more" else ""))
 
-    private fun source(w: FolderWhole, e: FolderEntry): String = when {
+    internal fun source(w: FolderWhole, e: FolderEntry): String = when {
         e.added || e.said -> SourceLabel.edit(e.at, w.zone)
         e.source == FolderEntry.LETTER -> "letter on paper, ${on(e.at, w.zone)}"
         else -> w.state.mail(e)?.let { SourceLabel.of(it, w.zone) } ?: "an unknown sender, ${on(e.at, w.zone)}"
@@ -175,7 +175,7 @@ object FolderAsk {
     /** What the folder holds, in at most [room] characters. The newest and what holds now come first, so a small window loses the oldest. */
     fun page(w: FolderWhole, room: Int, /** Whom to look for, in Your people. */ search: String = ""): String {
         if (w.folder.isPeople) return people(w, room, asked = search)
-        val s = w.state; val top = top(w); val terms = termPageLines(w)
+        val s = w.state; val top = top(w) + HealthFacts.lines(w, room * 2 / 3); val terms = termPageLines(w)
         val unbooked = TripTickets.missing(terms(w), s).map { "Not booked yet: ${TripTickets.line(it)}" }
         val list = s.numbers + s.asks + s.timeline.filter { it.replacedBy == null || !it.sure }
         val old = s.timeline.filter { it.replacedBy != null && it.sure && it.kind != "step" && s.changed(it) != null }
@@ -217,7 +217,7 @@ object FolderAsk {
         val last = s.timeline.firstOrNull { it.current && it.kind != "step" && it !in stops }
         val change = s.timeline.firstOrNull { it.sure && s.changed(it) != null && it.kind != "step" }?.let { old -> old to s.changed(old)!! }
         // All bookings and not what is next, which would change by itself.
-        val lines = (if (stops.isEmpty()) top(w) else top(w).filter { !it.startsWith(STANDS) }) + stops.map { line(w, it, false) } + termCardLines(w) + listOfNotNull(
+        val lines = (if (stops.isEmpty()) top(w) else top(w).filter { !it.startsWith(STANDS) }) + HealthFacts.lines(w, room * 2 / 3) + stops.map { line(w, it, false) } + termCardLines(w) + listOfNotNull(
             if (w.folder.kind == Folder.HEALTH) HealthPeople.cardLine(s.health + s.people) else null,
             s.numbers.filter { it.sure }.take(CARD_NUMBERS).joinToString("; ") { e -> MailText.header(listOf(e.label.ifEmpty { e.words }, FolderState.shown(e)).filter { it.isNotEmpty() }.joinToString(" ")) + if (e.id in s.heldAccounts) " (${BillsPage.WAITS})" else "" }.ifEmpty { null }?.let { "Numbers and people: $it" },
             change?.let { (old, new) -> "Last change: ${MailText.header(new.words)}: ${MailText.header(FolderState.shown(new))}, before ${MailText.header(FolderState.shown(old))} [${source(w, new)}]" },

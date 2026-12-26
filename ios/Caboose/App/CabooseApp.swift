@@ -100,9 +100,11 @@ extension ChatModel: Hashable {
         return DayList.build(board, AheadBell.filled(app, now, known.booked), lost: known.lost.filter { now < $0.card.past }, now, .current)
     }
     /// The list as Live and a chat read it: the same things in the same order. Blank when it is empty.
-    func dayOrder() -> String {
-        let now = app.folders.now(), lines = DayList.lines(DayList.build(actionsBoard(), AheadBell.filled(app, now, all: true), lost: app.folders.days.lost(now), now, .current), .current)
-        return lines.isEmpty ? "" : "\n\(DayList.order)\n" + lines.joined(separator: "\n")
+    func dayOrder() -> DayList.Said {
+        let now = app.folders.now(), board = DayList.build(actionsBoard(), AheadBell.filled(app, now, all: true), lost: app.folders.days.lost(now), now, .current)
+        let lines = DayList.lines(board, .current)
+        let health = board.items.contains { i in (i.one?.folder ?? i.row.flatMap { UUID(uuidString: $0.input.folderId) }).flatMap(app.store.folder)?.isHealth == true }
+        return lines.isEmpty ? .init() : .init(text: "\n\(DayList.order)\n" + lines.joined(separator: "\n"), health: health)
     }
     /// Asks iOS for notices once, when the first folder item or run is due to come.
     func askNoticesIfDue() async {
@@ -133,7 +135,7 @@ extension ChatModel: Hashable {
         didSet { ComputerShelf.shared.ended = { _, end in if let app = current?.app { JobNotes.change(app.store.context, end.work) { $0.last = end } } } }
     }
     /// See `dayOrder`.
-    static var order: String { current?.dayOrder() ?? "" }
+    static var order: DayList.Said { current?.dayOrder() ?? .init() }
     /// The chats that are open, held or answering, a question of a folder page included.
     static var models: [ChatModel] { (current?.chats ?? []) + [current?.exchange].compactMap(\.self) }
     /// The question of a folder page that its sheet shows, see `ExchangeSheet`.

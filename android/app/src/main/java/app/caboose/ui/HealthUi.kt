@@ -961,11 +961,11 @@ internal fun ExplainCard(info: ExplainInfo?, region: String, onCall: (String) ->
 }
 
 @Composable
-internal fun LockedFolder(title: String = HealthWords.LOCKED_TITLE, onUnlock: () -> Unit, hasScreenLock: Boolean, onSettings: () -> Unit) {
+internal fun LockedFolder(title: String = HealthWords.LOCKED_TITLE, onUnlock: () -> Unit, hasScreenLock: Boolean, onSettings: () -> Unit, body: String = HealthWords.LOCKED_BODY) {
     Panel {
         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(title, style = T.bold.copy(fontSize = 20.sp), color = C.text)
-            Text(HealthWords.LOCKED_BODY, style = T.body, color = C.text2)
+            Text(body, style = T.body, color = C.text2)
             if (hasScreenLock) PrimaryButton(HealthWords.UNLOCK, Modifier.fillMaxWidth()) { onUnlock() }
             else {
                 Text(HealthWords.SET_LOCK_FIRST, style = T.body, color = C.text)
@@ -998,7 +998,7 @@ internal fun LockedScreen(
         Column(Modifier.fillMaxSize().safeDrawingPadding()) {
             ScreenBar(bar, calm = true, leading = onBack?.let { go -> { IconBtn(Ic.Back, backLabel, onClick = go) } })
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp)) {
-                LockedFolder(title, onUnlock, hasScreenLock, onSettings)
+                LockedFolder(title, onUnlock, hasScreenLock, onSettings, if (chatLine != null) HealthWords.LOCKED_CHAT_BODY else HealthWords.LOCKED_BODY)
                 if (chatLine != null) Text(chatLine, style = T.small, color = C.text2, modifier = Modifier.padding(top = 10.dp))
             }
         }

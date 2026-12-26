@@ -269,16 +269,20 @@ nonisolated struct CalendarRead {
                                 lookup: (@MainActor @Sendable () async throws -> LookupSources.Snapshot)? = nil,
                                 calendar: (@MainActor @Sendable (Window, String) async -> Reading)? = nil,
                                 phoneRead: (@Sendable (Window, Set<String>) async throws -> PhoneRead)? = nil,
-                                order: @escaping @MainActor @Sendable () -> String = { "" },
+                                order: @escaping @MainActor @Sendable () -> DayList.Said = { .init() },
                                 now: Date = .now, zone: TimeZone? = nil, temporary: Bool = false, alone: Bool = false,
+                                health told: @escaping @Sendable () async -> Void = {},
                                 draw: @escaping @Sendable (FactCard) async -> Void = { _ in }) async throws -> String {
-        let text = try await answer(from, to, words, off: off, desk: desk, askUser: askUser, access: access, folders: folders, mail: mail, other: other, lookup: lookup, calendar: calendar, phoneRead: phoneRead, now: now, zone: zone, temporary: temporary, alone: alone, draw: draw)
+        let text = try await answer(from, to, words, off: off, desk: desk, askUser: askUser, access: access, folders: folders, mail: mail, other: other, lookup: lookup, calendar: calendar, phoneRead: phoneRead, now: now, zone: zone, temporary: temporary, alone: alone, health: told, draw: draw)
         guard !temporary, words.isEmpty else { return text }
         var read = CalendarRead()
         read.now = now
         if let zone { read.calendar.timeZone = zone }
         let w = try read.window(from, to, searching: false)
-        return w.from <= now && now <= w.to ? text + (await order()) : text
+        guard w.from <= now, now <= w.to else { return text }
+        let list = await order()
+        if list.health { await told() }
+        return text + list.text
     }
 
     /// The calendar first, then dated entries of folders for the days asked about, then mail. The result names its source.
@@ -290,6 +294,7 @@ nonisolated struct CalendarRead {
                                 calendar: (@MainActor @Sendable (Window, String) async -> Reading)? = nil,
                                 phoneRead: (@Sendable (Window, Set<String>) async throws -> PhoneRead)? = nil,
                                 now: Date = .now, zone: TimeZone? = nil, temporary: Bool = false, alone: Bool = false,
+                                health told: @escaping @Sendable () async -> Void = {},
                                 draw: @escaping @Sendable (FactCard) async -> Void = { _ in }) async throws -> String {
         var read = CalendarRead()
         read.now = now
@@ -398,6 +403,10 @@ nonisolated struct CalendarRead {
         let left = max(0, read.renderParts(allOcc, w, words: words).count - shownOcc.count)
         if let c = DayCard.of(moments.moments.filter { m in m.sources.contains { $0.from == "calendar" } || momentMatches(m, want, words) }, shownOcc, w, words, zone, now,
                               whole: read1 && folderRead1 && moments.unread.isEmpty, more: left, health: health, shut: shut, trips: trips) { await draw(c) }
+        // What the model gets here may be more than the card has: an entry that does not fit its words is told as well.
+        func given(_ l: [Moments.Moment], _ entries: [DayLookup.Entry] = []) async {
+            if (l.flatMap { $0.sources.map(\.folderId) } + entries.map(\.folderId)).contains(where: { $0.map(health.contains) == true }) || l.contains(where: privateOf) { await told() }
+        }
         if case .eventsWith(_, _) = state {} else if case .eventsAll(_, _, _, _) = state {} else {
             let hit: [DayLookup.Entry] = if case .read(let entries) = gotFolders {
                 DayLookup.dayEntries(entries, first, last, from: w.from, to: w.to, zone: zone)
@@ -423,6 +432,7 @@ nonisolated struct CalendarRead {
                 }
             }
             let filtered = blockMoments.filter { momentMatches($0, want, words) }
+            await given(filtered, preview.shown)
             let unread = moments.unread.filter { $0.source != "calendar" && $0.source != "folder" }
             let privateHidden = blockMoments.contains { privateOf($0) && !momentMatches($0, want, words) }
             let block = blockLines(filtered, unread)
@@ -440,6 +450,7 @@ nonisolated struct CalendarRead {
         }
         let blockMoments = moments.moments.filter { m in !m.sources.contains { $0.from == "calendar" } }
         let filtered = blockMoments.filter { momentMatches($0, want, words) }
+        await given(moments.moments.filter { m in m.sources.contains { $0.from == "calendar" } } + filtered)
         let unread = moments.unread.filter { $0.source != "calendar" }
         let privateHidden = blockMoments.contains { privateOf($0) && !momentMatches($0, want, words) }
         let block = blockLines(filtered, unread)

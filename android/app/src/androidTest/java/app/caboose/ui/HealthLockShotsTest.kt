@@ -28,6 +28,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.test.platform.app.InstrumentationRegistry
 import app.caboose.agent.ExplainChats
 import app.caboose.agent.ExplainInfo
+import app.caboose.agent.ToolStep
 import app.caboose.data.AppDb
 import app.caboose.data.AppLock
 import app.caboose.data.Conversation
@@ -36,6 +37,7 @@ import app.caboose.data.Message
 import app.caboose.data.ModelJob
 import app.caboose.data.ModelServer
 import app.caboose.data.Prefs
+import app.caboose.data.SavedSteps
 import app.caboose.folders.*
 import app.caboose.surfaces.Links
 import kotlinx.coroutines.runBlocking
@@ -57,6 +59,7 @@ class HealthLockShotsTest {
     private val shots = InstrumentationRegistry.getArguments().getString("shots") != null
     private val now = System.currentTimeMillis()
     private val chatId = "lock-shot-chat"
+    private val ANSWERS = "lock-shot-answers"
     private var folderId = 0L
     private var state by mutableStateOf("start")
     private var theme by mutableStateOf("light")
@@ -116,7 +119,7 @@ class HealthLockShotsTest {
                         "settings" -> SettingsPanes(Win(360, 800, scale), vmApp, start = HealthWords.LOCK_SECTION, onBack = {}, onServer = {})
                         "library" -> Box(Modifier.fillMaxSize().background(C.bg).safeDrawingPadding().padding(16.dp)) { Column(Modifier.fillMaxSize()) { FolderShelf() } }
                         "locked-page" -> LockedScreen(title = HealthWords.lockedTitle(HealthWords.TITLE), bar = HealthWords.TITLE, onUnlock = {}, hasScreenLock = true, onSettings = {}, onBack = {}, backLabel = "Back")
-                        "chat-locked" -> ChatScreen(vmChat, vmApp, onLibrary = {}, onTalk = {})
+                        "chat-locked", "chat-answers" -> ChatScreen(vmChat, vmApp, onLibrary = {}, onTalk = {})
                         "chats-locked", "chats-open" -> Column(Modifier.fillMaxSize().background(C.bg)) { Box(Modifier.weight(1f)) { ChatsScreen(vmChat, markedId = null, onOpenChat = {}, onOpenTemporary = {}, onNewChat = {}, onDocument = {}) } }
                         "health-page" -> FolderPage(folderId) {}
                     }
@@ -130,6 +133,8 @@ class HealthLockShotsTest {
         page.waitForIdle()
         runCatching { inst.uiAutomation.waitForIdle(1_000, 5_000) }
         page.waitForIdle()
+        // Two frames, so that the picture is of what the state says and not of the one before.
+        repeat(2) { val drawn = java.util.concurrent.CountDownLatch(1); inst.runOnMainSync { android.view.Choreographer.getInstance().postFrameCallback { drawn.countDown() } }; drawn.await(5, java.util.concurrent.TimeUnit.SECONDS) }
         val b = inst.uiAutomation.takeScreenshot()
         File(ctx.getExternalFilesDir(null), "shots").apply { mkdirs() }.resolve("$name.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
@@ -142,6 +147,7 @@ class HealthLockShotsTest {
             "library" -> page.onAllNodesWithContentDescription(HealthWords.TITLE, substring = true).fetchSemanticsNodes().isNotEmpty()
             "locked-page" -> page.onAllNodesWithText(HealthWords.LOCKED_TITLE).fetchSemanticsNodes().isNotEmpty()
             "chat-locked" -> page.onAllNodesWithText(HealthWords.LOCKED_TITLE).fetchSemanticsNodes().isNotEmpty() && page.onAllNodesWithText(HealthWords.lockedChat(HealthWords.TITLE)).fetchSemanticsNodes().isNotEmpty()
+            "chat-answers" -> page.onAllNodesWithText("penicillin", substring = true).fetchSemanticsNodes().isNotEmpty()
             "chats-locked" -> page.onAllNodesWithText(HealthWords.EXPLAIN_PLACEHOLDER).fetchSemanticsNodes().isNotEmpty()
             "chats-open" -> page.onAllNodesWithText(HealthWords.explainTitle("Arztbrief"), substring = true).fetchSemanticsNodes().isNotEmpty()
             "health-page" -> page.onAllNodesWithText("MEDICINES").fetchSemanticsNodes().isNotEmpty() && page.onAllNodesWithText("Ramipril", substring = true).fetchSemanticsNodes().isNotEmpty()
@@ -227,6 +233,19 @@ class HealthLockShotsTest {
         page.runOnIdle { vmChat.open(chatId) }
         prepare("chat-locked", on = true)
         shoot("chat-locked")
+
+        // Any other chat answers from it while it is locked, and names it without what is in it.
+        runBlocking {
+            AppDb.get(app).dao().upsert(Conversation(ANSWERS, "An allergy", now - 60_000, now))
+            AppDb.get(app).dao().insert(Message(conversationId = ANSWERS, role = "user", content = "What am I allergic to?", createdAt = now - 50_000))
+            AppDb.get(app).dao().insert(Message(conversationId = ANSWERS, role = "assistant", content = "According to your allergy pass of 25 December you are allergic to **penicillin** and **hazelnuts**.", createdAt = now - 40_000,
+                toolJson = SavedSteps.encode(listOf(ToolStep("1", FolderTool.NAME, "{\"action\":\"read\",\"name\":\"Your health\"}", "done", "about allergies")))))
+            AppDb.get(app).dao().insert(Message(conversationId = ANSWERS, role = "system", kind = FolderTool.KIND, content = FolderTool.card(dao.one(folderId)!!), createdAt = now - 39_000))
+        }
+        page.runOnIdle { vmChat.open(ANSWERS) }
+        prepare("chat-answers", on = true)
+        check(AppLock.shut(ctx)) { "the folder is locked here" }
+        shoot("chat-answers")
     }
 
     @Test fun noLockStates() {

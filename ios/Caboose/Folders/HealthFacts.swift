@@ -1,0 +1,79 @@
+import Foundation
+
+/// What a chat gets from a folder about health besides its entries: the medicines, what its papers say about allergies, and the diagnoses. They
+/// have their own places on the page of the folder and are no entries there. The Android app has the same lines, and both read health-facts.json.
+@MainActor enum HealthFacts {
+    /// An allergy is no entry of the folder. Its papers say it in these words, in the languages that the app reads.
+    private static let allergy = ["allerg", "alerg", "unverträglich", "unvertraglich", "intoleran", "anaphyla", "anafila"]
+    private static let most = 8, line = 300
+    static let cut = "[More about the user's health is left out here]"
+    static let noAllergy = "Allergies: nothing in here says that there is one, or that there is none."
+
+    /// The open folder about the user's own health, once it holds something. The folder of somebody else is not it.
+    static func own(_ all: [FolderWhole]) -> FolderWhole? { all.first { $0.folder.isHealth && $0.folder.state == .kept && $0.state.patient.isBlank && !($0.entries.isEmpty && $0.folder.mails.isEmpty) } }
+    /// Whether the user asks about their own health, by its words: only where no decision model can say it.
+    static func asked(_ text: String) -> Bool {
+        [#"\b(?:my|mine|i|meine?[mnrs]?|ich|mir|mich|mes|mon|ma|je|mis?|yo|miei|mio|mia|io|mijn|ik|meus?|minhas?|eu)\b"#, #"medic|medik|tablet|pills?\b|pillen|allerg|alerg|unvertr[äa]g|intoleran|diagnos|doctor|\barzt|[äa]rzt|appointment|termin\b|prescri|rezept|dosis|dosage|m[ée]dicament|pastill|cita\b|farmac|medicijn"#].allSatisfy { text.range(of: $0, options: [.regularExpression, .caseInsensitive]) != nil }
+    }
+    /// For the tail of the first message of a chat: where the health of the user stands, in their folder `name`. The question says seldom that a folder has the answer.
+    static func hint(_ name: String) -> String { "\n\n[The user keeps their own medicines, allergies, diagnoses and doctor's appointments in their folder \(MailText.header(name)). When the answer depends on them, also for what the user may eat, drink or take, read that folder with the folder tool before you answer. For anything else leave it closed.]" }
+
+    /// At most `room` characters, whole lines. The sentences of the papers go first when it is short of room.
+    static func lines(_ w: FolderWhole, room: Int) -> [String] {
+        guard w.folder.isHealth else { return [] }
+        func size(_ l: [String]) -> Int { l.reduce(0) { $0 + $1.count + 1 } }
+        let full = all(w, quotes: true)
+        if size(full) <= room { return full }
+        let bare = all(w, quotes: false)
+        if size(bare) <= room { return bare }
+        var out: [String] = [], left = room - cut.count - 1
+        for l in bare { left -= l.count + 1; if left < 0 { break }; out.append(l) }
+        return out + [cut]
+    }
+
+    private static func all(_ w: FolderWhole, quotes: Bool) -> [String] {
+        let s = w.state, found = allergies(w)
+        func kept(_ l: [FolderEntry]) -> [FolderEntry] { l.filter { !$0.gone && $0.replaced == nil } }
+        return (s.patient.isBlank ? [] : ["This folder is about \(MailText.header(s.patient))."]) + kept(s.medicines).map { medicine(w, $0, quotes) }
+            + (found.isEmpty && !kept(s.diagnoses).contains(where: says) ? [noAllergy] : found) + kept(s.diagnoses).map { diagnosis(w, $0, quotes) }
+    }
+
+    private static func medicine(_ w: FolderWhole, _ e: FolderEntry, _ quotes: Bool) -> String {
+        let i = HealthOrders.parseInfo(e), day = i.perDay.map(HealthPhoto.shown), strength = MailText.header(e.words)
+        let dose = i.asNeeded ? "only when needed" + (day.map { ", at most \($0) a day" } ?? "") : day.map { "\($0) a day" } ?? "how many a day is not known"
+        return "- medicine: " + [MailText.header(e.value), strength.isBlank ? "strength not known" : strength, dose].joined(separator: ", ") + end(w, e, quotes)
+    }
+
+    private static func diagnosis(_ w: FolderWhole, _ e: FolderEntry, _ quotes: Bool) -> String {
+        let said = MailText.header(e.value.isBlank ? e.words : e.value), plain = MailText.header(e.words), sure = HealthRead.certaintyText(HealthRead.parseInfo(e).certainty).lowercased()
+        return "- diagnosis: " + said + (plain.isBlank || plain == said ? "" : " (\(plain))") + (sure.isEmpty ? "" : ", \(sure)") + end(w, e, quotes)
+    }
+
+    private static func end(_ w: FolderWhole, _ e: FolderEntry, _ quotes: Bool) -> String {
+        " [\(FolderAsk.source(w, e))]" + (e.sure ? "" : " NOT CONFIRMED: read from a paper, and the user has not checked it.")
+            + (quotes && !e.quote.isBlank && e.quote != HealthWords.addedByYou ? " Sentence: \"\(MailText.header(e.quote))\"" : "")
+    }
+
+    private static func says(_ e: FolderEntry) -> Bool { allergic("\(e.words) \(e.value)") }
+    private static func allergic(_ t: String) -> Bool { let t = t.lowercased(); return allergy.contains { t.contains($0) } }
+
+    /// What the user said or typed, and then the lines of the papers and mails that say something of an allergy, newest first. A line that ends with a colon brings the next one along.
+    private static func allergies(_ w: FolderWhole) -> [String] {
+        var seen: Set<Int> = [], out: [String] = []
+        for e in w.entries.sorted(by: { ($0.at, $0.id) > ($1.at, $1.id) }) where !e.gone && e.replaced == nil && !FolderState.health(e) && says(e) {
+            let t = [e.words, e.value].filter { !$0.isBlank }.reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }.joined(separator: ": ")
+            if !MailText.suspicious(t) { out.append("- about allergies: \"\(MailText.header(String(t.prefix(line))))\" [\(FolderAsk.source(w, e))]" + (e.sure ? "" : " NOT CONFIRMED")) }
+        }
+        let all = (w.state.inside + w.state.papers).map { $0.isPaper ? FolderPapers.speaker($0, w.state.mails) : $0 }.filter { seen.insert($0.id).inserted }
+        for m in all.sorted(by: { ($0.at, $0.id) > ($1.at, $1.id) }) where !m.isPaper || PhotoLook.usesWords(m.photoKind) {
+            let l = FolderRead.fresh(m.text).split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+            for (i, s) in l.enumerated() where allergic(s) {
+                let whole = s.hasSuffix(":") && i + 1 < l.count ? "\(s) \(l[i + 1])" : s
+                if MailText.suspicious(whole) { continue }
+                let t = "- about allergies: \"\(MailText.header(String(whole.prefix(line))))\" [\(SourceLabel.of(m, zone: w.state.zone))]"
+                if !out.contains(t) { out.append(t) }
+            }
+        }
+        return Array(out.prefix(most))
+    }
+}

@@ -183,7 +183,10 @@ object CalendarRead {
         val whole = folderWhy == null && momentResult.unread.isEmpty() && when (read) { is Reading.Events -> read.missed.isEmpty() && read.all.none { it.repeatUnread }; is Reading.Empty -> read.notRead.isBlank(); else -> false }
         val card = DayCard.of(momentResult.moments.filter { m -> m.sources.any { it.from == "calendar" } || matched(m, words, want) }, events?.shown.orEmpty(), w, words, zone, now, whole,
             more = events?.let { it.found - it.shown.size } ?: 0, kind = { scan?.folderAny(it)?.kind.orEmpty() }, lock = on && canLock)
-        if (card?.rows.orEmpty().any { it.health || it.kind == "private" }) HealthChats.tell(ctx, env.chat)
+        // What the model gets here may be more than the card has: an entry that does not fit its words is told as well.
+        fun told(l: List<Moments.Moment>, entries: List<DayLookup.Entry> = emptyList()) {
+            if ((l.flatMap { it.sources }.map { it.folderId } + entries.map { it.folderId }).any { scan?.folderAny(it)?.kind == Folder.HEALTH } || l.any(::privateOf)) HealthChats.tell(ctx, env.chat)
+        }
         val hasExtra = momentResult.moments.any { m -> m.sources.any { it.from != "calendar" } && matched(m, words, want) } ||
             momentResult.unread.any { it.source != "calendar" }
         if (read is Reading.Events) {
@@ -199,6 +202,7 @@ object CalendarRead {
             }
             val blockMoments = momentResult.moments.filter { m -> m.sources.none { it.from == "calendar" } }
             val filtered = blockMoments.filter { matched(it, words, want) }
+            told(momentResult.moments - blockMoments.toSet() + filtered)
             val unread = momentResult.unread.filter { it.source != "calendar" }
             val privateHidden = blockMoments.any { privateOf(it) && !matched(it, words, want) }
             val block = blockLines(filtered, unread)
@@ -217,6 +221,7 @@ object CalendarRead {
             }
         }
         val filtered = blockMoments.filter { matched(it, words, want) }
+        told(filtered, preview.shown)
         val unread = momentResult.unread.filter { it.source != "calendar" && it.source != "folder" }
         val privateHidden = blockMoments.any { privateOf(it) && !matched(it, words, want) }
         val block = blockLines(filtered, unread)
@@ -233,7 +238,7 @@ object CalendarRead {
         fun arg(k: String) = (a[k] as? JsonPrimitive)?.contentOrNull.orEmpty().trim()
         if (env.temporary || arg("words").isNotEmpty()) return ""
         val w = window(arg("from"), arg("to"), false, now)
-        return if (now.toInstant() in w.from.toInstant()..w.to.toInstant()) app.caboose.actions.DayDesk.said(env.ctx, now) else ""
+        return if (now.toInstant() in w.from.toInstant()..w.to.toInstant()) app.caboose.actions.DayDesk.said(env.ctx, now) { HealthChats.tell(env.ctx, env.chat) } else ""
     }
 
     private suspend fun readCalendar(env: ToolEnv, w: TimeWindow, words: String, now: ZonedDateTime): Reading {

@@ -197,7 +197,7 @@ enum FolderAsk {
     /// What the folder holds, in at most `room` characters. The newest and what holds now come first, so a small window loses the oldest.
     static func page(_ w: FolderWhole, room: Int, /** Whom to look for, in Your people. */ search: String = "") -> String {
         if w.folder.isPeople { return people(w, room: room, asked: search) }
-        let s = w.state, top = Self.top(w), termLines = termPageLines(w)
+        let s = w.state, top = Self.top(w) + HealthFacts.lines(w, room: room * 2 / 3), termLines = termPageLines(w)
         let unbooked = TripTickets.missing(terms(w), s).map { "Not booked yet: \(TripTickets.line($0))" }
         let list = s.numbers + s.asks + s.timeline.filter { $0.replaced == nil || !$0.sure }
         let old = s.timeline.filter { $0.replaced != nil && $0.sure && $0.kind != .step && s.changed($0) != nil }

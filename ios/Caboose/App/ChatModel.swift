@@ -736,7 +736,7 @@ import SwiftData
                 let reads = has(DocRead.name), before = entries.last { $0.role == .user && $0.kind == .text && $0 != asked }?.created ?? .distantPast
                 let written = DocRead.tail(chat.papers, open: reading?.doc, kept: reads && !app.plain(model, on: on) ? entries.compactMap(\.kept) : [], since: before, reads: reads, writes: has(DocWrite.name), pictures: DocPictures.of(chat).count)
                 let places = places(asked, budget, reads: reads && !app.plain(model, on: on))
-                let (cards, named) = await folderTail(asked?.personWords ?? "", model: model, on: on, tool: has(MailTools.folder), before: live.filter { $0.role == .user && $0 != asked }.map(\.tail)) { self.waitsFor = $0 }
+                let (cards, named) = await folderTail(asked?.personWords ?? "", model: model, on: on, tool: has(MailTools.folder), before: live.filter { $0.role == .user && $0 != asked }.map(\.tail), health: asked.map { asksHealth($0, lacks: !has(MailTools.folder)) } == true) { self.waitsFor = $0 }
                 slips += named; folders = cards
                 // What the message tells about somebody of Your people is read beside the answer, which does not wait for it.
                 let people = another == nil ? peopleTail(asked) : ""
@@ -1180,6 +1180,10 @@ import SwiftData
     @ObservationIgnored private var sensed: Set<UUID> = []
     /// The questions the decision model said could be answered with places to go to, see `NotForMe.tail`.
     @ObservationIgnored private var suggestsPlaces: Set<UUID> = []
+    /// What the decision model said of the questions: whether they are about the user's own health. Without its word the words count.
+    @ObservationIgnored private var ownHealth: [UUID: Bool] = [:]
+    /// `lacks`: the chat has no room for the folder tool, so the card of that folder has to come with the question.
+    private func asksHealth(_ e: Entry, lacks: Bool) -> Bool { lacks && (ownHealth[e.id] ?? HealthFacts.asked(e.text)) }
     private(set) var mailOfferEntries: Set<UUID> = []
     @ObservationIgnored private var pendingMailOfferForAsked: UUID?
 
@@ -1208,6 +1212,7 @@ import SwiftData
         guard app.list?.decider != nil, Sensor.worth(asked.text, gated: gated), !sensed.contains(asked.id) else { return [] }
         let kit = ToolKit.of(tools, budget, extra: carried), missing = kit.missing
         let askPlaces = !NotSuggestedStore(context: app.store.context).all.isEmpty
+        let askHealth = !temporary && missing.contains { $0.name == MailTools.folder } && HealthFacts.own(app.folders.work.all) != nil
         guard !missing.isEmpty || askPlaces else { return [] }
         sensed.insert(asked.id)
         let checkMail = !temporary && app.mail.all.isEmpty && app.caps.tools
@@ -1217,10 +1222,11 @@ import SwiftData
                 suggestionsEnabled: app.settings.suggestionsOn,
                 nowMs: Int64(Date.now.timeIntervalSince1970 * 1_000)
             )
-        let said = await app.decide(Sensor.questions(missing.map { ($0.name, $0.description) }, checkMissingMail: checkMail, services: Sensor.services(missing)) + (askPlaces ? [Sensor.placesQuestion] : []), Sensor.state(asked.text), seconds: Sensor.seconds)
+        let said = await app.decide(Sensor.questions(missing.map { ($0.name, $0.description) }, checkMissingMail: checkMail, services: Sensor.services(missing)) + (askPlaces ? [Sensor.placesQuestion] : []) + (askHealth ? [Sensor.healthQuestion] : []), Sensor.state(asked.text), seconds: Sensor.seconds)
         if !Task.isCancelled {
             if askPlaces, Sensor.wantsPlaces(said) { suggestsPlaces.insert(asked.id) }
             let none = [.silent, .missing, .unread].contains(said)
+            if askHealth, !none { ownHealth[asked.id] = Sensor.wantsHealth(said) }
             let order = none && gated ? Sensor.undecided.filter { n in missing.contains { $0.name == n } } : Sensor.ordered(said, missing, all: tools)
             // Those that the chat has from the start stay before what comes now, so that it cannot push them out.
             let had = carried, names = kit.added + kit.add(order)

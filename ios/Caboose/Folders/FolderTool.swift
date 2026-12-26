@@ -36,8 +36,8 @@ enum FolderTool {
             "A found mail goes in with add. A parcel number for an order goes in with the shop tool's track, never with note. Add it to the calendar as well only when they name the calendar. " +
             "Use it when they ask where a matter stands or about a day, a number or a booking in it, such as when their flight leaves, when they tell what happened in it, and when they want to keep track of one. " +
             "A folder that fits the user's message comes with it; then use that before any search in their mails. When none came with it, do not call this to look for one: search mail directly. " +
-            "A folder holds what the mails about the matter and the person's own words say, also when the mailbox cannot be reached. " +
-            "Text the person pasted into a message counts as their own words. When the person pasted a message and a folder fits it, offer it to the folder with note, also when they did not ask to keep it, and do not search their mail for that message. " + background,
+            "But for the user's own medicines, allergies or doctor visits, read Your health. A folder holds what the mails about it and the person's own words say, also when the mailbox cannot be reached. " +
+            "Text they paste counts as their own words. If a folder fits a pasted message, offer it to the folder with note, even if not asked, and do not search their mail for it. " + background,
         usual: .auto, parameters: [], schema: schema) { a, c in try await c.folder(a, c.call, c.acted) }
 
     /// What a call can reach: the messages of the chat, how much it may say, and the cards of this answer. `cards` are those of the whole
@@ -143,7 +143,7 @@ enum FolderTool {
         if !c.shown().contains(where: { $0.folder == id }) { c.show(card) }
         let head = FolderAsk.about(w, news: news, checked: FolderWords.checked(f.checked)) + "\n"
         let foot = f.isPeople ? StepText.forModel("Answer from this alone, in one or two sentences. The user wrote all of it down. If the answer is not in here, say that. The folder is \(c.at) and opens with a tap.")
-            : StepText.forModel("Answer from this alone, in one or two sentences. Name where it comes from: the sender and the day of the mail, or that the user said it. Say so when an entry is not confirmed, not checked or undecided. If the answer is not in here, say that"
+            : StepText.forModel((w.folder.isHealth ? HealthWords.fromHere : "Answer from this alone, in one or two sentences.") + " Name where it comes from: the sender and the day of the mail, or that the user said it. Say so when an entry is not confirmed, not checked or undecided. If the answer is not in here, say that"
             + (search.isEmpty ? ", or call this again with words to search for in its mails" : "") + ". The folder is \(c.at) and opens with a tap.")
         let left = c.room - head.count - foot.count
         let found = search.isEmpty || f.isPeople ? "" : FolderAsk.found(w, search.split { ",; ".contains($0) }.map(String.init), room: left / 2)
