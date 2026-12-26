@@ -340,7 +340,9 @@ class UnderLockUiTest {
             }
         } }
         MailHub.accounts(ctx).all.forEach { MailHub.accounts(ctx).remove(it.id) }
-        val core = MailHub.accounts(ctx).save(MailAccount(address = "mara@post.example", imapHost = "127.0.0.1", smtpHost = "127.0.0.1", smtpPort = server.localPort, secret = "invented"), "", now)
+        // This phone, written as no server at home is: those have a TLS factory of their own, see HomeMail.near, and it would not take PlainTls.
+        val here = "::ffff:127.0.0.1"
+        val core = MailHub.accounts(ctx).save(MailAccount(address = "mara@post.example", imapHost = here, smtpHost = here, smtpPort = server.localPort, secret = "invented"), "", now)
         core.store.update { it.copy(read = true, send = true) }; undo += { MailHub.accounts(ctx).remove(core.id) }
         return core.id
     }
