@@ -2620,7 +2620,7 @@
     "expect": {
      "title": "Tern NV2 2 TB",
      "priceCents": -1,
-     "currency": "EUR",
+     "currency": "",
      "deliveryCents": -1,
      "listCents": -1,
      "stated30Cents": -1,
@@ -2629,6 +2629,46 @@
      "unit": "",
      "dropped": [],
      "gone": true
+    }
+   },
+   {
+    "name": "a currency that only the sign says",
+    "text": "Tern NV2 2 TB\n£104.90",
+    "answer": {
+     "title": "Tern NV2 2 TB",
+     "price": "£104.90"
+    },
+    "expect": {
+     "title": "Tern NV2 2 TB",
+     "priceCents": 10490,
+     "currency": "GBP",
+     "deliveryCents": -1,
+     "listCents": -1,
+     "stated30Cents": -1,
+     "stated30Words": "",
+     "pieces": 0,
+     "unit": "",
+     "dropped": []
+    }
+   },
+   {
+    "name": "a dollar sign is that of many countries",
+    "text": "Tern NV2 2 TB\n$104.90",
+    "answer": {
+     "title": "Tern NV2 2 TB",
+     "price": "$104.90"
+    },
+    "expect": {
+     "title": "Tern NV2 2 TB",
+     "priceCents": 10490,
+     "currency": "",
+     "deliveryCents": -1,
+     "listCents": -1,
+     "stated30Cents": -1,
+     "stated30Words": "",
+     "pieces": 0,
+     "unit": "",
+     "dropped": []
     }
    },
    {

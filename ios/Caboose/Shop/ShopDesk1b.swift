@@ -31,11 +31,12 @@ extension ShopDesk {
     /// One slow shop must not hold up the others: what is not read by then is left out.
     private static let readTime: Duration = .seconds(45)
 
+    var home: ShopNameSearch.Home { .of(SearchWhere.phone(app.settings.language).country) }
     /// The one search in shops by a product's words, for a watch and for a gift idea. `read` fetches a shop's page and `onPage` hears how many are done.
     func findByName(_ name: String, onPage: @escaping @MainActor (Int, Int) -> Void = { _, _ in },
         read: @escaping @MainActor (String) async -> Result<ShopCheck.PageResult, ShopCheck.PageFault>) async -> ShopNameSearch.Outcome {
         let app = self.app, place = SearchWhere.phone(app.settings.language)
-        return await ShopNameSearch.find(name: name, language: place.language, home: .of(place.country), search: { try await app.find($0) }, read: { url in
+        return await ShopNameSearch.find(name: name, language: place.language, home: home, search: { try await app.find($0) }, read: { url in
             await first(within: Self.readTime) { @MainActor in await read(url) } ?? .failure(.failed)
         }, score: { await app.shop.score(name, $0) }, wants: { await app.shop.wants(name, place.country) }, look: { await Wants.look(app, $0) }, onPage: onPage)
     }

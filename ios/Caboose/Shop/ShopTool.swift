@@ -46,7 +46,7 @@ extension ChatModel {
         let mark = ShopMoney.parseCents(a.text("mark")) ?? -1
         if action == "watch" {
             let given = ShopLinks.isLink(rawLink) ? ShopLinks.given(rawLink, await sources())?.url : nil, said = a.text("name").trimmingCharacters(in: .whitespacesAndNewlines)
-            return await watch(given ?? "", said.isEmpty && !ShopLinks.isLink(rawLink) ? rawLink : said, asked: rawLink, ShopMoney.sum(a.text("mark"), home: ShopNameSearch.Home.of(SearchWhere.phone(app.settings.language).country).currency), show, acted)
+            return await watch(given ?? "", said.isEmpty && !ShopLinks.isLink(rawLink) ? rawLink : said, asked: rawLink, ShopMoney.sum(a.text("mark"), home: app.shop.home.currency), show, acted)
         }
         if action == "check" {
             let link = ShopLinks.isLink(rawLink) ? rawLink : a.text("name").trimmingCharacters(in: .whitespacesAndNewlines)

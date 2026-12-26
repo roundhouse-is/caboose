@@ -193,14 +193,14 @@ object PriceWatches {
             val known = dao.pagesOf(id)
             fun new(p: WatchPick) = known.none { it.url == p.url || it.host == p.host }
             val chosen = WatchRules.choose(sure.filter(::new).map { WatchRules.Find(it.url, ShopCheck.total(it.price.cents, it.price.deliveryCents), it.url in closed) }, known.count { it.state == ShopWatch.ON })
-            for (url in chosen) insert(dao, w, sure.first { it.url == url }, ShopWatch.ON, readAt, foundAt)
-            finds.filter { it.doubt && new(it) }.take(WatchRules.MOST).forEach { insert(dao, w, it, ShopWatch.DOUBT, readAt, 0) }
+            for (url in chosen) insert(dao, w, sure.first { it.url == url }, ShopWatch.ON, readAt, foundAt, home(ctx))
+            finds.filter { it.doubt && new(it) }.take(WatchRules.MOST).forEach { insert(dao, w, it, ShopWatch.DOUBT, readAt, 0, home(ctx)) }
         }
     }
 
-    private suspend fun insert(dao: ShopDao, w: PriceWatch, p: WatchPick, state: String, readAt: Long, foundAt: Long) {
+    private suspend fun insert(dao: ShopDao, w: PriceWatch, p: WatchPick, state: String, readAt: Long, foundAt: Long, home: ShopNameSearch.Home) {
         val now = System.currentTimeMillis()
-        val currency = p.price.currency.ifBlank { "EUR" }
+        val currency = home.unit(p.price.currency)
         val page = dao.insertWatch(ShopWatch(folderId = w.folderId, url = p.url, host = p.host, title = GiftPage.clean(p.title).ifEmpty { w.name }, currency = currency, state = state, createdAt = now, checkedAt = readAt,
             etag = p.etag, modified = p.modified, groupId = w.id, orderId = w.orderId, pieces = p.pieces.coerceAtLeast(1), piecesKnown = p.pieces > 0, unit = p.unit.ifBlank { w.unit }, foundAt = foundAt, note = p.note, takesUsed = p.takesUsed))
         dao.insertPrice(ShopPrice(watchId = page, at = readAt, cents = p.price.cents, deliveryCents = p.price.deliveryCents, listCents = p.price.listCents, currency = currency,
@@ -297,7 +297,7 @@ object PriceWatches {
                 same?.state == ShopWatch.ON -> "That page is already watched here."
                 pages.count { it.state == ShopWatch.ON } >= WatchRules.MOST -> WatchFaults.FULL
                 same != null -> { dao.setWatchState(same.id, ShopWatch.ON); "" }
-                else -> { insert(dao, w, pick, ShopWatch.ON, System.currentTimeMillis(), 0); "" }
+                else -> { insert(dao, w, pick, ShopWatch.ON, System.currentTimeMillis(), 0, home(ctx)); "" }
             }
         }
     }

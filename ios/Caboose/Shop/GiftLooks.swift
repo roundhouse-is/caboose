@@ -58,13 +58,13 @@ extension ShopDesk {
         let kept = await withTaskCancellationHandler { await page?.value } onCancel: { page?.cancel() }
         // The mark made at the start stays, and the page says that the look was cut short.
         guard !Task.isCancelled else { return }
-        changeLook(id) { $0 = Self.ended($0, broad: broad, shops: shops, read: done, kept: kept, now: Date.now.milliseconds) }
+        changeLook(id) { $0 = Self.ended($0, broad: broad, shops: shops, read: done, kept: kept, now: Date.now.milliseconds, home: home) }
     }
 
     /// The idea's look after a look ended. What a failed look did not bring stays from before, with its day.
-    static func ended(_ l: GiftLook, broad: Bool, shops: ShopNameSearch.Outcome?, read: Int, kept: Result<ShopCheck.PageResult, ShopCheck.PageFault>?, now: Int) -> GiftLook {
+    static func ended(_ l: GiftLook, broad: Bool, shops: ShopNameSearch.Outcome?, read: Int, kept: Result<ShopCheck.PageResult, ShopCheck.PageFault>?, now: Int, home: ShopNameSearch.Home = .init()) -> GiftLook {
         func product(_ title: String, _ host: String, _ url: String, _ o: PriceRead.Offer, _ source: String, _ doubt: Bool = false) -> GiftProduct {
-            GiftProduct(name: GiftPage.clean(title), host: GiftPage.clean(host), url: url, cents: o.cents, delivery: o.deliveryCents, currency: o.currency.isEmpty ? "EUR" : o.currency, source: source, at: now, doubt: doubt)
+            GiftProduct(name: GiftPage.clean(title), host: GiftPage.clean(host), url: url, cents: o.cents, delivery: o.deliveryCents, currency: home.unit(o.currency), source: source, at: now, doubt: doubt)
         }
         var n = l
         n.tried = now; n.fault = ""

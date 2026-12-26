@@ -546,7 +546,7 @@ Decided by the owner on 21 December 2026, after a search for a common product fo
 | Step | Rule |
 |---|---|
 | Search by name | Two searches side by side, the name and the name with a shopping word in the person's language, in their country. One page of each of at most 10 shops, read side by side |
-| Which shops stay | The price is in the currency of the person's country, the shop does not say it delivers only elsewhere, and the decision model says the page fits the words. When the model gives no answer, the shop stands under **Not sure about**, for the person to tick |
+| Which shops stay | The price is in the currency of the person's country, and a page that names no currency counts as that. The shop does not say it delivers only elsewhere, and the decision model says the page fits the words. When the model gives no answer, the shop stands under **Not sure about**, for the person to tick |
 | Reading a page | A plain read first. Turned away, or drawn by scripts: Caboose's browser draws it, with its cookies and sign-ins. Structured data first, then the model on the visible text |
 | A check for people | Never solved or got around. **Open the page** shows it in Caboose's browser, with one line on what to do and no steps, the person passes it there, and **Back to the watch** reads the page again by itself with the same session |
 | Later checks of such a page | In the browser only, when the person opens Your shopping, at most once a day. The watch says so. The background never draws a page, nor reads a site whose terms forbid it |

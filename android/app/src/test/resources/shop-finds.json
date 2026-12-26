@@ -1,5 +1,5 @@
 {
- "about": "ShopNameSearch.find: a product's name to the shops with a price. country is the phone's. lists maps a query to its result links; a missing query means the search was refused; wikipedia marks results from Wikipedia alone. pages maps a link to its HTML; a missing one cannot be read. scores maps a page title to the decision model's chance; a missing one means it gave none. expect.kind is found, nothing or refused; picks and doubts are hosts, cheapest first. wants is what the person's words fix, as the model answered; null means it did not, and a case without it names nothing. looks maps a link to the chances that its page is a list, used, and of a private person. expect.notes maps a host to what its row says was not checked.",
+ "about": "ShopNameSearch.find: a product's name to the shops with a price. country is the phone's. lists maps a query to its result links; a missing query means the search was refused; wikipedia marks results from Wikipedia alone. pages maps a link to its HTML; a missing one cannot be read. scores maps a page title to the decision model's chance; a missing one means it gave none. expect.kind is found, nothing or refused; picks and doubts are hosts, cheapest first. wants is what the person's words fix, as the model answered; null means it did not, and a case without it names nothing. looks maps a link to the chances that its page is a list, used, and of a private person. expect.notes maps a host to what its row says was not checked. expect.currencies maps a host to the currency its price is kept in.",
  "queries": [
   {
    "name": "DDR5 SODIMM 2x48gb",
@@ -509,6 +509,126 @@
     "doubts": [
      "bytehaus.example"
     ]
+   }
+  },
+  {
+   "name": "a price without a currency is one of the person's country: US",
+   "product": "Orrin T3",
+   "country": "US",
+   "language": "en",
+   "lists": {
+    "Orrin T3": {
+     "links": [
+      "https://plainshop.example/t3",
+      "https://dollarhaus.example/t3",
+      "https://poundhaus.example/t3",
+      "https://eurohaus.example/t3"
+     ]
+    },
+    "Orrin T3 buy": {
+     "links": []
+    }
+   },
+   "pages": {
+    "https://plainshop.example/t3": "<script type=\"application/ld+json\">{\"@type\": \"Product\", \"name\": \"Orrin T3\", \"offers\": {\"@type\": \"Offer\", \"price\": \"90.00\"}}</script>",
+    "https://dollarhaus.example/t3": "<script type=\"application/ld+json\">{\"@type\": \"Product\", \"name\": \"Orrin T3\", \"offers\": {\"@type\": \"Offer\", \"price\": \"95.00\", \"priceCurrency\": \"USD\"}}</script>",
+    "https://poundhaus.example/t3": "<script type=\"application/ld+json\">{\"@type\": \"Product\", \"name\": \"Orrin T3\", \"offers\": {\"@type\": \"Offer\", \"price\": \"95.00\", \"priceCurrency\": \"GBP\"}}</script>",
+    "https://eurohaus.example/t3": "<script type=\"application/ld+json\">{\"@type\": \"Product\", \"name\": \"Orrin T3\", \"offers\": {\"@type\": \"Offer\", \"price\": \"95.00\", \"priceCurrency\": \"EUR\"}}</script>"
+   },
+   "scores": {
+    "Orrin T3": 0.9
+   },
+   "expect": {
+    "kind": "found",
+    "picks": [
+     "plainshop.example",
+     "dollarhaus.example"
+    ],
+    "doubts": [],
+    "currencies": {
+     "plainshop.example": "USD",
+     "dollarhaus.example": "USD"
+    }
+   }
+  },
+  {
+   "name": "a price without a currency is one of the person's country: GB",
+   "product": "Orrin T3",
+   "country": "GB",
+   "language": "en",
+   "lists": {
+    "Orrin T3": {
+     "links": [
+      "https://plainshop.example/t3",
+      "https://dollarhaus.example/t3",
+      "https://poundhaus.example/t3",
+      "https://eurohaus.example/t3"
+     ]
+    },
+    "Orrin T3 buy": {
+     "links": []
+    }
+   },
+   "pages": {
+    "https://plainshop.example/t3": "<script type=\"application/ld+json\">{\"@type\": \"Product\", \"name\": \"Orrin T3\", \"offers\": {\"@type\": \"Offer\", \"price\": \"90.00\"}}</script>",
+    "https://dollarhaus.example/t3": "<script type=\"application/ld+json\">{\"@type\": \"Product\", \"name\": \"Orrin T3\", \"offers\": {\"@type\": \"Offer\", \"price\": \"95.00\", \"priceCurrency\": \"USD\"}}</script>",
+    "https://poundhaus.example/t3": "<script type=\"application/ld+json\">{\"@type\": \"Product\", \"name\": \"Orrin T3\", \"offers\": {\"@type\": \"Offer\", \"price\": \"95.00\", \"priceCurrency\": \"GBP\"}}</script>",
+    "https://eurohaus.example/t3": "<script type=\"application/ld+json\">{\"@type\": \"Product\", \"name\": \"Orrin T3\", \"offers\": {\"@type\": \"Offer\", \"price\": \"95.00\", \"priceCurrency\": \"EUR\"}}</script>"
+   },
+   "scores": {
+    "Orrin T3": 0.9
+   },
+   "expect": {
+    "kind": "found",
+    "picks": [
+     "plainshop.example",
+     "poundhaus.example"
+    ],
+    "doubts": [],
+    "currencies": {
+     "plainshop.example": "GBP",
+     "poundhaus.example": "GBP"
+    }
+   }
+  },
+  {
+   "name": "a price without a currency is one of the person's country: DE",
+   "product": "Orrin T3",
+   "country": "DE",
+   "language": "de",
+   "lists": {
+    "Orrin T3": {
+     "links": [
+      "https://plainshop.example/t3",
+      "https://dollarhaus.example/t3",
+      "https://poundhaus.example/t3",
+      "https://eurohaus.example/t3"
+     ]
+    },
+    "Orrin T3 kaufen": {
+     "links": []
+    }
+   },
+   "pages": {
+    "https://plainshop.example/t3": "<script type=\"application/ld+json\">{\"@type\": \"Product\", \"name\": \"Orrin T3\", \"offers\": {\"@type\": \"Offer\", \"price\": \"90.00\"}}</script>",
+    "https://dollarhaus.example/t3": "<script type=\"application/ld+json\">{\"@type\": \"Product\", \"name\": \"Orrin T3\", \"offers\": {\"@type\": \"Offer\", \"price\": \"95.00\", \"priceCurrency\": \"USD\"}}</script>",
+    "https://poundhaus.example/t3": "<script type=\"application/ld+json\">{\"@type\": \"Product\", \"name\": \"Orrin T3\", \"offers\": {\"@type\": \"Offer\", \"price\": \"95.00\", \"priceCurrency\": \"GBP\"}}</script>",
+    "https://eurohaus.example/t3": "<script type=\"application/ld+json\">{\"@type\": \"Product\", \"name\": \"Orrin T3\", \"offers\": {\"@type\": \"Offer\", \"price\": \"95.00\", \"priceCurrency\": \"EUR\"}}</script>"
+   },
+   "scores": {
+    "Orrin T3": 0.9
+   },
+   "expect": {
+    "kind": "found",
+    "picks": [
+     "plainshop.example",
+     "eurohaus.example"
+    ],
+    "doubts": [],
+    "currencies": {
+     "plainshop.example": "EUR",
+     "eurohaus.example": "EUR"
+    }
    }
   }
  ]

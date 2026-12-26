@@ -599,6 +599,7 @@ class ShopTest {
             val draft = (got as? ShopNameSearch.Outcome.Found)?.draft
             assertEquals("$name picks", e.strs("picks"), draft?.picks.orEmpty().map { it.host })
             assertEquals("$name doubts", e.strs("doubts"), draft?.doubts.orEmpty().map { it.host })
+            e["currencies"]?.jsonObject?.forEach { (host, c) -> assertEquals("$name currency of $host", c.jsonPrimitive.content, draft?.all.orEmpty().first { it.host == host }.price.currency) }
             e["notes"]?.jsonObject?.forEach { (host, note) -> assertEquals("$name note of $host", note.jsonPrimitive.content, draft?.all.orEmpty().first { it.host == host }.note) }
         }
     }

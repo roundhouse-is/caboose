@@ -59,17 +59,17 @@ object GiftLooks {
             val broad = search && (ask.isEmpty() || (first && link == null && wide(ctx, ask)))
             val shops = if (!search || broad) null else ShopTool.findByName(ctx, ask, onPage = { done, of -> live.update { if (id in it) it + (id to Live(ask, done, of)) else it } }) { read(it, true) }
             val kept = page?.await()
-            change(ctx, id) { l -> ended(l, broad, shops, kept, System.currentTimeMillis()) }
+            change(ctx, id) { l -> ended(l, broad, shops, kept, System.currentTimeMillis(), PriceWatches.home(ctx)) }
         }
         fill(ctx, id)
     }
 
     /** The idea's look after a look ended. What a failed look did not bring stays from before, with its day. */
-    internal fun ended(l: GiftLook, broad: Boolean, shops: ShopNameSearch.Outcome?, kept: ShopWatchDraft.ReadResult?, now: Long): GiftLook {
+    internal fun ended(l: GiftLook, broad: Boolean, shops: ShopNameSearch.Outcome?, kept: ShopWatchDraft.ReadResult?, now: Long, home: ShopNameSearch.Home = ShopNameSearch.Home()): GiftLook {
         var n = l.copy(tried = now, fault = "")
         when (shops) {
             is ShopNameSearch.Outcome.Found -> n = n.copy(at = now, read = shops.draft.read, found = shops.draft.all.filter { GiftPage.web(it.url) }.map {
-                GiftProduct(GiftPage.clean(it.title), GiftPage.clean(it.host), it.url, it.price.cents, it.price.deliveryCents, it.price.currency.ifBlank { "EUR" }, it.source, now, it.doubt)
+                GiftProduct(GiftPage.clean(it.title), GiftPage.clean(it.host), it.url, it.price.cents, it.price.deliveryCents, home.unit(it.price.currency), it.source, now, it.doubt)
             })
             is ShopNameSearch.Outcome.Nothing -> n = n.copy(read = shops.read, fault = GiftLook.NOTHING)
             ShopNameSearch.Outcome.Refused -> n = n.copy(fault = GiftLook.SILENT)
@@ -78,7 +78,7 @@ object GiftLooks {
         when (kept) {
             is ShopWatchDraft.ReadResult.Ok -> kept.page.let { p ->
                 n = n.copy(keptFault = "", at = if (n.found.isEmpty()) now else n.at,
-                    kept = GiftProduct(GiftPage.clean(p.title), GiftPage.clean(p.host), p.url, p.price.cents, p.price.deliveryCents, p.price.currency.ifBlank { "EUR" }, p.source, now))
+                    kept = GiftProduct(GiftPage.clean(p.title), GiftPage.clean(p.host), p.url, p.price.cents, p.price.deliveryCents, home.unit(p.price.currency), p.source, now))
             }
             is ShopWatchDraft.ReadResult.Fail -> n = n.copy(keptFault = kept.fault)
             null -> Unit

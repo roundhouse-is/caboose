@@ -62,6 +62,8 @@ object ShopNameSearch {
         fun fits(p: PriceRead.Price): Boolean =
             (currency.isEmpty() || p.currency.isBlank() || p.currency.equals(currency, true)) &&
                 (country.isEmpty() || p.shipsTo.isEmpty() || p.shipsTo.any { it.equals(country, true) })
+        /** The currency of a price. A page that names none means the one of the person's country. */
+        fun unit(currency: String): String = currency.ifBlank { this.currency.ifEmpty { "EUR" } }
         companion object {
             fun of(country: String): Home = Home(country.uppercase(), runCatching { java.util.Currency.getInstance(java.util.Locale("", country)).currencyCode }.getOrNull().orEmpty())
         }
@@ -154,7 +156,7 @@ object ShopNameSearch {
             val note = asked?.note(page.title, page.url, page.price.facts, page.pieces).orEmpty()
             val sure = ticked && asked != null && note.isEmpty()
             if (!ticked && !doubt) null
-            else Pick(page.host, page.url, page.title.ifBlank { name }, page.price, page.etag, page.modified, sure, !sure, page.source, page.stated30Cents, page.pieces, page.unit, note, asked?.used == true || page.price.used)
+            else Pick(page.host, page.url, page.title.ifBlank { name }, page.price.copy(currency = home.unit(page.price.currency)), page.etag, page.modified, sure, !sure, page.source, page.stated30Cents, page.pieces, page.unit, note, asked?.used == true || page.price.used)
         }
         val order = picks.sortedWith(compareBy<Pick>({ if (it.doubt) 1 else 0 }, { it.price.cents + if (it.price.deliveryCents >= 0) it.price.deliveryCents else 0 }))
         Draft(name, order.filter { !it.doubt }, order.filter { it.doubt }, pages.size)

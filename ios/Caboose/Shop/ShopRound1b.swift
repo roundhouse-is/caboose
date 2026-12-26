@@ -5,7 +5,7 @@ nonisolated enum PageRead {
     struct Result: Equatable, Sendable {
         var title = ""
         var cents = -1
-        var currency = "EUR"
+        var currency = ""
         var deliveryCents = -1
         var listCents = -1
         var stated30Cents = -1
@@ -57,7 +57,8 @@ nonisolated enum PageRead {
         }
         out.many = s("shows").lowercased() == "many"
         out.cents = out.many ? -1 : amount("price")
-        if s("currency").isEmpty { out.currency = "EUR" } else { out.currency = s("currency").uppercased() }
+        // Empty when neither the model nor a sign says it. A dollar sign is that of many countries.
+        out.currency = !s("currency").isEmpty ? s("currency").uppercased() : s("price").contains("€") ? "EUR" : s("price").contains("£") ? "GBP" : ""
         // The number of a day is no price: delivery counts only as a sum that the page prints with its currency.
         if !out.many, !s("delivery").isEmpty { if let c = paid(text, s("delivery")) { out.deliveryCents = c } else { out.dropped.append("delivery") } }
         out.listCents = amount("list")

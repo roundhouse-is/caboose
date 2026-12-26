@@ -25,7 +25,7 @@ object PageRead {
         return (if (doc.title.isNotBlank()) doc.title + "\n" else "") + doc.text
     }
     data class Result(
-        val title: String = "", val cents: Long = -1, val currency: String = "EUR",
+        val title: String = "", val cents: Long = -1, val currency: String = "",
         val deliveryCents: Long = -1, val listCents: Long = -1, val stated30Cents: Long = -1,
         val stated30Words: String = "", val pieces: Int = 0, val unit: String = "", val dropped: List<String> = emptyList(),
         val gone: Boolean = false, val delivers: List<String> = emptyList(), val stock: String = "",
@@ -49,7 +49,8 @@ object PageRead {
         }
         val many = answer.s("shows").equals("many", true)
         val price = if (many) -1 else amount("price")
-        val currency = answer.s("currency").uppercase().ifEmpty { "EUR" }
+        // Empty when neither the model nor a sign says it. A dollar sign is that of many countries.
+        val currency = answer.s("currency").uppercase().ifEmpty { answer.s("price").let { if ('€' in it) "EUR" else if ('£' in it) "GBP" else "" } }
         // The number of a day is no price: delivery counts only as a sum that the page prints with its currency.
         val delivery = if (many || answer.s("delivery").isEmpty()) -1 else paid(text, answer.s("delivery")) ?: -1L.also { dropped += "delivery" }
         val list = amount("list")

@@ -254,7 +254,7 @@ extension ShopDesk {
     }
 
     private func insert(_ w: PriceWatch, _ p: Pick, _ state: String, readAt: Date, foundAt: Date? = nil) {
-        let currency = p.offer.currency.isBlank ? "EUR" : p.offer.currency, title = GiftPage.clean(p.title)
+        let currency = home.unit(p.offer.currency), title = GiftPage.clean(p.title)
         let page = ShopWatch(folderId: w.folderId, url: p.url, host: p.host, title: title.isEmpty ? w.name : title, currency: currency, state: state, checkedAt: readAt, etag: p.etag, modified: p.modified,
             groupId: w.id, orderId: w.orderId, pieces: max(1, p.pieces), piecesKnown: p.pieces > 0, unit: p.unit.isBlank ? w.unit : p.unit, foundAt: foundAt, note: p.note, takesUsed: p.takesUsed)
         page.prices = [ShopPrice(id: 1, at: readAt, cents: p.offer.cents, deliveryCents: p.offer.deliveryCents, listCents: p.offer.listCents, currency: currency, source: p.source, stated30Cents: p.stated30Cents, sold: p.offer.out)]
@@ -285,7 +285,7 @@ extension ShopDesk {
         guard let hits, !hits.wikipedia else { await lookEnded(id, .refused, net: net); return }
         var known = Set(app.store.pages(of: id).map(\.host))
         let new = hits.hits.filter { h in Closed.host(of: h.url).isEmpty ? false : known.insert(Closed.host(of: h.url)).inserted }.prefix(Self.newPages)
-        let got = await ShopNameSearch.run(name: words, hits: Array(new), home: .of(place.country), read: { url in
+        let got = await ShopNameSearch.run(name: words, hits: Array(new), home: home, read: { url in
             if await net.closed(url) { return .failure(.robots) }
             return await checker.fetchPage(urlString: url, search: true, read: { await ShopReads.pageRead(app, text: $0) })
         }, score: { [self] in await score(words, $0) }, wants: { [self] in await wants(words, place.country) }, look: { await Wants.look(app, $0) })

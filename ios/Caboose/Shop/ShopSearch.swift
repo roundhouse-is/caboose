@@ -69,6 +69,8 @@ nonisolated enum ShopNameSearch {
             let c = country.uppercased()
             return Home(country: c, currency: c.isEmpty ? "" : Locale(identifier: "en_\(c)").currency?.identifier ?? "")
         }
+        /// The currency of a price. A page that names none means the one of the person's country.
+        func unit(_ named: String) -> String { !named.isBlank ? named : currency.isEmpty ? "EUR" : currency }
         func fits(_ o: PriceRead.Offer) -> Bool {
             (currency.isEmpty || o.currency.isEmpty || o.currency.uppercased() == currency) && (country.isEmpty || o.shipsTo.isEmpty || o.shipsTo.contains(country))
         }
@@ -142,7 +144,9 @@ nonisolated enum ShopNameSearch {
             let doubtful = pct.map { $0 >= doubt && $0 < match } ?? !ticked
             guard ticked || doubtful else { return nil }
             let note = asked?.note(title: page.title, url: page.url, facts: page.offer.facts, pieces: page.pieces) ?? "", sure = ticked && asked != nil && note.isEmpty
-            return Pick(host: page.host, url: page.url, title: page.title.isEmpty ? name : page.title, offer: page.offer, etag: page.etag, modified: page.modified, ticked: sure, doubt: !sure, source: page.source, stated30Cents: page.stated30Cents,
+            var offer = page.offer
+            offer.currency = home.unit(offer.currency)
+            return Pick(host: page.host, url: page.url, title: page.title.isEmpty ? name : page.title, offer: offer, etag: page.etag, modified: page.modified, ticked: sure, doubt: !sure, source: page.source, stated30Cents: page.stated30Cents,
                 pieces: page.pieces, unit: page.unit, note: note, takesUsed: asked?.used == true || page.offer.used ? 1 : 0)
         }.sorted { $0.offer.cents + max(0, $0.offer.deliveryCents) < $1.offer.cents + max(0, $1.offer.deliveryCents) }
         return Draft(name: name, picks: picks.filter { !$0.doubt }, doubts: picks.filter(\.doubt), read: got.count)

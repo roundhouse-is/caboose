@@ -1290,6 +1290,7 @@ import Testing
             if case .found(let d) = got { draft = d }
             #expect((draft?.picks ?? []).map(\.host) == c["expect"]?["picks"]?.items?.compactMap(\.text), Comment(rawValue: "\(name): picks"))
             #expect((draft?.doubts ?? []).map(\.host) == c["expect"]?["doubts"]?.items?.compactMap(\.text), Comment(rawValue: "\(name): doubts"))
+            for f in c["expect"]?["currencies"]?.fields ?? [] { #expect(draft?.all.first { $0.host == f.key }?.offer.currency == f.value.text, Comment(rawValue: "\(name): currency of \(f.key)")) }
             for f in c["expect"]?["notes"]?.fields ?? [] { #expect(draft?.all.first { $0.host == f.key }?.note == f.value.text, Comment(rawValue: "\(name): note of \(f.key)")) }
         }
     }

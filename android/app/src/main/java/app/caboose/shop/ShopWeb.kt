@@ -74,7 +74,7 @@ object PriceRead {
         val aggregate = offer.s("@type").contains("Aggregate", true)
         val priceText = (if (aggregate) offer.s("lowPrice").ifEmpty { offer.s("price") } else offer.s("price")).ifEmpty { offer.s("lowPrice") }
         val cents = ShopText.cents(priceText) ?: return null
-        val currency = offer.s("priceCurrency").ifEmpty { p.s("priceCurrency") }.ifEmpty { "EUR" }
+        val currency = offer.s("priceCurrency").ifEmpty { p.s("priceCurrency") }
         val delivery = deliveryOf(offer) ?: -1L
         val list = listOfSpec(offer)
         val title = p.s("name")
@@ -145,7 +145,7 @@ object PriceRead {
             }
         }
         val c = price ?: return null
-        return Price(c, currency.ifBlank { "EUR" }, -1, -1)
+        return Price(c, currency.trim(), -1, -1)
     }
 }
 
@@ -231,7 +231,7 @@ object ShopCheck {
             takes == null -> fault(ShopWatch.USED)
             got is ShopWatchDraft.ReadResult.Ok -> {
                 val p = got.page.price
-                store.addPrice(ShopPrice(watchId = watch.id, at = now, cents = p.cents, deliveryCents = p.deliveryCents, listCents = p.listCents, currency = p.currency, source = ShopPrice.BROWSER, stated30Cents = got.page.stated30Cents, sold = p.availability == ShopPrice.OUT))
+                store.addPrice(ShopPrice(watchId = watch.id, at = now, cents = p.cents, deliveryCents = p.deliveryCents, listCents = p.listCents, currency = p.currency.ifBlank { watch.currency }, source = ShopPrice.BROWSER, stated30Cents = got.page.stated30Cents, sold = p.availability == ShopPrice.OUT))
                 ended(store, watch, p.currency, total(p.cents, p.deliveryCents))
                 watch.copy(checkedAt = now, fault = "", faultSince = 0, currency = p.currency.ifBlank { watch.currency }, takesUsed = takes)
             }
@@ -273,7 +273,7 @@ object ShopCheck {
                     if (result == null) return serverFault(store, watch, now)
                     stated30 = result.stated30Cents
                 }
-                store.addPrice(ShopPrice(watchId = watch.id, at = now, cents = price.cents, deliveryCents = price.deliveryCents, listCents = price.listCents, currency = price.currency, source = ShopPrice.PAGE, stated30Cents = stated30, sold = price.availability == ShopPrice.OUT))
+                store.addPrice(ShopPrice(watchId = watch.id, at = now, cents = price.cents, deliveryCents = price.deliveryCents, listCents = price.listCents, currency = price.currency.ifBlank { watch.currency }, source = ShopPrice.PAGE, stated30Cents = stated30, sold = price.availability == ShopPrice.OUT))
                 ended(store, watch, price.currency, total(price.cents, price.deliveryCents))
                 val updated = watch.copy(checkedAt = now, fault = "", faultSince = 0, etag = res.etag, modified = res.modified, title = price.title.ifBlank { watch.title }, currency = price.currency.ifBlank { watch.currency }, takesUsed = takes)
                 store.updateWatch(updated)
@@ -289,7 +289,7 @@ object ShopCheck {
             }
             val takes = takes(watch.takesUsed, result.used) ?: return faulty(store, watch, ShopWatch.USED, now)
             val total = total(result.cents, result.deliveryCents)
-            store.addPrice(ShopPrice(watchId = watch.id, at = now, cents = result.cents, deliveryCents = result.deliveryCents, listCents = result.listCents, currency = result.currency, source = ShopPrice.MODEL, stated30Cents = result.stated30Cents, sold = result.stock == "out"))
+            store.addPrice(ShopPrice(watchId = watch.id, at = now, cents = result.cents, deliveryCents = result.deliveryCents, listCents = result.listCents, currency = result.currency.ifBlank { watch.currency }, source = ShopPrice.MODEL, stated30Cents = result.stated30Cents, sold = result.stock == "out"))
             ended(store, watch, result.currency, total)
             val updated = watch.copy(checkedAt = now, fault = "", faultSince = 0, etag = res.etag, modified = res.modified,
                 title = result.title.ifBlank { watch.title }, currency = result.currency.ifBlank { watch.currency }, pieces = if (result.pieces > 0) result.pieces else watch.pieces, piecesKnown = watch.piecesKnown || result.pieces > 0, unit = result.unit.ifBlank { watch.unit }, takesUsed = takes)
