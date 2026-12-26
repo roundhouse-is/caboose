@@ -187,6 +187,7 @@ class StrictImap(val mails: Map<Long, String> = mapOf(1L to "Hello")) {
                 "BEFORE" -> day(false)
                 "X-GM-RAW" -> { check(gmail != null && next().text == "in:sent") { "not a term" }; gmail!!(text) }
                 "UID" -> next().text.split(',').any { it.toLongOrNull() == uid }
+                "NOT" -> !one()
                 "OR" -> { val a = one(); val b = one(); a || b }
                 "(" -> { var ok = true; while (w.getOrNull(i)?.text != ")") ok = one() && ok; i++; ok }
                 else -> error("not a term")

@@ -130,6 +130,39 @@ nonisolated enum FolderCheck {
         return time(value).map { clock(quote, $0) } ?? true
     }
 
+    /// True when the sentence of `e`, in the mail `text` of the person, picks its day out of `offers`, the mails that they answer with the day each
+    /// was sent, the oldest first, and the time stands beside that day there. A sentence that could mean two days or two times picks none.
+    static func picked(_ e: FolderEntry, _ text: String, offers: [(text: String, sent: Day)]) -> Bool {
+        guard [.deadline, .appointment, .step].contains(e.kind), find(text, e.quote) != nil else { return false }
+        let value = e.kind == .step ? e.due : e.value
+        guard let d = date(value) else { return false }
+        let bare = FolderDates.bare(e.quote), week = FolderDates.weekdays(e.quote), named = FolderDates.find(e.quote)
+        let days = Set(offers.flatMap { o in FolderDates.find(o.text).compactMap { offered($0, o.sent) } })
+        let meant = !named.isEmpty ? days.filter { x in named.contains { $0.names(x) } } : !bare.isEmpty ? days.filter { $0.day == d.day && bare.contains($0.day) } : days.filter { $0.weekday == d.weekday }
+        let digits = offers.reduce(runs(e.quote)) { $0.union(runs($1.text)) }
+        guard meant == [d], week.isEmpty || week.contains(d.weekday), !(week.isEmpty && bare.isEmpty && named.isEmpty), runs(e.words).isSubset(of: digits) else { return false }
+        guard let t = time(value), !clock(e.quote, t) else { return true }
+        // The newest offer of that day counts, each line without its days, so that 27.10. is no time.
+        var lines: [String] = []
+        for o in offers.reversed() where lines.isEmpty {
+            for l in o.text.components(separatedBy: "\n") {
+                let f = FolderDates.find(l)
+                guard f.contains(where: { offered($0, o.sent) == d }) else { continue }
+                lines.append(f.reduce(l as NSString) { $0.replacingCharacters(in: $1.at, with: String(repeating: " ", count: $1.at.length)) as NSString } as String)
+            }
+        }
+        let times = lines.flatMap { l in start.groups(l).compactMap { $0[0] } }.map { t in (t.count < 5 ? "0" : "") + t.replacingOccurrences(of: ".", with: ":") }
+        return lines.contains { clock($0, t) } && Set(times).count < 2
+    }
+    /// The day that `s` of a mail of `sent` means. Without a year it is the one closest ahead. Nil when the weekday beside it is another one.
+    private static func offered(_ s: SeenDay, _ sent: Day) -> Day? {
+        let years = s.year.map { [$0] } ?? [sent.year, sent.year + 1], l = years.compactMap { Day(String(format: "%04d-%02d-%02d", $0, s.month, s.day)) }
+        guard let d = l.first(where: { s.year != nil || $0 > sent.plus(months: -1) }), s.weekday == nil || s.weekday == d.weekday else { return nil }
+        return d
+    }
+    /// A time with its minutes, but the end of one as in 10:40-11:25.
+    private static let start = Finder(#"(?<![\d.:])(?<!\d\s?[-–]\s?)\d{1,2}[.:]\d{2}(?![\d.:])"#)
+
     private static let hour = Finder(#"(?i)(?<![\d.,:])(\d{1,2})(?:[.:h](\d{2}))?(?![\d:])\s*(am|pm|a\.m|p\.m)?"#)
     static func clock(_ quote: String, _ t: (hour: Int, minute: Int)) -> Bool {
         hour.groups(quote).contains { m in

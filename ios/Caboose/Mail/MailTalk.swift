@@ -116,6 +116,18 @@ nonisolated enum MailTalk {
         return await follow(r, try await placed(r, place, [m]), nil)
     }
 
+    /// What the person wrote in the conversations of `ids`, from all mail or else from sent mail, the newest ones. `known` are the ids of those that
+    /// need not come again. Empty for a mailbox that has neither folder.
+    static func answers(_ r: MailRoom, _ ids: [String], known: [String]) async throws -> [Placed] {
+        let named = ids.filter { i in id.groups(i).first?[0] == i && i.utf8.allSatisfy { $0 < 128 } }
+        guard let place: MailPlace = await r.has(.all) ? .all : await r.has(.sent) ? .sent : nil, !named.isEmpty else { return [] }
+        let rest = known.filter { $0.utf8.allSatisfy { $0 < 128 } }.map { "NOT HEADER Message-ID \(ImapSearch.quote($0)) " }.joined()
+        let talk = rest + ImapSearch.talk(named)
+        var uids = try await r.uids(place, (place == .all ? "FROM \(ImapSearch.quote(r.own)) " : "") + talk)
+        if place == .all { uids = try await r.sent(try await r.uids(place, talk)).union(uids).sorted() }
+        return uids.isEmpty ? [] : try await placed(r, place, try await r.fetch(place, uids.suffix(most)).filter { !$0.draft }).filter(\.own)
+    }
+
     private static func time(_ p: Placed) -> Date { p.mail.date ?? .distantPast }
     private static func key(_ p: Placed) -> String { let i = p.mail.id.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(); return i.isEmpty ? "\(p.place) \(p.mail.uid)" : i }
 

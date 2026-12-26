@@ -247,6 +247,11 @@ struct MailDesk {
         let refused = boxes().filter { $0.read && !works($0) }, away = missed.filter { m in !refused.contains { $0.id == m.box.id } }
         return (got.flatMap { b, l in l.map { (b, $0) } }, refused.map { "\($0.address) \(signInLine($0))." } + away.map { $0.kind == .noSearch ? "\($0.box.address): \($0.why)." : "\($0.box.address) could not be reached." })
     }
+    /// What the person wrote in conversations of the mailbox `b`, see `MailTalk.answers`. Empty when it does not answer.
+    func answers(_ b: Mailbox, _ ids: [String], known: [String]) async -> [Placed] {
+        guard !ids.isEmpty, works(b), b.read else { return [] }
+        return (try? await ask(b) { try await $0.answers(ids, known: known) }) ?? []
+    }
     /// The mails that tools named by `ids`, as a search lists them, with the id of each. What is gone or may not be read is left out.
     func listed(_ ids: [String]) async throws -> [(id: String, box: Mailbox, mail: Mail)] {
         var out: [(String, Mailbox, Mail)] = []

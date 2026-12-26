@@ -81,6 +81,18 @@ object MailTalk {
 
     fun read(r: MailRoom, folder: String, uid: Long): Looked? = r.whole(folder, uid)?.let { follow(r, placed(r, folder, listOf(it)), null) }
 
+    /**
+     * What the person wrote in the conversations of [ids], from all mail or else from sent mail, the newest ones. [known] are the ids of those that
+     * need not come again. Empty for a mailbox that has neither folder.
+     */
+    fun answers(r: MailRoom, ids: List<String>, known: List<String>): List<Placed> {
+        val folder = listOf("all", "sent").firstOrNull(r::has) ?: return emptyList(); val named = ids.filter { i -> id.matches(i) && i.all { it.code < 128 } }.ifEmpty { return emptyList() }
+        val rest = known.filter { i -> i.all { it.code < 128 } }.joinToString("") { "NOT HEADER Message-ID ${ImapSearch.quote(it)} " }
+        val talk = rest + ImapSearch.talk(named)
+        val uids = (if (folder == "sent") r.uids(folder, talk) else (r.uids(folder, "FROM ${ImapSearch.quote(r.own)} $talk") + r.sent(r.uids(folder, talk))).distinct().sorted()).takeLast(MOST)
+        return if (uids.isEmpty()) emptyList() else placed(r, folder, r.fetch(folder, uids).filter { !it.header.draft }).filter { it.own }
+    }
+
     private fun key(p: Placed) = p.mail.header.messageId.trim().lowercase().ifEmpty { "${p.folder} ${p.mail.header.uid}" }
 
     private fun follow(r: MailRoom, seeds: List<Placed>, searched: Set<String>?): Looked {

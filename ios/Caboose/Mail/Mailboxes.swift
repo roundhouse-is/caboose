@@ -150,6 +150,8 @@ nonisolated protocol MailBackend: Sendable {
     func hits(_ criteria: String, _ limit: Int, all: Bool, wider: String?) async throws -> Looked
     /// One mail with the rest of its conversation.
     func talk(_ place: MailPlace, _ uid: Int) async throws -> Looked?
+    /// What the person wrote in the conversations of `ids`, but the mails `known`, see `MailTalk.answers`.
+    func answers(_ ids: [String], known: [String]) async throws -> [Placed]
     /// One kept pass over several criteria: a test without a server reads through `list`; the live server keeps one connection.
     func look(_ criteria: [String], _ limit: Int, cursor: ReadPlan.Cursor?, since: String) async throws -> BackendLook
     /// One attachment, unpacked.
@@ -180,6 +182,7 @@ extension MailBackend {
     func talk(_ place: MailPlace, _ uid: Int) async throws -> Looked? {
         try await get(all: place == .all, uid).map { Looked(hits: [MailHit(at: Placed(place: place, mail: $0, own: false))]) }
     }
+    func answers(_ ids: [String], known: [String]) async throws -> [Placed] { [] }
     func session(_ act: @MainActor @Sendable (MailBackend) async throws -> Void) async throws { try await act(self) }
     func uids(_ criteria: String) async throws -> (validity: Int, uids: [Int]) { (0, try await list(all: true, criteria, 100_000).map(\.uid).sorted(by: >)) }
     func heads(_ uids: [Int]) async throws -> [Mail] {
@@ -254,6 +257,7 @@ nonisolated struct MailServer: MailBackend {
     }
     var sent: MailBackend { var s = self; s.inSent = true; return s }
     @concurrent func hits(_ criteria: String, _ limit: Int, all: Bool, wider: String?) async throws -> Looked { try await open { try await MailTalk.look(MailRoom($0, own: box.address), criteria, limit, all: all, wider: wider) } }
+    @concurrent func answers(_ ids: [String], known: [String]) async throws -> [Placed] { try await open { try await MailTalk.answers(MailRoom($0, own: box.address), ids, known: known) } }
     @concurrent func talk(_ place: MailPlace, _ uid: Int) async throws -> Looked? { try await open { try await MailTalk.read(MailRoom($0, own: box.address), place, uid) } }
 
     /// Finds the name that a server takes. At iCloud that can be the part before the @, and only for reading:

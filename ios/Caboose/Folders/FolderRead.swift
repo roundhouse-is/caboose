@@ -241,14 +241,26 @@ nonisolated enum FolderRead {
         return out.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
+    /// Characters that the mails which the person answers may take of a request of `room`.
+    static func beside(_ room: Int) -> Int { room / 3 }
+    /// The mails of `all` that the person answers in `pieces`, the newest two, each as its first words. An answer such as "the 5th suits me" says
+    /// its day only together with them.
+    static func answered(_ pieces: [Piece], _ all: [FolderMail], room: Int) -> [Piece] {
+        let named = Set(pieces.filter(\.mail.own).flatMap { FolderFit.ids($0.mail) })
+        return all.filter { !$0.own && !$0.isPaper && $0.place == .inside && named.contains($0.messageId) }.sorted { $0.at > $1.at }.prefix(2).reversed()
+            .map { Piece(mail: $0, text: String(fresh($0.text).prefix(max(300, beside(room) / 2 - frame)))) }
+    }
+    private static let answers = "The person answers the mails below. Write entries only for the person's own mail, never for those below. When the person takes a day that they offer, that is one appointment: its value is that full day with its time from below, like 2030-05-21T09:15, and its quote is the sentence of the person. What the person answered is no todo any more."
+
     /// The request for `pieces`. `files` are the names of the files that came with each mail, by its id. `known` is what the folder knows already,
-    /// see `known(_:)`. It goes last, so that what comes before it stays the same from one request to the next.
-    static func input(_ name: String, _ pieces: [Piece], zone: TimeZone = .current, files: [Int: [String]] = [:], known: String = "") -> String {
+    /// see `known(_:)`. It goes last, so that what comes before it stays the same from one request to the next. For `beside`, see `answered`.
+    static func input(_ name: String, _ pieces: [Piece], zone: TimeZone = .current, files: [Int: [String]] = [:], known: String = "", beside: [Piece] = []) -> String {
         let mails = pieces.enumerated().map { i, p in
             MailText.wrap(id: "\(i + 1)", from: p.mail.added ? "a paper of the person" : "\(p.mail.name) <\(p.mail.sender)>".trimmingCharacters(in: .whitespaces), subject: p.mail.subject, date: Day(p.mail.at, zone).full, body: p.text,
                           by: p.mail.own ? "person" : "", automatic: p.mail.auto, attached: p.mail.isPaper && !p.mail.added, files: p.mail.isPaper ? [] : files[p.mail.id] ?? [], dated: p.mail.added ? "added on" : "date")
         }
-        return "The matter: \(MailText.header(name))\n\n" + mails.joined(separator: "\n") + (known.isEmpty ? "" : "\n" + known)
+        let more = beside.map { p in MailText.wrap(id: "answered", from: "\(p.mail.name) <\(p.mail.sender)>".trimmingCharacters(in: .whitespaces), subject: p.mail.subject, date: Day(p.mail.at, zone).full, body: p.text) }
+        return "The matter: \(MailText.header(name))\n\n" + mails.joined(separator: "\n") + (more.isEmpty ? "" : "\n\n\(answers)\n" + more.joined(separator: "\n") + "\n") + (known.isEmpty ? "" : "\n" + known)
     }
 
     /// What the folder knows for the reading of new mails: the numbers and people that hold, and all that the person decided. In the order of the
@@ -419,7 +431,7 @@ nonisolated enum FolderRead {
         }
     }
     /// The entries in `raw`, each held against its sentence. Nil when the answer cannot be read.
-    static func parsed(_ raw: String, _ pieces: [Piece], zone: TimeZone = .current) -> [FolderEntry]? {
+    static func parsed(_ raw: String, _ pieces: [Piece], zone: TimeZone = .current, answered: [Piece] = []) -> [FolderEntry]? {
         guard let all = items(raw, "entries") else { return nil }
         var seen = Set<FolderEntry>()
         let mails = pieces.map(\.mail)
@@ -431,7 +443,10 @@ nonisolated enum FolderRead {
             let own = home == n - 1 ? o : .object((o.fields ?? []).filter { $0.key != "mail" } + [JSON.Field("mail", .string("\(home + 1)"))])
             let subs = BillSubs.entries(own, mails[home].text, sent)
             return (asked == BillSubs.kind ? [own] : BillPaper.entries(own, mails[home].text, sent, from: BillPaper.together(mails[home], mails))) + subs
-        }.compactMap { entry($0, pieces, zone) }
+        }.compactMap { entry($0, pieces, zone) }.map { e -> FolderEntry in
+            guard e.doubt == .compare, let m = pieces.first(where: { $0.mail.id == e.mail })?.mail, m.own, !answered.isEmpty, FolderCheck.picked(e, m.text, offers: answered.map { ($0.mail.text, Day($0.mail.at, zone)) }) else { return e }
+            var x = e; x.doubt = nil; return x
+        }
         // An absence asks nothing and promises nothing: it only says that somebody is away, and who to go to instead.
         let kept = read.filter { e in !pieces.contains { $0.mail.id == e.mail && FolderState.absent(e, $0.mail, read) } }
         return covers(Leg.once(linked(kept))).filter { seen.insert($0).inserted }

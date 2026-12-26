@@ -65,6 +65,8 @@ class ImapBackend(address: String, private val fakeOpen: (() -> ImapClient)? = n
     override fun look(criteria: String, limit: Int, all: Boolean, wider: String?): Looked = on { MailTalk.look(Room(it), criteria, limit, all, wider) }
     override fun talk(folder: String, uid: Long): Looked? = on { MailTalk.read(Room(it), folder, uid) }
 
+    override fun answers(ids: List<String>, known: List<String>): List<Placed> = on { MailTalk.answers(Room(it), ids, known) }
+
     override fun list(folder: String, criteria: String, limit: Int): List<Full> = open().use { c ->
         c.examine(folderName(c, folder))
         val uids = c.search(criteria).takeLast(limit)

@@ -206,15 +206,29 @@ object FolderRead {
 
     private val day = DateTimeFormatter.ofPattern("EEEE d MMMM yyyy", Locale.ENGLISH)
 
+    /** Characters that the mails which the person answers may take of a request of [room]. */
+    fun beside(room: Int) = room / 3
+    /**
+     * The mails of [all] that the person answers in [pieces], the newest two, each as its first words. An answer such as "the 5th suits me"
+     * says its day only together with them.
+     */
+    fun answered(pieces: List<Piece>, all: List<FolderMail>, room: Int): List<Piece> {
+        val named = pieces.filter { it.mail.own }.flatMap { FolderFit.ids(it.mail) }.toSet()
+        return all.filter { !it.own && !it.isPaper && it.place == FolderMail.IN && it.messageId in named }.sortedByDescending { it.at }.take(2).sortedBy { it.at }.map { Piece(it, fresh(it.text).take((beside(room) / 2 - FRAME).coerceAtLeast(300))) }
+    }
+    private const val ANSWERED = "The person answers the mails below. Write entries only for the person's own mail, never for those below. When the person takes a day that they offer, that is one appointment: its value is that full day with its time from below, like 2030-05-21T09:15, and its quote is the sentence of the person. What the person answered is no todo any more."
+
     /**
      * The request for [pieces]. [files] are the names of the files that came with each mail, by its id. [known] is what the folder knows
-     * already, see [known]. It goes last, so that what comes before it stays the same from one request to the next.
+     * already, see [known]. It goes last, so that what comes before it stays the same from one request to the next. For [beside], see [answered].
      */
-    fun input(name: String, pieces: List<Piece>, zone: ZoneId = ZoneId.systemDefault(), files: Map<Long, List<String>> = emptyMap(), known: String = ""): String = "The matter: ${MailText.header(name)}\n\n" + pieces.withIndex().joinToString("\n") { (i, p) ->
+    fun input(name: String, pieces: List<Piece>, zone: ZoneId = ZoneId.systemDefault(), files: Map<Long, List<String>> = emptyMap(), known: String = "", beside: List<Piece> = emptyList()): String = "The matter: ${MailText.header(name)}\n\n" + pieces.withIndex().joinToString("\n") { (i, p) ->
         val m = p.mail; val attached = m.isPaper && !m.added
         val attrs = listOfNotNull(("by" to "person").takeIf { m.own }, ("file" to "attached").takeIf { attached }, ("auto" to "true").takeIf { m.auto }).toMap()
         MailText.wrap(MailView("${i + 1}", if (m.added) "a paper of the person" else "${m.senderName} <${m.sender}>".trim(), m.subject, Instant.ofEpochMilli(m.at).atZone(zone).format(day), p.text), attrs = attrs, files = if (m.isPaper) emptyList() else files[m.id].orEmpty(), dated = if (m.added) "added on" else "date")
-    } + if (known.isEmpty()) "" else "\n" + known
+    } + (if (beside.isEmpty()) "" else "\n\n$ANSWERED\n" + beside.joinToString("\n") { p ->
+        MailText.wrap(MailView("answered", "${p.mail.senderName} <${p.mail.sender}>".trim(), p.mail.subject, Instant.ofEpochMilli(p.mail.at).atZone(zone).format(day), p.text))
+    } + "\n") + if (known.isEmpty()) "" else "\n" + known
 
     /** The person's kinds as the model is asked with them. */
     private val asked = mapOf("step" to "todo", "deadline" to "promise")
@@ -390,7 +404,7 @@ object FolderRead {
     private val PAPER_DAYS = setOf("due", "paid_day")
 
     /** The entries in [raw], each held against its sentence. [said]: the pieces are messages of the person and no mails. Null when the answer cannot be read. */
-    fun parsed(raw: String, pieces: List<Piece>, zone: ZoneId = ZoneId.systemDefault(), said: Boolean = false): List<FolderEntry>? {
+    fun parsed(raw: String, pieces: List<Piece>, zone: ZoneId = ZoneId.systemDefault(), said: Boolean = false, answered: List<Piece> = emptyList()): List<FolderEntry>? {
         val mails = pieces.map { it.mail }
         val list = items(raw, "entries")?.flatMap { o ->
             // The fields of a paper are keys of its entry. An entry of its own for one of them counts too.
@@ -426,6 +440,7 @@ object FolderRead {
             FolderCheck.of(FolderEntry(folderId = m.folderId, kind = kind, label = label, words = words, value = if (kind in valued) paperDay else "",
                 who = if (kind == "step") { if (o.s("who").lowercase() in mine) "person" else "them" } else "", due = if (kind == "step") (o.s("last_day").ifEmpty { o.s("by") }).take(10).takeIf { FolderCheck.date(it) != null }.orEmpty() else "", quote = quote, source = if (said) FolderEntry.SAID else FolderEntry.MAIL, sourceId = m.id, at = m.at, plan = info,
                 reply = answer, options = FolderReply.encode(choices), place = TripPlace.text(spot)), m.text, zone, said)
+                ?.let { e -> if (e.doubt == FolderEntry.COMPARE && m.own && answered.isNotEmpty() && FolderCheck.picked(e, m.text, answered.map { it.mail.text to Instant.ofEpochMilli(it.mail.at).atZone(zone).toLocalDate() })) e.copy(doubt = "") else e }
         } ?: return null
         // An absence asks nothing and promises nothing: it only says that somebody is away, and who to go to instead.
         val kept = if (said) list else list.filterNot { e -> pieces.any { it.mail.id == e.sourceId && FolderState.absent(e, it.mail, list) } }

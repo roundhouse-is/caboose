@@ -148,7 +148,8 @@ class FolderWork(
         val h = f.header; val own = h.from.equals(l.address, true); val check = f.parsed.header("authentication-results")
         // A forward is judged by what it was: its original sender, subject and day. The one who forwarded it is never its sender.
         val j = Forwarded.judge(h.from, MailText.header(h.fromName), MailText.header(h.subject), h.dateMs, f.parsed.text, relayed(l, f))
-        return FolderMail(account = l.id, box = box, uid = h.uid, messageId = h.messageId, refs = (h.references + " " + h.inReplyTo).split(Regex("\\s+")).filter { it.isNotBlank() }.distinct().joinToString(" "),
+        // A number of a folder is one of all mail or the inbox, so a mail of the sent folder has none, like a reply that this app sent.
+        return FolderMail(account = l.id, box = box, uid = if (h.sent) 0 else h.uid, messageId = h.messageId, refs = (h.references + " " + h.inReplyTo).split(Regex("\\s+")).filter { it.isNotBlank() }.distinct().joinToString(" "),
             sender = j.sender, senderName = j.name, subject = j.subject, at = j.at, text = MailText.clean(f.parsed.text), hosts = hosts(f), data = f.parsed.data, look = f.parsed.look,
             // A sent mail was never checked. One that came in with the person's own address is like any other.
             own = own && check.isBlank(), newsletter = h.listHeader, failed = FolderFit.failed(check), auto = Conversations.auto(f.parsed::header))
@@ -208,6 +209,19 @@ class FolderWork(
             if (res.timedOut) "${l.name} did not answer in time." else "${l.name} could not be reached."
         } else null
         return SearchBox(mails, missed)
+    }
+
+    /**
+     * What the person wrote in the conversations of [mails], which a search for others does not give. One of the sent folder has no number of
+     * its own, like a reply that this app sent, because a number of a folder is one of all mail or the inbox. A mailbox that does not answer
+     * is asked again at the next look.
+     */
+    private fun answers(mails: List<FolderMail>, reach: Reach): List<FolderMail> = accounts().filter { it.trouble == null && it.store.value.read && (reach.boxes == null || it.id in reach.boxes) }.flatMap { l ->
+        val of = mails.filter { it.account == l.id && !it.isPaper && it.messageId.isNotBlank() }.sortedByDescending { it.at }
+        val ids = of.filter { it.place != FolderMail.OUT }.take(THREADS).map { it.messageId }
+        if (ids.isEmpty()) return@flatMap emptyList()
+        try { l.open().answers(ids, of.filter { it.own }.take(THREADS).map { it.messageId }).map { p -> row(l, BOX, p.mail).let { it.copy(own = true, uid = if (p.folder == BOX) it.uid else 0) } } }
+        catch (e: CancellationException) { throw e } catch (e: Exception) { emptyList() }
     }
 
     /** The mails with these [ids], as a chat knows them, each with a number of its own. One that is gone is left out. */
@@ -599,7 +613,7 @@ class FolderWork(
         val words = (baseTerms + healthTerms + tripTerms).distinct()
         val reach = if (isHealth) Reach(boxes = healthBoxes) else Reach()
         val (found, missed) = search(words.ifEmpty { listOf(ImapSearch.build(text = title, after = since)) }, PER_LOOK, reach = reach, folderId = id)
-        val new = same(old + found).drop(old.size)
+        val new = same(old + found + answers(old + found, reach)).drop(old.size)
         if (new.isNotEmpty()) {
             val others = others(id); fun waits(l: List<FolderMail>) = l.filter { it.place == FolderMail.WAITS && !it.byPerson }
             val came = asked(title, new) { FolderFit.settle(waits(old) + it, key, others) }.map { it.copy(folderId = id, foundAt = at) }
@@ -1406,7 +1420,7 @@ class FolderWork(
             val known = FolderPapers.counted(dao.mailsOnce(id), dao.entriesOnce(id)).let(FolderRead::known)
             writing.withLock { dao.updateMails(dao.mailsOnce(id).filter { it.id in texts }.map { texts.getValue(it.id).let { n -> it.copy(text = n.text, hosts = n.hosts, data = n.data, look = n.look, sender = n.sender, senderName = n.senderName) } }) }
             val m = model(); val system = FolderRead.entries(language); val name = dao.one(id)?.shown ?: return
-            val batches = whole.groupBy(FolderPapers::writer).values.flatMap { FolderRead.batches(it, m.room) }
+            val batches = whole.groupBy(FolderPapers::writer).values.flatMap { FolderRead.batches(it, if (it[0].own) m.room - FolderRead.beside(m.room) else m.room) }
             // A long mail is in several requests. It counts as read, with all of its entries, once each of them was answered.
             val open = batches.flatten().groupingBy { it.mail.id }.eachCount().toMutableMap(); val found = HashMap<Long, List<FolderEntry>>(); val lost = HashSet<Long>(); val titles = HashMap<Long, String>()
             for (batch in batches) {
@@ -1416,13 +1430,13 @@ class FolderWork(
                 // Closed or deleted meanwhile.
                 if (dao.one(id)?.state != Folder.KEPT) { clearReading(); return }
                 try {
-                val input = FolderRead.input(name, batch, zone, files, known)
+                val answered = FolderRead.answered(batch, dao.mailsOnce(id), m.room); val input = FolderRead.input(name, batch, zone, files, known, answered)
                 // Marked only while the phone works on the answer, so a phone that ends the app while the server thinks marks nothing.
                 var raw = ""
                 suspend fun answer(): List<FolderEntry>? {
                     clearReading()
                     raw = m.ask(system, input).also { mark("", FolderMail.READING) }
-                    return FolderRead.parsed(raw, batch, zone)
+                    return FolderRead.parsed(raw, batch, zone, answered = answered)
                 }
                 val got = answer() ?: run { clearReading(); answer() }
                 FolderRead.titles(raw, batch).forEach { (k, v) -> if (k !in titles) titles[k] = v }
@@ -3037,6 +3051,8 @@ class FolderWork(
             dao.replace(if (c.links) c else FolderCopy(c.folders, c.mails, c.entries.groupBy { it.folderId }.flatMap { (f, l) -> FolderBill.mended(l, mails[f].orEmpty()) }, c.files))
         }
         internal const val BOX = "all"
+        /** So many mails of a folder are asked about for the answers to them. */
+        private const val THREADS = 20
         private const val TERMS = 4
         private const val PER_TERM = 20
         private const val PER_LOOK = 50

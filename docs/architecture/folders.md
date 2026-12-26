@@ -94,7 +94,7 @@ Such an entry has the source `said`, the id and time of the message, and `fix` s
 
 ## Looking again
 
-`FolderDesk.look` runs when the page comes to the front and when the person asks. `FolderWork.due` lets one through every five minutes, and none for a closed folder. `FolderWork.look` searches since two days before the last look, by whole days: for each number, and for mail from and to each known sender. What is already known by its Message-ID is left out. The rest goes through the table below together with the mails that wait, since a new mail can bring in its thread. The model is asked only about mails that end at the last row.
+`FolderDesk.look` runs when the page comes to the front and when the person asks. `FolderWork.due` lets one through every five minutes, and none for a closed folder. `FolderWork.look` searches since two days before the last look, by whole days: for each number, and for mail from and to each known sender. What is already known by its Message-ID is left out. The person's own answers in the threads of the folder come in the same look, from all mail or, where a mailbox has no such folder, from sent mail (`MailTalk.answers`). The rest goes through the table below together with the mails that wait, since a new mail can bring in its thread. The model is asked only about mails that end at the last row.
 
 - A mail that the model called something else is kept by its id alone, without words, so it is asked about once.
 - A look that finds nothing asks the model nothing. The sentences are written anew only when an entry changed.
@@ -212,6 +212,7 @@ The model reads the mails and returns entries: event, deadline, appointment, ste
 
 - The sentence stands in the mail. Spaces, line breaks, soft hyphens, hyphens and dashes do not count, and curly and low quotation marks count as straight ones (`FolderCheck.plain`), so a sentence that a paper breaks over two lines, or a word broken at the end of a line, is found all the same.
 - A date is named in it, with the right weekday. `FolderDates` knows the names of months and days in 13 languages. A date that can be read two ways, such as 03.04., counts as doubtful, unless a full date elsewhere on the same paper (09.02.2027) settles whether the day or the month comes first. Dotted dates stay day first even when a full date elsewhere uses slashes month first.
+- A mail of the person is read together with the mails that it answers, the newest two of the folder (`FolderRead.answered`), because "the 27th suits me" does not name its month. No entry is taken from them. The date is sure when the sentence picks exactly one day of all these offers (`FolderCheck.picked`, cases in `folder-answers.json`). A day without a year is the next one after its offer was written. The time is that of the newest offer of the day, and is left open when the day was offered at two times.
 - A number is there sign by sign, and not as part of a longer one. An amount has the same value.
 - The words hold no number that the sentence lacks.
 

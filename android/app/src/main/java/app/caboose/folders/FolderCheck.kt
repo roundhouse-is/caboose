@@ -116,6 +116,33 @@ object FolderCheck {
         return named && (time(value)?.let { clock(quote, it) } ?: true)
     }
 
+    /**
+     * True when the sentence of [e], in the mail [text] of the person, picks its day out of [offers], the mails that they answer with the day each
+     * was sent, the oldest first, and the time stands beside that day there. A sentence that could mean two days or two times picks none.
+     */
+    fun picked(e: FolderEntry, text: String, offers: List<Pair<String, LocalDate>>): Boolean {
+        if (e.kind != "deadline" && e.kind != "appointment" && e.kind != "step" || find(text, e.quote) == null) return false
+        val value = if (e.kind == "step") e.due else e.value; val d = date(value) ?: return false
+        val bare = FolderDates.bare(e.quote); val week = FolderDates.weekdays(e.quote); val named = FolderDates.find(e.quote)
+        val days = offers.flatMap { (o, sent) -> FolderDates.find(o).mapNotNull { offered(it, sent) } }.toSet()
+        val meant = when {
+            named.isNotEmpty() -> days.filter { x -> named.any { it.names(x) } }
+            bare.isNotEmpty() -> days.filter { it.dayOfMonth == d.dayOfMonth && it.dayOfMonth in bare }
+            else -> days.filter { it.dayOfWeek == d.dayOfWeek }
+        }
+        val digits = runs(e.quote) + offers.flatMap { runs(it.first) }
+        if (meant.toSet() != setOf(d) || week.isNotEmpty() && d.dayOfWeek !in week || week.isEmpty() && bare.isEmpty() && named.isEmpty() || !runs(e.words).all { it in digits }) return false
+        val t = time(value) ?: return true; if (clock(e.quote, t)) return true
+        // The newest offer of that day counts, each line without its days, so that 27.10. is no time.
+        val lines = offers.asReversed().firstNotNullOfOrNull { (o, sent) -> o.lines().mapNotNull { l -> FolderDates.find(l).takeIf { f -> f.any { offered(it, sent) == d } }?.fold(l) { x, s -> x.replaceRange(s.at, " ".repeat(s.at.count())) } }.ifEmpty { null } }.orEmpty()
+        return lines.any { clock(it, t) } && lines.flatMap { l -> start.findAll(l).map { it.value.replace('.', ':').padStart(5, '0') } }.toSet().size < 2
+    }
+    /** The day that [s] of a mail of [sent] means. Without a year it is the one closest ahead. Null when the weekday beside it is another one. */
+    private fun offered(s: SeenDay, sent: LocalDate): LocalDate? = (s.year?.let { listOf(it) } ?: listOf(sent.year, sent.year + 1)).mapNotNull { y -> runCatching { LocalDate.of(y, s.month, s.day) }.getOrNull() }
+        .firstOrNull { s.year != null || it > sent.minusMonths(1) }?.takeIf { s.weekday == null || s.weekday == it.dayOfWeek }
+    /** A time with its minutes, but the end of one as in 10:40-11:25. */
+    private val start = Regex("(?<![\\d.:])(?<!\\d\\s?[-\u2013]\\s?)\\d{1,2}[.:]\\d{2}(?![\\d.:])")
+
     // Android takes a set that begins with a colon for a named class of letters.
     private val hour = Regex("(?<![\\d.,:])(\\d{1,2})(?:[.:h](\\d{2}))?(?![\\d:])\\s*(am|pm|a\\.m|p\\.m)?", RegexOption.IGNORE_CASE)
     /** True when the time [t] stands in [quote], in one of the ways people write it. */

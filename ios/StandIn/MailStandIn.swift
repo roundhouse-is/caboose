@@ -149,6 +149,7 @@ nonisolated final class MailStandIn: @unchecked Sendable {
             let k = words[i].1
             i += 1
             switch k {
+            case "NOT": return !one()
             case "OR": let a = one(), b = one(); return a || b
             case "(": var ok = true; while i < words.count, words[i].1 != ")" { ok = one() && ok }; i += 1; return ok
             case "FROM": return header("from:").contains(text())

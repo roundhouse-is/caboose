@@ -26,6 +26,8 @@ interface MailBackend {
     fun look(criteria: String, limit: Int, all: Boolean, wider: String? = null): Looked = (if (all) "all" else "inbox").let { f -> Looked(list(f, criteria, limit).ifEmpty { wider?.let { list(f, it, limit) }.orEmpty() }.map { MailHit(MailTalk.placed(own, f, it)) }) }
     /** One mail with the rest of its conversation. */
     fun talk(folder: String, uid: Long): Looked? = get(folder, uid)?.let { Looked(listOf(MailHit(MailTalk.placed(own, folder, it)))) }
+    /** What the person wrote in the conversations of [ids], but the mails [known], see [MailTalk.answers]. */
+    fun answers(ids: List<String>, known: List<String>): List<Placed> = emptyList()
     /** Saves the attachment that [pick] chooses from those of the message. What [pick] throws is the answer, and nothing is fetched. */
     fun file(folder: String, uid: Long, to: java.io.File, alive: () -> Unit, pick: (List<MailFile>) -> MailFile)
     fun saveDraft(raw: ByteArray)

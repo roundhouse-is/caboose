@@ -136,7 +136,8 @@ struct FolderWork {
         var out = FolderMail()
         // A forward is judged by what it was: its original sender, subject and day. The one who forwarded it is never its sender.
         let j = Forwarded.judge(sender: m.from, name: MailText.header(m.name), subject: MailText.header(m.subject), at: m.date ?? .distantPast, text: m.parsed.text, relayed: m.relayed(to: b))
-        out.box = b.id; out.uid = m.uid; out.messageId = m.id; out.refs = refs.split(whereSeparator: \.isWhitespace).map(String.init).grouped { $0 }.map(\.key)
+        // A number of a folder is one of all mail or the inbox, so a mail of the sent folder has none, like a reply that this app sent.
+        out.box = b.id; out.uid = m.sent ? 0 : m.uid; out.messageId = m.id; out.refs = refs.split(whereSeparator: \.isWhitespace).map(String.init).grouped { $0 }.map(\.key)
         out.sender = j.sender; out.name = j.name; out.subject = j.subject; out.at = j.at
         out.text = MailText.clean(m.parsed.text); out.hosts = hosts(m); out.data = m.parsed.data.isEmpty ? nil : m.parsed.data; out.look = m.parsed.look.isEmpty ? nil : m.parsed.look
         out.replyTo = m.parsed.header("reply-to").isBlank ? nil : MailText.header(m.parsed.header("reply-to"))
@@ -498,7 +499,7 @@ struct FolderWork {
         let known = (baseTerms + healthTerms + tripTerms).filter { seenTerms.insert($0).inserted }
         let reach = isHealth ? Reach(boxes: healthBoxes) : Reach()
         let (found, missed) = try await search(known.isEmpty ? [ImapSearch.build(text: name, after: since)] : known, Self.perLook, reach)
-        let new = Array(Self.same(old + found).dropFirst(old.count))
+        let new = Array(Self.same(old + found + (await answers(old + found, reach))).dropFirst(old.count))
         if !new.isEmpty {
             func waits(_ l: [FolderMail]) -> [FolderMail] { l.filter { $0.place == .waits && !$0.byPerson } }
             let came = try await asked(name, new) { FolderFit.settle(waits(old) + $0, key, others) }
@@ -521,6 +522,20 @@ struct FolderWork {
         await lookReceipts(id, at: at)
         save()
         return missed
+    }
+
+    /// So many mails of a folder are asked about for the answers to them.
+    private static let threads = 20
+    /// What the person wrote in the conversations of `mails`, which a search for others need not give. One of the sent folder has no number of its
+    /// own, like a reply that this app sent, because a number of a folder is one of all mail or the inbox.
+    private func answers(_ mails: [FolderMail], _ reach: Reach) async -> [FolderMail] {
+        var out: [FolderMail] = []
+        for b in mail.boxes() where reach.boxes?.contains(b.id) ?? true {
+            let of = mails.filter { $0.box == b.id && !$0.isPaper && !$0.messageId.isBlank }.sorted { $0.at > $1.at }
+            let got = await mail.answers(b, of.filter { $0.place != .out }.prefix(Self.threads).map(\.messageId), known: of.filter(\.own).prefix(Self.threads).map(\.messageId))
+            out += got.map { p in var m = Self.row(b, p.mail); m.own = true; if p.place != .all { m.uid = 0 }; return m }
+        }
+        return out
     }
 
     /// What a trip folder's look searches for: the `words` of its frame, over the `window` of its days. `again`: the frame's span is not the one
@@ -2649,11 +2664,11 @@ struct FolderWork {
         var pendingPaid: [BillMail.PaidRead] = []
         // Stays the same for all requests of this reading.
         let known = FolderRead.known(FolderPapers.counted(f.mails, f.entries))
-        let batches = f.mails.filter { todo.contains($0.id) }.reversed().grouped(by: FolderPapers.writer).flatMap { FolderRead.batches($0.all, room: m.room) }
+        let batches = f.mails.filter { todo.contains($0.id) }.reversed().grouped(by: FolderPapers.writer).flatMap { FolderRead.batches($0.all, room: $0.all[0].own ? m.room - FolderRead.beside(m.room) : m.room) }
         // A long mail is in several requests. It counts as read, with all of its entries, once each of them was answered.
         var open = Dictionary(batches.joined().map { ($0.mail.id, 1) }, uniquingKeysWith: +), found: [Int: [FolderEntry]] = [:], lost = Set<Int>(), titles: [Int: String] = [:]
         for batch in batches {
-            let input = FolderRead.input(name, batch, zone: zone, files: files, known: known), ids = Set(batch.map(\.mail.id))
+            let answered = FolderRead.answered(batch, store.folder(id)?.mails ?? [], room: m.room), input = FolderRead.input(name, batch, zone: zone, files: files, known: known, beside: answered), ids = Set(batch.map(\.mail.id))
             // Marked only while the phone works on an answer, so an app that ends while the server thinks marks nothing.
             func mark(_ from: FolderMail.Why?, _ to: FolderMail.Why?) throws {
                 guard let f = store.folder(id), f.state != .removed else { return }
@@ -2668,7 +2683,7 @@ struct FolderWork {
                 guard self.open(id) != nil else { try? mark(.reading, nil); throw CancellationError() }
                 try mark(nil, .reading)
                 let answer = raw
-                got = await Self.beside { FolderRead.parsed(answer, batch, zone: zone) }
+                got = await Self.beside { FolderRead.parsed(answer, batch, zone: zone, answered: answered) }
                 if got == nil { try mark(.reading, nil) }
             }
             for (k, v) in FolderRead.titles(raw, batch) where titles[k] == nil { titles[k] = v }

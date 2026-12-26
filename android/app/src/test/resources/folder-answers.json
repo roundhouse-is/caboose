@@ -1,0 +1,148 @@
+{
+ "about": "An answer of the person says its day only together with the mail that it answers. What is sure needs no look of the person. Read by FolderAnswersTest and FolderAnswersTests.",
+ "answered": "2026-09-04T18:00:00Z",
+ "offered": "2026-09-02T09:00:00Z",
+ "own": "mara@post.example",
+ "from": "termin@dachwerk.example",
+ "cases": [
+  {
+   "about": "A day of the month",
+   "offer": "Dear Mara Berg,\n\nwe have two times for the survey of the roof:\n\nThu 8 October 2026, 17:20\nTue 27 October 2026, 10:40\n\nWhich one suits you?\n\nDachwerk Beispiel",
+   "answer": "Hello,\n\nthe 27th suits me.\n\nMara",
+   "quote": "the 27th suits me.",
+   "value": "2026-10-27T10:40",
+   "sure": true
+  },
+  {
+   "about": "The month that the answer alone would give",
+   "offer": "Dear Mara Berg,\n\nwe have two times for the survey of the roof:\n\nThu 8 October 2026, 17:20\nTue 27 October 2026, 10:40\n\nWhich one suits you?\n\nDachwerk Beispiel",
+   "answer": "Hello,\n\nthe 27th suits me.\n\nMara",
+   "quote": "the 27th suits me.",
+   "value": "2026-09-27T10:40",
+   "sure": false
+  },
+  {
+   "about": "The time of the other day",
+   "offer": "Dear Mara Berg,\n\nwe have two times for the survey of the roof:\n\nThu 8 October 2026, 17:20\nTue 27 October 2026, 10:40\n\nWhich one suits you?\n\nDachwerk Beispiel",
+   "answer": "Hello,\n\nthe 27th suits me.\n\nMara",
+   "quote": "the 27th suits me.",
+   "value": "2026-10-27T17:20",
+   "sure": false
+  },
+  {
+   "about": "A weekday",
+   "offer": "Dear Mara Berg,\n\nwe have two times for the survey of the roof:\n\nThu 8 October 2026, 17:20\nTue 27 October 2026, 10:40\n\nWhich one suits you?\n\nDachwerk Beispiel",
+   "answer": "Thursday, please.",
+   "quote": "Thursday, please.",
+   "value": "2026-10-08T17:20",
+   "sure": true
+  },
+  {
+   "about": "In German",
+   "offer": "Guten Tag Frau Berg,\n\nfür die Prüfung des Dachs haben wir zwei Termine:\n\nDo 08.10.2026, 17:20 Uhr\nDi 27.10.2026, 10:40 Uhr\n\nWelcher passt Ihnen?\n\nDachwerk Beispiel",
+   "answer": "Guten Tag,\n\nden 27. nehme ich gern.",
+   "quote": "den 27. nehme ich gern.",
+   "value": "2026-10-27T10:40",
+   "sure": true
+  },
+  {
+   "about": "A weekday that was offered twice",
+   "offer": "Dear Mara Berg,\n\nwe have two times for the survey of the roof:\n\nTue 6 October 2026, 17:20\nTue 27 October 2026, 10:40\n\nWhich one suits you?\n\nDachwerk Beispiel",
+   "answer": "Tuesday, please.",
+   "quote": "Tuesday, please.",
+   "value": "2026-10-27T10:40",
+   "sure": false
+  },
+  {
+   "about": "A day that was not offered",
+   "offer": "Dear Mara Berg,\n\nwe have two times for the survey of the roof:\n\nThu 8 October 2026, 17:20\nTue 27 October 2026, 10:40\n\nWhich one suits you?\n\nDachwerk Beispiel",
+   "answer": "What about the 20th?",
+   "quote": "What about the 20th?",
+   "value": "2026-10-20",
+   "sure": false
+  },
+  {
+   "about": "The day named with its month",
+   "offer": "Dear Mara Berg,\n\nwe have two times for the survey of the roof:\n\nThu 8 October 2026, 17:20\nTue 27 October 2026, 10:40\n\nWhich one suits you?\n\nDachwerk Beispiel",
+   "answer": "Yes to 27 October.",
+   "quote": "Yes to 27 October.",
+   "value": "2026-10-27T10:40",
+   "sure": true
+  },
+  {
+   "about": "Two offers in one thread that both have a 27th",
+   "offer": "Dear Mara Berg,\n\nwe have two times for the survey of the roof:\n\nThu 8 October 2026, 17:20\nTue 27 October 2026, 10:40\n\nWhich one suits you?\n\nDachwerk Beispiel",
+   "later": "Dear Mara Berg,\n\nthe first two are taken now. We still have:\n\nThu 5 November 2026, 09:00\nFri 27 November 2026, 14:00\n\nDachwerk Beispiel",
+   "answer": "The 27th suits me.",
+   "quote": "The 27th suits me.",
+   "value": "2026-10-27T10:40",
+   "sure": false
+  },
+  {
+   "about": "Two offers, and the day stands in the newer one alone",
+   "offer": "Dear Mara Berg,\n\nwe have two times for the survey of the roof:\n\nThu 8 October 2026, 17:20\nTue 27 October 2026, 10:40\n\nWhich one suits you?\n\nDachwerk Beispiel",
+   "later": "Dear Mara Berg,\n\nthe first two are taken now. We still have:\n\nThu 5 November 2026, 09:00\nFri 27 November 2026, 14:00\n\nDachwerk Beispiel",
+   "answer": "The 5th suits me.",
+   "quote": "The 5th suits me.",
+   "value": "2026-11-05T09:00",
+   "sure": true
+  },
+  {
+   "about": "The same day offered again at another time",
+   "offer": "Dear Mara Berg,\n\nwe have two times for the survey of the roof:\n\nThu 8 October 2026, 17:20\nTue 27 October 2026, 10:40\n\nWhich one suits you?\n\nDachwerk Beispiel",
+   "later": "Dear Mara Berg,\n\non Thu 8 October 2026 only 18:30 is left.\n\nDachwerk Beispiel",
+   "answer": "The 8th suits me.",
+   "quote": "The 8th suits me.",
+   "value": "2026-10-08T17:20",
+   "sure": false
+  },
+  {
+   "about": "An offer without a year, answered for the new year",
+   "offer": "Dear Mara Berg,\n\nthese are free:\n\nWed 30 December, 10:00\nTue 5 January, 08:30\n\nDachwerk Beispiel",
+   "answer": "The 5th suits me.",
+   "quote": "The 5th suits me.",
+   "value": "2027-01-05T08:30",
+   "sure": true
+  },
+  {
+   "about": "An offer without a year, in the year that is over",
+   "offer": "Dear Mara Berg,\n\nthese are free:\n\nWed 30 December, 10:00\nTue 5 January, 08:30\n\nDachwerk Beispiel",
+   "answer": "The 5th suits me.",
+   "quote": "The 5th suits me.",
+   "value": "2026-01-05T08:30",
+   "sure": false
+  },
+  {
+   "about": "An offer without a year, a year too late",
+   "offer": "Dear Mara Berg,\n\nthese are free:\n\nWed 30 December, 10:00\nTue 5 January, 08:30\n\nDachwerk Beispiel",
+   "answer": "The 30th suits me.",
+   "quote": "The 30th suits me.",
+   "value": "2027-12-30T10:00",
+   "sure": false
+  },
+  {
+   "about": "A day that was offered at two times",
+   "offer": "Dear Mara Berg,\n\nwe have two times for the survey of the roof:\n\nThu 8 October 2026, 17:20\nTue 27 October 2026, 10:40 or 15:00\n\nWhich one suits you?\n\nDachwerk Beispiel",
+   "answer": "The 27th suits me.",
+   "quote": "The 27th suits me.",
+   "value": "2026-10-27T10:40",
+   "sure": false
+  },
+  {
+   "about": "The time of a day that was offered at two times is named",
+   "offer": "Dear Mara Berg,\n\nwe have two times for the survey of the roof:\n\nThu 8 October 2026, 17:20\nTue 27 October 2026, 10:40 or 15:00\n\nWhich one suits you?\n\nDachwerk Beispiel",
+   "answer": "The 27th at 15:00 suits me.",
+   "quote": "The 27th at 15:00 suits me.",
+   "value": "2026-10-27T15:00",
+   "sure": true
+  },
+  {
+   "about": "A time with its end",
+   "offer": "Dear Mara Berg,\n\nwe have two times for the survey of the roof:\n\nThu 8 October 2026, 17:20\nTue 27 October 2026, 10:40-11:25\n\nWhich one suits you?\n\nDachwerk Beispiel",
+   "answer": "The 27th suits me.",
+   "quote": "The 27th suits me.",
+   "value": "2026-10-27T10:40",
+   "sure": true
+  }
+ ]
+}
