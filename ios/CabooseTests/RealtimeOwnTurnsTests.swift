@@ -68,18 +68,22 @@ private nonisolated final class CafeEar: EarEngine { func hear(_ pcm: [Int16]) -
         run.cancel()
         #expect(await run.value == .ended)
     }
-    private func texts(_ c: ChatModel, _ role: Turn.Role) -> [String] { c.entries.filter { $0.role == role }.map(\.text) }
-
-    @Test(.timeLimit(.minutes(1))) func threeTurnsWithACallAndTheNextTalkKnowsThem() async throws {
-        let talks = RealtimeStandIn(.init(heard: "", answer: "Guten Morgen, Müller.", seconds: 0.1), .init(heard: "", call: (Realtime.ask, #"{"question":"Is the Café open?"}"#), answer: "It is open.", seconds: 0.1),
-                                    .init(heard: "", answer: "Bye 🙂", seconds: 0.1), .init(heard: "", answer: "Yes.", seconds: 0.1), hearsTurns: false)
-        let (c, s) = try await chat(talks, replies: [.words("The Café in the Straße is open.")])
+    /// This iPhone writes down what it hears.
+    private func hears(_ c: ChatModel) throws {
         let dir = URL.temporaryDirectory.appending(path: "ear-\(UUID().uuidString)"), data = Data("words".utf8)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         try data.write(to: dir.appending(path: "words.txt"))
         let defaults = UserDefaults(suiteName: UUID().uuidString)!
         defaults.set(true, forKey: "earProved")
         c.app.ear.attach(dir, model: EarModel(base: "http://x/", files: [EarFile(name: "words.txt", size: Int64(data.count), sha256: EarFiles.hex(SHA256.hash(data: data)))]) { _ in CafeEar() }, defaults: defaults, memory: 8_000_000_000) { .ephemeral }
+    }
+    private func texts(_ c: ChatModel, _ role: Turn.Role) -> [String] { c.entries.filter { $0.role == role }.map(\.text) }
+
+    @Test(.timeLimit(.minutes(1))) func threeTurnsWithACallAndTheNextTalkKnowsThem() async throws {
+        let talks = RealtimeStandIn(.init(heard: "", answer: "Guten Morgen, Müller.", seconds: 0.1), .init(heard: "", call: (Realtime.ask, #"{"question":"Is the Café open?"}"#), answer: "It is open.", seconds: 0.1),
+                                    .init(heard: "", answer: "Bye 🙂", seconds: 0.1), .init(heard: "", answer: "Yes.", seconds: 0.1), hearsTurns: false)
+        let (c, s) = try await chat(talks, replies: [.words("The Café in the Straße is open.")])
+        try hears(c)
         #expect(c.app.hearers == [.phone])
         let room = Room(), answers = ["Guten Morgen, Müller.", "It is open.", "Bye 🙂"]
         try await live(c, s, room) {
@@ -99,6 +103,28 @@ private nonisolated final class CafeEar: EarEngine { func hear(_ pcm: [Int16]) -
         let told = try #require(talks.sessions.last.flatMap(JSON.parse)?["session"]?["instructions"]?.text)
         #expect(told.contains("Ist das Café in 東京 offen? 🙂\nYou: Guten Morgen, Müller.\nUser: "))
         #expect(talks.errors.isEmpty)
+    }
+
+    /// Red while the look-up went on, its result was refused by a server that had heard the words, and the model asked what was meant.
+    @Test(.timeLimit(.minutes(1)), arguments: [true, false]) func aLookUpEndsForWhatThePersonWantsInstead(hearsTurns: Bool) async throws {
+        let talks = RealtimeStandIn(.init(heard: "Is the Café open?", call: (Realtime.ask, #"{"question":"Is the Café open?"}"#), answer: "Okay.", seconds: 0.1), waits: hearsTurns, hearsTurns: hearsTurns)
+        let (c, s) = try await chat(talks)
+        try hears(c)
+        // The look-up never ends by itself. No decision model is there, so the chat model says what the words mean.
+        s.on("/v1/chat/completions") { r in r.body.contains("Does it still owe") ? .words("no") : r.body.contains("a wish to stop or drop") || r.body.contains("what the person wants instead") ? .words("yes") : .forever("Looking") }
+        let room = Room()
+        try await live(c, s, room) {
+            // The server that hears the turns begins one after 400 ms of sound.
+            if hearsTurns { room.hear(-50, 10) } else { room.speak() }
+            try await until { c.busy }
+            try await room.done()
+            room.speak()
+            if hearsTurns { try await until { talks.events.suffix(2) == ["conversation.item.create", "input_audio_buffer.append"] } }
+            else { try await until { self.texts(c, .assistant).last == "Okay." } }
+        }
+        #expect(talks.errors.isEmpty, "the server said no to nothing")
+        #expect(talks.created.contains { $0.contains("called this off") })
+        #expect(!c.busy)
     }
 
     /// Red while an answer that only promised to look was the end of the turn. No decision model is there, so the chat model says that it owes.

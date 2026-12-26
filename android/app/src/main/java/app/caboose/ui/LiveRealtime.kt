@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
+import kotlinx.serialization.json.JsonObject
 
 /** How a realtime Live ended, when it did not end by End. Each is a line on the screen, then the loop goes on. */
 enum class RtSwitch(val line: String) {
@@ -89,13 +90,15 @@ internal class LiveRealtime(private val vm: LiveVm, private val ctx: Context, pr
             override fun muted() = vm.muted.value
             // Only Parakeet, where it is the one that hears today: the sound stays on this phone.
             override suspend fun write(pcm: ByteArray): String = if (WhoHears.now(vm.prefs.value).firstOrNull() != Who.Phone) "" else
-                PhoneEar.hear(app.caboose.audio.pcmToWav(app.caboose.audio.Pcm.resample(pcm, p.config.rate, 16_000), 16_000))
-            override suspend fun owes(person: String, answer: String): Boolean {
-                val s = vm.prefs.value
-                return RtOwes.ask(person, answer, { q, st, ms -> Decide.of(s).scores(q, st, ms, "interactive") }) { q, data, ms ->
-                    Decide(s.of(ModelJob.Chat), null).word(Router.pick(Action.Background, s, "").model, q, data, ms, "$chat.owes", "interactive")
-                }
+                PhoneEar.hear(wav(pcm, p))
+            private suspend fun scores(q: JsonObject, state: JsonObject, ms: Long) = Decide.of(vm.prefs.value).scores(q, state, ms, "interactive")
+            private suspend fun word(name: String, q: String, data: String, ms: Long) = vm.prefs.value.let { s ->
+                Decide(s.of(ModelJob.Chat), null).word(Router.pick(Action.Background, s, "").model, q, data, ms, "$chat.$name", "interactive")
             }
+            override suspend fun owes(person: String, answer: String) = RtOwes.ask(person, answer, ::scores) { q, data, ms -> word("owes", q, data, ms) }
+            // Whoever writes down the person's words in Live one at a time does it here too.
+            override suspend fun meant(calls: List<RtCall>, pcm: ByteArray) =
+                RtMeant.ask(calls.mapNotNull { RtSetup.question(it.arguments) }.joinToString(" "), WhoHears.hear(vm.prefs, wav(pcm, p)) {}, ::scores) { q, data, ms -> word("meant", q, data, ms) }
         }
         val session = RtSession(route.server.url, route.server.key, route.model.id, p.config.copy(interrupt = call.headset), mic, player, host,
             path = RtProbe.realtimePath(route.server.path(ModelJob.Chat)))
@@ -113,6 +116,8 @@ internal class LiveRealtime(private val vm: LiveVm, private val ctx: Context, pr
             levels.cancel(); looks?.cancel(); player.close(); call.close(); level.value = 0f
         }
     }
+
+    private fun wav(pcm: ByteArray, p: RtPlan) = app.caboose.audio.pcmToWav(app.caboose.audio.Pcm.resample(pcm, p.config.rate, 16_000), 16_000)
 
     private suspend fun call(p: RtPlan, c: RtCall): String {
         val id = vm.chatId(vm.heard.value, p.system)

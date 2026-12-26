@@ -186,3 +186,4 @@ Entries from December 2026.
 - [A packing list for a trip](26-packing-list.md)
 - [A parcel to pick up](26-a-parcel-to-pick-up.md)
 - [Faults that the evaluation found](26-faults-the-evaluation-found.md)
+- [Live keeps a second question](26-live-hears-a-second-question.md)

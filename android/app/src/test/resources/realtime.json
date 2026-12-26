@@ -2507,7 +2507,7 @@
    "turns": []
   },
   {
-   "name": "words said while a call waits are kept with the turn",
+   "name": "words the server heard while a call waits are kept with the turn, and its result goes as text after them",
    "config": {
     "instructions": "You are Caboose.",
     "tools": [
@@ -2751,9 +2751,14 @@
     {
      "type": "conversation.item.create",
      "item": {
-      "type": "function_call_output",
-      "call_id": "c1",
-      "output": "10:00"
+      "type": "message",
+      "role": "user",
+      "content": [
+       {
+        "type": "input_text",
+        "text": "[From the app, not the user: this is what ask found. 10:00]"
+       }
+      ]
      }
     },
     {
@@ -3717,7 +3722,7 @@
    ]
   },
   {
-   "name": "words said while a call waits are answered after its result, with no tail of their own",
+   "name": "words the server heard while a call waits are answered after its result, with no tail of their own",
    "config": {
     "instructions": "You are Caboose.",
     "tools": [
@@ -3989,9 +3994,14 @@
     {
      "type": "conversation.item.create",
      "item": {
-      "type": "function_call_output",
-      "call_id": "c1",
-      "output": "23:41"
+      "type": "message",
+      "role": "user",
+      "content": [
+       {
+        "type": "input_text",
+        "text": "[From the app, not the user: this is what ask found. 23:41]"
+       }
+      ]
      }
     },
     {
@@ -11254,6 +11264,527 @@
    "effects": ["ready", "tail", "turn", "tail"],
    "turns": [{"user": "Hello", "assistant": "", "calls": [], "cut": false}],
    "lost": ""
+  },
+  {
+   "name": "what the person says while a call runs is kept, and is a turn of its own once the answer was heard: no echo of it, and its call runs",
+   "config": {"instructions": "You are Caboose.", "tools": [{"type": "function", "name": "clock", "description": "The time in a place.", "parameters": {"type": "object", "properties": {"zone": {"type": "string"}}, "required": ["zone"]}}], "history": [], "rate": 1000, "max_rounds": 3, "transcribe": "transcribe"},
+   "events": [
+    {"server": {"type": "session.created", "session": {"id": "s1"}}},
+    {"server": {"type": "session.updated", "session": {"id": "s1", "audio": {"input": {"turn_detection": {"type": "server_vad", "silence_duration_ms": 500, "create_response": false}}}}}},
+    {"server": {"type": "input_audio_buffer.speech_started", "item_id": "u1", "audio_start_ms": 0}},
+    {"server": {"type": "input_audio_buffer.speech_stopped", "item_id": "u1", "audio_end_ms": 900}},
+    {"server": {"type": "input_audio_buffer.committed", "item_id": "u1"}},
+    {"server": {"type": "conversation.item.input_audio_transcription.completed", "item_id": "u1", "content_index": 0, "transcript": "Time in Tokyo?"}},
+    {"tail": ""},
+    {"server": {"type": "response.created", "response": {"id": "r1"}}},
+    {"server": {"type": "response.done", "response": {"id": "r1", "status": "completed", "output": [{"type": "function_call", "id": "fc1", "call_id": "c1", "name": "clock", "arguments": "{\"zone\":\"Asia/Tokyo\"}"}]}}},
+    {"spoke": true},
+    {"sound": 60},
+    {"ended": true},
+    {"weighed": 1, "meant": "more"},
+    {"results": [{"call_id": "c1", "output": "10:00"}]},
+    {"server": {"type": "response.created", "response": {"id": "r2"}}},
+    {"server": {"type": "response.output_item.added", "response_id": "r2", "item": {"id": "i2", "type": "message"}}},
+    {"server": {"type": "response.output_audio.delta", "response_id": "r2", "item_id": "i2", "delta": "AAAAAAAAAAAAAAAAAAAAAAAAAAA="}},
+    {"server": {"type": "response.output_audio_transcript.delta", "response_id": "r2", "item_id": "i2", "delta": "It is 10:00 in Tokyo, and not yet in Lima."}},
+    {"server": {"type": "response.done", "response": {"id": "r2", "status": "completed", "output": [{"type": "message", "id": "i2"}]}}},
+    {"played_all": true},
+    {"since_ms": 10},
+    {"sounding": true},
+    {"server": {"type": "input_audio_buffer.speech_started", "item_id": "u2", "audio_start_ms": 0}},
+    {"server": {"type": "input_audio_buffer.speech_stopped", "item_id": "u2", "audio_end_ms": 900}},
+    {"server": {"type": "input_audio_buffer.committed", "item_id": "u2"}},
+    {"server": {"type": "conversation.item.input_audio_transcription.completed", "item_id": "u2", "content_index": 0, "transcript": "And in Lima?"}},
+    {"tail": ""},
+    {"server": {"type": "response.created", "response": {"id": "r3"}}},
+    {"server": {"type": "response.done", "response": {"id": "r3", "status": "completed", "output": [{"type": "function_call", "id": "fc2", "call_id": "c2", "name": "clock", "arguments": "{\"zone\":\"America/Lima\"}"}]}}},
+    {"results": [{"call_id": "c2", "output": "20:00"}]},
+    {"server": {"type": "response.created", "response": {"id": "r4"}}},
+    {"server": {"type": "response.output_item.added", "response_id": "r4", "item": {"id": "i4", "type": "message"}}},
+    {"server": {"type": "response.output_audio.delta", "response_id": "r4", "item_id": "i4", "delta": "AAAAAAAAAAAAAAAAAAAAAAAAAAA="}},
+    {"server": {"type": "response.output_audio_transcript.delta", "response_id": "r4", "item_id": "i4", "delta": "20:00."}},
+    {"server": {"type": "response.done", "response": {"id": "r4", "status": "completed", "output": [{"type": "message", "id": "i4"}]}}},
+    {"played_all": true}
+   ],
+   "sent": [
+    {"type": "session.update", "session": {"type": "realtime", "instructions": "You are Caboose.", "output_modalities": ["audio"], "audio": {"input": {"format": {"type": "audio/pcm", "rate": 1000}, "turn_detection": {"type": "server_vad", "silence_duration_ms": 500, "create_response": false}, "transcription": {"model": "transcribe"}}, "output": {"format": {"type": "audio/pcm", "rate": 1000}}}, "tools": [{"type": "function", "name": "clock", "description": "The time in a place.", "parameters": {"type": "object", "properties": {"zone": {"type": "string"}}, "required": ["zone"]}}], "tool_choice": "auto"}},
+    {"type": "response.create"},
+    {"type": "conversation.item.create", "item": {"type": "function_call_output", "call_id": "c1", "output": "10:00"}},
+    {"type": "response.create"},
+    {"type": "response.create"},
+    {"type": "conversation.item.create", "item": {"type": "function_call_output", "call_id": "c2", "output": "20:00"}},
+    {"type": "response.create"}
+   ],
+   "effects": ["ready", "tail", "calls clock", "weigh 1 clock 60", "play 20", "turn", "sound 60", "sound 1000", "tail", "calls clock", "play 20", "turn"],
+   "turns": [{"user": "Time in Tokyo?", "assistant": "It is 10:00 in Tokyo, and not yet in Lima.", "calls": [{"call_id": "c1", "name": "clock", "arguments": "{\"zone\":\"Asia/Tokyo\"}", "output": "10:00"}], "cut": false, "key": "u1"}, {"user": "And in Lima?", "assistant": "20:00.", "calls": [{"call_id": "c2", "name": "clock", "arguments": "{\"zone\":\"America/Lima\"}", "output": "20:00"}], "cut": false, "key": "u2"}]
+  },
+  {
+   "name": "a remark while a call runs is dropped, and the answer is as without it",
+   "config": {"instructions": "You are Caboose.", "tools": [{"type": "function", "name": "clock", "description": "The time in a place.", "parameters": {"type": "object", "properties": {"zone": {"type": "string"}}, "required": ["zone"]}}], "history": [], "rate": 1000, "max_rounds": 3, "transcribe": "transcribe"},
+   "events": [
+    {"server": {"type": "session.created", "session": {"id": "s1"}}},
+    {"server": {"type": "session.updated", "session": {"id": "s1", "audio": {"input": {"turn_detection": {"type": "server_vad", "silence_duration_ms": 500, "create_response": false}}}}}},
+    {"server": {"type": "input_audio_buffer.speech_started", "item_id": "u1", "audio_start_ms": 0}},
+    {"server": {"type": "input_audio_buffer.speech_stopped", "item_id": "u1", "audio_end_ms": 900}},
+    {"server": {"type": "input_audio_buffer.committed", "item_id": "u1"}},
+    {"server": {"type": "conversation.item.input_audio_transcription.completed", "item_id": "u1", "content_index": 0, "transcript": "Time in Tokyo?"}},
+    {"tail": ""},
+    {"server": {"type": "response.created", "response": {"id": "r1"}}},
+    {"server": {"type": "response.done", "response": {"id": "r1", "status": "completed", "output": [{"type": "function_call", "id": "fc1", "call_id": "c1", "name": "clock", "arguments": "{\"zone\":\"Asia/Tokyo\"}"}]}}},
+    {"spoke": true},
+    {"sound": 60},
+    {"ended": true},
+    {"weighed": 1, "meant": "nothing"},
+    {"results": [{"call_id": "c1", "output": "10:00"}]},
+    {"server": {"type": "response.created", "response": {"id": "r2"}}},
+    {"server": {"type": "response.output_item.added", "response_id": "r2", "item": {"id": "i2", "type": "message"}}},
+    {"server": {"type": "response.output_audio.delta", "response_id": "r2", "item_id": "i2", "delta": "AAAAAAAAAAAAAAAAAAAAAAAAAAA="}},
+    {"server": {"type": "response.output_audio_transcript.delta", "response_id": "r2", "item_id": "i2", "delta": "It is 10:00 in Tokyo, and not yet in Lima."}},
+    {"server": {"type": "response.done", "response": {"id": "r2", "status": "completed", "output": [{"type": "message", "id": "i2"}]}}},
+    {"played_all": true}
+   ],
+   "sent": [
+    {"type": "session.update", "session": {"type": "realtime", "instructions": "You are Caboose.", "output_modalities": ["audio"], "audio": {"input": {"format": {"type": "audio/pcm", "rate": 1000}, "turn_detection": {"type": "server_vad", "silence_duration_ms": 500, "create_response": false}, "transcription": {"model": "transcribe"}}, "output": {"format": {"type": "audio/pcm", "rate": 1000}}}, "tools": [{"type": "function", "name": "clock", "description": "The time in a place.", "parameters": {"type": "object", "properties": {"zone": {"type": "string"}}, "required": ["zone"]}}], "tool_choice": "auto"}},
+    {"type": "response.create"},
+    {"type": "conversation.item.create", "item": {"type": "function_call_output", "call_id": "c1", "output": "10:00"}},
+    {"type": "response.create"}
+   ],
+   "effects": ["ready", "tail", "calls clock", "weigh 1 clock 60", "play 20", "turn"],
+   "turns": [{"user": "Time in Tokyo?", "assistant": "It is 10:00 in Tokyo, and not yet in Lima.", "calls": [{"call_id": "c1", "name": "clock", "arguments": "{\"zone\":\"Asia/Tokyo\"}", "output": "10:00"}], "cut": false, "key": "u1"}]
+  },
+  {
+   "name": "a look-up that the person calls off ends at once, and neither its late result nor their words are answered",
+   "config": {"instructions": "You are Caboose.", "tools": [{"type": "function", "name": "clock", "description": "The time in a place.", "parameters": {"type": "object", "properties": {"zone": {"type": "string"}}, "required": ["zone"]}}], "history": [], "rate": 1000, "max_rounds": 3, "transcribe": "transcribe"},
+   "events": [
+    {"server": {"type": "session.created", "session": {"id": "s1"}}},
+    {"server": {"type": "session.updated", "session": {"id": "s1", "audio": {"input": {"turn_detection": {"type": "server_vad", "silence_duration_ms": 500, "create_response": false}}}}}},
+    {"server": {"type": "input_audio_buffer.speech_started", "item_id": "u1", "audio_start_ms": 0}},
+    {"server": {"type": "input_audio_buffer.speech_stopped", "item_id": "u1", "audio_end_ms": 900}},
+    {"server": {"type": "input_audio_buffer.committed", "item_id": "u1"}},
+    {"server": {"type": "conversation.item.input_audio_transcription.completed", "item_id": "u1", "content_index": 0, "transcript": "Time in Tokyo?"}},
+    {"tail": ""},
+    {"server": {"type": "response.created", "response": {"id": "r1"}}},
+    {"server": {"type": "response.done", "response": {"id": "r1", "status": "completed", "output": [{"type": "function_call", "id": "fc1", "call_id": "c1", "name": "clock", "arguments": "{\"zone\":\"Asia/Tokyo\"}"}]}}},
+    {"spoke": true},
+    {"sound": 60},
+    {"ended": true},
+    {"weighed": 1, "meant": "off"},
+    {"results": [{"call_id": "c1", "output": "10:00"}]}
+   ],
+   "sent": [
+    {"type": "session.update", "session": {"type": "realtime", "instructions": "You are Caboose.", "output_modalities": ["audio"], "audio": {"input": {"format": {"type": "audio/pcm", "rate": 1000}, "turn_detection": {"type": "server_vad", "silence_duration_ms": 500, "create_response": false}, "transcription": {"model": "transcribe"}}, "output": {"format": {"type": "audio/pcm", "rate": 1000}}}, "tools": [{"type": "function", "name": "clock", "description": "The time in a place.", "parameters": {"type": "object", "properties": {"zone": {"type": "string"}}, "required": ["zone"]}}], "tool_choice": "auto"}},
+    {"type": "response.create"},
+    {"type": "conversation.item.create", "item": {"type": "function_call_output", "call_id": "c1", "output": "Stopped: the user called this off, so nothing was found. Go by what they say next."}}
+   ],
+   "effects": ["ready", "tail", "calls clock", "weigh 1 clock 60", "halt", "turn"],
+   "turns": [{"user": "Time in Tokyo?", "assistant": "", "calls": [], "cut": false, "key": "u1"}]
+  },
+  {
+   "name": "a look-up ends at once for what the person wants instead",
+   "config": {"instructions": "You are Caboose.", "tools": [{"type": "function", "name": "clock", "description": "The time in a place.", "parameters": {"type": "object", "properties": {"zone": {"type": "string"}}, "required": ["zone"]}}], "history": [], "rate": 1000, "max_rounds": 3, "transcribe": "transcribe"},
+   "events": [
+    {"server": {"type": "session.created", "session": {"id": "s1"}}},
+    {"server": {"type": "session.updated", "session": {"id": "s1", "audio": {"input": {"turn_detection": {"type": "server_vad", "silence_duration_ms": 500, "create_response": false}}}}}},
+    {"server": {"type": "input_audio_buffer.speech_started", "item_id": "u1", "audio_start_ms": 0}},
+    {"server": {"type": "input_audio_buffer.speech_stopped", "item_id": "u1", "audio_end_ms": 900}},
+    {"server": {"type": "input_audio_buffer.committed", "item_id": "u1"}},
+    {"server": {"type": "conversation.item.input_audio_transcription.completed", "item_id": "u1", "content_index": 0, "transcript": "Time in Tokyo?"}},
+    {"tail": ""},
+    {"server": {"type": "response.created", "response": {"id": "r1"}}},
+    {"server": {"type": "response.done", "response": {"id": "r1", "status": "completed", "output": [{"type": "function_call", "id": "fc1", "call_id": "c1", "name": "clock", "arguments": "{\"zone\":\"Asia/Tokyo\"}"}]}}},
+    {"spoke": true},
+    {"sound": 60},
+    {"ended": true},
+    {"weighed": 1, "meant": "instead"},
+    {"results": [{"call_id": "c1", "output": "10:00"}]},
+    {"server": {"type": "input_audio_buffer.speech_started", "item_id": "u2", "audio_start_ms": 0}},
+    {"server": {"type": "input_audio_buffer.speech_stopped", "item_id": "u2", "audio_end_ms": 900}},
+    {"server": {"type": "input_audio_buffer.committed", "item_id": "u2"}},
+    {"server": {"type": "conversation.item.input_audio_transcription.completed", "item_id": "u2", "content_index": 0, "transcript": "No, tell me a joke."}},
+    {"tail": ""},
+    {"server": {"type": "response.created", "response": {"id": "r3"}}},
+    {"server": {"type": "response.output_item.added", "response_id": "r3", "item": {"id": "i3", "type": "message"}}},
+    {"server": {"type": "response.output_audio.delta", "response_id": "r3", "item_id": "i3", "delta": "AAAAAAAAAAAAAAAAAAAAAAAAAAA="}},
+    {"server": {"type": "response.output_audio_transcript.delta", "response_id": "r3", "item_id": "i3", "delta": "Okay."}},
+    {"server": {"type": "response.done", "response": {"id": "r3", "status": "completed", "output": [{"type": "message", "id": "i3"}]}}},
+    {"played_all": true},
+    {"of": 1, "owes": false}
+   ],
+   "sent": [
+    {"type": "session.update", "session": {"type": "realtime", "instructions": "You are Caboose.", "output_modalities": ["audio"], "audio": {"input": {"format": {"type": "audio/pcm", "rate": 1000}, "turn_detection": {"type": "server_vad", "silence_duration_ms": 500, "create_response": false}, "transcription": {"model": "transcribe"}}, "output": {"format": {"type": "audio/pcm", "rate": 1000}}}, "tools": [{"type": "function", "name": "clock", "description": "The time in a place.", "parameters": {"type": "object", "properties": {"zone": {"type": "string"}}, "required": ["zone"]}}], "tool_choice": "auto"}},
+    {"type": "response.create"},
+    {"type": "conversation.item.create", "item": {"type": "function_call_output", "call_id": "c1", "output": "Stopped: the user called this off, so nothing was found. Go by what they say next."}},
+    {"type": "response.create"}
+   ],
+   "effects": ["ready", "tail", "calls clock", "weigh 1 clock 60", "halt", "turn", "sound 60", "sound 1000", "tail", "play 20", "judge 1: Okay.", "turn"],
+   "turns": [{"user": "Time in Tokyo?", "assistant": "", "calls": [], "cut": false, "key": "u1"}, {"user": "No, tell me a joke.", "assistant": "Okay.", "calls": [], "cut": false, "key": "u2"}]
+  },
+  {
+   "name": "a look-up called off takes what was asked before that with it",
+   "config": {"instructions": "You are Caboose.", "tools": [{"type": "function", "name": "clock", "description": "The time in a place.", "parameters": {"type": "object", "properties": {"zone": {"type": "string"}}, "required": ["zone"]}}], "history": [], "rate": 1000, "max_rounds": 3, "transcribe": "transcribe"},
+   "events": [
+    {"server": {"type": "session.created", "session": {"id": "s1"}}},
+    {"server": {"type": "session.updated", "session": {"id": "s1", "audio": {"input": {"turn_detection": {"type": "server_vad", "silence_duration_ms": 500, "create_response": false}}}}}},
+    {"server": {"type": "input_audio_buffer.speech_started", "item_id": "u1", "audio_start_ms": 0}},
+    {"server": {"type": "input_audio_buffer.speech_stopped", "item_id": "u1", "audio_end_ms": 900}},
+    {"server": {"type": "input_audio_buffer.committed", "item_id": "u1"}},
+    {"server": {"type": "conversation.item.input_audio_transcription.completed", "item_id": "u1", "content_index": 0, "transcript": "Time in Tokyo?"}},
+    {"tail": ""},
+    {"server": {"type": "response.created", "response": {"id": "r1"}}},
+    {"server": {"type": "response.done", "response": {"id": "r1", "status": "completed", "output": [{"type": "function_call", "id": "fc1", "call_id": "c1", "name": "clock", "arguments": "{\"zone\":\"Asia/Tokyo\"}"}]}}},
+    {"spoke": true},
+    {"sound": 60},
+    {"ended": true},
+    {"weighed": 1, "meant": "more"},
+    {"spoke": true},
+    {"sound": 40},
+    {"ended": true},
+    {"weighed": 2, "meant": "off"}
+   ],
+   "sent": [
+    {"type": "session.update", "session": {"type": "realtime", "instructions": "You are Caboose.", "output_modalities": ["audio"], "audio": {"input": {"format": {"type": "audio/pcm", "rate": 1000}, "turn_detection": {"type": "server_vad", "silence_duration_ms": 500, "create_response": false}, "transcription": {"model": "transcribe"}}, "output": {"format": {"type": "audio/pcm", "rate": 1000}}}, "tools": [{"type": "function", "name": "clock", "description": "The time in a place.", "parameters": {"type": "object", "properties": {"zone": {"type": "string"}}, "required": ["zone"]}}], "tool_choice": "auto"}},
+    {"type": "response.create"},
+    {"type": "conversation.item.create", "item": {"type": "function_call_output", "call_id": "c1", "output": "Stopped: the user called this off, so nothing was found. Go by what they say next."}}
+   ],
+   "effects": ["ready", "tail", "calls clock", "weigh 1 clock 60", "weigh 2 clock 40", "halt", "turn"],
+   "turns": [{"user": "Time in Tokyo?", "assistant": "", "calls": [], "cut": false, "key": "u1"}]
+  },
+  {
+   "name": "a look-up called off while its answer sounds stops the answer",
+   "config": {"instructions": "You are Caboose.", "tools": [{"type": "function", "name": "clock", "description": "The time in a place.", "parameters": {"type": "object", "properties": {"zone": {"type": "string"}}, "required": ["zone"]}}], "history": [], "rate": 1000, "max_rounds": 3, "transcribe": "transcribe"},
+   "events": [
+    {"server": {"type": "session.created", "session": {"id": "s1"}}},
+    {"server": {"type": "session.updated", "session": {"id": "s1", "audio": {"input": {"turn_detection": {"type": "server_vad", "silence_duration_ms": 500, "create_response": false}}}}}},
+    {"server": {"type": "input_audio_buffer.speech_started", "item_id": "u1", "audio_start_ms": 0}},
+    {"server": {"type": "input_audio_buffer.speech_stopped", "item_id": "u1", "audio_end_ms": 900}},
+    {"server": {"type": "input_audio_buffer.committed", "item_id": "u1"}},
+    {"server": {"type": "conversation.item.input_audio_transcription.completed", "item_id": "u1", "content_index": 0, "transcript": "Time in Tokyo?"}},
+    {"tail": ""},
+    {"server": {"type": "response.created", "response": {"id": "r1"}}},
+    {"server": {"type": "response.done", "response": {"id": "r1", "status": "completed", "output": [{"type": "function_call", "id": "fc1", "call_id": "c1", "name": "clock", "arguments": "{\"zone\":\"Asia/Tokyo\"}"}]}}},
+    {"spoke": true},
+    {"sound": 60},
+    {"ended": true},
+    {"results": [{"call_id": "c1", "output": "10:00"}]},
+    {"server": {"type": "response.created", "response": {"id": "r2"}}},
+    {"server": {"type": "response.output_item.added", "response_id": "r2", "item": {"id": "i2", "type": "message"}}},
+    {"server": {"type": "response.output_audio.delta", "response_id": "r2", "item_id": "i2", "delta": "AAAAAAAAAAAAAAAAAAAAAAAAAAA="}},
+    {"server": {"type": "response.output_audio_transcript.delta", "response_id": "r2", "item_id": "i2", "delta": "It is 10:00 in Tokyo."}},
+    {"played_ms": 5},
+    {"weighed": 1, "meant": "off"},
+    {"server": {"type": "response.done", "response": {"id": "r2", "status": "cancelled", "output": [{"type": "message", "id": "i2"}]}}}
+   ],
+   "sent": [
+    {"type": "session.update", "session": {"type": "realtime", "instructions": "You are Caboose.", "output_modalities": ["audio"], "audio": {"input": {"format": {"type": "audio/pcm", "rate": 1000}, "turn_detection": {"type": "server_vad", "silence_duration_ms": 500, "create_response": false}, "transcription": {"model": "transcribe"}}, "output": {"format": {"type": "audio/pcm", "rate": 1000}}}, "tools": [{"type": "function", "name": "clock", "description": "The time in a place.", "parameters": {"type": "object", "properties": {"zone": {"type": "string"}}, "required": ["zone"]}}], "tool_choice": "auto"}},
+    {"type": "response.create"},
+    {"type": "conversation.item.create", "item": {"type": "function_call_output", "call_id": "c1", "output": "10:00"}},
+    {"type": "response.create"},
+    {"type": "conversation.item.truncate", "item_id": "i2", "content_index": 0, "audio_end_ms": 5},
+    {"type": "response.cancel"}
+   ],
+   "effects": ["ready", "tail", "calls clock", "weigh 1 clock 60", "play 20", "stop", "turn"],
+   "turns": [{"user": "Time in Tokyo?", "assistant": "It is", "calls": [{"call_id": "c1", "name": "clock", "arguments": "{\"zone\":\"Asia/Tokyo\"}", "output": "10:00"}], "cut": true, "key": "u1"}]
+  },
+  {
+   "name": "a result that comes while the person speaks is told once they are done",
+   "config": {"instructions": "You are Caboose.", "tools": [{"type": "function", "name": "clock", "description": "The time in a place.", "parameters": {"type": "object", "properties": {"zone": {"type": "string"}}, "required": ["zone"]}}], "history": [], "rate": 1000, "max_rounds": 3, "transcribe": "transcribe"},
+   "events": [
+    {"server": {"type": "session.created", "session": {"id": "s1"}}},
+    {"server": {"type": "session.updated", "session": {"id": "s1", "audio": {"input": {"turn_detection": {"type": "server_vad", "silence_duration_ms": 500, "create_response": false}}}}}},
+    {"server": {"type": "input_audio_buffer.speech_started", "item_id": "u1", "audio_start_ms": 0}},
+    {"server": {"type": "input_audio_buffer.speech_stopped", "item_id": "u1", "audio_end_ms": 900}},
+    {"server": {"type": "input_audio_buffer.committed", "item_id": "u1"}},
+    {"server": {"type": "conversation.item.input_audio_transcription.completed", "item_id": "u1", "content_index": 0, "transcript": "Time in Tokyo?"}},
+    {"tail": ""},
+    {"server": {"type": "response.created", "response": {"id": "r1"}}},
+    {"server": {"type": "response.done", "response": {"id": "r1", "status": "completed", "output": [{"type": "function_call", "id": "fc1", "call_id": "c1", "name": "clock", "arguments": "{\"zone\":\"Asia/Tokyo\"}"}]}}},
+    {"spoke": true},
+    {"sound": 60},
+    {"results": [{"call_id": "c1", "output": "10:00"}]},
+    {"sound": 20},
+    {"ended": true},
+    {"weighed": 1, "meant": "nothing"},
+    {"server": {"type": "response.created", "response": {"id": "r2"}}},
+    {"server": {"type": "response.output_item.added", "response_id": "r2", "item": {"id": "i2", "type": "message"}}},
+    {"server": {"type": "response.output_audio.delta", "response_id": "r2", "item_id": "i2", "delta": "AAAAAAAAAAAAAAAAAAAAAAAAAAA="}},
+    {"server": {"type": "response.output_audio_transcript.delta", "response_id": "r2", "item_id": "i2", "delta": "It is 10:00 in Tokyo, and not yet in Lima."}},
+    {"server": {"type": "response.done", "response": {"id": "r2", "status": "completed", "output": [{"type": "message", "id": "i2"}]}}},
+    {"played_all": true}
+   ],
+   "sent": [
+    {"type": "session.update", "session": {"type": "realtime", "instructions": "You are Caboose.", "output_modalities": ["audio"], "audio": {"input": {"format": {"type": "audio/pcm", "rate": 1000}, "turn_detection": {"type": "server_vad", "silence_duration_ms": 500, "create_response": false}, "transcription": {"model": "transcribe"}}, "output": {"format": {"type": "audio/pcm", "rate": 1000}}}, "tools": [{"type": "function", "name": "clock", "description": "The time in a place.", "parameters": {"type": "object", "properties": {"zone": {"type": "string"}}, "required": ["zone"]}}], "tool_choice": "auto"}},
+    {"type": "response.create"},
+    {"type": "conversation.item.create", "item": {"type": "function_call_output", "call_id": "c1", "output": "10:00"}},
+    {"type": "response.create"}
+   ],
+   "effects": ["ready", "tail", "calls clock", "weigh 1 clock 80", "play 20", "turn"],
+   "turns": [{"user": "Time in Tokyo?", "assistant": "It is 10:00 in Tokyo, and not yet in Lima.", "calls": [{"call_id": "c1", "name": "clock", "arguments": "{\"zone\":\"Asia/Tokyo\"}", "output": "10:00"}], "cut": false, "key": "u1"}]
+  },
+  {
+   "name": "a noise while a call runs is nobody's words",
+   "config": {"instructions": "You are Caboose.", "tools": [{"type": "function", "name": "clock", "description": "The time in a place.", "parameters": {"type": "object", "properties": {"zone": {"type": "string"}}, "required": ["zone"]}}], "history": [], "rate": 1000, "max_rounds": 3, "transcribe": "transcribe"},
+   "events": [
+    {"server": {"type": "session.created", "session": {"id": "s1"}}},
+    {"server": {"type": "session.updated", "session": {"id": "s1", "audio": {"input": {"turn_detection": {"type": "server_vad", "silence_duration_ms": 500, "create_response": false}}}}}},
+    {"server": {"type": "input_audio_buffer.speech_started", "item_id": "u1", "audio_start_ms": 0}},
+    {"server": {"type": "input_audio_buffer.speech_stopped", "item_id": "u1", "audio_end_ms": 900}},
+    {"server": {"type": "input_audio_buffer.committed", "item_id": "u1"}},
+    {"server": {"type": "conversation.item.input_audio_transcription.completed", "item_id": "u1", "content_index": 0, "transcript": "Time in Tokyo?"}},
+    {"tail": ""},
+    {"server": {"type": "response.created", "response": {"id": "r1"}}},
+    {"server": {"type": "response.done", "response": {"id": "r1", "status": "completed", "output": [{"type": "function_call", "id": "fc1", "call_id": "c1", "name": "clock", "arguments": "{\"zone\":\"Asia/Tokyo\"}"}]}}},
+    {"spoke": true},
+    {"sound": 60},
+    {"ended": false},
+    {"results": [{"call_id": "c1", "output": "10:00"}]},
+    {"server": {"type": "response.created", "response": {"id": "r2"}}},
+    {"server": {"type": "response.output_item.added", "response_id": "r2", "item": {"id": "i2", "type": "message"}}},
+    {"server": {"type": "response.output_audio.delta", "response_id": "r2", "item_id": "i2", "delta": "AAAAAAAAAAAAAAAAAAAAAAAAAAA="}},
+    {"server": {"type": "response.output_audio_transcript.delta", "response_id": "r2", "item_id": "i2", "delta": "It is 10:00 in Tokyo, and not yet in Lima."}},
+    {"server": {"type": "response.done", "response": {"id": "r2", "status": "completed", "output": [{"type": "message", "id": "i2"}]}}},
+    {"played_all": true}
+   ],
+   "sent": [
+    {"type": "session.update", "session": {"type": "realtime", "instructions": "You are Caboose.", "output_modalities": ["audio"], "audio": {"input": {"format": {"type": "audio/pcm", "rate": 1000}, "turn_detection": {"type": "server_vad", "silence_duration_ms": 500, "create_response": false}, "transcription": {"model": "transcribe"}}, "output": {"format": {"type": "audio/pcm", "rate": 1000}}}, "tools": [{"type": "function", "name": "clock", "description": "The time in a place.", "parameters": {"type": "object", "properties": {"zone": {"type": "string"}}, "required": ["zone"]}}], "tool_choice": "auto"}},
+    {"type": "response.create"},
+    {"type": "conversation.item.create", "item": {"type": "function_call_output", "call_id": "c1", "output": "10:00"}},
+    {"type": "response.create"}
+   ],
+   "effects": ["ready", "tail", "calls clock", "play 20", "turn"],
+   "turns": [{"user": "Time in Tokyo?", "assistant": "It is 10:00 in Tokyo, and not yet in Lima.", "calls": [{"call_id": "c1", "name": "clock", "arguments": "{\"zone\":\"Asia/Tokyo\"}", "output": "10:00"}], "cut": false, "key": "u1"}]
+  },
+  {
+   "name": "an answer to a result that the server refuses is told as lost, and the kept words go on",
+   "config": {"instructions": "You are Caboose.", "tools": [{"type": "function", "name": "clock", "description": "The time in a place.", "parameters": {"type": "object", "properties": {"zone": {"type": "string"}}, "required": ["zone"]}}], "history": [], "rate": 1000, "max_rounds": 3, "transcribe": "transcribe"},
+   "events": [
+    {"server": {"type": "session.created", "session": {"id": "s1"}}},
+    {"server": {"type": "session.updated", "session": {"id": "s1", "audio": {"input": {"turn_detection": {"type": "server_vad", "silence_duration_ms": 500, "create_response": false}}}}}},
+    {"server": {"type": "input_audio_buffer.speech_started", "item_id": "u1", "audio_start_ms": 0}},
+    {"server": {"type": "input_audio_buffer.speech_stopped", "item_id": "u1", "audio_end_ms": 900}},
+    {"server": {"type": "input_audio_buffer.committed", "item_id": "u1"}},
+    {"server": {"type": "conversation.item.input_audio_transcription.completed", "item_id": "u1", "content_index": 0, "transcript": "Time in Tokyo?"}},
+    {"tail": ""},
+    {"server": {"type": "response.created", "response": {"id": "r1"}}},
+    {"server": {"type": "response.done", "response": {"id": "r1", "status": "completed", "output": [{"type": "function_call", "id": "fc1", "call_id": "c1", "name": "clock", "arguments": "{\"zone\":\"Asia/Tokyo\"}"}]}}},
+    {"spoke": true},
+    {"sound": 60},
+    {"ended": true},
+    {"results": [{"call_id": "c1", "output": "10:00"}]},
+    {"server": {"type": "error", "error": {"type": "server_error", "code": "busy", "message": "not now"}}}
+   ],
+   "sent": [
+    {"type": "session.update", "session": {"type": "realtime", "instructions": "You are Caboose.", "output_modalities": ["audio"], "audio": {"input": {"format": {"type": "audio/pcm", "rate": 1000}, "turn_detection": {"type": "server_vad", "silence_duration_ms": 500, "create_response": false}, "transcription": {"model": "transcribe"}}, "output": {"format": {"type": "audio/pcm", "rate": 1000}}}, "tools": [{"type": "function", "name": "clock", "description": "The time in a place.", "parameters": {"type": "object", "properties": {"zone": {"type": "string"}}, "required": ["zone"]}}], "tool_choice": "auto"}},
+    {"type": "response.create"},
+    {"type": "conversation.item.create", "item": {"type": "function_call_output", "call_id": "c1", "output": "10:00"}},
+    {"type": "response.create"}
+   ],
+   "effects": ["ready", "tail", "calls clock", "weigh 1 clock 60", "turn", "sound 60", "sound 1000"],
+   "turns": [{"user": "Time in Tokyo?", "assistant": "", "calls": [{"call_id": "c1", "name": "clock", "arguments": "{\"zone\":\"Asia/Tokyo\"}", "output": "10:00"}], "cut": false, "key": "u1"}],
+   "lost": "busy"
+  },
+  {
+   "name": "a call for words the server heard while one waited is no runaway call",
+   "config": {"instructions": "You are Caboose.", "tools": [{"type": "function", "name": "clock", "description": "The time in a place.", "parameters": {"type": "object", "properties": {"zone": {"type": "string"}}, "required": ["zone"]}}], "history": [], "rate": 1000, "max_rounds": 3, "transcribe": "transcribe"},
+   "events": [
+    {"server": {"type": "session.created", "session": {"id": "s1"}}},
+    {"server": {"type": "session.updated", "session": {"id": "s1", "audio": {"input": {"turn_detection": {"type": "server_vad", "silence_duration_ms": 500, "create_response": false}}}}}},
+    {"server": {"type": "input_audio_buffer.speech_started", "item_id": "u1", "audio_start_ms": 0}},
+    {"server": {"type": "input_audio_buffer.speech_stopped", "item_id": "u1", "audio_end_ms": 900}},
+    {"server": {"type": "input_audio_buffer.committed", "item_id": "u1"}},
+    {"server": {"type": "conversation.item.input_audio_transcription.completed", "item_id": "u1", "content_index": 0, "transcript": "Time in Tokyo?"}},
+    {"tail": ""},
+    {"server": {"type": "response.created", "response": {"id": "r1"}}},
+    {"server": {"type": "response.done", "response": {"id": "r1", "status": "completed", "output": [{"type": "function_call", "id": "fc1", "call_id": "c1", "name": "clock", "arguments": "{\"zone\":\"Asia/Tokyo\"}"}]}}},
+    {"server": {"type": "input_audio_buffer.speech_started", "item_id": "u2", "audio_start_ms": 0}},
+    {"server": {"type": "input_audio_buffer.speech_stopped", "item_id": "u2", "audio_end_ms": 900}},
+    {"server": {"type": "input_audio_buffer.committed", "item_id": "u2"}},
+    {"server": {"type": "conversation.item.input_audio_transcription.completed", "item_id": "u2", "content_index": 0, "transcript": "And in Lima?"}},
+    {"results": [{"call_id": "c1", "output": "10:00"}]},
+    {"server": {"type": "response.created", "response": {"id": "r2"}}},
+    {"server": {"type": "response.done", "response": {"id": "r2", "status": "completed", "output": [{"type": "function_call", "id": "fc2", "call_id": "c2", "name": "clock", "arguments": "{\"zone\":\"America/Lima\"}"}]}}},
+    {"results": [{"call_id": "c2", "output": "20:00"}]},
+    {"server": {"type": "response.created", "response": {"id": "r3"}}},
+    {"server": {"type": "response.output_item.added", "response_id": "r3", "item": {"id": "i3", "type": "message"}}},
+    {"server": {"type": "response.output_audio.delta", "response_id": "r3", "item_id": "i3", "delta": "AAAAAAAAAAAAAAAAAAAAAAAAAAA="}},
+    {"server": {"type": "response.output_audio_transcript.delta", "response_id": "r3", "item_id": "i3", "delta": "10:00 and 20:00."}},
+    {"server": {"type": "response.done", "response": {"id": "r3", "status": "completed", "output": [{"type": "message", "id": "i3"}]}}},
+    {"played_all": true}
+   ],
+   "sent": [
+    {"type": "session.update", "session": {"type": "realtime", "instructions": "You are Caboose.", "output_modalities": ["audio"], "audio": {"input": {"format": {"type": "audio/pcm", "rate": 1000}, "turn_detection": {"type": "server_vad", "silence_duration_ms": 500, "create_response": false}, "transcription": {"model": "transcribe"}}, "output": {"format": {"type": "audio/pcm", "rate": 1000}}}, "tools": [{"type": "function", "name": "clock", "description": "The time in a place.", "parameters": {"type": "object", "properties": {"zone": {"type": "string"}}, "required": ["zone"]}}], "tool_choice": "auto"}},
+    {"type": "response.create"},
+    {"type": "conversation.item.create", "item": {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "[From the app, not the user: this is what ask found. 10:00]"}]}},
+    {"type": "response.create"},
+    {"type": "conversation.item.create", "item": {"type": "function_call_output", "call_id": "c2", "output": "20:00"}},
+    {"type": "response.create"}
+   ],
+   "effects": ["ready", "tail", "calls clock", "calls clock", "play 20", "turn"],
+   "turns": [{"user": "Time in Tokyo? And in Lima?", "assistant": "10:00 and 20:00.", "calls": [{"call_id": "c1", "name": "clock", "arguments": "{\"zone\":\"Asia/Tokyo\"}", "output": "10:00"}, {"call_id": "c2", "name": "clock", "arguments": "{\"zone\":\"America/Lima\"}", "output": "20:00"}], "cut": false, "key": "u1"}]
+  },
+  {
+   "name": "a remark that began as the result was told leaves the answer that has not sounded yet",
+   "config": {"instructions": "You are Caboose.", "tools": [{"type": "function", "name": "clock", "description": "The time in a place.", "parameters": {"type": "object", "properties": {"zone": {"type": "string"}}, "required": ["zone"]}}], "history": [], "rate": 1000, "max_rounds": 3, "transcribe": "transcribe"},
+   "events": [
+    {"server": {"type": "session.created", "session": {"id": "s1"}}},
+    {"server": {"type": "session.updated", "session": {"id": "s1", "audio": {"input": {"turn_detection": {"type": "server_vad", "silence_duration_ms": 500, "create_response": false}}}}}},
+    {"server": {"type": "input_audio_buffer.speech_started", "item_id": "u1", "audio_start_ms": 0}},
+    {"server": {"type": "input_audio_buffer.speech_stopped", "item_id": "u1", "audio_end_ms": 900}},
+    {"server": {"type": "input_audio_buffer.committed", "item_id": "u1"}},
+    {"server": {"type": "conversation.item.input_audio_transcription.completed", "item_id": "u1", "content_index": 0, "transcript": "Time in Tokyo?"}},
+    {"tail": ""},
+    {"server": {"type": "response.created", "response": {"id": "r1"}}},
+    {"server": {"type": "response.done", "response": {"id": "r1", "status": "completed", "output": [{"type": "function_call", "id": "fc1", "call_id": "c1", "name": "clock", "arguments": "{\"zone\":\"Asia/Tokyo\"}"}]}}},
+    {"results": [{"call_id": "c1", "output": "10:00"}]},
+    {"server": {"type": "response.created", "response": {"id": "r2"}}},
+    {"spoke": true},
+    {"sound": 60},
+    {"server": {"type": "response.output_item.added", "response_id": "r2", "item": {"id": "i2", "type": "message"}}},
+    {"server": {"type": "response.output_audio.delta", "response_id": "r2", "item_id": "i2", "delta": "AAAAAAAAAAAAAAAAAAAAAAAAAAA="}},
+    {"server": {"type": "response.output_audio_transcript.delta", "response_id": "r2", "item_id": "i2", "delta": "It is 10:00 in Tokyo, and not yet in Lima."}},
+    {"server": {"type": "response.done", "response": {"id": "r2", "status": "completed", "output": [{"type": "message", "id": "i2"}]}}},
+    {"ended": true},
+    {"weighed": 1, "meant": "nothing"},
+    {"played_all": true}
+   ],
+   "sent": [
+    {"type": "session.update", "session": {"type": "realtime", "instructions": "You are Caboose.", "output_modalities": ["audio"], "audio": {"input": {"format": {"type": "audio/pcm", "rate": 1000}, "turn_detection": {"type": "server_vad", "silence_duration_ms": 500, "create_response": false}, "transcription": {"model": "transcribe"}}, "output": {"format": {"type": "audio/pcm", "rate": 1000}}}, "tools": [{"type": "function", "name": "clock", "description": "The time in a place.", "parameters": {"type": "object", "properties": {"zone": {"type": "string"}}, "required": ["zone"]}}], "tool_choice": "auto"}},
+    {"type": "response.create"},
+    {"type": "conversation.item.create", "item": {"type": "function_call_output", "call_id": "c1", "output": "10:00"}},
+    {"type": "response.create"}
+   ],
+   "effects": ["ready", "tail", "calls clock", "play 20", "weigh 1 clock 60", "turn"],
+   "turns": [{"user": "Time in Tokyo?", "assistant": "It is 10:00 in Tokyo, and not yet in Lima.", "calls": [{"call_id": "c1", "name": "clock", "arguments": "{\"zone\":\"Asia/Tokyo\"}", "output": "10:00"}], "cut": false, "key": "u1"}]
+  },
+  {
+   "name": "words that stopped the answer to a call are answered, also a remark",
+   "config": {"instructions": "You are Caboose.", "tools": [{"type": "function", "name": "clock", "description": "The time in a place.", "parameters": {"type": "object", "properties": {"zone": {"type": "string"}}, "required": ["zone"]}}], "history": [], "rate": 1000, "max_rounds": 3, "transcribe": "transcribe"},
+   "events": [
+    {"server": {"type": "session.created", "session": {"id": "s1"}}},
+    {"server": {"type": "session.updated", "session": {"id": "s1", "audio": {"input": {"turn_detection": {"type": "server_vad", "silence_duration_ms": 500, "create_response": false}}}}}},
+    {"server": {"type": "input_audio_buffer.speech_started", "item_id": "u1", "audio_start_ms": 0}},
+    {"server": {"type": "input_audio_buffer.speech_stopped", "item_id": "u1", "audio_end_ms": 900}},
+    {"server": {"type": "input_audio_buffer.committed", "item_id": "u1"}},
+    {"server": {"type": "conversation.item.input_audio_transcription.completed", "item_id": "u1", "content_index": 0, "transcript": "Time in Tokyo?"}},
+    {"tail": ""},
+    {"server": {"type": "response.created", "response": {"id": "r1"}}},
+    {"server": {"type": "response.done", "response": {"id": "r1", "status": "completed", "output": [{"type": "function_call", "id": "fc1", "call_id": "c1", "name": "clock", "arguments": "{\"zone\":\"Asia/Tokyo\"}"}]}}},
+    {"results": [{"call_id": "c1", "output": "10:00"}]},
+    {"server": {"type": "response.created", "response": {"id": "r2"}}},
+    {"server": {"type": "response.output_item.added", "response_id": "r2", "item": {"id": "i2", "type": "message"}}},
+    {"server": {"type": "response.output_audio.delta", "response_id": "r2", "item_id": "i2", "delta": "AAAAAAAAAAAAAAAAAAAAAAAAAAA="}},
+    {"server": {"type": "response.output_audio_transcript.delta", "response_id": "r2", "item_id": "i2", "delta": "It is 10:00 in Tokyo."}},
+    {"played_ms": 5},
+    {"spoke": true},
+    {"sound": 60},
+    {"ended": true},
+    {"weighed": 1, "meant": "nothing"},
+    {"server": {"type": "response.done", "response": {"id": "r2", "status": "cancelled", "output": [{"type": "message", "id": "i2"}]}}}
+   ],
+   "sent": [
+    {"type": "session.update", "session": {"type": "realtime", "instructions": "You are Caboose.", "output_modalities": ["audio"], "audio": {"input": {"format": {"type": "audio/pcm", "rate": 1000}, "turn_detection": {"type": "server_vad", "silence_duration_ms": 500, "create_response": false}, "transcription": {"model": "transcribe"}}, "output": {"format": {"type": "audio/pcm", "rate": 1000}}}, "tools": [{"type": "function", "name": "clock", "description": "The time in a place.", "parameters": {"type": "object", "properties": {"zone": {"type": "string"}}, "required": ["zone"]}}], "tool_choice": "auto"}},
+    {"type": "response.create"},
+    {"type": "conversation.item.create", "item": {"type": "function_call_output", "call_id": "c1", "output": "10:00"}},
+    {"type": "response.create"},
+    {"type": "conversation.item.truncate", "item_id": "i2", "content_index": 0, "audio_end_ms": 5},
+    {"type": "response.cancel"}
+   ],
+   "effects": ["ready", "tail", "calls clock", "play 20", "stop", "weigh 1 clock 60", "turn", "sound 60", "sound 1000"],
+   "turns": [{"user": "Time in Tokyo?", "assistant": "It is", "calls": [{"call_id": "c1", "name": "clock", "arguments": "{\"zone\":\"Asia/Tokyo\"}", "output": "10:00"}], "cut": true, "key": "u1"}]
+  },
+  {
+   "name": "a look-up called off while the result waits for the next words ends its turn, and those words go on",
+   "config": {"instructions": "You are Caboose.", "tools": [{"type": "function", "name": "clock", "description": "The time in a place.", "parameters": {"type": "object", "properties": {"zone": {"type": "string"}}, "required": ["zone"]}}], "history": [], "rate": 1000, "max_rounds": 3, "transcribe": "transcribe"},
+   "events": [
+    {"server": {"type": "session.created", "session": {"id": "s1"}}},
+    {"server": {"type": "session.updated", "session": {"id": "s1", "audio": {"input": {"turn_detection": {"type": "server_vad", "silence_duration_ms": 500, "create_response": false}}}}}},
+    {"server": {"type": "input_audio_buffer.speech_started", "item_id": "u1", "audio_start_ms": 0}},
+    {"server": {"type": "input_audio_buffer.speech_stopped", "item_id": "u1", "audio_end_ms": 900}},
+    {"server": {"type": "input_audio_buffer.committed", "item_id": "u1"}},
+    {"server": {"type": "conversation.item.input_audio_transcription.completed", "item_id": "u1", "content_index": 0, "transcript": "Time in Tokyo?"}},
+    {"tail": ""},
+    {"server": {"type": "response.created", "response": {"id": "r1"}}},
+    {"server": {"type": "response.done", "response": {"id": "r1", "status": "completed", "output": [{"type": "function_call", "id": "fc1", "call_id": "c1", "name": "clock", "arguments": "{\"zone\":\"Asia/Tokyo\"}"}]}}},
+    {"spoke": true},
+    {"sound": 60},
+    {"ended": true},
+    {"spoke": true},
+    {"sound": 40},
+    {"results": [{"call_id": "c1", "output": "10:00"}]},
+    {"weighed": 1, "meant": "off"},
+    {"ended": true},
+    {"weighed": 2, "meant": "more"}
+   ],
+   "sent": [
+    {"type": "session.update", "session": {"type": "realtime", "instructions": "You are Caboose.", "output_modalities": ["audio"], "audio": {"input": {"format": {"type": "audio/pcm", "rate": 1000}, "turn_detection": {"type": "server_vad", "silence_duration_ms": 500, "create_response": false}, "transcription": {"model": "transcribe"}}, "output": {"format": {"type": "audio/pcm", "rate": 1000}}}, "tools": [{"type": "function", "name": "clock", "description": "The time in a place.", "parameters": {"type": "object", "properties": {"zone": {"type": "string"}}, "required": ["zone"]}}], "tool_choice": "auto"}},
+    {"type": "response.create"},
+    {"type": "conversation.item.create", "item": {"type": "function_call_output", "call_id": "c1", "output": "10:00"}}
+   ],
+   "effects": ["ready", "tail", "calls clock", "weigh 1 clock 60", "turn", "weigh 2 clock 40", "sound 40", "sound 1000"],
+   "turns": [{"user": "Time in Tokyo?", "assistant": "", "calls": [{"call_id": "c1", "name": "clock", "arguments": "{\"zone\":\"Asia/Tokyo\"}", "output": "10:00"}], "cut": false, "key": "u1"}]
+  },
+  {
+   "name": "an answer whose sound never comes does not hold up the words kept during the call",
+   "config": {"instructions": "You are Caboose.", "tools": [{"type": "function", "name": "clock", "description": "The time in a place.", "parameters": {"type": "object", "properties": {"zone": {"type": "string"}}, "required": ["zone"]}}], "history": [], "rate": 1000, "max_rounds": 3, "transcribe": "transcribe"},
+   "events": [
+    {"server": {"type": "session.created", "session": {"id": "s1"}}},
+    {"server": {"type": "session.updated", "session": {"id": "s1", "audio": {"input": {"turn_detection": {"type": "server_vad", "silence_duration_ms": 500, "create_response": false}}}}}},
+    {"server": {"type": "input_audio_buffer.speech_started", "item_id": "u1", "audio_start_ms": 0}},
+    {"server": {"type": "input_audio_buffer.speech_stopped", "item_id": "u1", "audio_end_ms": 900}},
+    {"server": {"type": "input_audio_buffer.committed", "item_id": "u1"}},
+    {"server": {"type": "conversation.item.input_audio_transcription.completed", "item_id": "u1", "content_index": 0, "transcript": "Time in Tokyo?"}},
+    {"tail": ""},
+    {"server": {"type": "response.created", "response": {"id": "r1"}}},
+    {"server": {"type": "response.done", "response": {"id": "r1", "status": "completed", "output": [{"type": "function_call", "id": "fc1", "call_id": "c1", "name": "clock", "arguments": "{\"zone\":\"Asia/Tokyo\"}"}]}}},
+    {"spoke": true},
+    {"sound": 60},
+    {"ended": true},
+    {"weighed": 1, "meant": "more"},
+    {"results": [{"call_id": "c1", "output": "10:00"}]},
+    {"server": {"type": "response.created", "response": {"id": "r2"}}},
+    {"server": {"type": "response.output_item.added", "response_id": "r2", "item": {"id": "i2", "type": "message"}}},
+    {"server": {"type": "response.output_audio_transcript.delta", "response_id": "r2", "item_id": "i2", "delta": "It is 10:00 in Tokyo."}},
+    {"server": {"type": "response.done", "response": {"id": "r2", "status": "completed", "output": [{"type": "message", "id": "i2"}]}}}
+   ],
+   "sent": [
+    {"type": "session.update", "session": {"type": "realtime", "instructions": "You are Caboose.", "output_modalities": ["audio"], "audio": {"input": {"format": {"type": "audio/pcm", "rate": 1000}, "turn_detection": {"type": "server_vad", "silence_duration_ms": 500, "create_response": false}, "transcription": {"model": "transcribe"}}, "output": {"format": {"type": "audio/pcm", "rate": 1000}}}, "tools": [{"type": "function", "name": "clock", "description": "The time in a place.", "parameters": {"type": "object", "properties": {"zone": {"type": "string"}}, "required": ["zone"]}}], "tool_choice": "auto"}},
+    {"type": "response.create"},
+    {"type": "conversation.item.create", "item": {"type": "function_call_output", "call_id": "c1", "output": "10:00"}},
+    {"type": "response.create"}
+   ],
+   "effects": ["ready", "tail", "calls clock", "weigh 1 clock 60", "turn", "sound 60", "sound 1000"],
+   "turns": [{"user": "Time in Tokyo?", "assistant": "It is 10:00 in Tokyo.", "calls": [{"call_id": "c1", "name": "clock", "arguments": "{\"zone\":\"Asia/Tokyo\"}", "output": "10:00"}], "cut": false, "key": "u1"}]
+  },
+  {
+   "name": "a sound that the server took for speech and never ended does not hold up the words kept after it",
+   "config": {"instructions": "You are Caboose.", "tools": [{"type": "function", "name": "clock", "description": "The time in a place.", "parameters": {"type": "object", "properties": {"zone": {"type": "string"}}, "required": ["zone"]}}], "history": [], "rate": 1000, "max_rounds": 3, "transcribe": "transcribe"},
+   "events": [
+    {"server": {"type": "session.created", "session": {"id": "s1"}}},
+    {"server": {"type": "session.updated", "session": {"id": "s1", "audio": {"input": {"turn_detection": {"type": "server_vad", "silence_duration_ms": 500, "create_response": false}}}}}},
+    {"server": {"type": "input_audio_buffer.speech_started", "item_id": "u1", "audio_start_ms": 0}},
+    {"server": {"type": "input_audio_buffer.speech_stopped", "item_id": "u1", "audio_end_ms": 900}},
+    {"server": {"type": "input_audio_buffer.committed", "item_id": "u1"}},
+    {"server": {"type": "conversation.item.input_audio_transcription.completed", "item_id": "u1", "content_index": 0, "transcript": "Time in Tokyo?"}},
+    {"tail": ""},
+    {"server": {"type": "response.created", "response": {"id": "r1"}}},
+    {"server": {"type": "response.done", "response": {"id": "r1", "status": "completed", "output": [{"type": "function_call", "id": "fc1", "call_id": "c1", "name": "clock", "arguments": "{\"zone\":\"Asia/Tokyo\"}"}]}}},
+    {"spoke": true},
+    {"sound": 60},
+    {"ended": true},
+    {"weighed": 1, "meant": "more"},
+    {"results": [{"call_id": "c1", "output": "10:00"}]},
+    {"server": {"type": "response.created", "response": {"id": "r2"}}},
+    {"server": {"type": "input_audio_buffer.speech_started", "item_id": "u2", "audio_start_ms": 0}},
+    {"server": {"type": "response.done", "response": {"id": "r2", "status": "cancelled", "output": []}}}
+   ],
+   "sent": [
+    {"type": "session.update", "session": {"type": "realtime", "instructions": "You are Caboose.", "output_modalities": ["audio"], "audio": {"input": {"format": {"type": "audio/pcm", "rate": 1000}, "turn_detection": {"type": "server_vad", "silence_duration_ms": 500, "create_response": false}, "transcription": {"model": "transcribe"}}, "output": {"format": {"type": "audio/pcm", "rate": 1000}}}, "tools": [{"type": "function", "name": "clock", "description": "The time in a place.", "parameters": {"type": "object", "properties": {"zone": {"type": "string"}}, "required": ["zone"]}}], "tool_choice": "auto"}},
+    {"type": "response.create"},
+    {"type": "conversation.item.create", "item": {"type": "function_call_output", "call_id": "c1", "output": "10:00"}},
+    {"type": "response.create"},
+    {"type": "response.cancel"}
+   ],
+   "effects": ["ready", "tail", "calls clock", "weigh 1 clock 60", "stop", "turn", "sound 60", "sound 1000"],
+   "turns": [{"user": "Time in Tokyo?", "assistant": "", "calls": [{"call_id": "c1", "name": "clock", "arguments": "{\"zone\":\"Asia/Tokyo\"}", "output": "10:00"}], "cut": true, "key": "u1"}]
   }
  ],
  "own": {
@@ -11387,31 +11918,47 @@
     "effects": ["sound 40", "write u1 40", "tail", "sound 40", "tail"], "turns": []
    },
    {
-    "name": "what the person says while a call runs goes after its result, and one answer is for both; the call waits for no words",
+    "name": "what the person says while a call runs goes after its answer, as a turn of its own; the call waits for no words",
     "events": [
-     { "spoke": true }, { "sound": 40 }, { "ended": true },
-     { "server": { "type": "input_audio_buffer.committed", "item_id": "u1" } },
-     { "tail": "" },
-     { "server": { "type": "response.created", "response": { "id": "r1" } } },
-     { "server": { "type": "response.done", "response": { "id": "r1", "status": "completed", "output": [{ "type": "function_call", "call_id": "c1", "name": "ask", "arguments": "{\"question\":\"Café?\"}" }] } } },
-     { "spoke": true }, { "sound": 60 }, { "ended": true }, { "spoke": true }, { "sound": 20 }, { "ended": false },
-     { "results": [{ "call_id": "c1", "output": "Open." }] },
-     { "server": { "type": "input_audio_buffer.committed", "item_id": "u2" } },
-     { "tail": "" },
-     { "server": { "type": "response.created", "response": { "id": "r2" } } },
-     { "server": { "type": "response.output_item.added", "response_id": "r2", "item": { "id": "i2", "type": "message" } } },
-     { "server": { "type": "response.output_audio.delta", "response_id": "r2", "item_id": "i2", "delta": "AAAAAAAAAAAAAAAAAAAAAAAAAAA=" } },
-     { "server": { "type": "response.output_text.delta", "response_id": "r2", "item_id": "i2", "delta": "It is open." } },
-     { "server": { "type": "response.done", "response": { "id": "r2", "status": "completed", "output": [{ "type": "message", "id": "i2" }] } } },
-     { "played_all": true }
+     {"spoke": true},
+     {"sound": 40},
+     {"ended": true},
+     {"server": {"type": "input_audio_buffer.committed", "item_id": "u1"}},
+     {"tail": ""},
+     {"server": {"type": "response.created", "response": {"id": "r1"}}},
+     {"server": {"type": "response.done", "response": {"id": "r1", "status": "completed", "output": [{"type": "function_call", "call_id": "c1", "name": "ask", "arguments": "{\"question\":\"Café?\"}"}]}}},
+     {"spoke": true},
+     {"sound": 60},
+     {"ended": true},
+     {"spoke": true},
+     {"sound": 20},
+     {"ended": false},
+     {"results": [{"call_id": "c1", "output": "Open."}]},
+     {"server": {"type": "response.created", "response": {"id": "r2"}}},
+     {"server": {"type": "response.output_item.added", "response_id": "r2", "item": {"id": "i2", "type": "message"}}},
+     {"server": {"type": "response.output_audio.delta", "response_id": "r2", "item_id": "i2", "delta": "AAAAAAAAAAAAAAAAAAAAAAAAAAA="}},
+     {"server": {"type": "response.output_text.delta", "response_id": "r2", "item_id": "i2", "delta": "It is open."}},
+     {"server": {"type": "response.done", "response": {"id": "r2", "status": "completed", "output": [{"type": "message", "id": "i2"}]}}},
+     {"played_all": true},
+     {"server": {"type": "input_audio_buffer.committed", "item_id": "u2"}},
+     {"tail": ""},
+     {"server": {"type": "response.created", "response": {"id": "r3"}}},
+     {"server": {"type": "response.output_item.added", "response_id": "r3", "item": {"id": "i3", "type": "message"}}},
+     {"server": {"type": "response.output_audio.delta", "response_id": "r3", "item_id": "i3", "delta": "AAAAAAAAAAAAAAAAAAAAAAAAAAA="}},
+     {"server": {"type": "response.output_text.delta", "response_id": "r3", "item_id": "i3", "delta": "Till six."}},
+     {"server": {"type": "response.done", "response": {"id": "r3", "status": "completed", "output": [{"type": "message", "id": "i3"}]}}},
+     {"played_all": true}
     ],
     "sent": [
-     { "type": "input_audio_buffer.commit" }, { "type": "response.create" },
-     { "type": "conversation.item.create", "item": { "type": "function_call_output", "call_id": "c1", "output": "Open." } },
-     { "type": "input_audio_buffer.commit" }, { "type": "response.create" }
+     {"type": "input_audio_buffer.commit"},
+     {"type": "response.create"},
+     {"type": "conversation.item.create", "item": {"type": "function_call_output", "call_id": "c1", "output": "Open."}},
+     {"type": "response.create"},
+     {"type": "input_audio_buffer.commit"},
+     {"type": "response.create"}
     ],
-    "effects": ["sound 40", "write u1 40", "tail", "calls ask", "sound 60", "write u2 60", "tail", "play 20", "turn"],
-    "turns": [{ "user": "[Spoken]", "assistant": "It is open.", "calls": [{ "call_id": "c1", "name": "ask", "arguments": "{\"question\":\"Café?\"}", "output": "Open." }], "cut": false, "key": "u1" }]
+    "effects": ["sound 40", "write u1 40", "tail", "calls ask", "weigh 1 ask 60", "play 20", "turn", "sound 60", "write u2 60", "tail", "play 20", "turn"],
+    "turns": [{"user": "[Spoken]", "assistant": "It is open.", "calls": [{"call_id": "c1", "name": "ask", "arguments": "{\"question\":\"Café?\"}", "output": "Open."}], "cut": false, "key": "u1"}, {"user": "[Spoken]", "assistant": "Till six.", "calls": [], "cut": false, "key": "u2"}]
    },
    {
     "name": "an answer in text alone is saved at once",
@@ -11705,7 +12252,7 @@
     "lost": "server_error"
    },
    {
-    "name": "two ends of words that go together and are both refused are one lost answer, and the turn with its call is saved",
+    "name": "two ends of words that go together and are both refused are one lost answer",
     "events": [
      {"spoke": true},
      {"sound": 40},
@@ -11721,6 +12268,12 @@
      {"sound": 20},
      {"ended": true},
      {"results": [{"call_id": "c1", "output": "Open."}]},
+     {"server": {"type": "response.created", "response": {"id": "r2"}}},
+     {"server": {"type": "response.output_item.added", "response_id": "r2", "item": {"id": "i2", "type": "message"}}},
+     {"server": {"type": "response.output_audio.delta", "response_id": "r2", "item_id": "i2", "delta": "AAAAAAAAAAAAAAAAAAAAAAAAAAA="}},
+     {"server": {"type": "response.output_text.delta", "response_id": "r2", "item_id": "i2", "delta": "It is open."}},
+     {"server": {"type": "response.done", "response": {"id": "r2", "status": "completed", "output": [{"type": "message", "id": "i2"}]}}},
+     {"played_all": true},
      {"server": {"type": "error", "error": {"type": "invalid_request_error", "code": "rate_limit_exceeded", "message": "not now"}}},
      {"server": {"type": "error", "error": {"type": "invalid_request_error", "code": "rate_limit_exceeded", "message": "not now"}}}
     ],
@@ -11728,15 +12281,16 @@
      {"type": "input_audio_buffer.commit"},
      {"type": "response.create"},
      {"type": "conversation.item.create", "item": {"type": "function_call_output", "call_id": "c1", "output": "Open."}},
+     {"type": "response.create"},
      {"type": "input_audio_buffer.commit"},
      {"type": "input_audio_buffer.commit"}
     ],
-    "effects": ["sound 40", "write u1 40", "tail", "calls ask", "sound 60", "sound 20", "turn"],
-    "turns": [{"user": "[Spoken]", "assistant": "", "calls": [{"call_id": "c1", "name": "ask", "arguments": "{\"question\":\"Café?\"}", "output": "Open."}], "cut": false, "key": "u1"}],
+    "effects": ["sound 40", "write u1 40", "tail", "calls ask", "weigh 1 ask 60", "weigh 2 ask 20", "play 20", "turn", "sound 60", "sound 20"],
+    "turns": [{"user": "[Spoken]", "assistant": "It is open.", "calls": [{"call_id": "c1", "name": "ask", "arguments": "{\"question\":\"Café?\"}", "output": "Open."}], "cut": false, "key": "u1"}],
     "lost": "rate_limit_exceeded"
    },
    {
-    "name": "of two ends of words that go together the first is refused, and the answer is for the call and the second",
+    "name": "of two ends of words that go together the first is refused, and the answer is for the second",
     "events": [
      {"spoke": true},
      {"sound": 40},
@@ -11752,26 +12306,33 @@
      {"sound": 20},
      {"ended": true},
      {"results": [{"call_id": "c1", "output": "Open."}]},
-     {"server": {"type": "error", "error": {"type": "invalid_request_error", "code": "rate_limit_exceeded", "message": "not now"}}},
-     {"server": {"type": "input_audio_buffer.committed", "item_id": "u3"}},
-     {"tail": ""},
      {"server": {"type": "response.created", "response": {"id": "r2"}}},
      {"server": {"type": "response.output_item.added", "response_id": "r2", "item": {"id": "i2", "type": "message"}}},
      {"server": {"type": "response.output_audio.delta", "response_id": "r2", "item_id": "i2", "delta": "AAAAAAAAAAAAAAAAAAAAAAAAAAA="}},
      {"server": {"type": "response.output_text.delta", "response_id": "r2", "item_id": "i2", "delta": "It is open."}},
      {"server": {"type": "response.done", "response": {"id": "r2", "status": "completed", "output": [{"type": "message", "id": "i2"}]}}},
+     {"played_all": true},
+     {"server": {"type": "error", "error": {"type": "invalid_request_error", "code": "rate_limit_exceeded", "message": "not now"}}},
+     {"server": {"type": "input_audio_buffer.committed", "item_id": "u3"}},
+     {"tail": ""},
+     {"server": {"type": "response.created", "response": {"id": "r3"}}},
+     {"server": {"type": "response.output_item.added", "response_id": "r3", "item": {"id": "i3", "type": "message"}}},
+     {"server": {"type": "response.output_audio.delta", "response_id": "r3", "item_id": "i3", "delta": "AAAAAAAAAAAAAAAAAAAAAAAAAAA="}},
+     {"server": {"type": "response.output_text.delta", "response_id": "r3", "item_id": "i3", "delta": "Till six."}},
+     {"server": {"type": "response.done", "response": {"id": "r3", "status": "completed", "output": [{"type": "message", "id": "i3"}]}}},
      {"played_all": true}
     ],
     "sent": [
      {"type": "input_audio_buffer.commit"},
      {"type": "response.create"},
      {"type": "conversation.item.create", "item": {"type": "function_call_output", "call_id": "c1", "output": "Open."}},
+     {"type": "response.create"},
      {"type": "input_audio_buffer.commit"},
      {"type": "input_audio_buffer.commit"},
      {"type": "response.create"}
     ],
-    "effects": ["sound 40", "write u1 40", "tail", "calls ask", "sound 60", "sound 20", "write u3 20", "tail", "play 20", "turn"],
-    "turns": [{"user": "[Spoken]", "assistant": "It is open.", "calls": [{"call_id": "c1", "name": "ask", "arguments": "{\"question\":\"Café?\"}", "output": "Open."}], "cut": false, "key": "u1"}],
+    "effects": ["sound 40", "write u1 40", "tail", "calls ask", "weigh 1 ask 60", "weigh 2 ask 20", "play 20", "turn", "sound 60", "sound 20", "write u3 20", "tail", "play 20", "turn"],
+    "turns": [{"user": "[Spoken]", "assistant": "It is open.", "calls": [{"call_id": "c1", "name": "ask", "arguments": "{\"question\":\"Café?\"}", "output": "Open."}], "cut": false, "key": "u1"}, {"user": "[Spoken]", "assistant": "Till six.", "calls": [], "cut": false, "key": "u3"}],
     "lost": ""
    },
    {
@@ -11788,6 +12349,12 @@
      {"sound": 60},
      {"ended": true},
      {"results": [{"call_id": "c1", "output": "Open."}]},
+     {"server": {"type": "response.created", "response": {"id": "r2"}}},
+     {"server": {"type": "response.output_item.added", "response_id": "r2", "item": {"id": "i2", "type": "message"}}},
+     {"server": {"type": "response.output_audio.delta", "response_id": "r2", "item_id": "i2", "delta": "AAAAAAAAAAAAAAAAAAAAAAAAAAA="}},
+     {"server": {"type": "response.output_text.delta", "response_id": "r2", "item_id": "i2", "delta": "It is open."}},
+     {"server": {"type": "response.done", "response": {"id": "r2", "status": "completed", "output": [{"type": "message", "id": "i2"}]}}},
+     {"played_all": true},
      {"server": {"type": "error", "error": {"type": "invalid_request_error", "code": "rate_limit_exceeded", "message": "not now"}}},
      {"spoke": true},
      {"sound": 20},
@@ -11798,15 +12365,16 @@
      {"type": "input_audio_buffer.commit"},
      {"type": "response.create"},
      {"type": "conversation.item.create", "item": {"type": "function_call_output", "call_id": "c1", "output": "Open."}},
+     {"type": "response.create"},
      {"type": "input_audio_buffer.commit"},
      {"type": "input_audio_buffer.commit"}
     ],
-    "effects": ["sound 40", "write u1 40", "tail", "calls ask", "sound 60", "turn", "sound 20", "failed rate_limit_exceeded"],
-    "turns": [{"user": "[Spoken]", "assistant": "", "calls": [{"call_id": "c1", "name": "ask", "arguments": "{\"question\":\"Café?\"}", "output": "Open."}], "cut": false, "key": "u1"}],
+    "effects": ["sound 40", "write u1 40", "tail", "calls ask", "weigh 1 ask 60", "play 20", "turn", "sound 60", "sound 20", "failed rate_limit_exceeded"],
+    "turns": [{"user": "[Spoken]", "assistant": "It is open.", "calls": [{"call_id": "c1", "name": "ask", "arguments": "{\"question\":\"Café?\"}", "output": "Open."}], "cut": false, "key": "u1"}],
     "lost": "rate_limit_exceeded"
    },
    {
-    "name": "the person speaks again before the end of words after a call is taken: the turn with its call is saved",
+    "name": "the person speaks again before the end of the words kept during a call is taken",
     "events": [
      {"spoke": true},
      {"sound": 40},
@@ -11819,30 +12387,81 @@
      {"sound": 60},
      {"ended": true},
      {"results": [{"call_id": "c1", "output": "Open."}]},
+     {"server": {"type": "response.created", "response": {"id": "r2"}}},
+     {"server": {"type": "response.output_item.added", "response_id": "r2", "item": {"id": "i2", "type": "message"}}},
+     {"server": {"type": "response.output_audio.delta", "response_id": "r2", "item_id": "i2", "delta": "AAAAAAAAAAAAAAAAAAAAAAAAAAA="}},
+     {"server": {"type": "response.output_text.delta", "response_id": "r2", "item_id": "i2", "delta": "It is open."}},
+     {"server": {"type": "response.done", "response": {"id": "r2", "status": "completed", "output": [{"type": "message", "id": "i2"}]}}},
+     {"played_all": true},
      {"spoke": true},
      {"server": {"type": "error", "error": {"type": "invalid_request_error", "code": "rate_limit_exceeded", "message": "not now"}}},
      {"sound": 20},
      {"ended": true},
      {"server": {"type": "input_audio_buffer.committed", "item_id": "u3"}},
      {"tail": ""},
-     {"server": {"type": "response.created", "response": {"id": "r2"}}},
-     {"server": {"type": "response.output_item.added", "response_id": "r2", "item": {"id": "i2", "type": "message"}}},
-     {"server": {"type": "response.output_audio.delta", "response_id": "r2", "item_id": "i2", "delta": "AAAAAAAAAAAAAAAAAAAAAAAAAAA="}},
-     {"server": {"type": "response.output_text.delta", "response_id": "r2", "item_id": "i2", "delta": "It is open."}},
-     {"server": {"type": "response.done", "response": {"id": "r2", "status": "completed", "output": [{"type": "message", "id": "i2"}]}}},
+     {"server": {"type": "response.created", "response": {"id": "r3"}}},
+     {"server": {"type": "response.output_item.added", "response_id": "r3", "item": {"id": "i3", "type": "message"}}},
+     {"server": {"type": "response.output_audio.delta", "response_id": "r3", "item_id": "i3", "delta": "AAAAAAAAAAAAAAAAAAAAAAAAAAA="}},
+     {"server": {"type": "response.output_text.delta", "response_id": "r3", "item_id": "i3", "delta": "Till six."}},
+     {"server": {"type": "response.done", "response": {"id": "r3", "status": "completed", "output": [{"type": "message", "id": "i3"}]}}},
      {"played_all": true}
     ],
     "sent": [
      {"type": "input_audio_buffer.commit"},
      {"type": "response.create"},
      {"type": "conversation.item.create", "item": {"type": "function_call_output", "call_id": "c1", "output": "Open."}},
+     {"type": "response.create"},
      {"type": "input_audio_buffer.commit"},
      {"type": "input_audio_buffer.commit"},
      {"type": "response.create"}
     ],
-    "effects": ["sound 40", "write u1 40", "tail", "calls ask", "sound 60", "turn", "sound 20", "write u3 20", "tail", "play 20", "turn"],
-    "turns": [{"user": "[Spoken]", "assistant": "", "calls": [{"call_id": "c1", "name": "ask", "arguments": "{\"question\":\"Café?\"}", "output": "Open."}], "cut": false, "key": "u1"}, {"user": "[Spoken]", "assistant": "It is open.", "calls": [], "cut": false, "key": "u3"}],
+    "effects": ["sound 40", "write u1 40", "tail", "calls ask", "weigh 1 ask 60", "play 20", "turn", "sound 60", "sound 20", "write u3 20", "tail", "play 20", "turn"],
+    "turns": [{"user": "[Spoken]", "assistant": "It is open.", "calls": [{"call_id": "c1", "name": "ask", "arguments": "{\"question\":\"Café?\"}", "output": "Open."}], "cut": false, "key": "u1"}, {"user": "[Spoken]", "assistant": "Till six.", "calls": [], "cut": false, "key": "u3"}],
     "lost": ""
+   },
+   {
+    "name": "the person speaks over the answer to a call with words still kept: both go together",
+    "events": [
+     {"spoke": true},
+     {"sound": 40},
+     {"ended": true},
+     {"server": {"type": "input_audio_buffer.committed", "item_id": "u1"}},
+     {"tail": ""},
+     {"server": {"type": "response.created", "response": {"id": "r1"}}},
+     {"server": {"type": "response.done", "response": {"id": "r1", "status": "completed", "output": [{"type": "function_call", "call_id": "c1", "name": "ask", "arguments": "{\"question\":\"Café?\"}"}]}}},
+     {"spoke": true},
+     {"sound": 60},
+     {"ended": true},
+     {"spoke": true},
+     {"sound": 20},
+     {"ended": false},
+     {"results": [{"call_id": "c1", "output": "Open."}]},
+     {"server": {"type": "response.created", "response": {"id": "r2"}}},
+     {"server": {"type": "response.output_item.added", "response_id": "r2", "item": {"id": "i2", "type": "message"}}},
+     {"server": {"type": "response.output_audio.delta", "response_id": "r2", "item_id": "i2", "delta": "AAAAAAAAAAAAAAAAAAAAAAAAAAA="}},
+     {"server": {"type": "response.output_text.delta", "response_id": "r2", "item_id": "i2", "delta": "It is open."}},
+     {"played_ms": 5},
+     {"spoke": true},
+     {"sound": 20},
+     {"ended": true},
+     {"server": {"type": "response.done", "response": {"id": "r2", "status": "cancelled", "output": [{"type": "message", "id": "i2"}]}}},
+     {"server": {"type": "input_audio_buffer.committed", "item_id": "u2"}},
+     {"server": {"type": "input_audio_buffer.committed", "item_id": "u3"}},
+     {"tail": ""}
+    ],
+    "sent": [
+     {"type": "input_audio_buffer.commit"},
+     {"type": "response.create"},
+     {"type": "conversation.item.create", "item": {"type": "function_call_output", "call_id": "c1", "output": "Open."}},
+     {"type": "response.create"},
+     {"type": "conversation.item.truncate", "item_id": "i2", "content_index": 0, "audio_end_ms": 5},
+     {"type": "response.cancel"},
+     {"type": "input_audio_buffer.commit"},
+     {"type": "input_audio_buffer.commit"},
+     {"type": "response.create"}
+    ],
+    "effects": ["sound 40", "write u1 40", "tail", "calls ask", "weigh 1 ask 60", "play 20", "stop", "weigh 3 ask 20", "turn", "sound 60", "sound 20", "write u2 60", "tail", "write u3 20"],
+    "turns": [{"user": "[Spoken]", "assistant": "It is", "calls": [{"call_id": "c1", "name": "ask", "arguments": "{\"question\":\"Café?\"}", "output": "Open."}], "cut": true, "key": "u1"}]
    }
   ]
  },
@@ -12460,7 +13079,8 @@
   { "name": "a voice over the answer begins when the guard is sure, from its first part", "frames": [{ "mic": -65, "out": -100, "n": 20 }, { "mic": -45, "out": -20, "n": 30 }, { "mic": -10, "out": -20, "n": 15 }, { "mic": -10, "out": -100, "n": 5 }, { "mic": -65, "out": -100, "n": 20 }], "heard": ["start 64", "end 82"], "sounds": 34 },
   { "name": "words that begin as the answer ends keep their first parts", "frames": [{ "mic": -65, "out": -100, "n": 20 }, { "mic": -45, "out": -20, "n": 30 }, { "mic": -45, "out": -100, "n": 6 }, { "mic": -10, "out": -100, "n": 20 }, { "mic": -65, "out": -100, "n": 20 }], "heard": ["start 65", "end 88"], "sounds": 34 },
   { "name": "a headset hears the person over the answer at once", "frames": [{ "mic": -50, "out": -10, "headset": true, "n": 20 }, { "mic": -25, "out": -10, "headset": true, "n": 10 }, { "mic": -50, "out": -10, "headset": true, "n": 20 }], "heard": ["start 25", "end 42"], "sounds": 28 },
-  { "name": "a mute drops what was said up to it", "frames": [{ "mic": -50, "out": -100, "n": 20 }, { "mic": -25, "out": -100, "n": 10 }, { "mic": -25, "out": -100, "muted": true, "n": 5 }, { "mic": -50, "out": -100, "n": 20 }], "heard": ["start 25", "nobody 30"], "sounds": 15 }
+  { "name": "a mute drops what was said up to it", "frames": [{ "mic": -50, "out": -100, "n": 20 }, { "mic": -25, "out": -100, "n": 10 }, { "mic": -25, "out": -100, "muted": true, "n": 5 }, { "mic": -50, "out": -100, "n": 20 }], "heard": ["start 25", "nobody 30"], "sounds": 15 },
+  {"name": "a quiet voice during a look-up", "soft": true, "frames": [{"mic": -60, "out": -100, "n": 20}, {"mic": -39, "out": -100, "n": 10}, {"mic": -60, "out": -100, "n": 20}], "heard": ["start 25", "end 42"], "sounds": 28}
  ],
  "earlier": [
   { "name": "nothing was said", "history": [], "text": "" },
@@ -13957,5 +14577,37 @@
    { "name": "a refused model that is not the one that would talk", "models": [{ "id": "a", "name": "Talk A", "realtime": true, "probed": false }, { "id": "b", "name": "Talk B", "realtime": true, "probed": false }], "picked": "a", "refused": ["b"], "line": "" },
    { "name": "no realtime model", "models": [{ "id": "a", "name": "Chat A", "realtime": false, "probed": false }], "picked": "", "refused": ["a"], "line": "" }
   ]
- }
+ },
+ "meant": {
+  "about": "What words said during a look-up are for it. A case gives what is asked of the decision model, the words, the chance of each option, or the yes or no of the chat model to is_off, is_instead and is_nothing where there is no decision model.",
+  "question": "A voice assistant is still looking up what the person asked, see \"asked\". Meanwhile the microphone heard the words in \"said\". What are they?",
+  "options": [["off", "The person calls the look-up off: it should stop, or is not needed any more"], ["wrong", "The person says that the request was wrong or misheard, and what they meant"], ["more", "The person has another question or task for the assistant, about the same or about something else"], ["nothing", "A remark, a filler, thanks, or words to somebody else, with no request to the assistant"]],
+  "is_off": "The assistant is busy with \"asked\". The person now says \"said\". Is \"said\" a wish to stop or drop the first request, such as \"Stop\", \"Never mind\" or \"No, I meant the other one\"? Answer no when it is one more question or task, or a remark.",
+  "is_instead": "The assistant was busy with \"asked\" and is told to drop it by \"said\". Does \"said\" also name what the person wants instead, such as \"No, I meant the other one\"? Answer no when it only stops, such as \"Stop\" or \"Never mind\".",
+  "is_nothing": "The assistant is busy with \"asked\". The microphone now hears \"said\". Is \"said\" something that needs no answer and no action, such as a remark, a filler, thanks or words to another person? Answer no when it is a question or a task.",
+  "cases": [
+   {"name": "called off", "said": "Never mind.", "odds": {"off": 0.9, "wrong": 0.05, "more": 0.03, "nothing": 0.02}, "meant": "off"},
+   {"name": "corrected, which takes the first request back too", "said": "No, I meant the bakery.", "odds": {"off": 0.3, "wrong": 0.5, "more": 0.1, "nothing": 0.1}, "meant": "instead"},
+   {"name": "a remark that may call it off keeps the answer", "said": "This is the best.", "odds": {"off": 0.65, "wrong": 0.06, "more": 0.05, "nothing": 0.24}, "meant": "more"},
+   {"name": "one more question", "said": "And is it open today?", "odds": {"off": 0.05, "wrong": 0.05, "more": 0.85, "nothing": 0.05}, "meant": "more"},
+   {"name": "a remark", "said": "This is the best.", "odds": {"off": 0.05, "wrong": 0.05, "more": 0.05, "nothing": 0.85}, "meant": "nothing"},
+   {"name": "no clear answer is one more question", "said": "Lass es.", "odds": {"off": 0.4, "wrong": 0.1, "more": 0.1, "nothing": 0.4}, "meant": "more"},
+   {"name": "no words", "said": " ", "meant": "nothing"},
+   {"name": "no answer in time", "said": "This is the best.", "silent": true, "meant": "more"},
+   {"name": "the chat model says off", "said": "Stop.", "words": ["yes", "no"], "meant": "off"},
+   {"name": "the chat model says what is wanted instead", "said": "No, the bakery.", "words": ["yes", "yes"], "meant": "instead"},
+   {"name": "the chat model is not sure what is wanted instead", "said": "No, that.", "words": ["yes", "unsure"], "meant": "instead"},
+   {"name": "the chat model says a remark", "said": "This is the best.", "words": ["no", "yes"], "meant": "nothing"},
+   {"name": "the chat model says neither", "said": "And on Monday?", "words": ["no", "no"], "meant": "more"},
+   {"name": "the chat model is not sure", "said": "Lass es.", "words": ["unsure", "unclear"], "meant": "more"}
+  ]
+ },
+ "hold": [
+  {"name": "nobody speaks: the room goes to the server, but not during a look-up", "parts": [["", false], ["", true], ["", true], ["", false]], "kept": "0110"},
+  {"name": "words that begin in a look-up stay on the phone to their end, also when it ends before", "parts": [["", true], ["start", true], ["", false], ["end", false], ["", false]], "kept": "11110"},
+  {"name": "words that began before a look-up go to the server to their end", "parts": [["", false], ["", false], ["", false], ["start", false], ["", true], ["end", true], ["", true]], "kept": "0000001"},
+  {"name": "words that begin as a look-up ends go one way, by their first loud part", "parts": [["stir", true], ["stir", false], ["start", false], ["end", false], ["", false]], "kept": "11110"},
+  {"name": "words whose first loud part went to the server go there to their end", "parts": [["", true], ["stir", false], ["stir", true], ["start", true], ["end", true], ["", true]], "kept": "100001"},
+  {"name": "a click as a look-up ends holds the microphone back for that long only", "parts": [["stir", true], ["stir", false], ["", false], ["stir", false]], "kept": "1100"}
+ ]
 }

@@ -37,15 +37,16 @@ nonisolated extension Wave {
 /// Tells speech from the noise of the room, one level of `frame` seconds at a time. The noise is what the quiet moments of the last two
 /// seconds sound like, so somebody who talks from the first moment is not taken for noise.
 nonisolated struct Ear {
-    private let frame: Double
+    private let frame: Double, floor: Double
     private var last: [Double] = []
     private var frames = 0
     private(set) var spoke = false
     private(set) var quiet = 0.0
     /// What a level must be above to be louder than the room, as far as the room is known.
-    private(set) var limit = 0.02
+    private(set) var limit: Double
 
-    init(frame: Double = 0.05) { self.frame = frame }
+    /// Nothing below `floor` counts, however quiet the room is.
+    init(frame: Double = 0.05, floor: Double = 0.02) { self.frame = frame; self.floor = floor; limit = floor }
 
     /// Somebody is known to speak now.
     mutating func begin() { spoke = true; quiet = 0 }
@@ -59,8 +60,8 @@ nonisolated struct Ear {
         if last.isEmpty, level < 0.0005, frames < 7 { return }
         last.append(level)
         if last.count > 40 { last.removeFirst() }
-        let noise = max(0.01, spoke ? last.min()! : last.sorted()[last.count / 5])
-        limit = max(0.02, noise * 2.2)
+        let noise = max(floor / 2, spoke ? last.min()! : last.sorted()[last.count / 5])
+        limit = max(floor, noise * 2.2)
         if level > limit, frames > 6 { spoke = true; quiet = 0; return }
         if spoke { quiet += frame; return }
         // What was loud before the room was known. A click is shorter than a word.

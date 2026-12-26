@@ -4,6 +4,8 @@ import app.caboose.agent.LiveText
 import app.caboose.agent.RtSetup
 import app.caboose.agent.TextCalls
 import app.caboose.net.RhModel
+import app.caboose.net.Scored
+import app.caboose.net.Word
 import app.caboose.net.parseList
 import kotlinx.serialization.json.*
 import org.junit.Assert.assertEquals
@@ -32,6 +34,7 @@ class RtTalkTest {
         "sound" in e -> RtIn.Sound(ByteArray(e["sound"]!!.jsonPrimitive.int))
         "ended" in e -> RtIn.Ended(e["ended"]!!.jsonPrimitive.boolean)
         "owes" in e -> RtIn.Owes(e["of"]!!.jsonPrimitive.int, e["owes"]!!.jsonPrimitive.boolean)
+        "weighed" in e -> RtIn.Weighed(e["weighed"]!!.jsonPrimitive.int, Meant.valueOf(e.s("meant").uppercase()))
         "results" in e -> RtIn.Results(e["results"]!!.jsonArray.map { it.jsonObject.let { r -> r.s("call_id") to r.s("output") } })
         else -> RtIn.Tail(e.s("tail"))
     }
@@ -45,13 +48,13 @@ class RtTalkTest {
     private fun like(want: JsonElement, got: JsonObject) = if ("key" in want.jsonObject) got else JsonObject(got - "key")
 
     @Test fun everyTalkSendsAndSavesWhatItsCaseSays() {
-        assertEquals(55, each("talks").size)
+        assertEquals(70, each("talks").size)
         each("talks").forEach(::holds)
     }
 
     /** Red while a session that states no turn detection was refused. */
     @Test fun aTalkWithAServerThatHearsNoTurnsSendsAndSavesWhatItsCaseSays() {
-        turnless("own", 27)
+        turnless("own", 28)
     }
 
     /** Red while an answer that only promised to look was the end of the turn. */
@@ -72,9 +75,9 @@ class RtTalkTest {
     }
 
     @Test fun theEarOfThePhoneHearsWhatItsCaseSays() {
-        assertEquals(12, each("ear").size)
+        assertEquals(13, each("ear").size)
         for (case in each("ear")) {
-            val guard = EchoGuard(); val ear = TurnEar(); val heard = mutableListOf<String>(); var sounds = 0; var part = 0
+            val guard = EchoGuard(); val ear = TurnEar("soft" in case); val heard = mutableListOf<String>(); var sounds = 0; var part = 0
             for (f in case["frames"]!!.jsonArray.map { it.jsonObject }) repeat(f["n"]!!.jsonPrimitive.int) {
                 val mic = f["mic"]!!.jsonPrimitive.float
                 val go = guard.hear(byteArrayOf(1, 0), mic, f["out"]!!.jsonPrimitive.float, f["headset"]?.jsonPrimitive?.boolean ?: false); val sig = guard.signal()
@@ -117,6 +120,8 @@ class RtTalkTest {
             is RtOut.Sound -> effects += "sound ${o.pcm.size}"
             is RtOut.Write -> effects += "write ${o.id} ${o.pcm.size}"
             is RtOut.Judge -> effects += "judge ${o.of}: ${o.answer}"
+            is RtOut.Weigh -> effects += "weigh ${o.of} ${o.calls.joinToString(",") { it.name }} ${o.pcm.size}"
+            RtOut.Halt -> effects += "halt"
         }
         assertEquals(name, case["sent"]!!.jsonArray.toList(), sent)
         if ("lost" in case) assertEquals(name, case.s("lost"), talk.lost)
@@ -145,6 +150,37 @@ class RtTalkTest {
         talk.step(RtIn.Owes(judge.of, true)); talk.step(json("""{"type":"response.created","response":{"id":"r2"}}"""))
         val out = talk.step(json("""{"type":"response.done","response":{"id":"r2","status":"completed","output":[{"type":"function_call","call_id":"c1","name":"ask","arguments":"{}"}]}}"""))
         assertEquals("Red while the promise took the place of the question", listOf("Yes."), out.filterIsInstance<RtOut.Calls>().single().calls.map { it.person })
+    }
+
+    /** The question, its options and what follows from each answer. Words nobody understood are one more question. */
+    @Test fun wordsDuringALookUpAreCalledOffMoreOrNothing() = kotlinx.coroutines.runBlocking {
+        val m = cases["meant"]!!.jsonObject
+        assertEquals(m.s("question"), RtMeant.QUESTION)
+        assertEquals(m["options"]!!.jsonArray.map { it.jsonArray.map { x -> x.jsonPrimitive.content }.let { x -> x[0] to x[1] } }, RtMeant.OPTIONS.toList())
+        assertEquals(listOf(m.s("is_off"), m.s("is_instead"), m.s("is_nothing")), listOf(RtMeant.IS_OFF, RtMeant.IS_INSTEAD, RtMeant.IS_NOTHING))
+        assertEquals(14, m["cases"]!!.jsonArray.size)
+        for (c in m["cases"]!!.jsonArray.map { it.jsonObject }) {
+            val words = c["words"]?.jsonArray?.map { it.jsonPrimitive.content }.orEmpty().toMutableList()
+            val got = RtMeant.ask("Get my phone location.", c.s("said"), { _, state, _ ->
+                assertEquals(setOf("asked", "said"), state.keys)
+                c["odds"]?.let { Scored.Of(buildJsonObject { putJsonObject(RtMeant.NAME) { put("probabilities", it) } }) } ?: if ("silent" in c) Scored.Silent else Scored.Missing
+            }) { q, _, _ -> assertTrue(q in listOf(RtMeant.IS_OFF, RtMeant.IS_INSTEAD, RtMeant.IS_NOTHING)); Word.entries.first { it.name.lowercase() == words.first() }.also { words.removeAt(0) } }
+            assertEquals(c.s("name"), c.s("meant"), got.name.lowercase())
+            assertEquals(c.s("name"), emptyList<String>(), words)
+        }
+    }
+
+    @Test fun wordsOfALookUpStayOnThePhoneFromTheirBeginningToTheirEnd() {
+        assertEquals(6, each("hold").size)
+        for (c in each("hold")) {
+            val hold = RtHold()
+            val kept = c["parts"]!!.jsonArray.map { it.jsonArray }.map { p ->
+                val pcm = TurnEar.Out.Sound(ByteArray(2))
+                val heard = when (p[0].jsonPrimitive.content) { "start" -> listOf(TurnEar.Out.Start, pcm, pcm); "end" -> listOf(pcm, TurnEar.Out.End(true)); else -> emptyList() }
+                if (hold.keeps(heard, p[1].jsonPrimitive.boolean, p[0].jsonPrimitive.content == "stir")) "1" else "0"
+            }
+            assertEquals(c.s("name"), c.s("kept"), kept.joinToString(""))
+        }
     }
 
     @Test fun onlyTheSameWordsSayNothingNew() {
@@ -282,7 +318,7 @@ class RtTalkTest {
 
     /** While a call runs the screen shows the question it runs for, and the person's next line only once it is answered too. */
     @Test fun theNextLineIsNotShownAsTheQuestionThatIsWorkedOn() {
-        val all = each("talks").filter { it.s("name").startsWith("words said while a call waits") }
+        val all = each("talks").filter { it.s("name").startsWith("words the server heard while a call waits") }
         assertEquals(2, all.size)
         for (case in all) {
             val name = case.s("name"); val talk = RtTalk(config(case["config"]!!.jsonObject)); val during = mutableSetOf<String>()

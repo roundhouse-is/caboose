@@ -10,11 +10,16 @@ import Foundation
 ///   ended meanwhile, it goes ahead of words that go on, and begins none by itself.
 /// - They end after `Realtime.silenceMs` of quiet, or after `most` parts. Where the room itself became louder, as with a fan that starts, the
 ///   parts turn out to be no louder than the room: then there was nobody, see `Out.end`.
+///
+/// `soft`: it hears only for words during a look-up, for a server that hears the turns. That server's ear is finer than the loop's, and a
+/// quiet noise asks for no answer there, see `RealtimeMeant`, so a quiet voice counts too.
 nonisolated struct TurnEar {
     /// `end`: `real` is false where nobody spoke, or the person muted: no answer is asked for.
     enum Out: Equatable { case start, sound(Data), end(real: Bool) }
 
     private static let frame = 0.04, silence = Double(Realtime.silenceMs) / 1_000
+    /// The least level of a quiet voice, -44 dBFS. The loop's is -34.
+    static let soft = 0.006
     /// Loud parts that make a word: 240 ms.
     static let word = 6
     /// Parts before the first loud one that go too, so that a soft first sound is not lost: 200 ms.
@@ -24,12 +29,15 @@ nonisolated struct TurnEar {
     /// The longest words: 60 s, as in the loop.
     static let most = 1_500
 
-    private var ear = Ear(frame: Self.frame)
+    private var ear: Ear
+    init(soft: Bool = false) { ear = soft ? Ear(frame: Self.frame, floor: Self.soft) : Ear(frame: Self.frame) }
     /// A level of nil is sound that may be the answer's: it counts for nothing.
     private var lead: [(pcm: Data, level: Double?)] = []
     private var maybe: [Data] = [], levels: [Double] = []
     /// `sure`: the guard confirmed the person, so the room is not asked.
     private var on = false, sure = false
+    /// Something loud was heard that may become words.
+    private(set) var stirs = false
 
     /// One part of the microphone: `go` is what the guard gave for it, and `db` its level. `sig` is the guard's signal at this part.
     mutating func hear(_ go: [Data], db: Double, whose: EchoGuard.Whose, sig: EchoGuard.Sig?) -> [Out] {
@@ -53,7 +61,9 @@ nonisolated struct TurnEar {
         guard let pcm = go.last else { return [] }
         ear.hear(level); lead.append((pcm, level))
         if lead.count > Self.kept { lead.removeFirst(lead.count - Self.kept) }
-        guard let from = begun else {
+        let (from, loud) = begun
+        stirs = loud > 0
+        guard loud >= Self.word else {
             if ear.spoke, ear.quiet >= Self.silence { ear.next() }
             return []
         }
@@ -67,7 +77,7 @@ nonisolated struct TurnEar {
     mutating func mute() -> [Out] { clear(); return on ? [end(false)] : [] }
 
     private mutating func start(confirmed: Bool) { on = true; sure = confirmed; levels = []; ear.begin() }
-    private mutating func clear() { lead = []; maybe = [] }
+    private mutating func clear() { lead = []; maybe = []; stirs = false }
     private mutating func end(_ real: Bool) -> Out { on = false; ear.next(); return .end(real: real) }
 
     private mutating func heard(_ level: Double) -> [Out] {
@@ -76,14 +86,33 @@ nonisolated struct TurnEar {
         return [end(sure || levels.count { $0 > ear.limit } >= Self.word)]
     }
 
-    /// Where in `lead` the sound begins that goes on until now, or nil while too little of it is loud.
-    private var begun: Int? {
+    /// Where in `lead` the sound begins that goes on until now, and how many of its parts are loud.
+    private var begun: (from: Int, loud: Int) {
         var from = lead.count, quiet = 0, loud = 0
         for i in lead.indices.reversed() {
             let l = lead[i].level
             if l.map({ $0 > ear.limit }) ?? true { from = i; quiet = 0; if l != nil { loud += 1 } }
             else { quiet += 1; if quiet * 40 >= Realtime.silenceMs { break } }
         }
-        return loud >= Self.word ? from : nil
+        return (from, loud)
+    }
+}
+
+/// Where the server hears the turns, the microphone goes to it as it is heard, but not while the talk holds the person's words, see
+/// `RealtimeTalk.holds`. Words go one way from their first loud part to their end, also when a look-up begins or ends in them: a server that
+/// got only the first syllable would take it for speech, stop the answer and wait for the rest.
+nonisolated struct HoldEar {
+    /// `stir`: something loud goes on that may become words.
+    private var words = false, stir = false, held = false
+
+    /// Whether this part of the microphone, for which `TurnEar` gave `heard`, stays on the iPhone. `stirs` is that of the ear.
+    mutating func keeps(_ heard: [TurnEar.Out], holds: Bool, stirs: Bool) -> Bool {
+        let begins = heard.contains(.start)
+        if !words, !stir, stirs || begins { held = holds }
+        if begins { words = true }
+        stir = stirs
+        let keep = words || stir ? held : holds
+        if heard.contains(where: { if case .end = $0 { true } else { false } }) { words = false }
+        return keep
     }
 }

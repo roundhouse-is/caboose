@@ -123,7 +123,8 @@ nonisolated final class RealtimeStandIn: @unchecked Sendable {
 
     private func take(_ c: NWConnection, _ payload: Data) {
         guard let e = try? JSONSerialization.jsonObject(with: payload) as? [String: Any], let type = e["type"] as? String else { return }
-        lock.withLock { if seen.last != type || type != "input_audio_buffer.append" { seen.append(type) } }
+        let new = lock.withLock { let new = seen.last != type || type != "input_audio_buffer.append"; if new { seen.append(type) }; return new }
+        if new { NotificationCenter.default.post(name: StandIn.changed, object: nil) }
         if !hearsTurns { return turnless(c, type, e, payload) }
         switch type {
         case "conversation.item.create":

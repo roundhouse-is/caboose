@@ -27,6 +27,7 @@ struct RealtimeTests {
         if let ms = e["played_ms"]?.count { return .played(ms: ms) }
         if e["played_all"] != nil { return .playedAll }
         if let on = e["owes"]?.flag { return .owes(of: e["of"]?.count ?? 0, on) }
+        if let of = e["weighed"]?.count { return (e["meant"]?.text).flatMap(Meant.init).map { .weighed(of: of, $0) } }
         if let r = e["results"]?.items { return .results(r.map { ($0["call_id"]?.text ?? "", $0["output"]?.text ?? "") }) }
         if let t = e["tail"]?.text { return .tail(t) }
         if e["interrupt"] != nil { return .interrupt }
@@ -53,16 +54,18 @@ struct RealtimeTests {
         case .sound(let d): "sound \(d.count)"
         case .write(let id, let d): "write \(id) \(d.count)"
         case .judge(let of, _, let answer): "judge \(of): \(answer)"
+        case .weigh(let of, let calls, let d): "weigh \(of) \(calls.map(\.name).joined(separator: ",")) \(d.count)"
+        case .halt: "halt"
         }
     }
 
     @Test func everyTalkSendsAndSavesAsWritten() throws {
-        #expect(each("talks").count == 55)
+        #expect(each("talks").count == 70)
         for c in each("talks") { try holds(c) }
     }
     /// Red while a session that states no turn detection was refused.
     @Test func aTalkWithAServerThatHearsNoTurnsSendsAndSavesAsWritten() throws {
-        try turnless("own", 27)
+        try turnless("own", 28)
     }
     /// Red while an answer that only promised to look was the end of the turn.
     @Test func aPromiseWithoutACallGetsTheCall() throws {
@@ -102,6 +105,40 @@ struct RealtimeTests {
             #expect(kept.map(\.assistant) == ["Let me check, Müller."] && kept.map(\.cut) == [false], "\(after.count)")
         }
     }
+    /// The question, its options and what follows from each answer. Words nobody understood are one more question.
+    @Test func wordsDuringALookUpAreCalledOffMoreOrNothing() async throws {
+        let m = try #require(cases["meant"]), all = m["cases"]?.items ?? []
+        #expect(m["question"]?.text == RealtimeMeant.question.words)
+        #expect((m["options"]?.items ?? []).map { ($0.items ?? []).compactMap(\.text) } == RealtimeMeant.question.options.map { [$0.0, $0.1] })
+        #expect(m["is_off"]?.text == RealtimeMeant.isOff && m["is_instead"]?.text == RealtimeMeant.isInstead && m["is_nothing"]?.text == RealtimeMeant.isNothing)
+        #expect(all.count == 14)
+        for c in all {
+            var words = (c["words"]?.items ?? []).compactMap(\.text)
+            let got = await RealtimeMeant.ask("Get my phone location.", c["said"]?.text ?? "") { q, state, _ in
+                #expect(state["asked"] != nil && state["said"] != nil)
+                if let odds = c["odds"] { return .of(.obj((q[0].name, .obj(("probabilities", odds))))) }
+                return c["silent"] == nil ? .missing : .silent
+            } word: { q, _, _ in
+                #expect([RealtimeMeant.isOff, RealtimeMeant.isInstead, RealtimeMeant.isNothing].contains(q))
+                return DecideWord(rawValue: words.removeFirst())
+            }
+            #expect(got.rawValue == c["meant"]?.text, "\(c["name"]?.text ?? "")")
+            #expect(words.isEmpty, "\(c["name"]?.text ?? "")")
+        }
+    }
+    @Test func wordsOfALookUpStayOnTheIPhoneFromTheirBeginningToTheirEnd() {
+        #expect(each("hold").count == 6)
+        for c in each("hold") {
+            var hold = HoldEar()
+            let kept = (c["parts"]?.items ?? []).map { p -> String in
+                let pcm = TurnEar.Out.sound(Data(count: 2)), heard: [TurnEar.Out]
+                switch p.items?[0].text { case "start": heard = [.start, pcm, pcm]; case "end": heard = [pcm, .end(real: true)]; default: heard = [] }
+                return hold.keeps(heard, holds: p.items?[1].flag == true, stirs: p.items?[0].text == "stir") ? "1" : "0"
+            }
+            #expect(kept.joined() == c["kept"]?.text, "\(c["name"]?.text ?? "")")
+        }
+    }
+
     @Test func onlyTheSameWordsSayNothingNew() {
         #expect(each("same").count == 8)
         for c in each("same") { #expect(Realtime.same(c["result"]?.text ?? "", c["said"]?.text ?? "") == c["same"]?.flag, "\(c["name"]?.text ?? "")") }
@@ -120,9 +157,9 @@ struct RealtimeTests {
         for c in each("lost_lines") { #expect(RealtimeProbeRules.lostLine(c["code"]?.text ?? "") ?? "" == c["line"]?.text) }
     }
     @Test func theEarOfTheIPhoneHearsWhatItsCaseSays() {
-        #expect(each("ear").count == 12)
+        #expect(each("ear").count == 13)
         for c in each("ear") {
-            var g = EchoGuard(), ear = TurnEar(), heard: [String] = [], sounds = 0, part = 0
+            var g = EchoGuard(), ear = TurnEar(soft: c["soft"] != nil), heard: [String] = [], sounds = 0, part = 0
             for f in c["frames"]?.items ?? [] {
                 for _ in 0..<(f["n"]?.count ?? 1) {
                     let mic = f["mic"]?.double ?? 0
@@ -176,7 +213,7 @@ struct RealtimeTests {
     }
     /// While a call runs the screen shows the question it runs for, and the person's next line only once it is answered too.
     @Test func theNextLineIsNotShownAsTheQuestionThatIsWorkedOn() throws {
-        let all = each("talks").filter { $0["name"]?.text?.hasPrefix("words said while a call waits") == true }
+        let all = each("talks").filter { $0["name"]?.text?.hasPrefix("words the server heard while a call waits") == true }
         #expect(all.count == 2)
         for c in all {
             let name = c["name"]?.text ?? ""

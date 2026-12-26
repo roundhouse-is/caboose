@@ -78,6 +78,10 @@ object RtWire {
     const val NOT_RUN = "Not run: too many calls for one question. Call no tool now. Ask the user in one short sentence what they meant."
     /** The output of a call on words too few to act on. */
     const val FRAGMENT = "Not run: the user said only a fragment. Call no tool now. Answer in a few words, or ask the user to say more."
+    /** The output of a call that the person called off while it ran. */
+    const val OFF = "Stopped: the user called this off, so nothing was found. Go by what they say next."
+    /** A result as the user's text, where newer words of theirs are in the conversation already: some servers take no output after them. */
+    fun found(output: String) = "[From the app, not the user: this is what ask found. $output]"
     /** Fewer words than this are a fragment: a filler or a sound, never a request to act on, but see [acts]. */
     const val LEAST_WORDS = 2
     /** As many letters as this are a request in a script that puts no space between words. Fillers there have up to three. */

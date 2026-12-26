@@ -37,15 +37,16 @@ internal fun capture(
 
 /**
  * Tells speech from the noise of the room, one level of [frameMs] at a time. The noise is what the quiet moments of the last two seconds
- * sound like, so somebody who talks from the first moment is not taken for noise: the first short pause gives them away.
+ * sound like, so somebody who talks from the first moment is not taken for noise: the first short pause gives them away. Nothing below
+ * [floor] counts, however quiet the room is.
  */
-internal class Ear(private val frameMs: Int = 50) {
+internal class Ear(private val frameMs: Int = 50, private val floor: Float = 0.02f) {
     private val last = ArrayDeque<Float>()
     private var frames = 0
     var spoke = false; private set
     var quietMs = 0; private set
     /** What a level must be above to be louder than the room, as far as the room is known. */
-    var limit = 0.02f; private set
+    var limit = floor; private set
 
     /** Somebody is known to speak now. */
     fun begin() { spoke = true; quietMs = 0 }
@@ -59,8 +60,8 @@ internal class Ear(private val frameMs: Int = 50) {
         frames++
         last.addLast(l); if (last.size > WINDOW) last.removeFirst()
         // Speech has few pauses, so while it lasts the quietest of them is the room.
-        val noise = maxOf(0.01f, if (spoke) last.min() else last.sorted()[last.size / 5])
-        limit = maxOf(0.02f, noise * 2.2f)
+        val noise = maxOf(floor / 2, if (spoke) last.min() else last.sorted()[last.size / 5])
+        limit = maxOf(floor, noise * 2.2f)
         if (l > limit && frames > START) { spoke = true; quietMs = 0; return }
         if (spoke) { quietMs += frameMs; return }
         // What was loud before the room was known. A click or the tail of a sound is shorter than a word.

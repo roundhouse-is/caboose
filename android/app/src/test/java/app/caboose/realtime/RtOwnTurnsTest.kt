@@ -85,6 +85,41 @@ internal class TurnlessServer(private val answers: List<Answer>, private val com
     }.also { it.upgrade() }
 }
 
+/**
+ * A stand-in for a gateway that hears the turns itself and gives the sound to the model as it comes: once the person speaks, it takes no
+ * output of a call that was made before. [words]: what it writes down of each turn. What it says no to is in [errors].
+ */
+internal class HearingServer(private val words: List<String>, private val answers: List<TurnlessServer.Answer>) {
+    val errors = CopyOnWriteArrayList<String>()
+    private var calls = false; private var loud = 0; private var quiet = 0; private var turns = 0; private var made = 0
+    private fun ev(type: String, body: JsonObjectBuilder.() -> Unit = {}) = RealtimeStandIn.ev(type, body)
+    val stand = RealtimeStandIn { type, e, ws ->
+        when (type) {
+            "session.update" -> ws.send(ev("session.updated") { putJsonObject("session") { putJsonObject("audio") { putJsonObject("input") { putJsonObject("turn_detection") { put("type", "server_vad"); put("create_response", false) } } } } })
+            "input_audio_buffer.append" -> {
+                val pcm = java.util.Base64.getDecoder().decode(e["audio"]!!.jsonPrimitive.content)
+                if (EchoGuard.db(pcm) > -40) { quiet = 0; if (loud++ == 0) { calls = false; ws.send(ev("input_audio_buffer.speech_started") { put("item_id", "u${turns + 1}") }) } }
+                else if (loud > 0) { quiet += pcm.size; if (quiet >= 24_000) {
+                    loud = 0; quiet = 0; turns++
+                    ws.send(ev("input_audio_buffer.committed") { put("item_id", "u$turns") })
+                    ws.send(ev("conversation.item.input_audio_transcription.completed") { put("item_id", "u$turns"); put("transcript", words[turns - 1]) })
+                } }
+            }
+            "conversation.item.create" -> if (e["item"]!!.jsonObject["type"]!!.jsonPrimitive.content == "function_call_output" && !calls) {
+                errors += "a function call output must follow the response that called it"
+                ws.send(ev("error") { putJsonObject("error") { put("type", "invalid_request_error"); put("message", errors.last()) } })
+            }
+            "response.create" -> {
+                val a = answers[made++]
+                if (a.call == null) RealtimeStandIn.answer(ws, null, a.words, "r$made", "i$made") else {
+                    calls = true; ws.send(ev("response.created") { putJsonObject("response") { put("id", "r$made") } })
+                    ws.send(ev("response.done") { putJsonObject("response") { put("id", "r$made"); put("status", "completed"); putJsonArray("output") { addJsonObject { put("type", "function_call"); put("call_id", "c$made"); put("name", "ask"); put("arguments", a.call) } } } })
+                }
+            }
+        }
+    }.also { it.upgrade() }
+}
+
 /** Live with a server that hears no turns, from the microphone to the turns the chat gets. */
 class RtOwnTurnsTest {
     private val servers = mutableListOf<TurnlessServer>()
@@ -121,7 +156,16 @@ class RtOwnTurnsTest {
         val saved = LinkedBlockingQueue<RtTurn>(); val words = ConcurrentHashMap<String, String>(); val told = LinkedBlockingQueue<String>()
         val asked = CopyOnWriteArrayList<RtCall>(); val heard = CopyOnWriteArrayList<Int>(); @Volatile var mute = false
         override suspend fun tail() = "Now: 10:00."
-        override suspend fun run(calls: List<RtCall>) = calls.map { asked += it; it.callId to "The Café is open." }
+        /** Set: a look-up goes on until the test ends it. */
+        @Volatile var looks: CompletableDeferred<Unit>? = null; val began = CompletableDeferred<Unit>(); val stopped = CompletableDeferred<Unit>()
+        override suspend fun run(calls: List<RtCall>) = calls.map {
+            asked += it; began.complete(Unit)
+            try { looks?.await() } catch (e: CancellationException) { stopped.complete(Unit); throw e }
+            it.callId to "The Café is open."
+        }
+        /** What the person means with words during a look-up, and that they were weighed. */
+        @Volatile var means = Meant.MORE; val weighed = LinkedBlockingQueue<Pair<String, Int>>()
+        override suspend fun meant(calls: List<RtCall>, pcm: ByteArray): Meant { weighed += calls.single().arguments to pcm.size; return means }
         override suspend fun saved(turn: RtTurn) { words[turn.key] = turn.user; saved += turn; told += turn.user }
         override suspend fun reheard(key: String, user: String) { words[key] = user; told += user }
         val lost = CopyOnWriteArraySet<String>()
@@ -133,8 +177,9 @@ class RtOwnTurnsTest {
 
     private val history = listOf(Message(conversationId = "c", role = "user", content = "Wo ist das Café?", createdAt = 1_766_000_000_000), Message(conversationId = "c", role = "assistant", content = "In der Straße 5, Müller.", createdAt = 1_766_000_001_000))
     private val config = RtSetup.config("You are Caboose.", RtSetup.replayed(history), Budget.forCtx(32_768), "whisper-1")!!
-    private fun talk(s: TurnlessServer, mic: Mic, out: RtSink, chat: Chat, body: suspend () -> Unit) = runBlocking {
-        val job = launch(Dispatchers.IO) { RtSession(s.stand.url, "", "lfm3-audio", config, mic, out, chat).run() }
+    private fun talk(s: TurnlessServer, mic: Mic, out: RtSink, chat: Chat, body: suspend () -> Unit) = talk(s.stand, mic, out, chat, body)
+    private fun talk(s: RealtimeStandIn, mic: Mic, out: RtSink, chat: Chat, body: suspend () -> Unit) = runBlocking {
+        val job = launch(Dispatchers.IO) { RtSession(s.url, "", "lfm3-audio", config, mic, out, chat).run() }
         try { withContext(Dispatchers.IO) { withTimeout(30_000) { body() } } } finally { job.cancelAndJoin() }
     }
     /** The parts of one [Mic.speak] that go: five before the words, the words and half a second after them. */
@@ -155,6 +200,38 @@ class RtOwnTurnsTest {
         assertEquals("only what was said was sent", 3 * spoken, s.stand.parts)
         assertEquals(config.instructions + LiveText.earlier(config.history), s.instructions.last())
         assertTrue(s.instructions.last().contains("Wo ist das Café?\nYou: In der Straße 5, Müller."))
+    }
+
+    private val open = "{\"question\":\"Is the Café open?\"}"
+    /** One session with each kind of server: the person asks, and speaks again while it is looked up. */
+    private fun again(means: Meant, vararg answers: String, body: (List<RtTurn>, Chat) -> Unit) {
+        val made = listOf(TurnlessServer.Answer(call = open)) + answers.map { TurnlessServer.Answer(it) }
+        val own = server(*made.toTypedArray()); val hears = HearingServer(listOf("Is the Café open?", "And on Monday?"), made)
+        try {
+            for ((stand, errors) in listOf(own.stand to own.errors, hears.stand to hears.errors)) {
+                val mic = Mic(); val chat = Chat().apply { this.means = means; looks = CompletableDeferred() }; val got = mutableListOf<RtTurn>()
+                talk(stand, mic, Loudspeaker(), chat) {
+                    mic.speak(); chat.began.await(); mic.speak()
+                    assertEquals(open to spoken * 1_920, chat.weighed.poll(10, TimeUnit.SECONDS))
+                    if (means != Meant.OFF && means != Meant.INSTEAD) chat.looks!!.complete(Unit)
+                    // The room goes on, so a server that hears the turns finds the end of the words.
+                    got += chat.turn(); if (answers.size > 1 || means == Meant.INSTEAD) { mic.hear(-50.0, 20); got += chat.turn() }
+                }
+                assertEquals("the server said no to nothing", emptyList<String>(), errors.toList())
+                body(got, chat)
+            }
+        } finally { hears.stand.server.shutdown() }
+    }
+
+    /** Red while a server that hears the turns got the words before the result, which it then refused, and the model asked what was meant. */
+    @Test fun aSecondQuestionDuringALookUpIsAnsweredAfterTheFirst() = again(Meant.MORE, "It is open.", "Till six.") { got, _ ->
+        assertEquals(listOf("It is open.", "Till six."), got.map { it.assistant })
+        assertEquals(listOf(listOf("The Café is open."), emptyList()), got.map { t -> t.calls.map { it.output } })
+    }
+    @Test fun aRemarkDuringALookUpChangesNothing() = again(Meant.NOTHING, "It is open.") { got, _ -> assertEquals(listOf("It is open."), got.map { it.assistant }) }
+    @Test fun aLookUpThatThePersonCallsOffStops() = again(Meant.OFF) { got, chat -> assertEquals(listOf(""), got.map { it.assistant }); assertTrue(chat.stopped.isCompleted) }
+    @Test fun aLookUpEndsForWhatThePersonWantsInstead() = again(Meant.INSTEAD, "Okay.") { got, chat ->
+        assertEquals(listOf("", "Okay."), got.map { it.assistant }); assertTrue(chat.stopped.isCompleted)
     }
 
     /** Red while an answer that only promised to look was the end of the turn. */

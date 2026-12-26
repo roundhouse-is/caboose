@@ -51,8 +51,10 @@ import os
     /// Over the loudspeaker the iPhone may not hear the person over its own answer, see `EchoGuard`, so a tap speaks over it.
     var tapToSpeak: Bool { !audio.headset }
     private var guardian = EchoGuard()
-    /// Hears the turns where the server does not. A new session starts with a new one.
-    private var ear = TurnEar()
+    /// Hears the turns where the server does not, and what the person says during a look-up. A new session starts with new ones.
+    private var ear = TurnEar(), hold = HoldEar()
+    /// How many look-ups were called off: one that ends later is of an older number.
+    private var halted = 0
     /// The tap: the answer stops, the server forgets what was not heard, and the microphone opens.
     func interrupt() {
         guard talk != nil else { return }
@@ -131,7 +133,7 @@ import os
         let socket = RealtimeSocket(setup.url, key: setup.key)
         var config = setup.config
         config.interrupt = audio.headset
-        self.socket = socket; talk = RealtimeTalk(config); ear = TurnEar(); steps = []; silent = false
+        self.socket = socket; talk = RealtimeTalk(config); ear = TurnEar(); hold = HoldEar(); steps = []; silent = false
         show.phase(.thinking)
         let events = socket.open()
         let (out, box) = AsyncStream<JSON>.makeStream()
@@ -179,6 +181,7 @@ import os
             switch e {
             case .send(let j): outbox?.yield(j)
             case .ready:
+                ear = TurnEar(soft: talk?.own != true)
                 if let setup { Refusals.shared.opened(setup.serverURL, model.id, key: setup.key) }
                 show.phase(.listening)
             case .tail:
@@ -204,6 +207,8 @@ import os
             case .sound(let pcm): outbox?.yield(Realtime.append(pcm))
             case .write(let id, let pcm): write(id, pcm)
             case .judge(let of, let person, let answer): judge(of, person, answer)
+            case .weigh(let of, let calls, let pcm): weigh(of, calls, pcm)
+            case .halt: halted += 1; chat.stop()
             }
         }
     }
@@ -211,7 +216,7 @@ import os
     /// What the person said, written down by Parakeet where it is the one that hears today: the sound stays on this iPhone.
     private func write(_ id: String, _ pcm: Data) {
         guard app.hearers.first == .phone, let socket else { return }
-        let wav = Wave.wav(Pcm.resample(pcm, from: Double(Realtime.rate), to: Wave.rate), rate: Wave.rate)
+        let wav = wav(pcm)
         Task {
             guard let words = try? await app.ear.hear(wav), !words.isBlank, self.socket === socket else { return }
             apply(talk?.take(.server(Realtime.written(id, words))) ?? [])
@@ -219,11 +224,30 @@ import os
         }
     }
 
+    private func wav(_ pcm: Data) -> Data { Wave.wav(Pcm.resample(pcm, from: Double(Realtime.rate), to: Wave.rate), rate: Wave.rate) }
+
+    /// What the person meant with words said during a look-up. Whoever writes them down in Live one at a time does it here too.
+    private func weigh(_ of: Int, _ calls: [RealtimeTalk.Call], _ pcm: Data) {
+        guard let socket else { return }
+        let wav = wav(pcm), asked = calls.compactMap { Realtime.question($0.arguments) }.joined(separator: " ")
+        Task {
+            guard let said = try? await app.hear(wav, steppedIn: {}) else { return }
+            let meant = await RealtimeMeant.ask(asked, said) { await app.decide($0, $1, seconds: $2) } word: { await word($0, $1, $2) }
+            guard self.socket === socket else { return }
+            _ = talk?.take(.played(ms: audio.playedMs))
+            apply(talk?.take(.weighed(of: of, meant)) ?? [])
+            tell()
+        }
+    }
+    private func word(_ question: String, _ data: String, _ seconds: Double) async -> DecideWord? {
+        let chats = app.settings.of(.chat)
+        return await app.client(chats).decideWord(app.states[chats.url].list?.helper ?? app.model(.chat), question: question, data: data, seconds: seconds)
+    }
+
     private func judge(_ of: Int, _ person: String, _ answer: String) {
         guard let socket else { return }
         Task {
-            let chats = app.settings.of(.chat), client = app.client(chats), helper = app.states[chats.url].list?.helper ?? app.model(.chat)
-            let on = await RealtimeOwes.ask(person, answer) { await app.decide($0, $1, seconds: $2) } word: { await client.decideWord(helper, question: $0, data: $1, seconds: $2) }
+            let on = await RealtimeOwes.ask(person, answer) { await app.decide($0, $1, seconds: $2) } word: { await word($0, $1, $2) }
             guard self.socket === socket else { return }
             apply(talk?.take(.owes(of: of, on)) ?? [])
             tell()
@@ -236,7 +260,9 @@ import os
         await saving?.value
         var results: [(id: String, output: String)] = []
         var done = steps
-        for c in calls { results.append((c.id, await chat.realtimeRun(c, setup, &done, heard: talk?.heard ?? ""))) }
+        let before = halted
+        for c in calls where halted == before { results.append((c.id, await chat.realtimeRun(c, setup, &done, heard: talk?.heard ?? ""))) }
+        guard halted == before else { return }
         steps = done
         guard !Task.isCancelled else { return }
         apply(talk?.take(.results(results)) ?? [])
@@ -248,8 +274,8 @@ import os
         guard talk?.ready == true else { return }
         let db = EchoGuard.db(pcm), go = guardian.hear(pcm, mic: db, out: audio.outDb, headset: audio.headset)
         let sig = guardian.signal()
-        if talk?.own == true {
-            let quiet = muted(), heard = quiet ? ear.mute() : ear.hear(go, db: db, whose: guardian.whose, sig: sig)
+        let quiet = muted(), heard = quiet ? ear.mute() : ear.hear(go, db: db, whose: guardian.whose, sig: sig)
+        if talk?.own == true || hold.keeps(heard, holds: talk?.holds == true, stirs: ear.stirs) {
             // The guard's word goes first: it stops the answer that the person speaks over.
             if !quiet, let sig { signal(sig) }
             for h in heard {
@@ -262,7 +288,7 @@ import os
             if !heard.isEmpty { tell() }
             return
         }
-        guard !muted() else { return }
+        guard !quiet else { return }
         // The voice goes out before the stop it starts: the server has the person's first syllables before the cancel.
         for p in go { outbox?.yield(Realtime.append(p)) }
         if let sig { signal(sig) }

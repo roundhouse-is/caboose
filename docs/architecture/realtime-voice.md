@@ -86,7 +86,7 @@ sequenceDiagram
 | Turns | `turn_detection` is `server_vad` with `silence_duration_ms` 500 and `create_response` false, the same bytes in every session. Roundhouse's default of 200 ms split one spoken sentence at a short pause in the first real run; 500 ms is OpenAI's default for server VAD, so the app states it instead of taking each server's own. Over the loudspeaker, without a headset when the session opens, it also sends `interrupt_response` false: the server then never cancels an answer on its own VAD, and the app decides (see the next section). With a headset the server's default stays. The choice is made once per session, so the first event stays the same bytes; a headset that comes or goes later changes nothing in the session, since the app cuts on speech by itself where it has no doubt |
 | How turns end | As the server states in `session.updated`. With any other `turn_detection` than null, by the server, as above. With null, by the phone, see [A server without turn detection](#a-server-without-turn-detection) |
 | Tail | The time and the next six days, as the context engine writes them, in one user text item of its own. When the server says in `session.updated` that it waits to be asked (`create_response` false), the item goes in at each `input_audio_buffer.committed`, after the person's words, and `response.create` follows it: so the time is that of the question. A server that does not say so answers by itself, and the item goes in at the start and after each answer. Never in the instructions or the tools. It holds no memories and no language line: the words are not written down when it goes, so nothing can be matched to them, and the item is the same bytes apart from the time |
-| Answers that wait | Words said while an answer is made or cancelled are answered once it is done. Words said while a call waits are answered by the `response.create` after its results, with no tail of their own |
+| Answers that wait | Words said while an answer is made or cancelled are answered once it is done. Words said during a look-up are kept, see [Words during a look-up](#words-during-a-look-up) |
 | Transcription | The speech-to-text model of the same server, when it has one, so the person's words can be shown and saved |
 | Rounds | The tier's rounds of a turn. After the last, `response.create` carries `tool_choice: none` |
 
@@ -105,8 +105,8 @@ A server such as llama.cpp states `turn_detection` null: it takes every sound in
 | Where words end | After 500 ms of quiet, or 60 s: `input_audio_buffer.commit`, then the tail and `response.create`. Sound that was no louder than the room after all, or that a mute cut off, gets `input_audio_buffer.clear` and no answer |
 | Going on after a pause | An answer that was asked for and has not begun is cancelled, and one answer is for both parts |
 | Speaking over | The sound stops when the guard confirms the person, or words begin with a headset. `conversation.item.truncate` is tried once; a server that does not know it is only told `response.cancel` from then on. The chat keeps what was heard by the ms, but the model still remembers what it made until the cancel |
-| While a call runs | What the person says is kept on the phone and goes in after the results, and one answer is for all of it |
-| The person's words | Where the server writes nothing down, Parakeet does on the phone, if it is the one that hears there today, and else the turn stays `[Spoken]`. The sound is not sent anywhere else for it |
+| While a call runs | As with every server, see [Words during a look-up](#words-during-a-look-up) |
+| The person's words | Where the server writes nothing down, Parakeet does on the phone, if it is the one that hears there today, and else the turn stays `[Spoken]`. The sound is not sent anywhere else for it, apart from words during a look-up |
 | Not possible | No sound stated (`no_sound_out`), an end of words that is refused, or an answer that nobody asked for (`turn_detection_off`): the loop, and the model rests for a day. Only an error that lasts by the `refusals` rules counts so, and only before the first answer |
 | Passing faults | A busy server at the first end of words ends the session with its own code: the loop, and the next Live tries again. Later an error costs one answer, and Live says so in the words a chat has for it. So does an answer that begins and then fails (`response.done` with the status `failed`), with every kind of server. The question is saved. The second lost answer with no whole one between ends the session: the loop, and nothing is kept. An answer that comes on top of the one asked for is dropped |
 
@@ -127,7 +127,7 @@ Both apps talked with the real llama.cpp server (build b13712, LFM3-Audio 2B in 
 | Echo rule | Speech that starts while the answer sounds (`Sounding`, from the guard) waits for its transcript. Words close to the answer's words near where its sound was are deleted with `conversation.item.delete`; what they started is cancelled, not played and not run |
 | Tap to speak over | Over the loudspeaker, a tap on the circle, or on **Speak over the answer** under it, stops the answer as above: truncate, and cancel while it is still made. It is the same input, `Interrupt`, in `RtTalk` |
 | Mute | Nothing is sent. The socket stays |
-| Captions | In a chat on a locked [health folder](../design/health-folder.md) one line stands in their place and the talk goes on. The answer from the output transcript, the person's words from the input transcript. The last words stay until the next turn has some. While a call of `ask` runs, the words it was made for stay as the question (`RtTalk.question`), and words said meanwhile show when it is their turn |
+| Captions | In a chat on a locked [health folder](../design/health-folder.md) one line stands in their place and the talk goes on. The answer from the output transcript, the person's words from the input transcript. The last words stay until the next turn has some. While a call of `ask` runs, the words it was made for stay as the question (`RtTalk.question`), and words said meanwhile show when they are answered |
 | Calls in the words | A model may write a call into its output transcript as well as, or instead of, making it: `<tool_call>`, `<function=...>` or DSML blocks. `TextCalls.lift` takes them out of the captions and the saved answer, also a block that is still being written. At `response.done` a written call that the turn did not also make, with the same name and arguments, is a call of the turn as one made through the tool interface is: `ask` runs, any other name gets the line that `ask` is the only tool, and the guards below count it. It goes back as a `function_call` item made by the app, then its output, so the model sees a call and its answer. Markup is never shown |
 | Phases | Listening while the session waits, Thinking from the end of speech to the first sound and while a tool runs, Speaking while sound plays |
 
@@ -138,12 +138,47 @@ The voice model talks, the chat model acts. Every session has one tool, `ask`, w
 | Guard | Rule |
 |---|---|
 | A fragment | Calls wait until the person's words are written down, where the server writes them down. Fewer than two words, or a transcript that failed, is a fragment: a reply in speech may answer it, a call does not run, and nothing leaves the phone. One word is enough when the last answer ended with a question mark (`?`, `？` or `؟`), so "Yes" to "Shall I look it up?" is acted on. The question waits 20 s for it, and a word that began while the answer still played, or that repeats one of the question's last words just after it, does not count: it may be the question's own sound. The server may write that sound down slightly wrong, so a word within half a second of the question that is one letter off its last word does not count either. After that half second it is an answer, since "no" is only one letter off "now". In scripts without spaces between words (Chinese, Japanese, Thai, Lao, Khmer, Burmese) four letters are enough. By counts and marks, never a word list, held to the `acts`, `answers` and `repeats` cases of `realtime.json`. The echo rule keeps its own limits |
-| Runaway calls | A second call with no spoken words since the one before, or a third call in a turn, does not run. By counts alone |
+| Runaway calls | A second call with no spoken words since the one before, or a third call in a turn, does not run. Words of the person that came after the last call start the count again. By counts alone |
 | What the model hears | Each call that does not run gets a `function_call_output` that says so and asks for no tool, then one `response.create` with `tool_choice: none`, so the model answers in words: a short question about what the person meant. A call after that ends the turn |
 
 ### `ask`
 
 `ask` has the argument `question`. Its description tells the voice model to call it only when the person asks for something that the conversation and the background it was given, such as the date and the time, cannot answer, never for small talk or to guess what was meant, and once with the whole request. It runs one turn of the chat model as the loop does: `Agent.run` with the chat's full tool set, its gate and auto mode, the chat's history and the question as the last user message. The question is not written to the chat, the spoken turn is. Its tool steps show as the turn's, its cards and documents are saved, and its answer, capped, is the result that the realtime model says. Its definition is the same bytes in both apps, the `ask` object of `realtime.json`.
+
+### Words during a look-up
+
+A server takes the result of a call only right after that call. The person's sound is in its conversation as soon as they speak, so with newer words there it refuses the result, the model has nothing to say it from, and it asks the person to say it again. So from the call until its answer has been heard, the microphone does not go to the server (`RtTalk.holds`). The phone finds where the words begin and end, as for [a server without turn detection](#a-server-without-turn-detection), and keeps them. Words that began before the call go to the server to their end, and words that began on the phone stay there to theirs (`RtHold`, `HoldEar`). The first loud part decides, though the phone needs 240 ms to know that words begin: a server that got only the first syllable stopped the answer and waited for the rest, and Live went silent.
+
+At the end of the words, `RtMeant` (`RealtimeMeant` on iPhone) says what they are for. Whoever writes down what the person says when Live goes one at a time writes them down here too, on the phone or on the server. The [decision model](model-routing.md) gets them with the question that is looked up, or the chat model where there is none. There is no word list.
+
+| The words | What follows |
+|---|---|
+| One more question, or an addition | The first answer comes, and then the words go to the server as a turn of their own. The model knows the first answer by then, so "And is it open?" is understood |
+| "Stop", "Never mind" | The look-up ends, its result is not told, and nothing is said. The same goes while its answer sounds |
+| "No, I meant the bakery" | The look-up ends as well, and the words go to the server as a turn of their own |
+| A remark, a filler, words to somebody else | Dropped. The answer comes as if nobody had spoken, also when it begins while they are still said. Words that stopped an answer which already sounded are always answered |
+| Not clear, or no judgement in time (3 s, 5 s for each question to the chat model) | One more question |
+| Still being said when the result comes | The answer waits until the person is done |
+| Said over the answer, with a headset or a tap | The answer stops, and the words are answered with those kept before |
+
+Where words reached the server all the same, since they began before the call was made, the result goes in as a user text item that says where it comes from. A server takes that at any place.
+
+The loop does not hear while it thinks, so none of this can happen there.
+
+The `meant`, `hold`, `talks` and `own` cases of `realtime.json` hold both phones to it.
+
+Measured with LFM3-Audio 2B in Q8_0 behind a gateway, once with its turn detection and once without. Two synthetic voices asked, and spoke again 0.3 s after `ask` began: 10 tries of each kind. The results of `ask` were invented. One voice says remarks and stops very quietly, and was made as loud as the other for those tries of now.
+
+| Came out right | Turn detection, before | Now | None, before | Now |
+|---|---|---|---|---|
+| An addition ("And on Monday?"): both answered | 0 of 10 | 10 | 0 of 10 | 10 |
+| Another question: both answered | 0 of 10 | 9 | 0 of 10 | 9 |
+| A remark ("This is the best."): the answer comes | 2 of 10 | 9 | 9 of 10 | 10 |
+| "Stop", "Never mind": nothing more is told | 1 of 10 | 10 | 0 of 10 | 9 |
+
+Before, most answers were a question back, such as "Could you clarify what you mean by the next train to Linz?". Where a gateway shares the work of the decision model with a smaller one, a remark was sometimes taken for a stop. So a look-up ends only from a chance of 0.75: a stop that is missed is answered, which only says more than was wanted. Of 64 written examples, 3 of 20 stops are missed so, and 1 of the others is taken for a stop.
+
+For a server that hears the turns, the phone hears quieter words during a look-up than the loop does: from -44 dBFS, not -34. Of 25 sentences of a clear voice, turned down by 18 dB, it hears 24 (14 with the level of the loop); of a very soft one, not turned down, 23 (16). What is quieter still is lost during a look-up, also where the ear of the server would have heard it.
 
 ### A promise without a call
 
@@ -203,14 +238,16 @@ A computer that holds one model at a time was tried with the router of llama.cpp
 |---|---|---|
 | `realtime/RtTalk.kt`, `RtWire.kt` | `Voice/Realtime.swift` | The state machine and the events it sends |
 | `realtime/RtOwes.kt` | `Voice/RealtimeOwes.swift` | Whether an answer without a call still owes a look-up |
+| `realtime/RtMeant.kt` | `Voice/RealtimeMeant.swift` | What words said during a look-up are for it |
 | `realtime/RtSession.kt` | `Voice/RealtimeSocket.swift` | The socket (`OkHttp` WebSocket, `URLSessionWebSocketTask`), the pings and the bound |
 | `realtime/RtAudio.kt` | `Voice/RealtimeAudio.swift` | Call mode, microphone and streamed player that says when all was played and how loud it plays now. On iPhone both on one engine, so voice processing hears the answer |
 | `realtime/EchoGuard.kt` | `Voice/EchoGuard.swift` | What of the microphone the server gets while an answer sounds |
-| `realtime/TurnEar.kt` | `Voice/TurnEar.swift` | Where the person's words begin and end, for a server without turn detection |
+| `realtime/TurnEar.kt` | `Voice/TurnEar.swift` | Where the person's words begin and end, for a server without turn detection and during a look-up |
 | `agent/RtSetup.kt` | `App/ChatRealtime.swift`, `App/Talker.swift` | Prompt, tools, room, tail, the gate and saving; route and refusals |
 | `ui/LiveRealtime.kt` | `Voice/RealtimeVoice.swift` | Captions, phases and falling back |
 | `realtime/RtProbe.kt`, `agent/RealtimeProbe.kt` | `Voice/RealtimeProbe.swift` | The server and model probes, their rules and caches |
 | `RealtimeStandIn` in `RtSessionTest.kt` | `StandIn/RealtimeStandIn.swift`, `RealtimeUITests` | A stand-in server on the GA events for tests |
+| `HearingServer` in `RtOwnTurnsTest.kt` | `RealtimeStandIn(waits: true)` | A server that hears the turns and waits to be asked |
 | `TurnlessServer` in `RtOwnTurnsTest.kt` | `RealtimeStandIn(hearsTurns: false)` | The same without turn detection, with the rules of llama.cpp |
 
 The chip names the way, "Talk anytime" or "One at a time", never the model, and is there only where both ways can run (`LiveWays.offered` on Android, `liveWayOffered` on iPhone). A tap opens the choice (`LiveWayUi.kt`, `LiveWayView.swift`), whose small print names the model by the name of the list, else by its id, without details in brackets at its end such as "(R9700 Vulkan Realtime)". A screen reader hears the whole name with the chip. Beside the clock the chip takes the width the status leaves and no more; in the largest text sizes it has a line of its own. The drawing tool is not offered in a session on iPhone.
