@@ -95,7 +95,7 @@ object CalendarAdd {
 
     private fun one(a: JsonObject, here: ZoneId): NewEvent {
         val title = flat(a.word("title"), 200).ifEmpty { throw RhException("An event needs a title.") }
-        val zone = a.word("zone").let { z -> if (z.isEmpty()) here else runCatching { ZoneId.of(z) }.getOrElse { throw RhException("I do not know the time zone \"${z.take(60)}\". Use a name like America/New_York.") } }
+        val zone = a.word("zone").let { z -> if (z.isEmpty()) here else runCatching { ZoneId.of(z) }.getOrElse { throw RhException("I do not know the time zone \"${z.take(60)}\". Use its name in the time zone database, or leave it out.") } }
         val start = a.word("start").replace(' ', 'T'); val end = a.word("end").replace(' ', 'T')
         val place = flat(a.word("location"), 300); val notes = MailText.clean(a.word("notes")).take(2_000)
         fun date(s: String) = runCatching { LocalDate.parse(s) }.getOrNull()
@@ -241,7 +241,7 @@ object CalendarAdd {
      */
     suspend fun pin(ctx: Context, tool: String, a: JsonObject, attended: Boolean): JsonObject {
         if (tool != NAME) return a
-        val plain = homed(ctx, MapPlaces.named(JsonObject(a - INTO - REMOTE)) { Position.place(ctx, it) })
+        val plain = homed(ctx, MapPlaces.named(JsonObject(a.filter { (k, v) -> k != INTO && k != REMOTE && (k != "calendar" || (v as? JsonPrimitive)?.content?.lowercase() !in setOf("none", "null")) })) { Position.place(ctx, it) })
         val new = events(plain)
         val named = plain.word("calendar")
         val remotes = CalendarHub.writable(ctx)
@@ -516,7 +516,7 @@ object CalendarAdd {
                     put("properties", buildJsonObject {
                         put("title", p()); put("start", p("Local, like 2026-12-19T21:40, or only the date for all day")); put("end", p("Only from the source, also when it says how long. Never guess it: leave it out. For all day the last day"))
                         put("weekday", p("Only if the source writes one beside the date: that word")); put("location", p("Address, room or online link, from the source or the signature under it")); put("notes", p())
-                        put("zone", p("Only if the source names another place: like America/New_York"))
+                        put("zone", p("IANA name, only when the source places the event abroad or gives another zone's time. A flight's end takes its own UTC offset"))
                     })
                     put("required", JsonArray(listOf("title", "start").map(::JsonPrimitive)))
                 })

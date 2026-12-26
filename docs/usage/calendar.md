@@ -47,6 +47,7 @@ The first time, Caboose says why it wants to add events, and then Android asks. 
 | Same time as | What is in your calendars at that time, those through a mail account or Proton link included |
 | Which day is it? | The weekday in the source does not fit the date, such as "Friday 20 January" on a Wednesday. Caboose then always asks, also in auto mode or when the tool is always allowed. The event shows the days it can be as buttons: the date itself, the nearest day with that weekday, and the same date in another year when the weekday fits there. None of the others is over already. Pick one, and the event moves with its end and is checked for the same time again. The main button waits until a day is picked for each such event |
 | Check | The event is over already, or the hour does not exist because the clocks change |
+| New York time | Your message or the mail gives the time in another zone, or the event is abroad. The time where you are stands beside it. Otherwise a time is always in the zone your phone is in |
 | Already in your calendar | It is not added a second time. A new place, end or note goes into the event that is there |
 
 Caboose picks the calendar by itself: the one it used before, or else the one with the most events of yours among those that can be written to. Name another in the chat, and it takes that one for these events.

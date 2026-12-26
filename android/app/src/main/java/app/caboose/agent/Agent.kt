@@ -4,6 +4,7 @@ import android.content.Context
 import app.caboose.automation.ScreenLane
 import app.caboose.calendar.CalendarAdd
 import app.caboose.calendar.CalendarChange
+import app.caboose.calendar.EventZones
 import app.caboose.calendar.NothingToDo
 import app.caboose.computer.PictureServer
 import app.caboose.data.*
@@ -523,7 +524,9 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
             var step = at
             var t0 = System.currentTimeMillis()
             val result: String
-            val given = runCatching { Json.parseToJsonElement(c.args.ifBlank { "{}" }).jsonObject }.getOrNull()
+            val given = runCatching { Json.parseToJsonElement(c.args.ifBlank { "{}" }).jsonObject }.getOrNull()?.let { g ->
+                EventZones.settle(def.name, g, { EventZones.texts(db, conversationId, log.now) }, zoned(usual))
+            }
             var answers = ""
             val attended = action != Action.Scheduled && action != Action.Background
             val settled = given?.let { g ->
@@ -1006,13 +1009,19 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
         return once(def, step, chat, all, auto = true, voice = false, emit).first
     }
 
+    /** Whether the texts bear out the time zone of an event, see [EventZones]. A model that is unsure of a place does not. */
+    private fun zoned(s: Settings): EventZones.Judge {
+        val ask = Decide(s.of(ModelJob.Chat), null)
+        return EventZones.judge({ q, data -> ask.copy(Router.pick(Action.Background, s, "").model, q, data, EventZones.WAIT_MS, "zone.ask", "interactive") }) { q, data -> ask.word(s.chatModel, q, data, EventZones.WAIT_MS, "zone.ask", "interactive") }
+    }
+
     /**
      * One call of [def], asked first where that is set, then run. [auto]: auto mode may answer for the person, as in a turn. Returns the
      * step as it ended and what the model is told. [voice]: the answer is spoken. A realtime session runs its calls here, see [app.caboose.realtime.RtSession].
      */
     suspend fun once(def: ToolDef, step: ToolStep, chat: String, all: List<ToolDef>, auto: Boolean, voice: Boolean, emit: suspend (AgentEvent) -> Unit): Pair<ToolStep, String> {
         fun no(s: ToolStep) = s to (if (s.status == "denied") Answer.No.told else "Error: ${s.result}")
-        val given = runCatching { Json.parseToJsonElement(step.args.ifBlank { "{}" }).jsonObject }.getOrNull() ?: return no(step.copy(status = "failed", result = "Bad arguments."))
+        val given = runCatching { Json.parseToJsonElement(step.args.ifBlank { "{}" }).jsonObject }.getOrNull()?.let { g -> EventZones.settle(def.name, g, { EventZones.texts(db, chat) }, zoned(prefs.value)) } ?: return no(step.copy(status = "failed", result = "Bad arguments."))
         ToolArgs.error(def, given)?.let { return no(step.copy(status = "failed", result = it)) }
         var args = runCatching { LinkFields.plain(def.name, CalendarChange.pin(ctx, def.name, CalendarAdd.pin(ctx, def.name, app.caboose.mail.MailHub.pin(ctx, def.name, given), attended = true), attended = true).let { a -> ReminderChange.pin(ctx, def.name, a, db.dao().messagesOnce(chat), prefs.value) { _, _ -> null } }) { FoundLinks.inChat(db, chat, prefs.value.instructions) } }.getOrElse { if (it is kotlinx.coroutines.CancellationException) throw it; if (it is NothingToDo) return step.copy(status = "done", result = it.message.orEmpty()) to it.message.orEmpty(); return no(step.copy(status = "failed", result = "${it.message}")) }
         var decision = ""
@@ -1024,7 +1033,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
             SelfHelp.gate(action, target, value, billedSearch = prefs.value.searchKind.billed, personText = "")
         } else null
         if (selfGate?.refused != null) return no(step.copy(status = "failed", result = selfGate.refused))
-        val askOnce = if (selfGate != null) selfGate.asks else (registry.perm(def) == "ask" || doubt)
+        val askOnce = if (selfGate != null) selfGate.asks else (registry.perm(def) == "ask" || doubt || CalendarAdd.tells(ctx, def.name, args))
         if (auto && askOnce && !doubt && prefs.value.autoMode && !app.caboose.mail.MailHub.mustAsk(ctx, def.name, args)) { if (def.name !in app.caboose.computer.ComputerTools.askThemselves) decision = "auto" }
         else if ((askOnce || doubt) && def.name !in app.caboose.computer.ComputerTools.askThemselves) {
             val d = CompletableDeferred<Boolean>()

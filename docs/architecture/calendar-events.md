@@ -27,7 +27,7 @@ A "Not now" to the app's own question holds until the app starts again. Without 
 
 A mail search gives the model a part of each mail, and an address in a signature is often not in it. So `calendar_add` says to read the mail first. When a call has an event without a place, and the turn searched mail and read none, the call is answered once with that and nothing is shown to the person (`CalendarAdd.unread`, `EventPlan.unread`). The next call goes through as it is, so a mail that names no place holds nothing up. `chats_search` names the mail when no chat has the words, because models look there first, see [past chats](past-chats.md#what-is-searched).
 
-The same way, a new event with the name of another on that day is answered once with that event and its id (`first`, `EventEdits.kin`): "choir starts at 20:00 on Monday" means the choir that is there. A call that is answered so gets steps of its own, so that the turn does not end on them. A time zone that a small model made up is dropped on Android when the same event stands there at that clock time of the phone.
+The same way, a new event with the name of another on that day is answered once with that event and its id (`first`, `EventEdits.kin`): "choir starts at 20:00 on Monday" means the choir that is there. A call that is answered so gets steps of its own, so that the turn does not end on them. A time zone that nobody named is dropped before that, see [days and time zones](#days-and-time-zones).
 
 The card says what the source left open, in one line each: "No end is given, so it is 1 hour." and "No place is given." The answer offers to add a place.
 
@@ -97,8 +97,20 @@ There is no "Add anyway" any more, since a doubtful date is never written as it 
 |---|---|
 | All day | Midnight UTC, end on the day after the last one, time zone UTC, as the calendar provider wants |
 | A time without an offset | The time zone of the phone, by its name, so the hour stays right over a change of clocks |
-| `zone` given | That time zone, such as for a flight home |
+| A `zone` or an offset that the chat bears out | That time zone, such as for a flight home. The card shows the time here beside it |
+| A `zone` or an offset that nobody named | Left out: the time counts in the zone of the phone |
 | No end | One hour |
+
+Models make zones up: one took the example of the tool for a call in Berlin, one took London from a phone that is set to English (UK). So `EventZones` looks at every zone and offset of `calendar_add` and `calendar_change` that shows another hour than here, before the card and before anything is written:
+
+1. A text names it at a time ("9 am PT", "10:00 New York time", "UTC+9"). The texts are the person's messages in this chat and what tools read in it, without the answers of the calendar tools.
+2. The model worked the time out, as 17:00Z for "9 am PT": no text has that hour, and one has the hour that it is here or in a zone that a text names. The offset stays, since the time is wrong without it.
+3. Else the small chat model copies the place of the event out of the texts, or says that there is none. The words must stand in a text. When they are not the city of the zone, the model of the chat is asked whether clocks there show that time, so Kyoto stands for Tokyo and Hamburg does not for London. Unsure counts as no.
+4. When no answer comes, the city of the zone must stand in a text.
+
+The question in two steps was measured on 57 sentences. The decision model and a model of 9B asked in one step said yes to a dentist without any place; copying the place, the same small model was wrong once in 35 plain sentences.
+
+Nothing in the prompt gives a region as a zone: the tail of the message says the zone and the offset of the phone, and the country only for places and postcodes. iPhone has offsets only. The shared cases are in `event-zones.json`.
 
 ## One lookup for a day
 

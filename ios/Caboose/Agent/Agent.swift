@@ -104,6 +104,10 @@ struct Agent {
     var decide: ([Question], JSON, Double) async -> Scored = { _, _, _ in .missing }
     /// Quiet check before an approval card for a change-making tool, returning false to drop an unasked call.
     var checkAsked: (Tool, String) async -> Bool = { _, _ in true }
+    /// The person's words in this chat and what tools read in it, with the calls of this turn. Nil for a call that the app made itself.
+    var texts: (([KeptCall]) async -> [String])?
+    /// Whether the texts bear out the time zone of an event, see `EventZones`.
+    var zoned: EventZones.Judge = { _ in nil }
     /// In a turn that the app started by itself, whether the person's own words asked for a call that changes something, see `Unasked`.
     var allowed: (Tool, String) async -> Bool = { _, _ in false }
     /// An earlier answer of the chat did something, see `DoneCheck.changed`.
@@ -379,7 +383,7 @@ struct Agent {
                     answer(doubt)
                     continue
                 }
-                let result = try await perform(c, kit.find(c.name), &steps, said: led(i), slip: TownNow.slip(c.name, c.arguments, messages), known: { await turn.now() }, answer: { told = $0 }, emit)
+                let result = try await perform(c, kit.find(c.name), &steps, said: led(i), slip: TownNow.slip(c.name, c.arguments, messages), known: { await turn.now() }, calls: turn.calls, answer: { told = $0 }, emit)
                 if changes, steps.last?.state == .done { did = true }
                 let printed = net.printed(c.name, c.arguments, result, Cards.Trust(steps))
                 printed.cards.forEach { emit(.card($0)) }
@@ -467,7 +471,7 @@ struct Agent {
     }
 
     /// Runs one call, after the user's answer where it needs one, and returns what the model reads.
-    func perform(_ c: ToolCall, _ tool: Tool?, _ steps: inout [Step], said: String? = nil, slip: String? = nil, known: (@MainActor @Sendable () async -> FoundLinks.Known)? = nil, answer: @escaping @MainActor (String) -> Void = { _ in }, _ emit: @escaping (AgentEvent) -> Void) async throws -> String {
+    func perform(_ c: ToolCall, _ tool: Tool?, _ steps: inout [Step], said: String? = nil, slip: String? = nil, known: (@MainActor @Sendable () async -> FoundLinks.Known)? = nil, calls: [KeptCall] = [], answer: @escaping @MainActor (String) -> Void = { _ in }, _ emit: @escaping (AgentEvent) -> Void) async throws -> String {
         var step = Step(id: c.id, tool: c.name, arguments: c.arguments, said: said, acted: false)
         if let tool, !tool.server.isEmpty { step.title = tool.label }
         let at = steps.count
@@ -489,6 +493,10 @@ struct Agent {
                 end(.failed, why)
                 return "Error: \(why)"
             }
+        }
+        if let texts {
+            let homed = await EventZones.settle(tool.name, args, { await texts(calls) }, zoned)
+            if homed.json != args.json { args = homed; step.arguments = args.json.encoded }
         }
         let ran = steps, look = found, known = known ?? { await look(ran, []) }
         let written = await LinkFields.plain(tool.name, args.json, known), plain = written != args.json

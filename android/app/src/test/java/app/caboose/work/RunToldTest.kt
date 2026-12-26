@@ -23,6 +23,7 @@ import app.caboose.agent.SavedList
 import app.caboose.agent.SelfHelpApp
 import app.caboose.agent.ToolRegistry
 import app.caboose.agent.ToolStep
+import app.caboose.calendar.PhoneCalendars
 import app.caboose.computer.ComputerAllow
 import app.caboose.computer.ComputerBuild
 import app.caboose.computer.ComputerCall
@@ -351,6 +352,22 @@ class RunToldTest {
         assertEquals(listOf(EVERY_MORNING, ASKS), db.dao().messagesOnce(chat).map { it.content })
         ActionsStore.runAnswered(db, chat)
         assertTrue(ActionsStore.snapshot(app, db).rows.none { (it.input.target as? ActionTarget.RunStop)?.automationId == id })
+    }
+
+    private fun calendar(): PhoneCalendars {
+        shadowOf(app).grantPermissions(Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR)
+        val phone = org.robolectric.Robolectric.setupContentProvider(PhoneCalendars::class.java)
+        org.robolectric.shadows.ShadowContentResolver.registerProviderInternal("com.android.calendar", phone)
+        phone.calendar(1, "Family"); prefs.update { it.copy(toolPerm = mapOf("calendar_add" to "auto")) }
+        return phone
+    }
+    private fun ms(s: String) = java.time.LocalDateTime.parse(s).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+
+    @Test fun aTimeZoneThatNobodyNamedIsNotWritten() = runBlocking {
+        val phone = calendar(); val there = if (java.time.ZoneId.systemDefault().id == "Asia/Tokyo") "Europe/London" else "Asia/Tokyo"
+        answers = listOf(calls("calendar_add" to """{"events":[{"title":"Call with Priya","start":"2027-01-14T10:00","zone":"$there"}],"calendar":"None"}"""), words("none"), words("Added."))
+        run(plan("Call with Priya on 14 January at 10, put it in the calendar"))
+        assertEquals(listOf("Call with Priya", "${ms("2027-01-14T10:00")}"), phone.rows("title", "dtstart").single())
     }
 
     @Test fun aToolThatAsksStillAsksAndAMissedOkIsNotTriedAgain() = runBlocking {

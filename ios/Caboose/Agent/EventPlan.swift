@@ -251,7 +251,7 @@ nonisolated struct PlannedEvent: Identifiable, Equatable {
     // MARK: The tool
 
     nonisolated private static let fields: [(String, String)] = [
-        ("title", "Event title"), ("start", "Start, local ISO time. Only the date for a whole day. With an offset like +09:00 for a time in another time zone"), ("end", "End, local ISO time, only if the source says when or how long. Never guess it: leave it out"),
+        ("title", "Event title"), ("start", "Start, local ISO time. Only the date for a whole day. With a UTC offset only when the source places it abroad or gives another zone's time"), ("end", "End, the same way, only if the source says when or how long. Never guess it: leave it out"),
         ("location", "Address, room or online link, from the source or the signature under it"), ("notes", "Notes, such as what to bring (optional)"), ("weekday", "The weekday that the source names beside the date, word for word. Leave out when it names none")]
     nonisolated static let schema: JSON = {
         // The fields are not listed twice: a small window has no room for it.

@@ -241,7 +241,8 @@ import Foundation
 /// no word that the model wrote before.
 @MainActor final class TurnLinks {
     private let look: ([Step], [KeptCall]) async -> FoundLinks.Known
-    private var steps: [Step] = [], calls: [KeptCall] = [], known: FoundLinks.Known?
+    private(set) var calls: [KeptCall] = []
+    private var steps: [Step] = [], known: FoundLinks.Known?
     init(_ look: @escaping ([Step], [KeptCall]) async -> FoundLinks.Known) { self.look = look }
     func at(_ steps: [Step]) { self.steps = steps }
     /// A call as the model saw it. In memory only: what `Kept` leaves out is in no row, and it still is a source of this answer.

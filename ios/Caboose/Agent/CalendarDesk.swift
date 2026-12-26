@@ -338,7 +338,7 @@ nonisolated enum CalendarLabels {
     func addEvents(_ a: Arguments, off: Set<String>, alone: Bool = false, _ done: @escaping ([String]) -> Void) async throws -> String {
         let plan = try EventPlan(a)
         guard plan.open == 0 else { throw ToolFault("The day of an event is not clear. Nothing was added. Ask the user.") }
-        let named = a.text("calendar")
+        let named = ["none", "null"].contains(a.text("calendar").lowercased()) ? "" : a.text("calendar")
         let writable = entries.filter { !off.contains($0.key) && $0.calendar.writable && mail[$0.accountId].flatMap(credential) != nil }
         let match = named.isEmpty ? nil : writable.first { $0.calendar.name.caseInsensitiveCompare(named) == .orderedSame } ?? writable.first { $0.calendar.name.localizedCaseInsensitiveContains(named) || $0.accountLabel.localizedCaseInsensitiveContains(named) || $0.calendar.account.localizedCaseInsensitiveContains(named) }
         if !named.isEmpty && match == nil && writable.isEmpty && !Phone.mayWriteEvents {

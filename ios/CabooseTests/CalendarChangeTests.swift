@@ -244,6 +244,20 @@ private nonisolated final class DavWeb: URLProtocol, @unchecked Sendable {
         #expect(CalendarChange.receipt("Added 2 events to Family:\n- A\nChanged 1 event.\n- Dentist") == "Added 2 events and changed 1 event")
     }
 
+    // MARK: The time zone
+
+    @Test func aZoneStaysOnlyWhenASourceNamesIt() async throws {
+        let url = try #require(Bundle(for: CalendarChangeBundle.self).url(forResource: "event-zones", withExtension: "json"))
+        for c in try #require(JSON.parse(String(contentsOf: url, encoding: .utf8))?["cases"]?.items) where c["event"]?["zone"] == nil {
+            let say = c["say"]?.text ?? "", tool = c["tool"]?.text ?? "", event = try #require(c["event"])
+            var asked = false
+            let a = try #require(Arguments(json: .obj((tool == "calendar_add" ? "events" : "changes", .array([event])))))
+            let got = await EventZones.settle(tool, a, { c["texts"]?.items?.compactMap(\.text) ?? [] }, { _ in asked = true; return c["judge"]?.flag }, here: berlin.timeZone)
+            #expect(got.json.fields?.first?.value.items?.first == (c["keep"]?.flag == true ? event : c["now"]), "\(say)")
+            if let want = c["asked"]?.flag { #expect(asked == want, "\(say)") }
+        }
+    }
+
     // MARK: On the iPhone
 
     @Test func onlyTheFieldsThatChangeAreSet() {

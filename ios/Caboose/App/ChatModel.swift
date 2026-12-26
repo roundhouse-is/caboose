@@ -920,6 +920,15 @@ import SwiftData
                 level: { [app] in app.settings.level($0) }, autoMode: { [app] in app.settings.autoMode }, ask: { [weak self] in await self?.ask($0) ?? .stopped })
             let sources = TurnSources(self, read: [folders, explained, asked?.tail ?? ""])
             agent.found = { await sources.with($0, $1) }
+            agent.texts = { [weak self] now in
+                guard let self else { return [] }
+                return EventZones.read(entries.compactMap(\.kept).flatMap(\.rounds).flatMap(\.calls) + now) + entries.filter { $0.role == .user }.flatMap { e in e.files.filter { !$0.gone }.compactMap { FileText($0.words)?.parts.joined(separator: "\n") } + [e.text] }
+            }
+            agent.zoned = { [app, model, on] q in
+                let server = on ?? app.settings.of(.chat), helper = app.states[server.url].list?.helper ?? model, client = app.client(server)
+                return await EventZones.judge(q) { await client.copyWords(helper, question: $0, data: $1, seconds: EventZones.seconds) }
+                    word: { await client.decideWord(model, question: $0, data: $1, seconds: EventZones.seconds) }
+            }
             agent.made = wants?.0; agent.alone = wants.map { !$0.1 }
             agent.changedBefore = DoneCheck.changed(entries[..<at].flatMap(\.steps))
             agent.scheduled = self.run.map { .init(tries: !$0.resumed, billed: app.settings.search.billed) }
