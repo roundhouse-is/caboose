@@ -4,10 +4,13 @@ import android.content.Intent
 import android.graphics.Bitmap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.isImeVisible
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.runtime.getValue
@@ -39,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.SavedStateHandle
 import androidx.test.platform.app.InstrumentationRegistry
 import app.caboose.actions.ActionBoard
+import app.caboose.agent.ToolStep
 import app.caboose.computer.ComputerBuild
 import app.caboose.computer.ComputerDesk
 import app.caboose.computer.ComputerPageWords
@@ -49,8 +53,10 @@ import app.caboose.computer.ComputerStore
 import app.caboose.computer.ComputerWhose
 import app.caboose.computer.ComputerWords
 import app.caboose.computer.JobNote
+import app.caboose.computer.JobWords
 import app.caboose.computer.PretendComputers
 import app.caboose.computer.PretendJobs
+import app.caboose.computer.TypedSecret
 import app.caboose.computer.WhoAnswers
 import app.caboose.data.AppDb
 import app.caboose.data.ChatFiles
@@ -338,6 +344,9 @@ class ComputerShotsTest {
             wait(c.second); shot("${130 + n}-${c.first}")
             if (c.first == "w-asks") { tap("Show the whole list"); wait("Picture 8.jpg to June/Picture 8.jpg"); shot("137-list"); tap("Move them"); wait("48 files went into 5 folders."); shot("138-moved"); tap("Undo"); wait("Everything is back.") }
         }
+        val asks = GateReq(ToolStep("s-1", "computer.act", "", "waiting", risk = "remote"), JobWords.secret(false, "library.example", "Password", "Home computer"), kotlinx.coroutines.CompletableDeferred(), yes = JobWords.FILL, secret = TypedSecret(false))
+        page.runOnIdle { only.value = { Column(Modifier.fillMaxSize().background(C.bg).padding(horizontal = 16.dp, vertical = 60.dp).verticalScroll(rememberScrollState())) { GateCard(asks, {}, {}, stealFocus = false) } } }
+        wait("Type the password for library.example"); shot("139-password-empty"); page.runOnIdle { asks.secret!!.type("Fern-4711") }; page.waitForIdle(); shot("140-password")
     }
     @Test fun a4_withoutTheSwitchThereIsNoWayIn() {
         door("off"); settings.value = true; start()

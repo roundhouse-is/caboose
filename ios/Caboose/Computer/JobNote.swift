@@ -26,6 +26,8 @@ nonisolated struct JobNote: Codable, Equatable, Sendable {
     var refused: ComputerWhy?
     /// The answer of the person or of auto mode to its last card.
     var yes: Bool?
+    /// The card that the answer was for. With another one now, something changed after it.
+    var answered: ComputerId?
     /// Auto mode or "Always" said yes.
     var byRule: Bool?
     /// Taken back, and so many files could not go back.
@@ -81,8 +83,9 @@ nonisolated struct JobFace: Equatable, Sendable {
         case .needsOk(let card):
             if Int(card.until) <= now { return face(.over, ["Nobody answered in time, so nothing was done."]) }
             let q = JobWords.question(card)
-            let taps: [JobTap] = !paired || !here ? [] : (card.deed != .press && card.count > card.items.count ? [.showList] : []) + [.no, .yes]
-            return JobFace(title: q.title, tone: .asks, lines: q.lines + (away.isEmpty ? [] : [away]), taps: taps, rows: q.rows)
+            let taps: [JobTap] = !paired || !here ? [] : (card.deed != .press && card.count != q.rows.count ? [.showList] : []) + [.no, .yes]
+            let changed = note.yes == true && note.answered != nil && note.answered != card.ok
+            return JobFace(title: q.title, tone: .asks, lines: (changed ? [JobWords.changed] : []) + q.lines + (away.isEmpty ? [] : [away]), taps: taps, rows: q.rows)
         case .stopped(let s):
             let go: [JobTap] = !wentOn && note.yes != false && note.what.flatMap { WorkRules.next(known, $0) } != nil ? [.goOn] : []
             return face(.over, [JobWords.stopped(note, s, at), s.ending == true ? "One file is still on its way." : "", JobWords.left(s.leftBehind), undone], undo + go)

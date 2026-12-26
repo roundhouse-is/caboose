@@ -31,7 +31,7 @@ struct JobRun {
     var patience = Self.patience
 
     func start(_ what: ComputerWhat, folder: String) async throws -> End {
-        var note = JobNote(computer: desk.id, name: desk.view.computer?.name, work: RequestId.new(), what: what, folder: folder.isEmpty ? nil : folder)
+        var note = JobNote(computer: desk.id, name: desk.name, work: RequestId.new(), what: what, folder: folder.isEmpty ? nil : folder)
         post(note)
         // It tells what will be lost while the job begins, and the job does not wait for that.
         let id = note.work, desk = desk, change = change
@@ -61,7 +61,7 @@ struct JobRun {
 
     /// A press has begun already: `work` came with its card.
     func press(_ work: ComputerWork, _ press: PressNote) async throws -> End {
-        let note = JobNote(computer: desk.id, name: desk.view.computer?.name, work: work.work, press: press, last: work)
+        let note = JobNote(computer: desk.id, name: desk.name, work: work.work, press: press, last: work)
         post(note)
         return try await follow(note)
     }
@@ -90,14 +90,14 @@ struct JobRun {
             if WorkRules.isOver(work) { return .over(note, work) }
             guard let card = Self.card(work) else { continue }
             answered.insert(card.ok)
-            if try await rule.to(id, card) != nil { write { $0.yes = true; $0.byRule = true }; continue }
+            if try await rule.to(id, card) != nil { write { $0.yes = true; $0.byRule = true; $0.answered = card.ok }; continue }
             guard let yes = await person(note, card) else {
                 try Task.checkCancellation()
                 if let now = Self.card(desk.work(id)), now.ok != card.ok { continue }
                 if let now = desk.work(id), Self.card(now) == nil { continue }
                 return .waits(note)
             }
-            write { $0.yes = yes; $0.byRule = nil }
+            write { $0.yes = yes; $0.byRule = nil; $0.answered = card.ok }
             // One that did not reach the computer is asked again by the card, which stays open there.
             if try await answers.answer(id, card, nil, yes: yes, byItself: false) == nil { return .waits(note) }
         }

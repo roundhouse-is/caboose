@@ -6,6 +6,8 @@ object JobWords {
 
     private const val UNDO = "You can undo it for 7 days."
     const val NO_PAYING = "Caboose never buys or pays."
+    /** Above a card that comes after a yes. */
+    const val CHANGED = "It changed after the last yes, so Caboose asks again."
     /** A name for a control that the page gives none. */
     private const val NAMELESS = "something without a name"
 
@@ -13,7 +15,16 @@ object JobWords {
     private fun count(n: Int, one: String) = if (n == 1) "1 $one" else "$n ${one}s"
     private fun was(n: Int) = if (n == 1) "was" else "were"
     fun file(pick: ComputerPick) = pick.shown.substringAfterLast('/')
-    private fun website(address: String) = address.substringAfter("://").removePrefix("www.").substringBefore('/').substringBefore('?')
+    fun website(address: String) = address.substringAfter("://").removePrefix("www.").substringBefore('/').substringBefore('?')
+
+    private fun same(a: String, b: String) = a.removePrefix("www.").lowercase().let { x -> b.removePrefix("www.").lowercase().let { y -> x == y || x.endsWith(".$y") || y.endsWith(".$x") } }
+
+    /** The card that takes a password or a code: the website, the field, the computer. */
+    fun secret(code: Boolean, website: String, field: String, at: String) = listOf(
+        "Type the ${if (code) "code" else "password"} for $website",
+        "It goes into ${if (field.isBlank()) "one field" else "the field ${label(field)}"} of that page at $at, and nowhere else.",
+        "Caboose does not keep it, and the AI does not see it.").joinToString("\n")
+    const val FILL = "Fill it in"
 
     /** What it is about, the same from the start to the end. */
     fun title(note: JobNote): String {
@@ -47,12 +58,16 @@ object JobWords {
             ComputerDeed.Press -> {
                 val site = (card.place as? ComputerPlace.Website)?.content
                 val means = card.items.firstOrNull()?.title.orEmpty(); val sum = card.items.firstOrNull()?.note
-                Question("Press ${label(card.thing)} on ${site?.website.orEmpty()}?", listOf(
+                // The computer names the website that the press leads to, and the page that it is on.
+                val on = website(site?.address.orEmpty()).ifEmpty { site?.website.orEmpty() }; val to = site?.website.orEmpty()
+                val away = to.isNotEmpty() && !same(on, to)
+                Question("Press ${label(card.thing)} on ${if (away) on else to}?", listOf(
+                    if (away) "This goes to $to, another website." else "",
                     if (means.isBlank()) "Caboose does not know what it does." else "What it should do: $means",
                     sum?.let { "This page shows $it. $NO_PAYING" }.orEmpty(),
                     "A press cannot be taken back.").filter { it.isNotEmpty() }, emptyList())
             }
-            ComputerDeed.Move -> Question("Move ${files(card.count)} into ${count(card.folders ?: 1, "folder")} in $folder?", listOf("Nothing is deleted. $UNDO"), some(rows, card.folders ?: card.count))
+            ComputerDeed.Move -> Question("Move ${files(card.count)} into ${count(card.folders ?: 1, "folder")} in $folder?", listOf("Nothing is deleted. $UNDO"), some(rows, card.count))
             ComputerDeed.Put -> Question("Put ${files(card.count)} into $folder?", listOf("The files that are there stay as they are. $UNDO"), some(rows, card.count))
             ComputerDeed.Delete -> Question("Delete ${files(card.count)} in $folder?", listOf(UNDO), some(rows, card.count))
             ComputerDeed.Copy, ComputerDeed.Undo -> Question("Go on with ${files(card.count)} in $folder?", listOf(UNDO), some(rows, card.count))
@@ -142,7 +157,7 @@ object JobWords {
         ComputerWhy.NoWebsite -> "This is no address of a website."
         ComputerWhy.NoPage -> "There is no page to read."
         ComputerWhy.Unreachable -> "The website did not answer."
-        ComputerWhy.Elsewhere -> "It leads to another website. You may have to sign in again at $at."
+        ComputerWhy.Elsewhere -> "It leads to another website. That needs a press, or a new sign-in at $at."
         ComputerWhy.CouldChange -> "Opening it could change something, so it needs a press with your OK."
         ComputerWhy.NoLink -> "This is no link."
         ComputerWhy.NothingOpen -> "The page was closed. It has to be opened again."
@@ -150,7 +165,8 @@ object JobWords {
         ComputerWhy.TooManyPages -> "Caboose has looked at many pages in a row. Try again in a while."
         ComputerWhy.SignsIn -> "Somebody signs in to a website at $at right now."
         ComputerWhy.Order -> "This step orders or pays. $NO_PAYING You can do it yourself."
-        ComputerWhy.Secret -> "Caboose types no password, code or card number. You can do it at $at."
+        ComputerWhy.Secret -> "Caboose types no password, code or card number by itself. You can do it at $at."
+        ComputerWhy.OnlyLooking -> "This is a bank or a payment service. Caboose only reads there, whatever you allow."
         ComputerWhy.NotThisThing -> "This cannot be done with that part of the page."
         ComputerWhy.Changed -> "It changed in the meantime."
         else -> ComputerWords.notDone(why)

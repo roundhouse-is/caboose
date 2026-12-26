@@ -65,7 +65,7 @@ object Gates {
             if (openById.remove(id, entry)) publish()
             return false
         }
-        if (allow && g.picks?.state?.value?.open?.let { it > 0 } == true) return false
+        if (allow && g.open) return false
         if (allow && always && prefs != null && GateRule.canAlways(g.step.risk)) {
             val save = g.saves.ifEmpty { listOf(g.tool) }.filter { it.isNotBlank() }
             if (save.isNotEmpty()) prefs.update { it.copy(toolPerm = it.toolPerm + save.map { n -> n to "auto" }) }

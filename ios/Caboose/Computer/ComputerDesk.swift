@@ -185,6 +185,12 @@ nonisolated protocol ComputerChanges: Sendable {
     private let ended: (ComputerId, ComputerWork) -> Void
 
     /// `bound` is the longest that one answer may take, see `ComputerBound`.
+    /// Its name, told apart from another computer with the same one, as on its page.
+    var name: String {
+        guard let all = try? store.book.computers, let i = all.firstIndex(where: { $0.id == id }) else { return ComputerWords.name(nil) }
+        return ComputerPageWords.names(all)[i]
+    }
+
     init(_ store: ComputerStore, _ id: ComputerId, line: @escaping (ComputerId, String) -> (any ComputerLine)?, bound: Duration = ComputerBound.answer, kept: Duration = ComputerBound.kept, ended: @escaping (ComputerId, ComputerWork) -> Void = { _, _ in }, now: @escaping () -> Int) {
         self.ended = ended; self.kept = kept; self.store = store; self.id = id; self.line = line; self.bound = bound; self.now = now
         view = View(computer: try? store.book[id], key: (try? store.keyIs(id)) ?? .notNow)

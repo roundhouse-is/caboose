@@ -3366,7 +3366,9 @@ enum Debug {
                     try? store.connected(id, store.meets(id, key: "key-1", typed: false), hello, now: Int(Date().timeIntervalSince1970))
                 }
                 await ComputerShelf.shared.desk(id).refresh()
-                router.open(router.model(chat))
+                let model = router.model(chat)
+                router.open(model)
+                if only == "w-secret" { model.seedApproval(JobWords.secret(code: false, website: "library.example", field: "Password", at: "Home computer"), tool: ComputerTools.act, secret: TypedSecret(code: false)) }
             }
         case "weather", "weatherfail":
             let chat = Chat(title: "Weather today", system: "")

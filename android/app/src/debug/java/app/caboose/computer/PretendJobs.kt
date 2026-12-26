@@ -6,7 +6,7 @@ class PretendJobs {
     private val photos = (1..12).map { ComputerPick("f-1", "Lake in summer/Picture $it.jpg") }
     private fun file(name: String, bytes: Long) = ComputerItem(name, name, null, bytes, now)
     private fun moves(ok: String) = ComputerWorkState.NeedsOk(ComputerOkCard(ok, ComputerDeed.Move, "photos", ComputerPlace.Folder(ComputerPlaceFolderInner("f-1", "Photos 2026")), 48, 5,
-        listOf("January", "March", "June", "July", "December").map { ComputerOkItem(it) }, now + 86_400))
+        (1..20).map { ComputerOkItem("Picture $it.jpg") }, now + 86_400))
     private fun work(id: String, kind: ComputerWorkKind, place: String, state: ComputerWorkState, tried: ComputerTried? = null) = ComputerWork(id, kind, place, now - 120, null, state, tried)
 
     val notes = listOf(
@@ -31,6 +31,11 @@ class PretendJobs {
         work("w-failed", ComputerWorkKind.Job, "Tax and insurance papers of the whole family", ComputerWorkState.Failed(ComputerFault(ComputerWhy.Damaged)), ComputerTried(2, 0, 1, listOf(ComputerNotDone(ComputerPick("f-3", "Müller, Café bill.pdf"), ComputerWhy.Damaged)))),
     )
 
+    /** A page to sign in, and the same after the password. What was typed into it is told to nobody but a test. */
+    @Volatile var secret: String? = null
+    private fun page() = ComputerWebPage("p-1", "Town library", "https://library.example/login", if (secret == null) "Sign in to see your loans." else "Your loans: The Lighthouse, Winter Birds.", false, listOf(
+        ComputerWebThing(1, ComputerThingKind.Field, "Library card", value = "Anna"), ComputerWebThing(2, ComputerThingKind.Password, "Password"), ComputerWebThing(3, ComputerThingKind.Button, "Sign in"), ComputerWebThing(4, ComputerThingKind.Tick, "Stay signed in", on = false)), false, false)
+
     private fun set(work: ComputerWork): ComputerWork { works = works.filter { it.work != work.work } + work; return work }
     private fun set(id: String, state: ComputerWorkState): ComputerCallResult {
         val work = works.firstOrNull { it.work == id } ?: return ComputerCallResult.Fault(ComputerFault(ComputerWhy.NotFound))
@@ -38,6 +43,12 @@ class PretendJobs {
     }
     /** Null when it is about something else. */
     fun call(call: ComputerCall): ComputerCallResult? = when (call) {
+        is ComputerCall.OpenWebsite, ComputerCall.LookAtPage -> ComputerCallResult.WebPage(page())
+        is ComputerCall.ActOnPage -> when (val step = call.content.step) {
+            is ComputerStep.Secret -> if (call.content.yes != ComputerSaidYes.Person) ComputerCallResult.Fault(ComputerFault(ComputerWhy.NotAllowed)) else { secret = step.content.text; ComputerCallResult.WebPage(page()) }
+            is ComputerStep.Press -> ComputerCallResult.Work(works.first { it.work == "w-press" })
+            else -> ComputerCallResult.WebPage(page())
+        }
         is ComputerCall.Start -> ComputerCallResult.Work(set(work(call.content.work, ComputerWorkKind.Job, "Photos 2026", if (call.content.what is ComputerWhat.Sort) moves(RequestId.new()) else ComputerWorkState.Going)))
         is ComputerCall.Allow -> if (call.content.rule && call.content.work == "w-press") ComputerCallResult.Fault(ComputerFault(ComputerWhy.NotAllowed))
             else set(call.content.work, if (call.content.yes) ComputerWorkState.Ended(ComputerOutcome(emptyList(), 48, emptyList(), moved = 48, folders = 5, undo = "d-2")) else ComputerWorkState.Stopped(ComputerWorkStateStoppedInner(false, emptyList(), 0, 48)))

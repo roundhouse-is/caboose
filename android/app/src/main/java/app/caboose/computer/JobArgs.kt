@@ -18,12 +18,17 @@ object JobArgs {
         /** [folder] is the name of the folder that it is put into or sorted. */
         data class What(val what: ComputerWhat, val folder: String = "") : Read
         data class Step(val number: Int, val step: ComputerStep) : Read
+        /** The person types it on the phone. What the model gives as text is not even looked at. */
+        data class Secret(val number: Int) : Read
         /** For the model, which can ask again. */
         data class Not(val why: String) : Read
     }
 
     private fun JsonObject.text(k: String) = (this[k] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty()
     private fun JsonObject.number(k: String) = (this[k] as? JsonPrimitive)?.let { it.doubleOrNull ?: it.contentOrNull?.toDoubleOrNull() }?.toInt()
+    /** The shared folder that a call is about, which can tell which computer is meant. */
+    fun root(a: JsonObject): String = (a.texts("files") + a.texts("folder")).firstOrNull().orEmpty().trimStart('/').substringBefore('/')
+
     private fun JsonObject.texts(k: String) = when (val e = this[k]) { is JsonArray -> e.mapNotNull { (it as? JsonPrimitive)?.contentOrNull?.trim() }; is JsonPrimitive -> listOf(e.contentOrNull?.trim().orEmpty()); else -> emptyList() }.filter { it.isNotEmpty() }
 
     /** "Holiday/2024/a.jpg" as the folder and the path in it. A name may have a slash, so the longest one that fits counts. */
@@ -97,7 +102,8 @@ object JobArgs {
             "type" -> text?.let { Read.Step(number, ComputerStep.Type(ComputerStepTypeInner(it))) } ?: Read.Not("\"type\" needs \"text\".")
             "choose" -> text?.let { Read.Step(number, ComputerStep.Choose(ComputerStepChooseInner(it))) } ?: Read.Not("\"choose\" needs the option as \"text\".")
             "tick" -> Read.Step(number, ComputerStep.Tick(ComputerStepTickInner((a["on"] as? JsonPrimitive)?.booleanOrNull ?: true)))
-            else -> Read.Not("\"do\" is one of press, type, choose, tick.")
+            "secret" -> Read.Secret(number)
+            else -> Read.Not("\"do\" is one of press, type, choose, tick, secret.")
         }
     }
 

@@ -35,7 +35,7 @@ class ComputerJobsTest {
     private fun yes(c: JsonObject, k: String) = c[k]?.jsonPrimitive?.boolean ?: true
 
     @Test fun theCardSaysHowItStandsAndOffersOnlyWhatWorks() {
-        for (c in cases("faces", 33).map { it.jsonObject }) {
+        for (c in cases("faces", 39).map { it.jsonObject }) {
             val name = c.text("name")!!
             val note = JobNote.of(c["note"].toString())!!
             assertEquals(name, note, JobNote.of(note.encode()))
@@ -52,10 +52,11 @@ class ComputerJobsTest {
     @Test fun theWordsOfAModelBecomeAJobOrSayWhatIsMissing() = runBlocking {
         val folders = doc["folders"]!!.jsonObject.map { (id, f) -> SharedFolder(id, f.jsonObject.text("name")!!, 1) }
         fun list(at: ComputerPick) = doc["folders"]!!.jsonObject[at.folder]!!.jsonObject["files"]!!.jsonArray.map { it.jsonArray }.map { ComputerItem(it[0].jsonPrimitive.content, it[0].jsonPrimitive.content, it[1].jsonPrimitive.intOrNull, 1, 1) }
-        for (c in cases("args", 17).map { it.jsonObject }) {
+        for (c in cases("args", 18).map { it.jsonObject }) {
             val a = c["args"]!!.jsonObject
             val read = when (c.text("tool")) { "job" -> JobArgs.job(a, folders) { list(it) }; "sort" -> JobArgs.sort(a, folders); else -> JobArgs.step(a) }
             val want = c.text("not")?.let { JobArgs.Read.Not(it) }
+                ?: c["secret"]?.jsonPrimitive?.int?.let { JobArgs.Read.Secret(it) }
                 ?: c["step"]?.jsonObject?.let { JobArgs.Read.Step(it["number"]!!.jsonPrimitive.int, Json.decodeFromJsonElement(it["step"]!!)) }
                 ?: JobArgs.Read.What(Json.decodeFromJsonElement(c["what"]!!), c.text("folder")!!)
             assertEquals(c.text("name"), want, read)
@@ -154,6 +155,26 @@ class ComputerJobsTest {
         assertEquals(listOf(true to false), tap.allows()); assertFalse(note!!.byRule)
         val no = Computer(); val end = run(desk(no).second.also { it.refresh() }) { false }.start(sort, "Holiday") as JobRun.End.Over
         assertEquals(listOf(false to false), no.allows()); assertEquals("You said no, so nothing was done.", JobFace.of(end.note, end.work, here = true, paired = true, now).lines[0])
+    }
+
+    /** Both were "Home computer" in the cards and for the model, which then could not say which one it means. */
+    @Test fun twoComputersOfOneNameAreToldApartAndAFolderSaysWhichOne() {
+        val (store, first) = desk(Computer())
+        assertEquals("Home computer", first.name)
+        store.connected("c-2", store.meets("c-2", "key-2", typed = false), hello.copy(computer = "c-2"), now)
+        assertEquals("Home computer 1", first.name)
+        assertEquals("Home computer 2", ComputerDesk(store, "c-2", { _, _ -> null }) { now }.name)
+        fun root(a: String) = JobArgs.root(Json.parseToJsonElement(a).jsonObject)
+        assertEquals(listOf("Holiday", "Papers", "Holiday", ""), listOf("""{"files":["Holiday/Lake.jpg"],"folder":"Papers"}""", """{"files":"/Papers"}""", """{"folder":"Holiday/2026"}""", "{}").map(::root))
+    }
+
+    /** The page changed between the card and the press, also after a tap: the same work comes with a new card. */
+    @Test fun aSecondCardAfterATapIsAskedAgain() = runBlocking {
+        val pc = Computer(asksAgain = 1); val desk = desk(pc).second; desk.refresh()
+        val notes = mutableListOf<JobNote>()
+        assertTrue(run(desk, ask = { notes += note!!; true }).start(sort, "Holiday") is JobRun.End.Over)
+        assertEquals(listOf(true to false, true to false), pc.allows())
+        assertEquals("the second one knows of the first", listOf(null, "o-1"), notes.map { it.answered })
     }
 
     @Test fun whereTheComputerWantsAPersonTheCardAsksQuietly() = soon {

@@ -16,6 +16,7 @@ import app.caboose.actions.ActionsStore
 import app.caboose.agent.Agent
 import app.caboose.agent.AgentEvent
 import app.caboose.agent.Catalog
+import app.caboose.agent.Gates
 import app.caboose.agent.RunCheck
 import app.caboose.agent.RunDraft
 import app.caboose.agent.SavedList
@@ -30,6 +31,7 @@ import app.caboose.computer.JobNote
 import app.caboose.data.AppDb
 import app.caboose.data.Automation
 import app.caboose.data.AutomationRun
+import app.caboose.data.Conversation
 import app.caboose.data.JobPick
 import app.caboose.data.McpServer
 import app.caboose.data.Message
@@ -336,6 +338,46 @@ class RunToldTest {
             assertEquals("ok", done.status)
             val (by, end) = state(db.dao().messagesOnce(done.conversationId!!))
             assertTrue(end is ComputerWorkState.Ended && by.byRule)
+        } finally { ComputerStore.get(app).disconnect("pretend-1"); ComputerBuild.given(app, "") }
+    }
+
+    /** The person types it on the card. No chat, no model and no other yes has it. */
+    @Test fun aPasswordGoesFromTheCardToTheComputerAndNowhereElse() = runBlocking {
+        ComputerBuild.given(app, "pretend:jobs")
+        try {
+            val book = ComputerStore.get(app); val line = ComputerBuild.pretend!!.line("pretend-1")
+            book.connected("pretend-1", book.meets("pretend-1", "key-1", typed = false), line.hello()!!, 1000)
+            ComputerDesk.of(app, "pretend-1").refresh()
+            prefs.update { it.copy(autoMode = true) }
+            val open = calls("computer_website" to """{"do":"open","address":"library.example/login"}""")
+            val secret = calls("computer_act" to """{"do":"secret","number":2,"text":"guess"}""")
+            answers = listOf(open, secret, words("You are signed in."))
+            db.dao().upsert(Conversation("c-secret", "Library", 1, 1))
+            db.dao().insert(Message(conversationId = "c-secret", role = "user", content = "Sign in at the library", createdAt = 1))
+            val seen = mutableListOf<AgentEvent>()
+            Agent(app).run("c-secret", db.dao().messagesOnce("c-secret"), null, useTools = true) {
+                seen += it
+                if (it is AgentEvent.Gate) {
+                    val id = Gates.openFlow.value.single().id
+                    assertFalse("a yes without the words does nothing", Gates.resolve(id, allow = true))
+                    it.secret!!.type("Fern-4711"); assertTrue(Gates.resolve(id, allow = true))
+                }
+            }
+            val gate = seen.filterIsInstance<AgentEvent.Gate>().single()
+            assertEquals("Type the password for library.example", gate.summary.substringBefore('\n'))
+            assertEquals("Fern-4711", ComputerBuild.pretend!!.jobs.secret)
+            assertTrue("what stands on the page is told", "Library card\\\", has" in chats.last().toString() && "Stay signed in" in chats.last().toString())
+            assertFalse(chats.toString().contains("Fern-4711")); assertFalse(seen.toString().contains("Fern-4711"))
+            assertFalse(db.dao().messagesOnce("c-secret").toString().contains("Fern-4711"))
+            assertEquals("", gate.secret!!.text.value)
+            val steps = seen.filterIsInstance<AgentEvent.Steps>().last().steps
+            assertTrue("the person said yes, not auto mode", steps.size == 2 && steps.none { it.decision == "auto" })
+
+            // Nobody is there to type it.
+            shadowOf(app).denyPermissions(Manifest.permission.POST_NOTIFICATIONS)
+            chats.clear(); answers = listOf(open, secret, words("It needs your password."))
+            val r = run(plan("Look at my loans"))
+            assertTrue("nobody is there now" in chats.last().toString()); assertNotEquals("failed", r.status)
         } finally { ComputerStore.get(app).disconnect("pretend-1"); ComputerBuild.given(app, "") }
     }
 

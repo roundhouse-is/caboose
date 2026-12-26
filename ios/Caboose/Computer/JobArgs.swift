@@ -11,6 +11,8 @@ nonisolated enum JobArgs {
         /// `folder` is the name of the folder that it is put into or sorted.
         case what(ComputerWhat, folder: String)
         case step(Int, ComputerStep)
+        /// The person types it on the phone. What the model gives as text is not even looked at.
+        case secret(Int)
         /// For the model, which can ask again.
         case not(String)
     }
@@ -18,6 +20,12 @@ nonisolated enum JobArgs {
     static func number(_ a: Arguments, _ k: String) -> Int? {
         a.int(k) ?? Double(a.text(k)).flatMap { Int(exactly: $0.rounded(.towardZero)) }
     }
+    /// The shared folder that a call is about, which can tell which computer is meant.
+    static func root(_ a: Arguments) -> String {
+        let first = (texts(a, "files") + texts(a, "folder")).first ?? ""
+        return String(first.drop { $0 == "/" }.prefix { $0 != "/" })
+    }
+
     private static func texts(_ a: Arguments, _ k: String) -> [String] {
         let v = a.json[k]
         return (v?.items?.compactMap(\.word) ?? [v?.word].compactMap(\.self)).map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
@@ -110,8 +118,9 @@ nonisolated enum JobArgs {
         case "press": return .step(n, .press(.init(means: String(a.text("means").prefix(200)))))
         case "type": return text.map { .step(n, .type(.init(text: $0))) } ?? .not("\"type\" needs \"text\".")
         case "choose": return text.map { .step(n, .choose(.init(option: $0))) } ?? .not("\"choose\" needs the option as \"text\".")
+        case "secret": return .secret(n)
         case "tick": return .step(n, .tick(.init(on: a.json["on"] == nil ? true : a.yes("on"))))
-        default: return .not("\"do\" is one of press, type, choose, tick.")
+        default: return .not("\"do\" is one of press, type, choose, tick, secret.")
         }
     }
 

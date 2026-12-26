@@ -68,8 +68,8 @@ enum ComputerTools {
              description: "Read a website where the user is signed in on their computer. Works only for websites that they added there. open an address, look again, follow a link by its number, back, close. For any other page use web_fetch.", usual: .auto, parameters: [],
              schema: schema(("do", field("string", "What to do", ["open", "look", "follow", "back", "close"])), ("address", field("string", "open: such as library.example")), ("number", field("integer", "follow: the number of the link")), required: ["do"])) { a, c in try await website(a, c) },
         Tool(name: act, label: "Use a website on your computer", icon: "cursorarrow.click",
-             description: "One step on the page that computer_website shows: type into a field, choose, tick, or press. The user is asked before each press. Never orders, buys or pays, and never types passwords or codes.", usual: .ask, parameters: [],
-             schema: schema(("do", field("string", "What to do", ["type", "choose", "tick", "press"])), ("number", field("integer", "The number of the thing on the page")), ("text", field("string", "type, choose: the text or the option")),
+             description: "One step on the page that computer_website shows: type into a field, choose, tick, or press. secret asks the user to type the password or code of a field, which you never see. The user is asked before each press. Never orders, buys or pays, and never types a password, code or card number as text.", usual: .ask, parameters: [],
+             schema: schema(("do", field("string", "What to do", ["type", "choose", "tick", "press", "secret"])), ("number", field("integer", "The number of the thing on the page")), ("text", field("string", "type, choose: the text or the option")),
                             ("on", field("boolean", "tick: on or off")), ("means", field("string", "press: what it does, in one short sentence for the user")), required: ["do", "number"])) { a, c in try await step(a, c) },
     ]
     static func named(_ name: String) -> Tool? { all.first { $0.name == name } }
@@ -95,10 +95,10 @@ enum ComputerTools {
     private static var now: Int { Int(Date().timeIntervalSince1970) }
 
     private static func desks() -> [ComputerDesk] { ((try? ComputerShelf.shared.store.book.computers) ?? []).filter { $0.access == .in }.map { ComputerShelf.shared.desk($0.id) } }
-    private static func name(_ d: ComputerDesk) -> String { ComputerWords.name(d.view.computer?.name) }
+    private static func name(_ d: ComputerDesk) -> String { d.name }
     private static func names(_ all: [ComputerDesk], _ between: String = ", ") -> String { all.map(name).joined(separator: between) }
 
-    /// The one that is meant: by its name, else the only one that can do it, else the one that answers the chats.
+    /// The one that is meant: by its name, else the only one that can do it, else the only one that shares the folder, else the one that answers the chats.
     private static func desk(_ a: Arguments, _ c: ToolContext, _ can: ComputerCan) async throws -> ComputerDesk {
         let all = desks()
         if all.isEmpty { throw ToolFault("No computer is connected.") }
@@ -110,6 +110,8 @@ enum ComputerTools {
         let here = able.filter { $0.view.reach == .here }
         if here.isEmpty { throw ToolFault("\(name(first)) cannot be reached. It may be asleep or off.") }
         if here.count == 1 { return here[0] }
+        let root = JobArgs.root(a), sharing = here.filter { d in (d.view.folders ?? []).contains { $0.name.caseInsensitiveCompare(root) == .orderedSame } }
+        if sharing.count == 1 { return sharing[0] }
         guard let one = here.first(where: { $0.id == c.computer.chats }) else { throw ToolFault("The user has several computers: \(names(here)). Say which one.") }
         return one
     }
@@ -152,7 +154,7 @@ enum ComputerTools {
     private static func begin(_ read: JobArgs.Read, _ desk: ComputerDesk, _ c: ToolContext, _ tool: String) async throws -> String {
         switch read {
         case .not(let why): throw ToolFault(why)
-        case .step: throw ToolFault("This is no job.")
+        case .step, .secret: throw ToolFault("This is no job.")
         case .what(let what, let folder):
             let run = run(desk, c, tool)
             // An answer that was cut off asks for the same once more. It goes on with the one that is there.
@@ -198,7 +200,7 @@ enum ComputerTools {
     // MARK: Websites
 
     /// The page that is open, for each chat and computer: a number means something only on the page that the model has read.
-    private struct Open { let stamp: String, things: [ComputerWebThing], website: String }
+    private struct Open { let stamp: String, things: [ComputerWebThing], website: String, address: String }
     private static var pages: [String: Open] = [:]
     private static func at(_ c: ToolContext, _ desk: ComputerDesk) -> String { "\(c.chat.uuidString) \(desk.id)" }
     /// A browser may need a while for a page, and the computer ends it by itself after that.
@@ -226,8 +228,11 @@ enum ComputerTools {
         let desk = try await desk(a, c, .actOnWebsites)
         guard let here = pages[at(c, desk)] else { throw ToolFault("Open the page with computer_website first.") }
         let number: Int, step: ComputerStep
-        switch JobArgs.step(a) { case .step(let n, let s): number = n; step = s; case .not(let why): throw ToolFault(why); case .what: throw ToolFault("This is no step.") }
+        switch JobArgs.step(a) { case .step(let n, let s): number = n; step = s; case .secret(let n): return try await secret(n, here, desk, c); case .not(let why): throw ToolFault(why); case .what: throw ToolFault("This is no step.") }
         let heard = await desk.hear(.actOnPage(.init(stamp: here.stamp, number: number, step: step)), within: wait)
+        if case .type = step, case .fault(let f)? = heard.result, f.why == .secret {
+            throw ToolFault("This field takes no text from you. For a password or a code use do=secret: the user types it on the phone. A card number only the user types, at \(name(desk)).")
+        }
         guard case .work(let work)? = heard.result else { return try page(heard, desk, c, here.website) }
         let label = here.things.first { $0.number == number }?.label ?? ""
         let end = try await run(desk, c, act).press(work, PressNote(label: ComputerText.clean(label, ComputerText.name), website: here.website, means: a.text("means")))
@@ -240,10 +245,29 @@ enum ComputerTools {
         return told + "\nThe page after it:\n" + after
     }
 
+    /// The person types a password or a code on the card, and it goes from there to the computer. Only that it was done comes back.
+    private static func secret(_ number: Int, _ here: Open, _ desk: ComputerDesk, _ c: ToolContext) async throws -> String {
+        guard let thing = here.things.first(where: { $0.number == number }) else { throw ToolFault("There is no \(number) on the page.") }
+        // In any other field the page would show it afterwards, and the model reads the page.
+        guard thing.kind == .password || thing.kind == .code else { throw ToolFault("This is no field for a password or a code.") }
+        let typed = TypedSecret(code: thing.kind == .code), host = JobWords.website(here.address)
+        defer { _ = typed.take() }
+        let words = JobWords.secret(code: typed.code, website: host.isEmpty ? here.website : host, field: ComputerText.clean(thing.label, ComputerText.name), at: name(desk))
+        let asked = Approval(step: Step(id: c.call, tool: act, arguments: "{}", state: .waiting), summary: words, yes: JobWords.fill, once: true, secret: typed)
+        guard await c.computer.ask(asked) == true, typed.ready else {
+            return "The user has not typed it\(c.computer.alone ? ", because nobody is there now" : ""). Nothing was filled in. Do not ask for it in the chat."
+        }
+        let heard = await desk.hear(.actOnPage(.init(stamp: here.stamp, number: number, step: .secret(.init(text: typed.take())), yes: .person)), within: wait)
+        if case .fault(let f)? = heard.result, f.why == .callNotKnown {
+            throw ToolFault("Caboose on \(name(desk)) is too old to take a password from the phone. The user can sign in there, under Websites, or update it.")
+        }
+        return try page(heard, desk, c, here.website)
+    }
+
     private static func page(_ heard: ComputerDesk.Heard, _ desk: ComputerDesk, _ c: ToolContext, _ site: String) throws -> String {
         switch heard.result {
         case .webPage(let p)?:
-            pages[at(c, desk)] = Open(stamp: p.stamp, things: p.things, website: site)
+            pages[at(c, desk)] = Open(stamp: p.stamp, things: p.things, website: site, address: p.address)
             return outside(ComputerPageText.of(p))
         case .fault(let f)?: throw ToolFault(JobWords.why(f.why, name(desk), website: true))
         default: throw ToolFault(why(heard.said, desk))
@@ -257,7 +281,7 @@ nonisolated enum ComputerPageText {
         var lines = ["\(p.title)\n\(p.address)\n", p.text]
         if p.cut { lines.append("(The text goes on. Follow a link to a page that says more.)") }
         if !p.things.isEmpty { lines.append("\nOn the page, by number:") }
-        for t in p.things { lines.append("\(t.number) \(t.kind.rawValue) \"\(t.label)\"" + (t.sameSite == false ? ", leads to another website" : "") + (t.options.map { ": " + $0.map { "\"\($0)\"" }.joined(separator: ", ") } ?? "")) }
+        for t in p.things { lines.append("\(t.number) \(t.kind.rawValue) \"\(t.label)\"" + (t.sameSite == false ? ", leads to another website" : "") + (t.value.map { ", has \"\($0)\"" } ?? "") + (t.on.map { $0 ? ", on" : ", off" } ?? "") + (t.options.map { ": " + $0.map { "\"\($0)\"" }.joined(separator: ", ") } ?? "")) }
         if p.more { lines.append("(There are more things than these.)") }
         if p.loads { lines.append("(It still loads. Look again for the rest.)") }
         if p.heldBack == true { lines.append("(The page wanted to send something, and that was held back. Only a press sends.)") }

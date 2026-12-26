@@ -6,6 +6,9 @@ nonisolated enum JobWords {
 
     private static let undo = "You can undo it for 7 days."
     static let noPaying = "Caboose never buys or pays."
+    /// Above a card that comes after a yes.
+    static let changed = "It changed after the last yes, so Caboose asks again."
+    static let fill = "Fill it in"
     /// A name for a control that the page gives none.
     private static let nameless = "something without a name"
 
@@ -14,6 +17,23 @@ nonisolated enum JobWords {
     private static func was(_ n: Int) -> String { n == 1 ? "was" : "were" }
     static func file(_ pick: ComputerPick) -> String { last(pick.shown) }
     private static func last(_ path: String) -> String { path.split(separator: "/", omittingEmptySubsequences: false).last.map(String.init) ?? path }
+
+    static func website(_ address: String) -> String {
+        let rest = address.range(of: "://").map { String(address[$0.upperBound...]) } ?? address
+        let host = String(rest.prefix { $0 != "/" && $0 != "?" })
+        return host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
+    }
+    private static func same(_ a: String, _ b: String) -> Bool {
+        let x = website(a).lowercased(), y = website(b).lowercased()
+        return x == y || x.hasSuffix(".\(y)") || y.hasSuffix(".\(x)")
+    }
+
+    /// The card that takes a password or a code: the website, the field, the computer.
+    static func secret(code: Bool, website: String, field: String, at: String) -> String {
+        ["Type the \(code ? "code" : "password") for \(website)",
+         "It goes into \(field.isBlank ? "one field" : "the field \(label(field))") of that page at \(at), and nowhere else.",
+         "Caboose does not keep it, and the AI does not see it."].joined(separator: "\n")
+    }
 
     /// What it is about, the same from the start to the end.
     static func title(_ note: JobNote) -> String {
@@ -42,20 +62,23 @@ nonisolated enum JobWords {
     }
 
     static func question(_ card: ComputerOkCard) -> Question {
-        var folder = "", site = ""
+        var folder = "", site = "", page = ""
         switch card.place {
         case .folder(let p): folder = p.inside.flatMap { $0.isEmpty ? nil : $0 } ?? p.name
-        case .website(let p): site = p.website
+        case .website(let p): site = p.website; page = website(p.address)
         }
         let rows = card.items.map(\.title).filter { !$0.isBlank }
         switch card.deed {
         case .press:
             let means = card.items.first?.title ?? "", sum = card.items.first?.note
-            return Question(title: "Press \(label(card.thing)) on \(site)?", lines: [
+            // The computer names the website that the press leads to, and the page that it is on.
+            let given = page.isEmpty ? site : page, away = !site.isEmpty && !same(given, site)
+            return Question(title: "Press \(label(card.thing)) on \(away ? given : site)?", lines: [
+                away ? "This goes to \(site), another website." : "",
                 means.isBlank ? "Caboose does not know what it does." : "What it should do: \(means)",
                 sum.map { "This page shows \($0). \(noPaying)" } ?? "",
                 "A press cannot be taken back."].filter { !$0.isEmpty }, rows: [])
-        case .move: return Question(title: "Move \(files(card.count)) into \(count(card.folders ?? 1, "folder")) in \(folder)?", lines: ["Nothing is deleted. \(undo)"], rows: some(rows, card.folders ?? card.count))
+        case .move: return Question(title: "Move \(files(card.count)) into \(count(card.folders ?? 1, "folder")) in \(folder)?", lines: ["Nothing is deleted. \(undo)"], rows: some(rows, card.count))
         case .put: return Question(title: "Put \(files(card.count)) into \(folder)?", lines: ["The files that are there stay as they are. \(undo)"], rows: some(rows, card.count))
         case .delete: return Question(title: "Delete \(files(card.count)) in \(folder)?", lines: [undo], rows: some(rows, card.count))
         case .copy, .undo: return Question(title: "Go on with \(files(card.count)) in \(folder)?", lines: [undo], rows: some(rows, card.count))
@@ -150,7 +173,7 @@ nonisolated enum JobWords {
         case .noWebsite: "This is no address of a website."
         case .noPage: "There is no page to read."
         case .unreachable: "The website did not answer."
-        case .elsewhere: "It leads to another website. You may have to sign in again at \(at)."
+        case .elsewhere: "It leads to another website. That needs a press, or a new sign-in at \(at)."
         case .couldChange: "Opening it could change something, so it needs a press with your OK."
         case .noLink: "This is no link."
         case .nothingOpen: "The page was closed. It has to be opened again."
@@ -158,7 +181,8 @@ nonisolated enum JobWords {
         case .tooManyPages: "Caboose has looked at many pages in a row. Try again in a while."
         case .signsIn: "Somebody signs in to a website at \(at) right now."
         case .order: "This step orders or pays. \(noPaying) You can do it yourself."
-        case .secret: "Caboose types no password, code or card number. You can do it at \(at)."
+        case .secret: "Caboose types no password, code or card number by itself. You can do it at \(at)."
+        case .onlyLooking: "This is a bank or a payment service. Caboose only reads there, whatever you allow."
         case .notThisThing: "This cannot be done with that part of the page."
         case .changed: "It changed in the meantime."
         default: ComputerWords.notDone(why)

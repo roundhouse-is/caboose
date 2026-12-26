@@ -97,3 +97,14 @@ struct JobCard: View {
     private func word(_ t: JobTap) -> String { switch t { case .stop: "Stop it"; case .undo: "Undo"; case .goOn, .yes: "Go on"; case .tryAgain: "Try again"; case .without: "Start without them"; case .no: "Not now"; case .showList: "Show the whole list" } }
     private func going(_ t: JobTap) -> String { switch t { case .stop: "Stopping"; case .undo: "Taking it back"; default: "Starting" } }
 }
+
+/// The field of a card that asks for a password or a code of a website, see `TypedSecret`.
+struct SecretEntry: View {
+    @Bindable var secret: TypedSecret
+    let done: () -> Void
+    var body: some View {
+        let name = secret.code ? "Code" : "Password"
+        SecureField("", text: $secret.text, prompt: Text(name).foregroundStyle(Ink.faint)).textContentType(secret.code ? .oneTimeCode : .password).submitLabel(.done)
+            .onSubmit { if secret.ready { done() } }.padding(.horizontal, 16).frame(minHeight: 50).voice(.body).card(Ink.edge).accessibilityLabel(name)
+    }
+}

@@ -33,7 +33,11 @@ sealed interface AgentEvent {
     /** The last [chars] characters of the text were thinking and not a part of the answer. */
     data class Unsay(val chars: Int) : AgentEvent { fun from(text: StringBuilder) = text.setLength(maxOf(0, text.length - chars)) }
     data class Steps(val steps: List<ToolStep>) : AgentEvent
-    data class Gate(val step: ToolStep, val summary: String, val decide: CompletableDeferred<Boolean>, val tool: String = "", /** The words of the button that says yes. */ val yes: String = Approvals.YES, /** The days to pick before this can be allowed. */ val picks: app.caboose.calendar.DayPicks? = null, /** The tools that "Always for this tool" saves. */ val saves: List<String> = emptyList(), /** The card's own step tool name, for "Always for this tool". */ val own: String = "", /** The work at the computer that it is about, whose own card asks in the chat. */ val work: String = "") : AgentEvent {
+    data class Gate(val step: ToolStep, val summary: String, val decide: CompletableDeferred<Boolean>, val tool: String = "", /** The words of the button that says yes. */ val yes: String = Approvals.YES, /** The days to pick before this can be allowed. */ val picks: app.caboose.calendar.DayPicks? = null, /** The tools that "Always for this tool" saves. */ val saves: List<String> = emptyList(), /** The card's own step tool name, for "Always for this tool". */ val own: String = "", /** The work at the computer that it is about, whose own card asks in the chat. */ val work: String = "", /** What the person types on the card before this can be allowed. */ val secret: app.caboose.computer.TypedSecret? = null) : AgentEvent {
+        /** Only the card itself can say yes, because something has to be picked or typed on it. */
+        val onCard get() = picks != null || secret != null
+        /** Something on the card is still missing. */
+        val open get() = picks?.state?.value?.open?.let { it > 0 } == true || secret?.ready == false
         /** Why [decide] was completed with false. Set it first when that was not the user. */
         @Volatile var answer = Answer.No
     }
@@ -551,7 +555,8 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                 val careful = (!asks || auto) && uncalled(def, c, args, selfGate?.asks)
                 val ask = asks || careful
                 if (auto && !careful) {
-                    decision = "auto"
+                    // A job at the computer says on its own card who said yes, also when the computer asks the person after all.
+                    if (def.name !in app.caboose.computer.ComputerTools.askThemselves) decision = "auto"
                 } else if (ask && !interactive) {
                     allowed = false; decision = "skipped"; answer = Answer.CannotAsk
                 } else if (ask && (careful || !registry.asksItself(def, action, passing))) {
@@ -945,7 +950,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
         } else null
         if (selfGate?.refused != null) return no(step.copy(status = "failed", result = selfGate.refused))
         val askOnce = if (selfGate != null) selfGate.asks else (registry.perm(def) == "ask" || doubt)
-        if (auto && askOnce && !doubt && prefs.value.autoMode && !app.caboose.mail.MailHub.mustAsk(ctx, def.name, args)) decision = "auto"
+        if (auto && askOnce && !doubt && prefs.value.autoMode && !app.caboose.mail.MailHub.mustAsk(ctx, def.name, args)) { if (def.name !in app.caboose.computer.ComputerTools.askThemselves) decision = "auto" }
         else if ((askOnce || doubt) && def.name !in app.caboose.computer.ComputerTools.askThemselves) {
             val d = CompletableDeferred<Boolean>()
             val picks = if (doubt) CalendarAdd.picks(ctx, args) else null

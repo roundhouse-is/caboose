@@ -31,7 +31,7 @@ object JobNotes {
         suspend fun hear(call: ComputerCall) = desk.hear(call)
         fun bad(h: ComputerDesk.Heard) = h.said.takeIf { h.result == null || h.result is ComputerCallResult.Fault }
         suspend fun anew(what: ComputerWhat): ComputerDesk.Said? {
-            val next = JobNote(note.computer, desk.view.value.computer?.name, RequestId.new(), what, folder = note.folder)
+            val next = JobNote(note.computer, desk.name, RequestId.new(), what, folder = note.folder)
             val heard = hear(ComputerCall.Start(ComputerStart(next.work, what)))
             val began = (heard.result as? ComputerCallResult.Work)?.content ?: return heard.said
             change(ctx, note.work) { it.copy(wentOn = true) }
@@ -48,7 +48,7 @@ object JobNotes {
                 if (open != null && list == null && Gates.resolve(open.id, yes, prefs = Prefs.get(ctx))) return null
                 val result = desk.answers()?.answer(note.work, card, list, yes, byItself = false)
                 if (result == null) return ComputerDesk.Said.NotReached
-                change(ctx, note.work) { it.copy(yes = yes, byRule = false) }
+                change(ctx, note.work) { it.copy(yes = yes, byRule = false, answered = card.ok) }
                 app.caboose.actions.ActionsStore.runAnswered(AppDb.get(ctx), m.conversationId)
                 (result as? ComputerCallResult.Fault)?.takeIf { it.content.why != ComputerWhy.Changed && it.content.why != ComputerWhy.Expired }?.let { ComputerDesk.said(it, inside = true, away = null) }.also { desk.refresh() }
             }

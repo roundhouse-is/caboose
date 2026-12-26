@@ -162,7 +162,7 @@ object Away {
         val w = CoroutineScope(currentCoroutineContext()).launch {
             away.collectLatest { gone ->
                 if (!gone) return@collectLatest
-                val open = g.picks?.let { chat?.let { c -> Links.chat(ctx, ID_ASK, c) } ?: Links.app(ctx, ID_ASK) }
+                val open = g.takeIf { it.onCard }?.let { chat?.let { c -> Links.chat(ctx, ID_ASK, c) } ?: Links.app(ctx, ID_ASK) }
                 val a = if (temporary) quiet() else if (underLock(ctx, chat)) quiet(chat, live) else Approvals.ask(ctx, title(chat) ?: "Caboose", g.summary, ASK_MS, g.yes, open)
                 // Nobody could be told, so nobody has answered: the card waits in the chat.
                 val end = if (a == Answer.Unseen) { delay(ASK_MS); Answer.Late } else a

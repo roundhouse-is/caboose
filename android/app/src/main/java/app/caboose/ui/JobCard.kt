@@ -109,3 +109,11 @@ fun JobCard(face: JobFace, yes: String? = null, always: String? = null, busy: Jo
 
 private fun word(t: JobTap) = when (t) { JobTap.Stop -> "Stop it"; JobTap.Undo -> "Undo"; JobTap.GoOn -> "Go on"; JobTap.TryAgain -> "Try again"; JobTap.Without -> "Start without them"; JobTap.Yes -> "Go on"; JobTap.No -> "Not now"; JobTap.ShowList -> "Show the whole list" }
 private fun going(t: JobTap) = when (t) { JobTap.Stop -> "Stopping"; JobTap.Undo -> "Taking it back"; else -> "Starting" }
+
+/** The field of a card that asks for a password or a code of a website, see [app.caboose.computer.TypedSecret]. */
+@Composable
+fun SecretEntry(secret: app.caboose.computer.TypedSecret) {
+    val text by secret.text.collectAsState()
+    val name = if (secret.code) "Code" else "Password"
+    Field(text, name, Modifier.padding(start = 14.dp, end = 14.dp, bottom = 12.dp), secret = true, onChange = secret::type)
+}

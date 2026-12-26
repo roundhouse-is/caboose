@@ -119,6 +119,8 @@ class ComputerDesk(
 
     private val views = MutableStateFlow(View(store.book[id], store.keyIs(id)))
     val view: StateFlow<View> = views
+    /** Its name, told apart from another computer with the same one, as on its page. */
+    val name: String get() = store.book.computers.let { all -> all.indexOfFirst { it.id == id }.let { i -> if (i < 0) ComputerWords.name(null) else ComputerPageWords.names(all)[i] } }
     private val one = Mutex()
     /** How many looks have ended, so that one that had to wait sees that the answer came meanwhile. */
     @Volatile private var looks = 0

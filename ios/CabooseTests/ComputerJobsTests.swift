@@ -25,7 +25,7 @@ private final class Here {}
 
     @Test func theCardSaysHowItStandsAndOffersOnlyWhatWorks() throws {
         #expect(try vector("jobs")["now"]?.count == now)
-        for c in try cases("faces", 33) {
+        for c in try cases("faces", 39) {
             let note = try #require(JobNote.of(c["note"]?.encoded ?? ""), name(c))
             #expect(JobNote.of(note.encode()) == note, name(c))
             let work = try c["work"].map { try #require(ContractReading.read(ComputerWork.self, $0.encoded), name(c)) }
@@ -40,10 +40,10 @@ private final class Here {}
         func list(_ at: ComputerPick) -> [ComputerItem]? {
             given.first { $0.key == at.folder }?.value["files"]?.items?.map { .init(name: $0.items?[0].text ?? "", path: $0.items?[0].text ?? "", files: $0.items?[1].count.map { .init($0) }, bytes: 1, changed: 1) }
         }
-        for c in try cases("args", 17) {
+        for c in try cases("args", 18) {
             let a = try #require(c["args"].flatMap { Arguments(json: $0) })
             let read: JobArgs.Read = switch c["tool"]?.text { case "job": await JobArgs.job(a, folders) { list($0) }; case "sort": JobArgs.sort(a, folders); default: JobArgs.step(a) }
-            let want: JobArgs.Read = if let not = c["not"]?.text { .not(not) } else if let s = c["step"] { try .step(s["number"]?.count ?? -1, #require(ContractReading.read(ComputerStep.self, s["step"]?.encoded ?? ""))) }
+            let want: JobArgs.Read = if let not = c["not"]?.text { .not(not) } else if let n = c["secret"]?.count { .secret(n) } else if let s = c["step"] { try .step(s["number"]?.count ?? -1, #require(ContractReading.read(ComputerStep.self, s["step"]?.encoded ?? ""))) }
                 else { try .what(#require(ContractReading.read(ComputerWhat.self, c["what"]?.encoded ?? "")), folder: c["folder"]?.text ?? "") }
             #expect(read == want, name(c))
         }
@@ -166,6 +166,49 @@ private final class Here {}
         let no = try computer(), c = try await desk(no, "c").1; await c.refresh()
         let end = try await run(c, ask: { false }).start(sort, folder: "Holiday"); #expect(no.allows == [[false, false]])
         #expect(try JobFace.of(end.note, over(end), here: true, paired: true, now: now).lines.first == "You said no, so nothing was done.")
+    }
+
+    /// Both were "Home computer" in the cards and for the model, which then could not say which one it means.
+    @Test func twoComputersOfOneNameAreToldApartAndAFolderSaysWhichOne() async throws {
+        let pc = try computer(), (store, first) = try await desk(pc), hello = try #require(await pc.hello()), plain = first.name
+        let other = ComputerHello(contract: hello.contract, app: hello.app, computer: "c-2", name: hello.name, language: hello.language, standing: hello.standing, can: hello.can)
+        try store.connected("c-2", store.meets("c-2", key: "key-2", typed: false), other, now: now)
+        let second = ComputerDesk(store, "c-2", line: { _, _ in nil }, now: { 0 })
+        #expect(first.name != second.name); #expect(first.name.hasPrefix(plain) && second.name.hasPrefix(plain))
+        let calls: [String] = [#"{"files":["Holiday/Lake.jpg"],"folder":"Papers"}"#, #"{"files":"/Papers"}"#, #"{"folder":"Holiday/2026"}"#, "{}"]
+        let roots = try calls.map { JobArgs.root(try #require(Arguments($0))) }
+        #expect(roots == ["Holiday", "Papers", "Holiday", ""])
+    }
+
+    /// The page changed between the card and the press, also after a tap: the same work comes with a new card.
+    @Test func aSecondCardAfterATapIsAskedAgain() async throws {
+        let pc = try computer(asksAgain: 1), d = try await desk(pc).1; await d.refresh()
+        var before: [ComputerId?] = []
+        _ = try await over(run(d, ask: { before.append(self.note?.answered); return true }).start(sort, folder: "Holiday"))
+        #expect(pc.allows == [[true, false], [true, false]]); #expect(before == [nil, "o-1"])
+    }
+
+    /// The person types it on the card. It is given once, printed never, and a yes without it does nothing.
+    @Test func aPasswordIsGivenOnceAndNeverPrinted() async throws {
+        let s = TypedSecret(code: false)
+        var asked = Approval(step: Step(id: "s-1", tool: ComputerTools.act, arguments: "{}"), summary: JobWords.secret(code: false, website: "library.example", field: "Password", at: "Studio"))
+        asked.secret = s
+        #expect(asked.open && asked.onCard); #expect(asked.summary.hasPrefix("Type the password for library.example\n"))
+        s.text = "Fern-4711"
+        var dumped = ""; dump(asked, to: &dumped)
+        #expect(!asked.open); #expect(!"\(asked) \(String(reflecting: s))".contains("Fern")); #expect(!dumped.contains("Fern"))
+        #expect(s.take() == "Fern-4711"); #expect(s.text.isEmpty && s.take().isEmpty && !s.ready)
+        let (_, c) = try saved(StandIn(.words("Hello."))), asking = Task { await c.ask(asked) }
+        while c.approval == nil { await Task.yield() }
+        c.resolve(.once); #expect(c.approval != nil, "nothing was typed yet")
+        s.text = "Fern-4711"; c.resolve(.once); #expect(await asking.value == .once)
+    }
+
+    @Test func whatStandsOnAPageIsToldToTheModel() {
+        let page = ComputerWebPage(stamp: "p-1", title: "Search", address: "https://library.example", text: "", cut: false, things: [
+            .init(number: 1, kind: .field, label: "Title", value: "Birds"), .init(number: 2, kind: .tick, label: "Free", on: true), .init(number: 3, kind: .password, label: "Password")], more: false, loads: false)
+        let lines = ComputerPageText.of(page).split(separator: "\n").suffix(3)
+        #expect(Array(lines) == ["1 field \"Title\", has \"Birds\"", "2 tick \"Free\", on", "3 password \"Password\""])
     }
 
     @Test func whereTheComputerWantsAPersonTheCardAsksQuietly() async throws {

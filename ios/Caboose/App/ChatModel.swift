@@ -606,13 +606,13 @@ import SwiftData
         if let run {
             guard let a = approval, run.leaves(a.id) else { return }
             // A job at the computer waits on its card for as long as the computer keeps it, so the run need not end in the middle for it.
-            if a.work != nil { cardWaits = true; resolve(.stopped) } else { end(.approval) }
+            if a.work != nil { cardWaits = true; resolve(.stopped) } else if a.secret != nil { resolve(.stopped) } else { end(.approval) }
             return
         }
         guard !app.away.open(), let chat, let a = approval, told != a.id else { return }
         // Under the health lock a notice neither says what would be done nor lets anybody allow it.
         let hidden = temporary || app.lock.isEnabled && app.lock.covers(chatId: chat.id, about: about, store: store, links: app.links)
-        Task { if await app.away.tell(hidden || (a.plan?.open ?? 0) > 0 ? .asks : .decide(a.id, a.summary), chat.id) { told = a.id } }
+        Task { if await app.away.tell(hidden || a.onCard ? .asks : .decide(a.id, a.summary), chat.id) { told = a.id } }
     }
     /// What the answer does, without a word of it, because it can be read on a locked phone.
     private var doing: String {
@@ -623,10 +623,10 @@ import SwiftData
     }
     #if DEBUG
     /// Opens a pending approval for the self-help and approval-card screenshots.
-    func seedApproval(_ summary: String, tool: String = SelfHelp.changeName, saves: [String] = []) {
+    func seedApproval(_ summary: String, tool: String = SelfHelp.changeName, saves: [String] = [], secret: TypedSecret? = nil) {
         let arguments = tool == SelfHelp.changeName ? "{\"action\":\"use_builtin_search\"}" : "{\"source\":\"https://example.org/harbour\"}"
         let step = Step(id: "seed-change", tool: tool, arguments: arguments, state: .waiting)
-        approval = Approval(step: step, summary: summary, plan: nil, saves: saves)
+        approval = secret == nil ? Approval(step: step, summary: summary, plan: nil, saves: saves) : Approval(step: step, summary: summary, yes: JobWords.fill, once: true, secret: secret)
         approvalAt = .now
         work = Task { try? await Task.sleep(for: .seconds(3600)) }
     }
@@ -1626,7 +1626,7 @@ import SwiftData
     }
 
     func resolve(_ answer: Approval.Answer) {
-        guard let waiting, let approval else { return }
+        guard let waiting, let approval, !((answer == .once || answer == .always) && approval.secret?.ready == false) else { return }
         if answer == .always { for tool in approval.saves.isEmpty ? [approval.step.tool] : approval.saves { app.settings.levels[tool] = .auto } }
         self.waiting = nil; self.approval = nil; self.approvalAt = nil
         waiting.resume(returning: answer)

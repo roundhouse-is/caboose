@@ -9,7 +9,7 @@ import Foundation
     private static func file(_ name: String, _ bytes: Int64) -> ComputerItem { .init(name: name, path: name, bytes: bytes, changed: now) }
     private static func moves(_ ok: String) -> ComputerWorkState {
         .needsOk(.init(ok: ok, deed: .move, thing: "photos", place: .folder(.init(folder: "f-1", name: "Photos 2026")), count: 48, folders: 5,
-                       items: ["January", "March", "June", "July", "December"].map { .init(title: $0) }, until: now + 86_400))
+                       items: (1...20).map { .init(title: "Picture \($0).jpg") }, until: now + 86_400))
     }
     private static func work(_ id: String, _ kind: ComputerWorkKind, _ place: String, _ state: ComputerWorkState, _ tried: ComputerTried? = nil) -> ComputerWork {
         .init(work: id, kind: kind, place: place, started: now - 120, state: state, tried: tried)
@@ -42,9 +42,26 @@ import Foundation
         _ = set(ComputerWork(work: w.work, kind: w.kind, place: w.place, started: w.started, doing: w.doing, state: state, tried: w.tried))
         return .done
     }
+    /// A page to sign in, and the same after the password. What was typed into it is told to nobody.
+    private var signedIn = false
+    private var page: ComputerWebPage {
+        .init(stamp: "p-1", title: "Town library", address: "https://library.example/login", text: signedIn ? "Your loans: The Lighthouse, Winter Birds." : "Sign in to see your loans.", cut: false, things: [
+            .init(number: 1, kind: .field, label: "Library card", value: "Anna"), .init(number: 2, kind: .password, label: "Password"), .init(number: 3, kind: .button, label: "Sign in"),
+            .init(number: 4, kind: .tick, label: "Stay signed in", on: false)], more: false, loads: false)
+    }
     /// Nil when it is about something else.
     func call(_ call: ComputerCall) -> ComputerCallResult? {
         switch call {
+        case .openWebsite, .lookAtPage: return .webPage(page)
+        case .actOnPage(let a):
+            switch a.step {
+            case .secret:
+                if a.yes != .person { return .fault(.init(why: .notAllowed)) }
+                signedIn = true
+            case .press: if let w = works.first(where: { $0.work == "w-press" }) { return .work(w) }
+            default: break
+            }
+            return .webPage(page)
         case .start(let s):
             let state: ComputerWorkState = if case .sort = s.what { Self.moves(RequestId.new()) } else { .going }
             return set(Self.work(s.work, .job, "Photos 2026", state))

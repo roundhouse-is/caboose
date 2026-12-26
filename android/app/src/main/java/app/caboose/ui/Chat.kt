@@ -222,20 +222,24 @@ fun GateCard(g: GateReq, onAllow: () -> Unit, onDeny: () -> Unit, onAlways: () -
     if (stealFocus) InViewOnceTheKeyboardLeaves(top, rememberWin())
     val always = gateAlwaysText(g)
     val picked = g.picks?.state?.collectAsState()?.value
-    val ready = picked == null || picked.open == 0
+    val typed = g.secret?.text?.collectAsState()?.value
+    val ready = (picked == null || picked.open == 0) && typed != ""
     val many = remember(g.step.name, g.summary) { MailGate.folded(g.step.name, g.summary) }
     Column(Modifier.fillMaxWidth().clip(CardShape).border(2.dp, C.amber, CardShape)
         .then(if (stealFocus) Modifier.asksNow() else Modifier)
+        // What is typed here needs its field and its button in view too.
+        .then(if (stealFocus && g.secret != null) Modifier.bringIntoViewRequester(top) else Modifier)
         .semantics {
             if (stealFocus) liveRegion = LiveRegionMode.Assertive
             contentDescription = "Permission request. ${picked?.summary ?: many?.let { (top, to, rest) -> "$top\nTo ${to.size} addresses\n$rest" } ?: g.summary}" + if (picked != null && !ready) " ${DayPicks.asks(picked.open)}" else ""
         }) {
-        Column(if (stealFocus) Modifier.bringIntoViewRequester(top) else Modifier) {
+        Column(if (stealFocus && g.secret == null) Modifier.bringIntoViewRequester(top) else Modifier) {
             Row(Modifier.fillMaxWidth().background(C.amberBg).padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Lamp(C.amber, pulse = true)
                 Stencil(if (g.step.risk == "phone") "Phone action · needs your OK" else "Needs your OK", color = C.text)
             }
-            val body = if (bigText()) {
+            // Where a password goes is read whole before it is typed.
+            val body = if (bigText() && g.secret == null) {
                 // The card scrolls inside itself so its buttons rest in view above the composer.
                 val cap = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.18f).coerceIn(96f, 140f).dp
                 Modifier.heightIn(max = cap).verticalScroll(rememberScrollState())
@@ -243,7 +247,7 @@ fun GateCard(g: GateReq, onAllow: () -> Unit, onDeny: () -> Unit, onAlways: () -
             Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp).then(body)) {
                 val head = (picked?.summary ?: g.summary).substringBefore('\n')
                 Text(head, style = T.bold, color = C.text)
-                if (g.step.name != CalendarAdd.LABEL) gateToolLine(head, g.step.name)?.let { Text(it, style = T.small, color = C.text2) }
+                if (g.step.name != CalendarAdd.LABEL && g.secret == null) gateToolLine(head, g.step.name)?.let { Text(it, style = T.small, color = C.text2) }
                 if (g.step.name == CalendarAdd.LABEL) EventLines(g.summary, g.picks)
                 else if (many != null) {
                     GateLines(many.first.substringAfter('\n', ""))
@@ -252,6 +256,7 @@ fun GateCard(g: GateReq, onAllow: () -> Unit, onDeny: () -> Unit, onAlways: () -
                 } else GateLines(g.summary.substringAfter('\n', ""))
             }
         }
+        g.secret?.let { SecretEntry(it) }
         ApprovalButtons(Modifier, always, g.yes, ready, onDeny, onAlways, onAllow)
     }
 }

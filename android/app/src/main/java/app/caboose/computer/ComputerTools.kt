@@ -91,8 +91,8 @@ object ComputerTools {
             schema("folder" to field("string", "The folder"), "by" to field("string", "What decides the folder", listOf("day", "month", "year", "kind")), WHICH, required = listOf("folder", "by")), "remote", "ask", GROUP, run = ::sort),
         ToolDef(SITE, "computer.website", "Read a website where the user is signed in on their computer. Works only for websites that they added there. open an address, look again, follow a link by its number, back, close. For any other page use web_fetch.",
             schema("do" to field("string", "What to do", listOf("open", "look", "follow", "back", "close")), "address" to field("string", "open: such as library.example"), "number" to field("integer", "follow: the number of the link"), WHICH, required = listOf("do")), "read", "auto", GROUP, run = ::website),
-        ToolDef(ACT, "computer.act", "One step on the page that computer_website shows: type into a field, choose, tick, or press. The user is asked before each press. Never orders, buys or pays, and never types passwords or codes.",
-            schema("do" to field("string", "What to do", listOf("type", "choose", "tick", "press")), "number" to field("integer", "The number of the thing on the page"), "text" to field("string", "type, choose: the text or the option"),
+        ToolDef(ACT, "computer.act", "One step on the page that computer_website shows: type into a field, choose, tick, or press. secret asks the user to type the password or code of a field, which you never see. The user is asked before each press. Never orders, buys or pays, and never types a password, code or card number as text.",
+            schema("do" to field("string", "What to do", listOf("type", "choose", "tick", "press", "secret")), "number" to field("integer", "The number of the thing on the page"), "text" to field("string", "type, choose: the text or the option"),
                 "on" to field("boolean", "tick: on or off"), "means" to field("string", "press: what it does, in one short sentence for the user"), WHICH, required = listOf("do", "number")), "remote", "ask", GROUP, run = ::act),
     ) }
 
@@ -106,9 +106,9 @@ object ComputerTools {
     private suspend fun told(go: suspend () -> String) = try { go() } catch (e: Not) { "Error: ${e.message}" }
 
     private fun desks(ctx: Context) = ComputerStore.get(ctx).book.computers.filter { it.access == ComputerStanding.In }.map { ComputerDesk.of(ctx, it.id) }
-    private fun name(d: ComputerDesk) = ComputerWords.name(d.view.value.computer?.name)
+    private fun name(d: ComputerDesk) = d.name
 
-    /** The one that is meant: by its name, else the only one that can do it, else the one that answers the chats. */
+    /** The one that is meant: by its name, else the only one that can do it, else the only one that shares the folder, else the one that answers the chats. */
     private suspend fun desk(a: JsonObject, env: ToolEnv, can: ComputerCan): ComputerDesk {
         val all = desks(env.ctx)
         if (all.isEmpty()) throw Not("No computer is connected.")
@@ -119,7 +119,8 @@ object ComputerTools {
         val here = able.filter { it.view.value.reach == ComputerDesk.Reach.Here }
         if (here.isEmpty()) throw Not("${name(able.first())} cannot be reached. It may be asleep or off.")
         val chats = env.prefs.value.of(app.caboose.data.ModelJob.Chat).computer
-        return here.singleOrNull() ?: here.firstOrNull { it.id == chats } ?: throw Not("The user has several computers: ${here.joinToString(", ", transform = ::name)}. Say which one.")
+        val root = JobArgs.root(a)
+        return here.singleOrNull() ?: here.singleOrNull { d -> d.view.value.folders.orEmpty().any { it.name.equals(root, ignoreCase = true) } } ?: here.firstOrNull { it.id == chats } ?: throw Not("The user has several computers: ${here.joinToString(", ", transform = ::name)}. Say which one.")
     }
 
     private fun why(said: ComputerDesk.Said, desk: ComputerDesk) = ComputerPageWords.said(said, name(desk), System.currentTimeMillis() / 1000)?.let { "${it.title} ${it.rest}".trim() } ?: ComputerPageWords.FAILED
@@ -165,7 +166,7 @@ object ComputerTools {
     }
     private suspend fun begin(read: JobArgs.Read, desk: ComputerDesk, env: ToolEnv, tool: String): String = when (read) {
         is JobArgs.Read.Not -> throw Not(read.why)
-        is JobArgs.Read.Step -> throw Not("This is no job.")
+        is JobArgs.Read.Step, is JobArgs.Read.Secret -> throw Not("This is no job.")
         is JobArgs.Read.What -> {
             // An answer that was cut off asks for the same once more. It goes on with the one that is there.
             val notes = env.db.dao().messagesOnce(env.chat).filter { it.kind == JobNote.KIND }.mapNotNull { JobNote.of(it.content) }
@@ -225,7 +226,7 @@ object ComputerTools {
     // Websites
 
     /** The page that is open, for each chat and computer: a number means something only on the page that the model has read. */
-    private class Open(val stamp: String, val things: List<ComputerWebThing>, val website: String)
+    private class Open(val stamp: String, val things: List<ComputerWebThing>, val website: String, val address: String)
     private val pages = ConcurrentHashMap<String, Open>()
     private fun at(env: ToolEnv, desk: ComputerDesk) = "${env.chat} ${desk.id}"
 
@@ -251,8 +252,10 @@ object ComputerTools {
     private suspend fun act(a: JsonObject, env: ToolEnv): String = told {
         val desk = desk(a, env, ComputerCan.ActOnWebsites)
         val here = pages[at(env, desk)] ?: throw Not("Open the page with computer_website first.")
-        val step = when (val s = JobArgs.step(a)) { is JobArgs.Read.Step -> s; is JobArgs.Read.Not -> throw Not(s.why); else -> throw Not("This is no step.") }
+        val step = when (val s = JobArgs.step(a)) { is JobArgs.Read.Step -> s; is JobArgs.Read.Secret -> return@told secret(s.number, here, desk, env); is JobArgs.Read.Not -> throw Not(s.why); else -> throw Not("This is no step.") }
         val heard = desk.hear(ComputerCall.ActOnPage(ComputerCallActOnPageInner(here.stamp, step.number, step.step)), PAGE)
+        if (step.step is ComputerStep.Type && (heard.result as? ComputerCallResult.Fault)?.content?.why == ComputerWhy.Secret)
+            throw Not("This field takes no text from you. For a password or a code use do=secret: the user types it on the phone. A card number only the user types, at ${name(desk)}.")
         val work = (heard.result as? ComputerCallResult.Work)?.content ?: return@told page(heard, desk, env, here.website)
         val label = here.things.firstOrNull { it.number == step.number }?.label.orEmpty()
         val end = run(desk, env, ACT).press(work, PressNote(ComputerText.clean(label, ComputerText.NAME), here.website, a.text("means")))
@@ -262,13 +265,33 @@ object ComputerTools {
         told + "\nThe page after it:\n" + page(desk.hear(ComputerCall.LookAtPage, PAGE), desk, env, here.website)
     }
 
+    /** The person types a password or a code on the card, and it goes from there to the computer. Only that it was done comes back. */
+    private suspend fun secret(number: Int, here: Open, desk: ComputerDesk, env: ToolEnv): String {
+        val thing = here.things.firstOrNull { it.number == number } ?: throw Not("There is no $number on the page.")
+        // In any other field the page would show it afterwards, and the model reads the page.
+        val code = when (thing.kind) { ComputerThingKind.Password -> false; ComputerThingKind.Code -> true; else -> throw Not("This is no field for a password or a code.") }
+        val typed = TypedSecret(code)
+        val website = JobWords.website(here.address).ifEmpty { here.website }
+        val step = ToolStep(env.call, all.first { it.name == ACT }.label, "", "waiting", risk = "remote")
+        val gate = AgentEvent.Gate(step, JobWords.secret(code, website, ComputerText.clean(thing.label, ComputerText.NAME), name(desk)), CompletableDeferred(), "", JobWords.FILL, own = ACT, secret = typed)
+        val title = AppDb.get(env.ctx).dao().conversation(env.chat)?.title.orEmpty()
+        try {
+            if (!Gates.ask(gate, chatId = env.chat, chatTitle = title, isRun = env.alone, temporary = env.temporary) { env.show(gate) } || !typed.ready)
+                return "The user has not typed it${if (gate.answer == Answer.CannotAsk) ", because nobody is there now" else ""}. Nothing was filled in. Do not ask for it in the chat."
+            val heard = desk.hear(ComputerCall.ActOnPage(ComputerCallActOnPageInner(here.stamp, number, ComputerStep.Secret(ComputerStepSecretInner(typed.take())), ComputerSaidYes.Person)), PAGE)
+            if ((heard.result as? ComputerCallResult.Fault)?.content?.why == ComputerWhy.CallNotKnown)
+                throw Not("Caboose on ${name(desk)} is too old to take a password from the phone. The user can sign in there, under Websites, or update it.")
+            return page(heard, desk, env, here.website)
+        } finally { typed.take() }
+    }
+
     private fun page(heard: ComputerDesk.Heard, desk: ComputerDesk, env: ToolEnv, site: String): String {
         val p = when (val r = heard.result) {
             is ComputerCallResult.WebPage -> r.content
             is ComputerCallResult.Fault -> throw Not(JobWords.why(r.content.why, name(desk), website = true))
             else -> throw Not(why(heard.said, desk))
         }
-        pages[at(env, desk)] = Open(p.stamp, p.things, site)
+        pages[at(env, desk)] = Open(p.stamp, p.things, site, p.address)
         return outside(ComputerPageText.of(p))
     }
 
@@ -283,7 +306,7 @@ object ComputerPageText {
         appendLine(p.text)
         if (p.cut) appendLine("(The text goes on. Follow a link to a page that says more.)")
         if (p.things.isNotEmpty()) appendLine("\nOn the page, by number:")
-        for (t in p.things) appendLine("${t.number} ${t.kind.string} \"${t.label}\"" + (if (t.sameSite == false) ", leads to another website" else "") + (t.options?.let { o -> ": ${o.joinToString(", ") { "\"$it\"" }}" }.orEmpty()))
+        for (t in p.things) appendLine("${t.number} ${t.kind.string} \"${t.label}\"" + (if (t.sameSite == false) ", leads to another website" else "") + (t.value?.let { ", has \"$it\"" }.orEmpty()) + (t.on?.let { if (it) ", on" else ", off" }.orEmpty()) + (t.options?.let { o -> ": ${o.joinToString(", ") { "\"$it\"" }}" }.orEmpty()))
         if (p.more) appendLine("(There are more things than these.)")
         if (p.loads) appendLine("(It still loads. Look again for the rest.)")
         if (p.heldBack == true) appendLine("(The page wanted to send something, and that was held back. Only a press sends.)")

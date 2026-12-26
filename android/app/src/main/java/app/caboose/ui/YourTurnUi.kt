@@ -87,7 +87,7 @@ fun DaySection(
             ApprovalActionRow(
                 row = row,
                 open = open,
-                onAllow = { steps.gate(target?.gateId.orEmpty(), true, false, open?.gate?.picks?.state?.value?.open?.let { it > 0 } == true, target?.chatId) },
+                onAllow = { steps.gate(target?.gateId.orEmpty(), true, false, open?.gate?.open == true, target?.chatId) },
                 onDeny = { steps.gate(target?.gateId.orEmpty(), false, false, false, target?.chatId) },
                 onAlways = { steps.gate(target?.gateId.orEmpty(), true, true, false, target?.chatId) },
                 onOpenChat = { steps.open(row) },
@@ -295,6 +295,7 @@ private fun ApprovalActionRow(
             picks = g?.picks,
             saves = g?.saves ?: emptyList(),
             own = g?.own.orEmpty(),
+            secret = g?.secret,
         )
     }
     var menu by remember { mutableStateOf(false) }

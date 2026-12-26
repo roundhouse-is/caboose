@@ -225,9 +225,9 @@ A chat asks a connected computer for something with five tools. They stand in th
 | `computer_job` | Photos smaller, turned, as JPEG or PNG. PDFs joined or split. Zip and unzip. `put` moves what came out into a folder | Only `put`. The others make new files in Caboose's own folder |
 | `computer_sort` | The loose files of a folder into folders by day, month, year or kind | Yes, with the list |
 | `computer_website` | Opens and reads a website that somebody added at the computer, and follows its links | No |
-| `computer_act` | Types, chooses, ticks or presses on that page | Before each press |
+| `computer_act` | Types, chooses, ticks or presses on that page, and asks the person for a password or a code | Before each press, and for each password |
 
-The tools name a file as `folder/path`, and the phone finds the folder. What comes from the computer reaches the model as text that is not from the person. With several computers the one that can do it is taken, then the one that answers the chats, and else the assistant asks which.
+The tools name a file as `folder/path`, and the phone finds the folder. What comes from the computer reaches the model as text that is not from the person. With several computers the one that can do it is taken, then the only one that shares the folder, then the one that answers the chats, and else the assistant asks which. Two of the same name get a number, as on their page.
 
 One card in the chat stands for each job, from its start to its end. It takes its state from the computer and its words from the phone. Both apps test them with `computer/jobs.json`.
 
@@ -240,7 +240,17 @@ One card in the chat stands for each job, from its start to its end. It takes it
 | Failed | Why, and that nothing was changed | **Try again**, or **Start without them** when single files are in the way |
 | No answer to the start | That nobody knows whether it began | **Try again** asks with the same id, so it never begins twice |
 
-The contract has no number for how far a job is, so the card says that the computer works on it. The chat waits up to a minute for a job that asks nothing, and a run of the timetable up to five. Then the assistant says that it goes on, and the card follows it.
+A page that has changed between the card and the press is not pressed, also after a tap. The same card then asks again and says that something changed. A press that leads to another website names both.
+
+| A password or a code on a page | What holds |
+|---|---|
+| Who types it | The person, on the phone, on a card that names the website, the field and the computer. A yes of auto mode or of a notice does nothing |
+| Where it goes | To that one field. It is not kept, not logged, and not in the chat. The assistant hears only that it was typed |
+| Which fields | Fields for a password or a code. The page would show another field to the assistant afterwards |
+| A card number | Only at the computer |
+| A computer that is too old for it | The assistant says that the person can sign in there |
+
+A bank or a payment service that somebody added is only read. The contract has no number for how far a job is, so the card says that the computer works on it. The chat waits up to a minute for a job that asks nothing, and a run of the timetable up to five. Then the assistant says that it goes on, and the card follows it.
 
 | What happens in the middle | What comes of it |
 |---|---|
@@ -268,7 +278,7 @@ A job of the timetable starts without a tap when auto mode is on, like one that 
 | The card has a control without a name, or a sum | It sends nothing and waits for a tap |
 | The same job asks a fourth time after three such answers, because its files keep changing | It waits for a tap |
 | A command for the real terminal of the computer | It waits for a tap, also in a job of the timetable. In the small computer of the phone it needs none |
-| The computer says `notAllowed` to that | It shows the card and waits for a tap, without an error. A computer up to `1f12b752` does so for every website card. A later one takes the rule, but not for a control without a name or of a kind it does not know, for the mouse, and for a card with a sum |
+| The computer says `notAllowed` to that | It shows the card and waits for a tap, without an error. A computer up to `1f12b752` does so for every website card. A later one takes the rule, but not for a control without a name or of a kind it does not know, for the mouse, for a card with a sum, and for a press that leads to another website |
 
 The question of a job is on every way that other approvals have: Your turn, a notice while the app is away, and Live. How a lasting yes for one place works is [still open](#still-open).
 
@@ -297,7 +307,7 @@ The two programs share one contract. It is written in one place, see [The contra
 | Chats, memory or permissions that live on the computer | They live on the phone. The computer gets one request or one task at a time |
 | A chat window at the computer | The phone is where you talk to Caboose |
 | A terminal, or commands of any kind from the phone | Fixed jobs, such as smaller photos or a joined PDF |
-| Bank websites | Your bank's own app |
+| Moving money on the website of a bank | Reading there, when somebody added it at the computer. Your bank's own app for the rest |
 | The last step of an order, or any payment | A full basket and its sum. The person places the order |
 | The computer asks the phone for chats, memory, contacts, position or health data | There is no such call. It gets what a question holds, as any server does, and a task that needs a tool of the phone runs on the phone |
 | A key, a password or a sign-in that is copied without a question | **Copy it**, or the task runs when the phone wakes up |

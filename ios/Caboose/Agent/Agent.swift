@@ -15,6 +15,12 @@ struct Approval: Identifiable, Equatable {
     var once = false
     /// The work at the computer that it is about, whose own card asks in the chat.
     var work: ComputerId?
+    /// What the person types on the card before this can be allowed.
+    var secret: TypedSecret?
+    /// Something on the card is still missing.
+    var open: Bool { (plan?.open ?? 0) > 0 || secret?.ready == false }
+    /// Only the card itself can say yes.
+    var onCard: Bool { (plan?.open ?? 0) > 0 || secret != nil }
     /// "Always for this tool" when it saves only its own step's tool, else the plain names of the tools it allows.
     var alwaysLabel: String {
         var saved: [String] = []

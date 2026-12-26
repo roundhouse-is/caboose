@@ -29,6 +29,8 @@ data class JobNote(
     val refused: ComputerWhy? = null,
     /** The answer of the person or of auto mode to its last card. */
     val yes: Boolean? = null,
+    /** The card that the answer was for. With another one now, something changed after it. */
+    val answered: ComputerId? = null,
     /** Auto mode or "Always" said yes. */
     val byRule: Boolean = false,
     /** Taken back, and so many files could not go back. */
@@ -79,7 +81,7 @@ data class JobFace(val title: String, val tone: Tone, val lines: List<String>, v
                     val card = s.content
                     if (card.until <= now) return face(Tone.Over, listOf("Nobody answered in time, so nothing was done."))
                     val q = JobWords.question(card)
-                    JobFace(q.title, Tone.Asks, q.lines + listOf(away).filter { it.isNotEmpty() }, if (!paired || !here) emptyList() else listOfNotNull(JobTap.ShowList.takeIf { card.deed != ComputerDeed.Press && card.count > card.items.size }, JobTap.No, JobTap.Yes), q.rows)
+                    JobFace(q.title, Tone.Asks, listOf(if (note.yes == true && note.answered != null && note.answered != card.ok) JobWords.CHANGED else "").filter { it.isNotEmpty() } + q.lines + listOf(away).filter { it.isNotEmpty() }, if (!paired || !here) emptyList() else listOfNotNull(JobTap.ShowList.takeIf { card.deed != ComputerDeed.Press && card.count != q.rows.size }, JobTap.No, JobTap.Yes), q.rows)
                 }
                 is ComputerWorkState.Stopped -> {
                     val go = if (note.wentOn || note.yes == false) emptyList() else listOfNotNull(JobTap.GoOn.takeIf { note.what?.let { WorkRules.next(known, it) } != null })

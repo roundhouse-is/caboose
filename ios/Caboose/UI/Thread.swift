@@ -168,7 +168,7 @@ struct ApprovalCard: View {
     @ScaledMetric(relativeTo: .body) private var strongSize: CGFloat = 17
     @ScaledMetric(relativeTo: .subheadline) private var smallSize: CGFloat = 15
     /// A day has to be picked first.
-    private var open: Bool { (approval.plan?.open ?? 0) > 0 }
+    private var open: Bool { approval.open }
     var body: some View {
         let lines = approval.summary.split(separator: "\n", maxSplits: 1).map(String.init)
         VStack(alignment: .leading, spacing: 0) {
@@ -183,7 +183,8 @@ struct ApprovalCard: View {
                 let head = many.map { $0.top.split(separator: "\n", maxSplits: 1).map(String.init) } ?? lines
                 let first = head.first ?? approval.step.label, body = (Array(head.dropFirst()) + (to.isEmpty ? [] : [to]) + (many.map { type.isAccessibilitySize ? [$0.rest] : [] } ?? [])).joined(separator: "\n")
                 let full = body.isEmpty ? first : first + "\n" + body
-                let fold = type.isAccessibilitySize && full.count > 30
+                // Where a password goes is read whole before it is typed.
+                let fold = type.isAccessibilitySize && full.count > 30 && approval.secret == nil
                 VStack(alignment: .leading, spacing: type.isAccessibilitySize ? 2 : 6) {
                     (Text(first).font(Face.text(strongSize, 700)) + Text(body.isEmpty ? "" : "\n" + body).font(Face.text(smallSize)).foregroundColor(Ink.soft))
                         .multilineTextAlignment(.leading)
@@ -199,6 +200,7 @@ struct ApprovalCard: View {
                 }
                 .padding(.horizontal, 14).padding(.vertical, type.isAccessibilitySize ? 6 : 14)
             }
+            if let secret = approval.secret { SecretEntry(secret: secret) { answer(.once) }.padding(.horizontal, 14).padding(.bottom, 12) }
             VStack(spacing: type.isAccessibilitySize ? 0 : 2) {
                 Pair {
                     Button("Not now") { answer(.no) }.buttonStyle(OutlineButton())

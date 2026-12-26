@@ -39,7 +39,7 @@ class JobRun(
     }
 
     suspend fun start(what: ComputerWhat, folder: String): End = coroutineScope {
-        val note = JobNote(desk.id, desk.view.value.computer?.name, RequestId.new(), what, folder = folder)
+        val note = JobNote(desk.id, desk.name, RequestId.new(), what, folder = folder)
         post(note)
         // It tells what will be lost while the job begins, and the job does not wait for that.
         val look = (what as? ComputerWhat.Job)?.let { launch {
@@ -65,7 +65,7 @@ class JobRun(
 
     /** A press has begun already: [work] came with its card. */
     suspend fun press(work: ComputerWork, press: PressNote): End {
-        val note = JobNote(desk.id, desk.view.value.computer?.name, work.work, press = press, last = work)
+        val note = JobNote(desk.id, desk.name, work.work, press = press, last = work)
         post(note)
         return follow(note)
     }
@@ -88,9 +88,9 @@ class JobRun(
                 val card = card(work)!!
                 answered += card.ok
                 val said = rule.to(note.work, card)
-                if (said != null) { write { it.copy(yes = true, byRule = true) }; continue }
+                if (said != null) { write { it.copy(yes = true, byRule = true, answered = card.ok) }; continue }
                 val yes = person(note, card, ::card) ?: return@coroutineScope if (desk.work(note.work).let { it == null || card(it)?.ok == card.ok }) End.Waits(note, card) else continue
-                write { it.copy(yes = yes, byRule = false) }
+                write { it.copy(yes = yes, byRule = false, answered = card.ok) }
                 // One that did not reach the computer is asked again by the card, which stays open there.
                 if (answers.answer(note.work, card, null, yes, byItself = false) == null) return@coroutineScope End.Waits(note, card)
             }

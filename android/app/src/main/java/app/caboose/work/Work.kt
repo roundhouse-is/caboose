@@ -222,7 +222,7 @@ class AutomationWorker(private val ctx: Context, p: WorkerParameters) : Coroutin
                     is AgentEvent.Finished -> { asks = ev.asks; ev.cut?.let { out.append("\n\n").append(it) } }
                     // A day in doubt is picked on the card, so nothing here can allow it.
                     is AgentEvent.Gate -> {
-                        Gates.outside(ev) { if (ev.picks != null) app.caboose.agent.Answer.CannotAsk else Approvals.ask(ctx, a.name, ev.summary, yes = ev.yes) }
+                        Gates.outside(ev) { if (ev.onCard) app.caboose.agent.Answer.CannotAsk else Approvals.ask(ctx, a.name, ev.summary, yes = ev.yes) }
                         if (ev.answer == app.caboose.agent.Answer.Late || ev.answer == app.caboose.agent.Answer.Unseen || ev.answer == app.caboose.agent.Answer.CannotAsk) { if (ev.work.isEmpty()) missed += ev.step.id else card = true }
                     }
                     is AgentEvent.Steps -> steps = ev.steps

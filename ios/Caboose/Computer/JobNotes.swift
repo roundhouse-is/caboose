@@ -26,7 +26,7 @@ enum JobNotes {
         func change(_ f: (inout JobNote) -> Void) { Self.change(context, note.work, f) }
         func bad(_ h: ComputerDesk.Heard) -> ComputerDesk.Said? { switch h.result { case nil, .fault?: h.said; default: nil } }
         func anew(_ what: ComputerWhat) async -> ComputerDesk.Said? {
-            var next = JobNote(computer: note.computer, name: desk.view.computer?.name, work: RequestId.new(), what: what, folder: note.folder)
+            var next = JobNote(computer: note.computer, name: desk.name, work: RequestId.new(), what: what, folder: note.folder)
             let heard = await desk.hear(.start(.init(work: next.work, what: what)))
             guard case .work(let began)? = heard.result else { return heard.said }
             change { $0.wentOn = true }
@@ -42,7 +42,7 @@ enum JobNotes {
             // The chat that waits for the answer hears it first, and says it to the computer.
             if list == nil, let chat = waiting(note.work) { chat.resolve(yes ? .once : .no); return nil }
             guard let result = try? await desk.answers()?.answer(note.work, card, list, yes: yes, byItself: false) else { return .notReached }
-            change { $0.yes = yes; $0.byRule = nil }
+            change { $0.yes = yes; $0.byRule = nil; $0.answered = card.ok }
             if let chat = entry.chat?.id { AutomationRun.answered(chat, context) }
             await desk.refresh()
             if case .fault(let f) = result, f.why != .changed, f.why != .expired { return ComputerDesk.said(result, inside: true, away: nil) }
