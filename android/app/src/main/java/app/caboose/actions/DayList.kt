@@ -87,9 +87,10 @@ object DayList {
      * has a place, the last one if it comes after.
      */
     fun near(b: Board, most: Int = 3): List<Item> {
-        val all = b.of(Part.WRONG, Part.NOW, Part.TODAY, Part.OK, Part.OVERDUE) + b.of(Part.TOMORROW).filter { it.key in b.eve }
-        b.card?.takeIf { it.row != null }?.let { c -> return listOf(c) + (all - c).take(most - 1) }
-        val next = b.card ?: all.firstOrNull { it.one?.card?.cancelled == false }
+        // A parcel on its last day is the only card that is no booking, and it stands first.
+        val parcel = b.card?.takeIf { it.row != null }
+        val all = (b.of(Part.WRONG, Part.NOW, Part.TODAY, Part.OK, Part.OVERDUE) + b.of(Part.TOMORROW).filter { it.key in b.eve }).let { l -> if (parcel == null) l else listOf(parcel) + (l - parcel) }
+        val next = b.card?.takeIf { it.one != null } ?: all.firstOrNull { it.one?.card?.cancelled == false }
         return if (next == null || next in all.take(most)) all.take(most) else all.take(most - 1) + next
     }
 

@@ -1351,6 +1351,62 @@
    }
   },
   {
+   "id": "the-next-booking-has-a-place-beside-a-parcel",
+   "why": "With a parcel as the card and two steps of today, the flight of the next morning still has one of the three places.",
+   "now": "2027-03-17T20:00",
+   "rows": [
+    {
+     "id": "repair",
+     "kind": "folder_step",
+     "title": "Say yes to the price of the repair",
+     "at": 0,
+     "due": "2027-03-17"
+    },
+    {
+     "id": "sign",
+     "kind": "folder_step",
+     "title": "Sign the flat contract",
+     "at": 0,
+     "due": "2027-03-17"
+    },
+    {
+     "id": "p1",
+     "kind": "pickup",
+     "title": "Pick up your parcel",
+     "at": 0,
+     "pickup": "last"
+    }
+   ],
+   "booked": [
+    {
+     "entry": 8,
+     "type": "flight",
+     "title": "Flight KA 12",
+     "start": "2027-03-18T06:00",
+     "past": "2027-03-18T11:30"
+    }
+   ],
+   "lost": [],
+   "want": {
+    "order": [
+     "today:row:repair",
+     "today:row:sign",
+     "today:row:p1",
+     "tomorrow:one:8:start"
+    ],
+    "near": [
+     "row:p1",
+     "row:repair",
+     "one:8:start"
+    ],
+    "count": 3,
+    "overdue": 0,
+    "hero": "row:p1",
+    "later": "",
+    "glance": "Pick up a parcel"
+   }
+  },
+  {
    "id": "the-time-to-go-stands-before-a-parcel",
    "why": "A booking whose time to go has come stands before a parcel on its last day.",
    "now": "2027-03-17T10:47",

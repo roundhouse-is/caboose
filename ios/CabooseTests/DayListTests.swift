@@ -28,7 +28,7 @@ struct DayListTests {
 
     @Test func everyCaseHasItsOrder() throws {
         let doc = try vectors("daylist"), zone = try #require(TimeZone(identifier: doc["zone"]?.text ?? "")), cases = try #require(doc["cases"]?.items)
-        #expect(cases.count == 36)
+        #expect(cases.count == 37)
         for c in cases {
             let id = c["id"]?.text ?? "", now = try at(c["now"]?.text ?? "", zone), want = try #require(c["want"])
             let plain = try board(c["rows"]?.items ?? [], now, zone)

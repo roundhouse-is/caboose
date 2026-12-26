@@ -38,7 +38,7 @@ class DayListTest {
     private fun hero(b: DayList.Board) = b.card?.let(::name).orEmpty()
 
     @Test fun `every case has its order`() {
-        val wrong = ArrayList<String>(); val cases = doc.list("cases"); assertEquals(36, cases.size)
+        val wrong = ArrayList<String>(); val cases = doc.list("cases"); assertEquals(37, cases.size)
         for (c in cases) {
             val now = at(c.str("now")); val want = c.getValue("want").jsonObject; val id = c.str("id")
             fun same(what: String, a: Any?, b: Any?) { if (a != b) wrong += "$id $what: want $a, got $b" }

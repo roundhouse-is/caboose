@@ -94,9 +94,10 @@ nonisolated enum DayList {
     /// The first `most` for Chats: what is of today, waits or is late, and in the evening what is up for tomorrow. The next booking always
     /// has a place, the last one if it comes after.
     static func near(_ b: Board, most: Int = 3) -> [Item] {
-        let all = b.of(.wrong, .now, .today, .ok, .overdue) + b.of(.tomorrow).filter { b.eve.contains($0.id) }
-        if let c = b.card, c.row != nil { return [c] + all.filter { $0.id != c.id }.prefix(most - 1) }
-        guard let next = b.card ?? all.first(where: { $0.one?.card.cancelled == false }), !all.prefix(most).contains(where: { $0.id == next.id }) else { return Array(all.prefix(most)) }
+        var all = b.of(.wrong, .now, .today, .ok, .overdue) + b.of(.tomorrow).filter { b.eve.contains($0.id) }
+        // A parcel on its last day is the only card that is no booking, and it stands first.
+        if let c = b.card, c.row != nil { all = [c] + all.filter { $0.id != c.id } }
+        guard let next = b.card.flatMap({ $0.one == nil ? nil : $0 }) ?? all.first(where: { $0.one?.card.cancelled == false }), !all.prefix(most).contains(where: { $0.id == next.id }) else { return Array(all.prefix(most)) }
         return all.prefix(most - 1) + [next]
     }
     /// The word above `near`. In the evening the card says itself that it is of tomorrow.
