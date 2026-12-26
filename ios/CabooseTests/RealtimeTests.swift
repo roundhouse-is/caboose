@@ -351,9 +351,15 @@ struct RealtimeTests {
         }
     }
     @Test func callsWrittenIntoTheWordsAreTakenOut() {
-        #expect(each("written").count == 7)
+        #expect(each("written").count == 11)
         for c in each("written") {
             let lifted = TextCalls.lift(c["text"]?.text ?? "")
+            if let s = c["text"]?.text, !s.hasPrefix(">"), !s.hasPrefix("ask>") {
+                var u = TextCalls.Unmarked(), out = "", rest = s[...]
+                while !rest.isEmpty { out += u.add(String(rest.prefix(3))); rest = rest.dropFirst(3); #expect(!out.contains("<tool") && !out.contains("<func") && !out.contains("<par"), "\(out)") }
+                out += u.end()
+                #expect(out.replacingOccurrences(of: "</func", with: "").replacingOccurrences(of: "<tool_ca", with: "").filter { !$0.isWhitespace } == lifted.text.filter { !$0.isWhitespace })
+            }
             #expect(lifted.text == c["shown"]?.text, "\(c["name"]?.text ?? "")")
             #expect(lifted.calls.map { JSON.obj(("name", .string($0.name)), ("arguments", $0.arguments)).encoded } == (c["calls"]?.items ?? []).map(\.encoded), "\(c["name"]?.text ?? "")")
         }

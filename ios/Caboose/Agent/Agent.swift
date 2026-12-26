@@ -158,7 +158,9 @@ struct Agent {
             return kind == .web ? await AnswerLinks.ofPage(text, there) : await AnswerLinks.of(text, there)
         }
         func judged(_ t: String) async -> String { await AnswerLinks.of(t) { await turn.now() } }
-        func unsay() { links.drop(); emit(.unsay(said.unsay())) }
+        // What is spoken has no code to show, so markup of a call is never a part of it.
+        var unmarked = TextCalls.Unmarked()
+        func unsay() { links.drop(); _ = unmarked.end(); emit(.unsay(said.unsay())) }
         /// Whether the answer of a scheduled run leaves its task undone. A run that was told no, or that made something to look at, keeps its own end.
         func asksOnly() async throws -> Bool {
             guard scheduled != nil, !said.text.isBlank, !steps.contains(where: { $0.state == .skipped || RunCheck.shows($0) }) else { return false }
@@ -209,7 +211,7 @@ struct Agent {
             var text = "", held = "", calls: [ToolCall] = [], thought = ""
             // What the model wrote when its calls came in words.
             var penned: String?
-            said.round(); links.drop(); documents?.next()
+            said.round(); links.drop(); _ = unmarked.end(); documents?.next()
             let tapped = round == 1 ? made : nil, strictly = strict && !spec.isEmpty && tapped == nil
             let ask = ChatRequest(model: model, messages: messages, tools: strictly ? StrictTools.of(spec) : spec, session: routing, maxOut: budget.maxOut)
             if !counted { est = ToolRoom.counted(ask.messages, ask.tools) }
@@ -220,7 +222,7 @@ struct Agent {
                     switch e {
                     case .text(let t):
                         text += t
-                        if await first?.holds(t) == true { held += t } else { say(await links.add(t), &said, emit) }
+                        if await first?.holds(t) == true { held += t } else { say(await links.add(spoken ? unmarked.add(t) : t), &said, emit) }
                     case .unsaid:
                         unsay()
                         text = ""; held = ""
@@ -231,6 +233,7 @@ struct Agent {
                     case .reasoning(let t, let echo): if echo { thought += t }
                     }
                 }
+                if spoken { say(await links.add(unmarked.end()), &said, emit) }
                 say(await links.end(), &said, emit)
                 try Task.checkCancellation()
                 if strictly, !strictTold { strictTold = true; emit(.strict(true)) }

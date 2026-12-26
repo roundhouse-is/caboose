@@ -198,3 +198,4 @@ Entries from December 2026.
 - [No tool markup in Live](26-no-tool-markup-in-live.md)
 - [A voice for the language that is spoken](26-a-voice-for-the-language.md)
 - ["Take the bicycle out" changes the picture](26-take-it-out-of-the-picture.md)
+- [No tool markup in Live](26-no-tool-markup-in-live.md)

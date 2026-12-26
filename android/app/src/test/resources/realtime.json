@@ -13425,6 +13425,30 @@
    "text": "A <b>bold</b> word.",
    "shown": "A <b>bold</b> word.",
    "calls": []
+  },
+  {
+   "name": "what is left of a block whose beginning did not come",
+   "text": ">\n<parameter=question>\nStop the story.\n</parameter>\n</function>\n</tool_call>The story ends here.",
+   "shown": "The story ends here.",
+   "calls": []
+  },
+  {
+   "name": "the same with the end of the name",
+   "text": "ask>\n<parameter=question>\nStop the story about the history of bread.\n</parameter>\n</function>\n</tool_call>",
+   "shown": "",
+   "calls": []
+  },
+  {
+   "name": "an end alone",
+   "text": "Done.\n</parameter>\n</function>\n</tool_call>",
+   "shown": "Done.",
+   "calls": []
+  },
+  {
+   "name": "the start of an end",
+   "text": "Done.\n</func",
+   "shown": "Done.",
+   "calls": []
   }
  ],
  "names": [

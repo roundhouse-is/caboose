@@ -31,8 +31,12 @@ object TextCalls {
     private val tagged = Regex("<tool_call>(.*?)(?:</tool_call>|$)", RegexOption.DOT_MATCHES_ALL)
     private val bare = Regex("^\\s*($NAME)\\s*\\((.*)\\)\\s*;?\\s*$", RegexOption.DOT_MATCHES_ALL)
 
-    private val block = Regex("<tool_call>.*?(?:</tool_call>|$)|<function=$NAME>.*?(?:</function>|$)|<${bar}DSML${bar}function_calls>.*?(?:</${bar}DSML${bar}function_calls>|$)", RegexOption.DOT_MATCHES_ALL)
-    private val openers = listOf("<tool_call>", "<function=", "<|DSML|function_calls>", "<｜DSML｜function_calls>")
+    /** The blocks of written calls, and what is left of one whose beginning did not come. [end]: where a block that is not closed ends. */
+    private fun blocks(end: String) = Regex("<tool_call>.*?(?:</tool_call>$end)|<function=$NAME>.*?(?:</function>$end)|<${bar}DSML${bar}function_calls>.*?(?:</${bar}DSML${bar}function_calls>$end)|" +
+        "(?:(?:$NAME)?>\\s*)?<parameter=[^>]*>.*?(?:</function>(?:\\s*</tool_call>)?|</tool_call>$end)|</parameter>|</function>|</tool_call>", RegexOption.DOT_MATCHES_ALL)
+    private val block = blocks("|$"); private val closed = blocks("")
+    private val openers = listOf("<tool_call>", "<function=", "<|DSML|function_calls>", "<｜DSML｜function_calls>", "<parameter=")
+    private val tags = openers + listOf("</parameter>", "</function>", "</tool_call>")
     private const val GAP = '\u0000'
 
     /** The words of an answer without the calls written into them, and those calls. */
@@ -47,9 +51,24 @@ object TextCalls {
         val calls = mutableListOf<WrittenCall>()
         var t = block.replace(text) { m -> calls += parse(m.value); GAP.toString() }
         val lt = t.lastIndexOf('<')
-        if (lt >= 0 && openers.any { it.startsWith(t.substring(lt)) }) t = t.substring(0, lt) + GAP
+        if (lt >= 0 && tags.any { it.startsWith(t.substring(lt)) }) t = t.substring(0, lt) + GAP
         if (GAP !in t) return Lifted(text, calls)
         return Lifted(t.replace(Regex("\\s*$GAP[\\s$GAP]*"), " ").trim(), calls)
+    }
+
+    /** Words that come in pieces, without the calls written into them. What may still become one waits for the next piece. */
+    class Unmarked {
+        private var held = ""
+        fun add(piece: String): String {
+            held += piece
+            if ('<' !in held) return held.also { held = "" }
+            val t = closed.replace(held, "")
+            val at = openers.map { t.indexOf(it) }.filter { it >= 0 }.minOrNull() ?: t.lastIndexOf('<').takeIf { lt -> lt >= 0 && tags.any { it.startsWith(t.substring(lt)) } } ?: t.length
+            held = t.substring(at)
+            return t.substring(0, at)
+        }
+        /** Nothing more comes: a sign that became no tag is a word, and a block that nobody closed is none. */
+        fun end(): String = held.let { h -> held = ""; if (openers.any { h.startsWith(it) }) "" else h }
     }
 
     /** The calls when [text] holds nothing but calls, else none. */

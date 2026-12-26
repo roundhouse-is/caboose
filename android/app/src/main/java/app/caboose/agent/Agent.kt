@@ -505,9 +505,11 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
         /** Words that are there as a whole. */
         private suspend fun say(t: String) = put(AnswerLinks.of(t) { known() })
         /** Words that the model is writing. [settle]: these were the last of the round. */
-        private suspend fun write(t: String) = put(links.add(t))
-        private suspend fun settle() = put(links.end())
-        private suspend fun unsay() { links.drop(); emit(AgentEvent.Unsay(said.unsay())) }
+        private suspend fun write(t: String) = put(links.add(if (spoken) unmarked.add(t) else t))
+        private suspend fun settle() { if (spoken) put(links.add(unmarked.end())); put(links.end()) }
+        /** What is spoken has no code to show, so markup of a call is never a part of it. */
+        private val unmarked = TextCalls.Unmarked()
+        private suspend fun unsay() { links.drop(); unmarked.end(); emit(AgentEvent.Unsay(said.unsay())) }
 
         /** Whether this call would change something in a turn that the app started by itself, and the person's own words did not ask for it, see [Unasked]. */
         private suspend fun uncalled(def: ToolDef, c: ToolCall, args: JsonObject, self: Boolean?): Boolean {
@@ -912,7 +914,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                 calls = emptyList()
                 // What the model wrote when its calls came in words.
                 wrote = null
-                said.round(); docs.round(); links.drop()
+                said.round(); docs.round(); links.drop(); unmarked.end()
                 val sent = try { sendRound() } catch (e: java.io.IOException) { if (backToFirst()) break; put(links.broken()); throw e }
                 if (!sent) { round--; continue }
                 // A call in words comes before the call the app would make in its place.

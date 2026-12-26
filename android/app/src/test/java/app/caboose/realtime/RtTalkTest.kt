@@ -272,11 +272,15 @@ class RtTalkTest {
     }
 
     @Test fun callsWrittenIntoTheWordsAreTakenOut() {
-        assertEquals(7, each("written").size)
+        assertEquals(11, each("written").size)
         for (case in each("written")) {
             val lifted = TextCalls.lift(case.s("text"))
             assertEquals(case.s("name"), case.s("shown"), lifted.text)
             assertEquals(case.s("name"), case["calls"]!!.jsonArray.toList(), lifted.calls.map { c -> buildJsonObject { put("name", c.name); put("arguments", c.args) } })
+            // The same in pieces, as the words of the chat model come. Only the blanks beside a block differ.
+            if (case.s("text")[0] in ">a") continue
+            val u = TextCalls.Unmarked(); val out = StringBuilder(); case.s("text").chunked(3).forEach { out.append(u.add(it)); assertTrue(out.toString(), !("<tool" in out || "<func" in out || "<par" in out)) }
+            out.append(u.end()); assertEquals(case.s("name"), case.s("shown").filterNot(Char::isWhitespace), out.toString().replace("</func", "").replace("<tool_ca", "").filterNot(Char::isWhitespace))
         }
     }
 

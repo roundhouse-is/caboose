@@ -24,8 +24,14 @@ nonisolated enum TextCalls {
 
     private static func trim(_ s: String) -> String { s.trimmingCharacters(in: .whitespacesAndNewlines) }
 
-    private static let block = Pattern(#"<tool_call>.*?(?:</tool_call>|$)|<function=\#(name)>.*?(?:</function>|$)|<\#(bar)DSML\#(bar)function_calls>.*?(?:</\#(bar)DSML\#(bar)function_calls>|$)"#, .dotMatchesLineSeparators)
-    private static let openers = ["<tool_call>", "<function=", "<|DSML|function_calls>", "<｜DSML｜function_calls>"]
+    /// The blocks of written calls, and what is left of one whose beginning did not come. `end`: where a block that is not closed ends.
+    private static func blocks(_ end: String) -> Pattern {
+        Pattern(#"<tool_call>.*?(?:</tool_call>\#(end))|<function=\#(name)>.*?(?:</function>\#(end))|<\#(bar)DSML\#(bar)function_calls>.*?(?:</\#(bar)DSML\#(bar)function_calls>\#(end))|"#
+            + #"(?:(?:\#(name))?>\s*)?<parameter=[^>]*>.*?(?:</function>(?:\s*</tool_call>)?|</tool_call>\#(end))|</parameter>|</function>|</tool_call>"#, .dotMatchesLineSeparators)
+    }
+    private static let block = blocks("|$"), closed = blocks("")
+    private static let openers = ["<tool_call>", "<function=", "<|DSML|function_calls>", "<｜DSML｜function_calls>", "<parameter="]
+    private static let tags = openers + ["</parameter>", "</function>", "</tool_call>"]
     private static let gap = "\u{0}", gaps = Pattern(#"\s*\x{0}[\s\x{0}]*"#)
 
     /// The words of an answer that the model wrote calls into, as a model that speaks writes them into its transcript: the blocks of the calls
@@ -35,9 +41,25 @@ nonisolated enum TextCalls {
         guard text.contains("<") else { return (text, []) }
         var calls: [WrittenCall] = []
         var t = block.replacing(text) { m in calls += parse(m.groups[0]); return gap }
-        if let lt = t.range(of: "<", options: .backwards), openers.contains(where: { $0.hasPrefix(String(t[lt.lowerBound...])) }) { t = String(t[..<lt.lowerBound]) + gap }
+        if let lt = t.range(of: "<", options: .backwards), tags.contains(where: { $0.hasPrefix(String(t[lt.lowerBound...])) }) { t = String(t[..<lt.lowerBound]) + gap }
         guard t.contains(gap) else { return (text, calls) }
         return (trim(gaps.replacing(t, with: " ")), calls)
+    }
+
+    /// Words that come in pieces, without the calls written into them. What may still become one waits for the next piece.
+    struct Unmarked {
+        private var held = ""
+        mutating func add(_ piece: String) -> String {
+            held += piece
+            guard held.contains("<") else { defer { held = "" }; return held }
+            let t = closed.replacing(held, with: "")
+            var at = openers.compactMap { t.range(of: $0)?.lowerBound }.min() ?? t.endIndex
+            if at == t.endIndex, let lt = t.range(of: "<", options: .backwards)?.lowerBound, tags.contains(where: { $0.hasPrefix(String(t[lt...])) }) { at = lt }
+            held = String(t[at...])
+            return String(t[..<at])
+        }
+        /// Nothing more comes: a sign that became no tag is a word, and a block that nobody closed is none.
+        mutating func end() -> String { defer { held = "" }; return openers.contains(where: held.hasPrefix) ? "" : held }
     }
 
     /// The calls when `text` holds nothing but calls, else none.
