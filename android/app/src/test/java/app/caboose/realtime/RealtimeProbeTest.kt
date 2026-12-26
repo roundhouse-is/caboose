@@ -244,6 +244,25 @@ class RealtimeProbeTest {
         } finally { scope.cancel() }
     }
 
+    /** A look at the list of a spare server, or of one without a job, asks it for nothing else until it has a job. */
+    @Test fun aServerWithoutAJobIsNotAskedForLiveVoice() = Fake(chat, realtime = "talk-2b").use { fake ->
+        val prefs = Prefs(FakePrefs(), PlainBox()).apply { update { Settings(servers = listOf(ModelServer("first", "http://chats.example", "Chats"), sv(fake).copy(id = "home", name = "Home")), onboarded = true) } }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val watch = ServerWatch(scope, prefs)
+            runBlocking {
+                watch.await("home")
+                val l = Catalog.lists.value["home"]!!
+                assertFalse("a look runs", RealtimeProbe.busy(l, prefs.value.server("home")!!))
+                assertEquals(emptyList<String>(), fake.probes)
+                prefs.update { it.choose(ModelJob.Images, "talk-2b", "home") }
+                watch.await("home")
+                withTimeout(8_000) { Catalog.lists.map { it["home"] }.first { it?.probed == listOf("talk-2b") } }
+            }
+            assertTrue(fake.modelProbes.isNotEmpty())
+        } finally { scope.cancel() }
+    }
+
     /** While a server is added its check looks for live voice too, so the job can be given with the others. */
     @Test fun theCheckOfANewServerOffersLiveVoice() = Fake(chat, realtime = "talk-2b").use { fake ->
         val chats = ModelServer("first", "http://chats.example", "Chats")

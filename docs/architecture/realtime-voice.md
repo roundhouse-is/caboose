@@ -30,7 +30,7 @@ A row is marked from what the list states, never from a name:
 | `endpoints` or `supported_endpoints` with a path ending in `/realtime` | That row |
 | A top-level `caps` object, a name such as `voice` or `realtime` | Nothing |
 
-When the list states no realtime model, both phones probe in the background after the list loads. The page for adding a server does the same as soon as its check has a list, and offers **Live voice** with the other jobs, ticked when nobody does it yet. Adding the server takes up a look that still runs or that ran out of time, as with a model that is still loading; what is known is not asked again. After that, a server without any job is not contacted. The rules of the probe:
+When the list states no realtime model, both phones probe in the background after the list loads. The page for adding a server does the same as soon as its check has a list, and offers **Live voice** with the other jobs, ticked when nobody does it yet. Adding the server takes up a look that still runs or that ran out of time, as with a model that is still loading; what is known is not asked again. After that, only a server that has a job is asked: one without any, or a spare that waits for a yes, is not. The rules of the probe:
 
 | Probe | Rule |
 |---|---|

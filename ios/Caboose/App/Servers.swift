@@ -283,8 +283,8 @@ extension AppModel {
         let new = ModelServer(id: settings.servers.isEmpty ? ModelServer.first : Settings.newID(), url: r.url, name: name.trimmingCharacters(in: .whitespaces))
         settled(r.url, r.list)
         settings = jobs.reduce(settings.putting(new)) { s, j in s.choosing(j.key, Self.kept(j.key, j.value, at: r.url, typed: Self.typed(j.value, r.list)) ?? "", on: new.id) }
-        // The page looked already. A look that ran out of time, as with a model that still loads, is taken up again, and nothing else is asked twice.
-        probeRealtime(new, r.list)
+        // What the page began is taken up again where it ran out of time, as with a model that still loads. Nothing else goes there now.
+        if let list = r.list, RealtimeProbe.shared.looked(r.url, list, key: r.key) { probeRealtime(new, list) }
         learnVoices(r.url)
     }
     func rename(_ s: ModelServer, _ name: String) {
@@ -358,7 +358,9 @@ extension AppModel {
         guard settings.server(s.id)?.url == at, states[at].key == key, ready else { return }
         switch found {
         case .notAllowed(let said, key: true): states.set(at, link: .refused, said: said)
-        case .listed(let new): states.set(at, link: .ok); states.set(at, list: new); newList(at); probeRealtime(s, new)
+        case .listed(let new): states.set(at, link: .ok); states.set(at, list: new); newList(at)
+            // One that has no job, such as a spare, is asked for its list at most.
+            if settings.inUse.contains(where: { $0.id == s.id }) { probeRealtime(s, new) }
         // An empty list never replaces one with models: the server may only be starting.
         // What it does not allow can be the list alone. A chat says so when it is refused too.
         case .noList, .empty, .trouble, .notAServer, .notAllowed: states.set(at, link: .ok)

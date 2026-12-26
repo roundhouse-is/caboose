@@ -133,6 +133,7 @@ class ServerWatch(private val scope: CoroutineScope, private val prefs: Prefs, p
     fun settled(id: String, url: String, list: SavedList) {
         synchronized(checks) { checks.remove(id)?.job?.cancel() }
         keep(id, url, list)
+        search(id)
     }
 
     fun forget(id: String) {
@@ -144,7 +145,6 @@ class ServerWatch(private val scope: CoroutineScope, private val prefs: Prefs, p
         val drop = if (BuildConfig.DEBUG) DebugDrop.modalities else emptySet()
         Catalog.put(id, list.copy(models = list.models.filter { it.modality !in drop }, url = url, at = System.currentTimeMillis()), keep = drop.isEmpty())
         GatewayLink.set(id, Link.Ok, if (list.state == ListState.None) "No model list" else "${list.models.size} models")
-        search(id)
     }
 
     /** Looks beside the screen for live voice on a server whose list is known. For one that was just added, once it is saved. */
@@ -175,6 +175,8 @@ class ServerWatch(private val scope: CoroutineScope, private val prefs: Prefs, p
             is Checked.Trouble -> GatewayLink.set(sv.id, Link.Down, if (s.label(sv).isBlank()) "Server error ${found.code}" else "${sv.name} error ${found.code}")
             Checked.NotAServer, Checked.NoAnswer, Checked.Shut, Checked.NoName, Checked.BadAddress -> GatewayLink.set(sv.id, Link.Down, cannot(s, sv))
         }
+        // One that has no job, such as a spare, is asked for its list at most.
+        if (found is Checked.Listed && s.inUse.any { it.id == sv.id }) search(sv.id)
         if (GatewayLink.of(sv.id) == Link.Ok && s.of(ModelJob.Tts).id == sv.id) scope.launch { Voices.settle(prefs) }
     }
 

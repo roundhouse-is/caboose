@@ -263,7 +263,11 @@ nonisolated enum RealtimeProbeWire {
     var spread: Duration = RealtimeProbeRules.spread
 
     private var asked: Set<String> = []
-    func forget() { asked = []; servers = [:]; models = [:]; books = [:]; active = [:]; waiting = [:] }
+    /// The lists a look was begun for.
+    private var begun: Set<String> = []
+    /// Whether a look for this list was begun, by the page for adding the server or by a check.
+    func looked(_ url: String, _ list: ModelList, key: String) -> Bool { begun.contains(bookKey(url, hash(key), source(list))) }
+    func forget() { asked = []; begun = []; servers = [:]; models = [:]; books = [:]; active = [:]; waiting = [:] }
 
     private func hash(_ key: String) -> String { SHA256.hash(data: Data(key.utf8)).map { String(format: "%02x", $0) }.joined() }
     private func source(_ l: ModelList) -> String { l.source ?? RealtimeProbeRules.fingerprint(l.models) }
@@ -310,6 +314,7 @@ nonisolated enum RealtimeProbeWire {
         guard needsProbe(list) || unasked else { return }
         let src = source(list), kh = hash(key), k = bookKey(s.url, kh, src)
         let path = realtimePath(s, list)
+        begun.insert(k)
         guard active[k] == nil else { waiting[k, default: []].append(apply); return }
         let task = Task { @MainActor [weak self] in
             guard let self else { return }

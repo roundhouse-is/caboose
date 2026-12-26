@@ -149,6 +149,25 @@ import Testing
         #expect(a.settings.of(.live).url == t.url && a.talker()?.id == "talk-2b")
     }
 
+    /// Its list may be read again, as when a chat asks for it. Nothing else is asked until it has a job.
+    @Test func aServerWithoutAJobIsNotAskedForLiveVoice() async throws {
+        let s = try server(chat)
+        s.models(chat)
+        s.realtime = RealtimeStandIn(serves: ["talk-2b"])
+        let a = AppModel(store: try tempStore(), defaults: UserDefaults(suiteName: UUID().uuidString)!, secrets: Secrets(saved: false))
+        let list = try #require(ModelList.parse(Data(chat.utf8), url: s.url))
+        try a.connect(url: "http://127.0.0.1:9", key: "", list: try #require(ModelList.parse(Data(chat.utf8), url: "http://127.0.0.1:9")), chatModel: "ordinary-a")
+        try a.add(Reached(url: s.url, key: "", list: list, chat: nil), name: "Home", jobs: [:])
+        let home = try #require(a.settings.server(at: s.url))
+        await a.refresh(home)
+        await RealtimeProbe.shared.idle()
+        #expect(probePaths(s).isEmpty && !a.can(.live, home))
+        a.choose(.images, "talk-2b", on: home)
+        await a.refresh(home)
+        await RealtimeProbe.shared.idle()
+        #expect(a.can(.live, home))
+    }
+
     /// Leaving the page and coming back while a look runs: the page that is there now gets what it finds.
     @Test func aPageThatComesBackWhileALookRunsGetsWhatItFinds() async throws {
         let s = try server(chat)
