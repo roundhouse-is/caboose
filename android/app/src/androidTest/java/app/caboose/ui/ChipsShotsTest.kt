@@ -1,5 +1,10 @@
 package app.caboose.ui
 
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.performSemanticsAction
 import android.graphics.Bitmap
 import android.os.SystemClock
 import androidx.compose.foundation.layout.Box
@@ -52,6 +57,16 @@ class ChipsShotsTest {
 
     private fun sheet(open: Boolean) = page.waitUntil(5_000) { page.onAllNodesWithText("Select text").fetchSemanticsNodes().isNotEmpty() == open }
 
+    /** The end of the chat runs on behind the message box, which would take the touch: the words are moved up to stand clear of it. */
+    private fun above(n: SemanticsNodeInteraction, find: String) {
+        val box = page.onNode(hasSetTextAction()).fetchSemanticsNode().boundsInRoot.top - 200f
+        val y = n.fetchSemanticsNode().positionInRoot.y + ChipSeed.at(n, find).y
+        if (y <= box) return
+        val i = page.onAllNodes(hasScrollAction()).fetchSemanticsNodes().withIndex().maxBy { it.value.boundsInRoot.height }.index
+        page.onAllNodes(hasScrollAction())[i].performSemanticsAction(SemanticsActions.ScrollBy) { by -> by(0f, y - box) }
+        page.waitForIdle()
+    }
+
     private fun tour(theme: String, scale: Float, tag: String) {
         lateinit var vmApp: AppVm
         lateinit var vmChat: ChatVm
@@ -67,6 +82,7 @@ class ChipsShotsTest {
         fun hold(find: String, name: String, select: Boolean = false) {
             val n = page.onNode(hasText(find, substring = true), useUnmergedTree = true)
             n.performScrollTo()
+            above(n, find)
             n.performTouchInput { longClick(ChipSeed.at(n, find)) }
             sheet(true)
             shot("android-held-$name-$tag")
@@ -80,7 +96,7 @@ class ChipsShotsTest {
         shot("android-chat-end-$tag")
 
         val train = page.onNode(hasText("IC 2417", substring = true), useUnmergedTree = true)
-        train.performScrollTo()
+        train.performScrollTo(); above(train, "IC 2417")
         // The green lasts 1.5 seconds of the test's clock, which stands still while the phone shows its own note of the copy.
         page.mainClock.autoAdvance = false
         train.performTouchInput { click(ChipSeed.at(train, "IC 2417")) }
