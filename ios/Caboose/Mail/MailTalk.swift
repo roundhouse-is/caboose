@@ -27,7 +27,14 @@ nonisolated struct MailHit: Sendable { let at: Placed; var talk: [Placed] = [] }
 
 /// What a look gave. `searched` are the folders the hits are from, `followed` those the conversations were looked for in, empty when that failed.
 /// Nil where a mailbox cannot say.
-nonisolated struct Looked: Sendable { var hits: [MailHit], searched: Set<MailPlace>? = nil, followed: Set<MailPlace>? = nil }
+nonisolated struct Looked: Sendable { var hits: [MailHit], searched: Set<MailPlace>? = nil, followed: Set<MailPlace>? = nil
+    /// No mail has all that was asked for, and these have some of the words, see `Wider`.
+    var some = false
+}
+
+/// Where to look when a search finds nothing: `words` for all of the words in any place of the mail, then `some` for the mails with the most of
+/// `any`.
+nonisolated struct Wider: Sendable { let words: String?; var any: [String] = [], some = "" }
 
 /// One open connection of a mailbox. A folder is opened only when it is not open already.
 nonisolated final class MailRoom: @unchecked Sendable {
@@ -103,13 +110,27 @@ nonisolated enum MailTalk {
         return out
     }
 
-    static func look(_ r: MailRoom, _ criteria: String, _ limit: Int, all: Bool, wider: String? = nil) async throws -> Looked {
+    static func look(_ r: MailRoom, _ criteria: String, _ limit: Int, all: Bool, wider: Wider? = nil) async throws -> Looked {
         let places: [MailPlace] = if all, await r.has(.all) { [.all] } else if await r.has(.sent) { [.inbox, .sent] } else { [.inbox] }
-        var found: [Placed] = []
-        for p in places { found += try await placed(r, p, try await r.fetch(p, Array(try await r.uids(p, criteria).suffix(limit)))) }
-        let hits = once(found.enumerated().sorted { (time($0.1), -$0.0) > (time($1.1), -$1.0) }.map(\.element)).prefix(limit)
-        if hits.isEmpty, let wider { return try await look(r, wider, limit, all: all) }
-        return await follow(r, Array(hits), Set(places))
+        func hits(_ criteria: String, _ limit: Int) async throws -> [Placed] {
+            var found: [Placed] = []
+            for p in places { found += try await placed(r, p, try await r.fetch(p, Array(try await r.uids(p, criteria).suffix(limit)))) }
+            return Array(once(found.enumerated().sorted { (time($0.1), -$0.0) > (time($1.1), -$1.0) }.map(\.element)).prefix(limit))
+        }
+        var found = try await hits(criteria, limit)
+        if found.isEmpty, let words = wider?.words { found = try await hits(words, limit) }
+        guard found.isEmpty, let wider, !wider.any.isEmpty else { return await follow(r, found, Set(places)) }
+        let few = try await hits(wider.some, some), most = few.map { count(MailHit(at: $0), wider.any) }.max()
+        var l = await follow(r, Array(few.filter { count(MailHit(at: $0), wider.any) == most }.prefix(limit)), Set(places))
+        l.some = !few.isEmpty
+        return l
+    }
+    /// So many mails with any of the words are read, to find those with the most of them.
+    private static let some = 25
+    /// How many of `words` the found mail has, in its head or its text.
+    static func count(_ h: MailHit, _ words: [String]) -> Int {
+        let m = h.at.mail, t = "\(m.from) \(m.parsed.header("from")) \(m.parsed.header("to")) \(m.subject) \(m.parsed.text)"
+        return words.count { t.range(of: $0, options: .caseInsensitive) != nil }
     }
     static func read(_ r: MailRoom, _ place: MailPlace, _ uid: Int) async throws -> Looked? {
         guard let m = try await r.whole(place, uid) else { return nil }

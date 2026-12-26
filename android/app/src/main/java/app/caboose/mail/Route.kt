@@ -42,13 +42,15 @@ object MailRoute {
 
     private fun names(l: List<Linked>) = l.joinToString(", ") { it.name }
 
+    /** What a model writes for "no account named". */
+    private val every = setOf("", "all", "any", "every", "both", "none", "null", "*", "all accounts", "any account")
+
     /** The accounts [want] names: one by its address, or every one whose address or provider it is part of. All of them when it is blank. */
     fun named(accounts: List<Linked>, want: String): List<Linked> {
         if (accounts.isEmpty()) throw MailToolException("Mail is not connected.")
-        if (want.isBlank()) return accounts
         accounts.firstOrNull { it.address.equals(want.trim(), true) }?.let { return listOf(it) }
-        return accounts.filter { it.address.contains(want.trim(), true) }
-            .ifEmpty { throw MailToolException("No mail account matches \"${want.take(80)}\". Accounts: ${names(accounts)}.") }
+        return (if (want.isBlank()) accounts else accounts.filter { it.address.contains(want.trim(), true) })
+            .ifEmpty { if (want.trim().lowercase() in every) accounts else throw MailToolException("No mail account matches \"${want.take(80)}\". Accounts: ${names(accounts)}.") }
     }
 
     /** [l] if it works and the switch [on] allows it, else the reason as an error. */

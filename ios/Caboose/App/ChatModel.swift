@@ -889,7 +889,7 @@ import SwiftData
                             var fields: [JSON.Field] = [.init("text", .string(words)), .init("after", .string(DayLookup.mailAfter(end).iso)),
                                                         .init("before", .string(end.plus(days: 1).iso)), .init("all", .bool(true)), .init("limit", .int(5))]
                             guard let args = Arguments(JSON.object(fields).encoded) else { return .notSearched("Mail was not searched.") }
-                            let r = try await desk.searchResult(args)
+                            let r = try await desk.searchResult(args, loose: false)
                             if r.found > 0 { return .found(r.text) }
                             if !r.gaps.isEmpty {
                                 if r.searched.isEmpty { return .notSearched(r.gaps.joined(separator: ", ") + ".") }

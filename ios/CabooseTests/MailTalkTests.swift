@@ -5,7 +5,7 @@ import Testing
 /// The cases of mail-talk.json against a stand-in server, which Android runs too.
 @MainActor struct MailTalkTests {
     private struct Letter: Decodable { let from: String, to: String, subject: String, date: String, id: String, refs: String, text: String, flags: String?, head: String? }
-    private struct Asked: Decodable { let from: String?, text: String?, subject: String?, all: Bool? }
+    private struct Asked: Decodable { let from: String?, text: String?, subject: String?, all: Bool?, account: String?, after: String?, before: String?, unread: Bool? }
     private struct Case: Decodable {
         let about: String, list: [String], folders: [String: [String]], want: [String]
         let search: Asked?, read: String?, has: [String]?, lacks: [String]?, inorder: [String]?, plain: Bool?, no: String?, also: String?
@@ -36,8 +36,8 @@ import Testing
     private func run(_ c: Case, _ desk: MailDesk, room: Int = 8_000) async throws -> String {
         if let id = c.read { return try await desk.read(Arguments(#"{"id":"\#(id)"}"#)!, room: room) }
         let s = c.search!
-        var f = [("from", s.from), ("text", s.text), ("subject", s.subject)].compactMap { k, v in v.map { JSON.Field(k, .string($0)) } }
-        if s.all == true { f.append(.init("all", .bool(true))) }
+        var f = [("from", s.from), ("text", s.text), ("subject", s.subject), ("account", s.account), ("after", s.after), ("before", s.before)].compactMap { k, v in v.map { JSON.Field(k, .string($0)) } }
+        for (k, v) in [("all", s.all), ("unread", s.unread)] where v == true { f.append(.init(k, .bool(true))) }
         return try await desk.searchResult(Arguments(JSON.object(f).encoded)!, room: room).text
     }
     private func marks(_ out: String) -> [String] {

@@ -31,6 +31,16 @@ struct MailDesk {
 
     /// What a hit shows of its text, around the words searched for: about two lines of a mail app's list.
     static let snippet = 300
+    /// The words that a mail can have some of. One word in any place of the mail was looked for already, unless it was a name.
+    private static func any(_ a: Arguments) -> [String] {
+        let people = [a.text("from"), a.text("to")].filter { !$0.isBlank }, words = ImapSearch.split((people + [a.text("subject"), a.text("text")]).joined(separator: " ")).filter { $0.count > 2 }
+        return words.count > 1 || !people.isEmpty ? words : []
+    }
+    /// The filters of a search that found nothing and that the model can leave out.
+    private static func narrowed(_ a: Arguments) -> String {
+        let l = ["after", "before"].filter { !a.text($0).isBlank } + ["unread", "has_attachment"].filter { a.yes($0) }
+        return l.isEmpty ? "" : "Leave out \(l.joined(separator: ", ")) to look at more emails. "
+    }
     private static let otherWords = "The mail may say it in other words: try the name of the person or place, another word for it, or only after and before without words."
     private static let signIn = "needs a new password, see Settings, Services"
     private static let signInAgain = "needs you to sign in again, see Settings, Connections"
@@ -50,12 +60,15 @@ struct MailDesk {
         guard use.on(b) else { throw ToolFault("\(use.off) is switched off for \(b.address).") }
         return b
     }
+    /// What a model writes for "no account named".
+    private static let every: Set = ["", "all", "any", "every", "both", "none", "null", "*", "all accounts", "any account"]
     /// One by its address, or each whose address `want` is a part of.
     private func named(_ want: String) throws -> [Mailbox] {
         let all = try some()
         if want.isEmpty { return all }
         if let one = all.first(where: { $0.address.lowercased() == want.lowercased() }) { return [one] }
         let l = all.filter { $0.address.range(of: want, options: .caseInsensitive) != nil }
+        if l.isEmpty, Self.every.contains(want.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()) { return all }
         guard !l.isEmpty else { throw ToolFault("No mail account matches \"\(want.prefix(80))\". Accounts: \(names(all)).") }
         return l
     }
@@ -127,29 +140,36 @@ struct MailDesk {
     func search(_ a: Arguments) async throws -> String { try await searchResult(a).text }
 
     /// `room` is for the letters of the whole result: the hits go first, and then their conversations.
-    func searchResult(_ a: Arguments, room: Int = 3_000) async throws -> SearchResult {
+    /// With `loose` a search that finds nothing looks once more for mails with any of its words, and says so. The days and the marks that were
+    /// asked for always hold.
+    func searchResult(_ a: Arguments, room: Int = 3_000, loose: Bool = true) async throws -> SearchResult {
         func of(_ subject: String, _ text: String, _ words: [String]) throws -> String {
             try ImapSearch.build(from: a.text("from"), to: a.text("to"), subject: subject, text: text, after: a.text("after"), before: a.text("before"), unread: a.yes("unread"), attachment: a.yes("has_attachment"), words: words)
         }
-        let split = ImapSearch.words(a.text("subject"), a.text("text")), criteria = try of(a.text("subject"), a.text("text"), []), wider = split.isEmpty ? nil : try of("", "", split)
+        let split = ImapSearch.words(a.text("subject"), a.text("text")), criteria = try of(a.text("subject"), a.text("text"), []), any = loose ? Self.any(a) : []
+        let wider = Wider(words: split.isEmpty ? nil : try of("", "", split), any: any, some: try ImapSearch.build(after: a.text("after"), before: a.text("before"), unread: a.yes("unread"), attachment: a.yes("has_attachment"), any: any))
         let all = a.yes("all"), limit = min(max(a.int("limit") ?? 10, 1), 10), named = try named(a.text("account"))
         let use = named.filter { works($0) && $0.read }
         if use.isEmpty { try usable(named[0], .read) }
-        let (raw, missed) = try await ask(use) { try await $0.hits(criteria, limit, all: all, wider: wider) }, got = raw.map { ($0, MailTalk.mine($1, $0, boxes())) }
+        let (raw, missed) = try await ask(use) { try await $0.hits(criteria, limit, all: all, wider: wider) }
+        let got = raw.map { ($0, MailTalk.mine($1, $0, boxes())) }
         // Said with every result that does not cover all of them, so that "nothing found" is never more than was looked at.
         let out = named.filter { !works($0) }.map { "\($0.address) (\(signInLine($0)))" } + missed.map { "\($0.box.address) (\($0.why))" }, gaps = out.isEmpty ? "" : "Not searched: \(out.joined(separator: ", ")).\n"
-        let hits = Array(got.flatMap { b, l in l.hits.map { (b, $0) } }.sorted { got.count > 1 && ($0.1.at.mail.date ?? .distantPast) > ($1.1.at.mail.date ?? .distantPast) }.prefix(limit))
+        // A mail with only some of the words counts when no mailbox has a better one.
+        let some = got.contains { !$0.1.some && !$0.1.hits.isEmpty } || !got.contains { $0.1.some } ? [] : any
+        let most = some.isEmpty ? 0 : got.flatMap { $0.1.hits }.map { MailTalk.count($0, some) }.max() ?? 0
+        let hits = Array(got.filter { $0.1.some != some.isEmpty }.flatMap { b, l in l.hits.map { (b, $0) } }.filter { some.isEmpty || MailTalk.count($0.1, some) == most }.sorted { got.count > 1 && ($0.1.at.mail.date ?? .distantPast) > ($1.1.at.mail.date ?? .distantPast) }.prefix(limit))
         let reach = got.compactMap { b, l in l.searched.map { (b, MailTalk.whereLooked($0)) } }.grouped(by: \.1)
         let place = (boxes().count > 1 ? " Searched \(names(got.map(\.0)))." : "") + reach.map { reach.count > 1 ? " \(names($0.all.map(\.0))): \($0.key)" : " \($0.key)" }.joined()
         let searched = got.map(\.0.address)
-        if hits.isEmpty { return SearchResult(text: "\(gaps)No messages found.\(place)\(StepText.forModel(Self.otherWords))", found: 0, gaps: out, searched: searched) }
+        if hits.isEmpty { return SearchResult(text: "\(gaps)No messages found.\(place)\(StepText.forModel(Self.narrowed(a) + Self.otherWords))", found: 0, gaps: out, searched: searched) }
         let shown = hits.flatMap { [$0.1.at] + $0.1.talk }.map(\.mail)
         shown.forEach { found.note($0.parsed.text, now: now()) }
         let acts = shown.contains { MailText.suspicious($0.subject, $0.parsed.text) } ? MailText.actsSome + "\n" : ""
-        let texts = hits.map { b, h in wrapped(b, h.at.place, h.at.mail, body: MailTalk.snippet(h.at.mail, [a.text("text"), a.text("subject")] + split, MailDesk.snippet), unread: h.at.mail.unread, wrote: h.at.own ? "you" : "") }
+        let texts = hits.map { b, h in wrapped(b, h.at.place, h.at.mail, body: MailTalk.snippet(h.at.mail, [a.text("text"), a.text("subject")] + split + some, MailDesk.snippet), unread: h.at.mail.unread, wrote: h.at.own ? "you" : "") }
         let under = MailTalk.under(hits.map(\.1), room - texts.reduce(0) { $0 + $1.utf16.count + 1 } - Self.head) { i, p, body in wrapped(hits[i].0, p.place, p.mail, body: body, wrote: p.own ? "you" : "they") }
         let talk = MailTalk.line(MailTalk.note(hits.map(\.1), followed: !got.contains { $0.1.followed?.isEmpty == true }, left: under.left))
-        return SearchResult(text: "\(gaps)\(acts)Found \(hits.count). Newest first.\(place)\(talk)\n" + texts.indices.map { texts[$0] + under.text[$0] }.joined(separator: "\n"), found: hits.count, gaps: out, searched: searched,
+        return SearchResult(text: "\(gaps)\(acts)Found \(hits.count). Newest first.\(place)\(talk)\(some.isEmpty ? "" : " No email has all that was asked for. These have some of the words, anywhere in the email: \(some.joined(separator: ", ")).")\n" + texts.indices.map { texts[$0] + under.text[$0] }.joined(separator: "\n"), found: hits.count, gaps: out, searched: searched,
                             card: MailFound.card(hits.map { b, h in (MailId(box: b.id, place: h.at.place, uid: h.at.mail.uid).text, h.at.mail) }))
     }
 

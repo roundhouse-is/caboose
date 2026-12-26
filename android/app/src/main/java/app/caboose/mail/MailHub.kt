@@ -62,7 +62,7 @@ class ImapBackend(address: String, private val fakeOpen: (() -> ImapClient)? = n
             if (!gmail || uids.isEmpty()) return emptySet()
             enter("all"); return try { c.search("UID ${uids.joinToString(",")} X-GM-RAW \"in:sent\"").toSet() } catch (e: MailException) { if (e.fault != Fault.NoSearch) throw e; emptySet() } }
     }
-    override fun look(criteria: String, limit: Int, all: Boolean, wider: String?): Looked = on { MailTalk.look(Room(it), criteria, limit, all, wider) }
+    override fun look(criteria: String, limit: Int, all: Boolean, wider: Wider?): Looked = on { MailTalk.look(Room(it), criteria, limit, all, wider) }
     override fun talk(folder: String, uid: Long): Looked? = on { MailTalk.read(Room(it), folder, uid) }
 
     override fun answers(ids: List<String>, known: List<String>): List<Placed> = on { MailTalk.answers(Room(it), ids, known) }

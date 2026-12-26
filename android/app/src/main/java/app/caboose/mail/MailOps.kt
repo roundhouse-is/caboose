@@ -23,7 +23,7 @@ interface MailBackend {
     fun get(folder: String, uid: Long): Full?
     /** A search for a chat: the inbox and the sent mail, or with [all] all mail. Each hit has the rest of its conversation.
      * When nothing has the words where they were looked for, [wider] looks for them in any place of the mail. */
-    fun look(criteria: String, limit: Int, all: Boolean, wider: String? = null): Looked = (if (all) "all" else "inbox").let { f -> Looked(list(f, criteria, limit).ifEmpty { wider?.let { list(f, it, limit) }.orEmpty() }.map { MailHit(MailTalk.placed(own, f, it)) }) }
+    fun look(criteria: String, limit: Int, all: Boolean, wider: Wider? = null): Looked = (if (all) "all" else "inbox").let { f -> Looked(list(f, criteria, limit).ifEmpty { wider?.words?.let { list(f, it, limit) }.orEmpty() }.map { MailHit(MailTalk.placed(own, f, it)) }) }
     /** One mail with the rest of its conversation. */
     fun talk(folder: String, uid: Long): Looked? = get(folder, uid)?.let { Looked(listOf(MailHit(MailTalk.placed(own, folder, it)))) }
     /** What the person wrote in the conversations of [ids], but the mails [known], see [MailTalk.answers]. */
@@ -103,12 +103,16 @@ class MailOps(
 
     suspend fun search(a: JsonObject): String = searchResult(a).text
 
-    /** [room] is for the letters of the whole result: the hits go first, and then their conversations. */
-    suspend fun searchResult(a: JsonObject, room: Int = 3_000): SearchResult {
+    /**
+     * [room] is for the letters of the whole result: the hits go first, and then their conversations. With [loose] a search that finds nothing
+     * looks once more for mails with any of its words, and says so. The days and the marks that were asked for always hold.
+     */
+    suspend fun searchResult(a: JsonObject, room: Int = 3_000, loose: Boolean = true): SearchResult {
         val split = ImapSearch.words(a.str("subject"), a.str("text"))
         val (criteria, wider) = try {
             fun of(subject: String, text: String, words: List<String>) = ImapSearch.build(a.str("from"), a.str("to"), subject, text, a.str("after"), a.str("before"), a.bool("unread"), a.bool("has_attachment"), words)
-            of(a.str("subject"), a.str("text"), emptyList()) to if (split.isEmpty()) null else of("", "", split)
+            of(a.str("subject"), a.str("text"), emptyList()) to Wider(if (split.isEmpty()) null else of("", "", split), if (loose) any(a) else emptyList(),
+                ImapSearch.build(after = a.str("after"), before = a.str("before"), unread = a.bool("unread"), attachment = a.bool("has_attachment"), any = any(a)))
         } catch (e: java.time.format.DateTimeParseException) { throw MailToolException("Dates look like 2026-12-19.") }
         val all = a.bool("all")
         val limit = a.int("limit", 10).coerceIn(1, 10)
@@ -117,24 +121,38 @@ class MailOps(
         val fan = Fan.out(pick.use) { it.open().look(criteria, limit, all, wider) }
         val gaps = gaps(pick.out, fan.missed)
         val searched = fan.got.map { it.first.name }; val got = fan.got.map { (l, r) -> l to MailTalk.mine(r, l, boxes) }
-        val hits = got.flatMap { (l, found) -> found.hits.map { l to it } }
+        // A mail with only some of the words counts when no mailbox has a better one.
+        val some = if (got.any { !it.second.some && it.second.hits.isNotEmpty() }) emptyList() else if (got.any { it.second.some }) wider.any else emptyList()
+        val most = if (some.isEmpty()) 0 else got.flatMap { it.second.hits }.maxOf { MailTalk.count(it, some) }
+        val hits = got.filter { it.second.some == some.isNotEmpty() }.flatMap { (l, found) -> found.hits.map { l to it } }.filter { some.isEmpty() || MailTalk.count(it.second, some) == most }
             .let { h -> if (fan.got.size > 1) h.sortedByDescending { it.second.at.mail.header.dateMs }.take(limit) else h }
         val reach = fan.got.mapNotNull { (l, r) -> r.searched?.let { l.name to MailTalk.where(it) } }.groupBy({ it.second }, { it.first })
         val where = (if (boxes.size > 1) " Searched ${fan.got.joinToString(", ") { it.first.name }}." else "") + reach.entries.joinToString("") { (s, l) -> if (reach.size > 1) " ${l.joinToString(", ")}: $s" else " $s" }
-        if (hits.isEmpty()) return SearchResult(gaps + "No messages found.$where" + StepText.forModel(OTHER_WORDS), 0, gaps, searched)
+        if (hits.isEmpty()) return SearchResult(gaps + "No messages found.$where" + StepText.forModel(narrowed(a) + OTHER_WORDS), 0, gaps, searched)
         val shown = hits.flatMap { (_, h) -> listOf(h.at) + h.talk }
         shown.forEach { MailTaint.note(it.mail.parsed.text) }
         fun one(l: Linked, p: Placed, body: String, attrs: Map<String, String>) = p.mail.let { f ->
             MailText.wrap(view(MsgId(l.id, p.folder, f.header.uid), f, body), body, MailText.suspicious(f.header.subject, f.parsed.text), attrs = attrs, account = tag(l, boxes))
         }
-        val texts = hits.map { (l, h) -> one(l, h.at, MailTalk.snippet(h.at.mail, listOf(a.str("text"), a.str("subject")) + split, SNIPPET),
+        val texts = hits.map { (l, h) -> one(l, h.at, MailTalk.snippet(h.at.mail, listOf(a.str("text"), a.str("subject")) + split + some, SNIPPET),
             mapOf("unread" to h.at.mail.header.unread.toString()) + (if (h.at.own) wrote(h.at) else emptyMap()) + (if (h.at.mail.header.draft) mapOf("draft" to "true") else emptyMap())) }
         val (under, left) = MailTalk.under(hits.map { it.second }, room - texts.sumOf { it.length + 1 } - HEAD) { i, p, body -> one(hits[i].first, p, body, wrote(p)) }
         val note = if (shown.any { MailText.suspicious(it.mail.header.subject, it.mail.parsed.text) }) MailText.ACTS_SOME + "\n" else ""
         val talk = MailTalk.line(MailTalk.note(hits.map { it.second }, fan.got.none { it.second.followed?.isEmpty() == true }, left))
-        return SearchResult(gaps + note + "Found ${hits.size}. Newest first.$where$talk\n" + texts.indices.joinToString("\n") { texts[it] + under[it] },
+        return SearchResult(gaps + note + "Found ${hits.size}. Newest first.$where$talk${if (some.isEmpty()) "" else " No email has all that was asked for. These have some of the words, anywhere in the email: ${some.joinToString(", ")}."}\n" + texts.indices.joinToString("\n") { texts[it] + under[it] },
             hits.size, gaps, searched, MailFound.card(hits.map { (l, h) -> MsgId(l.id, h.at.folder, h.at.mail.header.uid).toString() to h.at.mail.header }))
     }
+
+    /** The words that a mail can have some of. One word in any place of the mail was looked for already, unless it was a name. */
+    private fun any(a: JsonObject): List<String> {
+        val people = listOf(a.str("from"), a.str("to")).filter { it.isNotBlank() }
+        val words = ImapSearch.split((people + a.str("subject") + a.str("text")).joinToString(" ")).filter { it.length > 2 }
+        return if (words.size > 1 || people.isNotEmpty()) words else emptyList()
+    }
+
+    /** The filters of a search that found nothing and that the model can leave out. */
+    private fun narrowed(a: JsonObject) = (listOf("after", "before").filter { a.str(it).isNotBlank() } + listOf("unread", "has_attachment").filter { a.bool(it) })
+        .let { if (it.isEmpty()) "" else "Leave out ${it.joinToString(", ")} to look at more emails. " }
 
     private fun wrote(p: Placed) = mapOf("wrote" to if (p.own) "you" else "they")
 

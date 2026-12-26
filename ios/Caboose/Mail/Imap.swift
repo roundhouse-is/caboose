@@ -100,16 +100,20 @@ nonisolated enum ImapSearch {
         let all = ([head] + (window.isEmpty ? [] : [window])).joined(separator: " ")
         return all.utf8.allSatisfy { $0 < 128 } ? all : "CHARSET UTF-8 \(all)"
     }
+    static func split(_ text: String) -> [String] {
+        text.split { $0.isWhitespace || $0 == "," || $0 == ";" }.map { $0.trimmingCharacters(in: CharacterSet(charactersIn: "\".")) }.filter { !$0.isEmpty }
+            .reduce(into: [String]()) { out, w in if !out.contains(where: { $0.lowercased() == w.lowercased() }) { out.append(w) } }
+    }
     /// The single words of a subject and a text, to look for them one by one. A name often stands in the sender and not in the subject. Empty
     /// when that is no wider search.
     static func words(_ subject: String, _ text: String) -> [String] {
-        let l = "\(subject) \(text)".split { $0.isWhitespace || $0 == "," || $0 == ";" }.map { $0.trimmingCharacters(in: CharacterSet(charactersIn: "\".")) }.filter { !$0.isEmpty }
-        let one = l.reduce(into: [String]()) { out, w in if !out.contains(where: { $0.lowercased() == w.lowercased() }) { out.append(w) } }
+        let one = split("\(subject) \(text)")
         return subject.isBlank && one.count < 2 ? [] : one
     }
-    /// `words`: each has to be somewhere in the mail, its head included.
-    static func build(from: String = "", to: String = "", subject: String = "", text: String = "", after: String = "", before: String = "", unread: Bool = false, attachment: Bool = false, words: [String] = []) throws -> String {
+    /// `words`: each has to be somewhere in the mail, its head included. `any`: one of them is enough.
+    static func build(from: String = "", to: String = "", subject: String = "", text: String = "", after: String = "", before: String = "", unread: Bool = false, attachment: Bool = false, words: [String] = [], any: [String] = []) throws -> String {
         var parts = [("FROM", from), ("TO", to), ("SUBJECT", subject), ("TEXT", text)].filter { !$0.1.isBlank }.map { "\($0.0) \(word($0.1))" } + words.map { "TEXT \(word($0))" }
+        if !any.isEmpty { parts.append(anyOf(any.map { "TEXT \(word($0))" })) }
         if !after.isBlank { parts.append("SINCE \(try date(after))") }
         if !before.isBlank { parts.append("BEFORE \(try date(before))") }
         if unread { parts.append("UNSEEN") }

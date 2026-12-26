@@ -187,7 +187,9 @@ People ask for "the appointment I agreed with my dentist" and do not say that it
 | Past chats do not have it, or only an earlier question | The result says to search the mail next, when the chat can |
 | A day for the calendar is not known | `calendar_add` says to look in the mail, and never to guess a day |
 | No mail has the words in the subject, or beside each other | The same search looks once more for each word in any place of the mail, its sender included (`ImapSearch.words`) |
-| Still nothing | The result says to try the name, another word, or only a span of days |
+| No mail has all that was asked for | The same search takes the mails with the most of its words, from the newest 25 with any of them. The result says that no mail has it all, and names the words. The dates, unread and with a file always hold, and the look for a day beside a calendar leaves this out |
+| The account is "all", "any" or empty | Every account is searched. Only an address or a name that is not there gives an error |
+| Still nothing | The result says which of the dates, unread and with a file can be left out, and to try the name, another word, or only a span of days |
 
 ## The untrusted wrapper
 

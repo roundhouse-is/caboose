@@ -52,13 +52,14 @@ object ImapSearch {
 
     fun date(iso: String): String = LocalDate.parse(iso.trim().take(10)).format(day)
 
-    fun build(from: String = "", to: String = "", subject: String = "", text: String = "", after: String = "", before: String = "", unread: Boolean = false, attachment: Boolean = false, /** Each has to be somewhere in the mail, its head included. */ words: List<String> = emptyList()): String {
+    fun build(from: String = "", to: String = "", subject: String = "", text: String = "", after: String = "", before: String = "", unread: Boolean = false, attachment: Boolean = false, /** Each has to be somewhere in the mail, its head included. */ words: List<String> = emptyList(), /** One of them is enough. */ any: List<String> = emptyList()): String {
         val parts = ArrayList<String>()
         if (from.isNotBlank()) parts += "FROM ${word(from)}"
         if (to.isNotBlank()) parts += "TO ${word(to)}"
         if (subject.isNotBlank()) parts += "SUBJECT ${word(subject)}"
         if (text.isNotBlank()) parts += "TEXT ${word(text)}"
         words.forEach { parts += "TEXT ${word(it)}" }
+        if (any.isNotEmpty()) parts += anyOf(any.map { "TEXT ${word(it)}" })
         if (after.isNotBlank()) parts += "SINCE ${date(after)}"
         if (before.isNotBlank()) parts += "BEFORE ${date(before)}"
         if (unread) parts += "UNSEEN"
@@ -68,8 +69,10 @@ object ImapSearch {
         return if (ascii) all else "CHARSET UTF-8 $all"
     }
 
+    fun split(text: String): List<String> = text.split(Regex("[\\s,;]+")).map { it.trim('"', '.') }.filter { it.isNotEmpty() }.distinctBy { it.lowercase() }
+
     /** The single words of a subject and a text, to look for them one by one. A name often stands in the sender and not in the subject. Empty when that is no wider search. */
-    fun words(subject: String, text: String): List<String> = "$subject $text".split(Regex("[\\s,;]+")).map { it.trim('"', '.') }.filter { it.isNotEmpty() }.distinctBy { it.lowercase() }
+    fun words(subject: String, text: String): List<String> = split("$subject $text")
         .let { l -> if (subject.isBlank() && l.size < 2) emptyList() else l }
 
     /** The searches that find a [sender]'s mails: by From, by To, and by its words, which a mail forwarded by somebody else holds in its text. */

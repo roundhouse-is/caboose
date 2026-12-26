@@ -147,7 +147,7 @@ nonisolated protocol MailBackend: Sendable {
     var sent: MailBackend { get }
     /// A search for a chat: the inbox and the sent mail, or with `all` all mail. Each hit has the rest of its conversation. When
     /// nothing has the words where they were looked for, `wider` looks for them in any place of the mail.
-    func hits(_ criteria: String, _ limit: Int, all: Bool, wider: String?) async throws -> Looked
+    func hits(_ criteria: String, _ limit: Int, all: Bool, wider: Wider?) async throws -> Looked
     /// One mail with the rest of its conversation.
     func talk(_ place: MailPlace, _ uid: Int) async throws -> Looked?
     /// What the person wrote in the conversations of `ids`, but the mails `known`, see `MailTalk.answers`.
@@ -174,9 +174,9 @@ nonisolated protocol MailBackend: Sendable {
 
 extension MailBackend {
     nonisolated var sent: MailBackend { self }
-    func hits(_ criteria: String, _ limit: Int, all: Bool, wider: String? = nil) async throws -> Looked {
+    func hits(_ criteria: String, _ limit: Int, all: Bool, wider: Wider? = nil) async throws -> Looked {
         var l = try await list(all: all, criteria, limit)
-        if l.isEmpty, let wider { l = try await list(all: all, wider, limit) }
+        if l.isEmpty, let wider = wider?.words { l = try await list(all: all, wider, limit) }
         return Looked(hits: l.map { MailHit(at: Placed(place: all ? .all : .inbox, mail: $0, own: false)) })
     }
     func talk(_ place: MailPlace, _ uid: Int) async throws -> Looked? {
@@ -256,7 +256,7 @@ nonisolated struct MailServer: MailBackend {
         try await c.examine(name)
     }
     var sent: MailBackend { var s = self; s.inSent = true; return s }
-    @concurrent func hits(_ criteria: String, _ limit: Int, all: Bool, wider: String?) async throws -> Looked { try await open { try await MailTalk.look(MailRoom($0, own: box.address), criteria, limit, all: all, wider: wider) } }
+    @concurrent func hits(_ criteria: String, _ limit: Int, all: Bool, wider: Wider?) async throws -> Looked { try await open { try await MailTalk.look(MailRoom($0, own: box.address), criteria, limit, all: all, wider: wider) } }
     @concurrent func answers(_ ids: [String], known: [String]) async throws -> [Placed] { try await open { try await MailTalk.answers(MailRoom($0, own: box.address), ids, known: known) } }
     @concurrent func talk(_ place: MailPlace, _ uid: Int) async throws -> Looked? { try await open { try await MailTalk.read(MailRoom($0, own: box.address), place, uid) } }
 

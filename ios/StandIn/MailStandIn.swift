@@ -137,6 +137,12 @@ nonisolated final class MailStandIn: @unchecked Sendable {
             return "(\"\(type[0])\" \"\(type[1])\" (\"NAME\" \"\(f.name)\") \(f.id.map { "\"<\($0)>\"" } ?? "NIL") NIL \"BASE64\" \(f.data.count * 78 / 57)\(type[0] == "text" ? " 1" : "") NIL (\"\(place)\" (\"FILENAME\" \"\(f.name)\")) NIL NIL)"
         }.joined() + " \"MIXED\" (\"BOUNDARY\" \"B1\") NIL NIL NIL)"
     }
+    /// A day such as 20-Jan-2027 as a number that can be compared.
+    private static func days(_ t: String) -> Int? {
+        let p = t.lowercased().split(separator: "-"), names = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"]
+        guard p.count == 3, let d = Int(p[0]), let m = names.firstIndex(of: String(p[1])), let y = Int(p[2]) else { return nil }
+        return (y * 12 + m) * 31 + d
+    }
     private static func fits(_ m: String, _ command: Substring) -> Bool {
         let head = (m.components(separatedBy: "\r\n\r\n").first ?? m).components(separatedBy: "\r\n")
         func header(_ n: String) -> String { head.filter { $0.lowercased().hasPrefix(n) }.joined().lowercased() }
@@ -157,6 +163,11 @@ nonisolated final class MailStandIn: @unchecked Sendable {
             case "SUBJECT": return header("subject:").contains(text())
             case "HEADER": let n = i < words.count ? words[i].1.lowercased() + ":" : ""; i += 1; return header(n).contains(text())
             case "TEXT": return m.lowercased().contains(text())
+            case "SINCE", "BEFORE":
+                i += 1
+                guard i <= words.count, let asked = days(words[i - 1].1), let sent = days(header("date:").replacing(/^date:\s*(\w+,)?\s*/, with: "").split(separator: " ").prefix(3).joined(separator: "-")) else { return true }
+                return k == "SINCE" ? sent >= asked : sent < asked
+            case "UNSEEN": return !flags(m).contains("\\Seen")
             case "UNDRAFT": return !flags(m).contains("\\Draft")
             default: return true
             }

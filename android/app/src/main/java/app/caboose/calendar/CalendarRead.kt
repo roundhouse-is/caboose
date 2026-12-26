@@ -303,7 +303,7 @@ object CalendarRead {
         }
         if (level == "ask" && !env.prefs.value.autoMode) return DayLookup.Mail.NotSearched("email_search needs asking. Call email_search to ask.")
         val boxes = mailBoxes ?: MailHub.linkedAll(ctx)
-        val search = mailSearch ?: { MailHub.ops(ctx).searchResult(it) }
+        val search = mailSearch ?: { MailHub.ops(ctx).searchResult(it, loose = false) }
         return searchMail(last, words, boxes, today, search)
     }
 

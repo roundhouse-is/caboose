@@ -24,7 +24,10 @@ class Placed(val folder: String, val mail: Full, val own: Boolean)
 class MailHit(val at: Placed, val talk: List<Placed> = emptyList())
 
 /** What a look gave. [searched] are the folders the hits are from, [followed] those the conversations were looked for in, empty when that failed. Null where a mailbox cannot say. */
-class Looked(val hits: List<MailHit>, val searched: Set<String>? = null, val followed: Set<String>? = null)
+class Looked(val hits: List<MailHit>, val searched: Set<String>? = null, val followed: Set<String>? = null, /** No mail has all that was asked for, and these have some of the words, see [Wider]. */ val some: Boolean = false)
+
+/** Where to look when a search finds nothing: [words] for all of the words in any place of the mail, then [some] for the mails with the most of [any]. */
+class Wider(val words: String?, val any: List<String> = emptyList(), val some: String = "")
 
 /** One open connection of a mailbox. */
 interface MailRoom {
@@ -45,6 +48,8 @@ interface MailRoom {
 object MailTalk {
     /** So many mails of the conversations are fetched from one folder, the newest ones. */
     private const val MOST = 15
+    /** So many mails with any of the words are read, to find those with the most of them. */
+    private const val SOME = 25
     /** What one mail beside the asked one shows of its own words. */
     private const val EACH = 1_000
     private const val QUOTED = "[Quoted from an earlier email, not written in this one:]"
@@ -70,14 +75,20 @@ object MailTalk {
     fun mine(l: Looked, here: Linked, boxes: List<Linked>): Looked {
         val others = boxes.filter { it.id != here.id }.mapTo(HashSet()) { Providers.key(it.address) }; if (others.isEmpty()) return l
         fun of(p: Placed) = if (!p.own && Providers.key(p.mail.header.from) in others && Relay.proven(p.mail.parsed.trace, listOf(p.mail.header.domain), here.address, here.provider)) Placed(p.folder, p.mail, true) else p
-        return Looked(l.hits.map { h -> MailHit(of(h.at), h.talk.map(::of)) }, l.searched, l.followed)
+        return Looked(l.hits.map { h -> MailHit(of(h.at), h.talk.map(::of)) }, l.searched, l.followed, l.some)
     }
 
-    fun look(r: MailRoom, criteria: String, limit: Int, all: Boolean, wider: String? = null): Looked {
+    fun look(r: MailRoom, criteria: String, limit: Int, all: Boolean, wider: Wider? = null): Looked {
         val where = if (all && r.has("all")) listOf("all") else listOfNotNull("inbox", "sent".takeIf(r::has))
-        val hits = once(where.flatMap { f -> placed(r, f, r.fetch(f, r.uids(f, criteria).takeLast(limit))) }.sortedByDescending { it.mail.header.dateMs }).take(limit)
-        return if (hits.isEmpty() && wider != null) look(r, wider, limit, all) else follow(r, hits, where.toSet())
+        fun hits(criteria: String, limit: Int) = once(where.flatMap { f -> placed(r, f, r.fetch(f, r.uids(f, criteria).takeLast(limit))) }.sortedByDescending { it.mail.header.dateMs }).take(limit)
+        val hits = hits(criteria, limit).ifEmpty { wider?.words?.let { hits(it, limit) }.orEmpty() }
+        if (hits.isNotEmpty() || wider == null || wider.any.isEmpty()) return follow(r, hits, where.toSet())
+        val some = hits(wider.some, SOME); val most = some.maxOfOrNull { count(MailHit(it), wider.any) }
+        return follow(r, some.filter { count(MailHit(it), wider.any) == most }.take(limit), where.toSet()).let { Looked(it.hits, it.searched, it.followed, some.isNotEmpty()) }
     }
+
+    /** How many of [words] the found mail has, in its head or its text. */
+    fun count(h: MailHit, words: List<String>): Int = h.at.mail.let { m -> "${m.header.from} ${m.parsed.header("from")} ${m.parsed.header("to")} ${m.header.subject} ${m.parsed.text}" }.let { t -> words.count { t.contains(it, true) } }
 
     fun read(r: MailRoom, folder: String, uid: Long): Looked? = r.whole(folder, uid)?.let { follow(r, placed(r, folder, listOf(it)), null) }
 

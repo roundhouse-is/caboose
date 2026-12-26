@@ -894,6 +894,71 @@
    "lacks": [
     "No messages"
    ]
+  },
+  {
+   "about": "All as the account is no account, and too many filters are given up for the words",
+   "list": [
+    "(\\HasNoChildren) \"/\" \"INBOX\"",
+    "(\\HasNoChildren \\Sent) \"/\" \"Sent Messages\""
+   ],
+   "folders": {
+    "INBOX": [
+     "news",
+     "offer"
+    ],
+    "Sent Messages": [
+     "answer"
+    ]
+   },
+   "search": {
+    "account": "All",
+    "from": "practice",
+    "subject": "confirmation",
+    "text": "lindner appointments",
+    "before": "2026-12-26",
+    "all": false
+   },
+   "want": [
+    "1-s1 you",
+    "1-i2"
+   ],
+   "has": [
+    "No email has all that was asked for. These have some of the words, anywhere in the email: practice, confirmation, lindner, appointments."
+   ],
+   "lacks": [
+    "No messages",
+    "No mail account"
+   ]
+  },
+  {
+   "about": "The days that were asked for hold, and the model hears which filters it can leave out",
+   "list": [
+    "(\\HasNoChildren) \"/\" \"INBOX\"",
+    "(\\HasNoChildren \\Sent) \"/\" \"Sent Messages\""
+   ],
+   "folders": {
+    "INBOX": [
+     "news",
+     "offer"
+    ],
+    "Sent Messages": [
+     "answer"
+    ]
+   },
+   "search": {
+    "from": "lindner",
+    "text": "appointments",
+    "after": "2027-01-20",
+    "unread": true
+   },
+   "want": [],
+   "has": [
+    "No messages found.",
+    "Leave out after, unread to look at more emails."
+   ],
+   "lacks": [
+    "No email has all"
+   ]
   }
  ]
 }
