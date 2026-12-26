@@ -49,7 +49,7 @@ extension Debug {
         router.path = [.folder(f.id)]
         guard mode != "page-no-mail" else { try? ctx.save(); return }
         f.checked = at(today, 14 * 60 + 6)
-        var told = f.told; told.billsAgain = true; told.billsDone = mode != "page-done"; f.told = told
+        var told = f.told; told.billsAgain = true; told.kinds = FolderWork.kinds; told.billsDone = mode != "page-done"; f.told = told
         // The heads of 3,180 mails in two mailboxes, and how many of them are judged.
         let judged = mode == "page-started" ? 80 : mode == "page-halfway" ? 1_240 : 3_180
         for i in 0..<3_180 {

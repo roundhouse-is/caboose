@@ -6,8 +6,18 @@ import Foundation
 /// in `bills.json`, as on Android. Pure. The same as `BillSubs` of the Android app.
 nonisolated enum BillSubs {
     static let kind = "subscription", month = "month", year = "year", none = "none"
-    static let reading = "subscription: one more entry, beside the one of kind bill, for a paper about something that is paid again and again: a subscription, a membership, a contract, rent, an insurance, power or a phone. value is what it is for. Its fields are keys of its own: " +
-        "provider (the company that runs the subscription), what (up to 4 words for what it is for, like streaming), billing (month or year, how often it is charged), " +
+    static let reading = "Every entry of kind bill has three more keys, always all of them, on every bill and in this order, like " +
+        "\"about\":\"Standard, films and series, monthly, StreamBox Ltd\",\"delicate\":\"no\",\"kind_of\":\"video\" or \"about\":\"Der Bote, Zeitung für die Gemeinde, Kirchenverlag\",\"delicate\":\"faith\",\"kind_of\":\"other\":\n" +
+        "about: the whole line of the paper that says what is paid for, copied sign by sign and never shortened to its name, and then who sells it.\n" +
+        "delicate: one of these eight words and never another one: faith, politics, health, care, love, sex, debts, no. Read the line in about to its end, look at who sells it and for whom it is made, and not only at its form. One word in it that touches one of these is enough. " +
+        "faith: a church, a prayer, a religion or leaving one. politics: a party, a union, a campaign. health: an illness, the body, its weight, cycle or fertility, the mind, drinking, medicine, a therapy. care: looking after a person. love: dating, whom somebody loves, being gay or trans. sex: anything for adults only. debts: a loan, an instalment, help with debts. " +
+        "That is so for a magazine, an app, music, a podcast, a video, a course and a membership too: an app for the cycle is health and not no, a paper of a party is politics and not no. " +
+        "no: all that touches none of these, as most bills do: a music service, films, a phone, internet, power, gas, software for work or for pictures, a daily newspaper, a gym, rent, the insurance of a car or a home. That a bill has to be paid is no debt, and training in a gym is no matter of health.\n" +
+        "kind_of: what the money is for, one of: music, video, phone, power, software, news, gym, rent, car insurance, home insurance, other. It is other when delicate is not no. " +
+        "music is a service or a plan to hear music. video is a service or a plan for films, series or television. phone is a phone, a mobile plan, a landline or internet. power is power, gas, heating or an advance payment for them. software is a program, an app, a licence for one, or storage and other services online. " +
+        "news is a newspaper or a magazine about the news. gym is a gym or a sports club. rent is the rent of a flat, a house or a garage. car insurance is the insurance of a car or a motorbike. home insurance is the insurance of a home, a household or what is in it. other is also for what is none of these ten.\n" +
+        "subscription: one more entry, beside the one of kind bill, for a paper about something that is paid again and again: a subscription, a membership, a contract, rent, an insurance, power or a phone. value is what it is for. Its fields are keys of its own: " +
+        "provider (the company that runs the subscription), what (up to 4 words for what it is for, like streaming), billing (month or year, how often it is charged), about, delicate and kind_of as above, " +
         "terms (the whole sentences of the paper that say when the contract began, how long it runs, how it renews or how it can be ended, copied sign by sign; the time that a bill is for is none of that), and only together with terms: " +
         "start (the day the contract or plan began, YYYY-MM-DD), " +
         "term (how long it runs before it can be ended, as a number and day, week, month or year, like 12 months, or none when it can be ended any time), " +
@@ -17,9 +27,9 @@ nonisolated enum BillSubs {
         "Leave out terms, start, term, notice, renewal, cancel_by and cancel_url when the paper does not say them, as most bills do not. Do not work out any day; copy what is printed. Never guess them."
 
     /// The fields that the reading may give, as keys of an entry or as the label of one of its own.
-    private static let fields = ["provider", "what", "billing", "start", "term", "notice", "renewal", "cancel_by", "cancel_url"]
+    private static let fields = ["provider", "what", "billing", "delicate", "kind_of", "start", "term", "notice", "renewal", "cancel_by", "cancel_url"]
     /// What is said of the whole paper, in words that need not stand on it.
-    private static let ofAll: Set<String> = ["what", "billing"]
+    private static let ofAll: Set<String> = ["what", "billing", "delicate", "kind_of"]
 
     /// The number in `mails` of the paper that the subscription entry `o` is about, which the model gave for the one with the number `n`: the mail or
     /// the paper of it that has its sentence.
@@ -70,6 +80,11 @@ nonisolated enum BillSubs {
     }
     private static func text(_ o: JSON, _ k: String) -> String { (o[k]?.word ?? "").trimmingCharacters(in: .whitespacesAndNewlines) }
 
+    /// The kinds of things a price of which says nothing delicate about the person, so that About me may count it. The model that reads the paper
+    /// names the kind. Everything else is `other`, and so is a kind that is not here: a new one is counted only when somebody adds it.
+    static let harmless: Set<String> = ["music", "video", "phone", "power", "software", "news", "gym", "rent", "car insurance", "home insurance"]
+    static let other = "other"
+
     /// One printed field with its sentence on the paper.
     struct Clause: Codable, Equatable, Sendable { var value = "", quote = "" }
 
@@ -77,12 +92,14 @@ nonisolated enum BillSubs {
     struct Data: Codable, Equatable, Sendable {
         var provider = "", what = "", billing = ""
         var start = Clause(), term = Clause(), notice = Clause(), renewal = Clause(), cancelBy = Clause(), cancelUrl = Clause()
+        /// One of `harmless`, or `other`. Nil on a paper that was read before there was a kind, whose bill has to stay readable.
+        var kind: String?
         /// The fields of `other` take the place of blank ones, so a contract added later fills what was missing.
         func merged(_ o: Data) -> Data {
             var d = self
             if !o.provider.isEmpty { d.provider = o.provider }; if !o.what.isEmpty { d.what = o.what }; if !o.billing.isEmpty { d.billing = o.billing }
             if !o.start.value.isEmpty { d.start = o.start }; if !o.term.value.isEmpty { d.term = o.term }; if !o.notice.value.isEmpty { d.notice = o.notice }
-            if !o.renewal.value.isEmpty { d.renewal = o.renewal }; if !o.cancelBy.value.isEmpty { d.cancelBy = o.cancelBy }; if !o.cancelUrl.value.isEmpty { d.cancelUrl = o.cancelUrl }
+            if !o.renewal.value.isEmpty { d.renewal = o.renewal }; if !o.cancelBy.value.isEmpty { d.cancelBy = o.cancelBy }; if !o.cancelUrl.value.isEmpty { d.cancelUrl = o.cancelUrl }; if let k = o.kind { d.kind = k }
             return d
         }
     }
@@ -131,10 +148,20 @@ nonisolated enum BillSubs {
         func day(_ c: Clause) -> Clause { FolderCheck.date(c.value) != nil ? c : Clause() }
         let said = clause("billing").value.lowercased(), billing = said.hasPrefix(month) || said.hasPrefix("monat") ? month : said.hasPrefix(year) || said.hasPrefix("jahr") || said.hasPrefix("jähr") ? year : ""
         let rawCancel = clause("cancel_url"), ok = url(rawCancel.value, sender), cancel = ok.isEmpty ? Clause() : Clause(value: ok, quote: rawCancel.quote)
+        func all(_ label: String) -> [String] { mine.filter { $0.label == label }.map { $0.value.trimmingCharacters(in: .whitespaces).lowercased().replacingOccurrences(of: "_", with: " ") } }
         return Data(provider: clause("provider").value, what: clause("what").value, billing: billing,
                     start: day(clause("start")), term: time(clause("term"), none: true), notice: time(clause("notice"), none: false), renewal: time(clause("renewal"), none: true),
-                    cancelBy: day(clause("cancel_by")), cancelUrl: cancel)
+                    cancelBy: day(clause("cancel_by")), cancelUrl: cancel, kind: kind(all("kind_of"), all("delicate")))
     }
+
+    /// What a paper is, from all that the model `said` of it and whether it is `delicate`. Both have to say that it is harmless. Nil when one of them
+    /// is missing or is a word that was not asked for: nothing is known then.
+    private static func kind(_ said: [String], _ delicate: [String]) -> String? {
+        if said.contains(where: { !harmless.contains($0) }) || delicate.contains(where: delicates.contains) { return other }
+        return delicate.isEmpty || !delicate.allSatisfy(no.contains) ? nil : said.first
+    }
+    private static let delicates: Set<String> = ["faith", "politics", "health", "care", "love", "sex", "debts"]
+    private static let no: Set<String> = ["no", "none", "false"]
 
     /// One subscription of Your bills, drawn from its case.
     struct Sub: Equatable, Sendable {

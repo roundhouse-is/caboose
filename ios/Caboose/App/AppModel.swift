@@ -62,6 +62,10 @@ nonisolated struct Settings: Codable, Equatable {
     var suggestionsOn = true
     /// About me keeps nothing new and uses nothing. In a backup, so that a restore does not turn it on.
     var aboutOff = false
+    /// About me counts what repeats in trips and bills, see `Insights`.
+    var aboutCount = true
+    /// What was counted and deleted, with the time in milliseconds, so that the same tickets do not bring it back.
+    var aboutGone: [String: Int] = [:]
     /// Single ledger of every suggestion kind offered on this iPhone.
     var suggestionLedger = SuggestionLedger()
     /// Asks for the screen lock on health folders. On by default, and kept on this iPhone, not in a backup.
@@ -105,7 +109,7 @@ nonisolated struct Settings: Codable, Equatable {
         phoneHears = read(.phoneHears, usual.phoneHears); phoneHearsTold = read(.phoneHearsTold, usual.phoneHearsTold)
         speed = read(.speed, usual.speed); spares = read(.spares, usual.spares); bankTold = read(.bankTold, usual.bankTold); mem = read(.mem, usual.mem)
         researchMinutes = read(.researchMinutes, usual.researchMinutes)
-        suggestionsOn = read(.suggestionsOn, usual.suggestionsOn); aboutOff = read(.aboutOff, usual.aboutOff)
+        suggestionsOn = read(.suggestionsOn, usual.suggestionsOn); aboutOff = read(.aboutOff, usual.aboutOff); aboutCount = read(.aboutCount, usual.aboutCount); aboutGone = read(.aboutGone, usual.aboutGone)
         suggestionLedger = read(.suggestionLedger, usual.suggestionLedger)
         lockOn = read(.lockOn, usual.lockOn)
         rxRedeem = read(.rxRedeem, usual.rxRedeem)

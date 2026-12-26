@@ -12,6 +12,10 @@ struct AboutDesk {
     /// The small chat model, where no decision model answers.
     var word: @MainActor (String, String) async -> DecideWord? = { _, _ in nil }
 
+    /// What was counted and deleted, with the time in milliseconds, and where that is kept.
+    var gone: [String: Int] = [:]
+    var keep: @MainActor ([String: Int]) -> Void = { _ in }
+
     var all: [Memory] { (try? context.fetch(FetchDescriptor<Memory>(sortBy: [SortDescriptor(\.created, order: .reverse)]))) ?? [] }
     private func row(_ id: UUID) -> Memory? { all.first { $0.id == id } }
     private func chat(_ id: UUID?) -> Chat? { id.flatMap { id in try? context.fetch(FetchDescriptor<Chat>(predicate: #Predicate { $0.id == id })).first } }
@@ -24,7 +28,7 @@ struct AboutDesk {
     func tail(_ text: String, start: String, ends: String, room: Int) async -> Tail {
         if off { return Tail(note: AboutMe.offLine(start: start, ends: ends)) }
         let all = all.map(\.thing), waiting = AboutMe.waiting(all, start: start, ends: ends)
-        return Tail(known: AboutMe.along(waiting, text, fit: await fit(all, waiting, text, room), room: room).map { AboutMe.atEnd($0.text) }, note: note(all, start, ends))
+        return Tail(known: AboutMe.along(waiting, text, fit: await fit(all, waiting, text, room), room: room).map { AboutMe.atEnd(AboutMe.words($0)) }, note: note(all, start, ends))
     }
     private func note(_ all: [AboutThing], _ start: String, _ ends: String) -> String {
         [AboutMe.onLine(ends: ends), AboutMe.goneLine(AboutMe.gone(all, start: start, ends: ends))].filter { !$0.isEmpty }.joined(separator: " ")
@@ -43,7 +47,7 @@ struct AboutDesk {
         if off { let l = AboutMe.offLine(start: start, ends: ends); return l.isEmpty ? "" : "\n\n" + l }
         let all = all.map(\.thing), waiting = AboutMe.waiting(all, start: start, ends: ends), more = (waiting.filter(\.pinned) + waiting.filter { !$0.pinned }).prefix(room)
         let gone = note(all, start, ends)
-        return (more.isEmpty ? "" : "\n\nAlso known about the user, use it only where it fits:\n" + more.map { "- " + AboutMe.atEnd($0.text) }.joined(separator: "\n")) + (gone.isEmpty ? "" : "\n\n" + gone)
+        return (more.isEmpty ? "" : "\n\nAlso known about the user, use it only where it fits:\n" + more.map { "- " + AboutMe.atEnd(AboutMe.words($0)) }.joined(separator: "\n")) + (gone.isEmpty ? "" : "\n\n" + gone)
     }
 
     // MARK: What a chat wants to keep
@@ -72,7 +76,7 @@ struct AboutDesk {
         // The words of the person stand in the place of what was turned down. Where no model names it, that stays where it is.
         let old = verdict == .back && (exact != nil || said != nil) ? likest.flatMap { row($0.id) } : nil, m = old ?? Memory(text: fact, learned: true)
         if old == nil { context.insert(m) }
-        m.text = fact; m.learned = true; m.created = .now; m.origin = m.id; m.pinned = false; m.never = false; m.neverAt = nil; m.chat = id
+        m.text = fact; m.learned = true; m.created = .now; m.origin = m.id; m.pinned = false; m.never = false; m.neverAt = nil; m.chat = id; m.found = false; m.counted = ""; m.fresh = false
         let named = AboutMe.topic(topic), placed = named.isEmpty ? said.map { Self.sorted($0) } ?? "" : named
         if !placed.isEmpty || old == nil { m.topic = placed }
         m.said = said?.chance("said").map { $0 >= Self.sure } ?? AboutMe.saidIn(fact, message)
@@ -105,7 +109,7 @@ struct AboutDesk {
         guard !t.isEmpty else { return false }
         if let old = all.first(where: { AboutMe.flat($0.text) == AboutMe.flat(t) }) {
             guard old.never else { return false }
-            old.text = t; old.never = false; old.neverAt = nil
+            old.text = t; old.never = false; old.neverAt = nil; if old.found { old.found = false; old.counted = "" }
         } else { context.insert(Memory(text: t, learned: false)) }
         save()
         return true
@@ -114,11 +118,26 @@ struct AboutDesk {
     func change(_ id: UUID, _ text: String, topic: String) {
         guard let m = row(id) else { return }
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !t.isEmpty, t != m.text { m.text = t; m.learned = false; m.chat = nil; m.origin = m.id; m.said = false; m.created = .now }
-        m.topic = topic
+        if !t.isEmpty, t != m.text { m.text = t; m.learned = false; m.chat = nil; m.origin = m.id; m.said = false; m.created = .now; m.found = false; m.counted = "" }
+        m.topic = topic; m.fresh = false
         save()
     }
     func set(_ id: UUID, _ l: AboutMe.Lever) { if let m = row(id) { m.take(AboutMe.set(m.thing, l, .now)); save() } }
+
+    /// The person keeps a new one that was counted.
+    func hold(_ id: UUID) { if let m = row(id) { m.fresh = false; save() } }
+
+    /// What was counted now, see `Insights.next`.
+    func take(_ found: [Insights.Finding], now: Date) {
+        let n = Insights.next(found, all.map(\.thing), gone: gone.mapValues { Date(milliseconds: $0) }, now: now)
+        if n.update.isEmpty, n.drop.isEmpty, n.add == nil { return }
+        for t in n.update { row(t.id)?.take(t) }
+        for t in n.drop { if let m = row(t.id) { context.delete(m) } }
+        if let t = n.add { let m = Memory(text: t.text, learned: false); m.id = t.id; m.origin = t.id; m.take(t); context.insert(m) }
+        save()
+    }
+    /// Nothing is counted any more. What the person set to Always stays.
+    func dropFound() { for m in all where m.found && !m.never { if m.pinned { m.take(Insights.ended(m.thing)) } else { context.delete(m) } }; save() }
 
     /// What `back` needs: the things as they were, and which chats had already lost one.
     struct Old { var things: [(AboutThing, UUID?)] = [], forgot: [UUID: Bool] = [:] }
@@ -130,12 +149,16 @@ struct AboutDesk {
             m.take(t); m.origin = origin
         }
         for (c, on) in o.forgot { chat(c)?.forgot = on }
+        let keys = Set(o.things.map(\.0.key)), left = gone.filter { !keys.contains($0.key) }
+        if left.count < gone.count { keep(left) }
         save()
     }
     /// Deletes the words. Their chats note that something went, so that it does not come back from there.
     @discardableResult func delete(_ ids: [UUID]) -> Old {
         var o = old(ids)
         for (t, _) in o.things { if t.learned, let c = chat(t.chat), o.forgot[c.id] == nil { o.forgot[c.id] = c.forgot; c.forgot = true } }
+        let keys = o.things.map(\.0.key).filter { !$0.isEmpty }
+        if !keys.isEmpty { keep(gone.merging(keys.map { ($0, Date.now.milliseconds) }) { _, new in new }) }
         for id in ids { if let m = row(id) { context.delete(m) } }
         save()
         return o
@@ -175,6 +198,6 @@ extension AppModel {
     var about: AboutDesk {
         AboutDesk(context: store.context, off: settings.aboutOff, tells: tells, ask: { [self] in await decide($0, $1, seconds: $2) }, word: { [self] in
             link == .down ? nil : await server.decideWord(list?.helper ?? model(.chat), question: $0, data: $1, seconds: 8)
-        })
+        }, gone: settings.aboutGone, keep: { [self] in settings.aboutGone = $0 })
     }
 }

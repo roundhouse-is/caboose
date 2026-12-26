@@ -34,7 +34,7 @@ import Testing
                 notice: BillSubs.Clause(value: e["notice"]?.text ?? "", quote: e["noticeQuote"]?.text ?? ""),
                 renewal: BillSubs.Clause(value: e["renewal"]?.text ?? "", quote: e["renewalQuote"]?.text ?? ""),
                 cancelBy: BillSubs.Clause(value: e["cancelBy"]?.text ?? "", quote: e["cancelByQuote"]?.text ?? ""),
-                cancelUrl: BillSubs.Clause(value: e["cancelUrl"]?.text ?? "", quote: e["cancelUrlQuote"]?.text ?? ""))
+                cancelUrl: BillSubs.Clause(value: e["cancelUrl"]?.text ?? "", quote: e["cancelUrlQuote"]?.text ?? ""), kind: e["kind"]?.text)
             #expect(got == want, "\(id)")
         }
     }

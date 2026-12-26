@@ -20,7 +20,7 @@ nonisolated enum Meanings {
         let c = ModelContext(container)
         func all<T: PersistentModel>(_ p: Predicate<T>? = nil) -> [T] { (try? c.fetch(FetchDescriptor(predicate: p))) ?? [] }
         func start(_ name: String, _ words: String) -> String { String("\(name)\n\(words.prefix(text * 4).trimmingCharacters(in: .whitespacesAndNewlines))".prefix(text)) }
-        let memories = (about ? all(#Predicate { !$0.never }) as [Memory] : []).map { (Subject(kind: .memory, id: $0.id), String($0.text.prefix(text))) }
+        let memories = (about ? all(#Predicate { !$0.never && !$0.found }) as [Memory] : []).map { (Subject(kind: .memory, id: $0.id), String($0.text.prefix(text))) }
         let papers = (all() as [Document]).filter { $0.chat != nil }.map { d in (Subject(kind: .document, id: d.id, chat: d.chat?.id), start(d.name, d.kind.words(d.newest?.text ?? ""))) }
         // A scan that nobody has read has no words.
         let files = (all(#Predicate { !$0.gone }) as [Attached]).filter { $0.entry != nil }.map { f in

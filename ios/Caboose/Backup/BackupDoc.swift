@@ -20,6 +20,8 @@ nonisolated struct BackupDoc: Codable, Sendable {
         var id: Int, text: String, source: String?, createdAt: Int
         /// What About me knows beside the words. A file from before it has none of these but `pinned`, which only Android wrote.
         var pinned: Bool?, never: Bool?, neverAt: Int?, topic: String?, chat: String?, said: Bool?
+        /// Of a thing that was counted, see `Insights`. Its `source` is "found".
+        var key: String?, counted: String?, fresh: Bool?
     }
     struct Service: Codable { var id: Int, name: String, url: String, token: String?, enabled: Bool?, permission: String? }
     /// `paths` are places that are not the usual ones, which only Android knows.
@@ -85,6 +87,8 @@ nonisolated struct BackupDoc: Codable, Sendable {
     var suggestionsOn: Bool?
     /// About me was turned off. Nil in a file from before there was a choice.
     var aboutOff: Bool?
+    /// False when About me counts nothing, and what was counted and deleted there. Nil in a file from before it counted.
+    var aboutCount: Bool?, aboutGone: [String: Int]?
     var suggestionLedger: SuggestionLedger?
     /// Places said not for the person, under the same rule as `shop`.
     var notSuggested: [Unsuggested]?

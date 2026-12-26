@@ -298,6 +298,8 @@ extension ChatModel: Hashable {
     static func stand(_ leave: FolderBell.Leave, now: Date) async -> [Ahead.One] {
         guard let a = current?.app, a.ready else { return [] }
         await a.folders.days.ready()
+        // This is called when folders changed.
+        Task { await a.countInsights() }
         let moments = AheadBell.filled(a, now)
         AheadBell.home(a, now)
         // The card on the page says when to leave also without notices.

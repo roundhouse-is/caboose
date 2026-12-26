@@ -941,6 +941,35 @@ enum Debug {
                     _ = d.add("# \(name)\n\nKept for later.", whole: true)
                 }
             }
+        case "aboutmefound", "aboutmefoundchat":
+            // Seven trips to one place, one to another, and the bills of a subscription, for what Caboose counts. With `chat` the last question went out with it.
+            app.settings.aboutCount = true; app.settings.aboutGone = [:]
+            let today = Day(now, .current)
+            func booking(_ f: Folder, _ day: Day) -> FolderMail { FolderMail(id: f.numbered(), box: 1, uid: f.next, sender: "tickets@rail.example", name: "Nordbahn", subject: "Your booking", at: Moment(day, 720).date(), text: "Your booking", place: .inside, read: true, readAt: now) }
+            for (ago, ahead, paid, time, to) in [(20, 1, "69.00", "09:12", "Kornmark"), (41, 16, "29.00", "09:12", "Kornmark"), (68, 2, "64.00", "09:42", "Kornmark"), (83, 20, "31.00", "10:12", "Kornmark"), (125, 1, "59.00", "09:12", "Kornmark"), (167, 21, "33.00", "10:02", "Kornmark"), (202, 16, "31.00", "11:02", "Kornmark"), (230, 8, "40.00", "10:12", "Lindau")] {
+                let day = today.plus(days: -ago), f = Folder(name: "\(to) in \(day.short.split(separator: " ")[1])", at: Moment(day.plus(days: -ahead), 720).date()), m = booking(f, day.plus(days: -ahead))
+                f.kindName = Folder.tripKind; f.mails = [m]; f.state = .closed
+                f.entries = [FolderEntry(id: f.numbered(), kind: .plan, words: "Train to \(to)", value: "\(day.iso)T\(time)", quote: "Your booking", mail: m.id, at: m.at, plan: Leg(type: Leg.train, number: "ICE 71", from: TripSpot(name: "Nordheim Süd"), to: TripSpot(name: to), end: "\(day.iso)T13:40").text),
+                             FolderEntry(id: f.numbered(), kind: .money, label: "paid", words: "Paid", value: "\(paid) EUR", quote: "Your booking", mail: m.id, at: m.at)]
+                ctx.insert(f)
+            }
+            let bills = Folder(name: "Your bills", at: now); bills.kindName = Folder.bills; bills.state = .kept
+            for n in (0..<8).reversed() {
+                let day = today.plus(days: -5).plus(months: -n), m = booking(bills, day)
+                var i = FolderBill.Info(); i.payee = "Tonwelle"; i.amount = n > 3 ? "9.99" : "12.99"; i.currency = "EUR"; i.section = BillSections.subscriptions; i.how = "model"; i.paper = BillPaper.debit; i.paid = day.iso; i.sub.provider = "Tonwelle"; i.sub.what = "music"; i.sub.billing = "month"; i.sub.kind = "music"
+                bills.mails.append(m); bills.entries.append(FolderEntry(id: bills.numbered(), kind: .step, label: FolderBill.pay, words: FolderBill.words(i), yours: true, quote: "Your booking", mail: m.id, at: m.at, plan: FolderBill.write(i)))
+            }
+            ctx.insert(bills)
+            app.about.add("Window seat")
+            if mode == "aboutmefoundchat" {
+                Task {
+                    // All of it counts, as after a few weeks.
+                    for _ in 0..<4 { await app.countInsights(); for m in app.about.all where m.found { m.created = now.addingTimeInterval(-8 * 86_400); app.about.hold(m.id) } }
+                    let c = Chat(title: "Train to Kornmark", system: "You are Caboose."), q = Entry(order: 0, role: .user, text: "Which train to Kornmark on Friday 15 January?"), r = Entry(order: 1, role: .assistant, text: "The **09:12** from Nordheim Süd, there at 11:40 with one change. Book it soon: two weeks ahead you paid 31.00 EUR on average, in the last three days 64.00 EUR.")
+                    q.tail = Prompt.tail(q.text, system: "", memories: app.about.all.map(\.thing).filter { $0.topic == "travel" }.map { AboutMe.atEnd(AboutMe.words($0)) }, ranked: true, now: now, most: 9)
+                    ctx.insert(c); ctx.insert(q); ctx.insert(r); q.chat = c; r.chat = c; try? ctx.save()
+                }
+            }
         case _ where mode.hasPrefix("aboutme"):
             // `aboutme0`, `aboutme1`, `aboutme` for one of each kind, and `aboutme25` or `aboutme300` for so many, `aboutmemem` with Nowledge Mem on.
             let night = Chat(title: "Night trains to Vienna", system: ""), asked = Entry(order: 0, role: .user, text: "I like night trains. Which one goes to Vienna?")
@@ -2711,7 +2740,7 @@ enum Debug {
         f.checked = .now
         // Both mailboxes were looked through before, so the page is the one of every day.
         for b in [gId, pId] { let s = MailBoxSpan(f.id, b); s.uidValidity = 1; s.doneAt = .now; s.open = false; ctx.insert(s) }
-        var told = f.told; told.billsAgain = true; told.billsDone = true; f.told = told
+        var told = f.told; told.billsAgain = true; told.kinds = FolderWork.kinds; told.billsDone = true; f.told = told
         if mode == "mail-slow" {
             let cursor = MailCursor(folderId: f.id, boxId: gId, cause: ReadCause.slow.rawValue, nextAt: Date.now.addingTimeInterval(30 * 60), failures: 1)
             ctx.insert(cursor)

@@ -4,6 +4,8 @@ import Foundation
 nonisolated struct AboutThing: Sendable, Equatable, Identifiable {
     var id = UUID(), text = "", learned = true, pinned = false, never = false, neverAt: Date?
     var topic = "", chat: UUID?, said = false, saved = false, created = Date.distantPast
+    /// Of a thing that was counted, see `Insights`.
+    var key = "", counted = "", fresh = false, found = false
 }
 
 /// The rules of About me: what goes along with a chat, what may be kept and how a thing says where it comes from. Pure, and the same as on
@@ -25,7 +27,7 @@ nonisolated enum AboutMe {
     static func set(_ m: AboutThing, _ l: Lever, _ now: Date) -> AboutThing {
         var m = m
         m.neverAt = l != .never ? nil : m.never ? m.neverAt : now
-        m.pinned = l == .always; m.never = l == .never
+        m.pinned = l == .always; m.never = l == .never; m.fresh = false
         return m
     }
 
@@ -34,6 +36,17 @@ nonisolated enum AboutMe {
     private static func dotless(_ s: String) -> String { var s = s; while s.hasSuffix(".") { s.removeLast() }; return s }
     static func atEnd(_ t: String) -> String { dotless(t.replacingOccurrences(of: "\n", with: " ").prefix(end).trimmingCharacters(in: .whitespaces)) }
 
+    /// The words that go along. What was counted says its numbers too, as an answer needs them.
+    static func words(_ m: AboutThing) -> String {
+        guard m.found else { return m.text }
+        let c = Insights.counted(m)
+        return (c.map { $0.until.isEmpty ? "" : "Until \($0.day): " } ?? "") + [m.text, c?.line].compactMap(\.self).joined(separator: ". ")
+    }
+    /// Whether `told` is what was counted in `m`, maybe with older numbers.
+    private static func same(_ m: AboutThing, _ told: String) -> Bool { m.found && (told == m.text || told.hasPrefix(m.text + ". ")) }
+    /// What the person said goes before what was counted.
+    private static func ownFirst(_ l: [AboutThing]) -> [AboutThing] { l.filter { !$0.found } + l.filter(\.found) }
+
     // MARK: What goes along
 
     private static func newest(_ a: AboutThing, _ b: AboutThing) -> Bool { a.created > b.created }
@@ -41,7 +54,7 @@ nonisolated enum AboutMe {
     /// model can say when a thing fits. Then what counts when it fits goes in as well, as every memory did before there was a choice.
     static func start(_ all: [AboutThing], room: Int, tells: Bool) -> [AboutThing] {
         let live = all.filter { !$0.never }.sorted(by: newest), first = live.filter(\.pinned)
-        return Array((tells ? first : first + live.filter { !$0.pinned }).prefix(room))
+        return Array((tells ? first : first + ownFirst(live.filter { !$0.pinned })).prefix(room))
     }
     /// What a chat was told and what was taken back, in order, read from the `ends` of its messages. The things stand between "; ", also the
     /// first and the last, so that "Likes tea" is not found in "Likes tea with milk".
@@ -53,7 +66,7 @@ nonisolated enum AboutMe {
     /// is not told twice. The last word counts: what was taken back and counts again is told again.
     static func waiting(_ all: [AboutThing], start s: String, ends: String) -> [AboutThing] {
         let h = heard(ends), all = all.filter { !$0.never }, first = (s + "\n").range(of: known, options: .backwards).map { "\n" + (s + "\n")[$0.upperBound...] } ?? ""
-        return all.filter { m in !(h.last { $0.things.contains("; \(atEnd(m.text)); ") }?.told ?? first.contains("\n- \(m.text.prefix(start))\n")) }.sorted(by: newest)
+        return all.filter { m in !(h.last { $0.things.contains("; \(atEnd(words(m))); ") }?.told ?? first.contains("\n- \(words(m).prefix(start))\n")) }.sorted(by: newest)
     }
 
     private static let fitAt = 0.5
@@ -61,7 +74,7 @@ nonisolated enum AboutMe {
     static func questions(_ waiting: [AboutThing], room: Int) -> [Question] {
         let fits = waiting.filter { !$0.pinned }, count = Dictionary(grouping: fits, by: \.topic).mapValues(\.count)
         return topics.compactMap { t in asks[t.0].flatMap { ask in fits.contains { $0.topic == t.0 } ? Question(name: "topic:\(t.0)", words: ask) : nil } }
-            + fits.filter { asks[$0.topic] == nil || count[$0.topic, default: 0] > room }.map { Question(name: "thing:\($0.id)", words: "Would a good answer to this message take into account that this is true of the user: \"\($0.text.prefix(end))\"?") }
+            + fits.filter { asks[$0.topic] == nil || count[$0.topic, default: 0] > room }.map { Question(name: "thing:\($0.id)", words: "Would a good answer to this message take into account that this is true of the user: \"\(words($0).prefix(end))\"?") }
     }
     private static let asks = [
         "travel": "Is this message about a trip, getting somewhere, a ticket, a place to stay or a place to go to?",
@@ -80,8 +93,8 @@ nonisolated enum AboutMe {
     /// `fit`, at most as many as the start of a chat takes, what fits best first. When nobody could say what fits, `fit` is nil and the newest go
     /// along too, so that a thing is rather once too often there than missing.
     static func along(_ waiting: [AboutThing], _ text: String, fit: [UUID: Double]?, room: Int) -> [AboutThing] {
-        let rest = waiting.filter { !$0.pinned }, said = Prompt.words(text)
-        func shares(_ m: AboutThing) -> Bool { !Prompt.words(m.text).isDisjoint(with: said) }
+        let rest = ownFirst(waiting.filter { !$0.pinned }), said = Prompt.words(text)
+        func shares(_ m: AboutThing) -> Bool { let w = Prompt.words(m.text); return !(m.found ? w.subtracting(usual) : w).isDisjoint(with: said) }
         let near = rest.filter(shares), others = rest.filter { !shares($0) }, first = waiting.filter(\.pinned).prefix(room)
         guard let fit else { return Array(first) + (near + others).prefix(room) }
         let ranked = near.map { ($0, max(fit[$0.id] ?? 0, fitAt)) } + others.compactMap { m in fit[m.id].map { (m, $0) } }
@@ -89,15 +102,19 @@ nonisolated enum AboutMe {
         return Array(first) + ranked.enumerated().sorted { ($1.element.1, $0.offset) < ($0.element.1, $1.offset) }.prefix(room).map(\.element.0)
     }
 
-    /// What the fixed start or an earlier message names and what no longer counts, because it was turned down, changed or deleted. The start itself never changes.
+    /// Words of the sentences in `Insights` that say nothing about the subject.
+    private static let usual: Set<String> = ["cost", "costs", "less", "when", "early", "more", "month", "since", "after", "before", "start", "pay", "until"]
+
+    /// What the fixed start or an earlier message names and what no longer counts, because it was turned down, changed or deleted. What was counted
+    /// and still holds with new numbers counts. The start itself never changes.
     static func gone(_ all: [AboutThing], start s: String, ends: String) -> [String] {
         var rest = s + "\n"
-        if rest.contains(known) { for l in all.filter({ !$0.never }).map({ "- \($0.text.prefix(start))\n" }).sorted(by: { $0.count > $1.count }) { rest = rest.replacingOccurrences(of: l, with: "") } }
+        if rest.contains(known) { for l in all.filter({ !$0.never }).map({ "- \(words($0).prefix(start))\n" }).sorted(by: { $0.count > $1.count }) { rest = rest.replacingOccurrences(of: l, with: "") } }
         let after = rest.range(of: known, options: .backwards).map { String(rest[$0.upperBound...]) } ?? ""
         let named = (after.range(of: "\n\n").map { String(after[..<$0.lowerBound]) } ?? after).components(separatedBy: "\n").filter { $0.hasPrefix("- ") }.map { String($0.dropFirst(2)) }
-        let live = Set(all.filter { !$0.never }.map { atEnd($0.text) })
+        let live = Set(all.filter { !$0.never }.map { atEnd(words($0)) }), holds = all.filter { !$0.never && Insights.counted($0)?.until.isEmpty == true }
         let told = heard(ends).filter(\.told).flatMap { h in live.reduce(h.things) { $0.replacingOccurrences(of: "; \($1); ", with: "; ") }.components(separatedBy: "; ") }
-        return (named + told).map(atEnd).filter { !$0.isEmpty && !live.contains($0) }
+        return (named + told).map(atEnd).filter { t in !t.isEmpty && !live.contains(t) && !holds.contains { same($0, t) } }
             .reduce(into: []) { if !$0.contains($1) { $0.append($1) } }
     }
     static func goneLine(_ gone: [String]) -> String { gone.isEmpty ? "" : "No longer counts for the user, do not use it: \(gone.joined(separator: "; "))." }
@@ -109,6 +126,13 @@ nonisolated enum AboutMe {
         return ends[off.upperBound...].contains(onLine) ? "" : onLine
     }
     static func offLine(start: String, ends: String) -> String { (start + "\n").contains(known) || ends.contains("Also known: ") ? offLine : "" }
+
+    /// The things of `all` that went along with one message, read from its `end`.
+    static func sent(_ all: [AboutThing], _ end: String) -> [AboutThing] {
+        let told = heard(end).filter(\.told).map(\.things).joined()
+        return told.isEmpty ? [] : all.filter { m in told.contains("; \(atEnd(words(m))); ") || told.components(separatedBy: "; ").contains { same(m, $0) } }
+    }
+    static func sentLine(_ n: Int) -> String { "From About me: \(n) \(n == 1 ? "thing" : "things")" }
 
     // MARK: What may be kept
 
@@ -155,6 +179,7 @@ nonisolated enum AboutMe {
     }
     /// Where a thing comes from. Only what goes back to words of the person is called said.
     static func proof(_ m: AboutThing, day: String? = nil) -> String {
+        if m.found { return Insights.counted(m).map { $0.until.isEmpty ? $0.proof : "Counted until \($0.day)" } ?? "Counted on this phone" }
         let day = day ?? Self.day(m.created)
         if !m.learned { return m.saved ? "Saved from an answer on \(day)" : "You added this on \(day)" }
         return m.said ? "You said this on \(day)" : "From a chat on \(day)"
@@ -179,7 +204,7 @@ nonisolated enum AboutMe {
     }
     /// All of it as plain text, for Save as a file.
     static func file(_ all: [AboutThing], day: (Date) -> String = AboutMe.day) -> String {
-        func line(_ m: AboutThing) -> String { "- \(m.text) (\(m.pinned ? "\(Lever.always.rawValue). " : "")\(proof(m, day: day(m.created))))\n" }
+        func line(_ m: AboutThing) -> String { "- \(words(m)) (\(m.pinned ? "\(Lever.always.rawValue). " : "")\(proof(m, day: day(m.created))))\n" }
         var out = title + "\n"
         for p in parts(all) { out += "\n\(name(p.topic))\n" + p.things.map(line).joined() }
         let never = all.filter(\.never).sorted(by: newest)

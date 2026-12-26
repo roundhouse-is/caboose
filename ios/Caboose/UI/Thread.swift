@@ -477,6 +477,7 @@ struct EntryView: View {
             }
             ForEach(entry.steps) { s in if let d = SkillTool.draft(s) { SkillDraft(text: d.text, why: d.why, app: chat.app) } }
             if chat.unsearched(entry) { Text(SearchCheck.note).voice(.small, Ink.soft) }
+            if !chat.temporary { FromAboutMe(end: chat.entries.prefix { $0.id != entry.id }.last { $0.role == .user }?.tail ?? "") }
             if !entry.foot.isEmpty, !entry.text.isEmpty || entry.cost != nil { Text(entry.foot).voice(.small, Ink.faint) }
             if !entry.text.isEmpty {
                 HStack(spacing: 0) {
@@ -688,7 +689,7 @@ private struct SavedNote: View {
 }
 
 /// What About me kept, said in a chat.
-private struct RememberedNote: View {
+struct RememberedNote: View {
     var title = "Kept in About me", text = ""
     var undo: (() -> Void)?
     @Environment(\.dynamicTypeSize) private var type

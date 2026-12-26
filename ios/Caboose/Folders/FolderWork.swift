@@ -1412,7 +1412,7 @@ struct FolderWork {
             let files = try await copy(id, todo)
             pendingPaid = try await entries(id, todo.map(\.id), files, progress)
         }
-        if open(id)?.isBills == true { try await sideBills(id, fresh: Set(todo.map(\.id))); await joinBills(id); settlePaid(id, pendingPaid); await sectionBills(id); subscribeBills(id) }
+        if open(id)?.isBills == true { try await sideBills(id, fresh: Set(todo.map(\.id))); await joinBills(id); settlePaid(id, pendingPaid); await sectionBills(id); subscribeBills(id); try await kindsAgain(id) }
         if let cur = open(id) {
             let st = FolderState(cur.mails, cur.entries, zone: zone)
             if cur.kindName == Folder.tripKind || !st.plans.isEmpty || st.trip != nil || st.dayTrip != nil {
@@ -1767,6 +1767,42 @@ struct FolderWork {
         }
     }
 
+    /// Once after the update that learned to read what a subscription is for: the newest two bills of each provider are asked about again, with the
+    /// words of any reading, so that a person who has bills for months does not wait for the next ones. Only blank fields of the subscription are
+    /// filled, and on a bill that the person put a word on only the kind. It is quiet: without an answer it is tried with a later look, `kinds` times
+    /// at most.
+    private func kindsAgain(_ id: UUID) async throws {
+        guard let f = open(id), f.told.kinds < Self.kinds else { return }
+        let tries = f.told.kinds, today = Day(now(), zone)
+        func note(_ n: Int) { guard let f = store.everyFolder.first(where: { $0.id == id }) else { return }; var t = f.told; t.kinds = n; f.told = t; save() }
+        let cases = BillCases.of(FolderState(f.mails, f.entries.map(BillVendor.free), zone: zone, today: today), zone: zone, today: today).filter { $0.section == BillSections.subscriptions && !$0.medical }
+        var seen = Set<Int>()
+        func day(_ c: BillCase) -> String { (c.paid ?? c.due)?.iso ?? "" }
+        let newest = Dictionary(grouping: cases, by: { BillSections.payeeKey($0.name) }).values.flatMap { l in l.sorted { a, b in (day(a), a.id) > (day(b), b.id) }.prefix(2) }
+        let todo: [FolderMail] = newest.filter { ($0.info.sub.kind ?? "").isEmpty }.sorted { $0.id < $1.id }.compactMap { c in
+            guard let e = f.entries.first(where: { $0.id == c.id }), let m = f.mails.first(where: { $0.id == e.mail }), !m.text.isBlank, FolderPapers.ready(m, f.mails), seen.insert(m.id).inserted else { return nil }
+            return m
+        }
+        guard !todo.isEmpty else { note(Self.kinds); return }
+        do {
+            let m = try await model(), system = FolderRead.entries(language)
+            for mail in todo {
+                // A long paper is asked in parts, and its first one says what it is for.
+                guard let batch = FolderRead.batches([mail], room: m.room).first else { continue }
+                guard let got = FolderRead.parsed(try await m.ask(system, FolderRead.input(f.shown, batch, zone: zone)), batch, zone: zone) else { continue }
+                let said = BillSubs.read(got, paper: mail.id, sender: mail.sender)
+                guard let cur = open(id) else { return }
+                for at in cur.entries.indices where cur.entries[at].mail == mail.id && !cur.entries[at].gone {
+                    guard var i = FolderBill.of(cur.entries[at]), (i.sub.kind ?? "").isEmpty else { continue }
+                    if cur.entries[at].fix == nil, !cur.entries[at].confirmed { i.sub = said.merged(i.sub) } else { i.sub.kind = said.kind }
+                    cur.entries[at].plan = FolderBill.write(i)
+                }
+                save()
+            }
+            note(Self.kinds)
+        } catch { try Task.checkCancellation(); note(tries + 1) }
+    }
+
     /// The person's answer to Compare for the bill of step `entry`: `same` joins it to the case that it was compared with, else it stays a case of
     /// its own, unless an older bill has its number too: that one is asked about next. A late bill and the direct debit that may have paid it are asked about without a word on their steps, so `other` names the second
     /// one: the debit joins the bill, or the bill keeps that it was not that. Gives the steps that changed as they were, for Undo with `undo(_:entries:)`, none when it was not asked about.
@@ -1855,6 +1891,8 @@ struct FolderWork {
 
     /// How many bills of an earlier version are asked about in one reading, see `sideBills`.
     private static let oldSides = 5
+    /// How often the bills without a kind are asked about, see `kindsAgain`.
+    static let kinds = 3
 
     /// Asks the server's model once about each open bill of Your bills whose side the person is on and whether its money was taken, and about a
     /// paid one that lacks its name, sum or day, see `BillSide`. All that came with the mails and papers `fresh`, and of those that an earlier

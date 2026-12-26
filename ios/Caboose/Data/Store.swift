@@ -208,13 +208,21 @@ import SwiftData
     var chat: UUID?
     /// It goes back to words of the person in that chat, and not to a mail or a page that was read there.
     var said = false
+    /// What was counted, see `Insights.Finding`. It stays when the person writes other words, so that it is not found again.
+    var key = ""
+    /// What it was counted from, as `Insights.Counted` text.
+    var counted = ""
+    /// It was found and the person has not answered it yet.
+    var fresh = false
+    /// It was counted from trips or bills.
+    var found = false
     @Relationship(deleteRule: .cascade, inverse: \Meaning.memory) var meanings: [Meaning] = []
     init(text: String, learned: Bool, from answer: UUID? = nil) { self.text = text; self.learned = learned; origin = answer ?? id }
 
     var thing: AboutThing {
-        AboutThing(id: id, text: text, learned: learned, pinned: pinned, never: never, neverAt: neverAt, topic: topic, chat: chat, said: said, saved: !learned && (chat != nil || origin.map { $0 != id } == true), created: created)
+        AboutThing(id: id, text: text, learned: learned, pinned: pinned, never: never, neverAt: neverAt, topic: topic, chat: chat, said: said, saved: !learned && (chat != nil || origin.map { $0 != id } == true), created: created, key: key, counted: counted, fresh: fresh, found: found)
     }
-    func take(_ t: AboutThing) { text = t.text; learned = t.learned; pinned = t.pinned; never = t.never; neverAt = t.neverAt; topic = t.topic; chat = t.chat; said = t.said; created = t.created }
+    func take(_ t: AboutThing) { text = t.text; learned = t.learned; pinned = t.pinned; never = t.never; neverAt = t.neverAt; topic = t.topic; chat = t.chat; said = t.said; created = t.created; key = t.key; counted = t.counted; fresh = t.fresh; found = t.found }
 }
 
 /// The chats, memory and pictures of one lifetime. A temporary chat has a store of its own that is never on disk, so nothing in it has
@@ -443,7 +451,7 @@ struct MemoryStore {
     }
     func matching(_ query: String) -> [String] {
         let words = query.lowercased().split(whereSeparator: \.isWhitespace)
-        return all.filter { !$0.never }.map(\.text).filter { t in words.isEmpty || words.contains { t.localizedCaseInsensitiveContains($0) } }
+        return all.filter { !$0.never }.map { AboutMe.words($0.thing) }.filter { t in words.isEmpty || words.contains { t.localizedCaseInsensitiveContains($0) } }
     }
 }
 

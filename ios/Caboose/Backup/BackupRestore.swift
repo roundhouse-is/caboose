@@ -47,9 +47,10 @@ struct BackupRestore {
         var chats: [String: UUID] = [:], said: [Int: UUID] = [:]
         for t in doc.conversations { chats[t.id] = chat(t, (rows[t.id] ?? []).sorted { $0.id < $1.id }, papers[t.id] ?? [], texts, &said) }
         for m in doc.memories {
-            let new = Memory(text: m.text, learned: m.source != "you")
+            let new = Memory(text: m.text, learned: m.source != "you" && m.source != Insights.found)
             new.created = Date(milliseconds: m.createdAt); new.origin = nil
             new.pinned = m.pinned ?? false; new.never = m.never ?? false; new.topic = AboutMe.topic(m.topic ?? ""); new.said = m.said ?? false
+            new.key = m.key ?? ""; new.counted = m.counted ?? ""; new.fresh = m.fresh ?? false; new.found = m.source == Insights.found
             new.neverAt = m.neverAt.flatMap { $0 > 0 ? Date(milliseconds: $0) : nil }; new.chat = m.chat.flatMap { chats[$0] }
             context.insert(new)
         }
@@ -324,7 +325,7 @@ struct BackupRestore {
         s.searchOff = doc.searchOff ?? []; s.searchRests = [:]; s.searchLast = [:]
         let wanted = doc.searchBy.flatMap(SearchKind.init) ?? s.search, ready = wanted == .builtIn || wanted.ready(url: s.searchURLs[wanted.rawValue] ?? "", hasKey: !app.searchLogin(wanted).key.isEmpty || app.keyShut(wanted))
         if ready { s.searchBy = wanted.rawValue }
-        s.suggestionsOn = doc.suggestionsOn ?? s.suggestionsOn; s.aboutOff = doc.aboutOff ?? s.aboutOff
+        s.suggestionsOn = doc.suggestionsOn ?? s.suggestionsOn; s.aboutOff = doc.aboutOff ?? s.aboutOff; s.aboutCount = doc.aboutCount ?? s.aboutCount; s.aboutGone = doc.aboutGone ?? s.aboutGone
         s.suggestionLedger = doc.suggestionLedger ?? s.suggestionLedger
         app.settings = s
         app.mem.sync.skipped.formUnion(doc.memSkip ?? [])

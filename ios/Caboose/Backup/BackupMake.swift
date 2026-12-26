@@ -156,10 +156,10 @@ struct BackupMake {
         for (at, card) in slips { messages[at].content = card.saved(store.folder(card.folder), folders.entries[card.folder] ?? [:]) }
         // The papers that the person put into folders are nowhere else. They go where the folders go.
         if keys { for p in folders.papers { media.append(.init(name: p.saved, source: .file(FolderFiles.url(store, p.file)))) } }
-        func fact(_ n: Int, _ m: Memory) -> BackupDoc.Fact {
-            .init(id: n, text: m.text, source: m.learned ? "learned" : "you", createdAt: m.created.milliseconds, pinned: m.pinned, never: m.never, neverAt: m.neverAt?.milliseconds ?? 0, topic: m.topic, chat: m.chat?.uuidString.lowercased() ?? "", said: m.said)
+        func fact(_ n: Int, _ m: AboutThing) -> BackupDoc.Fact {
+            .init(id: n, text: m.text, source: m.found ? Insights.found : m.learned ? "learned" : "you", createdAt: m.created.milliseconds, pinned: m.pinned, never: m.never, neverAt: m.neverAt?.milliseconds ?? 0, topic: m.topic, chat: m.chat?.uuidString.lowercased() ?? "", said: m.said, key: m.key, counted: m.counted, fresh: m.fresh)
         }
-        let facts = app.memories.all.reversed().enumerated().map { fact($0.offset + 1, $0.element) }
+        let facts = Insights.carried(app.memories.all.map(\.thing), locked: keys).reversed().enumerated().map { fact($0.offset + 1, $0.element) }
         let services = app.connections.all.enumerated().map { BackupDoc.Service(id: $0.offset + 1, name: $0.element.name, url: $0.element.url, token: keys ? app.connections.key($0.element) : "", enabled: $0.element.on, permission: "ask") }
         let plans = (try? store.context.fetch(FetchDescriptor<Automation>(sortBy: [SortDescriptor(\.number)]))) ?? [], there = Set(chats.map(\.id))
         func ended(_ r: AutomationRun) -> (status: String, text: String) {
@@ -200,7 +200,7 @@ struct BackupMake {
                 .init(skillId: k.key, v: v.number, description: t.about, body: t.body, allowedTools: JSON.array(t.tools.map { .string($0) }).encoded, extra: JSON.object(t.extra.map { .init($0.key, .string($0.value)) }).encoded, contentHash: v.mark, origin: v.originName, rationale: v.why, createdAt: v.created.milliseconds)
             },
             skillFiles: texts.flatMap { k, v, t in t.files.map { .init(skillId: k.key, v: v.number, path: $0.path, kind: $0.kind, text: $0.text, bytes: $0.bytes) } },
-            memSkip: app.mem.sync.skipped.sorted(), runs: runs, runTools: Dictionary(uniqueKeysWithValues: plans.compactMap { a in a.tools.map { ("\(a.number)", $0) } }), runToolsForHelpers: true, reminders: reminders, folders: keys ? folders.copy : nil, shop: keys ? ShopCopy.of(store) : nil, suggestionsOn: s.suggestionsOn, aboutOff: s.aboutOff, suggestionLedger: s.suggestionLedger, notSuggested: keys ? NotSuggestedStore(context: store.context).copy : nil, chatFolders: about, privatePapers: store.privates.all, app: BackupDoc.iPhone)
+            memSkip: app.mem.sync.skipped.sorted(), runs: runs, runTools: Dictionary(uniqueKeysWithValues: plans.compactMap { a in a.tools.map { ("\(a.number)", $0) } }), runToolsForHelpers: true, reminders: reminders, folders: keys ? folders.copy : nil, shop: keys ? ShopCopy.of(store) : nil, suggestionsOn: s.suggestionsOn, aboutOff: s.aboutOff, aboutCount: s.aboutCount, aboutGone: s.aboutGone, suggestionLedger: s.suggestionLedger, notSuggested: keys ? NotSuggestedStore(context: store.context).copy : nil, chatFolders: about, privatePapers: store.privates.all, app: BackupDoc.iPhone)
     }
 }
 

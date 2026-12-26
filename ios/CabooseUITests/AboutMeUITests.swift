@@ -23,6 +23,19 @@ final class AboutMeUITests: ScreenTest {
         XCTAssert(row.waitForExistence(timeout: patience)); row.tap()
         tap("You said this on"); seen("I like night trains. Which one goes to Vienna?")
     }
+    func testWhatWasCountedIsAnsweredAndLeadsToItsFolder() {
+        launch("aboutmefound")
+        XCTAssert(button("You pay Tonwelle").waitForExistence(timeout: patience))
+        tap("Not for me"); tap("Undo")
+        XCTAssert(button("You pay Tonwelle").waitForExistence(timeout: patience))
+        tap("Keep")
+        XCTAssert(button("Keep").waitForNonExistence(timeout: patience))
+        app.navigationBars.buttons.firstMatch.tap(); tap("About me")
+        tap("Trains to Kornmark cost less"); seen("7 tickets in your trips")
+        tap("Show 4 more")
+        app.buttons.matching(NSPredicate(format: "label CONTAINS 'Booked 1 day ahead'")).firstMatch.tap()
+        XCTAssert(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'This folder is closed'")).firstMatch.waitForExistence(timeout: patience))
+    }
     func testTheFirstVisitLeadsToTheFirstThing() {
         launch("aboutme0")
         tap("Tell Caboose something")

@@ -14,6 +14,7 @@ struct AboutMeView: View {
     @State private var saves = false
     @State private var file = AboutFile(text: "")
     @State private var page: Page?
+    @Environment(\.dynamicTypeSize) private var type
     /// Opened by a button, so that every row has the same arrow. The one of a link is fainter.
     private enum Page: Hashable, Identifiable { case topic(String), notForMe, payees; var id: Self { self } }
     private enum Sheet: String, Identifiable { case add, menu, backup, words; var id: String { rawValue } }
@@ -25,13 +26,14 @@ struct AboutMeView: View {
         return app.backups.state.last.map { "Last backup \(AboutMe.day($0.at))" } ?? "Not backed up yet"
     }
     var body: some View {
-        let all = memories.map(\.thing), parts = AboutMe.parts(all), never = all.count(where: \.never)
+        let all = memories.map(\.thing), top = Insights.top(all, now: .now), parts = AboutMe.parts(all.filter { $0.id != top?.id }), never = all.count(where: \.never)
         List {
             VStack(alignment: .leading, spacing: 10) { Display(AboutMe.title, 44); Rule(heavy: true) }.padding(.trailing, 8).plainRow().listRowSeparator(.hidden)
-            if app.settings.aboutOff { off } else if parts.isEmpty { nothing }
+            if app.settings.aboutOff { off } else if parts.isEmpty, top == nil { nothing }
             if app.settings.mem.active, !app.settings.aboutOff {
                 Text("Nowledge Mem is on, and chats read that instead of this page. A new fact is kept here or, when you allow it, in your Mem.").voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true).plainRow().listRowSeparator(.hidden)
             }
+            if let top, !app.settings.aboutOff { Section { fresh(top) } header: { PlainSectionHeader("New for you") } }
             ForEach(parts, id: \.topic) { p in
                 // One more row takes the place of the way to it.
                 let some = p.things.count <= Self.shown + 1 ? p.things : Array(p.things.prefix(Self.shown))
@@ -55,10 +57,11 @@ struct AboutMeView: View {
             switch p { case .topic(let t): AboutPart(topic: t); case .notForMe: NotForMePage(); case .payees: PayeesPage() }
         }
         .toolbar {
-            if !parts.isEmpty, !app.settings.aboutOff { ToolbarItem(placement: .topBarTrailing) { Button("Add") { sheet = .add }.tint(Ink.text).accessibilityLabel("Add something about you") } }
+            if !parts.isEmpty || top != nil, !app.settings.aboutOff { ToolbarItem(placement: .topBarTrailing) { Button("Add") { sheet = .add }.tint(Ink.text).accessibilityLabel("Add something about you") } }
             ToolbarItem(placement: .topBarTrailing) { Button("More for About me", systemImage: "ellipsis") { sheet = .menu }.tint(Ink.text) }
         }
         .task(id: "\(memories.count { $0.topic.isEmpty })\(app.settings.aboutOff)") { await app.about.sort() }
+        .task { await app.countInsights() }
         .fileExporter(isPresented: $saves, document: file, contentType: .plainText, defaultFilename: "About me") { r in
             back = AboutUndo(said: (try? r.get()) == nil ? "It could not be saved there." : "Saved")
         }
@@ -80,10 +83,41 @@ struct AboutMeView: View {
             Text("Nothing here yet").voice(.strong).accessibilityAddTraits(.isHeader)
             Text("Tell Caboose what it should know about you, such as what you eat, where you live or how you like to travel.").voice(.body).fixedSize(horizontal: false, vertical: true)
             Button("Tell Caboose something") { sheet = .add }.buttonStyle(MainButton())
-            Text("It also keeps what you mention in chats. You see all of it here.").voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
+            Text("It also keeps what you mention in chats, and counts what repeats in your trips and bills. You see all of it here.").voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
         }
         .plainRow().listRowSeparator(.hidden)
     }
+    /// The newest thing that was counted, until the person says something to it. It counts already, so nothing has to be done.
+    private func fresh(_ m: AboutThing) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Button { open = m.id } label: {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(oneLine(m.text)).voice(.title).fixedSize(horizontal: false, vertical: true)
+                    if let c = Insights.counted(m) { Text(oneLine(c.line)).voice(.body).fixedSize(horizontal: false, vertical: true) }
+                    HStack(spacing: 10) {
+                        Text(AboutMe.proof(m)).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
+                        Image(systemName: "chevron.right").imageScale(.small).foregroundStyle(Ink.soft).accessibilityHidden(true)
+                    }
+                    .padding(.top, 4)
+                }
+                .multilineTextAlignment(.leading).contentShape(.rect)
+            }
+            .buttonStyle(.plain).accessibilityHint("Opens what it was counted from")
+            let l = type.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 10)) : AnyLayout(HStackLayout(spacing: 10))
+            l {
+                if type.isAccessibilitySize { keep(m) }
+                Button(NotForMe.notForMe) {
+                    let old = app.about.old([m.id])
+                    app.about.set(m.id, .never)
+                    back = AboutUndo(said: "\"\(AboutUndo.short(m.text))\" does not count and will not come back.") { app.about.back(old) }
+                }
+                .buttonStyle(OutlineButton())
+                if !type.isAccessibilitySize { keep(m) }
+            }
+        }
+        .padding(14).card().plainRow().listRowSeparator(.hidden)
+    }
+    private func keep(_ m: AboutThing) -> some View { Button("Keep") { app.about.hold(m.id) }.buttonStyle(OutlineButton()) }
     private var off: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("About me is off").voice(.strong).accessibilityAddTraits(.isHeader)
@@ -124,6 +158,9 @@ private extension View {
     }
 }
 
+/// An amount and its currency stay on one line. Only on the screen: what goes along keeps its plain words.
+private func oneLine(_ s: String) -> String { s.replacing(/([0-9]) ([A-Z]{3})\b/) { "\($0.output.1)\u{00A0}\($0.output.2)" } }
+
 /// One thing: its words, where it comes from, and a mark when it counts always. A tap opens it.
 struct AboutRow: View {
     let thing: AboutThing, open: () -> Void
@@ -133,7 +170,7 @@ struct AboutRow: View {
         Button(action: open) {
             HStack(spacing: 10) {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(thing.text).voice(.strong).lineLimit(big ? 6 : 3).multilineTextAlignment(.leading)
+                    Text(oneLine(thing.text)).voice(.strong).lineLimit(big ? 6 : 3).multilineTextAlignment(.leading)
                     Text(AboutMe.proof(thing)).voice(.small, Ink.soft).multilineTextAlignment(.leading)
                     if big { mark.padding(.top, 4) }
                 }
@@ -257,7 +294,7 @@ private struct AboutThingSheet: View {
         let all = memories.map(\.thing)
         SheetPage(title: "") {
             if let m = all.first(where: { $0.id == id }) {
-                Text(m.text).voice(.title).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
+                Text(oneLine(m.text)).voice(.title).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
                 from(m)
                 VStack(alignment: .leading, spacing: 8) {
                     Text("How much does it count?").voice(.strong).accessibilityAddTraits(.isHeader)
@@ -285,7 +322,7 @@ private struct AboutThingSheet: View {
         }
     }
     @ViewBuilder private func from(_ m: AboutThing) -> some View {
-        if let c = m.chat, let chat = try? app.store.context.fetch(FetchDescriptor<Chat>(predicate: #Predicate { $0.id == c })).first {
+        if m.found { CountedFrom(thing: m) { f in if let id = f.folder { dismiss(); _ = router.open(folder: id, at: (Insights.kind(m.key) == Insights.price ? FolderSpot.bill : "booking:") + "\(f.entry)") } } } else if let c = m.chat, let chat = try? app.store.context.fetch(FetchDescriptor<Chat>(predicate: #Predicate { $0.id == c })).first {
             Button { dismiss(); router.open(chat) } label: {
                 AboutWay(title: AboutMe.proof(m), line: ChatListRules.displayTitle(chat.title, explain: ExplainChats.of(c, app.links) != nil, locked: app.lock.lockedFolder(for: c, store: app.store, links: app.links) != nil), chevron: true)
                     .padding(.horizontal, 14).padding(.vertical, 6).card()
@@ -324,6 +361,87 @@ private struct AboutThingSheet: View {
     }
 }
 
+/// What a thing was counted from: the sums, then each ticket or bill. A tap opens its folder.
+private struct CountedFrom: View {
+    let thing: AboutThing, open: (Insights.From) -> Void
+    @State private var whole = false
+    @Environment(\.dynamicTypeSize) private var type
+    private static let shown = 3
+    private func day(_ f: Insights.From) -> String { FolderCheck.date(f.day).map { d in "\(d.full.prefix(3)) \(d.day) \(d.short.split(separator: " ")[1].prefix(3)) \(d.year)" } ?? f.day }
+    var body: some View {
+        if let c = Insights.counted(thing) {
+            Text(oneLine(c.line)).voice(.body).fixedSize(horizontal: false, vertical: true)
+            if !c.until.isEmpty { Text("Counted until \(c.day).").voice(.strong).fixedSize(horizontal: false, vertical: true) }
+            if !c.groups.isEmpty {
+                VStack(spacing: 0) {
+                    ForEach(c.groups, id: \.self) { g in
+                        if g != c.groups.first { Rule() }
+                        let l = type.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2)) : AnyLayout(HStackLayout(spacing: 12))
+                        l { Text(g.name).voice(.body).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading); Text(g.sum).voice(.strong).fixedSize(horizontal: false, vertical: true) }
+                            .padding(.horizontal, 14).padding(.vertical, 12).accessibilityElement(children: .combine)
+                    }
+                }
+                .card()
+            }
+            if !c.from.isEmpty {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(c.proof).voice(.strong).accessibilityAddTraits(.isHeader)
+                    VStack(spacing: 0) {
+                        // One more row takes the place of the way to it.
+                        let some = whole || c.from.count <= Self.shown + 1 ? c.from : Array(c.from.prefix(Self.shown))
+                        ForEach(Array(some.enumerated()), id: \.offset) { i, f in
+                            if i > 0 { Rule() }
+                            let row = AboutWay(title: [day(f), oneLine(f.sum)].filter { !$0.isEmpty }.joined(separator: ", "), line: [f.name, f.note].filter { !$0.isEmpty }.joined(separator: ". "), chevron: f.folder != nil).padding(.horizontal, 14).padding(.vertical, 10)
+                            if f.folder == nil { row } else { Button { open(f) } label: { row }.buttonStyle(.plain).accessibilityHint("Opens the folder") }
+                        }
+                        if some.count < c.from.count { Rule(); Button { whole = true } label: { AboutWay(title: "Show \(c.from.count - some.count) more", chevron: true).padding(.horizontal, 14).padding(.vertical, 10) }.buttonStyle(.plain) }
+                    }
+                    .card()
+                    Text(Insights.note(thing.key)).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        } else { Text(AboutMe.proof(thing)).voice(.small, Ink.soft) }
+    }
+}
+
+/// Under an answer: what of About me went along with its question. The words open the list, and each thing opens as on the page.
+struct FromAboutMe: View {
+    let end: String
+    var body: some View {
+        // Most answers have none, and they read nothing more.
+        if end.contains("Also known: ") { WentAlong(end: end) }
+    }
+}
+private struct WentAlong: View {
+    let end: String
+    @Query(sort: \Memory.created, order: .reverse) private var memories: [Memory]
+    @State private var lists = false
+    @State private var picked: UUID?
+    @State private var open: UUID?
+    @State private var back: AboutUndo?
+    var body: some View {
+        let sent = AboutMe.sent(memories.map(\.thing), end)
+        if !sent.isEmpty || back != nil {
+            VStack(alignment: .leading, spacing: 0) {
+                if !sent.isEmpty {
+                    Button { lists = true } label: { Text(AboutMe.sentLine(sent.count)).underline().voice(.small, Ink.soft).multilineTextAlignment(.leading).frame(minHeight: 44).contentShape(.rect) }
+                        .buttonStyle(.plain).accessibilityHint("Shows what went along")
+                }
+                if let back { RememberedNote(title: back.said, undo: back.undo.map { u in { u(); self.back = nil } }) }
+            }
+            .sheet(isPresented: $lists, onDismiss: { open = picked; picked = nil }) {
+                SheetPage(title: "") {
+                    Text("From About me").voice(.title).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
+                    Text("\(sent.count == 1 ? "This" : "These") went to your server with your question. Open one to change it.").voice(.body).fixedSize(horizontal: false, vertical: true)
+                    VStack(spacing: 0) { ForEach(sent) { t in if t.id != sent.first?.id { Rule() }; AboutRow(thing: t) { picked = t.id; lists = false }.padding(.horizontal, 14).padding(.vertical, 10) } }.card()
+                }
+            }
+            .aboutThing($open, $back)
+            .task(id: back) { if back != nil, (try? await Task.sleep(for: .seconds(FolderRenameSheet.undoSeconds))) != nil { back = nil } }
+        }
+    }
+}
+
 /// Where a thing is written or changed. With `topic` it can also move to another part of the page.
 private struct AboutWrite: View {
     let title: String
@@ -359,8 +477,9 @@ private struct AboutMenu: View {
         SheetPage(title: "") {
             Text("What Caboose may keep").voice(.title).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
             VStack(spacing: 0) {
-                pick(false, "What comes up in chats", "Keeps what you mention about yourself and uses it in answers.")
-                pick(true, "Nothing", "Nothing new is kept and nothing is used. What is here stays until you delete it.")
+                pick(!app.settings.aboutOff && app.settings.aboutCount, "Chats, trips and bills", "Keeps what you mention about yourself, and counts what repeats in your trips and bills. The counting happens on this phone, and nothing is sent for it.") { count(true) }
+                pick(!app.settings.aboutOff && !app.settings.aboutCount, "Only what comes up in chats", "Counts nothing. What was counted from trips and bills goes, except what you set to Always.") { count(false) }
+                pick(app.settings.aboutOff, "Nothing", "Nothing new is kept and nothing is used. What is here stays until you delete it.") { app.settings.aboutOff = true }
             }
             if !all.isEmpty {
                 VStack(spacing: 10) {
@@ -371,9 +490,9 @@ private struct AboutMenu: View {
         }
         .choices($sure, all.count == 1 ? "Delete the one thing here?" : "Delete all \(all.count) things?", note: "What you turned down goes too, so it could come back. Your chats stay.") { [Choice(label: "Delete", red: true) { dismiss(); delete() }] }
     }
-    private func pick(_ off: Bool, _ name: String, _ line: String) -> some View {
-        let on = app.settings.aboutOff == off
-        return Button { app.settings.aboutOff = off } label: {
+    private func count(_ on: Bool) { app.settings.aboutOff = false; Task { await app.countInsights(on: on) } }
+    private func pick(_ on: Bool, _ name: String, _ line: String, act: @escaping () -> Void) -> some View {
+        Button { if !on { act() } } label: {
             HStack(spacing: 12) {
                 Image(systemName: on ? "largecircle.fill.circle" : "circle").foregroundStyle(on ? Ink.text : Ink.soft).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) { Text(name).voice(.strong); Text(line).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true) }.multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)

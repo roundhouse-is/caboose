@@ -76,6 +76,46 @@ import UIKit
     }
     @discardableResult private func put(_ f: Folder, _ m: FolderMail) -> Int { var m = m; m.id = f.numbered(); f.mails.append(m); return m.id }
 
+    /// Four bills of an earlier version, which has no kind on them, and a gift. The person corrected the third.
+    private func old(_ f: Folder) {
+        var told = f.told; told.billsAgain = true; f.told = told
+        for n in 1...5 {
+            var m = FolderPapers.added(.camera, "Paper \(n)", nil, now: now, text: n == 5 ? "Blumen Ahorn\nTotal 40.00 EUR" : "Tonwelle GmbH\nTonwelle Premium, 1 Monat\nGesamtbetrag 9,99 EUR, Rechnung \(n)")
+            m.read = true; m.readAt = now
+            var i = FolderBill.Info(); i.payee = n == 5 ? "Blumen Ahorn" : "Tonwelle"; i.amount = "9.99"; i.currency = "EUR"; i.section = n == 5 ? BillSections.oneOff : BillSections.subscriptions; i.how = "model"
+            i.paper = BillPaper.debit; i.paid = "2026-0\(n)-03"; i.join = BillJoin.new; i.sub.what = "songs"
+            var e = FolderEntry(kind: .step, label: FolderBill.pay, words: FolderBill.words(i), yours: true, quote: "x", mail: put(f, m), at: now, plan: FolderBill.write(i))
+            e.id = f.numbered(); if n == 3 { e.fix = .mine }
+            f.entries.append(e)
+        }
+    }
+    @Test func theNewestTwoBillsOfEachProviderAreReadAgainOnceForWhatTheyAreForAndQuietly() async throws {
+        let said = #"{"entries":[{"mail":"1","kind":"bill","label":"pay","words":"Pay","value":"9,99 EUR","quote":"Tonwelle Premium, 1 Monat","delicate":"no","kind_of":"music"},{"mail":"1","kind":"subscription","value":"Premium","quote":"Tonwelle Premium, 1 Monat","provider":"Tonwelle GmbH","what":"music streaming","billing":"month"}]}"#
+        let store = try Store.temporary()
+        var asked = 0, away = true
+        let w = work(store) { if away { away = false; throw URLError(.timedOut) }; if $0.contains(BillSubs.reading) { asked += 1 }; return said }, f = w.startBills()
+        old(f)
+        let before = f.entries
+        func subs() -> [BillSubs.Data] { f.entries.compactMap { FolderBill.of($0)?.sub } }
+        try await w.read(f.id)
+        #expect(f.entries == before && f.told.kinds == 1, "the server was away, and nothing is said of it")
+        try await w.read(f.id)
+        #expect(asked == 2 && subs().map(\.kind) == [nil, nil, "music", "music", nil])
+        #expect(subs().map(\.provider) == ["", "", "", "Tonwelle GmbH", ""], "what the person corrected has only the kind")
+        #expect(subs().allSatisfy { $0.what == "songs" }, "what was there stays")
+        #expect(f.entries.map { var e = $0; e.plan = nil; return e } == before.map { var e = $0; e.plan = nil; return e }, "only the bills changed")
+        try await w.read(f.id)
+        #expect(asked == 2, "once")
+    }
+    @Test func withoutAnAnswerTheBillsAreAskedAboutThreeTimesAndThenNoMore() async throws {
+        let store = try Store.temporary()
+        var tries = 0
+        let w = work(store) { _ in tries += 1; throw URLError(.timedOut) }, f = w.startBills()
+        old(f)
+        for _ in 0..<5 { try await w.read(f.id) }
+        #expect(tries == 3)
+    }
+
     /// What version 0.18.1 and 0.19.0 kept of the paper `p` that came after its day: the reading as any other folder still keeps it.
     private func turnedAway(_ p: JSON) async throws -> (FolderMail, [FolderEntry]) {
         let store = try Store.temporary(), f = Folder(name: "Papers", at: now)

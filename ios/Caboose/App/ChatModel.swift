@@ -469,7 +469,7 @@ import SwiftData
     @ObservationIgnored private var worked: String??
     /// `first` is the message that starts the chat. It decides which skills the prompt names when there are many.
     func system(_ first: String) -> String {
-        let about = app.about, known = temporary || about.off ? [] : AboutMe.start(about.all.map(\.thing), room: app.budget.memories, tells: about.tells).sorted { $0.created < $1.created }.map(\.text)
+        let about = app.about, known = temporary || about.off ? [] : AboutMe.start(about.all.map(\.thing), room: app.budget.memories, tells: about.tells).sorted { $0.created < $1.created }.map(AboutMe.words)
         return Prompt.system(
             tier: app.budget.tier, temporary: temporary, roundhouse: app.list?.roundhouse ?? true, language: app.settings.spoken,
             instructions: app.settings.instructions, memories: known, working: worked ?? nil,

@@ -93,6 +93,8 @@ nonisolated struct FolderTold: Codable, Equatable, Sendable {
     var sellerFails = 0
     /// The mails of Your bills that an earlier version found no bill in were put back for one more reading, see `FolderWork.billsAgain`.
     var billsAgain = false
+    /// How often the newest bills without a kind were asked for it, see `FolderWork.kindsAgain`. At `FolderWork.kinds` that is done.
+    var kinds = 0
     /// The person saw that the first look through the mailboxes of Your bills is done.
     var billsDone = false
     /// The mails that the person put into Your bills last, until they close the card that says what came of them.
@@ -136,7 +138,7 @@ nonisolated struct FolderTold: Codable, Equatable, Sendable {
         pictureRests = try c.get(.pictureRests, [:])
         cancels = try c.get(.cancels, [])
         numbersRead = try c.get(.numbersRead, []); sellerRead = try c.get(.sellerRead, false); sellerTries = try c.get(.sellerTries, 0); sellerFails = try c.get(.sellerFails, 0)
-        billsAgain = try c.get(.billsAgain, false); billsDone = try c.get(.billsDone, false)
+        billsAgain = try c.get(.billsAgain, false); kinds = try c.get(.kinds, 0); billsDone = try c.get(.billsDone, false)
         added = try c.get(.added, [])
     }
     init(_ text: String) { self = (try? JSONDecoder().decode(Self.self, from: Data(text.utf8))) ?? Self() }

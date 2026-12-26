@@ -3,11 +3,11 @@ import XCTest
 /// Pictures of About me in light and dark, at normal and largest text, with nothing, a few and many things.
 final class AboutMeShotsUITests: ScreenTest {
     private func shot(_ name: String) { let a = XCTAttachment(screenshot: XCUIScreen.main.screenshot()); a.name = name; a.lifetime = .keepAlways; add(a) }
-    private func launch(_ size: String, _ seed: String) {
+    private func launch(_ size: String, _ seed: String, undo: String = "40") {
         app.terminate()
         XCUIDevice.shared.appearance = .light
         app.launchArguments = textSize(size)
-        app.launchEnvironment = ["CABOOSE_FRESH": "1", "CABOOSE_UNDO_SECONDS": "40", "CABOOSE_SEED_THEME": "light", "CABOOSE_SEED_SHELL": seed, "CABOOSE_SERVER_URL": server.url]
+        app.launchEnvironment = ["CABOOSE_FRESH": "1", "CABOOSE_UNDO_SECONDS": undo, "CABOOSE_SEED_THEME": "light", "CABOOSE_SEED_SHELL": seed, "CABOOSE_SERVER_URL": server.url]
         app.launch()
         reach("About me").tap()
         seen("Also here", orScroll: true)
@@ -25,6 +25,43 @@ final class AboutMeShotsUITests: ScreenTest {
         return b
     }
     private func close() { app.buttons["Close"].firstMatch.tap() }
+    /// What was counted from trips and bills, and the line under an answer.
+    private func counted(_ size: String) {
+        launch(size, "aboutmefound")
+        lightAndDark { shot("new-bill-\($0)-\(size)") }
+        reach("You pay Tonwelle").tap(); seen("How much does it count?")
+        lightAndDark { shot("found-bill-\($0)-\(size)") }
+        app.swipeUp(); lightAndDark { shot("found-bill-end-\($0)-\(size)") }
+        close(); reach("Keep").tap()
+        app.navigationBars.buttons.firstMatch.tap(); for _ in 0..<4 { app.swipeDown() }
+        reach("About me").tap(); XCTAssert(button("Trains to Kornmark").waitForExistence(timeout: patience))
+        lightAndDark { shot("new-ticket-\($0)-\(size)") }
+        reach("Trains to Kornmark").tap(); seen("How much does it count?")
+        lightAndDark { shot("found-ticket-\($0)-\(size)") }
+        close(); app.buttons["More for About me"].firstMatch.tap(); seen("What Caboose may keep")
+        lightAndDark { shot("menu-counts-\($0)-\(size)") }
+        launch(size, "aboutmefoundchat")
+        for _ in 0..<6 { app.swipeDown() }
+        lightAndDark { shot("found-all-\($0)-\(size)") }
+        app.navigationBars.buttons.firstMatch.tap()
+        reach("Train to Kornmark").tap(); XCTAssert(button("From About me").waitForExistence(timeout: patience))
+        lightAndDark { ground(isDark: $0 == "dark"); shot("answer-\($0)-\(size)") }
+        reach("From About me").tap(); seen("went to your server", part: true)
+        lightAndDark { ground(isDark: $0 == "dark"); shot("went-\($0)-\(size)") }
+        // What counts always stays when nothing is counted any more.
+        launch(size, "aboutmefoundchat", undo: "2")
+        reach("You pay Tonwelle").tap(); reach("Always").tap()
+        if app.buttons["Close"].exists { close() }
+        app.buttons["More for About me"].firstMatch.tap(); reach("Only what comes up in chats").tap()
+        if app.buttons["Close"].exists { close() }
+        XCTAssert(app.buttons["Undo"].waitForNonExistence(timeout: patience))
+        for _ in 0..<6 { app.swipeDown() }
+        reach("You pay Tonwelle"); lightAndDark { shot("stopped-\($0)-\(size)") }
+        reach("You pay Tonwelle").tap(); seen("Counted until", part: true)
+        lightAndDark { ground(isDark: $0 == "dark"); shot("stopped-bill-\($0)-\(size)") }
+    }
+    func testCountedNormal() { counted("normal") }
+    func testCountedLargest() { counted("largest") }
     private func tour(_ size: String) {
         launch(size, "aboutme0")
         lightAndDark { shot("0-empty-\($0)-\(size)") }
