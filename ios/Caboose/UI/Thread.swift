@@ -465,6 +465,9 @@ struct EntryView: View {
             ReadCards(steps: entry.steps, temporary: chat.temporary, privateBrowser: chat.app.settings.privateBrowser, hasAnswer: !entry.text.isBlank, finished: true)
             receipts(gone: true)
             ChatLinks(ways: PastChats.unlinked(entry.text, entry.steps))
+            if entry.id == chat.entries.last?.id, chat.app.mail.all.contains(where: \.read), ChatMail.nothingFound(entry.steps) {
+                Panel { GoRow(title: "Look for it yourself", line: "Your newest mails, with a search") { chat.pickingMails = true }.inPanel() }
+            }
             ForEach(entry.steps) { s in if let d = SkillTool.draft(s) { SkillDraft(text: d.text, why: d.why, app: chat.app) } }
             if chat.unsearched(entry) { Text(SearchCheck.note).voice(.small, Ink.soft) }
             if !entry.foot.isEmpty, !entry.text.isEmpty || entry.cost != nil { Text(entry.foot).voice(.small, Ink.faint) }

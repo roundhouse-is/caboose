@@ -188,6 +188,14 @@ import SwiftData
         SelfHelpTailStore.shared.watch(id.uuidString, parts ?? SelfHelp.parts, app: app)
     }
 
+    /// The page to pick mails is open over this chat.
+    var pickingMails = false
+    /// Adds the picked mails to the message with the files that came with them.
+    func attach(mails: [(box: Int, mail: Mail)], skip: MailPickView.Skip) {
+        hint = nil
+        if alone(mode) { mode = .text }
+        files.add(mails: mails, skip: skip, sees: app.caps.vision, pictures: Pictures.most - photos.count, eye: app.pageEye(), taken: chat?.files.map(\.name) ?? []) { [app] in try await app.mail.desk.file($0, $1, $2) }
+    }
     func attach(pages: Int, _ photo: @escaping (Int) -> UIImage) { hint = nil; files.add(pages: pages, sees: app.caps.vision, eye: app.pageEye(), taken: chat?.files.map(\.name) ?? [], photo) }
     func ask(about words: String) {
         part = Quote.clip(words)
@@ -226,6 +234,8 @@ import SwiftData
     func submit(_ text: String, part: String = "", photos: [String] = [], files: [FileDrafts.Draft] = [], mode: Mode = .text, waits: Bool = true, look: Data? = nil, spoken: Bool = false) {
         guard !busy else { return }
         seeing = look
+        // An address in a mail is not one that the person typed, so writing to it is asked about.
+        for f in files where f.text.mail != nil { f.text.parts.forEach { app.mail.found.note($0) } }
         let later = waits && self.waits(mode)
         if later, app.store.waiting >= Self.mostWaiting { hint = Self.full; return }
         begin(!text.isEmpty ? text : files.first?.name ?? (photos.isEmpty ? text : photos.count == 1 ? "Photo" : "Photos"))

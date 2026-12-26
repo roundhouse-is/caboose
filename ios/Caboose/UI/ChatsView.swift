@@ -312,11 +312,21 @@ struct ChatsView: View {
         return FoundHits(folders: fh, chats: ch, files: fi, memory: me, similar: similar)
     }
 
+    private struct PickWords: Identifiable { let words: String; var id: String { words } }
+    /// The words that found nothing here and are looked for in the mailbox.
+    @State private var mailWords: PickWords?
     @ViewBuilder private func searchSection(_ foundGroups: [FoundGroup], words: String) -> some View {
         if words.isEmpty {
             Text("Searching").voice(.body, Ink.soft).padding(.vertical, 20).plainRow().listRowSeparator(.hidden)
         } else if foundGroups.isEmpty {
             Text("Nothing found for \"\(words)\".\nTry other words.").voice(.body, Ink.soft).padding(.vertical, 20).plainRow().listRowSeparator(.hidden)
+            if app.mail.all.contains(where: \.read) {
+                Panel { GoRow(title: "Look in your mailbox", line: "For \"\(words)\"") { mailWords = PickWords(words: words) }.inPanel() }.plainRow().listRowSeparator(.hidden)
+                    .sheetUnderLock(item: $mailWords) { w in
+                        // What is picked begins a new chat.
+                        MailPickView(purpose: .chat, words: w.words, here: { _ in nil }) { l, skip in router.new(); router.now?.attach(mails: l, skip: skip) }
+                    }
+            }
         } else {
             let ordered = chats.filter { $0 != router.deleted }
             let byId = Dictionary(uniqueKeysWithValues: ordered.map { ($0.id.uuidString, $0) })

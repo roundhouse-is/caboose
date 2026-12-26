@@ -42,4 +42,16 @@ import Testing
         let again = try await MailsAdded.into(app, f, [(box.id, chat)])
         #expect(again.line == "Already in this folder"); #expect(!again.any); #expect(f.mails.count == 1)
     }
+    @Test func aMailWithItsFileStandsInOneCardAndGoesTogether() async throws {
+        let files = FileDrafts(), a = Parsed.Attachment(name: "Ticket.txt", size: 20, type: "text/plain", part: "2", packed: "base64"), late = Parsed.Attachment(name: "tour.exe", size: 20, type: "", part: "3", packed: "base64"), no = Parsed.Attachment(name: "map.txt", size: 9, type: "text/plain", part: "4", packed: "")
+        var m = chat; m.parsed.attachments = [a, late, no]
+        files.add(mails: [(1, m), (1, order)], skip: [MailPickView.key(1, m.uid, no)], sees: false, pictures: 4) { _, _, f in Data("Seat 14 in \(f.name)".utf8) }
+        let deadline = ContinuousClock.now + .seconds(20)
+        while files.reading != nil, ContinuousClock.now < deadline { await Task.yield() }
+        #expect(files.all.map(\.text.mail) == [.mail, .with, .mail]); #expect(files.own.isEmpty)
+        let words = files.all[0].text.parts.joined()
+        #expect(words.contains("File with it: Ticket.txt")); #expect(words.contains("Not with this message: map.txt. \(ChatMail.leftOut)")); #expect(words.contains("Not with this message: tour.exe. tour.exe is a program."))
+        #expect(files.problem?.contains("tour.exe") == true && files.problem?.contains("map.txt") == false)
+        files.remove(mail: files.all[0]); #expect(files.all.count == 1)
+    }
 }

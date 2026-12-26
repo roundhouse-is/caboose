@@ -640,6 +640,7 @@ private struct Composer: View {
         .sheet(isPresented: Binding(get: { watchLink != nil }, set: { if !$0 { watchLink = nil } })) {
             if let l = watchLink { AddWatchSheet(initialLink: l) { d in _ = app.shop.addWatch(from: d) } }
         }
+        .sheetUnderLock(isPresented: Binding(get: { chat.pickingMails }, set: { chat.pickingMails = $0 })) { ChatMailPick(chat: chat) }
         .onChange(of: chat.part) { if !chat.part.isEmpty { typing.wrappedValue = true } }
         .onChange(of: chat.tapped) { if chat.tapped != nil { typing.wrappedValue = true } }
         .onChange(of: caps) { if !caps.images, chat.mode == .image { chat.mode = .text }; if !has(Research.name), chat.mode == .research { chat.mode = .text } }
@@ -709,8 +710,9 @@ private struct Composer: View {
         var all: [Choice] = []
         func mode(_ m: ChatModel.Mode, _ detail: String) { all.append(Choice(label: m.name, detail: detail, icon: m.icon, on: chat.mode == m) { chat.mode = chat.mode == m ? .text : m }) }
         if chat.mode != .research, caps.vision || chat.mode == .image, chat.photos.count < Pictures.most { all.append(Choice(label: "Photo", icon: "photo.on.rectangle") { picking = true }) }
-        if !alone, chat.files.all.count < FileMessage.most, PageCamera.there { all.append(Choice(label: "Camera", detail: "Photographs pages and reads them", icon: "camera") { cameraOff = false; shooting = true }) }
-        if !alone, chat.files.all.count < FileMessage.most { all.append(Choice(label: "File", detail: "PDF, Word, Excel or text", icon: "doc") { opening = true }) }
+        if !alone, chat.files.own.count < FileMessage.most, PageCamera.there { all.append(Choice(label: "Camera", detail: "Photographs pages and reads them", icon: "camera") { cameraOff = false; shooting = true }) }
+        if !alone, chat.files.own.count < FileMessage.most { all.append(Choice(label: "File", detail: "PDF, Word, Excel or text", icon: "doc") { opening = true }) }
+        if !alone, app.mail.all.contains(where: \.read) { all.append(Choice(label: "Mail", detail: "One or several from your mailbox", icon: "envelope") { typing.wrappedValue = false; chat.pickingMails = true }) }
         if !chat.busy, chat.scanning == nil { all.append(Choice(label: "Scan a bill or letter", detail: "Shows what it wants and by when", icon: "qrcode.viewfinder") { scans = true }) }
         if has(Need.search.tool) { mode(.search, "Looks on the web for this message") }
         if caps.images, chat.files.isEmpty { if let why = app.away(.images), chat.mode != .image { all.append(Choice(label: ChatModel.Mode.image.name, detail: why, icon: ChatModel.Mode.image.icon, dim: true)) } else { mode(.image, "Draws what you describe") } }

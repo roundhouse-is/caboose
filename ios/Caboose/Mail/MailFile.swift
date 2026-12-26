@@ -25,13 +25,17 @@ nonisolated enum MailFile {
         return "\(name).\(end)"
     }
 
+    static func isPicture(_ name: String) -> Bool { picture(UTType(filenameExtension: (name as NSString).pathExtension)) }
+    /// A name says what a file claims to be. Plain text has no zeros, unless it is marked as the kind that does.
+    private static func honest(_ d: Data, _ name: String) throws {
+        if [.text, .web].contains(FileReader.kind(URL(filePath: "/\(name)"))), d.starts(with: Data("#!".utf8)) || d.prefix(512).contains(0) && !d.starts(with: [0xFF, 0xFE]) && !d.starts(with: [0xFE, 0xFF]) {
+            throw ToolFault("\(name) is not the text that its name says. Caboose did not open it.")
+        }
+    }
     @concurrent static func read(_ d: Data, as name: String) async throws -> FileText {
         if let no = refusal(name, d.count) { throw ToolFault(no) }
         let shown = picture(UTType(filenameExtension: (name as NSString).pathExtension))
-        // A name says what a file claims to be. Plain text has no zeros, unless it is marked as the kind that does.
-        if !shown, [.text, .web].contains(FileReader.kind(URL(filePath: "/\(name)"))), d.starts(with: Data("#!".utf8)) || d.prefix(512).contains(0) && !d.starts(with: [0xFF, 0xFE]) && !d.starts(with: [0xFE, 0xFF]) {
-            throw ToolFault("\(name) is not the text that its name says. Caboose did not open it.")
-        }
+        if !shown { try honest(d, name) }
         let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }
@@ -41,6 +45,20 @@ nonisolated enum MailFile {
         guard let bytes else { throw ToolFault("\(name) could not be opened.") }
         try bytes.write(to: file, options: .completeFileProtectionUnlessOpen)
         return try await FileReader.read(file, as: name, sees: nil) { _, _ in }.text
+    }
+}
+
+nonisolated extension MailFile {
+    /// One file of a mail for a message: its words, the pages that go as pictures, the payment codes on them, and a PDF itself.
+    @concurrent static func load(_ d: Data, as name: String, sees: Bool, eye: (@Sendable (Data) async -> String?)?, step: @escaping @Sendable (Int, Int) async -> Void) async throws -> (text: FileText, pictures: [Data], codes: [String], pdf: Data?) {
+        try honest(d, name)
+        let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = folder.appending(path: "file.\((name as NSString).pathExtension)")
+        try d.write(to: file, options: .completeFileProtectionUnlessOpen)
+        let got = try await FileReader.read(file, as: name, sees: sees, eye: eye, step: step), pdf = FileReader.kind(file) == .pdf ? d : nil
+        return (got.text, got.pictures, pdf == nil ? [] : await BillEye.codes(of: d, most: BillEye.mostInChat), pdf)
     }
 }
 

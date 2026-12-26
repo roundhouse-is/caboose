@@ -14,9 +14,12 @@ nonisolated struct FileText: Equatable, Sendable {
     var shown: [Int] = []
     /// Who put pages into words from a picture last. Nil when nobody did.
     var by: PaperReader?
+    /// A mail that the person added, or a file that came with the mail before it.
+    enum Mailed: String, Sendable { case mail, with }
+    var mail: Mailed?
     /// The pages that were read from a picture in this read. It is not kept, so it does not count when two texts are compared.
     var eyed: Set<Int> = []
-    static func == (a: FileText, b: FileText) -> Bool { a.unit == b.unit && a.parts == b.parts && a.total == b.total && a.pasted == b.pasted && a.shown == b.shown && a.by == b.by }
+    static func == (a: FileText, b: FileText) -> Bool { a.unit == b.unit && a.parts == b.parts && a.total == b.total && a.pasted == b.pasted && a.shown == b.shown && a.by == b.by && a.mail == b.mail }
 
     var chars: Int { parts.reduce(0) { $0 + $1.utf16.count } }
     var empty: Int { parts.count(where: \.isBlank) }
@@ -24,6 +27,13 @@ nonisolated struct FileText: Equatable, Sendable {
     var bare: [Int] { parts.indices.filter { parts[$0].isBlank }.map { $0 + 1 } }
     /// What stands under its name before anything is sent.
     var status: String {
+        switch mail {
+        case .mail: let l = parts.first?.split(separator: "\n").first.map { $0.hasPrefix("From: ") ? String($0.dropFirst(6)) : String($0) } ?? ""; return ChatMail.from + FileMessage.name(l.components(separatedBy: " <")[0])
+        case .with: return ChatMail.came + read
+        case nil: return read
+        }
+    }
+    private var read: String {
         if pasted { return "Pasted text. Tap to read it" }
         if unit == Self.page {
             if parts.count < total { return "First \(parts.count) of \(total) pages read" }
@@ -59,7 +69,7 @@ nonisolated struct FileText: Equatable, Sendable {
     // MARK: Keeping
 
     /// As one piece: what it is on the first line, then the parts with a form feed between them. No part has one.
-    var data: Data { Data("\(unit) \(total)\(pasted ? " pasted" : "")\(shown.isEmpty ? "" : " shown:" + shown.map(String.init).joined(separator: ","))\(by.map { " by:\($0.rawValue)" } ?? "")\n\(parts.joined(separator: "\u{c}"))".utf8) }
+    var data: Data { Data("\(unit) \(total)\(pasted ? " pasted" : "")\(shown.isEmpty ? "" : " shown:" + shown.map(String.init).joined(separator: ","))\(by.map { " by:\($0.rawValue)" } ?? "")\(mail.map { " mail:\($0.rawValue)" } ?? "")\n\(parts.joined(separator: "\u{c}"))".utf8) }
     init?(_ data: Data) {
         guard let s = String(data: data, encoding: .utf8), let end = s.firstIndex(of: "\n") else { return nil }
         let head = s[..<end].split(separator: " ")
@@ -67,6 +77,7 @@ nonisolated struct FileText: Equatable, Sendable {
         self.init(unit: String(head[0]), parts: s[s.index(after: end)...].split(separator: "\u{c}", omittingEmptySubsequences: false).map(String.init), total: total)
         pasted = head.contains("pasted")
         shown = head.first { $0.hasPrefix("shown:") }?.dropFirst(6).split(separator: ",").compactMap { Int($0) } ?? []
+        mail = head.first { $0.hasPrefix("mail:") }.flatMap { Mailed(rawValue: String($0.dropFirst(5))) }
         by = head.first { $0.hasPrefix("by:") }.flatMap { PaperReader(rawValue: String($0.dropFirst(3))) }
     }
 }
@@ -81,7 +92,7 @@ extension FileText {
         }
         guard changed else { return nil }
         var t = FileText(unit: unit, parts: out, total: total)
-        t.pasted = pasted; t.shown = shown.filter { out[$0 - 1].isBlank }; t.by = reader
+        t.pasted = pasted; t.shown = shown.filter { out[$0 - 1].isBlank }; t.by = reader; t.mail = mail
         return t
     }
 }

@@ -29,14 +29,20 @@ struct FileDraftsRow: View {
     let files: FileDrafts
     @Environment(AppModel.self) private var app
     @State private var open: FileDrafts.Draft?
+    @State private var reading: FileDrafts.Draft?
     @Environment(\.dynamicTypeSize) private var type
     /// Wide enough in large text that the whole line has room above the keyboard.
     private var width: CGFloat { type.isAccessibilitySize ? 290 : 250 }
     var body: some View {
-        if !files.isEmpty || files.reading != nil {
+        let mails = files.cards(app)
+        if !mails.isEmpty {
+            MailCards(cards: mails, open: { c in reading = files.all[c.at] }) { c in files.remove(mail: files.all[c.at]) }.padding(.horizontal, 8).padding(.vertical, 6)
+                .sheetUnderLock(item: $reading) { d in MailTextSheet(name: d.name, text: d.text) }
+        }
+        if !files.own.isEmpty || files.reading != nil {
             ScrollView(.horizontal) {
                 HStack(spacing: 4) {
-                    ForEach(files.all) { f in
+                    ForEach(files.own) { f in
                         one("Remove \(f.name)") { files.remove(f) } chip: {
                             let chip = FileChip(name: f.name, line: f.seen(app.caps.vision).text.status, width: width)
                             if f.text.pasted { Button { open = f } label: { chip }.buttonStyle(.plain) } else { chip }
@@ -77,12 +83,21 @@ struct FileChips: View {
     let files: [Attached], chat: ChatModel
     @State private var open: Attached?
     var body: some View {
-        ForEach(files) { f in
+        // A mail stands with its files in one card, see `MailCards`. One whose words were deleted is a line like any file.
+        let there = files.filter { f in !f.gone && !chat.removal.things.contains(.file(f)) }, mails = Self.cards(there), ids = Set(there.filter { ChatMail.isMail($0.status) || ChatMail.isWith($0.status) }.map(\.id))
+        if !mails.isEmpty {
+            let asks = mails.contains { chat.app.store.privates.asks(there[$0.at]) }
+            Covered(covered: asks) { MailCards(cards: mails) { open = there[$0.at] } } shut: { MailCards(cards: mails, locked: true) { c in chat.app.unlocked(true) { open = there[c.at] } } }
+        }
+        ForEach(files.filter { !ids.contains($0.id) }) { f in
             let removed = chat.removal.things.contains(.file(f))
             if f.gone || removed { DeletedLine(what: "File", undo: removed ? { chat.removal.undo() } : nil) }
             else { Covered(covered: chat.app.store.privates.asks(f)) { chip(f) } shut: { chip(f, locked: true) } }
         }
         .sheetUnderLock(item: $open, covered: { chat.app.store.privates.asks($0) }, paper: true, when: health ? .hides : .closes) { FileSheet(file: $0, removal: chat.removal, marks: !health && !chat.temporary) }
+    }
+    private static func cards(_ l: [Attached]) -> [ChatMail.Card] {
+        ChatMail.cards(l.map { ($0.name, $0.status, $0.whole) }).map { c in var c = c; c.files += ChatMail.named(l[c.at].text).filter { !c.files.contains($0) }; return c }
     }
     /// In a chat about Your health, which is locked as a whole.
     @Environment(\.underLock) private var health
@@ -111,7 +126,7 @@ struct FileSheet: View {
     private func load() {
         guard let t = file.text else { return }
         text = t
-        lines = t.parts.enumerated().flatMap { i, p in (t.parts.count > 1 ? [.head("\(t.unit) \(i + 1)")] : []) + (p.isBlank ? [.none] : LongText.lines(p, 2_000).map(Line.words)) }
+        lines = t.parts.enumerated().flatMap { i, p in (t.parts.count > 1 ? [.head("\(t.unit) \(i + 1)")] : []) + (p.isBlank ? [.none] : LongText.lines(ChatMail.shown(t, i), 2_000).map(Line.words)) }
     }
     var body: some View {
         NavigationStack {

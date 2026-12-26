@@ -18,6 +18,8 @@ import UIKit
     private(set) var problem: String?
     @ObservationIgnored private var work: Task<Void, Never>?
     var isEmpty: Bool { all.isEmpty }
+    /// Those that the person attached by themselves. A mail and all that came with it do not count for `FileMessage.most`.
+    var own: [Draft] { all.filter { $0.text.mail == nil } }
 
     /// Reads files one after the other. `mine` are copies, each in a folder of its own, that go when they were read, `taken` the names that the chat has.
     /// `sees` is whether the chat model reads pictures.
@@ -52,7 +54,7 @@ import UIKit
             defer { if open { url.stopAccessingSecurityScopedResource() }; if mine { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) } }
             let name = FileMessage.name(url.lastPathComponent)
             guard !Task.isCancelled else { continue }
-            guard all.count < FileMessage.most else { problem = "One message takes \(FileMessage.most) files. \(name) was left out."; continue }
+            guard own.count < FileMessage.most else { problem = "One message takes \(FileMessage.most) files. \(name) was left out."; continue }
             reading = "Reading \(name)"
             do {
                 let got = try await FileReader.read(url, as: name, sees: sees, eye: eye) { page, of in await MainActor.run { self.reading = "Reading \(name), page \(page) of \(of)" } }
@@ -63,9 +65,51 @@ import UIKit
         }
         reading = nil
     }
+    /// Adds the picked `mails` with the files that came with them. What cannot go along is named in the mail itself. `skip` are the files that the
+    /// person left out. `pictures` is how many more go with the message.
+    func add(mails: [(box: Int, mail: Mail)], skip: MailPickView.Skip, sees: Bool, pictures: Int, eye: (@Sendable (Data) async -> String?)? = nil, taken: [String] = [], file: @escaping (Int, Int, Parsed.Attachment) async throws -> Data?) {
+        let before = work
+        problem = nil; reading = "Reading \(MailPick.mails(mails.count))"
+        work = Task {
+            await before?.value
+            defer { reading = nil }
+            var room = pictures - all.filter { $0.text.mail == .mail }.reduce(0) { $0 + $1.pictures.count }, short: [String] = []
+            for m in mails {
+                var got: [Draft] = [], names: [String] = [], shown: [Data] = [], left: [(String, String)] = []
+                for a in MailPick.files(m.mail.parsed.attachments) {
+                    guard !Task.isCancelled else { return }
+                    let name = MailFile.named(a)
+                    if skip.contains(MailPickView.key(m.box, m.mail.uid, a)) { left.append((name, ChatMail.leftOut)); continue }
+                    if let no = MailFile.refusal(name, a.size) { left.append((name, no)); short.append(no); continue }
+                    reading = "Reading \(name)"
+                    do {
+                        let picture = MailFile.isPicture(name)
+                        if picture, !sees { throw ToolFault("\(name): This model cannot look at pictures.") }
+                        if picture, room <= 0 { throw ToolFault("\(name): No more pictures fit into this message.") }
+                        guard let d = try await file(m.box, m.mail.uid, a), !d.isEmpty else { throw ToolFault("\(name) could not be loaded.") }
+                        if picture {
+                            guard let small = await Pictures.photo(d) else { throw ToolFault("\(name) could not be opened.") }
+                            shown.append(small); room -= 1; names.append(name); continue
+                        }
+                        let r = try await MailFile.load(d, as: name, sees: sees && room > 0, eye: eye) { page, of in await MainActor.run { self.reading = "Reading \(name), page \(page) of \(of)" } }
+                        var one = Draft(name: FileMessage.unused(name, (all + got).map(\.name) + taken), text: r.text, pictures: Array(r.pictures.prefix(max(room, 0))), codes: r.codes, pdf: r.pdf)
+                        one.text.mail = .with; one.text.shown = Array(one.text.shown.prefix(one.pictures.count)); room -= one.pictures.count
+                        got.append(one); names.append(one.name)
+                    } catch is CancellationError { return } catch { let why = (error as? ToolFault)?.errorDescription ?? "\(name) could not be loaded."; left.append((name, why)); short.append(why) }
+                }
+                guard !Task.isCancelled else { return }
+                all.append(Draft(name: FileMessage.unused(FileMessage.name(ChatMail.subject(m.mail)), all.map(\.name) + got.map(\.name) + taken), text: ChatMail.text(m.mail, id: "\(m.box)-a\(m.mail.uid)", files: names, left: left, .current), pictures: shown))
+                all += got
+            }
+            if !short.isEmpty { problem = "Not with your message: " + short.prefix(2).joined(separator: " ") + (short.count > 2 ? " And \(short.count - 2) more." : "") }
+        }
+    }
+    /// The mail `d` with all that came with it.
+    func together(_ d: Draft) -> [Draft] { guard let i = all.firstIndex(where: { $0.id == d.id }) else { return [] }; return [all[i]] + all[(i + 1)...].prefix { $0.text.mail == .with } }
+    func remove(mail d: Draft) { let gone = Set(together(d).map(\.id)); all.removeAll { gone.contains($0.id) } }
     /// A long text as a card. False when there is no place for it.
     func paste(_ text: String, taken: [String] = []) -> Bool {
-        guard all.count < FileMessage.most else { return false }
+        guard own.count < FileMessage.most else { return false }
         all.append(Draft(name: FileMessage.unused(Paste.title(text), all.map(\.name) + taken), text: Paste.file(text)))
         return true
     }
