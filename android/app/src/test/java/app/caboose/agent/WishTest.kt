@@ -92,6 +92,28 @@ class WishTest {
         assertEquals("image_generate", c.name); assertEquals("Draw a fox", Json.parseToJsonElement(c.args).jsonObject["prompt"]!!.jsonPrimitive.content)
         assertEquals("research", FirstTool.call(Wish.Report, app.caboose.data.Settings(), listOf("Research tea"), "s").name)
     }
+    @Test fun whereThePersonIsComesBeforeASearch() = runBlocking {
+        assertEquals("what is open near them is looked for once it is known where they are", Wish.Place, of("x", said(Wish.Search to 0.9, Wish.Place to 0.8)))
+        assertEquals("the weather reads the position itself", Wish.Weather, of("x", said(Wish.Weather to 0.9, Wish.Place to 0.9)))
+        assertNull("a tax return that somebody stands at got 0.73", of("x", said(Wish.Place to 0.73)))
+        val f = first(Wish.Place); assertTrue("a place that is guessed is not shown", f.holds("You are in Berlin")); assertEquals(Wish.Place, f.release()); assertFalse(f.holds("You are in Kornmark"))
+        val c = FirstTool.call(Wish.Place, app.caboose.data.Settings(), listOf("Where am I?"), "s"); assertEquals("location_read", c.name); assertEquals("{}", c.args)
+    }
+    @Test fun whereThePersonIsIsNotOnTheWeb() = runBlocking {
+        fun calls(vararg n: String) = n.map { app.caboose.net.ToolCall("1", it, "{}") }
+        assertTrue(first(Wish.Place).locates(calls("web_search"), tried = false)); assertTrue(first(Wish.Place).locates(calls("device_info", "weather"), tried = false))
+        assertTrue("also after words", first(Wish.Place).let { it.holds("Let me look"); it.locates(calls("web_search"), tried = false) })
+        assertFalse("read already, or it could not be", first(Wish.Place).locates(calls("web_search"), tried = true))
+        assertFalse(first(Wish.Place).locates(calls("location_read", "web_search"), tried = false)); assertFalse(first(Wish.Place).locates(emptyList(), tried = false))
+        assertFalse(first(Wish.Search).locates(calls("web_search"), tried = false)); assertFalse(first(null).locates(calls("web_search"), tried = false))
+    }
+    @Test fun withoutADecisionModelOnlyThePlainQuestionReadsThePosition() {
+        for (t in PLACE) assertEquals(t, Wish.Place, of(t, Scored.Missing))
+        for (t in ELSEWHERE) assertNull(t, of(t, Scored.Silent))
+    }
+    private val PLACE = listOf("Where am I?", "where am I right now", "Get my phone location", "Get my phone's location.", "Tell me where I am", "What is my current location?", "Wo bin ich gerade?", "Weißt du, wo ich bin?", "Wo ist mein Handy gerade?", "Zeig mir meinen Standort", "Où suis-je ?", "¿Dónde estoy?", "Dove mi trovo?")
+    private val ELSEWHERE = listOf("weather tomorrow in Vienna", "how far is Kornmark from Selvhaven", "Translate \"where am I\" into Spanish", "Where am I going wrong with this recipe?", "Wo bin ich falsch abgebogen in dieser Rechnung?", "Where is my parcel?", "Turn off my phone location", "Wo ist mein Handyvertrag?", "Bin ich zu dick?", "Where am I in the book?")
+
     @Test fun releaseDoesNotWaitWhenReadIsImpossible() = runBlocking {
         val f = FirstTool(null, CompletableDeferred<Heard>(), mayRead = false) { kept++ }
         assertNull(withTimeout(500) { f.release() })

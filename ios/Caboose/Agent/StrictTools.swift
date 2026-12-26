@@ -89,6 +89,12 @@ nonisolated enum StrictTools {
         guard let o = JSON.parse(c.arguments.isEmpty ? "{}" : c.arguments), o.fields != nil else { return c }
         return ToolCall(id: c.id, name: c.name, arguments: drop(o).encoded)
     }
+    private static let places: Set = ["to", "from", "place"]
+    /// Some models write the word null for a place they leave out, and the address lookup finds Van-der-Nüll-Gasse in Vienna for it.
+    static func placed(_ c: ToolCall) -> ToolCall {
+        guard let f = JSON.parse(c.arguments)?.fields, case let kept = f.filter({ !places.contains($0.key) || ($0.value != .null && $0.value.text != "null") }), kept.count < f.count else { return c }
+        return ToolCall(id: c.id, name: c.name, arguments: JSON.object(kept).encoded)
+    }
     private static func drop(_ e: JSON) -> JSON {
         switch e {
         case .object(let f): .object(f.filter { $0.value != .null }.map { JSON.Field($0.key, drop($0.value)) })

@@ -34,8 +34,30 @@ struct NeedTests {
     }
     @Test func onlyWhatTheChatCanDoIsAsked() {
         let tools = Tools.all
-        #expect(Need.able(tools, photo: false).map(\.tool) == [Need.picture.tool, ReadOut.name, Need.report.tool, Need.weather.tool, Need.search.tool])
+        #expect(Need.able(tools, photo: false).map(\.tool) == [Need.picture.tool, ReadOut.name, Need.report.tool, Need.weather.tool, Need.place.tool, Need.search.tool])
         #expect(Need.able(tools, photo: true) == [.picture] && Need.able([], photo: false).isEmpty, "a photo can only be changed")
+    }
+
+    @Test func whereThePersonIsComesBeforeASearch() async {
+        #expect(Need.of("x", Need.allCases, said([.search: 0.9, .place: 0.8])) == .place, "what is open near them is looked for once it is known where they are")
+        #expect(Need.of("x", Need.allCases, said([.weather: 0.9, .place: 0.9])) == .weather, "the weather reads the position itself")
+        #expect(Need.of("x", Need.allCases, said([.place: 0.73])) == nil, "a tax return that somebody stands at got 0.73")
+        func first(_ n: Need?) -> FirstTool { FirstTool(picked: nil, asked: Task { n }) { _ in .obj() } }
+        func calls(_ n: String...) -> [ToolCall] { n.map { ToolCall(id: "1", name: $0, arguments: "{}") } }
+        #expect(await first(.place).locates(calls("web_search", "weather")), "no page knows where the person is")
+        let held = first(.place)
+        #expect(await held.holds("You are in Berlin")); #expect(await held.locates(calls("web_search"))); #expect(await held.release() == .place)
+        #expect(await !held.locates(calls("web_search")), "once in a turn")
+        #expect(await !first(.place).locates(calls("location_read", "web_search"))); #expect(await !first(.place).locates([]))
+        #expect(await !first(.search).locates(calls("web_search"))); #expect(await !first(nil).locates(calls("web_search")))
+    }
+    @Test func withoutADecisionModelOnlyThePlainQuestionReadsThePosition() {
+        for t in ["Where am I?", "where am I right now", "Get my phone location", "Get my phone's location.", "Tell me where I am", "What is my current location?", "Wo bin ich gerade?", "Weißt du, wo ich bin?", "Wo ist mein Handy gerade?", "Zeig mir meinen Standort", "Où suis-je ?", "¿Dónde estoy?", "Dove mi trovo?"] {
+            #expect(Need.of(t, Need.allCases, .missing) == .place, "\(t)")
+        }
+        for t in ["weather tomorrow in Vienna", "how far is Kornmark from Selvhaven", "Translate \"where am I\" into Spanish", "Where am I going wrong with this recipe?", "Wo bin ich falsch abgebogen in dieser Rechnung?", "Where is my parcel?", "Turn off my phone location", "Wo ist mein Handyvertrag?", "Bin ich zu dick?", "Where am I in the book?"] {
+            #expect(Need.of(t, Need.allCases, .silent) == nil, "\(t)")
+        }
     }
 
     @Test func readingOutIsAWishWithAQuestionAboutHearing() {

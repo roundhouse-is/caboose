@@ -99,7 +99,20 @@ class PlanTest {
         assertTrue(it, buildTail(it, "sys", emptyList(), at).contains("Now: Wed 2 Jan 2030, 09:05 UTC"))
     }
     @Test fun theNextDaysHaveTheirWeekday() = assertTrue(buildTail("hi", "sys", emptyList(), ZonedDateTime.of(2026, 12, 29, 23, 5, 0, 0, ZoneId.of("UTC"))).contains("UTC. Next days: Wed 30 Dec, Thu 31 Dec, Fri 1 Jan, Sat 2 Jan, Sun 3 Jan, Mon 4 Jan."))
-    @Test fun theTimeSaysHowFarItIsFromOthers() = assertTrue(buildTail("hi", "sys", emptyList(), at.withZoneSameInstant(ZoneId.of("Europe/Vienna"))).contains("10:05 Europe/Vienna (GMT+01:00)"))
+    /** The name of a zone has a city in it, which models took for where the person is. The change of the clocks is said, so that a time months ahead is right. */
+    @Test fun theTimeSaysHowFarItIsFromOthersAndNamesNoCity() {
+        fun said(zone: String, from: ZonedDateTime = at) = buildTail("hi", "sys", emptyList(), from.withZoneSameInstant(ZoneId.of(zone))).substringBefore(". Next days")
+        assertTrue(said("Europe/Vienna").endsWith("10:05 GMT+01:00, from 31 Mar GMT+02:00"))
+        assertTrue(said("Europe/Vienna", at.plusMonths(6)).endsWith("11:05 GMT+02:00, from 27 Oct GMT+01:00"))
+        assertTrue(said("Europe/Lisbon").endsWith("09:05 GMT, from 31 Mar GMT+01:00"))
+        assertTrue(said("Asia/Tokyo").endsWith("18:05 GMT+09:00"))
+        assertTrue("a voice model gets the offset alone", RtSetup.tail(at.withZoneSameInstant(ZoneId.of("Europe/Vienna"))).contains("10:05 GMT+01:00. Next days"))
+    }
+    /** What a tool gets is local time, and the zone of the phone makes it right on the other side of the change. */
+    @Test fun aTimeAfterTheChangeOfTheClocksIsRight() {
+        val june = app.caboose.calendar.CalendarAdd.events(Json.parseToJsonElement("""{"events":[{"title":"Dentist","start":"2030-06-10T15:00"}]}""").jsonObject, ZoneId.of("Europe/Vienna")).single()
+        assertEquals(java.time.Instant.parse("2030-06-10T13:00:00Z").toEpochMilli(), june.begin)
+    }
     @Test fun tailAddsAtMostThreeMatchingMemoriesNotAlreadyInTheSystemPrompt() {
         val mem = listOf("likes porridge milk", "porridge flour allergy", "porridge bran daily", "porridge cakes on friday", "unrelated fact")
         val t = buildTail("what about porridge things", "known: porridge flour allergy", mem, at)

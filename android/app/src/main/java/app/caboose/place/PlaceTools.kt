@@ -23,13 +23,14 @@ import java.time.ZonedDateTime
 /** The tools about places. Their text is fixed: a position is only ever a result. */
 object PlaceTools {
     const val READ = "location_read"
+    const val LABEL = "location.read"
     const val MAPS = "maps_open"
     const val FOLLOW = "trip_follow"
     /** Android gives no position to an app that is not on the screen, so a scheduled run is not offered these. */
     val needScreen = setOf(READ, FOLLOW)
 
     val all: List<ToolDef> = listOf(
-        ToolDef(READ, "location.read", "Where the user is now, from the phone's GPS, and how far a place is from there. Use it for here, near me, how far, where they parked. Not when the message names the town or area it is about: take that one. Call it each time: a remembered or earlier place is not where they are now. Distances are in a straight line. " +
+        ToolDef(READ, LABEL, "Where the user is now, from the phone's GPS, and how far a place is from there. Use it for here, near me, how far, where they parked. Not when the message names the town or area it is about: take that one. Call it each time: a remembered or earlier place is not where they are now. Distances are in a straight line. " +
             "In a web search or a page address write the town or area, never the coordinates, unless the user asks for something that needs them. To remember a spot, save the address, the coordinates and the time.",
             obj("to" to "A place, an address or coordinates like 47.3769, 8.5417, to get the distance and direction to it. Leave out to only get where the user is",
                 "from" to "Measure from this place instead of from the user", required = emptyList()),

@@ -1380,6 +1380,7 @@ import SwiftData
             case .search: .obj(("query", .string(await query(model, on))))
             // The tool reads the position, or says that the message names a place, and the model calls it again with that place.
             case .weather: await weatherPlace(model, on).map { .obj(("place", .string($0))) } ?? .obj()
+            case .place: .obj()
             case .report: .obj(("question", .string(await query(model, on, SearchCheck.ask))))
             }
         }

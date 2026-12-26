@@ -30,12 +30,14 @@ A row of modes above the text box asked a person to choose how a message is hand
 
 ## How a wish is found
 
-The decision model gets the message and up to three questions in one request, see `Wish`. The first yes in this order counts, since a report also needs the web:
+The decision model gets the message and one question for each wish the chat has a tool for, in one request, see `Wish`. The first yes in this order counts, since a report also needs the web:
 
 | Wish | What it covers | Yes from |
 |---|---|---|
 | Picture | A picture to be made, or the one in the chat to be changed. Not a chart, and not a question about a picture | 0.6 |
 | Report | A study of one subject from many sources. Not a comparison, a plan or several facts, and not a text about the person's own work | 0.5 |
+| Weather | The weather, where the person is or in a place | 0.5 |
+| Place | What needs to know where the person is now: "where am I", "get my phone location", "a pharmacy that is open now". Not a message that names its place. At 0.6 "Wo stehe ich gerade mit meiner Steuererklärung?" (0.73) read the position too. Of 78 messages those that ask for here got 0.78 or more, but for "Ich brauche eine Apotheke" (0.61) and "Remember where I parked" (0.10), where the model calls it itself or goes by the town | 0.75 |
 | Search | A wish to look on the web, and facts that change, such as news, prices and the weather | 0.5 |
 
 The same request also asks whether a document is wanted. That answer decides nothing: it only says what the person waits for, see [written documents](../architecture/written-documents.md#while-nothing-has-arrived).
@@ -49,8 +51,9 @@ Only what the chat has a tool for is asked. With no decision model the chat mode
 | Yes | The text is held back. The app makes the call that the model left out, and the model answers again with the result |
 | No | The answer is shown as it comes |
 | No decision model, or no answer in time | The words decide: "search the web for", "zeichne", "fais une recherche approfondie" and the like, in about 20 languages. Without such words the answer is shown as it comes |
+| Place, and the model began with the web or the weather | The position is read first, once in a turn. No page knows where the person is |
 | A photo in the message | Only whether a picture is wanted |
-| A pick, a tap on a card, Live, a scheduled run | Not asked |
+| A pick, a tap on a card, a scheduled run | Not asked |
 
 ### What was measured
 

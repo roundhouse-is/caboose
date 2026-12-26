@@ -149,17 +149,26 @@ nonisolated enum Prompt {
     /// right behind the message keep a model from that, see docs/architecture/context-engine.md.
     private static let tongue = "Write the reply, cards and documents in the language of the user's words above, not in the one of their home, memories or files, unless they ask for another."
 
+    /// The phone's clock as the model reads it: how far it is from others, and when that changes within a year, so that a time months ahead is
+    /// right. Never the name of the zone: it has a city in it, and models took that for where the person is.
+    /// `shift`: a small voice model took the day of the change for the day of a trip, so it gets the offset alone.
+    static func clock(_ now: Date, _ zone: TimeZone, shift: Bool = true) -> String {
+        if ["GMT", "UTC"].contains(zone.identifier) { return zone.identifier == "GMT" ? "Z" : "UTC" }
+        // Android writes "GMT" alone, and both apps send the same.
+        func offset(_ d: Date) -> String { let o = stamp(d, "OOOO", zone); return o == "GMT+00:00" ? "GMT" : o }
+        guard shift, let next = zone.nextDaylightSavingTimeTransition(after: now), next < now + 366 * 86_400, zone.secondsFromGMT(for: next) != zone.secondsFromGMT(for: now) else { return offset(now) }
+        return "\(offset(now)), from \(stamp(next, "d MMM", zone)) \(offset(next))"
+    }
+
     /// The volatile part of one message: the time, the iPhone's country and language, what About me has for it, and which language to write in. Every message has the time: "the next train" needs it
-    /// in any language. The offset is there because models get it wrong from the name of the zone, and the next days because they get the weekday
-    /// of a date wrong. `ranked` memories were already matched to this message and to
+    /// in any language. The next days are there because models get the weekday of a date wrong. `ranked` memories were already matched to this message and to
     /// what the chat was told. What counts again is told again, also when `system` names it.
     /// At most `most` of `memories` go along. `note` is what no longer counts, see `AboutMe.gone`. `run`: a scheduled run sent the message.
-    static func tail(_ text: String, system: String, memories: [String], ranked: Bool = false, now: Date, zone: TimeZone = .current, spoken: Bool = false, phone: SearchWhere? = nil, run: Bool = false, most: Int = 3, note: String = "") -> String {
-        let place = zone.identifier == "GMT" ? "Z" : zone.identifier == "UTC" ? "UTC" : "\(zone.identifier) (\(stamp(now, "OOOO", zone)))"
+    static func tail(_ text: String, system: String, memories: [String], ranked: Bool = false, now: Date, zone: TimeZone = .current, shift: Bool = true, spoken: Bool = false, phone: SearchWhere? = nil, run: Bool = false, most: Int = 3, note: String = "") -> String {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = zone
         let days = (1...6).compactMap { calendar.date(byAdding: .day, value: $0, to: now) }.map { stamp($0, "EEE d MMM", zone) }.joined(separator: ", ")
-        var parts = ["Now: \(stamp(now, "EEE d MMM yyyy, HH:mm", zone)) \(place). Next days: \(days)."]
+        var parts = ["Now: \(stamp(now, "EEE d MMM yyyy, HH:mm", zone)) \(clock(now, zone, shift: shift)). Next days: \(days)."]
         // Without it a postcode reads as a US ZIP and a doctor is looked for in another country's health service.
         if let phone, case let line = SearchWhere.line(phone), !line.isEmpty { parts.append(line) }
         let said = words(text)

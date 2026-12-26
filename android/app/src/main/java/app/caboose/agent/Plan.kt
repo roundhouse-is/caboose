@@ -19,7 +19,7 @@ private val intents = listOf(
     "calendar_add" to Regex("\\b(calendar|meeting|appointment|event|invite|schedule)", RegexOption.IGNORE_CASE),
     "calendar_read" to Regex("\\b(calendar|meeting|appointment|agenda|event|schedule|my day|busy|am i free|i.m free)", RegexOption.IGNORE_CASE),
     "contacts_read" to Regex("\\b(contacts?|address book|phone ?number|birthday of|my (mom|mum|mother|dad|father|sister|brother|partner|wife|husband|grandma|grandmother|grandpa|grandfather|aunt|uncle|cousin|boss|manager|assistant)|(mom|mum|mother|dad|father|sister|brother|partner|wife|husband|grandma|grandmother|grandpa|grandfather|aunt|uncle|cousin).s (birthday|number|phone|email|address))\\b", RegexOption.IGNORE_CASE),
-    "location_read" to Regex("\\b(where am i|near me|nearby|near here|around here|around me|how far|distance|closest|nearest|my location|i parked|did i park|are we there|am i there)\\b", RegexOption.IGNORE_CASE),
+    "location_read" to Regex("\\b(where am i|where i am|near me|nearby|near here|around here|around me|how far|distance|closest|nearest|my (phone.?s? |current |exact )?(location|position)|where is my phone|i parked|did i park|are we there|am i there|wo bin ich|wo ich (gerade |jetzt )?bin|(meine[mnr]?|mein|den) (aktuellen? |genauen? )?(standort|position)|in (meiner|der) nähe|hier in der nähe|wie weit)\\b", RegexOption.IGNORE_CASE),
     app.caboose.weather.WeatherTool.NAME to Regex("\\b(weather|forecast)\\b", RegexOption.IGNORE_CASE),
     "maps_open" to Regex("\\b(directions?|navigate|navigation|route|maps?|get to|way to|near me|nearby|nearest|closest)\\b", RegexOption.IGNORE_CASE),
     "trip_follow" to Regex("\\b(tell me when (we|i)\\b|let me know when (we|i)\\b|follow (my|the|our) (trip|way|route)|(we|i) get (there|close))", RegexOption.IGNORE_CASE),
@@ -150,11 +150,24 @@ fun withPartners(names: Collection<String>): Set<String> = names.flatMapTo(Linke
 /** Where the user lives and what is remembered about them else decide the language of a short message such as a row of numbers. Only words right behind the message keep a model from that, see docs/architecture/context-engine.md. */
 private const val TONGUE = "Write the reply, cards and documents in the language of the user's words above, not in the one of their home, memories or files, unless they ask for another."
 
-/** The volatile suffix for one user message: the time, the phone's country and language, what About me has for it, and which language to write in. Every message has the time: "the next train" needs it in any language. The offset is there because models get it wrong from the name of the zone, and the next days because they get the weekday of a date wrong, or want to run code to find it. */
-fun buildTail(userText: String, system: String, memories: List<String>, now: ZonedDateTime, ranked: Boolean = false, skillHint: String = "", spoken: Boolean = false, guide: String = "", phone: SearchWhere? = null, /** A scheduled run sent the message. */ run: Boolean = false, /** At most so many of [memories]. */ most: Int = 3, /** What no longer counts, see [AboutMe.gone]. */ note: String = ""): String {
+private val offsetWords = DateTimeFormatter.ofPattern("OOOO", Locale.ENGLISH)
+private val shiftDay = DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH)
+
+/**
+ * The phone's clock as the model reads it: how far it is from others, and when that changes within a year, so that a time months ahead is
+ * right. Never the name of the zone: it has a city in it, and models took that for where the person is.
+ * [shift]: a small voice model took the day of the change for the day of a trip, so it gets the offset alone.
+ */
+internal fun clockWords(now: ZonedDateTime, shift: Boolean = true): String {
+    if (now.zone.normalized() is ZoneOffset) return now.zone.id
+    val next = if (!shift) null else now.zone.rules.nextTransition(now.toInstant())?.takeIf { it.instant < now.plusYears(1).toInstant() && it.offsetBefore != it.offsetAfter }
+    return now.format(offsetWords) + next?.instant?.atZone(now.zone)?.let { ", from ${it.format(shiftDay)} ${it.format(offsetWords)}" }.orEmpty()
+}
+
+/** The volatile suffix for one user message: the time, the phone's country and language, what About me has for it, and which language to write in. Every message has the time: "the next train" needs it in any language. The next days are there because models get the weekday of a date wrong, or want to run code to find it. */
+fun buildTail(userText: String, system: String, memories: List<String>, now: ZonedDateTime, /** See [clockWords]. */ shift: Boolean = true, ranked: Boolean = false, skillHint: String = "", spoken: Boolean = false, guide: String = "", phone: SearchWhere? = null, /** A scheduled run sent the message. */ run: Boolean = false, /** At most so many of [memories]. */ most: Int = 3, /** What no longer counts, see [AboutMe.gone]. */ note: String = ""): String {
     val parts = mutableListOf<String>()
-    parts += "Now: " + now.format(DateTimeFormatter.ofPattern("EEE d MMM yyyy, HH:mm", Locale.ENGLISH)) + " " + now.zone.id +
-        (if (now.zone.normalized() is ZoneOffset) "" else " (" + now.format(DateTimeFormatter.ofPattern("OOOO", Locale.ENGLISH)) + ")") +
+    parts += "Now: " + now.format(DateTimeFormatter.ofPattern("EEE d MMM yyyy, HH:mm", Locale.ENGLISH)) + " " + clockWords(now, shift) +
         ". Next days: " + (1L..6L).joinToString(", ") { now.plusDays(it).format(DateTimeFormatter.ofPattern("EEE d MMM", Locale.ENGLISH)) } + "."
     // Without it a postcode reads as a US ZIP and a doctor is looked for in another country's health service.
     phone?.let { SearchWhere.line(it) }?.takeIf { it.isNotEmpty() }?.let { parts += it }

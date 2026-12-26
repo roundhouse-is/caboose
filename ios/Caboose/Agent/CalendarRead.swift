@@ -115,7 +115,7 @@ nonisolated struct CalendarRead {
             .sorted { (under($0), $0.allDay ? 0 : 1, $0.begin, $0.title) < (under($1), $1.allDay ? 0 : 1, $1.begin, $1.title) }
         let exact = open.filter { hits($0) == want.count }
         let found = exact.isEmpty ? open.filter { hits($0) > 0 } : exact
-        var lines = ["\(span(w)). Now: \(day(now)), \(clock(now)), \(calendar.timeZone.identifier)."]
+        var lines = ["\(span(w)). Now: \(day(now)), \(clock(now)), \(Prompt.clock(now, calendar.timeZone))."]
         if w.cut { lines.append("Only the first \(Self.mostDays) days of that time were read.") }
         guard !found.isEmpty else {
             let none = want.isEmpty ? (more ? "Your calendar has no event for \(span(w))." : "No events.") : "No event has the words \"\(words)\". It may be written in other words or another language: try those, or leave the words out."

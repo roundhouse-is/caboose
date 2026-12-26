@@ -85,7 +85,7 @@ nonisolated extension Realtime {
     /// The tail of a session: an item of its own before each answer, after the person's words. Only the time and the days ahead, the same
     /// bytes apart from them: the words are not written down yet when it goes, so no memories can be matched to them.
     static func tail(now: Date = .now, zone: TimeZone = .current) -> String {
-        Prompt.tail("", system: "", memories: [], now: now, zone: zone).trimmingCharacters(in: .whitespacesAndNewlines)
+        Prompt.tail("", system: "", memories: [], now: now, zone: zone, shift: false).trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     /// The models of a list that can be talked to, in its order. Only a stated fact counts, never the name: `roundhouse.caps.realtime`, an alias
@@ -138,7 +138,7 @@ nonisolated extension Realtime {
     /// The one tool of every session: it hands the question to the chat model, which has the chat's tools and approvals. The voice model talks,
     /// the chat model acts. The same bytes in both apps, see `realtime.json`.
     static let askTool = JSON.obj(("type", .string("function")), ("name", .string(ask)),
-        ("description", .string("Hand a request of the user to the chat model of this chat, which can act: the web, this phone, mail, the calendar, memory and the rest, and it asks the user first where that needs a yes. Call it only when the user asks for something that you cannot answer from the conversation and the background you were given, such as the date and the time. Never call it for small talk, or to guess what the user meant: ask the user. Call it once, with the whole request, and say its answer in your own words.")),
+        ("description", .string("Hand a request of the user to the chat model of this chat, which can act: the web, this phone and where it is now, mail, the calendar, memory and the rest, and it asks the user first where that needs a yes. Call it only when the user asks for something that you cannot answer from the conversation and the background you were given, such as the date and the time. Never call it for small talk, or to guess what the user meant: ask the user. Call it once, with the whole request, and say its answer in your own words.")),
         ("parameters", .obj(("type", .string("object")),
             ("properties", .obj(("question", .obj(("type", .string("string")), ("description", .string("The whole question, with what the user said that it needs")))))),
             ("required", .array([.string("question")])))))

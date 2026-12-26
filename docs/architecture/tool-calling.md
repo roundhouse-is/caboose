@@ -41,7 +41,7 @@ The schema of each tool is changed once:
 | Only its own keywords | `default`, `minLength`, `title` and the like are left out. The tool checks what it is given |
 | No free keys | A function with an object of keys of its own choosing, `oneOf`, `allOf` or `not` goes without strict mode. The others in the block keep it |
 
-A `null` in the arguments of a strict call stands for a property the model left out, so it is taken out before the tool runs. A tool without parameters becomes an empty closed object.
+A `null` in the arguments of a strict call stands for a property the model left out, so it is taken out before the tool runs. In any call the word "null" for `to`, `from` or `place` is taken out too: some models write it, and the address lookup knows a Van-der-Nüll-Gasse in Vienna. A tool without parameters becomes an empty closed object.
 
 The change is a pure function of the block and is cached per block, so the same tools give the same bytes in every turn. The block changes only when the facts change, at most once a day for a model whose server refuses the word.
 

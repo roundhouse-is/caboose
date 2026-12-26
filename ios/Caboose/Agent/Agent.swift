@@ -187,7 +187,7 @@ struct Agent {
                     case .unsaid:
                         unsay()
                         text = ""; held = ""
-                    case .calls(let c): calls = strictly ? c.map(StrictTools.unnull) : c
+                    case .calls(let c): calls = (strictly ? c.map(StrictTools.unnull) : c).map(StrictTools.placed)
                     case .writing(let i, let more): if let d = documents?.write(i, more) { emit(.document(d)) }
                     case .done(let f, let m): finish = f; served = m ?? served
                     case .usage(let u): if !counted { counted = true; emit(.usage(u)); if let est, u.prompt > 0 { emit(.counted(real: u.prompt, est: est)) } }
@@ -267,6 +267,11 @@ struct Agent {
             }
             // A call in words comes before the call the app would make in its place.
             if inWords, try await written() { continue }
+            if let first, await first.locates(calls) {
+                calls = [ToolCall(id: "\(Need.place.rawValue)_\(round)", name: Need.place.tool, arguments: await first.arguments(.place).encoded)]
+                text = ""; held = ""
+                try Task.checkCancellation()
+            }
             if let first, let wish = await first.release() {
                 let source = wish == .read ? PageReading.address(question) : ""
                 let same = source.isEmpty ? nil : calls.first { c in

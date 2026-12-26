@@ -35,6 +35,11 @@ import Testing
     @Test func theNullsOfALeftOutPropertyAreNotPassedOn() {
         #expect(StrictTools.unnull(ToolCall(id: "1", name: "mail_search", arguments: #"{"query":"bills","limit":null,"since":{"day":null}}"#)).arguments == #"{"query":"bills","since":{}}"#)
     }
+    @Test func aPlaceCalledNullIsLeftOut() {
+        func args(_ a: String) -> String { StrictTools.placed(ToolCall(id: "1", name: "location_read", arguments: a)).arguments }
+        #expect(args(#"{"from":"null","to":"null"}"#) == "{}"); #expect(args(#"{"place":null}"#) == "{}")
+        for a in [#"{"to":"Nullweg 3"}"#, #"{"query":"null","place":"Selvhaven"}"#, "", "not json"] { #expect(args(a) == a) }
+    }
     @Test func aRefusalThatNamesStrictIsOne() {
         #expect(StrictTools.refused(ServerError(kind: .refused, code: 400, message: "Bad", said: "Unknown parameter: 'tools[0].function.strict'.")))
         #expect(!StrictTools.refused(ServerError(kind: .refused, code: 400, message: "tools are not supported")))

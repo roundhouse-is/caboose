@@ -13,6 +13,7 @@ import app.caboose.folders.FolderTail
 import app.caboose.folders.HealthChats
 import app.caboose.folders.FolderTool
 import app.caboose.folders.HealthWords
+import app.caboose.place.PlaceTools
 import app.caboose.remind.ReminderChange
 import app.caboose.net.*
 import kotlinx.coroutines.CompletableDeferred
@@ -693,7 +694,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                     starting?.let { s -> starting = null; skillText = s.text; steps += s.step; emit(AgentEvent.Steps(steps.toList())); SkillRuntime.started(ctx, conversationId, s, skillSes, skillBudget) }
                     when (ev) {
                         is ChatEvent.Delta -> { text.append(ev.text); if (!first.holds(ev.text)) write(ev.text) }
-                        is ChatEvent.Calls -> calls = ev.calls
+                        is ChatEvent.Calls -> calls = ev.calls.map(StrictTools::placed)
                         is ChatEvent.Writing -> docs.take(ev, emit)
                         is ChatEvent.Done -> { served = ev.model ?: served; finish = ev.finish }
                         ChatEvent.Unsaid -> { if (!first.owed) unsay(); text.setLength(0) }
@@ -856,6 +857,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                 // A call in words comes before the call the app would make in its place.
                 if (protocol && written()) continue
                 if (first.reports(calls, steps.any { it.name == Wish.Report.tool })) { text = StringBuilder(); calls = listOf(FirstTool.call(Wish.Report, if (elsewhere) usual else s, userTexts, session)) }
+                if (first.locates(calls, steps.any { it.name == PlaceTools.LABEL })) { text = StringBuilder(); calls = listOf(FirstTool.call(Wish.Place, if (elsewhere) usual else s, userTexts, session)) }
                 PageSwap.afterRound(first, calls, text, userTexts, if (elsewhere) usual else s, session, tooled()) { say(it) }.let { text = it.first; calls = it.second }
                 if (!protocol && written()) continue
                 if (calls.isEmpty()) {

@@ -76,8 +76,15 @@ struct PromptTests {
     func everyMessageHasTheTimeInAnyLanguage(_ text: String) {
         #expect(Prompt.tail(text, system: "", memories: [], now: friday + 18 * 86_400, zone: gmt).hasPrefix("\n\n[Background, do not mention unless asked. Now: Tue 29 Dec 2026, 10:00 Z. Next days: Wed 30 Dec, Thu 31 Dec, Fri 1 Jan, Sat 2 Jan, Sun 3 Jan, Mon 4 Jan. Write"))
     }
-    @Test func theTimeSaysHowFarItIsFromOthers() {
-        #expect(Prompt.tail("hi", system: "", memories: [], now: friday, zone: TimeZone(identifier: "Europe/Vienna")!).contains("11:00 Europe/Vienna (GMT+01:00). Next"))
+    /// The name of a zone has a city in it, which models took for where the person is. The change of the clocks is said, so that a time months ahead is right.
+    @Test(arguments: [("Europe/Vienna", "11:00 GMT+01:00, from 28 Mar GMT+02:00"), ("Europe/Lisbon", "10:00 GMT, from 28 Mar GMT+01:00"), ("Asia/Tokyo", "19:00 GMT+09:00")])
+    func theTimeSaysHowFarItIsFromOthersAndNamesNoCity(_ zone: String, _ want: String) {
+        #expect(Prompt.tail("hi", system: "", memories: [], now: friday, zone: TimeZone(identifier: zone)!).contains("\(want). Next days"))
+        #expect(Realtime.tail(now: friday, zone: TimeZone(identifier: zone)!).contains("\(want.prefix { $0 != "," }). Next days"), "a voice model gets the offset alone")
+    }
+    /// What a tool gets is local time, and the zone of the phone makes it right on the other side of the change.
+    @Test func aTimeAfterTheChangeOfTheClocksIsRight() throws {
+        #expect(When.date("2027-06-10T15:00", zone: TimeZone(identifier: "Europe/Vienna")!) == (try Date("2027-06-10T13:00:00Z", strategy: .iso8601)))
     }
     @Test func theTailAddsAMemoryThatTheChatDoesNotHave() {
         #expect(Prompt.tail("My platform length", system: "", memories: ["The platform is 420 m", "Likes tea"], now: friday, zone: gmt).contains(". Also known: The platform is 420 m. Write"))

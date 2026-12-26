@@ -112,7 +112,7 @@ struct TimeStoreTests {
         let clock = clock ?? now, zone = zone ?? berlin
         let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.timeZone = zone; f.dateFormat = "EEE d MMM yyyy"
         let c = DateFormatter(); c.locale = Locale(identifier: "en_US_POSIX"); c.timeZone = zone; c.dateFormat = "HH:mm"
-        return "\(f.string(from: date("2026-12-15T12:00", zone))). Now: \(f.string(from: clock)), \(c.string(from: clock)), \(zone.identifier).\n\(f.string(from: date("2026-12-15T12:00", zone))):\n" + lines.joined(separator: "\n")
+        return "\(f.string(from: date("2026-12-15T12:00", zone))). Now: \(f.string(from: clock)), \(c.string(from: clock)), \(Prompt.clock(clock, zone)).\n\(f.string(from: date("2026-12-15T12:00", zone))):\n" + lines.joined(separator: "\n")
     }
 
     @Test func oneOfEachOnTuesday() async throws {
@@ -313,7 +313,7 @@ struct TimeStoreTests {
             let clock = When.date("2026-12-14T10:00", zone: zone)!
             let got = try await run(store, clock: clock, zone: zone, events: [allDay("Conference", zone: zone)])
             let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.timeZone = zone; f.dateFormat = "EEE d MMM yyyy"
-            let want = "\(f.string(from: date("2026-12-15T12:00", zone))). Now: \(f.string(from: clock)), 10:00, \(zone.identifier).\n" +
+            let want = "\(f.string(from: date("2026-12-15T12:00", zone))). Now: \(f.string(from: clock)), 10:00, \(Prompt.clock(clock, zone)).\n" +
                 "\(f.string(from: date("2026-12-15T12:00", zone))):\n- all day: Conference [Work]\n" + data
             #expect(got == want, "\(zone.identifier): \(got)")
         }
@@ -343,7 +343,7 @@ struct TimeStoreTests {
             let got = try await run(store, from: iso, to: iso, clock: clock, events: [early])
             let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.timeZone = berlin; f.dateFormat = "EEE d MMM yyyy"
             let dayText = f.string(from: date("\(iso)T12:00"))
-            let want = "\(dayText). Now: \(f.string(from: clock)), 10:00, Europe/Berlin.\n" +
+            let want = "\(dayText). Now: \(f.string(from: clock)), 10:00, \(Prompt.clock(clock, berlin)).\n" +
                 "\(dayText):\n- 04:00 to 04:15: Early [Work]\n" + head + "\n" +
                 "- \(dayText) at 02:30: Night train [folder:\(folderName)]\n" + data
             #expect(got == want)

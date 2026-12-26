@@ -78,6 +78,15 @@ object StrictTools {
         return c.copy(args = drop(o).toString())
     }
 
+    private val places = setOf("to", "from", "place")
+
+    /** Some models write the word null for a place they leave out, and the address lookup finds Van-der-Nüll-Gasse in Vienna for it. */
+    fun placed(c: ToolCall): ToolCall {
+        val o = runCatching { Json.parseToJsonElement(c.args) as? JsonObject }.getOrNull() ?: return c
+        val kept = o.filterNot { (k, v) -> k in places && v is JsonPrimitive && v.content == "null" }
+        return if (kept.size == o.size) c else c.copy(args = JsonObject(kept).toString())
+    }
+
     private fun drop(e: JsonElement): JsonElement = when (e) {
         is JsonObject -> JsonObject(e.filterValues { it !is JsonNull }.mapValues { drop(it.value) })
         is JsonArray -> JsonArray(e.map(::drop))

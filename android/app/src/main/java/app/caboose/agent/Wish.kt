@@ -23,6 +23,8 @@ enum class Wish(val tool: String, val at: Double, val question: String) {
     Report("research", 0.5, "Does the person ask for research to be done for them now: a thorough study of one subject in the world from many published sources, or a report on it? Comparing offers or products, planning something, making a list, or finding out several facts does not count. Advice on how to do research or how to write does not count. Writing down what they tell about themselves, such as their week, their work or their notes, does not count, also when they call it a report."),
     // Before search: a yes to the weather is answered by its own tool, which searches by itself when it must.
     Weather(app.caboose.weather.WeatherTool.NAME, 0.5, "Does the person ask about the weather: a forecast, the temperature, rain, snow or wind, now or on coming days? What a photo or a picture shows does not count."),
+    // Before search too: what is open near somebody is looked for on the web once it is known where they are. The question also holds for "the user", as a voice model writes it.
+    Place(app.caboose.place.PlaceTools.READ, 0.75, "To answer the message, must one know where the person, who may be called the user, is right now? It is so when it asks for their location or their phone's, or for something here, around or near them, such as an open shop, without naming a place. A message that names the town, area or address it is about does not count, and neither do the time, the date, words to translate, or a question about where something else is or was."),
     Search("web_search", 0.5, "Does the person ask to look something up on the web, or ask for facts about the world that change with time, such as news, prices, scores or opening hours? Their own calendar, messages, files and chats are not on the web. Neither is what a photo or a picture shows, such as the weather in it, or a price or a time on a sign in it: that is read from the picture. General knowledge, opinions, writing and arithmetic need no web."),
 }
 
@@ -103,7 +105,13 @@ object Wishes {
         "^\\W*(bitte |kannst du |könntest du )*(recherchiere?)\\b", "^\\W*(fais|lance)\\b.{0,20}\\brecherches? (approfondies?|complètes?|sur)", "^\\W*(investiga|investígame)(?!\\p{L})", "^\\W*(pesquisa|pesquise) a fundo", "^\\W*(faz|faça)(?!\\p{L}).{0,12}\\bpesquisa (completa|profunda|detalhada)", "araştırma yap\\W*$", "(गहरा|गहन) शोध (करो|कीजिए|करें)", "^\\W*(fai|fammi)\\b.{0,12}\\bricerca\\b",
         "^\\W*(doe|maak)\\b.{0,12}\\bonderzoek\\b", "^\\W*(gör|gjør|lav)(?!\\p{L}).{0,20}(research|efterforskning|undersökning|undersøkelse|undersøgelse)", "^\\W*(zbadaj|przygotuj raport)(?!\\p{L})", "^\\W*(исследуй|проведи исследование|досліди)", "(詳しく|徹底的に)(調査|調べ)", "(深入|全面)(研究|调查|調查|调研)", "(자세히|심층) ?(조사|연구)",
     )
-    private val asked = mapOf(Wish.Picture to picture, Wish.Report to report, Wish.Search to search, Wish.Weather to emptyList(), Wish.Read to emptyList()).mapValues { (_, l) -> l.map { Regex(it, RegexOption.IGNORE_CASE) } }
+    private const val NOW = "( right now| now| currently| exactly| at| gerade| jetzt| eigentlich| hier| denn| genau)*\\W*$"
+    private val place = listOf(
+        ASK + "(tell me |show me |check |find out )?(where (am i|i am|is my phone))" + NOW, ASK + "(what is|what's|get|show|show me|tell me|give me|find|check|read)\\b.{0,12}\\b(my|this) (phone('s)? |current |exact |gps )*(location|position)" + NOW,
+        "^\\W*(bitte |kannst du |sag mir |zeig mir |weißt du,? )*wo (bin ich|ich( gerade| jetzt)? bin|ist mein (handy|telefon))" + NOW, "^\\W*(bitte |kannst du |könntest du )*(zeige?|sage?|gib|finde|lies|wie ist|was ist)\\b.{0,8}\\b(mein(en|e)?|den) (aktuellen? |genauen? )*(standort|position)( meines handys)?" + NOW,
+        "^\\W*où (suis-je|je suis)\\W*$", "^\\W*dónde estoy( ahora( mismo)?)?\\W*$", "^\\W*(dove (sono|mi trovo))( ora| adesso)?\\W*$",
+    )
+    private val asked = mapOf(Wish.Picture to picture, Wish.Report to report, Wish.Search to search, Wish.Place to place, Wish.Weather to emptyList(), Wish.Read to emptyList()).mapValues { (_, l) -> l.map { Regex(it, RegexOption.IGNORE_CASE) } }
 }
 
 /**
@@ -115,6 +123,7 @@ class FirstTool(picked: Wish?, asked: Deferred<Heard>?, private val mayRead: Boo
     private var wish = picked
     private var open = true
     private var asked: Deferred<Heard>? = asked
+    private val blind = setOf(Wish.Search.tool, Wish.Weather.tool, "device_info")
     val owed get() = wish != null
 
     /** Whether [delta] of the answer has to wait. */
@@ -126,6 +135,9 @@ class FirstTool(picked: Wish?, asked: Deferred<Heard>?, private val mayRead: Boo
 
     /** The model began to split a job although the person wants a report. That is for research, which shows its plan before it starts. [tried]: this turn has called it already. */
     suspend fun reports(calls: List<ToolCall>, tried: Boolean = false) = !tried && calls.any { it.name == "delegate" } && asked?.await()?.wish == Wish.Report
+
+    /** The model began with the web, the weather or the battery and network for where the person is, which none of them says. [tried]: this turn has read the position, or could not. */
+    suspend fun locates(calls: List<ToolCall>, tried: Boolean) = !tried && calls.isNotEmpty() && calls.all { it.name in blind } && asked?.await()?.wish == Wish.Place
 
     /** What can be said about the message while the model is silent. Null when there is nothing to say, and after the first round. */
     suspend fun line(): String? = if (open) asked?.await()?.line else null
@@ -163,6 +175,7 @@ class FirstTool(picked: Wish?, asked: Deferred<Heard>?, private val mayRead: Boo
                 Wish.Read -> put("source", PageReading.address(texts.last()))
                 Wish.Report -> put("question", SearchCheck.query(Rh(s), s, texts, session, SearchCheck.ASK))
                 Wish.Search -> put("query", SearchCheck.query(Rh(s), s, texts, session))
+                Wish.Place -> {}
                 Wish.Weather -> SearchCheck.place(Rh(s), s, texts, session).takeIf { it.isNotEmpty() }?.let { put("place", it) }
             }
         }.toString(), guardTool)

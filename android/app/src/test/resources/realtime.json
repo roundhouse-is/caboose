@@ -3105,7 +3105,7 @@
      }
     },
     {
-     "tail": "[Background, do not mention unless asked. Now: Wed 16 Dec 2026, 23:41 Asia/Tokyo (GMT+09:00). Next days: Thu 17 Dec, Fri 18 Dec, Sat 19 Dec, Sun 20 Dec, Mon 21 Dec, Tue 22 Dec.]"
+     "tail": "[Background, do not mention unless asked. Now: Wed 16 Dec 2026, 23:41 GMT+09:00. Next days: Thu 17 Dec, Fri 18 Dec, Sat 19 Dec, Sun 20 Dec, Mon 21 Dec, Tue 22 Dec.]"
     },
     {
      "server": {
@@ -3191,7 +3191,7 @@
      }
     },
     {
-     "tail": "[Background, do not mention unless asked. Now: Thu 17 Dec 2026, 00:05 Asia/Tokyo (GMT+09:00). Next days: Fri 18 Dec, Sat 19 Dec, Sun 20 Dec, Mon 21 Dec, Tue 22 Dec, Wed 23 Dec.]"
+     "tail": "[Background, do not mention unless asked. Now: Thu 17 Dec 2026, 00:05 GMT+09:00. Next days: Fri 18 Dec, Sat 19 Dec, Sun 20 Dec, Mon 21 Dec, Tue 22 Dec, Wed 23 Dec.]"
     },
     {
      "server": {
@@ -3290,7 +3290,7 @@
       "content": [
        {
         "type": "input_text",
-        "text": "[Background, do not mention unless asked. Now: Wed 16 Dec 2026, 23:41 Asia/Tokyo (GMT+09:00). Next days: Thu 17 Dec, Fri 18 Dec, Sat 19 Dec, Sun 20 Dec, Mon 21 Dec, Tue 22 Dec.]"
+        "text": "[Background, do not mention unless asked. Now: Wed 16 Dec 2026, 23:41 GMT+09:00. Next days: Thu 17 Dec, Fri 18 Dec, Sat 19 Dec, Sun 20 Dec, Mon 21 Dec, Tue 22 Dec.]"
        }
       ]
      }
@@ -3306,7 +3306,7 @@
       "content": [
        {
         "type": "input_text",
-        "text": "[Background, do not mention unless asked. Now: Thu 17 Dec 2026, 00:05 Asia/Tokyo (GMT+09:00). Next days: Fri 18 Dec, Sat 19 Dec, Sun 20 Dec, Mon 21 Dec, Tue 22 Dec, Wed 23 Dec.]"
+        "text": "[Background, do not mention unless asked. Now: Thu 17 Dec 2026, 00:05 GMT+09:00. Next days: Fri 18 Dec, Sat 19 Dec, Sun 20 Dec, Mon 21 Dec, Tue 22 Dec, Wed 23 Dec.]"
        }
       ]
      }
@@ -3517,7 +3517,7 @@
      }
     },
     {
-     "tail": "[Background, do not mention unless asked. Now: Wed 16 Dec 2026, 23:41 Asia/Tokyo (GMT+09:00). Next days: Thu 17 Dec, Fri 18 Dec, Sat 19 Dec, Sun 20 Dec, Mon 21 Dec, Tue 22 Dec.]"
+     "tail": "[Background, do not mention unless asked. Now: Wed 16 Dec 2026, 23:41 GMT+09:00. Next days: Thu 17 Dec, Fri 18 Dec, Sat 19 Dec, Sun 20 Dec, Mon 21 Dec, Tue 22 Dec.]"
     },
     {
      "server": {
@@ -3619,7 +3619,7 @@
      }
     },
     {
-     "tail": "[Background, do not mention unless asked. Now: Thu 17 Dec 2026, 00:05 Asia/Tokyo (GMT+09:00). Next days: Fri 18 Dec, Sat 19 Dec, Sun 20 Dec, Mon 21 Dec, Tue 22 Dec, Wed 23 Dec.]"
+     "tail": "[Background, do not mention unless asked. Now: Thu 17 Dec 2026, 00:05 GMT+09:00. Next days: Fri 18 Dec, Sat 19 Dec, Sun 20 Dec, Mon 21 Dec, Tue 22 Dec, Wed 23 Dec.]"
     }
    ],
    "sent": [
@@ -3663,7 +3663,7 @@
       "content": [
        {
         "type": "input_text",
-        "text": "[Background, do not mention unless asked. Now: Wed 16 Dec 2026, 23:41 Asia/Tokyo (GMT+09:00). Next days: Thu 17 Dec, Fri 18 Dec, Sat 19 Dec, Sun 20 Dec, Mon 21 Dec, Tue 22 Dec.]"
+        "text": "[Background, do not mention unless asked. Now: Wed 16 Dec 2026, 23:41 GMT+09:00. Next days: Thu 17 Dec, Fri 18 Dec, Sat 19 Dec, Sun 20 Dec, Mon 21 Dec, Tue 22 Dec.]"
        }
       ]
      }
@@ -3688,7 +3688,7 @@
       "content": [
        {
         "type": "input_text",
-        "text": "[Background, do not mention unless asked. Now: Thu 17 Dec 2026, 00:05 Asia/Tokyo (GMT+09:00). Next days: Fri 18 Dec, Sat 19 Dec, Sun 20 Dec, Mon 21 Dec, Tue 22 Dec, Wed 23 Dec.]"
+        "text": "[Background, do not mention unless asked. Now: Thu 17 Dec 2026, 00:05 GMT+09:00. Next days: Fri 18 Dec, Sat 19 Dec, Sun 20 Dec, Mon 21 Dec, Tue 22 Dec, Wed 23 Dec.]"
        }
       ]
      }
@@ -3798,7 +3798,7 @@
      }
     },
     {
-     "tail": "[Background, do not mention unless asked. Now: Wed 16 Dec 2026, 23:41 Asia/Tokyo (GMT+09:00). Next days: Thu 17 Dec, Fri 18 Dec, Sat 19 Dec, Sun 20 Dec, Mon 21 Dec, Tue 22 Dec.]"
+     "tail": "[Background, do not mention unless asked. Now: Wed 16 Dec 2026, 23:41 GMT+09:00. Next days: Thu 17 Dec, Fri 18 Dec, Sat 19 Dec, Sun 20 Dec, Mon 21 Dec, Tue 22 Dec.]"
     },
     {
      "server": {
@@ -3978,7 +3978,7 @@
       "content": [
        {
         "type": "input_text",
-        "text": "[Background, do not mention unless asked. Now: Wed 16 Dec 2026, 23:41 Asia/Tokyo (GMT+09:00). Next days: Thu 17 Dec, Fri 18 Dec, Sat 19 Dec, Sun 20 Dec, Mon 21 Dec, Tue 22 Dec.]"
+        "text": "[Background, do not mention unless asked. Now: Wed 16 Dec 2026, 23:41 GMT+09:00. Next days: Thu 17 Dec, Fri 18 Dec, Sat 19 Dec, Sun 20 Dec, Mon 21 Dec, Tue 22 Dec.]"
        }
       ]
      }
@@ -5029,7 +5029,7 @@
      {
       "type": "function",
       "name": "ask",
-      "description": "Hand a request of the user to the chat model of this chat, which can act: the web, this phone, mail, the calendar, memory and the rest, and it asks the user first where that needs a yes. Call it only when the user asks for something that you cannot answer from the conversation and the background you were given, such as the date and the time. Never call it for small talk, or to guess what the user meant: ask the user. Call it once, with the whole request, and say its answer in your own words.",
+      "description": "Hand a request of the user to the chat model of this chat, which can act: the web, this phone and where it is now, mail, the calendar, memory and the rest, and it asks the user first where that needs a yes. Call it only when the user asks for something that you cannot answer from the conversation and the background you were given, such as the date and the time. Never call it for small talk, or to guess what the user meant: ask the user. Call it once, with the whole request, and say its answer in your own words.",
       "parameters": {
        "type": "object",
        "properties": {
@@ -5244,7 +5244,7 @@
        {
         "type": "function",
         "name": "ask",
-        "description": "Hand a request of the user to the chat model of this chat, which can act: the web, this phone, mail, the calendar, memory and the rest, and it asks the user first where that needs a yes. Call it only when the user asks for something that you cannot answer from the conversation and the background you were given, such as the date and the time. Never call it for small talk, or to guess what the user meant: ask the user. Call it once, with the whole request, and say its answer in your own words.",
+        "description": "Hand a request of the user to the chat model of this chat, which can act: the web, this phone and where it is now, mail, the calendar, memory and the rest, and it asks the user first where that needs a yes. Call it only when the user asks for something that you cannot answer from the conversation and the background you were given, such as the date and the time. Never call it for small talk, or to guess what the user meant: ask the user. Call it once, with the whole request, and say its answer in your own words.",
         "parameters": {
          "type": "object",
          "properties": {
@@ -5321,7 +5321,7 @@
      {
       "type": "function",
       "name": "ask",
-      "description": "Hand a request of the user to the chat model of this chat, which can act: the web, this phone, mail, the calendar, memory and the rest, and it asks the user first where that needs a yes. Call it only when the user asks for something that you cannot answer from the conversation and the background you were given, such as the date and the time. Never call it for small talk, or to guess what the user meant: ask the user. Call it once, with the whole request, and say its answer in your own words.",
+      "description": "Hand a request of the user to the chat model of this chat, which can act: the web, this phone and where it is now, mail, the calendar, memory and the rest, and it asks the user first where that needs a yes. Call it only when the user asks for something that you cannot answer from the conversation and the background you were given, such as the date and the time. Never call it for small talk, or to guess what the user meant: ask the user. Call it once, with the whole request, and say its answer in your own words.",
       "parameters": {
        "type": "object",
        "properties": {
@@ -5667,7 +5667,7 @@
        {
         "type": "function",
         "name": "ask",
-        "description": "Hand a request of the user to the chat model of this chat, which can act: the web, this phone, mail, the calendar, memory and the rest, and it asks the user first where that needs a yes. Call it only when the user asks for something that you cannot answer from the conversation and the background you were given, such as the date and the time. Never call it for small talk, or to guess what the user meant: ask the user. Call it once, with the whole request, and say its answer in your own words.",
+        "description": "Hand a request of the user to the chat model of this chat, which can act: the web, this phone and where it is now, mail, the calendar, memory and the rest, and it asks the user first where that needs a yes. Call it only when the user asks for something that you cannot answer from the conversation and the background you were given, such as the date and the time. Never call it for small talk, or to guess what the user meant: ask the user. Call it once, with the whole request, and say its answer in your own words.",
         "parameters": {
          "type": "object",
          "properties": {
@@ -5765,7 +5765,7 @@
      {
       "type": "function",
       "name": "ask",
-      "description": "Hand a request of the user to the chat model of this chat, which can act: the web, this phone, mail, the calendar, memory and the rest, and it asks the user first where that needs a yes. Call it only when the user asks for something that you cannot answer from the conversation and the background you were given, such as the date and the time. Never call it for small talk, or to guess what the user meant: ask the user. Call it once, with the whole request, and say its answer in your own words.",
+      "description": "Hand a request of the user to the chat model of this chat, which can act: the web, this phone and where it is now, mail, the calendar, memory and the rest, and it asks the user first where that needs a yes. Call it only when the user asks for something that you cannot answer from the conversation and the background you were given, such as the date and the time. Never call it for small talk, or to guess what the user meant: ask the user. Call it once, with the whole request, and say its answer in your own words.",
       "parameters": {
        "type": "object",
        "properties": {
@@ -5948,7 +5948,7 @@
        {
         "type": "function",
         "name": "ask",
-        "description": "Hand a request of the user to the chat model of this chat, which can act: the web, this phone, mail, the calendar, memory and the rest, and it asks the user first where that needs a yes. Call it only when the user asks for something that you cannot answer from the conversation and the background you were given, such as the date and the time. Never call it for small talk, or to guess what the user meant: ask the user. Call it once, with the whole request, and say its answer in your own words.",
+        "description": "Hand a request of the user to the chat model of this chat, which can act: the web, this phone and where it is now, mail, the calendar, memory and the rest, and it asks the user first where that needs a yes. Call it only when the user asks for something that you cannot answer from the conversation and the background you were given, such as the date and the time. Never call it for small talk, or to guess what the user meant: ask the user. Call it once, with the whole request, and say its answer in your own words.",
         "parameters": {
          "type": "object",
          "properties": {
@@ -6006,7 +6006,7 @@
      {
       "type": "function",
       "name": "ask",
-      "description": "Hand a request of the user to the chat model of this chat, which can act: the web, this phone, mail, the calendar, memory and the rest, and it asks the user first where that needs a yes. Call it only when the user asks for something that you cannot answer from the conversation and the background you were given, such as the date and the time. Never call it for small talk, or to guess what the user meant: ask the user. Call it once, with the whole request, and say its answer in your own words.",
+      "description": "Hand a request of the user to the chat model of this chat, which can act: the web, this phone and where it is now, mail, the calendar, memory and the rest, and it asks the user first where that needs a yes. Call it only when the user asks for something that you cannot answer from the conversation and the background you were given, such as the date and the time. Never call it for small talk, or to guess what the user meant: ask the user. Call it once, with the whole request, and say its answer in your own words.",
       "parameters": {
        "type": "object",
        "properties": {
@@ -6192,7 +6192,7 @@
        {
         "type": "function",
         "name": "ask",
-        "description": "Hand a request of the user to the chat model of this chat, which can act: the web, this phone, mail, the calendar, memory and the rest, and it asks the user first where that needs a yes. Call it only when the user asks for something that you cannot answer from the conversation and the background you were given, such as the date and the time. Never call it for small talk, or to guess what the user meant: ask the user. Call it once, with the whole request, and say its answer in your own words.",
+        "description": "Hand a request of the user to the chat model of this chat, which can act: the web, this phone and where it is now, mail, the calendar, memory and the rest, and it asks the user first where that needs a yes. Call it only when the user asks for something that you cannot answer from the conversation and the background you were given, such as the date and the time. Never call it for small talk, or to guess what the user meant: ask the user. Call it once, with the whole request, and say its answer in your own words.",
         "parameters": {
          "type": "object",
          "properties": {
@@ -6250,7 +6250,7 @@
      {
       "type": "function",
       "name": "ask",
-      "description": "Hand a request of the user to the chat model of this chat, which can act: the web, this phone, mail, the calendar, memory and the rest, and it asks the user first where that needs a yes. Call it only when the user asks for something that you cannot answer from the conversation and the background you were given, such as the date and the time. Never call it for small talk, or to guess what the user meant: ask the user. Call it once, with the whole request, and say its answer in your own words.",
+      "description": "Hand a request of the user to the chat model of this chat, which can act: the web, this phone and where it is now, mail, the calendar, memory and the rest, and it asks the user first where that needs a yes. Call it only when the user asks for something that you cannot answer from the conversation and the background you were given, such as the date and the time. Never call it for small talk, or to guess what the user meant: ask the user. Call it once, with the whole request, and say its answer in your own words.",
       "parameters": {
        "type": "object",
        "properties": {
@@ -6441,7 +6441,7 @@
        {
         "type": "function",
         "name": "ask",
-        "description": "Hand a request of the user to the chat model of this chat, which can act: the web, this phone, mail, the calendar, memory and the rest, and it asks the user first where that needs a yes. Call it only when the user asks for something that you cannot answer from the conversation and the background you were given, such as the date and the time. Never call it for small talk, or to guess what the user meant: ask the user. Call it once, with the whole request, and say its answer in your own words.",
+        "description": "Hand a request of the user to the chat model of this chat, which can act: the web, this phone and where it is now, mail, the calendar, memory and the rest, and it asks the user first where that needs a yes. Call it only when the user asks for something that you cannot answer from the conversation and the background you were given, such as the date and the time. Never call it for small talk, or to guess what the user meant: ask the user. Call it once, with the whole request, and say its answer in your own words.",
         "parameters": {
          "type": "object",
          "properties": {
@@ -6561,7 +6561,7 @@
      }
     },
     {
-     "tail": "[Background, do not mention unless asked. Now: Wed 16 Dec 2026, 23:41 Asia/Tokyo (GMT+09:00).]"
+     "tail": "[Background, do not mention unless asked. Now: Wed 16 Dec 2026, 23:41 GMT+09:00.]"
     },
     {
      "server": {
@@ -6709,7 +6709,7 @@
       "content": [
        {
         "type": "input_text",
-        "text": "[Background, do not mention unless asked. Now: Wed 16 Dec 2026, 23:41 Asia/Tokyo (GMT+09:00).]"
+        "text": "[Background, do not mention unless asked. Now: Wed 16 Dec 2026, 23:41 GMT+09:00.]"
        }
       ]
      }
@@ -6804,7 +6804,7 @@
      }
     },
     {
-     "tail": "[Background, do not mention unless asked. Now: Wed 16 Dec 2026, 23:41 Asia/Tokyo (GMT+09:00).]"
+     "tail": "[Background, do not mention unless asked. Now: Wed 16 Dec 2026, 23:41 GMT+09:00.]"
     },
     {
      "server": {
@@ -6944,7 +6944,7 @@
       "content": [
        {
         "type": "input_text",
-        "text": "[Background, do not mention unless asked. Now: Wed 16 Dec 2026, 23:41 Asia/Tokyo (GMT+09:00).]"
+        "text": "[Background, do not mention unless asked. Now: Wed 16 Dec 2026, 23:41 GMT+09:00.]"
        }
       ]
      }
@@ -7038,7 +7038,7 @@
      }
     },
     {
-     "tail": "[Background, do not mention unless asked. Now: Wed 16 Dec 2026, 23:41 Asia/Tokyo (GMT+09:00).]"
+     "tail": "[Background, do not mention unless asked. Now: Wed 16 Dec 2026, 23:41 GMT+09:00.]"
     },
     {
      "server": {
@@ -7134,7 +7134,7 @@
      }
     },
     {
-     "tail": "[Background, do not mention unless asked. Now: Wed 16 Dec 2026, 23:41 Asia/Tokyo (GMT+09:00).]"
+     "tail": "[Background, do not mention unless asked. Now: Wed 16 Dec 2026, 23:41 GMT+09:00.]"
     }
    ],
    "sent": [
@@ -7178,7 +7178,7 @@
       "content": [
        {
         "type": "input_text",
-        "text": "[Background, do not mention unless asked. Now: Wed 16 Dec 2026, 23:41 Asia/Tokyo (GMT+09:00).]"
+        "text": "[Background, do not mention unless asked. Now: Wed 16 Dec 2026, 23:41 GMT+09:00.]"
        }
       ]
      }
@@ -7203,7 +7203,7 @@
       "content": [
        {
         "type": "input_text",
-        "text": "[Background, do not mention unless asked. Now: Wed 16 Dec 2026, 23:41 Asia/Tokyo (GMT+09:00).]"
+        "text": "[Background, do not mention unless asked. Now: Wed 16 Dec 2026, 23:41 GMT+09:00.]"
        }
       ]
      }
@@ -7295,7 +7295,7 @@
      }
     },
     {
-     "tail": "[Background, do not mention unless asked. Now: Wed 16 Dec 2026, 23:41 Asia/Tokyo (GMT+09:00).]"
+     "tail": "[Background, do not mention unless asked. Now: Wed 16 Dec 2026, 23:41 GMT+09:00.]"
     },
     {
      "server": {
@@ -7394,7 +7394,7 @@
      }
     },
     {
-     "tail": "[Background, do not mention unless asked. Now: Wed 16 Dec 2026, 23:41 Asia/Tokyo (GMT+09:00).]"
+     "tail": "[Background, do not mention unless asked. Now: Wed 16 Dec 2026, 23:41 GMT+09:00.]"
     }
    ],
    "sent": [
@@ -7438,7 +7438,7 @@
       "content": [
        {
         "type": "input_text",
-        "text": "[Background, do not mention unless asked. Now: Wed 16 Dec 2026, 23:41 Asia/Tokyo (GMT+09:00).]"
+        "text": "[Background, do not mention unless asked. Now: Wed 16 Dec 2026, 23:41 GMT+09:00.]"
        }
       ]
      }
@@ -7463,7 +7463,7 @@
       "content": [
        {
         "type": "input_text",
-        "text": "[Background, do not mention unless asked. Now: Wed 16 Dec 2026, 23:41 Asia/Tokyo (GMT+09:00).]"
+        "text": "[Background, do not mention unless asked. Now: Wed 16 Dec 2026, 23:41 GMT+09:00.]"
        }
       ]
      }
@@ -7555,7 +7555,7 @@
      }
     },
     {
-     "tail": "[Background, do not mention unless asked. Now: Wed 16 Dec 2026, 23:41 Asia/Tokyo (GMT+09:00).]"
+     "tail": "[Background, do not mention unless asked. Now: Wed 16 Dec 2026, 23:41 GMT+09:00.]"
     },
     {
      "server": {
@@ -7644,7 +7644,7 @@
      }
     },
     {
-     "tail": "[Background, do not mention unless asked. Now: Wed 16 Dec 2026, 23:41 Asia/Tokyo (GMT+09:00).]"
+     "tail": "[Background, do not mention unless asked. Now: Wed 16 Dec 2026, 23:41 GMT+09:00.]"
     }
    ],
    "sent": [
@@ -7688,7 +7688,7 @@
       "content": [
        {
         "type": "input_text",
-        "text": "[Background, do not mention unless asked. Now: Wed 16 Dec 2026, 23:41 Asia/Tokyo (GMT+09:00).]"
+        "text": "[Background, do not mention unless asked. Now: Wed 16 Dec 2026, 23:41 GMT+09:00.]"
        }
       ]
      }
@@ -7704,7 +7704,7 @@
       "content": [
        {
         "type": "input_text",
-        "text": "[Background, do not mention unless asked. Now: Wed 16 Dec 2026, 23:41 Asia/Tokyo (GMT+09:00).]"
+        "text": "[Background, do not mention unless asked. Now: Wed 16 Dec 2026, 23:41 GMT+09:00.]"
        }
       ]
      }
@@ -7795,7 +7795,7 @@
      }
     },
     {
-     "tail": "[Background, do not mention unless asked. Now: Wed 16 Dec 2026, 23:41 Asia/Tokyo (GMT+09:00).]"
+     "tail": "[Background, do not mention unless asked. Now: Wed 16 Dec 2026, 23:41 GMT+09:00.]"
     },
     {
      "server": {
@@ -7928,7 +7928,7 @@
       "content": [
        {
         "type": "input_text",
-        "text": "[Background, do not mention unless asked. Now: Wed 16 Dec 2026, 23:41 Asia/Tokyo (GMT+09:00).]"
+        "text": "[Background, do not mention unless asked. Now: Wed 16 Dec 2026, 23:41 GMT+09:00.]"
        }
       ]
      }
@@ -8615,7 +8615,7 @@
      }
     },
     {
-     "tail": "[Background, do not mention unless asked. Now: Wed 16 Dec 2026, 23:41 Asia/Tokyo (GMT+09:00).]"
+     "tail": "[Background, do not mention unless asked. Now: Wed 16 Dec 2026, 23:41 GMT+09:00.]"
     },
     {
      "server": {
@@ -8729,7 +8729,7 @@
       "content": [
        {
         "type": "input_text",
-        "text": "[Background, do not mention unless asked. Now: Wed 16 Dec 2026, 23:41 Asia/Tokyo (GMT+09:00).]"
+        "text": "[Background, do not mention unless asked. Now: Wed 16 Dec 2026, 23:41 GMT+09:00.]"
        }
       ]
      }
@@ -8823,7 +8823,7 @@
      }
     },
     {
-     "tail": "[Background, do not mention unless asked. Now: Wed 16 Dec 2026, 23:41 Asia/Tokyo (GMT+09:00).]"
+     "tail": "[Background, do not mention unless asked. Now: Wed 16 Dec 2026, 23:41 GMT+09:00.]"
     },
     {
      "server": {
@@ -8962,7 +8962,7 @@
       "content": [
        {
         "type": "input_text",
-        "text": "[Background, do not mention unless asked. Now: Wed 16 Dec 2026, 23:41 Asia/Tokyo (GMT+09:00).]"
+        "text": "[Background, do not mention unless asked. Now: Wed 16 Dec 2026, 23:41 GMT+09:00.]"
        }
       ]
      }
@@ -9058,7 +9058,7 @@
      }
     },
     {
-     "tail": "[Background, do not mention unless asked. Now: Wed 16 Dec 2026, 23:41 Asia/Tokyo (GMT+09:00).]"
+     "tail": "[Background, do not mention unless asked. Now: Wed 16 Dec 2026, 23:41 GMT+09:00.]"
     },
     {
      "server": {
@@ -9153,7 +9153,7 @@
      }
     },
     {
-     "tail": "[Background, do not mention unless asked. Now: Wed 16 Dec 2026, 23:41 Asia/Tokyo (GMT+09:00).]"
+     "tail": "[Background, do not mention unless asked. Now: Wed 16 Dec 2026, 23:41 GMT+09:00.]"
     }
    ],
    "sent": [
@@ -9197,7 +9197,7 @@
       "content": [
        {
         "type": "input_text",
-        "text": "[Background, do not mention unless asked. Now: Wed 16 Dec 2026, 23:41 Asia/Tokyo (GMT+09:00).]"
+        "text": "[Background, do not mention unless asked. Now: Wed 16 Dec 2026, 23:41 GMT+09:00.]"
        }
       ]
      }
@@ -9222,7 +9222,7 @@
       "content": [
        {
         "type": "input_text",
-        "text": "[Background, do not mention unless asked. Now: Wed 16 Dec 2026, 23:41 Asia/Tokyo (GMT+09:00).]"
+        "text": "[Background, do not mention unless asked. Now: Wed 16 Dec 2026, 23:41 GMT+09:00.]"
        }
       ]
      }
@@ -9316,7 +9316,7 @@
      }
     },
     {
-     "tail": "[Background, do not mention unless asked. Now: Wed 16 Dec 2026, 23:41 Asia/Tokyo (GMT+09:00).]"
+     "tail": "[Background, do not mention unless asked. Now: Wed 16 Dec 2026, 23:41 GMT+09:00.]"
     },
     {
      "server": {
@@ -9408,7 +9408,7 @@
      }
     },
     {
-     "tail": "[Background, do not mention unless asked. Now: Wed 16 Dec 2026, 23:41 Asia/Tokyo (GMT+09:00).]"
+     "tail": "[Background, do not mention unless asked. Now: Wed 16 Dec 2026, 23:41 GMT+09:00.]"
     }
    ],
    "sent": [
@@ -9452,7 +9452,7 @@
       "content": [
        {
         "type": "input_text",
-        "text": "[Background, do not mention unless asked. Now: Wed 16 Dec 2026, 23:41 Asia/Tokyo (GMT+09:00).]"
+        "text": "[Background, do not mention unless asked. Now: Wed 16 Dec 2026, 23:41 GMT+09:00.]"
        }
       ]
      }
@@ -9477,7 +9477,7 @@
       "content": [
        {
         "type": "input_text",
-        "text": "[Background, do not mention unless asked. Now: Wed 16 Dec 2026, 23:41 Asia/Tokyo (GMT+09:00).]"
+        "text": "[Background, do not mention unless asked. Now: Wed 16 Dec 2026, 23:41 GMT+09:00.]"
        }
       ]
      }
@@ -9571,7 +9571,7 @@
      }
     },
     {
-     "tail": "[Background, do not mention unless asked. Now: Wed 16 Dec 2026, 23:41 Asia/Tokyo (GMT+09:00).]"
+     "tail": "[Background, do not mention unless asked. Now: Wed 16 Dec 2026, 23:41 GMT+09:00.]"
     },
     {
      "server": {
@@ -9710,7 +9710,7 @@
       "content": [
        {
         "type": "input_text",
-        "text": "[Background, do not mention unless asked. Now: Wed 16 Dec 2026, 23:41 Asia/Tokyo (GMT+09:00).]"
+        "text": "[Background, do not mention unless asked. Now: Wed 16 Dec 2026, 23:41 GMT+09:00.]"
        }
       ]
      }
@@ -9806,7 +9806,7 @@
      }
     },
     {
-     "tail": "[Background, do not mention unless asked. Now: Wed 16 Dec 2026, 23:41 Asia/Tokyo (GMT+09:00).]"
+     "tail": "[Background, do not mention unless asked. Now: Wed 16 Dec 2026, 23:41 GMT+09:00.]"
     },
     {
      "server": {
@@ -9947,7 +9947,7 @@
       "content": [
        {
         "type": "input_text",
-        "text": "[Background, do not mention unless asked. Now: Wed 16 Dec 2026, 23:41 Asia/Tokyo (GMT+09:00).]"
+        "text": "[Background, do not mention unless asked. Now: Wed 16 Dec 2026, 23:41 GMT+09:00.]"
        }
       ]
      }
@@ -10042,7 +10042,7 @@
      }
     },
     {
-     "tail": "[Background, do not mention unless asked. Now: Wed 16 Dec 2026, 23:41 Asia/Tokyo (GMT+09:00).]"
+     "tail": "[Background, do not mention unless asked. Now: Wed 16 Dec 2026, 23:41 GMT+09:00.]"
     },
     {
      "server": {
@@ -10154,7 +10154,7 @@
       "content": [
        {
         "type": "input_text",
-        "text": "[Background, do not mention unless asked. Now: Wed 16 Dec 2026, 23:41 Asia/Tokyo (GMT+09:00).]"
+        "text": "[Background, do not mention unless asked. Now: Wed 16 Dec 2026, 23:41 GMT+09:00.]"
        }
       ]
      }
@@ -10199,7 +10199,7 @@
      {
       "type": "function",
       "name": "ask",
-      "description": "Hand a request of the user to the chat model of this chat, which can act: the web, this phone, mail, the calendar, memory and the rest, and it asks the user first where that needs a yes. Call it only when the user asks for something that you cannot answer from the conversation and the background you were given, such as the date and the time. Never call it for small talk, or to guess what the user meant: ask the user. Call it once, with the whole request, and say its answer in your own words.",
+      "description": "Hand a request of the user to the chat model of this chat, which can act: the web, this phone and where it is now, mail, the calendar, memory and the rest, and it asks the user first where that needs a yes. Call it only when the user asks for something that you cannot answer from the conversation and the background you were given, such as the date and the time. Never call it for small talk, or to guess what the user meant: ask the user. Call it once, with the whole request, and say its answer in your own words.",
       "parameters": {
        "type": "object",
        "properties": {
@@ -10477,7 +10477,7 @@
        {
         "type": "function",
         "name": "ask",
-        "description": "Hand a request of the user to the chat model of this chat, which can act: the web, this phone, mail, the calendar, memory and the rest, and it asks the user first where that needs a yes. Call it only when the user asks for something that you cannot answer from the conversation and the background you were given, such as the date and the time. Never call it for small talk, or to guess what the user meant: ask the user. Call it once, with the whole request, and say its answer in your own words.",
+        "description": "Hand a request of the user to the chat model of this chat, which can act: the web, this phone and where it is now, mail, the calendar, memory and the rest, and it asks the user first where that needs a yes. Call it only when the user asks for something that you cannot answer from the conversation and the background you were given, such as the date and the time. Never call it for small talk, or to guess what the user meant: ask the user. Call it once, with the whole request, and say its answer in your own words.",
         "parameters": {
          "type": "object",
          "properties": {
@@ -10551,7 +10551,7 @@
      {
       "type": "function",
       "name": "ask",
-      "description": "Hand a request of the user to the chat model of this chat, which can act: the web, this phone, mail, the calendar, memory and the rest, and it asks the user first where that needs a yes. Call it only when the user asks for something that you cannot answer from the conversation and the background you were given, such as the date and the time. Never call it for small talk, or to guess what the user meant: ask the user. Call it once, with the whole request, and say its answer in your own words.",
+      "description": "Hand a request of the user to the chat model of this chat, which can act: the web, this phone and where it is now, mail, the calendar, memory and the rest, and it asks the user first where that needs a yes. Call it only when the user asks for something that you cannot answer from the conversation and the background you were given, such as the date and the time. Never call it for small talk, or to guess what the user meant: ask the user. Call it once, with the whole request, and say its answer in your own words.",
       "parameters": {
        "type": "object",
        "properties": {
@@ -10821,7 +10821,7 @@
        {
         "type": "function",
         "name": "ask",
-        "description": "Hand a request of the user to the chat model of this chat, which can act: the web, this phone, mail, the calendar, memory and the rest, and it asks the user first where that needs a yes. Call it only when the user asks for something that you cannot answer from the conversation and the background you were given, such as the date and the time. Never call it for small talk, or to guess what the user meant: ask the user. Call it once, with the whole request, and say its answer in your own words.",
+        "description": "Hand a request of the user to the chat model of this chat, which can act: the web, this phone and where it is now, mail, the calendar, memory and the rest, and it asks the user first where that needs a yes. Call it only when the user asks for something that you cannot answer from the conversation and the background you were given, such as the date and the time. Never call it for small talk, or to guess what the user meant: ask the user. Call it once, with the whole request, and say its answer in your own words.",
         "parameters": {
          "type": "object",
          "properties": {
@@ -10890,7 +10890,7 @@
      {
       "type": "function",
       "name": "ask",
-      "description": "Hand a request of the user to the chat model of this chat, which can act: the web, this phone, mail, the calendar, memory and the rest, and it asks the user first where that needs a yes. Call it only when the user asks for something that you cannot answer from the conversation and the background you were given, such as the date and the time. Never call it for small talk, or to guess what the user meant: ask the user. Call it once, with the whole request, and say its answer in your own words.",
+      "description": "Hand a request of the user to the chat model of this chat, which can act: the web, this phone and where it is now, mail, the calendar, memory and the rest, and it asks the user first where that needs a yes. Call it only when the user asks for something that you cannot answer from the conversation and the background you were given, such as the date and the time. Never call it for small talk, or to guess what the user meant: ask the user. Call it once, with the whole request, and say its answer in your own words.",
       "parameters": {
        "type": "object",
        "properties": {
@@ -11081,7 +11081,7 @@
        {
         "type": "function",
         "name": "ask",
-        "description": "Hand a request of the user to the chat model of this chat, which can act: the web, this phone, mail, the calendar, memory and the rest, and it asks the user first where that needs a yes. Call it only when the user asks for something that you cannot answer from the conversation and the background you were given, such as the date and the time. Never call it for small talk, or to guess what the user meant: ask the user. Call it once, with the whole request, and say its answer in your own words.",
+        "description": "Hand a request of the user to the chat model of this chat, which can act: the web, this phone and where it is now, mail, the calendar, memory and the rest, and it asks the user first where that needs a yes. Call it only when the user asks for something that you cannot answer from the conversation and the background you were given, such as the date and the time. Never call it for small talk, or to guess what the user meant: ask the user. Call it once, with the whole request, and say its answer in your own words.",
         "parameters": {
          "type": "object",
          "properties": {
@@ -12728,7 +12728,7 @@
  "ask": {
   "type": "function",
   "name": "ask",
-  "description": "Hand a request of the user to the chat model of this chat, which can act: the web, this phone, mail, the calendar, memory and the rest, and it asks the user first where that needs a yes. Call it only when the user asks for something that you cannot answer from the conversation and the background you were given, such as the date and the time. Never call it for small talk, or to guess what the user meant: ask the user. Call it once, with the whole request, and say its answer in your own words.",
+  "description": "Hand a request of the user to the chat model of this chat, which can act: the web, this phone and where it is now, mail, the calendar, memory and the rest, and it asks the user first where that needs a yes. Call it only when the user asks for something that you cannot answer from the conversation and the background you were given, such as the date and the time. Never call it for small talk, or to guess what the user meant: ask the user. Call it once, with the whole request, and say its answer in your own words.",
   "parameters": {
    "type": "object",
    "properties": {
@@ -12837,12 +12837,12 @@
   {
    "now": "2026-12-16T23:41:00",
    "zone": "Asia/Tokyo",
-   "tail": "[Background, do not mention unless asked. Now: Wed 16 Dec 2026, 23:41 Asia/Tokyo (GMT+09:00). Next days: Thu 17 Dec, Fri 18 Dec, Sat 19 Dec, Sun 20 Dec, Mon 21 Dec, Tue 22 Dec.]"
+   "tail": "[Background, do not mention unless asked. Now: Wed 16 Dec 2026, 23:41 GMT+09:00. Next days: Thu 17 Dec, Fri 18 Dec, Sat 19 Dec, Sun 20 Dec, Mon 21 Dec, Tue 22 Dec.]"
   },
   {
    "now": "2026-12-17T00:05:00",
    "zone": "Asia/Tokyo",
-   "tail": "[Background, do not mention unless asked. Now: Thu 17 Dec 2026, 00:05 Asia/Tokyo (GMT+09:00). Next days: Fri 18 Dec, Sat 19 Dec, Sun 20 Dec, Mon 21 Dec, Tue 22 Dec, Wed 23 Dec.]"
+   "tail": "[Background, do not mention unless asked. Now: Thu 17 Dec 2026, 00:05 GMT+09:00. Next days: Fri 18 Dec, Sat 19 Dec, Sun 20 Dec, Mon 21 Dec, Tue 22 Dec, Wed 23 Dec.]"
   }
  ],
  "echo": [

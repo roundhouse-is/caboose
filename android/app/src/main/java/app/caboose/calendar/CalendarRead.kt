@@ -411,7 +411,7 @@ object CalendarRead {
             .sortedWith(compareBy({ maxOf(first(it, z), w.from.toLocalDate()) }, { !it.allDay }, { it.begin }, { it.title }))
         val exact = open.filter { hits(it, want) == want.size }
         val found = exact.ifEmpty { open.filter { hits(it, want) > 0 } }
-        val lines = mutableListOf("${span(w)}. Now: ${day.format(now)}, ${clock.format(now)}, ${z.id}.")
+        val lines = mutableListOf("${span(w)}. Now: ${day.format(now)}, ${clock.format(now)}, ${app.caboose.agent.clockWords(now.withZoneSameInstant(z))}.")
         if (w.cut) lines += "Only the first $MAX_DAYS days of that time were read."
         if (found.isEmpty()) {
             lines += when {

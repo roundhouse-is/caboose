@@ -64,6 +64,12 @@ class StrictToolsTest {
         assertEquals(j("""{"query":"bills","since":{}}"""), j(c.args))
     }
 
+    @Test fun aPlaceCalledNullIsLeftOut() {
+        fun args(a: String) = StrictTools.placed(ToolCall("1", "location_read", a)).args
+        assertEquals("{}", args("""{"from":"null","to":"null"}""")); assertEquals("{}", args("""{"place":null}"""))
+        for (a in listOf("""{"to":"Nullweg 3"}""", """{"query":"null","place":"Selvhaven"}""", "", "not json")) assertEquals(a, args(a))
+    }
+
     @Test fun onlyFactsTurnItOn() {
         val m = RhModel("m", "text", "m", false)
         assertFalse(StrictTools.on(Tri.Unknown, m))

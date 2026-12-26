@@ -411,7 +411,7 @@ object CalendarAdd {
                     put("properties", buildJsonObject {
                         put("title", p()); put("start", p("Local, like 2026-12-19T21:40, or only the date for all day")); put("end", p("For all day the last day"))
                         put("weekday", p("Only if the source writes one beside the date: that word")); put("location", p()); put("notes", p())
-                        put("zone", p("Like America/New_York, if not the phone's"))
+                        put("zone", p("Only if one is named, as America/New_York"))
                         put("uid", p("Only to change an event in a calendar through an account: the id shown with the event"))
                     })
                     put("required", JsonArray(listOf("title", "start").map(::JsonPrimitive)))
