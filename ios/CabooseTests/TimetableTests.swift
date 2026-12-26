@@ -333,7 +333,7 @@ import UserNotifications
         s.on("/v1/systemone") { r in
             let body = JSON.parse(r.body)
             guard body?["questions"]?[RunCheck.name] != nil, let p = chance(body?["state"]?["answer"]?.text ?? "") else { return .json(503, "{}") }
-            return .json(200, #"{"answers":{"asks":{"noul":\#(p)}}}"#)
+            return .json(200, #"{"answers":{"asks":{"probabilities":{"asks":\#(p),"result":\#(1 - p)}}}}"#)
         }
         let (r, t, seen) = try table(s)
         var d = draft(tools: tools); d.prompt = Self.morning
@@ -496,17 +496,18 @@ import UserNotifications
         c.resolve(.no); await c.wait(); await t.serve()
         #expect(a.last?.end == .ok && judged(s).isEmpty && s.chats.count == 2, "the run keeps the end that a no gives it")
     }
-    @Test(arguments: [nil, 0.6]) func withoutASureAnswerTheRunCountsAsToday(_ p: Double?) async throws {
+    @Test(arguments: [nil, 0.4]) func withoutASureAnswerTheRunCountsAsToday(_ p: Double?) async throws {
         let s = try StandIn(.words(Self.asks), models: Self.deciding), (_, t, seen, a) = try morning(s, chance: { _ in p })
         await t.serve()
         #expect(a.last?.end == .ok && s.chats.count == 1 && seen.posted.map(\.title) == ["Morning"] && judged(s).count == 1)
     }
     @Test func theWordsAndLimitsAreTheSameOnBothPhones() throws {
         let v = try vectors("run-told")
-        #expect(v["line"]?.text == RunCheck.line && v["question"]?.text == RunCheck.question.words && v["again"]?.text == RunCheck.again && v["asksFrom"]?.double == RunCheck.asksFrom)
+        #expect(v["line"]?.text == RunCheck.line && v["question"]?.text == RunCheck.question.words && v["again"]?.text == RunCheck.again)
+        #expect(v["options"] == .object(RunCheck.question.options.map { JSON.Field($0.0, .string($0.1)) }))
         #expect(v["title"]?.text == RunCheck.title(v["name"]?.text ?? "") && v["waits"]?.text == RunCheck.waits)
         for c in try #require(v["scores"]?.items) {
-            let scored: Scored = c["p"]?.double.map { .of(.obj((RunCheck.name, .obj(("noul", .of($0)))))) } ?? .of(.obj())
+            let scored: Scored = c["odds"]?.fields.map { _ in .of(.obj((RunCheck.name, .obj(("probabilities", c["odds"]!))))) } ?? .of(.obj())
             #expect(RunCheck.asks(scored) == c["asks"]?.flag, "\(c.encoded)")
         }
         #expect(!RunCheck.asks(.missing) && !RunCheck.asks(.silent))

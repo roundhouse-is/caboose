@@ -48,7 +48,7 @@ After the answer, a decision model is asked whether the answer did the task or o
 | Stands under something the run made to look at: a document, a picture, the weather, entries in the calendar | Done, and the model is not asked. A question there is an offer |
 | Only asks, and the run has changed, sent and paid nothing | One more try in the same run, never a second one. When the server fails in it, the first question stands |
 | Only asks again, or asks after the run did something | The run **needs you**. The notice is titled "Morning reading needs you" and shows what is asked. Reply on it answers, and **Reply** on the Timetable opens the chat to write in. Your next message in that chat settles it; opening it or a later run does not |
-| Not sure, no answer in 10 seconds, or no decision model | Done, as the answer stands |
+| As likely one as the other, no answer in 10 seconds, or no decision model | Done, as the answer stands |
 
 ## Draft card
 

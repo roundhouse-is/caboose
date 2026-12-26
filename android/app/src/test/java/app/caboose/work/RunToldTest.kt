@@ -136,7 +136,7 @@ class RunToldTest {
         if (body["questions"]?.jsonObject?.containsKey(RunCheck.NAME) != true) return MockResponse().setResponseCode(503)
         judged += body
         val p = chance(body["state"]!!.jsonObject.text("answer")) ?: return MockResponse().setResponseCode(503)
-        return json("""{"answers":{"${RunCheck.NAME}":{"noul":$p}}}""")
+        return json("""{"answers":{"${RunCheck.NAME}":{"probabilities":{"asks":$p,"result":${1 - p}}}}}""")
     }
 
     private fun mcp(raw: String, body: JsonObject): MockResponse {
@@ -504,7 +504,7 @@ class RunToldTest {
     }
 
     @Test fun withoutASureAnswerTheRunCountsAsToday() = runBlocking {
-        for ((name, set) in listOf<Pair<String, () -> Unit>>("no decision model" to { serve() }, "busy" to { serve(DECISION); chance = { null } }, "unsure" to { serve(DECISION); chance = { 0.6 } })) {
+        for ((name, set) in listOf<Pair<String, () -> Unit>>("no decision model" to { serve() }, "busy" to { serve(DECISION); chance = { null } }, "unsure" to { serve(DECISION); chance = { 0.4 } })) {
             chats.clear(); set(); answers = listOf(words(ASKS))
             val id = plan(EVERY_MORNING)
             assertEquals(name, "ok", run(id).status)
@@ -515,11 +515,10 @@ class RunToldTest {
 
     @Test fun theWordsAndLimitsAreTheSameOnBothPhones() {
         assertEquals(v.text("line"), RunCheck.LINE); assertEquals(v.text("question"), RunCheck.QUESTION); assertEquals(v.text("again"), RunCheck.AGAIN)
-        assertEquals(v["asksFrom"]!!.jsonPrimitive.double, RunCheck.ASKS_FROM, 0.0)
+        assertEquals(v["options"]!!.jsonObject.mapValues { it.value.jsonPrimitive.content }, RunCheck.OPTIONS)
         assertEquals(v.text("title"), RunCheck.title(v.text("name"))); assertEquals(v.text("waits"), RunCheck.WAITS)
         for (c in v["scores"]!!.jsonArray.map { it.jsonObject }) {
-            val p = c["p"]!!.jsonPrimitive.doubleOrNull
-            val s = Scored.Of(buildJsonObject { putJsonObject(RunCheck.NAME) { put("noul", p) } })
+            val s = Scored.Of(buildJsonObject { putJsonObject(RunCheck.NAME) { put("probabilities", c["odds"]!!) } })
             assertEquals(c.text("name"), c["asks"]!!.jsonPrimitive.boolean, RunCheck.asks(s))
         }
         assertFalse(RunCheck.asks(Scored.Missing) || RunCheck.asks(Scored.Silent))
