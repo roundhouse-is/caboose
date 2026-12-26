@@ -5783,6 +5783,188 @@
           "cancelByQuote": "",
           "cancelUrl": ""
         }
+      },
+      {
+        "id": "keys-of-one-entry",
+        "why": "Models write one entry with the fields as its keys, with units of the paper's language.",
+        "text": [
+          "Vertrag Tonwelle",
+          "Tonwelle GmbH",
+          "Premium, monatlich 12,99 EUR",
+          "Vertragsbeginn: 01.03.2026",
+          "Mindestlaufzeit: 12 Monate",
+          "Kündigungsfrist: 1 Monat zum Ende der Laufzeit",
+          "Verlängerung um 12 Monate",
+          "Kündigen unter https://tonwelle.example/kuendigen"
+        ],
+        "sender": "rechnung@tonwelle.example",
+        "answer": {
+          "entries": [
+            {
+              "mail": "1",
+              "kind": "subscription",
+              "words": "A subscription",
+              "value": "Premium",
+              "quote": "Premium, monatlich 12,99 EUR",
+              "provider": "Tonwelle GmbH",
+              "what": "music streaming",
+              "billing": "monatlich",
+              "terms": "Vertragsbeginn: 01.03.2026\nMindestlaufzeit: 12 Monate\nKündigungsfrist: 1 Monat zum Ende der Laufzeit\nVerlängerung um 12 Monate",
+              "start": "2026-03-01",
+              "term": "12 Monate",
+              "notice": "1 Monat",
+              "renewal": "12 Monate",
+              "cancel_url": "https://tonwelle.example/kuendigen"
+            }
+          ]
+        },
+        "expect": {
+          "provider": "Tonwelle GmbH",
+          "what": "music streaming",
+          "billing": "month",
+          "start": "2026-03-01",
+          "startQuote": "Vertragsbeginn: 01.03.2026\nMindestlaufzeit: 12 Monate\nKündigungsfrist: 1 Monat zum Ende der Laufzeit\nVerlängerung um 12 Monate",
+          "term": "12 months",
+          "termQuote": "Vertragsbeginn: 01.03.2026\nMindestlaufzeit: 12 Monate\nKündigungsfrist: 1 Monat zum Ende der Laufzeit\nVerlängerung um 12 Monate",
+          "notice": "1 month",
+          "noticeQuote": "Vertragsbeginn: 01.03.2026\nMindestlaufzeit: 12 Monate\nKündigungsfrist: 1 Monat zum Ende der Laufzeit\nVerlängerung um 12 Monate",
+          "renewal": "12 months",
+          "renewalQuote": "Vertragsbeginn: 01.03.2026\nMindestlaufzeit: 12 Monate\nKündigungsfrist: 1 Monat zum Ende der Laufzeit\nVerlängerung um 12 Monate",
+          "cancelBy": "",
+          "cancelByQuote": "",
+          "cancelUrl": "https://tonwelle.example/kuendigen",
+          "cancelUrlQuote": "Kündigen unter https://tonwelle.example/kuendigen"
+        }
+      },
+      {
+        "id": "time-of-the-bill-is-no-contract",
+        "why": "The month that a bill is for is taken for the contract by models. No day and no term come of it.",
+        "text": [
+          "Kraftwerk Nord",
+          "Rechnung Nr. 4417",
+          "Mobilfunk Tarif M",
+          "Zeitraum: 01.12.2026 - 31.12.2026",
+          "Gesamtbetrag 19,99 EUR"
+        ],
+        "sender": "rechnung@netz.example",
+        "answer": {
+          "entries": [
+            {
+              "mail": "1",
+              "kind": "subscription",
+              "words": "A subscription",
+              "value": "Mobilfunk Tarif M",
+              "quote": "Mobilfunk Tarif M",
+              "billing": "month",
+              "terms": "Zeitraum: 01.12.2026 - 31.12.2026",
+              "start": "2026-12-01",
+              "term": "1 Monat",
+              "renewal": "none",
+              "cancel_by": "2026-12-31"
+            }
+          ]
+        },
+        "expect": {
+          "provider": "",
+          "what": "",
+          "billing": "month",
+          "start": "",
+          "startQuote": "",
+          "term": "",
+          "termQuote": "",
+          "notice": "",
+          "noticeQuote": "",
+          "renewal": "",
+          "renewalQuote": "",
+          "cancelBy": "",
+          "cancelByQuote": "",
+          "cancelUrl": ""
+        }
+      },
+      {
+        "id": "nothing-is-taken-without-its-sentence",
+        "why": "A provider, a term and a web page that do not stand on the paper are not kept.",
+        "text": [
+          "Kraftwerk Nord",
+          "Rechnung Nr. 4417",
+          "Mobilfunk Tarif M",
+          "Zeitraum: 01.12.2026 - 31.12.2026",
+          "Gesamtbetrag 19,99 EUR"
+        ],
+        "sender": "rechnung@netz.example",
+        "answer": {
+          "entries": [
+            {
+              "mail": "1",
+              "kind": "subscription",
+              "words": "A subscription",
+              "value": "Mobilfunk Tarif M",
+              "quote": "Mobilfunk Tarif M",
+              "provider": "Netz Süd AG",
+              "what": "phone",
+              "billing": "month",
+              "term": "24 months",
+              "notice": "3 months",
+              "cancel_url": "https://netz.example/cancel"
+            }
+          ]
+        },
+        "expect": {
+          "provider": "",
+          "what": "phone",
+          "billing": "month",
+          "start": "",
+          "startQuote": "",
+          "term": "",
+          "termQuote": "",
+          "notice": "",
+          "noticeQuote": "",
+          "renewal": "",
+          "renewalQuote": "",
+          "cancelBy": "",
+          "cancelByQuote": "",
+          "cancelUrl": ""
+        }
+      },
+      {
+        "id": "ends-any-time",
+        "why": "That it can be ended any time stands on the paper.",
+        "text": [
+          "StreamBox Standard",
+          "Monatlich kündbar.",
+          "Gesamtbetrag 9,99 EUR"
+        ],
+        "sender": "rechnung@streambox.example",
+        "answer": {
+          "entries": [
+            {
+              "mail": "1",
+              "kind": "subscription",
+              "words": "A subscription",
+              "value": "StreamBox Standard",
+              "quote": "StreamBox Standard",
+              "provider": "StreamBox",
+              "terms": "Monatlich kündbar.",
+              "term": "none"
+            }
+          ]
+        },
+        "expect": {
+          "provider": "StreamBox",
+          "what": "",
+          "billing": "",
+          "start": "",
+          "startQuote": "",
+          "term": "none",
+          "termQuote": "Monatlich kündbar.",
+          "notice": "",
+          "noticeQuote": "",
+          "renewal": "",
+          "renewalQuote": "",
+          "cancelBy": "",
+          "cancelByQuote": "",
+          "cancelUrl": ""
+        }
       }
     ],
     "cases": [

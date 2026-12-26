@@ -395,9 +395,10 @@ object FolderRead {
         val list = items(raw, "entries")?.flatMap { o ->
             // The fields of a paper are keys of its entry. An entry of its own for one of them counts too.
             val n = (o.s("mail").toIntOrNull() ?: 0) - 1
-            if (o.s("kind").lowercase() != BillPaper.KIND || n !in pieces.indices) return@flatMap listOf(o)
-            val sent = Instant.ofEpochMilli(pieces[n].mail.at).atZone(zone).toLocalDate(); val home = BillPaper.home(o, n, mails, sent)
-            BillPaper.entries(if (home == n) o else JsonObject(o + ("mail" to JsonPrimitive("${home + 1}"))), mails[home].text, sent, BillPaper.together(mails[home], mails))
+            val asked = o.s("kind").lowercase(); if (asked != BillPaper.KIND && asked != BillSubs.KIND || n !in pieces.indices) return@flatMap listOf(o)
+            val sent = Instant.ofEpochMilli(pieces[n].mail.at).atZone(zone).toLocalDate(); val home = if (asked == BillSubs.KIND) BillSubs.home(o, n, mails) else BillPaper.home(o, n, mails, sent)
+            val own = if (home == n) o else JsonObject(o + ("mail" to JsonPrimitive("${home + 1}"))); val subs = BillSubs.entries(own, mails[home].text, sent)
+            if (asked == BillSubs.KIND) listOf(own) + subs else BillPaper.entries(own, mails[home].text, sent, BillPaper.together(mails[home], mails)) + subs
         }?.mapNotNull { o ->
             val m = o.mail(pieces) ?: return@mapNotNull null
             val asked = o.s("kind").lowercase(); val done = said && asked == FolderEntry.DONE

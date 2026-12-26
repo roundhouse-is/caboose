@@ -6,13 +6,69 @@ import Foundation
 /// in `bills.json`, as on Android. Pure. The same as `BillSubs` of the Android app.
 nonisolated enum BillSubs {
     static let kind = "subscription", month = "month", year = "year", none = "none"
-    static let reading = "subscription: for a paper about a subscription or a contract. Each entry of kind subscription has one label and its own quote: " +
+    static let reading = "subscription: one more entry, beside the one of kind bill, for a paper about something that is paid again and again: a subscription, a membership, a contract, rent, an insurance, power or a phone. value is what it is for. Its fields are keys of its own: " +
         "provider (the company that runs the subscription), what (up to 4 words for what it is for, like streaming), billing (month or year, how often it is charged), " +
-        "start (the day the contract or plan began, YYYY-MM-DD), term (how long it runs before it can be ended, as a number and day, week, month or year, like 12 months, or none when it can be ended any time), " +
+        "terms (the whole sentences of the paper that say when the contract began, how long it runs, how it renews or how it can be ended, copied sign by sign; the time that a bill is for is none of that), and only together with terms: " +
+        "start (the day the contract or plan began, YYYY-MM-DD), " +
+        "term (how long it runs before it can be ended, as a number and day, week, month or year, like 12 months, or none when it can be ended any time), " +
         "notice (how far before the end it has to be cancelled, as a number and day, week, month or year, like 1 month), " +
         "renewal (how long it renews for, as a number and day, week, month or year, like 12 months, or none), " +
-        "cancel_by (a last day to cancel that the paper prints, YYYY-MM-DD), cancel_url (a web address where this subscription can be cancelled, copied sign by sign). " +
-        "Give term, notice, renewal, start, cancel_by and cancel_url only when the paper says them. Do not work out any day; copy what is printed. Never guess them."
+        "cancel_by (a last day to cancel that the paper prints, YYYY-MM-DD), and cancel_url (a web address on the paper where this subscription can be cancelled, copied sign by sign). " +
+        "Leave out terms, start, term, notice, renewal, cancel_by and cancel_url when the paper does not say them, as most bills do not. Do not work out any day; copy what is printed. Never guess them."
+
+    /// The fields that the reading may give, as keys of an entry or as the label of one of its own.
+    private static let fields = ["provider", "what", "billing", "start", "term", "notice", "renewal", "cancel_by", "cancel_url"]
+    /// What is said of the whole paper, in words that need not stand on it.
+    private static let ofAll: Set<String> = ["what", "billing"]
+
+    /// The number in `mails` of the paper that the subscription entry `o` is about, which the model gave for the one with the number `n`: the mail or
+    /// the paper of it that has its sentence.
+    static func home(_ o: JSON, _ n: Int, _ mails: [FolderMail]) -> Int {
+        let m = mails[n], papers = m.isPaper ? [] : mails.indices.filter { mails[$0].part == m.id }
+        let quote = text(o, "quote"), said = quote.isEmpty ? text(o, "provider") : quote
+        if papers.isEmpty || said.isEmpty || FolderCheck.find(m.text, said) != nil { return n }
+        return papers.first { FolderCheck.find(mails[$0].text, said) != nil } ?? n
+    }
+
+    /// The fields that stand as keys on the entry `o` of a subscription or a bill, each as an entry of its own for the same checks as any other, with
+    /// the line of `text` it stands in. A field that has to be printed and stands nowhere is left out: models give a term or a link to cancel that no
+    /// paper has.
+    static func entries(_ o: JSON, _ text: String, _ sent: Day) -> [JSON] {
+        guard let mail = o["mail"], self.text(o, "kind").lowercased() != kind || !fields.contains(self.text(o, "label").lowercased()) else { return [] }
+        let asked = self.text(o, "quote"), quote = asked.isEmpty || FolderCheck.find(text, asked) == nil ? nil : asked
+        let lines = text.components(separatedBy: .newlines).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        let words = self.text(o, "terms"), terms = said(text, words) ? words : nil
+        func has(_ s: String, _ pattern: String) -> Bool { s.range(of: pattern, options: [.regularExpression, .caseInsensitive]) != nil }
+        return fields.compactMap { k in
+            let v = self.text(o, k)
+            guard !v.isEmpty else { return nil }
+            let from: String? = switch k {
+            case _ where ofAll.contains(k): quote ?? lines.first
+            case "provider", "cancel_url": lines.first { $0.range(of: v, options: .caseInsensitive) != nil }
+            // The time that a bill is for has two days, and neither is a day of the contract.
+            case "start", "cancel_by": terms.flatMap { FolderCheck.named(v, $0, sent, false, paper: text) && !has($0, range) ? $0 : nil }
+            default: terms.flatMap { t in
+                if v.lowercased() == none { return has(t, ending) ? t : nil }
+                // One month is what most plans are paid for, so it is a term only where the paper speaks of ending it.
+                guard let p = period(v), p != Period(n: 1, unit: month) || k == "notice" || has(t, ending) else { return nil }
+                return times(t).contains(p) ? t : nil
+            }
+            }
+            guard let from else { return nil }
+            return .obj(("mail", mail), ("kind", .string(kind)), ("label", .string(k)), ("value", .string(v)), ("quote", .string(String(from.prefix(600)))))
+        }
+    }
+    private static func times(_ s: String) -> [Period] { s.matches(of: /(\d+)[ -]?(\p{L}+)/).compactMap { period("\($0.1) \($0.2)") } }
+    private static let range = #"\d\s*(-|\x{2013}|to|until|bis|au|al)\s*\d"#
+    /// That it can be ended any time is kept only from a sentence about ending it: models say so of every bill that is paid by the month.
+    private static let ending = "cancel|terminat|any ?time|kündig|kuendig|kündbar|jederzeit|résili|disdet|opzeg"
+
+    /// True when `quote` is a sentence of `text` and not a part of one: "1 Monat" behind the name of a plan is the time that was paid and no contract.
+    private static func said(_ text: String, _ quote: String) -> Bool {
+        guard !quote.isEmpty, let at = FolderCheck.find(text, quote).flatMap({ Range($0, in: text) }) else { return false }
+        return text[..<at.lowerBound].last { $0 != " " && $0 != "\t" }.map { "\n.!?;:".contains($0) } ?? true
+    }
+    private static func text(_ o: JSON, _ k: String) -> String { (o[k]?.word ?? "").trimmingCharacters(in: .whitespacesAndNewlines) }
 
     /// One printed field with its sentence on the paper.
     struct Clause: Codable, Equatable, Sendable { var value = "", quote = "" }
@@ -31,17 +87,17 @@ nonisolated enum BillSubs {
         }
     }
 
-    private struct Period { let n: Int, unit: String }
+    private struct Period: Equatable { let n: Int, unit: String }
 
     private static func period(_ value: String) -> Period? {
         let parts = value.trimmingCharacters(in: .whitespaces).lowercased().split(whereSeparator: \.isWhitespace).map(String.init).filter { !$0.isEmpty }
         guard parts.count == 2, let n = Int(parts[0]), n >= 0 else { return nil }
         let unit: String
         switch parts[1] {
-        case "day", "days": unit = "day"
-        case "week", "weeks": unit = "week"
-        case "month", "months": unit = "month"
-        case "year", "years": unit = "year"
+        case "day", "days", "tag", "tage", "tagen", "jour", "jours": unit = "day"
+        case "week", "weeks", "woche", "wochen", "semaine", "semaines": unit = "week"
+        case "month", "months", "monat", "monate", "monaten", "mois", "mes", "meses", "mese", "mesi": unit = "month"
+        case "year", "years", "jahr", "jahre", "jahren", "an", "ans", "año", "años", "anno", "anni": unit = "year"
         default: return nil
         }
         return Period(n: n, unit: unit)
@@ -67,16 +123,17 @@ nonisolated enum BillSubs {
     static func read(_ entries: [FolderEntry], paper: Int, sender: String = "") -> Data {
         let mine = entries.filter { $0.kind == .subscription && $0.mail == paper && $0.doubt == nil && !$0.gone && !$0.value.isBlank }
         func clause(_ label: String) -> Clause { mine.first { $0.label == label }.map { Clause(value: $0.value.trimmingCharacters(in: .whitespaces), quote: $0.quote.trimmingCharacters(in: .whitespaces)) } ?? Clause() }
-        let billing = mine.first { $0.label == "billing" }.map { $0.value.trimmingCharacters(in: .whitespaces).lowercased() } ?? ""
-        func term(_ c: Clause) -> Clause { c.value.isEmpty || c.value.lowercased() == none || period(c.value) != nil ? c : Clause() }
-        let rawNotice = clause("notice"), notice = rawNotice.value.isEmpty || period(rawNotice.value) != nil ? rawNotice : Clause()
-        let rawStart = clause("start"), start = rawStart.value.isEmpty || FolderCheck.date(rawStart.value) != nil ? rawStart : Clause()
-        let rawBy = clause("cancel_by"), by = rawBy.value.isEmpty || FolderCheck.date(rawBy.value) != nil ? rawBy : Clause()
+        /// `c` with its time in the words that the page shows, whatever language the model took them in.
+        func time(_ c: Clause, none ends: Bool) -> Clause {
+            if ends, c.value.lowercased() == none { return Clause(value: none, quote: c.quote) }
+            return period(c.value).map { Clause(value: "\($0.n) \($0.unit)\($0.n == 1 ? "" : "s")", quote: c.quote) } ?? Clause()
+        }
+        func day(_ c: Clause) -> Clause { FolderCheck.date(c.value) != nil ? c : Clause() }
+        let said = clause("billing").value.lowercased(), billing = said.hasPrefix(month) || said.hasPrefix("monat") ? month : said.hasPrefix(year) || said.hasPrefix("jahr") || said.hasPrefix("jähr") ? year : ""
         let rawCancel = clause("cancel_url"), ok = url(rawCancel.value, sender), cancel = ok.isEmpty ? Clause() : Clause(value: ok, quote: rawCancel.quote)
-        return Data(provider: mine.first { $0.label == "provider" }?.value.trimmingCharacters(in: .whitespaces) ?? "",
-                    what: mine.first { $0.label == "what" }?.value.trimmingCharacters(in: .whitespaces) ?? "",
-                    billing: billing == month || billing == year ? billing : "",
-                    start: start, term: term(clause("term")), notice: notice, renewal: term(clause("renewal")), cancelBy: by, cancelUrl: cancel)
+        return Data(provider: clause("provider").value, what: clause("what").value, billing: billing,
+                    start: day(clause("start")), term: time(clause("term"), none: true), notice: time(clause("notice"), none: false), renewal: time(clause("renewal"), none: true),
+                    cancelBy: day(clause("cancel_by")), cancelUrl: cancel)
     }
 
     /// One subscription of Your bills, drawn from its case.

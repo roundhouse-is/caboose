@@ -425,10 +425,12 @@ nonisolated enum FolderRead {
         let mails = pieces.map(\.mail)
         // The fields of a paper are keys of its entry. An entry of its own for one of them counts too.
         let read = all.flatMap { o -> [JSON] in
-            guard word(o, "kind").lowercased() == BillPaper.kind.rawValue, let n = Int(word(o, "mail")), pieces.indices.contains(n - 1) else { return [o] }
-            let sent = Day(pieces[n - 1].mail.at, zone), home = BillPaper.home(o, n - 1, mails, sent)
+            let asked = word(o, "kind").lowercased()
+            guard asked == BillPaper.kind.rawValue || asked == BillSubs.kind, let n = Int(word(o, "mail")), pieces.indices.contains(n - 1) else { return [o] }
+            let sent = Day(pieces[n - 1].mail.at, zone), home = asked == BillSubs.kind ? BillSubs.home(o, n - 1, mails) : BillPaper.home(o, n - 1, mails, sent)
             let own = home == n - 1 ? o : .object((o.fields ?? []).filter { $0.key != "mail" } + [JSON.Field("mail", .string("\(home + 1)"))])
-            return BillPaper.entries(own, mails[home].text, sent, from: BillPaper.together(mails[home], mails))
+            let subs = BillSubs.entries(own, mails[home].text, sent)
+            return (asked == BillSubs.kind ? [own] : BillPaper.entries(own, mails[home].text, sent, from: BillPaper.together(mails[home], mails))) + subs
         }.compactMap { entry($0, pieces, zone) }
         // An absence asks nothing and promises nothing: it only says that somebody is away, and who to go to instead.
         let kept = read.filter { e in !pieces.contains { $0.mail.id == e.mail && FolderState.absent(e, $0.mail, read) } }

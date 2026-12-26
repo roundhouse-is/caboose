@@ -347,7 +347,7 @@ A mail that the person marked as paid can bring several bills as its papers. Whe
 
 | In the case | From |
 |---|---|
-| Term, notice period, renewal | The contract or the confirmation, each with its sentence. Days are counted in code, never by the model, as in [Life admin](life-admin.md#the-shared-piece) |
+| Term, notice period, renewal | The contract or the confirmation, each with its sentence. The month that a bill is for is no term. Days are counted in code, never by the model, as in [Life admin](life-admin.md#the-shared-piece) |
 | How to end it | How to cancel (notice, cancel link on the provider's domain) when the model read it, else "Not in the papers yet" |
 | Ends | When known, its own line: the end date (and cancel-by day when earlier), "At month end", or "At year end" |
 | Charges seen | Each invoice, mail or statement line, as steps |

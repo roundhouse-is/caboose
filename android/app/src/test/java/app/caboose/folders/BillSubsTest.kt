@@ -15,7 +15,7 @@ class BillSubsTest {
     private fun JsonObject.data() = BillSubs.Data(str("provider"), str("what"), str("billing"), clause("start"), clause("term"), clause("notice"), clause("renewal"), clause("cancelBy"), clause("cancelUrl"))
     private fun JsonObject.info(): FolderBill.Info = FolderBill.Info(str("payee"), str("amount"), str("currency"), str("due"), section = str("section"), sub = getValue("sub").jsonObject.data())
 
-    @Test fun `the model answers the subscription fields and the checks of the reading hold each against its sentence`() = all.getValue("read").jsonArray.forEach { c ->
+    @Test fun `the model answers the subscription fields and the checks of the reading hold each against its sentence`() { val wrong = ArrayList<String>(); all.getValue("read").jsonArray.forEach { c ->
         val o = c.jsonObject; val id = o.str("id"); val text = o.strings("text").joinToString("\n")
         val paper = FolderMail(id = 1, folderId = 1, account = "", box = FolderPapers.BOX, uid = 0, sender = o.str("sender"), subject = "Contract.pdf", at = 1_700_000_000_000L, text = text,
             place = FolderMail.IN, readAt = 1, paper = FolderMail.SHARED, byPerson = true, filesAt = 1)
@@ -23,10 +23,11 @@ class BillSubsTest {
         val read = FolderRead.parsed(raw, listOf(FolderRead.Piece(paper, text)), java.time.ZoneId.of("Europe/Berlin")).orEmpty().map { it.copy(sourceId = paper.id) }
         val got = BillSubs.read(read, paper.id, paper.sender)
         val e = o.getValue("expect").jsonObject
-        assertEquals(id, BillSubs.Data(e.str("provider"), e.str("what"), e.str("billing"),
+        val want = BillSubs.Data(e.str("provider"), e.str("what"), e.str("billing"),
             BillSubs.Clause(e.str("start"), e.str("startQuote")), BillSubs.Clause(e.str("term"), e.str("termQuote")), BillSubs.Clause(e.str("notice"), e.str("noticeQuote")),
-            BillSubs.Clause(e.str("renewal"), e.str("renewalQuote")), BillSubs.Clause(e.str("cancelBy"), e.str("cancelByQuote")), BillSubs.Clause(e.str("cancelUrl"), e.str("cancelUrlQuote"))), got)
-    }
+            BillSubs.Clause(e.str("renewal"), e.str("renewalQuote")), BillSubs.Clause(e.str("cancelBy"), e.str("cancelByQuote")), BillSubs.Clause(e.str("cancelUrl"), e.str("cancelUrlQuote")))
+        if (want != got) wrong += "$id\n  want $want\n  got  $got"
+    }; assertEquals("", wrong.joinToString("\n")) }
 
     @Test fun `a subscription shows name and what for, per month and per year, next charge and how to end it`() = all.getValue("cases").jsonArray.forEach { c ->
         val o = c.jsonObject; val today = LocalDate.parse(o.str("today")); val id = o.str("id")
