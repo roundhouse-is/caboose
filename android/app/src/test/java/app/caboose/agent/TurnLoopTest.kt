@@ -350,6 +350,40 @@ class TurnLoopTest {
         assertTrue("nor in the next turn", "https://kanne" !in chats[3].toString())
     }
 
+    /**
+     * The decision model says that a message is about the user's own health, and the card of that folder comes with it: beside the folder tool,
+     * and in a window that has no room for the tool. Where it does not answer, the words of the message count.
+     */
+    @Test fun theCardOfYourHealthComesWithAQuestionAboutIt() = runBlocking {
+        val folders = app.caboose.folders.FolderDesk.dao(ctx); val now = System.currentTimeMillis()
+        val id = folders.insert(app.caboose.folders.Folder(name = "Your health", state = app.caboose.folders.Folder.KEPT, kind = app.caboose.folders.Folder.HEALTH, createdAt = 1, checkedAt = now, seenAt = now, said = app.caboose.folders.Folder.NONE))
+        folders.insertEntries(listOf(app.caboose.folders.FolderEntry(folderId = id, kind = "medicine", words = "20 mg", value = "Simvastatin", quote = "Added by you", source = app.caboose.folders.FolderEntry.ADDED, at = now, confirmed = true, plan = "{\"per_day\":\"1\"}")))
+        val asked = Collections.synchronizedList(mutableListOf<Boolean>())
+        fun judge(p: Double?) {
+            decide = { b ->
+                val q = b["questions"]?.jsonObject
+                if (q?.containsKey(Sensor.HEALTH) == true) asked += true
+                if (p == null || q?.containsKey("needs_tools") != true) MockResponse().setResponseCode(503) else json("""{"answers":{"needs_tools":{"noul":0.05},"own_health":{"noul":$p}}}""")
+            }
+        }
+        chat = { _, _ -> words("Ask your pharmacy.") }
+        fun last() = chats.last()["messages"]!!.jsonArray.last().toString()
+        fun tool() = "\"name\":\"folder\"" in chats.last()["tools"].toString()
+        try {
+            for (room in listOf(128_000, 61_440)) {
+                serve("schema", SCHEMA.replace("128000", "$room"), DECISION)
+                judge(0.9); say("own-$room", "What about liquorice?")
+                assertTrue("$room", "Simvastatin, 20 mg, 1 a day" in last()); assertEquals("the folder tool at $room", room == 128_000, tool())
+                // The same message again keeps its answer, also when nobody is asked.
+                judge(0.0); say("own-$room", "What about liquorice?"); assertTrue("asked once", asked.size == 1)
+                say("other-$room", "What about liquorice?"); assertFalse("$room", "Simvastatin, 20" in last())
+                judge(null); say("words-$room", "May I eat liquorice?"); assertTrue("by its words at $room", "Simvastatin, 20 mg" in last())
+                say("none-$room", "Where is liquorice made?"); assertFalse("$room", "Simvastatin, 20" in last())
+                asked.clear(); app.caboose.net.Decide.memory = app.caboose.net.Decide.InMemory()
+            }
+        } finally { folders.drop(id) }
+    }
+
     /** The last word that came waits for the sign behind it. When the connection breaks, it still belongs to the answer. */
     @Test fun aPartOfAnAnswerKeepsItsLastWord() = runBlocking {
         serve("deepseek", DEEPSEEK, DECISION)

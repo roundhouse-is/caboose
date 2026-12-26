@@ -48,8 +48,8 @@ class FolderTail internal constructor(private val cards: List<Card>, internal va
         /** [tool]: the chat can ask the folder for more. [work] is the line of what runs in it now, see [Exchanges.workLine]. */
         internal fun card(w: FolderWhole, why: Why, news: String, ctx: Int, tool: Boolean, work: String = "", person: Long = 0, asked: String = ""): Card {
             // What earlier questions decided reaches a new one as the person's notes, and both go in the card's own room.
-            // Without the tool the card is all that the chat gets of the health of the user.
-            val room = room(ctx) * if (!tool && w.folder.kind == Folder.HEALTH) 2 else 1
+            // The answer is mostly given from the card alone, so all medicines and allergies should fit.
+            val room = room(ctx) * if (w.folder.kind == Folder.HEALTH) 2 else 1
             val extra = Exchanges.extras(listOfNotNull(work.ifBlank { null }) + notes(w), room)
             val tail = extra.joinToString("") { "\n" + it }
             return Card(w, why,
@@ -78,7 +78,7 @@ class FolderTail internal constructor(private val cards: List<Card>, internal va
             val asked = chats.conversation(chat)?.folder ?: 0
             val own = FolderChats.of(ctx, chat).ifEmpty { all.firstOrNull { it.folder.id == asked }?.let { FolderTool.card(it.folder) }.orEmpty() }
             val meant = FolderAsk.meant(text, all)
-            val own1 = if (health && !tool) HealthFacts.own(all) else null
+            val own1 = HealthFacts.own(all)?.takeIf { health || HealthFacts.names(it, text) }
             val why = all.associateWith { w -> if (FolderTool.of(own, w.folder)) Why.Chat else meant[w.folder.id]?.let { if (it) Why.Named else Why.Sender } ?: if (w === own1) Why.Named else Why.Shown }
             val first = why.filterValues { it != Why.Shown }.entries.sortedBy { it.value }.take(MOST).map { it.key }
             val msgs = chats.messagesOnce(chat)

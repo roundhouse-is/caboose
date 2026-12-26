@@ -277,7 +277,8 @@ import Testing
         func tail(_ q: String) async -> String { await chat.folderTail(q, model: "any", on: nil, tool: true, before: [], waiting: { _ in }).tail }
         let got = await tail("When do I order from Your health?")
         #expect(got.contains("subject: Your health") && got.contains("call folder with the name Your health"), "\(got)")
-        #expect(await tail("When do I order Ramipril?") == HealthFacts.hint("Your health"), "only where it stands")
+        #expect(await tail("When do I order Ramipril?").contains("Ramipril, 5 mg"), "a medicine of the folder names it")
+        #expect(await tail("What is the capital of Portugal?") == HealthFacts.hint("Your health"), "only where it stands")
     }
 
     @Test func noticeForAHealthChatHasNoWords() {

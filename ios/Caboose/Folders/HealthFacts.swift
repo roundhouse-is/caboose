@@ -11,9 +11,20 @@ import Foundation
 
     /// The open folder about the user's own health, once it holds something. The folder of somebody else is not it.
     static func own(_ all: [FolderWhole]) -> FolderWhole? { all.first { $0.folder.isHealth && $0.folder.state == .kept && $0.state.patient.isBlank && !($0.entries.isEmpty && $0.folder.mails.isEmpty) } }
-    /// Whether the user asks about their own health, by its words: only where no decision model can say it.
+    /// Whether the user asks about their own health, by its words: only where the decision model did not say it.
     static func asked(_ text: String) -> Bool {
-        [#"\b(?:my|mine|i|meine?[mnrs]?|ich|mir|mich|mes|mon|ma|je|mis?|yo|miei|mio|mia|io|mijn|ik|meus?|minhas?|eu)\b"#, #"medic|medik|tablet|pills?\b|pillen|allerg|alerg|unvertr[äa]g|intoleran|diagnos|doctor|\barzt|[äa]rzt|appointment|termin\b|prescri|rezept|dosis|dosage|m[ée]dicament|pastill|cita\b|farmac|medicijn"#].allSatisfy { text.range(of: $0, options: [.regularExpression, .caseInsensitive]) != nil }
+        func has(_ p: String) -> Bool { text.range(of: p, options: [.regularExpression, .caseInsensitive]) != nil }
+        return has(may) || has(own) && has(health)
+    }
+    /// Whether the user may eat, drink or take something.
+    private static let may = #"\b(?:may|can|could|should) i (?:\w+ )?(?:eat|drink|take)\b|\bam i allowed to (?:eat|drink|have|take)\b|\b(?:ok|okay|safe|all right|fine) for me\b|\b(?:darf|kann|soll|sollte) ich\b.*(?:essen|trinken|nehmen)\b|\bvertrage? ich\b|f[üu]r mich (?:ok|in ordnung|sicher|unbedenklich)|\bpuis-je (?:manger|boire|prendre)\b|\bpuedo (?:comer|beber|tomar)\b|\bposso (?:mangiare|bere|prendere|comer|beber|tomar)\b|\bmag ik\b.*(?:eten|drinken|nemen)\b"#
+    private static let own = #"\b(?:my|mine|i|meine?[mnrs]?|ich|mir|mich|mes|mon|ma|je|mis?|yo|miei|mio|mia|io|mijn|ik|meus?|minhas?|eu)\b"#
+    private static let health = #"medic|medik|tablet|pills?\b|pillen|allerg|alerg|unvertr[äa]g|intoleran|diagnos|doctor|\barzt|[äa]rzt|appointment|termin\b|prescri|rezept|dosis|dosage|m[ée]dicament|pastill|cita\b|farmac|medicijn|blood test|bluttest|n[üu]chtern"#
+    /// A medicine of the folder `w` stands in the message.
+    static func names(_ w: FolderWhole, _ text: String) -> Bool {
+        func words(_ s: String) -> [Substring] { s.lowercased().split { !$0.isLetter && !$0.isNumber } }
+        let said = Set(words(text))
+        return w.state.medicines.contains { e in !e.gone && e.replaced == nil && words(e.value).first.map { $0.count >= 4 && said.contains($0) } == true }
     }
     /// For the tail of the first message of a chat: where the health of the user stands, in their folder `name`. The question says seldom that a folder has the answer.
     static func hint(_ name: String) -> String { "\n\n[The user keeps their own medicines, allergies, diagnoses and doctor's appointments in their folder \(MailText.header(name)). When the answer depends on them, also for what the user may eat, drink or take, read that folder with the folder tool before you answer. For anything else leave it closed.]" }

@@ -17,7 +17,7 @@ data class Verdict(val needsTools: Double?, val add: List<String>, val needsMail
 data class SensorPlan(val extra: Set<String>, val by: String = WINDOW, val needsMail: Boolean = false,
     /** The answer could suggest places to go to, so the list of those not for the person rides in the tail, see [app.caboose.notforme.NotForMe.tail]. */
     val places: Boolean = false,
-    /** The message is about the user's own health, so the card of that folder rides in the tail where the chat has no room for the folder tool. */
+    /** The message is about the user's own health, so the card of that folder rides in the tail. */
     val health: Boolean = false,
     /** What the chat carried before this message, which keeps its place in the block, see [planTools]. */
     val kept: Set<String> = extra,
@@ -52,6 +52,8 @@ object Sensor {
     const val MISSING_MAIL = "missing:mail"
     const val PLACES = "places"
     const val HEALTH = "own_health"
+    /** Lower than for a tool: a card too many costs little, one that is missing may leave out an allergy. No near miss of the tried ones came above 0.4. */
+    const val HEALTH_AT = 0.6
     /** What a chat that starts with no tools gets for a message without a decision. None of them changes anything. */
     val undecided = listOf("web_search", WebPages.NAME, "memory_search")
     private const val MIN_CHARS = 4
@@ -80,7 +82,7 @@ object Sensor {
         if (missingMail) {
             put(MISSING_MAIL, Decide.noul("Does this message need the person's mail?"))
         }
-        if (health) put(HEALTH, Decide.noul("Does the answer to this message depend on the health of the person who writes it, such as their own medicines, allergies, diagnoses or doctor's appointments?"))
+        if (health) put(HEALTH, Decide.noul("Is the writer asking whether they themselves can have, eat, drink or take a certain food, drink or medicine, or asking about their own medicines, allergies, diagnoses, symptoms or doctor's appointments? Asking whether a place allows eating or drinking does not count."))
         if (places) {
             put(PLACES, Decide.noul("Could the answer to this message suggest places, businesses or people to go to, such as doctors, shops, restaurants or services?"))
         }
@@ -90,7 +92,7 @@ object Sensor {
     fun verdict(answers: JsonObject, candidates: List<ToolDef>, room: Int = candidates.size, all: List<ToolDef> = candidates): Verdict {
         fun p(k: String) = ((answers[k] as? JsonObject)?.get("noul") as? JsonPrimitive)?.doubleOrNull
         val needs = p("needs_tools")
-        val places = (p(PLACES) ?: 0.0) >= ADD_AT; val health = (p(HEALTH) ?: 0.0) >= ADD_AT
+        val places = (p(PLACES) ?: 0.0) >= ADD_AT; val health = (p(HEALTH) ?: 0.0) >= HEALTH_AT
         if (needs != null && needs < NEEDS_AT) return Verdict(needs, emptyList(), needsMail = false, places = places, health = health)
         val mail = (p(MISSING_MAIL) ?: 0.0) >= ADD_AT
         val named = services(candidates).filter { (p("service:$it") ?: 0.0) >= ADD_AT }.toSet()
@@ -126,6 +128,9 @@ object Sensor {
         /** Tools the decision model picked for this message, kept so a retry protects them. */
         fun picks(conv: String, hash: String): List<String> = emptyList()
         fun savePicks(conv: String, hash: String, picks: Collection<String>) {}
+        /** Whether this message is about the user's own health, as the decision model said, for a retry. Null when it did not say. */
+        fun health(conv: String, hash: String): Boolean? = null
+        fun saveHealth(conv: String, hash: String, health: Boolean) {}
         fun saveState(conv: String, hash: String, extras: Collection<String>, marked: Set<String>, pending: Collection<String>) {
             save(conv, hash, LinkedHashSet(extras))
             saveMarks(conv, marked)
@@ -139,6 +144,7 @@ object Sensor {
         override fun saveMarks(conv: String, marks: Set<String>) {}
         override fun savePending(conv: String, pending: Collection<String>) {}
         override fun savePicks(conv: String, hash: String, picks: Collection<String>) {}
+        override fun saveHealth(conv: String, hash: String, health: Boolean) {}
         override fun saveState(conv: String, hash: String, extras: Collection<String>, marked: Set<String>, pending: Collection<String>) {}
     }
 
@@ -156,6 +162,8 @@ object Sensor {
         }
         override fun savePicks(conv: String, hash: String, picks: Collection<String>) =
             sp.edit().putString("k:$conv", "$hash|${picks.joinToString(",")}").apply()
+        override fun health(conv: String, hash: String) = sp.getString("h:$conv", null)?.split('|')?.takeIf { it.size == 2 && it[0] == hash }?.let { it[1] == "1" }
+        override fun saveHealth(conv: String, hash: String, health: Boolean) = sp.edit().putString("h:$conv", "$hash|${if (health) 1 else 0}").apply()
         override fun save(conv: String, hash: String, extras: Set<String>) {
             val seen = (sp.getString("s:$conv", "").orEmpty().split(',').filter { it.isNotBlank() } + hash).takeLast(50)
             sp.edit().putString("x:$conv", extras.joinToString(",")).putString("s:$conv", seen.joinToString(",")).apply()
@@ -167,7 +175,7 @@ object Sensor {
             sp.edit().putString("x:$conv", extras.joinToString(",")).putString("s:$conv", seen.joinToString(","))
                 .putString("m:$conv", marked.joinToString(",")).putString("p:$conv", pending.joinToString(",")).apply()
         }
-        fun forget(conv: String) = sp.edit().remove("x:$conv").remove("s:$conv").remove("m:$conv").remove("p:$conv").remove("k:$conv").apply()
+        fun forget(conv: String) = sp.edit().remove("x:$conv").remove("s:$conv").remove("m:$conv").remove("p:$conv").remove("k:$conv").remove("h:$conv").apply()
     }
 
     /** A hash of the text, so the memo never stores message content. */
@@ -196,7 +204,7 @@ object Sensor {
         gated: Boolean = false,
         /** Asks too whether the answer could suggest places: only when the person has said some are not for them. */
         askPlaces: Boolean = false,
-        /** Asks too whether the message is about the user's own health: only when a folder has it and the folder tool finds no room. */
+        /** Asks too whether the message is about the user's own health: only when a folder has it. */
         askHealth: Boolean = false,
         askFn: suspend (String, String, List<ToolDef>, Boolean) -> Verdict? = { m, t, c, mail -> ask(s, m, t, c, mail, askPlaces, all, askHealth) },
     ): SensorPlan {
@@ -209,7 +217,7 @@ object Sensor {
         val pending = memo.pending(conv)
         val text = userTexts.lastOrNull().orEmpty()
         val h = hash(text)
-        if (memo.seen(conv, h)) return SensorPlan(known, kept = known, picked = memo.picks(conv, h), marked = marked, pending = pending, health = askHealth && app.caboose.folders.HealthFacts.asked(text))
+        if (memo.seen(conv, h)) return SensorPlan(known, kept = known, picked = memo.picks(conv, h), marked = marked, pending = pending, health = askHealth && (memo.health(conv, h) ?: app.caboose.folders.HealthFacts.asked(text)))
         val cands = candidates(all, planTools(all, planBudget, known))
         var by = SensorPlan.WINDOW
         var needsMail = false
@@ -222,6 +230,7 @@ object Sensor {
                 needsMail = askMissingMail && v.needsMail
                 places = askPlaces && v.places
                 health = askHealth && v.health
+                if (askHealth) memo.saveHealth(conv, h, v.health)
                 // Order by decision-model score: a named service's picked tools, then other picks, then the rest of a small named service.
                 v.add.also { by = SensorPlan.DECISION }
             } else if (cands.isNotEmpty()) {

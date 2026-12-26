@@ -164,8 +164,9 @@ nonisolated enum HealthWords {
     static let noticeReady = "Your answer is ready"
     static let lockReason = "Unlock Your health"
     /// How the model answers from a folder about health.
-    static let fromHere = "Take what is said about the user from this alone, in a few sentences. It does not say what goes with a medicine: tell a known risk as generally known, never tell the user that something is safe or has no risk, and say to ask the practice or the pharmacy."
+    static let fromHere = "Take what is said about the user from this alone, in a few sentences and in the language of the question. About a medicine, a food or an allergy the first sentence names the risk, without a yes or no before it: first an allergy in here that fits the question, also as an ingredient or a relative, then each risk with a medicine in here that is generally known, by its name. Do not call anything safe or fine. Of a medicine where you know of no risk, say only that you cannot tell. Say of all that is not in here that it is general knowledge and not from the user's papers, and to ask the practice or the pharmacy."
     /// In place of the answer of a scheduled run that read a folder under the lock.
+    static let runBroke = "The answer broke off. Open it to see how far it came."
     static let runReady = "The result is ready. Open it to read it."
     static let folderIsLockedTool = "Nothing was changed. With the lock on, this folder is changed on its page or in a chat begun there. Tell the user to open it in Library and ask in the box on its page."
 

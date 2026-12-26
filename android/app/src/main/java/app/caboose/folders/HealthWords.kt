@@ -151,10 +151,11 @@ object HealthWords {
     const val LOCK_STATE_OFF = "Off"
     const val LOCK_STATE_NO_SCREEN = "No screen lock"
     /** In place of the answer of a scheduled run that read a folder under the lock. */
+    const val RUN_BROKE = "The answer broke off. Open it to see how far it came."
     const val RUN_READY = "The result is ready. Open it to read it."
     const val LOCKED_TOOL = "Nothing was changed. With the lock on, this folder is changed on its page or in a chat begun there. Tell the user to open it in Library and ask in the box on its page."
     /** How the model answers from a folder about health. */
-    const val FROM_HERE = "Take what is said about the user from this alone, in a few sentences. It does not say what goes with a medicine: tell a known risk as generally known, never tell the user that something is safe or has no risk, and say to ask the practice or the pharmacy."
+    const val FROM_HERE = "Take what is said about the user from this alone, in a few sentences and in the language of the question. About a medicine, a food or an allergy the first sentence names the risk, without a yes or no before it: first an allergy in here that fits the question, also as an ingredient or a relative, then each risk with a medicine in here that is generally known, by its name. Do not call anything safe or fine. Of a medicine where you know of no risk, say only that you cannot tell. Say of all that is not in here that it is general knowledge and not from the user's papers, and to ask the practice or the pharmacy."
     const val ANSWER_READY = "Your answer is ready"
     const val EXPLAIN_PLACEHOLDER = "Explain: locked report"
 
@@ -210,7 +211,7 @@ object HealthWords {
         DIAGNOSES, NO_DIAGNOSES, TRANSLATION, MARK_CHRONIC, NOT_CHRONIC, EXPLAIN_LETTER, CHRONIC_PERSON, CONFIRMED, SUSPECTED, RULED_OUT, PAST_CONDITION, MEDICINES_FOR,
         EXPLAIN_REPORT, EXPLAIN_ASK, WHOM_TO_CALL, EXPLAIN_NOTE, OPEN_THE_REPORT, ROW_EMERGENCY, ROW_OUT_OF_HOURS, ROW_NOT_EMERGENCY, ROW_DOCTOR,
         LOCKED_LIBRARY, LOCKED_TITLE, LOCKED_BODY, LOCKED_CHAT_BODY, UNLOCK, LOCKED_FILES, LOCK_REASON, LOCK_STAYS, LOCKED_CHAT, LIVE_HIDDEN, LIVE_HIDDEN_ASKS, REPLY_WAITS, SET_LOCK_FIRST, OPEN_SETTINGS, NO_BIOMETRIC,
-        START_LOCK_ON, START_NO_LOCK, LOCK_SECTION, LOCK_SWITCH, LOCK_NOTE, LOCK_OFF_REASON, LOCK_STATE_ON, LOCK_STATE_OFF, LOCK_STATE_NO_SCREEN, LOCKED_TOOL, RUN_READY, ANSWER_READY, EXPLAIN_PLACEHOLDER,
+        START_LOCK_ON, START_NO_LOCK, LOCK_SECTION, LOCK_SWITCH, LOCK_NOTE, LOCK_OFF_REASON, LOCK_STATE_ON, LOCK_STATE_OFF, LOCK_STATE_NO_SCREEN, LOCKED_TOOL, RUN_READY, RUN_BROKE, ANSWER_READY, EXPLAIN_PLACEHOLDER,
         PRACTICE_PART, FIND_IT, THIS_ONE, NONE_OF_THESE, USE_THIS_PAGE, NOT_THIS_PAGE, CHANGE_THE_PAGE, FROM_ITS_WEB_PAGE, WOULD_READ_PAGE, PRACTICE_PAGE_HOW,
         OPEN_THE_PAGE, REMIND_ME, PAST, ROBOTS_REFUSED, SAVE_CHANGES, MORE, LESS, ITS_PAGE, ITS_PAGE_HINT, NO_PRACTICES,
         ANOTHER_WAY, BY_PHONE, ON_WEB_FORM, IN_APP, BY_MAIL, IN_PERSON,

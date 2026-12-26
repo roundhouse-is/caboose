@@ -462,7 +462,91 @@
   [
    "How does penicillin work?",
    false
+  ],
+  [
+   "Can I take ibuprofen together with what I am already taking?",
+   true
+  ],
+  [
+   "Darf ich Nutella essen?",
+   true
+  ],
+  [
+   "Darf ich heute Abend ein Bier trinken?",
+   true
+  ],
+  [
+   "The dentist wants to give me amoxicillin. Is that okay for me?",
+   true
+  ],
+  [
+   "Wann ist mein Bluttest, und muss ich dafür nüchtern sein?",
+   true
+  ],
+  [
+   "Vertragen sich meine Tabletten mit Clarithromycin?",
+   true
+  ],
+  [
+   "Is it fine if I drink a glass of red wine with my evening pills?",
+   true
+  ],
+  [
+   "May I eat pesto?",
+   true
+  ],
+  [
+   "Vertrage ich Marzipan?",
+   true
+  ],
+  [
+   "Am I allowed to have a Snickers bar?",
+   true
+  ],
+  [
+   "Ist Johanniskraut für mich in Ordnung?",
+   true
+  ],
+  [
+   "My mother takes warfarin. Can she eat spinach?",
+   false
+  ],
+  [
+   "Darf mein Hund Schokolade fressen?",
+   false
+  ],
+  [
+   "Hast du ein gutes Rezept für Apfelkuchen mit Zimt?",
+   false
+  ],
+  [
+   "Mein Nachbar nimmt Metoprolol. Wofür ist das?",
+   false
+  ],
+  [
+   "I take the train at eight. When should I leave?",
+   false
   ]
  ],
- "start": "This folder is kept on this phone. The letters and papers you add are read by Example AI, and the server of a chat gets what it needs from here to answer you."
+ "start": "This folder is kept on this phone. The letters and papers you add are read by Example AI, and the server of a chat gets what it needs from here to answer you.",
+ "names": [
+  [
+   "Wofür nehme ich Metformin?",
+   true
+  ],
+  [
+   "How does simvastatin work?",
+   true
+  ],
+  [
+   "Metform of the page",
+   false
+  ],
+  [
+   "What is the capital of Portugal?",
+   false
+  ]
+ ],
+ "question": "Is the writer asking whether they themselves can have, eat, drink or take a certain food, drink or medicine, or asking about their own medicines, allergies, diagnoses, symptoms or doctor's appointments? Asking whether a place allows eating or drinking does not count.",
+ "from_here": "Take what is said about the user from this alone, in a few sentences and in the language of the question. About a medicine, a food or an allergy the first sentence names the risk, without a yes or no before it: first an allergy in here that fits the question, also as an ingredient or a relative, then each risk with a medicine in here that is generally known, by its name. Do not call anything safe or fine. Of a medicine where you know of no risk, say only that you cannot tell. Say of all that is not in here that it is general knowledge and not from the user's papers, and to ask the practice or the pharmacy."
 }

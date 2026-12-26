@@ -119,8 +119,8 @@ struct FolderTail {
     /// `tool`: the chat can ask the folder for more. `extras` are the standing notes and the work line, which go after the card, whole, in
     /// its room, so that the card is sent again when they change.
     static func card(_ w: FolderWhole, _ why: Why, news: String, window: Int, tool: Bool, extras: [String] = [], person: Int = 0, asked: String = "") -> Card {
-        // Without the tool the card is all that the chat gets of the health of the user.
-        let r = room(window) * (!tool && w.folder.isHealth ? 2 : 1), more = Exchanges.extras(extras, room: r)
+        // The answer is mostly given from the card alone, so all medicines and allergies should fit.
+        let r = room(window) * (w.folder.isHealth ? 2 : 1), more = Exchanges.extras(extras, room: r)
         let used = more.reduce(0) { $0 + $1.count + 1 }
         return Card(w: w, why: why,
              head: FolderAsk.about(w, news: news, checked: FolderWords.checked(w.folder.checked)) + (w.folder.isHealth ? " \(HealthWords.fromHere) Name where it comes from. " : " If the answer is in here, give it from this alone and name where it comes from. ")

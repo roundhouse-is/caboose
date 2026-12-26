@@ -63,6 +63,8 @@ import Testing
         let store = try Store.temporary(), doc = try vectors("health-facts")
         for c in doc["asked"]?.items ?? [] { let q = c.items?[0].text ?? ""; #expect(HealthFacts.asked(q) == c.items?[1].flag, "\(q)") }
         let w = try whole(try #require(doc["cases"]?.items?.first), store)
+        for c in doc["names"]?.items ?? [] { let q = c.items?[0].text ?? ""; #expect(HealthFacts.names(w, q) == c.items?[1].flag, "\(q)") }
+        #expect(Sensor.healthQuestion.words == doc["question"]?.text && HealthWords.fromHere == doc["from_here"]?.text)
         let t = FolderTail(cards: [FolderTail.card(w, .named, news: "", window: 61_440, tool: false)]).of([])
         for x in ["Simvastatin, 20 mg, 1 a day", "Metformin, 500 mg, 2 a day", "penicillin and hazelnuts", HealthWords.fromHere] { #expect(t.contains(x), "\(x) in \(t)") }
         #expect(FolderTail.meant("Which tablets do I take?", [w], own: nil, health: w.folder.id).map(\.why) == [.named])

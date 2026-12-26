@@ -43,7 +43,11 @@ class HealthFactsTest {
     @Test fun withoutTheToolTheCardComesWithAQuestionAboutTheHealthOfTheUser() {
         for (c in doc["asked"]!!.jsonArray.map { it.jsonArray }) assertEquals(c[0].jsonPrimitive.content, c[1].jsonPrimitive.boolean, HealthFacts.asked(c[0].jsonPrimitive.content))
         fun said(p: Double) = app.caboose.agent.Sensor.verdict(Json.parseToJsonElement("""{"needs_tools":{"noul":0.1},"own_health":{"noul":$p}}""").jsonObject, emptyList())
-        assertTrue(said(0.9).health); assertFalse(said(0.1).health)
+        assertTrue(said(0.9).health); assertTrue(said(0.65).health); assertFalse(said(0.4).health)
+        val own = whole(doc["cases"]!!.jsonArray[0].jsonObject)
+        for (c in doc["names"]!!.jsonArray.map { it.jsonArray }) assertEquals(c[0].jsonPrimitive.content, c[1].jsonPrimitive.boolean, HealthFacts.names(own, c[0].jsonPrimitive.content))
+        assertEquals(doc["question"]!!.jsonPrimitive.content, app.caboose.agent.Sensor.questions(emptyList(), health = true)["own_health"]!!.jsonObject["instructions"]!!.jsonPrimitive.content)
+        assertEquals(doc["from_here"]!!.jsonPrimitive.content, HealthWords.FROM_HERE)
         assertTrue("own_health" in app.caboose.agent.Sensor.questions(emptyList(), health = true)); assertFalse("asked only where it counts", "own_health" in app.caboose.agent.Sensor.questions(emptyList()))
         val t = FolderTail(listOf(FolderTail.card(whole(doc["cases"]!!.jsonArray[0].jsonObject), FolderTail.Why.Named, "", 61_440, false))).of(emptyList())
         for (x in listOf("Simvastatin, 20 mg, 1 a day", "Metformin, 500 mg, 2 a day", "penicillin and hazelnuts", HealthWords.FROM_HERE)) assertTrue("$x in $t", x in t)

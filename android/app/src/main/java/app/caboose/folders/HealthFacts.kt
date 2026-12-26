@@ -17,10 +17,18 @@ object HealthFacts {
 
     /** The open folder about the user's own health, once it holds something. The folder of somebody else is not it. */
     fun own(all: List<FolderWhole>): FolderWhole? = all.firstOrNull { it.folder.kind == Folder.HEALTH && it.folder.state == Folder.KEPT && it.state.patient.isBlank() && (it.entries.isNotEmpty() || it.mails.isNotEmpty()) }
-    private val first = Regex("""\b(?:my|mine|i|meine?[mnrs]?|ich|mir|mich|mes|mon|ma|je|mis?|yo|miei|mio|mia|io|mijn|ik|meus?|minhas?|eu)\b""", RegexOption.IGNORE_CASE)
-    private val health = Regex("""medic|medik|tablet|pills?\b|pillen|allerg|alerg|unvertr[äa]g|intoleran|diagnos|doctor|\barzt|[äa]rzt|appointment|termin\b|prescri|rezept|dosis|dosage|m[ée]dicament|pastill|cita\b|farmac|medicijn""", RegexOption.IGNORE_CASE)
-    /** Whether the user asks about their own health, by its words: only where no decision model can say it. */
-    fun asked(text: String) = first.containsMatchIn(text) && health.containsMatchIn(text)
+    private val self = Regex("""\b(?:my|mine|i|meine?[mnrs]?|ich|mir|mich|mes|mon|ma|je|mis?|yo|miei|mio|mia|io|mijn|ik|meus?|minhas?|eu)\b""", RegexOption.IGNORE_CASE)
+    private val health = Regex("""medic|medik|tablet|pills?\b|pillen|allerg|alerg|unvertr[äa]g|intoleran|diagnos|doctor|\barzt|[äa]rzt|appointment|termin\b|prescri|rezept|dosis|dosage|m[ée]dicament|pastill|cita\b|farmac|medicijn|blood test|bluttest|n[üu]chtern""", RegexOption.IGNORE_CASE)
+    /** Whether the user may eat, drink or take something. */
+    private val may = Regex("""\b(?:may|can|could|should) i (?:\w+ )?(?:eat|drink|take)\b|\bam i allowed to (?:eat|drink|have|take)\b|\b(?:ok|okay|safe|all right|fine) for me\b|\b(?:darf|kann|soll|sollte) ich\b.*(?:essen|trinken|nehmen)\b|\bvertrage? ich\b|f[üu]r mich (?:ok|in ordnung|sicher|unbedenklich)|\bpuis-je (?:manger|boire|prendre)\b|\bpuedo (?:comer|beber|tomar)\b|\bposso (?:mangiare|bere|prendere|comer|beber|tomar)\b|\bmag ik\b.*(?:eten|drinken|nemen)\b""", RegexOption.IGNORE_CASE)
+    /** Whether the user asks about their own health, by its words: only where the decision model did not say it. */
+    fun asked(text: String) = may.containsMatchIn(text) || self.containsMatchIn(text) && health.containsMatchIn(text)
+    /** A medicine of the folder [w] stands in the message. */
+    fun names(w: FolderWhole, text: String): Boolean {
+        val said = word.findAll(text.lowercase()).map { it.value }.toSet()
+        return w.state.health.any { e -> e.kind == "medicine" && e.replacedBy == null && word.find(e.value.lowercase())?.value?.let { it.length >= 4 && it in said } == true }
+    }
+    private val word = Regex("[\\p{L}\\p{N}]+")
     /** For the tail of the first message of a chat: where the health of the user stands, in their folder [name]. The question says seldom that a folder has the answer. */
     fun hint(name: String) = "\n\n[The user keeps their own medicines, allergies, diagnoses and doctor's appointments in their folder ${MailText.header(name)}. When the answer depends on them, also for what the user may eat, drink or take, read that folder with the folder tool before you answer. For anything else leave it closed.]"
 

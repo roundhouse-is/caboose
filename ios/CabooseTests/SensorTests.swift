@@ -77,6 +77,27 @@ import Testing
         #expect(asked(s).count == 3 && blocks(s).last == b[2])
         withExtendedLifetime(home) {}
     }
+    /// The decision model says that a message is about the user's own health, and the card of that folder comes with it: beside the folder tool,
+    /// and for a model that takes no tools, where it is all that the chat gets. Where it does not answer, the words of the message count.
+    @Test(arguments: [true, false]) func theCardOfYourHealthComesWithAQuestionAboutIt(_ tools: Bool) async throws {
+        let models = #"{"object":"list","data":[{"id":"decision","owned_by":"roundhouse-alias","modality":"decision","roundhouse":{"caps":{"decision":true}}},{"id":"auto","owned_by":"roundhouse-alias","modality":"text","context_length":131072,"supported_parameters":[\#(tools ? #""tools""# : #""max_tokens""#)],"roundhouse":{"kind":"alias","caps":{"tools":\#(tools)}}}]}"#
+        let s = try StandIn(models: models), a = try fresh()
+        try a.connect(url: s.url, key: "", list: ModelList.parse(Data(models.utf8), url: s.url), chatModel: "auto")
+        let work = a.folders.work, f = work.startHealth()
+        _ = work.addTyped(f, FolderEntry(kind: .medicine, words: "20 mg", value: "Simvastatin", quote: "Added by you", mail: 0, at: .now)); try a.store.context.save()
+        func last(_ q: String, _ chance: Double?) async -> (tail: Bool, tool: Bool) {
+            s.on("/v1/systemone") { r in chance.map { .json(200, #"{"answers":{"needs_tools":{"noul":0.05},"own_health":{"noul":\#($0)}}}"#) } ?? .json(503, "{}") }
+            s.add(.words("Ask your pharmacy.")); let c = ChatModel(a); c.submit(q); await c.wait()
+            let b = JSON.parse(s.chats.last?.body ?? "")
+            return (b?["messages"]?.items?.last?.encoded.contains("Simvastatin, 20 mg") == true, b?["tools"]?.encoded.contains(#""name":"folder""#) == true)
+        }
+        let own = await last("What about liquorice?", 0.9)
+        #expect(own.tail)
+        #expect(own.tool == tools)
+        #expect(await last("What about liquorice?", 0.02).tail == false)
+        #expect(await last("May I eat liquorice?", nil).tail, "by its words")
+        #expect(await last("Where is liquorice made?", nil).tail == false)
+    }
     @Test func whereEveryToolIsThereNobodyIsAsked() async throws {
         let (s, _, c, home) = try await chat(2, .words("It is on."))
         c.submit("Mach das Licht an"); await c.wait()
