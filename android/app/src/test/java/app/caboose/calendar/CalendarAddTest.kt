@@ -149,6 +149,17 @@ class CalendarAddTest {
         assertTrue(card(listOf(e), there = there).contains("Same time as Swimming (10:30 to 11:30), Away (all day)"))
     }
 
+    @Test fun aMailThatWasOnlySearchedIsReadBeforeAnEventWithoutAPlace() {
+        fun step(name: String, result: String = "Found 2. Newest first.", status: String = "done") = ToolStep("1", name, status = status, result = result)
+        val bare = args("""{"events":[{"title":"A","start":"2027-01-12T10:00","location":"Room 4"},{"title":"B","start":"2027-01-13T10:00","location":""}]}"""); val whole = args("""{"title":"A","start":"2027-01-12T10:00","location":"Room 4"}""")
+        fun unread(a: kotlinx.serialization.json.JsonObject, vararg s: ToolStep) = CalendarAdd.unread("calendar_add", a, s.toList())
+        assertTrue(unread(bare, step("email.search")))
+        assertFalse(unread(whole, step("email.search"))); assertFalse(unread(bare)); assertFalse(unread(bare, step("email.search", "Nothing found.")))
+        assertEquals("the mails can be read after it", 9, CalendarAdd.rounds("calendar_add", CalendarAdd.READ_FIRST, 4)); assertEquals(0, CalendarAdd.rounds("calendar_add", "Added 1 event", 4))
+        assertFalse(unread(bare, step("email.search"), step("email.read")))
+        assertFalse("asked once", unread(bare, step("email.search"), step("calendar.add")))
+    }
+
     @Test fun whatIsThereIsNotAddedAgain() {
         val e = one("""{"title":"Dentist","start":"2027-01-12T10:00"}""")
         assertTrue(CalendarAdd.there(e, listOf(at("dentist ", "2027-01-12T10:00", "2027-01-12T10:30"))))
@@ -160,7 +171,7 @@ class CalendarAddTest {
 
     @Test fun theCardNamesTheCalendarAndEveryEvent() {
         val l = all("""{"title":"Swimming","start":"2027-01-12T10:00","location":"Pool\nFake line","notes":"Bring a towel"},{"title":"Photo day","start":"2027-01-14"}""")
-        assertEquals("Add 2 events to Family?\n\nSwimming\nTue 12 Jan 2027, 10:00 to 11:00\nAt Pool Fake line\nNote: Bring a towel\n\nPhoto day\nThu 14 Jan 2027, all day", card(l))
+        assertEquals("Add 2 events to Family?\n\nSwimming\nTue 12 Jan 2027, 10:00 to 11:00\nAt Pool Fake line\nNote: Bring a towel\nNo end is given, so it is 1 hour.\n\nPhoto day\nThu 14 Jan 2027, all day", card(l))
         assertEquals("Add \"Photo day\" to Family?", card(l.drop(1)).lines().first())
         assertTrue(card(l, into = null).startsWith("Open 2 events in your calendar app, one after the other?\nNothing is saved until you tap Save there."))
         assertTrue(card(l, now = ms("2027-01-13T10:00")).contains("Check: This is over already."))

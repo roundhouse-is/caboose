@@ -162,9 +162,14 @@ import SwiftData
     func attach(_ urls: [URL], mine: Bool = false) { hint = nil; files.add(urls, mine: mine, sees: app.caps.vision, eye: app.pageEye(), taken: chat?.files.map(\.name) ?? []) }
     /// Takes the events of a step out of the calendar again. The next turns read that they are gone.
     func takeBack(_ s: Step, _ e: Entry) async -> Bool {
-        guard let ids = s.events, await Phone.takeBack(ids) else { return false }
-        e.steps = e.steps.map { var n = $0; if n.id == s.id { n.events = [] }; return n }
-        for e in entries { if let was = e.kept, let now = was.answering(s.id, "Added, but the user took it out of the calendar again.") { e.kept = now } }
+        let changes = CalendarChange.decoded(s.undo), ids = s.events ?? []
+        guard !changes.isEmpty || !ids.isEmpty else { return false }
+        let back = await CalendarChange.undo(changes, .init(desk: app.calendars, off: app.settings.calendarsOff))
+        guard back == changes.count else { return false }
+        if !ids.isEmpty, await !Phone.takeBack(ids) { return false }
+        e.steps = e.steps.map { var n = $0; if n.id == s.id { n.events = []; n.undo = nil }; return n }
+        let said = changes.isEmpty ? "Added, but the user took it out of the calendar again." : "Done, but the user took it back: the calendar is as it was before."
+        for e in entries { if let was = e.kept, let now = was.answering(s.id, said) { e.kept = now } }
         try? store.context.save()
         return true
     }

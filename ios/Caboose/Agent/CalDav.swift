@@ -251,7 +251,11 @@ nonisolated final class CalDavClient: @unchecked Sendable {
 
     func events(calendar: RemoteCalendar, from: Date, to: Date, user: String, password: String, zone: TimeZone = .current, hosts: LoginHosts = LoginHosts()) async throws -> [Occurrence] {
         let items = try await items(calendar: calendar, from: from, to: to, user: user, password: password, hosts: hosts)
-        return items.flatMap { Ical.occurrences($0.ics, from: from, to: to, calendar: calendar.name, zone: zone) }
+        return items.flatMap { i in
+            let all = Ical.occurrences(i.ics, from: from, to: to, calendar: calendar.name, zone: zone)
+            let facts = all.isEmpty || !calendar.writable ? nil : IcalEdit.facts(i.ics, own: [calendar.account])
+            return all.map { var o = $0; o.event.facts = facts; return o }
+        }
     }
 
     func items(calendar: RemoteCalendar, from: Date, to: Date, user: String, password: String, hosts: LoginHosts = LoginHosts()) async throws -> [CalDavItem] {
@@ -303,7 +307,9 @@ nonisolated final class CalDavClient: @unchecked Sendable {
         }
         var headers: [String: String] = [:]
         if let etag { headers["If-Match"] = etag } else if href == nil { headers["If-None-Match"] = "*" }
-        let r = try await follow(target, method: "PUT", user: user, password: password, hosts: hosts, body: ics, contentType: "text/calendar; charset=utf-8", headers: headers)
+        // An event that was read has lost the ends of its lines in the XML around it.
+        let body = ics.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\n", with: "\r\n")
+        let r = try await follow(target, method: "PUT", user: user, password: password, hosts: hosts, body: body, contentType: "text/calendar; charset=utf-8", headers: headers)
         if (200...299).contains(r.status) == false {
             if r.status == 412 { throw CalDavFault("This event changed in the calendar. Ask again.") }
             throw fail(r.status, "Calendar write")

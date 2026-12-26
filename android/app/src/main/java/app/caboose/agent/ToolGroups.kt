@@ -14,7 +14,7 @@ object ToolGroups {
         ToolGroup("Read files and calculate", "document_read", "code_run"),
         ToolGroup("About me and past chats", "memory_save", "memory_search", "chats_search", app.caboose.notforme.NotForMeTool.NAME),
         ToolGroup("Look at this phone", "calendar_read", "contacts_read", "location_read", "trip_follow", "device_info"),
-        ToolGroup("Do things on this phone", "calendar_add", "reminder_add", "alarm_set", "timer_set", "message_draft", "maps_open"),
+        ToolGroup("Do things on this phone", "calendar_add", "calendar_change", "reminder_add", "alarm_set", "timer_set", "message_draft", "maps_open"),
         ToolGroup("Cards, documents and parts", "ui_show", "document_write", "bill_read", "letter_read", "delegate", "messages_read", "messages_draft", "shop"),
         ToolGroup("About Caboose", SelfHelp.STATUS_NAME, SelfHelp.CHANGE_NAME),
         ToolGroup("Look at your computer", app.caboose.computer.ComputerTools.FILES, app.caboose.computer.ComputerTools.SITE),

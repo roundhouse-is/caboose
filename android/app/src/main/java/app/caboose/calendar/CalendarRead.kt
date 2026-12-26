@@ -47,6 +47,10 @@ data class Occurrence(
 ) {
     /** The event on this phone, for a tap. 0 for one of an account. It is outside of what makes two occurrences equal: the same event can stand in two calendars. */
     var event: Long = 0
+    /** The calendar of an account it is in, see [RemoteEntry.key]. Empty for one of the phone, and for one that can only be read. */
+    var entry: String = ""
+    /** What the text of an event of an account says beside its words. */
+    var facts: EventFacts? = null
 }
 
 /** From [from], up to but not including [to]. [cut] when more was asked for than is read at once. */
@@ -55,7 +59,7 @@ data class TimeWindow(val from: ZonedDateTime, val to: ZonedDateTime, val cut: B
 /** What the calendars say for the days of a trip, and the lines for those that were not read. */
 class TripDays(val events: List<app.caboose.folders.TripEvent> = emptyList(), val missed: List<String> = emptyList())
 
-/** Reads the calendars Android already syncs, whatever account they come from. It writes nothing, that is [CalendarAdd]. */
+/** Reads the calendars Android already syncs, whatever account they come from. It writes nothing, that is [CalendarAdd] and [CalendarChange]. */
 object CalendarRead {
     const val NAME = "calendar_read"
     const val MAX_EVENTS = 60
@@ -460,7 +464,7 @@ object CalendarRead {
         val marks = listOfNotNull(answers[e.answer], "marked as free".takeIf { e.free }, REPEAT_UNREAD_MARK.takeIf { e.repeatUnread })
         if (marks.isNotEmpty()) append(" (").append(marks.joinToString(", ")).append(")")
         if (e.calendar.isNotBlank()) append(" [").append(flat(e.calendar, 40)).append("]")
-        if (e.uid.isNotBlank()) append(" {id: ").append(flat(e.uid, 120)).append("}")
+        EventId.of(e).let { if (it.isNotEmpty()) append(" {id: ").append(it).append("}") }
         if (tags.isNotBlank()) append(" ").append(tags)
         if (notes && e.notes.isNotBlank()) append("\n  Notes: ").append(flat(Builtins.stripHtml(e.notes), 400))
     }

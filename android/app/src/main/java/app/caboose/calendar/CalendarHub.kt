@@ -347,7 +347,7 @@ object CalendarHub {
                 continue
             }
             try {
-                out += asked(core, cred, entry.calendar.href, now, alone) { client.events(entry.calendar, from, to, cred.user, cred.password, zone, cred.hosts) }
+                out += asked(core, cred, entry.calendar.href, now, alone) { client.events(entry.calendar, from, to, cred.user, cred.password, zone, cred.hosts) }.onEach { it.entry = entry.key }
             } catch (e: CalDavFault) {
                 missed += "$label was not read: ${e.message}"
             } catch (e: Exception) {

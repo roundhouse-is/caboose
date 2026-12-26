@@ -1,5 +1,7 @@
 package app.caboose.computer
 
+import app.caboose.calendar.CalendarAdd
+import app.caboose.calendar.CalendarChange
 import app.caboose.agent.StepText
 
 /** What the model is told of a job. The first lines are for both: a step on the screen shows them, and leaves out the rest. The iPhone app says the same, held by `computer/jobs.json`. */
@@ -32,11 +34,11 @@ object JobTold {
     }
 
     /**
-     * Which of [steps], as name and status, failed and are no word for the person: a later step at the computer did it in another way, or the answer
-     * is still coming ([live]) and may do that.
+     * Which of [steps], as name and status, failed and are no word for the person: a later step at the computer, or a later one that writes to the
+     * calendar, did it in another way, or the answer is still coming ([live]) and may do that.
      */
     fun quiet(steps: List<Pair<String, String>>, live: Boolean): Set<Int> {
-        fun at(i: Int) = steps[i].first.startsWith("computer.")
-        return steps.indices.filterTo(mutableSetOf()) { i -> at(i) && steps[i].second == "failed" && (steps.indices.last { at(it) }.let { it == i && live || steps[it].second != "failed" }) }
+        val kind = steps.map { (name, _) -> if (name.startsWith("computer.")) "computer" else if (name == CalendarAdd.LABEL || name == CalendarChange.LABEL) "calendar" else "" }
+        return steps.indices.filterTo(mutableSetOf()) { i -> kind[i].isNotEmpty() && steps[i].second == "failed" && kind.lastIndexOf(kind[i]).let { it == i && live || steps[it].second != "failed" } }
     }
 }

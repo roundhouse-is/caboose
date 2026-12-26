@@ -11,6 +11,7 @@ nonisolated enum ToolShort {
         "memory_search": "Search what is remembered about the user.",
         "image_generate": "Draw an image from a description, or change the last one.",
         "device_info": "Power and network status of this phone.",
+        "calendar_change": "Change, move or remove calendar events by the id from calendar_read. Never ask for it.",
         "calendar_add": "Add events to the calendar in one call. For a folder or trip use folder. Guess no day.",
         "alarm_set": "Set an alarm on the phone.",
         "timer_set": "Start a countdown timer on the phone.",

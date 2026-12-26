@@ -11,10 +11,26 @@ struct EventPlanView: View {
                 Rule()
                 EventLines(plan: plan, event: e)
             }
+            ForEach(plan.steps.indices, id: \.self) { i in
+                Rule()
+                ChangeLines(title: plan.steps[i].was.title, words: CalendarChange.words(plan.steps[i], plan.time), checks: plan.checks(i)).accessibilityElement(children: .combine)
+            }
             if !plan.looked { Rule(); Text(EventPlan.blind).voice(.small, Ink.soft) }
             if plan.open > 0 { Text(plan.open == 1 ? "Pick the day of 1 event first." : "Pick the days of \(plan.open) events first.").voice(.smallStrong) }
         }
         .frame(maxWidth: .infinity, alignment: .leading).padding(14)
+    }
+}
+
+/// An event that is there: what changes, and what to look at.
+private struct ChangeLines: View {
+    let title: String, words: [String], checks: [String]
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title.isEmpty ? "(no title)" : title).voice(.strong)
+            ForEach(words, id: \.self) { w in Text(w).voice(.small, w.contains(" before: ") || w.hasPrefix("Before: ") ? Ink.soft : Ink.text) }
+            ForEach(checks, id: \.self) { n in HStack(alignment: .firstTextBaseline, spacing: 8) { Lamp(color: Ink.amber); Text(n).voice(.small) } }
+        }
     }
 }
 
@@ -23,10 +39,13 @@ private struct EventLines: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             VStack(alignment: .leading, spacing: 4) {
+                if let s = event.change { ChangeLines(title: event.title, words: CalendarChange.words(s, plan.time), checks: []) } else {
                 Text(event.title).voice(.strong)
                 Text(plan.when(event)).voice(.small)
-                if !event.place.isEmpty { Text(event.place).voice(.small, Ink.soft) }
+                if !event.place.isEmpty { Text(EventPlan.at(event)).voice(.small, Ink.soft) }
                 if !event.notes.isEmpty { Text(event.notes).voice(.small, Ink.soft) }
+                ForEach(plan.gaps(event), id: \.self) { Text($0).voice(.small, Ink.soft) }
+                }
                 ForEach(plan.notes(event), id: \.self) { n in
                     HStack(alignment: .firstTextBaseline, spacing: 8) { Lamp(color: Ink.amber); Text(n).voice(.small) }
                 }

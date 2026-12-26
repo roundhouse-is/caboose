@@ -30,6 +30,7 @@ enum LinkFields {
         "research": ["question": .plain],
         "memory_save": ["text": .plain],
         "nowledge_mem__save": ["content": .plain],
+        "calendar_change": ["changes.title": .plain, "changes.location": .plain, "changes.notes": .plain],
         "calendar_add": ["title": .plain, "location": .plain, "notes": .plain, "events.title": .plain, "events.location": .plain, "events.notes": .plain],
         "reminder_add": ["title": .plain],
         "message_draft": ["body": .plain],

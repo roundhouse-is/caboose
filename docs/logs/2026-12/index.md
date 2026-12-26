@@ -189,3 +189,4 @@ Entries from December 2026.
 - [Live keeps a second question](26-live-hears-a-second-question.md)
 - [Caboose sees your own answers by mail](26-your-own-answers-by-mail.md)
 - [Tools make room for the one you need](26-tools-make-room.md)
+- [A chat changes what is in the calendar](26-a-chat-changes-the-calendar.md)

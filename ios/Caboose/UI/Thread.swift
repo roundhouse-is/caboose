@@ -265,15 +265,18 @@ private struct PlainReceipt: View {
             if step.settings == true { OpenSettings().buttonStyle(WordButton()) }
             if set, let id = step.alarm { Button("Cancel") { Phone.cancel(id); set = Phone.stillSet(id) }.buttonStyle(WordButton()).accessibilityLabel("Cancel \(step.label.lowercased())") }
             if [SelfHelp.changeName, NotForMeTool.name].contains(step.tool), step.undo != nil, let change { Button("Undo") { takeBackChange(change) }.buttonStyle(WordButton()).accessibilityLabel("Undo, take back this change") }
+            else if changed, step.events?.isEmpty != false, undo != nil { Button("Undo", action: takeBack).buttonStyle(WordButton()).accessibilityLabel("Undo, put the calendar back as it was") }
             else if ReceiptView.offers(answer), undo != nil { Button("Undo", action: takeBack).buttonStyle(WordButton()).accessibilityLabel("Undo, take out of the calendar") }
-            if step.events?.isEmpty == false, let folder, let addToFolder {
+            if step.events?.isEmpty == false, step.undo == nil, let folder, let addToFolder {
                 Button("Also add to \(folder.shown)") { addToFolder(step, folder) }.buttonStyle(WordButton(color: Ink.redText))
             }
         }
         .padding(.horizontal, 14).padding(.bottom, type.isAccessibilitySize ? 10 : 0).frame(minHeight: 44).card(edge, fill: step.state == .done && !bad ? Ink.green.opacity(0.12) : .clear)
-        .accessibilityElement(children: step.events == nil ? .combine : .contain)
+        .accessibilityElement(children: step.events == nil && !changed ? .combine : .contain)
         .onAppear(perform: look)
     }
+    /// It changed events that were there, and can put them back.
+    private var changed: Bool { [EventPlan.name, CalendarChange.name].contains(step.tool) && step.undo != nil }
     private var answer: TakeBacks.Answer? { step.events.flatMap { takeBacks.answers[$0] } }
     private func look() {
         set = step.alarm.map(Phone.stillSet) ?? false
@@ -281,7 +284,7 @@ private struct PlainReceipt: View {
     }
     private func takeBack() {
         Task { @MainActor in
-            if await undo?(step) == true { takeBacks.taken(step.events ?? []); AccessibilityNotification.Announcement("Taken out of your calendar").post() } else { stuck = true }
+            if await undo?(step) == true { takeBacks.taken(step.events ?? []); AccessibilityNotification.Announcement(changed ? "Your calendar is as it was before" : "Taken out of your calendar").post() } else { stuck = true }
         }
     }
     private func takeBackChange(_ act: @escaping (Step) async -> Bool) {
@@ -297,6 +300,12 @@ private struct PlainReceipt: View {
         if step.state == .failed && step.settings == true { return step.result }
         if step.state == .failed { return "\(step.label): failed." + (step.tool == CodeRun.name ? "" : " \(step.result)") }
         let how = switch step.decision { case .always, nil: "always allowed"; case .auto: "auto mode"; default: "once" }
+        if changed {
+            if stuck { return "Not all of it was taken back, because it was changed since. Look in the Calendar app." }
+            return CalendarChange.receipt(step.result) + ", \(how)"
+        }
+        if step.tool == CalendarChange.name, step.events?.isEmpty == true { return "Your calendar is as it was before" }
+        if [EventPlan.name, CalendarChange.name].contains(step.tool), step.events == nil { return step.tool == EventPlan.name ? EventPlan.already : "Nothing to change in the calendar" }
         if let events = step.events {
             if stuck { return "Not taken back. Delete it in the Calendar app." }
             if events.isEmpty { return "Taken out of your calendar again" }

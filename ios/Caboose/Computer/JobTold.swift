@@ -39,14 +39,16 @@ nonisolated enum JobTold {
         return l.isEmpty ? "" : "\n\n[On its card in this chat the user took back a job at the computer: " + l.map { "\"\(JobWords.title($0))\". \(JobWords.undone($0))" }.joined(separator: " ") + "]"
     }
 
-    /// Which of `steps` failed and are no word for the person: a later step at the computer did it in another way, or the answer is still coming
-    /// (`live`) and may do that.
-    static func quiet(_ steps: [(computer: Bool, failed: Bool)], live: Bool) -> Set<Int> {
-        guard let last = steps.lastIndex(where: \.computer) else { return [] }
-        return Set(steps.indices.filter { steps[$0].computer && steps[$0].failed && ($0 == last && live || !steps[last].failed) })
+    /// Which of `steps` failed and are no word for the person: a later step at the computer, or a later one that writes to the calendar, did it
+    /// in another way, or the answer is still coming (`live`) and may do that. `kind` is empty for every other step.
+    static func quiet(_ steps: [(kind: String, failed: Bool)], live: Bool) -> Set<Int> {
+        Set(steps.indices.filter { i in
+            guard !steps[i].kind.isEmpty, steps[i].failed, let last = steps.lastIndex(where: { $0.kind == steps[i].kind }) else { return false }
+            return i == last && live || !steps[last].failed
+        })
     }
     /// The ids of those.
     static func quiet(_ steps: [Step], live: Bool) -> Set<String> {
-        Set(quiet(steps.map { (ComputerTools.names.contains($0.tool), $0.state == .failed) }, live: live).map { steps[$0].id })
+        Set(quiet(steps.map { (ComputerTools.names.contains($0.tool) ? "computer" : [EventPlan.name, CalendarChange.name].contains($0.tool) ? "calendar" : "", $0.state == .failed) }, live: live).map { steps[$0].id })
     }
 }

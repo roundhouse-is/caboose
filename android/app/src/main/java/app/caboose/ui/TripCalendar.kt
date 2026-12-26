@@ -15,6 +15,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.caboose.agent.AgentEvent
 import app.caboose.agent.ToolEnv
 import app.caboose.calendar.CalendarAdd
+import app.caboose.calendar.NothingToDo
 import app.caboose.data.AppDb
 import app.caboose.data.Prefs
 import app.caboose.folders.Stop
@@ -40,7 +41,7 @@ internal fun TripCalendar(stops: List<Stop>, onClose: () -> Unit) {
     var handed by remember { mutableIntStateOf(0) }
     LaunchedEffect(Unit) {
         try { val a = CalendarAdd.pin(ctx, CalendarAdd.NAME, TripEvents.call(stops), attended = true); shown = CalendarAdd.summary(ctx, a); call = a }
-        catch (e: CancellationException) { throw e } catch (e: Exception) { fault = e.told("The calendar could not be asked.") }
+        catch (e: CancellationException) { throw e } catch (e: NothingToDo) { fault = "${CalendarAdd.THERE}." } catch (e: Exception) { fault = e.told("The calendar could not be asked.") }
     }
     ModalBottomSheet(onDismissRequest = onClose, sheetState = wholeSheet(), containerColor = C.bg, contentColor = C.text, shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding()) {
@@ -49,7 +50,7 @@ internal fun TripCalendar(stops: List<Stop>, onClose: () -> Unit) {
                 when {
                     out.isNotEmpty() -> Text(out, style = T.body, color = C.text, modifier = Told)
                     fault.isNotEmpty() -> Text(fault, style = T.body, color = C.text, modifier = Told)
-                    done != null -> EventsChip(done.text) { scope.launch { val n = CalendarAdd.takeOut(ctx, done.made)?.size; out = if (n == null) "Caboose may not change the calendar any more. Take them out there." else if (n == 1) "1 event is out of the calendar again." else "$n events are out of the calendar again." } }
+                    done != null -> EventsChip(done.text) { scope.launch { val n = CalendarAdd.takeOut(ctx, done.made); out = if (n == null) "Caboose may not change the calendar any more. Take them out there." else CalendarAdd.undone(CalendarAdd.written(done.made), n) } }
                     call == null -> TaskLine("Looking at your calendar")
                     else -> { if (handed > 0) Text("$handed of ${(call!!["events"] as JsonArray).size} opened in your calendar app.", style = T.body, color = C.text, modifier = Told); Text(shown.lines().first(), style = T.bold, color = C.text); EventLines(shown) }
                 }

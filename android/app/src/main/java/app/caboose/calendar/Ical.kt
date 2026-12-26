@@ -27,13 +27,16 @@ object Ical {
         fun child(name: String): Comp? = children.firstOrNull { it.name == name }
     }
 
-    private sealed interface Zone {
+    internal sealed interface Zone {
         fun instant(at: LocalDateTime): Instant
         fun offset(at: LocalDateTime): ZoneOffset
+        /** What the clocks of this zone show at [at]. */
+        fun local(at: Instant): LocalDateTime
     }
     private class Iana(val id: ZoneId) : Zone {
         override fun instant(at: LocalDateTime): Instant = at.atZone(id).toInstant()
         override fun offset(at: LocalDateTime): ZoneOffset = id.rules.getOffset(instant(at))
+        override fun local(at: Instant): LocalDateTime = LocalDateTime.ofInstant(at, id)
     }
     private data class TzRule(val daylight: Boolean, val start: LocalDateTime, val from: ZoneOffset, val to: ZoneOffset, val rrule: Map<String, String>?)
     private class Rules(val id: String, val rules: List<TzRule>, val fallback: ZoneId) : Zone {
@@ -70,7 +73,11 @@ object Ical {
             return rules.firstOrNull { it.to == first.second }?.from ?: first.second
         }
         override fun instant(at: LocalDateTime): Instant = at.toInstant(offset(at))
+        override fun local(at: Instant): LocalDateTime = (rules.flatMap { listOf(it.to, it.from) }.distinct().map { LocalDateTime.ofInstant(at, it) }).firstOrNull { instant(it) == at }
+            ?: LocalDateTime.ofInstant(at, offset(LocalDateTime.ofInstant(at, ZoneOffset.UTC)))
     }
+    /** The time zone that [ics] means by [tzid], the same for reading an event and for writing one. */
+    internal fun zone(ics: String, tzid: String, here: ZoneId): Zone = zoneFor(tzid, parseRoot(ics)?.let { readZones(it, here) }.orEmpty(), here)
 
     private class ParsedTime(val allDay: Boolean, val local: LocalDateTime, val zone: Zone)
     private data class IcalEvent(

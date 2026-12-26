@@ -322,10 +322,7 @@ enum Tools {
             return try await c.draw(p, a.int("count_n") ?? 1)
         },
         Tool(name: EventPlan.name, label: "Add to calendar", icon: "calendar", description: EventPlan.description, usual: .ask, parameters: [],
-             ask: { EventPlan.about($0) }, settle: { try await EventPlan.settle($0, $1) }, receipt: "Added to your calendar", schema: EventPlan.schema, lean: EventPlan.lean) { a, c in
-            if let desk = c.calendars { return try await desk.addEvents(a, off: c.calendarsOff, alone: c.scheduled, c.events) }
-            return try await Phone.addEvents(a, c.events)
-        },
+             ask: { EventPlan.about($0) }, settle: { try await EventPlan.settle($0, $1) }, receipt: "Added to your calendar", schema: EventPlan.schema, lean: EventPlan.lean) { a, c in try await CalendarChange.add(a, c) },
         Tool(name: "reminder_add", label: "Add a reminder", icon: "checklist", description: "Add a reminder to the user's list. Give a time only when the user wants one. Times are local, like 2026-12-19T21:40.", usual: .ask,
              parameters: [("title", "What to be reminded of", true), ("due", "When, local ISO time (optional)", false)],
              ask: { a in "Remind you: \(a.text("title"))" + (a.text("due").isEmpty ? "" : "\n\(When.words(a.text("due")))") + "\nCaboose shows a notice then." },
@@ -445,6 +442,8 @@ enum Tools {
         WeatherTool.tool,
         NotForMeTool.tool,
         SetUpLinkTool.tool,
+        Tool(name: CalendarChange.name, label: "Change the calendar", icon: "calendar.badge.clock", description: CalendarChange.description, usual: .ask, parameters: [],
+             ask: { _ in "Change events in your calendar?" }, settle: { try await CalendarChange.settle($0, $1) }, receipt: "Calendar changed", schema: CalendarChange.schema, lean: CalendarChange.lean) { a, c in try await CalendarChange.run(a, c) },
     ]
     private static let byName = Dictionary(uniqueKeysWithValues: all.map { ($0.name, $0) })
     static func named(_ name: String) -> Tool? { byName[name] ?? MemTools.named(name) ?? ComputerTools.named(name) ?? byName[name.replacingOccurrences(of: ".", with: "_")] }
@@ -460,7 +459,7 @@ enum Tools {
                 && (!MailTools.names.contains($0.name) || mail.contains($0.name))
                 && !(temporary && saved.contains($0.name))
                 && ($0.name != CalendarRead.name || calendar)
-                && ($0.name != EventPlan.name || calendarWrite)
+                && (![EventPlan.name, CalendarChange.name].contains($0.name) || calendarWrite)
                 && ($0.name != ContactsRead.name || contacts)
         }
     }

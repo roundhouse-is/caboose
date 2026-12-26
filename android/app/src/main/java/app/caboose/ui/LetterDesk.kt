@@ -30,7 +30,7 @@ class LetterDesk(
     /** One card lists all the days, and one OK saves them. In auto mode the tap is the OK. */
     fun calendar(m: Message, n: LetterNote) {
         val step = ToolStep("letter-${m.id}", CalendarAdd.LABEL, LetterSteps.events(n.letter).toString(), "running", risk = "phone")
-        if (!tool(m.conversationId, step) { if (it.status == "failed") say(it.result.removePrefix("Error: ")) }) say("Wait for the answer first.")
+        if (!tool(m.conversationId, step) { if (it.status == "failed") say(it.result.removePrefix("Error: ")) else if (it.result.startsWith(CalendarAdd.THERE)) say("${CalendarAdd.THERE}.") }) say("Wait for the answer first.")
     }
 
     /** Every day of the card gets its notices. Those that an earlier tap made, and that are over or were deleted, count no more. */

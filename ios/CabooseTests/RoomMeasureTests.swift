@@ -20,9 +20,9 @@ import Testing
         #expect(!ToolKit(all, small, reserve: 250).answer(MoreTools.name, ask(MemTools.save)).hasPrefix("Ready"))
         for w in [131_072, 200_000, 1_000_000] {
             let b = Budget.of(window: w), shape = ToolShape.of(all, b)
-            #expect(shape.core.count == 43 && shape.moreCost == 0, "\(w)")
-            #expect(shape.coreCost == 9_453, "\(w)")
-            #expect(ToolRoom.margin(all, b) == 590, "\(w)")
+            #expect(shape.core.count == 44 && shape.moreCost == 0, "\(w)")
+            #expect(shape.coreCost == 9_718, "\(w)")
+            #expect(ToolRoom.margin(all, b) == 607, "\(w)")
             #expect(shape.more == nil && shape.listed.isEmpty, "\(w)")
             #expect(b.toolTokens == (w == 131_072 ? 16_384 : 24_000), "\(w)")
             #expect(shape.core.contains { $0.name == MemTools.save })
@@ -44,10 +44,10 @@ import Testing
             let server = (1...n).map { i in Tool(name: "home__t\(i)", label: "Home/t\(i)", icon: "", description: String(repeating: "Does job \(i) for the person. ", count: 8), usual: .ask, parameters: [], schema: .obj(("type", .string("object"))), server: "Home") { _, _ in "" } }
             let b = Budget.of(window: 131_072), shape = ToolShape.of(Tools.all + server, b)
             if n <= 2 {
-                #expect(shape.core.count == (n == 1 ? 42 : 43) && shape.more == nil && shape.core.contains { $0.name == "home__t1" })
+                #expect(shape.core.count == (n == 1 ? 43 : 44) && shape.more == nil && shape.core.contains { $0.name == "home__t1" })
             } else {
-                #expect(shape.core.count == 41 && shape.moreCost == 104 && shape.more != nil)
-                #expect(shape.coreCost == 9_294)
+                #expect(shape.core.count == 42 && shape.moreCost == 104 && shape.more != nil)
+                #expect(shape.coreCost == 9_559)
             }
         }
     }

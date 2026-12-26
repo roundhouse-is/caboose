@@ -1,0 +1,1721 @@
+{
+ "about": "Times are in Europe/Berlin. A start that is only a date is an event of whole days, with its last day as the end.",
+ "ids": [
+  {
+   "key": "phone:42",
+   "title": "Dentist",
+   "start": "2027-01-07T15:00",
+   "id": "hurjc-lc6y"
+  },
+  {
+   "key": "phone:42",
+   "title": "Dentist",
+   "start": "2027-01-07T16:00",
+   "id": "hurl0-lc6y"
+  },
+  {
+   "key": "phone:42",
+   "title": "Dentist, Dr. Müller",
+   "start": "2027-01-07T15:00",
+   "id": "hurjc-dat1"
+  },
+  {
+   "key": "choir-1@example.test",
+   "title": "Café 東京 📦",
+   "start": "2027-07-01T09:30",
+   "id": "i05oi-3grq"
+  }
+ ],
+ "kin": [
+  {"say": "The same name at another time of the day", "title": "Choir", "start": "2027-01-11T20:00", "there": [{"title": "Choir", "start": "2027-01-11T19:00", "end": "2027-01-11T20:30"}], "is": 0},
+  {"say": "A longer name", "title": "Planning meeting", "start": "2027-01-14T00:00", "there": [{"title": "Lunch", "start": "2027-01-14T12:00", "end": "2027-01-14T13:00"}, {"title": "Planning", "start": "2027-01-14T11:00", "end": "2027-01-14T12:00"}], "is": 1},
+  {"say": "A shorter name in other letters", "title": "zahnarzt", "start": "2027-01-14T09:00", "there": [{"title": "Zahnarzt, Dr. Müller", "start": "2027-01-14T11:00", "end": "2027-01-14T12:00"}], "is": 0},
+  {"say": "The same start is the same event and taken as a change", "title": "Choir", "start": "2027-01-11T19:00", "there": [{"title": "Choir", "start": "2027-01-11T19:00", "end": "2027-01-11T20:30"}]},
+  {"say": "Another day", "title": "Choir", "start": "2027-01-12T19:00", "there": [{"title": "Choir", "start": "2027-01-11T19:00", "end": "2027-01-11T20:30"}]},
+  {"say": "Other words", "title": "Dentist for Nele", "start": "2027-01-11T09:00", "there": [{"title": "Dentist for Tomás", "start": "2027-01-11T19:00", "end": "2027-01-11T20:30"}, {"title": "東京", "start": "2027-01-11T08:00", "end": "2027-01-11T08:30"}]}
+ ],
+ "after": [
+  {"say": "An end at the start is none", "was": {"title": "Choir", "start": "2027-01-11T19:00", "end": "2027-01-11T20:30"}, "edit": {"start": "2027-01-11T20:00", "end": "2027-01-11T20:00"}, "now": {"title": "Choir", "start": "2027-01-11T20:00", "end": "2027-01-11T21:30"}},
+  {"say": "Midnight to midnight is a day without a time", "was": {"title": "Planning", "start": "2027-01-14T11:00", "end": "2027-01-14T12:00"}, "edit": {"start": "2027-01-14T00:00", "end": "2027-01-14T00:00", "location": "Room Birke"}, "now": {"title": "Planning", "start": "2027-01-14T11:00", "end": "2027-01-14T12:00", "place": "Room Birke"}},
+  {
+   "say": "The length stays when only the start is given",
+   "was": {
+    "title": "Dentist",
+    "start": "2027-01-07T15:00",
+    "end": "2027-01-07T15:45"
+   },
+   "edit": {
+    "start": "2027-01-07T16:00"
+   },
+   "now": {
+    "title": "Dentist",
+    "start": "2027-01-07T16:00",
+    "end": "2027-01-07T16:45"
+   }
+  },
+  {
+   "say": "A time alone keeps the day",
+   "was": {
+    "title": "Dentist",
+    "start": "2027-01-07T15:00",
+    "end": "2027-01-07T15:45"
+   },
+   "edit": {
+    "start": "9:30"
+   },
+   "now": {
+    "title": "Dentist",
+    "start": "2027-01-07T09:30",
+    "end": "2027-01-07T10:15"
+   }
+  },
+  {
+   "say": "A date alone keeps the time",
+   "was": {
+    "title": "Dentist",
+    "start": "2027-01-07T15:00",
+    "end": "2027-01-07T15:45"
+   },
+   "edit": {
+    "start": "2027-01-08"
+   },
+   "now": {
+    "title": "Dentist",
+    "start": "2027-01-08T15:00",
+    "end": "2027-01-08T15:45"
+   }
+  },
+  {
+   "say": "Only the end",
+   "was": {
+    "title": "Dentist",
+    "start": "2027-01-07T15:00",
+    "end": "2027-01-07T15:45"
+   },
+   "edit": {
+    "end": "16:30"
+   },
+   "now": {
+    "title": "Dentist",
+    "start": "2027-01-07T15:00",
+    "end": "2027-01-07T16:30"
+   }
+  },
+  {
+   "say": "A move over the change of clocks keeps the time of day",
+   "was": {
+    "title": "Dentist",
+    "start": "2027-01-07T15:00",
+    "end": "2027-01-07T15:45"
+   },
+   "edit": {
+    "start": "2027-03-29"
+   },
+   "now": {
+    "title": "Dentist",
+    "start": "2027-03-29T15:00",
+    "end": "2027-03-29T15:45"
+   }
+  },
+  {
+   "say": "The place and the name",
+   "was": {
+    "title": "Dentist",
+    "start": "2027-01-07T15:00",
+    "end": "2027-01-07T15:45"
+   },
+   "edit": {
+    "location": "Hafenstraße 3, Kornmark",
+    "title": "Dentist, Dr. Müller"
+   },
+   "now": {
+    "title": "Dentist, Dr. Müller",
+    "start": "2027-01-07T15:00",
+    "end": "2027-01-07T15:45",
+    "place": "Hafenstraße 3, Kornmark"
+   }
+  },
+  {
+   "say": "The calendar behind a title is not a part of it",
+   "was": {
+    "title": "Planning",
+    "calendar": "Family",
+    "start": "2027-01-14T11:00",
+    "end": "2027-01-14T12:00"
+   },
+   "edit": {
+    "title": "Planning [Family]",
+    "location": "Room Birke"
+   },
+   "now": {
+    "title": "Planning",
+    "calendar": "Family",
+    "start": "2027-01-14T11:00",
+    "end": "2027-01-14T12:00",
+    "place": "Room Birke"
+   }
+  },
+  {
+   "say": "An empty field changes nothing",
+   "was": {
+    "title": "Dentist",
+    "start": "2027-01-07T15:00",
+    "end": "2027-01-07T15:45",
+    "place": "Room 2"
+   },
+   "edit": {
+    "location": "",
+    "title": "",
+    "start": ""
+   },
+   "now": {
+    "title": "Dentist",
+    "start": "2027-01-07T15:00",
+    "end": "2027-01-07T15:45",
+    "place": "Room 2"
+   }
+  },
+  {
+   "say": "Notes come below those that are there",
+   "was": {
+    "title": "Dentist",
+    "start": "2027-01-07T15:00",
+    "end": "2027-01-07T15:45",
+    "notes": "Bring the card"
+   },
+   "edit": {
+    "notes": "Come early"
+   },
+   "now": {
+    "title": "Dentist",
+    "start": "2027-01-07T15:00",
+    "end": "2027-01-07T15:45",
+    "notes": "Bring the card\nCome early"
+   }
+  },
+  {
+   "say": "Notes that are there are not written twice",
+   "was": {
+    "title": "Dentist",
+    "start": "2027-01-07T15:00",
+    "end": "2027-01-07T15:45",
+    "notes": "Bring the card\nCome early"
+   },
+   "edit": {
+    "notes": "Come early"
+   },
+   "now": {
+    "title": "Dentist",
+    "start": "2027-01-07T15:00",
+    "end": "2027-01-07T15:45",
+    "notes": "Bring the card\nCome early"
+   }
+  },
+  {
+   "say": "All day on another day",
+   "was": {
+    "title": "Trip",
+    "start": "2027-01-08",
+    "end": "2027-01-09"
+   },
+   "edit": {
+    "start": "2027-01-10"
+   },
+   "now": {
+    "title": "Trip",
+    "start": "2027-01-10",
+    "end": "2027-01-11"
+   }
+  },
+  {
+   "say": "All day gets a time",
+   "was": {
+    "title": "Trip",
+    "start": "2027-01-08",
+    "end": "2027-01-08"
+   },
+   "edit": {
+    "start": "2027-01-08T10:00"
+   },
+   "now": {
+    "title": "Trip",
+    "start": "2027-01-08T10:00",
+    "end": "2027-01-08T11:00"
+   }
+  },
+  {
+   "say": "An end before the start",
+   "was": {
+    "title": "Dentist",
+    "start": "2027-01-07T15:00",
+    "end": "2027-01-07T15:45"
+   },
+   "edit": {
+    "end": "14:00"
+   },
+   "error": "before it starts"
+  },
+  {"say": "A name in other letters beside a change is no new name", "was": {"title": "Choir", "start": "2027-01-11T19:00", "end": "2027-01-11T20:30"}, "edit": {"title": "choir", "start": "2027-01-11T20:00"}, "now": {"title": "Choir", "start": "2027-01-11T20:00", "end": "2027-01-11T21:30"}},
+  {"say": "Other letters are a new name when nothing else is asked for", "was": {"title": "choir", "start": "2027-01-11T19:00", "end": "2027-01-11T20:30"}, "edit": {"title": "Choir"}, "now": {"title": "Choir", "start": "2027-01-11T19:00", "end": "2027-01-11T20:30"}},
+  {"say": "Midnight beside a place is a day without a time", "was": {"title": "Planning", "start": "2027-01-14T11:00", "end": "2027-01-14T12:00"}, "edit": {"start": "2027-01-14T00:00", "location": "Room Birke"}, "now": {"title": "Planning", "start": "2027-01-14T11:00", "end": "2027-01-14T12:00", "place": "Room Birke"}},
+  {"say": "Midnight to the next midnight is a day without a time", "was": {"title": "Planning", "start": "2027-01-14T11:00", "end": "2027-01-14T12:00"}, "edit": {"start": "2027-01-14T00:00", "end": "2027-01-15T00:00", "location": "Room Birke"}, "now": {"title": "Planning", "start": "2027-01-14T11:00", "end": "2027-01-14T12:00", "place": "Room Birke"}},
+  {"say": "Midnight alone is meant", "was": {"title": "Planning", "start": "2027-01-14T11:00", "end": "2027-01-14T12:00"}, "edit": {"start": "2027-01-15T00:00"}, "now": {"title": "Planning", "start": "2027-01-15T00:00", "end": "2027-01-15T01:00"}}
+ ],
+ "again": [
+  {
+   "say": "A place that was missing",
+   "was": {
+    "title": "Dentist",
+    "start": "2027-01-07T15:00",
+    "end": "2027-01-07T15:45"
+   },
+   "new": {
+    "title": "dentist",
+    "start": "2027-01-07T15:00",
+    "location": "Hafenstraße 3"
+   },
+   "now": {
+    "title": "Dentist",
+    "start": "2027-01-07T15:00",
+    "end": "2027-01-07T15:45",
+    "place": "Hafenstraße 3"
+   }
+  },
+  {
+   "say": "An end that the source has",
+   "was": {
+    "title": "Dentist",
+    "start": "2027-01-07T15:00",
+    "end": "2027-01-07T15:45"
+   },
+   "new": {
+    "title": "Dentist",
+    "start": "2027-01-07T15:00",
+    "end": "2027-01-07T16:30"
+   },
+   "now": {
+    "title": "Dentist",
+    "start": "2027-01-07T15:00",
+    "end": "2027-01-07T16:30"
+   }
+  },
+  {
+   "say": "No end is no change of the end",
+   "was": {
+    "title": "Dentist",
+    "start": "2027-01-07T15:00",
+    "end": "2027-01-07T15:45"
+   },
+   "new": {
+    "title": "Dentist",
+    "start": "2027-01-07T15:00"
+   },
+   "now": null
+  },
+  {
+   "say": "A place that is a part of the one there",
+   "was": {
+    "title": "Dentist",
+    "start": "2027-01-07T15:00",
+    "end": "2027-01-07T15:45",
+    "place": "Hafenstraße 3, 31785 Kornmark"
+   },
+   "new": {
+    "title": "Dentist",
+    "start": "2027-01-07T15:00",
+    "location": "hafenstraße 3"
+   },
+   "now": null
+  },
+  {
+   "say": "A note that is there",
+   "was": {
+    "title": "Dentist",
+    "start": "2027-01-07T15:00",
+    "end": "2027-01-07T15:45",
+    "notes": "Bring the card"
+   },
+   "new": {
+    "title": "Dentist",
+    "start": "2027-01-07T15:00",
+    "notes": "Bring the card"
+   },
+   "now": null
+  }
+ ],
+ "checks": [
+  {
+   "facts": {},
+   "lines": []
+  },
+  {
+   "facts": {
+    "repeats": true
+   },
+   "lines": [
+    "This repeats. Only this day changes."
+   ]
+  },
+  {
+   "facts": {
+    "repeats": true
+   },
+   "all": true,
+   "lines": [
+    "This repeats. All of its days change, past ones too."
+   ]
+  },
+  {
+   "facts": {
+    "repeats": true,
+    "changed": 2
+   },
+   "all": true,
+   "lines": [
+    "This repeats. All of its days change, past ones too.",
+    "Days that were changed alone stay as they are."
+   ]
+  },
+  {
+   "facts": {
+    "repeats": true
+   },
+   "out": true,
+   "lines": [
+    "This repeats. Only this day goes."
+   ]
+  },
+  {
+   "facts": {
+    "repeats": true,
+    "changed": 1
+   },
+   "all": true,
+   "out": true,
+   "lines": [
+    "This repeats. All of its days go, past ones too.",
+    "Undo brings the series back without the days that were changed alone."
+   ]
+  },
+  {
+   "facts": {
+    "guests": 1
+   },
+   "lines": [
+    "1 other person is invited. Your calendar may write to them about this."
+   ]
+  },
+  {
+   "facts": {
+    "guests": 2
+   },
+   "out": true,
+   "lines": [
+    "2 other people are invited. Your calendar may write to them about this.",
+    "Undo brings it back without the other people."
+   ]
+  },
+  {
+   "facts": {
+    "guests": 2,
+    "host": "Priya Nair"
+   },
+   "lines": [
+    "Priya Nair invited you. This changes your own calendar, and an update from there can change it back."
+   ]
+  },
+  {
+   "facts": {
+    "guests": 2,
+    "host": "Priya Nair"
+   },
+   "out": true,
+   "lines": [
+    "Priya Nair invited you. Your calendar may tell them that you do not come.",
+    "Undo brings it back without the other people."
+   ]
+  },
+  {"facts": {"guests": 2}, "out": true, "kept": true, "lines": ["2 other people are invited. Your calendar may write to them about this.", "Undo puts it back, and your calendar may write to them again."]},
+  {"facts": {"repeats": true, "changed": 1}, "all": true, "out": true, "kept": true, "lines": ["This repeats. All of its days go, past ones too."]}
+ ],
+ "ics": [
+  {
+   "say": "A place is one new line, and all else stays as it was",
+   "ics": [
+    "BEGIN:VCALENDAR",
+    "VERSION:2.0",
+    "PRODID:-//Example//EN",
+    "BEGIN:VEVENT",
+    "UID:dentist-1",
+    "DTSTAMP:20261201T080000Z",
+    "DTSTART;TZID=Europe/Berlin:20270107T150000",
+    "DTEND;TZID=Europe/Berlin:20270107T154500",
+    "SUMMARY:Dentist",
+    "SEQUENCE:3",
+    "ORGANIZER;CN=Me:mailto:me@example.test",
+    "ATTENDEE;CN=\"Nair, Priya\";PARTSTAT=ACCEPTED:mailto:priya@example.test",
+    "X-EXAMPLE-COLOR:teal",
+    "DESCRIPTION:Bring the card\\, and the long list of everything that hurts and si",
+    " nce when",
+    "BEGIN:VALARM",
+    "ACTION:DISPLAY",
+    "DESCRIPTION:Dentist",
+    "TRIGGER:-PT30M",
+    "END:VALARM",
+    "END:VEVENT",
+    "END:VCALENDAR"
+   ],
+   "was": {
+    "title": "Dentist",
+    "start": "2027-01-07T15:00",
+    "end": "2027-01-07T15:45",
+    "notes": "Bring the card, and the long list of everything that hurts and since when"
+   },
+   "now": {
+    "title": "Dentist",
+    "start": "2027-01-07T15:00",
+    "end": "2027-01-07T15:45",
+    "notes": "Bring the card, and the long list of everything that hurts and since when",
+    "place": "Hafenstraße 3, Kornmark"
+   },
+   "out": [
+    "BEGIN:VCALENDAR",
+    "VERSION:2.0",
+    "PRODID:-//Example//EN",
+    "BEGIN:VEVENT",
+    "LOCATION:Hafenstraße 3\\, Kornmark",
+    "UID:dentist-1",
+    "DTSTAMP:20261201T080000Z",
+    "DTSTART;TZID=Europe/Berlin:20270107T150000",
+    "DTEND;TZID=Europe/Berlin:20270107T154500",
+    "SUMMARY:Dentist",
+    "SEQUENCE:4",
+    "ORGANIZER;CN=Me:mailto:me@example.test",
+    "ATTENDEE;CN=\"Nair, Priya\";PARTSTAT=ACCEPTED:mailto:priya@example.test",
+    "X-EXAMPLE-COLOR:teal",
+    "DESCRIPTION:Bring the card\\, and the long list of everything that hurts and si",
+    " nce when",
+    "BEGIN:VALARM",
+    "ACTION:DISPLAY",
+    "DESCRIPTION:Dentist",
+    "TRIGGER:-PT30M",
+    "END:VALARM",
+    "END:VEVENT",
+    "END:VCALENDAR"
+   ]
+  },
+  {
+   "say": "A move keeps the time zone, the people and the alarm",
+   "ics": [
+    "BEGIN:VCALENDAR",
+    "VERSION:2.0",
+    "PRODID:-//Example//EN",
+    "BEGIN:VEVENT",
+    "UID:dentist-1",
+    "DTSTAMP:20261201T080000Z",
+    "DTSTART;TZID=Europe/Berlin:20270107T150000",
+    "DTEND;TZID=Europe/Berlin:20270107T154500",
+    "SUMMARY:Dentist",
+    "SEQUENCE:3",
+    "ORGANIZER;CN=Me:mailto:me@example.test",
+    "ATTENDEE;CN=\"Nair, Priya\";PARTSTAT=ACCEPTED:mailto:priya@example.test",
+    "X-EXAMPLE-COLOR:teal",
+    "DESCRIPTION:Bring the card\\, and the long list of everything that hurts and si",
+    " nce when",
+    "BEGIN:VALARM",
+    "ACTION:DISPLAY",
+    "DESCRIPTION:Dentist",
+    "TRIGGER:-PT30M",
+    "END:VALARM",
+    "END:VEVENT",
+    "END:VCALENDAR"
+   ],
+   "was": {
+    "title": "Dentist",
+    "start": "2027-01-07T15:00",
+    "end": "2027-01-07T15:45",
+    "notes": "Bring the card, and the long list of everything that hurts and since when"
+   },
+   "now": {
+    "title": "Dentist",
+    "start": "2027-01-07T16:00",
+    "end": "2027-01-07T16:45",
+    "notes": "Bring the card, and the long list of everything that hurts and since when"
+   },
+   "out": [
+    "BEGIN:VCALENDAR",
+    "VERSION:2.0",
+    "PRODID:-//Example//EN",
+    "BEGIN:VEVENT",
+    "UID:dentist-1",
+    "DTSTAMP:20261201T080000Z",
+    "DTSTART;TZID=Europe/Berlin:20270107T160000",
+    "DTEND;TZID=Europe/Berlin:20270107T164500",
+    "SUMMARY:Dentist",
+    "SEQUENCE:4",
+    "ORGANIZER;CN=Me:mailto:me@example.test",
+    "ATTENDEE;CN=\"Nair, Priya\";PARTSTAT=ACCEPTED:mailto:priya@example.test",
+    "X-EXAMPLE-COLOR:teal",
+    "DESCRIPTION:Bring the card\\, and the long list of everything that hurts and si",
+    " nce when",
+    "BEGIN:VALARM",
+    "ACTION:DISPLAY",
+    "DESCRIPTION:Dentist",
+    "TRIGGER:-PT30M",
+    "END:VALARM",
+    "END:VEVENT",
+    "END:VCALENDAR"
+   ]
+  },
+  {
+   "say": "A single event that goes leaves nothing",
+   "ics": [
+    "BEGIN:VCALENDAR",
+    "VERSION:2.0",
+    "PRODID:-//Example//EN",
+    "BEGIN:VEVENT",
+    "UID:dentist-1",
+    "DTSTAMP:20261201T080000Z",
+    "DTSTART;TZID=Europe/Berlin:20270107T150000",
+    "DTEND;TZID=Europe/Berlin:20270107T154500",
+    "SUMMARY:Dentist",
+    "SEQUENCE:3",
+    "ORGANIZER;CN=Me:mailto:me@example.test",
+    "ATTENDEE;CN=\"Nair, Priya\";PARTSTAT=ACCEPTED:mailto:priya@example.test",
+    "X-EXAMPLE-COLOR:teal",
+    "DESCRIPTION:Bring the card\\, and the long list of everything that hurts and si",
+    " nce when",
+    "BEGIN:VALARM",
+    "ACTION:DISPLAY",
+    "DESCRIPTION:Dentist",
+    "TRIGGER:-PT30M",
+    "END:VALARM",
+    "END:VEVENT",
+    "END:VCALENDAR"
+   ],
+   "was": {
+    "title": "Dentist",
+    "start": "2027-01-07T15:00",
+    "end": "2027-01-07T15:45",
+    "notes": "Bring the card, and the long list of everything that hurts and since when"
+   },
+   "now": null,
+   "out": null
+  },
+  {
+   "say": "One day of a series gets a text of its own",
+   "ics": [
+    "BEGIN:VCALENDAR",
+    "VERSION:2.0",
+    "BEGIN:VTIMEZONE",
+    "TZID:Europe/Berlin",
+    "END:VTIMEZONE",
+    "BEGIN:VEVENT",
+    "UID:choir-1",
+    "DTSTART;TZID=Europe/Berlin:20270104T190000",
+    "DTEND;TZID=Europe/Berlin:20270104T203000",
+    "RRULE:FREQ=WEEKLY;COUNT=20",
+    "EXDATE;TZID=Europe/Berlin:20270125T190000",
+    "SUMMARY:Choir",
+    "ATTENDEE;CN=Tomás Vega:mailto:tomas@example.test",
+    "X-EXAMPLE-COLOR:teal",
+    "BEGIN:VALARM",
+    "ACTION:DISPLAY",
+    "TRIGGER:-PT30M",
+    "END:VALARM",
+    "END:VEVENT",
+    "BEGIN:VEVENT",
+    "UID:choir-1",
+    "RECURRENCE-ID;TZID=Europe/Berlin:20270118T190000",
+    "DTSTART;TZID=Europe/Berlin:20270118T200000",
+    "DTEND;TZID=Europe/Berlin:20270118T213000",
+    "SUMMARY:Choir",
+    "END:VEVENT",
+    "END:VCALENDAR"
+   ],
+   "was": {
+    "title": "Choir",
+    "start": "2027-01-11T19:00",
+    "end": "2027-01-11T20:30"
+   },
+   "now": {
+    "title": "Choir",
+    "start": "2027-01-11T20:00",
+    "end": "2027-01-11T21:30"
+   },
+   "out": [
+    "BEGIN:VCALENDAR",
+    "VERSION:2.0",
+    "BEGIN:VTIMEZONE",
+    "TZID:Europe/Berlin",
+    "END:VTIMEZONE",
+    "BEGIN:VEVENT",
+    "UID:choir-1",
+    "DTSTART;TZID=Europe/Berlin:20270104T190000",
+    "DTEND;TZID=Europe/Berlin:20270104T203000",
+    "RRULE:FREQ=WEEKLY;COUNT=20",
+    "EXDATE;TZID=Europe/Berlin:20270125T190000",
+    "SUMMARY:Choir",
+    "ATTENDEE;CN=Tomás Vega:mailto:tomas@example.test",
+    "X-EXAMPLE-COLOR:teal",
+    "BEGIN:VALARM",
+    "ACTION:DISPLAY",
+    "TRIGGER:-PT30M",
+    "END:VALARM",
+    "END:VEVENT",
+    "BEGIN:VEVENT",
+    "UID:choir-1",
+    "RECURRENCE-ID;TZID=Europe/Berlin:20270118T190000",
+    "DTSTART;TZID=Europe/Berlin:20270118T200000",
+    "DTEND;TZID=Europe/Berlin:20270118T213000",
+    "SUMMARY:Choir",
+    "END:VEVENT",
+    "BEGIN:VEVENT",
+    "SEQUENCE:1",
+    "RECURRENCE-ID;TZID=Europe/Berlin:20270111T190000",
+    "UID:choir-1",
+    "DTSTART;TZID=Europe/Berlin:20270111T200000",
+    "DTEND;TZID=Europe/Berlin:20270111T213000",
+    "SUMMARY:Choir",
+    "ATTENDEE;CN=Tomás Vega:mailto:tomas@example.test",
+    "X-EXAMPLE-COLOR:teal",
+    "BEGIN:VALARM",
+    "ACTION:DISPLAY",
+    "TRIGGER:-PT30M",
+    "END:VALARM",
+    "END:VEVENT",
+    "END:VCALENDAR"
+   ]
+  },
+  {
+   "say": "A day that was changed alone changes in its own text",
+   "ics": [
+    "BEGIN:VCALENDAR",
+    "VERSION:2.0",
+    "BEGIN:VTIMEZONE",
+    "TZID:Europe/Berlin",
+    "END:VTIMEZONE",
+    "BEGIN:VEVENT",
+    "UID:choir-1",
+    "DTSTART;TZID=Europe/Berlin:20270104T190000",
+    "DTEND;TZID=Europe/Berlin:20270104T203000",
+    "RRULE:FREQ=WEEKLY;COUNT=20",
+    "EXDATE;TZID=Europe/Berlin:20270125T190000",
+    "SUMMARY:Choir",
+    "ATTENDEE;CN=Tomás Vega:mailto:tomas@example.test",
+    "X-EXAMPLE-COLOR:teal",
+    "BEGIN:VALARM",
+    "ACTION:DISPLAY",
+    "TRIGGER:-PT30M",
+    "END:VALARM",
+    "END:VEVENT",
+    "BEGIN:VEVENT",
+    "UID:choir-1",
+    "RECURRENCE-ID;TZID=Europe/Berlin:20270118T190000",
+    "DTSTART;TZID=Europe/Berlin:20270118T200000",
+    "DTEND;TZID=Europe/Berlin:20270118T213000",
+    "SUMMARY:Choir",
+    "END:VEVENT",
+    "END:VCALENDAR"
+   ],
+   "was": {
+    "title": "Choir",
+    "start": "2027-01-18T20:00",
+    "end": "2027-01-18T21:30"
+   },
+   "now": {
+    "title": "Choir",
+    "start": "2027-01-18T20:00",
+    "end": "2027-01-18T21:30",
+    "place": "Town hall"
+   },
+   "out": [
+    "BEGIN:VCALENDAR",
+    "VERSION:2.0",
+    "BEGIN:VTIMEZONE",
+    "TZID:Europe/Berlin",
+    "END:VTIMEZONE",
+    "BEGIN:VEVENT",
+    "UID:choir-1",
+    "DTSTART;TZID=Europe/Berlin:20270104T190000",
+    "DTEND;TZID=Europe/Berlin:20270104T203000",
+    "RRULE:FREQ=WEEKLY;COUNT=20",
+    "EXDATE;TZID=Europe/Berlin:20270125T190000",
+    "SUMMARY:Choir",
+    "ATTENDEE;CN=Tomás Vega:mailto:tomas@example.test",
+    "X-EXAMPLE-COLOR:teal",
+    "BEGIN:VALARM",
+    "ACTION:DISPLAY",
+    "TRIGGER:-PT30M",
+    "END:VALARM",
+    "END:VEVENT",
+    "BEGIN:VEVENT",
+    "SEQUENCE:1",
+    "LOCATION:Town hall",
+    "UID:choir-1",
+    "RECURRENCE-ID;TZID=Europe/Berlin:20270118T190000",
+    "DTSTART;TZID=Europe/Berlin:20270118T200000",
+    "DTEND;TZID=Europe/Berlin:20270118T213000",
+    "SUMMARY:Choir",
+    "END:VEVENT",
+    "END:VCALENDAR"
+   ]
+  },
+  {
+   "say": "One day goes",
+   "ics": [
+    "BEGIN:VCALENDAR",
+    "VERSION:2.0",
+    "BEGIN:VTIMEZONE",
+    "TZID:Europe/Berlin",
+    "END:VTIMEZONE",
+    "BEGIN:VEVENT",
+    "UID:choir-1",
+    "DTSTART;TZID=Europe/Berlin:20270104T190000",
+    "DTEND;TZID=Europe/Berlin:20270104T203000",
+    "RRULE:FREQ=WEEKLY;COUNT=20",
+    "EXDATE;TZID=Europe/Berlin:20270125T190000",
+    "SUMMARY:Choir",
+    "ATTENDEE;CN=Tomás Vega:mailto:tomas@example.test",
+    "X-EXAMPLE-COLOR:teal",
+    "BEGIN:VALARM",
+    "ACTION:DISPLAY",
+    "TRIGGER:-PT30M",
+    "END:VALARM",
+    "END:VEVENT",
+    "BEGIN:VEVENT",
+    "UID:choir-1",
+    "RECURRENCE-ID;TZID=Europe/Berlin:20270118T190000",
+    "DTSTART;TZID=Europe/Berlin:20270118T200000",
+    "DTEND;TZID=Europe/Berlin:20270118T213000",
+    "SUMMARY:Choir",
+    "END:VEVENT",
+    "END:VCALENDAR"
+   ],
+   "was": {
+    "title": "Choir",
+    "start": "2027-01-11T19:00",
+    "end": "2027-01-11T20:30"
+   },
+   "now": null,
+   "out": [
+    "BEGIN:VCALENDAR",
+    "VERSION:2.0",
+    "BEGIN:VTIMEZONE",
+    "TZID:Europe/Berlin",
+    "END:VTIMEZONE",
+    "BEGIN:VEVENT",
+    "SEQUENCE:1",
+    "EXDATE;TZID=Europe/Berlin:20270111T190000",
+    "UID:choir-1",
+    "DTSTART;TZID=Europe/Berlin:20270104T190000",
+    "DTEND;TZID=Europe/Berlin:20270104T203000",
+    "RRULE:FREQ=WEEKLY;COUNT=20",
+    "EXDATE;TZID=Europe/Berlin:20270125T190000",
+    "SUMMARY:Choir",
+    "ATTENDEE;CN=Tomás Vega:mailto:tomas@example.test",
+    "X-EXAMPLE-COLOR:teal",
+    "BEGIN:VALARM",
+    "ACTION:DISPLAY",
+    "TRIGGER:-PT30M",
+    "END:VALARM",
+    "END:VEVENT",
+    "BEGIN:VEVENT",
+    "UID:choir-1",
+    "RECURRENCE-ID;TZID=Europe/Berlin:20270118T190000",
+    "DTSTART;TZID=Europe/Berlin:20270118T200000",
+    "DTEND;TZID=Europe/Berlin:20270118T213000",
+    "SUMMARY:Choir",
+    "END:VEVENT",
+    "END:VCALENDAR"
+   ]
+  },
+  {
+   "say": "A changed day goes with its own text",
+   "ics": [
+    "BEGIN:VCALENDAR",
+    "VERSION:2.0",
+    "BEGIN:VTIMEZONE",
+    "TZID:Europe/Berlin",
+    "END:VTIMEZONE",
+    "BEGIN:VEVENT",
+    "UID:choir-1",
+    "DTSTART;TZID=Europe/Berlin:20270104T190000",
+    "DTEND;TZID=Europe/Berlin:20270104T203000",
+    "RRULE:FREQ=WEEKLY;COUNT=20",
+    "EXDATE;TZID=Europe/Berlin:20270125T190000",
+    "SUMMARY:Choir",
+    "ATTENDEE;CN=Tomás Vega:mailto:tomas@example.test",
+    "X-EXAMPLE-COLOR:teal",
+    "BEGIN:VALARM",
+    "ACTION:DISPLAY",
+    "TRIGGER:-PT30M",
+    "END:VALARM",
+    "END:VEVENT",
+    "BEGIN:VEVENT",
+    "UID:choir-1",
+    "RECURRENCE-ID;TZID=Europe/Berlin:20270118T190000",
+    "DTSTART;TZID=Europe/Berlin:20270118T200000",
+    "DTEND;TZID=Europe/Berlin:20270118T213000",
+    "SUMMARY:Choir",
+    "END:VEVENT",
+    "END:VCALENDAR"
+   ],
+   "was": {
+    "title": "Choir",
+    "start": "2027-01-18T20:00",
+    "end": "2027-01-18T21:30"
+   },
+   "now": null,
+   "out": [
+    "BEGIN:VCALENDAR",
+    "VERSION:2.0",
+    "BEGIN:VTIMEZONE",
+    "TZID:Europe/Berlin",
+    "END:VTIMEZONE",
+    "BEGIN:VEVENT",
+    "SEQUENCE:1",
+    "EXDATE;TZID=Europe/Berlin:20270118T190000",
+    "UID:choir-1",
+    "DTSTART;TZID=Europe/Berlin:20270104T190000",
+    "DTEND;TZID=Europe/Berlin:20270104T203000",
+    "RRULE:FREQ=WEEKLY;COUNT=20",
+    "EXDATE;TZID=Europe/Berlin:20270125T190000",
+    "SUMMARY:Choir",
+    "ATTENDEE;CN=Tomás Vega:mailto:tomas@example.test",
+    "X-EXAMPLE-COLOR:teal",
+    "BEGIN:VALARM",
+    "ACTION:DISPLAY",
+    "TRIGGER:-PT30M",
+    "END:VALARM",
+    "END:VEVENT",
+    "END:VCALENDAR"
+   ]
+  },
+  {
+   "say": "All days get a place, those that were changed alone stay",
+   "ics": [
+    "BEGIN:VCALENDAR",
+    "VERSION:2.0",
+    "BEGIN:VTIMEZONE",
+    "TZID:Europe/Berlin",
+    "END:VTIMEZONE",
+    "BEGIN:VEVENT",
+    "UID:choir-1",
+    "DTSTART;TZID=Europe/Berlin:20270104T190000",
+    "DTEND;TZID=Europe/Berlin:20270104T203000",
+    "RRULE:FREQ=WEEKLY;COUNT=20",
+    "EXDATE;TZID=Europe/Berlin:20270125T190000",
+    "SUMMARY:Choir",
+    "ATTENDEE;CN=Tomás Vega:mailto:tomas@example.test",
+    "X-EXAMPLE-COLOR:teal",
+    "BEGIN:VALARM",
+    "ACTION:DISPLAY",
+    "TRIGGER:-PT30M",
+    "END:VALARM",
+    "END:VEVENT",
+    "BEGIN:VEVENT",
+    "UID:choir-1",
+    "RECURRENCE-ID;TZID=Europe/Berlin:20270118T190000",
+    "DTSTART;TZID=Europe/Berlin:20270118T200000",
+    "DTEND;TZID=Europe/Berlin:20270118T213000",
+    "SUMMARY:Choir",
+    "END:VEVENT",
+    "END:VCALENDAR"
+   ],
+   "was": {
+    "title": "Choir",
+    "start": "2027-01-11T19:00",
+    "end": "2027-01-11T20:30"
+   },
+   "now": {
+    "title": "Choir",
+    "start": "2027-01-11T19:00",
+    "end": "2027-01-11T20:30",
+    "place": "Town hall"
+   },
+   "all": true,
+   "out": [
+    "BEGIN:VCALENDAR",
+    "VERSION:2.0",
+    "BEGIN:VTIMEZONE",
+    "TZID:Europe/Berlin",
+    "END:VTIMEZONE",
+    "BEGIN:VEVENT",
+    "SEQUENCE:1",
+    "LOCATION:Town hall",
+    "UID:choir-1",
+    "DTSTART;TZID=Europe/Berlin:20270104T190000",
+    "DTEND;TZID=Europe/Berlin:20270104T203000",
+    "RRULE:FREQ=WEEKLY;COUNT=20",
+    "EXDATE;TZID=Europe/Berlin:20270125T190000",
+    "SUMMARY:Choir",
+    "ATTENDEE;CN=Tomás Vega:mailto:tomas@example.test",
+    "X-EXAMPLE-COLOR:teal",
+    "BEGIN:VALARM",
+    "ACTION:DISPLAY",
+    "TRIGGER:-PT30M",
+    "END:VALARM",
+    "END:VEVENT",
+    "BEGIN:VEVENT",
+    "UID:choir-1",
+    "RECURRENCE-ID;TZID=Europe/Berlin:20270118T190000",
+    "DTSTART;TZID=Europe/Berlin:20270118T200000",
+    "DTEND;TZID=Europe/Berlin:20270118T213000",
+    "SUMMARY:Choir",
+    "END:VEVENT",
+    "END:VCALENDAR"
+   ]
+  },
+  {
+   "say": "All days move while none was changed alone",
+   "ics": [
+    "BEGIN:VCALENDAR",
+    "VERSION:2.0",
+    "BEGIN:VTIMEZONE",
+    "TZID:Europe/Berlin",
+    "END:VTIMEZONE",
+    "BEGIN:VEVENT",
+    "UID:choir-1",
+    "DTSTART;TZID=Europe/Berlin:20270104T190000",
+    "DTEND;TZID=Europe/Berlin:20270104T203000",
+    "RRULE:FREQ=WEEKLY;COUNT=20",
+    "SUMMARY:Choir",
+    "ATTENDEE;CN=Tomás Vega:mailto:tomas@example.test",
+    "X-EXAMPLE-COLOR:teal",
+    "BEGIN:VALARM",
+    "ACTION:DISPLAY",
+    "TRIGGER:-PT30M",
+    "END:VALARM",
+    "END:VEVENT",
+    "END:VCALENDAR"
+   ],
+   "was": {
+    "title": "Choir",
+    "start": "2027-01-11T19:00",
+    "end": "2027-01-11T20:30"
+   },
+   "now": {
+    "title": "Choir",
+    "start": "2027-01-11T18:30",
+    "end": "2027-01-11T20:00"
+   },
+   "all": true,
+   "out": [
+    "BEGIN:VCALENDAR",
+    "VERSION:2.0",
+    "BEGIN:VTIMEZONE",
+    "TZID:Europe/Berlin",
+    "END:VTIMEZONE",
+    "BEGIN:VEVENT",
+    "SEQUENCE:1",
+    "UID:choir-1",
+    "DTSTART;TZID=Europe/Berlin:20270104T183000",
+    "DTEND;TZID=Europe/Berlin:20270104T200000",
+    "RRULE:FREQ=WEEKLY;COUNT=20",
+    "SUMMARY:Choir",
+    "ATTENDEE;CN=Tomás Vega:mailto:tomas@example.test",
+    "X-EXAMPLE-COLOR:teal",
+    "BEGIN:VALARM",
+    "ACTION:DISPLAY",
+    "TRIGGER:-PT30M",
+    "END:VALARM",
+    "END:VEVENT",
+    "END:VCALENDAR"
+   ]
+  },
+  {
+   "say": "Days that were changed alone keep all days from moving",
+   "ics": [
+    "BEGIN:VCALENDAR",
+    "VERSION:2.0",
+    "BEGIN:VTIMEZONE",
+    "TZID:Europe/Berlin",
+    "END:VTIMEZONE",
+    "BEGIN:VEVENT",
+    "UID:choir-1",
+    "DTSTART;TZID=Europe/Berlin:20270104T190000",
+    "DTEND;TZID=Europe/Berlin:20270104T203000",
+    "RRULE:FREQ=WEEKLY;COUNT=20",
+    "EXDATE;TZID=Europe/Berlin:20270125T190000",
+    "SUMMARY:Choir",
+    "ATTENDEE;CN=Tomás Vega:mailto:tomas@example.test",
+    "X-EXAMPLE-COLOR:teal",
+    "BEGIN:VALARM",
+    "ACTION:DISPLAY",
+    "TRIGGER:-PT30M",
+    "END:VALARM",
+    "END:VEVENT",
+    "BEGIN:VEVENT",
+    "UID:choir-1",
+    "RECURRENCE-ID;TZID=Europe/Berlin:20270118T190000",
+    "DTSTART;TZID=Europe/Berlin:20270118T200000",
+    "DTEND;TZID=Europe/Berlin:20270118T213000",
+    "SUMMARY:Choir",
+    "END:VEVENT",
+    "END:VCALENDAR"
+   ],
+   "was": {
+    "title": "Choir",
+    "start": "2027-01-11T19:00",
+    "end": "2027-01-11T20:30"
+   },
+   "now": {
+    "title": "Choir",
+    "start": "2027-01-11T18:30",
+    "end": "2027-01-11T20:00"
+   },
+   "all": true,
+   "error": "only to another time on the same days"
+  },
+  {
+   "say": "The whole series goes",
+   "ics": [
+    "BEGIN:VCALENDAR",
+    "VERSION:2.0",
+    "BEGIN:VTIMEZONE",
+    "TZID:Europe/Berlin",
+    "END:VTIMEZONE",
+    "BEGIN:VEVENT",
+    "UID:choir-1",
+    "DTSTART;TZID=Europe/Berlin:20270104T190000",
+    "DTEND;TZID=Europe/Berlin:20270104T203000",
+    "RRULE:FREQ=WEEKLY;COUNT=20",
+    "EXDATE;TZID=Europe/Berlin:20270125T190000",
+    "SUMMARY:Choir",
+    "ATTENDEE;CN=Tomás Vega:mailto:tomas@example.test",
+    "X-EXAMPLE-COLOR:teal",
+    "BEGIN:VALARM",
+    "ACTION:DISPLAY",
+    "TRIGGER:-PT30M",
+    "END:VALARM",
+    "END:VEVENT",
+    "BEGIN:VEVENT",
+    "UID:choir-1",
+    "RECURRENCE-ID;TZID=Europe/Berlin:20270118T190000",
+    "DTSTART;TZID=Europe/Berlin:20270118T200000",
+    "DTEND;TZID=Europe/Berlin:20270118T213000",
+    "SUMMARY:Choir",
+    "END:VEVENT",
+    "END:VCALENDAR"
+   ],
+   "was": {
+    "title": "Choir",
+    "start": "2027-01-11T19:00",
+    "end": "2027-01-11T20:30"
+   },
+   "now": null,
+   "all": true,
+   "out": null
+  },
+  {
+   "say": "A time in UTC stays in UTC, and a length gives way to an end",
+   "ics": [
+    "BEGIN:VCALENDAR",
+    "BEGIN:VEVENT",
+    "UID:u",
+    "DTSTART:20270107T140000Z",
+    "DURATION:PT45M",
+    "SUMMARY:Call",
+    "END:VEVENT",
+    "END:VCALENDAR"
+   ],
+   "was": {
+    "title": "Call",
+    "start": "2027-01-07T15:00",
+    "end": "2027-01-07T15:45"
+   },
+   "now": {
+    "title": "Call",
+    "start": "2027-01-07T16:00",
+    "end": "2027-01-07T17:00"
+   },
+   "out": [
+    "BEGIN:VCALENDAR",
+    "BEGIN:VEVENT",
+    "DTEND:20270107T160000Z",
+    "SEQUENCE:1",
+    "UID:u",
+    "DTSTART:20270107T150000Z",
+    "SUMMARY:Call",
+    "END:VEVENT",
+    "END:VCALENDAR"
+   ]
+  },
+  {
+   "say": "Whole days",
+   "ics": [
+    "BEGIN:VCALENDAR",
+    "BEGIN:VEVENT",
+    "UID:d",
+    "DTSTART;VALUE=DATE:20270108",
+    "DTEND;VALUE=DATE:20270109",
+    "SUMMARY:Trip",
+    "END:VEVENT",
+    "END:VCALENDAR"
+   ],
+   "was": {
+    "title": "Trip",
+    "start": "2027-01-08",
+    "end": "2027-01-08"
+   },
+   "now": {
+    "title": "Trip",
+    "start": "2027-01-10",
+    "end": "2027-01-11"
+   },
+   "out": [
+    "BEGIN:VCALENDAR",
+    "BEGIN:VEVENT",
+    "SEQUENCE:1",
+    "UID:d",
+    "DTSTART;VALUE=DATE:20270110",
+    "DTEND;VALUE=DATE:20270112",
+    "SUMMARY:Trip",
+    "END:VEVENT",
+    "END:VCALENDAR"
+   ]
+  },
+  {
+   "say": "A time zone that the event describes itself, as Outlook does",
+   "ics": [
+    "BEGIN:VCALENDAR",
+    "VERSION:2.0",
+    "BEGIN:VTIMEZONE",
+    "TZID:Eastern Standard Time",
+    "BEGIN:STANDARD",
+    "DTSTART:16010101T020000",
+    "TZOFFSETFROM:-0400",
+    "TZOFFSETTO:-0500",
+    "RRULE:FREQ=YEARLY;INTERVAL=1;BYDAY=1SU;BYMONTH=11",
+    "END:STANDARD",
+    "BEGIN:DAYLIGHT",
+    "DTSTART:16010101T020000",
+    "TZOFFSETFROM:-0500",
+    "TZOFFSETTO:-0400",
+    "RRULE:FREQ=YEARLY;INTERVAL=1;BYDAY=2SU;BYMONTH=3",
+    "END:DAYLIGHT",
+    "END:VTIMEZONE",
+    "BEGIN:VEVENT",
+    "UID:call-1",
+    "DTSTART;TZID=Eastern Standard Time:20270107T090000",
+    "DTEND;TZID=Eastern Standard Time:20270107T093000",
+    "SEQUENCE:0",
+    "SUMMARY:Call",
+    "END:VEVENT",
+    "END:VCALENDAR"
+   ],
+   "was": {"title": "Call", "start": "2027-01-07T15:00", "end": "2027-01-07T15:30"},
+   "now": {"title": "Call", "start": "2027-01-07T16:00", "end": "2027-01-07T16:30"},
+   "out": [
+    "BEGIN:VCALENDAR",
+    "VERSION:2.0",
+    "BEGIN:VTIMEZONE",
+    "TZID:Eastern Standard Time",
+    "BEGIN:STANDARD",
+    "DTSTART:16010101T020000",
+    "TZOFFSETFROM:-0400",
+    "TZOFFSETTO:-0500",
+    "RRULE:FREQ=YEARLY;INTERVAL=1;BYDAY=1SU;BYMONTH=11",
+    "END:STANDARD",
+    "BEGIN:DAYLIGHT",
+    "DTSTART:16010101T020000",
+    "TZOFFSETFROM:-0500",
+    "TZOFFSETTO:-0400",
+    "RRULE:FREQ=YEARLY;INTERVAL=1;BYDAY=2SU;BYMONTH=3",
+    "END:DAYLIGHT",
+    "END:VTIMEZONE",
+    "BEGIN:VEVENT",
+    "UID:call-1",
+    "DTSTART;TZID=Eastern Standard Time:20270107T100000",
+    "DTEND;TZID=Eastern Standard Time:20270107T103000",
+    "SEQUENCE:1",
+    "SUMMARY:Call",
+    "END:VEVENT",
+    "END:VCALENDAR"
+   ]
+  },
+  {
+   "say": "A time zone with a path before its name",
+   "ics": [
+    "BEGIN:VCALENDAR",
+    "VERSION:2.0",
+    "BEGIN:VEVENT",
+    "UID:call-1",
+    "DTSTART;TZID=/example.org/Tzfile/America/New_York:20270107T090000",
+    "DTEND;TZID=/example.org/Tzfile/America/New_York:20270107T093000",
+    "SEQUENCE:0",
+    "SUMMARY:Call",
+    "END:VEVENT",
+    "END:VCALENDAR"
+   ],
+   "was": {"title": "Call", "start": "2027-01-07T15:00", "end": "2027-01-07T15:30"},
+   "now": {"title": "Call", "start": "2027-01-07T16:00", "end": "2027-01-07T16:30"},
+   "out": [
+    "BEGIN:VCALENDAR",
+    "VERSION:2.0",
+    "BEGIN:VEVENT",
+    "UID:call-1",
+    "DTSTART;TZID=/example.org/Tzfile/America/New_York:20270107T100000",
+    "DTEND;TZID=/example.org/Tzfile/America/New_York:20270107T103000",
+    "SEQUENCE:1",
+    "SUMMARY:Call",
+    "END:VEVENT",
+    "END:VCALENDAR"
+   ]
+  },
+  {
+   "say": "Invited to two days of a series only, one is taken out and the other stays",
+   "ics": [
+    "BEGIN:VCALENDAR",
+    "VERSION:2.0",
+    "BEGIN:VEVENT",
+    "UID:plan-1",
+    "RECURRENCE-ID;TZID=Europe/Berlin:20270114T110000",
+    "DTSTART;TZID=Europe/Berlin:20270114T110000",
+    "DTEND;TZID=Europe/Berlin:20270114T120000",
+    "SEQUENCE:0",
+    "SUMMARY:Planning",
+    "LOCATION:Room 1",
+    "END:VEVENT",
+    "BEGIN:VEVENT",
+    "UID:plan-1",
+    "RECURRENCE-ID;TZID=Europe/Berlin:20270121T110000",
+    "DTSTART;TZID=Europe/Berlin:20270121T110000",
+    "DTEND;TZID=Europe/Berlin:20270121T120000",
+    "SEQUENCE:0",
+    "SUMMARY:Planning",
+    "LOCATION:Room 1",
+    "END:VEVENT",
+    "END:VCALENDAR"
+   ],
+   "was": {"title": "Planning", "start": "2027-01-21T11:00", "end": "2027-01-21T12:00", "place": "Room 1"},
+   "now": null,
+   "out": [
+    "BEGIN:VCALENDAR",
+    "VERSION:2.0",
+    "BEGIN:VEVENT",
+    "UID:plan-1",
+    "RECURRENCE-ID;TZID=Europe/Berlin:20270114T110000",
+    "DTSTART;TZID=Europe/Berlin:20270114T110000",
+    "DTEND;TZID=Europe/Berlin:20270114T120000",
+    "SEQUENCE:0",
+    "SUMMARY:Planning",
+    "LOCATION:Room 1",
+    "END:VEVENT",
+    "END:VCALENDAR"
+   ]
+  },
+  {
+   "say": "Invited to two days of a series only, the one that is meant changes",
+   "ics": [
+    "BEGIN:VCALENDAR",
+    "VERSION:2.0",
+    "BEGIN:VEVENT",
+    "UID:plan-1",
+    "RECURRENCE-ID;TZID=Europe/Berlin:20270114T110000",
+    "DTSTART;TZID=Europe/Berlin:20270114T110000",
+    "DTEND;TZID=Europe/Berlin:20270114T120000",
+    "SEQUENCE:0",
+    "SUMMARY:Planning",
+    "LOCATION:Room 1",
+    "END:VEVENT",
+    "BEGIN:VEVENT",
+    "UID:plan-1",
+    "RECURRENCE-ID;TZID=Europe/Berlin:20270121T110000",
+    "DTSTART;TZID=Europe/Berlin:20270121T110000",
+    "DTEND;TZID=Europe/Berlin:20270121T120000",
+    "SEQUENCE:0",
+    "SUMMARY:Planning",
+    "LOCATION:Room 1",
+    "END:VEVENT",
+    "END:VCALENDAR"
+   ],
+   "was": {"title": "Planning", "start": "2027-01-21T11:00", "end": "2027-01-21T12:00", "place": "Room 1"},
+   "now": {"title": "Planning", "start": "2027-01-21T14:00", "end": "2027-01-21T15:00", "place": "Room 1"},
+   "out": [
+    "BEGIN:VCALENDAR",
+    "VERSION:2.0",
+    "BEGIN:VEVENT",
+    "UID:plan-1",
+    "RECURRENCE-ID;TZID=Europe/Berlin:20270114T110000",
+    "DTSTART;TZID=Europe/Berlin:20270114T110000",
+    "DTEND;TZID=Europe/Berlin:20270114T120000",
+    "SEQUENCE:0",
+    "SUMMARY:Planning",
+    "LOCATION:Room 1",
+    "END:VEVENT",
+    "BEGIN:VEVENT",
+    "UID:plan-1",
+    "RECURRENCE-ID;TZID=Europe/Berlin:20270121T110000",
+    "DTSTART;TZID=Europe/Berlin:20270121T140000",
+    "DTEND;TZID=Europe/Berlin:20270121T150000",
+    "SEQUENCE:1",
+    "SUMMARY:Planning",
+    "LOCATION:Room 1",
+    "END:VEVENT",
+    "END:VCALENDAR"
+   ]
+  },
+  {
+   "say": "The only day of a series that the person was invited to",
+   "ics": [
+    "BEGIN:VCALENDAR",
+    "VERSION:2.0",
+    "BEGIN:VEVENT",
+    "UID:plan-1",
+    "RECURRENCE-ID;TZID=Europe/Berlin:20270121T110000",
+    "DTSTART;TZID=Europe/Berlin:20270121T110000",
+    "DTEND;TZID=Europe/Berlin:20270121T120000",
+    "SEQUENCE:0",
+    "SUMMARY:Planning",
+    "LOCATION:Room 1",
+    "END:VEVENT",
+    "END:VCALENDAR"
+   ],
+   "was": {"title": "Planning", "start": "2027-01-21T11:00", "end": "2027-01-21T12:00", "place": "Room 1"},
+   "now": null,
+   "out": null
+  },
+  {
+   "say": "The last day of a series stays when all of them move to a later time",
+   "ics": [
+    "BEGIN:VCALENDAR",
+    "VERSION:2.0",
+    "BEGIN:VEVENT",
+    "UID:choir-1",
+    "DTSTART;TZID=Europe/Berlin:20270104T190000",
+    "DTEND;TZID=Europe/Berlin:20270104T200000",
+    "RRULE:FREQ=WEEKLY;UNTIL=20270201T180000Z;BYDAY=MO",
+    "SEQUENCE:0",
+    "SUMMARY:Choir",
+    "END:VEVENT",
+    "END:VCALENDAR"
+   ],
+   "was": {"title": "Choir", "start": "2027-01-11T19:00", "end": "2027-01-11T20:00"},
+   "now": {"title": "Choir", "start": "2027-01-11T20:00", "end": "2027-01-11T21:00"},
+   "all": true,
+   "out": [
+    "BEGIN:VCALENDAR",
+    "VERSION:2.0",
+    "BEGIN:VEVENT",
+    "UID:choir-1",
+    "DTSTART;TZID=Europe/Berlin:20270104T200000",
+    "DTEND;TZID=Europe/Berlin:20270104T210000",
+    "RRULE:FREQ=WEEKLY;UNTIL=20270201T190000Z;BYDAY=MO",
+    "SEQUENCE:1",
+    "SUMMARY:Choir",
+    "END:VEVENT",
+    "END:VCALENDAR"
+   ]
+  },
+  {
+   "say": "An end of the series that is a date stays",
+   "ics": [
+    "BEGIN:VCALENDAR",
+    "VERSION:2.0",
+    "BEGIN:VEVENT",
+    "UID:choir-1",
+    "DTSTART;TZID=Europe/Berlin:20270104T190000",
+    "DTEND;TZID=Europe/Berlin:20270104T200000",
+    "RRULE:FREQ=WEEKLY;UNTIL=20270201;BYDAY=MO",
+    "SEQUENCE:0",
+    "SUMMARY:Choir",
+    "END:VEVENT",
+    "END:VCALENDAR"
+   ],
+   "was": {"title": "Choir", "start": "2027-01-11T19:00", "end": "2027-01-11T20:00"},
+   "now": {"title": "Choir", "start": "2027-01-11T20:00", "end": "2027-01-11T21:00"},
+   "all": true,
+   "out": [
+    "BEGIN:VCALENDAR",
+    "VERSION:2.0",
+    "BEGIN:VEVENT",
+    "UID:choir-1",
+    "DTSTART;TZID=Europe/Berlin:20270104T200000",
+    "DTEND;TZID=Europe/Berlin:20270104T210000",
+    "RRULE:FREQ=WEEKLY;UNTIL=20270201;BYDAY=MO",
+    "SEQUENCE:1",
+    "SUMMARY:Choir",
+    "END:VEVENT",
+    "END:VCALENDAR"
+   ]
+  },
+  {
+   "say": "Days that are named one by one do not move with the others",
+   "ics": [
+    "BEGIN:VCALENDAR",
+    "VERSION:2.0",
+    "BEGIN:VEVENT",
+    "UID:choir-1",
+    "DTSTART;TZID=Europe/Berlin:20270104T190000",
+    "DTEND;TZID=Europe/Berlin:20270104T200000",
+    "RRULE:FREQ=WEEKLY;COUNT=9",
+    "RDATE;TZID=Europe/Berlin:20270106T190000",
+    "SEQUENCE:0",
+    "SUMMARY:Choir",
+    "END:VEVENT",
+    "END:VCALENDAR"
+   ],
+   "was": {"title": "Choir", "start": "2027-01-11T19:00", "end": "2027-01-11T20:00"},
+   "now": {"title": "Choir", "start": "2027-01-11T20:00", "end": "2027-01-11T21:00"},
+   "all": true,
+   "error": "only to another time on the same days"
+  },
+  {
+   "say": "A repeat that names its hour does not move",
+   "ics": [
+    "BEGIN:VCALENDAR",
+    "VERSION:2.0",
+    "BEGIN:VEVENT",
+    "UID:choir-1",
+    "DTSTART;TZID=Europe/Berlin:20270104T190000",
+    "DTEND;TZID=Europe/Berlin:20270104T200000",
+    "RRULE:FREQ=WEEKLY;COUNT=9;BYDAY=MO;BYHOUR=19;BYMINUTE=0",
+    "SEQUENCE:0",
+    "SUMMARY:Choir",
+    "END:VEVENT",
+    "END:VCALENDAR"
+   ],
+   "was": {"title": "Choir", "start": "2027-01-11T19:00", "end": "2027-01-11T20:00"},
+   "now": {"title": "Choir", "start": "2027-01-11T20:00", "end": "2027-01-11T21:00"},
+   "all": true,
+   "error": "only to another time on the same days"
+  },
+  {
+   "say": "A note for all days goes below that of the series and not below that of the day",
+   "ics": [
+    "BEGIN:VCALENDAR",
+    "VERSION:2.0",
+    "BEGIN:VEVENT",
+    "UID:choir-1",
+    "DTSTART;TZID=Europe/Berlin:20270104T190000",
+    "DTEND;TZID=Europe/Berlin:20270104T200000",
+    "RRULE:FREQ=WEEKLY;COUNT=9",
+    "SEQUENCE:0",
+    "SUMMARY:Choir",
+    "DESCRIPTION:Bring the folder",
+    "END:VEVENT",
+    "BEGIN:VEVENT",
+    "UID:choir-1",
+    "RECURRENCE-ID;TZID=Europe/Berlin:20270111T190000",
+    "DTSTART;TZID=Europe/Berlin:20270111T190000",
+    "DTEND;TZID=Europe/Berlin:20270111T200000",
+    "SEQUENCE:0",
+    "SUMMARY:Choir",
+    "DESCRIPTION:With the harp",
+    "END:VEVENT",
+    "END:VCALENDAR"
+   ],
+   "was": {"title": "Choir", "start": "2027-01-11T19:00", "end": "2027-01-11T20:00", "notes": "With the harp"},
+   "now": {"title": "Choir", "start": "2027-01-11T19:00", "end": "2027-01-11T20:00", "notes": "With the harp\nNew hall"},
+   "all": true,
+   "out": [
+    "BEGIN:VCALENDAR",
+    "VERSION:2.0",
+    "BEGIN:VEVENT",
+    "UID:choir-1",
+    "DTSTART;TZID=Europe/Berlin:20270104T190000",
+    "DTEND;TZID=Europe/Berlin:20270104T200000",
+    "RRULE:FREQ=WEEKLY;COUNT=9",
+    "SEQUENCE:1",
+    "SUMMARY:Choir",
+    "DESCRIPTION:Bring the folder\\nNew hall",
+    "END:VEVENT",
+    "BEGIN:VEVENT",
+    "UID:choir-1",
+    "RECURRENCE-ID;TZID=Europe/Berlin:20270111T190000",
+    "DTSTART;TZID=Europe/Berlin:20270111T190000",
+    "DTEND;TZID=Europe/Berlin:20270111T200000",
+    "SEQUENCE:0",
+    "SUMMARY:Choir",
+    "DESCRIPTION:With the harp",
+    "END:VEVENT",
+    "END:VCALENDAR"
+   ]
+  },
+  {
+   "say": "The point on a map of the old place goes with it",
+   "ics": [
+    "BEGIN:VCALENDAR",
+    "VERSION:2.0",
+    "BEGIN:VEVENT",
+    "UID:doc-1",
+    "DTSTART;TZID=Europe/Berlin:20270107T150000",
+    "DTEND;TZID=Europe/Berlin:20270107T153000",
+    "SEQUENCE:0",
+    "SUMMARY:Doctor",
+    "LOCATION:Lindenweg 4",
+    "GEO:52.5;13.4",
+    "X-APPLE-STRUCTURED-LOCATION;VALUE=URI;X-ADDRESS=\"Lindenweg 4: yard\";X-AP",
+    " PLE-RADIUS=70;X-TITLE=\"Lindenweg 4\":geo:52.5,13.4",
+    "X-EXAMPLE-COLOR:teal",
+    "END:VEVENT",
+    "END:VCALENDAR"
+   ],
+   "was": {"title": "Doctor", "start": "2027-01-07T15:00", "end": "2027-01-07T15:30", "place": "Lindenweg 4"},
+   "now": {"title": "Doctor", "start": "2027-01-07T15:00", "end": "2027-01-07T15:30", "place": "Hafenstraße 3"},
+   "out": [
+    "BEGIN:VCALENDAR",
+    "VERSION:2.0",
+    "BEGIN:VEVENT",
+    "UID:doc-1",
+    "DTSTART;TZID=Europe/Berlin:20270107T150000",
+    "DTEND;TZID=Europe/Berlin:20270107T153000",
+    "SEQUENCE:1",
+    "SUMMARY:Doctor",
+    "LOCATION:Hafenstraße 3",
+    "X-EXAMPLE-COLOR:teal",
+    "END:VEVENT",
+    "END:VCALENDAR"
+   ]
+  }
+ ],
+ "facts": [
+  {
+   "say": "Mine, with one other person",
+   "ics": [
+    "BEGIN:VCALENDAR",
+    "VERSION:2.0",
+    "PRODID:-//Example//EN",
+    "BEGIN:VEVENT",
+    "UID:dentist-1",
+    "DTSTAMP:20261201T080000Z",
+    "DTSTART;TZID=Europe/Berlin:20270107T150000",
+    "DTEND;TZID=Europe/Berlin:20270107T154500",
+    "SUMMARY:Dentist",
+    "SEQUENCE:3",
+    "ORGANIZER;CN=Me:mailto:me@example.test",
+    "ATTENDEE;CN=\"Nair, Priya\";PARTSTAT=ACCEPTED:mailto:priya@example.test",
+    "X-EXAMPLE-COLOR:teal",
+    "DESCRIPTION:Bring the card\\, and the long list of everything that hurts and si",
+    " nce when",
+    "BEGIN:VALARM",
+    "ACTION:DISPLAY",
+    "DESCRIPTION:Dentist",
+    "TRIGGER:-PT30M",
+    "END:VALARM",
+    "END:VEVENT",
+    "END:VCALENDAR"
+   ],
+   "own": [
+    "me@example.test"
+   ],
+   "facts": {
+    "guests": 1
+   }
+  },
+  {
+   "say": "Somebody else's",
+   "ics": [
+    "BEGIN:VCALENDAR",
+    "VERSION:2.0",
+    "PRODID:-//Example//EN",
+    "BEGIN:VEVENT",
+    "UID:dentist-1",
+    "DTSTAMP:20261201T080000Z",
+    "DTSTART;TZID=Europe/Berlin:20270107T150000",
+    "DTEND;TZID=Europe/Berlin:20270107T154500",
+    "SUMMARY:Dentist",
+    "SEQUENCE:3",
+    "ORGANIZER;CN=\"Vega, Tomás\":mailto:tomas@example.test",
+    "ATTENDEE;CN=\"Nair, Priya\";PARTSTAT=ACCEPTED:mailto:priya@example.test",
+    "X-EXAMPLE-COLOR:teal",
+    "DESCRIPTION:Bring the card\\, and the long list of everything that hurts and si",
+    " nce when",
+    "BEGIN:VALARM",
+    "ACTION:DISPLAY",
+    "DESCRIPTION:Dentist",
+    "TRIGGER:-PT30M",
+    "END:VALARM",
+    "END:VEVENT",
+    "END:VCALENDAR"
+   ],
+   "own": [
+    "Me@example.test"
+   ],
+   "facts": {
+    "guests": 1,
+    "host": "Vega, Tomás"
+   }
+  },
+  {
+   "say": "A series with a day that is left out and one that was changed",
+   "ics": [
+    "BEGIN:VCALENDAR",
+    "VERSION:2.0",
+    "BEGIN:VTIMEZONE",
+    "TZID:Europe/Berlin",
+    "END:VTIMEZONE",
+    "BEGIN:VEVENT",
+    "UID:choir-1",
+    "DTSTART;TZID=Europe/Berlin:20270104T190000",
+    "DTEND;TZID=Europe/Berlin:20270104T203000",
+    "RRULE:FREQ=WEEKLY;COUNT=20",
+    "EXDATE;TZID=Europe/Berlin:20270125T190000",
+    "SUMMARY:Choir",
+    "ATTENDEE;CN=Tomás Vega:mailto:tomas@example.test",
+    "X-EXAMPLE-COLOR:teal",
+    "BEGIN:VALARM",
+    "ACTION:DISPLAY",
+    "TRIGGER:-PT30M",
+    "END:VALARM",
+    "END:VEVENT",
+    "BEGIN:VEVENT",
+    "UID:choir-1",
+    "RECURRENCE-ID;TZID=Europe/Berlin:20270118T190000",
+    "DTSTART;TZID=Europe/Berlin:20270118T200000",
+    "DTEND;TZID=Europe/Berlin:20270118T213000",
+    "SUMMARY:Choir",
+    "END:VEVENT",
+    "END:VCALENDAR"
+   ],
+   "own": [],
+   "facts": {
+    "repeats": true,
+    "changed": 2,
+    "guests": 1
+   }
+  },
+  {
+   "say": "As iCloud writes it, with the address beside a path",
+   "own": [
+    "me@example.test"
+   ],
+   "facts": {"guests": 1},
+   "ics": [
+    "BEGIN:VCALENDAR",
+    "VERSION:2.0",
+    "BEGIN:VEVENT",
+    "UID:walk-1",
+    "DTSTART;TZID=Europe/Berlin:20270107T150000",
+    "SUMMARY:Walk",
+    "ORGANIZER;CN=\"Me: home\";EMAIL=\"me@example.test\":/12345/principal/",
+    "ATTENDEE;CN=\"Me: home\";CUTYPE=INDIVIDUAL;EMAIL=\"me@example.test\";PARTSTAT=ACCEPTED:/12345/principal/",
+    "ATTENDEE;CN=Priya;EMAIL=priya@example.test:/67890/principal/",
+    "END:VEVENT",
+    "END:VCALENDAR"
+   ]
+  },
+  {
+   "say": "A name with a colon in quotes",
+   "own": [
+    "me@example.test"
+   ],
+   "facts": {"guests": 1, "host": "Nair: Priya"},
+   "ics": [
+    "BEGIN:VCALENDAR",
+    "VERSION:2.0",
+    "BEGIN:VEVENT",
+    "UID:walk-1",
+    "DTSTART;TZID=Europe/Berlin:20270107T150000",
+    "SUMMARY:Walk",
+    "ORGANIZER;CN=\"Nair: Priya\":mailto:priya@example.test",
+    "ATTENDEE:mailto:priya@example.test",
+    "ATTENDEE:mailto:me@example.test",
+    "END:VEVENT",
+    "END:VCALENDAR"
+   ]
+  }
+ ]
+}

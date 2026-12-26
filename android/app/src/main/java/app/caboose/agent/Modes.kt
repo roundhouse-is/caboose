@@ -19,7 +19,7 @@ object Modes {
     )
 
     /** What a pick for the phone brings in. Each still asks through its own gate; a hint never skips one. */
-    val phoneTools = listOf("calendar_add", "alarm_set", "timer_set", "message_draft", "open_url")
+    val phoneTools = listOf("calendar_add", "calendar_change", "alarm_set", "timer_set", "message_draft", "open_url")
 
     fun ref(mode: String) = "mode:$mode"
     fun of(mediaPath: String?): String? = mediaPath?.takeIf { it.startsWith("mode:") }?.removePrefix("mode:")?.takeIf { it in hints }

@@ -1,7 +1,7 @@
 ---
 type: Guide
 title: Calendar
-description: Ask what is on or when you are free, add several events with one OK, connect calendars through a mail account or a Proton link, how to allow both, which calendars are read, and what a scheduled run does.
+description: Ask what is on or when you are free, add, change or take out several events with one OK, connect calendars through a mail account or a Proton link, how to allow both, which calendars are read, and what a scheduled run does.
 status: stable
 tags: [calendar, tools, permissions]
 ---
@@ -18,6 +18,7 @@ Caboose reads the calendars Android already syncs, so a Google, Microsoft or Cal
 | "When is my train tomorrow?" | If the calendar has nothing for that day, it reads the dated entries of your folders (journeys, stays, appointments, deliveries), then your mail by the words you gave, over the 60 days up to the earlier of that day and today. When no folder entry matches the words, mail is searched too and both are shown. Unconfirmed entries and entries whose day stands nowhere in the paper stay in that text as not confirmed yet, as before. The text keeps main's words; when it does not already show them, a block below it lists the moments from the app's own stores (letters, orders for deliveries, pick-up and return days, and on Android reminders) once by row id, up to 60 and saying when it cuts. The block is headed `Also on these days, from folders, letters and orders:` on iPhone and `Also on these days, from folders, letters, orders and reminders:` on Android. A doubtful entry stays marked not checked, the same train from the calendar and a ticket is one moment with both sources, including a train number in the event title when the places differ on the same day and minute, what is in Your health is told in the answer and its card shows only `An appointment` until you unlock, and an unreadable source is named rather than called empty. The answer names where it came from and says when a source was not read or not searched, and which mailbox was searched when another was not; one plain line says when all were read and have nothing. Temporary chats search neither folders nor mail and show only the calendar answer. A letter that is only in a locked chat is told without its words |
 | "Add dinner with Sam on Friday at 7" | It shows the event, and saves it after your OK |
 | "Put all the dates of this letter in my calendar" | One card lists them all, and one OK saves them |
+| "Add the place to those two", "Move the dentist by an hour", "The coffee is off" | One card shows what changes, and one OK does it |
 
 The days come on a card, where each entry opens and free time between two entries is shown. See [what was looked up](rich-chat.md#what-was-looked-up).
 
@@ -42,19 +43,31 @@ The first time, Caboose says why it wants to add events, and then Android asks. 
 | On the card | What it says |
 |---|---|
 | Calendar | Its name, in the question: "Add 3 events to Family?" |
-| Each event | Title, weekday with date, time or "all day", place and note |
-| Same time as | What is in your calendars at that time (on Android only the phone's calendars, not calendars through a mail account or Proton link) |
+| Each event | Title, weekday with date, time or "all day", place and note. When the source names no end, it says "No end is given, so it is 1 hour.", and "No place is given." when there is none. A map link becomes the name and address of the place |
+| Same time as | What is in your calendars at that time, those through a mail account or Proton link included |
 | Which day is it? | The weekday in the source does not fit the date, such as "Friday 20 January" on a Wednesday. Caboose then always asks, also in auto mode or when the tool is always allowed. The event shows the days it can be as buttons: the date itself, the nearest day with that weekday, and the same date in another year when the weekday fits there. None of the others is over already. Pick one, and the event moves with its end and is checked for the same time again. The main button waits until a day is picked for each such event |
 | Check | The event is over already, or the hour does not exist because the clocks change |
-| Already in your calendar | It is not added a second time |
+| Already in your calendar | It is not added a second time. A new place, end or note goes into the event that is there |
 
 Caboose picks the calendar by itself: the one it used before, or else the one with the most events of yours among those that can be written to. Name another in the chat, and it takes that one for these events.
 
 If the question comes as a notification, or anywhere else that cannot show the days, it only leads into the chat. A date that is in doubt is never written without a day picked there.
 
-**Undo** stands in the chat under what was added. It takes out those events, except for one that was changed since. A short note below the answer then says that they are out, and the next answer knows that they are not in the calendar, and which are, if some could not be taken out. Events come without an alert, and Caboose does not invite guests, set repeats, or change or delete other events. Asking to add something to a folder or a trip puts it in the [folder](folders.md#ask-and-tell) instead, unless you also name the calendar; when an event is added to your calendar inside a folder chat, its receipt offers **Also add to ...**.
+**Undo** stands in the chat under what was added. It takes out those events, except for one that was changed since. A short note below the answer then says that they are out, and the next answer knows that they are not in the calendar, and which are, if some could not be taken out. Events come without an alert, and Caboose does not invite guests or set repeats. Asking to add something to a folder or a trip puts it in the [folder](folders.md#ask-and-tell) instead, unless you also name the calendar; when an event is added to your calendar inside a folder chat, its receipt offers **Also add to ...**.
 
 Say **Not now** to the question about adding, and it goes as before: your calendar app opens with each event filled in, one after the other, and you save it there. **Allow adding** on the Calendar row in Tools changes that later.
+
+## Change events
+
+Ask in your own words, for one event or several, also for events that Caboose did not write. The card names each event with what is before and after, and nothing happens without your OK, unless you turned on auto mode or allowed it for good.
+
+| The event | What the card says |
+|---|---|
+| Repeats | "Only this day changes." or that all its days change. Say "all of them" for the whole series. Caboose moves a whole series only to another time on the same days. For anything else it offers single days |
+| Has other people | How many are invited. Caboose writes to nobody. Your calendar may tell them about the change |
+| Is in a calendar that you can only read | The answer says so, and nothing changes |
+
+Only what you asked for changes: guests, repeats and alerts stay. **Undo** under the answer puts everything back as it was, except what was changed again since. On iPhone, a single day that was taken out of a series comes back as an event of its own. When other people are invited, your calendar may write to them, also after **Undo**, and the card says so. That is why Caboose asks before it changes such an event, also when it may add events without asking. Only auto mode does not ask.
 
 ## Allow it
 
@@ -105,4 +118,4 @@ Photograph a letter, attach it or ask about a mail, and say "put the dates into 
 
 ## Limits
 
-One look covers at most 366 days and lists at most 60 events, and the answer says when there is more. Guests and system reminders are not read. On the phone Caboose does not change events that were there before; in a calendar through a mail account it can change one when you give its id from the calendar read, after the same approval. It deletes only what it added, with **Undo**.
+One look covers at most 366 days and lists at most 60 events, and the answer says when there is more. Guests and system reminders are not read. Caboose cannot invite or remove guests, or set how an event repeats.

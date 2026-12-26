@@ -25,10 +25,10 @@ class ToolRoomMeasureTest {
         for (ctx in listOf(131_072, 200_000, 1_000_000)) {
             val b = Budget.forCtx(ctx)
             val shape = ToolShape.of(all, b)
-            assertEquals("$ctx base tools", 43, shape.tools.size)
-            assertEquals("$ctx base cost", 7_866, shape.base)
+            assertEquals("$ctx base tools", 44, shape.tools.size)
+            assertEquals("$ctx base cost", 8_192, shape.base)
             assertEquals("$ctx more cost", 121, shape.more)
-            assertEquals("$ctx margin", 499, ToolRoom.margin(all, b))
+            assertEquals("$ctx margin", 519, ToolRoom.margin(all, b))
             assertEquals("$ctx room", if (ctx == 131_072) 16_384 else 24_000, b.toolTokens)
             assertTrue("$ctx save in base", MemTools.SAVE in shape.tools.map { it.name })
             assertEquals("$ctx remaining offered", 6, shape.listed.size)
@@ -59,11 +59,11 @@ class ToolRoomMeasureTest {
             val shape = ToolShape.of(Builtins.all + server, b)
             val cost = estTokens(ToolRegistry.render(server, b.tier).toString())
             if (n <= 2) {
-                assertTrue("$n joins: $shape", n == 1 && cost == 88 && shape.tools.size == 42 || n == 2 && cost == 176 && shape.tools.size == 43)
+                assertTrue("$n joins: $shape", n == 1 && cost == 88 && shape.tools.size == 43 || n == 2 && cost == 176 && shape.tools.size == 44)
                 assertNull("$n all offered are in base", shape.spec)
             } else {
-                assertEquals(41, shape.tools.size)
-                assertEquals(7_708, shape.base)
+                assertEquals(42, shape.tools.size)
+                assertEquals(8_035, shape.base)
                 assertNotNull(shape.spec)
             }
         }

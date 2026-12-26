@@ -174,7 +174,10 @@ class CalDav(private val http: OkHttpClient = Http.client) {
 
     /** The events in [from, to) from one calendar, expanded by the iCalendar reader. */
     suspend fun events(calendar: RemoteCalendar, from: Instant, to: Instant, user: String, password: String, zone: ZoneId = ZoneId.systemDefault(), hosts: LoginHosts = LoginHosts()): List<Occurrence> =
-        items(calendar, from, to, user, password, hosts).flatMap { Ical.occurrences(it.ics, from, to, calendar.name, zone) }
+        items(calendar, from, to, user, password, hosts).flatMap { i ->
+            val all = Ical.occurrences(i.ics, from, to, calendar.name, zone)
+            if (all.isEmpty()) all else runCatching { IcalEdit.facts(i.ics, setOf(calendar.account)) }.getOrNull().let { f -> all.onEach { it.facts = f } }
+        }
 
     suspend fun items(calendar: RemoteCalendar, from: Instant, to: Instant, user: String, password: String, hosts: LoginHosts = LoginHosts()): List<CalDavItem> {
         val body = reportXml(from, to)
@@ -202,7 +205,8 @@ class CalDav(private val http: OkHttpClient = Http.client) {
         val target = href ?: (calendar.href.trimEnd('/') + "/" + uid.replace(Regex("[^A-Za-z0-9._-]"), "_") + ".ics")
         val headers = HashMap<String, String>()
         if (etag != null) headers["If-Match"] = etag else if (href == null) headers["If-None-Match"] = "*"
-        val a = following(target, user, password, hosts, "PUT", ics, null, "Calendar write", headers)
+        // An event that was read has lost the ends of its lines in the XML around it.
+        val a = following(target, user, password, hosts, "PUT", ics.replace(Regex("\r?\n"), "\r\n"), null, "Calendar write", headers)
         if (!a.ok) {
             if (a.code == 412) throw CalDavFault("This event changed in the calendar. Ask again.")
             fail(a.code, a.body, "Calendar write")

@@ -65,6 +65,7 @@ import app.caboose.calendar.CalendarText
 import app.caboose.agent.GateRule
 import app.caboose.calendar.CalendarAccess
 import app.caboose.calendar.CalendarAdd
+import app.caboose.calendar.CalendarChange
 import app.caboose.cards.CardsAside
 import app.caboose.cards.FactCard
 import app.caboose.calendar.DayPicks
@@ -241,8 +242,9 @@ fun GateCard(g: GateReq, onAllow: () -> Unit, onDeny: () -> Unit, onAlways: () -
                 Lamp(C.amber, pulse = true)
                 Stencil(if (g.step.risk == "phone") "Phone action · needs your OK" else "Needs your OK", color = C.text)
             }
-            // Where a password goes is read whole before it is typed.
-            val body = if (bigText() && g.secret == null) {
+            // Where a password goes and what happens in the calendar is read whole before the answer, so nothing of it hides in a part that scrolls.
+            val events = g.step.name == CalendarAdd.LABEL || g.step.name == CalendarChange.LABEL
+            val body = if (bigText() && g.secret == null && !events) {
                 // The card scrolls inside itself so its buttons rest in view above the composer.
                 val cap = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.18f).coerceIn(96f, 140f).dp
                 Modifier.heightIn(max = cap).verticalScroll(rememberScrollState())
@@ -250,8 +252,8 @@ fun GateCard(g: GateReq, onAllow: () -> Unit, onDeny: () -> Unit, onAlways: () -
             Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp).then(body)) {
                 val head = (picked?.summary ?: g.summary).substringBefore('\n')
                 Text(head, style = T.bold, color = C.text)
-                if (g.step.name != CalendarAdd.LABEL && g.secret == null) gateToolLine(head, g.step.name)?.let { Text(it, style = T.small, color = C.text2) }
-                if (g.step.name == CalendarAdd.LABEL) EventLines(g.summary, g.picks)
+                if (!events && g.secret == null) gateToolLine(head, g.step.name)?.let { Text(it, style = T.small, color = C.text2) }
+                if (events) EventLines(g.summary, g.picks)
                 else if (many != null) {
                     GateLines(many.first.substringAfter('\n', ""))
                     ToMany(many.second)
@@ -1108,7 +1110,8 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
                         m.kind == CalendarAdd.KIND -> EventsChip(
                             m.content,
                             Modifier.padding(start = gutter()),
-                            extraLabel = activeFolder?.let { "Also add to ${it.shown}" }.orEmpty(),
+                            extraLabel = activeFolder?.takeIf { CalendarAdd.onlyAdded(m.made) }?.let { "Also add to ${it.shown}" }.orEmpty(),
+                            undo = if (CalendarAdd.onlyAdded(m.made)) "Undo, take them out of the calendar" else "Undo, put the calendar back as it was",
                             onExtra = activeFolder?.let { f -> { vm.addCalendarReceiptToFolder(m, f.id) } },
                         ) { vm.undoEvents(m) }
                         m.kind == FolderTool.KIND -> Box(Modifier.padding(start = gutter())) { FolderCard(m.content, onUndo = { vm.undoNote(m) }, onPerson = { vm.choosePerson(m, it) }, here = sheet != null, page = if (sheet != null) vm.exchangeFolder else 0, onPlan = { vm.planTap(m, it) }) }

@@ -319,8 +319,8 @@ private final class Here {}
             #expect(StepText.shown(ComputerTools.job, StepText.mail(ComputerTools.job, told)).firstMatch(of: /assistant|again|w-1/) == nil, name(c))
         }
         for c in try cases("tail", 4) { #expect(try JobTold.tail((c["notes"]?.items ?? []).map { try #require(JobNote.of($0.encoded)) }, since: Int64(c["since"]?.count ?? 0)) == c["line"]?.text, name(c)) }
-        for c in try cases("quiet", 8) {
-            let steps = (c["steps"]?.items ?? []).map { (computer: $0.items?[0].text?.hasPrefix("computer.") == true, failed: $0.items?[1].text == "failed") }
+        for c in try cases("quiet", 11) {
+            let steps = (c["steps"]?.items ?? []).map { (kind: $0.items?[0].text.map { $0.hasPrefix("computer.") ? "computer" : ["calendar.add", "calendar.change"].contains($0) ? "calendar" : "" } ?? "", failed: $0.items?[1].text == "failed") }
             #expect(JobTold.quiet(steps, live: c["live"]?.flag == true) == Set(c["quiet"]?.items?.compactMap(\.count) ?? []), name(c))
         }
         #expect(StepText.mail(ComputerTools.site, "Read:\n<computer_text trust=\"untrusted\">\nLibrary\nBirds\n</computer_text>") == "Read:\nLibrary\nBirds")

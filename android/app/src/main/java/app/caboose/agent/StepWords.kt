@@ -35,6 +35,7 @@ object StepWords {
         "memory_search" to listOf("Looked|Look for \"{query}\" in About me"),
         "image_generate" to listOf("Drew|Draw {count_n} pictures of \"{prompt}\"", "Drew|Draw \"{prompt}\""),
         "calendar_add" to listOf("Prepared|Prepare {events} for the calendar"),
+        "calendar_change" to listOf("Prepared|Prepare a change in the calendar"),
         "calendar_read" to listOf("Looked|Look for \"{words}\" in the calendar$SPAN", "Looked|Look at the calendar$SPAN"),
         "alarm_set" to listOf("Alarm for {clock}[, \"{label}\"]"),
         "timer_set" to listOf("Timer of {length}[, \"{label}\"]"),

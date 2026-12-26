@@ -63,7 +63,7 @@ fun CalendarAccessRow() {
         Lamp(if (ok) C.green else C.text3, 10.dp)
         Column(Modifier.weight(1f)) {
             Text("Calendar", style = T.bold, color = C.text)
-            Text(if (adds) "Allowed, to read your events and add new ones" else if (ok) "Allowed, to read your events. New ones open in your calendar app" else "Not allowed, so Caboose cannot see your events", style = T.small, color = C.text3)
+            Text(if (adds) "Allowed, to read, add and change events" else if (ok) "Allowed, to read your events. New ones open in your calendar app" else "Not allowed, so Caboose cannot see your events", style = T.small, color = C.text3)
         }
         if (!ok) TextAction("Allow") { CalendarAccess.show(ctx) } else if (!adds) TextAction("Allow adding") { CalendarAccess.show(ctx, write = true) }
     }
@@ -99,7 +99,7 @@ fun EventLines(shown: String, picks: DayPicks? = null) {
 
 /** Events that were added in the chat, with the way back. [text]: what was done, then one line for each. */
 @Composable
-fun EventsChip(text: String, modifier: Modifier = Modifier, extraLabel: String = "", onExtra: (() -> Unit)? = null, onUndo: () -> Unit) {
+fun EventsChip(text: String, modifier: Modifier = Modifier, extraLabel: String = "", undo: String = "Undo, take them out of the calendar", onExtra: (() -> Unit)? = null, onUndo: () -> Unit) {
     val lines = text.lines(); val bar = C.green
     val some = if (lines.size > 8) 6 else 7
     Column(modifier.fillMaxWidth().clip(RoundedCornerShape(topEnd = 14.dp, bottomEnd = 14.dp)).background(C.surface).drawBehind { drawRect(bar, size = Size(4.dp.toPx(), size.height)) }.padding(start = 14.dp, top = 10.dp, end = 8.dp)) {
@@ -107,7 +107,7 @@ fun EventsChip(text: String, modifier: Modifier = Modifier, extraLabel: String =
         lines.drop(1).take(some).forEach { Text(it, style = T.small, color = C.text, modifier = Modifier.padding(top = 4.dp)) }
         if (lines.size - 1 > some) Text("And ${lines.size - 1 - some} more", style = T.small, color = C.text2, modifier = Modifier.padding(top = 4.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            TextAction("Undo", C.accentText, "Undo, take them out of the calendar", onUndo)
+            TextAction("Undo", C.accentText, undo, onUndo)
             if (extraLabel.isNotEmpty() && onExtra != null) TextAction(extraLabel, C.accentText, extraLabel, onExtra)
         }
     }

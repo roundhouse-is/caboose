@@ -18,6 +18,10 @@ nonisolated struct Occurrence: Hashable {
     /// It is no part of what makes two occurrences the same.
     nonisolated struct EventRef: Hashable, Sendable {
         var id = ""
+        /// The calendar of an account it is in, see `RemoteEntry.key`.
+        var entry = ""
+        /// What is known of it beside its words. Nil when it can only be read.
+        var facts: EventFacts?
         static func == (_: EventRef, _: EventRef) -> Bool { true }
         func hash(into _: inout Hasher) {}
     }
@@ -29,7 +33,8 @@ nonisolated struct PhoneCalendar: Identifiable, Equatable {
     var accountType = ""
 }
 
-/// Reads the calendars iOS already syncs, whatever account they come from. It writes nothing. The words and limits are those of the Android app.
+/// Reads the calendars iOS already syncs, whatever account they come from. It writes nothing, that is `Phone` and
+/// `CalendarChange`. The words and limits are those of the Android app.
 nonisolated struct CalendarRead {
     static let name = "calendar_read"
     static let mostEvents = 60, mostDays = 366
@@ -184,7 +189,8 @@ nonisolated struct CalendarRead {
         if !place.isEmpty { s += ", at \(place)" }
         if !marks.isEmpty { s += " (\(marks.joined(separator: ", ")))" }
         if !name.isEmpty { s += " [\(name)]" }
-        if !e.uid.isEmpty { s += " {id: \(Self.flat(e.uid, 120))}" }
+        let id = EventId.of(e)
+        if !id.isEmpty { s += " {id: \(id)}" }
         if !tags.isEmpty { s += " \(tags)" }
         if notes, !more.isEmpty { s += "\n  Notes: \(more)" }
         return s
@@ -562,12 +568,13 @@ nonisolated struct CalendarRead {
 
     /// What is in the calendar between two moments, for a look before something is added. Nil when iOS does not let Caboose read it: the card
     /// comes before any question of iOS. Holidays and birthdays are in nobody's way. A look gives nil after `within` too.
-    static func there(off: Set<String>, within: Duration = .seconds(10)) -> EventPlan.Look? {
+    /// `readOnly`: with those calendars that nobody can write to, for an event that is asked for by its id.
+    static func there(off: Set<String>, readOnly: Bool = false, within: Duration = .seconds(10)) -> EventPlan.Look? {
         guard allowed else { return nil }
         return { from, to in
             try? await bounded(within: within) { () -> [Occurrence]? in
                 let store = EKEventStore(), read = CalendarRead()
-                let use = store.calendars(for: .event).filter { !off.contains($0.calendarIdentifier) && $0.type != .birthday && $0.type != .subscription }
+                let use = store.calendars(for: .event).filter { !off.contains($0.calendarIdentifier) && (readOnly || $0.type != .birthday && $0.type != .subscription) }
                 guard !use.isEmpty else { return nil }
                 return store.events(matching: store.predicateForEvents(withStart: from, end: to, calendars: use)).filter { $0.status != .canceled }.map(read.occurrence)
             }
@@ -589,7 +596,13 @@ nonisolated struct CalendarRead {
         let to = e.isAllDay ? plus(1, start(max(e.endDate.addingTimeInterval(-1), from))) : max(e.endDate, from)
         let me = e.attendees?.first { $0.isCurrentUser }?.participantStatus
         return Occurrence(title: e.title ?? "", begin: from, end: to, allDay: e.isAllDay, place: e.location ?? "", notes: e.notes ?? "", calendar: e.calendar?.title ?? "",
-                          free: e.availability == .free, answer: me == .declined ? .declined : me == .pending ? .invited : me == .tentative ? .maybe : nil, event: .init(id: e.eventIdentifier ?? ""))
+                          free: e.availability == .free, answer: me == .declined ? .declined : me == .pending ? .invited : me == .tentative ? .maybe : nil, event: .init(id: e.eventIdentifier ?? "", facts: facts(e)))
+    }
+    /// Nil when its calendar can only be read.
+    private func facts(_ e: EKEvent) -> EventFacts? {
+        guard e.calendar?.allowsContentModifications == true else { return nil }
+        let guests = e.attendees?.count { !$0.isCurrentUser } ?? 0, host = guests > 0 && e.organizer?.isCurrentUser == false ? e.organizer : nil
+        return EventFacts(repeats: e.hasRecurrenceRules || e.isDetached, guests: guests, host: host.map { $0.name ?? $0.url.absoluteString.replacingOccurrences(of: "mailto:", with: "") } ?? "")
     }
 }
 

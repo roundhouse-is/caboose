@@ -39,6 +39,7 @@ object LinkFields {
         "memory_save" to mapOf("text" to Rule.PLAIN),
         MemTools.SAVE to mapOf("content" to Rule.PLAIN),
         "calendar_add" to mapOf("title" to Rule.PLAIN, "location" to Rule.PLAIN, "notes" to Rule.PLAIN, "events.title" to Rule.PLAIN, "events.location" to Rule.PLAIN, "events.notes" to Rule.PLAIN),
+        "calendar_change" to mapOf("changes.title" to Rule.PLAIN, "changes.location" to Rule.PLAIN, "changes.notes" to Rule.PLAIN),
         "reminder_add" to mapOf("title" to Rule.PLAIN),
         "message_draft" to mapOf("body" to Rule.PLAIN),
         "messages_draft" to mapOf("say" to Rule.PLAIN),

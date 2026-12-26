@@ -100,7 +100,7 @@ class CalendarReadTest {
         val raw = CalendarRead.text(listOf(timed("Standup", "2026-12-13T09:00", "2026-12-13T09:15").copy(calendar = "Work", place = "Room 2", uid = "standup@example.test")), CalendarRead.window("2026-12-13", "2026-12-13", false, now), "", now)
         val shown = CalendarText.shown(raw)
         assertEquals("Sun 13 Dec 2026. Now: Sat 12 Dec 2026, 10:05, GMT+01:00, from 28 Mar GMT+02:00.\nSun 13 Dec 2026:\n- 09:00 to 09:15: Standup, at Room 2, in Work", shown)
-        assertTrue("standup@example.test" in raw && "[Work]" in raw && "{id:" in raw)
+        assertTrue("standup@example.test" !in raw && "[Work]" in raw && "{id:" in raw)
         assertFalse("standup@example.test" in shown || "[Work]" in shown || "{id:" in shown)
         assertEquals(shown, CalendarText.shown(shown))
     }

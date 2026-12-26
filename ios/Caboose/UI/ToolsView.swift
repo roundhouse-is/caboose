@@ -128,7 +128,7 @@ enum ToolGroups {
         ToolGroupDef(name: "Read files and calculate", names: ["document_read", "code_run"]),
         ToolGroupDef(name: "About me and past chats", names: ["memory_save", "memory_search", "chats_search", NotForMeTool.name]),
         ToolGroupDef(name: "Look at this phone", names: ["calendar_read", "contacts_read", "location_read", "trip_follow", "device_info"]),
-        ToolGroupDef(name: "Do things on this phone", names: ["calendar_add", "reminder_add", "alarm_set", "timer_set", "message_draft", "maps_open"]),
+        ToolGroupDef(name: "Do things on this phone", names: ["calendar_add", "calendar_change", "reminder_add", "alarm_set", "timer_set", "message_draft", "maps_open"]),
         ToolGroupDef(name: "Cards, documents and parts", names: ["ui_show", "document_write", "bill_read", "letter_read", "delegate", "messages_read", "messages_draft", "shop"]),
         ToolGroupDef(name: "About Caboose", names: [SelfHelp.statusName, SelfHelp.changeName]),
         ToolGroupDef(name: "Look at your computer", names: [ComputerTools.files, ComputerTools.site]),

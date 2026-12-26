@@ -5,9 +5,7 @@ import Testing
 /// In a window of 64k with all tools of the phone, a mailbox and folders, "No room in this chat" was the answer to an ordinary request. The
 /// requests are in give-way.json, for both phones.
 @MainActor struct GiveWayTests {
-    /// As long as what is about to be added to the tools of the calendar.
-    private let coming = Tool(name: "coming", label: "Coming", icon: "", description: String(repeating: "Words of a tool to come. ", count: 41), usual: .auto, parameters: []) { _, _ in "" }
-    private var all: [Tool] { Tools.all + [coming] + MemTools.all }
+    private var all: [Tool] { Tools.all + MemTools.all }
     private func requests() throws -> [(say: String, tools: [String])] {
         // Some tools are only on Android.
         let here = Set(all.map(\.name))
@@ -64,7 +62,7 @@ import Testing
     }
 
     @Test func aToolInUseOrOfAnOpenCardOrAskedForWithItNeverGivesWay() throws {
-        let b = Budget.of(window: 61_440), k = kit(b, needed: ["shop"]), every = all.map(\.name).filter { $0 != "coming" }
+        let b = Budget.of(window: 61_440), k = kit(b, needed: ["shop"]), every = all.map(\.name)
         use(k, "document_write"); use(k, "shop")
         for n in every {
             _ = k.answer(MoreTools.name, ask(n))

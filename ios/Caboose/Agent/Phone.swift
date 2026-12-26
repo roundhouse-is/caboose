@@ -19,7 +19,11 @@ enum Phone {
         let s = EKEventStore.authorizationStatus(for: .event)
         return s == .fullAccess || s == .writeOnly
     }
-    static func registerRemote(_ id: String, _ undo: @escaping () async -> Bool) { remote[id] = undo }
+    /// The iCalendar UID of those.
+    private static var uids: [String: String] = [:]
+    static func registerRemote(_ id: String, uid: String, _ undo: @escaping () async -> Bool) { remote[id] = undo; uids[id] = uid }
+    /// The short name of an event that was just added, for the model.
+    static func short(_ id: String, _ p: PlannedEvent) -> String { EventId.of(uids[id] ?? "phone:\(id)", p.title, p.span.range(.current).lowerBound) }
     /// An event as EventKit made it, which crosses from the calendar's queue.
     private nonisolated struct Made: @unchecked Sendable, Hashable {
         let event: EKEvent, id: String
@@ -46,7 +50,7 @@ enum Phone {
         for m in made { added[m.id] = m.event }
         done(made.map(\.id))
         let late = got.before.isEmpty ? "" : got.new.isEmpty ? " An earlier try had added it after all, so nothing was added twice." : " \(got.before.count) of them an earlier try had added after all, and they were not added twice."
-        return (all.count == 1 ? "Added \"\(all[0].title)\" to the calendar for \(plan.when(all[0]))." : "Added \(all.count) events to the calendar:\n" + all.map { "- \($0.title), \(plan.when($0))" }.joined(separator: "\n")) + late
+        return (all.count == 1 ? "Added \"\(all[0].title)\" to the calendar for \(plan.when(all[0])) {id: \(short(made[0].id, all[0]))}." : "Added \(all.count) events to the calendar:\n" + zip(all, made).map { "- \($0.title), \(plan.when($0)) {id: \(short($1.id, $0))}" }.joined(separator: "\n")) + late
     }
     /// On the calendar's queue.
     nonisolated private static func write(_ plan: [PlannedEvent]) throws -> [String: Made] {

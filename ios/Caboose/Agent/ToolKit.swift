@@ -73,7 +73,7 @@ nonisolated enum GaveWay {
     /// What every chat gets its room for at the start, as on Android: whether a message is about a mail, a day or a folder is not to be seen in its words.
     static let given: [String] = ["email_search", "email_read", "email_verification_code", MailTools.folder, CalendarRead.name]
     /// The tools of the phone, which are asked for more often than the others and are short.
-    static let phone: Set<String> = ["calendar_add", "alarm_set", "timer_set", "message_draft", "open_url", "location_read", "maps_open", "trip_follow", "reminder_add", "bill_read", "letter_read", "messages_read", "messages_draft", "contacts_read",
+    static let phone: Set<String> = ["calendar_add", "calendar_change", "alarm_set", "timer_set", "message_draft", "open_url", "location_read", "maps_open", "trip_follow", "reminder_add", "bill_read", "letter_read", "messages_read", "messages_draft", "contacts_read",
         "email_draft", "email_send", "email_watch"]
 }
 

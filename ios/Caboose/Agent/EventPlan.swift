@@ -34,8 +34,6 @@ private extension Character { nonisolated var isMark: Bool { unicodeScalars.allS
 nonisolated struct PlannedEvent: Identifiable, Equatable {
     let id: Int
     var title: String, place: String, notes: String
-    /// The id shown with a calendar event, only to change an event in a calendar through an account.
-    var uid = ""
     /// As the call has them.
     var from: String, to: String
     var span: When.Span
@@ -43,6 +41,8 @@ nonisolated struct PlannedEvent: Identifiable, Equatable {
     var said = "", days: [String] = []
     /// What is there at that time. Nil when nobody looked.
     var clashes: [String]?, again = false
+    /// It is there already, and the call says something new of it: a place, an end, notes.
+    var change: EventStep?
     var doubtful: Bool { !days.isEmpty }
 }
 
@@ -53,15 +53,19 @@ nonisolated struct PlannedEvent: Identifiable, Equatable {
     nonisolated static let most = 40
 
     private(set) var events: [PlannedEvent]
+    /// Events that are there and change, for `calendar_change`, with what stands at their new time.
+    let steps: [EventStep]
+    private(set) var stepClashes: [Int: [String]] = [:]
     /// The days that the person picked, by event.
     private(set) var picks: [Int: String] = [:]
-    private let now: Date, calendar: Calendar
+    private let now: Date
+    let calendar: Calendar
     /// What is in the calendar between two moments. Nil when Caboose cannot read it or it did not answer in time.
     typealias Look = @Sendable (Date, Date) async -> [Occurrence]?
     private let there: Look?
 
     init(_ a: Arguments, now: Date = .now, calendar: Calendar = .current, there: Look? = nil) throws {
-        self.now = now; self.calendar = calendar; self.there = there
+        self.now = now; self.calendar = calendar; self.there = there; steps = []
         let all = Self.calls(a)
         guard all.count <= Self.most else { throw ToolFault("\(Self.most) events at most go into one call. Add the others with another one.") }
         events = []
@@ -70,7 +74,7 @@ nonisolated struct PlannedEvent: Identifiable, Equatable {
             guard !title.isEmpty else { throw ToolFault("An event has no title. Nothing was added.") }
             guard let span = When.Span(from, to, calendar: calendar) else { throw ToolFault("I could not read the time \"\(from.prefix(60))\" of \"\(title)\". Use 2026-12-19T21:40. Nothing was added.") }
             guard !events.contains(where: { $0.title == title && $0.span == span }) else { continue }
-            var p = PlannedEvent(id: i, title: title, place: CalendarRead.flat(e.text("location"), 200), notes: String(MailText.clean(e.text("notes")).prefix(1_000)), uid: CalendarRead.flat(e.text("uid"), 120), from: from, to: to, span: span)
+            var p = PlannedEvent(id: i, title: title, place: CalendarRead.flat(e.text("location"), 200), notes: String(MailText.clean(e.text("notes")).prefix(1_000)), from: from, to: to, span: span)
             let word = CalendarRead.flat(e.text("weekday"), 30), want = Weekday.named(word)
             if !want.isEmpty, let d = Self.day(from), !want.contains(Self.plain.component(.weekday, from: d)) { p.said = word; p.days = others(d, want) }
             events.append(p)
@@ -78,6 +82,8 @@ nonisolated struct PlannedEvent: Identifiable, Equatable {
         guard !events.isEmpty else { throw ToolFault("There was no event to add.") }
         events.sort { $0.span.start < $1.span.start }
     }
+
+    init(steps: [EventStep], now: Date = .now, calendar: Calendar = .current, there: Look? = nil) { self.now = now; self.calendar = calendar; self.there = there; self.steps = steps; events = [] }
 
     /// The events of a call: those of the list, or the one that stands by itself.
     private static func calls(_ a: Arguments) -> [Arguments] {
@@ -113,7 +119,7 @@ nonisolated struct PlannedEvent: Identifiable, Equatable {
         let from = moved(events[i].from), to = moved(events[i].to)
         guard let span = When.Span(from, to, calendar: calendar) else { return }
         events[i].from = from; events[i].to = to; events[i].span = span
-        events[i].clashes = nil; events[i].again = false
+        events[i].clashes = nil; events[i].again = false; events[i].change = nil
         picks[id] = day
         Task { await look(i) }
     }
@@ -124,6 +130,12 @@ nonisolated struct PlannedEvent: Identifiable, Equatable {
     /// answer would hold each of them as long.
     func look() async {
         for i in events.indices { guard await look(i) else { return } }
+        for (i, s) in steps.enumerated() {
+            guard let n = s.now, n.begin != s.was.begin || n.end != s.was.end || n.allDay != s.was.allDay else { continue }
+            guard let all = await there?(n.begin, n.end) else { return }
+            let range = n.begin..<n.end
+            stepClashes[i] = all.filter { Self.clashes(n.allDay, range, $0) && EventId.key($0) != EventId.key(s.was) }.map(clash)
+        }
     }
     /// False when nothing was read.
     @discardableResult private func look(_ i: Int) async -> Bool {
@@ -133,14 +145,17 @@ nonisolated struct PlannedEvent: Identifiable, Equatable {
         guard events.indices.contains(i), events[i].span == s else { return true }
         let same = all.filter { $0.allDay == s.allDay && $0.begin == range.lowerBound && $0.title.caseInsensitiveCompare(events[i].title) == .orderedSame }
         events[i].again = !same.isEmpty
-        events[i].clashes = all.filter { Self.clashes(s, range, $0) && !same.contains($0) }.map { e in
-            CalendarRead.flat(e.title.isEmpty ? "(no title)" : e.title, 80) + (e.repeatUnread ? " (\(CalendarRead.unreadRepeatMark))" : "") + (e.allDay ? ", all day" : ", \(time(e.begin)) to \(time(e.end))")
-        }
+        let e = events[i], end = When.date(e.to, zone: calendar.timeZone) != nil ? range.upperBound : nil
+        events[i].change = same.first { $0.event.facts != nil }.flatMap { o in EventEdits.again(o, place: e.place, notes: e.notes, end: end).map { EventStep(was: o, now: $0, facts: o.event.facts!, all: false) } }
+        events[i].clashes = all.filter { Self.clashes(s.allDay, range, $0) && !same.contains($0) }.map(clash)
         return true
     }
+    private func clash(_ e: Occurrence) -> String {
+        CalendarRead.flat(e.title.isEmpty ? "(no title)" : e.title, 80) + (e.repeatUnread ? " (\(CalendarRead.unreadRepeatMark))" : "") + (e.allDay ? ", all day" : ", \(time(e.begin)) to \(time(e.end))")
+    }
     /// A whole day leaves room for what has a time. What is marked as free or was declined is in nobody's way.
-    nonisolated private static func clashes(_ s: When.Span, _ range: Range<Date>, _ e: Occurrence) -> Bool {
-        !e.free && !e.repeatUnreadNotice && e.answer != .declined && e.begin < range.upperBound && e.end > range.lowerBound && (e.allDay || !s.allDay)
+    nonisolated private static func clashes(_ allDay: Bool, _ range: Range<Date>, _ e: Occurrence) -> Bool {
+        !e.free && !e.repeatUnreadNotice && e.answer != .declined && e.begin < range.upperBound && e.end > range.lowerBound && (e.allDay || !allDay)
     }
     /// Whether the calendar was looked at.
     var looked: Bool { events.allSatisfy { $0.clashes != nil } }
@@ -155,8 +170,15 @@ nonisolated struct PlannedEvent: Identifiable, Equatable {
     }
     /// The name of one of the days to choose from.
     func name(_ iso: String) -> String { Self.day(iso).map { day($0, Self.plain) } ?? iso }
-    func when(_ e: PlannedEvent) -> String {
-        let s = e.span, same = calendar.isDate(s.start, inSameDayAs: s.end)
+    func when(_ e: PlannedEvent) -> String { when(e.span) }
+    /// The same for one that is in the calendar.
+    func time(_ o: Occurrence) -> String {
+        if !o.allDay { return when(start: o.begin, end: o.end, allDay: false) }
+        return when(start: o.begin, end: o.end - 43_200, allDay: true)
+    }
+    private func when(_ s: When.Span) -> String { when(start: s.start, end: s.end, allDay: s.allDay) }
+    private func when(start: Date, end: Date, allDay: Bool) -> String {
+        let s = (start: start, end: end, allDay: allDay), same = calendar.isDate(s.start, inSameDayAs: s.end)
         if s.allDay { return (same ? day(s.start) : "\(day(s.start)) to \(day(s.end))") + ", all day" }
         return "\(day(s.start)), \(time(s.start)) to \(same ? "" : day(s.end) + ", ")\(time(s.end))"
     }
@@ -165,16 +187,42 @@ nonisolated struct PlannedEvent: Identifiable, Equatable {
         var l: [String] = []
         if e.doubtful, picks[e.id] == nil { l.append("The source says \(e.said), but the date is a \(Self.day(e.from).map { $0.formatted(Date.FormatStyle(timeZone: .gmt).weekday(.wide)) } ?? "different day"). Which day is it?") }
         if e.from.count > 16, let here = When.date(String(e.from.prefix(16)), zone: calendar.timeZone), here != e.span.start, let d = Self.day(e.from) { l.append("Where it is: \(day(d, Self.plain)), \(e.from.dropFirst(11).prefix(5))") }
-        if e.again { l.append("This is already in your calendar.") }
-        if let c = e.clashes, !c.isEmpty { l.append("At the same time: " + c.prefix(3).joined(separator: "; ") + (c.count > 3 ? "; \(c.count - 3) more" : "")) }
+        if e.again, e.change == nil { l.append("This is already in your calendar.") }
+        if let s = e.change { l += CalendarChange.checks(s) }
+        if e.change == nil { l += same(e.clashes) }
         if e.span.range(calendar).upperBound <= now { l.append("This is over.") }
         return l
     }
-    var title: String { events.count == 1 ? "Add this to your calendar?" : "Add \(events.count) events to your calendar?" }
+    private func same(_ c: [String]?) -> [String] {
+        guard let c, !c.isEmpty else { return [] }
+        return ["At the same time: " + c.prefix(3).joined(separator: "; ") + (c.count > 3 ? "; \(c.count - 3) more" : "")]
+    }
+    /// What the source leaves open. It is no reason to stop, so it stands below without a lamp.
+    func gaps(_ e: PlannedEvent) -> [String] {
+        if e.again || e.span.allDay { return [] }
+        return [When.date(e.to, zone: calendar.timeZone).map { $0 > e.span.start } == true ? "" : Self.noEnd, e.place.isEmpty ? Self.noPlace : ""].filter { !$0.isEmpty }
+    }
+    static let noEnd = "No end is given, so it is 1 hour.", noPlace = "No place is given."
+    /// What to look at before a change. The first after the words, see `CalendarChange.words`.
+    func checks(_ i: Int) -> [String] { CalendarChange.checks(steps[i]) + same(stepClashes[i]) }
+    /// Whether an event that is there changes and has other people. Who lets Caboose add events by itself was never told that they may get a mail.
+    var tells: Bool { events.contains { ($0.change?.facts.guests ?? 0) > 0 } }
+    /// Every event is there, and the call says nothing new of it.
+    var idle: Bool { !events.isEmpty && events.allSatisfy { $0.again && $0.change == nil } }
+    static let already = "Already in the calendar"
+    var nothing: String { "\(Self.already), so nothing was added: \(events.map(\.title).joined(separator: ", "))." }
+    var title: String {
+        if !steps.isEmpty { return CalendarChange.ask(steps) }
+        let changes = events.compactMap(\.change), new = events.count - changes.count
+        if changes.isEmpty { return events.count == 1 ? "Add this to your calendar?" : "Add \(events.count) events to your calendar?" }
+        return new == 0 ? CalendarChange.ask(changes) : "Add \(new == 1 ? "1 event" : "\(new) events") to your calendar and change \(changes.count) that \(changes.count == 1 ? "is" : "are") there?"
+    }
     static let blind = "Clashes are not shown, because Caboose could not read your calendar."
+    static func at(_ e: PlannedEvent) -> String { e.place.isEmpty ? "" : "At \(e.place)" }
     /// All of the card in words, for a notification and for VoiceOver.
     var summary: String {
-        ([title] + events.map { e in ([e.title, when(e), e.place, e.notes].filter { !$0.isEmpty } + notes(e)).joined(separator: "\n") } + (looked ? [] : [Self.blind])).joined(separator: "\n")
+        ([title] + events.map { e in ((e.change.map { [e.title] + CalendarChange.words($0, time) } ?? [e.title, when(e), Self.at(e), e.notes].filter { !$0.isEmpty } + gaps(e)) + notes(e)).joined(separator: "\n") }
+            + steps.enumerated().map { i, s in ([CalendarRead.flat(s.was.title, 200)] + CalendarChange.words(s, time) + checks(i)).joined(separator: "\n") } + (looked ? [] : [Self.blind])).joined(separator: "\n")
     }
     /// What a step says that it does, without a look at the calendar.
     static func about(_ a: Arguments) -> String {
@@ -187,9 +235,12 @@ nonisolated struct PlannedEvent: Identifiable, Equatable {
 
     /// The call with the days that the person picked.
     func settled(_ a: Arguments) -> Arguments {
-        guard !picks.isEmpty else { return a }
+        picks.isEmpty ? a : call(events, a)
+    }
+    /// A call with only `events`, into the same calendar.
+    func call(_ events: [PlannedEvent], _ a: Arguments) -> Arguments {
         func one(_ e: PlannedEvent) -> JSON {
-            let fields: [JSON.Field] = [("title", e.title), ("start", e.from), ("end", e.to), ("location", e.place), ("notes", e.notes), ("uid", e.uid)].filter { !$0.1.isEmpty }.map { .init($0.0, .string($0.1)) }
+            let fields: [JSON.Field] = [("title", e.title), ("start", e.from), ("end", e.to), ("location", e.place), ("notes", e.notes)].filter { !$0.1.isEmpty }.map { .init($0.0, .string($0.1)) }
             return .object(fields)
         }
         var top: [JSON.Field] = events.count == 1 ? (one(events[0]).fields ?? []) : [.init("events", .array(events.map(one)))]
@@ -200,8 +251,8 @@ nonisolated struct PlannedEvent: Identifiable, Equatable {
     // MARK: The tool
 
     nonisolated private static let fields: [(String, String)] = [
-        ("title", "Event title"), ("start", "Start, local ISO time. Only the date for a whole day. With an offset like +09:00 for a time in another time zone"), ("end", "End, local ISO time (optional)"),
-        ("location", "Where (optional)"), ("notes", "Notes, such as what to bring (optional)"), ("weekday", "The weekday that the source names beside the date, word for word. Leave out when it names none")]
+        ("title", "Event title"), ("start", "Start, local ISO time. Only the date for a whole day. With an offset like +09:00 for a time in another time zone"), ("end", "End, local ISO time, only if the source says when or how long. Never guess it: leave it out"),
+        ("location", "Address, room or online link, from the source or the signature under it"), ("notes", "Notes, such as what to bring (optional)"), ("weekday", "The weekday that the source names beside the date, word for word. Leave out when it names none")]
     nonisolated static let schema: JSON = {
         // The fields are not listed twice: a small window has no room for it.
         let list = JSON.obj(("type", .string("array")), ("description", .string("Several events in one call, each an object with title, start and the other fields above. Use it in place of them")), ("items", .obj(("type", .string("object")))))
@@ -211,11 +262,42 @@ nonisolated struct PlannedEvent: Identifiable, Equatable {
     nonisolated static let lean: JSON = .obj(("type", .string("object")), ("properties", .object(["title", "start", "end", "location"].map { .init($0, .obj(("type", .string("string")))) }
         + [.init("events", .obj(("type", .string("array")), ("items", .obj(("type", .string("object"))))))])))
     nonisolated static let name = "calendar_add"
-    nonisolated static let description = "Only for the user's calendar. When they ask to add something to a folder or a trip, use folder. Add events to the user's calendar. Several go into one call with events. Times are local, like 2026-12-19T21:40. Give calendar only if the user names one, and uid only to change an event in a calendar through an account. Never guess a day they did not name: look in their mail first."
-    static func settle(_ a: Arguments, _ c: ToolContext) async throws -> Settled {
+    nonisolated static let description = "Only for the user's calendar. When they ask to add something to a folder or a trip, use folder. Add events to the user's calendar, all of them in one call, each with its place and end from the source. A search shows only a part of a mail, so read the mail first: the place is often in its signature. An event that is there takes the new place, end or notes. Times are local, like 2026-12-19T21:40. Give calendar only if the user names one. Never guess a day they did not name: look in their mail first."
+    nonisolated static let readFirst = "Nothing was added yet. An event has no place, and the mails were only searched, which shows a part of each. Read them with email_read, since the place is often at the end or in the signature, then call this again with all events."
+
+    /// Whether the mail behind an event without a place was found and not read. Asked once in a turn, so a mail without a place holds nothing up.
+    nonisolated static func unread(_ tool: String, _ a: Arguments, _ before: [Step]) -> Bool {
+        guard tool == name, (a.json["events"]?.items ?? [a.json]).contains(where: { ($0["location"]?.text ?? "").isBlank }) else { return false }
+        func did(_ n: String) -> [Step] { before.filter { $0.tool == n } }
+        return did("email_search").contains { $0.state == .done && $0.result.contains("ewest first") } && did("email_read").isEmpty && did(name).isEmpty
+    }
+
+    /// What the model has to look at before the person is asked, or nil. Told once in a turn, so it never stands in the way of what the person wants.
+    static func first(_ tool: String, _ a: Arguments, _ before: [Step], _ c: ToolContext) async -> String? {
+        guard tool == name, !before.contains(where: { $0.tool == name }) else { return nil }
+        if unread(tool, a, before) { return readFirst }
+        guard let there = c.calendars?.there(off: c.calendarsOff) ?? CalendarRead.there(off: c.calendarsOff), let p = try? EventPlan(a) else { return nil }
+        var kin: [Occurrence] = []
+        for e in p.events {
+            let begin = e.span.range(p.calendar).lowerBound, day = p.calendar.startOfDay(for: begin)
+            guard let all = await there(day, day + 86_400) else { return nil }
+            if let k = EventEdits.kin(e.title, begin, all, p.calendar), !kin.contains(k) { kin.append(k) }
+        }
+        guard !kin.isEmpty else { return nil }
+        return "\(notYet) On the same day there is already:\n" + kin.map { "- \(CalendarRead.flat($0.title, 80)), \(p.time($0)) {id: \(EventId.of($0))}" }.joined(separator: "\n")
+            + "\nWhen the user means that event, change it with calendar_change. When it is another one, call this again with all events."
+    }
+
+    /// What `first` asks for takes steps of its own: a look at a few mails, the call again and the answer.
+    static func rounds(_ tool: String, _ result: String, _ round: Int) -> Int { tool == name && result.hasPrefix(notYet) ? round + 5 : 0 }
+    private static let notYet = "Nothing was added yet."
+
+    static func settle(_ given: Arguments, _ c: ToolContext) async throws -> Settled {
+        let a = await MapPlaces.named(given)
         let look = c.calendars?.there(off: c.calendarsOff) ?? CalendarRead.there(off: c.calendarsOff)
         let p = try EventPlan(a, there: look)
         await p.look()
+        if p.idle { throw NothingToDo(message: p.nothing) }
         return Settled(arguments: a, question: p.summary, plan: p)
     }
 }

@@ -1,14 +1,14 @@
 ---
 type: Architecture
 title: Calendar events
-description: How several events are added after one OK, which calendar is picked, what makes the card ask, how days and time zones are written, and what Undo takes out.
+description: How several events are added, changed, moved and taken out after one OK, which calendar is picked, what makes the card ask, how days and time zones are written, and what Undo puts back.
 status: stable
 tags: [calendar, tools, permissions, approvals]
 ---
 
 # Calendar events
 
-Code: `calendar/CalendarAdd.kt`, with the rules as pure functions. Reading is in `calendar/CalendarRead.kt`. Calendars through a mail account and Proton links are in [Calendars by CalDAV and Proton links](caldav.md). What the user sees is in [Calendar](../usage/calendar.md#add-events).
+Code: `calendar/CalendarAdd.kt` and `calendar/CalendarChange.kt`, with the rules as pure functions. Reading is in `calendar/CalendarRead.kt`. Calendars through a mail account and Proton links are in [Calendars by CalDAV and Proton links](caldav.md). What the user sees is in [Calendar](../usage/calendar.md#add-events).
 
 ## One call
 
@@ -18,10 +18,49 @@ Code: `calendar/CalendarAdd.kt`, with the rules as pure functions. Reading is in
 |---|---|
 | `pin`, before the card | Asks for `WRITE_CALENDAR` with its reason, when it is missing and somebody is there. Settles the calendar and puts it in the arguments, so the card and the write use the same one |
 | `summary` | The card. Title, time, place, note, what is at the same time, and what is doubtful |
-| `run` | One batch: all events or none. What is there already is left out. A calendar through a mail account is written over CalDAV, and an event with a `uid` is changed there instead of added |
+| `run` | One batch: all events or none. An event that is there with the same name and start takes the new place, end or notes, see [change](#change-move-and-take-out). With nothing new it is left out |
 | Row in the chat | A message of the kind `events` holds the ids. It carries **Undo**, **Also add to ...** when added inside a folder chat that it fits, and is not sent to the model |
 
 A "Not now" to the app's own question holds until the app starts again. Without the permission the calendar app opens for each event, one at a time, and the result says that nothing is saved yet.
+
+### Complete at the first try
+
+A mail search gives the model a part of each mail, and an address in a signature is often not in it. So `calendar_add` says to read the mail first. When a call has an event without a place, and the turn searched mail and read none, the call is answered once with that and nothing is shown to the person (`CalendarAdd.unread`, `EventPlan.unread`). The next call goes through as it is, so a mail that names no place holds nothing up. `chats_search` names the mail when no chat has the words, because models look there first, see [past chats](past-chats.md#what-is-searched).
+
+The same way, a new event with the name of another on that day is answered once with that event and its id (`first`, `EventEdits.kin`): "choir starts at 20:00 on Monday" means the choir that is there. A call that is answered so gets steps of its own, so that the turn does not end on them. A time zone that a small model made up is dropped on Android when the same event stands there at that clock time of the phone.
+
+The card says what the source left open, in one line each: "No end is given, so it is 1 hour." and "No place is given." The answer offers to add a place.
+
+A map link as the place is settled in code before the card: its words take its place, see [page reading](page-reading.md#map-links). A model does not have to open it.
+
+## Change, move and take out
+
+`calendar_change` takes up to 40 changes in one call: the `id` of an event with what becomes another (`title`, `start`, `end`, `location`, `notes`), or `remove`. It has a permission of its own, asks by default, and auto mode grants it like the rest. The code is `calendar/CalendarChange.kt`, `EventEdit.kt` and `IcalEdit.kt`, and `Agent/CalendarChange.swift`, `EventEdit.swift` and `IcalEdit.swift`. The shared cases are in `calendar-change.json`.
+
+| Part | Rule |
+|---|---|
+| The id | A short name such as `hurjc-wer9`, given with each event that `calendar_read`, `calendar_add` or `calendar_change` shows: its start, and a check over the event and its title. Nothing is stored. It is looked for in the calendar anew before the card and before the write, so an event that somebody moved or renamed meanwhile is not found and not touched. After a change by Caboose, the name from before still finds it while the app runs |
+| Never to a person | Screens and notices leave ids out (`CalendarText.shown`), and the texts for the model say not to ask for one |
+| The card | For each event its name, "Before" and "Now" for the time, the old and the new place, what is added to the notes, or "Goes out of the calendar." |
+| Other people | The card says how many are invited and that the calendar may write to them. It says so too when somebody else made the event. Where `calendar_add` runs without asking, it still asks when it would change an event with other people, except in auto mode |
+| A series | One day by default. `series: "all"` means each day, and the card says which it is. All days move only to another time on the same days, and only while none was changed alone, none is named by its date and the rule names no hour. The last day of the repeat moves with them, or it would be lost |
+| Small models fill all fields | An end at the start is no end, so the length stays. Midnight beside a place or a note is a day without a time. A name in other letters is new only when nothing else is asked for |
+| Read only | "is in a calendar that can only be read", with its name. Nothing is written |
+| Nothing new | A step that is done, "Nothing to change", without a card and without a fault (`NothingToDo`) |
+| All or none | A fault puts back what the same call had changed before it |
+
+Only what changes is written, in each of the three ways:
+
+| Calendar | Written |
+|---|---|
+| Of the phone, on Android | The columns that change. One day of a series is an exception of the calendar provider |
+| Of the iPhone | The fields of the `EKEvent` that change, with the span of one day or of all |
+| Of the phone, one day of a series | Android sets a day apart only when the series has a name from its account, or the other days vanish from every calendar app. In a calendar that is only on the phone Caboose gives it one. Else the person is told to try again when the account has it |
+| Through an account | The lines of the event as the server has it. Invited people, repeats, alarms, days changed alone and unknown `X-` lines stay byte for byte. `SEQUENCE` goes up. With a new place the old point on a map goes (`GEO`, `X-APPLE-STRUCTURED-LOCATION`), or a phone would lead to the old one. Times are read and written in the zone that the text means, also one it describes itself (`Ical.zone`). A text with single days of a series and no series is what an invited person has, and only the day that is meant changes. When the answer of the server is lost, the event is read again to say what happened. The write names the ETag, so what somebody changed meanwhile is not written over |
+
+Until December 2026 a change through an account wrote a whole new event over the old one, which lost people, repeats and alarms. The stand-in server of `CalendarChangeTest` and `CalendarChangeTests` holds an event with all of them.
+
+**Undo** puts back what was, all changes of the card at once: the old columns or fields, the old text of the event under the ETag of our write, or the event that was taken out with its alerts. An event of an account comes back with its people, and the card says that the calendar may write to them again. One of the phone comes back without them, and the card says that too. In a chat from the backup of another phone, Undo leaves alone what is not the same there. Something that was changed since stays, and the receipt says so. iOS cannot put a day back into its series, so that day comes back as an event of its own, and the card says so before.
 
 ## Which calendar
 

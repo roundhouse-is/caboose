@@ -19,6 +19,7 @@ private val intents = listOf(
     ClipTool.NAME to Regex("\\b(audio|clip|mp3|voice message|spoken)\\b", RegexOption.IGNORE_CASE),
     ReadOut.NAME to Regex("\\b(read (it|this|that|the \\w+|\\w+) (out|aloud|to me)|read out|listen|hear it)\\b", RegexOption.IGNORE_CASE),
     "calendar_add" to Regex("\\b(calendar|meeting|appointment|event|invite|schedule)", RegexOption.IGNORE_CASE),
+    "calendar_change" to Regex("\\b(calendar|meeting|appointment|event|reschedul|postpone)", RegexOption.IGNORE_CASE),
     "calendar_read" to Regex("\\b(calendar|meeting|appointment|agenda|event|schedule|my day|busy|am i free|i.m free)", RegexOption.IGNORE_CASE),
     "contacts_read" to Regex("\\b(contacts?|address book|phone ?number|birthday of|my (mom|mum|mother|dad|father|sister|brother|partner|wife|husband|grandma|grandmother|grandpa|grandfather|aunt|uncle|cousin|boss|manager|assistant)|(mom|mum|mother|dad|father|sister|brother|partner|wife|husband|grandma|grandmother|grandpa|grandfather|aunt|uncle|cousin).s (birthday|number|phone|email|address))\\b", RegexOption.IGNORE_CASE),
     "location_read" to Regex("\\b(where am i|where i am|near me|nearby|near here|around here|around me|how far|distance|closest|nearest|my (phone.?s? |current |exact )?(location|position)|where is my phone|i parked|did i park|are we there|am i there|wo bin ich|wo ich (gerade |jetzt )?bin|(meine[mnr]?|mein|den) (aktuellen? |genauen? )?(standort|position)|in (meiner|der) nähe|hier in der nähe|wie weit)\\b", RegexOption.IGNORE_CASE),

@@ -145,7 +145,8 @@ fun receiptText(label: String, decision: String, result: String = ""): String {
     app.caboose.surfaces.PhoneStart.waiting(result)?.let { return "Not done yet. Tap the notification to $it." }
     val what = when (label) {
         "app.change", "app_change", "App change" -> app.caboose.agent.SelfHelp.receipt(result)
-        "calendar.add" -> app.caboose.calendar.CalendarAdd.added(result) ?: "Event opened in your calendar app to save"
+        "calendar.add" -> app.caboose.calendar.CalendarAdd.added(result) ?: if (result.startsWith(app.caboose.calendar.CalendarAdd.THERE)) app.caboose.calendar.CalendarAdd.THERE else "Event opened in your calendar app to save"
+        "calendar.change" -> app.caboose.calendar.CalendarAdd.added(result) ?: "Nothing to change in the calendar"
         "reminder.add" -> "Reminder set"
         app.caboose.notforme.NotForMeTool.LABEL -> app.caboose.notforme.NotForMeTool.receipt(result)
         "alarm.set" -> "Alarm handed to the clock app"

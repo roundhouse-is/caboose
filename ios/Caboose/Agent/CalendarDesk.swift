@@ -288,7 +288,7 @@ nonisolated enum CalendarLabels {
             do {
                 out += try await asked(box.id, mail.signedIn(box.id), entry.calendar.href, now: now, alone: alone) {
                     try await client.events(calendar: entry.calendar, from: from, to: to, user: cred.0, password: cred.1, zone: zone, hosts: Self.hosts(box))
-                }
+                }.map { var o = $0; o.event.entry = entry.key; return o }
             } catch let e as CalDavFault {
                 missed.append("\(label) was not read: \(e.message)")
             } catch {
@@ -353,40 +353,77 @@ nonisolated enum CalendarLabels {
         let name = t.calendar.name.isEmpty ? "the calendar" : t.calendar.name
         let when = plan.events.map { plan.when($0) }
         if plan.events.count == 1 {
-            return "Added \"\(plan.events[0].title)\" to \(name) for \(when[0])."
+            return "Added \"\(plan.events[0].title)\" to \(name) for \(when[0]) {id: \(Phone.short(ids[0], plan.events[0]))}."
         }
-        return "Added \(plan.events.count) events to \(name):\n" + plan.events.enumerated().map { "- \($0.element.title), \(when[$0.offset])" }.joined(separator: "\n")
+        return "Added \(plan.events.count) events to \(name):\n" + plan.events.enumerated().map { "- \($0.element.title), \(when[$0.offset]) {id: \(Phone.short(ids[$0.offset], $0.element))}" }.joined(separator: "\n")
     }
 
-    /// Adds events to a remote calendar through CalDAV, or changes the ones with a uid. All or none.
+    /// Adds events to a remote calendar through CalDAV. All or none.
     func addRemote(_ plan: EventPlan, in calendar: RemoteCalendar, account id: Int, calendarName: String, alone: Bool = false) async throws -> [String] {
         guard let box = mail[id], let cred = credential(box) else { throw ToolFault("This calendar's mail account needs you to sign in again.") }
         let events = plan.events, hosts = Self.hosts(box), began = mail.signedIn(id), at = calendar.href
         var made: [String] = []
-        var written: [(CalDavWritten, String)] = []
+        var written: [CalDavWritten] = []
         do {
             for p in events {
-                let changing = !p.uid.isEmpty
-                let uid = changing ? p.uid : UUID().uuidString.lowercased() + "@caboose"
-                let item = changing ? try await asked(id, began, at, alone: alone) { try await client.find(calendar: calendar, uid: uid, user: cred.0, password: cred.1, hosts: hosts) } : nil
-                if changing, item == nil { throw ToolFault("That event is no longer in the calendar.") }
+                let uid = UUID().uuidString.lowercased() + "@caboose"
                 let ics = IcalWrite.event(uid: uid, title: p.title, begin: p.span.start, end: p.span.end, allDay: p.span.allDay, place: p.place, notes: p.notes, zone: .current)
-                let done = try await asked(id, began, at, alone: alone) { try await client.put(calendar: calendar, uid: uid, ics: ics, user: cred.0, password: cred.1, href: item?.href, etag: item?.etag, hosts: hosts) }
-                written.append((done, uid))
+                let done = try await asked(id, began, at, alone: alone) { try await client.put(calendar: calendar, uid: uid, ics: ics, user: cred.0, password: cred.1, hosts: hosts) }
+                written.append(done)
                 let eventId = "caldav:\(id):\(done.href)"
                 made.append(eventId)
-                if !changing {
-                    let href = done.href, etag = done.etag, user = cred.0, pass = cred.1, client = self.client
-                    Phone.registerRemote(eventId) { (try? await self.asked(id, began, at) { try await client.delete(href: href, etag: etag, user: user, password: pass, hosts: hosts) }) != nil }
-                }
+                let href = done.href, etag = done.etag, user = cred.0, pass = cred.1, client = self.client
+                Phone.registerRemote(eventId, uid: uid) { (try? await self.asked(id, began, at) { try await client.delete(href: href, etag: etag, user: user, password: pass, hosts: hosts) }) != nil }
             }
         } catch let e as CalDavFault {
-            for (done, uid) in written where !events.contains(where: { $0.uid == uid }) {
+            for done in written {
                 try? await asked(id, began, at) { try await client.delete(href: done.href, etag: done.etag, user: cred.0, password: cred.1, hosts: hosts) }
             }
             if e.refused { throw ToolFault("The calendar server refused the account's password.") }
             throw ToolFault(e.message.isEmpty ? "The calendar did not take it. Nothing was added." : e.message)
         }
         return made
+    }
+
+    // MARK: Changes
+
+    /// Only the lines of the event that change are written over, and only when nobody changed it since it was read.
+    func change(_ s: EventStep, alone: Bool) async throws -> EventBack {
+        guard let entry = entries.first(where: { $0.key == s.was.event.entry }), let box = mail[entry.accountId], let cred = credential(box) else { throw ToolFault("This calendar's mail account needs you to sign in again.") }
+        let c = entry.calendar, hosts = Self.hosts(box), began = mail.signedIn(box.id)
+        do {
+            guard let item = try await asked(box.id, began, c.href, alone: alone, { try await client.find(calendar: c, uid: s.was.uid, user: cred.0, password: cred.1, hosts: hosts) }), Ical.uidOf(item.ics) == s.was.uid else { throw ToolFault("That event is no longer in the calendar.") }
+            let ics = try IcalEdit.change(item.ics, s.was, s.now, all: s.all, .current), tag = item.etag.isEmpty ? nil : item.etag, after = s.now ?? s.was
+            var b = EventBack(how: ics == nil ? .out : .changed, title: after.title, begin: after.begin, account: box.id, calendar: c.id, href: item.href, uid: s.was.uid, ics: item.ics)
+            do {
+                if let ics { b.etag = try await put(c, b, ics, tag, box, cred, began, alone: alone) }
+                else { try await asked(box.id, began, c.href, alone: alone) { try await client.delete(href: item.href, etag: tag, user: cred.0, password: cred.1, hosts: hosts) } }
+            } catch let e as CalDavFault where !e.refused {
+                // The answer was lost, and the write may have come through. The event itself says so. A write that was sent twice is refused the second time.
+                func plain(_ s: String) -> String { s.replacingOccurrences(of: "\r\n", with: "\n").trimmingCharacters(in: .newlines) }
+                let found: CalDavItem?
+                do { found = try await client.find(calendar: c, uid: s.was.uid, user: cred.0, password: cred.1, hosts: hosts) } catch { throw e.offline ? CalendarChange.unsure : e }
+                let there = found.flatMap { Ical.uidOf($0.ics) == s.was.uid ? $0 : nil }
+                guard ics == nil ? there == nil : there.map({ plain($0.ics) }) == ics.map(plain) else { throw e.offline ? ToolFault("The calendar server did not answer. Nothing was changed.") : e }
+                b.etag = there?.etag ?? ""
+            }
+            return b
+        } catch let e as CalDavFault {
+            throw ToolFault(e.refused ? "The calendar server refused the account's password. Nothing was changed." : e.message.isEmpty ? "The calendar did not take it. Nothing was changed." : e.message)
+        }
+    }
+    /// The ETag after the write. A server that does not say it is asked, or Undo could write over what somebody changed meanwhile.
+    private func put(_ c: RemoteCalendar, _ b: EventBack, _ ics: String, _ tag: String?, _ box: Mailbox, _ cred: (String, String), _ began: Int, alone: Bool = false) async throws -> String {
+        let hosts = Self.hosts(box)
+        return try await asked(box.id, began, c.href, alone: alone) {
+            let done = try await client.put(calendar: c, uid: b.uid, ics: ics, user: cred.0, password: cred.1, href: b.href, etag: tag, hosts: hosts)
+            if !done.etag.isEmpty { return done.etag }
+            return (try? await client.find(calendar: c, uid: b.uid, user: cred.0, password: cred.1, hosts: hosts))?.etag ?? ""
+        }
+    }
+    /// Puts the text back that was there, and gives its ETag. Nil when somebody changed the event since.
+    func putBack(_ b: EventBack, tag: String) async -> String? {
+        guard let c = entries.first(where: { $0.accountId == b.account && $0.calendar.id == b.calendar })?.calendar, let box = mail[b.account], let cred = credential(box) else { return nil }
+        return try? await put(c, b, b.ics, b.how == .out || tag.isEmpty ? nil : tag, box, cred, mail.signedIn(box.id))
     }
 }

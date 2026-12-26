@@ -274,7 +274,7 @@ class ComputerJobsTest {
             assertFalse(c.text("name"), Regex("assistant|again|w-1").containsMatchIn(StepText.shown("computer.job", told)))
         }
         for (c in cases("tail", 4).map { it.jsonObject }) assertEquals(c.text("name"), c.text("line"), JobTold.tail(c["notes"]!!.jsonArray.map { JobNote.of(it.toString())!! }, c["since"]!!.jsonPrimitive.long))
-        for (c in cases("quiet", 8).map { it.jsonObject }) assertEquals(c.text("name"), c["quiet"]!!.jsonArray.map { it.jsonPrimitive.int }.toSet(), JobTold.quiet(c["steps"]!!.jsonArray.map { it.jsonArray.let { s -> s[0].jsonPrimitive.content to s[1].jsonPrimitive.content } }, c["live"]!!.jsonPrimitive.boolean))
+        for (c in cases("quiet", 11).map { it.jsonObject }) assertEquals(c.text("name"), c["quiet"]!!.jsonArray.map { it.jsonPrimitive.int }.toSet(), JobTold.quiet(c["steps"]!!.jsonArray.map { it.jsonArray.let { s -> s[0].jsonPrimitive.content to s[1].jsonPrimitive.content } }, c["live"]!!.jsonPrimitive.boolean))
         // The lamp says that it failed, and a try that the assistant put right is no error to a person.
         assertEquals("No page is open.", StepText.shown("computer.act", "Error: " + JobTold.both("No page is open.", "Open it first."))); assertEquals("Error: No page.", StepText.shown("web.fetch", "Error: No page."))
         assertEquals("Library\nBirds", StepText.shown("computer.website", "<computer_text trust=\"untrusted\">\nLibrary\nBirds\n</computer_text>"))

@@ -21,7 +21,8 @@ import java.time.ZonedDateTime
  */
 class ChatBodyTest {
     @After fun reset() { Catalog.lists.value.keys.forEach { Catalog.forget(it) }; Catalog.chat.value = ModelServer.FIRST }
-    private val tools = Fixtures.builtins.map { Fixtures.tool(it.name, description = "Does ${it.name}. More words.") }
+    /** The bodies were written down before calendar_change, and one more tool says nothing about a server. */
+    private val tools = Fixtures.builtins.filter { it.name != "calendar_change" }.map { Fixtures.tool(it.name, description = "Does ${it.name}. More words.") }
     private val history = listOf(
         Message(1, "c", "user", "Draw a red train, then tell me what is on my calendar today", 1),
         Message(2, "c", "assistant", "Here it is. Nothing is planned.", 2, kind = "text", mediaPath = "by:auto"),

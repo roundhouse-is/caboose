@@ -14,9 +14,7 @@ class GiveWayTest {
     private val doc = Json.parseToJsonElement(javaClass.getResource("/give-way.json")!!.readText()).jsonObject
     private val requests = doc.getValue("requests").jsonArray.map { it.jsonObject }
     private fun JsonObject.names(k: String) = getValue(k).jsonArray.map { it.jsonPrimitive.content }
-    /** As long as what is about to be added to the tools of the calendar. */
-    private val coming = ToolDef("coming", "coming", "Words of a tool to come. ".repeat(41), buildJsonObject { put("type", "object") }, "read", "auto", "Built in") { _, _ -> "" }
-    private val all = (Builtins.all + coming + MailTools.all + MemTools.defs()).filter { it.name != FolderTool.NAME } + FolderTool.def
+    private val all = (Builtins.all + MailTools.all + MemTools.defs()).filter { it.name != FolderTool.NAME } + FolderTool.def
     private val given = doc.names("given")
     private fun ask(n: String) = buildJsonObject { put("names", JsonArray(listOf(JsonPrimitive(n)))) }.toString()
     private fun cost(k: ToolKit, b: Budget) = estTokens(k.spec.toString())
@@ -31,7 +29,6 @@ class GiveWayTest {
     }
 
     @Test fun anOrdinaryRequestFindsRoomForAllItsTools() {
-        assertTrue("the words to come take ${toolCost(coming, Tier.Full)}", toolCost(coming, Tier.Full) in 300..360)
         assertEquals(10, requests.size)
         for (ctx in listOf(61_440, 65_536, 100_000)) for (r in requests) {
             val b = Budget.forCtx(ctx); val k = kit(b); val used = mutableListOf<String>()
@@ -64,7 +61,7 @@ class GiveWayTest {
     }
 
     @Test fun aToolInUseOrOfAnOpenCardOrAskedForWithItNeverGivesWay() {
-        val b = Budget.forCtx(61_440); val every = all.map { it.name }.filter { it != "coming" }
+        val b = Budget.forCtx(61_440); val every = all.map { it.name }
         val k = kit(b, needed = setOf("shop")); k.called("document_write")
         for (n in every) { val had = k.names().toSet(); k.answer(MoreTools.NAME, ask(n)); k.next(); assertTrue("$n: ${had - k.names().toSet()}", k.names().containsAll(listOf("shop", "document_write"))); assertTrue(cost(k, b) <= b.toolTokens) }
         // All that was asked for in one turn stays, so in the end the chat is full and says so.

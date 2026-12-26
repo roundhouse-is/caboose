@@ -128,6 +128,9 @@
   ],
   "quiet": [
     {"name": "nothing failed", "steps": [["computer.files", "done"]], "live": false, "quiet": []},
+    {"name": "a later change did what adding could not", "steps": [["calendar.add", "failed"], ["calendar.read", "done"], ["calendar.change", "done"]], "live": false, "quiet": [0]},
+    {"name": "reading the calendar changes nothing in it", "steps": [["calendar.add", "failed"], ["calendar.read", "done"]], "live": false, "quiet": []},
+    {"name": "work at the computer is no answer for the calendar", "steps": [["calendar.change", "failed"], ["computer.act", "done"]], "live": false, "quiet": []},
     {"name": "the next step did it", "steps": [["computer.act", "failed"], ["computer.act", "done"]], "live": false, "quiet": [0]},
     {"name": "the next step waits for the person", "steps": [["computer.act", "failed"], ["computer.act", "waiting"]], "live": true, "quiet": [0]},
     {"name": "the answer is still coming", "steps": [["computer.job", "failed"]], "live": true, "quiet": [0]},

@@ -1,0 +1,308 @@
+import EventKit
+import Foundation
+import Testing
+@testable import Caboose
+
+private final class CalendarChangeBundle {}
+
+/// A calendar server with the events of one calendar. It keeps to the ETag: a write that names an old one is refused. Nothing leaves the test.
+private nonisolated final class DavWeb: URLProtocol, @unchecked Sendable {
+    private static let lock = NSLock()
+    nonisolated(unsafe) private static var kept: [String: String] = [:]
+    nonisolated(unsafe) private static var tags: [String: Int] = [:]
+    /// Every write with the ETag it names.
+    nonisolated(unsafe) static var writes: [(String, String?)] = []
+    /// Whether it says the new ETag after a write, which it does not have to. `good`: how many writes it takes.
+    nonisolated(unsafe) static var tells = true, good = Int.max
+    /// The next write comes through, and its answer is lost on the way.
+    nonisolated(unsafe) static var lose = false
+    /// Called before each write, to change something in between.
+    nonisolated(unsafe) static var before: () -> Void = {}
+    static let path = "/home/work/a.ics"
+
+    static var events: [String: String] { lock.withLock { kept } }
+    static func clear() { lock.withLock { kept = [:]; tags = [:]; writes = []; tells = true; good = .max; lose = false; before = {} } }
+    static func set(_ path: String, _ ics: String) { lock.withLock { kept[path] = ics; tags[path, default: 0] += 1 } }
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func startLoading() {
+        var data = request.httpBody ?? Data()
+        if let s = request.httpBodyStream {
+            s.open()
+            var b = [UInt8](repeating: 0, count: 65_536)
+            while case let n = s.read(&b, maxLength: b.count), n > 0 { data.append(contentsOf: b[0..<n]) }
+        }
+        let (code, body, tag) = Self.answer(request, String(decoding: data, as: UTF8.self))
+        if Self.lose, request.httpMethod != "REPORT" { Self.lose = false; client?.urlProtocol(self, didFailWithError: URLError(.networkConnectionLost)); return }
+        client?.urlProtocol(self, didReceive: HTTPURLResponse(url: request.url!, statusCode: code, httpVersion: "HTTP/1.1", headerFields: tag.map { ["ETag": $0] } ?? [:])!, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Data(body.utf8))
+        client?.urlProtocolDidFinishLoading(self)
+    }
+    override func stopLoading() {}
+
+    private static func answer(_ r: URLRequest, _ body: String) -> (Int, String, String?) {
+        let path = r.url?.path(percentEncoded: true) ?? ""
+        func tag(_ p: String) -> String { "\"\(tags[p] ?? 0)\"" }
+        if r.httpMethod == "REPORT" {
+            let uid = body.firstMatch(of: /<c:text-match[^>]*>([^<]*)</).map { String($0.1) }
+            return lock.withLock { (207, #"<?xml version="1.0"?><d:multistatus xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav">"# + kept.filter { uid == nil || $0.value.contains("UID:\(uid!)") }.map { p, i in
+                "<d:response><d:href>\(p)</d:href><d:propstat><d:prop><d:getetag>\(tag(p))</d:getetag><c:calendar-data>\(i.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;"))</c:calendar-data></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>"
+            }.joined() + "</d:multistatus>", nil) }
+        }
+        before()
+        let match = r.value(forHTTPHeaderField: "If-Match")
+        return lock.withLock {
+            writes.append((r.httpMethod ?? "", match))
+            if writes.count > good { return (503, "", nil) }
+            if let match, kept[path] == nil || match != tag(path) { return (412, "", nil) }
+            if r.httpMethod == "DELETE" { kept[path] = nil; return (204, "", nil) }
+            kept[path] = body; tags[path, default: 0] += 1
+            return (204, "", tells ? tag(path) : nil)
+        }
+    }
+}
+
+/// Changing, moving and taking out, with the cases that both apps share and with the way back.
+@Suite(.serialized) @MainActor struct CalendarChangeTests {
+    private let web = DavWeb.self, mail: Mailboxes, desk: CalendarDesk
+    private let berlin: Calendar = { var c = Calendar(identifier: .gregorian); c.timeZone = TimeZone(identifier: "Europe/Berlin")!; return c }()
+    private let shared: JSON
+
+    init() throws {
+        DavWeb.clear()
+        let folder = URL.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        mail = Mailboxes(folder: folder, secrets: Secrets(saved: false))
+        desk = CalendarDesk(mail: mail, proton: ProtonCalendars(folder: folder, saved: false), client: CalDavClient(protocols: [DavWeb.self]), named: { _ in "" })
+        let id = try mail.keep(Mailbox("me@example.test", Provider(name: "Other", imap: "imap.post.example", smtp: "smtp.post.example")), "app-pass")
+        mail.change(id) { $0.caldavCalendars = [RemoteCalendar(id: "work", name: "Work", href: "https://imap.post.example/home/work/", account: "me@example.test")]; $0.calendarState = "found" }
+        let url = try #require(Bundle(for: CalendarChangeBundle.self).url(forResource: "calendar-change", withExtension: "json"))
+        shared = try #require(JSON.parse(String(contentsOf: url, encoding: .utf8)))
+    }
+
+    // MARK: Shared cases
+
+    private func cases(_ k: String) throws -> [JSON] { try #require(shared[k]?.items) }
+    private func ms(_ s: String) -> Date { When.date(s, zone: berlin.timeZone)! }
+    private func event(_ e: JSON?) -> Occurrence? {
+        guard let e, e.fields != nil, let from = e["start"]?.text, let to = e["end"]?.text else { return nil }
+        let day = from.count == 10
+        return Occurrence(title: e["title"]?.text ?? "", begin: ms(from), end: day ? berlin.date(byAdding: .day, value: 1, to: ms(to))! : ms(to), allDay: day, place: e["place"]?.text ?? "", notes: e["notes"]?.text ?? "", calendar: e["calendar"]?.text ?? "")
+    }
+    private func said(_ j: JSON?) throws -> Arguments { let j = try #require(j); return try #require(Arguments(json: j)) }
+    private func facts(_ f: JSON?) -> EventFacts { EventFacts(repeats: f?["repeats"]?.flag == true, changed: f?["changed"]?.count ?? 0, guests: f?["guests"]?.count ?? 0, host: f?["host"]?.text ?? "") }
+    private func lines(_ l: JSON?) -> String? { l?.items.map { $0.compactMap(\.text).map { $0 + "\r\n" }.joined() } }
+    private func ics(_ say: String) throws -> String { try #require(lines(cases("ics").first { $0["say"]?.text == say }?["ics"])) }
+
+    @Test func anIdIsTheSameOnBothPhones() throws {
+        for c in try cases("ids") {
+            let id = EventId.of(c["key"]?.text ?? "", c["title"]?.text ?? "", ms(c["start"]?.text ?? ""))
+            #expect(id == c["id"]?.text && EventId.begin(id) == ms(c["start"]?.text ?? ""))
+        }
+        #expect(EventId.begin("choir-1@example.test") == nil && EventId.begin("2027-01-12-Nele") == nil)
+    }
+
+    @Test func anEventOfTheSameDayWithSuchANameIsTheOneThatIsMeant() throws {
+        for c in try cases("kin") {
+            let there = try #require(c["there"]?.items).compactMap(event)
+            #expect(EventEdits.kin(c["title"]?.text ?? "", ms(c["start"]?.text ?? ""), there, berlin) == c["is"]?.count.map { there[$0] }, "\(c["say"]?.text ?? "")")
+        }
+    }
+
+    @Test func onlyWhatTheCallSaysBecomesAnother() throws {
+        for c in try cases("after") {
+            let say = c["say"]?.text ?? "", e = try #require(EventEdits.of(said(c["edit"])).first), was = try #require(event(c["was"]))
+            if let why = c["error"]?.text { #expect(throws: ToolFault.self, "\(say): \(why)") { try EventEdits.after(was, e, berlin) } } else { #expect(try EventEdits.after(was, e, berlin) == event(c["now"]), "\(say)") }
+        }
+    }
+
+    @Test func theSameEventAgainIsAChangeWhenItSaysSomethingNew() async throws {
+        for c in try cases("again") {
+            let say = c["say"]?.text ?? ""
+            var was = try #require(event(c["was"]))
+            was.event.facts = EventFacts()
+            let there = was, p = try EventPlan(said(c["new"]), now: ms("2026-12-26T10:00"), calendar: berlin, there: { _, _ in [there] })
+            await p.look()
+            #expect(p.events[0].again && p.events[0].change?.now == event(c["now"]) && p.idle == (event(c["now"]) == nil), "\(say)")
+        }
+    }
+
+    @Test func theCardSaysWhatElseHappens() throws {
+        let o = Occurrence(title: "A", begin: .now, end: .now)
+        for c in try cases("checks") { #expect(EventEdits.checks(c["out"]?.flag == true ? nil : o, facts(c["facts"]), all: c["all"]?.flag == true, kept: c["kept"]?.flag == true) == c["lines"]?.items?.compactMap(\.text)) }
+    }
+
+    @Test func onlyTheLinesThatChangeAreWrittenOver() throws {
+        for c in try cases("ics") {
+            let say = c["say"]?.text ?? "", was = try #require(event(c["was"])), text = try #require(lines(c["ics"])), all = c["all"]?.flag == true
+            if c["error"] != nil { #expect(throws: ToolFault.self, "\(say)") { try IcalEdit.change(text, was, event(c["now"]), all: all, berlin.timeZone) } } else { #expect(try IcalEdit.change(text, was, event(c["now"]), all: all, berlin.timeZone) == lines(c["out"]), "\(say)") }
+        }
+        for c in try cases("facts") { #expect(try IcalEdit.facts(#require(lines(c["ics"])), own: Set(c["own"]?.items?.compactMap(\.text) ?? [])) == facts(c["facts"]), "\(c["say"]?.text ?? "")") }
+    }
+
+    // MARK: Through an account
+
+    private var reach: CalendarChange.Reach { .init(desk: desk, phone: { _, _ in [] }) }
+    private func args(_ s: String) throws -> Arguments { try #require(Arguments(s)) }
+    private func id(_ title: String, _ day: String) async throws -> String {
+        let all = await reach.all(ms(day), ms(day) + 86_400)
+        return EventId.of(try #require(all.first { $0.title == title }))
+    }
+    private func change(_ c: String...) throws -> Arguments { try args("{\"changes\":[\(c.joined(separator: ","))]}") }
+    private func go(_ a: Arguments) async throws -> [EventBack] { try await CalendarChange.write(CalendarChange.steps(a, reach, berlin), reach).back }
+    private var now: String? { web.events[web.path] }
+
+    @Test func aChangeThroughAnAccountKeepsThePeopleTheRepeatAndTheAlarms() async throws {
+        let rich = try ics("One day of a series gets a text of its own")
+        for tells in [true, false] {
+            web.clear(); web.tells = tells; web.set(web.path, rich)
+            let id = try await id("Choir", "2027-01-11"), a = try change(#"{"id":"\#(id)","location":"Town hall","series":"all"}"#)
+            let card = try await EventPlan(steps: CalendarChange.steps(a, reach, berlin), calendar: berlin).summary
+            #expect(card.hasPrefix("Change \"Choir\" in Work?") && card.contains("This repeats. All of its days change") && card.contains("1 other person is invited"), "\(card)")
+            let back = try await go(a), text = try #require(now)
+            for l in rich.components(separatedBy: "\r\n") where !l.isEmpty { #expect(text.contains(l), "\(l) is gone") }
+            #expect(text.contains("LOCATION:Town hall") && web.writes.count == 1 && web.writes[0].1 != nil)
+            #expect(await CalendarChange.undo(CalendarChange.decoded(CalendarChange.encoded(back)), reach) == 1)
+            #expect(now == rich)
+        }
+    }
+
+    @Test func twoDaysOfOneSeriesComeBackToo() async throws {
+        let rich = try ics("One day of a series gets a text of its own")
+        web.set(web.path, rich)
+        let one = try await id("Choir", "2027-01-11"), two = try await id("Choir", "2027-02-01")
+        let back = try await go(change(#"{"id":"\#(one)","start":"20:00"}"#, #"{"id":"\#(two)","remove":true}"#))
+        #expect(web.writes.count == 2)
+        #expect(await CalendarChange.undo(back, reach) == 2)
+        #expect(now == rich)
+    }
+
+    @Test func whatSomebodyChangesMeanwhileIsNotWrittenOver() async throws {
+        let one = try ics("A place is one new line, and all else stays as it was"), other = one.replacingOccurrences(of: "teal", with: "red")
+        web.set(web.path, one)
+        let a = try await change(#"{"id":"\#(id("Dentist", "2027-01-07"))","location":"Town hall"}"#)
+        web.before = { DavWeb.before = {}; DavWeb.set(DavWeb.path, other) }
+        await #expect(throws: ToolFault.self) { try await go(a) }
+        #expect(now == other)
+        let back = try await go(a), by = try #require(now).replacingOccurrences(of: "red", with: "blue")
+        web.set(web.path, by)
+        #expect(await CalendarChange.undo(back, reach) == 0)
+        #expect(now == by)
+    }
+
+    @Test func aLostAnswerIsNoLostChange() async throws {
+        let one = try ics("A place is one new line, and all else stays as it was")
+        web.set(web.path, one); web.lose = true
+        let back = try await go(change(#"{"id":"\#(id("Dentist", "2027-01-07"))","location":"Town hall"}"#))
+        #expect(now?.contains("LOCATION:Town hall") == true)
+        #expect(await CalendarChange.undo(back, reach) == 1)
+        #expect(now == one)
+    }
+
+    @Test func addingByItselfStillAsksWhenOtherPeopleAreThere() async throws {
+        func plan(_ guests: Int) async throws -> EventPlan {
+            let o = Occurrence(title: "Planning", begin: ms("2027-01-14T11:00"), end: ms("2027-01-14T12:00"), event: .init(id: "p1", facts: EventFacts(guests: guests)))
+            let p = try EventPlan(args(#"{"title":"Planning","start":"2027-01-14T11:00","location":"Room Birke"}"#), calendar: berlin) { _, _ in [o] }
+            await p.look()
+            return p
+        }
+        #expect(try await plan(1).tells)
+        #expect(try await !plan(0).tells)
+    }
+
+    @Test func anEventIsTakenOutAndComesBackAndOneThatNeverWasIsNot() async throws {
+        let one = try ics("A place is one new line, and all else stays as it was")
+        web.set(web.path, one)
+        let id = try await id("Dentist", "2027-01-07"), back = try await go(change(#"{"id":"\#(id)","remove":true}"#))
+        #expect(web.events.isEmpty)
+        #expect(await CalendarChange.undo(back, reach) == 1)
+        #expect(now == one)
+        for x in ["2027-01-07-dentist", "", "k00000-0000"] { await #expect(throws: ToolFault.self) { try await CalendarChange.steps(change(#"{"id":"\#(x)","remove":true}"#), reach, berlin) } }
+        #expect(try await CalendarChange.steps(change(#"{"id":"\#(id)","title":"Dentist"}"#), reach, berlin).isEmpty, "nothing new is no change")
+    }
+
+    @Test func aCalendarThatCanOnlyBeReadSaysSo() async throws {
+        let o = Occurrence(title: "Epiphany", begin: ms("2027-01-06T10:00"), end: ms("2027-01-06T11:00"), calendar: "Holidays", event: .init(id: "h1"))
+        let r = CalendarChange.Reach(desk: nil, phone: { _, _ in [o] })
+        do { _ = try await CalendarChange.steps(change(#"{"id":"\#(EventId.of(o))","remove":true}"#), r, berlin); Issue.record("it was taken") }
+        catch { #expect(error.told("").hasPrefix("\"Epiphany\" is in a calendar that can only be read (Holidays)")) }
+    }
+
+    @Test func aMailThatWasOnlySearchedIsReadBeforeAnEventWithoutAPlace() throws {
+        func step(_ tool: String, _ result: String = "Found 2. Newest first.") -> Step { Step(id: "1", tool: tool, arguments: "{}", state: .done, result: result) }
+        let bare = try args(#"{"events":[{"title":"A","start":"2027-01-12T10:00","location":"Room 4"},{"title":"B","start":"2027-01-13T10:00","location":""}]}"#), whole = try args(#"{"title":"A","start":"2027-01-12T10:00","location":"Room 4"}"#)
+        func unread(_ a: Arguments, _ s: Step...) -> Bool { EventPlan.unread("calendar_add", a, s) }
+        #expect(unread(bare, step("email_search")))
+        #expect(!unread(whole, step("email_search")) && !unread(bare) && !unread(bare, step("email_search", "Nothing found.")))
+        #expect(!unread(bare, step("email_search"), step("email_read")) && !unread(bare, step("email_search"), step("calendar_add")), "asked once")
+    }
+
+    @Test func aReceiptSaysWhatWasDone() {
+        #expect(CalendarChange.receipt("Changed 2 events and took 1 out.\n- A") == "Changed 2 events and took 1 out")
+        #expect(CalendarChange.receipt("Added \"Swimming\" to Family for Fri {id: a}.\nChanged 1 event.\n- Dentist") == "Added 1 event and changed 1 event")
+        #expect(CalendarChange.receipt("Added 2 events to Family:\n- A\nChanged 1 event.\n- Dentist") == "Added 2 events and changed 1 event")
+    }
+
+    // MARK: On the iPhone
+
+    @Test func onlyTheFieldsThatChangeAreSet() {
+        let e = EKEvent(eventStore: EKEventStore())
+        e.title = "Choir"; e.startDate = ms("2027-01-04T19:00"); e.endDate = ms("2027-01-04T20:30"); e.timeZone = berlin.timeZone; e.notes = "Bring water"; e.url = URL(string: "https://example.test/choir"); e.addAlarm(EKAlarm(relativeOffset: -1800))
+        let was = Occurrence(title: "Choir", begin: ms("2027-01-11T19:00"), end: ms("2027-01-11T20:30"), notes: "Bring water")
+        var n = was
+        n.place = "Town hall"
+        #expect(CalendarChange.change(e, was, n, all: true) == ["place"])
+        #expect(e.location == "Town hall" && e.startDate == ms("2027-01-04T19:00") && e.notes == "Bring water" && e.alarms?.count == 1)
+        n.begin += 3600; n.end += 3600
+        #expect(CalendarChange.change(e, was, n, all: true) == ["place", "time"])
+        #expect(e.startDate == ms("2027-01-04T20:00") && e.endDate == ms("2027-01-04T21:30"), "the first day of a series moves by its clock")
+    }
+
+    /// Runs where the simulator may read the calendar, see `CalendarReadTests`.
+    @Test(.enabled(if: CalendarRead.allowed)) func theCalendarOfTheIPhoneIsAsItWasAfterUndo() async throws {
+        let store = EKEventStore(), home = EKCalendar(for: .event, eventStore: store), c = Calendar.current
+        home.title = "Caboose change test"; home.source = try #require(store.defaultCalendarForNewEvents?.source ?? store.sources.first { $0.sourceType == .local })
+        try store.saveCalendar(home, commit: true)
+        defer { try? store.removeCalendar(home, commit: true) }
+        let day = c.date(byAdding: .day, value: 400, to: c.startOfDay(for: .now))!
+        func add(_ title: String, _ from: Double, _ change: (EKEvent) -> Void = { _ in }) throws {
+            let e = EKEvent(eventStore: store)
+            e.title = title; e.startDate = day + from * 3600; e.endDate = day + (from + 1) * 3600; e.calendar = home; change(e)
+            try store.save(e, span: .futureEvents)
+        }
+        try add("Dentist", 15) { $0.addAlarm(EKAlarm(relativeOffset: -900)) }
+        try add("Choir", 19) { $0.addRecurrenceRule(EKRecurrenceRule(recurrenceWith: .weekly, interval: 1, end: .init(occurrenceCount: 4))); $0.addAlarm(EKAlarm(relativeOffset: -1800)) }
+        // iOS keeps a day of its own once one was changed alone, so the whole series is another one.
+        try add("Yoga", 9) { $0.addRecurrenceRule(EKRecurrenceRule(recurrenceWith: .weekly, interval: 1, end: .init(occurrenceCount: 4))); $0.addAlarm(EKAlarm(relativeOffset: -1800)) }
+        // The last day is the day it ends on, to the minute.
+        try add("Swim", 11) { $0.addRecurrenceRule(EKRecurrenceRule(recurrenceWith: .weekly, interval: 1, end: .init(end: day + (21 * 24 + 11) * 3600))); $0.addAlarm(EKAlarm(relativeOffset: -1800)) }
+        let look = CalendarRead.there(off: []), r = CalendarChange.Reach(desk: nil, phone: { from, to in await look?(from, to)?.filter { $0.calendar == "Caboose change test" } })
+        func all() async -> [String] { await r.all(day, day + 40 * 86_400).sorted { $0.begin < $1.begin }.map { "\($0.title) \($0.begin.timeIntervalSince(day) / 3600) \($0.end.timeIntervalSince(day) / 3600) \($0.place)" } }
+        func id(_ title: String, _ week: Double = 0) async throws -> String { EventId.of(try #require(await r.all(day + week * 7 * 86_400, day + (week * 7 + 1) * 86_400).first { $0.title == title })) }
+        let before = await all()
+        #expect(before.count == 13)
+        for (n, calls) in try await [
+            [#"{"id":"\#(id("Dentist"))","start":"16:00","location":"Hafenstraße 3"}"#, #"{"id":"\#(id("Choir", 1))","start":"20:00"}"#],
+            [#"{"id":"\#(id("Dentist"))","remove":true}"#, #"{"id":"\#(id("Choir", 2))","remove":true}"#],
+            [#"{"id":"\#(id("Yoga", 1))","start":"08:00","location":"Town hall","series":"all"}"#],
+            [#"{"id":"\#(id("Yoga", 1))","remove":true,"series":"all"}"#],
+            [#"{"id":"\#(id("Swim", 1))","start":"13:00","series":"all"}"#],
+        ].enumerated() {
+            // A name from before a change and its Undo can be another one, so it is read anew.
+            var fresh: [String] = []
+            for s in calls {
+                let j = try #require(JSON.parse(s)), at = try #require(EventId.begin(j["id"]?.text ?? ""))
+                let now = EventId.of(try #require(await r.all(at, at + 60).first))
+                fresh.append(s.replacingOccurrences(of: j["id"]?.text ?? "", with: now))
+            }
+            let steps = try await CalendarChange.steps(args("{\"changes\":[\(fresh.joined(separator: ","))]}"), r), done = try await CalendarChange.write(steps, r)
+            let changed = await all()
+            #expect(changed != before && changed.count == before.count - [0, 2, 0, 4, 0][n], "\(n): \(changed)")
+            for (s, i) in zip(steps, done.ids) { if let now = s.now { #expect(await r.all(now.begin, now.begin + 60).contains { EventId.of($0) == i }, "\(n): the new name is the one that reading gives") } }
+            #expect(await CalendarChange.undo(CalendarChange.decoded(CalendarChange.encoded(done.back)), r) == done.back.count, "\(n)")
+            #expect(await all() == before, "\(n)")
+        }
+        #expect(store.events(matching: store.predicateForEvents(withStart: day, end: day + 86_400, calendars: [home])).allSatisfy { $0.alarms?.count == 1 }, "the alerts came back")
+    }
+}

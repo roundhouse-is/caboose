@@ -19,6 +19,7 @@ nonisolated enum StepWords {
         "memory_save": ["Remembered|Remember \"{text}\""],
         "memory_search": ["Looked|Look for \"{query}\" in About me"],
         "image_generate": ["Drew|Draw {count_n} pictures of \"{prompt}\"", "Drew|Draw \"{prompt}\""],
+        "calendar_change": ["Prepared|Prepare a change in the calendar"],
         "calendar_add": ["Prepared|Prepare {events} for the calendar"],
         "calendar_read": ["Looked|Look for \"{words}\" in the calendar\(span)", "Looked|Look at the calendar\(span)"],
         "alarm_set": ["Alarm for {clock}[, \"{label}\"]"],

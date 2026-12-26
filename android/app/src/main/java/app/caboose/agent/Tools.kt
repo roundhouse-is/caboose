@@ -289,7 +289,7 @@ object Builtins {
             }
             "Battery ${bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)}%, ${if (bm.isCharging) "charging" else "not charging"}. Network: $net. Model: ${android.os.Build.MODEL}. Android ${android.os.Build.VERSION.RELEASE}."
         },
-        ToolDef(app.caboose.calendar.CalendarAdd.NAME, app.caboose.calendar.CalendarAdd.LABEL, "Only for the user's calendar. When they ask to add something to a folder or a trip, use folder. Add all events in one call. The app shows them on one card, with what they clash with, and asks. It picks the calendar. ${app.caboose.calendar.CalendarAdd.KNOWN}",
+        ToolDef(app.caboose.calendar.CalendarAdd.NAME, app.caboose.calendar.CalendarAdd.LABEL, "Only for the user's calendar. When they ask to add something to a folder or a trip, use folder. Add all events in one call, each with its place and end from the source. A search shows only a part of a mail, so read the mail first: the place is often in its signature. An event that is there takes the new place, end or notes. The app shows them on one card, with what they clash with, and asks. It picks the calendar. ${app.caboose.calendar.CalendarAdd.KNOWN}",
             app.caboose.calendar.CalendarAdd.schema, "phone", "ask", "Phone", lean = app.caboose.calendar.CalendarAdd.lean) { a, env -> app.caboose.calendar.CalendarAdd.run(a, env) },
         ToolDef("alarm_set", "alarm.set", "Set an alarm on the phone.",
             obj("hour_n" to "Hour, 0 to 23", "minute_n" to "Minute, 0 to 59", "label" to "Label (optional)", required = listOf("hour_n", "minute_n")),
@@ -345,7 +345,7 @@ object Builtins {
         // After research on purpose, for the same reason. The turn loop answers this call itself (see UiShow.Turn).
         UiShow.def,
         app.caboose.shop.ShopTool.def,
-    ) + app.caboose.browser.BrowserTools.all + app.caboose.documents.DocWrite.def + ClipTool.def + app.caboose.bills.BillTool.def + app.caboose.letters.LetterTool.def + ReadOut.def + SelfHelpTools.status + SelfHelpTools.change + app.caboose.messages.ChatTools.read + app.caboose.messages.ChatTools.draft + app.caboose.contacts.ContactsRead.def + app.caboose.weather.WeatherTool.def + app.caboose.skills.SetUpTool.def
+    ) + app.caboose.browser.BrowserTools.all + app.caboose.documents.DocWrite.def + ClipTool.def + app.caboose.bills.BillTool.def + app.caboose.letters.LetterTool.def + ReadOut.def + SelfHelpTools.status + SelfHelpTools.change + app.caboose.messages.ChatTools.read + app.caboose.messages.ChatTools.draft + app.caboose.contacts.ContactsRead.def + app.caboose.weather.WeatherTool.def + app.caboose.skills.SetUpTool.def + app.caboose.calendar.CalendarChange.def
 }
 
 /** Built-ins plus the tools of every enabled MCP server. */
@@ -378,7 +378,7 @@ class ToolRegistry(private val ctx: Context, private val db: AppDb = AppDb.get(c
                         app.caboose.calendar.CalendarRead.exists(ctx) ||
                         (memo == null && app.caboose.calendar.DayLookup.anyDated(db, java.time.ZoneId.systemDefault()))
                 }
-                app.caboose.calendar.CalendarAdd.NAME -> app.caboose.calendar.CalendarRead.canWrite(ctx)
+                app.caboose.calendar.CalendarAdd.NAME, app.caboose.calendar.CalendarChange.NAME -> app.caboose.calendar.CalendarRead.canWrite(ctx)
                 app.caboose.contacts.ContactsRead.NAME -> app.caboose.contacts.ContactsRead.exists(ctx)
                 else -> true
             }

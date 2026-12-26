@@ -17,14 +17,14 @@ data class PickState(val picks: Map<Int, LocalDate>, val summary: String, val op
  * The days of the events whose weekday does not fit their date, see docs/architecture/calendar-events.md. The card shows [choices] as buttons,
  * a pick moves the event, and [settled] is the call that is written. An event that waits for a day is never written.
  */
-class DayPicks(private val call: JsonObject, private val into: String?, private val here: ZoneId, private val now: Long, private val near: (NewEvent) -> List<Occurrence>) {
+class DayPicks(private val call: JsonObject, private val into: String?, private val here: ZoneId, private val now: Long, private val facts: (Occurrence) -> EventFacts? = { it.facts ?: EventFacts() }, private val near: (NewEvent) -> List<Occurrence>) {
     private val first = CalendarAdd.events(call, here)
     /** For each event of the call its days, empty for one that is not in doubt. */
     val choices: List<List<LocalDate>> = first.map { if (CalendarAdd.doubtful(it)) CalendarAdd.others(it, now, here) else emptyList() }
     private val _state = MutableStateFlow(PickState(emptyMap(), words(emptyMap()), choices.count { it.isNotEmpty() }))
     val state: StateFlow<PickState> = _state
 
-    private fun words(picks: Map<Int, LocalDate>) = CalendarAdd.card(CalendarAdd.events(CalendarAdd.settled(call, picks), here), into, here, now, near)
+    private fun words(picks: Map<Int, LocalDate>) = CalendarAdd.card(CalendarAdd.events(CalendarAdd.settled(call, picks), here), into, here, now, facts, near)
 
     /** Moves event [i] to [day], which is one of its days, and looks at the calendar again. */
     suspend fun pick(i: Int, day: LocalDate) {

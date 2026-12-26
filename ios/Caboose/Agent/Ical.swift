@@ -49,12 +49,15 @@ nonisolated struct LocalDT: Hashable, Comparable, Sendable {
 nonisolated protocol IcalZone: Sendable {
     func instant(_ at: LocalDT) -> Date
     func offset(_ at: LocalDT) -> Int
+    /// What the clocks of this zone show at `at`.
+    func local(_ at: Date) -> LocalDT
 }
 
 nonisolated struct IanaZone: IcalZone, Sendable {
     let zone: TimeZone
     func instant(_ at: LocalDT) -> Date { at.instant(in: zone) ?? Date(timeIntervalSince1970: 0) }
     func offset(_ at: LocalDT) -> Int { zone.secondsFromGMT(for: instant(at)) }
+    func local(_ at: Date) -> LocalDT { LocalDT(date: at, zone: zone)! }
 }
 
 nonisolated struct TzRule: Sendable {
@@ -108,6 +111,10 @@ nonisolated struct RuleZone: IcalZone, Sendable {
         var c = Calendar(identifier: .gregorian); c.timeZone = TimeZone(secondsFromGMT: 0)!
         let d = c.date(from: DateComponents(year: at.year, month: at.month, day: at.day, hour: at.hour, minute: at.minute, second: at.second)) ?? Date(timeIntervalSince1970: 0)
         return d.addingTimeInterval(-Double(off))
+    }
+    func local(_ at: Date) -> LocalDT {
+        func by(_ seconds: Int) -> LocalDT { LocalDT(date: at + Double(seconds), zone: .gmt)! }
+        return rules.flatMap { [$0.to, $0.from] }.map(by).first { instant($0) == at } ?? by(offset(by(0)))
     }
 }
 
@@ -576,6 +583,8 @@ nonisolated enum Ical {
         return root
     }
 
+    /// The time zone that `ics` means by `tzid`, the same for reading an event and for writing one.
+    static func zone(_ ics: String, _ tzid: String, _ here: TimeZone) -> IcalZone { zoneFor(tzid, parseRoot(ics).map { readZones($0, here: here) } ?? [:], here) }
     private static func readZones(_ root: Node, here: TimeZone) -> [String: IcalZone] {
         var out: [String: IcalZone] = [:]
         for tz in root.children where tz.name == "VTIMEZONE" {

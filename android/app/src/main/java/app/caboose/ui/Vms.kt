@@ -1688,8 +1688,8 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
         viewModelScope.launch {
             val out = CalendarAdd.takeOut(ctx, m.made)
             if (out == null) { notice.tryEmit("Android no longer lets Caboose change the calendar. Delete the events there."); return@launch }
-            val made = CalendarAdd.written(m.made); val n = out.size; val all = made.size
-            val said = if (n == all) (if (n == 1) "The event is" else "$n events are") + " out of your calendar again." else "$n of $all are out again. The others were changed or deleted meanwhile."
+            val made = CalendarAdd.written(m.made)
+            val said = CalendarAdd.undone(made, out)
             // The row stays where it is, as a note that the answer shows below itself, and the next turn reads what became of the call.
             s.dao.deleteMessage(m.id); s.dao.insert(m.copy(kind = CalendarAdd.OUT, content = said, made = null))
             notice.tryEmit(said)

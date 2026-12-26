@@ -384,7 +384,7 @@ struct Agent {
                 let printed = net.printed(c.name, c.arguments, result, Cards.Trust(steps))
                 printed.cards.forEach { emit(.card($0)) }
                 answer(c.name == SkillTool.name ? result : Web.fenced(c.name, Prompt.cap(result, [WebPages.name, DocRead.name, MailTools.read].contains(c.name) ? budget.pageChars : budget.resultChars), server: kit.find(c.name)?.server ?? "") + printed.line)
-                rounds = max(rounds, WebPages.rounds(c, budget), DocRead.rounds(MailTools.opens(c) ? DocRead.name : c.name, budget))
+                rounds = max(rounds, WebPages.rounds(c, budget), DocRead.rounds(MailTools.opens(c) ? DocRead.name : c.name, budget), EventPlan.rounds(c.name, result, round))
                 // Its steps begin after it is read.
                 if c.name == SkillTool.name, round == 1 { rounds = budget.rounds + 1 }
             }
@@ -511,8 +511,13 @@ struct Agent {
             selfGate = g
         }
         var question = tool.ask(args), always = false, plan: EventPlan?
+        if let why = await EventPlan.first(tool.name, args, ran, context) { end(.done, why); return why }
         if let settle = tool.settle {
-            do { let s = try await settle(args, context); args = s.arguments; question = s.question; always = s.asks; plan = s.plan; step.arguments = args.json.encoded } catch {
+            do { let s = try await settle(args, context); args = s.arguments; question = s.question; always = s.asks; plan = s.plan; step.arguments = args.json.encoded } catch let e as NothingToDo {
+                // It is so already. That is no fault, and there is nothing to ask.
+                end(.done, e.message)
+                return e.message
+            } catch {
                 end(.failed, error.told("It did not work."))
                 return "Error: \(error.told("It did not work."))"
             }
@@ -521,7 +526,7 @@ struct Agent {
         let selfRead = selfGate != nil && selfGate?.asks != true
         // browser_open asks for the site itself on the browser card, and a job at the computer with the card of the computer, so the chat does not
         // ask for the tool first.
-        let asks = open || (tool.name != BrowserTools.openName && !ComputerTools.askThemselves.contains(tool.name) && (toolPerm == .ask || tool.name == SelfHelp.changeName) && !selfRead)
+        let asks = open || plan?.tells == true || (tool.name != BrowserTools.openName && !ComputerTools.askThemselves.contains(tool.name) && (toolPerm == .ask || tool.name == SelfHelp.changeName) && !selfRead)
         let auto = autoMode() && !always && !open
         var careful = Unasked.now != nil && (!asks || auto) && !tool.plans && !selfRead && Unasked.changes(tool, c.guardTool.flatMap(Tools.named), args)
         if careful { careful = await !allowed(tool, question) }

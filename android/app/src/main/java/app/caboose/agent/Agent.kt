@@ -3,6 +3,8 @@ package app.caboose.agent
 import android.content.Context
 import app.caboose.automation.ScreenLane
 import app.caboose.calendar.CalendarAdd
+import app.caboose.calendar.CalendarChange
+import app.caboose.calendar.NothingToDo
 import app.caboose.computer.PictureServer
 import app.caboose.data.*
 import app.caboose.docs.DocTool
@@ -525,7 +527,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
             var answers = ""
             val attended = action != Action.Scheduled && action != Action.Background
             val settled = given?.let { g ->
-                try { Result.success(CalendarAdd.pin(ctx, def.name, app.caboose.mail.MailHub.pin(ctx, def.name, g), attended && interactive).let { a ->
+                try { CalendarAdd.first(ctx, def.name, g, steps.dropLast(1))?.let { throw NothingToDo(it) }; Result.success(CalendarChange.pin(ctx, def.name, CalendarAdd.pin(ctx, def.name, app.caboose.mail.MailHub.pin(ctx, def.name, g), attended && interactive), attended && interactive).let { a ->
                     ReminderChange.pin(ctx, def.name, a, if (attended) history else emptyList(), usual, moved) { q, data -> Decide(s.of(ModelJob.Chat), null).word(Router.pick(Action.Background, usual, "").model, q, data, 8_000, "$session.ask", "interactive") }
                 }) }
                 catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { Result.failure(e) }
@@ -539,6 +541,10 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
             if (bad != null) {
                 step = step.copy(status = "failed", result = bad)
                 result = "Error: $bad"
+            } else if (args0 == null && settled?.exceptionOrNull() is NothingToDo) {
+                // It is so already. That is no fault, and there is nothing to ask.
+                result = settled.exceptionOrNull()?.message.orEmpty()
+                step = step.copy(status = "done", result = result)
             } else if (args0 == null) {
                 // A mail with no sender settled, an event with no date. Nobody is asked about a call that cannot run.
                 result = "Error: ${settled?.exceptionOrNull()?.message}"
@@ -575,7 +581,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                     result = "Error: ${selfGate.refused}"
                     return Used(step, result, t0)
                 }
-                val asks = if (selfGate != null) selfGate.asks else ToolGate.asks(prefs.value, def, c, doubt)
+                val asks = if (selfGate != null) selfGate.asks else ToolGate.asks(prefs.value, def, c, doubt) || CalendarAdd.tells(ctx, def.name, args)
                 val auto = asks && !doubt && interactive && prefs.value.autoMode && !app.caboose.mail.MailHub.mustAsk(ctx, def.name, args)
                 val careful = (!asks || auto) && uncalled(def, c, args, selfGate?.asks)
                 val ask = asks || careful
@@ -776,6 +782,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                 } else {
                     val u = use(def, c, step)
                     step = u.step; result = u.result; t0 = u.since; dropped = u.dropped; if (u.answer.isNotEmpty()) told = u.answer
+                    maxRounds = maxOf(maxRounds, CalendarAdd.rounds(def.name, result, round))
                 }
                 if (dropped) steps.removeAt(steps.lastIndex) else {
                     step = step.copy(ms = System.currentTimeMillis() - t0)
@@ -1007,7 +1014,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
         fun no(s: ToolStep) = s to (if (s.status == "denied") Answer.No.told else "Error: ${s.result}")
         val given = runCatching { Json.parseToJsonElement(step.args.ifBlank { "{}" }).jsonObject }.getOrNull() ?: return no(step.copy(status = "failed", result = "Bad arguments."))
         ToolArgs.error(def, given)?.let { return no(step.copy(status = "failed", result = it)) }
-        var args = runCatching { LinkFields.plain(def.name, CalendarAdd.pin(ctx, def.name, app.caboose.mail.MailHub.pin(ctx, def.name, given), attended = true).let { a -> ReminderChange.pin(ctx, def.name, a, db.dao().messagesOnce(chat), prefs.value) { _, _ -> null } }) { FoundLinks.inChat(db, chat, prefs.value.instructions) } }.getOrElse { if (it is kotlinx.coroutines.CancellationException) throw it; return no(step.copy(status = "failed", result = "${it.message}")) }
+        var args = runCatching { LinkFields.plain(def.name, CalendarChange.pin(ctx, def.name, CalendarAdd.pin(ctx, def.name, app.caboose.mail.MailHub.pin(ctx, def.name, given), attended = true), attended = true).let { a -> ReminderChange.pin(ctx, def.name, a, db.dao().messagesOnce(chat), prefs.value) { _, _ -> null } }) { FoundLinks.inChat(db, chat, prefs.value.instructions) } }.getOrElse { if (it is kotlinx.coroutines.CancellationException) throw it; if (it is NothingToDo) return step.copy(status = "done", result = it.message.orEmpty()) to it.message.orEmpty(); return no(step.copy(status = "failed", result = "${it.message}")) }
         var decision = ""
         val doubt = CalendarAdd.mustAsk(def.name, args)
         val selfGate = if (def.name == SelfHelp.CHANGE_NAME) {
@@ -1060,6 +1067,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
 
     private suspend fun summarize(label: String, a: JsonObject): String = when (label) {
         CalendarAdd.LABEL -> CalendarAdd.summary(ctx, a)
+        CalendarChange.LABEL -> CalendarChange.summary(ctx, a)
         app.caboose.remind.Reminders.LABEL -> app.caboose.remind.Reminders.summary(a,
             if (app.caboose.turns.NoticeAsk.systemQuestion(android.os.Build.VERSION.SDK_INT, app.caboose.work.Notif.canPost(ctx), android.Manifest.permission.POST_NOTIFICATIONS in app.caboose.data.Prefs.get(ctx).value.askedPerms)) app.caboose.turns.NoticeAsk.REMINDER_SYSTEM else app.caboose.turns.NoticeAsk.REMINDER)
         "alarm.set" -> "Set an alarm for ${a["hour_n"]}:${a["minute_n"]?.jsonPrimitive?.content?.padStart(2, '0')}"
