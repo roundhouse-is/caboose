@@ -187,8 +187,10 @@ final class AuditShotsUITests: ScreenTest {
         lightAndDark { shot("chats-yourturn", theme: $0, size: size) }
 
         scrollTap("About me")
-        seen("Also here")
+        // The list makes only the rows near the screen, and at the largest text the last part is below it.
+        XCTAssert(app.buttons["More for About me"].waitForExistence(timeout: patience))
         lightAndDark { shot("memory", theme: $0, size: size) }
+        scrollTo(app.staticTexts["Also here"].firstMatch, name: "Also here")
         back()
 
         scrollTap("Timetable")
