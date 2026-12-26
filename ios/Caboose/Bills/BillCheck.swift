@@ -149,11 +149,11 @@ nonisolated enum BillCheck {
     // MARK: Days
 
     private static let months = ["jan", "feb", "mär|mar|mrz", "apr", "mai|may", "jun", "jul", "aug", "sep", "okt|oct", "nov", "dez|dec"].map { $0.split(separator: "|").map(String.init) }
-    private static func month(_ name: String) -> Int? { let n = name.lowercased(); return months.firstIndex { $0.contains { n.hasPrefix($0) } }.map { $0 + 1 } }
-    private static let names = #"(jan(?:uar|uary)?|feb(?:ruar|ruary)?|mär(?:z)?|mar(?:ch)?|mrz|apr(?:il)?|mai|may|jun[ie]?|jul[iy]?|aug(?:ust)?|sept?(?:ember)?|o[kc]t(?:ober)?|nov(?:ember)?|de[zc](?:ember)?)\b\.?"#
+    private static func month(_ name: String) -> Int? { let n = name.lowercased(); return FolderDates.month(name) ?? months.firstIndex { $0.contains { n.hasPrefix($0) } }.map { $0 + 1 } }
+    private static let names = #"(jan(?:uar|uary)?|feb(?:ruar|ruary)?|mär(?:z)?|mar(?:ch)?|mrz|apr(?:il)?|mai|may|jun[ie]?|jul[iy]?|aug(?:ust)?|sept?(?:ember)?|o[kc]t(?:ober)?|nov(?:ember)?|de[zc](?:ember)?|"# + FolderDates.monthNames.map(NSRegularExpression.escapedPattern).joined(separator: "|") + #")\b\.?"#
     private static let forms: [(Finder, (Int, Int, Int))] = [
         (Finder(#"(?<![\d.])(\d{1,2})\.\s?(\d{1,2})\.\s?(\d{4}|\d{2})(?!\d)"#), (3, 2, 1)), (Finder(#"(?<!\d)(\d{1,2})/(\d{1,2})/(\d{4})(?!\d)"#), (3, 2, 1)), (Finder(#"(?<![\d-])(\d{4})-(\d{2})-(\d{2})(?![\d-])"#), (1, 2, 3)),
-        (Finder(#"(?i)(?<!\d)(\d{1,2})(?:\.|st|nd|rd|th)?\s*"# + names + #"\s*(\d{4})(?!\d)"#), (3, 2, 1)), (Finder(#"(?i)\b"# + names + #"\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})(?!\d)"#), (3, 1, 2)),
+        (Finder(#"(?i)(?<!\d)(\d{1,2})(?:\.|st|nd|rd|th|er|º)?\s*(?:de\s|d')?"# + names + #"\s*(?:de\s)?(\d{4})(?!\d)"#), (3, 2, 1)), (Finder(#"(?i)\b"# + names + #"\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})(?!\d)"#), (3, 1, 2)),
     ]
     /// Every real date, as "2026-12-28", in the order of the words.
     static func days(_ s: String) -> [String] {

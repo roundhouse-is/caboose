@@ -129,6 +129,8 @@ struct BillTests {
 
     @Test func datesAndAmountsAreRealOnes() {
         #expect(BillCheck.days("am 31.2.2026, 1. März 2027, December 28, 2026 und 2026-12-01") == ["2027-03-01", "2026-12-28", "2026-12-01"])
+        #expect(BillCheck.days("À payer avant le 10 janvier 2027, puis le 1er août 2027, 3 de enero de 2027, 4 dicembre 2026") == ["2027-01-10", "2027-08-01", "2027-01-03", "2026-12-04"])
+        #expect(BillCheck.days("Rechnung 12 Positionen 2026, 3 Marken 2026-12-10").first == "2026-12-10")
         #expect(BillCheck.amounts("1.234,56 € 1,234.56 10.12.2026 19,00 % 5,99") == [123_456, 123_456, 599])
         #expect(BillCheck.one("240 Euro") == 24_000 && BillCheck.one("EUR 1.200,-") == 120_000 && BillCheck.one("12 oder 13") == nil)
     }

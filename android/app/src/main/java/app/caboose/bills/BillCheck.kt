@@ -1,14 +1,16 @@
 package app.caboose.bills
 
+import app.caboose.folders.FolderDates
 import java.time.LocalDate
 import java.util.Locale
 
-/** Dates and account numbers as bills print them, in German and English. Pure. What can be read in two ways is not read. */
+/** Dates and account numbers as bills print them. Pure. What can be read in two ways is not read. */
 internal object BillCheck {
-    private val months = mapOf("januar" to 1, "jänner" to 1, "january" to 1, "februar" to 2, "february" to 2, "märz" to 3, "maerz" to 3, "march" to 3, "april" to 4, "mai" to 5, "may" to 5, "juni" to 6, "june" to 6, "juli" to 7, "july" to 7,
+    /** Beside the names that the phone knows, see [FolderDates]: how Austria writes it, how it is written without an umlaut, and short forms. */
+    private val months = FolderDates.monthNames + mapOf("januar" to 1, "jänner" to 1, "january" to 1, "februar" to 2, "february" to 2, "märz" to 3, "maerz" to 3, "march" to 3, "april" to 4, "mai" to 5, "may" to 5, "juni" to 6, "june" to 6, "juli" to 7, "july" to 7,
         "august" to 8, "september" to 9, "oktober" to 10, "october" to 10, "november" to 11, "dezember" to 12, "december" to 12, "jan" to 1, "feb" to 2, "mar" to 3, "apr" to 4, "jun" to 6, "jul" to 7, "aug" to 8, "sep" to 9, "sept" to 9, "okt" to 10, "oct" to 10, "nov" to 11, "dez" to 12, "dec" to 12)
-    private val month = months.keys.sortedByDescending { it.length }.joinToString("|")
-    private val date = Regex("(?<!\\d)(?:(\\d{4})-(\\d{2})-(\\d{2})|(\\d{1,2})\\.\\s?(\\d{1,2})\\.\\s?(\\d{4}|\\d{2})|(\\d{1,2})/(\\d{1,2})/(\\d{4})|(\\d{1,2})(?:\\.|st|nd|rd|th)?\\s?($month)\\.?,?\\s(\\d{4})|($month)\\.?\\s(\\d{1,2})(?:st|nd|rd|th)?,?\\s(\\d{4}))(?!\\d)", RegexOption.IGNORE_CASE)
+    private val month = months.keys.sortedByDescending { it.length }.joinToString("|", transform = Regex::escape)
+    private val date = Regex("(?<!\\d)(?:(\\d{4})-(\\d{2})-(\\d{2})|(\\d{1,2})\\.\\s?(\\d{1,2})\\.\\s?(\\d{4}|\\d{2})|(\\d{1,2})/(\\d{1,2})/(\\d{4})|(\\d{1,2})(?:\\.|st|nd|rd|th|er|º)?\\s?(?:de\\s|d')?($month)\\.?,?\\s(?:de\\s)?(\\d{4})|($month)\\.?\\s(\\d{1,2})(?:st|nd|rd|th)?,?\\s(\\d{4}))(?!\\d)", RegexOption.IGNORE_CASE)
 
     fun dates(line: String): List<LocalDate> = date.findAll(line).mapNotNull { m ->
         val g = m.groupValues

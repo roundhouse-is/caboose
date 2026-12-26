@@ -100,6 +100,8 @@ nonisolated enum FolderDates {
     private static let after = Finder(#"^\s*\((\p{L}+)\.?\)"#)
     private static let word = Finder(#"\p{L}+"#)
 
+    /// Every name of a month in these languages, the longest first, for a rule that looks for them. A shorter one is an ordinary word too often.
+    static let monthNames = months.keys.filter { $0.count >= 3 }.sorted { ($0.count, $0) > ($1.count, $1) }
     /// The month that `word` names, 1 to 12, in the same languages.
     static func month(_ word: String) -> Int? { months[key(word)] }
 

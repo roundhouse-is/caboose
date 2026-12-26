@@ -36,6 +36,8 @@ object FolderDates {
     private val after = Regex("^\\s*\\((\\p{L}+)\\.?\\)")
     private val word = Regex("\\p{L}+")
 
+    /** Every name of a month in these languages with its number, for a rule that looks for them. A shorter one is an ordinary word too often. */
+    val monthNames: Map<String, Int> get() = months.filterKeys { it.length >= 3 }
     /** The month that [word] names, 1 to 12, in the same languages. */
     fun month(word: String): Int? = months[key(word)]
 

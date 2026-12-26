@@ -47,6 +47,8 @@ class BillMessyTest {
         assertEquals(emptyList<LocalDate>(), BillCheck.dates("Due 04/05/2026"))
         assertEquals(listOf(LocalDate.of(2026, 5, 24)), BillCheck.dates("Due 24/05/2026"))
         assertEquals(emptyList<LocalDate>(), BillCheck.dates("31.02.2026"))
+        assertEquals(listOf("2027-01-10", "2027-08-01", "2027-01-03", "2026-12-04").map(LocalDate::parse), BillCheck.dates("À payer avant le 10 janvier 2027, puis le 1er août 2027, 3 de enero de 2027, 4 dicembre 2026"))
+        assertEquals(LocalDate.of(2026, 12, 10), BillCheck.dates("Rechnung 12 Positionen 2026, 3 Marken 2026-12-10").first())
     }
 
     @Test fun `days, percents and numbers are no amounts`() {
