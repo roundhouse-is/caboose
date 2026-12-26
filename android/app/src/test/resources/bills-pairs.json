@@ -619,6 +619,14 @@
       "paid": "2026-12-01",
       "section": "medical",
       "how": "model"
+    },
+    "invoice without a number and a day": {
+      "payee": "Stromwerk Beispiel",
+      "currency": "EUR",
+      "amount": "84.00",
+      "due": "",
+      "account": "DE89370400440532013000",
+      "paper": "invoice"
     }
   },
   "pairs": {
@@ -971,7 +979,7 @@
       1,
       1
     ],
-    "rows": 66003
+    "rows": 66024
   },
   "longer": [
     {
@@ -1266,8 +1274,8 @@
     },
     {
       "steps": "bill of September > bill of November to the other account > receipt of month 2 > bill of October",
-      "why": "A receipt that came between does not end the question about the account.",
-      "expect": "ask: 30.00 Late, 83 days, asked + 30.00 Paid 4 Nov, by mail + 30.00 Late, 53 days, asked"
+      "why": "The receipt lies between two bills, so it asks, and the bill that it is of joins it. It does not end the question about the account.",
+      "expect": "same: 30.00 Late, 83 days + 30.00 to the other account Late, 22 days, asked + 30.00 Paid 4 Nov, by mail, asked"
     },
     {
       "steps": "bill of June > receipt of June > bill of July > not the same > receipt of July > bill of August > receipt of August > bill of September > receipt of September > bill of October > receipt of October > bill of November > receipt of November",
@@ -1278,6 +1286,71 @@
       "steps": "bill of June > receipt of June > bill of July > same bill > receipt of July > bill of August > receipt of August > bill of September > receipt of September > bill of October > receipt of October > bill of November > receipt of November",
       "why": "The same when the months stand together.",
       "expect": "same: 30.00 Paid 17 Nov, by mail"
+    },
+    {
+      "steps": "month 2 > month 3 > not the same > receipt of month 2",
+      "why": "The bill of the next month came before the receipt: the receipt is asked about with the bill whose day is nearest.",
+      "expect": "ask: 30.00 Late, 53 days, asked + 30.00 Late, 27 days + 30.00 Paid 4 Nov, by mail"
+    },
+    {
+      "steps": "month 2 > month 3 > not the same > receipt of month 2 > same bill",
+      "why": "Then that month is paid, and the next one is still to pay.",
+      "expect": "same: 30.00 Late, 27 days + 30.00 Paid 4 Nov, by mail"
+    },
+    {
+      "steps": "month 2 > month 3 > not the same > receipt of month 2 > not the same",
+      "why": "Else the next one is asked about.",
+      "expect": "ask: 30.00 Late, 53 days + 30.00 Late, 27 days, asked + 30.00 Paid 4 Nov, by mail"
+    },
+    {
+      "steps": "month 2 > month 3 > same bill > receipt of month 2",
+      "why": "The same when the months stand together: the newest one is not paid in silence.",
+      "expect": "ask: 30.00 Late, 27 days, asked + 30.00 Paid 4 Nov, by mail"
+    },
+    {
+      "steps": "month 2 > receipt of month 2 > month 3 > not the same > receipt of month 2",
+      "why": "A second copy of the receipt pays no other month and asks nothing.",
+      "expect": "same: 30.00 Paid 4 Nov, by mail + 30.00 Late, 27 days"
+    },
+    {
+      "steps": "month 2 > receipt of month 2 > month 3 > same bill > receipt of month 2",
+      "why": "Also when the months stand together.",
+      "expect": "same: 30.00 Late, 27 days"
+    },
+    {
+      "steps": "more > receipt > not the same > reminder",
+      "why": "The reminder has the account of the one and makes the sum of the other, so it is asked about.",
+      "expect": "ask: 90.00 Late, 22 days + 84.00 Paid 28 Nov, by mail + 86.50 Late, 7 days, asked"
+    },
+    {
+      "steps": "more > receipt > not the same > reminder > not the same",
+      "why": "After the one whose sum it makes, the other one is asked about.",
+      "expect": "ask: 90.00 Late, 22 days + 84.00 Paid 28 Nov, by mail + 86.50 Late, 7 days, asked"
+    },
+    {
+      "steps": "collector's letter > invoice",
+      "why": "The letter of a collector names the number of the invoice, so the invoice that comes after it asks.",
+      "expect": "ask: 86.50 to the other account With Nord Inkasso Muster + 84.00 Late, 22 days, asked"
+    },
+    {
+      "steps": "collector's letter > invoice > same bill",
+      "why": "The bill stays with the collector.",
+      "expect": "same: 86.50 to the other account With Nord Inkasso Muster"
+    },
+    {
+      "steps": "invoice > reminder > collector's letter",
+      "why": "A collector asks for the sum of the reminder until the same day: it is with the collector now.",
+      "expect": "same: 86.50 to the other account With Nord Inkasso Muster"
+    },
+    {
+      "steps": "invoice > collector's letter > reminder",
+      "why": "A copy of the reminder does not take it back.",
+      "expect": "same: 86.50 to the other account With Nord Inkasso Muster"
+    },
+    {
+      "steps": "receipt > receipt > invoice without a number and a day",
+      "why": "Two copies of the receipt are one payment, so the invoice asks as after one.",
+      "expect": "ask: 84.00 Paid 28 Nov, by mail + 84.00 Paid? Not known, asked, no notice"
     }
   ],
   "pages": {
@@ -1633,11 +1706,12 @@
         "why": "Neither bill can be paid before the answer, though a receipt stands between them.",
         "says": "It has the number of that bill, but another account. Check it before you pay.",
         "marked": [
-          "account"
+          "account",
+          "day"
         ],
         "pay": [
           "000: none",
-          "000: none"
+          "051: none"
         ],
         "locked": []
       },
@@ -1646,11 +1720,12 @@
         "why": "What may be a medical bill is under the lock too, also the paid one with the other account.",
         "says": "It has the number of that bill, but another account. Check it before you pay.",
         "marked": [
-          "account"
+          "account",
+          "day"
         ],
         "pay": [
           "000: none",
-          "000: none"
+          "051: none"
         ],
         "locked": [
           "000",
@@ -1706,6 +1781,24 @@
         "why": "And take that back.",
         "expect": "medical, 2 locked"
       }
+    ]
+  },
+  "months": {
+    "how": [
+      "Three bills of a contract with one number. due: the days to pay by. paid: when the money of a month went, in days after its day.",
+      "Each month was paid on one of these days or never, and its receipt came before the next bill or after it. The tests make the rows and hold",
+      "two rules over all of them: no receipt pays the bill of another month without a question, and who answers what is true ends with what is true."
+    ],
+    "due": [
+      "2026-09-30",
+      "2026-10-30",
+      "2026-11-25"
+    ],
+    "paid": [
+      -20,
+      -3,
+      5,
+      12
     ]
   }
 }

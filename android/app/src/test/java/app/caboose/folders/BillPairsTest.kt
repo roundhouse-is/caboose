@@ -25,7 +25,7 @@ class BillPairsTest {
             time += 86_400_000
             when (step) {
                 "marked paid" -> FolderCare(w).done(id, state().bills.last().first.id)
-                "same bill", "not the same" -> old = BillCases.of(state(), zone, today).firstNotNullOf { it.compare }.let { w.joinBill(id, it.step, step == "same bill", it.there.step) }
+                "same bill", "not the same" -> old = BillCases.of(state(), zone, today).firstNotNullOfOrNull { it.compare }.let { checkNotNull(it) { "nothing is asked" } }.let { w.joinBill(id, it.step, step == "same bill", it.there.step) }
                 "undo" -> w.undo(id, entries = old)
                 else -> if (step.startsWith("move to ")) old = w.moveBill(id, BillCases.of(state(), zone, today).last().id, step.removePrefix("move to ")) else {
                     val paper = json.decodeFromJsonElement(FolderBill.Info.serializer(), data.getValue("papers").jsonObject.getValue(step.removePrefix(before)))
@@ -57,7 +57,7 @@ class BillPairsTest {
     @Test fun `corrected invoices, numbers of contracts and answers of the person end as the shared rows say`() {
         val wrong = data.getValue("longer").jsonArray.map { it.jsonObject }.mapNotNull { o ->
             val steps = o.getValue("steps").jsonPrimitive.content; val want = o.getValue("expect").jsonPrimitive.content
-            after(steps.split(" > "), "both").takeIf { it != want }?.let { "$steps\n  want $want\n  got  $it" } }
+            runCatching { after(steps.split(" > "), "both") }.getOrElse { it.message.orEmpty() }.takeIf { it != want }?.let { "$steps\n  want $want\n  got  $it" } }
         assertEquals("", wrong.joinToString("\n"))
     }
 
