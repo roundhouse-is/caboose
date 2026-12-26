@@ -127,9 +127,17 @@ The requests to one model wait for each other, also when they come from two chat
 | Mail rule | No match now, tried again for 24 hours. With no model at all the rule does not run |
 | Folder step owner | The reading's `who` stands |
 | Sensor | On Android intent words and word overlap pick the tools for this message. On iPhone it goes out with the tools the chat has. On both, a chat that starts with no tools gets `web_search`, `web_fetch` and `memory_search`, which change nothing, added like any other tool |
+| A run that only asks (`RunCheck`), an answer that says something is done (`DoneCheck`) | The answer stands |
 | Approval check (`AskCheck`) | Shows the approval card (fails open). Only a model measured as calling tools unasked falls back to a one-word chat check |
 
 Before showing an approval card for a change-making tool (default permission `ask`) in an interactive chat with a non-blank user message, `AskCheck` quietly asks the decision model whether the user asked for or agreed to the action, quoting the newest user message, the previous assistant reply when present, the tool label and the approval summary. It drops the call only on a clear no (`p < 0.1`, or `no` from the one-word fallback when a model failed the restraint check and no decision model is listed), removes the step from the trail, and tells the model to reply in words without calling tools. Any missing, silent or unsure answer keeps the approval card (invariant 4).
+
+Two checks give the model one more round, and never more than one in a turn:
+
+- `ClockWords` is plain code. When the message has a half hour in words, such as "halb acht" (7:30) or the English "half seven" (also 7:30), and the call says another time, the call goes back before the person is asked. When the model stays with its time, the card comes with that time. A message with another time as well, in digits, in words ("at nine", "noon") or as a span ("an hour before"), is left alone: models with the right time took the wrong one when they were asked again. The cases are in `clock-words.json`.
+- `DoneCheck` looks at an answer of up to 600 characters after a turn in which no tool changed, sent or made anything. Once an earlier answer of the chat did something it does not look, because "it is already set" is true then, and a model that was told otherwise set it twice. The decision model says whether the message wants something done outside of the chat, and whether the answer says that it is done. When both are likelier than not, the answer is taken back and the model is told that nothing was done. An answer that says it again keeps its words. It takes at most 2 seconds, and without a decision model nothing is judged.
+
+`RunCheck` and `DoneCheck` offer two answers and take the likelier one. A fixed limit fits one decision model only: another one said 0.6 for a clear yes where the limit was 0.8.
 
 ## Sensor
 
