@@ -724,6 +724,160 @@
         "https://c.example/3",
         "https://d.example/4"
       ]
+    },
+    {
+      "id": "map-link-that-the-event-did-without",
+      "hasAnswer": true,
+      "finished": true,
+      "steps": [
+        {
+          "id": "1",
+          "name": "web.fetch",
+          "args": "{\"url\": \"https://maps.app.goo.gl/AbCdEf1234\"}",
+          "status": "failed",
+          "result": "Error",
+          "readPage": {
+            "url": "https://maps.app.goo.gl/AbCdEf1234",
+            "host": "maps.app.goo.gl",
+            "failed": true,
+            "reason": "Could not read this page. The page holds only a form, not the article."
+          }
+        },
+        {
+          "id": "2",
+          "name": "calendar.add",
+          "args": "{\"events\": [{\"title\": \"Coffee\", \"start\": \"2027-01-11T15:00\", \"location\": \"Hafen\"}]}",
+          "status": "done",
+          "result": "Added 1 event to Family."
+        }
+      ],
+      "expected": [],
+      "failedSteps": [
+        {
+          "id": "1",
+          "host": "maps.app.goo.gl",
+          "reason": "Could not read this page. The page holds only a form, not the article."
+        }
+      ],
+      "reads": []
+    },
+    {
+      "id": "online-link-in-the-event",
+      "hasAnswer": true,
+      "finished": true,
+      "steps": [
+        {
+          "id": "1",
+          "name": "web.fetch",
+          "args": "{\"url\": \"https://meet.example/abc\"}",
+          "status": "failed",
+          "result": "Error",
+          "readPage": {
+            "url": "https://meet.example/abc",
+            "host": "meet.example",
+            "failed": true,
+            "reason": "Could not read this page. The page holds only a form, not the article."
+          }
+        },
+        {
+          "id": "2",
+          "name": "calendar.add",
+          "args": "{\"events\": [{\"title\": \"Coffee\", \"start\": \"2027-01-11T15:00\", \"location\": \"https://meet.example/abc\"}]}",
+          "status": "done",
+          "result": "Added 1 event to Family."
+        }
+      ],
+      "expected": [],
+      "failedSteps": [
+        {
+          "id": "1",
+          "host": "meet.example",
+          "reason": "Could not read this page. The page holds only a form, not the article."
+        }
+      ],
+      "reads": []
+    },
+    {
+      "id": "page-that-the-event-does-not-replace",
+      "hasAnswer": true,
+      "finished": true,
+      "steps": [
+        {
+          "id": "1",
+          "name": "web.fetch",
+          "args": "{\"url\": \"https://noodle-zone.example/menu\"}",
+          "status": "failed",
+          "result": "Error",
+          "readPage": {
+            "url": "https://noodle-zone.example/menu",
+            "host": "noodle-zone.example",
+            "failed": true,
+            "reason": "Could not read this page. The page holds only a form, not the article."
+          }
+        },
+        {
+          "id": "2",
+          "name": "calendar.add",
+          "args": "{\"events\": [{\"title\": \"Coffee\", \"start\": \"2027-01-11T15:00\"}]}",
+          "status": "done",
+          "result": "Added 1 event to Family."
+        }
+      ],
+      "expected": [
+        {
+          "url": "https://noodle-zone.example/menu",
+          "failed": true
+        }
+      ],
+      "failedSteps": [
+        {
+          "id": "1",
+          "host": "noodle-zone.example",
+          "reason": "Could not read this page. The page holds only a form, not the article."
+        }
+      ],
+      "reads": []
+    },
+    {
+      "id": "event-was-not-written",
+      "hasAnswer": true,
+      "finished": true,
+      "steps": [
+        {
+          "id": "1",
+          "name": "web.fetch",
+          "args": "{\"url\": \"https://maps.app.goo.gl/AbCdEf1234\"}",
+          "status": "failed",
+          "result": "Error",
+          "readPage": {
+            "url": "https://maps.app.goo.gl/AbCdEf1234",
+            "host": "maps.app.goo.gl",
+            "failed": true,
+            "reason": "Could not read this page. The page holds only a form, not the article."
+          }
+        },
+        {
+          "id": "2",
+          "name": "calendar.add",
+          "args": "{\"events\": [{\"title\": \"Coffee\", \"start\": \"2027-01-11T15:00\"}]}",
+          "status": "denied",
+          "result": "Added 1 event to Family."
+        }
+      ],
+      "expected": [
+        {
+          "url": "https://maps.app.goo.gl/AbCdEf1234",
+          "failed": true
+        }
+      ],
+      "failedSteps": [
+        {
+          "id": "1",
+          "host": "maps.app.goo.gl",
+          "reason": "Could not read this page. The page holds only a form, not the article."
+        }
+      ],
+      "reads": []
     }
   ],
   "lines": [

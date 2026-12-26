@@ -40,6 +40,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.caboose.calendar.CalendarAdd
+import app.caboose.calendar.CalendarChange
+import app.caboose.place.MapPlaces
 import app.caboose.agent.ToolStep
 import app.caboose.agent.Web
 import app.caboose.ui.ButtonPair
@@ -196,6 +199,9 @@ data class ReadPageCard(
                 name == "browser.click" || name == "browser_click" ||
                 name == "browser.type" || name == "browser_type"
 
+        /** A map that could not be read, or a page whose address stands in the event, is no loss once the event is in the calendar. */
+        private fun inEvent(url: String, steps: List<ToolStep>): Boolean = steps.any { (it.name == CalendarAdd.LABEL || it.name == CalendarChange.LABEL) && it.status == "done" && (MapPlaces.isMap(url) || url.trimEnd('/') in it.args) }
+
         private fun hasRecovery(steps: List<ToolStep>): Boolean = steps.any { s ->
             s.status == "done" && (
                 (isReadTool(s.name) && s.readPage?.failed != true) ||
@@ -245,11 +251,11 @@ data class ReadPageCard(
 
         /**
          * Cards under an answer: only a failed read the person is left with. While the turn runs, or once an answer
-         * came after another read or search worked, the failure stays quiet in the step list.
+         * came after another read or search worked, or the event it was for is written, the failure stays quiet in the step list.
          */
         fun fromSteps(steps: List<ToolStep>, hasAnswer: Boolean = false, finished: Boolean = true): List<ReadPageCard> {
             if (!finished || (hasAnswer && hasRecovery(steps))) return emptyList()
-            return outcomes(steps).filter { it.failed }.take(3)
+            return outcomes(steps).filter { it.failed && !(hasAnswer && inEvent(it.url, steps)) }.take(3)
         }
 
         /** Addresses already offered by the source line or a card, so the answer's page buttons skip them. */

@@ -150,6 +150,12 @@ nonisolated struct ReadPageCard: Codable, Equatable, Sendable {
         raw == "web.search" || raw == "web_search"
     }
 
+    /// A map that could not be read, or a page whose address stands in the event, is no loss once the event is in the calendar.
+    private static func inEvent(_ url: String, _ steps: [Step]) -> Bool {
+        let bare = url.hasSuffix("/") ? String(url.dropLast()) : url
+        return steps.contains { ["calendar_add", "calendar.add", "calendar_change", "calendar.change"].contains($0.tool) && $0.state == .done && (MapPlaces.isMap(url) || $0.arguments.contains(bare)) }
+    }
+
     private static func hasRecovery(_ steps: [Step]) -> Bool {
         steps.contains { s in
             guard s.state == .done else { return false }
@@ -213,10 +219,10 @@ nonisolated struct ReadPageCard: Codable, Equatable, Sendable {
     }
 
     /// Cards under an answer: only a failed read the person is left with. While the turn runs, or once an answer
-    /// came after another read or search worked, the failure stays quiet in the step list.
+    /// came after another read or search worked, or the event it was for is written, the failure stays quiet in the step list.
     static func fromSteps(_ steps: [Step], hasAnswer: Bool = false, finished: Bool = true) -> [ReadPageCard] {
         if !finished || (hasAnswer && hasRecovery(steps)) { return [] }
-        return Array(outcomes(steps).filter(\.failed).prefix(3))
+        return Array(outcomes(steps).filter { $0.failed && !(hasAnswer && inEvent($0.url, steps)) }.prefix(3))
     }
 
     /// Addresses already offered by the source line or a card.
