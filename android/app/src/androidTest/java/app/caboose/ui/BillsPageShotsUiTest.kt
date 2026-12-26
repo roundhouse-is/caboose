@@ -192,6 +192,14 @@ class BillsPageShotsUiTest {
         waits("Pay what is left"); assertTrue("the whole sum can still be paid", listOf("Open in my bank app", "Show the code", "Copy details").none(::there)); shot("61-card")
         scope.cancel()
     }
+    /** A card in a chat waits for this answer, so a closed folder takes it too. */
+    private fun closed(size: Float, name: String) {
+        tag = name; scale(size)
+        page.runOnUiThread { page.activity.enableEdgeToEdge() }
+        page.setContent { CabooseTheme(theme) { val (id, spot) = at; if (id > 0) key(id, turn) { Box(id, spot) } } }
+        open(BillsPageSeed.Mode.CHECKS); val step = runBlocking { seed.copy("Fennel Dental", 1) { it.copy(account = "FR1420041010050500013M02606") }; dao.setState(at.first, Folder.CLOSED); seed.step("Fennel Dental") }
+        page.runOnIdle { at = at.first to FolderSpot.bill(step); turn++ }; waits("Is this the same bill?"); shot("62-closed"); down("Same bill"); shot("62-closed-2"); tap("Same bill"); waits("Joined to the bill"); shot("62-closed-joined")
+    }
     /** Is it the same bill as a medical one? While the lock is shut neither page names the treatment or opens a paper. */
     private fun medical(size: Float, name: String) {
         tag = name; scale(size); val prefs = Prefs.get(ctx); val before = prefs.value.lockOn
@@ -249,6 +257,8 @@ class BillsPageShotsUiTest {
     @Test fun medicalLargest() = medical(2f, "large")
     @Test fun partsNormal() = parts(1f, "normal")
     @Test fun partsLargest() = parts(2f, "large")
+    @Test fun closedNormal() = closed(1f, "normal")
+    @Test fun closedLargest() = closed(2f, "large")
     @Test fun differsNormal() = differs(1f, "normal")
     @Test fun differsLargest() = differs(2f, "large")
     @Test fun checksNormal() = checks(1f, "normal")

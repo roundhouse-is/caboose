@@ -655,7 +655,8 @@ struct BillCasePage: View {
         if c.open, !BillsPage.noPay(c.info).isEmpty { Text(BillsPage.noPay(c.info)).voice(.strong).fixedSize(horizontal: false, vertical: true) }
         // Both bills ask which of two accounts is right, since neither can be paid before.
         let asked = c.question
-        if open, let asked {
+        // A card in a chat waits for this answer, so it can be given in a closed folder too.
+        if let asked {
             let under = [asked.here.mail, asked.there.mail].filter { view.medical[$0] != nil }
             CompareView(cmp: asked, why: BillCases.why(asked, under: app.hides(!under.isEmpty) ? Set(under) : []), today: today) { join(f, c, $0) }
         }

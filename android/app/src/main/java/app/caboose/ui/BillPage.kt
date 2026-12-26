@@ -112,7 +112,8 @@ internal fun BillPage(f: Folder, c: BillCase, taken: BillsPage.Taken?, step: Fol
         if (debit) Text("Nothing to do", style = headText(), color = C.text)
         val warn = if (c.open) BillsPage.noPay(c.info) else ""
         if (warn.isNotEmpty()) Text(warn, style = T.bold, color = C.text)
-        asked?.let { cmp -> if (!closed) CompareView(cmp, BillCases.why(cmp, paperPage(listOf(cmp.here.mail, cmp.there.mail), covered).shut), today, ::join) }
+        // A card in a chat waits for this answer, so it can be given in a closed folder too.
+        asked?.let { cmp -> CompareView(cmp, BillCases.why(cmp, paperPage(listOf(cmp.here.mail, cmp.there.mail), covered).shut), today, ::join) }
         if (!closed && c.waits.isNotEmpty()) LampLine(c.waits, Lamp.amber)
         if (c.newAccount.isNotEmpty()) LampLine(c.newAccount, Lamp.amber)
         if (c.again.isNotEmpty()) Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {

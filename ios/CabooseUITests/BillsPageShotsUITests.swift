@@ -132,6 +132,14 @@ final class BillsPageShotsUITests: BillsWalk {
         XCTAssert(any("20.00 of 48.50 paid").waitForNonExistence(timeout: patience), "the part is still there"); app.buttons["Undo"].firstMatch.tap(); seen("20.00 of 48.50 paid"); back(); bring(any("20.00 of 48.50 paid")); shot("61-page")
         open("page-part-card", "20.00 of 48.50 paid"); XCTAssert(!any("Open in my bank app").exists, "the whole sum can still be paid"); shot("61-card"); tap("Pay what is left", then: "Open in my bank app"); XCTAssert(any("28.50").exists || any("28,50").exists, "the card does not ask for the rest"); shot("61-card-left")
     }
+    /// A card in a chat waits for this answer, so a closed folder takes it too.
+    private func closed(_ size: String) {
+        tag = size
+        open("page-closed", "Fennel Dental"); bill("Fennel Dental", then: "Is this the same bill?"); shot("62-closed")
+        let yes = app.buttons["These papers are the same bill"]; bring(yes); shot("62-closed-2"); yes.tap(); seen("Joined to the bill"); shot("62-closed-joined")
+        app.buttons["Undo"].firstMatch.tap(); seen("Is this the same bill?")
+        for way in ["I paid it", "Open in my bank app", "Copy details"] { XCTAssert(!any(way).exists, "\(way) in a closed folder") }
+    }
     /// Is it the same bill as a medical one? While the lock is shut neither page names the treatment or opens a paper.
     private func medical(_ size: String) {
         tag = size
@@ -186,6 +194,8 @@ final class BillsPageShotsUITests: BillsWalk {
     func testMedicalLargest() { medical("large") }
     func testPartsNormal() { parts("normal") }
     func testPartsLargest() { parts("large") }
+    func testClosedNormal() { closed("normal") }
+    func testClosedLargest() { closed("large") }
     func testAccountNormal() { account("normal") }
     func testAccountLargest() { account("large") }
     func testSameNormal() { same("normal") }

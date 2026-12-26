@@ -3,7 +3,7 @@ import SwiftData
 import SwiftUI
 
 /// Your bills as its design shows it, with invented companies and sums, for the pictures of its page: `CABOOSE_SEED_BILL` with `page`,
-/// `page-started`, `page-halfway`, `page-done`, `page-nothing`, `page-no-mail`, `page-asked`, `page-same`, `page-account`, `page-sum`, `page-day`, `page-card`, `page-medical`, `page-paid`, `page-paid-card`, `page-waits`, `page-back`, `page-part`, `page-part-card`, `page-sent`, `page-answers` or `page-checks`. The same as `BillsPageSeed` of the Android app.
+/// `page-started`, `page-halfway`, `page-done`, `page-nothing`, `page-no-mail`, `page-asked`, `page-same`, `page-account`, `page-closed`, `page-sum`, `page-day`, `page-card`, `page-medical`, `page-paid`, `page-paid-card`, `page-waits`, `page-back`, `page-part`, `page-part-card`, `page-sent`, `page-answers` or `page-checks`. The same as `BillsPageSeed` of the Android app.
 extension Debug {
     private static var pageSeed: String? { billSeed.flatMap { $0 == "page" || $0.hasPrefix("page-") ? $0 : nil } }
     static var seedsBillsPage: Bool { pageSeed != nil }
@@ -34,7 +34,7 @@ extension Debug {
     }
 
     /// A bill and a paper that may be about it, one mode for each way in which the two differ.
-    private static let same: Set = ["page-same", "page-account", "page-sum", "page-day", "page-card", "page-medical", "page-part", "page-part-card"]
+    private static let same: Set = ["page-same", "page-account", "page-closed", "page-sum", "page-day", "page-card", "page-medical", "page-part", "page-part-card"]
     /// A bill with two more papers of its number, of which one names another account.
     private static let three: Set = ["page-paid", "page-paid-card", "page-waits", "page-back"]
     @MainActor static func seedBillsPage(_ app: AppModel, router: Router) {
@@ -76,6 +76,7 @@ extension Debug {
         }
         f.settle(.current)
         f.said = Folder.none
+        if mode == "page-closed" { f.state = .closed }
         try? ctx.save()
     }
 
@@ -162,7 +163,7 @@ extension Debug {
             bill("Fennel Dental", day("2026-12-14"), with(i) {
                 $0.join = BillJoin.ask; $0.ask = first; $0.rule = mode == "page-same" ? BillJoin.settles : 1
                 switch mode {
-                case "page-account", "page-card": $0.account = "FR1420041010050500013M02606"
+                case "page-account", "page-closed", "page-card": $0.account = "FR1420041010050500013M02606"
                 case "page-sum": $0.amount = "52.00"
                 case "page-part", "page-part-card":
                     $0.amount = "20.00"; $0.account = ""; $0.due = ""; $0.paid = "2026-12-12"; $0.paper = BillPaper.receipt; $0.kind = BillPaper.receipt

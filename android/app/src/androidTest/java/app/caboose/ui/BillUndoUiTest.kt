@@ -78,4 +78,14 @@ class BillUndoUiTest {
         tap("I paid a part"); page.waitUntil("the field is there again", 10_000) { page.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().isNotEmpty() }
         page.onNode(hasSetTextAction()).performTextInput("48,50"); tap("Save"); page.waitUntil("the bill is paid", 10_000) { there("you said") }
     }
+
+    @Test fun theQuestionIsAnsweredInAClosedFolderToo() {
+        val step = runBlocking { folder = seed.folder(BillsPageSeed.Mode.CHECKS); seed.copy("Fennel Dental", 1) { it.copy(account = "FR1420041010050500013M02606") }; dao.setState(folder, Folder.CLOSED); seed.step("Fennel Dental") }
+        page.setContent { CabooseTheme("light") { FolderPage(folder, FolderSpot.bill(step)) {} } }
+        fun asks() = bills("Fennel Dental").mapNotNull { FolderBill.of(it) }.count { it.join == BillJoin.ASK }
+        tap("Same bill"); until("they are one bill") { asks() == 0 }
+        tap("Undo"); until("the page asks again") { asks() == 1 }
+        tap("Not the same"); until("they are two bills") { asks() == 0 }
+        assertEquals("nothing can be paid in a closed folder", 0, page.onAllNodes(hasText("I paid it") or hasText("Open in my bank app")).fetchSemanticsNodes().size)
+    }
 }
