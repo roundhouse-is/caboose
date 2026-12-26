@@ -156,6 +156,14 @@ nonisolated enum ParcelLink {
     }
     /// The person says that a parcel of an unknown sender is real. From then on it is one like any other.
     func real(_ id: String) { change { $0.map { p in var p = p; if p.id == id { p.real = true }; return p } } }
+    /// The person has the whole `order`, so nothing of it waits any more.
+    func received(_ order: UUID, at: Date) {
+        change { $0.map { p in
+            var p = p
+            if p.order == order.uuidString, p.state == Parcel.waiting, !p.unsure { p.state = Parcel.picked; p.stateAt = Int(at.timeIntervalSince1970 * 1000); p.mine = true }
+            return p
+        } }
+    }
     /// Takes back what the person said, also after a restart.
     func back(_ id: String) {
         if let undo, undo.id == id { self.undo = nil; return undo.act() }

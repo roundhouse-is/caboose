@@ -57,9 +57,9 @@ struct DayListTests {
         let doc = try vectors("daylist"), zone = try #require(TimeZone(identifier: doc["zone"]?.text ?? ""))
         for h in try #require(doc["hold"]?.items) {
             let id = h["id"]?.text ?? "", a = try at(h["first"]?.text ?? "", zone), z = try at(h["then"]?.text ?? "", zone), gone = (h["closed"]?.items ?? []).compactMap(\.count)
-            let rows = h["rows"]?.items ?? [], booked = try (h["booked"]?.items ?? []).map { try one($0, zone) }
+            let rows = h["rows"]?.items ?? [], changed = h["changed"]?.items ?? [], booked = try (h["booked"]?.items ?? []).map { try one($0, zone) }
             let was = DayList.build(try board(rows, a, zone), booked, lost: [], a, zone)
-            let new = DayList.build(try board(rows + (h["late"]?.items ?? []), z, zone), booked.filter { !gone.contains($0.card.entryId) }, lost: [], z, zone), held = DayList.hold(was, new)
+            let new = DayList.build(try board(rows.filter { r in !changed.contains { $0["id"] == r["id"] } } + changed + (h["late"]?.items ?? []), z, zone), booked.filter { !gone.contains($0.card.entryId) }, lost: [], z, zone), held = DayList.hold(was, new)
             #expect(order(held) == words(h["want"]?["order"]), "\(id)")
             #expect(held.card.map(name) ?? "" == h["want"]?["hero"]?.text, "\(id): the card")
             #expect(order(DayList.hold(nil, new)) == words(h["again"]), "\(id): on coming back")

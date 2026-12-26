@@ -149,7 +149,7 @@ object ParcelDesk {
     suspend fun say(ctx: Context, id: String, now: String): (suspend () -> Unit)? {
         val was = one(ctx, id) ?: return null
         change(ctx) { l -> l.map { if (it.id == id) it.copy(state = now, stateAt = System.currentTimeMillis(), mine = true) else it } }
-        val order = was.order.toLongOrNull().takeIf { now == Parcel.PICKED }?.takeIf { ShopDesk.dao(ctx).page(it)?.receivedAt == 0L }?.let { ShopDesk.markReceived(ctx, it) }
+        val order = was.order.toLongOrNull().takeIf { now == Parcel.PICKED }?.takeIf { ShopDesk.dao(ctx).page(it)?.receivedAt == 0L }?.let { ShopDesk.markReceived(ctx, it, all = false) }
         val back: suspend () -> Unit = { order?.invoke(); change(ctx) { l -> l.map { if (it.id == id) it.copy(state = was.state, stateAt = was.stateAt, mine = was.mine) else it } } }
         undo = id to back
         return back
@@ -157,6 +157,13 @@ object ParcelDesk {
 
     /** The person says that a parcel of an unknown sender is real. From then on it is one like any other. */
     suspend fun real(ctx: Context, id: String) = change(ctx) { l -> l.map { if (it.id == id) it.copy(real = true) else it } }
+
+    /** The person has the whole [order], so nothing of it waits any more. The returned step takes that back. */
+    suspend fun received(ctx: Context, order: Long, at: Long): suspend () -> Unit {
+        val ids = load(ctx).filter { it.order == "$order" && it.state == Parcel.WAITING && !it.unsure }.map { it.id }.toSet()
+        change(ctx) { l -> l.map { if (it.id in ids) it.copy(state = Parcel.PICKED, stateAt = at, mine = true) else it } }
+        return { change(ctx) { l -> l.map { if (it.id in ids && it.state == Parcel.PICKED && it.stateAt == at) it.copy(state = Parcel.WAITING, stateAt = 0, mine = false) else it } } }
+    }
 
     /** Takes back what the person said, also after a restart. */
     suspend fun back(ctx: Context, id: String) {

@@ -137,11 +137,12 @@ nonisolated enum DayList {
     }
 
     /// `new` in the order of `was`, so that nothing moves under a finger while the screen is looked at. What is gone goes, and what is new
-    /// comes in at its place. Coming back to the screen starts anew.
+    /// comes in at its place, and so does a mail that the person looked at and called real. Coming back to the screen starts anew.
     static func hold(_ was: Board?, _ new: Board) -> Board {
         guard let was else { return new }
         var old: [String: (part: Part, at: Int)] = [:]
-        for s in was.sections { for i in s.items { old[i.id] = (s.part, old.count) } }
+        let sure = Set(new.items.filter { $0.row.map { $0.group != .look } ?? false }.map(\.id))
+        for s in was.sections { for i in s.items where i.row?.group != .look || !sure.contains(i.id) { old[i.id] = (s.part, old.count) } }
         var parts: [Part: [Item]] = [:]
         for s in new.sections { for i in s.items { parts[old[i.id]?.part ?? s.part, default: []].append(i) } }
         let sections = Part.allCases.compactMap { p -> Section? in

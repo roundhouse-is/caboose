@@ -4,6 +4,7 @@ import android.content.Context
 import app.caboose.data.AppDb
 import app.caboose.folders.Folder
 import app.caboose.folders.FolderDesk
+import app.caboose.parcel.ParcelDesk
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -28,7 +29,7 @@ object ShopDesk {
     }
 
     /** Marks an order received and clears did not come, with an Undo that restores the page and its entries. */
-    suspend fun markReceived(ctx: Context, orderId: Long): (suspend () -> Unit)? = withContext(Dispatchers.IO) {
+    suspend fun markReceived(ctx: Context, orderId: Long, /** False when one parcel of it was picked up: another may still wait. */ all: Boolean = true): (suspend () -> Unit)? = withContext(Dispatchers.IO) {
         val app = ctx.applicationContext
         val db = AppDb.get(app)
         val dao = db.shop()
@@ -36,13 +37,16 @@ object ShopDesk {
         val oldPage = dao.page(orderId) ?: return@withContext null
         val oldEntries = folderDao.entriesOnce(orderId)
         val notCome = oldEntries.filter(OrderReceived::didNotCome)
-        dao.setReceived(orderId, System.currentTimeMillis())
+        val at = System.currentTimeMillis()
+        dao.setReceived(orderId, at)
+        val waited = if (all) ParcelDesk.received(app, orderId, at) else null
         if (notCome.isNotEmpty()) {
             folderDao.dropEntries(notCome.map { it.id })
             FolderDesk.work(app).settled(orderId)
         }
         suspend {
             dao.putPage(oldPage)
+            waited?.invoke()
             if (notCome.isNotEmpty()) {
                 folderDao.insertEntries(notCome)
                 FolderDesk.work(app).settled(orderId)

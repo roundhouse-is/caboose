@@ -340,7 +340,9 @@ import SwiftData
 
     func markReceived(_ folder: Folder) {
         guard let page = app.store.shopPage(for: folder.id) else { return }
-        page.receivedAt = .now
+        let at = Date.now
+        page.receivedAt = at
+        app.parcels.received(folder.id, at: at)
         page.missingAt = nil
         page.lateAt = nil
         let old = folder.entries

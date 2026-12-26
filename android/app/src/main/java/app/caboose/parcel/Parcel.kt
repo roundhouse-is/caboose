@@ -181,13 +181,19 @@ object ParcelDays {
         while (true) { if (d.dayOfWeek != DayOfWeek.SUNDAY && --left == 0) return d; d = d.plusDays(1) }
     }
 
+    /** The one day that [words] name when the model left out its date. A day that is over, or far away, is no last day. */
+    private fun alone(words: String, mail: LocalDate): LocalDate? {
+        val s = FolderDates.find(words).singleOrNull()?.takeIf { !it.unsure } ?: return null
+        return (s.year?.let(::listOf) ?: listOf(mail.year, mail.year + 1)).mapNotNull { runCatching { LocalDate.of(it, s.month, s.day) }.getOrNull() }.firstOrNull { it > mail && it <= mail.plusDays(60) }
+    }
+
     /**
      * What a mail of [mail] says with [words]. The words decide: a [date] that does not stand there is thrown away, and so is the count [n], which only
      * says which of two spans is meant. A time that nobody understands gives no day, only its words. Without any the rule of [service] counts.
      * [clock] is the time of the mail. Of hours the last twelve do not count, so that no shop has to open before they end.
      */
     fun of(mail: LocalDate, words: String, date: String, n: Int, service: ParcelService?, at: Long = 0, clock: LocalTime = LocalTime.of(9, 0)): ParcelUntil {
-        val d = FolderCheck.date(date)
+        val d = if (date.isBlank()) alone(words, mail) else FolderCheck.date(date)
         if (d != null && d >= mail && words.isNotBlank() && FolderCheck.day(d.toString(), words, mail)) return ParcelUntil(d.toString(), ParcelUntil.STATED, at, words)
         val l = spans(words).distinctBy { it.key }
         (l.singleOrNull() ?: l.singleOrNull { it.n == n || it.days == n })?.let { s ->
@@ -247,6 +253,7 @@ object ParcelRead {
         "waits: yes only when the parcel or the ordered goods lie ready now at a shop, branch, locker, neighbour or the seller's own shop. A reminder of that is yes too, and so is a parcel left with a neighbour, and one that is handed out only after a payment. " +
         "no when it is still on its way, also when the mail offers to redirect it to a shop where it would then be kept, when a place is only to be chosen, when it will be ready later, when it is a return to hand in, or when no parcel is meant, such as a meal or other food to take away. " +
         "picked only when the mail says that it was already picked up. back only when it already went back to the sender: a warning that it will go back if nobody comes is yes.\n" +
+        "When several parcels wait, answer only for the one with the earliest last day.\n" +
         "words: the words of the mail that say so. Copy words always sign by sign from the mail, also in its own language. Leave a field empty when the mail does not say it. Never work anything else out.\n" +
         "kind: shop is a parcel shop or kiosk, branch a post office, locker a machine with doors, seller the shop that sold the goods.\n" +
         "carrier: who brings it. number: the parcel or tracking number. order: the order number. shop: who sold or sent it.\n" +
@@ -315,7 +322,7 @@ object ParcelRead {
         val written = if (given.any { !it.isLetterOrDigit() && !it.isWhitespace() }) given.replace(Regex("\\s+"), " ") else ""
         val sent = Instant.ofEpochMilli(at).atZone(zone)
         val bring = held(a.s("bring"))
-        val asks = a.s("asks").lowercase().split(',', '|', ' ').firstOrNull { it in ASKS }?.takeIf { stands(a.s("askwords")) && (bring.isEmpty() || a.s("askwords") !in bring && bring !in a.s("askwords")) }.orEmpty()
+        val asks = a.s("asks").lowercase().split(',', '|', ' ').firstOrNull { it in ASKS }?.takeIf { (stands(a.s("askwords")) || nearly(text, a.s("askwords"))) && (bring.isEmpty() || a.s("askwords") !in bring && bring !in a.s("askwords")) }.orEmpty()
         val kind = if (sold) Parcel.SELLER else a.s("kind").lowercase().takeIf { it in Parcel.KINDS } ?: Parcel.SHOP
         val code = a.s("code").takeIf { it.any(Char::isLetterOrDigit) && it.length <= 24 && FolderCheck.has(text, it) && flat(it) != number }.orEmpty()
         val until = if (kind == Parcel.NEIGHBOUR) ParcelUntil(at = at) else ParcelDays.of(sent.toLocalDate(), held(u.s("words")), u.s("date"), u.s("count").toIntOrNull() ?: 0, from, at, sent.toLocalTime())

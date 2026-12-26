@@ -732,6 +732,14 @@ import Testing
         #expect(onlyDelivered.map(\.state) == [.noMail, .noMail, .noMail, .noMail, .noMail, .reached])
     }
 
+    @Test func aParcelThatWaitsNamesNoMissingCarrierOrDay() throws {
+        for c in try #require(try vectors("shopping")["missing"]?["cases"]?.items) {
+            let here = c["here"]?.flag ?? false, name = Comment(rawValue: c["name"]?.text ?? "")
+            #expect(OrderWords.noCarrier(c["shop"]?.text ?? "", here: here) == c["carrier"]?.text, name)
+            #expect(OrderWords.noDay(here: here) == c["day"]?.text, name)
+        }
+    }
+
     @Test func orderWordsMatchSharedVectors() throws {
         let doc = try vectors("shopping")
         let cases = try #require(doc["words"]?["cases"]?.items)

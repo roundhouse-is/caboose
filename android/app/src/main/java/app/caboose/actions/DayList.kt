@@ -112,11 +112,12 @@ object DayList {
 
     /**
      * [new] in the order of [was], so that nothing moves under a finger while the screen is looked at. What is gone goes, and what is new
-     * comes in at its place. Coming back to the screen starts anew.
+     * comes in at its place, and so does a mail that the person looked at and called real. Coming back to the screen starts anew.
      */
     fun hold(was: Board?, new: Board): Board {
         if (was == null) return new
-        val old = was.sections.flatMap { s -> s.items.map { it.key to s.part } }.toMap(); val place = old.keys.withIndex().associate { it.value to it.index }
+        val sure = new.items.filter { it.row != null && it.row.group != ActionGroup.LOOK }.map { it.key }.toSet()
+        val old = was.sections.flatMap { s -> s.items.filterNot { it.row?.group == ActionGroup.LOOK && it.key in sure }.map { it.key to s.part } }.toMap(); val place = old.keys.withIndex().associate { it.value to it.index }
         val parts = new.sections.flatMap { s -> s.items.map { (old[it.key] ?: s.part) to it } }.groupBy({ it.first }, { it.second })
         val sections = Part.entries.mapNotNull { p -> parts[p]?.let { l ->
             val out = l.filter { it.key in place }.sortedBy { place.getValue(it.key) }.toMutableList()

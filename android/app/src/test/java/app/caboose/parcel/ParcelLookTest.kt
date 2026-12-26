@@ -68,6 +68,20 @@ class ParcelLookTest {
     private fun use(b: Box, ask: suspend (String) -> String) = use(listOf(linked(b))) { _, u -> ask(u) }
     private fun use(l: List<Linked>, ask: suspend (String, String) -> String) { FolderDesk.workFor = { c -> FolderWork(FolderDesk.dao(c), { l }, { FolderModel(8_000, ask) }) } }
 
+    @Test fun `I have it on the order ends the wait for its parcel`() = runBlocking {
+        val shopping = ShopDesk.start(app); val id = AppDb.get(app).folders().insert(Folder(name = "Voltwerk: lamp", state = Folder.KEPT, createdAt = 1))
+        ShopDesk.dao(app).putPage(ShopPage(id, ShopPage.ORDER, parentId = shopping, number = "VW-418833"))
+        fun p(n: String, order: String) = Parcel(id = n, number = n, order = order, trust = Parcel.CHECKED)
+        fun states() = ParcelDesk.all(app).associate { it.id to it.state }
+        ParcelDesk.change(app) { listOf(p("p1", "$id"), p("p2", "$id"), p("p3", "")) }
+        // Picked up on one parcel leaves the other one of the order alone.
+        ParcelDesk.say(app, "p1", Parcel.PICKED)!!()
+        ParcelDesk.say(app, "p1", Parcel.PICKED); assertEquals(mapOf("p1" to Parcel.PICKED, "p2" to Parcel.WAITING, "p3" to Parcel.WAITING), states()); ParcelDesk.back(app, "p1")
+        val undo = ShopDesk.markReceived(app, id)!!
+        assertEquals(mapOf("p1" to Parcel.PICKED, "p2" to Parcel.PICKED, "p3" to Parcel.WAITING), states())
+        undo(); assertEquals(setOf(Parcel.WAITING), states().values.toSet()); assertEquals(0L, ShopDesk.dao(app).page(id)!!.receivedAt)
+    }
+
     @Test fun `each mail becomes what its sender and its words bear out`() = runBlocking {
         val wrong = ArrayList<String>()
         for (c in doc["cases"]!!.jsonArray.map { it.jsonObject }) {

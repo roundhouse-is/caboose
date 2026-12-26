@@ -1529,6 +1529,23 @@
  ],
  "hold": [
   {
+   "id": "what-the-person-calls-real-goes-to-its-day",
+   "why": "They said it on its own page, so on coming back to the list the parcel stands under today.",
+   "rows": [
+    {"id": "repair", "kind": "folder_step", "title": "Say yes to the price of the repair", "at": 0, "due": "2027-03-17"},
+    {"id": "parcel", "kind": "pickup", "title": "A mail about a parcel", "at": 0, "pickup": "unsure"},
+    {"id": "other", "kind": "pickup", "title": "A mail about a parcel", "at": 0, "pickup": "unsure"}
+   ],
+   "booked": [],
+   "first": "2027-03-17T10:47",
+   "then": "2027-03-17T10:48",
+   "changed": [
+    {"id": "parcel", "kind": "pickup", "title": "Pick up your parcel", "at": 0, "pickup": "waiting"}
+   ],
+   "want": {"order": ["today:row:repair", "today:row:parcel", "later:row:other"], "hero": ""},
+   "again": ["today:row:repair", "today:row:parcel", "later:row:other"]
+  },
+  {
    "id": "nothing-moves-while-it-is-looked-at",
    "why": "At 14:10 the table was still the card of the day, and an hour later it still stands where it stood.",
    "rows": [

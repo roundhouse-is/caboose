@@ -52,6 +52,8 @@ nonisolated struct OrderSummary: Sendable {
     var waitingAt: Date? = nil
     /// The name the person gave the order, or empty.
     var given = ""
+    /// Its parcel waits to be picked up.
+    var here = false
 
     /// True for a receipt the person added whose reading has not written its entries yet.
     static func waitsToBeRead(_ mails: [FolderMail], _ entries: [FolderEntry]) -> Bool {
@@ -285,7 +287,8 @@ nonisolated struct OrderSummary: Sendable {
             asked: page.lateAt != nil,
             waiting: waiting,
             waitingAt: waiting ? waitingAt : nil,
-            given: folder.given.trimmingCharacters(in: .whitespacesAndNewlines)
+            given: folder.given.trimmingCharacters(in: .whitespacesAndNewlines),
+            here: here
         )
     }
 }
@@ -640,13 +643,13 @@ struct ShopOrderPart: View {
                 detailRow(s.isDeliveredOrReceived ? "Delivered to" : "Ships to", s.address)
             }
             if !s.isReceipt {
-                Rule()
                 if let first = s.parcels.first {
+                    Rule()
                     copyRow("Carrier", "\(first.carrier.isEmpty ? s.carrier : first.carrier), parcel number \(first.number)", copyValue: first.number, spoken: "Copy parcel number")
-                } else {
-                    detailRow("Carrier", "\(OrderWords.capital(s.shopName)) has not named a carrier yet")
+                } else if case let none = OrderWords.noCarrier(s.shopName, here: s.here), !none.isEmpty {
+                    Rule()
+                    detailRow("Carrier", none)
                 }
-                Rule()
                 expectedRow(s)
             }
             if s.isReceipt {
@@ -739,6 +742,7 @@ struct ShopOrderPart: View {
             let text = exp.from == exp.to
                 ? "\(ActionRules.dayText(exp.from)), \(exp.by)'s words"
                 : "\(OrderWords.spanText(exp.from, exp.to).replacingOccurrences(of: " and ", with: " to ")), \(exp.by)'s words"
+            Rule()
             VStack(alignment: .leading, spacing: 4) {
                 detailRow("Expected", text)
                 if let old = s.oldExpected, old.from != exp.from || old.to != exp.to {
@@ -756,8 +760,9 @@ struct ShopOrderPart: View {
                         .padding(.bottom, 8)
                 }
             }
-        } else {
-            detailRow("Expected", "No delivery day given yet")
+        } else if case let none = OrderWords.noDay(here: s.here), !none.isEmpty {
+            Rule()
+            detailRow("Expected", none)
         }
     }
 

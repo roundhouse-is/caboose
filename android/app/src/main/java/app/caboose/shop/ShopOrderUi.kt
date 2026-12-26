@@ -108,8 +108,8 @@ internal fun ShopOrderTop(
     val wordsCarrier = if (deliveredFromShop) "" else carrier
     // The app writes these from the entries: a model's sentences here spoke past the facts, see "Where it stands" in docs/design/shopping.md.
     val parcels by remember { app.caboose.parcel.ParcelDesk.flow(ctx) }.collectAsStateWithLifecycle()
-    val where = OrderWords.of(named, wordsCarrier, step.step, stageAt, expectedWords, arrived, ret.lastDay.takeIf { it.isNotEmpty() },
-        parcels.orEmpty().any { it.order == "$id" && it.state == app.caboose.parcel.Parcel.WAITING && !it.unsure })
+    val here = parcels.orEmpty().any { it.order == "$id" && it.state == app.caboose.parcel.Parcel.WAITING && !it.unsure }
+    val where = OrderWords.of(named, wordsCarrier, step.step, stageAt, expectedWords, arrived, ret.lastDay.takeIf { it.isNotEmpty() }, here)
     fun openUrl(url: String) {
         val opened = runCatching { ShareFiles.start(ctx, Intent(Intent.ACTION_VIEW, Uri.parse(url)), false) }.getOrDefault(false)
         if (!opened) onSnack("Could not open the page.")
@@ -270,7 +270,7 @@ internal fun ShopOrderTop(
                     if (track != null) {
                         OrderDetail("Carrier", listOf(track.who, "parcel number ${track.value}").filter { it.isNotBlank() }.joinToString(", "), copySpoken = "Copy parcel number") { copyText(ctx, track.value) }
                     } else {
-                        OrderDetail("Carrier", "${seller.replaceFirstChar { it.uppercase() }} has not named a carrier yet")
+                        OrderWords.noCarrier(seller, here).let { if (it.isNotEmpty()) OrderDetail("Carrier", it) }
                     }
                 }
                 val expected = current.filter { it.kind == "expect" }.maxByOrNull { it.at }
@@ -285,7 +285,7 @@ internal fun ShopOrderTop(
                             }
                         }
                     } else {
-                        OrderDetail("Expected", "No delivery day given yet")
+                        OrderWords.noDay(here).let { if (it.isNotEmpty()) OrderDetail("Expected", it) }
                     }
                 }
                 if (invoicePaper != null) {

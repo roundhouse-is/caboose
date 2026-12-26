@@ -806,6 +806,14 @@
    }
   ]
  },
+ "missing": {
+  "about": "What the details of an order say while no mail named a carrier or a day. here: its parcel waits to be picked up, so both lines are left out.",
+  "cases": [
+   {"name": "still on its way", "shop": "Voltwerk", "here": false, "carrier": "Voltwerk has not named a carrier yet", "day": "No delivery day given yet"},
+   {"name": "no shop named", "shop": "the seller", "here": false, "carrier": "The seller has not named a carrier yet", "day": "No delivery day given yet"},
+   {"name": "it lies there", "shop": "Voltwerk", "here": true, "carrier": "", "day": ""}
+  ]
+ },
  "words": {
   "about": "OrderWords.of(shop, carrier, step, stageAt, expected, arrived, lastReturnDay): the two sentences on top of an order page, written by the app. 'expected.by' is who said the day. An empty shop is not known and reads 'the seller'. Before anything is sent and with no day given, the second sentence says whom the person waits for. Days in one month read 'Mon 21 and Wed 23 Dec', across months 'Thu 31 Dec and Mon 4 Jan'.",
   "cases": [

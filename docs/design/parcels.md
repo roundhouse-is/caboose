@@ -39,6 +39,7 @@ Caboose looks for these mails in every mailbox that may be read, also without Yo
 | The last day | Card on top of Chats, count 1, and "Pick up a parcel" on the home screen. A booking whose time to go has come stands before it |
 | Two hours before the shop closes, 19:00 at the latest, 16:00 without known hours | Notice, only while the parcel still waits |
 | **Picked up**, on the card, the code page or the notice | It goes, with **Undo**. The order becomes Received |
+| **I have it** on the order | All its parcels go too |
 | A mail says picked up or sent back | It goes, when the number fits, the sender is as good as before, and a second look with other words says the same |
 | A mail may say so, but not surely | The row stays and says "A newer mail may say that it went back". A newer mail that says it waits takes that away |
 | The shop has closed on the last day, or the day after | "Did you pick up your parcel?" for one day. Never overdue in red |

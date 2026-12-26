@@ -293,6 +293,13 @@ class ShopTest {
         assertTrue(refund.label.contains("554.90${nbsp}€"))
     }
 
+    @Test fun aParcelThatWaitsNamesNoMissingCarrierOrDay() {
+        for (c in doc.cases("missing")) {
+            val here = c["here"]?.jsonPrimitive?.booleanOrNull == true
+            assertEquals(c.s("name"), c.s("carrier") to c.s("day"), OrderWords.noCarrier(c.s("shop"), here) to OrderWords.noDay(here))
+        }
+    }
+
     @Test fun orderWordsSayWhereItStandsInTwoSentences() {
         for (c in doc.cases("words")) {
             val name = c.s("name")

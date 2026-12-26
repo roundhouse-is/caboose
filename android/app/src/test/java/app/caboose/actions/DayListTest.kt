@@ -75,7 +75,7 @@ class DayListTest {
         for (h in doc.list("hold")) {
             val a = at(h.str("first")); val z = at(h.str("then")); val gone = h.words("closed").toSet(); val want = h.getValue("want").jsonObject
             val was = DayList.build(board(h.list("rows"), a), h.list("booked").map(::one), emptyList(), a)
-            val new = DayList.build(board(h.list("rows") + h.list("late"), z), h.list("booked").filter { it.str("entry") !in gone }.map(::one), emptyList(), z)
+            val new = DayList.build(board(h.list("rows").filter { r -> h.list("changed").none { it.str("id") == r.str("id") } } + h.list("changed") + h.list("late"), z), h.list("booked").filter { it.str("entry") !in gone }.map(::one), emptyList(), z)
             val held = DayList.hold(was, new)
             assertEquals(h.str("id"), want.words("order"), order(held)); assertEquals(h.str("id"), want.str("hero"), hero(held))
             assertEquals("${h.str("id")}, on coming back", h.words("again"), order(DayList.hold(null, new)))

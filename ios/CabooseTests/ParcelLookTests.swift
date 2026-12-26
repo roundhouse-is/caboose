@@ -195,6 +195,20 @@ import UserNotifications
         desk.back("p1")
         #expect(desk.one("p1")?.state == Parcel.waiting && app.store.shopPage(for: f.id)?.receivedAt == nil)
     }
+    @Test func iHaveItOnTheOrderEndsTheWaitForItsParcels() throws {
+        let f = Folder(name: "Voltwerk: lamp", at: .now)
+        f.state = .kept
+        app.store.context.insert(f)
+        app.store.context.insert(ShopPage(folderId: f.id, role: "order")); try app.store.context.save()
+        var l = [try parcel(order: f.id.uuidString), try parcel(order: f.id.uuidString), try parcel()]
+        for i in l.indices { l[i].id = "p\(i + 1)"; l[i].number = "55120098770\(i)" }
+        desk.change { _ in l }
+        // Picked up on one parcel leaves the other one of the order alone.
+        desk.say("p1", Parcel.picked)
+        #expect(desk.all.map(\.state) == [Parcel.picked, Parcel.waiting, Parcel.waiting]); desk.back("p1")
+        app.shop.markReceived(f)
+        #expect(desk.all.map(\.state) == [Parcel.picked, Parcel.picked, Parcel.waiting])
+    }
     @Test func aSingleParcelRingsTwiceAtMostAndNotAfterPickedUp() throws {
         let p = try parcel(), early = try at("2027-01-07T09:01")
         desk.change { _ in [p] }

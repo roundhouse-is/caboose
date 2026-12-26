@@ -372,6 +372,10 @@ object OrderStep {
 object OrderWords {
     data class Expected(val from: String, val to: String, val by: String)
 
+    /** What the details say while no mail named a carrier or a day. Blank, and then no line at all, when [here]. Shared cases: `missing`. */
+    fun noCarrier(seller: String, here: Boolean) = if (here) "" else "${seller.replaceFirstChar { it.uppercase() }} has not named a carrier yet"
+    fun noDay(here: Boolean) = if (here) "" else "No delivery day given yet"
+
     /** [shop] is blank when no mail named the seller; the words then say "the seller". [here]: its parcel waits to be picked up, so nobody waits for the shop or the carrier. Shared cases: `words`. */
     fun of(shop: String, carrier: String, step: String, stageAt: String?, expected: Expected?, arrived: String?, lastReturnDay: String?, here: Boolean = false): String {
         val day = ShopText.day(stageAt)
