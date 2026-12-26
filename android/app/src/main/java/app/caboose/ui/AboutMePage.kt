@@ -335,7 +335,7 @@ internal fun rememberAboutThing(snack: SnackbarHostState, onChat: (String) -> Un
             scope.launch { desk.set(m, l); if (snack.offerUndo(ctx, "\"${shorten(m.text, 40)}\" " + when (l) { AboutMe.NEVER -> "does not count and will not come back."; AboutMe.ALWAYS -> "counts always."; else -> "counts when it fits." })) desk.back(listOf(m)) }
         },
         onChange = { t, topic -> id = null; scope.launch { desk.change(m, t, topic); if (snack.offerUndo(ctx, "Changed")) desk.back(listOf(m)) } },
-        onDelete = { id = null; scope.launch { val forgot = desk.delete(listOf(m)); if (snack.offerUndo(ctx, "Deleted: ${shorten(m.text, 40)}")) desk.back(listOf(m), forgot) } })
+        onDelete = { id = null; scope.launch { val forgot = desk.delete(listOf(m)); if (snack.offerUndo(ctx, "Taken out: ${shorten(m.text, 40)}")) desk.back(listOf(m), forgot) } })
     return { id = it.id }
 }
 
@@ -361,12 +361,12 @@ private fun AboutThing(m: Memory, all: List<Memory>, chats: List<app.caboose.dat
                 Text(when { s.aboutOff -> "About me is off, so nothing goes along."; MemHub.active(s) && lever != AboutMe.NEVER -> "Nowledge Mem is on, and chats read that instead."
                     else -> AboutMe.does(lever, tells, room, out = AboutMe.start(all, room, tells).none { it.id == m.id }) }, style = T.small, color = C.text2)
             }
-            // Under each other the last one of a pair stands on top, and that is no place for Delete.
+            // Under each other the last one of a pair stands on top, and that is no place for Take it out.
             val big = bigText()
             ButtonPair(gap = 10.dp) {
-                if (big) OutlineButton("Delete", onClick = onDelete)
+                if (big) OutlineButton("Take it out", onClick = onDelete)
                 OutlineButton("Change") { changing = true }
-                if (!big) OutlineButton("Delete", onClick = onDelete)
+                if (!big) OutlineButton("Take it out", onClick = onDelete)
             }
         }
     }
@@ -407,7 +407,7 @@ private fun AboutWrite(title: String, start: String, topic: String?, onClose: ()
 private enum class Keeps(val title: String, val line: String) {
     Counts("Chats, trips and bills", "Keeps what you mention about yourself, and counts what repeats in your trips and bills. The counting happens on this phone, and nothing is sent for it."),
     Chats("Only what comes up in chats", "Counts nothing. What was counted from trips and bills goes, except what you set to Always."),
-    Nothing("Nothing", "Nothing new is kept and nothing is used. What is here stays until you delete it."),
+    Nothing("Nothing", "Nothing new is kept and nothing is used. What is here stays until you take it out."),
 }
 
 /** What Caboose may keep, and what can be done with all of it. */

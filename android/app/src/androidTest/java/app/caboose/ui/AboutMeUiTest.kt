@@ -98,7 +98,7 @@ class AboutMeUiTest {
     }
     @Test fun deleteIsTakenBackByUndo() {
         keep("Eats no meat", "food", always = true); val was = kept()
-        show(); waits("Eats no meat"); tap("Eats no meat"); waits("Delete"); tap("Delete")
+        show(); waits("Eats no meat"); tap("Eats no meat"); waits("Take it out"); tap("Take it out")
         until { kept().isEmpty() }; waits("Undo"); tap("Undo")
         until { kept() == was }
     }
@@ -157,7 +157,7 @@ class AboutMeUiTest {
         val round = mutableStateOf(0); keep("Window seat", "travel", 30); shelves()
         page.setContent { CabooseTheme(theme) { key(round.value) { AboutMePage(onBack = {}, onBackup = {}, onChat = {}) } } }
         waits("You pay Tonwelle", part = true); shot("new-bill-$tag"); page.onNodeWithText("You pay Tonwelle", part = true).performClick(); waits("How much does it count?"); shot("found-bill-$tag")
-        page.onNodeWithText("Delete").performScrollTo(); shot("found-bill-end-$tag")
+        page.onNodeWithText("Take it out").performScrollTo(); shot("found-bill-end-$tag")
         inst.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK); gone("How much does it count?")
         page.onNodeWithText("Keep").performScrollTo().performClick(); until { !price().fresh }; page.onNode(hasScrollToIndexAction()).performScrollToIndex(0); runBlocking { InsightDesk(ctx).look() }
         waits("Trains to Kornmark cost less", part = true); shot("new-ticket-$tag"); page.onNodeWithText("Trains to Kornmark cost less", part = true).performClick(); waits("How much does it count?"); shot("found-ticket-$tag")
@@ -190,10 +190,10 @@ class AboutMeUiTest {
         page.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Stored on this", substring = true)); shot("5-end-$tag")
         tap("Not for me"); waits("Use again"); shot("not-for-me-$tag"); page.onNodeWithContentDescription("Back").performClick(); waits("Eats no meat")
         page.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Eats no meat")); tap("Eats no meat"); waits("How much does it count?"); shot("thing-$tag")
-        if (tag.endsWith("largest")) { page.onNodeWithText("Delete").performScrollTo(); shot("thing-end-$tag") }
+        if (tag.endsWith("largest")) { page.onNodeWithText("Take it out").performScrollTo(); shot("thing-end-$tag") }
         page.onNodeWithText("Change").performScrollTo().performClick(); waits("What is right?"); shot("change-$tag")
-        page.onNodeWithText("Cancel").performScrollTo().performClick(); waits("Delete")
-        page.onNodeWithText("Delete").performScrollTo().performClick(); waits("Undo"); shot("undo-$tag"); tap("Undo")
+        page.onNodeWithText("Cancel").performScrollTo().performClick(); waits("Take it out")
+        page.onNodeWithText("Take it out").performScrollTo().performClick(); waits("Undo"); shot("undo-$tag"); tap("Undo")
         page.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Likes night trains", substring = true)); page.onNodeWithText("Likes night trains", substring = true).performClick(); waits("How much does it count?"); shot("thing-long-$tag")
         page.onNodeWithText(AboutMe.NEVER).performScrollTo().performClick(); waits("Undo"); shot("undo-never-$tag")
         page.onNodeWithContentDescription("More for About me").performClick(); waits("What Caboose may keep"); shot("menu-$tag")

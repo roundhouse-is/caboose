@@ -17,7 +17,7 @@ final class AboutMeUITests: ScreenTest {
         seen("Nothing is turned down.")
         app.navigationBars.buttons.firstMatch.tap()
         XCTAssert(row.waitForExistence(timeout: patience)); row.tap()
-        tap("Delete")
+        tap("Take it out")
         XCTAssert(row.waitForNonExistence(timeout: patience))
         tap("Undo")
         XCTAssert(row.waitForExistence(timeout: patience)); row.tap()

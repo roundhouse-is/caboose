@@ -48,7 +48,7 @@ Tap a thing to open it. It says where Caboose has it from, such as "You said thi
 | Use it only where it helps | **When it fits**. This is the usual case. It needs a server with a model that can tell. Without one the thing goes along in every new chat, and the page says so |
 | Never hear of it again | **Never**. It moves to **Not for me** |
 | Put it right or move it to another topic | **Change** |
-| Remove it | **Delete** |
+| Remove it | **Take it out** |
 
 Each of these has **Undo** for a few seconds. An open chat follows with your next message.
 
@@ -58,7 +58,7 @@ A small model has room for only a few things at the start of a chat. When a thin
 
 What you turned down stands under **Not for me**, with the places you do not want suggested. Caboose does not use it, and does not keep it again when it comes up in other words. **Use again** brings it back. So does asking in a chat to remember it.
 
-When you delete a thing instead, its words are gone. The chat it came from then keeps nothing about you by itself any more, only what you ask it to remember.
+When you take a thing out instead, its words are gone. The chat it came from then keeps nothing about you by itself any more, only what you ask it to remember.
 
 ## The menu
 
@@ -66,7 +66,7 @@ When you delete a thing instead, its words are gone. The chat it came from then 
 |---|---|
 | **Chats, trips and bills** | Caboose keeps what you mention about yourself, and counts what repeats in your trips and bills |
 | **Only what comes up in chats** | Nothing is counted. What was counted goes, except what you set to **Always** |
-| **Nothing** | Nothing new is kept and nothing is used. What is there stays until you delete it |
+| **Nothing** | Nothing new is kept and nothing is used. What is there stays until you take it out |
 | **Save as a file** | All of it as plain text, to read, print or send |
 | **Delete everything** | Asks first. What you turned down goes too, so it could come back |
 
@@ -74,6 +74,6 @@ When you delete a thing instead, its words are gone. The chat it came from then 
 
 - It stays on this phone and in your [backup](backup-and-restore.md). What goes along with a chat goes to your server, like the chat itself. Your server's decision model also reads things from here to tell which of them fit.
 - With [Nowledge Mem](connections.md) on, chats read that instead. A new fact is then kept here or, when you allow it, in your Mem.
-- An older version of Caboose does not know **Never**. When you restore a newer backup there, what you turned down is kept but used again, until you update and choose **Never** again or delete it.
+- An older version of Caboose does not know **Never**. When you restore a newer backup there, what you turned down is kept but used again, until you update and choose **Never** again or take it out.
 - A [temporary chat](temporary-chat.md) reads and keeps nothing.
 - What you eat and like belongs here. Allergies belong in **Your health**, a [folder](folders.md) behind your screen lock.

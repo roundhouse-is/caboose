@@ -304,9 +304,9 @@ private struct AboutThingSheet: View {
                 let l = type.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 10)) : AnyLayout(HStackLayout(spacing: 10))
                 l {
                     Button("Change") { changes = true }.buttonStyle(OutlineButton())
-                    Button("Delete") {
+                    Button("Take it out") {
                         let old = app.about.delete([m.id])
-                        back = AboutUndo(said: "Deleted: \(AboutUndo.short(m.text))") { app.about.back(old) }
+                        back = AboutUndo(said: "Taken out: \(AboutUndo.short(m.text))") { app.about.back(old) }
                         dismiss()
                     }.buttonStyle(OutlineButton())
                 }
@@ -479,7 +479,7 @@ private struct AboutMenu: View {
             VStack(spacing: 0) {
                 pick(!app.settings.aboutOff && app.settings.aboutCount, "Chats, trips and bills", "Keeps what you mention about yourself, and counts what repeats in your trips and bills. The counting happens on this phone, and nothing is sent for it.") { count(true) }
                 pick(!app.settings.aboutOff && !app.settings.aboutCount, "Only what comes up in chats", "Counts nothing. What was counted from trips and bills goes, except what you set to Always.") { count(false) }
-                pick(app.settings.aboutOff, "Nothing", "Nothing new is kept and nothing is used. What is here stays until you delete it.") { app.settings.aboutOff = true }
+                pick(app.settings.aboutOff, "Nothing", "Nothing new is kept and nothing is used. What is here stays until you take it out.") { app.settings.aboutOff = true }
             }
             if !all.isEmpty {
                 VStack(spacing: 10) {

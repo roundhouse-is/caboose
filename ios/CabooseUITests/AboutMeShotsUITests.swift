@@ -83,7 +83,7 @@ final class AboutMeShotsUITests: ScreenTest {
         reach("Change").tap(); seen("What is right?")
         lightAndDark { shot("change-\($0)-\(size)") }
         app.swipeDown(velocity: .fast); if app.staticTexts["What is right?"].exists { app.buttons["Close"].firstMatch.tap() }
-        reach("Delete").tap(); XCTAssert(app.buttons["Undo"].waitForExistence(timeout: patience))
+        reach("Take it out").tap(); XCTAssert(app.buttons["Undo"].waitForExistence(timeout: patience))
         lightAndDark { shot("undo-\($0)-\(size)") }
         for _ in 0..<8 { app.swipeDown() }
         reach("Likes night trains").tap(); seen("How much does it count?")
