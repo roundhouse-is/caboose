@@ -202,8 +202,9 @@ class TicketDayUiTest {
 
     private fun notCovered(theme: String, scale: Float, tag: String) {
         open("2027-02-09", "18:00", theme, scale)
-        wait { has("Way out, today") && has("This ticket does not cover the 18:09") }
-        evenButtons("Open the paper", "On board", "Map")
+        val names = arrayOf("Open the paper", "On board", "Map")
+        wait { has("Way out, today") && has("This ticket does not cover the 18:09") && names.all { has(it) } }
+        evenButtons(*names)
         shot("not-covered-$tag")
     }
 
