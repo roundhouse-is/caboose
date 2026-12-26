@@ -36,7 +36,7 @@ import Testing
         #expect(log.runs.map(\.planned) == [t0] && log.runs[0].started == nil)
         let n = log.took(.watch, way: .background, now: t0 + 86_400 + 600)
         #expect(n != nil && log.took(.watch, way: .app, now: t0 + 86_400 + 900) == nil, "one time is taken once")
-        log.end(n!, .done)
+        log.end(n!, .done, now: t0 + 86_400 + 620)
         log.ask(.watch, at: t0 + 2 * 86_400, now: t0 + 86_400 + 700)
         #expect(log.runs.count == 2 && log.runs[1].way == .background && log.runs[1].end == .done && log.runs[1].started == t0 + 86_400 + 600)
     }
@@ -53,7 +53,7 @@ import Testing
         let log = RunLog(file: file)
         log.missed(.timetable, planned: t0 - 31 * 86_400, now: t0)
         let n = log.begin(.timetable, planned: t0, way: .background, now: t0 + 120)
-        log.end(n, .cut)
+        log.end(n, .cut, now: t0 + 180)
         let back = RunLog(file: file)
         #expect(back.runs == [RunTimes.Run(n: n, kind: .timetable, planned: t0, started: t0 + 120, way: .background, end: .cut)])
         #expect(back.begin(.timetable, planned: t0 + 86_400, way: .app, now: t0 + 86_400) != n, "numbers go on after a restart")

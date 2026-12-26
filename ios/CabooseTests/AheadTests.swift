@@ -200,7 +200,8 @@ struct AheadTests {
         await goes(to: "2027-03-18T12:00")
         #expect(try next(f, "2027-03-18T12:00") == nil && next(f, "2027-03-19T00:00") != nil)
         let window = try open(f, waits); defer { window.isHidden = true; window.rootViewController = nil; waits.end() }
-        #expect(try await comes { waits.all.last == 43_200 }, "without a card the page waits for the day before, 12 hours away: \(waits.all)")
+        // The page begins with the clock of the phone. On a day after those of the test it waits longer than any day lasts, and then takes the test's clock.
+        #expect(try await comes { if waits.all.last.map({ $0 > 90_000 }) == true { waits.end() }; return waits.all.last == 43_200 }, "without a card the page waits for the day before, 12 hours away: \(waits.all)")
         let go = await goes(to: "2027-03-20T16:00")
         #expect(shown.count == 1 && go.count == 2, "the evening before and the time to go")
         // Back in the last half hour. The page still has the time of then, and no card.

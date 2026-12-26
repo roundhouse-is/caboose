@@ -229,7 +229,7 @@ import UserNotifications
         f.state = .kept
         f.entries = [
             FolderEntry(id: 2, kind: .number, label: "case", value: "35502-0012345", quote: "q", mail: 1, at: .now),
-            FolderEntry(id: 1, kind: .appointment, words: "Talk at the office", value: "2027-01-15T10:30", quote: "Termin", mail: 2, at: .now.addingTimeInterval(-3_600)),
+            FolderEntry(id: 1, kind: .appointment, words: "Talk at the office", value: Self.last.plus(days: -6).iso + "T10:30", quote: "Termin", mail: 2, at: .now.addingTimeInterval(-3_600)),
         ]
         a.store.context.insert(f); try a.store.context.save()
         let e = try card(c), expected = LetterSteps.entries(try #require(e.letter).letter, mail: -999, now: .now).count

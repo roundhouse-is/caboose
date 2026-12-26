@@ -133,6 +133,8 @@ import Testing
         f.entries = ["2027-01-05", "2027-01-06"].map { FolderEntry(kind: .appointment, words: "Busy", value: "\($0)T09:00", quote: "Busy", mail: 0, at: at) }
         a.store.context.insert(f); a.store.number(f)
         let e = Entry(order: 0, role: .user, text: "")
+        // The 5th and the 6th are those of the month in which it was sent.
+        e.created = at
         a.store.context.insert(e)
         var t = FileText(lines: s(doc["session"] ?? .null, "pasted")); t.pasted = true
         let attached = Attached(order: 0, name: "paste.txt", text: t)

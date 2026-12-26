@@ -233,17 +233,18 @@ extension FolderTests {
         trip.state = .kept; trip.said = Folder.none
         let car = Folder(name: "Car service", at: Date(timeIntervalSince1970: 2000))
         car.state = .kept; car.said = Folder.none
-        let at = Date(timeIntervalSince1970: 1_798_000_000)
+        // The trip is ahead of the day of the run, and what a trip has to do with its mails counts from there.
+        let at = Date.now.addingTimeInterval(-3 * 86_400), first = Day(.now, .current).plus(days: 76), last = first.plus(days: 4)
         var garage = FolderMail(id: 10, box: 1, uid: 1, messageId: "<garage@nordlicht.example>", sender: "service@garage-nordlicht.example", name: "Garage Nordlicht", subject: "Service due for CA-8841", at: at, text: "Your car CA-8841 is due.")
         garage.place = .inside; garage.fits = .yes; garage.read = true; garage.readAt = at
-        var taxi = FolderMail(id: 11, box: 1, uid: 2, messageId: "<taxi@taxis.example>", sender: "receipts@taxis-lyon.example", name: "Taxis Lyon", subject: "Your ride receipt", at: Date(timeIntervalSince1970: 1_790_000_000), text: "Taxis Lyon on 2 November 2026. Total paid: 18.40 EUR.")
+        var taxi = FolderMail(id: 11, box: 1, uid: 2, messageId: "<taxi@taxis.example>", sender: "receipts@taxis-lyon.example", name: "Taxis Lyon", subject: "Your ride receipt", at: at.addingTimeInterval(-93 * 86_400), text: "Taxis Lyon on 2 November 2026. Total paid: 18.40 EUR.")
         taxi.place = .inside; taxi.fits = .yes; taxi.read = true; taxi.readAt = taxi.at
         var carMail = FolderMail(id: 12, box: 1, uid: 3, messageId: "<car@nordlicht.example>", sender: "service@garage-nordlicht.example", name: "Garage Nordlicht", subject: "Booking CA-8841", at: at, text: "Booked CA-8841.")
         carMail.number = "CA-8841"; carMail.place = .inside; carMail.fits = .yes; carMail.read = true; carMail.readAt = at
-        var stay = FolderEntry(id: 20, kind: .plan, words: "Hotel", value: "2027-03-12T15:00", quote: "Hotel", mail: 0, at: Date(timeIntervalSince1970: 1000))
-        stay.plan = Leg(type: Leg.stay, name: "Hotel", from: TripSpot(name: "Lyon", code: "LYS"), end: "2027-03-16T11:00").text
-        var train = FolderEntry(id: 21, kind: .plan, words: "Train home", value: "2027-03-16T18:00", quote: "Train home", mail: 0, at: Date(timeIntervalSince1970: 1000))
-        train.plan = Leg(type: Leg.train, number: "T1", from: TripSpot(name: "Lyon", code: "LYS"), to: TripSpot(name: "Paris", code: "PAR"), end: "2027-03-16T22:00").text
+        var stay = FolderEntry(id: 20, kind: .plan, words: "Hotel", value: first.iso + "T15:00", quote: "Hotel", mail: 0, at: Date(timeIntervalSince1970: 1000))
+        stay.plan = Leg(type: Leg.stay, name: "Hotel", from: TripSpot(name: "Lyon", code: "LYS"), end: last.iso + "T11:00").text
+        var train = FolderEntry(id: 21, kind: .plan, words: "Train home", value: last.iso + "T18:00", quote: "Train home", mail: 0, at: Date(timeIntervalSince1970: 1000))
+        train.plan = Leg(type: Leg.train, number: "T1", from: TripSpot(name: "Lyon", code: "LYS"), to: TripSpot(name: "Paris", code: "PAR"), end: last.iso + "T22:00").text
         trip.mails = [garage, taxi]; trip.entries = [stay, train]; car.mails = [carMail]
         a.store.context.insert(trip); a.store.context.insert(car); a.store.number(trip); a.store.number(car)
         try a.store.context.save()

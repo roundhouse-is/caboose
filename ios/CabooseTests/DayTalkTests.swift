@@ -10,6 +10,8 @@ import Testing
         init(_ seed: String = "tripday") throws {
             app = AppModel(store: try .temporary(), defaults: UserDefaults(suiteName: "day-talk-\(UUID().uuidString)")!, secrets: Secrets(saved: false))
             folder = DebugDay.seed(app, seed)
+            // A day that is over is not planned, and the trip is in April 2027.
+            app.folders.now = { Moment(Day("2027-04-10")!, 600).date(.current) }
         }
         var f: Folder { app.store.folder(folder)! }
         var last: PlanCard { cards.compactMap(\.plan).last! }
