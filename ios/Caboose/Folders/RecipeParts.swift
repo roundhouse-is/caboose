@@ -21,6 +21,10 @@ nonisolated enum RecipeParts {
         /// A folder whose bills would be drawn has none yet.
         case empty
         case papers, mails
+        /// What comes in the next days in Your people.
+        case coming([People.Row])
+        /// Everybody of Your people from A to Z, and how many are put `away`.
+        case everybody([People.Row], away: Int)
     }
 
     /// The parts of `r` for a folder with `cases`, or nil when nothing of it can be drawn. `senders` are those whose mails may be bills. While the
@@ -47,6 +51,15 @@ nonisolated enum RecipeParts {
         if let all { add(all) }
         if bills, sent > 0 { add(.sent(BillsPage.sentLine(sent))) }
         return parts.isEmpty ? nil : parts
+    }
+
+    /// The parts of `r` for Your people.
+    static func people(_ r: Recipe, _ book: People.Book) -> [Part] {
+        if book.people.isEmpty, book.away.isEmpty { return [.empty] }
+        return r.blocks.compactMap { b in
+            guard b.block == "section", b.rows == "person" else { return nil }
+            return switch b.of { case "coming_up": book.coming.isEmpty ? nil : .coming(book.coming); case "people": .everybody(book.all, away: book.away.count); default: nil }
+        }
     }
 
     /// A section of bill rows.

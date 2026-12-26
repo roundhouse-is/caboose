@@ -54,4 +54,14 @@ class RecipePartsTest {
     @Test fun `a recipe with nothing the app can draw is the general folder`() {
         assertNull(RecipeParts.of(Recipe(blocks = listOf(Block("summary"), Block("timeline"))), emptyList(), today))
     }
+
+    @Test fun `Your people draws what comes up and everybody, and the first visit alone`() {
+        val r = Recipes.builtin(Folder.PEOPLE)!!; val day = LocalDate.parse("2026-12-26")
+        fun book(vararg l: FolderEntry) = People.Book(l.toList(), day, java.time.ZoneOffset.UTC)
+        val sam = FolderEntry(id = 1, kind = "person", value = "Sam", quote = ""); val birthday = FolderEntry(id = 2, kind = "date", label = "birthday", value = "--12-28", about = 1, quote = "")
+        assertEquals(listOf(RecipeParts.Empty), RecipeParts.people(r, book()))
+        assertEquals(listOf(RecipeParts.Everybody::class), RecipeParts.people(r, book(sam)).map { it::class })
+        assertEquals(listOf(RecipeParts.Coming::class, RecipeParts.Everybody::class), RecipeParts.people(r, book(sam, birthday)).map { it::class })
+        assertEquals("somebody put away is not nobody", 1, (RecipeParts.people(r, book(sam.copy(label = "away"))).single() as RecipeParts.Everybody).away)
+    }
 }

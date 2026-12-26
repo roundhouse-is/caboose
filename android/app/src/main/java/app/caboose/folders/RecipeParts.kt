@@ -2,7 +2,7 @@ package app.caboose.folders
 
 /**
  * What a page drawn by a [Recipe] shows, block by block, see docs/design/generated-folders.md. A block that the app cannot draw yet draws
- * nothing, and a recipe that leaves nothing to draw is the general folder. The words are in [BillsPage]. Pure.
+ * nothing, and a recipe that leaves nothing to draw is the general folder. The words are in [BillsPage] and [People]. Pure.
  */
 object RecipeParts {
     sealed interface Part
@@ -21,6 +21,10 @@ object RecipeParts {
     data class Sent(val line: String) : Part
     /** A folder whose bills would be drawn has none yet. */
     data object Empty : Part
+    /** Your people: who has something in the next days. */
+    data class Coming(val rows: List<People.Row>) : Part
+    /** Your people: everybody on the list from A to Z, and how many are put away. */
+    data class Everybody(val rows: List<People.Row>, val away: Int) : Part
     data object Papers : Part
     data object Mails : Part
 
@@ -51,6 +55,15 @@ object RecipeParts {
             if (bills && sent > 0) add(Sent(BillsPage.sentLine(sent)))
         }
         return parts.distinct().takeIf { it.isNotEmpty() }
+    }
+
+    /** The parts of [r] for Your people. A folder with nobody in it has the first visit alone. */
+    fun people(r: Recipe, book: People.Book): List<Part> = if (book.people.isEmpty() && book.away.isEmpty()) listOf(Empty) else r.blocks.filter { it.block == "section" }.mapNotNull { b ->
+        when (b.of) {
+            "coming_up" -> Coming(book.coming).takeIf { it.rows.isNotEmpty() }
+            "people" -> Everybody(book.all, book.away.size)
+            else -> null
+        }
     }
 
     /** A section of bill rows. */

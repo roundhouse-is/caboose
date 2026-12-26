@@ -197,8 +197,8 @@ object FolderTidy {
 
         // 1. Moves and take-outs of each folder in scope.
         for (f in scope) {
-            if (f.folder.kind == Folder.HEALTH) continue
-            val others = open.filter { it.folder.id != f.folder.id && it.folder.kind != Folder.HEALTH }
+            if (f.folder.apart) continue
+            val others = open.filter { it.folder.id != f.folder.id && !it.folder.apart }
             val twins = others.filter { FolderFit.twin(f.mails, it.mails) }.map { it.folder.id }.toSet()
             for (m in f.mails.filter { !it.isPaper && it.place == FolderMail.IN && !it.own && !it.byPerson }) {
                 val ownOthers = FolderKey.of(f.mails.filter { it.id != m.id })
@@ -279,7 +279,7 @@ object FolderTidy {
         val pairs = ArrayList<Pair<TidyFolder, TidyFolder>>()
         for (i in open.indices) for (j in i + 1 until open.size) {
             val a = open[i]; val b = open[j]
-            if (a.folder.kind == Folder.HEALTH || b.folder.kind == Folder.HEALTH) continue
+            if (a.folder.apart || b.folder.apart) continue
             if (focus != null && a.folder.id != focus && b.folder.id != focus) continue
             pairs += a to b
         }
@@ -307,7 +307,7 @@ object FolderTidy {
 
         // 3. Split a folder that holds two numbers of two or more mails each.
         for (f in scope) {
-            if (f.folder.kind == Folder.HEALTH) continue
+            if (f.folder.apart) continue
             val mails = f.mails.filter { !it.isPaper && it.place == FolderMail.IN && !it.own && it.number.isNotEmpty() }
             val groups = mails.groupBy { it.number }
             if (groups.size != 2) continue
@@ -326,7 +326,7 @@ object FolderTidy {
 
         // 4. Close a folder that is finished or quiet.
         for (f in scope) {
-            if (f.folder.kind == Folder.HEALTH) continue
+            if (f.folder.apart) continue
             val state = FolderState(f.mails, f.entries, zone)
             if (state.stepCards.isNotEmpty()) continue
             val future = state.timeline.any { e ->

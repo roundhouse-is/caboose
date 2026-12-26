@@ -115,7 +115,8 @@ class MigrationTest {
         assertTrue(Regex("""Migration\(47, 48\)\s*\{\s*override fun migrate\([^)]*\)\s*\{\s*MIGRATION_ABOUT_ME""").containsMatchIn(src))
         assertTrue(Regex("""Migration\(48, 49\)\s*\{\s*override fun migrate\([^)]*\)\s*\{\s*app\.caboose\.shop\.MIGRATION_PRICE_WATCHES""").containsMatchIn(src))
         assertTrue(Regex("""Migration\(49, 50\)\s*\{\s*override fun migrate\([^)]*\)\s*\{\s*MIGRATION_INSIGHTS""").containsMatchIn(src))
-        assertTrue(src.contains("version = 50,"))
+        assertTrue(src.contains("app.caboose.folders.ENTRY_ABOUT_MOVE)"))
+        assertTrue(src.contains("version = 51,"))
     }
     @Test fun theTablesOfTheBillsLookAreTheOnesRoomExpects() {
         val want = created().filter { s -> listOf("`mail_spans`", "`mail_heads`", "`mail_senders`").any { it in s } }.toSet()
@@ -134,7 +135,7 @@ class MigrationTest {
         assertEquals(9, want.size)
         // A column that was added stands at the end of the table, also in the class, so both ways lead to the same statement.
         val made = app.caboose.folders.MIGRATION_13_14.toMutableList().apply { addAll((app.caboose.folders.MIGRATION_17_18 + app.caboose.folders.MIGRATION_18_19).filter { it.startsWith("CREATE") }) }
-        for (a in (app.caboose.folders.MIGRATION_15_16 + app.caboose.folders.MIGRATION_16_17 + app.caboose.folders.MIGRATION_17_18 + app.caboose.folders.MIGRATION_18_19 + app.caboose.folders.MIGRATION_19_20 + app.caboose.folders.MIGRATION_20_21 + app.caboose.folders.MIGRATION_21_22 + app.caboose.folders.MIGRATION_23_24 + app.caboose.folders.MIGRATION_25_26 + app.caboose.folders.MIGRATION_PAPER_READER + app.caboose.folders.MIGRATION_28_29 + app.caboose.folders.MIGRATION_30_31 + app.caboose.folders.MIGRATION_RECIPE + app.caboose.folders.MIGRATION_32_33 + app.caboose.folders.MIGRATION_33_34 + app.caboose.folders.MIGRATION_34_35 + app.caboose.folders.MIGRATION_41_42 + app.caboose.folders.MIGRATION_42_43 + app.caboose.folders.MIGRATION_43_44 + app.caboose.folders.MIGRATION_44_45).filter { it.startsWith("ALTER") }) {
+        for (a in (app.caboose.folders.MIGRATION_15_16 + app.caboose.folders.MIGRATION_16_17 + app.caboose.folders.MIGRATION_17_18 + app.caboose.folders.MIGRATION_18_19 + app.caboose.folders.MIGRATION_19_20 + app.caboose.folders.MIGRATION_20_21 + app.caboose.folders.MIGRATION_21_22 + app.caboose.folders.MIGRATION_23_24 + app.caboose.folders.MIGRATION_25_26 + app.caboose.folders.MIGRATION_PAPER_READER + app.caboose.folders.MIGRATION_28_29 + app.caboose.folders.MIGRATION_30_31 + app.caboose.folders.MIGRATION_RECIPE + app.caboose.folders.MIGRATION_32_33 + app.caboose.folders.MIGRATION_33_34 + app.caboose.folders.MIGRATION_34_35 + app.caboose.folders.MIGRATION_41_42 + app.caboose.folders.MIGRATION_42_43 + app.caboose.folders.MIGRATION_43_44 + app.caboose.folders.MIGRATION_44_45 + app.caboose.folders.MIGRATION_ENTRY_ABOUT).filter { it.startsWith("ALTER") }) {
             val (table, column) = Regex("ALTER TABLE (`\\w+`) ADD COLUMN (.+)").matchEntire(a)!!.destructured
             val i = made.indexOfFirst { it.startsWith("CREATE TABLE IF NOT EXISTS $table") }
             made[i] = made[i].let { c -> (c.indexOf(", FOREIGN KEY").takeIf { it > 0 } ?: c.lastIndexOf(')')).let { c.substring(0, it) + ", " + column + c.substring(it) } }
@@ -153,7 +154,7 @@ class MigrationTest {
         val at40 = (at30 + app.caboose.shop.MIGRATION_SHOP_GIFTS).toMutableList().also { applyAlters(it, app.caboose.shop.MIGRATION_SHOP_SPEND) }
         val at41 = at40.toMutableList().also { applyAlters(it, app.caboose.shop.MIGRATION_WAITING + app.caboose.shop.MIGRATION_SHOP_GIFT_LOOK + app.caboose.shop.MIGRATION_PRICE_WATCHES.filter { a -> a.startsWith("ALTER") }) }
         val at26 = at24.toMutableList().also { applyAlters(it, app.caboose.folders.MIGRATION_25_26) }
-        val at27 = at26.toMutableList().also { applyAlters(it, app.caboose.folders.MIGRATION_PAPER_READER + app.caboose.folders.MIGRATION_28_29 + app.caboose.folders.MIGRATION_30_31 + app.caboose.folders.MIGRATION_RECIPE + app.caboose.folders.MIGRATION_32_33 + app.caboose.folders.MIGRATION_33_34 + app.caboose.folders.MIGRATION_34_35 + app.caboose.folders.MIGRATION_41_42 + app.caboose.folders.MIGRATION_42_43 + app.caboose.folders.MIGRATION_43_44 + app.caboose.folders.MIGRATION_44_45) }
+        val at27 = at26.toMutableList().also { applyAlters(it, app.caboose.folders.MIGRATION_PAPER_READER + app.caboose.folders.MIGRATION_28_29 + app.caboose.folders.MIGRATION_30_31 + app.caboose.folders.MIGRATION_RECIPE + app.caboose.folders.MIGRATION_32_33 + app.caboose.folders.MIGRATION_33_34 + app.caboose.folders.MIGRATION_34_35 + app.caboose.folders.MIGRATION_41_42 + app.caboose.folders.MIGRATION_42_43 + app.caboose.folders.MIGRATION_43_44 + app.caboose.folders.MIGRATION_44_45 + app.caboose.folders.MIGRATION_ENTRY_ABOUT) }
         val folders = created().filter { ("`folders`" in it || "`folder_" in it) && "`shop_" !in it && "`mail_" !in it && "`price_watches`" !in it }.toSet()
         val shops = created().filter { "`shop_" in it }.toSet()
         assertEquals(folders, at27.toSet())
@@ -183,7 +184,7 @@ class MigrationTest {
     @Test fun theMigrationsFrom21Through29MatchRoom() {
         val at26 = app.caboose.folders.MIGRATION_13_14.toMutableList().apply { addAll((app.caboose.folders.MIGRATION_17_18 + app.caboose.folders.MIGRATION_18_19).filter { it.startsWith("CREATE") }) }
         applyAlters(at26, app.caboose.folders.MIGRATION_15_16 + app.caboose.folders.MIGRATION_16_17 + app.caboose.folders.MIGRATION_17_18 + app.caboose.folders.MIGRATION_18_19 + app.caboose.folders.MIGRATION_19_20 + app.caboose.folders.MIGRATION_20_21 + app.caboose.folders.MIGRATION_21_22)
-        val at28 = at26.toMutableList().also { applyAlters(it, app.caboose.folders.MIGRATION_23_24 + app.caboose.folders.MIGRATION_25_26 + app.caboose.folders.MIGRATION_PAPER_READER + app.caboose.folders.MIGRATION_28_29 + app.caboose.folders.MIGRATION_30_31 + app.caboose.folders.MIGRATION_RECIPE + app.caboose.folders.MIGRATION_32_33 + app.caboose.folders.MIGRATION_33_34 + app.caboose.folders.MIGRATION_34_35 + app.caboose.folders.MIGRATION_41_42 + app.caboose.folders.MIGRATION_42_43 + app.caboose.folders.MIGRATION_43_44 + app.caboose.folders.MIGRATION_44_45) }
+        val at28 = at26.toMutableList().also { applyAlters(it, app.caboose.folders.MIGRATION_23_24 + app.caboose.folders.MIGRATION_25_26 + app.caboose.folders.MIGRATION_PAPER_READER + app.caboose.folders.MIGRATION_28_29 + app.caboose.folders.MIGRATION_30_31 + app.caboose.folders.MIGRATION_RECIPE + app.caboose.folders.MIGRATION_32_33 + app.caboose.folders.MIGRATION_33_34 + app.caboose.folders.MIGRATION_34_35 + app.caboose.folders.MIGRATION_41_42 + app.caboose.folders.MIGRATION_42_43 + app.caboose.folders.MIGRATION_43_44 + app.caboose.folders.MIGRATION_44_45 + app.caboose.folders.MIGRATION_ENTRY_ABOUT) }
         val folders = created().filter { ("`folders`" in it || "`folder_" in it) && "`shop_" !in it && "`mail_" !in it && "`price_watches`" !in it }.toSet()
         assertEquals(folders, at28.toSet())
         val src = java.io.File("src/main/java/app/caboose/data/Db.kt").readText()

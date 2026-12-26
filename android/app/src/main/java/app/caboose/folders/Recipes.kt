@@ -58,7 +58,7 @@ object Recipes {
     val DATES = listOf("pay_by", "next_charge", "order_by", "return_by", "day", "when")
     val PERIODS = listOf("month", "year")
     val BY = listOf("category", "day", "state")
-    val SECTIONS = listOf("bills", "medical", "subscriptions", "one_off", "fines", "taxes", "medicines", "appointments", "results", "diagnoses", "people", "orders", "watches", "notes")
+    val SECTIONS = listOf("bills", "medical", "subscriptions", "one_off", "fines", "taxes", "medicines", "appointments", "results", "diagnoses", "people", "orders", "watches", "notes", "coming_up")
 
     private val REPEATS = setOf("section", "row", "group")
     private const val MOST_BLOCKS = 20
@@ -131,6 +131,7 @@ object Recipes {
     /** The recipe of a built-in kind, or null for the general folder. */
     fun builtin(kind: String): Recipe? = when (kind) {
         Folder.BILLS -> BILLS
+        Folder.PEOPLE -> PEOPLE
         else -> null
     }
 
@@ -142,5 +143,11 @@ object Recipes {
         Block("section", of = "subscriptions", rows = "subscription", sort = "next_charge", show = 5),
         Block("papers"),
         Block("mails"),
+    ))
+
+    /** Your people: what comes up, then everybody from A to Z. */
+    private val PEOPLE = Recipe(blocks = listOf(
+        Block("section", of = "coming_up", rows = "person", sort = "when"),
+        Block("section", of = "people", rows = "person", sort = "name"),
     ))
 }

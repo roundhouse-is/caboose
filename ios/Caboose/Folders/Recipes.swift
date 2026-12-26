@@ -56,7 +56,7 @@ nonisolated enum Recipes {
     static let dates = ["pay_by", "next_charge", "order_by", "return_by", "day", "when"]
     static let periods = ["month", "year"]
     static let by = ["category", "day", "state"]
-    static let sections = ["bills", "medical", "subscriptions", "one_off", "fines", "taxes", "medicines", "appointments", "results", "diagnoses", "people", "orders", "watches", "notes"]
+    static let sections = ["bills", "medical", "subscriptions", "one_off", "fines", "taxes", "medicines", "appointments", "results", "diagnoses", "people", "orders", "watches", "notes", "coming_up"]
 
     private static let repeats: Set<String> = ["section", "row", "group"]
     private static let mostBlocks = 20, mostShown = 20, mostDue = 3
@@ -142,7 +142,13 @@ nonisolated enum Recipes {
     static func of(_ kept: String) -> Recipe? { kept.isBlank ? nil : check(kept).recipe }
 
     /// The recipe of a built-in kind, or nil for the general folder.
-    static func builtin(_ kind: String) -> Recipe? { kind == Folder.bills ? bills : nil }
+    static func builtin(_ kind: String) -> Recipe? { kind == Folder.bills ? bills : kind == Folder.people ? people : nil }
+
+    /// Your people: what comes in the next days, then everybody from A to Z.
+    private static let people = Recipe(blocks: [
+        RecipeBlock("section", of: "coming_up", rows: "person", sort: "when"),
+        RecipeBlock("section", of: "people", rows: "person", sort: "name"),
+    ])
 
     /// Your bills: to pay next, the month's total, the cases by category, subscriptions, then the proof.
     private static let bills = Recipe(blocks: [

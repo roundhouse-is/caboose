@@ -73,7 +73,7 @@ nonisolated struct FolderState: Sendable {
         let asked = Set(told.asks.map(\.id)), put = Dictionary(told.entries.map { ($0.id, $0) }) { a, _ in a }
         let visibleSorted = told.entries.sorted { ($0.at, $0.id) > ($1.at, $1.id) }
         func healthOnly(_ e: FolderEntry) -> Bool { e.kind == .medicine || e.kind == .diagnosis || e.kind == .notice || e.kind == .candidate || (e.kind == .person && (e.label == "practice" || e.label == "patient")) }
-        let all = visibleSorted.filter { !healthOnly($0) && $0.kind != .term && $0.kind != .closed && !Self.quiet($0, mails, entries) }
+        let all = visibleSorted.filter { !healthOnly($0) && !People.kinds.contains($0.kind) && $0.kind != .term && $0.kind != .closed && !Self.quiet($0, mails, entries) }
         func known(_ e: FolderEntry) -> Bool { e.kind == .number || e.kind == .person }
         self.mails = mails; self.zone = zone; self.today = today; given = visible.filter { !asked.contains($0.id) }.map { $0.kind == .plan ? put[$0.id] ?? $0 : $0 }; newest = all
         let owing = Self.bills(all), groups = BillJoin.groups(owing)
@@ -705,7 +705,7 @@ nonisolated struct FolderState: Sendable {
             case .number, .person:
                 let same = sure.filter { $0.kind == e.kind && FolderState.same($0, e) }
                 return (same.first(where: \.mine) ?? same.first).flatMap { $0.id == e.id ? nil : $0.id }
-            case .event, .money, .plan, .stage, .item, .act, .invoice, .medicine, .diagnosis, .bill, .subscription, .candidate, .term, .spend, .route, .closed: return nil
+            case .event, .money, .plan, .stage, .item, .act, .invoice, .medicine, .diagnosis, .bill, .subscription, .candidate, .term, .spend, .route, .closed, .date, .like, .next, .owe: return nil
             }
         }
 

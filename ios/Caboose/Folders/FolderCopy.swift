@@ -45,6 +45,8 @@ nonisolated struct FolderCopy: Codable {
         var options: String?
         /// The place of an appointment or visit, as JSON like Android keeps it.
         var place: String?
+        /// In Your people: the entry of the person that it is about.
+        var about: Int?
     }
     var folders: [Row] = [], mails: [Mail] = [], entries: [Entry] = []
     var files: [File]?
@@ -95,7 +97,7 @@ nonisolated struct FolderCopy: Codable {
             for e in l.map({ FolderBill.renumbered(BillMail.renumbered(Closing.renumbered($0, ids), ids, mails: mails), ids) }) {
                 c.entries.append(.init(id: ids[e.id] ?? 0, folderId: f.code, kind: e.kind.rawValue, label: e.label, words: e.words, value: e.value, who: e.kind == .step ? e.yours ? mine : "them" : (e.who ?? ""), due: e.due, quote: e.quote, source: e.said ? said : e.added ? added : e.posted ? letter : written, sourceId: e.message.map(message) ?? (e.posted ? card(e, f) : mails[e.mail] ?? 0), at: e.at.milliseconds,
                     doubt: e.doubt?.rawValue ?? "", confirmed: e.confirmed, replacedBy: e.replaced.flatMap { ids[$0] }, fix: e.fix?.rawValue ?? "", fixedAt: e.fixed?.milliseconds ?? 0, was: e.was ?? "", plan: e.plan ?? "",
-                    reply: e.reply == true ? true : nil, options: e.options?.isEmpty == false ? FolderReply.encode(e.options ?? []) : nil, place: TripPlace.text(e.place).isEmpty ? nil : TripPlace.text(e.place)))
+                    reply: e.reply == true ? true : nil, options: e.options?.isEmpty == false ? FolderReply.encode(e.options ?? []) : nil, place: TripPlace.text(e.place).isEmpty ? nil : TripPlace.text(e.place), about: e.about.flatMap { ids[$0] }))
             }
             numbers[f.id] = ids
             c.folders[c.folders.count - 1].told = f.told.renumbered(ids, mails).text
@@ -164,7 +166,7 @@ nonisolated struct FolderCopy: Codable {
         e.plan = r.plan.flatMap { $0.isEmpty ? nil : $0 }
         e.reply = r.reply == true ? true : false
         e.options = r.options.flatMap { FolderReply.decode($0) }
-        e.place = TripPlace.parse(r.place)
+        e.place = TripPlace.parse(r.place); e.about = r.about.flatMap { $0 > 0 ? $0 : nil }
         return e
     }
 }

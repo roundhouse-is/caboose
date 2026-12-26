@@ -179,6 +179,8 @@ struct FolderRecipe<Head: View, Work: View, Papers: View, Mails: View>: View {
         // What was asked comes before the papers, as on every folder page.
         case .papers: work(); papers()
         case .mails: mails()
+        // Your people draws its own, see `PeopleRows`.
+        case .coming, .everybody: EmptyView()
         }
     }
 

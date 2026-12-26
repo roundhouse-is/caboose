@@ -14,6 +14,8 @@ import SwiftData
     nonisolated static let bills = "bills"
     /// A trip folder: its page is drawn from the frame of the trip.
     static let tripKind = "trip"
+    /// The kind of Your people, drawn by its recipe from what the person wrote.
+    nonisolated static let people = "people"
     var id = UUID()
     /// What a backup and a chat call it, where the `id` is too long. 0 until it has one, see `Store.number`.
     var code = 0
@@ -64,6 +66,9 @@ import SwiftData
     var shown: String { let g = given.trimmingCharacters(in: .whitespacesAndNewlines); return g.isEmpty ? name : g }
     var isHealth: Bool { kindName == Self.healthKind }
     var isBills: Bool { kindName == Self.bills }
+    var isPeople: Bool { kindName == Self.people }
+    /// Nothing goes from it to another folder or from another folder to it, and nothing tidies it.
+    var apart: Bool { isHealth || isPeople }
     var state: State { get { State(rawValue: stateName) ?? .removed } set { stateName = newValue.rawValue } }
 
     /// What was said of its reminders, and the switch for them.
@@ -105,7 +110,7 @@ import SwiftData
         func headline(_ s: FolderState) -> [String] { s.next.map { [$0.words, $0.by?.iso ?? "", "\($0.yours)"] } ?? [] }
         let before = FolderState(all, old, zone: zone), after = FolderState(all, new, zone: zone)
         entries = new
-        if before.stepCards.map(\.id) != after.stepCards.map(\.id) || headline(before) != headline(after) { said = isHealth || isBills ? Self.none : "" }
+        if before.stepCards.map(\.id) != after.stepCards.map(\.id) || headline(before) != headline(after) { said = apart || isBills ? Self.none : "" }
     }
     /// The links of the steps `ids` with the answers that are kept now.
     func relink(_ ids: Set<Int>, _ zone: TimeZone) {
@@ -137,7 +142,7 @@ import SwiftData
         if pruned.count != t.movedSame.count { t.movedSame = pruned; told = t }
         let known = t.movedSame
         entries = FolderState.settle(entries, mails, zone: zone, sameTask: sameTask ?? FolderState.answered(known))
-        said = isHealth || isBills ? Self.none : ""
+        said = apart || isBills ? Self.none : ""
     }
     /// `done` is all that the card `letter` says is done now. What it said before and says no more is taken back.
     func letter(_ letter: UUID, done: [FolderEntry]) {
@@ -281,7 +286,7 @@ nonisolated struct FolderMail: Codable, Identifiable, Equatable, Sendable {
 /// message, which alone decides what is newer.
 nonisolated struct FolderEntry: Codable, Identifiable, Hashable, Sendable {
     /// `closed` is the word of the person that a moment of a booking is done, see `Closing`.
-    enum Kind: String, Codable { case event, deadline, appointment, step, number, person, money, plan, stage, item, expect, returns, act, invoice, medicine, diagnosis, notice, bill, subscription, candidate, term, spend, route, closed }
+    enum Kind: String, Codable { case event, deadline, appointment, step, number, person, money, plan, stage, item, expect, returns, act, invoice, medicine, diagnosis, notice, bill, subscription, candidate, term, spend, route, closed, date, like, next, owe }
     /// `compare` when it does not agree with its sentence, `new` when a stranger could have asked for it, `asks` when it speaks against a decision
     /// of the person, `awaits` when read from a health paper and waiting for the person's Keep.
     enum Doubt: String, Codable { case compare, new, asks, awaits }
@@ -326,6 +331,8 @@ nonisolated struct FolderEntry: Codable, Identifiable, Hashable, Sendable {
     var options: [ReplyOption]? = nil
     /// The place of an appointment or visit.
     var place: TripPlace? = nil
+    /// In Your people: the number of the person that it is about. Nil for a person of the list.
+    var about: Int? = nil
 
     /// The person added it directly from the folder page or a receipt.
     var added: Bool { mail == 0 && message == nil }

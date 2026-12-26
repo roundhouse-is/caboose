@@ -101,7 +101,7 @@ nonisolated enum FolderCheck {
             else if BillJoin.numbers.contains(e.label) { has(e.quote, e.value) }
             else if e.label == "paid_day" || e.label == "due" { named(e.value, e.quote, sent, e.said, paper: text) }
             else { BillPaper.right(e, sent, said: e.said) }        case .subscription: (e.label == "start" || e.label == "cancel_by") ? named(e.value, e.quote, sent, e.said, paper: text) : true
-        case .event, .plan, .stage, .item, .expect, .returns, .act, .invoice, .medicine, .diagnosis, .notice, .candidate, .term, .spend, .closed: true
+        case .event, .plan, .stage, .item, .expect, .returns, .act, .invoice, .medicine, .diagnosis, .notice, .candidate, .term, .spend, .closed, .date, .like, .next, .owe: true
         }
         // The digits of what a person said have to stand in its sentence. A bill entry's value is checked by the bill's own case rules, and its
         // words are the state's, not the value's, so it is not held to them.

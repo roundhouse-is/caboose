@@ -453,7 +453,7 @@ nonisolated enum FolderRead {
         let m = pieces[n - 1].mail, message = pieces[n - 1].message, asked = word(o, "kind").lowercased(), done = message != nil && asked == FolderEntry.done, k = done ? "event" : asked
         if k == "plan" { return plan(o, m, zone, message: message) }
         let value = String(word(o, "value").prefix(120)), words = MailText.header(word(o, "words")), quote = String(word(o, "quote").prefix(600))
-        guard let kind = kinds[k] ?? FolderEntry.Kind(rawValue: k), !quote.isEmpty else { return nil }
+        guard let kind = kinds[k] ?? FolderEntry.Kind(rawValue: k), !People.kinds.contains(kind), !quote.isEmpty else { return nil }
         let valued = kind != .event && kind != .step
         guard !(valued ? value : words).isEmpty || kind == BillPaper.kind && BillPaper.kinds.contains(word(o, "label")) else { return nil }
         // A step whose sentence is not in its mail has nothing that the person could hold it against, and would only ask them to look.

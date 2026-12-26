@@ -12,6 +12,8 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.caboose.data.AppDb
 import app.caboose.data.MIGRATION_ABOUT_ME
 import app.caboose.data.MIGRATION_INSIGHTS
+import app.caboose.folders.ENTRY_ABOUT_MOVE
+import app.caboose.folders.MIGRATION_ENTRY_ABOUT
 import app.caboose.folders.MIGRATION_41_42
 import app.caboose.folders.MIGRATION_42_43
 import app.caboose.folders.MIGRATION_43_44
@@ -62,7 +64,7 @@ class ShopMigrationTest {
                 sql.replace(", `hintAt` INTEGER NOT NULL DEFAULT 0", "").replace(", `photoKind` TEXT NOT NULL DEFAULT '', `shows` TEXT NOT NULL DEFAULT '', `lookedAt` INTEGER NOT NULL DEFAULT 0, `photoBy` TEXT NOT NULL DEFAULT '', `codes` TEXT NOT NULL DEFAULT ''", "")
             } else if (sql.contains("CREATE TABLE IF NOT EXISTS `shop_gifts`")) {
                 sql.replace(", `look` TEXT NOT NULL DEFAULT ''", "")
-            } else (MIGRATION_ABOUT_ME + MIGRATION_INSIGHTS).filter { sql.contains("CREATE TABLE IF NOT EXISTS ${it.split(" ")[2]} ") }.fold(sql) { s, add -> s.replace(", " + add.substringAfter("ADD COLUMN "), "") }
+            } else (MIGRATION_ABOUT_ME + MIGRATION_INSIGHTS + MIGRATION_ENTRY_ABOUT).filter { sql.contains("CREATE TABLE IF NOT EXISTS ${it.split(" ")[2]} ") }.fold(sql) { s, add -> s.replace(", " + add.substringAfter("ADD COLUMN "), "") }
             if ("price_watches" !in v40) raw.execSQL(listOf("`piecesKnown` INTEGER NOT NULL DEFAULT 0", "`foundAt` INTEGER NOT NULL DEFAULT 0", "`note` TEXT NOT NULL DEFAULT ''", "`takesUsed` INTEGER NOT NULL DEFAULT -1", "`sold` INTEGER NOT NULL DEFAULT 0", "`lowCents` INTEGER NOT NULL DEFAULT -1")
                 .fold(v40) { s, c -> if ("shop_watches" in v40 || "shop_prices" in v40 || "shop_deals" in v40) s.replace(", $c", "") else s })
         }
@@ -123,6 +125,7 @@ class ShopMigrationTest {
                         MIGRATION_INSIGHTS.forEach { db.execSQL(it) }
                     }
                 },
+                ENTRY_ABOUT_MOVE,
             )
             .allowMainThreadQueries()
             .build()

@@ -322,6 +322,7 @@ struct FolderWork {
 
     /// Puts the mail `m` of the mailbox `box` into the folder `f` by the person's word. False when it was in it already.
     func put(_ f: Folder, _ box: Mailbox, _ m: Mail) -> Bool {
+        if f.isPeople { return false }
         let r = Self.row(box, m), all = f.mails
         if let had = all.first(where: { !$0.isPaper && !$0.messageId.isEmpty && $0.messageId == r.messageId }) {
             if had.place == .inside { return false }
@@ -337,6 +338,7 @@ struct FolderWork {
 
     /// Puts the mail `m` of `box` into folder `f` by the person's word, bringing earlier mails in the same thread and moving waiting mails in.
     func addMail(_ f: Folder, _ box: Mailbox, _ m: Mail) async throws -> AddMailResult {
+        if f.isPeople { throw ToolFault(People.only) }
         let r = Self.row(box, m)
         let refs = Array(r.refs.prefix(10))
         var earlier: [FolderMail] = []
@@ -470,12 +472,12 @@ struct FolderWork {
     // MARK: Looking again
 
     /// Whether the mailboxes have not been looked at for a while, or the person asks for it. Never for a closed folder or without a mailbox.
-    func due(_ f: Folder, asked: Bool = false) -> Bool { f.state == .kept && ReadLine.lookRuns(hasMail: !mail.boxes().isEmpty) && (asked || !(0..<Self.pause).contains(now().timeIntervalSince(f.checked)) || unfinished(f)) }
+    func due(_ f: Folder, asked: Bool = false) -> Bool { f.state == .kept && !f.isPeople && ReadLine.lookRuns(hasMail: !mail.boxes().isEmpty) && (asked || !(0..<Self.pause).contains(now().timeIntervalSince(f.checked)) || unfinished(f)) }
 
     /// Looks for mails that came since the last look and places them by the rules. What fits is in and gets read next, the rest waits. Gives why
     /// a mailbox could not be asked, one sentence for each. `far` hears how far the first look through the span of Your bills is.
     func look(_ id: UUID, _ far: @escaping (Int, Int) -> Void = { _, _ in }) async throws -> [String] {
-        guard let f = open(id), ReadLine.lookRuns(hasMail: !mail.boxes().isEmpty) else { return [] }
+        guard let f = open(id), !f.isPeople, ReadLine.lookRuns(hasMail: !mail.boxes().isEmpty) else { return [] }
         let at = now(), today = Day(at, zone)
         if f.isBills { return try await BillLook(self, f, at: at, today: today, progress: far).run() }
         let isHealth = f.isHealth
@@ -757,7 +759,7 @@ struct FolderWork {
     func move(from: Folder, mails: [Int] = [], entries: [Int] = [], to: Folder, createdTo: Bool = false) -> FolderMoveReceipt? {
         guard from.id != to.id, from.state != .removed, to.state != .removed else { return nil }
         // A health paper stays behind the lock: nothing of Your health goes to another folder.
-        if from.isHealth && !to.isHealth { return nil }
+        if from.isHealth && !to.isHealth || from.isPeople || to.isPeople { return nil }
         let fromMails = from.mails, toMails = to.mails, fromEntries = from.entries, toEntries = to.entries
         let byId = Dictionary(fromMails.map { ($0.id, $0) }) { a, _ in a }
         var explicitMails = Set<Int>(), explicitPapers = Set<Int>(), directEntries = Set<Int>()
@@ -887,7 +889,7 @@ struct FolderWork {
     /// cannot be put together.
     func join(keep: Folder, other: Folder, name: String? = nil) async -> FolderMoveReceipt? {
         guard keep.id != other.id, keep.state != .removed, other.state != .removed else { return nil }
-        if keep.isHealth || other.isHealth { return nil }
+        if keep.apart || other.apart { return nil }
         if store.shopPage(for: keep.id) != nil || store.shopPage(for: other.id) != nil { return nil }
         let oldFrom = FolderMoveSide(keep), oldTo = FolderMoveSide(other)
         let keepMails = keep.mails, otherMails = other.mails
@@ -1113,9 +1115,9 @@ struct FolderWork {
     }
     /// Undo of `rename`: puts back what `given` was.
     func restoreGiven(_ f: Folder, _ given: String) { if f.given != given { f.given = given; save() } }
-    /// The folder as it is now, unless it is gone.
+    /// The folder as it is now, unless it is gone. Your people is written by `savePeople` alone, which takes out all that is about a person with them.
     private func editable(_ f: Folder) -> Folder? {
-        guard let cur = store.folder(f.id), cur.state != .removed else { return nil }
+        guard let cur = store.folder(f.id), cur.state != .removed, !cur.isPeople else { return nil }
         return cur
     }
     /// Puts back mails and entries as they were before the last word of the person.
@@ -1389,7 +1391,7 @@ struct FolderWork {
     /// Reads the mails of the folder that were not read yet, the oldest first, and then writes the sentences anew. `progress` gets how many of
     /// how many are done.
     func read(_ id: UUID, _ progress: (Int, Int) -> Void = { _, _ in }) async throws {
-        guard let f = open(id) else { return }
+        guard let f = open(id), !f.isPeople else { return }
         // A waiting receipt is read by the small list, once, and not again by the page that opens.
         if store.shopWaiting(for: id) != nil { return }
         // A mail still marked as being read took the app down with it. It is not read again, so the reading goes on past it.

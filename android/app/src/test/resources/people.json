@@ -1,0 +1,237 @@
+{
+  "about": "Your people, see docs/design/your-people.md. 'births' is what a person types as a birthday or an age, with what is kept and the line under the field. An empty value was not understood. In 'books' an entry has only what differs from: said on 2026-12-16, not about anybody. A row is 'title | line | extra', a part of a page starts with '#', the box on top with '!', and a row to tick with '[ ]'.",
+  "today": "2026-12-26",
+  "births": [
+    {"text": "14 June", "value": "--06-14", "echo": "14 June, year not known"},
+    {"text": "14 June 1950", "value": "1950-06-14", "echo": "14 June 1950, 76 now"},
+    {"text": "June 14, 1950", "value": "1950-06-14", "echo": "14 June 1950, 76 now"},
+    {"text": " 14th of june 1950 ", "value": "1950-06-14", "echo": "14 June 1950, 76 now"},
+    {"text": "14.6.2019", "value": "2019-06-14", "echo": "14 June 2019, 7 now"},
+    {"text": "14/6/2019", "value": "2019-06-14", "echo": "14 June 2019, 7 now"},
+    {"text": "6/14/2019", "us": true, "value": "2019-06-14", "echo": "14 June 2019, 7 now"},
+    {"text": "14.6.", "value": "--06-14", "echo": "14 June, year not known"},
+    {"text": "2019-06-14", "value": "2019-06-14", "echo": "14 June 2019, 7 now"},
+    {"text": "May 2021", "value": "2021-05", "echo": "May 2021, 5 now"},
+    {"text": "2021", "value": "2021", "echo": "2021, 4 or 5 now"},
+    {"text": "5", "value": "age:5", "echo": "5 now. Caboose counts on from today"},
+    {"text": "5 years old", "value": "age:5", "echo": "5 now. Caboose counts on from today"},
+    {"text": "29 February", "value": "--02-29", "echo": "29 February, year not known"},
+    {"text": "29 February 2019", "value": "", "echo": ""},
+    {"text": "31 February", "value": "", "echo": ""},
+    {"text": "14 June 2050", "value": "", "echo": ""},
+    {"text": "14.6.19", "value": "", "echo": ""},
+    {"text": "1700", "value": "", "echo": ""},
+    {"text": "June", "value": "", "echo": ""},
+    {"text": "in summer", "value": "", "echo": ""},
+    {"text": "", "value": "", "echo": ""}
+  ],
+  "ages": [
+    {"value": "2019-01-03", "today": "2026-12-26", "age": "7"},
+    {"value": "2019-01-03", "today": "2027-01-03", "age": "8"},
+    {"value": "2020-02-29", "today": "2027-02-27", "age": "6"},
+    {"value": "2020-02-29", "today": "2027-02-28", "age": "7"},
+    {"value": "2021-05", "today": "2026-04-30", "age": "4"},
+    {"value": "2021-05", "today": "2026-05-10", "age": "4 or 5"},
+    {"value": "2021-05", "today": "2026-06-01", "age": "5"},
+    {"value": "2021", "today": "2026-12-26", "age": "4 or 5"},
+    {"value": "2026-10-02", "today": "2026-12-26", "age": "under 1"},
+    {"value": "2026", "today": "2026-12-26", "age": "under 1"},
+    {"value": "--06-14", "today": "2026-12-26", "age": ""},
+    {"value": "age:2", "on": "2026-03-07", "today": "2026-03-31", "age": "2"},
+    {"value": "age:2", "on": "2026-03-07", "today": "2026-12-26", "age": "2 or 3"},
+    {"value": "age:2", "on": "2026-03-07", "today": "2027-03-01", "age": "3"},
+    {"value": "age:2", "on": "2026-03-07", "today": "2027-04-01", "age": "3 or 4"}
+  ],
+  "next": [
+    {"value": "--01-10", "today": "2026-12-26", "next": "2027-01-10"},
+    {"value": "1950-12-26", "today": "2026-12-26", "next": "2026-12-26"},
+    {"value": "2020-02-29", "today": "2026-12-26", "next": "2027-02-28"},
+    {"value": "--02-29", "today": "2028-01-05", "next": "2028-02-29"},
+    {"value": "2021-05", "today": "2026-12-26", "next": ""},
+    {"value": "2021", "today": "2026-12-26", "next": ""}
+  ],
+  "books": [
+    {
+      "name": "the folder and its pages",
+      "entries": [
+        {"id": 1, "kind": "person", "value": "Noor Haddad", "words": "my partner"},
+        {"id": 2, "kind": "date", "label": "once", "words": "Interview at Lindqvist", "value": "2026-12-28T10:00", "about": 1},
+        {"id": 3, "kind": "next", "words": "Ask how the interview went", "about": 1},
+        {"id": 4, "kind": "next", "words": "The boiler man comes on Monday", "about": 1, "on": "2026-12-26"},
+        {"id": 5, "kind": "owe", "words": "Book the table", "due": "2027-01-03", "about": 1, "on": "2026-12-19"},
+        {"id": 6, "kind": "person", "words": "mother", "about": 1},
+        {"id": 7, "kind": "date", "label": "birthday", "value": "1957-01-03", "about": 6},
+        {"id": 8, "kind": "date", "label": "birthday", "value": "--03-02", "about": 1},
+        {"id": 9, "kind": "like", "words": "Dark chocolate, no nuts", "about": 1, "on": "2026-03-07"},
+        {"id": 10, "kind": "person", "value": "Ada Lindner", "words": "my niece"},
+        {"id": 11, "kind": "date", "label": "birthday", "value": "2019-01-03", "about": 10},
+        {"id": 12, "kind": "person", "value": "Ilse", "words": "your grandmother"},
+        {"id": 13, "kind": "person", "value": "Sam Okafor", "words": "a friend from school"},
+        {"id": 14, "kind": "person", "value": "Priya", "words": "partner", "about": 13},
+        {"id": 15, "kind": "person", "value": "Mira", "words": "daughter", "about": 13},
+        {"id": 16, "kind": "date", "label": "birthday", "value": "2021-05", "about": 15},
+        {"id": 17, "kind": "person", "value": "Tobi", "words": "son", "about": 13},
+        {"id": 18, "kind": "date", "label": "birthday", "value": "age:2", "about": 17, "on": "2026-03-07"},
+        {"id": 19, "kind": "date", "label": "birthday", "value": "--01-10", "about": 13},
+        {"id": 20, "kind": "date", "label": "once", "words": "Moving", "value": "2027-02-01", "about": 13, "on": "2026-12-26"},
+        {"id": 21, "kind": "owe", "words": "Your drill is with Sam", "about": 13},
+        {"id": 22, "kind": "next", "words": "Return the book", "label": "done", "value": "2026-12-20", "about": 13},
+        {"id": 23, "kind": "person", "value": "Lost", "about": 99}
+      ],
+      "coming": ["Noor | Interview at Lindqvist, Mon 28 Dec", "Ada | Turns 8 on Sun 3 Jan"],
+      "all": ["Ada Lindner | Your niece", "Ilse | Your grandmother", "Noor Haddad | Your partner", "Sam Okafor | Priya. Mira, 5. Tobi, 2 or 3 | Birthday Sun 10 Jan"],
+      "stand": "Noor: Interview at Lindqvist, Mon 28 Dec",
+      "pages": {
+        "1": ["Your partner", "! Interview at Lindqvist | Mon 28 Dec, 10:00 | You wrote this on Wed 16 Dec",
+          "# For next time", "[ ] Ask how the interview went | You wrote this on Wed 16 Dec", "[ ] The boiler man comes on Monday | You wrote this today",
+          "# Open between you", "[ ] Book the table | By Sun 3 Jan",
+          "# Close to Noor", "Mother, 69 | Turns 70 on Sun 3 Jan",
+          "# Dates", "Birthday | 2 March",
+          "# Likes", "Dark chocolate, no nuts"],
+        "10": ["Your niece", "! Turns 8 | Sun 3 Jan | Born 3 January 2019"],
+        "12": ["Your grandmother"],
+        "13": ["A friend from school",
+          "# Open between you", "[ ] Your drill is with Sam | You wrote this on Wed 16 Dec",
+          "# Close to Sam", "Priya | Partner", "Mira, 5 | Daughter, born May 2021", "Tobi, 2 or 3 | Son. You wrote \"2\" in March 2026",
+          "# Dates", "Birthday | Sun 10 Jan", "Moving | Mon 1 Feb",
+          "# ", "Done | 1"]
+      }
+    },
+    {
+      "name": "dates of every kind",
+      "entries": [
+        {"id": 1, "kind": "person", "value": "Lena Brandt"},
+        {"id": 2, "kind": "date", "label": "birthday", "value": "1986-06-14", "about": 1},
+        {"id": 3, "kind": "date", "label": "yearly", "words": "Wedding day", "value": "2015-01-20", "about": 1},
+        {"id": 4, "kind": "date", "label": "yearly", "words": "Name day", "value": "2026-08-18", "about": 1},
+        {"id": 5, "kind": "date", "label": "once", "words": "Exam", "value": "2026-11-05", "about": 1},
+        {"id": 6, "kind": "date", "label": "once", "words": "Trip to Oslo", "value": "2025-05-02", "about": 1},
+        {"id": 7, "kind": "date", "label": "once", "words": "Moving in", "value": "2028-03-01", "about": 1},
+        {"id": 8, "kind": "person", "value": "Lena Moser"},
+        {"id": 9, "kind": "date", "label": "birthday", "value": "1990", "about": 8},
+        {"id": 10, "kind": "person", "value": "Aunt Vera"},
+        {"id": 11, "kind": "date", "label": "birthday", "value": "age:61", "about": 10, "on": "2026-12-26"},
+        {"id": 12, "kind": "person", "value": "Mr Quist"},
+        {"id": 13, "kind": "date", "label": "birthday", "value": "1970-04", "about": 12}
+      ],
+      "coming": [],
+      "all": ["Aunt Vera", "Lena Brandt", "Lena Moser", "Mr Quist"],
+      "stand": "4 people",
+      "pages": {
+        "1": ["# Dates", "Birthday | 14 June 1986, 40 now", "Wedding day | Wed 20 Jan, every year", "Name day | 18 August, every year", "Moving in | Wed 1 Mar 2028", "Exam | Thu 5 Nov", "Trip to Oslo | Fri 2 May 2025"],
+        "8": ["# Dates", "Born | 1990, 35 or 36 now"],
+        "10": ["# Dates", "Age | 61. You wrote \"61\" in December 2026"],
+        "12": ["# Dates", "Born | April 1970, 56 now"]
+      }
+    },
+    {
+      "name": "today, tomorrow and late",
+      "entries": [
+        {"id": 1, "kind": "person", "value": "Noor Haddad"},
+        {"id": 2, "kind": "date", "label": "birthday", "value": "--12-26", "about": 1},
+        {"id": 3, "kind": "person", "value": "Sam Okafor"},
+        {"id": 4, "kind": "person", "value": "Mira", "words": "daughter", "about": 3},
+        {"id": 5, "kind": "date", "label": "birthday", "value": "2020-12-27", "about": 4},
+        {"id": 6, "kind": "person", "value": "Ada Lindner"},
+        {"id": 7, "kind": "owe", "words": "Send the pictures", "due": "2026-12-14", "about": 6},
+        {"id": 8, "kind": "next", "words": "Ask about the job", "due": "2026-12-26", "about": 6},
+        {"id": 9, "kind": "person", "value": "Ilse"},
+        {"id": 10, "kind": "date", "label": "once", "words": "Operation", "value": "2026-12-26T08:30", "about": 9},
+        {"id": 11, "kind": "person", "value": "Far Off"},
+        {"id": 12, "kind": "date", "label": "once", "words": "Exam", "value": "2027-01-10", "about": 11},
+        {"id": 13, "kind": "date", "label": "once", "words": "Course", "value": "2026-12-25", "about": 11},
+        {"id": 14, "kind": "person", "words": "mother", "about": 11},
+        {"id": 15, "kind": "date", "label": "birthday", "value": "--01-09", "about": 14}
+      ],
+      "coming": ["Ada | Send the pictures, was due Mon 14 Dec", "Ilse | Operation, today, 08:30", "Noor | Birthday today", "Sam | Mira turns 6 tomorrow", "Far | Mother, birthday on Sat 9 Jan"],
+      "all": ["Ada Lindner", "Far Off | Mother", "Ilse", "Noor Haddad", "Sam Okafor | Mira, 5"],
+      "stand": "Ada: Send the pictures, was due Mon 14 Dec",
+      "pages": {
+        "1": ["! Birthday | Today"],
+        "3": ["# Close to Sam", "Mira, 5 | Daughter. Turns 6 tomorrow"],
+        "6": ["# For next time", "[ ] Ask about the job | By today", "# Open between you", "[ ] Send the pictures | Was due Mon 14 Dec"],
+        "9": ["! Operation | Today, 08:30 | You wrote this on Wed 16 Dec"],
+        "11": ["# Close to Far", "Mother | Birthday on Sat 9 Jan", "# Dates", "Exam | Sun 10 Jan", "Course | Fri 25 Dec"]
+      }
+    },
+    {
+      "name": "put away",
+      "entries": [
+        {"id": 1, "kind": "person", "value": "Émile Roux", "words": "neighbour"},
+        {"id": 2, "kind": "person", "value": "Old Friend", "label": "away"},
+        {"id": 3, "kind": "date", "label": "birthday", "value": "--12-28", "about": 2},
+        {"id": 4, "kind": "person", "value": "Zoe", "about": 1},
+        {"id": 5, "kind": "like", "words": "Orchids", "about": 1}
+      ],
+      "coming": [],
+      "all": ["Émile Roux | Zoe"],
+      "stand": "1 person",
+      "away": ["Old Friend"],
+      "find": {"emile": ["Émile Roux | Zoe"], "zoe": ["Émile Roux | Zoe"], "orch": ["Émile Roux | Zoe"], "neigh roux": ["Émile Roux | Zoe"], "friend": ["Old Friend | Put away"], "nobody": [], " ": []},
+      "pages": {"2": ["! Birthday | Mon 28 Dec"]}
+    },
+    {"name": "nobody yet", "entries": [], "coming": [], "all": [], "stand": "Nobody here yet", "pages": {}},
+    {
+      "name": "born today",
+      "entries": [
+        {"id": 1, "kind": "person", "value": "Sam Okafor"},
+        {"id": 2, "kind": "person", "value": "Mira", "words": "daughter", "about": 1},
+        {"id": 3, "kind": "date", "label": "birthday", "value": "2026-12-26", "about": 2, "on": "2026-12-26"},
+        {"id": 4, "kind": "person", "value": "Tobi"},
+        {"id": 5, "kind": "date", "label": "birthday", "value": "2026-12-26", "about": 4, "on": "2026-12-26"},
+        {"id": 6, "kind": "date", "label": "once", "words": "First visit", "value": "2026-12-26T16:00", "about": 4},
+        {"id": 7, "kind": "person", "value": "Una"},
+        {"id": 8, "kind": "date", "label": "birthday", "value": "2025-12-26", "about": 7}
+      ],
+      "coming": ["Sam | Mira born today", "Tobi | Born today", "Una | Turns 1 today"],
+      "all": ["Sam Okafor | Mira, under 1", "Tobi", "Una"],
+      "stand": "Sam: Mira born today",
+      "pages": {
+        "1": ["# Close to Sam", "Mira, under 1 | Daughter. Born today"],
+        "4": ["! Born today | 26 December 2026", "# Dates", "First visit | Sat 26 Dec, 16:00"],
+        "7": ["! Turns 1 | Today | Born 26 December 2025"]
+      }
+    }
+  ],
+  "told": {
+    "entries": [
+      {"id": 1, "kind": "person", "value": "Noor Haddad", "words": "my partner"},
+      {"id": 2, "kind": "like", "words": "Dark chocolate", "about": 1},
+      {"id": 3, "kind": "person", "value": "Sam Okafor", "words": "a friend from school"},
+      {"id": 4, "kind": "person", "value": "Tobi", "words": "son", "about": 3},
+      {"id": 5, "kind": "date", "label": "birthday", "value": "age:2", "about": 4, "on": "2026-03-07"},
+      {"id": 6, "kind": "date", "label": "birthday", "value": "1990-01-10", "about": 3},
+      {"id": 7, "kind": "date", "label": "yearly", "words": "Wedding day", "value": "2015-05-20", "about": 3},
+      {"id": 8, "kind": "date", "label": "once", "words": "Moving", "value": "2027-02-01T09:00", "about": 3},
+      {"id": 9, "kind": "next", "words": "Ask about the move", "about": 3},
+      {"id": 10, "kind": "owe", "words": "Your drill is with Sam", "due": "2027-01-05", "about": 3},
+      {"id": 11, "kind": "owe", "words": "The ladder", "label": "done", "value": "2026-12-20", "about": 3},
+      {"id": 12, "kind": "person", "value": "Old Friend", "label": "away"}
+    ],
+    "first": 3,
+    "lines": [
+      "Sam Okafor: a friend from school",
+      "- Close to them: Tobi, son, 2 or 3",
+      "- Birthday: 10 January 1990, 36 now",
+      "- Wedding day: every year on 20 May",
+      "- Moving: 1 February 2027, 09:00",
+      "- For next time: Ask about the move",
+      "- Open between them and the user: Your drill is with Sam, by 5 January 2027",
+      "Noor Haddad: my partner",
+      "- Likes: Dark chocolate"
+    ],
+    "asked": {
+      "What should I ask Sam?": [3],
+      "noor": [1],
+      "What does Tobi want?": [3],
+      "Tobis birthday": [3],
+      "drill": [3],
+      "Sam, drill": [3],
+      "chocolate for Sam": [3],
+      "Is Sam there with Noor's sister?": [1, 3],
+      "Old Friend": [],
+      "the same friends": [],
+      "": []
+    }
+  }
+}

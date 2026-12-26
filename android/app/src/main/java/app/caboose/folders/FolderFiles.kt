@@ -546,6 +546,8 @@ object FolderFiles {
 
     // ---- what the person puts in ----
 
+    private fun takes(f: Folder?) { if (f?.state != Folder.KEPT) throw PaperFault("This folder is not open any more."); if (f.isPeople) throw PaperFault(People.ONLY) }
+
     /** A paper for the folder [id]: one file under its [name], or photos of its pages, which become one document. Gives why it could not be kept. */
     suspend fun add(ctx: Context, id: Long, how: String, from: List<Uri>, name: String = "", /** The paper that was read poorly and that this picture takes the place of. */ replace: Long = 0, rest: Boolean = true): Swap? = withContext(Dispatchers.IO) {
         val dao = FolderDesk.dao(ctx); var swap: Swap? = null; val temp = ArrayList<File>(); fun temp() = File.createTempFile("paper", null, ctx.cacheDir).also { temp += it }
@@ -564,7 +566,7 @@ object FolderFiles {
             }
             PrivatePapers.copied(ctx, came, file)
             one.withLock {
-                if (dao.one(id)?.state != Folder.KEPT) throw PaperFault("This folder is not open any more.")
+                takes(dao.one(id))
                 val rows = dao.allFiles().filter { it.folderId == id }; val all = dao.mailsOnce(id); val inside = all.filter { it.isPaper && it.place == FolderMail.IN }.map { it.file }.toSet()
                 if (rows.any { r -> r.id in inside && r.size == file.length() && file(ctx, r).let { it.isFile && it.readBytes().contentEquals(file.readBytes()) } }) throw PaperFault("This paper is in the folder already.")
                 if (rows.sumOf { it.size } + file.length() > ROOM) throw PaperFault("The papers of this folder take ${FolderPapers.ROOM_MB} MB already. Take some out to make room.")
@@ -596,7 +598,7 @@ object FolderFiles {
 
     /** A paper that has only words, such as the card of a bill that came without a file. */
     suspend fun add(ctx: Context, id: Long, how: String, name: String, text: String) {
-        val dao = FolderDesk.dao(ctx); if (dao.one(id)?.state != Folder.KEPT) throw PaperFault("This folder is not open any more.")
+        val dao = FolderDesk.dao(ctx); takes(dao.one(id))
         if (FolderPapers.hasWords(dao.mailsOnce(id), text)) throw PaperFault("This paper is in the folder already.")
         dao.insertMail(FolderPapers.added(id, how, MailText.header(name).take(120), System.currentTimeMillis(), MailText.clean(text))); FolderDesk.rest(ctx, id)
     }

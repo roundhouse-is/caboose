@@ -27,7 +27,7 @@ class FolderState(val mails: List<FolderMail>, private val all: List<FolderEntry
     /** The bills that are none because the person said that there is nothing to pay, see [BillVendor.nothing]. */
     val nothing: Map<Long, FolderEntry> by lazy { BillVendor.nothing(mails, all) }
     private val ordered = entries.sortedWith(compareByDescending<FolderEntry> { it.at }.thenByDescending { it.id })
-    private val newest = ordered.filter { !health(it) && it.kind != TermFact.KIND && it.kind != Closing.KIND && !quiet(it) }
+    private val newest = ordered.filter { !health(it) && it.kind !in People.KINDS && it.kind != TermFact.KIND && it.kind != Closing.KIND && !quiet(it) }
     private val now = newest.filter { it.current }
     private val byId = entries.filterNot(::quiet).associateBy { it.id }
     /** Term facts, oldest first, including person edits. */

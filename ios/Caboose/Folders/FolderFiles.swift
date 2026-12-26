@@ -186,6 +186,12 @@ private let runningPaper = RunningPaper()
 
 extension FolderWork {
     private func kept(_ id: UUID) -> Folder? { store.folder(id).flatMap { $0.state == .kept ? $0 : nil } }
+    /// The folder that a paper goes into, or why it does not.
+    private func taking(_ id: UUID) throws -> Folder {
+        guard let f = kept(id) else { throw ToolFault("This folder is not open any more.") }
+        if f.isPeople { throw ToolFault(People.only) }
+        return f
+    }
 
     /// Fetches what the mails of the folder came with and is not on the phone yet, and reads the words of each paper. What fails now is tried at
     /// the next visit. `begins` hears what it does when there is something to do. True when there are new words to read.
@@ -483,7 +489,7 @@ extension FolderWork {
                 d = pdf; kind = PaperFile.pdf
             }
         }
-        guard let f = kept(id) else { throw ToolFault("This folder is not open any more.") }
+        let f = try taking(id)
         let inside = f.mails.filter { $0.isPaper && $0.place == .inside }.compactMap(\.file)
         if inside.contains(where: { $0.size == d.count && (try? Data(contentsOf: FolderFiles.url(store, $0))) == d }) { throw ToolFault("This paper is in the folder already.") }
         if FolderFiles.used(f.mails) + d.count > FolderPapers.room { throw ToolFault("The papers of this folder take \(FolderPapers.roomMB) MB already. Take some out to make room.") }
@@ -504,7 +510,7 @@ extension FolderWork {
 
     /// The paper of a bill card in a chat: its file when there is one, and the words it was read from. Gives its row in the folder.
     func addBill(_ id: UUID, _ pdf: Data?, text: String, name: String) throws -> Int {
-        guard let f = kept(id) else { throw ToolFault("This folder is not open any more.") }
+        let f = try taking(id)
         let words = MailText.clean(text)
         var file: PaperFile?
         if let pdf {
@@ -521,7 +527,7 @@ extension FolderWork {
     func addWords(_ id: UUID, _ how: FolderPaper, _ name: String, _ text: String) throws {
         let words = MailText.clean(text)
         guard !words.isEmpty else { throw ToolFault("There are no words in it to keep.") }
-        guard let f = kept(id) else { throw ToolFault("This folder is not open any more.") }
+        let f = try taking(id)
         if FolderPapers.has(words: words, in: f.mails) { throw ToolFault("This paper is in the folder already.") }
         add(f, FolderPapers.added(how, String(MailText.header(name).prefix(120)), nil, now: now(), text: words))
         save()

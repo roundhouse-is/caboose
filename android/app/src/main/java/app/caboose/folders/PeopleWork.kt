@@ -1,0 +1,52 @@
+package app.caboose.folders
+
+import kotlinx.coroutines.sync.withLock
+import java.time.Instant
+
+/**
+ * What the person writes into Your people, see [People]. No mailbox and no model has a part in it, so nothing is asked after a change. What is
+ * taken out leaves the phone at once: nothing reads it a second time, so no mark has to keep it away.
+ */
+class PeopleWork(private val work: FolderWork) {
+    private val dao = work.dao
+
+    /** Your people, made once. One that was closed is given as it is. */
+    suspend fun folder(): Long = FolderWork.writing.withLock {
+        dao.allOnce().filter { it.isPeople && (it.state == Folder.KEPT || it.state == Folder.CLOSED) }.minByOrNull { it.state == Folder.CLOSED }?.id
+            ?: work.clock().let { t -> dao.insert(Folder(name = People.NAME, state = Folder.KEPT, createdAt = t, checkedAt = t, said = Folder.NONE, kind = Folder.PEOPLE, recipe = Recipes.text(Recipes.builtin(Folder.PEOPLE)!!))) }
+    }
+
+    /**
+     * Writes [change] over the entries with their ids, adds [add] and drops [drop] in one go. An added entry about [FIRST] is about the first
+     * added one, which has no id before. Gives what [undo] needs.
+     */
+    suspend fun save(id: Long, change: List<FolderEntry> = emptyList(), add: List<FolderEntry> = emptyList(), drop: Set<Long> = emptySet()): FolderWork.Was? = FolderWork.writing.withLock {
+        if (dao.one(id)?.let { it.isPeople && it.state == Folder.KEPT } != true) return null
+        val held = dao.entriesOnce(id); val now = work.clock()
+        fun mine(e: FolderEntry) = e.copy(folderId = id, quote = "Added by you", source = FolderEntry.ADDED, sourceId = 0, fix = FolderEntry.MINE, fixedAt = now, at = if (e.at > 0) e.at else now)
+        val was = held.filter { h -> h.id in drop || change.any { it.id == h.id } }
+        dao.updateEntries(change.filter { c -> held.any { it.id == c.id } }.map(::mine))
+        if (drop.isNotEmpty()) dao.dropEntries(drop.toList())
+        val first = add.firstOrNull()?.let { dao.insertEntries(listOf(mine(it).copy(id = 0))).single() }
+        val rest = if (add.size < 2) emptyList() else dao.insertEntries(add.drop(1).map { mine(it).copy(id = 0, about = if (it.about == FIRST) first!! else it.about) })
+        FolderWork.Was(was, listOfNotNull(first) + rest)
+    }
+
+    /** Puts back what [was] has: changed entries as they were, dropped ones under their old ids, and what was added goes. */
+    suspend fun undo(id: Long, was: FolderWork.Was) = FolderWork.writing.withLock {
+        if (dao.one(id) == null) return@withLock
+        val all = dao.entriesOnce(id); val held = all.map { it.id }.toSet(); val (there, away) = was.entries.partition { it.id in held }
+        // What was written since about somebody who goes now would stay in the store where no page shows it.
+        var out = was.added.toSet(); while (true) { val more = out + all.filter { it.about in out }.map { it.id }; if (more == out) break; out = more }
+        dao.updateEntries(there); if (away.isNotEmpty()) dao.insertEntries(away); if (out.isNotEmpty()) dao.dropEntries(out.toList())
+    }
+
+    /** Ticks [entry] off, or opens it again. */
+    suspend fun tick(id: Long, entry: Long, done: Boolean): FolderWork.Was? {
+        val e = dao.entriesOnce(id).firstOrNull { it.id == entry && (it.kind == People.NEXT || it.kind == People.OWE) && (it.label == People.DONE) != done } ?: return null
+        val today = Instant.ofEpochMilli(work.clock()).atZone(work.zone).toLocalDate()
+        return save(id, change = listOf(if (done) e.copy(label = People.DONE, value = "$today") else e.copy(label = "", value = "")))
+    }
+
+    companion object { const val FIRST = -1L }
+}

@@ -146,8 +146,8 @@ enum FolderTidy {
         var handled = Set<String>()
         func hid(_ f: UUID, _ m: Int) -> String { "\(f.uuidString):\(m)" }
 
-        for f in scope where !f.folder.isHealth {
-            let others = open.filter { $0.folder.id != f.folder.id && !$0.folder.isHealth }
+        for f in scope where !f.folder.apart {
+            let others = open.filter { $0.folder.id != f.folder.id && !$0.folder.apart }
             let twins = Set(others.filter { FolderFit.twin(f.mails, $0.mails) }.map(\.folder.id))
             for m in f.mails where !m.isPaper && m.place == .inside && !m.own && !m.byPerson {
                 let ownOthers = FolderKey(f.mails.filter { $0.id != m.id })
@@ -204,7 +204,7 @@ enum FolderTidy {
         var pairs: [(TidyFolder, TidyFolder)] = []
         for i in 0..<open.count { for j in (i + 1)..<max(open.count, i + 1) where j < open.count {
             let a = open[i], b = open[j]
-            if a.folder.isHealth || b.folder.isHealth { continue }
+            if a.folder.apart || b.folder.apart { continue }
             if let focus, a.folder.id != focus, b.folder.id != focus { continue }
             pairs.append((a, b))
         } }
@@ -226,7 +226,7 @@ enum FolderTidy {
             }
         }
 
-        for f in scope where !f.folder.isHealth {
+        for f in scope where !f.folder.apart {
             let mails = f.mails.filter { !$0.isPaper && $0.place == .inside && !$0.own && !$0.number.isEmpty }
             let groups = mails.grouped { $0.number }.sorted { $0.key < $1.key }
             guard groups.count == 2, groups.allSatisfy({ $0.all.count >= 2 }) else { continue }
@@ -239,7 +239,7 @@ enum FolderTidy {
             out.append(TidyProposal(key: "split:\(f.folder.id):\(nums.joined(separator: ","))", verb: .split, folderId: f.folder.id, folderName: f.folder.shown, title: f.folder.shown, toName: "A new folder for each number", numbers: nums, reason: "Two order numbers, \(each)", mark: marks(f)))
         }
 
-        for f in scope where !f.folder.isHealth {
+        for f in scope where !f.folder.apart {
             let state = FolderState(f.mails, f.entries, zone: zone)
             if !state.stepCards.isEmpty { continue }
             let future = state.timeline.contains { e in

@@ -409,6 +409,7 @@ class FolderWork(
      * waiting mail in. Returns what happened so a receipt can Undo it exactly.
      */
     suspend fun addMail(id: Long, account: String, mail: Full): AddMailResult {
+        if (dao.one(id)?.isPeople == true) throw MailToolException(People.ONLY)
         val l = accounts().firstOrNull { it.id == account } ?: throw MailToolException("The account of this mail is no longer on this phone.")
         val box = if (mail.header.messageId.isBlank()) "inbox" else BOX
         val r = row(l, box, mail)
@@ -540,7 +541,7 @@ class FolderWork(
     suspend fun named(name: String): Long? = dao.allOnce().filter { (it.state == Folder.KEPT || it.state == Folder.CLOSED) && (it.shown.equals(name.trim(), true) || it.name.equals(name.trim(), true)) }.maxByOrNull { it.createdAt }?.id
 
     /** True when the mailbox has not been looked at for [LOOK_MS], or when the person asks for it [now]. Never for a closed folder or without a mailbox. */
-    suspend fun due(id: Long, now: Boolean = false) = dao.one(id)?.let { it.state == Folder.KEPT && ReadLine.lookRuns(accounts().isNotEmpty()) && (now || clock() - it.checkedAt !in 0 until LOOK_MS || unfinished(it)) } == true
+    suspend fun due(id: Long, now: Boolean = false) = dao.one(id)?.let { it.state == Folder.KEPT && !it.isPeople && ReadLine.lookRuns(accounts().isNotEmpty()) && (now || clock() - it.checkedAt !in 0 until LOOK_MS || unfinished(it)) } == true
 
     /** True when Your bills [f] has a mailbox, one of [only] when given, whose span was not looked through to its end and that does not wait for its next try. */
     suspend fun unfinished(f: Folder, only: Set<String>? = null): Boolean {
@@ -566,7 +567,7 @@ class FolderWork(
      * Gives why a mailbox could not be asked, one sentence for each. [far] hears how far the first look through the span of Your bills is.
      */
     suspend fun look(id: Long, far: (Int, Int) -> Unit = { _, _ -> }): List<String> {
-        val f = dao.one(id)?.takeIf { it.state == Folder.KEPT } ?: return emptyList(); val at = clock()
+        val f = dao.one(id)?.takeIf { it.state == Folder.KEPT && !it.isPeople } ?: return emptyList(); val at = clock()
         if (!ReadLine.lookRuns(accounts().isNotEmpty())) return emptyList()
         val today = Instant.ofEpochMilli(at).atZone(zone).toLocalDate()
         if (f.kind == Folder.BILLS) return BillLook(this, f, at, today, far).run()
@@ -1224,6 +1225,7 @@ class FolderWork(
 
     /** What a paper says, which the person put into the folder. */
     suspend fun add(id: Long, l: List<FolderEntry>) {
+        if (dao.one(id)?.isPeople == true) return
         val snapEntries = dao.entriesOnce(id); val snapMails = dao.mailsOnce(id)
         val seeds = l.mapIndexed { i, e -> e.copy(id = -(i + 1L)) }
         val asked = askMoved(id, snapEntries + seeds, snapMails)
@@ -1300,7 +1302,8 @@ class FolderWork(
     suspend fun takeOut(id: Long, entry: Long): List<FolderEntry> = fix(id, entry) { it.copy(fix = FolderEntry.GONE, fixedAt = clock(), confirmed = false) }
 
     private suspend fun fix(id: Long, entry: Long, to: (FolderEntry) -> FolderEntry): List<FolderEntry> = writing.withLock {
-        if (dao.one(id) == null) return@withLock emptyList()
+        // Your people is written by [PeopleWork] alone, which takes out all that is about a person with them.
+        if (dao.one(id)?.isPeople != false) return@withLock emptyList()
         val old = dao.entriesOnce(id).firstOrNull { it.id == entry } ?: return@withLock emptyList()
         val updated = to(old)
         if (updated.words != old.words || updated.value != old.value || updated.kind != old.kind) dropMoved(id, setOf(entry))
@@ -1310,7 +1313,7 @@ class FolderWork(
 
     /** Reads the mails of the folder that were not read yet, oldest first, and writes the sentences anew when something changed. [progress] gets how many of how many are done. */
     suspend fun read(id: Long, progress: suspend (Int, Int) -> Unit = { _, _ -> }) {
-        if (dao.one(id)?.state != Folder.KEPT) return
+        if (dao.one(id)?.takeIf { !it.isPeople }?.state != Folder.KEPT) return
         // Asked before anything is read, so that what is read now is not taken for old.
         val before = numbersBefore()
         // A mail still marked as being read took the app down with it. It is not read again, so the reading goes on past it.
@@ -2544,7 +2547,7 @@ class FolderWork(
         val oldFrom = dao.one(from)?.takeIf { it.state != Folder.REMOVED } ?: return@withLock null
         val oldTo = dao.one(to)?.takeIf { it.state != Folder.REMOVED } ?: return@withLock null
         // A health paper stays behind the lock: nothing of Your health goes to another folder.
-        if (oldFrom.kind == Folder.HEALTH && oldTo.kind != Folder.HEALTH) return@withLock null
+        if (oldFrom.kind == Folder.HEALTH && oldTo.kind != Folder.HEALTH || oldFrom.isPeople || oldTo.isPeople) return@withLock null
         val fromMails = dao.mailsOnce(from); val toMails = dao.mailsOnce(to)
         val fromEntries = dao.entriesOnce(from); val toEntries = dao.entriesOnce(to)
         val files = dao.allFiles(); val fromFiles = files.filter { it.folderId == from }; val toFiles = files.filter { it.folderId == to }
@@ -2714,7 +2717,7 @@ class FolderWork(
         if (keep == other) return@withLock null
         val k = dao.one(keep)?.takeIf { it.state != Folder.REMOVED } ?: return@withLock null
         val o = dao.one(other)?.takeIf { it.state != Folder.REMOVED } ?: return@withLock null
-        if (k.kind == Folder.HEALTH || o.kind == Folder.HEALTH) return@withLock null
+        if (k.apart || o.apart) return@withLock null
         if (isOrder(keep) || isOrder(other) || isShopping(keep) || isShopping(other)) return@withLock null
         val keepMails = dao.mailsOnce(keep); val otherMails = dao.mailsOnce(other)
         val keepEntries = dao.entriesOnce(keep); val otherEntries = dao.entriesOnce(other)

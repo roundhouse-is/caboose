@@ -56,11 +56,17 @@ internal class BillsView(val cases: List<BillCase>, val maybes: List<BillsPage.M
     val face get() = if (mail == null && cases.isEmpty() && maybes.isEmpty() && sent.isEmpty()) null else BillsPage.face(cases.isNotEmpty() || maybes.isNotEmpty() || sent.isNotEmpty(), mail?.on?.isNotEmpty() == true, first, mail?.failing == true)
 }
 
+/** Where the person is inside a folder that has pages of its own. */
+internal open class PageNav(private val steps: MutableState<String>) {
+    val path: String get() = steps.value
+    val at: String get() = path.substringAfterLast('/')
+    fun go(to: String) { steps.value = if (path.isEmpty()) to else "$path/$to" }
+    fun back() { steps.value = path.substringBeforeLast('/', "") }
+    fun home() { steps.value = "" }
+}
+
 /** Where the person is inside Your bills, and what they answered while the page is open. It outlives a paper that is opened over it. */
-internal class BillsNav(private val path: MutableState<String>) {
-    val at: String get() = path.value.substringAfterLast('/')
-    fun go(to: String) { path.value = if (path.value.isEmpty()) to else "${path.value}/$to" }
-    fun back() { path.value = path.value.substringBeforeLast('/', "") }
+internal class BillsNav(path: MutableState<String>) : PageNav(path) {
     /** How many rows of a list are shown, by its name, once "3 more" was tapped. */
     val shown = mutableStateMapOf<String, Int>()
     class Answer(val asked: BillsPage.Maybe, val yes: Boolean, val undo: FolderWork.Answered)
@@ -191,6 +197,8 @@ internal fun RecipePage(
             // What was asked comes before the papers, as on every folder page.
             RecipeParts.Papers -> { work(); papers() }
             RecipeParts.Mails -> mails()
+            // Of Your people.
+            is RecipeParts.Coming, is RecipeParts.Everybody -> {}
         }
         if (RecipeParts.Papers !in parts) work()
         if (missing && parts.none { it is RecipeParts.Due }) Panel { GoRow(MISSING_BILL, MISSING_BILL_NOTE, "add it", onAdd) }

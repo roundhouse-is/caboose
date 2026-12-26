@@ -421,7 +421,8 @@
       "people",
       "orders",
       "watches",
-      "notes"
+      "notes",
+      "coming_up"
     ]
   },
   "builtin": {
@@ -457,6 +458,23 @@
         },
         {
           "block": "mails"
+        }
+      ]
+    },
+    "people": {
+      "v": 1,
+      "blocks": [
+        {
+          "block": "section",
+          "of": "coming_up",
+          "rows": "person",
+          "sort": "when"
+        },
+        {
+          "block": "section",
+          "of": "people",
+          "rows": "person",
+          "sort": "name"
         }
       ]
     }

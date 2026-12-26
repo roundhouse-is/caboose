@@ -36,6 +36,9 @@ data class Folder(
 ) {
     /** The name that is shown, sent to a model, matched and searched: the person's when there is one, else the app's. */
     val shown: String get() = given.ifBlank { name }
+    val isPeople get() = kind == PEOPLE
+    /** Your health and Your people stay as they are: they are not tidied, joined, and take in nothing that is moved. */
+    val apart get() = kind == HEALTH || kind == PEOPLE
     fun boxIds(): Set<String> = boxes.split(',').map { it.trim() }.filter { it.isNotEmpty() }.toSet()
 
     companion object {
@@ -50,6 +53,8 @@ data class Folder(
         const val NOT_FILED = "no"
         const val HEALTH = "health"
         const val BILLS = "bills"
+        /** Your people: written by hand, with no mail and no summary by a model. */
+        const val PEOPLE = "people"
         /** A trip folder: its page is drawn from the frame of the trip. */
         const val TRIP = "trip"
     }
@@ -177,6 +182,8 @@ data class FolderEntry(
     @ColumnInfo(defaultValue = "''") val options: String = "",
     /** The place of an appointment or visit, as JSON of [TripPlace]. */
     @ColumnInfo(defaultValue = "''") val place: String = "",
+    /** The entry of the person that this is about, in Your people. 0 for everything else, see [People]. */
+    @ColumnInfo(defaultValue = "0") val about: Long = 0,
 ) {
     val mine get() = fix == MINE
     val gone get() = fix == GONE
@@ -448,3 +455,11 @@ internal val MIGRATION_42_43 = listOf(
 
 /** Who set the kind of a picture, so a person's kind is never changed again by a look. */
 internal val MIGRATION_43_44 = listOf("ALTER TABLE `folder_mails` ADD COLUMN `photoBy` TEXT NOT NULL DEFAULT ''")
+
+/** Whom an entry of Your people is about. */
+internal val MIGRATION_ENTRY_ABOUT = listOf("ALTER TABLE `folder_entries` ADD COLUMN `about` INTEGER NOT NULL DEFAULT 0")
+/** The version of the store since which an entry says whom it is about. */
+internal const val ENTRY_ABOUT_SINCE = 51
+internal val ENTRY_ABOUT_MOVE = object : androidx.room.migration.Migration(ENTRY_ABOUT_SINCE - 1, ENTRY_ABOUT_SINCE) {
+    override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) { MIGRATION_ENTRY_ABOUT.forEach { db.execSQL(it) } }
+}
