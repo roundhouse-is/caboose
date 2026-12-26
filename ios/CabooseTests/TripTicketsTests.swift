@@ -153,7 +153,7 @@ import Testing
         #expect(next.contains { $0.words.contains("Train ICE 592") }, "doubtful train in Next: \(next.map(\.words))")
         let folder = Folder(name: "Trip", at: Date(timeIntervalSince1970: 1)); folder.state = .kept; folder.kindName = Folder.tripKind
         folder.mails = mails; folder.entries = settled
-        let lookup = DayLookup.entries([FolderWhole(folder, zone: zone)], locked: { _ in false })
+        let lookup = DayLookup.entries([FolderWhole(folder, zone: zone)])
         #expect(lookup.contains { $0.words.contains("ICE 592") && $0.unconfirmed }, "doubtful train in lookup: \(lookup.map(\.words))")
     }
 

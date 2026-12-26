@@ -261,7 +261,8 @@ class AutomationWorker(private val ctx: Context, p: WorkerParameters) : Coroutin
         val said = out.toString().trim().ifBlank { "The run ended without an answer." }
         // Reply only where there is a server to answer it.
         val reply = RunReply.About(a.id, now, a.name, said).takeIf { Prefs.get(ctx).value.of(ModelJob.Chat).ready }
-        Notif.post(ctx, (a.id * 7 + 1).toInt(), title, said, autoId = a.id, chat = convId.takeIf { done }, reply = reply)
+        val shown = if (done && app.caboose.folders.HealthChats.told(ctx, convId)) app.caboose.folders.HealthWords.RUN_READY else said
+        Notif.post(ctx, (a.id * 7 + 1).toInt(), title, shown, autoId = a.id, chat = convId.takeIf { done }, reply = reply)
         val scheduled = !inputData.getBoolean("now", false)
         val updated = AppDb.get(ctx).withTransaction {
             dao.automation(a.id)?.let { afterRun(it, a, scheduled, now, status, out.toString().trim().take(RunHistory.MAX_TEXT)) }?.also {

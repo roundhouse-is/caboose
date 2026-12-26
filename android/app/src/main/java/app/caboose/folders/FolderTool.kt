@@ -155,7 +155,10 @@ object FolderTool {
     /** What to do when no folder has the answer. */
     private const val MAIL_NOW = "look in their mail now, if you can, and do not ask first."
 
-    /** The folder that is meant, or what the model gets to find it out. [asked]: the call only reads, so a matter without a folder is looked up in the mail. */
+    /**
+     * The folder that is meant, or what the model gets to find it out. [asked]: the call only reads, so a matter without a folder is looked
+     * up in the mail, and the lock has no say.
+     */
     private suspend fun choose(name: String, all: List<FolderWhole>, env: ToolEnv, asked: Boolean = false): Pair<FolderWhole?, String> {
         if (all.isEmpty()) return null to "No folders yet." + if (asked) StepText.forModel("No folder has it, so $MAIL_NOW") else ""
         val key = name.trim()
@@ -163,12 +166,10 @@ object FolderTool {
         val on = Prefs.get(env.ctx).value.lockOn
         val canLock = AppLock.hasScreenLock(env.ctx)
         val shut = AppLock.shut(env.ctx)
-        fun begunOn(w: FolderWhole) = HealthChats.begunOn(env.ctx, env.chat, w.folder.id)
-        fun allowed(w: FolderWhole, named: Boolean) = w.folder.kind != Folder.HEALTH || AppLock.toolAnswers(on, canLock, shut, begunOn(w), named)
-        val visible = all.filter { allowed(it, named = true) }
-        fun lockedReply() = null to HealthWords.LOCKED_TOOL
+        fun allowed(w: FolderWhole) = asked || w.folder.kind != Folder.HEALTH || AppLock.toolChanges(on, canLock, shut, HealthChats.begunOn(env.ctx, env.chat, w.folder.id))
+        val visible = all.filter(::allowed)
         val hit = FolderAsk.pick(name, all)
-        meant(key, all, active)?.let { w -> if (!allowed(w, named = w === hit.singleOrNull())) return lockedReply(); return w to "" }
+        meant(key, all, active)?.let { return if (allowed(it)) it to "" else null to HealthWords.LOCKED_TOOL }
         val choose = hit.filter { it in visible }
         return null to if (choose.isNotEmpty()) "${choose.size} folders fit:\n" + FolderAsk.names(choose) + StepText.forModel("Ask the user which one is meant.")
             else (if (key.isBlank()) "These are the user's folders:" else "No folder has exactly this name. These are the user's folders:") + "\n" + FolderAsk.names(visible) +

@@ -138,9 +138,8 @@ object CalendarRead {
         val on = env.prefs.value.lockOn
         val canLock = AppLock.hasScreenLock(ctx)
         val shut = AppLock.shut(ctx)
-        val locked: (Folder) -> Boolean = { f ->
-            !AppLock.toolAnswers(on, canLock, shut, HealthChats.begunOn(ctx, env.chat, f.id), named = true)
-        }
+        // Of what a folder holds the answer may use all, the lock is for the eye. A letter that is only in a chat is as closed as that chat.
+        val locked: (Folder) -> Boolean = { f -> !AppLock.toolChanges(on, canLock, shut, HealthChats.begunOn(ctx, env.chat, f.id)) }
         var scan: DayLookup.Scan? = null
         var folderWhy: String? = null
         val folders: DayLookup.Folders
@@ -148,7 +147,7 @@ object CalendarRead {
         else {
             try {
                 beforeRead?.invoke("folder")
-                scan = DayLookup.scan(env.db, zone, locked)
+                scan = DayLookup.scan(env.db, zone)
             } catch (e: kotlinx.coroutines.CancellationException) { throw e
             } catch (e: Exception) { folderWhy = DaySources.FOLDER_UNREAD }
             folders = if (folderWhy != null) DayLookup.Folders.Skipped(folderWhy!!) else DayLookup.Folders.Read(scan?.entries.orEmpty())
@@ -169,8 +168,7 @@ object CalendarRead {
         }
         val extra = DaySources.extra(env.db, zone, locked, now, scan, lockedChat, w.from.toInstant().toEpochMilli(), w.to.toInstant().toEpochMilli(), beforeRead)
         val orderIds = extra.orderIds
-        val folderRows = (scan?.entries.orEmpty().filter { it.doubt != FolderEntry.NEW && it.grounded && it.folderId !in orderIds } +
-            scan?.secret.orEmpty().filter { it.doubt != FolderEntry.NEW && it.grounded }).map(Moments::of)
+        val folderRows = scan?.entries.orEmpty().filter { it.doubt != FolderEntry.NEW && it.grounded && it.folderId !in orderIds }.map(Moments::of)
         val folderRead: Moments.Read = when {
             folderWhy != null -> Moments.Read.Unread(folderWhy!!)
             else -> Moments.Read.Rows(folderRows)
@@ -185,6 +183,7 @@ object CalendarRead {
         val whole = folderWhy == null && momentResult.unread.isEmpty() && when (read) { is Reading.Events -> read.missed.isEmpty() && read.all.none { it.repeatUnread }; is Reading.Empty -> read.notRead.isBlank(); else -> false }
         val card = DayCard.of(momentResult.moments.filter { m -> m.sources.any { it.from == "calendar" } || matched(m, words, want) }, events?.shown.orEmpty(), w, words, zone, now, whole,
             more = events?.let { it.found - it.shown.size } ?: 0, kind = { scan?.folderAny(it)?.kind.orEmpty() }, lock = on && canLock)
+        if (card?.rows.orEmpty().any { it.health || it.kind == "private" }) HealthChats.tell(ctx, env.chat)
         val hasExtra = momentResult.moments.any { m -> m.sources.any { it.from != "calendar" } && matched(m, words, want) } ||
             momentResult.unread.any { it.source != "calendar" }
         if (read is Reading.Events) {

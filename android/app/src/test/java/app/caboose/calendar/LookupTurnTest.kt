@@ -309,20 +309,10 @@ class LookupTurnTest {
         if (open) AppLock.unlock(ctx) else AppLock.forgetOpen()
     }
 
-    @Test fun lockedHealthFolderIsNeverRead() = runBlocking {
-        healthFolder(); lockPhone(open = false)
-        serve(DEEPSEEK); chat = { a, n -> call(a, n) }
-        val day = LocalDate.now().plusDays(1).format(DateTimeFormatter.ofPattern("EEE d MMM yyyy", Locale.ENGLISH))
+    @Test fun anyChatReadsAnAppointmentOfYourHealthWhileItIsLocked() = runBlocking {
+        healthFolder(); lockPhone(open = false); serve(DEEPSEEK); chat = { a, n -> call(a, n) }
         say("health-locked", "when is my train tomorrow", Action.Main)
-        assertFalse("health entry not in result", toolResult.contains("Dentist"))
-        assertTrue("nothing from the locked health folder: $toolResult", toolResult == "Your calendar has no event for $day.\nMail was not searched: No mail account is connected.")
-    }
-
-    @Test fun unlockedHealthFolderIsNotReadInAnotherChat() = runBlocking {
-        healthFolder(); lockPhone(open = true)
-        serve(DEEPSEEK); chat = { a, n -> call(a, n) }
-        say("health-other", "when is my train tomorrow", Action.Main)
-        assertFalse("health entry not read in another chat: $toolResult", toolResult.contains("Dentist"))
+        assertTrue(toolResult, toolResult.contains("Dentist") && toolResult.contains("folder Your health"))
     }
 
     @Test fun unlockedHealthFolderIsReadInItsOwnChat() = runBlocking {

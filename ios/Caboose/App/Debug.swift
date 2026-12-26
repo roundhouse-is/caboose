@@ -1114,7 +1114,7 @@ enum Debug {
         try? ctx.save()
         Task { @MainActor in
             let result = (try? await CalendarRead.run("tomorrow", "", "train", off: [], askUser: false,
-                folders: { [app] _, _ in .read(DayLookup.entries(app.folders.work.all, locked: { f in !app.lock.toolAllows(f, about: false) })) },
+                folders: { [app] _, _ in .read(DayLookup.entries(app.folders.work.all)) },
                 mail: { _, _, _ in .notSearched("No mail account is connected.") })) ?? ""
             guard result.contains("Train R 41 to Kornmark"), result.contains("10:30"), result.contains("folder Trip to Kornmark") else { return }
             let answer = Entry(order: 1, role: .assistant, text: "Your train R 41 to Kornmark leaves tomorrow at 10:30. It comes from the folder Trip to Kornmark.")

@@ -20,7 +20,7 @@ nonisolated enum DayLookup {
         var unconfirmed = false
         var doubt = "", role = "", booking = "", leg = "", place = ""
         var zone = "", zoneFrom = "guessed", grounded = true
-        var source = "folder", secret = false, cancelled = false
+        var source = "folder", cancelled = false
         var folderId: UUID? = nil, entryId: Int? = nil
     }
 
@@ -203,15 +203,10 @@ nonisolated enum DayLookup {
     static func mailEnd(_ last: Day, today: Day) -> Day { min(last, today) }
     static func mailAfter(_ last: Day) -> Day { last.plus(days: -(mailDays - 1)) }
 
-    private static func entry(_ w: LookupFolder, _ e: FolderEntry, secret: Bool) -> Entry? {
+    private static func entry(_ w: LookupFolder, _ e: FolderEntry) -> Entry? {
         guard kinds.contains(e.kind), e.current || !e.sure, let start = FolderCheck.date(e.value) else { return nil }
         let leg = Leg.of(e)
         let grounded = e.sure || (w.state.mail(e).map { PlanCheck.dayIn(e.value, FolderPapers.speaker($0, w.state.mails).text) } ?? true)
-        if secret {
-            return Entry(folder: "", kind: e.kind.rawValue, words: "", value: e.value, end: "", shown: "",
-                         unconfirmed: !e.sure, doubt: e.sure ? "" : (e.doubt?.rawValue ?? ""), grounded: grounded, source: "private",
-                         secret: true, cancelled: leg?.cancelled == true, folderId: w.id, entryId: e.id)
-        }
         let rawEnd: String
         switch e.kind {
         case .plan: rawEnd = leg.flatMap { $0.end.isEmpty ? nil : $0.end } ?? e.value
@@ -244,36 +239,18 @@ nonisolated enum DayLookup {
     }
 
     /// The current dated entries of every folder that is kept or closed, as journeys, stays, appointments and deliveries.
-    /// A health folder whose id is in `locked` is never read. An unconfirmed entry is kept and marked as such.
-    static func entries(_ all: [LookupFolder], locked: Set<UUID>, zone: TimeZone = .current) -> [Entry] {
+    /// An unconfirmed entry is kept and marked as such.
+    static func entries(_ all: [LookupFolder], zone: TimeZone = .current) -> [Entry] {
         var out: [Entry] = []
         for w in all {
-            if w.isHealth, locked.contains(w.id) { continue }
-            for e in w.state.timeline { entry(w, e, secret: false).map { out.append($0) } }
+            for e in w.state.timeline { entry(w, e).map { out.append($0) } }
         }
         return out
     }
 
-    /// Locked health folders as dated rows that carry only a day and time, for the moment lookup.
-    static func secretEntries(_ all: [LookupFolder], locked: Set<UUID>, zone: TimeZone = .current) -> [Entry] {
-        var out: [Entry] = []
-        for w in all {
-            if !w.isHealth || !locked.contains(w.id) { continue }
-            for e in w.state.timeline { entry(w, e, secret: true).map { out.append($0) } }
-        }
-        return out
-    }
-
-    @MainActor static func entries(_ all: [FolderWhole], locked: (Folder) -> Bool = { _ in false }, zone: TimeZone = .current) -> [Entry] {
+    @MainActor static func entries(_ all: [FolderWhole], zone: TimeZone = .current) -> [Entry] {
         let folders = all.map { LookupFolder(id: $0.folder.id, shown: $0.folder.shown, isHealth: $0.folder.isHealth, created: $0.folder.created, state: $0.state) }
-        let lockedIds = Set(all.filter { $0.folder.isHealth && locked($0.folder) }.map(\.folder.id))
-        return entries(folders, locked: lockedIds, zone: zone)
-    }
-
-    @MainActor static func secretEntries(_ all: [FolderWhole], locked: (Folder) -> Bool = { _ in false }, zone: TimeZone = .current) -> [Entry] {
-        let folders = all.map { LookupFolder(id: $0.folder.id, shown: $0.folder.shown, isHealth: $0.folder.isHealth, created: $0.folder.created, state: $0.state) }
-        let lockedIds = Set(all.filter { $0.folder.isHealth && locked($0.folder) }.map(\.folder.id))
-        return secretEntries(folders, locked: lockedIds, zone: zone)
+        return entries(folders, zone: zone)
     }
 }
 
@@ -321,7 +298,7 @@ nonisolated enum Moments {
             what: e.words, role: e.role, start: e.value, end: e.end == e.value ? "" : e.end,
             zone: e.zone, zoneFrom: e.zoneFrom, booking: e.booking, leg: e.leg, place: e.place,
             state: e.cancelled ? "cancelled" : e.unconfirmed ? "unchecked" : "sure",
-            doubt: e.unconfirmed ? e.doubt : "", grounded: e.grounded, secret: e.secret,
+            doubt: e.unconfirmed ? e.doubt : "", grounded: e.grounded,
             folderId: e.folderId, entryId: e.entryId)
     }
 

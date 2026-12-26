@@ -103,8 +103,8 @@ import UserNotifications
         var planned: [RunPhone.Timed] = [], keep: Set<String> = [], posted: [(id: String, title: String, text: String, reply: Bool)] = [], dropped: [String] = [], wake: Date?
         let log = RunLog(file: nil)
     }
-    private func table(_ s: StandIn) throws -> (Router, Timetable, Seen) {
-        let (a, _) = try saved(s), r = Router(a), seen = Seen()
+    private func table(_ s: StandIn, lock: AppLock? = nil) throws -> (Router, Timetable, Seen) {
+        let (a, _) = try saved(s, lock: lock), r = Router(a), seen = Seen()
         a.away = Away(beat: .milliseconds(20), open: { seen.open }, longer: { _, _, _ in nil }, tell: { n, _ in Issue.record("a run has its own notices, not \(n)"); return true })
         r.timetable.phone = RunPhone(now: { seen.now }, plan: { seen.planned = $0; seen.keep = $1 }, post: { id, _, title, text, reply in seen.posted.append((id, title, text, reply)) }, drop: { id, _ in seen.dropped.append(id) }, wake: { seen.wake = $0 }, times: seen.log)
         return (r, r.timetable, seen)
@@ -127,6 +127,19 @@ import UserNotifications
         let chat = try #require(r.app.store.chat(a.last?.chat?.uuidString ?? ""))
         #expect(chat.title == "Morning" && chat.ordered.map(\.text) == ["Brief me", "**Sunny**, two meetings."])
         #expect(s.chats.count == 1)
+    }
+
+    /// The chat may use what is under the lock, and a notice can be read on a locked phone.
+    @Test func aRunThatReadYourHealthIsToldWithoutItsWords() async throws {
+        let s = try StandIn(.call("calendar_read", #"{"from":"2026-12-15"}"#), .words("Your blood test is at 08:00."))
+        let (r, t, seen) = try table(s, lock: AppLock(evaluate: { _ in false }, canEvaluate: { true }))
+        r.app.calendarAccess = CalendarAccess(status: { .fullAccess }, consent: { true }, request: { true })
+        _ = r.app.folders.work.addTyped(r.app.folders.work.startHealth(), FolderEntry(kind: .appointment, words: "Blood test", value: "2026-12-15T08:00", quote: "Added by you", mail: 0, at: .now)); try r.app.store.context.save()
+        let a = t.keep(draft(tools: nil))
+        seen.now = at("2026-12-14T07:20"); seen.open = false
+        await t.serve()
+        #expect(a.last?.text == "Your blood test is at 08:00.", "the run keeps its answer")
+        #expect(seen.posted.map(\.text) == [HealthWords.runReady])
     }
 
     @Test func resultsOfSeveralSchedulesStandInOneStackWithASummary() {

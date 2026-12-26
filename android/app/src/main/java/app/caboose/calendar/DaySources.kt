@@ -56,8 +56,9 @@ object DaySources {
             val m = source.messageId
             val note = source.note
             if (note.doneOn != null) continue
-            // It is as secret as its chat, also when it was not kept in the folder.
-            val secret = scan.folderAny(note.folder)?.let { hides(it, locked) } == true || lockedChat(source.chat)
+            // One that is only in a chat is as secret as that chat. One that was kept in a folder is told as what the folder holds, until that is removed.
+            val kept = scan.folderAny(note.folder).takeIf { note.kept }
+            val secret = if (kept != null) hides(kept) { false } else scan.folderAny(note.folder)?.let { hides(it, locked) } == true || lockedChat(source.chat)
             val folderEntries = if (note.kept && note.folder != 0L) scan.folders.flatMap { it.rawEntries } else emptyList()
             for (i in note.letter.items) {
                 if (i.doneOn != null) continue
@@ -159,7 +160,7 @@ object DaySources {
     }
 
     suspend fun orderRows(db: AppDb, zone: ZoneId, now: ZonedDateTime): List<Moments.Row> {
-        val scan = DayLookup.scan(db, zone) { false }
+        val scan = DayLookup.scan(db, zone)
         return orderRows(scan, zone, now, db.shop().orderPagesOnce())
     }
 

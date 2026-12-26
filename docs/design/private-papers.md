@@ -107,7 +107,7 @@ Whatever opens a paper over a page goes through the gate of [Your health](health
 
 ## The chat
 
-It reads a private paper, answers from it, quotes it and says it aloud in Live without an unlock. The lock is about eyes on the phone, not about the server, which is trusted and has read the paper already. An answer never shows the page itself. A step of an answer that looked into a folder keeps the first words of what it found, and these can be from a private paper. They can be read in the opened step, as the chat stays unlocked by design. Your health keeps its stricter rule: while it is locked, chats get nothing of it.
+It reads a private paper, answers from it, quotes it and says it aloud in Live without an unlock. The lock is about eyes on the phone, not about the server, which is trusted and has read the paper already. An answer never shows the page itself. A step of an answer that looked into a folder keeps the first words of what it found, and these can be from a private paper. They can be read in the opened step, as the chat stays unlocked by design. Since 26 December 2026 the same holds for Your health: a chat answers from it while it is locked, and shows nothing of its pages.
 
 So who holds the open phone can still read the name of the paper, the facts that Caboose wrote down and the chats about it, and can ask. Delete the chat if that must go too.
 

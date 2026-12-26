@@ -682,7 +682,7 @@ A health folder never joins a chat's tail by a sender or a number it holds; only
 
 | Action | Rule |
 |---|---|
-| Lock | `BiometricPrompt` with the device code as fallback on Android, `LocalAuthentication` on iPhone. Asked when the folder opens, and again after 5 minutes away. Library shows the row as "Your health, locked" without a step. The tool `folder` gives nothing of a locked folder to a chat started outside it, and says "the folder is locked" |
+| Lock | `BiometricPrompt` with the device code as fallback on Android, `LocalAuthentication` on iPhone. Asked when the folder opens, and again after 5 minutes away. Library shows the row as "Your health, locked" without a step. A chat answers from a locked folder and changes nothing in it, see [slice 1.2](#slice-12-what-stays-shut) |
 | Storage | Files of the health folder kept with iOS complete protection. On Android the app's storage is encrypted by the system; a key held by the Keystore that needs the lock to open is not decided yet |
 | Share as PDF | The page and the papers, as for any folder, with what goes in shown first |
 | Save all papers | The papers as they came, in one zip, to a place the person picks |
@@ -1030,7 +1030,7 @@ Round 1 turns this into one lock, the same on both phones, as the owner decided 
 | Slice | What the person gets |
 |---|---|
 | 1.1 One lock, one switch | Every health folder, and the chats on it, ask for the screen lock. One unlock opens all of them for 5 minutes. Settings has one switch |
-| 1.2 What stays shut | Library, the folder tool, the tail, notices and search give nothing of a health folder while the lock is shut |
+| 1.2 What stays shut | Library, notices and search show nothing of a health folder while the lock is shut. A chat may answer from it |
 | 1.3 Files and the app switcher | Health papers and their copies kept with the strongest protection the phone has; the app switcher shows no health page |
 
 #### Slice 1.1: One lock, one switch
@@ -1081,11 +1081,11 @@ There is no lock per folder any more. Android deletes the `folder_lock` preferen
 |---|---|
 | Section state | "On", "Off", or "No screen lock" |
 | Switch | **Ask for the screen lock** |
-| Under it | "For Your health and private papers. They stay open for 5 minutes after you leave them." When People lands it also names the notes and talks about people |
+| Under it | "For Your health and private papers, which stay open for 5 minutes after you leave them. A chat answers from them without an unlock." When People lands it also names the notes and talks about people |
 | No screen lock | The switch is shown on and cannot be changed; under it "Set a screen lock on this phone first" with **Open settings** (`ACTION_SECURITY_SETTINGS`; on iPhone `UIApplication.openSettingsURLString`, as iOS has no link to Face ID settings) |
 | Turning it off | Asks for the screen lock first, with the reason "Turn off the lock". A refused or cancelled prompt leaves it on |
 
-**The locked page** keeps phase 1's words: title "Your health is locked", "Unlock it to see its medicines, letters and reports.", **Unlock**. A second health folder (round 2c) says its own name: "Mum's health is locked". The system prompt's reason is "Unlock Your health" for a health folder and "Unlock" elsewhere.
+**The locked page** keeps phase 1's words: title "Your health is locked", "Unlock it to see its medicines, letters and reports. A chat answers from it without the unlock.", **Unlock**. A second health folder (round 2c) says its own name: "Mum's health is locked". The system prompt's reason is "Unlock Your health" for a health folder and "Unlock" elsewhere.
 
 #### Slice 1.2: What stays shut
 
@@ -1093,20 +1093,20 @@ There is no lock per folder any more. Android deletes the `folder_lock` preferen
 |---|---|---|
 | Library row | "{name}, locked", no line, no news, spoken the same. A long press offers only **Unlock** and **Delete**; **Delete** asks for the screen lock first | As any folder |
 | Library search | The name matches; nothing inside the folder does | As any folder |
-| Folder tool | A health folder named in any chat, or meant by "this folder" in a chat begun on it, gets the fixed reply "The folder is locked. Tell the user to open it in Library and ask in the box on its page." Nothing else of it, not even its count of papers | In a chat begun on it: as any folder. In any other chat: the same fixed reply, also while open |
-| The tail | Never joins | Joins only in a chat begun on it, as phase 1 |
+| Folder tool | Reads a health folder named in any chat as any folder, also its papers' words. The lock is for the eye (owner, 26 December 2026): a question about an allergy, a medicine or a date is answered without an unlock. It changes nothing there and says "Nothing was changed. With the lock on, this folder is changed on its page or in a chat begun there. Tell the user to open it in Library and ask in the box on its page." The card of the folder under the answer says "Your health, locked", and its papers open only after the unlock | In a chat begun on it: as any folder. In any other chat it reads, and gives the same fixed reply for a change |
+| The tail | Joins a message that names the folder, and in a chat begun on it. Never by a sender or a number in it | The same |
 | A chat on it | Phase 1's "This chat is locked with Your health." screen with **Unlock**. The bar says "Your health is locked" in place of the name of the chat and has only the way back. A message cannot be sent, and a running answer still ends | As any chat |
 | The notice of a finished answer (`turns/Away.kt`, iPhone `App/Away.swift`) | For a chat under the lock: "Your answer is ready", no text, on every screen | The same: the notice never carries a health chat's words |
 | The Chats list, and on Android Recent chats, the sidebar and the palette without words | An Explain chat shows its title "Explain: locked report", without the paper's name, also in the menu of its row and in the line after it is deleted. Another chat keeps its name in the list. No row shows words of an answer | With the name, on Android also the start of the last answer |
 | The search of chats with its group **Similar**, the palette, **Files** and its count | Nothing of a chat on it: no name, no line, no document, picture or file. Rows on view leave when the lock shuts. **Files** says "Some files are locked with Your health" above its list, with **Unlock** and without a number, as an empty page looks like a loss. The row **Files** on **Chats** says "Locked" when there are no others | As any chat |
-| A letter in the day lookup (`calendar_read`) | An appointment only by its time, "An appointment [private]". It counts as one of the folder when it is kept there or its chat is on it. A letter whose chat is not found counts as locked, and with folders that cannot be read no letter is told. A folder that was deleted locks nothing | As any letter |
+| The day lookup (`calendar_read`) | What the folder holds, and a letter kept in it, is told to the model with its words. The card that is drawn stays in the chat, so it says "An appointment" without words, and the tap asks for the lock. A letter that is only in a chat on the folder is told by its time, "An appointment [private]", as that chat is locked. One whose chat is not found counts as locked, and with folders that cannot be read no letter is told. A folder that was deleted locks nothing | The same, and a letter of a chat on it as any letter |
 | The search in past chats and a paper asked for by its name (`chats_search`, `folder`) | Nothing of a chat on it, in any chat | As any chat |
 | The controls of what is read aloud, on the lock screen and in the notice | "Caboose" in place of the title | The same |
 | Share as PDF, Save all papers, Rename | Not offered | As any folder |
 
-With the switch off, or no screen lock, all of the above behaves as "open", except the folder tool and the tail, which keep the rule of phase 1: a health folder by name in another chat is read, as any folder.
+With the switch off, or no screen lock, all of the above behaves as "open", and the folder tool changes the folder from any chat.
 
-Cases in `lock.json`, key `reaches`: chat begun on it or not, shut or open, switch on or off, named or meant; each says whether the tool answers and whether the tail joins.
+Cases in `lock.json`, key `reaches`: chat begun on it or not, shut or open, switch on or off; each says whether the tool may change something.
 
 #### Slice 1.3: Files and the app switcher
 
@@ -1138,10 +1138,10 @@ New strings, in `HealthWords` (both phones; the lock's own words move with it to
 |---|---|
 | Settings section | "Lock" |
 | Switch | "Ask for the screen lock" |
-| Under it | "For Your health and private papers. They stay open for 5 minutes after you leave them." |
+| Under it | "For Your health and private papers, which stay open for 5 minutes after you leave them. A chat answers from them without an unlock." |
 | Start card | "Your health asks for your screen lock. Change it in Settings, Lock." |
 | Start card, no screen lock | "Set a screen lock on this phone to lock Your health." |
-| Tool | "The folder is locked. Tell the user to open it in Library and ask in the box on its page." |
+| Tool, for a change | "Nothing was changed. With the lock on, this folder is changed on its page or in a chat begun there. Tell the user to open it in Library and ask in the box on its page." |
 | Notice | "Your answer is ready" |
 | Turning off | "Turn off the lock" |
 

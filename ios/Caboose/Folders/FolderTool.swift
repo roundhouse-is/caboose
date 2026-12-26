@@ -49,7 +49,7 @@ enum FolderTool {
         var about: UUID? = nil
         var voice = false
         var addPaper: ((Folder, String) async throws -> Bool)? = nil
-        var toolAllows: (Folder, Bool) -> Bool = { _, _ in true }
+        var toolChanges: (Folder, Bool) -> Bool = { _, _ in true }
         /// Notes a message of the person about somebody of Your people, see `ChatModel.note`. Blank when it says nothing about anybody. And takes the newest of it back.
         var people: ((ChatLine) async -> String)?, unnote: (FolderSlip) -> Bool = { _ in false }
         /// See `ToolContext.acted`.
@@ -128,18 +128,17 @@ enum FolderTool {
         return "Nothing was \(verb): the folder \(MailText.header(f.shown)) is closed. It is \(c.at), and Open again on its page lets it take things in." + StepText.forModel("Tell the user that.")
     }
 
+    /// Only what changes something asks this: a chat reads a folder under the lock as any other.
     private static func isBlockedLocked(_ f: Folder, _ c: Chat) -> Bool {
-        f.isHealth && !c.toolAllows(f, c.about == f.id)
+        f.isHealth && !c.toolChanges(f, c.about == f.id)
     }
 
     private static func read(_ name: String, _ search: String, _ c: Chat, _ desk: FolderDesk) async throws -> String {
         let (hit, ask) = choose(name, desk.work.all, c, asked: true)
         guard let hit else { return ask }
-        if isBlockedLocked(hit.folder, c) { return HealthWords.folderIsLockedTool }
         let id = hit.folder.id, news = await desk.fresh(id)
         try Task.checkCancellation()
         guard let f = desk.folder(id) else { throw gone }
-        if isBlockedLocked(f, c) { return HealthWords.folderIsLockedTool }
         let w = FolderWhole(f), card = FolderSlip(id)
         if !c.shown().contains(where: { $0.folder == id }) { c.show(card) }
         let head = FolderAsk.about(w, news: news, checked: FolderWords.checked(f.checked)) + "\n"

@@ -124,7 +124,7 @@ object HealthWords {
     fun lockedLibrary(name: String) = "$name, locked"
     const val LOCKED_TITLE = "Your health is locked"
     fun lockedTitle(name: String) = "$name is locked"
-    const val LOCKED_BODY = "Unlock it to see its medicines, letters and reports."
+    const val LOCKED_BODY = "Unlock it to see its medicines, letters and reports. A chat answers from it without the unlock."
     const val UNLOCK = "Unlock"
     const val LOCKED_FILES = "Some files are locked with Your health"
     const val LOCK_REASON = "Unlock Your health"
@@ -142,12 +142,14 @@ object HealthWords {
     const val START_NO_LOCK = "Set a screen lock on this phone to lock your health."
     const val LOCK_SECTION = "Lock"
     const val LOCK_SWITCH = "Ask for the screen lock"
-    const val LOCK_NOTE = "For Your health and private papers. They stay open for 5 minutes after you leave them."
+    const val LOCK_NOTE = "For Your health and private papers, which stay open for 5 minutes after you leave them. A chat answers from them without an unlock."
     const val LOCK_OFF_REASON = "Turn off the lock"
     const val LOCK_STATE_ON = "On"
     const val LOCK_STATE_OFF = "Off"
     const val LOCK_STATE_NO_SCREEN = "No screen lock"
-    const val LOCKED_TOOL = "The folder is locked. Tell the user to open it in Library and ask in the box on its page."
+    /** In place of the answer of a scheduled run that read a folder under the lock. */
+    const val RUN_READY = "The result is ready. Open it to read it."
+    const val LOCKED_TOOL = "Nothing was changed. With the lock on, this folder is changed on its page or in a chat begun there. Tell the user to open it in Library and ask in the box on its page."
     const val ANSWER_READY = "Your answer is ready"
     const val EXPLAIN_PLACEHOLDER = "Explain: locked report"
 
@@ -203,7 +205,7 @@ object HealthWords {
         DIAGNOSES, NO_DIAGNOSES, TRANSLATION, MARK_CHRONIC, NOT_CHRONIC, EXPLAIN_LETTER, CHRONIC_PERSON, CONFIRMED, SUSPECTED, RULED_OUT, PAST_CONDITION, MEDICINES_FOR,
         EXPLAIN_REPORT, EXPLAIN_ASK, WHOM_TO_CALL, EXPLAIN_NOTE, OPEN_THE_REPORT, ROW_EMERGENCY, ROW_OUT_OF_HOURS, ROW_NOT_EMERGENCY, ROW_DOCTOR,
         LOCKED_LIBRARY, LOCKED_TITLE, LOCKED_BODY, UNLOCK, LOCKED_FILES, LOCK_REASON, LOCK_STAYS, LOCKED_CHAT, LIVE_HIDDEN, LIVE_HIDDEN_ASKS, REPLY_WAITS, SET_LOCK_FIRST, OPEN_SETTINGS, NO_BIOMETRIC,
-        START_LOCK_ON, START_NO_LOCK, LOCK_SECTION, LOCK_SWITCH, LOCK_NOTE, LOCK_OFF_REASON, LOCK_STATE_ON, LOCK_STATE_OFF, LOCK_STATE_NO_SCREEN, LOCKED_TOOL, ANSWER_READY, EXPLAIN_PLACEHOLDER,
+        START_LOCK_ON, START_NO_LOCK, LOCK_SECTION, LOCK_SWITCH, LOCK_NOTE, LOCK_OFF_REASON, LOCK_STATE_ON, LOCK_STATE_OFF, LOCK_STATE_NO_SCREEN, LOCKED_TOOL, RUN_READY, ANSWER_READY, EXPLAIN_PLACEHOLDER,
         PRACTICE_PART, FIND_IT, THIS_ONE, NONE_OF_THESE, USE_THIS_PAGE, NOT_THIS_PAGE, CHANGE_THE_PAGE, FROM_ITS_WEB_PAGE, WOULD_READ_PAGE, PRACTICE_PAGE_HOW,
         OPEN_THE_PAGE, REMIND_ME, PAST, ROBOTS_REFUSED, SAVE_CHANGES, MORE, LESS, ITS_PAGE, ITS_PAGE_HINT, NO_PRACTICES,
         ANOTHER_WAY, BY_PHONE, ON_WEB_FORM, IN_APP, BY_MAIL, IN_PERSON,

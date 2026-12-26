@@ -179,3 +179,4 @@ Entries from December 2026.
 - [Your people, by hand](26-your-people.md)
 - [Your people from chats, contacts and calendars](26-your-people-from-chats.md)
 - [Report a problem or a wish](26-report-a-problem-or-a-wish.md)
+- [A chat answers from Your health while it is locked](26-chat-answers-from-locked-health.md)

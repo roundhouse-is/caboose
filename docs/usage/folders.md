@@ -351,6 +351,7 @@ Tap **Make private** in the menu of a paper, of a photo or file in a chat, or in
 | How often do I unlock? | Once for Your health and all private papers. They stay open for five minutes after you leave them |
 | What asks? | Opening it, **What it says**, **Share**, and a folder as PDF. Moving and deleting do not |
 | May the chat use it? | Yes, as before, also in Live and without an unlock. It never shows the page. Who holds your open phone can ask it too |
+| And Your health? | The same: a chat answers from it without an unlock, for example whether you are allergic to nuts or when the next appointment is. Its pages, letters and reports stay behind the lock, and so do the chats about it. A chat that was not begun there changes nothing in it |
 | And medical bills? | In **Your bills** their papers and mails are private by themselves. Tap **Not private any more** if you do not want that |
 | My phone has no screen lock | Caboose asks you to set one first. If you remove the lock later, private papers open freely until there is one again |
 | A new phone? | A [backup](backup-and-restore.md) carries it along, also between Android and iPhone |

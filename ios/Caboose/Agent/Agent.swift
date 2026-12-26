@@ -511,6 +511,8 @@ struct Agent {
             step.seconds = Date.now.timeIntervalSince(start); step.alarm = alarm; step.events = events; step.undo = undo
             step.sources = foundTrace?.sources; step.searchNote = foundTrace?.note; step.leftOut = foundTrace.flatMap { $0.leftOut.isEmpty ? nil : $0.leftOut }; step.searchProblem = foundProblem; step.readNote = readNote; step.readPage = readPage; step.weather = weather; step.setUp = setUp; step.finds = finds
             if context.attended, !context.scheduled { step.card = card }
+            // A run keeps no card, and its notice has to know.
+            if card?.rows.contains(where: { $0.health || $0.kind == "private" }) == true { step.health = true }
             end(.done, result)
             // Only for the model, so the step does not show it. A spoken answer is all there is, and names the rows itself.
             if step.card?.lookup == true, !context.voice { result += "\n" + FactCards.note }

@@ -49,7 +49,6 @@ nonisolated enum LookupSources {
 
     struct Rows: Sendable {
         let entries: [DayLookup.Entry]
-        let secret: [DayLookup.Entry]
         let folderRead: Moments.Read
         let extra: [String: Moments.Read]
     }
@@ -119,13 +118,15 @@ nonisolated enum LookupSources {
 
     private static func letterRows(_ letters: [LetterSource], snapshot: Snapshot) -> [Moments.Row] {
         guard case .read(let folders) = snapshot.folders else { return [] }
-        let allEntries = folders.flatMap(\.entries)
+        let allEntries = folders.flatMap(\.entries), known = snapshot.healthIds.union(folders.map(\.id))
         var out: [Moments.Row] = []
         for source in letters {
             let note = source.note
             guard note.doneOn == nil else { continue }
-            // It is as secret as its chat, also when it was not kept in the folder.
-            let secret = source.locked || note.home.map { snapshot.removedHealth.contains($0) || snapshot.lockedHealth.contains($0) } == true
+            // One that is only in a chat is as secret as that chat. One that was kept in a folder is told as what the folder holds, until that is removed.
+            let kept = note.kept ? note.home.flatMap { known.contains($0) ? $0 : nil } : nil
+            let secret = if let kept { snapshot.removedHealth.contains(kept) }
+                else { source.locked || note.home.map { snapshot.removedHealth.contains($0) || snapshot.lockedHealth.contains($0) } == true }
             for i in note.letter.items {
                 if i.doneOn != nil { continue }
                 guard [.todo, .may, .appointment, .day].contains(i.kind) else { continue }
@@ -220,12 +221,10 @@ nonisolated enum LookupSources {
     /// Builds all rows for one lookup from the snapshot, using its folders once for folder, letter and order rows.
     static func rows(_ snapshot: Snapshot, zone: TimeZone, now: Date) -> Rows {
         let folders: [LookupFolder] = if case .read(let list) = snapshot.folders { list } else { [] }
-        let entries = DayLookup.entries(folders, locked: snapshot.lockedHealth, zone: zone)
-        let secret = DayLookup.secretEntries(folders, locked: snapshot.lockedHealth, zone: zone)
+        let entries = DayLookup.entries(folders, zone: zone)
         let orders: [OrderPage] = if case .read(let list) = snapshot.orders { list } else { [] }
         let orderIds = Set(orders.map(\.folderId))
-        let folderRows = (entries.filter { ($0.folderId.map { !orderIds.contains($0) } ?? true) && $0.doubt != "new" && $0.grounded } +
-            secret.filter { $0.doubt != "new" && $0.grounded }).map(Moments.of)
+        let folderRows = entries.filter { ($0.folderId.map { !orderIds.contains($0) } ?? true) && $0.doubt != "new" && $0.grounded }.map(Moments.of)
         let folderRead: Moments.Read = switch snapshot.folders {
         case .unread(let why): .unread(why)
         case .read: .rows(folderRows)
@@ -239,6 +238,6 @@ nonisolated enum LookupSources {
         case .unread(let why): .unread(why)
         case .read(let list): .rows(orderRows(list, snapshot: snapshot, zone: zone, now: now))
         }
-        return Rows(entries: entries, secret: secret, folderRead: folderRead, extra: extra)
+        return Rows(entries: entries, folderRead: folderRead, extra: extra)
     }
 }

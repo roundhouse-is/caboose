@@ -18,6 +18,16 @@ object HealthChats {
     fun begunOn(ctx: Context, chat: String?, folderId: Long): Boolean =
         folderId > 0L && !chat.isNullOrBlank() && FolderChats.of(ctx, chat).takeIf { it.isNotEmpty() }?.let { FolderTool.folder(it) == folderId } == true
 
+    // The chats whose model was given something of a health folder, with the time. Kept, because a run goes on after Android ended the app.
+    private fun told(ctx: Context) = ctx.getSharedPreferences("health_told", Context.MODE_PRIVATE)
+    fun tell(ctx: Context, chat: String) {
+        if (chat.isEmpty()) return
+        val kv = told(ctx); val now = System.currentTimeMillis()
+        kv.edit().apply { kv.all.forEach { (k, at) -> if (now - (at as? Long ?: 0) > 7 * 86_400_000L) remove(k) } }.putLong(chat, now).apply()
+    }
+    /** The answer in [chat] may have words of a health folder that has the lock, so a notice, which can be read on a locked phone, does not repeat it. */
+    fun told(ctx: Context, chat: String): Boolean = told(ctx).contains(chat) && AppLock.applies(ctx)
+
     /** True while the chat stands behind the shut lock: nothing of it is spoken then. */
     suspend fun shut(ctx: Context, chat: String?): Boolean = AppLock.applies(ctx) && AppLock.shut(ctx) && healthFolder(ctx, chat) != null
 

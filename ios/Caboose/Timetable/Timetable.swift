@@ -218,7 +218,7 @@ import SwiftData
         let notice = name(a, r.key)
         // Reply only on an end, and where there is a model to answer it.
         let reply = (r.end == .ok || r.end == .fault || r.asks) && !app.model(.chat).isEmpty
-        if seen(c, a) || c.stopped && c.cut == nil { phone.drop(notice, true) } else { await phone.post(notice, thread(a), title, NoticeText.plain(text), reply) }
+        if seen(c, a) || c.stopped && c.cut == nil { phone.drop(notice, true) } else { await phone.post(notice, thread(a), title, c.toldHealth ? HealthWords.runReady : NoticeText.plain(text), reply) }
         plan()
     }
 

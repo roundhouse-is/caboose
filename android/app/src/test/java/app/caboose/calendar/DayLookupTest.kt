@@ -71,7 +71,7 @@ class DayLookupTest {
                 FolderEntry(folderId = f, kind = "event", words = "Booked the train", value = "${day}T08:00", quote = "Booked", at = 5),
                 FolderEntry(folderId = f, kind = "step", who = "person", words = "Pack", value = "", due = day, quote = "Pack", at = 6),
             ))
-            val got = DayLookup.entries(db, ZoneOffset.UTC) { false }
+            val got = DayLookup.entries(db, ZoneOffset.UTC)
             assertEquals(listOf("Dentist", "Desk fan", "Train R 41 to Kornmark", "Unconfirmed"), got.map { it.words }.sorted())
             assertTrue(got.first { it.words == "Train R 41 to Kornmark" }.shown.contains("10:30"))
             assertTrue(got.first { it.words == "Desk fan" }.shown.contains("2026") || got.first { it.words == "Desk fan" }.shown.contains("December"))

@@ -40,14 +40,12 @@ class AppLockVectorsTest {
 
     @Test fun reachesFollowTheSharedCases() {
         for (c in doc.getValue("reaches").jsonObject.a("cases")) {
-            val named = c.s("ref") == "named"
-            assertEquals(c.s("name") + " tool", c.b("tool_answers"), AppLock.toolAnswers(c.b("on"), c.b("can_lock"), c.b("shut"), c.b("begun"), named))
-            assertEquals(c.s("name") + " tail", c.b("tail_joins"), AppLock.tailJoins(c.b("on"), c.b("can_lock"), c.b("shut"), c.b("begun"), named))
+            assertEquals(c.s("name"), c.b("changes"), AppLock.toolChanges(c.b("on"), c.b("can_lock"), c.b("shut"), c.b("begun")))
         }
     }
 
     @Test fun lockedToolReplyAndLibraryRowUseTheSpecWords() {
-        assertEquals("The folder is locked. Tell the user to open it in Library and ask in the box on its page.", HealthWords.LOCKED_TOOL)
+        assertEquals("Nothing was changed. With the lock on, this folder is changed on its page or in a chat begun there. Tell the user to open it in Library and ask in the box on its page.", HealthWords.LOCKED_TOOL)
         assertEquals("Your health, locked", HealthWords.lockedLibrary("Your health"))
         assertEquals("Mum's health, locked", HealthWords.lockedLibrary("Mum's health"))
     }

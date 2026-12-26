@@ -69,7 +69,7 @@ final class HealthUITests: ScreenTest {
         app.terminate()
         launchSeed("locked-page")
         seen("Your health is locked")
-        seen("Unlock it to see its medicines, letters and reports.")
+        seen("Unlock it to see its medicines, letters and reports. A chat answers from it without the unlock.")
         seen("Unlock")
         XCTAssertFalse(app.staticTexts["Ramipril"].exists)
 

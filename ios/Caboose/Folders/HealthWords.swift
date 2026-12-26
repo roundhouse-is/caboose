@@ -141,7 +141,7 @@ nonisolated enum HealthWords {
     // Slice 5: The lock
     static let lockSettingsTitle = "Lock"
     static let lockSwitch = "Ask for the screen lock"
-    static let lockUnder = "For Your health and private papers. They stay open for 5 minutes after you leave them."
+    static let lockUnder = "For Your health and private papers, which stay open for 5 minutes after you leave them. A chat answers from them without an unlock."
     static let lockStateOn = "On"
     static let lockStateOff = "Off"
     static let lockStateNone = "No screen lock"
@@ -153,7 +153,7 @@ nonisolated enum HealthWords {
     static let yourHealthLocked = "Your health, locked"
     static func lockedRow(_ name: String) -> String { "\(name), locked" }
     static func lockedPageTitle(_ name: String) -> String { "\(name) is locked" }
-    static let lockedFolderBody = "Unlock it to see its medicines, letters and reports."
+    static let lockedFolderBody = "Unlock it to see its medicines, letters and reports. A chat answers from it without the unlock."
     static let unlock = "Unlock"
     static let lockedFiles = "Some files are locked with Your health"
     static let lockedChatHint = "This chat is locked with Your health."
@@ -163,7 +163,9 @@ nonisolated enum HealthWords {
     static let lockedExplainTitle = "Explain: locked report"
     static let noticeReady = "Your answer is ready"
     static let lockReason = "Unlock Your health"
-    static let folderIsLockedTool = "The folder is locked. Tell the user to open it in Library and ask in the box on its page."
+    /// In place of the answer of a scheduled run that read a folder under the lock.
+    static let runReady = "The result is ready. Open it to read it."
+    static let folderIsLockedTool = "Nothing was changed. With the lock on, this folder is changed on its page or in a chat begun there. Tell the user to open it in Library and ask in the box on its page."
 
     /// Exact prompt guide from `health.json` `explain.guide`. Sent only in the first user message tail, never shown as UI chrome.
     static let explainGuide = """

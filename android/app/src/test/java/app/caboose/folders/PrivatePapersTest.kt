@@ -204,21 +204,25 @@ class PrivatePapersTest {
         assertEquals(mapOf(state.papers.single().id to "Work contract"), PrivatePapers.covered(ctx, state, files, false, ZoneOffset.UTC, LocalDate.parse("2026-12-19")))
     }
 
-    /** Only the screen asks: a chat answers from the words of a private paper while the lock is shut, and from Your health nothing. */
-    @Test fun aChatAnswersFromAPrivatePaperWhileLockedAndNotFromYourHealth() = runBlocking {
+    /** Only the screen asks: a chat answers from the words of a private paper and of Your health while the lock is shut, and changes nothing there. */
+    @Test fun aChatAnswersFromAPrivatePaperAndYourHealthWhileLocked() = runBlocking {
         shadowOf(ctx.getSystemService(KeyguardManager::class.java)).setIsDeviceSecure(true)
         val words = "The trial period ends on 30 June 2027"
+        suspend fun tool(vararg a: Pair<String, String>) = FolderTool.def.run(buildJsonObject { a.forEach { (k, v) -> put(k, v) } }, ToolEnv(ctx, AppDb.get(ctx), Prefs.get(ctx), show = {}))
         suspend fun ask(folder: Long, name: String): String {
             val at = System.currentTimeMillis(); val bytes = "$words in $name"
             val row = FolderFile(folderId = folder, mailId = 0, name = "Work contract", mime = "application/pdf", size = bytes.length.toLong()); val id = dao.insertFile(row)
             val f = FolderFiles.file(ctx, row.copy(id = id)).apply { parentFile!!.mkdirs(); writeText(bytes) }; make(f); assertTrue(asks(f))
             dao.insertMail(FolderMail(folderId = folder, account = "", box = "", uid = 0, sender = "", subject = "Work contract", at = at, text = words, place = FolderMail.IN, messageId = "", paper = FolderMail.SHARED, file = id, readAt = at))
-            return FolderTool.def.run(buildJsonObject { put("action", "read"); put("name", name); put("search", "trial") }, ToolEnv(ctx, AppDb.get(ctx), Prefs.get(ctx), show = {}))
+            return tool("action" to "read", "name" to name, "search" to "trial")
         }
         val job = folder("New job"); val health = dao.insert(Folder(name = "Your health", state = Folder.KEPT, kind = Folder.HEALTH, createdAt = 1, checkedAt = 1, seenAt = 1, said = Folder.NONE))
         assertTrue("the lock is shut", AppLock.shut(ctx))
-        val said = ask(job, "New job"); assertTrue(said, words in said)
-        assertEquals(HealthWords.LOCKED_TOOL, ask(health, "Your health"))
+        for ((id, name) in listOf(job to "New job", health to "Your health")) { val said = ask(id, name); assertTrue(said, words in said) }
+        assertTrue("it is one of the folders to choose from", "Your health" in tool("action" to "read"))
+        val before = dao.entriesOnce(health)
+        for (a in listOf("remove", "move")) assertEquals(a, HealthWords.LOCKED_TOOL, tool("action" to a, "name" to "Your health", "mail" to "1"))
+        assertEquals(before, dao.entriesOnce(health))
     }
 
     /** A sent message holds the words of its files, so the search of the person must not find a chat by those of a private one. */

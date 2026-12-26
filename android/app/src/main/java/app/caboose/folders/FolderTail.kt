@@ -4,8 +4,6 @@ import android.content.Context
 import app.caboose.agent.AgentEvent
 import app.caboose.agent.KeepRules
 import app.caboose.agent.ToolRegistry
-import app.caboose.data.AppLock
-import app.caboose.data.Prefs
 import app.caboose.data.ChatDao
 import app.caboose.mail.MailTaint
 import app.caboose.mail.MailText
@@ -71,17 +69,10 @@ class FolderTail internal constructor(private val cards: List<Card>, internal va
             val ctx = tools.env.ctx; val dao = FolderDesk.dao(ctx)
             // Who turned the tool off wants no folder in a chat.
             if (!tools.enabled(FolderTool.def) || tools.perm(FolderTool.def) == "off" || !dao.any()) return None
-            val work = FolderDesk.work(ctx); val allWork = work.all()
-            val on = Prefs.get(ctx).value.lockOn
-            val canLock = AppLock.hasScreenLock(ctx)
-            val shut = AppLock.shut(ctx)
+            val work = FolderDesk.work(ctx); val all = work.all()
             // A question from the page of a folder is about that folder, also after a restore that left the mark of the chat behind.
             val asked = chats.conversation(chat)?.folder ?: 0
-            val own = FolderChats.of(ctx, chat).ifEmpty { allWork.firstOrNull { it.folder.id == asked }?.let { FolderTool.card(it.folder) }.orEmpty() }
-            // A health folder under the lock stays out of other chats; with the switch off or no screen lock it behaves as any folder.
-            val all = allWork.filter { w ->
-                w.folder.kind != Folder.HEALTH || AppLock.tailJoins(on, canLock, shut, HealthChats.begunOn(ctx, chat, w.folder.id), named = true)
-            }
+            val own = FolderChats.of(ctx, chat).ifEmpty { all.firstOrNull { it.folder.id == asked }?.let { FolderTool.card(it.folder) }.orEmpty() }
             val meant = FolderAsk.meant(text, all)
             val why = all.associateWith { w -> if (FolderTool.of(own, w.folder)) Why.Chat else meant[w.folder.id]?.let { if (it) Why.Named else Why.Sender } ?: Why.Shown }
             val first = why.filterValues { it != Why.Shown }.entries.sortedBy { it.value }.take(MOST).map { it.key }

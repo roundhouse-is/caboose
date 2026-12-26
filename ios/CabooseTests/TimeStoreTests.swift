@@ -209,7 +209,7 @@ struct TimeStoreTests {
         return LookupSources.Access.of(lock, about: nil)
     }
 
-    @Test func healthLockedShowsOnlyAnAppointmentAtTheTime() async throws {
+    @Test func aLockedHealthFolderIsToldAsAnyOther() async throws {
         let store = try Store.temporary(); defer { store.discard() }
         let health = try addFolder(store, "Your health", kind: Folder.healthKind, entries: [
             appointment("Dentist at Dr Beispiel", "\(day.iso)T09:00", place: "Clinic Road 1"),
@@ -217,15 +217,11 @@ struct TimeStoreTests {
         try addKeptLetter(store, in: health, sender: "Harbour Clinic", items: [
             LetterItem(kind: .appointment, words: "Surgeon", value: "\(day.iso)T10:00", quote: "Visit", place: "Ward 3"),
         ])
-        let got = try await run(store, words: "appointment", access: lockedAccess())
-        let want = "Your calendar has no event for Tue 15 Dec 2026.\nMail was not searched: No mail account is connected.\n" + head + "\n" +
-            "- Tue 15 Dec 2026 at 09:00: An appointment [private]\n" +
-            "- Tue 15 Dec 2026 at 10:00: An appointment [private]\n" + data
-        #expect(got == want)
-        #expect(!got.contains("nothing"))
-        for leak in ["Dentist", "Dr Beispiel", "Clinic", "Surgeon", "Ward", "Harbour", "health"] {
-            #expect(!got.contains(leak), "\(leak): \(got)")
-        }
+        let got = try await run(store, access: lockedAccess())
+        #expect(got.contains("at 09:00: Dentist at Dr Beispiel") && got.contains("at 10:00: Surgeon"), "\(got)")
+        // The card stays in the chat and is seen, so it keeps to the lock.
+        let c = try #require(try await card(store, access: lockedAccess()))
+        #expect(rows(c) == [["09:00", "An appointment", "", "private"], ["10:00", "An appointment", "", "private"]], "\(rows(c))")
     }
 
     /// Red while only a letter that was kept in the folder was told without its words.
@@ -466,21 +462,14 @@ struct TimeStoreTests {
         #expect(got == want)
     }
 
-    @Test func lockedHealthKeepsMarksAndNeverSaysNothing() async throws {
+    @Test func aLockedHealthFolderKeepsItsMarks() async throws {
         let store = try Store.temporary(); defer { store.discard() }
         try addFolder(store, "Your health", kind: Folder.healthKind, entries: [
             appointment("Dentist doubtful", "\(day.iso)T09:00", place: "Clinic Road 1", doubt: .compare),
             ticket(cancelled: true),
         ])
-        let got = try await run(store, words: "appointment", access: lockedAccess())
-        let want = "Your calendar has no event for Tue 15 Dec 2026.\nMail was not searched: No mail account is connected.\n" + head + "\n" +
-            "- Tue 15 Dec 2026 at 09:00: An appointment [private] [not checked]\n" +
-            "- Tue 15 Dec 2026 at 10:30: An appointment [private] [cancelled]\n" + data
-        #expect(got == want)
-        #expect(!got.contains("Dentist") && !got.contains("Clinic") && !got.contains("Train"))
-        let noMatch = try await run(store, words: "dentist", access: lockedAccess())
-        #expect(!noMatch.contains("nothing") && !noMatch.contains("folders have nothing"))
-        #expect(noMatch.contains("Your calendar has no event for Tue 15 Dec 2026."))
+        let got = try await run(store, access: lockedAccess())
+        #expect(got.contains("Dentist doubtful [in the folder Your health] (not confirmed yet)") && got.contains("local time, cancelled: Train"), "\(got)")
     }
 
     @Test func ordersUseNewestAndSkipFinished() async throws {

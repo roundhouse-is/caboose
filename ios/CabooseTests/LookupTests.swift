@@ -32,7 +32,7 @@ struct DayLookupTests {
         }
     }
 
-    @MainActor @Test func foldersGiveOnlyTheirDatedEntriesAndHealthStaysBehindItsLock() throws {
+    @MainActor @Test func foldersGiveOnlyTheirDatedEntries() throws {
         let zone = TimeZone(identifier: "Europe/Berlin")!
         let date = When.date("2026-12-13T10:00", zone: zone)!
         let f = Folder(name: "Norland trip", at: date)
@@ -59,8 +59,7 @@ struct DayLookupTests {
         health.state = .kept
         health.kindName = Folder.healthKind
         health.entries = [FolderEntry(id: 6, kind: .appointment, words: "Dentist", value: "2026-12-13T09:00", quote: "Dentist", mail: 0, at: date)]
-        #expect(DayLookup.entries([FolderWhole(health, zone: zone)], locked: { _ in true }).isEmpty)
-        #expect(DayLookup.entries([FolderWhole(health, zone: zone)], locked: { _ in false }).map(\.words) == ["Dentist"])
+        #expect(DayLookup.entries([FolderWhole(health, zone: zone)]).map(\.words) == ["Dentist"])
     }
 
     @Test func aTimeRangeKeepsOnlyEntriesInsideIt() throws {

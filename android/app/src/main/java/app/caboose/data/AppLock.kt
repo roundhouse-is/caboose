@@ -28,19 +28,8 @@ object AppLock {
     /** What the one lock covers. */
     fun covers(kind: String): Boolean = kind in covered
 
-    /** Whether the folder tool may answer for a health folder: never while shut; while open only in a chat begun on it. */
-    fun toolAnswers(on: Boolean, canLock: Boolean, shut: Boolean, begun: Boolean, named: Boolean): Boolean = when {
-        !(on && canLock) -> begun || named
-        shut -> false
-        else -> begun
-    }
-
-    /** Whether a health folder's card joins the tail: never while shut; while open only in a chat begun on it. */
-    fun tailJoins(on: Boolean, canLock: Boolean, shut: Boolean, begun: Boolean, named: Boolean): Boolean = when {
-        !(on && canLock) -> begun || named
-        shut -> false
-        else -> begun
-    }
+    /** Whether the folder tool may change something in a health folder: with the lock on only in a chat begun on it, while it is open. It reads without the lock. */
+    fun toolChanges(on: Boolean, canLock: Boolean, shut: Boolean, begun: Boolean): Boolean = !(on && canLock) || !shut && begun
 
     /** Whether the app switcher hides its picture of the screen: on Android 13 and later, while a locked screen shows. */
     fun recentsHidden(api: Int, protected: Boolean): Boolean = api >= 33 && protected

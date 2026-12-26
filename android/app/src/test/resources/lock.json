@@ -293,127 +293,71 @@
     }
   },
   "reaches": {
-    "how": "A health folder named in any chat (ref named) or meant by 'this folder' in a chat begun on it (ref meant). on: the Settings switch. can_lock: the phone has a screen lock. shut: the lock is shut, ignored when off or no screen lock. begun: the chat was begun on the folder with Ask about this. tool_answers: whether the folder tool may answer for it. tail_joins: whether the folder's card joins the tail of the message.",
+    "how": "Reading never asks for the lock: a chat answers from a health folder by its name, and the lock is for the eye. These cases are for the folder tool when it changes something there. on: the Settings switch. can_lock: the phone has a screen lock. shut: the lock is shut, ignored when off or no screen lock. begun: the chat was begun on the folder with Ask about this. changes: it may note, add, change, remove or move.",
     "cases": [
       {
-        "name": "lock shut, chat not begun, named",
+        "name": "lock shut, chat not begun",
         "on": true,
         "can_lock": true,
         "shut": true,
         "begun": false,
-        "ref": "named",
-        "tool_answers": false,
-        "tail_joins": false
+        "changes": false
       },
       {
-        "name": "lock shut, chat begun, meant",
+        "name": "lock shut, chat begun",
         "on": true,
         "can_lock": true,
         "shut": true,
         "begun": true,
-        "ref": "meant",
-        "tool_answers": false,
-        "tail_joins": false
+        "changes": false
       },
       {
-        "name": "lock shut, chat begun, named",
-        "on": true,
-        "can_lock": true,
-        "shut": true,
-        "begun": true,
-        "ref": "named",
-        "tool_answers": false,
-        "tail_joins": false
-      },
-      {
-        "name": "lock shut, chat not begun, meant",
-        "on": true,
-        "can_lock": true,
-        "shut": true,
-        "begun": false,
-        "ref": "meant",
-        "tool_answers": false,
-        "tail_joins": false
-      },
-      {
-        "name": "lock open, chat begun, meant",
+        "name": "lock open, chat begun",
         "on": true,
         "can_lock": true,
         "shut": false,
         "begun": true,
-        "ref": "meant",
-        "tool_answers": true,
-        "tail_joins": true
+        "changes": true
       },
       {
-        "name": "lock open, chat begun, named",
-        "on": true,
-        "can_lock": true,
-        "shut": false,
-        "begun": true,
-        "ref": "named",
-        "tool_answers": true,
-        "tail_joins": true
-      },
-      {
-        "name": "lock open, chat not begun, named",
+        "name": "lock open, chat not begun",
         "on": true,
         "can_lock": true,
         "shut": false,
         "begun": false,
-        "ref": "named",
-        "tool_answers": false,
-        "tail_joins": false
+        "changes": false
       },
       {
-        "name": "lock open, chat not begun, meant",
-        "on": true,
-        "can_lock": true,
-        "shut": false,
-        "begun": false,
-        "ref": "meant",
-        "tool_answers": false,
-        "tail_joins": false
-      },
-      {
-        "name": "switch off, chat not begun, named",
+        "name": "switch off, chat not begun",
         "on": false,
         "can_lock": true,
         "shut": true,
         "begun": false,
-        "ref": "named",
-        "tool_answers": true,
-        "tail_joins": true
+        "changes": true
       },
       {
-        "name": "switch off, chat begun, meant",
+        "name": "switch off, chat begun",
         "on": false,
         "can_lock": true,
         "shut": true,
         "begun": true,
-        "ref": "meant",
-        "tool_answers": true,
-        "tail_joins": true
+        "changes": true
       },
       {
-        "name": "no screen lock, chat not begun, named",
+        "name": "no screen lock, chat not begun",
         "on": true,
         "can_lock": false,
         "shut": true,
         "begun": false,
-        "ref": "named",
-        "tool_answers": true,
-        "tail_joins": true
+        "changes": true
       },
       {
-        "name": "no screen lock, chat begun, meant",
+        "name": "no screen lock, chat begun",
         "on": true,
         "can_lock": false,
         "shut": true,
         "begun": true,
-        "ref": "meant",
-        "tool_answers": true,
-        "tail_joins": true
+        "changes": true
       }
     ]
   }

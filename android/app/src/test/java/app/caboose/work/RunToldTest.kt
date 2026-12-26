@@ -42,6 +42,10 @@ import app.caboose.data.ModelServer
 import app.caboose.data.Prefs
 import app.caboose.data.RunHistory
 import app.caboose.data.Settings
+import app.caboose.folders.Folder
+import app.caboose.folders.FolderDesk
+import app.caboose.folders.FolderEntry
+import app.caboose.folders.HealthWords
 import app.caboose.net.Decide
 import app.caboose.net.Scored
 import app.caboose.net.parseModels
@@ -218,6 +222,22 @@ class RunToldTest {
         assertEquals(listOf("save"), toolCalls.toList())
         assertEquals(2, chats.size)
         assertEquals(RunHistory.ASKS, r.status)
+    }
+
+    /** The chat may use what is under the lock, and a notice can be read on a locked phone. */
+    @Test fun aRunThatReadYourHealthIsToldWithoutItsWords() = runBlocking {
+        shadowOf(app.getSystemService(android.app.KeyguardManager::class.java)).setIsDeviceSecure(true)
+        Prefs.get(app).update { it.copy(lockOn = true) }
+        val folders = FolderDesk.dao(app)
+        val health = folders.insert(Folder(name = "Your health", state = Folder.KEPT, kind = Folder.HEALTH, createdAt = 1, checkedAt = 1, seenAt = 1, said = Folder.NONE))
+        folders.insertEntries(listOf(FolderEntry(folderId = health, kind = "appointment", words = "Blood test", value = "${LocalDate.now().plusDays(1)}T08:00", quote = "Blood test", at = 1, confirmed = true)))
+        try {
+            answers = listOf(calls("calendar_read" to """{"from":"${LocalDate.now().plusDays(1)}"}"""), words("Your blood test is at 08:00."))
+            val id = plan("What is on tomorrow?"); val r = run(id)
+            assertTrue("the run may use it", "Blood test" in chats.last()["messages"].toString())
+            assertEquals("the run keeps its answer", "Your blood test is at 08:00.", r.text)
+            assertEquals(HealthWords.RUN_READY, notice(id).big())
+        } finally { folders.drop(health) }
     }
 
     @Test fun aRunThatWroteADocumentAndThenAsksIsDoneAndWritesNoSecondOne() = runBlocking {

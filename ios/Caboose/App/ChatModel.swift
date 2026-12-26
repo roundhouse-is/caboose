@@ -95,6 +95,8 @@ import SwiftData
     @ObservationIgnored var run: Run?
     /// The answer of the run only asks.
     @ObservationIgnored private(set) var asks = false
+    /// The answer may have words of a folder under the lock, so a notice, which can be read on a locked phone, does not repeat it.
+    var toldHealth: Bool { app.lock.isEnabled && entries.contains { $0.steps.contains { $0.health == true } } }
     /// The run has left a question on the card of a job at the computer.
     @ObservationIgnored private(set) var cardWaits = false
     /// The words of the turn that has just ended, unless somebody stopped it or it failed.
@@ -783,7 +785,7 @@ import SwiftData
                                 return await self.app.folders.bring(f, .document(doc)) == nil
                             }
                             return false
-                        }, toolAllows: { [app] f, own in app.lock.toolAllows(f, about: own) }, people: { [weak self] in await self?.notePeople($0) ?? "" }, unnote: { [weak self] s in self?.entries.last { $0.kind == .folder && $0.text == s.text }.map { self?.undoPerson($0, tapped: false) == true } ?? false }, acted: acted), app.folders) }, shop: { [weak self] a, c in guard let self else { return Self.closed }; return try await self.shopAction(a, found: c.found, show: c.onCard, c.acted) }, doctors: { [weak self] a in guard let self else { return Self.closed }; return try await self.doctorsAction(a) }, mem: temporary ? nil : app.mem, research: { [weak self] q in
+                        }, toolChanges: { [app] f, own in app.lock.toolChanges(f, about: own) }, people: { [weak self] in await self?.notePeople($0) ?? "" }, unnote: { [weak self] s in self?.entries.last { $0.kind == .folder && $0.text == s.text }.map { self?.undoPerson($0, tapped: false) == true } ?? false }, acted: acted), app.folders) }, shop: { [weak self] a, c in guard let self else { return Self.closed }; return try await self.shopAction(a, found: c.found, show: c.onCard, c.acted) }, doctors: { [weak self] a in guard let self else { return Self.closed }; return try await self.doctorsAction(a) }, mem: temporary ? nil : app.mem, research: { [weak self] q in
                             guard let self else { return Research.planned }
                             if planned == nil, !app.research.taken(chat) { planned = q }
                             return app.research.itself && planned != nil ? Research.starts : Research.planned

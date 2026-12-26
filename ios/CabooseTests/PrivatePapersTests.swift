@@ -431,8 +431,8 @@ import UIKit
         #expect(p.shows("<img src=\"picture:\(two.lastPathComponent)\">", in: a.store.media) && !p.shows("![the contract](picture:\(one.lastPathComponent))", in: a.store.media))
         try make(a, two, false); #expect(!a.asksToShare(.document(d)))
     }
-    /// Only the screen asks: a chat answers from the words of a private paper while the lock is shut, and from Your health nothing.
-    @Test func aChatAnswersFromAPrivatePaperWhileLockedAndNotFromYourHealth() async throws {
+    /// Only the screen asks: a chat answers from the words of a private paper and of Your health while the lock is shut.
+    @Test func aChatAnswersFromAPrivatePaperAndYourHealthWhileLocked() async throws {
         let a = try phone(AppLock(evaluate: { _ in false }, canEvaluate: { true })), words = "The trial period ends on 30 June 2027"
         let job = folder(a, "New job"), health = a.folders.work.startHealth()
         func ask(_ f: Folder) async throws -> String {
@@ -441,11 +441,11 @@ import UIKit
             f.mails.append(m); a.store.privates.say([PrivatePapers.key(d)], true); try a.store.context.save()
             #expect(a.store.privates.asks(m))
             let call = try #require(Arguments(#"{"action":"read","name":"\#(f.name)","search":"trial"}"#))
-            return try await FolderTool.run(call, .init(lines: [], keeps: true, room: 8_000, call: "c1", shown: { [] }, show: { _ in }, toolAllows: { a.lock.toolAllows($0, about: $1) }), a.folders)
+            return try await FolderTool.run(call, .init(lines: [], keeps: true, room: 8_000, call: "c1", shown: { [] }, show: { _ in }, toolChanges: { a.lock.toolChanges($0, about: $1) }), a.folders)
         }
         #expect(a.lock.isShut)
         #expect(try await ask(job).contains(words))
-        #expect(try await ask(health) == HealthWords.folderIsLockedTool)
+        #expect(try await ask(health).contains(words))
     }
 
     // MARK: The backup

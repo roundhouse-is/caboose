@@ -37,7 +37,7 @@ object DayLookup {
         val end: String = "", val shown: String = "", val unconfirmed: Boolean = false,
         val doubt: String = "", val role: String = "", val booking: String = "", val leg: String = "", val place: String = "",
         val zone: String = "", val zoneFrom: String = "guessed", val grounded: Boolean = true,
-        val source: String = "folder", val secret: Boolean = false, val cancelled: Boolean = false,
+        val source: String = "folder", val cancelled: Boolean = false,
         val folderId: Long = 0, val entryId: Long = 0,
     )
 
@@ -45,7 +45,7 @@ object DayLookup {
     class ScanFolder(val folder: Folder, val state: FolderState, val rawEntries: List<FolderEntry>)
 
     /** The folders of one call, read once and shared by folder, letter and order rows. */
-    class Scan(val folders: List<ScanFolder>, val entries: List<Entry>, val secret: List<Entry>,
+    class Scan(val folders: List<ScanFolder>, val entries: List<Entry>,
                val allFolders: Map<Long, Folder> = emptyMap()) {
         private val byId = folders.associateBy { it.folder.id }
         fun folder(id: Long): ScanFolder? = byId[id]
@@ -203,17 +203,12 @@ object DayLookup {
         return Built(lines.joinToString("\n"))
     }
 
-    private fun entry(e: FolderState, f: Folder, e0: FolderEntry, zone: ZoneId, secret: Boolean): Entry? {
+    private fun entry(e: FolderState, f: Folder, e0: FolderEntry, zone: ZoneId): Entry? {
         if (e0.kind !in KINDS) return null
         if (!e0.current && e0.sure) return null
         val start = FolderCheck.date(e0.value) ?: return null
         val leg = Leg.of(e0)
         val grounded = e0.sure || e.mail(e0)?.let { PlanCheck.dayIn(e0.value, FolderPapers.speaker(it, e.mails).text) } != false
-        if (secret) {
-            return Entry(folder = "", kind = e0.kind, words = "", value = e0.value, end = "", shown = "",
-                unconfirmed = !e0.sure, doubt = if (e0.sure) "" else e0.doubt, grounded = grounded, source = "private", secret = true,
-                cancelled = leg?.cancelled == true, folderId = f.id, entryId = e0.id)
-        }
         val rawEnd = when (e0.kind) {
             Leg.KIND -> leg?.end?.takeIf { it.isNotBlank() } ?: e0.value
             "expect", "act" -> e0.due.takeIf { it.isNotBlank() } ?: e0.value
@@ -247,7 +242,7 @@ object DayLookup {
      * Reads the kept and closed folders once: one query for the folders and one each for their mails and entries.
      * The same states serve folder rows, orders and the kept-letter check.
      */
-    suspend fun scan(db: AppDb, zone: ZoneId, locked: (Folder) -> Boolean): Scan {
+    suspend fun scan(db: AppDb, zone: ZoneId): Scan {
         val dao = db.folders()
         val allFolders = dao.allOnce()
         val folders = allFolders.filter { it.state == Folder.KEPT || it.state == Folder.CLOSED }.sortedBy { it.id }
@@ -257,26 +252,21 @@ object DayLookup {
         val entriesByFolder = compareByDescending<FolderEntry> { it.at }.thenByDescending { it.id }
         val entries = dao.allEntries().filter { it.folderId in ids }.sortedWith(entriesByFolder).groupBy { it.folderId }
         val views = ArrayList<ScanFolder>(folders.size)
-        val normal = ArrayList<Entry>()
-        val secret = ArrayList<Entry>()
+        val dated = ArrayList<Entry>()
         for (f in folders) {
             val own = entries[f.id].orEmpty()
             val state = FolderState(mails[f.id].orEmpty(), own, zone)
             views += ScanFolder(f, state, own)
-            val hide = f.kind == Folder.HEALTH && locked(f)
-            for (e in state.timeline) entry(state, f, e, zone, secret = hide)?.let { if (hide) secret += it else normal += it }
+            for (e in state.timeline) entry(state, f, e, zone)?.let { dated += it }
         }
-        return Scan(views, normal, secret, allFolders.associateBy { it.id })
+        return Scan(views, dated, allFolders.associateBy { it.id })
     }
 
     /**
      * The current dated entries of every folder that is kept or closed, as journeys, stays, appointments and deliveries.
-     * A health folder whose [locked] is true is never read. An unconfirmed entry is kept and marked as such.
+     * An unconfirmed entry is kept and marked as such.
      */
-    suspend fun entries(db: AppDb, zone: ZoneId, locked: (Folder) -> Boolean): List<Entry> = scan(db, zone, locked).entries
-
-    /** Locked health folders as dated rows that carry only a day and time, for the moment lookup. */
-    suspend fun secretEntries(db: AppDb, zone: ZoneId, locked: (Folder) -> Boolean): List<Entry> = scan(db, zone, locked).secret
+    suspend fun entries(db: AppDb, zone: ZoneId): List<Entry> = scan(db, zone).entries
 
     /**
      * True when a kept or closed folder holds a dated journey, stay, appointment or delivery that is offered.
@@ -352,7 +342,7 @@ object Moments {
         what = e.words, role = e.role, start = e.value, end = if (e.end == e.value) "" else e.end,
         zone = e.zone, zoneFrom = e.zoneFrom, booking = e.booking, leg = e.leg, place = e.place,
         state = if (e.cancelled) "cancelled" else if (e.unconfirmed) "unchecked" else "sure",
-        doubt = if (!e.unconfirmed) "" else e.doubt, grounded = e.grounded, secret = e.secret,
+        doubt = if (!e.unconfirmed) "" else e.doubt, grounded = e.grounded,
         folderId = e.folderId, entryId = e.entryId,
     )
 

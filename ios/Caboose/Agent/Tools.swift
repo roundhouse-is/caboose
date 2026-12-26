@@ -43,6 +43,8 @@ nonisolated struct Step: Codable, Identifiable, Equatable {
     var weather: WeatherCard?
     /// What the call found or made, for the card that the app draws under the answer.
     var card: FactCard?
+    /// The call gave the model something of a folder about health.
+    var health: Bool?
     /// What a `set_up_from_link` call offers, for its card.
     var setUp: SetUpOffer?
     /// What the model wrote just before this call. It is the model at work, not the answer, so the step list shows it and the answer does not.
