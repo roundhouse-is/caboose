@@ -160,7 +160,7 @@ class PrivatePapersUiTest {
     private var spot = ""
     private var theme by mutableStateOf("light")
     private fun show(at: String) {
-        place = at; page.runOnIdle { vm = AppVm(app); chats = ChatVm(app, SavedStateHandle()); chats.open(chat) }
+        place = at; page.runOnIdle { vm = AppVm(app).withPage(); chats = ChatVm(app, SavedStateHandle()).withPage(); chats.open(chat) }
         page.setContent { CabooseTheme(theme) { key(place) { Box(Modifier.fillMaxSize().background(C.bg).safeDrawingPadding()) { Place() } } } }
     }
     @Composable private fun Place() = when (place) {
@@ -443,7 +443,7 @@ class PrivatePapersUiTest {
             page.onAllNodes(unlockPapers).onLast().performScrollTo(); shot("14-bill"); more("More for this bill"); waits("the menu") { text(PrivateWords.BACK) }; shot("16-bill-menu"); shell("input keyevent KEYCODE_BACK"); page.waitForIdle()
             val paged = runBlocking { BillsPageSeed(ctx).folder(BillsPageSeed.Mode.PAGE) }; prefs.update { it.copy(theme = t, lockOn = true) }
             hide(paged, "Fern Street Garage"); bill(paged, "Fern Street Garage"); waits("the locked picture") { text(HIDDEN) }; shot("17-sum")
-            BillBuild.yoursFolder(ctx, t, medical = true); runBlocking { db.dao().clearMessages() }; oldCard("Zahnarztpraxis Beispiel"); page.runOnIdle { vm = AppVm(app); chats = ChatVm(app, SavedStateHandle()); chats.open(chat) }
+            BillBuild.yoursFolder(ctx, t, medical = true); runBlocking { db.dao().clearMessages() }; oldCard("Zahnarztpraxis Beispiel"); page.runOnIdle { vm = AppVm(app).withPage(); chats = ChatVm(app, SavedStateHandle()).withPage(); chats.open(chat) }
             go("chat"); waits("the locked pieces") { text("Z-1180") && text(HIDDEN) }; shot("18-old-card")
         }
     }

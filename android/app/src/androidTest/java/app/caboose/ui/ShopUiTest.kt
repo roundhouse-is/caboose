@@ -266,7 +266,7 @@ class ShopUiTest {
                 FolderEntry(folderId = orderId, kind = "act", value = "customs", words = "Please pay customs by today.", due = d.toString(), quote = "Please pay customs by today.", sourceId = m2, at = carrierAt),
             ))
         }
-        rule.runOnIdle { vmApp = AppVm(ctx.applicationContext as android.app.Application) }
+        rule.runOnIdle { vmApp = AppVm(ctx.applicationContext as android.app.Application).withPage() }
         rule.setContent {
             val density = LocalDensity.current
             CompositionLocalProvider(LocalDensity provides Density(density.density, 2f)) { CabooseTheme("light") {
@@ -289,8 +289,8 @@ class ShopUiTest {
         // An address on the phone itself is never opened, so nothing is read here.
         val link = "http://127.0.0.1:1/tern-nv2"
         rule.runOnIdle {
-            vmApp = AppVm(app)
-            vmChat = ChatVm(app, SavedStateHandle())
+            vmApp = AppVm(app).withPage()
+            vmChat = ChatVm(app, SavedStateHandle()).withPage()
             // What is shared opens a new chat, away from the one that is open.
             vmChat.open("gift-ui-chat")
             Handoff.offer(Handoff.start(Handoff.ASK, link))
@@ -364,8 +364,8 @@ class ShopUiTest {
         }
         val turn = mutableStateOf(false)
         rule.runOnIdle {
-            vmApp = AppVm(app)
-            vmChat = ChatVm(app, SavedStateHandle())
+            vmApp = AppVm(app).withPage()
+            vmChat = ChatVm(app, SavedStateHandle()).withPage()
             vmChat.open("gift-ui-chat")
         }
         rule.setContent { CabooseTheme("light") {

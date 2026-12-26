@@ -212,8 +212,8 @@ class LargeTextUiTest {
         lateinit var vmApp: AppVm
         lateinit var vmChat: ChatVm
         rule.runOnIdle {
-            vmApp = AppVm(app)
-            vmChat = ChatVm(app, SavedStateHandle())
+            vmApp = AppVm(app).withPage()
+            vmChat = ChatVm(app, SavedStateHandle()).withPage()
         }
         narrow(width = 274.dp, height = 900.dp) {
             ChatScreen(vmChat, vmApp, onLibrary = {}, onTalk = {})
@@ -238,8 +238,8 @@ class LargeTextUiTest {
         lateinit var vmApp: AppVm
         lateinit var vmChat: ChatVm
         rule.runOnIdle {
-            vmApp = AppVm(app)
-            vmChat = ChatVm(app, SavedStateHandle())
+            vmApp = AppVm(app).withPage()
+            vmChat = ChatVm(app, SavedStateHandle()).withPage()
         }
         narrow(scale = 1f, width = 411.dp, height = 900.dp) {
             ChatScreen(vmChat, vmApp, onLibrary = {}, onTalk = {})
@@ -285,8 +285,8 @@ class LargeTextUiTest {
             lateinit var vmApp: AppVm
             lateinit var vmChat: ChatVm
             rule.runOnIdle {
-                vmApp = AppVm(app)
-                vmChat = ChatVm(app, SavedStateHandle())
+                vmApp = AppVm(app).withPage()
+                vmChat = ChatVm(app, SavedStateHandle()).withPage()
             }
             narrow(scale = 2f, width = 274.dp, height = 609.dp) {
                 ChatScreen(vmChat, vmApp, onLibrary = {}, onTalk = {}, actions = ActionBoard(emptyList(), 4, 1), onYourTurn = {})
@@ -312,8 +312,8 @@ class LargeTextUiTest {
         lateinit var vmApp: AppVm
         lateinit var vmChat: ChatVm
         rule.runOnIdle {
-            vmApp = AppVm(app)
-            vmChat = ChatVm(app, SavedStateHandle())
+            vmApp = AppVm(app).withPage()
+            vmChat = ChatVm(app, SavedStateHandle()).withPage()
         }
         narrow(scale = 1f, width = 411.dp, height = 900.dp) {
             ChatScreen(vmChat, vmApp, onLibrary = {}, onTalk = {})
@@ -369,8 +369,8 @@ class LargeTextUiTest {
         lateinit var vmApp: AppVm
         lateinit var vmChat: ChatVm
         rule.runOnIdle {
-            vmApp = AppVm(app)
-            vmChat = ChatVm(app, SavedStateHandle())
+            vmApp = AppVm(app).withPage()
+            vmChat = ChatVm(app, SavedStateHandle()).withPage()
         }
         narrow(width = 274.dp, height = 900.dp) {
             ChatScreen(vmChat, vmApp, onLibrary = {}, onTalk = {})
@@ -404,7 +404,7 @@ class LargeTextUiTest {
     @Test fun timetableMetadataWrapsInsteadOfEllipsizing() = runBlocking {
         AppDb.get(app).dao().insert(Automation(name = "Morning briefing", prompt = "Brief me", kind = Repeat.weekly(DayOfWeek.MONDAY), hour = 7, minute = 30))
         lateinit var vmApp: AppVm
-        rule.runOnIdle { vmApp = AppVm(app) }
+        rule.runOnIdle { vmApp = AppVm(app).withPage() }
         rule.setContent {
             CabooseTheme("light") {
                 Box(Modifier.width(411.dp).height(900.dp)) {
@@ -424,7 +424,7 @@ class LargeTextUiTest {
         Catalog.put(ModelServer.FIRST, SavedList(models = models, state = ListState.Full), keep = false)
         Prefs.get(ctx).update { it.copy(servers = listOf(server)).choose(ModelJob.Chat, "chat").choose(ModelJob.Tts, "speaks") }
         lateinit var vmApp: AppVm
-        rule.runOnIdle { vmApp = AppVm(app) }
+        rule.runOnIdle { vmApp = AppVm(app).withPage() }
         rule.setContent {
             val d = LocalDensity.current
             CompositionLocalProvider(LocalDensity provides Density(d.density, 2f)) {

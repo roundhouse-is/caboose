@@ -53,7 +53,7 @@ class LookupShotsTest {
         Prefs.get(ctx).update { it.copy(servers = emptyList(), jobs = emptyMap(), theme = "system") }
         lateinit var vmApp: AppVm
         lateinit var vmChat: ChatVm
-        page.runOnIdle { vmApp = AppVm(app); vmChat = ChatVm(app, SavedStateHandle()); vmChat.open(LookupBuild.ID) }
+        page.runOnIdle { vmApp = AppVm(app).withPage(); vmChat = ChatVm(app, SavedStateHandle()).withPage(); vmChat.open(LookupBuild.ID) }
         page.setContent {
             val d = LocalDensity.current
             CompositionLocalProvider(LocalDensity provides Density(d.density, scale)) {

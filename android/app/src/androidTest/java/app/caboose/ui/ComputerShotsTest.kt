@@ -121,7 +121,7 @@ class ComputerShotsTest {
     }
 
     private fun start() {
-        page.runOnIdle { vmApp = AppVm(app) }
+        page.runOnIdle { vmApp = AppVm(app).withPage() }
         page.setContent {
             CabooseTheme(look) { Box(Modifier.fillMaxSize()) { key(round.value) { val alone = only.value; if (alone != null && full.value) alone() else if (alone != null) Box(Modifier.fillMaxSize().background(C.bg)) { Box(Modifier.align(Alignment.BottomCenter).padding(12.dp)) { alone() } } else if (settings.value) SettingsHomePanes(rememberWin(), vmApp, "", {}, {}, {}) else ComputerPages(onBack = { left.value++ }) } } }
         }

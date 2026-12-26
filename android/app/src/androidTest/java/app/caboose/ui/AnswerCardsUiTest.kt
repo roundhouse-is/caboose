@@ -111,7 +111,7 @@ class AnswerCardsUiTest {
     private fun open(said: String) {
         if (!drawn) {
             lateinit var vmApp: AppVm
-            page.runOnIdle { vmApp = AppVm(app); vmChat = ChatVm(app, SavedStateHandle()) }
+            page.runOnIdle { vmApp = AppVm(app).withPage(); vmChat = ChatVm(app, SavedStateHandle()).withPage() }
             page.setContent { CabooseTheme(theme) { Box(Modifier.fillMaxSize()) { ChatScreen(vmChat, vmApp, onLibrary = {}, onTalk = {}, actions = ActionBoard(emptyList(), 0, 0)) } } }
             drawn = true
         }

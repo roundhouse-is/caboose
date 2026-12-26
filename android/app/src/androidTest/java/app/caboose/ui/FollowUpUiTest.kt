@@ -91,7 +91,7 @@ class FollowUpUiTest {
 
     private fun tour(theme: String, scale: Float, tag: String) {
         lateinit var vmApp: AppVm
-        page.runOnIdle { vmApp = AppVm(app) }
+        page.runOnIdle { vmApp = AppVm(app).withPage() }
         page.setContent {
             val d = LocalDensity.current
             CompositionLocalProvider(LocalDensity provides Density(d.density, scale)) {

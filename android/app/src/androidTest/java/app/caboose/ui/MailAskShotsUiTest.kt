@@ -86,7 +86,7 @@ class MailAskShotsUiTest {
         // Opening the page would try, and find no connection.
         CalendarSeed.active = true
         waits(false)
-        var vm: AppVm? = null; page.runOnUiThread { vm = AppVm(ctx.applicationContext as Application) }
+        var vm: AppVm? = null; page.runOnUiThread { vm = AppVm(ctx.applicationContext as Application).withPage() }
         show { MailDetailScreen(vm!!, core.id, onBack = {}, onSignIn = {}) }
         page.waitUntil(8_000) { count("This server has a certificate of its own") == 1 }
         shots("mail-cert"); shots("mail-cert-end") { page.onNodeWithText("Trust this certificate").performScrollTo() }

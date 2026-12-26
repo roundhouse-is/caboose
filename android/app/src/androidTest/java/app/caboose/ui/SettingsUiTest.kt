@@ -64,8 +64,8 @@ class SettingsUiTest {
         lateinit var vmChat: ChatVm
         val reached = java.util.concurrent.atomic.AtomicInteger(0)
         rule.runOnIdle {
-            vmApp = AppVm(app)
-            vmChat = ChatVm(app, SavedStateHandle())
+            vmApp = AppVm(app).withPage()
+            vmChat = ChatVm(app, SavedStateHandle()).withPage()
         }
         rule.setContent {
             CabooseTheme("light") { ChatScreen(vmChat, vmApp, onConnections = { reached.incrementAndGet() }, onLibrary = null, onTalk = {}) }
@@ -83,8 +83,8 @@ class SettingsUiTest {
         lateinit var vmApp: AppVm
         lateinit var vmChat: ChatVm
         rule.runOnIdle {
-            vmApp = AppVm(app)
-            vmChat = ChatVm(app, SavedStateHandle())
+            vmApp = AppVm(app).withPage()
+            vmChat = ChatVm(app, SavedStateHandle()).withPage()
         }
         val screen = mutableStateOf("chats")
         rule.setContent {

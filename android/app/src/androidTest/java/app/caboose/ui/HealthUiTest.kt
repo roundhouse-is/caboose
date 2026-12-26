@@ -180,7 +180,7 @@ class HealthUiTest {
             dao.insertMail(FolderPapers.added(id, FolderMail.DOC, "Arztbrief", now, "Praxis Dr. Beispiel\nKöln, 03.11.2026\nDiagnosen: Arterielle Hypertonie I10.90 G").copy(readAt = now, filesAt = now))
         }
         lateinit var chat: ChatVm
-        page.runOnIdle { chat = ChatVm(app, SavedStateHandle()) }
+        page.runOnIdle { chat = ChatVm(app, SavedStateHandle()).withPage() }
         show("light", 1f) { FolderPage(id, onExplain = { paper, files -> chat.explainPaper(id, paper, files) }, onBack = {}) }
         page.waitUntil(5_000) { page.onAllNodesWithText("Arztbrief").fetchSemanticsNodes().isNotEmpty() }
         // The paper row carries its own Explain button, under the fold of the page.
@@ -209,8 +209,8 @@ class HealthUiTest {
         lateinit var vmApp: AppVm
         lateinit var vmChat: ChatVm
         page.runOnIdle {
-            vmApp = AppVm(app)
-            vmChat = ChatVm(app, SavedStateHandle())
+            vmApp = AppVm(app).withPage()
+            vmChat = ChatVm(app, SavedStateHandle()).withPage()
         }
         show("light", 2f) {
             Box(Modifier.fillMaxSize()) {

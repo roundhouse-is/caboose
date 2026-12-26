@@ -25,6 +25,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.Density
 import androidx.test.platform.app.InstrumentationRegistry
+import app.caboose.ui.withPage
 import app.caboose.data.Prefs
 import app.caboose.folders.Folder
 import app.caboose.folders.FolderDesk
@@ -178,7 +179,7 @@ class ScannerUiTest {
         var scale by mutableFloatStateOf(1f)
         var start by mutableStateOf(ScanWords.SECTION)
         lateinit var vmApp: AppVm
-        page.runOnIdle { vmApp = AppVm(app) }
+        page.runOnIdle { vmApp = AppVm(app).withPage() }
         page.setContent {
             val d = LocalDensity.current
             CompositionLocalProvider(LocalDensity provides Density(d.density, scale)) {

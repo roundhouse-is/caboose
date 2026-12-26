@@ -51,7 +51,7 @@ class MailRefusedShotsUiTest {
     private fun spoken(s: String) = page.onAllNodesWithContentDescription(s, substring = true).fetchSemanticsNodes().size
 
     private fun show(id: String) {
-        page.runOnUiThread { vm = AppVm(ctx.applicationContext as Application) }
+        page.runOnUiThread { vm = AppVm(ctx.applicationContext as Application).withPage() }
         page.setContent {
             val (theme, scale, n) = look
             val c = Configuration(LocalConfiguration.current).apply { fontScale = scale }

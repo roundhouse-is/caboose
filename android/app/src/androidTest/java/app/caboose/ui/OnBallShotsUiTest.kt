@@ -117,7 +117,7 @@ class OnBallShotsUiTest {
     private fun chats(theme: String, scale: Float, tag: String) {
         runBlocking { TripBuild.apply(ctx, TripBuild.ONBALL, theme) }
         lateinit var vmChat: ChatVm
-        page.runOnIdle { vmChat = ChatVm(app, SavedStateHandle()) }
+        page.runOnIdle { vmChat = ChatVm(app, SavedStateHandle()).withPage() }
         page.setContent {
             val d = LocalDensity.current
             val c = Configuration(LocalConfiguration.current).apply { fontScale = scale }
@@ -241,7 +241,7 @@ class OnBallShotsUiTest {
             TripBuild.apply(ctx, TripBuild.ONBALL_HEALTH, "light")
         }
         lateinit var vmChat: ChatVm
-        page.runOnIdle { vmChat = ChatVm(app, SavedStateHandle()) }
+        page.runOnIdle { vmChat = ChatVm(app, SavedStateHandle()).withPage() }
         var theme by mutableStateOf("light")
         var scale by mutableFloatStateOf(1f)
         page.setContent {

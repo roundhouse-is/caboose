@@ -77,7 +77,7 @@ class FolderTidyUiTest {
     private fun seedCore() = runBlocking<Unit> {
         dao.clear(); FolderDesk.start.value = null; TidyAllRun.reset()
         Catalog.forget(ModelServer.FIRST)
-        Prefs.get(ctx).update { it.copy(servers = listOf(ModelServer(ModelServer.FIRST, server.url("/").toString(), "Mock")), onboarded = true) }
+        Prefs.get(ctx).update { it.copy(servers = listOf(ModelServer(ModelServer.FIRST, server.url("/").toString(), "Mock")), jobs = emptyMap(), onboarded = true) }
         models(true)
         val now = System.currentTimeMillis()
         trip = dao.insert(Folder(name = "Trip to Lyon", state = Folder.KEPT, createdAt = 1000, checkedAt = now, seenAt = Long.MAX_VALUE / 2, said = Folder.NONE))

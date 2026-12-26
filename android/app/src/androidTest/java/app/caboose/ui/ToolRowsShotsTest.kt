@@ -64,7 +64,7 @@ class ToolRowsShotsTest {
     private fun render(theme: String, scale: Float, content: @androidx.compose.runtime.Composable (AppVm) -> Unit) {
         Prefs.get(app).update { it.copy(theme = theme) }
         lateinit var vmApp: AppVm
-        page.runOnIdle { vmApp = AppVm(app) }
+        page.runOnIdle { vmApp = AppVm(app).withPage() }
         page.setContent {
             val d = LocalDensity.current
             val c = Configuration(LocalConfiguration.current).apply { fontScale = scale }

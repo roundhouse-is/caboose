@@ -80,7 +80,7 @@ class WhatsNewUiTest {
     private fun show(theme: String = "light", scale: Float = 1f) {
         lateinit var chat: ChatVm
         lateinit var vm: AppVm
-        page.runOnIdle { chat = ChatVm(app, SavedStateHandle()); vm = AppVm(app) }
+        page.runOnIdle { chat = ChatVm(app, SavedStateHandle()).withPage(); vm = AppVm(app).withPage() }
         page.setContent {
             val d = LocalDensity.current
             val c = Configuration(LocalConfiguration.current).apply { fontScale = scale }

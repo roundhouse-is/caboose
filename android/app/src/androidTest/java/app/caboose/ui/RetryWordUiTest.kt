@@ -90,7 +90,7 @@ class RetryWordUiTest {
     }
 
     private fun open() {
-        page.runOnIdle { vmApp = AppVm(app); vmChat = ChatVm(app, SavedStateHandle()) }
+        page.runOnIdle { vmApp = AppVm(app).withPage(); vmChat = ChatVm(app, SavedStateHandle()).withPage() }
         page.setContent { CabooseTheme("light") { Box(Modifier.fillMaxSize()) { ChatScreen(vmChat, vmApp, onLibrary = {}, onTalk = {}, actions = ActionBoard(emptyList(), 0, 0)) } } }
         waitText("Studio is not answering.")
     }

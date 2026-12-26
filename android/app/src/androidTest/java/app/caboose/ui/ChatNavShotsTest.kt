@@ -89,8 +89,8 @@ class ChatNavShotsTest {
         lateinit var vmApp: AppVm
         lateinit var vmChat: ChatVm
         page.runOnIdle {
-            vmApp = AppVm(app)
-            vmChat = ChatVm(app, SavedStateHandle())
+            vmApp = AppVm(app).withPage()
+            vmChat = ChatVm(app, SavedStateHandle()).withPage()
         }
         val screen = mutableStateOf("chat")
         val marked = mutableStateOf<String?>("c1")

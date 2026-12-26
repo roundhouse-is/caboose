@@ -124,7 +124,7 @@ class SetUpLinkUiTest {
         page.runOnUiThread { theme.value = mode }
         lateinit var vmApp: AppVm
         lateinit var vmChat: ChatVm
-        page.runOnIdle { vmApp = AppVm(app); vmChat = ChatVm(app, SavedStateHandle()) }
+        page.runOnIdle { vmApp = AppVm(app).withPage(); vmChat = ChatVm(app, SavedStateHandle()).withPage() }
         page.setContent { CabooseTheme(theme.value) { Box(Modifier.fillMaxSize()) { ChatScreen(vmChat, vmApp, onLibrary = {}, onTalk = {}, actions = ActionBoard(emptyList(), 0, 0)) } } }
         page.runOnIdle { vmChat.open(CHAT) }
         page.waitUntil(10_000) { page.onAllNodesWithText(ASK).fetchSemanticsNodes().isNotEmpty() }

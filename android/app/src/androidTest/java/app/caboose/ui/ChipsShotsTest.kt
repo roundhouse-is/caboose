@@ -55,7 +55,7 @@ class ChipsShotsTest {
     private fun tour(theme: String, scale: Float, tag: String) {
         lateinit var vmApp: AppVm
         lateinit var vmChat: ChatVm
-        page.runOnIdle { vmApp = AppVm(app); vmChat = ChatVm(app, SavedStateHandle()) }
+        page.runOnIdle { vmApp = AppVm(app).withPage(); vmChat = ChatVm(app, SavedStateHandle()).withPage() }
         // The phone's own text size, so that the sheet, a window of its own, grows with the words too.
         fontScale(scale)
         page.setContent { CabooseTheme(theme) { Box(Modifier.fillMaxSize()) { ChatScreen(vmChat, vmApp, onLibrary = {}, onTalk = {}, actions = ActionBoard(emptyList(), 0, 0)) } } }

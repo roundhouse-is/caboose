@@ -94,8 +94,8 @@ class Health2eShotsTest {
         if (!ready) return
         val cid = chatId
         if (cid != null) GatewayLink.set(ModelServer.FIRST, Link.Ok, "1 model")
-        val vmApp0 = if (cid != null) AppVm(app) else null
-        val vmChat0 = if (cid != null) ChatVm(app, SavedStateHandle()).also { it.open(cid) } else null
+        val vmApp0 = if (cid != null) AppVm(app).withPage() else null
+        val vmChat0 = if (cid != null) ChatVm(app, SavedStateHandle()).withPage().also { it.open(cid) } else null
         page.setContent {
             val d = LocalDensity.current
             val baseConfig = LocalConfiguration.current

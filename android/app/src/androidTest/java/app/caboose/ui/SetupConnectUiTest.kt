@@ -27,7 +27,7 @@ class SetupConnectUiTest {
 
     @Test fun theOldCheckResultIsClearedWhenTheScreenChanges() {
         lateinit var vm: AppVm
-        page.runOnIdle { vm = AppVm(app) }
+        page.runOnIdle { vm = AppVm(app).withPage() }
         page.setContent { CabooseTheme("light") { SetupScreen(vm, onDone = {}) } }
         waitText("Get started")
         page.onNodeWithText("Get started").performClick()

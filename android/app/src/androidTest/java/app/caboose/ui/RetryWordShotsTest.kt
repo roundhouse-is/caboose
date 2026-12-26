@@ -92,7 +92,7 @@ class RetryWordShotsTest {
     }
 
     private fun capture(scale: Float, size: String) {
-        page.runOnIdle { vmApp = AppVm(app); vmChat = ChatVm(app, SavedStateHandle()) }
+        page.runOnIdle { vmApp = AppVm(app).withPage(); vmChat = ChatVm(app, SavedStateHandle()).withPage() }
         page.setContent {
             val d = LocalDensity.current
             val c = Configuration(LocalConfiguration.current).apply { fontScale = scale }

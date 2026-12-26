@@ -68,7 +68,7 @@ class Slice17ShotsTest {
     private fun tour(theme: String, scale: Float, tag: String) {
         Prefs.get(app).update { it.copy(theme = theme) }
         lateinit var vmApp: AppVm
-        page.runOnIdle { vmApp = AppVm(app) }
+        page.runOnIdle { vmApp = AppVm(app).withPage() }
         val screen = mutableStateOf("")
         page.setContent {
             val d = LocalDensity.current

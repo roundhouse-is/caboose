@@ -12,7 +12,10 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performClick
 import androidx.test.platform.app.InstrumentationRegistry
+import app.caboose.agent.Catalog
 import app.caboose.agent.PictureBuild
+import app.caboose.data.ModelJob
+import app.caboose.data.Prefs
 import app.caboose.folders.FolderDesk
 import app.caboose.vision.Photo
 import kotlinx.coroutines.runBlocking
@@ -29,8 +32,14 @@ class PictureShotsTest {
     private val ctx = inst.targetContext
     private val shots = InstrumentationRegistry.getArguments().getString("shots") != null
 
+    private val was = Prefs.get(ctx).value
+
+    /** The model and the server of these pages are not for the classes that come after. */
     @After fun tidy() = runBlocking {
         setFontScale(1f)
+        val id = Prefs.get(ctx).value.of(ModelJob.Chat).id
+        Prefs.get(ctx).update { it.copy(servers = was.servers, jobs = was.jobs, theme = was.theme, onboarded = was.onboarded) }
+        Catalog.forget(id); GatewayLink.forget(id)
         FolderDesk.openPaper.value = null
         FolderDesk.addPaper.value = null
     }

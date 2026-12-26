@@ -85,7 +85,7 @@ class ChatsUiTest {
             prefs.update { it.copy(chatSeen = mapOf("c1" to Long.MAX_VALUE)) }
         }
         lateinit var chat: ChatVm
-        InstrumentationRegistry.getInstrumentation().runOnMainSync { chat = ChatVm(ctx.applicationContext as Application, SavedStateHandle()) }
+        InstrumentationRegistry.getInstrumentation().runOnMainSync { chat = ChatVm(ctx.applicationContext as Application, SavedStateHandle()).withPage() }
         rule.setContent { CabooseTheme("light") { ChatsScreen(chat, markedId = null, onOpenChat = {}, onOpenTemporary = {}, onNewChat = {}, onDocument = {}) } }
         rule.waitUntil(5_000) { rule.onAllNodesWithText("What is a turntable?").fetchSemanticsNodes().isNotEmpty() }
         rule.waitUntil(5_000) { rule.onAllNodesWithText("Steam engines turn heat into motion.", substring = true).fetchSemanticsNodes().isNotEmpty() }
@@ -98,7 +98,7 @@ class ChatsUiTest {
     @Test fun theRowJustLeftIsMarkedAndTakesFocus() {
         seed(Conversation("c1", "Boiler service quote", 1, 20), Conversation("c2", "Train to Harrowmere on Friday", 1, 10))
         lateinit var chat: ChatVm
-        InstrumentationRegistry.getInstrumentation().runOnMainSync { chat = ChatVm(ctx.applicationContext as Application, SavedStateHandle()) }
+        InstrumentationRegistry.getInstrumentation().runOnMainSync { chat = ChatVm(ctx.applicationContext as Application, SavedStateHandle()).withPage() }
         rule.setContent { CabooseTheme("light") { ChatsScreen(chat, markedId = "c1", onOpenChat = {}, onOpenTemporary = {}, onNewChat = {}, onDocument = {}) } }
         rule.waitUntil(5_000) { rule.onAllNodesWithText("Boiler service quote").fetchSemanticsNodes().isNotEmpty() }
         rule.waitForIdle()

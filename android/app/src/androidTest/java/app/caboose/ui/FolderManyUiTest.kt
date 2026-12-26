@@ -279,7 +279,7 @@ class FolderManyUiTest {
         }
         db.dao().upsert(Conversation("c1", "Boiler service quote", now, now))
         var chatVm: app.caboose.ui.ChatVm? = null
-        InstrumentationRegistry.getInstrumentation().runOnMainSync { chatVm = app.caboose.ui.ChatVm(ctx.applicationContext as android.app.Application, SavedStateHandle()) }
+        InstrumentationRegistry.getInstrumentation().runOnMainSync { chatVm = app.caboose.ui.ChatVm(ctx.applicationContext as android.app.Application, SavedStateHandle()).withPage() }
         val scaleState = androidx.compose.runtime.mutableFloatStateOf(1f)
         page.setContent {
             val d = LocalDensity.current

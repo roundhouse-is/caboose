@@ -60,7 +60,7 @@ class VoicePageUiTest {
 
     private fun open(vararg voices: LocalVoice, scale: Float = 1f) {
         lateinit var vm: AppVm
-        page.runOnIdle { vm = AppVm(app) }
+        page.runOnIdle { vm = AppVm(app).withPage() }
         themed(scale) { Column(Modifier.fillMaxSize().background(C.bg)) {
             ScreenBar("Voice", calm = true, leading = { IconBtn(Ic.Back, "Back") {} })
             Column(Modifier.testTag("voice").verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) { VoiceSettings(vm, MutableStateFlow(voices.toList())) }
@@ -105,7 +105,7 @@ class VoicePageUiTest {
         if (!shots) return
         lateinit var vm: AppVm
         page.runOnIdle {
-            vm = AppVm(app)
+            vm = AppVm(app).withPage()
             vm.forms.of(ADD_SERVER, null).apply {
                 url = "http://home.example"; at = url; name = "Home"
                 found = Checked.Listed(parseList(models.replace("chat-a", "talk-2b"))!!.copy(url = url).marking(mapOf("talk-2b" to listOf("female", "male"))))

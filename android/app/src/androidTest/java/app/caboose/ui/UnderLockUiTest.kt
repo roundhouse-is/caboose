@@ -410,7 +410,7 @@ class UnderLockUiTest {
             repeat(more) { i -> db.dao().insert(Message(conversationId = chat, role = if (i % 2 == 0) "user" else "assistant", content = "Line ${i + 1} of the talk.\n\nAnd a second paragraph of it.", createdAt = now + 1 + i)) }
         }
         lateinit var a: AppVm; lateinit var c: ChatVm
-        page.runOnIdle { a = AppVm(app); c = ChatVm(app, SavedStateHandle()); c.open(chat) }
+        page.runOnIdle { a = AppVm(app).withPage(); c = ChatVm(app, SavedStateHandle()).withPage(); c.open(chat) }
         restore.setContent { screen { ChatScreen(c, a, onLibrary = {}, onTalk = {}); DisposableEffect(Unit) { onDispose { gone() } } } }
         waits("the locked chat") { text(HealthWords.lockedChat(HealthWords.TITLE)) }
         open()

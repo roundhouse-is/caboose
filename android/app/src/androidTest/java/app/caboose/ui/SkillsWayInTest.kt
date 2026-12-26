@@ -70,7 +70,7 @@ class SkillsWayInTest {
     private fun open(theme: String, scale: Float, tag: String) {
         Prefs.get(app).update { it.copy(theme = theme) }
         lateinit var vmApp: AppVm
-        page.runOnIdle { vmApp = AppVm(app) }
+        page.runOnIdle { vmApp = AppVm(app).withPage() }
         page.setContent {
             val d = LocalDensity.current
             val c = Configuration(LocalConfiguration.current).apply { fontScale = scale }

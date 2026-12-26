@@ -72,7 +72,7 @@ class Slice19ShotsTest {
 
     private fun tour(theme: String, scale: Float, tag: String) {
         lateinit var vmChat: ChatVm
-        page.runOnIdle { vmChat = ChatVm(app, SavedStateHandle()) }
+        page.runOnIdle { vmChat = ChatVm(app, SavedStateHandle()).withPage() }
         val screen = mutableStateOf("chats")
         page.setContent {
             val d = LocalDensity.current

@@ -77,7 +77,7 @@ class Finding4ShotsTest {
     private fun tour(theme: String, scale: Float, tag: String) {
         lateinit var vmApp: AppVm
         lateinit var vmChat: ChatVm
-        page.runOnIdle { vmApp = AppVm(app); vmChat = ChatVm(app, SavedStateHandle()) }
+        page.runOnIdle { vmApp = AppVm(app).withPage(); vmChat = ChatVm(app, SavedStateHandle()).withPage() }
         val screen = mutableStateOf("chats")
         page.setContent {
             val d = LocalDensity.current

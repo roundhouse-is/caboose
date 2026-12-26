@@ -47,7 +47,7 @@ class SearchUiTest {
         dao.upsert(Conversation("c1", "Boiler service quote", 1, 2_000L))
         dao.insert(Memory(text = "The boiler service is each autumn", source = "learned", createdAt = 1_000L))
         lateinit var chat: ChatVm
-        inst.runOnMainSync { chat = ChatVm(app, SavedStateHandle()) }
+        inst.runOnMainSync { chat = ChatVm(app, SavedStateHandle()).withPage() }
         rule.setContent {
             CabooseTheme("light") { ChatsScreen(chat, markedId = null, onOpenChat = {}, onOpenTemporary = {}, onNewChat = {}, onDocument = {}) }
         }

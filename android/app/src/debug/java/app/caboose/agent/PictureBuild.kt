@@ -21,6 +21,8 @@ import app.caboose.folders.FolderPapers
 import app.caboose.net.parseModels
 import app.caboose.scan.PictureLook
 import app.caboose.scan.Reader
+import app.caboose.ui.GatewayLink
+import app.caboose.ui.Link
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import java.io.ByteArrayOutputStream
@@ -70,8 +72,10 @@ object PictureBuild {
             st.copy(servers = servers, jobs = jobs, onboarded = true, theme = theme ?: st.theme)
         }
         if (mode == "add_see") {
-            val url = prefs.value.of(ModelJob.Chat).url
-            Catalog.put(ModelServer.FIRST, SavedList(parseModels(SEEING), url = url, at = System.currentTimeMillis()), keep = false)
+            val sv = prefs.value.of(ModelJob.Chat)
+            Catalog.put(sv.id, SavedList(parseModels(SEEING), url = sv.url, at = System.currentTimeMillis()), keep = false)
+            // A picture that was read before found nothing at the invented address, and a server that is away reads none.
+            GatewayLink.set(sv.id, Link.Ok)
         } else Catalog.forget(ModelServer.FIRST)
         val fdao = AppDb.get(ctx).folders()
         fdao.allOnce().forEach { fdao.drop(it.id) }

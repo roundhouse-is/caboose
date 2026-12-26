@@ -147,7 +147,7 @@ class CalendarPageUiTest {
 
     private fun showAndCheck(theme: String, scale: Float, tag: String) {
         lateinit var vmApp: AppVm
-        rule.runOnIdle { vmApp = AppVm(app) }
+        rule.runOnIdle { vmApp = AppVm(app).withPage() }
         rule.setContent {
             val d = LocalDensity.current
             CompositionLocalProvider(LocalDensity provides Density(d.density, scale)) {

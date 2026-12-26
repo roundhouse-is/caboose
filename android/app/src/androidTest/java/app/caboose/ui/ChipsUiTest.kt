@@ -49,7 +49,7 @@ class ChipsUiTest {
     private fun open() {
         lateinit var vmApp: AppVm
         lateinit var vmChat: ChatVm
-        page.runOnIdle { vmApp = AppVm(app); vmChat = ChatVm(app, SavedStateHandle()) }
+        page.runOnIdle { vmApp = AppVm(app).withPage(); vmChat = ChatVm(app, SavedStateHandle()).withPage() }
         page.setContent { CabooseTheme("light") { Box(Modifier.fillMaxSize()) { ChatScreen(vmChat, vmApp, onLibrary = {}, onTalk = {}, actions = ActionBoard(emptyList(), 0, 0)) } } }
         page.runOnIdle { vmChat.open(ChipSeed.CHAT) }
         page.waitUntil(10_000) { page.onAllNodesWithText("Your trip on Fri 8 Jan:").fetchSemanticsNodes().isNotEmpty() }

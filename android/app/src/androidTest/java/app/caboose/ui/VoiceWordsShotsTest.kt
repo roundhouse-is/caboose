@@ -72,7 +72,7 @@ class VoiceWordsShotsTest {
                         .setBody("""{"object":"list","data":[{"id":"qwen-2.5-7b","object":"model","modality":"text"},{"id":"llama-3.1-8b","object":"model","modality":"text"}]}""")
             }
             lateinit var vm: AppVm
-            page.runOnIdle { vm = AppVm(app) }
+            page.runOnIdle { vm = AppVm(app).withPage() }
             page.setContent {
                 val d = LocalDensity.current
                 val c = Configuration(LocalConfiguration.current).apply { fontScale = scale }
@@ -115,7 +115,7 @@ class VoiceWordsShotsTest {
 
     @Test fun addressFieldStripsNewlines() {
         lateinit var vm: AppVm
-        page.runOnIdle { vm = AppVm(app) }
+        page.runOnIdle { vm = AppVm(app).withPage() }
         page.setContent {
             val d = LocalDensity.current
             val c = Configuration(LocalConfiguration.current).apply { fontScale = 2f }
