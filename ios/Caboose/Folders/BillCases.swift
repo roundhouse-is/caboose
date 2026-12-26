@@ -252,7 +252,8 @@ nonisolated enum BillCases {
     static func of(_ state: FolderState, zone: TimeZone, today: Day) -> [BillCase] {
         let open = Set(state.stepCards.map(\.id))
         let bills = state.bills, asked = state.asked, steps = Dictionary(bills.map { ($0.0.id, $0.0) }) { a, _ in a }
-        let groups = BillJoin.groups(bills).filter { g in
+        let mails = Dictionary(state.mails.map { ($0.id, $0) }) { a, _ in a }
+        let groups = state.groups.filter { g in
             let newest = steps[g.newest.id]!
             return !(newest.doubt == .new && !newest.sure)
         }
@@ -295,10 +296,10 @@ nonisolated enum BillCases {
                 let leads = BillSections.leads(g.all.map(\.info)); info.section = leads.section; info.how = leads.how
                 if info.doctor.isEmpty { info.doctor = head.doctor }; if info.treated.isEmpty { info.treated = head.treated }
             }
-            let text = state.mails.first { $0.id == steps[controller.id]!.mail }.map { FolderPapers.words($0, state.mails) } ?? ""
+            let text = mails[steps[controller.id]!.mail].map { FolderPapers.words($0, state.mails) } ?? ""
             let reminders = g.claims.filter { $0.info.kind == BillJoin.reminder }.count
             // The paper's own title names a bill whose payee nobody could read.
-            let title = !info.creditor.isEmpty || !info.payee.isEmpty ? "" : g.items.reversed().lazy.compactMap { x in state.mails.first { $0.id == steps[x.id]!.mail }?.title }.first { !$0.isBlank } ?? ""
+            let title = !info.creditor.isEmpty || !info.payee.isEmpty ? "" : g.items.reversed().lazy.compactMap { x in mails[steps[x.id]!.mail]?.title }.first { !$0.isBlank } ?? ""
             var c = `case`(newest.id, info, paid: paid, today: today, open: isOpen, pick: BillSections.of(info, text), reminders: reminders, paidProof: paidProof, title: title)
             c.papers = papers(g)
             c.rest = rest
@@ -317,8 +318,8 @@ nonisolated enum BillCases {
             }
             if let word, c.earlier == nil { c.asked = BillMail.paidOf(word); return c.asUnknown }
             // The day its first paper came to the folder. A paper of a mail came with that mail. One that the person put in is no old mail: they know what it is.
-            let from = g.all.compactMap { x in state.mails.first { $0.id == steps[x.id]!.mail } }
-            let found = from.contains(where: \.added) ? nil : from.compactMap { m in m.found ?? m.part.flatMap { p in state.mails.first { $0.id == p }?.found } }.min()
+            let from = g.all.compactMap { x in mails[steps[x.id]!.mail] }
+            let found = from.contains(where: \.added) ? nil : from.compactMap { m in m.found ?? m.part.flatMap { p in mails[p]?.found } }.min()
             return unknown(c, found: found.map { Day($0, zone) }) ? c.asUnknown : c
         }
         // A paper that may belong to another case is compared with the newest paper of that one. The bill that is still to pay asks, not the receipt that may have paid it.

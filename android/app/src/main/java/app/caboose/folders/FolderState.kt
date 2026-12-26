@@ -71,6 +71,8 @@ class FolderState(val mails: List<FolderMail>, private val all: List<FolderEntry
     val asks: List<FolderEntry> = newest.filter { it.doubt == FolderEntry.ASKS && !it.sure }
     /** The bills read from papers, oldest first, with what each said. See [FolderBill]. */
     val bills: List<Pair<FolderEntry, FolderBill.Info>> = entries.filter { !it.gone }.sortedWith(compareBy({ it.at }, { it.id })).mapNotNull { e -> FolderBill.of(e)?.let { e to it } }
+    /** The cases that [bills] make. */
+    val groups: List<BillJoin.Group> = BillJoin.groups(bills)
     /**
      * What says that a bill is paid, by the step of that bill. An entry names its bill. One of version 0.18.1 has only its words, which the bill
      * of every month shares: it is about the nearest earlier bill with these words and about no other. What the person wrote in words of their
@@ -92,7 +94,7 @@ class FolderState(val mails: List<FolderMail>, private val all: List<FolderEntry
     fun paidWords(e: FolderEntry): List<FolderEntry> = cases[e.id]?.let { g -> g.all.flatMap { x -> payments[x.id].orEmpty().filter { g.told(x, it.at) } } } ?: payments[e.id].orEmpty()
     /** The words that a paper of the case of [e] is paid which do not settle it, the newest of each paper: another paper asked again after them. */
     fun paidBefore(e: FolderEntry): List<FolderEntry> = cases[e.id]?.let { g -> g.all.mapNotNull { x -> payments[x.id].orEmpty().filterNot { g.told(x, it.at) }.maxByOrNull { it.at } } }.orEmpty()
-    private val cases: Map<Long, BillJoin.Group> by lazy { BillJoin.groups(bills).associateBy { it.newest.id } }
+    private val cases: Map<Long, BillJoin.Group> by lazy { groups.associateBy { it.newest.id } }
     /** The word that the bill of step [e] is paid, the newest, or null. */
     fun paidBy(e: FolderEntry): FolderEntry? = paidWords(e).maxByOrNull { it.at }
     private val words: List<Pair<FolderEntry, BillMail.PaidProof>> by lazy { now.filter { it.kind == "event" && it.label == FolderEntry.DONE }.mapNotNull { e -> BillMail.paidOf(e)?.let { e to it } } }
@@ -221,9 +223,9 @@ class FolderState(val mails: List<FolderMail>, private val all: List<FolderEntry
     } == true
 
     /** The steps of bills that a later paper of their case has taken over, see [BillJoin.superseded]. */
-    private val taken: Set<Long> = BillJoin.superseded(BillJoin.groups(bills))
+    private val taken: Set<Long> = BillJoin.superseded(groups)
     /** The steps of cases that a receipt, paid invoice or direct debit settles, whatever the order within one mail. */
-    private val settledCases: Set<Long> = BillJoin.groups(bills).filter { it.done }.flatMap { g -> g.all.map { it.id } }.toSet()
+    private val settledCases: Set<Long> = groups.filter { it.done }.flatMap { g -> g.all.map { it.id } }.toSet()
     /** The start and leg of [x] as the chain of newer readings leaves it, as [FolderTrip.of] reads them. */
     private fun effective(x: FolderEntry): Pair<String, Leg>? {
         var old: Pair<String, Leg>? = null

@@ -1786,7 +1786,7 @@ struct FolderWork {
         }
         let old = f.entries[at]
         let free = f.entries.map(BillVendor.free), head = free.first { $0.id == info.ask && !$0.gone }.flatMap(FolderBill.of)
-        let groups = BillJoin.groups(FolderState(f.mails, free, zone: zone).bills)
+        let groups = FolderState(f.mails, free, zone: zone).groups
         /// Keeps the accounts of the bill that this one is not, and gives the next one to ask about.
         func refuse() -> (head: Int, rule: Int)? {
             info.refused += BillJoin.accounts(info.ask, groups).filter { !info.refused.contains($0) }
@@ -1865,7 +1865,7 @@ struct FolderWork {
         /// The bills whose case is not paid.
         func unpaid(_ s: FolderState) -> Set<Int> {
             let open = Set(s.stepCards.map(\.id))
-            return Set(BillJoin.groups(s.bills).filter { open.contains($0.newest.id) }.flatMap { $0.all.map(\.id) })
+            return Set(s.groups.filter { open.contains($0.newest.id) }.flatMap { $0.all.map(\.id) })
         }
         let cases = unpaid(state)
         let want = state.bills.filter { e, i in e.mail > 0 && e.fix == nil && !e.confirmed && BillSide.wants(i, texts[e.mail] ?? "") && (BillPaper.settled.contains(i.paper) || cases.contains(e.id)) }.map(\.0)
@@ -1907,7 +1907,7 @@ struct FolderWork {
             if !settled, !unpaid(here).contains(first.id) { continue }
             // The person said that it is not paid after this paper of it had come.
             let days = Dictionary(f.entries.map { ($0.id, $0.at) }) { a, _ in a }
-            let owed = BillJoin.groups(here.bills).first { $0.all.contains { $0.id == now.id } }?.all.contains { x in x.info.owed && (days[x.id] ?? now.at, x.id) >= (now.at, now.id) } == true
+            let owed = here.groups.first { $0.all.contains { $0.id == now.id } }?.all.contains { x in x.info.owed && (days[x.id] ?? now.at, x.id) >= (now.at, now.id) } == true
             var base = kept
             base.marked = kept.marked && !owed
             var i = BillSide.filled(base, said, facts)
@@ -1945,7 +1945,7 @@ struct FolderWork {
         func codes(_ e: FolderEntry) -> [String] { mails[e.mail].map(FolderBill.codes) ?? [] }
         let state = FolderState(f.mails, old, zone: zone), lock = sent ? locked(state) : [], own = mail.boxes().map(\.address).filter { !$0.isBlank }
         // A reminder of the person is about the same invoice, so a case goes as a whole.
-        let all = sent ? BillJoin.groups(state.bills).first { $0.all.contains { $0.id == entry } }?.all.map(\.id) ?? [] : [entry], whole = Set(all)
+        let all = sent ? state.groups.first { $0.all.contains { $0.id == entry } }?.all.map(\.id) ?? [] : [entry], whole = Set(all)
         // The one who wrote the invoice itself is the company of the person, and not a collector whose letter is about it.
         let bills = old.filter { whole.contains($0.id) }.compactMap(FolderBill.of)
         let issuer = (bills.first { $0.kind.isEmpty } ?? bills.first { $0.kind != BillJoin.collector }).map { BillSections.payeeKey($0.payee) }

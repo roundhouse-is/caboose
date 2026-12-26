@@ -667,7 +667,7 @@ class FolderWork(
     internal suspend fun sideBills(id: Long, fresh: Set<Long>) {
         val state = FolderState(dao.mailsOnce(id), dao.entriesOnce(id).map(BillVendor::free), zone); val mails = state.mails.associateBy { it.id }
         /** The bills whose case is not paid. */
-        fun open(s: FolderState): Set<Long> { val open = s.stepCards.map { it.id }.toSet(); return BillJoin.groups(s.bills).filter { it.newest.id in open }.flatMap { g -> g.all.map { it.id } }.toSet() }
+        fun open(s: FolderState): Set<Long> { val open = s.stepCards.map { it.id }.toSet(); return s.groups.filter { it.newest.id in open }.flatMap { g -> g.all.map { it.id } }.toSet() }
         val cases = open(state)
         val want = state.bills.filter { (e, i) -> e.source == FolderEntry.MAIL && e.fix.isEmpty() && !e.confirmed && BillSide.wants(i, mails[e.sourceId]?.text.orEmpty()) && (i.paper in BillPaper.settled || e.id in cases) }.map { it.first }
         val (new, old) = want.partition { it.sourceId in fresh }
@@ -694,7 +694,7 @@ class FolderWork(
                 // Paid by a word of the person that came meanwhile.
                 if (kept.paper !in BillPaper.settled && first.id !in open(here)) return@withLock
                 // The person said that it is not paid after this paper of it had come.
-                val owed = BillJoin.groups(here.bills).first { g -> g.all.any { it.id == now.id } }.all.any { x -> x.info.owed && entries.first { it.id == x.id }.let { it.at > now.at || it.at == now.at && it.id >= now.id } }
+                val owed = here.groups.first { g -> g.all.any { it.id == now.id } }.all.any { x -> x.info.owed && entries.first { it.id == x.id }.let { it.at > now.at || it.at == now.at && it.id >= now.id } }
                 val i = BillSide.filled(kept.copy(marked = kept.marked && !owed), said, facts).copy(looked = true, marked = kept.marked, money = if (offer) "" else said.money).let { if (kept.paper in BillPaper.settled && it.paper !in BillPaper.settled) it.copy(codes = FolderBill.codes(paper)) else it }
                 val side = BillSide.side(i, said, facts, BillSide.known(entries))
                 if (side == BillSide.Side.SENT) dao.updateEntries(listOf(BillSide.sent(now, i, by = false, lock = now.id in locked(here))) + left(entries, setOf(now.id)))
@@ -721,7 +721,7 @@ class FolderWork(
             if (entries.none { it.id == entry && !it.gone }) return emptyList()
             val state = FolderState(mails.values.toList(), entries, zone); val lock = if (sent) locked(state) else emptySet(); val own = accounts().map { it.address }.filter { it.isNotBlank() }
             // A reminder of the person is about the same invoice, so a case goes as a whole.
-            val case = if (sent) BillJoin.groups(state.bills).firstOrNull { g -> g.all.any { it.id == entry } }?.all?.map { it.id }.orEmpty().toSet() else setOf(entry)
+            val case = if (sent) state.groups.firstOrNull { g -> g.all.any { it.id == entry } }?.all?.map { it.id }.orEmpty().toSet() else setOf(entry)
             // The one who wrote the invoice itself is the company of the person, and not a collector whose letter is about it.
             val issuer = entries.filter { it.id in case }.mapNotNull(FolderBill::of).let { l -> l.firstOrNull { it.kind.isEmpty() } ?: l.firstOrNull { it.kind != BillJoin.COLLECTOR } }?.let { BillSections.payeeKey(it.payee) }
             fun told(e: FolderEntry): FolderEntry? {

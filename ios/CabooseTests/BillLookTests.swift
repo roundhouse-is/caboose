@@ -313,27 +313,35 @@ import Testing
         #expect(try info().missing == [FolderBill.amount, FolderBill.day])
     }
 
-    @Test func aPageOf500BillsIsWorkedOutQuickly() throws {
-        let store = try Store.temporary(), f = work(store, Clock(), Judge()).startBills(boxes: []), day = Day("2026-12-22")!, now = Self.start
+    /// Ten times the bills may cost some ten times the work, and not a hundred times. Both are worked out in one run, and the time is that of the
+    /// processor for this thread, so a slow or busy machine changes nothing. It does not see a page that got slower by the same factor for all sizes.
+    @Test func aPageOf500BillsTakesNoMoreWorkThanItsBills() throws {
+        let store = try Store.temporary(), f = work(store, Clock(), Judge()).startBills(boxes: []), day = Day("2026-12-22")!, now = Self.start, recipe = try #require(Recipes.builtin(Folder.bills))
         defer { withExtendedLifetime(store) {} }
-        var mails: [FolderMail] = []
-        for n in 1...500 {
-            var m = FolderMail(id: 10_000 + n, box: 1, uid: n, sender: "s@x\(n).example", subject: "Bill \(n)", at: now.addingTimeInterval(-Double(n) * 3_600), text: "Total 10.00 EUR", place: .inside)
-            m.read = true; m.readAt = now; m.found = now
-            mails.append(m)
+        func page(_ size: Int) -> () -> Int {
+            f.entries = []
+            let mails = (1...size).map { n in
+                var m = FolderMail(id: 10_000 + n, box: 1, uid: n, sender: "s@x\(n).example", subject: "Bill \(n)", at: now.addingTimeInterval(-Double(n) * 3_600), text: "Total 10.00 EUR", place: .inside)
+                m.read = true; m.readAt = now; m.found = now
+                return m
+            }
+            for (i, m) in mails.enumerated() {
+                _ = bill(f, FolderBill.Info(payee: "Payee \(i)", amount: "10.00", currency: "EUR", due: "2026-12-\(10 + i % 20)"), m.at, mail: m.id)
+                if i % 2 == 0 { f.entries.append(FolderEntry(id: 20_000 + i, kind: .event, label: FolderEntry.done, words: FolderState.did(f.entries.last!.words), quote: "Done", mail: 0, message: UUID(), at: now, fix: .mine, fixed: now)) }
+            }
+            let entries = f.entries
+            return {
+                let c = BillCases.of(FolderState(mails, entries, zone: Self.utc), zone: Self.utc, today: day)
+                _ = RecipeParts.of(recipe, c, today: day); _ = BillsPage.shelves(c, day)
+                return c.count
+            }
         }
-        for (i, m) in mails.enumerated() {
-            _ = bill(f, FolderBill.Info(payee: "Payee \(i)", amount: "10.00", currency: "EUR", due: "2026-12-\(10 + i % 20)"), m.at, mail: m.id)
-            if i % 2 == 0 { f.entries.append(FolderEntry(id: 20_000 + i, kind: .event, label: FolderEntry.done, words: FolderState.did(f.entries.last!.words), quote: "Done", mail: 0, message: UUID(), at: now, fix: .mine, fixed: now)) }
-        }
-        let recipe = try #require(Recipes.builtin(Folder.bills)), entries = f.entries
-        var shown = 0
-        let took = (0..<3).map { _ in ContinuousClock().measure {
-            let c = BillCases.of(FolderState(mails, entries, zone: Self.utc), zone: Self.utc, today: day)
-            shown = c.count; _ = RecipeParts.of(recipe, c, today: day); _ = BillsPage.shelves(c, day)
-        } }.min()!
-        print("PAGE of 500 bills: \(took)")
-        #expect(shown == 500 && took < .seconds(1.5))
+        func cost(_ page: () -> Int) -> UInt64 { let from = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID); _ = page(); return clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) - from }
+        let few = page(50), many = page(500)
+        #expect(few() == 50 && many() == 500)
+        let rounds = (0..<3).map { _ in (few: cost(few), many: cost(many)) }, times = Double(rounds.map(\.many).min()!) / Double(rounds.map(\.few).min()!)
+        print("PAGE of 500 bills: \(rounds.map(\.many).min()! / 1_000_000) ms, \(times) times that of 50")
+        #expect(times < 40)
     }
 
     @Test func whatAnEarlierVersionLeftOutIsJudgedOnceMore() async throws {

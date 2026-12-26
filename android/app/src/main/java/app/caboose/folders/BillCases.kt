@@ -214,11 +214,9 @@ object BillCases {
     fun of(state: FolderState, zone: ZoneId, today: LocalDate): List<BillCase> {
         val open = state.stepCards.map { it.id }.toSet()
         val bills = state.bills
-        val groups = BillJoin.groups(bills).filter { g ->
-            !(state.bills.firstOrNull { it.first.id == g.newest.id }?.first?.let { e -> e.doubt == FolderEntry.NEW && !e.sure } == true)
-        }
+        val steps = bills.associate { it.first.id to it.first }; val mails = state.mails.associateBy { it.id }
+        val groups = state.groups.filter { g -> steps.getValue(g.newest.id).let { e -> e.doubt != FolderEntry.NEW || e.sure } }
         fun day(e: FolderEntry) = java.time.Instant.ofEpochMilli(e.at).atZone(zone).toLocalDate()
-        val steps = bills.associate { it.first.id to it.first }
         fun papers(g: BillJoin.Group): List<CasePaper> {
             var n = 0
             return g.all.map { x ->
@@ -251,10 +249,10 @@ object BillCases {
                 creditor = head.creditor.ifEmpty { head.payee }.ifEmpty { base.creditor }.ifEmpty { g.newest.info.creditor },
                 section = leads.section, how = leads.how,
                 doctor = base.doctor.ifEmpty { head.doctor }, treated = base.treated.ifEmpty { head.treated })
-            val text = state.mails.firstOrNull { it.id == steps.getValue(controller.id).sourceId }?.let { FolderPapers.words(it, state.mails) }.orEmpty()
+            val text = mails[steps.getValue(controller.id).sourceId]?.let { FolderPapers.words(it, state.mails) }.orEmpty()
             val reminders = g.claims.count { it.info.kind == BillJoin.REMINDER }
             // The paper's own title names a bill whose payee nobody could read.
-            val title = if (info.creditor.isNotEmpty() || info.payee.isNotEmpty()) "" else g.items.reversed().firstNotNullOfOrNull { x -> state.mails.firstOrNull { it.id == steps.getValue(x.id).sourceId }?.title?.ifBlank { null } }.orEmpty()
+            val title = if (info.creditor.isNotEmpty() || info.payee.isNotEmpty()) "" else g.items.reversed().firstNotNullOfOrNull { x -> mails[steps.getValue(x.id).sourceId]?.title?.ifBlank { null } }.orEmpty()
             val c = case(newest.id, info, paid, today, open = isOpen, pick = BillSections.of(info, text), reminders = reminders, paidProof = paidProof, title = title)
             val sums = listOf(BillJoin.message(g), if (isOpen) BillJoin.foreign(g) else "").filter { it.isNotEmpty() }.joinToString(" ")
             // The word about the bill of the mail asks only while no paper of the case has a word of its own. A reminder that came after it asks again, as after any payment.
@@ -267,8 +265,8 @@ object BillCases {
                 otherAccount = if (isOpen) BillJoin.otherAccount(g) else null,
                 asked = word?.takeIf { backEntry == null }?.let(BillMail::paidOf))
             // The day its first paper came to the folder. A paper of a mail came with that mail. One that the person put in is no old mail: they know what it is.
-            val from = g.all.mapNotNull { x -> state.mails.firstOrNull { it.id == steps.getValue(x.id).sourceId } }
-            val found = if (from.any { it.added }) null else from.mapNotNull { m -> (if (m.foundAt == 0L && m.part != 0L) state.mails.firstOrNull { it.id == m.part } else m)?.foundAt?.takeIf { it > 0 } }.minOrNull()
+            val from = g.all.mapNotNull { x -> mails[steps.getValue(x.id).sourceId] }
+            val found = if (from.any { it.added }) null else from.mapNotNull { m -> (if (m.foundAt == 0L && m.part != 0L) mails[m.part] else m)?.foundAt?.takeIf { it > 0 } }.minOrNull()
             if (whole.asked != null || unknown(whole, found?.let { java.time.Instant.ofEpochMilli(it).atZone(zone).toLocalDate() })) whole.asUnknown else whole
         }
         // A paper that may belong to another case is compared with the newest paper of that one. The bill that is still to pay asks, not the receipt that may have paid it.

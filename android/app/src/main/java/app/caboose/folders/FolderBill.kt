@@ -424,7 +424,7 @@ object FolderBill {
     /** The newest bill of the folder whose step is not taken out. */
     fun newest(state: FolderState): Pair<FolderEntry, Info>? = state.bills.lastOrNull()?.let { (e, i) ->
         // A receipt of a part is about its bill, with what is left of it.
-        BillJoin.groups(state.bills).firstOrNull { g -> g.rest != null && g.all.any { it.id == e.id } }?.let { g -> state.bills.first { it.first.id == g.newest.id }.first to g.owed } ?: (e to i)
+        state.groups.firstOrNull { g -> g.rest != null && g.all.any { it.id == e.id } }?.let { g -> state.bills.first { it.first.id == g.newest.id }.first to g.owed } ?: (e to i)
     }
 
     /** The payee as the folder's name, when the folder holds papers only, has the app's first name, and the person gave none. */

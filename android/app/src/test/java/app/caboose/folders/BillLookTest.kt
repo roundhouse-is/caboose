@@ -270,13 +270,25 @@ class BillLookTest {
         w.undo(id, entries = listOf(old)); assertEquals(listOf(FolderBill.AMOUNT, FolderBill.DAY), info().missing)
     }
 
-    @Test fun `a page of 500 bills is worked out quickly`() {
-        val people = (1L..500L).map { n -> FolderMail(id = n, folderId = 1, account = "g1", box = "all", uid = n, sender = "s@x$n.example", subject = "Bill $n", at = now - n * 3_600_000, place = FolderMail.IN, text = "Total 10.00 EUR", readAt = 1, foundAt = now) }
-        val steps = (1L..500L).map { n -> bill(1, FolderBill.Info("Payee $n", "10.00", "EUR", "2026-12-${10 + n % 20}")).copy(id = n, source = FolderEntry.MAIL, sourceId = n, at = now - n * 3_600_000) }
-        val paid = (1L..500L step 2).map { n -> FolderEntry(id = 1000 + n, folderId = 1, kind = "event", label = FolderEntry.DONE, words = FolderState.did(steps[n.toInt() - 1].words), quote = "Done", source = FolderEntry.SAID, sourceId = -n, at = now, fix = FolderEntry.MINE, fixedAt = now) }
-        val recipe = Recipes.builtin(Folder.BILLS)!!; val today = java.time.LocalDate.parse("2026-12-22"); var ms = 0L; var shown = 0
-        repeat(3) { val from = System.nanoTime(); val c = BillCases.of(FolderState(people, steps + paid, zone), zone, today); shown = c.size; RecipeParts.of(recipe, c, today); BillsPage.shelves(c, today); ms = (System.nanoTime() - from) / 1_000_000 }
-        println("PAGE of 500 bills: $ms ms"); assertEquals(500, shown); assertTrue("$ms ms", ms < 1_500)
+    /**
+     * Ten times the bills may cost some ten times the work, and not a hundred times. Both are worked out in one run, and the time is that of the
+     * processor for this thread, so a slow or busy machine changes nothing. It does not see a page that got slower by the same factor for all sizes.
+     */
+    @Test fun `a page of 500 bills takes no more work than its bills`() {
+        val recipe = Recipes.builtin(Folder.BILLS)!!; val today = java.time.LocalDate.parse("2026-12-22")
+        fun page(size: Long): () -> Int {
+            val mails = (1L..size).map { n -> FolderMail(id = n, folderId = 1, account = "g1", box = "all", uid = n, sender = "s@x$n.example", subject = "Bill $n", at = now - n * 3_600_000, place = FolderMail.IN, text = "Total 10.00 EUR", readAt = 1, foundAt = now) }
+            val steps = (1L..size).map { n -> bill(1, FolderBill.Info("Payee $n", "10.00", "EUR", "2026-12-${10 + n % 20}")).copy(id = n, source = FolderEntry.MAIL, sourceId = n, at = now - n * 3_600_000) }
+            val paid = (1L..size step 2).map { n -> FolderEntry(id = 1000 + n, folderId = 1, kind = "event", label = FolderEntry.DONE, words = FolderState.did(steps[n.toInt() - 1].words), quote = "Done", source = FolderEntry.SAID, sourceId = -n, at = now, fix = FolderEntry.MINE, fixedAt = now) }
+            return { BillCases.of(FolderState(mails, steps + paid, zone), zone, today).also { RecipeParts.of(recipe, it, today); BillsPage.shelves(it, today) }.size }
+        }
+        val threads = java.lang.management.ManagementFactory.getThreadMXBean()
+        fun work(page: () -> Int): Long { val from = threads.currentThreadCpuTime; page(); return threads.currentThreadCpuTime - from }
+        val few = page(50); val many = page(500)
+        // The first rounds only warm up the machine that runs the code.
+        repeat(10) { assertEquals(50, few()) }; assertEquals(500, many())
+        val rounds = List(5) { work(few) to work(many) }; val times = rounds.minOf { it.second }.toDouble() / rounds.minOf { it.first }
+        println("PAGE of 500 bills: ${rounds.minOf { it.second } / 1_000_000} ms, $times times that of 50"); assertTrue("$times times", times < 40)
     }
 
     @Test fun `an unsure mail keeps its words and waits, and what the person said about it stays`() = runBlocking {
