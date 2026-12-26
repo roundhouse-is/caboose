@@ -353,12 +353,12 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
                     val name = app.caboose.docs.DocMessage.name(f.name)
                     if (row.key to f.section in skip) { left += name to app.caboose.docs.ChatMail.LEFT_OUT; continue }
                     if (isActive) desk.page(id, app.caboose.docs.Reading(name))
-                    when (val r = app.caboose.docs.MailFileIn.load(ctx, links.firstOrNull { it.id == row.box }, mail.header.uid, f, ref, room, vision, later, page, { d, pdf -> Originals.put(ctx, temp, d, pdf) }) { if (isActive) desk.page(id, it) }) {
+                    when (val r = app.caboose.docs.MailFileIn.load(ctx, links.firstOrNull { it.id == row.box }, mail.header, f, ref, room, vision, later, page, { d, pdf -> Originals.put(ctx, temp, d, pdf) }) { if (isActive) desk.page(id, it) }) {
                         is app.caboose.docs.Loaded.No -> left += name to r.why
                         is app.caboose.docs.Loaded.Ok -> { files += r.items; room -= r.items.count { it is Attachment.Image } }
                     }
                 }
-                val doc = app.caboose.docs.ChatMail.text(mail, "${row.box}-a${mail.header.uid}", files.filter { it is Attachment.Doc || (it as Attachment.Image).of == ref }.map { it.name }.distinct(), left, java.time.ZoneId.systemDefault())
+                val doc = app.caboose.docs.ChatMail.text(mail, mail.header.ref(row.box), files.filter { it is Attachment.Doc || (it as Attachment.Image).of == ref }.map { it.name }.distinct(), left, java.time.ZoneId.systemDefault())
                 got += Attachment.Doc(app.caboose.docs.DocMessage.name(app.caboose.docs.ChatMail.subject(mail)), doc, ref); got += files
                 left.filter { it.second != app.caboose.docs.ChatMail.LEFT_OUT }.forEach { short += it.second }
             }

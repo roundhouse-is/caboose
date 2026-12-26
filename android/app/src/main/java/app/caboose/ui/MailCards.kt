@@ -100,7 +100,7 @@ internal fun ChatMailPick(chat: ChatVm, words: String = "", /** Goes to the chat
     val had = remember(attached) { attached.mails() }
     val ask = remember { PickAsk(PickFor.CHAT, words = words, room = (PickFor.CHAT.most - had.size).coerceAtLeast(0)) }
     val pick: MailPickVm = androidx.lifecycle.viewmodel.compose.viewModel(key = "mail-pick")
-    FullScreenDialog(C.bg, { pick.leave(); onBack() }) { MailPickPage(ask, here = { r -> if ("Id: ${r.box}-a${r.header.uid}" in had || chat.hasMail(r)) "In your message" else null }, known = emptyList(), onSignIn = { Links.wanted.value = Place.Mail(it) },
+    FullScreenDialog(C.bg, { pick.leave(); onBack() }) { MailPickPage(ask, here = { r -> if ("Id: ${r.header.ref(r.box)}" in had || chat.hasMail(r)) "In your message" else null }, known = emptyList(), onSignIn = { Links.wanted.value = Place.Mail(it) },
         onAdd = { l, skip, _ -> onBegin(); chat.addMails(l, skip) }, vm = pick, onBack = onBack) }
 }
 
@@ -135,7 +135,7 @@ internal fun FoundMailPage(row: FactRow, chat: ChatVm, onBack: () -> Unit) = Ful
                 if (k != null) OutlineButton("Undo") { kept = null; said = "Taken out of ${k.first.shown}"; FolderDesk.word(ctx, k.first.id) { MailAdd.undo(ctx, k.second, it) } }
             }
             val buttons = @Composable { w: Modifier ->
-                PrimaryButton("Ask about it", w) { if ("Id: ${m.box}-a${m.header.uid}" !in chat.attached.value.mails() && !chat.hasMail(m)) chat.addMails(listOf(m to m.mail)); ComposerFocus.wanted.value = true; onBack() }
+                PrimaryButton("Ask about it", w) { if ("Id: ${m.header.ref(m.box)}" !in chat.attached.value.mails() && !chat.hasMail(m)) chat.addMails(listOf(m to m.mail)); ComposerFocus.wanted.value = true; onBack() }
                 if (folders.isNotEmpty()) OutlineButton("Add to a folder", w) { picking = true }
             }
             if (bigText()) buttons(Modifier.fillMaxWidth()) else Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { buttons(Modifier.weight(1f)) }

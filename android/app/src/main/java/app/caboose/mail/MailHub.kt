@@ -27,7 +27,7 @@ object MailParse {
             uid = f.uid, from = addr, fromName = name.take(80), subject = p.header("subject"), dateMs = date,
             messageId = p.header("message-id"), inReplyTo = p.header("in-reply-to"), references = p.header("references"),
             unread = !f.flags.contains("\\Seen", true), hasAttachment = p.attachments.isNotEmpty() || p.header("content-type").contains("multipart/mixed", true),
-            listHeader = p.headers.containsKey("list-id") || p.headers.containsKey("list-unsubscribe"),
+            listHeader = p.headers.containsKey("list-id") || p.headers.containsKey("list-unsubscribe"), draft = f.flags.contains("\\Draft", true),
         )
         return Full(h, p.header("to"), p)
     }
@@ -41,7 +41,29 @@ class ImapBackend(address: String, private val fakeOpen: (() -> ImapClient)? = n
 
     private fun open() = fakeOpen?.invoke() ?: ImapClient.open(account())
 
-    private fun folderName(c: ImapClient, folder: String) = if (folder == "all") c.special("\\All", "INBOX") else "INBOX"
+    private fun folderName(c: ImapClient, folder: String) = when (folder) {
+        "all" -> c.special("\\All", "INBOX")
+        "sent" -> MailPlaces.of(c.folders()).sent ?: throw MailToolException("That message is not in the mailbox any more.")
+        else -> "INBOX"
+    }
+
+    /** One connection as [MailTalk] uses it. A folder is opened only when it is not open already. */
+    private inner class Room(private val c: ImapClient) : MailRoom {
+        private val names by lazy { runCatching { MailPlaces.of(c.folders()) }.getOrDefault(MailPlaces(null, null)) }
+        private var at = ""
+        override val own get() = this@ImapBackend.own
+        override fun has(folder: String) = when (folder) { "all" -> names.all != null; "sent" -> names.sent != null; else -> true }
+        private fun enter(folder: String) { val n = when (folder) { "all" -> names.all; "sent" -> names.sent; else -> null } ?: "INBOX"; if (n != at) { c.examine(n); at = n } }
+        override fun uids(folder: String, criteria: String): List<Long> { enter(folder); return c.search(criteria) }
+        override fun fetch(folder: String, uids: List<Long>): List<Full> { enter(folder); return c.fetch(uids, "", "<0.$PARTIAL>").map { MailParse.full(it) } }
+        override fun whole(folder: String, uid: Long): Full? { enter(folder); return whole(c, uid) }
+        // Gmail keeps a sent mail in all mail with a mark (developers.google.com/workspace/gmail/imap/imap-extensions).
+        override fun sent(uids: List<Long>): Set<Long> { val gmail = names.all?.let { it.startsWith("[Gmail]/") || it.startsWith("[Google Mail]/") } == true
+            if (!gmail || uids.isEmpty()) return emptySet()
+            enter("all"); return try { c.search("UID ${uids.joinToString(",")} X-GM-RAW \"in:sent\"").toSet() } catch (e: MailException) { if (e.fault != Fault.NoSearch) throw e; emptySet() } }
+    }
+    override fun look(criteria: String, limit: Int, all: Boolean, wider: String?): Looked = on { MailTalk.look(Room(it), criteria, limit, all, wider) }
+    override fun talk(folder: String, uid: Long): Looked? = on { MailTalk.read(Room(it), folder, uid) }
 
     override fun list(folder: String, criteria: String, limit: Int): List<Full> = open().use { c ->
         c.examine(folderName(c, folder))
@@ -75,8 +97,10 @@ class ImapBackend(address: String, private val fakeOpen: (() -> ImapClient)? = n
 
     override fun get(folder: String, uid: Long): Full? = on { c ->
         c.examine(folderName(c, folder))
-        c.fetch(listOf(uid), "", "<0.$FULL>").firstOrNull()?.let { MailParse.full(it) }?.let { m -> Full(m.header, m.to, m.parsed, runCatching { c.files(uid) }.getOrDefault(emptyList())) }
+        whole(c, uid)
     }
+    private fun whole(c: ImapClient, uid: Long): Full? =
+        c.fetch(listOf(uid), "", "<0.$FULL>").firstOrNull()?.let { MailParse.full(it) }?.let { m -> Full(m.header, m.to, m.parsed, runCatching { c.files(uid) }.getOrDefault(emptyList())) }
 
     override fun found(criteria: String, dates: Boolean): MailsFound = on { c ->
         val name = folderName(c, "all"); c.examine(name)

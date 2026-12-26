@@ -17,12 +17,12 @@ class Linked(val id: String, val address: String, val store: MailStore, val trou
     fun named(all: List<Linked>): String = MailName.of(MailName.Box(address, provider), all.map { MailName.Box(it.address, it.provider) })
 }
 
-/** A message as the model knows it: `2-i57` is UID 57 in the inbox of account 2, `2-a57` the same in all mail. */
+/** A message as the model knows it: `2-i57` is UID 57 in the inbox of account 2, `2-a57` the same in all mail and `2-s57` in sent mail. */
 data class MsgId(val account: String, val folder: String, val uid: Long) {
-    override fun toString() = "$account-${if (folder == "all") "a" else "i"}$uid"
+    override fun toString() = "$account-${when (folder) { "all" -> "a"; "sent" -> "s"; else -> "i" }}$uid"
 
     companion object {
-        private val form = Regex("(?:(\\d{1,6})-)?([ia])(\\d{1,18})")
+        private val form = Regex("(?:(\\d{1,6})-)?([ias])(\\d{1,18})")
 
         fun parse(raw: String, accounts: List<Linked>): Pair<MsgId, Linked> {
             val m = form.matchEntire(raw.trim()) ?: throw MailToolException("That is not a message id from a search.")
@@ -31,7 +31,7 @@ data class MsgId(val account: String, val folder: String, val uid: Long) {
             if (account.isEmpty() && accounts.singleOrNull()?.id != MailKeys.FIRST) throw MailToolException("That message id does not say which mail account it is from. Search again.")
             val id = account.ifEmpty { MailKeys.FIRST }
             val l = accounts.firstOrNull { it.id == id } ?: throw MailToolException("That message is in a mail account that is no longer on this phone.")
-            return MsgId(id, if (kind == "a") "all" else "inbox", uid.toLong()) to l
+            return MsgId(id, when (kind) { "a" -> "all"; "s" -> "sent"; else -> "inbox" }, uid.toLong()) to l
         }
     }
 }

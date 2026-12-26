@@ -102,6 +102,12 @@ class StrictLines(private val say: (String) -> Unit, private val take: (tag: Str
 
 /** A mail server that keeps to the rules, with [mails] of plain words by their number. [no] holds the commands it refuses, with the rest of the line; null cuts the line. */
 class StrictImap(val mails: Map<Long, String> = mapOf(1L to "Hello")) {
+    /** Whole mails by their folder, in place of [mails]. The number of each is its place from 1, and a header X-Flags holds its flags. */
+    var boxes: Map<String, List<String>>? = null
+    /** Refuses each search that has this word. */
+    var noTerm = ""
+    /** Every command as it came, but the sign-in. */
+    val asked = ArrayList<String>()
     val no = HashMap<String, String?>()
     val said = ArrayList<String>()
     /** Each search as it was understood, with a literal in angle brackets. */
@@ -122,24 +128,32 @@ class StrictImap(val mails: Map<Long, String> = mapOf(1L to "Hello")) {
         override fun write(b: ByteArray) = lines.write(b)
         override fun close() {}
 
+        private var at = "INBOX"
+        private fun raw(uid: Long) = boxes!![at]?.getOrNull(uid.toInt() - 1)
+        private fun head(m: String, n: String) = m.substringBefore("\r\n\r\n").lines().firstOrNull { it.startsWith("$n:", true) }?.substringAfter(':')?.trim().orEmpty()
+
         private fun take(tag: String, all: List<StrictLines.Word>) {
+            if (all[0].text != "LOGIN") asked += all.joinToString(" ") { it.text }
             val w = if (all[0].text == "UID") all.drop(1) else all; val c = w[0].text
             said += c; if (c == "LOGIN") { logins++; login = w[1].text to w[2].text }
             if (c in no) { out.addLast(no[c]?.let { "$tag $it" }); return }
             when (c) {
-                "EXAMINE" -> { opened += w[1].text; out.addLast("* ${mails.size} EXISTS"); out.addLast("* OK [UIDVALIDITY 4] x"); out.addLast("* OK [UIDNEXT 9] y") }
+                "EXAMINE" -> { opened += w[1].text; at = w[1].text; if (boxes?.containsKey(at) == false) { out.addLast("$tag NO no such folder"); return }; out.addLast("* ${mails.size} EXISTS"); out.addLast("* OK [UIDVALIDITY 4] x"); out.addLast("* OK [UIDNEXT 9] y") }
                 "LIST" -> folders.forEach { out.addLast(it) }
                 "SEARCH" -> {
                     searches += w.drop(1).joinToString(" ") { if (it.literal) "<${it.text}>" else it.text }
                     val charset = w.getOrNull(1)?.text == "CHARSET"
                     if (charset && !utf8) { out.addLast("$tag NO [BADCHARSET (US-ASCII)] not here"); return }
+                    if (noTerm.isNotEmpty() && w.any { it.text == noTerm }) { out.addLast("$tag BAD no"); return }
                     val got = try {
                         if (!charset && w.any { it.text.any { c -> c.code > 127 } }) error("letters without a charset")
-                        Terms(w.drop(if (charset) 3 else 1)).let { t -> mails.filter { t.all(it.key, it.value) }.keys }
+                        Terms(w.drop(if (charset) 3 else 1)).let { t -> t.gmail = boxes?.get("[Gmail]/Sent Mail")?.let { l -> { m -> m in l } }; boxes?.let { b -> b[at].orEmpty().indices.map { it + 1L }.filter { t.all(it, raw(it)!!, ::head) } } ?: mails.filter { t.all(it.key, it.value) }.keys }
                     } catch (e: IllegalStateException) { out.addLast("$tag BAD ${e.message}"); return }
                     out.addLast("* SEARCH ${got.joinToString(" ")}")
                 }
-                "FETCH" -> w[1].text.split(',').map { it.toLong() }.forEachIndexed { i, uid ->
+                "FETCH" -> if (boxes != null) { if (w.none { it.text.startsWith("BODY.PEEK") }) { out.addLast("$tag OK done"); return }; w[1].text.split(',').map { it.toLong() }.filter { raw(it) != null }.forEachIndexed { i, uid ->
+                    val b = raw(uid)!!.toByteArray(); out.addLast("* ${i + 1} FETCH (UID $uid FLAGS (${head(raw(uid)!!, "X-Flags")}) INTERNALDATE \"18-Dec-2026 10:00:00 +0000\" BODY[] {${b.size}}"); out.addLast(b); out.addLast(")")
+                } } else w[1].text.split(',').map { it.toLong() }.forEachIndexed { i, uid ->
                     val b = "From: a@b.example\r\nSubject: x\r\nMessage-ID: <$uid@b.example>\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n${mails[uid]}\r\n".toByteArray()
                     out.addLast("* ${i + 1} FETCH (UID $uid FLAGS () INTERNALDATE \"18-Dec-2026 10:00:00 +0000\" BODY[] {${b.size}}"); out.addLast(b); out.addLast(")")
                 }
@@ -151,17 +165,27 @@ class StrictImap(val mails: Map<Long, String> = mapOf(1L to "Hello")) {
     /** What a search asks for, read as the grammar has it. */
     private class Terms(private val w: List<StrictLines.Word>) {
         private var i = 0
-        private lateinit var text: String; private var uid = 0L
-        fun all(uid: Long, text: String): Boolean { i = 0; this.uid = uid; this.text = text; check(w.isNotEmpty()) { "no terms" }; var ok = true; while (i < w.size) ok = one() && ok; return ok }
+        private lateinit var text: String; private var uid = 0L; private var head: ((String, String) -> String)? = null
+        /** Whether Gmail knows a mail as sent. Null at every other server. */ var gmail: ((String) -> Boolean)? = null
+        fun all(uid: Long, text: String, head: ((String, String) -> String)? = null): Boolean { i = 0; this.head = head; this.uid = uid; this.text = text; check(w.isNotEmpty()) { "no terms" }; var ok = true; while (i < w.size) ok = one() && ok; return ok }
         private fun next() = w.getOrNull(i++) ?: error("a term is missing")
+        private fun has(name: String): Boolean = if (head == null || name == "TEXT") has() else next().let { check(it.string) { "not a string" }; head!!(text, name).contains(it.text, true) }
+        private fun day(late: Boolean): Boolean {
+            val d = next().text; check(Regex("\\d\\d-[A-Z][a-z]{2}-\\d{4}").matches(d)) { "not a day" }; val h = head ?: return true
+            val at = java.time.LocalDate.parse(d, java.time.format.DateTimeFormatter.ofPattern("dd-MMM-yyyy", java.util.Locale.ENGLISH)); val came = java.time.Instant.ofEpochMilli(Mime.dateMs(h(text, "Date"))).atZone(java.time.ZoneOffset.UTC).toLocalDate()
+            return if (late) !came.isBefore(at) else came.isBefore(at)
+        }
         private fun has() = next().let { check(it.string) { "not a string" }; text.contains(it.text, true) }
         private fun one(): Boolean {
             val k = next(); check(!k.string) { "a word without a term" }
             return when (k.text) {
                 "ALL", "UNSEEN" -> true
-                "TEXT", "FROM", "TO", "SUBJECT" -> has()
-                "HEADER" -> { next(); has() }
-                "SINCE", "BEFORE" -> { check(Regex("\\d\\d-[A-Z][a-z]{2}-\\d{4}").matches(next().text)) { "not a day" }; true }
+                "TEXT", "FROM", "TO", "SUBJECT" -> has(k.text)
+                "UNDRAFT" -> head?.let { !it(text, "X-Flags").contains("\\Draft") } ?: true
+                "HEADER" -> has(next().text)
+                "SINCE" -> day(true)
+                "BEFORE" -> day(false)
+                "X-GM-RAW" -> { check(gmail != null && next().text == "in:sent") { "not a term" }; gmail!!(text) }
                 "UID" -> next().text.split(',').any { it.toLongOrNull() == uid }
                 "OR" -> { val a = one(); val b = one(); a || b }
                 "(" -> { var ok = true; while (w.getOrNull(i)?.text != ")") ok = one() && ok; i++; ok }

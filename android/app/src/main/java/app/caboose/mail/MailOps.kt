@@ -18,9 +18,14 @@ data class ReadResult(val mails: List<Full>, val cursor: ReadPlan.Cursor, val er
 interface MailBackend {
     /** The account's own address, lower case. */
     val own: String
-    /** Newest first, at most [limit]. [folder] is `inbox` or `all`. Text is cut short. */
+    /** Newest first, at most [limit]. [folder] is `inbox`, `sent` or `all`. Text is cut short. */
     fun list(folder: String, criteria: String, limit: Int): List<Full>
     fun get(folder: String, uid: Long): Full?
+    /** A search for a chat: the inbox and the sent mail, or with [all] all mail. Each hit has the rest of its conversation.
+     * When nothing has the words where they were looked for, [wider] looks for them in any place of the mail. */
+    fun look(criteria: String, limit: Int, all: Boolean, wider: String? = null): Looked = (if (all) "all" else "inbox").let { f -> Looked(list(f, criteria, limit).ifEmpty { wider?.let { list(f, it, limit) }.orEmpty() }.map { MailHit(MailTalk.placed(own, f, it)) }) }
+    /** One mail with the rest of its conversation. */
+    fun talk(folder: String, uid: Long): Looked? = get(folder, uid)?.let { Looked(listOf(MailHit(MailTalk.placed(own, folder, it)))) }
     /** Saves the attachment that [pick] chooses from those of the message. What [pick] throws is the answer, and nothing is fetched. */
     fun file(folder: String, uid: Long, to: java.io.File, alive: () -> Unit, pick: (List<MailFile>) -> MailFile)
     fun saveDraft(raw: ByteArray)
@@ -96,29 +101,40 @@ class MailOps(
 
     suspend fun search(a: JsonObject): String = searchResult(a).text
 
-    suspend fun searchResult(a: JsonObject): SearchResult {
-        val criteria = try {
-            ImapSearch.build(a.str("from"), a.str("to"), a.str("subject"), a.str("text"), a.str("after"), a.str("before"), a.bool("unread"), a.bool("has_attachment"))
+    /** [room] is for the letters of the whole result: the hits go first, and then their conversations. */
+    suspend fun searchResult(a: JsonObject, room: Int = 3_000): SearchResult {
+        val split = ImapSearch.words(a.str("subject"), a.str("text"))
+        val (criteria, wider) = try {
+            fun of(subject: String, text: String, words: List<String>) = ImapSearch.build(a.str("from"), a.str("to"), subject, text, a.str("after"), a.str("before"), a.bool("unread"), a.bool("has_attachment"), words)
+            of(a.str("subject"), a.str("text"), emptyList()) to if (split.isEmpty()) null else of("", "", split)
         } catch (e: java.time.format.DateTimeParseException) { throw MailToolException("Dates look like 2026-12-19.") }
         val all = a.bool("all")
         val limit = a.int("limit", 10).coerceIn(1, 10)
-        val folder = if (all) "all" else "inbox"
         val boxes = accounts()
         val pick = MailRoute.readable(boxes, a.str("account"), "Read and search") { it.read }
-        val fan = Fan.out(pick.use) { it.open().list(folder, criteria, limit) }
+        val fan = Fan.out(pick.use) { it.open().look(criteria, limit, all, wider) }
         val gaps = gaps(pick.out, fan.missed)
-        val searched = fan.got.map { it.first.name }
-        val hits = fan.got.flatMap { (l, found) -> found.map { l to it } }
-            .let { h -> if (fan.got.size > 1) h.sortedByDescending { it.second.header.dateMs }.take(limit) else h }
-        val where = if (boxes.size > 1) " Searched ${fan.got.joinToString(", ") { it.first.name }}." else ""
-        if (hits.isEmpty()) return SearchResult(gaps + "No messages found.$where", 0, gaps, searched)
-        hits.forEach { MailTaint.note(it.second.parsed.text) }
-        val note = if (hits.any { MailText.suspicious(it.second.header.subject, it.second.parsed.text) }) MailText.ACTS_SOME + "\n" else ""
-        return SearchResult(gaps + note + "Found ${hits.size}. Newest first.$where\n" + hits.joinToString("\n") { (l, f) ->
-            val v = view(MsgId(l.id, folder, f.header.uid), f, MailText.around(f.parsed.text, listOf(a.str("text"), a.str("subject")), SNIPPET))
-            MailText.wrap(v, v.body, MailText.suspicious(f.header.subject, f.parsed.text), attrs = mapOf("unread" to f.header.unread.toString()), account = tag(l, boxes))
-        }, hits.size, gaps, searched, MailFound.card(hits.map { (l, f) -> MsgId(l.id, folder, f.header.uid).toString() to f.header }))
+        val searched = fan.got.map { it.first.name }; val got = fan.got.map { (l, r) -> l to MailTalk.mine(r, l, boxes) }
+        val hits = got.flatMap { (l, found) -> found.hits.map { l to it } }
+            .let { h -> if (fan.got.size > 1) h.sortedByDescending { it.second.at.mail.header.dateMs }.take(limit) else h }
+        val reach = fan.got.mapNotNull { (l, r) -> r.searched?.let { l.name to MailTalk.where(it) } }.groupBy({ it.second }, { it.first })
+        val where = (if (boxes.size > 1) " Searched ${fan.got.joinToString(", ") { it.first.name }}." else "") + reach.entries.joinToString("") { (s, l) -> if (reach.size > 1) " ${l.joinToString(", ")}: $s" else " $s" }
+        if (hits.isEmpty()) return SearchResult(gaps + "No messages found.$where" + StepText.forModel(OTHER_WORDS), 0, gaps, searched)
+        val shown = hits.flatMap { (_, h) -> listOf(h.at) + h.talk }
+        shown.forEach { MailTaint.note(it.mail.parsed.text) }
+        fun one(l: Linked, p: Placed, body: String, attrs: Map<String, String>) = p.mail.let { f ->
+            MailText.wrap(view(MsgId(l.id, p.folder, f.header.uid), f, body), body, MailText.suspicious(f.header.subject, f.parsed.text), attrs = attrs, account = tag(l, boxes))
+        }
+        val texts = hits.map { (l, h) -> one(l, h.at, MailTalk.snippet(h.at.mail, listOf(a.str("text"), a.str("subject")) + split, SNIPPET),
+            mapOf("unread" to h.at.mail.header.unread.toString()) + (if (h.at.own) wrote(h.at) else emptyMap()) + (if (h.at.mail.header.draft) mapOf("draft" to "true") else emptyMap())) }
+        val (under, left) = MailTalk.under(hits.map { it.second }, room - texts.sumOf { it.length + 1 } - HEAD) { i, p, body -> one(hits[i].first, p, body, wrote(p)) }
+        val note = if (shown.any { MailText.suspicious(it.mail.header.subject, it.mail.parsed.text) }) MailText.ACTS_SOME + "\n" else ""
+        val talk = MailTalk.line(MailTalk.note(hits.map { it.second }, fan.got.none { it.second.followed?.isEmpty() == true }, left))
+        return SearchResult(gaps + note + "Found ${hits.size}. Newest first.$where$talk\n" + texts.indices.joinToString("\n") { texts[it] + under[it] },
+            hits.size, gaps, searched, MailFound.card(hits.map { (l, h) -> MsgId(l.id, h.at.folder, h.at.mail.header.uid).toString() to h.at.mail.header }))
     }
+
+    private fun wrote(p: Placed) = mapOf("wrote" to if (p.own) "you" else "they")
 
     // ---- email.read ----
 
@@ -126,8 +142,9 @@ class MailOps(
     fun read(a: JsonObject, room: Int = 3_000): String {
         val boxes = accounts()
         val (id, l) = MsgId.parse(a.str("id"), boxes)
-        val f = MailRoute.usable(l, "Read and search") { it.read }.open().get(id.folder, id.uid) ?: throw MailToolException("That message is not in the mailbox any more.")
-        MailTaint.note(f.parsed.text)
+        val got = MailRoute.usable(l, "Read and search") { it.read }.open().talk(id.folder, id.uid)?.let { MailTalk.mine(it, l, boxes) } ?: throw MailToolException("That message is not in the mailbox any more.")
+        val hit = got.hits[0]; val f = hit.at.mail
+        (listOf(hit.at) + hit.talk).forEach { MailTaint.note(it.mail.parsed.text) }
         var left = room / 4
         val hosts = f.parsed.links.mapNotNull { l -> runCatching { java.net.URI(l) }.getOrNull()?.let { (it.host ?: return@let null) + (it.path ?: "") } }.distinct().take(20).takeWhile { left -= it.length + 3; left >= 0 }
         val extra = buildString {
@@ -141,13 +158,21 @@ class MailOps(
             else if (f.parsed.attachments.isNotEmpty()) append("attachments:\n").append(f.parsed.attachments.joinToString("\n") { "- ${it.name}" })
         }
         val sus = MailText.suspicious(f.header.subject, f.parsed.text)
-        fun whole(body: String, extra: String) = (if (sus) MailText.ACTS_ONE + "\n" else "") + MailText.wrap(view(id, f, body), body, sus, extra, account = tag(l, boxes))
-        val parts = MailText.parts(f.parsed.text, room, whole("", extra).length)
-        if (parts.size == 1) return whole(parts[0], extra)
+        fun whole(body: String, extra: String) = (if (sus) MailText.ACTS_ONE + "\n" else "") + MailText.wrap(view(id, f, body), body, sus, extra, if (hit.at.own) wrote(hit.at) else emptyMap(), tag(l, boxes))
+        val text = MailTalk.words(f, hit.talk.filter { it.mail.header.dateMs <= f.header.dateMs }.map { it.mail }); val frame = whole("", extra).length + if (got.followed == null) 0 else HEAD
+        // The conversation has what a short mail leaves, and beside a long one a third, so that its parts are the same each time.
+        val free = room - frame - MailText.clean(text).length
+        val keeps = if (hit.talk.isEmpty()) 0 else maxOf(room / 3, free)
+        val parts = MailText.parts(text, room, if (free >= room / 3) frame else frame + keeps)
+        val (under, not) = MailTalk.under(listOf(hit), keeps) { _, p, body ->
+            MailText.wrap(view(MsgId(l.id, p.folder, p.mail.header.uid), p.mail, body), body, MailText.suspicious(p.mail.header.subject, p.mail.parsed.text), attrs = wrote(p), account = tag(l, boxes))
+        }
+        val talk = got.followed?.let { MailTalk.line(MailTalk.others(hit, it, not, if (boxes.size > 1) l.name else "")) }.orEmpty() + under[0]
+        if (parts.size == 1) return whole(parts[0], extra) + talk
         val n = a.str("pages").let { p -> if (p.isBlank()) 1 else DocTool.pages(p, parts.size).firstOrNull() ?: throw MailToolException("This email has ${parts.size} parts.") }
         // The facts of a mail come with its first part, and again only when that one is read again.
         return if (n == parts.size) whole(parts[n - 1], "") + StepText.forModel("This is part $n of $n, the end of the email.")
-            else whole(parts[n - 1] + "\n" + MailText.CUT, if (n == 1) extra else "") + StepText.forModel("This is part $n of ${parts.size} of a long email. For the next one call email_read with pages ${n + 1}.")
+            else whole(parts[n - 1] + "\n" + MailText.CUT, if (n == 1) extra else "") + StepText.forModel("This is part $n of ${parts.size} of a long email. For the next one call email_read with pages ${n + 1}.") + if (n == 1) talk else ""
     }
 
     /** The message of a call and its mailbox, when that one may be read. */
@@ -314,6 +339,9 @@ class MailOps(
     companion object {
         /** What a hit shows of its text, around the words searched for: about two lines of a mail app's list. */
         const val SNIPPET = 300
+        /** Letters that are kept free for what stands around the mails of a conversation. */
+        private const val HEAD = 500
+        private const val OTHER_WORDS = "The mail may say it in other words: try the name of the person or place, another word for it, or only after and before without words."
         const val MAX_RULES = 10
     }
 }

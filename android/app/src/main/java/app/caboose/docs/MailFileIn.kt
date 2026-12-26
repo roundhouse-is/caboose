@@ -21,7 +21,7 @@ object MailFileIn {
     const val NO_EYES = "This model cannot look at pictures."
 
     /** [mail] is the id of the mail in the message, which a picture hangs on. [pictures] is how many more may go along. */
-    suspend fun load(ctx: Context, box: Linked?, uid: Long, f: MailFile, mail: String, pictures: Int, vision: Boolean, later: Boolean, page: (String) -> File, keep: (String, File) -> Unit, step: (Reading) -> Unit): Loaded = withContext(Dispatchers.IO) {
+    suspend fun load(ctx: Context, box: Linked?, of: app.caboose.mail.Header, f: MailFile, mail: String, pictures: Int, vision: Boolean, later: Boolean, page: (String) -> File, keep: (String, File) -> Unit, step: (Reading) -> Unit): Loaded = withContext(Dispatchers.IO) {
         val name = DocMessage.name(f.name); val image = classify(f.mime, name) == FileKind.Image
         MailFiles.refusal(f)?.let { return@withContext Loaded.No(it) }
         if (image && !vision) return@withContext Loaded.No("$name: $NO_EYES")
@@ -30,7 +30,7 @@ object MailFileIn {
         val sent = File.createTempFile("mail", ".part", ctx.cacheDir); val plain = page(name.substringAfterLast('.', "bin").lowercase().filter(Char::isLetterOrDigit).take(5).ifEmpty { "bin" })
         var kept = false
         try {
-            open.open().file("all", uid, sent, { coroutineContext.ensureActive() }) { l -> l.firstOrNull { it.section == f.section } ?: throw app.caboose.mail.MailToolException("$name is not in the mail any more.") }
+            open.open().file(if (of.sent) "sent" else "all", of.uid, sent, { coroutineContext.ensureActive() }) { l -> l.firstOrNull { it.section == f.section } ?: throw app.caboose.mail.MailToolException("$name is not in the mail any more.") }
             MailFiles.decode(sent, plain, f.encoding)
             if (image) { kept = true; return@withContext Loaded.Ok(listOf(Attachment.Image(Uri.fromFile(plain), name, mail))) }
             when (val r = DocReader.load(ctx, Uri.fromFile(plain), name, f.mime, pictures.coerceAtLeast(0) + 1, vision, later, page, keep, step)) {

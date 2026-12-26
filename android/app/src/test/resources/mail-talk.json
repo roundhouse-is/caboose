@@ -1,0 +1,899 @@
+{
+ "_about": "Mails with their conversations, for MailTalkTest and MailTalkTests. A mail is known by its place in its folder, from 1. `want` are the mails of the result in their order, with who wrote them where it is said.",
+ "own": "mara@post.example",
+ "mails": {
+  "offer": {
+   "from": "Practice Lindner <info@practice-lindner.example>",
+   "to": "Mara Berg <mara@post.example>",
+   "subject": "Appointments for your treatment",
+   "date": "Mon, 14 Dec 2026 09:00:00 +0000",
+   "id": "<o1@practice-lindner.example>",
+   "refs": "",
+   "text": "Dear Mara Berg,\n\nwe can offer you these appointments for the treatment, 45 minutes each:\n\nMon 11 Jan 2027, 09:30\nTue 12 Jan 2027, 14:00\nWed 13 Jan 2027, 11:15\nThu 14 Jan 2027, 16:45\nFri 15 Jan 2027, 08:00\n\nPlease tell us which ones suit you.\n\nPractice Lindner\nLindenweg 4, 10999 Musterstadt"
+  },
+  "answer": {
+   "from": "Mara Berg <mara@post.example>",
+   "to": "Practice Lindner <info@practice-lindner.example>",
+   "subject": "Re: Appointments for your treatment",
+   "date": "Tue, 15 Dec 2026 18:00:00 +0000",
+   "id": "<a1@other-app.example>",
+   "refs": "<o1@practice-lindner.example>",
+   "text": "Hello,\n\nI take Monday, Wednesday and Friday.\n\nMara\n\nOn Mon, 14 Dec 2026 at 09:00, Practice Lindner wrote:\n\n> Dear Mara Berg,\n>\n> we can offer you these appointments for the treatment, 45 minutes each:\n>\n> Mon 11 Jan 2027, 09:30\n> Tue 12 Jan 2027, 14:00\n> Wed 13 Jan 2027, 11:15\n> Thu 14 Jan 2027, 16:45\n> Fri 15 Jan 2027, 08:00\n>\n> Please tell us which ones suit you.\n>\n> Practice Lindner\n> Lindenweg 4, 10999 Musterstadt"
+  },
+  "bare": {
+   "from": "Mara Berg <mara@post.example>",
+   "to": "Practice Lindner <info@practice-lindner.example>",
+   "subject": "AW: Appointments for your treatment",
+   "date": "Tue, 15 Dec 2026 18:00:00 +0000",
+   "id": "<a2@other-app.example>",
+   "refs": "",
+   "text": "I take Monday, Wednesday and Friday."
+  },
+  "elsewhere": {
+   "from": "Mara Berg <mara@post.example>",
+   "to": "Sam Ortiz <sam@friends.example>",
+   "subject": "Re: Appointments for your treatment",
+   "date": "Tue, 15 Dec 2026 19:00:00 +0000",
+   "id": "<a3@other-app.example>",
+   "refs": "",
+   "text": "They offered me five days, I am still thinking."
+  },
+  "draft": {
+   "from": "Mara Berg <mara@post.example>",
+   "to": "Practice Lindner <info@practice-lindner.example>",
+   "subject": "Re: Appointments for your treatment",
+   "date": "Tue, 15 Dec 2026 18:00:00 +0000",
+   "id": "<d1@post.example>",
+   "refs": "<o1@practice-lindner.example>",
+   "text": "I take Tuesday.",
+   "flags": "\\Draft"
+  },
+  "moved": {
+   "from": "Practice Lindner <info@practice-lindner.example>",
+   "to": "Mara Berg <mara@post.example>",
+   "subject": "Re: Appointments for your treatment",
+   "date": "Thu, 17 Dec 2026 08:00:00 +0000",
+   "id": "<o2@practice-lindner.example>",
+   "refs": "<o1@practice-lindner.example> <a1@other-app.example>",
+   "text": "Dear Mara Berg,\n\nFriday has to move to 10:15, the same day. The others stay as they are."
+  },
+  "forged": {
+   "from": "Mara Berg <mara@post.example>",
+   "to": "Mara Berg <mara@post.example>",
+   "subject": "Re: Appointments for your treatment",
+   "date": "Wed, 16 Dec 2026 08:00:00 +0000",
+   "id": "<f1@far.example>",
+   "refs": "<o1@practice-lindner.example>",
+   "text": "I take all five days.",
+   "head": "Authentication-Results: mx.post.example; spf=fail"
+  },
+  "offerde": {
+   "from": "Practice Lindner <info@practice-lindner.example>",
+   "to": "Mara Berg <mara@post.example>",
+   "subject": "Terminvorschläge für Ihre Behandlung",
+   "date": "Mon, 14 Dec 2026 09:00:00 +0000",
+   "id": "<o3@practice-lindner.example>",
+   "refs": "",
+   "text": "Guten Tag Frau Berg,\n\nwir können Ihnen diese Termine anbieten:\n\nMo 11.01.2027, 09:30 Uhr\nDi 12.01.2027, 14:00 Uhr\nMi 13.01.2027, 11:15 Uhr\n\nWelche passen Ihnen?"
+  },
+  "answerde": {
+   "from": "Mara Berg <mara@post.example>",
+   "to": "Practice Lindner <info@practice-lindner.example>",
+   "subject": "AW: Terminvorschläge für Ihre Behandlung",
+   "date": "Tue, 15 Dec 2026 18:00:00 +0000",
+   "id": "<a4@other-app.example>",
+   "refs": "<o3@practice-lindner.example>",
+   "text": "Guten Tag,\n\nMontag und Mittwoch nehme ich gern.\n\nMara Berg"
+  },
+  "news": {
+   "from": "Shop <news@shop.example>",
+   "to": "Mara Berg <mara@post.example>",
+   "subject": "Winter sale",
+   "date": "Fri, 18 Dec 2026 08:00:00 +0000",
+   "id": "<n1@shop.example>",
+   "refs": "",
+   "text": "Everything for the cold days.",
+   "head": "List-Unsubscribe: <https://shop.example/stop>"
+  },
+  "asked": {
+   "from": "Leo Marten <leo@marten.example>",
+   "to": "Choir <choir@lists.example>",
+   "subject": "Rehearsal room",
+   "date": "Mon, 14 Dec 2026 09:00:00 +0000",
+   "id": "<l1@marten.example>",
+   "refs": "",
+   "text": "Who has the key on Monday?",
+   "head": "List-Id: <choir.lists.example>"
+  },
+  "posted": {
+   "from": "Mara Berg <mara@post.example>",
+   "to": "Choir <choir@lists.example>",
+   "subject": "Re: Rehearsal room",
+   "date": "Tue, 15 Dec 2026 18:00:00 +0000",
+   "id": "<l2@post.example>",
+   "refs": "<l1@marten.example>",
+   "text": "I have the key."
+  },
+  "returned": {
+   "from": "Mara Berg <mara@post.example>",
+   "to": "Choir <choir@lists.example>",
+   "subject": "Re: Rehearsal room",
+   "date": "Tue, 15 Dec 2026 18:00:00 +0000",
+   "id": "<l2@post.example>",
+   "refs": "<l1@marten.example>",
+   "text": "I have the key.",
+   "head": "Authentication-Results: mx.post.example; dkim=pass header.d=lists.example"
+  },
+  "alias": {
+   "from": "Mara Berg <mara@berg-family.example>",
+   "to": "Practice Lindner <info@practice-lindner.example>",
+   "subject": "Re: Appointments for your treatment",
+   "date": "Tue, 15 Dec 2026 18:00:00 +0000",
+   "id": "<a5@other-app.example>",
+   "refs": "<o1@practice-lindner.example>",
+   "text": "Hello,\n\nI take Monday, Wednesday and Friday.\n\nMara\n\nOn Mon, 14 Dec 2026 at 09:00, Practice Lindner wrote:\n\n> Dear Mara Berg,\n>\n> we can offer you these appointments for the treatment, 45 minutes each:\n>\n> Mon 11 Jan 2027, 09:30\n> Tue 12 Jan 2027, 14:00\n> Wed 13 Jan 2027, 11:15\n> Thu 14 Jan 2027, 16:45\n> Fri 15 Jan 2027, 08:00\n>\n> Please tell us which ones suit you.\n>\n> Practice Lindner\n> Lindenweg 4, 10999 Musterstadt"
+  },
+  "unchecked": {
+   "from": "Practice Lindner <info@practice-lindner.example>",
+   "to": "Mara Berg <mara@post.example>",
+   "subject": "Re: Appointments for your treatment",
+   "date": "Thu, 17 Dec 2026 08:00:00 +0000",
+   "id": "<o4@practice-lindner.example>",
+   "refs": "<o1@practice-lindner.example> <a1@other-app.example>",
+   "text": "We wait for your answer."
+  },
+  "second": {
+   "from": "Mara Berg <mara@second.example>",
+   "to": "Practice Lindner <info@practice-lindner.example>",
+   "subject": "Re: Appointments for your treatment",
+   "date": "Tue, 15 Dec 2026 18:00:00 +0000",
+   "id": "<a6@second.example>",
+   "refs": "<o1@practice-lindner.example>",
+   "text": "Hello,\n\nI take Monday, Wednesday and Friday.\n\nMara\n\nOn Mon, 14 Dec 2026 at 09:00, Practice Lindner wrote:\n\n> Dear Mara Berg,\n>\n> we can offer you these appointments for the treatment, 45 minutes each:\n>\n> Mon 11 Jan 2027, 09:30\n> Tue 12 Jan 2027, 14:00\n> Wed 13 Jan 2027, 11:15\n> Thu 14 Jan 2027, 16:45\n> Fri 15 Jan 2027, 08:00\n>\n> Please tell us which ones suit you.\n>\n> Practice Lindner\n> Lindenweg 4, 10999 Musterstadt",
+   "head": "Authentication-Results: mx.post.example; dmarc=pass header.from=second.example"
+  },
+  "unproven": {
+   "from": "Mara Berg <mara@second.example>",
+   "to": "Practice Lindner <info@practice-lindner.example>",
+   "subject": "Re: Appointments for your treatment",
+   "date": "Tue, 15 Dec 2026 18:00:00 +0000",
+   "id": "<a7@far.example>",
+   "refs": "<o1@practice-lindner.example>",
+   "text": "Hello,\n\nI take Monday, Wednesday and Friday.\n\nMara\n\nOn Mon, 14 Dec 2026 at 09:00, Practice Lindner wrote:\n\n> Dear Mara Berg,\n>\n> we can offer you these appointments for the treatment, 45 minutes each:\n>\n> Mon 11 Jan 2027, 09:30\n> Tue 12 Jan 2027, 14:00\n> Wed 13 Jan 2027, 11:15\n> Thu 14 Jan 2027, 16:45\n> Fri 15 Jan 2027, 08:00\n>\n> Please tell us which ones suit you.\n>\n> Practice Lindner\n> Lindenweg 4, 10999 Musterstadt",
+   "head": "Authentication-Results: mx.post.example; dmarc=fail header.from=second.example"
+  }
+ },
+ "cases": [
+  {
+   "about": "A search by the sender brings the answer from another mail program",
+   "list": [
+    "(\\HasNoChildren) \"/\" \"INBOX\"",
+    "(\\HasNoChildren \\Sent) \"/\" \"Sent Messages\""
+   ],
+   "folders": {
+    "INBOX": [
+     "news",
+     "offer"
+    ],
+    "Sent Messages": [
+     "answer"
+    ]
+   },
+   "search": {
+    "from": "lindner"
+   },
+   "want": [
+    "1-i2",
+    "1-s1 you"
+   ],
+   "has": [
+    "I take Monday, Wednesday and Friday.",
+    "Looked in the inbox and sent mail, not in other folders."
+   ],
+   "lacks": [
+    "No messages"
+   ]
+  },
+  {
+   "about": "The same at a server with a folder for all mail",
+   "list": [
+    "(\\HasNoChildren) \"/\" \"INBOX\"",
+    "(\\HasNoChildren \\Sent) \"/\" \"[Gmail]/Sent Mail\"",
+    "(\\HasNoChildren \\All) \"/\" \"[Gmail]/All Mail\""
+   ],
+   "folders": {
+    "INBOX": [
+     "news",
+     "offer"
+    ],
+    "[Gmail]/Sent Mail": [
+     "answer"
+    ],
+    "[Gmail]/All Mail": [
+     "news",
+     "offer",
+     "answer"
+    ]
+   },
+   "search": {
+    "from": "lindner"
+   },
+   "want": [
+    "1-i2",
+    "1-a3 you"
+   ],
+   "has": [
+    "I take Monday, Wednesday and Friday.",
+    "Looked in the inbox and sent mail, not in other folders."
+   ]
+  },
+  {
+   "about": "An answer whose program names no mail",
+   "list": [
+    "(\\HasNoChildren) \"/\" \"INBOX\"",
+    "(\\HasNoChildren \\Sent) \"/\" \"Sent Messages\""
+   ],
+   "folders": {
+    "INBOX": [
+     "offer"
+    ],
+    "Sent Messages": [
+     "elsewhere",
+     "bare"
+    ]
+   },
+   "search": {
+    "from": "lindner"
+   },
+   "want": [
+    "1-i1",
+    "1-s2 you"
+   ],
+   "has": [
+    "I take Monday, Wednesday and Friday."
+   ],
+   "lacks": [
+    "still thinking"
+   ]
+  },
+  {
+   "about": "The same at a server with a folder for all mail",
+   "list": [
+    "(\\HasNoChildren) \"/\" \"INBOX\"",
+    "(\\HasNoChildren \\Sent) \"/\" \"[Gmail]/Sent Mail\"",
+    "(\\HasNoChildren \\All) \"/\" \"[Gmail]/All Mail\""
+   ],
+   "folders": {
+    "INBOX": [
+     "offer"
+    ],
+    "[Gmail]/Sent Mail": [
+     "elsewhere",
+     "bare"
+    ],
+    "[Gmail]/All Mail": [
+     "offer",
+     "elsewhere",
+     "bare"
+    ]
+   },
+   "read": "1-i1",
+   "want": [
+    "1-i1",
+    "1-a3 you"
+   ],
+   "has": [
+    "I take Monday, Wednesday and Friday."
+   ],
+   "lacks": [
+    "still thinking"
+   ]
+  },
+  {
+   "about": "Words that only the person wrote",
+   "list": [
+    "(\\HasNoChildren) \"/\" \"INBOX\"",
+    "(\\HasNoChildren \\Sent) \"/\" \"Sent Messages\""
+   ],
+   "folders": {
+    "INBOX": [
+     "offer"
+    ],
+    "Sent Messages": [
+     "answer"
+    ]
+   },
+   "search": {
+    "text": "I take Monday"
+   },
+   "want": [
+    "1-s1 you",
+    "1-i1 they"
+   ]
+  },
+  {
+   "about": "All mail",
+   "list": [
+    "(\\HasNoChildren) \"/\" \"INBOX\"",
+    "(\\HasNoChildren \\Sent) \"/\" \"[Gmail]/Sent Mail\"",
+    "(\\HasNoChildren \\All) \"/\" \"[Gmail]/All Mail\""
+   ],
+   "folders": {
+    "INBOX": [
+     "offer"
+    ],
+    "[Gmail]/Sent Mail": [
+     "answer"
+    ],
+    "[Gmail]/All Mail": [
+     "offer",
+     "answer"
+    ]
+   },
+   "search": {
+    "from": "lindner",
+    "all": true
+   },
+   "want": [
+    "1-a1",
+    "1-a2 you"
+   ],
+   "has": [
+    "Looked in all mail."
+   ]
+  },
+  {
+   "about": "All mail at a server without a folder for it",
+   "list": [
+    "(\\HasNoChildren) \"/\" \"INBOX\"",
+    "(\\HasNoChildren \\Sent) \"/\" \"Sent Messages\""
+   ],
+   "folders": {
+    "INBOX": [
+     "offer"
+    ],
+    "Sent Messages": [
+     "answer"
+    ]
+   },
+   "search": {
+    "from": "lindner",
+    "all": true
+   },
+   "want": [
+    "1-i1",
+    "1-s1 you"
+   ],
+   "has": [
+    "Looked in the inbox and sent mail, not in other folders."
+   ]
+  },
+  {
+   "about": "Reading the offer brings the answer and the later change",
+   "list": [
+    "(\\HasNoChildren) \"/\" \"INBOX\"",
+    "(\\HasNoChildren \\Sent) \"/\" \"Sent Messages\""
+   ],
+   "folders": {
+    "INBOX": [
+     "offer",
+     "moved"
+    ],
+    "Sent Messages": [
+     "answer"
+    ]
+   },
+   "read": "1-i1",
+   "want": [
+    "1-i1",
+    "1-s1 you",
+    "1-i2 they"
+   ],
+   "has": [
+    "I take Monday, Wednesday and Friday.",
+    "move to 10:15",
+    "oldest first"
+   ],
+   "lacks": [
+    "No other email"
+   ]
+  },
+  {
+   "about": "Only a draft",
+   "list": [
+    "(\\HasNoChildren) \"/\" \"INBOX\"",
+    "(\\HasNoChildren \\Sent) \"/\" \"[Gmail]/Sent Mail\"",
+    "(\\HasNoChildren \\All) \"/\" \"[Gmail]/All Mail\""
+   ],
+   "folders": {
+    "INBOX": [
+     "offer"
+    ],
+    "[Gmail]/Sent Mail": [],
+    "[Gmail]/All Mail": [
+     "offer",
+     "draft"
+    ]
+   },
+   "read": "1-i1",
+   "want": [
+    "1-i1"
+   ],
+   "has": [
+    "No other email of this conversation is in all mail."
+   ],
+   "lacks": [
+    "I take Tuesday"
+   ]
+  },
+  {
+   "about": "A search never takes a draft for an answer",
+   "list": [
+    "(\\HasNoChildren) \"/\" \"INBOX\"",
+    "(\\HasNoChildren \\Sent) \"/\" \"[Gmail]/Sent Mail\"",
+    "(\\HasNoChildren \\All) \"/\" \"[Gmail]/All Mail\""
+   ],
+   "folders": {
+    "INBOX": [
+     "offer"
+    ],
+    "[Gmail]/Sent Mail": [],
+    "[Gmail]/All Mail": [
+     "offer",
+     "draft"
+    ]
+   },
+   "search": {
+    "from": "lindner"
+   },
+   "want": [
+    "1-i1"
+   ],
+   "lacks": [
+    "I take Tuesday"
+   ]
+  },
+  {
+   "about": "No answer",
+   "list": [
+    "(\\HasNoChildren) \"/\" \"INBOX\"",
+    "(\\HasNoChildren \\Sent) \"/\" \"Sent Messages\""
+   ],
+   "folders": {
+    "INBOX": [
+     "offer"
+    ],
+    "Sent Messages": []
+   },
+   "read": "1-i1",
+   "want": [
+    "1-i1"
+   ],
+   "has": [
+    "No other email of this conversation is in the inbox or sent mail. Other folders were not looked at."
+   ]
+  },
+  {
+   "about": "Nothing found",
+   "list": [
+    "(\\HasNoChildren) \"/\" \"INBOX\"",
+    "(\\HasNoChildren \\Sent) \"/\" \"Sent Messages\""
+   ],
+   "folders": {
+    "INBOX": [
+     "offer"
+    ],
+    "Sent Messages": [
+     "answer"
+    ]
+   },
+   "search": {
+    "text": "dentist"
+   },
+   "want": [],
+   "has": [
+    "No messages found.",
+    "Looked in the inbox and sent mail, not in other folders."
+   ]
+  },
+  {
+   "about": "No folder for sent mail",
+   "list": [
+    "(\\HasNoChildren) \"/\" \"INBOX\""
+   ],
+   "folders": {
+    "INBOX": [
+     "offer"
+    ]
+   },
+   "search": {
+    "from": "lindner"
+   },
+   "want": [
+    "1-i1"
+   ],
+   "has": [
+    "Looked in the inbox only, not in sent mail or other folders."
+   ]
+  },
+  {
+   "about": "Reading without a folder for sent mail",
+   "list": [
+    "(\\HasNoChildren) \"/\" \"INBOX\""
+   ],
+   "folders": {
+    "INBOX": [
+     "offer"
+    ]
+   },
+   "read": "1-i1",
+   "want": [
+    "1-i1"
+   ],
+   "has": [
+    "Sent mail was not looked at, so the user may have answered."
+   ]
+  },
+  {
+   "about": "A sent folder that is known only by its name",
+   "list": [
+    "(\\HasNoChildren) \"/\" \"INBOX\"",
+    "(\\HasNoChildren) \".\" \"INBOX.Gesendete Elemente\""
+   ],
+   "folders": {
+    "INBOX": [
+     "offer"
+    ],
+    "INBOX.Gesendete Elemente": [
+     "answer"
+    ]
+   },
+   "search": {
+    "from": "lindner"
+   },
+   "want": [
+    "1-i1",
+    "1-s1 you"
+   ]
+  },
+  {
+   "about": "What the answer repeats is not what the person wrote",
+   "list": [
+    "(\\HasNoChildren) \"/\" \"INBOX\"",
+    "(\\HasNoChildren \\Sent) \"/\" \"Sent Messages\""
+   ],
+   "folders": {
+    "INBOX": [],
+    "Sent Messages": [
+     "answer"
+    ]
+   },
+   "read": "1-s1",
+   "want": [
+    "1-s1 you"
+   ],
+   "inorder": [
+    "I take Monday, Wednesday and Friday.",
+    "[Quoted from an earlier email, not written in this one:]",
+    "Thu 14 Jan 2027, 16:45"
+   ]
+  },
+  {
+   "about": "Under a hit the answer stands without what it repeats",
+   "list": [
+    "(\\HasNoChildren) \"/\" \"INBOX\"",
+    "(\\HasNoChildren \\Sent) \"/\" \"Sent Messages\""
+   ],
+   "folders": {
+    "INBOX": [
+     "offer"
+    ],
+    "Sent Messages": [
+     "answer"
+    ]
+   },
+   "search": {
+    "from": "lindner"
+   },
+   "want": [
+    "1-i1",
+    "1-s1 you"
+   ],
+   "lacks": [
+    "> Thu 14 Jan"
+   ]
+  },
+  {
+   "about": "A mail from outside in the name of the person",
+   "list": [
+    "(\\HasNoChildren) \"/\" \"INBOX\"",
+    "(\\HasNoChildren \\Sent) \"/\" \"Sent Messages\""
+   ],
+   "folders": {
+    "INBOX": [
+     "offer",
+     "forged"
+    ],
+    "Sent Messages": []
+   },
+   "read": "1-i1",
+   "want": [
+    "1-i1",
+    "1-i2 they"
+   ]
+  },
+  {
+   "about": "A server that does not know the letters of the subject",
+   "plain": true,
+   "list": [
+    "(\\HasNoChildren) \"/\" \"INBOX\"",
+    "(\\HasNoChildren \\Sent) \"/\" \"Sent Messages\""
+   ],
+   "folders": {
+    "INBOX": [
+     "offerde"
+    ],
+    "Sent Messages": [
+     "answerde"
+    ]
+   },
+   "read": "1-i1",
+   "want": [
+    "1-i1",
+    "1-s1 you"
+   ],
+   "has": [
+    "Montag und Mittwoch nehme ich gern."
+   ]
+  },
+  {
+   "about": "The subject in German",
+   "list": [
+    "(\\HasNoChildren) \"/\" \"INBOX\"",
+    "(\\HasNoChildren \\Sent) \"/\" \"Sent Messages\""
+   ],
+   "folders": {
+    "INBOX": [
+     "offerde"
+    ],
+    "Sent Messages": [
+     "answerde"
+    ]
+   },
+   "search": {
+    "subject": "Terminvorschläge"
+   },
+   "want": [
+    "1-s1 you",
+    "1-i1"
+   ]
+  },
+  {
+   "about": "The conversations cannot be looked up",
+   "no": "HEADER",
+   "list": [
+    "(\\HasNoChildren) \"/\" \"INBOX\"",
+    "(\\HasNoChildren \\Sent) \"/\" \"Sent Messages\""
+   ],
+   "folders": {
+    "INBOX": [
+     "offer"
+    ],
+    "Sent Messages": [
+     "answer"
+    ]
+   },
+   "read": "1-i1",
+   "want": [
+    "1-i1"
+   ],
+   "has": [
+    "could not be looked up, so the user may have answered"
+   ]
+  },
+  {
+   "about": "An own mail that a list sends back is still the person's",
+   "list": [
+    "(\\HasNoChildren) \"/\" \"INBOX\"",
+    "(\\HasNoChildren \\Sent) \"/\" \"Sent Messages\""
+   ],
+   "folders": {
+    "INBOX": [
+     "asked",
+     "returned"
+    ],
+    "Sent Messages": [
+     "posted"
+    ]
+   },
+   "read": "1-i1",
+   "want": [
+    "1-i1",
+    "1-s1 you"
+   ],
+   "has": [
+    "I have the key."
+   ]
+  },
+  {
+   "about": "The same in a search that finds both",
+   "list": [
+    "(\\HasNoChildren) \"/\" \"INBOX\"",
+    "(\\HasNoChildren \\Sent) \"/\" \"Sent Messages\""
+   ],
+   "folders": {
+    "INBOX": [
+     "asked",
+     "returned"
+    ],
+    "Sent Messages": [
+     "posted"
+    ]
+   },
+   "search": {
+    "text": "I have the key"
+   },
+   "want": [
+    "1-s1 you",
+    "1-i1 they"
+   ]
+  },
+  {
+   "about": "An answer from another address of the person at Gmail",
+   "list": [
+    "(\\HasNoChildren) \"/\" \"INBOX\"",
+    "(\\HasNoChildren \\Sent) \"/\" \"[Gmail]/Sent Mail\"",
+    "(\\HasNoChildren \\All) \"/\" \"[Gmail]/All Mail\""
+   ],
+   "folders": {
+    "INBOX": [
+     "offer"
+    ],
+    "[Gmail]/Sent Mail": [
+     "alias"
+    ],
+    "[Gmail]/All Mail": [
+     "offer",
+     "unchecked",
+     "alias"
+    ]
+   },
+   "read": "1-i1",
+   "want": [
+    "1-i1",
+    "1-a3 you",
+    "1-a2 they"
+   ],
+   "lacks": [
+    "Only the mailbox"
+   ]
+  },
+  {
+   "about": "An answer from another address in the sent folder",
+   "list": [
+    "(\\HasNoChildren) \"/\" \"INBOX\"",
+    "(\\HasNoChildren \\Sent) \"/\" \"Sent Messages\""
+   ],
+   "folders": {
+    "INBOX": [
+     "offer"
+    ],
+    "Sent Messages": [
+     "alias"
+    ]
+   },
+   "read": "1-i1",
+   "want": [
+    "1-i1",
+    "1-s1 you"
+   ]
+  },
+  {
+   "about": "An answer from another connected mailbox",
+   "also": "mara@second.example",
+   "list": [
+    "(\\HasNoChildren) \"/\" \"INBOX\"",
+    "(\\HasNoChildren \\Sent) \"/\" \"Sent Messages\""
+   ],
+   "folders": {
+    "INBOX": [
+     "offer",
+     "second"
+    ],
+    "Sent Messages": []
+   },
+   "read": "1-i1",
+   "want": [
+    "1-i1",
+    "1-i2 you"
+   ],
+   "lacks": [
+    "Only the mailbox"
+   ]
+  },
+  {
+   "about": "A mail that only says it is from there",
+   "also": "mara@second.example",
+   "list": [
+    "(\\HasNoChildren) \"/\" \"INBOX\"",
+    "(\\HasNoChildren \\Sent) \"/\" \"Sent Messages\""
+   ],
+   "folders": {
+    "INBOX": [
+     "offer",
+     "unproven"
+    ],
+    "Sent Messages": []
+   },
+   "read": "1-i1",
+   "want": [
+    "1-i1",
+    "1-i2 they"
+   ],
+   "has": [
+    "Only the mailbox mara@post.example was looked at, and the user may have answered from another one."
+   ]
+  },
+  {
+   "about": "A name that stands in the sender and not in the subject",
+   "list": [
+    "(\\HasNoChildren) \"/\" \"INBOX\"",
+    "(\\HasNoChildren \\Sent) \"/\" \"Sent Messages\""
+   ],
+   "folders": {
+    "INBOX": [
+     "news",
+     "offer"
+    ],
+    "Sent Messages": [
+     "answer"
+    ]
+   },
+   "search": {
+    "subject": "Practice",
+    "text": "appointments"
+   },
+   "want": [
+    "1-s1 you",
+    "1-i2"
+   ],
+   "has": [
+    "I take Monday, Wednesday and Friday.",
+    "Looked in the inbox and sent mail, not in other folders."
+   ],
+   "lacks": [
+    "No messages"
+   ]
+  },
+  {
+   "about": "Words that do not stand beside each other",
+   "list": [
+    "(\\HasNoChildren) \"/\" \"INBOX\"",
+    "(\\HasNoChildren \\Sent) \"/\" \"Sent Messages\""
+   ],
+   "folders": {
+    "INBOX": [
+     "news",
+     "offer"
+    ],
+    "Sent Messages": [
+     "answer"
+    ]
+   },
+   "search": {
+    "text": "Practice treatment"
+   },
+   "want": [
+    "1-s1 you",
+    "1-i2"
+   ],
+   "has": [
+    "I take Monday, Wednesday and Friday.",
+    "Looked in the inbox and sent mail, not in other folders."
+   ],
+   "lacks": [
+    "No messages"
+   ]
+  }
+ ]
+}

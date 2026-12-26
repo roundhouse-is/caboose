@@ -9,8 +9,12 @@ data class Header(
     val uid: Long, val from: String, val fromName: String = "", val subject: String, val dateMs: Long,
     val messageId: String = "", val inReplyTo: String = "", val references: String = "",
     val unread: Boolean = true, val hasAttachment: Boolean = false, val listHeader: Boolean = false,
+    /** Begun and never sent. */ val draft: Boolean = false,
+    /** [uid] is one of the sent folder, because the mailbox has none for all mail. */ val sent: Boolean = false,
 ) {
     val domain get() = Mime.domain(from)
+    /** What a chat knows the mail by, in the mailbox [box]. */
+    fun ref(box: String) = MsgId(box, if (sent) "sent" else "all", uid).toString()
 }
 
 sealed interface RuleOutcome {

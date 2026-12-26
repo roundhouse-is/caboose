@@ -5,7 +5,7 @@ package app.caboose.agent
  * a folder is its name and a mail is its subject. The same rules are in the iPhone app, fed by `id_words.json`.
  */
 object IdWords {
-    private const val MAIL = "\\d{1,6}-[ia]\\d{1,18}"
+    private const val MAIL = "\\d{1,6}-[ias]\\d{1,18}"
     private const val FOLDER = "f\\d{1,9}"
     private val shape = Regex("\\b(?:$MAIL|$FOLDER)\\b")
     /** "(f17)", "(id f17)" and "(mail 1-i12345)" after a name that is already there. */

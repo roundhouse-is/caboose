@@ -52,12 +52,13 @@ object ImapSearch {
 
     fun date(iso: String): String = LocalDate.parse(iso.trim().take(10)).format(day)
 
-    fun build(from: String = "", to: String = "", subject: String = "", text: String = "", after: String = "", before: String = "", unread: Boolean = false, attachment: Boolean = false): String {
+    fun build(from: String = "", to: String = "", subject: String = "", text: String = "", after: String = "", before: String = "", unread: Boolean = false, attachment: Boolean = false, /** Each has to be somewhere in the mail, its head included. */ words: List<String> = emptyList()): String {
         val parts = ArrayList<String>()
         if (from.isNotBlank()) parts += "FROM ${word(from)}"
         if (to.isNotBlank()) parts += "TO ${word(to)}"
         if (subject.isNotBlank()) parts += "SUBJECT ${word(subject)}"
         if (text.isNotBlank()) parts += "TEXT ${word(text)}"
+        words.forEach { parts += "TEXT ${word(it)}" }
         if (after.isNotBlank()) parts += "SINCE ${date(after)}"
         if (before.isNotBlank()) parts += "BEFORE ${date(before)}"
         if (unread) parts += "UNSEEN"
@@ -66,6 +67,10 @@ object ImapSearch {
         val ascii = all.all { it.code < 128 }
         return if (ascii) all else "CHARSET UTF-8 $all"
     }
+
+    /** The single words of a subject and a text, to look for them one by one. A name often stands in the sender and not in the subject. Empty when that is no wider search. */
+    fun words(subject: String, text: String): List<String> = "$subject $text".split(Regex("[\\s,;]+")).map { it.trim('"', '.') }.filter { it.isNotEmpty() }.distinctBy { it.lowercase() }
+        .let { l -> if (subject.isBlank() && l.size < 2) emptyList() else l }
 
     /** The searches that find a [sender]'s mails: by From, by To, and by its words, which a mail forwarded by somebody else holds in its text. */
     fun forSender(sender: String, since: String = ""): List<String> = listOf(build(from = sender, after = since), build(to = sender, after = since), build(text = sender, after = since))
@@ -94,6 +99,20 @@ object ImapSearch {
         }
         val all = listOf(head, window).filter { it.isNotEmpty() }.joinToString(" ")
         return if (all.all { it.code < 128 }) all else "CHARSET UTF-8 $all"
+    }
+
+    /** One key that is true when any of [keys] is. Halved again and again, so that many keys do not nest deep in the server. */
+    fun anyOf(keys: List<String>): String = if (keys.size == 1) keys[0] else keys.chunked((keys.size + 1) / 2).let { (a, b) -> "OR ${anyOf(a)} ${anyOf(b)}" }
+
+    /**
+     * The mails of the conversations that [ids] belong to. An answer from another mail program may name none of them, so with [subjects] also
+     * those with one of these words since its day, from [by] when that is given. Never a draft.
+     */
+    fun talk(ids: List<String>, subjects: List<Pair<String, String>> = emptyList(), by: String = ""): String {
+        val keys = ids.flatMap { quote(it).let { q -> listOf("HEADER Message-ID $q", "HEADER References $q", "HEADER In-Reply-To $q") } } +
+            subjects.map { (s, day) -> "(" + (if (by.isEmpty()) "" else "FROM ${quote(by)} ") + "SUBJECT ${word(s)} SINCE ${date(day)})" }
+        val all = "UNDRAFT " + anyOf(keys)
+        return if (all.all { it.code < 128 }) all else "$UTF8$all"
     }
 
     /** Messages that answer [messageId]: they name it in In-Reply-To or References. */
