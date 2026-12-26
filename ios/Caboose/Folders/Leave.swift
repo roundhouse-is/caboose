@@ -72,7 +72,7 @@ nonisolated enum Leave {
     /// When the person has to be there: a margin before the booking, or nil where there is nothing to hurry for.
     static func due(_ c: MomentCard.Card, _ zone: TimeZone) -> Date? {
         guard c.timed, c.legType != Leg.stay else { return nil }
-        let margin = switch c.legType { case Leg.flight: 120; case Leg.boat: 30; case Leg.table: 5; case Leg.car: c.role == "end" ? 30 : 10; default: 10 }
+        let margin = switch c.legType { case Leg.flight: 120; case Leg.boat: 30; case Leg.table: 5; case Leg.event: 15; case Leg.car: c.role == "end" ? 30 : 10; default: 10 }
         let due = c.at - Double(margin * 60)
         guard let gate = FolderTrip.clock(c.gateCloses) else { return due }
         let z = Zones.of(c.zoneId) ?? zone, day = Day(c.at, z), on = Moment(day, gate).date(z), shut = on > c.at ? Moment(day.plus(days: -1), gate).date(z) : on

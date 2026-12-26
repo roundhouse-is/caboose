@@ -9,7 +9,7 @@ final class AnswerCardsShotsUITests: ScreenTest {
         a.name = name; a.lifetime = .keepAlways
         add(a)
     }
-    private static let all = ["reminder", "reminder-changed", "reminder-long", "reminder-out", "day", "day-one", "day-forty", "day-old", "booking", "booking-moved", "contact", "contacts", "place", "several"]
+    private static let all = ["reminder", "reminder-changed", "reminder-long", "reminder-out", "day", "day-one", "day-forty", "day-old", "booking", "booking-moved", "booking-cancelled", "contact", "contacts", "place", "several"]
     /// The simulator can miss a change of its look, and then a picture would have the wrong name.
     private func isDark() -> Bool {
         var p = [UInt8](repeating: 0, count: 4)
@@ -47,8 +47,8 @@ final class AnswerCardsShotsUITests: ScreenTest {
         }
     }
     /// The booking, which is taller than the screen, and the cards with buttons.
-    func testBookingsNormal() { pictures("normal", "UICTContentSizeCategoryL", ["booking", "booking-moved", "reminder", "day"]) }
-    func testBookingsLargest() { pictures("largest", "UICTContentSizeCategoryAccessibilityXXXL", ["booking", "booking-moved", "reminder", "day"]) }
+    func testBookingsNormal() { pictures("normal", "UICTContentSizeCategoryL", ["booking", "booking-moved", "booking-cancelled", "reminder", "day"]) }
+    func testBookingsLargest() { pictures("largest", "UICTContentSizeCategoryAccessibilityXXXL", ["booking", "booking-moved", "booking-cancelled", "reminder", "day"]) }
     func testNormal() { pictures("normal", "UICTContentSizeCategoryL") }
     func testLargest() { pictures("largest", "UICTContentSizeCategoryAccessibilityXXXL") }
     func testTheSheet() {

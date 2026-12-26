@@ -12,12 +12,12 @@ struct BookingNow {
         var now = was, seen: Set<Int> = [was.id]
         while let id = now.replaced, seen.insert(id).inserted, let next = state.given.first(where: { $0.id == id }) { now = next }
         guard let trip = state.dayTrip else { return nil }
-        let cards = MomentCard.all(trip, terms).filter { $0.entryId == now.id || $0.sources.contains(now.id) }
+        let cards = (MomentCard.all(trip, terms) + MomentCard.lost(trip, terms)).filter { $0.entryId == now.id || $0.sources.contains(now.id) }
         let day = String(start.prefix(10)), time = String(start.dropFirst(11))
         let said = cards.firstIndex { $0.day.iso == day && (time == $0.time ?? "" || $0.times.contains(time)) }
         let end = cards.lastIndex { $0.role == "end" }.flatMap { e in said == e || said == nil && cards[e].day.iso == day && cards.filter { $0.day == cards[e].day }.count == 1 ? cards[e] : nil }
         guard let card = end ?? cards.first(where: { !$0.closed && at < $0.past }) ?? cards.last else { return nil }
-        return BookingNow(card: card, entry: now, from: state.mail(now), moved: now.id != was.id && said == nil)
+        return BookingNow(card: card, entry: now, from: state.mail(now), moved: now.id != was.id && said == nil && !card.cancelled)
     }
 }
 
@@ -57,7 +57,7 @@ struct BookingCardView: View {
     private func live(_ f: Folder, _ state: FolderState, _ terms: AgreementTerms.Result, _ b: BookingNow) -> some View {
         let now = app.folders.now(), over = b.card.closed || b.card.past <= now, today = Day(now, .current)
         var head = card
-        head.title = b.card.title + (over ? ", over" : "")
+        head.title = b.card.title + (b.card.cancelled ? ", cancelled" : over ? ", over" : "")
         let desk = TicketDesk(state, codes: codes, trip: state.dayTrip, frame: f.trip.not ? nil : state.frame(f.trip, line: f.shown, today: today, calendar: []), terms: terms, now: now, today: today, lost: lost)
         let shown = desk.on(b.card)
         // What is past needs no large card, and its codes are of no more use. A tap still opens it.

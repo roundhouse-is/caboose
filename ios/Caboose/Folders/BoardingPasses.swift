@@ -212,7 +212,7 @@ nonisolated enum TravelCodeSharpness {
 
 /// Builds the trip page boarding pass deck strictly from detected codes and model-read `Leg` facts.
 nonisolated enum BoardingPasses {
-    private static let nonMovingLegTypes: Set<String> = [Leg.stay, Leg.car, Leg.table, Leg.other]
+    private static let nonMovingLegTypes: Set<String> = Leg.visits.union([Leg.stay, Leg.car])
 
     static func of(
         trip: FolderTrip?,

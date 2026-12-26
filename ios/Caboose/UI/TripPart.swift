@@ -105,6 +105,10 @@ struct NextMomentCardView: View {
     var next = true
     /// The codes of this booking, which the card then shows itself.
     var tickets: CardTickets? = nil
+    /// Not the first of the page, but the way there still counts. Nil: as `next`.
+    var way: Bool? = nil
+    /// Opens a new chat with these words in it, not sent.
+    var ask: ((String) -> Void)? = nil
     @Environment(\.openURL) private var open
     @Environment(\.dynamicTypeSize) private var type
     @Environment(AppModel.self) private var app
@@ -133,22 +137,27 @@ struct NextMomentCardView: View {
         if let id = primary.message, let openChat { openChat(id) } else if let mail, mail.isPaper { onPaper(mail) } else { onRead(primary) }
     }
     var body: some View {
-        let time = card.conflict ? card.times.joined(separator: " or ") : (card.time ?? "")
-        let hasWay = !card.directions.isEmpty
+        let time = card.clock, elsewhere = Ahead.onPhone(card, .current), lost = card.cancelled, leads = way ?? next
+        let hasWay = !card.directions.isEmpty && !lost
         let hasCall = !card.phone.isEmpty
-        let primarySource = !hasWay && !hasCall && tickets == nil
+        let primarySource = lost || !hasWay && !hasCall && tickets == nil
         VStack(alignment: .leading, spacing: 6) {
-            Stencil((next ? "Next: " : "") + dayLabel, Ink.text).dynamicTypeSize(...DynamicTypeSize.accessibility1)
-            if !time.isEmpty { Text(time).font(.largeTitle).fontWeight(.heavy).fixedSize(horizontal: false, vertical: true) }
-            if !time.isEmpty { Text(card.zone).voice(.small).fixedSize(horizontal: false, vertical: true) }
+            Stencil((lost ? "Cancelled: " : next ? "Next: " : "") + dayLabel, Ink.text).dynamicTypeSize(...DynamicTypeSize.accessibility1)
+            if !time.isEmpty { Text(time).font(.largeTitle).fontWeight(.heavy).strikethrough(lost).foregroundStyle(lost ? Ink.soft : Ink.text).fixedSize(horizontal: false, vertical: true) }
+            if !card.before.isEmpty { Text("Was \(card.before)").voice(.body, Ink.soft).strikethrough().fixedSize(horizontal: false, vertical: true).accessibilityLabel("Before it was \(card.before)") }
+            // The clock of the place is large. That of the iPhone stands beside it only where the two differ.
+            if !time.isEmpty { Text([card.zone, elsewhere].filter { !$0.isEmpty }.joined(separator: ", ")).voice(.small).fixedSize(horizontal: false, vertical: true) }
             Text(card.title).voice(.title).fixedSize(horizontal: false, vertical: true)
             CompareNotes(state: state, ids: card.sources, acts: acts)
-            if next, !leaving.isEmpty { LeaveLines(folder: folder, card: card, state: leaving) }
+            if leads, !lost, !leaving.isEmpty { LeaveLines(folder: folder, card: card, state: leaving) }
             // At the largest text the code and its button come before the details.
             if let tickets, type.isAccessibilitySize { CardTicket(card: card, tickets: tickets, state: state, acts: acts) }
             if !card.way.isEmpty { Text(card.way).voice(.body).fixedSize(horizontal: false, vertical: true) }
             if !card.gateLine.isEmpty { Text(card.gateLine).voice(.body).fixedSize(horizontal: false, vertical: true) }
             if !card.coverLine.isEmpty { Text(card.coverLine).voice(.body).fixedSize(horizontal: false, vertical: true) }
+            // The ticket below names its own traveller and seat.
+            if tickets == nil { ForEach(card.people, id: \.self) { Text($0).voice(.body).fixedSize(horizontal: false, vertical: true) } }
+            if !card.elsewhere.isEmpty { Text(card.elsewhere).voice(.strong).fixedSize(horizontal: false, vertical: true) }
             if !card.companyShown.isEmpty { Text(card.companyShown).voice(.strong).fixedSize(horizontal: false, vertical: true) }
             if !card.placeShown.isEmpty { Text(card.placeShown).voice(.body).fixedSize(horizontal: false, vertical: true) }
             if !card.address.isEmpty { Text(card.address).voice(.body).fixedSize(horizontal: false, vertical: true) }
@@ -178,7 +187,14 @@ struct NextMomentCardView: View {
                     Text(card.fuel).voice(.strong).fixedSize(horizontal: false, vertical: true)
                 }
             }
+            if !card.agreed.isEmpty {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Agreed").voice(.smallStrong, Ink.soft)
+                    ForEach(card.agreed, id: \.self) { Text($0).voice(.body).fixedSize(horizontal: false, vertical: true) }
+                }
+            }
             if !card.hours.isEmpty { Text("Opening hours: \(card.hours)").voice(.body).fixedSize(horizontal: false, vertical: true) }
+            if !card.change.isEmpty { Text(card.change).voice(card.short ? .strong : .body, card.short ? Ink.amberText : Ink.text).fixedSize(horizontal: false, vertical: true) }
             if !card.after.isEmpty {
                 Text("After that\(card.after)").voice(.body).fixedSize(horizontal: false, vertical: true)
                 CompareNotes(state: state, ids: card.afterSources)
@@ -192,14 +208,15 @@ struct NextMomentCardView: View {
                     if tickets == nil, let way {
                         Button("Directions") { lead(way) }.buttonStyle(MainButton()).accessibilityLabel("Directions to \(card.placeLine)")
                     }
-                    if hasCall, !hasWay, tickets == nil, let phone { Button("Call") { open(phone) }.buttonStyle(MainButton()).accessibilityLabel("Call \(card.phone)") }
+                    if hasCall, !hasWay, !lost, tickets == nil, let phone { Button("Call") { open(phone) }.buttonStyle(MainButton()).accessibilityLabel("Call \(card.phone)") }
                     if primarySource, !source.isEmpty { Button(source, action: openSource).buttonStyle(MainButton()) }
+                    if let ask, !card.others.isEmpty { Button(card.others) { ask(card.question) }.buttonStyle(OutlineButton()).accessibilityHint("Opens a chat with the question") }
                     if let onClose { Button(card.closing, action: onClose).buttonStyle(OutlineButton()).accessibilityLabel("\(card.closing): \(card.title)") }
                     if tickets != nil, let way {
                         Button("Directions") { lead(way) }.buttonStyle(OutlineButton()).accessibilityLabel("Directions to \(card.placeLine)")
                     }
-                    if hasCall, hasWay || tickets != nil, let phone { Button("Call") { open(phone) }.buttonStyle(OutlineButton()).accessibilityLabel("Call \(card.phone)") }
-                    if !card.map.isEmpty, let u = MapLink.search(card.map) { Button("Map") { open(u) }.buttonStyle(OutlineButton()).accessibilityLabel("Map of \(card.map)") }
+                    if hasCall, hasWay || lost || tickets != nil, let phone { Button("Call") { open(phone) }.buttonStyle(OutlineButton()).accessibilityLabel("Call \(card.phone)") }
+                    if !card.map.isEmpty, !lost, let u = MapLink.search(card.map) { Button("Map") { open(u) }.buttonStyle(OutlineButton()).accessibilityLabel("Map of \(card.map)") }
                     ForEach(papers) { p in
                         let short = PaperWords.button(p)
                         Button(PaperWords.open(p, among: papers)) { onPaper(p) }.buttonStyle(OutlineButton()).accessibilityLabel("Open \(short) \(p.subject)")
@@ -208,10 +225,10 @@ struct NextMomentCardView: View {
                 }.padding(.top, 4).padding(.bottom, 4)
             }
         }
-        .padding(14).frame(maxWidth: .infinity, alignment: .leading).card(next ? Ink.amber : Ink.edge, fill: next ? Ink.amberFill : Ink.surface)
+        .padding(14).frame(maxWidth: .infinity, alignment: .leading).card(lost ? Ink.red : next ? Ink.amber : Ink.edge, fill: lost ? Ink.redFill : next ? Ink.amberFill : Ink.surface)
         .dynamicTypeSize(...DynamicTypeSize.accessibility2)
         .accessibilityElement(children: .contain)
-        .leaving(next ? folder : nil, card, $leaving)
+        .leaving(leads && !lost ? folder : nil, card, $leaving)
     }
 
     private func named(_ d: Day, _ now: Date) -> String {

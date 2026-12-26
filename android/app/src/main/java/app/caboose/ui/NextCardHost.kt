@@ -28,7 +28,7 @@ import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 
 /** The next booking card, the bring answers that joined its lines, and what of today is past without a word of the person. */
-internal data class MomentHost(val card: MomentCard.Card?, val same: Map<String, Boolean?> = emptyMap(), val earlier: List<MomentCard.Card> = emptyList(), val clock: Instant? = null, val today: LocalDate? = null)
+internal data class MomentHost(val card: MomentCard.Card?, val same: Map<String, Boolean?> = emptyMap(), val earlier: List<MomentCard.Card> = emptyList(), val clock: Instant? = null, val today: LocalDate? = null, /** What was cancelled with nothing in its place. */ val lost: List<MomentCard.Card> = emptyList())
 
 /** The next booking card of a trip, worked out from main's folded trip and the bring answers of the decision model. */
 @Composable
@@ -53,7 +53,8 @@ internal fun rememberNextMoment(f: Folder, trip: FolderTrip, state: FolderState,
         else MomentCard.of(trip, terms, clock, today) { a, b -> bringSame[BringLines.key(a, b)] }
     }
     val earlier = remember(trip, terms, clock, today) { if (clock == null) emptyList() else MomentCard.earlier(trip, terms, clock, today) }
-    return MomentHost(card, bringSame, earlier, clock, today)
+    val lost = remember(trip, terms, clock) { if (clock == null) emptyList() else MomentCard.cancelled(trip, terms, clock) }
+    return MomentHost(card, bringSame, earlier, clock, today, lost)
 }
 
 @Composable
@@ -74,9 +75,12 @@ internal fun TripTermsCards(trip: FolderTrip, terms: AgreementTerms.Result, toda
 internal fun MomentPart(folder: Folder, next: MomentHost, remind: FolderRemind?, state: FolderState, files: List<app.caboose.folders.FolderFile>, acts: TripActs, spot: PageSpot, away: Away, tickets: CardTickets? = null) {
     val ctx = LocalContext.current; val card = next.card; val clock = next.clock
     LaunchedEffect(card?.entryId, card?.role, clock) { if (folder.state == Folder.KEPT) AheadWatch.seen(ctx, card) }
-    if (card != null) NextMomentCard(card, state, files, acts, spot.markCard(card.sources), if (!acts.open || clock == null || next.today == null || !card.closable(clock, next.today)) null else ({ closeMoment(folder.id, card, away) }), tickets = tickets)
-    val visits = remember(remind, clock) { Ahead.missed(remind?.ahead.orEmpty(), ZonedDateTime.now()) }
-    EarlierToday(next.earlier + visits, if (acts.open) { c -> closeMoment(folder.id, c, away) } else null)
+    val now = ZonedDateTime.now(); val visits = remember(remind, clock, now.minute) { if (acts.open) Ahead.visits(remind?.ahead.orEmpty(), now) else emptyList() }
+    fun close(c: MomentCard.Card): (() -> Unit)? = if (acts.open && c.closable(clock ?: now.toInstant(), next.today ?: now.toLocalDate())) ({ closeMoment(folder.id, c, away) }) else null
+    if (acts.open) next.lost.forEach { c -> NextMomentCard(c, state, files, acts, spot.markCard(c.sources), close(c), next = false) }
+    (listOfNotNull(card) + visits).sortedBy { it.at }.forEachIndexed { i, c -> NextMomentCard(c, state, files, acts, spot.markCard(c.sources), close(c), next = i == 0, tickets = if (c === card) tickets else null, way = true) }
+    val missed = remember(remind, clock) { Ahead.missed(remind?.ahead.orEmpty(), ZonedDateTime.now()) }
+    EarlierToday(next.earlier + missed, if (acts.open) { c -> closeMoment(folder.id, c, away) } else null)
 }
 
 /** The person says that the moment of [card] is done, with a way back. The words are as on the notice: "Picked up at 11:52". */
@@ -104,16 +108,3 @@ internal fun EarlierToday(cards: List<MomentCard.Card>, onClose: ((MomentCard.Ca
 /** As high as the highest button of its row, and as wide as its words. Without the width the row plans with the longest word alone and breaks the last button. */
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 internal fun FlowRowScope.evenButton() = Modifier.width(IntrinsicSize.Max).fillMaxRowHeight()
-
-/** An appointment that is near, from the evening before. Its button comes with its day. */
-@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
-@Composable
-internal fun VisitPanel(card: MomentCard.Card, today: LocalDate, onClose: () -> Unit) = Panel { Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-    Text(card.title + (if (card.day == today) " today" else " tomorrow") + (card.time?.let { " at $it" } ?: ""), style = T.bold, color = C.text)
-    val ctx = LocalContext.current; val scope = rememberCoroutineScope(); val way = rememberLeave(card, card.timed)
-    LeaveLines(card, way, rememberNow())
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-    if (card.directions.isNotBlank()) PrimaryButton("Directions", evenButton(), spoken = "Directions to ${card.placeLine}") { scope.launch { followTo(ctx, card); directions(ctx, card.directions, way.plan?.by) } }
-    if (card.day == today) OutlineButton(card.closing, evenButton(), spoken = "${card.closing}: ${card.title}") { onClose() }
-    }
-} }

@@ -2,6 +2,7 @@ package app.caboose.ui
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -13,9 +14,11 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -54,6 +57,7 @@ class TripActs(
     val takeOut: ((FolderEntry) -> Unit)? = null,
     val close: () -> Unit,
     /** What the person says is right of a booking that does not agree with its paper, see [BookingCompare]. */ val keep: ((FolderEntry, BookingCompare.Choice) -> Unit)? = null,
+    /** Opens a new chat with these words in it, not sent. */ val ask: ((String) -> Unit)? = null,
 )
 
 /** The time, which goes on while the page is looked at. */
@@ -85,10 +89,15 @@ internal fun CompareNote(e: FolderEntry, n: BookingCompare.Note, acts: TripActs)
     }
 }
 
+/** The short card. [leave]: "Leave by 10:55", where it is known. */
+internal class Brief(val now: Instant, val today: LocalDate, val leave: String, val onOpen: () -> Unit)
+
 /** The next booking as the top card: time, place, booking number in large type, bring, deposit and Call when known. */
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-internal fun NextMomentCard(card: MomentCard.Card, state: FolderState, files: List<FolderFile>, acts: TripActs, modifier: Modifier = Modifier, /** The person says that it is done. Null before its day. */ onClose: (() -> Unit)? = null, /** The card on top. Else it is what a row opens. */ next: Boolean = true, /** The codes of this booking, which the card then shows itself. */ tickets: CardTickets? = null) {
+internal fun NextMomentCard(card: MomentCard.Card, state: FolderState, files: List<FolderFile>, acts: TripActs, modifier: Modifier = Modifier, /** The person says that it is done. Null before its day. */ onClose: (() -> Unit)? = null, /** The card on top. Else it is what a row opens. */ next: Boolean = true, /** The codes of this booking, which the card then shows itself. */ tickets: CardTickets? = null,
+    /** Not the first of the page, but the way there still counts. */ way: Boolean = next,
+    /** On Chats and the Timetable: only what is needed now, and the rest is one tap away. */ brief: Brief? = null) {
     val ctx = LocalContext.current
     val primary = state.given.firstOrNull { it.id == card.entryId }
     val mail = primary?.let { state.mail(it) }
@@ -97,61 +106,75 @@ internal fun NextMomentCard(card: MomentCard.Card, state: FolderState, files: Li
     val source = if (mail != null && mail.id in shown) "" else if (primary != null && primary.said && acts.openChat != null && primary.sourceId > 0L) "Open the chat" else if (primary == null || primary.said || primary.added || mail == null) "" else if (mail.isPaper) "Open the paper" else "Open the mail"
     val chat = primary != null && primary.said && acts.openChat != null && primary.sourceId > 0L
     val own = files.filter { it.mailId in card.mails && tickets?.items.orEmpty().none { t -> t.fileId == it.id } }.take(3)
-    val time = if (card.conflict) card.times.joinToString(" or ") else card.time.orEmpty()
-    val hasWay = card.directions.isNotBlank()
-    val hasCall = card.phone.isNotBlank(); val way = rememberLeave(card, next && acts.open && card.timed && !card.closed); val scope = rememberCoroutineScope()
-    Panel(modifier, border = if (next) C.amber else C.edge, fill = if (next) C.amberBg else C.surface) {
+    val time = card.clock; val elsewhere = Ahead.onPhone(card, ZoneId.systemDefault()); val lost = card.cancelled
+    val hasWay = card.directions.isNotBlank() && !lost
+    val hasCall = card.phone.isNotBlank(); val leads = way; val leave = rememberLeave(card, brief == null && leads && acts.open && card.timed && !card.closed && !lost); val scope = rememberCoroutineScope()
+    Panel(if (brief == null) modifier else modifier.clip(CardShape).clickable(role = Role.Button, onClickLabel = "Open the folder", onClick = brief.onOpen), border = if (lost) C.accent else if (next) C.amber else C.edge, fill = if (lost) C.redBg else if (next) C.amberBg else C.surface) {
         Column(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Stencil((if (next) "Next: " else "") + (if (bigText()) shortDay(card.day) else day(card.day)), color = C.text)
-            if (time.isNotBlank()) Text(time, style = T.bold.copy(fontSize = if (bigText()) 34.sp else 42.sp, lineHeight = if (bigText()) 38.sp else 46.sp), color = C.text)
-            if (time.isNotBlank()) Text(card.zone, style = T.small, color = C.text)
+            if (brief == null || lost || card.day != brief.today) Stencil((if (lost) "Cancelled: " else if (next) "Next: " else "") + (if (bigText()) shortDay(card.day) else day(card.day)), color = C.text)
+            if (time.isNotBlank()) Text(time, style = T.bold.copy(fontSize = if (bigText()) 34.sp else 42.sp, lineHeight = if (bigText()) 38.sp else 46.sp, textDecoration = if (lost) TextDecoration.LineThrough else null), color = if (lost) C.text2 else C.text)
+            if (card.before.isNotBlank()) Struck("Was ${card.before}", "Before it was ${card.before}")
+            // The clock of the place is large. That of the phone stands beside it only where the two differ.
+            if (time.isNotBlank()) listOf(if (brief == null || elsewhere.isNotEmpty()) card.zone else "", elsewhere).filter { it.isNotEmpty() }.joinToString(", ").let { if (it.isNotEmpty()) Text(it, style = T.small, color = C.text) }
             Text(if (card.legType == Leg.CAR) street(card.title) else card.title, style = T.bold.copy(fontSize = if (bigText()) 22.sp else 24.sp, lineHeight = if (bigText()) 28.sp else 30.sp), color = C.text)
-            CompareNotes(state, card.sources, acts)
-            if (next) LeaveLines(card, way, rememberNow())
+            if (brief == null) CompareNotes(state, card.sources, acts)
+            Ahead.told(card).let { if (it.isNotEmpty()) Text(it, style = T.body, color = C.text) }
+            if (brief != null) { if (brief.leave.isNotEmpty() && !lost) Text(brief.leave, style = T.bold.copy(fontSize = 22.sp, lineHeight = 28.sp), color = C.text) } else if (leads && !lost) LeaveLines(card, leave, rememberNow())
             // At the largest text the code and its button come before the details.
             if (tickets != null && bigText()) CardTicket(card, tickets, state, acts)
             if (card.way.isNotBlank()) Text(card.way, style = T.body, color = C.text)
             if (card.gateLine.isNotBlank()) Text(card.gateLine, style = T.body, color = C.text)
             if (card.coverLine.isNotBlank()) Text(card.coverLine, style = T.body, color = C.text)
+            // The ticket below names its own traveller and seat.
+            if (tickets == null && brief == null) card.people.forEach { Text(it, style = T.body, color = C.text) }
+            if (card.elsewhere.isNotBlank()) Text(card.elsewhere, style = T.bold, color = C.text)
             if (card.companyShown.isNotBlank()) Text(card.companyShown, style = T.bold, color = C.text)
             if (card.placeShown.isNotBlank()) Text(card.placeShown, style = T.body, color = C.text)
             if (card.address.isNotBlank()) Text(card.address, style = T.body, color = C.text)
-            if (card.found.isNotBlank()) Text(card.found, style = T.small, color = C.text)
+            if (card.found.isNotBlank() && brief == null) Text(card.found, style = T.small, color = C.text)
             if (card.booking.isNotBlank()) Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
                 Text("Booking number", style = T.small.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold), color = C.text2)
                 Text(card.booking, style = T.mono.copy(fontSize = if (bigText()) 27.sp else 32.sp, lineHeight = if (bigText()) 33.sp else 38.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold), color = C.text, modifier = Modifier.fillMaxWidth())
             }
-            if (card.bring.isNotEmpty()) Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            if (card.bring.isNotEmpty() && brief == null) Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text("Bring", style = T.small.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold), color = C.text2)
                 card.bring.forEach { Text(it, style = T.bold, color = C.text) }
             }
-            if (card.deposit.isNotBlank()) Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            if (card.deposit.isNotBlank() && brief == null) Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text("Deposit", style = T.small.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold), color = C.text2)
                 Text(card.deposit, style = T.bold, color = C.text)
             }
-            if (card.fuel.isNotBlank()) Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            if (card.fuel.isNotBlank() && brief == null) Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text("Fuel", style = T.small.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold), color = C.text2)
                 Text(card.fuel, style = T.bold, color = C.text)
             }
-            if (card.hours.isNotBlank()) Text("Opening hours: ${card.hours}", style = T.body, color = C.text)
-            if (card.after.isNotBlank()) {
+            if (card.agreed.isNotEmpty() && brief == null) Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("Agreed", style = T.small.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold), color = C.text2)
+                card.agreed.forEach { Text(it, style = T.body, color = C.text) }
+            }
+            if (card.hours.isNotBlank() && brief == null) Text("Opening hours: ${card.hours}", style = T.body, color = C.text)
+            if (card.change.isNotBlank() && (brief == null || card.short)) Text(card.change, style = if (card.short) T.bold else T.body, color = if (card.short) C.amberText else C.text)
+            if (card.after.isNotBlank() && brief == null) {
                 Text("After that${card.after}", style = T.body, color = C.text)
                 CompareNotes(state, card.afterSources, null)
             }
             if (tickets != null && !bigText()) CardTicket(card, tickets, state, acts)
-            if (own.isNotEmpty() || source.isNotBlank() || hasCall || hasWay || card.map.isNotBlank() || onClose != null) {
+            if (own.isNotEmpty() || source.isNotBlank() || hasCall || hasWay || card.map.isNotBlank() || onClose != null || brief != null) {
                 FlowRow(Modifier.padding(top = 4.dp, bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    val lead: () -> Unit = { scope.launch { if (next) followTo(ctx, card); directions(ctx, card.directions, way.plan?.by) } }
+                    val lead: () -> Unit = { scope.launch { if (leads) followTo(ctx, card); directions(ctx, card.directions, leave.plan?.by) } }
                     val even = evenButton()
                     if (hasWay && tickets == null) PrimaryButton("Directions", even, spoken = "Directions to ${card.placeLine}", onClick = lead)
-                    if (hasCall && !hasWay && tickets == null) PrimaryButton("Call", even, spoken = "Call ${card.phone}") { dial(ctx, card.phone) }
+                    if (hasCall && !hasWay && !lost && tickets == null && brief == null) PrimaryButton("Call", even, spoken = "Call ${card.phone}") { dial(ctx, card.phone) }
                     val open = { primary?.let { if (chat) acts.openChat?.invoke(it.sourceId) else acts.show(it) } }
-                    val main = !hasWay && !hasCall && tickets == null
+                    val main = lost || !hasWay && !hasCall && tickets == null
+                    if (brief != null && !hasWay) PrimaryButton("Open", even, spoken = "Open ${card.title}", onClick = brief.onOpen)
                     if (source.isNotBlank() && main) PrimaryButton(source, even, spoken = source) { open() }
+                    val ask = acts.ask?.takeIf { card.others.isNotEmpty() }
+                    if (ask != null) OutlineButton(card.others, even, spoken = "${card.others}, opens a chat with the question") { ask(card.question) }
                     if (onClose != null) OutlineButton(card.closing, even, spoken = "${card.closing}: ${card.title}") { onClose() }
                     if (hasWay && tickets != null) OutlineButton("Directions", even, spoken = "Directions to ${card.placeLine}", onClick = lead)
-                    if (hasCall && (hasWay || tickets != null)) OutlineButton("Call", even, spoken = "Call ${card.phone}") { dial(ctx, card.phone) }
-                    if (card.map.isNotBlank()) OutlineButton("Map", even, spoken = "Map of ${card.map}") { map(ctx, card.map) }
+                    if (brief == null && hasCall && (hasWay || lost || tickets != null)) OutlineButton("Call", even, spoken = "Call ${card.phone}") { dial(ctx, card.phone) }
+                    if (brief == null && card.map.isNotBlank() && !lost) OutlineButton("Map", even, spoken = "Map of ${card.map}") { map(ctx, card.map) }
                     own.forEach { f -> Box(even, contentAlignment = Alignment.Center) { FileAction(f, named = own.count { it.mime == f.mime } > 1, acts.file) } }
                     if (source.isNotBlank() && !main) Box(even, contentAlignment = Alignment.Center) { TextAction(source, C.text2, source) { open() } }
                 }

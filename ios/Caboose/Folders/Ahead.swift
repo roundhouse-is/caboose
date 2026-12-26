@@ -165,8 +165,10 @@ nonisolated enum Ahead {
 
     /// The appointments that the page speaks of: from the evening before until they are past.
     static func visits(_ all: [One], _ now: Date, _ zone: TimeZone) -> [MomentCard.Card] {
-        all.filter { $0.doctor && !$0.covered && !$0.card.closed && Moment(Day($0.card.at, zone).plus(days: -1), evening).date(zone) <= now && now < $0.card.past }.map(\.card)
+        all.filter { $0.doctor && !$0.covered && !$0.card.closed && eve($0.card, zone) <= now && now < $0.card.past }.map(\.card)
     }
+    /// The evening before `c`, from which on its page speaks of it.
+    static func eve(_ c: MomentCard.Card, _ zone: TimeZone = .current) -> Date { Moment(Day(c.at, zone).plus(days: -1), evening).date(zone) }
     /// The appointments of today that are past without a word of the person.
     static func missed(_ all: [One], _ now: Date, _ zone: TimeZone) -> [MomentCard.Card] {
         all.filter { $0.doctor && !$0.covered && !$0.card.closed && $0.card.day == Day(now, zone) && $0.card.past <= now }.map(\.card)
@@ -180,12 +182,12 @@ nonisolated enum Ahead {
     private static func small(_ c: MomentCard.Card) -> String { own(c) ? c.title.prefix(1).lowercased() + c.title.dropFirst() : c.title }
     /// What it is without a name or a place.
     private static func thing(_ c: MomentCard.Card) -> String {
-        own(c) ? small(c) : c.legType == Leg.table ? "a table" : Leg.ways.contains(c.legType) ? "a \(c.legType)" : c.legType == Closing.appointment ? "an appointment" : "a booking"
+        own(c) ? small(c) : c.legType == Leg.table ? "a table" : c.legType == Leg.event ? "an event" : Leg.ways.contains(c.legType) ? "a \(c.legType)" : c.legType == Closing.appointment ? "an appointment" : "a booking"
     }
     private static func title(_ o: One) -> String { o.hidden ? "Appointment, \(hour(o.card))" : o.card.asks ? "Your rental car, \(hour(o.card)), return or pick-up?" : "\(o.card.title), \(by(o.card))\(hour(o.card))" }
     private static func short(_ o: One, _ zone: TimeZone) -> String {
         let c = o.card, end = c.role == "end", at = by(c)
-        let name = c.legType == Leg.car ? c.asks ? "Car return or pick-up" : end ? "Car return" : "Pick-up" : c.legType == Leg.stay ? end ? "Check-out" : "Check-in" : c.legType == Leg.table ? "Table"
+        let name = c.legType == Leg.car ? c.asks ? "Car return or pick-up" : end ? "Car return" : "Pick-up" : c.legType == Leg.stay ? end ? "Check-out" : "Check-in" : c.legType == Leg.table ? "Table" : c.legType == Leg.event ? "Event"
             : Leg.ways.contains(c.legType) ? c.legType.prefix(1).uppercased() + c.legType.dropFirst() : "Booking"
         return (o.doctor ? "Appointment, \(hour(c))" : "\(name) \(at.isEmpty ? "at " : at)\(hour(c))") + (here(c, zone).map { ", \($0) on your phone" } ?? "")
     }
@@ -199,10 +201,15 @@ nonisolated enum Ahead {
     private static func place(_ c: MomentCard.Card) -> String {
         let line = c.placeLine, start = "\(c.title), ", bare = line.hasPrefix(start) ? String(line.dropFirst(start.count)) : line
         let at = [bare, line.contains(c.placeShown) ? "" : c.placeShown, c.gateLine].filter { !$0.isEmpty && $0 != c.title }.joined(separator: ", ")
-        let told = c.told.isEmpty ? "" : "\(c.told.count == 2 ? "Two" : "\(c.told.count)") times are told: \(c.told.dropLast().joined(separator: ", ")) and \(c.told[c.told.count - 1])."
-        return [c.asks ? which : "", told, at.isEmpty ? "" : "\(at)."].filter { !$0.isEmpty }.joined(separator: " ") + [c.found, c.coverLine].filter { !$0.isEmpty }.map { " \(undotted($0))." }.joined()
+        return [c.asks ? which : "", told(c), at.isEmpty ? "" : "\(at)."].filter { !$0.isEmpty }.joined(separator: " ") + [c.found, c.coverLine].filter { !$0.isEmpty }.map { " \(undotted($0))." }.joined()
+    }
+    /// "Two times are told: 10:00 and 17:00.", blank when there is one.
+    static func told(_ c: MomentCard.Card) -> String {
+        c.told.isEmpty ? "" : "\(c.told.count == 2 ? "Two" : "\(c.told.count)") times are told: \(c.told.dropLast().joined(separator: ", ")) and \(c.told[c.told.count - 1])."
     }
     private static func undotted(_ s: String) -> String { var s = s; while s.hasSuffix(".") { s.removeLast() }; return s }
+    /// "19:05 on your phone", blank when both show the same.
+    static func onPhone(_ c: MomentCard.Card, _ zone: TimeZone) -> String { here(c, zone).map { "\($0) on your phone" } ?? "" }
     /// The hour on the phone, when its clock shows another one than that of the place.
     private static func here(_ c: MomentCard.Card, _ zone: TimeZone) -> String? {
         guard let at = stated(c), let z = Zones.of(c.zoneId), z.secondsFromGMT(for: at) != zone.secondsFromGMT(for: at) else { return nil }

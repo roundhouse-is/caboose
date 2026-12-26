@@ -368,7 +368,8 @@
       ],
       "looks": [
         {"now": "2026-03-17T11:53", "card": "Table at Gasthof Lind", "after": ""},
-        {"now": "2026-03-18T19:01", "card": ""},
+        {"now": "2026-03-18T19:01", "card": "Table at Gasthof Lind"},
+        {"now": "2026-03-18T21:01", "card": ""},
         {"now": "2026-03-20T08:00", "card": "Return the car", "after": ""}
       ]
     },

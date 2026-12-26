@@ -78,7 +78,7 @@ object Leave {
         if (!c.timed) return null
         val margin = when (c.legType) {
             Leg.STAY -> return null
-            Leg.FLIGHT -> 120L; Leg.BOAT -> 30L; Leg.TABLE -> 5L
+            Leg.FLIGHT -> 120L; Leg.BOAT -> 30L; Leg.TABLE -> 5L; Leg.EVENT -> 15L
             Leg.CAR -> if (c.role == "end") 30L else 10L
             else -> 10L
         }

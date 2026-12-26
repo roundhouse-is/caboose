@@ -52,7 +52,7 @@ nonisolated enum MailCard {
             add("Booking", leg.booking); add("Pick-up", when, note(e, leg), compare); add("Return", ends); add("Where", place(leg.from)); add("Price", money(others) ?? "")
         case Leg.stay:
             add("Booking", leg.booking); add("Check-in", when, note(e, leg), compare); add("Check-out", ends); add("Where", place(leg.from)); add("Price", money(others) ?? ""); add("Free cancellation until", cancel)
-        case Leg.table:
+        case Leg.table, Leg.event:
             add("Booking", leg.booking); add("When", when, note(e, leg), compare); add("Where", place(leg.from))
         default:
             add("Booking", leg.booking)

@@ -217,6 +217,8 @@ object FolderDesk {
 
     /** The guided start that is open, or null. */
     val start = MutableStateFlow<FolderStart?>(null)
+    /** A folder and the words for a new chat about it, which are not sent. */
+    val question = MutableStateFlow<Pair<Long, String>?>(null)
     /** Where the person wanted to add a paper after gathering, by folder. */
     val addPaper = MutableStateFlow<Long?>(null)
     /** The folder whose camera opens at once, for a picture that is taken again. */

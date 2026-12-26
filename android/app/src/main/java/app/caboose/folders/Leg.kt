@@ -62,6 +62,8 @@ data class Leg(
     /** What the person said a rental without a return is: only the [END] of another one, or a car of its [OWN], see [RentalEnd]. */ val part: String = "",
 ) {
     val moves get() = type in ways
+    /** [type], but one mail can call the same evening an event and another only a booking. */
+    val kin get() = if (type == EVENT) OTHER else type
     val text get() = Json.encodeToString(this)
 
     /** "This ticket does not cover the 18:09 train to Tindvik. You need another one." */
@@ -140,9 +142,11 @@ data class Leg(
         /** The [FolderEntry.kind] of an entry that has one of these. */
         const val KIND = "plan"
         const val END = "end"; const val OWN = "own"
-        const val FLIGHT = "flight"; const val TRAIN = "train"; const val BUS = "bus"; const val BOAT = "boat"; const val STAY = "stay"; const val CAR = "car"; const val TABLE = "table"; const val OTHER = "other"
+        const val FLIGHT = "flight"; const val TRAIN = "train"; const val BUS = "bus"; const val BOAT = "boat"; const val STAY = "stay"; const val CAR = "car"; const val TABLE = "table"; const val EVENT = "event"; const val OTHER = "other"
         val ways = setOf(FLIGHT, TRAIN, BUS, BOAT)
-        val types = ways + setOf(STAY, CAR, TABLE, OTHER)
+        /** What one goes to for some hours. */
+        val visits = setOf(TABLE, EVENT, OTHER)
+        val types = ways + setOf(STAY, CAR) + visits
 
         private val json = Json { ignoreUnknownKeys = true }
         fun of(e: FolderEntry): Leg? = if (e.kind != KIND) null else runCatching { json.decodeFromString<Leg>(e.plan) }.getOrNull()?.let { l ->
@@ -170,7 +174,7 @@ data class Leg(
          */
         fun rank(x: FolderEntry, y: FolderEntry): Int {
             val a = of(x) ?: return 0; val b = of(y) ?: return 0
-            if (a.type != b.type || a.booking.isNotEmpty() && b.booking.isNotEmpty() && !match(a.booking, b.booking)) return 0
+            if (a.kin != b.kin || a.booking.isNotEmpty() && b.booking.isNotEmpty() && !match(a.booking, b.booking)) return 0
             if (a.notCovered != b.notCovered && !(a.booking.isNotEmpty() && b.booking.isNotEmpty() && match(a.booking, b.booking))) return 0
             val booked = match(a.booking, b.booking); val apart = day(x)?.let { d -> day(y)?.let { abs(ChronoUnit.DAYS.between(d, it)) } }
             if (a.moves) return if (onward(a, b)) 0 else when {

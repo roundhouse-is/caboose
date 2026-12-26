@@ -103,13 +103,11 @@ internal fun TurnButtons(id: Long, n: NextStep, r: FolderRemind?, away: Away) {
     }
 }
 
-/** The silence with the mail that ends it, an appointment that is near, and the question for the notices of Android. */
+/** The silence with the mail that ends it, and the question for the notices of Android. */
 @Composable
 internal fun ReminderParts(f: Folder, mails: List<FolderMail>, entries: List<FolderEntry>, r: FolderRemind?, spot: PageSpot, away: Away, onRead: () -> Unit) {
     val ctx = LocalContext.current
     r ?: return
-    val now = remember(r) { ZonedDateTime.now() }
-    Ahead.visits(r.ahead, now).forEach { c -> VisitPanel(c, now.toLocalDate()) { closeMoment(f.id, c, away) } }
     val quiet = r.open(Nudge.Kind.Silence)
     if (quiet != null) {
         val to = remember(mails, entries) { answered(ctx, mails, entries) }

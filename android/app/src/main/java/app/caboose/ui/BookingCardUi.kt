@@ -35,11 +35,11 @@ internal class BookingNow(val card: MomentCard.Card, val entry: FolderEntry, val
             val was = state.given.firstOrNull { it.id == ref } ?: return null
             // The entry that stands for it by now, also when that has the same time.
             val seen = HashSet<Long>(); val now = generateSequence(was) { e -> state.given.firstOrNull { it.id == e.replacedBy && seen.add(it.id) } }.last()
-            val cards = state.dayTrip?.let { t -> MomentCard.all(t, terms).filter { c -> c.entryId == now.id || now.id in c.sources } }.orEmpty()
+            val cards = state.dayTrip?.let { t -> (MomentCard.all(t, terms) + MomentCard.lost(t, terms)).filter { c -> c.entryId == now.id || now.id in c.sources } }.orEmpty()
             val said = cards.firstOrNull { c -> "${c.day}" == start.take(10) && start.drop(11).let { it == c.time.orEmpty() || it in c.times } }
             val end = cards.lastOrNull { it.role == "end" }?.takeIf { e -> said === e || said == null && "${e.day}" == start.take(10) && cards.none { it !== e && it.day == e.day } }
             val card = end ?: cards.firstOrNull { !it.closed && at < it.past } ?: cards.lastOrNull() ?: return null
-            return BookingNow(card, now, state.mail(now), now.id != was.id && said == null)
+            return BookingNow(card, now, state.mail(now), now.id != was.id && said == null && !card.cancelled)
         }
     }
 }
@@ -79,7 +79,7 @@ internal fun BookingCard(c: FactCard, open: Boolean, acts: CardActs) {
     // Open it is that card itself, without a second frame and its name twice.
     if (open && !over) Column(Modifier.fillMaxWidth().testTag("card-booking"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         moved(Modifier); moment(); Box(Modifier.cardBox()) { way(false) }
-    } else CardFrame(c.copy(title = if (over) "$title, over" else title), false) {
+    } else CardFrame(c.copy(title = if (booking.card.cancelled) "$title, cancelled" else if (over) "$title, over" else title), false) {
         moved(Modifier.padding(horizontal = 14.dp, vertical = 8.dp)); Box(Modifier.padding(horizontal = 6.dp, vertical = 4.dp)) { moment() }; way(true)
     }
 }

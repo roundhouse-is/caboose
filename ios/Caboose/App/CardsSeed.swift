@@ -28,7 +28,7 @@ extension Debug {
             c.title = title; c.ref = "r1"; c.due = due.ms; c.state = FactCard.set
             return c
         }
-        func trip(moved: Bool) -> FactCard {
+        func trip(moved: Bool, off: Bool = false) -> FactCard {
             let f = Folder(name: "Tarn Island, 29 to 31 Dec", at: now)
             f.state = .kept; f.kindName = Folder.tripKind; f.checked = now
             ctx.insert(f); app.store.number(f)
@@ -39,7 +39,7 @@ extension Debug {
             }
             func ferry(_ h: String, _ end: String, _ m: FolderMail) -> FolderEntry {
                 FolderEntry(id: f.numbered(), kind: .plan, words: "Ferry", value: "\(iso)T\(h):15", quote: "Ferry on \(day.long) at \(h):15", mail: m.id, at: now,
-                            plan: Leg(type: Leg.boat, number: "TF 12", booking: "KQ7R2M", from: TripSpot(name: "Kornmark harbour", address: "Pier 4, Harbour Road, Kornmark"), to: TripSpot(name: "Tarn Island"), end: "\(iso)T\(end):40").text)
+                            plan: Leg(type: Leg.boat, number: "TF 12", booking: "KQ7R2M", from: TripSpot(name: "Kornmark harbour", address: "Pier 4, Harbour Road, Kornmark"), to: TripSpot(name: "Tarn Island"), end: "\(iso)T\(end):40", cancelled: off).text)
             }
             let old = mail("08"); var first = ferry("08", "09", old)
             if moved { let new = mail("10"), second = ferry("10", "11", new); first.replaced = second.id; f.mails = [old, new]; f.entries = [first, second] } else { f.mails = [old]; f.entries = [first] }
@@ -89,6 +89,7 @@ extension Debug {
         case "day-forty": (said, steps) = ("A full week.", [step("calendar_read", forty())])
         case "day-old": var c = dayCard(); c.at -= 5 * 86_400_000; (said, steps) = ("Two things then.", [step("calendar_read", c)])
         case "booking": (said, steps) = ("Your ferry leaves at 08:15.", [step("calendar_read", trip(moved: false))])
+        case "booking-cancelled": (said, steps) = ("The ferry was cancelled.", [step("calendar_read", trip(moved: false, off: true))])
         case "booking-moved": (said, steps) = ("It leaves at 08:15 from the harbour.", [step("calendar_read", trip(moved: true))])
         case "contact": (said, steps) = ("Her mobile is the best way.", [step("contacts_read", contacts([nadia]))])
         case "contacts":

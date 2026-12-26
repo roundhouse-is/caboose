@@ -191,6 +191,7 @@ nonisolated struct TripFrame: Sendable {
         case Leg.bus: "the bus"
         case Leg.boat: "the boat"
         case Leg.table: l.name.isEmpty ? "the table" : l.name
+        case Leg.event: l.name.isEmpty ? "the event" : l.name
         default: "the booking"
         }
     }

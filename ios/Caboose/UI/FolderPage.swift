@@ -1506,7 +1506,7 @@ struct FolderPage: View {
             FolderWorkPart(asking)
             if open {
                 if let remind {
-                    FolderOpen(folder: f, remind: remind, quiet: quiet, later: later, close: { close(f, $0) }) { writes = quiet }.padding(.top, 8).padding(.trailing, 8).plainRow().listRowSeparator(.hidden).id(FolderSpot.Part.quiet)
+                    FolderOpen(folder: f, remind: remind, quiet: quiet, later: later) { writes = quiet }.padding(.top, 8).padding(.trailing, 8).plainRow().listRowSeparator(.hidden).id(FolderSpot.Part.quiet)
                 }
                 asked(acts); news(acts)
             }
@@ -1785,28 +1785,52 @@ struct FolderPage: View {
     private func openPaper(_ f: Folder, _ id: Int) { if let p = f.mails.first(where: { $0.id == id }) { ticket = p } }
     /// The next booking of a trip, from main's folded trip and the bring answers the decision model gave.
     private func nextCard(_ f: Folder, now: Date) -> MomentCard.Card? {
-        guard let trip = trip(f), !isHealthLocked else { return nil }
+        guard let trip = booking(f), !isHealthLocked else { return nil }
         let clock = tripNow(now) ?? now
         return MomentCard.of(trip, terms, now: clock, today: tripToday) { a, b in bringAnswers[BringLines.key(a, b)] }
+    }
+    /// The bookings that the card speaks of. One alone makes no trip, but it has the same card.
+    private func booking(_ f: Folder) -> FolderTrip? { trip(f) ?? (app.store.shopPage(for: f.id) == nil ? state.dayTrip : nil) }
+    /// The next booking and the appointments that are near, from the evening before.
+    private func cards(_ f: Folder, _ next: MomentCard.Card?, now: Date) -> [MomentCard.Card] {
+        let near = f.state == .kept && !isHealthLocked ? Ahead.visits(remind?.moments ?? [], now, .current) : []
+        return ((next.map { [$0] } ?? []) + near).sorted { $0.at < $1.at }
+    }
+    /// What was cancelled with nothing in its place.
+    private func lost(_ f: Folder, now: Date) -> [MomentCard.Card] {
+        guard f.state == .kept, !isHealthLocked, let t = booking(f) else { return [] }
+        return MomentCard.cancelled(t, terms, now: tripNow(now) ?? now)
+    }
+    private func askNew(_ f: Folder, _ words: String) {
+        let c = ChatModel(app)
+        c.about = f.id; c.draft = words
+        router.open(c)
+    }
+    /// One card of the page.
+    private func bookingCard(_ f: Folder, _ c: MomentCard.Card, first: Bool, tickets: CardTickets? = nil) -> some View {
+        let kept = f.state == .kept, acts = tripActs(kept)
+        return NextMomentCardView(folder: f, card: c, state: state, onRead: { read($0) }, onPaper: { ticket = $0 }, openChat: acts.openChat, acts: acts.compare,
+                                  onClose: kept && c.closable(tripNow(cardNow) ?? cardNow, tripToday) ? { close(f, c) } : nil, next: first, tickets: tickets, way: true,
+                                  ask: kept ? { askNew(f, $0) } : nil)
+            .id(FolderSpot.Part.card(c.entryId))
     }
     /// What of today is past and nobody closed.
     private func earlier(_ f: Folder, now: Date) -> [MomentCard.Card] {
         guard !isHealthLocked else { return [] }
-        let booked = trip(f).map { MomentCard.earlier($0, terms, now: tripNow(now) ?? now, today: tripToday) } ?? []
+        let booked = booking(f).map { MomentCard.earlier($0, terms, now: tripNow(now) ?? now, today: tripToday) } ?? []
         return booked + Ahead.missed(remind?.moments ?? [], now, .current)
     }
     private func top(_ f: Folder, _ threads: [Conversation]) -> some View {
         let next = nextCard(f, now: cardNow), past = earlier(f, now: cardNow), kept = f.state == .kept
         let tickets = ticketDesk(f), shown = tickets.on(next), below = tickets.without(shown)
         // The first ticket is another one as soon as one is over.
-        let wakes = MomentCard.wakes(cardNow, ([trip(f).flatMap { MomentCard.changes($0, cardNow) }] + tickets.deck.passes.map(\.over)).compactMap(\.self).filter { $0 > cardNow }.min())
+        let wakes = MomentCard.wakes(cardNow, ([booking(f).flatMap { MomentCard.changes($0, cardNow) }] + (remind?.moments ?? []).filter(\.doctor).flatMap { [$0.card.comes(.current), $0.card.past, Ahead.eve($0.card)] } + tickets.deck.passes.map(\.over)).compactMap(\.self).filter { $0 > cardNow }.min())
         return VStack(alignment: .leading, spacing: 14) {
             if f.state == .closed { closed(f) } else if let b = desk.busy[f.id] { if b.runs { busy(b) } else if FolderReadStatus.shared.byFolder[f.id] == nil && ReadLine.showFault(hasMail: hasMail, busyMail: b.mail, busyFault: b.fault) { fault(f, b) } }
-            if let next {
-                NextMomentCardView(folder: f, card: next, state: state, onRead: { read($0) }, onPaper: { ticket = $0 }, openChat: tripActs(kept).openChat, acts: tripActs(kept).compare,
-                                   onClose: kept && next.closable(tripNow(cardNow) ?? cardNow, tripToday) ? { close(f, next) } : nil,
-                                   tickets: shown.isEmpty ? nil : CardTickets(items: shown, open: { openPass = OpenPass(ticket: $0) }, openPaper: { openPaper(f, $0) }, wallet: { walletPass = WalletTarget(pass: $0) }))
-                    .id(FolderSpot.Part.card(next.entryId))
+            ForEach(lost(f, now: cardNow), id: \.entryId) { bookingCard(f, $0, first: false) }
+            let near = cards(f, next, now: cardNow)
+            ForEach(near, id: \.entryId) { c in
+                bookingCard(f, c, first: c == near.first, tickets: shown.isEmpty || c != next ? nil : CardTickets(items: shown, open: { openPass = OpenPass(ticket: $0) }, openPaper: { openPaper(f, $0) }, wallet: { walletPass = WalletTarget(pass: $0) }))
             }
             if !past.isEmpty { EarlierToday(cards: past, close: kept ? { close(f, $0) } : nil) }
             if below.visible {

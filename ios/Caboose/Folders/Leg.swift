@@ -62,9 +62,11 @@ nonisolated struct CoverPart: Codable, Hashable, Sendable {
 /// One thing that is booked for a time at a place: a flight, a stay, a table. It stands in `FolderEntry.plan`, and `FolderEntry.value` is when
 /// it starts. All times are those of the place they are about. The text is the one of the Android app, so a backup carries it to either.
 nonisolated struct Leg: Hashable, Sendable {
-    static let flight = "flight", train = "train", bus = "bus", boat = "boat", stay = "stay", car = "car", table = "table", other = "other"
+    static let flight = "flight", train = "train", bus = "bus", boat = "boat", stay = "stay", car = "car", table = "table", event = "event", other = "other"
     static let ways: Set = [flight, train, bus, boat]
-    static let types: Set = ways.union([stay, car, table, other])
+    /// What one goes to for some hours.
+    static let visits: Set = [table, event, other]
+    static let types: Set = ways.union(visits).union([stay, car])
 
     var type = Leg.other, number = "", name = "", booking = ""
     /// Where it is, or where it leaves, and where it goes.
@@ -84,6 +86,8 @@ nonisolated struct Leg: Hashable, Sendable {
     static let partEnd = "end", partOwn = "own"
 
     var moves: Bool { Self.ways.contains(type) }
+    /// `type`, but one mail can call the same evening an event and another only a booking.
+    var kin: String { type == Self.event ? Self.other : type }
     /// Where it ends: a flight in another place, the rest where they began.
     var last: TripSpot { moves || to.known ? to : from }
     /// "This ticket does not cover the 18:09 train to Tindvik. You need another one."
@@ -225,7 +229,7 @@ nonisolated struct Leg: Hashable, Sendable {
     /// How surely two entries are about the same booking, 0 for not at all. Two different booking numbers are two bookings. A flight keeps its
     /// number when it is moved by a day, and within one booking another number on the same way at about the same time stands in for it.
     static func rank(_ x: FolderEntry, _ y: FolderEntry) -> Int {
-        guard let a = of(x), let b = of(y), a.type == b.type, a.booking.isEmpty || b.booking.isEmpty || match(a.booking, b.booking) else { return 0 }
+        guard let a = of(x), let b = of(y), a.kin == b.kin, a.booking.isEmpty || b.booking.isEmpty || match(a.booking, b.booking) else { return 0 }
         if a.notCovered != b.notCovered && !(!a.booking.isEmpty && !b.booking.isEmpty && match(a.booking, b.booking)) { return 0 }
         let booked = match(a.booking, b.booking), apart = day(x).flatMap { d in day(y).map { abs(d.days(to: $0)) } }
         if a.moves {

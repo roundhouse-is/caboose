@@ -85,7 +85,7 @@ object BookingTerms {
     /** The visits [a] and [b] when they are two entries of one mail. */
     private fun ofOneMail(a: FolderEntry, b: FolderEntry): Pair<Leg, Leg>? {
         if (a.id == b.id || a.sourceId == 0L || a.source != b.source || a.sourceId != b.sourceId || a.kind != Leg.KIND || b.kind != Leg.KIND) return null
-        fun visit(e: FolderEntry) = Leg.of(e)?.takeIf { it.type == Leg.TABLE || it.type == Leg.OTHER }
+        fun visit(e: FolderEntry) = Leg.of(e)?.takeIf { it.type in Leg.visits }
         return visit(a)?.let { x -> visit(b)?.let { x to it } }
     }
 
@@ -112,14 +112,14 @@ object BookingTerms {
      * another moment; the card shows both as a conflict. [FolderTrip.next] joins only what has the same time, so two mails of one pick-up would stand as two.
      */
     fun sameMoment(x: Leg, xDay: LocalDate, xTime: String?, xWords: String, y: Leg, yDay: LocalDate, yTime: String?, yWords: String): Boolean {
-        if (xDay != yDay || x.type != y.type) return false
+        if (xDay != yDay || x.kin != y.kin) return false
         val xn = plain(x.number); val yn = plain(y.number)
         if (xn.isNotEmpty() && yn.isNotEmpty() && xn != yn) return false
         if (x.from.known && y.from.known && !sameSpot(x.from, y.from)) return false
         if (x.to.known && y.to.known && !sameSpot(x.to, y.to)) return false
         if (!x.moves && differ(x.name, y.name)) return false
         val worded = x.name.isBlank() || y.name.isBlank() || xTime != null && yTime != null && xTime != yTime
-        if ((x.type == Leg.TABLE || x.type == Leg.OTHER) && worded && differ(xWords, yWords)) return false
+        if (x.type in Leg.visits && worded && differ(xWords, yWords)) return false
         if (x.booking.isNotBlank() && y.booking.isNotBlank()) return sameBooking(x.booking, y.booking)
         if (x.from.known && y.from.known) return sameSpot(x.from, y.from)
         if (x.to.known && y.to.known) return sameSpot(x.to, y.to)
@@ -149,6 +149,13 @@ object BookingTerms {
     fun fuel(stops: List<Stop>, trip: FolderTrip, agreements: List<AgreementTerms.Agreement>): String =
         agreements.filter { a -> stops.any { matches(a, it, trip) } }.flatMap { a -> a.effective.filter { it.fact.topic == "allowance.fuel" } }
             .maxWithOrNull(compareBy({ it.entry.at }, { it.entry.id }))?.fact?.summary?.trim().orEmpty()
+
+    /** What else was agreed for the desk where a car is picked up, or for the door of an event: one line for each topic, the newest word on it. */
+    fun agreed(stops: List<Stop>, trip: FolderTrip, agreements: List<AgreementTerms.Agreement>): List<String> {
+        val topics = when (stops.first().leg.type) { Leg.CAR -> listOf("allowance.mileage", "included.excess", "excluded.excess"); Leg.EVENT -> listOf("deadlines.doors", "item_rules.bags"); else -> return emptyList() }
+        val lines = agreements.filter { a -> stops.any { matches(a, it, trip) } }.flatMap { it.effective }
+        return topics.mapNotNull { t -> lines.filter { it.fact.topic == t }.maxWithOrNull(compareBy({ it.entry.at }, { it.entry.id }))?.fact?.summary?.trim()?.ifEmpty { null } }.distinct()
+    }
 
     /** The bring lines and deposit of the booking that [stops] tell of, newest first, and nothing from another booking. */
     fun termsFor(stops: List<Stop>, trip: FolderTrip, agreements: List<AgreementTerms.Agreement>): Pair<List<String>, String> {

@@ -160,7 +160,7 @@ class TripFrame(
 
         private fun noun(l: Leg) = when (l.type) {
             Leg.CAR -> "the rental"; Leg.STAY -> l.name.ifEmpty { "the stay" }; Leg.FLIGHT -> "the flight"; Leg.TRAIN -> "the train"
-            Leg.BUS -> "the bus"; Leg.BOAT -> "the boat"; Leg.TABLE -> l.name.ifEmpty { "the table" }; else -> "the booking"
+            Leg.BUS -> "the bus"; Leg.BOAT -> "the boat"; Leg.TABLE -> l.name.ifEmpty { "the table" }; Leg.EVENT -> l.name.ifEmpty { "the event" }; else -> "the booking"
         }
         /** "From the rental's mail of 2 Dec". */
         fun from(b: TripBooking): String = b.mail?.let { "From ${noun(b.leg)}'s mail of ${it.format(mailDay)}" } ?: "You added this"

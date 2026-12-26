@@ -1,0 +1,2148 @@
+{
+ "about": "One invented case for each row of the table of booking kinds and for each awkward case. Read by BookingKindsTest on Android and BookingKindsTests on the iPhone. comes, due and past are on the clock of the phone.",
+ "cases": [
+  {
+   "id": "a-flight",
+   "now": "2026-03-17T19:00",
+   "zone": "Europe/Berlin",
+   "today": "2026-03-17",
+   "entries": [
+    {
+     "id": 1,
+     "kind": "plan",
+     "words": "Flight",
+     "value": "2026-03-18T10:40",
+     "quote": "Flight 2026-03-18T10:40.",
+     "at": 1001,
+     "mail": 1,
+     "plan": {
+      "type": "flight",
+      "number": "XX 104",
+      "booking": "FL-7",
+      "from": {
+       "name": "Selvhaven Airport",
+       "zone": "Europe/Berlin",
+       "address": "Airport Road 9",
+       "code": "SLV",
+       "terminal": "1",
+       "gate": "B12"
+      },
+      "to": {
+       "name": "Tindvik Airport",
+       "zone": "Europe/Berlin",
+       "code": "TDV"
+      },
+      "end": "2026-03-18T12:15"
+     }
+    }
+   ],
+   "expect": {
+    "card": {
+     "title": "Flight XX 104 to Tindvik Airport",
+     "clock": "10:40",
+     "closing": "On board",
+     "comes": "2026-03-17T18:00",
+     "due": "2026-03-18T08:40",
+     "past": "2026-03-18T14:15"
+    }
+   }
+  },
+  {
+   "id": "a-flight-whose-gate-closes-early",
+   "now": "2026-03-17T19:00",
+   "zone": "Europe/Berlin",
+   "today": "2026-03-17",
+   "entries": [
+    {
+     "id": 1,
+     "kind": "plan",
+     "words": "Flight",
+     "value": "2026-03-18T10:40",
+     "quote": "Flight 2026-03-18T10:40.",
+     "at": 1001,
+     "mail": 1,
+     "plan": {
+      "type": "flight",
+      "number": "XX 104",
+      "booking": "FL-7",
+      "from": {
+       "name": "Selvhaven Airport",
+       "zone": "Europe/Berlin",
+       "address": "Airport Road 9",
+       "code": "SLV",
+       "terminal": "1",
+       "gate": "B12"
+      },
+      "to": {
+       "name": "Tindvik Airport",
+       "zone": "Europe/Berlin",
+       "code": "TDV"
+      },
+      "end": "2026-03-18T12:15",
+      "closes": "09:10"
+     }
+    }
+   ],
+   "expect": {
+    "card": {
+     "title": "Gate closes",
+     "clock": "09:10",
+     "closing": "On board"
+    }
+   }
+  },
+  {
+   "id": "a-train-before-nine",
+   "now": "2026-03-17T06:10",
+   "zone": "Europe/Berlin",
+   "today": "2026-03-17",
+   "entries": [
+    {
+     "id": 1,
+     "kind": "plan",
+     "words": "Train",
+     "value": "2026-03-17T07:05",
+     "quote": "Train 2026-03-17T07:05.",
+     "at": 1001,
+     "mail": 1,
+     "plan": {
+      "type": "train",
+      "number": "R 41",
+      "booking": "RT-1",
+      "from": {
+       "name": "Selvhaven Hbf",
+       "zone": "Europe/Berlin",
+       "address": "Station Road 1"
+      },
+      "to": {
+       "name": "Kornmark",
+       "zone": "Europe/Berlin"
+      },
+      "end": "2026-03-17T08:20"
+     }
+    }
+   ],
+   "expect": {
+    "card": {
+     "title": "Train R 41 to Kornmark",
+     "clock": "07:05",
+     "closing": "On board",
+     "comes": "2026-03-17T00:00",
+     "due": "2026-03-17T06:55",
+     "past": "2026-03-17T10:20"
+    }
+   }
+  },
+  {
+   "id": "a-bus-without-an-arrival",
+   "now": "2026-03-17T09:00",
+   "zone": "Europe/Berlin",
+   "today": "2026-03-17",
+   "entries": [
+    {
+     "id": 1,
+     "kind": "plan",
+     "words": "Bus",
+     "value": "2026-03-17T11:05",
+     "quote": "Bus 2026-03-17T11:05.",
+     "at": 1001,
+     "mail": 1,
+     "plan": {
+      "type": "bus",
+      "number": "66",
+      "booking": "BU-1",
+      "from": {
+       "name": "Old Market",
+       "zone": "Europe/Berlin",
+       "address": "Market Square 2"
+      },
+      "to": {
+       "name": "Tindvik",
+       "zone": "Europe/Berlin"
+      }
+     }
+    }
+   ],
+   "expect": {
+    "card": {
+     "title": "Bus 66 to Tindvik",
+     "comes": "2026-03-17T07:00",
+     "due": "2026-03-17T10:55",
+     "past": "2026-03-18T00:00",
+     "closing": "On board"
+    }
+   }
+  },
+  {
+   "id": "a-boat",
+   "now": "2026-03-17T09:00",
+   "zone": "Europe/Berlin",
+   "today": "2026-03-17",
+   "entries": [
+    {
+     "id": 1,
+     "kind": "plan",
+     "words": "Boat",
+     "value": "2026-03-17T14:00",
+     "quote": "Boat 2026-03-17T14:00.",
+     "at": 1001,
+     "mail": 1,
+     "plan": {
+      "type": "boat",
+      "number": "",
+      "booking": "BO-1",
+      "from": {
+       "name": "Pier 4",
+       "zone": "Europe/Berlin",
+       "address": "4 Quay Lane"
+      },
+      "to": {
+       "name": "Tindvik",
+       "zone": "Europe/Berlin"
+      },
+      "end": "2026-03-17T16:30"
+     }
+    }
+   ],
+   "expect": {
+    "card": {
+     "title": "Boat to Tindvik",
+     "comes": "2026-03-17T07:00",
+     "due": "2026-03-17T13:30",
+     "past": "2026-03-17T18:30",
+     "closing": "On board"
+    }
+   }
+  },
+  {
+   "id": "arriving-at-a-stay",
+   "now": "2026-03-17T09:00",
+   "zone": "Europe/Berlin",
+   "today": "2026-03-17",
+   "entries": [
+    {
+     "id": 1,
+     "kind": "plan",
+     "words": "Hotel",
+     "value": "2026-03-17T15:00",
+     "quote": "Hotel 2026-03-17T15:00.",
+     "at": 1001,
+     "mail": 1,
+     "plan": {
+      "type": "stay",
+      "name": "Hotel Brygga",
+      "booking": "ST-9",
+      "from": {
+       "name": "Hotel Brygga",
+       "zone": "Europe/Berlin",
+       "address": "1 Quay Lane"
+      },
+      "end": "2026-03-21T11:00"
+     }
+    }
+   ],
+   "expect": {
+    "card": {
+     "title": "Check in",
+     "clock": "From 15:00",
+     "comes": "2026-03-17T07:00",
+     "due": "",
+     "past": "2026-03-18T00:00",
+     "closing": "Checked in"
+    }
+   }
+  },
+  {
+   "id": "leaving-a-stay",
+   "now": "2026-03-20T19:00",
+   "zone": "Europe/Berlin",
+   "today": "2026-03-20",
+   "entries": [
+    {
+     "id": 1,
+     "kind": "plan",
+     "words": "Hotel",
+     "value": "2026-03-17T15:00",
+     "quote": "Hotel 2026-03-17T15:00.",
+     "at": 1001,
+     "mail": 1,
+     "plan": {
+      "type": "stay",
+      "name": "Hotel Brygga",
+      "booking": "ST-9",
+      "from": {
+       "name": "Hotel Brygga",
+       "zone": "Europe/Berlin",
+       "address": "1 Quay Lane"
+      },
+      "end": "2026-03-21T11:00"
+     }
+    }
+   ],
+   "expect": {
+    "card": {
+     "title": "Check out",
+     "clock": "By 11:00",
+     "comes": "2026-03-20T18:00",
+     "due": "",
+     "past": "2026-03-21T12:00",
+     "closing": "Checked out"
+    }
+   }
+  },
+  {
+   "id": "picking-up-a-car",
+   "now": "2026-03-17T09:00",
+   "zone": "Europe/Berlin",
+   "today": "2026-03-17",
+   "entries": [
+    {
+     "id": 1,
+     "kind": "plan",
+     "words": "Rental car",
+     "value": "2026-03-17T11:30",
+     "quote": "Rental car 2026-03-17T11:30.",
+     "at": 1001,
+     "mail": 1,
+     "plan": {
+      "type": "car",
+      "name": "Kestrel Cars",
+      "booking": "KC-7",
+      "from": {
+       "name": "Selvhaven",
+       "zone": "Europe/Berlin",
+       "address": "4 Harbour Road",
+       "phone": "+49 30 555 0142",
+       "hours": "08:00 to 18:00"
+      },
+      "end": "2026-03-21T17:00"
+     }
+    },
+    {
+     "id": 2,
+     "kind": "term",
+     "label": "bring",
+     "words": "bring",
+     "value": "Driving licence and credit card",
+     "quote": "Driving licence and credit card.",
+     "at": 1102,
+     "mail": 1,
+     "plan": {
+      "agreement_kind": "car",
+      "agreement_id": "KC-7",
+      "parties": "Example",
+      "topic": "bring",
+      "label": "bring",
+      "summary": "Driving licence and credit card",
+      "quote": "Driving licence and credit card."
+     }
+    },
+    {
+     "id": 3,
+     "kind": "term",
+     "label": "price.deposit",
+     "words": "price.deposit",
+     "value": "300 EUR",
+     "quote": "300 EUR.",
+     "at": 1103,
+     "mail": 1,
+     "plan": {
+      "agreement_kind": "car",
+      "agreement_id": "KC-7",
+      "parties": "Example",
+      "topic": "price.deposit",
+      "label": "price.deposit",
+      "summary": "300 EUR",
+      "quote": "300 EUR."
+     }
+    },
+    {
+     "id": 4,
+     "kind": "term",
+     "label": "allowance.mileage",
+     "words": "allowance.mileage",
+     "value": "1000 km are free",
+     "quote": "1000 km are free.",
+     "at": 1104,
+     "mail": 1,
+     "plan": {
+      "agreement_kind": "car",
+      "agreement_id": "KC-7",
+      "parties": "Example",
+      "topic": "allowance.mileage",
+      "label": "allowance.mileage",
+      "summary": "1000 km are free",
+      "quote": "1000 km are free."
+     }
+    },
+    {
+     "id": 5,
+     "kind": "term",
+     "label": "allowance.fuel",
+     "words": "allowance.fuel",
+     "value": "Bring it back full",
+     "quote": "Bring it back full.",
+     "at": 1105,
+     "mail": 1,
+     "plan": {
+      "agreement_kind": "car",
+      "agreement_id": "KC-7",
+      "parties": "Example",
+      "topic": "allowance.fuel",
+      "label": "allowance.fuel",
+      "summary": "Bring it back full",
+      "quote": "Bring it back full."
+     }
+    }
+   ],
+   "expect": {
+    "card": {
+     "title": "Pick up the car",
+     "clock": "11:30",
+     "booking": "KC-7",
+     "bring": [
+      "Driving licence and credit card"
+     ],
+     "deposit": "300 EUR",
+     "agreed": [
+      "1000 km are free"
+     ],
+     "fuel": "",
+     "comes": "2026-03-17T07:00",
+     "due": "2026-03-17T11:20",
+     "past": "2026-03-17T14:30",
+     "closing": "Picked up"
+    }
+   }
+  },
+  {
+   "id": "returning-a-car",
+   "now": "2026-03-20T19:00",
+   "zone": "Europe/Berlin",
+   "today": "2026-03-20",
+   "entries": [
+    {
+     "id": 1,
+     "kind": "plan",
+     "words": "Rental car",
+     "value": "2026-03-17T11:30",
+     "quote": "Rental car 2026-03-17T11:30.",
+     "at": 1001,
+     "mail": 1,
+     "plan": {
+      "type": "car",
+      "name": "Kestrel Cars",
+      "booking": "KC-7",
+      "from": {
+       "name": "Selvhaven",
+       "zone": "Europe/Berlin",
+       "address": "4 Harbour Road",
+       "phone": "+49 30 555 0142",
+       "hours": "08:00 to 18:00"
+      },
+      "end": "2026-03-21T17:00"
+     }
+    },
+    {
+     "id": 2,
+     "kind": "term",
+     "label": "bring",
+     "words": "bring",
+     "value": "Driving licence and credit card",
+     "quote": "Driving licence and credit card.",
+     "at": 1102,
+     "mail": 1,
+     "plan": {
+      "agreement_kind": "car",
+      "agreement_id": "KC-7",
+      "parties": "Example",
+      "topic": "bring",
+      "label": "bring",
+      "summary": "Driving licence and credit card",
+      "quote": "Driving licence and credit card."
+     }
+    },
+    {
+     "id": 3,
+     "kind": "term",
+     "label": "price.deposit",
+     "words": "price.deposit",
+     "value": "300 EUR",
+     "quote": "300 EUR.",
+     "at": 1103,
+     "mail": 1,
+     "plan": {
+      "agreement_kind": "car",
+      "agreement_id": "KC-7",
+      "parties": "Example",
+      "topic": "price.deposit",
+      "label": "price.deposit",
+      "summary": "300 EUR",
+      "quote": "300 EUR."
+     }
+    },
+    {
+     "id": 4,
+     "kind": "term",
+     "label": "allowance.mileage",
+     "words": "allowance.mileage",
+     "value": "1000 km are free",
+     "quote": "1000 km are free.",
+     "at": 1104,
+     "mail": 1,
+     "plan": {
+      "agreement_kind": "car",
+      "agreement_id": "KC-7",
+      "parties": "Example",
+      "topic": "allowance.mileage",
+      "label": "allowance.mileage",
+      "summary": "1000 km are free",
+      "quote": "1000 km are free."
+     }
+    },
+    {
+     "id": 5,
+     "kind": "term",
+     "label": "allowance.fuel",
+     "words": "allowance.fuel",
+     "value": "Bring it back full",
+     "quote": "Bring it back full.",
+     "at": 1105,
+     "mail": 1,
+     "plan": {
+      "agreement_kind": "car",
+      "agreement_id": "KC-7",
+      "parties": "Example",
+      "topic": "allowance.fuel",
+      "label": "allowance.fuel",
+      "summary": "Bring it back full",
+      "quote": "Bring it back full."
+     }
+    }
+   ],
+   "expect": {
+    "card": {
+     "title": "Return the car",
+     "clock": "By 17:00",
+     "bring": [],
+     "agreed": [],
+     "fuel": "Bring it back full",
+     "elsewhere": "",
+     "comes": "2026-03-20T18:00",
+     "due": "2026-03-21T16:30",
+     "past": "2026-03-22T00:00",
+     "closing": "Returned"
+    }
+   }
+  },
+  {
+   "id": "a-table",
+   "now": "2026-03-17T19:30",
+   "zone": "Europe/Berlin",
+   "today": "2026-03-17",
+   "entries": [
+    {
+     "id": 1,
+     "kind": "plan",
+     "words": "Table for two",
+     "value": "2026-03-17T19:00",
+     "quote": "Table for two 2026-03-17T19:00.",
+     "at": 1001,
+     "mail": 1,
+     "plan": {
+      "type": "table",
+      "name": "Osteria Rosmarin",
+      "booking": "TB-4",
+      "from": {
+       "name": "Osteria Rosmarin",
+       "zone": "Europe/Berlin",
+       "address": "1 Castle Square"
+      },
+      "people": [
+       {
+        "name": "Ada Berg"
+       },
+       {
+        "name": "Rosie Berg"
+       }
+      ]
+     }
+    }
+   ],
+   "expect": {
+    "card": {
+     "title": "Table at Osteria Rosmarin",
+     "clock": "19:00",
+     "people": [
+      "Ada Berg",
+      "Rosie Berg"
+     ],
+     "comes": "2026-03-17T07:00",
+     "due": "2026-03-17T18:55",
+     "past": "2026-03-17T21:00",
+     "closing": ""
+    }
+   }
+  },
+  {
+   "id": "an-event",
+   "now": "2026-03-17T21:00",
+   "zone": "Europe/Berlin",
+   "today": "2026-03-17",
+   "entries": [
+    {
+     "id": 1,
+     "kind": "plan",
+     "words": "Concert in the hall",
+     "value": "2026-03-17T20:00",
+     "quote": "Concert in the hall 2026-03-17T20:00.",
+     "at": 1001,
+     "mail": 1,
+     "plan": {
+      "type": "event",
+      "name": "Northlight Hall",
+      "booking": "NL-31",
+      "from": {
+       "name": "Northlight Hall",
+       "zone": "Europe/Berlin",
+       "address": "8 Mill Street"
+      },
+      "end": "2026-03-17T22:30",
+      "people": [
+       {
+        "name": "Ada Berg",
+        "seat": "12"
+       }
+      ]
+     }
+    },
+    {
+     "id": 2,
+     "kind": "term",
+     "label": "item_rules.bags",
+     "words": "item_rules.bags",
+     "value": "No bags larger than A4",
+     "quote": "No bags larger than A4.",
+     "at": 1102,
+     "mail": 1,
+     "plan": {
+      "agreement_kind": "event",
+      "agreement_id": "NL-31",
+      "parties": "Example",
+      "topic": "item_rules.bags",
+      "label": "item_rules.bags",
+      "summary": "No bags larger than A4",
+      "quote": "No bags larger than A4."
+     }
+    },
+    {
+     "id": 3,
+     "kind": "term",
+     "label": "deadlines.doors",
+     "words": "deadlines.doors",
+     "value": "Doors open at 19:00",
+     "quote": "Doors open at 19:00.",
+     "at": 1103,
+     "mail": 1,
+     "plan": {
+      "agreement_kind": "event",
+      "agreement_id": "NL-31",
+      "parties": "Example",
+      "topic": "deadlines.doors",
+      "label": "deadlines.doors",
+      "summary": "Doors open at 19:00",
+      "quote": "Doors open at 19:00."
+     }
+    }
+   ],
+   "expect": {
+    "card": {
+     "title": "Concert in the hall",
+     "clock": "20:00",
+     "people": [
+      "Seat 12"
+     ],
+     "agreed": [
+      "Doors open at 19:00",
+      "No bags larger than A4"
+     ],
+     "comes": "2026-03-17T07:00",
+     "due": "2026-03-17T19:45",
+     "past": "2026-03-17T22:30",
+     "closing": ""
+    }
+   }
+  },
+  {
+   "id": "an-event-without-an-end",
+   "now": "2026-03-17T18:00",
+   "zone": "Europe/Berlin",
+   "today": "2026-03-17",
+   "entries": [
+    {
+     "id": 1,
+     "kind": "plan",
+     "words": "Concert in the hall",
+     "value": "2026-03-17T20:00",
+     "quote": "Concert in the hall 2026-03-17T20:00.",
+     "at": 1001,
+     "mail": 1,
+     "plan": {
+      "type": "event",
+      "name": "Northlight Hall",
+      "booking": "NL-31",
+      "from": {
+       "name": "Northlight Hall",
+       "zone": "Europe/Berlin",
+       "address": "8 Mill Street"
+      },
+      "end": "",
+      "people": [
+       {
+        "name": "Ada Berg",
+        "seat": "12"
+       }
+      ]
+     }
+    }
+   ],
+   "expect": {
+    "card": {
+     "past": "2026-03-18T00:00"
+    }
+   }
+  },
+  {
+   "id": "another-booking",
+   "now": "2026-03-17T10:30",
+   "zone": "Europe/Berlin",
+   "today": "2026-03-17",
+   "entries": [
+    {
+     "id": 1,
+     "kind": "plan",
+     "words": "Fortress tour",
+     "value": "2026-03-17T10:00",
+     "quote": "Fortress tour 2026-03-17T10:00.",
+     "at": 1001,
+     "mail": 1,
+     "plan": {
+      "type": "other",
+      "name": "Fortress tour",
+      "booking": "FT-20",
+      "from": {
+       "name": "Old gate",
+       "zone": "Europe/Berlin",
+       "address": "2 Castle Hill"
+      }
+     }
+    }
+   ],
+   "expect": {
+    "card": {
+     "title": "Fortress tour",
+     "clock": "10:00",
+     "comes": "2026-03-17T07:00",
+     "due": "2026-03-17T09:50",
+     "past": "2026-03-17T12:00",
+     "closing": "Done"
+    }
+   }
+  },
+  {
+   "id": "an-appointment",
+   "now": "2026-03-17T09:00",
+   "zone": "Europe/Berlin",
+   "today": "2026-03-17",
+   "entries": [
+    {
+     "id": 1,
+     "kind": "appointment",
+     "words": "Dentist",
+     "value": "2026-03-17T09:20",
+     "quote": "17 March 09:20.",
+     "at": 1001,
+     "mail": 1,
+     "place": {
+      "at": "Practice Example",
+      "address": "3 Mill Street"
+     }
+    }
+   ],
+   "expect": {
+    "card": {
+     "title": "Dentist",
+     "clock": "09:20",
+     "address": "3 Mill Street",
+     "comes": "2026-03-17T07:00",
+     "due": "2026-03-17T09:10",
+     "past": "2026-03-17T11:20",
+     "closing": "Done"
+    }
+   },
+   "visit": true
+  },
+  {
+   "id": "a-short-change-of-trains",
+   "now": "2026-03-17T07:30",
+   "zone": "Europe/Berlin",
+   "today": "2026-03-17",
+   "entries": [
+    {
+     "id": 1,
+     "kind": "plan",
+     "words": "Train",
+     "value": "2026-03-17T08:00",
+     "quote": "Train 2026-03-17T08:00.",
+     "at": 1001,
+     "mail": 1,
+     "plan": {
+      "type": "train",
+      "number": "R 41",
+      "booking": "RT-1",
+      "from": {
+       "name": "Selvhaven Hbf",
+       "zone": "Europe/Berlin",
+       "address": "Station Road 1"
+      },
+      "to": {
+       "name": "Kornmark",
+       "zone": "Europe/Berlin"
+      },
+      "end": "2026-03-17T09:20"
+     }
+    },
+    {
+     "id": 2,
+     "kind": "plan",
+     "words": "Train",
+     "value": "2026-03-17T09:27",
+     "quote": "Train 2026-03-17T09:27.",
+     "at": 1002,
+     "mail": 1,
+     "plan": {
+      "type": "train",
+      "number": "RE 96",
+      "booking": "RT-1",
+      "from": {
+       "name": "Kornmark",
+       "zone": "Europe/Berlin"
+      },
+      "to": {
+       "name": "Tindvik",
+       "zone": "Europe/Berlin"
+      },
+      "end": "2026-03-17T11:00"
+     }
+    }
+   ],
+   "expect": {
+    "card": {
+     "title": "Train R 41 to Kornmark",
+     "change": "7 minutes to change in Kornmark",
+     "short": true,
+     "after": ": Train RE 96 to Tindvik at 09:27"
+    }
+   }
+  },
+  {
+   "id": "a-change-of-trains-with-time",
+   "now": "2026-03-17T07:30",
+   "zone": "Europe/Berlin",
+   "today": "2026-03-17",
+   "entries": [
+    {
+     "id": 1,
+     "kind": "plan",
+     "words": "Train",
+     "value": "2026-03-17T08:00",
+     "quote": "Train 2026-03-17T08:00.",
+     "at": 1001,
+     "mail": 1,
+     "plan": {
+      "type": "train",
+      "number": "R 41",
+      "booking": "RT-1",
+      "from": {
+       "name": "Selvhaven Hbf",
+       "zone": "Europe/Berlin",
+       "address": "Station Road 1"
+      },
+      "to": {
+       "name": "Kornmark",
+       "zone": "Europe/Berlin"
+      },
+      "end": "2026-03-17T09:20"
+     }
+    },
+    {
+     "id": 2,
+     "kind": "plan",
+     "words": "Train",
+     "value": "2026-03-17T09:45",
+     "quote": "Train 2026-03-17T09:45.",
+     "at": 1002,
+     "mail": 1,
+     "plan": {
+      "type": "train",
+      "number": "RE 96",
+      "booking": "RT-1",
+      "from": {
+       "name": "Kornmark",
+       "zone": "Europe/Berlin"
+      },
+      "to": {
+       "name": "Tindvik",
+       "zone": "Europe/Berlin"
+      },
+      "end": "2026-03-17T11:00"
+     }
+    }
+   ],
+   "expect": {
+    "card": {
+     "change": "25 minutes to change in Kornmark",
+     "short": false
+    }
+   }
+  },
+  {
+   "id": "the-text-follows-the-clock",
+   "now": "2026-03-17T09:25",
+   "zone": "Europe/Berlin",
+   "today": "2026-03-17",
+   "entries": [
+    {
+     "id": 1,
+     "kind": "plan",
+     "words": "Train",
+     "value": "2026-03-17T08:00",
+     "quote": "Train 2026-03-17T08:00.",
+     "at": 1001,
+     "mail": 1,
+     "plan": {
+      "type": "train",
+      "number": "R 41",
+      "booking": "RT-1",
+      "from": {
+       "name": "Selvhaven Hbf",
+       "zone": "Europe/Berlin",
+       "address": "Station Road 1"
+      },
+      "to": {
+       "name": "Kornmark",
+       "zone": "Europe/Berlin"
+      },
+      "end": "2026-03-17T09:20"
+     }
+    },
+    {
+     "id": 2,
+     "kind": "plan",
+     "words": "Train",
+     "value": "2026-03-17T09:45",
+     "quote": "Train 2026-03-17T09:45.",
+     "at": 1002,
+     "mail": 1,
+     "plan": {
+      "type": "train",
+      "number": "RE 96",
+      "booking": "RT-1",
+      "from": {
+       "name": "Kornmark",
+       "zone": "Europe/Berlin"
+      },
+      "to": {
+       "name": "Tindvik",
+       "zone": "Europe/Berlin"
+      },
+      "end": "2026-03-17T11:00"
+     }
+    }
+   ],
+   "expect": {
+    "card": {
+     "title": "Train RE 96 to Tindvik",
+     "clock": "09:45",
+     "change": ""
+    }
+   }
+  },
+  {
+   "id": "the-next-one-takes-over-from-a-table",
+   "now": "2026-03-17T19:40",
+   "zone": "Europe/Berlin",
+   "today": "2026-03-17",
+   "entries": [
+    {
+     "id": 1,
+     "kind": "plan",
+     "words": "Table for two",
+     "value": "2026-03-17T19:00",
+     "quote": "Table for two 2026-03-17T19:00.",
+     "at": 1001,
+     "mail": 1,
+     "plan": {
+      "type": "table",
+      "name": "Osteria Rosmarin",
+      "booking": "TB-4",
+      "from": {
+       "name": "Osteria Rosmarin",
+       "zone": "Europe/Berlin",
+       "address": "1 Castle Square"
+      },
+      "people": [
+       {
+        "name": "Ada Berg"
+       },
+       {
+        "name": "Rosie Berg"
+       }
+      ]
+     }
+    },
+    {
+     "id": 2,
+     "kind": "plan",
+     "words": "Train",
+     "value": "2026-03-17T20:30",
+     "quote": "Train 2026-03-17T20:30.",
+     "at": 1002,
+     "mail": 2,
+     "plan": {
+      "type": "train",
+      "number": "RE 96",
+      "booking": "RT-9",
+      "from": {
+       "name": "Selvhaven Hbf",
+       "zone": "Europe/Berlin",
+       "address": "Station Road 1"
+      },
+      "to": {
+       "name": "Tindvik",
+       "zone": "Europe/Berlin"
+      },
+      "end": "2026-03-17T22:00"
+     }
+    }
+   ],
+   "expect": {
+    "card": {
+     "title": "Train RE 96 to Tindvik"
+    }
+   }
+  },
+  {
+   "id": "a-table-stays-until-the-next-one-is-near",
+   "now": "2026-03-17T19:20",
+   "zone": "Europe/Berlin",
+   "today": "2026-03-17",
+   "entries": [
+    {
+     "id": 1,
+     "kind": "plan",
+     "words": "Table for two",
+     "value": "2026-03-17T19:00",
+     "quote": "Table for two 2026-03-17T19:00.",
+     "at": 1001,
+     "mail": 1,
+     "plan": {
+      "type": "table",
+      "name": "Osteria Rosmarin",
+      "booking": "TB-4",
+      "from": {
+       "name": "Osteria Rosmarin",
+       "zone": "Europe/Berlin",
+       "address": "1 Castle Square"
+      },
+      "people": [
+       {
+        "name": "Ada Berg"
+       },
+       {
+        "name": "Rosie Berg"
+       }
+      ]
+     }
+    },
+    {
+     "id": 2,
+     "kind": "plan",
+     "words": "Train",
+     "value": "2026-03-17T20:30",
+     "quote": "Train 2026-03-17T20:30.",
+     "at": 1002,
+     "mail": 2,
+     "plan": {
+      "type": "train",
+      "number": "RE 96",
+      "booking": "RT-9",
+      "from": {
+       "name": "Selvhaven Hbf",
+       "zone": "Europe/Berlin",
+       "address": "Station Road 1"
+      },
+      "to": {
+       "name": "Tindvik",
+       "zone": "Europe/Berlin"
+      },
+      "end": "2026-03-17T22:00"
+     }
+    }
+   ],
+   "expect": {
+    "card": {
+     "title": "Table at Osteria Rosmarin"
+    }
+   }
+  },
+  {
+   "id": "several-people",
+   "now": "2026-03-17T07:30",
+   "zone": "Europe/Berlin",
+   "today": "2026-03-17",
+   "entries": [
+    {
+     "id": 1,
+     "kind": "plan",
+     "words": "Train",
+     "value": "2026-03-17T08:00",
+     "quote": "Train 2026-03-17T08:00.",
+     "at": 1001,
+     "mail": 1,
+     "plan": {
+      "type": "train",
+      "number": "R 41",
+      "booking": "RT-1",
+      "from": {
+       "name": "Selvhaven Hbf",
+       "zone": "Europe/Berlin",
+       "address": "Station Road 1"
+      },
+      "to": {
+       "name": "Kornmark",
+       "zone": "Europe/Berlin"
+      },
+      "end": "2026-03-17T09:20",
+      "people": [
+       {
+        "name": "Ada Berg",
+        "seat": "14A"
+       },
+       {
+        "name": "Rosie Berg",
+        "seat": "14B"
+       }
+      ]
+     }
+    }
+   ],
+   "expect": {
+    "card": {
+     "people": [
+      "Ada Berg, seat 14A",
+      "Rosie Berg, seat 14B"
+     ]
+    }
+   }
+  },
+  {
+   "id": "one-person-without-a-seat",
+   "now": "2026-03-17T07:30",
+   "zone": "Europe/Berlin",
+   "today": "2026-03-17",
+   "entries": [
+    {
+     "id": 1,
+     "kind": "plan",
+     "words": "Train",
+     "value": "2026-03-17T08:00",
+     "quote": "Train 2026-03-17T08:00.",
+     "at": 1001,
+     "mail": 1,
+     "plan": {
+      "type": "train",
+      "number": "R 41",
+      "booking": "RT-1",
+      "from": {
+       "name": "Selvhaven Hbf",
+       "zone": "Europe/Berlin",
+       "address": "Station Road 1"
+      },
+      "to": {
+       "name": "Kornmark",
+       "zone": "Europe/Berlin"
+      },
+      "end": "2026-03-17T09:20",
+      "people": [
+       {
+        "name": "Ada Berg"
+       }
+      ]
+     }
+    }
+   ],
+   "expect": {
+    "card": {
+     "people": []
+    }
+   }
+  },
+  {
+   "id": "moved-to-another-time",
+   "now": "2026-03-17T07:30",
+   "zone": "Europe/Berlin",
+   "today": "2026-03-17",
+   "entries": [
+    {
+     "id": 1,
+     "kind": "plan",
+     "words": "Train",
+     "value": "2026-03-17T07:40",
+     "quote": "Train 2026-03-17T07:40.",
+     "at": 1001,
+     "mail": 1,
+     "plan": {
+      "type": "train",
+      "number": "R 41",
+      "booking": "RT-1",
+      "from": {
+       "name": "Selvhaven Hbf",
+       "zone": "Europe/Berlin",
+       "address": "Station Road 1"
+      },
+      "to": {
+       "name": "Kornmark",
+       "zone": "Europe/Berlin"
+      },
+      "end": "2026-03-17T09:20"
+     },
+     "replacedBy": 2
+    },
+    {
+     "id": 2,
+     "kind": "plan",
+     "words": "Train",
+     "value": "2026-03-17T08:00",
+     "quote": "Train 2026-03-17T08:00.",
+     "at": 1002,
+     "mail": 2,
+     "plan": {
+      "type": "train",
+      "number": "R 41",
+      "booking": "RT-1",
+      "from": {
+       "name": "Selvhaven Hbf",
+       "zone": "Europe/Berlin",
+       "address": "Station Road 1"
+      },
+      "to": {
+       "name": "Kornmark",
+       "zone": "Europe/Berlin"
+      },
+      "end": "2026-03-17T09:40"
+     }
+    }
+   ],
+   "expect": {
+    "card": {
+     "clock": "08:00",
+     "before": "07:40"
+    }
+   }
+  },
+  {
+   "id": "moved-to-another-day",
+   "now": "2026-03-17T07:30",
+   "zone": "Europe/Berlin",
+   "today": "2026-03-17",
+   "entries": [
+    {
+     "id": 1,
+     "kind": "plan",
+     "words": "Hotel",
+     "value": "2026-03-16T15:00",
+     "quote": "Hotel 2026-03-16T15:00.",
+     "at": 1001,
+     "mail": 1,
+     "plan": {
+      "type": "stay",
+      "name": "Hotel Brygga",
+      "booking": "ST-9",
+      "from": {
+       "name": "Hotel Brygga",
+       "zone": "Europe/Berlin",
+       "address": "1 Quay Lane"
+      },
+      "end": "2026-03-21T11:00"
+     },
+     "replacedBy": 2
+    },
+    {
+     "id": 2,
+     "kind": "plan",
+     "words": "Hotel",
+     "value": "2026-03-17T15:00",
+     "quote": "Hotel 2026-03-17T15:00.",
+     "at": 1002,
+     "mail": 2,
+     "plan": {
+      "type": "stay",
+      "name": "Hotel Brygga",
+      "booking": "ST-9",
+      "from": {
+       "name": "Hotel Brygga",
+       "zone": "Europe/Berlin",
+       "address": "1 Quay Lane"
+      },
+      "end": "2026-03-21T11:00"
+     }
+    }
+   ],
+   "expect": {
+    "card": {
+     "clock": "From 15:00",
+     "before": "16 March, 15:00"
+    }
+   }
+  },
+  {
+   "id": "a-cancelled-train",
+   "now": "2026-03-17T07:30",
+   "zone": "Europe/Berlin",
+   "today": "2026-03-17",
+   "entries": [
+    {
+     "id": 1,
+     "kind": "plan",
+     "words": "Train",
+     "value": "2026-03-17T08:00",
+     "quote": "Train 2026-03-17T08:00.",
+     "at": 1001,
+     "mail": 1,
+     "plan": {
+      "type": "train",
+      "number": "R 41",
+      "booking": "RT-1",
+      "from": {
+       "name": "Selvhaven Hbf",
+       "zone": "Europe/Berlin",
+       "address": "Station Road 1"
+      },
+      "to": {
+       "name": "Kornmark",
+       "zone": "Europe/Berlin"
+      },
+      "end": "2026-03-17T09:20"
+     },
+     "replacedBy": 2
+    },
+    {
+     "id": 2,
+     "kind": "plan",
+     "words": "Train",
+     "value": "2026-03-17T08:00",
+     "quote": "Train 2026-03-17T08:00.",
+     "at": 1002,
+     "mail": 2,
+     "plan": {
+      "type": "train",
+      "number": "R 41",
+      "booking": "RT-1",
+      "from": {
+       "name": "Selvhaven Hbf",
+       "zone": "Europe/Berlin",
+       "address": "Station Road 1"
+      },
+      "to": {
+       "name": "Kornmark",
+       "zone": "Europe/Berlin"
+      },
+      "end": "2026-03-17T09:20",
+      "cancelled": true
+     }
+    }
+   ],
+   "expect": {
+    "card": {
+     "title": "Train R 41 to Kornmark",
+     "clock": "08:00",
+     "cancelled": true,
+     "closing": "Done",
+     "closable": true,
+     "others": "Other trains",
+     "question": "My train R 41 from Selvhaven Hbf to Kornmark on 17 March at 08:00 is cancelled. What other trains are there?",
+     "past": "2026-03-17T08:00"
+    }
+   },
+   "lost": true
+  },
+  {
+   "id": "a-cancelled-train-before-what-is-booked",
+   "now": "2026-03-17T07:30",
+   "zone": "Europe/Berlin",
+   "today": "2026-03-17",
+   "entries": [
+    {
+     "id": 1,
+     "kind": "plan",
+     "words": "Train",
+     "value": "2026-03-17T08:00",
+     "quote": "Train 2026-03-17T08:00.",
+     "at": 1001,
+     "mail": 1,
+     "plan": {
+      "type": "train",
+      "number": "R 41",
+      "booking": "RT-1",
+      "from": {
+       "name": "Selvhaven Hbf",
+       "zone": "Europe/Berlin",
+       "address": "Station Road 1"
+      },
+      "to": {
+       "name": "Kornmark",
+       "zone": "Europe/Berlin"
+      },
+      "end": "2026-03-17T09:20"
+     },
+     "replacedBy": 2
+    },
+    {
+     "id": 2,
+     "kind": "plan",
+     "words": "Train",
+     "value": "2026-03-17T08:00",
+     "quote": "Train 2026-03-17T08:00.",
+     "at": 1002,
+     "mail": 2,
+     "plan": {
+      "type": "train",
+      "number": "R 41",
+      "booking": "RT-1",
+      "from": {
+       "name": "Selvhaven Hbf",
+       "zone": "Europe/Berlin",
+       "address": "Station Road 1"
+      },
+      "to": {
+       "name": "Kornmark",
+       "zone": "Europe/Berlin"
+      },
+      "end": "2026-03-17T09:20",
+      "cancelled": true
+     }
+    },
+    {
+     "id": 3,
+     "kind": "plan",
+     "words": "Hotel",
+     "value": "2026-03-17T07:45",
+     "quote": "Hotel 2026-03-17T07:45.",
+     "at": 1003,
+     "mail": 3,
+     "plan": {
+      "type": "stay",
+      "name": "Hotel Brygga",
+      "booking": "ST-9",
+      "from": {
+       "name": "Hotel Brygga",
+       "zone": "Europe/Berlin",
+       "address": "1 Quay Lane"
+      },
+      "end": "2026-03-21T11:00"
+     }
+    }
+   ],
+   "expect": {
+    "card": {
+     "title": "Train R 41 to Kornmark",
+     "clock": "08:00",
+     "cancelled": true,
+     "closing": "Done",
+     "closable": true,
+     "others": "Other trains",
+     "question": "My train R 41 from Selvhaven Hbf to Kornmark on 17 March at 08:00 is cancelled. What other trains are there?",
+     "past": "2026-03-17T08:00"
+    }
+   },
+   "lost": true
+  },
+  {
+   "id": "a-cancelled-train-is-over-at-its-time",
+   "now": "2026-03-17T08:01",
+   "zone": "Europe/Berlin",
+   "today": "2026-03-17",
+   "entries": [
+    {
+     "id": 1,
+     "kind": "plan",
+     "words": "Train",
+     "value": "2026-03-17T08:00",
+     "quote": "Train 2026-03-17T08:00.",
+     "at": 1001,
+     "mail": 1,
+     "plan": {
+      "type": "train",
+      "number": "R 41",
+      "booking": "RT-1",
+      "from": {
+       "name": "Selvhaven Hbf",
+       "zone": "Europe/Berlin",
+       "address": "Station Road 1"
+      },
+      "to": {
+       "name": "Kornmark",
+       "zone": "Europe/Berlin"
+      },
+      "end": "2026-03-17T09:20"
+     },
+     "replacedBy": 2
+    },
+    {
+     "id": 2,
+     "kind": "plan",
+     "words": "Train",
+     "value": "2026-03-17T08:00",
+     "quote": "Train 2026-03-17T08:00.",
+     "at": 1002,
+     "mail": 2,
+     "plan": {
+      "type": "train",
+      "number": "R 41",
+      "booking": "RT-1",
+      "from": {
+       "name": "Selvhaven Hbf",
+       "zone": "Europe/Berlin",
+       "address": "Station Road 1"
+      },
+      "to": {
+       "name": "Kornmark",
+       "zone": "Europe/Berlin"
+      },
+      "end": "2026-03-17T09:20",
+      "cancelled": true
+     }
+    }
+   ],
+   "expect": {
+    "card": null
+   },
+   "lost": true
+  },
+  {
+   "id": "a-cancelled-train-that-another-replaces",
+   "now": "2026-03-17T07:30",
+   "zone": "Europe/Berlin",
+   "today": "2026-03-17",
+   "entries": [
+    {
+     "id": 1,
+     "kind": "plan",
+     "words": "Train",
+     "value": "2026-03-17T08:00",
+     "quote": "Train 2026-03-17T08:00.",
+     "at": 1001,
+     "mail": 1,
+     "plan": {
+      "type": "train",
+      "number": "R 41",
+      "booking": "RT-1",
+      "from": {
+       "name": "Selvhaven Hbf",
+       "zone": "Europe/Berlin",
+       "address": "Station Road 1"
+      },
+      "to": {
+       "name": "Kornmark",
+       "zone": "Europe/Berlin"
+      },
+      "end": "2026-03-17T09:20"
+     },
+     "replacedBy": 2
+    },
+    {
+     "id": 2,
+     "kind": "plan",
+     "words": "Train",
+     "value": "2026-03-17T08:00",
+     "quote": "Train 2026-03-17T08:00.",
+     "at": 1002,
+     "mail": 2,
+     "plan": {
+      "type": "train",
+      "number": "R 41",
+      "booking": "RT-1",
+      "from": {
+       "name": "Selvhaven Hbf",
+       "zone": "Europe/Berlin",
+       "address": "Station Road 1"
+      },
+      "to": {
+       "name": "Kornmark",
+       "zone": "Europe/Berlin"
+      },
+      "end": "2026-03-17T09:20",
+      "cancelled": true
+     }
+    },
+    {
+     "id": 3,
+     "kind": "plan",
+     "words": "Train",
+     "value": "2026-03-17T08:30",
+     "quote": "Train 2026-03-17T08:30.",
+     "at": 1003,
+     "mail": 3,
+     "plan": {
+      "type": "train",
+      "number": "R 43",
+      "booking": "RT-5",
+      "from": {
+       "name": "Selvhaven Hbf",
+       "zone": "Europe/Berlin",
+       "address": "Station Road 1"
+      },
+      "to": {
+       "name": "Kornmark",
+       "zone": "Europe/Berlin"
+      },
+      "end": "2026-03-17T09:50"
+     }
+    }
+   ],
+   "expect": {
+    "card": {
+     "title": "Train R 43 to Kornmark",
+     "cancelled": false,
+     "others": "",
+     "question": ""
+    }
+   }
+  },
+  {
+   "id": "a-cancelled-train-that-the-person-has-seen",
+   "now": "2026-03-17T07:30",
+   "zone": "Europe/Berlin",
+   "today": "2026-03-17",
+   "entries": [
+    {
+     "id": 1,
+     "kind": "plan",
+     "words": "Train",
+     "value": "2026-03-17T08:00",
+     "quote": "Train 2026-03-17T08:00.",
+     "at": 1001,
+     "mail": 1,
+     "plan": {
+      "type": "train",
+      "number": "R 41",
+      "booking": "RT-1",
+      "from": {
+       "name": "Selvhaven Hbf",
+       "zone": "Europe/Berlin",
+       "address": "Station Road 1"
+      },
+      "to": {
+       "name": "Kornmark",
+       "zone": "Europe/Berlin"
+      },
+      "end": "2026-03-17T09:20"
+     },
+     "replacedBy": 2
+    },
+    {
+     "id": 2,
+     "kind": "plan",
+     "words": "Train",
+     "value": "2026-03-17T08:00",
+     "quote": "Train 2026-03-17T08:00.",
+     "at": 1002,
+     "mail": 2,
+     "plan": {
+      "type": "train",
+      "number": "R 41",
+      "booking": "RT-1",
+      "from": {
+       "name": "Selvhaven Hbf",
+       "zone": "Europe/Berlin",
+       "address": "Station Road 1"
+      },
+      "to": {
+       "name": "Kornmark",
+       "zone": "Europe/Berlin"
+      },
+      "end": "2026-03-17T09:20",
+      "cancelled": true
+     }
+    },
+    {
+     "id": 3,
+     "kind": "closed",
+     "words": "Train",
+     "value": "2026-03-17T08:00",
+     "quote": "",
+     "at": 1020,
+     "mail": 0,
+     "source": "you",
+     "plan": {
+      "role": "departure",
+      "leg": {
+       "type": "train",
+       "number": "R 41",
+       "booking": "RT-1",
+       "from": {
+        "name": "Selvhaven Hbf",
+        "zone": "Europe/Berlin",
+        "address": "Station Road 1"
+       },
+       "to": {
+        "name": "Kornmark",
+        "zone": "Europe/Berlin"
+       },
+       "end": "2026-03-17T09:20",
+       "cancelled": true
+      },
+      "entries": [
+       2
+      ]
+     }
+    }
+   ],
+   "expect": {
+    "card": null
+   },
+   "lost": true
+  },
+  {
+   "id": "a-cancelled-train-in-a-month",
+   "now": "2026-03-17T07:30",
+   "zone": "Europe/Berlin",
+   "today": "2026-03-17",
+   "entries": [
+    {
+     "id": 1,
+     "kind": "plan",
+     "words": "Train",
+     "value": "2026-04-20T08:00",
+     "quote": "Train 2026-04-20T08:00.",
+     "at": 1001,
+     "mail": 1,
+     "plan": {
+      "type": "train",
+      "number": "R 41",
+      "booking": "RT-1",
+      "from": {
+       "name": "Selvhaven Hbf",
+       "zone": "Europe/Berlin",
+       "address": "Station Road 1"
+      },
+      "to": {
+       "name": "Kornmark",
+       "zone": "Europe/Berlin"
+      },
+      "end": "2026-04-20T09:20"
+     },
+     "replacedBy": 2
+    },
+    {
+     "id": 2,
+     "kind": "plan",
+     "words": "Train",
+     "value": "2026-04-20T08:00",
+     "quote": "Train 2026-04-20T08:00.",
+     "at": 1002,
+     "mail": 2,
+     "plan": {
+      "type": "train",
+      "number": "R 41",
+      "booking": "RT-1",
+      "from": {
+       "name": "Selvhaven Hbf",
+       "zone": "Europe/Berlin",
+       "address": "Station Road 1"
+      },
+      "to": {
+       "name": "Kornmark",
+       "zone": "Europe/Berlin"
+      },
+      "end": "2026-04-20T09:20",
+      "cancelled": true
+     }
+    }
+   ],
+   "expect": {
+    "card": {
+     "title": "Train R 41 to Kornmark",
+     "day": "2026-04-20",
+     "cancelled": true,
+     "closable": true
+    }
+   },
+   "lost": true
+  },
+  {
+   "id": "a-cancelled-train-that-another-replaces-is-not-lost",
+   "now": "2026-03-17T07:30",
+   "zone": "Europe/Berlin",
+   "today": "2026-03-17",
+   "entries": [
+    {
+     "id": 1,
+     "kind": "plan",
+     "words": "Train",
+     "value": "2026-03-17T08:00",
+     "quote": "Train 2026-03-17T08:00.",
+     "at": 1001,
+     "mail": 1,
+     "plan": {
+      "type": "train",
+      "number": "R 41",
+      "booking": "RT-1",
+      "from": {
+       "name": "Selvhaven Hbf",
+       "zone": "Europe/Berlin",
+       "address": "Station Road 1"
+      },
+      "to": {
+       "name": "Kornmark",
+       "zone": "Europe/Berlin"
+      },
+      "end": "2026-03-17T09:20"
+     },
+     "replacedBy": 2
+    },
+    {
+     "id": 2,
+     "kind": "plan",
+     "words": "Train",
+     "value": "2026-03-17T08:00",
+     "quote": "Train 2026-03-17T08:00.",
+     "at": 1002,
+     "mail": 2,
+     "plan": {
+      "type": "train",
+      "number": "R 41",
+      "booking": "RT-1",
+      "from": {
+       "name": "Selvhaven Hbf",
+       "zone": "Europe/Berlin",
+       "address": "Station Road 1"
+      },
+      "to": {
+       "name": "Kornmark",
+       "zone": "Europe/Berlin"
+      },
+      "end": "2026-03-17T09:20",
+      "cancelled": true
+     }
+    },
+    {
+     "id": 3,
+     "kind": "plan",
+     "words": "Train",
+     "value": "2026-03-17T08:30",
+     "quote": "Train 2026-03-17T08:30.",
+     "at": 1003,
+     "mail": 3,
+     "plan": {
+      "type": "train",
+      "number": "R 43",
+      "booking": "RT-5",
+      "from": {
+       "name": "Selvhaven Hbf",
+       "zone": "Europe/Berlin",
+       "address": "Station Road 1"
+      },
+      "to": {
+       "name": "Kornmark",
+       "zone": "Europe/Berlin"
+      },
+      "end": "2026-03-17T09:50"
+     }
+    }
+   ],
+   "expect": {
+    "card": null
+   },
+   "lost": true
+  },
+  {
+   "id": "beside-a-cancelled-train-the-next-one-keeps-its-card",
+   "now": "2026-03-17T07:30",
+   "zone": "Europe/Berlin",
+   "today": "2026-03-17",
+   "entries": [
+    {
+     "id": 1,
+     "kind": "plan",
+     "words": "Train",
+     "value": "2026-03-17T08:00",
+     "quote": "Train 2026-03-17T08:00.",
+     "at": 1001,
+     "mail": 1,
+     "plan": {
+      "type": "train",
+      "number": "R 41",
+      "booking": "RT-1",
+      "from": {
+       "name": "Selvhaven Hbf",
+       "zone": "Europe/Berlin",
+       "address": "Station Road 1"
+      },
+      "to": {
+       "name": "Kornmark",
+       "zone": "Europe/Berlin"
+      },
+      "end": "2026-03-17T09:20"
+     },
+     "replacedBy": 2
+    },
+    {
+     "id": 2,
+     "kind": "plan",
+     "words": "Train",
+     "value": "2026-03-17T08:00",
+     "quote": "Train 2026-03-17T08:00.",
+     "at": 1002,
+     "mail": 2,
+     "plan": {
+      "type": "train",
+      "number": "R 41",
+      "booking": "RT-1",
+      "from": {
+       "name": "Selvhaven Hbf",
+       "zone": "Europe/Berlin",
+       "address": "Station Road 1"
+      },
+      "to": {
+       "name": "Kornmark",
+       "zone": "Europe/Berlin"
+      },
+      "end": "2026-03-17T09:20",
+      "cancelled": true
+     }
+    },
+    {
+     "id": 3,
+     "kind": "plan",
+     "words": "Train",
+     "value": "2026-03-17T09:45",
+     "quote": "Train 2026-03-17T09:45.",
+     "at": 1003,
+     "mail": 3,
+     "plan": {
+      "type": "train",
+      "number": "RE 96",
+      "booking": "RT-1",
+      "from": {
+       "name": "Kornmark",
+       "zone": "Europe/Berlin"
+      },
+      "to": {
+       "name": "Tindvik",
+       "zone": "Europe/Berlin"
+      },
+      "end": "2026-03-17T11:00"
+     }
+    }
+   ],
+   "expect": {
+    "card": {
+     "title": "Train RE 96 to Tindvik",
+     "cancelled": false
+    }
+   }
+  },
+  {
+   "id": "another-time-zone",
+   "now": "2026-03-17T10:00",
+   "zone": "Europe/Berlin",
+   "today": "2026-03-17",
+   "entries": [
+    {
+     "id": 1,
+     "kind": "plan",
+     "words": "Train",
+     "value": "2026-03-17T18:05",
+     "quote": "Train 2026-03-17T18:05.",
+     "at": 1001,
+     "mail": 1,
+     "plan": {
+      "type": "train",
+      "number": "IC 7",
+      "booking": "RT-3",
+      "from": {
+       "name": "Lisbon Oriente",
+       "zone": "Europe/Lisbon",
+       "address": "2 River Street"
+      },
+      "to": {
+       "name": "Porto",
+       "zone": "Europe/Lisbon"
+      },
+      "end": "2026-03-17T21:00"
+     }
+    }
+   ],
+   "expect": {
+    "card": {
+     "clock": "18:05",
+     "phoneClock": "19:05 on your phone",
+     "comes": "2026-03-17T08:00"
+    }
+   }
+  },
+  {
+   "id": "the-same-clock-has-no-second-one",
+   "now": "2026-03-17T07:30",
+   "zone": "Europe/Berlin",
+   "today": "2026-03-17",
+   "entries": [
+    {
+     "id": 1,
+     "kind": "plan",
+     "words": "Train",
+     "value": "2026-03-17T08:00",
+     "quote": "Train 2026-03-17T08:00.",
+     "at": 1001,
+     "mail": 1,
+     "plan": {
+      "type": "train",
+      "number": "R 41",
+      "booking": "RT-1",
+      "from": {
+       "name": "Selvhaven Hbf",
+       "zone": "Europe/Berlin",
+       "address": "Station Road 1"
+      },
+      "to": {
+       "name": "Kornmark",
+       "zone": "Europe/Berlin"
+      },
+      "end": "2026-03-17T09:20"
+     }
+    }
+   ],
+   "expect": {
+    "card": {
+     "phoneClock": ""
+    }
+   }
+  },
+  {
+   "id": "overnight",
+   "now": "2026-03-18T00:30",
+   "zone": "Europe/Berlin",
+   "today": "2026-03-18",
+   "entries": [
+    {
+     "id": 1,
+     "kind": "plan",
+     "words": "Train",
+     "value": "2026-03-17T22:10",
+     "quote": "Train 2026-03-17T22:10.",
+     "at": 1001,
+     "mail": 1,
+     "plan": {
+      "type": "train",
+      "number": "NJ 40",
+      "booking": "RT-6",
+      "from": {
+       "name": "Selvhaven Hbf",
+       "zone": "Europe/Berlin",
+       "address": "Station Road 1"
+      },
+      "to": {
+       "name": "Tindvik",
+       "zone": "Europe/Berlin"
+      },
+      "end": "2026-03-18T06:40"
+     }
+    }
+   ],
+   "expect": {
+    "card": {
+     "title": "Arrives",
+     "day": "2026-03-18",
+     "clock": "06:40"
+    }
+   }
+  },
+  {
+   "id": "no-address",
+   "now": "2026-03-17T09:00",
+   "zone": "Europe/Berlin",
+   "today": "2026-03-17",
+   "entries": [
+    {
+     "id": 1,
+     "kind": "plan",
+     "words": "Table for two",
+     "value": "2026-03-17T19:00",
+     "quote": "Table for two 2026-03-17T19:00.",
+     "at": 1001,
+     "mail": 1,
+     "plan": {
+      "type": "table",
+      "name": "Osteria Rosmarin",
+      "booking": "TB-4",
+      "from": {
+       "phone": "+49 30 555 0142"
+      }
+     }
+    }
+   ],
+   "expect": {
+    "card": {
+     "title": "Table at Osteria Rosmarin",
+     "directions": "",
+     "phone": "+49 30 555 0142",
+     "address": ""
+    }
+   }
+  },
+  {
+   "id": "returning-elsewhere",
+   "now": "2026-03-21T09:00",
+   "zone": "Europe/Berlin",
+   "today": "2026-03-21",
+   "entries": [
+    {
+     "id": 1,
+     "kind": "plan",
+     "words": "Rental car",
+     "value": "2026-03-17T11:30",
+     "quote": "Rental car 2026-03-17T11:30.",
+     "at": 1001,
+     "mail": 1,
+     "plan": {
+      "type": "car",
+      "name": "Kestrel Cars",
+      "booking": "KC-7",
+      "from": {
+       "name": "Selvhaven",
+       "zone": "Europe/Berlin",
+       "address": "4 Harbour Road",
+       "phone": "+49 30 555 0142",
+       "hours": "08:00 to 18:00"
+      },
+      "end": "2026-03-21T17:00",
+      "to": {
+       "name": "Tindvik",
+       "zone": "Europe/Berlin",
+       "address": "9 Fjord Road"
+      }
+     }
+    }
+   ],
+   "expect": {
+    "card": {
+     "title": "Return the car",
+     "address": "9 Fjord Road",
+     "elsewhere": "Return it at Tindvik, not at Selvhaven"
+    }
+   }
+  }
+ ]
+}

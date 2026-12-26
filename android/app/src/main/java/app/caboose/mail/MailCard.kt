@@ -58,7 +58,7 @@ object MailCard {
         when (leg.type) {
             Leg.CAR -> { add("Booking", leg.booking); add("Pick-up", when0, note(e, leg), compare); add("Return", ends); add("Where", place(leg.from)); add("Price", money(others).orEmpty()) }
             Leg.STAY -> { add("Booking", leg.booking); add("Check-in", when0, note(e, leg), compare); add("Check-out", ends); add("Where", place(leg.from)); add("Price", money(others).orEmpty()); add("Free cancellation until", cancel) }
-            Leg.TABLE -> { add("Booking", leg.booking); add("When", when0, note(e, leg), compare); add("Where", place(leg.from)) }
+            Leg.TABLE, Leg.EVENT -> { add("Booking", leg.booking); add("When", when0, note(e, leg), compare); add("Where", place(leg.from)) }
             else -> {
                 add("Booking", leg.booking)
                 add("Leaves", when0 + leg.from.shown.takeIf { it.isNotEmpty() && leg.moves }?.let { " from $it" }.orEmpty(), note(e, leg), compare)

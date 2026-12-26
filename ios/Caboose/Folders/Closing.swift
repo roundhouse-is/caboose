@@ -31,7 +31,7 @@ nonisolated struct Closing: Equatable, Sendable {
     }
     /// The word on the button for the moment `moment` of a booking of `type`. Blank when there is nothing to close.
     static func word(_ type: String, _ moment: String) -> String {
-        if role(moment).isEmpty || type == Leg.table { return "" }
+        if role(moment).isEmpty || type == Leg.table || type == Leg.event { return "" }
         if type == Leg.car { return moment == "end" ? "Returned" : "Picked up" }
         if type == Leg.stay { return moment == "end" ? "Checked out" : "Checked in" }
         return Leg.ways.contains(type) ? "On board" : "Done"

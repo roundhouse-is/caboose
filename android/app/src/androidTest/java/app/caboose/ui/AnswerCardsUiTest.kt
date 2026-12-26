@@ -125,11 +125,11 @@ class AnswerCardsUiTest {
         FactCard(FactCard.REMINDER, at = now, title = text, ref = "${Reminders.add(ctx, PlainReminder(text = text, at = at))}", due = at, state = FactCard.SET)
     }
 
-    private fun trip(moved: Boolean = false): FactCard = runBlocking {
+    private fun trip(moved: Boolean = false, off: Boolean = false): FactCard = runBlocking {
         val dao = AppDb.get(app).folders()
         val id = dao.insert(Folder(name = TRIP, kind = Folder.TRIP, state = Folder.KEPT, createdAt = now, checkedAt = now, seenAt = now, said = Folder.NONE))
         fun ferry(h: Int, mail: Long) = FolderEntry(folderId = id, kind = Leg.KIND, words = "Ferry", value = "${day}T%02d:15".format(h), quote = "Ferry on $day at %02d:15".format(h), source = FolderEntry.MAIL, sourceId = mail, at = now,
-            plan = Leg(type = "boat", number = "TF 12", booking = "KQ7R2M", from = Spot("Kornmark harbour", address = "Pier 4, Harbour Road, Kornmark", zone = zone.id), to = Spot("Tarn Island"), end = "${day}T%02d:40".format(h + 1)).text)
+            plan = Leg(type = "boat", number = "TF 12", booking = "KQ7R2M", from = Spot("Kornmark harbour", address = "Pier 4, Harbour Road, Kornmark", zone = zone.id), to = Spot("Tarn Island"), end = "${day}T%02d:40".format(h + 1), cancelled = off).text)
         fun mail(uid: Long, h: Int) = FolderMail(folderId = id, account = "1", box = "INBOX", uid = uid, sender = "service@ferry.example", senderName = "Tarn Ferries", subject = "Your ferry", at = ms(LocalDate.now(), 0, 5),
             text = "Ferry on $day at %02d:15".format(h), place = FolderMail.IN)
         val first = dao.insertMail(mail(1, 8)); dao.insertEntries(listOf(ferry(8, first)))
@@ -221,6 +221,7 @@ class AnswerCardsUiTest {
             Triple("day-old", "Two things then.") { arrayOf(step("calendar.read", dayCard().copy(at = now - 5 * 86_400_000L))) },
             Triple("booking", "Your ferry leaves at 08:15.") { arrayOf(step("calendar.read", trip())) },
             Triple("booking-moved", "It leaves at 08:15 from the harbour.") { arrayOf(step("calendar.read", trip(moved = true))) },
+            Triple("booking-cancelled", "The ferry was cancelled.") { arrayOf(step("calendar.read", trip(off = true))) },
             Triple("contact", "Her mobile is the best way.") { arrayOf(step("contacts.read", nadia())) },
             Triple("contacts", "There are three of them.") { arrayOf(step("contacts.read", marlows())) },
             Triple("place", "About 12 km away.") { arrayOf(step("location.read", place())) },

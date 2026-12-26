@@ -12,7 +12,7 @@ object Bookings {
     /** [doubt] is blank, or [FolderEntry.COMPARE] when its time fits neither the place nor the words of the mail. */
     class Booked(val start: String, val leg: Leg, val doubt: String)
 
-    private val types = mapOf("Flight" to Leg.FLIGHT, "Train" to Leg.TRAIN, "Bus" to Leg.BUS, "Boat" to Leg.BOAT, "Lodging" to Leg.STAY, "RentalCar" to Leg.CAR, "FoodEstablishment" to Leg.TABLE, "Event" to Leg.OTHER, "Taxi" to Leg.OTHER)
+    private val types = mapOf("Flight" to Leg.FLIGHT, "Train" to Leg.TRAIN, "Bus" to Leg.BUS, "Boat" to Leg.BOAT, "Lodging" to Leg.STAY, "RentalCar" to Leg.CAR, "FoodEstablishment" to Leg.TABLE, "Event" to Leg.EVENT, "Taxi" to Leg.OTHER)
     /** Not booked yet, so it is no plan. */
     private val open = setOf("ReservationPending", "ReservationHold")
 

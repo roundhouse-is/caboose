@@ -88,7 +88,7 @@ nonisolated enum BookingTerms {
     /// The visits `a` and `b` when they are two entries of one mail.
     private static func ofOneMail(_ a: FolderEntry, _ b: FolderEntry) -> (Leg, Leg)? {
         guard a.id != b.id, a.mail != 0, a.mail == b.mail, a.kind == .plan, b.kind == .plan, let x = Leg.of(a), let y = Leg.of(b),
-              [x, y].allSatisfy({ $0.type == Leg.table || $0.type == Leg.other }) else { return nil }
+              [x, y].allSatisfy({ Leg.visits.contains($0.type) }) else { return nil }
         return (x, y)
     }
 
@@ -110,14 +110,14 @@ nonisolated enum BookingTerms {
     /// words count only when a name is missing, or when the times differ too, as for two visits of one seller. A different time alone is not
     /// another moment; the card shows both as a conflict. `FolderTrip.next` joins only what has the same time, so two mails of one pick-up would stand as two.
     static func sameMoment(_ x: Leg, _ xDay: Day, _ xTime: String?, _ xWords: String, _ y: Leg, _ yDay: Day, _ yTime: String?, _ yWords: String) -> Bool {
-        guard xDay == yDay, x.type == y.type else { return false }
+        guard xDay == yDay, x.kin == y.kin else { return false }
         let xn = plain(x.number), yn = plain(y.number)
         if !xn.isEmpty, !yn.isEmpty, xn != yn { return false }
         if x.from.known, y.from.known, !sameSpot(x.from, y.from) { return false }
         if x.to.known, y.to.known, !sameSpot(x.to, y.to) { return false }
         if !x.moves, differ(x.name, y.name) { return false }
         let worded = x.name.isBlank || y.name.isBlank || xTime != nil && yTime != nil && xTime != yTime
-        if x.type == Leg.table || x.type == Leg.other, worded, differ(xWords, yWords) { return false }
+        if Leg.visits.contains(x.type), worded, differ(xWords, yWords) { return false }
         if !x.booking.isEmpty, !y.booking.isEmpty { return sameBooking(x.booking, y.booking) }
         if x.from.known, y.from.known { return sameSpot(x.from, y.from) }
         if x.to.known, y.to.known { return sameSpot(x.to, y.to) }
@@ -146,6 +146,20 @@ nonisolated enum BookingTerms {
     static func fuel(_ stops: [Stop], _ trip: FolderTrip, _ agreements: [AgreementTerms.Agreement]) -> String {
         agreements.filter { a in stops.contains { matches(a, $0, trip) } }.flatMap { a in a.effective.filter { $0.fact.topic == "allowance.fuel" } }
             .max { ($0.entry.at, $0.entry.id) < ($1.entry.at, $1.entry.id) }?.fact.summary.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+    }
+
+    /// What else was agreed for the desk where a car is picked up, or for the door of an event: one line for each topic, the newest word on it.
+    static func agreed(_ stops: [Stop], _ trip: FolderTrip, _ agreements: [AgreementTerms.Agreement]) -> [String] {
+        let topics: [String] = switch stops.first?.leg.type {
+        case Leg.car: ["allowance.mileage", "included.excess", "excluded.excess"]
+        case Leg.event: ["deadlines.doors", "item_rules.bags"]
+        default: []
+        }
+        let lines = topics.isEmpty ? [] : agreements.filter { a in stops.contains { matches(a, $0, trip) } }.flatMap(\.effective)
+        return topics.reduce(into: []) { out, t in
+            let line = lines.filter { $0.fact.topic == t }.max { ($0.entry.at, $0.entry.id) < ($1.entry.at, $1.entry.id) }
+            if let s = line?.fact.summary.trimmingCharacters(in: .whitespacesAndNewlines), !s.isEmpty, !out.contains(s) { out.append(s) }
+        }
     }
 
     /// The bring lines and deposit of the booking that `stops` tell of, newest first, and nothing from another booking.

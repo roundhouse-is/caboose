@@ -3,10 +3,12 @@ package app.caboose.calendar
 import app.caboose.folders.AgreementTerms
 import app.caboose.folders.BookingTerms
 import app.caboose.folders.Closing
+import app.caboose.folders.FolderCheck
 import app.caboose.folders.FolderTrip
 import app.caboose.folders.Leg
 import app.caboose.folders.Moment
 import app.caboose.folders.RentalBranch
+import app.caboose.folders.Rider
 import app.caboose.folders.Spot
 import app.caboose.folders.Stop
 import app.caboose.folders.TripPlace
@@ -14,6 +16,7 @@ import app.caboose.folders.Zones
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneId
 
 /** The bring lines of one booking as a compact card shows them: same-meaning lines join, a missing answer keeps only the newest. */
 object BringLines {
@@ -66,14 +69,35 @@ object MomentCard {
         /** Where and when a journey ends, which is where the person is after it. */ val arrives: Arrival? = null,
         /** In a notice: nobody knows yet whether the car goes back then or another one starts, see [app.caboose.folders.RentalEnd]. */ val asks: Boolean = false,
         /** In a notice: the times that the mails tell for it, when they are not one. */ val told: List<String> = emptyList(),
+        /** The time that a later mail changed, with its day when that is another one. */ val before: String = "",
+        /** The booking was cancelled and nothing took its place. */ val cancelled: Boolean = false,
+        /** Who goes, with the seats, when that says more than that the person goes. */ val people: List<String> = emptyList(),
+        /** What was agreed for the desk or the door, besides the deposit and the fuel. */ val agreed: List<String> = emptyList(),
+        /** "Return it at Tindvik, not at Selvhaven". */ val elsewhere: String = "",
+        /** "7 minutes to change in Kornmark", and whether that is [short]. */ val change: String = "", val short: Boolean = false,
+        /** What a chat can be asked when it is cancelled. */ val question: String = "",
     ) {
         /** The word that closes it, blank when there is none. */
-        val closing: String get() = if (asks) "" else Closing.word(legType, role)
+        val closing: String get() = if (cancelled) "Done" else if (asks) "" else Closing.word(legType, role)
         val timed: Boolean get() = time != null || times.isNotEmpty()
+        /** The time in large: "From 15:00" for a room, "By 17:00" for what has to be back. */
+        val clock: String get() = (time ?: times.joinToString(" or ")).let { if (it.isEmpty()) "" else if (role == "end" && !asks) "By $it" else if (legType == Leg.STAY) "From $it" else it }
+        /** The button that asks for another one in place of what was cancelled. */
+        val others: String get() = if (question.isEmpty()) "" else "Other " + others(legType)
+        /** From when on it stands on top: 18:00 on the day before for a flight, a return and a check-out, else 07:00 of its day, and midnight
+         *  before an early start. */
+        fun comes(zone: ZoneId): Instant {
+            val z = Zones.of(zoneId) ?: zone
+            return when {
+                legType == Leg.FLIGHT || role == "end" -> day.minusDays(1).atTime(18, 0).atZone(z)
+                timed && at < day.atTime(9, 0).atZone(z).toInstant() -> day.atStartOfDay(z)
+                else -> day.atTime(7, 0).atZone(z)
+            }.toInstant()
+        }
         /** How long before it the notice of the day comes. */
-        val lead: Duration get() = if (legType == Leg.FLIGHT) Duration.ofHours(3) else Duration.ofHours(1)
+        val lead: Duration get() = FolderTrip.lead(legType)
         /** True from the day of the moment on, or from its notice: before that there is nothing to close. */
-        fun closable(now: Instant, today: LocalDate): Boolean = closing.isNotEmpty() && (day <= today || timed && now >= at.minus(lead))
+        fun closable(now: Instant, today: LocalDate): Boolean = closing.isNotEmpty() && (cancelled || day <= today || timed && now >= at.minus(lead))
         /** "Kestrel Cars, 4 Harbour Road": the place and address once, with no town alone claim. */
         val placeLine: String get() {
             val a = address.trim(); val p = company.ifBlank { place }.trim()
@@ -102,6 +126,8 @@ object MomentCard {
             else -> "$company, $place"
         }
     }
+
+    private fun others(type: String) = when (type) { Leg.FLIGHT -> "flights"; Leg.TRAIN -> "trains"; Leg.BUS -> "buses"; Leg.BOAT -> "boats"; Leg.STAY -> "places to stay"; Leg.CAR -> "rental cars"; Leg.TABLE -> "tables"; else -> "" }
 
     private fun plain(s: String) = s.filter(Char::isLetterOrDigit).lowercase()
 
@@ -188,6 +214,7 @@ object MomentCard {
         // Opening hours that were looked up belong to the address that was looked up.
         fun hours(m: Moment) = spot(m).hours.takeUnless { at?.site == "" && spot(m).site.isNotEmpty() && it == TripPlace.of(m.stop.entry.place)?.hours }.orEmpty()
         val title = title(g.first)
+        val change = if (g.first.role == "departure") trip.change(stop) else null
         val (bring, deposit) = BookingTerms.termsFor(stops, trip, terms.agreements)
         return Card(
             day = g.first.day, time = g.times.singleOrNull(), times = if (g.times.size > 1) g.times else emptyList(), conflict = g.times.size > 1,
@@ -205,7 +232,33 @@ object MomentCard {
             role = g.first.role, at = g.begins, past = past(trip, g),
             zoneId = if (g.first.role == "arrival" || g.first.ends) leg.last.zone else leg.from.zone, gateCloses = if (g.first.role == "departure") near.pick { it.stop.leg.closes }.removePrefix("T") else "",
             closed = g.moments.any(trip::closed), arrives = if (leg.moves) arrival(trip, stops) else null,
+            before = before(g.first), people = people(leg.type, stops), agreed = if (g.first.ends) emptyList() else BookingTerms.agreed(stops, trip, terms.agreements),
+            elsewhere = there.firstOrNull { it.ends && elsewhere(it.stop.leg, stops) }?.let { m -> val from = named(m.stop.leg.from); if (from.isEmpty()) "" else "Return it at ${named(m.stop.leg.to)}, not at $from" }.orEmpty(),
+            change = change?.second.orEmpty(), short = change != null && change.first < SHORT, cancelled = leg.cancelled, question = if (leg.cancelled) question(leg, title, g) else "",
         )
+    }
+
+    /** Less than this between two trains is little. */
+    private const val SHORT = 10
+    private fun named(s: Spot) = s.name.ifEmpty { s.street }
+    /** The time that a later mail changed, only for the moment that it was given for. */
+    private fun before(m: Moment): String {
+        val old = if (m.ends) m.stop.endBefore else if (m.role == "departure" || m.role == "start") m.stop.before else ""
+        val day = FolderCheck.date(old); val time = FolderCheck.time(old) ?: FolderTrip.clock(old)
+        return listOfNotNull(day?.takeIf { it != m.day }?.let(FolderTrip::short), time?.toString()).joinToString(", ")
+    }
+    /** Who goes and where they sit. That one person goes says nothing new, so then only the seat stands. */
+    private fun people(type: String, stops: List<Stop>): List<String> {
+        val all = stops.flatMap { it.leg.people }.groupBy { plain(it.name).ifEmpty { it.seat } }.values.map { l -> l.first().copy(seat = l.firstOrNull { it.seat.isNotEmpty() }?.seat.orEmpty()) }
+        fun seat(p: Rider) = if (p.seat.isEmpty()) "" else "seat ${p.seat}"
+        return if (all.size < 2) all.map(::seat).filter { it.isNotEmpty() }.map { it.replaceFirstChar(Char::uppercase) } else all.map { p -> listOf(p.name, seat(p)).filter { it.isNotEmpty() }.joinToString(", ") }
+    }
+    /** What a chat is asked in place of a booking that was cancelled. */
+    private fun question(l: Leg, title: String, g: Group): String {
+        val others = others(l.type); if (others.isEmpty()) return ""
+        val what = if (l.moves) l.type + (if (l.number.isEmpty()) "" else " ${l.number}") + (if (l.from.known) " from ${l.from.name.ifEmpty { l.from.code }}" else "") + (if (l.to.known) " to ${l.to.name.ifEmpty { l.to.code }}" else "")
+            else "booking" + (if (l.name.isEmpty()) "" else " at ${l.name}") + listOf(l.from.address, l.from.name).firstOrNull { it.isNotEmpty() && it != l.name }?.let { ", $it," }.orEmpty()
+        return "My $what on ${FolderTrip.short(g.first.day)}${g.times.firstOrNull()?.let { " at $it" }.orEmpty()} is cancelled. What other $others are there?"
     }
 
     private fun arrival(trip: FolderTrip, stops: List<Stop>): Arrival? = trip.moments().filter { it.role == "arrival" && it.stop in stops }.maxWithOrNull(compareBy({ it.at }, { it.stop.leg.to.address.isNotBlank() }))
@@ -216,11 +269,12 @@ object MomentCard {
         val leg = g.first.stop.leg; val stops = g.moments.map { it.stop }
         fun midnight(): Instant { val z = (Zones.of(if (g.first.ends) leg.last.zone else leg.from.zone) ?: trip.home); return g.first.day.plusDays(1).atStartOfDay(z).toInstant() }
         return when {
+            leg.cancelled -> if (g.times.isEmpty()) g.ends else g.begins
             leg.moves -> trip.moments().filter { it.role == "arrival" && it.stop in stops }.maxOfOrNull { it.at }?.plus(Duration.ofHours(2)) ?: maxOf(midnight(), g.ends)
             g.times.isEmpty() -> g.ends
             leg.type == Leg.CAR -> if (g.first.ends) midnight() else g.ends
             leg.type == Leg.STAY -> if (g.first.ends) g.ends.plus(Duration.ofHours(1)) else g.ends
-            else -> g.ends.plus(Duration.ofHours(2))
+            else -> g.ends
         }
     }
 
@@ -245,6 +299,13 @@ object MomentCard {
             .map { cardOf(trip, terms, it) }.filter { c -> next == null || c.role != next.role || c.sources.none { it in next.sources } }.sortedBy { it.at }
     }
 
+    /** What was cancelled and has nothing in its place, from the mail that says so until its old time or the word of the person. It stands over the card and never in place of it: what is next still has its ticket. */
+    fun cancelled(trip: FolderTrip, terms: AgreementTerms.Result, now: Instant): List<Card> =
+        lost(trip, terms).filter { !it.closed && now < it.past }
+
+    /** Everything that was cancelled, also when it is past or closed: what a card under an answer says of it. */
+    fun lost(trip: FolderTrip, terms: AgreementTerms.Result): List<Card> = joined(trip.lost()).map { cardOf(trip, terms, Group(it, Instant.MIN)) }.sortedBy { it.at }
+
     /** What ends on a later day and is looked for before that. */
     private val lasting = setOf(Leg.CAR, Leg.STAY)
 
@@ -259,7 +320,8 @@ object MomentCard {
     fun returns(trip: FolderTrip, terms: AgreementTerms.Result, entry: Long): Card? = all(trip, terms).firstOrNull { it.legType in lasting && it.role == "end" && entry in it.sources }
 
     fun of(trip: FolderTrip, terms: AgreementTerms.Result, now: Instant, today: LocalDate, same: (String, String) -> Boolean? = { _, _ -> null }): Card? {
-        val open = joined(trip.moments()).filter { l -> l.none(trip::closed) }.map { Group(it, now) }.filter { !it.over && !waits(trip, it.first, now) }.sortedBy { it.at }
+        val all = trip.moments().filter { it.until > now && !trip.closed(it) }
+        val open = joined(trip.moments()).filter { l -> l.none(trip::closed) }.map { Group(it, now) }.filter { !it.over && !waits(trip, it.first, now) && !trip.gives(it.first, all, now) }.sortedBy { it.at }
         val group = open.firstOrNull() ?: return null
         val card = cardOf(trip, terms, group)
         // As FolderTrip.next: another booking with another number, and not one that stands on the same line.

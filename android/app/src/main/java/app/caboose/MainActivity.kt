@@ -488,6 +488,13 @@ class MainActivity : ComponentActivity() {
                             if (f != null) { chat.returnDraft(f); goChat() }
                         }
                     }
+                    LaunchedEffect(Unit) {
+                        FolderDesk.question.filterNotNull().collect { (id, words) ->
+                            FolderDesk.question.value = null
+                            val f = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { FolderDesk.dao(this@MainActivity).one(id) }
+                            if (f != null) { chat.folderDraft(f, words); goChat() }
+                        }
+                    }
                     // Its own effect: a collect never returns, so one placed after another collect is never reached.
                     LaunchedEffect(Unit) {
                         GiftDesk.startIdea.filterNotNull().collect { target ->
@@ -672,7 +679,6 @@ class MainActivity : ComponentActivity() {
                                 app, win, { goSettings("") },
                                 onOpenChat = { id -> chat.open(id); goChat() },
                                 onOpenAt = { id, msgId -> chat.openAt(Place(id, msgId)); goChat() },
-                                onOpenFolder = { fid, at -> ChatNav.openFolder(nav, fid, at) },
                                 onOpenMail = { _ -> goConnectionsRoute() },
                                 onGoOnRun = { _, conv -> if (conv != null) { chat.goOnRun(conv); goChat() } },
                                 onReply = { id -> chat.open(id); goChat(); ComposerFocus.wanted.value = true },

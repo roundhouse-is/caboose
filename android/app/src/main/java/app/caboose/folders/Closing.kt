@@ -40,7 +40,7 @@ data class Closing(val role: String, val leg: Leg, val entries: List<Long> = emp
             type == Leg.CAR -> if (moment == "end") "Returned" else "Picked up"
             type == Leg.STAY -> if (moment == "end") "Checked out" else "Checked in"
             type in Leg.ways -> "On board"
-            type == Leg.TABLE -> ""
+            type == Leg.TABLE || type == Leg.EVENT -> ""
             else -> "Done"
         }
 

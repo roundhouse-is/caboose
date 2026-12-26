@@ -205,7 +205,7 @@ object TravelCodeSharpness {
 
 /** Builds the trip page boarding pass deck strictly from detected codes and model-read [Leg] facts. */
 object BoardingPasses {
-    private val nonMovingLegTypes = setOf(Leg.STAY, Leg.CAR, Leg.TABLE, Leg.OTHER)
+    private val nonMovingLegTypes = setOf(Leg.STAY, Leg.CAR) + Leg.visits
 
     private data class LinkedRow(
         val item: BoardingPassItem,

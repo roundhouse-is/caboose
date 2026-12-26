@@ -89,8 +89,29 @@ class FolderTrip private constructor(internal val state: FolderState, val stops:
             ).filter { it.ends || l.part != Leg.END }
             // Untimed other events stay on their day without appearing in Next.
             s.time == null -> emptyList()
-            else -> listOf(Moment(s, l.title(s.entry.words) + stop, s.day, start, start, role = "start", time = clockText(s.time)))
+            else -> listOf(Moment(s, l.title(s.entry.words) + stop, s.day, start, visited(s, start), role = "start", time = clockText(s.time)))
         }
+    }
+
+    /** When a visit is over: a table and most else two hours after it began, an event at its end or four hours later. */
+    private fun visited(s: Stop, start: Instant): Instant =
+        if (s.leg.type != Leg.EVENT) start.plus(VISIT) else lands(s)?.takeIf { s.endTime != null && it > start } ?: start.plus(VISIT).plus(VISIT)
+    /** True when a visit that has begun gives way: the next booking of [others] is so near that it is time to go. */
+    internal fun gives(m: Moment, others: List<Moment>, now: Instant): Boolean = m.stop.leg.type in Leg.visits && m.at <= now && others.any { it.stop !== m.stop && it.at > m.at && now >= it.at.minus(lead(it.stop.leg.type)) }
+
+    /** The bookings that were cancelled, at the time at which they were booked. */
+    internal fun lost(): List<Moment> = stops.filter { it.leg.cancelled && it.leg.part != Leg.END && !replaced(it) }.flatMap { s -> moments(s).filter { it.role == "departure" || it.role == "start" }.ifEmpty { listOf(untimed(s)) } }
+    /** Another booking of that kind on about that day stands for the one that was cancelled, unless it goes elsewhere. */
+    private fun replaced(s: Stop): Boolean = stops.any { o -> !o.leg.cancelled && o.leg.kin == s.leg.kin && kotlin.math.abs(java.time.temporal.ChronoUnit.DAYS.between(o.day, s.day)) <= 1 &&
+        !(s.leg.moves && (s.leg.from.known && o.leg.from.known && !BookingTerms.near(s.leg.from, o.leg.from) || s.leg.to.known && o.leg.to.known && !BookingTerms.near(s.leg.to, o.leg.to))) }
+    private fun untimed(s: Stop) = Moment(s, s.leg.title(s.entry.words), s.day, begins(s), at(s.day.plusDays(1).atStartOfDay(), s.leg.from.zone))
+
+    /** "7 minutes to change in Kornmark" with the minutes, when the next journey leaves from where [s] arrives. */
+    internal fun change(s: Stop): Pair<Long, String>? {
+        if (!s.leg.moves || s.leg.cancelled) return null
+        val then = legs.filter { it.leg.moves && it !== s && begins(it) > begins(s) && here(s.leg.to, it.leg.from) && together(s.leg, it.leg) }.minByOrNull(::begins) ?: return null
+        val gap = gap(s.leg.end, then.start)?.takeIf { it in 0..CHANGE } ?: return null
+        return gap to "${spoken(gap)} to change in ${s.leg.to.name.ifEmpty { s.leg.to.code }}"
     }
 
     /** The moments of every booking that holds, also those that are over. */
@@ -103,7 +124,7 @@ class FolderTrip private constructor(internal val state: FolderState, val stops:
     }
     /** The bookings of the kinds without a [Moment] when no mail gives a time: they still have a day. */
     internal fun timeless(): List<Moment> = stops.filter { !it.leg.cancelled && it.time == null && !it.leg.moves && it.leg.type != Leg.STAY && it.leg.type != Leg.CAR }
-        .map { s -> Moment(s, s.leg.title(s.entry.words), s.day, begins(s), at(s.day.plusDays(1).atStartOfDay(), s.leg.from.zone)) }
+        .map(::untimed)
     /** The last time the clocks show [t] before it leaves. */
     private fun early(s: Stop, t: LocalTime): LocalDateTime? = s.time?.let { if (t <= it) s.day.atTime(t) else s.day.minusDays(1).atTime(t) }
 
@@ -116,7 +137,7 @@ class FolderTrip private constructor(internal val state: FolderState, val stops:
 
     /** All that is still to come, in its order. Two with the same day, time and place are one line. */
     internal fun lines(now: Instant): List<Moment> {
-        val sorted = moments().filter { it.until > now && !closed(it) }.sortedBy { it.at }
+        val sorted = moments().filter { it.until > now && !closed(it) }.let { l -> l.filter { !gives(it, l, now) } }.sortedBy { it.at }
         fun placeOf(m: Moment): Spot { val l = m.stop.leg; val s = if (l.type == Leg.CAR && !m.ends) l.branch(false) else l.from; return if (s.known) s else s.copy(name = l.name) }
         fun samePlace(a: Spot, b: Spot) = (a.address.isNotEmpty() && b.address.isNotEmpty() && Leg.plain(a.address) == Leg.plain(b.address)) ||
             (a.name.isNotEmpty() && b.name.isNotEmpty() && Leg.plain(a.name) == Leg.plain(b.name))
@@ -179,6 +200,11 @@ class FolderTrip private constructor(internal val state: FolderState, val stops:
         /** How long a ticket is still at hand after the arrival. */
         private val TICKET = Duration.ofHours(2)
         private const val DAY = 1_440L
+        /** A longer stop between two journeys is no change. */
+        private const val CHANGE = 180L
+        private val VISIT = Duration.ofHours(2)
+        /** How long before a booking the notice of the day comes, and when it is time to look at it. */
+        internal fun lead(type: String): Duration = Duration.ofHours(if (type == Leg.FLIGHT) 3 else 1)
         private val brief = DateTimeFormatter.ofPattern("d MMMM", Locale.ENGLISH)
         private val monthDay = DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH)
         private val named = DateTimeFormatter.ofPattern("EEEE d MMMM", Locale.ENGLISH)

@@ -157,21 +157,26 @@ object Ahead {
 
     // ---- the words ----
 
+    /** "19:05 on your phone", blank when both show the same. */
+    fun onPhone(c: MomentCard.Card, zone: ZoneId): String = here(c, zone)?.let { "$it on your phone" }.orEmpty()
+
     private fun by(c: MomentCard.Card) = if (c.legType == Leg.STAY && c.role == "start") "from " else if (c.role == "end" && !c.asks) "by " else ""
     private fun hour(c: MomentCard.Card) = c.time ?: c.times.joinToString(" or ")
     private fun own(c: MomentCard.Card) = c.legType == Leg.CAR || c.legType == Leg.STAY
     private fun small(c: MomentCard.Card) = if (own(c)) c.title.replaceFirstChar(Char::lowercase) else c.title
     /** What it is without a name or a place. */
-    private fun thing(c: MomentCard.Card) = if (own(c)) small(c) else when (c.legType) { Leg.TABLE -> "a table"; in Leg.ways -> "a ${c.legType}"; Closing.APPOINTMENT -> "an appointment"; else -> "a booking" }
+    private fun thing(c: MomentCard.Card) = if (own(c)) small(c) else when (c.legType) { Leg.TABLE -> "a table"; Leg.EVENT -> "an event"; in Leg.ways -> "a ${c.legType}"; Closing.APPOINTMENT -> "an appointment"; else -> "a booking" }
     private fun title(o: One) = if (o.hidden) "Appointment, ${hour(o.card)}" else if (o.card.asks) "Your rental car, ${hour(o.card)}, return or pick-up?" else "${o.card.title}, ${by(o.card)}${hour(o.card)}"
     private fun short(o: One, zone: ZoneId): String {
         val c = o.card
-        val name = when (c.legType) { Leg.CAR -> if (c.asks) "Car return or pick-up" else if (c.role == "end") "Car return" else "Pick-up"; Leg.STAY -> if (c.role == "end") "Check-out" else "Check-in"; Leg.TABLE -> "Table"; in Leg.ways -> c.legType.replaceFirstChar(Char::uppercase); else -> "Booking" }
+        val name = when (c.legType) { Leg.CAR -> if (c.asks) "Car return or pick-up" else if (c.role == "end") "Car return" else "Pick-up"; Leg.STAY -> if (c.role == "end") "Check-out" else "Check-in"; Leg.TABLE -> "Table"; Leg.EVENT -> "Event"; in Leg.ways -> c.legType.replaceFirstChar(Char::uppercase); else -> "Booking" }
         return (if (o.doctor) "Appointment, ${hour(c)}" else "$name ${by(c).ifEmpty { "at " }}${hour(c)}") + (here(c, zone)?.let { ", $it on your phone" } ?: "")
     }
     private fun later(c: MomentCard.Card, zone: ZoneId) = if (c.asks) (if (c.timed) "${there(c, zone)}: " else "") + "${small(c)} ${WHICH.dropLast(1)}" else (if (c.timed) "${by(c)}${there(c, zone)}: " else "") + (if (c.timed) c.title else small(c)) + c.companyShown.let { if (it.isEmpty()) "" else if (c.legType == Leg.STAY) (if (c.role == "end") " of $it" else " at $it") else ", $it" } + (if (c.gateCloses.isEmpty()) "" else ", gate closes ${c.gateCloses}") + (here(c, zone)?.let { ", " + (if (far(c, zone)) "${hour(c)} " else "") + Zones.shown(c.zoneId) } ?: "")
+    /** "Two times are told: 10:00 and 17:00.", blank when there is one. */
+    fun told(c: MomentCard.Card): String = if (c.told.isEmpty()) "" else "${if (c.told.size == 2) "Two" else "${c.told.size}"} times are told: ${c.told.dropLast(1).joinToString(", ")} and ${c.told.last()}."
     /** Where to be, as the card says it, with what the card says of an address that no mail gave. */
-    private fun where(c: MomentCard.Card) = listOf(if (c.asks) WHICH else "", if (c.told.isEmpty()) "" else "${if (c.told.size == 2) "Two" else "${c.told.size}"} times are told: ${c.told.dropLast(1).joinToString(", ")} and ${c.told.last()}.", place(c)).filter { it.isNotEmpty() }.joinToString(" ")
+    private fun where(c: MomentCard.Card) = listOf(if (c.asks) WHICH else "", told(c), place(c)).filter { it.isNotEmpty() }.joinToString(" ")
     private fun place(c: MomentCard.Card) = listOf(c.placeLine.removePrefix("${c.title}, "), if (c.placeLine.contains(c.placeShown)) "" else c.placeShown, c.gateLine).filter { it.isNotEmpty() && it != c.title }.joinToString(", ").let { if (it.isEmpty()) "" else "$it." } +
         listOf(c.found, c.coverLine).filter { it.isNotEmpty() }.joinToString("") { " " + it.trimEnd('.') + "." }
     /** The hour on the phone, when its clock shows another one than that of the place. */

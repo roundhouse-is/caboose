@@ -5,7 +5,7 @@ nonisolated enum Bookings {
     /// `compare` when its time fits neither the place nor the words of the mail.
     struct Booked { let start: String, leg: Leg, doubt: FolderEntry.Doubt? }
 
-    private static let types = ["Flight": Leg.flight, "Train": Leg.train, "Bus": Leg.bus, "Boat": Leg.boat, "Lodging": Leg.stay, "RentalCar": Leg.car, "FoodEstablishment": Leg.table, "Event": Leg.other, "Taxi": Leg.other]
+    private static let types = ["Flight": Leg.flight, "Train": Leg.train, "Bus": Leg.bus, "Boat": Leg.boat, "Lodging": Leg.stay, "RentalCar": Leg.car, "FoodEstablishment": Leg.table, "Event": Leg.event, "Taxi": Leg.other]
     /// Not booked yet, so it is no plan.
     private static let open: Set = ["ReservationPending", "ReservationHold"]
 

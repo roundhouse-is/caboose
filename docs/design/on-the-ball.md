@@ -193,6 +193,20 @@ The first card that needs a start asks for the location, once: "Tell you when to
 | Ends | There, 30 minutes after the booking began, after 2 hours, or when the booking is closed or cancelled, whichever is first | The same. iOS knows no end for it, so Caboose takes it back when it runs next. Until then iOS can still say it |
 | A health folder with the lock on | "On the way to your appointment", also when the lock is turned on later. "You are close to your appointment" stays until that booking changes | "You are there" and no place, also when the lock is turned on later |
 
+## One card for every kind
+
+Every booking is drawn by the same card. What is large and what the button does depends on the kind. `booking-kinds.json` has a case for each row, which both apps read.
+
+| Kind | What the card adds | When it is not so plain |
+|---|---|---|
+| Rental car | Two times when mails disagree | A mail that may tell the return is the pick-up asks "Your rental car, return or pick-up?" and gives both times |
+| Train, bus, ferry | Platform, seats, who travels | A change is said on the card: "Platform 9, was 4" |
+| Flight | Boarding, gate, when the gate closes | The same, for gate and time |
+| Hotel, flat | Check-in, then check-out | Checked in and out by its own days |
+| Table, event | How many people | Out of the way two hours after its time |
+| Visit, appointment | What to bring | In Your health only "An appointment", behind the lock |
+| Cancelled | Red, its words struck through, above the next card. **Other trains** and **Done** | From the mail that says so until its old time |
+
 ## Closing a booking
 
 | Booking | Button |
@@ -222,4 +236,4 @@ A question in the chat of the folder finds the bookings with time, place and tel
 
 ## Not built yet
 
-The later steps of the approved design remain open: a map on the card (step 3, #135), cards for every kind such as parcels, bills, tables and appointments (step 4, #136), one list by day in Timetable, widget and Live (step 5, #137), and looking ahead with one question (step 6). The widget still shows only the next run; no map is drawn on the card yet.
+The later steps of the approved design remain open: a map on the card (step 3, #135), one list by day in Timetable, widget and Live (step 5, #137), and looking ahead with one question (step 6). The widget still shows only the next run; no map is drawn on the card yet.

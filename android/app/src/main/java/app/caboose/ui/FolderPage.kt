@@ -575,9 +575,11 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
                 plan = if (closed) null else ({ said, marks -> away(said) { w -> val old = w.plan(id, marks); { it.undo(id, entries = old) } } }),
                 change = if (closed) null else ({ said, e -> away(said) { w -> val old = w.correct(id, e); { it.undo(id, entries = old) } } }),
                 takeOut = if (closed) null else ({ e -> away("Taken out") { w -> val old = w.takeOut(id, e.id); { it.undo(id, entries = old) } } }),
-                keep = keep, close = { scope.launch { FolderDesk.close(ctx, id) } })
-            val clock = if (trip != null) rememberNow() else null
-            val next = rememberTripNext(f, trip, state, termsResult, clock, mailsRead != null && entriesRead != null, today, bringSame)
+                keep = keep, ask = if (asks) ({ q -> FolderDesk.question.value = id to q }) else null, close = { scope.launch { FolderDesk.close(ctx, id) } })
+            // One booking alone makes no trip, but it has the same card.
+            val booking = trip ?: state.dayTrip.takeIf { shopRole == null }
+            val clock = if (booking != null) rememberNow() else null
+            val next = rememberTripNext(f, booking, state, termsResult, clock, mailsRead != null && entriesRead != null, today, bringSame)
             val tripData = remember(f.trip) { TripData.of(f.trip) }
             val framed = (trip != null || f.kind == Folder.TRIP || f.trip.isNotBlank()) && !tripData.not
             // Not before the mails and entries are in, or a booking would say "You added this" for a moment.

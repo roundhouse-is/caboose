@@ -131,7 +131,44 @@ nonisolated final class FolderTrip: @unchecked Sendable {
             return out
         }
         if s.time == nil { return [] }
-        return [one(l.title(s.entry.words) + stop, s.day, start, start, role: "start", time: s.time.map(Self.shown))]
+        return [one(l.title(s.entry.words) + stop, s.day, start, visited(s, start), role: "start", time: s.time.map(Self.shown))]
+    }
+
+    private static let visit: TimeInterval = 2 * 3_600
+    /// How long before a booking the notice of the day comes, and when it is time to look at it.
+    static func lead(_ type: String) -> TimeInterval { type == Leg.flight ? 3 * 3_600 : 3_600 }
+    /// When a visit is over: a table and most else two hours after it began, an event at its end or four hours later.
+    private func visited(_ s: Stop, _ start: Date) -> Date {
+        guard s.leg.type == Leg.event else { return start + Self.visit }
+        return lands(s).flatMap { s.endTime != nil && $0 > start ? $0 : nil } ?? start + 2 * Self.visit
+    }
+    /// True when a visit that has begun gives way: the next booking of `others` is so near that it is time to go.
+    func gives(_ m: TripMoment, _ others: [TripMoment], _ now: Date) -> Bool {
+        Leg.visits.contains(m.stop.leg.type) && m.at <= now && others.contains { $0.stop.entry.id != m.stop.entry.id && $0.at > m.at && now >= $0.at - Self.lead($0.stop.leg.type) }
+    }
+
+    /// The bookings that were cancelled, at the time at which they were booked.
+    func lost() -> [TripMoment] {
+        stops.filter { $0.leg.cancelled && $0.leg.part != Leg.partEnd && !replaced($0) }.flatMap { s in
+            let l = moments(s).filter { $0.role == "departure" || $0.role == "start" }
+            return l.isEmpty ? [untimed(s)] : l
+        }
+    }
+    /// Another booking of that kind on about that day stands for the one that was cancelled, unless it goes elsewhere.
+    private func replaced(_ s: Stop) -> Bool {
+        func other(_ a: TripSpot, _ b: TripSpot) -> Bool { a.known && b.known && !BookingTerms.near(a, b) }
+        return stops.contains { o in !o.leg.cancelled && o.leg.kin == s.leg.kin && abs(o.day.days(to: s.day)) <= 1 && !(s.leg.moves && (other(s.leg.from, o.leg.from) || other(s.leg.to, o.leg.to))) }
+    }
+    private func untimed(_ s: Stop) -> TripMoment { TripMoment(stop: s, words: s.leg.title(s.entry.words), day: s.day, at: begins(s), until: at(Moment(s.day.plus(days: 1), 0), s.leg.from.zone)) }
+
+    /// A longer stop between two journeys is no change.
+    private static let longest = 180
+    /// "7 minutes to change in Kornmark" with the minutes, when the next journey leaves from where `s` arrives.
+    func change(_ s: Stop) -> (minutes: Int, words: String)? {
+        guard s.leg.moves, !s.leg.cancelled else { return nil }
+        let then = legs.filter { $0.leg.moves && $0.entry.id != s.entry.id && begins($0) > begins(s) && Self.here(s.leg.to, $0.leg.from) && Self.together(s.leg, $0.leg) }.min { begins($0) < begins($1) }
+        guard let then, let gap = Self.gap(s.leg.end, then.start), (0...Self.longest).contains(gap) else { return nil }
+        return (gap, "\(Self.spoken(gap)) to change in \(s.leg.to.name.isEmpty ? s.leg.to.code : s.leg.to.name)")
     }
 
     /// The moments of every booking that holds, also those that are over.
@@ -146,7 +183,7 @@ nonisolated final class FolderTrip: @unchecked Sendable {
     /// The bookings of the kinds without a `TripMoment` when no mail gives a time: they still have a day.
     func timeless() -> [TripMoment] {
         stops.filter { !$0.leg.cancelled && $0.time == nil && !$0.leg.moves && $0.leg.type != Leg.stay && $0.leg.type != Leg.car }
-            .map { s in TripMoment(stop: s, words: s.leg.title(s.entry.words), day: s.day, at: begins(s), until: at(Moment(s.day.plus(days: 1), 0), s.leg.from.zone)) }
+            .map(untimed)
     }
     /// How long after its time a rental can still be picked up.
     private static let late: TimeInterval = 3 * 3_600
@@ -163,10 +200,13 @@ nonisolated final class FolderTrip: @unchecked Sendable {
     }
     func inOrder(_ l: [TripMoment]) -> [TripMoment] { l.enumerated().sorted { ($0.element.at, $0.offset) < ($1.element.at, $1.offset) }.map(\.element) }
     /// When the first of what is still to come is over, and what is next may be another thing.
-    func changes(_ now: Date) -> Date? { allMoments().map(\.until).filter { $0 > now }.min() }
+    func changes(_ now: Date) -> Date? {
+        // A visit gives way when the next one is near, so that is a change as well.
+        allMoments().flatMap { [$0.until, $0.at - Self.lead($0.stop.leg.type)] }.filter { $0 > now }.min()
+    }
     /// All that is still to come, in its order. Two with the same day, time and place are one line.
     func lines(_ now: Date) -> [TripMoment] {
-        let sorted = inOrder(allMoments().filter { $0.until > now && !closed($0) })
+        let open = allMoments().filter { $0.until > now && !closed($0) }, sorted = inOrder(open.filter { !gives($0, open, now) })
         func placeOf(_ m: TripMoment) -> TripSpot { let l = m.stop.leg, s = l.type == Leg.car && !m.ends ? l.branch(false) : l.from; return s.known ? s : { var x = s; x.name = l.name; return x }() }
         func samePlace(_ a: TripSpot, _ b: TripSpot) -> Bool {
             (!a.address.isEmpty && !b.address.isEmpty && Leg.plain(a.address) == Leg.plain(b.address)) ||
