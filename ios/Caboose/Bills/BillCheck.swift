@@ -129,19 +129,10 @@ nonisolated enum BillCheck {
         guard (1...2).contains(p[1].count), p[1].allSatisfy(\.isNumber), let part = Int(p[1]) else { return nil }
         return whole * 100 + (p[1].count == 1 ? part * 10 : part)
     }
-    private static let money = Finder(#"(-\s?)?(?<![\d.,])(\d{1,3}(?:([.,'\x{2019}])\d{3})(?:\3\d{3})*|\d+)([.,])(\d{2})(?!\d|[.,]\d|\s?%)"#)
-    private static let spaced = Finder(#"(-\s?)?(?<![\d.,])(\d{1,3}(?:([.,'\x{2019}\x{00A0}\x{202F} ])\d{3})(?:\3\d{3})*|\d+)([.,])(\d{2})(?!\d|[.,]\d|\s?%)"#)
-    /// Every amount with two decimals, in cents. `spaces` also takes "1 949.75" as one, which Swiss bills print.
-    static func amounts(_ s: String, spaces: Bool = false) -> [Int] {
-        (spaces ? spaced : money).groups(s).compactMap { g in
-            guard let whole = g[2], let part = g[5], g[3] == nil || g[3] != g[4], let n = Int(whole.filter(\.isNumber)), n < 1_000_000_000_000, let c = Int(part) else { return nil }
-            return (n * 100 + c) * (g[1] == nil ? 1 : -1)
-        }
-    }
     private static let round = Finder(#"^\D{0,6}(\d{1,3}(?:[.,' ]\d{3})+|\d{1,9})(?:[.,][-\x{2013}\x{2014}]+)?\D{0,6}$"#)
     /// One amount in words of its own, also "240 Euro".
     static func one(_ s: String) -> Int? {
-        let all = amounts(s, spaces: true)
+        let all = BillSums.sums(s)
         if all.count == 1, all[0] > 0 { return all[0] }
         return all.isEmpty ? round.groups(s).first?[1].flatMap { Int($0.filter(\.isNumber)) }.flatMap { $0 > 0 ? $0 * 100 : nil } : nil
     }

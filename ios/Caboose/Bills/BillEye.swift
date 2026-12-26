@@ -168,6 +168,6 @@ nonisolated enum BillEye {
     /// An amount is printed with its own signs, and a whole one often without its cents.
     private static func shows(_ line: String, _ name: String, _ value: String) -> Bool {
         guard name == "amount", let c = BillCheck.cents(value) else { return BillCheck.bare(line).contains(BillCheck.bare(value)) }
-        return BillCheck.amounts(line, spaces: true).contains(c) || c % 100 == 0 && BillRead.quoted("\(c / 100)", line) != nil
+        return BillRead.holds(line, c) || c % 100 == 0 && BillRead.quoted("\(c / 100)", line) != nil
     }
 }

@@ -35,9 +35,11 @@ nonisolated extension Bill {
     /// The lines that a person has to compare.
     var amber: Bool { !matched && [payee, account, amount, reference, due, particulars, codeField, biller].contains { $0.mark == .compare } }
     /// Nothing is open any more and it can go to the bank app. A code may leave the amount to the person.
-    var ready: Bool { kind == .pay && differs.isEmpty && !amber && whole && !asksCoin }
+    var ready: Bool { kind == .pay && differs.isEmpty && !amber && whole && !asksCoin && !asksSum }
     /// The paper leaves the currency of its sum open.
     var asksCoin: Bool { coins?.isEmpty == false && amount.value != nil }
+    /// A gap in the sum can part two numbers.
+    var asksSum: Bool { sums?.isEmpty == false && amount.value != nil }
     var whole: Bool {
         let destination = scheme == "au" ? biller.value != nil && reference.value != nil : account.value != nil
         return payee.value != nil && destination && (amount.value != nil || code != nil)
@@ -197,8 +199,9 @@ extension ChatModel {
         scanning = "Asking your server about the bill"
         let model = app.list?.helper ?? app.model(.chat)
         let said = model.isEmpty ? nil : await app.server.ask(model, BillAsk.system(open), BillAsk.words(lines), session: "bill", seconds: 60)
-        let coded = b.code != nil
+        let coded = b.code != nil, blank = b.amount.value == nil
         b.add(BillRead.kept(BillAsk.answer(said ?? ""), lines, today: Self.today()).filter { !coded || $0.key == "due" })
+        if blank, let v = b.amount.value, let either = BillRead.either(lines, v) { b.setAmount(either[0], mark: .compare); b.sums = either }
         b.unread = said?.isEmpty != false && BillAsk.needs(b)
     }
     /// What `bill_read` does: reads a file or photo of this chat, or this chat's newest letter or bill card, and shows its card after the answer.
@@ -311,6 +314,8 @@ extension ChatModel {
     }
     func forgetReminder(_ e: Entry) { BillBell.drop(e.id); change(e) { $0.reminder = nil } }
 
+    /// The person said which of the two sums it is.
+    func pick(_ e: Entry, sum: String) { change(e) { $0.setAmount(sum, mark: .printed) } }
     /// The person said which currency the bill is in, blank for one that is not in the list.
     func pick(_ e: Entry, coin: String) { change(e) { $0.setAmount($0.amount.value, currency: coin, mark: $0.amount.mark) } }
     func pick(_ e: Entry, account: String) { change(e) { $0.account = .init(account, .sum); $0.accounts = [] } }

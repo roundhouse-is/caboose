@@ -17,8 +17,8 @@ nonisolated struct BillSums {
     /// Each sum at the words of a total, of the first rank on the paper.
     private var printed: Set<Int> = []
 
-    init(_ lines: [String]) {
-        let each = lines.map(Self.sums)
+    init(_ lines: [String], behind: Bool = false) {
+        let each = lines.map { Self.sums($0, behind: behind) }
         self.lines = lines; self.each = each
         let words = lines.indices.map { i in i > 0 && each[i].count == 1 && each[i - 1].isEmpty && lines[i].count(where: \.isLetter) <= 4 ? "\(lines[i - 1]) \(lines[i])" : lines[i] }
         self.words = words
@@ -176,19 +176,19 @@ nonisolated struct BillSums {
     private static let most = 200, mostTax = 22, mostRate = 28
     private static func word(_ s: String) -> Finder { Finder("(?i)" + s) }
     private static let names = [
-        word(#"\bzahlbetrag|\bzahlungsbetrag|\bzu zahlen(de[rn]?)?\b|\boffene[rn]? (betrag|saldo|rest)|\bnoch offen|^offen\b|\bnachzahlung|\bnachforderung|\b(amount|total|balance) (now )?(due|payable|outstanding)\b|\bamount (to pay|owed)|\bnet [aàÀ] payer|\breste [aàÀ] payer|\bsolde\b"#),
+        word(#"\bzahlbetrag|\bzahlungsbetrag|\bzu zahlen(de[rn]?)?\b|\boffene[rn]? (betrag|saldo|rest)|\bte betalen\b|\bstill (due|owed|open|to pay)\b|\bnoch offen|^offen\b|\bnachzahlung|\bnachforderung|\b(amount|total|balance) (now )?(due|payable|outstanding)\b|\bamount (to pay|owed)|\bnet [aàÀäÄ] payer|\breste [aàÀäÄ] payer|\bsolde\b"#),
         word(#"\brechnungsbetrag|\bgesamtbetrag|\bgesamtsumme|\bendbetrag|\bendsumme|\bbruttobetrag|\brechnungssumme|\b(invoice|grand) total\b|\btotal amount\b"#),
         word(#"\bsumme\b|\bgesamt\b|\btotal\b|\bbetrag\b|\bamount\b"#)
     ]
     private static let rest = word(#"\brestbetrag|\brestsumme|\brestzahlung|^rest\b|\bremaining (amount|balance)\b"#)
     /// What is left when this bill is paid.
     private static let after = word(#"\bnach (dieser|der|zahlung)\b|\bafter (this|payment)|\bapr[eèÈ]s\b"#)
-    private static let notTotal = word(#"zwischensumme|sub-?total|\bnetto|\bnet\b(?! [aàÀ] payer)|\bsteuerbetrag|\bskonto|\bdiscount|\bmindest|sous-total|\b(ex|excl|excluding|without|before)\b\.? (vat|tax|gst)|\bohne (mwst|mehrwertsteuer|umsatzsteuer|ust|steuer)|\bexkl|\bzzgl|\bzuz[uüÜ]e?glich|^(?!.*\bttc\b).*\b(ht|hors taxes?)\b"#)
+    private static let notTotal = word(#"zwischensumme|sub-?total|\bnetto|\bnet\b(?! [aàÀäÄ] payer)|\bsteuerbetrag|\bskonto|\bdiscount|\bmindest|sous-total|\b(ex|excl|excluding|without|before)\b\.? (vat|tax|gst)|\bohne (mwst|mehrwertsteuer|umsatzsteuer|ust|steuer)|\bexkl|\bzzgl|\bzuz[uüÜ]e?glich|^(?!.*\bttc\b).*\b(ht|hors taxes?)\b"#)
     /// Of the bill before this one.
     private static let earlier = word(#"\bvorherig|\bvorjahr|\bvormonat|\bletzte[rn]? (rechnung|abrechnung)|\balter saldo|\bsaldovortrag|\bprevious|\bprior\b|\blast (bill|invoice|statement|month|period)|\bbrought forward|pr[eéÉ]c[eéÉ]dent|\bancien solde"#)
     /// Of the time after it.
     private static let later = word(#"künftig|\bnächste|\bneue[rn]? (abschl|monat)|\bmonatliche[rn]? abschl|\bfuture\b|\bnext (bill|month|payment|instal)|\bprochain"#)
-    private static let paid = word(#"abz[uüÜ]e?glich|\babzgl|\bless\b|\bminus\b|\b(bereits|schon) (\p{L}+ )?(ge|be|er|ab|ein|über|ver)|\b(gezahlte|bezahlte|erhaltene)|\bgeleistete[nrs]? (\p{L}+ )?(zahl|anzahl|abschl|vorausz|teilz)|\beingegangen|\bzahlungseingang|\balready|\bpayments? (received|made|to date)|(?<!be )(?<!not )(?<!if )\bpaid\b|\bd[eéÉ]j[aàÀ]|\bvers[eéÉ]e?s?\b|\bguthaben|\bcredit\b(?! card)|\bavoir\b"#)
+    private static let paid = word(#"abz[uüÜ]e?glich|\babzgl|\bless\b|\bminus\b|\b(bereits|schon) (\p{L}+ )?(ge|be|er|ab|ein|über|ver)|\b(gezahlte|bezahlte|erhaltene)|\bgeleistete[nrs]? (\p{L}+ )?(zahl|anzahl|abschl|vorausz|teilz)|\beingegangen|\bzahlungseingang|\balready|\bpayments? (received|made|to date)|(?<!be )(?<!not )(?<!if )\bpaid\b|\bd[eéÉ]j[aàÀäÄ]|\bvers[eéÉ]e?s?\b|\bguthaben|\bcredit\b(?! card)|\bavoir\b"#)
     private static let part = word(#"anzahlung|abschl[aäÄ]g|vorauszahlung|teilzahlung|\bakonto|\bdown ?payment|\bprepayment|\badvance payment|\bdeposit\b|\bacompte"#)
     private static let cheaper = word(#"\bskonto|\bdiscount|\brabatt|\bnachlass|\bremise\b|\bescompte"#)
     /// Only for who pays early.
@@ -203,21 +203,12 @@ nonisolated struct BillSums {
 
     // MARK: Money
 
-    private static let sign = #"€|EUR|Euro|CHF|Fr\.|USD|AUD|NZD|INR|Rs\.?|₹|\$|GBP|£"#
-    private static let money = try! NSRegularExpression(pattern: #"(?i)(?<![\d.,'])((?:"# + sign + #")\s?)?(\d{1,3}(?:[.,'\x{00A0}\x{202F} \x{2019}]\d{3})+[.,]\d{2}|\d{1,9}[.,]\d{2}|\d{1,9}(?=,-{1,2}|\s?(?:€|EUR\b|Euro\b|CHF\b)))(?![\d'])(?![.,]\d)(?:,-{1,2})?(\s?(?:"# + sign + "))?")
-    private static let percent = Finder(#"^\s*%"#), day = Finder(#"^\d{1,2}\.(0[1-9]|1[0-2])$"#), dot = Finder(#"^\.(\s|$)"#)
     private static let minus = Finder(#"(^|\s)[-\x{2212}\x{2013}]\s?$"#), less = Finder(#"^\s?-(\s|$)"#)
-    /// The sums of a line in cents as the Android app reads them (`Amounts`), one with a minus below zero.
-    static func sums(_ line: String) -> [Int] {
+    /// The sums of a line in cents, one with a minus below zero. With `behind` a gap in one parts two numbers, see `Priced.tail`.
+    static func sums(_ line: String, behind: Bool = false) -> [Int] {
         let l = line as NSString
-        return money.matches(in: line, range: NSRange(location: 0, length: l.length)).compactMap { m in
-            let raw = l.substring(with: m.range(at: 2)), rest = l.substring(from: m.range.upperBound), head = l.substring(to: m.range.location)
-            if percent.hit(rest) { return nil }
-            // "10.12." in a sentence is a day.
-            if day.hit(raw), dot.hit(rest), m.range(at: 1).location == NSNotFound, m.range(at: 3).location == NSNotFound { return nil }
-            let part = raw.count > 2 && ".,".contains(raw.dropLast(2).last!)
-            guard let n = Int(raw.filter(\.isNumber)) else { return nil }
-            return (part ? n : n * 100) * (minus.hit(head) || less.hit(rest) ? -1 : 1)
+        return Amounts.of(line).compactMap { m in
+            BillCheck.cents(behind ? m.tail ?? m.text : m.text).map { $0 * (minus.hit(l.substring(to: m.at.location)) || less.hit(l.substring(from: m.at.upperBound)) ? -1 : 1) }
         }
     }
 }

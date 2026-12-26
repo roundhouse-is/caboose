@@ -113,6 +113,7 @@ struct BillCard: View {
         let live = self.live
         if let d = bill.differs.first { differ(d) }
         else if bill.accounts.count > 1 { accounts }
+        else if bill.asksSum { sums }
         else if bill.asksCoin { coins }
         else if bill.unread { unread }
         else if !bill.whole { incomplete }
@@ -212,6 +213,13 @@ struct BillCard: View {
         Group {
             Text("This bill has \(bill.accounts.count) accounts. Which one gets the money?").voice(.strong)
             ForEach(bill.accounts, id: \.self) { a in Button { chat.pick(entry, account: a) } label: { Text(PaymentPicture.spaced(a)) }.buttonStyle(OutlineButton()) }
+        }
+    }
+    private var sums: some View {
+        Group {
+            Text(BillWords.whichSum).voice(.strong)
+            ForEach(bill.sums ?? [], id: \.self) { s in Button(Bill.money(s, bill.currency) ?? s) { chat.pick(entry, sum: s) }.buttonStyle(OutlineButton()) }
+            Button("Type the details") { sheet = .form }.buttonStyle(OutlineButton())
         }
     }
     private var coins: some View {
@@ -359,10 +367,10 @@ enum BillSheet: Identifiable {
 
 /// What a card says about what does not fit.
 enum BillWords {
-    /// For a bank app that gets the picture of the code and no link: what to do there.
     static let noServer = "Some details were not found, and your server does not answer. Try again later, or type them from the bill."
     /// There is no server that could answer later.
     static let notSetUp = "Some details were not found. Type them from the bill."
+    static let whichSum = "The numbers on the bill can be read in two ways. How much is it?"
     static let whichCoin = "The bill does not say clearly which currency this is. Which one is it?"
     static let otherCoin = "Another currency"
     static func coin(_ code: String) -> String {
@@ -374,6 +382,7 @@ enum BillWords {
         default: "\(Locale(identifier: "en").localizedString(forCurrencyCode: code) ?? code) (\(code))"
         }
     }
+    /// For a bank app that gets the picture of the code and no link: what to do there.
     static let opensEmpty = "Your bank app opens empty."
     static let fromCode = "Read from the QR code"
     static let scanSteps = ["Start a transfer in your bank app.", "Tap its scan icon.", "Pick the code from your photos."]

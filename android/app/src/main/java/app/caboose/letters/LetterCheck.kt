@@ -148,9 +148,10 @@ object LetterCheck {
 
     /** What the amount reader of main found for the one step [step], with its line on [page]. */
     private fun mainSum(step: LetterItem, page: String, coin: (String) -> String): MainSum? {
-        val inQuote = Amounts.of(step.quote)
+        // Thousands without cents are typed by the person, see [owed].
+        val inQuote = Amounts.of(step.quote).filterNot { it.round }
         val from = if (inQuote.isNotEmpty()) step.quote else step.words
-        val m = (if (inQuote.isNotEmpty()) inQuote else Amounts.of(step.words)).singleOrNull() ?: return null
+        val m = (if (inQuote.isNotEmpty()) inQuote else Amounts.of(step.words).filterNot { it.round }).singleOrNull() ?: return null
         val currency = coin(m.currency ?: return null)
         if (partOfBlankThousands(from, m.at.first)) return null
         val at = line(page, m.value) ?: return null

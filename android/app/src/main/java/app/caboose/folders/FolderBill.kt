@@ -188,6 +188,7 @@ object FolderBill {
         val rule = ruled(text, codes, LocalDate.ofEpochDay(0))
         if (rule.kind == Bill.SEVERAL) return Bill.SEVERAL
         if (answered != ACCOUNT && rule.differs.any { it.field == "account" }) return ACCOUNT
+        if (server == false && rule.sums.isNotEmpty()) return READINGS
         val sum = BillTotals.cents(amount) ?: return ""; val ruled = rule.amount?.let(BillTotals::cents); val paper = BillRead.sums(text)
         val coded = codes.mapNotNull { app.caboose.bills.BillCode.read(it)?.amount?.let(BillTotals::cents) }
         // Of several totals with the same words the server may read a larger one than the rules. A smaller one can be a sum before tax.

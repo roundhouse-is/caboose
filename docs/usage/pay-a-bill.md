@@ -24,6 +24,8 @@ A bill with a payment code needs no server. A bill with only words is read on th
 
 The currency is the one on the paper. When it is not clear, the card shows the amount without one and asks. A paper that says it was paid, such as a receipt, is no bill to pay.
 
+A space in a sum can stand between thousands or part a quantity from a price. When the bill does not settle it, the card shows both sums and you pick one.
+
 ## The card
 
 | Word beside a line | Meaning |

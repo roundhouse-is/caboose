@@ -205,7 +205,12 @@ fun BillCardRow(m: Message, desk: BillDesk, prefs: Prefs, temporary: Boolean) {
             }
         }
         val asksNow = n.way != null && !held && !back
-        val asksCoin = b.coins.isNotEmpty() && b.amount != null && !asksNow
+        val asksSum = b.sums.isNotEmpty() && b.amount != null && !asksNow
+        if (asksSum) {
+            Text(BillSay.WHICH_SUM, style = T.bold, color = C.text)
+            b.sums.forEach { s -> PaperChoice(BillSay.amount(s, b.currency), "") { desk.edit(m) { it.sum(s) } } }
+        }
+        val asksCoin = b.coins.isNotEmpty() && b.amount != null && !asksNow && !asksSum
         if (asksCoin) {
             Text(BillSay.WHICH_COIN, style = T.bold, color = C.text)
             b.coins.forEach { c -> PaperChoice(BillSay.coin(c), "") { desk.edit(m) { it.coin(c) } } }
@@ -221,7 +226,7 @@ fun BillCardRow(m: Message, desk: BillDesk, prefs: Prefs, temporary: Boolean) {
         else if (left != null) {
             Text(glue(left.line), style = T.bold, color = C.text)
             PrimaryButton(left.button, Modifier.fillMaxWidth()) { live.bill?.let { c -> desk.edit(m) { it.left(BillsPage.details(c.info), left.left) } } }
-        } else if (asksCoin) {}
+        } else if (asksCoin || asksSum) {}
         else if (incomplete) Text("Type what is missing from the bill.", style = T.small, color = C.text2)
         else if (b.look.isNotEmpty() && !n.matched) {
             Text("Compare the amber lines with your bill.", style = T.body, color = C.text)
@@ -242,7 +247,7 @@ fun BillCardRow(m: Message, desk: BillDesk, prefs: Prefs, temporary: Boolean) {
         if (!asksNow) n.remindOn?.let { Text("Reminder on ${BillSay.date(it, today)}.", style = T.small, color = C.text2) }
         // At most two ways besides the bank app stand as buttons; the rest is in More, in the same order on both phones.
         val showCode = !held && left == null && destination != null && b.payee != null && n.ready && n.took != false && PaymentPicture.code(b) != null
-        val copyDetails = !held && left == null && destination != null && b.payee != null && n.took != false && !copyOnly
+        val copyDetails = !held && left == null && destination != null && b.payee != null && n.took != false && !copyOnly && !asksSum
         if (showCode || copyDetails) ButtonPair {
             if (showCode) OutlineButton("Show the code") { ask = BillAsk.Code }
             if (copyDetails) OutlineButton("Copy details") { copyAll(); ask = BillAsk.Copy }

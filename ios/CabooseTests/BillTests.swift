@@ -24,9 +24,21 @@ struct BillTests {
             let id = c["id"]?.text ?? "", e = try #require(c["expect"]?.fields)
             let b = BillRead.read((c["pages"]?.items ?? []).map(words), codes: (c["codes"]?.items ?? []).compactMap { $0["text"]?.text }, today: today)
             let got = ["kind": b.kind.rawValue, "payee": b.payee.value, "account": b.account.value, "amount": b.amount.value, "currency": b.currency.isEmpty ? nil : b.currency, "reference": b.reference.value, "due": b.due.value, "mark": b.amount.mark.rawValue]
-            for f in e where f.key != "coins" { #expect(got[f.key] == .some(f.value.text), "\(id): \(f.key)") }
+            for f in e where !["coins", "sums"].contains(f.key) { #expect(got[f.key] == .some(f.value.text), "\(id): \(f.key)") }
             #expect(b.coins ?? [] == words(c["expect"]?["coins"]), "\(id): coins")
+            if let want = c["expect"]?["sums"] { #expect(b.sums ?? [] == words(want), "\(id): sums") }
         }
+    }
+    @Test func aGapInASumIsReadBothWays() throws {
+        for c in try all("sums") {
+            let line = c["line"]?.text ?? "", whole = (c["cents"]?.items ?? []).compactMap(\.count), behind = c["behind"]?.items?.compactMap(\.count) ?? whole
+            #expect(BillSums.sums(line) == whole, "\(line)")
+            #expect(BillSums.sums(line, behind: true) == behind, "\(line) behind")
+        }
+    }
+    @Test func aModelThatTakesOneSideOfAGapIsNotEnough() {
+        #expect(BillRead.either(["To pay 1 250,00"], "250.00") == ["1250.00", "250.00"])
+        #expect(BillRead.either(["To pay 1 250,00", "250,00"], "250.00") == nil && BillRead.either(["To pay 250,00"], "250.00") == nil)
     }
     @Test func everyBillIsReadAsBothAppsHaveToReadIt() throws {
         for c in try all("bills") {
@@ -141,7 +153,7 @@ struct BillTests {
         #expect(BillCheck.days("am 31.2.2026, 1. März 2027, December 28, 2026 und 2026-12-01") == ["2027-03-01", "2026-12-28", "2026-12-01"])
         #expect(BillCheck.days("À payer avant le 10 janvier 2027, puis le 1er août 2027, 3 de enero de 2027, 4 dicembre 2026") == ["2027-01-10", "2027-08-01", "2027-01-03", "2026-12-04"])
         #expect(BillCheck.days("Rechnung 12 Positionen 2026, 3 Marken 2026-12-10").first == "2026-12-10")
-        #expect(BillCheck.amounts("1.234,56 € 1,234.56 10.12.2026 19,00 % 5,99") == [123_456, 123_456, 599])
+        #expect(BillSums.sums("1.234,56 € 1,234.56 10.12.2026 19,00 % 5,99") == [123_456, 123_456, 599])
         #expect(BillCheck.one("240 Euro") == 24_000 && BillCheck.one("EUR 1.200,-") == 120_000 && BillCheck.one("12 oder 13") == nil)
     }
     @Test func theLinkOfSlovakBanksIsMadeFromTheFields() {

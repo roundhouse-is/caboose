@@ -233,8 +233,6 @@ nonisolated enum FolderBill {
         var rule = BillRead.read([text.components(separatedBy: "\n")], codes: codes, today: today)
         // What a UPI code names is no bank account: it stays in the code, which is the way to pay.
         if rule.scheme == "upi" { rule.account = .init() }
-        // A paper without any account or code tells the rules nothing, as on Android: then only the model's checked words count.
-        if codes.isEmpty, [.pay, .nothing].contains(rule.kind), rule.scheme != "au", rule.scheme != "nz", rule.account.value == nil, rule.accounts.isEmpty, rule.wrong.isEmpty { rule = Bill(); rule.kind = .nothing }
         if rule.amount.value == nil, codes.isEmpty { rule.currency = "" }
         if rule.amount.value != nil, codes.isEmpty, let sum = BillRead.gross(text) { rule.amount.value = sum }
         return rule
@@ -250,6 +248,7 @@ nonisolated enum FolderBill {
         let rule = ruled(text, codes, today: "1970-01-01")
         if rule.kind == .several { return Bill.Kind.several.rawValue }
         if answered != account, rule.differs.contains(where: { $0.field == account }) { return account }
+        if server == false, rule.sums != nil { return readings }
         guard let sum = BillTotals.cents(sum) else { return "" }
         let paper = BillRead.sums(text), coded = codes.compactMap { BillCode.read($0)?.amount.flatMap(BillTotals.cents) }
         if let own = rule.amount.value.flatMap(BillTotals.cents) {
@@ -508,7 +507,7 @@ nonisolated enum FolderBill {
         let dated = due.isEmpty ? [] : lines.filter { BillCheck.days($0).contains(due) }
         if let l = dated.first(where: { paying.hit($0) }) ?? dated.last { return l }
         if let l = lines.first(where: { daysWord.hit($0) }) { return l }
-        if let c = BillCheck.cents(amount), let l = lines.first(where: { BillCheck.amounts($0).contains(c) }) { return l }
+        if let c = BillCheck.cents(amount), let l = lines.first(where: { BillRead.holds($0, c) }) { return l }
         return lines.first ?? ""
     }
 

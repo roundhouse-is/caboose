@@ -170,7 +170,8 @@ struct BillForm: View {
     private func fill() {
         payee = bill.payee.value ?? ""; reference = bill.reference.value ?? ""
         account = (bill.account.value ?? bill.wrong.first).map(PaymentPicture.spaced) ?? ""
-        amount = bill.amount.value?.replacingOccurrences(of: ".", with: Locale.current.decimalSeparator ?? ".") ?? ""
+        // With two ways to read the sum the person types it, and does not confirm the first by saving another field.
+        amount = bill.asksSum ? "" : bill.amount.value?.replacingOccurrences(of: ".", with: Locale.current.decimalSeparator ?? ".") ?? ""
         particulars = bill.particulars.value ?? ""; code = bill.codeField.value ?? ""; biller = bill.biller.value ?? ""
         if let d = BillCheck.date(bill.due.value) { hasDue = true; due = d }
     }

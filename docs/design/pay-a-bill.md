@@ -208,6 +208,7 @@ The card is drawn by the app, not through [`ui_show`](../architecture/generative
 | Details are missing and the server cannot be reached | "Some details were not found, and your server does not answer. Try again later, or type them from the bill." |
 | Details are missing and no server is set up | "Some details were not found. Type them from the bill." There is no **Try again** |
 | The paper does not say clearly which currency it is | "The bill does not say clearly which currency this is. Which one is it?" with the ones it can be. The amount has no currency until then |
+| A space in the sum can part two numbers, such as "2 250,00" | "The numbers on the bill can be read in two ways. How much is it?" with both sums. When the lines of the bill add up to one of them, that one counts and nothing is asked. Nor is anything asked where the paper is in a language or currency that writes thousands so, such as French or Swedish, or at words that name what is to pay, such as "Rechnungsbetrag": it is one number there, and the person compares it. No code and no copying until then |
 | Bank app did not take it | **It did not work**, then the next way, **Send the original bill**, **Save picture**, **Copy details**. On Android also "Caboose will try another way first next time." when there is one |
 | Bank app was removed | "Your bank app is gone. Pick another one." |
 | Already paid | "You marked this bill as paid on 3 December." |

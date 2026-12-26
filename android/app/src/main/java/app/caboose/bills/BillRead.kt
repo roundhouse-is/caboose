@@ -52,6 +52,8 @@ data class Bill(
     val confirmed: String? = null,
     /** The paper leaves its currency open: the person picks one of these. [currency] is null until then. */
     val coins: List<String> = emptyList(),
+    /** A gap in the sum can part two numbers, as in "2 250,00": the person picks one of these. [amount] is the first of them until then. */
+    val sums: List<String> = emptyList(),
 ) {
     /** What a person has to compare with the paper before it goes to the bank. */
     val look: List<String> get() = listOf("payee" to marks.payee, "account" to marks.account, "amount" to marks.amount, "reference" to marks.reference,
@@ -67,7 +69,7 @@ data class Bill(
         val changed = value != amount || currency != this.currency
         fun stays(code: String?) = code?.takeIf { !changed || BillCode.read(it)?.let { c -> (c.kind == BillCode.UPI || c.kind == BillCode.SWISS) && c.amount == null && !c.misread && c.currency == currency } == true }
         val nextRaw = stays(raw); val nextLink = stays(link)
-        return copy(amount = value, currency = currency, coins = if (currency == null) coins else emptyList(), marks = marks.copy(amount = mark), raw = nextRaw, link = nextLink,
+        return copy(amount = value, currency = currency, coins = if (currency == null) coins else emptyList(), sums = sums.takeIf { value == amount && mark == Mark.compare }.orEmpty(), marks = marks.copy(amount = mark), raw = nextRaw, link = nextLink,
             rawBefore = raw?.takeIf { nextRaw == null } ?: rawBefore, linkBefore = link?.takeIf { nextLink == null } ?: linkBefore)
     }
 
@@ -111,10 +113,27 @@ data class Found(val page: Int, val text: String)
 /** Reads a bill by rule, on the phone. [pages] are its words, page by page. */
 object BillRead {
     fun read(pages: List<String>, codes: List<Found>, today: LocalDate): Bill {
-        val words = Words(pages.flatMap { it.lines() }.map { it.trim() }.filter { it.isNotEmpty() }, today)
+        val words = words(pages.joinToString("\n"), today)
+        fun Bill.open() = if (words.either.isEmpty() || amount != words.total?.money?.text || marks.amount == Mark.code) this else copy(sums = words.either, marks = marks.copy(amount = Mark.compare))
         val paid = codes.mapNotNull { BillCode.read(it.text) }.groupBy { it.same }.values.map { same -> same.minBy { ORDER.indexOf(it.kind) } to same.firstNotNullOfOrNull { it.link } }
         if (paid.size > 1) return Bill(Bill.SEVERAL, due = words.due?.first?.toString(), marks = Marks(due = words.due?.second ?: Mark.missing), options = paid.map { it.first })
-        return paid.firstOrNull()?.let { (c, link) -> of(c, words).copy(link = link) } ?: plain(words)
+        return paid.firstOrNull()?.let { (c, link) -> of(c, words).copy(link = link).open() } ?: plain(words).open()
+    }
+
+    /**
+     * The words of a paper by the reading of its sums that adds up. A price of one that is as large as the end of the total proves nothing: "5 days at
+     * 250,00" and "Total 1 250,00". Where a gap can part a quantity from a price and nothing on the paper tells which it is, [Words.either] has the
+     * two sums. A quantity stands in a row or at a plain "Total", never at words such as "Amount due".
+     */
+    private fun words(text: String, today: LocalDate): Words {
+        val lines = text.lines().map { it.trim() }.filter { it.isNotEmpty() }; val whole = Words(lines, today)
+        if (whole.money.none { it.tail != null }) return whole
+        val behind = Words(lines, today, behind = true); val a = whole.total; val b = behind.total
+        if (a == null || b == null || a.money.text == b.money.text) return if (b?.mark == Mark.adds && a?.mark != Mark.adds) behind else whole
+        val adds = a.mark == Mark.adds
+        if (!adds && behind.above { behind.counted(it, first = true) || behind.counted(it) }) return behind
+        if (if (adds) !behind.above { behind.counted(it) } else (a.rank < 2 || Amounts.gapped(whole.raw)) && !behind.above { true }) return whole
+        return Words(lines, today, either = listOf(a.money.text, b.money.text))
     }
 
     /** One of several payments on the same bill, picked by the person. When it asks for another sum than the one they confirmed on the letter, they say which one is right. */
@@ -134,7 +153,7 @@ object BillRead {
         val m = if (c.kind == BillCode.UPI) m0.copy(payee = Mark.compare, amount = if (c.amount != null) Mark.compare else m0.amount) else m0
         val differs = listOfNotNull(
             w?.accounts?.good?.takeIf { it.isNotEmpty() && c.account != null && c.account !in it }?.let { Differ("account", c.account!!, it.first()) },
-            sum?.takeIf { c.amount != null && BigDecimal(c.amount).let { a -> w.money.none { m -> m.value.compareTo(a) == 0 } } }?.let { Differ("amount", c.amount!!, it.money.text, c.currency) },
+            sum?.takeIf { c.amount != null && BigDecimal(c.amount).let { a -> w.money.none { m -> m.value.compareTo(a) == 0 || m.tail?.compareTo(a) == 0 } } }?.let { Differ("amount", c.amount!!, it.money.text, c.currency) },
         )
         return Bill(
             kind = w?.kind ?: Bill.PAY, payee = c.payee, account = c.account, amount = c.amount ?: sum?.money?.text, currency = c.currency, reference = c.reference ?: ref?.first, due = c.due ?: due?.first?.toString(),
@@ -194,22 +213,22 @@ object BillRead {
 
     private val EURO = "AD AT BE BG CY DE EE ES FI FR GR HR IE IT LT LU LV MC MT NL PT SI SK SM".split(" ").toSet()
 
-    internal class Total(val money: Money, val mark: Mark, /** What its currency can be, see [BillCoin.of]. */ val coins: List<String>, /** The largest sum on the line of the total, when the others there are its net sum and its tax. */ val gross: Money?) { val currency get() = coins.singleOrNull() }
-    private fun total(text: String) = Words(text.lines().map { it.trim() }.filter { it.isNotEmpty() }, LocalDate.ofEpochDay(0)).total
+    internal class Total(val at: Int, val rank: Int, val money: Money, val mark: Mark, /** What its currency can be, see [BillCoin.of]. */ val coins: List<String>, /** The largest sum on the line of the total, when the others there are its net sum and its tax. */ val gross: Money?) { val currency get() = coins.singleOrNull() }
+    private fun total(text: String) = words(text, LocalDate.ofEpochDay(0)).total
     /** The total with its tax, when both stand on one line, such as "Gesamtbetrag 48,50 EUR inkl. 7,74 EUR MwSt". The card of a bill asks about such a line. */
     fun gross(text: String): String? = total(text)?.gross?.text
     /** The sums of a line in cents, one with a minus below zero. */
-    internal fun cents(line: String): List<Long> = Amounts.of(line).map { m -> m.value.movePointRight(2).toLong().let { if (MINUS.containsMatchIn(line.take(m.at.first)) || LESS.containsMatchIn(line.drop(m.at.last + 1))) -it else it } }
+    internal fun cents(line: String, behind: Boolean = false): List<Long> = Amounts.of(line).map { if (behind) it.behind else it }.map { m -> m.value.movePointRight(2).toLong().let { if (MINUS.containsMatchIn(line.take(m.at.first)) || LESS.containsMatchIn(line.drop(m.at.last + 1))) -it else it } }
     /** What the sums on [text] say of each other. */
-    internal fun sums(text: String): BillSums = Words(text.lines().map { it.trim() }.filter { it.isNotEmpty() }, LocalDate.ofEpochDay(0)).paper
+    internal fun sums(text: String): BillSums = words(text, LocalDate.ofEpochDay(0)).paper
 
     /** The fields that the words of a bill give, each by its own rule of docs/design/pay-a-bill.md. */
-    internal class Words(private val lines: List<String>, private val today: LocalDate) {
+    internal class Words(private val lines: List<String>, private val today: LocalDate, behind: Boolean = false, val either: List<String> = emptyList()) {
         val raw = lines.joinToString("\n")
         val accounts = BillCheck.accounts(raw)
-        private val sums = lines.map(Amounts::of)
+        private val sums = lines.map { l -> Amounts.of(l).map { if (behind) it.behind else it } }
         val money = sums.flatten()
-        internal val paper = BillSums(lines, lines.map(::cents))
+        internal val paper = BillSums(lines, lines.map { cents(it, behind) })
 
         private fun labelled(re: Regex): String? = lines.indices.firstNotNullOfOrNull { i ->
             val m = re.find(lines[i]) ?: return@firstNotNullOfOrNull null
@@ -242,7 +261,7 @@ object BillRead {
             val label = if (paper.rank(lines[at]) == null && at > 0) lines[at - 1] else ""
             val one = hits.distinctBy { it.second.value }.size == 1
             val again = named.any { it.first != at && it.second.value == m.value }
-            Total(m, if (one && sums[at].size == 1 && (again || adds(sums.take(hits.first().first).mapNotNull { it.lastOrNull()?.value }, m.value))) Mark.adds else Mark.compare, BillCoin.at(m, lines[at], label, raw),
+            Total(at, best, m, if (one && sums[at].size == 1 && (again || adds(sums.take(hits.first().first).mapNotNull { it.lastOrNull()?.value }, m.value))) Mark.adds else Mark.compare, BillCoin.at(m, lines[at], label, raw),
                 gross = if (TAXED.containsMatchIn(lines[at])) sums[at].maxByOrNull { it.value } else null)
         }
 
@@ -252,6 +271,18 @@ object BillRead {
             for (i in from until above.size) { s += above[i]; if (s.compareTo(total) == 0) return@any true; if (s > total) break }
             false
         }
+
+        /** At least two lines above the total give it, and each of them [fits]. */
+        fun above(fits: (String) -> Boolean): Boolean = total?.let { t ->
+            val rows = (0 until t.at).filter { sums[it].isNotEmpty() }
+            rows.indices.any { from ->
+                var s = BigDecimal.ZERO
+                for (i in from until rows.size) { if (!fits(lines[rows[i]])) break; s += sums[rows[i]].last().value; if (i > from && s.compareTo(t.money.value) == 0) return@any true }
+                false
+            }
+        } == true
+        /** A number stands before the last sum of [l], or before its [first], as a quantity does. */
+        fun counted(l: String, first: Boolean = false) = Amounts.of(l).let { if (first) it.first() else it.last() }.let { it.tail != null || COUNT_BEFORE.containsMatchIn(l.take(it.at.first)) }
 
         private val number: String? = named(INVOICE, TOKEN)
 
@@ -339,7 +370,7 @@ object BillRead {
     }
 
     /** True for a receipt or another paper that says that its sum was paid. */
-    fun paid(text: String, today: LocalDate): Boolean = Words(text.lines().map { it.trim() }.filter { it.isNotEmpty() }, today).paid
+    fun paid(text: String, today: LocalDate): Boolean = words(text, today).paid
 
     /** The edge of a word, spelled out: Android and the JVM do not agree whether a word can start with "Ü". */
     private const val EDGE = "(?:(?<![\\p{L}\\d])(?=[\\p{L}\\d])|(?<=[\\p{L}\\d])(?![\\p{L}\\d]))"
@@ -364,16 +395,17 @@ object BillRead {
     private val PURPOSE = r("^(verwendungszweck|zahlungsreferenz|zahlungsgrund|payment reference|reference for payment|referenz(nummer)?|reference( number| no\\.?)?|kassenzeichen|buchungszeichen)\\b(\\s*\\([^)]*\\))?")
     private val ASK = r("\\b(bitte|please)\\b.*\\b(angeben|angabe|geben sie|state|quote|include|mention|use)\\b|\\b(unter|mit) angabe\\b|\\b(angeben|quote)\\b")
     private val INVOICE = r("\\b(rechnungs?[- ]?(nummer|nr\\b\\.?)|rechnung\\s+(nr\\b\\.?|nummer)|beleg-?(nummer|nr\\b\\.?)|bescheid-?(nummer|nr\\b\\.?)|invoice\\s*(number|no\\b\\.?|id|#)|bill (number|no\\b\\.?))")
+    private val COUNT_BEFORE = Regex("(?:^|\\s)\\d{1,4}\\s*$")
     private val CUSTOMER = r("\\b(kunden-?(nummer|nr\\b\\.?)|mitglieds-?(nummer|nr\\b\\.?)|vertrags-?(nummer|nr\\b\\.?)|(customer|member|account) (number|no\\b\\.?))")
     private val TOKEN = Regex("[A-Za-z0-9][A-Za-z0-9/._-]*\\d[A-Za-z0-9/._-]*|\\d")
     private val RF = Regex("\\bRF\\d{2}(?: ?[A-Z0-9]{1,4}){1,6}\\b")
     private val PAYEE = r("^(angaben zum )?(zahlungsempfänger(in)?|empfänger(in)?|kontoinhaber(in)?|begünstigte[rn]?|payee|beneficiary( name)?|account (holder|name|owner)|(konto / )?zahlbar an|pay(able)? to|make payment to|" +
-        "name of( the)? account holder|name des kontoinhabers|(op|ten) name van|t\\. ?n\\. ?v\\.|(naam )?rekeninghouder|begunstigde|b[eéÉ]n[eéÉ]ficiaire|titulaire du compte|[aàÀ] l['\u2019]ordre de|beneficiario|intestatario( del)?( conto)?|titular de la cuenta)(?![\\p{L}])|" +
+        "name of( the)? account holder|name des kontoinhabers|(op|ten) name van|t\\. ?n\\. ?v\\.|(naam )?rekeninghouder|begunstigde|b[eéÉ]n[eéÉ]ficiaire|titulaire du compte|[aàÀäÄ] l['\u2019]ordre de|beneficiario|intestatario( del)?( conto)?|titular de la cuenta)(?![\\p{L}])|" +
         "\\b(zahlung|überweisung|überweisen( sie)?( bitte)?( den betrag)?) an\\b(?! die folgende| folgende| das)")
     private val FIRM = Regex("\\b(GmbH|mbH|AG|KG|OHG|UG|GbR|PartG|eG|SE|Ltd|LLC|Inc|SARL|BV|NV|Srl)\\b|\\be\\. ?[VK]\\.|\\b(S\\.A|B\\.V|S\\.r\\.l)\\.?")
     private val LABEL = r("^(iban|bic|swift|bank|betrag|amount|konto(nummer)?|blz|verwendungszweck|referenz|reference|zahlungsempfänger|empfänger|kontoinhaber|kreditinstitut|währung|datum|name|rechnungs|kunden|fällig|zahlbar|unterschrift)")
     private val ISSUED = r("\\b(rechnungsdatum|belegdatum|ausstellungsdatum|datum|invoice date|date of issue|issue date|date)\\b")
-    private val DUE = r("\\b(zahlbar|zu zahlen|zu begleichen|begleichen sie\\b.*|überweisen\\b.*|zahlung\\b.*|zahlen sie\\b.*) bis( spätestens)?( zum)?\\b|\\bfällig(keit)?(sdatum|stag)?( am| bis| zum| zum:)?\\b|\\bzahlungstermin\\b|\\bzahlungsziel\\b|\\bdue( date| by| on)?\\b|\\b(payable|pay|paid) (by|before|until)\\b")
+    private val DUE = r("\\b(zahlbar|zu zahlen|zu begleichen|begleichen sie\\b.*|überweisen\\b.*|zahlung\\b.*|zahlen sie\\b.*) bis( spätestens)?( zum)?\\b|\\bfällig(keit)?(sdatum|stag)?( am| bis| zum| zum:)?\\b|\\bzahlungstermin\\b|\\bzahlungsziel\\b|\\bdue( date| by| on)?\\b|\\b[aàÀäÄ] (r[eéÉ]gler|payer) avant( le)?\\b|\\b(betaal|betalen|voldoen) v[oó][oó]r\\b|\\b(payable|pay|paid) (by|before|until)\\b")
     private val UNTIL = r("\\b(bis( spätestens)?( zum)?|until|by|before)\\s+(?=\\d)")
     private val PAY_WORDS = r("betrag|ausgleich|begleich|überweis|\\bzahl|\\bpay|\\bsettle|\\bamount")
     private val CUT_OFF = r("berücksichtigt|eingegangen|verbucht|gebucht|zahlungseingang|considered|received|processed|credited|booked")

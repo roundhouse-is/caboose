@@ -3149,8 +3149,7 @@
       "region": "AU",
       "pages": [["Please transfer 84.30 AUD by 18 January 2027 to account 12345678, reference RE-4711."]],
       "said": {"about": "A payment is due.", "items": [{"kind": "do", "words": "Pay the bill", "label": "pay", "quote": "Please transfer 84.30 AUD by 18 January 2027 to account 12345678, reference RE-4711."}]},
-      "expect": {"sum": "84.30 AUD", "payIt": true},
-      "iosExpect": {"confirm": "84.30 AUD", "payIt": true}
+      "expect": {"sum": "84.30 AUD", "payIt": true}
     },
     {
       "id": "minus-after-sum",

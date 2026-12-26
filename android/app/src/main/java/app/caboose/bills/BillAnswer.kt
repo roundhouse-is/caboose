@@ -49,7 +49,10 @@ internal object BillAnswer {
         val codeField = (b.codeField ?: k["code"])?.take(12)
         val biller = b.biller ?: k["biller"]
         val amount = if (b.amount == null && sum != null) b.withAmount(sum.text, b.currency ?: sum.currency ?: said["amount"]?.let { onPage(page, it) }?.let { BillCoin.of(it, page).singleOrNull() }, Mark.compare) else b
+        // The model took one side of a gap, and the page can mean the other one too.
+        val either = if (sum == null) null else page.lines().flatMap(Amounts::of).let { l -> l.firstOrNull { it.tail != null && (it.value.compareTo(sum.value) == 0 && !Amounts.gapped(page) || it.tail.compareTo(sum.value) == 0) }.takeIf { l.none { it.tail == null && it.value.compareTo(sum.value) == 0 } } }
         return amount.copy(
+            amount = either?.text ?: amount.amount, sums = either?.let { listOf(it.text, it.behind.text) }.orEmpty().ifEmpty { amount.sums },
             payee = b.payee ?: k["payee"], reference = reference, due = b.due ?: due,
             particulars = particulars, codeField = codeField, biller = biller,
             marks = amount.marks.copy(

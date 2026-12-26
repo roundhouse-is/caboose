@@ -49,10 +49,24 @@ class BillCasesTest {
             val o = c.jsonObject; val e = o.getValue("expect").jsonObject
             val b = BillRead.read(o.list("pages").map(::words), o.list("codes").map { Found(1, it.jsonObject.str("text")!!) }, today)
             val got = mapOf("kind" to b.kind, "payee" to b.payee, "account" to b.account, "amount" to b.amount, "currency" to b.currency, "reference" to b.reference, "due" to b.due, "mark" to b.marks.amount.name)
-            (e.keys - "coins").filter { got[it] != e.str(it) }.map { "${o.str("id")}: $it was ${got[it]}, not ${e.str(it)}" } +
-                listOf(e.list("coins").map { it.jsonPrimitive.content }).filter { it != b.coins }.map { "${o.str("id")}: coins were ${b.coins}, not $it" }
+            (e.keys - "coins" - "sums").filter { got[it] != e.str(it) }.map { "${o.str("id")}: $it was ${got[it]}, not ${e.str(it)}" } +
+                listOf(e.list("coins").map { it.jsonPrimitive.content }).filter { it != b.coins }.map { "${o.str("id")}: coins were ${b.coins}, not $it" } +
+                listOfNotNull(e["sums"]?.jsonArray?.map { it.jsonPrimitive.content }).filter { it != b.sums }.map { "${o.str("id")}: sums were ${b.sums}, not $it" }
         }
         assertEquals("", wrong.joinToString("\n"))
+    }
+
+    @Test fun `a gap in a sum is read both ways`() = assertEquals("", all.list("sums").map { it.jsonObject }.flatMap { c ->
+        fun cents(k: String) = c.list(k).map { it.jsonPrimitive.content.toLong() }
+        val line = c.str("line")!!; val whole = cents("cents"); val behind = cents("behind").ifEmpty { whole }
+        listOf(BillRead.cents(line) to whole, BillRead.cents(line, behind = true) to behind).filter { it.first != it.second }.map { "$line: ${it.first}, not ${it.second}" }
+    }.joinToString("\n"))
+
+    @Test fun `a model that takes one side of a gap is not enough`() {
+        fun filled(page: String) = BillAnswer.fill(Bill(), page, mapOf("amount" to "250,00"), today)
+        assertEquals("1250.00" to listOf("1250.00", "250.00"), filled("To pay 1 250,00").let { it.amount to it.sums })
+        assertEquals("250.00" to emptyList<String>(), filled("To pay 1 250,00\n250,00").let { it.amount to it.sums })
+        assertEquals("1250.00", BillNote(filled("To pay 1 250,00")).also { assertFalse(it.ready) }.sum("1250.00").also { assertTrue(it.bill.sums.isEmpty()) }.bill.amount)
     }
 
     @Test fun `every code is read by its standard or not at all`() = all.list("codes").forEach { c ->

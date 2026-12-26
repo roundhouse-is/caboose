@@ -139,19 +139,19 @@ internal class BillSums(private val lines: List<String>, private val each: List<
         const val EDGE = "(?:(?<![\\p{L}\\d])(?=[\\p{L}\\d])|(?<=[\\p{L}\\d])(?![\\p{L}\\d]))"
         fun r(s: String) = Regex(s.replace("\\b", EDGE), RegexOption.IGNORE_CASE)
         val TOTALS = listOf(
-            r("\\bzahlbetrag|\\bzahlungsbetrag|\\bzu zahlen(de[rn]?)?\\b|\\boffene[rn]? (betrag|saldo|rest)|\\bnoch offen|^offen\\b|\\bnachzahlung|\\bnachforderung|\\b(amount|total|balance) (now )?(due|payable|outstanding)\\b|\\bamount (to pay|owed)|\\bnet [aàÀ] payer|\\breste [aàÀ] payer|\\bsolde\\b"),
+            r("\\bzahlbetrag|\\bzahlungsbetrag|\\bzu zahlen(de[rn]?)?\\b|\\boffene[rn]? (betrag|saldo|rest)|\\bte betalen\\b|\\bstill (due|owed|open|to pay)\\b|\\bnoch offen|^offen\\b|\\bnachzahlung|\\bnachforderung|\\b(amount|total|balance) (now )?(due|payable|outstanding)\\b|\\bamount (to pay|owed)|\\bnet [aàÀäÄ] payer|\\breste [aàÀäÄ] payer|\\bsolde\\b"),
             r("\\brechnungsbetrag|\\bgesamtbetrag|\\bgesamtsumme|\\bendbetrag|\\bendsumme|\\bbruttobetrag|\\brechnungssumme|\\b(invoice|grand) total\\b|\\btotal amount\\b"),
             r("\\bsumme\\b|\\bgesamt\\b|\\btotal\\b|\\bbetrag\\b|\\bamount\\b"),
         )
         val REST = r("\\brestbetrag|\\brestsumme|\\brestzahlung|^rest\\b|\\bremaining (amount|balance)\\b")
         /** What is left when this bill is paid. */
         val AFTER = r("\\bnach (dieser|der|zahlung)\\b|\\bafter (this|payment)|\\bapr[eèÈ]s\\b")
-        val NOT_TOTAL = r("zwischensumme|sub-?total|\\bnetto|\\bnet\\b(?! [aàÀ] payer)|\\bsteuerbetrag|\\bskonto|\\bdiscount|\\bmindest|sous-total|\\b(ex|excl|excluding|without|before)\\b\\.? (vat|tax|gst)|\\bohne (mwst|mehrwertsteuer|umsatzsteuer|ust|steuer)|\\bexkl|\\bzzgl|\\bzuz[uüÜ]e?glich|^(?!.*\\bttc\\b).*\\b(ht|hors taxes?)\\b")
+        val NOT_TOTAL = r("zwischensumme|sub-?total|\\bnetto|\\bnet\\b(?! [aàÀäÄ] payer)|\\bsteuerbetrag|\\bskonto|\\bdiscount|\\bmindest|sous-total|\\b(ex|excl|excluding|without|before)\\b\\.? (vat|tax|gst)|\\bohne (mwst|mehrwertsteuer|umsatzsteuer|ust|steuer)|\\bexkl|\\bzzgl|\\bzuz[uüÜ]e?glich|^(?!.*\\bttc\\b).*\\b(ht|hors taxes?)\\b")
         /** Of the bill before this one. */
         val BEFORE = r("\\bvorherig|\\bvorjahr|\\bvormonat|\\bletzte[rn]? (rechnung|abrechnung)|\\balter saldo|\\bsaldovortrag|\\bprevious|\\bprior\\b|\\blast (bill|invoice|statement|month|period)|\\bbrought forward|pr[eéÉ]c[eéÉ]dent|\\bancien solde")
         /** Of the time after it. */
         val LATER = r("künftig|\\bnächste|\\bneue[rn]? (abschl|monat)|\\bmonatliche[rn]? abschl|\\bfuture\\b|\\bnext (bill|month|payment|instal)|\\bprochain")
-        val PAID = r("abz[uüÜ]e?glich|\\babzgl|\\bless\\b|\\bminus\\b|\\b(bereits|schon) (\\p{L}+ )?(ge|be|er|ab|ein|über|ver)|\\b(gezahlte|bezahlte|erhaltene)|\\bgeleistete[nrs]? (\\p{L}+ )?(zahl|anzahl|abschl|vorausz|teilz)|\\beingegangen|\\bzahlungseingang|\\balready|\\bpayments? (received|made|to date)|(?<!be )(?<!not )(?<!if )\\bpaid\\b|\\bd[eéÉ]j[aàÀ]|\\bvers[eéÉ]e?s?\\b|\\bguthaben|\\bcredit\\b(?! card)|\\bavoir\\b")
+        val PAID = r("abz[uüÜ]e?glich|\\babzgl|\\bless\\b|\\bminus\\b|\\b(bereits|schon) (\\p{L}+ )?(ge|be|er|ab|ein|über|ver)|\\b(gezahlte|bezahlte|erhaltene)|\\bgeleistete[nrs]? (\\p{L}+ )?(zahl|anzahl|abschl|vorausz|teilz)|\\beingegangen|\\bzahlungseingang|\\balready|\\bpayments? (received|made|to date)|(?<!be )(?<!not )(?<!if )\\bpaid\\b|\\bd[eéÉ]j[aàÀäÄ]|\\bvers[eéÉ]e?s?\\b|\\bguthaben|\\bcredit\\b(?! card)|\\bavoir\\b")
         val PART = r("anzahlung|abschl[aäÄ]g|vorauszahlung|teilzahlung|\\bakonto|\\bdown ?payment|\\bprepayment|\\badvance payment|\\bdeposit\\b|\\bacompte")
         val CHEAPER = r("\\bskonto|\\bdiscount|\\brabatt|\\bnachlass|\\bremise\\b|\\bescompte")
         /** Only for who pays early. */

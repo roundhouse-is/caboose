@@ -1,16 +1,28 @@
 import Foundation
 
-/// One amount of money in a line of words. `text` is as 1234.56.
-nonisolated struct Priced { let value: Decimal, text: String, currency: String?, at: NSRange }
+/// One amount of money in a line of words. `text` is as 1234.56. `tail` is what it is when a gap in it parts two numbers: "2 250,00" is 2250.00,
+/// or 250.00 after a quantity. Nil when it can only be read in one way.
+nonisolated struct Priced {
+    let value: Decimal, text: String, currency: String?, at: NSRange
+    var tail: String?
+    /// Thousands without cents, such as 1.234 EUR.
+    var round = false
+}
 
-/// Amounts as papers print them, in German and English. What can be read in two ways is not read.
+/// Amounts as papers print them. The same as Amounts.kt of the Android app, and both are held to `sums` in bills.json.
 nonisolated enum Amounts {
-    private static let sign = #"€|EUR|Euro|CHF|Fr\.|USD|\$|GBP|£"#
-    private static let amount = Finder("(?i)(?<![\\d.,'])((?:\(sign))\\s?)?" + #"(\d{1,3}(?:[.,' \x{00A0}\x{202F}\x{2019}]\d{3})+[.,]\d{2}|\d{1,9}[.,]\d{2}|\d{1,9}(?=,-{1,2}|\s?(?:€|EUR\b|Euro\b|CHF\b)))(?![\d'])(?![.,]\d)(?:,-{1,2})?"# + "(\\s?(?:\(sign)))?")
+    private static let sign = #"€|EUR|Euro|CHF|Fr\.|USD|AUD|NZD|CAD|INR|Rs\.?|₹|\$|GBP|£|PLN|zł|CZK|Kč|SEK|NOK|DKK|kr"#
+    /// A space of any width, as a paper prints it or as reading a picture puts one in.
+    private static let gap = #"[ \t\x{00A0}\x{2000}-\x{200A}\x{202F}]"#
+    /// Thousands with one and the same mark between them, or with gaps.
+    private static let grouped = #"\d{1,3}(?:(?:G\d{3})+|(?:G?['\x{2019}\x{2018}´`]G?\d{3})+|(?:G?\.G?\d{3})+|(?:G?,G?\d{3})+)"#
+    private static let split = #"(?:G[.,]G?|[.,]G)\d{2}"#, marked = #"G?(?:€|EUR\b|Euro\b|CHF\b)"#
+    private static let amount = Finder((#"(?i)(?<![\d.,'\x{2019}])((?:[€₹$£]|(?<!\p{L})(?:S))\s?)?("# + "\(grouped)(?:[.,]\\d{2}|\(split)(?=G?(?:S)|\\s*$))|\\d{1,9}[.,]\\d{2}|\\d{1,9}\(split)(?=G?(?:S))|\(grouped)(?=,-{1,2}|\(marked))|\\d{1,9}(?=,-{1,2}|\(marked))"
+        + #")(?![\d'])(?![.,]\d)(?:,-{1,2})?(\s?(?:S))?"#).replacingOccurrences(of: "G", with: gap).replacingOccurrences(of: "(?:S)", with: "(?:\(sign))"))
     private static let day = Finder(#"^\d{1,2}\.\d{2}$"#), ends = Finder(#"^\.(\s|$)"#)
 
     private static func currency(_ s: String?) -> String? {
-        switch (s ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased() { case "€", "eur", "euro": "EUR"; case "chf", "fr.": "CHF"; case "usd", "$": "USD"; case "gbp", "£": "GBP"; default: nil }
+        switch (s ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased() { case "€", "eur", "euro": "EUR"; case "chf", "fr.": "CHF"; case "usd", "$": "USD"; case "gbp", "£": "GBP"; case "aud": "AUD"; case "nzd": "NZD"; case "cad": "CAD"; case "inr", "rs", "rs.", "₹": "INR"; case "pln", "zł": "PLN"; case "czk", "kč": "CZK"; case "sek": "SEK"; case "nok": "NOK"; case "dkk": "DKK"; default: nil }
     }
     /// True when `value` holds an amount with its currency, such as EUR 99.00: money, never a number of a matter.
     static func money(_ value: String) -> Bool { of(value).contains { $0.currency != nil } }
@@ -20,10 +32,20 @@ nonisolated enum Amounts {
             if after.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("%") { return nil }
             // "10.12." in a sentence is a day.
             if day.hit(raw), ends.hit(after), (1...12).contains(Int(raw.suffix(2)) ?? 0), m[1] == nil, m[3] == nil { return nil }
-            let cents = raw.count > 2 && ".,".contains(raw.suffix(3).first!), digits = raw.filter(\.isNumber), whole = cents ? digits.dropLast(2) : digits[...]
-            let front = whole.drop { $0 == "0" }, text = (front.isEmpty ? "0" : String(front)) + "." + (cents ? String(digits.suffix(2)) : "00")
-            guard let v = Decimal(string: text, locale: Locale(identifier: "en_US_POSIX")) else { return nil }
-            return Priced(value: v, text: text, currency: currency(m[1]) ?? currency(m[3]), at: at)
+            // With the sign right before it nothing else can stand between the two.
+            let tail = m[1] != nil ? nil : gaps.places(raw).reversed().lazy.map { (raw as NSString).substring(from: $0.upperBound) }.first { alone.hit(gaps.replacing($0) { _ in "" }) }
+            guard let v = number(raw) else { return nil }
+            return Priced(value: v.0, text: v.1, currency: currency(m[1]) ?? currency(m[3]), at: at, tail: tail.flatMap(number)?.1, round: raw.count > 3 && !raw.allSatisfy(\.isNumber) && gaps.replacing(raw) { _ in "" }.suffix(3).allSatisfy(\.isNumber))
         }
+    }
+    /// Papers in these languages and currencies part the thousands with a gap, so "1 250,00" on them is one number.
+    private static let written = Finder(#"(?i)(?<!\p{L})(?:facture|montant|[aàÀäÄ] payer|tva|ttc|faktura|fakt[uú]ra|f[oöÖ]rfall\w*|forfall\w*|lasku|er[aäÄ]p[aäÄ]iv[aäÄ]|zap[lł]aty|splatnosti|chf|sek|nok|pln|czk|zł|Kč)(?!\p{L})"#)
+    static func gapped(_ page: String) -> Bool { written.hit(page) }
+
+    private static let gaps = Finder(gap), alone = Finder(#"^[1-9]\d{0,8}(?:[.,]\d{2})?$"#)
+    private static func number(_ s: String) -> (Decimal, String)? {
+        let raw = gaps.replacing(s) { _ in "" }, cents = raw.count > 2 && ".,".contains(raw.suffix(3).first!), digits = raw.filter(\.isNumber), whole = cents ? digits.dropLast(2) : digits[...]
+        let front = whole.drop { $0 == "0" }, text = (front.isEmpty ? "0" : String(front)) + "." + (cents ? String(digits.suffix(2)) : "00")
+        return Decimal(string: text, locale: Locale(identifier: "en_US_POSIX")).map { ($0, text) }
     }
 }

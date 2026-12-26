@@ -137,7 +137,7 @@ data class BillNote(
     fun madeFrom(from: app.caboose.scan.PaperSource) = copy(medical = from.medical)
     val ready get() = with(bill) {
         val destination = if (scheme == Bill.AU) biller != null && reference != null else account != null
-        kind == Bill.PAY && destination && payee != null && amount != null && coins.isEmpty() && differs.isEmpty() && (matched || look.isEmpty())
+        kind == Bill.PAY && destination && payee != null && amount != null && coins.isEmpty() && sums.isEmpty() && differs.isEmpty() && (matched || look.isEmpty())
     }
     fun row(chat: String, at: Long, file: String?) = Message(conversationId = chat, role = "system", content = Json.encodeToString(this), createdAt = at, kind = KIND, mediaPath = file)
     fun on(m: Message) = m.copy(content = Json.encodeToString(this))
@@ -198,6 +198,9 @@ data class BillNote(
         } ?: this
         return when (plain(account)) { plain(d.print) -> pick(d, true); plain(d.code) -> pick(d, false); else -> this }
     }
+
+    /** The person said which of the two sums it is. */
+    fun sum(picked: String): BillNote = copy(bill = bill.withAmount(picked, bill.currency, Mark.printed))
 
     /** The person said which currency the bill is in, or null for one that is not in the list. */
     fun coin(picked: String?): BillNote = copy(bill = bill.withAmount(bill.amount, picked).copy(coins = emptyList()))
@@ -290,6 +293,7 @@ object BillSay {
     const val NO_SERVER = "Some details were not found, and your server does not answer. Try again later, or type them from the bill."
     /** There is no server that could answer later. */
     const val NOT_SET_UP = "Some details were not found. Type them from the bill."
+    const val WHICH_SUM = "The numbers on the bill can be read in two ways. How much is it?"
     const val WHICH_COIN = "The bill does not say clearly which currency this is. Which one is it?"
     const val OTHER_COIN = "Another currency"
     fun coin(code: String): String = when (code) { "EUR" -> "Euro (€)"; "CHF" -> "Swiss francs (CHF)"; "GBP" -> "Pounds (£)"; "USD" -> "US dollars ($)"

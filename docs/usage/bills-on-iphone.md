@@ -34,6 +34,8 @@ It reads codes on German, Austrian, other euro, Swiss, Slovak and Indian UPI bil
 
 When something is missing, tap **Type the details**. An account number with a mistake in it is not taken.
 
+A space in a sum can stand between thousands or part a quantity from a price. When the bill does not settle it, the card shows both sums and you pick one.
+
 When a bill comes from a payee and account that are not kept yet, the card asks once: "Keep Musterstrom and this account for next time?" **Keep** saves them for next time. **Not now** keeps nothing and does not ask again on this bill. The next bill from that payee asks again.
 
 ## Hand it to the bank

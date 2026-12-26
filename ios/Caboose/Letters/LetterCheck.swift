@@ -165,9 +165,9 @@ nonisolated enum LetterCheck {
         return n <= 3
     }
 
-    /// What the amount reader of main found for the one step `step`, with its line on `page`.
+    /// What the amount reader of main found for the one step `step`, with its line on `page`. Thousands without cents are typed by the person.
     private static func mainSum(_ step: LetterItem, _ page: String, _ local: (String) -> String) -> MainSum? {
-        let inQuote = Amounts.of(step.quote), list = inQuote.isEmpty ? Amounts.of(step.words) : inQuote, from = inQuote.isEmpty ? step.words : step.quote
+        let inQuote = Amounts.of(step.quote).filter { !$0.round }, list = inQuote.isEmpty ? Amounts.of(step.words).filter { !$0.round } : inQuote, from = inQuote.isEmpty ? step.words : step.quote
         guard let m = only(list), let coin = m.currency.map(local), !partOfBlankThousands(from, m.at), let at = line(page, m.value) else { return nil }
         return MainSum(value: m.value, currency: coin, text: "\(m.text) \(coin)", quote: at)
     }
