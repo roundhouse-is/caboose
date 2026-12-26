@@ -8,7 +8,7 @@ tags: [shopping, orders, watches, folders]
 
 # Your shopping
 
-**Your shopping** is one folder that holds your orders, the product pages you watch and your gift lists. It tracks what you bought from your mail, tells you when a parcel is due or a return window is closing, watches product pages you pick for price drops, reminds you of birthdays and Christmas two weeks ahead, and gives at most one deal notice a day.
+**Your shopping** is one folder that holds your orders, the product pages you watch and your gift lists. It tracks what you bought from your mail, tells you when a parcel is due or a return window is closing, watches what you want to buy for price drops, reminds you of birthdays and Christmas two weeks ahead, and gives at most one deal notice a day.
 
 ## Start it
 
@@ -87,35 +87,55 @@ Three days before the last day a row **Last day to return** appears in Your turn
 
 ## Watches
 
-**Add a watch** on Your shopping or in **Watching** takes a link to a product page or a product name and an optional price mark. **Read the page** checks the site's robots rules first, then reads the page once with the app's own agent. A draft shows the title, today's price, delivery when stated, the mark or "the lowest Caboose has seen", that the page is looked at once a day, and that it runs until stopped. **Watch it** makes the watch and records the first price. A chat with no Your shopping yet starts it on **Watch it**.
+Say what you want to hear about, and Caboose looks after its price. It finds the shops itself and never asks for an address.
 
-A product name searches the web, keeps the first eight links whose host is not on the closed list, reads at most five pages with robots rules, and lists each shop that gave a price with a tick: "Caboose found 3 shops with a price for Tern NV2 2 TB. Untick any that is not the same product." The decision model ticks the shops it counts as the same product; a doubtful match waits unticked under **Not sure about**. **Watch it** makes one watch per ticked shop in one group with the first watch's id as `groupId`. **Watching** shows one row per group, "84.90 € at Pixelmarkt now, 3 shops", and the card lists each shop with its price and check time and **Add a shop**. Without web search the field reads "Link to the product page" and notes that web search starts a watch from a name.
+| From | How | What you see |
+|---|---|---|
+| A chat | "Tell me when the Orrin T3 headphones get cheaper" | A card **Watching** with **Undo**, and **Open the watch** once shops were found |
+| Your shopping | **Add a watch**, one field for a product, a kind of thing or a link | A row that says how far the look is |
+| A gift idea | **Watch these prices** on its page | The page of the idea shows its watch |
+| A shared link | **Watch its price** above the message box, beside **Check this listing** | The page of the watch. Only that page is watched until you tap **Find other shops** |
+| An item of an order | **Watch its price** in its menu | The same, compared with what you paid last time |
 
-The closed list is in code: Kleinanzeigen, Amazon, Vinted and Facebook. A link to one of them is never read by a watch or a name search: "Its site asks apps not to read it. Caboose cannot watch this page."
+You can leave meanwhile. A look that was cut short goes on the next time Caboose runs.
 
-A page whose robots rules forbid it is not watched, and the draft says so. A page with no price in its structured data can be read by a model request without tools when a server is set up; without a server the watch keeps its last price and says "Waiting for your server to read this page". The price a model read is kept only when its amount stands in the page's visible text, and the card says "Price read from the page's words". A page that does not answer says it could not be opened.
+### The page of a watch
 
-A chat can start a watch through the `shop` tool with a link or a name. The tool only drafts: the app draws the same draft card under the answer with **Watch it** and **Cancel**. Nothing is watched until the person taps **Watch it**. A shared link in a chat shows one row above the composer with **Watch its price** and **Check this listing**; the row leaves once a button is tapped or the person types.
+| Part | What it does |
+|---|---|
+| The cheapest | Its price, shop and delivery, **Bought it** and **Open the shop**. The cross takes it out. **Bought it** ends the watch and makes an order page |
+| The price line | From the second check on: the price at that shop, from Caboose's daily checks |
+| **Other shops** or **Other items** | A tap opens the shop, the cross takes it out. "New since" marks a find of the last week |
+| **Tell me when** | At least 5 percent under its lowest price so far. **Set a price** changes it to a price of yours, with delivery where the shop states it |
+| **Add one** | One more by a name or a link, or one of those that Caboose was not sure about |
+| **Pieces in one pack** | Only for something you bought before, and only when the shop's page does not say it |
+| **Stop watching** | Ends it, with Undo |
 
-Watches identify themselves as Caboose, never as a browser. The check runs once a day in the morning, and when Your shopping opens after more than 12 hours. It sends **If-None-Match** and **If-Modified-Since** when known. A 304 adds a record row with the same price and reads nothing, and never asks a model. Robots rules are cached for a day per host; a server error or no answer means not now. The price, delivery and a stated list price come from the page's structured data by code, never from a model. Where a page has no structured price, or states a list or strike price, a separate request without tools reads the page text for hashes.
+Caboose watches up to 6 shops or items by itself, one for each shop, and you can have up to 10. It leaves out lists, used items and private ads, unless you ask for a used one. When a shop calls the item something else than you did, its own title stands under the shop, so you see a set or another version. When you name a size, a colour or a model and the page does not state it, its row says "Size not checked" and waits until you tap **Watch**. When nothing was found, when the web search does not answer or is off, and when your words fit too many things, the page says so and what you can do. The watch stays and Caboose tries again.
 
-**Watching** lists each group that is on, with its latest price, a mark when set, and when it was checked. A fault is shown in amber with the day it began, while the last price stays. A tap opens the card; **Stop watching** is in the menu and on a long press. **Pause all watches** pauses every watch until **Watch again**. A stopped watch leaves the list and keeps its record. **Bought it** stops it, keeps the record, and makes an order page with you as its source.
+### The daily check
 
-**Watch its price** on an item row of an order page opens Add a watch with the product link when an order mail holds one on the shop's domain. **Pieces in one pack** shows only when the page did not give a number, empty rather than 1, with a note of the order quantity and amount. The watch keeps `orderId`, `pieces` and `unit`. A group older than six months, or with no deal for three months, asks once in Your turn **Still want this?** with **Keep watching** and **Stop watching**; it is not counted and has no notice of its own.
+Caboose looks once a day in the morning, and when you open Your shopping and the last check is more than 12 hours old. It says that it is Caboose and never poses as a browser. It asks the shop only whether the page has changed when it can, and keeps to the rules a site has for apps. The price comes from the data of the page. Where there is none, your model reads the page, and its price counts only when it stands in the text of the page. A page that gives no price is named in amber, and its last price stays. A page that is gone on two days in a row leaves the watch.
 
-## Deals and the notice
+Once a week each watch looks for more shops, and all of them together make at most one search a day. A new shop joins while fewer than 6 are watched.
 
-A deal is judged by facts, in this order: your mark with delivery included, then Caboose's own record, then the shop's stated 30-day lowest, then for a repeat buy what you paid last time per piece. **Under your mark** means the price with delivery is at or below your mark. **The lowest Caboose has seen** needs at least seven days of record and a price lower than every earlier one. **Cheaper per pair than last time** compares today's price with delivery per piece with the order item's price per quantity. A stated discount from a list price is flagged as not being a reduction from an earlier price at the shop; when the shop's stated lowest price of the last 30 days is at or under today's, it is never a deal. **Not lower than before** names that stated lowest price. The same price at the same shop is never told twice. The card shows the price, the verdict, a line chart of Caboose's checks with a dashed line at the shop's stated 30-day lowest and **Caboose's daily checks** as source, when it was checked, and **Open the shop**, **Bought it**, **Keep watching** and **Stop watching**. Nothing is put in a basket.
+Kleinanzeigen, Amazon, Vinted and Facebook ask apps not to read their pages by themselves, so Caboose reads one only when you open Your shopping. The same holds for pages that let only a person in: **Open the page** shows it in Caboose's browser, and Caboose reads it when you come back.
+
+**Pause all watches** pauses every watch until **Watch again**. A watch that is older than six months, or had no drop for three, asks once in Your turn whether you still want it.
+
+## When something gets cheaper
+
+One product is compared with the lowest price at any of its shops, a kind of thing with the lowest price of each item. This needs seven days of record. With a price of yours, only that price counts, and something that was under it already is no news. What a shop calls sold out is not told, nor a discount that the shop's own lowest price of the last 30 days denies. The same price is told once.
+
+There is at most one notice a day for all watches: "Glass teapot Fjord: 31.50 €", with its shop, its lowest price until now, and how many others got cheaper. None comes between 22:00 and 7:00. A locked phone shows "A deal from your watches" and "Unlock to see it". Your turn has one row for each watch, "Cheaper: Glass teapot Fjord, 31.50 €", with **Look** and **Later**. The page of the watch then shows **Cheaper today** first. Nothing is put in a basket.
 
 ### Price alerts in mail
 
-With a mailbox connected, price alert mails from comparison sites or shops are read into a product, price, shop and link checked against the mail. An alert whose link is a watched page joins that watch. Otherwise the decision model checks whether it is about one watch above the threshold, and the watch asks once: "Is this price alert from idealo.example about Tern NV2 2 TB?" **Yes** joins it and remembers the sender and title, so a later alert with both joins by code; **No** never asks about that pair again. A joined alert is a price row with the mail's source and time and is judged by the same verdict. The card says "Found in a price alert mail from idealo.example at 07:12. Caboose has not seen it on the shop's page yet." An alert that matches nothing is not shown; no comparison site's page is read.
+With a mailbox connected, price alert mails from comparison sites or shops are read into a product, price, shop and link checked against the mail. An alert whose link is a watched page joins that watch. Otherwise the decision model checks whether it is about one watch above the threshold, and the page of the watch asks once: "Is this price alert from idealo.example about your watch?" Its row in Your shopping says that there is a mail to look at. **Yes** joins it and remembers the sender and title, so a later alert with both joins by code; **No** never asks about that pair again. A joined alert is a price row with the mail's source and time and is compared like any other. The page says "From a price alert mail" with its day. An alert that matches nothing is not shown; no comparison site's page is read.
 
 ### Check this listing
 
 **Check this listing** reads a shared listing link as the person's own reading, then a model request without tools reads the title, price, seller, place, shipping and payment ways from the page text, keeping each value only when it stands there. The check is in code, each line a fact with its level first. **Stop**: a link to pay, PayPal Friends, gift cards, crypto or a money transfer, or a price under half the usual price with both prices named. **Ask**: a seller joined under 30 days, or no ratings. **Seen**: private seller or trader, collect or send, and on a marketplace that paying outside it loses its buyer protection. Every listing has the safe ways box: "Collect it, see it work and pay then. Or pay inside the marketplace with its protection. Never pay from a link sent in a message." The card never says safe and never gives a score.
-
-A deal found today shows under **A deal came in today** on Your shopping and as a row **A deal** in Your turn. There is at most one notice a day for all watches, with "A deal from your watches" or "2 deals from your watches", and the body names the first product. Nothing is sent between 22:00 and 7:00: a deal found then waits until 7:00. On a locked phone the notice says "A deal from your watches" and "Unlock to see it", with no product. With notices off, deals wait in Your turn and in the folder.
 
 ## Gifts
 
@@ -137,16 +157,16 @@ The first time you open an idea, Caboose looks for it in shops. Only the words o
 
 | You see | What you can do |
 |---|---|
-| **In shops**: the cheapest that fits, then the others, delivery counted | **Open the shop**, **Watch its price**. A tap on another row opens its shop; its menu has **Watch its price** and **Bought this one** |
+| **In shops**: the cheapest that fits, then the others, delivery counted | **Open the shop**. **Watch these prices** watches all of them, also while Caboose is still looking. A tap on another row opens its shop; its menu has **Bought this one** |
 | **The page you kept**: the link the idea came with stands first | The same |
-| **Watched**: the product whose price is checked once a day | **Stop watching**. Watching another product moves the watch |
+| **Watching 4 items**: the [page of a watch](#the-page-of-a-watch), in place of the shops | What that page offers, and **Stop watching** |
 | **Not sure these fit** | A tap opens the shop |
 | **Many things would fit**: the idea is still wide, like something for the garden | **Get gift ideas**, or **Look in shops anyway** |
 | **No shop with a price found** | Other words. On Android also **Search in the browser** |
 | **The web search does not answer** or **The look was cut short** | **Try again**, on Android also **Search in the browser**. Prices from an earlier look stay, with their day |
 | **Web search is off** | **Add a link**, or **Turn on web search**. On Android also **Search in the browser** |
 
-**Bought it** asks which one you bought and ends the watch. A watch that you started yourself, or that another idea uses, goes on under **Watching**, and the line below says so. The same holds for **Stop watching** and **Take it out**. The page then shows only that product with its price at the time. **Not bought** brings the shops back. Caboose never buys anything: **Open the shop** opens the shop's page in your browser.
+**Bought it** asks which one you bought and ends the watch. A watch that you started yourself in an earlier version, or that another idea uses, goes on under **Watching**, and the line below says so. The same holds for **Stop watching** and **Take it out**. The page then shows only that product with its price at the time. **Not bought** brings the shops back. Caboose never buys anything: **Open the shop** opens the shop's page in your browser.
 
 Without calendar access there is no offer from the calendar and no steps, while lists by hand still work. Without a server **Gift ideas** waits as every chat does. Without web search ideas have no price ranges.
 
@@ -171,10 +191,10 @@ Caboose never buys, pays, bids or fills a basket. It never signs in for you and 
 
 ## On iPhone
 
-Daily watch checks run as a `BGAppRefreshTask` (`is.roundhouse.caboose.shop`), scheduled for the next morning after each run. iOS decides the exact moment and may run it later or skip a window, so there is no fixed check time promised. Opening **Your shopping** also checks any active watch that was last checked more than 12 hours ago.
+Daily watch checks run as a `BGAppRefreshTask` (`is.roundhouse.caboose.shop`), scheduled for the next morning after each run. iOS decides the exact moment and may run it later or skip a window, so there is no fixed check time promised.
 
-The same round 1b features are on the iPhone with iPhone sheets and menus. A product name searches the web with the configured service or free chain, and a shared link in a chat shows the same **Watch its price** and **Check this listing** row above the composer. The shop tool is the app's own tool at the end of the list, level auto, and is not offered to a Timetable run. The six round 1b seeds `share`, `shops`, `group`, `piece`, `alert` and `listing` open the same screens, and the gift seeds `gift_offer`, `gift_turn`, `gift_ideas` and `gift_lists` open the gift states, with `gift_page` and `gift_page_off` for the page of a gift idea, `gift_calendars` and `gift_settings` for the calendar sheet and Settings, and `gift_stopped` for Settings with occasions stopped for good; see [Debug launch flags](../reference/debug-flags.md).
+The same round 1b features are on the iPhone with iPhone sheets and menus. A product name searches the web with the configured service or free chain, and a shared link in a chat shows the same **Watch its price** and **Check this listing** row above the composer. The shop tool is the app's own tool at the end of the list, level auto, and is not offered to a Timetable run. The seeds of `CABOOSE_SEED_SHOP` open the screens of a watch, and the gift seeds `gift_offer`, `gift_turn`, `gift_ideas` and `gift_lists` open the gift states, with `gift_page` and `gift_page_off` for the page of a gift idea, `gift_calendars` and `gift_settings` for the calendar sheet and Settings, and `gift_stopped` for Settings with occasions stopped for good; see [Debug launch flags](../reference/debug-flags.md).
 
 ## On Android
 
-Watches from a shared link open from the share sheet, and a shared link in a chat shows the **Watch its price** and **Check this listing** row above the composer. The shop tool is the app's own tool with a fixed description, level auto, and never runs in a Timetable run. The board's **To look at** group holds **Still want this?**. Debug seeds `share`, `shops`, `group`, `piece`, `alert` and `listing` open their screens, and the gift seeds `gift_offer`, `gift_turn`, `gift_ideas` and `gift_lists` open the gift states, with `gift_calendars` and `gift_settings` for the calendar sheet and Settings, and `gift_stopped` for Settings with occasions stopped for good; see [Debug launch flags](../reference/debug-flags.md).
+A shared link in a chat shows the **Watch its price** and **Check this listing** row above the composer. The shop tool is the app's own tool with a fixed description, level auto, and never runs in a Timetable run. The board's **To look at** group holds **Still want this?**. The debug seeds of `seed_shop` open the screens of a watch, and the gift seeds `gift_offer`, `gift_turn`, `gift_ideas` and `gift_lists` open the gift states, with `gift_calendars` and `gift_settings` for the calendar sheet and Settings, and `gift_stopped` for Settings with occasions stopped for good; see [Debug launch flags](../reference/debug-flags.md).

@@ -172,14 +172,16 @@ The listing check is a set of rules in code over what the page shows, with the m
 
 ### A watch
 
+A watch starts with one tap or one sentence and finds its shops by itself: [Watch by one tap](watch-by-one-tap.md).
+
 | Part | Rule |
 |---|---|
 | What | A product, with size and colour where they matter, or a used search with words, a postcode and a radius |
-| Tell me when | A mark ("90 € or less with delivery"), or "the lowest in 90 days", or both. Never a guessed "good price" |
+| Tell me when | At least 5 percent under the lowest price Caboose has seen, or a price of the person ("90 € or less"). Never a guessed "good price" |
 | Where | The shop pages Caboose found or was given, alert mails that name the product, a deal feed for its words, eBay where the person added a key. Each listed on the watch |
 | Until | Until stopped, at most 6 months, then one **Still want this?** in Your turn. A watch that found nothing for 3 months asks once too |
-| Made | Only after **Watch it** on its draft card. A watch never starts by itself |
-| Stopped | **Stop** on the watch, the notice, the deal card, or **Pause all watches** in the folder. **Bought it** stops it and keeps the price |
+| Made | By a tap or a sentence of the person, at once, with Undo. A watch never starts by itself |
+| Stopped | **Stop watching** on its page, or **Pause all watches** in the folder. **Bought it** stops it and keeps the price |
 | Kept | On the phone: the rule, each price seen with its time and source, and nothing else from the page |
 
 ### How a deal reaches the person
@@ -188,26 +190,17 @@ A deal is the result of the person's own watch, so it is not a suggestion and is
 
 | Rule | Detail |
 |---|---|
-| Only on a verdict | A price that meets the mark or a new lowest, never a change that does not |
+| Only on a drop | A price that is clearly under the lowest one, or at the price of the person, never a smaller change |
 | Once | The same price at the same shop is never told twice |
-| One notice a day | All watches gathered: "2 deals from your watches". None between 22:00 and 7:00; a deal found at night comes at 7:00, unless it ends before then |
+| One notice a day | All watches gathered, the biggest drop by name: "Glass teapot Fjord: 31.50 €". None between 22:00 and 7:00; a deal found at night comes at 7:00, unless it ends before then |
 | Locked phone | "A deal from your watches", no product, as the [widget](../usage/home-widget.md) shows no words of the person |
-| Your turn | A row **A deal: Tern NV2 2 TB** in **Today** with **Look** and **Later**. It leaves when looked at, or when the price goes back up |
+| Your turn | One row for each watch, **Cheaper: Tern NV2 2 TB, 80 €**, in **Today** with **Look** and **Later**. It leaves when looked at, or when the price goes back up |
 | The widget | Counted with Your turn, as any row today |
 | Notices off | The deal waits in Your turn and the folder |
 
-### The deal card
+### The deal on the page of its watch
 
-| Line | Example | From |
-|---|---|---|
-| Price now, with delivery | 84.90 € with delivery, Pixelmarkt | The shop's page, by code |
-| Verdict | The lowest Caboose has seen. 15 € under the lowest price in the shops' last 30 days | The rules above |
-| History | A line of Caboose's own checks, and a dashed line at the shop's stated 30-day lowest | Caboose's record, the shop's words |
-| Seller | A shop, or a marketplace seller with its ratings, sold and sent by whom | The page |
-| Delivery, return | Free, 2 to 3 days; 14 days | The page |
-| Found in, checked | A price alert mail from a comparison site at 07:12; the shop's page at 07:15 | Every number with its source and time |
-| Red flags | "The 40 % is from the maker's list price" | Rules |
-| Buttons | **Open the shop**, **Bought it**, **Keep watching** | |
+A deal has no card of its own. The page of its watch shows **Cheaper today** first, with the biggest drop, its lowest price until now and **Open the shop**. The shop's own lowest price of 30 days stands there too, and a discount from a list price is named as one.
 
 **Open the shop** opens the shop's page in the browser or its app. Nothing is put in a basket. A code from a newsletter is shown, never used.
 
@@ -241,7 +234,7 @@ The onboarding rules say a suggestion comes only when the person just did someth
 |---|---|
 | The one offer | A new suggestion kind, `gifts`. It shows under an answer that named a birthday or Christmas from the calendar, or after the person asked for a gift idea. All five checks of the ledger hold, the budget and the **Suggestions** switch too |
 | After **Turn it on** | Each birthday in the calendars the person picked becomes a step in Your turn 14 days ahead: **A gift for Mia**, by the day, with **Gift ideas** and **No gift this year**. Christmas on 1 December. These are the person's own steps now, not suggestions |
-| Gift ideas | A chat with the occasion, the person's gift list for Mia and what was given before, and what the person keeps in memory about her. Ideas with an estimated price range, not a ranking. **Keep** puts an idea on her list; a kept idea can become a watch |
+| Gift ideas | A chat with the occasion, the person's gift list for Mia and what was given before, and what the person keeps in memory about her. Ideas with an estimated price range, not a ranking. **Keep** puts an idea on her list; one tap on its page watches all that shops have for it |
 | A gift list | One per occasion: a row per person with the idea, the price and where it stands. The last day to order is the shop's own words where it gives one |
 | Off | Settings, under Your shopping. **No thanks** on the offer means never offered again |
 
@@ -252,8 +245,8 @@ Birthdays come from the calendar only. Contacts are not read: Caboose does not a
 | Missing | What shows |
 |---|---|
 | No server | Watches keep checking: that is code. A new watch, a listing check and gift ideas wait for the server, and say so |
-| A server without tools | No watch from a chat. The folder's **Add a watch** takes a link |
-| No web search | A watch starts only from a shared link. No used or refurbished search, no gift price ranges |
+| A server without tools | No watch from a chat. The folder's **Add a watch** takes words or a link |
+| No web search | A watch from words waits until web search is on. A link works at once. No used or refurbished search, no gift price ranges |
 | No mailbox | No alert mails, no Buy again, no newsletters. Those parts are not shown |
 | No eBay key | No eBay card. Connections has no eBay row until a key is added from the sources screen |
 | No calendar permission | No `gifts` offer from the calendar; a gift list by hand still works |

@@ -20,6 +20,7 @@ Code: `cards/`, `remind/ReminderChange.kt` and `ui/AnswerCards.kt` on Android, `
 | A day or a week | `calendar_read` | Entries in order, free time between two entries | Opens the event or folder. Free time goes into the text box |
 | One booking | `calendar_read`, asked with words | The card of the trip page itself | Tickets, Directions, the trip |
 | Mails found | `email_search` | Subject, sender, day, at most 10. Those that the answer names come first | Opens the mail, with **Ask about it** and **Add to a folder** |
+| A price watch | `shop` | What is watched, and the cheapest price now | **Undo** on the day it began, **Open the watch** |
 | Contact | `contacts_read` | Numbers and addresses. Rows to pick when several match | Call, Write, Directions |
 | A place | `location_read` | Name and address, never the distance | Directions |
 
