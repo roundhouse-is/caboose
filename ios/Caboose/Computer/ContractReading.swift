@@ -132,6 +132,10 @@ nonisolated extension ComputerItem { var shown: String { ComputerText.clean(path
 /// What a phone may ask this computer for. A word that this app does not know is left out.
 nonisolated enum ComputerCan: String, CaseIterable, Sendable {
     case chat, services, folders, fetch, jobs, sort, lookInto
+    /// Reading the websites that somebody added there.
+    case websites
+    /// Typing and pressing on them.
+    case actOnWebsites
 
     static func read(_ words: [String]) -> Set<ComputerCan> { Set(words.compactMap(Self.init)) }
     /// What the app shows. The phone has an AI of its own, so that of a computer, with the services there, is left out until the person has turned

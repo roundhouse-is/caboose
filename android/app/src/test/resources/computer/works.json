@@ -35,6 +35,7 @@
     {"name": "without auto mode it asks", "auto": false, "deed": "press", "items": [["Renew all", null]], "sent": false, "person": true},
     {"name": "nothing says what it is", "auto": true, "deed": "press", "items": [[" ", null]], "sent": false, "person": true},
     {"name": "a card with nothing on it", "auto": true, "deed": "press", "items": [], "sent": false, "person": true},
+    {"name": "a control without a name", "auto": true, "deed": "press", "thing": " ", "items": [["Renews all", null]], "sent": false, "person": true},
     {"name": "a sum stands beside it", "auto": true, "deed": "press", "items": [["Continue", "40,00 EUR"]], "sent": false, "person": true},
     {"name": "one of two has a sum", "auto": true, "deed": "press", "items": [["Renew all", null], ["Order", "5,00 EUR"]], "sent": false, "person": true},
     {"name": "the computer wants a person: the mouse, or a kind that it does not know", "auto": true, "deed": "press", "items": [["Renew all", null]], "why": "notAllowed", "sent": true, "person": true},
@@ -66,7 +67,7 @@
   ],
   "ended": [["noCredit", "noCredit"], ["keyAtTheComputer", "keyAtTheComputer"], ["later", "noAnswer"]],
   "leftBehind": {"words": ["media", "formFields", "motion", "moonlight", "otherPictures", "formFields"], "known": ["formFields", "media", "otherPictures", "motion", "somethingElse"], "aPhoto": "A photo can hold more than one picture. The new photo has only the main one. The others stay in the old file."},
-  "can": {"words": ["jobs", "chat", "lookInto", "websites", "actOnWebsites", "terminal", "later"], "known": ["chat", "jobs", "lookInto"]},
+  "can": {"words": ["jobs", "chat", "lookInto", "websites", "actOnWebsites", "terminal", "later"], "known": ["chat", "jobs", "lookInto", "websites", "actOnWebsites"]},
   "looks": [
     {"name": "a kind of look that is not known yet", "job": "joinPdfs", "asks": true, "says": ["notKnown", "nothingIsLost", "formFields signatures"],
       "files": [{"type": "later", "content": {"leftBehind": []}}, {"type": "willLose", "content": {"leftBehind": []}}, {"type": "willLose", "content": {"leftBehind": ["signatures", "formFields"]}}]},

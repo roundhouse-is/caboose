@@ -84,10 +84,10 @@ class WorksTest {
 
     /** From the timetable as from a chat: auto mode counts as it is when the job starts. What it may not say yes to waits for the person. */
     @Test fun autoModeStartsAJobWithoutATap() = runBlocking {
-        for (c in cases("byRule", 8).map { it.jsonObject }) {
+        for (c in cases("byRule", 9).map { it.jsonObject }) {
             val name = c.text("name"); val sent = mutableListOf<ComputerAllow>(); var auto = c["auto"]!!.jsonPrimitive.boolean
             val said = c.text("why")?.let { w -> ComputerCallResult.Fault(ComputerFault(ComputerWhy.entries.first { it.string == w })) } ?: ComputerCallResult.Done
-            val card = card("o-1").copy(deed = ComputerDeed.entries.first { it.string == c.text("deed") }, items = c["items"]!!.jsonArray.map { it.jsonArray }.map { ComputerOkItem(it[0].jsonPrimitive.content, it[1].jsonPrimitive.contentOrNull) })
+            val card = card("o-1").copy(thing = c.text("thing") ?: "Renew all", deed = ComputerDeed.entries.first { it.string == c.text("deed") }, items = c["items"]!!.jsonArray.map { it.jsonArray }.map { ComputerOkItem(it[0].jsonPrimitive.content, it[1].jsonPrimitive.contentOrNull) })
             val answers = CardAnswers(ComputerKeep(java.io.File(tmp.newFolder(), "computer")).of("c-1"), { 100 }) { sent += (it as ComputerCall.Allow).content; said }
             val yes = JobYes({ auto }, answers); auto = !auto
             assertEquals(name, c["person"]!!.jsonPrimitive.boolean, yes.to("w-1", card) == null)

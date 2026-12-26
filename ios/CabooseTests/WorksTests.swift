@@ -97,11 +97,11 @@ private final class Here {}
 
     /// From the timetable as from a chat: auto mode counts as it is when the job starts. What it may not say yes to waits for the person.
     @Test func autoModeStartsAJobWithoutATap() async throws {
-        for c in try cases("byRule", 8) {
+        for c in try cases("byRule", 9) {
             let name = Comment(rawValue: c["name"]?.text ?? ""), said: ComputerCallResult = c["why"]?.text.flatMap(ComputerWhy.init(rawValue:)).map { fault($0) } ?? .done
             var sent: [ComputerAllow] = [], auto = c["auto"]?.flag == true
             let deed = try #require(ComputerDeed(rawValue: c["deed"]?.text ?? "")), items = (c["items"]?.items ?? []).map { ComputerOkItem(title: $0.items?[0].text ?? "", note: $0.items?[1].text) }
-            let card = ComputerOkCard(ok: "o-1", deed: deed, thing: "", place: .website(.init(website: "library.example", address: "library.example/loans")), count: 1, folders: nil, items: items, until: 0)
+            let card = ComputerOkCard(ok: "o-1", deed: deed, thing: c["thing"]?.text ?? "Renew all", place: .website(.init(website: "library.example", address: "library.example/loans")), count: 1, folders: nil, items: items, until: 0)
             let answers = CardAnswers(works: ComputerKeep(.temporaryDirectory.appending(path: UUID().uuidString)).of("c-1"), now: { 100 }) { if case .allow(let a) = $0 { sent.append(a) }; return said }
             let yes = JobYes(auto: { auto }, answers); auto.toggle()
             #expect(try await (yes.to("w-1", card) == nil) == c["person"]?.flag, name)

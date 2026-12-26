@@ -78,7 +78,7 @@ nonisolated enum WorkRules {
     }
 
     /// Whether a card can do without a person at all. A press on something without a name, or with a sum of money beside it, cannot.
-    static func byRule(_ card: ComputerOkCard) -> Bool { card.deed != .press || !card.items.isEmpty && card.items.allSatisfy { !$0.title.isBlank && $0.note == nil } }
+    static func byRule(_ card: ComputerOkCard) -> Bool { card.deed != .press || !card.thing.isBlank && !card.items.isEmpty && card.items.allSatisfy { !$0.title.isBlank && $0.note == nil } }
 
     /// Whether auto mode or "always" may answer the card `ok` after the cards `before` of the same work. The same answer may go out again.
     static func byItself(_ before: [AnsweredCard], ok: ComputerId) -> Bool {
