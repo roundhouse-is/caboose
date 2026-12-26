@@ -12,6 +12,7 @@ import app.caboose.folders.*
 import app.caboose.mail.Forwarded
 import app.caboose.mail.MailText
 import app.caboose.mail.Mime
+import app.caboose.mail.Relay
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Before
@@ -39,7 +40,7 @@ class RelayMailUiTest {
         val mails = listOf("relay-rentacar-booked.eml", "relay-rentacar-pickup.eml").mapIndexed { i, file ->
             val p = Mime.parse(javaClass.getResource("/$file")!!.readBytes())
             val (name, from) = Mime.address(p.header("from"))
-            val j = Forwarded.judge(from, name, MailText.header(p.header("subject")), Mime.dateMs(p.header("date")), p.text, p.header("resent-from"))
+            val j = Forwarded.judge(from, name, MailText.header(p.header("subject")), Mime.dateMs(p.header("date")), p.text, Relay.original(p, "lena@home.example", "Other"))
             FolderMail(folderId = id, account = "1", box = "INBOX", uid = i + 1L, messageId = p.header("message-id"), sender = j.sender, senderName = j.name, subject = j.subject,
                 at = j.at, text = MailText.clean(p.text), data = p.data, place = FolderMail.IN, readAt = now, filesAt = now)
         }

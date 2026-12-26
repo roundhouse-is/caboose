@@ -1,4 +1,10 @@
-From: "reply@rentacar.example [via Relay]" <k3x9q2@relay.example>
+Received: from out-7.relay-host.example (out-7.relay-host.example [192.0.2.7])
+ by mx.home.example with ESMTPS id k7 for <lena@home.example>; Fri, 18 Dec 2026 10:02:11 +0000
+Authentication-Results: mx.home.example;
+ dkim=pass header.i=@mozmail.com header.s=k1 header.b=Ab12Cd34;
+ spf=pass (sender address of "bounce@mozmail.com") smtp.mailfrom=bounce@mozmail.com;
+ dmarc=pass (p=REJECT sp=REJECT dis=NONE) header.from=mozmail.com
+From: "reply@rentacar.example [via Relay]" <k3x9q2@mozmail.com>
 To: k3x9q2@relay.example
 Reply-To: replies-x1@reply.relay.example
 Resent-From: Rentacar Example <reply@rentacar.example>

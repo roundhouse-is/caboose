@@ -118,6 +118,13 @@ extension Mail {
     }
 }
 
+extension Mail {
+    /// The original sender when a relay brought the mail to `box`.
+    nonisolated func relayed(to box: Mailbox) -> (sender: String, name: String)? {
+        Relay.original(parsed, address: box.address, provider: box.provider).map { ($0.sender, MailText.header($0.name)) }
+    }
+}
+
 /// What one kept pass found and how far its cursor got.
 nonisolated struct BackendLook: Sendable {
     var mails: [Mail]

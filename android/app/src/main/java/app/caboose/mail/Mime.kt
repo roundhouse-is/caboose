@@ -17,6 +17,8 @@ data class Parsed(
     val look: String = "",
     /** The words and the address of each link of its HTML, for a reading that needs to know where one goes. None is followed. */
     val named: List<Pair<String, String>> = emptyList(),
+    /** Every Received and Authentication-Results header as it came, by name, the newest first. See [Relay]. */
+    val trace: List<Pair<String, String>> = emptyList(),
 ) {
     fun header(n: String) = headers[n.lowercase()].orEmpty()
 }
@@ -25,7 +27,7 @@ data class Parsed(
 object Mime {
     private val latin1 = Charsets.ISO_8859_1
 
-    private class Entity(val headers: Map<String, String>, val body: ByteArray)
+    private class Entity(val headers: Map<String, String>, val body: ByteArray, val trace: List<Pair<String, String>>)
 
     private fun split(raw: ByteArray): Entity {
         val s = String(raw, latin1)
@@ -41,7 +43,7 @@ object Mime {
         }
         val headers = LinkedHashMap<String, String>()
         lines.forEach { (k, v) -> if (k !in headers) headers[k] = v.toString() }
-        return Entity(headers, body)
+        return Entity(headers, body, lines.filter { it.first == "received" || it.first == "authentication-results" }.map { (k, v) -> k to v.toString() })
     }
 
     private fun param(value: String, key: String): String {
@@ -93,7 +95,7 @@ object Mime {
         return sb.toString()
     }
 
-    private val people = setOf("from", "to", "cc", "bcc", "reply-to", "sender", "resent-from")
+    private val people = setOf("from", "to", "cc", "bcc", "reply-to", "sender", "resent-from", "x-simplelogin-original-from", "x-anonaddy-original-from-header")
 
     /** A header in words. One of addresses is split first: a name that was encoded can hold a comma, so it goes into quotes and stays one with its address. */
     private fun decoded(name: String, v: String): String = if (name !in people || "=?" !in v) decodeWords(v) else splitList(v).joinToString(", ") { one ->
@@ -126,7 +128,7 @@ object Mime {
         val text = (own.text.lines().let { l -> l.dropLastWhile { it.isBlank() || it.trim() in theirs } }.joinToString("\n") + fwd).let { if (it.length <= MailText.MOST) it else it.take(MailText.MOST).substringBeforeLast('\n') + "\n" + MailText.CUT }
         val hs = root.headers.mapValues { decoded(it.key, it.value) }
         val look = if (html.isBlank()) "" else MailLook.encode(MailLook.of(html.toString(), root.headers["list-unsubscribe"].orEmpty()))
-        return Parsed(hs, MailText.clean(text), (links + Regex("https?://[^\\s<>\"')\\]]+").findAll(text).map { it.value.trimEnd('.', ',', ';') }).distinct(), atts, MailData.of((html.toString() + fwdHtml).take(MailText.MOST_HTML)), look, (anchors.filter { host(it.first) !in relay } + codes).map { (url, words) -> words to url }.distinct())
+        return Parsed(hs, MailText.clean(text), (links + Regex("https?://[^\\s<>\"')\\]]+").findAll(text).map { it.value.trimEnd('.', ',', ';') }).distinct(), atts, MailData.of((html.toString() + fwdHtml).take(MailText.MOST_HTML)), look, (anchors.filter { host(it.first) !in relay } + codes).map { (url, words) -> words to url }.distinct(), root.trace)
     }
 
     /** A forwarded mail (message/rfc822) is read as the mail it was and put after the text, with its header lines as a forward block, see [Forwarded]. */
@@ -172,11 +174,27 @@ object Mime {
 
     /** `Name <a@b.c>` into its parts. The address is lower case. */
     fun address(v: String): Pair<String, String> {
-        val d = decodeWords(v)
-        val m = Regex("<([^>]+)>").find(d)
-        val addr = (m?.groupValues?.get(1) ?: d).trim().lowercase()
-        val name = if (m != null) d.substring(0, m.range.first).trim().trim('"') else ""
-        return name to addr
+        val at = bracket(v); val end = if (at < 0) -1 else v.indexOf('>', at)
+        if (end < 0) return "" to decodeWords(v).trim().lowercase()
+        return decodeWords(v.substring(0, at)).trim().trim('"') to v.substring(at + 1, end).trim().lowercase()
+    }
+
+    /** Where the address of [v] begins, or -1. A name in quotes and a comment can hold an address too, and that one is not the sender's. */
+    private fun bracket(v: String): Int {
+        var quoted = false; var depth = 0; var i = 0
+        while (i < v.length) {
+            val c = v[i]
+            when {
+                c == '\\' && (quoted || depth > 0) -> i++
+                c == '"' && depth == 0 -> quoted = !quoted
+                quoted -> {}
+                c == '(' -> depth++
+                c == ')' && depth > 0 -> depth--
+                c == '<' && depth == 0 -> return i
+            }
+            i++
+        }
+        return if (quoted || depth > 0) v.lastIndexOf('<') else -1
     }
 
     fun domain(addr: String) = addr.substringAfterLast('@', "").lowercase()
@@ -186,8 +204,10 @@ object Mime {
 
     fun splitList(v: String): List<String> {
         val out = ArrayList<String>(); val sb = StringBuilder(); var q = false; var a = false
+        var escaped = false
         for (c in v) {
-            when { c == '"' -> q = !q; c == '<' && !q -> a = true; c == '>' && !q -> a = false }
+            if (escaped) { escaped = false; sb.append(c); continue }
+            when { c == '\\' && q -> escaped = true; c == '"' -> q = !q; c == '<' && !q -> a = true; c == '>' && !q -> a = false }
             if (c == ',' && !q && !a) { out += sb.toString(); sb.clear() } else sb.append(c)
         }
         if (sb.isNotBlank()) out += sb.toString()

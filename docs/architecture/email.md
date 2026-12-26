@@ -188,11 +188,16 @@ The app adds attributes it computed itself (`account` with several accounts, `un
 
 ### Relayed mail
 
-A relay such as Firefox Relay sends a mail on from an alias. `Forwarded` (Android `mail/Forwarded.kt`, iPhone `Mail/Forwarded.swift`) reads it, and shop and folders use it from there.
+A relay such as Firefox Relay sends a mail on from an alias. `Relay` (Android `mail/Relay.kt`, iPhone `Mail/Relay.swift`) reads who it was from, and shop and folders use it from there. The shared cases are in `relay-senders.json`.
 
 | Part | Rule |
 |---|---|
-| Sender | A From name that ends in `[via ...]` marks a relay. The original is `Resent-From`, else the address in that name. Its name is the one in `Resent-From` or in the From name, else the name of its domain (`rentacar-example.example` gives Rentacar Example). The mail list, the mail page and Where it stands show that name. The headers used to reply stay as they came |
+| Proof | What a relay writes about the first sender counts only when the mail provably came from that relay: its From address is at a domain of the relay, and DMARC, or DKIM for that domain, passed. A DMARC that failed is always a no |
+| Whose check | Only the topmost `Authentication-Results` header, and only when its server belongs to the person's own provider: the provider's domains, the domain of the address, or the server in the newest `Received` header that names one. A name that is no host, as `incoming_mbo` of mailbox.org or `mail` of an own server, counts on top and above the first server of somebody else, and not at a provider whose name is known. A header without DMARC and DKIM is passed over at iCloud, which writes one for each check, and when the next one has the same name. Outlook names no server, which counts only for a mailbox there. Words in comments and quotes never count as a result |
+| Relays | Firefox Relay (`mozmail.com`, `relay.firefox.com`): the last address in a From name that ends in `[via ...]`. `Resent-From` is not signed: it fills in an address that the relay cut, and one that names somebody else makes both worth nothing. SimpleLogin (`simplelogin.co`): `X-SimpleLogin-Original-From`, which the person turns on there. addy.io (`anonaddy.com`, `anonaddy.me`, `addy.io`): `X-AnonAddy-Original-From-Header`, else `X-AnonAddy-Original-Sender`. DuckDuckGo and Apple do not say how they write the sender, so their mails keep the sender they came with |
+| Name | The one the relay gives, else the name of its domain (`rentacar-example.example` gives Rentacar Example). The mail list, the mail page and Where it stands show that name. The headers used to reply stay as they came |
+| No proof | The mail is judged by the sender it came from, like any other mail |
+| What it does not say | Whether the check of the first sender passed at the relay |
 | Text | The relay's words come off before anything shows or goes to the model: the line about the alias up to `---Begin Email---`, all from `---End Email---` on, and the banner from "Forwarded from <alias>" to "Manage this mask" near the top or the end |
 | Links | The site of the relay is where the links of its banner go. No link to it is kept, and its last line, such as the link to its dashboard, goes too |
 

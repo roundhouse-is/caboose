@@ -93,58 +93,6 @@
    ]
   }
  ],
- "relayed": [
-  {
-   "name": "the original in Resent-From, with its name",
-   "sender": "k3x9q2@relay.example",
-   "senderName": "reply@rentacar.example [via Relay]",
-   "resent": "Rentacar Example <reply@rentacar.example>",
-   "expect": {
-    "sender": "reply@rentacar.example",
-    "name": "Rentacar Example"
-   }
-  },
-  {
-   "name": "no Resent-From: the address in the name",
-   "sender": "k3x9q2@relay.example",
-   "senderName": "reply@rentacar.example [via Relay]",
-   "resent": "",
-   "expect": {
-    "sender": "reply@rentacar.example",
-    "name": "Rentacar"
-   }
-  },
-  {
-   "name": "a name and an address in the name",
-   "sender": "k3x9q2@relay.example",
-   "senderName": "Rentacar Example <reply@rentacar.example> [via Relay]",
-   "resent": "",
-   "expect": {
-    "sender": "reply@rentacar.example",
-    "name": "Rentacar Example"
-   }
-  },
-  {
-   "name": "an address alone in Resent-From: the name of its domain",
-   "sender": "k3x9q2@relay.example",
-   "senderName": "reply@rentacar-example.example [via Relay]",
-   "resent": "reply@rentacar-example.example",
-   "expect": {
-    "sender": "reply@rentacar-example.example",
-    "name": "Rentacar Example"
-   }
-  },
-  {
-   "name": "a mail that no relay brought keeps its sender, Resent-From or not",
-   "sender": "pat@family.example",
-   "senderName": "Pat Partner",
-   "resent": "reply@rentacar.example",
-   "expect": {
-    "sender": "pat@family.example",
-    "name": "Pat Partner"
-   }
-  }
- ],
  "unwrap": [
   {
    "name": "the text banner with its begin and end lines",

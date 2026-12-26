@@ -336,14 +336,18 @@ object FolderTool {
 
     private class OrderReadOne(val account: String, val full: Full, val kind: String, val number: String, val item: String, val shop: String, val domain: String)
 
+    /** Who a mail is from, and their name: the original sender when a relay brought it. */
+    private fun senderOf(work: FolderWork, account: String, full: Full): Pair<String, String> =
+        work.accounts().firstOrNull { it.id == account }?.let { work.relayed(it, full) } ?: (full.header.from to MailText.header(full.header.fromName))
+
     private suspend fun readOrders(fetched: List<Pair<String, Full>>, work: FolderWork, env: ToolEnv): List<OrderReadOne> {
         val model = work.model()
         val out = ArrayList<OrderReadOne>()
         for ((account, full) in fetched) {
-            val h = full.header
+            val h = full.header; val (sender, name) = senderOf(work, account, full)
             val mail = FolderMail(account = account, box = if (h.messageId.isBlank()) "inbox" else "all", uid = h.uid, messageId = h.messageId,
                 refs = (h.references + " " + h.inReplyTo).split(Regex("\\s+")).filter { it.isNotBlank() }.distinct().joinToString(" "),
-                sender = h.from, senderName = MailText.header(h.fromName), subject = MailText.header(h.subject), at = h.dateMs,
+                sender = sender, senderName = name, subject = MailText.header(h.subject), at = h.dateMs,
                 text = MailText.clean(full.parsed.text), hosts = full.parsed.links.mapNotNull { runCatching { java.net.URI(it).host }.getOrNull() }.distinct().take(40).joinToString(" "),
                 data = full.parsed.data, look = full.parsed.look, failed = false, auto = Conversations.auto(full.parsed::header), place = FolderMail.IN)
             val r = runCatching { app.caboose.shop.ShopReader.read(work, mail) { s, u -> model.ask(s, u) } }.getOrNull() ?: continue
@@ -380,10 +384,10 @@ object FolderTool {
                 FolderDesk.rest(ctx, folderId).join()
             } else {
                 val rows = group.map { r ->
-                    val h = r.full.header
+                    val h = r.full.header; val (sender, name) = senderOf(work, r.account, r.full)
                     FolderMail(account = r.account, box = if (h.messageId.isBlank()) "inbox" else "all", uid = h.uid, messageId = h.messageId,
                         refs = (h.references + " " + h.inReplyTo).split(Regex("\\s+")).filter { it.isNotBlank() }.distinct().joinToString(" "),
-                        sender = h.from, senderName = MailText.header(h.fromName), subject = MailText.header(h.subject), at = h.dateMs,
+                        sender = sender, senderName = name, subject = MailText.header(h.subject), at = h.dateMs,
                         text = MailText.clean(r.full.parsed.text), hosts = r.full.parsed.links.mapNotNull { runCatching { java.net.URI(it).host }.getOrNull() }.distinct().take(40).joinToString(" "),
                         data = r.full.parsed.data, look = r.full.parsed.look, place = FolderMail.IN, fits = "yes", byPerson = true, number = r.number, foundAt = System.currentTimeMillis())
                 }

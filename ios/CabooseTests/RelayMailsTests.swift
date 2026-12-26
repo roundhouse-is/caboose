@@ -29,12 +29,6 @@ struct RelayMailsTests {
             #expect(p.text == c["text"]?.text && p.links == (c["links"]?.items ?? []).compactMap(\.text), Comment(rawValue: c["name"]?.text ?? ""))
         }
     }
-    @Test func aRelayedMailIsFromItsOriginalSender() {
-        for c in list("relayed") {
-            let j = Forwarded.judge(sender: c["sender"]?.text ?? "", name: c["senderName"]?.text ?? "", subject: "Subject", at: .now, text: "", resent: c["resent"]?.text ?? "")
-            #expect(j.sender == c["expect"]?["sender"]?.text && j.name == c["expect"]?["name"]?.text, Comment(rawValue: c["name"]?.text ?? ""))
-        }
-    }
     @Test func theRelayWrapperIsTakenOff() {
         for c in list("unwrap") {
             let text = c["in"]?.text ?? "", name = Comment(rawValue: c["name"]?.text ?? "")
@@ -46,7 +40,8 @@ struct RelayMailsTests {
     @Test func theRelayedBookingMailsReadAsTheirOriginal() throws {
         for c in list("mails") {
             let file = c["file"]?.text ?? "", p = Mime.parse(try eml(String(file.dropLast(4)))), from = Mime.sender(p.header("from"))
-            let j = Forwarded.judge(sender: from.address, name: from.name, subject: p.header("subject"), at: .now, text: p.text, resent: p.header("resent-from"))
+            let j = Forwarded.judge(sender: from.address, name: from.name, subject: p.header("subject"), at: .now, text: p.text,
+                                    relayed: Relay.original(p, address: "lena@home.example", provider: "Other"))
             #expect([j.sender, j.name, j.subject] == [c["sender"]?.text, c["name"]?.text, c["subject"]?.text].map { $0 ?? "" }, Comment(rawValue: file))
             for h in (c["has"]?.items ?? []).compactMap(\.text) { #expect(p.text.contains(h), Comment(rawValue: "\(file) has \(h)")) }
             for l in (c["lacks"]?.items ?? []).compactMap(\.text) { #expect(!p.text.contains(l), Comment(rawValue: "\(file) lacks \(l)")) }

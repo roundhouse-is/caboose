@@ -12,7 +12,7 @@ object ShopGate {
     data class View(val sender: String, val senderName: String, val subject: String, val forwarded: Boolean, val seller: String)
 
     fun view(subject: String, sender: String, senderName: String, text: String): View {
-        // The original sender is the one Forwarded judges, so a mail it unwraps, a relayed one as well, is read the same way here.
+        // The original sender is the one Forwarded judges, so a mail it unwraps is read the same way here. A relayed one comes with its own already.
         val j = app.caboose.mail.Forwarded.judge(sender, senderName, subject, 0, text)
         val f = app.caboose.mail.Forwarded.read(subject, text)
         if (!f.forwarded) return View(j.sender, j.name, subject, false, seller(j.name, j.sender, text))

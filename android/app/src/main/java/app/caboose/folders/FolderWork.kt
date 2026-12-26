@@ -147,12 +147,15 @@ class FolderWork(
     internal fun row(l: Linked, box: String, f: Full): FolderMail {
         val h = f.header; val own = h.from.equals(l.address, true); val check = f.parsed.header("authentication-results")
         // A forward is judged by what it was: its original sender, subject and day. The one who forwarded it is never its sender.
-        val j = Forwarded.judge(h.from, MailText.header(h.fromName), MailText.header(h.subject), h.dateMs, f.parsed.text, f.parsed.header("resent-from"))
+        val j = Forwarded.judge(h.from, MailText.header(h.fromName), MailText.header(h.subject), h.dateMs, f.parsed.text, relayed(l, f))
         return FolderMail(account = l.id, box = box, uid = h.uid, messageId = h.messageId, refs = (h.references + " " + h.inReplyTo).split(Regex("\\s+")).filter { it.isNotBlank() }.distinct().joinToString(" "),
             sender = j.sender, senderName = j.name, subject = j.subject, at = j.at, text = MailText.clean(f.parsed.text), hosts = hosts(f), data = f.parsed.data, look = f.parsed.look,
             // A sent mail was never checked. One that came in with the person's own address is like any other.
             own = own && check.isBlank(), newsletter = h.listHeader, failed = FolderFit.failed(check), auto = Conversations.auto(f.parsed::header))
     }
+
+    /** The original sender of a mail that a relay brought to [l]. */
+    internal fun relayed(l: Linked, f: Full): Pair<String, String>? = Relay.original(f.parsed, l.address, l.provider)?.let { (s, n) -> s to MailText.header(n) }
 
     private fun hosts(f: Full) = f.parsed.links.mapNotNull { runCatching { java.net.URI(it).host }.getOrNull() }.distinct().take(40).joinToString(" ")
 
@@ -2141,7 +2144,7 @@ class FolderWork(
 
     /** [m] from the original sender, when a relay brought it and an older version kept the relay's alias. */
     private fun relayed(m: FolderMail, f: Full): FolderMail = if (m.sender != f.header.from) m else
-        Forwarded.relayed(MailText.header(f.header.fromName), f.parsed.header("resent-from"))?.let { (s, n) -> m.copy(sender = s, senderName = MailText.header(n)) } ?: m
+        accounts().firstOrNull { it.id == m.account }?.let { relayed(it, f) }?.let { (s, n) -> m.copy(sender = s, senderName = MailText.header(n)) } ?: m
 
     /** A step that a later mail asks for again in other words keeps the words that the page showed, when the decision model says it is the same. */
     private suspend fun again(l: List<FolderEntry>, had: List<FolderEntry>): List<FolderEntry> {

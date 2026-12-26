@@ -610,8 +610,9 @@ import SwiftData
         out.uid = m.uid
         out.messageId = m.id
         out.refs = refs.split(whereSeparator: \.isWhitespace).map(String.init).grouped { $0 }.map(\.key)
-        out.sender = m.from
-        out.name = MailText.header(m.name)
+        let relayed = m.relayed(to: b)
+        out.sender = relayed?.sender ?? m.from
+        out.name = MailText.header(relayed?.name ?? m.name)
         out.subject = MailText.header(m.subject)
         out.at = m.date ?? .distantPast
         out.text = MailText.clean(m.parsed.text)

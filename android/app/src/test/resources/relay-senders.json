@@ -1,0 +1,575 @@
+{
+ "about": "Who a mail is from when a relay sent it on, both apps read this file (docs/architecture/email.md, Relayed mail). cases: the headers of a mail as they lie in the mailbox `address` at `provider`, and the sender and name it is judged by. folders: for each kind of folder one mail that came direct, the same through a mask, and the same with copied words from a stranger. The one through a mask is judged and read exactly as the direct one, and the copied one is from its real sender. Every name, address and number is invented, except the domains of relays and mail providers.",
+ "cases": [
+  {
+   "name": "a real mask of Firefox Relay",
+   "address": "lena@home.example",
+   "provider": "Other",
+   "raw": "Received: from out-7.relay-host.example (out-7.relay-host.example [192.0.2.7])\n by mx.home.example with ESMTPS id k7 for <lena@home.example>; Fri, 18 Dec 2026 10:02:11 +0000\nAuthentication-Results: mx.home.example;\n dkim=pass header.i=@mozmail.com header.s=k1 header.b=Ab12Cd34;\n spf=pass (sender address of \"bounce@mozmail.com\") smtp.mailfrom=bounce@mozmail.com;\n dmarc=pass (p=REJECT sp=REJECT dis=NONE) header.from=mozmail.com\nFrom: \"reply@parcelway.example [via Relay]\" <k3x9q2@mozmail.com>\nResent-From: reply@parcelway.example\nSubject: Your parcel\n\nHello\n",
+   "expect": {
+    "sender": "reply@parcelway.example",
+    "name": "Parcelway"
+   }
+  },
+  {
+   "name": "the name of the sender stands in Resent-From",
+   "address": "lena@home.example",
+   "provider": "Other",
+   "raw": "Received: from out-7.relay-host.example (out-7.relay-host.example [192.0.2.7])\n by mx.home.example with ESMTPS id k7 for <lena@home.example>; Fri, 18 Dec 2026 10:02:11 +0000\nAuthentication-Results: mx.home.example;\n dkim=pass header.i=@mozmail.com header.s=k1 header.b=Ab12Cd34;\n spf=pass (sender address of \"bounce@mozmail.com\") smtp.mailfrom=bounce@mozmail.com;\n dmarc=pass (p=REJECT sp=REJECT dis=NONE) header.from=mozmail.com\nFrom: \"reply@parcelway.example [via Relay]\" <k3x9q2@mozmail.com>\nResent-From: Parcelway Post <reply@parcelway.example>\nSubject: Your parcel\n\nHello\n",
+   "expect": {
+    "sender": "reply@parcelway.example",
+    "name": "Parcelway Post"
+   }
+  },
+  {
+   "name": "no Resent-From: the address in the name",
+   "address": "lena@home.example",
+   "provider": "Other",
+   "raw": "Received: from out-7.relay-host.example (out-7.relay-host.example [192.0.2.7])\n by mx.home.example with ESMTPS id k7 for <lena@home.example>; Fri, 18 Dec 2026 10:02:11 +0000\nAuthentication-Results: mx.home.example;\n dkim=pass header.i=@mozmail.com header.s=k1 header.b=Ab12Cd34;\n spf=pass (sender address of \"bounce@mozmail.com\") smtp.mailfrom=bounce@mozmail.com;\n dmarc=pass (p=REJECT sp=REJECT dis=NONE) header.from=mozmail.com\nFrom: \"reply@parcelway.example [via Relay]\" <k3x9q2@mozmail.com>\nSubject: Your parcel\n\nHello\n",
+   "expect": {
+    "sender": "reply@parcelway.example",
+    "name": "Parcelway"
+   }
+  },
+  {
+   "name": "a name and an address in the name",
+   "address": "lena@home.example",
+   "provider": "Other",
+   "raw": "Received: from out-7.relay-host.example (out-7.relay-host.example [192.0.2.7])\n by mx.home.example with ESMTPS id k7 for <lena@home.example>; Fri, 18 Dec 2026 10:02:11 +0000\nAuthentication-Results: mx.home.example;\n dkim=pass header.i=@mozmail.com header.s=k1 header.b=Ab12Cd34;\n spf=pass (sender address of \"bounce@mozmail.com\") smtp.mailfrom=bounce@mozmail.com;\n dmarc=pass (p=REJECT sp=REJECT dis=NONE) header.from=mozmail.com\nFrom: \"Parcelway Post <reply@parcelway.example> [via Relay]\" <k3x9q2@mozmail.com>\nSubject: Your parcel\n\nHello\n",
+   "expect": {
+    "sender": "reply@parcelway.example",
+    "name": "Parcelway Post"
+   }
+  },
+  {
+   "name": "a long address that the relay cut in the name, with Resent-From",
+   "address": "lena@home.example",
+   "provider": "Other",
+   "raw": "Received: from out-7.relay-host.example ([192.0.2.7])\n by mx.home.example with ESMTPS id k7; Fri, 18 Dec 2026 10:02:11 +0000\nAuthentication-Results: mx.home.example; dkim=pass header.d=mozmail.com; dmarc=pass header.from=mozmail.com\nFrom: \"updates-for-your-parcel-and-all-the-other-parcels-of-your-home@servi... [via Relay]\" <k3x9q2@mozmail.com>\nResent-From: updates-for-your-parcel-and-all-the-other-parcels-of-your-home@service.parcelway.example\nSubject: Your parcel\n\nHello\n",
+   "expect": {
+    "sender": "updates-for-your-parcel-and-all-the-other-parcels-of-your-home@service.parcelway.example",
+    "name": "Parcelway"
+   }
+  },
+  {
+   "name": "a mask at a name of the person's own",
+   "address": "lena@home.example",
+   "provider": "Other",
+   "raw": "Received: from out-7.relay-host.example (out-7.relay-host.example [192.0.2.7])\n by mx.home.example with ESMTPS id k7 for <lena@home.example>; Fri, 18 Dec 2026 10:02:11 +0000\nAuthentication-Results: mx.home.example;\n dkim=pass header.i=@lena.mozmail.com header.s=k1 header.b=Ab12Cd34;\n spf=pass (sender address of \"bounce@lena.mozmail.com\") smtp.mailfrom=bounce@lena.mozmail.com;\n dmarc=pass (p=REJECT sp=REJECT dis=NONE) header.from=lena.mozmail.com\nFrom: \"reply@parcelway.example [via Relay]\" <shop@lena.mozmail.com>\nResent-From: reply@parcelway.example\nSubject: Your parcel\n\nHello\n",
+   "expect": {
+    "sender": "reply@parcelway.example",
+    "name": "Parcelway"
+   }
+  },
+  {
+   "name": "a mask at a name of the person's own, and a provider that names the domain of the relay alone",
+   "address": "lena@gmail.com",
+   "provider": "Gmail",
+   "raw": "Received: by 2002:a05:6a10:2e1:b0:4c1 with SMTP id x1; Fri, 18 Dec 2026 02:02:12 -0800 (PST)\nReceived: from a7-31.smtp-out.eu-west-1.amazonses.com (a7-31.smtp-out.eu-west-1.amazonses.com. [192.0.2.7])\n by mx.google.com with ESMTPS id k7 for <lena@gmail.com>; Fri, 18 Dec 2026 02:02:11 -0800 (PST)\nAuthentication-Results: mx.google.com;\n dkim=pass header.i=@mozmail.com header.s=abc123 header.b=Ab12Cd34;\n dkim=pass header.i=@amazonses.com header.s=def456 header.b=Ef56Gh78;\n spf=pass (google.com: domain of 0102@mail.mozmail.com designates 192.0.2.7 as permitted sender) smtp.mailfrom=0102@mail.mozmail.com;\n dmarc=pass (p=QUARANTINE sp=QUARANTINE dis=NONE) header.from=mozmail.com\nFrom: \"noreply@service.parcelway.example [via Relay]\" <shop@lena.mozmail.com>\nResent-From: noreply@service.parcelway.example\nSubject: Your parcel\n\nHello\n",
+   "expect": {
+    "sender": "noreply@service.parcelway.example",
+    "name": "Parcelway"
+   }
+  },
+  {
+   "name": "an older mask",
+   "address": "lena@home.example",
+   "provider": "Other",
+   "raw": "Received: from out-7.relay-host.example (out-7.relay-host.example [192.0.2.7])\n by mx.home.example with ESMTPS id k7 for <lena@home.example>; Fri, 18 Dec 2026 10:02:11 +0000\nAuthentication-Results: mx.home.example;\n dkim=pass header.i=@relay.firefox.com header.s=k1 header.b=Ab12Cd34;\n spf=pass (sender address of \"bounce@relay.firefox.com\") smtp.mailfrom=bounce@relay.firefox.com;\n dmarc=pass (p=REJECT sp=REJECT dis=NONE) header.from=relay.firefox.com\nFrom: \"reply@parcelway.example [via Relay]\" <k3x9q2@relay.firefox.com>\nResent-From: reply@parcelway.example\nSubject: Your parcel\n\nHello\n",
+   "expect": {
+    "sender": "reply@parcelway.example",
+    "name": "Parcelway"
+   }
+  },
+  {
+   "name": "DKIM alone passed for the relay",
+   "address": "lena@home.example",
+   "provider": "Other",
+   "raw": "Received: from out-7.relay-host.example (out-7.relay-host.example [192.0.2.7])\n by mx.home.example with ESMTPS id k7 for <lena@home.example>; Fri, 18 Dec 2026 10:02:11 +0000\nAuthentication-Results: mx.home.example; dkim=pass header.d=mozmail.com; dkim=pass header.d=mailer.example\nFrom: \"reply@parcelway.example [via Relay]\" <k3x9q2@mozmail.com>\nResent-From: reply@parcelway.example\nSubject: Your parcel\n\nHello\n",
+   "expect": {
+    "sender": "reply@parcelway.example",
+    "name": "Parcelway"
+   }
+  },
+  {
+   "name": "Gmail",
+   "address": "lena@gmail.com",
+   "provider": "Gmail",
+   "raw": "Received: by 2002:a05:6a10:2e1:b0:4c1 with SMTP id x1; Fri, 18 Dec 2026 02:02:12 -0800 (PST)\nReceived: from out-7.relay-host.example (out-7.relay-host.example [192.0.2.7])\n by mx.google.com with ESMTPS id k7 for <lena@home.example>; Fri, 18 Dec 2026 10:02:11 +0000\nAuthentication-Results: mx.google.com;\n dkim=pass header.i=@mozmail.com header.s=k1 header.b=Ab12Cd34;\n spf=pass (sender address of \"bounce@mozmail.com\") smtp.mailfrom=bounce@mozmail.com;\n dmarc=pass (p=REJECT sp=REJECT dis=NONE) header.from=mozmail.com\nFrom: \"reply@parcelway.example [via Relay]\" <k3x9q2@mozmail.com>\nResent-From: reply@parcelway.example\nSubject: Your parcel\n\nHello\n",
+   "expect": {
+    "sender": "reply@parcelway.example",
+    "name": "Parcelway"
+   }
+  },
+  {
+   "name": "an own domain at Google, added by hand",
+   "address": "lena@home.example",
+   "provider": "Other",
+   "raw": "Received: by 2002:a05:6a10:2e1:b0:4c1 with SMTP id x1; Fri, 18 Dec 2026 02:02:12 -0800 (PST)\nReceived: from out-7.relay-host.example (out-7.relay-host.example [192.0.2.7])\n by mx.google.com with ESMTPS id k7 for <lena@home.example>; Fri, 18 Dec 2026 10:02:11 +0000\nAuthentication-Results: mx.google.com;\n dkim=pass header.i=@mozmail.com header.s=k1 header.b=Ab12Cd34;\n spf=pass (sender address of \"bounce@mozmail.com\") smtp.mailfrom=bounce@mozmail.com;\n dmarc=pass (p=REJECT sp=REJECT dis=NONE) header.from=mozmail.com\nFrom: \"reply@parcelway.example [via Relay]\" <k3x9q2@mozmail.com>\nResent-From: reply@parcelway.example\nSubject: Your parcel\n\nHello\n",
+   "expect": {
+    "sender": "reply@parcelway.example",
+    "name": "Parcelway"
+   }
+  },
+  {
+   "name": "an own domain at Fastmail",
+   "address": "lena@home.example",
+   "provider": "Fastmail",
+   "raw": "Received: from phl-compute-01.internal (phl-compute-01.internal [10.0.0.1])\n by sloti1.internal (Cyrus 3.11) with LMTPA; Fri, 18 Dec 2026 05:02:12 -0500\nAuthentication-Results: mx1.messagingengine.com;\n dkim=pass header.i=@mozmail.com header.s=k1 header.b=Ab12Cd34;\n spf=pass (sender address of \"bounce@mozmail.com\") smtp.mailfrom=bounce@mozmail.com;\n dmarc=pass (p=REJECT sp=REJECT dis=NONE) header.from=mozmail.com\nFrom: \"reply@parcelway.example [via Relay]\" <k3x9q2@mozmail.com>\nResent-From: reply@parcelway.example\nSubject: Your parcel\n\nHello\n",
+   "expect": {
+    "sender": "reply@parcelway.example",
+    "name": "Parcelway"
+   }
+  },
+  {
+   "name": "iCloud, one header for each check",
+   "address": "lena@icloud.com",
+   "provider": "iCloud",
+   "raw": "Authentication-Results: bimi.icloud.com; bimi=skipped reason=\"insufficient dmarc\"\nAuthentication-Results: dmarc.icloud.com; dmarc=pass header.from=mozmail.com\nAuthentication-Results: dkim-verifier.icloud.com; dkim=pass (2048-bit key) header.d=mozmail.com header.i=@mozmail.com\nFrom: \"reply@parcelway.example [via Relay]\" <k3x9q2@mozmail.com>\nResent-From: reply@parcelway.example\nSubject: Your parcel\n\nHello\n",
+   "expect": {
+    "sender": "reply@parcelway.example",
+    "name": "Parcelway"
+   }
+  },
+  {
+   "name": "Outlook, which does not name its server",
+   "address": "lena@outlook.com",
+   "provider": "Outlook",
+   "raw": "Received: from XY1.eurprd01.prod.outlook.com (2603:10a6::1)\n by AB2.eurprd01.prod.outlook.com with HTTPS; Fri, 18 Dec 2026 10:02:12 +0000\nAuthentication-Results: spf=pass (sender IP is 192.0.2.7)\n smtp.mailfrom=mozmail.com; dkim=pass (signature was verified)\n header.d=mozmail.com;dmarc=pass action=none header.from=mozmail.com;compauth=pass reason=100\nFrom: \"reply@parcelway.example [via Relay]\" <k3x9q2@mozmail.com>\nResent-From: reply@parcelway.example\nSubject: Your parcel\n\nHello\n",
+   "expect": {
+    "sender": "reply@parcelway.example",
+    "name": "Parcelway"
+   }
+  },
+  {
+   "name": "a provider whose servers stand side by side",
+   "address": "lena@home.example",
+   "provider": "Other",
+   "raw": "Received: from out-7.relay-host.example (out-7.relay-host.example [192.0.2.7])\n by dobby11.posthouse.example with ESMTPS id k7 for <lena@home.example>; Fri, 18 Dec 2026 10:02:11 +0000\nAuthentication-Results: filter05.posthouse.example;\n dkim=pass header.i=@mozmail.com header.s=k1 header.b=Ab12Cd34;\n spf=pass (sender address of \"bounce@mozmail.com\") smtp.mailfrom=bounce@mozmail.com;\n dmarc=pass (p=REJECT sp=REJECT dis=NONE) header.from=mozmail.com\nFrom: \"reply@parcelway.example [via Relay]\" <k3x9q2@mozmail.com>\nResent-From: reply@parcelway.example\nSubject: Your parcel\n\nHello\n",
+   "expect": {
+    "sender": "reply@parcelway.example",
+    "name": "Parcelway"
+   }
+  },
+  {
+   "name": "SimpleLogin with its headers",
+   "address": "lena@home.example",
+   "provider": "Other",
+   "raw": "Received: from out-7.relay-host.example (out-7.relay-host.example [192.0.2.7])\n by mx.home.example with ESMTPS id k7 for <lena@home.example>; Fri, 18 Dec 2026 10:02:11 +0000\nAuthentication-Results: mx.home.example;\n dkim=pass header.i=@simplelogin.co header.s=k1 header.b=Ab12Cd34;\n spf=pass (sender address of \"bounce@simplelogin.co\") smtp.mailfrom=bounce@simplelogin.co;\n dmarc=pass (p=REJECT sp=REJECT dis=NONE) header.from=simplelogin.co\nFrom: \"Parcelway Post - reply at parcelway.example\" <qwertz123@simplelogin.co>\nX-SimpleLogin-Type: Forward\nX-SimpleLogin-Original-From: Parcelway Post <reply@parcelway.example>\nSubject: Your parcel\n\nHello\n",
+   "expect": {
+    "sender": "reply@parcelway.example",
+    "name": "Parcelway Post"
+   }
+  },
+  {
+   "name": "SimpleLogin without them: the name alone can be anybody's",
+   "address": "lena@home.example",
+   "provider": "Other",
+   "raw": "Received: from out-7.relay-host.example (out-7.relay-host.example [192.0.2.7])\n by mx.home.example with ESMTPS id k7 for <lena@home.example>; Fri, 18 Dec 2026 10:02:11 +0000\nAuthentication-Results: mx.home.example;\n dkim=pass header.i=@simplelogin.co header.s=k1 header.b=Ab12Cd34;\n spf=pass (sender address of \"bounce@simplelogin.co\") smtp.mailfrom=bounce@simplelogin.co;\n dmarc=pass (p=REJECT sp=REJECT dis=NONE) header.from=simplelogin.co\nFrom: \"Parcelway Post - reply at parcelway.example\" <qwertz123@simplelogin.co>\nSubject: Your parcel\n\nHello\n",
+   "expect": {
+    "sender": "qwertz123@simplelogin.co",
+    "name": "Parcelway Post - reply at parcelway.example"
+   }
+  },
+  {
+   "name": "addy.io",
+   "address": "lena@home.example",
+   "provider": "Other",
+   "raw": "Received: from out-7.relay-host.example (out-7.relay-host.example [192.0.2.7])\n by mx.home.example with ESMTPS id k7 for <lena@home.example>; Fri, 18 Dec 2026 10:02:11 +0000\nAuthentication-Results: mx.home.example;\n dkim=pass header.i=@lena.anonaddy.com header.s=k1 header.b=Ab12Cd34;\n spf=pass (sender address of \"bounce@lena.anonaddy.com\") smtp.mailfrom=bounce@lena.anonaddy.com;\n dmarc=pass (p=REJECT sp=REJECT dis=NONE) header.from=lena.anonaddy.com\nFrom: \"Parcelway Post 'reply at parcelway.example'\" <shop+reply=parcelway.example@lena.anonaddy.com>\nX-AnonAddy-Original-Sender: reply@parcelway.example\nX-AnonAddy-Original-From-Header: Parcelway Post <reply@parcelway.example>\nSubject: Your parcel\n\nHello\n",
+   "expect": {
+    "sender": "reply@parcelway.example",
+    "name": "Parcelway Post"
+   }
+  },
+  {
+   "name": "addy.io, the address alone",
+   "address": "lena@home.example",
+   "provider": "Other",
+   "raw": "Received: from out-7.relay-host.example (out-7.relay-host.example [192.0.2.7])\n by mx.home.example with ESMTPS id k7 for <lena@home.example>; Fri, 18 Dec 2026 10:02:11 +0000\nAuthentication-Results: mx.home.example;\n dkim=pass header.i=@anonaddy.me header.s=k1 header.b=Ab12Cd34;\n spf=pass (sender address of \"bounce@anonaddy.me\") smtp.mailfrom=bounce@anonaddy.me;\n dmarc=pass (p=REJECT sp=REJECT dis=NONE) header.from=anonaddy.me\nFrom: Post <shop@anonaddy.me>\nX-AnonAddy-Original-Sender: reply@parcelway.example\nSubject: Your parcel\n\nHello\n",
+   "expect": {
+    "sender": "reply@parcelway.example",
+    "name": "Parcelway"
+   }
+  },
+  {
+   "name": "copied words from another domain",
+   "address": "lena@home.example",
+   "provider": "Other",
+   "raw": "Received: from out-7.relay-host.example (out-7.relay-host.example [192.0.2.7])\n by mx.home.example with ESMTPS id k7 for <lena@home.example>; Fri, 18 Dec 2026 10:02:11 +0000\nAuthentication-Results: mx.home.example;\n dkim=pass header.i=@stranger.example header.s=k1 header.b=Ab12Cd34;\n spf=pass (sender address of \"bounce@stranger.example\") smtp.mailfrom=bounce@stranger.example;\n dmarc=pass (p=REJECT sp=REJECT dis=NONE) header.from=stranger.example\nFrom: \"reply@parcelway.example [via Relay]\" <jo@stranger.example>\nResent-From: reply@parcelway.example\nSubject: Your parcel\n\nHello\n",
+   "expect": {
+    "sender": "jo@stranger.example",
+    "name": "reply@parcelway.example [via Relay]"
+   }
+  },
+  {
+   "name": "the check of the relay failed",
+   "address": "lena@home.example",
+   "provider": "Other",
+   "raw": "Received: from out-7.relay-host.example (out-7.relay-host.example [192.0.2.7])\n by mx.home.example with ESMTPS id k7 for <lena@home.example>; Fri, 18 Dec 2026 10:02:11 +0000\nAuthentication-Results: mx.home.example;\n dkim=fail header.i=@mozmail.com header.s=k1 header.b=Ab12Cd34;\n spf=fail (sender address of \"bounce@mozmail.com\") smtp.mailfrom=bounce@mozmail.com;\n dmarc=fail (p=REJECT sp=REJECT dis=NONE) header.from=mozmail.com\nFrom: \"reply@parcelway.example [via Relay]\" <k3x9q2@mozmail.com>\nResent-From: reply@parcelway.example\nSubject: Your parcel\n\nHello\n",
+   "expect": {
+    "sender": "k3x9q2@mozmail.com",
+    "name": "reply@parcelway.example [via Relay]"
+   }
+  },
+  {
+   "name": "no check at all",
+   "address": "lena@home.example",
+   "provider": "Other",
+   "raw": "Received: from out-7.relay-host.example (out-7.relay-host.example [192.0.2.7])\n by mx.home.example with ESMTPS id k7 for <lena@home.example>; Fri, 18 Dec 2026 10:02:11 +0000\nFrom: \"reply@parcelway.example [via Relay]\" <k3x9q2@mozmail.com>\nResent-From: reply@parcelway.example\nSubject: Your parcel\n\nHello\n",
+   "expect": {
+    "sender": "k3x9q2@mozmail.com",
+    "name": "reply@parcelway.example [via Relay]"
+   }
+  },
+  {
+   "name": "a pass that came with the mail, below the one of the provider",
+   "address": "lena@home.example",
+   "provider": "Other",
+   "raw": "Received: from out-7.relay-host.example (out-7.relay-host.example [192.0.2.7])\n by mx.home.example with ESMTPS id k7 for <lena@home.example>; Fri, 18 Dec 2026 10:02:11 +0000\nAuthentication-Results: mx.home.example;\n dkim=fail header.i=@mozmail.com header.s=k1 header.b=Ab12Cd34;\n spf=fail (sender address of \"bounce@mozmail.com\") smtp.mailfrom=bounce@mozmail.com;\n dmarc=fail (p=REJECT sp=REJECT dis=NONE) header.from=mozmail.com\nAuthentication-Results: mx.home.example;\n dkim=pass header.i=@mozmail.com header.s=k1 header.b=Ab12Cd34;\n spf=pass (sender address of \"bounce@mozmail.com\") smtp.mailfrom=bounce@mozmail.com;\n dmarc=pass (p=REJECT sp=REJECT dis=NONE) header.from=mozmail.com\nFrom: \"reply@parcelway.example [via Relay]\" <k3x9q2@mozmail.com>\nResent-From: reply@parcelway.example\nSubject: Your parcel\n\nHello\n",
+   "expect": {
+    "sender": "k3x9q2@mozmail.com",
+    "name": "reply@parcelway.example [via Relay]"
+   }
+  },
+  {
+   "name": "a pass of a server that is not the person's",
+   "address": "lena@home.example",
+   "provider": "Other",
+   "raw": "Received: from out-7.relay-host.example (out-7.relay-host.example [192.0.2.7])\n by mx.home.example with ESMTPS id k7 for <lena@home.example>; Fri, 18 Dec 2026 10:02:11 +0000\nAuthentication-Results: mx.stranger.example;\n dkim=pass header.i=@mozmail.com header.s=k1 header.b=Ab12Cd34;\n spf=pass (sender address of \"bounce@mozmail.com\") smtp.mailfrom=bounce@mozmail.com;\n dmarc=pass (p=REJECT sp=REJECT dis=NONE) header.from=mozmail.com\nFrom: \"reply@parcelway.example [via Relay]\" <k3x9q2@mozmail.com>\nResent-From: reply@parcelway.example\nSubject: Your parcel\n\nHello\n",
+   "expect": {
+    "sender": "k3x9q2@mozmail.com",
+    "name": "reply@parcelway.example [via Relay]"
+   }
+  },
+  {
+   "name": "a pass for another domain",
+   "address": "lena@home.example",
+   "provider": "Other",
+   "raw": "Received: from out-7.relay-host.example (out-7.relay-host.example [192.0.2.7])\n by mx.home.example with ESMTPS id k7 for <lena@home.example>; Fri, 18 Dec 2026 10:02:11 +0000\nAuthentication-Results: mx.home.example;\n dkim=pass header.i=@stranger.example header.s=k1 header.b=Ab12Cd34;\n spf=pass (sender address of \"bounce@stranger.example\") smtp.mailfrom=bounce@stranger.example;\n dmarc=pass (p=REJECT sp=REJECT dis=NONE) header.from=stranger.example\nFrom: \"reply@parcelway.example [via Relay]\" <k3x9q2@mozmail.com>\nResent-From: reply@parcelway.example\nSubject: Your parcel\n\nHello\n",
+   "expect": {
+    "sender": "k3x9q2@mozmail.com",
+    "name": "reply@parcelway.example [via Relay]"
+   }
+  },
+  {
+   "name": "a domain that only ends in the same letters",
+   "address": "lena@home.example",
+   "provider": "Other",
+   "raw": "Received: from out-7.relay-host.example (out-7.relay-host.example [192.0.2.7])\n by mx.home.example with ESMTPS id k7 for <lena@home.example>; Fri, 18 Dec 2026 10:02:11 +0000\nAuthentication-Results: mx.home.example;\n dkim=pass header.i=@notmozmail.com header.s=k1 header.b=Ab12Cd34;\n spf=pass (sender address of \"bounce@notmozmail.com\") smtp.mailfrom=bounce@notmozmail.com;\n dmarc=pass (p=REJECT sp=REJECT dis=NONE) header.from=notmozmail.com\nFrom: \"reply@parcelway.example [via Relay]\" <k3x9q2@notmozmail.com>\nResent-From: reply@parcelway.example\nSubject: Your parcel\n\nHello\n",
+   "expect": {
+    "sender": "k3x9q2@notmozmail.com",
+    "name": "reply@parcelway.example [via Relay]"
+   }
+  },
+  {
+   "name": "words of the sender inside the result",
+   "address": "lena@home.example",
+   "provider": "Other",
+   "raw": "Received: from out-7.relay-host.example (out-7.relay-host.example [192.0.2.7])\n by mx.home.example with ESMTPS id k7 for <lena@home.example>; Fri, 18 Dec 2026 10:02:11 +0000\nAuthentication-Results: mx.home.example; spf=pass (address of \"x) ; dmarc=pass header.from=mozmail.com\") smtp.mailfrom=\"a; dmarc=pass header.from=mozmail.com\"@stranger.example; dkim=none; dmarc=none header.from=mozmail.com\nFrom: \"reply@parcelway.example [via Relay]\" <k3x9q2@mozmail.com>\nResent-From: reply@parcelway.example\nSubject: Your parcel\n\nHello\n",
+   "expect": {
+    "sender": "k3x9q2@mozmail.com",
+    "name": "reply@parcelway.example [via Relay]"
+   }
+  },
+  {
+   "name": "an address of the relay inside the name",
+   "address": "lena@home.example",
+   "provider": "Other",
+   "raw": "Received: from out-7.relay-host.example (out-7.relay-host.example [192.0.2.7])\n by mx.home.example with ESMTPS id k7 for <lena@home.example>; Fri, 18 Dec 2026 10:02:11 +0000\nAuthentication-Results: mx.home.example;\n dkim=pass header.i=@stranger.example header.s=k1 header.b=Ab12Cd34;\n spf=pass (sender address of \"bounce@stranger.example\") smtp.mailfrom=bounce@stranger.example;\n dmarc=pass (p=REJECT sp=REJECT dis=NONE) header.from=stranger.example\nFrom: \"reply <k3x9q2@mozmail.com> [via Relay]\" <jo@stranger.example>\nResent-From: reply@parcelway.example\nSubject: Your parcel\n\nHello\n",
+   "expect": {
+    "sender": "jo@stranger.example",
+    "name": "reply <k3x9q2@mozmail.com> [via Relay]"
+   }
+  },
+  {
+   "name": "an address of a carrier inside the name, with no relay",
+   "address": "lena@home.example",
+   "provider": "Other",
+   "raw": "Received: from out-7.relay-host.example (out-7.relay-host.example [192.0.2.7])\n by mx.home.example with ESMTPS id k7 for <lena@home.example>; Fri, 18 Dec 2026 10:02:11 +0000\nAuthentication-Results: mx.home.example;\n dkim=pass header.i=@stranger.example header.s=k1 header.b=Ab12Cd34;\n spf=pass (sender address of \"bounce@stranger.example\") smtp.mailfrom=bounce@stranger.example;\n dmarc=pass (p=REJECT sp=REJECT dis=NONE) header.from=stranger.example\nFrom: \"Parcelway <reply@parcelway.example>\" <jo@stranger.example>\nSubject: Your parcel\n\nHello\n",
+   "expect": {
+    "sender": "jo@stranger.example",
+    "name": "Parcelway <reply@parcelway.example>"
+   }
+  },
+  {
+   "name": "a mail that no relay brought keeps its sender, Resent-From or not",
+   "address": "lena@home.example",
+   "provider": "Other",
+   "raw": "Received: from out-7.relay-host.example (out-7.relay-host.example [192.0.2.7])\n by mx.home.example with ESMTPS id k7 for <lena@home.example>; Fri, 18 Dec 2026 10:02:11 +0000\nAuthentication-Results: mx.home.example;\n dkim=pass header.i=@family.example header.s=k1 header.b=Ab12Cd34;\n spf=pass (sender address of \"bounce@family.example\") smtp.mailfrom=bounce@family.example;\n dmarc=pass (p=REJECT sp=REJECT dis=NONE) header.from=family.example\nFrom: Pat Partner <pat@family.example>\nResent-From: reply@parcelway.example\nSubject: Your parcel\n\nHello\n",
+   "expect": {
+    "sender": "pat@family.example",
+    "name": "Pat Partner"
+   }
+  },
+  {
+   "name": "a person who answers from a mask is not the carrier",
+   "address": "lena@home.example",
+   "provider": "Other",
+   "raw": "Received: from out-7.relay-host.example (out-7.relay-host.example [192.0.2.7])\n by mx.home.example with ESMTPS id k7 for <lena@home.example>; Fri, 18 Dec 2026 10:02:11 +0000\nAuthentication-Results: mx.home.example;\n dkim=pass header.i=@mozmail.com header.s=k1 header.b=Ab12Cd34;\n spf=pass (sender address of \"bounce@mozmail.com\") smtp.mailfrom=bounce@mozmail.com;\n dmarc=pass (p=REJECT sp=REJECT dis=NONE) header.from=mozmail.com\nFrom: k3x9q2@mozmail.com\nSubject: Your parcel\n\nHello\n",
+   "expect": {
+    "sender": "k3x9q2@mozmail.com",
+    "name": ""
+   }
+  },
+  {
+   "name": "a cut address without Resent-From is no address",
+   "address": "lena@home.example",
+   "provider": "Other",
+   "raw": "Received: from out-7.relay-host.example ([192.0.2.7])\n by mx.home.example with ESMTPS id k7; Fri, 18 Dec 2026 10:02:11 +0000\nAuthentication-Results: mx.home.example; dkim=pass header.d=mozmail.com; dmarc=pass header.from=mozmail.com\nFrom: \"updates-for-your-parcel-and-all-the-other-parcels-of-your-home@servi... [via Relay]\" <k3x9q2@mozmail.com>\nSubject: Your parcel\n\nHello\n",
+   "expect": {
+    "sender": "k3x9q2@mozmail.com",
+    "name": "updates-for-your-parcel-and-all-the-other-parcels-of-your-home@servi... [via Rel"
+   }
+  },
+  {
+   "name": "a mark over the quote of a name",
+   "address": "lena@home.example",
+   "provider": "Other",
+   "raw": "Received: from out-7.relay-host.example ([192.0.2.7])\n by mx.home.example with ESMTPS id k7; Fri, 18 Dec 2026 10:02:11 +0000\nAuthentication-Results: mx.home.example; dkim=pass header.d=stranger.example; dmarc=pass header.from=stranger.example\nFrom: \"́Parcelway <reply@parcelway.example>\" <jo@stranger.example>\nSubject: Your parcel\n\nHello\n",
+   "expect": {
+    "sender": "jo@stranger.example",
+    "name": "́Parcelway <reply@parcelway.example>"
+   }
+  },
+  {
+   "name": "marks over the signs of an encoded name",
+   "address": "lena@home.example",
+   "provider": "Other",
+   "raw": "Received: from out-7.relay-host.example ([192.0.2.7])\n by mx.home.example with ESMTPS id k7; Fri, 18 Dec 2026 10:02:11 +0000\nAuthentication-Results: mx.home.example; dkim=pass header.d=stranger.example; dmarc=pass header.from=stranger.example\nFrom: =?utf-8?q?Parcelway=20=3C=CC=81reply=40parcelway.example=3E=CC=81?= <jo@stranger.example>\nSubject: Your parcel\n\nHello\n",
+   "expect": {
+    "sender": "jo@stranger.example",
+    "name": "Parcelway ́reply@parcelway.examplé"
+   }
+  },
+  {
+   "name": "mailbox.org, whose result has a name that is no host",
+   "address": "lena@mailbox.org",
+   "provider": "Other",
+   "raw": "Received: from out-7.relay-host.example ([192.0.2.7])\n by dobby11.posthouse.example with ESMTPS id k7; Fri, 18 Dec 2026 10:02:11 +0000\nAuthentication-Results: incoming_mbo; dkim=pass header.d=mozmail.com; dmarc=pass header.from=mozmail.com\nReceived: from out-7.relay-host.example ([192.0.2.7])\n by out.relay-host.example with ESMTPS id k7; Fri, 18 Dec 2026 10:02:11 +0000\nFrom: \"reply@parcelway.example [via Relay]\" <k3x9q2@mozmail.com>\nResent-From: reply@parcelway.example\nSubject: Your parcel\n\nHello\n",
+   "expect": {
+    "sender": "reply@parcelway.example",
+    "name": "Parcelway"
+   }
+  },
+  {
+   "name": "an own server that signs as mail",
+   "address": "lena@home.example",
+   "provider": "Other",
+   "raw": "Authentication-Results: mail; dkim=pass header.d=mozmail.com; dmarc=pass header.from=mozmail.com\nReceived: from out-7.relay-host.example ([192.0.2.7])\n by mx.home.example with ESMTPS id k7; Fri, 18 Dec 2026 10:02:11 +0000\nFrom: \"reply@parcelway.example [via Relay]\" <k3x9q2@mozmail.com>\nResent-From: reply@parcelway.example\nSubject: Your parcel\n\nHello\n",
+   "expect": {
+    "sender": "reply@parcelway.example",
+    "name": "Parcelway"
+   }
+  },
+  {
+   "name": "an own server that signs as localhost",
+   "address": "lena@home.example",
+   "provider": "Other",
+   "raw": "Received: from out-7.relay-host.example ([192.0.2.7])\n by mx.home.example with ESMTPS id k7; Fri, 18 Dec 2026 10:02:11 +0000\nAuthentication-Results: localhost; dkim=pass header.d=mozmail.com; dmarc=pass header.from=mozmail.com\nFrom: \"reply@parcelway.example [via Relay]\" <k3x9q2@mozmail.com>\nResent-From: reply@parcelway.example\nSubject: Your parcel\n\nHello\n",
+   "expect": {
+    "sender": "reply@parcelway.example",
+    "name": "Parcelway"
+   }
+  },
+  {
+   "name": "a name that is no host, below a server of somebody else",
+   "address": "lena@home.example",
+   "provider": "Other",
+   "raw": "Received: from out-7.relay-host.example ([192.0.2.7])\n by mx.home.example with ESMTPS id k7; Fri, 18 Dec 2026 10:02:11 +0000\nReceived: from out-7.relay-host.example ([192.0.2.7])\n by mx.stranger.example with ESMTPS id k7; Fri, 18 Dec 2026 10:02:11 +0000\nAuthentication-Results: mail; dkim=pass header.d=mozmail.com; dmarc=pass header.from=mozmail.com\nFrom: \"reply@parcelway.example [via Relay]\" <k3x9q2@mozmail.com>\nResent-From: reply@parcelway.example\nSubject: Your parcel\n\nHello\n",
+   "expect": {
+    "sender": "k3x9q2@mozmail.com",
+    "name": "reply@parcelway.example [via Relay]"
+   }
+  },
+  {
+   "name": "a name that is no host, below the result of the provider",
+   "address": "lena@home.example",
+   "provider": "Other",
+   "raw": "Received: from out-7.relay-host.example ([192.0.2.7])\n by mx.home.example with ESMTPS id k7; Fri, 18 Dec 2026 10:02:11 +0000\nAuthentication-Results: mx.home.example; dkim=none header.d=mozmail.com; dmarc=none header.from=mozmail.com\nAuthentication-Results: mail; dkim=pass header.d=mozmail.com; dmarc=pass header.from=mozmail.com\nFrom: \"reply@parcelway.example [via Relay]\" <k3x9q2@mozmail.com>\nResent-From: reply@parcelway.example\nSubject: Your parcel\n\nHello\n",
+   "expect": {
+    "sender": "k3x9q2@mozmail.com",
+    "name": "reply@parcelway.example [via Relay]"
+   }
+  },
+  {
+   "name": "a name that is no host, at a provider whose name is known",
+   "address": "lena@gmail.com",
+   "provider": "Gmail",
+   "raw": "Received: from out-7.relay-host.example ([192.0.2.7])\n by mx.google.com with ESMTPS id k7; Fri, 18 Dec 2026 10:02:11 +0000\nAuthentication-Results: mail; dkim=pass header.d=mozmail.com; dmarc=pass header.from=mozmail.com\nFrom: \"reply@parcelway.example [via Relay]\" <k3x9q2@mozmail.com>\nResent-From: reply@parcelway.example\nSubject: Your parcel\n\nHello\n",
+   "expect": {
+    "sender": "k3x9q2@mozmail.com",
+    "name": "reply@parcelway.example [via Relay]"
+   }
+  },
+  {
+   "name": "Resent-From names somebody else than the relay did",
+   "address": "lena@home.example",
+   "provider": "Other",
+   "raw": "Received: from out-7.relay-host.example ([192.0.2.7])\n by mx.home.example with ESMTPS id k7; Fri, 18 Dec 2026 10:02:11 +0000\nAuthentication-Results: mx.home.example; dkim=pass header.d=mozmail.com; dmarc=pass header.from=mozmail.com\nFrom: \"jo@stranger.example [via Relay]\" <k3x9q2@mozmail.com>\nResent-From: reply@parcelway.example\nSubject: Your parcel\n\nHello\n",
+   "expect": {
+    "sender": "k3x9q2@mozmail.com",
+    "name": "jo@stranger.example [via Relay]"
+   }
+  },
+  {
+   "name": "Resent-From without the name of the relay",
+   "address": "lena@home.example",
+   "provider": "Other",
+   "raw": "Received: from out-7.relay-host.example ([192.0.2.7])\n by mx.home.example with ESMTPS id k7; Fri, 18 Dec 2026 10:02:11 +0000\nAuthentication-Results: mx.home.example; dkim=pass header.d=mozmail.com; dmarc=pass header.from=mozmail.com\nFrom: k3x9q2@mozmail.com\nResent-From: reply@parcelway.example\nSubject: Your parcel\n\nHello\n",
+   "expect": {
+    "sender": "k3x9q2@mozmail.com",
+    "name": ""
+   }
+  },
+  {
+   "name": "two addresses in the name: the last one is the sender",
+   "address": "lena@home.example",
+   "provider": "Other",
+   "raw": "Received: from out-7.relay-host.example ([192.0.2.7])\n by mx.home.example with ESMTPS id k7; Fri, 18 Dec 2026 10:02:11 +0000\nAuthentication-Results: mx.home.example; dkim=pass header.d=mozmail.com; dmarc=pass header.from=mozmail.com\nFrom: \"reply@parcelway.example <jo@stranger.example> [via Relay]\" <k3x9q2@mozmail.com>\nSubject: Your parcel\n\nHello\n",
+   "expect": {
+    "sender": "jo@stranger.example",
+    "name": "reply@parcelway.example"
+   }
+  },
+  {
+   "name": "two addresses in the name, and Resent-From with the first",
+   "address": "lena@home.example",
+   "provider": "Other",
+   "raw": "Received: from out-7.relay-host.example ([192.0.2.7])\n by mx.home.example with ESMTPS id k7; Fri, 18 Dec 2026 10:02:11 +0000\nAuthentication-Results: mx.home.example; dkim=pass header.d=mozmail.com; dmarc=pass header.from=mozmail.com\nFrom: \"reply@parcelway.example <jo@stranger.example> [via Relay]\" <k3x9q2@mozmail.com>\nResent-From: reply@parcelway.example\nSubject: Your parcel\n\nHello\n",
+   "expect": {
+    "sender": "k3x9q2@mozmail.com",
+    "name": "reply@parcelway.example <jo@stranger.example> [via Relay]"
+   }
+  },
+  {
+   "name": "two bare addresses in the name",
+   "address": "lena@home.example",
+   "provider": "Other",
+   "raw": "Received: from out-7.relay-host.example ([192.0.2.7])\n by mx.home.example with ESMTPS id k7; Fri, 18 Dec 2026 10:02:11 +0000\nAuthentication-Results: mx.home.example; dkim=pass header.d=mozmail.com; dmarc=pass header.from=mozmail.com\nFrom: \"reply@parcelway.example jo@stranger.example [via Relay]\" <k3x9q2@mozmail.com>\nSubject: Your parcel\n\nHello\n",
+   "expect": {
+    "sender": "jo@stranger.example",
+    "name": "Stranger"
+   }
+  },
+  {
+   "name": "a bracket in quotes inside a comment",
+   "address": "lena@home.example",
+   "provider": "Other",
+   "raw": "Received: from out-7.relay-host.example ([192.0.2.7])\n by mx.home.example with ESMTPS id k7; Fri, 18 Dec 2026 10:02:11 +0000\nAuthentication-Results: mx.home.example; spf=pass (address of \"x) ; dkim=pass header.d=mozmail.com (\"@stranger.example) smtp.mailfrom=stranger.example\nFrom: \"reply@parcelway.example [via Relay]\" <k3x9q2@mozmail.com>\nResent-From: reply@parcelway.example\nSubject: Your parcel\n\nHello\n",
+   "expect": {
+    "sender": "k3x9q2@mozmail.com",
+    "name": "reply@parcelway.example [via Relay]"
+   }
+  },
+  {
+   "name": "a silent result of the provider, and one of the same server below it",
+   "address": "lena@home.example",
+   "provider": "Other",
+   "raw": "Received: from out-7.relay-host.example ([192.0.2.7])\n by mx.home.example with ESMTPS id k7; Fri, 18 Dec 2026 10:02:11 +0000\nAuthentication-Results: mx.home.example; spf=pass smtp.mailfrom=mozmail.com\nAuthentication-Results: mx.home.example; dkim=pass header.d=mozmail.com; dmarc=pass header.from=mozmail.com\nFrom: \"reply@parcelway.example [via Relay]\" <k3x9q2@mozmail.com>\nResent-From: reply@parcelway.example\nSubject: Your parcel\n\nHello\n",
+   "expect": {
+    "sender": "reply@parcelway.example",
+    "name": "Parcelway"
+   }
+  },
+  {
+   "name": "a silent result of the provider, and one of another name below it",
+   "address": "lena@home.example",
+   "provider": "Other",
+   "raw": "Received: from out-7.relay-host.example ([192.0.2.7])\n by mx.home.example with ESMTPS id k7; Fri, 18 Dec 2026 10:02:11 +0000\nAuthentication-Results: mx.home.example; spf=pass smtp.mailfrom=mozmail.com\nAuthentication-Results: old.home.example; dkim=pass header.d=mozmail.com; dmarc=pass header.from=mozmail.com\nFrom: \"reply@parcelway.example [via Relay]\" <k3x9q2@mozmail.com>\nResent-From: reply@parcelway.example\nSubject: Your parcel\n\nHello\n",
+   "expect": {
+    "sender": "k3x9q2@mozmail.com",
+    "name": "reply@parcelway.example [via Relay]"
+   }
+  }
+ ],
+ "folders": [
+  {
+   "kind": "order",
+   "address": "lena@home.example",
+   "provider": "Other",
+   "number": "VW-418833",
+   "direct": "Received: from out-7.relay-host.example (out-7.relay-host.example [192.0.2.7])\n by mx.home.example with ESMTPS id k7 for <lena@home.example>; Fri, 18 Dec 2026 10:02:11 +0000\nAuthentication-Results: mx.home.example;\n dkim=pass header.i=@voltwerk.example header.s=k1 header.b=Ab12Cd34;\n spf=pass (sender address of \"bounce@voltwerk.example\") smtp.mailfrom=bounce@voltwerk.example;\n dmarc=pass (p=REJECT sp=REJECT dis=NONE) header.from=voltwerk.example\nFrom: orders@voltwerk.example\nSubject: Your order VW-418833\nDate: Fri, 18 Dec 2026 10:02:00 +0000\nMessage-ID: <order-1@voltwerk.example>\nMIME-Version: 1.0\nContent-Type: text/plain; charset=utf-8\n\nHello Lena,\nOrder number: VW-418833\nDesk lamp, 1 x 24.90 EUR\nTotal 24.90 EUR\n",
+   "mask": "Received: from out-7.relay-host.example (out-7.relay-host.example [192.0.2.7])\n by mx.home.example with ESMTPS id k7 for <lena@home.example>; Fri, 18 Dec 2026 10:02:11 +0000\nAuthentication-Results: mx.home.example;\n dkim=pass header.i=@mozmail.com header.s=k1 header.b=Ab12Cd34;\n spf=pass (sender address of \"bounce@mozmail.com\") smtp.mailfrom=bounce@mozmail.com;\n dmarc=pass (p=REJECT sp=REJECT dis=NONE) header.from=mozmail.com\nFrom: \"orders@voltwerk.example [via Relay]\" <k3x9q2@mozmail.com>\nReply-To: replies@relay.firefox.com\nResent-From: orders@voltwerk.example\nSubject: Your order VW-418833\nDate: Fri, 18 Dec 2026 10:02:00 +0000\nMessage-ID: <order-1@voltwerk.example>\nMIME-Version: 1.0\nContent-Type: text/plain; charset=utf-8\n\nThis email was sent to your alias k3x9q2@mozmail.com. To stop receiving emails sent to this alias, update the forwarding settings in your dashboard.\n---Begin Email---\nHello Lena,\nOrder number: VW-418833\nDesk lamp, 1 x 24.90 EUR\nTotal 24.90 EUR\n---End Email---\nForwarded from k3x9q2@mozmail.com by Firefox Relay, 0 email trackers removed. Manage this mask: https://relay.firefox.com/accounts/profile/\n",
+   "copied": "Received: from out-7.relay-host.example (out-7.relay-host.example [192.0.2.7])\n by mx.home.example with ESMTPS id k7 for <lena@home.example>; Fri, 18 Dec 2026 10:02:11 +0000\nAuthentication-Results: mx.home.example;\n dkim=pass header.i=@stranger.example header.s=k1 header.b=Ab12Cd34;\n spf=pass (sender address of \"bounce@stranger.example\") smtp.mailfrom=bounce@stranger.example;\n dmarc=pass (p=REJECT sp=REJECT dis=NONE) header.from=stranger.example\nFrom: \"orders@voltwerk.example [via Relay]\" <jo@stranger.example>\nResent-From: orders@voltwerk.example\nSubject: Your order VW-418833\nDate: Fri, 18 Dec 2026 10:02:00 +0000\nMessage-ID: <order-1@voltwerk.example>\nMIME-Version: 1.0\nContent-Type: text/plain; charset=utf-8\n\nThis email was sent to your alias k3x9q2@mozmail.com. To stop receiving emails sent to this alias, update the forwarding settings in your dashboard.\n---Begin Email---\nHello Lena,\nOrder number: VW-418833\nDesk lamp, 1 x 24.90 EUR\nTotal 24.90 EUR\n---End Email---\nForwarded from k3x9q2@mozmail.com by Firefox Relay, 0 email trackers removed. Manage this mask: https://relay.firefox.com/accounts/profile/\n",
+   "expect": {
+    "sender": "orders@voltwerk.example",
+    "name": "Voltwerk",
+    "textHas": "Order number: VW-418833",
+    "seller": "Voltwerk"
+   }
+  },
+  {
+   "kind": "bill",
+   "address": "lena@home.example",
+   "provider": "Other",
+   "number": "R-100",
+   "direct": "Received: from out-7.relay-host.example (out-7.relay-host.example [192.0.2.7])\n by mx.home.example with ESMTPS id k7 for <lena@home.example>; Fri, 18 Dec 2026 10:02:11 +0000\nAuthentication-Results: mx.home.example;\n dkim=pass header.i=@stromwerk.example header.s=k1 header.b=Ab12Cd34;\n spf=pass (sender address of \"bounce@stromwerk.example\") smtp.mailfrom=bounce@stromwerk.example;\n dmarc=pass (p=REJECT sp=REJECT dis=NONE) header.from=stromwerk.example\nFrom: billing@stromwerk.example\nSubject: Invoice R-100\nDate: Fri, 18 Dec 2026 10:02:00 +0000\nMessage-ID: <bill-1@stromwerk.example>\nMIME-Version: 1.0\nContent-Type: text/plain; charset=utf-8\n\nHello Lena,\nInvoice R-100: 84.00 EUR, due on 5 January 2027\n",
+   "mask": "Received: from out-7.relay-host.example (out-7.relay-host.example [192.0.2.7])\n by mx.home.example with ESMTPS id k7 for <lena@home.example>; Fri, 18 Dec 2026 10:02:11 +0000\nAuthentication-Results: mx.home.example;\n dkim=pass header.i=@mozmail.com header.s=k1 header.b=Ab12Cd34;\n spf=pass (sender address of \"bounce@mozmail.com\") smtp.mailfrom=bounce@mozmail.com;\n dmarc=pass (p=REJECT sp=REJECT dis=NONE) header.from=mozmail.com\nFrom: \"billing@stromwerk.example [via Relay]\" <k3x9q2@mozmail.com>\nReply-To: replies@relay.firefox.com\nResent-From: billing@stromwerk.example\nSubject: Invoice R-100\nDate: Fri, 18 Dec 2026 10:02:00 +0000\nMessage-ID: <bill-1@stromwerk.example>\nMIME-Version: 1.0\nContent-Type: text/plain; charset=utf-8\n\nThis email was sent to your alias k3x9q2@mozmail.com. To stop receiving emails sent to this alias, update the forwarding settings in your dashboard.\n---Begin Email---\nHello Lena,\nInvoice R-100: 84.00 EUR, due on 5 January 2027\n---End Email---\nForwarded from k3x9q2@mozmail.com by Firefox Relay, 0 email trackers removed. Manage this mask: https://relay.firefox.com/accounts/profile/\n",
+   "copied": "Received: from out-7.relay-host.example (out-7.relay-host.example [192.0.2.7])\n by mx.home.example with ESMTPS id k7 for <lena@home.example>; Fri, 18 Dec 2026 10:02:11 +0000\nAuthentication-Results: mx.home.example;\n dkim=pass header.i=@stranger.example header.s=k1 header.b=Ab12Cd34;\n spf=pass (sender address of \"bounce@stranger.example\") smtp.mailfrom=bounce@stranger.example;\n dmarc=pass (p=REJECT sp=REJECT dis=NONE) header.from=stranger.example\nFrom: \"billing@stromwerk.example [via Relay]\" <jo@stranger.example>\nResent-From: billing@stromwerk.example\nSubject: Invoice R-100\nDate: Fri, 18 Dec 2026 10:02:00 +0000\nMessage-ID: <bill-1@stromwerk.example>\nMIME-Version: 1.0\nContent-Type: text/plain; charset=utf-8\n\nThis email was sent to your alias k3x9q2@mozmail.com. To stop receiving emails sent to this alias, update the forwarding settings in your dashboard.\n---Begin Email---\nHello Lena,\nInvoice R-100: 84.00 EUR, due on 5 January 2027\n---End Email---\nForwarded from k3x9q2@mozmail.com by Firefox Relay, 0 email trackers removed. Manage this mask: https://relay.firefox.com/accounts/profile/\n",
+   "expect": {
+    "sender": "billing@stromwerk.example",
+    "name": "Stromwerk",
+    "textHas": "Invoice R-100: 84.00 EUR, due on 5 January 2027"
+   }
+  },
+  {
+   "kind": "trip",
+   "address": "lena@home.example",
+   "provider": "Other",
+   "number": "7QK2MX",
+   "direct": "Received: from out-7.relay-host.example (out-7.relay-host.example [192.0.2.7])\n by mx.home.example with ESMTPS id k7 for <lena@home.example>; Fri, 18 Dec 2026 10:02:11 +0000\nAuthentication-Results: mx.home.example;\n dkim=pass header.i=@harbourair.example header.s=k1 header.b=Ab12Cd34;\n spf=pass (sender address of \"bounce@harbourair.example\") smtp.mailfrom=bounce@harbourair.example;\n dmarc=pass (p=REJECT sp=REJECT dis=NONE) header.from=harbourair.example\nFrom: booking@harbourair.example\nSubject: Your flight 7QK2MX\nDate: Fri, 18 Dec 2026 10:02:00 +0000\nMessage-ID: <trip-1@harbourair.example>\nMIME-Version: 1.0\nContent-Type: multipart/alternative; boundary=\"b1\"\n\n--b1\nContent-Type: text/plain; charset=utf-8\n\nHello Lena,\nBooking 7QK2MX: flight HA 212 on 27 December 2026\n--b1\nContent-Type: text/html; charset=utf-8\n\n<html><body><script type=\"application/ld+json\">{\"@context\": \"http://schema.org\", \"@type\": \"FlightReservation\", \"reservationNumber\": \"7QK2MX\", \"reservationStatus\": \"http://schema.org/Confirmed\", \"reservationFor\": {\"@type\": \"Flight\", \"flightNumber\": \"212\", \"airline\": {\"@type\": \"Airline\", \"name\": \"Harbour Air\", \"iataCode\": \"HA\"}, \"departureAirport\": {\"@type\": \"Airport\", \"name\": \"Townname\", \"iataCode\": \"TWN\"}, \"arrivalAirport\": {\"@type\": \"Airport\", \"name\": \"Sampleburg\", \"iataCode\": \"SMB\"}, \"departureTime\": \"2026-12-27T10:00:00+01:00\", \"arrivalTime\": \"2026-12-27T11:30:00+01:00\"}}</script><p>Hello Lena,<br>Booking 7QK2MX: flight HA 212 on 27 December 2026</p></body></html>\n--b1--\n",
+   "mask": "Received: from out-7.relay-host.example (out-7.relay-host.example [192.0.2.7])\n by mx.home.example with ESMTPS id k7 for <lena@home.example>; Fri, 18 Dec 2026 10:02:11 +0000\nAuthentication-Results: mx.home.example;\n dkim=pass header.i=@mozmail.com header.s=k1 header.b=Ab12Cd34;\n spf=pass (sender address of \"bounce@mozmail.com\") smtp.mailfrom=bounce@mozmail.com;\n dmarc=pass (p=REJECT sp=REJECT dis=NONE) header.from=mozmail.com\nFrom: \"booking@harbourair.example [via Relay]\" <k3x9q2@mozmail.com>\nReply-To: replies@relay.firefox.com\nResent-From: booking@harbourair.example\nSubject: Your flight 7QK2MX\nDate: Fri, 18 Dec 2026 10:02:00 +0000\nMessage-ID: <trip-1@harbourair.example>\nMIME-Version: 1.0\nContent-Type: multipart/alternative; boundary=\"b1\"\n\n--b1\nContent-Type: text/plain; charset=utf-8\n\nThis email was sent to your alias k3x9q2@mozmail.com. To stop receiving emails sent to this alias, update the forwarding settings in your dashboard.\n---Begin Email---\nHello Lena,\nBooking 7QK2MX: flight HA 212 on 27 December 2026\n---End Email---\nForwarded from k3x9q2@mozmail.com by Firefox Relay, 0 email trackers removed. Manage this mask: https://relay.firefox.com/accounts/profile/\n--b1\nContent-Type: text/html; charset=utf-8\n\n<html><body><script type=\"application/ld+json\">{\"@context\": \"http://schema.org\", \"@type\": \"FlightReservation\", \"reservationNumber\": \"7QK2MX\", \"reservationStatus\": \"http://schema.org/Confirmed\", \"reservationFor\": {\"@type\": \"Flight\", \"flightNumber\": \"212\", \"airline\": {\"@type\": \"Airline\", \"name\": \"Harbour Air\", \"iataCode\": \"HA\"}, \"departureAirport\": {\"@type\": \"Airport\", \"name\": \"Townname\", \"iataCode\": \"TWN\"}, \"arrivalAirport\": {\"@type\": \"Airport\", \"name\": \"Sampleburg\", \"iataCode\": \"SMB\"}, \"departureTime\": \"2026-12-27T10:00:00+01:00\", \"arrivalTime\": \"2026-12-27T11:30:00+01:00\"}}</script><p>This email was sent to your alias k3x9q2@mozmail.com. To stop receiving emails sent to this alias, update the forwarding settings in your dashboard.<br>---Begin Email---<br>Hello Lena,<br>Booking 7QK2MX: flight HA 212 on 27 December 2026<br>---End Email---<br>Forwarded from k3x9q2@mozmail.com by Firefox Relay, 0 email trackers removed. Manage this mask: https://relay.firefox.com/accounts/profile/</p></body></html>\n--b1--\n",
+   "copied": "Received: from out-7.relay-host.example (out-7.relay-host.example [192.0.2.7])\n by mx.home.example with ESMTPS id k7 for <lena@home.example>; Fri, 18 Dec 2026 10:02:11 +0000\nAuthentication-Results: mx.home.example;\n dkim=pass header.i=@stranger.example header.s=k1 header.b=Ab12Cd34;\n spf=pass (sender address of \"bounce@stranger.example\") smtp.mailfrom=bounce@stranger.example;\n dmarc=pass (p=REJECT sp=REJECT dis=NONE) header.from=stranger.example\nFrom: \"booking@harbourair.example [via Relay]\" <jo@stranger.example>\nResent-From: booking@harbourair.example\nSubject: Your flight 7QK2MX\nDate: Fri, 18 Dec 2026 10:02:00 +0000\nMessage-ID: <trip-1@harbourair.example>\nMIME-Version: 1.0\nContent-Type: multipart/alternative; boundary=\"b1\"\n\n--b1\nContent-Type: text/plain; charset=utf-8\n\nThis email was sent to your alias k3x9q2@mozmail.com. To stop receiving emails sent to this alias, update the forwarding settings in your dashboard.\n---Begin Email---\nHello Lena,\nBooking 7QK2MX: flight HA 212 on 27 December 2026\n---End Email---\nForwarded from k3x9q2@mozmail.com by Firefox Relay, 0 email trackers removed. Manage this mask: https://relay.firefox.com/accounts/profile/\n--b1\nContent-Type: text/html; charset=utf-8\n\n<html><body><script type=\"application/ld+json\">{\"@context\": \"http://schema.org\", \"@type\": \"FlightReservation\", \"reservationNumber\": \"7QK2MX\", \"reservationStatus\": \"http://schema.org/Confirmed\", \"reservationFor\": {\"@type\": \"Flight\", \"flightNumber\": \"212\", \"airline\": {\"@type\": \"Airline\", \"name\": \"Harbour Air\", \"iataCode\": \"HA\"}, \"departureAirport\": {\"@type\": \"Airport\", \"name\": \"Townname\", \"iataCode\": \"TWN\"}, \"arrivalAirport\": {\"@type\": \"Airport\", \"name\": \"Sampleburg\", \"iataCode\": \"SMB\"}, \"departureTime\": \"2026-12-27T10:00:00+01:00\", \"arrivalTime\": \"2026-12-27T11:30:00+01:00\"}}</script><p>This email was sent to your alias k3x9q2@mozmail.com. To stop receiving emails sent to this alias, update the forwarding settings in your dashboard.<br>---Begin Email---<br>Hello Lena,<br>Booking 7QK2MX: flight HA 212 on 27 December 2026<br>---End Email---<br>Forwarded from k3x9q2@mozmail.com by Firefox Relay, 0 email trackers removed. Manage this mask: https://relay.firefox.com/accounts/profile/</p></body></html>\n--b1--\n",
+   "expect": {
+    "sender": "booking@harbourair.example",
+    "name": "Harbourair",
+    "textHas": "Booking 7QK2MX: flight HA 212 on 27 December 2026",
+    "booking": "7QK2MX"
+   }
+  },
+  {
+   "kind": "ticket",
+   "address": "lena@home.example",
+   "provider": "Other",
+   "number": "BX4F7K",
+   "direct": "Received: from out-7.relay-host.example (out-7.relay-host.example [192.0.2.7])\n by mx.home.example with ESMTPS id k7 for <lena@home.example>; Fri, 18 Dec 2026 10:02:11 +0000\nAuthentication-Results: mx.home.example;\n dkim=pass header.i=@bahnbeispiel.example header.s=k1 header.b=Ab12Cd34;\n spf=pass (sender address of \"bounce@bahnbeispiel.example\") smtp.mailfrom=bounce@bahnbeispiel.example;\n dmarc=pass (p=REJECT sp=REJECT dis=NONE) header.from=bahnbeispiel.example\nFrom: tickets@bahnbeispiel.example\nSubject: Your ticket BX4F7K\nDate: Fri, 18 Dec 2026 10:02:00 +0000\nMessage-ID: <ticket-1@bahnbeispiel.example>\nMIME-Version: 1.0\nContent-Type: multipart/alternative; boundary=\"b1\"\n\n--b1\nContent-Type: text/plain; charset=utf-8\n\nHello Lena,\nTicket BX4F7K: Exampletown to Sampleburg, 28 December 2026\n--b1\nContent-Type: text/html; charset=utf-8\n\n<html><body><script type=\"application/ld+json\">{\"@context\": \"http://schema.org\", \"@type\": \"TrainReservation\", \"reservationNumber\": \"BX4F7K\", \"reservationStatus\": \"http://schema.org/Confirmed\", \"reservationFor\": {\"@type\": \"TrainTrip\", \"trainNumber\": \"ICE 77\", \"trainName\": \"ICE\", \"provider\": {\"@type\": \"Organization\", \"name\": \"Bahn Beispiel\"}, \"departureStation\": {\"@type\": \"TrainStation\", \"name\": \"Exampletown Hbf\"}, \"arrivalStation\": {\"@type\": \"TrainStation\", \"name\": \"Sampleburg Hbf\"}, \"departureTime\": \"2026-12-28T08:14:00+01:00\", \"arrivalTime\": \"2026-12-28T10:02:00+01:00\"}}</script><p>Hello Lena,<br>Ticket BX4F7K: Exampletown to Sampleburg, 28 December 2026</p></body></html>\n--b1--\n",
+   "mask": "Received: from out-7.relay-host.example (out-7.relay-host.example [192.0.2.7])\n by mx.home.example with ESMTPS id k7 for <lena@home.example>; Fri, 18 Dec 2026 10:02:11 +0000\nAuthentication-Results: mx.home.example;\n dkim=pass header.i=@mozmail.com header.s=k1 header.b=Ab12Cd34;\n spf=pass (sender address of \"bounce@mozmail.com\") smtp.mailfrom=bounce@mozmail.com;\n dmarc=pass (p=REJECT sp=REJECT dis=NONE) header.from=mozmail.com\nFrom: \"tickets@bahnbeispiel.example [via Relay]\" <k3x9q2@mozmail.com>\nReply-To: replies@relay.firefox.com\nResent-From: tickets@bahnbeispiel.example\nSubject: Your ticket BX4F7K\nDate: Fri, 18 Dec 2026 10:02:00 +0000\nMessage-ID: <ticket-1@bahnbeispiel.example>\nMIME-Version: 1.0\nContent-Type: multipart/alternative; boundary=\"b1\"\n\n--b1\nContent-Type: text/plain; charset=utf-8\n\nThis email was sent to your alias k3x9q2@mozmail.com. To stop receiving emails sent to this alias, update the forwarding settings in your dashboard.\n---Begin Email---\nHello Lena,\nTicket BX4F7K: Exampletown to Sampleburg, 28 December 2026\n---End Email---\nForwarded from k3x9q2@mozmail.com by Firefox Relay, 0 email trackers removed. Manage this mask: https://relay.firefox.com/accounts/profile/\n--b1\nContent-Type: text/html; charset=utf-8\n\n<html><body><script type=\"application/ld+json\">{\"@context\": \"http://schema.org\", \"@type\": \"TrainReservation\", \"reservationNumber\": \"BX4F7K\", \"reservationStatus\": \"http://schema.org/Confirmed\", \"reservationFor\": {\"@type\": \"TrainTrip\", \"trainNumber\": \"ICE 77\", \"trainName\": \"ICE\", \"provider\": {\"@type\": \"Organization\", \"name\": \"Bahn Beispiel\"}, \"departureStation\": {\"@type\": \"TrainStation\", \"name\": \"Exampletown Hbf\"}, \"arrivalStation\": {\"@type\": \"TrainStation\", \"name\": \"Sampleburg Hbf\"}, \"departureTime\": \"2026-12-28T08:14:00+01:00\", \"arrivalTime\": \"2026-12-28T10:02:00+01:00\"}}</script><p>This email was sent to your alias k3x9q2@mozmail.com. To stop receiving emails sent to this alias, update the forwarding settings in your dashboard.<br>---Begin Email---<br>Hello Lena,<br>Ticket BX4F7K: Exampletown to Sampleburg, 28 December 2026<br>---End Email---<br>Forwarded from k3x9q2@mozmail.com by Firefox Relay, 0 email trackers removed. Manage this mask: https://relay.firefox.com/accounts/profile/</p></body></html>\n--b1--\n",
+   "copied": "Received: from out-7.relay-host.example (out-7.relay-host.example [192.0.2.7])\n by mx.home.example with ESMTPS id k7 for <lena@home.example>; Fri, 18 Dec 2026 10:02:11 +0000\nAuthentication-Results: mx.home.example;\n dkim=pass header.i=@stranger.example header.s=k1 header.b=Ab12Cd34;\n spf=pass (sender address of \"bounce@stranger.example\") smtp.mailfrom=bounce@stranger.example;\n dmarc=pass (p=REJECT sp=REJECT dis=NONE) header.from=stranger.example\nFrom: \"tickets@bahnbeispiel.example [via Relay]\" <jo@stranger.example>\nResent-From: tickets@bahnbeispiel.example\nSubject: Your ticket BX4F7K\nDate: Fri, 18 Dec 2026 10:02:00 +0000\nMessage-ID: <ticket-1@bahnbeispiel.example>\nMIME-Version: 1.0\nContent-Type: multipart/alternative; boundary=\"b1\"\n\n--b1\nContent-Type: text/plain; charset=utf-8\n\nThis email was sent to your alias k3x9q2@mozmail.com. To stop receiving emails sent to this alias, update the forwarding settings in your dashboard.\n---Begin Email---\nHello Lena,\nTicket BX4F7K: Exampletown to Sampleburg, 28 December 2026\n---End Email---\nForwarded from k3x9q2@mozmail.com by Firefox Relay, 0 email trackers removed. Manage this mask: https://relay.firefox.com/accounts/profile/\n--b1\nContent-Type: text/html; charset=utf-8\n\n<html><body><script type=\"application/ld+json\">{\"@context\": \"http://schema.org\", \"@type\": \"TrainReservation\", \"reservationNumber\": \"BX4F7K\", \"reservationStatus\": \"http://schema.org/Confirmed\", \"reservationFor\": {\"@type\": \"TrainTrip\", \"trainNumber\": \"ICE 77\", \"trainName\": \"ICE\", \"provider\": {\"@type\": \"Organization\", \"name\": \"Bahn Beispiel\"}, \"departureStation\": {\"@type\": \"TrainStation\", \"name\": \"Exampletown Hbf\"}, \"arrivalStation\": {\"@type\": \"TrainStation\", \"name\": \"Sampleburg Hbf\"}, \"departureTime\": \"2026-12-28T08:14:00+01:00\", \"arrivalTime\": \"2026-12-28T10:02:00+01:00\"}}</script><p>This email was sent to your alias k3x9q2@mozmail.com. To stop receiving emails sent to this alias, update the forwarding settings in your dashboard.<br>---Begin Email---<br>Hello Lena,<br>Ticket BX4F7K: Exampletown to Sampleburg, 28 December 2026<br>---End Email---<br>Forwarded from k3x9q2@mozmail.com by Firefox Relay, 0 email trackers removed. Manage this mask: https://relay.firefox.com/accounts/profile/</p></body></html>\n--b1--\n",
+   "expect": {
+    "sender": "tickets@bahnbeispiel.example",
+    "name": "Bahnbeispiel",
+    "textHas": "Ticket BX4F7K: Exampletown to Sampleburg, 28 December 2026",
+    "booking": "BX4F7K"
+   }
+  },
+  {
+   "kind": "health",
+   "address": "lena@home.example",
+   "provider": "Other",
+   "number": "T-5521",
+   "direct": "Received: from out-7.relay-host.example (out-7.relay-host.example [192.0.2.7])\n by mx.home.example with ESMTPS id k7 for <lena@home.example>; Fri, 18 Dec 2026 10:02:11 +0000\nAuthentication-Results: mx.home.example;\n dkim=pass header.i=@praxis-beispiel.example header.s=k1 header.b=Ab12Cd34;\n spf=pass (sender address of \"bounce@praxis-beispiel.example\") smtp.mailfrom=bounce@praxis-beispiel.example;\n dmarc=pass (p=REJECT sp=REJECT dis=NONE) header.from=praxis-beispiel.example\nFrom: praxis@praxis-beispiel.example\nSubject: Your appointment T-5521\nDate: Fri, 18 Dec 2026 10:02:00 +0000\nMessage-ID: <health-1@praxis-beispiel.example>\nMIME-Version: 1.0\nContent-Type: text/plain; charset=utf-8\n\nHello Lena,\nAppointment T-5521: Tuesday, 12 January 2027, 09:30\n",
+   "mask": "Received: from out-7.relay-host.example (out-7.relay-host.example [192.0.2.7])\n by mx.home.example with ESMTPS id k7 for <lena@home.example>; Fri, 18 Dec 2026 10:02:11 +0000\nAuthentication-Results: mx.home.example;\n dkim=pass header.i=@mozmail.com header.s=k1 header.b=Ab12Cd34;\n spf=pass (sender address of \"bounce@mozmail.com\") smtp.mailfrom=bounce@mozmail.com;\n dmarc=pass (p=REJECT sp=REJECT dis=NONE) header.from=mozmail.com\nFrom: \"praxis@praxis-beispiel.example [via Relay]\" <k3x9q2@mozmail.com>\nReply-To: replies@relay.firefox.com\nResent-From: praxis@praxis-beispiel.example\nSubject: Your appointment T-5521\nDate: Fri, 18 Dec 2026 10:02:00 +0000\nMessage-ID: <health-1@praxis-beispiel.example>\nMIME-Version: 1.0\nContent-Type: text/plain; charset=utf-8\n\nThis email was sent to your alias k3x9q2@mozmail.com. To stop receiving emails sent to this alias, update the forwarding settings in your dashboard.\n---Begin Email---\nHello Lena,\nAppointment T-5521: Tuesday, 12 January 2027, 09:30\n---End Email---\nForwarded from k3x9q2@mozmail.com by Firefox Relay, 0 email trackers removed. Manage this mask: https://relay.firefox.com/accounts/profile/\n",
+   "copied": "Received: from out-7.relay-host.example (out-7.relay-host.example [192.0.2.7])\n by mx.home.example with ESMTPS id k7 for <lena@home.example>; Fri, 18 Dec 2026 10:02:11 +0000\nAuthentication-Results: mx.home.example;\n dkim=pass header.i=@stranger.example header.s=k1 header.b=Ab12Cd34;\n spf=pass (sender address of \"bounce@stranger.example\") smtp.mailfrom=bounce@stranger.example;\n dmarc=pass (p=REJECT sp=REJECT dis=NONE) header.from=stranger.example\nFrom: \"praxis@praxis-beispiel.example [via Relay]\" <jo@stranger.example>\nResent-From: praxis@praxis-beispiel.example\nSubject: Your appointment T-5521\nDate: Fri, 18 Dec 2026 10:02:00 +0000\nMessage-ID: <health-1@praxis-beispiel.example>\nMIME-Version: 1.0\nContent-Type: text/plain; charset=utf-8\n\nThis email was sent to your alias k3x9q2@mozmail.com. To stop receiving emails sent to this alias, update the forwarding settings in your dashboard.\n---Begin Email---\nHello Lena,\nAppointment T-5521: Tuesday, 12 January 2027, 09:30\n---End Email---\nForwarded from k3x9q2@mozmail.com by Firefox Relay, 0 email trackers removed. Manage this mask: https://relay.firefox.com/accounts/profile/\n",
+   "expect": {
+    "sender": "praxis@praxis-beispiel.example",
+    "name": "Praxis Beispiel",
+    "textHas": "Appointment T-5521: Tuesday, 12 January 2027, 09:30"
+   }
+  },
+  {
+   "kind": "parcel",
+   "address": "lena@gmail.com",
+   "provider": "Gmail",
+   "number": "09981234567890",
+   "direct": "Received: by 2002:a05:6a10:2e1:b0:4c1 with SMTP id x1; Fri, 18 Dec 2026 02:02:12 -0800 (PST)\nReceived: from a7-31.smtp-out.eu-west-1.amazonses.com (a7-31.smtp-out.eu-west-1.amazonses.com. [192.0.2.7])\n by mx.google.com with ESMTPS id k7 for <lena@gmail.com>; Fri, 18 Dec 2026 02:02:11 -0800 (PST)\nAuthentication-Results: mx.google.com; dkim=pass header.i=@service.parcelway.example header.s=k1; dmarc=pass (p=REJECT) header.from=service.parcelway.example\nFrom: noreply@service.parcelway.example\nSubject: Your parcel waits in the shop\nDate: Fri, 18 Dec 2026 10:02:00 +0000\nMessage-ID: <parcel-1@service.parcelway.example>\nMIME-Version: 1.0\nContent-Type: multipart/mixed; boundary=\"m1\"\n\n--m1\nContent-Type: text/html; charset=utf-8\nContent-Transfer-Encoding: quoted-printable\n\n<html><body><p>Hello Lena,</p>=\n<p>Parcel 09981234567890 waits in the shop Kiosk Beispiel.</p>=\n<table><tr><td>Pick it up within</td><td>7 days</td></tr></table><p>Monday to Friday, 09:00 to 18:00</p>=\n<img src=3D\"cid:shop1\" width=3D\"200\"></body></html>\n--m1\nContent-Type: image/jpeg; name=\"shop.jpg\"\nContent-Transfer-Encoding: base64\nContent-ID: <shop1>\nContent-Disposition: inline; filename=\"shop.jpg\"\n\n/9j/4AABAgMEBQYHCAkKCwwNDg8QERITFBUWFxgZGhscHR4fICEiIyQlJicoKSorLC0uLzAxMjM0\nNTY3ODk6Ozw9Pj9AQUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVpbXF1eX2BhYmNkZWZnaGlqa2xt\nbm9wcXJzdHV2d3h5ent8fX5/gIGCg4SFhoeIiYqLjI2Oj5CRkpOUlZaXmJmam5ydnp+goaKjpKWm\np6ipqqusra6vsLGys7S1tre4ubq7vL2+v8DBwsPExcbH/9k=\n--m1--\n",
+   "mask": "Received: by 2002:a05:6a10:2e1:b0:4c1 with SMTP id x1; Fri, 18 Dec 2026 02:02:12 -0800 (PST)\nReceived: from a7-31.smtp-out.eu-west-1.amazonses.com (a7-31.smtp-out.eu-west-1.amazonses.com. [192.0.2.7])\n by mx.google.com with ESMTPS id k7 for <lena@gmail.com>; Fri, 18 Dec 2026 02:02:11 -0800 (PST)\nAuthentication-Results: mx.google.com;\n dkim=pass header.i=@mozmail.com header.s=abc123 header.b=Ab12Cd34;\n dkim=pass header.i=@amazonses.com header.s=def456 header.b=Ef56Gh78;\n spf=pass (google.com: domain of 0102@mail.mozmail.com designates 192.0.2.7 as permitted sender) smtp.mailfrom=0102@mail.mozmail.com;\n dmarc=pass (p=QUARANTINE sp=QUARANTINE dis=NONE) header.from=mozmail.com\nFrom: \"noreply@service.parcelway.example [via Relay]\" <shop@lena.mozmail.com>\nResent-From: noreply@service.parcelway.example\nReply-To: replies@relay.firefox.com\nSubject: Your parcel waits in the shop\nDate: Fri, 18 Dec 2026 10:02:00 +0000\nMessage-ID: <parcel-1@service.parcelway.example>\nMIME-Version: 1.0\nContent-Type: multipart/mixed; boundary=\"m1\"\n\n--m1\nContent-Type: text/html; charset=utf-8\nContent-Transfer-Encoding: quoted-printable\n\n<html><body><div>Forwarded from shop@lena.mozmail.com</div>=\n<div>by Firefox Relay</div>=\n<div>0 email trackers removed</div>=\n<div><a href=3D\"https://relay.firefox.com/accounts/profile/\">Manage this mask</a></div>=\n<p>Hello Lena,</p>=\n<p>Parcel 09981234567890 waits in the shop Kiosk Beispiel.</p>=\n<table><tr><td>Pick it up within</td><td>7 days</td></tr></table><p>Monday to Friday, 09:00 to 18:00</p>=\n<img src=3D\"cid:shop1\" width=3D\"200\"><p><a href=3D\"https://relay.firefox.com/accounts/profile/\">Relay dashboard</a></p>=\n</body></html>\n--m1\nContent-Type: image/jpeg; name=\"shop.jpg\"\nContent-Transfer-Encoding: base64\nContent-ID: <shop1>\nContent-Disposition: inline; filename=\"shop.jpg\"\n\n/9j/4AABAgMEBQYHCAkKCwwNDg8QERITFBUWFxgZGhscHR4fICEiIyQlJicoKSorLC0uLzAxMjM0\nNTY3ODk6Ozw9Pj9AQUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVpbXF1eX2BhYmNkZWZnaGlqa2xt\nbm9wcXJzdHV2d3h5ent8fX5/gIGCg4SFhoeIiYqLjI2Oj5CRkpOUlZaXmJmam5ydnp+goaKjpKWm\np6ipqqusra6vsLGys7S1tre4ubq7vL2+v8DBwsPExcbH/9k=\n--m1--\n",
+   "copied": "Received: by 2002:a05:6a10:2e1:b0:4c1 with SMTP id x1; Fri, 18 Dec 2026 02:02:12 -0800 (PST)\nReceived: from a7-31.smtp-out.eu-west-1.amazonses.com (a7-31.smtp-out.eu-west-1.amazonses.com. [192.0.2.7])\n by mx.google.com with ESMTPS id k7 for <lena@gmail.com>; Fri, 18 Dec 2026 02:02:11 -0800 (PST)\nAuthentication-Results: mx.google.com; dkim=pass header.i=@stranger.example header.s=k1; dmarc=pass (p=REJECT) header.from=stranger.example\nFrom: \"noreply@service.parcelway.example [via Relay]\" <jo@stranger.example>\nResent-From: noreply@service.parcelway.example\nSubject: Your parcel waits in the shop\nDate: Fri, 18 Dec 2026 10:02:00 +0000\nMessage-ID: <parcel-1@service.parcelway.example>\nMIME-Version: 1.0\nContent-Type: multipart/mixed; boundary=\"m1\"\n\n--m1\nContent-Type: text/html; charset=utf-8\nContent-Transfer-Encoding: quoted-printable\n\n<html><body><div>Forwarded from shop@lena.mozmail.com</div>=\n<div>by Firefox Relay</div>=\n<div>0 email trackers removed</div>=\n<div><a href=3D\"https://relay.firefox.com/accounts/profile/\">Manage this mask</a></div>=\n<p>Hello Lena,</p>=\n<p>Parcel 09981234567890 waits in the shop Kiosk Beispiel.</p>=\n<table><tr><td>Pick it up within</td><td>7 days</td></tr></table><p>Monday to Friday, 09:00 to 18:00</p>=\n<img src=3D\"cid:shop1\" width=3D\"200\"><p><a href=3D\"https://relay.firefox.com/accounts/profile/\">Relay dashboard</a></p>=\n</body></html>\n--m1\nContent-Type: image/jpeg; name=\"shop.jpg\"\nContent-Transfer-Encoding: base64\nContent-ID: <shop1>\nContent-Disposition: inline; filename=\"shop.jpg\"\n\n/9j/4AABAgMEBQYHCAkKCwwNDg8QERITFBUWFxgZGhscHR4fICEiIyQlJicoKSorLC0uLzAxMjM0\nNTY3ODk6Ozw9Pj9AQUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVpbXF1eX2BhYmNkZWZnaGlqa2xt\nbm9wcXJzdHV2d3h5ent8fX5/gIGCg4SFhoeIiYqLjI2Oj5CRkpOUlZaXmJmam5ydnp+goaKjpKWm\np6ipqqusra6vsLGys7S1tre4ubq7vL2+v8DBwsPExcbH/9k=\n--m1--\n",
+   "expect": {
+    "sender": "noreply@service.parcelway.example",
+    "name": "Parcelway",
+    "textHas": "Pick it up within 7 days",
+    "picture": "206"
+   }
+  }
+ ]
+}

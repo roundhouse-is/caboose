@@ -26,7 +26,7 @@ nonisolated enum ShopGate {
     }
 
     static func view(subject: String, sender: String, name: String, text: String) -> View {
-        // The original sender is the one Forwarded judges, so a mail it unwraps, a relayed one as well, is read the same way here.
+        // The original sender is the one Forwarded judges, so a mail it unwraps is read the same way here. A relayed one comes with its own already.
         let j = Forwarded.judge(sender: sender, name: name, subject: subject, at: .distantFuture, text: text)
         let f = Forwarded.read(subject: subject, text: text)
         guard f.forwarded else { return View(sender: j.sender, name: j.name, subject: subject, forwarded: false, seller: seller(name: j.name, sender: j.sender, text: text)) }

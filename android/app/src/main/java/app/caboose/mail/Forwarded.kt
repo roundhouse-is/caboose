@@ -53,28 +53,16 @@ object Forwarded {
     /** What a mail is judged by: the sender, name, subject and time of the original when it is a forward, else of the mail itself. */
     data class Judged(val sender: String, val name: String, val subject: String, val at: Long)
 
-    /** [resent] is the Resent-From header, which a relay fills with the original sender. */
-    fun judge(sender: String, name: String, subject: String, at: Long, text: String, resent: String = ""): Judged {
-        val (by, who) = relayed(name, resent) ?: (sender to name)
+    /** [relayed] is the original sender of a mail that a relay brought, see [Relay.original]. */
+    fun judge(sender: String, name: String, subject: String, at: Long, text: String, relayed: Pair<String, String>? = null): Judged {
+        val (by, who) = relayed ?: (sender to name)
         val f = read(subject, text)
         if (!f.forwarded || f.sender.isEmpty()) return Judged(by, who, subject, at)
         return Judged(f.sender, f.name, f.subject, if (f.at in 1..at) f.at else at)
     }
 
     // ---- Relays ----
-    // A relay (Firefox Relay and the like) sends a mail on from an alias. Its From is the alias, with the original in the name, as
-    // "reply@shop.example [via Relay]", and the original in Resent-From. Its own words stand around the text.
-
-    private val via = Regex("^\\s*\"?(.*?)\\s*\\[via [^\\]]+]\"?\\s*$", RegexOption.IGNORE_CASE)
-
-    /** The original address and name of a mail that a relay brought, from its From [name] and [resent], or null when no relay brought it. */
-    fun relayed(name: String, resent: String = ""): Pair<String, String>? {
-        val inner = via.find(name)?.groupValues?.get(1)?.trim() ?: return null
-        val (rName, rAddr) = Mime.address(resent).takeIf { '@' in it.second } ?: ("" to "")
-        val (iName, iAddr) = Mime.address(inner).let { (n, a) -> if ('@' in a) n to a else "" to "" }
-        val address = rAddr.ifEmpty { iAddr }.ifEmpty { return null }
-        return address to rName.ifEmpty { iName }.ifEmpty { domainName(address) }
-    }
+    // A relay sends a mail on from an alias, see [Relay]. Its own words stand around the text.
 
     /** A name for an address that came without one: the name of its domain, as rentacar-example.example gives Rentacar Example. */
     fun domainName(address: String): String {

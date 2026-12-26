@@ -53,30 +53,16 @@ nonisolated enum Forwarded {
     }
 
     /// What a mail is judged by: the sender, name, subject and time of the original when it is a forward or a relay brought it, else of the
-    /// mail itself. `resent` is the Resent-From header, which a relay fills with the original sender.
-    static func judge(sender: String, name: String, subject: String, at: Date, text: String, resent: String = "") -> Judged {
-        let (by, who) = relayed(name: name, resent: resent) ?? (sender, name)
+    /// mail itself. `relayed` is the original sender of a mail that a relay brought, see `Relay.original`.
+    static func judge(sender: String, name: String, subject: String, at: Date, text: String, relayed: (sender: String, name: String)? = nil) -> Judged {
+        let (by, who) = relayed ?? (sender, name)
         let f = read(subject: subject, text: text)
         guard f.forwarded, !f.sender.isEmpty else { return Judged(sender: by, name: who, subject: subject, at: at) }
         return Judged(sender: f.sender, name: f.name, subject: f.subject, at: f.at.map { $0 <= at ? $0 : at } ?? at)
     }
 
     // MARK: Relays
-    // A relay (Firefox Relay and the like) sends a mail on from an alias. Its From is the alias, with the original in the name, as
-    // "reply@shop.example [via Relay]", and the original in Resent-From. Its own words stand around the text.
-
-    private static let via = Finder(#"(?i)^\s*"?(.*?)\s*\[via [^\]]+]"?\s*$"#)
-
-    /// The original address and name of a mail that a relay brought, from its From `name` and `resent`, or nil when no relay brought it.
-    static func relayed(name: String, resent: String = "") -> (sender: String, name: String)? {
-        guard let inner = via.groups(name).first?[1]?.trimmingCharacters(in: .whitespaces) else { return nil }
-        let r = Mime.sender(resent), i = Mime.sender(inner)
-        let (rName, rAddr) = r.address.contains("@") ? r : ("", ""), (iName, iAddr) = i.address.contains("@") ? i : ("", "")
-        let address = rAddr.isEmpty ? iAddr : rAddr
-        guard !address.isEmpty else { return nil }
-        let given = rName.isEmpty ? iName : rName
-        return (address, given.isEmpty ? domainName(address) : given)
-    }
+    // A relay sends a mail on from an alias, see `Relay`. Its own words stand around the text.
 
     /// A name for an address that came without one: the name of its domain, as rentacar-example.example gives Rentacar Example.
     static func domainName(_ address: String) -> String {

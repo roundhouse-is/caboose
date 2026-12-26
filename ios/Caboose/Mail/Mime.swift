@@ -17,23 +17,32 @@ nonisolated struct Parsed: Sendable {
     var data = ""
     /// The shape of its HTML as JSON of `MailLook`. Empty for plain text mails.
     var look = ""
+    /// Every Received and Authentication-Results header as it came, the newest first. See `Relay`.
+    var trace: [Trace] = []
+    struct Trace: Equatable, Sendable { let name: String; var value: String }
     func header(_ n: String) -> String { headers[n] ?? "" }
 }
 
 /// A small reader for mail: headers, parts, base64, quoted-printable and the usual charsets. It takes what it can of a message that is cut short or damaged.
 nonisolated enum Mime {
-    private struct Entity { var headers: [String: String] = [:], body = Data() }
+    private struct Entity { var headers: [String: String] = [:], body = Data(), trace: [Parsed.Trace] = [] }
 
     /// Only these. A byte of a sign that is more than one byte long can look like another kind of blank.
     private static let blanks = CharacterSet(charactersIn: " \t\r\n")
     private static func split(_ raw: Data) -> Entity {
         let ends = [Data("\r\n\r\n".utf8), Data("\n\n".utf8)].compactMap { raw.range(of: $0) }.min { $0.lowerBound < $1.lowerBound }
-        var e = Entity(body: ends.map { Data(raw[$0.upperBound...]) } ?? Data()), last: String?
+        var e = Entity(body: ends.map { Data(raw[$0.upperBound...]) } ?? Data()), last: String?, tracing = false
         for l in raw[..<(ends?.lowerBound ?? raw.endIndex)].split(separator: 10, omittingEmptySubsequences: false).map({ String(latin: Data($0)) }) {
             let words = l.trimmingCharacters(in: blanks)
-            if l.hasPrefix(" ") || l.hasPrefix("\t") { if let last { e.headers[last]? += " " + words }; continue }
+            if l.hasPrefix(" ") || l.hasPrefix("\t") {
+                if let last { e.headers[last]? += " " + words }
+                if tracing { e.trace[e.trace.count - 1].value += " " + words }
+                continue
+            }
             guard let c = words.firstIndex(of: ":"), c > words.startIndex else { continue }
             let name = words[..<c].trimmingCharacters(in: blanks).lowercased()
+            tracing = name == "received" || name == "authentication-results"
+            if tracing { e.trace.append(.init(name: name, value: words[words.index(after: c)...].trimmingCharacters(in: blanks))) }
             // The first of several is the one that counts. The lines that go on with another one are not its.
             last = e.headers[name] == nil ? name : nil
             if last != nil { e.headers[name] = words[words.index(after: c)...].trimmingCharacters(in: blanks) }
@@ -110,14 +119,14 @@ nonisolated enum Mime {
         }
     }
 
-    private static let people: Set = ["from", "to", "cc", "bcc", "reply-to", "sender", "resent-from"]
+    private static let people: Set = ["from", "to", "cc", "bcc", "reply-to", "sender", "resent-from", "x-simplelogin-original-from", "x-anonaddy-original-from-header"]
     /// A header in words. One of addresses is split first: a name that was encoded can hold a comma, so it goes into quotes and stays one with its address.
     private static func words(_ name: String, _ v: String) -> String {
         guard people.contains(name), v.contains("=?") else { return words(v) }
         return list(v).map { one in
             guard one.contains("=?"), let at = one.lastIndex(of: "<") else { return words(one) }
-            let who = words(one[..<at].trimmingCharacters(in: CharacterSet(charactersIn: " \""))), odd = who.contains { ",;<>\"".contains($0) }
-            return (odd ? "\"\(who.filter { !"<>\"".contains($0) })\"" : who) + " " + one[at...]
+            let who = words(one[..<at].trimmingCharacters(in: CharacterSet(charactersIn: " \""))), odd = who.unicodeScalars.contains { ",;<>\"".unicodeScalars.contains($0) }
+            return (odd ? "\"\(String(String.UnicodeScalarView(who.unicodeScalars.filter { !"<>\"".unicodeScalars.contains($0) })))\"" : who) + " " + one[at...]
         }.joined(separator: ", ")
     }
 
@@ -183,21 +192,40 @@ nonisolated enum Mime {
         let all = anchors.map(\.url).filter { !(host($0).map(relay.contains) ?? false) } + link.groups(seen).compactMap { $0[0]?.trimmingCharacters(in: CharacterSet(charactersIn: ".,;")) }
         out.links = all.reduce(into: []) { if !$0.contains($1) { $0.append($1) } }
         out.named = every.filter { !(host($0.url).map(relay.contains) ?? false) }.map { .init(words: $0.words, url: $0.url) }
-        out.headers = Dictionary(uniqueKeysWithValues: root.headers.map { ($0, words($0, $1)) }); out.text = MailText.clean(seen); out.data = MailData.of(String((html + fwdHtml).prefix(MailText.mostHtml)))
+        out.headers = Dictionary(uniqueKeysWithValues: root.headers.map { ($0, words($0, $1)) }); out.trace = root.trace; out.text = MailText.clean(seen); out.data = MailData.of(String((html + fwdHtml).prefix(MailText.mostHtml)))
         out.look = html.isBlank ? "" : MailLook.encode(MailLook.of(html, unsubscribe: root.headers["list-unsubscribe"] ?? ""))
         return out
     }
 
     /// The first address of a header that may list several, in lower case.
     static func sender(_ v: String) -> (name: String, address: String) {
-        guard let first = list(v).first, let m = Finder("^([^<]*)<([^>]+)>").groups(first).first else { return ("", (list(v).first ?? "").lowercased()) }
-        return ((m[1] ?? "").trimmingCharacters(in: CharacterSet(charactersIn: " \"")), (m[2] ?? "").trimmingCharacters(in: .whitespaces).lowercased())
+        let first = list(v).first ?? ""
+        guard let at = bracket(first), let end = first.unicodeScalars[at...].firstIndex(of: ">") else { return ("", first.lowercased()) }
+        return (first[..<at].trimmingCharacters(in: CharacterSet(charactersIn: " \"")), first[first.unicodeScalars.index(after: at)..<end].trimmingCharacters(in: .whitespaces).lowercased())
+    }
+    /// Where the address of `v` begins. A name in quotes and a comment can hold an address too, and that one is not the sender's.
+    /// A mark over a sign makes one Character with it, so the signs are taken one by one.
+    private static func bracket(_ v: String) -> String.Index? {
+        var quoted = false, depth = 0, escaped = false
+        let signs = v.unicodeScalars
+        for i in signs.indices {
+            let c = signs[i]
+            if escaped { escaped = false; continue }
+            if c == "\\", quoted || depth > 0 { escaped = true }
+            else if c == "\"", depth == 0 { quoted.toggle() }
+            else if quoted { continue }
+            else if c == "(" { depth += 1 }
+            else if c == ")", depth > 0 { depth -= 1 }
+            else if c == "<", depth == 0 { return i }
+        }
+        return quoted || depth > 0 ? signs.lastIndex(of: "<") : nil
     }
     static func list(_ v: String) -> [String] {
-        var out = [""], quoted = false, inside = false
-        for c in v {
-            if c == "\"" { quoted.toggle() } else if c == "<", !quoted { inside = true } else if c == ">", !quoted { inside = false }
-            if c == ",", !quoted, !inside { out.append("") } else { out[out.count - 1].append(c) }
+        var out = [""], quoted = false, inside = false, escaped = false
+        for c in v.unicodeScalars {
+            if escaped { escaped = false; out[out.count - 1].unicodeScalars.append(c); continue }
+            if c == "\\", quoted { escaped = true } else if c == "\"" { quoted.toggle() } else if c == "<", !quoted { inside = true } else if c == ">", !quoted { inside = false }
+            if c == ",", !quoted, !inside { out.append("") } else { out[out.count - 1].unicodeScalars.append(c) }
         }
         return out.map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
     }
