@@ -39,6 +39,7 @@
         "BillsYoursShotsUITests",
         "BoardingPassShotsUITests",
         "BrowserShotsUITests",
+        "CalendarChangeShotsUITests",
         "CalendarShotsUITests",
         "CancelSubShotsUITests",
         "ChipShotsUITests",
