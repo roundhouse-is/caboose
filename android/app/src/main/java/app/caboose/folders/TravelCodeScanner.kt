@@ -57,8 +57,11 @@ object TravelCodeScanner {
 
     private val formats = listOf(BarcodeFormat.QR_CODE, BarcodeFormat.AZTEC, BarcodeFormat.PDF_417)
 
-    private fun hints(): Map<DecodeHintType, Any> = mapOf(
-        DecodeHintType.POSSIBLE_FORMATS to formats,
+    /** What a parcel can have besides. A ticket is not searched for them, since a line of a picture is easily taken for a bar code. */
+    private val bars = listOf(BarcodeFormat.CODE_128, BarcodeFormat.DATA_MATRIX, BarcodeFormat.ITF, BarcodeFormat.CODE_39)
+
+    private fun hints(all: Boolean): Map<DecodeHintType, Any> = mapOf(
+        DecodeHintType.POSSIBLE_FORMATS to if (all) formats + bars else formats,
         DecodeHintType.TRY_HARDER to true,
         DecodeHintType.ALSO_INVERTED to true,
     )
@@ -68,6 +71,7 @@ object TravelCodeScanner {
         BarcodeFormat.AZTEC -> TravelCodeFormat.AZTEC
         BarcodeFormat.PDF_417 -> TravelCodeFormat.PDF417
         BarcodeFormat.CODE_128 -> TravelCodeFormat.CODE128
+        BarcodeFormat.DATA_MATRIX, BarcodeFormat.ITF, BarcodeFormat.CODE_39 -> f.name
         else -> null
     }
 
@@ -222,8 +226,8 @@ object TravelCodeScanner {
         return Triple(out, nw, nh)
     }
 
-    private fun scanGrey(grey: ByteArray, width: Int, height: Int, scaleFactor: Float): List<Hit> {
-        val h = hints()
+    private fun scanGrey(grey: ByteArray, width: Int, height: Int, scaleFactor: Float, all: Boolean): List<Hit> {
+        val h = hints(all)
         val out = ArrayList<Hit>()
         for (win in windows(width, height)) {
             val hits = decodeWindow(grey, width, height, win[0], win[1], win[2], win[3], h)
@@ -247,14 +251,14 @@ object TravelCodeScanner {
         return out
     }
 
-    /** Scans raw ARGB pixels for QR, Aztec and PDF417 travel codes. */
-    fun scanPixels(argb: IntArray, width: Int, height: Int): List<ScannedCode> {
+    /** Scans raw ARGB pixels for QR, Aztec and PDF417 travel codes, and with [all] for the bar codes of parcels too. */
+    fun scanPixels(argb: IntArray, width: Int, height: Int, all: Boolean = false): List<ScannedCode> {
         if (width <= 0 || height <= 0 || argb.size < width * height) return emptyList()
         val grey = HealthCover.luminance(argb)
-        val raw = scanGrey(grey, width, height, 1f).ifEmpty {
+        val raw = scanGrey(grey, width, height, 1f, all).ifEmpty {
             if (maxOf(width, height) > 1200) {
                 val (small, sw, sh) = downsample2x(grey, width, height)
-                scanGrey(small, sw, sh, 2f)
+                scanGrey(small, sw, sh, 2f, all)
             } else emptyList()
         }
         return raw.map { hit ->

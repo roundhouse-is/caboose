@@ -6,17 +6,17 @@ package app.caboose.mail
  */
 object Relay {
     /** [domains] are those a relay sends from, and [headers] name the first sender. [named]: its From name does so too, as "reply@shop.example [via Relay]", and that counts. */
-    private class Known(val domains: List<String>, val headers: List<String>, val named: Boolean = false)
+    private class Known(val name: String, val domains: List<String>, val headers: List<String>, val named: Boolean = false, /** The header with its own check of the first sender. */ val checks: String = "")
 
     // Only relays whose own code or help says how they write it. DuckDuckGo and Apple do not say, so they are not here.
     private val known = listOf(
         // Firefox Relay: `generate_from_header` in emails/utils.py and `_handle_received` in emails/views.py of github.com/mozilla/fx-private-relay
-        Known(listOf("mozmail.com", "relay.firefox.com"), listOf("resent-from"), named = true),
+        Known("Firefox Relay", listOf("mozmail.com", "relay.firefox.com"), listOf("resent-from"), named = true),
         // SimpleLogin, when the person let it add its headers: app/email/headers.py and email_handler.py of github.com/simple-login/app. The name
         // does not count: a person who writes from an alias picks it. The domain: simplelogin.io/docs/getting-started/reverse-alias
-        Known(listOf("simplelogin.co"), listOf("x-simplelogin-original-from")),
+        Known("SimpleLogin", listOf("simplelogin.co"), listOf("x-simplelogin-original-from")),
         // addy.io: app/Mail/ForwardEmail.php of github.com/anonaddy/anonaddy. The domains: addy.io/faq
-        Known(listOf("anonaddy.com", "anonaddy.me", "addy.io"), listOf("x-anonaddy-original-from-header", "x-anonaddy-original-sender")),
+        Known("addy.io", listOf("anonaddy.com", "anonaddy.me", "addy.io"), listOf("x-anonaddy-original-from-header", "x-anonaddy-original-sender"), checks = "x-anonaddy-authentication-results"),
     )
 
     private val via = Regex("^\\s*\"?(.*?)\\s*\\[via [^\\]]+]\"?\\s*$", RegexOption.IGNORE_CASE)
@@ -31,6 +31,14 @@ object Relay {
         val inner = via.find(name)?.groupValues?.get(1) ?: return null
         val sender = inName(inner, told?.second) ?: return null
         return sender to told?.first.orEmpty().ifEmpty { Mime.address(inner).let { (n, a) -> if (a == sender) n else "" } }.ifEmpty { Forwarded.domainName(sender) }
+    }
+
+    /** The name of the relay that provably brought the mail [p], and whether it says that it checked the first sender [address] itself. Null when none did. */
+    fun through(p: Parsed, to: String, provider: String): Pair<String, Boolean>? {
+        val first = original(p, to, provider)?.first ?: return null
+        val r = known.first { under(Mime.domain(Mime.firstAddress(p.header("from")).second), it.domains) }
+        val said = if (r.checks.isEmpty()) emptyList() else check(p.header(r.checks)).said; val domain = Mime.domain(first)
+        return r.name to (said.none { it.what == "dmarc" && it.result == "fail" } && said.any { it.result == "pass" && (it.what == "dmarc" && near(it.domain("header.from"), domain) || it.what == "dkim" && it.domain("header.d").let { d -> d.isNotEmpty() && under(domain, d) }) })
     }
 
     private val ends = Regex("[\\s<>\"(),;]+")

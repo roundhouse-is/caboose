@@ -20,6 +20,11 @@ nonisolated struct Parsed: Sendable {
     /// Every Received and Authentication-Results header as it came, the newest first. See `Relay`.
     var trace: [Trace] = []
     struct Trace: Equatable, Sendable { let name: String; var value: String }
+    /// The pictures inside the mail, the first `Mime.pictures` of them, whatever name or kind they have.
+    var pictures: [Data] = []
+    /// The pictures that its HTML only links to, with the words around them. None is loaded.
+    var linked: [Picture] = []
+    struct Picture: Equatable, Sendable { let url: String, near: String }
     func header(_ n: String) -> String { headers[n] ?? "" }
 }
 
@@ -131,6 +136,33 @@ nonisolated enum Mime {
     }
 
     private static let anchor = Finder(#"(?is)<a\b[^>]*?href\s*=\s*["']([^"']+)["'][^>]*>(.*?)(?=</a\s*>|<a\b|$)"#), tags = Finder("<[^>]*>"), link = Finder(#"https?://[^\s<>"')\]]+"#)
+    static let pictures = 10
+    private static let pictureBytes = 1_000_000
+    private static let image = Finder(#"(?is)<img\b[^>]*>"#), hidden = Finder(#"(?is)<(style|script)\b.*?</\1>"#), gaps = Finder(#"\s+"#)
+    private static func attribute(_ tag: String, _ name: String) -> String {
+        Finder(#"(?is)\s\#(name)\s*=\s*(?:"([^"]*)"|'([^']*)')"#).groups(tag).first.map { MailText.entities($0[1] ?? $0[2] ?? "").trimmingCharacters(in: .whitespacesAndNewlines) } ?? ""
+    }
+    /// The pictures of `html`: those written into it go to `inside`, and the others come back with the words around them.
+    private static func linked(_ html: String, _ inside: inout [Data]) -> [Parsed.Picture] {
+        let whole = html as NSString
+        func words(_ s: String) -> String { gaps.replacing(MailText.entities(tags.replacing(hidden.replacing(s) { _ in " " }) { _ in " " })) { _ in " " }.trimmingCharacters(in: .whitespacesAndNewlines) }
+        var out: [Parsed.Picture] = []
+        for at in image.places(html) {
+            let tag = whole.substring(with: at), src = attribute(tag, "src"), low = src.prefix(40).lowercased()
+            if low.hasPrefix("data:image/") {
+                if inside.count < pictures, low.contains(";base64,"), src.count < pictureBytes * 4 / 3, let c = src.firstIndex(of: ",") { let d = base64(Data(src[src.index(after: c)...].utf8)); if !d.isEmpty { inside.append(d) } }
+            } else if low.hasPrefix("https://"), out.count < 40 {
+                let from = max(0, at.location - 600), to = min(whole.length, NSMaxRange(at) + 600)
+                var before = whole.substring(with: NSRange(location: from, length: at.location - from)), after = whole.substring(with: NSRange(location: NSMaxRange(at), length: to - NSMaxRange(at)))
+                if let i = before.firstIndex(of: ">") { before = String(before[before.index(after: i)...]) }
+                if let i = after.lastIndex(of: "<") { after = String(after[..<i]) }
+                let alt = attribute(tag, "alt").prefix(80)
+                out.append(.init(url: src, near: [String(words(before).suffix(80)), alt.isEmpty ? "" : "\"\(alt)\"", String(words(after).prefix(80))].filter { !$0.isEmpty }.joined(separator: " | ")))
+            }
+        }
+        return out
+    }
+
     static func parse(_ raw: Data) -> Parsed {
         let root = split(raw)
         var plain = "", html = "", fwd = "", fwdHtml = "", htmlish = "", out = Parsed()
@@ -163,6 +195,7 @@ nonisolated enum Mime {
                 fwdHtml += h
                 return
             }
+            if type.hasPrefix("image/"), out.pictures.count < pictures, (1...pictureBytes).contains(body.count) { out.pictures.append(body) }
             if attached(place, name, type) { out.attachments.append(.init(name: name.isBlank ? "attachment" : name, size: body.count, inline: !place.lowercased().hasPrefix("attachment") && !(e.headers["content-id"] ?? "").isBlank)); return }
             if type == "text/plain" {
                 let t = text(body, parameter(kind, "charset"))
@@ -193,6 +226,7 @@ nonisolated enum Mime {
         out.links = all.reduce(into: []) { if !$0.contains($1) { $0.append($1) } }
         out.named = every.filter { !(host($0.url).map(relay.contains) ?? false) }.map { .init(words: $0.words, url: $0.url) }
         out.headers = Dictionary(uniqueKeysWithValues: root.headers.map { ($0, words($0, $1)) }); out.trace = root.trace; out.text = MailText.clean(seen); out.data = MailData.of(String((html + fwdHtml).prefix(MailText.mostHtml)))
+        out.linked = linked(html + fwdHtml, &out.pictures)
         out.look = html.isBlank ? "" : MailLook.encode(MailLook.of(html, unsubscribe: root.headers["list-unsubscribe"] ?? ""))
         return out
     }

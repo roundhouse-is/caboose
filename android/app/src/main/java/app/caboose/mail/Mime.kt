@@ -5,6 +5,9 @@ import java.util.Base64
 
 data class Attachment(val name: String, val size: Int)
 
+/** A picture at an address, with the words around it. */
+data class LinkedPicture(val url: String, val near: String)
+
 /** A parsed message. [text] is plain text: the text/plain part, or the visible text of the HTML part. */
 data class Parsed(
     val headers: Map<String, String>,
@@ -19,6 +22,10 @@ data class Parsed(
     val named: List<Pair<String, String>> = emptyList(),
     /** Every Received and Authentication-Results header as it came, by name, the newest first. See [Relay]. */
     val trace: List<Pair<String, String>> = emptyList(),
+    /** The pictures inside the mail, the first [Mime.PICTURES] of them, whatever name or kind they have. */
+    val pictures: List<ByteArray> = emptyList(),
+    /** The pictures that its HTML only links to. None is loaded. */
+    val linked: List<LinkedPicture> = emptyList(),
 ) {
     fun header(n: String) = headers[n.lowercase()].orEmpty()
 }
@@ -109,11 +116,34 @@ object Mime {
     private val tags = Regex("<[^>]*>")
     private fun host(url: String) = runCatching { java.net.URI(url).host?.lowercase() }.getOrNull()
 
+    const val PICTURES = 10
+    private const val PICTURE_BYTES = 1_000_000
+    private val image = Regex("(?is)<img\\b[^>]*>")
+    private fun attribute(tag: String, name: String) = Regex("(?is)\\s$name\\s*=\\s*(\"([^\"]*)\"|'([^']*)')").find(tag)?.let { m -> MailText.decodeEntities(m.groupValues[2].ifEmpty { m.groupValues[3] }).trim() }.orEmpty()
+
+    /** The pictures of [html]: those written into it go to [inside], and the others come back with the words around them. */
+    private fun pictures(html: String, inside: MutableList<ByteArray>): List<LinkedPicture> {
+        fun words(s: String) = MailText.decodeEntities(s.replace(Regex("(?is)<(style|script)\\b.*?</\\1>"), " ").replace(tags, " ")).replace(Regex("\\s+"), " ").trim()
+        val out = ArrayList<LinkedPicture>()
+        for (m in image.findAll(html)) {
+            val src = attribute(m.value, "src")
+            if (src.startsWith("data:image/", true)) {
+                if (inside.size < PICTURES && src.contains(";base64,", true) && src.length < PICTURE_BYTES * 4 / 3) runCatching { Base64.getMimeDecoder().decode(src.substringAfter(',')) }.getOrNull()?.let { inside += it }
+            } else if (src.startsWith("https://", true) && out.size < 40) {
+                val before = words(html.substring((m.range.first - 600).coerceAtLeast(0), m.range.first).substringAfter('>')).takeLast(80)
+                val after = words(html.substring(m.range.last + 1, (m.range.last + 601).coerceAtMost(html.length)).substringBeforeLast('<')).take(80)
+                out += LinkedPicture(src, listOf(before, attribute(m.value, "alt").take(80).let { if (it.isEmpty()) "" else "\"$it\"" }, after).filter { it.isNotEmpty() }.joinToString(" | "))
+            }
+        }
+        return out
+    }
+
     fun parse(raw: ByteArray): Parsed {
         val root = split(raw)
         val plain = StringBuilder(); val html = StringBuilder(); val atts = ArrayList<Attachment>()
         val fwd = StringBuilder(); val fwdHtml = StringBuilder(); val htmlish = StringBuilder()
-        walk(root, plain, html, atts, 0, fwd, fwdHtml, htmlish)
+        val pics = ArrayList<ByteArray>()
+        walk(root, plain, html, atts, 0, fwd, fwdHtml, htmlish, pics)
         // A text part that holds HTML is read as HTML, and only when there is no other.
         if (html.isBlank()) html.append(htmlish)
         // What a relay wrapped around the mail is no part of it, and neither are the links in its banner.
@@ -128,11 +158,12 @@ object Mime {
         val text = (own.text.lines().let { l -> l.dropLastWhile { it.isBlank() || it.trim() in theirs } }.joinToString("\n") + fwd).let { if (it.length <= MailText.MOST) it else it.take(MailText.MOST).substringBeforeLast('\n') + "\n" + MailText.CUT }
         val hs = root.headers.mapValues { decoded(it.key, it.value) }
         val look = if (html.isBlank()) "" else MailLook.encode(MailLook.of(html.toString(), root.headers["list-unsubscribe"].orEmpty()))
-        return Parsed(hs, MailText.clean(text), (links + Regex("https?://[^\\s<>\"')\\]]+").findAll(text).map { it.value.trimEnd('.', ',', ';') }).distinct(), atts, MailData.of((html.toString() + fwdHtml).take(MailText.MOST_HTML)), look, (anchors.filter { host(it.first) !in relay } + codes).map { (url, words) -> words to url }.distinct(), root.trace)
+        val linked = pictures(html.toString() + fwdHtml, pics)
+        return Parsed(hs, MailText.clean(text), (links + Regex("https?://[^\\s<>\"')\\]]+").findAll(text).map { it.value.trimEnd('.', ',', ';') }).distinct(), atts, MailData.of((html.toString() + fwdHtml).take(MailText.MOST_HTML)), look, (anchors.filter { host(it.first) !in relay } + codes).map { (url, words) -> words to url }.distinct(), root.trace, pics, linked)
     }
 
     /** A forwarded mail (message/rfc822) is read as the mail it was and put after the text, with its header lines as a forward block, see [Forwarded]. */
-    private fun walk(e: Entity, plain: StringBuilder, html: StringBuilder, atts: MutableList<Attachment>, depth: Int, fwd: StringBuilder, fwdHtml: StringBuilder, htmlish: StringBuilder) {
+    private fun walk(e: Entity, plain: StringBuilder, html: StringBuilder, atts: MutableList<Attachment>, depth: Int, fwd: StringBuilder, fwdHtml: StringBuilder, htmlish: StringBuilder, pics: MutableList<ByteArray>) {
         if (depth > 8) return
         val ct = e.headers["content-type"].orEmpty().ifBlank { "text/plain" }
         val type = ct.substringBefore(';').trim().lowercase()
@@ -146,14 +177,14 @@ object Mime {
             for (p in parts) {
                 if (p.startsWith("--")) break
                 val trimmed = p.removePrefix("\r\n").removePrefix("\n")
-                walk(split(trimmed.toByteArray(latin1)), plain, html, atts, depth + 1, fwd, fwdHtml, htmlish)
+                walk(split(trimmed.toByteArray(latin1)), plain, html, atts, depth + 1, fwd, fwdHtml, htmlish, pics)
             }
             return
         }
         if (type == "message/rfc822") {
             val inner = split(decodeBody(e.body, e.headers["content-transfer-encoding"].orEmpty()))
             val p = StringBuilder(); val h = StringBuilder(); val x = StringBuilder()
-            walk(inner, p, h, atts, depth + 1, fwd, fwdHtml, x)
+            walk(inner, p, h, atts, depth + 1, fwd, fwdHtml, x, pics)
             if (h.isBlank()) h.append(x)
             val head = listOf("from" to "From", "date" to "Date", "subject" to "Subject", "to" to "To").mapNotNull { (k, l) -> inner.headers[k]?.let { "$l: ${decoded(k, it)}" } }
             fwd.append("\n---------- Forwarded message ---------\n").append(head.joinToString("\n")).append("\n\n")
@@ -163,6 +194,7 @@ object Mime {
         }
         val attachment = disp.trim().lowercase().startsWith("attachment") || (name.isNotBlank() && !type.startsWith("text/"))
         val body = decodeBody(e.body, e.headers["content-transfer-encoding"].orEmpty())
+        if (type.startsWith("image/") && pics.size < PICTURES && body.size in 1..PICTURE_BYTES) pics += body
         if (attachment) { atts += Attachment(name.ifBlank { "attachment" }, body.size); return }
         val str = String(body, charset(param(ct, "charset")))
         when (type) {

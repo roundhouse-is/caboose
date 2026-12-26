@@ -196,6 +196,10 @@ nonisolated enum FolderDates {
     /// The weekdays that `text` names in full, also without a date.
     static func weekdays(_ text: String) -> Set<Int> { Set(word.groups(text).compactMap { $0[0].flatMap { days[key($0)] } }) }
 
+    /// The weekdays in a line of opening hours, also in short as "Mo-Fr". Short names that are small words of other languages, such as "to", do not count.
+    static func openDays(_ text: String) -> Set<Int> { Set(word.groups(text).compactMap { $0[0].map(key) }.filter { !small.contains($0) }.compactMap { shortDays[$0] }) }
+    private static let small: Set = ["to", "la", "ti", "ke", "su"]
+
     /// True when `text` already names a day, so that a line about an absence must not add its day again.
     static func namesDay(_ text: String) -> Bool { !find(text).isEmpty || !weekdays(text).isEmpty }
 }

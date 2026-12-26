@@ -5,17 +5,22 @@ import Foundation
 nonisolated enum Relay {
     /// `domains` are those a relay sends from, and `headers` name the first sender. `named`: its From name does so too, as "reply@shop.example [via Relay]",
     /// and that counts.
-    private struct Known { let domains: [String], headers: [String]; var named = false }
+    private struct Known {
+        let name: String, domains: [String], headers: [String]
+        var named = false
+        /// The header with its own check of the first sender.
+        var checks = ""
+    }
 
     // Only relays whose own code or help says how they write it. DuckDuckGo and Apple do not say, so they are not here.
     private static let known = [
         // Firefox Relay: `generate_from_header` in emails/utils.py and `_handle_received` in emails/views.py of github.com/mozilla/fx-private-relay
-        Known(domains: ["mozmail.com", "relay.firefox.com"], headers: ["resent-from"], named: true),
+        Known(name: "Firefox Relay", domains: ["mozmail.com", "relay.firefox.com"], headers: ["resent-from"], named: true),
         // SimpleLogin, when the person let it add its headers: app/email/headers.py and email_handler.py of github.com/simple-login/app. The name
         // does not count: a person who writes from an alias picks it. The domain: simplelogin.io/docs/getting-started/reverse-alias
-        Known(domains: ["simplelogin.co"], headers: ["x-simplelogin-original-from"]),
+        Known(name: "SimpleLogin", domains: ["simplelogin.co"], headers: ["x-simplelogin-original-from"]),
         // addy.io: app/Mail/ForwardEmail.php of github.com/anonaddy/anonaddy. The domains: addy.io/faq
-        Known(domains: ["anonaddy.com", "anonaddy.me", "addy.io"], headers: ["x-anonaddy-original-from-header", "x-anonaddy-original-sender"]),
+        Known(name: "addy.io", domains: ["anonaddy.com", "anonaddy.me", "addy.io"], headers: ["x-anonaddy-original-from-header", "x-anonaddy-original-sender"], checks: "x-anonaddy-authentication-results"),
     ]
 
     private static let via = Finder(#"(?i)^\s*"?(.*?)\s*\[via [^\]]+]"?\s*$"#)
@@ -29,6 +34,17 @@ nonisolated enum Relay {
         guard let inner = via.groups(from.name).first?[1], let sender = inName(inner, told?.address) else { return nil }
         let given = Mime.sender(inner), names = [told?.name ?? "", given.address == sender ? given.name : ""]
         return (sender, names.first { !$0.isEmpty } ?? Forwarded.domainName(sender))
+    }
+
+    /// The name of the relay that provably brought the mail `p`, and whether it says that it checked the first sender itself. Nil when none did.
+    static func through(_ p: Parsed, address: String, provider: String) -> (name: String, checked: Bool)? {
+        guard let first = original(p, address: address, provider: provider)?.sender, let r = known.first(where: { under(Providers.domain(Mime.sender(p.header("from")).address), $0.domains) }) else { return nil }
+        let said = r.checks.isEmpty ? [] : check(p.header(r.checks)).said, domain = Providers.domain(first)
+        let fine = said.contains { s in
+            let d = s.domain("header.d")
+            return s.result == "pass" && (s.what == "dmarc" && near(s.domain("header.from"), domain) || s.what == "dkim" && !d.isEmpty && under(domain, d))
+        }
+        return (r.name, fine && !said.contains { $0.what == "dmarc" && $0.result == "fail" })
     }
 
     /// The relay cuts an address at 71 letters.

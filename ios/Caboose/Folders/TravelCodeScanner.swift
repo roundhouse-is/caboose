@@ -91,9 +91,10 @@ nonisolated enum TravelCodeScanner {
         return ok ? buf : nil
     }
 
-    /// Scans `image` for QR, Aztec and PDF417 travel codes, returning deduplicated hits with crop bounds and sharpness.
-    static func scan(image: CGImage) -> [ScannedCode] {
-        let whole = detectVision(in: image, offsetX: 0, offsetY: 0, fullWidth: image.width, fullHeight: image.height)
+    /// Scans `image` for QR, Aztec and PDF417 travel codes, returning deduplicated hits with crop bounds and sharpness. With `all` for the bar codes
+    /// of parcels too: a ticket is not searched for them, since a line of a picture is easily taken for a bar code.
+    static func scan(image: CGImage, all: Bool = false) -> [ScannedCode] {
+        let whole = detectVision(in: image, offsetX: 0, offsetY: 0, fullWidth: image.width, fullHeight: image.height, all: all)
         if !whole.isEmpty { return dedupe(whole) }
         var hits: [ScannedCode] = []
         let cw = max(1, image.width * 3 / 5)
@@ -101,7 +102,7 @@ nonisolated enum TravelCodeScanner {
         for oy in [0, max(0, image.height - ch)] {
             for ox in [0, max(0, image.width - cw)] {
                 guard let part = image.cropping(to: CGRect(x: ox, y: oy, width: cw, height: ch)) else { continue }
-                hits.append(contentsOf: detectVision(in: part, offsetX: ox, offsetY: oy, fullWidth: image.width, fullHeight: image.height))
+                hits.append(contentsOf: detectVision(in: part, offsetX: ox, offsetY: oy, fullWidth: image.width, fullHeight: image.height, all: all))
             }
         }
         return dedupe(hits)
@@ -130,7 +131,7 @@ nonisolated enum TravelCodeScanner {
         return minArea > 0 && inter / minArea > 0.5
     }
 
-    private static func detectVision(in image: CGImage, offsetX: Int, offsetY: Int, fullWidth: Int, fullHeight: Int) -> [ScannedCode] {
+    private static func detectVision(in image: CGImage, offsetX: Int, offsetY: Int, fullWidth: Int, fullHeight: Int, all: Bool) -> [ScannedCode] {
         let request = VNDetectBarcodesRequest()
         // Revision 2 with an explicit CPU compute device runs identically on device and simulator;
         // revisions 3 and 4 fail with Code=9 on simulator GPU and return empty on simulator CPU.
@@ -142,7 +143,7 @@ nonisolated enum TravelCodeScanner {
            let cpu = main.first(where: { if case .cpu = $0 { return true }; return false }) {
             request.setComputeDevice(cpu, for: .main)
         }
-        request.symbologies = [.qr, .aztec, .pdf417]
+        request.symbologies = [.qr, .aztec, .pdf417] + (all ? [.code128, .dataMatrix, .itf14, .i2of5, .code39] : [])
         let handler = VNImageRequestHandler(cgImage: image, options: [:])
         guard (try? handler.perform([request])) != nil else { return [] }
         let w = Double(image.width)
@@ -153,6 +154,10 @@ nonisolated enum TravelCodeScanner {
             case .qr: format = TravelCodeFormat.qr
             case .aztec: format = TravelCodeFormat.aztec
             case .pdf417: format = TravelCodeFormat.pdf417
+            case .code128: format = TravelCodeFormat.code128
+            case .dataMatrix: format = "DATA_MATRIX"
+            case .itf14, .i2of5: format = "ITF"
+            case .code39: format = "CODE_39"
             default: return nil
             }
             let xs = [obs.topLeft, obs.topRight, obs.bottomRight, obs.bottomLeft].map { Double(offsetX) + Double($0.x) * w }

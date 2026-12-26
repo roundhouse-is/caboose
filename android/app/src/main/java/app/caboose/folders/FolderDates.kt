@@ -150,6 +150,10 @@ object FolderDates {
     /** The weekdays that [text] names in full, also without a date. */
     fun weekdays(text: String): Set<DayOfWeek> = word.findAll(text).mapNotNull { days[key(it.value)] }.map(DayOfWeek::of).toSet()
 
+    /** The weekdays in a line of opening hours, also in short as "Mo-Fr". Short names that are small words of other languages, such as "to", do not count. */
+    fun openDays(text: String): Set<DayOfWeek> = word.findAll(text).map { key(it.value) }.filter { it !in SMALL }.mapNotNull { shortDays[it] }.map(DayOfWeek::of).toSet()
+    private val SMALL = setOf("to", "la", "ti", "ke", "su")
+
     /** True when [text] already names a day, so that a line about an absence must not add its day again. */
     fun namesDay(text: String): Boolean = find(text).isNotEmpty() || weekdays(text).isNotEmpty()
 }
