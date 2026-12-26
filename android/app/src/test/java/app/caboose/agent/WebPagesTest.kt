@@ -100,7 +100,7 @@ class WebPagesTest {
         for (room in listOf(600, 1_500, 3_000)) { serve(bridge.replace("<body>", "<body><nav>$menu</nav>")); val r = read("/links3$room", room); assertTrue("$room ${r.length}", r.length <= room) }
     }
     @Test fun anAddressThatDoesNotExistGivesTheOnesThatDo() {
-        val site = okhttp3.mockwebserver.MockWebServer()
+        val site = MockWebServer(firstPage = true)
         site.dispatcher = object : okhttp3.mockwebserver.Dispatcher() {
             override fun dispatch(request: okhttp3.mockwebserver.RecordedRequest) = MockResponse().setHeader("Content-Type", "text/html; charset=utf-8").let {
                 if (request.path == "/") it.setBody("<body><nav>$menu</nav><main>Welcome</main></body>") else it.setResponseCode(404).setBody("<body><h1>Not found</h1><p>Open daily, 10 to 18.</p></body>") }
@@ -114,7 +114,7 @@ class WebPagesTest {
         } finally { site.shutdown() }
     }
     @Test fun aMissingAddressIsNeverOfferedAndNotReadTwice() {
-        val site = okhttp3.mockwebserver.MockWebServer(); val paths = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val site = MockWebServer(firstPage = true); val paths = java.util.concurrent.CopyOnWriteArrayList<String>()
         site.dispatcher = object : okhttp3.mockwebserver.Dispatcher() {
             override fun dispatch(request: okhttp3.mockwebserver.RecordedRequest) = MockResponse().setHeader("Content-Type", "text/html").let { paths += request.path!!
                 if (request.path == "/") it.setBody("<body><a href='/move'>Moving house</a></body>") else it.setResponseCode(404).setBody("<body><a href=''>Start</a><p>Sorry</p></body>") }
@@ -130,7 +130,7 @@ class WebPagesTest {
     }
     /** From the address nothing answers at to the line on the card under the answer. */
     @Test fun aSiteThatDoesNotAnswerSaysSoOnTheCard() {
-        val gone = okhttp3.mockwebserver.MockWebServer().apply { start() }; val url = gone.url("/hours").toString(); gone.shutdown()
+        val gone = MockWebServer().apply { start() }; val url = gone.url("/hours").toString(); gone.shutdown()
         val args = buildJsonObject { put("url", url) }
         val e = runCatching { runBlocking { WebPages.read(args, 6_000) } }.exceptionOrNull()!!
         val step = ToolStep(id = "1", name ="web.fetch", args = args.toString(), status = "failed", result = e.told("It did not work."))

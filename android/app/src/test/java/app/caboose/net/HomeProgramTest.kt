@@ -7,7 +7,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.*
 import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
-import okhttp3.mockwebserver.MockWebServer
+import app.caboose.MockWebServer
 import okhttp3.mockwebserver.RecordedRequest
 import org.junit.After
 import org.junit.Assert.*
@@ -30,7 +30,7 @@ class HomeProgramTest {
     }
     private val lemonade get() = mutableMapOf("/v1/models" to file("lemonade/models.json"), "/v1/health" to file("lemonade/health.json"), "/" to "<html></html>", "/api/tags" to """{"models":[]}""")
     private val ollama get() = mutableMapOf("/v1/models" to file("ollama/models.json"), "/" to "Ollama is running", "/api/tags" to file("ollama-tags/models.json"), "/api/ps" to file("ollama/ps.json"))
-    private fun <T> on(home: Home, f: suspend (ModelServer) -> T): T = MockWebServer().use { s -> s.dispatcher = home; runBlocking { f(ModelServer("first", s.url("/").toString().trimEnd('/'))) } }
+    private fun <T> on(home: Home, f: suspend (ModelServer) -> T): T = MockWebServer(firstPage = true).use { s -> s.dispatcher = home; runBlocking { f(ModelServer("first", s.url("/").toString().trimEnd('/'))) } }
     private fun look(home: Home) = (on(home) { Rh(it).look() } as Checked.Listed).list
     private fun SavedList.m(id: String) = models.first { it.id == id }
 

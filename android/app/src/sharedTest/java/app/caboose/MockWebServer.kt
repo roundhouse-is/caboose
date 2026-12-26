@@ -17,9 +17,10 @@ const val NO_LOOK = Long.MAX_VALUE
 /**
  * OkHttp's mock server for a machine where another program sends `GET /` to every new port. Such a request gets a 404: it
  * takes no queued answer and is not counted or recorded. So a test that asks for a page gives it a path of its own.
+ * With [firstPage] the test answers `GET /` itself, and then also to such a program.
  * A request with no answer left gets a 500 at once, because the chat client waits for an answer without a limit.
  */
-class MockWebServer : Closeable {
+class MockWebServer(firstPage: Boolean = false) : Closeable {
     private val server = okhttp3.mockwebserver.MockWebServer()
     private val asked = LinkedBlockingQueue<RecordedRequest>()
     private val count = java.util.concurrent.atomic.AtomicInteger()
@@ -37,7 +38,7 @@ class MockWebServer : Closeable {
     init {
         server.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
-                if (request.method == "GET" && request.path == "/") return MockResponse().setResponseCode(404)
+                if (!firstPage && request.method == "GET" && request.path == "/") return MockResponse().setResponseCode(404)
                 count.incrementAndGet(); asked += request
                 return dispatcher.dispatch(request)
             }
