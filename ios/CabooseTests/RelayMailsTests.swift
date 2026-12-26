@@ -36,7 +36,12 @@ struct RelayMailsTests {
         }
     }
     @Test func theRelayWrapperIsTakenOff() {
-        for c in list("unwrap") { #expect(Forwarded.unwrap(c["in"]?.text ?? "").text == c["out"]?.text, Comment(rawValue: c["name"]?.text ?? "")) }
+        for c in list("unwrap") {
+            let text = c["in"]?.text ?? "", name = Comment(rawValue: c["name"]?.text ?? "")
+            #expect(Forwarded.unwrap(text).text == c["out"]?.text, name)
+            // As it comes from a mail server.
+            #expect(Forwarded.unwrap(text.replacingOccurrences(of: "\n", with: "\r\n")).text == c["out"]?.text, name)
+        }
     }
     @Test func theRelayedBookingMailsReadAsTheirOriginal() throws {
         for c in list("mails") {

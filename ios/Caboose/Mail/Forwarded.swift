@@ -94,7 +94,8 @@ nonisolated enum Forwarded {
     private static let near = 14
 
     static func unwrap(_ text: String) -> Unwrapped {
-        var lines = text.split(separator: "\n", omittingEmptySubsequences: false).map(String.init), removed: [String] = []
+        // Swift takes the two signs at the end of a line of mail as one that is not "\n".
+        var lines = text.replacingOccurrences(of: "\r\n", with: "\n").split(separator: "\n", omittingEmptySubsequences: false).map(String.init), removed: [String] = []
         func cut(_ from: Int, _ to: Int) { removed += lines[from..<to]; lines.removeSubrange(from..<to) }
         // The text banner: what stands before the begin line is the relay's, and so is all from the end line on.
         if let at = lines.firstIndex(where: begin.hit), at < near { cut(0, at + 1) }
