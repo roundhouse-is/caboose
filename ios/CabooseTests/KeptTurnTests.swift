@@ -7,6 +7,8 @@ func vectors(_ name: String) throws -> JSON {
     let at = try #require(Bundle(for: Here.self).url(forResource: name, withExtension: "json")), text = try String(contentsOf: at, encoding: .utf8)
     return try #require(JSON.parse(text))
 }
+/// How many rows of the made `table` stand between two that this run does: its `every`, or 1 with CABOOSE_ALL_ROWS, see docs/contribution/iphone-app.md.
+func every(_ table: JSON) -> Int { ProcessInfo.processInfo.environment["CABOOSE_ALL_ROWS"] == nil ? table["every"]?.count ?? 1 : 1 }
 
 /// The cases of `answer-rounds.json`, which the Android app runs too.
 struct AnswerRoundsTests {

@@ -3,7 +3,8 @@ import Testing
 @testable import Caboose
 
 /// Three bills of a contract, whose one number stands on each, and their receipts, on all the days and in all the orders of `months` in
-/// bills-pairs.json, which Android makes too. The person answers what is asked, and always says what is true. The same as `BillMonthsTest`.
+/// bills-pairs.json, which Android makes too. The person answers what is asked, and always says what is true. An
+/// ordinary run does one row of `every`, spread over all of them. The same as `BillMonthsTest`.
 @MainActor struct BillMonthsTests {
     private let zone = TimeZone(identifier: "UTC")!, today = Day("2026-12-22")!
     /// The day of a payment, in days after the day to pay by, and whether its receipt comes after the next bill. Nil is a month without one.
@@ -55,9 +56,11 @@ import Testing
         let data = try #require(try vectors("bills-pairs")["months"]), due = (data["due"]?.items ?? []).compactMap { $0.text.flatMap { Day($0) } }, store = try Store.temporary()
         let paid = [nil] + (data["paid"]?.items ?? []).compactMap(\.double).map { Int($0) }.flatMap { [Paid(days: $0, late: false), Paid(days: $0, late: true)] }
         #expect(due.count == 3 && paid.count == 9)
+        let step = every(data)
+        var count = 0
         for together in [false, true] {
             var out: [String] = []
-            for a in paid { for b in paid { for c in paid { if let s = await wrong([a, b, c], due, store, together: together) { out.append(s) } } } }
+            for a in paid { for b in paid { for c in paid { count += 1; if count % step == 0, let s = await wrong([a, b, c], due, store, together: together) { out.append(s) } } } }
             #expect(out.isEmpty, "together \(together), \(out.count): \(out.prefix(12).joined(separator: "\n"))")
         }
     }

@@ -43,6 +43,8 @@ xcrun simctl spawn booted defaults write com.apple.Accessibility ReduceMotionEna
 
 `make check` does not run these, because it has to pass on Linux. Run the full `CabooseTests` target (`make ios/test`) on a Mac before landing a change to `ios/` or a file in `android/app/src/test/resources`; that covers `PhoneEngineTests` and the live WebKit suites (`WebKitPageTests`, `ApprovalWordsWebKitTests`, `BrowserWebKitTests`, `BrowserPrivateAndReadCardWebKitTests` and `BrowserTasksWebKitTests`) that GitHub skips on push.
 
+Three tests of bills (`BillThreeTests`, `BillLeftTests`, `BillMonthsTests`) make thousands of rows, each of which costs much more in a debug build for the iPhone than on Android. Their ordinary run does a fixed spread of the rows, set by `every` in `bills-pairs.json`, while Android always does all of them. Run all rows with `TEST_RUNNER_CABOOSE_ALL_ROWS=1` in the environment of `xcodebuild test` after a change to `BillJoin`, `BillCases` or `FolderState`.
+
 A build without a signature has no Keychain. The make targets put `ios/Simulator.entitlements` into the program for this reason. Xcode does the same by itself when it signs a simulator build.
 
 The app and its Share extension pass on what is shared through the App Group in `ios/Groups.entitlements`. A build for a real iPhone needs that group registered for both bundle ids, which Xcode does when it manages the signing. Without the group the share page says that it cannot take anything.

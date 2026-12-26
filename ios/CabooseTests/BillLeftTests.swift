@@ -3,7 +3,7 @@ import Testing
 @testable import Caboose
 
 /// What is left of a bill, whatever was paid of it and however that became known: rows made from `left` in bills-pairs.json, which Android makes
-/// too. The same as `BillLeftTest`.
+/// too. An ordinary run does one row of `every`, spread over all of them. The same as `BillLeftTest`.
 @MainActor struct BillLeftTests {
     private let zone = TimeZone(identifier: "UTC")!, today = Day("2026-12-31")!
     /// A reminder before the payment `at`, or after the last one, that knows the payments `knows` and adds `fee`.
@@ -97,6 +97,7 @@ import Testing
         func number(_ k: String) -> Int { rule[k]?.double.map { Int($0) } ?? 0 }
         func names(_ k: String) -> [String] { rule[k]?.items?.compactMap(\.text) ?? [] }
         let kinds = Dictionary(uniqueKeysWithValues: try (Array(papers.values) + ["invoice", "reminder"]).map { ($0, try paper($0, data)) })
+        let step = every(rule)
         var count = 0, out: [String] = []
         for l in try #require(rule["sums"]?.items) {
             let sums = l.items?.compactMap(\.double).map { Int($0) } ?? [], all = names(sums.count < 3 ? "ways" : "few")
@@ -108,7 +109,7 @@ import Testing
                     let knows = Set((0..<at).filter { bits >> $0 & 1 == 1 })
                     if !knows.contains(where: { ways[$0] == "dollars" }) { for fee in [0, number("fee")] { asks.append(Asks(at: at, knows: knows, fee: fee)) } }
                 } }
-                for a in asks { count += 1; if let s = await wrong(sums, ways, a, number("bill"), kinds, store) { out.append(s) } }
+                for a in asks { count += 1; if count % step == 0, let s = await wrong(sums, ways, a, number("bill"), kinds, store) { out.append(s) } }
             }
         }
         #expect(out.isEmpty, "\(out.count) of \(count): \(out.sorted { $0.count < $1.count }.prefix(12).joined(separator: "\n"))")

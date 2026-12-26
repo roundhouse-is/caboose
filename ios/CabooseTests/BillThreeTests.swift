@@ -3,10 +3,11 @@ import Testing
 @testable import Caboose
 
 /// Every three papers of one bill in every order, with and without its number, and what the person says after each of them: rows made from `three` in
-/// bills-pairs.json. No row names its outcome. The same things hold in all of them, see `broken`. The same as `BillThreeTest` of the Android app.
+/// bills-pairs.json. An ordinary run does every two papers in every order, with all that the person can say, and after half of these rows one third
+/// paper, another each time. No row names its outcome. The same things hold in all of them, see `broken`. The same as `BillThreeTest` of the Android app.
 @MainActor final class BillThreeTests {
     private let zone = TimeZone(identifier: "UTC")!, today = Day("2026-12-22")!
-    private var time = When.date("2026-12-15T10:00:00Z")!, count = 0, wrong: [String: [String]] = [:]
+    private var time = When.date("2026-12-15T10:00:00Z")!, count = 0, step = 1, wrong: [String: [String]] = [:]
     private var work: FolderWork!, folder: Folder!
 
     /// The person said at `at` that the bill of the step `step` is paid.
@@ -148,19 +149,20 @@ import Testing
         }
     }
 
-    private func grow(_ r: Row, _ kinds: [(String, FolderBill.Info)], _ numbers: ArraySlice<Bool>, answers: Int, before: Bool) async {
+    private func grow(_ r: Row, _ kinds: [(String, FolderBill.Info)], _ numbers: ArraySlice<Bool>, place: Int = 0, answers: Int, before: Bool) async {
         let said = r.said < answers ? await says(r, before: before) : []
         for s in said { broken(s, r, before: before) }
         guard let numbered = numbers.first else { return }
-        for from in [r] + said { for (what, paper) in kinds {
-            let n = await put(from, what, paper, numbered: numbered, before: before)
-            broken(n, from, before: before)
-            await grow(n, kinds, numbers.dropFirst(), answers: answers, before: before)
+        for (n, from) in ([r] + said).enumerated() { for (k, (what, paper)) in kinds.enumerated() where numbers.count > 1 || (k + n + place) % step == 0 {
+            let next = await put(from, what, paper, numbered: numbered, before: before)
+            broken(next, from, before: before)
+            await grow(next, kinds, numbers.dropFirst(), place: place * 3 + k, answers: answers, before: before)
         } }
     }
 
     @Test func whateverThreePapersOfABillComeAndWhateverThePersonSaysAPaidBillAsksForNoMoneyAndNoQuestionGetsLost() async throws {
         let data = try vectors("bills-pairs"), three = try #require(data["three"]), answers = (three["answers"]?.items ?? []).compactMap(\.count)
+        step = every(three)
         let kinds = try (three["papers"]?.items ?? []).compactMap(\.text).map { ($0, try JSONDecoder().decode(FolderBill.Info.self, from: Data(try #require(data["papers"]?[$0]).encoded.utf8))) }
         let mail = MailDesk(boxes: { [] }, works: { _ in false }, found: FoundAddresses(), open: { _ in fatalError("no mailbox") })
         work = FolderWork(store: try .temporary(), mail: mail, model: { FolderModel(room: 4_000) { _, _ in "" } }, now: { [unowned self] in time }, zone: zone, language: "English")
@@ -170,6 +172,6 @@ import Testing
         for (numbers, answers) in zip(three["numbers"]?.items ?? [], answers) { await grow(empty(""), kinds, (numbers.items ?? []).map { $0.flag ?? false }[...], answers: answers, before: false) }
         await grow(empty("joined before"), kinds, [true, true, true], answers: 1, before: true)
         #expect(wrong.isEmpty, "\(wrong.map { "\($0.key): \($0.value.count) rows\n" + $0.value.sorted { $0.count < $1.count }.prefix(20).joined(separator: "\n") }.joined(separator: "\n"))")
-        #expect(count == three["rows"]?.count)
+        #expect(count == three[step == 1 ? "rows" : "some"]?.count, "\(count) rows")
     }
 }
