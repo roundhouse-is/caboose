@@ -48,12 +48,35 @@ import Testing
             #expect(t.stops.sorted { $0.start < $1.start }.map { [$0.start, $0.leg.end, "\($0.doubtful)"] } == list(x, "rentals").map { [s($0, "start"), s($0, "end"), "\($0["doubtful"]?.flag ?? false)"] }, "\(id)")
             #expect(t.next(now).map(\.words) == list(x, "next").compactMap(\.text), "\(id)")
             #expect(state.rentalAsks.map { ["\($0.entry.id)", "\($0.rental.id)", $0.line] } == list(x, "asks").map { ["\($0["entry"]?.count ?? 0)", "\($0["rental"]?.count ?? 0)", s($0, "line")] }, "\(id)")
+            let terms = AgreementTerms.of(state.given, mails: all, zone: zone)
+            for k in list(c, "cards") {
+                let entry = k["entry"]?.count ?? 0, b = BookingNow.of(entry, s(k, "start"), state, terms, try #require(When.date(s(k, "now"), zone: zone)))
+                let compare = state.given.filter { b?.card.sources.contains($0.id) == true }.lazy.compactMap { BookingCompare.of($0, state) }.first?.lines.first ?? ""
+                #expect([b?.card.title ?? "", b?.card.day.iso ?? "", b?.card.time ?? "", compare] == [s(k, "title"), s(k, "day"), s(k, "time"), s(k, "compare")], "\(id), card \(entry)")
+                #expect((b?.moved ?? false) == (k["moved"]?.flag ?? false), "\(id), card \(entry)")
+                #expect((b == nil && state.rentalAsks.contains { $0.entry.id == entry }) == (k["asks"]?.flag ?? false), "\(id), card \(entry)")
+            }
             let ones = Ahead.of(state, zone)
             for l in list(c, "notices") {
                 let at = try #require(When.date(s(l, "now"), zone: zone)), day = Day(at, zone).plus(days: 1)
                 func told(_ k: String, _ got: Ahead.Say?) { if let w = l[k]?.items { #expect([got?.title, got?.text, got?.locked].compactMap(\.self) == w.compactMap(\.text), "\(id) \(k)") } }
                 told("evening", Ahead.eveningOf(ones, day, zone)); told("go", Ahead.go(ones, at, zone))
             }
+        }
+    }
+
+    /// A planned stop at the desk of the rental, at the time of its return: no car, no doubt, no question, nothing to compare.
+    @Test func aPlannedStopIsNeverARental() throws {
+        var stop = vectorEntry(try #require(doc["stop"]))
+        stop.fix = .mine
+        #expect(TripStops.of([stop]).count == 1)
+        for c in list(doc, "cases") {
+            let id = s(c, "id"), all = try mails(c), own = try entries(c, all)
+            let a = FolderState(all, own, zone: zone), b = FolderState(all, FolderState.settle(own + [stop], all, zone: zone), zone: zone)
+            #expect(a.given == b.given, "\(id)")
+            #expect(a.dayTrip?.stops.map { [$0.start, $0.leg.end, "\($0.doubtful)"] } == b.dayTrip?.stops.map { [$0.start, $0.leg.end, "\($0.doubtful)"] }, "\(id)")
+            #expect(a.rentalAsks.map(\.line) == b.rentalAsks.map(\.line) && a.rentalEnds.map(\.times) == b.rentalEnds.map(\.times), "\(id)")
+            #expect(BookingCompare.of(stop, b) == nil, "\(id)")
         }
     }
 

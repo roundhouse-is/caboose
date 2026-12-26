@@ -17,19 +17,29 @@ import app.caboose.folders.FolderEntry
 import app.caboose.folders.FolderMail
 import app.caboose.folders.FolderSpot
 import app.caboose.folders.FolderState
+import app.caboose.folders.RentalEnd
 import app.caboose.surfaces.Links
 import app.caboose.surfaces.Place
+import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZoneId
 
 /** The booking of a card as the folder has it now. [moved]: a mail or the person gave it another time after the chat. */
 internal class BookingNow(val card: MomentCard.Card, val entry: FolderEntry, val from: FolderMail?, val moved: Boolean) {
     companion object {
-        fun of(ref: Long, state: FolderState, terms: AgreementTerms.Result): BookingNow? {
+        /**
+         * [start]: the day and time that the row of the card had, as "2026-12-29T13:14". A row of the end of a rental or a stay shows that end,
+         * also when the entry is a part of its rental by now. Any other shows the start until that is over, and then the end.
+         */
+        fun of(ref: Long, start: String, state: FolderState, terms: AgreementTerms.Result, at: Instant): BookingNow? {
             val was = state.given.firstOrNull { it.id == ref } ?: return null
-            val now = state.changed(was) ?: was
-            val card = state.dayTrip?.let { t -> MomentCard.all(t, terms).firstOrNull { c -> c.entryId == now.id || now.id in c.sources } } ?: return null
-            return BookingNow(card, now, state.mail(now), now.id != was.id)
+            // The entry that stands for it by now, also when that has the same time.
+            val seen = HashSet<Long>(); val now = generateSequence(was) { e -> state.given.firstOrNull { it.id == e.replacedBy && seen.add(it.id) } }.last()
+            val cards = state.dayTrip?.let { t -> MomentCard.all(t, terms).filter { c -> c.entryId == now.id || now.id in c.sources } }.orEmpty()
+            val said = cards.firstOrNull { c -> "${c.day}" == start.take(10) && start.drop(11).let { it == c.time.orEmpty() || it in c.times } }
+            val end = cards.lastOrNull { it.role == "end" }?.takeIf { e -> said === e || said == null && "${e.day}" == start.take(10) && cards.none { it !== e && it.day == e.day } }
+            val card = end ?: cards.firstOrNull { !it.closed && at < it.past } ?: cards.lastOrNull() ?: return null
+            return BookingNow(card, now, state.mail(now), now.id != was.id && said == null)
         }
     }
 }
@@ -44,7 +54,14 @@ internal fun BookingCard(c: FactCard, open: Boolean, acts: CardActs) {
     val f = folder?.takeIf { it.state != Folder.REMOVED && it.kind == Folder.TRIP }
     val state = remember(mails, entries) { FolderState(mails.orEmpty(), entries.orEmpty()) }
     val terms = remember(mails, entries) { AgreementTerms.of(entries.orEmpty(), mails.orEmpty()) }
-    val booking = remember(f, state, terms) { if (f == null) null else c.ref.toLongOrNull()?.let { BookingNow.of(it, state, terms) } }
+    val clock = rememberNow()
+    val booking = remember(f, state, terms, clock) { if (f == null) null else c.ref.toLongOrNull()?.let { BookingNow.of(it, row.start, state, terms, clock) } }
+    val ask = if (f?.state != Folder.KEPT) null else state.rentalAsks.firstOrNull { "${it.entry.id}" == c.ref }
+    if (booking == null && ask != null) {
+        // Nobody knows yet what this one is, so the card asks what the trip page asks. The answer is given there.
+        CardFrame(c.copy(title = "Rental car"), open) { CardRow("", RentalEnd.WHICH, ask.line) { Links.wanted.value = Place.Folder(id) } }
+        return
+    }
     if (booking == null) {
         // Not known yet, or gone: the words that were saved, which open nothing.
         CardFrame(c.copy(title = row.text), open) { CardRow(listOf(FactCards.dayHead(row), FactCards.times(row)).filter { it.isNotEmpty() }.joinToString(", "), row.text, row.sub, onClick = null) }
@@ -52,7 +69,7 @@ internal fun BookingCard(c: FactCard, open: Boolean, acts: CardActs) {
     }
     val go = { e: Long -> Links.wanted.value = Place.Folder(id, FolderSpot.entry(e)) }
     val slot = rememberBoardingSlot(ctx, f, state, files, terms, mails != null && entries != null, false, emptyMap()) { go(booking.entry.id) }
-    val over = booking.card.closed || rememberNow() >= booking.card.past
+    val over = booking.card.closed || clock >= booking.card.past
     val trip = TripActs(false, { go(it.id) }, { go(it.id) }, { go(booking.entry.id) }, close = {})
     val title = booking.card.title
     // What is past needs no large card, and its codes are of no more use. A tap still opens it.

@@ -1,6 +1,20 @@
 {
-  "about": "A mail or paper that only tells the end of a rental, read by RentalEndTest on Android and RentalEndTests on the iPhone. Everything is invented. mails: what came, with what a model answers for each as entries; stored takes the place of the reading with entries as an older version left them. notices: what Ahead says at a time, evening and go each as title, text and locked title. answer: what the person said about an entry. expect: the rentals of the trip in their order, what is next at now (the line and the one after it), and what the page asks. The ids of the entries count from 1 in the order of the mails.",
+  "about": "A mail or paper that only tells the end of a rental, read by RentalEndTest on Android and RentalEndTests on the iPhone. Everything is invented. mails: what came, with what a model answers for each as entries; stored takes the place of the reading with entries as an older version left them. notices: what Ahead says at a time, evening and go each as title, text and locked title. answer: what the person said about an entry. expect: the rentals of the trip in their order, what is next at now (the line and the one after it), and what the page asks. The ids of the entries count from 1 in the order of the mails. cards: what the card of a booking in a chat shows for an entry, the day and time that its row was saved with, and now; compare is the first line of what does not agree with its paper, and asks says that the card asks what the page asks. stop: a planned stop at the desk of the rental, at the time of its return, which changes nothing in any case.",
   "zone": "Europe/Berlin",
+  "stop": {
+    "id": 900,
+    "kind": "number",
+    "label": "address",
+    "words": "Kestrel Cars",
+    "value": "4 Harbour Road, Kornmark",
+    "source": "added",
+    "fix": "mine",
+    "at": 10,
+    "plan": {
+      "on": "2027-02-09",
+      "about": "23:00"
+    }
+  },
   "cases": [
     {
       "id": "a-reminder-in-english",
@@ -71,7 +85,24 @@
             "line": "Kornmark, Tue 9 Feb, 23:00"
           }
         ]
-      }
+      },
+      "cards": [
+        {
+          "entry": 2,
+          "start": "2027-02-09T23:00",
+          "now": "2027-02-09T08:00",
+          "asks": true
+        },
+        {
+          "entry": 1,
+          "start": "2027-02-04T10:00",
+          "now": "2027-02-03T08:00",
+          "title": "Pick up the car",
+          "day": "2027-02-04",
+          "time": "10:00",
+          "moved": false
+        }
+      ]
     },
     {
       "id": "a-paper-in-german",
@@ -225,6 +256,44 @@
             "Kestrel Cars, Kornmark. Booking KC-70418.",
             "Car return by 23:00"
           ]
+        }
+      ],
+      "cards": [
+        {
+          "entry": 2,
+          "start": "2027-02-09T23:00",
+          "now": "2027-02-09T08:00",
+          "title": "Return the car",
+          "day": "2027-02-09",
+          "time": "23:00",
+          "moved": false
+        },
+        {
+          "entry": 2,
+          "start": "2027-02-09T23:00",
+          "now": "2027-02-03T08:00",
+          "title": "Return the car",
+          "day": "2027-02-09",
+          "time": "23:00",
+          "moved": false
+        },
+        {
+          "entry": 1,
+          "start": "2027-02-04T10:00",
+          "now": "2027-02-03T08:00",
+          "title": "Pick up the car",
+          "day": "2027-02-04",
+          "time": "10:00",
+          "moved": false
+        },
+        {
+          "entry": 1,
+          "start": "2027-02-04T10:00",
+          "now": "2027-02-09T08:00",
+          "title": "Return the car",
+          "day": "2027-02-09",
+          "time": "23:00",
+          "moved": false
         }
       ]
     },
@@ -382,7 +451,18 @@
           "Return the car to Kestrel Cars, Kornmark by 23:00"
         ],
         "asks": []
-      }
+      },
+      "cards": [
+        {
+          "entry": 1,
+          "start": "2027-02-04T10:00",
+          "now": "2027-02-03T08:00",
+          "title": "Pick up the car",
+          "day": "2027-02-04",
+          "time": "14:00",
+          "moved": true
+        }
+      ]
     },
     {
       "id": "both-say-the-time",
@@ -1132,7 +1212,18 @@
       "answer": {
         "entry": 2,
         "part": "own"
-      }
+      },
+      "cards": [
+        {
+          "entry": 2,
+          "start": "2027-02-09T23:00",
+          "now": "2027-02-09T08:00",
+          "title": "Pick up the car",
+          "day": "2027-02-09",
+          "time": "23:00",
+          "moved": false
+        }
+      ]
     },
     {
       "id": "two-times",
@@ -1332,7 +1423,18 @@
       "answer": {
         "entry": 1,
         "part": "end"
-      }
+      },
+      "cards": [
+        {
+          "entry": 1,
+          "start": "2027-02-09T23:00",
+          "now": "2027-02-09T08:00",
+          "title": "Return the car",
+          "day": "2027-02-09",
+          "time": "23:00",
+          "moved": false
+        }
+      ]
     },
     {
       "id": "both-without-a-number",
@@ -1815,6 +1917,28 @@
             "Kestrel Cars, Kornmark. Booking KC-70418.",
             "Car return by 23:00"
           ]
+        }
+      ],
+      "cards": [
+        {
+          "entry": 2,
+          "start": "2027-02-09T23:00",
+          "now": "2027-02-09T08:00",
+          "title": "Return the car",
+          "day": "2027-02-09",
+          "time": "23:00",
+          "moved": false,
+          "compare": "Compare the time"
+        },
+        {
+          "entry": 1,
+          "start": "2027-02-04T10:00",
+          "now": "2027-02-03T08:00",
+          "title": "Pick up the car",
+          "day": "2027-02-04",
+          "time": "10:00",
+          "moved": false,
+          "compare": "Compare the time"
         }
       ]
     },

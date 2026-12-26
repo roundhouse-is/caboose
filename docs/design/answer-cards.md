@@ -92,7 +92,7 @@ Code works it out, never a model: the time between the end of what came before a
 | Reading aloud | The answer, then up to five rows, then how many more |
 | Screen reader | One sentence for the card, then each row as a button. A new card does not take the focus |
 | Search in chats | Covers the rows, except private ones |
-| Old chats | Day, place and contacts keep their content and say "As of" with the day. Reminder and booking show how they stand now |
+| Old chats | Day, place and contacts keep their content and say "As of" with the day. Reminder and booking show how they stand now. A booking with an end shows its start until that is over, then the end. A row that was the end shows that, also when it is joined to its rental by now. While the trip page asks whether it is the return of a car, the card asks the same and opens the trip |
 | The thing is gone | The tap says so |
 | Another phone after a backup | A row whose target is not there is a plain row |
 | Locked folder | "An appointment". The words are not saved with the chat, also when the folder is open. The tap asks for the lock |

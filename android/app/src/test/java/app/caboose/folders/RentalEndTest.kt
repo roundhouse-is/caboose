@@ -38,6 +38,14 @@ class RentalEndTest {
             same("rentals", x.l("rentals").map { listOf(it.s("start"), it.s("end"), it.s("doubtful")) }, t.stops.sortedBy { it.start }.map { listOf(it.start, it.leg.end, it.doubtful.toString()) })
             same("next", x["next"]!!.jsonArray.map { it.jsonPrimitive.content }, t.next(now).map { it.words })
             same("asks", x.l("asks").map { listOf(it.s("entry"), it.s("rental"), it.s("line")) }, state.rentalAsks.map { listOf("${it.entry.id}", "${it.rental.id}", it.line) })
+            val said = AgreementTerms.of(state.given, mails, zone)
+            for (k in c.l("cards")) {
+                val card = app.caboose.ui.BookingNow.of(k.s("entry").toLong(), k.s("start"), state, said, LocalDateTime.parse(k.s("now")).atZone(zone).toInstant())
+                val asks = card == null && state.rentalAsks.any { "${it.entry.id}" == k.s("entry") }
+                same("card ${k.s("entry")} at ${k.s("now")}", listOf(k.s("title"), k.s("day"), k.s("time"), k.s("moved").ifEmpty { "false" }, k.s("compare"), k.s("asks").ifEmpty { "false" }),
+                    listOf(card?.card?.title.orEmpty(), card?.card?.day?.toString().orEmpty(), card?.card?.time.orEmpty(), "${card?.moved == true}",
+                        state.given.filter { it.id in card?.card?.sources.orEmpty() }.firstNotNullOfOrNull { BookingCompare.of(it, state) }?.lines?.first().orEmpty(), "$asks"))
+            }
             val all = Ahead.of(state, zone)
             for (l in c.l("notices")) {
                 val at = LocalDateTime.parse(l.s("now")).atZone(zone)
@@ -46,6 +54,18 @@ class RentalEndTest {
             }
         }
         assertTrue(wrong.joinToString("\n"), wrong.isEmpty())
+    }
+
+    /** A planned stop at the desk of the rental, at the time of its return: no car, no doubt, no question, nothing to compare. */
+    @Test fun aPlannedStopIsNeverARental() {
+        val stop = VectorEntries.of(doc["stop"]!!.jsonObject).copy(fix = "mine")
+        assertEquals(1, TripStops.of(listOf(stop)).size)
+        for (c in doc.l("cases")) {
+            val id = c.s("id"); val mails = mails(c); val own = entries(c, mails); val a = FolderState(mails, own, zone); val b = FolderState(mails, FolderState.settle(own + stop, mails, zone), zone)
+            assertEquals(id, a.given, b.given); assertEquals(id, a.dayTrip!!.stops.map { listOf(it.start, it.leg.end, it.doubtful) }, b.dayTrip!!.stops.map { listOf(it.start, it.leg.end, it.doubtful) })
+            assertEquals(id, a.rentalAsks.map { it.entry.id to it.line }, b.rentalAsks.map { it.entry.id to it.line }); assertEquals(id, a.rentalEnds.map { Triple(it.rental, it.asks, it.times) }, b.rentalEnds.map { Triple(it.rental, it.asks, it.times) })
+            assertEquals(id, null, BookingCompare.of(stop, b))
+        }
     }
 
     @Test fun theAnswerIsKeptAndTakenBack() = runBlocking {

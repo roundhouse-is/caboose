@@ -4,11 +4,20 @@ import SwiftUI
 /// The booking of a card as the folder has it now. `moved`: a mail or the person gave it another time after the chat.
 struct BookingNow {
     let card: MomentCard.Card, entry: FolderEntry, from: FolderMail?, moved: Bool
-    static func of(_ ref: Int, _ state: FolderState, _ terms: AgreementTerms.Result) -> BookingNow? {
+    /// `start`: the day and time that the row of the card had, as "2026-12-29T13:14". A row of the end of a rental or a stay shows that end,
+    /// also when the entry is a part of its rental by now. Any other shows the start until that is over, and then the end.
+    static func of(_ ref: Int, _ start: String, _ state: FolderState, _ terms: AgreementTerms.Result, _ at: Date) -> BookingNow? {
         guard let was = state.given.first(where: { $0.id == ref }) else { return nil }
-        let now = state.changed(was) ?? was
-        guard let trip = state.dayTrip, let card = MomentCard.all(trip, terms).first(where: { $0.entryId == now.id || $0.sources.contains(now.id) }) else { return nil }
-        return BookingNow(card: card, entry: now, from: state.mail(now), moved: now.id != was.id)
+        // The entry that stands for it by now, also when that has the same time.
+        var now = was, seen: Set<Int> = [was.id]
+        while let id = now.replaced, seen.insert(id).inserted, let next = state.given.first(where: { $0.id == id }) { now = next }
+        guard let trip = state.dayTrip else { return nil }
+        let cards = MomentCard.all(trip, terms).filter { $0.entryId == now.id || $0.sources.contains(now.id) }
+        let day = String(start.prefix(10)), time = String(start.dropFirst(11))
+        let said = cards.firstIndex { $0.day.iso == day && (time == $0.time ?? "" || $0.times.contains(time)) }
+        let end = cards.lastIndex { $0.role == "end" }.flatMap { e in said == e || said == nil && cards[e].day.iso == day && cards.filter { $0.day == cards[e].day }.count == 1 ? cards[e] : nil }
+        guard let card = end ?? cards.first(where: { !$0.closed && at < $0.past }) ?? cards.last else { return nil }
+        return BookingNow(card: card, entry: now, from: state.mail(now), moved: now.id != was.id && said == nil)
     }
 }
 
@@ -29,13 +38,20 @@ struct BookingCardView: View {
     var body: some View {
         if let f = folder, let ref = Int(card.ref) {
             let state = FolderState(f.mails, f.entries), terms = AgreementTerms.of(state.given, mails: state.mails, zone: state.zone)
-            if let b = BookingNow.of(ref, state, terms) { live(f, state, terms, b) } else { saved }
+            if let b = BookingNow.of(ref, card.rows.first?.start ?? "", state, terms, app.folders.now()) { live(f, state, terms, b) } else if f.state != .closed, let a = state.rentalAsks.first(where: { $0.entry.id == ref }) { asked(f, a) } else { saved }
         } else { saved }
     }
 
     /// The folder or the booking is gone: the words that were saved, which open nothing.
     @ViewBuilder private var saved: some View {
         if let r = card.rows.first { FactFrame(card: card, open: open) { CardRow(time: [FactCards.dayHead(r), FactCards.times(r)].filter { !$0.isEmpty }.joined(separator: ", "), text: r.text, sub: r.sub) } }
+    }
+
+    /// Nobody knows yet what this one is, so the card asks what the trip page asks. The answer is given there.
+    private func asked(_ f: Folder, _ a: RentalEnd.Ask) -> some View {
+        var head = card
+        head.title = "Rental car"
+        return FactFrame(card: head, open: open) { CardRow(time: "", text: RentalEnd.which, sub: a.line) { _ = router.open(folder: f.id, at: nil) } }
     }
 
     private func live(_ f: Folder, _ state: FolderState, _ terms: AgreementTerms.Result, _ b: BookingNow) -> some View {
