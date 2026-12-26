@@ -1626,6 +1626,9 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
         }
     }
 
+    /** A tap on the card [m] that asks about somebody of Your people, 0 for somebody new. */
+    fun choosePerson(m: Message, person: Long) { val s = here(); viewModelScope.launch(Dispatchers.IO) { app.caboose.folders.PeopleDesk.choose(ctx, s.db, m, person) } }
+
     /** Copies the events of a calendar receipt [m] into the active open [folderId] of this chat. */
     fun addCalendarReceiptToFolder(m: Message, folderId: Long) {
         val s = here()
@@ -2035,10 +2038,14 @@ class LiveVm(app: Application) : AndroidViewModel(app) {
         val db = into.value?.db ?: saved
         val call = m.made
         viewModelScope.launch(Dispatchers.IO) {
-            FolderTool.undoReceipt(ctx, db, m)
+            FolderTool.undoReceipt(ctx, db, m); reread(db, m)
             if (call != null) { answering.first { !it }; answerAnew(db, m, call, FolderTool.UNTOLD) }
         }
     }
+
+    /** The card on the screen as it is after a tap. */
+    private suspend fun reread(db: AppDb, m: Message) { val now = db.dao().message(m.id); folder.update { if (it?.id == m.id) now ?: it else it } }
+    fun choosePerson(m: Message, person: Long) { val db = into.value?.db ?: saved; viewModelScope.launch(Dispatchers.IO) { app.caboose.folders.PeopleDesk.choose(ctx, db, m, person); reread(db, m) } }
 
     override fun onCleared() { end(); super.onCleared() }
 }

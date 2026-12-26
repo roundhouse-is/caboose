@@ -241,7 +241,7 @@ object FolderRead {
         return if (lines.isEmpty()) "" else MailText.wrap(MailView("folder", "The folder", "What the folder knows already", "", lines.joinToString("\n")))
     }
 
-    private fun whole(raw: String): JsonObject? {
+    internal fun whole(raw: String): JsonObject? {
         val from = raw.indexOf('{'); val to = raw.lastIndexOf('}')
         if (from < 0 || to < from) return null
         return runCatching { Json.parseToJsonElement(raw.substring(from, to + 1)).jsonObject }.getOrNull()

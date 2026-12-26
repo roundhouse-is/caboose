@@ -132,6 +132,9 @@ object People {
         val all: List<FolderEntry> get() = listOf(entry) + dates + likes + next + owe + close.flatMap { it.all }
     }
 
+    /** [sure] is the one that is meant, on whose page [close] stands when it is somebody close to them. [maybe] are several, and [away] says that one who is put away may be meant. */
+    class Named(val sure: Person? = null, val close: Person? = null, val maybe: List<Person> = emptyList(), val away: Boolean = false) { val none get() = sure == null && maybe.isEmpty() && !away }
+
     class Book(entries: List<FolderEntry>, private val today: LocalDate, private val zone: ZoneId = ZoneId.systemDefault()) {
         private val held = entries.filter { !it.gone }.sortedBy { it.id }
         private val about = held.groupBy { it.about }
@@ -176,10 +179,34 @@ object People {
 
         /** Those of the list that [text] looks for, and then those that it names, themselves or somebody close to them. */
         fun asked(text: String): List<Long> {
+            return (find(text).map { it.id } + there(text).map { it.id }).distinct().filter { id -> people.any { it.id == id } }
+        }
+
+        /** Those of the list that [text] names, themselves or by somebody close to them. */
+        fun there(text: String): List<Person> {
             val said = words(text).toSet()
             // The first name, or another part of a name that is no small word such as "de". "Sams" is of Sam in some languages.
             fun names(p: Person) = words(p.name).filter { it !in TITLES }.withIndex().any { (i, n) -> (i == 0 || n.length > 3) && (n in said || "${n}s" in said) }
-            return (find(text).map { it.id } + people.filter { p -> names(p) || p.close.any(::names) }.map { it.id }).distinct().filter { id -> people.any { it.id == id } }
+            val l = people.filter { p -> names(p) || p.close.any(::names) }
+            // "Anna Keller" is not the other Anna.
+            fun whole(p: Person) = named(p.name).let { n -> n.size > 1 && n.all { it in said } }
+            return l.filter { p -> whole(p) || l.none { it.id != p.id && whole(it) && named(it.name)[0] == named(p.name).firstOrNull() } }
+        }
+
+        /** Whom a [name] in the message [text] means, themselves or somebody close to them. */
+        fun named(name: String, text: String): Named {
+            val said = named(name).ifEmpty { return Named() }
+            fun fits(n: String): Boolean { val l = named(n); return said.all { x -> l.any { same(x, it) } } && (said.size > 1 || l.isNotEmpty() && same(said[0], l[0]) || said[0].length > 3) }
+            var hits = everybody.flatMap { p -> (if (fits(p.name)) listOf(p to null) else emptyList()) + p.close.filter { it.named && fits(it.name) }.map { p to it } }
+            // "Anna Keller" may be told as Anna.
+            if (hits.size > 1) { val t = words(text); hits.filter { (p, c) -> named((c ?: p).name).let { l -> l.size > 1 && l.all { n -> t.any { same(it, n) } } } }.takeIf { it.size == 1 }?.let { hits = it } }
+            hits.singleOrNull()?.let { (p, c) -> return if (p.away) Named(away = true) else Named(p, c) }
+            if (hits.isEmpty()) {
+                people.filter { it.entry.words.isNotBlank() && named(it.entry.words) == said }.singleOrNull()?.let { return Named(it) }
+                // The list has "Ada", and the message says "Ada Lovelace".
+                hits = everybody.filter { p -> named(p.name).let { l -> l.isNotEmpty() && l.all { n -> said.any { same(it, n) } } } }.map { it to null }
+            }
+            return Named(maybe = hits.map { it.first }.filter { !it.away }.distinctBy { it.id }, away = hits.any { it.first.away })
         }
 
         fun page(p: Person): Page {
@@ -282,7 +309,15 @@ object People {
 
     private val TITLES = setOf("aunt", "uncle", "auntie", "grandma", "grandpa", "granny", "nana", "mr", "mrs", "ms", "miss", "dr", "prof", "frau", "herr", "tante", "onkel", "oma", "opa")
     private fun first(name: String): String? = name.split(' ').filter { it.isNotEmpty() }.takeIf { it.size == 2 && flat(it[0]).trimEnd('.') !in TITLES }?.get(0)
-    private fun words(s: String) = flat(s).split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotEmpty() }
+    private val MINE = setOf("my", "our", "mein", "meine", "meiner", "meinem", "meinen", "unser", "unsere")
+    /** The words of a name, without "Aunt" and "my", unless there is nothing else. */
+    private fun named(s: String) = words(s).filter { it !in MINE }.let { l -> l.filter { it !in TITLES }.ifEmpty { l } }
+    /** [said] is [name], also with the s of "Sams". */
+    private fun same(said: String, name: String) = said == name || said == "${name}s"
+    fun alike(said: String, name: String): Boolean { val a = named(said); val b = named(name); return a.isNotEmpty() && a.size == b.size && a.indices.all { same(a[it], b[it]) } }
+    /** What of [name] can be a name: "Nora" of "my friend Nora". */
+    fun proper(name: String) = name.split(' ').filter { w -> w.firstOrNull()?.isUpperCase() == true && flat(w) !in MINE }.joinToString(" ")
+    internal fun words(s: String) = flat(s).split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotEmpty() && it != "s" }
     private fun flat(s: String) = Normalizer.normalize(s, Normalizer.Form.NFD).replace(Regex("\\p{M}+"), "").lowercase().trim()
 
     private fun format(p: String) = DateTimeFormatter.ofPattern(p, Locale.ENGLISH)

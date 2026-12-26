@@ -366,7 +366,7 @@ fun LiveScreen(vm: LiveVm, look: Boolean = true, /** Adds a server that can list
             }
             if (gate != null && gate === hiddenGate) CompositionLocalProvider(LocalC provides DarkC) { OutlineButton("Needs your OK", Modifier.padding(top = 14.dp)) { hiddenGate = null } }
             folder?.let { f -> CompositionLocalProvider(LocalC provides DarkC) { Column(Modifier.padding(top = 14.dp).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                TalkFolder(f.content, { vm.undoNote(f) }) { to -> val place = to ?: vm.chat?.let { Place.Chat(it) }; val here = vm.into.value != null; val savedChat = if (!here && vm.savedTurns > 0) vm.chat else null; vm.end(); onEnd(here, savedChat); if (place != null) Links.wanted.value = place }
+                TalkFolder(f.content, { vm.undoNote(f) }, { vm.choosePerson(f, it) }) { to -> val place = to ?: vm.chat?.let { Place.Chat(it) }; val here = vm.into.value != null; val savedChat = if (!here && vm.savedTurns > 0) vm.chat else null; vm.end(); onEnd(here, savedChat); if (place != null) Links.wanted.value = place }
             } } }
             CompositionLocalProvider(LocalC provides DarkC) { PageButtons(steps, "", Modifier.padding(top = 14.dp)) }
             }

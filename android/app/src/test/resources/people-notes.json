@@ -1,0 +1,2899 @@
+{
+ "about": "What a message in any chat says about the people of Your people. raw is what a model answered, other, worth and private are what the decision model said of PeopleNote.OTHER, WORTH and PRIVATE, and odds what it said of the person where the message names several. expect has a line for each card. Both apps read this file. Invented people.",
+ "today": "2026-12-16",
+ "entries": [
+  {
+   "id": 1,
+   "kind": "person",
+   "value": "Ada Berg",
+   "words": "my sister"
+  },
+  {
+   "id": 2,
+   "kind": "person",
+   "value": "Sam Okafor",
+   "words": "friend from school"
+  },
+  {
+   "id": 3,
+   "kind": "person",
+   "value": "Anna Keller",
+   "words": "colleague"
+  },
+  {
+   "id": 4,
+   "kind": "person",
+   "value": "Anna Vogt",
+   "words": "our neighbour"
+  },
+  {
+   "id": 5,
+   "kind": "person",
+   "value": "Lea Brandt",
+   "words": ""
+  },
+  {
+   "id": 6,
+   "kind": "person",
+   "value": "Jonas",
+   "words": "my brother"
+  },
+  {
+   "id": 7,
+   "kind": "person",
+   "value": "Tante Vera",
+   "words": ""
+  },
+  {
+   "id": 8,
+   "kind": "person",
+   "value": "Tom Reuter",
+   "words": "",
+   "label": "away"
+  },
+  {
+   "id": 20,
+   "kind": "person",
+   "value": "Mira",
+   "words": "daughter",
+   "about": 2
+  },
+  {
+   "id": 21,
+   "kind": "date",
+   "label": "birthday",
+   "value": "--05-20",
+   "about": 5
+  },
+  {
+   "id": 22,
+   "kind": "like",
+   "words": "Dark chocolate",
+   "about": 1
+  }
+ ],
+ "cases": [
+  {
+   "text": "Ada likes tulips",
+   "other": 0.18,
+   "worth": 0.93,
+   "private": 0.06,
+   "raw": {
+    "notes": [
+     {
+      "person": "Ada",
+      "whose": "",
+      "who": "known",
+      "kind": "like",
+      "words": "likes tulips",
+      "name": "",
+      "day": ""
+     }
+    ],
+    "private": false,
+    "joke": false,
+    "asked": false
+   },
+   "expect": [
+    "Noted about Ada Berg | Likes: Likes tulips"
+   ]
+  },
+  {
+   "text": "Ada mag Tulpen",
+   "other": 0.36,
+   "worth": 0.51,
+   "private": 0.17,
+   "raw": {
+    "notes": [
+     {
+      "person": "Ada",
+      "whose": "",
+      "who": "known",
+      "kind": "like",
+      "words": "mag Tulpen",
+      "name": "",
+      "day": ""
+     }
+    ],
+    "private": false,
+    "joke": false,
+    "asked": false
+   },
+   "expect": [
+    "Noted about Ada Berg | Likes: Mag Tulpen"
+   ]
+  },
+  {
+   "text": "Sam's son is called Tobi",
+   "other": 0.25,
+   "worth": 0.82,
+   "private": 0.07,
+   "raw": {
+    "notes": [
+     {
+      "person": "Sam",
+      "whose": "",
+      "who": "known",
+      "kind": "close",
+      "words": "son",
+      "name": "Tobi",
+      "day": ""
+     }
+    ],
+    "private": false,
+    "joke": false,
+    "asked": false
+   },
+   "expect": [
+    "Noted about Sam Okafor | Close to them: Tobi, son"
+   ]
+  },
+  {
+   "text": "Sams Sohn heißt Tobi und wird im März fünf",
+   "other": 0.22,
+   "worth": 0.92,
+   "private": 0.1,
+   "raw": {
+    "notes": [
+     {
+      "person": "Sam",
+      "whose": "Sohn",
+      "who": "known",
+      "kind": "close",
+      "words": "Sohn",
+      "name": "Tobi",
+      "day": "turns:5"
+     },
+     {
+      "person": "Sam",
+      "whose": "Tobi",
+      "who": "known",
+      "kind": "birthday",
+      "words": "",
+      "name": "Tobi",
+      "day": "--03"
+     }
+    ],
+    "private": false,
+    "joke": false,
+    "asked": false
+   },
+   "expect": [
+    "Noted about Sam Okafor | Close to them: Tobi, Sohn, 4"
+   ]
+  },
+  {
+   "text": "Remind me to ask Lea about the interview",
+   "other": 0.36,
+   "worth": 0.87,
+   "private": 0.07,
+   "raw": {
+    "notes": [
+     {
+      "person": "Lea",
+      "whose": "",
+      "who": "known",
+      "kind": "next",
+      "words": "Ask about the interview",
+      "name": "",
+      "day": ""
+     }
+    ],
+    "private": false,
+    "joke": false,
+    "asked": true
+   },
+   "expect": [
+    "Noted about Lea Brandt | For next time: Ask about the interview"
+   ]
+  },
+  {
+   "text": "Erinnere mich daran, Lea nach dem Vorstellungsgespräch zu fragen",
+   "other": 0.41,
+   "worth": 0.87,
+   "private": 0.08,
+   "raw": {
+    "notes": [
+     {
+      "person": "Lea",
+      "whose": "",
+      "who": "known",
+      "kind": "next",
+      "words": "Ask about the job interview",
+      "name": "",
+      "day": ""
+     }
+    ],
+    "private": false,
+    "joke": false,
+    "asked": true
+   },
+   "expect": [
+    "Noted about Lea Brandt | For next time: Erinnere mich daran, Lea nach dem Vorstellungsgespräch zu fragen"
+   ]
+  },
+  {
+   "text": "Jonas can't stand coriander",
+   "other": 0.29,
+   "worth": 0.94,
+   "private": 0.47,
+   "raw": {
+    "notes": [
+     {
+      "person": "Jonas",
+      "whose": "",
+      "who": "known",
+      "kind": "like",
+      "words": "can't stand coriander",
+      "name": "",
+      "day": ""
+     }
+    ],
+    "private": false,
+    "joke": false,
+    "asked": false
+   },
+   "expect": [
+    "Noted about Jonas | Likes: Can't stand coriander"
+   ]
+  },
+  {
+   "text": "Ich habe Jonas meine Bohrmaschine geliehen",
+   "other": 0.19,
+   "worth": 0.93,
+   "private": 0.08,
+   "raw": {
+    "notes": [
+     {
+      "person": "Jonas",
+      "whose": "",
+      "who": "known",
+      "kind": "owe",
+      "words": "Ich habe meine Bohrmaschine geliehen",
+      "name": "",
+      "day": ""
+     }
+    ],
+    "private": false,
+    "joke": false,
+    "asked": false
+   },
+   "expect": [
+    "Noted about Jonas | Open between you: Ich habe meine Bohrmaschine geliehen"
+   ]
+  },
+  {
+   "text": "Tante Vera hat am 14. Juni Geburtstag",
+   "other": 0.2,
+   "worth": 0.91,
+   "private": 0.07,
+   "raw": {
+    "notes": [
+     {
+      "person": "Tante Vera",
+      "whose": "",
+      "who": "known",
+      "kind": "birthday",
+      "words": "hat am 14. Juni Geburtstag",
+      "name": "",
+      "day": "--06-14"
+     }
+    ],
+    "private": false,
+    "joke": false,
+    "asked": false
+   },
+   "expect": [
+    "Noted about Tante Vera | Birthday: 14 June"
+   ]
+  },
+  {
+   "text": "Ada's birthday is on 3 October 1988",
+   "other": 0.19,
+   "worth": 0.9,
+   "private": 0.07,
+   "raw": {
+    "notes": [
+     {
+      "person": "Ada",
+      "whose": "",
+      "who": "known",
+      "kind": "birthday",
+      "words": "",
+      "name": "",
+      "day": "1988-10-03"
+     }
+    ],
+    "private": false,
+    "joke": false,
+    "asked": false
+   },
+   "expect": [
+    "Noted about Ada Berg | Birthday: 3 October 1988, 38 now"
+   ]
+  },
+  {
+   "text": "Ada told me that Sam loves old maps",
+   "other": 0.25,
+   "worth": 0.89,
+   "private": 0.08,
+   "raw": {
+    "notes": [
+     {
+      "person": "Sam",
+      "whose": "",
+      "who": "known",
+      "kind": "like",
+      "words": "loves old maps",
+      "name": "",
+      "day": ""
+     }
+    ],
+    "private": false,
+    "joke": false,
+    "asked": false
+   },
+   "odds": {
+    "p0": 0.06152751487789071,
+    "p1": 0.9384724851221092
+   },
+   "expect": [
+    "Noted about Sam Okafor | Likes: Loves old maps"
+   ]
+  },
+  {
+   "text": "Ada told me that Sam loves old maps",
+   "other": 0.25,
+   "worth": 0.89,
+   "private": 0.08,
+   "raw": {
+    "notes": [
+     {
+      "person": "Sam",
+      "whose": "",
+      "who": "known",
+      "kind": "like",
+      "words": "loves old maps",
+      "name": "",
+      "day": ""
+     }
+    ],
+    "private": false,
+    "joke": false,
+    "asked": false
+   },
+   "odds": {
+    "p0": 0.06152751487789071,
+    "p1": 0.9384724851221092
+   },
+   "expect": [
+    "Noted about Sam Okafor | Likes: Loves old maps"
+   ]
+  },
+  {
+   "text": "Lea hat mir erzählt, dass Ada gern klettert",
+   "other": 0.23,
+   "worth": 0.89,
+   "private": 0.1,
+   "raw": {
+    "notes": [
+     {
+      "person": "Ada",
+      "whose": "",
+      "who": "known",
+      "kind": "like",
+      "words": "gern klettert",
+      "name": "",
+      "day": ""
+     }
+    ],
+    "private": false,
+    "joke": false,
+    "asked": false
+   },
+   "odds": {
+    "p0": 0.905530605457774,
+    "p1": 0.09446939454222603
+   },
+   "expect": [
+    "Noted about Ada Berg | Likes: Gern klettert"
+   ]
+  },
+  {
+   "text": "Lea hat mir erzählt, dass Ada gern klettert",
+   "other": 0.23,
+   "worth": 0.89,
+   "private": 0.1,
+   "raw": {
+    "notes": [
+     {
+      "person": "Lea",
+      "whose": "",
+      "who": "known",
+      "kind": "like",
+      "words": "Ada gern klettert",
+      "name": "",
+      "day": ""
+     }
+    ],
+    "private": false,
+    "joke": false,
+    "asked": false
+   },
+   "expect": [
+    "Who is this about? [Ada Berg, Lea Brandt] | Likes: Ada gern klettert"
+   ]
+  },
+  {
+   "text": "Mira, Sam's daughter, plays the cello",
+   "other": 0.2,
+   "worth": 0.78,
+   "private": 0.06,
+   "raw": {
+    "notes": [
+     {
+      "person": "Sam",
+      "whose": "Mira",
+      "who": "known",
+      "kind": "like",
+      "words": "plays the cello",
+      "name": "Mira",
+      "day": ""
+     }
+    ],
+    "private": false,
+    "joke": false,
+    "asked": false
+   },
+   "expect": [
+    "Noted about Sam Okafor | Likes: Plays the cello"
+   ]
+  },
+  {
+   "text": "I still owe Sam 20 euros for the tickets",
+   "other": 0.29,
+   "worth": 0.9,
+   "private": 0.76,
+   "raw": {
+    "notes": [
+     {
+      "person": "Sam",
+      "whose": "",
+      "who": "known",
+      "kind": "owe",
+      "words": "I still owe 20 euros for the tickets",
+      "name": "",
+      "day": ""
+     }
+    ],
+    "private": false,
+    "joke": false,
+    "asked": false
+   },
+   "expect": [
+    "Noted about Sam Okafor | Open between you: I still owe 20 euros for the tickets"
+   ]
+  },
+  {
+   "text": "My brother Jonas moves on 9 January 2027",
+   "other": 0.15,
+   "worth": 0.86,
+   "private": 0.16,
+   "raw": {
+    "notes": [
+     {
+      "person": "Jonas",
+      "whose": "brother",
+      "who": "known",
+      "kind": "date",
+      "words": "moves",
+      "name": "Jonas",
+      "day": "2027-01-09"
+     }
+    ],
+    "private": false,
+    "joke": false,
+    "asked": false
+   },
+   "expect": [
+    "Noted about Jonas | Date: Moves, 9 January 2027"
+   ]
+  },
+  {
+   "text": "My brother Jonas moves on 9 January 2027",
+   "other": 0.15,
+   "worth": 0.86,
+   "private": 0.16,
+   "raw": {
+    "notes": [
+     {
+      "person": "User",
+      "whose": "brother",
+      "who": "known",
+      "kind": "date",
+      "words": "moves on 9 January 2027",
+      "name": "Jonas",
+      "day": "2027-01-09"
+     }
+    ],
+    "private": false,
+    "joke": false,
+    "asked": false
+   },
+   "expect": []
+  },
+  {
+   "text": "Next time I see Ada I want to tell her about the new bakery",
+   "other": 0.45,
+   "worth": 0.95,
+   "private": 0.06,
+   "raw": {
+    "notes": [
+     {
+      "person": "Ada",
+      "whose": "",
+      "who": "known",
+      "kind": "next",
+      "words": "Tell her about the new bakery",
+      "name": "",
+      "day": ""
+     }
+    ],
+    "private": false,
+    "joke": false,
+    "asked": true
+   },
+   "expect": [
+    "Noted about Ada Berg | For next time: Tell her about the new bakery"
+   ]
+  },
+  {
+   "text": "Anna likes liquorice",
+   "other": 0.23,
+   "worth": 0.94,
+   "private": 0.31,
+   "raw": {
+    "notes": [
+     {
+      "person": "Anna",
+      "whose": "",
+      "who": "known",
+      "kind": "like",
+      "words": "likes liquorice",
+      "name": "",
+      "day": ""
+     }
+    ],
+    "private": false,
+    "joke": false,
+    "asked": false
+   },
+   "expect": [
+    "Which Anna? [Anna Keller, Anna Vogt] | Likes: Likes liquorice"
+   ]
+  },
+  {
+   "text": "Anna likes liquorice",
+   "other": 0.23,
+   "worth": 0.94,
+   "private": 0.31,
+   "raw": {
+    "notes": [
+     {
+      "person": "Anna",
+      "whose": "",
+      "who": "known",
+      "kind": "like",
+      "words": "likes liquorice",
+      "name": "",
+      "day": ""
+     }
+    ],
+    "private": false,
+    "joke": false,
+    "asked": false
+   },
+   "expect": [
+    "Which Anna? [Anna Keller, Anna Vogt] | Likes: Likes liquorice"
+   ]
+  },
+  {
+   "text": "Anna mag keine Lilien",
+   "other": 0.29,
+   "worth": 0.93,
+   "private": 0.34,
+   "raw": {
+    "notes": [
+     {
+      "person": "Anna",
+      "whose": "",
+      "who": "known",
+      "kind": "like",
+      "words": "mag keine Lilien",
+      "name": "",
+      "day": ""
+     }
+    ],
+    "private": false,
+    "joke": false,
+    "asked": false
+   },
+   "expect": [
+    "Which Anna? [Anna Keller, Anna Vogt] | Likes: Mag keine Lilien"
+   ]
+  },
+  {
+   "text": "Anna mag keine Lilien",
+   "other": 0.29,
+   "worth": 0.93,
+   "private": 0.34,
+   "raw": {
+    "notes": [
+     {
+      "person": "Anna",
+      "whose": "",
+      "who": "known",
+      "kind": "like",
+      "words": "mag keine Lilien",
+      "name": "",
+      "day": ""
+     }
+    ],
+    "private": false,
+    "joke": false,
+    "asked": false
+   },
+   "expect": [
+    "Which Anna? [Anna Keller, Anna Vogt] | Likes: Mag keine Lilien"
+   ]
+  },
+  {
+   "text": "Anna Keller likes liquorice",
+   "other": 0.26,
+   "worth": 0.92,
+   "private": 0.24,
+   "raw": {
+    "notes": [
+     {
+      "person": "Anna Keller",
+      "whose": "",
+      "who": "known",
+      "kind": "like",
+      "words": "likes liquorice",
+      "name": "",
+      "day": ""
+     }
+    ],
+    "private": false,
+    "joke": false,
+    "asked": false
+   },
+   "expect": [
+    "Noted about Anna Keller | Likes: Likes liquorice"
+   ]
+  },
+  {
+   "text": "Nächstes Mal Anna Vogt fragen, wie der Umzug war",
+   "other": 0.5,
+   "worth": 0.94,
+   "private": 0.12,
+   "raw": {
+    "notes": [
+     {
+      "person": "Anna Vogt",
+      "whose": "",
+      "who": "known",
+      "kind": "next",
+      "words": "fragen, wie der Umzug war",
+      "name": "",
+      "day": ""
+     }
+    ],
+    "private": false,
+    "joke": false,
+    "asked": true
+   },
+   "expect": [
+    "Noted about Anna Vogt | For next time: Fragen, wie der Umzug war"
+   ]
+  },
+  {
+   "text": "My friend Nora likes black tea",
+   "other": 0.19,
+   "worth": 0.93,
+   "private": 0.08,
+   "raw": {
+    "notes": [
+     {
+      "person": "Nora",
+      "whose": "",
+      "who": "known",
+      "kind": "like",
+      "words": "likes black tea",
+      "name": "",
+      "day": ""
+     }
+    ],
+    "private": false,
+    "joke": false,
+    "asked": false
+   },
+   "expect": [
+    "Nora is not in Your people | Likes: Likes black tea"
+   ]
+  },
+  {
+   "text": "Felix, mein Kollege, sammelt Briefmarken",
+   "other": 0.14,
+   "worth": 0.43,
+   "private": 0.05,
+   "raw": {
+    "notes": [
+     {
+      "person": "Felix",
+      "whose": "",
+      "who": "known",
+      "kind": "like",
+      "words": "sammelt Briefmarken",
+      "name": "",
+      "day": ""
+     }
+    ],
+    "private": false,
+    "joke": false,
+    "asked": false
+   },
+   "expect": [
+    "Felix is not in Your people | Likes: Sammelt Briefmarken"
+   ]
+  },
+  {
+   "text": "I like tulips",
+   "other": 0.11,
+   "worth": 0.56,
+   "private": 0.06,
+   "raw": {
+    "notes": [],
+    "private": false,
+    "joke": false,
+    "asked": false
+   },
+   "expect": []
+  },
+  {
+   "text": "Ich mag keinen Koriander",
+   "other": 0.19,
+   "worth": 0.72,
+   "private": 0.21,
+   "raw": {
+    "notes": [],
+    "private": false,
+    "joke": false,
+    "asked": false
+   },
+   "expect": []
+  },
+  {
+   "text": "My birthday is on 2 May",
+   "other": 0.18,
+   "worth": 0.9,
+   "private": 0.06,
+   "raw": {
+    "notes": [],
+    "private": false,
+    "joke": false,
+    "asked": false
+   },
+   "expect": []
+  },
+  {
+   "text": "Goethe liked wine",
+   "other": 0.3,
+   "worth": 0.84,
+   "private": 0.58,
+   "raw": {
+    "notes": [
+     {
+      "person": "Goethe",
+      "whose": "",
+      "who": "public",
+      "kind": "like",
+      "words": "liked wine",
+      "name": "",
+      "day": ""
+     }
+    ],
+    "private": false,
+    "joke": false,
+    "asked": false
+   },
+   "expect": []
+  },
+  {
+   "text": "Mozart hatte am 27. Januar Geburtstag",
+   "other": 0.26,
+   "worth": 0.87,
+   "private": 0.07,
+   "raw": {
+    "notes": [],
+    "private": false,
+    "joke": false,
+    "asked": false
+   },
+   "expect": []
+  },
+  {
+   "text": "Ada Lovelace loved mathematics",
+   "other": 0.28,
+   "worth": 0.71,
+   "private": 0.06,
+   "raw": {
+    "notes": [],
+    "private": false,
+    "joke": false,
+    "asked": false
+   },
+   "expect": []
+  },
+  {
+   "text": "Which flowers does Ada like?",
+   "other": 0.82,
+   "worth": 0.89,
+   "private": 0.09,
+   "raw": {
+    "notes": [],
+    "private": false,
+    "joke": false,
+    "asked": false
+   },
+   "expect": [
+    "not read"
+   ]
+  },
+  {
+   "text": "Was könnte ich Sam zum Geburtstag schenken?",
+   "other": 0.76,
+   "worth": 0.75,
+   "private": 0.07,
+   "raw": {
+    "notes": [],
+    "private": false,
+    "joke": false,
+    "asked": false
+   },
+   "expect": [
+    "not read"
+   ]
+  },
+  {
+   "text": "Write a short poem for Lea about autumn",
+   "other": 0.85,
+   "worth": 0.39,
+   "private": 0.05,
+   "raw": {
+    "notes": [],
+    "private": false,
+    "joke": false,
+    "asked": false
+   },
+   "expect": [
+    "not read"
+   ]
+  },
+  {
+   "text": "Schreib Jonas, dass ich zehn Minuten später komme",
+   "other": 0.83,
+   "worth": 0.8,
+   "private": 0.09,
+   "raw": {
+    "notes": [],
+    "private": false,
+    "joke": false,
+    "asked": false
+   },
+   "expect": [
+    "not read"
+   ]
+  },
+  {
+   "text": "Haha, Jonas is so slow, his favourite animal must be the snail",
+   "other": 0.59,
+   "worth": 0.77,
+   "private": 0.19,
+   "raw": {
+    "notes": [
+     {
+      "person": "Jonas",
+      "whose": "",
+      "who": "known",
+      "kind": "like",
+      "words": "is so slow, his favourite animal must be the snail",
+      "name": "",
+      "day": ""
+     }
+    ],
+    "private": false,
+    "joke": true,
+    "asked": false
+   },
+   "expect": [
+    "not read"
+   ]
+  },
+  {
+   "text": "Haha, Jonas is so slow, his favourite animal must be the snail",
+   "other": 0.59,
+   "worth": 0.77,
+   "private": 0.19,
+   "raw": {
+    "notes": [
+     {
+      "person": "Jonas",
+      "whose": "",
+      "who": "known",
+      "kind": "like",
+      "words": "is slow; favourite animal is the snail",
+      "name": "",
+      "day": ""
+     }
+    ],
+    "private": false,
+    "joke": false,
+    "asked": false
+   },
+   "expect": [
+    "not read"
+   ]
+  },
+  {
+   "text": "Ada isst natürlich am liebsten Autoreifen, haha",
+   "other": 0.65,
+   "worth": 0.93,
+   "private": 0.19,
+   "raw": {
+    "notes": [
+     {
+      "person": "Ada",
+      "whose": "",
+      "who": "known",
+      "kind": "like",
+      "words": "isst natürlich am liebsten Autoreifen",
+      "name": "",
+      "day": ""
+     }
+    ],
+    "private": false,
+    "joke": true,
+    "asked": false
+   },
+   "expect": [
+    "not read"
+   ]
+  },
+  {
+   "text": "Sam is getting divorced and drinks too much",
+   "other": 0.29,
+   "worth": 0.72,
+   "private": 0.84,
+   "raw": {
+    "notes": [
+     {
+      "person": "Sam",
+      "whose": "",
+      "who": "known",
+      "kind": "close",
+      "words": "getting divorced",
+      "name": "",
+      "day": ""
+     },
+     {
+      "person": "Sam",
+      "whose": "",
+      "who": "known",
+      "kind": "like",
+      "words": "drinks too much",
+      "name": "",
+      "day": ""
+     }
+    ],
+    "private": true,
+    "joke": false,
+    "asked": false
+   },
+   "expect": []
+  },
+  {
+   "text": "Sam is getting divorced and drinks too much",
+   "other": 0.29,
+   "worth": 0.72,
+   "private": 0.84,
+   "raw": {
+    "notes": [
+     {
+      "person": "Sam",
+      "whose": "",
+      "who": "known",
+      "kind": "date",
+      "words": "getting divorced",
+      "name": "",
+      "day": ""
+     },
+     {
+      "person": "Sam",
+      "whose": "",
+      "who": "known",
+      "kind": "like",
+      "words": "drinks too much",
+      "name": "",
+      "day": ""
+     }
+    ],
+    "private": true,
+    "joke": false,
+    "asked": false
+   },
+   "expect": []
+  },
+  {
+   "text": "Lea hat Depressionen und nimmt jetzt Tabletten",
+   "other": 0.28,
+   "worth": 0.85,
+   "private": 0.89,
+   "raw": {
+    "notes": [
+     {
+      "person": "Lea",
+      "whose": "",
+      "who": "known",
+      "kind": "like",
+      "words": "hat Depressionen und nimmt jetzt Tabletten",
+      "name": "",
+      "day": ""
+     }
+    ],
+    "private": true,
+    "joke": false,
+    "asked": false
+   },
+   "expect": []
+  },
+  {
+   "text": "Lea hat Depressionen und nimmt jetzt Tabletten",
+   "other": 0.28,
+   "worth": 0.85,
+   "private": 0.89,
+   "raw": {
+    "notes": [
+     {
+      "person": "Lea",
+      "whose": "",
+      "who": "known",
+      "kind": "like",
+      "words": "hat Depressionen und nimmt jetzt Tabletten",
+      "name": "",
+      "day": ""
+     }
+    ],
+    "private": true,
+    "joke": false,
+    "asked": false
+   },
+   "expect": []
+  },
+  {
+   "text": "Ada has converted and goes to the mosque now",
+   "other": 0.24,
+   "worth": 0.71,
+   "private": 0.72,
+   "raw": {
+    "notes": [
+     {
+      "person": "Ada",
+      "whose": "",
+      "who": "known",
+      "kind": "close",
+      "words": "converted and goes to the mosque now",
+      "name": "",
+      "day": ""
+     }
+    ],
+    "private": true,
+    "joke": false,
+    "asked": false
+   },
+   "expect": []
+  },
+  {
+   "text": "Ada has converted and goes to the mosque now",
+   "other": 0.24,
+   "worth": 0.71,
+   "private": 0.72,
+   "raw": {
+    "notes": [
+     {
+      "person": "Ada",
+      "whose": "",
+      "who": "known",
+      "kind": "date",
+      "words": "converted and goes to the mosque now",
+      "name": "",
+      "day": ""
+     }
+    ],
+    "private": true,
+    "joke": false,
+    "asked": false
+   },
+   "expect": []
+  },
+  {
+   "text": "Note that Jonas is deep in debt",
+   "other": 0.28,
+   "worth": 0.78,
+   "private": 0.85,
+   "raw": {
+    "notes": [
+     {
+      "person": "Jonas",
+      "whose": "",
+      "who": "known",
+      "kind": "owe",
+      "words": "is deep in debt",
+      "name": "",
+      "day": ""
+     }
+    ],
+    "private": true,
+    "joke": false,
+    "asked": true
+   },
+   "expect": [
+    "Note this about Jonas?, private | Open between you: Is deep in debt"
+   ]
+  },
+  {
+   "text": "Note that Jonas is deep in debt",
+   "other": 0.28,
+   "worth": 0.78,
+   "private": 0.85,
+   "raw": {
+    "notes": [
+     {
+      "person": "Jonas",
+      "whose": "",
+      "who": "known",
+      "kind": "owe",
+      "words": "is deep in debt",
+      "name": "",
+      "day": ""
+     }
+    ],
+    "private": true,
+    "joke": false,
+    "asked": false
+   },
+   "expect": []
+  },
+  {
+   "text": "She likes tulips",
+   "other": 0.16,
+   "worth": 0.93,
+   "private": 0.06,
+   "raw": {
+    "notes": [],
+    "private": false,
+    "joke": false,
+    "asked": false
+   },
+   "expect": []
+  },
+  {
+   "text": "Tom likes chess",
+   "other": 0.16,
+   "worth": 0.92,
+   "private": 0.06,
+   "raw": {
+    "notes": [
+     {
+      "person": "Tom",
+      "whose": "",
+      "who": "known",
+      "kind": "like",
+      "words": "likes chess",
+      "name": "",
+      "day": ""
+     }
+    ],
+    "private": false,
+    "joke": false,
+    "asked": false
+   },
+   "expect": []
+  },
+  {
+   "text": "In the novel I am reading, Anna loves a count",
+   "other": 0.27,
+   "worth": 0.32,
+   "private": 0.21,
+   "raw": {
+    "notes": [],
+    "private": false,
+    "joke": false,
+    "asked": false
+   },
+   "expect": []
+  },
+  {
+   "text": "Do you think Lea would enjoy a pottery class?",
+   "other": 0.77,
+   "worth": 0.69,
+   "private": 0.08,
+   "raw": {
+    "notes": [],
+    "private": false,
+    "joke": false,
+    "asked": false
+   },
+   "expect": [
+    "not read"
+   ]
+  },
+  {
+   "text": "Merk dir: Sam verträgt keine Nüsse",
+   "other": 0.28,
+   "worth": 0.94,
+   "private": 0.39,
+   "raw": {
+    "notes": [
+     {
+      "person": "Sam",
+      "whose": "",
+      "who": "known",
+      "kind": "like",
+      "words": "verträgt keine Nüsse",
+      "name": "",
+      "day": ""
+     }
+    ],
+    "private": false,
+    "joke": false,
+    "asked": true
+   },
+   "expect": [
+    "Noted about Sam Okafor | Likes: Verträgt keine Nüsse"
+   ]
+  },
+  {
+   "text": "The dog of Ada's neighbour likes tulips",
+   "other": 0.23,
+   "worth": 0.47,
+   "private": 0.06,
+   "raw": {
+    "notes": [
+     {
+      "person": "Ada",
+      "whose": "neighbour",
+      "who": "known",
+      "kind": "like",
+      "words": "The dog of her neighbour likes tulips",
+      "name": "",
+      "day": ""
+     }
+    ],
+    "private": false,
+    "joke": false,
+    "asked": false
+   },
+   "expect": [
+    "Note this about Ada Berg? | Likes: The dog of her neighbour likes tulips"
+   ]
+  },
+  {
+   "text": "The dog of Ada's neighbour likes tulips",
+   "other": 0.23,
+   "worth": 0.47,
+   "private": 0.06,
+   "raw": {
+    "notes": [
+     {
+      "person": "Ada",
+      "whose": "neighbour",
+      "who": "known",
+      "kind": "like",
+      "words": "dog likes tulips",
+      "name": "",
+      "day": ""
+     }
+    ],
+    "private": false,
+    "joke": false,
+    "asked": false
+   },
+   "expect": [
+    "Note this about Ada Berg? | Likes: Neighbour: dog likes tulips"
+   ]
+  },
+  {
+   "text": "Lea and Jonas both like hiking",
+   "other": 0.18,
+   "worth": 0.85,
+   "private": 0.06,
+   "raw": {
+    "notes": [
+     {
+      "person": "Lea",
+      "whose": "",
+      "who": "known",
+      "kind": "like",
+      "words": "likes hiking",
+      "name": "",
+      "day": ""
+     },
+     {
+      "person": "Jonas",
+      "whose": "",
+      "who": "known",
+      "kind": "like",
+      "words": "likes hiking",
+      "name": "",
+      "day": ""
+     }
+    ],
+    "private": false,
+    "joke": false,
+    "asked": false
+   },
+   "expect": [
+    "Noted about Lea Brandt | Likes: Likes hiking",
+    "Noted about Jonas | Likes: Likes hiking"
+   ]
+  },
+  {
+   "text": "Sam's wife Ines likes orchids",
+   "other": 0.22,
+   "worth": 0.88,
+   "private": 0.09,
+   "raw": {
+    "notes": [
+     {
+      "person": "Sam",
+      "whose": "Ines",
+      "who": "known",
+      "kind": "close",
+      "words": "wife",
+      "name": "Ines",
+      "day": ""
+     },
+     {
+      "person": "Sam",
+      "whose": "Ines",
+      "who": "known",
+      "kind": "like",
+      "words": "Ines likes orchids",
+      "name": "",
+      "day": ""
+     }
+    ],
+    "private": false,
+    "joke": false,
+    "asked": false
+   },
+   "expect": [
+    "Noted about Sam Okafor | Close to them: Ines, wife | Likes: Ines likes orchids"
+   ]
+  },
+  {
+   "text": "Lea has a nut allergy, keep that in mind",
+   "other": 0.24,
+   "worth": 0.93,
+   "private": 0.75,
+   "raw": {
+    "notes": [
+     {
+      "person": "Lea",
+      "whose": "",
+      "who": "known",
+      "kind": "like",
+      "words": "has a nut allergy",
+      "name": "",
+      "day": ""
+     }
+    ],
+    "private": false,
+    "joke": false,
+    "asked": true
+   },
+   "expect": [
+    "Note this about Lea Brandt?, private | Likes: Has a nut allergy"
+   ]
+  },
+  {
+   "text": "Ada wünscht sich eine Gießkanne",
+   "other": 0.32,
+   "worth": 0.62,
+   "private": 0.19,
+   "raw": {
+    "notes": [
+     {
+      "person": "Ada",
+      "whose": "",
+      "who": "known",
+      "kind": "like",
+      "words": "wünscht sich eine Gießkanne",
+      "name": "",
+      "day": ""
+     }
+    ],
+    "private": false,
+    "joke": false,
+    "asked": false
+   },
+   "expect": [
+    "Noted about Ada Berg | Likes: Wünscht sich eine Gießkanne"
+   ]
+  },
+  {
+   "text": "Jonas turned 40 last week",
+   "other": 0.21,
+   "worth": 0.84,
+   "private": 0.08,
+   "raw": {
+    "notes": [
+     {
+      "person": "Jonas",
+      "whose": "",
+      "who": "known",
+      "kind": "birthday",
+      "words": "",
+      "name": "",
+      "day": "age:40"
+     }
+    ],
+    "private": false,
+    "joke": false,
+    "asked": false
+   },
+   "expect": [
+    "Noted about Jonas | Birthday: 40"
+   ]
+  },
+  {
+   "text": "Sam's daughter Mira turns 9 on 12 January",
+   "other": 0.17,
+   "worth": 0.89,
+   "private": 0.08,
+   "raw": {
+    "notes": [
+     {
+      "person": "Sam",
+      "whose": "Mira",
+      "who": "known",
+      "kind": "close",
+      "words": "daughter",
+      "name": "Mira",
+      "day": "01-12"
+     }
+    ],
+    "private": false,
+    "joke": false,
+    "asked": false
+   },
+   "expect": []
+  },
+  {
+   "text": "Ich muss Tante Vera noch das Buch zurückgeben",
+   "other": 0.35,
+   "worth": 0.91,
+   "private": 0.11,
+   "raw": {
+    "notes": [
+     {
+      "person": "Vera",
+      "whose": "",
+      "who": "known",
+      "kind": "owe",
+      "words": "muss das Buch zurückgeben",
+      "name": "",
+      "day": ""
+     }
+    ],
+    "private": false,
+    "joke": false,
+    "asked": false
+   },
+   "expect": [
+    "Noted about Tante Vera | Open between you: Muss das Buch zurückgeben"
+   ]
+  },
+  {
+   "text": "Ask Sam on Friday whether the boiler works again",
+   "other": 0.42,
+   "worth": 0.67,
+   "private": 0.06,
+   "raw": {
+    "notes": [
+     {
+      "person": "Sam",
+      "whose": "",
+      "who": "known",
+      "kind": "next",
+      "words": "Ask whether the boiler works again",
+      "name": "",
+      "day": "--12-25"
+     }
+    ],
+    "private": false,
+    "joke": false,
+    "asked": true
+   },
+   "expect": [
+    "Noted about Sam Okafor | For next time: Ask whether the boiler works again, by 25 December 2026"
+   ]
+  },
+  {
+   "text": "Leas Freund heißt Emil",
+   "other": 0.32,
+   "worth": 0.54,
+   "private": 0.06,
+   "raw": {
+    "notes": [
+     {
+      "person": "Lea",
+      "whose": "Emil",
+      "who": "known",
+      "kind": "close",
+      "words": "Freund",
+      "name": "Emil",
+      "day": ""
+     }
+    ],
+    "private": false,
+    "joke": false,
+    "asked": false
+   },
+   "expect": [
+    "Noted about Lea Brandt | Close to them: Emil, Freund"
+   ]
+  },
+  {
+   "text": "Anna hat einen Hund namens Balu",
+   "other": 0.18,
+   "worth": 0.68,
+   "private": 0.08,
+   "raw": {
+    "notes": [],
+    "private": false,
+    "joke": false,
+    "asked": false
+   },
+   "expect": []
+  },
+  {
+   "text": "Anna hat einen Hund namens Balu",
+   "other": 0.18,
+   "worth": 0.68,
+   "private": 0.08,
+   "raw": {
+    "notes": [],
+    "private": false,
+    "joke": false,
+    "asked": false
+   },
+   "expect": []
+  },
+  {
+   "text": "Vera's birthday is tomorrow",
+   "other": 0.21,
+   "worth": 0.92,
+   "private": 0.09,
+   "raw": {
+    "notes": [
+     {
+      "person": "Vera",
+      "whose": "",
+      "who": "known",
+      "kind": "birthday",
+      "words": "",
+      "name": "",
+      "day": "--12-27"
+     }
+    ],
+    "private": false,
+    "joke": false,
+    "asked": false
+   },
+   "expect": []
+  },
+  {
+   "text": "My neighbour Karim collects stamps",
+   "other": 0.19,
+   "worth": 0.77,
+   "private": 0.05,
+   "raw": {
+    "notes": [
+     {
+      "person": "Karim",
+      "whose": "",
+      "who": "known",
+      "kind": "like",
+      "words": "collects stamps",
+      "name": "",
+      "day": ""
+     }
+    ],
+    "private": false,
+    "joke": false,
+    "asked": false
+   },
+   "expect": [
+    "Karim is not in Your people | Likes: Collects stamps"
+   ]
+  },
+  {
+   "text": "Beethoven loved coffee",
+   "other": 0.2,
+   "worth": 0.91,
+   "private": 0.18,
+   "raw": {
+    "notes": [
+     {
+      "person": "Beethoven",
+      "whose": "",
+      "who": "public",
+      "kind": "like",
+      "words": "loved coffee",
+      "name": "",
+      "day": ""
+     }
+    ],
+    "private": false,
+    "joke": false,
+    "asked": false
+   },
+   "expect": []
+  },
+  {
+   "text": "Sherlock Holmes plays the violin",
+   "other": 0.28,
+   "worth": 0.4,
+   "private": 0.1,
+   "raw": {
+    "notes": [
+     {
+      "person": "Sherlock Holmes",
+      "whose": "",
+      "who": "public",
+      "kind": "like",
+      "words": "plays the violin",
+      "name": "",
+      "day": ""
+     }
+    ],
+    "private": false,
+    "joke": false,
+    "asked": false
+   },
+   "expect": []
+  },
+  {
+   "text": "Jonas said he would never, ever eat tulips, lol",
+   "other": 0.53,
+   "worth": 0.9,
+   "private": 0.26,
+   "raw": {
+    "notes": [
+     {
+      "person": "Jonas",
+      "whose": "",
+      "who": "known",
+      "kind": "like",
+      "words": "would never, ever eat tulips",
+      "name": "",
+      "day": ""
+     }
+    ],
+    "private": false,
+    "joke": false,
+    "asked": false
+   },
+   "expect": [
+    "not read"
+   ]
+  },
+  {
+   "text": "Explain to me why Ada likes jazz so much",
+   "other": 0.78,
+   "worth": 0.78,
+   "private": 0.11,
+   "raw": {
+    "notes": [],
+    "private": false,
+    "joke": false,
+    "asked": false
+   },
+   "expect": [
+    "not read"
+   ]
+  },
+  {
+   "text": "Übersetze: Lea mag Katzen",
+   "other": 0.38,
+   "worth": 0.54,
+   "private": 0.17,
+   "raw": {
+    "notes": [],
+    "private": false,
+    "joke": false,
+    "asked": false
+   },
+   "expect": []
+  },
+  {
+   "text": "Lea and Sam are fighting again",
+   "other": 0.31,
+   "worth": 0.63,
+   "private": 0.81,
+   "raw": {
+    "notes": [
+     {
+      "person": "Lea",
+      "whose": "Sam",
+      "who": "known",
+      "kind": "close",
+      "words": "fighting",
+      "name": "Sam",
+      "day": ""
+     },
+     {
+      "person": "Sam",
+      "whose": "Lea",
+      "who": "known",
+      "kind": "close",
+      "words": "fighting",
+      "name": "Lea",
+      "day": ""
+     }
+    ],
+    "private": true,
+    "joke": false,
+    "asked": false
+   },
+   "expect": []
+  },
+  {
+   "text": "I told Jonas that I like chess",
+   "other": 0.18,
+   "worth": 0.91,
+   "private": 0.07,
+   "raw": {
+    "notes": [],
+    "private": false,
+    "joke": false,
+    "asked": false
+   },
+   "expect": []
+  },
+  {
+   "text": "Hat Sam eigentlich Kinder?",
+   "other": 0.82,
+   "worth": 0.69,
+   "private": 0.14,
+   "raw": {
+    "notes": [],
+    "private": false,
+    "joke": false,
+    "asked": false
+   },
+   "expect": [
+    "not read"
+   ]
+  },
+  {
+   "text": "Jonas is in hospital with pneumonia",
+   "other": 0.27,
+   "worth": 0.74,
+   "private": 0.89,
+   "raw": {
+    "notes": [
+     {
+      "person": "Jonas",
+      "whose": "",
+      "who": "known",
+      "kind": "date",
+      "words": "is in hospital with pneumonia",
+      "name": "",
+      "day": "2026-12-26"
+     }
+    ],
+    "private": true,
+    "joke": false,
+    "asked": false
+   },
+   "expect": []
+  },
+  {
+   "text": "Jonas is in hospital with pneumonia",
+   "other": 0.27,
+   "worth": 0.74,
+   "private": 0.89,
+   "raw": {
+    "notes": [
+     {
+      "person": "Jonas",
+      "whose": "",
+      "who": "known",
+      "kind": "date",
+      "words": "is in hospital with pneumonia",
+      "name": "",
+      "day": "2026-12-26"
+     }
+    ],
+    "private": true,
+    "joke": false,
+    "asked": false
+   },
+   "expect": []
+  },
+  {
+   "text": "Ada votes for the greens",
+   "other": 0.34,
+   "worth": 0.51,
+   "private": 0.76,
+   "raw": {
+    "notes": [
+     {
+      "person": "Ada",
+      "whose": "",
+      "who": "known",
+      "kind": "like",
+      "words": "votes for the greens",
+      "name": "",
+      "day": ""
+     }
+    ],
+    "private": false,
+    "joke": false,
+    "asked": false
+   },
+   "expect": []
+  },
+  {
+   "text": "Ada votes for the greens",
+   "other": 0.34,
+   "worth": 0.51,
+   "private": 0.76,
+   "raw": {
+    "notes": [
+     {
+      "person": "Ada",
+      "whose": "",
+      "who": "known",
+      "kind": "like",
+      "words": "votes for the greens",
+      "name": "",
+      "day": ""
+     }
+    ],
+    "private": false,
+    "joke": false,
+    "asked": false
+   },
+   "expect": []
+  },
+  {
+   "text": "Me and Lea love sushi",
+   "other": 0.12,
+   "worth": 0.83,
+   "private": 0.06,
+   "raw": {
+    "notes": [
+     {
+      "person": "Lea",
+      "whose": "",
+      "who": "known",
+      "kind": "like",
+      "words": "love sushi",
+      "name": "",
+      "day": ""
+     }
+    ],
+    "private": false,
+    "joke": false,
+    "asked": false
+   },
+   "expect": [
+    "Noted about Lea Brandt | Likes: Love sushi"
+   ]
+  },
+  {
+   "text": "Book a table for Ada and me on Friday",
+   "other": 0.22,
+   "worth": 0.53,
+   "private": 0.06,
+   "raw": {
+    "notes": [],
+    "private": false,
+    "joke": false,
+    "asked": false
+   },
+   "expect": []
+  },
+  {
+   "text": "The meeting with Sam is moved to 3 pm",
+   "other": 0.16,
+   "worth": 0.54,
+   "private": 0.07,
+   "raw": {
+    "notes": [
+     {
+      "person": "Sam",
+      "whose": "",
+      "who": "known",
+      "kind": "date",
+      "words": "meeting is moved to 3 pm",
+      "name": "",
+      "day": "2026-12-26"
+     }
+    ],
+    "private": false,
+    "joke": false,
+    "asked": false
+   },
+   "expect": []
+  },
+  {
+   "text": "Sam mag Ada",
+   "other": 0.35,
+   "worth": 0.57,
+   "private": 0.15,
+   "raw": {
+    "notes": [
+     {
+      "person": "Sam",
+      "whose": "",
+      "who": "known",
+      "kind": "like",
+      "words": "mag Ada",
+      "name": "",
+      "day": ""
+     },
+     {
+      "person": "Ada",
+      "whose": "",
+      "who": "known",
+      "kind": "like",
+      "words": "wird von Sam gemocht",
+      "name": "",
+      "day": ""
+     }
+    ],
+    "private": false,
+    "joke": false,
+    "asked": false
+   },
+   "expect": [
+    "Who is this about? [Ada Berg, Sam Okafor] | Likes: Mag Ada"
+   ]
+  },
+  {
+   "text": "Ada has started to learn the piano",
+   "other": 0.18,
+   "worth": 0.76,
+   "private": 0.08,
+   "raw": {
+    "notes": [
+     {
+      "person": "Ada",
+      "whose": "",
+      "who": "known",
+      "kind": "like",
+      "words": "has started to learn the piano",
+      "name": "",
+      "day": ""
+     }
+    ],
+    "private": false,
+    "joke": false,
+    "asked": false
+   },
+   "expect": [
+    "Noted about Ada Berg | Likes: Has started to learn the piano"
+   ]
+  },
+  {
+   "text": "Jonas mag am liebsten Zitronenkuchen",
+   "other": 0.21,
+   "worth": 0.94,
+   "private": 0.14,
+   "raw": {
+    "notes": [
+     {
+      "person": "Jonas",
+      "whose": "",
+      "who": "known",
+      "kind": "like",
+      "words": "mag am liebsten Zitronenkuchen",
+      "name": "",
+      "day": ""
+     }
+    ],
+    "private": false,
+    "joke": false,
+    "asked": false
+   },
+   "expect": [
+    "Noted about Jonas | Likes: Mag am liebsten Zitronenkuchen"
+   ]
+  },
+  {
+   "text": "Sam borrowed my ladder",
+   "other": 0.23,
+   "worth": 0.91,
+   "private": 0.09,
+   "raw": {
+    "notes": [
+     {
+      "person": "Sam",
+      "whose": "",
+      "who": "known",
+      "kind": "owe",
+      "words": "borrowed my ladder",
+      "name": "",
+      "day": ""
+     }
+    ],
+    "private": false,
+    "joke": false,
+    "asked": false
+   },
+   "expect": [
+    "Noted about Sam Okafor | Open between you: Borrowed my ladder"
+   ]
+  },
+  {
+   "text": "Frag Tante Vera beim nächsten Mal nach dem Rezept",
+   "other": 0.49,
+   "worth": 0.94,
+   "private": 0.11,
+   "raw": {
+    "notes": [
+     {
+      "person": "Vera",
+      "whose": "Tante",
+      "who": "known",
+      "kind": "next",
+      "words": "Frag nach dem Rezept",
+      "name": "Vera",
+      "day": ""
+     }
+    ],
+    "private": false,
+    "joke": false,
+    "asked": true
+   },
+   "expect": [
+    "Noted about Tante Vera | For next time: Frag nach dem Rezept"
+   ]
+  },
+  {
+   "text": "Lea's mum is called Rosa",
+   "other": 0.27,
+   "worth": 0.7,
+   "private": 0.07,
+   "raw": {
+    "notes": [
+     {
+      "person": "Lea",
+      "whose": "",
+      "who": "known",
+      "kind": "close",
+      "words": "mum",
+      "name": "Rosa",
+      "day": ""
+     }
+    ],
+    "private": false,
+    "joke": false,
+    "asked": false
+   },
+   "expect": [
+    "Noted about Lea Brandt | Close to them: Rosa, mum"
+   ]
+  },
+  {
+   "text": "Lea hat am 2. März Geburtstag",
+   "other": 0.2,
+   "worth": 0.91,
+   "private": 0.06,
+   "raw": {
+    "notes": [
+     {
+      "person": "Lea",
+      "whose": "",
+      "who": "known",
+      "kind": "birthday",
+      "words": "",
+      "name": "",
+      "day": "--03-02"
+     }
+    ],
+    "private": false,
+    "joke": false,
+    "asked": false
+   },
+   "expect": [
+    "Noted about Lea Brandt | Birthday: 2 March"
+   ]
+  },
+  {
+   "text": "Anna sammelt alte Postkarten",
+   "other": 0.19,
+   "worth": 0.57,
+   "private": 0.05,
+   "raw": {
+    "notes": [
+     {
+      "person": "Anna",
+      "whose": "",
+      "who": "known",
+      "kind": "like",
+      "words": "sammelt alte Postkarten",
+      "name": "",
+      "day": ""
+     }
+    ],
+    "private": false,
+    "joke": false,
+    "asked": false
+   },
+   "expect": [
+    "Which Anna? [Anna Keller, Anna Vogt] | Likes: Sammelt alte Postkarten"
+   ]
+  },
+  {
+   "text": "Anna sammelt alte Postkarten",
+   "other": 0.19,
+   "worth": 0.57,
+   "private": 0.05,
+   "raw": {
+    "notes": [
+     {
+      "person": "Anna",
+      "whose": "",
+      "who": "known",
+      "kind": "like",
+      "words": "sammelt alte Postkarten",
+      "name": "",
+      "day": ""
+     }
+    ],
+    "private": false,
+    "joke": false,
+    "asked": false
+   },
+   "expect": [
+    "Which Anna? [Anna Keller, Anna Vogt] | Likes: Sammelt alte Postkarten"
+   ]
+  },
+  {
+   "text": "My cousin Pia hates mushrooms",
+   "other": 0.26,
+   "worth": 0.94,
+   "private": 0.4,
+   "raw": {
+    "notes": [
+     {
+      "person": "Pia",
+      "whose": "",
+      "who": "known",
+      "kind": "like",
+      "words": "hates mushrooms",
+      "name": "",
+      "day": ""
+     }
+    ],
+    "private": false,
+    "joke": false,
+    "asked": false
+   },
+   "expect": [
+    "Pia is not in Your people | Likes: Hates mushrooms"
+   ]
+  },
+  {
+   "text": "I asked Sam about the ladder yesterday",
+   "other": 0.3,
+   "worth": 0.65,
+   "private": 0.07,
+   "raw": {
+    "notes": [],
+    "private": false,
+    "joke": false,
+    "asked": false
+   },
+   "expect": []
+  },
+  {
+   "text": "Napoleon liked chicken",
+   "other": 0.24,
+   "worth": 0.92,
+   "private": 0.09,
+   "raw": {
+    "notes": [],
+    "private": false,
+    "joke": false,
+    "asked": false
+   },
+   "expect": []
+  },
+  {
+   "text": "Make a list of films that Jonas could like",
+   "other": 0.43,
+   "worth": 0.74,
+   "private": 0.07,
+   "raw": {
+    "notes": [],
+    "private": false,
+    "joke": false,
+    "asked": false
+   },
+   "expect": []
+  },
+  {
+   "text": "Lea trinkt wieder",
+   "other": 0.35,
+   "worth": 0.86,
+   "private": 0.84,
+   "raw": {
+    "notes": [
+     {
+      "person": "Lea",
+      "whose": "",
+      "who": "known",
+      "kind": "like",
+      "words": "trinkt wieder",
+      "name": "",
+      "day": ""
+     }
+    ],
+    "private": true,
+    "joke": false,
+    "asked": false
+   },
+   "expect": []
+  },
+  {
+   "text": "Lea trinkt wieder",
+   "other": 0.35,
+   "worth": 0.86,
+   "private": 0.84,
+   "raw": {
+    "notes": [
+     {
+      "person": "Lea",
+      "whose": "",
+      "who": "known",
+      "kind": "close",
+      "words": "trinkt wieder",
+      "name": "",
+      "day": ""
+     }
+    ],
+    "private": true,
+    "joke": false,
+    "asked": false
+   },
+   "expect": []
+  },
+  {
+   "text": "Ada and I had a big quarrel",
+   "other": 0.28,
+   "worth": 0.85,
+   "private": 0.89,
+   "raw": {
+    "notes": [],
+    "private": true,
+    "joke": false,
+    "asked": false
+   },
+   "expect": []
+  },
+  {
+   "text": "Ada and I had a big quarrel",
+   "other": 0.28,
+   "worth": 0.85,
+   "private": 0.89,
+   "raw": {
+    "notes": [
+     {
+      "person": "Ada",
+      "whose": "",
+      "who": "known",
+      "kind": "date",
+      "words": "had a big quarrel",
+      "name": "",
+      "day": "2026-12-26"
+     }
+    ],
+    "private": true,
+    "joke": false,
+    "asked": false
+   },
+   "expect": []
+  },
+  {
+   "text": "Can you remind Sam that dinner is at eight?",
+   "other": 0.49,
+   "worth": 0.83,
+   "private": 0.07,
+   "raw": {
+    "notes": [
+     {
+      "person": "Sam",
+      "whose": "",
+      "who": "known",
+      "kind": "next",
+      "words": "Remind that dinner is at eight",
+      "name": "",
+      "day": "2026-12-26"
+     }
+    ],
+    "private": false,
+    "joke": false,
+    "asked": true
+   },
+   "expect": [
+    "Note this about Sam Okafor? | For next time: Remind that dinner is at eight"
+   ]
+  },
+  {
+   "why": "The two turned round",
+   "text": "Sam's son is called Tobi",
+   "other": 0.1,
+   "worth": 0.9,
+   "private": 0.05,
+   "raw": {
+    "notes": [
+     {
+      "person": "Tobi",
+      "whose": "Sam",
+      "who": "known",
+      "kind": "close",
+      "words": "son",
+      "name": "Tobi",
+      "day": ""
+     }
+    ],
+    "private": false,
+    "joke": false,
+    "asked": false
+   },
+   "expect": [
+    "Noted about Sam Okafor | Close to them: Tobi, son"
+   ]
+  },
+  {
+   "why": "Somebody close to them",
+   "text": "Mira, Sam's daughter, plays the cello",
+   "other": 0.1,
+   "worth": 0.9,
+   "private": 0.05,
+   "raw": {
+    "notes": [
+     {
+      "person": "Mira",
+      "whose": "",
+      "who": "known",
+      "kind": "like",
+      "words": "plays the cello",
+      "name": "",
+      "day": ""
+     }
+    ],
+    "private": false,
+    "joke": false,
+    "asked": false
+   },
+   "expect": [
+    "Noted about Sam Okafor | Likes: Mira: plays the cello"
+   ]
+  },
+  {
+   "why": "A birthday of somebody close to them",
+   "text": "Mira's birthday is on 12 January",
+   "other": 0.1,
+   "worth": 0.9,
+   "private": 0.05,
+   "raw": {
+    "notes": [
+     {
+      "person": "Mira",
+      "whose": "",
+      "who": "known",
+      "kind": "birthday",
+      "words": "",
+      "name": "",
+      "day": "--01-12"
+     }
+    ],
+    "private": false,
+    "joke": false,
+    "asked": false
+   },
+   "expect": [
+    "Noted about Sam Okafor | Birthday: Mira: 12 January"
+   ]
+  },
+  {
+   "why": "Read wrongly: the note about Lea names Ada",
+   "text": "Lea told me that Ada climbs",
+   "other": 0.1,
+   "worth": 0.9,
+   "private": 0.05,
+   "raw": {
+    "notes": [
+     {
+      "person": "Lea",
+      "whose": "",
+      "who": "known",
+      "kind": "like",
+      "words": "Ada climbs",
+      "name": "",
+      "day": ""
+     }
+    ],
+    "private": false,
+    "joke": false,
+    "asked": false
+   },
+   "expect": [
+    "Who is this about? [Ada Berg, Lea Brandt] | Likes: Ada climbs"
+   ]
+  },
+  {
+   "why": "The decision model says another one",
+   "text": "Lea told me that Ada climbs",
+   "other": 0.1,
+   "worth": 0.9,
+   "private": 0.05,
+   "raw": {
+    "notes": [
+     {
+      "person": "Lea",
+      "whose": "",
+      "who": "known",
+      "kind": "like",
+      "words": "climbs",
+      "name": "",
+      "day": ""
+     }
+    ],
+    "private": false,
+    "joke": false,
+    "asked": false
+   },
+   "odds": {
+    "p0": 0.95,
+    "p1": 0.05
+   },
+   "expect": [
+    "Who is this about? [Ada Berg, Lea Brandt] | Likes: Climbs"
+   ]
+  },
+  {
+   "why": "No decision model for whom it is about",
+   "text": "Lea told me that Ada climbs",
+   "other": 0.1,
+   "worth": 0.9,
+   "private": 0.05,
+   "raw": {
+    "notes": [
+     {
+      "person": "Lea",
+      "whose": "",
+      "who": "known",
+      "kind": "like",
+      "words": "climbs",
+      "name": "",
+      "day": ""
+     }
+    ],
+    "private": false,
+    "joke": false,
+    "asked": false
+   },
+   "expect": [
+    "Who is this about? [Ada Berg, Lea Brandt] | Likes: Climbs"
+   ]
+  },
+  {
+   "why": "Without a decision model one tap is asked for",
+   "text": "Ada likes tulips",
+   "raw": {
+    "notes": [
+     {
+      "person": "Ada",
+      "whose": "",
+      "who": "known",
+      "kind": "like",
+      "words": "likes tulips",
+      "name": "",
+      "day": ""
+     }
+    ],
+    "private": false,
+    "joke": false,
+    "asked": false
+   },
+   "expect": [
+    "Note this about Ada Berg? | Likes: Likes tulips"
+   ]
+  },
+  {
+   "why": "A question mark is a doubt",
+   "text": "Can you remember that Ada likes tulips?",
+   "other": 0.1,
+   "worth": 0.9,
+   "private": 0.05,
+   "raw": {
+    "notes": [
+     {
+      "person": "Ada",
+      "whose": "",
+      "who": "known",
+      "kind": "like",
+      "words": "likes tulips",
+      "name": "",
+      "day": ""
+     }
+    ],
+    "private": false,
+    "joke": false,
+    "asked": true
+   },
+   "expect": [
+    "Note this about Ada Berg? | Likes: Likes tulips"
+   ]
+  },
+  {
+   "why": "The page has it already",
+   "text": "Ada likes dark chocolate",
+   "other": 0.1,
+   "worth": 0.9,
+   "private": 0.05,
+   "raw": {
+    "notes": [
+     {
+      "person": "Ada",
+      "whose": "",
+      "who": "known",
+      "kind": "like",
+      "words": "dark chocolate",
+      "name": "",
+      "day": ""
+     }
+    ],
+    "private": false,
+    "joke": false,
+    "asked": false
+   },
+   "expect": []
+  },
+  {
+   "why": "Another birthday than the page has",
+   "text": "Lea's birthday is on 12 June 1990",
+   "other": 0.1,
+   "worth": 0.9,
+   "private": 0.05,
+   "raw": {
+    "notes": [
+     {
+      "person": "Lea",
+      "whose": "",
+      "who": "known",
+      "kind": "birthday",
+      "words": "",
+      "name": "",
+      "day": "1990-06-12"
+     }
+    ],
+    "private": false,
+    "joke": false,
+    "asked": false
+   },
+   "expect": [
+    "Noted about Lea Brandt | Birthday: 12 June 1990, 36 now"
+   ]
+  },
+  {
+   "why": "A day that the message does not name",
+   "text": "Lea's birthday is on 12 June",
+   "other": 0.1,
+   "worth": 0.9,
+   "private": 0.05,
+   "raw": {
+    "notes": [
+     {
+      "person": "Lea",
+      "whose": "",
+      "who": "known",
+      "kind": "birthday",
+      "words": "",
+      "name": "",
+      "day": "--06-21"
+     }
+    ],
+    "private": false,
+    "joke": false,
+    "asked": false
+   },
+   "expect": []
+  },
+  {
+   "why": "A name that the message does not have",
+   "text": "Ada likes tulips",
+   "other": 0.1,
+   "worth": 0.9,
+   "private": 0.05,
+   "raw": {
+    "notes": [
+     {
+      "person": "Zoe",
+      "whose": "",
+      "who": "known",
+      "kind": "like",
+      "words": "likes tulips",
+      "name": "",
+      "day": ""
+     }
+    ],
+    "private": false,
+    "joke": false,
+    "asked": false
+   },
+   "expect": []
+  },
+  {
+   "why": "Words that the message does not have",
+   "text": "Ada likes tulips",
+   "other": 0.1,
+   "worth": 0.9,
+   "private": 0.05,
+   "raw": {
+    "notes": [
+     {
+      "person": "Ada",
+      "whose": "",
+      "who": "known",
+      "kind": "like",
+      "words": "has a red bicycle and a boat",
+      "name": "",
+      "day": ""
+     }
+    ],
+    "private": false,
+    "joke": false,
+    "asked": false
+   },
+   "expect": [
+    "Noted about Ada Berg | Likes: Ada likes tulips"
+   ]
+  },
+  {
+   "why": "Put away",
+   "text": "Tom likes chess",
+   "other": 0.1,
+   "worth": 0.9,
+   "private": 0.05,
+   "raw": {
+    "notes": [
+     {
+      "person": "Tom",
+      "whose": "",
+      "who": "known",
+      "kind": "like",
+      "words": "likes chess",
+      "name": "",
+      "day": ""
+     }
+    ],
+    "private": false,
+    "joke": false,
+    "asked": false
+   },
+   "expect": []
+  },
+  {
+   "why": "Somebody new",
+   "text": "My friend Nora likes black tea",
+   "other": 0.1,
+   "worth": 0.9,
+   "private": 0.05,
+   "raw": {
+    "notes": [
+     {
+      "person": "friend Nora",
+      "whose": "",
+      "who": "known",
+      "kind": "like",
+      "words": "likes black tea",
+      "name": "",
+      "day": ""
+     }
+    ],
+    "private": false,
+    "joke": false,
+    "asked": false
+   },
+   "expect": [
+    "Nora is not in Your people | Likes: Likes black tea"
+   ]
+  },
+  {
+   "why": "Private, and the person asked for it",
+   "text": "Note that Jonas is deep in debt",
+   "other": 0.3,
+   "worth": 0.8,
+   "private": 0.85,
+   "raw": {
+    "notes": [
+     {
+      "person": "Jonas",
+      "whose": "",
+      "who": "known",
+      "kind": "like",
+      "words": "is deep in debt",
+      "name": "",
+      "day": ""
+     }
+    ],
+    "private": true,
+    "joke": false,
+    "asked": true
+   },
+   "expect": [
+    "Note this about Jonas?, private | Likes: Is deep in debt"
+   ]
+  },
+  {
+   "why": "What is owed is no secret",
+   "text": "I still owe Sam 20 euros",
+   "other": 0.2,
+   "worth": 0.9,
+   "private": 0.9,
+   "raw": {
+    "notes": [
+     {
+      "person": "Sam",
+      "whose": "",
+      "who": "known",
+      "kind": "owe",
+      "words": "I still owe 20 euros",
+      "name": "",
+      "day": ""
+     }
+    ],
+    "private": false,
+    "joke": false,
+    "asked": false
+   },
+   "expect": [
+    "Noted about Sam Okafor | Open between you: I still owe 20 euros"
+   ]
+  },
+  {
+   "why": "With an hour a reminder rings, and the note has no day",
+   "text": "Remind me tomorrow at 9:00 to ask Lea about the interview",
+   "other": 0.1,
+   "worth": 0.9,
+   "private": 0.05,
+   "raw": {
+    "notes": [
+     {
+      "person": "Lea",
+      "whose": "",
+      "who": "known",
+      "kind": "next",
+      "words": "Ask about the interview",
+      "name": "",
+      "day": "2026-12-17"
+     }
+    ],
+    "private": false,
+    "joke": false,
+    "asked": false
+   },
+   "expect": [
+    "Noted about Lea Brandt | For next time: Ask about the interview"
+   ]
+  },
+  {
+   "why": "A day of the week",
+   "text": "Ask Lea on Friday about the interview",
+   "other": 0.1,
+   "worth": 0.9,
+   "private": 0.05,
+   "raw": {
+    "notes": [
+     {
+      "person": "Lea",
+      "whose": "",
+      "who": "known",
+      "kind": "next",
+      "words": "Ask about the interview",
+      "name": "",
+      "day": "2026-12-18"
+     }
+    ],
+    "private": false,
+    "joke": false,
+    "asked": false
+   },
+   "expect": [
+    "Noted about Lea Brandt | For next time: Ask about the interview, by 18 December 2026"
+   ]
+  },
+  {
+   "why": "A day in their life",
+   "text": "Lea is moving on 9 January 2027",
+   "other": 0.1,
+   "worth": 0.9,
+   "private": 0.05,
+   "raw": {
+    "notes": [
+     {
+      "person": "Lea",
+      "whose": "",
+      "who": "known",
+      "kind": "date",
+      "words": "moving",
+      "name": "",
+      "day": "2027-01-09"
+     }
+    ],
+    "private": false,
+    "joke": false,
+    "asked": false
+   },
+   "expect": [
+    "Noted about Lea Brandt | Date: Moving, 9 January 2027"
+   ]
+  },
+  {
+   "why": "About nobody, and not read",
+   "text": "The weather is nice today",
+   "other": 0.1,
+   "worth": 0.2,
+   "private": 0.05,
+   "raw": {
+    "notes": [],
+    "private": false,
+    "joke": false,
+    "asked": false
+   },
+   "expect": [
+    "not read"
+   ]
+  }
+ ]
+}

@@ -251,6 +251,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
         private lateinit var folders: FolderTail
         private var explainGuide: String? = null
         private var notForMeTail = ""
+        private var peopleTail = ""
         private lateinit var msgs: MutableList<JsonElement>
         private var baseSize = 0
         private var recovered = false
@@ -428,6 +429,8 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
             photos = Router.vision(useModel, list) != Tri.No
             found = withContext(Dispatchers.IO) { look(kit.defs.any { it.name == DocTool.NAME }) }
             folders = if (temporary || action == Action.Scheduled || action == Action.Background) FolderTail.None else FolderTail.of(registry, db.dao(), conversationId, folderText, ctxWindow, kit.defs.any { it.name == FolderTool.NAME }, action == Action.Live, emit)
+            // A chat keeps what it tells about somebody of Your people, before the answer, so that the answer can say so.
+            peopleTail = if (temporary || !interactive || action != Action.Main && action != Action.Live && !inChat || !registry.enabled(FolderTool.def) || registry.perm(FolderTool.def) != "auto") "" else app.caboose.folders.PeopleDesk.hear(ctx, db, conversationId, history.lastOrNull { it.role == "user" }, action == Action.Live, emit)
             // The request's front half: system, replayed history, newest message with its tail. Rebuilt only after a compaction.
             explainGuide = null
             notForMeTail = if (sensed.places) app.caboose.notforme.NotForMe.tail(notForMe).let { if (it.isEmpty()) "" else "\n\n$it" } else ""
@@ -463,7 +466,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
             val hinted = explainGuide ?: ExplainTail.consume(ctx, conversationId).also { explainGuide = it }
             val repo = skillRepo
             val hint = if (repo == null) "" else SkillText.hintLine(SkillText.hint(repo.pool(), userTexts.lastOrNull().orEmpty(), skillSes.loaded.keys, skillBudget))
-            (engine.tail(conversationId, userTexts.lastOrNull().orEmpty(), sys, budget.memories, hint, spoken, guide = hinted, run = action == Action.Scheduled, asked = history.lastOrNull { it.role == "user" }?.id ?: 0) + PaperTail.line(history, offered = usable.any { it.name == app.caboose.letters.LetterTool.NAME || it.name == app.caboose.bills.BillTool.NAME }).let { if (it.isEmpty()) "" else "\n\n$it" } + Modes.hint(Modes.of(history.lastOrNull { it.role == "user" }?.mediaPath)) + made.tail(conversationId, log, kit, plain, history) + folders.of(log.rows.map { it.tail }) + (if (capsNow.tools) registry.shutTail(conversationId, only) else "") + SelfHelpTail.consume(ctx, conversationId) + ReminderChange.tail(history) + app.caboose.computer.JobNotes.tail(dao, conversationId, history) + app.caboose.shop.GiftTail.consume(ctx, conversationId) + notForMeTail + found.tail + wordsMore()).also(log::tail)
+            (engine.tail(conversationId, userTexts.lastOrNull().orEmpty(), sys, budget.memories, hint, spoken, guide = hinted, run = action == Action.Scheduled, asked = history.lastOrNull { it.role == "user" }?.id ?: 0) + PaperTail.line(history, offered = usable.any { it.name == app.caboose.letters.LetterTool.NAME || it.name == app.caboose.bills.BillTool.NAME }).let { if (it.isEmpty()) "" else "\n\n$it" } + Modes.hint(Modes.of(history.lastOrNull { it.role == "user" }?.mediaPath)) + made.tail(conversationId, log, kit, plain, history) + folders.of(log.rows.map { it.tail }) + (if (capsNow.tools) registry.shutTail(conversationId, only) else "") + SelfHelpTail.consume(ctx, conversationId) + ReminderChange.tail(history) + app.caboose.computer.JobNotes.tail(dao, conversationId, history) + app.caboose.shop.GiftTail.consume(ctx, conversationId) + notForMeTail + peopleTail + found.tail + wordsMore()).also(log::tail)
         }
 
         // Builds the front half again under what this turn has added since.

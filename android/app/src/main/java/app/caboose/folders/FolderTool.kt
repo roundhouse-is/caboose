@@ -84,9 +84,9 @@ object FolderTool {
     fun receiptText(r: FolderReceipt): String = RECEIPT_PREFIX + json.encodeToString(r)
     fun receipt(card: String): FolderReceipt? = if (!card.startsWith(RECEIPT_PREFIX)) null else runCatching { json.decodeFromString<FolderReceipt>(card.removePrefix(RECEIPT_PREFIX)) }.getOrNull()
 
-    fun folder(card: String): Long = receipt(card)?.folder ?: card.substringBefore(' ').toLongOrNull() ?: 0
-    fun of(card: String, f: Folder) = receipt(card)?.let { it.folder == f.id && it.createdAt == f.createdAt } ?: (card.split(' ').take(2).joinToString(" ") == card(f))
-    fun noted(card: String): List<Long> = receipt(card)?.entries ?: card.split(' ').getOrNull(2)?.split(',')?.mapNotNull { it.toLongOrNull() }.orEmpty()
+    fun folder(card: String): Long = receipt(card)?.folder ?: PeopleCard.of(card)?.folder ?: card.substringBefore(' ').toLongOrNull() ?: 0
+    fun of(card: String, f: Folder) = receipt(card)?.let { it.folder == f.id && it.createdAt == f.createdAt } ?: PeopleCard.of(card)?.let { it.folder == f.id && it.createdAt == f.createdAt } ?: (card.split(' ').take(2).joinToString(" ") == card(f))
+    fun noted(card: String): List<Long> = receipt(card)?.entries ?: PeopleCard.of(card)?.added ?: card.split(' ').getOrNull(2)?.split(',')?.mapNotNull { it.toLongOrNull() }.orEmpty()
 
     /** The health kind only. */
     fun isHealth(f: Folder) = f.kind == Folder.HEALTH
@@ -241,7 +241,9 @@ object FolderTool {
             ?: return "Nothing was noted: no message of the user in this chat states what to note." + StepText.forModel("Ask the user which message to note.")
         val work = FolderDesk.work(env.ctx)
         val (hit, ask) = choose(name, work.all(), env); if (hit == null) return ask
-        val f = hit.folder; checkOpen(f, env)?.let { return it }
+        val f = hit.folder
+        if (f.isPeople && f.state == Folder.KEPT) PeopleDesk.asked(env, said).let { if (it.isNotEmpty()) return it }
+        checkOpen(f, env)?.let { return it }
         val title = MailText.header(f.shown)
         env.progress("Writing it into $title")
         // The folder's own days are given, so a day without a month, as "the 5th", is one of them or is asked.
@@ -777,6 +779,8 @@ object FolderTool {
                 env.acted()
                 return "Taken back from the folder ${MailText.header(f.shown)}$summary. It is no longer in the folder. Say so in one short sentence."
             }
+            PeopleCard.of(m.content)?.let { c -> if (c.state == PeopleCard.KEPT && PeopleDesk.undo(env.ctx, env.db, m, tapped = false) != null) { env.acted(); return "Taken back from ${People.NAME}: what was noted about ${MailText.header(c.name)}. Say so in one short sentence." } }
+            if (PeopleCard.of(m.content) != null) continue
             val f = dao.one(folder(m.content))?.takeIf { of(m.content, it) } ?: continue; val ids = noted(m.content)
             val said = dao.entriesOnce(f.id).filter { it.id in ids }.ifEmpty { null } ?: continue
             FolderDesk.work(env.ctx).untell(f.id, ids); FolderDesk.word(env.ctx, f.id) {}
@@ -813,6 +817,7 @@ object FolderTool {
 
     /** Undo from tapping Undo on a card [m] in chat or Live. */
     suspend fun undoReceipt(ctx: Context, db: AppDb, m: Message) {
+        if (PeopleCard.of(m.content) != null) { PeopleDesk.undo(ctx, db, m); return }
         val r = receipt(m.content)
         if (r != null) {
             if (r.undone) return

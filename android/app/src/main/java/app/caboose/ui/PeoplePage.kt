@@ -89,7 +89,7 @@ internal class PeopleView(val f: Folder, val book: People.Book, val nav: PeopleN
 internal fun PeopleBody(parts: List<RecipeParts.Part>, v: PeopleView) {
     val nav = v.nav; val book = v.book; val p = v.person
     // The page of somebody who was taken out has nothing left to show. An Undo brings them back on the list.
-    LaunchedEffect(nav.person, p == null) { if (nav.person != 0L && p == null) nav.home() }
+    LaunchedEffect(nav.person, p == null) { if (nav.person != 0L && book.person(nav.person) == null) nav.home() }
     LaunchedEffect(nav.added, book) { if (book.person(nav.added) != null) { nav.home(); nav.go("person:${nav.added}"); nav.added = 0 } }
     PeopleSheets(v)
     when {

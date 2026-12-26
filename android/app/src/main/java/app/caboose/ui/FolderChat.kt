@@ -82,8 +82,9 @@ fun FolderOfferLine(m: Message, onYes: (FolderOffers.Line) -> Unit, other: @Comp
 
 /** What a talk did with a folder: what was noted, with a way back, or the place to go on by hand, since nobody picks mails by voice. [onLeave] ends the talk. */
 @Composable
-fun TalkFolder(card: String, onUndo: () -> Unit, onLeave: (Place?) -> Unit) {
+fun TalkFolder(card: String, onUndo: () -> Unit, onPerson: (Long) -> Unit = {}, onLeave: (Place?) -> Unit) {
     val ctx = LocalContext.current; val dao = remember { FolderDesk.dao(ctx) }
+    remember(card) { app.caboose.folders.PeopleCard.of(card) }?.let { PeopleChatCard(it, onUndo, onPerson, onLeave); return }
     val id = FolderTool.folder(card); val noted = FolderTool.noted(card)
     val f = remember(card) { dao.flow(id) }.collectAsStateWithLifecycle(null).value?.takeIf { FolderTool.of(card, it) } ?: return
     if (noted.isNotEmpty()) {

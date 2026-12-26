@@ -1,0 +1,123 @@
+package app.caboose.ui
+
+import android.app.Application
+import android.content.Intent
+import android.graphics.Bitmap
+import android.os.ParcelFileDescriptor
+import android.os.SystemClock
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.test.core.app.ActivityScenario
+import androidx.test.platform.app.InstrumentationRegistry
+import app.caboose.MainActivity
+import app.caboose.MockWebServer
+import app.caboose.agent.Catalog
+import app.caboose.data.*
+import app.caboose.folders.*
+import app.caboose.net.parseList
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.*
+import okhttp3.mockwebserver.Dispatcher
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.RecordedRequest
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import java.io.File
+import java.util.Collections
+import java.util.Locale
+import kotlin.math.abs
+
+/** What a chat tells about somebody goes to their page: the card with Undo and Open, and each question it asks first. The server is a stand-in, and all people are invented. */
+class PeopleChatUiTest {
+    @get:Rule val page = createEmptyComposeRule()
+    private val inst = InstrumentationRegistry.getInstrumentation(); private val ctx = inst.targetContext
+    private val dao = FolderDesk.dao(ctx); private val chats get() = AppDb.get(ctx.applicationContext as Application).dao()
+    private val server = MockWebServer(); private val asked: MutableList<String> = Collections.synchronizedList(mutableListOf())
+    private var app: ActivityScenario<MainActivity>? = null; private var folder = 0L; private var tag = ""
+    private val models = """{"object":"list","data":[
+        {"id":"chat-a","type":"chat","supported_parameters":["tools"],"modalities":{"input":["text"],"output":["text"]}},
+        {"id":"judge-a","type":"decision","modalities":{"input":["text"],"output":["decision"]}}]}"""
+
+    private fun note(person: String, kind: String, words: String, name: String = "", day: String = "", private: Boolean = false, asked: Boolean = false) =
+        """{"notes":[{"person":"$person","whose":"","who":"known","kind":"$kind","words":"$words","name":"$name","day":"$day"}],"private":$private,"joke":false,"asked":$asked}"""
+    private val read = mapOf(
+        "Ada likes tulips" to note("Ada", "like", "Tulips"), "Sam's son is called Tobi" to note("Sam", "close", "son", "Tobi"),
+        "Remind me to ask Lea about the interview" to note("Lea", "next", "Ask about the interview", asked = true),
+        "Anna likes liquorice" to note("Anna", "like", "Liquorice"), "My friend Nora likes black tea" to note("Nora", "like", "Black tea"),
+        "Note that Lea is allergic to nuts" to note("Lea", "like", "Allergic to nuts", private = true, asked = true),
+    )
+
+    @Before fun up(): Unit = runBlocking {
+        Locale.setDefault(Locale.US); shell("pm grant ${ctx.packageName} android.permission.POST_NOTIFICATIONS")
+        dao.clear(); chats.clearMessages(); chats.clearConversations()
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                val path = request.path.orEmpty().substringBefore('?'); val body = runCatching { request.body.readUtf8() }.getOrDefault("")
+                return when (path) {
+                    "/v1/models" -> MockResponse().setBody(models)
+                    "/v1/systemone" -> MockResponse().setBody("""{"answers":{"other":{"noul":0.1},"worth":{"noul":0.9},"private":{"noul":0.1}}}""")
+                    "/v1/chat/completions" -> {
+                        val reads = PeopleNote.SYSTEM.take(40) in body; if (!reads) asked += body
+                        MockResponse().setHeader("Content-Type", "text/event-stream").setBody(said(if (reads) read.entries.firstOrNull { it.key in body }?.value ?: """{"notes":[]}""" else "All right."))
+                    }
+                    else -> MockResponse().setResponseCode(404).setBody("{}")
+                }
+            }
+        }
+        server.start()
+        val w = PeopleWork(FolderDesk.work(ctx)); folder = w.folder()
+        for ((n, r) in listOf("Ada Berg" to "my sister", "Anna Keller" to "a colleague", "Anna Vogt" to "our neighbour", "Lea Brandt" to "", "Sam Okafor" to "a friend from school")) w.save(folder, add = listOf(FolderEntry(kind = People.PERSON, value = n, words = r, quote = "")))
+    }
+    @After fun down(): Unit = runBlocking { app?.close(); server.close(); shell("settings put system font_scale 1.0"); shell("cmd uimode night no"); dao.clear(); chats.clearMessages(); chats.clearConversations() }
+
+    private fun said(text: String) = """data: {"choices":[{"delta":{"content":${JsonPrimitive(text)}}}]}""" + "\n\n" + """data: {"choices":[{"delta":{},"finish_reason":"stop"}]}""" + "\n\ndata: [DONE]\n\n"
+    private fun shell(cmd: String) = ParcelFileDescriptor.AutoCloseInputStream(inst.uiAutomation.executeShellCommand(cmd)).use { it.readBytes() }
+    private fun open(size: Float, theme: String) {
+        shell("settings put system font_scale $size"); val end = SystemClock.uptimeMillis() + 10_000
+        while (abs(ctx.resources.configuration.fontScale - size) > 0.05f) { check(SystemClock.uptimeMillis() < end) { "no text size $size" }; SystemClock.sleep(40) }
+        val url = InstrumentationRegistry.getArguments().getString("server") ?: server.url("/").toString().trimEnd('/')
+        if (InstrumentationRegistry.getArguments().getString("server") == null) Catalog.put(ModelServer.FIRST, parseList(models)!!.copy(url = url, at = System.currentTimeMillis()), keep = false)
+        Prefs.get(ctx).update { Settings(servers = listOf(ModelServer(ModelServer.FIRST, url, "Local")), jobs = if (url.startsWith("http://127")) emptyMap() else mapOf(ModelJob.Chat to JobPick("", "chat-a")), onboarded = true, restored = false, connectedLine = false, theme = theme, memOn = false, instructions = "") }
+        GatewayLink.all.value = emptyMap(); GatewayLink.set(ModelServer.FIRST, Link.Ok, "2 models")
+        app = ActivityScenario.launch(Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+        new()
+    }
+    private fun named(text: String) = hasText(text, substring = true, ignoreCase = true) or hasContentDescription(text, substring = true, ignoreCase = true)
+    private fun there(m: SemanticsMatcher) = page.onAllNodes(m).fetchSemanticsNodes().isNotEmpty()
+    private fun waits(text: String, ms: Long = 60_000) = page.waitUntil("$text is there", ms) { there(named(text)) }
+    private fun new() { val b = hasClickAction() and (hasText("New chat", ignoreCase = true) or hasContentDescription("New chat")); page.waitUntil("New chat is there", 30_000) { there(b) || there(hasContentDescription("More for Chats")) }
+        if (!there(b)) { page.onAllNodesWithContentDescription("More for Chats").onFirst().performClick(); page.waitUntil("New chat is in the menu", 10_000) { there(b) } }
+        page.onAllNodes(b).onFirst().performClick(); page.waitUntil("the field is there", 20_000) { there(hasSetTextAction()) } }
+    private fun tell(text: String) { val n = asked.size; page.onAllNodes(hasSetTextAction()).onLast().performTextReplacement(text); page.waitUntil("Send is there", 10_000) { there(hasContentDescription("Send")) }
+        page.onAllNodes(hasContentDescription("Send") and hasClickAction()).onLast().performClick(); if (InstrumentationRegistry.getArguments().getString("server") == null) page.waitUntil("the chat model was asked", 30_000) { asked.size > n } }
+    private fun tap(text: String) { waits(text); page.onAllNodes(hasClickAction() and named(text)).onLast().let { runCatching { it.performScrollTo() }; it.performClick() }; page.waitForIdle() }
+    private fun shot(name: String) { if (tag.isEmpty()) return; page.waitUntil("the answer is whole", 20_000) { !there(hasContentDescription("Stop")) }; page.waitForIdle(); runCatching { inst.uiAutomation.waitForIdle(700, 5_000) }
+        File(ctx.getExternalFilesDir(null), "shots").apply { mkdirs() }.resolve("android-people-chat-$name-$tag.png").outputStream().use { inst.uiAutomation.takeScreenshot().compress(Bitmap.CompressFormat.PNG, 100, it) } }
+    private fun of(id: String) = runBlocking { dao.entriesOnce(folder) }.filter { it.kind == id }.sortedBy { it.id }
+
+    @Test fun byHand() = way(1f, "light")
+    @Test fun picturesLight() { tag = "normal-light"; way(1f, "light") }
+    @Test fun picturesDark() { tag = "normal-dark"; way(1f, "dark") }
+    @Test fun picturesLargest() { tag = "largest-light"; way(2f, "light") }
+    @Test fun picturesLargestDark() { tag = "largest-dark"; way(2f, "dark") }
+
+    private fun way(size: Float, theme: String) {
+        open(size, theme)
+        tell("Ada likes tulips"); waits("Noted about Ada Berg"); waits("All right."); shot("1-noted")
+        assertEquals(listOf("Tulips"), of(People.LIKE).map { it.words })
+        assertTrue(asked.last(), "The app has written on the page of Ada Berg" in asked.last())
+        tap("Undo, take this back"); waits("Taken out again"); assertTrue(of(People.LIKE).isEmpty()); shot("2-undone")
+        // The next message is about somebody else, and the model reads that the note is out again.
+        tell("Sam's son is called Tobi"); waits("Noted about Sam Okafor"); assertTrue("The user has taken back what was noted about Ada Berg" in asked.last()); assertEquals("Tobi", of(People.PERSON).last().value)
+        tell("Remind me to ask Lea about the interview"); waits("Noted about Lea Brandt"); waits("For next time"); shot("3-next")
+        tell("Anna likes liquorice"); waits("Which Anna?"); assertTrue(of(People.LIKE).isEmpty()); shot("4-which"); tap("Note it for Anna Vogt"); waits("Noted about Anna Vogt")
+        assertEquals("Anna Vogt", of(People.PERSON).single { it.id == of(People.LIKE).single().about }.value)
+        tell("My friend Nora likes black tea"); waits("Nora is not in Your people"); shot("5-new"); tap("Add Nora"); waits("Noted about Nora"); assertEquals(2, of(People.LIKE).size)
+        tell("Note that Lea is allergic to nuts"); waits("Note this about Lea Brandt?"); assertEquals(2, of(People.LIKE).size); shot("6-private"); tap("Keep it"); page.waitUntil("it is kept", 10_000) { of(People.LIKE).size == 3 }
+        tap("Open the page of Lea Brandt"); waits("Likes"); waits("Allergic to nuts"); shot("7-page")
+    }
+}
