@@ -1,5 +1,12 @@
 package app.caboose.ui
 
+import android.Manifest
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.pm.PackageManager
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
 import android.content.Intent
 import android.graphics.Bitmap
 import androidx.compose.foundation.background
@@ -95,6 +102,11 @@ class ComputerShotsTest {
     /** In the place of the pages. */
     private val only = mutableStateOf<(@Composable () -> Unit)?>(null)
     private val full = mutableStateOf(false)
+    private val noCameraYet = mutableStateOf(false)
+    /** The phone before the camera is allowed. A phone set up for tests has allowed everything, and taking it back stops the app. */
+    private class NoCameraYet(real: Context) : ContextWrapper(real) {
+        override fun checkPermission(permission: String, pid: Int, uid: Int) = if (permission == Manifest.permission.CAMERA) PackageManager.PERMISSION_DENIED else super.checkPermission(permission, pid, uid)
+    }
 
     private fun door(words: String) = ComputerBuild.given(ctx, if (words == "off") "" else "pretend:$words")
     /** The desks live as long as the app, so they have to forget it too. */
@@ -123,7 +135,8 @@ class ComputerShotsTest {
     private fun start() {
         page.runOnIdle { vmApp = AppVm(app).withPage() }
         page.setContent {
-            CabooseTheme(look) { Box(Modifier.fillMaxSize()) { key(round.value) { val alone = only.value; if (alone != null && full.value) alone() else if (alone != null) Box(Modifier.fillMaxSize().background(C.bg)) { Box(Modifier.align(Alignment.BottomCenter).padding(12.dp)) { alone() } } else if (settings.value) SettingsHomePanes(rememberWin(), vmApp, "", {}, {}, {}) else ComputerPages(onBack = { left.value++ }) } } }
+            val real = LocalContext.current; val phone = if (noCameraYet.value) remember(real) { NoCameraYet(real) } else real
+            CompositionLocalProvider(LocalContext provides phone) { CabooseTheme(look) { Box(Modifier.fillMaxSize()) { key(round.value) { val alone = only.value; if (alone != null && full.value) alone() else if (alone != null) Box(Modifier.fillMaxSize().background(C.bg)) { Box(Modifier.align(Alignment.BottomCenter).padding(12.dp)) { alone() } } else if (settings.value) SettingsHomePanes(rememberWin(), vmApp, "", {}, {}, {}) else ComputerPages(onBack = { left.value++ }) } } } }
         }
     }
     private fun open(words: String) { page.runOnIdle { door(words); round.value++ } }
@@ -136,7 +149,7 @@ class ComputerShotsTest {
         wait(ComputerPageWords.TITLE); wait(ComputerPageWords.NEEDS); shot("01-settings")
         tap(ComputerPageWords.TITLE); wait(ComputerPageWords.NEEDS_HOW); wait(ComputerPageWords.HOLD_HOW); shot("02-hold")
         settings.value = false
-        open("camera"); wait(ComputerPageWords.CAMERA_ASK); shot("03-camera-ask")
+        noCameraYet.value = true; open("camera"); wait(ComputerPageWords.CAMERA_ASK); shot("03-camera-ask"); noCameraYet.value = false
         open("nocamera"); wait(ComputerPageWords.CAMERA_OFF); shot("04-camera-off")
         open("othercode"); scan(); wait(ComputerPageWords.OTHER_CODE); shot("05-other-code")
         open("asking"); scan(); wait(ComputerPageWords.ASKING); shot("06-asking")
