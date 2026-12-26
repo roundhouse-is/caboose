@@ -109,7 +109,7 @@ A person who shares a folder shares all of it, so every file in it can be fetche
 | The computer refuses its size | That the limit is on the computer. Its first versions send at most 4 GB |
 | It has more than 20 MB and the phone is on mobile data | It asks once, because that can cost money, and only when there is room for it. The app had no rule for files, only the same question for the download of the speech model |
 | The connection breaks off | It says how much is here. It goes on from there by itself when the computer is reached again or the app is opened again, and **Try again** does it at once |
-| The computer is paused in the middle | It says so. The part that came is thrown away, and the file is fetched anew once the pause is over |
+| The computer is paused in the middle | It says so. The part that came stays while the page is open, and the rest comes once the pause is over. Only a file that changed in the meantime begins anew |
 | The file is gone | It says so. The list is read again, also the one of a search, so the way back shows what is there now |
 | The file was changed there in the meantime | It is fetched anew. The computer names a checksum, and a part is used only for the same one |
 | What came does not fit the checksum | The file arrived damaged. Nothing of it is shown |

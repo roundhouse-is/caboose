@@ -571,18 +571,18 @@ private final class Here {}
         computer.its.change { $0.pause = .obj(("until", .int(end))) }; open.breaks(); await going.value
         #expect(fetch.step == .not(.there(.paused(until: end))))
         #expect(ComputerPageWords.not(.there(.paused(until: end)), "Studio", now: Self.now, zone: .gmt).title == "Studio is paused until 20:00.")
-        #expect(await part.size == 0, "half a file stays"); #expect(desk.view.pause(Self.now) != nil)
+        #expect(await part.size == 3, "what came stays"); #expect(desk.view.pause(Self.now) != nil)
         await listing.more(); #expect(listing.shown.said == .paused(until: end)); #expect(listing.shown.items?.count == 1)
         await listing.look("", ""); #expect(listing.shown.said == .paused(until: end)); #expect(listing.shown.items?.count == 1); #expect(listing.shown.more == "2")
         await fetch.back(); #expect(fetch.step == .not(.there(.paused(until: end))), "tried in the pause")
 
         computer.goesOn(); try await until { desk.view.pause(Self.now) == nil }
-        computer.its.change { $0.more["p-1"] = { _ in Said(200, "abcdef").ends() }; $0.asked = [] }
+        computer.its.change { $0.more["p-1"] = { _ in Said(206, "def").ends() }; $0.asked = [] }
         await fetch.back(); await fetch.back(); await listing.goesOn(); await listing.goesOn()
         guard case .here(let here, _, _) = fetch.step, case .page? = listing.shown.said else { Issue.record("\(fetch.step)"); return }
         #expect(try String(contentsOf: here, encoding: .utf8) == "abcdef")
         let asked = computer.its.value.asked
-        #expect(asked.count { $0.hasSuffix("/call") } == 2, "more than once"); #expect(asked.count { $0.hasPrefix("GET") && $0.hasSuffix("/parcel/p-1") } == 1)
+        #expect(asked.count { $0.hasSuffix("/call") } == 1, "only the list is asked for again"); #expect(asked.count { $0.hasPrefix("GET") && $0.hasSuffix("/parcel/p-1") } == 1)
     }
 
     /// A line that is really gone is no pause.

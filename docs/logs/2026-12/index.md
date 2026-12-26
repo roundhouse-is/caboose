@@ -172,3 +172,4 @@ Entries from December 2026.
 - [Long tables are a list on the phone](26-long-tables-as-a-list.md)
 - [Chats with a computer](25-chats-with-a-computer.md)
 - [Auto mode at a computer](26-auto-mode-at-a-computer.md)
+- [A file waits out a pause at the computer](26-a-file-waits-out-a-pause.md)

@@ -456,16 +456,16 @@ class RealLinesTest {
         val paused = ComputerDesk.Said.Paused(until)
         assertEquals(ComputerFetch.Step.Not(ComputerFetch.Why.There(paused)), fetch.step.value)
         assertEquals("Studio is paused until 20:00.", ComputerPageWords.not(ComputerFetch.Why.There(paused), "Studio", NOW, java.time.ZoneOffset.UTC).title)
-        assertFalse("half a file stays", File(dir, "part").exists()); assertNotNull(desk.view.value.pause(NOW))
+        assertEquals("what came stays", 3L, File(dir, "part").length()); assertNotNull(desk.view.value.pause(NOW))
         listing.more(); assertEquals(paused, listing.shown.value.said); assertEquals(1, listing.shown.value.items?.size)
         listing.look("", ""); assertEquals(paused, listing.shown.value.said); assertEquals(1, listing.shown.value.items?.size); assertEquals("2", listing.shown.value.more)
         fetch.back(); assertEquals("tried in the pause", ComputerFetch.Step.Not(ComputerFetch.Why.There(paused)), fetch.step.value)
 
         computer.pauses(null); desk.view.first { it.pause(NOW) == null }
-        computer.more["p-1"] = { Said(200, "abcdef").ends() }; computer.asked.clear()
+        computer.more["p-1"] = { Said(206, "def").ends() }; computer.asked.clear()
         fetch.back(); fetch.back(); listing.goesOn(); listing.goesOn(); page.cancel()
         assertEquals("abcdef", (fetch.step.value as ComputerFetch.Step.Here).file.readText()); assertTrue(listing.shown.value.said is ComputerDesk.Said.Page)
-        assertEquals("more than once", 2, computer.asked.count { it.endsWith("/call") }); assertEquals(1, computer.asked.count { it.startsWith("GET") && it.endsWith("/parcel/p-1") })
+        assertEquals("only the list is asked for again", 1, computer.asked.count { it.endsWith("/call") }); assertEquals(1, computer.asked.count { it.startsWith("GET") && it.endsWith("/parcel/p-1") })
     }
 
     /** A line that is really gone is no pause. */

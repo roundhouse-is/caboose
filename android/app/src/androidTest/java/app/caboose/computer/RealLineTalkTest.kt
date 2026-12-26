@@ -173,8 +173,8 @@ class RealLineTalkTest {
         val parcel = (desk.open(shared.id, file.path) as ComputerDesk.Said.Ready).parcel; var bytes = 0L
         assertEquals(ComputerDesk.Said.Done, desk.bytes(parcel.parcel, 0) { bytes += it.size }); assertEquals(parcel.bytes, bytes); says("a file of $bytes bytes")
 
-        // A pause of the computer, and then one for this phone, both with a file on its way. What is listed stays, no half file does, and what was
-        // refused comes once after it.
+        // A pause of the computer, and then one for this phone, both with a file on its way. What is listed and what came of the file stay, and
+        // what was refused comes once after it.
         one.files("fileIsAdded", ""","phone":$phone,"folder":"own","path":"Film.mp4","bytes":3000000""")
         val large = (desk.list("own", "") as ComputerDesk.Said.Page).items.first { it.name == "Film.mp4" }; assertEquals(3_000_000L, large.bytes)
         suspend fun pauses(what: String, begins: suspend () -> Unit, isOver: suspend () -> Unit) {
@@ -185,13 +185,13 @@ class RealLineTalkTest {
             one.holds(true); val going = async(Dispatchers.IO) { fetch.go() }; one.isAtAFile(); assertTrue("${fetch.step.value}", fetch.step.value is ComputerFetch.Step.Going)
             begins(); going.await(); one.holds(false)
             val why = ((fetch.step.value as? ComputerFetch.Step.Not)?.why as? ComputerFetch.Why.There)?.said
-            assertTrue("$what: ${fetch.step.value}", why is ComputerDesk.Said.Paused); assertEquals("half a file stays", 0, File(place, "part").length())
+            assertTrue("$what: ${fetch.step.value}", why is ComputerDesk.Said.Paused); val part = File(place, "part").length(); assertTrue("$part of ${large.bytes} bytes stay", part in 1 until large.bytes)
             listing.look("", ""); assertTrue("${listing.shown.value.said}", listing.shown.value.said is ComputerDesk.Said.Paused); assertEquals(shown, listing.shown.value.items)
             assertTrue(desk.open("own", large.path) is ComputerDesk.Said.Paused)
             assertTrue("$what: the page says it", desk.view.value.standing(true, now()) is Standing.Paused); assertEquals(1, opened)
             isOver(); until("$what is over") { it.pause(now()) == null }
             fetch.back(); fetch.back(); listing.goesOn(); listing.goesOn()
-            assertEquals("$what", large.bytes, (fetch.step.value as? ComputerFetch.Step.Here)?.bytes); assertEquals(2, opened)
+            assertEquals("$what", large.bytes, (fetch.step.value as? ComputerFetch.Step.Here)?.bytes); assertEquals("it goes on from there", 1, opened)
             assertTrue(listing.shown.value.said is ComputerDesk.Said.Page); fetch.close(); says("$what, with a file of ${large.bytes} bytes on its way")
         }
         pauses("a pause of the computer", { one.intends("pause", ""","length":"hour"""") }) { one.intends("goOn") }

@@ -205,8 +205,8 @@ import Testing
         let bytes = Watched<Int64>(0)
         #expect(await desk.bytes(parcel.parcel, from: 0) { d in bytes.change { $0 += Int64(d.count) } } == .done); #expect(bytes.value == parcel.bytes); says("a file of \(bytes.value) bytes")
 
-        // A pause of the computer, and then one for this phone, both with a file on its way. What is listed stays, no half file does, and what
-        // was refused comes once after it.
+        // A pause of the computer, and then one for this phone, both with a file on its way. What is listed and what came of the file stay, and
+        // what was refused comes once after it.
         try await one.files("fileIsAdded", #","phone":\#(phone),"folder":"own","path":"Film.mp4","bytes":3000000"#)
         guard case .page(let own, _) = await desk.list("own", "") else { Issue.record("no list of its own folder"); return }
         let large = try #require(own.first { $0.name == "Film.mp4" }); #expect(large.bytes == 3_000_000)
@@ -220,13 +220,13 @@ import Testing
             if case .going = fetch.step {} else { Issue.record("\(what): \(fetch.step)") }
             try await begins(); await going.value; try await one.holds(false)
             guard case .not(.there(.paused)) = fetch.step else { Issue.record("\(what): \(fetch.step)"); return }
-            #expect(await part.size == 0, "half a file stays")
+            let came = await part.size; #expect(came > 0 && came < large.bytes, "\(came) of \(large.bytes) bytes stay")
             await listing.look("", ""); #expect(listing.shown.said?.isPause == true); #expect(listing.shown.items == shown)
             #expect(await desk.open("own", large.path).isPause); #expect(opened == 1)
             try await isOver(); try await until("\(what) is over") { desk.view.pause(self.now()) == nil }
             await fetch.back(); await fetch.back(); await listing.goesOn(); await listing.goesOn()
             guard case .here(_, _, let bytes) = fetch.step, case .page? = listing.shown.said else { Issue.record("\(what): \(fetch.step)"); return }
-            #expect(bytes == large.bytes); #expect(opened == 2); await fetch.close(); says("\(what), with a file of \(bytes) bytes on its way")
+            #expect(bytes == large.bytes); #expect(opened == 1, "it goes on from there"); await fetch.close(); says("\(what), with a file of \(bytes) bytes on its way")
         }
         try await pauses("a pause of the computer", { try await one.intends("pause", #","length":"hour""#) }) { try await one.intends("goOn") }
         let calls = try #require(lines.line(id, key))

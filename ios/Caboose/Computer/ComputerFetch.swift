@@ -327,8 +327,8 @@ actor ComputerPart {
 
     private func not(_ said: ComputerDesk.Said, _ total: Int64) async -> Step {
         let here = await part.size, cut = said == .notReached && here > 0
-        // Nothing of the file waits out a pause here. It comes anew after it.
-        if let pause = said.isPause ? said : cut ? await paused() : nil { await part.drop(); parcel = nil; sum = ""; return .not(.there(pause)) }
+        // The computer keeps the parcel over a pause, so what is here stays, as after a lost line. The sum at the end proves that both parts belong together.
+        if let pause = said.isPause ? said : cut ? await paused() : nil { return .not(.there(pause)) }
         return .not(cut ? .brokeOff(here, of: total) : .there(said))
     }
 }

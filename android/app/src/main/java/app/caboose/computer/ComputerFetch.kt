@@ -235,8 +235,8 @@ class ComputerFetch(
     private suspend fun not(said: ComputerDesk.Said, total: Long): Step {
         val cut = said == ComputerDesk.Said.NotReached && part.length() > 0
         val pause = said as? ComputerDesk.Said.Paused ?: if (cut) paused() else null
-        // Nothing of the file waits out a pause here. It comes anew after it.
-        if (pause != null) { part.delete(); parcel = null; sum = ""; return Step.Not(Why.There(pause)) }
+        // The computer keeps the parcel over a pause, so what is here stays, as after a lost line. The sum at the end proves that both parts belong together.
+        if (pause != null) return Step.Not(Why.There(pause))
         return Step.Not(if (cut) Why.BrokeOff(part.length(), total) else Why.There(said))
     }
 
