@@ -11,13 +11,14 @@ class PeopleNoteTest {
     private val all = Json.parseToJsonElement(javaClass.getResource("/people-notes.json")!!.readText()).jsonObject
     private val today = LocalDate.parse(all.text("today"))
     private fun JsonObject.text(k: String) = this[k]?.jsonPrimitive?.content.orEmpty()
-    private val book = People.Book(all["entries"]!!.jsonArray.map { it.jsonObject }.map { e ->
+    private fun entries(o: JsonObject, k: String) = o[k]!!.jsonArray.map { it.jsonObject }.map { e ->
         FolderEntry(id = e["id"]!!.jsonPrimitive.long, kind = e.text("kind"), label = e.text("label"), words = e.text("words"), value = e.text("value"), about = e["about"]?.jsonPrimitive?.long ?: 0,
             quote = "", source = FolderEntry.ADDED, at = today.atTime(12, 0).toInstant(ZoneOffset.UTC).toEpochMilli())
-    }, today, ZoneOffset.UTC)
+    }
+    private val book = People.Book(entries(all, "entries"), today, ZoneOffset.UTC)
 
     private fun shown(c: JsonObject): List<String> {
-        val text = c.text("text"); val say = c["other"]?.let { PeopleNote.Say(it.jsonPrimitive.double, c["worth"]!!.jsonPrimitive.double, c["private"]!!.jsonPrimitive.double) }
+        val text = c.text("text"); val say = c["other"]?.let { PeopleNote.Say(it.jsonPrimitive.double, c["worth"]!!.jsonPrimitive.double, c["private"]!!.jsonPrimitive.double, c["doubt"]?.jsonPrimitive?.double ?: 0.1) }
         if (!PeopleNote.reads(text, book, say)) return listOf("not read")
         return PeopleNote.of("${c["raw"]}", text, book, today, say)!!.map { PeopleNote.settled(it, c["odds"]?.jsonObject?.mapValues { (_, v) -> v.jsonPrimitive.double }) }.map { f ->
             val card = PeopleCard(1, 1, if (f.state == PeopleNote.KEEP) PeopleCard.KEPT else f.state, f.person, f.name, f.notes, f.options, f.secret)
@@ -29,6 +30,13 @@ class PeopleNoteTest {
     @Test fun whomAMessageIsAbout() {
         val wrong = all["cases"]!!.jsonArray.map { it.jsonObject }.mapNotNull { c -> val got = shown(c); if (got == c["expect"]!!.jsonArray.map { it.jsonPrimitive.content }) null else "${c.text("text")} (${c.text("why")}): $got" }
         assertEquals(wrong.joinToString("\n"), 0, wrong.size)
+    }
+
+    @Test fun undoTakesBackOnlyWhatTheCardWrote() = all["undo"]!!.jsonArray.map { it.jsonObject }.forEach { c ->
+        val card = PeopleCard(1, 1, PeopleCard.KEPT, c["person"]!!.jsonPrimitive.long, "Nora", emptyList(), added = c["added"]!!.jsonArray.map { it.jsonPrimitive.long }, was = entries(c, "was"), wrote = entries(c, "wrote"))
+        val b = card.back(entries(c, "held")); val name = c.text("name")
+        assertEquals(name, c["put"]!!.jsonArray.map { it.jsonPrimitive.content } to c["drop"]!!.jsonArray.map { it.jsonPrimitive.long }.toSet(), b.put.map { it.value } to b.drop)
+        assertEquals(name, c.text("title") to c.text("stay"), PeopleCard.title(card.copy(state = PeopleCard.UNDONE, all = b.all)) to b.stay)
     }
 
     @Test fun anotherBirthdayTakesThePlaceOfTheOneOnThePage() {

@@ -54,6 +54,15 @@ final class PeopleShotsUITests: BillsWalk {
     func testChatNormal() { chat("normal") }
     func testChatLargest() { chat("large") }
 
+    /// The search on Chats finds a person by their name, or by the name of somebody close to them.
+    func testSearchNormal() { search("normal") }
+    func testSearchLargest() { search("large") }
+    private func search(_ size: String) {
+        tag = size; open("", "Settings", ["CABOOSE_SEED_PEOPLE": "search"])
+        let field = app.searchFields["Search chats, files, About me"].firstMatch; if !field.waitForExistence(timeout: 2) || !field.isHittable { app.swipeDown() }; field.tap(); field.typeText("Sam")
+        seen("Your people \u{B7} 1"); shot("30-search", page: false); with("Sam Okafor").tap(); seen("Close to Sam")
+    }
+
     /// People from the picker of iOS, with their birthdays, and no permission is asked. The simulator has these two by itself.
     func testContactsNormal() {
         tag = "normal"; start("empty", "Nobody here yet"); with("From your contacts").tap()
@@ -79,21 +88,25 @@ final class PeopleShotsUITests: BillsWalk {
         guard r.body.contains("Answer with JSON only: {") else { return .words("All right.") }
         let read = ["Ada likes tulips": note("Ada", "like", "Tulips"), "Sam's son is called Tobi": note("Sam", "close", "son", name: "Tobi"),
                     "Remind me to ask Lea about the interview": note("Lea", "next", "Ask about the interview", asked: true), "Anna likes liquorice": note("Anna", "like", "Liquorice"),
-                    "My friend Nora likes black tea": note("Nora", "like", "Black tea"), "Note that Lea is allergic to nuts": note("Lea", "like", "Allergic to nuts", secret: true, asked: true)]
+                    "My friend Nora likes black tea": note("Nora", "like", "Black tea"), "Nora collects old maps": note("Nora", "like", "Old maps"), "Note that Lea is allergic to nuts": note("Lea", "like", "Allergic to nuts", secret: true, asked: true)]
         return .words(read.first { r.body.contains($0.key) }?.value ?? #"{"notes":[]}"#)
     }
     /// What a chat tells about somebody goes to their page: the card with Undo and Open, and each question it asks first.
     private func chat(_ size: String) {
         tag = size; server.models(Self.models)
-        server.on("/v1/systemone") { _ in .json(200, #"{"answers":{"other":{"noul":0.1},"worth":{"noul":0.9},"private":{"noul":0.1}}}"#) }
+        server.on("/v1/systemone") { _ in .json(200, #"{"answers":{"other":{"noul":0.1},"worth":{"noul":0.9},"private":{"noul":0.1},"doubt":{"noul":0.1}}}"#) }
         server.on("/v1/chat/completions") { Self.reply($0) }
+        // The first message is read only when its answer is on the screen.
+        server.hold("/v1/systemone")
         open("", "What are we working on?", served: true, ["CABOOSE_SEED_PEOPLE": "chat"])
-        say("Ada likes tulips"); seen("Noted about Ada Berg"); seen("All right."); shot("chat-1-noted")
+        say("Ada likes tulips"); seen("All right."); XCTAssert(server.chats.contains { $0.body.contains("Ada Berg: in the user's folder") }); server.release("/v1/systemone"); seen("Noted about Ada Berg"); shot("chat-1-noted")
         press("Undo, take this back from Ada Berg"); seen("Taken out again"); shot("chat-2-undone")
         again("Sam's son is called Tobi"); seen("Noted about Sam Okafor"); XCTAssert(server.chats.contains { $0.body.contains("took back what was noted about Ada Berg") || $0.body.contains("taken back what was noted about Ada Berg") })
         again("Remind me to ask Lea about the interview"); seen("Noted about Lea Brandt"); shot("chat-3-next")
         again("Anna likes liquorice"); seen("Which Anna?"); shot("chat-4-which"); press("Note it for Anna Vogt"); seen("Noted about Anna Vogt")
         again("My friend Nora likes black tea"); seen("Nora is not in Your people"); shot("chat-5-new"); press("Add Nora"); seen("Noted about Nora")
+        // Undo leaves what came to the page since.
+        again("Nora collects old maps"); seen("Old maps"); let undo = app.buttons.matching(NSPredicate(format: "label == %@", "Undo, take this back from Nora")).element(boundBy: 0); bring(undo); undo.tap(); seen("Nora stays in Your people"); shot("chat-8-stays")
         again("Note that Lea is allergic to nuts"); seen("Note this about Lea Brandt?"); shot("chat-6-private"); press("Keep it"); XCTAssert(app.buttons["Keep it"].waitForNonExistence(timeout: patience))
         let open = app.buttons.matching(NSPredicate(format: "label == %@", "Open the page of Lea Brandt")); let last = open.element(boundBy: open.count - 1); bring(last); last.tap(); seen("Likes"); seen("Allergic to nuts"); shot("chat-7-page")
     }

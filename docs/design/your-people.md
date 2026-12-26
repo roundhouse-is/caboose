@@ -25,7 +25,7 @@ There is no order by closeness, no score and no sign of who was not called.
 
 ## The page of a person
 
-Only parts with something in them show. The order is what helps right before a meeting: who they are, the next date, **For next time**, **Open between you**, **Close to** them, **Dates**, **Likes**, **Done**. When nothing but the birthday is known, the page offers four things to write. With a birthday or something they like, **Gift ideas** opens a chat for a gift. In every form the first field is ready to type in.
+Only parts with something in them show. The order is what helps right before a meeting: who they are, the next date, **For next time**, **Open between you**, **Close to** them, **Dates**, **Likes**, **Done**. When nothing but the birthday is known, the page offers four things to write, and the birthday where that is missing. With a birthday or something they like, **Gift ideas** opens a chat for a gift. In every form the first field is ready to type in.
 
 | Rule | Why |
 |---|---|
@@ -44,7 +44,7 @@ A question from the folder gets its text at the tail of the message, as every fo
 
 ## Noted from a chat
 
-"Ada likes tulips", "Sam's son is called Tobi" or "remind me to ask Lea about the interview" goes to the page of that person. A card under the message says what was noted and about whom, with **Undo** and **Open**. The aim is no note at the wrong person: a note that is missed costs one line of typing, a wrong one may never be found.
+"Ada likes tulips", "Sam's son is called Tobi" or "remind me to ask Lea about the interview" goes to the page of that person. A card under the message says what was noted and about whom, with **Undo** and **Open**. The answer does not wait for it: the message is read beside it, and the card comes when that is done, a few seconds later as a rule. The aim is no note at the wrong person: a note that is missed costs one line of typing, a wrong one may never be found.
 
 | Step | What decides |
 |---|---|
@@ -52,17 +52,22 @@ A question from the folder gets its text at the tail of the message, as every fo
 | What is said, and of whom? | The fast chat model reads that one message. It may name only a person, a kind, words, a name and a day |
 | Is it true to the message? | Code. Person, name, day and words must stand in the message, or the note is dropped |
 | Which person? | Code, by the names of the folder. Two people of one name, or nobody: one question with a button for each choice |
-| Is it private? | The model or the decision model. Illness, faith, debts or a quarrel is noted only when the person asked for a note, and after one tap |
+| Is it meant so? | The model and the decision model. What may be irony, or of a film or a book, is asked first |
+| Is it private? | The model or the decision model. Illness, faith, debts or a quarrel is noted only when the person asked for a note, and after one tap. When the model finds nothing to note in such a request, the card asks about the person's own sentence |
 
 | Said | What happens |
 |---|---|
 | About somebody of the folder, for sure | Noted, with **Undo** |
 | About one of two people of that name | "Which Anna?" |
 | About somebody who is not there | "Nora is not in Your people", with **Add Nora** |
-| A question, or no decision model to ask | "Note this about Ada?" with one tap |
+| A question, perhaps irony or a film, something for next time that nobody asked to note, a day in the next two weeks, or no decision model to ask | "Note this about Ada?" with one tap |
+| Lent, owed or promised | The person's own sentence, whole. Other words easily turn round who promised it to whom. When the sentence tells something private besides, such as "Jonas is broke and has asked me for money", one tap first |
+| A meal, a visit, a call, who comes when | Nothing |
 | About oneself, somebody famous, a joke, a message to write | Nothing |
 
-The model that answers reads what the card says, so it does not say something else. The `folder` tool can write a note as well when the person asks for it in other words, by the same rules. A message of more than 600 characters is not read for this, and neither is a file or a pasted text: that is seldom the person telling about a friend.
+**Undo** takes back what the card wrote and nothing else. What the person changed since stays, and somebody who came in with the card stays when there is more on their page by now. The card then says so in one line.
+
+The model that answers cannot know yet what comes of the message, so it reads only that a card will show it. With the next message it reads what was noted, asked or taken back. The part of a chat that was sent before stays as it was. The `folder` tool can write a note as well when the person asks for it in other words, by the same rules. A message of more than 600 characters is not read for this, and neither is a file or a pasted text: that is seldom the person telling about a friend.
 
 ## From the contacts and the calendar
 
@@ -73,16 +78,16 @@ The model that answers reads what the card says, so it does not say something el
 | What comes in | The name, and on iPhone the birthday. Android 15 gives the birthday only when Caboose may read the contacts already, which it does not ask for here | The name, and the day without the year, since the year of an event is seldom that of the birth |
 | Offered by itself | Never | In the list, only where Caboose may read the calendar already. **No thanks** and unticked names are not offered again |
 
-Whose birthday an event is stands in its title, in English or German. Somebody who is on the list already, also close to somebody or put away, does not come in twice. Only a birthday that is missing is added to their page.
+Whose birthday an event is stands in its title, in English or German. A contact that is written "Sommer, Lea" comes in as Lea Sommer. Somebody who is on the list already, also close to somebody or put away, does not come in twice. Only a birthday that is missing is added to their page.
 
 ## Birthdays and gifts
 
 | Where | What |
 |---|---|
-| Your turn | One row for each birthday, on the day before and on the day, with **Done**. A birthday that is in the folder and in one or more calendars is one |
+| Your turn | One row for each birthday, on the day before and on the day, with **Done**. A birthday that is in the folder and in one or more calendars is one, also where one calendar says "Anna's birthday" and another "Geburtstag von Anna Keller" |
 | Notice | One, at 18:00 on the evening before, as for an appointment. On a locked phone: "Tomorrow: a birthday". Off with **Reminders** of the folder |
 | Gift row | With gift reminders on, 14 days before, also for people of the folder. It ends when the birthday row begins. Stopped or skipped for one source holds for all |
-| Gift ideas | What the person wrote that they like, or do not, goes along with the question. Nothing else of the page does |
+| Gift ideas | What the person wrote that they like, or do not, goes along with the question. Nothing else of the page does. From a birthday of the calendar only when name and day are those of the person, since another Anna can have a birthday too |
 
 ## Not here
 

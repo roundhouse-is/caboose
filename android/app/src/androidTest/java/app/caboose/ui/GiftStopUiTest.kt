@@ -76,7 +76,15 @@ class GiftStopUiTest {
         File(ctx.getExternalFilesDir(null), "shots").apply { mkdirs() }.resolve("$name.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
+    /** The gift is some days ahead, so its row is under Later, which opens with a tap. */
+    private fun openLater() {
+        waitText("Show all", substring = false)
+        rule.onAllNodesWithText("Show all", useUnmergedTree = true).onFirst().performScrollTo().performClick()
+        waitText("Show less", substring = false)
+    }
+
     private fun openMenu() {
+        openLater()
         waitText("A gift: Mia's birthday")
         rule.onAllNodesWithContentDescription("More for A gift: Mia's birthday", substring = true, useUnmergedTree = true).onFirst().performScrollTo().performClick()
         waitText("No gifts for Mia", substring = false)
@@ -94,6 +102,7 @@ class GiftStopUiTest {
 
     @Test fun giftIdeasOpensAChatWithTheQuestion() {
         launch("gift_turn")
+        openLater()
         waitText("A gift: Mia's birthday")
         rule.onAllNodesWithText("Gift ideas", useUnmergedTree = true).onFirst().performScrollTo().performClick()
         waitText("Gift ideas for ")

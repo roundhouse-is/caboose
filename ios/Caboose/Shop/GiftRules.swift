@@ -31,12 +31,23 @@ nonisolated enum GiftDays {
 
     /// Somebody of Your people with their next birthday.
     struct Known: Equatable, Sendable { var key = "", name = "", day = "" }
-    static func known(_ b: People.Birthday) -> Known { Known(key: "person:\(Int64(b.who.at.timeIntervalSince1970 * 1000))", name: b.name, day: b.day.iso) }
+    private static func key(_ p: FolderEntry) -> String { "person:\(Int64((p.at.timeIntervalSince1970 * 1000).rounded()))" }
+    static func known(_ b: People.Birthday) -> Known { Known(key: key(b.who), name: b.name, day: b.day.iso) }
 
     /// What a gift for `p` is for: their next birthday, or nothing special where that is not known.
     static func target(_ p: People.Person, _ book: People.Book) -> GiftTarget {
-        guard let b = book.birthdays.first(where: { $0.who.id == p.id }) else { return GiftTarget(occasion: GiftWord.other, title: p.name, person: p.name) }
+        guard let b = book.birthdays.first(where: { $0.who.id == p.id }) else { return GiftTarget(occasion: GiftWord.other, title: p.name, eventKey: key(p.entry), person: p.name) }
         return GiftTarget(occasion: GiftWord.birthday, title: "\(p.name)'s birthday", day: b.day.iso, eventKey: known(b).key, person: p.name)
+    }
+
+    /// Whom of `book` a gift for `t` is for, nil where only a name says so: another Anna can have a birthday in the calendar. A calendar event is
+    /// theirs with the name and the day.
+    static func whose(_ t: GiftTarget, _ book: People.Book) -> People.Person? {
+        let all = book.people.flatMap { [$0] + $0.close }
+        if t.eventKey.hasPrefix("person:") { return all.first { key($0.entry) == t.eventKey } }
+        guard let day = Day(t.day) else { return nil }
+        let l = book.birthdays.filter { People.next($0.day.iso, today: day) == day && same(Event(title: t.title, day: t.day), day, Known(name: $0.name, day: t.day)) }
+        return l.count == 1 ? all.first { $0.id == l[0].who.id } : nil
     }
 
     /// The event is the birthday of `k`: it has the whole name, or on the same day the first name.
@@ -44,6 +55,12 @@ nonisolated enum GiftDays {
         let said = Set(People.words(e.title)), name = People.words(k.name)
         guard let first = name.first else { return false }
         return name.count > 1 && said.isSuperset(of: name) || day.iso == k.day && said.contains(first)
+    }
+
+    /// The words of the name whose birthday the event is, else of its title.
+    private static func name(_ e: Event) -> [String] {
+        let w = People.words(GiftStop.person(e.title))
+        return w.isEmpty ? [e.title.trimmingCharacters(in: .whitespaces).lowercased()] : w
     }
 
     private static func day(_ y: Int, _ m: Int, _ d: Int) -> Day? {
@@ -72,12 +89,13 @@ nonisolated enum GiftDays {
             guard let d = Day(k.day), now < d.plus(days: -1) else { continue }
             add([k.key] + yearly.filter { same($0.0, $0.1, k) }.map { key($0.0) }, "\(k.name)'s birthday", d)
         }
-        var seen: [String: Int] = [:], groups: [(title: String, day: Day, keys: [String])] = []
-        for (e, d) in yearly where !people.contains(where: { same(e, d, $0) }) {
-            let who = GiftStop.person(e.title), at = (who.isEmpty ? e.title.trimmingCharacters(in: .whitespaces) : who).lowercased() + "\u{1F}" + d.iso
-            if let i = seen[at] { groups[i].keys.append(key(e)) } else { seen[at] = groups.count; groups.append((e.title, d, [key(e)])) }
+        // "Anna's birthday" and "Geburtstag von Anna Keller" are one, unless two of a longer name are on that day.
+        for (d, all) in Dictionary(grouping: yearly.filter { e, d in !people.contains { same(e, d, $0) } }, by: \.1) {
+            let full = Set(all.map { name($0.0) })
+            var groups: [[String]: [Event]] = [:]
+            for (e, _) in all { let n = name(e), l = full.filter { $0.count > n.count && $0.starts(with: n) }; groups[l.count == 1 ? l.first! : n, default: []].append(e) }
+            for g in groups.values { add(g.map(key), g.reduce(g[0]) { name($1).count > name($0).count ? $1 : $0 }.title, d) }
         }
-        for g in groups { add(g.keys, g.title, g.day) }
         var christmas = day(now.year, 12, 25)!
         if christmas < now { christmas = day(now.year + 1, 12, 25)! }
         let start = day(christmas.year, 12, 1)!
@@ -94,9 +112,9 @@ nonisolated enum GiftDays {
 nonisolated enum GiftStop {
     struct Words: Equatable, Sendable { var person = "", menu = "", said = "", listed = "" }
 
-    /// Only the shape "<name>'s birthday" says the title is a person, as the iPhone Birthdays calendar and most people write it.
+    /// "<name>'s birthday", as the iPhone Birthdays calendar has it, or one of the other shapes that `PeopleTake` knows, as "Geburtstag Anna".
     static func person(_ title: String) -> String {
-        guard let m = title.firstMatch(of: /^\s*(.+?)\s*['\u{2019}]s\s+birthday\s*$/.ignoresCase()) else { return "" }
+        guard let m = title.firstMatch(of: /^\s*(.+?)\s*['\u{2019}]s\s+birthday\s*$/.ignoresCase()) else { return PeopleTake.whose(title) ?? "" }
         return String(m.1).trimmingCharacters(in: .whitespaces)
     }
 

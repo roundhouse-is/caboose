@@ -27,7 +27,15 @@ final class GiftStopUITests: ScreenTest {
         app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", label)).firstMatch
     }
 
+    /// The gift is some days ahead, so its row is under Later, which opens with a tap.
+    private func openLater() {
+        let later = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Later, '")).firstMatch
+        XCTAssert(later.waitForExistence(timeout: patience), "Later is not in Your turn")
+        if later.value as? String == "Closed" { later.tap() }
+    }
+
     private func openMenu() {
+        openLater()
         let title = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "A gift: Mia's birthday")).firstMatch
         XCTAssert(title.waitForExistence(timeout: patience), "the gift row is not in Your turn")
         title.press(forDuration: 1.0)
@@ -45,6 +53,7 @@ final class GiftStopUITests: ScreenTest {
 
     func testGiftIdeasOpensAChatWithTheQuestion() {
         launchSeed("gift_turn")
+        openLater()
         seen("A gift: Mia's birthday")
         let ideas = app.buttons["Gift ideas"].firstMatch
         XCTAssert(ideas.waitForExistence(timeout: patience), "Gift ideas is not on the row")

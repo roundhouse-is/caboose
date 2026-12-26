@@ -41,6 +41,8 @@ import app.caboose.computer.JobRun
 import app.caboose.data.*
 import app.caboose.folders.FolderOffers
 import app.caboose.folders.FolderTool
+import app.caboose.folders.PeopleCard
+import app.caboose.folders.PeopleDesk
 import app.caboose.folders.PrivatePapers
 import app.caboose.skills.SkillFull
 import app.caboose.skills.SkillOpen
@@ -1251,7 +1253,8 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
             val mode = when (Modes.of(msgs[u].mediaPath)) { Modes.SEARCH -> "Search"; Modes.PHONE -> "Phone"; else -> "Text" }
             DocAgain.put(id, msgs.drop(u + 1).takeWhile { it.role != "user" }.mapNotNull { DocCard.of(it)?.doc })
             // A job at a computer goes on whatever the answer says, and its card is the only place for its Undo.
-            val (jobs, old) = msgs.drop(first).partition { it.kind == JobNote.KIND }
+            // What was noted about somebody of Your people stays noted, so its card and Undo stay too.
+            val (jobs, old) = msgs.drop(first).partition { it.kind == JobNote.KIND || PeopleCard.of(it.content)?.state == PeopleCard.KEPT }
             jobs.forEach { j -> JobNote.of(j.content)?.let { JobRun.handed -= it.work } }
             old.forEach { if (it.kind == ResearchJob.KIND) ResearchWorker.cancel(ctx, it.id); dao.deleteMessage(it.id) }
             send(text, atts, mode, ref = msgs[u].mediaPath?.takeIf { it.startsWith("ui:") }, jobs = jobs.map { it.id })
@@ -1848,6 +1851,7 @@ class LiveVm(app: Application) : AndroidViewModel(app) {
     private var clock: Job? = null
     private var convId: String? = null
     val look = LookSession(viewModelScope)
+    init { viewModelScope.launch { PeopleDesk.placed.collect { if (it.conversationId == convId && folder.value == null) folder.value = it } } }
 
     val on get() = loop?.isActive == true
 

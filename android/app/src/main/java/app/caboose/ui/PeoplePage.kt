@@ -172,6 +172,7 @@ private fun PersonPage(page: People.Page, v: PeopleView) {
     if (p.all.all { it.id == p.id || it.id == p.birthday?.id }) {
         Text("Nothing else is written here yet.", style = T.body, color = C.text2)
         if (!v.closed && !p.away) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (p.birthday == null) SheetRow("Birthday", "The day, with or without the year") { nav.sheet = "edit:${p.id}" }
             SheetRow(FolderAdd.NEXT.label, FolderAdd.NEXT.note) { nav.sheet = "next:${p.id}" }
             SheetRow(FolderAdd.CLOSE.label, FolderAdd.CLOSE.note) { nav.sheet = "new:${p.id}" }
             SheetRow(FolderAdd.DATE.label, FolderAdd.DATE.note) { nav.sheet = "date:${p.id}" }

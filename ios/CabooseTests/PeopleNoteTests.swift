@@ -10,14 +10,17 @@ import Testing
         let url = try #require(Bundle(for: Here.self).url(forResource: "people-notes", withExtension: "json"))
         all = try #require(JSON.parse(String(contentsOf: url, encoding: .utf8))); today = try #require(Day(all["today"]?.text ?? ""))
         let at = Moment(today, 720).date(.gmt)
-        book = People.Book((all["entries"]?.items ?? []).map { o in
+        book = People.Book(Self.entries(all["entries"], at), today: today, zone: .gmt)
+    }
+    private static func entries(_ l: JSON?, _ at: Date) -> [FolderEntry] {
+        (l?.items ?? []).map { o in
             var e = FolderEntry(kind: FolderEntry.Kind(rawValue: o["kind"]?.text ?? "")!, label: o["label"]?.text ?? "", words: o["words"]?.text ?? "", value: o["value"]?.text ?? "", quote: "", mail: 0, at: at)
             e.id = Int(o["id"]?.double ?? 0); e.about = o["about"]?.double.map { Int($0) }; return e
-        }, today: today, zone: .gmt)
+        }
     }
 
     private func shown(_ c: JSON) -> [String] {
-        let text = c["text"]?.text ?? "", say = c["other"]?.double.map { PeopleNote.Say(other: $0, worth: c["worth"]?.double ?? 0, secret: c["private"]?.double ?? 0) }
+        let text = c["text"]?.text ?? "", say = c["other"]?.double.map { PeopleNote.Say(other: $0, worth: c["worth"]?.double ?? 0, secret: c["private"]?.double ?? 0, doubt: c["doubt"]?.double ?? 0.1) }
         guard PeopleNote.reads(text, book, say) else { return ["not read"] }
         let odds = c["odds"]?.fields.map { Dictionary(uniqueKeysWithValues: $0.map { ($0.key, $0.value.double ?? 0) }) }
         return (PeopleNote.of(c["raw"]?.encoded ?? "", text, book, today, say) ?? []).map { PeopleNote.settled($0, odds) }.map { f in
@@ -31,6 +34,19 @@ import Testing
         let cases = all["cases"]?.items ?? []
         #expect(cases.count > 100)
         for c in cases { #expect(shown(c) == (c["expect"]?.items ?? []).compactMap(\.text), "\(c["text"]?.text ?? "") \(c["why"]?.text ?? "")") }
+    }
+
+    @Test func undoTakesBackOnlyWhatTheCardWrote() {
+        let at = Date(timeIntervalSince1970: 0), cases = all["undo"]?.items ?? []
+        #expect(cases.count > 5)
+        func ids(_ c: JSON, _ k: String) -> [Int] { (c[k]?.items ?? []).compactMap(\.double).map { Int($0) } }
+        for c in cases {
+            var card = PeopleCard(folder: UUID(), state: .kept, person: Int(c["person"]?.double ?? 0), name: "Nora", notes: [], added: ids(c, "added"), was: Self.entries(c["was"], at), wrote: Self.entries(c["wrote"], at))
+            let b = card.back(Self.entries(c["held"], at)), name = Comment(rawValue: c["name"]?.text ?? "")
+            #expect(b.put.map(\.value) == (c["put"]?.items ?? []).compactMap(\.text) && b.drop == Set(ids(c, "drop")), name)
+            card.state = .undone; card.all = b.all
+            #expect(card.title == c["title"]?.text && b.stay == c["stay"]?.text, name)
+        }
     }
 
     @Test func anotherBirthdayTakesThePlaceOfTheOneOnThePage() throws {

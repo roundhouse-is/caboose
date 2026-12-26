@@ -1,7 +1,9 @@
 package app.caboose.shop
 
 import app.caboose.agent.FoundLinks
+import app.caboose.folders.FolderEntry
 import app.caboose.folders.People
+import app.caboose.folders.PeopleTake
 import app.caboose.suggestions.SuggestionContext
 import app.caboose.suggestions.SuggestionDecision
 import app.caboose.suggestions.SuggestionKind
@@ -51,16 +53,28 @@ object GiftDays {
 
     /** Somebody of Your people with their next birthday. */
     data class Known(val key: String, val name: String, val day: String)
-    fun key(b: People.Birthday) = "person:${b.who.at}"
+    fun key(b: People.Birthday) = key(b.who)
+    private fun key(p: FolderEntry) = "person:${p.at}"
 
     /** What a gift for [p] is for: their next birthday, or nothing special where that is not known. */
-    fun target(p: People.Person, book: People.Book): GiftTarget = book.birthdays.firstOrNull { it.who.id == p.id }?.let { GiftTarget(ShopGift.BIRTHDAY, "${p.name}'s birthday", "${it.day}", key(it), p.name) } ?: GiftTarget(ShopGift.OTHER, p.name, person = p.name)
+    fun target(p: People.Person, book: People.Book): GiftTarget = book.birthdays.firstOrNull { it.who.id == p.id }?.let { GiftTarget(ShopGift.BIRTHDAY, "${p.name}'s birthday", "${it.day}", key(it), p.name) } ?: GiftTarget(ShopGift.OTHER, p.name, eventKey = key(p.entry), person = p.name)
+
+    /** Whom of [book] a gift for [t] is for, null where only a name says so: another Anna can have a birthday in the calendar. A calendar event is theirs with the name and the day. */
+    fun whose(t: GiftTarget, book: People.Book): People.Person? {
+        val all = book.people.flatMap { listOf(it) + it.close }
+        if (t.eventKey.startsWith("person:")) return all.firstOrNull { key(it.entry) == t.eventKey }
+        val day = date(t.day) ?: return null
+        return book.birthdays.filter { b -> People.next("${b.day}", day) == day && same(Event("", "", t.title, t.day), day, Known("", b.name, t.day)) }.singleOrNull()?.let { b -> all.firstOrNull { it.id == b.who.id } }
+    }
 
     /** The event is the birthday of [k]: it has the whole name, or on the same day the first name. */
     private fun same(e: Event, day: LocalDate, k: Known): Boolean {
         val said = People.words(e.title); val name = People.words(k.name).ifEmpty { return false }
         return name.size > 1 && said.containsAll(name) || day.toString() == k.day && name[0] in said
     }
+
+    /** The words of the name whose birthday the event is, else of its title. */
+    private fun name(e: Event): List<String> = GiftStop.person(e.title).let { People.words(it) }.ifEmpty { listOf(e.title.trim().lowercase()) }
 
     private fun date(value: String): LocalDate? = value.take(10).let { runCatching { LocalDate.parse(it) }.getOrNull() }
 
@@ -86,8 +100,11 @@ object GiftDays {
         for (k in people) { val day = date(k.day) ?: continue
             if (now < day.minusDays(1)) add(listOf(k.key) + yearly.filter { (e, d) -> same(e, d, k) }.map { key(it.first) }, "${k.name}'s birthday", day)
         }
-        yearly.filter { (e, d) -> people.none { same(e, d, it) } }.groupBy { (e, d) -> GiftStop.person(e.title).ifEmpty { e.title.trim() }.lowercase() to d }
-            .forEach { (at, l) -> add(l.map { key(it.first) }, l.first().first.title, at.second) }
+        yearly.filter { (e, d) -> people.none { same(e, d, it) } }.groupBy { it.second }.forEach { (day, all) ->
+            // "Anna's birthday" and "Geburtstag von Anna Keller" are one, unless two of a longer name are on that day.
+            val full = all.map { name(it.first) }.distinct()
+            all.groupBy { (e, _) -> name(e).let { n -> full.filter { it.size > n.size && it.take(n.size) == n }.singleOrNull() ?: n } }.values.forEach { l -> add(l.map { key(it.first) }, l.maxBy { name(it.first).size }.first.title, day) }
+        }
         var christmas = LocalDate.of(now.year, 12, 25)
         if (christmas.isBefore(now)) christmas = LocalDate.of(now.year + 1, 12, 25)
         val start = LocalDate.of(christmas.year, 12, 1)
@@ -103,10 +120,10 @@ object GiftDays {
 object GiftStop {
     data class Words(val person: String, val menu: String, val said: String, val listed: String)
 
-    // Only the shape "<name>'s birthday" says the title is a person, as the iPhone Birthdays calendar and most people write it.
+    // "<name>'s birthday", as the iPhone Birthdays calendar has it, or one of the other shapes that [PeopleTake] knows, as "Geburtstag Anna".
     private val possessive = Regex("""^\s*(.+?)\s*['\u2019]s\s+birthday\s*$""", RegexOption.IGNORE_CASE)
 
-    fun person(title: String): String = possessive.find(title)?.groupValues?.get(1)?.trim().orEmpty()
+    fun person(title: String): String = possessive.find(title)?.groupValues?.get(1)?.trim() ?: PeopleTake.whose(title).orEmpty()
 
     fun of(occasion: String, title: String): Words {
         if (occasion == ShopGift.CHRISTMAS) return Words("", "Stop end-of-year reminders", "No more end-of-year reminders", GiftDays.END_LABEL)

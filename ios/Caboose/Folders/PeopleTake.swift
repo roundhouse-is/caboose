@@ -20,15 +20,16 @@ nonisolated enum PeopleTake {
         return Day("2020-\(day)") != nil && (y == "-" || (Int(y) ?? 0) < today.year - 100) ? "--\(day)" : ""
     }
 
-    private static let day = "(?:birthday|b-?day|geburtstag)"
-    private static let of = [#"^(.+?)\s*['\u2019]s?\s+(?:\d+\S*\s+)?"# + day + "$", "^" + day + #"(?:\s+(?:of|von))?\s*[:\u2013-]?\s+(.+)$"#, #"^(.+?)\s+(?:hat\s+)?"# + day + "$"]
+    private static let day = #"(?:birthday|b-?day|geburtstag|geb\.?)"#
+    private static let of = [#"^(.+?)\s*['\u2019]s?\s+(?:\d+\S*\s+)?"# + day + "$", #"^(?:\d+\S*\s+)?"# + day + #"(?:\s+(?:of|von))?\s*[:\u2013-]?\s+(.+)$"#, #"^(.+?)\s+(?:hat\s+)?(?:\d+\S*\s+)?"# + day + "$"]
         .map { try! NSRegularExpression(pattern: $0, options: .caseInsensitive) }
-    private static let nobody: Set<String> = ["my", "mein", "meine", "our", "unser", "happy", "the", "der", "kids", "family", "familie"]
+    private static let nobody: Set<String> = ["my", "mein", "meine", "dein", "alles", "our", "unser", "happy", "the", "der", "kids", "family", "familie"]
     private static let small: Set<String> = ["de", "da", "di", "la", "van", "von", "der", "den", "bin", "al", "el"]
     /// Names that end in s by themselves, so that "Sams Geburtstag" is of Sam and "Jonas Geburtstag" of Jonas.
     private static func ownS(_ name: String) -> Bool {
         let n = name.lowercased()
-        return ["as", "es", "is", "us", "ss"].contains { n.hasSuffix($0) } || ["hans", "jens", "lars", "nils", "mats"].contains(n)
+        return ["es", "is", "us", "ss"].contains { n.hasSuffix($0) }
+            || ["jon", "luk", "luc", "andre", "thom", "matthi", "mathi", "mati", "tobi", "nikl", "nicol", "nichol", "eli", "ili", "sil", "kost"].contains { n == $0 + "as" } || ["hans", "jens", "lars", "nils", "mats"].contains(n)
     }
     private static func bare(_ s: String, keep: String = "") -> String {
         var t = Substring(s)
@@ -37,6 +38,15 @@ nonisolated enum PeopleTake {
         while let c = t.last, sign(c) { t.removeLast() }
         return String(t)
     }
+    /// "Sommer, Lea" as an address book may have it is Lea Sommer. "Lea Sommer, MD" stays.
+    static func name(_ raw: String) -> String {
+        let t = raw.split(whereSeparator: \.isWhitespace).joined(separator: " "), two = t.split(separator: ",", omittingEmptySubsequences: false).map { $0.trimmingCharacters(in: .whitespaces) }
+        guard two.count == 2, !two[0].isEmpty, !two[1].isEmpty else { return t }
+        let l = two[0].split(separator: " "), f = two[1].split(separator: " ")
+        let swaps = l.dropLast().allSatisfy { small.contains($0.lowercased()) } && f.count <= 3 && !f.contains { w in let x = People.words(String(w)); return x.count == 1 && titles.contains(x[0]) }
+        return swaps ? "\(two[1]) \(two[0])" : t
+    }
+    private static let titles: Set<String> = ["dr", "prof", "md", "phd", "msc", "mba", "ma", "jr", "sr", "ii", "iii"]
     /// Whose birthday a yearly event is by its `title`, or nil when it is none or names nobody.
     static func whose(_ title: String) -> String? {
         let t = bare(title).split(whereSeparator: \.isWhitespace).joined(separator: " ")
@@ -44,6 +54,7 @@ nonisolated enum PeopleTake {
             guard let m = r.firstMatch(in: t, range: NSRange(t.startIndex..., in: t)), let at = Range(m.range(at: 1), in: t) else { continue }
             var name = bare(String(t[at]), keep: ".")
             if i == 2, t.lowercased().hasSuffix("geburtstag"), !t.lowercased().contains(" hat "), name.hasSuffix("s"), !ownS(name.split(separator: " ").last.map(String.init) ?? "") { name.removeLast() }
+            name = self.name(name)
             let l = name.split(separator: " ").map(String.init)
             guard let first = l.first, l.count <= 4, !nobody.contains(People.words(first).first ?? ""), l.allSatisfy({ $0.first?.isUppercase == true || small.contains($0) }) else { return nil }
             return name

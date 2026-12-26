@@ -48,6 +48,12 @@ class PeopleWork(private val work: FolderWork) {
         dao.updateEntries(there); if (away.isNotEmpty()) dao.insertEntries(away); if (out.isNotEmpty()) dao.dropEntries(out.toList())
     }
 
+    /** Undo on [card], see [PeopleCard.back]. */
+    suspend fun back(card: PeopleCard): PeopleCard.Back? = FolderWork.writing.withLock {
+        if (dao.one(card.folder)?.createdAt != card.createdAt) return@withLock null
+        card.back(dao.entriesOnce(card.folder)).also { b -> dao.updateEntries(b.put); if (b.drop.isNotEmpty()) dao.dropEntries(b.drop.toList()) }
+    }
+
     /** Ticks [entry] off, or opens it again. */
     suspend fun tick(id: Long, entry: Long, done: Boolean): FolderWork.Was? {
         val e = dao.entriesOnce(id).firstOrNull { it.id == entry && (it.kind == People.NEXT || it.kind == People.OWE) && (it.label == People.DONE) != done } ?: return null

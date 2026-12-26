@@ -21,13 +21,15 @@ struct FoundHit: Decodable, Equatable, Identifiable {
 /// Everything one search looks through, before the groups are made.
 struct FoundHits: Decodable {
     let folders: [FoundHit]
+    /// Those of Your people who are not put away. The line has who is close to them.
+    let people: [FoundHit]?
     let chats: [FoundHit]
     let files: [FoundHit]
     let memory: [FoundHit]
     let similar: [FoundHit]
 
-    init(folders: [FoundHit] = [], chats: [FoundHit] = [], files: [FoundHit] = [], memory: [FoundHit] = [], similar: [FoundHit] = []) {
-        self.folders = folders; self.chats = chats; self.files = files; self.memory = memory; self.similar = similar
+    init(folders: [FoundHit] = [], people: [FoundHit] = [], chats: [FoundHit] = [], files: [FoundHit] = [], memory: [FoundHit] = [], similar: [FoundHit] = []) {
+        self.folders = folders; self.people = people; self.chats = chats; self.files = files; self.memory = memory; self.similar = similar
     }
 }
 
@@ -40,7 +42,7 @@ struct FoundGroup: Equatable {
     let all: [FoundHit]
 }
 
-/// The one search: Folders, Chats, Files, About me, Similar. Three rows per group, then Show all.
+/// The one search: Folders, Your people, Chats, Files, About me, Similar. Three rows per group, then Show all.
 enum Found {
     static let shown = 3
 
@@ -54,6 +56,7 @@ enum Found {
             return x != y ? x > y : a.id < b.id
         }
         let folders = hits.folders.filter { has($0.name) }.sorted { $0.name.lowercased() < $1.name.lowercased() }
+        let people = (hits.people ?? []).filter(hit).sorted { $0.name.lowercased() < $1.name.lowercased() }
         let chats = hits.chats.filter { h in !h.isLocked && (has(h.name) || has(h.line) || has(h.folder)) }.sorted(by: newest)
         let files = hits.files.filter { h in !h.isLocked && hit(h) }.sorted(by: newest)
         let memory = hits.memory.filter { h in !h.isLocked && has(h.name) }.sorted(by: newest)
@@ -64,6 +67,7 @@ enum Found {
         }
         return [
             group("folders", "Folders", folders),
+            group("people", People.name, people),
             group("chats", "Chats", chats),
             group("files", "Files", files),
             group("memory", "About me", memory),

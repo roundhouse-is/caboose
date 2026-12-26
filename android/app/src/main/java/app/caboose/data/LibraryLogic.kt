@@ -185,6 +185,8 @@ data class FoundHit(
 /** Everything one search looks through, before the groups are made. */
 data class FoundHits(
     val folders: List<FoundHit> = emptyList(),
+    /** Those of Your people who are not put away. The line has who is close to them. */
+    val people: List<FoundHit> = emptyList(),
     val chats: List<FoundHit> = emptyList(),
     val files: List<FoundHit> = emptyList(),
     val memory: List<FoundHit> = emptyList(),
@@ -194,7 +196,7 @@ data class FoundHits(
 /** A group of search results, in the order both apps show them. [rows] holds at most three; [count] is the whole number. */
 data class FoundGroup(val key: String, val title: String, val rows: List<FoundHit>, val count: Int, val all: List<FoundHit> = rows)
 
-/** The one search: Folders, Chats, Files, About me, More results, Similar. Three rows per group, then Show all. */
+/** The one search: Folders, Your people, Chats, Files, About me, More results, Similar. Three rows per group, then Show all. */
 object Found {
     const val SHOWN = 3
 
@@ -205,6 +207,7 @@ object Found {
         if (q.length < 2) return emptyList()
         fun hit(h: FoundHit) = h.name.holds(q) || h.line.holds(q)
         val folders = hits.folders.filter { Fold(it.name, q) }.sortedBy { it.name.lowercase() }
+        val people = hits.people.filter(::hit).sortedBy { it.name.lowercase() }
         fun first(h: FoundHit) = !h.late || Fold(h.name, q) || Fold(h.folder, q)
         // One that is there by its name keeps the line it has: another could be longer.
         val allChats = hits.chats.map { if (it.late && first(it)) it.copy(line = "") else it }.filter { !it.locked && (Fold(it.name, q) || Fold(it.line, q) || (it.folder.isNotBlank() && Fold(it.folder, q))) }
@@ -212,7 +215,7 @@ object Found {
         val allFiles = hits.files.filter { !it.locked && hit(it) }.sortedWith(compareByDescending<FoundHit> { it.at }.thenBy { it.id })
         val memory = hits.memory.filter { !it.locked && Fold(it.name, q) }.sortedWith(compareByDescending<FoundHit> { it.at }.thenBy { it.id })
         // Alone they are in their own place, as nothing stood there before them.
-        val alone = folders.isEmpty() && memory.isEmpty() && (allChats + allFiles).none(::first)
+        val alone = folders.isEmpty() && people.isEmpty() && memory.isEmpty() && (allChats + allFiles).none(::first)
         val (chats, lateChats) = allChats.partition { alone || first(it) }
         val (files, lateFiles) = allFiles.partition { alone || first(it) }
         val similar = hits.similar
@@ -220,6 +223,7 @@ object Found {
             all.takeIf { it.isNotEmpty() }?.let { FoundGroup(key, if (withCount) "$label \u00b7 ${it.size}" else label, it.take(SHOWN), it.size, it) }
         return listOfNotNull(
             group("folders", "Folders", folders),
+            group("people", app.caboose.folders.People.NAME, people),
             group("chats", "Chats", chats),
             group("files", "Files", files),
             group("memory", "About me", memory),

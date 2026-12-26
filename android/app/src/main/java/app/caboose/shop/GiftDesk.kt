@@ -107,9 +107,8 @@ object GiftDesk {
     suspend fun remindAgain(ctx: Context, id: Long) { dao(ctx).deleteGift(id) }
 
     suspend fun tailFor(ctx: Context, target: GiftTarget): String {
-        val name = GiftIdeas.whom(target); val at = book(ctx)?.named(name, name)
         // What somebody close to them likes stands on the page of the person, so it is not taken for theirs.
-        val likes = at?.sure?.takeIf { at.close == null }?.likes.orEmpty().map { it.words }
+        val likes = book(ctx)?.let { GiftDays.whose(target, it) }?.likes.orEmpty().map { it.words }
         return GiftIdeas.tail(target, ShopDesk.shopping(ctx)?.let { dao(ctx).giftsOnce(it.id) }.orEmpty(), likes)
     }
 }

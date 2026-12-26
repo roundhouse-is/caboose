@@ -2,7 +2,7 @@
 import SwiftUI
 
 /// Your people with invented people, for the walk through its pages and their pictures: `CABOOSE_SEED_PEOPLE` with `empty`, `list`,
-/// `dates` (the list with birthdays in the calendar and gift reminders on) or `chat` (a few people and a new chat).
+/// `dates` (the list with birthdays in the calendar and gift reminders on), `chat` (a few people and a new chat) or `search` (the same on Chats).
 extension Debug {
     static var peopleSeed: String? { env["CABOOSE_SEED_PEOPLE"].flatMap { $0.isEmpty ? nil : $0 } }
     @MainActor static func seedPeople(_ app: AppModel, router: Router) {
@@ -16,9 +16,11 @@ extension Debug {
         }
         func near(_ days: Int, _ year: Int? = nil) -> String { let d = today.plus(days: days).iso; return year.map { "\($0)" + d.dropFirst(4) } ?? d }
         func put(_ l: FolderEntry...) -> Int { work.savePeople(f, add: l)?.added.first ?? 0 }
-        if peopleSeed == "chat" {
+        if peopleSeed == "chat" || peopleSeed == "search" {
             for (n, r) in [("Ada Berg", "my sister"), ("Anna Keller", "a colleague"), ("Anna Vogt", "our neighbour"), ("Lea Brandt", ""), ("Sam Okafor", "a friend from school")] { _ = put(e(.person, n, r)) }
-            router.path = []; router.new(); return
+            router.path = []; if peopleSeed == "chat" { router.new(); return }
+            if let sam = f.entries.first(where: { $0.value == "Sam Okafor" }) { _ = put(e(.person, "Tobi", "son", about: sam.id)) }
+            _ = put(e(.person, "Samira Haddad", "", "away")); return
         }
         guard peopleSeed == "list" || peopleSeed == "dates" else { return }
         if peopleSeed == "dates" {

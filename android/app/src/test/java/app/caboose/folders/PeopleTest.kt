@@ -46,6 +46,7 @@ class PeopleTest {
     }
     @Test fun whoComesFromTheContactsAndTheCalendar() { val c = all["take"]!!.jsonObject; val now = LocalDate.parse("2026-12-26")
         for (b in c.each("births")) assertEquals(b.text("date"), b.text("value"), PeopleTake.birth(b.text("date"), now))
+        for (t in c["names"]!!.jsonArray.map { it.jsonArray }) assertEquals("$t", t[1].jsonPrimitive.content, PeopleTake.name(t[0].jsonPrimitive.content))
         for (t in c["titles"]!!.jsonArray.map { it.jsonArray }) assertEquals("$t", t[1].jsonPrimitive.contentOrNull, PeopleTake.whose(t[0].jsonPrimitive.content))
         val book = People.Book(entries(c), now, ZoneOffset.UTC); val found = c.each("found").map { PeopleTake.Found(it.text("name"), it.text("birth")) }
         assertEquals(c.lines("expect"), PeopleTake.entries(found, book).map { l -> l.joinToString(", ") { e -> if (e.kind == People.PERSON) "person ${e.value}" else (if (e.about > 0) "${e.about}: " else "") + "birthday ${e.value}" } })

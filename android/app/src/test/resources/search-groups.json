@@ -201,6 +201,30 @@
           { "key": "folders", "title": "Folders · 1", "count": 1, "rows": ["f2"] }
         ]
       }
+    },
+    {
+      "id": "person_before_chats",
+      "query": "sam",
+      "hits": {
+        "folders": [],
+        "people": [
+          { "id": "1", "name": "Sam Okafor", "line": "Mira, daughter" },
+          { "id": "4", "name": "Lea Brandt", "line": "Samuel, husband" },
+          { "id": "5", "name": "Ada Berg", "line": "" }
+        ],
+        "chats": [
+          { "id": "c1", "name": "A present for Sam", "line": "", "folder": "", "at": 20, "locked": false }
+        ],
+        "files": [],
+        "memory": [],
+        "similar": []
+      },
+      "expect": {
+        "groups": [
+          { "key": "people", "title": "Your people · 2", "count": 2, "rows": ["4", "1"] },
+          { "key": "chats", "title": "Chats · 1", "count": 1, "rows": ["c1"] }
+        ]
+      }
     }
   ]
 }

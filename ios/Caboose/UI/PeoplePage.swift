@@ -176,6 +176,7 @@ struct PeoplePage: View {
         if p.all.allSatisfy({ $0.id == p.id || $0.id == p.birthday?.id }) {
             Text("Nothing else is written here yet.").voice(.body, Ink.soft).fixedSize(horizontal: false, vertical: true).padding(.top, 14).plainRow().listRowSeparator(.hidden)
             if open, !p.away {
+                if p.birthday == nil { GoRow(title: "Birthday", line: "The day, with or without the year") { ask = PeopleAsk(what: .edit, id: p.id) }.plainRow() }
                 ForEach([(FolderAdd.next, PeopleAsk.What.next), (.close, .person), (.date, .date), (.like, .like)], id: \.0) { r, what in GoRow(title: r.label, line: r.note) { ask = PeopleAsk(what: what, id: p.id) }.plainRow() }
             }
         }

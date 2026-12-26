@@ -6,7 +6,7 @@ import Testing
 /// Ages, days and the pages of Your people, as people.json says, and what the person writes into it. The Android app reads the same cases.
 @MainActor struct PeopleTests {
     private final class Here {}
-    private struct Take: Decodable { struct Born: Decodable { let date: String, value: String }; struct Known: Decodable { let name: String, birth: String? }; let births: [Born], titles: [[String?]], entries: [Line], found: [Known], expect: [String], said: String }
+    private struct Take: Decodable { struct Born: Decodable { let date: String, value: String }; struct Known: Decodable { let name: String, birth: String? }; let births: [Born], titles: [[String?]], names: [[String]], entries: [Line], found: [Known], expect: [String], said: String }
     private struct Birthdays: Decodable { let today: String, entries: [Line], expect: [String] }
     private struct Doc: Decodable { let birthdays: Birthdays, take: Take, today: String, births: [Birth], ages: [Age], next: [Next], books: [Book], told: Told }
     private struct Birth: Decodable { let text: String, us: Bool?, value: String?, echo: String? }
@@ -51,6 +51,7 @@ import Testing
         let c = all.take, now = day("2026-12-26"), b = book(c.entries, "2026-12-26")
         for x in c.births { #expect(PeopleTake.birth(x.date, today: now) == x.value, "\(x.date)") }
         for t in c.titles { #expect(PeopleTake.whose(t[0] ?? "") == t[1], "\(t)") }
+        for t in c.names { #expect(PeopleTake.name(t[0]) == t[1], "\(t)") }
         let found = c.found.map { PeopleTake.Found(name: $0.name, birth: $0.birth ?? "") }
         #expect(PeopleTake.entries(found, b).map { l in l.map { e in e.kind == .person ? "person \(e.value)" : (e.about.map { $0 > 0 ? "\($0): " : "" } ?? "") + "birthday \(e.value)" }.joined(separator: ", ") } == c.expect)
         #expect(PeopleTake.said(PeopleTake.fresh(found, b)) == c.said)

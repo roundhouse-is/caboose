@@ -330,6 +330,7 @@ object People {
 
     private val TITLES = setOf("aunt", "uncle", "auntie", "grandma", "grandpa", "granny", "nana", "mr", "mrs", "ms", "miss", "dr", "prof", "frau", "herr", "tante", "onkel", "oma", "opa")
     private fun first(name: String): String? = name.split(' ').filter { it.isNotEmpty() }.takeIf { it.size == 2 && flat(it[0]).trimEnd('.') !in TITLES }?.get(0)
+    private val PRONOUNS = setOf("he", "she", "they", "him", "her", "it", "er", "sie", "es", "ihm", "ihn", "ihr")
     private val MINE = setOf("my", "our", "mein", "meine", "meiner", "meinem", "meinen", "unser", "unsere")
     /** The words of a name, without "Aunt" and "my", unless there is nothing else. */
     private fun named(s: String) = words(s).filter { it !in MINE }.let { l -> l.filter { it !in TITLES }.ifEmpty { l } }
@@ -337,7 +338,7 @@ object People {
     private fun same(said: String, name: String) = said == name || said == "${name}s"
     fun alike(said: String, name: String): Boolean { val a = named(said); val b = named(name); return a.isNotEmpty() && a.size == b.size && a.indices.all { same(a[it], b[it]) } }
     /** What of [name] can be a name: "Nora" of "my friend Nora". */
-    fun proper(name: String) = name.split(' ').filter { w -> w.firstOrNull()?.isUpperCase() == true && flat(w) !in MINE }.joinToString(" ")
+    fun proper(name: String) = name.split(' ').filter { w -> w.firstOrNull()?.isUpperCase() == true && flat(w) !in MINE && flat(w) !in PRONOUNS }.joinToString(" ")
     internal fun words(s: String) = flat(s).split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotEmpty() && it != "s" }
     private fun flat(s: String) = Normalizer.normalize(s, Normalizer.Form.NFD).replace(Regex("\\p{M}+"), "").lowercase().trim()
 

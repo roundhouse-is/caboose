@@ -2,52 +2,76 @@ import Foundation
 
 /// Writes what a chat tells about somebody of Your people onto their page, see `PeopleNote`. The same as `PeopleDesk` of the Android app.
 extension ChatModel {
-    /// For the answer of the decision model, and for the reading of the sentence. The answer of the chat waits for both.
-    private static let judge = 3.0, reading = 10.0
+    /// No answer waits for these, so they leave room for a server that answers one after the other.
+    private static let judge = 10.0, reading = 60.0
+    /// So long the folder tool waits for a message that is still being read.
+    private static let patience = 15.0
     private var openPeople: Folder? { app.store.everyFolder.first { $0.isPeople && $0.state == .kept } }
     private var today: Day { Day(.now, app.folders.work.zone) }
     private func book(_ f: Folder) -> People.Book { People.Book(f.entries, today: today, zone: app.folders.work.zone) }
     private func cards(_ l: some Sequence<Entry>) -> [PeopleCard] { l.compactMap { $0.kind == .folder ? FolderSlip($0.text)?.people : nil } }
 
-    /// Reads the question `asked` and gives the lines for its tail: what was noted, that a card asks, what was tapped on the card before, or which
-    /// people of the list the message names. Blank when it is about none of them.
-    func peopleTail(_ asked: Entry?, waiting: (String?) -> Void) async -> String {
+    /// The cards that the message `id` led to, so that a second try neither notes nor asks twice.
+    private func cards(of id: UUID) -> [PeopleCard] { cards(entries).filter { $0.message == id } }
+
+    /// Has the question `asked` read beside the answer, and gives the lines for its tail: what came of the messages before, and which people of
+    /// the list this one names. No server is asked for them. Blank when it is about none of them.
+    func peopleTail(_ asked: Entry?) -> String {
         guard !temporary, run == nil, let asked, asked.kind == .text, app.settings.level(FolderTool.tool) == .auto, let f = openPeople,
               let line = FolderTool.lines([asked]).first, !line.pasted, let at = entries.firstIndex(of: asked) else { return "" }
-        let before = cards(entries[..<at].reversed().prefix { $0.role != .user }.reversed()).compactMap { $0.news(today) }
-        // A second try of the same question neither notes nor asks twice.
-        var found = cards(entries[(at + 1)...])
-        if found.isEmpty { found = await read(line.text, f, asked: false, waiting: waiting); found.forEach { put(FolderSlip($0)) } }
-        waiting(nil)
-        var said = before + found.map { $0.tail(today) }
-        // Only the names that were typed. What is written on the pages stays there until the folder tool is asked.
-        if found.isEmpty { said += book(f).there(line.text).prefix(3).map { "\($0.name) is in the user's folder \(People.name). If the answer depends on what the user wrote there, call \(FolderTool.tool.name) with the name \(People.name) and search \($0.name)." } }
-        return said.map { "\n\n[\($0)]" }.joined()
+        let before = cards(entries[..<at].reversed().prefix { $0.role != .user }.reversed()).map { $0.news(today) }
+        let found = cards(of: asked.id); if found.isEmpty { _ = readPeople(asked.id, line.text, f, asked: false) }
+        let beside = found.isEmpty ? PeopleNote.beside(book(f).there(line.text).prefix(3).map(\.name), tool: FolderTool.tool.name) : ""
+        return (before + found.map { $0.tail(today) } + [beside]).filter { !$0.isEmpty }.map { "\n\n[\($0)]" }.joined()
+    }
+
+    /// Reads the message `id` and puts what comes of it into the chat. It goes on when the answer has ended. Nil when it is not worth reading.
+    private func readPeople(_ id: UUID, _ text: String, _ f: Folder, asked: Bool) -> Task<[PeopleCard]?, Never> {
+        let work = Task { [self] in
+            let found = await read(text, f, asked: asked, id)
+            // The card stands under what told it, and nobody is taken there from what they read.
+            found?.forEach { add(Entry(order: 0, role: .system, kind: .folder, text: FolderSlip($0).text)); entries.last?.another = nil; entries.last?.place = nil }
+            return found
+        }
+        peopleReads[id] = work
+        return work
     }
 
     /// The folder tool was asked to note the message `line`. What the message led to already stands. Blank when it says nothing about anybody.
     func notePeople(_ line: ChatLine) async -> String {
-        guard !temporary, let f = openPeople, let at = entries.firstIndex(where: { $0.id == line.id }) else { return "" }
-        var found = cards(entries[(at + 1)...].prefix { $0.role != .user })
-        if found.isEmpty { found = await read(line.text, f, asked: true) { _ in }; found.forEach { put(FolderSlip($0)) } }
+        guard !temporary, let f = openPeople, entries.contains(where: { $0.id == line.id }) else { return "" }
+        let work = Task { [self] in
+            let first = await peopleReads[line.id]?.value, there = cards(of: line.id)
+            if !there.isEmpty { return there }
+            if let first { return first }
+            return await readPeople(line.id, line.text, f, asked: true).value ?? []
+        }
+        let late = AsyncStream<[PeopleCard]?> { c in
+            let a = Task { c.yield(await work.value); c.finish() }, b = Task { if (try? await Task.sleep(for: .seconds(Self.patience))) != nil { c.yield(nil); c.finish() } }
+            c.onTermination = { _ in a.cancel(); b.cancel() }
+        }
+        var read: [PeopleCard]?
+        for await l in late { read = l; break }
+        guard let found = read else { return StepText.forModel("The message is still being read. A card on the screen shows what is noted from it. Nothing is noted yet. Say so in one short sentence.") }
         return found.isEmpty ? "" : StepText.forModel(found.map { $0.tail(today) }.joined(separator: "\n"))
     }
 
-    private func read(_ text: String, _ f: Folder, asked: Bool, waiting: (String?) -> Void) async -> [PeopleCard] {
-        guard text.count <= PeopleNote.longest else { return [] }
+    private func read(_ text: String, _ f: Folder, asked: Bool, _ id: UUID) async -> [PeopleCard]? {
+        guard text.count <= PeopleNote.longest else { return nil }
         let state = JSON.obj(("message", .string(text)))
-        let said = await app.decide([Question(name: "other", words: PeopleNote.other), Question(name: "worth", words: PeopleNote.worth), Question(name: "private", words: PeopleNote.secret)], state, seconds: Self.judge)
+        let said = await app.decide([Question(name: "other", words: PeopleNote.other), Question(name: "worth", words: PeopleNote.worth), Question(name: "private", words: PeopleNote.secret), Question(name: "doubt", words: PeopleNote.doubt)], state, seconds: Self.judge)
         var say: PeopleNote.Say?
-        if let o = said.chance("other"), let w = said.chance("worth"), let p = said.chance("private") { say = .init(other: o, worth: w, secret: p) }
-        guard asked || PeopleNote.reads(text, book(f), say) else { return [] }
-        waiting("Looking at \(People.name)")
+        if let o = said.chance("other"), let w = said.chance("worth"), let p = said.chance("private"), let d = said.chance("doubt") { say = .init(other: o, worth: w, secret: p, doubt: d) }
+        guard asked || PeopleNote.reads(text, book(f), say) else { return nil }
         guard let raw = await answer(PeopleNote.input(text, today)), let found = PeopleNote.of(raw, text, book(f), today, say) else { return [] }
         var out: [PeopleCard] = []
         for var x in found {
             if !x.options.isEmpty, x.state != .which {
                 x = PeopleNote.settled(x, await app.decide([PeopleNote.whose(x, today, x.options.compactMap { book(f).person($0)?.name })], state, seconds: Self.judge).odds("whose"))
             }
-            let card = PeopleCard(folder: f.id, state: x.state, person: x.person, name: x.name, notes: x.notes, options: x.options, secret: x.secret)
+            // The chat or the message can be gone by now, and then nothing is written of it.
+            guard chat?.modelContext != nil, entries.contains(where: { $0.id == id }) else { return [] }
+            let card = PeopleCard(folder: f.id, state: x.state, person: x.person, name: x.name, notes: x.notes, options: x.options, secret: x.secret, message: id)
             if x.state != .keep { out.append(card) } else if let kept = keep(card, x.person) { out.append(kept) }
         }
         return out
@@ -74,6 +98,7 @@ extension ChatModel {
         for l in add { save([], l) }
         if card.added.isEmpty, card.was.isEmpty { return nil }
         card.state = .kept; card.person = id; card.name = p.name; card.options = []
+        card.wrote = f.entries.filter { e in card.added.contains(e.id) || card.was.contains { $0.id == e.id } }
         return card
     }
     /// A tap on the card `e`: what it has goes to `person`, 0 for somebody new.
@@ -81,11 +106,11 @@ extension ChatModel {
         guard let card = FolderSlip(e.text)?.people, card.state != .kept, card.state != .undone, var kept = keep(card, person) else { return }
         kept.tapped = true; e.text = FolderSlip(kept).text; try? store.context.save()
     }
-    /// Takes back what the card `e` wrote. False when it wrote nothing.
+    /// Takes back what the card `e` wrote and nobody changed since. False when it wrote nothing.
     @discardableResult func undoPerson(_ e: Entry, tapped: Bool = true) -> Bool {
         guard var card = FolderSlip(e.text)?.people, card.state == .kept, let f = app.folders.folder(card.folder) else { return false }
-        app.folders.work.undoPeople(f, .init(entries: card.was, added: card.added))
-        card.state = .undone; card.added = []; card.was = []; card.tapped = tapped
+        let back = app.folders.work.backPeople(f, card)
+        card.state = .undone; card.added = []; card.was = []; card.wrote = []; card.tapped = tapped; card.stay = back.stay; card.all = back.all
         e.text = FolderSlip(card).text; try? store.context.save()
         return true
     }

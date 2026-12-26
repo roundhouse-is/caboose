@@ -55,10 +55,9 @@ extension ChatModel {
 extension ShopDesk {
     func giftTail(_ target: GiftTarget) -> String {
         let rows = app.store.shoppingFolder().map { app.store.shopGifts(for: $0.0.id) } ?? []
-        let name = GiftIdeas.whom(target), f = app.store.everyFolder.first { $0.isPeople && $0.state == .kept }
-        let at = f.map { People.Book($0.entries, today: Day(.now, .current)).named(name, name) }
+        let f = app.store.everyFolder.first { $0.isPeople && $0.state == .kept }, who = f.flatMap { GiftDays.whose(target, People.Book($0.entries, today: Day(.now, .current))) }
         // What somebody close to them likes stands on the page of the person, so it is not taken for theirs.
-        return GiftIdeas.tail(target, rows: rows, likes: at?.close == nil ? at?.sure?.likes.map(\.words) ?? [] : [])
+        return GiftIdeas.tail(target, rows: rows, likes: who?.likes.map(\.words) ?? [])
     }
 
     func refreshGiftEvents() async {

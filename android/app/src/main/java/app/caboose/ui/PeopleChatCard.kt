@@ -35,15 +35,17 @@ internal fun PeopleChatCard(card: PeopleCard, onUndo: () -> Unit, onPerson: (Lon
     val lines: @Composable () -> Unit = { Column(verticalArrangement = Arrangement.spacedBy(6.dp)) { card.notes.forEach { n -> val s = n.line(today)
         Column(Modifier.clearAndSetSemantics { contentDescription = "${n.head}: $s" }) { Text(n.head, style = T.small, color = C.text2); Text(s, style = T.body, color = C.text) } } } }
     Panel {
-        val asks = card.state in ASKS
-        Column(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = if (asks || card.state == PeopleCard.UNDONE) 14.dp else 4.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        val asks = card.state in ASKS; val opens = card.state == PeopleCard.KEPT || card.stay.isNotEmpty()
+        Column(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = if (!opens) 14.dp else 4.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(PeopleCard.title(card), style = if (card.state == PeopleCard.UNDONE) T.small else T.bold, color = if (card.state == PeopleCard.UNDONE) C.text2 else C.text, modifier = Told.semantics { heading() })
             if (card.state != PeopleCard.UNDONE) lines()
+            if (card.stay.isNotEmpty()) Text(card.stay, style = T.body, color = C.text)
             when {
                 card.state == PeopleCard.KEPT -> Row(Modifier.offset(x = (-8).dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     if (there) TextAction("Undo", C.text, "Undo, take this back from ${card.name}", onUndo)
                     if (there && book.person(card.person) != null) TextAction("Open", C.accentText, "Open the page of ${card.name}") { onOpen(Place.Folder(card.folder, "person:${card.person}")) }
                 }
+                card.stay.isNotEmpty() && there && book.person(card.person) != null -> Box(Modifier.offset(x = (-8).dp)) { TextAction("Open", C.accentText, "Open the page of ${card.name}") { onOpen(Place.Folder(card.folder, "person:${card.person}")) } }
                 asks && !there -> Text("${People.NAME} is no longer open.", style = T.small, color = C.text2)
                 card.state == PeopleNote.WHICH -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     card.options.mapNotNull(book::person).forEach { p -> OutlineButton(p.name, Modifier.fillMaxWidth(), spoken = "Note it for ${p.name}") { pick(p.id) } }

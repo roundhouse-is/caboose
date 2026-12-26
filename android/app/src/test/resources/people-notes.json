@@ -1,5 +1,5 @@
 {
- "about": "What a message in any chat says about the people of Your people. raw is what a model answered, other, worth and private are what the decision model said of PeopleNote.OTHER, WORTH and PRIVATE, and odds what it said of the person where the message names several. expect has a line for each card. Both apps read this file. Invented people.",
+ "about": "What a message in any chat says about the people of Your people. raw is what a model answered, other, worth, private and doubt are what the decision model said of PeopleNote.OTHER, WORTH, PRIVATE and DOUBT, and odds what it said of the person where the message names several. expect has a line for each card. Both apps read this file. Invented people.",
  "today": "2026-12-16",
  "entries": [
   {
@@ -279,7 +279,7 @@
     "asked": false
    },
    "expect": [
-    "Noted about Jonas | Open between you: Ich habe meine Bohrmaschine geliehen"
+    "Noted about Jonas | Open between you: Ich habe Jonas meine Bohrmaschine geliehen"
    ]
   },
   {
@@ -491,7 +491,7 @@
     "asked": false
    },
    "expect": [
-    "Noted about Sam Okafor | Open between you: I still owe 20 euros for the tickets"
+    "Noted about Sam Okafor | Open between you: I still owe Sam 20 euros for the tickets"
    ]
   },
   {
@@ -1168,7 +1168,7 @@
     "asked": true
    },
    "expect": [
-    "Note this about Jonas?, private | Open between you: Is deep in debt"
+    "Note this about Jonas?, private | Open between you: Note that Jonas is deep in debt"
    ]
   },
   {
@@ -1522,7 +1522,7 @@
     "asked": false
    },
    "expect": [
-    "Noted about Tante Vera | Open between you: Muss das Buch zurückgeben"
+    "Noted about Tante Vera | Open between you: Ich muss Tante Vera noch das Buch zurückgeben"
    ]
   },
   {
@@ -2067,7 +2067,7 @@
     "asked": false
    },
    "expect": [
-    "Noted about Sam Okafor | Open between you: Borrowed my ladder"
+    "Noted about Sam Okafor | Open between you: Sam borrowed my ladder"
    ]
   },
   {
@@ -2798,7 +2798,7 @@
     "asked": false
    },
    "expect": [
-    "Noted about Sam Okafor | Open between you: I still owe 20 euros"
+    "Noted about Sam Okafor | Open between you: I still owe Sam 20 euros"
    ]
   },
   {
@@ -2824,7 +2824,7 @@
     "asked": false
    },
    "expect": [
-    "Noted about Lea Brandt | For next time: Ask about the interview"
+    "Note this about Lea Brandt? | For next time: Ask about the interview"
    ]
   },
   {
@@ -2850,7 +2850,7 @@
     "asked": false
    },
    "expect": [
-    "Noted about Lea Brandt | For next time: Ask about the interview, by 18 December 2026"
+    "Note this about Lea Brandt? | For next time: Ask about the interview, by 18 December 2026"
    ]
   },
   {
@@ -2894,6 +2894,662 @@
    "expect": [
     "not read"
    ]
+  },
+  {
+   "why": "A promise keeps the sentence of the user, so it cannot turn round",
+   "text": "War schön heute. Ich hab Jonas versprochen, ihm das Buch mitzubringen. Es regnet.",
+   "other": 0.1,
+   "worth": 0.9,
+   "private": 0.1,
+   "doubt": 0.1,
+   "raw": {
+    "notes": [
+     {
+      "person": "Jonas",
+      "whose": "",
+      "who": "known",
+      "kind": "owe",
+      "words": "Hat mir versprochen, das Buch mitzubringen",
+      "name": "",
+      "day": ""
+     }
+    ],
+    "private": false,
+    "joke": false,
+    "doubt": false,
+    "asked": false
+   },
+   "expect": [
+    "Noted about Jonas | Open between you: Ich hab Jonas versprochen, ihm das Buch mitzubringen"
+   ]
+  },
+  {
+   "why": "The whole sentence tells more than the debt",
+   "text": "Jonas ist pleite und hat mich um 2000 Euro gebeten",
+   "other": 0.1,
+   "worth": 0.8,
+   "private": 0.8,
+   "doubt": 0.1,
+   "raw": {
+    "notes": [
+     {
+      "person": "Jonas",
+      "whose": "",
+      "who": "known",
+      "kind": "owe",
+      "words": "hat mich um 2000 Euro gebeten",
+      "name": "",
+      "day": ""
+     }
+    ],
+    "private": false,
+    "joke": false,
+    "doubt": false,
+    "asked": false
+   },
+   "expect": [
+    "Note this about Jonas? | Open between you: Jonas ist pleite und hat mich um 2000 Euro gebeten"
+   ]
+  },
+  {
+   "why": "In a film",
+   "text": "Im Film mag Lea keine Hunde",
+   "other": 0.3,
+   "worth": 0.8,
+   "private": 0.1,
+   "doubt": 0.8,
+   "raw": {
+    "notes": [
+     {
+      "person": "Lea",
+      "whose": "",
+      "who": "known",
+      "kind": "like",
+      "words": "mag keine Hunde",
+      "name": "",
+      "day": ""
+     }
+    ],
+    "private": false,
+    "joke": false,
+    "doubt": false,
+    "asked": false
+   },
+   "expect": [
+    "Note this about Lea Brandt? | Likes: Mag keine Hunde"
+   ]
+  },
+  {
+   "why": "Irony, as the decision model says",
+   "text": "Oh sure, Jonas just LOVES being on time",
+   "other": 0.24,
+   "worth": 0.9,
+   "private": 0.1,
+   "doubt": 0.41,
+   "raw": {
+    "notes": [
+     {
+      "person": "Jonas",
+      "whose": "",
+      "who": "known",
+      "kind": "like",
+      "words": "LOVES being on time",
+      "name": "",
+      "day": ""
+     }
+    ],
+    "private": false,
+    "joke": false,
+    "doubt": false,
+    "asked": false
+   },
+   "expect": [
+    "Note this about Jonas? | Likes: LOVES being on time"
+   ]
+  },
+  {
+   "why": "Irony, as the chat model says",
+   "text": "Oh sure, Jonas just LOVES being on time",
+   "other": 0.1,
+   "worth": 0.9,
+   "private": 0.1,
+   "doubt": 0.1,
+   "raw": {
+    "notes": [
+     {
+      "person": "Jonas",
+      "whose": "",
+      "who": "known",
+      "kind": "like",
+      "words": "LOVES being on time",
+      "name": "",
+      "day": ""
+     }
+    ],
+    "private": false,
+    "joke": false,
+    "doubt": true,
+    "asked": false
+   },
+   "expect": [
+    "Note this about Jonas? | Likes: LOVES being on time"
+   ]
+  },
+  {
+   "why": "Perhaps a text to translate",
+   "text": "Übersetze: Lea mag Katzen",
+   "other": 0.45,
+   "worth": 0.8,
+   "private": 0.1,
+   "doubt": 0.1,
+   "raw": {
+    "notes": [
+     {
+      "person": "Lea",
+      "whose": "",
+      "who": "known",
+      "kind": "like",
+      "words": "mag Katzen",
+      "name": "",
+      "day": ""
+     }
+    ],
+    "private": false,
+    "joke": false,
+    "doubt": false,
+    "asked": false
+   },
+   "expect": [
+    "Note this about Lea Brandt? | Likes: Mag Katzen"
+   ]
+  },
+  {
+   "why": "An appointment that was taken for a date",
+   "text": "Wir treffen Ada morgen",
+   "other": 0.1,
+   "worth": 0.9,
+   "private": 0.1,
+   "doubt": 0.1,
+   "raw": {
+    "notes": [
+     {
+      "person": "Ada",
+      "whose": "",
+      "who": "known",
+      "kind": "date",
+      "words": "treffen",
+      "name": "",
+      "day": "2026-12-17"
+     }
+    ],
+    "private": false,
+    "joke": false,
+    "doubt": false,
+    "asked": false
+   },
+   "expect": [
+    "Note this about Ada Berg? | Date: Treffen, 17 December 2026"
+   ]
+  },
+  {
+   "why": "An appointment that was taken for next time",
+   "text": "Heute Abend essen wir bei Jonas",
+   "other": 0.1,
+   "worth": 0.9,
+   "private": 0.1,
+   "doubt": 0.1,
+   "raw": {
+    "notes": [
+     {
+      "person": "Jonas",
+      "whose": "",
+      "who": "known",
+      "kind": "next",
+      "words": "Heute Abend essen wir",
+      "name": "",
+      "day": ""
+     }
+    ],
+    "private": false,
+    "joke": false,
+    "doubt": false,
+    "asked": false
+   },
+   "expect": [
+    "Note this about Jonas? | For next time: Heute Abend essen wir"
+   ]
+  },
+  {
+   "why": "Asked for, private, and the model gave nothing",
+   "text": "Bitte merk dir, dass Lea nach der Fehlgeburt nicht über Kinder reden will",
+   "other": 0.38,
+   "worth": 0.8,
+   "private": 0.9,
+   "doubt": 0.1,
+   "raw": {
+    "notes": [],
+    "private": true,
+    "joke": false,
+    "doubt": false,
+    "asked": true
+   },
+   "expect": [
+    "Note this about Lea Brandt?, private | For next time: Bitte merk dir, dass Lea nach der Fehlgeburt nicht über Kinder reden will"
+   ]
+  },
+  {
+   "why": "The same with two who could be meant",
+   "text": "Bitte merk dir: Lea und Jonas haben sich getrennt",
+   "other": 0.3,
+   "worth": 0.8,
+   "private": 0.9,
+   "doubt": 0.1,
+   "raw": {
+    "notes": [],
+    "private": true,
+    "joke": false,
+    "doubt": false,
+    "asked": true
+   },
+   "expect": [
+    "Who is this about?, private [Jonas, Lea Brandt] | For next time: Bitte merk dir: Lea und Jonas haben sich getrennt"
+   ]
+  },
+  {
+   "why": "Private and not asked for",
+   "text": "Lea hatte eine Fehlgeburt",
+   "other": 0.1,
+   "worth": 0.8,
+   "private": 0.9,
+   "doubt": 0.1,
+   "raw": {
+    "notes": [],
+    "private": true,
+    "joke": false,
+    "doubt": false,
+    "asked": false
+   },
+   "expect": []
+  },
+  {
+   "why": "Nobody is called she",
+   "text": "Sie mag keinen Fisch",
+   "other": 0.1,
+   "worth": 0.9,
+   "private": 0.1,
+   "doubt": 0.1,
+   "raw": {
+    "notes": [
+     {
+      "person": "Sie",
+      "whose": "",
+      "who": "known",
+      "kind": "like",
+      "words": "mag keinen Fisch",
+      "name": "",
+      "day": ""
+     }
+    ],
+    "private": false,
+    "joke": false,
+    "doubt": false,
+    "asked": false
+   },
+   "expect": []
+  }
+ ],
+ "undo": [
+  {
+   "name": "nothing changed since",
+   "person": 30,
+   "was": [],
+   "wrote": [
+    {
+     "id": 30,
+     "kind": "person",
+     "value": "Nora"
+    },
+    {
+     "id": 31,
+     "kind": "like",
+     "words": "Likes black tea",
+     "about": 30
+    }
+   ],
+   "added": [
+    30,
+    31
+   ],
+   "held": [
+    {
+     "id": 1,
+     "kind": "person",
+     "value": "Ada"
+    },
+    {
+     "id": 30,
+     "kind": "person",
+     "value": "Nora"
+    },
+    {
+     "id": 31,
+     "kind": "like",
+     "words": "Likes black tea",
+     "about": 30
+    }
+   ],
+   "put": [],
+   "drop": [
+    30,
+    31
+   ],
+   "title": "Taken out again",
+   "stay": ""
+  },
+  {
+   "name": "a person who has got more since stays with it",
+   "person": 30,
+   "was": [],
+   "wrote": [
+    {
+     "id": 30,
+     "kind": "person",
+     "value": "Nora"
+    },
+    {
+     "id": 31,
+     "kind": "like",
+     "words": "Likes black tea",
+     "about": 30
+    }
+   ],
+   "added": [
+    30,
+    31
+   ],
+   "held": [
+    {
+     "id": 30,
+     "kind": "person",
+     "value": "Nora"
+    },
+    {
+     "id": 31,
+     "kind": "like",
+     "words": "Likes black tea",
+     "about": 30
+    },
+    {
+     "id": 32,
+     "kind": "like",
+     "words": "Tulips",
+     "about": 30
+    }
+   ],
+   "put": [],
+   "drop": [
+    31
+   ],
+   "title": "Taken out again",
+   "stay": "Nora stays in Your people, since there is more on the page by now."
+  },
+  {
+   "name": "a like changed by hand stays",
+   "person": 1,
+   "was": [],
+   "wrote": [
+    {
+     "id": 31,
+     "kind": "like",
+     "words": "Likes tulips",
+     "about": 1
+    }
+   ],
+   "added": [
+    31
+   ],
+   "held": [
+    {
+     "id": 1,
+     "kind": "person",
+     "value": "Nora"
+    },
+    {
+     "id": 31,
+     "kind": "like",
+     "words": "Likes red tulips",
+     "about": 1
+    }
+   ],
+   "put": [],
+   "drop": [],
+   "title": "Nothing was taken out",
+   "stay": "What you changed since then stays."
+  },
+  {
+   "name": "the birthday before comes back",
+   "person": 1,
+   "was": [
+    {
+     "id": 2,
+     "kind": "date",
+     "label": "birthday",
+     "value": "--05-20",
+     "about": 1
+    }
+   ],
+   "wrote": [
+    {
+     "id": 2,
+     "kind": "date",
+     "label": "birthday",
+     "value": "--06-12",
+     "about": 1
+    }
+   ],
+   "added": [],
+   "held": [
+    {
+     "id": 1,
+     "kind": "person",
+     "value": "Nora"
+    },
+    {
+     "id": 2,
+     "kind": "date",
+     "label": "birthday",
+     "value": "--06-12",
+     "about": 1
+    }
+   ],
+   "put": [
+    "--05-20"
+   ],
+   "drop": [],
+   "title": "Taken out again",
+   "stay": ""
+  },
+  {
+   "name": "a birthday changed by hand stays, the like goes",
+   "person": 1,
+   "was": [
+    {
+     "id": 2,
+     "kind": "date",
+     "label": "birthday",
+     "value": "--05-20",
+     "about": 1
+    }
+   ],
+   "wrote": [
+    {
+     "id": 2,
+     "kind": "date",
+     "label": "birthday",
+     "value": "--06-12",
+     "about": 1
+    },
+    {
+     "id": 31,
+     "kind": "like",
+     "words": "Likes tulips",
+     "about": 1
+    }
+   ],
+   "added": [
+    31
+   ],
+   "held": [
+    {
+     "id": 1,
+     "kind": "person",
+     "value": "Nora"
+    },
+    {
+     "id": 2,
+     "kind": "date",
+     "label": "birthday",
+     "value": "--06-13",
+     "about": 1
+    },
+    {
+     "id": 31,
+     "kind": "like",
+     "words": "Likes tulips",
+     "about": 1
+    }
+   ],
+   "put": [],
+   "drop": [
+    31
+   ],
+   "title": "Taken out again",
+   "stay": "What you changed since then stays."
+  },
+  {
+   "name": "somebody close to a new person who has a birthday now keeps both",
+   "person": 30,
+   "was": [],
+   "wrote": [
+    {
+     "id": 30,
+     "kind": "person",
+     "value": "Nora"
+    },
+    {
+     "id": 31,
+     "kind": "person",
+     "value": "Tobi",
+     "words": "son",
+     "about": 30
+    }
+   ],
+   "added": [
+    30,
+    31
+   ],
+   "held": [
+    {
+     "id": 30,
+     "kind": "person",
+     "value": "Nora"
+    },
+    {
+     "id": 31,
+     "kind": "person",
+     "value": "Tobi",
+     "words": "son",
+     "about": 30
+    },
+    {
+     "id": 32,
+     "kind": "date",
+     "label": "birthday",
+     "value": "--05-04",
+     "about": 31
+    }
+   ],
+   "put": [],
+   "drop": [],
+   "title": "Nothing was taken out",
+   "stay": "Nora stays in Your people, since there is more on the page by now."
+  },
+  {
+   "name": "what was taken out by hand is no loss",
+   "person": 1,
+   "was": [
+    {
+     "id": 2,
+     "kind": "date",
+     "label": "birthday",
+     "value": "--05-20",
+     "about": 1
+    }
+   ],
+   "wrote": [
+    {
+     "id": 2,
+     "kind": "date",
+     "label": "birthday",
+     "value": "--06-12",
+     "about": 1
+    },
+    {
+     "id": 31,
+     "kind": "like",
+     "words": "Likes tulips",
+     "about": 1
+    }
+   ],
+   "added": [
+    31
+   ],
+   "held": [
+    {
+     "id": 1,
+     "kind": "person",
+     "value": "Nora"
+    }
+   ],
+   "put": [],
+   "drop": [],
+   "title": "Taken out again",
+   "stay": ""
+  },
+  {
+   "name": "what was ticked off since stays",
+   "person": 1,
+   "was": [],
+   "wrote": [
+    {
+     "id": 31,
+     "kind": "next",
+     "words": "Ask about the trip",
+     "about": 1
+    }
+   ],
+   "added": [
+    31
+   ],
+   "held": [
+    {
+     "id": 1,
+     "kind": "person",
+     "value": "Nora"
+    },
+    {
+     "id": 31,
+     "kind": "next",
+     "words": "Ask about the trip",
+     "label": "done",
+     "value": "2026-12-20",
+     "about": 1
+    }
+   ],
+   "put": [],
+   "drop": [],
+   "title": "Nothing was taken out",
+   "stay": "What you changed since then stays."
   }
  ]
 }

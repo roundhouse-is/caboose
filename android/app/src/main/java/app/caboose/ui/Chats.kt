@@ -288,12 +288,17 @@ fun ChatsScreen(
     // Near by its words, which a private file is not found by.
     val open = entries.filterNot { it.asks(ctx) }
     val alikeEntries = remember(near, open, found, foundPapers, lockedChats) { val by = open.filter { it.chat !in lockedChats }.associateBy { it.key }; similar(near?.entries.orEmpty(), by.keys, found.media.map { it.key } + foundPapers.map { "p${it.first.id}" }).map(by::getValue) }
-    val foundHits = remember(said, convs, folders, mems, media, entries, folderNames, lockedChats, storedLocked, foundPapers, alikeChats, alikeMems, alikeEntries) {
+    // Their page is found by their name, or by the name of somebody close to them.
+    val peopleFolder = folders.firstOrNull { it.isPeople && it.state == Folder.KEPT }
+    val peopleEntries by remember(peopleFolder?.id) { peopleFolder?.let { FolderDesk.dao(ctx).entries(it.id) } ?: kotlinx.coroutines.flow.flowOf(emptyList()) }.collectAsStateWithLifecycle(emptyList())
+    val people = remember(peopleEntries) { app.caboose.folders.People.Book(peopleEntries, java.time.LocalDate.now()).people }
+    val foundHits = remember(said, people, convs, folders, mems, media, entries, folderNames, lockedChats, storedLocked, foundPapers, alikeChats, alikeMems, alikeEntries) {
         val texts = said
         if (texts == null) FoundHits() else {
             val docLines = foundPapers.associate { it.first.id to it.second }
             FoundHits(
                 folders = folders.map { FoundHit("f${it.id}", it.shown, closed = it.state == Folder.CLOSED, locked = it.id in storedLocked) },
+                people = people.map { p -> FoundHit("${p.id}", p.name, line = p.close.joinToString("; ") { c -> listOf(c.name, c.role).filter { it.isNotBlank() }.joinToString(", ") }) },
                 chats = convs.map { FoundHit(it.id, chatShownTitle(ctx, it), line = texts.lines[it.id].orEmpty(), folder = folderNames[it.id].orEmpty(), at = it.updatedAt, locked = it.id in lockedChats, late = it.id in texts.late) },
                 files = allPapers.orEmpty().filter { it.chat in titles }.map { FoundHit("p${it.id}", it.name, line = docLines[it.id].orEmpty().ifEmpty { it.about }, at = it.updatedAt, locked = it.chat in lockedChats, late = "p${it.id}" in texts.late && matchScore(it.about, asked) == 0) } +
                     entries.filter { it.media != null }.map { FoundHit(it.key, it.name, line = it.media!!.caption, at = it.at, locked = it.media!!.chat in lockedChats) },
@@ -396,6 +401,7 @@ fun ChatsScreen(
                             key("${g.key}:${h.id}") {
                                 when (g.key) {
                                     "folders" -> folderById[h.id]?.let { FolderSearchRow(it) }
+                                    "people" -> Panel { GoRow(h.name, people.firstOrNull { "${it.id}" == h.id }?.role.orEmpty().ifEmpty { h.line }, "Open the page of ${h.name}") { peopleFolder?.let { app.caboose.surfaces.Links.wanted.value = app.caboose.surfaces.Place.Folder(it.id, "person:${h.id}") } } }
                                     "chats" -> convById[h.id]?.let { c -> row(c, h.line) }
                                     "files" -> entryByKey[h.id]?.let { e ->
                                         FileSearchRow(e, h.line) {

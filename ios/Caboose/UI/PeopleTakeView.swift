@@ -33,7 +33,7 @@ struct ContactTaker: UIViewControllerRepresentable {
             of.picked(contacts.compactMap { c in
                 let name = CNContactFormatter.string(from: c, style: .fullName) ?? ""
                 let b = c.birthday, day = b.flatMap { b in b.month.flatMap { m in b.day.map { String(format: "%02d-%02d", m, $0) } } }
-                return name.isBlank ? nil : PeopleTake.Found(name: name, birth: day.map { d in PeopleTake.birth((b?.year.map { String(format: "%04d-", $0) } ?? "--") + d, today: today) } ?? "")
+                return name.isBlank ? nil : PeopleTake.Found(name: PeopleTake.name(name), birth: day.map { d in PeopleTake.birth((b?.year.map { String(format: "%04d-", $0) } ?? "--") + d, today: today) } ?? "")
             })
         }
     }

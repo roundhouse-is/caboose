@@ -18,7 +18,7 @@ object PeopleBooks {
         val (id, name) = runCatching { ctx.contentResolver.query(uri, arrayOf(Contacts._ID, Contacts.DISPLAY_NAME), null, null, null)?.use { c -> if (c.moveToFirst()) c.getLong(0) to c.getString(1).orEmpty() else null } }.getOrNull() ?: return null
         fun day(from: Uri, id: String, args: Array<String>) = runCatching { ctx.contentResolver.query(from, arrayOf(Event.START_DATE), "$id${Data.MIMETYPE} = ? AND ${Event.TYPE} = ${Event.TYPE_BIRTHDAY}", args, null)?.use { c -> if (c.moveToFirst()) c.getString(0) else null } }.getOrNull()
         val date = day(Uri.withAppendedPath(uri, Entity.CONTENT_DIRECTORY), "", arrayOf(Event.CONTENT_ITEM_TYPE)) ?: day(Data.CONTENT_URI, "${Data.CONTACT_ID} = ? AND ", arrayOf("$id", Event.CONTENT_ITEM_TYPE))
-        return name.takeIf { it.isNotBlank() }?.let { PeopleTake.Found(it.trim(), PeopleTake.birth(date.orEmpty(), today)) }
+        return name.takeIf { it.isNotBlank() }?.let { PeopleTake.Found(PeopleTake.name(it), PeopleTake.birth(date.orEmpty(), today)) }
     }
 
     /** The birthdays in the calendars of this phone, by name. The year of an event is seldom that of the birth, so it is left out. */

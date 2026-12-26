@@ -22,12 +22,15 @@ import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.RecordedRequest
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import java.io.File
 import java.util.Collections
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.Locale
 import kotlin.math.abs
 
@@ -36,7 +39,7 @@ class PeopleChatUiTest {
     @get:Rule val page = createEmptyComposeRule()
     private val inst = InstrumentationRegistry.getInstrumentation(); private val ctx = inst.targetContext
     private val dao = FolderDesk.dao(ctx); private val chats get() = AppDb.get(ctx.applicationContext as Application).dao()
-    private val server = MockWebServer(); private val asked: MutableList<String> = Collections.synchronizedList(mutableListOf())
+    private val answered = CountDownLatch(1); private val server = MockWebServer(); private val asked: MutableList<String> = Collections.synchronizedList(mutableListOf())
     private var app: ActivityScenario<MainActivity>? = null; private var folder = 0L; private var tag = ""
     private val models = """{"object":"list","data":[
         {"id":"chat-a","type":"chat","supported_parameters":["tools"],"modalities":{"input":["text"],"output":["text"]}},
@@ -59,9 +62,11 @@ class PeopleChatUiTest {
                 val path = request.path.orEmpty().substringBefore('?'); val body = runCatching { request.body.readUtf8() }.getOrDefault("")
                 return when (path) {
                     "/v1/models" -> MockResponse().setBody(models)
-                    "/v1/systemone" -> MockResponse().setBody("""{"answers":{"other":{"noul":0.1},"worth":{"noul":0.9},"private":{"noul":0.1}}}""")
+                    "/v1/systemone" -> MockResponse().setBody("""{"answers":{"other":{"noul":0.1},"worth":{"noul":0.9},"private":{"noul":0.1},"doubt":{"noul":0.1}}}""")
                     "/v1/chat/completions" -> {
                         val reads = PeopleNote.SYSTEM.take(40) in body; if (!reads) asked += body
+                        // The first message is read only when its answer is on the screen.
+                        if (reads && "Ada likes tulips" in body) answered.await(30, TimeUnit.SECONDS)
                         MockResponse().setHeader("Content-Type", "text/event-stream").setBody(said(if (reads) read.entries.firstOrNull { it.key in body }?.value ?: """{"notes":[]}""" else "All right."))
                     }
                     else -> MockResponse().setResponseCode(404).setBody("{}")
@@ -76,7 +81,7 @@ class PeopleChatUiTest {
 
     private fun said(text: String) = """data: {"choices":[{"delta":{"content":${JsonPrimitive(text)}}}]}""" + "\n\n" + """data: {"choices":[{"delta":{},"finish_reason":"stop"}]}""" + "\n\ndata: [DONE]\n\n"
     private fun shell(cmd: String) = ParcelFileDescriptor.AutoCloseInputStream(inst.uiAutomation.executeShellCommand(cmd)).use { it.readBytes() }
-    private fun open(size: Float, theme: String) {
+    private fun open(size: Float, theme: String, chat: Boolean = true) {
         shell("settings put system font_scale $size"); val end = SystemClock.uptimeMillis() + 10_000
         while (abs(ctx.resources.configuration.fontScale - size) > 0.05f) { check(SystemClock.uptimeMillis() < end) { "no text size $size" }; SystemClock.sleep(40) }
         val url = server.url("/").toString().trimEnd('/')
@@ -84,7 +89,7 @@ class PeopleChatUiTest {
         Prefs.get(ctx).update { Settings(servers = listOf(ModelServer(ModelServer.FIRST, url, "Local")), jobs = mapOf(ModelJob.Chat to JobPick("", "chat-a")), onboarded = true, restored = false, connectedLine = false, theme = theme, memOn = false, instructions = "") }
         GatewayLink.all.value = emptyMap(); GatewayLink.set(ModelServer.FIRST, Link.Ok, "2 models")
         app = ActivityScenario.launch(Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
-        new()
+        if (chat) new()
     }
     private fun named(text: String) = hasText(text, substring = true, ignoreCase = true) or hasContentDescription(text, substring = true, ignoreCase = true)
     private fun there(m: SemanticsMatcher) = page.onAllNodes(m).fetchSemanticsNodes().isNotEmpty()
@@ -107,17 +112,34 @@ class PeopleChatUiTest {
 
     private fun way(size: Float, theme: String) {
         open(size, theme)
-        tell("Ada likes tulips"); waits("Noted about Ada Berg"); waits("All right."); shot("1-noted")
+        tell("Ada likes tulips"); waits("All right."); assertTrue(of(People.LIKE).isEmpty()); answered.countDown(); waits("Noted about Ada Berg"); shot("1-noted")
         assertEquals(listOf("Tulips"), of(People.LIKE).map { it.words })
-        assertTrue(asked.last(), "The app has written on the page of Ada Berg" in asked.last())
+        assertTrue(asked.last(), "Ada Berg: in the user's folder" in asked.last())
         tap("Undo, take this back"); waits("Taken out again"); assertTrue(of(People.LIKE).isEmpty()); shot("2-undone")
         // The next message is about somebody else, and the model reads that the note is out again.
         tell("Sam's son is called Tobi"); waits("Noted about Sam Okafor"); assertTrue("The user has taken back what was noted about Ada Berg" in asked.last()); assertEquals("Tobi", of(People.PERSON).last().value)
-        tell("Remind me to ask Lea about the interview"); waits("Noted about Lea Brandt"); waits("For next time"); shot("3-next")
+        tell("Remind me to ask Lea about the interview"); assertTrue("The app has noted about Sam Okafor" in asked.last()); waits("Noted about Lea Brandt"); waits("For next time"); shot("3-next")
         tell("Anna likes liquorice"); waits("Which Anna?"); assertTrue(of(People.LIKE).isEmpty()); shot("4-which"); tap("Note it for Anna Vogt"); waits("Noted about Anna Vogt")
         assertEquals("Anna Vogt", of(People.PERSON).single { it.id == of(People.LIKE).single().about }.value)
         tell("My friend Nora likes black tea"); waits("Nora is not in Your people"); shot("5-new"); tap("Add Nora"); waits("Noted about Nora"); assertEquals(2, of(People.LIKE).size)
+        // Undo leaves what came to the page since.
+        val nora = of(People.PERSON).single { it.value == "Nora" }.id
+        runBlocking { PeopleWork(FolderDesk.work(ctx)).save(folder, add = listOf(FolderEntry(kind = People.LIKE, words = "Old maps", about = nora, quote = ""))) }
+        tap("Undo, take this back from Nora"); waits("Nora stays in Your people"); shot("8-stays"); assertEquals(listOf("Old maps"), of(People.LIKE).filter { it.about == nora }.map { it.words })
         tell("Note that Lea is allergic to nuts"); waits("Note this about Lea Brandt?"); assertEquals(2, of(People.LIKE).size); shot("6-private"); tap("Keep it"); page.waitUntil("it is kept", 10_000) { of(People.LIKE).size == 3 }
         tap("Open the page of Lea Brandt"); waits("Likes"); waits("Allergic to nuts"); shot("7-page")
+    }
+
+    @Test fun searchFindsAPerson() = search(1f, "light")
+    @Test fun searchPicturesDark() { tag = "normal-dark"; search(1f, "dark") }
+    @Test fun searchPicturesLargest() { tag = "largest-light"; search(2f, "light") }
+    private fun search(size: Float, theme: String) {
+        runBlocking { val w = PeopleWork(FolderDesk.work(ctx)); val sam = of(People.PERSON).single { it.value == "Sam Okafor" }.id
+            w.save(folder, add = listOf(FolderEntry(kind = People.PERSON, value = "Tobi", words = "son", about = sam, quote = "")))
+            w.save(folder, add = listOf(FolderEntry(kind = People.PERSON, value = "Samira Haddad", label = People.AWAY, quote = ""))) }
+        open(size, theme, chat = false)
+        val field = hasSetTextAction(); page.waitUntil("the search is there", 30_000) { there(field) }
+        page.onAllNodes(field).onFirst().performTextReplacement("Sam"); waits("Your people \u00b7 1"); assertFalse(there(named("Samira"))); shot("9-search")
+        page.onAllNodes(field).onFirst().performTextReplacement("Tobi"); waits("Sam Okafor"); page.onAllNodes(hasClickAction() and named("Sam Okafor")).onFirst().performClick(); waits("Close to Sam"); waits("A friend from school")
     }
 }

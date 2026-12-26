@@ -429,8 +429,8 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
             photos = Router.vision(useModel, list) != Tri.No
             found = withContext(Dispatchers.IO) { look(kit.defs.any { it.name == DocTool.NAME }) }
             folders = if (temporary || action == Action.Scheduled || action == Action.Background) FolderTail.None else FolderTail.of(registry, db.dao(), conversationId, folderText, ctxWindow, kit.defs.any { it.name == FolderTool.NAME }, action == Action.Live, emit)
-            // A chat keeps what it tells about somebody of Your people, before the answer, so that the answer can say so.
-            peopleTail = if (temporary || !interactive || action != Action.Main && action != Action.Live && !inChat || !registry.enabled(FolderTool.def) || registry.perm(FolderTool.def) != "auto") "" else app.caboose.folders.PeopleDesk.hear(ctx, db, conversationId, history.lastOrNull { it.role == "user" }, action == Action.Live, emit)
+            // A chat keeps what it tells about somebody of Your people. The answer does not wait for it.
+            peopleTail = if (temporary || !interactive || action != Action.Main && action != Action.Live && !inChat || !registry.enabled(FolderTool.def) || registry.perm(FolderTool.def) != "auto") "" else app.caboose.folders.PeopleDesk.hear(ctx, db, conversationId, history.lastOrNull { it.role == "user" })
             // The request's front half: system, replayed history, newest message with its tail. Rebuilt only after a compaction.
             explainGuide = null
             notForMeTail = if (sensed.places) app.caboose.notforme.NotForMe.tail(notForMe).let { if (it.isEmpty()) "" else "\n\n$it" } else ""

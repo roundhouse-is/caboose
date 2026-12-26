@@ -407,6 +407,7 @@ nonisolated enum People {
         return titles.contains(t) ? nil : String(p[0])
     }
     static func flat(_ s: String) -> String { s.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "en")).lowercased().trimmingCharacters(in: .whitespacesAndNewlines) }
+    private static let pronouns: Set<String> = ["he", "she", "they", "him", "her", "it", "er", "sie", "es", "ihm", "ihn", "ihr"]
     private static let mine: Set<String> = ["my", "our", "mein", "meine", "meiner", "meinem", "meinen", "unser", "unsere"]
     /// The words of a name, without "Aunt" and "my", unless there is nothing else.
     fileprivate static func named(_ s: String) -> [String] { let l = words(s).filter { !mine.contains($0) }, n = l.filter { !titles.contains($0) }; return n.isEmpty ? l : n }
@@ -414,7 +415,7 @@ nonisolated enum People {
     fileprivate static func same(_ said: String, _ name: String) -> Bool { said == name || said == name + "s" }
     static func alike(_ said: String, _ name: String) -> Bool { let a = named(said), b = named(name); return !a.isEmpty && a.count == b.count && zip(a, b).allSatisfy(same) }
     /// What of `name` can be a name: "Nora" of "my friend Nora".
-    static func proper(_ name: String) -> String { name.split(separator: " ").filter { $0.first?.isUppercase == true && !mine.contains(flat(String($0))) }.joined(separator: " ") }
+    static func proper(_ name: String) -> String { name.split(separator: " ").filter { $0.first?.isUppercase == true && !mine.union(pronouns).contains(flat(String($0))) }.joined(separator: " ") }
     static func words(_ s: String) -> [String] { flat(s).split { !$0.isLetter && !$0.isNumber }.map(String.init).filter { $0 != "s" } }
     fileprivate static let bornToday = "Born today"
     fileprivate static func lower(_ s: String) -> String { s.prefix(1).lowercased() + s.dropFirst() }
@@ -462,6 +463,13 @@ extension FolderWork {
         let old = gone.union(was.entries.map(\.id))
         f.entries = (f.entries.filter { !old.contains($0.id) } + was.entries).sorted { $0.id < $1.id }
         save()
+    }
+    /// Undo on `card`, see `PeopleCard.back`.
+    func backPeople(_ f: Folder, _ card: PeopleCard) -> PeopleCard.Back {
+        let b = card.back(f.entries), put = Dictionary(b.put.map { ($0.id, $0) }) { a, _ in a }
+        f.entries = f.entries.filter { !b.drop.contains($0.id) }.map { put[$0.id] ?? $0 }
+        save()
+        return b
     }
     /// Ticks the entry `id` off, or opens it again.
     @discardableResult func tickPeople(_ f: Folder, _ id: Int, _ done: Bool) -> PeopleWas? {

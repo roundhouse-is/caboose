@@ -20,19 +20,26 @@ object PeopleTake {
         return (if (y == "-") null else People.birth("$y-$m-$d", today)?.value) ?: "--$m-$d".takeIf { runCatching { LocalDate.of(2020, m.toInt(), d.toInt()) }.isSuccess && (y == "-" || y.toInt() < today.year - 100) }.orEmpty()
     }
 
-    private const val DAY = "(?:birthday|b-?day|geburtstag)"
-    private val OF = listOf(Regex("(.+?)\\s*['\\u2019]s?\\s+(?:\\d+\\S*\\s+)?$DAY", RegexOption.IGNORE_CASE), Regex("$DAY(?:\\s+(?:of|von))?\\s*[:\\u2013-]?\\s+(.+)", RegexOption.IGNORE_CASE), Regex("(.+?)\\s+(?:hat\\s+)?$DAY", RegexOption.IGNORE_CASE))
-    private val NOBODY = setOf("my", "mein", "meine", "our", "unser", "happy", "the", "der", "kids", "family", "familie")
+    private const val DAY = "(?:birthday|b-?day|geburtstag|geb\\.?)"
+    private val OF = listOf(Regex("(.+?)\\s*['\\u2019]s?\\s+(?:\\d+\\S*\\s+)?$DAY", RegexOption.IGNORE_CASE), Regex("(?:\\d+\\S*\\s+)?$DAY(?:\\s+(?:of|von))?\\s*[:\\u2013-]?\\s+(.+)", RegexOption.IGNORE_CASE), Regex("(.+?)\\s+(?:hat\\s+)?(?:\\d+\\S*\\s+)?$DAY", RegexOption.IGNORE_CASE))
+    private val NOBODY = setOf("my", "mein", "meine", "dein", "alles", "our", "unser", "happy", "the", "der", "kids", "family", "familie")
     private val SMALL = setOf("de", "da", "di", "la", "van", "von", "der", "den", "bin", "al", "el")
     /** Names that end in s by themselves, so that "Sams Geburtstag" is of Sam and "Jonas Geburtstag" of Jonas. */
-    private val WITH_S = Regex(".*(?:as|es|is|us|ss)|hans|jens|lars|nils|mats", RegexOption.IGNORE_CASE)
+    private val WITH_S = Regex(".*(?:es|is|us|ss)|(?:jon|luk|luc|andre|thom|matthi|mathi|mati|tobi|nikl|nicol|nichol|eli|ili|sil|kost)as|hans|jens|lars|nils|mats", RegexOption.IGNORE_CASE)
+    /** "Sommer, Lea" as an address book may have it is Lea Sommer. "Lea Sommer, MD" stays. */
+    fun name(raw: String): String {
+        val t = raw.trim().replace(Regex("\\s+"), " "); val (last, first) = t.split(',').map { it.trim() }.takeIf { l -> l.size == 2 && l.all { it.isNotEmpty() } } ?: return t
+        val l = last.split(' '); val f = first.split(' ')
+        return if (l.dropLast(1).all { it.lowercase() in SMALL } && f.size <= 3 && f.none { People.words(it).singleOrNull() in TITLES }) "$first $last" else t
+    }
+    private val TITLES = setOf("dr", "prof", "md", "phd", "msc", "mba", "ma", "jr", "sr", "ii", "iii")
     /** Whose birthday a yearly event is by its [title], or null when it is none or names nobody. */
     fun whose(title: String): String? {
         val t = title.trim { !it.isLetterOrDigit() }.replace(Regex("\\s+"), " ")
         for ((i, r) in OF.withIndex()) {
             var name = r.matchEntire(t)?.groupValues?.get(1)?.trim { !it.isLetterOrDigit() && it != '.' } ?: continue
             if (i == 2 && t.endsWith("geburtstag", true) && !t.contains(" hat ", true) && name.endsWith("s") && !WITH_S.matches(name.substringAfterLast(' '))) name = name.dropLast(1)
-            val l = name.split(' ')
+            name = name(name); val l = name.split(' ')
             return name.takeIf { l.size <= 4 && People.words(l[0]).firstOrNull() !in NOBODY && l.all { w -> w.first().isUpperCase() || w in SMALL } }
         }
         return null

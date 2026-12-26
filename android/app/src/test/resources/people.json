@@ -287,6 +287,13 @@
       ["🎂 Birthday of Ada de Vries", "Ada de Vries"],
       ["Birthday - Noor", "Noor"],
       ["Bruno birthday", "Bruno"],
+      ["Geburtstag Anna", "Anna"],
+      ["Annas Geburtstag", "Anna"],
+      ["Geb. Anna Keller", "Anna Keller"],
+      ["Anna Keller Geb.", "Anna Keller"],
+      ["Anna 40. Geburtstag", "Anna"],
+      ["40. Geburtstag von Anna", "Anna"],
+      ["Geburtstag Sommer, Lea", "Lea Sommer"],
       ["Mom's birthday", "Mom"],
       ["Happy birthday!", null],
       ["My birthday", null],
@@ -298,6 +305,7 @@
       ["Buy a birthday card", null],
       ["Birthday party at the lake", null]
     ],
+    "names": [["Sommer, Lea", "Lea Sommer"], ["de Vries, Ada", "Ada de Vries"], [" Lea  Sommer ", "Lea Sommer"], ["Lea Sommer, MD", "Lea Sommer, MD"], ["Haddad, Dr. Noor", "Haddad, Dr. Noor"], ["Plumber, Mill Road, 4", "Plumber, Mill Road, 4"], ["Blue Door Cafe, Lakeside", "Blue Door Cafe, Lakeside"], ["Lea", "Lea"]],
     "entries": [
       {"id": 1, "kind": "person", "value": "Sam Okafor"},
       {"id": 2, "kind": "person", "value": "Tobi", "words": "son", "about": 1},

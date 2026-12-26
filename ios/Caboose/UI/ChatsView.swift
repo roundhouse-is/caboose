@@ -104,7 +104,9 @@ struct ChatsView: View {
         let closeFiles = closest.map { Meanings.similar($0.files, (documents.map(Filed.document) + attached.map(Filed.file)).filter { router.shows($0) && !app.asks($0) }, found: files) } ?? []
         let closeChats = closest.map { Meanings.similar($0.chats, there.filter { !hiddenChats.contains($0.id) }, found: found) } ?? [], closeMemories = closest.map { Meanings.similar($0.memories, memories, found: known) } ?? []
         let close = !closeFiles.isEmpty || !closeChats.isEmpty || !closeMemories.isEmpty
-        let hits = searchHits(asked, hiddenChats: hiddenChats, chats: there, files: files, known: known, folders: keptFolders,
+        // Their page is found by their name, or by the name of somebody close to them.
+        let peopleFolder = asked.isEmpty ? nil : keptFolders.first { $0.isPeople && $0.state == .kept }, people = peopleFolder.map { People.Book($0.entries, today: Day(now, .current)).people } ?? []
+        let hits = searchHits(asked, people: people, hiddenChats: hiddenChats, chats: there, files: files, known: known, folders: keptFolders,
             closeChats: closeChats, closeFiles: closeFiles, closeMemories: closeMemories)
         let foundGroups = Found.groups(query: asked, hits: hits)
         // A search shows neither, so typing does not wait for them.
@@ -298,7 +300,7 @@ struct ChatsView: View {
     private func file(_ f: Filed, _ near: String?) -> some View {
         FileRow(file: f, desk: desk, near: near).plainRow().swipeActions { Button("Delete", systemImage: "trash", role: .destructive) { router.removal.start(f) }.tint(Ink.button) }
     }
-    private func searchHits(_ asked: String, hiddenChats: Set<UUID>, chats: [Chat], files: [Filed], known: [Memory], folders: [Folder], closeChats: [Chat], closeFiles: [Filed], closeMemories: [Memory]) -> FoundHits {
+    private func searchHits(_ asked: String, people: [People.Person], hiddenChats: Set<UUID>, chats: [Chat], files: [Filed], known: [Memory], folders: [Folder], closeChats: [Chat], closeFiles: [Filed], closeMemories: [Memory]) -> FoundHits {
         let fh = folders.map { f in FoundHit(id: f.id.uuidString, name: f.shown, locked: app.lock.isLocked(f), closed: f.state == .closed) }
         let ch = chats.filter { !hiddenChats.contains($0.id) }.map { c in
             FoundHit(id: c.id.uuidString, name: shownTitle(c), line: said?.lines[c.id] ?? "",
@@ -309,7 +311,8 @@ struct ChatsView: View {
         let similar = closeChats.map { c in FoundHit(id: c.id.uuidString, name: c.title, line: detail(c), at: Int64(c.changed.timeIntervalSince1970)) }
             + closeFiles.map { f in FoundHit(id: f.id.uuidString, name: f.name, line: f.line, at: Int64(f.at.timeIntervalSince1970)) }
             + closeMemories.map { m in FoundHit(id: m.id.uuidString, name: m.text, at: Int64(m.created.timeIntervalSince1970)) }
-        return FoundHits(folders: fh, chats: ch, files: fi, memory: me, similar: similar)
+        let pe = people.map { p in FoundHit(id: "\(p.id)", name: p.name, line: p.close.map { c in [c.name, c.role].filter { !$0.isBlank }.joined(separator: ", ") }.joined(separator: "; ")) }
+        return FoundHits(folders: fh, people: pe, chats: ch, files: fi, memory: me, similar: similar)
     }
 
     private struct PickWords: Identifiable { let words: String; var id: String { words } }
@@ -401,6 +404,11 @@ struct ChatsView: View {
         switch key {
         case "folders":
             if let f = folders[h.id] { FolderRow(folder: f) { router.path.append(.folder(f.id)) }.plainRow() }
+        case "people":
+            if let f = folders.values.first(where: { $0.isPeople && $0.state == .kept }) {
+                let role = People.Book(f.entries, today: Day(now, .current)).person(Int(h.id) ?? 0)?.role ?? ""
+                GoRow(title: h.name, line: role.isEmpty ? h.line ?? "" : role) { router.path.append(.folder(f.id)); router.path.append(.people(PeoplePlace(folder: f.id, what: .person(Int(h.id) ?? 0)))) }.plainRow()
+            }
         case "files":
             if let f = filed[h.id] { file(f, h.line) }
         case "memory":

@@ -4854,7 +4854,7 @@
   ]
  },
  "giftDays": {
-  "about": "GiftDays.rows(events, pickedCalendars, states, today): rows for Your turn for each yearly all-day birthday event in the picked calendars, 14 days before the day through the day, and the end-of-year row from 1 December through 25 December. A birthday row reads 'A gift: <event title>, <EEE d MMM>'; the end-of-year row reads 'End-of-year gifts' with the title 'End of the year' and the key 'christmas'. An event's key is '<calendar>:<id>', or '<calendar>:title:<lowercased title>' when the calendar gives no id. A skip row with the same eventKey and day hides the row for that year; a stop row with the same eventKey hides it for every year. Events on other calendars, not yearly or not all day, and days outside the window give no row. 'people' has the birthdays of Your people. Each birthday has one row: that of a person stands for the same one in a calendar, and it ends two days before, since Your turn then has the birthday itself.",
+  "about": "GiftDays.rows(events, pickedCalendars, states, today): rows for Your turn for each yearly all-day birthday event in the picked calendars, 14 days before the day through the day, and the end-of-year row from 1 December through 25 December. A birthday row reads 'A gift: <event title>, <EEE d MMM>'; the end-of-year row reads 'End-of-year gifts' with the title 'End of the year' and the key 'christmas'. An event's key is '<calendar>:<id>', or '<calendar>:title:<lowercased title>' when the calendar gives no id. A skip row with the same eventKey and day hides the row for that year; a stop row with the same eventKey hides it for every year. Events on other calendars, not yearly or not all day, and days outside the window give no row. 'people' has the birthdays of Your people. Each birthday has one row: that of a person stands for the same one in a calendar, and it ends two days before, since Your turn then has the birthday itself. Titles that name the same person on one day are one row, 'Anna' and the only 'Anna Keller' of that day too.",
   "cases": [
    {
     "name": "a birthday two weeks ahead",
@@ -5759,6 +5759,140 @@
      }
     ],
     "expect": []
+   },
+   {
+    "name": "one birthday is one row however the calendars say it",
+    "today": "2027-01-10",
+    "pickedCalendars": [
+     "cal1",
+     "cal2"
+    ],
+    "events": [
+     {
+      "calendar": "cal1",
+      "id": "e1",
+      "title": "Anna's birthday",
+      "day": "1987-01-16",
+      "yearly": true,
+      "allDay": true
+     },
+     {
+      "calendar": "cal1",
+      "id": "e2",
+      "title": "Geburtstag Anna",
+      "day": "1987-01-16",
+      "yearly": true,
+      "allDay": true
+     },
+     {
+      "calendar": "cal2",
+      "id": "e3",
+      "title": "Geburtstag von Anna Keller",
+      "day": "1987-01-16",
+      "yearly": true,
+      "allDay": true
+     },
+     {
+      "calendar": "cal2",
+      "id": "e4",
+      "title": "Annas Geburtstag",
+      "day": "1987-01-16",
+      "yearly": true,
+      "allDay": true
+     },
+     {
+      "calendar": "cal2",
+      "id": "e5",
+      "title": "Geburtstag von Bruno",
+      "day": "1987-01-16",
+      "yearly": true,
+      "allDay": true
+     }
+    ],
+    "states": [],
+    "expect": [
+     {
+      "eventKey": "cal1:e1",
+      "occasion": "birthday",
+      "title": "Geburtstag von Anna Keller",
+      "label": "A gift: Geburtstag von Anna Keller, Sat 16 Jan",
+      "day": "2027-01-16",
+      "dueDay": "2027-01-16",
+      "person": ""
+     },
+     {
+      "eventKey": "cal2:e5",
+      "occasion": "birthday",
+      "title": "Geburtstag von Bruno",
+      "label": "A gift: Geburtstag von Bruno, Sat 16 Jan",
+      "day": "2027-01-16",
+      "dueDay": "2027-01-16",
+      "person": ""
+     }
+    ]
+   },
+   {
+    "name": "two of a longer name on one day stay two, and the first name alone a third",
+    "today": "2027-01-10",
+    "pickedCalendars": [
+     "cal1"
+    ],
+    "events": [
+     {
+      "calendar": "cal1",
+      "id": "e1",
+      "title": "Anna Keller's birthday",
+      "day": "1987-01-16",
+      "yearly": true,
+      "allDay": true
+     },
+     {
+      "calendar": "cal1",
+      "id": "e2",
+      "title": "Geburtstag Anna Vogt",
+      "day": "1987-01-16",
+      "yearly": true,
+      "allDay": true
+     },
+     {
+      "calendar": "cal1",
+      "id": "e3",
+      "title": "Annas Geburtstag",
+      "day": "1987-01-16",
+      "yearly": true,
+      "allDay": true
+     }
+    ],
+    "states": [],
+    "expect": [
+     {
+      "eventKey": "cal1:e1",
+      "occasion": "birthday",
+      "title": "Anna Keller's birthday",
+      "label": "A gift: Anna Keller's birthday, Sat 16 Jan",
+      "day": "2027-01-16",
+      "dueDay": "2027-01-16",
+      "person": ""
+     },
+     {
+      "eventKey": "cal1:e3",
+      "occasion": "birthday",
+      "title": "Annas Geburtstag",
+      "label": "A gift: Annas Geburtstag, Sat 16 Jan",
+      "day": "2027-01-16",
+      "dueDay": "2027-01-16",
+      "person": ""
+     },
+     {
+      "eventKey": "cal1:e2",
+      "occasion": "birthday",
+      "title": "Geburtstag Anna Vogt",
+      "label": "A gift: Geburtstag Anna Vogt, Sat 16 Jan",
+      "day": "2027-01-16",
+      "dueDay": "2027-01-16",
+      "person": ""
+     }
+    ]
    }
   ]
  },
@@ -5793,8 +5927,94 @@
    }
   ]
  },
+ "giftWhose": {
+  "about": "GiftDays.whose(target, book) on the day today: who of Your people a gift is for, so that their likes go along. The key of the person, or their name together with their birthday on that day. A name alone is nobody, since another one can have it. An entry with the id n was written at n seconds, so the key of a person is person:n000.",
+  "today": "2026-12-26",
+  "entries": [
+   {
+    "id": 1,
+    "kind": "person",
+    "value": "Anna Keller"
+   },
+   {
+    "id": 2,
+    "kind": "date",
+    "label": "birthday",
+    "value": "--01-16",
+    "about": 1
+   },
+   {
+    "id": 3,
+    "kind": "person",
+    "value": "Sam Okafor"
+   },
+   {
+    "id": 4,
+    "kind": "person",
+    "value": "Lea Brandt",
+    "label": "away"
+   },
+   {
+    "id": 5,
+    "kind": "date",
+    "label": "birthday",
+    "value": "--01-16",
+    "about": 4
+   }
+  ],
+  "cases": [
+   {
+    "title": "Anna Keller's birthday",
+    "day": "2027-01-16",
+    "eventKey": "person:1000",
+    "expect": "Anna Keller"
+   },
+   {
+    "title": "Sam Okafor",
+    "day": "",
+    "eventKey": "person:3000",
+    "expect": "Sam Okafor"
+   },
+   {
+    "title": "Geburtstag Anna",
+    "day": "2027-01-16",
+    "eventKey": "cal1:e1",
+    "expect": "Anna Keller"
+   },
+   {
+    "title": "Anna's birthday",
+    "day": "2027-02-03",
+    "eventKey": "cal1:e2",
+    "expect": ""
+   },
+   {
+    "title": "Sam's birthday",
+    "day": "2027-01-16",
+    "eventKey": "cal1:e3",
+    "expect": ""
+   },
+   {
+    "title": "Lea's birthday",
+    "day": "2027-01-16",
+    "eventKey": "cal1:e4",
+    "expect": ""
+   },
+   {
+    "title": "Lea Brandt",
+    "day": "",
+    "eventKey": "person:4000",
+    "expect": ""
+   },
+   {
+    "title": "Sam Okafor",
+    "day": "",
+    "eventKey": "",
+    "expect": ""
+   }
+  ]
+ },
  "giftStop": {
-  "about": "GiftStop.of(occasion, title): the row menu choice that stops an occasion for good, the undo line after it, and the name the Settings list shows with Remind me again. A title '<name>'s birthday' (straight or curly apostrophe, any case) names a person; any other title does not.",
+  "about": "GiftStop.of(occasion, title): the row menu choice that stops an occasion for good, the undo line after it, and the name the Settings list shows with Remind me again. A title '<name>'s birthday' (straight or curly apostrophe, any case) names a person, and so does another shape that people.json has under 'titles'; any other title does not.",
   "cases": [
    {
     "name": "a possessive birthday names the person",
@@ -5849,6 +6069,17 @@
      "menu": "Stop end-of-year reminders",
      "said": "No more end-of-year reminders",
      "listed": "End-of-year gifts"
+    }
+   },
+   {
+    "name": "a German title names the person",
+    "occasion": "birthday",
+    "title": "Geburtstag von Anna Keller",
+    "expect": {
+     "person": "Anna Keller",
+     "menu": "No gifts for Anna Keller",
+     "said": "No more gift reminders for Anna Keller",
+     "listed": "Anna Keller"
     }
    }
   ]

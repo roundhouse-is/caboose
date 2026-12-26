@@ -756,6 +756,16 @@ class ShopTest {
         }
     }
 
+    @Test fun likesGoAlongOnlyWithThePersonTheGiftIsFor() {
+        val all = doc.getValue("giftWhose").jsonObject
+        val book = app.caboose.folders.People.Book(all.arr("entries").map { it.jsonObject }.map { e -> val id = e.getValue("id").jsonPrimitive.long
+            app.caboose.folders.FolderEntry(id = id, kind = e.s("kind"), label = e["label"]?.jsonPrimitive?.content.orEmpty(), value = e.s("value"), about = e["about"]?.jsonPrimitive?.long ?: 0, quote = "", at = id * 1000)
+        }, LocalDate.parse(all.s("today")), java.time.ZoneOffset.UTC)
+        for (c in all.arr("cases").map { it.jsonObject }) assertEquals("$c", c.s("expect"), GiftDays.whose(GiftTarget(ShopGift.BIRTHDAY, c.s("title"), c.s("day"), c.s("eventKey")), book)?.name.orEmpty())
+        val sam = book.people.first { it.name == "Sam Okafor" }
+        assertEquals(sam.id, GiftDays.whose(GiftDays.target(sam, book), book)?.id)
+    }
+
     @Test fun giftStopNamesThePersonOnlyFromAPossessiveBirthday() {
         for (c in doc.cases("giftStop")) {
             val name = c.s("name")

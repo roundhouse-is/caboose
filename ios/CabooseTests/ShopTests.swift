@@ -1654,6 +1654,23 @@ import Testing
         }
     }
 
+    @Test func likesGoAlongOnlyWithThePersonTheGiftIsFor() throws {
+        let all = try #require(try vectors("shopping")["giftWhose"]), today = try #require(Day(all["today"]?.text ?? ""))
+        let book = People.Book((all["entries"]?.items ?? []).map { o in
+            let id = Int(o["id"]?.double ?? 0)
+            var e = FolderEntry(kind: FolderEntry.Kind(rawValue: o["kind"]?.text ?? "")!, label: o["label"]?.text ?? "", value: o["value"]?.text ?? "", quote: "", mail: 0, at: Date(timeIntervalSince1970: Double(id)))
+            e.id = id; e.about = o["about"]?.double.map { Int($0) }; return e
+        }, today: today, zone: .gmt)
+        let cases = try #require(all["cases"]?.items)
+        #expect(cases.count > 5)
+        for c in cases {
+            let t = GiftTarget(occasion: GiftWord.birthday, title: c["title"]?.text ?? "", day: c["day"]?.text ?? "", eventKey: c["eventKey"]?.text ?? "")
+            #expect(GiftDays.whose(t, book)?.name ?? "" == c["expect"]?.text, "\(t)")
+        }
+        let sam = try #require(book.people.first { $0.name == "Sam Okafor" })
+        #expect(GiftDays.whose(GiftDays.target(sam, book), book)?.id == sam.id)
+    }
+
     @Test func giftStopMatchesSharedVectors() throws {
         let doc = try vectors("shopping")
         let cases = try #require(doc["giftStop"]?["cases"]?.items)

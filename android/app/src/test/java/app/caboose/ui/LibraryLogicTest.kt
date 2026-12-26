@@ -70,9 +70,9 @@ class LibraryLogicTest {
             val c = el.jsonObject
             val id = c.getValue("id").jsonPrimitive.content
             val h = c.getValue("hits").jsonObject
-            fun hits(name: String) = h.getValue(name).jsonArray.map { hit(it.jsonObject, name) }
+            fun hits(name: String) = h[name]?.jsonArray.orEmpty().map { hit(it.jsonObject, name) }
             val groups = Found.groups(c.getValue("query").jsonPrimitive.content, FoundHits(
-                folders = hits("folders"), chats = hits("chats"), files = hits("files"), memory = hits("memory"), similar = hits("similar")))
+                folders = hits("folders"), people = hits("people"), chats = hits("chats"), files = hits("files"), memory = hits("memory"), similar = hits("similar")))
             val want = c.getValue("expect").jsonObject.getValue("groups").jsonArray
             assertEquals("$id: keys", want.map { it.jsonObject.getValue("key").jsonPrimitive.content }, groups.map { it.key })
             for ((i, g) in want.withIndex()) {

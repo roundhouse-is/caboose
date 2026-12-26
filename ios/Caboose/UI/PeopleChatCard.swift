@@ -14,7 +14,10 @@ struct PeopleChatCard: View {
         let today = Day(.now, .current), folder = app.store.folder(card.folder).flatMap { $0.state == .kept ? $0 : nil }
         let book = People.Book(folder?.entries ?? [], today: today)
         VStack(alignment: .leading, spacing: 10) {
-            if card.state == .undone { Text(card.title).voice(.small, Ink.soft) } else {
+            if card.state == .undone {
+                Text(card.title).voice(.small, Ink.soft)
+                if !card.stay.isEmpty { Text(card.stay).voice(.body).fixedSize(horizontal: false, vertical: true) }
+            } else {
                 Text(card.title).voice(.strong).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
                 ForEach(Array(card.notes.enumerated()), id: \.offset) { _, n in
                     VStack(alignment: .leading, spacing: 2) { Text(n.head).voice(.small, Ink.soft); Text(n.line(today)).voice(.body).fixedSize(horizontal: false, vertical: true) }
@@ -23,13 +26,15 @@ struct PeopleChatCard: View {
             }
             if card.state == .kept, folder != nil {
                 HStack(spacing: 24) {
-                    Button("Undo") { chat.undoNote(entry); say("Taken out again") }.buttonStyle(WordButton(color: Ink.text)).frame(minHeight: 48).accessibilityLabel("Undo, take this back from \(card.name)")
+                    Button("Undo") { chat.undoNote(entry); if let c = FolderSlip(entry.text)?.people { say([c.title, c.stay].filter { !$0.isEmpty }.joined(separator: ". ")) } }.buttonStyle(WordButton(color: Ink.text)).frame(minHeight: 48).accessibilityLabel("Undo, take this back from \(card.name)")
                     if book.person(card.person) != nil { Button("Open") { open() }.buttonStyle(WordButton()).frame(minHeight: 48).accessibilityLabel("Open the page of \(card.name)") }
                 }
+            } else if !card.stay.isEmpty, folder != nil, book.person(card.person) != nil {
+                Button("Open") { open() }.buttonStyle(WordButton()).frame(minHeight: 48).accessibilityLabel("Open the page of \(card.name)")
             } else if asks, folder == nil { Text("\(People.name) is no longer open.").voice(.small, Ink.soft) }
             else if asks { choices(book) }
         }
-        .padding(.horizontal, 14).padding(.top, 14).padding(.bottom, card.state == .kept ? 4 : 14).frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 14).padding(.top, 14).padding(.bottom, card.state == .kept || !card.stay.isEmpty ? 4 : 14).frame(maxWidth: .infinity, alignment: .leading)
         .background(Ink.surface, in: .rect(cornerRadius: 12)).overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Ink.line))
     }
     @ViewBuilder private func choices(_ book: People.Book) -> some View {
