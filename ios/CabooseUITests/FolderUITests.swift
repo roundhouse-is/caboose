@@ -131,10 +131,22 @@ final class FolderUITests: ScreenTest {
     }
     private func back() { app.buttons["BackButton"].firstMatch.tap() }
 
+    private func drag(_ from: Double, to: Double) {
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: from)).press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: to)))
+    }
+
     /// Brings a row to the middle, away from the bars that would take the tap.
     private func find(_ start: String) -> XCUIElement {
         let b = button(start)
-        for _ in 0..<12 { if b.exists, b.isHittable, b.frame.midY < app.frame.height * 0.8 { break }; app.swipeUp(velocity: .slow) }
+        for _ in 0..<12 {
+            if b.exists {
+                let y = b.frame.midY
+                // A swipe can carry the row past the upper bar. It comes back by a short drag, which ends where it lets go.
+                if !y.isFinite || y < 140 { drag(0.35, to: 0.6); continue }
+                if y < app.frame.height * 0.8, b.isHittable { break }
+            }
+            app.swipeUp(velocity: .slow)
+        }
         XCTAssert(b.isHittable, "\(start) is not on the screen")
         return b
     }
