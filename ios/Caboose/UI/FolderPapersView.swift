@@ -125,7 +125,8 @@ struct FolderPaperPart: View {
     }
 
     @ViewBuilder private func line(_ g: PaperGroup, _ groups: [PaperGroup]) -> some View {
-        let target = g.speaker, p = target.file == nil ? nil : target, title = title(g), name = name(g)
+        // A document from Files has words and no file, and the viewer shows them.
+        let target = g.speaker, able = g.words != nil || g.rows.contains { $0.file != nil }, title = title(g), name = name(g)
         let bill = noBill(g)
         let showExplain = explain != nil && (canExplain?(target) ?? true)
         let findTitle: String? = findLabel.flatMap { fn in fn(target) }
@@ -139,14 +140,14 @@ struct FolderPaperPart: View {
             VStack(alignment: .leading, spacing: 8) {
             FolderLine(menu: "More for the paper \(title)", more: { row = g; asks = true }) {
                 Button { view(g, groups) } label: { PaperGroupLine(group: g, covered: g.rows.contains { covered.contains($0.id) }, said: said, noBill: bill, locked: name, isPrivate: under(g)) }
-                    .buttonStyle(.plain).disabled(p == nil).accessibilityElement(children: .combine).accessibilityValue(name == nil ? "" : PrivacyWords.lockedValue)
-                    .accessibilityHint(name != nil ? PrivacyWords.lockedHint : p == nil ? "" : "Opens this paper")
+                    .buttonStyle(.plain).disabled(!able).accessibilityElement(children: .combine).accessibilityValue(name == nil ? "" : PrivacyWords.lockedValue)
+                    .accessibilityHint(name != nil ? PrivacyWords.lockedHint : able ? "Opens this paper" : "")
             }
             if showExplain, let explain {
                 ButtonPairView {
                     Button("Open") { view(g, groups) }
                         .buttonStyle(MainButton())
-                        .disabled(p == nil)
+                        .disabled(!able)
                         .accessibilityLabel("Open \(title)")
                     Button(HealthWords.explainThisReport) { explain(target) }
                         .buttonStyle(OutlineButton(fill: true))
