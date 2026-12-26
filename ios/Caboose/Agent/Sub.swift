@@ -675,7 +675,7 @@ struct DelegateSetup {
         let ends = try await together(names, at: setup.home ? 1 : tasks.count, show: show) { i, lane in
             let mine = finds[i]
             var pc = mine.hearing(c)
-            pc.room = b.resultChars
+            pc.room = b.resultChars; pc.results = b.resultChars
             pc.attended = false
             pc.progress = { _ in }
             pc.setParts = { _ in }

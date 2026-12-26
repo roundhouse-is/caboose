@@ -109,12 +109,19 @@ nonisolated struct Mailbox: Codable, Identifiable, Equatable, Hashable, Sendable
 nonisolated struct Mail: Sendable {
     let uid: Int, from: String, name: String, to: String, subject: String, date: Date?, id: String, unread: Bool
     var parsed: Parsed
+    /// Begun and never sent.
+    var draft = false
+    /// `uid` is one of the sent folder, because the mailbox has none for all mail.
+    var sent = false
+    /// What a chat knows the mail by, in the mailbox `box`.
+    func ref(_ box: Int) -> String { MailId(box: box, place: sent ? .sent : .all, uid: uid).text }
 }
 extension Mail {
     nonisolated init(_ f: ImapClient.Fetched) {
         let p = Mime.parse(f.data), from = Mime.sender(p.header("from"))
         self.init(uid: f.uid, from: from.address, name: String(from.name.prefix(80)), to: p.header("to"), subject: p.header("subject"), date: Mime.date(p.header("date")) ?? f.arrived,
-                  id: p.header("message-id"), unread: f.flags.range(of: "\\Seen", options: .caseInsensitive) == nil, parsed: p)
+                  id: p.header("message-id"), unread: f.flags.range(of: "\\Seen", options: .caseInsensitive) == nil, parsed: p,
+                  draft: f.flags.range(of: "\\Draft", options: .caseInsensitive) != nil)
     }
 }
 
@@ -136,6 +143,13 @@ nonisolated protocol MailBackend: Sendable {
     /// The newest first. Their text is cut short.
     func list(all: Bool, _ criteria: String, _ limit: Int) async throws -> [Mail]
     func get(all: Bool, _ uid: Int) async throws -> Mail?
+    /// The same mailbox with its folder of sent mail in place of the inbox.
+    var sent: MailBackend { get }
+    /// A search for a chat: the inbox and the sent mail, or with `all` all mail. Each hit has the rest of its conversation. When
+    /// nothing has the words where they were looked for, `wider` looks for them in any place of the mail.
+    func hits(_ criteria: String, _ limit: Int, all: Bool, wider: String?) async throws -> Looked
+    /// One mail with the rest of its conversation.
+    func talk(_ place: MailPlace, _ uid: Int) async throws -> Looked?
     /// One kept pass over several criteria: a test without a server reads through `list`; the live server keeps one connection.
     func look(_ criteria: [String], _ limit: Int, cursor: ReadPlan.Cursor?, since: String) async throws -> BackendLook
     /// One attachment, unpacked.
@@ -157,6 +171,15 @@ nonisolated protocol MailBackend: Sendable {
 }
 
 extension MailBackend {
+    nonisolated var sent: MailBackend { self }
+    func hits(_ criteria: String, _ limit: Int, all: Bool, wider: String? = nil) async throws -> Looked {
+        var l = try await list(all: all, criteria, limit)
+        if l.isEmpty, let wider { l = try await list(all: all, wider, limit) }
+        return Looked(hits: l.map { MailHit(at: Placed(place: all ? .all : .inbox, mail: $0, own: false)) })
+    }
+    func talk(_ place: MailPlace, _ uid: Int) async throws -> Looked? {
+        try await get(all: place == .all, uid).map { Looked(hits: [MailHit(at: Placed(place: place, mail: $0, own: false))]) }
+    }
     func session(_ act: @MainActor @Sendable (MailBackend) async throws -> Void) async throws { try await act(self) }
     func uids(_ criteria: String) async throws -> (validity: Int, uids: [Int]) { (0, try await list(all: true, criteria, 100_000).map(\.uid).sorted(by: >)) }
     func heads(_ uids: [Int]) async throws -> [Mail] {
@@ -179,6 +202,8 @@ nonisolated struct MailServer: MailBackend {
     let credentialProvider: @Sendable () async throws -> MailCredential
     /// For a stored mailbox. What was just typed goes to the server without it and is wrong at once.
     var turn: MailTurn?
+    /// See `MailBackend.sent`.
+    private var inSent = false
     var connect: @Sendable (Mailbox) async throws -> MailWire = { try await MailSocket.open($0.imap, $0.imapPort, certs: $0.certs) }
 
     init(box: Mailbox, password: String) {
@@ -222,7 +247,14 @@ nonisolated struct MailServer: MailBackend {
             return c
         } catch { await c.close(); throw error }
     }
-    private func examine(_ c: ImapClient, _ all: Bool) async throws { try await c.examine(all ? try await c.special("\\All", or: "INBOX") : "INBOX") }
+    private func examine(_ c: ImapClient, _ all: Bool) async throws {
+        guard !all, inSent else { try await c.examine(all ? try await c.special("\\All", or: "INBOX") : "INBOX"); return }
+        guard let name = MailPlaces(try await c.folders()).sent else { throw ToolFault("That message is not in the mailbox any more.") }
+        try await c.examine(name)
+    }
+    var sent: MailBackend { var s = self; s.inSent = true; return s }
+    @concurrent func hits(_ criteria: String, _ limit: Int, all: Bool, wider: String?) async throws -> Looked { try await open { try await MailTalk.look(MailRoom($0, own: box.address), criteria, limit, all: all, wider: wider) } }
+    @concurrent func talk(_ place: MailPlace, _ uid: Int) async throws -> Looked? { try await open { try await MailTalk.read(MailRoom($0, own: box.address), place, uid) } }
 
     /// Finds the name that a server takes. At iCloud that can be the part before the @, and only for reading:
     /// https://support.apple.com/en-us/102525

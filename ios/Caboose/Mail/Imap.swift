@@ -65,6 +65,20 @@ nonisolated enum ImapSearch {
     static func forSender(_ sender: String, after: String = "") throws -> [String] {
         [try build(from: sender, after: after), try build(to: sender, after: after), try build(text: sender, after: after)]
     }
+    /// One key that is true when any of `keys` is. Halved again and again, so that many keys do not nest deep in the server.
+    static func anyOf(_ keys: [String]) -> String {
+        if keys.count == 1 { return keys[0] }
+        let half = (keys.count + 1) / 2
+        return "OR \(anyOf(Array(keys[..<half]))) \(anyOf(Array(keys[half...])))"
+    }
+    /// The mails of the conversations that `ids` belong to. An answer from another mail program may name none of them, so with `subjects` also
+    /// those with one of these words since the day before, from `by` when that is given. Never a draft.
+    static func talk(_ ids: [String], _ subjects: [(String, Date)] = [], by: String = "") -> String {
+        let keys = ids.flatMap { let q = quote($0); return ["HEADER Message-ID \(q)", "HEADER References \(q)", "HEADER In-Reply-To \(q)"] }
+            + subjects.map { s, at in "(" + (by.isEmpty ? "" : "FROM \(quote(by)) ") + "SUBJECT \(word(s)) SINCE \(day("dd-MMM-yyyy").string(from: at.addingTimeInterval(-86_400))))" }
+        let all = "UNDRAFT " + anyOf(keys)
+        return all.utf8.allSatisfy { $0 < 128 } ? all : "\(utf8)\(all)"
+    }
     static func byId(_ id: String) -> String { "HEADER Message-ID \(quote(id))" }
     /// Full criteria from several terms joined by OR, with the common window kept once.
     static func orCriteria(_ criteria: [String], since: String = "") -> String {
@@ -86,8 +100,16 @@ nonisolated enum ImapSearch {
         let all = ([head] + (window.isEmpty ? [] : [window])).joined(separator: " ")
         return all.utf8.allSatisfy { $0 < 128 } ? all : "CHARSET UTF-8 \(all)"
     }
-    static func build(from: String = "", to: String = "", subject: String = "", text: String = "", after: String = "", before: String = "", unread: Bool = false, attachment: Bool = false) throws -> String {
-        var parts = [("FROM", from), ("TO", to), ("SUBJECT", subject), ("TEXT", text)].filter { !$0.1.isBlank }.map { "\($0.0) \(word($0.1))" }
+    /// The single words of a subject and a text, to look for them one by one. A name often stands in the sender and not in the subject. Empty
+    /// when that is no wider search.
+    static func words(_ subject: String, _ text: String) -> [String] {
+        let l = "\(subject) \(text)".split { $0.isWhitespace || $0 == "," || $0 == ";" }.map { $0.trimmingCharacters(in: CharacterSet(charactersIn: "\".")) }.filter { !$0.isEmpty }
+        let one = l.reduce(into: [String]()) { out, w in if !out.contains(where: { $0.lowercased() == w.lowercased() }) { out.append(w) } }
+        return subject.isBlank && one.count < 2 ? [] : one
+    }
+    /// `words`: each has to be somewhere in the mail, its head included.
+    static func build(from: String = "", to: String = "", subject: String = "", text: String = "", after: String = "", before: String = "", unread: Bool = false, attachment: Bool = false, words: [String] = []) throws -> String {
+        var parts = [("FROM", from), ("TO", to), ("SUBJECT", subject), ("TEXT", text)].filter { !$0.1.isBlank }.map { "\($0.0) \(word($0.1))" } + words.map { "TEXT \(word($0))" }
         if !after.isBlank { parts.append("SINCE \(try date(after))") }
         if !before.isBlank { parts.append("BEFORE \(try date(before))") }
         if unread { parts.append("UNSEEN") }
@@ -247,16 +269,19 @@ nonisolated final class ImapClient {
     }
 
     private static let folder = Finder(#"(?s)^\* LIST \(([^)]*)\) (?:"[^"]*"|NIL) (.+)$"#)
+    /// The folders by their names, each with its flags.
+    func folders() async throws -> [(name: String, flags: String)] {
+        try await command(#"LIST "" "*""#).lines.compactMap { l in
+            guard let m = Self.folder.groups(l.text).first, let flags = m[1], let raw = m[2]?.trimmingCharacters(in: .whitespaces) else { return nil }
+            // A name is an atom, a quoted string or a literal.
+            if raw == "\u{1}", let d = l.literals.last { return (String(latin: d), flags) }
+            guard raw.count > 1, raw.hasPrefix("\""), raw.hasSuffix("\"") else { return (raw, flags) }
+            return (String(raw.dropFirst().dropLast()).replacing(/\\(.)/) { $0.1 }, flags)
+        }
+    }
     /// The folder that carries a special-use flag such as `\Drafts`.
     func special(_ flag: String, or other: String) async throws -> String {
-        for l in try await command(#"LIST "" "*""#).lines {
-            guard let m = Self.folder.groups(l.text).first, m[1]?.range(of: flag, options: .caseInsensitive) != nil, let raw = m[2]?.trimmingCharacters(in: .whitespaces) else { continue }
-            // A name is an atom, a quoted string or a literal.
-            if raw == "\u{1}", let d = l.literals.last { return String(latin: d) }
-            guard raw.count > 1, raw.hasPrefix("\""), raw.hasSuffix("\"") else { return raw }
-            return String(raw.dropFirst().dropLast()).replacing(/\\(.)/) { $0.1 }
-        }
-        return other
+        try await folders().first { $0.flags.range(of: flag, options: .caseInsensitive) != nil }?.name ?? other
     }
 
     func append(_ folder: String, _ message: Data) async throws {

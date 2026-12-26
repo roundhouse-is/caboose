@@ -76,6 +76,8 @@ struct ToolContext {
     var notForMe: @MainActor () -> [NotForMe.Place] = { [] }
     /// Characters of one read of a page.
     var room = 3_000
+    /// Characters of most other results.
+    var results = 3_000
     /// Looks in the saved chats for words, from a first to a last day.
     var chats: @MainActor (String, String, String) async throws -> String = { _, _, _ in "No saved chat." }
     /// Reads a file or document of the chat: its name, pages and words to find.

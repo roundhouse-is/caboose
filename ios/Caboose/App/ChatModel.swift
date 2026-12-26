@@ -206,7 +206,7 @@ import SwiftData
     func attach(mails: [(box: Int, mail: Mail)], skip: MailPickView.Skip) {
         hint = nil
         if alone(mode) { mode = .text }
-        files.add(mails: mails, skip: skip, sees: app.caps.vision, pictures: Pictures.most - photos.count, eye: app.pageEye(), taken: chat?.files.map(\.name) ?? []) { [app] in try await app.mail.desk.file($0, $1, $2) }
+        files.add(mails: mails, skip: skip, sees: app.caps.vision, pictures: Pictures.most - photos.count, eye: app.pageEye(), taken: chat?.files.map(\.name) ?? []) { [app] in try await app.mail.desk.file($0, $1.uid, $2, sent: $1.sent) }
     }
     func attach(pages: Int, _ photo: @escaping (Int) -> UIImage) { hint = nil; files.add(pages: pages, sees: app.caps.vision, eye: app.pageEye(), taken: chat?.files.map(\.name) ?? [], photo) }
     func ask(about words: String) {
@@ -854,7 +854,7 @@ import SwiftData
                     c.weatherBase = app.settings.weatherAddress
                     c.webSearch = tools.contains { $0.name == "web_search" }
                     c.notForMe = { [app] in NotSuggestedStore(context: app.store.context).all }
-                    c.temporary = temporary
+                    c.temporary = temporary; c.results = budget.resultChars
                     c.dayOrder = { Router.order }
                     c.lookupSnapshot = { [app] in
                         let access = LookupSources.Access.of(app.lock, about: self.about, links: app.links)

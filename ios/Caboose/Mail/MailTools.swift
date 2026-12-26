@@ -18,16 +18,16 @@ enum MailTools {
     }
 
     static let all = [
-        Tool(name: search, label: "Search mail", icon: "envelope", description: "Search the user's mailbox without asking. Returns up to 10 messages, newest first: id, sender, subject, sent date and the text around the words searched for. A hit's own words answer most questions; read a message only for what they leave out. For a span of time, like the last 3 months, set after. For more than 10, search again with before set to the date of the oldest one found." + untrusted, usual: .auto, parameters: [],
+        Tool(name: search, label: "Search mail", icon: "envelope", description: "Search the user's mailbox without asking, the inbox and the sent mail. Returns up to 10 messages, newest first: id, sender, subject, sent date and the text around the words searched for, and the rest of its conversation with the answers of the user. A hit's own words answer most questions; read a message only for what they leave out. For a span of time, like the last 3 months, set after. For more than 10, search again with before set to the date of the oldest one found." + untrusted, usual: .auto, parameters: [],
              ask: { a in ["Search your mail", ToolWords.values(a.json)].filter { !$0.isEmpty }.joined(separator: "\n") },
              schema: schema([], ("from", "string", "Sender contains"), ("to", "string", "Recipient contains"), ("subject", "string", "Subject words"), ("text", "string", "Words anywhere in the message"),
                             ("after", "string", "From this date, like 2026-12-01"), ("before", "string", "Before this date"), ("unread", "boolean", "Only unread"), ("has_attachment", "boolean", "Only with an attachment"),
-                            ("all", "boolean", "Search all mail, not only the inbox"), ("limit", "number", "How many, at most 10"), ("account", "string", which))) { a, c in
-                 let r = try await desk(c).searchResult(a)
+                            ("all", "boolean", "Search all mail, not only inbox and sent mail"), ("limit", "number", "How many, at most 10"), ("account", "string", which))) { a, c in
+                 let r = try await desk(c).searchResult(a, room: c.results)
                  if let card = r.card { await c.onCard(card) }
                  return r.text
              },
-        Tool(name: read, label: "Read an email", icon: "envelope.open", description: "Read one email by id, or one attachment of it, without asking. An email comes as plain text, a long one in parts, with the hosts of its links, order facts, carrier tracking links and the names of its attachments. Use order facts as given: a delivery address is Ships to unless the mail says it was delivered, and status only as the mail states." + untrusted, usual: .auto, parameters: [],
+        Tool(name: read, label: "Read an email", icon: "envelope.open", description: "Read one email by id, or one attachment of it, without asking. An email comes as plain text, a long one in parts, with the other emails of its conversation and the answers of the user, the hosts of its links, order facts, carrier tracking links and the names of its attachments. Use order facts as given: a delivery address is Ships to unless the mail says it was delivered, and status only as the mail states." + untrusted, usual: .auto, parameters: [],
              ask: { a in a.text("attachment").isEmpty ? "Read one email" : "Open \(MailText.header(a.text("attachment"))) from an email" },
              schema: schema(["id"], ("id", "string", "Message id from email.search"), ("attachment", "string", "Name of one attachment to open. Only when the user asks about what is in it"),
                             ("part", "string", "Of a long email: the part to read, like 2. Of a long attachment: pages to read, like 5 or 3-9, or words to find, in its language"))) { a, c in try await desk(c).read(a, room: c.room) },

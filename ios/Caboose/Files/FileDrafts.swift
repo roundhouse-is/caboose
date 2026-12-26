@@ -69,7 +69,7 @@ import UIKit
     }
     /// Adds the picked `mails` with the files that came with them. What cannot go along is named in the mail itself. `skip` are the files that the
     /// person left out. `pictures` is how many more go with the message.
-    func add(mails: [(box: Int, mail: Mail)], skip: MailPickView.Skip, sees: Bool, pictures: Int, eye: (@Sendable (Data) async -> String?)? = nil, taken: [String] = [], file: @escaping (Int, Int, Parsed.Attachment) async throws -> Data?) {
+    func add(mails: [(box: Int, mail: Mail)], skip: MailPickView.Skip, sees: Bool, pictures: Int, eye: (@Sendable (Data) async -> String?)? = nil, taken: [String] = [], file: @escaping (Int, Mail, Parsed.Attachment) async throws -> Data?) {
         let mails = MailPick.once(mails, had: froms), before = work
         guard !mails.isEmpty else { return }
         problem = nil; reading = "Reading \(MailPick.mails(mails.count))"
@@ -89,7 +89,7 @@ import UIKit
                         let picture = MailFile.isPicture(name)
                         if picture, !sees { throw ToolFault("\(name): This model cannot look at pictures.") }
                         if picture, room <= 0 { throw ToolFault("\(name): No more pictures fit into this message.") }
-                        guard let d = try await file(m.box, m.mail.uid, a), !d.isEmpty else { throw ToolFault("\(name) could not be loaded.") }
+                        guard let d = try await file(m.box, m.mail, a), !d.isEmpty else { throw ToolFault("\(name) could not be loaded.") }
                         if picture {
                             guard let small = await Pictures.photo(d) else { throw ToolFault("\(name) could not be opened.") }
                             shown.append(small); room -= 1; names.append(name); continue
@@ -101,7 +101,7 @@ import UIKit
                     } catch is CancellationError { return } catch { let why = (error as? ToolFault)?.errorDescription ?? "\(name) could not be loaded."; left.append((name, why)); short.append(why) }
                 }
                 guard !Task.isCancelled else { return }
-                all.append(Draft(name: FileMessage.unused(FileMessage.name(ChatMail.subject(m.mail)), all.map(\.name) + got.map(\.name) + taken), text: ChatMail.text(m.mail, id: "\(m.box)-a\(m.mail.uid)", files: names, left: left, .current), pictures: shown))
+                all.append(Draft(name: FileMessage.unused(FileMessage.name(ChatMail.subject(m.mail)), all.map(\.name) + got.map(\.name) + taken), text: ChatMail.text(m.mail, id: m.mail.ref(m.box), files: names, left: left, .current), pictures: shown))
                 all[all.count - 1].from = m.mail.id
                 all += got
             }

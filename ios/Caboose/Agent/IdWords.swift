@@ -3,7 +3,7 @@ import Foundation
 /// Ids of folders and mails are for the model, which needs them to call a tool and at times writes them into what it says. On the screen a
 /// folder is its name and a mail is its subject. The cases are in `id_words.json`, which the Android app runs too.
 nonisolated enum IdWords {
-    private static let mailId = #"\d{1,6}-[ia]\d{1,18}"#, folderId = #"f\d{1,9}"#
+    private static let mailId = #"\d{1,6}-[ias]\d{1,18}"#, folderId = #"f\d{1,9}"#
     private static let shape = try! NSRegularExpression(pattern: #"\b(?:\#(mailId)|\#(folderId))\b"#)
     /// "(f17)", "(id f17)" and "(mail 1-i12345)" after a name that is already there.
     private static let aside = try! NSRegularExpression(pattern: #"\s*\(\s*(?:(?:mail|message|email|folder)\s+)?(?:id\s*:?\s*)?(\#(mailId)|\#(folderId))\s*\)"#, options: .caseInsensitive)

@@ -80,7 +80,7 @@ struct ChatMailPick: View {
     let chat: ChatModel
     var body: some View {
         let had = chat.files.mails, froms = chat.files.froms
-        MailPickView(purpose: .chat, room: max(PickFor.chat.most - had.count, 0), here: { had.contains("\($0.box)-a\($0.mail.uid)") || froms.contains($0.mail.id) ? "In your message" : nil }) { l, skip, _ in chat.attach(mails: l, skip: skip) }
+        MailPickView(purpose: .chat, room: max(PickFor.chat.most - had.count, 0), here: { had.contains($0.mail.ref($0.box)) || froms.contains($0.mail.id) ? "In your message" : nil }) { l, skip, _ in chat.attach(mails: l, skip: skip) }
     }
 }
 
@@ -161,7 +161,7 @@ struct FoundMailPage: View {
                     if let kept { Button("Undo") { kept.added.undo.forEach { $0() }; said = "Taken out of \(kept.folder.shown)"; self.kept = nil }.buttonStyle(OutlineButton(inline: true)) }
                 } }
                 l {
-                    Button("Ask about it") { if !chat.files.mails.contains("\(m.box)-a\(m.mail.uid)") { chat.attach(mails: [(m.box, m.mail)], skip: []) }; dismiss() }.buttonStyle(MainButton())
+                    Button("Ask about it") { if !chat.files.mails.contains(m.mail.ref(m.box)) { chat.attach(mails: [(m.box, m.mail)], skip: []) }; dismiss() }.buttonStyle(MainButton())
                     if !folders.isEmpty { Button("Add to a folder") { picks = true }.buttonStyle(OutlineButton()).disabled(busy) }
                 }
             }

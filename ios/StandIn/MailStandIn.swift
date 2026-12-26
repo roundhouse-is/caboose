@@ -43,7 +43,11 @@ nonisolated final class MailStandIn: @unchecked Sendable {
     var smtpPort: Int { Int(smtp.port!.rawValue) }
     /// What the app said to both, without the password.
     var commands: [String] { lock.withLock { said } }
-    private var mails: [String] { lock.withLock { held } }
+    private var mails: [String] { lock.withLock { shelves.map { $0.folders[at] ?? [] } ?? held } }
+    /// Several folders in place of the one: what LIST says of each, and their mails by its name. A header X-Flags holds the flags of a mail.
+    private var shelves: (list: [String], folders: [String: [String]])?, at = "INBOX"
+    func shelve(_ list: [String], _ folders: [String: [String]]) { lock.withLock { shelves = (list, folders.mapValues { $0.map { $0.replacing("\n", with: "\r\n") } }) } }
+    private static func flags(_ m: String) -> String { m.firstMatch(of: /\r\nX-Flags: ([^\r]*)/).map { String($0.1) } ?? "" }
     /// One more comes in.
     func add(_ m: String) { lock.withLock { held.append(m.replacing("\n", with: "\r\n")) } }
     var sent: [String] { lock.withLock { mail } }
@@ -71,7 +75,7 @@ nonisolated final class MailStandIn: @unchecked Sendable {
     }
     deinit { imap?.cancel(); smtp?.cancel() }
 
-    private final class Talk { let c: NWConnection, imap: Bool; var fresh = true, had = Data(), open = "", literal: Int?, data: String?, tag = "", left = 0, oauthPending = false; init(_ c: NWConnection, imap: Bool) { self.c = c; self.imap = imap } }
+    private final class Talk { let c: NWConnection, imap: Bool; var fresh = true, had = Data(), open = "", literal: Int?, data: String?, tag = "", left = 0, oauthPending = false, at = "INBOX"; init(_ c: NWConnection, imap: Bool) { self.c = c; self.imap = imap } }
     private func say(_ c: NWConnection, _ lines: String...) { c.send(content: Data((lines.joined(separator: "\r\n") + "\r\n").utf8), completion: .contentProcessed { _ in }) }
     private func listen(_ t: Talk) {
         t.c.receive(minimumIncompleteLength: 1, maximumLength: 1 << 16) { [weak self] d, _, end, e in
@@ -152,6 +156,7 @@ nonisolated final class MailStandIn: @unchecked Sendable {
             case "SUBJECT": return header("subject:").contains(text())
             case "HEADER": let n = i < words.count ? words[i].1.lowercased() + ":" : ""; i += 1; return header(n).contains(text())
             case "TEXT": return m.lowercased().contains(text())
+            case "UNDRAFT": return !flags(m).contains("\\Draft")
             default: return true
             }
         }
@@ -198,12 +203,23 @@ nonisolated final class MailStandIn: @unchecked Sendable {
             return say(t.c, "+ eyJzdGF0dXMiOiI0MDEifQ==")
         }
         note(String(rest))
+        if let m = rest.wholeMatch(of: /EXAMINE "(.*)"/) {
+            guard lock.withLock({ shelves.map { $0.folders[String(m.1)] != nil } ?? true }) else { return say(t.c, "\(tag) NO no such folder") }
+            t.at = String(m.1)
+        }
+        lock.withLock { at = t.at }
+        if rest.hasPrefix("LIST"), let list = lock.withLock({ shelves?.list }) { list.forEach { say(t.c, "* LIST \($0)") }; return say(t.c, "\(tag) OK done") }
         if rest.hasPrefix("APPEND"), let m = rest.firstMatch(of: /\{(\d+)\}$/), let n = Int(m.1) {
             t.tag = String(tag); t.left = n + 2; t.data = ""
             return say(t.c, "+ go")
         }
         // A search by number finds those, and any other finds all unless it sifts.
         if rest.hasPrefix("UID SEARCH") {
+            // Only Gmail knows this word.
+            if let m = rest.wholeMatch(of: /UID SEARCH UID ([\d,]+) X-GM-RAW "in:sent"/) {
+                guard let sent = lock.withLock({ shelves?.folders["[Gmail]/Sent Mail"] }) else { return say(t.c, "\(tag) BAD unknown") }
+                return say(t.c, "* SEARCH " + numbers(m.1).filter { sent.contains(mails[$0 - 1]) }.map(String.init).joined(separator: " "), "\(tag) OK done")
+            }
             let asked = rest.firstMatch(of: /^UID SEARCH UID ([\d,]+)$/).map { $0.1.split(separator: ",").compactMap { Int($0) }.filter { mails.indices.contains($0 - 1) } }
             let all = mails.indices.map { $0 + 1 }.filter { !sifts || Self.fits(mails[$0 - 1], rest) }
             say(t.c, "* SEARCH " + (asked ?? all).map(String.init).joined(separator: " "), "\(tag) OK done")
@@ -226,7 +242,7 @@ nonisolated final class MailStandIn: @unchecked Sendable {
         }
         else if rest.hasPrefix("UID FETCH"), let ids = rest.split(separator: " ").dropFirst(2).first {
             for i in ids.split(separator: ",").compactMap({ Int($0) }) where mails.indices.contains(i - 1) {
-                say(t.c, "* \(i) FETCH (UID \(i) FLAGS () INTERNALDATE \"11-Dec-2026 10:00:00 +0000\" BODY[]<0> {\(mails[i - 1].utf8.count)}", mails[i - 1] + ")")
+                say(t.c, "* \(i) FETCH (UID \(i) FLAGS (\(Self.flags(mails[i - 1]))) INTERNALDATE \"11-Dec-2026 10:00:00 +0000\" BODY[]<0> {\(mails[i - 1].utf8.count)}", mails[i - 1] + ")")
             }
             say(t.c, "\(tag) OK done")
         } else { say(t.c, "\(tag) OK done") }
