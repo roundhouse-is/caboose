@@ -913,6 +913,7 @@ import SwiftData
             let sources = TurnSources(self, read: [folders, explained, asked?.tail ?? ""])
             agent.found = { await sources.with($0, $1) }
             agent.made = wants?.0; agent.alone = wants.map { !$0.1 }
+            agent.changedBefore = DoneCheck.changed(entries[..<at].flatMap(\.steps))
             agent.scheduled = self.run.map { .init(tries: !$0.resumed, billed: app.settings.search.billed) }
             if let unasked = Unasked.now {
                 agent.allowed = { [app, model, on, earlier] tool, summary in

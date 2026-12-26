@@ -282,6 +282,11 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
         private var touched = false
         /** A call was given back because of its time, see [ClockWords]. */
         private var timed = false
+        /** A tool ran that may have changed, sent or made something. */
+        private var did = false
+        /** The answer said that something is done and nothing was, see [DoneCheck]. */
+        private var claimed = false
+        private val changedBefore by lazy { DoneCheck.changed(history.flatMap { m -> m.toolJson?.let { j -> runCatching { Json.decodeFromString<List<ToolStep>>(j) }.getOrNull() }.orEmpty() }) }
         /** A card, a picture or the like came, see [RunCheck.shows]. */
         private var drew = false
         private var asks = false
@@ -777,6 +782,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                     maxRounds = maxOf(maxRounds, DocTool.rounds(reads, budget), DocWrite.rounds(c.name, budget), WebPages.rounds(c.name, c.args, budget), ScreenLane.rounds(c.name, budget.ctx, budget.toolResultChars), app.caboose.browser.BrowserTools.rounds(c.name, budget.ctx, budget.toolResultChars))
                     capResult(result, if (reads == DocTool.NAME || c.name == WebPages.NAME || c.name == "email_read") DocTool.cap(budget) else budget.toolResultChars).let { if (def == null) it else WebText.wrap(def, it) } + net.told(c, result, steps, emit)
                 }
+                if (!more && def != null && step.status == "done" && !RunCheck.reads(def.name, RunCheck.op(c.args), def.reads == true, billed = false)) did = true
                 if (!dropped && def != null && step.status == "done") {
                     skillOk += def.name
                     val repo = skillRepo
@@ -795,6 +801,20 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
             known = null
             if (protocol) msgs += ToolProtocol.resultsMessage(calls.map { it.name }, results)
             if (sendTools != null) sendTools = kit.next() else if (protocol) kit.next()
+        }
+
+        /**
+         * Takes an answer back that says something is done when no tool did anything, and lets the model go on once. True when the model goes on.
+         */
+        private suspend fun claims(): Boolean {
+            if (claimed || did || drew || !tooled() || text.isBlank() || !DoneCheck.fits(text.toString()) || changedBefore) return false
+            val said = Decide.of(usual).scores(DoneCheck.questions(), DoneCheck.state(userTexts.lastOrNull().orEmpty(), text.toString()), DoneCheck.WAIT_MS, "interactive")
+            if (!DoneCheck.claims(said)) return false
+            claimed = true
+            unsay()
+            msgs += buildJsonObject { put("role", "assistant"); put("content", text.toString()) }
+            msgs += buildJsonObject { put("role", "user"); put("content", if (steps.any { it.status == "denied" }) DoneCheck.DENIED else DoneCheck.AGAIN) }
+            return true
         }
 
         /** Whether the answer of a scheduled run leaves its task undone. A run that was told no, or that made something to look at, keeps its own end. */
@@ -869,6 +889,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                 if (!protocol && written()) continue
                 if (calls.isEmpty()) {
                     if (tooled() && net.again(text.toString(), steps, usual, msgs) { unsay() }) { maxRounds = maxOf(maxRounds, round + 2); continue }
+                    if (claims()) { maxRounds = maxOf(maxRounds, round + 2); continue }
                     if (asksOnly() && tryAgain()) { maxRounds = maxOf(maxRounds, round + 2); continue }
                     if (!said.any && steps.isEmpty()) { if (backToFirst()) break else throw RhException(Fault.empty(finish)) }
                     // A card or a picture answers on its own. Other steps with no words after them still need some.

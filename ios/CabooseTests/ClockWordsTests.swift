@@ -2,7 +2,7 @@
 import Foundation
 import Testing
 
-/// The words of a half hour against the time of a call. Shared with the Android app.
+/// The words of a half hour against the time of a call, and an answer that says something was done. Shared with the Android app.
 struct ClockWordsTests {
     private final class Here {}
     private func vectors(_ name: String) throws -> JSON {
@@ -26,5 +26,16 @@ struct ClockWordsTests {
             let at = c["at"]?.text ?? ""
             #expect(ClockWords.at(c["args"]!) == (at.isEmpty ? nil : minutes(at)), "\(c.encoded)")
         }
+    }
+    @Test func anAnswerThatSaysItIsDone() throws {
+        let v = try vectors("done-check")
+        func options(_ q: Question) -> JSON { .object(q.options.map { JSON.Field($0.0, .string($0.1)) }) }
+        #expect(v["wants"]?.text == DoneCheck.wants.words && v["says"]?.text == DoneCheck.says.words && v["again"]?.text == DoneCheck.again && v["denied"]?.text == DoneCheck.denied)
+        #expect(v["wantsOptions"] == options(DoneCheck.wants) && v["saysOptions"] == options(DoneCheck.says))
+        for c in try #require(v["scores"]?.items) {
+            func odds(_ yes: String, _ no: String) -> JSON { c[yes]?.double.map { .obj(("probabilities", .obj((yes, .number("\($0)")), (no, .number("\(1 - $0)"))))) } ?? .null }
+            #expect(DoneCheck.claims(.of(.obj(("wants", odds("act", "words")), ("says", odds("done", "open"))))) == c["claims"]?.flag, "\(c.encoded)")
+        }
+        #expect(!DoneCheck.claims(.missing) && !DoneCheck.claims(.silent) && !DoneCheck.fits(" ") && !DoneCheck.fits(String(repeating: "x", count: 601)))
     }
 }

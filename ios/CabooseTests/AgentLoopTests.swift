@@ -138,13 +138,14 @@ struct AgentLoopTests {
     }
 
     /// One turn with a tool that sets a reminder: the due times that ran, and the words that are left for the person.
-    private func setting(_ words: String, _ answers: [[ChatEvent]]) async throws -> (ran: [String], asked: Int, words: String, sent: Int) {
+    private func setting(_ words: String, _ answers: [[ChatEvent]], claims: Bool = false, before: [Step] = []) async throws -> (ran: [String], asked: Int, words: String, sent: Int) {
         var ran: [String] = [], asked = 0, shown = ""
         let tool = Tool(name: "reminder_add", label: "Reminder", icon: "bell", description: "Sets a reminder.", usual: .ask, parameters: []) { a, _ in ran.append(a.text("due")); return "Set." }
         let s = Script(answers)
         var a = Agent(backend: s, model: "m", session: "s", budget: .of(window: 131_072), tools: [tool], context: { _ in ToolContext(draw: { _, _ in "" }, alarm: { _ in }, search: { _ in "" }) },
                       level: { _ in .ask }, autoMode: { false }, ask: { _ in asked += 1; return .once })
-        a.question = words
+        a.question = words; a.changedBefore = DoneCheck.changed(before)
+        a.decide = { q, _, _ in q.map(\.name) == ["wants", "says"] ? .of(JSON.parse(claims ? #"{"wants":{"probabilities":{"act":0.8,"words":0.2}},"says":{"probabilities":{"done":0.8,"open":0.2}}}"# : #"{"wants":{"probabilities":{"act":0.8,"words":0.2}},"says":{"probabilities":{"done":0.1,"open":0.9}}}"#)!) : .missing }
         try await a.run([Prompt.message(.user, words)]) { e in
             switch e { case .text(let t): shown += t; case .unsay(let n): shown = String(decoding: shown.utf8.dropLast(n), as: UTF8.self); default: break }
         }
@@ -158,6 +159,19 @@ struct AgentLoopTests {
         #expect(r.ran == ["2026-12-27T19:30"] && r.asked == 1)
         let stays = try await setting("Erinnere mich nach der Probe um halb acht", [due("20:30"), due("20:30"), said("Ist gestellt.")])
         #expect(stays.ran == ["2026-12-27T20:30"] && stays.asked == 1, "a model that stays with its time is believed")
+    }
+    @Test func anAnswerThatSaysItIsSetWithoutACallGoesBackOnce() async throws {
+        let r = try await setting("Remind me tomorrow at 6", [said("I have set the reminder."), due("18:00"), said("Done.")], claims: true)
+        #expect(r.ran == ["2026-12-27T18:00"] && r.words == "Done.", "\(r)")
+        let again = try await setting("Remind me tomorrow at 6", [said("It is set."), said("It is set.")], claims: true)
+        #expect(again.ran.isEmpty && again.words == "It is set.", "\(again)")
+        // "It is already set" is true when an earlier answer set it. Sent back, a model set it a second time.
+        let set = Step(id: "a", tool: "reminder_add", arguments: "{}", state: .done), read = Step(id: "b", tool: "weather", arguments: "{}", state: .done)
+        let earlier = try await setting("Did you set it?", [said("Yes, it is set."), due("18:00"), said("Set.")], claims: true, before: [read, set])
+        #expect(earlier.ran.isEmpty && earlier.words == "Yes, it is set.", "\(earlier)")
+        #expect(!DoneCheck.changed([read, Step(id: "c", tool: "reminder_add", arguments: "{}", state: .skipped), Step(id: "d", tool: "more_tools", arguments: "{}", state: .done)]))
+        let asks = try await setting("Remind me", [said("What day?")])
+        #expect(asks.words == "What day?" && asks.sent == 1)
     }
 
     @Test func deepSeekTakesEveryTurnBack() async throws {

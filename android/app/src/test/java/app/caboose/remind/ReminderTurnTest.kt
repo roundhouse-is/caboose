@@ -67,6 +67,10 @@ class ReminderTurnTest {
     @Volatile private var corrects: Double? = 0.95
     /** Raw answers of the model that come before all else: a due time, or words. */
     private val turn = ArrayDeque<String>()
+    /** The decision model says that an answer claims something was done. */
+    @Volatile private var claims = false
+    /** The decision model says no to all it is asked besides, such as whether a report is wanted. */
+    @Volatile private var plain = false
     private val gates = mutableListOf<String>()
     private val tomorrow = LocalDate.now().plusDays(1)
     private fun at(h: Int) = tomorrow.atTime(LocalTime.of(h, 0)).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
@@ -86,7 +90,7 @@ class ReminderTurnTest {
                             else -> sse("""{"tool_calls":[${calls.removeFirst().mapIndexed { i, a -> """{"index":$i,"id":"c${chats.size}-$i","type":"function","function":{"name":"reminder_add","arguments":${Json.encodeToString(a)}}}""" }.joinToString(",")}]}""", "tool_calls")
                         }
                     }
-                    "/v1/systemone" -> corrects?.let { p -> MockResponse().setBody(buildJsonObject { put("answers", buildJsonObject { body["questions"]!!.jsonObject.keys.forEach { k -> put(k, buildJsonObject { put("noul", if (k.startsWith("moves")) p else if (k.startsWith("more")) 1 - p else 0.95) }) } }) }.toString()) } ?: MockResponse().setResponseCode(404)
+                    "/v1/systemone" -> corrects?.let { p -> MockResponse().setBody(buildJsonObject { put("answers", buildJsonObject { body["questions"]!!.jsonObject.keys.forEach { k -> put(k, buildJsonObject { if (k == "wants" || k == "says") put("probabilities", buildJsonObject { val yes = if (claims) 0.8 else 0.1; put(if (k == "wants") "act" else "done", yes); put(if (k == "wants") "words" else "open", 1 - yes) }) else put("noul", if (k.startsWith("moves")) p else if (k.startsWith("more")) 1 - p else if (plain && k != app.caboose.agent.AskCheck.NAME) 0.05 else 0.95) }) } }) }.toString()) } ?: MockResponse().setResponseCode(404)
                     else -> MockResponse().setResponseCode(404)
                 }
             }
@@ -176,6 +180,27 @@ class ReminderTurnTest {
     @Test fun aModelThatStaysWithItsTimeIsBelieved() = runBlocking {
         turn("Erinnere mich nach der Probe um halb acht", "T20:30", "T20:30", "Ist gestellt.")
         assertEquals(1, gates.size); assertEquals(1, held().size)
+    }
+
+    @Test fun anAnswerThatSaysItIsSetWithoutACallGoesBackOnce() = runBlocking {
+        claims = true; plain = true
+        assertEquals("Done.", turn("Remind me tomorrow at 6 to take the cake out", "I have set the reminder.", "T18:00", "Done."))
+        assertEquals(1, held().size)
+    }
+
+    @Test fun anAnswerThatSaysItAgainStays() = runBlocking {
+        claims = true; plain = true
+        assertEquals("It is set.", turn("Remind me tomorrow at 6 to take the cake out", "It is set.", "It is set.")); assertEquals(2, chats.size)
+        claims = false; chats.clear()
+        assertEquals("What day?", turn("Remind me to take the cake out", "What day?")); assertEquals(1, chats.size)
+    }
+
+    /** "It is already set" is true when an earlier answer set it. Sent back, a model set it a second time. */
+    @Test fun whatAnEarlierAnswerDidIsNotTakenBack() = runBlocking {
+        say("Remind me tomorrow at 6 to take the cake out", CAKE, 18); chats.clear()
+        claims = true; plain = true
+        assertEquals("Yes, it is set.", turn("Did you set it?", "Yes, it is set.", "T18:00", "Set.")); assertEquals(1, chats.size)
+        assertEquals(1, held().size)
     }
 
     @Test fun oneMoreReminderIsOneMore() = runBlocking {

@@ -104,6 +104,8 @@ struct Agent {
     var checkAsked: (Tool, String) async -> Bool = { _, _ in true }
     /// In a turn that the app started by itself, whether the person's own words asked for a call that changes something, see `Unasked`.
     var allowed: (Tool, String) async -> Bool = { _, _ in false }
+    /// An earlier answer of the chat did something, see `DoneCheck.changed`.
+    var changedBefore = false
     /// Set for a scheduled run.
     var scheduled: RunCheck.Rules?
     /// The documents of this answer.
@@ -156,8 +158,19 @@ struct Agent {
             try Task.checkCancellation()
             return RunCheck.asks(scored)
         }
-        /// A call was given back because of its time.
-        var timed = false
+        // `did`: a tool ran that may have changed, sent or made something. `claimed`: the answer said that something is done and nothing was. `timed`: a call was given back because of its time.
+        var did = false, claimed = false, timed = false
+        /// Takes an answer back that says something is done when no tool did anything, and lets the model go on once. True when the model goes on.
+        func claims(_ text: String) async throws -> Bool {
+            guard !claimed, !did, !changedBefore, !spec.isEmpty || inWords, DoneCheck.fits(text), !steps.contains(where: RunCheck.shows) else { return false }
+            let scored = await decide([DoneCheck.wants, DoneCheck.says], DoneCheck.state(question, text), DoneCheck.seconds)
+            try Task.checkCancellation()
+            guard DoneCheck.claims(scored) else { return false }
+            claimed = true
+            unsay()
+            messages.append(Prompt.message(.assistant, text)); messages.append(Prompt.message(.user, steps.contains { $0.state == .skipped } ? DoneCheck.denied : DoneCheck.again))
+            return true
+        }
         /// The second try failed or said nothing, and did nothing: the first answer stands again, with its question. False when there is none to go back to.
         func backToFirst() async -> Bool {
             guard let a = asked, !touched else { return false }
@@ -296,6 +309,7 @@ struct Agent {
                     messages.append(Prompt.message(.user, more)); rounds = max(rounds, round + 2)
                     continue
                 }
+                if try await claims(text) { rounds = max(rounds, round + 2); continue }
                 asks = try await asksOnly()
                 // Once, and not when the run did something: a task must not be done twice.
                 if asks, scheduled?.tries == true, asked == nil, !touched, !spec.isEmpty || inWords, !steps.contains(where: { $0.decision == .once }) {
@@ -364,6 +378,7 @@ struct Agent {
                     continue
                 }
                 let result = try await perform(c, kit.find(c.name), &steps, said: led(i), slip: TownNow.slip(c.name, c.arguments, messages), known: { await turn.now() }, answer: { told = $0 }, emit)
+                if changes, steps.last?.state == .done { did = true }
                 let printed = net.printed(c.name, c.arguments, result, Cards.Trust(steps))
                 printed.cards.forEach { emit(.card($0)) }
                 answer(c.name == SkillTool.name ? result : Web.fenced(c.name, Prompt.cap(result, [WebPages.name, DocRead.name, MailTools.read].contains(c.name) ? budget.pageChars : budget.resultChars), server: kit.find(c.name)?.server ?? "") + printed.line)
