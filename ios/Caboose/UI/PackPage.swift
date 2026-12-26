@@ -186,10 +186,10 @@ struct PackPage: View {
         } else if let old = work.markOrdered(h, entryId: r.entry, on: day) { back = Back(said: HealthWords.markedAsOrdered) { work.restoreHealthOrdered(h, entry: old.old, healthOrdered: old.wasOrdered) } }
     }
 
-    private func change(_ said: String, _ act: (PackData) -> PackData) {
+    private func change(_ said: String, _ act: @escaping (PackData) -> PackData) {
         guard let folder else { return }
         let old = desk.change(folder, act)
-        back = Back(said: said) { desk.change(folder) { _ in old } }
+        back = Back(said: said) { desk.change(folder) { $0.undo(old, act(old)) } }
     }
     /// Undo is over. A list that was taken off the trip leaves with it.
     private func gone() {
@@ -222,7 +222,7 @@ struct PackPage: View {
         if let own { desk.change(folder) { $0.always(own, first.id.uuidString) } }
         back = Back(said: things.count == 1 ? "\(things[0]) is on every trip from now on." : "\(done.count) things are on every trip from now on.") {
             for d in done.reversed() { app.about.unpack(d) }
-            if own != nil { desk.change(folder) { _ in old } }
+            if let own { desk.change(folder) { $0.undo(old, old.always(own, first.id.uuidString)) } }
         }
     }
     private var out: some View {

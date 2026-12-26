@@ -123,9 +123,10 @@ nonisolated struct FolderCopy: Codable {
         let entries = Dictionary(grouping: self.entries.filter { [Self.said, Self.letter, Self.added].contains($0.source) || $0.source ?? Self.written == Self.written && ids.contains($0.sourceId) }, by: \.folderId)
         var gone: [Int: UUID] = [:]
         func message(_ n: Int) -> UUID { if let id = messages[n] ?? gone[n] { return id }; let id = UUID(); gone[n] = id; return id }
+        let held = Set(entries.values.joined().map(\.id))
         return folders.filter { [Folder.State.kept, .closed].contains(Folder.State(rawValue: $0.state)) }.map { r in
             let f = Folder(name: r.name, at: Date(milliseconds: r.createdAt))
-            f.code = r.id; f.stateName = r.state; f.checked = Self.time(r.checkedAt) ?? f.created; f.given = r.given ?? ""; f.kindName = r.kind ?? ""; f.trip = Self.trip(r.trip ?? "", things); f.recipe = r.recipe ?? ""
+            f.code = r.id; f.stateName = r.state; f.checked = Self.time(r.checkedAt) ?? f.created; f.given = r.given ?? ""; f.kindName = r.kind ?? ""; f.trip = Self.trip(r.trip ?? "", things, held); f.recipe = r.recipe ?? ""
             if let seen = Self.time(r.seenAt) { f.saw(seen) }
             f.mails = (mails[r.id] ?? []).map { m in var o = Self.mail(m); if let n = m.file, let r = files[n] { o.file = file(r) }; return o }
             f.entries = (entries[r.id] ?? []).compactMap { e in Self.entry(e) { message(e.sourceId) } }
@@ -147,9 +148,10 @@ nonisolated struct FolderCopy: Codable {
             return f
         }
     }
-    private static func trip(_ text: String, _ things: [Int: UUID]) -> TripData {
+    /// `held` are the entries of the file. A tick of another one goes, for a new thing may get its number.
+    private static func trip(_ text: String, _ things: [Int: UUID], _ held: Set<Int>) -> TripData {
         var t = TripData.of(text)
-        t.pack = t.pack.renumbered(entry: { $0 }, medicine: { $0 }) { Int($0).flatMap { things[$0]?.uuidString } }
+        t.pack = t.pack.renumbered(entry: { held.contains($0) ? $0 : nil }, medicine: { held.contains($0) ? $0 : nil }) { Int($0).flatMap { things[$0]?.uuidString } }
         return t
     }
     private static func mail(_ r: Mail) -> FolderMail {

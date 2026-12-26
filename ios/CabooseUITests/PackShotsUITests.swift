@@ -38,6 +38,7 @@ final class PackShotsUITests: ScreenTest {
     private func walk(large: Bool) {
         enter("packingtrip", large: large)
         XCTAssert(text("Spring in Nordmark").waitForExistence(timeout: patience)); show(starts("Packing list")); shot("1-trip"); press("Packing list")
+        sees("Passport"); show(starts("More for Rain jacket")); app.navigationBars.buttons.element(boundBy: 0).tap(); sees("12 to pack"); show(starts("Packing list")); shot("1b-after"); press("Packing list")
         sees("Passport"); shot("2-list"); show(text("How many a day is not")); shot("2b-medicines"); show(starts("More for Rain jacket")); shot("3-clothes")
         show(starts("Not on this trip")); shot("4-things")
         show(starts("More for Tripod")).tap(); sees("Pack this every time"); shot("5-menu"); press("Pack this every time")

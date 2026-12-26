@@ -87,6 +87,23 @@ class PackingTest {
         assertEquals(PackData(), TripData.of("{\"from\":\"2027-04-12\"}").pack)
     }
 
+    /** Undo takes back one step, and what was done since then stays. */
+    @Test fun undoTakesBackOnlyItsStep() {
+        val d = PackData().add("Tripod").tick(line("own:1", "Tripod", 1)); val later = line("paper:id", "Passport or ID card", 1)
+        fun back(act: (PackData) -> PackData, since: (PackData) -> PackData = { it.tick(later) }) = since(act(d)).undo(d, act(d))
+        val same = d.tick(later)
+        assertEquals(same, back({ it.takeOut("own:1") })); assertEquals(same, back({ it.copy(on = PackData.NO) })); assertEquals(same, back({ it.change(1, "Small tripod") }))
+        assertEquals(same, back({ it.always(1, "44") })); assertEquals(same, back({ it.copy(ticks = emptyMap(), words = emptyMap()) }))
+        assertEquals(listOf("Adapter", "Tripod"), back({ it.always(1, "44") }, { it.add("Adapter") }).run { assertEquals(setOf("own:2"), ticks.keys); assertEquals("Tripod", own.last().text); own.map { it.text } })
+    }
+
+    /** What a backup does not hold takes its tick along, so that it never stands on another thing that gets the number. */
+    @Test fun ticksGoWithTheirThings() {
+        val d = PackData(ticks = mapOf("med:7" to 10, "med:9" to 0, "bring:41" to 1, "me:1" to 1, "me:2" to 1, "own:1" to 1, "wear:warm" to 3), words = mapOf("bring:41" to "Licence", "me:2" to "Charger"), out = listOf("me:1", "bring:50"))
+        val r = d.renumbered(entry = { n -> n.takeIf { it == 7L || it == 41L } }, thing = { n -> 5L.takeIf { n == 1L } })
+        assertEquals(mapOf("med:7" to 10, "bring:41" to 1, "me:5" to 1, "own:1" to 1, "wear:warm" to 3), r.ticks); assertEquals(mapOf("bring:41" to "Licence"), r.words); assertEquals(listOf("me:5"), r.out)
+    }
+
     @Test fun ownThingsKeepTheirNumbers() {
         val d = PackData().add("Tripod\n\n  Boots for Mia \n" + "x".repeat(300))
         assertEquals(listOf(1 to "Tripod", 2 to "Boots for Mia", 3 to "x".repeat(200)), d.own.map { it.id to it.text })

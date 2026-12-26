@@ -280,6 +280,9 @@ struct FolderWork {
             f.kindName = Folder.healthKind
             f.state = .kept
             f.said = Folder.none
+            // The packing list of a trip goes by the numbers of the medicines. Those of a folder that was deleted never come again.
+            let known = store.everyFolder.flatMap { let p = $0.trip.pack; return Array(p.ticks.keys) + p.out }.filter { $0.hasPrefix(Packing.med) }.compactMap { Int($0.dropFirst(Packing.med.count)) }
+            f.next = (known.max() ?? 0) + 1
             store.context.insert(f)
             store.number(f)
             save()

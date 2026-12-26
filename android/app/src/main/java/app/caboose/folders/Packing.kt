@@ -44,6 +44,24 @@ data class PackData(
         return copy(own = own.filter { it.id != id }, ticks = ticks.moved(), words = words.moved(), out = out - from - to)
     }
 
+    /** Takes back the step from [old] to [new]. What was done since then, such as more ticks while Undo stood there, stays. */
+    fun undo(old: PackData, new: PackData): PackData {
+        val gone = old.own.filter { o -> new.own.none { it.id == o.id } }; val came = new.own.filter { n -> old.own.none { it.id == n.id } }.map { it.id }
+        var kept = own.filter { it.id !in came }.map { now -> old.own.firstOrNull { it.id == now.id && it !in new.own && now in new.own } ?: now }
+        // A thing that comes back gets another number when a newer one has its own by now.
+        val numbers = HashMap<String, String>()
+        for (o in gone) { val id = if (kept.none { it.id == o.id }) o.id else kept.maxOf { it.id } + 1; numbers[Packing.OWN + o.id] = Packing.OWN + id; kept = kept + o.copy(id = id) }
+        fun <V> Map<String, V>.back(was: Map<String, V>, then: Map<String, V>) = (was.keys + then.keys).filter { was[it] != then[it] }.fold(this) { m, k -> val to = numbers[k] ?: k; was[k]?.let { m + (to to it) } ?: (m - to) }
+        return PackData(if (old.on == new.on) on else old.on, ticks.back(old.ticks, new.ticks), words.back(old.words, new.words), (out - (new.out - old.out.toSet()).toSet() + (old.out - new.out.toSet())).distinct(), kept.sortedBy { it.id })
+    }
+    /** The same with other numbers for the entries of folders and the things of About me. What has none there goes: a tick never stands on another thing. */
+    fun renumbered(entry: (Long) -> Long?, thing: (Long) -> Long?): PackData {
+        fun key(k: String): String? { val front = k.substringBefore(':') + ":"; val id = k.substringAfter(':').toLongOrNull()
+            return when (front) { Packing.MED, Packing.BRING -> id?.let(entry)?.let { front + it }; Packing.ME -> id?.let(thing)?.let { front + it }; else -> k } }
+        fun <V> Map<String, V>.moved() = entries.mapNotNull { (k, v) -> key(k)?.let { it to v } }.toMap()
+        return copy(ticks = ticks.moved(), words = words.moved(), out = out.mapNotNull(::key))
+    }
+
     companion object {
         const val YES = "yes"; const val NO = "no"; private const val LONG = 200
         fun lines(text: String): List<String> = text.lines().map { it.trim().take(LONG).trim() }.filter { it.isNotEmpty() }
@@ -119,16 +137,16 @@ object Packing {
     class Sheet(
         val groups: List<Group>, /** The tickets that are on the phone or not. */ val tickets: Info?, val early: Info?, val runsOut: List<RunsOut>,
         /** The official page about taking medicine abroad. */ val abroad: Info?, val abroadUrl: String, /** Medicines are there and behind the lock. */ val locked: Boolean,
-        val out: List<Line>, private val medicines: Boolean?,
+        val out: List<Line>, private val medicines: Boolean?, /** Clothes will come: nobody has read the forecast of the trip yet. */ private val clothes: Boolean,
     ) {
         fun group(k: Kind) = groups.firstOrNull { it.kind == k }
         fun title(k: Kind) = group(k)?.title ?: k.title
-        private val counted = groups.filter { it.kind != Kind.MAYBE && it.kind != Kind.MEDICINES }.flatMap { it.lines }
-        /** All medicines count as one, so that the row says the same with the lock shut. */
-        val total = counted.size + if (medicines != null) 1 else 0
-        val open = counted.count { !it.ticked } + if (medicines == false) 1 else 0
+        private val counted = groups.filter { it.kind != Kind.MAYBE }.flatMap { it.lines }
+        /** The lines that can be seen. With the lock shut the medicines are one, as on the list, so the number does not say how many there are. */
+        val total = counted.size + if (locked) 1 else 0
+        val open = counted.count { !it.ticked } + if (locked && medicines == false) 1 else 0
         /** The words of the row on the trip. */
-        val row get() = if (total == 0) ASK else if (open == 0) "All packed" else if (open == total) "$total to pack" else "$open of $total still to pack"
+        val row get() = if (total == 0) ASK else if (open == 0) "All packed" + (if (clothes) " but the clothes" else "") else (if (open == total) "$total to pack" else "$open of $total still to pack") + if (clothes) ", and clothes" else ""
         /** The line in the notice of the evening before, blank when nothing is open. */
         val still get() = if (open == 0) "" else "Still to pack: ${things(open)}"
     }
@@ -155,7 +173,8 @@ object Packing {
         val pills = all.first { it.kind == Kind.MEDICINES }.lines.filter { it.key !in d.out }
         val rules = abroad[i.home.uppercase()]?.takeIf { pills.isNotEmpty() && !i.locked && i.lands.any { l -> !l.code.equals(i.home, true) } }
         return Sheet(groups.filter { it.lines.isNotEmpty() || it.foot.isNotEmpty() }, tickets(i.ways), early(i), if (i.locked) emptyList() else meds.filter { "$MED${it.id}" !in d.out }.mapNotNull { runsOut(it, i) },
-            rules?.let { Info("Taking medicine abroad", "${it.first}, for some strong medicines") }, rules?.second.orEmpty(), i.locked && pills.isNotEmpty(), taken, if (pills.isEmpty()) null else pills.all { it.ticked })
+            rules?.let { Info("Taking medicine abroad", "${it.first}, for some strong medicines") }, rules?.second.orEmpty(), i.locked && pills.isNotEmpty(), taken, if (pills.isEmpty()) null else pills.all { it.ticked },
+            i.days.isNotEmpty() && early(i) == null && i.today <= i.days.last().first && i.days.map { it.second }.distinct().let { l -> l.all { i.skies[it]?.at == null } && l.any { i.skies[it]?.found != false } })
     }
 
     internal fun same(a: String, b: String) = a.substringBefore(':') == b.substringBefore(':')
@@ -257,7 +276,8 @@ object Packing {
             band(FROST) { "Very warm clothes for ${days(it)}" }, band(WARM) { "Warm clothes for ${days(it)}" }, band(MILDER) { "Clothes for $it mild ${if (it == 1) "day" else "days"}" }, band(LIGHTER) { "Light clothes for ${days(it)}" },
             // With warm or mild days on the list there is something warm in the bag.
             if (by.keys == setOf(LIGHTER) && cool.isNotEmpty()) Line("${WEAR}evening", "Something warm for the evenings", "${places(cool)}, down to ${low(cool)}") else null,
-            if (wet.isEmpty()) null else Line("${WEAR}rain", "Rain jacket", listOfNotNull(on("rain", rain), on("snow", snow)).joinToString(", ").replaceFirstChar(Char::uppercase), wet.size),
+            // A tick of the rain jacket says nothing of shoes for the snow, so it is another line.
+            if (wet.isEmpty()) null else Line(WEAR + if (snow.isEmpty()) "rain" else "snow", if (snow.isEmpty()) "Rain jacket" else "Waterproof jacket and shoes", listOfNotNull(on("rain", rain), on("snow", snow)).joinToString(", ").replaceFirstChar(Char::uppercase), wet.size),
         )
         return lines to foot(i)
     }

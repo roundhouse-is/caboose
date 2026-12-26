@@ -126,7 +126,19 @@ class PackDeskTest {
         val id = trip(); car(id); val (_, _) = health()
         for (l in view(id).sheet.groups.flatMap { it.lines }) FolderDesk.pack(ctx, id) { it.tick(l) }
         val copy = dao.allOnce().let { l -> FolderCopy(l, l.flatMap { dao.mailsOnce(it.id) }, l.flatMap { dao.entriesOnce(it.id) }) }; dao.clear(); assertNull(dao.one(id)); dao.replace(copy)
-        val back = view(id).sheet; assertTrue(back.groups.flatMap { it.lines }.let { l -> l.size == 2 && l.all { it.ticked } }); assertEquals("All packed", back.row)
+        val back = view(id).sheet; assertTrue(back.groups.flatMap { it.lines }.let { l -> l.size == 2 && l.all { it.ticked } }); assertEquals("All packed but the clothes", back.row)
+    }
+
+    /** A medicine or a thing that is not in the file can come again under the same number as something else. */
+    @Test fun aRestoreLeavesNoTickForAnotherThing() = runBlocking {
+        val id = trip(); val (_, med) = health(); val mem = AppDb.get(ctx).dao(); val was = mem.insert(Memory(text = "Charger", createdAt = 1, topic = AboutMe.PACK, source = "you", pinned = true))
+        FolderDesk.pack(ctx, id) { it.copy(ticks = mapOf("med:$med" to 10, "med:${med + 1}" to 10, "me:$was" to 1, "me:${was + 1}" to 1), words = mapOf("me:$was" to "Charger")) }
+        FolderDesk.replace(ctx, dao.copy())
+        assertEquals(setOf("med:$med", "me:$was"), TripData.of(dao.one(id)!!.trip).pack.ticks.keys)
+        // A file without folders: the trips stay, and the things of About me come with other numbers.
+        val before = mem.memoriesOnce(); mem.clearMemories(); mem.insert(Memory(id = was, text = "Ear plugs", createdAt = 1, topic = AboutMe.PACK, source = "you", pinned = true)); mem.insert(Memory(id = was + 5, text = "Charger", createdAt = 1, topic = AboutMe.PACK, source = "you", pinned = true))
+        FolderDesk.repack(ctx, before)
+        assertEquals(mapOf("Ear plugs" to false, "Charger" to true), view(id).sheet.group(Packing.Kind.THINGS)!!.lines.associate { it.title to it.ticked })
     }
 
     @Test fun alwaysPackIsOnTheListAndInNoFixedStart() = runBlocking {

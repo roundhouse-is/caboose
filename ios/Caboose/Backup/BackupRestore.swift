@@ -41,6 +41,7 @@ struct BackupRestore {
         if let rows = doc.privatePapers { try store.privates.merge(rows) }
         var old = Set(try context.fetch(FetchDescriptor<Entry>()).flatMap(named))
         for c in try context.fetch(FetchDescriptor<Chat>()) { old.formUnion(c.waiting.flatMap { $0.photos + $0.files.flatMap(\.shots) }); context.delete(c) }
+        let before = app.memories.all.map(\.thing).filter(AboutMe.packs).reduce(into: [UUID: String]()) { $0[$1.id] = AboutMe.flat($1.text) }
         for m in try context.fetch(FetchDescriptor<Memory>()) { context.delete(m) }
         if doc.skillsIncluded == true { try skills() }
         let rows = Dictionary(grouping: doc.messages, by: \.conversationId), papers = Dictionary(grouping: doc.documents ?? [], by: \.conversationId), texts = Dictionary(grouping: doc.documentVersions ?? [], by: \.documentId)
@@ -54,6 +55,11 @@ struct BackupRestore {
             new.key = m.key ?? ""; new.counted = m.counted ?? ""; new.fresh = m.fresh ?? false; new.found = m.source == Insights.found
             new.neverAt = m.neverAt.flatMap { $0 > 0 ? Date(milliseconds: $0) : nil }; new.chat = m.chat.flatMap { chats[$0] }
             context.insert(new); things[m.id] = new.id
+        }
+        if doc.folders == nil {
+            // The trips stay, and what is ticked goes along to the things with the same words.
+            let packing = Dictionary(doc.memories.filter { AboutMe.topic($0.topic ?? "") == AboutMe.pack }.compactMap { m in things[m.id].map { (AboutMe.flat(m.text), $0.uuidString) } }) { a, _ in a }
+            for f in store.everyFolder where f.trip.pack != PackData() { f.trip.pack = f.trip.pack.renumbered(entry: { $0 }, medicine: { $0 }) { UUID(uuidString: $0).flatMap { before[$0] }.flatMap { packing[$0] } } }
         }
         try folders(said, things)
         // A question of a folder page goes back to its folder. If the folder is not in the file, it is a chat of Chats.

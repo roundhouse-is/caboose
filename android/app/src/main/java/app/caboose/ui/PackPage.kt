@@ -88,10 +88,10 @@ internal fun PackPage(id: Long, p: Pack, onBack: () -> Unit, onMail: (Long) -> U
     val live = v != null && !v.closed
     // The names go at once when the lock shuts, also before the list is worked out again.
     val shut = AppLockUi.hides(s != null && (s.locked || s.group(Packing.Kind.MEDICINES) != null || s.runsOut.isNotEmpty()))
-    fun change(said: String? = null, also: suspend () -> Unit = {}, act: (PackData) -> PackData) { scope.launch { val old = FolderDesk.pack(ctx, id, act); if (said != null && old != null && snack.offerUndo(ctx, said)) { also(); FolderDesk.pack(ctx, id) { old } } } }
+    fun change(said: String? = null, also: suspend () -> Unit = {}, act: (PackData) -> PackData) { scope.launch { val old = FolderDesk.pack(ctx, id, act); if (said != null && old != null && snack.offerUndo(ctx, said)) { also(); FolderDesk.pack(ctx, id) { it.undo(old, act(old)) } } } }
     fun every(text: String, act: (PackData, Memory) -> PackData = { d, _ -> d }) { scope.launch {
         val done = desk.pack(text) ?: return@launch; val old = FolderDesk.pack(ctx, id) { act(it, done.first) }
-        if (snack.offerUndo(ctx, "$text is on every trip from now on.")) { desk.unpack(done); old?.let { o -> FolderDesk.pack(ctx, id) { o } } }
+        if (snack.offerUndo(ctx, "$text is on every trip from now on.")) { desk.unpack(done); old?.let { o -> FolderDesk.pack(ctx, id) { it.undo(o, act(o, done.first)) } } }
     } }
     fun menu(l: Packing.Line): List<MsgAction> = listOfNotNull(
         if (l.key.startsWith(Packing.OWN) && !prefs.aboutOff && v?.data?.own?.any { "${it.id}" == l.of } == true) MsgAction("Pack this every time", note = "Goes to Always pack in About me") { every(l.title) { d, m -> d.always(l.of.toInt(), "${m.id}") } } else null,
@@ -109,7 +109,7 @@ internal fun PackPage(id: Long, p: Pack, onBack: () -> Unit, onMail: (Long) -> U
                 SheetMoreMenu(listOfNotNull(
                     if (v.data.ticks.isEmpty()) null else MsgAction("Untick everything", note = "For the way home") { change("Nothing is ticked now.") { it.copy(ticks = emptyMap(), words = emptyMap()) } },
                     MsgAction("Take the list off this trip", note = "Add brings it back, with its ticks") { scope.launch {
-                        val old = FolderDesk.pack(ctx, id) { it.copy(on = PackData.NO) }; if (old != null && snack.offerUndo(ctx, "The list is off this trip.")) FolderDesk.pack(ctx, id) { old } else onBack()
+                        val old = FolderDesk.pack(ctx, id) { it.copy(on = PackData.NO) }; if (old != null && snack.offerUndo(ctx, "The list is off this trip.")) FolderDesk.pack(ctx, id) { it.copy(on = old.on) } else onBack()
                     } }), C.text, "More for the packing list", FolderAdd.PACK.label)
             }
         }

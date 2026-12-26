@@ -115,6 +115,36 @@ import Testing
         #expect(lines.count == 3 && lines.allSatisfy(\.ticked), "\(lines.map { "\($0.key) \($0.ticked)" }) \(back.trip.pack)")
     }
 
+    /// The numbers of Your health begin at 1 in each folder. A new one goes on after those that a trip still knows.
+    @Test func aNewYourHealthTakesNoOldTick() async throws {
+        defer { PackSky.asks = saved }
+        let app = try model(), f = trip(app), h = health(app), line = try #require(try await view(app, f).sheet.group(.medicines)?.lines.first)
+        PackDesk(app).change(f) { $0.tick(line) }
+        app.store.erase(h); try app.store.context.save()
+        let new = app.folders.work.startHealth(); var e = FolderEntry(id: new.numbered(), kind: .medicine, words: "10 mg", value: "Loratadine", quote: "", mail: 0, at: .now); e.fix = .mine
+        e.plan = #"{"per_day":1}"#; new.entries = [e]; try app.store.context.save()
+        let l = try #require(try await view(app, f).sheet.group(.medicines)?.lines.first)
+        #expect(l.title.hasPrefix("Loratadine") && !l.ticked)
+    }
+    /// A tick of a medicine that is not in the file goes, for the next one gets its number.
+    @Test func aFileLeavesNoTickForAnotherThing() throws {
+        var r = TripData(from: "2027-04-12"); r.pack.ticks = ["med:7": 10, "me:3": 1, "me:4": 1]
+        var c = FolderCopy(); let app = try model(), f = trip(app); c = FolderCopy.of([f], [:]).copy; c.folders[0].trip = r.text
+        let id = UUID(); #expect(c.all([:], things: [3: id])[0].trip.pack.ticks == ["me:\(id.uuidString)": 1])
+    }
+    /// A file without a passphrase holds no folders: the trips stay, and the things of About me are new ones.
+    @Test func aFileWithoutFoldersKeepsWhatWasTakenOut() async throws {
+        defer { PackSky.asks = saved }
+        let app = try model(); app.settings.lockOn = false
+        let f = trip(app); _ = app.about.pack("Charger"); let swim = try #require(app.about.pack("Swimwear")); PackDesk(app).change(f) { $0.takeOut(Packing.me + swim.id.uuidString) }
+        let file = URL.temporaryDirectory.appending(path: "pack-\(UUID().uuidString)/test.cbk")
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
+        _ = try await BackupMake.write(app, pass: "", pictures: false, to: file); _ = try await BackupRestore.run(app, file, pass: "")
+        let s = try await view(app, f).sheet
+        #expect(s.group(.things)?.lines.map(\.title) == ["Charger"] && s.out.map(\.title) == ["Swimwear"])
+    }
+
     @Test func alwaysPackIsOnTheListAndInNoFixedStart() async throws {
         defer { PackSky.asks = saved }
         let app = try model(), f = trip(app); app.about.add("Eats no meat"); app.about.set(app.about.all[0].id, .always)

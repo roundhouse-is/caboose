@@ -70,7 +70,8 @@ Pure code, the same on both phones (`Packing`), with the cases in `packing.json`
 | 22° and more | "Light clothes for 2 days" |  |
 | Light days only, and the lowest of one is under 14° | "Something warm for the evenings" | With warm or mild days on the list there is something warm in the bag |
 | Two places in one band | One line, both names | One bag, not one for each stop |
-| Rain chance 50% or more, or 1 mm or more where no chance is given | "Rain jacket", with up to 3 days, else "Rain on 5 days" | MET gives a chance only in the Nordic area. Snow says "Snow on ..." |
+| Rain chance 50% or more, or 1 mm or more where no chance is given | "Rain jacket", with up to 3 days, else "Rain on 5 days" | Where MET gives no chance, the amount decides |
+| The same with snow on one of the days | "Waterproof jacket and shoes", with "Snow on ..." and the days of rain | A rain jacket alone is no help in snow. It is a line of its own, so a ticked rain jacket is no tick for it |
 | A day on the move | Counts for the place of the night | One day, one band |
 | The last day | Counts for the last place | The person is still there in the morning |
 | A day without a forecast | Named in the small line, in no band | The answer of MET decides which days it holds. One asked for on 26 Dec 2026 went to 5 Jan 2027, so 9 full days after today |
@@ -113,13 +114,13 @@ The `folder` tool gains one action, `pack`, in its fixed text, with the things a
 | `pack.words` | The last words of a ticked line that has no reason any more. Never for a medicine |
 | `pack.out` | Keys the person took out of this trip |
 | `pack.own` | `{id, text}` of what was added by hand or in a chat. At most 200 signs each |
-| Keys | `wear:warm`, `wear:rain`, `paper:id`, `bring:<entry>`, `med:<entry>`, `me:<memory>`, `own:<id>`. A key of a medicine holds its number in Your health, never its name |
+| Keys | `wear:warm`, `wear:rain`, `wear:snow`, `paper:id`, `bring:<entry>`, `med:<entry>`, `me:<memory>`, `own:<id>`. A key of a medicine holds its number in Your health, never its name |
 | `memories`, topic `pack` | A thing of Always pack is a row of About me with this topic. `pinned` is Always, `never` is Never. No new field |
 | Forecast | A file of the cache for each place, rounded to 2 decimals, with the time it was read. A day that is over keeps what was said of it. Not in a backup |
 | Where a town is, and which two lines of a booking mean the same | A file of the cache, at most 80 of each. The country finds out whether it is abroad |
 
 - Everything on the list is worked out each time from the trip, Your health, About me and the kept forecast. Only what the person did is stored.
-- A backup carries `pack` with the trip. On the iPhone a restore can give other numbers, so the keys go by the numbers of the file. A tick whose thing is not in the file is dropped, never put on another thing.
+- A backup carries `pack` with the trip. On the iPhone a restore can give other numbers, so the keys go by the numbers of the file. A tick whose thing is not in the file is dropped, never put on another thing. A file without folders leaves the trips, and their ticks go along to the things of Always pack with the same words. On the iPhone a new Your health numbers its medicines on from those that a trip still knows.
 - An older version ignores `pack`, and loses it when it writes the trip. It shows things of Always pack under **Other** in About me.
 - Things of Always pack do **not** go into the fixed start of a chat, also when they are set to Always. Else each chat would begin with a charger. They go along when a question is about packing.
 
@@ -127,7 +128,7 @@ The `folder` tool gains one action, `pack`, in its fixed text, with the things a
 
 | Where | Words |
 |---|---|
-| Trip page, the row | "Packing list", "10 to pack" or "4 of 10 still to pack" or "All packed". Medicines count as one |
+| Trip page, the row | "Packing list", "12 to pack" or "4 of 12 still to pack" or "All packed": the lines that the list shows. While Your health is locked its medicines are one line on the list and count as one. Until the forecast was read once: "8 to pack, and clothes", "All packed but the clothes" |
 | Trip page, Add | "Packing list", "What to take on this trip" |
 | Headings | "Papers", "Medicines" or "Medicines, in the hand luggage", "Clothes", "Your things", "Maybe for this trip". The last row, "Not on this trip", holds what does not fit and what was taken out |
 | Tickets | "2 tickets are on this phone", "Not here yet: boarding pass for Flight NV 210" |
@@ -140,7 +141,7 @@ The `folder` tool gains one action, `pack`, in its fixed text, with the things a
 | Dots of a line from a booking | "Open the mail", "Take it out" |
 | Dots of a medicine | "Open in Your health", "Take it out" |
 | Dots at the top | "Untick everything" with "For the way home", "Take the list off this trip" |
-| After it | "Tripod is on every trip from now on.", "Taken out of this trip.", "The list is off this trip.", each with **Undo** |
+| After it | "Tripod is on every trip from now on.", "Taken out of this trip.", "The list is off this trip.", each with **Undo**. It takes back that one step, and what was ticked since then stays |
 | About me | "Always pack", "These are on the packing list of your trips.", "When is it on the list?" |
 | What the three words say there | Always: "On the list of every trip." When it fits: "On the list of each trip under Maybe for this trip. You decide each time." Never: "On no list." |
 | Notice of the evening before, phone open | One more line: "Still to pack: 4 things", and **Open the list**. Where that notice asks a question, its answers come first. A locked phone shows what it shows today |

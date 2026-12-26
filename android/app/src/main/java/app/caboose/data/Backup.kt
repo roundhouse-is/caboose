@@ -180,10 +180,10 @@ object Backup {
         staged.deleteRecursively()
         d.files.forEach { dao.insert(it.copy(path = here(it.path, dir.path, came))) }
         onStage(RestoreStage.Memories)
-        dao.clearMemories()
+        val before = dao.memoriesOnce(); dao.clearMemories()
         d.memories.forEach { dao.insert(it) }
         d.bills?.let { l -> AppDb.get(ctx).bills().let { b -> b.clear(); l.forEach { b.insert(it) } } }
-        d.folders?.let { app.caboose.folders.FolderDesk.replace(ctx, it) }
+        d.folders?.let { app.caboose.folders.FolderDesk.replace(ctx, it) } ?: app.caboose.folders.FolderDesk.repack(ctx, before)
         d.shop?.let { app.caboose.shop.ShopDesk.replace(ctx, it); runCatching { app.caboose.shop.GiftDesk.settle(ctx) } }
         d.notSuggested?.let { AppDb.get(ctx).notSuggested().replace(it) }
         if (d.skillsIncluded) app.caboose.skills.SkillRuntime.repo(ctx).replaceAll(d.skills, d.skillVersions, d.skillFiles)

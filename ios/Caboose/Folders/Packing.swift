@@ -56,6 +56,24 @@ nonisolated struct PackData: Codable, Hashable, Sendable {
         if let w = d.words.removeValue(forKey: from) { d.words[to] = w }
         return d
     }
+    /// Takes back the step from `old` to `new`. What was done since then, such as more ticks while Undo stood there, stays.
+    func undo(_ old: PackData, _ new: PackData) -> PackData {
+        let gone = old.own.filter { o in !new.own.contains { $0.id == o.id } }, came = Set(new.own.map(\.id)).subtracting(old.own.map(\.id))
+        var d = self, numbers: [String: String] = [:]
+        d.own = own.filter { !came.contains($0.id) }.map { now in new.own.contains(now) ? old.own.first { $0.id == now.id } ?? now : now }
+        // A thing that comes back gets another number when a newer one has its own by now.
+        for o in gone {
+            let id = d.own.contains { $0.id == o.id } ? d.own.map(\.id).max()! + 1 : o.id
+            numbers[Packing.own + "\(o.id)"] = Packing.own + "\(id)"; d.own.append(PackOwn(id: id, text: o.text))
+        }
+        d.own.sort { $0.id < $1.id }
+        func back<V: Equatable>(_ l: inout [String: V], _ was: [String: V], _ then: [String: V]) { for k in Set(was.keys).union(then.keys) where was[k] != then[k] { l[numbers[k] ?? k] = was[k] } }
+        back(&d.ticks, old.ticks, new.ticks); back(&d.words, old.words, new.words)
+        if old.on != new.on { d.on = old.on }
+        d.out.removeAll { new.out.contains($0) && !old.out.contains($0) }
+        d.out += old.out.filter { !new.out.contains($0) && !d.out.contains($0) }
+        return d
+    }
     static func lines(_ text: String) -> [String] {
         text.split(whereSeparator: \.isNewline).map { String($0.trimmingCharacters(in: .whitespaces).prefix(long)).trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
     }
@@ -165,15 +183,21 @@ nonisolated enum Packing {
         var out: [Line] = []
         /// Whether all medicines are packed, nil when there are none.
         fileprivate var medicines: Bool?
+        /// Clothes will come: nobody has read the forecast of the trip yet.
+        fileprivate var clothes = false
 
         func group(_ k: Kind) -> Group? { groups.first { $0.kind == k } }
         func title(_ k: Kind) -> String { group(k)?.title ?? k.rawValue }
-        private var counted: [Line] { groups.filter { $0.kind != .maybe && $0.kind != .medicines }.flatMap(\.lines) }
-        /// All medicines count as one, so that the row says the same with the lock shut.
-        var total: Int { counted.count + (medicines == nil ? 0 : 1) }
-        var open: Int { counted.count { !$0.ticked } + (medicines == false ? 1 : 0) }
+        private var counted: [Line] { groups.filter { $0.kind != .maybe }.flatMap(\.lines) }
+        /// The lines that can be seen. With the lock shut the medicines are one, as on the list, so the number does not say how many there are.
+        var total: Int { counted.count + (locked ? 1 : 0) }
+        var open: Int { counted.count { !$0.ticked } + (locked && medicines == false ? 1 : 0) }
         /// The words of the row on the trip.
-        var row: String { total == 0 ? Packing.ask : open == 0 ? "All packed" : open == total ? "\(total) to pack" : "\(open) of \(total) still to pack" }
+        var row: String {
+            if total == 0 { return Packing.ask }
+            if open == 0 { return "All packed" + (clothes ? " but the clothes" : "") }
+            return (open == total ? "\(total) to pack" : "\(open) of \(total) still to pack") + (clothes ? ", and clothes" : "")
+        }
         /// The line in the notice of the evening before, empty when nothing is open.
         var still: String { open == 0 ? "" : "Still to pack: \(open) \(open == 1 ? "thing" : "things")" }
     }
@@ -202,7 +226,12 @@ nonisolated enum Packing {
         let rules = pills.isEmpty || i.locked || !i.lands.contains { !alike($0.code, i.home) } ? nil : abroad[i.home.uppercased()]
         return Sheet(groups: groups.filter { !$0.lines.isEmpty || !$0.foot.isEmpty }, tickets: tickets(i.ways), early: early(i), runsOut: i.locked ? [] : meds.filter { !d.out.contains(med + "\($0.id)") }.compactMap { runsOut($0, i) },
             abroad: rules.map { Info(title: "Taking medicine abroad", note: "\($0.site), for some strong medicines") }, abroadURL: rules?.url ?? "", locked: i.locked && !pills.isEmpty,
-            out: all.filter { !i.locked || $0.kind != .medicines }.flatMap(\.lines).filter { d.out.contains($0.key) }, medicines: pills.isEmpty ? nil : pills.allSatisfy(\.ticked))
+            out: all.filter { !i.locked || $0.kind != .medicines }.flatMap(\.lines).filter { d.out.contains($0.key) }, medicines: pills.isEmpty ? nil : pills.allSatisfy(\.ticked), clothes: awaited(i))
+    }
+    private static func awaited(_ i: Input) -> Bool {
+        guard let last = i.days.last?.day, i.today <= last, early(i) == nil else { return false }
+        let skies = i.days.map { i.skies[$0.place] }
+        return skies.allSatisfy { $0?.at == nil } && skies.contains { $0?.found != false }
     }
 
     private static func unique(_ l: [String]) -> [String] { l.reduce(into: []) { if !$0.contains($1) { $0.append($1) } } }
@@ -316,7 +345,8 @@ nonisolated enum Packing {
             band(.frost) { "Very warm clothes for \(days($0))" }, band(.warm) { "Warm clothes for \(days($0))" }, band(.mild) { "Clothes for \($0) mild \($0 == 1 ? "day" : "days")" }, band(.light) { "Light clothes for \(days($0))" },
             // With warm or mild days on the list there is something warm in the bag.
             Set(by.keys) == [.light] && !cool.isEmpty ? Line(wear + "evening", "Something warm for the evenings", "\(places(cool)), down to \(low(cool))") : nil,
-            wet.isEmpty ? nil : Line(wear + "rain", "Rain jacket", said.prefix(1).uppercased() + said.dropFirst(), number: wet.count),
+            // A tick of the rain jacket says nothing of shoes for the snow, so it is another line.
+            wet.isEmpty ? nil : Line(wear + (snow.isEmpty ? "rain" : "snow"), snow.isEmpty ? "Rain jacket" : "Waterproof jacket and shoes", said.prefix(1).uppercased() + said.dropFirst(), number: wet.count),
         ]
         return (lines.compactMap(\.self), foot(i))
     }

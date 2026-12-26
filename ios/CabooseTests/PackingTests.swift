@@ -93,6 +93,16 @@ struct PackingTests {
         #expect(TripData.of(#"{"from":"2027-04-12"}"#).pack == PackData())
     }
 
+    /// Undo takes back one step, and what was done since then stays.
+    @Test func undoTakesBackOnlyItsStep() {
+        let d = PackData().add("Tripod").tick(line("own:1", "Tripod", 1)), later = line("paper:id", "Passport or ID card", 1), same = d.tick(later)
+        func back(_ act: (PackData) -> PackData, _ since: ((PackData) -> PackData)? = nil) -> PackData { (since ?? { $0.tick(later) })(act(d)).undo(d, act(d)) }
+        #expect(back { $0.takeOut("own:1") } == same); #expect(back { var d = $0; d.on = PackData.no; return d } == same); #expect(back { $0.change(1, "Small tripod") } == same)
+        #expect(back { $0.always(1, "44") } == same); #expect(back { var d = $0; d.ticks = [:]; d.words = [:]; return d } == same)
+        let two = back({ $0.always(1, "44") }, { $0.add("Adapter") })
+        #expect(two.own.map(\.text) == ["Adapter", "Tripod"]); #expect(Set(two.ticks.keys) == ["own:2"])
+    }
+
     @Test func ownThingsKeepTheirNumbers() {
         let d = PackData().add("Tripod\n\n  Boots for Mia \n" + String(repeating: "x", count: 300))
         #expect(d.own == [.init(id: 1, text: "Tripod"), .init(id: 2, text: "Boots for Mia"), .init(id: 3, text: String(repeating: "x", count: 200))])

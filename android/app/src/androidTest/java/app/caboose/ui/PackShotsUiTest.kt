@@ -92,7 +92,7 @@ class PackShotsUiTest {
     private fun walk(theme: String, scale: Float) {
         seed(); size(theme, scale); page.setContent { CabooseTheme(theme) { FolderPage(id) {} } }
         wait("Packing list"); assertEquals("the trip asks for no forecast", 0, asked); to("Packing list"); shot("1-trip"); press("Packing list")
-        wait("Rain jacket"); shot("2-list"); assertEquals("once for each place", 2, asked)
+        wait("Rain jacket"); page.onNodeWithContentDescription("Back").performClick(); wait("12 to pack"); to("Packing list"); shot("1b-after"); press("Packing list"); wait("Rain jacket"); shot("2-list"); assertEquals("once for each place", 2, asked)
         to("More for Rain jacket"); shot("3-clothes"); to("Not on this trip"); shot("4-things"); to("More for Hiking boots"); shot("4b-maybe")
         press("More for Tripod"); wait("Pack this every time"); shot("5-menu"); press("Pack this every time")
         wait("Tripod is on every trip from now on."); shot("6-undo"); kept("moved") { it.own.isEmpty() }; press("Undo"); kept("back") { it.own.size == 1 }
@@ -105,13 +105,17 @@ class PackShotsUiTest {
         wait("The list is off this trip."); press("Undo"); kept("on again") { it.on.isEmpty() && "own:1" in it.ticks }
     }
     /** Under the lock no node names a medicine. */
-    @Test fun locked() {
+    private fun locked(theme: String, scale: Float) {
         shell("locksettings set-pin 1379"); app.caboose.data.Prefs.get(ctx).update { it.copy(lockOn = true) }; app.caboose.data.AppLock.forgetOpen()
         try {
-            seed(); size("light", 1f); page.setContent { CabooseTheme("light") { FolderPage(id) {} } }
-            to("Packing list"); press("Packing list"); wait("Your health is locked"); shot("14-locked"); page.onAllNodes(hasText("Ramipril", substring = true) or hasContentDescription("Ramipril", substring = true)).assertCountEquals(0)
+            seed(); size(theme, scale); page.setContent { CabooseTheme(theme) { FolderPage(id) {} } }
+            wait("Packing list"); to("Packing list"); press("Packing list"); wait("Your health is locked"); to("Your health is locked"); shot("14-locked"); page.onAllNodes(hasText("Ramipril", substring = true) or hasContentDescription("Ramipril", substring = true)).assertCountEquals(0)
         } finally { shell("locksettings clear --old 1379"); app.caboose.data.AppLock.forgetOpen() }
     }
+    @Test fun lockedLight() = locked("light", 1f)
+    @Test fun lockedDark() = locked("dark", 1f)
+    @Test fun lockedLightLargest() = locked("light", 2f)
+    @Test fun lockedDarkLargest() = locked("dark", 2f)
     @Test fun lightNormal() = walk("light", 1f)
     @Test fun darkNormal() = walk("dark", 1f)
     @Test fun lightLargest() = walk("light", 2f)
@@ -126,5 +130,7 @@ class PackShotsUiTest {
         assertTrue(runBlocking { AboutMe.start(things.memoriesOnce(), 40, true) }.isEmpty())
     }
     @Test fun alwaysLight() = always("light", 1f)
+    @Test fun alwaysDark() = always("dark", 1f)
+    @Test fun alwaysLightLargest() = always("light", 2f)
     @Test fun alwaysDarkLargest() = always("dark", 2f)
 }

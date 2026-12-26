@@ -385,6 +385,13 @@ object FolderDesk {
         old.pack
     }
 
+    /** After a restore without folders: what is ticked goes along to the things of About me that have the same words as those of [before]. */
+    suspend fun repack(ctx: Context, before: List<app.caboose.data.Memory>): Unit = FolderWork.writing.withLock {
+        fun packing(l: List<app.caboose.data.Memory>) = l.filter { app.caboose.agent.AboutMe.packs(it) }
+        val was = packing(before).associate { it.id to app.caboose.agent.AboutMe.flat(it.text) }; val now = packing(AppDb.get(ctx).dao().memoriesOnce()).associate { app.caboose.agent.AboutMe.flat(it.text) to it.id }
+        for (f in dao(ctx).allOnce()) { val t = TripData.of(f.trip); val p = t.pack.renumbered({ it }) { was[it]?.let(now::get) }; if (p != t.pack) dao(ctx).setTrip(f.id, t.copy(pack = p).text) }
+    }
+
     /** Why something that the guided start was to bring could not go into the folder, for its page. */
     val told = MutableStateFlow<Pair<Long, String>?>(null)
 
@@ -592,8 +599,13 @@ object FolderDesk {
         }
     }
 
-    /** The folders of a backup in place of those on the phone. */
-    suspend fun replace(ctx: Context, c: FolderCopy) { jobs.cancel(); jobs = SupervisorJob(); busy.value = emptyMap(); found.value = emptyMap(); bringState.value = emptyMap(); FolderWork.replace(dao(ctx), c); FolderFiles.restored(ctx, java.io.File(ctx.filesDir, "media"), c.files); FolderFiles.tidy(ctx); FolderFiling.soon(ctx) }
+    /** [c] without the ticks of what it does not hold. Another thing may get that number here. */
+    private suspend fun packed(ctx: Context, c: FolderCopy): FolderCopy {
+        val entries = c.entries.map { it.id }.toSet(); val things = AppDb.get(ctx).dao().memoriesOnce().map { it.id }.toSet()
+        return FolderCopy(c.folders.map { f -> val t = TripData.of(f.trip); val p = t.pack.renumbered({ n -> n.takeIf { it in entries } }) { n -> n.takeIf { it in things } }; if (p == t.pack) f else f.copy(trip = t.copy(pack = p).text) }, c.mails, c.entries, c.files, c.links)
+    }
+    /** The folders of a backup in place of those on the phone. The things of About me come before them. */
+    suspend fun replace(ctx: Context, c: FolderCopy) { jobs.cancel(); jobs = SupervisorJob(); busy.value = emptyMap(); found.value = emptyMap(); bringState.value = emptyMap(); FolderWork.replace(dao(ctx), packed(ctx, c)); FolderFiles.restored(ctx, java.io.File(ctx.filesDir, "media"), c.files); FolderFiles.tidy(ctx); FolderFiling.soon(ctx) }
 
     /** The page was left, so what could be undone on it is over. */
     fun purge(ctx: Context, id: Long) { ContextEngine.scope.launch { dao(ctx).purge(id); FolderFiles.tidy(ctx, left = true); FolderFiling.soon(ctx) } }
