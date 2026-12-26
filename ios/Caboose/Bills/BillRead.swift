@@ -59,6 +59,8 @@ nonisolated struct Bill: Codable, Equatable, Sendable {
     /// Its paper is one of a medical bill of Your bills, or of a card with one, so it asks for the screen lock while the person said nothing about it.
     /// Nil on a card from before 0.20.0, for which Your bills is asked, see `BillLink`.
     var medical: Bool?
+    /// The sum is what was left of the bill in Your bills after a part was paid, see `left(_:rest:)`.
+    var rest: Bool?
 
     /// Old bills that went to the bank app stay kept. A new bill counts only after Keep.
     var isKept: Bool { !forgotten && (keep == .kept || (keep == nil && used)) }
@@ -66,6 +68,7 @@ nonisolated struct Bill: Codable, Equatable, Sendable {
     /// Puts `value` and `currency` in place of the amount, with `mark`. The code is the sum that was read, so another sum drops it and the code is made again from the card.
     /// A UPI or Swiss code without a sum of its own stays: it says no other sum, and the app cannot make a new one.
     mutating func setAmount(_ value: String?, currency: String? = nil, mark: Mark) {
+        rest = nil
         let old = amount.value, coin = currency ?? self.currency, changed = value != old || coin != self.currency, cut = amount.cut
         amount = .init(value, mark)
         if value == old { amount.cut = cut }
@@ -106,7 +109,14 @@ nonisolated struct Bill: Codable, Equatable, Sendable {
         } else if !said.account.isEmpty, let found = b.account.value, plain(found) != plain(said.account) {
             b.differs.insert(b.account.mark == .code ? .init(field: "account", code: found, print: said.account) : .init(field: "account", code: said.account, print: found), at: 0)
         }
-        return said.typed.map { b.yours($0) } ?? b
+        return said.typed.map { said.rest ? b.left($0, rest: true) : b.yours($0) } ?? b
+    }
+    /// The card with the sum that is to pay of the bill `own` now, for a new way to pay: what is left of it, or the whole when `rest` is false. Nobody typed that sum.
+    func left(_ own: Bill, rest: Bool) -> Bill {
+        var b = yours(own)
+        if b.amount.mark == .typed { b.amount.mark = .printed }
+        b.rest = rest; b.left = nil
+        return b
     }
     /// The question `d` is answered: `print` says that the print is right, else the code. What else does not fit gets its own question, and a second
     /// tap on the same one answers nothing.

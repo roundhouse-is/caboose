@@ -120,18 +120,21 @@ struct BillCard: View {
         else if !live.known { EmptyView() }
         // The page of the bill asks which of two accounts is right.
         else if live.held != nil { waits }
+        else if let c = live.bill, let now = changed(c), !now.left { left(c, now) }
         else if bill.left != nil { after }
         else if asksReminder { reminds }
-        else if let c = live.bill, c.open, c.rest != nil, BillTotals.cents(c.info.amount) != bill.amount.value.flatMap(BillTotals.cents) { left(c) }
+        else if let c = live.bill, let now = changed(c) { left(c, now) }
         else { pay(live.bill) }
     }
-    /// A part was paid since, so what is left is to pay and no longer the sum of this card.
-    private func left(_ c: BillCase) -> some View {
+    private func changed(_ c: BillCase?) -> BillsPage.Changed? { BillsPage.changed(c, bill.amount.value, left: bill.rest == true) }
+    /// A part was paid since, or taken back, so another sum is to pay than that of this card. After a part was taken back who says that they paid
+    /// it would close the card while the part is open.
+    private func left(_ c: BillCase, _ now: BillsPage.Changed) -> some View {
         Group {
             known(c)
-            Text("\(BillWords.glue(c.partly)).").voice(.strong).fixedSize(horizontal: false, vertical: true)
-            Button("Pay what is left") { chat.change(entry) { $0 = $0.yours(BillsPage.details(c.info)) } }.buttonStyle(MainButton())
-            Button("I paid it") { asksReminder = false; chat.paid(entry) }.buttonStyle(OutlineButton())
+            Text(BillWords.glue(now.line)).voice(.strong).fixedSize(horizontal: false, vertical: true)
+            Button(now.button) { chat.change(entry) { $0 = $0.left(BillsPage.details(c.info), rest: now.left) } }.buttonStyle(MainButton())
+            if now.left { Button("I paid it") { asksReminder = false; chat.paid(entry) }.buttonStyle(OutlineButton()) }
         }
     }
     /// The bill of this card as Your bills has it now.

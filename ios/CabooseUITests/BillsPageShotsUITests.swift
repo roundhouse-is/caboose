@@ -130,7 +130,9 @@ final class BillsPageShotsUITests: BillsWalk {
         tap("I paid a part", then: "How much did you pay?"); field.tap(); field.typeText("20"); keep(); seen("20.00 of 48.50 paid"); shot("61-part"); app.swipeUp(); shot("61-part-2")
         app.swipeDown(); app.buttons["More for this bill"].firstMatch.tap(); seen("Take back the part you paid"); shot("61-menu", page: false); with("Take back the part you paid").tap()
         XCTAssert(any("20.00 of 48.50 paid").waitForNonExistence(timeout: patience), "the part is still there"); app.buttons["Undo"].firstMatch.tap(); seen("20.00 of 48.50 paid"); back(); bring(any("20.00 of 48.50 paid")); shot("61-page")
-        open("page-part-card", "20.00 of 48.50 paid"); XCTAssert(!any("Open in my bank app").exists, "the whole sum can still be paid"); shot("61-card"); tap("Pay what is left", then: "Open in my bank app"); XCTAssert(any("28.50").exists || any("28,50").exists, "the card does not ask for the rest"); shot("61-card-left")
+        open("page-part-card", "20.00 of 48.50 paid"); XCTAssert(!any("Open in my bank app").exists, "the whole sum can still be paid"); shot("61-card"); tap("Pay what is left", then: "Open in my bank app"); XCTAssert(any("28.50").exists || any("28,50").exists, "the card does not ask for the rest"); XCTAssert(!any("Typed by you").exists, "nobody typed the rest"); shot("61-card-left")
+        open("page-part-back", "was taken back"); for way in ["Open in my bank app", "I paid it"] { XCTAssert(!any(way).exists, "\(way) for a part of the whole bill") }; shot("61-card-back"); tap("Pay the whole sum", then: "Open in my bank app"); XCTAssert(any("48.50").exists || any("48,50").exists, "the card does not ask for the whole sum")
+        open("page-part-dollars", "Fennel Dental"); bill("Fennel Dental", then: "nothing is taken off"); shot("63-dollars")
     }
     /// A card in a chat waits for this answer, so a closed folder takes it too.
     private func closed(_ size: String) {

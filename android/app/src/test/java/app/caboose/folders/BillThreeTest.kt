@@ -102,7 +102,7 @@ class BillThreeTest {
         }
         for ((n, a) in open.withIndex()) for (b in open.drop(n + 1)) if (!apart(a, b) && !asked(a) && !asked(b) && a.papers.any { x -> x.info.paper !in BillPaper.settled && b.papers.any { it.info.paper !in BillPaper.settled && number(x.info, it.info) } }) bad("two papers of one number do not both stand to pay without a question", r)
         for (c in r.cases.filter { !it.open && !it.settledByPaper }) if (r.words.none { w -> c.papers.firstOrNull { it.step == w.step }?.info?.let { covers(it, c.info) && Math.abs(days(it.due, c.info.due)) < 28 } == true } &&
-            c.papers.map { it.info }.filter { it.paper == BillPaper.RECEIPT && days(it.paid, c.info.due) < 28 }.distinctBy { it.amount to it.paid }.sumOf { BillTotals.cents(it.amount)!! } < BillTotals.cents(c.info.amount)!!) bad("what paid one bill pays none for more or of another month", r)
+            c.papers.map { it.info }.filter { it.paper in BillPaper.settled && days(it.paid, c.info.due) < 28 }.distinctBy { it.amount }.sumOf { BillTotals.cents(it.amount)!! } < BillTotals.cents(c.info.amount)!!) bad("what paid one bill pays none for more or of another month", r)
         if (r.asking.any { (from, to) -> setOf(r.holder(from), r.holder(to)).let { it.size == 2 && it !in r.shown } } || last != null && last.said == r.said && last.asking.keys.any { it !in r.asking }) bad("a question goes away only by an answer", r)
         // An account that another paper of the bill does not name is asked about, and said after the answer. The papers of a paid bill count too: its receipt names none.
         fun into(c: BillCase) = BillJoin.payInto(c.info)

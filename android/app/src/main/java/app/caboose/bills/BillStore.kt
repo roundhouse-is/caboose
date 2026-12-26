@@ -109,6 +109,8 @@ data class BillNote(
     val matched: Boolean = false,
     /** Fields the person typed. */
     val typed: Set<String> = emptySet(),
+    /** The sum is what was left of the bill in Your bills after a part was paid, see [left]. */
+    val rest: Boolean = false,
     /** Cut-outs of the bill by field, in the picture [strips], which lies beside the bill itself. */
     val cuts: Map<String, Spot> = emptyMap(), val strips: String = "",
     /** The account that the same payee had last time. */
@@ -154,7 +156,7 @@ data class BillNote(
             "due" -> b.copy(due = value.ifEmpty { null }, marks = m.copy(due = if (value.isEmpty()) Mark.missing else Mark.printed))
             else -> b
         }
-        return copy(bill = next, typed = typed + field, way = null, took = null)
+        return copy(bill = next, typed = typed + field, rest = rest && field != "amount", way = null, took = null)
     }
 
     /**
@@ -177,8 +179,11 @@ data class BillNote(
         return copy(bill = b.withAmount(sum, coin, Mark.sum).copy(differs = b.differs.filter { it.field != "amount" }, rawBefore = null, linkBefore = null), typed = typed + "amount")
     }
 
+    /** The card with the sum that is to pay of the bill [own] now, for a new way to pay: what is left of it, or the whole when [rest] is false. Nobody typed that sum. */
+    fun left(own: Bill, rest: Boolean): BillNote = yours(own).copy(typed = typed - "amount", rest = rest, way = null, took = null)
+
     /** The card with what the person [said] on the page of the bill, and with what the bills [seen] before say about that. */
-    fun with(said: app.caboose.folders.BillsPage.Said, seen: List<BillRow>): BillNote { val next = chosen(said.account).let { n -> said.typed?.let(n::yours) ?: n }; return if (next == this) this else next.knownFrom(seen) }
+    fun with(said: app.caboose.folders.BillsPage.Said, seen: List<BillRow>): BillNote { val next = chosen(said.account).let { n -> said.typed?.let { if (said.rest) n.left(it, true) else n.yours(it) } ?: n }; return if (next == this) this else next.knownFrom(seen) }
 
     /** With what the bills [seen] before say about its account and its sum. */
     fun knownFrom(seen: List<BillRow>): BillNote = copy(before = BillMemory.changed(seen, bill.payee, BillMemory.account(bill)), again = BillMemory.paid(seen, bill))

@@ -135,7 +135,7 @@ A paper with the number of a case, but with no name and no account to compare, b
 
 **The number of a contract** stands on the bill of every month or quarter. The person is asked about the second bill. After that each new one goes where the last one went: into the case, whose newest paper is then to pay, or to a case of its own. Direct debits with one number are one case and are never asked about.
 
-**A receipt with that number** does not say which month it paid. It goes to the open bill whose pay-by day is nearest to the day the money went. That is done without a question only when no open bill of another month is within 21 days of being as near; else the page asks about the nearest one first, and after **Not the same** about the next. When the months stand together as one case, it asks too as long as the month before is not known to be paid. A second copy of a receipt, with the same sum and the same day, pays nothing more. The tests make every row of three months, with each paid early, late or never and its receipt before or after the next bill, and hold two rules over all of them: no receipt pays another month without a question, and true answers end in what is true.
+**A receipt with that number** does not say which month it paid. It goes to the open bill whose pay-by day is nearest to the day the money went. That is done without a question only when no open bill of another month is within 21 days of being as near; else the page asks about the nearest one first, and after **Not the same** about the next. One that names no day is asked about whenever more than one month is open. When the months stand together as one case, it asks too as long as the month before is not known to be paid. A second copy of a receipt, with the same sum and the same day, pays nothing more. The tests make every row of three months, with each paid early, late or never and its receipt before or after the next bill, and hold two rules over all of them: no receipt pays another month without a question, and true answers end in what is true.
 
 **A direct debit and a bill** of the same sender and sum, where not both name a number, stay apart until the bill's pay-by day has passed. Then, instead of calling it late, the page asks once whether they are the same, when the money was taken from 28 days before that day to today. One debit pays one bill: it is asked about with the one whose day is nearest. After **Same bill** the bill is paid by the debit. After **Not the same** it is late, and no other debit asks again. A receipt that came when the bill was asked about with another one is asked about in the same way.
 
@@ -147,12 +147,35 @@ A paper with the number of a case, but with no name and no account to compare, b
 
 **What was paid.** The word "I paid it" and a receipt pay a bill that asks for no more. The word counts for all papers of the bill that had come by then, when their days to pay by are less than 28 days apart. A receipt of before counts for a new day to pay by that is less than 21 days later. So the payment of one month never pays the next.
 
-**A part of a bill.** A receipt for less than its bill never pays it. After **Same bill** the bill stays open with the rest, whichever of the two came first: the page says "50.00 of 84.00 paid, 34.00 EUR left", and what is left is the sum in the lists, the month, Your turn, the notices, the ways to pay and the payment card. **I paid a part** stands beside **I paid it** and asks for the sum, with **Undo**. The whole of the rest is no part and marks the bill paid, and more than the rest is not taken. The menu has **Take back the part you paid**. Once the parts make the whole sum the bill is paid.
+**A part of a bill.** A receipt, a direct debit or a paid invoice for less than its bill never pays it, and is always asked about. After **Same bill** the bill stays open with the rest, whichever of the two came first: the page says "50.00 of 84.00 paid, 34.00 EUR left", and what is left is the sum in the lists, the month, Your turn, the notices, the ways to pay and the payment card. **I paid a part** stands beside **I paid it** and asks for the sum, with **Undo**. The whole of the rest is no part and marks the bill paid, and more than the rest is not taken. The menu has **Take back the part you paid**. Once the parts make the whole sum the bill is paid. **Not paid after all** takes back "I paid it" and is there only then: papers that paid a bill are parted from it, not taken back.
 
-- A card in a chat that was made before the part was paid says what is left and has one way on: **Pay what is left**, which puts the rest on the card.
-- Each payment counts once. The receipt of a part that the person told before joins without a question. The same sum on another day, or without a day, is asked about.
-- A reminder that asks for the whole sum again crossed with the payment, so the part is taken off it. One that asks for less than before took it off already. When only the receipt and the reminder are there, the part is taken off when it is the whole sum without the fees. Else nobody can tell, and the sum of the reminder stands.
-- A part of one month pays nothing of the next.
+**What is left** is the sum of the newest paper that asks for money, less each part once. This table is the whole rule, for both apps:
+
+| Part | What it does |
+|---|---|
+| A receipt, a direct debit or a paid invoice that is with the bill | Comes off, on the day it names |
+| A part that the person told | Comes off |
+| A paper of the same sum as a part that the person told before | Is the paper of that part and joins without a question. One paper is of one part |
+| A paper that was asking when the person told a part of its sum | After **Same bill** it takes the place of that part |
+| A paper that was with the bill before the person told a part of its sum | Both come off: the word is about a second payment |
+| A second paper of the same sum | A payment of its own only when both are of one kind and name different days. A receipt for a direct debit is the same payment |
+| A credit note for less than the bill | Comes off, and stands as "credit note 20.00", not as paid. It never becomes the bill. One for the whole sum stands for itself, with its question |
+| Money in another currency | Comes off nothing. The page says "The receipt is for 20.00 USD and this bill is in EUR, so nothing is taken off." and that the person can say what they paid |
+| Money for another month | Comes off nothing |
+
+A reminder can know of parts already. Its fees are its own, and are left out when the sums are compared:
+
+| The reminder asks for | What comes off its sum |
+|---|---|
+| The whole sum again | Every receipt, paid invoice and word: it crossed with them. No direct debit and no credit note from before it: the debit may have failed |
+| Less, by just the sum of some parts from before it | The other parts. A receipt that comes later counts as from before it when its payment went before |
+| Less, and no parts make the difference | Only what came after it. Nobody can tell which parts it knew, so more stays open |
+| More or less, with no bill before it | The parts when they are the whole sum without the fees, else none from before it |
+
+So a bill is never paid while something is left, and never more is left than its newest paper asks for. The tests make every row of up to three payments from `left` in `bills-pairs.json`, each known in every one of these ways, with a reminder at every place, and check the sum after each step.
+
+- A card in a chat that was made before the part was paid says what is left and has one way on: **Pay what is left**, which puts the rest on the card. Nobody typed that sum, so the card does not say so.
+- When the part is taken back, a card for the rest says "The part you paid was taken back, so 84.00 EUR is to pay." and has **Pay the whole sum**. It has no "I paid it" until then, which would close the card while the part is open.
 - A version that does not know parts shows the bill as open with its whole sum, and the receipt as a payment of its own. It never shows the bill as paid.
 - Nobody is asked about a receipt for another sum when not both papers name a number: it may be of any bill of that sender. So it is with a receipt and a corrected invoice, and with a receipt for a part. The person says there that they paid a part.
 

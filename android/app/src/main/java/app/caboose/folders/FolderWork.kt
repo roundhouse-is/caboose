@@ -1821,17 +1821,20 @@ class FolderWork(
         val all = dao.entriesOnce(id).map(BillVendor::free); val head = all.firstOrNull { it.id == info.ask && !it.gone }?.let(FolderBill::of)
         val groups = BillJoin.groups(FolderState(dao.mailsOnce(id), all, zone).bills)
         val told = info.copy(refused = (info.refused + BillJoin.accounts(info.ask, groups)).distinct()); val more = if (same) null else BillJoin.next(entry, told, info.ask, groups)
-        val into = groups.firstOrNull { g -> g.all.any { it.id == info.ask } }; val receipt = into?.items?.singleOrNull()?.takeIf { same && it.info.paper == BillPaper.RECEIPT && info.paper !in BillPaper.settled && BillJoin.less(it.info, info) }
+        val into = groups.firstOrNull { g -> g.all.any { it.id == info.ask } }; val receipt = into?.items?.singleOrNull()?.takeIf { same && BillJoin.lowers(it.info) && !BillJoin.lowers(info) && BillJoin.less(it.info, info) }
         if (receipt != null) {
-            // The receipt of a part came before its bill, so the bill stays the one to pay and the receipt is with it.
-            val paid = all.first { it.id == receipt.id }; val now = dao.entriesOnce(id).filter { it.id == entry || it.id == paid.id }
-            dao.updateEntries(now.map { e -> e.copy(plan = FolderBill.write(if (e.id == entry) BillSections.joined(info.copy(join = BillJoin.NEW, ask = 0, rule = 0), receipt.info) else receipt.info.copy(join = BillJoin.NEW, into = 0, ask = 0, part = entry))) }); followed(id)
+            // What is for a part came before its bill, so the bill stays the one to pay and the paper is with it.
+            val paid = all.first { it.id == receipt.id }; val now = dao.entriesOnce(id).filter { it.id == entry || it.id == paid.id }; val word = groups.first { g -> g.all.any { it.id == entry } }.told.firstOrNull { BillJoin.of(it, receipt) }
+            dao.updateEntries(now.map { e -> e.copy(plan = FolderBill.write(if (e.id == entry) BillSections.joined(info.copy(join = BillJoin.NEW, ask = 0, rule = 0, parts = info.parts.filter { it.at != word?.at }), receipt.info) else receipt.info.copy(join = BillJoin.NEW, into = 0, ask = 0, part = entry))) }); followed(id)
             return@withLock now
         }
         val got = if (same && head != null && into != null) BillSections.joined(BillJoin.joined(info, into, 0).let { if (it.join == BillJoin.SAME) it.copy(into = info.ask) else it }, head)
             else if (more != null) told.copy(ask = more.head, rule = more.rule) else told.copy(join = BillJoin.NEW, ask = if (info.rule == BillJoin.SETTLES) info.ask else 0)
-        dao.updateEntries(listOf(old.copy(plan = FolderBill.write(got)))); followed(id)
-        listOf(old)
+        // The person told the part while its paper was asking, so the paper takes the place of the word.
+        val word = if (got.part == 0L) null else into!!.told.firstOrNull { BillJoin.of(it, BillJoin.Item(entry, info, old.at)) }
+        val held = if (word == null) emptyList() else dao.entriesOnce(id).filter { e -> into!!.all.any { it.id == e.id } && FolderBill.of(e)?.parts.orEmpty().any { it.at == word.at } }
+        dao.updateEntries(held.map { e -> val i = FolderBill.of(e)!!; e.copy(plan = FolderBill.write(i.copy(parts = i.parts.filter { it.at != word!!.at }))) } + old.copy(plan = FolderBill.write(got))); followed(id)
+        held + old
     }
 
     /**

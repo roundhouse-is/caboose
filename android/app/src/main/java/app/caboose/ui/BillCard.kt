@@ -193,8 +193,10 @@ fun BillCardRow(m: Message, desk: BillDesk, prefs: Prefs, temporary: Boolean) {
         // One line at most: the account that changed says more than the country.
         val changed = n.before?.let(BillSay::changed) ?: live.bill?.takeIf { it.info.account.filterNot(Char::isWhitespace).equals(b.account?.filterNot(Char::isWhitespace), true) }?.newAccount.orEmpty()
         if (changed.isNotEmpty()) PaperLine(changed, C.amber) else b.abroad?.let { Text(BillSay.abroad(it), style = T.small, color = C.text2) }
-        // A part was paid since, so what is left is to pay and no longer the sum of this card.
-        val left = live.bill?.takeIf { it.open && it.rest != null && BillTotals.cents(it.info.amount) != b.amount?.let(BillTotals::cents) }
+        // A part was paid since, or taken back, so another sum is to pay than that of this card.
+        val left = BillsPage.changed(live.bill, b.amount, n.rest)
+        /** The part that this card counted on is not paid any more. Who says now that they paid it would close the card while the part is open. */
+        val back = left?.left == false
         if (asksKeep) {
             Text(BillSay.keep(b.payee!!), style = T.body, color = C.text)
             ButtonPair {
@@ -202,7 +204,7 @@ fun BillCardRow(m: Message, desk: BillDesk, prefs: Prefs, temporary: Boolean) {
                 PrimaryButton("Keep") { desk.keep(m) }
             }
         }
-        val asksNow = n.way != null && !held
+        val asksNow = n.way != null && !held && !back
 
         val incomplete = b.payee == null || b.amount == null || destination == null || (b.scheme == Bill.AU && b.reference == null)
         if (asksNow) After(m, n, live.medical != false, desk, prefs.value.bank, temporary, ::remind, { copyAll(); ask = BillAsk.Copy }, ::again, ::go, { desk.hand(m, Way.saved) }, { ask = BillAsk.Code })
@@ -211,8 +213,8 @@ fun BillCardRow(m: Message, desk: BillDesk, prefs: Prefs, temporary: Boolean) {
             live.page?.let { p -> PrimaryButton("Look at it", Modifier.fillMaxWidth(), spoken = "Look at the bill in Your bills") { Links.wanted.value = p } }
         } else if (held) {}
         else if (left != null) {
-            Text("${glue(left.partly)}.", style = T.bold, color = C.text)
-            PrimaryButton("Pay what is left", Modifier.fillMaxWidth()) { desk.edit(m) { it.yours(BillsPage.details(left.info)) } }
+            Text(glue(left.line), style = T.bold, color = C.text)
+            PrimaryButton(left.button, Modifier.fillMaxWidth()) { live.bill?.let { c -> desk.edit(m) { it.left(BillsPage.details(c.info), left.left) } } }
         } else if (incomplete) Text("Type what is missing from the bill.", style = T.small, color = C.text2)
         else if (b.look.isNotEmpty() && !n.matched) {
             Text("Compare the amber lines with your bill.", style = T.body, color = C.text)
@@ -240,7 +242,7 @@ fun BillCardRow(m: Message, desk: BillDesk, prefs: Prefs, temporary: Boolean) {
         }
         val more = listOfNotNull(
             MsgAction("Remind me") { remind() }.takeIf { destination != null && b.payee != null && !temporary && n.remindOn == null && !n.notYet },
-            MsgAction("I paid it") { desk.paid(m) }.takeIf { destination != null && b.payee != null && !asksNow },
+            MsgAction("I paid it") { desk.paid(m) }.takeIf { destination != null && b.payee != null && !asksNow && !back },
             MsgAction("What else does it say?") { desk.letter(m) }.takeIf { destination != null && b.payee != null && m.mediaPath != null },
             MsgAction("Add the date to pay by") { ask = BillAsk.Type("due", "Date to pay by", "") }.takeIf { b.due == null },
             keepAction,

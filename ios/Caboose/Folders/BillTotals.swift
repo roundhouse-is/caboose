@@ -35,7 +35,7 @@ nonisolated enum BillTotals {
         // A part counts in the month in which it was paid, also of a bill that is still open, and the last of a bill in that of its word.
         func parts(_ c: BillCase) -> [(day: Day?, cents: Int)] {
             guard let r = c.rest else { return [] }
-            return r.paid.map { (Day($0.day), $0.cents) } + (c.open || r.left == 0 ? [] : [(c.paid, r.left)])
+            return r.paid.filter { !$0.credit }.map { (Day($0.day), $0.cents) } + (c.open || r.left == 0 ? [] : [(c.paid, r.left)])
         }
         let part = cases.filter { $0.rest != nil && sure($0) }.flatMap { c in parts(c).filter { p in p.day.map { here($0) == 0 } == true }.map { Money(currency: c.info.currency, cents: $0.cents) } }
         let settled = Dictionary(grouping: sum(paid.filter { $0.rest == nil }) + part, by: \.currency).sorted { $0.key < $1.key }.map { Money(currency: $0.key, cents: $0.value.reduce(0) { $0 + $1.cents }) }

@@ -1793,18 +1793,28 @@ struct FolderWork {
             return BillJoin.next(entry, info, not: info.ask, groups)
         }
         let ask = info.ask
+        var held: [FolderEntry] = []
         if same, let head, let into = groups.first(where: { $0.all.contains { $0.id == ask } }) {
-            if !BillPaper.settled.contains(info.paper), into.items.count == 1, var paid = Optional(into.items[0].info), paid.paper == BillPaper.receipt, BillJoin.less(paid, info), let receipt = f.entries.firstIndex(where: { $0.id == into.items[0].id }) {
-                // The receipt of a part came before its bill, so the bill stays the one to pay and the receipt is with it.
+            if !BillJoin.lowers(info), into.items.count == 1, var paid = Optional(into.items[0].info), BillJoin.lowers(paid), BillJoin.less(paid, info), let receipt = f.entries.firstIndex(where: { $0.id == into.items[0].id }) {
+                // What is for a part came before its bill, so the bill stays the one to pay and the paper is with it.
                 let before = [old, f.entries[receipt]], leads = paid
                 paid.join = BillJoin.new; paid.into = 0; paid.ask = 0; paid.part = entry; f.entries[receipt].plan = FolderBill.write(paid)
+                if let word = groups.first(where: { $0.all.contains { $0.id == entry } })?.told.first(where: { BillJoin.of($0, into.items[0]) }) { info.parts.removeAll { Double($0.at) / 1000 == word.at } }
                 info.join = BillJoin.new; info.ask = 0; info.rule = 0; f.entries[at].plan = FolderBill.write(BillSections.joined(info, leads))
                 followed(f); save()
                 return before
             }
+            // The person told the part while its paper was asking, so the paper takes the place of the word.
+            let word = into.told.first { BillJoin.of($0, .init(id: entry, info: info, at: old.at.timeIntervalSince1970)) }
             info = BillJoin.joined(info, into, rule: 0)
             if info.join == BillJoin.same { info.into = ask }
             info = BillSections.joined(info, head)
+            if let word, info.part != 0 {
+                for n in f.entries.indices where into.all.contains(where: { $0.id == f.entries[n].id }) {
+                    guard var i = FolderBill.of(f.entries[n]), i.parts.contains(where: { Double($0.at) / 1000 == word.at }) else { continue }
+                    held.append(f.entries[n]); i.parts.removeAll { Double($0.at) / 1000 == word.at }; f.entries[n].plan = FolderBill.write(i)
+                }
+            }
         } else if !same, let more = refuse() {
             info.ask = more.head; info.rule = more.rule
         } else {
@@ -1813,7 +1823,7 @@ struct FolderWork {
         }
         f.entries[at].plan = FolderBill.write(info)
         followed(f); save()
-        return [old]
+        return held + [old]
     }
 
     /// Gives each bill of Your bills that has no section one, the oldest first: that of an earlier bill of the same payee that the person moved,

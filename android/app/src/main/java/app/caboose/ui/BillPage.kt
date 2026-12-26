@@ -61,7 +61,7 @@ internal fun BillPage(f: Folder, c: BillCase, taken: BillsPage.Taken?, step: Fol
     // Both bills ask which of two accounts is right, since neither can be paid before.
     val asked = c.question
     fun join(same: Boolean) { say(if (same) "Joined to the bill" else "Kept apart") { w -> w.joinBill(f.id, asked?.step ?: c.id, same, asked?.there?.step ?: 0).takeIf { it.isNotEmpty() }?.let { old -> { x: FolderWork -> x.undo(f.id, entries = old) } } } }
-    fun unpaid(done: FolderEntry?) { if (done != null) say("Marked unpaid") { w -> w.unpaid(f.id, c, done).let { old -> { x: FolderWork -> x.undo(f.id, entries = old) } } } }
+    fun unpaid(done: FolderEntry) = say("Marked unpaid") { w -> w.unpaid(f.id, c, done).let { old -> { x: FolderWork -> x.undo(f.id, entries = old) } } }
     // The bill is none any more, so its page closes.
     fun sent() = FolderDesk.word(ctx, f.id) { w ->
         val old = w.sentBill(f.id, c.id, sent = true).ifEmpty { return@word }
@@ -95,7 +95,7 @@ internal fun BillPage(f: Folder, c: BillCase, taken: BillsPage.Taken?, step: Fol
     Shown(c.name, onBack, actions = {
         if (!closed) SheetMoreMenu(listOfNotNull(MsgAction("Move to another section", note = "Now under ${BillSections.heading(c.section)}") { moving = true },
             if (answer.isEmpty()) null else MsgAction(BillVendor.TAKE_BACK, note = answer) { takeBack() },
-            if (!c.open && !c.settledByPaper) MsgAction("Not paid after all", note = "It goes back to the bills to pay") { unpaid(step?.let { BillCases.paidBy(state, it) }) } else null,
+            BillCases.word(state, c)?.let { word -> MsgAction("Not paid after all", note = "It goes back to the bills to pay") { unpaid(word) } },
             if (c.said.isEmpty()) null else MsgAction("Take back the part you paid", note = "You said ${BillTotals.text(BillTotals.Money(c.info.currency, c.said.sumOf { it.cents }))}") { partBack() },
             if (c.open) MsgAction("I sent this invoice", note = "Somebody else pays it, so it is no bill of yours") { sent() } else null,
             if (own.isEmpty()) null else privacy.action(own.any { it.id in covered }) { own.mapNotNull { PrivatePapers.key(ctx, it, files) }.distinctBy { it.hash } }), C.text, "More for this bill", c.name)

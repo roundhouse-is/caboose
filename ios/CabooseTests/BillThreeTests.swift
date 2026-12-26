@@ -119,8 +119,8 @@ import Testing
             bad("two papers of one number do not both stand to pay without a question", r)
         } }
         for c in r.cases where !c.open && !c.settledByPaper {
-            // All its parts have a paper: each receipt once, none of a month before.
-            let parts = c.papers.map(\.info).filter { $0.paper == BillPaper.receipt && days($0.paid, c.info.due) < 28 }.reduce(into: [String: Int]()) { $0["\($1.amount) \($1.paid)"] = BillTotals.cents($1.amount) }.values.reduce(0, +)
+            // All its parts have a paper: each payment once, none of a month before.
+            let parts = c.papers.map(\.info).filter { BillPaper.settled.contains($0.paper) && days($0.paid, c.info.due) < 28 }.reduce(into: [String: Int]()) { $0[$1.amount] = BillTotals.cents($1.amount) }.values.reduce(0, +)
             if parts < BillTotals.cents(c.info.amount)!, !r.words.contains(where: { w in c.papers.first { $0.step == w.step }.map { covers($0.info, c.info) && abs(days($0.info.due, c.info.due)) < 28 } ?? false }) { bad("what paid one bill pays none for more or of another month", r) }
         }
         let lost = r.asking.contains { from, to in let s = Set([r.holder(from).id, r.holder(to).id]); return s.count == 2 && !r.shown.contains(s) }

@@ -41,7 +41,10 @@ nonisolated struct BillCase: Equatable, Identifiable, Sendable {
     /// "50.00 of 84.00 paid, 34.00 EUR left", blank without a part.
     var partly: String { part.isEmpty || !open ? part : "\(part), \(amount) left" }
     /// "50.00 of 84.00 paid", for a row, which has what is left as its sum.
-    var part: String { rest.map { "\(BillJoin.plain($0.sum)) of \(BillJoin.plain($0.total)) paid" } ?? "" }
+    var part: String {
+        guard let r = rest else { return "" }
+        return [r.sum == 0 ? "" : "\(BillJoin.plain(r.sum)) of \(BillJoin.plain(r.total)) paid", r.off == 0 ? "" : "\(r.sum == 0 ? "Credit note" : "credit note") \(BillJoin.plain(r.off))"].filter { !$0.isEmpty }.joined(separator: ", ")
+    }
     /// The parts that the person said, which they can take back.
     var said: [BillJoin.Paid] { rest?.paid.filter { $0.step == 0 } ?? [] }
     /// The question that its page asks.
@@ -299,7 +302,7 @@ nonisolated enum BillCases {
             var c = `case`(newest.id, info, paid: paid, today: today, open: isOpen, pick: BillSections.of(info, text), reminders: reminders, paidProof: paidProof, title: title)
             c.papers = papers(g)
             c.rest = rest
-            c.sums = BillJoin.message(g)
+            c.sums = [BillJoin.message(g), isOpen ? BillJoin.foreign(g) : ""].filter { !$0.isEmpty }.joined(separator: " ")
             if isOpen { c.otherAccount = BillJoin.otherAccount(g) }
             // The word about the bill of the mail asks only while no paper of the case has a word of its own. A reminder that came after it asks again, as after any payment.
             let word = isOpen && !g.items.contains { $0.info.owed } ? g.items.lazy.compactMap { asked[$0.id] }.first : nil
@@ -400,6 +403,8 @@ nonisolated enum BillCases {
 
     /// The done event that says the bill of step `e` was paid, the newest, for Not paid after all.
     static func paidBy(_ e: FolderEntry, _ state: FolderState) -> FolderEntry? { state.paidBy(e) }
+    /// The word that closed the bill `c`, or nil when it is open or when papers alone paid it, so that there is no word to take back.
+    static func word(_ c: BillCase, _ state: FolderState) -> FolderEntry? { c.open || c.settledByPaper ? nil : state.bills.first { $0.0.id == c.id }.flatMap { paidBy($0.0, state) } }
 
     private static func paidWords(_ paid: Day?, _ today: Day) -> String {
         guard let paid else { return "Paid, you said" }

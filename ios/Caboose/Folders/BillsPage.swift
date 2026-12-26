@@ -377,14 +377,27 @@ nonisolated enum BillsPage {
     /// What the person said on the page of a bill, for the payment card, which reads the paper again and else asks the same: the bill with the sum that
     /// they `typed`, and the `account` that they took of two or that another paper of the bill names. The bill
     /// comes from the `paper` in the folder Your bills `folder`.
-    struct Said { var typed: Bill?, account = "", folder: UUID?, paper: Int? }
+    struct Said {
+        var typed: Bill?, account = "", folder: UUID?, paper: Int?
+        /// The sum of `typed` is what is left of the bill.
+        var rest = false
+    }
     static func said(_ i: FolderBill.Info) -> Said { .init(typed: own(i), account: i.chosen == i.account ? i.chosen : "") }
     static func said(_ c: BillCase, _ folder: UUID? = nil) -> Said {
         var s = said(c.info)
-        if s.typed == nil, c.rest != nil { s.typed = details(c.info) }
+        if c.rest != nil { s.rest = true; if s.typed == nil { s.typed = details(c.info) } }
         if s.account.isEmpty, c.current?.info.account.isEmpty ?? true { s.account = c.info.account }
         s.folder = folder; s.paper = c.current?.mail
         return s
+    }
+    /// What a payment card in a chat says when its sum is not that of its bill any more, with the button that puts that sum on it. `left`: whether
+    /// that is what is left of the bill.
+    struct Changed: Equatable { let line: String, button: String, left: Bool }
+    /// What a card for `amount` says of its bill `c`, or nil when the card is right. `left`: the card is for what was left of the bill.
+    static func changed(_ c: BillCase?, _ amount: String?, left: Bool) -> Changed? {
+        guard let c, c.open, BillTotals.cents(c.info.amount) != amount.flatMap(BillTotals.cents) else { return nil }
+        if c.rest != nil { return .init(line: "\(c.partly).", button: "Pay what is left", left: true) }
+        return left ? .init(line: "The part you paid was taken back, so \(c.amount) is to pay.", button: "Pay the whole sum", left: false) : nil
     }
     /// "bluebird.example" of a link.
     static func host(_ link: String) -> String { let h = URL(string: link)?.host ?? ""; return h.hasPrefix("www.") ? String(h.dropFirst(4)) : h }

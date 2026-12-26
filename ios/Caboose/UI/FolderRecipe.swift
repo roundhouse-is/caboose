@@ -621,9 +621,7 @@ struct BillCasePage: View {
         let own = state.papers.filter { view.papers[c.id]?.contains($0.id) == true }, answer = BillVendor.note(c.info, FolderBill.who(c.info.payee))
         return [Choice(label: "Move to another section", detail: "Now under \(BillSections.heading(c.section))", icon: "arrow.right.square") { moving = true }]
             + (answer.isEmpty ? [] : [Choice(label: BillVendor.takeBack, detail: answer, icon: "arrow.uturn.backward") { takeBack(f, c) }])
-            + (!c.open && !c.settledByPaper ? [Choice(label: "Not paid after all", detail: "It goes back to the bills to pay", icon: "arrow.uturn.backward") {
-                if let done = state.bills.first(where: { $0.0.id == c.id }).flatMap({ BillCases.paidBy($0.0, state) }) { unpaid(f, c, done) }
-            }] : [])
+            + (BillCases.word(c, state).map { done in [Choice(label: "Not paid after all", detail: "It goes back to the bills to pay", icon: "arrow.uturn.backward") { unpaid(f, c, done) }] } ?? [])
             + (c.said.isEmpty ? [] : [Choice(label: "Take back the part you paid", detail: "You said \(BillTotals.text(.init(currency: c.info.currency, cents: c.said.reduce(0) { $0 + $1.cents })))", icon: "arrow.uturn.backward") { partBack(f, c) }])
             + (c.open ? [Choice(label: "I sent this invoice", detail: "Somebody else pays it, so it is no bill of yours", icon: "paperplane") { sent(f, c) }] : [])
             + (own.isEmpty ? [] : [privacy.choice(app, on: own.contains { view.medical[$0.id] != nil }, said: { back = Back(said: $0, undo: $1) }) { own.compactMap(app.store.privates.key) }])

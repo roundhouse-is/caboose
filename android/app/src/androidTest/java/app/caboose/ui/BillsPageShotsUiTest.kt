@@ -183,6 +183,8 @@ class BillsPageShotsUiTest {
         open(BillsPageSeed.Mode.CHECKS); val bill = runBlocking { seed.step("Fennel Dental").also { seed.follow("Fennel Dental", { it.copy(amount = "20.00", paper = BillPaper.RECEIPT, kind = BillPaper.RECEIPT, due = "", account = "", paid = "2026-12-12") }) } }
         page.runOnIdle { at = at.first to FolderSpot.bill(bill); turn++ }; waits("Is this the same bill?"); shot("60-receipt"); down("Same bill"); shot("60-receipt-2")
         tap("Same bill"); waits("20.00 of 48.50 paid"); shot("60-receipt-joined")
+        open(BillsPageSeed.Mode.CHECKS); val other = runBlocking { seed.step("Fennel Dental").also { seed.follow("Fennel Dental", { it.copy(amount = "20.00", currency = "USD", paper = BillPaper.RECEIPT, kind = BillPaper.RECEIPT, due = "", account = "", paid = "2026-12-12") }) } }
+        page.runOnIdle { at = at.first to FolderSpot.bill(other); turn++ }; waits("Is this the same bill?"); down("Same bill"); tap("Same bill"); waits("nothing is taken off"); shot("63-dollars")
         open(BillsPageSeed.Mode.CHECKS, "Fennel Dental"); down("I paid a part"); shot("61-ways"); tap("I paid a part"); waits("How much did you pay?"); page.onNode(hasSetTextAction()).performTextInput("90"); waits("That is more than"); shot("61-more")
         page.onNode(hasSetTextAction()).performTextReplacement("20"); inst.uiAutomation.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK); tap("Save"); waits("20.00 of 48.50 paid"); shot("61-part"); down("Papers"); shot("61-part-2")
         tap("More for this bill"); waits("Take back the part you paid"); sheet = true; shot("61-menu"); sheet = false; inst.uiAutomation.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK)
@@ -190,6 +192,9 @@ class BillsPageShotsUiTest {
         val step = runBlocking { seed.step("Fennel Dental") }; val paper = runBlocking { dao.entriesOnce(at.first).first { it.id == step }.sourceId }
         page.runOnIdle { card = BillNote(Bill(payee = "Fennel Dental", account = "DE89370400440532013000", amount = "48.50", currency = "EUR", due = "2026-12-30", marks = Marks(Mark.sum, Mark.sum, Mark.sum, Mark.sum, Mark.printed)), keepAsked = true, keepDone = true, keptIn = at.first, keptPaper = paper).row("chat", 0, null).copy(id = 1) }
         waits("Pay what is left"); assertTrue("the whole sum can still be paid", listOf("Open in my bank app", "Show the code", "Copy details").none(::there)); shot("61-card")
+        val note = BillNote.of(card!!)!!; page.runOnIdle { card = note.copy(bill = note.bill.copy(amount = "28.50"), rest = true).row("chat", 0, null).copy(id = 1) }; waits("Open in my bank app"); shot("61-card-left")
+        runBlocking { FolderDesk.work(ctx).partBack(at.first, step) }; waits("was taken back"); waits("Pay the whole sum"); shot("61-card-back")
+        tap("More"); waits("Remind me"); assertTrue("a part closes the card of the whole bill", !there("I paid it")); assertTrue("the old sum can still be paid", !there("Open in my bank app"))
         scope.cancel()
     }
     /** A card in a chat waits for this answer, so a closed folder takes it too. */

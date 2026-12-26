@@ -51,13 +51,15 @@ nonisolated enum BillJoin {
     struct Item: Sendable { let id: Int, info: FolderBill.Info; var at: Double = 0 }
 
     /// Money of `cents` that was paid on `day`, as the paper of `step` says, or the person when that is 0. `at` is when that was known.
-    struct Paid: Equatable, Sendable { let cents: Int; var day: String; let at: Double, step: Int }
+    /// `credit`: a credit note, which takes its sum off and is no payment.
+    struct Paid: Equatable, Sendable { let cents: Int; var day: String, at: Double; let step: Int; var credit = false }
     /// What was `paid` of a bill of `total`, in parts, oldest first.
     struct Rest: Equatable, Sendable {
         var paid: [Paid]
         let total: Int
-        var sum: Int { paid.reduce(0) { $0 + $1.cents } }
-        var left: Int { max(0, total - sum) }
+        var sum: Int { paid.reduce(0) { $0 + ($1.credit ? 0 : $1.cents) } }
+        var off: Int { paid.reduce(0) { $0 + ($1.credit ? $1.cents : 0) } }
+        var left: Int { max(0, total - sum - off) }
     }
     /// 3400 as "34.00", as a bill keeps its sum.
     static func money(_ cents: Int) -> String { "\(cents / 100).\(cents % 100 < 10 ? "0" : "")\(cents % 100)" }
@@ -65,12 +67,16 @@ nonisolated enum BillJoin {
     /// The papers of one case, `all` of them, oldest first. Its `head` is the first, whose step names the case.
     struct Group: Sendable {
         let all: [Item]
-        /// The papers that say what the case is, without the receipts for a part of it.
+        /// The papers that say what the case is, without what is for a part of it.
         let items: [Item]
-        /// The bill that is to pay, whatever was paid of it, or nil when only payments are here.
+        /// The bill that is to pay, whatever was paid of it, or nil when only payments and credit notes are here.
         let bill: Item?
-        /// What was paid of the `bill` in parts, or nil when nothing was, or when a paper settles it.
+        /// What was paid of the `bill` in parts, or nil when nothing was, when a paper settles it, or when a credit note for all of it came.
         private(set) var rest: Rest?
+        /// The parts that the person told and that no paper is of yet.
+        private(set) var told: [Paid] = []
+        /// The papers for a part of the `bill` in another currency, which nothing is taken off for.
+        let foreign: [Item]
         /// The papers that each took over the case when they came. Any other, such as an old copy, only lies with it.
         let claims: [Item]
         /// The papers that say that money went, each payment once: a second copy of a receipt pays nothing more.
@@ -80,20 +86,26 @@ nonisolated enum BillJoin {
         init(_ all: [Item]) {
             self.all = all
             func claimed(_ l: [Item]) -> [Item] { l.reduce(into: []) { l, x in if takes(x, l) { l.append(x) } } }
-            let bill = claimed(all.filter { !settled($0.info) }).last
+            func bills(_ l: some Sequence<Item>) -> [Item] { claimed(l.filter { !lowers($0.info) }) }
+            let bill = bills(all).last
             self.bill = bill
-            // The receipts for less than the bill, or than the one that was to pay when they came: they settle nothing by themselves, see `rest`.
+            // The payments and credit notes for less than the bill, or than the one that a reminder asks for the rest of: they settle nothing by themselves, see `count`.
             var parts: [Item] = []
             if let bill {
-                for (n, r) in all.enumerated() where r.info.paper == receipt {
-                    if r.info.part != 0 || less(r.info, bill.info) || claimed(all[..<n].filter { !settled($0.info) }).last.map({ less(r.info, $0.info) }) == true { parts.append(r) }
+                for (n, r) in all.enumerated() where lowers(r.info) {
+                    if r.info.part != 0 || less(r.info, bill.info) || asks(bill.info) && bills(all[..<n]).last.map({ less(r.info, $0.info) }) == true || Self.known(r, bill, all) { parts.append(r) }
                 }
             }
+            foreign = bill.map { b in parts.filter { !coin($0.info, b.info) } } ?? []
             let items = all.filter { x in !parts.contains { $0.id == x.id } }, claims = claimed(items), i = claims[claims.count - 1].info
             self.items = items; self.claims = claims
             payments = items.reduce(into: []) { l, x in if settled(x.info), !l.contains(where: { once(x.info, $0.info) }) { l.append(x) } }
             reopens = claims.count > 1 && !settled(i) && (asks(i) || !credit(i) && more(i, claims.dropLast().map(\.info)))
-            if let bill, !settled(deciding(self).info) { rest = left(bill, parts) }
+            if let bill {
+                let (rest, told) = count(bill, parts)
+                self.told = told
+                if !settled(deciding(self).info), !credit(i) { self.rest = rest }
+            }
         }
         var head: Item { items[0] }
         /// The paper that says what is owed now.
@@ -106,32 +118,61 @@ nonisolated enum BillJoin {
         }
         /// Its papers say that it is paid, the whole or all its parts.
         var done: Bool { settled(deciding(self).info) || rest?.left == 0 }
-        /// The receipts `l` and the words of the person that are about the `bill`, each payment once, against its sum. One of another month is not, and what the newest paper took off already does not count again.
-        private func left(_ bill: Item, _ l: [Item]) -> Rest? {
-            guard let total = BillTotals.cents(bill.info.amount) else { return nil }
-            let bills = all.filter { plain($0.info) && !$0.info.due.isEmpty }
+        /// The sums that were to pay before the reminder `bill`, each with how much less that one asks for. Its fees are its own.
+        private static func before(_ bill: Item, _ all: [Item]) -> [(sum: Int, off: Int)] {
+            guard let total = BillTotals.cents(bill.info.amount) else { return [] }
+            return all.filter { !lowers($0.info) && $0.id != bill.id && $0.at <= bill.at }.compactMap { x in BillTotals.cents(x.info.amount).map { ($0, $0 + fees(bill.info) - total) } }
+        }
+        /// True for a payment that went before the reminder `bill` came, which asks for so much less that it knew of it.
+        private static func known(_ r: Item, _ bill: Item, _ all: [Item]) -> Bool {
+            guard asks(bill.info), went(r.info.paid, bill), let c = BillTotals.cents(r.info.amount) else { return false }
+            return before(bill, all).contains { $0.off >= c }
+        }
+        private static func went(_ day: String, _ bill: Item) -> Bool { !day.isEmpty && day <= Day(Date(timeIntervalSince1970: bill.at), .gmt).iso }
+        /// What is left of the `bill` after the payments and credit notes `l` and the words of the person that are about it, and the words that no
+        /// paper is of. The rule is the table "What is left" in docs/design/bills-folder.md, and the rows of `left` in bills-pairs.json hold it.
+        private func count(_ bill: Item, _ l: [Item]) -> (Rest?, [Paid]) {
+            guard let total = BillTotals.cents(bill.info.amount) else { return (nil, []) }
+            let bills = all.filter { plain($0.info) && !credit($0.info) && !$0.info.due.isEmpty }
             // A reminder is about the bill before it, with a later day of its own.
             func due(_ x: Item) -> String { (asks(x.info) ? bills.last { $0.at <= x.at } : x)?.info.due ?? "" }
             func about(_ x: Item?) -> Bool { x.map { abs(days(due($0), due(bill))) < month } ?? true }
-            func again(_ a: FolderBill.Info, _ b: FolderBill.Info) -> Bool { once(a, b) || covers(a, b) && covers(b, a) && (a.paid.isEmpty || b.paid.isEmpty) }
-            let receipts = l.enumerated().filter { n, r in !l[..<n].contains { again($0.info, r.info) } }.map(\.element)
+            // The notice of a direct debit and the receipt for it are of one payment, also when each names another day.
+            func again(_ a: FolderBill.Info, _ b: FolderBill.Info) -> Bool { once(a, b) || credit(a) == credit(b) && covers(a, b) && covers(b, a) && (a.paid.isEmpty || b.paid.isEmpty || a.paper != b.paper) }
+            var papers = l.enumerated().filter { n, r in !l[..<n].contains { again($0.info, r.info) } }.map(\.element)
                 .filter { r in coin(r.info, bill.info) && (r.info.part == bill.id || !plain(bill.info) || !early(r.info, bill.info)) && about(all.first { $0.id == r.info.part } ?? bills.min { (away(r.info.paid, $0.info.due) ?? 0) < (away(r.info.paid, $1.info.due) ?? 0) }) }
-                .map { Paid(cents: BillTotals.cents($0.info.amount)!, day: $0.info.paid, at: $0.at, step: $0.id) }
-            // A receipt of a part that the person told before is about that one.
-            var open = receipts
-            let told = all.filter { !$0.info.parts.isEmpty && about($0) }.flatMap(\.info.parts).reduce(into: [FolderBill.Part]()) { if !$0.contains($1) { $0.append($1) } }
-                .compactMap { p in BillTotals.cents(p.amount).map { Paid(cents: $0, day: p.day, at: Double(p.at) / 1000, step: 0) } }
-                .filter { p in
-                    guard let n = open.firstIndex(where: { $0.cents == p.cents }) else { return true }
-                    open.remove(at: n); return false
+                .map { Paid(cents: BillTotals.cents($0.info.amount)!, day: $0.info.paid, at: $0.at, step: $0.id, credit: credit($0.info)) }
+            // A paper that came after the person told a part of its sum is of that part, which was known since the word.
+            var free = papers.indices.filter { !papers[$0].credit }, told: [Paid] = []
+            let words = all.filter { !$0.info.parts.isEmpty && about($0) }.flatMap(\.info.parts).reduce(into: [FolderBill.Part]()) { if !$0.contains($1) { $0.append($1) } }.enumerated().sorted { ($0.element.at, $0.offset) < ($1.element.at, $1.offset) }.map(\.element)
+            for p in words {
+                guard let c = BillTotals.cents(p.amount) else { continue }
+                let at = Double(p.at) / 1000
+                if let n = free.firstIndex(where: { papers[$0].cents == c && papers[$0].at > at }) { papers[free.remove(at: n)].at = at } else { told.append(Paid(cents: c, day: p.day, at: at, step: 0)) }
+            }
+            let paid = (papers + told).enumerated().sorted { ($0.element.day, $0.offset) < ($1.element.day, $1.offset) }.map(\.element)
+            // Who asks for the whole sum after a direct debit or a credit note did not get the money, or takes nothing off.
+            func undone(_ p: Paid) -> Bool { asks(bill.info) && p.at <= bill.at && (p.credit || l.contains { $0.id == p.step && $0.info.paper == BillPaper.debit }) }
+            let before = Self.before(bill, all), all = Array(paid.indices), old = all.filter { paid[$0].at <= bill.at }, sure = old.filter { !undone(paid[$0]) }
+            let later = all.filter { n in let p = paid[n]; return p.at > bill.at && p.step != 0 && Self.went(p.day, bill) && before.contains { $0.off >= p.cents } }
+            var taken: [Int] = []
+            // One that asks for the whole sum again crossed with every part.
+            if before.first?.off != 0 {
+                if let known = before.lazy.map(\.off).filter({ $0 > 0 }).compactMap({ off in [sure, sure + later, old, old + later].lazy.compactMap { Self.making(off, $0, paid) }.first }).first { taken = known } else {
+                    // Nobody can tell which parts it knew, so none is taken off its sum. With no bill before it, only the whole sum without the fees is known to have crossed with it.
+                    let whole = asks(bill.info) && (before.contains { total < $0.sum } || before.isEmpty && old.reduce(0) { $0 + paid[$1].cents } != total - fees(bill.info))
+                    taken = later + (whole ? old : [])
                 }
-            let paid = (receipts + told).enumerated().sorted { ($0.element.day, $0.offset) < ($1.element.day, $1.offset) }.map(\.element)
-            let before = paid.filter { $0.at <= bill.at }.reduce(0) { $0 + $1.cents }, last = all.filter { !settled($0.info) && $0.id != bill.id && $0.at <= bill.at }.compactMap { BillTotals.cents($0.info.amount) }
-            let fees = bill.info.lines.filter { $0.label != "claim" }.reduce(0) { $0 + (cents($1.amount) ?? 0) }
-            // With no bill before it, only the whole sum without the fees is known to have crossed with it.
-            let taken = before > 0 && (asks(bill.info) && last.isEmpty && before != total - fees || last.contains { $0 - before + fees == total || asks(bill.info) && total < $0 })
-            let counted = paid.filter { !taken || $0.at > bill.at }
-            return counted.isEmpty ? nil : Rest(paid: counted, total: total)
+            }
+            let left = all.filter { !undone(paid[$0]) && !taken.contains($0) }.map { paid[$0] }
+            return (left.isEmpty ? nil : Rest(paid: left, total: total), told)
+        }
+        /// Those of the places `l` in `paid` that make `sum` together, the first ones found, or nil. Of more than ten parts only the first ten are tried.
+        private static func making(_ sum: Int, _ l: [Int], _ paid: [Paid]) -> [Int]? {
+            if sum == 0 { return [] }
+            guard sum > 0, let first = l.first else { return nil }
+            let more = Array(l.prefix(10).dropFirst())
+            return making(sum - paid[first].cents, more, paid).map { [first] + $0 } ?? making(sum, more, paid)
         }
         /// True when the word of `at` that the paper `x` is paid settles the case. The word about another paper than the `newest` does when that one asks
         /// for no more and not for another month, and does not ask again after the word.
@@ -140,6 +181,9 @@ nonisolated enum BillJoin {
         }
     }
 
+    private static func fees(_ i: FolderBill.Info) -> Int { i.lines.filter { $0.label != "claim" }.reduce(0) { $0 + (cents($1.amount) ?? 0) } }
+    /// True for a paper that takes money off a bill: a payment or a credit note.
+    static func lowers(_ i: FolderBill.Info) -> Bool { settled(i) || credit(i) }
     /// True when the two papers are of one payment: money of one sum that went on one day.
     private static func once(_ a: FolderBill.Info, _ b: FolderBill.Info) -> Bool { settled(a) && settled(b) && !a.paid.isEmpty && a.paid == b.paid && covers(a, b) && covers(b, a) }
     /// True for a paper that asks again or lists what was added.
@@ -187,12 +231,15 @@ nonisolated enum BillJoin {
         let receipt = i.paper == BillPaper.receipt
         // A payment is for the bill or for what is left of it.
         let n = settled(i) && sum(i, g.newest.info)?.ok != true ? g.owed : g.newest.info
-        // The receipt of a part that the person told before.
-        if receipt, g.rest?.paid.contains(where: { $0.step == 0 && $0.cents == BillTotals.cents(i.amount) }) == true { return true }
+        // The paper of a part that the person told before.
+        if settled(i), of(i, g) { return true }
+        // A payment or a credit note for less than the bill leaves the rest open, so the person is asked.
+        if lowers(i), !settled(n), less(i, n) { return false }
         // Each debit of a contract has its number, and one that is paid says nothing against another that is.
         if settled(i) { return settled(n) && !receipt || (sum(i, n)?.ok ?? !receipt) && (settled(n) || !early(i, n) && agrees(i, [n])) }
         return !stranger(i, g) && (asks(i) || agrees(i, g.items.map(\.info)))
     }
+    private static func of(_ i: FolderBill.Info, _ g: Group) -> Bool { g.told.contains { $0.cents == BillTotals.cents(i.amount) } }
     private static func accounts(_ g: Group) -> [String] { g.items.map { payInto($0.info) }.filter { !$0.isEmpty } }
     /// True when `i` is to be paid into an account that no paper of `g` names, while they name another. A collector has an account of its own, and the page says who it is with.
     private static func stranger(_ i: FolderBill.Info, _ g: Group) -> Bool {
@@ -224,7 +271,14 @@ nonisolated enum BillJoin {
     /// open bill with the nearest day is, without a question when no open one of another month is about as near, and no paid one nearer that is newer. Nil
     /// when none of them is open and may be it.
     private static func paying(_ i: FolderBill.Info, _ l: [Group]) -> Verdict? {
-        guard settled(i), !i.paid.isEmpty else { return nil }
+        guard settled(i) else { return nil }
+        if i.paid.isEmpty {
+            // No day says which of the open months it paid.
+            let open = l.filter { belongs(i, $0) && !$0.done }
+            guard let g = open.first else { return nil }
+            func other(_ o: String) -> Bool { abs(days(o, day(g))) >= month || o.isEmpty != day(g).isEmpty }
+            return open.dropFirst().contains { other(day($0)) } || g.claims.contains { plain($0.info) && other($0.info.due) } ? .ask(head: g.head.id, rule: 1) : nil
+        }
         if let g = l.first(where: { g in g.all.contains { once(i, $0.info) } }) { return .same(head: g.head.id, rule: 1) }
         let fits = l.filter { belongs(i, $0) }, open = fits.filter { !$0.done }, done = fits.filter(\.done)
         guard let g = open.first else { return nil }
@@ -325,6 +379,16 @@ nonisolated enum BillJoin {
         return (asks(newest) ? sum(newest, copy) : sum(copy, newest))?.message ?? ""
     }
 
+    /// True when the paper `x` came before the person told the part `p` of its sum.
+    static func of(_ p: Paid, _ x: Item) -> Bool { settled(x.info) && x.at <= p.at && p.cents == BillTotals.cents(x.info.amount) }
+
+    /// Why a payment in another currency takes nothing off the bill of `g`, or blank, as when the person said since what they paid.
+    static func foreign(_ g: Group) -> String {
+        guard let x = g.foreign.last, !g.told.contains(where: { $0.at > x.at }), case let i = x.info, let bill = g.bill?.info else { return "" }
+        let what = credit(i) ? "The credit note" : i.paper == BillPaper.debit ? "The direct debit" : i.paper == BillPaper.paid ? "The paid invoice" : "The receipt"
+        return "\(what) is for \(BillTotals.shown(i.amount, i.currency)) and this bill is in \(bill.currency), so nothing is taken off. If it was for this bill, tap I paid it or I paid a part."
+    }
+
     /// The cases of `bills`, oldest first: a paper that joined one that is still there is with it, any other starts a case. A direct debit can have
     /// joined a bill that came after it.
     static func groups(_ bills: [(FolderEntry, FolderBill.Info)]) -> [Group] {
@@ -343,10 +407,10 @@ nonisolated enum BillJoin {
         return order.map { Group(by[$0]!) }
     }
 
-    /// The paper `i` as it joins the case `g` by the row `rule`: a receipt for less than its bill as a part of that.
+    /// The paper `i` as it joins the case `g` by the row `rule`: a payment or a credit note for less than its bill as a part of that.
     static func joined(_ i: FolderBill.Info, _ g: Group, rule: Int) -> FolderBill.Info {
         var o = i; o.ask = 0; o.rule = rule
-        if i.paper == receipt, let bill = g.bill, less(i, bill.info) { o.join = new; o.into = 0; o.part = bill.id } else { o.join = same; o.into = g.head.id }
+        if let bill = g.bill, lowers(i) && less(i, bill.info) || settled(i) && of(i, g) { o.join = new; o.into = 0; o.part = bill.id } else { o.join = same; o.into = g.head.id }
         return o
     }
 

@@ -73,7 +73,8 @@ class BillPairsTest {
             val got = listOf(cases.told(), BillTotals.line(BillTotals.month(cases, today)).orEmpty(), BillCases.of(before, zone, today).told())
             val words = cases.filter { it.open }.map { c -> s.stepCards.first { it.id == c.id }.words }; assertEquals(steps, cases.filter { it.open }.map { FolderBill.pay(it.info) }, words)
             val want = listOf("expect", "month", "older").map { o.getValue(it).jsonPrimitive.content }
-            if (got == want) null else "$steps\n  want $want\n  got  ${got.joinToString("\n       ")}" }
+            val more = listOf("says" to cases.joinToString("") { it.sums }, "back" to if (cases.any { BillCases.word(s, it) != null }) "word" else "").filter { (k, v) -> o[k]?.let { it.jsonPrimitive.content != v } ?: false }
+            if (got == want && more.isEmpty()) null else "$steps\n  want $want\n  got  ${got.joinToString("\n       ")}${more.joinToString("") { "\n       ${it.first}: ${it.second}" }}" }
         assertEquals("", wrong.joinToString("\n"))
     }
 

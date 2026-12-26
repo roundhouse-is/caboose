@@ -72,6 +72,8 @@ import Testing
             #expect(told(cases) == r["expect"]?.text, "\(steps)")
             #expect((BillTotals.line(BillTotals.month(cases, today: today)) ?? "") == r["month"]?.text, "\(steps), month")
             #expect(told(BillCases.of(before, zone: zone, today: today)) == r["older"]?.text, "\(steps), older")
+            if let says = r["says"]?.text { #expect(cases.map(\.sums).joined() == says, "\(steps), says") }
+            if let back = r["back"]?.text { #expect(cases.contains { BillCases.word($0, s) != nil } == !back.isEmpty, "\(steps), back") }
             for c in cases where c.open { #expect(s.stepCards.first { $0.id == c.id }?.words == FolderBill.words(c.info), "\(steps), words") }
         }
     }

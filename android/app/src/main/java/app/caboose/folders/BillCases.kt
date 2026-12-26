@@ -53,7 +53,7 @@ data class BillCase(
     /** "50.00 of 84.00 paid, 34.00 EUR left", blank without a part. */
     val partly: String get() = part.let { if (it.isEmpty() || !open) it else "$it, $amount left" }
     /** "50.00 of 84.00 paid", for a row, which has what is left as its sum. */
-    val part: String get() = rest?.let { "${BillJoin.plain(it.sum)} of ${BillJoin.plain(it.total)} paid" }.orEmpty()
+    val part: String get() = rest?.let { r -> listOfNotNull(if (r.sum == 0L) null else "${BillJoin.plain(r.sum)} of ${BillJoin.plain(r.total)} paid", if (r.off == 0L) null else "${if (r.sum == 0L) "Credit note" else "credit note"} ${BillJoin.plain(r.off)}").joinToString(", ") }.orEmpty()
     /** The parts that the person said, which they can take back. */
     val said: List<BillJoin.Paid> get() = rest?.paid.orEmpty().filter { it.step == 0L }
     /** The question that its page asks. */
@@ -256,7 +256,7 @@ object BillCases {
             // The paper's own title names a bill whose payee nobody could read.
             val title = if (info.creditor.isNotEmpty() || info.payee.isNotEmpty()) "" else g.items.reversed().firstNotNullOfOrNull { x -> state.mails.firstOrNull { it.id == steps.getValue(x.id).sourceId }?.title?.ifBlank { null } }.orEmpty()
             val c = case(newest.id, info, paid, today, open = isOpen, pick = BillSections.of(info, text), reminders = reminders, paidProof = paidProof, title = title)
-            val sums = BillJoin.message(g)
+            val sums = listOf(BillJoin.message(g), if (isOpen) BillJoin.foreign(g) else "").filter { it.isNotEmpty() }.joinToString(" ")
             // The word about the bill of the mail asks only while no paper of the case has a word of its own. A reminder that came after it asks again, as after any payment.
             val word = if (isOpen && g.items.none { it.info.owed }) g.items.firstNotNullOfOrNull { state.asked[it.id] } else null
             val late = word != null && g.items.any { it.info.kind.isNotEmpty() && steps.getValue(it.id).at > word.at }
@@ -330,6 +330,8 @@ object BillCases {
 
     /** The person's Done that closed the bill's step [e], the newest, or null. Not paid after all takes it out. */
     fun paidBy(state: FolderState, e: FolderEntry): FolderEntry? = state.paidBy(e)
+    /** The word that closed the bill [c], or null when it is open or when papers alone paid it, so that there is no word to take back. */
+    fun word(state: FolderState, c: BillCase): FolderEntry? = if (c.open || c.settledByPaper) null else state.bills.firstOrNull { it.first.id == c.id }?.let { paidBy(state, it.first) }
 
     /** A day as "21 Dec", with the year when it is not this year's. */
     fun short(d: LocalDate, today: LocalDate): String = d.format(if (d.year == today.year) DAY else DAY_YEAR)

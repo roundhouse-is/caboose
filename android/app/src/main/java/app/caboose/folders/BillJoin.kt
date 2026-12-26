@@ -61,20 +61,24 @@ object BillJoin {
     /** One paper of a case: its step and its bill, with the day of its mail. */
     data class Item(val id: Long, val info: FolderBill.Info, val at: Long = 0)
 
-    /** Money of [cents] that was paid on [day], as the paper of [step] says, or the person when that is 0. [at] is when that was known. */
-    data class Paid(val cents: Long, val day: String, val at: Long, val step: Long)
+    /** Money of [cents] that was paid on [day], as the paper of [step] says, or the person when that is 0. [at] is when that was known. [credit]: a credit note, which takes its sum off and is no payment. */
+    data class Paid(val cents: Long, val day: String, val at: Long, val step: Long, val credit: Boolean = false)
     /** What was [paid] of a bill of [total], in parts, oldest first. */
-    data class Rest(val paid: List<Paid>, val total: Long) { val sum: Long get() = paid.sumOf { it.cents }; val left: Long get() = maxOf(0, total - sum) }
+    data class Rest(val paid: List<Paid>, val total: Long) {
+        val sum: Long get() = paid.filter { !it.credit }.sumOf { it.cents }
+        val off: Long get() = paid.filter { it.credit }.sumOf { it.cents }
+        val left: Long get() = maxOf(0, total - sum - off)
+    }
     /** 3400 as "34.00", as a bill keeps its sum. */
     fun money(cents: Long): String = "${cents / 100}.${(cents % 100).toString().padStart(2, '0')}"
 
     /** The papers of one case, [all] of them, oldest first. Its [head] is the first, whose step names the case. */
     data class Group(val all: List<Item>) {
-        /** The bill that is to pay, whatever was paid of it, or null when only payments are here. */
-        val bill: Item? = claims(all.filter { !settled(it.info) }).lastOrNull()
-        /** The receipts for less than the [bill], or than the one that was to pay when they came: they settle nothing by themselves, see [rest]. */
-        private val less: List<Item> = if (bill == null) emptyList() else all.filter { r -> r.info.paper == RECEIPT && (r.info.part != 0L || less(r.info, bill.info) || claims(all.takeWhile { it !== r }.filter { !settled(it.info) }).lastOrNull()?.let { less(r.info, it.info) } == true) }
-        /** The papers that say what the case is, without the receipts for a part of it. */
+        /** The bill that is to pay, whatever was paid of it, or null when only payments and credit notes are here. */
+        val bill: Item? = bills(all).lastOrNull()
+        /** The payments and credit notes for less than the [bill], or than the one that a reminder asks for the rest of: they settle nothing by themselves, see [count]. */
+        private val less: List<Item> = if (bill == null) emptyList() else all.filter { r -> lowers(r.info) && (r.info.part != 0L || less(r.info, bill.info) || asks(bill.info) && bills(all.takeWhile { it !== r }).lastOrNull()?.let { less(r.info, it.info) } == true || known(r, bill)) }
+        /** The papers that say what the case is, without what is for a part of it. */
         val items: List<Item> = all - less.toSet()
         val head get() = items.first()
         /** The papers that each took over the case when they came. Any other, such as an old copy, only lies with it. */
@@ -85,33 +89,61 @@ object BillJoin {
         val newest get() = claims.last()
         /** The [newest] asks for money again, or for more, so what settled the papers before it does not settle it. */
         val reopens: Boolean = claims.size > 1 && newest.info.let { i -> !settled(i) && (asks(i) || !credit(i) && more(i, claims.dropLast(1).map { it.info })) }
-        /** What was paid of the [bill] in parts, or null when nothing was, or when a paper settles it. */
-        val rest: Rest? = if (bill == null || settled(deciding(this).info)) null else rest(bill, less)
+        private val counted: Pair<Rest?, List<Paid>> = if (bill == null) null to emptyList() else count(bill, less)
+        /** What was paid of the [bill] in parts, or null when nothing was, when a paper settles it, or when a credit note for all of it came. */
+        val rest: Rest? = counted.first.takeIf { !settled(deciding(this).info) && !credit(newest.info) }
+        /** The parts that the person told and that no paper is of yet. */
+        val told: List<Paid> get() = counted.second
+        /** The papers for a part of the [bill] in another currency, which nothing is taken off for. */
+        val foreign: List<Item> get() = less.filter { !coin(it.info, bill!!.info) }
         /** The [newest] paper with what is left to pay of it. */
         val owed: FolderBill.Info get() = newest.info.let { i -> if (rest == null || rest.left == 0L) i else i.copy(amount = money(rest.left)) }
         /** Its papers say that it is paid, the whole or all its parts. */
         val done: Boolean get() = settled(deciding(this).info) || rest?.left == 0L
         private fun claims(l: List<Item>) = l.fold(emptyList<Item>()) { a, x -> if (takes(x, a)) a + x else a }
-        /** The receipts [l] and the words of the person that are about the [bill], each payment once, against its sum. One of another month is not, and what the newest paper took off already does not count again. */
-        private fun rest(bill: Item, l: List<Item>): Rest? {
-            val total = BillTotals.cents(bill.info.amount) ?: return null
-            val bills = all.filter { plain(it.info) && it.info.due.isNotEmpty() }
+        private fun bills(l: List<Item>) = claims(l.filter { !lowers(it.info) })
+        /** The sums that were to pay before the reminder [bill], each with how much less that one asks for. Its fees are its own. */
+        private fun before(bill: Item): List<Pair<Long, Long>> {
+            val total = BillTotals.cents(bill.info.amount) ?: return emptyList()
+            return all.filter { !lowers(it.info) && it.id != bill.id && it.at <= bill.at }.mapNotNull { x -> BillTotals.cents(x.info.amount)?.let { it to it + fees(bill.info) - total } }
+        }
+        /** True for a payment that went before the reminder [bill] came, which asks for so much less that it knew of it. */
+        private fun known(r: Item, bill: Item) = asks(bill.info) && went(r.info.paid, bill) && BillTotals.cents(r.info.amount).let { c -> c != null && before(bill).any { it.second >= c } }
+        private fun went(day: String, bill: Item) = day.isNotEmpty() && day <= "${java.time.Instant.ofEpochMilli(bill.at).atZone(java.time.ZoneOffset.UTC).toLocalDate()}"
+        /**
+         * What is left of the [bill] after the payments and credit notes [l] and the words of the person that are about it, and the words that no paper
+         * is of. The rule is the table "What is left" in docs/design/bills-folder.md, and the rows of `left` in bills-pairs.json hold it.
+         */
+        private fun count(bill: Item, l: List<Item>): Pair<Rest?, List<Paid>> {
+            val total = BillTotals.cents(bill.info.amount) ?: return null to emptyList()
+            val bills = all.filter { plain(it.info) && !credit(it.info) && it.info.due.isNotEmpty() }
             // A reminder is about the bill before it, with a later day of its own.
             fun month(x: Item) = (if (asks(x.info)) bills.lastOrNull { it.at <= x.at } else x)?.info?.due.orEmpty()
             fun about(x: Item?) = x == null || Math.abs(days(month(x), month(bill))) < NEXT
-            val receipts = l.filter { r -> l.takeWhile { it !== r }.none { once(it.info, r.info) || covers(it.info, r.info) && covers(r.info, it.info) && (it.info.paid.isEmpty() || r.info.paid.isEmpty()) } }
-                .filter { r -> coin(r.info, bill.info) && (r.info.part == bill.id || !plain(bill.info) || !early(r.info, bill.info)) && about((all.firstOrNull { it.id == r.info.part } ?: bills.minByOrNull { away(r.info.paid, it.info.due) ?: 0 })) }
-                .map { Paid(BillTotals.cents(it.info.amount)!!, it.info.paid, it.at, it.id) }
-            // A receipt of a part that the person told before is about that one.
-            val left = receipts.toMutableList()
-            val said = all.filter { it.info.parts.isNotEmpty() && about(it) }.flatMap { it.info.parts }.distinct().mapNotNull { p -> BillTotals.cents(p.amount)?.let { Paid(it, p.day, p.at, 0) } }
-                .filter { p -> left.indexOfFirst { it.cents == p.cents }.let { n -> if (n >= 0) left.removeAt(n); n < 0 } }
-            val paid = (receipts + said).sortedBy { it.day.ifEmpty { "0" } }
-            val before = paid.filter { it.at <= bill.at }.sumOf { it.cents }; val last = all.filter { !settled(it.info) && it.id != bill.id && it.at <= bill.at }.mapNotNull { BillTotals.cents(it.info.amount) }
-            val fees = bill.info.lines.filter { it.label != "claim" }.sumOf { x -> BillTotals.cents(x.amount.filter { it.isDigit() || it == '.' || it == ',' }) ?: 0 }
-            // With no bill before it, only the whole sum without the fees is known to have crossed with it.
-            val taken = before > 0 && (asks(bill.info) && last.isEmpty() && before != total - fees || last.any { it - before + fees == total || asks(bill.info) && total < it })
-            return paid.filter { !taken || it.at > bill.at }.ifEmpty { null }?.let { Rest(it, total) }
+            // The notice of a direct debit and the receipt for it are of one payment, also when each names another day.
+            fun again(a: FolderBill.Info, b: FolderBill.Info) = once(a, b) || credit(a) == credit(b) && covers(a, b) && covers(b, a) && (a.paid.isEmpty() || b.paid.isEmpty() || a.paper != b.paper)
+            val papers = l.filter { r -> l.takeWhile { it !== r }.none { again(it.info, r.info) } }
+                .filter { r -> coin(r.info, bill.info) && (r.info.part == bill.id || !plain(bill.info) || !early(r.info, bill.info)) && about(all.firstOrNull { it.id == r.info.part } ?: bills.minByOrNull { away(r.info.paid, it.info.due) ?: 0 }) }
+                .map { Paid(BillTotals.cents(it.info.amount)!!, it.info.paid, it.at, it.id, credit(it.info)) }.toMutableList()
+            // A paper that came after the person told a part of its sum is of that part, which was known since the word.
+            val free = papers.indices.filter { !papers[it].credit }.toMutableList()
+            val told = all.filter { it.info.parts.isNotEmpty() && about(it) }.flatMap { it.info.parts }.distinct().sortedBy { it.at }.mapNotNull { p -> BillTotals.cents(p.amount)?.let { Paid(it, p.day, p.at, 0) } }.filter { p ->
+                val n = free.firstOrNull { papers[it].cents == p.cents && papers[it].at > p.at } ?: return@filter true
+                free.remove(n); papers[n] = papers[n].copy(at = p.at); false
+            }
+            val paid = (papers + told).sortedBy { it.day.ifEmpty { "0" } }
+            // Who asks for the whole sum after a direct debit or a credit note did not get the money, or takes nothing off.
+            fun undone(p: Paid) = asks(bill.info) && p.at <= bill.at && (p.credit || l.any { it.id == p.step && it.info.paper == BillPaper.DEBIT })
+            val before = before(bill); val old = paid.filter { it.at <= bill.at }; val sure = old.filter { !undone(it) }
+            val later = paid.filter { p -> p.at > bill.at && p.step != 0L && went(p.day, bill) && before.any { it.second >= p.cents } }
+            val taken = when {
+                // It asks for the whole sum again, so it crossed with every part.
+                before.firstOrNull()?.second == 0L -> emptyList()
+                else -> before.map { it.second }.filter { it > 0 }.firstNotNullOfOrNull { off -> listOf(sure, sure + later, old, old + later).firstNotNullOfOrNull { making(off, it) } }
+                    // Nobody can tell which parts it knew, so none is taken off its sum. With no bill before it, only the whole sum without the fees is known to have crossed with it.
+                    ?: (later + old.takeIf { asks(bill.info) && (before.any { total < it.first } || before.isEmpty() && old.sumOf { it.cents } != total - fees(bill.info)) }.orEmpty())
+            }
+            return paid.filter { p -> !undone(p) && taken.none { it === p } }.ifEmpty { null }?.let { Rest(it, total) } to told
         }
         /**
          * True when the word of [at] that the paper [x] is paid settles the case. The word about another paper than the [newest] does when that one asks
@@ -120,6 +152,15 @@ object BillJoin {
         fun told(x: Item, at: Long): Boolean = x.id == newest.id || !less(x.info, newest.info) && Math.abs(days(x.info.due, newest.info.due)) < EARLY && (!reopens || at >= newest.at)
     }
 
+    private fun fees(i: FolderBill.Info) = i.lines.filter { it.label != "claim" }.sumOf { x -> BillTotals.cents(x.amount.filter { it.isDigit() || it == '.' || it == ',' }) ?: 0 }
+    /** Those of [l] that make [sum] together, the first ones found, or null. Of more than ten parts only the first ten are tried. */
+    private fun making(sum: Long, l: List<Paid>): List<Paid>? = when {
+        sum == 0L -> emptyList()
+        sum < 0 || l.isEmpty() -> null
+        else -> l.take(10).drop(1).let { more -> making(sum - l[0].cents, more)?.let { listOf(l[0]) + it } ?: making(sum, more) }
+    }
+    /** True for a paper that takes money off a bill: a payment or a credit note. */
+    fun lowers(i: FolderBill.Info) = settled(i) || credit(i)
     /** True when the two papers are of one payment: money of one sum that went on one day. */
     private fun once(a: FolderBill.Info, b: FolderBill.Info) = settled(a) && settled(b) && a.paid.isNotEmpty() && a.paid == b.paid && covers(a, b) && covers(b, a)
     /** True for a paper that asks again or lists what was added. */
@@ -165,14 +206,17 @@ object BillJoin {
         // A payment is for the bill or for what is left of it.
         val n = g.newest.info.let { if (settled(i) && sum(i, it)?.ok != true) g.owed else it }
         return when {
-            // The receipt of a part that the person told before.
-            i.paper == RECEIPT && g.rest?.paid.orEmpty().any { it.step == 0L && it.cents == BillTotals.cents(i.amount) } -> true
+            // The paper of a part that the person told before.
+            settled(i) && of(i, g) -> true
+            // A payment or a credit note for less than the bill leaves the rest open, so the person is asked.
+            lowers(i) && !settled(n) && less(i, n) -> false
             // Each debit of a contract has its number, and one that is paid says nothing against another that is.
             settled(i) -> settled(n) && i.paper != BillPaper.RECEIPT || (sum(i, n)?.ok ?: (i.paper != BillPaper.RECEIPT)) && (settled(n) || !early(i, n) && agrees(i, listOf(n)))
             stranger(i, g) -> false
             else -> asks(i) || agrees(i, g.items.map { it.info })
         }
     }
+    private fun of(i: FolderBill.Info, g: Group) = g.told.any { it.cents == BillTotals.cents(i.amount) }
     private fun accounts(g: Group) = g.items.map { payInto(it.info) }.filter { it.isNotEmpty() }
     /** True when [i] is to be paid into an account that no paper of [g] names, while they name another. A collector has an account of its own, and the page says who it is with. */
     private fun stranger(i: FolderBill.Info, g: Group) = !settled(i) && i.kind != COLLECTOR && payInto(i).isNotEmpty() && accounts(g).let { it.isNotEmpty() && payInto(i) !in it }
@@ -202,7 +246,13 @@ object BillJoin {
      * when none of them is open and may be it.
      */
     private fun pays(i: FolderBill.Info, l: List<Group>): Verdict? {
-        if (!settled(i) || i.paid.isEmpty()) return null
+        if (!settled(i)) return null
+        if (i.paid.isEmpty()) {
+            // No day says which of the open months it paid.
+            val open = l.filter { belongs(i, it) && !it.done }; val g = open.firstOrNull() ?: return null
+            fun other(o: String) = Math.abs(days(o, day(g))) >= NEXT || o.isEmpty() != day(g).isEmpty()
+            return if (open.drop(1).any { other(day(it)) } || g.claims.any { plain(it.info) && other(it.info.due) }) Verdict.Ask(g.head.id, 1) else null
+        }
         l.firstOrNull { g -> g.all.any { once(i, it.info) } }?.let { return Verdict.Same(it.head.id, 1) }
         val (open, done) = l.filter { belongs(i, it) }.partition { !it.done }
         val g = open.firstOrNull() ?: return null; val near = away(i, g)
@@ -297,6 +347,12 @@ object BillJoin {
         return (if (asks(newest)) sum(newest, copy) else sum(copy, newest))?.message.orEmpty()
     }
 
+    /** True when the paper [x] came before the person told the part [p] of its sum. */
+    fun of(p: Paid, x: Item) = settled(x.info) && x.at <= p.at && p.cents == BillTotals.cents(x.info.amount)
+
+    /** Why a payment in another currency takes nothing off the bill of [g], or blank, as when the person said since what they paid. */
+    fun foreign(g: Group): String = g.foreign.lastOrNull()?.takeIf { x -> g.told.none { it.at > x.at } }?.info?.let { i -> "${if (credit(i)) "The credit note" else when (i.paper) { BillPaper.DEBIT -> "The direct debit"; PAID -> "The paid invoice"; else -> "The receipt" }} is for ${BillTotals.shown(i.amount, i.currency)} and this bill is in ${g.bill!!.info.currency}, so nothing is taken off. If it was for this bill, tap I paid it or I paid a part." }.orEmpty()
+
     /**
      * The cases of [bills], oldest first: a paper that joined one that is still there is with it, any other starts a case. A direct debit can have
      * joined a bill that came after it.
@@ -307,9 +363,9 @@ object BillJoin {
         return bills.groupBy({ root(it.first.id) }) { (e, i) -> Item(e.id, i, e.at) }.values.map(::Group)
     }
 
-    /** The paper [i] as it joins the case [g] by the row [rule]: a receipt for less than its bill as a part of that. */
+    /** The paper [i] as it joins the case [g] by the row [rule]: a payment or a credit note for less than its bill as a part of that. */
     fun joined(i: FolderBill.Info, g: Group, rule: Int): FolderBill.Info =
-        if (i.paper == RECEIPT && g.bill != null && less(i, g.bill.info)) i.copy(join = NEW, into = 0, ask = 0, rule = rule, part = g.bill.id) else i.copy(join = SAME, into = g.head.id, ask = 0, rule = rule)
+        if (g.bill != null && (lowers(i) && less(i, g.bill.info) || settled(i) && of(i, g))) i.copy(join = NEW, into = 0, ask = 0, rule = rule, part = g.bill.id) else i.copy(join = SAME, into = g.head.id, ask = 0, rule = rule)
 
     /** Whole days from the day that the money of [paid] went to the pay-by day of [bill], or null when one of them names none. */
     private fun gap(paid: FolderBill.Info, bill: FolderBill.Info): Long? = runCatching { ChronoUnit.DAYS.between(LocalDate.parse(paid.paid), LocalDate.parse(bill.due)) }.getOrNull()

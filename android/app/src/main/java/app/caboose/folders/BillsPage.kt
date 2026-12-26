@@ -322,9 +322,17 @@ object BillsPage {
     /** The same for the payment card, when the person typed the sum. Null when the paper says it, and then the card reads the paper. */
     fun own(i: FolderBill.Info): Bill? = details(i).takeIf { FolderBill.AMOUNT in i.typed && i.amount.isNotEmpty() }
     /** What the person said on the page of a bill, for the payment card, which reads the paper again and else asks the same: the bill with the sum that they [typed], and the [account] that they took of two or that another paper of the bill names. The bill comes from the [paper] in the folder Your bills [folder]. */
-    data class Said(val typed: Bill? = null, val account: String = "", val folder: Long = 0, val paper: Long = 0)
+    data class Said(val typed: Bill? = null, val account: String = "", val folder: Long = 0, val paper: Long = 0, /** The sum of [typed] is what is left of the bill. */ val rest: Boolean = false)
     fun said(i: FolderBill.Info) = Said(own(i), i.chosen.takeIf { it == i.account }.orEmpty())
-    fun said(c: BillCase) = said(c.info).let { s -> s.copy(typed = s.typed ?: details(c.info).takeIf { c.rest != null }, account = s.account.ifEmpty { c.info.account.takeIf { c.current?.info?.account.isNullOrEmpty() }.orEmpty() }, paper = c.current?.mail ?: 0) }
+    fun said(c: BillCase) = said(c.info).let { s -> s.copy(typed = s.typed ?: details(c.info).takeIf { c.rest != null }, rest = c.rest != null, account = s.account.ifEmpty { c.info.account.takeIf { c.current?.info?.account.isNullOrEmpty() }.orEmpty() }, paper = c.current?.mail ?: 0) }
+    /** What a payment card in a chat for [amount] says when that is not the sum of its bill [c] any more, with the button that puts that sum on it. [left]: the card is for what was left of the bill, and whether it is now. Null when the card is right. */
+    data class Changed(val line: String, val button: String, val left: Boolean)
+    fun changed(c: BillCase?, amount: String?, left: Boolean): Changed? = when {
+        c == null || !c.open || BillTotals.cents(c.info.amount) == amount?.let(BillTotals::cents) -> null
+        c.rest != null -> Changed("${c.partly}.", "Pay what is left", true)
+        left -> Changed("The part you paid was taken back, so ${c.amount} is to pay.", "Pay the whole sum", false)
+        else -> null
+    }
     /** "bluebird.example" of a link. */
     fun host(link: String): String = runCatching { java.net.URI(link).host }.getOrNull().orEmpty().removePrefix("www.")
 
