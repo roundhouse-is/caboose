@@ -188,3 +188,4 @@ Entries from December 2026.
 - [Faults that the evaluation found](26-faults-the-evaluation-found.md)
 - [Live keeps a second question](26-live-hears-a-second-question.md)
 - [Caboose sees your own answers by mail](26-your-own-answers-by-mail.md)
+- [Tools make room for the one you need](26-tools-make-room.md)

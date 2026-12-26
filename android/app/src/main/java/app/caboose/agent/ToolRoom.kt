@@ -64,7 +64,16 @@ object ToolRoom {
  * [more] are their estimated tokens. The base is cut from the end of its list until the largest tool [MoreTools] names fits beside it
  * with the margin. Where every built-in tool is in the base, those of the phone go first. [MoreTools] names its groups only when the names do not fit, and is left out where no tool could be added.
  */
-class ToolShape(val tools: List<ToolDef>, val spec: JsonObject?, val base: Int, val more: Int, val listed: List<ToolDef>) {
+class ToolShape(val tools: List<ToolDef>, val spec: JsonObject?, val base: Int, val more: Int, val listed: List<ToolDef>, private val named: Boolean = true) {
+    /** This shape in a chat where the tools [away] gave way, see [ToolKit]. [MoreTools] names them, so that they can be asked for again. */
+    fun without(away: Set<String>, all: List<ToolDef>, b: Budget): ToolShape {
+        val gone = tools.filter { it.name in away }
+        if (gone.isEmpty() || spec == null) return this
+        val left = tools - gone.toSet(); val rest = all.filter { t -> listed.any { it.name == t.name } || gone.any { it.name == t.name } }
+        val more = MoreTools.render(rest, b, named)
+        return ToolShape(left, more, cost(left, b.tier), estTokens(more.toString()), rest, named)
+    }
+
     companion object {
         /** Tools a small base set keeps whatever the window. */
         private val always = setOf("web_search", "memory_save")
@@ -131,7 +140,7 @@ class ToolShape(val tools: List<ToolDef>, val spec: JsonObject?, val base: Int, 
                 // A window under 128k has to carry any of the app's own tools, mail too; a larger one carries them in the base.
                 if ((!b.allBuiltIn || b.ctx < 128_000) && !rest.filter { !connectedService(it) }.all { it in listed }) continue
                 val spec = MoreTools.render(listed, b, named)
-                return ToolShape(base, spec, baseCost, estTokens(spec.toString()), listed)
+                return ToolShape(base, spec, baseCost, estTokens(spec.toString()), listed, named)
             }
             return null
         }

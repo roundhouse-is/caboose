@@ -374,7 +374,7 @@ class ToolRegistry(private val ctx: Context, private val db: AppDb = AppDb.get(c
             when (t.name) {
                 app.caboose.calendar.CalendarRead.NAME -> {
                     val memo = Sensor.PrefsMemo(ctx).extras(chat)
-                    memo?.contains(app.caboose.calendar.CalendarRead.NAME) == true ||
+                    GaveWay.had(app.caboose.calendar.CalendarRead.NAME, memo) ||
                         app.caboose.calendar.CalendarRead.exists(ctx) ||
                         (memo == null && app.caboose.calendar.DayLookup.anyDated(db, java.time.ZoneId.systemDefault()))
                 }
@@ -394,7 +394,7 @@ class ToolRegistry(private val ctx: Context, private val db: AppDb = AppDb.get(c
         if (!temporary) {
             list += app.caboose.mail.MailHub.tools(ctx); app.caboose.folders.FolderTool.alone(ctx, list)?.let { list += it }
             val health = app.caboose.folders.DoctorTool.healthFolders(ctx).isNotEmpty()
-            val carried = Sensor.PrefsMemo(ctx).extras(chat)?.contains(app.caboose.folders.DoctorTool.NAME) == true
+            val carried = GaveWay.had(app.caboose.folders.DoctorTool.NAME, Sensor.PrefsMemo(ctx).extras(chat))
             if (app.caboose.folders.DoctorTool.available(health, app.caboose.folders.DoctorTool.searchOn(ctx), carried)) list += app.caboose.folders.DoctorTool.def
             list += app.caboose.computer.ComputerTools.of(ctx, chat)
         }

@@ -213,7 +213,7 @@ object Sensor {
     ): SensorPlan {
         val planBudget = if (gated) b.copy(emptyBase = true) else b
         val saved = memo.extras(conv)
-        val known = LinkedHashSet((saved ?: if (started) userTexts.dropLast(1).flatMapTo(LinkedHashSet()) { ruleHits(all, it) } else emptySet()) + given)
+        val known = LinkedHashSet((saved ?: if (started) userTexts.dropLast(1).flatMapTo(LinkedHashSet()) { ruleHits(all, it) } else emptySet()) + GaveWay.stay(given, saved.orEmpty()))
         // A small connected service in the base is saved too, so it keeps its place when the window shrinks if it still fits.
         for (t in baseTools(all, planBudget)) if (!builtIn(t) && connectedService(t)) known += t.name
         val marked = memo.marks(conv)

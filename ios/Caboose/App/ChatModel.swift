@@ -710,12 +710,12 @@ import SwiftData
             if another == nil, has(DoctorTool.name) { carry([DoctorTool.name]) }
             if another == nil, has(MailTools.search) { carry([MailTools.search, MailTools.read].filter(has)) }
             if another == nil, wishes, let asked {
-                let fresh = await sense(asked, tools, budget, gated: gated)
+                let fresh = await sense(asked, tools, budget, gated: gated, native: caps.native)
                 picked = fresh.isEmpty ? priorPicks : fresh
                 if !fresh.isEmpty { chat.pickedFor = asked.id.uuidString; chat.pickedTools = fresh.joined(separator: ",") }
             }
             let reserve = app.overhead(model, on: on)
-            let block = tools.isEmpty ? 0 : ToolKit.of(tools, budget, extra: carried, reserve: reserve).tokens
+            let block = tools.isEmpty ? 0 : ToolKit.of(tools, budget, extra: carried, reserve: reserve, gives: caps.native).tokens
             if another == nil { try await makeRoom(budget, block) }
             let searches = search && tools.contains { $0.name == Need.search.tool }
             let skill = has(SkillTool.name) ? SkillTurn(app.skills, window: app.window(of: model, on: on), sent: another == nil && !app.plain(model, on: on) ? live.compactMap(\.kept) : [], tools: tools, others: app.mem.usable, fetch: { [app] in await app.mem.read($0) }) { [app] in app.settings.level($0) } : nil
@@ -726,9 +726,9 @@ import SwiftData
                 : await FolderTool.planAsk(entries.filter { $0.kind == .folder }.compactMap { FolderSlip($0.text) }, app.folders.folder, asked?.text ?? "") { [app] in await app.decide($0, $1, seconds: $2) }
             let first = wants?.0 != nil ? nil : needed(asked, tools, picked: search || asked?.found == true, wishes: wishes, model, on)
             // The words of ToolProtocol list the tools a chat starts with, made once for the chat and its model, so the head of the prompt stays.
-            let listed = ToolKit.of(tools, budget, extra: [])
+            let listed = ToolKit.of(tools, budget, extra: [], gives: false)
             let words = tools.isEmpty ? "" : ToolProtocol.frozen("\(id)|\(model)") { ToolProtocol.prompt(listed.next()) }
-            let more = caps.native || tools.isEmpty ? "" : ToolProtocol.more(ToolKit.of(tools, budget, extra: carried).tools.filter { t in !listed.tools.contains { $0.name == t.name } }.map { $0.spec(budget.tier) })
+            let more = caps.native || tools.isEmpty ? "" : ToolProtocol.more(ToolKit.of(tools, budget, extra: carried, gives: false).tools.filter { t in !listed.tools.contains { $0.name == t.name } }.map { $0.spec(budget.tier) })
             /// What this message brought from outside, for the links in it.
             var folders = "", explained = ""
             // A question that has an answer is asked again as it was.
@@ -771,10 +771,12 @@ import SwiftData
             }
             let searching = app.searching(), earlier = entries[..<at].last { $0.role == .assistant && !$0.text.isEmpty }?.text
             let markedTools = Set(chat.markedTools.split(separator: ",").map(String.init))
+            // The cards of the last answer may still be open.
+            let lastUsed = Set(entries[..<at].last { $0.role == .assistant && !$0.steps.isEmpty }?.steps.map(\.tool) ?? [])
             let pendingTools = chat.pendingTools.split(separator: ",").map(String.init)
             let moved = ReminderChange.Moved()
             var agent = Agent(
-                backend: app.chatBackend(of: model, on: on), model: model, session: another == nil ? id : "\(id).think", budget: budget, tools: tools, extra: carried, picked: picked, marked: markedTools, pending: pendingTools, reserve: reserve, once: another != nil, strict: caps.strict, inWords: !caps.native, words: words, question: question, decide: { [app] in await app.decide($0, $1, seconds: $2) }, documents: documents,
+                backend: app.chatBackend(of: model, on: on), model: model, session: another == nil ? id : "\(id).think", budget: budget, tools: tools, extra: carried, picked: picked, marked: markedTools, pending: pendingTools, needed: lastUsed, reserve: reserve, once: another != nil, strict: caps.strict, inWords: !caps.native, words: words, question: question, decide: { [app] in await app.decide($0, $1, seconds: $2) }, documents: documents,
                 context: { [unowned self] alarm in
                     var c = ToolContext(about: temporary ? nil : app.about, draw: { try await self.draw(for: $0, $1) }, alarm: alarm, search: { try await searching.text($0) }, searchNotice: { (searching.lastTrace, searching.lastProblem ?? self.app.searchProblem) }, room: budget.pageChars,
                         chats: { [app, store] words, from, to in
@@ -1232,9 +1234,9 @@ import SwiftData
     }
 
     /// Gives the chat the tools that a question needs and the chat lacks, see `Sensor`. Returns the tools newly carried for this message.
-    @discardableResult private func sense(_ asked: Entry, _ tools: [Tool], _ budget: Budget, gated: Bool = false) async -> [String] {
+    @discardableResult private func sense(_ asked: Entry, _ tools: [Tool], _ budget: Budget, gated: Bool = false, native: Bool = true) async -> [String] {
         guard app.list?.decider != nil, Sensor.worth(asked.text, gated: gated), !sensed.contains(asked.id) else { return [] }
-        let kit = ToolKit.of(tools, budget, extra: carried), missing = kit.missing
+        let kit = ToolKit.of(tools, budget, extra: carried, gives: native), missing = kit.missing
         let askPlaces = !NotSuggestedStore(context: app.store.context).all.isEmpty
         let askHealth = !temporary && run == nil && app.settings.level(FolderTool.tool) != .off && HealthFacts.own(app.folders.work.all) != nil
         guard !missing.isEmpty || askPlaces || askHealth else { return [] }
@@ -1295,7 +1297,7 @@ import SwiftData
         var base = Tools.offered(caps, app.settings.level, mail: app.folders.tools, temporary: temporary, calendar: cal.read, calendarWrite: cal.write, contacts: app.contactsOffer)
         let hasHealth = app.store.folders.contains { $0.isHealth }
         let web = DoctorTool.searchOn(app)
-        if !temporary, DoctorTool.available(hasHealthFolder: hasHealth, hasWebSearch: web, carried: carried.contains(DoctorTool.name)) {
+        if !temporary, DoctorTool.available(hasHealthFolder: hasHealth, hasWebSearch: web, carried: GaveWay.had(DoctorTool.name, carried)) {
             base.append(DoctorTool.tool)
         }
         let computer = temporary || !caps.tools ? [] : ComputerTools.of(id).filter { app.settings.level($0) != .off }

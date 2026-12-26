@@ -82,6 +82,8 @@ struct Agent {
     var marked: Set<String> = []
     /// Tools refused in a large window last turn, tried once at the start of this turn.
     var pending: [String] = []
+    /// Tools that the last answer used, see `ToolKit`.
+    var needed: Set<String> = []
     /// What the template of this model adds to the tools, once an answer showed it, see `ToolRoom`.
     var reserve: Int?
     /// The model is asked for one answer, so it is not the one to pick another for.
@@ -129,7 +131,7 @@ struct Agent {
         var messages = front, head = front.count, plain = plain, refused: ServerError?, shortened = false
         var log: [KeptRound] = []
         var steps: [Step] = []
-        let kit = ToolKit.of(tools, budget, extra: extra, reserve: reserve, picked: picked, marked: marked, pending: pending)
+        let kit = ToolKit.of(tools, budget, extra: extra, reserve: reserve, picked: picked, marked: marked, pending: pending, needed: needed, gives: !inWords)
         var est: Int?
         if kit.changedAtStart { emit(.added(added: kit.added, order: kit.order, marked: Array(kit.markedNames), pending: kit.pendingNames)) }
         var inWords = inWords, strict = strict

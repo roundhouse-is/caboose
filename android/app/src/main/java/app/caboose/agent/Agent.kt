@@ -370,11 +370,12 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
             notForMe = if (warm || temporary) emptyList() else withContext(Dispatchers.IO) { app.caboose.notforme.NotSuggestedStore.list(ctx) }
             // Also for a model without tools: the card is all that it gets of the folder.
             val askHealth = !warm && !temporary && action != Action.Scheduled && action != Action.Background && registry.enabled(FolderTool.def) && registry.perm(FolderTool.def) != "off" && app.caboose.folders.HealthFacts.own(app.caboose.folders.FolderDesk.work(ctx).all()) != null
-            sensed = if (usable.isEmpty() && !askHealth || warm && history.isEmpty()) SensorPlan.None else Sensor.planWithMail(if (warm) Sensor.ReadOnly(memo) else memo, usual, Catalog.models, conversationId, usable, userTexts, history.any { it.role == "assistant" }, budget, given = Modes.extra(history) + made.tools + only.orEmpty() + app.caboose.mail.MailTools.given(usable) + FolderTool.given(ctx, usable) + app.caboose.calendar.CalendarRead.given(usable), decider = decider, askMissingMail = askMissingMail, gated = gated, askPlaces = notForMe.isNotEmpty(), askHealth = askHealth)
+            val given = Modes.extra(history) + made.tools + only.orEmpty() + app.caboose.mail.MailTools.given(usable) + FolderTool.given(ctx, usable) + app.caboose.calendar.CalendarRead.given(usable)
+            sensed = if (usable.isEmpty() && !askHealth || warm && history.isEmpty()) SensorPlan.None else Sensor.planWithMail(if (warm) Sensor.ReadOnly(memo) else memo, usual, Catalog.models, conversationId, usable, userTexts, history.any { it.role == "assistant" }, budget, given = given, decider = decider, askMissingMail = askMissingMail, gated = gated, askPlaces = notForMe.isNotEmpty(), askHealth = askHealth)
             if (!warm && sensed.needsMail) emit(AgentEvent.MissingConnection(app.caboose.connections.OfferKind.Mail))
             // What the template adds to the tools: learned from an earlier answer of this model, else a margin on the estimate.
             overhead = ToolRoom.learned(ctx, s.url, useModel) ?: ToolRoom.margin(usable, budget)
-            kit = ToolKit(usable, budget, sensed.extra, overhead, sensed.kept, sensed.picked, sensed.marked, sensed.pending) { registry.spec(it, budget.tier) }
+            kit = ToolKit(usable, budget, sensed.extra, overhead, sensed.kept, sensed.picked, sensed.marked, sensed.pending, given = given, needed = lastUsed(), gives = !protocol) { registry.spec(it, budget.tier) }
             if (!warm && !oneOff && kit.changedAtStart) Sensor.keep(memo, conversationId, userTexts, kit.order, kit.markedNames, kit.pendingNames)
             val strictKnown = Learned.strict(ctx, s.url, useModel)
             strict = StrictWire(StrictTools.on(strictKnown, prof), strictKnown) { Learned.recordStrict(ctx, s.url, useModel, it) }
@@ -387,6 +388,11 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
             // The words of a chat are fixed, and written down, by its first turn. That is not for a warm-up to do.
             return !(warm && conv?.sys?.isBlank() == true)
         }
+
+        /** The tools of the last answer, whose cards may still be open. */
+        private fun lastUsed(): Set<String> = history.lastOrNull { it.role == "assistant" && it.toolJson != null }?.toolJson
+            ?.let { j -> runCatching { Json.decodeFromString<List<ToolStep>>(j) }.getOrNull() }.orEmpty().mapTo(HashSet()) { it.name }
+            .let { labels -> usable.filter { it.label in labels }.mapTo(HashSet()) { it.name } }
 
         private fun words() = if (!protocol || usable.isEmpty()) "" else "\n\n" + ToolProtocol.frozen("$session|$useModel") { ToolProtocol.prompt(listed.spec) }
         private fun wordsMore() = if (!protocol || usable.isEmpty()) "" else ToolProtocol.more(registry.spec(kit.defs.filter { d -> listed.defs.none { it.name == d.name } }, budget.tier))

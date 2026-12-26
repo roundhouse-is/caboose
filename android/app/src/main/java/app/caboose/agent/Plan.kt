@@ -124,14 +124,15 @@ fun baseTools(all: List<ToolDef>, b: Budget): List<ToolDef> = when {
  * carried. The result is in registry order, so the tool block, at the head of the prompt, does not change between turns.
  * [kept] tools were already carried or given and keep their place without the reserve. From 128k on the reserve is
  * bounded to the margin on the block, so one odd request cannot shut out every tool for a week; below that it is as main.
+ * A tool that gave way stands in [extra] too, see [GaveWay], and is no part of the base of this chat any more.
  */
 fun planTools(all: List<ToolDef>, b: Budget, extra: Collection<String> = emptySet(), reserve: Int = ToolRoom.margin(all, b), kept: Set<String> = emptySet(), shape: ToolShape = ToolShape.of(all, b)): List<ToolDef> {
-    val base = shape.tools
-    val keep = base.map { it.name }.toMutableSet()
+    val now = if (b.ctx < 128_000) shape.without(GaveWay.of(extra), all, b) else shape
+    val keep = now.tools.map { it.name }.toMutableSet()
     // Where every built-in tool is in the base, the count is of what comes on top, so the built-ins cannot use it up. The tokens still bound the block.
-    val cap = if (b.allBuiltIn) base.size + b.maxTools else b.maxTools
+    val cap = if (b.allBuiltIn) shape.tools.size + b.maxTools else b.maxTools
     val limited = if (b.ctx >= 128_000) minOf(reserve.coerceAtLeast(0), ToolRoom.margin(shape.base + shape.more, b.allBuiltIn)) else reserve
-    var room = b.toolTokens - shape.base - shape.more
+    var room = b.toolTokens - now.base - now.more
     for (t in withPartners(extra).mapNotNull { n -> all.firstOrNull { it.name == n } }) {
         if (t.name in keep) continue
         if (keep.size >= cap) break

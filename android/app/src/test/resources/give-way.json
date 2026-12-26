@@ -1,0 +1,16 @@
+{
+  "about": "Ordinary requests that need several tools, with all tools of the phone on, a mailbox, folders and a trip. Each finds room for all its tools in a window of 64k.",
+  "given": ["email_search", "email_read", "email_verification_code", "folder", "calendar_read"],
+  "requests": [
+    {"say": "Find the mail about the boiler and put the visit in my calendar if I am free. Remind me the evening before.", "tools": ["email_search", "email_read", "folder", "calendar_read", "calendar_add", "reminder_add"]},
+    {"say": "What does the folder of the boiler say, and does that day fit my calendar?", "tools": ["folder", "calendar_read"]},
+    {"say": "When does our train to Lisbon leave? Put it in the calendar and wake me two hours before.", "tools": ["folder", "calendar_read", "calendar_add", "alarm_set"]},
+    {"say": "Find the hotel booking for Lisbon, show me the way from here and tell me when we get close.", "tools": ["folder", "email_search", "email_read", "location_read", "maps_open", "trip_follow"]},
+    {"say": "Write to the hotel in Lisbon that we come late.", "tools": ["folder", "email_search", "email_read", "email_draft", "email_send"]},
+    {"say": "Read the bill in my mail, tell me what is open and remind me two days before it is due.", "tools": ["email_search", "email_read", "bill_read", "folder", "reminder_add"]},
+    {"say": "Text Mara when the boiler is repaired, her number is in my contacts.", "tools": ["folder", "contacts_read", "messages_draft"]},
+    {"say": "What did the school write, by mail or by text? Add the days to my calendar.", "tools": ["email_search", "email_read", "messages_read", "calendar_read", "calendar_add"]},
+    {"say": "Will it rain in Lisbon on our days there? Make a packing list as a document and remind me to pack.", "tools": ["folder", "weather", "document_write", "reminder_add"]},
+    {"say": "Tell me when the answer of the hotel comes, and what the letter in my folder wants from me.", "tools": ["email_search", "email_watch", "folder", "letter_read", "reminder_add"]}
+  ]
+}

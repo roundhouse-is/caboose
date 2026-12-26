@@ -48,10 +48,19 @@ nonisolated enum ToolRoom {
 /// when the names do not fit, and is left out where no tool could be added.
 struct ToolShape {
     let core: [Tool], more: JSON?, coreCost: Int, moreCost: Int, listed: [Tool]
+    var named = true
+
+    /// This shape in a chat where the tools `away` gave way, see `ToolKit`. `more_tools` names them, so that they can be asked for again.
+    func without(_ away: Set<String>, _ all: [Tool], _ budget: Budget) -> ToolShape {
+        guard more != nil, all.contains(where: { t in away.contains(t.name) && !listed.contains { $0.name == t.name } }) else { return self }
+        let left = core.filter { !away.contains($0.name) }, there = Set(listed.map(\.name)), rest = all.filter { there.contains($0.name) || away.contains($0.name) }
+        let spec = MoreTools.spec(rest, budget.tier, named: named)
+        return ToolShape(core: left, more: spec, coreCost: Self.cost(left, budget), moreCost: Budget.tokens(spec.encoded), listed: rest, named: named)
+    }
     /// Tools a small set keeps whatever the window.
     private static let always: Set = ["web_search", "memory_save"]
     /// Non-mutating built-in core used while tool support is unknown or unrestrained.
-    private static let safeCore: Set = ["web_search", "web_fetch", "code_run", "memory_save", "memory_search", Cards.name, SkillTool.name]
+    static let safeCore: Set = ["web_search", "web_fetch", "code_run", "memory_save", "memory_search", Cards.name, SkillTool.name]
 
     /// A connected service with one or two tools, such as Nowledge Mem, is a small service.
     static func small(_ t: Tool, _ all: [Tool]) -> Bool { !t.server.isEmpty && (1...2).contains(all.filter { $0.server == t.server }.count) }
@@ -109,7 +118,7 @@ struct ToolShape {
             // Any of the app's own tools has to be one that can be added.
             guard !listed.isEmpty, rest.filter({ $0.server.isEmpty }).allSatisfy({ t in listed.contains { $0.name == t.name } }) else { continue }
             let more = MoreTools.spec(listed, budget.tier, named: named)
-            return ToolShape(core: core, more: more, coreCost: coreCost, moreCost: Budget.tokens(more.encoded), listed: listed)
+            return ToolShape(core: core, more: more, coreCost: coreCost, moreCost: Budget.tokens(more.encoded), listed: listed, named: named)
         }
         return nil
     }
