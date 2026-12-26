@@ -116,6 +116,7 @@ A booking of the same day at the same address, or with the same name, takes the 
 | Words about a plan in use | The day is changed at once, and the new card has **Undo**. The card of the plan before says "A newer plan took its place" and has none, since there is nothing that it could take back |
 | By hand | As with a stop of one's own, and **Clear the plan of Tuesday** with **Undo**. What the person put there stays |
 | Again on the same day | A new plan takes the place of the old one, never of the person's own stops. After **Undo** or **Not this** the wish from before still counts |
+| "Take the plan back" | The model gives the day with the undo, so only the plan of that day comes off. A note about a person that came after it stays |
 
 Measured on 26 December 2026 with two small models (Qwen 35B and `gemma-4-26b-a4b-it`) on 8 days of invented trips to Bamberg on Ascension Day, Ghent on a Sunday, Bologna with a diet, Bergen in the rain, Ålesund, Freiburg, Porto and York, with real pages:
 

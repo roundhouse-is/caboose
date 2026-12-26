@@ -1083,7 +1083,16 @@ class TurnLoopTest {
             val end = say("day-talk", "make it end by 16:00", on = { on(it) }).text; val used = card().second
             assertEquals(DayCard.USED, used.state); assertTrue(end, "The last stop is done about" in end && "Tangmoor stays at 19:00" in end); assertEquals(used.stops.size, TripStops.of(dao.entriesOnce(id)).size)
             // Off the day, the plan is still what the chat is about, and the wish before counts.
-            assertTrue(FolderTool.planTap(ctx, db, card().first, DayCard.BACK)); FolderDesk.work(ctx).clearPlan(id, "2027-04-13"); wish = """{"search":["walks Kornmark"]}"""
+            // "Take the plan back" leaves the note about a person that came after it.
+            val pw = app.caboose.folders.PeopleWork(FolderDesk.work(ctx)); val people = pw.folder(); fun noted(k: String, v: String, w: String) = app.caboose.folders.FolderEntry(kind = k, value = v, words = w, quote = "")
+            try {
+                val nele = pw.save(people, add = listOf(noted("person", "Nele Winter", "")))!!.added.first(); val like = pw.save(people, add = listOf(noted("like", "", "Vegetarian").copy(about = nele)))!!.added
+                db.dao().insert(Message(conversationId = "day-talk", role = "system", kind = FolderTool.KIND, createdAt = System.currentTimeMillis(), content = app.caboose.folders.PeopleCard(people, dao.one(people)!!.createdAt, app.caboose.folders.PeopleCard.KEPT, nele, "Nele Winter", emptyList(), added = like).text()))
+                suspend fun undo(day: String) = FolderTool.def.run(buildJsonObject { put("action", "undo"); put("day", day) }, ToolEnv(ctx, db, prefs, show = {}, chat = "day-talk"))
+                assertEquals("Nothing was taken back: no plan of this chat is on that day.", undo("2027-04-14")); assertEquals(DayCard.USED, card().second.state)
+                val back = undo("2027-04-13"); assertTrue(back, back.startsWith("The plan of Tuesday 13 April is taken back.")); assertEquals(DayCard.BACK, card().second.state); assertTrue(dao.entriesOnce(people).any { it.id in like })
+            } finally { dao.drop(people) }
+            FolderDesk.work(ctx).clearPlan(id, "2027-04-13"); wish = """{"search":["walks Kornmark"]}"""
             val again = say("day-talk", "plan the day again", on = { on(it) }).text
             assertTrue(again, again.startsWith("A plan for Tuesday 13 April is on the card.")); assertTrue(read, "What they asked for before for this day" in read && "Plan 13 April with a walk" in read); assertEquals(1, chats.size)
             // Something besides the plan is for the model, which gets what happened as a fact.

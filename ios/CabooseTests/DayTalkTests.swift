@@ -39,6 +39,24 @@ import Testing
         #expect(!t.made.isEmpty)
     }
 
+    /// "Take the plan back" leaves the note about a person that came after it.
+    @Test func undoOfAPlanLeavesANewerNoteAboutAPerson() async throws {
+        let t = try Talk()
+        _ = try await t.say("a walk by the coast")
+        try t.tap(.used)
+        t.cards.append(FolderSlip(PeopleCard(folder: t.folder, state: .kept, person: 1, name: "Nele Winter", notes: [], message: UUID())))
+        var notes = 0
+        func undo(_ day: String) async throws -> String {
+            let a = try #require(Arguments(#"{"action":"undo","day":"\#(day)"}"#))
+            return try await FolderTool.run(a, .init(lines: t.lines, keeps: true, room: 8_000, call: "u", shown: { [] }, show: { _ in }, cards: { t.cards }, about: t.folder, unnote: { _ in notes += 1; return true },
+                                                     turned: { old, new in for i in t.cards.indices where t.cards[i].plan == old { t.cards[i] = FolderSlip(t.cards[i].folder, new) } }), t.app.folders)
+        }
+        #expect(try await undo("2027-04-14") == "Nothing was taken back: no plan of this chat is on that day.")
+        #expect(t.last.state == .used && !t.made.isEmpty)
+        #expect(try await undo("2027-04-13").hasPrefix("The plan of Tuesday 13 April is taken back."))
+        #expect(t.last.state == .back && t.made.isEmpty && notes == 0)
+    }
+
     /// Each sentence is what the card shows, and what did not come about is said too.
     @Test func theToolSaysWhatHappened() async throws {
         let t = try Talk()

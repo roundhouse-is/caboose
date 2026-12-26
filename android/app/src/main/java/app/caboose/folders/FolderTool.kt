@@ -46,6 +46,7 @@ object FolderTool {
     fun title(s: app.caboose.agent.ToolStep): String? = "Plan a day".takeIf { s.name == "folder" && runCatching { (Json.parseToJsonElement(s.args) as? JsonObject)?.get("action")?.jsonPrimitive?.contentOrNull }.getOrNull() == PLAN }
     private const val MAX_ADD_MAILS = 5
     private const val RECENT = 10
+    private const val NO_PLAN_BACK = "Nothing was taken back: no plan of this chat is on that day."
     private val json = Json { ignoreUnknownKeys = true }
 
     private val schema = buildJsonObject {
@@ -56,7 +57,7 @@ object FolderTool {
             put("name", p("The folder: its name, the label shown in the folder list, or a case number. Leave it out when the user asks from a folder or a chat about one: that folder is used. Elsewhere leave it out to list all folders, or for tidy with all. For start a short name in the user's words, like Laptop repair"))
             put("search", p("For start: words to find its mails by, up to 4, with commas between them. For read: words to find in its mails"))
             put("words", p("For note, change or plan: the sentence of the user, copied sign by sign"))
-            put("day", p("For plan: the day, like 2027-04-13"))
+            put("day", p("For plan, and for undo of a plan: the day, like 2027-04-13"))
             put("mail", p("For add: up to 5 mail ids from email_search, comma separated. For remove or move: a mail id like m7"))
             put("paper", p("For add: name of a file or photo in this chat, or a Library document"))
             put("entry", p("For change, remove or move: the entry id like e41 from read, or words naming it"))
@@ -120,7 +121,7 @@ object FolderTool {
             CHANGE -> change(s("name"), s("entry"), s("words"), env)
             REMOVE -> remove(s("name"), s("entry"), s("mail"), env)
             START -> start(s("name"), s("search"), env)
-            UNDO -> undo(env)
+            UNDO -> undo(env, s("day"))
             MOVE -> move(s("name"), s("mail"), s("entry"), s("to"), env)
             TIDY -> tidy(s("name"), s("all"), env)
             READ -> read(s("name"), s("search"), env)
@@ -838,16 +839,18 @@ object FolderTool {
     }
 
     /** Takes back the newest receipt of the chat, of any kind (note, add, change, remove). */
-    private suspend fun undo(env: ToolEnv): String {
+    /** With [day] only the plan of that day, since a note about a person can be newer than it. */
+    private suspend fun undo(env: ToolEnv, day: String): String {
         val dao = FolderDesk.dao(env.ctx)
         val msgs = env.db.dao().messagesOnce(env.chat)
         for (m in msgs.asReversed()) {
             if (m.kind != KIND) continue
             DayCard.of(m.content)?.let { c ->
-                if (c.state != DayCard.USED || dao.one(c.folder)?.createdAt != c.createdAt) return@let
+                if (day.isNotEmpty() && c.day != day || c.state != DayCard.USED || dao.one(c.folder)?.createdAt != c.createdAt) return@let
                 if (!planTap(env.ctx, env.db, m, DayCard.BACK)) return@let; env.acted()
                 return "The plan of ${c.named} is taken back. The day is as it was before. Say so in one short sentence."
             }
+            if (day.isNotEmpty()) continue
             val r = receipt(m.content)
             if (r != null) {
                 if (r.undone) continue
@@ -867,6 +870,7 @@ object FolderTool {
             env.acted()
             return "Taken back from the folder ${MailText.header(f.shown)}: ${words(said)}. It is not in the folder any more. Say so in one short sentence."
         }
+        if (day.isNotEmpty()) return NO_PLAN_BACK
         return "Nothing was taken back: nothing that this chat changed is in a folder now."
     }
 

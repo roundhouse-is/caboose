@@ -20,7 +20,7 @@ enum FolderTool {
             ("name", field("The folder: its name, the label shown in the folder list, or a case number. Leave it out when the user asks from a folder or a chat about one: that folder is used. Elsewhere leave it out to list all folders, or for tidy with all. For start a short name in the user's words, like Laptop repair")),
             ("search", field("For start: words to find its mails by, up to 4, with commas between them. For read: words to find in its mails")),
             ("words", field("For note, change or plan: the sentence of the user, copied sign by sign")),
-            ("day", field("For plan: the day, like 2027-04-13")),
+            ("day", field("For plan, and for undo of a plan: the day, like 2027-04-13")),
             ("mail", field("For add: up to 5 mail ids from email_search, comma separated. For remove or move: a mail id like m7")),
             ("paper", field("For add: name of a file or photo in this chat, or a Library document")),
             ("entry", field("For change, remove or move: the entry id like e41 from read, or words naming it")),
@@ -89,7 +89,7 @@ enum FolderTool {
         case removeAction: return try await remove(s("name"), s("entry"), s("mail"), c, desk)
         case moveAction: return try await move(s("name"), s("mail"), s("entry"), s("to"), c, desk)
         case tidyAction: return try await tidy(s("name"), a.yes("all") || s("all").lowercased() == "yes", c, desk)
-        case undoAction: return await undo(c, desk)
+        case undoAction: return await undo(s("day"), c, desk)
         case readAction: return try await read(s("name"), s("search"), c, desk)
         case planAction: return try await plan(s("name"), s("day"), s("words"), c, desk)
         case doctorAction: return doctor(s("name"), s("doctor"), c, desk)
@@ -652,9 +652,10 @@ enum FolderTool {
     }
 
     /// Takes back the newest receipt or noted card of the chat, as Undo on it does.
-    private static func undo(_ c: Chat, _ desk: FolderDesk) async -> String {
+    /// With `day` only the plan of that day, since a note about a person can be newer than it.
+    private static func undo(_ day: String, _ c: Chat, _ desk: FolderDesk) async -> String {
         for s in c.cards().reversed() {
-            guard let f = desk.folder(s.folder) else { continue }
+            guard let f = desk.folder(s.folder), day.isEmpty || s.plan?.day == day else { continue }
             if let p = s.people {
                 guard p.state == .kept, c.unnote(s) else { continue }
                 c.acted()
@@ -681,6 +682,7 @@ enum FolderTool {
                 return "Taken back from the folder \(MailText.header(f.shown)): \(words(said)). It is not in the folder any more. Say so in one short sentence."
             }
         }
+        if !day.isEmpty { return "Nothing was taken back: no plan of this chat is on that day." }
         return "Nothing was taken back: nothing that this chat changed is in a folder now."
     }
 
