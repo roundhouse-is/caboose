@@ -10,10 +10,12 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonObject
 import java.io.IOException
 import java.net.SocketTimeoutException
@@ -120,6 +122,13 @@ class ComputerDesk(
     /** The person asked for a try, and it is under way. */
     val trying: StateFlow<Boolean> = hand
 
+    private val greetings = MutableStateFlow(0)
+    /** How many times a new line to it began while a page is open. What broke off with the one before can go on then. */
+    val greeted: StateFlow<Int> = greetings
+    private val misses = MutableStateFlow(0)
+    /** How many files were asked for that are not there any more. A list from before one of them is old. */
+    val missing: StateFlow<Int> = misses
+
     /** Asks the computer anew. [byHand]: the person wants that. More taps while such a try is under way are the same try. */
     suspend fun refresh(byHand: Boolean = false) {
         if (byHand && !hand.compareAndSet(expect = false, update = true)) return
@@ -145,7 +154,8 @@ class ComputerDesk(
                 val line = open()
                 if (line == null || line !is ComputerChanges) break
                 follow(line, line)
-                line.changed()
+                val out = views.value.let { it.reach == Reach.Here && it.computer?.access != ComputerStanding.In }
+                if (out) withTimeoutOrNull(ComputerBound.OUT) { line.changed() } else line.changed()
             }
         }
     }
@@ -158,6 +168,7 @@ class ComputerDesk(
             val reach = reach(known.pairing) { greet(line, known.pairing).also { use = it.contract }.reach }
             use.also { if (it == null) show(reach, known.pairing) }
         } ?: return
+        greetings.update { it + 1 }
         val end = reach(known.pairing) {
             coroutineScope {
                 val late = launch { delay(bound); throw SocketTimeoutException() }
@@ -303,7 +314,7 @@ class ComputerDesk(
 
     /** Asks for one of the found files. [proof] is the signature of [ContractRules.pickText], made for this file alone. */
     suspend fun take(list: ComputerId, file: ComputerId, proof: String): Said =
-        call(ComputerCall.Take(ComputerTake(list, file, proof)), within = bound * ComputerBound.READS) { r -> Said.TooOld.takeIf { (r as? ComputerCallResult.Fault)?.content?.let { it.why == ComputerWhy.TooMany && it.seconds == null } == true } ?: anyFile(r) }
+        call(ComputerCall.Take(ComputerTake(list, file, proof)), within = bound * ComputerBound.READS) { r -> Said.TooOld.takeIf { (r as? ComputerCallResult.Fault)?.content?.let { it.why == ComputerWhy.TooMany && it.seconds == null } == true } ?: anyFile(r) }.also(::counts)
 
     /**
      * One of the found files, for which the person has searched with [words]. The computer lets go of a list after 10 minutes, or when it brought 200
@@ -317,6 +328,7 @@ class ComputerDesk(
             val again = find(words, key() ?: return Said.NotConfirmed)
             val found = (again as? Said.Found)?.found ?: return again
             val same = found.files.filter { it.name == file.name && it.place == file.place }
+            if (same.isEmpty() && found.notAll == null) return Said.NotThere.also(::counts)
             // Two that are also of one size and time are the same to the person too.
             file = same.singleOrNull() ?: same.firstOrNull { it.bytes == file.bytes && it.changed == file.changed } ?: return Said.TooOld
             list = found.list
@@ -332,7 +344,8 @@ class ComputerDesk(
         call(ComputerCall.List(ComputerList(folder, path, find?.takeIf { it.isNotBlank() }, after)), folder, inside = path.isNotEmpty())
 
     /** Asks for a file of a folder as it is now. [Said.Ready] when its bytes can come. The computer reads all of it before that. */
-    suspend fun open(folder: ComputerId, path: String) = call(ComputerCall.Open(ComputerCallOpenInner(folder, path)), folder, inside = true, within = bound * ComputerBound.READS)
+    suspend fun open(folder: ComputerId, path: String) = call(ComputerCall.Open(ComputerCallOpenInner(folder, path)), folder, inside = true, within = bound * ComputerBound.READS).also(::counts)
+    private fun counts(said: Said) { if (said == Said.NotThere) misses.update { it + 1 } }
 
     /**
      * The bytes of a parcel from [from] on. [Said.Done] when the computer sent all that it has, [Said.NotThere] when it does not have the parcel any
@@ -419,7 +432,8 @@ class ComputerDesk(
         /** The same for [find] and [take], which are about no folder. */
         internal fun anyFile(result: ComputerCallResult?): Said = when ((result as? ComputerCallResult.Fault)?.content?.why) {
             ComputerWhy.NotAllowed -> Said.NotSwitchedOn
-            ComputerWhy.Expired, ComputerWhy.PickNotProved -> Said.TooOld
+            // Changed: it was replaced since, or it is gone.
+            ComputerWhy.Expired, ComputerWhy.PickNotProved, ComputerWhy.Changed -> Said.TooOld
             else -> said(result, inside = true, away = null)
         }
 

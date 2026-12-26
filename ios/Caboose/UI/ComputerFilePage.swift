@@ -15,7 +15,8 @@ struct ComputerFilePage: View {
         page
             .task { await fetch.go() }
             .task { await desk.watch() }
-            .onChange(of: paused) { _, now in if !now { Task { await fetch.back() } } }
+            .onChange(of: paused) { _, now in if !now { Task { await fetch.back(pauseOver: true) } } }
+            .onChange(of: desk.greeted) { Task { await fetch.back() } }
             .onChange(of: phase) { _, now in if now == .active { Task { await fetch.back() } } }
             .onDisappear { Task { await fetch.close() } }
     }

@@ -48,6 +48,8 @@ nonisolated enum ComputerBound {
     static let reads = 60
     /// What this phone says when it goes. The computer can do without it.
     static let goodbye = Duration.seconds(10)
+    /// A computer tells a phone that is out nothing, also not that somebody put it back. So an open page asks again after this.
+    static let out = Duration.seconds(3)
 
     /// What `ask` gives. An answer that takes longer than `most` is a line that broke.
     static func within<T: Sendable>(_ most: Duration, _ ask: @escaping @Sendable () async throws -> T) async throws -> T {

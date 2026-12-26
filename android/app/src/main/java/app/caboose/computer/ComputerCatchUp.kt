@@ -55,6 +55,8 @@ object ComputerBound {
     const val READS = 60
     /** What this phone says when it goes. The computer can do without it. */
     val GOODBYE = 10.seconds
+    /** A computer tells a phone that is out nothing, also not that somebody put it back. So an open page asks again after this. */
+    val OUT = 3.seconds
 
     /** What [ask] gives. An answer that takes longer than [most] is a line that broke. */
     suspend fun <T> within(most: Duration, ask: suspend () -> T): T {

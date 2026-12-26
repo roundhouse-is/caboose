@@ -173,11 +173,11 @@ class ComputerQuestionTest {
         assertEquals(ComputerDesk.Said.TooOld, desk.take("l-1", "l-1-0", "proof")); assertEquals(ComputerCall.Take(ComputerTake("l-1", "l-1-0", "proof")), line.asked.last())
     }
 
-    /** The list was let go of, or brought all that it may. The person has tapped a file, and hears nothing of that. */
+    /** The list was let go of, or brought all that it may, or the file is another one or gone since then. The person has tapped a file, and hears nothing of that. */
     @Test fun aListThatIsOverIsSearchedAgainQuietly() = soon {
         val on = state(Json.parseToJsonElement("""{"can":["folders","fetch"],"you":{"may":{"type":"ownThings","content":{"fetch":true}}}}"""))
         fun found(list: String, vararg places: String) = ComputerFound(list, places.mapIndexed { i, p -> ComputerFoundFile("$list-$i", "Plan.txt", listOf(p), 6, NOW) })
-        for (over in listOf(ComputerWhy.Expired, ComputerWhy.TooMany)) for ((again, end) in listOf(found("l-2", "House", "Documents") to ComputerDesk.Said.Ready(ComputerParcel("p-1", "Plan.txt", 6, "00", NOW)), found("l-2", "House") to ComputerDesk.Said.TooOld)) {
+        for (over in listOf(ComputerWhy.Expired, ComputerWhy.TooMany, ComputerWhy.Changed)) for ((again, end) in listOf(found("l-2", "House", "Documents") to ComputerDesk.Said.Ready(ComputerParcel("p-1", "Plan.txt", 6, "00", NOW)), found("l-2", "House") to ComputerDesk.Said.NotThere, found("l-2", "House").copy(notAll = ComputerNotAll.Time) to ComputerDesk.Said.TooOld)) {
             val line = Scripted(listOf(on)) { call -> when (call) {
                 is ComputerCall.Introduce -> ComputerCallResult.Done; is ComputerCall.Find -> ComputerCallResult.Found(again)
                 is ComputerCall.Take -> if (call.content.list == "l-1") ComputerCallResult.Fault(ComputerFault(over)) else ComputerCallResult.Parcel(ComputerParcel("p-1", "Plan.txt", 6, "00", NOW))
@@ -185,7 +185,7 @@ class ComputerQuestionTest {
             } }
             val desk = desk(line); desk.refresh(); val signed = mutableListOf<String>(); val old = found("l-1", "Documents")
             val pick = desk.Pick("the plan", old.list, old.files[0], { "key" }) { signed += it; "proof ${signed.size}" }
-            assertEquals("$over", end, pick.take()); assertEquals(1, line.asked.count { it is ComputerCall.Find })
+            assertEquals("$over", end, pick.take()); assertEquals("$over", if (end == ComputerDesk.Said.NotThere) 1 else 0, desk.missing.value); assertEquals(1, line.asked.count { it is ComputerCall.Find })
             if (end is ComputerDesk.Said.Ready) { assertEquals(listOf(ContractRules.pickText("c-1", "l-1", "l-1-0"), ContractRules.pickText("c-1", "l-2", "l-2-1")), signed); assertEquals("each has its own proof", 2, line.asked.filterIsInstance<ComputerCall.Take>().map { it.content.proof }.toSet().size) }
         }
     }

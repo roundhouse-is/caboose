@@ -185,8 +185,8 @@ private final class Here {}
         #expect(await desk.take("l-1", "l-1-0", proof: "proof") == .tooOld); #expect(line.asked.last == .take(.init(list: "l-1", file: "l-1-0", proof: "proof")))
     }
 
-    /// The list was let go of, or brought all that it may. The person has tapped a file, and hears nothing of that.
-    @Test(arguments: [ComputerWhy.expired, .tooMany], [true, false]) func aListThatIsOverIsSearchedAgainQuietly(_ over: ComputerWhy, _ there: Bool) async throws {
+    /// The list was let go of, or brought all that it may, or the file is another one or gone since then. The person has tapped a file, and hears nothing of that.
+    @Test(arguments: [ComputerWhy.expired, .tooMany, .changed], [true, false]) func aListThatIsOverIsSearchedAgainQuietly(_ over: ComputerWhy, _ there: Bool) async throws {
         func found(_ list: String, _ places: String...) -> ComputerFound { .init(list: list, files: places.enumerated().map { .init(file: "\(list)-\($0)", name: "Plan.txt", place: [$1], bytes: 6, changed: Int64(Self.now)) }, notAll: nil) }
         let again = there ? found("l-2", "House", "Documents") : found("l-2", "House"), parcel = ComputerParcel(parcel: "p-1", name: "Plan.txt", bytes: 6, sha256: "00", until: Int64(Self.now)), old = found("l-1", "Documents")
         let on = try #require(JSON.parse(#"{"can":["folders","fetch"],"you":{"may":{"type":"ownThings","content":{"fetch":true}}}}"#))
@@ -200,7 +200,7 @@ private final class Here {}
         let desk = try desk(line); await desk.refresh()
         var signed: [String] = []
         let pick = ComputerDesk.Pick(desk, words: "the plan", list: old.list, old.files[0], key: { "key" }) { signed.append($0); return "proof \(signed.count)" }
-        #expect(await pick.take() == (there ? .ready(parcel) : .tooOld))
+        #expect(await pick.take() == (there ? .ready(parcel) : .notThere)); #expect(desk.missing == (there ? 0 : 1))
         #expect(line.asked.filter { if case .find = $0 { true } else { false } }.count == 1)
         if there { #expect(signed == [ContractRules.pickText(computer: "c-1", list: "l-1", file: "l-1-0"), ContractRules.pickText(computer: "c-1", list: "l-2", file: "l-2-1")].compactMap { $0 }) }
     }

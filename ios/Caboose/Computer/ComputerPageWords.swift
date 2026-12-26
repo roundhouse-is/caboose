@@ -30,7 +30,7 @@ nonisolated enum ComputerPageWords {
     static let own = "Caboose's folder"
     static let asks = "Before Caboose changes anything in one of your folders, it asks. In its own it does not."
     /// The page of a phone in the app there has a button with these words.
-    static let addThereHow = "Open Caboose there, then this phone, then Add a folder."
+    static let addThereHow = "Open Caboose there, then this phone, then Folders or Add a folder."
     // The labels of the app there, word for word.
     static let allFiles = "All my files"
     private static let switchIt = "switch on \(allFiles) under More of this computer"

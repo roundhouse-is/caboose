@@ -206,7 +206,7 @@ actor ComputerPart {
     @ObservationIgnored private var sum = ""
     /// The size of that file, and until the computer named it the one in the list.
     @ObservationIgnored private var total: Int64
-    /// Whether `ask` asks the person for face, finger or code. It does so only after a tap, because that alone puts the page to the front again.
+    /// Whether `ask` asks the person for face, finger or code. It does so only after a tap or a pause, because that alone puts the page to the front again.
     private let confirms: Bool
     /// Whether the computer may still be asked for the file, see `confirms`.
     @ObservationIgnored private var mayAsk = true
@@ -255,9 +255,11 @@ actor ComputerPart {
     /// It ended with the connection, perhaps before the first byte, while the computer was still reading the file.
     private var lost: Bool { switch step { case .not(.brokeOff), .not(.there(.notReached)): true; default: false } }
 
-    /// The app is in front again, or a pause is over. What ended with the connection in the meantime goes on by itself. The phone can hear of the
-    /// break only after this.
-    func back() async { if run != nil { returned = true } else if goesOn, lost || pauses { await go(mobileToo: false, tapped: false) } }
+    /// The app is in front again, a new line began, or a pause is over. What ended with the connection in the meantime goes on by itself. The phone
+    /// can hear of the break only after this. The end of a pause comes once, so it may ask for the person, see `confirms`.
+    func back(pauseOver: Bool = false) async {
+        if run != nil { returned = true } else if pauses ? goesOn || pauseOver : goesOn && lost { await go(mobileToo: false, tapped: pauses && pauseOver) }
+    }
     private var pauses: Bool { if case .not(.there(let said)) = step { said.isPause } else { false } }
 
     /// See `ComputerPart`.

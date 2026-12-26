@@ -442,13 +442,19 @@ private struct AnyFilePage: View {
     @State private var searched = ""
     @State private var going = false
     @State private var said: ComputerDesk.Said?
+    /// How many were gone when this page looked last, see `ComputerDesk.missing`.
+    @State private var missing = 0
     @FocusState private var typing: Bool
     init(shelf: ComputerShelf, id: ComputerId, open: @escaping (ComputerAt) -> Void) { self.shelf = shelf; self.id = id; self.open = open }
 
     private var blank: Bool { words.allSatisfy(\.isWhitespace) }
     private func search() {
         guard !going, !blank, locks == true else { return }
-        going = true; said = nil; searched = words; typing = false
+        searched = words; typing = false
+        look()
+    }
+    private func look() {
+        going = true; said = nil
         Task { let mine = await key.open(id); locks = mine != nil; if let mine { said = await shelf.desk(id).find(searched, pickKey: mine) }; going = false }
     }
 
@@ -463,6 +469,8 @@ private struct AnyFilePage: View {
         .onSubmit(search)
         // The person may set a code in the settings of the phone and come back.
         .task(id: phase) { if phase == .active { locks = await key.open(id) != nil } }
+        // The list has a file that is gone.
+        .task(id: desk.missing) { if missing != desk.missing { missing = desk.missing; if !going, case .found? = said { look() } } }
         // Switched on again there: the page of before that says nothing any more.
         .onChange(of: view.allFiles) { _, _ in if said == .notSwitchedOn { said = nil } }
         .task(id: id) { await desk.watch() }.modifier(Online(on: $network))
@@ -505,7 +513,7 @@ struct MayBeOff: ButtonStyle {
 /// What lies in a folder, or below it after `steps`.
 private struct ComputerFolderPage: View {
     let shelf: ComputerShelf, id: ComputerId, folder: ComputerId, steps: [ComputerWayStep], open: (ComputerAt) -> Void, onGone: () -> Void
-    private struct Ask: Equatable { let find: String, round: Int, away: Bool }
+    private struct Ask: Equatable { let find: String, round: Int, missing: Int, away: Bool }
     @State private var find = ""
     @State private var round = 0
     @State private var network = true
@@ -555,7 +563,7 @@ private struct ComputerFolderPage: View {
         .task(id: id) { await desk.watch() }.modifier(Online(on: $network))
     }
 
-    private var ask: Ask { Ask(find: find, round: round, away: shelf.desk(id).view.folders?.first { $0.id == folder }?.away != nil) }
+    private var ask: Ask { Ask(find: find, round: round, missing: shelf.desk(id).missing, away: shelf.desk(id).view.folders?.first { $0.id == folder }?.away != nil) }
 
     private func row(_ i: ComputerItem) -> some View {
         let name = ComputerText.clean(i.name, ComputerText.file)

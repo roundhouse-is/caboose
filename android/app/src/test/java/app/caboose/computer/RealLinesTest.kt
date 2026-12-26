@@ -271,6 +271,30 @@ class RealLinesTest {
         assertEquals(KeyIs.Gone, store.keyIs(ID))
     }
 
+    /** The computer says nothing to a phone that is out, and its line stays as it is. */
+    @Test fun aPhoneThatIsPutBackIsSeenOnTheOpenPage() = soon {
+        val lines = lines(); val computer = connected(lines); val desk = desk(lines)
+        computer.standing = ComputerStanding.Removed(ComputerStandingRemovedInner(NOW + 1000))
+        val page = launch(Dispatchers.Default) { desk.watch() }
+        desk.view.first { it.computer?.access is ComputerStanding.Removed && it.reach == ComputerDesk.Reach.Here }
+        computer.standing = ComputerStanding.In
+        desk.view.first { it.computer?.access == ComputerStanding.In && it.folders != null }
+        computer.asked.clear(); kotlinx.coroutines.delay(ComputerBound.OUT + 500.milliseconds)
+        assertEquals("a phone that is in hears it by itself", emptyList<String>(), computer.asked); page.cancel()
+    }
+
+    /** What the pages go by when they read a list again, or let a file go on. */
+    @Test fun thePagesHearOfANewLineAndOfWhatIsGone() = soon {
+        val lines = lines(); val computer = connected(lines); val desk = desk(lines)
+        val page = launch(Dispatchers.Default) { desk.watch() }
+        desk.view.first { it.reach == ComputerDesk.Reach.Here && it.folders != null }; val first = desk.greeted.value; assertTrue(first > 0)
+        computer.loses(WhyNot.BROKE); computer.goes(LineIs.OPEN); desk.greeted.first { it > first }; page.cancel()
+        computer.says = { buildJsonObject { put("type", "fault"); putJsonObject("content") { put("why", "notFound") } } }
+        assertEquals(ComputerDesk.Said.NotThere, desk.list("f-1", "Old")); assertEquals("a list would be read again and again", 0, desk.missing.value)
+        assertEquals(ComputerDesk.Said.NotThere, desk.open("f-1", "Plan.txt")); assertEquals(1, desk.missing.value)
+        assertEquals(ComputerDesk.Said.NotThere, desk.take("l-1", "l-1-0", "proof")); assertEquals(2, desk.missing.value)
+    }
+
     @Test fun afterTooMuchNobodyCutsThePauseShort() = soon {
         val lines = lines(); val computer = connected(lines); val line = lines.line(ID, "key-1")!!
         computer.opens = false; computer.loses(WhyNot.TOO_MUCH); val dials = computer.dials

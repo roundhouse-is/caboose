@@ -443,7 +443,8 @@ private fun FolderPage(id: String, folder: String, name: String, onBack: () -> U
     val title = path.lastOrNull()?.name ?: if (own) ComputerPageWords.OWN else shared?.name ?: ComputerPageWords.FOLDERS
     fun up() { if (path.isEmpty()) onBack() else { path = path.dropLast(1); find = "" } }
     BackHandler(enabled = path.isNotEmpty()) { up() }
-    LaunchedEffect(path, find, round, shared?.away != null) { listing.look(path.lastOrNull()?.path.orEmpty(), find) }
+    val missing by desk.missing.collectAsStateWithLifecycle()
+    LaunchedEffect(path, find, round, missing, shared?.away != null) { listing.look(path.lastOrNull()?.path.orEmpty(), find) }
     val standing = view.standing(network, seconds())?.worker
     val paused = standing is Standing.Paused
     LaunchedEffect(paused) { if (!paused) listing.goesOn() }
@@ -501,11 +502,14 @@ private fun AnyFilePage(id: String, name: String, onBack: () -> Unit) {
     var searched by remember { mutableStateOf("") }
     // Switched on again there: what was said before that counts for nothing.
     LaunchedEffect(view.allFiles) { if (said == ComputerDesk.Said.NotSwitchedOn) said = null }
-    fun search() {
-        if (going || words.isBlank()) return
-        going = true; said = null; searched = words; keys?.hide()
+    fun look() {
+        going = true; said = null
         scope.launch { val mine = key.public(id); locks = mine != null; said = mine?.let { desk.find(searched, it) }; going = false }
     }
+    fun search() { if (!going && words.isNotBlank()) { searched = words; keys?.hide(); look() } }
+    // The list has a file that is gone.
+    val missing by desk.missing.collectAsStateWithLifecycle()
+    LaunchedEffect(missing) { if (!going && said is ComputerDesk.Said.Found) look() }
     opened?.let { file -> ComputerFilePage(desk, file, name, { ComputerFetch.of(it, desk, id, searched, file.first, file.second, key, name) }) { opened = null }; return }
     ComputerPage(ComputerPageWords.ALL_FILES, onBack) {
         Top(desk, view, standing, name)

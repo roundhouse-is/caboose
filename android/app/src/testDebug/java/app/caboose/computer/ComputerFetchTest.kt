@@ -100,6 +100,18 @@ class ComputerFetchTest {
         under = { pretend.set("anyfile+cut") }; f.go(); assertEquals(2, hands); assertEquals(2, from.size); assertEquals(PretendComputers.NOTES, f.here.file.readText()); f.close()
     }
 
+    /** The end of a pause asks for the hand once. Coming back to the page during it does not, because the question itself does that. */
+    @Test fun aPickedFileGoesOnAfterAPause() = runBlocking<Unit> {
+        var hands = 0; var pause = true; val words = PretendComputers.NOTES.toByteArray()
+        val sum = java.security.MessageDigest.getInstance("SHA-256").digest(words).joinToString("") { "%02x".format(it) }
+        lateinit var f: ComputerFetch; val paused = ComputerDesk.Said.Paused(NOW + 3600)
+        f = ComputerFetch(item("Notes.txt"), { check(++hands < 5) { "asked again and again" }; f.back(); if (pause) paused else ComputerDesk.Said.Ready(ComputerParcel("p-1", "Notes.txt", words.size.toLong(), sum, NOW)) },
+            { _, _, take -> take(words); ComputerDesk.Said.Done }, {}, here, { free }, { mobile }, confirms = true)
+        f.go(); assertEquals(ComputerFetch.Why.There(paused), f.why); f.back(); assertEquals("coming back asks nobody", 1, hands)
+        f.back(pauseOver = true); assertEquals("a new pause", ComputerFetch.Why.There(paused), f.why); assertEquals(2, hands)
+        pause = false; f.back(pauseOver = true); assertEquals(PretendComputers.NOTES, f.here.file.readText()); assertEquals(3, hands); f.close()
+    }
+
     @Test fun aTapBringsTheFileAndLeavingTakesItAway() = runBlocking {
         connect(); val f = fetch("Notes.txt"); assertEquals(emptyList<String>(), opened)
         f.go()

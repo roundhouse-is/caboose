@@ -110,7 +110,7 @@ class ComputerFetch(
     private val opens: (File) -> Boolean = { true },
     /** Whether the computer paused, asked when the bytes end too early. */
     private val paused: suspend () -> ComputerDesk.Said.Paused? = { null },
-    /** Whether [ask] may ask the person for face, finger or PIN. It does so only after a tap, because that alone puts the page to the front again. */
+    /** Whether [ask] may ask the person for face, finger or PIN. It does so only after a tap or a pause, because that alone puts the page to the front again. */
     private val confirms: Boolean = false,
 ) {
     sealed interface Step {
@@ -169,8 +169,15 @@ class ComputerFetch(
     /** It ended with the connection, perhaps before the first byte, while the computer was still reading the file. */
     private val lost get() = (steps.value as? Step.Not)?.why is Why.BrokeOff || said == ComputerDesk.Said.NotReached
 
-    /** The app is in front again, or a pause is over. What ended with the connection in the meantime goes on by itself. The phone can hear of the break only after this. */
-    suspend fun back() { returned = true; if (goesOn && (lost || said is ComputerDesk.Said.Paused)) run(mobileToo = false, tapped = false) }
+    /**
+     * The app is in front again, a new line began, or a pause is over. What ended with the connection in the meantime goes on by itself. The phone
+     * can hear of the break only after this. The end of a pause comes once, so it may ask for the person, see [confirms].
+     */
+    suspend fun back(pauseOver: Boolean = false) {
+        returned = true
+        val paused = said is ComputerDesk.Said.Paused
+        if (if (paused) goesOn || pauseOver else goesOn && lost) run(mobileToo = false, tapped = paused && pauseOver)
+    }
 
     /** The page is left. Nothing of it stays, but for what was kept. */
     suspend fun close() = withContext(NonCancellable + Dispatchers.IO) { one.withLock { dir.deleteRecursively() } }

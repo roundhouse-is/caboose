@@ -52,7 +52,7 @@ object ComputerPageWords {
     const val ASKS = "Before Caboose changes anything in one of your folders, it asks. In its own it does not."
     const val ADD_THERE = "Add folders at the computer."
     /** The page of a phone in the app there has a button with these words. */
-    const val ADD_THERE_HOW = "Open Caboose there, then this phone, then Add a folder."
+    const val ADD_THERE_HOW = "Open Caboose there, then this phone, then Folders or Add a folder."
     // The labels of the app there, word for word.
     const val ALL_FILES = "All my files"
     private const val SWITCH = "switch on $ALL_FILES under More of this computer"

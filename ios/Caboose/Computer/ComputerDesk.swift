@@ -169,6 +169,10 @@ nonisolated protocol ComputerChanges: Sendable {
     private(set) var view: View
     /// The person asked for a try, and it is under way.
     private(set) var trying = false
+    /// How many times a new line to it began while a page is open. What broke off with the one before can go on then.
+    private(set) var greeted = 0
+    /// How many files were asked for that are not there any more. A list from before one of them is old.
+    private(set) var missing = 0
     private let store: ComputerStore, id: ComputerId, line: (ComputerId, String) -> (any ComputerLine)?, bound: Duration, now: () -> Int
 
     /// `bound` is the longest that one answer may take, see `ComputerBound`.
@@ -226,7 +230,8 @@ nonisolated protocol ComputerChanges: Sendable {
         if asking > 0 { await last?.value } else if !(open() is any ComputerChanges) { await refresh() }
         while !Task.isCancelled, let line = open(), let news = line as? any ComputerChanges {
             await follow(line, news)
-            do { try await news.changed() } catch { return }
+            if view.reach == .here, view.computer?.access != .in { try? await ComputerBound.within(ComputerBound.out) { try await news.changed() } }
+            else { do { try await news.changed() } catch { return } }
         }
     }
 
@@ -240,6 +245,7 @@ nonisolated protocol ComputerChanges: Sendable {
             return hello
         }
         guard let contract = hello?.contract else { return }
+        greeted += 1
         let after = (try? store.book[id])??.seen ?? 0, once = Once()
         let end = await hear(known.pairing) {
             let work = Task {
@@ -408,11 +414,12 @@ nonisolated protocol ComputerChanges: Sendable {
 
     /// Asks for one of the found files. `proof` is the signature of `ContractRules.pickText`, made for this file alone.
     func take(_ list: ComputerId, _ file: ComputerId, proof: String) async -> Said {
-        await call(.take(.init(list: list, file: file, proof: proof)), within: bound * ComputerBound.reads) {
+        counts(await call(.take(.init(list: list, file: file, proof: proof)), within: bound * ComputerBound.reads) {
             if case .fault(let f)? = $0, f.why == .tooMany, f.seconds == nil { return .tooOld }
             return Self.anyFile($0)
-        }
+        })
     }
+    @discardableResult fileprivate func counts(_ said: Said) -> Said { if said == .notThere { missing += 1 }; return said }
 
     /// One of the found files, for which the person has searched with `words`. The computer lets go of a list after 10 minutes, or when it brought
     /// 200 files. Then the same is searched again without a word, and it has to be the same file in the same place. The same when the key is
@@ -431,6 +438,7 @@ nonisolated protocol ComputerChanges: Sendable {
             let again = await desk.find(words, pickKey: mine)
             guard case .found(let found) = again else { return again }
             let same = found.files.filter { $0.name == file.name && $0.place == file.place }
+            if same.isEmpty, found.notAll == nil { return desk.counts(.notThere) }
             // Two that are also of one size and time are the same to the person too.
             guard let one = same.count == 1 ? same[0] : same.first(where: { $0.bytes == file.bytes && $0.changed == file.changed }) else { return .tooOld }
             file = one; list = found.list
@@ -449,7 +457,8 @@ nonisolated protocol ComputerChanges: Sendable {
     static func anyFile(_ result: ComputerCallResult?) -> Said {
         if case .fault(let f)? = result {
             if f.why == .notAllowed { return .notSwitchedOn }
-            if f.why == .expired || f.why == .pickNotProved { return .tooOld }
+            // Changed: it was replaced since, or it is gone.
+            if f.why == .expired || f.why == .pickNotProved || f.why == .changed { return .tooOld }
         }
         return said(result, inside: true, away: nil)
     }
@@ -460,7 +469,7 @@ nonisolated protocol ComputerChanges: Sendable {
     }
 
     /// Asks for a file of a folder as it is now. `.ready` when its bytes can come. The computer reads all of it before that.
-    func open(_ folder: ComputerId, _ path: String) async -> Said { await call(.open(.init(folder: folder, path: path)), folder, inside: true, within: bound * ComputerBound.reads) }
+    func open(_ folder: ComputerId, _ path: String) async -> Said { counts(await call(.open(.init(folder: folder, path: path)), folder, inside: true, within: bound * ComputerBound.reads)) }
 
     /// Rings when the next piece of a file does not come.
     private final class Bell {

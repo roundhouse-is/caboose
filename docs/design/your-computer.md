@@ -48,7 +48,7 @@ Connecting never replaces a computer that this phone has:
 | Another computer | It stands beside the first. After Connect again the page asks whether the old one goes, and only the person removes it |
 | The known name of a computer with another key | It is refused. Nothing is stored, and the known one stays as it is |
 
-A person can disconnect on the phone at any time. A phone can also be removed at the computer, which works at once, and can be put back there within 7 days. Disconnecting deletes the phone's website sign-ins, tasks and copies at the computer. Files in Caboose's folder stay. If the computer cannot be reached, that happens when it is next online.
+A person can disconnect on the phone at any time. A phone can also be removed at the computer, which works at once, and can be put back there within 7 days. An open page on the phone shows that within seconds. Disconnecting deletes the phone's website sign-ins, tasks and copies at the computer. Files in Caboose's folder stay. If the computer cannot be reached, that happens when it is next online.
 
 The phone always opens the line. A computer never reaches a phone that has not called it. So a result can wait at the computer until the phone calls, and a notice can come late, above all on an iPhone, where iOS decides when a closed app may run.
 
@@ -108,8 +108,9 @@ A person who shares a folder shares all of it, so every file in it can be fetche
 | The computer has to read it first | The phone waits up to half an hour for the first byte, because a large file on a slow disk takes minutes. A line that is lost ends the wait at once, and coming back to the app asks again |
 | The computer refuses its size | That the limit is on the computer. Its first versions send at most 4 GB |
 | It has more than 20 MB and the phone is on mobile data | It asks once, because that can cost money, and only when there is room for it. The app had no rule for files, only the same question for the download of the speech model |
-| The connection breaks off | It says how much is here. **Try again** goes on from there, and so does coming back to the app |
+| The connection breaks off | It says how much is here. It goes on from there by itself when the computer is reached again or the app is opened again, and **Try again** does it at once |
 | The computer is paused in the middle | It says so. The part that came is thrown away, and the file is fetched anew once the pause is over |
+| The file is gone | It says so. The list is read again, also the one of a search, so the way back shows what is there now |
 | The file was changed there in the meantime | It is fetched anew. The computer names a checksum, and a part is used only for the same one |
 | What came does not fit the checksum | The file arrived damaged. Nothing of it is shown |
 | It could not be fetched | The reason: gone, its folder is not there, not allowed, not reached, paused, later, this phone was removed, no space there or here. It is never shown as empty |
@@ -134,10 +135,10 @@ The phone finds any file of the computer only while **All my files** is on for i
 | It is off | One sentence behind the way to add a folder, which is the smaller step: where the switch is. There is no button that could only fail |
 | It is switched on there | **All my files** stands under the folders at once. It leads to a search by name. The computer does at most two searches at a time, so a tap on **Search** begins one, not each letter |
 | Something was found | Name, place and size, the newest first, and whether there may be more. Only the person sees this list |
-| The person taps a file | The phone asks for face, finger or PIN, and says which file comes from where. That holds for 5 minutes, as in [Your health](health-folder.md), for every file and every computer. The phone signs for each file by itself, with a key that opens only after that, and never sends the same signature twice. Each computer has a key of its own, which goes when the computer is disconnected. When the computer cannot be reached, only a tap asks again. Then the file comes like one of a folder |
+| The person taps a file | The phone asks for face, finger or PIN, and says which file comes from where. That holds for 5 minutes, as in [Your health](health-folder.md), for every file and every computer. The phone signs for each file by itself, with a key that opens only after that, and never sends the same signature twice. Each computer has a key of its own, which goes when the computer is disconnected. When the computer cannot be reached, only a tap asks again. After a pause the phone asks once by itself. Then the file comes like one of a folder |
 | The person does not confirm it | Nothing is fetched, and **Try again** asks once more |
 | The phone has no screen lock | It says that it needs one. There is no search |
-| The list is older than 10 minutes, or has brought 200 files, or the phone has a new key since a new screen lock | The computer does not take the list or the key any more. The phone searches for the same words again, with its key of now, and takes the file of the same name in the same place, without a word. Where two are there, size and time tell them apart. When it is not there, the phone says to search again |
+| The list is older than 10 minutes, or has brought 200 files, or the file was replaced since then, or the phone has a new key since a new screen lock | The computer does not take the list or the key any more. The phone searches for the same words again, with its key of now, and takes the file of the same name in the same place, without a word. Where two are there, size and time tell them apart. When it is not there any more, the phone says that it is gone and reads the list again. When the computer could not look everywhere, it says to search again |
 | It is switched off while the page is open | The page says so, with both ways to change it |
 
 The words name the switch and its place as the app on the computer does. They stand in one place in the code of each phone.

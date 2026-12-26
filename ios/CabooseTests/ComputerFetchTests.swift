@@ -70,6 +70,19 @@ private final class Here {}
         hand.under = { [pretend] in pretend.set("anyfile+cut") }; await f.go(); #expect(hand.hands == 2 && real.from.count == 2); #expect(try text(f) == PretendComputers.notes); await f.close()
     }
 
+    /// The end of a pause asks for the hand once. Coming back to the page during it does not, because the question itself does that.
+    @Test(.timeLimit(.minutes(1))) func aPickedFileGoesOnAfterAPause() async throws {
+        final class Box { var hands = 0, pause = true; weak var fetch: ComputerFetch? }
+        let box = Box(), words = Data(PretendComputers.notes.utf8), sum = SHA256.hash(data: words).map { String(format: "%02x", $0) }.joined(), paused = ComputerDesk.Said.paused(until: 1_798_103_600)
+        let f = ComputerFetch(ComputerItem(name: "Notes.txt", path: "Notes.txt", files: nil, bytes: 1, changed: 1),
+                              ask: { box.hands += 1; if box.hands < 5 { await box.fetch?.back() }; return box.pause ? paused : .ready(ComputerParcel(parcel: "p", name: "Notes.txt", bytes: Int64(words.count), sha256: sum, until: 0)) },
+                              bytes: { _, _, take in try? await take(words); return .done }, have: { _ in }, part: ComputerPart(here), free: { self.free }, mobile: { false }, confirms: true)
+        box.fetch = f
+        await f.go(); #expect(f.step == .not(.there(paused))); await f.back(); #expect(box.hands == 1, "coming back asks nobody")
+        await f.back(pauseOver: true); #expect(f.step == .not(.there(paused)), "a new pause"); #expect(box.hands == 2)
+        box.pause = false; await f.back(pauseOver: true); #expect(try text(f) == PretendComputers.notes); #expect(box.hands == 3); await f.close()
+    }
+
     /// A key that only did not open just now stays: the computer knows this one.
     @Test func onlyADeadKeyIsTakenAway() {
         #expect(PhonePickKey.isDead(NSError(domain: TKErrorDomain, code: TKError.Code.corruptedData.rawValue)) && PhonePickKey.isDead(TKError(.objectNotFound)))

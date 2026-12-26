@@ -359,6 +359,32 @@ private final class Here {}
         #expect(try store.keyIs(Self.id) == .gone)
     }
 
+    /// The computer says nothing to a phone that is out, and its line stays as it is.
+    @Test func aPhoneThatIsPutBackIsSeenOnTheOpenPage() async throws {
+        let rig = try Rig(), store = store(), computer = try await connected(rig, store), desk = desk(rig, store)
+        computer.its.change { $0.standing = .removed(.init(until: Int64(Self.now + 1000))) }
+        let page = Task { await desk.watch() }; defer { page.cancel() }
+        try await until { if case .removed = desk.view.computer?.access { desk.view.reach == .here } else { false } }
+        computer.its.change { $0.standing = .in }
+        try await until { desk.view.computer?.access == .in && desk.view.folders != nil }
+        computer.its.change { $0.asked = [] }; try await Task.sleep(for: ComputerBound.out + .milliseconds(500))
+        #expect(computer.its.value.asked == [], "a phone that is in hears it by itself")
+    }
+
+    /// What the pages go by when they read a list again, or let a file go on.
+    @Test func thePagesHearOfANewLineAndOfWhatIsGone() async throws {
+        let rig = try Rig(), store = store(), computer = try await connected(rig, store), desk = desk(rig, store)
+        let page = Task { await desk.watch() }
+        try await until { desk.view.reach == .here && desk.view.folders != nil }
+        let first = desk.greeted; #expect(first > 0)
+        computer.loses(.broke); computer.goes(.open); try await until { desk.greeted > first }; page.cancel()
+        let gone = JSON.parse(#"{"type":"fault","content":{"why":"notFound"}}"#)
+        computer.its.change { $0.says = { _ in gone } }
+        #expect(await desk.list("f-1", "Old") == .notThere); #expect(desk.missing == 0, "a list would be read again and again")
+        #expect(await desk.open("f-1", "Plan.txt") == .notThere); #expect(desk.missing == 1)
+        #expect(await desk.take("l-1", "l-1-0", proof: "proof") == .notThere); #expect(desk.missing == 2)
+    }
+
     @Test func afterTooMuchNobodyCutsThePauseShort() async throws {
         let rig = try Rig(), computer = try await connected(rig, store()), line = try rig.line()
         computer.its.change { $0.opens = false }; computer.loses(.tooMuch); let dials = computer.its.value.dials

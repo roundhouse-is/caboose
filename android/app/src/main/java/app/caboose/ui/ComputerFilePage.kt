@@ -75,8 +75,12 @@ internal fun ComputerFilePage(desk: ComputerDesk, file: Any, computer: String, m
     val paused = view.pause(System.currentTimeMillis() / 1000) != null
     // Opening the page is no way back to it.
     val waits = remember(fetch) { mutableStateOf(false) }
-    LaunchedEffect(paused) { if (paused) waits.value = true else if (waits.value) fetch.back() }
-    LaunchedEffect(fetch, owner) { var opens = true; owner.repeatOnLifecycle(Lifecycle.State.RESUMED) { if (opens) opens = false else fetch.back() } }
+    // Each goes on in the page, because what starts it may change again while the file comes.
+    LaunchedEffect(paused) { if (paused) waits.value = true else if (waits.value) scope.launch { fetch.back(pauseOver = true) } }
+    val greeted by desk.greeted.collectAsStateWithLifecycle()
+    val first = remember(fetch) { desk.greeted.value }
+    LaunchedEffect(greeted) { if (greeted != first) scope.launch { fetch.back() } }
+    LaunchedEffect(fetch, owner) { var opens = true; owner.repeatOnLifecycle(Lifecycle.State.RESUMED) { if (opens) opens = false else scope.launch { fetch.back() } } }
     DisposableEffect(fetch) { onDispose { ContextEngine.scope.launch { copies.forEach { it.await() }; fetch.close() } } }
     BackHandler(onBack = onBack)
 
