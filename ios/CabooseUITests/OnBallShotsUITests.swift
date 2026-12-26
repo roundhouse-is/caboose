@@ -269,8 +269,9 @@ final class OnBallShotsUITests: ScreenTest {
         let home = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         func there(_ s: String) -> XCUIElement { home.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", s)).firstMatch }
         if nav == "onballnoticetoday" {
-            // What is due at once came while Caboose was open. A swipe shows it, as it does all that came before the iPhone was locked.
-            if !there(titles[0].value).waitForExistence(timeout: 25) { home.swipeUp() }
+            // What is due at once came while Caboose was open. iOS then keeps it below the new ones, where a swipe shows it, and the first
+            // swipe can go to a screen that has gone dark.
+            for _ in 0..<3 where !there(titles[0].value).waitForExistence(timeout: 3) { home.swipeUp() }
         } else {
             // Those of the launch before go first.
             for (_, title) in titles { XCTAssertTrue(there(title).waitForNonExistence(timeout: 15), "\(title) of the launch before still stands") }
