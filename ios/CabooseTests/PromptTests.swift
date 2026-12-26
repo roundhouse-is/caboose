@@ -74,7 +74,7 @@ struct PromptTests {
 
     @Test(arguments: ["hi", "When is the next train to Bern", "Wann geht der n\u{e4}chste Zug nach Bern", "\u{6b21}\u{306e}\u{96fb}\u{8eca}\u{306f}"])
     func everyMessageHasTheTimeInAnyLanguage(_ text: String) {
-        #expect(Prompt.tail(text, system: "", memories: [], now: friday + 18 * 86_400, zone: gmt).hasPrefix("\n\n[Background, do not mention unless asked. Now: Tue 29 Dec 2026, 10:00 Z. Next days: Wed 30 Dec, Thu 31 Dec, Fri 1 Jan, Sat 2 Jan, Sun 3 Jan, Mon 4 Jan. Write"))
+        #expect(Prompt.tail(text, system: "", memories: [], now: friday + 18 * 86_400, zone: gmt).hasPrefix("\n\n[Background, do not mention unless asked. Now: Tue 29 Dec 2026, 10:00 Z. Next days: tomorrow Wed 30 Dec, Thu 31 Dec, Fri 1 Jan, Sat 2 Jan, Sun 3 Jan, Mon 4 Jan. Write"))
     }
     /// The name of a zone has a city in it, which models took for where the person is. The change of the clocks is said, so that a time months ahead is right.
     @Test(arguments: [("Europe/Vienna", "11:00 GMT+01:00, from 28 Mar GMT+02:00"), ("Europe/Lisbon", "10:00 GMT, from 28 Mar GMT+01:00"), ("Asia/Tokyo", "19:00 GMT+09:00")])

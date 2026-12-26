@@ -98,7 +98,8 @@ class PlanTest {
     @Test fun tailCarriesTheTimeInEveryLanguage() = listOf("remind me tomorrow", "When is the next train to Bern", "Wann geht der nächste Zug nach Bern", "次の電車は").forEach {
         assertTrue(it, buildTail(it, "sys", emptyList(), at).contains("Now: Wed 2 Jan 2030, 09:05 UTC"))
     }
-    @Test fun theNextDaysHaveTheirWeekday() = assertTrue(buildTail("hi", "sys", emptyList(), ZonedDateTime.of(2026, 12, 29, 23, 5, 0, 0, ZoneId.of("UTC"))).contains("UTC. Next days: Wed 30 Dec, Thu 31 Dec, Fri 1 Jan, Sat 2 Jan, Sun 3 Jan, Mon 4 Jan."))
+    /** Without the word, a model said "tomorrow, Monday 28 December" on a Saturday in 11 of 12 answers, and set the reminder for it. */
+    @Test fun theNextDaysHaveTheirWeekdayAndTomorrowItsName() = assertTrue(buildTail("hi", "sys", emptyList(), ZonedDateTime.of(2026, 12, 29, 23, 5, 0, 0, ZoneId.of("UTC"))).contains("UTC. Next days: tomorrow Wed 30 Dec, Thu 31 Dec, Fri 1 Jan, Sat 2 Jan, Sun 3 Jan, Mon 4 Jan."))
     /** The name of a zone has a city in it, which models took for where the person is. The change of the clocks is said, so that a time months ahead is right. */
     @Test fun theTimeSaysHowFarItIsFromOthersAndNamesNoCity() {
         fun said(zone: String, from: ZonedDateTime = at) = buildTail("hi", "sys", emptyList(), from.withZoneSameInstant(ZoneId.of(zone))).substringBefore(". Next days")

@@ -3110,7 +3110,7 @@
      }
     },
     {
-     "tail": "[Background, do not mention unless asked. Now: Wed 16 Dec 2026, 23:41 GMT+09:00. Next days: Thu 17 Dec, Fri 18 Dec, Sat 19 Dec, Sun 20 Dec, Mon 21 Dec, Tue 22 Dec.]"
+     "tail": "[Background, do not mention unless asked. Now: Wed 16 Dec 2026, 23:41 GMT+09:00. Next days: tomorrow Thu 17 Dec, Fri 18 Dec, Sat 19 Dec, Sun 20 Dec, Mon 21 Dec, Tue 22 Dec.]"
     },
     {
      "server": {
@@ -3196,7 +3196,7 @@
      }
     },
     {
-     "tail": "[Background, do not mention unless asked. Now: Thu 17 Dec 2026, 00:05 GMT+09:00. Next days: Fri 18 Dec, Sat 19 Dec, Sun 20 Dec, Mon 21 Dec, Tue 22 Dec, Wed 23 Dec.]"
+     "tail": "[Background, do not mention unless asked. Now: Thu 17 Dec 2026, 00:05 GMT+09:00. Next days: tomorrow Fri 18 Dec, Sat 19 Dec, Sun 20 Dec, Mon 21 Dec, Tue 22 Dec, Wed 23 Dec.]"
     },
     {
      "server": {
@@ -3295,7 +3295,7 @@
       "content": [
        {
         "type": "input_text",
-        "text": "[Background, do not mention unless asked. Now: Wed 16 Dec 2026, 23:41 GMT+09:00. Next days: Thu 17 Dec, Fri 18 Dec, Sat 19 Dec, Sun 20 Dec, Mon 21 Dec, Tue 22 Dec.]"
+        "text": "[Background, do not mention unless asked. Now: Wed 16 Dec 2026, 23:41 GMT+09:00. Next days: tomorrow Thu 17 Dec, Fri 18 Dec, Sat 19 Dec, Sun 20 Dec, Mon 21 Dec, Tue 22 Dec.]"
        }
       ]
      }
@@ -3311,7 +3311,7 @@
       "content": [
        {
         "type": "input_text",
-        "text": "[Background, do not mention unless asked. Now: Thu 17 Dec 2026, 00:05 GMT+09:00. Next days: Fri 18 Dec, Sat 19 Dec, Sun 20 Dec, Mon 21 Dec, Tue 22 Dec, Wed 23 Dec.]"
+        "text": "[Background, do not mention unless asked. Now: Thu 17 Dec 2026, 00:05 GMT+09:00. Next days: tomorrow Fri 18 Dec, Sat 19 Dec, Sun 20 Dec, Mon 21 Dec, Tue 22 Dec, Wed 23 Dec.]"
        }
       ]
      }
@@ -3522,7 +3522,7 @@
      }
     },
     {
-     "tail": "[Background, do not mention unless asked. Now: Wed 16 Dec 2026, 23:41 GMT+09:00. Next days: Thu 17 Dec, Fri 18 Dec, Sat 19 Dec, Sun 20 Dec, Mon 21 Dec, Tue 22 Dec.]"
+     "tail": "[Background, do not mention unless asked. Now: Wed 16 Dec 2026, 23:41 GMT+09:00. Next days: tomorrow Thu 17 Dec, Fri 18 Dec, Sat 19 Dec, Sun 20 Dec, Mon 21 Dec, Tue 22 Dec.]"
     },
     {
      "server": {
@@ -3624,7 +3624,7 @@
      }
     },
     {
-     "tail": "[Background, do not mention unless asked. Now: Thu 17 Dec 2026, 00:05 GMT+09:00. Next days: Fri 18 Dec, Sat 19 Dec, Sun 20 Dec, Mon 21 Dec, Tue 22 Dec, Wed 23 Dec.]"
+     "tail": "[Background, do not mention unless asked. Now: Thu 17 Dec 2026, 00:05 GMT+09:00. Next days: tomorrow Fri 18 Dec, Sat 19 Dec, Sun 20 Dec, Mon 21 Dec, Tue 22 Dec, Wed 23 Dec.]"
     }
    ],
    "sent": [
@@ -3668,7 +3668,7 @@
       "content": [
        {
         "type": "input_text",
-        "text": "[Background, do not mention unless asked. Now: Wed 16 Dec 2026, 23:41 GMT+09:00. Next days: Thu 17 Dec, Fri 18 Dec, Sat 19 Dec, Sun 20 Dec, Mon 21 Dec, Tue 22 Dec.]"
+        "text": "[Background, do not mention unless asked. Now: Wed 16 Dec 2026, 23:41 GMT+09:00. Next days: tomorrow Thu 17 Dec, Fri 18 Dec, Sat 19 Dec, Sun 20 Dec, Mon 21 Dec, Tue 22 Dec.]"
        }
       ]
      }
@@ -3693,7 +3693,7 @@
       "content": [
        {
         "type": "input_text",
-        "text": "[Background, do not mention unless asked. Now: Thu 17 Dec 2026, 00:05 GMT+09:00. Next days: Fri 18 Dec, Sat 19 Dec, Sun 20 Dec, Mon 21 Dec, Tue 22 Dec, Wed 23 Dec.]"
+        "text": "[Background, do not mention unless asked. Now: Thu 17 Dec 2026, 00:05 GMT+09:00. Next days: tomorrow Fri 18 Dec, Sat 19 Dec, Sun 20 Dec, Mon 21 Dec, Tue 22 Dec, Wed 23 Dec.]"
        }
       ]
      }
@@ -3803,7 +3803,7 @@
      }
     },
     {
-     "tail": "[Background, do not mention unless asked. Now: Wed 16 Dec 2026, 23:41 GMT+09:00. Next days: Thu 17 Dec, Fri 18 Dec, Sat 19 Dec, Sun 20 Dec, Mon 21 Dec, Tue 22 Dec.]"
+     "tail": "[Background, do not mention unless asked. Now: Wed 16 Dec 2026, 23:41 GMT+09:00. Next days: tomorrow Thu 17 Dec, Fri 18 Dec, Sat 19 Dec, Sun 20 Dec, Mon 21 Dec, Tue 22 Dec.]"
     },
     {
      "server": {
@@ -3983,7 +3983,7 @@
       "content": [
        {
         "type": "input_text",
-        "text": "[Background, do not mention unless asked. Now: Wed 16 Dec 2026, 23:41 GMT+09:00. Next days: Thu 17 Dec, Fri 18 Dec, Sat 19 Dec, Sun 20 Dec, Mon 21 Dec, Tue 22 Dec.]"
+        "text": "[Background, do not mention unless asked. Now: Wed 16 Dec 2026, 23:41 GMT+09:00. Next days: tomorrow Thu 17 Dec, Fri 18 Dec, Sat 19 Dec, Sun 20 Dec, Mon 21 Dec, Tue 22 Dec.]"
        }
       ]
      }
@@ -13481,12 +13481,12 @@
   {
    "now": "2026-12-16T23:41:00",
    "zone": "Asia/Tokyo",
-   "tail": "[Background, do not mention unless asked. Now: Wed 16 Dec 2026, 23:41 GMT+09:00. Next days: Thu 17 Dec, Fri 18 Dec, Sat 19 Dec, Sun 20 Dec, Mon 21 Dec, Tue 22 Dec.]"
+   "tail": "[Background, do not mention unless asked. Now: Wed 16 Dec 2026, 23:41 GMT+09:00. Next days: tomorrow Thu 17 Dec, Fri 18 Dec, Sat 19 Dec, Sun 20 Dec, Mon 21 Dec, Tue 22 Dec.]"
   },
   {
    "now": "2026-12-17T00:05:00",
    "zone": "Asia/Tokyo",
-   "tail": "[Background, do not mention unless asked. Now: Thu 17 Dec 2026, 00:05 GMT+09:00. Next days: Fri 18 Dec, Sat 19 Dec, Sun 20 Dec, Mon 21 Dec, Tue 22 Dec, Wed 23 Dec.]"
+   "tail": "[Background, do not mention unless asked. Now: Thu 17 Dec 2026, 00:05 GMT+09:00. Next days: tomorrow Fri 18 Dec, Sat 19 Dec, Sun 20 Dec, Mon 21 Dec, Tue 22 Dec, Wed 23 Dec.]"
   }
  ],
  "echo": [

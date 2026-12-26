@@ -168,7 +168,7 @@ nonisolated enum Prompt {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = zone
         let days = (1...6).compactMap { calendar.date(byAdding: .day, value: $0, to: now) }.map { stamp($0, "EEE d MMM", zone) }.joined(separator: ", ")
-        var parts = ["Now: \(stamp(now, "EEE d MMM yyyy, HH:mm", zone)) \(clock(now, zone, shift: shift)). Next days: \(days)."]
+        var parts = ["Now: \(stamp(now, "EEE d MMM yyyy, HH:mm", zone)) \(clock(now, zone, shift: shift)). Next days: tomorrow \(days)."]
         // Without it a postcode reads as a US ZIP and a doctor is looked for in another country's health service.
         if let phone, case let line = SearchWhere.line(phone), !line.isEmpty { parts.append(line) }
         if !here.isEmpty { parts.append(here) }
