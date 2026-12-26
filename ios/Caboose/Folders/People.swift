@@ -355,6 +355,24 @@ nonisolated enum People {
             return l.filter { p in whole.contains { $0.id == p.id } || !whole.contains { People.named($0.name).first == People.named(p.name).first } }
         }
 
+        /// Whether `text` has a name of `p`, or of somebody close to them, as a name: two parts of it, or the first one with a capital inside a sentence. "Will it rain" names nobody, and a family
+        /// name alone, such as Keller or Koch, only after a title.
+        func written(_ p: Person, _ text: String) -> Bool {
+            let said = Set(People.words(text)), whole = text as NSString
+            func names(_ parts: [String], _ w: String) -> Bool { parts.contains { w == $0 || w == $0 + "s" } }
+            return ([p] + p.close).filter(\.named).contains { x in
+                let parts = People.words(x.name).filter { !People.titles.contains($0) }
+                if parts.count(where: { said.contains($0) || said.contains($0 + "s") }) > 1 { return true }
+                return People.word.places(text).contains { r in
+                    let w = whole.substring(with: r), before = whole.substring(to: r.location).trimmingCharacters(in: .whitespacesAndNewlines)
+                    // "In May" is the month more often than a friend.
+                    let titled = People.words(before).last.map(People.titles.contains) ?? false
+                    guard w.first?.isUppercase == true, FolderDates.month(w) == nil, let last = before.last, titled || !".!?".contains(last) else { return false }
+                    return names(titled ? parts : Array(parts.prefix(1)), People.flat(w))
+                }
+            }
+        }
+
         /// Whom a `name` in the message `text` means, themselves or somebody close to them.
         func named(_ name: String, _ text: String) -> Named {
             let said = People.named(name)
@@ -378,9 +396,9 @@ nonisolated enum People {
         }
 
         /// What a chat gets to read, a line each, with those of `first` before all others. Nobody who is put away and nothing that is done is in it.
-        func told(_ first: [Int] = []) -> [String] {
+        func told(_ first: [Int] = [], /** Nobody but them. */ alone: Bool = false) -> [String] {
             var seen = Set<Int>()
-            let order = (first.compactMap(person).filter { !$0.away } + moments.map(\.0) + people).filter { seen.insert($0.id).inserted }
+            let order = (first.compactMap(person).filter { !$0.away } + (alone ? [] : moments.map(\.0) + people)).filter { seen.insert($0.id).inserted }
             return order.flatMap { p -> [String] in
                 func birth(_ b: FolderEntry) -> String { let a = ageOf(b); return b.value.hasPrefix(People.age) ? a : People.born(b.value) + (a.isEmpty ? "" : ", \(a) now") }
                 func due(_ e: FolderEntry) -> String { e.words + (FolderCheck.date(e.due).map { ", by \($0.long)" } ?? "") }
@@ -397,6 +415,10 @@ nonisolated enum People {
             }
         }
     }
+
+    private static let word = Finder(#"[\p{L}\p{N}]+"#)
+    /// For the tail of the first message of a chat, as `HealthFacts.hint`: a question names a friend, and not the folder `name`.
+    static func hint(_ name: String) -> String { "\n\n[The user keeps notes about friends and family in their folder \(MailText.header(name)): birthdays, children, what they like, what is open between them. When the message is about somebody the user knows, read that folder with the folder tool before you answer or ask. For anything else leave it closed.]" }
 
     private static let titles: Set<String> = ["aunt", "uncle", "auntie", "grandma", "grandpa", "granny", "nana", "mr", "mrs", "ms", "miss", "dr", "prof", "frau", "herr", "tante", "onkel", "oma", "opa"]
     private static func first(_ name: String) -> String? {

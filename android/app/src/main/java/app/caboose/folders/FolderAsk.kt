@@ -171,14 +171,20 @@ object FolderAsk {
     } }
 
     /** Your people in at most [room] characters: whole lines. Whose page the chat was begun on, [first], comes before those that [asked] is about, and they before the others. */
-    private fun people(w: FolderWhole, room: Int, first: Long = 0, asked: String = ""): String {
+    private fun people(w: FolderWhole, room: Int, first: Long = 0, asked: String = "", /** Only these, for a chat that is not about the folder. */ only: List<Long> = emptyList()): String {
         val book = People.Book(w.entries, java.time.LocalDate.now(w.zone), w.zone); val whose = book.person(first)?.takeIf { !it.away }
         fun put(l: List<String>) = MailText.wrap(MailView(tag(w), "The people of the user, written down by the user", w.folder.shown, "", l.joinToString("\n")))
-        val all = listOfNotNull(whose?.let { "The user asks from the page of ${MailText.header(it.name)}." }) + book.told(listOf(first) + book.asked(asked)).map(MailText::header)
-        val frame = put(emptyList()).length + MORE_PEOPLE.length; var left = room - frame; var n = 0
+        val all = listOfNotNull(whose?.let { "The user asks from the page of ${MailText.header(it.name)}." }) + book.told(only.ifEmpty { listOf(first) + book.asked(asked) }, only.isNotEmpty()).map(MailText::header)
+        val frame = put(emptyList()).length + maxOf(MORE_PEOPLE.length, ONLY.length); var left = room - frame; var n = 0
         for (l in all) { left -= l.length + 1; if (left < 0) break; n++ }
-        return if (n == all.size) put(all) else put(all.take(n) + MORE_PEOPLE)
+        return if (n == all.size) put(all) + (if (only.isEmpty()) "" else ONLY) else put(all.take(n) + MORE_PEOPLE)
     }
+    /** Those of Your people that [text] names, by a name that stands in it as a name does: with a capital, and not only because a sentence begins. */
+    fun named(w: FolderWhole, text: String): List<Long> = if (!w.folder.isPeople || w.folder.state != Folder.KEPT) emptyList() else People.Book(w.entries, java.time.LocalDate.now(w.zone), w.zone).let { b -> b.there(text).filter { b.written(it, text) }.map { it.id } }
+    /** The card of [w] with those people alone. */
+    fun people(w: FolderWhole, room: Int, only: List<Long>): String = people(w, room, 0, "", only)
+    /** Behind a card that has only those the message names. */
+    const val ONLY = "\n[Only who is named in the message. The folder has others]"
     private const val MORE_PEOPLE = "[The folder has more than this]"
 
     /** What the folder holds, in at most [room] characters. The newest and what holds now come first, so a small window loses the oldest. */

@@ -35,13 +35,21 @@ extension FolderAsk {
 
     /// Your people in at most `room` characters: whole lines. Whose page the chat was begun on, `first`, comes before those that `asked` is about, and
     /// they before the others.
-    static func people(_ w: FolderWhole, room: Int, first: Int = 0, asked: String = "") -> String {
+    static func people(_ w: FolderWhole, room: Int, first: Int = 0, asked: String = "", /** Only these, for a chat that is not about the folder. */ only: [Int] = []) -> String {
         let book = People.Book(w.entries, today: Day(.now, w.state.zone), zone: w.state.zone), whose = book.person(first).flatMap { $0.away ? nil : $0 }, more = "[The folder has more than this]"
         func put(_ l: [String]) -> String { fence(tag(w), from: "The people of the user, written down by the user", w.folder.shown, l.joined(separator: "\n")) }
-        let all = [whose.map { "The user asks from the page of \(MailText.header($0.name))." }].compactMap(\.self) + book.told([first] + book.asked(asked)).map(MailText.header)
-        var left = room - put([]).count - more.count, n = 0
+        let all = [whose.map { "The user asks from the page of \(MailText.header($0.name))." }].compactMap(\.self) + book.told(only.isEmpty ? [first] + book.asked(asked) : only, alone: !only.isEmpty).map(MailText.header)
+        var left = room - put([]).count - max(more.count, FolderAsk.only.count), n = 0
         for l in all { left -= l.count + 1; if left < 0 { break }; n += 1 }
-        return n == all.count ? put(all) : put(all.prefix(n) + [more])
+        return n == all.count ? put(all) + (only.isEmpty ? "" : FolderAsk.only) : put(all.prefix(n) + [more])
+    }
+    /// Behind a card that has only those the message names.
+    static let only = "\n[Only who is named in the message. The folder has others]"
+    /// Those of Your people that `text` names, by a name that stands in it as a name does: with a capital, and not only because a sentence begins.
+    static func named(_ w: FolderWhole, _ text: String) -> [Int] {
+        guard w.folder.isPeople, w.folder.state == .kept else { return [] }
+        let book = People.Book(w.entries, today: Day(.now, w.state.zone), zone: w.state.zone)
+        return book.there(text).filter { book.written($0, text) }.map(\.id)
     }
 
     /// The folders that `text` is about, by the whole name, by a number in them or by who writes to them. True for a name or a number. A
@@ -74,8 +82,8 @@ extension FolderAsk {
 /// The cards of the folders that a message is about, for the tail of that message. So a question about a folder is answered without a call
 /// first, also by a model that calls no tools. Nothing of it is ever in front of the prompt.
 struct FolderTail {
-    /// Why a folder is meant. `shown`: only an earlier message of the chat had its card.
-    enum Why: Int { case chat, named, sender, shown }
+    /// Why a folder is meant. `person`: the message names somebody of Your people. `shown`: only an earlier message of the chat had its card.
+    enum Why: Int { case chat, named, sender, person, shown }
     /// `body` is all that decides whether the folder changed. `head` has the time of the last look, which moves by itself.
     struct Card { let w: FolderWhole, why: Why, head: String, body: String }
     let cards: [Card]
@@ -84,6 +92,8 @@ struct FolderTail {
     var exchange = false
     /// The name of the folder about the user's own health, where the chat can read it.
     var health: String? = nil
+    /// The name of Your people, for the same.
+    var people: String? = nil
     static let none = FolderTail(cards: [])
     private static let most = 2
     /// Fixed guidance at the tail for every folder: name the source, never show an email, and never turn a missing fact into a "no".
@@ -95,7 +105,10 @@ struct FolderTail {
         let joined = cards.compactMap { c -> String? in
             let last = tails.last { $0.contains(FolderAsk.opens(c.w)) }
             if last == nil && c.why == .shown || last?.contains(c.body) == true { return nil }
-            let say = last != nil ? "This folder of the user has changed since its card above." : c.why == .chat ? "The user is asking about this folder of theirs." : "The message may be about this folder of the user."
+            // A card with a few of the people says nothing about the others, so nothing of it can have changed.
+            if c.why == .shown, c.w.folder.isPeople, last?.contains(FolderAsk.only) == true { return nil }
+            if c.why == .person, let last, c.body.replacingOccurrences(of: FolderAsk.only, with: "").split(separator: "\n").allSatisfy({ last.contains($0) }) { return nil }
+            let say = c.why == .person ? "The message may be about somebody in this folder of the user." : last != nil ? "This folder of the user has changed since its card above." : c.why == .chat ? "The user is asking about this folder of theirs." : "The message may be about this folder of the user."
             return "\n\n[\(say) \(c.head)]\n\(c.body)"
         }.joined()
         // No id: the folder tool takes this folder by itself, and an id the model has is an id it may write into the answer.
@@ -104,8 +117,11 @@ struct FolderTail {
                 : "\n\n[The user is in a chat about this folder. This trip, this folder and here mean it.]")
         }
         // Once in what the model sees, and not beside the folder itself.
-        guard let h = health.map(HealthFacts.hint), !cards.contains(where: { $0.why != .shown && $0.w.folder.isHealth }), !tails.contains(where: { $0.contains(h) }) else { return joined }
-        return joined + h
+        func hint(_ words: String?, _ of: (Folder) -> Bool) -> String {
+            guard let h = words, !cards.contains(where: { $0.why != .shown && of($0.w.folder) }), !tails.contains(where: { $0.contains(h) }) else { return "" }
+            return h
+        }
+        return joined + hint(health.map(HealthFacts.hint)) { $0.isHealth } + hint(people.map(People.hint)) { $0.isPeople }
     }
 
     /// Characters of one card in a window of `window` tokens.
@@ -121,7 +137,7 @@ struct FolderTail {
 
     /// `tool`: the chat can ask the folder for more. `extras` are the standing notes and the work line, which go after the card, whole, in
     /// its room, so that the card is sent again when they change.
-    static func card(_ w: FolderWhole, _ why: Why, news: String, window: Int, tool: Bool, extras: [String] = [], person: Int = 0, asked: String = "") -> Card {
+    static func card(_ w: FolderWhole, _ why: Why, news: String, window: Int, tool: Bool, extras: [String] = [], person: Int = 0, asked: String = "", only: [Int] = []) -> Card {
         // The answer is mostly given from the card alone, so all medicines and allergies should fit.
         let r = room(window) * (w.folder.isHealth ? 2 : 1), more = Exchanges.extras(extras, room: r)
         let used = more.reduce(0) { $0 + $1.count + 1 }
@@ -131,14 +147,14 @@ struct FolderTail {
                 + (!tool ? "If it is not, say so." : why == .chat ? "This is only a part of what the folder holds. For anything that is not in here call \(MailTools.folder) with no name, before you say that it was not found."
                     : "This is only a part of what the folder holds. For anything that is not in here call \(MailTools.folder) with the name \(MailText.header(w.folder.shown)), before you say that it was not found."),
              // Blanked as it would be when it is kept, so that the message has the same bytes in every later turn.
-             body: Kept.result(MailTools.folder, FolderAsk.card(w, room: r - used) + more.map { "\n" + $0 }.joined()))
+             body: Kept.result(MailTools.folder, (only.isEmpty ? FolderAsk.card(w, room: r - used, person: person, asked: asked) : FolderAsk.people(w, room: r - used, only: only)) + more.map { "\n" + $0 }.joined()))
     }
 
     /// The folder that the chat is about, `own`, and those that `text` names, at most two of them, and after them the others, which go out only
     /// when an earlier message had their card. `health`: the folder about the user's own health, when the message is about it.
     static func meant(_ text: String, _ all: [FolderWhole], own: UUID?, health: UUID? = nil) -> [(w: FolderWhole, why: Why)] {
         let named = FolderAsk.meant(text, all)
-        let why = all.map { w in (w: w, why: w.folder.id == own ? Why.chat : named[w.folder.id].map { $0 ? .named : .sender } ?? (w.folder.id == health ? .named : .shown)) }
+        let why = all.map { w in (w: w, why: w.folder.id == own ? Why.chat : named[w.folder.id].map { $0 ? .named : .sender } ?? (w.folder.id == health ? .named : FolderAsk.named(w, text).isEmpty ? .shown : .person)) }
         return Array(why.filter { $0.why != .shown }.sorted { $0.why.rawValue < $1.why.rawValue }.prefix(most)) + why.filter { $0.why == .shown }
     }
 }

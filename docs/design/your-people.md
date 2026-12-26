@@ -40,7 +40,7 @@ Only parts with something in them show. The order is what helps right before a m
 
 ## In a chat
 
-A question from the folder gets its text at the tail of the message, as every folder: the person whose page it was asked from comes first, then those that the question names, themselves or somebody close to them. What does not fit is said to be missing. It is marked as written by the person. People who are put away are not in it. The `folder` tool reads the folder on demand, those first that its search words find. It refuses to move anything in or out.
+A question from the folder gets its text at the tail of the message, as every folder: the person whose page it was asked from comes first, then those that the question names, themselves or somebody close to them. What does not fit is said to be missing. It is marked as written by the person. People who are put away are not in it. In any other chat, a message with the name of somebody in the folder gets the lines of that person alone, see [the folders](../architecture/folders.md). The `folder` tool reads the folder on demand, those first that its search words find. It refuses to move anything in or out.
 
 ## Noted from a chat
 

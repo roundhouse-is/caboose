@@ -214,6 +214,16 @@ object People {
             return l.filter { p -> whole(p) || l.none { it.id != p.id && whole(it) && named(it.name)[0] == named(p.name).firstOrNull() } }
         }
 
+        /** Whether [text] has a name of [p], or of somebody close to them, as a name: two parts of it, or the first one with a capital inside a sentence. "Will it rain" names nobody, and a family name alone, such as Keller or Koch, only after a title. */
+        fun written(p: Person, text: String): Boolean = (listOf(p) + p.close).filter { it.named }.any { x ->
+            val parts = words(x.name).filter { it !in TITLES }; val said = words(text).toSet()
+            parts.count { it in said || "${it}s" in said } > 1 || Regex("[\\p{L}\\p{N}]+").findAll(text).any { m ->
+                val before = text.substring(0, m.range.first).trimEnd(); val titled = words(before).lastOrNull() in TITLES
+                // "In May" is the month more often than a friend.
+                m.value[0].isUpperCase() && FolderDates.month(m.value) == null && before.isNotEmpty() && (titled || before.last() !in ".!?\n") && flat(m.value).let { v -> parts.take(if (titled) parts.size else 1).any { v == it || v == "${it}s" } }
+            }
+        }
+
         /** Whom a [name] in the message [text] means, themselves or somebody close to them. */
         fun named(name: String, text: String): Named {
             val said = named(name).ifEmpty { return Named() }
@@ -313,8 +323,8 @@ object People {
         fun wrote(e: FolderEntry): String = dayOf(e.at).let { if (it == today) "You wrote this today" else "You wrote this on ${day(it)}" }
 
         /** What a chat gets to read, a line each, with those of [first] before all others. Nobody who is put away and nothing that is done is in it. */
-        fun told(first: List<Long> = emptyList()): List<String> {
-            val order = first.mapNotNull(::person).filter { !it.away } + moments.map { it.first } + people
+        fun told(first: List<Long> = emptyList(), /** Nobody but them. */ alone: Boolean = false): List<String> {
+            val order = first.mapNotNull(::person).filter { !it.away } + if (alone) emptyList() else moments.map { it.first } + people
             return order.distinctBy { it.id }.flatMap { p -> listOf(p.name + if (p.entry.words.isBlank() || !p.named) "" else ": ${p.entry.words.trim()}") + buildList {
                 fun birth(b: FolderEntry): String = if (b.value.startsWith(AGE)) ageOf(b) else born(b.value) + ageOf(b).let { if (it.isEmpty()) "" else ", $it now" }
                 p.close.forEach { c -> add("Close to them: " + listOf(c.name, if (c.named) c.entry.words.trim() else "", c.birthday?.let { if (it.value.startsWith(AGE)) ageOf(it) else "born " + birth(it) }.orEmpty()).filter { it.isNotEmpty() }.joinToString(", ")) }
@@ -327,6 +337,9 @@ object People {
             }.map { "- $it" } }
         }
     }
+
+    /** For the tail of the first message of a chat, as [HealthFacts.hint]: a question names a friend, and not the folder [name]. */
+    fun hint(name: String) = "\n\n[The user keeps notes about friends and family in their folder ${app.caboose.mail.MailText.header(name)}: birthdays, children, what they like, what is open between them. When the message is about somebody the user knows, read that folder with the folder tool before you answer or ask. For anything else leave it closed.]"
 
     private val TITLES = setOf("aunt", "uncle", "auntie", "grandma", "grandpa", "granny", "nana", "mr", "mrs", "ms", "miss", "dr", "prof", "frau", "herr", "tante", "onkel", "oma", "opa")
     private fun first(name: String): String? = name.split(' ').filter { it.isNotEmpty() }.takeIf { it.size == 2 && flat(it[0]).trimEnd('.') !in TITLES }?.get(0)

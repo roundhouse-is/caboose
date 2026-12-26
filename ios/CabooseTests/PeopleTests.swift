@@ -14,7 +14,7 @@ import Testing
     private struct Next: Decodable { let value: String, today: String, next: String? }
     private struct Line: Decodable { let id: Int, kind: FolderEntry.Kind, label: String?, words: String?, value: String?, due: String?, about: Int?, on: String? }
     private struct Book: Decodable { let name: String, entries: [Line], coming: [String], all: [String], stand: String, away: [String]?, find: [String: [String]]?, pages: [String: [String]] }
-    private struct Told: Decodable { let entries: [Line], first: Int, lines: [String], asked: [String: [Int]] }
+    private struct Told: Decodable { let entries: [Line], first: Int, lines: [String], asked: [String: [Int]], named: [String: [Int]], alone: [String] }
     private let all: Doc, today: Day
     init() throws {
         all = try JSONDecoder().decode(Doc.self, from: Data(contentsOf: #require(Bundle(for: Here.self).url(forResource: "people", withExtension: "json"))))
@@ -60,7 +60,10 @@ import Testing
         #expect(book(all.birthdays.entries, all.birthdays.today).birthdays.map { "\($0.day.iso) | \($0.title) | \($0.from)" } == all.birthdays.expect)
     }
     @Test func whatAChatReads() { #expect(book(all.told.entries).told([all.told.first]) == all.told.lines) }
-    @Test func whoIsAskedAbout() { let b = book(all.told.entries); for (text, l) in all.told.asked { #expect(b.asked(text) == l, "\(text)") } }
+    @Test func whoIsAskedAbout() { let b = book(all.told.entries); for (text, l) in all.told.asked { #expect(b.asked(text) == l, "\(text)") }
+        for (text, l) in all.told.named { #expect(b.there(text).filter { b.written($0, text) }.map(\.id) == l, "\(text)") }
+        #expect(b.told([1], alone: true) == all.told.alone)
+    }
 
     // MARK: What the person writes
 
@@ -169,6 +172,21 @@ import Testing
         for s in [FolderAsk.card(w, room: 1_200, asked: "What was it with Sam?"), FolderAsk.page(w, room: 1_200, search: "Tobi"), FolderAsk.page(w, room: 1_200, search: "about the move")] { #expect(s.contains("\nSam Okafor: a friend\n- Close to them: Tobi"), "\(s)") }
         let own = FolderAsk.card(w, room: 1_200, person: nine, asked: "And Sam?")
         #expect(try #require(own.range(of: "number 9\n")).lowerBound < #require(own.range(of: "Sam Okafor")).lowerBound)
+    }
+    @Test func aFriendInTheMessageBringsTheirLinesAlone() throws {
+        let d = try desk()
+        for (n, l) in [("Will Brandt", "Tea"), ("May Lind", "Rowing")] { let p = try #require(d.work.savePeople(d.f, add: [e(.person, n)])).added[0]; d.work.savePeople(d.f, add: [e(.like, "", l, about: p)]) }
+        let w = FolderWhole(d.f, zone: .gmt)
+        func tail(_ text: String, _ seen: [String] = []) -> String {
+            FolderTail(cards: FolderTail.meant(text, [w], own: nil).map { FolderTail.card($0.w, $0.why, news: "", window: 32_000, tool: true, only: FolderAsk.named(w, text)) }, people: "Your people").of(seen)
+        }
+        let first = tail("What could I give Sam?"), hint = People.hint("Your people")
+        #expect(first.contains("may be about somebody in this folder") && first.contains("Ask about the move") && !first.contains("Tea") && first.contains(FolderAsk.only), "\(first)")
+        #expect(tail("Thanks", [first]) == hint, "a later message about nobody sends no folder")
+        #expect(tail("And Sam again?", [first]).isEmpty, "the same friend again")
+        #expect(tail("And for Will?", [first]).contains("Tea"))
+        for t in ["Will it rain?", "Hello. Will it rain?", "How warm is it in May?"] { #expect(tail(t) == hint, "\(t)") }
+        #expect(tail("Will it rain?", [hint]).isEmpty, "the hint goes out once")
     }
     @Test func aChatReadsThePageItWasBegunOnFirst() throws {
         let d = try desk(); d.work.savePeople(d.f, add: [e(.person, "Ada Lindner")])

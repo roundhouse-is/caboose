@@ -106,6 +106,22 @@ class FolderChatTest {
         assertTrue(head, "This is only a part of what the folder holds. For anything that is not in here call folder with the name" in head && head.endsWith("before you say that it was not found."))
     }
 
+    @Test fun aFriendInTheMessageBringsTheirLinesAlone() {
+        fun e(id: Long, kind: String, value: String = "", words: String = "", about: Long = 0, label: String = "") = FolderEntry(id = id, folderId = 9, kind = kind, value = value, words = words, about = about, label = label, quote = "", source = FolderEntry.ADDED, at = 50)
+        val w = FolderWhole(Folder(id = 9, name = "Your people", kind = Folder.PEOPLE, createdAt = 1, state = Folder.KEPT), emptyList(), listOf(e(1, "person", "Sam Okafor"), e(2, "like", words = "Jazz", about = 1), e(3, "person", "Will Brandt"), e(4, "like", words = "Tea", about = 3), e(5, "person", "May Lind")), c.zone)
+        fun tail(text: String, seen: List<String> = emptyList()): String {
+            val only = FolderAsk.named(w, text); val why = if (only.isEmpty()) FolderTail.Why.Shown else FolderTail.Why.Person
+            return FolderTail(listOf(FolderTail.card(w, why, "", 32_000, true, only = only)), people = "Your people").of(seen)
+        }
+        val first = tail("What could I give Sam?")
+        assertTrue(first, "may be about somebody in this folder" in first && "Jazz" in first && "Tea" !in first && FolderAsk.ONLY.trim() in first)
+        assertEquals("a later message about nobody sends no folder", People.hint("Your people"), tail("Thanks", listOf(first)))
+        assertEquals("the same friend again", "", tail("And Sam again?", listOf(first)))
+        assertTrue("Tea" in tail("And for Will?", listOf(first)))
+        for (t in listOf("Will it rain?", "Hello. Will it rain?", "How warm is it in May?")) assertEquals(t, People.hint("Your people"), tail(t))
+        assertEquals("the hint goes out once", "", tail("Will it rain?", listOf(People.hint("Your people"))))
+    }
+
     @Test fun theCardGoesOutOnceAndAgainAfterAChange() {
         fun tail(w: FolderWhole, why: FolderTail.Why, news: String = "", tool: Boolean = true) = FolderTail(listOf(FolderTail.card(w, why, news, 32_000, tool)))
         val w = whole(); val first = tail(w, FolderTail.Why.Chat).of(emptyList())

@@ -59,6 +59,8 @@ class PeopleTest {
     @Test fun whatAChatReads() { val c = all["told"]!!.jsonObject; assertEquals(c.lines("lines"), book(c).told(listOf(c["first"]!!.jsonPrimitive.long))) }
     @Test fun whoIsAskedAbout() { val c = all["told"]!!.jsonObject; val b = book(c)
         c["asked"]!!.jsonObject.forEach { (text, l) -> assertEquals(text, l.jsonArray.map { it.jsonPrimitive.long }, b.asked(text)) }
+        c["named"]!!.jsonObject.forEach { (text, l) -> assertEquals(text, l.jsonArray.map { it.jsonPrimitive.long }, b.there(text).filter { b.written(it, text) }.map { it.id }) }
+        assertEquals(c.lines("alone"), b.told(listOf(1L), alone = true))
     }
 
     @Test fun aPersonGoesWithAllThatIsAboutThem() {
