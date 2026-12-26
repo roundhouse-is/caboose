@@ -71,6 +71,12 @@ struct DayLookupTests {
         #expect(got.contains("Train") && !got.contains("Dentist"))
     }
 
+    @Test func aDayThatIsLongOverIsSaidToBeSo() {
+        func of(_ day: String) -> String { DayLookup.text("that day", .empty(""), .read([]), Day(day)!, Day(day)!, "dentist", .notSearched("No mail account is connected."), today: Day("2026-12-26")!) }
+        #expect(of("2026-01-07").hasSuffix("\nThat time is long over, today is 2026-12-26. Unless the user named that year, look at the same days of 2027 before you answer."))
+        #expect(!of("2026-12-20").contains("long over") && !of("2027-01-07").contains("long over"))
+    }
+
     @Test func mailSearchWindowEndsAtTheAskedDayAndIncludesSixtyDays() throws {
         let last = try #require(Day("2026-12-14"))
         #expect(DayLookup.mailAfter(last).iso == "2026-10-16")

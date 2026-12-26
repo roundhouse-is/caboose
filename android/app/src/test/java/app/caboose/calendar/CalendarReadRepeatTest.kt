@@ -64,6 +64,8 @@ class CalendarReadRepeatTest {
         db.close()
     }
 
+    /** What is said of days that are long over, see DayLookupTest. These days are, more so with every day. */
+    private val old = Regex("\nThat time is long over, [^\n]*")
     private fun ics(file: String) = javaClass.getResource("/$file")!!.readText()
 
     private suspend fun read(file: String, from: String, to: String, name: String = "Work"): String {
@@ -71,7 +73,7 @@ class CalendarReadRepeatTest {
         val link = ProtonLinks.of(ctx).add(name, server.url("/share.ics").toString(), now = 1)
         linkId = link.id
         val env = ToolEnv(ctx, db, prefs, show = {}, chat = "ical-round2", attended = false)
-        return CalendarRead.run(Json.parseToJsonElement("""{"from":"$from","to":"$to"}""").jsonObject, env)
+        return CalendarRead.run(Json.parseToJsonElement("""{"from":"$from","to":"$to"}""").jsonObject, env).replace(old, "")
     }
 
     @Test fun aGatedRepeatBeforeTheAskedDaysSaysSoInTheWholeAnswer() = runBlocking {

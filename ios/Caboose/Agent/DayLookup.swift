@@ -95,6 +95,12 @@ nonisolated enum DayLookup {
         today.map { last < $0 } == true ? "the 60 days before the day asked about" : "the last \(mailDays) days"
     }
 
+    /// A small model takes "7 January" for the one that is long over. The answer to that says so.
+    private static func past(_ last: Day, _ today: Day?) -> String {
+        guard let today, last < today.plus(days: -60) else { return "" }
+        return "\nThat time is long over, today is \(today.iso). Unless the user named that year, look at the same days of \(last.year + 1) before you answer."
+    }
+
     private static func emptyLine(_ window: String) -> String { "Mail has no messages with those words in \(window)." }
 
     private static func partialLine(_ window: String, _ mail: Mail) -> String {
@@ -186,7 +192,7 @@ nonisolated enum DayLookup {
                 lines.append(calendarLine(span, calendar, words, more: more)); if let folderLine { lines.append(folderLine) }; lines.append("Mail was not searched: \(why)")
             }
         case .empty:
-            if cleanEmpty { return Built(text: "Calendar, folders and mail have nothing for \(span).", shown: []) }
+            if cleanEmpty { return Built(text: "Calendar, folders and mail have nothing for \(span)." + past(last, today), shown: []) }
             lines.append(calendarLine(span, calendar, words, more: more))
             if let folderLine { lines.append(folderLine) }
             lines.append(emptyLine(window))
@@ -199,7 +205,7 @@ nonisolated enum DayLookup {
                 lines.append(partialLine(window, mail))
             }
         }
-        return Built(text: lines.joined(separator: "\n"), shown: [])
+        return Built(text: lines.joined(separator: "\n") + past(last, today), shown: [])
     }
 
     static func mailEnd(_ last: Day, today: Day) -> Day { min(last, today) }

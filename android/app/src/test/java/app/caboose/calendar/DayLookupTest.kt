@@ -91,4 +91,10 @@ class DayLookupTest {
             LocalDate.parse("2026-12-13"), LocalDate.parse("2026-12-13"), "train", DayLookup.Mail.Empty, from, to)
         assertTrue(got, got.contains("Train") && !got.contains("Dentist"))
     }
+
+    @Test fun aDayThatIsLongOverIsSaidToBeSo() {
+        fun of(day: String) = LocalDate.parse(day).let { DayLookup.text("that day", DayLookup.CalendarState.Empty(), DayLookup.Folders.Read(emptyList()), it, it, "dentist", DayLookup.Mail.NotSearched("No mail account is connected."), today = LocalDate.parse("2026-12-26")) }
+        assertTrue(of("2026-01-07").endsWith("\nThat time is long over, today is 2026-12-26. Unless the user named that year, look at the same days of 2027 before you answer."))
+        assertTrue("long over" !in of("2026-12-20") && "long over" !in of("2027-01-07"))
+    }
 }

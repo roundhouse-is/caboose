@@ -117,6 +117,10 @@ object DayLookup {
     private fun mailWindow(last: LocalDate, today: LocalDate?): String =
         if (today != null && last.isBefore(today)) "the 60 days before the day asked about" else "the last $MAIL_DAYS days"
 
+    /** A small model takes "7 January" for the one that is long over. The answer to that says so. */
+    private fun past(last: LocalDate, today: LocalDate?): String =
+        if (today != null && last.isBefore(today.minusDays(60))) "\nThat time is long over, today is $today. Unless the user named that year, look at the same days of ${last.year + 1} before you answer." else ""
+
     private fun emptyLine(window: String) = "Mail has no messages with those words in $window."
     private fun partialLine(window: String, mail: Mail.EmptyPartial) =
         "${emptyLine(window)} Searched ${mail.searched}. Not searched: ${mail.missed}."
@@ -187,7 +191,7 @@ object DayLookup {
                 else { lines += calendarLine(span, calendar, words, more); folderLine?.let { lines += it }; lines += "Mail was not searched: ${mail.why}" }
             }
             Mail.Empty -> {
-                if (cleanEmpty) return Built("Calendar, folders and mail have nothing for $span.")
+                if (cleanEmpty) return Built("Calendar, folders and mail have nothing for $span." + past(last, today))
                 lines += calendarLine(span, calendar, words, more)
                 folderLine?.let { lines += it }
                 lines += emptyLine(window)
@@ -201,7 +205,7 @@ object DayLookup {
                 }
             }
         }
-        return Built(lines.joinToString("\n"))
+        return Built(lines.joinToString("\n") + past(last, today))
     }
 
     /** The places that the person plans to go to on a day of the trip. They say in their words that nothing is booked. */

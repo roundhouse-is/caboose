@@ -20,7 +20,7 @@ struct CalendarReadRepeatTests {
         let zone = TimeZone(identifier: "UTC")!
         var access = CalendarAccess()
         access.status = { .fullAccess }
-        return try await CalendarRead.run(
+        let got = try await CalendarRead.run(
             from, to, "", off: [], desk: nil, askUser: false, access: access,
             folders: { _, _ in .read([]) },
             mail: { _, _, _ in .notSearched("No words were given to search mail with. Call email_search to search mail yourself.") },
@@ -29,6 +29,8 @@ struct CalendarReadRepeatTests {
                 return CalendarRead.PhoneRead(events: events, any: true, used: true)
             }
         )
+        // What is said of days that are long over, see LookupTests. These days are, more so with every day.
+        return got.replacing(/\nThat time is long over, [^\n]*/, with: "")
     }
 
     @Test func aGatedRepeatBeforeTheAskedDaysSaysSoInTheWholeAnswer() async throws {
