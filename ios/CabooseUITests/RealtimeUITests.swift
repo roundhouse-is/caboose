@@ -111,9 +111,12 @@ final class RealtimeUITests: ScreenTest {
         let wav = URL.temporaryDirectory.appending(path: "realtime.wav")
         try Data(count: 100).write(to: wav)
         app.launchEnvironment["CABOOSE_MIC_WAV"] = speaks ? wav.path() : ""
+        // After the reset the app says why it needs the microphone, and then iOS asks, on every simulator alike.
+        app.resetAuthorizationStatus(for: .microphone)
         open()
         tapFirst(app.buttons["Live"], until: app.buttons["End Live"])
-        if question("Allow").waitForExistence(timeout: 5) { allow("Allow") }
+        tapFirst(app.buttons["Allow"].firstMatch, until: question("Allow"))
+        allow("Allow")
     }
     /// The caption is in capitals on the screen.
     private func said(_ words: String) {

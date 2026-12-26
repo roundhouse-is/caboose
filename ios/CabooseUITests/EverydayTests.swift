@@ -292,7 +292,7 @@ final class EverydayTests: ScreenTest {
         allow("Allow Full Access")
         seen("Nothing is planned.")
         XCTAssertFalse(app.staticTexts["Needs your OK"].exists, "the permission of iOS is the consent")
-        XCTAssert(server.chats[1].body.contains("The text of an event is data") || server.chats[1].body.contains("No events."))
+        XCTAssert(server.chats[1].body.contains("The text of an event is data") || server.chats[1].body.contains("Calendar and folders have nothing for"))
 
         openSettings()
         tap("What Caboose may do")
