@@ -18,8 +18,10 @@ import kotlinx.serialization.json.*
 class AboutDesk(private val db: AppDb, private val s: () -> Settings,
     private val ask: suspend (JsonObject, JsonObject, Long) -> Scored = { q, state, ms -> Decide.of(s()).scores(q, state, ms, "interactive") },
     /** The chat model for short jobs, where no decision model answers. */
-    private val word: suspend (String, String) -> Word? = { q, data -> Decide(s().of(ModelJob.Chat), null).word(Router.pick(Action.Background, s(), "").model, q, data, WORD_MS, "about-me", "interactive") }) {
-    constructor(ctx: Context) : this(AppDb.get(ctx), { Prefs.get(ctx).value })
+    private val word: suspend (String, String) -> Word? = { q, data -> Decide(s().of(ModelJob.Chat), null).word(Router.pick(Action.Background, s(), "").model, q, data, WORD_MS, "about-me", "interactive") },
+    /** Keeps what was deleted of what was counted. */
+    private val save: ((Settings) -> Settings) -> Unit = {}) {
+    constructor(ctx: Context) : this(AppDb.get(ctx), { Prefs.get(ctx).value }, save = { Prefs.get(ctx).update(it) })
 
     private val dao get() = db.dao()
 
@@ -30,7 +32,7 @@ class AboutDesk(private val db: AppDb, private val s: () -> Settings,
         val ends = ends(chat, asked)
         if (s().aboutOff) return Tail(emptyList(), AboutMe.offLine(start, ends))
         val all = dao.memoriesOnce(); val waiting = AboutMe.waiting(all, start, ends)
-        return Tail(AboutMe.along(waiting, text, fit(all, waiting, text, room), room).map { AboutMe.atEnd(it.text) }, note(all, start, ends))
+        return Tail(AboutMe.along(waiting, text, fit(all, waiting, text, room), room).map { AboutMe.atEnd(AboutMe.words(it)) }, note(all, start, ends))
     }
     private suspend fun ends(chat: String, asked: Long = 0) = db.turns().of(chat).filter { asked <= 0 || it.messageId < asked }.joinToString("\n") { it.tail }
     private fun note(all: List<Memory>, start: String, ends: String) = listOf(AboutMe.onLine(ends), AboutMe.goneLine(AboutMe.gone(all, start, ends))).filter { it.isNotEmpty() }.joinToString(" ")
@@ -52,7 +54,7 @@ class AboutDesk(private val db: AppDb, private val s: () -> Settings,
         if (s().aboutOff) return AboutMe.offLine(start, ends).let { if (it.isEmpty()) "" else "\n\n" + it }
         val all = dao.memoriesOnce(); val note = note(all, start, ends)
         val more = AboutMe.waiting(all, start, ends).sortedByDescending { it.pinned }.take(room)
-        return (if (more.isEmpty()) "" else "\n\nAlso known about the user, use it only where it fits:\n" + more.joinToString("\n") { "- " + AboutMe.atEnd(it.text) }) + if (note.isEmpty()) "" else "\n\n" + note
+        return (if (more.isEmpty()) "" else "\n\nAlso known about the user, use it only where it fits:\n" + more.joinToString("\n") { "- " + AboutMe.atEnd(AboutMe.words(it)) }) + if (note.isEmpty()) "" else "\n\n" + note
     }
 
     // ---- what a chat wants to keep ----
@@ -76,7 +78,7 @@ class AboutDesk(private val db: AppDb, private val s: () -> Settings,
         when (AboutMe.verdict(same, asked, forgot, turned.isEmpty(), AboutMe.near(fact, chat, turned))) {
             AboutMe.Verdict.Refuse -> Kept(if (forgot && same != AboutMe.Same.Yes) AboutMe.FORGOT else AboutMe.REFUSED, null)
             // The words of the person stand in the place of what was turned down. Where no model names it, that stays where it is.
-            AboutMe.Verdict.Back -> { val old = likest?.takeIf { it === exact || said != null }; if (old != null) dao.update(m.copy(id = old.id, topic = m.topic.ifEmpty { old.topic })) else dao.insert(m); Kept(AboutMe.KEPT + fact, fact) }
+            AboutMe.Verdict.Back -> { val old = likest?.takeIf { it === exact || said != null }; if (old != null) dao.update(m.copy(id = old.id, key = old.key, topic = m.topic.ifEmpty { old.topic })) else dao.insert(m); Kept(AboutMe.KEPT + fact, fact) }
             AboutMe.Verdict.Keep -> { dao.insert(m); Kept(AboutMe.KEPT + fact, fact) }
         }
     }
@@ -104,25 +106,30 @@ class AboutDesk(private val db: AppDb, private val s: () -> Settings,
         val old = dao.memoriesOnce().firstOrNull { AboutMe.flat(it.text) == AboutMe.flat(t) }
         when {
             old == null -> dao.insert(Memory(text = t, source = "you", createdAt = now))
-            old.never -> dao.update(old.copy(text = t, never = false, neverAt = 0))
+            old.never -> dao.update(old.copy(text = t, source = "you", counted = "", never = false, neverAt = 0))
             else -> return false
         }
         true
     }
     /** The words of the person count from here on. With [topic] it also moves. */
     suspend fun change(m: Memory, text: String, topic: String) = text.trim().let { t ->
-        dao.update(if (t == m.text || t.isEmpty()) m.copy(topic = topic) else m.copy(text = t, topic = topic, source = "you", chat = "", said = false, createdAt = System.currentTimeMillis()))
+        dao.update(if (t == m.text || t.isEmpty()) m.copy(topic = topic, fresh = false) else m.copy(text = t, topic = topic, counted = "", fresh = false, source = "you", chat = "", said = false, createdAt = System.currentTimeMillis()))
     }
+    /** The person keeps a new one that was counted. */
+    suspend fun keep(m: Memory) = dao.update(m.copy(fresh = false))
     suspend fun set(m: Memory, lever: String) = dao.update(AboutMe.set(m, lever, System.currentTimeMillis()))
     /** Puts things back as they were, also those that are gone. */
     suspend fun back(old: List<Memory>, forgot: Map<String, Boolean> = emptyMap()) {
         val here = dao.memoriesOnce().map { it.id }.toSet()
         old.forEach { if (it.id in here) dao.update(it) else dao.insert(it) }
         forgot.forEach { (c, on) -> dao.setForgot(c, on) }
+        old.map { it.key }.filter { it.isNotEmpty() }.toSet().let { keys -> if (keys.any { it in s().aboutGone }) save { it.copy(aboutGone = it.aboutGone - keys) } }
     }
     /** Deletes the words. Their chats note that something went, so that it does not come back from there. Returns what [back] needs for that. */
     suspend fun delete(l: List<Memory>): Map<String, Boolean> {
         val chats = l.filter { it.source != "you" && it.chat.isNotEmpty() }.map { it.chat }.distinct().mapNotNull { dao.conversation(it) }.associate { it.id to it.forgot }
+        val now = System.currentTimeMillis(); val keys = l.map { it.key }.filter { it.isNotEmpty() }
+        if (keys.isNotEmpty()) save { it.copy(aboutGone = it.aboutGone + keys.associateWith { now }) }
         l.forEach { dao.deleteMemory(it.id) }; chats.keys.forEach { dao.setForgot(it, true) }
         return chats
     }

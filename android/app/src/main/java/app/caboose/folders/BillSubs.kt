@@ -23,10 +23,20 @@ object BillSubs {
 
     /**
      * The fixed words appended to the reading instruction. Static, so the prompt prefix stays byte-stable. The fields are keys of one entry, which is how
-     * models answer, see [BillPaper.READING].
+     * models answer, see [BillPaper.READING]. Many write the entry of the bill and none of this kind, so what it is stands on that one.
      */
-    const val READING = "subscription: one more entry, beside the one of kind bill, for a paper about something that is paid again and again: a subscription, a membership, a contract, rent, an insurance, power or a phone. value is what it is for. Its fields are keys of its own: " +
-        "provider (the company that runs the subscription), what (up to 4 words for what it is for, like streaming), billing (month or year, how often it is charged), " +
+    const val READING = "Every entry of kind bill has three more keys, always all of them, on every bill and in this order, like " +
+        "\"about\":\"Standard, films and series, monthly, StreamBox Ltd\",\"delicate\":\"no\",\"kind_of\":\"video\" or \"about\":\"Der Bote, Zeitung für die Gemeinde, Kirchenverlag\",\"delicate\":\"faith\",\"kind_of\":\"other\":\n" +
+        "about: the whole line of the paper that says what is paid for, copied sign by sign and never shortened to its name, and then who sells it.\n" +
+        "delicate: one of these eight words and never another one: faith, politics, health, care, love, sex, debts, no. Read the line in about to its end, look at who sells it and for whom it is made, and not only at its form. One word in it that touches one of these is enough. " +
+        "faith: a church, a prayer, a religion or leaving one. politics: a party, a union, a campaign. health: an illness, the body, its weight, cycle or fertility, the mind, drinking, medicine, a therapy. care: looking after a person. love: dating, whom somebody loves, being gay or trans. sex: anything for adults only. debts: a loan, an instalment, help with debts. " +
+        "That is so for a magazine, an app, music, a podcast, a video, a course and a membership too: an app for the cycle is health and not no, a paper of a party is politics and not no. " +
+        "no: all that touches none of these, as most bills do: a music service, films, a phone, internet, power, gas, software for work or for pictures, a daily newspaper, a gym, rent, the insurance of a car or a home. That a bill has to be paid is no debt, and training in a gym is no matter of health.\n" +
+        "kind_of: what the money is for, one of: music, video, phone, power, software, news, gym, rent, car insurance, home insurance, other. It is other when delicate is not no. " +
+        "music is a service or a plan to hear music. video is a service or a plan for films, series or television. phone is a phone, a mobile plan, a landline or internet. power is power, gas, heating or an advance payment for them. software is a program, an app, a licence for one, or storage and other services online. " +
+        "news is a newspaper or a magazine about the news. gym is a gym or a sports club. rent is the rent of a flat, a house or a garage. car insurance is the insurance of a car or a motorbike. home insurance is the insurance of a home, a household or what is in it. other is also for what is none of these ten.\n" +
+        "subscription: one more entry, beside the one of kind bill, for a paper about something that is paid again and again: a subscription, a membership, a contract, rent, an insurance, power or a phone. value is what it is for. Its fields are keys of its own: " +
+        "provider (the company that runs the subscription), what (up to 4 words for what it is for, like streaming), billing (month or year, how often it is charged), about, delicate and kind_of as above, " +
         "terms (the whole sentences of the paper that say when the contract began, how long it runs, how it renews or how it can be ended, copied sign by sign; the time that a bill is for is none of that), and only together with terms: " +
         "start (the day the contract or plan began, YYYY-MM-DD), " +
         "term (how long it runs before it can be ended, as a number and day, week, month or year, like 12 months, or none when it can be ended any time), " +
@@ -36,9 +46,9 @@ object BillSubs {
         "Leave out terms, start, term, notice, renewal, cancel_by and cancel_url when the paper does not say them, as most bills do not. Do not work out any day; copy what is printed. Never guess them."
 
     /** The fields that the reading may give, as keys of an entry or as the label of one of its own. */
-    private val FIELDS = listOf("provider", "what", "billing", "start", "term", "notice", "renewal", "cancel_by", "cancel_url")
+    private val FIELDS = listOf("provider", "what", "billing", "delicate", "kind_of", "start", "term", "notice", "renewal", "cancel_by", "cancel_url")
     /** What is said of the whole paper, in words that need not stand on it. */
-    private val OF_ALL = setOf("what", "billing")
+    private val OF_ALL = setOf("what", "billing", "delicate", "kind_of")
 
     /** The number in [mails] of the paper that the subscription entry [o] is about, which the model gave for the one with the number [n]: the mail or the paper of it that has its sentence. */
     fun home(o: JsonObject, n: Int, mails: List<FolderMail>): Int {
@@ -81,6 +91,13 @@ object BillSubs {
     }
     private fun JsonObject.text(k: String) = (this[k] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty()
 
+    /**
+     * The kinds of things a price of which says nothing delicate about the person, so that About me may count it. The model that reads the paper names the
+     * kind. Everything else is [OTHER], and so is a kind that is not here: a new one is counted only when somebody adds it.
+     */
+    val harmless = setOf("music", "video", "phone", "power", "software", "news", "gym", "rent", "car insurance", "home insurance")
+    const val OTHER = "other"
+
     /** One printed field with its sentence on the paper. */
     @Serializable data class Clause(val value: String = "", val quote: String = "")
 
@@ -89,6 +106,8 @@ object BillSubs {
         val provider: String = "", val what: String = "", val billing: String = "", val start: Clause = Clause(),
         val term: Clause = Clause(), val notice: Clause = Clause(), val renewal: Clause = Clause(),
         val cancelBy: Clause = Clause(), val cancelUrl: Clause = Clause(),
+        /** One of [harmless], or [OTHER]. Blank on a paper that was read before there was a kind. */
+        val kind: String = "",
     ) {
         /** The fields of [other] take the place of blank ones, so a contract added later fills what was missing. */
         fun merged(other: Data) = Data(
@@ -96,6 +115,7 @@ object BillSubs {
             start = other.start.takeUnless { it.value.isEmpty() } ?: start, term = other.term.takeUnless { it.value.isEmpty() } ?: term,
             notice = other.notice.takeUnless { it.value.isEmpty() } ?: notice, renewal = other.renewal.takeUnless { it.value.isEmpty() } ?: renewal,
             cancelBy = other.cancelBy.takeUnless { it.value.isEmpty() } ?: cancelBy, cancelUrl = other.cancelUrl.takeUnless { it.value.isEmpty() } ?: cancelUrl,
+            kind = other.kind.ifEmpty { kind },
         )
     }
 
@@ -155,9 +175,22 @@ object BillSubs {
         fun day(c: Clause) = if (FolderCheck.date(c.value) != null) c else Clause()
         val billing = clause("billing").value.lowercase().let { if (it.startsWith(MONTH) || it.startsWith("monat")) MONTH else if (it.startsWith(YEAR) || it.startsWith("jahr") || it.startsWith("jähr")) YEAR else "" }
         val cancel = clause("cancel_url").let { c -> val ok = url(c.value, sender); if (ok.isEmpty()) Clause() else Clause(ok, c.quote) }
+        fun all(label: String) = mine.filter { it.label == label }.map { it.value.trim().lowercase().replace('_', ' ') }
         return Data(clause("provider").value, clause("what").value, billing, day(clause("start")), time(clause("term"), true), time(clause("notice"), false), time(clause("renewal"), true),
-            day(clause("cancel_by")), cancel)
+            day(clause("cancel_by")), cancel, kind(all("kind_of"), all("delicate")))
     }
+
+    /**
+     * What a paper is, from all that the model [said] of it and whether it is [delicate]. Both have to say that it is harmless. Blank
+     * when one of them is missing or is a word that was not asked for: nothing is known then.
+     */
+    private fun kind(said: List<String>, delicate: List<String>): String = when {
+        said.any { it !in harmless } || delicate.any { it in DELICATE } -> OTHER
+        said.isEmpty() || delicate.isEmpty() || delicate.any { it !in NO } -> ""
+        else -> said.first()
+    }
+    private val DELICATE = setOf("faith", "politics", "health", "care", "love", "sex", "debts")
+    private val NO = setOf("no", "none", "false")
 
     /** One subscription of Your bills, drawn from its case. */
     data class Sub(

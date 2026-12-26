@@ -76,6 +76,32 @@ class BillWaysTest {
         assertEquals("Late, 35 days", cases(dao, id).single().state); assertTrue(dao.entriesOnce(id).none { it.kind == "event" })
     }
 
+    /** Four bills of an earlier version, which has no kind on them, and a gift. */
+    private suspend fun old(dao: FakeFolders, id: Long, change: (Int, FolderEntry) -> FolderEntry = { _, e -> e }) = (1..5).forEach { n ->
+        val gift = n == 5; val m = dao.insertMail(mail(id, n.toLong(), if (gift) "Blumen Ahorn\nTotal 40.00 EUR" else "Tonwelle GmbH\nTonwelle Premium, 1 Monat\nGesamtbetrag 9,99 EUR, Rechnung $n").copy(readAt = now))
+        val i = FolderBill.Info(if (gift) "Blumen Ahorn" else "Tonwelle", "9.99", "EUR", section = if (gift) BillSections.ONE_OFF else BillSections.SUBSCRIPTIONS, how = "model", paper = BillPaper.DEBIT, paid = "2026-0$n-03", join = BillJoin.NEW, sub = BillSubs.Data(what = "songs"))
+        dao.insertEntries(listOf(change(n, FolderEntry(folderId = id, kind = "step", label = FolderBill.PAY, who = "person", words = FolderBill.pay(i), quote = "x", source = FolderEntry.MAIL, sourceId = m, at = now, plan = FolderBill.write(i)))))
+    }
+    private suspend fun subs(dao: FakeFolders, id: Long) = dao.entriesOnce(id).mapNotNull(FolderBill::of).map { it.sub }
+
+    @Test fun `the newest two bills of each provider are read again once for what they are for, and quietly`() = runBlocking {
+        val dao = FakeFolders(); val asked = ArrayList<String>(); var fails = 0
+        val said = """{"entries":[{"mail":"1","kind":"bill","label":"pay","words":"Pay","value":"9,99 EUR","quote":"Tonwelle Premium, 1 Monat","delicate":"no","kind_of":"music"},{"mail":"1","kind":"subscription","value":"Premium","quote":"Tonwelle Premium, 1 Monat","provider":"Tonwelle GmbH","what":"music streaming","billing":"month"}]}"""
+        val w = FolderWork(dao, { emptyList() }, { if (fails > 0) { fails--; throw app.caboose.net.RhException("away") }; FolderModel(8_000) { system, q -> if (BillSubs.READING in system) asked += q; said } }, clock = { now }, zone = zone)
+        val id = w.bills(); dao.setTold(id, FolderTold.write(FolderTold(billsAgain = true)))
+        old(dao, id) { n, e -> if (n == 3) e.copy(fix = FolderEntry.MINE) else e }; val before = dao.entriesOnce(id)
+        fails = 1; w.read(id); assertEquals("the server was away, and nothing is said of it", before to 1, dao.entriesOnce(id) to FolderTold.of(dao.one(id)!!).kinds)
+        w.read(id); assertEquals(listOf("Rechnung 4", "Rechnung 3").toSet(), asked.map { Regex("Rechnung \\d").find(it)!!.value }.toSet())
+        assertEquals(listOf("", "", "music", "music", ""), subs(dao, id).map { it.kind }); assertEquals("what was there stays, and what the person corrected has only the kind", listOf("", "", "", "Tonwelle GmbH", ""), subs(dao, id).map { it.provider })
+        assertEquals(List(5) { "songs" }, subs(dao, id).map { it.what }); assertEquals("only the bills changed", before.map { it.copy(plan = "") }, dao.entriesOnce(id).map { it.copy(plan = "") })
+        w.read(id); assertEquals("once", 2, asked.size)
+    }
+
+    @Test fun `without an answer the bills are asked about three times and then no more`() = runBlocking {
+        val dao = FakeFolders(); var tries = 0; val w = FolderWork(dao, { emptyList() }, { tries++; throw app.caboose.net.RhException("away") }, clock = { now }, zone = zone)
+        val id = w.bills(); dao.setTold(id, FolderTold.write(FolderTold(billsAgain = true))); old(dao, id); repeat(5) { w.read(id) }; assertEquals(3, tries)
+    }
+
     /** What version 0.18.1 and 0.19.0 kept of the paper [p] that came after its day: the reading as any other folder still keeps it. */
     private suspend fun turnedAway(p: JsonObject): Pair<FolderMail, List<FolderEntry>> {
         val dao = FakeFolders(); val id = dao.insert(Folder(name = "Papers", state = Folder.KEPT, createdAt = now)); dao.insertMail(FolderPapers.added(id, FolderMail.CAMERA, "Paper", now - 60_000, p.s("text")))

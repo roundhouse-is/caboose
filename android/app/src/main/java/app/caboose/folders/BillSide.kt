@@ -164,7 +164,7 @@ object BillSide {
     private fun domain(a: String) = Mime.domain(a).substringBeforeLast('.').substringAfterLast('.').filter(Char::isLetterOrDigit).lowercase()
     private const val LEAST = 4
     /** What stands before the @ of a mailbox for what it is for, and not for who has it. */
-    private val GENERIC = setOf("info", "infos", "post", "office", "buero", "büro", "mail", "mails", "email", "kontakt", "contact", "rechnung", "rechnungen", "invoice", "invoices", "bill", "bills", "billing", "buchhaltung", "accounting", "account", "accounts",
+    internal val GENERIC = setOf("info", "infos", "post", "office", "buero", "büro", "mail", "mails", "email", "kontakt", "contact", "rechnung", "rechnungen", "invoice", "invoices", "bill", "bills", "billing", "buchhaltung", "accounting", "account", "accounts",
         "finance", "finanzen", "payment", "payments", "zahlung", "admin", "service", "support", "help", "hilfe", "hello", "hallo", "team", "shop", "sales", "vertrieb", "order", "orders", "bestellung", "verwaltung", "sekretariat", "empfang", "praxis", "kanzlei", "studio",
         "verein", "vorstand", "firma", "company", "home", "privat", "private", "family", "familie", "haus", "house", "online", "internet", "news", "newsletter", "noreply", "reply")
 

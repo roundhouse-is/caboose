@@ -56,7 +56,7 @@ data class Message(
 data class Memory(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val text: String,
-    val source: String = "learned",  // learned | you
+    val source: String = "learned",  // learned | you | found
     /** Counts always. The name is from when a memory could be pinned, and an older version reads it in a backup. */
     val pinned: Boolean = false,
     val createdAt: Long,
@@ -69,6 +69,12 @@ data class Memory(
     @ColumnInfo(defaultValue = "") val chat: String = "",
     /** It goes back to words of the person in that chat, and not to a mail or a page that was read there. */
     @ColumnInfo(defaultValue = "0") val said: Boolean = false,
+    /** What was counted, as [app.caboose.agent.Insights.Finding.key]. It stays when the person writes other words, so that it is not found again. */
+    @ColumnInfo(defaultValue = "") val key: String = "",
+    /** What it was counted from, as [app.caboose.agent.Insights.Counted] text. */
+    @ColumnInfo(defaultValue = "") val counted: String = "",
+    /** It was found and the person has not answered it yet. */
+    @ColumnInfo(defaultValue = "0") val fresh: Boolean = false,
 )
 
 /** kind: daily | weekdays | once ; time is local hour/minute. */
@@ -222,6 +228,9 @@ interface ChatDao {
     @Insert suspend fun insert(m: Memory): Long
     @Update suspend fun update(m: Memory)
     @Query("DELETE FROM memories WHERE id = :id") suspend fun deleteMemory(id: Long)
+    /** What was counted again. What the person set in the meantime stays. */
+    @Query("UPDATE memories SET text = :text, counted = :counted WHERE id = :id AND source = 'found' AND never = 0") suspend fun recount(id: Long, text: String, counted: String)
+    @Query("DELETE FROM memories WHERE id = :id AND source = 'found' AND never = 0 AND pinned = 0") suspend fun dropCounted(id: Long)
     @Query("UPDATE memories SET topic = :topic WHERE id = :id AND topic = ''") suspend fun sortMemory(id: Long, topic: String)
     @Query("UPDATE conversations SET forgot = :on WHERE id = :id") suspend fun setForgot(id: String, on: Boolean)
 
@@ -262,6 +271,8 @@ interface ChatDao {
 internal val MIGRATION_ABOUT_ME = listOf("ALTER TABLE `memories` ADD COLUMN `never` INTEGER NOT NULL DEFAULT 0", "ALTER TABLE `memories` ADD COLUMN `neverAt` INTEGER NOT NULL DEFAULT 0",
     "ALTER TABLE `memories` ADD COLUMN `topic` TEXT NOT NULL DEFAULT ''", "ALTER TABLE `memories` ADD COLUMN `chat` TEXT NOT NULL DEFAULT ''", "ALTER TABLE `memories` ADD COLUMN `said` INTEGER NOT NULL DEFAULT 0",
     "ALTER TABLE `conversations` ADD COLUMN `forgot` INTEGER NOT NULL DEFAULT 0")
+/** What was counted from trips and bills, see [app.caboose.agent.Insights]. */
+internal val MIGRATION_INSIGHTS = listOf("ALTER TABLE `memories` ADD COLUMN `key` TEXT NOT NULL DEFAULT ''", "ALTER TABLE `memories` ADD COLUMN `counted` TEXT NOT NULL DEFAULT ''", "ALTER TABLE `memories` ADD COLUMN `fresh` INTEGER NOT NULL DEFAULT 0")
 /** The questions of a folder, see [Conversation.folder]. */
 internal val MIGRATION_SPEAKS = listOf("ALTER TABLE `mcp_servers` ADD COLUMN `speaks` TEXT NOT NULL DEFAULT ''")
 internal val MIGRATION_EXCHANGES = listOf("ALTER TABLE `conversations` ADD COLUMN `folder` INTEGER NOT NULL DEFAULT 0", "ALTER TABLE `conversations` ADD COLUMN `closedAt` INTEGER NOT NULL DEFAULT 0")
@@ -274,7 +285,7 @@ internal val MIGRATION_7_8 = listOf("ALTER TABLE `messages` ADD COLUMN `cost` RE
         app.caboose.folders.Folder::class, app.caboose.folders.FolderMail::class, app.caboose.folders.FolderEntry::class, app.caboose.folders.FolderFile::class, app.caboose.folders.Filed::class, app.caboose.folders.MailCursor::class,
         app.caboose.folders.MailBoxSpan::class, app.caboose.folders.MailHead::class, app.caboose.folders.MailSenderSaid::class, app.caboose.bills.BillRow::class,
         app.caboose.shop.ShopPage::class, app.caboose.shop.PriceWatch::class, app.caboose.shop.ShopWatch::class, app.caboose.shop.ShopPrice::class, app.caboose.shop.ShopDeal::class, app.caboose.shop.ShopRobots::class, app.caboose.shop.ShopAlert::class, app.caboose.shop.ShopGift::class, app.caboose.shop.WaitingItem::class, app.caboose.notforme.NotSuggested::class, app.caboose.folders.PrivatePaper::class],
-    version = 49, exportSchema = false,
+    version = 50, exportSchema = false,
 )
 abstract class AppDb : RoomDatabase() {
     abstract fun dao(): ChatDao
@@ -400,6 +411,8 @@ abstract class AppDb : RoomDatabase() {
                     override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) { MIGRATION_ABOUT_ME.forEach { db.execSQL(it) } }
                 }, object : androidx.room.migration.Migration(48, 49) {
                     override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) { app.caboose.shop.MIGRATION_PRICE_WATCHES.forEach { db.execSQL(it) } }
+                }, object : androidx.room.migration.Migration(49, 50) {
+                    override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) { MIGRATION_INSIGHTS.forEach { db.execSQL(it) } }
                 })
                 // No destructive fallback: the skill tables hold what the user wrote. A missing migration must fail loudly.
                 .build().also { inst = it }

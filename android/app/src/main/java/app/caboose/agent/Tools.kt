@@ -269,8 +269,8 @@ object Builtins {
         ToolDef("memory_search", "memory.search", "Search what is remembered about the user.",
             obj("query" to "Words to look for"), "read", "auto", "Built in") { a, env ->
             val q = a.str("query").lowercase()
-            val hits = if (env.prefs.value.aboutOff) emptyList() else env.db.dao().memoriesOnce().filter { !it.never && (q.isBlank() || it.text.lowercase().contains(q)) }.take(10)
-            if (hits.isEmpty()) "Nothing remembered about that." else hits.joinToString("\n") { "- ${it.text}" }
+            val hits = if (env.prefs.value.aboutOff) emptyList() else env.db.dao().memoriesOnce().filter { !it.never && (q.isBlank() || AboutMe.words(it).lowercase().contains(q)) }.take(10)
+            if (hits.isEmpty()) "Nothing remembered about that." else hits.joinToString("\n") { "- ${AboutMe.words(it)}" }
         },
         ToolDef("image_generate", "image.generate", "Draw an image from a description using the user's Roundhouse image model, or change the last one. The image is shown to the user.",
             obj("prompt" to "A detailed description of the image, or only what to change in the last one. If the user gave the exact words for it, use them unchanged", "count_n" to "How many different images, 1 to ${Tiles.MAX}. Only when the user asks for more than one", required = listOf("prompt")), "remote", "auto", "Built in") { a, env -> ImageTool.run(a.str("prompt"), a["count_n"]?.jsonPrimitive?.doubleOrNull?.toInt() ?: 1, env) },

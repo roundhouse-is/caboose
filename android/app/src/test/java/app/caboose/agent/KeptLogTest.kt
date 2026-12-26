@@ -16,6 +16,7 @@ class KeptLogTest {
         override suspend fun put(l: TurnLog) { if (gone) throw IllegalStateException("FOREIGN KEY constraint failed"); rows[l.messageId] = l }
         override suspend fun drop(ids: List<Long>) { ids.forEach(rows::remove) }
         override suspend fun dropUpTo(id: String, upTo: Long) { rows.keys.removeAll { it <= upTo } }
+        override fun end(id: String, before: Long) = kotlinx.coroutines.flow.flowOf<String?>(null)
         override fun size(id: String, upTo: Long) = flowOf(0)
     }
     private val b = Budget.forCtx(8_192)

@@ -42,7 +42,7 @@ class ContextEngine(private val ctx: Context, private val db: AppDb = AppDb.get(
             if (bundle != null) append("\nWorking memory from the user's Nowledge Mem:\n").append(bundle.trim()).append('\n')
             if (mem.isNotEmpty()) {
                 append("\nKnown about the user:\n")
-                mem.forEach { append("- ").append(it.text.take(200)).append('\n') }
+                mem.forEach { append("- ").append(AboutMe.words(it).take(200)).append('\n') }
             }
             // Last, so chats that differ only here still share the long head of the prompt.
             skillBlock().takeIf { it.isNotEmpty() }?.let { append('\n').append(it).append('\n') }

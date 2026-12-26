@@ -48,8 +48,10 @@ class BackupCodecTest {
     }
 
     @Test fun passphraseIsNotInTheDocument() {
-        val j = kotlinx.serialization.json.Json { encodeDefaults = true }.encodeToString(BackupDoc.serializer(), doc())
-        assertFalse(j.contains("backupPass")); assertFalse(j.contains("\"key\""))
+        val all = kotlinx.serialization.json.Json { encodeDefaults = true }.encodeToJsonElement(BackupDoc.serializer(), doc()) as kotlinx.serialization.json.JsonObject
+        // The key of a memory says what it was counted from. No other part has one, so the key of a server is not there.
+        assertTrue("memories" in all); val j = (all - "memories").toString()
+        assertFalse("$all".contains("backupPass")); assertFalse(j.contains("\"key\""))
     }
 
     @Test fun wrongPassphraseIsRefused() {

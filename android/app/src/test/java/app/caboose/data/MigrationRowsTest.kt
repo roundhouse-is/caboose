@@ -54,6 +54,7 @@ class MigrationRowsTest {
                 if (version < 42) sql = sql.replace(", `hintAt` INTEGER NOT NULL DEFAULT 0", "")
             }
             if (version < 46 && sql.startsWith("CREATE TABLE IF NOT EXISTS `shop_gifts`")) sql = sql.replace(", `look` TEXT NOT NULL DEFAULT ''", "")
+            if (version < 50) sql = sql.replace(", `key` TEXT NOT NULL DEFAULT '', `counted` TEXT NOT NULL DEFAULT '', `fresh` INTEGER NOT NULL DEFAULT 0", "")
             if (version < 48) sql = sql.replace(", `never` INTEGER NOT NULL DEFAULT 0, `neverAt` INTEGER NOT NULL DEFAULT 0, `topic` TEXT NOT NULL DEFAULT '', `chat` TEXT NOT NULL DEFAULT '', `said` INTEGER NOT NULL DEFAULT 0", "").replace(", `forgot` INTEGER NOT NULL DEFAULT 0", "")
             if (version < 47 && sql.contains("CREATE TABLE IF NOT EXISTS `private_papers`")) continue
             if (version < 49) {
@@ -92,10 +93,10 @@ class MigrationRowsTest {
     }
 
     /** Version 48 watches pages, some of them in a group. Each group, and each page alone, becomes a watch that looks for no other shops. */
-    @Test fun everyWatchOfAVersion48DatabaseGoesOnUnderItsNumber() = everyWatchGoesOn(48, priceWatches)
+    @Test fun everyWatchOfAVersion48DatabaseGoesOnUnderItsNumber() = everyWatchGoesOn(48, priceWatches, insights)
 
     /** The released version goes over both steps at once. */
-    @Test fun everyWatchOfAVersion47DatabaseGoesOnUnderItsNumber() = everyWatchGoesOn(47, aboutMe, priceWatches)
+    @Test fun everyWatchOfAVersion47DatabaseGoesOnUnderItsNumber() = everyWatchGoesOn(47, aboutMe, priceWatches, insights)
 
     private fun everyWatchGoesOn(version: Int, vararg steps: Migration) {
         val ctx = ApplicationProvider.getApplicationContext<Context>()
@@ -131,6 +132,9 @@ class MigrationRowsTest {
             assertEquals(-1, runBlocking { dao.watch(4) }!!.takesUsed)
         } finally { db.close(); file.delete() }
     }
+    private val insights = object : Migration(49, 50) {
+        override fun migrate(db: SupportSQLiteDatabase) { MIGRATION_INSIGHTS.forEach { db.execSQL(it) } }
+    }
 
     /** Version 47 is the one of the last release with Memory. */
     @Test fun everyMemoryOfAVersion47DatabaseStaysAndAPinnedOneCountsAlways() {
@@ -143,12 +147,25 @@ class MigrationRowsTest {
         old.execSQL("INSERT INTO memories (id, text, source, pinned, createdAt) VALUES (3, 'Eats no meat', 'you', 1, 30), (4, 'Wohnt in der Lange Straße 🚉', 'learned', 0, 40)")
         old.version = 47
         old.close()
-        val db = Room.databaseBuilder(ctx, AppDb::class.java, file.absolutePath).addMigrations(aboutMe, priceWatches).allowMainThreadQueries().build()
+        val db = Room.databaseBuilder(ctx, AppDb::class.java, file.absolutePath).addMigrations(aboutMe, priceWatches, insights).allowMainThreadQueries().build()
         try {
             val all = runBlocking { db.dao().memoriesOnce() }
             assertEquals(listOf(Memory(3, "Eats no meat", "you", true, 30), Memory(4, "Wohnt in der Lange Straße 🚉", "learned", false, 40)), all)
             assertEquals(listOf(app.caboose.agent.AboutMe.ALWAYS, app.caboose.agent.AboutMe.FITS), all.map(app.caboose.agent.AboutMe::lever))
+            assertEquals(listOf("", "", false), all.last().let { listOf(it.key, it.counted, it.fresh) })
             assertEquals("Trains" to false, runBlocking { db.dao().conversation("c1")!! }.let { it.title to it.forgot })
+        } finally { db.close(); file.delete() }
+    }
+    /** Version 48 had About me already. Its words and what the person set stay over both steps. */
+    @Test fun everyThingOfAVersion48DatabaseStaysAsItWasSet() {
+        val ctx = ApplicationProvider.getApplicationContext<Context>(); val file = File(ctx.cacheDir, "migration-rows-48-${System.nanoTime()}.db")
+        val old = SQLiteDatabase.openOrCreateDatabase(file, null); for (sql in schema(48)) old.execSQL(sql)
+        assertTrue(old.rawQuery("PRAGMA table_info(memories)", null).use { c -> generateSequence { if (c.moveToNext()) c.getString(1) else null }.toList() }.let { "topic" in it && "counted" !in it })
+        old.execSQL("INSERT INTO memories (id, text, source, pinned, createdAt, never, neverAt, topic, chat, said) VALUES (3, 'Isst kein Fleisch 🥕', 'learned', 1, 30, 0, 0, 'food', 'c1', 1), (4, 'Likes loud hostels', 'you', 0, 40, 1, 50, 'travel', '', 0)")
+        old.version = 48; old.close()
+        val db = Room.databaseBuilder(ctx, AppDb::class.java, file.absolutePath).addMigrations(priceWatches, insights).allowMainThreadQueries().build()
+        try {
+            assertEquals(listOf(Memory(3, "Isst kein Fleisch 🥕", "learned", true, 30, topic = "food", chat = "c1", said = true), Memory(4, "Likes loud hostels", "you", false, 40, never = true, neverAt = 50, topic = "travel")), runBlocking { db.dao().memoriesOnce() }.sortedBy { it.id })
         } finally { db.close(); file.delete() }
     }
     private val billsLook = object : Migration(44, 45) {
@@ -179,7 +196,7 @@ class MigrationRowsTest {
         for ((id, state) in listOf(1 to "idea", 2 to "bought")) old.execSQL("INSERT INTO shop_gifts (id, folderId, occasion, title, day, eventKey, person, idea, price, link, state, watchId, createdAt) VALUES ($id, 3, 'birthday', 'Mia''s birthday', '2027-01-16', 'cal1:mia', 'Mia', 'Glass teapot', '30 to 70 EUR', 'https://millstreet.example/lumi', '$state', 9, 100)")
         old.version = version
         old.close()
-        val db = Room.databaseBuilder(ctx, AppDb::class.java, file.absolutePath).addMigrations(*migrations, privatePapers, aboutMe, priceWatches).allowMainThreadQueries().build()
+        val db = Room.databaseBuilder(ctx, AppDb::class.java, file.absolutePath).addMigrations(*migrations, privatePapers, aboutMe, priceWatches, insights).allowMainThreadQueries().build()
         try {
             val idea = app.caboose.shop.ShopGift(1, 3, "birthday", "Mia's birthday", "2027-01-16", "cal1:mia", "Mia", "Glass teapot", "30 to 70 EUR", "https://millstreet.example/lumi", "idea", 9, 100)
             assertEquals(listOf(idea, idea.copy(id = 2, state = "bought")), runBlocking { db.shop().giftsOnce(3) })
@@ -223,7 +240,7 @@ class MigrationRowsTest {
             object : Migration(44, 45) {
                 override fun migrate(db: SupportSQLiteDatabase) { MIGRATION_44_45.forEach { db.execSQL(it) } }
             },
-            giftLook, privatePapers, aboutMe, priceWatches,
+            giftLook, privatePapers, aboutMe, priceWatches, insights,
         )
         val db = Room.databaseBuilder(ctx, AppDb::class.java, file.absolutePath).addMigrations(*migrations).allowMainThreadQueries().build()
         try {
@@ -278,7 +295,7 @@ class MigrationRowsTest {
             object : Migration(44, 45) {
                 override fun migrate(db: SupportSQLiteDatabase) { MIGRATION_44_45.forEach { db.execSQL(it) } }
             },
-            giftLook, privatePapers, aboutMe, priceWatches,
+            giftLook, privatePapers, aboutMe, priceWatches, insights,
         )
         val db = Room.databaseBuilder(ctx, AppDb::class.java, file.absolutePath).addMigrations(*migrations).allowMainThreadQueries().build()
         try {
@@ -319,7 +336,7 @@ class MigrationRowsTest {
             object : Migration(44, 45) {
                 override fun migrate(db: SupportSQLiteDatabase) { MIGRATION_44_45.forEach { db.execSQL(it) } }
             },
-            giftLook, privatePapers, aboutMe, priceWatches,
+            giftLook, privatePapers, aboutMe, priceWatches, insights,
         )
         val db = Room.databaseBuilder(ctx, AppDb::class.java, file.absolutePath).addMigrations(*migrations).allowMainThreadQueries().build()
         try {

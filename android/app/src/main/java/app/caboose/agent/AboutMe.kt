@@ -24,22 +24,28 @@ object AboutMe {
     val levers = listOf(ALWAYS, FITS, NEVER)
     fun lever(m: Memory) = if (m.never) NEVER else if (m.pinned) ALWAYS else FITS
     /** [now]: when it was turned down. A thing keeps its day while it stays under Not for me. */
-    fun set(m: Memory, lever: String, now: Long) = m.copy(pinned = lever == ALWAYS, never = lever == NEVER, neverAt = if (lever != NEVER) 0 else if (m.never) m.neverAt else now)
+    fun set(m: Memory, lever: String, now: Long) = m.copy(fresh = false, pinned = lever == ALWAYS, never = lever == NEVER, neverAt = if (lever != NEVER) 0 else if (m.never) m.neverAt else now)
 
     /** How much of a thing goes along: in the fixed start of a chat, and at the end of a message. */
     private const val START = 200; private const val END = 160
     private const val KNOWN = "\nKnown about the user:\n"
     fun atEnd(text: String) = text.replace('\n', ' ').take(END).trim().trimEnd('.')
 
+    /** The words that go along. What was counted says its numbers too, as an answer needs them. */
+    fun words(m: Memory): String = if (m.source != Insights.FOUND) m.text else Insights.counted(m).let { c -> (if (c == null || c.until.isEmpty()) "" else "Until ${c.day}: ") + listOfNotNull(m.text, c?.line).joinToString(". ") }
+    /** Whether [told] is what was counted in [m], maybe with older numbers. */
+    private fun same(m: Memory, told: String) = m.source == Insights.FOUND && (told == m.text || told.startsWith("${m.text}. "))
+
     // ---- what goes along ----
 
     /**
      * What the fixed start of a new chat holds, newest first and at most [room]: what counts always. [tells] is false where no decision model
-     * can say when a thing fits. Then what counts when it fits goes in as well, as every memory did before there was a choice.
+     * can say when a thing fits. Then what counts when it fits goes in as well, as every memory did before there was a choice. What the person said
+     * goes before what was counted.
      */
     fun start(all: List<Memory>, room: Int, tells: Boolean): List<Memory> {
         val (first, rest) = all.filter { !it.never }.sortedWith(newest).partition { it.pinned }
-        return (if (tells) first else first + rest).take(room)
+        return (if (tells) first else first + rest.sortedBy { it.source == Insights.FOUND }).take(room)
     }
     private val newest = compareByDescending<Memory> { it.createdAt }.thenByDescending { it.id }
 
@@ -57,7 +63,7 @@ object AboutMe {
      */
     fun waiting(all: List<Memory>, start: String, ends: String): List<Memory> {
         val h = heard(ends); val first = "$start\n".substringAfterLast(KNOWN, "").let { "\n$it" }
-        return all.filter { m -> !m.never && !(h.lastOrNull { "; ${atEnd(m.text)}; " in it.second }?.first ?: ("\n- ${m.text.take(START)}\n" in first)) }.sortedWith(newest)
+        return all.filter { m -> !m.never && !(h.lastOrNull { "; ${atEnd(words(m))}; " in it.second }?.first ?: ("\n- ${words(m).take(START)}\n" in first)) }.sortedWith(newest)
     }
 
     private const val FIT_AT = 0.5
@@ -65,7 +71,7 @@ object AboutMe {
     fun questions(waiting: List<Memory>, room: Int): JsonObject = buildJsonObject {
         val by = waiting.filter { !it.pinned }.groupBy { m -> topic(m.topic).takeIf { it != OTHER }.orEmpty() }
         by.keys.filter { it.isNotEmpty() }.forEach { put("topic:$it", Decide.noul(asks.getValue(it))) }
-        by.filter { it.key.isEmpty() || it.value.size > room }.values.flatten().forEach { put("thing:${it.id}", Decide.noul("Would a good answer to this message take into account that this is true of the user: \"${it.text.take(END)}\"?")) }
+        by.filter { it.key.isEmpty() || it.value.size > room }.values.flatten().forEach { put("thing:${it.id}", Decide.noul("Would a good answer to this message take into account that this is true of the user: \"${words(it).take(END)}\"?")) }
     }
     private val asks = mapOf(
         "travel" to "Is this message about a trip, getting somewhere, a ticket, a place to stay or a place to go to?",
@@ -90,21 +96,24 @@ object AboutMe {
     fun along(waiting: List<Memory>, text: String, fit: Map<Long, Double>?, room: Int): List<Memory> {
         val (first, rest) = waiting.partition { it.pinned }
         val said = tailWords(text)
-        val (shares, others) = rest.partition { m -> tailWords(m.text).any { it in said } }
+        val (shares, others) = rest.sortedBy { it.source == Insights.FOUND }.partition { m -> tailWords(m.text).any { it in said && (m.source != Insights.FOUND || it !in usual) } }
         val near = shares.map { it.id }.toSet()
         val go = if (fit == null) shares + others else (shares + others.filter { it.id in fit }).sortedByDescending { maxOf(fit[it.id] ?: 0.0, if (it.id in near) FIT_AT else 0.0) }
         return first.take(room) + go.take(room)
     }
 
-    /** What the fixed start or an earlier message names and what no longer counts, because it was turned down, changed or deleted. The start itself never changes. */
+    /** Words of the sentences in [Insights] that say nothing about the subject. */
+    private val usual = setOf("cost", "costs", "less", "when", "early", "more", "month", "since", "after", "before", "start", "pay", "until")
+
+    /** What the fixed start or an earlier message names and what no longer counts, because it was turned down, changed or deleted. What was counted and still holds with new numbers counts. The start itself never changes. */
     fun gone(all: List<Memory>, start: String, ends: String): List<String> {
         val live = all.filter { !it.never }
         var rest = "$start\n"
-        if (KNOWN in rest) live.map { "- ${it.text.take(START)}\n" }.sortedByDescending { it.length }.forEach { rest = rest.replace(it, "") }
+        if (KNOWN in rest) live.map { "- ${words(it).take(START)}\n" }.sortedByDescending { it.length }.forEach { rest = rest.replace(it, "") }
         val known = rest.substringAfterLast(KNOWN, "").substringBefore("\n\n").lines().filter { it.startsWith("- ") }.map { it.drop(2) }
-        val names = live.map { atEnd(it.text) }.toSet()
+        val names = live.map { atEnd(words(it)) }.toSet(); val holds = live.filter { Insights.counted(it)?.until?.isEmpty() == true }
         val told = heard(ends).filter { it.first }.flatMap { p -> names.fold(p.second) { s, n -> s.replace("; $n; ", "; ") }.split("; ") }
-        return (known + told).map(::atEnd).filter { it.isNotEmpty() && it !in names }.distinct()
+        return (known + told).map(::atEnd).filter { t -> t.isNotEmpty() && t !in names && holds.none { same(it, t) } }.distinct()
     }
     fun goneLine(gone: List<String>) = if (gone.isEmpty()) "" else "$BACK: ${gone.joinToString("; ")}."
     const val ON_LINE = "The user turned on again what you know about them: what is listed as known about the user counts again."
@@ -112,6 +121,10 @@ object AboutMe {
     fun onLine(ends: String) = if (ends.lastIndexOf(OFF_LINE) > ends.lastIndexOf(ON_LINE)) ON_LINE else ""
     const val OFF_LINE = "The user turned off what you know about them: do not use what is listed as known about the user."
     fun offLine(start: String, ends: String) = if (KNOWN in "$start\n" || "Also known: " in ends) OFF_LINE else ""
+
+    /** The things of [all] that went along with one message, read from its [end]. */
+    fun sent(all: List<Memory>, end: String): List<Memory> = heard(end).filter { it.first }.joinToString("") { it.second }.let { told -> if (told.isEmpty()) emptyList() else told.split("; ").let { l -> all.filter { m -> "; ${atEnd(words(m))}; " in told || l.any { same(m, it) } } } }
+    fun sentLine(n: Int) = "From About me: $n ${if (n == 1) "thing" else "things"}"
 
     // ---- what may be kept ----
 
@@ -151,6 +164,7 @@ object AboutMe {
     fun day(at: Long): String = SimpleDateFormat(if (SimpleDateFormat("yyyy", Locale.ENGLISH).let { it.format(Date(at)) == it.format(Date()) }) "d MMM" else "d MMM yyyy", Locale.ENGLISH).format(Date(at)).replace(' ', ' ')
     /** Where a thing comes from. Only what goes back to words of the person is called said. */
     fun proof(m: Memory, day: String = day(m.createdAt)) = when {
+        m.source == Insights.FOUND -> Insights.counted(m)?.let { if (it.until.isEmpty()) it.proof else "Counted until ${it.day}" } ?: "Counted on this phone"
         m.source == "you" -> if (m.chat.isEmpty()) "You added this on $day" else "Saved from an answer on $day"
         m.said -> "You said this on $day"
         else -> "From a chat on $day"
@@ -172,7 +186,7 @@ object AboutMe {
     /** All of it as plain text, for Save as a file. */
     fun file(all: List<Memory>, day: (Long) -> String = ::day): String = buildString {
         append(TITLE).append('\n')
-        parts(all).forEach { (t, l) -> append('\n').append(topics[t]).append('\n'); l.forEach { append("- ").append(it.text).append(" (").append(if (it.pinned) "$ALWAYS. " else "").append(proof(it, day(it.createdAt))).append(")\n") } }
-        all.filter { it.never }.sortedWith(newest).takeIf { it.isNotEmpty() }?.let { l -> append("\nNot for me\n"); l.forEach { append("- ").append(it.text).append(" (").append(proof(it, day(it.createdAt))).append(")\n") } }
+        parts(all).forEach { (t, l) -> append('\n').append(topics[t]).append('\n'); l.forEach { append("- ").append(words(it)).append(" (").append(if (it.pinned) "$ALWAYS. " else "").append(proof(it, day(it.createdAt))).append(")\n") } }
+        all.filter { it.never }.sortedWith(newest).takeIf { it.isNotEmpty() }?.let { l -> append("\nNot for me\n"); l.forEach { append("- ").append(words(it)).append(" (").append(proof(it, day(it.createdAt))).append(")\n") } }
     }.replace(' ', ' ')
 }

@@ -25,7 +25,7 @@ class BillSubsTest {
         val e = o.getValue("expect").jsonObject
         val want = BillSubs.Data(e.str("provider"), e.str("what"), e.str("billing"),
             BillSubs.Clause(e.str("start"), e.str("startQuote")), BillSubs.Clause(e.str("term"), e.str("termQuote")), BillSubs.Clause(e.str("notice"), e.str("noticeQuote")),
-            BillSubs.Clause(e.str("renewal"), e.str("renewalQuote")), BillSubs.Clause(e.str("cancelBy"), e.str("cancelByQuote")), BillSubs.Clause(e.str("cancelUrl"), e.str("cancelUrlQuote")))
+            BillSubs.Clause(e.str("renewal"), e.str("renewalQuote")), BillSubs.Clause(e.str("cancelBy"), e.str("cancelByQuote")), BillSubs.Clause(e.str("cancelUrl"), e.str("cancelUrlQuote")), e.str("kind"))
         if (want != got) wrong += "$id\n  want $want\n  got  $got"
     }; assertEquals("", wrong.joinToString("\n")) }
 

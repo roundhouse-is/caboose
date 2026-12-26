@@ -230,6 +230,10 @@ data class Settings(
     val newsSeen: String = "",
     /** About me keeps nothing new and uses nothing. In a backup, so that a restore does not turn it on. */
     val aboutOff: Boolean = false,
+    /** About me counts what repeats in trips and bills, see [app.caboose.agent.Insights]. */
+    val aboutCount: Boolean = true,
+    /** What was counted and deleted, with the time, so that the same tickets do not bring it back. */
+    val aboutGone: Map<String, Long> = emptyMap(),
 ) {
     val searchKind: app.caboose.agent.SearchKind get() = app.caboose.agent.SearchKind.of(searchBy)
     fun searchLogin(k: app.caboose.agent.SearchKind): SearchLogin = searchLogins[k.id] ?: SearchLogin()
@@ -437,7 +441,8 @@ class Prefs(private val sp: SharedPreferences, private val box: SecretBox = Vaul
         rxApp = sp.getString("rxApp", "") ?: "",
         rxAppName = sp.getString("rxAppName", "") ?: "",
         bringServer = sp.getString("bringServer", "") ?: "",
-        aboutOff = sp.getBoolean("aboutOff", false),
+        aboutOff = sp.getBoolean("aboutOff", false), aboutCount = sp.getBoolean("aboutCount", true),
+        aboutGone = runCatching { Json.decodeFromString<Map<String, Long>>(sp.getString("aboutGone", "").orEmpty()) }.getOrDefault(emptyMap()),
         newsSeen = if (fresh()) version else sp.getString("newsSeen", "").orEmpty(),
     )
 
@@ -459,7 +464,7 @@ class Prefs(private val sp: SharedPreferences, private val box: SecretBox = Vaul
             .putString("chatSeen", Json.encodeToString(n.chatSeen)).putLong("seenFloor", n.seenFloor).putString("chatUsed", Json.encodeToString(n.chatUsed)).putString("shopNoticeDay", n.shopNoticeDay).putString("shopSearchDay", n.shopSearchDay)
             .putBoolean("shop.gifts", n.shopGifts).putString("shop.giftCalendars", n.giftCalendars.joinToString(","))
             .putString("rxApp", n.rxApp).putString("rxAppName", n.rxAppName)
-            .putString("bringServer", n.bringServer).putString("newsSeen", n.newsSeen).putBoolean("aboutOff", n.aboutOff)
+            .putString("bringServer", n.bringServer).putString("newsSeen", n.newsSeen).putBoolean("aboutOff", n.aboutOff).putBoolean("aboutCount", n.aboutCount).putString("aboutGone", Json.encodeToString(n.aboutGone))
             .putString("ttsVoice", n.ttsVoice).putFloat("ttsSpeed", n.ttsSpeed).putString("theme", n.theme)
             .putBoolean("phoneSpeaks", n.phoneSpeaks).putBoolean("phoneSpeaksTold", n.phoneSpeaksTold).putBoolean("phoneHears", n.phoneHears).putBoolean("phoneHearsTold", n.phoneHearsTold).putString("phoneVoices", Json.encodeToString(n.phoneVoices)).putString("liveWays", Json.encodeToString(n.liveWays))
             .putString("instructions", n.instructions).putString("language", n.language).putString("saidIn", n.saidIn).putBoolean("speakReplies", n.speakReplies).putBoolean("autoMode", n.autoMode)

@@ -71,6 +71,8 @@ data class BackupDoc(
     val suggestionsOn: Boolean? = null,
     /** About me was turned off. Null in a file from before there was a choice. */
     val aboutOff: Boolean? = null,
+    /** False when About me counts nothing, and what was counted and deleted there. Null in a file from before it counted. */
+    val aboutCount: Boolean? = null, val aboutGone: Map<String, Long>? = null,
     val suggestionLedger: app.caboose.suggestions.SuggestionLedger? = null,
     /** Places said not for the person, under the same rule as [bills]. */
     val notSuggested: List<app.caboose.notforme.NotSuggested>? = null,

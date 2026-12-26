@@ -1479,7 +1479,7 @@ class FolderWork(
             }
             if (lost.isNotEmpty()) throw RhException(if (lost.size == 1) "1 mail could not be read." else "${lost.size} mails could not be read.")
         }
-        if (isBills) { sideBills(id, todo.map { it.id }.toSet()); joinBills(id); settlePaid(id, pendingPaid); sectionBills(id); subscribeBills(id) }
+        if (isBills) { sideBills(id, todo.map { it.id }.toSet()); joinBills(id); settlePaid(id, pendingPaid); sectionBills(id); subscribeBills(id); kindsAgain(id) }
         if (dao.one(id)?.kind == Folder.HEALTH) healthRead(id)
         val folderNow = dao.one(id)
         if (folderNow != null && folderNow.state == Folder.KEPT) {
@@ -1801,6 +1801,37 @@ class FolderWork(
                 dao.updateEntries(spent.map { it.copy(fix = FolderEntry.GONE) })
             }
         }
+    }
+
+    /**
+     * Once after the update that learned to read what a subscription is for: the newest two bills of each provider are asked about again, with the words
+     * of any reading, so that a person who has bills for months does not wait for the next ones. Only blank fields of the subscription are filled, and on a bill that the
+     * person put a word on only the kind. It is quiet: without an answer it is tried with a later look, [KINDS] times at most.
+     */
+    private suspend fun kindsAgain(id: Long) {
+        val f = dao.one(id)?.takeIf { it.state == Folder.KEPT } ?: return; val tries = FolderTold.of(f).kinds; if (tries >= KINDS) return
+        suspend fun note(n: Int) = writing.withLock { dao.one(id)?.let { now -> dao.setTold(id, FolderTold.write(FolderTold.of(now).copy(kinds = n))) } }
+        val mails = dao.mailsOnce(id); val state = FolderState(mails, FolderPapers.counted(mails, dao.entriesOnce(id)), zone)
+        val todo = BillCases.of(state, zone, Instant.ofEpochMilli(clock()).atZone(zone).toLocalDate()).filter { it.section == BillSections.SUBSCRIPTIONS && !it.medical }.groupBy { BillSections.payeeKey(it.name) }.values
+            .flatMap { l -> l.sortedWith(compareByDescending<BillCase> { "${it.paid ?: it.due ?: ""}" }.thenByDescending { it.id }).take(2) }.filter { it.info.sub.kind.isEmpty() }
+            .mapNotNull { c -> dao.entriesOnce(id).firstOrNull { it.id == c.id }?.let { e -> mails.firstOrNull { it.id == e.sourceId && it.text.isNotBlank() && FolderPapers.ready(it, mails) } } }.distinctBy { it.id }
+        if (todo.isEmpty()) { note(KINDS); return }
+        try {
+            val m = model(); val system = FolderRead.entries(language)
+            for (mail in todo) {
+                // A long paper is asked in parts, and its first one says what it is for.
+                val batch = FolderRead.batches(listOf(mail), m.room).first()
+                val got = FolderRead.parsed(m.ask(system, FolderRead.input(f.shown, batch, zone, emptyMap(), "")), batch, zone) ?: continue
+                val said = BillSubs.read(got.map { it.copy(sourceId = mail.id, source = FolderEntry.MAIL) }, mail.id, mail.sender)
+                writing.withLock {
+                    if (dao.one(id)?.state != Folder.KEPT) return
+                    dao.updateEntries(dao.entriesOnce(id).filter { it.sourceId == mail.id && !it.gone }.mapNotNull { e -> FolderBill.of(e)?.takeIf { it.sub.kind.isEmpty() }?.let { i ->
+                        e.copy(plan = FolderBill.write(i.copy(sub = if (e.fix.isEmpty() && !e.confirmed) said.merged(i.sub) else i.sub.copy(kind = said.kind)))) } })
+                }
+            }
+            note(KINDS)
+        } catch (e: CancellationException) { throw e
+        } catch (_: Exception) { note(tries + 1) }
     }
 
     /**
@@ -2923,6 +2954,8 @@ class FolderWork(
     companion object {
         /** How many bills of an earlier version are asked about in one reading, see [sideBills]. */
         private const val OLD_SIDES = 5
+        /** How often the bills without a kind are asked about, see [kindsAgain]. */
+        internal const val KINDS = 3
         /** Held while something is taken from the tables and written back, never while a mailbox or a model is asked, so a tap counts at once. */
         internal val writing = Mutex()
         suspend fun replace(dao: FolderDao, c: FolderCopy) = writing.withLock {

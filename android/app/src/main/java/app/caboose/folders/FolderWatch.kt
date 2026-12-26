@@ -85,6 +85,7 @@ object FolderWatch {
         arm(ctx, open)
         AheadWatch.run(ctx)
         retry(ctx)
+        app.caboose.agent.InsightDesk(ctx).look()
     }
 
     /** One alarm for the next thing that any folder or gift has to say. It needs no exact time. */

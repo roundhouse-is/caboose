@@ -21,6 +21,8 @@ data class TurnLog(@PrimaryKey val messageId: Long, val conversationId: String, 
 @Dao
 interface TurnLogDao {
     @Query("SELECT * FROM turn_log WHERE conversationId = :id ORDER BY messageId") suspend fun of(id: String): List<TurnLog>
+    /** The end of the message that the answer [before] is to, or null when it was not kept. */
+    @Query("SELECT tail FROM turn_log WHERE messageId = (SELECT MAX(id) FROM messages WHERE conversationId = :id AND role = 'user' AND id < :before)") fun end(id: String, before: Long): Flow<String?>
     @Upsert suspend fun put(l: TurnLog)
     @Query("DELETE FROM turn_log WHERE messageId IN (:ids)") suspend fun drop(ids: List<Long>)
     @Query("DELETE FROM turn_log WHERE conversationId = :id AND messageId <= :upTo") suspend fun dropUpTo(id: String, upTo: Long)

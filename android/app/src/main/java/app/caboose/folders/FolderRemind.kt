@@ -95,6 +95,8 @@ data class FolderTold(
     val sellerFails: Int = 0,
     /** The mails of Your bills that an earlier version found no bill in were put back for one more reading, see [FolderWork.read]. */
     val billsAgain: Boolean = false,
+    /** How often the newest bills without a kind were asked for it, see [FolderWork.kindsAgain]. At [FolderWork.KINDS] that is done. */
+    val kinds: Int = 0,
     /** The person saw that the first look through the mailboxes of Your bills is done. */
     val billsDone: Boolean = false,
 ) {

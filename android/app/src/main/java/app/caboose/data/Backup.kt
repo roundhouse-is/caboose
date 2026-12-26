@@ -108,7 +108,7 @@ object Backup {
             val named = files + texts.flatMap { DocPictures.used(it.text) }
             val doc = BackupDoc(
                 createdAt = System.currentTimeMillis(),
-                conversations = chats, messages = messages, memories = db.memoriesOnce(),
+                conversations = chats, messages = messages, memories = app.caboose.agent.Insights.carried(db.memoriesOnce(), locked = !pass.isNullOrEmpty()),
                 automations = db.automationsOnce(),
                 // A static bearer key travels inside an encrypted backup only. OAuth sign-ins expire, so they are never exported.
                 servers = db.serversOnce().map { it.copy(token = if (pass.isNullOrEmpty()) "" else carriedKey(it.token)) },
@@ -126,7 +126,7 @@ object Backup {
                 folders = if (pass.isNullOrEmpty()) null else AppDb.get(ctx).folders().copy(),
                 shop = if (pass.isNullOrEmpty()) null else AppDb.get(ctx).shop().copy(keptIds(AppDb.get(ctx).folders().copy())),
                 suggestionsOn = s.suggestionsOn,
-                aboutOff = s.aboutOff,
+                aboutOff = s.aboutOff, aboutCount = s.aboutCount, aboutGone = s.aboutGone,
                 suggestionLedger = s.suggestionLedger,
                 notSuggested = if (pass.isNullOrEmpty()) null else AppDb.get(ctx).notSuggested().once(),
                 chatFolders = app.caboose.folders.ChatFolder.carried(ctx, chats, locked = !pass.isNullOrEmpty()),
@@ -199,7 +199,7 @@ object Backup {
                 seenFloor = maxOf(it.seenFloor, floor),
                 theme = d.theme, instructions = d.instructions, language = d.language, toolOn = d.toolOn, toolPerm = app.caboose.calendar.CalendarAdd.askAgain(d.toolPerm),
                 searchBy = d.searchBy ?: it.searchBy, searchLogins = SearchLogin.restored(d.searchUrls, it.searchLogins, it.searchShut), searchOff = d.searchOff,
-                suggestionsOn = d.suggestionsOn ?: it.suggestionsOn, aboutOff = d.aboutOff ?: it.aboutOff, suggestionLedger = d.suggestionLedger ?: it.suggestionLedger,
+                suggestionsOn = d.suggestionsOn ?: it.suggestionsOn, aboutOff = d.aboutOff ?: it.aboutOff, aboutCount = d.aboutCount ?: it.aboutCount, aboutGone = d.aboutGone ?: it.aboutGone, suggestionLedger = d.suggestionLedger ?: it.suggestionLedger,
                 restored = !it.onboarded, fromBackup = true)
         }
         val hdr = BackupCodec.parseHeader(file); val bare = d.folders == null && d.chatFolders != null

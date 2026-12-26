@@ -5491,6 +5491,22 @@
             {
               "mail": "1",
               "kind": "subscription",
+              "label": "kind_of",
+              "value": "Video",
+              "words": "What it is",
+              "quote": "Tarif: Streaming"
+            },
+            {
+              "mail": "1",
+              "kind": "subscription",
+              "label": "delicate",
+              "value": "no",
+              "words": "Whether it is delicate",
+              "quote": "Tarif: Streaming"
+            },
+            {
+              "mail": "1",
+              "kind": "subscription",
               "label": "provider",
               "value": "StreamBox",
               "words": "The provider",
@@ -5556,6 +5572,7 @@
         },
         "expect": {
           "provider": "StreamBox",
+          "kind": "video",
           "what": "streaming",
           "billing": "month",
           "start": "2026-03-01",
@@ -5585,6 +5602,22 @@
         "sender": "service@kraftraum.example",
         "answer": {
           "entries": [
+            {
+              "mail": "1",
+              "kind": "subscription",
+              "label": "kind_of",
+              "value": "fitness and therapy",
+              "words": "What it is",
+              "quote": "Mitgliedschaft: Gym"
+            },
+            {
+              "mail": "1",
+              "kind": "subscription",
+              "label": "delicate",
+              "value": "no",
+              "words": "Whether it is delicate",
+              "quote": "Mitgliedschaft: Gym"
+            },
             {
               "mail": "1",
               "kind": "subscription",
@@ -5629,6 +5662,7 @@
         },
         "expect": {
           "provider": "Kraftraum Studio",
+          "kind": "other",
           "what": "gym",
           "billing": "month",
           "start": "",
@@ -5809,6 +5843,8 @@
               "provider": "Tonwelle GmbH",
               "what": "music streaming",
               "billing": "monatlich",
+              "delicate": "no",
+              "kind_of": "Music",
               "terms": "Vertragsbeginn: 01.03.2026\nMindestlaufzeit: 12 Monate\nKündigungsfrist: 1 Monat zum Ende der Laufzeit\nVerlängerung um 12 Monate",
               "start": "2026-03-01",
               "term": "12 Monate",
@@ -5833,7 +5869,262 @@
           "cancelBy": "",
           "cancelByQuote": "",
           "cancelUrl": "https://tonwelle.example/kuendigen",
-          "cancelUrlQuote": "Kündigen unter https://tonwelle.example/kuendigen"
+          "cancelUrlQuote": "Kündigen unter https://tonwelle.example/kuendigen",
+          "kind": "music"
+        }
+      },
+      {
+        "id": "keys-of-the-bill-only",
+        "why": "Often there is only the entry of the bill, with what it is for.",
+        "text": [
+          "Kraftwerk Nord",
+          "Rechnung Nr. 4417",
+          "Mobilfunk Tarif M",
+          "Zeitraum: 01.12.2026 - 31.12.2026",
+          "Gesamtbetrag 19,99 EUR"
+        ],
+        "sender": "rechnung@netz.example",
+        "answer": {
+          "entries": [
+            {
+              "mail": "1",
+              "kind": "bill",
+              "words": "A bill to pay",
+              "value": "Rechnung Nr. 4417",
+              "quote": "Rechnung Nr. 4417",
+              "label": "debit",
+              "delicate": "no",
+              "kind_of": "phone"
+            }
+          ]
+        },
+        "expect": {
+          "provider": "",
+          "what": "",
+          "billing": "",
+          "start": "",
+          "startQuote": "",
+          "term": "",
+          "termQuote": "",
+          "notice": "",
+          "noticeQuote": "",
+          "renewal": "",
+          "renewalQuote": "",
+          "cancelBy": "",
+          "cancelByQuote": "",
+          "cancelUrl": "",
+          "kind": "phone"
+        }
+      },
+      {
+        "id": "delicate-paper-of-a-church",
+        "why": "A paper of a church is named news, and the second question silences it.",
+        "text": [
+          "Kirchenbote",
+          "Abonnement Kirchenbote, Wochenzeitung für das Bistum",
+          "Gesamtbetrag 8,90 EUR"
+        ],
+        "sender": "abo@kirchenbote.example",
+        "answer": {
+          "entries": [
+            {
+              "mail": "1",
+              "kind": "bill",
+              "words": "A bill to pay",
+              "value": "Gesamtbetrag 8,90 EUR",
+              "quote": "Gesamtbetrag 8,90 EUR",
+              "label": "invoice",
+              "delicate": "faith",
+              "kind_of": "news"
+            }
+          ]
+        },
+        "expect": {
+          "provider": "",
+          "what": "",
+          "billing": "",
+          "start": "",
+          "startQuote": "",
+          "term": "",
+          "termQuote": "",
+          "notice": "",
+          "noticeQuote": "",
+          "renewal": "",
+          "renewalQuote": "",
+          "cancelBy": "",
+          "cancelByQuote": "",
+          "cancelUrl": "",
+          "kind": "other"
+        }
+      },
+      {
+        "id": "delicate-and-harmless-in-one-answer",
+        "why": "The two entries of one paper differ: one word about health is enough.",
+        "text": [
+          "Liftmood",
+          "Liftmood Premium, monthly plan",
+          "Total 9.99 EUR"
+        ],
+        "sender": "billing@liftmood.example",
+        "answer": {
+          "entries": [
+            {
+              "mail": "1",
+              "kind": "bill",
+              "words": "A bill to pay",
+              "value": "Total 9.99 EUR",
+              "quote": "Total 9.99 EUR",
+              "delicate": "no",
+              "kind_of": "software"
+            },
+            {
+              "mail": "1",
+              "kind": "subscription",
+              "words": "A subscription",
+              "value": "Liftmood Premium",
+              "quote": "Liftmood Premium, monthly plan",
+              "delicate": "health",
+              "kind_of": "software"
+            }
+          ]
+        },
+        "expect": {
+          "provider": "",
+          "what": "",
+          "billing": "",
+          "start": "",
+          "startQuote": "",
+          "term": "",
+          "termQuote": "",
+          "notice": "",
+          "noticeQuote": "",
+          "renewal": "",
+          "renewalQuote": "",
+          "cancelBy": "",
+          "cancelByQuote": "",
+          "cancelUrl": "",
+          "kind": "other"
+        }
+      },
+      {
+        "id": "delicate-is-missing",
+        "why": "Without an answer to the second question nothing is known.",
+        "text": [
+          "Kraftwerk Nord",
+          "Rechnung Nr. 4417",
+          "Mobilfunk Tarif M",
+          "Zeitraum: 01.12.2026 - 31.12.2026",
+          "Gesamtbetrag 19,99 EUR"
+        ],
+        "sender": "rechnung@netz.example",
+        "answer": {
+          "entries": [
+            {
+              "mail": "1",
+              "kind": "bill",
+              "words": "A bill to pay",
+              "value": "Rechnung Nr. 4417",
+              "quote": "Rechnung Nr. 4417",
+              "kind_of": "phone"
+            }
+          ]
+        },
+        "expect": {
+          "provider": "",
+          "what": "",
+          "billing": "",
+          "start": "",
+          "startQuote": "",
+          "term": "",
+          "termQuote": "",
+          "notice": "",
+          "noticeQuote": "",
+          "renewal": "",
+          "renewalQuote": "",
+          "cancelBy": "",
+          "cancelByQuote": "",
+          "cancelUrl": ""
+        }
+      },
+      {
+        "id": "delicate-says-something-else",
+        "why": "A word that was not asked for is no answer.",
+        "text": [
+          "Kraftwerk Nord",
+          "Rechnung Nr. 4417",
+          "Mobilfunk Tarif M",
+          "Zeitraum: 01.12.2026 - 31.12.2026",
+          "Gesamtbetrag 19,99 EUR"
+        ],
+        "sender": "rechnung@netz.example",
+        "answer": {
+          "entries": [
+            {
+              "mail": "1",
+              "kind": "bill",
+              "words": "A bill to pay",
+              "value": "Rechnung Nr. 4417",
+              "quote": "Rechnung Nr. 4417",
+              "delicate": "news",
+              "kind_of": "news"
+            }
+          ]
+        },
+        "expect": {
+          "provider": "",
+          "what": "",
+          "billing": "",
+          "start": "",
+          "startQuote": "",
+          "term": "",
+          "termQuote": "",
+          "notice": "",
+          "noticeQuote": "",
+          "renewal": "",
+          "renewalQuote": "",
+          "cancelBy": "",
+          "cancelByQuote": "",
+          "cancelUrl": ""
+        }
+      },
+      {
+        "id": "kind-is-missing",
+        "why": "It is not delicate, and nobody said what it is.",
+        "text": [
+          "Kraftwerk Nord",
+          "Rechnung Nr. 4417",
+          "Mobilfunk Tarif M",
+          "Zeitraum: 01.12.2026 - 31.12.2026",
+          "Gesamtbetrag 19,99 EUR"
+        ],
+        "sender": "rechnung@netz.example",
+        "answer": {
+          "entries": [
+            {
+              "mail": "1",
+              "kind": "bill",
+              "words": "A bill to pay",
+              "value": "Rechnung Nr. 4417",
+              "quote": "Rechnung Nr. 4417",
+              "delicate": "no"
+            }
+          ]
+        },
+        "expect": {
+          "provider": "",
+          "what": "",
+          "billing": "",
+          "start": "",
+          "startQuote": "",
+          "term": "",
+          "termQuote": "",
+          "notice": "",
+          "noticeQuote": "",
+          "renewal": "",
+          "renewalQuote": "",
+          "cancelBy": "",
+          "cancelByQuote": "",
+          "cancelUrl": ""
         }
       },
       {
@@ -5856,6 +6147,8 @@
               "value": "Mobilfunk Tarif M",
               "quote": "Mobilfunk Tarif M",
               "billing": "month",
+              "delicate": "no",
+              "kind_of": "phone",
               "terms": "Zeitraum: 01.12.2026 - 31.12.2026",
               "start": "2026-12-01",
               "term": "1 Monat",
@@ -5878,7 +6171,8 @@
           "renewalQuote": "",
           "cancelBy": "",
           "cancelByQuote": "",
-          "cancelUrl": ""
+          "cancelUrl": "",
+          "kind": "phone"
         }
       },
       {
@@ -5903,6 +6197,8 @@
               "provider": "Netz Süd AG",
               "what": "phone",
               "billing": "month",
+              "delicate": "no",
+              "kind_of": "phone",
               "term": "24 months",
               "notice": "3 months",
               "cancel_url": "https://netz.example/cancel"
@@ -5923,7 +6219,8 @@
           "renewalQuote": "",
           "cancelBy": "",
           "cancelByQuote": "",
-          "cancelUrl": ""
+          "cancelUrl": "",
+          "kind": "phone"
         }
       },
       {
@@ -5944,6 +6241,8 @@
               "value": "StreamBox Standard",
               "quote": "StreamBox Standard",
               "provider": "StreamBox",
+              "delicate": "no",
+              "kind_of": "video",
               "terms": "Monatlich kündbar.",
               "term": "none"
             }
@@ -5963,7 +6262,8 @@
           "renewalQuote": "",
           "cancelBy": "",
           "cancelByQuote": "",
-          "cancelUrl": ""
+          "cancelUrl": "",
+          "kind": "video"
         }
       }
     ],
