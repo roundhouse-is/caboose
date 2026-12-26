@@ -144,6 +144,18 @@ import UserNotifications
         #expect(seen.posted.map(\.text) == [HealthWords.runReady])
     }
 
+    /// The server goes away after the run read what is under the lock. It has no result, so the notice does not say that one is ready.
+    @Test func aRunThatBrokeOffAfterYourHealthIsToldWithoutItsWords() async throws {
+        let s = try StandIn(.call("calendar_read", #"{"from":"2026-12-15"}"#), .json(500, #"{"error":{"message":"busy with your blood test"}}"#))
+        let (r, t, seen) = try table(s, lock: AppLock(evaluate: { _ in false }, canEvaluate: { true }))
+        r.app.calendarAccess = CalendarAccess(status: { .fullAccess }, consent: { true }, request: { true })
+        _ = r.app.folders.work.addTyped(r.app.folders.work.startHealth(), FolderEntry(kind: .appointment, words: "Blood test", value: "2026-12-15T08:00", quote: "Added by you", mail: 0, at: .now)); try r.app.store.context.save()
+        let a = t.keep(draft(tools: nil))
+        seen.now = at("2026-12-14T07:20"); seen.open = false
+        await t.serve()
+        #expect(a.last?.end == .fault && seen.posted.map(\.title) == ["Morning broke off"] && seen.posted.map(\.text) == [HealthWords.runBroke])
+    }
+
     @Test func resultsOfSeveralSchedulesStandInOneStackWithASummary() {
         let a = UNMutableNotificationContent(), b = UNMutableNotificationContent()
         RunBell.stacked(a, "Morning"); RunBell.stacked(b, "Evening")

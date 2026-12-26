@@ -215,10 +215,14 @@ import SwiftData
         // One that comes once is over when its own time came, and not when it was moved or only tried.
         if r.slot != nil, a.times == .once, a.once == once { a.on = false }
         save()
+        // It read what is under the lock, and a notice can be read on a locked phone. The app's own words for a run that waits or was ended stay.
+        let told = c.toldHealth, broke = told && r.end == .fault && !c.stopped
+        if broke { title = a.name + " broke off" }
+        let words = broke ? HealthWords.runBroke : told && !(c.stopped && c.cut != nil) ? HealthWords.runReady : NoticeText.plain(text)
         let notice = name(a, r.key)
         // Reply only on an end, and where there is a model to answer it.
         let reply = (r.end == .ok || r.end == .fault || r.asks) && !app.model(.chat).isEmpty
-        if seen(c, a) || c.stopped && c.cut == nil { phone.drop(notice, true) } else { await phone.post(notice, thread(a), title, c.toldHealth ? HealthWords.runReady : NoticeText.plain(text), reply) }
+        if seen(c, a) || c.stopped && c.cut == nil { phone.drop(notice, true) } else { await phone.post(notice, thread(a), title, words, reply) }
         plan()
     }
 

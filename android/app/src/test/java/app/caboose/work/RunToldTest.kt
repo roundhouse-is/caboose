@@ -258,6 +258,24 @@ class RunToldTest {
         } finally { folders.drop(health) }
     }
 
+    /** The server goes away in the middle of the answer. The notice can be read on a locked phone, so it says that it broke off and nothing of the answer. */
+    @Test fun aRunThatBrokeOffAfterYourHealthIsToldWithoutItsWords() = runBlocking {
+        shadowOf(app).grantPermissions(Manifest.permission.READ_CALENDAR)
+        shadowOf(app.getSystemService(android.app.KeyguardManager::class.java)).setIsDeviceSecure(true)
+        Prefs.get(app).update { it.copy(lockOn = true) }
+        val folders = FolderDesk.dao(app)
+        val health = folders.insert(Folder(name = "Your health", state = Folder.KEPT, kind = Folder.HEALTH, createdAt = 1, checkedAt = 1, seenAt = 1, said = Folder.NONE))
+        folders.insertEntries(listOf(FolderEntry(folderId = health, kind = "appointment", words = "Blood test", value = "${LocalDate.now().plusDays(1)}T08:00", quote = "Blood test", at = 1, confirmed = true)))
+        val broken = MockResponse().setHeader("Content-Type", "text/event-stream").setBody("data: {\"choices\":[{\"delta\":{\"content\":\"Your blood test is at \"}}]}\n\n")
+            .setHeader("Content-Length", "9999").setSocketPolicy(okhttp3.mockwebserver.SocketPolicy.DISCONNECT_AT_END)
+        try {
+            answers = listOf(calls("calendar_read" to """{"from":"${LocalDate.now()}"}"""), broken, broken, broken, broken)
+            val id = plan("What appointments do I have?"); val r = run(id)
+            assertEquals("fault", r.status); assertTrue("the run keeps it: ${r.text}", "blood test" in r.text)
+            assertEquals("Morning reading broke off" to HealthWords.RUN_BROKE, notice(id).title() to notice(id).big())
+        } finally { folders.drop(health) }
+    }
+
     @Test fun aRunThatWroteADocumentAndThenAsksIsDoneAndWritesNoSecondOne() = runBlocking {
         answers = listOf(calls(DOCUMENT), words(ASKS), calls(DOCUMENT), words("Written."))
         val r = run(plan("Write the list of the day"))
