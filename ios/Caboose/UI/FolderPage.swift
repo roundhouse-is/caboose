@@ -677,7 +677,9 @@ struct FolderPage: View {
         #if DEBUG
         if let folder, let sheet = Debug.healthOpenSheet {
             Debug.healthOpenSheet = nil
-            let target = HealthOrders.sorted(FolderState(folder.mails, state.given).medicines, region: HealthRegion.current, closed: HealthOrders.closed(state.given)).first
+            // `state` of the page is worked out beside the screen and is still empty now.
+            let given = FolderState(folder.mails, folder.entries).given
+            let target = HealthOrders.sorted(FolderState(folder.mails, given).medicines, region: HealthRegion.current, closed: HealthOrders.closed(given)).first
             if sheet == "practice-find" || sheet == "practice" {
                 Task {
                     try? await Task.sleep(for: .milliseconds(350))
@@ -703,14 +705,14 @@ struct FolderPage: View {
             } else if sheet == "add-person" {
                 Task { try? await Task.sleep(for: .milliseconds(350)); addingPerson = true }
             } else if sheet == "role" {
-                let person = state.given.first { $0.kind == .person && HealthPeople.parse($0).role == "preferred" }
-                    ?? state.given.first { $0.kind == .person && HealthPeople.parse($0).role == "gp" }
+                let person = given.first { $0.kind == .person && HealthPeople.parse($0).role == "preferred" }
+                    ?? given.first { $0.kind == .person && HealthPeople.parse($0).role == "gp" }
                 if let person { Task { try? await Task.sleep(for: .milliseconds(350)); rolePerson = person } }
             } else if sheet == "find" || sheet.hasPrefix("find:") {
                 let kind = sheet.hasPrefix("find:") ? String(sheet.dropFirst(5)) : ""
                 Task { try? await Task.sleep(for: .milliseconds(350)); findDoctorTarget = FindDoctorTarget(kind: kind) }
             } else if sheet == "book" || sheet.hasPrefix("book-") {
-                if let card = state.given.first(where: { $0.kind == .candidate && !$0.gone }) {
+                if let card = given.first(where: { $0.kind == .candidate && !$0.gone }) {
                     Task { try? await Task.sleep(for: .milliseconds(350)); bookingEntry = card }
                 }
             }

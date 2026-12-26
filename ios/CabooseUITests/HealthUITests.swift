@@ -42,6 +42,7 @@ final class HealthUITests: ScreenTest {
         tap("Start Your health")
         tap("Start")
         tap("Add a medicine")
+        tap("Type it")
 
         write("Ramipril", into: app.textFields["Name"])
         write("5 mg", into: app.textFields["Strength"])
