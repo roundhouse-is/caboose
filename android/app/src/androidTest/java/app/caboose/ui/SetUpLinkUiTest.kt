@@ -136,11 +136,13 @@ class SetUpLinkUiTest {
         clear()
         fake().use { s ->
             var st = ToolStep("s1", SetUpLink.LABEL, "{}", "done")
-            val env = ToolEnv(ctx, db, Prefs.get(app), {}, step = { f -> st = f(st) })
+            // The person gives the addresses in the chat, as only those that the chat has are looked at.
+            runBlocking { db.dao().let { d -> d.upsert(Conversation(CHAT, "Personal shopper", 1, 1)); d.insert(Message(conversationId = CHAT, role = "user", content = "Set up ${s.url("/skills/korbwerk/SKILL.md")} with ${s.url("/mcp")}", createdAt = 1)) } }
+            val env = ToolEnv(ctx, db, Prefs.get(app), {}, step = { f -> st = f(st) }, chat = CHAT)
             val args = buildJsonObject { put("url", s.url("/skills/korbwerk/SKILL.md").toString()); put("services", s.url("/mcp").toString()) }
             Prefs.get(app).update { it.copy(autoMode = false) }
             val text = runBlocking { SetUpTool.def.run(args, env) }
-            val o = st.setup!!
+            val o = checkNotNull(st.setup) { text }
             assertEquals(SetUpLink.result(o), text)
             assertEquals(listOf("references/http.md"), o.skill!!.files.map { it.path })
             assertEquals(9, o.service!!.tools)

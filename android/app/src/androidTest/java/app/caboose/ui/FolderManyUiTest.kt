@@ -16,12 +16,13 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.Density
 import androidx.test.platform.app.InstrumentationRegistry
-import app.caboose.folders.*
-import app.caboose.mail.MailAccount
-import app.caboose.mail.MailHub
+import app.caboose.BuildConfig
 import app.caboose.data.AppDb
 import app.caboose.data.Conversation
 import app.caboose.data.Prefs
+import app.caboose.folders.*
+import app.caboose.mail.MailAccount
+import app.caboose.mail.MailHub
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -268,6 +269,8 @@ class FolderManyUiTest {
         dao.clear()
         val db = AppDb.get(ctx)
         db.dao().let { d -> d.clearMessages(); d.clearConversations() }
+        // The line about an update stands above the chats until it is closed.
+        Prefs.get(ctx).update { it.copy(newsSeen = BuildConfig.VERSION_NAME) }
         val now = System.currentTimeMillis(); val today = LocalDate.now()
         val ids = (1..30).map { i ->
             val id = dao.insert(Folder(name = "Folder %02d".format(i), state = Folder.KEPT, createdAt = now - i * 60_000L, checkedAt = now, seenAt = now))
