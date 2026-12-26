@@ -183,7 +183,8 @@ final class FolderEditUITests: ScreenTest {
         shot("ios-\(sizeTag)-add-sheet")
 
         // Add typed GBP expense so Expenses shows both EUR and GBP
-        tap("Expense")
+        // At the largest text the row first shows as a strip at the lower edge of the screen, where a tap does nothing.
+        find("Expense").tap()
         seen("Merchant")
         write("Gatwick Express", into: scrollToField("Merchant"))
         write("18.50", into: scrollToField("Amount"))
