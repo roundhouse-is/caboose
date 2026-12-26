@@ -13,10 +13,6 @@ nonisolated enum ComputerServer {
     private static let all = [Does(can: .chat, job: .chat, model: "answers")]
     static func does(_ job: Job) -> Bool { all.contains { $0.job == (job == .second || job == .research ? .chat : job) } }
 
-    /// Whether nobody does this job now. Pictures go along with a chat, and would take words of it to the server of before. A server that the person
-    /// gave them to by hand keeps them. Decisions ask the server of the chats alone, see `AppModel.decide`.
-    static func nobody(_ s: Settings, _ job: Job) -> Bool { s.of(.chat).computer != nil && job == .images && s.jobs[job.rawValue]?.server.isEmpty != false }
-
     /// The computer of this phone with that id. Nil where the app has no such part.
     typealias Desks = @MainActor @Sendable (ComputerId) -> ComputerDesk?
     static let desks: Desks = { id in

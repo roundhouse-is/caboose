@@ -32,11 +32,10 @@ object ComputerServer {
     fun does(job: ModelJob) = Does.entries.any { it.job == job.at }
 
     /**
-     * Whether nobody does [job] now. It goes along with a chat, and would take words of it to the server of before. A decision never does that. A
-     * picture does when the person gave that job to another server by hand.
+     * Whether nobody does [job] now. A decision goes along with a chat by itself, and would take words of it to the server of before. The person asks
+     * for a picture in words of their own, so that goes there, see [PictureServer].
      */
-    fun nobody(s: Settings, job: ModelJob) = s.of(ModelJob.Chat).computer != null && !does(job) &&
-        (job == ModelJob.Decisions || job == ModelJob.Images && s.jobs[job]?.server.isNullOrEmpty())
+    fun nobody(s: Settings, job: ModelJob) = s.of(ModelJob.Chat).computer != null && !does(job) && job == ModelJob.Decisions
 
     /** The computers of this phone. None where the app has no such part. */
     @Volatile var desk: (ComputerId) -> ComputerDesk? = { null }

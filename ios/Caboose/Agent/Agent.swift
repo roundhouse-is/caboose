@@ -9,6 +9,8 @@ struct Approval: Identifiable, Equatable {
     var plan: EventPlan?
     /// Tools that "Always for this tool" saves, at least the step's own unless a swapped call's guard tool made it ask.
     var saves: [String] = []
+    /// The words of the button that says yes.
+    var yes = "Allow once"
     /// It is about this call alone, so there is no "Always".
     var once = false
     /// "Always for this tool" when it saves only its own step's tool, else the plain names of the tools it allows.

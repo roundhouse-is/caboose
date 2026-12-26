@@ -542,7 +542,6 @@ struct LastTurn: Equatable { var model: String, usage: Usage, tools: Int }
     /// The model that does a job: the chosen one, else the usual one, else the first that the server lists for it. Empty when nobody has
     /// named one, because a made-up name can only fail. Chats are never moved without a word.
     func model(_ job: Job) -> String {
-        if ComputerServer.nobody(settings, job) { return "" }
         let s = settings.of(job), list = states[s.url].list, chosen = settings.pick(job).model
         if job == .chat { return chat(at: s.url, list).model }
         // Nobody stands in for the model that a person wants to hear as well or chose for research.

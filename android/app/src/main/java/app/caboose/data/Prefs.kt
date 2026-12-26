@@ -276,7 +276,7 @@ data class Settings(
             else copy(jobs = jobs + (job to JobPick(server, model)))
         else -> copy(jobs = jobs + (job to JobPick(if (server == main.id && !(job == ModelJob.Images && of(ModelJob.Chat).computer != null)) "" else server, model)))
     }
-    // While a computer has the chats, a blank server for pictures is nobody, see [app.caboose.computer.ComputerServer.nobody].
+    // While a computer has the chats, a blank server for pictures is one that is asked about first, see [app.caboose.computer.PictureServer].
     fun put(s: ModelServer) = copy(servers = if (server(s.id) == null) servers + s else servers.map { if (it.id == s.id) s else it })
     /**
      * Sets the address and key of server [id], by default the main one, and makes it when there is none. What was said about its models and paths

@@ -153,7 +153,7 @@ Today it does the chats, and the small jobs that go with them.
 |---|---|
 | Names of chats, summaries, memory, what to ask next | The computer |
 | Decisions, such as whether a search is wanted | The computer once it can, else nobody. They would take words of the chat to the server of before |
-| Pictures | The server that the person gave them to by hand, else nobody |
+| Pictures | The server that drew before. Its name stands on a card before the first picture, and after the yes the pictures are its job. A no draws nothing and says so |
 | Listening, reading aloud, Live | The server or the phone that did it before. Settings names it |
 
 A photo, a voice, a picture or a search is one more entry in the list of what the phone asks a computer for, and shows only when the computer says that it can. [Your health](health-folder.md) goes where the chats go, as with any server.

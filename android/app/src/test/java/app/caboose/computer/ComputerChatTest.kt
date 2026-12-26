@@ -212,19 +212,35 @@ class ComputerChatTest {
             repeat(4) { Rh(s).chat(s.chatModel, messages, null, "chat-1", "background") {} }
             Decide(s.of(ModelJob.Chat), null).word(s.chatModel, "Is it?", "A private word.", 2_000, "chat-1", "background")
             assertEquals("the computer has them", here + 5, line.answered.size); assertEquals(setOf(AskFor.Small), line.uses.takeLast(5).toSet())
-            assertEquals("Gateway got something", emptyList<String>(), got.toList())
-            assertEquals("No image model is chosen. Pick one in Settings.", fault?.message)
-            assertNull("no model decides", Jobs.use(s, ModelJob.Decisions)); assertNull("and none draws", Jobs.use(s, ModelJob.Images))
+            assertNull("no model decides", Jobs.use(s, ModelJob.Decisions)); assertEquals("who drew before still draws", "first", Jobs.use(s, ModelJob.Images)?.server?.id)
+            assertTrue("only the pictures go to Gateway: $got", got.isNotEmpty() && got.all { "images" in it })
         } finally { old.shutdown(); Decide.memory = Decide.InMemory(); Catalog.chat.value = ModelServer.FIRST; Catalog.forget("first"); Catalog.forget(sv.id) }
     }
 
     /** Pictures are the exception that the person makes by hand, and it ends with the chats. */
     @Test fun aServerThatWasGivenThePicturesKeepsThem() {
         val before = Settings(servers = listOf(ModelServer("first", "https://gateway.example", "Gateway", "key"), ModelServer("draw", "https://draw.example", "Draw", "key"))).choose(ModelJob.Chat, "coder")
-        val there = ComputerServer.chosen(before, "c-1", "Studio"); assertTrue(ComputerServer.nobody(there, ModelJob.Images)); assertTrue(ComputerServer.nobody(there, ModelJob.Decisions))
+        val there = ComputerServer.chosen(before, "c-1", "Studio"); assertFalse(ComputerServer.nobody(there, ModelJob.Images)); assertTrue(ComputerServer.nobody(there, ModelJob.Decisions))
         assertFalse("a voice is no word of a chat to another AI", ComputerServer.nobody(there, ModelJob.Tts)); assertFalse(ComputerServer.nobody(before, ModelJob.Images))
         for (id in listOf("first", "draw")) there.choose(ModelJob.Images, "flux", id).let { assertFalse(id, ComputerServer.nobody(it, ModelJob.Images)); assertEquals(id, it.of(ModelJob.Images).id); assertTrue("never a decision", ComputerServer.nobody(it, ModelJob.Decisions)) }
         assertFalse("given before", ComputerServer.nobody(ComputerServer.chosen(before.choose(ModelJob.Images, "flux", "draw"), "c-1", "Studio"), ModelJob.Images))
+    }
+
+    /** The one that drew before is named once before it hears words of a chat with a computer. */
+    @Test fun whoDrawsIsNamedBeforeTheFirstPicture() {
+        val rules = Json.parseToJsonElement(javaClass.getResource("/computer/server.json")!!.readText()).jsonObject["pictures"]!!.jsonArray
+        for (r in rules) {
+            val c = r.jsonObject; val name = c["name"]!!.jsonPrimitive.content; fun yes(k: String) = c[k]?.jsonPrimitive?.booleanOrNull == true
+            var s = Settings(servers = listOf(ModelServer("first", "https://gateway.example", c["server"]?.jsonPrimitive?.content ?: "Gateway", "key"))).choose(ModelJob.Chat, "coder").copy(autoMode = yes("auto"))
+            if (yes("computer")) s = ComputerServer.chosen(s, "c-1", "Studio")
+            if (yes("chosen")) s = s.choose(ModelJob.Images, "flux", "first")
+            if (yes("none")) Catalog.put("first", app.caboose.agent.SavedList(listOf(app.caboose.net.RhModel("coder", "text", "coder", false))), keep = false)
+            try {
+                val asks = PictureServer.question(s); assertEquals(name, c["asks"]?.jsonPrimitive?.contentOrNull, asks)
+                val after = PictureServer.agreed(s); assertNull(name, PictureServer.question(after)); assertEquals(name, s.of(ModelJob.Images).id, after.of(ModelJob.Images).id)
+                if (asks == null) assertEquals(name, s, after)
+            } finally { Catalog.forget("first") }
+        }
     }
 
     /** The pause cut off a question that nobody goes on with. At home it goes out again by itself, unless a word of an answer was there. */
@@ -255,7 +271,8 @@ class ComputerChatTest {
 
     @Test fun settingsNameWhoReallyAnswers() {
         val before = Settings(servers = listOf(ModelServer("first", "https://gateway.example", "Gateway", "key"))).choose(ModelJob.Chat, "coder"); val there = ComputerServer.chosen(before, "c-1", "Studio"); val lists = mapOf(sv.id to ComputerServer.list(state))
-        for (job in listOf(ModelJob.Research, ModelJob.Second, ModelJob.Images, ModelJob.Decisions)) assertEquals("$job", "", ServerLogic.where(there, job))
+        for (job in listOf(ModelJob.Research, ModelJob.Second, ModelJob.Decisions)) assertEquals("$job", "", ServerLogic.where(there, job))
+        assertEquals("it does draw", "Gateway", ServerLogic.where(there, ModelJob.Images))
         assertEquals("it does speak", "Gateway", ServerLogic.where(there, ModelJob.Tts)); assertEquals("Gateway", ServerLogic.where(there.choose(ModelJob.Research, "coder", "first"), ModelJob.Research))
         assertEquals("Studio", ServerLogic.shows(ModelJob.Chat, Jobs.use(there, ModelJob.Chat, lists), lists))
         val own = there.of(ModelJob.Chat); for (link in listOf(null, LinkNote(Link.Unknown))) assertEquals("Checking", ServerLogic.status(there, own, link, true, lists).second)

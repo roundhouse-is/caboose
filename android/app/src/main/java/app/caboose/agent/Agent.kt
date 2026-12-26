@@ -3,6 +3,7 @@ package app.caboose.agent
 import android.content.Context
 import app.caboose.automation.ScreenLane
 import app.caboose.calendar.CalendarAdd
+import app.caboose.computer.PictureServer
 import app.caboose.data.*
 import app.caboose.docs.DocTool
 import app.caboose.docs.DocMessage
@@ -570,6 +571,8 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                 val download = allowed && PyOffer.needed(def.name, args, conversationId, attended && interactive) { Builtins.python(ctx).installed() }
                 // The card names no tool, so it has no "Always" that would let code run unasked.
                 if (download && !prefs.value.autoMode && !asked(PyOffer.ASK, "", PyOffer.YES)) { allowed = false; decision = "skipped"; told = PyOffer.refused(conversationId, answer) }
+                val draws = if (allowed && def.name == PictureServer.TOOL && !prefs.value.autoMode) PictureServer.question(prefs.value) else null
+                if (draws != null) if (asked(draws, "", PictureServer.YES)) PictureServer.agreed(prefs) else { allowed = false; decision = "skipped" }
                 if (!allowed) {
                     step = step.copy(status = "denied", result = answer.line, decision = decision)
                     result = told.ifEmpty { answer.told }
@@ -959,6 +962,12 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
             if (!Gates.ask(gate, chatId = chat, chatTitle = title, isRun = false, temporary = temporary) { emit(gate) }) { PyOffer.refused(chat, Answer.No); return no(step.copy(status = "denied", result = "You said no.", decision = "skipped")) }
         }
         if (download) emit(AgentEvent.Working(PyOffer.NOTE))
+        val draws = if (def.name == PictureServer.TOOL && !(auto && prefs.value.autoMode)) PictureServer.question(prefs.value) else null
+        if (draws != null) {
+            val gate = AgentEvent.Gate(step.copy(status = "waiting"), draws, CompletableDeferred(), "", PictureServer.YES)
+            if (!Gates.ask(gate, chatId = chat, chatTitle = db.dao().conversation(chat)?.title.orEmpty(), isRun = false, temporary = temporary) { emit(gate) }) return no(step.copy(status = "denied", result = "You said no.", decision = "skipped"))
+            PictureServer.agreed(prefs)
+        }
         val t0 = System.currentTimeMillis()
         var cur = step
         return try {

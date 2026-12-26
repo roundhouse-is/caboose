@@ -34,6 +34,7 @@ import app.caboose.audio.Speakable
 import app.caboose.audio.Recorder
 import app.caboose.audio.Speaker
 import app.caboose.documents.*
+import app.caboose.computer.PictureServer
 import app.caboose.data.*
 import app.caboose.folders.FolderOffers
 import app.caboose.folders.FolderTool
@@ -1010,7 +1011,16 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
     /** Works out what [a] refers to, then draws it. */
     private suspend fun picture(s: Here, id: String, a: ImageAsk) = draw(s, id, maker(s).plan(a, prefs.value.chatModel) { now(s, it) })
 
+    /** Asks once before the first picture that another server draws for a chat with a computer. */
+    private suspend fun drawsThere(s: Here, id: String) {
+        val now = prefs.value; val question = PictureServer.question(now) ?: return
+        val g = AgentEvent.Gate(ToolStep("pictures", "image.generate", status = "waiting"), question, CompletableDeferred(), yes = PictureServer.YES)
+        if (!Gates.ask(g, chatId = id, chatTitle = s.dao.conversation(id)?.title.orEmpty(), temporary = s.temp) { gate(s, g) }) throw RhException(PictureServer.refused(now))
+        PictureServer.agreed(prefs)
+    }
+
     private suspend fun draw(s: Here, id: String, r: Redraw) {
+        drawsThere(s, id)
         now(s, (if (r.source != null) "Editing" else "Drawing") + if (r.n > 1) " ${r.n} images" else "", ImageChange.note(r.made).orEmpty())
         if (r.n <= 1) {
             val d = maker(s).one(r, prefs.value.chatModel)
@@ -1070,6 +1080,7 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
             try {
                 val all = s.dao.messagesOnce(m.conversationId)
                 val now = all.firstOrNull { it.id == m.id } ?: return@start
+                drawsThere(s, m.conversationId)
                 fill(s, now, Tiles.settle(Tiles.decode(now.tiles)), listOf(i), editSource(all, ImageChange.decode(now.made)))
             } catch (e: RhException) { notice.tryEmit(e.told("Could not draw that."))
             } finally { s.live.value = null }

@@ -55,7 +55,7 @@ nonisolated extension Settings {
             s.jobs[job.rawValue] = (model.isEmpty && id == of(.chat).id) ? nil : JobPick(server: id, model: model)
             return s
         }
-        // While a computer has the chats, a blank server for pictures is nobody, see `ComputerServer.nobody`.
+        // While a computer has the chats, a blank server for pictures is one that is asked about first, see `PictureServer`.
         let pick = JobPick(server: id == main.id && !(job == .images && of(.chat).computer != nil) ? "" : id, model: model)
         s.jobs[job.rawValue] = pick == JobPick() ? nil : pick
         // The name of a voice belongs to the server that has it.

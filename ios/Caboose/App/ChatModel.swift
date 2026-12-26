@@ -1556,7 +1556,19 @@ import SwiftData
     }
 
     /// Draws what `what` comes to, and adds each picture to the chat when it comes.
+    /// Asks once before the first picture that another server draws for a chat with a computer.
+    private func drawsThere() async throws {
+        let now = app.settings
+        guard !now.autoMode, let question = PictureServer.question(now, draws: app.does(.images)) else { return }
+        let step = Step(id: "pictures", tool: "image_generate", arguments: "{}", state: .waiting)
+        switch await ask(Approval(step: step, summary: question, yes: PictureServer.yes, once: true)) {
+        case .once, .always: app.settings = PictureServer.agreed(app.settings)
+        case .no: throw ServerError(kind: .refused, message: PictureServer.refused(now))
+        case .stopped: throw CancellationError()
+        }
+    }
     private func draw(_ many: Int, _ what: (ImageMaker) async throws -> PictureAsk) async throws -> [Entry] {
+        try await drawsThere()
         drawing = "Drawing"
         defer { drawing = nil; drawNote = nil }
         let maker = ImageMaker(app: app, store: store, step: { self.drawing = $0 }, note: { self.drawNote = $0 })

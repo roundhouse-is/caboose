@@ -540,7 +540,6 @@ struct JobRow: View {
     /// What stands in the row.
     static func value(_ job: Job, _ app: AppModel) -> String {
         let m = app.model(job), s = app.settings.of(job)
-        if ComputerServer.nobody(app.settings, job) { return "Not used" }
         // Which AI that is, the computer says with each answer.
         if s.computer != nil, !m.isEmpty { return s.name }
         let title = job == .live && !m.isEmpty ? (app.states[s.url].list?.models.first { $0.id == m }.map(RealtimePicker.displayName) ?? Realtime.shownName(m)) : app.title(m, on: s)

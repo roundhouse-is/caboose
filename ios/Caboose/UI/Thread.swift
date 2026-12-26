@@ -202,7 +202,7 @@ struct ApprovalCard: View {
             VStack(spacing: type.isAccessibilitySize ? 0 : 2) {
                 Pair {
                     Button("Not now") { answer(.no) }.buttonStyle(OutlineButton())
-                    Button("Allow once") { answer(.once) }.buttonStyle(MainButton()).disabled(open)
+                    Button(approval.yes) { answer(.once) }.buttonStyle(MainButton()).disabled(open)
                 }
                 if !open, !approval.once { Button(approval.alwaysLabel) { answer(.always) }.buttonStyle(WordButton(color: Ink.text)) } else { Color.clear.frame(height: 8) }
             }

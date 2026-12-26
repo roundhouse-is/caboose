@@ -156,7 +156,7 @@ extension AppModel {
     /// Whether a server has something for this job. A list that has not come hides nothing, and where only names are known a person has to have said one.
     func does(_ job: Job) -> Bool {
         let s = settings.of(job)
-        if s.computer != nil && !ComputerServer.does(job) || ComputerServer.nobody(settings, job) { return false }
+        if s.computer != nil && !ComputerServer.does(job) { return false }
         guard let l = states[s.url].list, !l.models.isEmpty || !l.roundhouse else { return s.service?.jobs.contains(job) ?? true }
         // One that talks in realtime reads aloud only when a person picked it, see `offered`.
         return l.models.isEmpty || !l.kinds ? !model(job).isEmpty : !l.models(for: job).isEmpty || l.offered(for: job).contains { $0.id == model(job) }
@@ -203,10 +203,10 @@ extension AppModel {
         if !now.isEmpty, list == nil || options(job, s).contains(where: { $0.id == now }) { return now }
         return usual(job, s.url, list)
     }
-    /// The server under a job that runs on another one than chats do, else blank. Nobody has a job that says "Same as chat" or that nobody does.
+    /// The server under a job that runs on another one than chats do, else blank. Nobody has a job that says "Same as chat".
     func place(_ job: Job) -> String {
         let s = settings.of(job)
-        return s.id == settings.of(.chat).id || ComputerServer.nobody(settings, job) || (job == .second || job == .research) && model(job).isEmpty ? "" : settings.label(s)
+        return s.id == settings.of(.chat).id || (job == .second || job == .research) && model(job).isEmpty ? "" : settings.label(s)
     }
     /// "Now: auto on Studio", or that nobody does it.
     func now(_ job: Job) -> String {

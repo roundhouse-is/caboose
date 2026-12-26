@@ -11,5 +11,13 @@
     {"name": "paused", "state": {"computer": {"paused": {"until": null}}}, "reach": "here", "says": "Studio is paused."},
     {"name": "asleep or off", "state": {}, "reach": "notHere", "says": "Studio cannot be reached."},
     {"name": "not heard since the app began", "state": null, "reach": "notHere", "says": "Studio cannot be reached."}
+  ],
+  "pictures": [
+    {"name": "chats are not with a computer", "asks": null},
+    {"name": "the server that drew before is named once", "computer": true, "asks": "Draw with Gateway?\nStudio does not make pictures. Your words for a picture, and a photo to change, go to Gateway. The chat stays at Studio."},
+    {"name": "a server without a name", "computer": true, "server": "", "asks": "Draw with your other server?\nStudio does not make pictures. Your words for a picture, and a photo to change, go to your other server. The chat stays at Studio."},
+    {"name": "the person gave it the pictures", "computer": true, "chosen": true, "asks": null},
+    {"name": "auto mode says yes", "computer": true, "auto": true, "asks": null},
+    {"name": "it makes no pictures", "computer": true, "none": true, "asks": null}
   ]
 }
