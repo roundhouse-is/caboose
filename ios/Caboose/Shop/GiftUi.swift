@@ -275,11 +275,11 @@ struct GiftListsSection: View {
         }
     }
 
-    private func products(_ g: ShopGift) -> [GiftProduct] { GiftPage.view(g, app.shop.watched(g), searchOn: true).choices }
+    private func products(_ g: ShopGift) -> [GiftProduct] { { let l = app.shop.watched(g).map(ShopDesk.products) ?? []; return l.isEmpty ? GiftPage.view(g, searchOn: true).choices : l }() }
     private func mark(_ g: ShopGift, _ p: GiftProduct?) { if let m = app.shop.boughtGift(g.id, p) { onUndo(m.said, m.undo) } }
 
     private func giftRow(_ gift: ShopGift) -> some View {
-        let line = GiftPage.row(gift, app.shop.watched(gift), Day(.now, .current))
+        let line = GiftPage.row(gift, app.shop.watched(gift).map { .init(kind: $0.watch.kind, count: $0.on.count) }, Day(.now, .current))
         let words = VStack(alignment: .leading, spacing: 2) {
             Text(gift.idea).voice(.body).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
             if !line.line.isEmpty { GiftLampLine(text: line.line, lamp: line.lamp) }

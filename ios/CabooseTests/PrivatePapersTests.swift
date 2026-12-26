@@ -333,7 +333,7 @@ import UIKit
             let old = Schema([
                 Chat.self, Entry.self, Waiting.self, Memory.self, Document.self, DocVersion.self, Attached.self, Meaning.self, Skill.self, SkillVersion.self, Automation.self, AutomationRun.self, Folder.self, MailCursor.self, ShopPage.self, ShopWatch.self, ShopDeal.self, ShopAlert.self, ShopGift.self, ShopWaitItem.self, NotSuggested.self,
             ], version: Schema.Version(1, 18, 1))
-            #expect(Set(schema.entities.map(\.name)).subtracting(old.entities.map(\.name)) == ["PrivatePaper", "PaperIndex", "MailBoxSpan", "MailHead", "MailSenderSaid"])
+            #expect(Set(schema.entities.map(\.name)).subtracting(old.entities.map(\.name)) == ["PrivatePaper", "PaperIndex", "MailBoxSpan", "MailHead", "MailSenderSaid", "PriceWatch"])
             let long = String(repeating: "m", count: 2_000_000)
             do {
                 let store = try shippedContainer(old, at: at), c = store.mainContext, chat = Chat(title: "New job", system: ""), e = Entry(order: 0, role: .user, text: "What does it say?"), f = Folder(name: "New job", at: .now)

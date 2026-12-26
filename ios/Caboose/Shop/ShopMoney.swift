@@ -40,13 +40,32 @@ nonisolated enum ShopMoney {
         return f.string(from: NSDecimalNumber(decimal: Decimal(cents) / 100)) ?? trimmed
     }
 
+    static let codes = Set(Locale.commonISOCurrencyCodes)
     /// The ISO code of the currency of `text`: a code it names, else the code of its sign, else EUR.
     static func currency(_ text: String) -> String {
-        let codes = Set(Locale.commonISOCurrencyCodes)
         for m in text.matches(of: /\b[A-Z]{3}\b/) where codes.contains(String(m.output)) { return String(m.output) }
         if text.contains("$") { return "USD" }
         if text.contains("£") { return "GBP" }
         return "EUR"
+    }
+
+    struct Sum: Equatable, Sendable { var cents: Int, currency: String }
+    private static let dollars: Set = ["AUD", "CAD", "HKD", "MXN", "NZD", "SGD", "TWD"], crowns: Set = ["DKK", "ISK", "NOK", "SEK"]
+    private static let threes = Finder(#"(?<!\p{L})[A-Z]{3}(?!\p{L})"#)
+    /// A sum as a person says it, with the currency they name, else that of their `home`.
+    static func sum(_ text: String, home: String) -> Sum? {
+        guard let cents = parseCents(text) else { return nil }
+        let here = home.isEmpty ? "EUR" : home
+        func says(_ words: String) -> Bool { Finder("(?i)(?<!\\p{L})(?:\(words))(?!\\p{L})").hit(text) }
+        if let code = threes.groups(text).compactMap({ $0[0] }).first(where: codes.contains) { return Sum(cents: cents, currency: code) }
+        let named = if text.contains("\u{20AC}") || says("euros?|eur") { "EUR" }
+            else if text.contains("\u{00A3}") || says("pounds?") { "GBP" }
+            else if text.contains("$") || says("dollars?") { dollars.contains(here) ? here : "USD" }
+            else if text.contains("\u{00A5}") || says("yen") { here == "CNY" ? here : "JPY" }
+            else if says("zł") { "PLN" }
+            else if says("kr") { crowns.contains(here) ? here : "SEK" }
+            else { here }
+        return Sum(cents: cents, currency: named)
     }
 
     /// Parses decimal currency strings such as `"104.90"`, `"84,90"`, `"90"`, `"554.90 EUR"` into integer cents.

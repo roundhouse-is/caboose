@@ -16,6 +16,7 @@ struct AnswerCards: View {
                 if let c = s.card.map({ FactCards.seen($0, locked: locked) }) {
                     switch c.kind {
                     case FactCard.reminder: ReminderCardView(card: c, book: app.reminders) { change(at, $0) }
+                    case FactCard.watch: WatchCardView(card: c) { change(at, $0) }
                     case FactCard.day: FactFrame(card: c, open: p.open) { DayRows(card: c, chat: chat) }
                     case FactCard.booking: BookingCardView(card: c, open: p.open)
                     case FactCard.contacts: FactFrame(card: c, open: p.open) { ContactRows(card: c) }

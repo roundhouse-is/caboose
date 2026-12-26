@@ -45,6 +45,33 @@ nonisolated struct ShopCopy: Codable, Sendable {
         var orderId: Int? = nil
         var pieces: Int? = nil
         var unit: String? = nil
+        var piecesKnown: Bool? = nil
+        var foundAt: Int? = nil
+        var note: String? = nil
+        var takesUsed: Int? = nil
+    }
+
+    /// What a person watches, with the names that Android gives to it. `Watch` is a page of it, which names it in `groupId`.
+    struct Watched: Codable, Sendable {
+        var id: Int
+        var folderId: Int
+        var name: String
+        var words: String? = nil
+        var link: String? = nil
+        var targetCents: Int? = nil
+        var targetCurrency: String? = nil
+        var kind: String? = nil
+        var state: String? = nil
+        var createdAt: Int
+        var more: Bool? = nil
+        var nextDay: String? = nil
+        var empty: Int? = nil
+        var lookedAt: Int? = nil
+        var fault: String? = nil
+        var read: Int? = nil
+        var stillAt: Int? = nil
+        var orderId: Int? = nil
+        var unit: String? = nil
     }
 
     struct Price: Codable, Sendable {
@@ -58,6 +85,7 @@ nonisolated struct ShopCopy: Codable, Sendable {
         var source: String
         var stated30Cents: Int? = nil
         var ref: String? = nil
+        var sold: Bool? = nil
     }
 
     struct Alert: Codable, Sendable {
@@ -101,6 +129,7 @@ nonisolated struct ShopCopy: Codable, Sendable {
         var laterUntil: Int
         var gone: Bool
         var verdict: String
+        var lowCents: Int? = nil
     }
 
     struct Waiting: Codable, Sendable {
@@ -117,13 +146,16 @@ nonisolated struct ShopCopy: Codable, Sendable {
     var alerts: [Alert]? = nil
     var gifts: [Gift]? = nil
     var waiting: [Waiting]? = nil
+    /// Absent in backups from before a watch had a row of its own.
+    var priceWatches: [Watched]? = nil
 
     @MainActor static func of(_ store: Store) -> ShopCopy? {
         let allPages = store.shopPages
         let allWatches = store.allShopWatches
+        let allPrice = Array(store.priceWatches.reversed())
         let allDeals = store.allShopDeals
         let allGifts = store.allShopGifts
-        guard !allPages.isEmpty || !allWatches.isEmpty || !allDeals.isEmpty || !allGifts.isEmpty else { return nil }
+        guard !allPages.isEmpty || !allWatches.isEmpty || !allPrice.isEmpty || !allDeals.isEmpty || !allGifts.isEmpty else { return nil }
 
         let codeOf = Dictionary(store.shelf.map { ($0.id, $0.code) }, uniquingKeysWith: { a, _ in a })
         var out = ShopCopy()
@@ -153,6 +185,15 @@ nonisolated struct ShopCopy: Codable, Sendable {
             ))
         }
 
+        var priceIds: [UUID: Int] = [:]
+        out.priceWatches = []
+        for (idx, w) in allPrice.enumerated() {
+            guard let code = codeOf[w.folderId], code != 0 else { continue }
+            priceIds[w.id] = idx + 1
+            out.priceWatches?.append(Watched(id: idx + 1, folderId: code, name: w.name, words: w.words, link: w.link, targetCents: w.targetCents, targetCurrency: w.targetCurrency, kind: w.kind, state: w.state,
+                createdAt: w.createdAt.milliseconds, more: w.more, nextDay: w.nextDay, empty: w.empty, lookedAt: w.lookedAt?.milliseconds ?? 0, fault: w.fault, read: w.read,
+                stillAt: w.stillAt?.milliseconds ?? 0, orderId: w.orderId.flatMap { codeOf[$0] } ?? 0, unit: w.unit))
+        }
         var watchIds: [UUID: Int] = [:]
         var priceKeyToId: [String: Int] = [:]
         var nextPriceId = 1
@@ -175,11 +216,15 @@ nonisolated struct ShopCopy: Codable, Sendable {
                 modified: w.modified,
                 fault: w.fault,
                 faultSince: w.faultSince?.milliseconds ?? 0,
-                groupId: w.groupId.flatMap { watchIds[$0] },
+                groupId: w.groupId.flatMap { priceIds[$0] },
                 stillAt: w.stillAt?.milliseconds,
                 orderId: w.orderId.flatMap { codeOf[$0] },
                 pieces: w.pieces,
-                unit: w.unit
+                unit: w.unit,
+                piecesKnown: w.piecesKnown,
+                foundAt: w.foundAt?.milliseconds ?? 0,
+                note: w.note,
+                takesUsed: w.takesUsed
             ))
             for pr in w.prices {
                 let pid = nextPriceId
@@ -195,7 +240,8 @@ nonisolated struct ShopCopy: Codable, Sendable {
                     currency: pr.currency,
                     source: pr.source,
                     stated30Cents: pr.stated30Cents ?? -1,
-                    ref: pr.ref ?? ""
+                    ref: pr.ref,
+                    sold: pr.sold
                 ))
             }
         }
@@ -215,7 +261,8 @@ nonisolated struct ShopCopy: Codable, Sendable {
                 lookedAt: d.lookedAt?.milliseconds ?? 0,
                 laterUntil: max(0, laterEpochDay),
                 gone: d.gone,
-                verdict: d.verdict
+                verdict: d.verdict,
+                lowCents: d.lowCents
             ))
             nextDealId += 1
         }
@@ -232,18 +279,19 @@ nonisolated struct ShopCopy: Codable, Sendable {
             guard let code = codeOf[g.folderId], code != 0 else { continue }
             out.gifts?.append(Gift(id: nextGiftId, folderId: code, occasion: g.occasion, title: g.title, day: g.day, eventKey: g.eventKey,
                 person: g.person, idea: g.idea, price: g.price, link: g.link, state: g.state,
-                watchId: g.watchId.flatMap { watchIds[$0] }, createdAt: g.createdAt.milliseconds, look: g.look))
+                watchId: g.watchId.flatMap { priceIds[$0] }, createdAt: g.createdAt.milliseconds, look: g.look))
             nextGiftId += 1
         }
         out.waiting = store.allShopWaiting.compactMap { w in
             guard let code = codeOf[w.folderId], code != 0 else { return nil }
             return Waiting(folderId: code, kind: w.kind, key: w.key, since: w.since.milliseconds)
         }
-        return out.pages.isEmpty && out.watches.isEmpty && out.deals.isEmpty && (out.alerts?.isEmpty ?? true) && (out.gifts?.isEmpty ?? true) && (out.waiting?.isEmpty ?? true) ? nil : out
+        return out.pages.isEmpty && out.watches.isEmpty && (out.priceWatches?.isEmpty ?? true) && out.deals.isEmpty && (out.alerts?.isEmpty ?? true) && (out.gifts?.isEmpty ?? true) && (out.waiting?.isEmpty ?? true) ? nil : out
     }
 
     @MainActor func restore(into store: Store, folders: [Folder]) {
         for p in store.shopPages { store.context.delete(p) }
+        for w in store.priceWatches { store.context.delete(w) }
         for w in store.allShopWatches { store.context.delete(w) }
         for d in store.allShopDeals { store.context.delete(d) }
         for a in store.allShopAlerts { store.context.delete(a) }
@@ -277,6 +325,16 @@ nonisolated struct ShopCopy: Codable, Sendable {
             ))
         }
 
+        let own = priceWatches ?? []
+        var priceById: [Int: PriceWatch] = [:]
+        for w in own {
+            guard let fid = byCode[w.folderId] else { continue }
+            let model = PriceWatch(folderId: fid, name: w.name, words: w.words ?? "", link: w.link ?? "", targetCents: w.targetCents ?? -1, targetCurrency: w.targetCurrency ?? "EUR", kind: w.kind ?? "", state: w.state ?? "on",
+                createdAt: Date(milliseconds: w.createdAt), more: w.more ?? true, nextDay: w.nextDay ?? "", empty: w.empty ?? 0, lookedAt: (w.lookedAt ?? 0) > 0 ? Date(milliseconds: w.lookedAt!) : nil,
+                fault: w.fault ?? "", read: w.read ?? 0, stillAt: (w.stillAt ?? 0) > 0 ? Date(milliseconds: w.stillAt!) : nil, orderId: w.orderId.flatMap { byCode[$0] }, unit: w.unit ?? "")
+            store.context.insert(model)
+            priceById[w.id] = model
+        }
         var watchById: [Int: ShopWatch] = [:]
         var priceMap: [Int: Int] = [:]
         let pricesByWatch = Dictionary(grouping: prices, by: \.watchId)
@@ -296,11 +354,15 @@ nonisolated struct ShopCopy: Codable, Sendable {
                 modified: w.modified,
                 fault: w.fault,
                 faultSince: w.faultSince > 0 ? Date(milliseconds: w.faultSince) : nil,
-                groupId: nil,
+                groupId: w.groupId.flatMap { priceById[$0]?.id },
                 stillAt: w.stillAt.flatMap { $0 > 0 ? Date(milliseconds: $0) : nil },
                 orderId: w.orderId.flatMap { byCode[$0] },
                 pieces: w.pieces ?? 1,
-                unit: w.unit ?? ""
+                piecesKnown: w.piecesKnown ?? false,
+                unit: w.unit ?? "",
+                foundAt: (w.foundAt ?? 0) > 0 ? Date(milliseconds: w.foundAt!) : nil,
+                note: w.note ?? "",
+                takesUsed: w.takesUsed ?? -1
             )
             let wPrices = (pricesByWatch[w.id] ?? []).sorted { ($0.at, $0.id) < ($1.at, $1.id) }
             var decoded: [ShopPrice] = []
@@ -316,17 +378,19 @@ nonisolated struct ShopCopy: Codable, Sendable {
                     currency: pr.currency,
                     source: pr.source,
                     stated30Cents: pr.stated30Cents ?? -1,
-                    ref: pr.ref ?? ""
+                    ref: pr.ref ?? "",
+                    sold: pr.sold ?? false
                 ))
             }
             model.prices = decoded
             store.context.insert(model)
             watchById[w.id] = model
         }
-        for w in watches {
+        // A backup from before the watches had a row of their own: a page names the first page of its group.
+        if own.isEmpty { for w in watches {
             guard let model = watchById[w.id], let gid = w.groupId, let group = watchById[gid], group.id != model.id else { continue }
             model.groupId = group.groupId ?? group.id
-        }
+        } }
         for a in alerts ?? [] {
             guard let wid = a.watchId.flatMap({ watchById[$0] }) else { continue }
             store.context.insert(ShopAlert(watchId: wid.id, mailKey: a.mailKey, sender: a.sender, title: a.title, currency: a.currency, state: a.state, cents: a.cents, at: Date(milliseconds: a.at)))
@@ -341,7 +405,7 @@ nonisolated struct ShopCopy: Codable, Sendable {
             guard let fid = byCode[g.folderId] else { continue }
             store.context.insert(ShopGift(id: UUID(), folderId: fid, occasion: g.occasion, title: g.title, day: g.day, eventKey: g.eventKey,
                 person: g.person, idea: g.idea, price: g.price, link: g.link, state: g.state,
-                watchId: g.watchId.flatMap { watchById[$0]?.id }, createdAt: Date(milliseconds: g.createdAt), look: g.look ?? ""))
+                watchId: g.watchId.flatMap { own.isEmpty ? watchById[$0]?.id : priceById[$0]?.id }, createdAt: Date(milliseconds: g.createdAt), look: g.look ?? ""))
         }
         let epoch = Day("1970-01-01")!
         for d in deals {
@@ -356,9 +420,11 @@ nonisolated struct ShopCopy: Codable, Sendable {
                 lookedAt: d.lookedAt > 0 ? Date(milliseconds: d.lookedAt) : nil,
                 laterUntil: laterIso,
                 gone: d.gone,
-                verdict: d.verdict
+                verdict: d.verdict,
+                lowCents: d.lowCents ?? -1
             ))
         }
         try? store.context.save()
+        store.settleWatches()
     }
 }

@@ -35,7 +35,7 @@ enum FolderAdd: String, CaseIterable, Identifiable {
         case .doctor: "A practice or a clinic you go to"
         case .person: "Who else is part of your care"
         case .receipt: "A photo or a PDF"
-        case .watch: "A product page whose price you want to follow"
+        case .watch: "A product or a kind of thing to follow the price of"
         case .idea: "Who it is for, and what"
         case .event: "A day, and a time if you know it"
         case .place: "A name and an address"

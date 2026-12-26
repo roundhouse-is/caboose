@@ -6,23 +6,13 @@ struct SharedShopRow: View {
     let canCheck: Bool
     let onWatch: () -> Void
     let onCheck: () -> Void
-    @Environment(\.dynamicTypeSize) private var type
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Stencil("Shared", Ink.soft)
             Text("A link from \(ShopName.of(Closed.host(of: link)))").voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
-            if type.isAccessibilitySize || canCheck {
-                VStack(alignment: .leading, spacing: 8) {
-                    Button("Watch its price", action: onWatch).buttonStyle(MainButton())
-                    if canCheck { Button("Check this listing", action: onCheck).buttonStyle(OutlineButton()) }
-                }
-            } else {
-                HStack(spacing: 8) {
-                    Button("Watch its price", action: onWatch).buttonStyle(MainButton())
-                    if canCheck { Button("Check this listing", action: onCheck).buttonStyle(OutlineButton()) }
-                }
-            }
+            Button("Watch its price", action: onWatch).buttonStyle(MainButton())
+            if canCheck { Button("Check this listing", action: onCheck).buttonStyle(OutlineButton()) }
         }
         .padding(12).frame(maxWidth: .infinity, alignment: .leading)
         .card(Ink.edge)
@@ -66,7 +56,7 @@ struct ShopDraftCardRow: View {
             d.picks = d.picks.map { p in var p = p; p.ticked = ticked.contains(p.url); p.doubt = p.doubt && !p.ticked; return p }
         }
         if let n = Int(pieces.trimmingCharacters(in: .whitespaces)), n > 0, note.orderId != nil { d.pieces = n }
-        _ = app.shop.addWatch(from: d)
+        _ = app.shop.addWatch(from: d, readAt: note.at > 0 ? Date(ms: note.at) : entry.created)
         started = true
         save(note.with(state: "watching"))
     }
@@ -95,7 +85,7 @@ struct ShopDraftCardRow: View {
                 Text(multi ? note.product : (note.title.isEmpty ? note.product : note.title)).voice(.title).fixedSize(horizontal: false, vertical: true)
                 if multi {
                     let visible = note.picks.filter { !$0.doubt }, doubts = note.picks.filter(\.doubt)
-                    Text(WatchFaults.found(visible.map(\.cents), note.product))
+                    Text("Caboose found \(visible.count == 1 ? "1 shop" : "\(visible.count) shops") with a price. Untick any that does not fit.")
                         .voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
                     ForEach(visible, id: \.url) { row($0) }
                     if !doubts.isEmpty {
@@ -112,7 +102,7 @@ struct ShopDraftCardRow: View {
                 }
                 Text(note.markCents >= 0 ? "Tell me when: it costs \(ShopMoney.euro(note.markCents)) or less with delivery" : "Tell me when: it is the lowest Caboose has seen")
                     .voice(.body).fixedSize(horizontal: false, vertical: true)
-                Text(!multi && note.picks.first?.source == "browser" ? WatchFaults.browserWhere : "Where Caboose looks: \(multi ? "these pages" : "this page"), once a day").voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
+                Text("Where Caboose looks: \(multi ? "these pages" : "this page"), once a day").voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
                 Text("Until: you stop it").voice(.small, Ink.soft)
                 if type.isAccessibilitySize {
                     VStack(spacing: 8) {

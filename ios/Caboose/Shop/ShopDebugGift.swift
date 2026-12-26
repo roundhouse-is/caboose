@@ -38,10 +38,8 @@ import Foundation
             idea("Glass teapot with a warmer", look("glass teapot with a warmer", [alma, fjord, lumi] + doubts, read: 9))
             idea("Linen apron", price: "45 EUR")
             let knife = idea("Bread knife with an olive wood handle", look("bread knife", [fjord], read: 3))
-            // The row itself: at the start the phone takes no background check yet, which a watch by the desk asks for.
-            let watch = ShopWatch(folderId: shopping.id, url: "https://millstreet.example/knife", host: "millstreet.example", title: "Bread knife Olive", currency: "EUR", markCents: -1, state: "on", createdAt: .now, checkedAt: .now)
-            watch.prices = [ShopPrice(id: 1, at: .now, cents: 4400, deliveryCents: -1, listCents: -1, currency: "EUR", source: "page")]
-            app.store.context.insert(watch); app.store.shopGift(knife)?.watchId = watch.id
+            let watch = ShopDebug.seedWatch(app, shopping.id, "Bread knife with an olive wood handle", WatchRules.each, [ShopDebug.SeedShop("millstreet.example", "Bread knife Olive", [4400]), ShopDebug.SeedShop("fjellbrook.example", "Bread knife Fjell", [5200], 0)], now: .now)
+            app.store.shopGift(knife)?.watchId = watch.id; app.store.shopGift(knife).map { g in var l = GiftLook.of(g.look); l.own = true; g.look = l.encode() }
             idea("Merino hiking socks", look("merino socks", [fjord], bought: p("Merino socks, grey, 37 to 39", "fjellbrook.example", 1950, 0)), state: ShopGift.bought)
             idea("Harbour Lanterns board game", look("board game", bought: p("Harbour Lanterns", "bytehaus.example", 2900, 0)), state: ShopGift.given)
             idea("Star map of her birthday", price: "")

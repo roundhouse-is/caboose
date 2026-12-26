@@ -6,18 +6,11 @@ final class ShopCheck {
     nonisolated static let wakeId = "is.roundhouse.caboose.shop"
     nonisolated static let staleSeconds: TimeInterval = 12 * 3600
 
-    enum ProbeResult: Equatable, Sendable {
-        case draft(title: String, host: String, url: String, offer: PriceRead.Offer)
-        case robots
-        case noPrice
-        case failed
-    }
-
     enum PageFault: Error, Equatable, Sendable { case robots, noPrice, failed, server, gone
         /// No web search answered.
         case search
-        /// The shop is in the group already.
-        case same
+        /// A list of offers, so no price on it is that of one product.
+        case many
     }
 
     struct PageResult: Equatable, Sendable {
@@ -30,6 +23,8 @@ final class ShopCheck {
         var pieces: Int = 0
         var unit: String = ""
         var piecesKnown: Bool = false
+        /// How its visible text begins, to tell what kind of page it is.
+        var start: String = ""
     }
 
     private struct RobotsCache: Codable {
@@ -79,25 +74,24 @@ final class ShopCheck {
     func fetchPage(urlString: String, search: Bool = false, read: ((String) async -> String?)? = nil, draw: ((URL) async -> String?)? = nil) async -> Result<PageResult, PageFault> {
         let trimmed = urlString.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let url = URL(string: trimmed), let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme), let host = url.host?.lowercased(), !host.isEmpty else { return .failure(.failed) }
+        if ShopLinks.isSearch(trimmed, priced: true) { return .failure(.many) }
         let plain = await plainPage(url, host: host, read: read)
-        guard case .failure(let fault) = plain, fault != .gone, !(search && fault == .noPrice), let html = await draw?(url) else { return plain }
+        guard case .failure(let fault) = plain, fault != .gone, fault != .many, !(search && fault == .noPrice), let html = await draw?(url) else { return plain }
         return await Self.priced(html, url: url, host: host, drawn: true, read: read) ?? plain
     }
 
     /// The price a page shows: structured data first, then the model on its visible text. Nil when neither has one. `drawn`: the browser drew it.
     static func priced(_ html: String, url: URL, host: String, drawn: Bool, read: ((String) async -> String?)?) async -> Result<PageResult, PageFault>? {
-        let byCode = PriceRead.of(html: html, pageUrl: url.absoluteString)
+        let byCode = PriceRead.of(html: html, pageUrl: url.absoluteString), text = await visible(html: html, url: url)
         var model: PageRead.Result?
-        if (byCode?.listCents ?? 0) >= 0, let read {
-            let text = await visible(html: html, url: url)
-            if let raw = await read(text) { model = accepted(text, raw) }
-        }
+        if (byCode?.listCents ?? 0) >= 0, let raw = await read?(text) { model = accepted(text, raw) }
         if byCode?.gone == true || (byCode == nil && model?.gone == true) { return .failure(.gone) }
+        if byCode == nil, model?.many == true { return .failure(.many) }
         guard var offer = byCode ?? model.flatMap({ $0.cents >= 0 ? $0.offer : nil }) else { return nil }
         if offer.title.isEmpty { offer.title = host }
         let pieces = model?.pieces ?? 0
         return .success(PageResult(title: offer.title, host: host, url: url.absoluteString, offer: offer, source: drawn ? "browser" : byCode == nil ? "model" : "page",
-            stated30Cents: model?.stated30Cents ?? -1, pieces: pieces, unit: model?.unit ?? "", piecesKnown: pieces > 0))
+            stated30Cents: model?.stated30Cents ?? -1, pieces: pieces, unit: model?.unit ?? "", piecesKnown: pieces > 0, start: String(text.prefix(Wants.start))))
     }
 
     /// One check of a watch in the browser, as the person's visit when they open Your shopping. True when a price row was added.
@@ -105,14 +99,16 @@ final class ShopCheck {
         guard let url = URL(string: watch.url), let html = await draw(url) else { setFault(watch, "answered", at: now); return false }
         switch await Self.priced(html, url: url, host: watch.host, drawn: true, read: read) {
         case .success(let p):
+            guard let takes = Self.takes(watch.takesUsed, used: p.offer.used) else { setFault(watch, "used", at: now); return false }
+            watch.takesUsed = takes
             var list = watch.prices
             let cur = p.offer.currency.isEmpty ? watch.currency : p.offer.currency
-            list.append(ShopPrice(id: (list.map(\.id).max() ?? 0) + 1, at: now, cents: p.offer.cents, deliveryCents: p.offer.deliveryCents, listCents: p.offer.listCents, currency: cur, source: p.source, stated30Cents: p.stated30Cents))
+            list.append(ShopPrice(id: (list.map(\.id).max() ?? 0) + 1, at: now, cents: p.offer.cents, deliveryCents: p.offer.deliveryCents, listCents: p.offer.listCents, currency: cur, source: p.source, stated30Cents: p.stated30Cents, sold: p.offer.out))
             watch.prices = list
             watch.currency = cur
             watch.fault = ""; watch.faultSince = nil; watch.checkedAt = now
             return true
-        case .failure: setFault(watch, "gone", at: now)
+        case .failure(let f): setFault(watch, f.word, at: now)
         case nil: setFault(watch, "noprice", at: now)
         }
         return false
@@ -132,15 +128,6 @@ final class ShopCheck {
             var p = p
             p.etag = resp.value(forHTTPHeaderField: "ETag") ?? ""; p.modified = resp.value(forHTTPHeaderField: "Last-Modified") ?? ""
             return p
-        }
-    }
-    /// Probes a user-supplied product URL for the Add a watch draft sheet.
-    func probe(urlString: String, now: Date = .now, zone: TimeZone = .current) async -> ProbeResult {
-        switch await fetchPage(urlString: urlString) {
-        case .success(let p): return .draft(title: p.title, host: p.host, url: p.url, offer: p.offer)
-        case .failure(.robots): return .robots
-        case .failure(.noPrice): return .noPrice
-        case .failure: return .failed
         }
     }
 
@@ -180,7 +167,7 @@ final class ShopCheck {
             if let prev = watch.latestPrice {
                 var list = watch.prices
                 let nextId = (list.map(\.id).max() ?? 0) + 1
-                list.append(ShopPrice(id: nextId, at: now, cents: prev.cents, deliveryCents: prev.deliveryCents, listCents: prev.listCents, currency: prev.currency, source: "same", stated30Cents: prev.stated30Cents))
+                list.append(ShopPrice(id: nextId, at: now, cents: prev.cents, deliveryCents: prev.deliveryCents, listCents: prev.listCents, currency: prev.currency, source: "same", stated30Cents: prev.stated30Cents, sold: prev.sold))
                 watch.prices = list
             }
             watch.fault = ""
@@ -197,13 +184,13 @@ final class ShopCheck {
 
         let html = Self.decodeHtml(data, response: resp)
         let finalUrl = resp.url ?? url
-        let week = (try? DateFormatter.isoWeek.string(from: now)) ?? ""
         let byCode = PriceRead.of(html: html, pageUrl: finalUrl.absoluteString)
         var stated30 = -1
         var pieces = 0
         var unit = ""
         if let offer = byCode {
             if offer.gone { setFault(watch, "gone", at: now); return false }
+            guard let takes = Self.takes(watch.takesUsed, used: offer.used) else { setFault(watch, "used", at: now); return false }
             if offer.listCents >= 0 {
                 let text = await Self.visible(html: html, url: finalUrl)
                 let result: PageRead.Result? = if let read, let raw = await read(text) { Self.accepted(text, raw) } else { nil }
@@ -214,22 +201,24 @@ final class ShopCheck {
             var list = watch.prices
             let nextId = (list.map(\.id).max() ?? 0) + 1
             let cur = offer.currency.isEmpty ? watch.currency : offer.currency
-            list.append(ShopPrice(id: nextId, at: now, cents: offer.cents, deliveryCents: offer.deliveryCents, listCents: offer.listCents, currency: cur, source: "page", stated30Cents: stated30))
+            watch.takesUsed = takes
+            list.append(ShopPrice(id: nextId, at: now, cents: offer.cents, deliveryCents: offer.deliveryCents, listCents: offer.listCents, currency: cur, source: "page", stated30Cents: stated30, sold: offer.out))
             watch.prices = list
             if watch.title.isEmpty && !offer.title.isEmpty { watch.title = offer.title }
             if !offer.currency.isEmpty { watch.currency = offer.currency }
             if pieces > 0 { watch.pieces = pieces; watch.unit = unit; watch.piecesKnown = true }
-            _ = week
         } else {
             let text = await Self.visible(html: html, url: finalUrl)
             let result: PageRead.Result? = if let read, let raw = await read(text) { Self.accepted(text, raw) } else { nil }
             guard let result else { setFault(watch, "server", at: now); return false }
             if result.gone { setFault(watch, "gone", at: now); return false }
-            guard result.cents >= 0 else { setFault(watch, "noprice", at: now); return false }
+            guard result.cents >= 0 else { setFault(watch, result.many ? "many" : "noprice", at: now); return false }
+            guard let takes = Self.takes(watch.takesUsed, used: result.used) else { setFault(watch, "used", at: now); return false }
+            watch.takesUsed = takes
             var list = watch.prices
             let nextId = (list.map(\.id).max() ?? 0) + 1
             let cur = result.currency.isEmpty ? watch.currency : result.currency
-            list.append(ShopPrice(id: nextId, at: now, cents: result.cents, deliveryCents: result.deliveryCents, listCents: result.listCents, currency: cur, source: "model", stated30Cents: result.stated30Cents))
+            list.append(ShopPrice(id: nextId, at: now, cents: result.cents, deliveryCents: result.deliveryCents, listCents: result.listCents, currency: cur, source: "model", stated30Cents: result.stated30Cents, sold: result.offer.out))
             watch.prices = list
             if watch.title.isEmpty && !result.title.isEmpty { watch.title = result.title }
             if !result.currency.isEmpty { watch.currency = result.currency }
@@ -243,25 +232,9 @@ final class ShopCheck {
         return true
     }
 
-    static func faultText(_ watch: ShopWatch, zone: TimeZone = .current) -> String {
-        switch watch.fault {
-        case "robots":
-            return "Its site asks apps not to check it by themselves. Caboose looks when you open Your shopping."
-        case "noprice":
-            let day = watch.faultSince.map { ActionRules.dayText(Day($0, zone)) } ?? ""
-            return day.isEmpty ? "Could not find the price on this page." : "Could not find the price on this page since \(day)"
-        case "answered":
-            let day = watch.faultSince.map { ActionRules.dayText(Day($0, zone)) } ?? ""
-            return day.isEmpty ? "The shop's page did not answer." : "The shop's page did not answer since \(day)"
-        case "gone":
-            let day = watch.faultSince.map { ActionRules.dayText(Day($0, zone)) } ?? ""
-            return day.isEmpty ? "No longer listed" : "No longer listed since \(day)"
-        case "server":
-            return "Waiting for your server to read this page"
-        default:
-            return ""
-        }
-    }
+    /// What a page that `takes` used ones or not takes after a day on which it sold a `used` one or a new one, see `ShopWatch.takesUsed`.
+    /// Nil: the price of the day does not count.
+    nonisolated static func takes(_ takes: Int, used: Bool) -> Int? { takes < 0 ? (used ? 1 : 0) : takes == 1 || !used ? takes : nil }
 
     static func scheduleNext(now: Date = .now, zone: TimeZone = .current) {
         let tomorrow = Day(now, zone).plus(days: 1)
@@ -276,6 +249,12 @@ final class ShopCheck {
         if watch.fault != fault || watch.faultSince == nil { watch.faultSince = now }
         watch.fault = fault
         watch.checkedAt = now
+    }
+
+    /// Whether the rules of the site keep the daily check away from `url`.
+    func closed(_ url: String, now: Date = .now, zone: TimeZone = .current) async -> Bool {
+        guard let u = URL(string: url), let scheme = u.scheme?.lowercased(), let host = u.host?.lowercased(), !Closed.isClosed(host) else { return true }
+        return await robotsStatus(scheme: scheme, host: host, path: Self.requestPath(u), now: now, zone: zone) != .allowed
     }
 
     private func robotsStatus(scheme: String, host: String, path: String, now: Date, zone: TimeZone) async -> Robots.Answer {
@@ -324,10 +303,4 @@ final class ShopCheck {
         }
         return String(decoding: capped, as: UTF8.self)
     }
-}
-
-extension DateFormatter {
-    nonisolated static let isoWeek: DateFormatter = {
-        let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyy-MM-dd"; return f
-    }()
 }

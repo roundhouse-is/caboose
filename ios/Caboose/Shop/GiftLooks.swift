@@ -8,7 +8,7 @@ extension ShopDesk {
     typealias GiftRead = @MainActor (String, Bool) async -> Result<ShopCheck.PageResult, ShopCheck.PageFault>
 
     /// The person opened the idea's page: the first time looks by itself, never again after that.
-    @discardableResult func openGift(_ id: UUID) -> Task<Void, Never>? { startGiftLook(id, nil, first: true) }
+    @discardableResult func openGift(_ id: UUID, read: GiftRead? = nil) -> Task<Void, Never>? { startGiftLook(id, nil, first: true, read: read) }
 
     /// The person asked for a look, with their own `words` or with those of the idea.
     @discardableResult func lookAgain(_ id: UUID, words: String? = nil) -> Task<Void, Never>? { startGiftLook(id, words, first: false) }
@@ -18,12 +18,14 @@ extension ShopDesk {
         return g
     }
 
-    private func startGiftLook(_ id: UUID, _ words: String?, first: Bool) -> Task<Void, Never>? {
+    private func startGiftLook(_ id: UUID, _ words: String?, first: Bool, read: GiftRead? = nil) -> Task<Void, Never>? {
         guard giftLive[id] == nil, mayLook(id, first: first) != nil else { return nil }
         giftLive[id] = GiftLive()
         let work = Task { @MainActor in
-            await lookForGift(id, words: words, first: first)
+            await lookForGift(id, words: words, first: first, read: read)
             giftLive[id] = nil
+            // Of a look that was cut short nothing is known, and the watch looks by itself later.
+            if !Task.isCancelled { fillGiftWatch(id) }
         }
         // A look goes on for the half minute that every app gets. What is not done by then was cut short, and the page says so.
         let stay = Stay(app.away, nil, now: { Stay.Now(line: "", share: 0) }, over: { work.cancel() })
@@ -34,10 +36,7 @@ extension ShopDesk {
     /// One look. `read` fetches a shop's page; a test gives its own.
     func lookForGift(_ id: UUID, words: String? = nil, first: Bool, read own: GiftRead? = nil) async {
         guard let g = mayLook(id, first: first) else { return }
-        let checker = self.checker, app = self.app
-        let read: GiftRead = own ?? { url, search in
-            await checker.fetchPage(urlString: url, search: search, read: { await ShopReads.pageRead(app, text: $0) }, draw: { await app.shop.draw($0) })
-        }
+        let read: GiftRead = own ?? { [self] url, search in await readPage(url, search: search) }
         let address = GiftPage.link(g), link = address.isEmpty ? nil : address, search = canSearch
         // The person's own words go as typed; those of the idea without the name of who it is for.
         let ask = words.map { GiftPage.clean($0, max: 200) } ?? GiftPage.words(g.idea, GiftPage.names(g))
@@ -89,7 +88,7 @@ extension ShopDesk {
 
     /// Whether the words name only a wide kind of gift. No model or no answer: just look.
     private func isWide(_ words: String) async -> Bool {
-        (await app.decide([Question(name: "wide", words: GiftPage.broadQuestion)], .obj(("words", .string(words))), seconds: 3).chance("wide") ?? 0) >= GiftPage.broad
+        (await chance(GiftPage.broadQuestion, .obj(("words", .string(words)))) ?? 0) >= GiftPage.broad
     }
 
     /// Says for ideas from before who gave their link. Each is worked out once and holds it from then on, and the cards are read only when
@@ -118,86 +117,83 @@ extension ShopDesk {
         bump()
     }
 
-    /// The product of the idea's running watch with its latest price, or nil when nothing is watched.
-    func watched(_ g: ShopGift) -> GiftProduct? {
-        watchGroup(g.watchId).filter(\.isOn).map { w in
-            let p = w.latestPrice
-            return GiftProduct(name: GiftPage.clean(w.title), host: GiftPage.clean(w.host), url: w.url, cents: p?.cents ?? -1, delivery: p?.deliveryCents ?? -1, currency: p?.currency ?? w.currency, source: p?.source ?? "page", at: p?.at.milliseconds ?? 0)
-        }.min { ($0.cents >= 0 ? $0.total : Int.max) < ($1.cents >= 0 ? $1.total : Int.max) }
-    }
+    /// The watch of the idea, when it runs.
+    func watched(_ g: ShopGift) -> WatchState? { watchState(g.watchId).flatMap { $0.watch.isOn ? $0 : nil } }
 
-    private func watchGroup(_ id: UUID?) -> [ShopWatch] {
-        guard let id, let w = app.store.shopWatch(id) else { return [] }
-        guard let group = w.groupId else { return [w] }
-        return app.store.allShopWatches.filter { $0.id == group || $0.groupId == group }
+    /// The watched pages as products, for Which one did you buy.
+    static func products(_ s: WatchState) -> [GiftProduct] {
+        s.on.map { w in
+            let p = s.latest(w)
+            return GiftProduct(name: GiftPage.clean(w.title), host: GiftPage.clean(w.host), url: w.url, cents: p?.cents ?? -1, delivery: p?.deliveryCents ?? -1, currency: p?.currency ?? w.currency, source: p?.source ?? "page", at: p?.at.milliseconds ?? 0)
+        }
     }
 
     /// What became of an idea's watch: it ended, or it goes on without the idea.
     private enum End { case none, stopped, left
-        var said: String { switch self { case .none: ""; case .stopped: ". Its price is no longer watched."; case .left: ". Its price is still watched." } }
+        var said: String { switch self { case .none: ""; case .stopped: ". Its prices are no longer watched."; case .left: ". Its prices are still watched." } }
     }
-    /// What an Undo puts back: the watch the idea had, and where it ended, its shops' states and the deals that were open.
-    private struct Before { let watchId: UUID?, own: Bool, states: [(UUID, String)], deals: [UUID], end: End }
+    /// What an Undo puts back: the watch the idea had, and how it ended.
+    private struct Before { let watchId: UUID?, own: Bool, end: End, undo: () -> Void }
 
     /// The idea gets the watch, or none. `own`: a gift idea started it.
     private func link(_ id: UUID, _ watch: UUID?, own: Bool) {
         app.store.shopGift(id)?.watchId = watch
         changeLook(id) { $0.own = own }
     }
-    private func putBack(_ id: UUID, _ b: Before) {
-        if b.end == .stopped {
-            for (w, state) in b.states { app.store.shopWatch(w)?.state = state }
-            for d in b.deals { app.store.shopDeal(d)?.gone = false }
-        }
-        link(id, b.watchId, own: b.own)
-    }
-    /// The other ideas that watch one of `watches`.
-    private func others(_ id: UUID, _ watches: [UUID]) -> [ShopGift] {
-        app.store.allShopGifts.filter { o in o.id != id && o.state == ShopGift.idea && watchGroup(o.watchId).contains { watches.contains($0.id) } }
-    }
+    private func putBack(_ id: UUID, _ b: Before) { b.undo(); link(id, b.watchId, own: b.own) }
 
-    /// Takes the watch off the idea. It ends only when a gift idea started it and no other idea watches the same: else it is not the idea's
-    /// to end.
+    /// Takes the watch off the idea. It ends only when a gift idea started it and no other idea has the same: else it is not the idea's to
+    /// end.
     private func endWatch(_ g: ShopGift) -> Before {
-        let all = watchGroup(g.watchId), own = GiftLook.of(g.look).own, on = all.first(where: \.isOn)
-        let end: End = on == nil ? .none : own && others(g.id, all.map(\.id)).isEmpty ? .stopped : .left
-        let b = Before(watchId: g.watchId, own: own, states: all.map { ($0.id, $0.state) }, deals: all.flatMap { app.store.shopDeals(for: $0.id) }.filter { !$0.gone }.map(\.id), end: end)
-        if end == .stopped, let on { stopWatch(on) }
-        if end != .none { link(g.id, nil, own: false) }
+        let own = GiftLook.of(g.look).own, id = g.watchId
+        guard let id, watched(g) != nil else { return Before(watchId: id, own: own, end: .none, undo: {}) }
+        let alone = !app.store.allShopGifts.contains { $0.id != g.id && $0.state == ShopGift.idea && $0.watchId == id }
+        let b = own && alone ? Before(watchId: id, own: own, end: .stopped, undo: stopWatch(id)) : Before(watchId: id, own: own, end: .left, undo: {})
+        link(g.id, nil, own: false)
         return b
     }
 
-    /// Watches `p` for the idea; the watch it had before ends. Gives the Undo, or nil when there is nothing to watch.
-    func watchGift(_ id: UUID, _ p: GiftProduct) -> (() -> Void)? {
-        guard p.cents >= 0, GiftPage.web(p.url), let g = app.store.shopGift(id) else { return nil }
-        // The person or another idea may watch this very page already: one page is checked once a day, not twice.
-        let same = app.store.shopWatches(for: g.folderId).first { $0.isOn && $0.url == p.url }
-        if let same, watchGroup(g.watchId).contains(where: { $0.id == same.id }) { return nil }
-        let b = endWatch(g)
-        let offer = PriceRead.Offer(cents: p.cents, currency: p.currency, deliveryCents: p.delivery, listCents: -1, title: p.name)
-        let made = same == nil ? addWatch(from: AddWatchSheet.Draft(title: p.name, host: p.host, url: p.url, offer: offer, markCents: -1,
-            picks: [.init(host: p.host, url: p.url, title: p.name, offer: offer, etag: "", modified: "", ticked: true, doubt: false, source: p.source, stated30Cents: -1)]), readAt: p.at > 0 ? Date(milliseconds: p.at) : nil).id : nil
-        link(id, same?.id ?? made, own: same.map { w in others(id, [w.id]).contains { GiftLook.of($0.look).own } } ?? true)
-        return { [weak self] in
-            guard let self else { return }
-            // Another idea may watch it by now.
-            if let made, others(id, [made]).isEmpty, let w = app.store.shopWatch(made) {
-                app.store.shopDeals(for: made).forEach(app.store.context.delete)
-                app.store.shopAlerts(for: made).forEach(app.store.context.delete)
-                app.store.context.delete(w)
-            }
-            putBack(id, b)
+    /// What the looks of an idea found, as pages of a watch: the sure ones, and the doubtful ones for later.
+    private func pages(_ g: ShopGift) -> [Pick] {
+        let l = GiftPage.view(g, searchOn: true)
+        func pick(_ p: GiftProduct, _ doubt: Bool) -> Pick {
+            Pick(host: p.host, url: p.url, title: p.name, offer: PriceRead.Offer(cents: p.cents, currency: p.currency, deliveryCents: p.delivery, listCents: -1, title: p.name), ticked: !doubt, doubt: doubt, source: p.source)
         }
+        return ([l.first].compactMap(\.self) + l.others).filter { $0.cents >= 0 }.map { pick($0, false) } + l.doubts.map { pick($0, true) }
+    }
+
+    /// Watches what shops have for the idea, all of it with one tap. Nothing is read again. While a look is under way the watch starts with
+    /// what that look finds. Gives the Undo, or nil when it is watched already.
+    func watchGift(_ id: UUID) -> GiftMarked? {
+        guard let g = app.store.shopGift(id), g.state == ShopGift.idea, watched(g) == nil else { return nil }
+        let l = GiftLook.of(g.look), looking = giftLive[id] != nil && l.fault == GiftLook.stopped, was = g.watchId
+        let words = l.words.isEmpty ? GiftPage.words(g.idea, GiftPage.names(g)) : l.words
+        let made = startWatch(PriceWatch(folderId: g.folderId, name: g.idea, words: words), pages: looking ? [] : pages(g), readAt: l.at > 0 ? Date(milliseconds: l.at) : .now)
+        link(id, made, own: true)
+        let n = app.store.pages(of: made).count(where: \.isOn)
+        // Without anything found the watch looks by itself.
+        if !looking, n == 0 { lookInShops(made) }
+        return GiftMarked(said: n > 0 ? "Watching \(n) \(n == 1 ? "item" : "items")" : "Watching \(WatchRules.short(g.idea))") { [weak self] in self?.undoWatch(made); self?.link(id, was, own: l.own) }
+    }
+
+    /// A look of an idea has ended: a watch that was started meanwhile gets what it found.
+    private func fillGiftWatch(_ id: UUID) {
+        guard let g = app.store.shopGift(id), let s = watched(g), s.pages.isEmpty, s.watch.fault == WatchRules.stopped else { return }
+        fillWatch(s.watch.id, pages(g), readAt: .now)
     }
 
     /// What was done, for the line with Undo.
-    struct GiftMarked { let said: String, undo: () -> Void }
+    struct GiftMarked { let said: String, undo: () -> Void, at = Date.now
+        init(said: String, undo: @escaping () -> Void) { self.said = said; self.undo = undo }
+        /// The page that shows it may open much later.
+        var fresh: Bool { Date.now.timeIntervalSince(at) < 10 }
+    }
 
     func stopWatchingGift(_ id: UUID) -> GiftMarked? {
         guard let g = app.store.shopGift(id) else { return nil }
         let b = endWatch(g)
         guard b.end != .none else { return nil }
-        return GiftMarked(said: b.end == .stopped ? "Its price is no longer watched" : "Taken off this idea. Its price is still watched.") { [weak self] in self?.putBack(id, b) }
+        return GiftMarked(said: b.end == .stopped ? "Its prices are no longer watched" : "Taken off this idea. Its prices are still watched.") { [weak self] in self?.putBack(id, b) }
     }
 
     /// Takes the idea out, and its watch with it.

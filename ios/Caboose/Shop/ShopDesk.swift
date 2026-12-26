@@ -54,9 +54,17 @@ import SwiftData
     /// The orders the once re-sort moved to Food and rides, for its receipt and Undo.
     var sortedMoved: [UUID] = []
     var sorting = false
-    #if DEBUG
-    var seedWatchDraft: AddWatchSheet.Draft?
-    #endif
+    /// The looks of price watches under way, by watch, see `PriceWatches.swift`.
+    var watchLive: [UUID: WatchLive] = [:]
+    @ObservationIgnored var watchJobs: [UUID: Task<Void, Never>] = [:]
+    @ObservationIgnored var watchNet: WatchNet?
+    @ObservationIgnored private var checking = false
+    /// A watch that a tap elsewhere has just started: its page offers the Undo.
+    @ObservationIgnored var begun: UUID?
+    /// What was done with a watch, for the Undo in Your shopping.
+    var ended: GiftMarked?
+    /// The pages that a check reads now, which must stay until it ends.
+    @ObservationIgnored var pagesRead: Set<UUID> = []
 
     init(_ app: AppModel) {
         self.app = app
@@ -626,42 +634,29 @@ import SwiftData
 
     // MARK: Watches
 
-    func stopWatch(_ watch: ShopWatch) {
-        if let gid = watch.groupId {
-            for w in app.store.allShopWatches where w.id == gid || w.groupId == gid {
-                w.state = "stopped"
-                for d in app.store.shopDeals(for: w.id) where !d.gone { d.gone = true }
-            }
-        } else {
-            watch.state = "stopped"
-            for d in app.store.shopDeals(for: watch.id) where !d.gone { d.gone = true }
-        }
-        try? app.store.context.save()
-        bump()
-    }
-
     func togglePauseWatches() {
         guard let (_, page) = app.store.shoppingFolder() else { return }
         page.paused.toggle()
         try? app.store.context.save()
         if !page.paused {
             ShopCheck.scheduleNext()
+            resumeWatches()
         } else { RunLog.shared.forget(.watch) }
         bump()
     }
 
-    /// Marks a watch as bought and creates an order page with the person as source.
+    /// Ends the watch of the page `watch` as bought there, and creates an order page with the person as source.
     @discardableResult
     func boughtWatch(_ watch: ShopWatch, now: Date = .now) -> Folder {
-        watch.state = "bought"
+        app.store.priceWatch(watch.groupId)?.state = "bought"
         let shopping = openOrCreateShopping()
-        let latest = watch.latestPrice
+        let latest = watch.latestPrice, watched = app.store.priceWatch(watch.groupId), item = watched?.kind == WatchRules.one ? watched!.name : watch.title
         let priceText = latest.map { ShopMoney.euro($0.totalCents) } ?? ""
         let note = priceText.isEmpty
             ? "You said you bought it at \(watch.host)."
             : "You said you bought it at \(watch.host) for \(priceText)."
         var entries: [FolderEntry] = [
-            FolderEntry(id: 1, kind: .item, label: "1", words: watch.title, value: priceText, quote: note, mail: 0, at: now, doubt: nil, fix: .mine, fixed: now),
+            FolderEntry(id: 1, kind: .item, label: "1", words: item, value: priceText, quote: note, mail: 0, at: now, doubt: nil, fix: .mine, fixed: now),
             FolderEntry(id: 2, kind: .stage, label: "", value: "ordered", quote: note, mail: 0, at: now, doubt: nil, fix: .mine, fixed: now),
         ]
         if let latest {
@@ -673,7 +668,7 @@ import SwiftData
             shopName: shopName,
             shopDomain: watch.host,
             orderNumber: "",
-            firstItem: watch.title,
+            firstItem: item,
             mails: [],
             entries: entries,
             foundAt: nil
@@ -684,78 +679,81 @@ import SwiftData
         return folder
     }
 
+    /// The person opened Your shopping.
     func checkWatchesIfStale(now: Date = .now) async {
         guard !skipAutoCheck else { return }
-        guard let (folder, page) = app.store.shoppingFolder(), folder.state == .kept, !page.paused else { return }
-        let stale = app.store.shopWatches(for: folder.id).filter { w in
-            guard w.isOn else { return false }
-            guard let last = w.checkedAt else { return true }
-            return now.timeIntervalSince(last) > (ShopCheck.byVisit(w) ? ShopCheck.daySeconds : ShopCheck.staleSeconds)
-        }
-        guard !stale.isEmpty else { return }
-        let timed = RunLog.shared.took(.watch, way: app.away.open() ? .app : .background, now: now)
-        await checkWatches(stale, now: now, open: true)
-        if let timed { RunLog.shared.end(timed, Task.isCancelled ? .cut : .done) }
+        await checkWatches(now: now, open: true)
     }
 
     func checkAllWatches(now: Date = .now) async {
-        guard let (folder, page) = app.store.shoppingFolder(), folder.state == .kept, !page.paused else { return }
-        let active = app.store.shopWatches(for: folder.id).filter(\.isOn)
-        guard !active.isEmpty else { return }
-        let timed = RunLog.shared.took(.watch, way: app.away.open() ? .app : .background, now: now)
-        await checkWatches(active, now: now)
-        if let timed { RunLog.shared.end(timed, Task.isCancelled ? .cut : .done) }
+        app.store.settleWatches()
+        guard await checkWatches(now: now) else { return }
         ShopCheck.scheduleNext(now: now)
     }
+
+    /// Checks the watched pages that wait for one, tells what got cheaper, and looks for more shops for one watch. False when nothing is watched.
+    @discardableResult func checkWatches(now: Date = .now, open: Bool = false) async -> Bool {
+        let watches = runningWatches
+        guard !watches.isEmpty, !checking else { return !watches.isEmpty }
+        checking = true
+        defer { checking = false }
+        resumeWatches()
+        let ids = Set(watches.map(\.id)), due = app.store.watched.filter { w in
+            guard ids.contains(w.groupId ?? w.id) else { return false }
+            let visit = ShopCheck.byVisit(w)
+            return (open || !visit) && w.checkedAt.map { now.timeIntervalSince($0) > (visit ? ShopCheck.daySeconds : ShopCheck.staleSeconds) } ?? true
+        }
+        let timed = due.isEmpty ? nil : RunLog.shared.took(.watch, way: app.away.open() ? .app : .background, now: now)
+        await checkWatches(due, now: now, open: open)
+        if !Task.isCancelled { await findMore(now: now) }
+        if let timed { RunLog.shared.end(timed, Task.isCancelled ? .cut : .done) }
+        return true
+    }
+
+    /// Shops read side by side.
+    private static let side = 4
 
     /// `open`: the person has Your shopping open. Only then is a page read in the browser: a watch that was read there before, or on a site
     /// whose terms forbid background reads, at most once a day, and one the plain check could not read. The background never does.
     func checkWatches(_ watches: [ShopWatch], now: Date = .now, zone: TimeZone = .current, open: Bool = false) async {
-        var newDeals: [(deal: ShopDeal, watchTitle: String)] = []
-        for watch in watches where !Task.isCancelled {
-            let visit = ShopCheck.byVisit(watch)
-            if visit, !open { continue }
-            let read: (String) async -> String? = { [app] text in await ShopReads.pageRead(app, text: text) }
-            var changed = visit ? false : await checker.check(watch, now: now, zone: zone, read: read)
-            if visit || (open && !changed && ShopCheck.browserFaults.contains(watch.fault)) { changed = await checker.visit(watch, now: now, read: read, draw: draw) }
-            guard changed, let latest = watch.latestPrice else { continue }
-            let total = latest.totalCents
-            let existingDeals = app.store.shopDeals(for: watch.id)
-            for d in existingDeals where !d.gone && total > d.cents {
-                d.gone = true
-            }
-            let points = watch.prices.map { Verdict.Point(day: Day($0.at, zone), cents: $0.cents, deliveryCents: $0.deliveryCents, source: $0.source) }
-            let toldCents = existingDeals.map(\.cents)
-            let piece = orderPiece(watch.orderId)
-            let v = Verdict.of(record: points, markCents: watch.markCents, listCents: latest.listCents, toldCents: toldCents,
-                stated30Cents: latest.stated30Cents, pieces: watch.pieces, unit: watch.unit,
-                orderTotalCents: piece?.totalCents ?? -1, orderPieces: piece?.qty ?? 1, orderDay: piece?.day.iso ?? "")
-            if v.deal {
-                let deal = ShopDeal(watchId: watch.id, priceId: latest.id, cents: total, at: now, toldAt: now, verdict: v.verdict)
-                app.store.context.insert(deal)
-                newDeals.append((deal, watch.title))
-            }
-        }
+        // Several watches can hold the same page: it is read once, but apart when only one of them takes a used one.
+        var left = Dictionary(grouping: watches) { "\($0.takesUsed) \($0.url)" }.values.sorted { ($0[0].checkedAt ?? .distantPast) < ($1[0].checkedAt ?? .distantPast) }[...]
+        let workers = (0..<Self.side).map { _ in Task { @MainActor in
+            while !Task.isCancelled, let same = left.popFirst() { await check(same, now: now, zone: zone, open: open) }
+        } }
+        await withTaskCancellationHandler { for w in workers { await w.value } } onCancel: { workers.forEach { $0.cancel() } }
+        for id in Set(watches.compactMap(\.groupId)) { if let w = app.store.priceWatch(id) { judge(w, now: now, zone: zone) } }
         try? app.store.context.save()
-        if !newDeals.isEmpty {
-            _ = await ShopBell.notifyIfNeeded(deals: newDeals, defaults: app.defaults, now: now, zone: zone)
-        }
+        await tellDrops(now: now, zone: zone)
         bump()
     }
 
-    func stopStillWatch(groupId: UUID) {
-        for w in app.store.allShopWatches where w.id == groupId || w.groupId == groupId {
-            w.state = "stopped"
-            for d in app.store.shopDeals(for: w.id) where !d.gone { d.gone = true }
+    /// One check of a page, for each watch that holds it.
+    private func check(_ same: [ShopWatch], now: Date, zone: TimeZone, open: Bool) async {
+        let watch = same[0], visit = ShopCheck.byVisit(watch)
+        if visit, !open { return }
+        pagesRead.formUnion(same.map(\.id))
+        defer { pagesRead.subtract(same.map(\.id)); for w in same where app.store.priceWatch(w.groupId) == nil { app.store.context.delete(w) } }
+        let read: (String) async -> String? = { [app] text in await ShopReads.pageRead(app, text: text) }
+        var changed = visit ? false : await checker.check(watch, now: now, zone: zone, read: read)
+        if visit || (open && !changed && ShopCheck.browserFaults.contains(watch.fault)) { changed = await checker.visit(watch, now: now, read: read, draw: draw) }
+        let price = changed ? watch.latestPrice : nil
+        for w in same {
+            if w.id != watch.id {
+                w.checkedAt = watch.checkedAt; w.fault = watch.fault; w.faultSince = watch.faultSince; w.etag = watch.etag; w.modified = watch.modified; w.takesUsed = watch.takesUsed
+                if var p = price { var all = w.prices; p.id = (all.map(\.id).max() ?? 0) + 1; all.append(p); w.prices = all }
+            }
+            if price != nil { goneAbove(w) }
+            if w.fault == "gone", let since = w.faultSince, WatchRules.leaves(goneSince: Day(since, zone).iso, today: Day(now, zone).iso) { w.state = "stopped" }
         }
-        try? app.store.context.save()
-        bump()
     }
 
-    func markDealLooked(_ deal: ShopDeal) {
-        deal.lookedAt = .now
-        try? app.store.context.save()
-        bump()
+    /// A drop that the page no longer has is over. A page that changed its currency has none left.
+    func goneAbove(_ watch: ShopWatch) {
+        let two = watch.prices.suffix(2)
+        guard let last = two.last else { return }
+        let total = two.first?.currency == last.currency ? last.totalCents : Int.max
+        for d in app.store.shopDeals(for: watch.id) where !d.gone && total > d.cents { d.gone = true }
     }
 
     // MARK: Woken

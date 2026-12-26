@@ -104,8 +104,14 @@ import Testing
 
     @Test func aWatchOnAMadeUpPageGoesByTheName() async throws {
         let m = try chat()
-        #expect(try await m.shopAction(try #require(Arguments(#"{"action":"watch","link":"\#(madeUp)","name":"Teapot Alma"}"#))) == "No web search is set up, so a watch needs the product's link. Ask the user for it.")
-        #expect(try await m.shopAction(try #require(Arguments(#"{"action":"watch","link":"\#(madeUp)"}"#))) == "Ask the user for the product's link or its name.")
+        #expect(try await m.shopAction(try #require(Arguments(#"{"action":"watch","link":"\#(madeUp)"}"#))).hasPrefix("Nothing is watched: no message, web search or page"))
+        #expect(m.app.store.priceWatches.isEmpty)
+        var drawn: [FactCard] = []
+        let said = try await m.shopAction(try #require(Arguments(#"{"action":"watch","link":"\#(madeUp)","name":"Teapot Alma"}"#)), show: { drawn.append($0) })
+        #expect(said.hasPrefix(#"The watch "Teapot Alma" has started. Web search is off"#), "\(said)")
+        let w = try #require(m.app.store.priceWatches.first)
+        #expect([w.name, w.words, w.link] == ["Teapot Alma", "Teapot Alma", ""] && m.app.store.priceWatches.count == 1)
+        #expect(drawn.map(\.title) == ["Teapot Alma"] && m.app.shop.watch(of: drawn[0])?.watch.id == w.id)
     }
 
     @Test func aMadeUpListingIsNotRead() async throws {
@@ -129,8 +135,9 @@ import Testing
         let old = a.shop.addGiftIdea(target: GiftTarget(), forWhom: "Jonas", idea: "Teapot", price: "", link: madeUp).gift
         let own = a.shop.addGiftByHand(who: "Jonas", idea: "Teapot", price: "", link: madeUp).gift
         var read: [String] = []
-        for g in [old, own] { await a.shop.lookForGift(g.id, first: true) { url, _ in read.append(url); return .failure(.noPrice) } }
+        let page: ShopDesk.GiftRead = { url, _ in read.append(url); return .failure(.noPrice) }
+        for g in [old, own] { await a.shop.lookForGift(g.id, first: true, read: page) }
         #expect(read == [madeUp] && GiftLook.of(old.look).byHand == false && GiftLook.of(own.look).byHand == true)
-        #expect(GiftPage.view(old, nil, searchOn: false).kind == .off && GiftPage.view(own, nil, searchOn: false).first?.url == madeUp)
+        #expect(GiftPage.view(old, searchOn: false).kind == .off && GiftPage.view(own, searchOn: false).first?.url == madeUp)
     }
 }

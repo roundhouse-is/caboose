@@ -474,33 +474,30 @@ final class ActionsDesk {
             }
         }
 
-        let watchesById = Dictionary(uniqueKeysWithValues: store.allShopWatches.map { ($0.id, $0) })
-        for deal in store.allShopDeals where !deal.gone && deal.lookedAt == nil {
-            if !deal.laterUntil.isEmpty, deal.laterUntil > today.iso { continue }
-            guard let watch = watchesById[deal.watchId], watch.isOn else { continue }
+        let keptFolderIds = Set(store.everyFolder.filter { $0.state == .kept }.map(\.id))
+        // One row for each watch, for its biggest drop.
+        for (watch, drops) in ShopDesk.told(store, store.openDeals.filter { $0.laterUntil.isEmpty || $0.laterUntil <= today.iso }) where keptFolderIds.contains(watch.folderId) {
+            guard let (deal, told) = WatchRules.biggest(drops, { $0.told }) else { continue }
             out.append(ActionInput(
-                id: "shop:deal:\(deal.id.uuidString)",
+                id: "shop:deal:\(watch.id.uuidString)",
                 kind: .deal,
-                title: "A deal: \(watch.title)",
+                title: WatchRules.turnTitle(told),
                 fromKind: "Watch",
-                fromName: watch.title,
+                fromName: watch.name,
                 at: Int64(deal.at.timeIntervalSince1970 * 1000),
                 dueDay: today,
                 target: .shopDeal(watchId: watch.id, dealId: deal.id)
             ))
         }
 
-        let keptFolderIds = Set(store.everyFolder.filter { $0.state == .kept }.map(\.id))
-        let onWatches = store.allShopWatches.filter { $0.isOn && keptFolderIds.contains($0.folderId) }
-        if !onWatches.isEmpty {
-            let w = onWatches.map { w in WatchStill.Watch(id: w.id.uuidString, groupId: w.groupId?.uuidString ?? "", title: w.title,
-                createdAt: Day(w.createdAt, zone).iso, stillAt: w.stillAt.map { Day($0, zone).iso } ?? "", state: w.state) }
-            let d = store.allShopDeals.map { deal in WatchStill.Deal(watchId: deal.watchId.uuidString, at: Day(deal.at, zone).iso) }
-            let still = WatchStill.of(watches: w, deals: d, today: today.iso)
-            if still.row, let wid = UUID(uuidString: still.watchId), let watch = store.shopWatch(wid) {
-                let gid = watch.groupId ?? watch.id
-                out.append(ActionInput(id: "shop:still:\(gid.uuidString)", kind: .watchStill, title: still.title, fromKind: "Watch", fromName: watch.title,
-                    at: Int64(watch.createdAt.timeIntervalSince1970 * 1000), target: .shopStill(groupId: gid, watchId: watch.id)))
+        let running = store.priceWatches.filter { $0.isOn && keptFolderIds.contains($0.folderId) }
+        if !running.isEmpty {
+            let watchOf = Dictionary(uniqueKeysWithValues: store.allShopWatches.map { ($0.id, $0.groupId?.uuidString ?? "") })
+            let still = WatchStill.of(watches: running.map { w in .init(id: w.id.uuidString, groupId: "", title: w.name, createdAt: Day(w.createdAt, zone).iso, stillAt: w.stillAt.map { Day($0, zone).iso } ?? "", state: w.state) },
+                deals: store.allShopDeals.map { .init(watchId: watchOf[$0.watchId] ?? "", at: Day($0.at, zone).iso) }, today: today.iso)
+            if still.row, let watch = running.first(where: { $0.id.uuidString == still.watchId }) {
+                out.append(ActionInput(id: "shop:still:\(watch.id.uuidString)", kind: .watchStill, title: still.title, fromKind: "Watch", fromName: watch.name,
+                    at: Int64(watch.createdAt.timeIntervalSince1970 * 1000), target: .shopStill(watchId: watch.id)))
             }
         }
         if giftEnabled, !giftCalendars.isEmpty {
@@ -781,18 +778,17 @@ final class ActionsDesk {
         }
     }
 
+    /// Moves all drops of the row's watch to tomorrow, so that the next one does not take the place of the first.
     func snoozeDeal(_ row: ActionRow, store: Store, today: Day = Day(.now, .current)) -> (() -> Void)? {
-        guard case .shopDeal(_, let dealId) = row.input.target,
-              let deal = store.shopDeal(dealId) else { return nil }
-        let prev = deal.laterUntil
-        deal.laterUntil = today.plus(days: 1).iso
+        guard case .shopDeal(let watch, _) = row.input.target else { return nil }
+        let ids = Set(store.pages(of: watch).map(\.id)), before = store.openDeals.filter { ids.contains($0.watchId) }.map { ($0, $0.laterUntil) }
+        guard !before.isEmpty else { return nil }
+        for (d, _) in before { d.laterUntil = today.plus(days: 1).iso }
         try? store.context.save()
         bump()
         return { [weak self] in
-            if let d = store.shopDeal(dealId) {
-                d.laterUntil = prev
-                try? store.context.save()
-            }
+            for (d, was) in before { d.laterUntil = was }
+            try? store.context.save()
             self?.bump()
         }
     }

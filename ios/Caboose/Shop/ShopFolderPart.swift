@@ -30,8 +30,7 @@ struct ShopFolderPart: View {
     var onAddWatch: () -> Void = {}
     var onOpenOrder: (UUID) -> Void = { _ in }
     var onAllOrders: () -> Void = {}
-    var onOpenWatch: (ShopWatch) -> Void = { _ in }
-    var onOpenDeal: (ShopWatch, ShopDeal) -> Void = { _, _ in }
+    var onOpenWatch: (UUID) -> Void = { _ in }
     /// **Add** asked for a gift idea.
     @Binding var addingIdea: Bool
     var onUndo: (String, @escaping () -> Void) -> Void = { _, _ in }
@@ -43,22 +42,9 @@ struct ShopFolderPart: View {
     private var hasMailbox: Bool { app.shop.hasMailbox }
     private var canFind: Bool { app.shop.canFindOrders }
     private var orders: [(Folder, ShopPage)] { app.store.parcelPages(parent: folder.id) }
-    private var watches: [ShopWatch] { app.store.shopWatches(for: folder.id).filter(\.isOn) }
-    private var openDeals: [(ShopWatch, ShopDeal)] {
-        let byId = Dictionary(uniqueKeysWithValues: watches.map { ($0.id, $0) })
-        return app.store.allShopDeals.compactMap { d in
-            guard !d.gone, d.lookedAt == nil, let w = byId[d.watchId] else { return nil }
-            return (w, d)
-        }
-    }
-
     var body: some View {
         let _ = app.shop.revision
         VStack(alignment: .leading, spacing: 16) {
-            if !openDeals.isEmpty {
-                dealsSection
-            }
-
             if !app.shop.sortedMoved.isEmpty {
                 VStack(alignment: .leading, spacing: 12) {
                     Text(FoodRides.moved(app.shop.sortedMoved.count))
@@ -119,28 +105,14 @@ struct ShopFolderPart: View {
                 .padding(14)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .card()
-            } else if orders.isEmpty && watches.isEmpty && open && !hasMailbox {
-                VStack(alignment: .leading, spacing: 12) {
-                    Text("Add a watch to hear when a price drops.")
-                        .voice(.body)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Button("Add a watch", action: onAddWatch)
-                        .buttonStyle(OutlineButton())
-                }
-                .padding(14)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .card()
             }
 
             if !orders.isEmpty {
                 ordersSection
             }
 
-            if !watches.isEmpty || (open && !orders.isEmpty && hasMailbox) {
-                watchingSection
-            }
-
             let gifts = app.store.shopGifts(for: folder.id)
+            watching(gifts)
             if !gifts.isEmpty || open {
                 GiftListsSection(folderId: folder.id, open: open, gifts: gifts, adding: $addingIdea, onOpen: onOpenGift, onUndo: onUndo)
             }
@@ -155,99 +127,57 @@ struct ShopFolderPart: View {
         }
     }
 
-    private var groups: [[ShopWatch]] {
-        var byKey: [UUID: [ShopWatch]] = [:]
-        for w in watches { byKey[w.groupId ?? w.id, default: []].append(w) }
-        return byKey.values.map { $0.sorted { $0.createdAt < $1.createdAt } }
-            .sorted { ($0.first?.createdAt ?? .distantPast) > ($1.first?.createdAt ?? .distantPast) }
-    }
-    private func best(_ group: [ShopWatch]) -> ShopWatch {
-        group.min { ($0.latestPrice?.totalCents ?? Int.max) < ($1.latestPrice?.totalCents ?? Int.max) } ?? group[0]
-    }
-
-    private var watchingSection: some View {
-        let all = groups
-        return VStack(alignment: .leading, spacing: 8) {
-            Stencil("Watching", Ink.soft).accessibilityAddTraits(.isHeader)
-            if open && watches.isEmpty {
-                Text("Nothing watched yet. Caboose tells you when a price drops or an item is back in stock.")
-                    .voice(.body, Ink.soft)
-                    .fixedSize(horizontal: false, vertical: true)
-                Button("Add a watch", action: onAddWatch)
-                    .buttonStyle(OutlineButton())
-            }
-            if !all.isEmpty {
-                VStack(alignment: .leading, spacing: 0) {
-                    ForEach(Array(all.enumerated()), id: \.element[0].id) { idx, group in
-                        if idx > 0 { Rule() }
-                        watchRow(group)
+    /// The watches of the person. That of a gift idea stands with the idea.
+    @ViewBuilder private func watching(_ gifts: [ShopGift]) -> some View {
+        let ofGifts = Set(gifts.filter { $0.state == ShopGift.idea && GiftLook.of($0.look).own }.compactMap(\.watchId)), all = app.store.priceWatches.filter(\.isOn), rows = all.filter { !ofGifts.contains($0.id) }
+        if open || !all.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                Stencil("Watching", Ink.soft).accessibilityAddTraits(.isHeader)
+                if rows.isEmpty {
+                    Text(all.isEmpty ? "Nothing watched yet. Caboose tells you when a price drops." : "Only gift ideas are watched. They stand in your gift lists.")
+                        .voice(.body, Ink.soft).fixedSize(horizontal: false, vertical: true)
+                } else {
+                    VStack(alignment: .leading, spacing: 0) {
+                        ForEach(rows) { w in
+                            if w.id != rows[0].id { Rule() }
+                            watchRow(WatchState(app.store, w))
+                        }
                     }
+                    .card(Ink.edge)
                 }
-                .card(Ink.edge)
-            }
-            if open && !watches.isEmpty {
-                Button(page.paused ? "Watch again" : "Pause all watches") {
-                    app.shop.togglePauseWatches()
+                if open {
+                    Button("Add a watch", action: onAddWatch).buttonStyle(OutlineButton())
+                    if !all.isEmpty { Button(page.paused ? "Watch again" : "Pause all watches") { app.shop.togglePauseWatches() }.buttonStyle(OutlineButton()) }
                 }
-                .buttonStyle(OutlineButton())
             }
         }
     }
 
-    private func watchRow(_ group: [ShopWatch]) -> some View {
-        let best = best(group)
-        let multi = group.count > 1
-        let latest = best.latestPrice
-        let shopLabel = ShopName.of(best.host)
-        let priceLine: String = {
-            guard let latest else { return "No price yet" }
-            let now = multi
-                ? "\(ShopMoney.euro(latest.totalCents)) at \(shopLabel) now, \(group.count) shops"
-                : "\(ShopMoney.euro(latest.totalCents)) now"
-            return best.markCents >= 0 ? "\(now). You said \(ShopMoney.euro(best.markCents))" : now
-        }()
-        let faultLine = ShopCheck.faultText(best)
-        let statusLine: String = {
-            if !faultLine.isEmpty { return faultLine }
-            guard let at = best.checkedAt else { return "Not checked yet" }
-            let clock = ActionRules.timeText(Moment(at, .current).minute)
-            return latest?.source == "browser" ? WatchFaults.browserChecked(clock) : "Checked \(clock)"
-        }()
-        let ids = Set(group.map(\.id))
-        let asked = app.store.allShopAlerts.filter { $0.state == "asked" && ($0.watchId.map { ids.contains($0) } ?? false) }
-        return VStack(alignment: .leading, spacing: 6) {
-            Button { onOpenWatch(best) } label: {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(best.title).voice(.strong).fixedSize(horizontal: false, vertical: true)
-                    Text(priceLine).voice(.small, Ink.text).fixedSize(horizontal: false, vertical: true)
-                    Text(statusLine).voice(.small, faultLine.isEmpty ? Ink.soft : Ink.amberText).fixedSize(horizontal: false, vertical: true)
+    private func watchRow(_ s: WatchState) -> some View {
+        let w = s.watch, live = app.shop.watchLive[w.id], searchOn = app.shop.canSearch
+        return Button { onOpenWatch(w.id) } label: {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(w.name).voice(.strong).fixedSize(horizontal: false, vertical: true)
+                switch s.shows(live: live != nil, searchOn: searchOn) {
+                case .looking: GiftLampLine(text: WatchRules.looking(live?.read ?? 0, live?.pages ?? 0), lamp: .amber)
+                case .items:
+                    Text(s.row).voice(.body).fixedSize(horizontal: false, vertical: true)
+                    let n = s.on.count { s.drops[$0.id] != nil }, fault = s.on.count == 1 ? WatchFaults.page(s.on[0]) : ""
+                    if n > 0 { GiftLampLine(text: n == 1 ? "Cheaper today" : "\(n) cheaper today", lamp: .green) }
+                    else if !fault.isEmpty { Text(fault).voice(.small, Ink.amberText).fixedSize(horizontal: false, vertical: true) }
+                    else if !page.paused, let at = s.on.compactMap(\.checkedAt).max() { Text("Checked \(GiftPage.time(at.milliseconds, Day(.now, .current)))").voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true) }
+                default: Text(WatchFaults.row(s, searchOn: searchOn)).voice(.body).fixedSize(horizontal: false, vertical: true)
                 }
-                .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading).multilineTextAlignment(.leading)
-                .padding(14).contentShape(.rect)
+                if app.store.allShopAlerts.contains(where: { a in a.state == "asked" && s.on.contains { $0.id == a.watchId } }) { GiftLampLine(text: "A price alert mail to look at", lamp: .amber) }
+                if page.paused { Text("Paused").voice(.small, Ink.soft) }
             }
-            .buttonStyle(.plain)
-            .accessibilityElement(children: .combine)
-            .contextMenu {
-                if open {
-                    Button("Stop watching", systemImage: "stop.circle") { app.shop.stopWatch(best) }
-                }
-            }
-            ForEach(asked) { alert in
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("Is this price alert from \(ShopName.ofSender(alert.sender)) about \(best.title)?").voice(.strong).fixedSize(horizontal: false, vertical: true)
-                    Text("\"\(alert.title)\"").voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
-                    if open {
-                        ActionPair {
-                            Button("No") { Task { await app.shop.answerAlert(alert, yes: false) } }.buttonStyle(OutlineButton())
-                        } main: {
-                            Button("Yes") { Task { await app.shop.answerAlert(alert, yes: true) } }.buttonStyle(MainButton())
-                        }
-                    }
-                }
-                .padding(12).frame(maxWidth: .infinity, alignment: .leading)
-                .background(Ink.amberFill, in: .rect(cornerRadius: 12)).overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(Ink.amber, lineWidth: 2) }
-                .padding(.horizontal, 14).padding(.bottom, 10)
-            }
+            .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading).multilineTextAlignment(.leading)
+            .padding(14).contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .combine)
+        .contextMenu {
+            if open { Button("Stop watching", systemImage: "stop.circle") { onUndo("Stopped: \(WatchRules.short(w.name))", app.shop.stopWatch(w.id)) } }
         }
     }
 
@@ -276,37 +206,6 @@ struct ShopFolderPart: View {
                 .accessibilityElement(children: .combine)
                 .card(Ink.edge)
             }
-        }
-    }
-
-    private var dealsSection: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Stencil(openDeals.count == 1 ? "A deal came in today" : "\(openDeals.count) deals came in today", Ink.green)
-                .accessibilityAddTraits(.isHeader)
-            VStack(alignment: .leading, spacing: 0) {
-                ForEach(Array(openDeals.enumerated()), id: \.element.1.id) { idx, pair in
-                    if idx > 0 { Rule() }
-                    let (w, d) = pair
-                    let shopLabel = ShopName.of(w.host)
-                    Button { onOpenDeal(w, d) } label: {
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(w.title)
-                                .voice(.strong)
-                                .fixedSize(horizontal: false, vertical: true)
-                            Text("\(ShopMoney.euro(d.cents)) at \(shopLabel)")
-                                .voice(.small, Ink.soft)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                        .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
-                        .multilineTextAlignment(.leading)
-                        .padding(14)
-                        .contentShape(.rect)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityElement(children: .combine)
-                }
-            }
-            .card(Ink.green)
         }
     }
 

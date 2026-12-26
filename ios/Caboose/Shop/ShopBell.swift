@@ -21,48 +21,27 @@ enum ShopBell {
         return UUID(uuidString: String(identifier.dropFirst(front.count)))
     }
 
+    /// Tells of all `told` in one notice, the biggest drop by name. False when nothing went out.
     @discardableResult
-    static func notifyIfNeeded(
-        deals: [(deal: ShopDeal, watchTitle: String)],
-        defaults: UserDefaults = .standard,
-        now: Date = .now,
-        zone: TimeZone = .current
-    ) async -> Bool {
-        guard !deals.isEmpty else { return false }
-        let nowMoment = Moment(now, zone)
-        let lastDay = defaults.string(forKey: noticeDayKey).flatMap(Day.init)
-        let items = deals.map { DealNotice.Item(title: $0.watchTitle, foundAt: Moment($0.deal.at, zone)) }
-        let plan = DealNotice.plan(deals: items, lastNoticeDay: lastDay, now: nowMoment)
-        guard plan.send != .none else { return false }
+    static func notifyIfNeeded(_ told: [(deal: ShopDeal, told: WatchRules.Told)], defaults: UserDefaults = .standard, now: Date = .now, zone: TimeZone = .current) async -> Bool {
+        let here = Moment(now, zone)
+        guard let big = WatchRules.biggest(told, { $0.told }), let at = DealNotice.at(lastNoticeDay: defaults.string(forKey: noticeDayKey).flatMap(Day.init), now: here) else { return false }
         guard let settings = await Notices.center.settings(), settings.may else { return false }
 
-        let firstDeal = deals.min { $0.deal.at < $1.deal.at }!.deal
-        let named = settings.previews != .never
+        let named = settings.previews != .never, words = WatchRules.notice(told.map(\.told))
         let content = UNMutableNotificationContent()
-        content.title = named ? plan.title : plan.lockedTitle
-        content.body = NoticeText.plain(named ? plan.body : plan.lockedBody)
+        content.title = named ? NoticeText.plain(words.title) : DealNotice.lockedTitle
+        content.body = NoticeText.plain(named ? words.body : DealNotice.lockedBody)
         content.sound = .default
         content.categoryIdentifier = kind
 
-        let trigger: UNNotificationTrigger?
-        let noticeDay: Day
-        if plan.send == .at, let at = plan.at {
-            let comps = Calendar.current.dateComponents(in: zone, from: at.date(zone))
-            trigger = UNCalendarNotificationTrigger(
-                dateMatching: DateComponents(year: comps.year, month: comps.month, day: comps.day, hour: comps.hour, minute: comps.minute),
-                repeats: false
-            )
-            noticeDay = at.day
-        } else {
-            trigger = nil
-            noticeDay = nowMoment.day
+        var trigger: UNNotificationTrigger?
+        if at != here {
+            let c = Calendar.current.dateComponents(in: zone, from: at.date(zone))
+            trigger = UNCalendarNotificationTrigger(dateMatching: DateComponents(year: c.year, month: c.month, day: c.day, hour: c.hour, minute: c.minute), repeats: false)
         }
-
-        let req = UNNotificationRequest(identifier: "\(front)\(firstDeal.id.uuidString)", content: content, trigger: trigger)
-        let ok = await Notices.center.add(req)
-        if ok {
-            defaults.set(noticeDay.iso, forKey: noticeDayKey)
-        }
+        let ok = await Notices.center.add(UNNotificationRequest(identifier: "\(front)\(big.deal.id.uuidString)", content: content, trigger: trigger))
+        if ok { defaults.set(at.day.iso, forKey: noticeDayKey) }
         return ok
     }
 }

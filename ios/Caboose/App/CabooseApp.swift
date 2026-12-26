@@ -17,7 +17,7 @@ extension ChatModel: Hashable {
     var settingsFocus: ConnectionsFocus? = nil
     var live: LiveModel?
     let app: AppModel
-    enum Page: Hashable { case files, timetable, run(Int), chat(ChatModel), folder(UUID), mail(FolderPlace), newFolder, bill(BillPlace), bills(BillsPlace), folders, work(UUID), /** One folder, or all of them. */ tidy(UUID?) }
+    enum Page: Hashable { case files, timetable, run(Int), watch(UUID), chat(ChatModel), folder(UUID), mail(FolderPlace), newFolder, bill(BillPlace), bills(BillsPlace), folders, work(UUID), /** One folder, or all of them. */ tidy(UUID?) }
     var path: [Page] = [] {
         didSet {
             let openChats = path.compactMap { if case .chat(let c) = $0 { c } else { nil } }
@@ -160,9 +160,8 @@ extension ChatModel: Hashable {
         guard let r = current else { return }
         if chat == BackupPhone.notice { r.tellsBackups = true; r.granted += 1; return }
         if chat.hasPrefix(MorningBell.front) { r.path = [.timetable]; r.granted += 1; return }
-        if chat.hasPrefix(ShopBell.front), let dealId = ShopBell.dealId(from: chat), let shopping = r.app.store.shoppingFolder()?.0 {
-            r.spotDeal = dealId
-            if r.open(folder: shopping.id, at: nil) { r.granted += 1 }
+        if chat.hasPrefix(ShopBell.front), let deal = ShopBell.dealId(from: chat), r.open(deal: deal) {
+            r.granted += 1
             return
         }
         if chat.hasPrefix("shopreturn:") {
@@ -447,9 +446,12 @@ extension ChatModel: Hashable {
     }
     /// Where the page of a folder goes to, once.
     var spot: FolderSpot?
-    /// A watch deal card to open when landing in Your shopping.
-    var spotDeal: UUID?
-    var spotWatch: UUID?
+    /// The page of the watch that a drop belongs to, over Your shopping. False when it is gone.
+    func open(deal id: UUID) -> Bool {
+        guard let watch = app.store.shopDeal(id).flatMap({ app.store.shopWatch($0.watchId) })?.groupId, app.store.priceWatch(watch) != nil, let shopping = app.store.shoppingFolder()?.0, open(folder: shopping.id, at: nil) else { return false }
+        path = path.filter { $0 != .watch(watch) } + [.watch(watch)]
+        return true
+    }
     /// False when there is no such chat any more.
     func open(ref: String) -> Bool {
         guard let c = app.store.chat(ref), c != deleted else { return false }
@@ -718,7 +720,7 @@ struct RootView: View {
         Group {
             if app.ready, !app.greeting {
                 NavigationStack(path: $router.path) {
-                    ChatsView().navigationDestination(for: Router.Page.self) { switch $0 { case .files: FilesView(); case .timetable: TimetableView(); case .run(let n): RunView(number: n); case .chat(let c): ChatScreen(chat: c).id(c.id); case .folder(let id): FolderPage(id: id); case .mail(let p): FolderReading(place: p); case .newFolder: NewFolderPage(); case .bill(let p): BillCasePage(place: p); case .bills(let p): BillsSubPage(place: p); case .folders: FoldersPage(); case .work(let id): FolderWorkAll(router.asking(id)); case .tidy(let id): FolderTidyView(focus: id) } }
+                    ChatsView().navigationDestination(for: Router.Page.self) { switch $0 { case .files: FilesView(); case .timetable: TimetableView(); case .run(let n): RunView(number: n); case .chat(let c): ChatScreen(chat: c).id(c.id); case .folder(let id): FolderPage(id: id); case .watch(let id): WatchPlaceView(id: id); case .mail(let p): FolderReading(place: p); case .newFolder: NewFolderPage(); case .bill(let p): BillCasePage(place: p); case .bills(let p): BillsSubPage(place: p); case .folders: FoldersPage(); case .work(let id): FolderWorkAll(router.asking(id)); case .tidy(let id): FolderTidyView(focus: id) } }
                 }
                 .onAppear {
                     #if DEBUG
@@ -756,7 +758,7 @@ struct RootView: View {
         .modifier(NetworkWatch())
         .modifier(SignOutUnsure())
         .modifier(BrowserPanelHost())
-        .task { app.tidyPlans(); app.shop.settleGifts(); await app.chatGpt.sweep() }
+        .task { app.tidyPlans(); app.store.settleWatches(); app.shop.settleGifts(); app.shop.resumeWatches(); await app.chatGpt.sweep() }
         .task {
             #if DEBUG
             if Debug.staged { return }
@@ -796,10 +798,10 @@ struct RootView: View {
             switch now { case .active: lines.front(); case .background: lines.away(); default: lines.covered() }
         }
         #endif
-        .onChange(of: app.link) { if app.link == .ok { app.research.wake(); app.shop.waiting.kick(); Task { await router.timetable.wake(); await app.backups.wake() } } }
+        .onChange(of: app.link) { if app.link == .ok { app.research.wake(); app.shop.waiting.kick(); app.shop.resumeWatches(); Task { await router.timetable.wake(); await app.backups.wake() } } }
         .onChange(of: phase) { _, now in
             if now == .active { router.receive(); Bell.clear(); Task { await app.phone.look(); await app.near.look(); await router.askNoticesIfDue(); await app.shop.waiting.resume() } }
-            if now == .active { app.reopen(); app.shop.waiting.kick() }
+            if now == .active { app.reopen(); app.shop.waiting.kick(); app.shop.resumeWatches() }
             if now == .background { app.shop.waiting.schedule() }
             if now == .active { if let c = router.now { router.timetable.opened(c) }; Task { await router.timetable.wake(); await router.askNoticesIfDue() } }
             if now == .active, app.link == .ok { app.research.wake() }

@@ -47,13 +47,13 @@ import Testing
     }
     @Test func theRowSaysTheOneThingKnown() throws {
         for c in try cases("rows") {
-            let row = GiftPage.row(gift(c), c["watched"].map { product($0, 1) }, try today())
+            let row = GiftPage.row(gift(c), c["watched"].map { .init(kind: $0["kind"]?.text ?? "", count: $0["count"]?.count ?? 0) }, try today())
             #expect([row.line.replacingOccurrences(of: "\u{A0}", with: " "), row.lamp.rawValue] == [c["expect"]?.text, c["lamp"]?.text], "\(c["name"]?.text ?? "")")
         }
     }
     @Test func thePageShowsWhatIsThere() throws {
         for c in try cases("views") {
-            let want = try #require(c["expect"]), got = GiftPage.view(gift(c), c["watched"].map { product($0, 1) }, searchOn: c["searchOn"]?.flag ?? true)
+            let want = try #require(c["expect"]), got = GiftPage.view(gift(c), searchOn: c["searchOn"]?.flag ?? true)
             func names(_ key: String) -> [String] { want[key]?.items?.compactMap(\.text) ?? [] }
             let name = c["name"]?.text ?? ""
             #expect([got.kind.rawValue, got.firstIs.rawValue, got.first?.name ?? ""] == [want["kind"]?.text, want["first"]?.text, want["card"]?.text ?? ""], "\(name)")
@@ -94,7 +94,7 @@ import Testing
         a.shop.settleGifts([.init(idea: "Milk pan", link: alma, giftId: "7")])
         context.delete(c); try context.save(); a.shop.settleGifts()
         #expect([typed, carded, brought, none].map { GiftLook.of($0.look).byHand } == [true, false, false, nil])
-        #expect(GiftPage.view(typed, nil, searchOn: false).first?.url == lumi && GiftPage.view(carded, nil, searchOn: false).first == nil)
+        #expect(GiftPage.view(typed, searchOn: false).first?.url == lumi && GiftPage.view(carded, searchOn: false).first == nil)
     }
     @Test func theCardSaysWhatAPriceRestsOn() throws {
         for c in try cases("priceLines") {
@@ -191,7 +191,7 @@ import Testing
         app = AppModel(store: try tempStore(), defaults: UserDefaults(suiteName: "gifts-\(UUID().uuidString)")!, secrets: Secrets(saved: false))
         try app.connect(url: s.url, key: "", list: ModelList.parse(Data(StandIn.models.replacingOccurrences(of: #""data":["#, with: #""data":[{"id":"decision","owned_by":"roundhouse-alias","modality":"decision","roundhouse":{"caps":{"decision":true}}},"#).utf8), url: s.url), chatModel: "auto")
         s.on("/v1/systemone") { [wide] r in
-            let p = r.body.contains(#""wide""#) ? wide.withLock { $0 } : 0.9
+            let p = r.body.contains(GiftPage.broadQuestion.prefix(30)) ? wide.withLock { $0 } : 0.9
             guard let p else { return .json(500, "{}") }
             return .json(200, #"{"answers":{"wide":{"noul":\#(p)},"same":{"noul":\#(p)}}}"#)
         }
@@ -219,7 +219,7 @@ import Testing
     private var searched: [String] {
         s.requests.filter { $0.path.hasPrefix("/search") }.compactMap { URLComponents(string: s.url + $0.path)?.queryItems?.first { $0.name == "q" }?.value }
     }
-    private var asked: [StandIn.Request] { s.requests.filter { $0.path == "/v1/systemone" && $0.body.contains(#""wide""#) } }
+    private var asked: [StandIn.Request] { s.requests.filter { $0.path == "/v1/systemone" && $0.body.contains(GiftPage.broadQuestion.prefix(30)) } }
     private let alma = "https://teehaus-nord.example/alma", fjord = "https://kanneundkrug.example/fjord"
     private func product(_ url: String, _ name: String, _ cents: Int) -> GiftProduct { GiftProduct(name: name, host: URL(string: url)!.host!, url: url, cents: cents, delivery: 0, at: 1) }
     private var shops: ShopDesk.GiftRead {
@@ -287,7 +287,7 @@ import Testing
         }
         for await _ in reading.stream { break }
         work.cancel(); await work.value
-        #expect(GiftPage.view(row(id), nil, searchOn: true).kind == .stopped)
+        #expect(GiftPage.view(row(id), searchOn: true).kind == .stopped)
         let n = searched.count
         await app.shop.lookForGift(id, first: true, read: shops)
         #expect(searched.count == n)
@@ -337,10 +337,10 @@ import Testing
         #expect(app.shop.openGift(plain) == nil && look(plain) == GiftLook(), "it looks once web search is on")
         let kept = idea(link: alma)
         await app.shop.lookForGift(kept, first: true, read: shops)
-        #expect(look(kept).kept?.cents == 3690 && GiftPage.view(row(kept), nil, searchOn: false).firstIs == .kept)
+        #expect(look(kept).kept?.cents == 3690 && GiftPage.view(row(kept), searchOn: false).firstIs == .kept)
         let poor = idea(link: "https://millstreet.example/lumi", look: GiftLook(byHand: true))
         await app.shop.lookForGift(poor, first: true) { _, _ in .failure(.noPrice) }
-        #expect(look(poor).keptFault == "noprice" && GiftPage.view(row(poor), nil, searchOn: false).first?.url == "https://millstreet.example/lumi")
+        #expect(look(poor).keptFault == "noprice" && GiftPage.view(row(poor), searchOn: false).first?.url == "https://millstreet.example/lumi")
         #expect(searched.isEmpty)
     }
 
@@ -349,7 +349,7 @@ import Testing
         wide.withLock { $0 = 0.9 }; hits.withLock { $0 = [fjord] }
         let id = idea("Something for the garden", link: alma)
         await app.shop.lookForGift(id, first: true, read: shops)
-        let v = GiftPage.view(row(id), nil, searchOn: true)
+        let v = GiftPage.view(row(id), searchOn: true)
         #expect(v.first?.url == alma && v.others.map(\.url) == [fjord] && asked.isEmpty)
     }
 
@@ -363,79 +363,67 @@ import Testing
         #expect(app.store.allShopGifts.isEmpty)
     }
 
+    private func found(_ p: GiftProduct..., at: Int = 5) -> UUID { idea(look: GiftLook(words: "teapot", at: at, found: p, tried: at)) }
+    private func pages(_ id: UUID) -> [ShopWatch] { app.store.pages(of: row(id).watchId ?? UUID()).filter(\.isOn) }
+    private func state(_ watch: UUID?) -> String { app.store.priceWatch(watch)?.state ?? "none" }
+
+    /// One tap watches everything that was found, reads nothing again, and gives the pages the day of their price.
+    @Test func oneTapWatchesAllThatWasFoundAndUndoLeavesNothing() throws {
+        let saturday = Date.now.milliseconds - 5 * 86_400_000
+        var warmer = product("https://copperlane.example/w", "A warmer", 1990); warmer.doubt = true
+        let id = found(product(alma, "Alma", 3690), product(fjord, "Fjord", 3950), warmer, product("https://millstreet.example/n", "No price", -1), at: saturday), was = look(id)
+        let did = try #require(app.shop.watchGift(id))
+        #expect(did.said == "Watching 2 items" && searched.isEmpty)
+        #expect(pages(id).map(\.url) == [alma, fjord] && pages(id).allSatisfy { $0.checkedAt?.milliseconds == saturday && $0.prices.map(\.at.milliseconds) == [saturday] })
+        let s = try #require(app.shop.watched(row(id)))
+        #expect([s.watch.name, s.watch.words] == ["Glass teapot with a warmer", "teapot"] && s.watch.more && s.doubts.map(\.title) == ["A warmer"])
+        #expect(app.shop.watchGift(id) == nil, "a second tap starts no other")
+        did.undo()
+        #expect(look(id) == was && row(id).watchId == nil && app.store.priceWatches.isEmpty && app.store.allShopWatches.isEmpty)
+    }
+
+    /// Watched while Caboose still looks: the same look fills the watch, and no second one starts.
+    @Test func aWatchStartedDuringTheLookGetsWhatItFinds() async throws {
+        hits.withLock { $0 = [alma, fjord] }
+        let id = idea(), shops = shops
+        let read: ShopDesk.GiftRead = { [app] url, s in
+            if url == self.alma { #expect(app.shop.watchGift(id)?.said == "Watching Glass teapot with a warmer") }
+            return await shops(url, s)
+        }
+        let looking = app.shop.openGift(id, read: read), work = try #require(looking)
+        await work.value
+        #expect(Set(pages(id).map(\.url)) == [alma, fjord] && app.store.priceWatch(row(id).watchId)?.fault == "" && searched.count == 2)
+    }
+
+    /// Two ideas of an earlier release can hold one watch, and it ends with the last of them. One of the person's own goes on.
+    @Test func aWatchEndsWithTheLastIdeaThatStartedIt() throws {
+        func own(_ id: UUID, _ on: Bool) { var l = look(id); l.own = on; row(id).look = l.encode() }
+        let a = found(product(alma, "Alma", 3690)), b = idea("Teapot for the office")
+        _ = app.shop.watchGift(a)
+        let w = try #require(row(a).watchId)
+        row(b).watchId = w; own(b, true)
+        let m = try #require(app.shop.boughtGift(a, nil))
+        #expect(m.said == "Marked bought. Its prices are still watched." && state(w) == "on" && app.shop.watched(row(a)) == nil)
+        let stop = try #require(app.shop.stopWatchingGift(b))
+        #expect(stop.said == "Its prices are no longer watched" && state(w) == "stopped")
+        stop.undo()
+        #expect(state(w) == "on" && row(b).watchId == w)
+        own(b, false)
+        let off = try #require(app.shop.stopWatchingGift(b))
+        #expect(off.said == "Taken off this idea. Its prices are still watched." && state(w) == "on")
+        off.undo()
+        #expect(row(b).watchId == w)
+    }
+
     /// Take it out ends the watch of the idea, and Undo brings back what was found and the watch.
     @Test func takenOutEndsTheWatchOfTheIdeaAndUndoBringsBothBack() throws {
-        let id = idea(look: GiftLook(words: "teapot", at: 5, found: [product(alma, "Alma", 3690)], tried: 5))
-        _ = app.shop.watchGift(id, product(alma, "Alma", 3690))
-        let watch = try #require(row(id).watchId), was = look(id), out = try #require(app.shop.takeOutGift(id))
-        #expect(out.said == "Idea taken out. Its price is no longer watched." && app.store.shopGift(id) == nil && !on(watch))
+        let id = found(product(alma, "Alma", 3690))
+        _ = app.shop.watchGift(id)
+        let watch = row(id).watchId, was = look(id), out = try #require(app.shop.takeOutGift(id))
+        #expect(out.said == "Idea taken out. Its prices are no longer watched." && app.store.shopGift(id) == nil && state(watch) == "stopped")
         out.undo()
-        #expect(look(id) == was && row(id).watchId == watch && on(watch) && app.shop.watched(row(id))?.name == "Alma")
+        #expect(look(id) == was && row(id).watchId == watch && state(watch) == "on" && app.shop.watched(row(id))?.on.count == 1)
         #expect(app.shop.takeOutGift(idea("Linen apron"))?.said == "Idea taken out")
-    }
-
-    private func on(_ watch: UUID) -> Bool { app.store.shopWatch(watch)?.isOn == true }
-    /// A watch the person starts from Watching.
-    private func ownWatch() -> UUID {
-        let offer = PriceRead.Offer(cents: 3690, currency: "EUR", deliveryCents: 0, listCents: -1, title: "Alma")
-        return app.shop.addWatch(from: AddWatchSheet.Draft(title: "Alma", host: "teehaus-nord.example", url: alma, offer: offer, markCents: -1)).id
-    }
-
-    /// A price of Saturday stays one of Saturday, so the watch reads the page at its next check.
-    @Test func aWatchStartsWithTheDayOfThePrice() throws {
-        let saturday = Date.now.milliseconds - 5 * 86_400_000, id = idea()
-        var p = product(alma, "Alma", 3690); p.at = saturday
-        _ = app.shop.watchGift(id, p)
-        let w = try #require(row(id).watchId.flatMap(app.store.shopWatch))
-        #expect(w.checkedAt?.milliseconds == saturday && w.prices.map(\.at.milliseconds) == [saturday] && app.shop.watched(row(id))?.at == saturday)
-    }
-
-    /// Two ideas watch one page with one watch, and it ends with the last of them.
-    @Test func aWatchThatAnotherIdeaUsesGoesOn() throws {
-        let a = idea(), b = idea("Teapot for the office"), undoFirst = try #require(app.shop.watchGift(a, product(alma, "Alma", 3690)))
-        _ = app.shop.watchGift(b, product(alma, "Alma", 3690))
-        let w = try #require(row(a).watchId)
-        #expect(row(b).watchId == w && app.store.allShopWatches.count == 1)
-        let m = try #require(app.shop.boughtGift(a, nil))
-        #expect(m.said == "Marked bought. Its price is still watched." && on(w) && app.shop.watched(row(a)) == nil && app.shop.watched(row(b))?.name == "Alma")
-        m.undo()
-        #expect(app.shop.watched(row(a))?.name == "Alma")
-        let move = try #require(app.shop.watchGift(a, product(fjord, "Fjord", 3950)))
-        #expect(on(w))
-        move()
-        #expect(row(a).watchId == w)
-        undoFirst()
-        #expect(app.shop.watched(row(a)) == nil && app.shop.watched(row(b))?.name == "Alma", "the Undo of the first leaves the second its watch")
-        let stop = try #require(app.shop.stopWatchingGift(b))
-        #expect(stop.said == "Its price is no longer watched" && !on(w), "the last idea ends it")
-        stop.undo()
-        #expect(on(w) && app.shop.watched(row(b))?.name == "Alma")
-    }
-
-    /// A watch of the person's own is only taken off the idea.
-    @Test func aWatchThePersonStartedGoesOn() throws {
-        let own = ownWatch(), id = idea()
-        _ = app.shop.watchGift(id, product(alma, "Alma", 3690))
-        #expect(row(id).watchId == own)
-        let stop = try #require(app.shop.stopWatchingGift(id))
-        #expect(stop.said == "Taken off this idea. Its price is still watched." && on(own) && app.shop.watched(row(id)) == nil)
-        stop.undo()
-        #expect(row(id).watchId == own)
-        for way in [{ app.shop.givenGift(id) }, { app.shop.boughtGift(id, nil) }, { app.shop.takeOutGift(id) }] as [() -> ShopDesk.GiftMarked?] {
-            let done = try #require(way())
-            #expect(on(own))
-            done.undo()
-            #expect(row(id).watchId == own)
-        }
-        app.shop.watchGift(id, product(fjord, "Fjord", 3950))?()
-        #expect(on(own) && row(id).watchId == own)
-    }
-
-    /// An idea of an earlier release may hold a watch, and nothing says who started it.
-    @Test func aWatchOfAnEarlierReleaseGoesOn() {
-        let own = ownWatch(), id = idea()
-        row(id).watchId = own
-        #expect(app.shop.givenGift(id)?.said == "Marked given. Its price is still watched." && on(own))
     }
 
     /// The kept page does not answer on the second look: its earlier price keeps its own day next to the new ones.
@@ -456,32 +444,14 @@ import Testing
         #expect(look(only).kept?.at == look(only).at)
     }
 
-    /// One product for each idea: another moves the watch, and Undo brings back the first with its open deal.
-    @Test func watchingAnotherProductMovesTheWatchAndUndoBringsItBack() throws {
-        let id = idea()
-        _ = app.shop.watchGift(id, product(alma, "Alma", 3690))
-        let first = try #require(row(id).watchId)
-        #expect(app.shop.watched(row(id))?.cents == 3690)
-        let deal = ShopDeal(watchId: first, priceId: 1, cents: 3000); app.store.context.insert(deal)
-        let undo = try #require(app.shop.watchGift(id, product(fjord, "Fjord", 3950))), second = try #require(row(id).watchId)
-        #expect(app.shop.watched(row(id))?.name == "Fjord" && app.store.shopWatch(first)?.state == "stopped" && deal.gone)
-        #expect(app.store.allShopWatches.filter(\.isOn).count == 1)
-        undo()
-        #expect(row(id).watchId == first && app.store.shopWatch(first)?.isOn == true && app.store.shopWatch(second) == nil && !deal.gone)
-        #expect(app.shop.watchGift(id, product(alma, "Alma", 3690)) == nil, "the same page again is no change")
-        app.shop.stopWatchingGift(id)?.undo()
-        #expect(app.shop.watched(row(id))?.name == "Alma")
-        #expect(app.shop.watchGift(id, product(fjord, "Fjord", -1)) == nil, "nothing without a price")
-    }
-
     @Test func boughtEndsTheWatchAndUndoBringsBackExactlyWhatWas() throws {
-        let id = idea(look: GiftLook(words: "teapot", at: 5, found: [product(alma, "Alma", 3690)], tried: 5))
-        _ = app.shop.watchGift(id, product(alma, "Alma", 3690))
+        let id = found(product(alma, "Alma", 3690))
+        _ = app.shop.watchGift(id)
         let was = look(id), watch = row(id).watchId, m = try #require(app.shop.boughtGift(id, product(fjord, "Fjord", 3950)))
-        #expect(m.said == "Marked bought. Its price is no longer watched." && row(id).state == ShopGift.bought && look(id).bought?.name == "Fjord")
-        #expect(app.shop.watched(row(id)) == nil && GiftPage.view(row(id), nil, searchOn: true).kind == .done)
+        #expect(m.said == "Marked bought. Its prices are no longer watched." && row(id).state == ShopGift.bought && look(id).bought?.name == "Fjord")
+        #expect(app.shop.watched(row(id)) == nil && GiftPage.view(row(id), searchOn: true).kind == .done)
         m.undo()
-        #expect(row(id).state == ShopGift.idea && look(id) == was && row(id).watchId == watch && app.shop.watched(row(id))?.name == "Alma")
+        #expect(row(id).state == ShopGift.idea && look(id) == was && row(id).watchId == watch && app.shop.watched(row(id))?.on.count == 1)
         // Not bought, later: the shops are back, and the watch stays ended until the person starts one.
         _ = app.shop.boughtGift(id, nil); app.shop.unmarkGift(id)
         #expect(row(id).state == ShopGift.idea && look(id).found == was.found && look(id).boughtAt == 0 && app.shop.watched(row(id)) == nil)

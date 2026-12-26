@@ -554,6 +554,7 @@ private struct Composer: View {
     var onConnections: (() -> Void)? = nil
     let goLive: () -> Void
     @Environment(AppModel.self) private var app
+    @Environment(Router.self) private var router
     @State private var picks: [PhotosPickerItem] = []
     @State private var note: String?
     @State private var adds = false
@@ -566,7 +567,6 @@ private struct Composer: View {
     @State private var pickingPages = false
     @State private var openingPaper = false
     @State private var pages: [PhotosPickerItem] = []
-    @State private var watchLink: String?
     @Environment(\.dynamicTypeSize) private var type
     @ScaledMetric(relativeTo: .body) private var line = 24
     @ScaledMetric(relativeTo: .body) private var scaled = 44
@@ -583,6 +583,9 @@ private struct Composer: View {
     private var alone: Bool { chat.mode == .image || chat.mode == .research }
     private var writes: Bool { !chat.draft.isEmpty || !chat.photos.isEmpty || !chat.files.isEmpty || chat.files.reading != nil }
 
+    /// A button took the shared link, so it no longer waits in the box.
+    private func taken(_ link: String) { chat.sharedLink = nil; if chat.draft.trimmingCharacters(in: .whitespacesAndNewlines) == link { chat.draft = "" } }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             if lit {
@@ -595,8 +598,8 @@ private struct Composer: View {
             if let note = note ?? chat.files.problem ?? chat.hint { Text(note).voice(.small, Ink.redText).padding(.horizontal, 20) }
             if cameraOff { CameraOff().padding(.horizontal, 20) }
             if let link = chat.sharedLink {
-                SharedShopRow(link: link, canCheck: caps.tools, onWatch: { chat.sharedLink = nil; watchLink = link }, onCheck: {
-                    chat.sharedLink = nil
+                SharedShopRow(link: link, canCheck: caps.tools, onWatch: { taken(link); app.shop.beginWatch(link, in: router) }, onCheck: {
+                    taken(link)
                     chat.submit("Check this listing: \(link)")
                 })
             }
@@ -636,9 +639,6 @@ private struct Composer: View {
                     .frame(width: 44, height: 44).background(Ink.surface, in: .circle).overlay { Circle().strokeBorder(Ink.edge, lineWidth: 2) }.padding(.trailing, 14)
                     .offset(y: -52)
             }
-        }
-        .sheet(isPresented: Binding(get: { watchLink != nil }, set: { if !$0 { watchLink = nil } })) {
-            if let l = watchLink { AddWatchSheet(initialLink: l) { d in _ = app.shop.addWatch(from: d) } }
         }
         .sheetUnderLock(isPresented: Binding(get: { chat.pickingMails }, set: { chat.pickingMails = $0 })) { ChatMailPick(chat: chat) }
         .onChange(of: chat.part) { if !chat.part.isEmpty { typing.wrappedValue = true } }

@@ -126,11 +126,8 @@ enum ShopDebug {
             _ = seedVoltwerkOrder(app, shoppingId: shopping.id, now: now, expectedFrom: "2026-12-21", expectedTo: "2026-12-23")
             _ = seedFjellbrookDelivered(app, shoppingId: shopping.id, now: now, returnInDays: 3)
             _ = seedBytehausOrder(app, shoppingId: shopping.id, now: now)
-            let w1 = seedTernWatch(app, shoppingId: shopping.id, now: now)
-            _ = seedJacketWatch(app, shoppingId: shopping.id, now: now)
-            let deal = ShopDeal(watchId: w1.id, priceId: 15, cents: 8490, at: now, toldAt: now, verdict: "lowest")
-            app.store.context.insert(deal)
-            try? app.store.context.save()
+            seedWatch(app, shopping.id, "Tern NV2 2 TB", WatchRules.one, [ternShop], now: now)
+            seedWatch(app, shopping.id, "Northpeak Arete jacket", WatchRules.one, [SeedShop("gipfelwerk.example", "Northpeak Arete jacket", [27900, 24900], 0)], now: now)
             router.path = [.folder(shopping.id)]
 
         case "relay":
@@ -319,34 +316,18 @@ enum ShopDebug {
             )
             router.open(router.model(chat))
 
-        case "draft":
-            let shopping = app.shop.openOrCreateShopping()
-            app.shop.seedWatchDraft = AddWatchSheet.Draft(
-                title: "Tern NV2 2 TB",
-                host: "bytehaus.example",
-                url: "https://bytehaus.example/p/tern-nv2-2tb",
-                offer: PriceRead.Offer(cents: 10490, currency: "EUR", deliveryCents: 490, listCents: -1, title: "Tern NV2 2 TB"),
-                markCents: 9000
-            )
-            router.path = [.folder(shopping.id)]
+        case _ where watchModes.contains(mode): seedWatches(app, router, mode, now: now)
 
         case "deal":
             let shopping = app.shop.openOrCreateShopping()
-            let watch = seedTernWatch(app, shoppingId: shopping.id, now: now)
-            let deal = ShopDeal(watchId: watch.id, priceId: 15, cents: 8490, at: now, toldAt: now, verdict: "lowest")
-            app.store.context.insert(deal)
-            try? app.store.context.save()
-            router.spotDeal = deal.id
-            router.path = [.folder(shopping.id)]
+            let watch = seedWatch(app, shopping.id, "Tern NV2 2 TB", WatchRules.one, [ternShop], now: now)
+            router.path = [.folder(shopping.id), .watch(watch.id)]
 
         case "turn":
             let shopping = app.shop.openOrCreateShopping()
             _ = seedVoltwerkOrder(app, shoppingId: shopping.id, now: now, expectedFrom: today.iso, expectedTo: today.iso)
             _ = seedFjellbrookDelivered(app, shoppingId: shopping.id, now: now, returnInDays: 3)
-            let watch = seedTernWatch(app, shoppingId: shopping.id, now: now)
-            let deal = ShopDeal(watchId: watch.id, priceId: 15, cents: 8490, at: now, toldAt: now, verdict: "lowest")
-            app.store.context.insert(deal)
-            try? app.store.context.save()
+            seedWatch(app, shopping.id, "Tern NV2 2 TB", WatchRules.one, [ternShop], now: now)
             router.path = [.timetable]
 
         case "late":
@@ -460,40 +441,6 @@ enum ShopDebug {
             c.sharedLink = "https://bytehaus.example/p/tern-nv2-2tb"
             router.open(c)
 
-        case "shops":
-            let shopping = app.shop.openOrCreateShopping()
-            let picks = [
-                AddWatchSheet.Draft.Pick(host: "pixelmarkt.example", url: "https://pixelmarkt.example/tern-nv2", title: "Tern NV2 2 TB", offer: PriceRead.Offer(cents: 9900, currency: "EUR", deliveryCents: -1, listCents: -1, title: "Tern NV2 2 TB")),
-                AddWatchSheet.Draft.Pick(host: "bytehaus.example", url: "https://bytehaus.example/p/tern-nv2-2tb", title: "Tern NV2 2 TB", offer: PriceRead.Offer(cents: 10490, currency: "EUR", deliveryCents: 0, listCents: -1, title: "Tern NV2 2 TB")),
-                AddWatchSheet.Draft.Pick(host: "datamax.example", url: "https://datamax.example/tern-nv2-2tb", title: "Tern NV2 2 TB", offer: PriceRead.Offer(cents: 10900, currency: "EUR", deliveryCents: 490, listCents: -1, title: "Tern NV2 2 TB")),
-            ]
-            app.shop.seedWatchDraft = AddWatchSheet.Draft(title: "Tern NV2 2 TB", host: picks[0].host, url: picks[0].url, offer: picks[0].offer, markCents: 9000, picks: picks, name: "Tern NV2 2 TB")
-            router.path = [.folder(shopping.id)]
-
-        case "group":
-            let shopping = app.shop.openOrCreateShopping()
-            let w1 = seedTernWatch(app, shoppingId: shopping.id, now: now)
-            w1.groupId = w1.id
-            let lastIndex = w1.prices.count - 1
-            w1.prices = w1.prices.enumerated().map { idx, p in
-                var p = p
-                if idx == lastIndex { p.stated30Cents = 9990 }
-                return p
-            }
-            let w2 = ShopWatch(folderId: shopping.id, url: "https://bytehaus.example/p/tern-nv2-2tb", host: "bytehaus.example", title: "Tern NV2 2 TB", currency: "EUR", markCents: 9000, state: "on", createdAt: now.addingTimeInterval(-86_400 * 12), checkedAt: now, groupId: w1.id)
-            w2.prices = [ShopPrice(id: 1, at: now, cents: 10490, deliveryCents: 0, listCents: -1, currency: "EUR", source: "page")]
-            let w3 = ShopWatch(folderId: shopping.id, url: "https://datamax.example/tern-nv2-2tb", host: "datamax.example", title: "Tern NV2 2 TB", currency: "EUR", markCents: 9000, state: "on", createdAt: now.addingTimeInterval(-86_400 * 11), checkedAt: now, groupId: w1.id)
-            w3.prices = [ShopPrice(id: 1, at: now, cents: 10900, deliveryCents: 0, listCents: -1, currency: "EUR", source: "page")]
-            app.store.context.insert(w2); app.store.context.insert(w3)
-            let alert = ShopAlert(watchId: w1.id, mailKey: "seed-group-alert", sender: "alerts@idealo.example", title: "Your price alarm: Tern NV2 SSD 2TB now 84.90 EUR", currency: "EUR", state: "yes", cents: 8490, at: now.addingTimeInterval(-120))
-            app.store.context.insert(alert)
-            var list = w1.prices
-            list.append(ShopPrice(id: (list.map(\.id).max() ?? 0) + 1, at: alert.at, cents: 8490, deliveryCents: 0, listCents: -1, currency: "EUR", source: "mail", stated30Cents: -1, ref: "seed-group-alert"))
-            w1.prices = list
-            try? app.store.context.save()
-            router.spotWatch = w1.id
-            router.path = [.folder(shopping.id)]
-
         case "piece":
             let shopping = app.shop.openOrCreateShopping()
             let ordered = Moment(Day("2026-03-03")!, 10 * 60).date(.current)
@@ -506,22 +453,17 @@ enum ShopDebug {
             ]
             let order = app.shop.createOrderFolder(shoppingId: shopping.id, shopName: "Fjellbrook", shopDomain: "fjellbrook.example", orderNumber: "FB-55102", firstItem: "Merino socks, 6 pairs", mails: [mail], entries: entries, foundAt: nil)
             order.said = Folder.none
-            let w = ShopWatch(folderId: shopping.id, url: "https://fjellbrook.example/trail-merino-6", host: "fjellbrook.example", title: "Merino socks", currency: "EUR", markCents: -1, state: "on", createdAt: now.addingTimeInterval(-86_400 * 4), checkedAt: now, orderId: order.id, pieces: 6, unit: "pair")
-            w.prices = [ShopPrice(id: 1, at: now, cents: 2490, deliveryCents: 490, listCents: -1, currency: "EUR", source: "page")]
-            app.store.context.insert(w)
-            try? app.store.context.save()
-            router.spotWatch = w.id
-            router.path = [.folder(shopping.id)]
+            let w = seedWatch(app, shopping.id, "Merino socks", WatchRules.one, [SeedShop("fjellbrook.example", "Merino socks", [2490], 490)], now: now) { $0.orderId = order.id; $0.unit = "pair" }
+            router.path = [.folder(shopping.id), .watch(w.id)]
 
-        case "alert":
+        case "alert", "alert_row":
             let shopping = app.shop.openOrCreateShopping()
-            let w = ShopWatch(folderId: shopping.id, url: "https://pixelmarkt.example/tern-nv2", host: "pixelmarkt.example", title: "Tern NV2 2 TB", currency: "EUR", markCents: 9000, state: "on", createdAt: now.addingTimeInterval(-86_400 * 14), checkedAt: now)
-            w.prices = [ShopPrice(id: 1, at: now.addingTimeInterval(-300), cents: 8490, deliveryCents: 0, listCents: -1, currency: "EUR", source: "page")]
-            app.store.context.insert(w)
+            let watch = seedWatch(app, shopping.id, "Tern NV2 2 TB", WatchRules.one, [SeedShop("pixelmarkt.example", "Tern NV2 2 TB", [9990, 9900, 8490], 0)], now: now)
+            let w = app.store.pages(of: watch.id)[0]
             let alert = ShopAlert(watchId: w.id, mailKey: "seed-alert", sender: "alerts@idealo.example", title: "Your price alarm: Tern NV2 SSD 2TB now 86.49 €", currency: "EUR", state: "asked", cents: 8649, at: now.addingTimeInterval(-3600))
             app.store.context.insert(alert)
             try? app.store.context.save()
-            router.path = [.folder(shopping.id)]
+            router.path = mode == "alert" ? [.folder(shopping.id), .watch(watch.id)] : [.folder(shopping.id)]
 
         case "listing":
             let chat = Chat(title: "Listing check", system: "")
@@ -840,46 +782,7 @@ enum ShopDebug {
         )
     }
 
-    private static func seedTernWatch(_ app: AppModel, shoppingId: UUID, now: Date) -> ShopWatch {
-        let watch = ShopWatch(
-            folderId: shoppingId,
-            url: "https://pixelmarkt.example/tern-nv2",
-            host: "pixelmarkt.example",
-            title: "Tern NV2 2 TB",
-            currency: "EUR",
-            markCents: 9000,
-            state: "on",
-            createdAt: now.addingTimeInterval(-86_400 * 14),
-            checkedAt: now
-        )
-        let values = [10490, 10490, 10290, 9990, 9990, 9790, 9790, 9590, 9990, 9990, 9490, 9490, 9290, 9190, 8490]
-        watch.prices = values.enumerated().map { idx, cents in
-            let at = now.addingTimeInterval(Double(idx - 14) * 86_400)
-            return ShopPrice(id: idx + 1, at: at, cents: cents, deliveryCents: 0, listCents: -1, currency: "EUR", source: idx == 1 ? "same" : "page")
-        }
-        app.store.context.insert(watch)
-        return watch
-    }
-
-    private static func seedJacketWatch(_ app: AppModel, shoppingId: UUID, now: Date) -> ShopWatch {
-        let watch = ShopWatch(
-            folderId: shoppingId,
-            url: "https://gipfelwerk.example/arete-m",
-            host: "gipfelwerk.example",
-            title: "Northpeak Arete jacket",
-            currency: "EUR",
-            markCents: -1,
-            state: "on",
-            createdAt: now.addingTimeInterval(-86_400 * 10),
-            checkedAt: now
-        )
-        watch.prices = [
-            ShopPrice(id: 1, at: now.addingTimeInterval(-86_400 * 10), cents: 27900, deliveryCents: 0, listCents: 41500, currency: "EUR", source: "page"),
-            ShopPrice(id: 2, at: now, cents: 24900, deliveryCents: 0, listCents: 41500, currency: "EUR", source: "page"),
-        ]
-        app.store.context.insert(watch)
-        return watch
-    }
+    private static var ternShop: SeedShop { SeedShop("pixelmarkt.example", "Tern NV2 2 TB", (0..<14).map { $0 % 3 == 1 ? 9990 : 10490 } + [8000], 490) }
 }
 #else
 @MainActor

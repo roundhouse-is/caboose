@@ -19,7 +19,7 @@ enum ShopDebugFood {
         if let p = app.store.shopPage(for: shopping.id) { p.findAsked = 1; p.sortedAt = .now }
         let orders = seedOrders(app, shopping.id)
         let spend = seedSpend(app, shopping.id)
-        seedWatch(app, shopping.id)
+        seedFoodWatch(app, shopping.id)
         try? app.store.context.save()
         switch mode {
         case "food_sorted":
@@ -115,11 +115,8 @@ enum ShopDebugFood {
         }
     }
 
-    private static func seedWatch(_ app: AppModel, _ shoppingId: UUID) {
-        let watch = ShopWatch(folderId: shoppingId, url: "https://voltwerk.example/halden-arc-7700", host: "voltwerk.example", title: "Halden Arc 7700 16 GB",
-                              currency: "EUR", markCents: -1, state: "on", createdAt: at("2026-12-01T10:00"), checkedAt: at("2026-12-21T09:00"))
-        watch.prices = [ShopPrice(id: 1, at: at("2026-12-19T09:00"), cents: 52900, deliveryCents: 0, listCents: -1, currency: "EUR", source: "page")]
-        app.store.context.insert(watch)
+    private static func seedFoodWatch(_ app: AppModel, _ shoppingId: UUID) {
+        ShopDebug.seedWatch(app, shoppingId, "Halden Arc 7700 16 GB", WatchRules.one, [ShopDebug.SeedShop("voltwerk.example", "Halden Arc 7700 16 GB", [52900, 52900], 0)], now: at("2026-12-21T09:00"))
     }
 }
 #endif

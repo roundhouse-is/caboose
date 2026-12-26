@@ -61,7 +61,7 @@ nonisolated enum ActionTarget: Equatable, Sendable {
     case shopDeal(watchId: UUID, dealId: UUID)
     case shopOrderMail(folderId: UUID, kind: String)
     case shopCarrierAsk(folderId: UUID, actId: Int, trackUrl: String)
-    case shopStill(groupId: UUID, watchId: UUID)
+    case shopStill(watchId: UUID)
     case subscriptionCancel(folderId: UUID, entryId: Int, cancelBy: String)
     case shopGift(GiftTarget)
     case plain(id: String)

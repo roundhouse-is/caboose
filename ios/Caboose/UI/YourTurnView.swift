@@ -274,34 +274,17 @@ struct YourTurnSection: View {
     }
 
     private func keepStill(_ row: ActionRow) {
-        guard case .shopStill(let gid, _) = row.input.target else { return }
-        let watches = app.store.allShopWatches.filter { $0.id == gid || $0.groupId == gid }
-        let before = watches.map { ($0, $0.stillAt) }
-        let now = Date.now
-        for w in watches { w.stillAt = now }
-        try? app.store.context.save()
-        app.shop.bump()
-        onUndo("Keeping the watch") {
-            for (w, old) in before { w.stillAt = old }
-            try? app.store.context.save()
-            app.shop.bump()
-        }
+        guard case .shopStill(let id) = row.input.target, let w = app.store.priceWatch(id) else { return }
+        let before = w.stillAt
+        func set(_ at: Date?) { app.store.priceWatch(id)?.stillAt = at; try? app.store.context.save(); app.shop.bump() }
+        set(.now)
+        onUndo("Keeping the watch") { set(before) }
         router.actions.sync(board: router.actionsBoard())
     }
 
     private func stopStill(_ row: ActionRow) {
-        guard case .shopStill(let gid, _) = row.input.target else { return }
-        let watches = app.store.allShopWatches.filter { $0.id == gid || $0.groupId == gid }
-        let before = watches.map { ($0, $0.state) }
-        for w in watches { w.state = "stopped" }
-        for d in app.store.allShopDeals where d.gone == false && watches.contains(where: { $0.id == d.watchId }) { d.gone = true }
-        try? app.store.context.save()
-        app.shop.bump()
-        onUndo("Stopped watching") {
-            for (w, old) in before { w.state = old }
-            try? app.store.context.save()
-            app.shop.bump()
-        }
+        guard case .shopStill(let id) = row.input.target else { return }
+        onUndo("Stopped watching", app.shop.stopWatch(id))
         router.actions.sync(board: router.actionsBoard())
     }
 
@@ -398,15 +381,10 @@ struct YourTurnSection: View {
             }
         case .shopParcel(let fid, _), .shopReturn(let fid, _), .shopOrderMail(let fid, _), .shopCarrierAsk(let fid, _, _):
             _ = router.open(folder: fid, at: nil)
-        case .shopStill(_, let wid):
-            if app.store.shopWatch(wid) != nil, let shopping = app.store.shoppingFolder()?.0 {
-                _ = router.open(folder: shopping.id, at: nil)
-            }
-        case .shopDeal(_, let dealId):
-            if let shopping = app.store.shoppingFolder()?.0 {
-                router.spotDeal = dealId
-                _ = router.open(folder: shopping.id, at: nil)
-            }
+        case .shopStill(let id):
+            if app.store.priceWatch(id) != nil { router.path.append(.watch(id)) }
+        case .shopDeal(_, let deal):
+            _ = router.open(deal: deal)
         case .subscriptionCancel(let fid, let eid, _):
             router.path.append(.bill(BillPlace(folder: fid, step: eid)))
         case .shopGift:

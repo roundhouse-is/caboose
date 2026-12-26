@@ -57,7 +57,7 @@ struct GiftPageView: View {
 
     private func page(_ g: ShopGift) -> some View {
         let today = Day(.now, .current), look = GiftLook.of(g.look), watched = app.shop.watched(g), searchOn = app.shop.canSearch
-        let view = GiftPage.view(g, watched, searchOn: searchOn), live = app.shop.giftLive[id]
+        let view = GiftPage.view(g, searchOn: searchOn), live = app.shop.giftLive[id]
         let words = look.words.isEmpty ? GiftPage.words(g.idea, GiftPage.names(g)) : look.words
         return VStack(spacing: 0) {
             ScrollView {
@@ -65,11 +65,13 @@ struct GiftPageView: View {
                     // The whole name under the bar, as the page of a folder has it: the bar would cut a long one.
                     VStack(alignment: .leading, spacing: 10) { Text(g.idea).voice(.title).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader); Rule(heavy: true) }
                         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { nameHeight = $0 }
-                    head(g, view, today)
+                    head(g, view, watched, today)
                     Rule()
-                    if view.kind == .done { if let p = look.bought { bought(p, today) } } else {
+                    if view.kind == .done { if let p = look.bought { bought(p, today) } } else if let watched {
+                        WatchBody(s: watched, say: say, onStop: { if let m = app.shop.stopWatchingGift(id) { say(m.said, m.undo) } }, onIdeas: { giftIdeas(g) }, reading: live.map { .init(read: $0.read, pages: $0.pages) })
+                    } else {
                         let looking = live != nil || view.kind == .new
-                        if looking { self.looking(live ?? .init(), more: view.kind == .products) }
+                        if looking { self.looking(live ?? .init(), more: view.kind == .products); if view.kind != .products, searchOn { watchThese } }
                         if view.kind == .products { products(view, look) { GiftPage.ownDay($0, searchOn ? look.at : 0, today) } }
                         if !looking { below(g, view, look, today, words, searchOn) }
                     }
@@ -95,10 +97,10 @@ struct GiftPageView: View {
             (g.state == ShopGift.given ? [] : [Choice(label: "Given", icon: "gift") { if let m = app.shop.givenGift(id) { say(m.said, m.undo) } }])
                 + [Choice(label: "Take it out", icon: "trash", red: true) { if let m = app.shop.takeOutGift(id) { onTakenOut(m.said, m.undo) }; onClose() }]
         }
-        .choices($buying, "Which one did you buy?") { giftBoughtChoices(view.choices, mark) }
+        .choices($buying, "Which one did you buy?") { giftBoughtChoices(choices(view, watched), mark) }
         .choices($productMenu, product.map(GiftPage.name) ?? "") {
             guard let p = product else { return [] }
-            return (p.cents >= 0 ? [Choice(label: "Watch its price", icon: "tag") { watch(p) }] : []) + [Choice(label: "Bought this one", icon: "bag") { mark(p) }]
+            return [Choice(label: "Bought this one", icon: "bag") { mark(p) }]
         }
         .sheetUnderLock(isPresented: $again) {
             GiftFieldSheet(title: "Look again", label: "Words for the search", hint: "glass teapot with a warmer", note: "Only these words go to the web search.", main: "Look again", value: words) { app.shop.lookAgain(id, words: $0); return nil }
@@ -118,7 +120,10 @@ struct GiftPageView: View {
         back = Back(said: said, undo: undo)
         AccessibilityNotification.Announcement(said).post()
     }
-    private func watch(_ p: GiftProduct) { if let undo = app.shop.watchGift(id, p) { say("Watching its price", undo) } }
+    private func watch() { if let m = app.shop.watchGift(id) { say(m.said, m.undo) } }
+    /// One tap for the whole list, also while Caboose is still looking.
+    private var watchThese: some View { Button("Watch these prices", action: watch).buttonStyle(OutlineButton()) }
+    private func choices(_ v: GiftPage.Shown, _ w: WatchState?) -> [GiftProduct] { let l = w.map(ShopDesk.products) ?? []; return l.isEmpty ? v.choices : l }
     private func mark(_ p: GiftProduct?) { if let m = app.shop.boughtGift(id, p) { say(m.said, m.undo) } }
     private func openShop(_ p: GiftProduct) { if GiftPage.web(p.url), let u = URL(string: p.url) { openURL(u) } }
     /// What VoiceOver says when a look has ended.
@@ -136,7 +141,7 @@ struct GiftPageView: View {
     // MARK: The parts
 
     /// Who it is for and when, the estimate while no price is exact, and where the idea stands.
-    @ViewBuilder private func head(_ g: ShopGift, _ view: GiftPage.Shown, _ today: Day) -> some View {
+    @ViewBuilder private func head(_ g: ShopGift, _ view: GiftPage.Shown, _ watched: WatchState?, _ today: Day) -> some View {
         let whom = GiftPage.forWhom(g), about = GiftPage.estimate(g), done = view.kind == .done
         VStack(alignment: .leading, spacing: 6) {
             if !whom.isEmpty { Text(whom).voice(.body).fixedSize(horizontal: false, vertical: true) }
@@ -145,7 +150,7 @@ struct GiftPageView: View {
             }
             let state = GiftLampLine(text: GiftPage.stateLine(g, today), lamp: done ? .green : .none, bold: true).frame(maxWidth: .infinity, alignment: .leading)
             let act = Button(g.state == ShopGift.bought ? "Not bought" : g.state == ShopGift.given ? "Not given" : "Bought it") {
-                if done { back = nil; app.shop.unmarkGift(id) } else if view.choices.isEmpty { mark(nil) } else { buying = true }
+                if done { back = nil; app.shop.unmarkGift(id) } else if choices(view, watched).isEmpty { mark(nil) } else { buying = true }
             }
             if large { state; act.buttonStyle(OutlineButton()) } else { HStack(spacing: 8) { state; act.buttonStyle(OutlineButton(inline: true)) } }
         }
@@ -164,35 +169,29 @@ struct GiftPageView: View {
         if !more { Text("You can leave this page. The prices will be here.").voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true) }
     }
 
-    /// A part's heading with a quiet word at its end; one under the other in large text.
-    @ViewBuilder private func partHead(_ title: String, _ end: String = "") -> some View {
-        let head = Stencil(title, Ink.soft).accessibilityAddTraits(.isHeader)
-        if end.isEmpty { head } else if large { VStack(alignment: .leading, spacing: 4) { head; Stencil(end, Ink.soft) } } else { HStack(spacing: 8) { head.frame(maxWidth: .infinity, alignment: .leading); Stencil(end, Ink.soft) } }
-    }
-
     /// `day` is the own day of a price, where it is not the one that the page says.
     @ViewBuilder private func products(_ v: GiftPage.Shown, _ look: GiftLook, _ day: @escaping (GiftProduct) -> String) -> some View {
         if let p = v.first {
             VStack(alignment: .leading, spacing: 8) {
                 switch v.firstIs {
-                case .watched: partHead("Watched")
-                case .kept: partHead("The page you kept")
-                default: partHead("In shops", v.others.isEmpty ? "" : "Cheapest first")
+                case .kept: PartHead("The page you kept")
+                default: PartHead("In shops", v.others.isEmpty ? "" : "Cheapest first")
                 }
-                card(p, day(p), watched: v.firstIs == .watched, look)
+                if ([p] + v.others).contains(where: { $0.cents >= 0 }) { watchThese }
+                card(p, day(p), look)
             }
             if !v.others.isEmpty {
                 VStack(alignment: .leading, spacing: 4) {
-                    if v.firstIs != .cheapest { partHead("In other shops", "Cheapest first") }
+                    if v.firstIs != .cheapest { PartHead("In other shops", "Cheapest first") }
                     rows(v.others, day)
                 }
             }
         }
-        if !v.doubts.isEmpty { VStack(alignment: .leading, spacing: 4) { partHead("Not sure these fit"); rows(v.doubts, day) } }
+        if !v.doubts.isEmpty { VStack(alignment: .leading, spacing: 4) { PartHead("Not sure these fit"); rows(v.doubts, day) } }
     }
     @ViewBuilder private func dayLine(_ day: String) -> some View { if !day.isEmpty { Text(day).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true) } }
 
-    private func card(_ p: GiftProduct, _ day: String, watched: Bool, _ look: GiftLook) -> some View {
+    private func card(_ p: GiftProduct, _ day: String, _ look: GiftLook) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(GiftPage.name(p)).voice(.title).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
             if p.cents >= 0 {
@@ -209,15 +208,7 @@ struct GiftPageView: View {
                 Text(GiftPage.shop(p)).voice(.body).fixedSize(horizontal: false, vertical: true)
                 Text(WatchFaults.link(ShopCheck.PageFault(word: look.keptFault))).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
             }
-            if watched { GiftLampLine(text: "Checked once a day. You hear when it gets cheaper.", lamp: .amber) }
-            let open = Button("Open the shop") { openShop(p) }.buttonStyle(MainButton())
-            if p.cents < 0, !watched { open } else {
-                ActionPair {
-                    Button(watched ? "Stop watching" : "Watch its price") {
-                        if !watched { watch(p) } else if let m = app.shop.stopWatchingGift(id) { say(m.said, m.undo) }
-                    }.buttonStyle(OutlineButton())
-                } main: { open }
-            }
+            Button("Open the shop") { openShop(p) }.buttonStyle(MainButton())
         }
         .padding(14).frame(maxWidth: .infinity, alignment: .leading)
         .background(Ink.surface, in: .rect(cornerRadius: 14)).overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(Ink.text, lineWidth: 3) }
@@ -311,7 +302,7 @@ struct GiftPageView: View {
 
     private func bought(_ p: GiftProduct, _ today: Day) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            partHead("You bought")
+            PartHead("You bought")
             Button { openShop(p) } label: {
                 HStack(spacing: 8) {
                     VStack(alignment: .leading, spacing: 2) {
@@ -336,11 +327,23 @@ struct GiftPageView: View {
     }
 }
 
-/// One field to fill in on a sheet. `done` gives what is wrong with it, or nil when the sheet may go.
-private struct GiftFieldSheet: View {
+/// A part's heading with a quiet word at its end; one under the other in large text.
+struct PartHead: View {
+    let title: String, end: String
+    init(_ title: String, _ end: String = "") { self.title = title; self.end = end }
+    @Environment(\.dynamicTypeSize) private var type
+    var body: some View {
+        let head = Stencil(title, Ink.soft).accessibilityAddTraits(.isHeader)
+        if end.isEmpty { head } else if type.isAccessibilitySize { VStack(alignment: .leading, spacing: 4) { head; Stencil(end, Ink.soft) } } else { HStack(spacing: 8) { head.frame(maxWidth: .infinity, alignment: .leading); Stencil(end, Ink.soft) } }
+    }
+}
+
+/// One field to fill in on a sheet. `done` gives what is wrong with it, or nil when the sheet may go. `other` is one more way out.
+struct GiftFieldSheet: View {
     let title: String, label: String, hint: String, note: String, main: String
     @State var value: String
     var link = false
+    var other: (String, () -> Void)?
     let done: (String) -> String?
     @State private var fault: String?
     @Environment(\.dismiss) private var dismiss
@@ -353,6 +356,7 @@ private struct GiftFieldSheet: View {
                     LabelledField(label: label, placeholder: hint, text: $value, keyboard: link ? .URL : .default, capitalization: link ? .never : .sentences, autocorrect: !link, lines: 4)
                     if let fault { Text(fault).voice(.body).fixedSize(horizontal: false, vertical: true) }
                     Text(note).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
+                    if let other { Button(other.0) { other.1(); dismiss() }.buttonStyle(OutlineButton()) }
                 }
                 .padding(20).frame(maxWidth: .infinity, alignment: .leading)
             }

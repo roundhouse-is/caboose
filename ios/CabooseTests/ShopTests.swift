@@ -67,7 +67,7 @@ import Testing
 
         let deal = ShopDeal(watchId: watch.id, priceId: 2, cents: 8490, at: Date(timeIntervalSince1970: 1_765_886_400), verdict: "mark")
         app.store.context.insert(deal)
-        try app.store.context.save()
+        app.store.settleWatches()
 
         var makeUnlocked = BackupMake(app)
         let unlocked = makeUnlocked.doc(keys: false)
@@ -77,7 +77,7 @@ import Testing
         let locked = makeLocked.doc(keys: true)
         let copy = try #require(locked.shop)
         #expect(copy.pages.count == 1)
-        #expect(copy.watches.count == 1)
+        #expect(copy.watches.count == 1 && copy.priceWatches?.count == 1)
         #expect(copy.prices.count == 2)
         #expect(copy.deals.count == 1)
 
@@ -93,7 +93,8 @@ import Testing
         #expect(rPage.role == "shopping")
         #expect(rPage.findAsked == 2)
         #expect(rPage.paused == true)
-        let rWatches = restoredApp.store.shopWatches(for: restoredFolder.id)
+        let rWatches = restoredApp.store.allShopWatches, group = try #require(restoredApp.store.priceWatches.first)
+        #expect(group.folderId == restoredFolder.id && rWatches[0].groupId == group.id && group.targetCents == 9000)
         #expect(rWatches.count == 1)
         #expect(rWatches[0].title == "Tern NV2 2 TB")
         #expect(rWatches[0].prices.count == 2)
@@ -768,9 +769,6 @@ import Testing
         #expect(ShopMoney.euro(8490) == "84.90\u{00A0}€")
         #expect(ShopMoney.display("554.90 EUR") == "554.90\u{00A0}€")
         #expect(ShopMoney.display("59.90 USD") == "59.90\u{00A0}USD")
-        let d = try #require(Day("2026-12-18"))
-        let verdict = Verdict.of(record: [.init(day: d, cents: 8490, deliveryCents: 0)], markCents: 9000, listCents: -1, toldCents: [])
-        #expect(verdict.words == "Under your 90\u{00A0}€.")
         let refund = OrderStep.of(
             stages: [.init(step: "refunded", at: try localDate("2027-01-07T09:00"), from: "shop", words: "Refunded", amount: "554.90 EUR")],
             receivedAt: nil,
@@ -1264,6 +1262,8 @@ import Testing
                 #expect(offer.gone == (exp?["gone"]?.flag ?? false), Comment(rawValue: "\(name): gone"))
                 if let to = exp?["shipsTo"]?.items { #expect(offer.shipsTo == to.compactMap(\.text), Comment(rawValue: "\(name): shipsTo")) }
                 if let a = exp?["availability"]?.text { #expect(offer.availability == a, Comment(rawValue: "\(name): availability")) }
+                if let u = exp?["used"]?.flag { #expect(offer.used == u, Comment(rawValue: "\(name): used")) }
+                if let f = exp?["facts"]?.items { #expect(offer.facts == f.compactMap(\.text), Comment(rawValue: "\(name): facts")) }
             }
         }
     }
@@ -1279,13 +1279,55 @@ import Testing
             }, read: { u in
                 guard let html = c["pages"]?[u]?.text, let url = URL(string: u) else { return .failure(.failed) }
                 return await ShopCheck.priced(html, url: url, host: url.host ?? "", drawn: false, read: nil) ?? .failure(.noPrice)
-            }, score: { c["scores"]?[$0]?.double })
+            }, score: { c["scores"]?[$0]?.double }, wants: {
+                // Null: nobody could read the words. Without the field they name nothing.
+                guard let w = c["wants"] else { return Wants() }
+                return w.fields == nil ? nil : Wants.accept(c["product"]?.text ?? "", w)
+            }, look: { p in c["looks"]?[p.url].map { PageKind(many: $0["many"]?.double, used: $0["used"]?.double, privately: $0["private"]?.double) } })
             let kind = switch got { case .found: "found"; case .nothing: "nothing"; case .refused: "refused" }
             #expect(kind == c["expect"]?["kind"]?.text, Comment(rawValue: name))
             var draft: ShopNameSearch.Draft?
             if case .found(let d) = got { draft = d }
             #expect((draft?.picks ?? []).map(\.host) == c["expect"]?["picks"]?.items?.compactMap(\.text), Comment(rawValue: "\(name): picks"))
             #expect((draft?.doubts ?? []).map(\.host) == c["expect"]?["doubts"]?.items?.compactMap(\.text), Comment(rawValue: "\(name): doubts"))
+            for f in c["expect"]?["notes"]?.fields ?? [] { #expect(draft?.all.first { $0.host == f.key }?.note == f.value.text, Comment(rawValue: "\(name): note of \(f.key)")) }
+        }
+    }
+
+    @Test func aRowSaysWhatThePageDidNotState() throws {
+        for c in try #require(vectors("shop-fit")["notes"]?.items) {
+            let got = Wants.accept(c["words"]?.text ?? "", try #require(c["answer"])).note(title: c["title"]?.text ?? "", url: c["url"]?.text ?? "", facts: c["facts"]?.items?.compactMap(\.text) ?? [], pieces: c["pieces"]?.count ?? 0)
+            #expect(got == c["expect"]?.text, Comment(rawValue: c["name"]?.text ?? ""))
+        }
+    }
+
+    @Test func aUsedOneCountsOnlyWhereItIsWanted() throws {
+        for c in try #require(vectors("shop-fit")["used"]?.items) {
+            #expect(ShopCheck.takes(c["takes"]?.count ?? 0, used: c["used"]?.flag == true) == (c["expect"]?.flag == true ? c["then"]?.count : nil), Comment(rawValue: c["name"]?.text ?? ""))
+        }
+    }
+
+    /// The plain check and the visit in the browser give no price for a day on which the page sells a used one. A page from before learns it.
+    @Test func aUsedOneIsNoPriceOfANewOne() async throws {
+        let (app, defaults) = try makeApp()
+        let shopping = app.shop.openOrCreateShopping(), utc = TimeZone(identifier: "UTC")!
+        func page(_ price: String, _ condition: String) -> String { #"<script type="application/ld+json">{"@type":"Product","name":"T3","offers":{"@type":"Offer","price":"\#(price)","priceCurrency":"EUR","itemCondition":"https://schema.org/\#(condition)"}}</script>"# }
+        for (takes, prices, fault, then) in [(0, 1, "used", 0), (1, 2, "", 1), (-1, 2, "", 1)] {
+            for visit in [false, true] {
+                let watch = ShopWatch(folderId: shopping.id, url: "https://a\(takes + 1).example/p", host: "a\(takes + 1).example", title: "T3", takesUsed: takes)
+                watch.prices = [ShopPrice(id: 1, at: .now.addingTimeInterval(-86_400), cents: 10000, deliveryCents: -1, listCents: -1, currency: "EUR", source: "page")]
+                app.store.context.insert(watch)
+                let html = page("80", "UsedCondition"), checker = ShopCheck(session: makeStubSession { req in (200, ["Content-Type": "text/html"], Data((req.url?.path == "/robots.txt" ? "" : html).utf8)) }, defaults: defaults)
+                let got = visit ? await checker.visit(watch, read: nil, draw: { _ in html }) : await checker.check(watch, zone: utc)
+                #expect(got == (prices == 2) && watch.prices.count == prices && watch.fault == fault && watch.takesUsed == then, "\(takes) \(visit)")
+            }
+        }
+    }
+
+    @Test func aSumKeepsItsCurrency() throws {
+        for c in try #require(vectors("shop-fit")["sums"]?.items) {
+            let cents = c["cents"]?.count ?? -1
+            #expect(ShopMoney.sum(c["text"]?.text ?? "", home: c["home"]?.text ?? "") == (cents < 0 ? nil : ShopMoney.Sum(cents: cents, currency: c["currency"]?.text ?? "")), Comment(rawValue: c["text"]?.text ?? ""))
         }
     }
 
@@ -1296,8 +1338,8 @@ import Testing
         let html = #"<script type="application/ld+json">{"@type":"Product","name":"Tern","offers":{"@type":"Offer","price":"50.00","priceCurrency":"EUR"}}</script>"#
         var drawn = 0
         app.shop.draw = { _ in drawn += 1; return html }
-        guard case .success(let d) = await app.shop.fetchDraft(urlString: "https://bytehaus.example/p/tern", markCents: -1) else { Issue.record("not read"); return }
-        #expect(d.allPicks.map(\.source) == ["browser"])
+        guard case .success(let d) = await app.shop.readPage("https://bytehaus.example/p/tern") else { Issue.record("not read"); return }
+        #expect(d.source == "browser")
         let watch = ShopWatch(folderId: shopping.id, url: d.url, host: d.host, title: "Tern", currency: "EUR", markCents: -1)
         watch.prices = [ShopPrice(id: 1, at: .now, cents: 5000, deliveryCents: -1, listCents: -1, currency: "EUR", source: "browser", stated30Cents: -1)]
         app.store.context.insert(watch)
@@ -1307,7 +1349,7 @@ import Testing
         #expect(drawn == 2 && watch.prices.count == 2)
         app.shop.draw = { _ in #"<script type="application/ld+json">{"@type":"Product","offers":{"price":"50","availability":"https://schema.org/SoldOut"}}</script>"# }
         await app.shop.checkWatches([watch], open: true)
-        #expect(watch.fault == "gone" && ShopCheck.faultText(watch).hasPrefix("No longer listed"))
+        #expect(watch.fault == "gone" && WatchFaults.page(watch).hasPrefix("No longer listed"))
     }
 
     private func makeStubSession(_ handler: @escaping @Sendable (URLRequest) -> (Int, [String: String], Data)) -> URLSession {
@@ -1411,47 +1453,23 @@ import Testing
 
     // MARK: Slice 6 vectors (verdicts, notices) & end-to-end deal/bell flow
 
-    @Test func verdictsMatchSharedVectors() throws {
-        let doc = try vectors("shopping")
-        let cases = try #require(doc["verdicts"]?["cases"]?.items)
-        for c in cases {
-            let name = c["name"]?.text ?? ""
-            let markCents = c["markCents"]?.count ?? -1
-            let listCents = c["listCents"]?.count ?? -1
-            let toldCents = c["toldCents"]?.items?.compactMap(\.count) ?? []
-            let record: [Verdict.Point] = try (c["record"]?.items ?? []).map { r -> Verdict.Point in
-                let d = try #require(r["day"]?.text.flatMap(Day.init))
-                return Verdict.Point(day: d, cents: r["cents"]?.count ?? 0, deliveryCents: r["deliveryCents"]?.count ?? -1)
-            }
-            let got = Verdict.of(record: record, markCents: markCents, listCents: listCents, toldCents: toldCents)
-            let exp = try #require(c["expect"])
-            #expect(got.verdict == (exp["verdict"]?.text ?? ""), Comment(rawValue: "\(name): verdict '\(got.verdict)'"))
-            #expect(got.words.replacingOccurrences(of: ShopMoney.nbsp, with: " ") == (exp["words"]?.text ?? ""), Comment(rawValue: "\(name): words '\(got.words)'"))
-            #expect(got.deal == (exp["deal"]?.flag ?? false), Comment(rawValue: "\(name): deal"))
-            #expect(got.flag.replacingOccurrences(of: ShopMoney.nbsp, with: " ") == (exp["flag"]?.text ?? ""), Comment(rawValue: "\(name): flag '\(got.flag)'"))
+    @Test func theVerdictNamesThePiecePriceAndTheRaisedPrice() throws {
+        for c in try #require(vectors("shopping")["verdicts"]?["cases"]?.items) {
+            let name = Comment(rawValue: c["name"]?.text ?? ""), e = try #require(c["expect"])
+            func n(_ key: String, _ none: Int = -1) -> Int { c[key]?.count ?? none }
+            func plain(_ s: String) -> String { s.replacingOccurrences(of: ShopMoney.nbsp, with: " ") }
+            let record = try (c["record"]?.items ?? []).map { r in Verdict.Point(day: try #require(Day(r["day"]?.text ?? "")), cents: r["cents"]?.count ?? 0, deliveryCents: r["deliveryCents"]?.count ?? -1) }
+            let got = Verdict.of(record: record, listCents: n("listCents"), stated30Cents: n("stated30Cents"), pieces: n("pieces", 0), unit: c["unit"]?.text ?? "", orderTotalCents: n("orderTotalCents"),
+                orderPieces: n("orderPieces", 1), orderDay: c["orderDay"]?.text ?? "")
+            #expect([plain(got.piece), plain(got.flag)] == [e["piece"]?.text, e["flag"]?.text] && got.void == e["void"]?.flag, name)
         }
     }
 
     @Test func noticesMatchSharedVectors() throws {
-        let doc = try vectors("shopping")
-        let cases = try #require(doc["notices"]?["cases"]?.items)
-        for c in cases {
-            let name = c["name"]?.text ?? ""
-            let deals: [DealNotice.Item] = try (c["deals"]?.items ?? []).map { d in
-                DealNotice.Item(title: d["title"]?.text ?? "", foundAt: try #require(Moment(d["foundAt"]?.text ?? "")))
-            }
-            let lastDay = c["lastNoticeDay"]?.text.flatMap(Day.init)
-            let now = try #require(Moment(c["now"]?.text ?? ""))
-            let got = DealNotice.plan(deals: deals, lastNoticeDay: lastDay, now: now)
-            let exp = try #require(c["expect"])
-            #expect(got.send.rawValue == (exp["send"]?.text ?? ""), Comment(rawValue: "\(name): send '\(got.send.rawValue)'"))
-            if got.send != .none {
-                #expect(got.at?.iso == (exp["at"]?.text ?? ""), Comment(rawValue: "\(name): at '\(got.at?.iso ?? "")'"))
-                #expect(got.title == (exp["title"]?.text ?? ""), Comment(rawValue: "\(name): title '\(got.title)'"))
-                #expect(got.body == (exp["body"]?.text ?? ""), Comment(rawValue: "\(name): body '\(got.body)'"))
-                #expect(got.lockedTitle == (exp["lockedTitle"]?.text ?? ""), Comment(rawValue: "\(name): lockedTitle"))
-                #expect(got.lockedBody == (exp["lockedBody"]?.text ?? ""), Comment(rawValue: "\(name): lockedBody"))
-            }
+        for c in try #require(vectors("shopping")["notices"]?["cases"]?.items) {
+            let now = try #require(Moment(c["now"]?.text ?? "")), got = DealNotice.at(lastNoticeDay: c["lastNoticeDay"]?.text.flatMap(Day.init), now: now), e = c["expect"], name = Comment(rawValue: c["name"]?.text ?? "")
+            #expect((got == nil ? "none" : got == now ? "now" : "at") == e?["send"]?.text, name)
+            if let at = e?["at"]?.text { #expect(got?.iso == at, name) }
         }
     }
 
@@ -1475,7 +1493,7 @@ import Testing
             ShopPrice(id: 1, at: try localDate("2026-12-16T08:00"), cents: 10490, deliveryCents: 0, listCents: -1, currency: "EUR", source: "page"),
         ]
         app.store.context.insert(watch)
-        try app.store.context.save()
+        app.store.settleWatches()
 
         let utc = TimeZone(identifier: "UTC")!
         let dealHtml = #"<script type="application/ld+json">{"@type":"Product","name":"Tern NV2 2 TB","offers":{"@type":"Offer","price":"84.90","priceCurrency":"EUR","shippingDetails":{"shippingRate":{"value":0,"currency":"EUR"}}}}</script>"#
@@ -1534,29 +1552,9 @@ import Testing
             #expect(got.gone == (e["gone"]?.flag ?? false), Comment(rawValue: "\(name): gone"))
             #expect(got.delivers == (e["delivers"]?.items?.compactMap(\.text) ?? []), Comment(rawValue: "\(name): delivers"))
             #expect(got.stock == (e["stock"]?.text ?? ""), Comment(rawValue: "\(name): stock"))
+            #expect(got.many == (e["many"]?.flag ?? false), Comment(rawValue: "\(name): many"))
+            #expect(got.used == (e["used"]?.flag ?? false), Comment(rawValue: "\(name): used"))
             #expect(Set(got.dropped) == Set(e["dropped"]?.items?.compactMap(\.text) ?? []), Comment(rawValue: "\(name): dropped \(got.dropped)"))
-        }
-    }
-
-    @Test func verdicts2MatchSharedVectors() throws {
-        let doc = try vectors("shopping")
-        let cases = try #require(doc["verdicts2"]?["cases"]?.items)
-        for c in cases {
-            let name = c["name"]?.text ?? ""
-            let record: [Verdict.Point] = try (c["record"]?.items ?? []).map { r in
-                let d = try #require(Day(r["day"]?.text ?? ""))
-                return Verdict.Point(day: d, cents: r["cents"]?.count ?? 0, deliveryCents: r["deliveryCents"]?.count ?? -1, source: r["source"]?.text ?? "page")
-            }
-            let got = Verdict.of(record: record, markCents: c["markCents"]?.count ?? -1, listCents: c["listCents"]?.count ?? -1,
-                toldCents: c["toldCents"]?.items?.compactMap(\.count) ?? [], stated30Cents: c["stated30Cents"]?.count ?? -1,
-                pieces: c["pieces"]?.count ?? 1, unit: c["unit"]?.text ?? "", orderTotalCents: c["orderTotalCents"]?.count ?? -1,
-                orderPieces: c["orderPieces"]?.count ?? 1, orderDay: c["orderDay"]?.text ?? "")
-            let e = try #require(c["expect"])
-            func plain(_ s: String) -> String { s.replacingOccurrences(of: ShopMoney.nbsp, with: " ") }
-            #expect(got.verdict == (e["verdict"]?.text ?? ""), Comment(rawValue: "\(name): verdict"))
-            #expect(plain(got.words) == (e["words"]?.text ?? ""), Comment(rawValue: "\(name): words \(got.words)"))
-            #expect(got.deal == (e["deal"]?.flag ?? false), Comment(rawValue: "\(name): deal"))
-            #expect(plain(got.flag) == (e["flag"]?.text ?? ""), Comment(rawValue: "\(name): flag \(got.flag)"))
         }
     }
 

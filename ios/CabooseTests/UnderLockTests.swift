@@ -16,7 +16,7 @@ import Vision
         "CabooseApp.swift": "the first screen: backups, gifts, mail and Live",
         "AboutMeView.swift": "what Caboose knows about the person, and the name of a health chat stays behind the lock",
         "BrowserPanel.swift": "web pages", "BrowserTasksView.swift": "web tasks", "MemView.swift": "memory",
-        "DealCardSheet.swift": "shopping", "GiftUi.swift": "shopping", "ShopAllOrdersView.swift": "shopping", "ShopOrderPart.swift": "shopping", "SpendPart.swift": "shopping",
+        "WatchPageView.swift": "shopping", "GiftUi.swift": "shopping", "ShopAllOrdersView.swift": "shopping", "ShopOrderPart.swift": "shopping", "SpendPart.swift": "shopping",
         "BoardingPassView.swift": "a trip", "FolderCard.swift": "the days of a trip, and tidying, which leaves health out", "FolderExpensesView.swift": "a trip", "TripSetupCard.swift": "a trip",
         "ChatGptView.swift": "settings", "ConnectionsView.swift": "settings", "MailView.swift": "settings", "ServersView.swift": "settings", "SettingsView.swift": "settings", "SkillsView.swift": "settings", "ToolsView.swift": "settings", "SearchSourceView.swift": "settings", "DriveView.swift": "settings",
         "LiveView.swift": "the settings of a talk", "PageCamera.swift": "the camera", "TimetableView.swift": "tasks", "SetUpCardView.swift": "settings",
@@ -26,7 +26,7 @@ import Vision
     private static let views = [
         "SettingsView(": "settings", "LockSheet(": "settings", "SearchView(": "settings", "AddMailView(": "settings", "ReadySheet": "settings", "ModelPicker(": "settings", "BackupView(": "settings", "AnotherServer(": "settings", "$power": "settings",
         "AskAnotherSheet(": "models by name", "ExchangeSheet(": "a chat, which has the lock itself", "FolderTidyView(": "tidying leaves health out", "CancelSubSheet(": "a subscription",
-        "AddWatchSheet(": "shopping", "choices(": "menus go through it in Pieces.swift",
+        "choices(": "menus go through it in Pieces.swift",
     ]
     /// What a single file may open beside it, and why. The page of a bill shows its words without the lock.
     private static let only = ["FolderRecipe.swift": ["FolderAddSheet(folder: f, initialChoice: .photo)": "putting a contract in", "BillPaidMailSheet(": "a mail that a bill was paid"]]

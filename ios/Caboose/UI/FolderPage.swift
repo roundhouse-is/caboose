@@ -173,12 +173,6 @@ struct FolderPage: View {
     @State private var bringingNotice = false
     @State private var bringingFiles = false
     @State private var showAddWatch = false
-    @State private var openCard: OpenShopCard?
-    private struct OpenShopCard: Identifiable {
-        var id: UUID { deal?.id ?? watch.id }
-        let watch: ShopWatch
-        let deal: ShopDeal?
-    }
     @State private var pickingMails = false
     @State private var addRequest: AddRequest?
     /// What a row of Add goes on with once its sheet is gone.
@@ -526,37 +520,20 @@ struct FolderPage: View {
                 GiftPageView(id: id, onTakenOut: { said, undo in back = Back(said: said, undo: undo) }, onClose: { gift = nil })
             }
             .sheetUnderLock(isPresented: $showAddWatch) {
-                AddWatchSheet { draft in
-                    _ = app.shop.addWatch(from: draft)
+                GiftFieldSheet(title: "Add a watch", label: "What do you want to watch?", hint: "Orrin T3 headphones, black", note: "A product, or only a kind of thing. A link works too.", main: "Watch it", value: "") {
+                    let id = app.shop.startWatch($0)
+                    back = Back(said: "Watching \(WatchRules.short(app.store.priceWatch(id)?.name ?? ""))") { app.shop.undoWatch(id) }
+                    return nil
                 }
+            }
+            // What was done on the page of a watch, which has left.
+            .onChange(of: app.shop.ended?.at, initial: true) {
+                guard shopPage?.isShopping == true, let did = app.shop.ended else { return }
+                app.shop.ended = nil
+                if did.fresh { back = Back(said: did.said, undo: did.undo) }
             }
             .sheetUnderLock(isPresented: Binding(get: { folder != nil && app.shop.tracking == folder?.id && shopPage?.isOrder == true }, set: { if !$0 { app.shop.tracking = nil } })) {
                 if let folder { TrackingSheet(folder: folder, current: ShopTracking.given(state.given)) }
-            }
-            #if DEBUG
-            .sheetUnderLock(isPresented: Binding(get: { app.shop.seedWatchDraft != nil && shopPage?.isShopping == true }, set: { if !$0 { app.shop.seedWatchDraft = nil } })) {
-                if let draft = app.shop.seedWatchDraft {
-                    AddWatchSheet(initialDraft: draft) { d in
-                        _ = app.shop.addWatch(from: d)
-                    }
-                }
-            }
-            #endif
-            .sheetUnderLock(item: $openCard) { item in
-                DealCardSheet(
-                    watch: item.watch,
-                    deal: item.deal,
-                    onBought: {
-                        let created = app.shop.boughtWatch(item.watch)
-                        router.path.append(.folder(created.id))
-                    },
-                    onKeepWatching: {
-                        if let d = item.deal { app.shop.markDealLooked(d) }
-                    },
-                    onStopWatching: {
-                        app.shop.stopWatch(item.watch)
-                    }
-                )
             }
     }
     private func healthSheets<V: View>(_ content: V) -> some View {
@@ -742,18 +719,6 @@ struct FolderPage: View {
         if let folder, folder.isHealth { desk.readPracticeIfDue(folder) }
         if let n = desk.notes.removeValue(forKey: id) { back = Back(said: n, undo: nil) }
         if app.folders.addPaper == id { app.folders.addPaper = nil; addRequest = AddRequest(choice: .photo) }
-        if let dealId = router.spotDeal, shopPage?.isShopping == true {
-            router.spotDeal = nil
-            if let deal = app.store.shopDeal(dealId), let watch = app.store.shopWatch(deal.watchId) {
-                openCard = OpenShopCard(watch: watch, deal: deal)
-            }
-        }
-        if let watchId = router.spotWatch, shopPage?.isShopping == true {
-            router.spotWatch = nil
-            if let watch = app.store.shopWatch(watchId) {
-                openCard = OpenShopCard(watch: watch, deal: nil)
-            }
-        }
     }
     @ViewBuilder private func medicineSheet(_ target: MedicineSheetTarget) -> some View {
         if let folder {
@@ -1475,8 +1440,7 @@ struct FolderPage: View {
                 onAddWatch: { showAddWatch = true },
                 onOpenOrder: { router.path.append(.folder($0)) },
                 onAllOrders: { showAllOrders = true },
-                onOpenWatch: { openCard = OpenShopCard(watch: $0, deal: nil) },
-                onOpenDeal: { w, d in openCard = OpenShopCard(watch: w, deal: d) },
+                onOpenWatch: { router.path.append(.watch($0)) },
                 addingIdea: $addingIdea,
                 onUndo: { said, undo in back = Back(said: said, undo: undo) },
                 onFoodRides: { foodRides = FoodRidesSpan() },

@@ -1,50 +1,50 @@
 import SwiftUI
 
-/// The words of Add a watch when it ends without a draft, over the shops it found, and of a watch read in the browser. As on Android.
+/// Words of a watch that has no price to show. As on Android.
 nonisolated enum WatchFaults {
-    /// What the person can do next. `opened`: they are on the page in Caboose's browser, maybe to pass a check there. When they come
-    /// back, the same session reads it again.
-    enum Next: Equatable, Sendable { case none, again, link, open, opened }
-
     static let errand = Errand(what: "Do what the page asks, then go back.", back: "Back to the watch")
-    static let browserWhere = "Where Caboose looks: this page, in its browser, when you open Your shopping, once a day at most"
-    static func browserChecked(_ clock: String) -> String { "Checked \(clock) in Caboose's browser. It looks again when you open Your shopping, once a day at most." }
-
-    /// The line over the shops found by name, with the range of their prices. Doubts stand below, for the person to tick.
-    static func found(_ cents: [Int], _ name: String) -> String {
-        guard let low = cents.min(), let high = cents.max() else { return "Caboose found prices, but is not sure they are for \(name). Tick the ones to watch." }
-        let range = low < high ? ", from \(ShopMoney.euro(low)) to \(ShopMoney.euro(high))" : ""
-        return "Caboose found \(cents.count == 1 ? "1 shop" : "\(cents.count) shops") with a price for \(name)\(range). Untick any that is not the same product."
-    }
-
-    static func name(_ fault: ShopCheck.PageFault, _ name: String) -> String {
-        switch fault {
-        case .search: "The web search does not answer right now. Nothing was read."
-        case .noPrice: "Caboose found no shop with a price for \(name)."
-        case .server: "Turn on web search to start from a product's name."
-        default: "Could not open this page."
-        }
-    }
+    static let hint = "If the page asks you to show you are a person, open it in Caboose's browser and do that once. When you come back, Caboose reads it again."
+    static let full = "10 are watched here already. Take one out first."
+    static let same = "That page is already watched here."
+    static let nameOff = "Web search is off. With a link, Caboose reads that page."
+    static let refused = "The web search does not answer right now. A link works."
+    static let unsure = "Caboose is not sure that what it found fits. Look at it above."
+    static let onlyOpen = "These sites ask apps not to check them by themselves. Caboose looks when you open Your shopping."
+    static func none(_ name: String) -> String { "No new shop with a price found for \(name)." }
 
     static func link(_ fault: ShopCheck.PageFault) -> String {
         switch fault {
         case .gone: "This page says it is no longer listed."
+        case .many: "This page shows many offers, not one product. Open the one you mean and share its link."
         case .noPrice: "Caboose cannot read a price on this page, also not in its browser."
-        case .same: "That shop is already watched here."
         default: "Caboose could not read this page, also not in its browser."
         }
     }
 
-    static func next(isLink: Bool, _ fault: ShopCheck.PageFault) -> Next {
-        if isLink { return fault == .gone || fault == .same ? .none : .open }
-        return fault == .search ? .again : fault == .noPrice ? .link : .none
+    /// Why the price of a watched page is not of today.
+    @MainActor static func page(_ w: ShopWatch, zone: TimeZone = .current) -> String {
+        let since = w.faultSince.map { " since \(ActionRules.dayText(Day($0, zone)))" } ?? ""
+        return switch w.fault {
+        case "robots": "Its site asks apps not to check it by themselves. Caboose looks when you open Your shopping."
+        case "noprice": "Could not find the price on this page\(since)"
+        case "many": "This page shows many offers now, not one product\(since)"
+        case "used": "This page sells a used one now\(since)"
+        case "answered": "The shop's page did not answer\(since)"
+        case "server": "Waiting for your server to read this page\(since)"
+        case "gone": "No longer listed\(since)"
+        default: ""
+        }
     }
 
-    static func hint(_ next: Next) -> String? {
-        switch next {
-        case .link: "Paste the link of the product page at a shop, and Caboose watches that page."
-        case .open: "If the page asks you to show you are a person, open it in Caboose's browser and do that once. When you come back, Caboose reads it again."
-        default: nil
+    /// The line of a watch that watches no page yet.
+    @MainActor static func row(_ s: WatchState, searchOn: Bool) -> String {
+        switch s.shows(live: false, searchOn: searchOn) {
+        case .broad: "Very wide words. Tap to make them more exact."
+        case .off: "Web search is off"
+        case .silent: "The web search does not answer. Caboose tries again."
+        case .doubt: s.doubts.count == 1 ? "1 find to look at" : "\(s.doubts.count) finds to look at"
+        case .link: link(ShopCheck.PageFault(word: s.watch.fault))
+        default: "No shop with a price yet"
         }
     }
 }
@@ -52,7 +52,6 @@ nonisolated enum WatchFaults {
 /// One shop of a draft, with its price and a tick.
 struct ShopPickRow: View {
     let host: String, cents: Int, deliveryCents: Int
-    var out = false
     @Binding var on: Bool
 
     var body: some View {
@@ -63,7 +62,6 @@ struct ShopPickRow: View {
                     Text("\(ShopMoney.euro(cents)) at \(host)" + (deliveryCents < 0 ? ", delivery not stated" : "")).voice(.strong).multilineTextAlignment(.leading)
                     if deliveryCents == 0 { Text("Free delivery").voice(.small, Ink.soft) }
                     else if deliveryCents > 0 { Text("Delivery: \(ShopMoney.euro(deliveryCents))").voice(.small, Ink.soft) }
-                    if out { Text("Out of stock today").voice(.small, Ink.soft) }
                 }
             }
             .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading).contentShape(.rect)

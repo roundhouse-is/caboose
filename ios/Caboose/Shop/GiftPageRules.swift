@@ -42,7 +42,7 @@ nonisolated struct GiftLook: Codable, Equatable, Sendable {
     var keptFault = ""
     var bought: GiftProduct?
     var boughtAt = 0
-    /// The watch of the idea was started from a gift idea, this one or another. False: the person started it themselves, or nothing says who.
+    /// The watch of the idea was started from its page. False: the person started it themselves, or nothing says who.
     var own = false
     /// The person typed the idea's link. False: the assistant gave it. Nil: an idea from before this was kept, until `settleGifts` has told.
     var byHand: Bool?
@@ -101,13 +101,13 @@ nonisolated extension ShopCheck.PageFault {
         case .noPrice: "noprice"
         case .gone: "gone"
         case .robots: "robots"
-        case .same: "same"
         case .server: "server"
+        case .many: "many"
         case .failed, .search: "noanswer"
         }
     }
     init(word: String) {
-        self = switch word { case "noprice": .noPrice; case "gone": .gone; case "robots": .robots; case "same": .same; case "server": .server; default: .failed }
+        self = switch word { case "noprice": .noPrice; case "gone": .gone; case "robots": .robots; case "server": .server; case "many": .many; default: .failed }
     }
 }
 
@@ -228,11 +228,14 @@ nonisolated enum GiftPage {
     enum Lamp: String { case none, amber, green }
     struct Row: Equatable { var line: String, lamp = Lamp.none }
 
-    /// The second line of an idea's row. `watched` is the product of its running watch, or nil.
-    @MainActor static func row(_ g: ShopGift, _ watched: GiftProduct?, _ today: Day) -> Row {
+    /// What the running watch of an idea watches.
+    struct Watched: Equatable { var kind: String, count: Int }
+
+    /// The second line of an idea's row. `watched` is its running watch, or nil.
+    @MainActor static func row(_ g: ShopGift, _ watched: Watched?, _ today: Day) -> Row {
         if g.state == GiftWord.bought { return Row(line: "Bought", lamp: .green) }
         if g.state == GiftWord.given { return Row(line: "Given", lamp: .green) }
-        if let watched { return Row(line: watched.cents >= 0 ? "Watched, \(priceAt(watched))" : "Watched at \(shop(watched))", lamp: .amber) }
+        if let watched { return Row(line: watched.count > 0 ? "Watching \(WatchRules.many(watched.kind, watched.count))" : "Watching, no shop yet", lamp: .amber) }
         let l = GiftLook.of(g.look)
         if let low = sure(l, kept(g, l)).min(by: { $0.total < $1.total }) {
             return Row(line: "From \(priceAt(low))" + (day(low.at) == today ? "" : ", \(ActionRules.dayText(day(low.at)))"))
@@ -246,7 +249,7 @@ nonisolated enum GiftPage {
     private static func sure(_ l: GiftLook, _ kept: GiftProduct?) -> [GiftProduct] { once(([kept].compactMap(\.self) + l.found.filter { !$0.doubt }).filter { $0.cents >= 0 }) }
 
     enum Kind: String { case new, off, broad, nothing, silent, stopped, products, done }
-    enum First: String { case none, watched, kept, cheapest }
+    enum First: String { case none, kept, cheapest }
 
     /// What the page shows. `first` is the card; `others` and `doubts` are rows, cheapest first.
     struct Shown: Equatable {
@@ -258,11 +261,12 @@ nonisolated enum GiftPage {
         var choices: [GiftProduct] { [first].compactMap(\.self) + others + doubts }
     }
 
-    @MainActor static func view(_ g: ShopGift, _ watched: GiftProduct?, searchOn: Bool) -> Shown {
+    /// While the idea is watched, its page shows the watch in place of this.
+    @MainActor static func view(_ g: ShopGift, searchOn: Bool) -> Shown {
         if g.state == GiftWord.bought || g.state == GiftWord.given { return Shown(kind: .done) }
         let l = GiftLook.of(g.look), kept = kept(g, l)
         let fits = sure(l, kept).sorted { $0.total < $1.total }
-        let (which, first): (First, GiftProduct?) = watched != nil ? (.watched, watched) : kept != nil ? (.kept, kept) : fits.isEmpty ? (.none, nil) : (.cheapest, fits[0])
+        let (which, first): (First, GiftProduct?) = kept != nil ? (.kept, kept) : fits.isEmpty ? (.none, nil) : (.cheapest, fits[0])
         let others = once(fits + [kept].compactMap(\.self)).filter { $0.url != first?.url }
         let doubts = l.found.filter { $0.doubt && $0.cents >= 0 && $0.url != first?.url }.sorted { $0.total < $1.total }
         if first != nil || !doubts.isEmpty { return Shown(kind: .products, firstIs: which, first: first, others: others, doubts: doubts) }

@@ -31,13 +31,15 @@ nonisolated struct FactRow: Codable, Equatable, Hashable {
 /// What a tool found or made, for the card under the answer. It is saved with its step, see docs/design/answer-cards.md. `at`: when it
 /// was looked up, in milliseconds. `first` and `last`: the days that were read. `whole`: nothing in them is missing, so the free time can
 /// be worked out. `more`: rows that were found and are not here. `due`, `was`, `had`, `state` and `changedAt` belong to a reminder: its
-/// time, the time and the words before a change, how it stands, and when the person last changed it on the card.
+/// time, the time and the words before a change, how it stands, and when the person last changed it on the card. A price watch has `state` and
+/// `changedAt` too.
 nonisolated struct FactCard: Codable, Equatable, Hashable {
-    static let reminder = "reminder", day = "day", booking = "booking", contacts = "contacts", place = "place", mails = "mails"
+    static let reminder = "reminder", day = "day", booking = "booking", contacts = "contacts", place = "place", mails = "mails", watch = "watch"
     static let set = "set", changed = "changed", out = "out"
     var kind: String, at: Int64 = 0, title = "", sub = "", first = "", last = "", whole = false, more = 0, rows: [FactRow] = [], ref = ""
     var state = "", due: Int64 = 0, was: Int64 = 0, had = "", changedAt: Int64 = 0
-    var lookup: Bool { kind != Self.reminder }
+    /// What was looked up. The others show something that the answer made and that goes on.
+    var lookup: Bool { kind != Self.reminder && kind != Self.watch }
 
     init(_ kind: String, at: Date = .now) { self.kind = kind; self.at = at.ms }
     init(from d: any Decoder) throws {
@@ -156,13 +158,14 @@ nonisolated enum FactCards {
         case FactCard.place: return "Place, \(c.title)"
         case FactCard.mails: return "Mail, \(c.rows.count + c.more) found"
         case FactCard.booking: return "Booking, \(c.title)"
+        case FactCard.watch: return c.state == FactCard.out ? "Not watching" : "Watching"
         default: return "Reminder"
         }
     }
 
     /// "As of Fri 25 Dec" for a card of an earlier day. Blank for one of today, and for those that show how things stand now.
     static func asOf(_ c: FactCard, now: Date, zone: TimeZone) -> String {
-        guard c.kind != FactCard.reminder, c.kind != FactCard.booking, c.at > 0 else { return "" }
+        guard c.lookup, c.kind != FactCard.booking, c.at > 0 else { return "" }
         let d = local(Date(ms: c.at), zone), here = local(now, zone)
         return same(d, here) ? "" : "As of \(dayWords(d, here))"
     }
@@ -269,7 +272,7 @@ nonisolated enum FactCards {
     private static func same(_ a: FactCard, _ b: FactCard) -> Bool {
         guard a.kind == b.kind else { return false }
         return switch a.kind {
-        case FactCard.reminder, FactCard.booking: !a.ref.isEmpty && a.ref == b.ref && a.rows.map(\.start) == b.rows.map(\.start)
+        case FactCard.reminder, FactCard.booking, FactCard.watch: !a.ref.isEmpty && a.ref == b.ref && a.rows.map(\.start) == b.rows.map(\.start)
         case FactCard.day: a.first == b.first && a.last == b.last
         // A wider search that found all of an earlier one.
         case FactCard.mails: Set(a.rows.map(\.ref)).isSubset(of: b.rows.map(\.ref))
@@ -278,7 +281,7 @@ nonisolated enum FactCards {
     }
 
     /// The cards of an answer in their order, at most `cards`. A later look at the same thing takes the place of the earlier one. The
-    /// weather and reminders are always open. A lookup is open when it is the only kind and the answer does not list its rows.
+    /// weather, reminders and watches are always open. A lookup is open when it is the only kind and the answer does not list its rows.
     static func arrange(_ all: [Drawn], _ said: String) -> [Placed] {
         let once = all.enumerated().filter { i, x in
             let later = all.dropFirst(i + 1)
@@ -307,6 +310,7 @@ nonisolated enum FactCards {
     static func lines(_ c: FactCard, now: Date, zone: TimeZone) -> [String] {
         let l: [String] = switch c.kind {
         case FactCard.reminder: ["Reminder, \(c.due > 0 ? dueWords(c.due, now: nil, zone: zone) : "without a time"): \(c.title)" + (c.state == FactCard.out ? " (taken out)" : "")]
+        case FactCard.watch: ["\(head(c, nil)): \(c.title)"]
         case FactCard.place: [[c.title, c.sub].filter { !$0.isBlank }.joined(separator: ", ")]
         case FactCard.contacts: c.rows.map { line($0, many: false) }
         case FactCard.booking: [[day(c.first).map { say("EEE d MMM yyyy", $0) } ?? "", c.rows.first.map { line($0, many: false) } ?? c.title].filter { !$0.isBlank }.joined(separator: ", ")]
@@ -340,13 +344,13 @@ nonisolated enum FactCards {
 
     // MARK: What the model hears later
 
-    /// For the end of the newest message: what the person changed on the reminder cards `l` after `since`. Empty for nothing.
+    /// For the end of the newest message: what the person changed on the cards `l` of reminders and watches after `since`. Empty for nothing.
     static func tail(_ l: [FactCard], since: Int64, zone: TimeZone) -> String {
         var had = Set<String>()
-        let now = l.filter { $0.kind == FactCard.reminder && $0.changedAt > since && had.insert($0.ref.isEmpty ? $0.title : $0.ref).inserted }
+        let now = l.filter { !$0.lookup && $0.changedAt > since && had.insert($0.kind + ($0.ref.isEmpty ? $0.title : $0.ref)).inserted }
         if now.isEmpty { return "" }
         return "\n\n[On the card in this chat the user changed: " + now.map { c in
-            "The reminder \"\(c.title)\" " + (c.state == FactCard.out ? "was taken out and is not set." : c.due > 0 ? "is set for \(dueWords(c.due, now: nil, zone: zone))." : "is set, without a time.")
+            c.kind == FactCard.watch ? "The watch \"\(c.title)\" was taken back, nothing is watched for it." : "The reminder \"\(c.title)\" " + (c.state == FactCard.out ? "was taken out and is not set." : c.due > 0 ? "is set for \(dueWords(c.due, now: nil, zone: zone))." : "is set, without a time.")
         }.joined(separator: " ") + "]"
     }
 }

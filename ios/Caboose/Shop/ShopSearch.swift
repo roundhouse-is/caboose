@@ -43,11 +43,19 @@ nonisolated enum ShopNameSearch {
         var etag = "", modified = ""
         var ticked = true, doubt = false
         var source = "page", stated30Cents = -1
+        /// 0 while nobody knows how many are in a pack.
+        var pieces = 0, unit = ""
+        /// What the person named and the page does not state, see `Wants.note`.
+        var note = ""
+        /// See `ShopWatch.takesUsed`.
+        var takesUsed = -1
     }
     struct Draft: Equatable, Sendable {
         var name: String
         var picks: [Pick]
         var doubts: [Pick]
+        /// Shop pages that were read.
+        var read = 0
         var all: [Pick] { picks + doubts }
     }
 
@@ -66,8 +74,10 @@ nonisolated enum ShopNameSearch {
         }
     }
 
-    /// How a search by name ended: shops, nothing with a price that matched, or no web search answered.
-    enum Outcome: Equatable, Sendable { case found(Draft), nothing, refused }
+    /// How a search by name ended: shops, nothing with a price that matched after `read` pages, or no web search answered.
+    enum Outcome: Equatable, Sendable { case found(Draft), nothing(read: Int), refused
+        var read: Int { switch self { case .found(let d): d.read; case .nothing(let n): n; case .refused: 0 } }
+    }
 
     /// The verb a person adds to search for a shop, in their language. It makes the engine show shops before reviews and forums.
     static func shopQuery(_ name: String, _ language: String) -> String {
@@ -81,12 +91,13 @@ nonisolated enum ShopNameSearch {
     /// `refused`. The Android app does the same, see shop-finds.json. `onPage` hears how many of the shop pages are done.
     @MainActor static func find(name: String, language: String, home: Home, search: @escaping @MainActor (String) async throws -> WebFound,
         read: @escaping @MainActor (String) async -> Result<ShopCheck.PageResult, ShopCheck.PageFault>, score: @escaping @MainActor (String) async -> Double?,
+        wants: @escaping @MainActor () async -> Wants? = { Wants() }, look: @escaping @MainActor (ShopCheck.PageResult) async -> PageKind? = { _ in nil },
         onPage: @escaping @MainActor (Int, Int) -> Void = { _, _ in }) async -> Outcome {
         let lists = await together([name.trimmingCharacters(in: .whitespacesAndNewlines), shopQuery(name, language)]) { try? await search($0) }
         let web = lists.compactMap { $0 }.filter { !$0.wikipedia }
         guard !web.isEmpty else { return .refused }
-        let draft = await run(name: name, hits: web.flatMap(\.hits), home: home, read: read, score: score, onPage: onPage)
-        return draft.all.isEmpty ? .nothing : .found(draft)
+        let draft = await run(name: name, hits: web.flatMap(\.hits), home: home, read: read, score: score, wants: wants, look: look, onPage: onPage)
+        return draft.all.isEmpty ? .nothing(read: draft.read) : .found(draft)
     }
 
     /// Runs `work` on each at once and gives the answers in the order of `items`.
@@ -101,30 +112,39 @@ nonisolated enum ShopNameSearch {
 
     /// Reads one page for each of at most `maxPages` shops among the first `maxResults` links, then judges each against the name with the
     /// decision model's score. A shop that does not price in the person's currency, or says it does not deliver to their country, is left
-    /// out. Without a score, a page with a price is a doubt for the person to tick, unless its name is the same.
+    /// out, and so is a list, and a used one or that of a private person unless `wants` says so. Without a score, a page with a price is a
+    /// doubt for the person to tick, unless its name is the same. So is a page that does not state what the person named, and every page
+    /// when nobody could read their words.
     @MainActor static func run(name: String, hits: [WebHit], home: Home = Home(), read: @escaping @MainActor (String) async -> Result<ShopCheck.PageResult, ShopCheck.PageFault>, score: @escaping @MainActor (String) async -> Double?,
+        wants: @escaping @MainActor () async -> Wants? = { Wants() }, look: @escaping @MainActor (ShopCheck.PageResult) async -> PageKind? = { _ in nil },
         onPage: @escaping @MainActor (Int, Int) -> Void = { _, _ in }) async -> Draft {
         var seen = Set<String>(), hosts = Set<String>(), links: [String] = []
         for h in hits where seen.count < maxResults {
             let u = h.url.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard u.hasPrefix("http://") || u.hasPrefix("https://"), seen.insert(u.split(separator: "#").first.map(String.init) ?? u).inserted else { continue }
+            guard u.hasPrefix("http://") || u.hasPrefix("https://"), !ShopLinks.isSearch(u), seen.insert(u.split(separator: "#").first.map(String.init) ?? u).inserted else { continue }
             if let host = URL(string: u)?.host?.lowercased(), hosts.insert(host).inserted, links.count < maxPages { links.append(u) }
         }
         var shown = Set<String>(), done = 0
+        let fixed = Task { @MainActor in await wants() }
         let count = links.count
         onPage(0, count)
-        let pages = await together(links) { link -> ShopCheck.PageResult? in
+        let got = await together(links) { link -> ShopCheck.PageResult? in
             let page = try? await read(link).get()
             done += 1; onPage(done, count)
             return page
-        }.compactMap { $0 }.filter { !$0.offer.gone && home.fits($0.offer) && shown.insert($0.host).inserted }
+        }.compactMap { $0 }
+        let asked = await withTaskCancellationHandler { await fixed.value } onCancel: { fixed.cancel() }
+        let priced = got.filter { shown.insert($0.host).inserted && !$0.offer.gone && home.fits($0.offer) && (asked?.used == true || !$0.offer.used) }
+        let pages = zip(priced, await together(priced) { await look($0)?.fits(asked) ?? true }).filter(\.1).map(\.0)
         let scores = await together(pages) { await score($0.title.isEmpty ? name : $0.title) }
         let picks = zip(pages, scores).compactMap { page, pct -> Pick? in
             let ticked = pct.map { $0 >= match } ?? sameName(name, page.title)
             let doubtful = pct.map { $0 >= doubt && $0 < match } ?? !ticked
             guard ticked || doubtful else { return nil }
-            return Pick(host: page.host, url: page.url, title: page.title.isEmpty ? name : page.title, offer: page.offer, etag: page.etag, modified: page.modified, ticked: ticked, doubt: doubtful, source: page.source, stated30Cents: page.stated30Cents)
+            let note = asked?.note(title: page.title, url: page.url, facts: page.offer.facts, pieces: page.pieces) ?? "", sure = ticked && asked != nil && note.isEmpty
+            return Pick(host: page.host, url: page.url, title: page.title.isEmpty ? name : page.title, offer: page.offer, etag: page.etag, modified: page.modified, ticked: sure, doubt: !sure, source: page.source, stated30Cents: page.stated30Cents,
+                pieces: page.pieces, unit: page.unit, note: note, takesUsed: asked?.used == true || page.offer.used ? 1 : 0)
         }.sorted { $0.offer.cents + max(0, $0.offer.deliveryCents) < $1.offer.cents + max(0, $1.offer.deliveryCents) }
-        return Draft(name: name, picks: picks.filter { !$0.doubt }, doubts: picks.filter(\.doubt))
+        return Draft(name: name, picks: picks.filter { !$0.doubt }, doubts: picks.filter(\.doubt), read: got.count)
     }
 }

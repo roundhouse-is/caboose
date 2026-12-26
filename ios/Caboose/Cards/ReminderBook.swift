@@ -125,9 +125,11 @@ nonisolated enum ReminderChange {
     private static let answers = 3
 
     /// The reminders that the last answers have set, newest first. `steps` are those of the answers, oldest first.
-    static func cards(_ steps: [[Step]], out: Bool = false) -> [FactCard] {
+    static func cards(_ steps: [[Step]]) -> [FactCard] { made(steps).filter { $0.kind == FactCard.reminder && $0.state != FactCard.out } }
+    /// The cards of reminders and watches under the last answers.
+    static func made(_ steps: [[Step]]) -> [FactCard] {
         var had = Set<String>()
-        return steps.suffix(answers).reversed().flatMap { $0.compactMap(\.card) }.filter { $0.kind == FactCard.reminder && (out || $0.state != FactCard.out) && had.insert($0.ref).inserted }
+        return steps.suffix(answers).reversed().flatMap { $0.compactMap(\.card) }.filter { !$0.lookup && had.insert($0.kind + $0.ref).inserted }
     }
 
     static func corrects(_ r: PlainReminder) -> String {

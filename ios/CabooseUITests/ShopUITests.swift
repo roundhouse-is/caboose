@@ -2,7 +2,7 @@ import XCTest
 
 /// UI tests and acceptance screenshots for phase 1 of Your shopping.
 final class ShopUITests: ScreenTest {
-    private static let seeds = ["start", "empty", "find", "folder", "order", "order_more", "asked", "delivered", "chat", "draft", "deal", "turn", "late", "chat_card", "receipt", "share", "shops", "group", "piece", "alert", "listing"]
+    private static let seeds = ["start", "empty", "find", "folder", "order", "order_more", "asked", "delivered", "chat", "deal", "turn", "late", "chat_card", "receipt", "listing"]
 
     private var shotsFolder: URL {
         let url = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
@@ -49,8 +49,6 @@ final class ShopUITests: ScreenTest {
                 seen("Return until")
             case "chat":
                 seen("Keep this order in Your shopping?")
-            case "draft":
-                seen("Watch it")
             case "deal":
                 seen("Open the shop")
             case "turn":
@@ -61,16 +59,6 @@ final class ShopUITests: ScreenTest {
                 seen("Track the parcel")
             case "receipt":
                 seen("Your receipt")
-            case "share":
-                seen("Watch its price")
-            case "shops":
-                seen("Caboose found 3 shops")
-            case "group":
-                seen("Add a shop")
-            case "piece":
-                seen("Cheaper per pair than last time")
-            case "alert":
-                seen("Is this price alert from Idealo about Tern NV2 2 TB?")
             case "listing":
                 seen("It asks for PayPal Friends")
             case "gift_offer":
@@ -105,7 +93,7 @@ final class ShopUITests: ScreenTest {
                 break
             }
             lightAndDark { shot("\(seed)-\($0)-\(size)") }
-            if large && ["alert", "listing", "group", "piece", "gift_offer", "gift_turn", "gift_settings", "gift_ideas", "gift_lists"].contains(seed) {
+            if large && ["listing", "gift_offer", "gift_turn", "gift_settings", "gift_ideas", "gift_lists"].contains(seed) {
                 for _ in 0..<6 { app.swipeUp() }
                     lightAndDark { shot("\(seed)-end-\($0)-\(size)") }
             }
@@ -193,82 +181,61 @@ final class ShopUITests: ScreenTest {
         app.terminate()
     }
 
-    private static let round1bSeeds = ["share", "shops", "group", "piece", "alert", "listing"]
-    func testRound1bNormal() { captureGroup(large: false, seeds: Self.round1bSeeds) }
-    func testRound1bLargest() { captureGroup(large: true, seeds: Self.round1bSeeds) }
-
-    func testSeededShareShowsWatchItsPriceAndOpensTheSheetWithTheLinkInIt() {
+    /// One tap on a shared link opens the page of its watch, and Undo takes the watch back. The page is on the phone itself, so nothing is read.
+    func testASharedLinkIsWatchedWithOneTap() {
         launchSeed("share", large: false)
         seen("Watch its price")
         tap("Watch its price")
-        seen("Add a watch")
-        let field = app.textFields.firstMatch
-        XCTAssert(field.waitForExistence(timeout: patience))
-        XCTAssertTrue((field.value as? String ?? "").contains("bytehaus.example/p/tern-nv2-2tb"), "the link is not in the sheet: \(String(describing: field.value))")
-        app.terminate()
+        XCTAssert(app.buttons["Undo"].waitForExistence(timeout: patience))
+        app.buttons["Undo"].tap()
+        XCTAssert(app.textViews.firstMatch.waitForExistence(timeout: patience) || app.textFields.firstMatch.exists, "the chat did not come back")
+        XCTAssertFalse(app.buttons["Undo"].exists)
     }
 
-    private func typeAProductName(large: Bool) {
-        launchSeed("share", large: large)
-        seen("Watch its price")
-        tap("Watch its price")
-        seen("Add a watch")
-        XCTAssert(app.textFields.firstMatch.waitForExistence(timeout: patience))
-        // The chat's own box lies behind the sheet: the sheet's field is the one near the top.
-        let field = app.textFields.allElementsBoundByIndex.first { $0.frame.minY > 50 && $0.frame.minY < 400 } ?? app.textFields.firstMatch
-        field.coordinate(withNormalizedOffset: CGVector(dx: 0.97, dy: 0.5)).tap()
-        XCTAssert(app.keyboards.firstMatch.waitForExistence(timeout: patience), "the keyboard did not come up")
-        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 80))
-        // What lay after the cursor shows shorter each time: the cursor goes to its end and that goes too.
-        for _ in 0..<4 where (field.value as? String)?.isEmpty == false {
-            field.coordinate(withNormalizedOffset: CGVector(dx: 0.97, dy: 0.5)).tap()
-            field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 80))
-        }
-        field.typeText("DDR5 32GB")
-        XCTAssertEqual((field.value as? String)?.replacingOccurrences(of: "\u{00A0}", with: " "), "DDR5 32GB", "the space was lost")
-        XCTAssert(button("Find it").waitForExistence(timeout: patience), "a product name reads Find it")
-        lightAndDark { shot("watch-name-\($0)-\(large ? "largest" : "normal")") }
-        app.terminate()
-    }
-
-    /// How Add a watch ends: no search answered, no shop found, and a page that cannot be read.
-    private func captureWatchEnds(large: Bool) {
-        let size = large ? "largest" : "normal"
-        launchSeed("watch_ends", large: large)
+    /// One field starts a watch. The search does not answer at first, then finds nothing, and the watch stays.
+    func testAWatchStartsFromANameWithOneField() {
+        launchSeed("watch_ends", large: false)
         tap("Add a watch")
-        func type(_ text: String) {
-            let field = app.textFields.firstMatch
-            XCTAssert(field.waitForExistence(timeout: patience))
-            field.tap()
-            field.typeText(text)
-        }
-        type("Tern SO-DIMM 2x48 GB")
-        tap("Find it")
-        seen("The web search does not answer right now. Nothing was read.")
-        lightAndDark { ground(isDark: $0 == "dark"); shot("watch-refused-\($0)-\(size)") }
-        tap("Try again")
-        seen("Caboose found no shop with a price for Tern SO-DIMM 2x48 GB.")
-        lightAndDark { ground(isDark: $0 == "dark"); shot("watch-nothing-\($0)-\(size)") }
-        tap("Add a link")
-        type("http://127.0.0.1:1/listing")
-        tap("Read the page")
-        seen("Caboose could not read this page, also not in its browser.")
-        lightAndDark { ground(isDark: $0 == "dark"); shot("watch-unread-\($0)-\(size)") }
-        tap("Open the page")
-        // The browser stands over the sheet, and closing it comes back to the sheet.
-        seen("Do what the page asks, then go back.")
-        XCTAssertFalse(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'in the chat' OR label ==[c] 'Steps'")).firstMatch.exists)
-        lightAndDark { shot("watch-opened-\($0)-\(size)") }
-        // Coming back reads the page again by itself, so the same end offers the page once more.
-        tap("Back to the watch")
-        XCTAssert(button("Open the page").waitForExistence(timeout: patience))
-        app.terminate()
+        write("DDR5 32GB für Café", into: app.textFields.firstMatch)
+        app.buttons["Watch it"].tap()
+        tap("DDR5 32GB für Café")
+        seen("The web search does not answer")
+        tap("Try now")
+        seen("No shop with a price yet")
+        seen("Stop watching")
     }
-    func testWatchEndsNormal() { captureWatchEnds(large: false) }
-    func testWatchEndsLargest() { captureWatchEnds(large: true) }
 
-    func testWatchSheetKeepsASpaceInAProductName() { typeAProductName(large: false) }
-    func testWatchSheetNameLargest() { typeAProductName(large: true) }
+    /// The page of a watch: take a shop out, set a price and stop, each with Undo.
+    func testAWatchPageChangesAndEachChangeGoesBack() {
+        launchSeed("shops", large: false)
+        seen("Orrin T3 headphones, black")
+        tap("Take out Pixelmarkt"); seen("Taken out: Pixelmarkt"); seen("Cheapest of 2 shops")
+        app.buttons["Undo"].tap(); seen("Cheapest of 3 shops")
+        tap("Set a price"); write("80", into: app.textFields.firstMatch)
+        tap("Set the price"); seen("costs 80")
+        app.buttons["Undo"].tap(); seen("clearly cheaper")
+        tap("Stop watching"); seen("Stopped: Orrin T3")
+        app.buttons["Undo"].tap(); XCTAssert(button("Undo").waitForNonExistence(timeout: patience))
+        tap("Orrin T3 headphones, black"); seen("Cheapest of 3 shops")
+    }
+
+    private static let watchSeeds = [("shops", "Pixelmarkt"), ("items", "Teapot Alma"), ("watch_cheaper", "31.50"), ("watch_none", "No shop with a price yet"), ("watch_silent", "The web search does not answer"),
+        ("watch_off", "Web search is off"), ("watch_doubt", "Do any of these fit?"), ("watch_broad", "Many things would fit"), ("watch_link", "No price from this page yet"), ("watch_apart", "Colour not checked"), ("watches", "Rain cape"),
+        ("add_watch", "Rain cape"), ("watch_card", "Open the watch"), ("watch_card_looking", "4 of 9"), ("piece", "Pieces in one pack"), ("draft", "Watch it"), ("share", "Watch its price"), ("alert", "Is this price alert"), ("alert_row", "A price alert mail")]
+    /// Each state of a watch. At the largest text also what is below, a screen at a time.
+    private func captureWatches(large: Bool) {
+        let size = large ? "largest" : "normal"
+        for (seed, text) in Self.watchSeeds {
+            launchSeed(seed == "add_watch" ? "watches" : seed, large: large)
+            XCTAssert(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS[c] %@", text)).firstMatch.waitForExistence(timeout: patience), "\(text) is not on \(seed)")
+            if seed == "add_watch" { tap("Add a watch"); XCTAssert(app.buttons["Watch it"].waitForExistence(timeout: patience)) }
+            lightAndDark { if seed.hasPrefix("watch_card") || seed == "share" { ground(isDark: $0 == "dark") }; shot("\(seed)-\($0)-\(size)") }
+            if large, !["add_watch", "share"].contains(seed) { for i in 1...3 { app.swipeUp(velocity: .slow); shot("\(seed)-dark-\(size)-\(i)") } }
+            app.terminate()
+        }
+    }
+    func testWatchesNormal() { captureWatches(large: false) }
+    func testWatchesLargest() { captureWatches(large: true) }
 
     func testShotsNormal() { captureGroup(large: false) }
     func testShotsLargest() { captureGroup(large: true) }
@@ -381,7 +348,7 @@ final class ShopUITests: ScreenTest {
         let size = large ? "largest" : "normal"
         launchSeed("paypal", large: large)
         seen("Gamma SSD 2 TB")
-        seen("Nothing watched yet. Caboose tells you when a price drops or an item is back in stock.")
+        seen("Nothing watched yet.")
         XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "PayPal")).firstMatch.exists, "the row says how it was paid")
         XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "service@")).firstMatch.exists, "an address is shown")
         XCTAssertEqual(app.buttons.matching(identifier: "Add a watch").count, 1, "Add a watch is repeated")

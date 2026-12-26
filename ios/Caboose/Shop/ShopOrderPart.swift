@@ -323,16 +323,11 @@ struct ShopOrderPart: View {
     var returnInfo: (line: String, source: String, lastDay: Day?)? = nil
 
     @Environment(AppModel.self) private var app
+    @Environment(Router.self) private var router
     @Environment(\.openURL) private var openURL
     @Environment(\.dynamicTypeSize) private var type
     @State private var copied = ""
     @State private var showCalendar = false
-    @State private var watchingItem: ItemWatch?
-    private struct ItemWatch: Identifiable {
-        let id = UUID()
-        let link: String
-        let order: AddWatchSheet.OrderStart
-    }
 
     var body: some View {
         let _ = app.shop.revision
@@ -436,11 +431,6 @@ struct ShopOrderPart: View {
         }
         .sheet(isPresented: $showCalendar) {
             TripCalendar(stops: OrderCalendar.stops(summary))
-        }
-        .sheet(item: $watchingItem) { req in
-            AddWatchSheet(initialLink: req.link, orderStart: req.order) { d in
-                _ = app.shop.addWatch(from: d)
-            }
         }
     }
 
@@ -591,8 +581,7 @@ struct ShopOrderPart: View {
             if let m = raw.firstMatch(of: /(pairs?|pieces?|packs?)/) { return String(m.1).hasSuffix("s") ? String(m.1.dropLast()) : String(m.1) }
             return ""
         }()
-        let ord = AddWatchSheet.OrderStart(orderId: folder.id, name: item.words, qty: max(1, Int(item.label) ?? 1), totalCents: ShopMoney.parseCents(item.value) ?? -1, unit: unit)
-        watchingItem = ItemWatch(link: own, order: ord)
+        app.shop.beginWatch(own.isEmpty ? item.words : own, orderId: folder.id, unit: unit, in: router)
     }
 
     private func detailsList(_ s: OrderSummary) -> some View {

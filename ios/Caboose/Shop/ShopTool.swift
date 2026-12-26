@@ -1,10 +1,10 @@
 import Foundation
 
-/// The shop tool: fixed description, one action drafts or checks and draws a card; never buys, pays or writes to a seller.
+/// The shop tool: fixed description, one action starts or checks and draws a card; never buys, pays or writes to a seller.
 nonisolated enum ShopTool {
     static let name = "shop", label = "Help with shopping"
 
-    static let description = "Shopping help. watch: draft a price watch for one product from its page link or its name; the app shows the draft and the user starts it with a tap. check: check a listing link from a marketplace or a shop for warning signs; the app shows the facts as a card. ideas: show gift ideas for one person as a card, each with a price range and maybe a link; the user keeps the ones they like. track: put the parcel number the user gives on a kept order in Your shopping, so its page can track the parcel; also to change or remove it. Never use it to buy, pay or write to a seller."
+    static let description = "Shopping help. watch: when the user wants to hear when something gets cheaper, start a price watch from its page link or its name; it starts at once, finds the shops itself, checks them once a day, and the user can undo it on the card. Start a watch only when the user asks you to watch or to tell them. To a wish or a hope that something gets cheaper, or a question if a price is good, answer in words only; you may offer a watch. check: check a listing link from a marketplace or a shop for warning signs; the app shows the facts as a card. ideas: show gift ideas for one person as a card, each with a price range and maybe a link; the user keeps the ones they like. track: put the parcel number the user gives on a kept order in Your shopping, so its page can track the parcel; also to change or remove it. Never use it to buy, pay or write to a seller."
 
     static let schema: JSON = {
         let ideaProps = JSON.obj(
@@ -18,14 +18,14 @@ nonisolated enum ShopTool {
             ("items", .obj(("type", .string("object")), ("properties", ideaProps)))
         )
         let props = JSON.obj(
-            ("action", .obj(("type", .string("string")), ("enum", .array([.string("watch"), .string("check"), .string("ideas"), .string("track")])), ("description", .string("watch: draft a price watch for one product from its page link or its name. check: check a listing link for warning signs. ideas: show gift ideas for one person as a card. track: set, change or remove the parcel number and carrier of a kept order, when the user gives one")))),
+            ("action", .obj(("type", .string("string")), ("enum", .array([.string("watch"), .string("check"), .string("ideas"), .string("track")])), ("description", .string("watch: start a price watch from a page link or from the words for a product or a kind of thing. check: check a listing link for warning signs. ideas: show gift ideas for one person as a card. track: set, change or remove the parcel number and carrier of a kept order, when the user gives one")))),
             ("link", .obj(("type", .string("string")), ("description", .string("The product page or listing link the user gave or shared. For track: the carrier's tracking link the user shared")))),
             ("order", .obj(("type", .string("string")), ("description", .string("For track: the kept order, by its product or shop as the user said it")))),
             ("parcel", .obj(("type", .string("string")), ("description", .string("For track: the parcel number, copied sign by sign from the user's message")))),
             ("carrier", .obj(("type", .string("string")), ("description", .string("For track: the carrier the user or their message names, like DHL")))),
             ("remove", .obj(("type", .string("boolean")), ("description", .string("For track: true to take out the parcel number the user gave")))),
-            ("name", .obj(("type", .string("string")), ("description", .string("A product's name, for watch when the user named the product without a link")))),
-            ("mark", .obj(("type", .string("string")), ("description", .string("The price the user named, like 90 EUR")))),
+            ("name", .obj(("type", .string("string")), ("description", .string("For watch without a link: the product or the kind of thing in the user's own words, with the size, colour or material they said")))),
+            ("mark", .obj(("type", .string("string")), ("description", .string("The price the user named, with its currency code, like 90 EUR or 150 USD")))),
             ("for", .obj(("type", .string("string")), ("description", .string("Who the gift is for, as the user said it")))),
             ("ideas", ideas)
         )
@@ -33,49 +33,20 @@ nonisolated enum ShopTool {
     }()
 
     static let tool = Tool(name: name, label: label, icon: "bag", description: description, usual: .auto, parameters: [], schema: schema) { a, c in
-        try await c.shop(a, c.found, c.acted)
+        try await c.shop(a, c)
     }
 }
 
 extension ChatModel {
-    /// Runs one `shop` call: drafts a watch or checks a listing, leaving a card after the answer.
-    func shopAction(_ a: Arguments, found: (@MainActor () async -> FoundLinks.Known)? = nil, _ acted: @MainActor () -> Void = {}) async throws -> String {
+    /// Runs one `shop` call: starts a watch or checks a listing, leaving a card after the answer.
+    func shopAction(_ a: Arguments, found: (@MainActor () async -> FoundLinks.Known)? = nil, show: @MainActor (FactCard) -> Void = { _ in }, _ acted: @MainActor () -> Void = {}) async throws -> String {
         func sources() async -> FoundLinks.Known { if let found { await found() } else { await foundLinks() } }
         let action = a.text("action").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         let rawLink = a.text("link").trimmingCharacters(in: .whitespacesAndNewlines)
         let mark = ShopMoney.parseCents(a.text("mark")) ?? -1
         if action == "watch" {
-            let given = ShopLinks.isLink(rawLink) ? ShopLinks.given(rawLink, await sources())?.url : nil, isLink = given != nil
-            let said = a.text("name").trimmingCharacters(in: .whitespacesAndNewlines)
-            let name = isLink ? "" : (said.isEmpty && !ShopLinks.isLink(rawLink) ? rawLink : said)
-            let result: Result<AddWatchSheet.Draft, ShopCheck.PageFault>
-            if let given {
-                result = await app.shop.fetchDraft(urlString: given, markCents: mark, progress: { [weak self] line in self?.scanning = line })
-            } else {
-                if name.isEmpty { return "Ask the user for the product's link or its name." }
-                if !app.shop.canSearch { return "No web search is set up, so a watch needs the product's link. Ask the user for it." }
-                result = await app.shop.searchName(name, markCents: mark, progress: { [weak self] line in self?.scanning = line })
-            }
-            self.scanning = nil
-            switch result {
-            case .failure(let f):
-                switch f {
-                case .gone: return "The page says this is no longer listed. Tell the user; no watch was drafted."
-                case .noPrice: return isLink ? "Caboose cannot read a price on this page, also not in its browser. The user can open the page and look." : "Caboose found no shop with a price for \(name). Ask the user for the product's link."
-                case .search: return "The web search does not answer right now. Ask the user for the product's link."
-                case .server: return isLink ? "Waiting for your server to read this page." : "The web search does not answer right now. Ask the user for the product's link."
-                case .failed, .robots, .same: return "Caboose could not read this page, also not in its browser. The user can open the page and look."
-                }
-            case .success(let d):
-                let note = ShopDraftNote.watch(title: d.title, product: d.name.isEmpty ? d.title : d.name, url: d.url, host: d.host, offer: d.offer, markCents: d.markCents,
-                    picks: d.picks, orderId: d.orderId, pieces: d.pieces, piecesKnown: d.piecesKnown, unit: d.unit)
-                readShopCards.append((.shopDraft, note.encode()))
-                await app.shop.noteDraft(d)
-                acted()
-                return d.allPicks.count == 1 && !d.allPicks[0].doubt
-                    ? "A draft watch for \(note.title) at \(note.host), \(ShopMoney.euro(note.picks[0].cents)) today, is shown to the user. Nothing is watched until they tap Watch it."
-                    : "A draft watch for \(note.product) at \(note.allPicksCount) shops is shown to the user. Nothing is watched until they tap Watch it."
-            }
+            let given = ShopLinks.isLink(rawLink) ? ShopLinks.given(rawLink, await sources())?.url : nil, said = a.text("name").trimmingCharacters(in: .whitespacesAndNewlines)
+            return await watch(given ?? "", said.isEmpty && !ShopLinks.isLink(rawLink) ? rawLink : said, asked: rawLink, ShopMoney.sum(a.text("mark"), home: ShopNameSearch.Home.of(SearchWhere.phone(app.settings.language).country).currency), show, acted)
         }
         if action == "check" {
             let link = ShopLinks.isLink(rawLink) ? rawLink : a.text("name").trimmingCharacters(in: .whitespacesAndNewlines)
@@ -124,6 +95,46 @@ extension ChatModel {
         return "Error: Use watch, check, ideas or track."
     }
 
+    /// Starts the watch at once and draws its card, then waits for the first look, so that the answer can say what is watched.
+    private func watch(_ link: String, _ name: String, asked: String, _ mark: ShopMoney.Sum?, _ show: @MainActor (FactCard) -> Void, _ acted: @MainActor () -> Void) async -> String {
+        if link.isEmpty, name.isEmpty {
+            return asked.isEmpty ? "Nothing is watched: ask the user what to watch." : "Nothing is watched: no message, web search or page in this chat gave that link. Call again with name, the product in the user's words."
+        }
+        scanning = "Looking in shops"
+        defer { scanning = nil }
+        let shop = app.shop, id = shop.startWatch(link.isEmpty ? name : link, target: mark)
+        // The moment of the start names the watch, also after a backup went to another phone.
+        var card = FactCard(FactCard.watch, at: app.store.priceWatch(id)?.createdAt ?? .now)
+        card.title = name.isEmpty ? ShopName.of(Closed.host(of: link)) : name
+        card.ref = id.uuidString; card.state = FactCard.set
+        show(card)
+        acted()
+        await shop.lookDone(id)
+        guard let s = shop.watchState(id) else {
+            card.state = FactCard.out
+            show(card)
+            return "The user took the watch back. Nothing is watched."
+        }
+        return Self.said(s, searchOn: shop.canSearch)
+    }
+
+    private static func said(_ s: WatchState, searchOn: Bool) -> String {
+        let w = s.watch
+        let hears = w.targetCents >= 0 ? "The user hears when one costs \(WatchRules.money(w.targetCents, w.targetCurrency)) or less."
+            + (s.apart.isEmpty ? "" : " But the shops found price in \(s.apart.joined(separator: ", ")), which Caboose does not compare with \(w.targetCurrency). Tell the user they can set a price in \(s.apart[0]).") : "The user hears when it is at least \(WatchRules.percent) percent under its lowest price so far."
+        let now = switch s.shows(live: false, searchOn: searchOn) {
+        case .items: "Caboose looks once a day. Now: \(s.chat). \(hears)"
+        case .looking: "Caboose is still looking in shops."
+        case .broad: "The words are very wide, so Caboose has not looked in shops yet. Ask the user for more exact words, or they can open the watch and tap Watch anyway."
+        case .off: "Web search is off, so nothing was found yet. The watch stays and looks as soon as the user turns web search on."
+        case .silent: "The web search does not answer right now, so nothing was found yet. The watch stays and tries again by itself."
+        case .doubt: "Caboose is not sure that what it found fits, so nothing is watched yet. The user can open the watch and choose."
+        case .link: WatchFaults.link(ShopCheck.PageFault(word: w.fault)) + " No price is watched yet. The user can open the watch and then the page."
+        case .none: "Caboose found no shop with a price yet. The watch stays and looks again tomorrow. Other words may help."
+        }
+        return "The watch \"\(w.name)\" has started. " + now
+    }
+
     private static func leftOutLine(_ n: Int) -> String {
         n == 0 ? "" : " \(n == 1 ? "1 link was" : "\(n) links were") left out: no web search or page read in this chat gave \(n == 1 ? "it" : "them"), or it was a page of search results. Do not give such a link in the answer."
     }
@@ -156,11 +167,4 @@ extension ChatModel {
         let track = kept || !carrier.isEmpty ? " The order page shows Track the parcel." : " No carrier is known, so the page shows the number to copy and no Track button."
         return "Parcel \(parcel)\(carrier.isEmpty ? "" : " with \(carrier)") is now on the order \(name).\(track)\(linkLine)"
     }
-}
-
-extension ShopDraftNote {
-    var allPicksCount: Int { picks.count }
-}
-extension ShopDesk {
-    func noteDraft(_ draft: AddWatchSheet.Draft) {}
 }

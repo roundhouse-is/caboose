@@ -106,15 +106,17 @@ nonisolated struct ShopPrice: Codable, Equatable, Identifiable, Sendable {
     var stated30Cents: Int
     /// The alert mail's key for a price from mail.
     var ref: String
+    /// The shop said that it is sold out.
+    var sold = false
 
     var totalCents: Int { deliveryCents >= 0 ? cents + deliveryCents : cents }
 
-    init(id: Int, at: Date, cents: Int, deliveryCents: Int, listCents: Int, currency: String, source: String, stated30Cents: Int = -1, ref: String = "") {
+    init(id: Int, at: Date, cents: Int, deliveryCents: Int, listCents: Int, currency: String, source: String, stated30Cents: Int = -1, ref: String = "", sold: Bool = false) {
         self.id = id; self.at = at; self.cents = cents; self.deliveryCents = deliveryCents; self.listCents = listCents
-        self.currency = currency; self.source = source; self.stated30Cents = stated30Cents; self.ref = ref
+        self.currency = currency; self.source = source; self.stated30Cents = stated30Cents; self.ref = ref; self.sold = sold
     }
 
-    private enum CodingKeys: String, CodingKey { case id, at, cents, deliveryCents, listCents, currency, source, stated30Cents, ref }
+    private enum CodingKeys: String, CodingKey { case id, at, cents, deliveryCents, listCents, currency, source, stated30Cents, ref, sold }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -127,10 +129,59 @@ nonisolated struct ShopPrice: Codable, Equatable, Identifiable, Sendable {
         source = try c.decode(String.self, forKey: .source)
         stated30Cents = try c.decodeIfPresent(Int.self, forKey: .stated30Cents) ?? -1
         ref = try c.decodeIfPresent(String.self, forKey: .ref) ?? ""
+        sold = try c.decodeIfPresent(Bool.self, forKey: .sold) ?? false
     }
 }
 
-/// A product page watched once a day for price drops.
+/// What the person watches: a product or a kind of thing. Its pages are the `ShopWatch` rows that name it in `groupId`, and a gift idea
+/// names it in `watchId`. It can stand here before its first page.
+@Model final class PriceWatch {
+    var id = UUID()
+    var folderId = UUID()
+    var name = ""
+    /// The words that go to the web search. Empty: nothing is searched.
+    var words = ""
+    /// The page of a link of the person, when the watch began with one.
+    var link = ""
+    var targetCents = -1
+    /// The currency the person named with `targetCents`. Pages in another one are not compared with it.
+    var targetCurrency = "EUR"
+    /// `WatchRules.one`, `WatchRules.each`, or empty while nobody answered.
+    var kind = ""
+    /// `"on"`, `"stopped"` or `"bought"`.
+    var state = "on"
+    var createdAt = Date.now
+    /// Looks for more shops by itself. False for a link and for a watch from before, until the person asks for it.
+    var more = true
+    /// The day of the next look, as 2027-01-09.
+    var nextDay = ""
+    /// How many looks in a row found nothing.
+    var empty = 0
+    /// The last look that a web search answered.
+    var lookedAt: Date?
+    /// How the last look ended, see `fault`.
+    var problem = ""
+    /// Pages read by the last look.
+    var read = 0
+    var stillAt: Date?
+    /// The order of something bought before, whose price for each piece is compared.
+    var orderId: UUID?
+    var unit = ""
+
+    /// Empty, `WatchRules.stopped`, `.nothing`, `.silent`, `.broad`, `.off`, or why the page of `link` cannot be read. Not a stored name: Core
+    /// Data has an `isFault` of its own.
+    var fault: String { get { problem } set { problem = newValue } }
+    var isOn: Bool { state == "on" }
+
+    init(id: UUID = UUID(), folderId: UUID, name: String, words: String = "", link: String = "", targetCents: Int = -1, targetCurrency: String = "EUR", kind: String = "", state: String = "on", createdAt: Date = .now,
+         more: Bool = true, nextDay: String = "", empty: Int = 0, lookedAt: Date? = nil, fault: String = "", read: Int = 0, stillAt: Date? = nil, orderId: UUID? = nil, unit: String = "") {
+        self.id = id; self.folderId = folderId; self.name = name; self.words = words; self.link = link; self.targetCents = targetCents; self.targetCurrency = targetCurrency; self.kind = kind; self.state = state
+        self.createdAt = createdAt; self.more = more; self.nextDay = nextDay; self.empty = empty; self.lookedAt = lookedAt; problem = fault; self.read = read; self.stillAt = stillAt
+        self.orderId = orderId; self.unit = unit
+    }
+}
+
+/// One shop page of a `PriceWatch`, read once a day.
 @Model final class ShopWatch {
     var id = UUID()
     var folderId = UUID()
@@ -138,10 +189,14 @@ nonisolated struct ShopPrice: Codable, Equatable, Identifiable, Sendable {
     var host = ""
     var title = ""
     var currency = "EUR"
-    /// `-1` when the person left the target price empty.
+    /// Only in rows and backups from before `PriceWatch`, as is `stillAt`.
     var markCents = -1
-    /// `"on"`, `"stopped"`, or `"bought"`.
+    /// `"on"`, `"stopped"`, or one of the two below.
     var state = "on"
+    /// The person took it out. It never comes back by itself.
+    static let out = "out"
+    /// Found, but not sure that it fits. It waits for the person and is not checked.
+    static let doubt = "doubt"
     var createdAt = Date.now
     var checkedAt: Date?
     var etag = ""
@@ -149,7 +204,7 @@ nonisolated struct ShopPrice: Codable, Equatable, Identifiable, Sendable {
     /// Not `fault`: CoreData has an internal Bool `isFault` that collides with a `String` property named `fault` at runtime.
     var problem = ""
     var faultSince: Date?
-    /// The first watch's id when one product is watched at several shops.
+    /// The `PriceWatch` it belongs to.
     var groupId: UUID?
     /// When Still want this? was last answered Keep watching.
     var stillAt: Date?
@@ -157,10 +212,17 @@ nonisolated struct ShopPrice: Codable, Equatable, Identifiable, Sendable {
     var orderId: UUID?
     /// How many pieces are in one pack, 1 when unknown.
     var pieces = 1
-    /// True when the page stated how many pieces are in one pack.
+    /// The page or the person said how many pieces are in one pack.
     var piecesKnown = false
     /// The shop's word for one piece, like pair or piece.
     var unit = ""
+    /// When a later look found it. Nil: it is there from the start, or the person added it.
+    var foundAt: Date?
+    /// What the person named and the page does not state, like Size not checked.
+    var note = ""
+    /// 1: the page may sell a used one, because the person asked for one or gave such a page. 0: only a new one. -1: from before, so the
+    /// next check tells.
+    var takesUsed = -1
     @Attribute(.externalStorage) var priceData = Data()
 
     var fault: String {
@@ -189,6 +251,9 @@ nonisolated struct ShopPrice: Codable, Equatable, Identifiable, Sendable {
         pieces: Int = 1,
         piecesKnown: Bool = false,
         unit: String = "",
+        foundAt: Date? = nil,
+        note: String = "",
+        takesUsed: Int = -1,
         priceData: Data = Data()
     ) {
         self.id = id
@@ -211,6 +276,9 @@ nonisolated struct ShopPrice: Codable, Equatable, Identifiable, Sendable {
         self.pieces = pieces
         self.piecesKnown = piecesKnown
         self.unit = unit
+        self.foundAt = foundAt
+        self.note = note
+        self.takesUsed = takesUsed
         self.priceData = priceData
     }
 
@@ -223,7 +291,7 @@ nonisolated struct ShopPrice: Codable, Equatable, Identifiable, Sendable {
     var isOn: Bool { state == "on" }
 }
 
-/// A verdict deal row produced when a watch check meets a mark or reaches a new lowest price.
+/// A price that a check found cheaper, by the rules of `WatchRules.drops`.
 @Model final class ShopDeal {
     var id = UUID()
     var watchId = UUID()
@@ -235,8 +303,11 @@ nonisolated struct ShopPrice: Codable, Equatable, Identifiable, Sendable {
     /// ISO day `YYYY-MM-DD`, empty when not snoozed.
     var laterUntil = ""
     var gone = false
-    /// `"mark"` or `"lowest"`.
+    /// `mark`, `lowest` or `piece`.
     var verdict = "mark"
+    /// The price without delivery of the lowest check before this one, or -1.
+    var lowCents = -1
+    static let mark = "mark", lowest = "lowest", piece = "piece"
 
     init(
         id: UUID = UUID(),
@@ -248,7 +319,8 @@ nonisolated struct ShopPrice: Codable, Equatable, Identifiable, Sendable {
         lookedAt: Date? = nil,
         laterUntil: String = "",
         gone: Bool = false,
-        verdict: String = "mark"
+        verdict: String = "mark",
+        lowCents: Int = -1
     ) {
         self.id = id
         self.watchId = watchId
@@ -260,6 +332,7 @@ nonisolated struct ShopPrice: Codable, Equatable, Identifiable, Sendable {
         self.laterUntil = laterUntil
         self.gone = gone
         self.verdict = verdict
+        self.lowCents = lowCents
     }
 }
 
@@ -329,9 +402,64 @@ extension Store {
         (try? context.fetch(FetchDescriptor<ShopWatch>(sortBy: [SortDescriptor(\.createdAt)]))) ?? []
     }
 
-    func shopWatches(for folderId: UUID) -> [ShopWatch] {
-        allShopWatches.filter { $0.folderId == folderId }
+    /// Every watch of the person, the newest first.
+    var priceWatches: [PriceWatch] {
+        (try? context.fetch(FetchDescriptor<PriceWatch>(sortBy: [SortDescriptor(\.createdAt, order: .reverse), SortDescriptor(\.id)]))) ?? []
     }
+
+    func priceWatch(_ id: UUID?) -> PriceWatch? {
+        guard let id else { return nil }
+        return try? context.fetch(FetchDescriptor<PriceWatch>(predicate: #Predicate { $0.id == id })).first
+    }
+
+    /// The pages of a watch, also those that stopped, were taken out or wait for the person.
+    func pages(of id: UUID) -> [ShopWatch] {
+        (try? context.fetch(FetchDescriptor<ShopWatch>(predicate: #Predicate { $0.groupId == id }, sortBy: [SortDescriptor(\.createdAt), SortDescriptor(\.id)]))) ?? []
+    }
+
+    /// The pages that are checked: those that are on, of a watch that is on.
+    var watched: [ShopWatch] {
+        let on = Set(priceWatches.filter(\.isOn).map(\.id))
+        return allShopWatches.filter { $0.isOn && ($0.groupId.map(on.contains) ?? false) }
+    }
+
+    /// The drops of the running watches that nobody looked at yet, the newest first.
+    var openDeals: [ShopDeal] {
+        let ids = Set(watched.map(\.id))
+        return allShopDeals.filter { !$0.gone && $0.lookedAt == nil && ids.contains($0.watchId) }
+    }
+
+    /// Gives every watch from before a row of its own, under the id that its pages know it by. It looks for no new shops until the person
+    /// asks. Also after a backup from before. Nothing changes when all have one.
+    func settleWatches() {
+        let all = allShopWatches
+        let known = Set(priceWatches.map(\.id)), bare = all.filter { w in w.groupId.map { !known.contains($0) } ?? true }
+        guard !bare.isEmpty else { return }
+        for (id, pages) in Dictionary(grouping: bare, by: { $0.groupId ?? $0.id }) {
+            guard let first = pages.first(where: { $0.id == id }) ?? pages.first else { continue }
+            let state = pages.contains { $0.state == "on" } ? "on" : pages.contains { $0.state == "bought" } ? "bought" : "stopped"
+            context.insert(PriceWatch(id: id, folderId: first.folderId, name: first.title, words: first.title, targetCents: first.markCents, targetCurrency: first.currency, kind: WatchRules.one, state: state,
+                createdAt: pages.map(\.createdAt).min() ?? first.createdAt, more: false, stillAt: first.stillAt, orderId: first.orderId, unit: first.unit))
+            for p in pages {
+                p.groupId = id
+                // The old form asked for the pieces in a pack of something bought before.
+                if p.orderId != nil { p.piecesKnown = true }
+                // A model may have read a day of delivery as its price, and it read pages in the browser too. So nobody knows what delivery
+                // cost there, nor on the days after without a change, and such a page is read again, even when it did not change.
+                var all = p.prices, read = false
+                if all.contains(where: { $0.source == "model" }) { p.etag = ""; p.modified = "" }
+                for i in all.indices {
+                    if all[i].source != "same" { read = ["model", "browser"].contains(all[i].source) }
+                    if read { all[i].deliveryCents = -1 }
+                }
+                p.prices = all
+            }
+        }
+        let watchOf = Dictionary(all.compactMap { w in w.groupId.map { (w.id, $0) } }, uniquingKeysWith: { a, _ in a })
+        for g in allShopGifts { if let w = g.watchId, !known.contains(w) { g.watchId = watchOf[w] } }
+        try? context.save()
+    }
+
 
     func shopWatch(_ id: UUID) -> ShopWatch? {
         try? context.fetch(FetchDescriptor<ShopWatch>(predicate: #Predicate { $0.id == id })).first

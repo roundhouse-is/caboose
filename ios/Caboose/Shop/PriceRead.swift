@@ -14,6 +14,12 @@ nonisolated enum PriceRead {
         var shipsTo: [String] = []
         /// The schema.org state, like InStock or OutOfStock, empty when not stated.
         var availability = ""
+        /// The shop's data says used, refurbished or damaged.
+        var used = false
+        /// The colour, size and model of its data.
+        var facts: [String] = []
+        /// Sold out for now.
+        var out: Bool { availability == "OutOfStock" }
     }
 
     private static let ldJsonRx = Finder(#"(?is)<script\b[^>]*\btype\s*=\s*["']?application/ld\+json["']?[^>]*>(.*?)</script\s*>"#)
@@ -104,9 +110,23 @@ nonisolated enum PriceRead {
             let listCents = parseListPrice(offer["priceSpecification"])
             let availability = ((offer["availability"] as? String) ?? "").split(separator: "/").last.map(String.init) ?? ""
             return Offer(cents: cents, currency: currency, deliveryCents: deliveryCents, listCents: listCents, title: title,
-                gone: ["SoldOut", "Discontinued"].contains(availability), shipsTo: shipsTo(offer["shippingDetails"]), availability: availability)
+                gone: ["SoldOut", "Discontinued"].contains(availability), shipsTo: shipsTo(offer["shippingDetails"]), availability: availability,
+                used: [offer, product].contains { isUsed($0["itemCondition"]) }, facts: ["color", "size", "model", "mpn"].flatMap { words(product[$0]) })
         }
         return nil
+    }
+
+    private static func isUsed(_ raw: Any?) -> Bool {
+        guard let word = (raw as? String)?.trimmingCharacters(in: .whitespacesAndNewlines).split(separator: "/").last else { return false }
+        return !word.lowercased().hasPrefix("new")
+    }
+
+    /// The text of a value, which may be a list or an object with a name.
+    private static func words(_ raw: Any?) -> [String] {
+        if let s = raw as? String { return s.isBlank ? [] : [s.trimmingCharacters(in: .whitespacesAndNewlines)] }
+        if let n = raw as? NSNumber { return [n.stringValue] }
+        if let list = raw as? [Any] { return list.flatMap(words) }
+        return (raw as? [String: Any]).map { words($0["name"] as? String) } ?? []
     }
 
     private static func shipsTo(_ raw: Any?) -> [String] {

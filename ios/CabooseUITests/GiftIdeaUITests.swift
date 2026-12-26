@@ -23,12 +23,13 @@ final class GiftIdeaUITests: ScreenTest {
         launchSeed("gift_page")
         openIdea("Glass teapot with a warmer")
         XCTAssertFalse(app.buttons["This one"].exists)
-        tap("Watch its price"); seen("Checked once a day"); seen("Watching its price")
-        tap("Undo"); gone("Checked once a day")
-        tap("Watch its price"); seen("Stop watching")
+        tap("Watch these prices"); seen("Watching 3 items"); seen("Stop watching")
+        tap("Undo"); gone("Stop watching")
+        tap("Watch these prices"); seen("Stop watching")
         tap("Bought it"); seen("Which one did you buy?")
-        app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Teapot Fjord with a warmer")).allElementsBoundByIndex.last?.tap()
-        seen("Its price is no longer watched."); seen("Not bought")
+        // The row of the watch under the sheet also says the delivery.
+        app.buttons["Teapot Fjord with a warmer, 39.50\u{A0}€ at Kanneundkrug"].tap()
+        seen("Its prices are no longer watched."); seen("Not bought")
         XCTAssertFalse(app.buttons["Open the shop"].exists, "a bought idea has no red button")
         tap("Undo"); seen("Stop watching")
     }
@@ -120,7 +121,7 @@ final class GiftIdeaUITests: ScreenTest {
     }
     private func others(_ picture: (String, String, String, () -> Void) -> Void) {
         func state(_ idea: String, _ name: String, _ text: String) { picture(idea, name, text, {}) }
-        state("Bread knife with an olive wood handle", "watched", "Checked once a day")
+        state("Bread knife with an olive wood handle", "watched", "Stop watching")
         state("Merino hiking socks", "bought", "You bought")
         state("Harbour Lanterns board game", "given", "Not given")
         state("Rain cape for the bike", "second-look-failed", "The web search did not answer")

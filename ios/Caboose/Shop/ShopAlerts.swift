@@ -10,7 +10,7 @@ extension ShopDesk {
         guard let read = await ShopReads.alertRead(app, text: mail.text), read.cents >= 0 else { return }
         guard let (shopping, _) = app.store.shoppingFolder(), shopping.state == .kept else { return }
         let keptIds = Set(app.store.everyFolder.filter { $0.state == .kept }.map(\.id))
-        let watches = app.store.allShopWatches.filter { $0.isOn && keptIds.contains($0.folderId) }
+        let watches = app.store.watched.filter { keptIds.contains($0.folderId) }
         guard !watches.isEmpty else { return }
         let remembered = app.store.allShopAlerts.filter { $0.state == "yes" || $0.state == "no" }.map { AlertMatch.Remembered(sender: $0.sender, title: $0.title, state: $0.state, watchId: $0.watchId?.uuidString ?? "") }
         let ws = watches.map { AlertMatch.Watch(id: $0.id.uuidString, title: $0.title, url: $0.url) }
@@ -63,32 +63,16 @@ extension ShopDesk {
         let nextId = (list.map(\.id).max() ?? 0) + 1
         list.append(ShopPrice(id: nextId, at: at, cents: read.cents, deliveryCents: -1, listCents: -1, currency: read.currency, source: "mail", stated30Cents: -1, ref: ref))
         watch.prices = list
-        let deal = judge(watch, now: now)
-        try? app.store.context.save()
-        if let deal {
-            _ = await ShopBell.notifyIfNeeded(deals: [(deal, watch.title)], defaults: app.defaults, now: now)
-        }
-        bump()
+        await judge(watch, now: now)
     }
 
-    /// Judges the newest price row and adds a deal when it is one.
-    @discardableResult
-    func judge(_ watch: ShopWatch, now: Date = .now) -> ShopDeal? {
-        guard let latest = watch.latestPrice else { return nil }
-        let total = latest.totalCents
-        let existing = app.store.shopDeals(for: watch.id)
-        for d in existing where !d.gone && total > d.cents { d.gone = true }
-        let points = watch.prices.map { Verdict.Point(day: Day($0.at, .current), cents: $0.cents, deliveryCents: $0.deliveryCents, source: $0.source) }
-        let piece = orderPiece(watch.orderId)
-        let v = Verdict.of(record: points, markCents: watch.markCents, listCents: latest.listCents, toldCents: existing.map(\.cents),
-            stated30Cents: latest.stated30Cents, pieces: watch.pieces, unit: watch.unit,
-            orderTotalCents: piece?.totalCents ?? -1, orderPieces: piece?.qty ?? 1, orderDay: piece?.day.iso ?? "")
-        if v.deal {
-            let deal = ShopDeal(watchId: watch.id, priceId: latest.id, cents: total, at: now, toldAt: now, verdict: v.verdict)
-            app.store.context.insert(deal)
-            return deal
-        }
-        return nil
+    /// Judges the newest price row of a page with the rest of its watch.
+    func judge(_ watch: ShopWatch, now: Date = .now) async {
+        goneAbove(watch)
+        if let w = app.store.priceWatch(watch.groupId) { judge(w, now: now) }
+        try? app.store.context.save()
+        await tellDrops(now: now)
+        bump()
     }
 
     func answerAlert(_ alert: ShopAlert, yes: Bool, now: Date = .now) async {
@@ -106,11 +90,6 @@ extension ShopDesk {
             list.append(ShopPrice(id: nextId, at: alert.at, cents: alert.cents, deliveryCents: -1, listCents: -1, currency: alert.currency, source: "mail", stated30Cents: -1, ref: alert.mailKey))
             watch.prices = list
         }
-        let deal = judge(watch, now: now)
-        try? app.store.context.save()
-        if let deal {
-            _ = await ShopBell.notifyIfNeeded(deals: [(deal, watch.title)], defaults: app.defaults, now: now)
-        }
-        bump()
+        await judge(watch, now: now)
     }
 }

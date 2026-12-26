@@ -116,8 +116,8 @@ struct ToolContext {
     var lookupMail: @MainActor @Sendable (Day, Day, String) async -> DayLookup.Mail = { _, _, _ in .notSearched("No mail account is connected.") }
     /// Stands in for EventKit in tests and seeded chats. Nil reads the phone's calendars.
     var lookupCalendar: (@MainActor @Sendable (CalendarRead.Window, String) async -> CalendarRead.Reading)?
-    /// The shop tool: drafts a watch or checks a listing and leaves its card in the chat. The last is `acted`.
-    var shop: @MainActor (Arguments, @escaping @MainActor () async -> FoundLinks.Known, @escaping @MainActor () -> Void) async throws -> String = { _, _, _ in "error: shopping is not available here." }
+    /// The shop tool: starts a watch or checks a listing and leaves its card in the chat.
+    var shop: @MainActor (Arguments, ToolContext) async throws -> String = { _, _ in "error: shopping is not available here." }
     /// The doctors tool: plans a search the person starts, then shows one card per doctor in the chat.
     var doctors: @MainActor (Arguments) async throws -> String = { _ in "error: doctors are not available here." }
     /// The id of the call that runs.
