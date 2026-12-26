@@ -1181,7 +1181,7 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
                                 if (liveWeather == null || !WeatherTool.alone(lt.steps)) StepsView(lt.steps, startOpen = true, live = true, chat = convId, temporary = temporary)
                                 val liveCards = remember(lt.steps) { CardsAside.placed(lt.steps, "") }
                                 lt.steps.filterIndexed { i, it -> it.decision.isNotBlank() && it.status != "running" && it.status != "waiting" && (it.card?.kind != FactCard.REMINDER || liveCards.none { c -> c.id == "$i" }) }.forEach { step -> Receipt(step, onUndo = if (step.undo.isNotBlank()) ({ vm.undoChange(null, step) }) else null) }
-                                remember(lt.text) { CalendarText.shown(CardText.soFar(lt.text)) }.let { if (it.isNotBlank()) Markdown(it) }
+                                remember(lt.text) { CalendarText.shown(CardText.soFar(lt.text)) }.let { if (it.isNotBlank()) Markdown(it, written = true, ended = lt.ended) }
                                 AnswerCards(lt.steps, liveCards, live = true, say = { vm.notice.tryEmit(it) }, onAsk = vm::askAbout)
                                 val liveHasAnswer = lt.text.isNotBlank()
                                 // A page being read shows in the steps; it joins the source line with the answer.

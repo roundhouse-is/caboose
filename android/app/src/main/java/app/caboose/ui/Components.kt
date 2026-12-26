@@ -448,8 +448,9 @@ class OwnLinks(val start: String, val open: (String) -> Unit)
 /** A saved chat that an answer names, see [app.caboose.agent.PastChats]. */
 internal val ToChat = OwnLinks(app.caboose.agent.PastChats.SCHEME) { app.caboose.surfaces.Links.toChat(it.removePrefix(app.caboose.agent.PastChats.SCHEME)) }
 
-@Composable fun Markdown(text: String, modifier: Modifier = Modifier, color: Color = C.text, own: OwnLinks? = ToChat) =
-    Blocks(remember(text) { parseBlocks(text) }, modifier, color, own)
+/** [written]: the text is still coming in. [ended]: nothing more comes to its last line. */
+@Composable fun Markdown(text: String, modifier: Modifier = Modifier, color: Color = C.text, own: OwnLinks? = ToChat, written: Boolean = false, ended: Boolean = false) =
+    CompositionLocalProvider(LocalWritten provides written) { Blocks(remember(text, written, ended) { parseBlocks(if (written) TableShape.settled(text, ended) else text) }, modifier, color, own) }
 
 private val Block.box get() = this is Block.Bullet && ticked != null
 
@@ -459,7 +460,8 @@ internal class PageStyle(val firstBox: Int = 0, val onTick: ((Int) -> Unit)? = n
 @Composable internal fun Blocks(blocks: List<Block>, modifier: Modifier = Modifier, color: Color = C.text, own: OwnLinks? = ToChat, page: PageStyle? = null) {
     var opening by remember { mutableStateOf<String?>(null) }
     val link = C.accentText
-    @Composable fun line(t: String) = remember(t, link, own) { inline(t, link, own?.start) { if (own != null && it.startsWith(own.start)) own.open(it) else opening = it } }
+    fun go(to: String) { if (own != null && to.startsWith(own.start)) own.open(to) else opening = to }
+    @Composable fun line(t: String, links: Boolean = true) = remember(t, link, own, links) { inline(t, link, own?.start, if (links) ::go else null) }
     opening?.let { OpenLink(it) { opening = null } }
     // Words with a link in them are no stop of their own for a screen reader, which then leaves them out where they stand.
     val chips = LocalChips.current ?: rememberChips()
@@ -495,7 +497,7 @@ internal class PageStyle(val firstBox: Int = 0, val onTick: ((Int) -> Unit)? = n
                         Words(line(b.text), style = T.body, color = C.text2, modifier = Modifier.drawBehind { drawRect(bar, size = Size(3.dp.toPx(), size.height)) }.padding(start = 14.dp).then(stop(b.text)))
                     }
                 }
-                is Block.Table -> TableBlock(b) { line(it) }
+                is Block.Table -> TableBlock(b, own?.start, ::go) { t, links -> line(t, links) }
                 is Block.Note -> Words(buildAnnotatedString { append(b.mark + " "); append(line(b.text)) }, style = T.small, color = C.text2, modifier = stop(b.text))
                 is Block.Picture -> if (page != null) page.picture(b) else AnswerPicture(b) { Text(line(if (b.src.startsWith("http")) "[${b.alt}](${b.src})" else b.alt), style = T.body, color = color, modifier = stop(b.alt)) }
                 Block.Rule -> Box(Modifier.fillMaxWidth().padding(vertical = 4.dp).height(1.dp).background(C.line))
@@ -523,8 +525,8 @@ internal class PageStyle(val firstBox: Int = 0, val onTick: ((Int) -> Unit)? = n
     }
 }
 
-/** [link] styles a tappable address; [onLink] gets the whole of it. */
-private fun inline(s: String, link: Color, own: String?, onLink: (String) -> Unit): AnnotatedString = buildAnnotatedString {
+/** [link] styles a tappable address; [onLink] gets the whole of it. Without [onLink] an address is only its words. */
+private fun inline(s: String, link: Color, own: String?, onLink: ((String) -> Unit)?): AnnotatedString = buildAnnotatedString {
     parseInline(s, own = own).forEach { r ->
         val url = r.url
         val chip = r.text.trim().takeIf { r.code && url == null && it.isNotEmpty() }
@@ -532,7 +534,7 @@ private fun inline(s: String, link: Color, own: String?, onLink: (String) -> Uni
             fontFamily = if (r.code) Mono else null, fontSize = if (r.code) 0.9.em else TextUnit.Unspecified, background = if (r.code && chip == null) Color(0x22888880) else Color.Unspecified)
         // Its box is drawn by [Words], from where the words fall.
         if (chip != null) { pushStringAnnotation(CHIP, chip); withStyle(style) { append(CHIP_PAD); append(chip); append(CHIP_PAD) }; pop() }
-        else if (url == null) withStyle(style) { append(r.text) }
+        else if (url == null || onLink == null) withStyle(style) { append(r.text) }
         else withLink(LinkAnnotation.Clickable(url, TextLinkStyles(SpanStyle(color = link, textDecoration = TextDecoration.Underline))) { onLink(url) }) { withStyle(style) { append(r.text) } }
     }
 }

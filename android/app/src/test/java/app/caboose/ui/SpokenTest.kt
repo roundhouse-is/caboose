@@ -18,7 +18,7 @@ class SpokenTest {
         assertEquals("Caboose: Done.", spokenEnd(answer("")))
     }
     @Test fun aValueIsSpokenWithItsColumn() {
-        assertEquals("14:10, Price: 38 euros", spokenRow(listOf("Train", "Price", "Note"), listOf("14:10", "38 euros", "")))
+        assertEquals("14:10. Price: 38 euros", spokenRow(listOf("Train", "Price", "Note"), listOf("14:10", "38 euros", "")))
         assertEquals("38 euros", spokenCell("", "38 euros"))
     }
 }

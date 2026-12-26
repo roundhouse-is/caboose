@@ -112,7 +112,7 @@ private fun down(c: UiShow.Chart) = c.kind == "pie" || c.kind == "range" || (c.k
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ChartBody(c: UiShow.Chart, st: ChartState, whole: Boolean) {
-    if (st.table) { val (cols, rows) = remember(c) { ChartData.table(c) }; TableBody(cols, rows, "", whole); return }
+    if (st.table) { val (cols, rows) = remember(c) { ChartData.table(c) }; TableBody(cols, rows, "", whole, pick = false); return }
     if (c.series.size > 1 && c.kind != "range") FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         c.series.indices.forEach { i -> SeriesName(c, i, i !in st.hidden) { on -> val h = if (on) st.hidden - i else st.hidden + i; if (h.size < c.series.size) st.hidden = h } }
     }

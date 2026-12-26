@@ -68,10 +68,11 @@ internal fun Selectable(blocks: List<Block>, ask: String, files: () -> java.io.F
     val real = LocalClipboardManager.current
     val go by rememberUpdatedState(onAsk)
     val bar = remember(view, ask) { SelectBar(view, ask) }
-    val clip = remember(real, blocks, bar) { SelectClip(real, blocks, bar) { go(it) } }
+    val listed = remember(blocks) { ListedTables() }
+    val clip = remember(real, blocks, bar) { SelectClip(real, blocks, listed, bar) { go(it) } }
     val part = remember(ask) { AskPart(ask) { go(it) } }
     DisposableEffect(bar) { onDispose { bar.hide() } }
-    CompositionLocalProvider(LocalTextToolbar provides bar, LocalClipboardManager provides clip, LocalChartFiles provides files, LocalAskPart provides part) { SelectionContainer(Modifier.stayPut()) { content() } }
+    CompositionLocalProvider(LocalTextToolbar provides bar, LocalClipboardManager provides clip, LocalChartFiles provides files, LocalAskPart provides part, LocalListed provides listed) { SelectionContainer(Modifier.stayPut()) { content() } }
 }
 
 /**
@@ -97,9 +98,9 @@ private fun Modifier.stayPut(): Modifier {
 }
 
 /** Takes what the selection copies. Compose gives the selected words to nothing but the clipboard, so a question about them comes this way too. */
-private class SelectClip(private val real: ClipboardManager, private val answer: List<Block>, private val bar: SelectBar, private val onAsk: (String) -> Unit) : ClipboardManager by real {
+private class SelectClip(private val real: ClipboardManager, private val answer: List<Block>, private val listed: ListedTables, private val bar: SelectBar, private val onAsk: (String) -> Unit) : ClipboardManager by real {
     override fun setText(annotatedString: AnnotatedString) {
-        val t = rejoin(unpadded(annotatedString.text, answer), pieces(answer))
+        val t = rejoin(unpadded(annotatedString.text, answer), pieces(answer, listed.tables))
         if (bar.asking) onAsk(t) else real.setText(AnnotatedString(t))
     }
 }

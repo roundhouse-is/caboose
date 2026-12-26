@@ -31,7 +31,12 @@ private val QUOTE = Regex("^\\s*>\\s?")
 private val TABLE_LINE = Regex("^\\s*\\|?\\s*:?-+:?\\s*(\\|\\s*:?-+:?\\s*)*\\|?\\s*$")
 private val PIPE = Regex("(?<!\\\\)\\|")
 private val BREAK = Regex("<br\\s*/?>")
-private val NUMERIC = Regex("^[-+~<>≈]?\\s?[$€£]?\\d[\\d.,: ]*\\s?(%|[a-zA-Z°/]{1,4})?$")
+private const val MONEY = "(?:[$€£¥₹]|(?<!\\p{L})(?:EUR|USD|GBP|CHF|JPY|CNY|INR|SEK|NOK|DKK|PLN|CZK|HUF|CAD|AUD)(?!\\p{L}))"
+/** Money stands before or after, and the space beside it may be one that does not break. One short word may come first, as in "from €89". */
+private val NUMERIC = Regex("^(?:\\p{L}{1,6}\\.?[\\s\u00A0\u202F](?=.*$MONEY))?[-\u2212+~<>≈]?[\\s\u00A0\u202F]?(?:$MONEY[\\s\u00A0\u202F]?)?\\d[\\d.,: \u00A0\u202F]*(%|[$€£¥₹]|[a-zA-Z°/]{1,4})?$")
+private val ANY_MONEY = Regex(MONEY)
+/** What stands for no value: nothing, a dash or n/a. */
+private val NONE = Regex("^(?:[-\u2010-\u2015\u2212]*|n/a|n\\.a\\.?)$", RegexOption.IGNORE_CASE)
 private const val MAX_DEPTH = 3
 private val BOX = Regex("^\\[([ xX])]\\s+(?=\\S)")
 private val PICTURE = Regex("^\\s*!\\[([^\\]]*)]\\(\\s*<?([^\\s<>]+?)>?(?:\\s+(?:\"[^\"]*\"|'[^']*'))?\\s*\\)\\s*$")
@@ -48,8 +53,11 @@ private fun item(marker: String, text: String, depth: Int): Block.Bullet {
 
 private fun cells(l: String): List<String> = l.trim().removePrefix("|").replace(Regex("(?<!\\\\)\\|$"), "").split(PIPE).map { it.replace("\\|", "|").replace(BREAK, "\n").trim() }
 
-/** The columns that hold only numbers, which line up on the right. */
-internal fun numeric(rows: List<List<String>>): Set<Int> = (0 until (rows.firstOrNull()?.size ?: 0)).filter { i -> rows.all { it[i].isBlank() || NUMERIC.matches(it[i]) } && rows.any { it[i].isNotBlank() } }.toSet()
+/** The columns that hold only numbers, which line up on the right. A dash or n/a says nothing about its column. */
+internal fun numeric(rows: List<List<String>>): Set<Int> = (0 until (rows.firstOrNull()?.size ?: 0)).filter { i ->
+    rows.map { plain(it[i]).trim() }.filterNot(NONE::matches).let { l -> l.isNotEmpty() && l.all(NUMERIC::matches) }
+}.toSet()
+internal fun money(s: String) = ANY_MONEY.containsMatchIn(plain(s))
 
 /** The table that starts at line [at], and the line after it. A row of dashes under the first line is what makes it one. */
 private fun table(lines: List<String>, at: Int): Pair<Block.Table, Int>? {

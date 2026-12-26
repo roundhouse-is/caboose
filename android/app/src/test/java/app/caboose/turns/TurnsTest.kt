@@ -118,6 +118,12 @@ class TurnsTest {
         assertEquals("", start.stepped(step("waiting")).line); assertEquals(LiveTurn.THINKING, LiveTurn().stepped(step("waiting")).stepped(step("denied")).line)
     }
 
+    @Test fun `a text has ended when a step came after it, and goes on when it grows`() {
+        val row = LiveTurn(text = "| Oak | 7 €"); assertFalse(row.ended)
+        val at = row.stepped(listOf(ToolStep("1", "chats", "{}", "running"))); assertTrue(at.ended); assertTrue(at.stepped(listOf(ToolStep("1", "chats", "{}", "done"))).ended)
+        assertFalse(at.copy(text = row.text + "\n| Elm").ended)
+    }
+
     @Test fun `only an answer that began is told, and only a whole one is ready`() {
         assertEquals(End.Ready, End.of(some = true, whole = true, cut = false))
         assertEquals(End.Cut, End.of(some = true, whole = true, cut = true)); assertEquals(End.Cut, End.of(some = true, whole = false, cut = true))

@@ -74,11 +74,13 @@ import java.io.File
 import java.util.UUID
 
 data class GateReq(val step: ToolStep, val summary: String, val decide: CompletableDeferred<Boolean>, val tool: String = "", val yes: String = Approvals.YES, val picks: app.caboose.calendar.DayPicks? = null, val saves: List<String> = emptyList(), val own: String = "")
-data class LiveTurn(val text: String = "", val steps: List<ToolStep> = emptyList(), val gate: GateReq? = null, val working: String = "", /** What the person should know now and not only at the end. */ val note: String = "", val kept: app.caboose.data.TurnLog? = null, /** Documents this answer writes, see [DocLive]. */ val docs: List<DocLive> = emptyList(), /** What [working] says whenever the model is waited for again. */ val waits: String = THINKING, /** The server has sent nothing for a while, see [app.caboose.net.Silence]. */ val quiet: Boolean = false) {
+data class LiveTurn(val text: String = "", val steps: List<ToolStep> = emptyList(), val gate: GateReq? = null, val working: String = "", /** What the person should know now and not only at the end. */ val note: String = "", val kept: app.caboose.data.TurnLog? = null, /** Documents this answer writes, see [DocLive]. */ val docs: List<DocLive> = emptyList(), /** What [working] says whenever the model is waited for again. */ val waits: String = THINKING, /** The server has sent nothing for a while, see [app.caboose.net.Silence]. */ val quiet: Boolean = false, /** The text when the last step came. */ val before: String? = null) {
+    /** The model has gone on to a step, so nothing more comes to the last line of [text]. */
+    val ended get() = before == text
     /** One entry for each document, whatever the number of calls. One without a name came to nothing. */
     fun wrote(d: DocLive) = docs.filter { it.key != d.key && (d.doc == null || it.doc != d.doc) }.let { l -> copy(docs = if (d.name.isEmpty()) l else l + d, working = "", waits = THINKING) }
     /** A card that was answered elsewhere, by a Stop for example, goes when the step moves on. */
-    fun stepped(s: List<ToolStep>) = copy(steps = s, gate = gate?.takeUnless { it.decide.isCompleted }, working = if (busy(s)) "" else if (busy(steps)) waits else working)
+    fun stepped(s: List<ToolStep>) = copy(steps = s, before = text, gate = gate?.takeUnless { it.decide.isCompleted }, working = if (busy(s)) "" else if (busy(steps)) waits else working)
     /** What is said during a step is about that step, and not about the model. */
     fun said(line: String) = copy(working = line, waits = if (busy(steps)) waits else line)
     /** The line that says what is waited for. A step that runs and a question to the person say so themselves. */

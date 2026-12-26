@@ -50,7 +50,7 @@ class SpokenUiTest {
 
     @Test fun aRowOfATableIsOneStop() {
         page.setContent { CabooseTheme("light") { Markdown("| Train | Price |\n|---|---|\n| 14:10 | 38 euros |") } }
-        page.onNodeWithContentDescription("14:10, Price: 38 euros").assertExists()
+        page.onNodeWithContentDescription("14:10. Price: 38 euros").assertExists()
     }
 
     @Test fun wordsWithALinkAreAStop() {

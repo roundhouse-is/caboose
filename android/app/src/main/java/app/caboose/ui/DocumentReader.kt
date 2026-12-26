@@ -202,7 +202,7 @@ private fun DocumentBody(
             }
         }
         else -> {
-            val blocks = remember(p.text) { parseBlocks(p.text) }
+            val blocks = remember(p.text, p.busy) { parseBlocks(if (p.busy) TableShape.settled(p.text) else p.text) }
             val isReport = remember(p.text) { "\nRESEARCH · " in p.text }
             if (isReport) {
                 var checkedOpen by rememberSaveable(p.doc) { mutableStateOf(false) }
@@ -270,7 +270,7 @@ private fun DocumentBody(
                     if ((blocks.firstOrNull() as? Block.Heading)?.level != 1) item("title") { Title() }
                     itemsIndexed(parts) { i, b ->
                         val tick = p.doc?.takeIf { !p.busy && !p.at }?.let { id -> { n: Int -> vm.papers.tick(id, n) } }
-                        Selectable(b, label, vm::sharing, ask) { Blocks(b, Modifier.padding(bottom = 10.dp), page = PageStyle(first[i], tick) { DocumentPicture(it, dir, if (tick == null) null else show) }) }
+                        Selectable(b, label, vm::sharing, ask) { CompositionLocalProvider(LocalWritten provides p.busy) { Blocks(b, Modifier.padding(bottom = 10.dp), page = PageStyle(first[i], tick) { DocumentPicture(it, dir, if (tick == null) null else show) }) } }
                     }
                 }
             }
