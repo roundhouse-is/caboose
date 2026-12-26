@@ -137,14 +137,14 @@ data class BillNote(
     fun madeFrom(from: app.caboose.scan.PaperSource) = copy(medical = from.medical)
     val ready get() = with(bill) {
         val destination = if (scheme == Bill.AU) biller != null && reference != null else account != null
-        kind == Bill.PAY && destination && payee != null && amount != null && differs.isEmpty() && (matched || look.isEmpty())
+        kind == Bill.PAY && destination && payee != null && amount != null && coins.isEmpty() && differs.isEmpty() && (matched || look.isEmpty())
     }
     fun row(chat: String, at: Long, file: String?) = Message(conversationId = chat, role = "system", content = Json.encodeToString(this), createdAt = at, kind = KIND, mediaPath = file)
     fun on(m: Message) = m.copy(content = Json.encodeToString(this))
 
     /** [value] in place of what was read. The code on the bill no longer says the same, so it is not used any more, except as [Bill.withAmount] says. */
     fun type(field: String, value: String): BillNote {
-        val b = if (field == "amount") bill.withAmount(value, bill.currency ?: "EUR", Mark.sum) else bill.copy(raw = null, link = null, rawBefore = null, linkBefore = null); val m = b.marks
+        val b = if (field == "amount") bill.withAmount(value, bill.currency, Mark.sum) else bill.copy(raw = null, link = null, rawBefore = null, linkBefore = null); val m = b.marks
         val next = when (field) {
             "payee" -> b.copy(payee = value, marks = m.copy(payee = Mark.sum))
             "account" -> b.copy(account = value, accounts = emptyList(), wrong = emptyList(), differs = b.differs.filter { it.field != "account" }, marks = m.copy(account = Mark.sum))
@@ -198,6 +198,9 @@ data class BillNote(
         } ?: this
         return when (plain(account)) { plain(d.print) -> pick(d, true); plain(d.code) -> pick(d, false); else -> this }
     }
+
+    /** The person said which currency the bill is in, or null for one that is not in the list. */
+    fun coin(picked: String?): BillNote = copy(bill = bill.withAmount(bill.amount, picked).copy(coins = emptyList()))
 
     /** The person picked what the code says or what the print says, and that is what the bill pays. A sum confirmed on a letter may stand on the card instead of the sum of the code. */
     fun pick(d: Differ, print: Boolean): BillNote = if (print) type(d.field, d.print).let { it.copy(typed = it.typed - d.field) } else {
@@ -264,10 +267,10 @@ object BillSay {
         }
     }
     fun allDetails(b: Bill): String = details(b).joinToString("\n") { it.copy }
-    /** [typed]: the person gave the day, so it is not "from the letter". */
+    /** [typed]: the person gave the day, so it is not "from the bill". */
     fun due(b: Bill, today: LocalDate, typed: Boolean = false): String? = b.due?.let { d ->
         (if (b.late(today)) "This was due on " else "Due ") + date(d, today) + (if (b.late(today) || b.marks.due == Mark.counted || b.marks.due == Mark.printed && !typed) "." else "") +
-            if (b.marks.due == Mark.counted) " Counted from the date of the bill." else if (b.marks.due == Mark.printed && !typed) " From the letter." else ""
+            if (b.marks.due == Mark.counted) " Counted from the date of the bill." else if (b.marks.due == Mark.printed && !typed) " From the bill." else ""
     }
 
     /** The lines above the button, at most one of each kind. */
@@ -284,7 +287,13 @@ object BillSay {
     const val NOTHING = "I found no payment details. Take the photo again, or share the PDF."
     const val POOR = "This phone could not read the picture well, so its words are not used. Take the photo again, flat and in good light, or share the PDF."
     const val MISREAD = "The account number was not read correctly. Type it from the bill."
-    const val NO_SERVER = "There is no code on this bill, and your server is needed to read it. Try again later, or type the details."
+    const val NO_SERVER = "Some details were not found, and your server does not answer. Try again later, or type them from the bill."
+    /** There is no server that could answer later. */
+    const val NOT_SET_UP = "Some details were not found. Type them from the bill."
+    const val WHICH_COIN = "The bill does not say clearly which currency this is. Which one is it?"
+    const val OTHER_COIN = "Another currency"
+    fun coin(code: String): String = when (code) { "EUR" -> "Euro (€)"; "CHF" -> "Swiss francs (CHF)"; "GBP" -> "Pounds (£)"; "USD" -> "US dollars ($)"
+        else -> "${java.util.Currency.getInstance(code).getDisplayName(java.util.Locale.ENGLISH)} ($code)" }
 
     /** The day of a reminder: two days before, or tomorrow when that is over. A bill without a date comes back in three days. */
     fun remindOn(due: String?, today: LocalDate): LocalDate = if (due == null) today.plusDays(3) else maxOf(LocalDate.parse(due).minusDays(2), today.plusDays(1))

@@ -66,7 +66,11 @@ object LetterCheck {
     fun of(answer: String, text: String, today: LocalDate, region: String, known: List<Known> = emptyList(), cut: Boolean = false, /** An answer without a list is worth another try, since it can have lost a right to object. */ bare: Boolean = true): Letter? {
         val o = runCatching { Json.parseToJsonElement(answer.substring(answer.indexOf('{'), answer.lastIndexOf('}') + 1)) as JsonObject }.getOrNull() ?: return null
         if (o["items"] !is JsonArray && !bare) return null
-        val said = (o["items"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }.flatMap(::flat)
+        val said = (o["items"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }.flatMap(::flat).let { l ->
+            // What was paid already asks for nothing, whatever the model made of its total.
+            if (!app.caboose.bills.BillRead.paid(text, today)) l else l.filterNot { it.s("kind").lowercase() == LetterItem.DO && it.s("label").lowercase() == "pay" }
+                .map { if (it.s("kind").lowercase() == LetterItem.MONEY && it.s("label").lowercase() == "asked") JsonObject(it + ("label" to JsonPrimitive("other"))) else it }
+        }
         fun printed(s: String) = s.isNotEmpty() && FolderCheck.find(text, s)?.let { !MailText.suspicious(text.substring(it.first, it.last + 1)) } == true
         val land = o.s("country").uppercase().let { if (it == "UK") "GB" else it }.takeIf { it.length == 2 && it.all(Char::isLetter) && printed(o.s("country_quote")) }
         val country = land ?: region.takeIf { LetterDays.rule(it) != null }.orEmpty()

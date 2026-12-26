@@ -123,10 +123,10 @@ nonisolated enum LetterSums {
         }
         return out
     }
-    /// The amount lines of the total of a bill to pay; none for a credit or a direct debit.
+    /// The amount lines of the total of a bill to pay; none for a credit, a direct debit or a paper that was paid.
     static func totalLinesOf(_ page: String, _ today: Day) -> [String] {
         let kind = BillRead.read([page.components(separatedBy: "\n")], codes: [], today: today.iso).kind
-        return kind == .credit || kind == .collected ? [] : totalLines(page)
+        return kind == .credit || kind == .collected || BillRead.paid(page, today: today.iso) ? [] : totalLines(page)
     }
     /// The currency that stands on a line without an amount, such as a total label.
     static func currencyIn(_ line: String) -> String? {

@@ -111,6 +111,17 @@ nonisolated struct BillSums {
         return o.contains { $0.value == sum && $0.at > at } || (o.map { sum - $0.value } + [sum - o.reduce(0) { $0 + $1.value }]).contains { left in left > 0 && all.contains { $0.value == left } }
     }
 
+    /// True when `sum` was paid already: nothing is left, the same sum stands after it as paid, or the two sums after it are what was given in cash
+    /// and what came back.
+    func paid(_ sum: Int) -> Bool {
+        if settled { return true }
+        guard let at = lines.indices.last(where: { ranks[$0] != nil && of($0) == sum }) else { return false }
+        let after = all.filter { $0.at > at }
+        return taken(sum).contains { $0.value == sum && $0.at > at } || zip(after, after.dropFirst()).contains { given, back in back.value > 0 && given.value - back.value == sum }
+    }
+    /// The paper names a sum as the one that is to pay, and not only as a total.
+    var asks: Bool { best == 0 }
+
     /// Sums right after each other that give `sum`, before it first stands there or on its own line.
     private func runs(_ sum: Int) -> [ArraySlice<Sum>] {
         [all, ends].flatMap { l -> [ArraySlice<Sum>] in

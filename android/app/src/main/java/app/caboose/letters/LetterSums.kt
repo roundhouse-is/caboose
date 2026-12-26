@@ -111,10 +111,10 @@ internal object LetterSums {
     /** The currency that stands on a line without an amount, such as a total label. */
     fun currencyIn(line: String): String? = coin.find(line)?.value?.let(::currency)
 
-    /** The amount lines of the total of a bill to pay; none for a credit or a direct debit. */
+    /** The amount lines of the total of a bill to pay; none for a credit, a direct debit or a paper that was paid. */
     fun totalLinesOf(page: String, today: LocalDate): List<String> {
         val kind = app.caboose.bills.BillRead.read(listOf(page), emptyList(), today).kind
-        return if (kind == app.caboose.bills.Bill.CREDIT || kind == app.caboose.bills.Bill.COLLECTED) emptyList() else totalLines(page)
+        return if (kind == app.caboose.bills.Bill.CREDIT || kind == app.caboose.bills.Bill.COLLECTED || app.caboose.bills.BillRead.paid(page, today)) emptyList() else totalLines(page)
     }
 
     /**

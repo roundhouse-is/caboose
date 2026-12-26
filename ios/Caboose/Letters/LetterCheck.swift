@@ -55,7 +55,9 @@ nonisolated enum LetterCheck {
     /// counts as none, because it can have lost a right to object and is worth another try.
     static func of(_ answer: String, _ text: String, today: Day, region: String, known: [Known] = [], cut: Bool = false, bare: Bool = true) -> Letter? {
         guard let a = answer.firstIndex(of: "{"), let z = answer.lastIndex(of: "}"), a < z, let o = JSON.parse(String(answer[a...z])), o.fields != nil, o["items"]?.items != nil || bare else { return nil }
-        let all = (o["items"]?.items ?? []).filter { $0.fields != nil }.flatMap(flat), whole = text as NSString
+        // What was paid already asks for nothing, whatever the model made of its total.
+        let settled = BillRead.paid(text, today: today.iso)
+        let all = (o["items"]?.items ?? []).filter { $0.fields != nil }.flatMap(flat).filter { !settled || said($0, "kind").lowercased() != "do" || said($0, "label").lowercased() != "pay" }, whole = text as NSString
         func printed(_ s: String) -> Bool { !s.isEmpty && FolderCheck.find(text, s).map { !MailText.suspicious(whole.substring(with: $0)) } == true }
         let named = said(o, "country").uppercased() == "UK" ? "GB" : said(o, "country").uppercased()
         let land = named.count == 2 && named.allSatisfy(\.isLetter) && printed(said(o, "country_quote")) ? named : nil
@@ -75,7 +77,8 @@ nonisolated enum LetterCheck {
         let about = MailText.header(said(o, "about")), says = !MailText.suspicious(about) && runs(text).isSuperset(of: runs(about)) ? about : ""
         var talks = !heard.isEmpty || MailText.suspicious(text), items: [LetterItem] = []
         for i in all {
-            let raw = String(said(i, "quote").prefix(600)), quote = days(raw), label = String(said(i, "label").lowercased().prefix(while: \.isLetter)), words = short(MailText.header(said(i, "words")))
+            let raw = String(said(i, "quote").prefix(600)), quote = days(raw), named = String(said(i, "label").lowercased().prefix(while: \.isLetter)), words = short(MailText.header(said(i, "words")))
+            let label = settled && named == "asked" ? "other" : named
             guard !quote.isEmpty else { continue }
             if FolderCheck.find(fairPage, quote) == nil, FolderCheck.find(page, quote) != nil { talks = true; continue }
             guard let kind = LetterItem.Kind(rawValue: said(i, "kind").lowercased()), kind != .day else { continue }

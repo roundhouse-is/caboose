@@ -21,7 +21,10 @@ nonisolated struct Bill: Codable, Equatable, Sendable {
     var particulars = Field(), codeField = Field(), biller = Field()
     /// nz (New Zealand account), au (BPAY) or upi (a UPI code), nil for the euro codes.
     var scheme: String?
+    /// Blank while the paper leaves it open, see `coins`.
     var currency = "EUR"
+    /// The currencies that the person picks from when the paper leaves it open.
+    var coins: [String]?
     /// Several accounts with a right sum, of which the person picks one, and those that were misread.
     var accounts: [String] = [], wrong: [String] = []
     var differs: [Differ] = [], abroad: Abroad?
@@ -72,6 +75,7 @@ nonisolated struct Bill: Codable, Equatable, Sendable {
         let old = amount.value, coin = currency ?? self.currency, changed = value != old || coin != self.currency, cut = amount.cut
         amount = .init(value, mark)
         if value == old { amount.cut = cut }
+        if currency != nil { coins = nil }
         if let currency, currency != self.currency {
             // The open question is about the sum of the code, which stays in its own currency.
             for i in differs.indices where differs[i].field == "amount" && differs[i].currency == nil { differs[i].currency = self.currency }
@@ -150,7 +154,10 @@ nonisolated enum BillRead {
 
         var b = words(lines, text, today)
         guard let p = payments.first else {
-            if b.amount.value == nil, b.account.value == nil, b.accounts.isEmpty, b.wrong.isEmpty, b.biller.value == nil { b.kind = .nothing }
+            let somewhere = b.account.value != nil || !b.accounts.isEmpty || !b.wrong.isEmpty || b.biller.value != nil, paid = b.kind == .pay && paid(lines, today)
+            // Many bills name no account that a transfer takes. A sum alone, without a day or a word that asks for it, stands on any paper.
+            if !somewhere, b.amount.value == nil || b.kind == .pay && (paid || b.due.value == nil && !BillSums(lines).asks) { b = Bill(); b.kind = .nothing }
+            if paid { b.kind = .nothing }
             return b
         }
         b.use(p)
@@ -161,6 +168,9 @@ nonisolated enum BillRead {
         b.abroad = abroad(b.account.value, text)
         return b
     }
+    /// True for a receipt or another paper that says that its sum was paid. One with a day to pay by still asks for it.
+    static func paid(_ text: String, today: String) -> Bool { paid(text.components(separatedBy: "\n").map(tidy).filter { !$0.isEmpty }, today) }
+    private static func paid(_ lines: [String], _ today: String) -> Bool { due(lines, today) == nil && total(lines).map { BillSums(lines).paid($0.cents) } == true }
     private static let anyLabel = Finder(#"(?i)\b(particulars?|code|biller|ref|reference|crn|account|name|payee|amount|due|total)\b"#)
     private static func labelled(_ re: Finder, _ lines: [String]) -> String? {
         for (i, l) in lines.enumerated() {
@@ -186,7 +196,7 @@ nonisolated enum BillRead {
     private static let bpayBiller = Finder(#"(?i)^\s*(?:bpay\s+)?biller(?:\s+(?:code|no\.?|number))?\b\s*:?\s*(.*)$"#)
     private static let bpayRef = Finder(#"(?i)^\s*(?:ref|reference|customer\s+reference(?:\s+number)?|crn)\b\s*:?\s*(.*)$"#)
     private static func localCurrency(_ printed: String, _ text: String, _ local: String) -> String {
-        if !coins.hit(text) && printed == "EUR" { return local }
+        if printed.isEmpty { return local }
         if printed == "USD" && !text.uppercased().contains("USD") && text.contains("$") { return local }
         return printed
     }
@@ -209,7 +219,7 @@ nonisolated enum BillRead {
             b.scheme = "au"; b.payee = .init(payee(lines), .compare); b.biller = .init(biller, .compare)
             let ref = digitsAt(bpayRef, lines, 2...20) ?? reference(lines, text)?.value
             b.reference = .init(ref, .compare)
-            if let t = total(lines) { b.amount = .init(BillCheck.amount(cents: t.cents), t.adds ? .adds : .compare); b.currency = localCurrency(t.currency, text, "AUD") }
+            if let t = total(lines) { b.amount = .init(BillCheck.amount(cents: t.cents), t.adds ? .adds : .compare); b.currency = localCurrency(t.currency, text, "AUD") } else { b.currency = "AUD" }
             if let d = due(lines, today) { b.due = .init(d.day, d.counted ? .counted : .printed) }
             b.keep = .ask
             return b
@@ -225,7 +235,7 @@ nonisolated enum BillRead {
             b.reference = .init(ref.map { String($0.prefix(12)) }, .compare)
             b.particulars = .init(labelled(nzParticulars, lines).map { String($0.prefix(12)) }, .compare)
             b.codeField = .init(labelled(nzCode, lines).map { String($0.prefix(12)) }, .compare)
-            if let t = total(lines) { b.amount = .init(BillCheck.amount(cents: t.cents), t.adds ? .adds : .compare); b.currency = localCurrency(t.currency, text, "NZD") }
+            if let t = total(lines) { b.amount = .init(BillCheck.amount(cents: t.cents), t.adds ? .adds : .compare); b.currency = localCurrency(t.currency, text, "NZD") } else { b.currency = "NZD" }
             if let d = due(lines, today) { b.due = .init(d.day, d.counted ? .counted : .printed) }
             b.keep = .ask
             return b
@@ -234,12 +244,19 @@ nonisolated enum BillRead {
         if found.good.isEmpty { b.wrong = found.bad }
         b.payee = .init(payee(lines), .compare)
         if let r = reference(lines, text) { b.reference = .init(r.value, r.sum ? .sum : .compare) }
-        if let t = total(lines) { b.amount = .init(BillCheck.amount(cents: t.cents), t.adds ? .adds : .compare); b.currency = t.currency }
+        let t = total(lines)
+        if let t { b.amount = .init(BillCheck.amount(cents: t.cents), t.adds && !t.currency.isEmpty ? .adds : .compare) }
+        // Without a printed currency the account gives one, and a person has to look.
+        let printed = t?.coins ?? BillCoin.of(text), account = found.good.first.map { String($0.prefix(2)) } ?? ""
+        let coins = !printed.isEmpty ? printed : euro.contains(account) ? ["EUR"] : BillCoin.usual
+        b.currency = coins.count == 1 ? coins[0] : ""
+        b.coins = coins.count == 1 ? nil : coins
         if let d = due(lines, today) { b.due = .init(d.day, d.counted ? .counted : .printed) }
         b.abroad = abroad(b.account.value, text)
         b.keep = .ask
         return b
     }
+    private static let euro: Set<String> = ["AD", "AT", "BE", "BG", "CY", "DE", "EE", "ES", "FI", "FR", "GR", "HR", "IE", "IT", "LT", "LU", "LV", "MC", "MT", "NL", "PT", "SI", "SK", "SM"]
     /// One line with single gaps. A row of a table has bars.
     static func tidy(_ s: String) -> String { s.replacingOccurrences(of: "|", with: " ").split(whereSeparator: \.isWhitespace).joined(separator: " ") }
 
@@ -284,16 +301,18 @@ nonisolated enum BillRead {
 
     // MARK: Amount
 
-    /// Whether the paper prints a currency at all. Without one the rules say euro.
-    static func coined(_ text: String) -> Bool { coins.hit(text) }
+    /// Whether the paper prints a currency at all.
+    static func coined(_ text: String) -> Bool { !BillCoin.of(text).isEmpty }
     /// What the sums on `text` say of each other.
     static func sums(_ text: String) -> BillSums { BillSums(text.components(separatedBy: "\n").map(tidy).filter { !$0.isEmpty }) }
     /// The total with its tax, when both stand on one line, such as "Gesamtbetrag 48,50 EUR inkl. 7,74 EUR MwSt". The card of a bill asks about such a line.
     static func gross(_ text: String) -> String? { total(text)?.gross.map { BillCheck.amount(cents: $0) } }
-    private static func total(_ text: String) -> (cents: Int, adds: Bool, currency: String, gross: Int?)? { total(text.components(separatedBy: "\n").map(tidy).filter { !$0.isEmpty }) }
+    /// `coins` is what its currency can be, see `BillCoin`, and `currency` is blank when that is not one.
+    typealias Total = (cents: Int, adds: Bool, coins: [String], currency: String, gross: Int?)
+    private static func total(_ text: String) -> Total? { total(text.components(separatedBy: "\n").map(tidy).filter { !$0.isEmpty }) }
     /// The labelled total, and whether the bill confirms it: the lines before it add up to it, or it stands on a second place. `gross` is the largest sum on its line, when the others there are its net sum and its tax.
-    static func total(_ lines: [String]) -> (cents: Int, adds: Bool, currency: String, gross: Int?)? {
-        let francs = lines.contains { $0.contains("CHF") }, each = lines.map { BillCheck.amounts($0, spaces: francs) }
+    static func total(_ lines: [String]) -> Total? {
+        let francs = lines.contains { gapped.hit($0) }, each = lines.map { BillCheck.amounts($0, spaces: francs) }
         let paper = BillSums(lines), ranks = lines.map(paper.rank)
         for rank in 0...3 {
             var hits: [(cents: Int, at: Int, after: String, next: String)] = []
@@ -309,15 +328,15 @@ nonisolated enum BillRead {
                 var sum = 0, adds = all.count { $0 == c } > 1
                 for (n, a) in all[..<first].reversed().enumerated() { sum += a; if n > 0, sum == c { adds = true } }
                 if each[lineAt].count > 1 { adds = false }
-                return (c, adds, currency(after + " " + next) ?? currency(l) ?? currency(lines.joined(separator: " ")) ?? "EUR", BillSums.taxed.hit(l) ? each[lineAt].max() : nil)
+                let coins = BillCoin.at(c, l, next.isEmpty || lineAt == 0 ? "" : lines[lineAt - 1], lines.joined(separator: "\n"))
+                return (c, adds, coins, coins.count == 1 ? coins[0] : "", BillSums.taxed.hit(l) ? each[lineAt].max() : nil)
             }
         }
         return nil
     }
+    /// Where a gap stands between the thousands, as in "1 949.75".
+    private static let gapped = Finder(#"CHF|CZK|Kč|PLN|zł|SEK|NOK|DKK|\d\s?kr\b"#)
     private static let coins = Finder(#"€|\bEUR\b|\bEuro\b|\bCHF\b|\bUSD\b|\bAUD\b|\bNZD\b|\bINR\b|₹|Rs\.?|\$|\bGBP\b|£|\bCZK\b|\bPLN\b|\bSEK\b|\bDKK\b|\bNOK\b|\bHUF\b"#)
-    private static func currency(_ s: String) -> String? {
-        coins.groups(s).first?[0].map { ["€": "EUR", "Euro": "EUR", "$": "USD", "£": "GBP", "₹": "INR", "Rs": "INR", "Rs.": "INR"][$0] ?? $0 }
-    }
 
     // MARK: Reference
 
@@ -367,17 +386,22 @@ nonisolated enum BillRead {
     // MARK: Payee
 
     private static let gets = Finder(#"(?i)(?:^|\b)(zahlungsempfänger(?:in)?|empfänger(?:in)?|kontoinhaber(?:in)?|begünstigte[r]?|account holder|payee|beneficiary|zahlung an|zahlbar an|überweisung an|payable to)\b(:?) ?(.*)$"#)
-    private static let forms = Finder(#"(?<!\w)(GmbH|mbH|AG|KGaA|KG|OHG|UG|GbR|SE|eG|e\. ?V\.|e\. ?K\.|Ltd|Inc|SA|S\.A\.|SAS|SARL|B\.V\.|PLC|LLC)(?!\w)"#)
+    /// Who gets the money at the start of a line, in the languages of the bills that are read. The same words as on Android.
+    private static let titles = Finder(#"(?i)^(?:(?:account|name of(?: the)? account) (?:holder|name|owner)|account name|beneficiary(?: name)?|name des kontoinhabers|(?:konto / )?zahlbar an|pay(?:able)? to|make payment to|(?:op|ten) name van|t\. ?n\. ?v\.|(?:naam )?rekeninghouder|begunstigde|b[eéÉ]n[eéÉ]ficiaire|titulaire du compte|[aàÀ] l['\x{2019}]ordre de|beneficiario|intestatario(?: del)?(?: conto)?|titular de la cuenta)(?!\p{L})\s?:?\s?(.*)$"#)
+    private static let forms = Finder(#"(?<!\w)(GmbH|mbH|AG|KGaA|KG|OHG|UG|GbR|SE|eG|e\. ?V\.|e\. ?K\.|Ltd|Inc|SA|S\.A\.|SAS|SARL|B\.V\.|BV|NV|Srl|PLC|LLC)(?!\w)"#)
     /// The name beside the account, not the one on top: a company often collects for somebody else.
     private static func payee(_ lines: [String]) -> String? {
         for (i, l) in lines.enumerated() {
-            guard let g = gets.groups(l).first else { continue }
-            for v in (g[3] ?? "").isEmpty ? lines[(i + 1)...].prefix(2).map(\.self) : [g[3]!] {
+            guard let rest = titles.groups(l).first?[1] ?? gets.groups(l).first?[3] else { continue }
+            for v in rest.isEmpty ? lines[(i + 1)...].prefix(2).map(\.self) : [rest] {
                 if let n = name(v) { return n }
             }
         }
         // Without a label only a company counts that stands in the line of its account.
         for l in lines where !accounts(l).good.isEmpty || !accounts(l).bad.isEmpty { if let n = name(l), forms.hit(n) { return n } }
+        // Or right beside it.
+        guard let at = lines.firstIndex(where: { !accounts($0).good.isEmpty }) ?? lines.firstIndex(where: { $0.contains("IBAN") }) else { return nil }
+        for i in [at - 1, at - 2, at - 3, at + 1] where lines.indices.contains(i) && forms.hit(lines[i]) && BillSums.sums(lines[i]).isEmpty { if let n = name(lines[i]) { return n } }
         return nil
     }
     private static func name(_ s: String) -> String? {
@@ -471,7 +495,7 @@ nonisolated extension Bill {
     }
     /// Takes the fields of a code. What it leaves open stays as the words say it.
     mutating func use(_ p: Payment) {
-        kind = .pay; payments = []; code = p.misread == true ? nil : p; accounts = []; wrong = []
+        kind = .pay; payments = []; coins = nil; code = p.misread == true ? nil : p; accounts = []; wrong = []
         if p.kind == .upi { scheme = "upi" }
         let compare = p.kind == .upi
         if let v = p.payee { payee = .init(v, compare ? .compare : .code) }

@@ -102,7 +102,17 @@ import UserNotifications
     @Test func theServerThatIsAwayIsSaid() async throws {
         let s = try StandIn(.json(500, "{}"), .json(500, "{}"), .json(500, "{}")), (_, c) = try saved(s)
         c.scan(pdf(Self.office)); await settled(c)
-        #expect(try c.hint == LetterSay.noServer && c.entries.isEmpty && media(c).isEmpty)
+        #expect(try c.hint == "\(LetterSay.noBill) \(LetterSay.noServer)" && c.entries.isEmpty && media(c).isEmpty)
+    }
+    @Test func aPhoneWithoutAServerSaysSo() async throws {
+        let c = ChatModel(AppModel(store: try tempStore(), defaults: UserDefaults(suiteName: UUID().uuidString)!))
+        c.scan(pdf(Self.office)); await settled(c)
+        #expect(c.hint == "\(LetterSay.noBill) \(LetterSay.notSetUp)" && c.entries.isEmpty)
+        c.scan(pdf(["Example Works", "Total 499,00 kr", "Due date: 8 January 2027"])); await settled(c)
+        let e = try #require(c.entries.last), b = try #require(e.bill)
+        #expect(b.asksCoin && b.money == Decimal(499).formatted(.number.precision(.fractionLength(2))) && b.unread && !b.ready)
+        c.pick(e, coin: "NOK")
+        #expect(e.bill?.currency == "NOK" && e.bill?.asksCoin == false && e.bill?.amount.value == "499.00")
     }
     @Test func aTemporaryChatKeepsNothing() async throws {
         let s = try StandIn(.words(Self.said)), (a, _) = try saved(s), c = ChatModel(a, store: try .temporary())

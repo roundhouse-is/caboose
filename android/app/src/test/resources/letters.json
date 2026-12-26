@@ -2286,7 +2286,8 @@
         "onlyPay": true,
         "top": "Bitte zahlen Sie den Betrag."
       }
-    }
+    },
+    {"id": "paid-receipt", "why": "What was paid in the shop asks for nothing, although the model made a step to pay of its total.", "region": "DE", "pages": [["Kaufladen Beispiel", "Kassenbon 12.12.2026 11:20", "Brot 3,20 €", "Käse 6,09 €", "SUMME 9,29 €", "Bar 10,00 €", "Rückgeld 0,71 €"]], "said": {"sender": "Kaufladen Beispiel", "date": "2026-12-12", "date_quote": "Kassenbon 12.12.2026 11:20", "about": "A receipt for food.", "items": [{"kind": "do", "words": "Pay 9.29 EUR", "label": "pay", "quote": "SUMME 9,29 €"}, {"kind": "money", "words": "Total", "value": "9.29 EUR", "label": "asked", "quote": "SUMME 9,29 €"}]}, "expect": {"sender": "Kaufladen Beispiel", "date": "2026-12-12", "country": "DE", "by": "phone", "items": [{"kind": "money", "value": "9.29 EUR"}]}}
   ],
   "pay": [
     {

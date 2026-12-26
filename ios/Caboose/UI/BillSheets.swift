@@ -148,7 +148,7 @@ struct BillForm: View {
             if bill.scheme == "au" {
                 field("Biller code", "Digits from the BPAY box", $biller).keyboardType(.numberPad)
             }
-            field("Amount in \(bill.currency)", "Like 84,30", $amount).keyboardType(.decimalPad)
+            field(bill.currency.isEmpty ? "Amount" : "Amount in \(bill.currency)", "Like 84,30", $amount).keyboardType(.decimalPad)
             if bill.scheme == "nz" {
                 field("Particulars", "At most 12 characters", $particulars).autocorrectionDisabled()
                 field("Code", "At most 12 characters", $code).autocorrectionDisabled()

@@ -43,6 +43,18 @@ class BillCasesTest {
         assertEquals("", wrong.joinToString("\n"))
     }
 
+    /** Both apps have to read these alike with no server at all. */
+    @Test fun `a paper is read on the phone alone`() {
+        val wrong = all.list("offline").flatMap { c ->
+            val o = c.jsonObject; val e = o.getValue("expect").jsonObject
+            val b = BillRead.read(o.list("pages").map(::words), o.list("codes").map { Found(1, it.jsonObject.str("text")!!) }, today)
+            val got = mapOf("kind" to b.kind, "payee" to b.payee, "account" to b.account, "amount" to b.amount, "currency" to b.currency, "reference" to b.reference, "due" to b.due, "mark" to b.marks.amount.name)
+            (e.keys - "coins").filter { got[it] != e.str(it) }.map { "${o.str("id")}: $it was ${got[it]}, not ${e.str(it)}" } +
+                listOf(e.list("coins").map { it.jsonPrimitive.content }).filter { it != b.coins }.map { "${o.str("id")}: coins were ${b.coins}, not $it" }
+        }
+        assertEquals("", wrong.joinToString("\n"))
+    }
+
     @Test fun `every code is read by its standard or not at all`() = all.list("codes").forEach { c ->
         val o = c.jsonObject; val e = o["expect"] as? JsonObject; val id = o.str("id")
         val got = BillCode.read(o.str("text")!!)
@@ -107,7 +119,7 @@ class BillCasesTest {
 
     @Test fun `the day to pay by says where it comes from unless the person typed it`() {
         val b = made("reminder-with-code").second
-        assertEquals("Due 27 December. From the letter.", BillSay.due(b, today))
+        assertEquals("Due 27 December. From the bill.", BillSay.due(b, today))
         assertEquals("Due 27 December", BillSay.due(b, today, typed = true))
     }
 }

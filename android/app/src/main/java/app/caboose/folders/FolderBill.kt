@@ -175,7 +175,7 @@ object FolderBill {
     }
 
     /** What the rules read on [text]. */
-    private fun ruled(text: String, codes: List<String>, today: LocalDate): Bill = BillRead.read(listOf(text), codes.map { app.caboose.bills.Found(1, it) }, today).let { b -> if (b.amount == null || codes.isNotEmpty()) b else b.copy(amount = BillRead.gross(text) ?: b.amount) }
+    private fun ruled(text: String, codes: List<String>, today: LocalDate): Bill = BillRead.read(listOf(text), codes.map { app.caboose.bills.Found(1, it) }, today).let { b -> if (codes.isNotEmpty()) b else if (b.amount == null) b.copy(currency = null) else b.copy(amount = BillRead.gross(text) ?: b.amount) }
 
     /**
      * Why the person has to look at the sum [amount] of the bill on [text] before any money goes, or blank. Two readings that agree are enough. When

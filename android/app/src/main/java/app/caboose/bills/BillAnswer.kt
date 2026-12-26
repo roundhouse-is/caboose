@@ -48,7 +48,7 @@ internal object BillAnswer {
         val particulars = (b.particulars ?: k["particulars"])?.take(12)
         val codeField = (b.codeField ?: k["code"])?.take(12)
         val biller = b.biller ?: k["biller"]
-        val amount = if (b.amount == null && sum != null) b.withAmount(sum.text, b.currency ?: sum.currency, Mark.compare) else b
+        val amount = if (b.amount == null && sum != null) b.withAmount(sum.text, b.currency ?: sum.currency ?: said["amount"]?.let { onPage(page, it) }?.let { BillCoin.of(it, page).singleOrNull() }, Mark.compare) else b
         return amount.copy(
             payee = b.payee ?: k["payee"], reference = reference, due = b.due ?: due,
             particulars = particulars, codeField = codeField, biller = biller,

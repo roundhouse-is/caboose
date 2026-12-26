@@ -113,6 +113,7 @@ struct BillCard: View {
         let live = self.live
         if let d = bill.differs.first { differ(d) }
         else if bill.accounts.count > 1 { accounts }
+        else if bill.asksCoin { coins }
         else if bill.unread { unread }
         else if !bill.whole { incomplete }
         else if bill.amber { compare }
@@ -213,11 +214,18 @@ struct BillCard: View {
             ForEach(bill.accounts, id: \.self) { a in Button { chat.pick(entry, account: a) } label: { Text(PaymentPicture.spaced(a)) }.buttonStyle(OutlineButton()) }
         }
     }
+    private var coins: some View {
+        Group {
+            Text(BillWords.whichCoin).voice(.strong)
+            ForEach(bill.coins ?? [], id: \.self) { c in Button(BillWords.coin(c)) { chat.pick(entry, coin: c) }.buttonStyle(OutlineButton()) }
+            Button(BillWords.otherCoin) { chat.pick(entry, coin: "") }.buttonStyle(OutlineButton())
+        }
+    }
     private var unread: some View {
         Group {
-            Text("There is no code on this bill, and your server is needed to read it. Try again later, or type the details.").voice(.body)
+            Text(app.ready ? BillWords.noServer : BillWords.notSetUp).voice(.body)
             Button("Type the details") { sheet = .form }.buttonStyle(MainButton())
-            if bill.original != nil { Button("Try again") { chat.again(entry) }.buttonStyle(OutlineButton()).disabled(chat.scanning != nil) }
+            if bill.original != nil, app.ready { Button("Try again") { chat.again(entry) }.buttonStyle(OutlineButton()).disabled(chat.scanning != nil) }
         }
     }
     private var incomplete: some View {
@@ -352,6 +360,20 @@ enum BillSheet: Identifiable {
 /// What a card says about what does not fit.
 enum BillWords {
     /// For a bank app that gets the picture of the code and no link: what to do there.
+    static let noServer = "Some details were not found, and your server does not answer. Try again later, or type them from the bill."
+    /// There is no server that could answer later.
+    static let notSetUp = "Some details were not found. Type them from the bill."
+    static let whichCoin = "The bill does not say clearly which currency this is. Which one is it?"
+    static let otherCoin = "Another currency"
+    static func coin(_ code: String) -> String {
+        switch code {
+        case "EUR": "Euro (€)"
+        case "CHF": "Swiss francs (CHF)"
+        case "GBP": "Pounds (£)"
+        case "USD": "US dollars ($)"
+        default: "\(Locale(identifier: "en").localizedString(forCurrencyCode: code) ?? code) (\(code))"
+        }
+    }
     static let opensEmpty = "Your bank app opens empty."
     static let fromCode = "Read from the QR code"
     static let scanSteps = ["Start a transfer in your bank app.", "Tap its scan icon.", "Pick the code from your photos."]
@@ -374,7 +396,7 @@ enum BillWords {
     nonisolated static func paper(_ payee: String) -> String { "A bill from \(payee)" }
     static func due(_ b: Bill, today: String = BillCheck.day(.now)) -> String? {
         guard let v = b.due.value, let d = day(v) else { return nil }
-        let from = b.due.mark == .printed ? " From the letter." : ""
+        let from = b.due.mark == .printed ? " From the bill." : ""
         return v < today ? "This was due on \(d)." + from : b.due.mark == .printed ? "Due \(d)." + from : "Due \(d)" + (b.due.mark == .counted ? ", counted from the date of the bill" : "")
     }
     static func mark(_ m: Bill.Mark, scheme: String? = nil, field: String = "") -> String? {

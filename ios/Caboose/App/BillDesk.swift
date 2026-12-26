@@ -35,7 +35,9 @@ nonisolated extension Bill {
     /// The lines that a person has to compare.
     var amber: Bool { !matched && [payee, account, amount, reference, due, particulars, codeField, biller].contains { $0.mark == .compare } }
     /// Nothing is open any more and it can go to the bank app. A code may leave the amount to the person.
-    var ready: Bool { kind == .pay && differs.isEmpty && !amber && whole }
+    var ready: Bool { kind == .pay && differs.isEmpty && !amber && whole && !asksCoin }
+    /// The paper leaves the currency of its sum open.
+    var asksCoin: Bool { coins?.isEmpty == false && amount.value != nil }
     var whole: Bool {
         let destination = scheme == "au" ? biller.value != nil && reference.value != nil : account.value != nil
         return payee.value != nil && destination && (amount.value != nil || code != nil)
@@ -109,7 +111,7 @@ extension ChatModel {
         switch try await letter(paper, pdf, here: false) {
         case .note(let n) where n.letter.onlyPay && b.kind == .pay && b.hasDestination && !n.letter.asked.isEmpty && n.letter.asked.allSatisfy({ $0.sure && !$0.value.isEmpty }) && n.letter.todo.allSatisfy({ $0.label != "pay" || $0.doubt != .missing }): store.removeMedia(n.media); await bill()
         case .note(let n): put(n)
-        case .no(let why): if b.kind == .nothing { hint = why } else { await bill() }
+        case .no(let why): if b.kind == .nothing { hint = [LetterSay.noServer, LetterSay.notSetUp].contains(why) ? "\(LetterSay.noBill) \(why)" : why } else { await bill() }
         }
     }
     /// The card of the bill that a letter holds.
@@ -191,6 +193,7 @@ extension ChatModel {
     private func ask(_ b: inout Bill, _ lines: [String]) async {
         let open = BillAsk.open(b, lines, today: Self.today())
         guard b.kind == .pay, !open.isEmpty else { return }
+        guard app.ready else { b.unread = BillAsk.needs(b); return }
         scanning = "Asking your server about the bill"
         let model = app.list?.helper ?? app.model(.chat)
         let said = model.isEmpty ? nil : await app.server.ask(model, BillAsk.system(open), BillAsk.words(lines), session: "bill", seconds: 60)
@@ -308,6 +311,8 @@ extension ChatModel {
     }
     func forgetReminder(_ e: Entry) { BillBell.drop(e.id); change(e) { $0.reminder = nil } }
 
+    /// The person said which currency the bill is in, blank for one that is not in the list.
+    func pick(_ e: Entry, coin: String) { change(e) { $0.setAmount($0.amount.value, currency: coin, mark: $0.amount.mark) } }
     func pick(_ e: Entry, account: String) { change(e) { $0.account = .init(account, .sum); $0.accounts = [] } }
     /// One of several codes.
     func pick(_ e: Entry, _ p: Payment) { change(e) { $0.pick(p) } }

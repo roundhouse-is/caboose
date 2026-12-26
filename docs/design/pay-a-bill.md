@@ -205,7 +205,9 @@ The card is drawn by the app, not through [`ui_show`](../architecture/generative
 | Nothing to pay found | "I found no payment details. Take the photo again, or share the PDF." |
 | Check sum wrong | "The account number was not read correctly. Type it from the bill." |
 | Several codes | "This page has two payments. Which one?" |
-| Server cannot be reached | "There is no code on this bill, and your server is needed to read it. Try again later, or type the details." |
+| Details are missing and the server cannot be reached | "Some details were not found, and your server does not answer. Try again later, or type them from the bill." |
+| Details are missing and no server is set up | "Some details were not found. Type them from the bill." There is no **Try again** |
+| The paper does not say clearly which currency it is | "The bill does not say clearly which currency this is. Which one is it?" with the ones it can be. The amount has no currency until then |
 | Bank app did not take it | **It did not work**, then the next way, **Send the original bill**, **Save picture**, **Copy details**. On Android also "Caboose will try another way first next time." when there is one |
 | Bank app was removed | "Your bank app is gone. Pick another one." |
 | Already paid | "You marked this bill as paid on 3 December." |

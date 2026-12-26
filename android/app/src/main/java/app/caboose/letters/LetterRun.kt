@@ -46,7 +46,7 @@ object LetterRun {
                 val asked = l.note.letter.asked
                 if (l.note.letter.onlyPay && b.kind == Bill.PAY && asked.isNotEmpty() && asked.all { it.sure && it.value.isNotEmpty() } && l.note.letter.todo.none { it.label == "pay" && it.doubt == LetterItem.MISSING } && destination(b)) bill()?.also { drop(l) } ?: l else l
             }
-            is No -> if (b.kind != Bill.NOTHING) bill() ?: l else l
+            is No -> if (b.kind != Bill.NOTHING) bill() ?: l else if (l.why == LetterSay.NO_SERVER || l.why == LetterSay.NOT_SET_UP) No("${LetterSay.NO_BILL} ${l.why}") else l
             is ABill -> l
         }
     }
@@ -67,12 +67,12 @@ object LetterRun {
         val known = if (at.temp) emptyList() else LetterCheck.known(at.db.dao().ofKind(LetterNote.KIND).mapNotNull { m -> LetterNote.of(m)?.let { it.letter to m.createdAt } }) + at.db.bills().allOnce().map { Known(it.payee, LetterCheck.ACCOUNT, it.account, it.at) }
         val ask = LetterCheck.ask(PersonLanguage.name(s))
         var l: app.caboose.letters.Letter? = null
-        repeat(2) { n -> if (l == null) l = LetterCheck.of(PaperRead.ask(s, ask, LetterCheck.input(read), SESSION, MOST) ?: return No(LetterSay.NO_SERVER), read, today, Locale.getDefault().country, known, cut, bare = n == 1) }
+        repeat(2) { n -> if (l == null) l = LetterCheck.of(PaperRead.ask(s, ask, LetterCheck.input(read), SESSION, MOST) ?: return No(if (s.servers.isEmpty()) LetterSay.NOT_SET_UP else LetterSay.NO_SERVER), read, today, Locale.getDefault().country, known, cut, bare = n == 1) }
         val got = l ?: return No(LetterSay.UNREAD)
         val stamp = System.nanoTime(); at.dir.mkdirs()
         val files = sheets.mapNotNull { it.file }.distinct().mapIndexedNotNull { i, f -> runCatching { PaperRead.keep(ctx, f, at.dir, "letter_${stamp}_$i").also { if (!at.temp) app.caboose.folders.PrivatePapers.copied(ctx, listOf(f), it) } }.getOrNull() }
         val words = at.dir.resolve("letter_$stamp.txt").apply { writeText(DocText.ofPages(sheets.map { it.page.text }).encode()) }
-        return Letter(LetterNote(got, files.map { it.name }, words.name, sheets.flatMap { it.page.codes }.filter { BillCode.read(it) != null }, pays = bill.kind == Bill.PAY || bill.kind == Bill.SEVERAL, here = here, folder = if (at.temp) 0 else folder(at.db, text), medical = false), (files.firstOrNull() ?: words).path)
+        return Letter(LetterNote(got, files.map { it.name }, words.name, sheets.flatMap { it.page.codes }.filter { BillCode.read(it) != null }, pays = bill.kind == Bill.PAY && destination(bill) || bill.kind == Bill.SEVERAL, here = here, folder = if (at.temp) 0 else folder(at.db, text), medical = false), (files.firstOrNull() ?: words).path)
     }
 
     private fun drop(l: Letter) { l.path?.let { File(it).parentFile }?.let { d -> (l.note.files + l.note.words).forEach { d.resolve(it).delete() } } }

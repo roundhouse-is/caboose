@@ -205,6 +205,12 @@ fun BillCardRow(m: Message, desk: BillDesk, prefs: Prefs, temporary: Boolean) {
             }
         }
         val asksNow = n.way != null && !held && !back
+        val asksCoin = b.coins.isNotEmpty() && b.amount != null && !asksNow
+        if (asksCoin) {
+            Text(BillSay.WHICH_COIN, style = T.bold, color = C.text)
+            b.coins.forEach { c -> PaperChoice(BillSay.coin(c), "") { desk.edit(m) { it.coin(c) } } }
+            PaperChoice(BillSay.OTHER_COIN, "") { desk.edit(m) { it.coin(null) } }
+        }
 
         val incomplete = b.payee == null || b.amount == null || destination == null || (b.scheme == Bill.AU && b.reference == null)
         if (asksNow) After(m, n, live.medical != false, desk, prefs.value.bank, temporary, ::remind, { copyAll(); ask = BillAsk.Copy }, ::again, ::go, { desk.hand(m, Way.saved) }, { ask = BillAsk.Code })
@@ -215,7 +221,8 @@ fun BillCardRow(m: Message, desk: BillDesk, prefs: Prefs, temporary: Boolean) {
         else if (left != null) {
             Text(glue(left.line), style = T.bold, color = C.text)
             PrimaryButton(left.button, Modifier.fillMaxWidth()) { live.bill?.let { c -> desk.edit(m) { it.left(BillsPage.details(c.info), left.left) } } }
-        } else if (incomplete) Text("Type what is missing from the bill.", style = T.small, color = C.text2)
+        } else if (asksCoin) {}
+        else if (incomplete) Text("Type what is missing from the bill.", style = T.small, color = C.text2)
         else if (b.look.isNotEmpty() && !n.matched) {
             Text("Compare the amber lines with your bill.", style = T.body, color = C.text)
             PrimaryButton("They match", Modifier.fillMaxWidth()) { desk.change(m) { x, _ -> x.copy(matched = true) } }

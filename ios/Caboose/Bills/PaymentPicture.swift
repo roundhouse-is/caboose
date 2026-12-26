@@ -93,5 +93,7 @@ nonisolated enum PaymentPicture {
 nonisolated extension Bill {
     /// The amount as a person reads it.
     var money: String? { Bill.money(amount.value, currency) }
-    static func money(_ amount: String?, _ currency: String) -> String? { amount.flatMap { Decimal(string: $0, locale: Locale(identifier: "en_US_POSIX")) }?.formatted(.currency(code: currency)) }
+    static func money(_ amount: String?, _ currency: String) -> String? {
+        amount.flatMap { Decimal(string: $0, locale: Locale(identifier: "en_US_POSIX")) }.map { currency.isEmpty ? $0.formatted(.number.precision(.fractionLength(2))) : $0.formatted(.currency(code: currency)) }
+    }
 }

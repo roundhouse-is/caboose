@@ -85,6 +85,18 @@ internal class BillSums(private val lines: List<String>, private val each: List<
         return o.any { it.value == sum && it.at > at } || (o.map { sum - it.value } + (sum - o.sumOf { it.value })).any { left -> left > 0 && all.any { it.value == left } }
     }
 
+    /**
+     * True when [sum] was paid already: nothing is left, the same sum stands after it as paid, or the two sums after it are what was given in cash
+     * and what came back.
+     */
+    fun paid(sum: Long): Boolean {
+        if (settled) return true
+        val at = lines.indices.lastOrNull { ranks[it] != null && of(it) == sum } ?: return false
+        return taken(sum).any { it.value == sum && it.at > at } || all.filter { it.at > at }.zipWithNext().any { (given, back) -> back.value > 0 && given.value - back.value == sum }
+    }
+    /** The paper names a sum as the one that is to pay, and not only as a total. */
+    val asks: Boolean get() = best == 0
+
     /** Sums right after each other that give [sum], before it first stands there or on its own line. */
     private fun runs(sum: Long): List<List<Sum>> = listOf(all, ends).flatMap { l ->
         val first = l.indexOfFirst { it.value == sum }; val stops = l.indices.filter { l[it].value == sum && (it == first || it > 0 && l[it - 1].at == l[it].at) }.ifEmpty { listOf(l.size) }

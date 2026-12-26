@@ -18,6 +18,16 @@ struct BillTests {
         #expect(BillRead.accounts("Konto: DE’71 1102 2033 0123 4567 89").good == ["DE71110220330123456789"])
         #expect(BillRead.accounts("Konto: DE’71 1102 2033 0123 4567 88").good.isEmpty)
     }
+    /// Both apps have to read these alike with no server at all.
+    @Test func aPaperIsReadOnThePhoneAlone() throws {
+        for c in try all("offline") {
+            let id = c["id"]?.text ?? "", e = try #require(c["expect"]?.fields)
+            let b = BillRead.read((c["pages"]?.items ?? []).map(words), codes: (c["codes"]?.items ?? []).compactMap { $0["text"]?.text }, today: today)
+            let got = ["kind": b.kind.rawValue, "payee": b.payee.value, "account": b.account.value, "amount": b.amount.value, "currency": b.currency.isEmpty ? nil : b.currency, "reference": b.reference.value, "due": b.due.value, "mark": b.amount.mark.rawValue]
+            for f in e where f.key != "coins" { #expect(got[f.key] == .some(f.value.text), "\(id): \(f.key)") }
+            #expect(b.coins ?? [] == words(c["expect"]?["coins"]), "\(id): coins")
+        }
+    }
     @Test func everyBillIsReadAsBothAppsHaveToReadIt() throws {
         for c in try all("bills") {
             let id = c["id"]?.text ?? "", e = try #require(c["expect"])
@@ -122,7 +132,7 @@ struct BillTests {
     @Test func theDayToPayBySaysWhereItComesFrom() throws {
         var b = Bill(); b.due = .init("2026-12-27", .printed)
         let d = try #require(BillWords.day("2026-12-27"))
-        #expect(BillWords.due(b, today: today) == "Due \(d). From the letter.")
+        #expect(BillWords.due(b, today: today) == "Due \(d). From the bill.")
         b.due = .init("2026-12-27", .typed)
         #expect(BillWords.due(b, today: today) == "Due \(d)")
     }

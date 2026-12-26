@@ -223,7 +223,11 @@ object LetterSay {
     const val CARE = "Caboose can misread a letter and does not know whether it is genuine. This is no legal advice."
     const val TALKS = "A part of this letter speaks to AI assistants. It was left out."
     const val CUT = "The letter is long. Only its start was read."
-    const val NO_SERVER = "Your server is needed to read a letter, and it does not answer. Try again later."
+    const val NO_SERVER = "Your server is needed to read this paper, and it does not answer. Try again later."
+    /** There is no server that could answer later. */
+    const val NOT_SET_UP = "An AI server is needed to read this paper, and none is set up."
+    /** Before one of the two, for a paper that nobody named and on which the phone alone found no bill. */
+    const val NO_BILL = "I found nothing to pay on it."
     const val NOTHING = "I could not read any words. Take the photo again in good light, or share the PDF."
     const val POOR = "This phone could not read the picture well, so its words are not used. Take the photo again, flat and in good light, or share the PDF."
     const val UNREAD = "The letter could not be read. Try again."

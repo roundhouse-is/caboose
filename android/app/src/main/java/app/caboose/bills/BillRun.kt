@@ -54,7 +54,7 @@ object BillRun {
         var say = ""
         if (BillAnswer.asks(b, words.joinToString("\n"), today)) {
             val said = PaperRead.ask(s, BillAnswer.ASK, words.joinToString("\n").take(MAX_WORDS), SESSION, 1_500)?.let(BillAnswer::fields)
-            if (said == null) { if (b.payee == null || b.amount == null) say = BillSay.NO_SERVER } else b = BillAnswer.fill(b, words.joinToString("\n"), said, today)
+            if (said == null) { if (b.payee == null || b.amount == null) say = if (s.servers.isEmpty()) BillSay.NOT_SET_UP else BillSay.NO_SERVER } else b = BillAnswer.fill(b, words.joinToString("\n"), said, today)
         }
         val before = seen?.allOnce().orEmpty()
         val main = pages.firstOrNull { p -> b.account != null && b.account!! in Checks.compact(p.second.text) } ?: pages.firstOrNull { it.second.codes.any { c -> BillCode.read(c) != null } } ?: pages.first()

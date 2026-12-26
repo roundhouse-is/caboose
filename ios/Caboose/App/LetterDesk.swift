@@ -27,7 +27,8 @@ extension ChatModel {
         guard text.count(where: \.isLetter) >= 20 else { return .no(paper.poor ? LetterSay.poor : LetterSay.nothing) }
         let room = app.budget.fileChars, cut = text.count > room, read = cut ? String(text.prefix(room)) : text
         let known = temporary ? [] : LetterBook(store: store).known + BillBook(store: store).payees.map { Known(sender: $0.name, label: LetterItem.account, value: $0.account, at: $0.last) }
-        scanning = "Asking your server about the letter"
+        guard app.ready else { return .no(LetterSay.notSetUp) }
+        scanning = "Asking your server about the paper"
         var l: Letter?
         for bare in [false, true] where l == nil {
             guard let said = await ask(LetterCheck.input(read)) else { try Task.checkCancellation(); return .no(LetterSay.noServer) }
@@ -76,7 +77,7 @@ extension ChatModel {
             do { let (p, pdf) = try await paper.load(); made = try await letter(p, pdf, here: paper.here) } catch { try Task.checkCancellation(); made = .no(LetterSay.nothing) }
             switch made {
             case .note(var n): n.medical = paper.medical; readLetters.append(n); return LetterTool.shown
-            case .no(let w): if w == LetterSay.noServer { throw ToolFault(w) }; why = w
+            case .no(let w): if w == LetterSay.noServer || w == LetterSay.notSetUp { throw ToolFault(w) }; why = w
             }
         }
         throw ToolFault(why.isEmpty ? LetterTool.none : "\(why) No card is shown.")
