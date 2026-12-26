@@ -43,17 +43,23 @@ struct SelfHelpTests {
         }
     }
 
-    @Test func billingCheckAndDownloadAskEvenInAutoMode() {
+    @Test func aTapOnTheCardAsksOnlyOutsideAutoMode() {
+        let load = FixOpt(action: "download_ear", label: "Download 32 MB", asks: true, confirms: true)
+        #expect(load.confirms(auto: false) && !load.confirms(auto: true))
+        #expect(!FixOpt(action: "check_server", label: "Check again").confirms(auto: false))
+    }
+
+    @Test func billingCheckAndDownloadAsk() {
         let check = SelfHelp.gate("check_search", billedSearch: true)
-        #expect(check.refused == nil); #expect(check.asks); #expect(check.evenInAuto)
+        #expect(check.refused == nil); #expect(check.asks)
         let free = SelfHelp.gate("check_search", billedSearch: false)
-        #expect(!free.asks); #expect(!free.evenInAuto)
+        #expect(!free.asks)
         let download = SelfHelp.gate("download_ear")
-        #expect(download.asks); #expect(download.evenInAuto)
+        #expect(download.asks)
         let read = SelfHelp.gate("check_server")
-        #expect(!read.asks); #expect(!read.evenInAuto)
+        #expect(!read.asks)
         let fix = SelfHelp.gate("use_builtin_search")
-        #expect(fix.asks); #expect(!fix.evenInAuto)
+        #expect(fix.asks)
     }
 
     @Test func modelIsPickedOnlyWhenOneFitsOrThePersonNamedIt() {

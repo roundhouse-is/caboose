@@ -101,7 +101,7 @@ class PyRuntime(private val appCtx: Context) {
 
     // --- download ---------------------------------------------------------------------------------------------------------
 
-    /** Runs only after a tap on a button that states the size, in Settings or on the card of [PyOffer]. A script never starts a download. */
+    /** Runs only after a tap on a button that states the size, in Settings or on the card of [PyOffer], or in auto mode. A script never starts a download. */
     suspend fun install() = withContext(Dispatchers.IO) {
         dir.mkdirs()
         for (it in PyPins.items) {

@@ -48,17 +48,23 @@ class SelfHelpTest {
         }
     }
 
-    @Test fun billingCheckAndDownloadAskEvenInAutoMode() {
+    @Test fun aTapOnTheCardAsksOnlyOutsideAutoMode() {
+        val load = FixOpt("download_ear", label = "Download 32 MB", asks = true, confirms = true)
+        assertTrue(load.confirms(auto = false)); assertFalse(load.confirms(auto = true))
+        assertFalse(FixOpt("check_server", label = "Check again").confirms(auto = false))
+    }
+
+    @Test fun billingCheckAndDownloadAsk() {
         val check = SelfHelp.gate("check_search", billedSearch = true)
-        assertNull(check.refused); assertTrue(check.asks); assertTrue(check.evenInAuto)
+        assertNull(check.refused); assertTrue(check.asks)
         val free = SelfHelp.gate("check_search", billedSearch = false)
-        assertFalse(free.asks); assertFalse(free.evenInAuto)
+        assertFalse(free.asks)
         val download = SelfHelp.gate("download_ear")
-        assertTrue(download.asks); assertTrue(download.evenInAuto)
+        assertTrue(download.asks)
         val read = SelfHelp.gate("check_server")
-        assertFalse(read.asks); assertFalse(read.evenInAuto)
+        assertFalse(read.asks)
         val fix = SelfHelp.gate("use_builtin_search")
-        assertTrue(fix.asks); assertFalse(fix.evenInAuto)
+        assertTrue(fix.asks)
     }
 
     @Test fun modelIsPickedOnlyWhenOneFitsOrThePersonNamedIt() {

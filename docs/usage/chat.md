@@ -18,9 +18,9 @@ A gated tool shows an amber card that takes focus when it appears. Open approval
 |---|---|
 | Allow once | Runs this call. The receipt reads for example "Alarm handed to the clock app". For events it reads "Added 3 events to Family", with **Undo** above it. For an `app_change` it says what changed, with **Undo** where that can be taken back. Without the permission to add events it reads "Event opened in your calendar app to save", because the calendar app does not tell Caboose whether you saved it. |
 | Always for this tool | Sets the tool to automatic, for any tool. |
-| Not now | Skips the call. The receipt reads "Skipped." with **Ask again**, which asks for the same call without re-running the model. |
+| Not now | Skips the call. The receipt reads "Skipped." with **Ask again**, which asks for the same call without re-running the model. In auto mode the tap runs it at once. |
 
-The first time a chat needs Python to calculate, the same kind of card offers the download and says how big it is. It comes in auto mode too. **Not now** lets Caboose go on without it. Settings, **Python** removes it again.
+The first time a chat needs Python to calculate, the same kind of card offers the download and says how big it is. In auto mode the download starts at once and the step says so. **Not now** lets Caboose go on without it. Settings, **Python** removes it again.
 
 **Auto mode** grants every approval. Open the chat menu at the end of the chat bar and turn it on. While it is on, an amber button that says "Auto on" stands above the text box, and one tap on it turns it off. **Read answers aloud** is in the same menu and shows as "Aloud on". Auto mode applies to all chats and stays on until you turn it off. In Live the card is a bottom sheet. Back closes the sheet and leaves the question waiting; **Not now** answers no.
 
@@ -423,7 +423,7 @@ Without Live Activities for Caboose in the Settings app, Live does the same and 
 
 Ask why something in Caboose does not work, such as "Why does search not work?" or "Why did my morning run not come?", and Caboose reads the state of that one part of the app. It can read the server, models, web search, services, mail, memory, scheduled runs, phone permissions and tool levels.
 
-The answer is followed by a **state card** drawn by the app from the same facts as the Settings or Connections screen. The card shows a lamp and the state in words, the reason, and at most two buttons: the one fix the app can make, and a link to the screen. When all is well the card is green and says so, with only **Open**. A tab on the fix button acts on what the button says, as a button on the screen does. A fix that costs money, such as checking a billed search service, or downloads a file asks first, also in auto mode.
+The answer is followed by a **state card** drawn by the app from the same facts as the Settings or Connections screen. The card shows a lamp and the state in words, the reason, and at most two buttons: the one fix the app can make, and a link to the screen. When all is well the card is green and says so, with only **Open**. A tab on the fix button acts on what the button says, as a button on the screen does. A fix that costs money, such as checking a billed search service, or downloads a file asks first, unless auto mode is on.
 
 A key, a password, a client id or a sign-in is never asked for in the chat. The card opens the screen that takes it and seals it on this phone. Caboose does not look for key-shaped text in a message; the model says to paste it on the screen instead.
 

@@ -78,7 +78,7 @@ extension AppModel {
                     let size = megabytes(ear.bytes)
                     if ear.can == .load {
                         rows.append("\(label): not chosen. This phone can listen after a download of \(size).")
-                        fixes.append(FixOpt(action: "download_ear", target: "hear", label: "Download \(size)", asks: true, evenInAuto: true))
+                        fixes.append(FixOpt(action: "download_ear", target: "hear", label: "Download \(size)", asks: true, confirms: true))
                     } else { rows.append("\(label): not chosen.") }
                 } else { rows.append("\(label): not chosen.") }
                 cards.append([label, "Not chosen"])
@@ -137,7 +137,7 @@ extension AppModel {
             else if kind == .builtIn { why = "The built-in search is turned away, so searches use Wikipedia only." }
             else { why = "\(kind.label) is not working: \(reason)." }
             var fixes: [FixOpt] = []
-            if kind != .builtIn && kind.needsKey { fixes.append(FixOpt(action: "check_search", target: kind.rawValue, label: "Check \(kind.label) again", asks: kind.billed, evenInAuto: kind.billed)) }
+            if kind != .builtIn && kind.needsKey { fixes.append(FixOpt(action: "check_search", target: kind.rawValue, label: "Check \(kind.label) again", asks: kind.billed, confirms: kind.billed)) }
             if kind != .builtIn { fixes.append(FixOpt(action: "use_builtin_search", label: "Use the built-in search", asks: true)) }
             rows.append(kind == .builtIn ? "State: not working." : "Built in answered instead.")
             return SelfHelpState(part: "search", title: "Web search", subject: kind.label, status: "Not working", tone: "red", why: why, rows: rows, lastFault: fault, fixes: fixes, screen: "search", screenTitle: "Web search", extraScreen: extra)

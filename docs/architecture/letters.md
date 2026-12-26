@@ -132,7 +132,7 @@ Code: `ios/Caboose/Letters/`, `App/LetterDesk.swift` and `UI/LetterCard.swift`. 
 | The paper | All pages are kept as one PDF, beside a file with its words. Both are files of the card's `Entry` and go with it |
 | A photo in a chat | It goes to the server with the message, as any photo. `letter_read` reads its words on the iPhone and sends only those |
 | An attachment of a mail | The newest four that were opened stay in memory until the app ends, and never as a file |
-| Calendar | `calendar_add` runs without a model and always asks, also in auto mode. What it did stands in the chat with **Undo** |
+| Calendar | `calendar_add` runs without a model and asks, unless auto mode is on. What it did stands in the chat with **Undo** |
 | Reminders | Local notifications with an id made of the card and a number. `LetterBook.change` is the only way to change a card, and sets and drops them with it |
 | What a notification cannot do | Be listed in the Timetable and deleted there, or wait for later. iOS keeps 64 for each app |
 | When the chat is deleted | Its reminders go, because no page could stop them |

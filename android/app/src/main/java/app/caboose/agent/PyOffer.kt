@@ -4,8 +4,8 @@ import kotlinx.serialization.json.JsonObject
 import java.util.Collections
 
 /**
- * Offers the download of Python in the chat that needs it. It is asked for also when code may run without asking and in auto mode: those
- * answer what a tool may do, and this puts something on the phone.
+ * Offers the download of Python in the chat that needs it. It is asked for also when code may run without asking: that answers what a tool
+ * may do, and this puts something on the phone. Auto mode answers it, and [NOTE] stands in the chat while it loads.
  */
 object PyOffer {
     const val ASK = "Download Python for this?\nCaboose needs it to calculate here. It is 6.4 MB to download and takes 13.5 MB on this phone. You can remove it in Settings."

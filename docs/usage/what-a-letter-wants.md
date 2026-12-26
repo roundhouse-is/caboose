@@ -42,7 +42,7 @@ Caboose can misread a letter and does not know whether it is genuine. The card i
 
 | Button | What happens |
 |---|---|
-| **Put it into the calendar** | You see the days and say yes once |
+| **Put it into the calendar** | You see the days and say yes once. In auto mode they are saved at once, with **Undo** |
 | **Remind me** | Up to two reminders for each day on the card: one while there is time, one on the last day. Never two on one day |
 | **Write an answer** | Caboose writes it in the chat, in the language of the letter. It sends nothing |
 | **Pay it** | Opens the [card of a bill](pay-a-bill.md) with the confirmed sum as its amount. When the paper reads another sum, the bill marks its amount to compare; it never replaces your sum in silence. A changed amount drops the old code or link, so only the sum shown can be paid. Shows for an open step to pay whose sentence was found on the paper, and for a sure asked sum with no pay step, when the bill rules say pay and an account, a biller or a payment code was found; never for a credit or a direct debit that is collected by itself. With an unconfirmed sum it first shows the sum to confirm and never fills in an unconfirmed amount; a missing pay sentence or no such destination keeps its card |

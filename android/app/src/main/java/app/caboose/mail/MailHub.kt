@@ -252,14 +252,14 @@ object MailHub {
 
 /** Where a magic link from the mail may open: in the browser lane, over https, on the site it is already on. Any other host asks. */
 object MailLinks {
-    /** [here]: the host of the open page, or blank. [ask] puts the question about another site. */
-    suspend fun resolve(url: String, here: String, ask: suspend (String) -> Boolean): String {
+    /** [here]: the host of the open page, or blank. [ask] puts the question about another site, which [auto] mode answers. */
+    suspend fun resolve(url: String, here: String, auto: Boolean, ask: suspend (String) -> Boolean): String {
         if (!url.startsWith(MailSecrets.PREFIX)) return url
         val link = try { MailSecrets.shared.take(url.removePrefix(MailSecrets.PREFIX)) } catch (e: MailSecretException) { throw RhException(e.message.orEmpty()) }
         return when (MagicLink.decide(link, here)) {
             MagicLink.Verdict.Refused -> throw RhException("That link is not https, so Caboose will not open it.")
             MagicLink.Verdict.Open -> link
-            MagicLink.Verdict.Ask -> if (ask(MagicLink.hostOf(link))) link else throw RhException(app.caboose.agent.Answer.No.told)
+            MagicLink.Verdict.Ask -> if (auto || ask(MagicLink.hostOf(link))) link else throw RhException(app.caboose.agent.Answer.No.told)
         }
     }
 }

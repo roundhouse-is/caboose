@@ -78,7 +78,7 @@ fun StateCardRow(m: Message, onScreen: (String) -> Unit) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 val w = if (bigText()) Modifier.fillMaxWidth() else Modifier
                 if (fix != null && card.buttons.firstOrNull() == fix.label) {
-                    PrimaryButton(fix.label, w) { if (fix.evenInAuto) asking = fix else run(fix) }
+                    PrimaryButton(fix.label, w) { if (fix.confirms(Prefs.get(ctx).value.autoMode)) asking = fix else run(fix) }
                 }
                 openLabel?.let { label -> OutlineButton(label, w) { onScreen(st.screen) } }
             }

@@ -53,6 +53,15 @@ class CodesTest {
         assertEquals("222222", found(Codes.find(list, now)).value)
     }
 
+    @Test fun autoModeOpensAMailLinkToAnotherSite() = kotlinx.coroutines.runBlocking {
+        val asked = mutableListOf<String>(); val link = "https://track.mailer.example/x"
+        fun ref(url: String = link) = MailSecrets.PREFIX + MailSecrets.shared.put(url, "link", "a")
+        suspend fun open(ref: String, auto: Boolean) = MailLinks.resolve(ref, "council.example", auto) { asked += it; true }
+        assertEquals(link, open(ref(), auto = false)); assertEquals(listOf("track.mailer.example"), asked)
+        assertEquals(link, open(ref(), auto = true)); assertEquals(1, asked.size)
+        assertTrue("never without https", runCatching { open(ref("http://track.mailer.example/x"), auto = true) }.isFailure)
+    }
+
     @Test fun magicLinkIsFoundWhenThereIsNoCode() {
         val f = found(Codes.find(listOf(mail(text = "Click here to sign in: https://council.example/login?t=abc123 thanks")), now))
         assertEquals("link", f.kind); assertEquals("https://council.example/login?t=abc123", f.value)

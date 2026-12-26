@@ -82,6 +82,20 @@ struct AgentLoopTests {
               level: { _ in .auto }, autoMode: { true }, ask: { _ in .once })
     }
 
+    @Test func autoModeAnswersForADownloadAndABilledCheck() async throws {
+        let tool = Tool(name: SelfHelp.changeName, label: "Change", icon: "gear", description: "d", usual: .ask, parameters: []) { _, _ in "Done." }
+        for auto in [false, true] {
+            for action in ["download_ear", "check_search"] {
+                var asked = 0, log: [Step] = [], c = ToolContext(draw: { _, _ in "" }, alarm: { _ in }, search: { _ in "" })
+                c.billedSearch = true
+                var a = Agent(backend: Rule(), model: "m", session: "s", budget: .of(window: 131_072), tools: [tool], context: { [c] _ in c },
+                              level: { _ in .ask }, autoMode: { auto }, ask: { _ in asked += 1; return .no })
+                _ = try await a.perform(ToolCall(id: "1", name: tool.name, arguments: #"{"action":"\#(action)"}"#), tool, &log) { _ in }
+                #expect(asked == (auto ? 0 : 1) && log.last?.state == (auto ? .done : .skipped) && log.last?.decision == (auto ? .auto : .skipped), "\(action), auto mode \(auto)")
+            }
+        }
+    }
+
     /// What one turn keeps, as `ChatModel` keeps it.
     private func turn(_ a: Agent, _ front: [JSON]) async throws -> (KeptTurn, [Bool]) {
         var rounds: [KeptRound] = [], thought = "", tools: [Bool] = []

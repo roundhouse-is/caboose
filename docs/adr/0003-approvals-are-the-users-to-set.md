@@ -39,19 +39,13 @@ These exceptions are decided. Most belong to work at the person's own computer, 
 
 Paying at the computer is no question at all: Caboose never presses the button that pays, and the person places the order.
 
-And these places ask in auto mode today, found in the code on 25 December 2026. Each stays only as long as its reason holds:
+And these places ask in auto mode today, found in the code on 25 December 2026. Each stays only as long as its reason holds. Six others went on 26 December 2026: the download of Python and of what the phone needs to listen, the check of a search service that bills each search, a link in a mail that leads to another site, the days of a letter for the calendar, and **Ask again**.
 
 | Place | Phones | The reason it has | Where |
 |---|---|---|---|
 | The date of an event does not fit the weekday in its source | Both | It is a question which day is right, and only the person knows | `CalendarAdd.mustAsk`, `EventPlan.open` |
 | A mail to an address that was found only in the text of a mail | Both, with a switch for each mailbox | A mail could talk the model into sending something to a stranger | `MailGate.forced`, `MailDesk.settled` |
 | A button that sends or pays on a screen with an IBAN, in an app that is not known as a bank | Android | Money that is gone. Banks themselves are never opened | `ScreenPolicy.transfers`, `ScreenEngine.press` |
-| The download of Python, 6.4 MB | Android | It puts something on the phone and is not the action of a tool | `PyOffer` |
-| The download of what the phone needs to listen, when the model starts it | Both | The same, and it is large | `SelfHelp.gate`, `download_ear` |
-| A check of a search service that bills each search | Both | It costs money | `SelfHelp.gate`, `check_search` |
-| A link in a mail that leads to another site than the open page | Android | A mail could lead the browser somewhere else | `BrowserTask.open`, `MagicLink` |
-| The days of a letter, put into the calendar with a tap on its card | Both | The card shows all the days before they are saved | `LetterDesk.calendar`, `ChatModel.run` |
-| **Ask again** on a step that was declined | Android | The person said no to it before | `Agent.rerun` |
 | A card of the computer that came again for the third time because the folder had changed | Both, no screen uses it yet | The folder does not hold still, so an old yes may not fit | `WorkRules.byItself` |
 
 What only the person can do is no approval, and auto mode does not change it: signing in, passwords, codes, card details and captchas, a permission of Android or iOS, the certificate of a mail server at home, and an app that is off or can never be used.

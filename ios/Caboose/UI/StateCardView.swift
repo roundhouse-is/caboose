@@ -57,7 +57,7 @@ struct StateCardView: View {
         }
     }
 
-    private func tapped(_ f: FixOpt) { if f.evenInAuto { asking = f } else { run(f) } }
+    private func tapped(_ f: FixOpt) { if f.confirms(auto: app.settings.autoMode) { asking = f } else { run(f) } }
 
     private func run(_ f: FixOpt) {
         var o: [JSON.Field] = [.init("action", .string(f.action))]

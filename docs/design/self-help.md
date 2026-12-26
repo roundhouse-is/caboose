@@ -134,7 +134,7 @@ A fix is one of a fixed list. The model names a fix that the last report offered
 | Switch a service or a mailbox on or off | services, mail | Yes | Changes what every chat can do |
 | Let an off tool ask again | tools | Yes | Only from off to ask. Never to always |
 | Turn a run on, or run it now | runs | Yes | A run may send |
-| Download what the phone needs to listen | models | **Yes, in auto mode too**, with its size | Like the Python download: it puts something on the phone |
+| Download what the phone needs to listen | models | Yes, with its size | Like the Python download: it puts something on the phone |
 
 **Never by the model**, also in auto mode, also when "Always for this tool" is set:
 
@@ -147,7 +147,7 @@ A fix is one of a fixed list. The model names a fix that the last report offered
 | Allow a system permission | Only Android or iOS can ask. The card opens the system's page |
 | Change the person's instructions | They are the person's words |
 
-The gate for `app_change` is the usual one: what it does, where, the three choices **Allow once**, **Not now** and **Always for this tool**. Auto mode lets it through, except where the table says otherwise. A scheduled run gets `app_status` but never `app_change`: a setting changed while nobody looks is a surprise. The receipt says what changed and has **Undo** where the change can be undone.
+The gate for `app_change` is the usual one: what it does, where, the three choices **Allow once**, **Not now** and **Always for this tool**. Auto mode lets it through. A scheduled run gets `app_status` but never `app_change`: a setting changed while nobody looks is a surprise. The receipt says what changed and has **Undo** where the change can be undone.
 
 ## The state card
 
@@ -158,7 +158,7 @@ The gate for `app_change` is the usual one: what it does, where, the three choic
 | Why | "No credit left on your Kagi account since 09:12. The built-in search answered instead." | The screen's own sentence for this fault |
 | Buttons | **Use the built-in search**, **Open Web search** | At most two: the fix, then the screen. No fix, only **Open** |
 
-A tap on the fix button is the person's own act on a button that says what it does, so it does not ask again, as with a button on the screen itself. A fix that costs money or downloads still shows its question. The card updates in place when the state changes, and is kept in the chat as it was last shown.
+A tap on the fix button is the person's own act on a button that says what it does, so it does not ask again, as with a button on the screen itself. A fix that costs money or downloads still shows its question, unless auto mode is on. The card updates in place when the state changes, and is kept in the chat as it was last shown.
 
 When all is well the card is green and says so: "Kagi · Working. Last search 09:40." There is no fix button then.
 
@@ -227,7 +227,7 @@ Shared cases in `self-help.json`, next to `actions.json`, hold for each part a s
 
 | Question | Recommended answer |
 |---|---|
-| Should a check of a billed search service ask first, also in auto mode? | Yes. It costs money, like the reasons to ask the owner set |
+| Should a check of a billed search service ask first, also in auto mode? | No, decided on 26 December 2026: one check costs little, and the searches of a chat bill in auto mode anyway. Without auto mode it asks |
 | May the model ever pick a model for a job by itself? | Only when one model alone fits by its list, and then with the gate. Never by name or size |
 | Should a scheduled run be able to fix things? | No. It reads state, and says what it found in its result |
 | Should the card show for "What can you do here?", where nothing is wrong? | Yes, a green card with **Open** to the part. It shows where the answer came from |
@@ -239,7 +239,7 @@ Shared cases in `self-help.json`, next to `actions.json`, hold for each part a s
 The owner accepted option B on 17 December 2026 with every recommended answer:
 
 - Option B: one read tool `app_status`, one change tool `app_change`, a state card drawn by the app, and fixes behind the usual gate.
-- Checking a search service that bills per search asks first, also in auto mode.
+- Checking a search service that bills per search asks first, unless auto mode is on.
 - The model may pick a model for a job only when exactly one model fits by its list, and then with the gate.
 - A scheduled run only reads state; it never gets `app_change`.
 - A green "all well" card is shown when nothing is wrong, with **Open** to the part.

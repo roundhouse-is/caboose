@@ -163,9 +163,23 @@ import UserNotifications
         #expect(q.text.hasPrefix("Write my answer to this letter, in the language of the letter.") && !q.text.contains("Amt") && q.files.map(\.name) == ["letter"])
         #expect(s.chats.count == 1 && s.chats[0].body.contains("35502-0012345") && s.chats[0].body.contains("do not send it") && c.entries.last?.text.hasPrefix("Sehr geehrte") == true)
     }
-    @Test func theCalendarIsAlwaysAskedAbout() async throws {
+    @Test func autoModeSavesTheDaysAtOnceUnlessADayIsInDoubt() async throws {
+        let s = try StandIn(), (a, c) = try saved(s); _ = try card(c)
+        a.settings.autoMode = true
+        // The question comes before the calendar, so a tool that only answers stands in for it.
+        let calm = Tool(name: "calm", label: "Calm", icon: "leaf", description: "d", usual: .ask, parameters: []) { _, _ in "Added." }
+        #expect(c.run(calm, .object([])))
+        try await until { !c.busy || c.approval != nil }
+        #expect(c.approval == nil && c.entries.last?.steps.first?.decision == .auto && c.entries.last?.steps.first?.state == .done)
+        if c.approval != nil { c.resolve(.no) }
+        await c.wait()
+        #expect(c.run(try #require(Tools.named(EventPlan.name)), try #require(JSON.parse(#"{"title":"Talk","start":"2027-01-20T10:00","weekday":"Friday"}"#))))
+        try await until { c.approval != nil }
+        c.resolve(.no); await c.wait()
+    }
+    @Test func theCalendarIsAskedAboutWithoutAutoMode() async throws {
         let s = try StandIn(), (a, c) = try saved(s), n = try #require(try card(c).letter)
-        a.settings.autoMode = true; a.settings.levels[EventPlan.name] = .auto
+        a.settings.levels[EventPlan.name] = .auto
         #expect(c.calendar(n))
         try await until { c.approval != nil }
         #expect(c.approval?.plan?.events.map(\.title) == ["Last day: Send proof of income (Amt Beispielstadt)", "Talk at the office (Amt Beispielstadt)"] && !c.calendar(n) && !c.answer(n))

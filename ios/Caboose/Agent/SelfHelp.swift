@@ -2,18 +2,21 @@ import Foundation
 
 /// The state card and the report of one part of Caboose, shared by `app_status`, the card in the chat and the shared cases.
 nonisolated struct FixOpt: Codable, Equatable, Sendable {
-    var action: String, target: String, label: String, asks: Bool, evenInAuto: Bool
-    init(action: String, target: String = "", label: String, asks: Bool = false, evenInAuto: Bool = false) {
-        self.action = action; self.target = target; self.label = label; self.asks = asks; self.evenInAuto = evenInAuto
+    /// `confirms`: it costs money or downloads, so a tap on its button asks once more.
+    var action: String, target: String, label: String, asks: Bool, confirms: Bool
+    init(action: String, target: String = "", label: String, asks: Bool = false, confirms: Bool = false) {
+        self.action = action; self.target = target; self.label = label; self.asks = asks; self.confirms = confirms
     }
+    enum CodingKeys: String, CodingKey { case action, target, label, asks, confirms = "evenInAuto" }
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         action = try c.decode(String.self, forKey: .action)
         target = try c.decodeIfPresent(String.self, forKey: .target) ?? ""
         label = try c.decodeIfPresent(String.self, forKey: .label) ?? action
         asks = try c.decodeIfPresent(Bool.self, forKey: .asks) ?? false
-        evenInAuto = try c.decodeIfPresent(Bool.self, forKey: .evenInAuto) ?? false
+        confirms = try c.decodeIfPresent(Bool.self, forKey: .confirms) ?? false
     }
+    func confirms(auto: Bool) -> Bool { confirms && !auto }
 }
 
 nonisolated struct SelfHelpCard: Codable, Equatable, Sendable {
@@ -149,7 +152,7 @@ nonisolated enum SelfHelp {
     static let forbidden: Set<String> = ["set_key", "paste_key", "type_key", "change_key", "sign_in", "sign_out", "remove", "remove_server", "remove_service", "remove_mail", "remove_run", "set_auto_mode", "auto_mode", "set_always", "always", "allow_permission", "permission", "set_instructions", "instructions", "use_model"]
 
     static let statusDescription = "Read the state of one part of Caboose from the phone: server, models, search, services, mail, memory, runs, phone or tools. The report holds the same facts as that screen, its last fault and the fixes the app offers. Answer only from the report. Name only the fixes and screens that it lists. Never ask for a key, a token, a password or a client id in the chat: say to paste it on the screen the report names. Never guess a cause that the report does not give. A scheduled run may read this. It never changes anything."
-    static let changeDescription = "Make one fix that the last app_status report offered, by its action and target. Only these actions are allowed: check_server, check_service, check_mail, check_search, use_builtin_search, set_model, switch_service, switch_mail, allow_again, turn_run_on, run_now, download_ear. A check only reads unless the search service bills each search; that asks first, also in auto mode. Use a model for a job only when the person named it or exactly one model fits by its list, and then it asks first. Never ask to type or paste a key, password or client id; never sign in or out; never remove a server, service, mailbox or run; never turn auto mode on or set a tool to always; never allow a system permission; never change the person's instructions. Those are refused even in auto mode. For those things, open the screen the report names instead."
+    static let changeDescription = "Make one fix that the last app_status report offered, by its action and target. Only these actions are allowed: check_server, check_service, check_mail, check_search, use_builtin_search, set_model, switch_service, switch_mail, allow_again, turn_run_on, run_now, download_ear. A check only reads unless the search service bills each search; that asks first. Use a model for a job only when the person named it or exactly one model fits by its list, and then it asks first. Never ask to type or paste a key, password or client id; never sign in or out; never remove a server, service, mailbox or run; never turn auto mode on or set a tool to always; never allow a system permission; never change the person's instructions. Those are refused even in auto mode. For those things, open the screen the report names instead."
 
     static let statusSchema: JSON = .obj(
         ("type", .string("object")),
@@ -246,20 +249,19 @@ nonisolated enum SelfHelp {
         return words.isEmpty ? nil : "Changed in Settings since your last answer: \(words.joined(separator: "; "))."
     }
 
-    struct Gate: Equatable, Sendable { var refused: String?, asks = false, evenInAuto = false }
+    struct Gate: Equatable, Sendable { var refused: String?, asks = false }
 
     static func gate(_ action: String, target: String = "", value: String = "", billedSearch: Bool = false, candidates: [String] = [], personText: String = "") -> Gate {
         if forbidden.contains(action) { return Gate(refused: refusal(action)) }
         if !fixActions.contains(action) { return Gate(refused: "There is no such fix: \(action.prefix(40)). Only the fixes the report lists can be made.") }
         switch action {
         case "check_server", "check_service", "check_mail": return Gate()
-        case "check_search": return Gate(asks: billedSearch, evenInAuto: billedSearch)
-        case "download_ear": return Gate(asks: true, evenInAuto: true)
+        case "check_search": return Gate(asks: billedSearch)
         case "set_model":
             if !modelAllowed(value, candidates: candidates, personText: personText) { return Gate(refused: "Pick a model the person named, or when only one fits by its list. Never by name or size.") }
             return Gate(asks: true)
         case "allow_again": return Gate(asks: true)
-        case "use_builtin_search", "switch_service", "switch_mail", "turn_run_on", "run_now": return Gate(asks: true)
+        case "use_builtin_search", "switch_service", "switch_mail", "turn_run_on", "run_now", "download_ear": return Gate(asks: true)
         default: return Gate()
         }
     }

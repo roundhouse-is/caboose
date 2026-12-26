@@ -27,7 +27,7 @@ class LetterDesk(
 ) {
     private fun change(m: Message, then: (LetterNote, LetterNote) -> Unit = { _, _ -> }, f: suspend (LetterNote) -> LetterNote) { val db = here().db; scope.launch { withContext(NonCancellable) { LetterKeep.change(ctx, db, m.id, f) }?.let { (a, b) -> then(a, b) } } }
 
-    /** One card lists all the days, and one OK saves them. The calendar tool asks, also in auto mode. */
+    /** One card lists all the days, and one OK saves them. In auto mode the tap is the OK. */
     fun calendar(m: Message, n: LetterNote) {
         val step = ToolStep("letter-${m.id}", CalendarAdd.LABEL, LetterSteps.events(n.letter).toString(), "running", risk = "phone")
         if (!tool(m.conversationId, step) { if (it.status == "failed") say(it.result.removePrefix("Error: ")) }) say("Wait for the answer first.")

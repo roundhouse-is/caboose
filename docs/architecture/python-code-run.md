@@ -33,14 +33,15 @@ JavaScript runs in Rhino: ES5, 5 seconds, 4000 characters. `console.log` and `pr
 
 ## Opt-in download
 
-The runtime is not in the APK and a script never starts a download. The first Python call in a chat brings up a card (`agent/PyOffer.kt`) with the size and the buttons *Download* and *Not now*.
+The runtime is not in the APK and a script never starts a download. Without auto mode the first Python call in a chat brings up a card (`agent/PyOffer.kt`) with the size and the buttons *Download* and *Not now*.
 
 | Case | What happens |
 |---|---|
 | Download | The step says that Python is being downloaded, then the same call runs. A download that fails ends the step with the reason. |
 | Not now | The model is told to use JavaScript. This chat is not asked again until the user taps *Ask again* on the skipped step or the app restarts. |
 | No answer in time | The model is told that nobody answered. The next call asks again. |
-| Code may run without asking, or auto mode is on | The card comes all the same. Those choices say what a tool may do, not what is put on the phone. It has no "Always for this tool". |
+| Code may run without asking | The card comes all the same. That choice says what a tool may do, not what is put on the phone. It has no "Always for this tool". |
+| Auto mode is on | No card. The download starts at once, also on mobile data, and the step says "Downloading Python, 6.4 MB". |
 | A scheduled run or a helper | Nobody is asked. The call returns an error that tells the model to use JavaScript or to point the user to Settings. |
 
 *Download Python* in Settings does the same ahead of time. Both download five files from the `pyodide@314.0.8` npm package on jsDelivr into the app's no-backup folder: 6.4 MB on the wire (gzip), 13.5 MB on disk. The version and every file's SHA-256 and size are pinned in `PyPins`; a file that does not match is deleted, and the files are the same bytes as the project's own release archive `pyodide-core-314.0.8.tar.bz2` (SHA-256 `ff3e5f9d9bc8e98ff30b99515535fc24d375994f47a978c61975d653e162ca37`). Both state the size and work on any network. *Remove Python* deletes the files.

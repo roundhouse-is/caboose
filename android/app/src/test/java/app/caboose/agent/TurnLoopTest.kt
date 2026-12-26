@@ -675,6 +675,69 @@ class TurnLoopTest {
         }
     }
 
+    /** Runs one call of [name] as after a tap, answers every question with no, and gives the step, the questions and what was shown meanwhile. */
+    private suspend fun tapped(name: String, label: String, args: String, stop: String? = null): Triple<ToolStep?, List<String>, List<String>> {
+        val def = ToolDef(name, label, "d", JsonObject(emptyMap()), "phone", "ask", "app") { _, _ -> "Done." }
+        val asked = mutableListOf<String>(); val shown = mutableListOf<String>()
+        val step = try {
+            Agent(ctx, db).once(def, ToolStep("t", label, args, "running"), "tapped", listOf(def), auto = true, voice = false) { e ->
+                if (e is AgentEvent.Gate) { asked += e.summary; e.decide.complete(false) }
+                if (e is AgentEvent.Working) { shown += e.text; if (e.text == stop) throw IllegalStateException("seen") }
+            }.first
+        } catch (e: IllegalStateException) { null }
+        return Triple(step, asked, shown)
+    }
+
+    @Test fun autoModeAnswersForADownloadAndABilledCheck() = runBlocking {
+        serve("deepseek", DEEPSEEK, DECISION)
+        prefs.update { it.copy(searchBy = SearchKind.Kagi.id) }
+        for (action in listOf("download_ear", "check_search")) {
+            val (denied, asked) = tapped(SelfHelp.CHANGE_NAME, "app.change", """{"action":"$action"}""")
+            assertEquals(action, 1, asked.size); assertEquals("denied", denied?.status)
+        }
+        prefs.update { it.copy(autoMode = true) }
+        for (action in listOf("download_ear", "check_search")) {
+            val (step, asked) = tapped(SelfHelp.CHANGE_NAME, "app.change", """{"action":"$action"}""")
+            assertEquals(action, emptyList<String>(), asked); assertEquals("done", step?.status); assertEquals("auto", step?.decision)
+        }
+    }
+
+    @Test fun autoModeDownloadsPythonAndSaysSo() = runBlocking {
+        serve("deepseek", DEEPSEEK, DECISION, perm = mapOf("code_run" to "auto"))
+        val call = """{"language":"python","code":"print(1)"}"""
+        assertEquals(listOf(PyOffer.ASK), tapped("code_run", "code.run", call).second)
+        prefs.update { it.copy(autoMode = true) }
+        // The line comes before the first byte is fetched, and the test ends there.
+        val (_, asked, shown) = tapped("code_run", "code.run", call, stop = PyOffer.NOTE)
+        assertEquals(emptyList<String>(), asked); assertEquals(listOf(PyOffer.NOTE), shown)
+    }
+
+    @Test fun autoModeDownloadsPythonInATurnAndSaysSo() = runBlocking {
+        serve("deepseek", DEEPSEEK, DECISION, perm = mapOf("code_run" to "auto"))
+        prefs.update { it.copy(autoMode = true) }
+        decide = { MockResponse().setResponseCode(503) }
+        chat = { _, _ -> stream(call("p1", "code_run", """{"language":"python","code":"print(1)"}""")) }
+        val asked = mutableListOf<String>(); var said = false
+        val end = runCatching {
+            say("py", "Work it out with Python") { e ->
+                if (e is AgentEvent.Gate) asked += e.summary
+                if (e is AgentEvent.Steps && e.steps.lastOrNull()?.result == PyOffer.NOTE) { said = true; throw kotlinx.coroutines.CancellationException("seen") }
+            }
+        }
+        assertEquals(emptyList<String>(), asked); assertTrue("the line in the chat: $end", said)
+    }
+
+    @Test fun askAgainIsTheYesInAutoMode() = runBlocking {
+        serve("deepseek", DEEPSEEK, DECISION, perm = mapOf("memory_save" to "ask"))
+        val step = ToolStep("m", "memory.save", """{"text":"Likes tea."}""", "denied", decision = "skipped")
+        suspend fun again(): Pair<ToolStep, Int> { var asked = 0; return Agent(ctx, db).rerun(step, "again") { e -> if (e is AgentEvent.Gate) { asked++; e.decide.complete(false) } } to asked }
+        val (no, once) = again()
+        assertEquals("denied", no.status); assertEquals(1, once)
+        prefs.update { it.copy(autoMode = true) }
+        val (yes, none) = again()
+        assertEquals("done", yes.status); assertEquals("auto", yes.decision); assertEquals(0, none)
+    }
+
     @Test fun alwaysWithBothToolsOnAskSavesBoth() = runBlocking {
         serve("deepseek", DEEPSEEK, DECISION, SAY, perm = mapOf("web_fetch" to "ask", "read_out" to "ask"))
         prefs.update { it.copy(ttsVoice = "v") }

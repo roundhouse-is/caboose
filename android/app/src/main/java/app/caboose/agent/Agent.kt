@@ -533,9 +533,8 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                     result = "Error: ${selfGate.refused}"
                     return Used(step, result, t0)
                 }
-                val forceAsk = selfGate?.evenInAuto == true
                 val ask = if (selfGate != null) selfGate.asks else ToolGate.asks(prefs.value, def, c, doubt)
-                if (ask && !doubt && interactive && prefs.value.autoMode && !forceAsk && !app.caboose.mail.MailHub.mustAsk(ctx, def.name, args)) {
+                if (ask && !doubt && interactive && prefs.value.autoMode && !app.caboose.mail.MailHub.mustAsk(ctx, def.name, args)) {
                     decision = "auto"
                 } else if (ask && !interactive) {
                     allowed = false; decision = "skipped"; answer = Answer.CannotAsk
@@ -557,7 +556,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                 }
                 val download = allowed && PyOffer.needed(def.name, args, conversationId, attended && interactive) { Builtins.python(ctx).installed() }
                 // The card names no tool, so it has no "Always" that would let code run unasked.
-                if (download && !asked(PyOffer.ASK, "", PyOffer.YES)) { allowed = false; decision = "skipped"; told = PyOffer.refused(conversationId, answer) }
+                if (download && !prefs.value.autoMode && !asked(PyOffer.ASK, "", PyOffer.YES)) { allowed = false; decision = "skipped"; told = PyOffer.refused(conversationId, answer) }
                 if (!allowed) {
                     step = step.copy(status = "denied", result = answer.line, decision = decision)
                     result = told.ifEmpty { answer.told }
@@ -901,12 +900,12 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
         if (budget.overCompactPoint(words + log.size)) engine.compact(conversationId, budget.copy(keepLast = budget.keepLast - 1))
     }
 
-    /** Asks again for one declined call and runs it if allowed. Returns the step as it ended. */
+    /** Asks again for one declined call and runs it if allowed. In auto mode the tap that led here is the yes. Returns the step as it ended. */
     suspend fun rerun(step: ToolStep, chat: String, emit: suspend (AgentEvent) -> Unit): ToolStep {
         val all = registry.all()
         val def = all.firstOrNull { it.label == step.name }
         if (def == null || !registry.enabled(def) || registry.perm(def) == "off") return step.copy(status = "failed", result = "Tool is not available.")
-        return once(def, step, chat, all, auto = false, voice = false, emit).first
+        return once(def, step, chat, all, auto = true, voice = false, emit).first
     }
 
     /**
@@ -927,9 +926,8 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
             SelfHelp.gate(action, target, value, billedSearch = prefs.value.searchKind.billed, personText = "")
         } else null
         if (selfGate?.refused != null) return no(step.copy(status = "failed", result = selfGate.refused))
-        val forceAsk = selfGate?.evenInAuto == true
         val askOnce = if (selfGate != null) selfGate.asks else (registry.perm(def) == "ask" || doubt)
-        if (auto && askOnce && !doubt && prefs.value.autoMode && !forceAsk && !app.caboose.mail.MailHub.mustAsk(ctx, def.name, args)) decision = "auto"
+        if (auto && askOnce && !doubt && prefs.value.autoMode && !app.caboose.mail.MailHub.mustAsk(ctx, def.name, args)) decision = "auto"
         else if (askOnce || doubt) {
             val d = CompletableDeferred<Boolean>()
             val picks = if (doubt) CalendarAdd.picks(ctx, args) else null
@@ -941,13 +939,13 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
         }
         PyOffer.again(chat)
         val download = PyOffer.needed(def.name, args, chat, attended = true) { Builtins.python(ctx).installed() }
-        if (download) {
+        if (download && !(auto && prefs.value.autoMode)) {
             val d = CompletableDeferred<Boolean>()
             val gate = AgentEvent.Gate(step.copy(status = "waiting"), PyOffer.ASK, d, "", PyOffer.YES)
             val title = db.dao().conversation(chat)?.title.orEmpty()
             if (!Gates.ask(gate, chatId = chat, chatTitle = title, isRun = false, temporary = temporary) { emit(gate) }) { PyOffer.refused(chat, Answer.No); return no(step.copy(status = "denied", result = "You said no.", decision = "skipped")) }
-            emit(AgentEvent.Working(PyOffer.NOTE))
         }
+        if (download) emit(AgentEvent.Working(PyOffer.NOTE))
         val t0 = System.currentTimeMillis()
         var cur = step
         return try {

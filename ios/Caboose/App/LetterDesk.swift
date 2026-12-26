@@ -117,7 +117,7 @@ extension ChatModel {
         book.change(e) { var n = $0; n.since = Moment(.now, .current).iso; n.reminders = []; return n }
         return true
     }
-    /// One question lists all the days, and one OK saves them. False while an answer is on its way.
+    /// One question lists all the days, and one OK saves them. In auto mode the tap is the OK. False while an answer is on its way.
     func calendar(_ n: LetterNote) -> Bool {
         guard let tool = Tools.named(EventPlan.name) else { return false }
         return run(tool, LetterSteps.events(n.letter, LetterSteps.ahead(n.letter, Day(.now, .current))))

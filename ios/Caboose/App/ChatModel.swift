@@ -263,10 +263,10 @@ import SwiftData
         add(e)
         return e
     }
-    /// Runs one call that the person asked for on a card. It is asked about like any other, also in auto mode, and leaves the same receipt, which
-    /// no model reads. False while an answer is on its way.
     /// What a tool says when its chat was closed while the tool was still working.
     nonisolated static let closed = "error: this chat was closed."
+    /// Runs one call that the person asked for on a card. It is asked about like any other, and leaves the same receipt, which no model reads.
+    /// False while an answer is on its way.
     func run(_ tool: Tool, _ arguments: JSON) -> Bool {
         guard !busy, let chat else { return false }
         streaming = ""; looked = []; cards = []; papers = []; hint = nil
@@ -274,7 +274,7 @@ import SwiftData
         QuietRead.forget(id.uuidString)
         work = Task {
             var agent = Agent(backend: app.chatBackend(of: ""), model: "", session: chat.id.uuidString.lowercased(), budget: app.budget, tools: [tool],
-                context: { [app] alarm in ToolContext(draw: { _, _ in "" }, alarm: alarm, search: { _ in "" }, calendarsOff: app.settings.calendarsOff, chat: chat.id, calendars: app.calendars) }, level: { _ in .ask }, autoMode: { false }, ask: { [weak self] in await self?.ask($0) ?? .stopped })
+                context: { [app] alarm in ToolContext(draw: { _, _ in "" }, alarm: alarm, search: { _ in "" }, calendarsOff: app.settings.calendarsOff, chat: chat.id, calendars: app.calendars) }, level: { _ in .ask }, autoMode: { [app] in app.settings.autoMode }, ask: { [weak self] in await self?.ask($0) ?? .stopped })
             agent.found = { [weak self] now, calls in await self?.foundLinks(now: now, calls: calls) ?? FoundLinks.Known([]) }
             var log: [Step] = []
             _ = try? await agent.perform(ToolCall(id: "card-\(UUID().uuidString)", name: tool.name, arguments: arguments.encoded), tool, &log) { [self] in if case .steps(let s) = $0 { steps = s } }

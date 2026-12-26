@@ -1,5 +1,6 @@
 package app.caboose.agent
 
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.*
 
@@ -10,8 +11,11 @@ data class FixOpt(
     val target: String = "",
     val label: String,
     val asks: Boolean = false,
-    val evenInAuto: Boolean = false,
-)
+    /** It costs money or downloads, so a tap on its button asks once more. */
+    @SerialName("evenInAuto") val confirms: Boolean = false,
+) {
+    fun confirms(auto: Boolean) = confirms && !auto
+}
 
 @Serializable
 data class SelfHelpCard(
@@ -96,7 +100,7 @@ object SelfHelp {
     const val CHANGE_DESCRIPTION = "Make one fix that the last app_status report offered, by its action and target. " +
         "Only these actions are allowed: check_server, check_service, check_mail, check_search, use_builtin_search, set_model, " +
         "switch_service, switch_mail, allow_again, turn_run_on, run_now, download_ear. " +
-        "A check only reads unless the search service bills each search; that asks first, also in auto mode. " +
+        "A check only reads unless the search service bills each search; that asks first. " +
         "Use a model for a job only when the person named it or exactly one model fits by its list, and then it asks first. " +
         "Never ask to type or paste a key, password or client id; never sign in or out; never remove a server, service, mailbox or run; " +
         "never turn auto mode on or set a tool to always; never allow a system permission; never change the person's instructions. " +
@@ -210,18 +214,17 @@ object SelfHelp {
     }
 
     /** What the gate of `app_change` does before it runs. A read fix does not ask, except a billed search check and a download. */
-    data class Gate(val refused: String? = null, val asks: Boolean = false, val evenInAuto: Boolean = false)
+    data class Gate(val refused: String? = null, val asks: Boolean = false)
 
     fun gate(action: String, target: String = "", value: String = "", billedSearch: Boolean = false, candidates: List<String> = emptyList(), personText: String = ""): Gate {
         if (action in FORBIDDEN) return Gate(refused = refusal(action))
         if (action !in FIX_ACTIONS) return Gate(refused = "There is no such fix: ${action.take(40)}. Only the fixes the report lists can be made.")
         return when (action) {
             "check_server", "check_service", "check_mail" -> Gate()
-            "check_search" -> Gate(asks = billedSearch, evenInAuto = billedSearch)
-            "download_ear" -> Gate(asks = true, evenInAuto = true)
+            "check_search" -> Gate(asks = billedSearch)
             "set_model" -> if (!modelAllowed(value, candidates, personText)) Gate(refused = "Pick a model the person named, or when only one fits by its list. Never by name or size.") else Gate(asks = true)
             "allow_again" -> Gate(asks = true)
-            "use_builtin_search", "switch_service", "switch_mail", "turn_run_on", "run_now" -> Gate(asks = true)
+            "use_builtin_search", "switch_service", "switch_mail", "turn_run_on", "run_now", "download_ear" -> Gate(asks = true)
             else -> Gate()
         }
     }

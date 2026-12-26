@@ -485,7 +485,7 @@ class BrowserTask internal constructor(
     suspend fun open(ctx: Context, raw: String, mail: Boolean = false): String = guarded(ctx) {
         mailTool = mail
         val fromMail = raw.startsWith(MailSecrets.PREFIX)
-        val url = BrowserUrl.check(MailLinks.resolve(raw, currentHost()) { host ->
+        val url = BrowserUrl.check(MailLinks.resolve(raw, currentHost(), Prefs.get(ctx).value.autoMode) { host ->
             ask(ctx, Approval("OPEN A MAIL LINK", host, listOf("Open the link in your mail?"), "It goes to $host, which is not the site you are on.", null, false, "Open a link to $host?")) == ONCE
         })
         val store = BrowserStore.get(ctx)

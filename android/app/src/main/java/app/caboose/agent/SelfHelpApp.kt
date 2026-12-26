@@ -141,7 +141,7 @@ object SelfHelpApp {
                 if (job == Stt && PhoneEar.can == EarCan.Load) {
                     val size = megabytes(EarModel.bytes)
                     text = "not chosen. This phone can listen after a download of $size."
-                    fixes += FixOpt("download_ear", "stt", "Download $size", asks = true, evenInAuto = true)
+                    fixes += FixOpt("download_ear", "stt", "Download $size", asks = true, confirms = true)
                 }
                 rows += "$label: $text."
                 jobs += listOf(label, if (job == Stt && PhoneEar.can == EarCan.Load) "Not set up" else "Not chosen")
@@ -211,7 +211,7 @@ object SelfHelpApp {
                 else -> "${kind.label} is not working: $reason."
             }
             rows += if (kind == SearchKind.BuiltIn) "State: not working." else "Built in answered instead."
-            if (kind != SearchKind.BuiltIn && kind.needsKey) fixes += FixOpt("check_search", kind.id, "Check ${kind.label} again", asks = kind.billed, evenInAuto = kind.billed)
+            if (kind != SearchKind.BuiltIn && kind.needsKey) fixes += FixOpt("check_search", kind.id, "Check ${kind.label} again", asks = kind.billed, confirms = kind.billed)
             if (kind != SearchKind.BuiltIn) fixes += FixOpt("use_builtin_search", "", "Use the built-in search", asks = true)
             return SelfHelpState("search", "Web search", kind.label, "Not working", "red", why, rows, fault, fixes = fixes, screen = "search", screenTitle = "Web search", extraScreen = extra)
         }

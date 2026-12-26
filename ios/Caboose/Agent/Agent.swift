@@ -454,10 +454,9 @@ struct Agent {
         }
         let open = (plan?.open ?? 0) > 0
         let selfRead = selfGate != nil && selfGate?.asks != true
-        let forceAsk = selfGate?.evenInAuto == true
         // browser_open asks for the site itself on the browser card, so the chat does not ask for the tool first.
         if open || (tool.name != BrowserTools.openName && (toolPerm == .ask || tool.name == SelfHelp.changeName) && !selfRead), !tool.plans {
-            if autoMode(), !always, !forceAsk, !open { step.decision = .auto } else {
+            if autoMode(), !always, !open { step.decision = .auto } else {
                 if tool.usual == .ask, await !checkAsked(tool, question) {
                     live.remove(at: at); emit(.steps(live))
                     return AskCheck.skipResult
