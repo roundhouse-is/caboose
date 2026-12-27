@@ -330,7 +330,8 @@ private nonisolated final class DavWeb: URLProtocol, @unchecked Sendable {
         for name in ["band.ics", "38c274c8-067e-49da-970a-914dbd2e67ec_caboose.ics"] {
             let ids = ["caldav:1:https://imap.post.example/home/work/\(name)"]
             #expect(await !Phone.canTakeBack(ids))
-            #expect(await !Phone.takeBack(ids))
+            // Without a yes to the calendar it asks the person, and nobody answers in a test.
+            if CalendarRead.allowed { #expect(await !Phone.takeBack(ids)) }
         }
         #expect(web.writes.isEmpty && web.events.count == 1)
     }
