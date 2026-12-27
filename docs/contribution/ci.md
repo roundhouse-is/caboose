@@ -24,18 +24,18 @@ Each `android` job allows 45 minutes and stops its unit tests after 15. On a com
 
 ### Memory of the Android checks
 
-A machine of GitHub has 4 processors and 16 GB. Each compile of the app takes over 1 GB in the Kotlin daemon, and checking both flavors in one run does four at once. By 24 December 2026 that filled the 8 GB of the daemon, and runs failed with "GC overhead limit exceeded" or "Java heap space". So each flavor has a machine of its own, and `GRADLE_FLAGS` in `ci.yml` gives the Kotlin daemon 5 GB there. `android/gradle.properties` keeps 8 GB for a computer, where `make android/check` still checks both flavors in one run.
+A machine of GitHub has 4 processors and 16 GB. So each flavor has a machine of its own, and the Kotlin compiles run there one after the other: `GRADLE_FLAGS` in `ci.yml` and in the `build` job of `release.yml` gives the Kotlin daemon 5 GB and sets `-Pcaboose.oneCompile`, which `android/app/build.gradle.kts` reads. A computer compiles several at once with the 8 GB of `android/gradle.properties`.
 
-Measured on 24 December 2026 with 4 processors, 15 GB, no swap and an empty build cache. That computer is slower than GitHub's:
+The debug and the release compile of one flavor used to run at the same time. As the app grew, the two took 4 minutes on GitHub on 25 December 2026 and 9 to 11 minutes two days later, when one run ended with "GC overhead limit exceeded" and the next was still in these two tasks when its 45 minutes were over. Measured on 27 December 2026 on a busy computer, with 4 processors, a limit of 16 GB, no swap, no build cache and 5 GB for Kotlin:
 
-| Run | Result | Minutes | Peak without the file cache |
+| Run for the `full` flavor | Result | Kotlin heap in use after a collection | Peak with the file cache |
 |---|---|---|---|
-| `make android/check`, both flavors | Kotlin daemon out of memory | 65 | 14.3 GB |
-| One flavor, Kotlin daemon 8 GB | `play` passed, `full` was killed at the limit | 22 | 14.7 GB |
-| One flavor, Kotlin daemon 5 GB | Both passed | 22 and 24 | 12.3 GB |
-| `make build/release` | Passed | 21 | 13.3 GB |
+| Both compiles at once | Not done after 11 minutes, 7 of them spent collecting | 4.9 GB | 8.5 GB |
+| One after the other | Both done after 9 minutes | At most 2.9 GB | 6.9 GB |
+| Lint and the compiles of the tests | Passed | At most 1.2 GB | 9.5 GB |
+| `make build/release`, with the `full` compile already done | Passed in 17 minutes; the `play` compile ran beside the shrinking of `full` | At most 2.5 GB | 13.3 GB |
 
-With one flavor at most 2.4 GB of the Kotlin heap were in use after a collection, so half as much code again still fits. When a run gets slow in the compile tasks, look there first. `release.yml` compiles two variants, not four, and keeps the normal settings. There the Gradle daemon is the fuller one: 2.7 of its 4 GB were in use.
+When a run gets slow in the compile tasks, look here first. Lint fills the 4 GB of the Gradle daemon, but only 2.7 GB of it were in use after a full collection, so do not take from it to give to Kotlin.
 
 The `ios` job uses the machine and the Xcode of `release.yml`, set as `DEVELOPER_DIR` in both, so the tests compile what ships. Another Xcode can refuse Swift that this one takes. Change both together.
 

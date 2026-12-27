@@ -163,6 +163,8 @@ jobs:
           TAG: ${{ inputs.tag }}
           # Not a secret: everybody can read it in the APK. Google only does not want it in public sources.
           CABOOSE_GOOGLE_CLIENT: ${{ vars.GOOGLE_CLIENT_ID }}
+          # Both flavors compile here, one after the other. See ci.yml and docs/contribution/ci.md.
+          GRADLE_FLAGS: -Pkotlin.daemon.jvmargs=-Xmx5g -Pcaboose.oneCompile
         run: |
           if [ -z "$CABOOSE_GOOGLE_CLIENT" ]; then
             [ -z "$TAG" ] || { echo "::error::The repository variable GOOGLE_CLIENT_ID is empty, so this release would have no backup to Google Drive."; exit 1; }

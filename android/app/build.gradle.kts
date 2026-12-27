@@ -1,6 +1,8 @@
 import java.time.Duration
 import java.util.Properties
 import javax.inject.Inject
+import org.gradle.api.services.BuildService
+import org.gradle.api.services.BuildServiceParameters
 import org.gradle.process.ExecOperations
 
 plugins {
@@ -173,6 +175,16 @@ androidComponents { onVariants(selector().withBuildType("debug")) { it.sources.j
 /** Whose work the line is made of. */
 val copyLicences = tasks.register<CopyNews>("copyLicences") { from = rootDir.resolve("../line/LICENCES.txt") }
 androidComponents { onVariants(selector().withBuildType("debug")) { it.sources.assets?.addGeneratedSourceDirectory(copyLicences, CopyNews::out) } }
+
+/**
+ * With `-Pcaboose.oneCompile` the Kotlin compiles run one after the other. The machines of GitHub set it: two at once
+ * need more memory than such a machine has. See docs/contribution/ci.md.
+ */
+abstract class OneCompile : BuildService<BuildServiceParameters.None>
+if (providers.gradleProperty("caboose.oneCompile").isPresent) {
+    val one = gradle.sharedServices.registerIfAbsent("oneCompile", OneCompile::class) { maxParallelUsages = 1 }
+    tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach { usesService(one) }
+}
 
 /**
  * A test that waits for ever fails instead of holding the build. Both tasks run at once and take about

@@ -110,9 +110,10 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
-      # One flavor needs 2.4 GB of it at most. The 8 GB for a computer that compiles both fill up all the same,
-      # and with Gradle and the tests beside them hardly any of the 16 GB of this machine was left.
-      GRADLE_FLAGS: -Pkotlin.daemon.jvmargs=-Xmx5g
+      # One compile at a time. The debug and the release compile of one flavor together fill these 5 GB: on 27
+      # December 2026 one run ended with "GC overhead limit exceeded", the next was still compiling after 44 minutes.
+      # More than 5 GB leaves too little of the 16 GB of this machine for Gradle and the tests.
+      GRADLE_FLAGS: -Pkotlin.daemon.jvmargs=-Xmx5g -Pcaboose.oneCompile
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
