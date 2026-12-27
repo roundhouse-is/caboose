@@ -96,6 +96,8 @@ nonisolated struct ActionInput: Sendable {
     var locked: Bool = false
     /// The name of the health folder that it is of, itself or by its chat. While the lock is shut Chats says no more than that.
     var health: String = ""
+    /// The same letter, scanned in a chat, asks for the same thing. It has no row of its own, and Done ends both.
+    var twin: ActionTarget? = nil
 }
 
 nonisolated struct ActionRow: Identifiable, Sendable {
@@ -181,7 +183,21 @@ nonisolated enum ActionRules {
         return h * 60 + m
     }
 
-    static func build(_ inputs: [ActionInput], today: Day) -> ActionBoard {
+    /// One row for a letter that was scanned in a chat and then put into a folder, where it was read again: the folder's, when both say the
+    /// same words for the same day. A letter that is kept in a folder from its card is told by `folderId`.
+    private static func paired(_ inputs: [ActionInput]) -> [ActionInput] {
+        func same(_ a: ActionInput, _ b: ActionInput) -> Bool { a.dueDay == b.dueDay && a.title.trimmingCharacters(in: .whitespaces).lowercased() == b.title.trimmingCharacters(in: .whitespaces).lowercased() }
+        var letters = inputs.filter { !$0.excluded && $0.kind == .letterStep && $0.folderId.isEmpty && $0.dueDay != nil }, gone = Set<String>()
+        let out = inputs.map { i -> ActionInput in
+            guard !i.excluded, i.kind == .folderStep || i.kind == .folderReply, let n = letters.firstIndex(where: { same($0, i) }) else { return i }
+            let letter = letters.remove(at: n); gone.insert(letter.id)
+            var i = i; i.twin = letter.target; return i
+        }
+        return out.filter { !gone.contains($0.id) }
+    }
+
+    static func build(_ all: [ActionInput], today: Day) -> ActionBoard {
+        let inputs = paired(all)
         let letterFolders = Set(inputs.filter { !$0.excluded && $0.kind == .letterStep && !$0.folderId.isEmpty }.map(\.folderId))
 
         let active = inputs.filter { item in

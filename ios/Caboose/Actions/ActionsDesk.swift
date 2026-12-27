@@ -182,7 +182,7 @@ final class ActionsDesk {
         }
 
         let keptFolders = store.folders.filter { $0.state == .kept }
-        let folderNames = Dictionary(uniqueKeysWithValues: keptFolders.map { ($0.id, $0.name) })
+        let folderNames = Dictionary(uniqueKeysWithValues: keptFolders.map { ($0.id, $0.shown) })
         for f in keptFolders {
             let s = FolderState(f.mails, f.entries, zone: zone)
             let told = f.told
@@ -217,11 +217,11 @@ final class ActionsDesk {
                         kind: reply ? .folderReply : .folderStep,
                         title: entry.words,
                         fromKind: "Folder",
-                        fromName: f.name,
+                        fromName: f.shown,
                         at: Int64(entry.at.timeIntervalSince1970 * 1000),
                         dueDay: by,
                         folderId: f.id.uuidString,
-                        folderName: f.name,
+                        folderName: f.shown,
                         snoozedUntil: snoozed,
                         primaryButton: reply ? "" : CoverPart.button(entry),
                         target: reply ? .folderReply(folderId: f.id, entryId: entry.id) : .folderStep(folderId: f.id, entryId: entry.id)
@@ -253,11 +253,11 @@ final class ActionsDesk {
                         kind: .folderDecide,
                         title: ask.words,
                         fromKind: "Folder",
-                        fromName: f.name,
+                        fromName: f.shown,
                         at: Int64(ask.at.timeIntervalSince1970 * 1000),
                         dueDay: nil,
                         folderId: f.id.uuidString,
-                        folderName: f.name,
+                        folderName: f.shown,
                         target: .folderDecide(folderId: f.id, entryId: ask.id)
                     )
                 )
@@ -579,9 +579,16 @@ final class ActionsDesk {
 
     private static func birthKey(_ entry: Int, _ day: String) -> String { "birth:\(entry):\(day)" }
 
+    /// Done on a row, and on the same letter in a chat when the row stands for both.
     func done(_ row: ActionRow, store: Store, folders: FolderDesk, today: Day = Day(.now, .current)) -> (() -> Void)? {
+        guard let own = ended(row.input.target, row, store, folders, today) else { return nil }
+        guard let twin = row.input.twin.flatMap({ ended($0, row, store, folders, today) }) else { return own }
+        return { own(); twin() }
+    }
+
+    private func ended(_ target: ActionTarget, _ row: ActionRow, _ store: Store, _ folders: FolderDesk, _ today: Day) -> (() -> Void)? {
         var undo: (() -> Void)?
-        switch row.input.target {
+        switch target {
         case .folderStep(let fid, let entryId), .folderReply(let fid, let entryId):
             guard let f = store.folder(fid) else { return nil }
             if f.isPeople {

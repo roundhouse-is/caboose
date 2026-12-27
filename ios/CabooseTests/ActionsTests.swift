@@ -279,6 +279,19 @@ import UserNotifications
         undoLetter()
         #expect(letterEntry.letter?.doneOn == nil)
 
+        // The same words for the same day in a folder and in a chat are one row, and Done ends both. Red while there were two.
+        let same = f.entries[0].words, other = Entry(order: 2, role: .assistant, kind: .letter, text: "")
+        other.letter = LetterNote(letter: Letter(sender: "Elm Homes", items: [LetterItem(kind: .todo, words: same, value: today.iso, quote: "Please sign.")]))
+        other.chat = chat; store.context.insert(other); f.name = "New folder"; f.given = "Margaret"
+        try store.context.save()
+        let one = desk.board(store: store, folders: app.folders, timetable: router.timetable, chats: [], today: today, zone: zone).rows.filter { $0.title == same }
+        let both = try #require(one.first)
+        #expect(one.count == 1 && both.kind == .folderStep && both.fromText == "Margaret")
+        let undoBoth = try #require(desk.done(both, store: store, folders: app.folders, today: today))
+        #expect(other.letter?.doneOn != nil && FolderState(f.mails, f.entries).next?.yours != true)
+        undoBoth()
+        #expect(other.letter?.doneOn == nil && FolderState(f.mails, f.entries).next?.yours == true)
+
         // Done on bill sets paid != nil on original Entry.bill and undo clears it.
         let billRow = try #require(b1.rows.first { $0.kind == ActionKind.bill })
         let undoBill = try #require(desk.done(billRow, store: store, folders: app.folders, today: today))
