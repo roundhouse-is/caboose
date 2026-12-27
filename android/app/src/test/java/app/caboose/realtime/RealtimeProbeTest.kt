@@ -26,7 +26,10 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestCoroutineScheduler
 import kotlinx.coroutines.withTimeout
 import okhttp3.Response
 import okhttp3.WebSocket
@@ -159,13 +162,24 @@ class RealtimeProbeTest {
         assertEquals("a new key asks once more", 2, fake.probes.size)
     }
 
-    @Test fun aTimeoutIsUnknownAndTheNextListAsksAgain() = Fake(chat, Endpoint.SILENT).use { fake ->
+    /** The clock is moved by hand, and only once the server was asked, however long that takes here. */
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    @Test(timeout = 60_000) fun aTimeoutIsUnknownAndTheNextListAsksAgain() = Fake(chat, Endpoint.SILENT).use { fake ->
         RealtimeProbe.timeoutMs = 250
         val sv = sv(fake); val l = list(chat, fake.url)
-        assertTrue(run(sv, l).isEmpty())
+        val time = TestCoroutineScheduler()
+        fun late(asked: Int): List<String> {
+            val found = mutableListOf<String>()
+            val run = CoroutineScope(StandardTestDispatcher(time)).launch { RealtimeProbe.run(sv, l) { all, _ -> found += all.keys } }
+            time.runCurrent(); while (fake.probes.size < asked) Thread.yield()
+            time.advanceTimeBy(250); assertTrue("it waits as long as it may", run.isActive)
+            time.runCurrent(); assertTrue("and no longer", run.isCompleted)
+            return found
+        }
+        assertTrue(late(1).isEmpty())
         assertEquals(1, fake.probes.size)
         assertTrue(fake.modelProbes.isEmpty())
-        assertTrue(run(sv, l).isEmpty())
+        assertTrue(late(2).isEmpty())
         assertEquals("unknown is not remembered", 2, fake.probes.size)
     }
 

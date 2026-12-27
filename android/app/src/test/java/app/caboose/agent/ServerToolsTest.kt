@@ -4,6 +4,7 @@ import app.caboose.data.McpServer
 import app.caboose.net.McpClient
 import app.caboose.net.RhException
 import kotlinx.coroutines.*
+import kotlinx.coroutines.test.*
 import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import app.caboose.MockWebServer
@@ -12,6 +13,7 @@ import org.junit.After
 import org.junit.Assert.*
 import org.junit.Before
 import org.junit.Test
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -20,13 +22,15 @@ class ServerToolsTest {
     /** One fake server: its tools, how long it takes, and how often its list was read. */
     private class Srv(var tools: List<String>, var delayMs: Long = 0, var code: Int = 200) {
         val listed = AtomicInteger(0); val asked = CompletableDeferred<Unit>()
+        /** What it waits for before it answers. */
+        @Volatile var first: () -> Unit = {}
         val web = MockWebServer().apply {
             dispatcher = object : Dispatcher() {
                 override fun dispatch(request: RecordedRequest): MockResponse {
                     val b = request.body.readUtf8(); if (request.method != "POST") return MockResponse().setResponseCode(404)
                     val id = Regex("\"id\":(\\d+)").find(b)?.groupValues?.get(1) ?: return MockResponse().setResponseCode(202)
                     if ("tools/list" !in b) return MockResponse().setBody("""{"id":$id,"result":{}}""")
-                    listed.incrementAndGet(); asked.complete(Unit)
+                    listed.incrementAndGet(); asked.complete(Unit); first()
                     if (code != 200) return MockResponse().setResponseCode(code)
                     return MockResponse().setBody("""{"id":$id,"result":{"tools":[${tools.joinToString(",") { """{"name":"$it"}""" }}]}}""").setBodyDelay(delayMs, TimeUnit.MILLISECONDS)
                 }
@@ -44,18 +48,28 @@ class ServerToolsTest {
 
     @Before fun up() {
         rows = listOf(row(1, a), row(2, b), row(3, c))
-        t = ServerTools({ McpClient(it.url, "") }, { u, e -> reports += u to e }, waitMs = 600, restMs = 1_000, now = { clock })
+        t = ServerTools({ McpClient(it.url, "") }, { u, e -> reports += u to e }, waitMs = WAIT, restMs = 1_000, now = { clock })
     }
     @After fun down() = listOf(a, b, c).forEach { it.web.shutdown() }
     private suspend fun names(chat: String) = t.forChat(chat, rows) { it.id in out }.flatMap { it.second }.map { it.name }
 
-    @Test(timeout = 20_000) fun oneSlowServerDelaysNobodyForLongAndTheOthersAreAskedTogether() = runBlocking {
-        a.delayMs = 400; b.delayMs = 400; c.delayMs = 3_000
-        val t0 = System.nanoTime()
-        assertEquals(listOf("a1", "b1"), names("chat"))
-        val ms = (System.nanoTime() - t0) / 1_000_000
-        assertTrue("took $ms ms", ms < 1_100)
-        assertEquals("The service did not answer in time.", reports.single { it.first == rows[2].url }.second?.message)
+    /** The clock of the wait is moved by hand, so the time that this machine needs does not count. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test(timeout = 120_000) fun oneSlowServerDelaysNobodyForLongAndTheOthersAreAskedTogether() {
+        val together = CountDownLatch(2); val over = CountDownLatch(1); val time = TestCoroutineScheduler()
+        val met = java.util.concurrent.ConcurrentLinkedQueue<Boolean>()
+        for (s in listOf(a, b)) s.first = { together.countDown(); met += together.await(30, TimeUnit.SECONDS) }
+        c.first = { over.await(60, TimeUnit.SECONDS) }
+        try {
+            val got = CoroutineScope(StandardTestDispatcher(time)).async { names("chat") }
+            while (reports.size < 2 || !c.asked.isCompleted) { time.runCurrent(); Thread.yield() }
+            assertEquals("both were asked before either answered", listOf(true, true), met.toList())
+            time.advanceTimeBy(WAIT); assertFalse("it waits as long as it may", got.isCompleted)
+            // No longer: the clock stands still from here on, and that server still has not answered.
+            while (!got.isCompleted) { time.runCurrent(); Thread.yield() }
+            assertEquals(1L, over.count); assertEquals(listOf("a1", "b1"), got.getCompleted())
+            assertEquals("The service did not answer in time.", reports.single { it.first == rows[2].url }.second?.message)
+        } finally { over.countDown() }
     }
 
     @Test fun aFailureIsRememberedForAWhile() = runBlocking {
@@ -68,7 +82,7 @@ class ServerToolsTest {
     /** One look at a key that does not open costs that message the service, and it is said. It is not a fault of the service. */
     @Test fun aServiceWhoseKeyDoesNotOpenIsNamedAndIsBackWithTheNextMessage() = runBlocking {
         var opens = false; val why = "This phone cannot open the saved key right now."
-        t = ServerTools({ if (it.id == 2L && !opens) throw app.caboose.data.KeyShut(why); McpClient(it.url, "") }, { u, e -> reports += u to e }, waitMs = 600, restMs = 1_000, now = { clock })
+        t = ServerTools({ if (it.id == 2L && !opens) throw app.caboose.data.KeyShut(why); McpClient(it.url, "") }, { u, e -> reports += u to e }, waitMs = WAIT, restMs = 1_000, now = { clock })
         assertEquals(listOf("a1", "c1"), names("chat"))
         t.sent("chat")
         assertEquals("\n\n[s2 cannot be used in this answer. $why If the question needs it, tell the user so.]", t.shutTail("chat"))
@@ -120,4 +134,6 @@ class ServerToolsTest {
         names("x"); val before = t.client(rows[0])
         assertSame(before, t.client(rows[0])); assertNotSame(before, t.client(rows[0].copy(url = rows[1].url)))
     }
+
+    private companion object { /** Longer than any server here needs, however busy the machine is. */ const val WAIT = 60_000L }
 }

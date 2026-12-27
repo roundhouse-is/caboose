@@ -15,6 +15,8 @@ import java.util.concurrent.atomic.AtomicInteger
 fun scored(p: Double) = Scored.Of(buildJsonObject { put(Decide.ONE, buildJsonObject { put("type", "noul"); put("noul", p) }) })
 
 class DecideTest {
+    /** A time that no answer here needs, however busy the machine is. */
+    private val LONG = 60_000L
     private val srv = MockWebServer()
     private val asked = AtomicInteger(); private val chats = AtomicInteger()
     private var api: () -> MockResponse = { answer(0.8) }
@@ -39,7 +41,7 @@ class DecideTest {
     @After fun stop() { srv.shutdown(); Decide.memory = Decide.InMemory() }
 
     private fun client(model: String? = "d", key: String = "k") = Decide(srv.url("/").toString(), key, model) { t }
-    private fun ask(d: Decide = client(), limit: Long = 3_000) = runBlocking { d.score("Is it?", buildJsonObject { put("message", "m") }, limit, "background") }
+    private fun ask(d: Decide = client(), limit: Long = LONG) = runBlocking { d.score("Is it?", buildJsonObject { put("message", "m") }, limit, "background") }
 
     @Test fun aScoreIsRead() {
         assertEquals(0.8, (ask() as Scored.Of).p()!!, 0.0001)
@@ -86,8 +88,8 @@ class DecideTest {
     @Test fun aMailRuleAsksTheChatModelWhenTheAnswerCannotBeRead() {
         val judge = object : app.caboose.mail.Judge {
             override val hasDecision = true; override val hasSmall = true
-            override suspend fun decide(condition: String, wrapped: String) = client().score(condition, buildJsonObject { put("message", wrapped) }, 3_000, "background")
-            override suspend fun small(condition: String, wrapped: String) = client().word("fast", condition, wrapped, 3_000, "mail")
+            override suspend fun decide(condition: String, wrapped: String) = client().score(condition, buildJsonObject { put("message", wrapped) }, LONG, "background")
+            override suspend fun small(condition: String, wrapped: String) = client().word("fast", condition, wrapped, LONG, "mail")
         }
         val rule = app.caboose.mail.WatchRule("r", "r", textCondition = "asks me for a document")
         val mail = app.caboose.mail.Header(1, "office@visa.example", subject = "Your papers", dateMs = 1L)
@@ -113,7 +115,7 @@ class DecideTest {
         api = { answer(0.8) }; assertTrue(ask(client(model = "other")) is Scored.Of)
     }
 
-    private fun word(d: Decide = client()) = runBlocking { d.word("fast", "Is it?", "some text", 3_000, "s") }
+    private fun word(d: Decide = client()) = runBlocking { d.word("fast", "Is it?", "some text", LONG, "s") }
     @Test fun theSmallModelAnswersWithOneWord() {
         assertEquals(Word.Yes, word()); assertEquals(1, chats.get()); assertEquals(0, asked.get())
         val body = last!!.body.readUtf8(); assertTrue(body.contains("Is it?")); assertTrue(body.contains("some text"))
@@ -132,20 +134,19 @@ class DecideTest {
     @Test fun oneServerIsAskedOneThingAtATime() = runBlocking {
         val now = AtomicInteger(); val most = AtomicInteger(); val all = java.util.concurrent.CountDownLatch(3)
         // Each answer waits until all three have asked, so a second request would come while the first is open.
-        api = { most.accumulateAndGet(now.incrementAndGet(), ::maxOf); all.await(10, java.util.concurrent.TimeUnit.SECONDS); now.decrementAndGet(); answer(0.8) }
-        val said = List(3) { async(Dispatchers.IO) { all.countDown(); client().score("Is it?", buildJsonObject { put("message", "m$it") }, 3_000, "background") } }.awaitAll()
+        api = { most.accumulateAndGet(now.incrementAndGet(), ::maxOf); all.await(60, java.util.concurrent.TimeUnit.SECONDS); now.decrementAndGet(); answer(0.8) }
+        val said = List(3) { async(Dispatchers.IO) { all.countDown(); client().score("Is it?", buildJsonObject { put("message", "m$it") }, LONG, "background") } }.awaitAll()
         assertEquals(1, most.get()); assertTrue(said.all { (it as Scored.Of).p() == 0.8 })
     }
     @Test fun waitingForTheOneBeforeCountsAsTime() = runBlocking {
         val sent = CompletableDeferred<Unit>(); val answered = java.util.concurrent.CountDownLatch(1)
-        api = { sent.complete(Unit); answered.await(10, java.util.concurrent.TimeUnit.SECONDS); answer(0.8) }
-        val first = async(Dispatchers.IO) { client().score("Is it?", buildJsonObject { }, 3_000, "background") }
+        api = { sent.complete(Unit); answered.await(60, java.util.concurrent.TimeUnit.SECONDS); answer(0.8) }
+        val first = async(Dispatchers.IO) { client().score("Is it?", buildJsonObject { }, LONG, "background") }
         sent.await()
-        val t0 = System.currentTimeMillis()
-        assertEquals(Scored.Silent, client().score("Is it?", buildJsonObject { }, 200, "interactive")); assertTrue(System.currentTimeMillis() - t0 < 700)
-        answered.countDown()
+        // The one before has no answer until then, so this one ended by its own time.
+        try { assertEquals(Scored.Silent, client().score("Is it?", buildJsonObject { }, 200, "interactive")); assertTrue(first.isActive && answered.count == 1L) } finally { answered.countDown() }
         assertEquals("it was never sent", 1, asked.get()); assertTrue(first.await() is Scored.Of)
-        assertTrue("the next one is asked again", client().score("Is it?", buildJsonObject { }, 3_000, "interactive") is Scored.Of)
+        assertTrue("the next one is asked again", client().score("Is it?", buildJsonObject { }, LONG, "interactive") is Scored.Of)
     }
 
     /** A server whose model thinks for [thought] tokens and then says [says]. The limit of the request counts for both, as it does with every server. */
