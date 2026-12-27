@@ -335,7 +335,7 @@ private nonisolated final class DavWeb: URLProtocol, @unchecked Sendable {
             let cal = try #require(desk.entries.first), call = try #require(Arguments(#"{"events":[{"title":"Müller","start":"2036-12-28T10:00","end":"2036-12-28T11:00"}]}"#))
             let made = try await desk.addRemote(EventPlan(call), in: cal.calendar, account: cal.accountId, calendarName: "Work"), path = try #require(web.events.keys.first)
             if changed { web.set(path, web.events[path]!.replacingOccurrences(of: "END:VEVENT", with: "ATTENDEE:mailto:lena@post.example\r\nEND:VEVENT")) }
-            #expect(await desk.takeOut(made) == !changed)
+            #expect(await desk.takeOut(made) == (changed ? nil : made))
             #expect(web.events.isEmpty == !changed)
         }
     }
@@ -354,12 +354,12 @@ private nonisolated final class DavWeb: URLProtocol, @unchecked Sendable {
             if since == "DTSTART" { web.set(path, was.replacingOccurrences(of: "20361228T1", with: "20361227T1")) }
             else if !since.isEmpty { web.set(path, was.replacingOccurrences(of: "END:VEVENT", with: "\(since)\r\nEND:VEVENT")) }
             let anew = CalendarDesk(mail: mail, proton: ProtonCalendars(folder: .temporaryDirectory, saved: false), client: CalDavClient(protocols: [DavWeb.self]), named: { _ in "" }), name = "\(tells) \(tags) \(since)"
-            #expect(await anew.takeOut(adds) == since.isEmpty, "\(name)")
+            #expect(await anew.takeOut(adds)?.map(\.title).sorted() == (since.isEmpty ? ["Hike", "Müller"] : ["Hike"]), "\(name)")
             #expect(web.events.count == (since.isEmpty ? 0 : 1), "what was changed since was taken out, or the other one was not: \(name)")
             // What is out already is out, where the server has tags to say so. Another account is not asked.
-            #expect(await anew.takeOut(adds.filter { $0.title == "Hike" }) == (tells || tags))
+            #expect(await (anew.takeOut(adds.filter { $0.title == "Hike" }) != nil) == (tells || tags))
             var other = adds[0]; other.account = 99
-            #expect(await !anew.takeOut([other]))
+            #expect(await anew.takeOut([other]) == nil)
         } } }
     }
 
@@ -370,7 +370,7 @@ private nonisolated final class DavWeb: URLProtocol, @unchecked Sendable {
             let ids = ["caldav:1:https://imap.post.example/home/work/\(name)"]
             #expect(await !Phone.canTakeBack(ids))
             // Without a yes to the calendar it asks the person, and nobody answers in a test.
-            if CalendarRead.allowed { #expect(await !Phone.takeBack(ids)) }
+            if CalendarRead.allowed { #expect(await Phone.takeBack(ids) == nil) }
         }
         #expect(web.writes.isEmpty && web.events.count == 1)
     }
@@ -385,6 +385,29 @@ private nonisolated final class DavWeb: URLProtocol, @unchecked Sendable {
         #expect(!Phone.moved("Fair", try #require(When.date("2027-01-08", zone: .current)), nil, call))
     }
 
+    /// Red while one event that the person had moved kept all the others of the card in the calendar.
+    @Test(.enabled(if: CalendarRead.allowed)) func onlyTheEventThatWasMovedStays() async throws {
+        let name = "Swim \(UUID().uuidString.prefix(8))", store = EKEventStore(), call = try #require(Arguments(#"{"events":[{"title":"\#(name) 1","start":"2027-01-06T12:30"},{"title":"\#(name) 2","start":"2027-01-07T12:30"},{"title":"\#(name) 3","start":"2027-01-08T12:30"}]}"#))
+        var ids: [String] = []
+        _ = try await Phone.addEvents(call) { ids = $0 }
+        let e = try #require(store.event(withIdentifier: ids[1]))
+        e.startDate += 3_600; e.endDate += 3_600
+        try store.save(e, span: .thisEvent)
+        let out = try #require(await Phone.takeBack(ids, call: call))
+        #expect(out == [ids[0], ids[2]] && Phone.stays(ids, out, call) == ["\(name) 2"])
+        store.reset()
+        #expect(ids.map { store.event(withIdentifier: $0) != nil } == [false, true, false])
+        try store.event(withIdentifier: ids[1]).map { try store.remove($0, span: .thisEvent) }
+    }
+
+    @Test func theReceiptNamesWhatStays() throws {
+        let call = try #require(Arguments(#"{"events":[{"title":"Lunch","start":"2027-01-06T12:30"},{"title":"Fair","start":"2027-01-08"},{"title":"Müller","start":"2027-01-09"}]}"#))
+        #expect(Phone.stays(["a", "b", "c"], ["b"], call) == ["Lunch", "Müller"] && Phone.stays(["a", "b"], ["b"], call).isEmpty)
+        #expect(EventPlan.out(but: ["Lunch", "Müller"]) == "Taken out of your calendar again, but not Lunch or Müller. What was changed or deleted since is left alone.")
+        #expect(EventPlan.out(but: []) == "Taken out of your calendar again, but not all of them. What was changed or deleted since is left alone.")
+        #expect(EventPlan.out(1, of: 3, but: ["Lunch", "Müller"]) == "Added, but the user took 1 of 3 out of the calendar again. Still there: Lunch, Müller.")
+    }
+
     /// Red while Undo on a card took out an event that repeats by now. Runs where the simulator may read the calendar.
     @Test(.enabled(if: CalendarRead.allowed)) func anEventOfTheIPhoneStaysOnceItIsMoreThanWasAdded() async throws {
         let name = "Lunch \(UUID().uuidString.prefix(8))", store = EKEventStore()
@@ -394,12 +417,12 @@ private nonisolated final class DavWeb: URLProtocol, @unchecked Sendable {
         e.addRecurrenceRule(EKRecurrenceRule(recurrenceWith: .weekly, interval: 1, end: .init(occurrenceCount: 4)))
         try store.save(e, span: .futureEvents)
         let id = try #require(e.eventIdentifier)
-        #expect(await !Phone.takeBack([id]))
+        #expect(await Phone.takeBack([id]) == nil)
         store.reset()
         let still = try #require(store.event(withIdentifier: id))
         still.recurrenceRules?.forEach { still.removeRecurrenceRule($0) }
         try store.save(still, span: .futureEvents)
-        #expect(await Phone.takeBack([try #require(still.eventIdentifier)]))
+        #expect(await Phone.takeBack([try #require(still.eventIdentifier)]) != nil)
     }
 
     /// Runs where the simulator may read the calendar, see `CalendarReadTests`.

@@ -286,7 +286,7 @@ private struct PlainReceipt: View {
     }
     private func takeBack() {
         Task { @MainActor in
-            if await undo?(step) == true { takeBacks.taken(step.events ?? []); AccessibilityNotification.Announcement(changed ? "Your calendar is as it was before" : "Taken out of your calendar").post() } else { stuck = true }
+            if await undo?(step) == true { takeBacks.taken(step.events ?? []) } else { stuck = true }
         }
     }
     private func takeBackChange(_ act: @escaping (Step) async -> Bool) {
@@ -310,7 +310,7 @@ private struct PlainReceipt: View {
         if [EventPlan.name, CalendarChange.name].contains(step.tool), step.events == nil { return step.tool == EventPlan.name ? EventPlan.already : "Nothing to change in the calendar" }
         if let events = step.events {
             if stuck { return "Not taken back. Delete it in the Calendar app." }
-            if events.isEmpty { return "Taken out of your calendar again" }
+            if events.isEmpty { return step.result.hasPrefix(EventPlan.out) ? step.result : EventPlan.out }
             return (events.count == 1 ? "Event" : "\(events.count) events") + " added to your calendar, \(how)"
         }
         let receipt = Tools.named(step.tool)?.receipt ?? ""

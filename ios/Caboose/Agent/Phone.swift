@@ -80,12 +80,12 @@ enum Phone {
         guard CalendarRead.allowed else { return false }
         return (try? await Patience.on(CalendarRead.queue) { ids.contains { events.event(withIdentifier: $0) != nil } }) ?? false
     }
-    /// Takes them out of the calendar again. iOS is asked for full access only when it does not let go of them without. False also when the
-    /// calendar did not answer in time: then the person looks in Calendar. With the `call` that added them, one that the person moved or
-    /// renamed since stays, and so do the others of that call.
-    static func takeBack(_ ids: [String], call: Arguments? = nil) async -> Bool {
-        if await remove(ids, call) { return true }
-        guard !CalendarRead.allowed, await CalendarRead.ask() else { return false }
+    /// Takes them out of the calendar again and gives those that are out. Nil when none is, also when the calendar did not answer in time: then
+    /// the person looks in Calendar. iOS is asked for full access only when it does not let go of them without. One that the person moved,
+    /// renamed or made more of since the `call` that added them stays, and the others go.
+    static func takeBack(_ ids: [String], call: Arguments? = nil) async -> Set<String>? {
+        if let out = await remove(ids, call) { return out }
+        guard !CalendarRead.allowed, await CalendarRead.ask() else { return nil }
         events.reset()
         return await remove(ids, call)
     }
@@ -97,31 +97,34 @@ enum Phone {
         guard let plan = try? EventPlan(call, calendar: c) else { return false }
         return !plan.events.contains { $0.title == title && abs($0.span.start.timeIntervalSince(start)) < 60 }
     }
-    private static func remove(_ ids: [String], _ call: Arguments?) async -> Bool {
-        let all = ids.compactMap(find).map(Made.init)
-        guard !all.isEmpty else { return false }
-        if let call {
-            let now = try? await CalendarRead.bounded { all.map { m in
-                _ = m.event.refresh()
-                return (title: m.event.title ?? "", start: m.event.startDate ?? .distantPast, zone: m.event.isAllDay ? nil : m.event.timeZone)
-            } }
-            guard let now, !now.contains(where: { moved($0.title, $0.start, $0.zone, call) }) else { return false }
-        }
+    /// The names in `call` of those of `ids` that are not `out`. Empty when the call does not tell them apart.
+    static func stays(_ ids: [String], _ out: Set<String>, _ call: Arguments) -> [String] {
+        guard let all = try? EventPlan(call).events, all.count == ids.count else { return [] }
+        return zip(ids, all).filter { !out.contains($0.0) }.map(\.1.title)
+    }
+    private static func remove(_ ids: [String], _ call: Arguments?) async -> Set<String>? {
+        let all = ids.compactMap { id in find(id).map { (id: id, made: Made($0)) } }
+        guard !all.isEmpty else { return nil }
+        let looks = CalendarRead.allowed
+        let now = try? await CalendarRead.bounded { all.map { _, m in
+            // What was held may be older than what stands there. Other people and repeats are never from Caboose, so such an event is the person's own by now.
+            let there = m.event.refresh() || !looks
+            let own = !there || m.event.hasRecurrenceRules || m.event.isDetached || m.event.attendees?.contains { !$0.isCurrentUser } == true
+            return (title: m.event.title ?? "", start: m.event.startDate ?? .distantPast, zone: m.event.isAllDay ? nil : m.event.timeZone, own: own)
+        } }
+        guard let now else { return nil }
+        let go = zip(all, now).filter { _, n in !n.own && !(call.map { moved(n.title, n.start, n.zone, $0) } ?? false) }.map(\.0)
+        guard !go.isEmpty else { return nil }
         let gone = (try? await CalendarRead.bounded {
-            // Other people and repeats are never from Caboose, so such an event is the person's own by now. What was held may be older than that.
-            let own = all.contains { m in
-                _ = m.event.refresh()
-                return m.event.hasRecurrenceRules || m.event.isDetached || m.event.attendees?.contains { !$0.isCurrentUser } == true
-            }
-            if own { return false }
             do {
-                for m in all { try events.remove(m.event, span: .thisEvent, commit: false) }
+                for m in go { try events.remove(m.made.event, span: .thisEvent, commit: false) }
                 try events.commit()
                 return true
             } catch { events.reset(); return false }
         }) ?? false
-        if gone { ids.forEach { added[$0] = nil } }
-        return gone
+        guard gone else { return nil }
+        for m in go { added[m.id] = nil }
+        return Set(go.map(\.id))
     }
 
     nonisolated static let unsureReminder = ToolFault("I could not confirm it was saved. Reminders of this iPhone did not answer in time, so the reminder may be there or not. Do not say that it was added or that it failed. A new try looks first and does not add it twice.")

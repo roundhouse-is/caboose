@@ -165,7 +165,7 @@ struct CalendarTests {
         #expect(again.looked && again.events.allSatisfy(\.again), "a page that is read twice says so")
         #expect(ids.count == 2)
         #expect(await Phone.canTakeBack(ids))
-        #expect(await Phone.takeBack(ids))
+        #expect(await Phone.takeBack(ids) == Set(ids))
         #expect(await !Phone.canTakeBack(ids))
         #expect(try await !CalendarRead.run("today", "tomorrow", "", off: []).contains(name))
         #expect(try await !CalendarRead.run("today", "", "", off: [home.calendarIdentifier]).contains("Gymnastics"))

@@ -800,11 +800,13 @@ struct TripCalendar: View {
         guard let call else { return }
         busy = true
         defer { busy = false }
+        self.call = p.settled(call)
         do { done = try await Phone.addEvents(p.settled(call)) { made = $0 } } catch { fault = error.localizedDescription }
     }
     private func takeBack() async {
         let n = made.count
-        out = await Phone.takeBack(made) ? n == 1 ? "The event is out of your calendar again." : "The \(n) events are out of your calendar again." : "Caboose may not change the calendar any more. Take them out there."
+        let gone = await Phone.takeBack(made, call: call)
+        out = if let gone, gone.count < n { EventPlan.out(but: call.map { Phone.stays(made, gone, $0) } ?? []) } else { gone != nil ? n == 1 ? "The event is out of your calendar again." : "The \(n) events are out of your calendar again." : "Caboose may not change the calendar any more. Take them out there." }
         made = []
     }
 }

@@ -170,10 +170,20 @@ import SwiftData
         guard !changes.isEmpty || !ids.isEmpty else { return false }
         let back = await CalendarChange.undo(changes, .init(desk: app.calendars, off: app.settings.calendarsOff))
         guard back == changes.count else { return false }
-        if let adds = s.adds, !adds.isEmpty { guard await app.calendars.takeOut(adds) else { return false } }
-        else if !ids.isEmpty, await !Phone.takeBack(ids, call: s.tool == EventPlan.name ? Arguments(s.arguments) : nil) { return false }
-        e.steps = e.steps.map { var n = $0; if n.id == s.id { n.events = []; n.adds = nil; n.undo = nil }; return n }
-        let said = changes.isEmpty ? "Added, but the user took it out of the calendar again." : "Done, but the user took it back: the calendar is as it was before."
+        // How many of the events are out, and the names of those that the person made their own since.
+        var all = 0, out = 0, stays: [String] = []
+        if let adds = s.adds, !adds.isEmpty {
+            guard let gone = await app.calendars.takeOut(adds) else { return false }
+            all = adds.count; out = gone.count; stays = adds.filter { !gone.contains($0) }.map(\.title)
+        } else if !ids.isEmpty {
+            let call = s.tool == EventPlan.name ? Arguments(s.arguments) : nil
+            guard let gone = await Phone.takeBack(ids, call: call) else { return false }
+            all = ids.count; out = gone.count; stays = call.map { Phone.stays(ids, gone, $0) } ?? []
+        }
+        let some = out < all
+        e.steps = e.steps.map { var n = $0; if n.id == s.id { n.events = []; n.adds = nil; n.undo = nil; if some { n.result = EventPlan.out(but: stays) } }; return n }
+        let said = some ? EventPlan.out(out, of: all, but: stays) : changes.isEmpty ? "Added, but the user took it out of the calendar again." : "Done, but the user took it back: the calendar is as it was before."
+        AccessibilityNotification.Announcement(some ? EventPlan.out(but: stays) : changes.isEmpty ? EventPlan.out : "Your calendar is as it was before").post()
         for e in entries { if let was = e.kept, let now = was.answering(s.id, said) { e.kept = now } }
         try? store.context.save()
         return true

@@ -386,16 +386,20 @@ nonisolated enum CalendarLabels {
         return made
     }
 
-    /// Takes out what `addRemote` put in, also after a restart. What somebody changed since stays. False when one of them is still there, or the
-    /// calendar cannot be asked. One that is gone already counts as out where the server
-    /// has tags, so a second try goes on with the rest.
-    func takeOut(_ all: [EventBack]) async -> Bool {
-        var out = 0
-        for b in all where await takeOut(b) { out += 1 }
-        return !all.isEmpty && out == all.count
+    /// Takes out what `addRemote` put in, also after a restart. Gives those that are out: what
+    /// somebody changed since stays, and one that is gone already counts as out where the server has tags. Nil when none is out, or when one
+    /// could not be asked: then the card keeps its Undo, and a second try goes on with the rest.
+    func takeOut(_ all: [EventBack]) async -> [EventBack]? {
+        var out: [EventBack] = []
+        for b in all {
+            guard let gone = await takeOut(b) else { return nil }
+            if gone { out.append(b) }
+        }
+        return out.isEmpty ? nil : out
     }
-    private func takeOut(_ b: EventBack) async -> Bool {
-        guard b.how == .added, let c = entries.first(where: { $0.accountId == b.account && $0.calendar.id == b.calendar })?.calendar, let box = mail[b.account], let cred = credential(box) else { return false }
+    /// False for one that was changed since, and nil when nobody could say.
+    private func takeOut(_ b: EventBack) async -> Bool? {
+        guard b.how == .added, let c = entries.first(where: { $0.accountId == b.account && $0.calendar.id == b.calendar })?.calendar, let box = mail[b.account], let cred = credential(box) else { return nil }
         let hosts = Self.hosts(box), began = mail.signedIn(box.id)
         /// The event as it stands there now. Nil when it is gone.
         func now() async throws -> CalDavItem? {
@@ -412,10 +416,11 @@ nonisolated enum CalendarLabels {
             do { try await asked(box.id, began, c.href) { try await client.delete(href: b.href, etag: tag.isEmpty ? nil : tag, user: cred.0, password: cred.1, hosts: hosts) } }
             catch let e as CalDavFault where !e.refused {
                 // It may be out by an earlier try, or by one whose answer was lost.
-                return try await now() == nil
+                guard let item = try await now() else { return true }
+                return Self.added(item.ics, b) && item.etag == tag ? nil : false
             }
             return true
-        } catch { return false }
+        } catch { return nil }
     }
     /// Whether it is still what Caboose added. Other people and repeats are never from Caboose.
     private static func added(_ ics: String, _ b: EventBack) -> Bool {
