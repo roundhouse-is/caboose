@@ -485,6 +485,15 @@ class RealLinesTest {
         assertEquals(listOf(30_000L, 1_800_000L, 30_000L, 1_800_000L), computer.bounds)
     }
 
+    /** Undo moves each file back before it answers, so it is waited for as long as a file is. */
+    @Test fun undoWaitsAsLongAsAFileDoes() = soon {
+        val lines = lines(); val computer = connected(lines); val desk = desk(lines); computer.bounds.clear()
+        val undo = ComputerCall.Undo(ComputerCallUndoInner("d-1"))
+        val read = ComputerBound.of(ComputerCall.Open(ComputerCallOpenInner("f-1", "Plan.txt")))
+        assertEquals(read, ComputerBound.of(undo)); assertEquals(read, ComputerBound.of(ComputerCall.Take(ComputerTake("l-1", "l-1-0", "proof"))))
+        desk.hear(undo, ComputerBound.of(undo)); assertEquals(listOf(read.inWholeMilliseconds), computer.bounds)
+    }
+
     @Test fun whatIsTooLargeIsSaid() = soon {
         val lines = lines(); val computer = connected(lines); val desk = desk(lines)
         computer.more["call"] = { throw RequestFault.TooLarge() }; assertEquals(ComputerDesk.Said.TooLarge, desk.remove("f-9"))

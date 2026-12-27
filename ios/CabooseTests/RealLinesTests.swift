@@ -605,6 +605,17 @@ private final class Here {}
         #expect(computer.its.value.bounds == [30_000, 1_800_000, 30_000, 1_800_000])
     }
 
+    /// Undo moves each file back before it answers, so it is waited for as long as a file is.
+    @Test func testUndoWaitsAsLongAsAFileDoes() async throws {
+        let rig = try Rig(), store = store(), computer = try await connected(rig, store), desk = desk(rig, store)
+        computer.its.change { $0.bounds = [] }
+        let undo = ComputerCall.undo(.init(did: "d-1"))
+        let read = ComputerBound.of(.open(.init(folder: "f-1", path: "Plan.txt")))
+        #expect(ComputerBound.of(undo) == read); #expect(ComputerBound.of(.take(.init(list: "l-1", file: "l-1-0", proof: "proof"))) == read)
+        _ = await desk.hear(undo, within: ComputerBound.of(undo))
+        #expect(computer.its.value.bounds == [UInt64(read.components.seconds) * 1000 + UInt64(read.components.attoseconds) / 1_000_000_000_000_000])
+    }
+
     @Test func whatIsTooLargeIsSaid() async throws {
         let rig = try Rig(), store = store(), computer = try await connected(rig, store), desk = desk(rig, store)
         computer.its.change { $0.more["call"] = { _ in throw RequestFault.TooLarge } }; #expect(await desk.remove("f-9") == .tooLarge)
