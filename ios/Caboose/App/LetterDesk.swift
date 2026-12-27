@@ -129,8 +129,7 @@ extension ChatModel {
         guard !busy else { return false }
         let words = n.here ? nil : words(of: n)
         // Only the app's own words are in the message. What the letter says stays in the file, which is marked as data.
-        let ask = words != nil ? "Write my answer to this letter" : "Write my answer to the letter above"
-        submit("\(ask), in the language of the letter. Leave a gap in square brackets for what you do not know. Only write it, do not send it.", files: words.map { [.init(name: "letter", text: $0)] } ?? [])
+        submit(LetterSay.answer(above: words == nil, Day(.now, .current)), files: words.map { [.init(name: "letter", text: $0)] } ?? [])
         return true
     }
     /// Puts what the letter says into the folder that has its number.

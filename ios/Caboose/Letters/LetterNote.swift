@@ -202,6 +202,12 @@ nonisolated enum LetterSay {
     static func time(_ value: String) -> String? { FolderCheck.time(value).map { String(format: "%02d:%02d", $0.hour, $0.minute) } }
     private static func left(_ d: Day, _ today: Day) -> String { switch today.days(to: d) { case 0: "today"; case 1: "tomorrow"; case let n: "in \(n) days" } }
 
+    /// What "Write an answer" asks. The day is the one of the phone, and no gap is left for what such a letter does without.
+    static func answer(above: Bool, _ today: Day) -> String {
+        "Write my answer to \(above ? "the letter above" : "this letter"), in the language of the letter. Date it \(today.long). "
+            + "Use the full name or the office of the sender and do not guess Mr or Ms. The letter is in this chat, so look for no attachment. "
+            + "Leave a gap in square brackets only where the letter cannot go out without it, not for my phone number or mail address. Only write it, do not send it."
+    }
     static func title(_ l: Letter, _ today: Day) -> String { l.main(today).map(name) ?? (l.asked.isEmpty ? "This letter wants nothing from you." : "It asks for money") }
     /// What was done, on top of a card that is done. Its steps may have been ended one by one.
     static func ended(_ l: Letter, _ today: Day) -> String { l.main(today) != nil || l.done.isEmpty ? title(l, today) : list(l.done.map(what)) }

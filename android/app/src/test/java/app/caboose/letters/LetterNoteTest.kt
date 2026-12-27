@@ -205,4 +205,10 @@ class LetterNoteTest {
         assertEquals(0, LetterCheck.known(listOf(Letter("Amt", items = listOf(a)) to 1L)).size)
         assertEquals(1, LetterCheck.known(listOf(Letter("Amt", items = listOf(a.copy(confirmed = true))) to 1L)).size)
     }
+
+    /** The day is known, so it is no gap, and nobody is made a Mr. The iPhone app asks the same. */
+    @Test fun theAnswerIsAskedWithTheDayAndWithoutAGuess() = assertEquals("Write my answer to the letter above, in the language of the letter. Date it 27 December 2026. " +
+        "Use the full name or the office of the sender and do not guess Mr or Ms. The letter is in this chat, so look for no attachment. " +
+        "Leave a gap in square brackets only where the letter cannot go out without it, not for my phone number or mail address. Only write it, do not send it.",
+        LetterSay.answer(above = true, java.time.LocalDate.parse("2026-12-27")))
 }

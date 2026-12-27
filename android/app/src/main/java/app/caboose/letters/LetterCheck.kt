@@ -85,7 +85,7 @@ object LetterCheck {
         val fair = honest(text, heard); val fairPage = days(fair); var talks = heard.isNotEmpty() || MailText.suspicious(text)
         val about = MailText.header(o.s("about")).takeIf { a -> a.isNotEmpty() && !MailText.suspicious(a) && runs(text).containsAll(runs(a)) }.orEmpty()
         val items = said.mapNotNull { i ->
-            val raw = i.s("quote").take(600); val quote = days(raw); val kind = i.s("kind").lowercase(); val label = i.s("label").lowercase().takeWhile(Char::isLetter); val words = short(MailText.header(i.s("words")))
+            val raw = i.s("quote").take(600); val quote = days(raw); val kind = i.s("kind").lowercase(); val label = i.s("label").lowercase().takeWhile(Char::isLetter); val words = short(once(MailText.header(i.s("words"))))
             if (quote.isEmpty()) return@mapNotNull null
             if (FolderCheck.find(fairPage, quote) == null && FolderCheck.find(page, quote) != null) { talks = true; return@mapNotNull null }
             // An amount in the words may stand in another line than the step.
@@ -125,6 +125,8 @@ object LetterCheck {
     private val sentence = Regex("(?<=[.!?])\\s+|\n\\s*\n")
 
     /** A model that copies whole sentences gives its first one, and not more than a title holds. */
+    /** "the signed form Form 7B" is said once, with the name that the letter gives it. */
+    private fun once(s: String): String = s.split(' ').let { l -> l.filterIndexed { n, w -> val next = l.getOrNull(n + 1); next == null || w.length < 3 || w == next || !w[0].isLowerCase() || !w.equals(next, ignoreCase = true) }.joinToString(" ") }
     private fun short(s: String) = s.split(Regex("(?<=[^\\d][.!?])\\s+(?=\\p{Lu})")).first().let { if (it.length <= LONG) it else it.take(LONG).substringBeforeLast(' ') + "..." }.let { if (it.endsWith("...")) it else it.trimEnd('.') }
     private const val LONG = 120
 

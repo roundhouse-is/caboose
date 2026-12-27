@@ -77,7 +77,7 @@ nonisolated enum LetterCheck {
         let about = MailText.header(said(o, "about")), says = !MailText.suspicious(about) && runs(text).isSuperset(of: runs(about)) ? about : ""
         var talks = !heard.isEmpty || MailText.suspicious(text), items: [LetterItem] = []
         for i in all {
-            let raw = String(said(i, "quote").prefix(600)), quote = days(raw), named = String(said(i, "label").lowercased().prefix(while: \.isLetter)), words = short(MailText.header(said(i, "words")))
+            let raw = String(said(i, "quote").prefix(600)), quote = days(raw), named = String(said(i, "label").lowercased().prefix(while: \.isLetter)), words = short(once(MailText.header(said(i, "words"))))
             let label = settled && named == "asked" ? "other" : named
             guard !quote.isEmpty else { continue }
             if FolderCheck.find(fairPage, quote) == nil, FolderCheck.find(page, quote) != nil { talks = true; continue }
@@ -133,6 +133,14 @@ nonisolated enum LetterCheck {
     }
     private static let sentence = Pattern(#"(?<=[.!?])\s+|\n\s*\n"#)
 
+    /// "the signed form Form 7B" is said once, with the name that the letter gives it.
+    private static func once(_ s: String) -> String {
+        let l = s.components(separatedBy: " ")
+        return l.enumerated().filter { n, w in
+            guard n + 1 < l.count, w.count >= 3, w != l[n + 1], w.first?.isLowercase == true else { return true }
+            return w.lowercased() != l[n + 1].lowercased()
+        }.map(\.element).joined(separator: " ")
+    }
     /// A model that copies whole sentences gives its first one, and not more than a title holds.
     private static func short(_ s: String) -> String {
         var t = next.split(s)[0]

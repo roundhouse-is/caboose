@@ -171,6 +171,9 @@ import UserNotifications
         #expect(c.answer(n)); await c.wait()
         let q = try #require(c.entries.first { $0.role == .user })
         #expect(q.text.hasPrefix("Write my answer to this letter, in the language of the letter.") && !q.text.contains("Amt") && q.files.map(\.name) == ["letter"])
+        #expect(LetterSay.answer(above: true, Day("2026-12-27")!) == "Write my answer to the letter above, in the language of the letter. Date it 27 December 2026. "
+            + "Use the full name or the office of the sender and do not guess Mr or Ms. The letter is in this chat, so look for no attachment. "
+            + "Leave a gap in square brackets only where the letter cannot go out without it, not for my phone number or mail address. Only write it, do not send it.")
         #expect(s.chats.count == 1 && s.chats[0].body.contains("35502-0012345") && s.chats[0].body.contains("do not send it") && c.entries.last?.text.hasPrefix("Sehr geehrte") == true)
     }
     @Test func autoModeSavesTheDaysAtOnceUnlessADayIsInDoubt() async throws {

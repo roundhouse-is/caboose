@@ -14,6 +14,19 @@
   },
   "letters": [
     {
+      "id": "a-word-twice",
+      "why": "The model wrote what the thing is and then its name, which begins with the same word.",
+      "region": "GB",
+      "pages": [["Elm Borough Council", "Please send back the signed Form 7B by 9 January 2027."]],
+      "said": {
+        "sender": "Elm Borough Council",
+        "items": [
+          { "kind": "do", "words": "Send back the signed form Form 7B", "label": "send", "last_day": "2027-01-09", "quote": "Please send back the signed Form 7B by 9 January 2027." }
+        ]
+      },
+      "expect": { "sender": "Elm Borough Council", "date": "", "country": "GB", "by": "phone", "items": [{ "kind": "do", "value": "2027-01-09" }], "title": "Send back the signed Form 7B", "line": "By Saturday 9 January, in 26 days" }
+    },
+    {
       "id": "printed-day",
       "why": "A printed day is taken as it is, and the two weeks beside it count for nothing.",
       "region": "DE",

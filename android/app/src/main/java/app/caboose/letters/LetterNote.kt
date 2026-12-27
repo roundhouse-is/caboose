@@ -174,6 +174,11 @@ object LetterSay {
 
     private fun left(d: LocalDate, today: LocalDate): String = when (val n = ChronoUnit.DAYS.between(today, d)) { 0L -> "today"; 1L -> "tomorrow"; else -> "in $n days" }
 
+    /** What **Write an answer** asks. The day is the one of the phone, and no gap is left for what such a letter does without. */
+    fun answer(above: Boolean, today: LocalDate) = "Write my answer to ${if (above) "the letter above" else "this letter"}, in the language of the letter. Date it ${today.dayOfMonth} ${today.month.getDisplayName(java.time.format.TextStyle.FULL, Locale.ENGLISH)} ${today.year}. " +
+        "Use the full name or the office of the sender and do not guess Mr or Ms. The letter is in this chat, so look for no attachment. " +
+        "Leave a gap in square brackets only where the letter cannot go out without it, not for my phone number or mail address. Only write it, do not send it."
+
     fun title(l: Letter, today: LocalDate): String = l.main(today)?.let { name(it) } ?: if (l.asked.isNotEmpty()) "It asks for money" else "This letter wants nothing from you."
     /** What was done, on top of a card that is done. Its steps may have been ended one by one. */
     fun ended(l: Letter, today: LocalDate): String = if (l.main(today) != null || l.done.isEmpty()) title(l, today) else list(l.done) { what(it) }

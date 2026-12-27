@@ -47,8 +47,7 @@ class LetterDesk(
     fun answer(m: Message, n: LetterNote) {
         val words = if (n.here) null else LetterRun.words(m, n)
         // Only the app's own words are in the message. What the letter says stays in the file, which is marked as data.
-        val ask = if (words != null) "Write my answer to this letter" else "Write my answer to the letter above"
-        if (!send("$ask, in the language of the letter. Leave a gap in square brackets for what you do not know. Only write it, do not send it.", listOfNotNull(words?.let { Attachment.Doc("letter", it) }))) say("Wait for the answer first.")
+        if (!send(LetterSay.answer(above = words == null, LocalDate.now()), listOfNotNull(words?.let { Attachment.Doc("letter", it) }))) say("Wait for the answer first.")
     }
 
     /** Puts what the letter says into the folder that has its number. */
