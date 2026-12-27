@@ -18,6 +18,16 @@ final class LookUITests: ScreenTest {
         ground(isDark: false)
     }
 
+    /// What `lightAndDark` stores is in the look it was asked for: the app answers when the look is drawn, and not when it was set.
+    func testAPictureIsInTheLookItWasAskedFor() {
+        XCUIDevice.shared.appearance = .light
+        app.launchEnvironment["CABOOSE_SEED_THEME"] = "light"
+        open()
+        var wrong: [String] = []
+        for round in 1...15 { lightAndDark { if (groundLight() < 0.5) != ($0 == "dark") { wrong.append("\(round) \($0)") } } }
+        XCTAssertEqual(wrong, [])
+    }
+
     func testAnOpenSheetOfYourShoppingFollows() {
         XCUIDevice.shared.appearance = .light
         for (seed, words) in [("shops", "Cheapest of 3 shops"), ("gift_calendars", "Which calendars hold the birthdays?"), ("find", "4 orders found in your mail")] {
