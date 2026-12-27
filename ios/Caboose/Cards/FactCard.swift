@@ -92,19 +92,20 @@ nonisolated enum FactCards {
     /// Time between two entries of one day, shown after row `after`. The times are local.
     struct Free: Equatable { var after: Int, from: Date, to: Date }
 
-    /// The free time between two entries. None when something was not read, when the look was on another day than `now`, after an entry
-    /// whose end nobody knows, or when it is over.
+    /// The free time between two entries. None when something was not read, when the look was on another day than `now`, for the rest of a
+    /// day after an entry whose end nobody knows, or when it is over.
     static func free(_ c: FactCard, now: Date, zone: TimeZone) -> [Free] {
         let here = local(now, zone)
         guard c.kind == FactCard.day, c.whole, c.more == 0, same(local(Date(ms: c.at), zone), here) else { return [] }
         let busy = c.rows.enumerated().filter { !$0.element.free && $0.element.kind != "reminder" && point($0.element.start) != nil }.sorted { ($0.element.start, $0.offset) < ($1.element.start, $1.offset) }
-        var out: [Free] = [], cover: Date?, before: (offset: Int, element: FactRow)?
+        var out: [Free] = [], cover: Date?, before: (offset: Int, element: FactRow)?, open: Date?
         for x in busy {
             guard let start = point(x.element.start) else { continue }
-            if let before, let till = cover, point(before.element.end) != nil, same(till, start), start.timeIntervalSince(till) >= gap, start > here {
+            if let before, let till = cover, open.map({ same($0, start) }) != true, same(till, start), start.timeIntervalSince(till) >= gap, start > here {
                 out.append(Free(after: before.offset, from: till, to: start))
             }
             cover = [cover, point(x.element.end), start].compactMap(\.self).max(); before = x
+            if point(x.element.end) == nil { open = start }
         }
         return out
     }

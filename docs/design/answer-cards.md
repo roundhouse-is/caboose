@@ -78,7 +78,7 @@ On iPhone the card is the entry in Reminders: another time or words that the per
 
 ## Free time
 
-Code works it out, never a model: the time between the end of what came before and the next start on the same day, from 30 minutes. There is none when a part was not read, such as a calendar that did not answer, when the days were asked for with words, in a temporary chat, and when an entry has the clock of another place. All-day entries, events marked as free, and reminders take no time.
+Code works it out, never a model: the time between the end of what came before and the next start on the same day, from 30 minutes. There is none when a part was not read, such as a calendar that did not answer, when the days were asked for with words, in a temporary chat, and when an entry has the clock of another place. After an entry whose end nobody knows, the rest of that day has none. All-day entries, events marked as free, and reminders take no time.
 
 ## Rules
 

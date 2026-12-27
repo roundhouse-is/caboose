@@ -76,18 +76,18 @@ object FactCards {
     data class Free(val after: Int, val from: LocalDateTime, val to: LocalDateTime)
 
     /**
-     * The free time between two entries. None when something was not read, when the look was on another day than [now], after an entry
-     * whose end nobody knows, or when it is over.
+     * The free time between two entries. None when something was not read, when the look was on another day than [now], for the rest of a
+     * day after an entry whose end nobody knows, or when it is over.
      */
     fun free(c: FactCard, now: LocalDateTime, zone: ZoneId): List<Free> {
         if (c.kind != FactCard.DAY || !c.whole || c.more > 0 || Instant.ofEpochMilli(c.at).atZone(zone).toLocalDate() != now.toLocalDate()) return emptyList()
         val busy = c.rows.withIndex().filter { (_, r) -> !r.free && r.kind != "reminder" && time(r.start) != null }.sortedBy { it.value.start }
-        val out = ArrayList<Free>(); var cover: LocalDateTime? = null; var before: IndexedValue<FactRow>? = null
+        val out = ArrayList<Free>(); var cover: LocalDateTime? = null; var before: IndexedValue<FactRow>? = null; var open: LocalDate? = null
         for (x in busy) {
             val start = point(x.value.start) ?: continue; val end = point(x.value.end); val till = cover
-            if (before != null && point(before.value.end) != null && till != null && till.toLocalDate() == start.toLocalDate() &&
+            if (before != null && open != start.toLocalDate() && till != null && till.toLocalDate() == start.toLocalDate() &&
                 Duration.between(till, start).toMinutes() >= GAP_MIN && start > now) out += Free(before.index, till, start)
-            cover = listOfNotNull(cover, end, start).max(); before = x
+            cover = listOfNotNull(cover, end, start).max(); before = x; if (end == null) open = start.toLocalDate()
         }
         return out
     }
