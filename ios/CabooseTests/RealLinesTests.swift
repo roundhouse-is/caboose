@@ -568,7 +568,8 @@ private final class Here {}
         try await until { fetch.step == .going(3, of: 6) }
 
         // The bytes end first, and what the page knows of the pause comes from the question after it.
-        computer.its.change { $0.pause = .obj(("until", .int(end))) }; open.breaks(); await going.value
+        // Whoever asks for the bytes in the pause is refused, as by a real computer.
+        computer.its.change { $0.pause = .obj(("until", .int(end))); $0.more["p-1"] = { _ in Said(503, #"{"why":"paused","until":\#(end)}"#).ends() } }; open.breaks(); await going.value
         #expect(fetch.step == .not(.there(.paused(until: end))))
         #expect(ComputerPageWords.not(.there(.paused(until: end)), "Studio", now: Self.now, zone: .gmt).title == "Studio is paused until 20:00.")
         #expect(await part.size == 3, "what came stays"); #expect(desk.view.pause(Self.now) != nil)
