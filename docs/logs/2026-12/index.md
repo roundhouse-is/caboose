@@ -214,3 +214,4 @@ Entries from December 2026.
 - [A letter in a folder is one row](27-a-letter-in-a-folder-is-one-row.md)
 - [An open backup says what it lacks](27-an-open-backup-says-what-it-lacks.md)
 - [An answer to a letter has its day](27-an-answer-with-the-day-in-it.md)
+- [Report box contract and ADR](27-report-box-contract-and-adr.md)

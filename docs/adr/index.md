@@ -7,3 +7,4 @@
 - [Phone actions ask first](0002-phone-actions-ask-first.md) - Anything that touches the phone, sends or deletes is gated on the user's approval.
 - [The iPhone app is native SwiftUI](0005-the-iphone-app-is-native-swiftui.md) - Swift and SwiftUI in `ios/`, sharing contracts, test vectors and docs with the Android app, not code.
 - [Temporary chat uses an in-memory store](0004-temporary-chat-uses-an-in-memory-store.md) - A temporary chat runs against an in-memory database and cache folder and is lost on process death.
+- [A report box is the only server](0008-a-report-box-is-the-only-server.md) - No server component, with one exception: a box that takes the sealed reports a person chose to send.
