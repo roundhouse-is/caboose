@@ -118,13 +118,15 @@ private fun ColumnScope.PanelBody(chat: ChatVm, state: PanelState) {
     val temporary by chat.temporary.collectAsStateWithLifecycle()
     val running = live?.steps.orEmpty()
     Segmented(PanelLogic.tabs, state.tab, Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) { state.tab = it }
-    Column(Modifier.weight(1f, fill = false).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    // Over what scrolls, so that it is seen wherever the tab stands and also when the last thing of it went.
+    val snack = remember { androidx.compose.material3.SnackbarHostState() }
+    UnderMessage(Modifier.weight(1f, fill = false).fillMaxWidth(), Modifier.navigationBarsPadding(), message = { PassingMessage(snack, Modifier.fillMaxWidth()) }) { room -> Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp).padding(bottom = room).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         when (state.tab) {
             PanelLogic.STEPS -> StepsTab(remember(messages, running) { PanelLogic.turns(messages, running) }, state, convId, temporary)
-            PanelLogic.MEMORY -> MemoryTab(chat)
+            PanelLogic.MEMORY -> MemoryTab(chat, snack)
             else -> FilesTab(chat, remember(messages) { PanelLogic.files(messages) }) { chat.papers.open(it); state.sheet = false }
         }
-    }
+    } }
 }
 
 @Composable private fun Note(text: String) = Text(text, style = T.small, color = C.text2)
@@ -193,7 +195,7 @@ private fun StepStop(s: ToolStep, picked: Boolean, chatId: String?, temporary: B
 }
 
 @Composable
-private fun MemoryTab(chat: ChatVm) {
+private fun MemoryTab(chat: ChatVm, snack: androidx.compose.material3.SnackbarHostState) {
     val ctx = LocalContext.current
     val temporary by chat.temporary.collectAsStateWithLifecycle()
     if (temporary) { Note("A temporary chat uses nothing from About me and keeps nothing."); return }
@@ -203,7 +205,7 @@ private fun MemoryTab(chat: ChatVm) {
     val live by chat.live.collectAsStateWithLifecycle()
     val conv by chat.conv.collectAsStateWithLifecycle()
     val use = remember(messages, live?.steps, mems, conv?.sys) { PanelLogic.memoryUse(messages, live?.steps.orEmpty(), mems, conv?.sys.orEmpty()) }
-    val snack = remember { androidx.compose.material3.SnackbarHostState() }; val open = rememberAboutThing(snack) { chat.open(it) }
+    val open = rememberAboutThing(snack) { chat.open(it) }
     @Composable fun row(m: app.caboose.data.Memory) { AboutRow(m) { open(m) }; Rule() }
     if (use.isEmpty) { Note("Nothing from About me was used or kept in this chat. All of it is under Chats, About me."); return }
     if (use.written.isNotEmpty()) {
@@ -212,7 +214,6 @@ private fun MemoryTab(chat: ChatVm) {
     }
     if (use.used.isNotEmpty()) { Section("Used in this chat"); use.used.forEach { m -> key(m.id) { row(m) } } }
     if (use.remote.isNotEmpty()) { Section("From Nowledge Mem"); use.remote.forEach { Text(it, style = T.small, color = C.text) } }
-    PassingMessage(snack, Modifier)
 }
 
 @Composable
