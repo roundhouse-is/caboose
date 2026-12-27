@@ -1692,10 +1692,12 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
     fun undoEvents(m: Message) {
         val s = here()
         viewModelScope.launch {
-            val out = CalendarAdd.takeOut(ctx, m.made)
+            val rows = s.dao.messagesOnce(m.conversationId); val given = CalendarAdd.given(rows, m)
+            val out = CalendarAdd.takeOut(ctx, m.made, given)
             if (out == null) { notice.tryEmit("Android no longer lets Caboose change the calendar. Delete the events there."); return@launch }
             val made = CalendarAdd.written(m.made)
-            val said = CalendarAdd.undone(made, out)
+            val said = CalendarAdd.undone(made, out, given)
+            if (out.isEmpty() && !CalendarAdd.undoes(rows, m)) { notice.tryEmit(said); return@launch }
             // The row stays where it is, as a note that the answer shows below itself, and the next turn reads what became of the call.
             s.dao.deleteMessage(m.id); s.dao.insert(m.copy(kind = CalendarAdd.OUT, content = said, made = null))
             notice.tryEmit(said)

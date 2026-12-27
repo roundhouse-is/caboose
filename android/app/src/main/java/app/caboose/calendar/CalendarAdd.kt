@@ -433,7 +433,9 @@ object CalendarAdd {
                 val uid = java.util.UUID.randomUUID().toString() + "@caboose"
                 val ics = IcalWrite.event(uid, e.title, e.begin, e.end, e.allDay, e.place, e.notes, if (e.allDay) ZoneId.systemDefault() else e.zone)
                 val done = CalendarHub.asked(core, cred, at, alone = alone) { client.put(entry.calendar, uid, ics, cred.user, cred.password, hosts = cred.hosts) }
-                made += Written(0, e.title, e.begin, call, remoteHref = done.href, remoteEtag = done.etag, remoteAccount = entry.accountId, remoteCalendar = entry.calendar.id, uid = uid)
+                // A server that does not say the tag is asked, or Undo could not tell whether somebody changed the event since.
+                val tag = done.etag.ifBlank { runCatching { CalendarHub.asked(core, cred, at, alone = alone) { client.find(entry.calendar, uid, cred.user, cred.password, cred.hosts) } }.getOrNull()?.takeIf { Ical.uidOf(it.ics) == uid }?.etag.orEmpty() }
+                made += Written(0, e.title, e.begin, call, remoteHref = done.href, remoteEtag = tag, remoteAccount = entry.accountId, remoteCalendar = entry.calendar.id, uid = uid)
             }
         } catch (e: CalDavFault) {
             // Best effort: take back what this call added.
@@ -456,12 +458,31 @@ object CalendarAdd {
         return rows.mapIndexedNotNull { i, r -> r.uri?.let { Written(ContentUris.parseId(it), new[i].title, new[i].begin, call) } }
     }
 
+    /** What the address of an event ends in that Caboose made itself, in every version. */
+    private const val OURS = "@caboose"
+    /**
+     * Whether [w] may be an event that was there and was changed. Before 0.21.0 a card did not say so, and nothing of how it was is kept. On the
+     * phone such a version only added. Through an account its own events end in [OURS], and a change named the event in its call, see [given].
+     */
+    private fun unproven(w: Written, given: Set<String>) = w.how.isEmpty() && w.remoteHref.isNotEmpty() && (!w.uid.endsWith(OURS) || w.uid in given)
+    /** The events that the call of the card [m] named to change them. [l] is the chat. Empty for a card of this version. */
+    fun given(l: List<app.caboose.data.Message>, m: app.caboose.data.Message): Set<String> {
+        val made = written(m.made).filter { it.how.isEmpty() && it.uid.isNotEmpty() }; if (made.isEmpty()) return emptySet()
+        val calls = made.map { it.call }.toSet()
+        val steps = l.filter { it.id > m.id }.takeWhile { it.role != "user" }.flatMap { a -> a.toolJson?.let { runCatching { Json.decodeFromString<List<ToolStep>>(it) }.getOrNull() }.orEmpty() }
+        return steps.filter { it.id in calls && it.name == LABEL }.flatMap { s -> UID.findAll(s.args).map { it.groupValues[1] } }.toSet()
+    }
+    // Long arguments are kept cut short, so they are not read as JSON.
+    private val UID = Regex("\"uid\"\\s*:\\s*\"([^\"]+)\"")
+    /** Whether Undo on the card [m] of the chat [l] can take anything back. */
+    fun undoes(l: List<app.caboose.data.Message>, m: app.caboose.data.Message): Boolean { val given = given(l, m); return written(m.made).any { !unproven(it, given) } }
+
     /** Takes out what is still as Caboose wrote it. Returns how many that were, or null without the permission. */
     suspend fun undo(ctx: Context, made: String?): Int? = takeOut(ctx, made)?.size
 
-    /** What was taken out, or null without the permission or a working account. */
-    suspend fun takeOut(ctx: Context, made: String?): List<Written>? = withContext(Dispatchers.IO) {
-        val (changed, all) = written(made).partition { it.how.isNotEmpty() }
+    /** What was taken out, or null without the permission or a working account. An event that Caboose may not have added stays, see [unproven]. */
+    suspend fun takeOut(ctx: Context, made: String?, given: Set<String> = emptySet()): List<Written>? = withContext(Dispatchers.IO) {
+        val (changed, all) = written(made).filter { !unproven(it, given) }.partition { it.how.isNotEmpty() }
         if (changed.any { it.remoteHref.isEmpty() } && !CalendarAccess.has(ctx, write = true)) return@withContext null
         val out = ArrayList(CalendarChange.undo(ctx, changed))
         val phone = all.filter { it.remoteHref.isEmpty() }
@@ -469,18 +490,30 @@ object CalendarAdd {
             if (!CalendarAccess.has(ctx, write = true)) return@withContext null
             for (w in phone) {
                 // The address of a single event takes no conditions, so its id is one of them.
-                if (runCatching { ctx.contentResolver.delete(Events.CONTENT_URI, "${Events._ID} = ? AND ${Events.TITLE} = ? AND ${Events.DTSTART} = ? AND ${Events.DELETED} = 0", arrayOf("${w.id}", w.title, "${w.begin}")) > 0 }.getOrDefault(false)) out += w
+                if (runCatching { CalendarChange.plain(ctx, w.id) && ctx.contentResolver.delete(Events.CONTENT_URI, "${Events._ID} = ? AND ${Events.TITLE} = ? AND ${Events.DTSTART} = ? AND ${Events.DELETED} = 0", arrayOf("${w.id}", w.title, "${w.begin}")) > 0 }.getOrDefault(false)) out += w
             }
         }
         val client = CalDav()
         for (w in all.filter { it.remoteHref.isNotEmpty() }) {
             val core = app.caboose.mail.MailHub.accounts(ctx).get(w.remoteAccount) ?: continue
             val cred = CalendarHub.credential(ctx, w.remoteAccount) ?: continue
-            val gone = try { CalendarHub.asked(core, cred, w.remoteHref) { client.delete(w.remoteHref, w.remoteEtag.ifBlank { null }, cred.user, cred.password, cred.hosts) }; true } catch (e: CalDavFault) { false }
+            val gone = try {
+                // Without the tag of our write, a delete would take an event that somebody changed since.
+                val now = if (w.remoteEtag.isNotBlank()) null else CalendarHub.asked(core, cred, w.remoteHref) { client.find(around(w), w.uid, cred.user, cred.password, cred.hosts) }
+                if (w.remoteEtag.isBlank() && (now == null || !added(now.ics, w))) false
+                else { CalendarHub.asked(core, cred, w.remoteHref) { client.delete(w.remoteHref, w.remoteEtag.ifBlank { now?.etag.orEmpty() }.ifBlank { null }, cred.user, cred.password, cred.hosts) }; true }
+            } catch (e: CalDavFault) { false }
             if (gone) out += w
         }
         out
     }
+    private fun around(w: Written) = RemoteCalendar(w.remoteCalendar, "", w.remoteHref.substringBeforeLast('/') + "/")
+    /** Whether [ics] is still the event [w]: its name and time, and without guests or repeats, which Caboose does not add. */
+    private fun added(ics: String, w: Written): Boolean {
+        val at = Instant.ofEpochMilli(w.begin); val f = IcalEdit.facts(ics, emptySet())
+        return Ical.uidOf(ics) == w.uid && !f.repeats && f.guests == 0 && Ical.occurrences(ics, at.minusSeconds(1), at.plusSeconds(1), "").any { it.title == w.title && it.begin == w.begin }
+    }
+
     /** What the model reads in place of "Added" once the events were taken out, and which of them are still there. */
     fun takenBack(all: List<Written>, out: List<Written>): String =
         if (all.any { it.how.isNotEmpty() }) (if (out.size >= all.size) "Done, but the user took it back: the calendar is as it was before." else "Done, but the user took ${out.size} of ${all.size} back. Not taken back, because it was changed since: ${(all - out.toSet()).joinToString(", ") { flat(it.title, 80) }}.")
@@ -500,8 +533,17 @@ object CalendarAdd {
     fun written(made: String?): List<Written> = made?.let { runCatching { Json.decodeFromString<List<Written>>(it) }.getOrNull() }.orEmpty()
 
     /** The same for the person, on the note below the answer. */
-    fun undone(all: List<Written>, out: List<Written>): String = if (all.any { it.how.isNotEmpty() }) (if (out.size == all.size) "Your calendar is as it was before." else "${out.size} of ${all.size} are as before. The others were changed or deleted meanwhile.")
-        else if (out.size == all.size) (if (out.size == 1) "The event is" else "${out.size} events are") + " out of your calendar again." else "${out.size} of ${all.size} are out again. The others were changed or deleted meanwhile."
+    fun undone(all: List<Written>, out: List<Written>, given: Set<String> = emptySet()): String {
+        val old = all.count { unproven(it, given) }
+        return when {
+            old == all.size && old > 0 -> (if (old == 1) "This was" else "These were") + BEFORE + (if (old == 1) "it was before. Change it" else "they were before. Change them") + " back in the calendar."
+            all.any { it.how.isNotEmpty() } -> if (out.size == all.size) "Your calendar is as it was before." else "${out.size} of ${all.size} are as before. The others were changed or deleted meanwhile."
+            out.size == all.size -> (if (out.size == 1) "The event is" else "${out.size} events are") + " out of your calendar again."
+            old > 0 && out.size + old == all.size -> "${out.size} of ${all.size} ${if (out.size == 1) "is" else "are"} out again. The ${if (old == 1) "other was" else "others were"}$BEFORE" + (if (old == 1) "it was before. Change it" else "they were before. Change them") + " back in the calendar."
+            else -> "${out.size} of ${all.size} are out again. The others were changed or deleted meanwhile."
+        }
+    }
+    private const val BEFORE = " changed before version 0.21.0, and Caboose does not know what "
 
     /** "Added 3 events to Family", for the step and the receipt. Null when the calendar app was opened instead. */
     fun title(s: ToolStep): String? = if ((s.name == LABEL || s.name == CalendarChange.LABEL) && s.status == "done") added(s.result) else null

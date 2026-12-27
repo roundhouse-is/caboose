@@ -100,6 +100,9 @@ object CalendarChange {
             fixed = !r[Events.RDATE].isNullOrEmpty() || IcalEdit.hourly(r[Events.RRULE].orEmpty()))
     }
 
+    /** Whether the event [id] of the phone has no other people and no repeats, as Caboose adds it. */
+    fun plain(ctx: Context, id: Long): Boolean = facts(ctx, Occurrence("", 0, 0).also { it.event = id })?.let { !it.repeats && it.guests == 0 } != false
+
     // ---- the card ----
 
     suspend fun summary(ctx: Context, a: JsonObject): String = withContext(Dispatchers.IO) {

@@ -22,7 +22,7 @@ class DavServer(/** Whether it says the new ETag after a write, which it does no
     val calendar get() = RemoteCalendar("work", "Work", web.url("/cal/").toString(), account = "me@example.test")
 
     fun set(path: String, ics: String) { events[path] = ics; tags[path] = (tags[path] ?: 0) + 1 }
-    private fun tag(path: String) = "\"${path.hashCode()}-${tags[path]}\""
+    fun tag(path: String) = "\"${path.hashCode()}-${tags[path]}\""
 
     init {
         web.dispatcher = object : Dispatcher() {
