@@ -212,13 +212,15 @@ class RealLinesTest {
     /** The line breaks and the app is put away while somebody at the computer reads the words. */
     @Test fun theYesComesOverALineThatWasLostAndAnAppThatWasAway() = soon {
         val lines = lines(back = 3.seconds)
-        val p = pairing(lines); made = { it.standing = ComputerStanding.Waiting; it.more["hello"] = { throw RequestFault.Broke() } }
+        val p = pairing(lines); val broke = MutableStateFlow(0)
+        made = { it.standing = ComputerStanding.Waiting; it.more["hello"] = { broke.value++; throw RequestFault.Broke() } }
         val run = launch(Dispatchers.Default) { p.run(CODE) }
         p.step.first { it is ComputerPairing.Step.Words }
         val there = computers.getValue("key-1")
         // The one that found no line yet, and one on the line that it dialed. Then it waits for another line.
-        there.calls.first { it >= 2 }; assertEquals("GET /caboose/hello?wait=30&model=Pixel%209", there.asked.first()); there.goes(LineIs.WAITING, WhyNot.BROKE); there.goes(LineIs.OPEN)
-        there.calls.first { it >= 3 }
+        broke.first { it >= 2 }; assertEquals("GET /caboose/hello?wait=30&model=Pixel%209", there.asked.first()); there.goes(LineIs.WAITING, WhyNot.BROKE); there.goes(LineIs.OPEN)
+        // Until the third one broke too, or it would hear the yes that is only for later.
+        broke.first { it >= 3 }
         lines.away(); there.standing = ComputerStanding.In; there.more.clear()
         kotlinx.coroutines.delay(3300) // Longer than a line may take to come back: while the app is away nobody counts.
         assertTrue("${p.step.value}", p.step.value is ComputerPairing.Step.Words)

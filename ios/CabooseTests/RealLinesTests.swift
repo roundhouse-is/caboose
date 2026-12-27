@@ -118,6 +118,8 @@ private final class Here {}
         struct Is {
             var line = LineState(line: .resting, why: .nothing, lines: 0)
             var asked: [String] = [], headers: [Header] = [], dials = 0, opens = true
+            /// How many greetings broke, where a test counts them.
+            var broke = 0
             var standing = ComputerStanding.in, calledItself = RealLinesTests.id, can = ["folders"]
             /// What it says to a call, or nil to go on with "done".
             var says: @Sendable (String) -> JSON? = { _ in nil }
@@ -298,14 +300,15 @@ private final class Here {}
     /// The line breaks and the app is put away while somebody at the computer reads the words.
     @Test func theYesComesOverALineThatWasLostAndAnAppThatWasAway() async throws {
         let rig = try Rig(back: .seconds(3)), p = pairing(rig, store())
-        rig.made { $0.standing = .waiting; $0.more["hello"] = { _ in throw RequestFault.Broke } }
+        rig.made { $0.standing = .waiting; $0.more["hello"] = { $0.its.change { $0.broke += 1 }; throw RequestFault.Broke } }
         let run = Task { await p.run(Self.code) }
         try await until { if case .words = p.step { true } else { false } }
         let computer = try rig.computer()
         // The one that found no line yet, and one on the line that it dialed. Then it waits for another line.
-        try await computer.its.first { $0.asked.count >= 2 }; #expect(computer.its.value.asked.first == "GET /caboose/hello?wait=30&model=Pixel%209")
+        try await computer.its.first { $0.broke >= 2 }; #expect(computer.its.value.asked.first == "GET /caboose/hello?wait=30&model=Pixel%209")
         computer.goes(.waiting, .broke); computer.goes(.open)
-        try await computer.its.first { $0.asked.count >= 3 }
+        // Until the third one broke too, or it would hear the yes that is only for later.
+        try await computer.its.first { $0.broke >= 3 }
         rig.lines.away(); computer.its.change { $0.standing = .in; $0.more = [:] }
         try await Task.sleep(for: .milliseconds(3300)) // Longer than a line may take to come back: while the app is away nobody counts.
         guard case .words = p.step else { Issue.record("\(p.step)"); return }
