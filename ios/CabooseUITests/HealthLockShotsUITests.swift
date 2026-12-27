@@ -131,6 +131,18 @@ final class HealthLockShotsUITests: ScreenTest {
         }
     }
 
+    /// The Timetable names no medicine, doctor or paper while the lock is shut, for no day.
+    private func timetable(size: String) {
+        launch("locked-timetable", lock: "on", size: size)
+        seen("1 thing today")
+        for word in ["clinic", "blood", "Metformin"] {
+            XCTAssertFalse(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", word)).firstMatch.exists, "\(word) is read without the lock")
+        }
+        lightAndDark { shot("timetable-locked-\($0)-\(size)") }
+    }
+    func testTimetableNormal() { timetable(size: "normal") }
+    func testTimetableLargest() { timetable(size: "largest") }
+
     func testNormal() { run(size: "normal") }
     func testLargest() { run(size: "largest") }
 }

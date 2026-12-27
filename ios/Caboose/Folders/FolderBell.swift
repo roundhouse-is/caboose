@@ -68,18 +68,19 @@ enum FolderBell {
         let trip = [UNNotificationCategory(identifier: tripCategory, actions: [], intentIdentifiers: [], hiddenPreviewsBodyPlaceholder: "A reminder"), UNNotificationCategory(identifier: tripLaterCategory, actions: [button(later, "Later")], intentIdentifiers: [], hiddenPreviewsBodyPlaceholder: "A reminder")]
         return trip + kinds.enumerated().map { n, kind in UNNotificationCategory(identifier: kind, actions: Array(all.suffix(n + 1)), intentIdentifiers: [], hiddenPreviewsBodyPlaceholder: "A reminder") } + [med]
     }
-    /// `moves`: it can still come tomorrow.
-    static func content(_ folder: String, _ l: [Nudge], _ lines: [String], plain: [String], named: Bool, moves: Bool, quiet: Bool = false) -> UNMutableNotificationContent {
+    /// `moves`: it can still come tomorrow. `shut`: it is of Your health and the lock is on. A notice stays when the lock shuts, so it never says
+    /// what is due, and nobody can say of it that it is done.
+    static func content(_ folder: String, _ l: [Nudge], _ lines: [String], plain: [String], named: Bool, moves: Bool, quiet: Bool = false, shut: Bool = false) -> UNMutableNotificationContent {
         let c = UNMutableNotificationContent(), isMed = l.first?.kind == .medicine
-        let step = isMed ? l.first?.entry?.id : l.first?.step
+        let step = shut ? nil : isMed ? l.first?.entry?.id : l.first?.step, lines = shut ? [HealthWords.shutNotice] : lines
         if isMed {
             c.title = named ? MailText.header(folder) : HealthWords.reminderTitle
             c.body = NoticeText.plain(named ? lines.joined(separator: "\n") : HealthWords.reminderLockedBody)
-            c.categoryIdentifier = medicineCategory
+            c.categoryIdentifier = shut ? (moves ? tripLaterCategory : tripCategory) : medicineCategory
         } else {
             c.title = named ? MailText.header(folder) : "Folder"
             c.body = NoticeText.plain((named ? lines : plain).joined(separator: "\n"))
-            c.categoryIdentifier = l.first?.kind == .trip ? (moves ? tripLaterCategory : tripCategory) : kinds[!moves ? 0 : step == nil ? 1 : 2]
+            c.categoryIdentifier = shut || l.first?.kind == .trip ? (moves ? tripLaterCategory : tripCategory) : kinds[!moves ? 0 : step == nil ? 1 : 2]
         }
         let question = l.first.flatMap { n in n.question ? n.entry.map { [FolderSpot.bill + "\($0.id)"] } : nil } ?? []
         c.userInfo = [about: question + l.map(\.about)].merging(step.map { [Self.step: $0] } ?? [:]) { a, _ in a }

@@ -564,6 +564,15 @@ enum Debug {
             f.entries = [medicineEntry(f, name: "Ramipril", strength: "5 mg", info: ramInfo, confirmed: true)]
             f.settle(zone)
             router.path = []
+        case "locked-timetable":
+            // What is to do today, tomorrow and later, on the Timetable.
+            app.lock.reset()
+            let f = makeHealthFolder()
+            f.entries = [(0, "Call the heart clinic"), (1, "Send the blood values"), (9, "Ask about Metformin")].map { n, w in
+                FolderEntry(id: f.numbered(), kind: .step, words: w, yours: true, due: today.plus(days: n).iso, quote: "", mail: 0, at: .now, confirmed: true)
+            }
+            f.settle(zone)
+            router.path = [.timetable]
         case "locked-page":
             app.lock.reset()
             let f = makeHealthFolder()

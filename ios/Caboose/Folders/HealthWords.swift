@@ -97,6 +97,8 @@ nonisolated enum HealthWords {
     static let reminderTitle = "Reminder"
     static let reminderLockedBody = "Unlock to read it"
     static let reminderPlain = "Reminder from Caboose"
+    /// What a notice of the folder says while the lock is on.
+    static let shutNotice = "\(FolderShelfRules.oneToday). \(Ahead.unlockHealth)."
     static let later = "Later"
 
     static let diagnosesTitle = "Diagnoses"

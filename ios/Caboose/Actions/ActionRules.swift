@@ -143,6 +143,8 @@ nonisolated struct MorningCandidate: Identifiable, Sendable {
     let ownTime: Bool
     var done: Bool = false
     var snoozedUntil: Day? = nil
+    /// The name of its health folder while the lock is on, or blank. The notice then says no more than that something is there.
+    var health = ""
 }
 
 nonisolated struct MorningGathered: Sendable {
@@ -433,15 +435,18 @@ nonisolated enum MorningNotice {
         let active = candidates.filter { !$0.done && ($0.snoozedUntil == nil || $0.snoozedUntil! <= today) }
         let timed = active.filter(\.ownTime)
         let morning = active.filter { !$0.ownTime }
-        guard morning.count >= 2, let earliest = morning.map(\.at).min() else {
+        // All of one health folder is one line, which does not say what it is.
+        var seen = Set<String>()
+        let said = morning.filter { seen.insert($0.health.isEmpty ? "id:\($0.id)" : "health:\($0.health)").inserted }
+        guard said.count >= 2, let earliest = morning.map(\.at).min() else {
             return MorningPlan(gathered: nil, separate: active)
         }
-        let body = morning.map { $0.overdue ? "\($0.label), overdue" : $0.label }.joined(separator: ". ") + "."
+        let body = said.map { !$0.health.isEmpty ? "\($0.health): \(FolderShelfRules.oneToday)" : $0.overdue ? "\($0.label), overdue" : $0.label }.joined(separator: ". ") + "."
         let gathered = MorningGathered(
-            title: "\(morning.count) things for you",
+            title: "\(said.count) things for you",
             body: body,
             at: earliest,
-            count: morning.count,
+            count: said.count,
             lockedTitle: lockedTitle,
             lockedBody: lockedBody,
             items: morning,

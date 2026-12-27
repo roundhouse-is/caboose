@@ -34,6 +34,9 @@ final class CancelledTicketShotsUITests: ScreenTest {
     }
     private func marked(_ look: String, large: Bool) {
         open("tripcancelled", look, large: large)
+        // The way there is next, and the way back that is cancelled does not come after it.
+        shot("cancelled-next-ios-\(look)-\(large ? "largest" : "normal")")
+        XCTAssertFalse(label("After that").exists, "The cancelled train comes after the next one")
         let stands = label("Ammerfeld Hbf to Nordhafen Hbf, Tue\u{A0}9\u{A0}Feb")
         reach(stands)
         XCTAssert(stands.exists, "The ticket that stands does not say its way and day")

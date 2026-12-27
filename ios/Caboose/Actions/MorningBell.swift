@@ -22,12 +22,14 @@ enum MorningBell {
         let label: String
         let overdue: Bool
         let ownTime: Bool
+        /// See `MorningCandidate.health`.
+        var health = ""
     }
 
-    static func wrap(_ p: Planned, label: String, overdue: Bool = false, zone: TimeZone = .current) -> SourceItem {
+    static func wrap(_ p: Planned, label: String, overdue: Bool = false, health: String = "", zone: TimeZone = .current) -> SourceItem {
         let comp = Calendar.current.dateComponents(in: zone, from: p.at)
         let isMorning = comp.hour == 9 && comp.minute == 0
-        return SourceItem(planned: p, label: label, overdue: overdue, ownTime: !isMorning)
+        return SourceItem(planned: p, label: label, overdue: overdue, ownTime: !isMorning, health: health)
     }
 
     static func gather(_ items: [SourceItem], named: Bool, zone: TimeZone = .current) -> [Planned] {
@@ -48,7 +50,8 @@ enum MorningBell {
                     label: item.label,
                     at: Moment(item.planned.at, zone),
                     overdue: item.overdue,
-                    ownTime: item.ownTime
+                    ownTime: item.ownTime,
+                    health: item.health
                 )
             }
             let plan = MorningNotice.plan(candidates, today: day)

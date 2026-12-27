@@ -36,7 +36,7 @@ The voice button follows the same rule as the Live tab: it is drawn only when th
 
 - A widget one row high shows only the entry row, in the middle. The run shows as soon as there is room for its name, and the relative-time line when there is room for that too. Larger text needs more room. When the text size of the phone changes, the widget follows within seconds, also when Caboose is not open.
 - On the lock screen the run name reads `Scheduled run`. Chat text never appears in the widget.
-- A booking shows its kind and its time only: never its name, place or number. An appointment of Your health reads `Appointment`.
+- A booking shows its kind and its time only: never its name, place or number. An appointment of Your health reads `Appointment`, and what is to do there is only in the count.
 - The widget makes no network call. It reads the automation list and the [list by day](timetable.md#the-list-by-day) on the phone and refreshes when one of them, the setup state or the text size changes, when the next booking changes, and about once an hour. Nothing of Caboose keeps running for that: Android watches the text size and starts the app when it changed.
 
 ## On iPhone

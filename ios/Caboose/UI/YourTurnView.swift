@@ -38,11 +38,12 @@ struct YourTurnSection: View {
         }
     }
 
+    /// The list as it may be seen now, when it would show `items`. In the background as well: the picture for the app switcher is taken then.
+    private func seen(_ items: [DayList.Item]) -> DayList.Board { app.hides(items.contains(where: DayList.covered), away: phase == .background) ? DayList.shut(list) : list }
+
     /// The first ones of today on Chats.
     @ViewBuilder private func short(_ limit: Int) -> some View {
-        // In the background as well: the picture for the app switcher is taken then.
-        let list = app.hides(DayList.near(list, most: limit).contains(where: DayList.covered), away: phase == .background) ? DayList.shut(list) : list
-        let near = DayList.near(list, most: limit), head = DayList.head(list, near)
+        let list = seen(DayList.near(list, most: limit)), near = DayList.near(list, most: limit), head = DayList.head(list, near)
         if !near.isEmpty {
             let counts = ActionRules.turnCounts(board, limit: limit)
             ViewThatFits(in: .horizontal) {
@@ -81,6 +82,7 @@ struct YourTurnSection: View {
 
     /// The one list by day on the Timetable.
     @ViewBuilder private var whole: some View {
+        let list = seen(list.items)
         if list.quiet {
             VStack(alignment: .leading, spacing: 6) {
                 Text("Nothing for you now.").voice(.strong)
@@ -111,7 +113,7 @@ struct YourTurnSection: View {
             }
             .buttonStyle(.plain).padding(.top, 14).accessibilityLabel("Later, \(DayList.later(later, now, .current))").accessibilityValue(all ? "Open" : "Closed").plainRow()
             if all {
-                items(later.filter { $0.one != nil || $0.row?.group == .later }, dated: true)
+                items(later.filter { $0.row == nil || $0.row?.group == .later }, dated: true)
                 ForEach([ActionGroup.noday, .look], id: \.self) { g in
                     let l = later.filter { $0.row?.group == g }
                     if !l.isEmpty { heading(g); items(l) }
@@ -126,7 +128,7 @@ struct YourTurnSection: View {
 
     private func items(_ l: [DayList.Item], grouped: Bool = true, dated: Bool = false) -> some View {
         ForEach(l) { i in
-            if !i.shut.isEmpty { ShutRow(folder: i.shut) { Task { _ = await app.lock.unlock() } }.plainRow() } else if i.id == list.hero, let row = i.row, case .pickup(let id, _, _) = row.input.target, let p = app.parcels.one(id) {
+            if !i.shut.isEmpty { ShutRow(item: i) { Task { _ = await app.lock.unlock() } }.plainRow() } else if i.id == list.hero, let row = i.row, case .pickup(let id, _, _) = row.input.target, let p = app.parcels.one(id) {
                 ParcelCard(parcel: p, moment: app.parcels.now, region: app.parcels.region, onOpen: { open(row) }, onCode: { app.parcels.open = .init(id: id, code: true) }, onPicked: { sayParcel(row, Parcel.picked) }).padding(.vertical, 4).plainRow().listRowSeparator(.hidden)
             } else if let row = i.row { rowView(row, grouped: grouped).plainRow() } else if let o = i.one {
                 if o.card.cancelled || i.id == list.hero, !o.hidden, let f = o.folder.flatMap({ app.store.folder($0) }) {
@@ -560,18 +562,18 @@ private struct YourTurnRowCard: View {
     }
 }
 
-/// What stands on Chats for the steps of the locked `folder`. The unlock brings them back in its place, with their buttons.
+/// What stands for the steps `item` of a locked folder, on Chats and in the Timetable. The unlock brings them back in its place, with their buttons.
 private struct ShutRow: View {
-    let folder: String, onUnlock: () -> Void
+    let item: DayList.Item, onUnlock: () -> Void
     @Environment(\.dynamicTypeSize) private var type
     var body: some View {
         let words = VStack(alignment: .leading, spacing: 4) {
-            Text(FolderShelfRules.oneToday).voice(.strong).fixedSize(horizontal: false, vertical: true)
-            Text(folder).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
+            Text(item.words).voice(.strong).fixedSize(horizontal: false, vertical: true)
+            Text(item.shut).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(.rect).onTapGesture(perform: onUnlock)
         .accessibilityElement(children: .combine).accessibilityAddTraits(.isButton).accessibilityAction(.default, onUnlock)
-        let unlock = Button(HealthWords.unlock, action: onUnlock).buttonStyle(OutlineButton()).accessibilityLabel("\(HealthWords.unlock) \(folder)")
+        let unlock = Button(HealthWords.unlock, action: onUnlock).buttonStyle(OutlineButton()).accessibilityLabel("\(HealthWords.unlock) \(item.shut)")
         Group {
             if type.isAccessibilitySize { VStack(alignment: .leading, spacing: 10) { words; unlock } } else { HStack(spacing: 12) { words; unlock } }
         }

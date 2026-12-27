@@ -56,13 +56,15 @@ struct DayListTests {
 
     @Test func aLockedFolderHasOneLineThatSaysNothing() throws {
         let doc = try vectors("daylist"), zone = try #require(TimeZone(identifier: doc["zone"]?.text ?? "")), cases = try #require(doc["shut"]?.items)
-        #expect(cases.count == 3)
+        #expect(cases.count == 4)
         for c in cases {
             let id = c["id"]?.text ?? "", now = try at(c["now"]?.text ?? "", zone)
             let b = DayList.build(try board(c["rows"]?.items ?? [], now, zone), [], lost: [], now, zone), shut = DayList.shut(b)
             #expect(order(shut) == words(c["want"]?["order"]), "\(id)")
             #expect(DayList.near(shut).map(name) == words(c["want"]?["near"]), "\(id): on Chats")
             #expect(shut.count == b.count && shut.overdue == b.overdue, "\(id): the count")
+            let later = shut.of(.later)
+            if !later.isEmpty { #expect(DayList.later(later, now, zone) == c["want"]?["later"]?.text, "\(id): later") }
         }
     }
 

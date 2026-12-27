@@ -473,9 +473,10 @@ import Vision
     }
     private struct Today: View {
         let app: AppModel, router: Router, now: Date
+        var limit: Int? = 3
         var body: some View {
             let board = router.actionsBoard()
-            List { YourTurnSection(list: router.dayList(board, now: now), board: board, now: now, limit: 3, onUndo: { _, _ in }) }
+            List { YourTurnSection(list: router.dayList(board, now: now), board: board, now: now, limit: limit, onUndo: { _, _ in }) }
         }
     }
     /// The list by day on Chats, out of the store. Red while the steps of a health folder were shown as any others.
@@ -495,6 +496,35 @@ import Vision
         #expect(router.actionsBoard().rows.count == 2, "the count has changed")
         await app.lock.unlock()
         try await reads(w, "the steps did not come back") { $0.contains("Order Ramipril") && $0.contains("blood values") && !$0.contains("1 thing today") }
+    }
+    /// The Timetable has all of it, what is late, of today, of tomorrow and of later, and names nothing either. Red while it showed each row.
+    @Test func theTimetableNamesNothingThatIsToDoInAHealthFolder() async throws {
+        let stage = Stage(), (app, _) = try await chat(stage), router = Router(app), today = Day(.now, .current)
+        let folder = try #require(app.store.folders.first { $0.isHealth }), names = ["blood", "clinic", "Ramipril", "Metformin"]
+        for (n, words) in [(-1, "Send the blood values"), (0, "Call the heart clinic"), (1, "Order Ramipril"), (9, "Ask about Metformin")] {
+            _ = app.folders.work.addTyped(folder, FolderEntry(kind: .step, words: words, yours: true, due: today.plus(days: n).iso, quote: "Added by you", mail: 0, at: .now))
+        }
+        let w = try await window(Shown(stage: stage, app: app, router: router, view: Today(app: app, router: router, now: .now, limit: nil)))
+        defer { w.isHidden = true }
+        try await reads(w, "the steps are not there with the lock open") { t in names.allSatisfy { t.contains($0) } }
+        try await sixMinutes(stage, app.lock)
+        try await reads(w, "a step is read without the lock") { t in
+            !names.contains { t.contains($0) } && t.contains("1 thing today") && t.contains("1 thing tomorrow") && t.contains(", Your health") && t.contains("Unlock")
+        }
+        await app.lock.unlock()
+        try await reads(w, "the steps did not come back") { t in names.allSatisfy { t.contains($0) } && !t.contains("1 thing") }
+    }
+    /// With the lock on a notice names no medicine, doctor or paper, and has no button that says it is done.
+    @Test func aNoticeOfYourHealthNamesNothing() {
+        let e = FolderEntry(id: 7, kind: .medicine, words: "5 mg", value: "Ramipril", quote: "", mail: 0, at: .now)
+        for kind in [Nudge.Kind.medicine, .turn] {
+            let l = [Nudge(kind: kind, about: "medicine:7", key: "medicine:7", at: Moment(Day(.now, .current), 540), end: nil, entry: e, told: false)]
+            let c = FolderBell.content("Your health", l, ["Order Ramipril"], plain: ["A reminder"], named: true, moves: true, shut: true)
+            #expect(c.title == "Your health" && c.body == "1 thing today. Unlock to see more.")
+            let buttons = FolderBell.categories.first { $0.identifier == c.categoryIdentifier }?.actions.map(\.title)
+            #expect(buttons == ["Later"])
+            #expect(FolderBell.content("Your health", l, ["Order Ramipril"], plain: ["A reminder"], named: true, moves: true).body == "Order Ramipril")
+        }
     }
     @Test func aBrowserTaskDoesNotNameItsLockedChat() async throws {
         let stage = Stage(), (app, c) = try await chat(stage)

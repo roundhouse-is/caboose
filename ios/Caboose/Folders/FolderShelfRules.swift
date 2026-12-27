@@ -52,7 +52,7 @@ struct FolderGroup: Equatable {
 /// Which folders show on Chats and how the Folders page groups them. The same rule on both phones.
 enum FolderShelfRules {
     /// All that a locked folder says of what is in it, however much that is.
-    static let oneToday = "1 thing today"
+    nonisolated static let oneToday = "1 thing today", oneTomorrow = "1 thing tomorrow", oneLater = "1 thing later"
 
     private static func open(_ f: ShelfFolder) -> Bool { f.state != "closed" && !f.order }
 

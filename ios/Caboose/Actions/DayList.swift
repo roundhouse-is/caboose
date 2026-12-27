@@ -20,15 +20,17 @@ nonisolated enum DayList {
         }
     }
     /// A step in `row`, or a booking in `one`. `then`: the other trains of the same booking, which stand under it. `shut`: neither, but the name
-    /// of the locked health folder whose steps it stands for, see `DayList.shut`.
+    /// of the locked health folder whose steps it stands for, and `day` and `part` when, see `DayList.shut`.
     struct Item: Identifiable, Sendable {
-        var row: ActionRow?, one: Ahead.One?, then: [Ahead.One] = [], shut = ""
+        var row: ActionRow?, one: Ahead.One?, then: [Ahead.One] = [], shut = "", day: Day?, part = Part.today
         var id: String {
-            if !shut.isEmpty { return "shut:\(shut)" }
+            if !shut.isEmpty { return part == .today ? "shut:\(shut)" : "shut:\(part.rawValue):\(shut)" }
             if let row { return "row:\(row.id)" }
             guard let one else { return "" }
             return "\(one.card.cancelled ? "lost" : "one"):\(one.folder?.uuidString ?? ""):\(one.card.entryId):\(one.card.role)"
         }
+        /// What the line of `shut` says: neither what it is nor how much.
+        var words: String { part == .tomorrow ? FolderShelfRules.oneTomorrow : part == .later ? FolderShelfRules.oneLater : FolderShelfRules.oneToday }
     }
     struct Section: Identifiable, Sendable {
         let part: Part, items: [Item]
@@ -105,15 +107,16 @@ nonisolated enum DayList {
     /// Whether `i` is something to do in a health folder or a chat on one. A question of such a chat hides its own words.
     static func covered(_ i: Item) -> Bool { i.row.map { $0.kind != .approval && !$0.input.health.isEmpty } ?? false }
 
-    /// `b` as Chats shows it while the lock is shut. All that is to do today or late in one health folder is one line in the place of the first,
-    /// which says neither what nor how much. The Timetable shows `b` itself, and the counts stay.
+    /// `b` as Chats and the Timetable show it while the lock is shut. All that is to do today or late in one health folder is one line in the
+    /// place of the first, which says neither what nor how much. So is what is of tomorrow, and what comes later. The counts stay.
     static func shut(_ b: Board) -> Board {
         var seen = Set<String>(), out = b
         out.sections = b.sections.compactMap { s in
-            guard s.part == .today || s.part == .overdue else { return s }
+            let part = s.part == .overdue ? .today : s.part
             let l = s.items.compactMap { i -> Item? in
-                guard covered(i), let folder = i.row?.input.health else { return i }
-                return seen.insert(folder).inserted ? Item(shut: folder) : nil
+                guard covered(i), let r = i.row?.input else { return i }
+                let one = Item(shut: r.health, day: r.dueDay, part: part)
+                return seen.insert(one.id).inserted ? one : nil
             }
             return l.isEmpty ? nil : Section(part: s.part, items: l)
         }
@@ -137,7 +140,7 @@ nonisolated enum DayList {
         }.map(\.x)
     }
     private static func day(_ o: Ahead.One, _ zone: TimeZone) -> Day { o.card.timed ? Day(o.card.at, zone) : o.card.day }
-    private static func on(_ i: Item, _ zone: TimeZone) -> Day? { i.one.map { day($0, zone) } ?? i.row.flatMap { $0.group == .look ? nil : $0.input.dueDay } }
+    private static func on(_ i: Item, _ zone: TimeZone) -> Day? { i.one.map { day($0, zone) } ?? i.day ?? i.row.flatMap { $0.group == .look ? nil : $0.input.dueDay } }
     private static func time(_ i: Item, _ zone: TimeZone) -> Int? {
         guard let o = i.one else { return i.row?.input.dueMinute }
         return o.card.timed ? Int(o.card.at.timeIntervalSince(Moment(Day(o.card.at, zone), 0).date(zone)) / 60) : nil
@@ -192,7 +195,7 @@ nonisolated enum DayList {
         guard let first = items.first(where: { on($0, zone) != nil }), let d = on(first, zone) else { return "\(items.count) without a day" }
         let short = TripFrame.short(d), name = Day(now, zone).days(to: d) < 7 ? String(short.prefix { $0 != " " }) : short
         let none = items.count { on($0, zone) == nil }
-        return "\(items.count). Next: \(name), \(first.one.map(title) ?? first.row?.title ?? "")" + (none == 0 ? "" : ". \(none) without a day")
+        return "\(items.count). Next: \(name), \(first.one.map(title) ?? first.row?.title ?? first.shut)" + (none == 0 ? "" : ". \(none) without a day")
     }
 
     /// "in 43 min", "in 3 h", or "now".

@@ -93,7 +93,8 @@ import UserNotifications
                     overdue: c["overdue"]?.flag ?? false,
                     ownTime: c["ownTime"]?.flag ?? false,
                     done: c["done"]?.flag ?? false,
-                    snoozedUntil: day(c["snoozedUntil"]?.text)
+                    snoozedUntil: day(c["snoozedUntil"]?.text),
+                    health: c["health"]?.text ?? ""
                 )
             }
             let plan = MorningNotice.plan(candidates, today: today)

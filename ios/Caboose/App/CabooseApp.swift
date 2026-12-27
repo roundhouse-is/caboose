@@ -215,26 +215,29 @@ extension ChatModel: Hashable {
     static func notices(_ leave: FolderBell.Leave, _ moments: [Ahead.One], now: Date) -> [Planned]? {
         guard let a = current?.app, a.ready, let runs = RunBell.planned else { return nil }
         let today = Day(now, .current)
+        /// The name of the health folder that `f` is, or that the chat of a card is on, while the lock is on.
+        func health(_ f: Folder?) -> String { a.lock.isEnabled && f?.isHealth == true ? f?.shown ?? "" : "" }
+        func health(_ e: Entry) -> String { a.lock.isEnabled ? a.lock.healthFolder(for: e.chat?.id, store: a.store, links: a.links)?.shown ?? "" : "" }
         let bills: [MorningBell.SourceItem] = BillBook(store: a.store).all.compactMap { e, b in
             guard let at = b.reminder, at > now else { return nil }
             let overdue = b.due.value.flatMap { FolderCheck.date($0) }.map { $0 <= Day(at, .current) } ?? false
             let label = b.payee.value.map { "Pay \($0)" } ?? "Bill due"
-            return MorningBell.wrap(BillBell.planned(e.id, b, at), label: label, overdue: overdue)
+            return MorningBell.wrap(BillBell.planned(e.id, b, at), label: label, overdue: overdue, health: health(e))
         }
         let moment = Moment(now, .current)
         let letters: [MorningBell.SourceItem] = LetterBook(store: a.store).all.flatMap { e, n in
             n.ahead(moment).compactMap { t -> MorningBell.SourceItem? in
                 guard let p = LetterBell.planned(e.id, n.letter, t) else { return nil }
                 let day = t.time?.day ?? today
-                let label = n.letter.sender.isEmpty ? LetterSay.title(n.letter, day) : n.letter.sender
-                return MorningBell.wrap(p, label: label)
+                let label = n.letter.sender.isEmpty ? LetterSay.title(n.letter, day) : n.letter.sender, own = health(e)
+                return MorningBell.wrap(p, label: label, health: own.isEmpty ? health(n.kept ? n.home.flatMap { a.store.folder($0) } : nil) : own)
             }
         }
         let folders: [MorningBell.SourceItem] = a.folders.ahead(leave).map { p in
             let title = p.content.title
             let body = p.content.body.split(separator: "\n").first.map(String.init) ?? ""
             let label = title.isEmpty || title == "Folder" ? body : "\(title): \(body)"
-            return MorningBell.wrap(p, label: label.isEmpty ? "Folder reminder" : label)
+            return MorningBell.wrap(p, label: label.isEmpty ? "Folder reminder" : label, health: health(FolderBell.folder(p.id).flatMap { a.store.folder($0) }))
         }
         let region = Locale.current.region?.identifier ?? ""
         let returns: [MorningBell.SourceItem] = a.store.parcelPages().compactMap { f, page -> MorningBell.SourceItem? in
@@ -273,12 +276,13 @@ extension ChatModel: Hashable {
                 let at = Moment(day, 9 * 60).date(.current)
                 guard at > now else { return nil }
                 let content = UNMutableNotificationContent()
-                content.title = leave.named ? row.title : (ActionRules.lockedText(row.kind) ?? row.title)
-                content.body = NoticeText.plain(leave.named ? "Open Your turn to see what to do." : MorningNotice.lockedBody)
+                let shut = a.lock.isEnabled ? row.input.health : ""
+                content.title = !leave.named ? (ActionRules.lockedText(row.kind) ?? row.title) : shut.isEmpty ? row.title : shut
+                content.body = NoticeText.plain(!leave.named ? MorningNotice.lockedBody : shut.isEmpty ? "Open Your turn to see what to do." : HealthWords.shutNotice)
                 content.sound = .default
                 content.categoryIdentifier = MorningBell.kind
                 let planned = Planned(id: "shoprow:\(row.id):\(day.iso)", at: at, content: content)
-                return MorningBell.wrap(planned, label: row.title, overdue: row.overdue)
+                return MorningBell.wrap(planned, label: row.title, overdue: row.overdue, health: shut)
             }
             if row.kind == .gift, let due = row.input.dueDay {
                 var first = due.plus(days: -14)
