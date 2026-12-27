@@ -83,7 +83,7 @@ class PlanToolsTest {
         val t = all.first { it.name == "calendar_read" }
         assertEquals("Read only. No sending.", app.caboose.surfaces.RunTools.access(listOf(t), { "auto" }, false))
         // The text goes to the model on every turn, so it names no day of today.
-        assertEquals("Read the user's calendar: what is on, when they are free, when an event is", t.description.substringBefore(". "))
+        assertEquals("Read the user's calendar: what is on, whether they are free at a time, when an event is", t.description.substringBefore(". "))
     }
 
     @Test fun wordsFindThePhoneTools() {

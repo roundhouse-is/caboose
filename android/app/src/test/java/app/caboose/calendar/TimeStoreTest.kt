@@ -71,6 +71,7 @@ class TimeStoreTest {
     private val day: LocalDate = now.toLocalDate().plusDays(1)
     private val at: Long = now.toInstant().toEpochMilli()
     private val events = ArrayList<Occurrence>()
+    private val calendars = linkedMapOf(1L to "Work")
     private var savedZone: TimeZone? = null
     private var savedLocale: Locale? = null
 
@@ -80,16 +81,18 @@ class TimeStoreTest {
             val cols = projection?.map { it }?.toTypedArray() ?: arrayOf("_id")
             val c = MatrixCursor(cols)
             if (uri.toString().contains("calendars")) {
-                val row = ArrayList<Any?>()
-                for (col in cols) row += when (col) {
-                    CalendarContract.Calendars._ID -> 1L
-                    CalendarContract.Calendars.CALENDAR_DISPLAY_NAME -> "Work"
-                    CalendarContract.Calendars.ACCOUNT_NAME -> "owner@example.test"
-                    CalendarContract.Calendars.ACCOUNT_TYPE -> "LOCAL"
-                    CalendarContract.Calendars.VISIBLE -> 1
-                    else -> null
+                for ((id, name) in calendars) {
+                    val row = ArrayList<Any?>()
+                    for (col in cols) row += when (col) {
+                        CalendarContract.Calendars._ID -> id
+                        CalendarContract.Calendars.CALENDAR_DISPLAY_NAME -> name
+                        CalendarContract.Calendars.ACCOUNT_NAME -> "owner@example.test"
+                        CalendarContract.Calendars.ACCOUNT_TYPE -> "LOCAL"
+                        CalendarContract.Calendars.VISIBLE -> 1
+                        else -> null
+                    }
+                    c.addRow(row.toTypedArray())
                 }
-                c.addRow(row.toTypedArray())
             } else {
                 for (e in events) {
                     val row = ArrayList<Any?>()
@@ -811,6 +814,24 @@ class TimeStoreTest {
         assertTrue(card().first!!.whole)
         // With words only a part is asked for, and in a temporary chat the folders are not read.
         assertFalse(card(words = "choir").first!!.whole); assertFalse(card(temporary = true).first!!.whole)
+    }
+
+    /** The whole look: what the model reads first is the answer, and never "free" when a calendar was not read. */
+    @Test fun anAskedTimeIsAnsweredBeforeTheList() = runBlocking {
+        event("Lunch", 12, 30, 14, 0); event("Choir", 16, 0, 16, 30)
+        suspend fun first(a: Int, b: Int, temporary: Boolean = false) = run("${day}T$a:00", "${day}T$b:00", temporary = temporary).lines()
+        val free = first(15, 16)
+        assertEquals("15:00 to 16:00 on Tue 15 Dec 2026 is free. Next: 16:00 to 16:30 Choir.", free[0])
+        assertTrue(free.toString(), free.any { it.startsWith("- 12:30 to 14:00: Lunch") })
+        assertEquals("13:00 to 14:00 on Tue 15 Dec 2026 is taken: 12:30 to 14:00 Lunch. Next: 16:00 to 16:30 Choir.", first(13, 14)[0])
+        assertEquals("folders say nothing about the calendar", free[0], first(15, 16, temporary = true)[0])
+        calendars[2L] = "Club"; prefs.update { it.copy(calendarsOff = setOf(2L)) }
+        assertEquals("switched off is the choice of the person", free[0], first(15, 16)[0])
+        prefs.update { it.copy(calendarsOff = setOf(1L, 2L)) }
+        assertTrue(AskedTime.NONE in first(15, 16)[0])
+        prefs.update { it.copy(calendarsOff = emptySet()) }; events.clear()
+        assertEquals("15:00 to 16:00 on Tue 15 Dec 2026 is free. Nothing comes after it that day.", first(15, 16)[0])
+        assertFalse(run().contains("is free"))
     }
 
     @Test fun nothingFoundDrawsNoCard() = runBlocking {

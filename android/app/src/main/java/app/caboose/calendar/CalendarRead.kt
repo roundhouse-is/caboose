@@ -122,7 +122,9 @@ object CalendarRead {
         val today = now.toLocalDate()
         val words = arg("words")
         // Before the question, so that a bad call does not bring it up.
-        val w = window(arg("from"), arg("to"), words.isNotEmpty(), now)
+        val given = window(arg("from"), arg("to"), words.isNotEmpty(), now)
+        val asked = given.takeIf { words.isEmpty() && AskedTime.asked(arg("from"), arg("to"), it) }
+        val w = asked?.let(AskedTime::days) ?: given
         val read = readCalendar(env, w, words, now)
         val events = read as? Reading.Events
         val cal = when (read) {
@@ -160,9 +162,11 @@ object CalendarRead {
         if (temporary) {
             if (read is Reading.Unread && read.why == CalendarAccess.MISSING) throw RhException(read.why)
             // The folders were not looked at, so nobody knows whether the time between two events is free.
-            if (read is Reading.Events) return read.text + env.draw(DayCard.of(read.shown.mapIndexedNotNull { i, o -> Moments.of(Moments.of(o, zone, i)) }, read.shown, w, words, zone, now, whole = false))
+            val card = if (read is Reading.Events) DayCard.of(read.shown.mapIndexedNotNull { i, o -> Moments.of(Moments.of(o, zone, i)) }, read.shown, w, words, zone, now, whole = false) else null
+            val free = answer(asked, card, read)
+            if (read is Reading.Events) return free + read.text + env.draw(card) + unseen(free, ctx)
             val mail = DayLookup.Mail.NotSearched("This chat is temporary.")
-            return DayLookup.text(span, cal, folders, first, last, words, mail, from, to, today)
+            return free + DayLookup.text(span, cal, folders, first, last, words, mail, from, to, today) + unseen(free, ctx)
         }
         val lockedChat: suspend (String) -> Boolean = { chat ->
             val read = scan; val id = HealthChats.folderId(ctx, chat)
@@ -184,9 +188,10 @@ object CalendarRead {
         bySource["folder"] = folderRead
         val momentResult = Moments.between(w.from.toInstant(), w.to.toInstant(), zone, Moments.Input(bySource))
         val want = tokens(words)
-        val whole = folderWhy == null && momentResult.unread.isEmpty() && when (read) { is Reading.Events -> read.missed.isEmpty() && read.all.none { it.repeatUnread }; is Reading.Empty -> read.notRead.isBlank(); else -> false }
+        val whole = folderWhy == null && momentResult.unread.isEmpty() && inFull(read)
         val card = DayCard.of(momentResult.moments.filter { m -> m.sources.any { it.from == "calendar" } || matched(m, words, want) }, events?.shown.orEmpty(), w, words, zone, now, whole,
             more = events?.let { it.found - it.shown.size } ?: 0, kind = { scan?.folderAny(it)?.kind.orEmpty() }, lock = on && canLock)
+        val free = answer(asked, card, read)
         // What the model gets here may be more than the card has: an entry that does not fit its words is told as well.
         fun told(l: List<Moments.Moment>, entries: List<DayLookup.Entry> = emptyList()) {
             if ((l.flatMap { it.sources }.map { it.folderId } + entries.map { it.folderId }).any { scan?.folderAny(it)?.kind == Folder.HEALTH } || l.any(::privateOf)) HealthChats.tell(ctx, env.chat)
@@ -212,7 +217,7 @@ object CalendarRead {
             val block = blockLines(filtered, unread)
             val more = block.isNotEmpty() || privateHidden
             val base = renderParts(events?.all.orEmpty(), w, words, now, events?.missed.orEmpty(), tags, more).text
-            return (if (block.isEmpty()) base else withBlock(base, block)) + env.draw(card)
+            return free + (if (block.isEmpty()) base else withBlock(base, block)) + env.draw(card) + unseen(free, ctx)
         }
         val folderAnswers = hit.isNotEmpty() && DayLookup.matches(hit, words)
         val mail = if (folderAnswers) DayLookup.Mail.Empty else readMail(env, last, today, words, mailBoxes, mailSearch)
@@ -231,11 +236,32 @@ object CalendarRead {
         val block = blockLines(filtered, unread)
         val more = block.isNotEmpty() || privateHidden
         val base = DayLookup.text(span, cal, folders, first, last, words, mail, from, to, today, more)
-        return (if (block.isEmpty()) base else withBlock(base, block)) + env.draw(card)
+        return free + (if (block.isEmpty()) base else withBlock(base, block)) + env.draw(card) + unseen(free, ctx)
     }
 
     suspend fun run(a: JsonObject, env: ToolEnv, mailBoxes: List<Linked>? = null, mailSearch: (suspend (JsonObject) -> MailOps.SearchResult)? = null): String =
         ZonedDateTime.now().let { now -> runAt(a, env, mailBoxes, mailSearch, now, null) + order(a, env, now) }
+
+    /** The line about the time that was [asked] for, see [AskedTime]. [card] has the entries of its days, and folders that were not read are named below it. */
+    private fun answer(asked: TimeWindow?, card: app.caboose.cards.FactCard?, read: Reading): String {
+        if (asked == null) return ""
+        val gap = when {
+            read is Reading.Unread -> if (read.why == CalendarAccess.MISSING) AskedTime.SHUT else AskedTime.NONE
+            !inFull(read) || read is Reading.Events && read.found > read.shown.size || card != null && card.more > 0 -> AskedTime.UNREAD
+            else -> ""
+        }
+        return AskedTime.words(card?.rows.orEmpty(), gap, asked.from.toLocalDateTime(), asked.to.toLocalDateTime()) + "\n"
+    }
+    private fun unseen(free: String, ctx: Context): String = AskedTime.unseen(free, listOfNotNull(AskedTime.PHONE.takeIf { !CalendarAccess.has(ctx) }, AskedTime.MAIL.takeIf { MailHub.accounts(ctx).all.any { it.store.value.calendarAsk.isNotEmpty() } }))
+
+    /** Every calendar that is on was read, with its repeats. */
+    private fun inFull(read: Reading) = when (read) { is Reading.Events -> read.missed.isEmpty() && read.all.none { it.repeatUnread }; is Reading.Empty -> read.notRead.isBlank(); else -> false }
+
+    /** The time that a call reads, or null for one that cannot be read. */
+    fun asks(a: JsonObject, now: ZonedDateTime): TimeWindow? {
+        fun arg(k: String) = (a[k] as? JsonPrimitive)?.contentOrNull.orEmpty().trim()
+        return runCatching { window(arg("from"), arg("to"), arg("words").isNotEmpty(), now) }.getOrNull()
+    }
 
     /** For a question about today: the one list by day, so that Live and a chat name the same first thing as the screens. */
     private suspend fun order(a: JsonObject, env: ToolEnv, now: ZonedDateTime): String {

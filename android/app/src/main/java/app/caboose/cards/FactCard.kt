@@ -64,8 +64,8 @@ object FactCards {
     private val short = f("EEE d MMM"); private val shortYear = f("EEE d MMM yyyy"); private val bare = f("d MMM"); private val said = f("EEEE d MMMM"); private val hours = f("HH:mm")
 
     private fun day(s: String): LocalDate? = runCatching { LocalDate.parse(s.take(10)) }.getOrNull()
-    private fun time(s: String): LocalTime? = if (s.length < 16) null else runCatching { LocalTime.parse(s.substring(11, 16)) }.getOrNull()
-    private fun point(s: String): LocalDateTime? = day(s)?.let { d -> time(s)?.let(d::atTime) }
+    internal fun time(s: String): LocalTime? = if (s.length < 16) null else runCatching { LocalTime.parse(s.substring(11, 16)) }.getOrNull()
+    internal fun point(s: String): LocalDateTime? = day(s)?.let { d -> time(s)?.let(d::atTime) }
     /** "18:00" */
     fun clock(t: java.time.temporal.TemporalAccessor): String = hours.format(t)
     /** "Tue 29 Dec", with the year when it is not that of [today]. */

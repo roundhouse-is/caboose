@@ -87,14 +87,14 @@ struct TimeStoreTests {
                      mail: DayLookup.Mail = .notSearched("No mail account is connected."),
                      calendarOverride: CalendarRead.Reading? = nil,
                      access: LookupSources.Access = LookupSources.Access(on: false),
-                     before: (@Sendable (String) async throws -> Void)? = nil, draw: @escaping @Sendable (FactCard) async -> Void = { _ in }) async throws -> String {
+                     before: (@Sendable (String) async throws -> Void)? = nil, off: Set<String> = [], phone: Bool = true, draw: @escaping @Sendable (FactCard) async -> Void = { _ in }) async throws -> String {
         let now = clock ?? self.now
         let zone = zone ?? berlin
         let lookup: @MainActor @Sendable () async throws -> LookupSources.Snapshot = {
             try await LookupSources.snapshot(store: store, zone: zone, now: now, access: access, before: before)
         }
-        return try await CalendarRead.run(from, to, words, off: [], desk: nil, askUser: false,
-            access: CalendarAccess(status: { .denied }, consent: { false }, request: { false }),
+        return try await CalendarRead.run(from, to, words, off: off, desk: nil, askUser: false,
+            access: CalendarAccess(status: { phone ? .fullAccess : .denied }, consent: { false }, request: { false }),
             mail: { _, _, _ in temporary ? .notSearched("This chat is temporary.") : mail },
             lookup: lookup,
             calendar: { w, asked in
@@ -670,6 +670,36 @@ struct TimeStoreTests {
         leg.end = ""; ferry.plan = leg.text
         try addFolder(store, "Trip to Kornmark", kind: Folder.tripKind, entries: [ferry])
         #expect(try await free().isEmpty)
+    }
+
+    /// Free or taken by what, for the time that was asked for. Shared with Android.
+    @Test func theAskedTimeIsFreeOrTakenByWhat() throws {
+        for c in try #require(vectors("asked-time")["cases"]?.items) {
+            let rows = try JSONDecoder().decode([FactRow].self, from: Data(#require(c["rows"]).encoded.utf8))
+            let got = try AskedTime.words(rows, gap: c["gap"]?.text ?? "", #require(Moment(c["from"]?.text ?? "")), #require(Moment(c["to"]?.text ?? "")))
+            #expect(got == c["want"]?.text && AskedTime.unseen(got, c["unseen"]?.items?.compactMap(\.text) ?? []) == c["beside"]?.text ?? "", "\(c["name"]?.text ?? "")")
+        }
+    }
+
+    /// The whole look: what the model reads first is the answer, and never "free" when a calendar was not read.
+    @Test func anAskedTimeIsAnsweredBeforeTheList() async throws {
+        let store = try Store.temporary(); defer { store.discard() }
+        let l = [event("Lunch", "2026-12-15T12:30", "2026-12-15T14:00"), event("Choir", "2026-12-15T16:00", "2026-12-15T16:30")]
+        func first(_ a: Int, _ b: Int, _ l: [Occurrence], temporary: Bool = false, off: Set<String> = [], phone: Bool = true) async throws -> [String] {
+            try await run(store, from: "2026-12-15T\(a):00", to: "2026-12-15T\(b):00", events: l, temporary: temporary, off: off, phone: phone).components(separatedBy: "\n")
+        }
+        let free = try await first(15, 16, l)
+        #expect(free[0] == "15:00 to 16:00 on Tue 15 Dec 2026 is free. Next: 16:00 to 16:30 Choir." && free.contains { $0.hasPrefix("- 12:30 to 14:00: Lunch") }, "\(free)")
+        #expect(try await first(13, 14, l)[0] == "13:00 to 14:00 on Tue 15 Dec 2026 is taken: 12:30 to 14:00 Lunch. Next: 16:00 to 16:30 Choir.")
+        #expect(try await first(15, 16, l, temporary: true)[0] == free[0], "folders say nothing about the calendar")
+        #expect(try await first(15, 16, l, off: ["7"])[0] == free[0], "switched off is the choice of the person")
+        let shut = try await first(15, 16, l, phone: false)
+        #expect(shut[0] == free[0] && shut.last?.hasSuffix("that Caboose does not see the calendars of this phone.") == true && !free.joined().contains("does not see"), "\(shut)")
+        for (state, why) in [(CalendarRead.Reading.unread("Every calendar is switched off for Caboose."), AskedTime.none), (.empty("Work was not read."), AskedTime.unread)] {
+            #expect(try await run(store, from: "2026-12-15T15:00", to: "2026-12-15T16:00", calendarOverride: state).contains("not known to be free: \(why)"))
+        }
+        #expect(try await first(15, 16, [])[0] == "15:00 to 16:00 on Tue 15 Dec 2026 is free. Nothing comes after it that day.")
+        #expect(try await !run(store, events: l).contains("is free"))
     }
 
     @Test func noFreeTimeWhenSomethingWasNotRead() async throws {
