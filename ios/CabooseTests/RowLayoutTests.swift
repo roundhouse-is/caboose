@@ -51,7 +51,7 @@ import UIKit
         window.rootViewController = host
         window.isHidden = false
         defer { window.isHidden = true }
-        let deadline = ContinuousClock.now + .seconds(5)
+        let deadline = ContinuousClock.now + failureBound
         while captured.name == .zero || captured.value == .zero {
             host.view.layoutIfNeeded()
             if ContinuousClock.now >= deadline { break }

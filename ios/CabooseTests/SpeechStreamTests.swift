@@ -101,8 +101,10 @@ import Testing
         Data((0..<size).map { seed &+ UInt8($0 & 0xff) })
     }
 
-    private func waitFor(_ flag: @escaping @MainActor () -> Bool, seconds: Double = 3) async -> Bool {
-        let deadline = ContinuousClock.now + .seconds(seconds)
+    /// Seconds between the two parts of a slow body: longer than `waitFor` waits, so nothing it finds came from the end of the body.
+    private nonisolated static let slow = 120.0
+    private func waitFor(_ flag: @escaping @MainActor () -> Bool) async -> Bool {
+        let deadline = ContinuousClock.now + failureBound
         while !flag() {
             if ContinuousClock.now >= deadline { return false }
             await Task.yield()
@@ -115,7 +117,7 @@ import Testing
         let chunk2 = pcm(2_400, seed: 7)
         let server = try StandIn()
         server.on("/v1/audio/speech") { _ in
-            StandIn.Reply(type: "audio/pcm", headers: ["x-roundhouse-sample-rate": "24000"], pieces: [chunk1, chunk2], gap: 10)
+            StandIn.Reply(type: "audio/pcm", headers: ["x-roundhouse-sample-rate": "24000"], pieces: [chunk1, chunk2], gap: Self.slow)
         }
         let sink = FakeSink()
         let speaker = Speaker { sink }
@@ -127,7 +129,7 @@ import Testing
             try await speaker.play(stream, speed: 1.0)
         }
         defer { playTask.cancel(); speaker.reset() }
-        let started = await waitFor({ !sink.scheduled.isEmpty }, seconds: 3)
+        let started = await waitFor({ !sink.scheduled.isEmpty })
         #expect(started, "expected playback to start before slow body finished")
         #expect(sink.scheduled.first == chunk1)
         #expect(!finished)
@@ -138,7 +140,7 @@ import Testing
         let chunk2 = pcm(2_400, seed: 9)
         let server = try StandIn()
         server.on("/v1/audio/speech") { _ in
-            StandIn.Reply(type: "audio/pcm", headers: ["x-roundhouse-sample-rate": "24000"], pieces: [chunk1, chunk2], gap: 10)
+            StandIn.Reply(type: "audio/pcm", headers: ["x-roundhouse-sample-rate": "24000"], pieces: [chunk1, chunk2], gap: Self.slow)
         }
         let sink = FakeSink()
         let speaker = Speaker { sink }
@@ -150,10 +152,10 @@ import Testing
             try await speaker.play(stream, speed: 1.0)
         }
         defer { playTask.cancel() }
-        let started = await waitFor({ !sink.scheduled.isEmpty }, seconds: 3)
+        let started = await waitFor({ !sink.scheduled.isEmpty })
         #expect(started, "expected playback to start before stopping")
         speaker.reset()
-        let stoppedPromptly = await waitFor({ finished }, seconds: 3)
+        let stoppedPromptly = await waitFor({ finished })
         #expect(stoppedPromptly, "expected Stop to cancel slow stream promptly")
         #expect(sink.stopped)
     }
@@ -163,7 +165,7 @@ import Testing
         let chunk2 = pcm(2_400, seed: 11)
         let server = try StandIn()
         server.on("/v1/audio/speech") { _ in
-            StandIn.Reply(type: "audio/pcm", headers: ["x-roundhouse-sample-rate": "24000"], pieces: [chunk1, chunk2], gap: 10)
+            StandIn.Reply(type: "audio/pcm", headers: ["x-roundhouse-sample-rate": "24000"], pieces: [chunk1, chunk2], gap: Self.slow)
         }
         let sink = FakeSink()
         let speaker = Speaker { sink }
@@ -174,10 +176,10 @@ import Testing
             let stream = try await client.speechStream("Hello there.", model: "tts", voice: "alba")
             try await speaker.play(stream, speed: 1.0)
         }
-        let started = await waitFor({ !sink.scheduled.isEmpty }, seconds: 3)
+        let started = await waitFor({ !sink.scheduled.isEmpty })
         #expect(started, "expected playback to start before cancelling")
         playTask.cancel()
-        let stoppedPromptly = await waitFor({ finished }, seconds: 3)
+        let stoppedPromptly = await waitFor({ finished })
         #expect(stoppedPromptly, "expected cancel to end slow stream promptly")
         #expect(sink.stopped)
     }
@@ -211,7 +213,7 @@ import Testing
         let speaker = Speaker { sink }
         let task = Task { @MainActor in try await speaker.play(stream, speed: 1.0) }
         // Wait until bounded backpressure holds (24_000 bytes budget -> at most 2 * 16_384 in flight).
-        let filled = await waitFor({ sink.callbacks.count == 2 }, seconds: 3)
+        let filled = await waitFor({ sink.callbacks.count == 2 })
         #expect(filled)
         for _ in 0..<10 { await Task.yield() }
         #expect(sink.scheduled.count == 2)

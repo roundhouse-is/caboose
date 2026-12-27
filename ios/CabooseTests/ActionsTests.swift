@@ -234,7 +234,7 @@ import UserNotifications
         let gateTask = Task {
             await cm.ask(Approval(step: Step(id: "s1", tool: "email_send", arguments: "{}"), summary: "Send mail to Kestrel?"))
         }
-        await Task.yield()
+        try await until { cm.approval != nil }
 
         let b1 = desk.board(store: store, folders: app.folders, timetable: router.timetable, chats: [cm], today: today, zone: zone)
         #expect(b1.count == 4)

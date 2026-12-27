@@ -298,15 +298,16 @@ private nonisolated final class Gate: @unchecked Sendable {
     }
 
     @Test func stoppingTheAnswerStopsAllOfThem() async throws {
+        let all = Count()
         let task = Task {
-            try await Delegate.together(self.names, at: 3, show: { _ in }) { _, _ in
-                try await Task.sleep(for: .seconds(30))
+            try await Delegate.together(self.names, at: 3, show: { l in if l.allSatisfy({ $0.state == Part.working }) { all.add(); changed() } }) { _, _ in
+                try await hang()
                 return PartEnd(state: Part.done, text: "")
             }
         }
-        try await Task.sleep(for: .milliseconds(20))
+        try await until { all.n > 0 }
         task.cancel()
-        let result = await task.result
+        let result = try await done("the stopped parts") { await task.result }
         if case .failure(let e) = result { #expect(e is CancellationError) } else { Issue.record("the parts were not stopped") }
     }
 }

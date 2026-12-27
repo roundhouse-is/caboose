@@ -126,9 +126,9 @@ import Testing
     @Test(.timeLimit(.minutes(1))) func anEngineThatGivesPiecesIsWaitedForAsLongAsItTakes() async throws {
         let p = PhoneVoice(), v = LocalVoice(id: "p", tag: "en-US", name: "Pat", usual: true)
         p.installed = { [v] }
-        p.patience = EnginePatience(list: 5, least: 0.3, perCharacter: 0)
+        p.patience = EnginePatience(list: 30, least: 2, perCharacter: 0)
         p.make = { _, _, moved in
-            for _ in 0..<8 { try await Task.sleep(for: .milliseconds(100)); moved() }
+            for _ in 0..<25 { try await Task.sleep(for: .milliseconds(100)); moved() }
             return (Data(count: 200), 24_000)
         }
         #expect(try await p.speak("Hello.", language: "en", chosen: [:]).pcm.count == 200, "longer than the bound in all, never silent for as long")

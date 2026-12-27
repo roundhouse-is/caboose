@@ -15,7 +15,9 @@ import Testing
         model?.stop()
         model = nil
         await work.value
-        for _ in 0..<50 where gone != nil { await Task.yield() }
+        // The work that was stopped lets go of it as it ends.
+        let late = ContinuousClock.now + failureBound
+        while gone != nil, ContinuousClock.now < late { await Task.yield() }
         #expect(gone == nil)
     }
 

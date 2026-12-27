@@ -158,7 +158,7 @@ private final class Here {}
         JobRun(desk: desk, auto: { auto }, post: { self.note = $0 }, change: { _, f in f(&self.note!); changed(self.note!) }, ask: { _, _ in ask() }, now: { [now] in now }, patience: wait)
     }
     private func over(_ end: JobRun.End) throws -> ComputerWork { if case .over(_, let w) = end { return w }; throw ToolFault("It is not over.") }
-    private func soon(_ so: () throws -> Bool) async throws { let clock = ContinuousClock(), late = clock.now + .seconds(10); while try !so() { try #require(clock.now < late); await Task.yield() } }
+    private func soon(_ so: () throws -> Bool) async throws { let clock = ContinuousClock(), late = clock.now + failureBound; while try !so() { try #require(clock.now < late); await Task.yield() } }
 
     @Test func aSmallJobNeedsNoYesAndItsEndComesToThePhone() async throws {
         let pc = try computer(), (store, desk) = try await desk(pc); await desk.refresh()

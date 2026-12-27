@@ -106,8 +106,8 @@ import Vision
         }
     }
     private func until(_ what: @autoclosure () -> Comment, _ there: () -> Bool) async throws {
-        let end = Date.now + 10
-        while !there() { guard Date.now < end else { Issue.record(what()); throw CancellationError() }; try await Task.sleep(for: .milliseconds(10)) }
+        let end = ContinuousClock.now + failureBound
+        while !there() { guard ContinuousClock.now < end else { Issue.record(what()); throw CancellationError() }; try await Task.sleep(for: .milliseconds(10)) }
     }
     /// A window with a letter open in the viewer of iOS, over the app that holds the tests.
     private func open(_ stage: Stage) async throws -> (AppModel, UIWindow, UIWindowScene) {
@@ -205,11 +205,11 @@ import Vision
         return try await RecognizeTextRequest().perform(on: try #require(i.cgImage)).compactMap { $0.topCandidates(1).first?.string }.joined(separator: "\n")
     }
     private func reads(_ w: UIWindow, _ why: Comment, _ there: (String) -> Bool) async throws {
-        let end = Date.now + 20
+        let end = ContinuousClock.now + failureBound
         while true {
             let t = try await words(w)
             if there(t) { return }
-            guard Date.now < end else { Issue.record("\(why): \(t)"); throw CancellationError() }
+            guard ContinuousClock.now < end else { Issue.record("\(why): \(t)"); throw CancellationError() }
         }
     }
 

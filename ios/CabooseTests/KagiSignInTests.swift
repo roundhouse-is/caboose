@@ -257,10 +257,7 @@ struct KagiSignInTests {
 
         try await Service.$base.withValue(s.url) {
             await kagi.startDeviceCode(mcpURL: s.url + "/kagi-mcp")
-            let deadline = Date.now.addingTimeInterval(6)
-            while kagi.state != .signedIn && Date.now < deadline {
-                try await Task.sleep(for: .milliseconds(50))
-            }
+            try await until { kagi.state == .signedIn }
             #expect(kagi.state == .signedIn)
             #expect(KagiAuth.spike.report.row(KagiSpikeID.loopback)?.state == .fallback)
         }
