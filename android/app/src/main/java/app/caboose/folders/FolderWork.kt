@@ -66,6 +66,8 @@ data class FolderMoveReceipt(
     val oldToFiles: List<FolderFile> = emptyList(),
     val createdTo: Boolean = false,
     val removedTo: Boolean = false,
+    /** The rows that the move took out of the old folder. Null on a card of an older version. */
+    val out: Set<Long>? = null,
 )
 
 class FolderWork(
@@ -2812,6 +2814,7 @@ class FolderWork(
             oldFromMails = fromMails, oldToMails = toMails,
             oldFromEntries = fromEntries, oldToEntries = toEntries,
             oldFromFiles = fromFiles, oldToFiles = toFiles, createdTo = createdTo,
+            out = outRows.filter { it.place == FolderMail.OUT && byId.getValue(it.id).place != FolderMail.OUT }.map { it.id }.toSet(),
         )
     }
 
@@ -3066,7 +3069,7 @@ class FolderWork(
         val mails = dao.mailsOnce(r.from) + dao.mailsOnce(r.to); val entries = dao.entriesOnce(r.from) + dao.entriesOnce(r.to)
         // The copies that the move made go, and the rows that it took out or along are as before. What was read from them since stays read.
         val copies = mails.filter { m -> m.id !in hadMails && m.folderId == r.to && r.oldFromMails.any { sameMail(it, m) } }.associate { m -> m.id to r.oldFromMails.first { sameMail(it, m) }.id }
-        val moved = mails.mapNotNull { m -> hadMails[m.id]?.takeIf { it.folderId != m.folderId || m.place == FolderMail.OUT && it.place != FolderMail.OUT } }; val files = moved.filter { it.file != 0L && FolderPapers.told(it) }.map { it.file }.toSet()
+        val moved = mails.mapNotNull { m -> hadMails[m.id]?.takeIf { it.folderId != m.folderId || m.place == FolderMail.OUT && it.place != FolderMail.OUT && r.out?.contains(m.id) != false } }; val files = moved.filter { it.file != 0L && FolderPapers.told(it) }.map { it.file }.toSet()
         // The copy that got the words of a paper that went gives them back.
         val lent = mails.mapNotNull { m -> hadMails[m.id]?.takeIf { o -> m.isPaper && o.file in files && moved.none { it.id == o.id } && FolderPapers.told(m) && !FolderPapers.told(o) }?.let { FolderPapers.emptied(it) } }
         val hand = FolderPapers.putBack(mails, moved)
