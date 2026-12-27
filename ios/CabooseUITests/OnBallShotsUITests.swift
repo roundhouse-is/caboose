@@ -306,7 +306,11 @@ final class OnBallShotsUITests: ScreenTest {
         if nav == "onballnoticetoday" {
             // What is due at once came while Caboose was open. iOS then keeps it below the new ones, where a swipe shows it, and the first
             // swipe can go to a screen that has gone dark.
-            for _ in 0..<3 where !there(titles[0].value).waitForExistence(timeout: 3) { home.swipeUp() }
+            for _ in 0..<3 where !there(titles[0].value).waitForExistence(timeout: 3) {
+                // A second press wakes it, since a swipe does nothing in the dark.
+                XCUIDevice.shared.perform(NSSelectorFromString("pressLockButton"))
+                home.swipeUp()
+            }
         } else {
             // Those of the launch before go first.
             for (_, title) in titles { XCTAssertTrue(there(title).waitForNonExistence(timeout: 15), "\(title) of the launch before still stands") }
