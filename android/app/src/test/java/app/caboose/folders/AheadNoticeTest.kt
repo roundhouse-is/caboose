@@ -396,6 +396,15 @@ class AheadNoticeTest {
         assertNull("the notice stays away", standing(AheadWatch.GO)); assertEquals("2026-03-20T18:00", "${planned()}")
     }
 
+    /** Another mail told the same rental since, so its card rests on a newer entry than the button does. */
+    @Test fun aButtonHoldsWhenTheRentalWasToldAnewSince() = runBlocking {
+        val (f, _, e) = trip(); AheadWatch.run(ctx, now = at("2026-03-17T10:30")); val old = tap(standing(AheadWatch.GO)!!, "Picked up")
+        val new = booked(f, mail(f, 2, ms + 60_000), "2026-03-17", Leg(type = Leg.CAR, booking = "KC-7719", from = Spot("Selvhaven")), at = ms + 60_000)
+        dao.updateEntries(dao.entriesOnce(f).filter { it.id == e }.map { it.copy(replacedBy = new) })
+        AheadWatch.answer(ctx, old, at("2026-03-17T11:20"))
+        returnWaits(f, "2026-03-17T11:20"); assertEquals("Picked up at 11:20", words(standing(AheadWatch.DID))!![0])
+    }
+
     @Test fun aWordFromThePageBeforeTheTimeTakesTheNoticeAwayAndUndoPlansItAgain() = runBlocking {
         val (f, _, _) = trip(); val care = FolderCare(FolderDesk.work(ctx))
         val id = care.close(f, card(f, "2026-03-17T10:00")!!)!!; AheadWatch.run(ctx, now = at("2026-03-17T10:00")); assertEquals("2026-03-20T18:00", "${planned()}")

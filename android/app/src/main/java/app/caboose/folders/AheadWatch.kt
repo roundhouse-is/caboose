@@ -221,7 +221,8 @@ object AheadWatch {
     suspend fun answer(ctx: Context, intent: Intent, now: ZonedDateTime = ZonedDateTime.now()) {
         val id = intent.getLongExtra(FOLDER, -1); val entry = intent.getLongExtra(ENTRY, -1)
         when (intent.action) {
-            ACTION_CLOSE -> items(ctx, now).firstOrNull { it.card.folderId == id && it.key == intent.getStringExtra(KEY) && entry in it.card.sources }?.let { one ->
+            // The booking was told anew since the notice came: then its time says which one it is, when only one has it.
+            ACTION_CLOSE -> items(ctx, now).filter { it.card.folderId == id && it.key == intent.getStringExtra(KEY) }.let { l -> l.firstOrNull { entry in it.card.sources } ?: l.singleOrNull() }?.let { one ->
                 care(ctx).close(id, one.card)?.let { x -> did(ctx, "${one.card.closing} at ${now.format(clock)}", id, act(ctx, ACTION_UNDO, DID) { putExtra(FOLDER, id); putExtra(ENTRY, x) }) }
             }
             ACTION_UNDO -> { care(ctx).reopen(id, entry); hide(ctx, DID) }
