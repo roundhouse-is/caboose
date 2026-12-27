@@ -218,7 +218,9 @@ jobs:
     needs: plan
     if: ${{ needs.plan.outputs.mode != 'distribute' }}
     runs-on: xcode-27
-    timeout-minutes: 45
+    # The optimised compile of the app is one process that grew to 17 GB on 27 December 2026, and these machines have
+    # 7 GB. It took 29 minutes for 0.20.0 and was stopped after 40 for 0.21.1, on a Mac with 64 GB it takes 10.
+    timeout-minutes: 90
     env:
       # Xcode 26 refuses code in a release build that this one takes. The ios job in ci.yml tests with the same one.
       DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
