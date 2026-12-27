@@ -128,18 +128,25 @@ import Testing
         #expect(r.contains("There is no tool \"teleport\"") && r.contains("If none fits") && k.added.isEmpty)
     }
     @Test func aFullChatSaysSo() {
-        // A few of the app's tools, so that the count ends it and not the room.
-        let own = Array(Tools.all.prefix(7)), more = (1...6).map { Self.tool("x__\($0)", "X", "d") }, k = ToolKit(own + more, small)
+        // A few of the app's tools, so that the count ends it and not the room. The last answer used them, so none gives way.
+        let own = Array(Tools.all.prefix(7)), more = (1...6).map { Self.tool("x__\($0)", "X", "d") }, k = ToolKit(own + more, small, needed: Set(own.map(\.name)))
         let r = k.answer(MoreTools.name, ask("x"))
-        #expect(k.added.count == small.serverTools && r.contains("No room in this chat for: x__5, x__6"))
-        #expect(ToolKit(own + more, small, extra: k.added).next() == k.next())
+        #expect(k.added.count == small.serverTools && r.contains("No room in this chat for: x__5, x__6"), "\(r)")
+        #expect(ToolKit(own + more, small, extra: k.order, marked: k.markedNames).next() == k.next())
+    }
+    /// Below 128k a tool that nobody used gives way to one that was asked for, and the answer names it.
+    @Test func whatGaveWayIsSaid() {
+        let own = Array(Tools.all.prefix(7)), more = (1...6).map { Self.tool("x__\($0)", "X", "d") }, k = ToolKit(own + more, small)
+        let r = k.answer(MoreTools.name, ask("x")), gone = own.map(\.name).filter { n in !k.tools.contains { $0.name == n } }
+        #expect(k.added == more.map(\.name) && !gone.isEmpty && r.contains("These made room for it: ") && gone.allSatisfy(r.contains), "\(r)")
+        #expect(ToolKit(own + more, small, extra: k.order, marked: k.markedNames).next() == k.next())
     }
     @Test func aToolTooBigForTheWindowIsNotPromisedANewChat() {
         let huge = Self.tool("x__huge", "X", String(repeating: "word ", count: full.toolTokens * 2))
         let k = ToolKit(Tools.all + [huge] + (1...3).map { Self.tool("y__\($0)", "Y", "d") }, full)
         let r = k.answer(MoreTools.name, ask("x__huge"))
         #expect(r.contains("too big for this model's window") && !r.contains("new chat"))
-        let s = ToolKit(Array(Tools.all.prefix(8)) + (1...6).map { Self.tool("x__\($0)", "X", "d") }, small)
+        let own = Array(Tools.all.prefix(8)), s = ToolKit(own + (1...6).map { Self.tool("x__\($0)", "X", "d") }, small, needed: Set(own.map(\.name)))
         #expect(s.answer(MoreTools.name, ask("x")).contains("a new chat has room"))
     }
     @Test func aSmallServerFitsNextToEveryBuiltInTool() {
@@ -188,8 +195,11 @@ import Testing
         #expect(names(k.next()).contains("ask__tiny"))
     }
     @Test func aRefusedToolInALargeWindowStaysRefusedAndTheThirdPickedToolStays() {
-        let b = Budget.of(window: 131_072)
-        let big = (1...4).map { Self.tool("big__t\($0)", "Big", String(repeating: "Handles one record and returns its fields as text. ", count: 160)) }
+        let b = Budget.of(window: 131_072), own = ToolShape.of(Tools.all + [Self.tool("big__t1", "Big", "d")], b)
+        // The room beside the app's own tools holds three of them and not four, however many tools the app has.
+        let share = (b.toolTokens - own.coreCost - own.moreCost) * 2 / 7, line = "Handles one record and returns its fields as text. "
+        let lines = (1...).first { ToolShape.cost([Self.tool("big__t1", "Big", String(repeating: line, count: $0))], b) >= share }!
+        let big = (1...4).map { Self.tool("big__t\($0)", "Big", String(repeating: line, count: lines)) }
         let three = big.prefix(3).map(\.name)
         let k = ToolKit(Tools.all + big, b, extra: three)
         _ = k.next()
