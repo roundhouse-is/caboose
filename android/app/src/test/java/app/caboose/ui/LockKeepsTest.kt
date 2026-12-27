@@ -6,6 +6,8 @@ import android.app.KeyguardManager
 import android.app.Notification
 import android.app.NotificationManager
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -235,6 +237,26 @@ class LockKeepsTest {
             unlock(); check(read(doing)) { "the task did not come back" }
         } finally { job.cancel() }
     }
+    /** The Timetable has all of it, what is late, of today, of tomorrow and of later, and names nothing either. */
+    @Test fun theTimetableNamesNothingThatIsToDoInAHealthFolder() {
+        val id = health(); val now = java.time.ZonedDateTime.now(); val day = now.toLocalDate()
+        val known = runBlocking {
+            FolderDesk.dao(ctx).insertEntries(listOf(-1L to "Send the blood values", 0L to "Call the heart clinic", 1L to "Order Ramipril", 9L to "Ask about Metformin").map { (n, w) ->
+                FolderEntry(folderId = id, kind = "step", who = "person", words = w, quote = "", due = "${day.plusDays(n)}", source = FolderEntry.ADDED, at = 2 + n, fix = FolderEntry.MINE) })
+            DayDesk.Known(ActionsStore.snapshot(ctx, now = now, gates = emptyList(), mailAccounts = emptyList()), read = true)
+        }
+        show { Column(androidx.compose.ui.Modifier.verticalScroll(rememberScrollState())) { DaySection(known.at(now), now, emptyList(), Win(400, 800, 1f), BookingActs({}, {}, {}), StepActs()) } }
+        val names = listOf("blood", "clinic", "Ramipril", "Metformin")
+        fun said(t: String) = there(t) || rule.onAllNodesWithContentDescription(t, substring = true).fetchSemanticsNodes().isNotEmpty()
+        rule.onNodeWithText("Show all", useUnmergedTree = true).performScrollTo().performClick(); rule.waitForIdle()
+        for (n in names) check(said(n)) { "$n is not there with the lock open" }
+        shut()
+        for (n in names) check(!said(n)) { "$n is read without the lock" }
+        for (w in listOf("1 thing today", "1 thing tomorrow", "1 thing later")) check(rule.onAllNodesWithText(w, substring = true).fetchSemanticsNodes().size == 1) { "$w is not there once" }
+        check(there("Next: ") && there(HealthWords.UNLOCK))
+        unlock(); for (n in names) check(said(n)) { "$n did not come back" }
+    }
+
     /** The list by day on Chats, out of the store. */
     @Test fun chatsNamesNothingThatIsToDoInAHealthFolder() {
         val id = health(); val now = java.time.ZonedDateTime.now(); val day = now.toLocalDate()

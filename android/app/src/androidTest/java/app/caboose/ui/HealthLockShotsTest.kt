@@ -122,6 +122,7 @@ class HealthLockShotsTest {
                         "chat-locked", "chat-answers" -> ChatScreen(vmChat, vmApp, onLibrary = {}, onTalk = {})
                         "chats-locked", "chats-open" -> Column(Modifier.fillMaxSize().background(C.bg)) { Box(Modifier.weight(1f)) { ChatsScreen(vmChat, markedId = null, onOpenChat = {}, onOpenTemporary = {}, onNewChat = {}, onDocument = {}) } }
                         "health-page" -> FolderPage(folderId) {}
+                        "timetable" -> TimetableScreen(vmApp, Win(411, 900, scale), onSettings = {}, onOpenChat = {})
                     }
                 }
             }
@@ -246,6 +247,25 @@ class HealthLockShotsTest {
         prepare("chat-answers", on = true)
         check(AppLock.shut(ctx)) { "the folder is locked here" }
         shoot("chat-answers")
+    }
+
+    /** The Timetable names no medicine, doctor or paper while the lock is shut, for no day. */
+    @Test fun theTimetableUnderTheLock() {
+        if (!AppLock.hasScreenLock(ctx)) return
+        openFeed(); seedHealth()
+        val day = java.time.LocalDate.now()
+        runBlocking { dao.insertEntries(listOf(0L to "Call the heart clinic", 1L to "Send the blood values", 9L to "Ask about Metformin").map { (n, w) ->
+            FolderEntry(folderId = folderId, kind = "step", who = "person", words = w, quote = "", due = "${day.plusDays(n)}", source = FolderEntry.ADDED, at = now + n, fix = FolderEntry.MINE) }) }
+        AppLock.forgetOpen()
+        prepare("timetable", on = true)
+        for (th in listOf("light", "dark")) for ((tag, sc) in listOf("normal" to 1f, "largest" to 2f)) {
+            page.runOnIdle { theme = th; scale = sc }
+            page.waitUntil(8_000) { page.onAllNodesWithText("1 thing today", substring = true).fetchSemanticsNodes().isNotEmpty() }
+            for (w in listOf("Ramipril", "clinic", "blood", "Metformin")) check(page.onAllNodesWithText(w, substring = true).fetchSemanticsNodes().isEmpty()) { "$w is read without the lock" }
+            capture("lock-timetable-$th-$tag")
+        }
+        page.runOnIdle { AppLock.unlock(ctx) }
+        page.waitUntil(8_000) { page.onAllNodesWithText("clinic", substring = true).fetchSemanticsNodes().isNotEmpty() }
     }
 
     @Test fun noLockStates() {

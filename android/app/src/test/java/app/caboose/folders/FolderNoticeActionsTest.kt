@@ -17,4 +17,12 @@ class FolderNoticeActionsTest {
             FolderWatch.noticeActions(Nudge.Kind.Turn, "step", canMove = true),
         )
     }
+
+    /** It says only that something is there, so nobody can say that it is done. */
+    @Test fun aNoticeOfALockedHealthFolderHasOnlyLater() {
+        for (k in listOf(Nudge.Kind.Medicine, Nudge.Kind.Turn)) {
+            assertEquals(listOf("Later" to FolderWatch.ACTION_LATER), FolderWatch.noticeActions(k, "step", canMove = true, shut = true))
+            assertEquals(emptyList<Pair<String, String>>(), FolderWatch.noticeActions(k, "step", canMove = false, shut = true))
+        }
+    }
 }

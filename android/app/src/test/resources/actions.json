@@ -516,6 +516,87 @@
           "n-only"
         ]
       }
+    },
+    {
+      "id": "a-locked-health-folder-is-one-line",
+      "why": "With the lock on, the gathered notice names no medicine, doctor or paper. All of one health folder is one line.",
+      "candidates": [
+        {
+          "id": "n-med",
+          "label": "Order Ramipril",
+          "at": "2026-12-17T09:00:00",
+          "overdue": true,
+          "ownTime": false,
+          "done": false,
+          "health": "Your health"
+        },
+        {
+          "id": "n-doctor",
+          "label": "Call the heart clinic",
+          "at": "2026-12-17T09:00:00",
+          "overdue": false,
+          "ownTime": false,
+          "done": false,
+          "health": "Your health"
+        },
+        {
+          "id": "n-bill",
+          "label": "Water bill",
+          "at": "2026-12-17T09:00:00",
+          "overdue": false,
+          "ownTime": false,
+          "done": false
+        }
+      ],
+      "expect": {
+        "gathered": {
+          "title": "2 things for you",
+          "at": "2026-12-17T09:00:00",
+          "count": 2,
+          "lockedTitle": "Reminder",
+          "lockedBody": "Unlock to read it",
+          "includes": [
+            "Your health: 1 thing today. Water bill."
+          ],
+          "excludes": [
+            "Ramipril",
+            "clinic",
+            "overdue"
+          ]
+        },
+        "separateIds": []
+      }
+    },
+    {
+      "id": "a-locked-health-folder-alone-is-not-gathered",
+      "why": "Two things of one health folder are one line, and one line is no gathered notice: the folder has its own.",
+      "candidates": [
+        {
+          "id": "n-med",
+          "label": "Order Ramipril",
+          "at": "2026-12-17T09:00:00",
+          "overdue": true,
+          "ownTime": false,
+          "done": false,
+          "health": "Your health"
+        },
+        {
+          "id": "n-doctor",
+          "label": "Call the heart clinic",
+          "at": "2026-12-17T09:00:00",
+          "overdue": false,
+          "ownTime": false,
+          "done": false,
+          "health": "Your health"
+        }
+      ],
+      "expect": {
+        "gathered": null,
+        "separateIds": [
+          "n-med",
+          "n-doctor"
+        ]
+      }
     }
   ],
   "widgetCases": [

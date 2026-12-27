@@ -1,6 +1,7 @@
 package app.caboose.actions
 
 import app.caboose.folders.FolderRemind
+import app.caboose.folders.FolderShelfRules
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
@@ -139,6 +140,8 @@ data class MorningCandidate(
     /** What it says when it is the only morning item, or null when it only joins the gathered notice. */
     val alone: String? = null,
     val aloneLocked: String = "",
+    /** The name of its health folder while the lock is on, or blank. The notice then says no more than that something is there. */
+    val health: String = "",
 )
 
 /** What the gathered notice said last: its day, and for each thing the day on which it was said. Days as they are written, see [LocalDate.toString]. */
@@ -429,15 +432,17 @@ object MorningNotice {
     fun plan(candidates: List<MorningCandidate>, today: LocalDate): MorningPlan {
         val active = candidates.filter { !it.done && (it.snoozedUntil == null || it.snoozedUntil <= today) }
         val (timed, morning) = active.partition { it.ownTime }
-        if (morning.size < 2) return MorningPlan(gathered = null, separate = active)
+        // All of one health folder is one line, which does not say what it is.
+        val said = morning.distinctBy { c -> if (c.health.isEmpty()) "id:${c.id}" else "health:${c.health}" }
+        if (said.size < 2) return MorningPlan(gathered = null, separate = active)
         val earliest = morning.minOf { it.at }
-        val lines = morning.joinToString(". ") { c -> if (c.overdue) "${c.label}, overdue" else c.label } + "."
+        val lines = said.joinToString(". ") { c -> if (c.health.isNotEmpty()) "${c.health}: ${FolderShelfRules.ONE_TODAY}" else if (c.overdue) "${c.label}, overdue" else c.label } + "."
         return MorningPlan(
             gathered = MorningGathered(
-                title = "${morning.size} things for you",
+                title = "${said.size} things for you",
                 body = lines,
                 at = earliest,
-                count = morning.size,
+                count = said.size,
                 lockedTitle = LOCKED_TITLE,
                 lockedBody = LOCKED_BODY,
                 items = morning,

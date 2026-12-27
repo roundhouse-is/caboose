@@ -2,6 +2,7 @@ package app.caboose.actions
 
 import app.caboose.calendar.MomentCard
 import app.caboose.folders.Ahead
+import app.caboose.folders.FolderShelfRules
 import app.caboose.folders.Leg
 import java.time.Instant
 import java.time.LocalDate
@@ -24,11 +25,13 @@ object DayList {
         OK("ok", ActionGroup.OK.title), OVERDUE("overdue", ActionGroup.OVERDUE.title), TOMORROW("tomorrow", "Tomorrow"), LATER("later", "Later"),
     }
 
-    /** A step in [row], or a booking in [one]. [then]: the other trains of the same booking, which stand under it. [shut]: neither, but the name of the locked health folder whose steps it stands for, see [DayList.shut]. */
-    data class Item(val row: ActionRow? = null, val one: Ahead.One? = null, val then: List<Ahead.One> = emptyList(), val shut: String = "") {
-        val key: String get() = if (shut.isNotEmpty()) "shut:$shut" else row?.let { "row:${it.id}" } ?: one!!.card.let { "${if (it.cancelled) "lost" else "one"}:${it.folderId}:${it.entryId}:${it.role}" }
+    /** A step in [row], or a booking in [one]. [then]: the other trains of the same booking, which stand under it. [shut]: neither, but the name of the locked health folder whose steps it stands for, and [day] and [part] when, see [DayList.shut]. */
+    data class Item(val row: ActionRow? = null, val one: Ahead.One? = null, val then: List<Ahead.One> = emptyList(), val shut: String = "", val day: LocalDate? = null, val part: Part = Part.TODAY) {
+        val key: String get() = if (shut.isNotEmpty()) (if (part == Part.TODAY) "shut:$shut" else "shut:${part.key}:$shut") else row?.let { "row:${it.id}" } ?: one!!.card.let { "${if (it.cancelled) "lost" else "one"}:${it.folderId}:${it.entryId}:${it.role}" }
         /** The entry of the booking for the page of its folder. */
         val card: MomentCard.Card? get() = one?.card
+        /** What the line of [shut] says: neither what it is nor how much. */
+        val words: String get() = when (part) { Part.TOMORROW -> FolderShelfRules.ONE_TOMORROW; Part.LATER -> FolderShelfRules.ONE_LATER; else -> FolderShelfRules.ONE_TODAY }
     }
 
     data class Section(val part: Part, val items: List<Item>)
@@ -98,14 +101,14 @@ object DayList {
     fun covered(i: Item): Boolean = i.row != null && i.row.kind != ActionKind.APPROVAL && i.row.input.health.isNotEmpty()
 
     /**
-     * [b] as Chats shows it while the lock is shut. All that is to do today or late in one health folder is one line in the place of the first,
-     * which says neither what nor how much. The Timetable shows [b] itself, and the counts stay.
+     * [b] as Chats and the Timetable show it while the lock is shut. All that is to do today or late in one health folder is one line in the
+     * place of the first, which says neither what nor how much. So is what is of tomorrow, and what comes later. The counts stay.
      */
     fun shut(b: Board): Board {
         val seen = HashSet<String>()
         return b.copy(sections = b.sections.mapNotNull { s ->
-            if (s.part != Part.TODAY && s.part != Part.OVERDUE) s
-            else s.items.mapNotNull { i -> if (!covered(i)) i else i.row!!.input.health.let { f -> if (seen.add(f)) Item(shut = f) else null } }.let { l -> if (l.isEmpty()) null else s.copy(items = l) }
+            val part = if (s.part == Part.OVERDUE) Part.TODAY else s.part
+            s.items.mapNotNull { i -> if (!covered(i)) i else i.row!!.input.let { r -> Item(shut = r.health, day = r.dueDay, part = part).takeIf { seen.add(it.key) } } }.let { l -> if (l.isEmpty()) null else s.copy(items = l) }
         })
     }
 
@@ -115,7 +118,7 @@ object DayList {
     private val BY_TIME = setOf(Part.TODAY, Part.TOMORROW, Part.LATER)
     private fun inTime(zone: ZoneId): Comparator<Ahead.One> = compareBy({ day(it, zone) }, { !it.card.timed }, { it.card.at })
     private fun day(o: Ahead.One, zone: ZoneId): LocalDate = if (o.card.timed) o.card.at.atZone(zone).toLocalDate() else o.card.day
-    private fun on(i: Item, zone: ZoneId): LocalDate? = i.one?.let { day(it, zone) } ?: i.row?.takeIf { it.group != ActionGroup.LOOK }?.input?.dueDay
+    private fun on(i: Item, zone: ZoneId): LocalDate? = i.one?.let { day(it, zone) } ?: i.day ?: i.row?.takeIf { it.group != ActionGroup.LOOK }?.input?.dueDay
     private fun time(i: Item, zone: ZoneId): LocalTime? = if (i.one != null) i.one.card.takeIf { it.timed }?.at?.atZone(zone)?.toLocalTime() else i.row?.input?.dueTime
 
     /** The trains of one booking on one day are one line. */
@@ -156,7 +159,7 @@ object DayList {
     fun later(items: List<Item>, now: ZonedDateTime): String {
         val first = items.firstOrNull { on(it, now.zone) != null } ?: return "${items.size} without a day"
         val d = on(first, now.zone)!!; val none = items.count { on(it, now.zone) == null }
-        return "${items.size}. Next: ${(if (ChronoUnit.DAYS.between(now.toLocalDate(), d) < 7) near else far).format(d)}, ${first.one?.let(::title) ?: first.row!!.title}" + if (none == 0) "" else ". $none without a day"
+        return "${items.size}. Next: ${(if (ChronoUnit.DAYS.between(now.toLocalDate(), d) < 7) near else far).format(d)}, ${first.one?.let(::title) ?: first.shut.ifEmpty { first.row!!.title }}" + if (none == 0) "" else ". $none without a day"
     }
 
     /** "in 43 min", "in 3 h", or "now". */

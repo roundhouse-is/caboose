@@ -76,6 +76,7 @@ class DayListTest {
             val now = at(c.str("now")); val want = c.getValue("want").jsonObject; val b = DayList.build(board(c.list("rows"), now), emptyList(), emptyList(), now); val shut = DayList.shut(b)
             assertEquals(c.str("id"), want.words("order"), order(shut)); assertEquals("${c.str("id")}, on Chats", want.words("near"), DayList.near(shut).map(::name))
             assertEquals("${c.str("id")}, the count", b.count to b.overdue, shut.count to shut.overdue)
+            shut.of(DayList.Part.LATER).let { l -> if (l.isNotEmpty()) assertEquals("${c.str("id")}, later", want.str("later"), DayList.later(l, now)) }
         }
     }
 

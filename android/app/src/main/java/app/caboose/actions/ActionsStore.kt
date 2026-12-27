@@ -629,6 +629,7 @@ object ActionsStore {
         val today = now.toLocalDate()
         val zone = now.zone
         val out = ArrayList<MorningCandidate>()
+        val locks = app.caboose.data.AppLock.applies(ctx)
         val convIds = db.dao().allConversations().map { it.id }.toSet()
         val keptFolders = db.folders().keptOnce().associateBy { it.id }
         val mailsByFolder = db.folders().allMails().groupBy { it.folderId }
@@ -639,6 +640,7 @@ object ActionsStore {
             val told = FolderTold.of(f)
             if (told.off) continue
             val state = FolderState(mailsByFolder[fid].orEmpty(), entriesByFolder[fid].orEmpty(), zone)
+            val hides = if (f.kind == Folder.HEALTH && locks) f.shown else ""
             val cards = LetterKeep.told(ctx, fid)
             val trips = if (f.kind == Folder.HEALTH && state.patient.isEmpty()) away else emptyList()
             val r = FolderRemind(state, told, f.seenAt, now, cards, trips = trips)
@@ -651,6 +653,7 @@ object ActionsStore {
                     }
                     out += MorningCandidate(
                         id = "folder:$fid:${n.key}",
+                        health = hides,
                         label = r.words(n).trimEnd('.'),
                         at = n.at.toLocalDateTime(),
                         overdue = by != null && by < today && !n.question,
@@ -670,6 +673,7 @@ object ActionsStore {
                 val row = BillSubs.cancelRow(sub, today, told.kept.toSet()) ?: continue
                 if (row.dueDay <= today) out += MorningCandidate(
                     id = "folder:$fid:${row.id}",
+                    health = if (f.kind == Folder.HEALTH && locks) f.shown else "",
                     label = row.title,
                     at = row.dueDay.atTime(9, 0),
                     overdue = false,

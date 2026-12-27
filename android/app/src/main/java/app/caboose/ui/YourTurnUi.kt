@@ -52,7 +52,6 @@ import app.caboose.calendar.MomentCard
 import app.caboose.folders.Ahead
 import app.caboose.folders.FolderCare
 import app.caboose.folders.FolderDesk
-import app.caboose.folders.FolderShelfRules
 import app.caboose.folders.FolderSpot
 import app.caboose.folders.FolderState
 import app.caboose.folders.HealthWords
@@ -71,7 +70,7 @@ data class StruckAction(
 /** The one list by day: what is booked and what there is to do, see [DayList]. [limit]: only the first ones, for Chats, and [onAll] shows the rest. */
 @Composable
 fun DaySection(
-    list: DayList.Board,
+    whole: DayList.Board,
     now: ZonedDateTime,
     gates: List<OpenGate>,
     win: Win,
@@ -81,6 +80,7 @@ fun DaySection(
     onAll: () -> Unit = {},
 ) {
     val byId = gates.associateBy { it.id }; val ctx = LocalContext.current
+    val list = if (AppLockUi.hides((limit?.let { DayList.near(whole, it) } ?: whole.items).any(DayList::covered))) DayList.shut(whole) else whole
     var all by rememberSaveable { mutableStateOf(false) }
     @Composable fun step(row: ActionRow) {
         if (row.kind == ActionKind.APPROVAL) {
@@ -111,19 +111,18 @@ fun DaySection(
     @Composable fun items(l: List<DayList.Item>, dated: Boolean = false, named: Boolean = false) = l.forEach { i ->
         key(i.key) {
             val parcel = (i.row?.input?.target as? ActionTarget.Pickup)?.takeIf { i.key == list.hero && i.row.id !in steps.struck }?.let { t -> parcels?.firstOrNull { it.id == t.parcelId } }
-            if (i.shut.isNotEmpty()) ShutRow(i.shut, win.bigFont)
+            if (i.shut.isNotEmpty()) ShutRow(i, win.bigFont)
             else if (parcel != null) app.caboose.parcel.ParcelCard(parcel, app.caboose.parcel.ParcelActs({ steps.open(i.row) }, { steps.primary(i.row) }, { steps.menu(i.row, "Picked up") }))
             else if (i.row != null) { step(i.row); Rule() } else BookingItem(i, list, now, booking, dated, named)
         }
     }
 
     if (limit != null) {
-        val shown = if (AppLockUi.hides(DayList.near(list, limit).any(DayList::covered))) DayList.shut(list) else list
-        val near = DayList.near(shown, limit); if (near.isEmpty()) return
+        val near = DayList.near(list, limit); if (near.isEmpty()) return
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Stencil(DayList.head(shown, near), C.text2, Modifier.semantics { heading() })
+            Stencil(DayList.head(list, near), C.text2, Modifier.semantics { heading() })
             items(near, named = true)
-            if (shown.items.size > near.size) TextAction("See all", C.text) { onAll() }
+            if (list.items.size > near.size) TextAction("See all", C.text) { onAll() }
         }
         return
     }
@@ -161,7 +160,7 @@ fun DaySection(
             }
             Rule()
             if (all) {
-                items(l.filter { it.one != null || it.row?.group == ActionGroup.LATER }, dated = true)
+                items(l.filter { it.row == null || it.row.group == ActionGroup.LATER }, dated = true)
                 listOf(ActionGroup.NO_DAY, ActionGroup.LOOK).forEach { g -> l.filter { it.row?.group == g }.let { if (it.isNotEmpty()) { GroupHeading(g); items(it) } } }
             }
         } }
@@ -323,15 +322,16 @@ private fun ApprovalActionRow(
     }
 }
 
-/** What stands on Chats for the steps of the locked [folder]. The unlock brings them back in its place, with their buttons. */
+/** What stands for the steps [i] of a locked folder, on Chats and in the Timetable. The unlock brings them back in its place, with their buttons. */
 @Composable
-private fun ShutRow(folder: String, big: Boolean) {
+private fun ShutRow(i: DayList.Item, big: Boolean) {
+    val folder = i.shut
     val ctx = LocalContext.current; val stacked = big || bigText(); val unlock = { AppLockUi.unlocked(ctx, true) {} }
     val row = Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Button, onClickLabel = HealthWords.UNLOCK, onClick = unlock).semantics(mergeDescendants = true) {}.padding(vertical = 8.dp)
     @Composable fun words(m: Modifier) = Row(m, horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = if (stacked) Alignment.Top else Alignment.CenterVertically) {
         Box(Modifier.padding(top = if (stacked) 6.dp else 0.dp).size(9.dp).border(2.dp, C.edge, CircleShape))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(FolderShelfRules.ONE_TODAY, style = T.bold, color = C.text)
+            Text(i.words, style = T.bold, color = C.text)
             Text(folder, style = T.small, color = C.text2)
         }
     }

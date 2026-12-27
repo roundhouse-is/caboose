@@ -69,6 +69,9 @@ class CancelledTicketShotsUiTest {
     private fun marked(theme: String, scale: Float, tag: String) {
         page(TripBuild.CANCELLED, theme, scale)
         page.waitUntil(10_000) { has("Cancelled in: Mail from Nordbahn, 5 Jan") }
+        // The way there is next, and the way back that is cancelled does not come after it.
+        shot("cancelled-next-android-$tag")
+        assertFalse("the cancelled train comes after the next one", has("After that"))
         page.onNode(hasContentDescription("is not cancelled", substring = true)).performScrollTo()
         shot("cancelled-android-$tag")
         for ((name, way) in listOf("stands" to "Ammerfeld Hbf to Nordhafen Hbf, Tue\u00A09\u00A0Feb", "goes" to "Nordhafen Hbf to Ammerfeld Hbf, Sun\u00A014\u00A0Feb")) {

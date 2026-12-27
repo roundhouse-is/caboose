@@ -135,6 +135,25 @@ class FolderGatheredNoticeTest {
         assertTrue("the folder's turn was said in the gathered notice", told.said.keys.any { it.startsWith("turn:") })
     }
 
+    /** With the lock on a notice names no medicine, doctor or paper, alone or with others: it stays when the lock shuts. */
+    @Test fun aNoticeOfYourHealthNamesNothingWhileTheLockIsOn() = runBlocking {
+        val now = ZonedDateTime.now(); val keys = shadowOf(ctx.getSystemService(android.app.KeyguardManager::class.java)); val had = Prefs.get(ctx).value.lockOn
+        try {
+            for (locked in listOf(false, true)) for (more in listOf(false, true)) {
+                keys.setIsDeviceSecure(locked); Prefs.get(ctx).update { it.copy(lockOn = locked) }
+                ctx.getSharedPreferences("morning_said", Context.MODE_PRIVATE).edit().clear().commit(); nm.cancelAll(); dao.clear()
+                val health = turnFolder("Your health", "Call the heart clinic", now); dao.setKind(health, Folder.HEALTH)
+                val all = setOf(health) + if (more) setOf(turnFolder("Garden", "Send the form", now)) else emptySet()
+                FolderWatch.say(ctx, dao.keptOnce(), all)
+                val text = shownText().joinToString("\n")
+                assertEquals("lock $locked, more $more: $text", !locked, "heart clinic" in text)
+                if (locked) assertTrue("more $more: $text", (if (more) "Your health: 1 thing today." else "1 thing today. Unlock to see more.") in text && "Your health" in text)
+                val buttons = nm.activeNotifications.flatMap { it.notification.actions.orEmpty().map { a -> "${a.title}" } }
+                if (locked) assertTrue("$buttons", "Done" !in buttons || more)
+            }
+        } finally { keys.setIsDeviceSecure(false); Prefs.get(ctx).update { it.copy(lockOn = had) } }
+    }
+
     @Test fun aPlainNewStepBesideASecondTurnRowIsShownOnce() = runBlocking {
         val now = ZonedDateTime.now()
         val today = now.toLocalDate()

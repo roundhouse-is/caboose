@@ -153,6 +153,7 @@ class ActionRulesTest {
                     overdue = o.flag("overdue"),
                     ownTime = o.flag("ownTime"),
                     done = o.flag("done"),
+                    health = o.str("health").orEmpty(),
                 )
             }
             val plan = MorningNotice.plan(candidates, today)

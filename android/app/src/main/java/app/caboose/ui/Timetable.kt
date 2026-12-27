@@ -183,7 +183,7 @@ fun TimetableScreen(
         UnderMessage(Modifier.weight(1f), message = { PassingMessage(snack, Modifier.fillMaxWidth()) }) { room ->
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp).padding(bottom = room), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             DaySection(
-                list = day,
+                whole = day,
                 now = dayNow,
                 gates = openGates,
                 win = win,

@@ -43,6 +43,8 @@ data class FolderGroup(val key: String, val title: String, val rows: List<Folder
 object FolderShelfRules {
     /** All that a locked folder says of what is in it, however much that is. */
     const val ONE_TODAY = "1 thing today"
+    const val ONE_TOMORROW = "1 thing tomorrow"
+    const val ONE_LATER = "1 thing later"
     private fun open(f: FolderItem) = f.state != "closed" && !f.order
 
     /** 0 for a folder with something today, 1..6 for a folder that needs the person, null for one that does not. */

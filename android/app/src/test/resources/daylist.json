@@ -1806,7 +1806,7 @@
   },
   {
    "id": "a-question-hides-itself",
-   "why": "The question of a chat on the folder has its own words for the lock, and what is only of tomorrow is not on Chats.",
+   "why": "The question of a chat on the folder has its own words for the lock, and what is only of tomorrow is not on Chats. The Timetable says no more than that something is there.",
    "now": "2027-03-17T10:47",
    "rows": [
     {
@@ -1828,11 +1828,57 @@
    "want": {
     "order": [
      "ok:row:ok",
-     "tomorrow:row:med"
+     "tomorrow:shut:tomorrow:Your health"
     ],
     "near": [
      "row:ok"
     ]
+   }
+  },
+  {
+   "id": "tomorrow-and-later-have-a-line-each",
+   "why": "The Timetable has what comes later too, and names no medicine, doctor or paper there either. The day of the first stays.",
+   "now": "2027-03-17T10:47",
+   "rows": [
+    {
+     "id": "med",
+     "kind": "folder_step",
+     "title": "Order Ramipril",
+     "at": 0,
+     "due": "2027-03-18",
+     "health": "Your health"
+    },
+    {
+     "id": "letter",
+     "kind": "letter_step",
+     "title": "Heart clinic",
+     "at": 0,
+     "due": "2027-03-20",
+     "health": "Your health"
+    },
+    {
+     "id": "ask",
+     "kind": "folder_step",
+     "title": "Ask about Metformin",
+     "at": 0,
+     "health": "Your health"
+    },
+    {
+     "id": "bill",
+     "kind": "bill",
+     "title": "Pay Elm Power",
+     "at": 0,
+     "due": "2027-03-22"
+    }
+   ],
+   "want": {
+    "order": [
+     "tomorrow:shut:tomorrow:Your health",
+     "later:shut:later:Your health",
+     "later:row:bill"
+    ],
+    "near": [],
+    "later": "2. Next: Sat, Your health"
    }
   }
  ]
