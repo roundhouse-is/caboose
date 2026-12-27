@@ -179,7 +179,7 @@ internal fun MissingPage(f: Folder, c: BillCase, cases: List<BillCase>, state: F
 
 /** One line that can have words in it already: they are gone on from their end. A field that holds plain text begins before them. [keep] leaves of what is typed what belongs here. */
 @Composable
-private fun FilledField(value: String, onChange: (String) -> Unit, keep: (String) -> String, modifier: Modifier, style: androidx.compose.ui.text.TextStyle, keyboard: KeyboardOptions = KeyboardOptions.Default) {
+internal fun FilledField(value: String, onChange: (String) -> Unit, keep: (String) -> String, modifier: Modifier, style: androidx.compose.ui.text.TextStyle, keyboard: KeyboardOptions = KeyboardOptions.Default) {
     var held by remember { mutableStateOf(TextFieldValue(value, TextRange(value.length))) }
     BasicTextField(if (held.text == value) held else TextFieldValue(value, TextRange(value.length)), { n ->
         // What is left out before the caret takes the caret back with it.

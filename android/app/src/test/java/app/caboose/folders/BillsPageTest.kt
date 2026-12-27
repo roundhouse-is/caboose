@@ -42,6 +42,19 @@ class BillsPageTest {
         }
     }
 
+    @Test fun `the card about older bills names them`() {
+        for (o in all.getValue("older").jsonArray.map { it.jsonObject }) {
+            val id = o.str("id"); val l = BillCases.order(o.getValue("bills").jsonArray.mapIndexed { n, b -> BillCases.case(n + 1L, info(b.jsonObject), null, today).asUnknown })
+            assertEquals(id, o.str("title"), BillsPage.oldTitle(l.size)); assertEquals(id, o.str("line"), BillsPage.oldLine(l, today)); assertEquals(id, o.str("more"), BillsPage.oldMore(l.size)); assertEquals(id, o.str("paid"), BillsPage.oldPaid(l.size))
+            assertEquals(id, o.getValue("rows").jsonArray.map { r -> r.jsonArray.map { it.jsonPrimitive.content } }, BillsPage.oldRows(l, today).map { listOf(it.name, it.sum, it.day, it.spoken) })
+        }
+    }
+
+    @Test fun `a sum without a currency has the one that is certain`() {
+        for (o in all.getValue("coins").jsonArray.map { it.jsonObject })
+            assertEquals(o.str("id"), o.str("currency"), BillTotals.coin(info(o.getValue("info").jsonObject), o.getValue("text").jsonArray.map { it.jsonPrimitive.content }, o.getValue("others").jsonArray.map { info(it.jsonObject) }))
+    }
+
     @Test fun `the line of the look counts mails and says how far back it is`() {
         for (o in all.getValue("progress").jsonArray.map { it.jsonObject }) {
             val l = o.getValue("boxes").jsonArray.map { it.jsonObject }.map { b -> BoxReach("", b.getValue("judged").jsonPrimitive.int, b.getValue("of").jsonPrimitive.int, b.str("back")?.let { LocalDate.parse(it).atStartOfDay(zone).toInstant().toEpochMilli() }, false) }

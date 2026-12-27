@@ -244,11 +244,12 @@ object BillCases {
             // A paper that names no account, such as a copy with a day, does not hide the one that is known.
             val into = BillJoin.paysInto(g)?.info
             val base = (if (isOpen) g.owed else controller.info).let { i -> if (!isOpen || i.account.isNotEmpty() || i.noPay.isNotEmpty() || into == null) i else i.copy(account = into.account, reference = i.reference.ifEmpty { into.reference }) }
-            val info = if (g.items.size == 1) base else base.copy(
+            val read = if (g.items.size == 1) base else base.copy(
                 payee = base.payee.ifEmpty { head.payee.ifEmpty { g.newest.info.payee } },
                 creditor = head.creditor.ifEmpty { head.payee }.ifEmpty { base.creditor }.ifEmpty { g.newest.info.creditor },
                 section = leads.section, how = leads.how,
                 doctor = base.doctor.ifEmpty { head.doctor }, treated = base.treated.ifEmpty { head.treated })
+            val info = if (read.currency.isNotEmpty()) read else read.copy(currency = BillTotals.coin(read, g.all.mapNotNull { x -> mails[steps.getValue(x.id).sourceId]?.let { FolderPapers.words(it, state.mails) } }, bills.map { it.second }))
             val text = mails[steps.getValue(controller.id).sourceId]?.let { FolderPapers.words(it, state.mails) }.orEmpty()
             val reminders = g.claims.count { it.info.kind == BillJoin.REMINDER }
             // The paper's own title names a bill whose payee nobody could read.

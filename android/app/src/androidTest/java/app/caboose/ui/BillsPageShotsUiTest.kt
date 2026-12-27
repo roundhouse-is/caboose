@@ -252,6 +252,17 @@ class BillsPageShotsUiTest {
         page.runOnIdle { at = at.first to ""; turn++ }; tap("Mail checked"); waits("Where to look"); tap("Read, but no bill"); waits("Nothing to pay, as you said"); shot("53-no-bill")
         page.onAllNodesWithContentDescription("More for Your bill").onLast().performScrollTo().performClick(); waits("Take back your answer"); sheet = true; shot("53-menu"); sheet = false; tap("Take back your answer"); waits("Your answer is taken back"); shot("53-back"); tap("Undo"); page.waitUntil("both are none again", 10_000) { page.onAllNodesWithContentDescription("More for Your bill").fetchSemanticsNodes().size == 2 }
     }
+    /** The older bill is named on its card, and a sum without a currency stands by itself and opens the bill where it is typed. */
+    private fun names(size: Float, name: String) {
+        tag = name; scale(size)
+        page.runOnUiThread { page.activity.enableEdgeToEdge() }
+        page.setContent { CabooseTheme(theme) { val (id, spot) = at; if (id > 0) key(id, turn) { Box(id, spot) } } }
+        open(BillsPageSeed.Mode.NAMES); waits("Is this paid?"); waits("Nordlicht Strom"); down("Is this paid?"); shot("60-older"); down("It is paid"); shot("60-older-2"); down("currency not read"); shot("61-coinless")
+        tap("currency not read"); waits("Add the currency"); shot("62-coinless-bill"); tap("Add the currency"); waits("Which currency is it?"); page.onNodeWithContentDescription("The currency, three letters").performTextInput("eur"); shot("62-currency")
+        page.onNodeWithText("Save").performScrollTo().performClick(); waits("Saved: EUR"); waits("The currency: you typed it."); waits("Paid 11 Dec"); shot("62-saved")
+    }
+    @Test fun namesNormal() = names(1f, "normal")
+    @Test fun namesLargest() = names(2f, "large")
     @Test fun answersNormal() = answers(1f, "normal")
     @Test fun answersLargest() = answers(2f, "large")
     @Test fun sentNormal() = sent(1f, "normal")

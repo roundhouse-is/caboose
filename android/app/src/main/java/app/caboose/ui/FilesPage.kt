@@ -117,7 +117,7 @@ fun FilesPage(chat: ChatVm, onBack: () -> Unit, onDocument: (DocItem) -> Unit, o
         PassingMessage(snack, Modifier.align(Alignment.BottomCenter).padding(16.dp))
     }
     asked?.takeIf { (l) -> l.none { it.chat in locked } }?.let { (l, shown) ->
-        AlertDialog(onDismissRequest = { asked = null }, containerColor = C.surface, title = { Text("Delete it?", style = T.bold, color = C.text) },
+        AlertDialog(onDismissRequest = { asked = null }, containerColor = C.surface, title = { Text(if (l.size == 1) l[0].what.let { if (it == "photo") "Delete this photo?" else "Delete \u201c$it\u201d?" } else "Delete these ${l.size} files?", style = T.bold, color = C.text) },
             text = { Text(LibraryWords.shown(l.count { it.picture }, shown), style = T.body, color = C.text) },
             confirmButton = { TextAction("Delete") { asked = null; remove(l) } }, dismissButton = { TextAction("Keep", C.text2) { asked = null } })
     }

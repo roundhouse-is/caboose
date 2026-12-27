@@ -19,7 +19,8 @@ object BillTotals {
      * [open] are the cases that are due by the end of the month, late ones from before it too, since they are still owed. [paid] are those the
      * person marked paid in the month. [check] are the cases of both whose amount is not checked. [due] and [settled] add up the others.
      */
-    data class Month(val name: String, val open: List<BillCase>, val paid: List<BillCase>, val check: List<BillCase>, /** Cases whose paper is still to be compared with an earlier bill, see [BillJoin], or that may be paid already, see [BillCase.asked]: not counted until the person answers. */ val waiting: List<BillCase>, val due: List<Money>, val settled: List<Money>, /** Old bills of which nobody knows whether they are paid: not counted as due. */ val unknown: List<BillCase> = emptyList())
+    data class Month(val name: String, val open: List<BillCase>, val paid: List<BillCase>, val check: List<BillCase>, /** Cases whose paper is still to be compared with an earlier bill, see [BillJoin], or that may be paid already, see [BillCase.asked]: not counted until the person answers. */ val waiting: List<BillCase>, val due: List<Money>, val settled: List<Money>, /** Old bills of which nobody knows whether they are paid: not counted as due. */ val unknown: List<BillCase> = emptyList(),
+        /** Those of [open] and [paid] that are sure but for the money of their sum, see [coin]. They stand by themselves, and are in neither [due] nor [settled]. */ val coinless: List<BillCase> = emptyList())
 
     fun month(cases: List<BillCase>, today: LocalDate): Month {
         val here = YearMonth.from(today)
@@ -32,13 +33,13 @@ object BillTotals {
         fun sure(c: BillCase) = !c.info.check && cents(c.info.amount) != null && c.compare == null && !(c.open && BillsPage.nameless(c))
         // Whether there is anything to pay is asked about an old bill too.
         val (doubt, old) = unknown.filter { it.asked == null && it.compare == null }.partition { BillsPage.doubted(it.info) }
-        fun sum(l: List<BillCase>) = l.filter(::sure).groupBy { it.info.currency }.toSortedMap().map { (cur, v) -> Money(cur, v.sumOf { cents(it.info.amount)!! }) }
+        fun sum(l: List<BillCase>) = l.filter { sure(it) && it.info.currency.isNotEmpty() }.groupBy { it.info.currency }.toSortedMap().map { (cur, v) -> Money(cur, v.sumOf { cents(it.info.amount)!! }) }
         // A part counts in the month in which it was paid, also of a bill that is still open, and the last of a bill in that of its word.
         fun parts(c: BillCase): List<Pair<LocalDate?, Long>> = c.rest?.let { r -> r.paid.filter { !it.credit }.map { FolderCheck.date(it.day) to it.cents } + if (c.open || r.left == 0L) emptyList() else listOf(c.paid to r.left) }.orEmpty()
-        val part = cases.filter { it.rest != null && sure(it) }.flatMap { c -> parts(c).filter { (d, _) -> d != null && YearMonth.from(d) == here }.map { Money(c.info.currency, it.second) } }
+        val part = cases.filter { it.rest != null && sure(it) && it.info.currency.isNotEmpty() }.flatMap { c -> parts(c).filter { (d, _) -> d != null && YearMonth.from(d) == here }.map { Money(c.info.currency, it.second) } }
         val settled = (sum(paid.filter { it.rest == null }) + part).groupBy { it.currency }.toSortedMap().map { (cur, l) -> Money(cur, l.sumOf { it.cents }) }
         return Month(today.month.getDisplayName(TextStyle.FULL, Locale.ENGLISH), BillCases.order(open), BillCases.order(paid), BillCases.order((open + paid).filter { !sure(it) && it.compare == null } + doubt), BillCases.order((open + paid).filter { it.compare != null } + unknown.filter { it.asked != null || it.compare != null }),
-            sum(open), settled, BillCases.order(old))
+            sum(open), settled, BillCases.order(old), BillCases.order((open + paid).filter { sure(it) && it.info.currency.isEmpty() }))
     }
 
     /** "December: 234.89 EUR due, 211.85 EUR paid. 1 bill still needs a check, so it is not in this total." Null when there is nothing to say. */
@@ -47,9 +48,9 @@ object BillTotals {
     /** The line without the month, for the month page that already has the month as its title. */
     fun body(m: Month): String? {
         val currencies = (m.due.map { it.currency } + m.settled.map { it.currency }).distinct().sorted()
-        val sums = currencies.joinToString("; ") { c ->
+        val sums = (currencies.map { c ->
             listOfNotNull(m.due.firstOrNull { it.currency == c }?.let { "${text(it)} due" }, m.settled.firstOrNull { it.currency == c }?.let { "${text(it)} paid" }).joinToString(", ")
-        }
+        } + m.coinless.map { "${plain(it)} ${if (it.open) "due" else "paid"}, $NO_COIN" }).joinToString("; ")
         val n = m.check.size
         val unchecked = if (n == 0) null else if (n == 1) "1 bill still needs a check, so it is not in this total." else "$n bills still need a check, so they are not in this total."
         val w = m.waiting.size
@@ -59,6 +60,21 @@ object BillTotals {
         val notes = listOfNotNull(unchecked, waits, old)
         if (sums.isEmpty() && notes.isEmpty()) return null
         return (listOfNotNull(if (sums.isEmpty()) null else "$sums.") + notes).joinToString(" ")
+    }
+
+    private const val NO_COIN = "currency not read"
+    private fun plain(c: BillCase) = text(Money("", cents(c.info.amount) ?: 0))
+    /** The row of a bill whose sum has no currency: "1,199.00, currency not read" and "Paid: Quill Books". */
+    fun coinless(c: BillCase): Pair<String, String> = "${plain(c)}, $NO_COIN" to "${if (c.open) "To pay" else "Paid"}: ${c.name}"
+    /**
+     * The currency of the bill [i], or when nothing stands at its sum the one that is certain: the only one that the [texts] of its papers name, and
+     * when they name none the only one of all the [others] of its company. Blank when nobody can say it. It is never guessed.
+     */
+    fun coin(i: FolderBill.Info, texts: List<String>, others: List<FolderBill.Info>): String {
+        if (i.currency.isNotEmpty() || cents(i.amount) == null) return i.currency
+        val own = texts.flatMap { it.lines() }.flatMap(app.caboose.scan.Amounts::of).mapNotNull { it.currency }.distinct(); if (own.isNotEmpty()) return own.singleOrNull().orEmpty()
+        val key = BillSections.payeeKey(i.payee).ifEmpty { return "" }
+        return others.filter { BillSections.payeeKey(it.payee) == key }.map { it.currency }.filter { it.isNotEmpty() }.distinct().singleOrNull().orEmpty()
     }
 
     private val plain = Regex("""\d+(\.\d{1,2})?""")

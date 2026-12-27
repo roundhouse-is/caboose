@@ -3,33 +3,38 @@ package app.caboose.ui
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.caboose.bills.BankApps
 import app.caboose.bills.BillSay
 import app.caboose.folders.*
 import app.caboose.share.ShareFiles
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.time.Instant
-import java.time.LocalDate
-import java.time.ZoneId
 
 /** The page of one bill: what is owed and until when, the best way to pay it, other ways, and its papers. What is taken by itself has nothing to pay and says how to end it. */
 @Composable
@@ -45,6 +50,7 @@ internal fun BillPage(f: Folder, c: BillCase, taken: BillsPage.Taken?, step: Fol
     var copying by rememberSaveable(c.id) { mutableStateOf(false) }
     var code by rememberSaveable(c.id) { mutableStateOf(false) }
     var asksPart by rememberSaveable(c.id) { mutableStateOf(false) }
+    var asksCoin by rememberSaveable(c.id) { mutableStateOf(false) }
     val seen by remember { app.caboose.data.AppDb.get(ctx).bills().all() }.collectAsStateWithLifecycle(emptyList())
     /** Does what the person says of the bill, shows the top of the page where it is seen, and offers the way back. [word] gives null when there was nothing to change. */
     fun say(said: String, word: suspend (FolderWork) -> (suspend (FolderWork) -> Unit)?) = FolderDesk.word(ctx, f.id) { w ->
@@ -55,6 +61,7 @@ internal fun BillPage(f: Folder, c: BillCase, taken: BillsPage.Taken?, step: Fol
     fun paid() { say("Marked paid") { w -> (if (c.unknown) w.oldPaid(f.id, setOf(c.id)) else listOfNotNull(FolderCare(w).done(f.id, c.id))).takeIf { it.isNotEmpty() }?.let { ids -> { x: FolderWork -> x.untell(f.id, ids) } } } }
     // The whole of what is left is no part, so that marks the bill paid.
     fun part(amount: String) { asksPart = false; if (BillTotals.cents(amount) == BillTotals.cents(c.info.amount)) paid() else say("$amount ${c.info.currency}".trim() + " marked paid") { w -> w.partBill(f.id, c.id, amount)?.let { old -> { x: FolderWork -> x.undo(f.id, entries = listOf(old)) } } } }
+    fun coin(code: String) { asksCoin = false; say("Saved: $code") { w -> w.fillBill(f.id, c.id, currency = code)?.let { old -> { x: FolderWork -> x.undo(f.id, entries = listOf(old)) } } } }
     fun partBack() = say("Taken back") { w -> w.partBack(f.id, c.id).takeIf { it.isNotEmpty() }?.let { old -> { x: FolderWork -> x.undo(f.id, entries = old) } } }
     fun owed() { say("Marked not paid yet") { w -> w.notPaidYet(f.id, c.id)?.let { old -> { x: FolderWork -> x.undo(f.id, entries = listOf(old)) } } } }
     fun move(key: String) { moving = false; say("Moved to ${BillSections.heading(key)}") { w -> w.moveBill(f.id, c.id, key).takeIf { it.isNotEmpty() }?.let { old -> { x: FolderWork -> x.undo(f.id, entries = old) } } } }
@@ -108,6 +115,10 @@ internal fun BillPage(f: Folder, c: BillCase, taken: BillsPage.Taken?, step: Fol
             LampLine(if (debit) c.paid?.let { "${if (it < today) "Taken" else "Will be taken"} from your account on ${FolderBill.day(it, today)}" } ?: "Taken from your account" else BillsPage.line(c), BillsPage.lamp(c))
             for (l in listOf(BillsPage.parts(c), BillsPage.typed(c.info), BillVendor.line(c.info, vendor), if (c.info.counted) "The day is counted from the date of the bill." else "", c.sums,
                 if (c.paidTo.isNotEmpty()) "Paid to ${c.paidTo}" else "", if (c.how == BillSections.UNSURE) "Section not sure: ${BillSections.heading(c.section)}. Move it if it is wrong." else "")) if (l.isNotEmpty()) Text(glue(l), style = T.small, color = C.text2)
+        }
+        if (!closed && c.info.currency.isEmpty() && BillTotals.cents(c.info.amount) != null) {
+            if (asksCoin) WordField("Which currency is it?", c.info.currency, "The currency, three letters", { n -> n.filter(Char::isLetter).take(3).uppercase() }, { it.length == 3 }, { asksCoin = false }, ::coin)
+            else OutlineButton("Add the currency", Modifier.fillMaxWidth()) { asksCoin = true }
         }
         if (debit) Text("Nothing to do", style = headText(), color = C.text)
         val warn = if (c.open) BillsPage.noPay(c.info) else ""
@@ -164,6 +175,20 @@ internal fun BillPage(f: Folder, c: BillCase, taken: BillsPage.Taken?, step: Fol
         val proof = earlierPaid?.let(BillMail::paidOf)
         val day = proof?.day?.takeIf { it.isNotEmpty() }?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: earlierPaid?.takeIf { proof?.undated != true }?.let { Instant.ofEpochMilli(it.at).atZone(ZoneId.systemDefault()).toLocalDate() }
         BillPaidMailSheet(f.id, c.name, BillMail.paidDraft(c, proof, day, mail?.sender.orEmpty(), today), mail?.account.orEmpty(), onClose = { writing = false }) { msg -> writing = false; scope.launch { snack.showSnackbar(msg) } }
+    }
+}
+
+/** Asks for one thing that the paper did not say, right where it is missing. [keep] is what may be typed and [ok] whether it can be saved. */
+@Composable
+private fun WordField(title: String, value: String, said: String, keep: (String) -> String, ok: (String) -> Boolean, onClose: () -> Unit, onSave: (String) -> Unit) {
+    var t by rememberSaveable(title) { mutableStateOf(value) }
+    val focus = remember { FocusRequester() }; LaunchedEffect(title) { runCatching { focus.requestFocus() } }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(title, style = headText(), color = C.text)
+        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(C.surface).border(2.dp, C.text, RoundedCornerShape(14.dp)).padding(14.dp)) {
+            FilledField(t, { t = it }, keep, Modifier.weight(1f).focusRequester(focus).semantics { contentDescription = said }, T.bold.copy(fontSize = 22.sp, lineHeight = 28.sp, color = C.text))
+        }
+        ButtonPair { OutlineButton("Cancel", onClick = onClose); PrimaryButton("Save", enabled = ok(t)) { onSave(t.trim()) } }
     }
 }
 

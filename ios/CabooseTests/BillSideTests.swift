@@ -522,6 +522,16 @@ import Testing
         await b.work.takeOut(b.folder, a)
         #expect(Set(needs(b).keys) == [c, r] && b.folder.entries.first { $0.id == d }?.replaced == a)
     }
+
+    @Test func aBillThatAnOldVersionCalledPaidStaysPaidWhenItsCurrencyIsTyped() async throws {
+        let b = try Bench(own, now, zone), a = await next(b, 1, with(power) { $0.payee = ""; $0.currency = "" }), words = try #require(b.folder.entries.first { $0.id == a }).words
+        b.folder.entries.append(FolderEntry(id: b.folder.numbered(), kind: .event, label: FolderEntry.done, words: FolderState.did(words), quote: "Done", mail: 0, message: UUID(), at: now, fix: .mine, fixed: now, plan: BillMail.writePaid(.init(day: "2026-12-11"))))
+        #expect(cases(b).first?.open == false)
+        let before = kept(b), old = try #require(b.work.fillBill(b.folder, step: a, currency: "eur")), c = try #require(cases(b).first)
+        #expect(!c.open && c.amount == "84.00 EUR")
+        await b.work.undo(b.folder, entries: [old])
+        #expect(kept(b) == before)
+    }
 }
 private extension FolderBill.Info {
     /// As this version keeps a bill.

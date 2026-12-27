@@ -186,6 +186,16 @@ final class BillsPageShotsUITests: BillsWalk {
         back(); for _ in 0..<4 where !with("Mail checked").isHittable { app.swipeDown() }; tap("Mail checked", then: "Where to look"); tap("Read, but no bill", then: "Read, but no bill"); seen("Nothing to pay, as you said"); shot("53-no-bill")
         with("Nothing to pay, as you said").press(forDuration: 1.2); XCTAssert(take.waitForExistence(timeout: patience)); shot("53-menu", page: false); take.tap(); seen("Your answer is taken back"); shot("53-back")
     }
+    /// The older bill is named on its card, and a sum without a currency stands by itself and opens the bill where it is typed.
+    private func names(_ size: String) {
+        tag = size
+        open("page-names", "To pay next"); bring(any("Nordlicht Strom")); shot("60-older"); bring(app.buttons["It is paid"].firstMatch); shot("60-older-2"); bring(any("currency not read")); shot("61-coinless")
+        tap("currency not read", then: "Add the currency"); shot("62-coinless-bill"); bring(app.buttons["Add the currency"].firstMatch); app.buttons["Add the currency"].firstMatch.tap(); seen("Which currency is it?"); app.textFields["The currency, three letters"].firstMatch.typeText("eur"); shot("62-currency")
+        app.buttons["Save"].firstMatch.tap()
+        seen("Saved: EUR"); seen("The currency: you typed it."); seen("Paid 11 Dec"); shot("62-saved")
+    }
+    func testNamesNormal() { names("normal") }
+    func testNamesLargest() { names("large") }
     func testAnswersNormal() { answers("normal") }
     func testAnswersLargest() { answers("large") }
     func testSentNormal() { sent("normal") }

@@ -64,10 +64,10 @@ Nothing bill-specific is kept beyond one bill: no case, no state over time, no s
 | Part, from the top | What it shows |
 |---|---|
 | Looking through your mail | Only while the first look goes on: mails looked at, all mails of the span, and how far back it is. After it one line says what was found |
-| Are these older bills paid? | One question for all bills that are more than 30 days past their day without a reminder: **Look at them** or **All paid**, with **Undo**. **All paid** marks only the bills it showed |
+| Is this paid? | One question for all bills that are more than 30 days past their day without a reminder. It names them: a single one with its name, its sum and its day, of several the first three with name and sum, then "And 2 more". What a bill is for is not on it, as on every row while the lock is shut. **Look at them** or **All 5 paid**, with **Undo**. That marks only the bills it counted |
 | To pay next | The first bill as a card with **I paid it** and **Pay**, then two rows, then "2 more". While the question above is shown there are three rows and no card |
 | Have a look | Bills that lack an amount or a day, or need an answer, and the senders that may have sent bills. Absent when empty |
-| The month | What is to pay and what was paid, a row for each currency, never added up, and what is not counted. Hidden until the first look is done, because half a sum is a wrong sum |
+| The month | What is to pay and what was paid, a row for each currency, never added up, and what is not counted. A sum without a currency gets the one that its papers name, or that all the other bills of the company name, when that is a single one. Else it is in no sum: it has a row of its own, "1,199.00, currency not read", that opens its bill, where **Add the currency** ends it. Hidden until the first look is done, because half a sum is a wrong sum |
 | Subscriptions | Only what is taken by itself, one row for each provider, the ones to cancel soon first |
 | All bills | One row. Its page has the [sections](#sections), open bills first |
 | Mail checked | Small, at the foot. On top only when something is wrong. A tap opens **Where to look** |

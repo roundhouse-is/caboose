@@ -14,7 +14,7 @@ import java.time.ZoneId
 
 /** Your bills as its design shows it, with invented companies and sums, for the pictures of its page. */
 internal class BillsPageSeed(private val ctx: Context) {
-    enum class Mode { PAGE, STARTED, HALFWAY, DONE, NOTHING, NO_MAIL, ASKED, CHECKS, SENT, ANSWERS }
+    enum class Mode { PAGE, STARTED, HALFWAY, DONE, NOTHING, NO_MAIL, ASKED, CHECKS, SENT, ANSWERS, NAMES }
     companion object {
         /** The last day to pay the invoice that may be one of the person's own: ahead of the day of the run, or the bill is late. */
         val SENT_DUE: LocalDate = LocalDate.now().plusDays(19)
@@ -72,6 +72,7 @@ internal class BillsPageSeed(private val ctx: Context) {
         if (mode == Mode.CHECKS) checks()
         if (mode == Mode.SENT) sent()
         if (mode == Mode.ANSWERS) answers()
+        if (mode == Mode.NAMES) names()
         dao.updateEntries(FolderState.settle(dao.entriesOnce(folder), dao.mailsOnce(folder), zone))
         return folder
     }
@@ -129,6 +130,16 @@ internal class BillsPageSeed(private val ctx: Context) {
         for ((n, sum) in listOf("84.00", "91.20", "79.50").withIndex()) bill("Riverside Energy", LocalDate.of(2026, 12, 7 + n), i(sum, "").copy(number = "RE-${20261 + n}"), listOf("Invoice RE-${20261 + n}" to "", "Total, EUR" to sum))
         for ((n, due) in listOf("2027-01-04", "2027-02-04").withIndex()) bill("Moor Gym", LocalDate.of(2026, 12, 10 + n), i("39.00", due).copy(number = "MG-${4401 + n}", check = true, why = Bill.COLLECTED, noPay = Bill.COLLECTED, money = "will_be_taken"), listOf("Membership" to "39.00", "Total, EUR" to "39.00"))
         for (n in 0..1) bill("Dune Books", LocalDate.of(2026, 12, 12 + n), i("18.90", "2027-01-1$n").copy(number = "DB-${701 + n}", check = true, why = Bill.CREDIT, noPay = Bill.CREDIT, money = "back", paperWord = "Credit note"), listOf("Returned book" to "18.90", "Total, EUR" to "18.90"))
+    }
+
+    /** A bill found long after its day, a paid one that names neither its sender nor its currency, one that was paid once and came from a company written in two ways, and a bill to pay. */
+    private suspend fun names() {
+        fun i(amount: String, currency: String, due: String) = FolderBill.Info("", amount, currency, due, section = "one_off", paper = "pay", looked = true, join = BillJoin.NEW)
+        bill("Nordlicht Strom", LocalDate.of(2026, 10, 1), i("84.20", "EUR", "2026-10-18").copy(account = iban), found = LocalDate.of(2026, 12, 20))
+        bill("Fennel Dental", LocalDate.of(2026, 12, 10), i("48.50", "EUR", "2027-01-08").copy(account = iban))
+        bill("", LocalDate.of(2026, 12, 4), i("48250.00", "", ""), listOf("Total" to "48250.00"), paid = LocalDate.of(2026, 12, 11))
+        bill("Harbour Print Ltd.", LocalDate.of(2026, 12, 14), i("96.00", "EUR", "").copy(paper = BillPaper.PAID, paid = "2026-12-15"))
+        bill("Harbour Print Limited", LocalDate.of(2026, 12, 14), i("96.00", "EUR", "2026-12-22"), paid = LocalDate.of(2026, 12, 15))
     }
 
     /** An invoice that the person may have sent, an earlier one that they did send, a large bill, and one that names nobody. */

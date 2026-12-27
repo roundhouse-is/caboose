@@ -296,6 +296,7 @@ nonisolated enum BillCases {
                 let leads = BillSections.leads(g.all.map(\.info)); info.section = leads.section; info.how = leads.how
                 if info.doctor.isEmpty { info.doctor = head.doctor }; if info.treated.isEmpty { info.treated = head.treated }
             }
+            if info.currency.isEmpty { info.currency = BillTotals.coin(info, g.all.compactMap { x in mails[steps[x.id]!.mail].map { FolderPapers.words($0, state.mails) } }, bills.map(\.1)) }
             let text = mails[steps[controller.id]!.mail].map { FolderPapers.words($0, state.mails) } ?? ""
             let reminders = g.claims.filter { $0.info.kind == BillJoin.reminder }.count
             // The paper's own title names a bill whose payee nobody could read.

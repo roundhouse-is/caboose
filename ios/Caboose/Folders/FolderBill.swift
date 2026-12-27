@@ -312,6 +312,7 @@ nonisolated enum FolderBill {
     static func carried(_ new: Info, _ old: Info) -> Info {
         var i = new
         if old.how == BillSections.person { i.section = old.section; i.how = old.how }
+        if old.typed.contains(currency), i.currency.isEmpty { i.currency = old.currency; i.typed.append(currency) }
         if BillPaper.settled.contains(new.paper) { return i }
         if old.typed.contains(amount) { i.amount = old.amount; i.currency = old.currency; i.check = false; i.why = "" }
         if old.typed.contains(day) { i.due = old.due; i.counted = false } else if old.noDay, old.follows.isEmpty, i.due.isEmpty { i.noDay = true }

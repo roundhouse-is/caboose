@@ -35,7 +35,7 @@ object FolderBill {
         val paid: String = "",
         /** The texts of the payment codes on the paper, and the link of the sender's own domain where it can be paid. Both are shown, never opened or paid by themselves. */
         val codes: List<String> = emptyList(), val link: String = "",
-        /** What the person typed because it could not be read: [AMOUNT], [DAY]. [noDay] when they said that the bill has no day to pay by. */
+        /** What the person typed because it could not be read: [AMOUNT], [CURRENCY], [DAY]. [noDay] when they said that the bill has no day to pay by. */
         val typed: List<String> = emptyList(), val noDay: Boolean = false,
         /** The person said that it is not paid yet, so it is open however old it is. */
         val owed: Boolean = false,
@@ -260,7 +260,7 @@ object FolderBill {
      * no day only while the paper names none.
      */
     fun carried(new: Info, old: Info): Info {
-        val moved = if (old.how == BillSections.PERSON) new.copy(section = old.section, how = old.how) else new
+        val moved = (if (old.how == BillSections.PERSON) new.copy(section = old.section, how = old.how) else new).let { if (CURRENCY in old.typed && it.currency.isEmpty()) it.copy(currency = old.currency, typed = it.typed + CURRENCY) else it }
         if (new.paper in BillPaper.settled) return moved
         val sum = if (AMOUNT in old.typed) moved.copy(amount = old.amount, currency = old.currency, check = false, why = "") else moved
         val day = if (DAY in old.typed) sum.copy(due = old.due, counted = false) else if (old.noDay && old.follows.isEmpty() && sum.due.isEmpty()) sum.copy(noDay = true) else sum

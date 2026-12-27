@@ -139,10 +139,18 @@ struct FolderRecipe<Head: View, Work: View, Papers: View, Mails: View>: View {
         case .old(let l):
             VStack(alignment: .leading, spacing: 8) {
                 Text(BillsPage.oldTitle(l.count)).voice(.title).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
+                ForEach(Array(BillsPage.oldRows(l, today).enumerated()), id: \.offset) { _, r in
+                    VStack(alignment: .leading, spacing: 2) {
+                        NameAndSum(name: r.name, sum: BillWords.glue(r.sum))
+                        if !r.day.isEmpty { Text(BillWords.days(r.day)).voice(.body).fixedSize(horizontal: false, vertical: true) }
+                    }
+                    .accessibilityElement(children: .ignore).accessibilityLabel(r.spoken)
+                }
+                if !BillsPage.oldMore(l.count).isEmpty { Text(BillsPage.oldMore(l.count)).voice(.body).fixedSize(horizontal: false, vertical: true) }
                 Text(BillsPage.oldLine(l, today)).voice(.body).fixedSize(horizontal: false, vertical: true)
                 if open {
                     ActionPair {
-                        Button(l.count == 1 ? "It is paid" : "All paid") { paid(l, l.count == 1 ? "Marked paid" : "Marked \(l.count) bills paid") }.buttonStyle(OutlineButton())
+                        Button(BillsPage.oldPaid(l.count)) { paid(l, l.count == 1 ? "Marked paid" : "Marked \(l.count) bills paid") }.buttonStyle(OutlineButton())
                     } main: {
                         Button(l.count == 1 ? "Look at it" : "Look at them") { if l.count == 1 { go(l[0]) } else { go(.old) } }.buttonStyle(MainButton())
                     }
@@ -160,11 +168,15 @@ struct FolderRecipe<Head: View, Work: View, Papers: View, Mails: View>: View {
             if senders > 0 { GoRow(title: BillsPage.maybeTitle(senders), line: BillsPage.maybeLine(senders)) { go(.maybe) }.plainRow() }
         case .totals(let m, let notCounted):
             BillsHead(m.name)
-            VStack(alignment: .leading, spacing: 6) {
-                Sums(label: "To pay", sums: m.due); Sums(label: "Paid", sums: m.settled)
-                if !notCounted.isEmpty { Text(notCounted).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true) }
+            if !m.due.isEmpty || !m.settled.isEmpty || !notCounted.isEmpty {
+                VStack(alignment: .leading, spacing: 6) {
+                    Sums(label: "To pay", sums: m.due); Sums(label: "Paid", sums: m.settled)
+                    if !notCounted.isEmpty { Text(notCounted).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true) }
+                }
+                .padding(.vertical, 6).frame(maxWidth: .infinity, alignment: .leading).plainRow().listRowSeparator(.hidden)
             }
-            .padding(.vertical, 6).frame(maxWidth: .infinity, alignment: .leading).plainRow().listRowSeparator(.hidden)
+            // A sum whose money nobody could read is no sum of the month. Its bill is where the person can say it.
+            ForEach(m.coinless) { c in GoRow(title: BillTotals.coinless(c).sum, line: BillTotals.coinless(c).whose) { go(c) }.plainRow() }
         case .subs(let l):
             BillsHead("Subscriptions", looking ? "\(l.count) so far" : "\(l.count)")
             if !looking {
@@ -536,12 +548,12 @@ struct BillsSubPage: View {
                 Covered(covered: view.hidden.contains(c.id)) { old(c, shut: false) } shut: { old(c, shut: true) }
             }
             if f.state == .kept, l.count > 1 {
-                Button("All paid") { if let undo = BillsPaid.mark(app, f, l) { back = Back(said: "Marked \(l.count) bills paid", undo: undo) } }.buttonStyle(OutlineButton()).padding(.vertical, 12).plainRow().listRowSeparator(.hidden)
+                Button(BillsPage.oldPaid(l.count)) { if let undo = BillsPaid.mark(app, f, l) { back = Back(said: "Marked \(l.count) bills paid", undo: undo) } }.buttonStyle(OutlineButton()).padding(.vertical, 12).plainRow().listRowSeparator(.hidden)
             }
         }
     }
     private func old(_ c: BillCase, shut: Bool) -> some View {
-        MoneyRow(name: c.name, amount: BillsPage.sum(c), line: c.due.map { "Was due \(FolderBill.day($0, today))" } ?? c.state, lamp: .off, third: BillsPage.about(c, today, shut: shut), spoken: BillsPage.spoken(c, today, shut: shut)) { go(c) }
+        MoneyRow(name: c.name, amount: BillsPage.sum(c), line: BillsPage.oldDay(c, today), lamp: .off, third: BillsPage.about(c, today, shut: shut), spoken: BillsPage.spoken(c, today, shut: shut)) { go(c) }
     }
 }
 
@@ -567,6 +579,7 @@ struct BillCasePage: View {
     @State private var copying = false
     @State private var code = false
     @State private var asksPart = false
+    @State private var asksCoin = false
     private struct Back: Identifiable { let id = UUID(), said: String, undo: (() -> Void)? }
 
     private var desk: FolderDesk { app.folders }
@@ -647,6 +660,12 @@ struct BillCasePage: View {
         if !old.isEmpty { back = Back(said: BillVendor.tookBack) { Task { await desk.act(f) { await $0.undo(f, entries: old) } } } }
     }
 
+    private func coin(_ f: Folder, _ c: BillCase, _ code: String) {
+        asksCoin = false
+        guard let old = desk.word(f, { $0.fillBill(f, step: c.id, currency: code) }) else { return }
+        back = Back(said: "Saved: \(code)") { Task { await desk.act(f) { await $0.undo(f, entries: [old]) } } }
+    }
+
     private func sent(_ f: Folder, _ c: BillCase) {
         Task {
             let old = await desk.act(f) { await $0.sentBill(f, c.id, sent: true) }
@@ -663,6 +682,10 @@ struct BillCasePage: View {
             LampLine(text: debit ? c.paid.map { "\($0 < today ? "Taken" : "Will be taken") from your account on \(FolderBill.day($0, today))" } ?? "Taken from your account" : BillsPage.line(c), lamp: BillsPage.lamp(c))
             ForEach([BillsPage.parts(c), BillsPage.typed(c.info), BillVendor.line(c.info, FolderBill.who(c.info.payee)), c.info.counted ? "The day is counted from the date of the bill." : "", c.sums, c.paidTo.isEmpty ? "" : "Paid to \(c.paidTo)",
                      c.how == BillSections.unsure ? "Section not sure: \(BillSections.heading(c.section)). Move it if it is wrong." : ""].filter { !$0.isEmpty }, id: \.self) { Text(BillWords.glue($0)).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true) }
+        }
+        if open, c.info.currency.isEmpty, BillTotals.cents(c.info.amount) != nil {
+            if asksCoin { WordField(title: "Which currency is it?", said: "The currency, three letters", keep: { String($0.filter(\.isLetter).prefix(3)).uppercased() }, ok: { $0.count == 3 }, close: { asksCoin = false }, show: show) { coin(f, c, $0) } }
+            else { Button("Add the currency") { asksCoin = true }.buttonStyle(OutlineButton()) }
         }
         if debit { Text("Nothing to do").voice(.title).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader) }
         if c.open, !BillsPage.noPay(c.info).isEmpty { Text(BillsPage.noPay(c.info)).voice(.strong).fixedSize(horizontal: false, vertical: true) }
@@ -897,6 +920,36 @@ private struct PaperRow: View {
             .accessibilityHint(mail.isPaper ? "Opens its paper" : "Opens its mail").inPanel()
             .task { if let file = mail.file, file.kind == PaperFile.pdf { pages = PDFDocument(url: FolderFiles.url(app.store, file))?.pageCount } }
     }
+}
+
+/// Asks for one thing that the paper did not say, right where it is missing. `keep` is what may be typed and `ok` whether it can be saved.
+private struct WordField: View {
+    let title: String
+    var value = ""
+    let said: String, keep: (String) -> String, ok: (String) -> Bool, close: () -> Void
+    /// Scrolls the page to its part of that name.
+    let show: (String) -> Void
+    let save: (String) -> Void
+    @State private var text = ""
+    @FocusState private var typing: Bool
+    private static let actions = "word actions"
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(title).voice(.title).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
+                TextField("", text: $text).voice(.title).autocorrectionDisabled().focused($typing).accessibilityLabel(said).padding(14).frame(minHeight: 56).card(Ink.text)
+                    .submitLabel(.done).onSubmit { if ok(text) { done() } }
+                    .onChange(of: text) { let kept = keep(text); if kept != text { text = kept } }
+            }
+            .padding(.bottom, 4)
+            ActionPair { Button("Cancel", action: close).buttonStyle(OutlineButton()) } main: { Button("Save", action: done).buttonStyle(MainButton()).disabled(!ok(text)) }
+                .padding(.bottom, 8).id(Self.actions)
+        }
+        .onAppear { text = value }.task { typing = true }
+        // iOS brings the line that is typed over the keys, and what is under it stays behind them.
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidShowNotification)) { _ in if typing { withAnimation { show(Self.actions) } } }
+    }
+    private func done() { typing = false; save(text.trimmingCharacters(in: .whitespaces)) }
 }
 
 /// Asks how much of the bill was paid, right where the person says that it was.

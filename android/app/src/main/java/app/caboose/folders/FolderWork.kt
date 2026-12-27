@@ -2097,7 +2097,7 @@ class FolderWork(
     suspend fun addBillMail(id: Long, box: String, found: Full): AddMailResult { val r = addMail(id, box, found); senderAgain(id, setOf(found.header.from.lowercase())); return r }
 
     /**
-     * The person fills in what could not be read of the bill of step [entry]: its [amount] with its [currency], its last [day], or that there is
+     * The person fills in what could not be read of the bill of step [entry]: its [amount] with its [currency] or that alone, its last [day], or that there is
      * no day. The bill says that it was typed. Or they answer a doubt: which [account] is right, that it is [owed] and has to be paid, or that the money is [taken] by itself, or that there is [nothing] to pay, so that it is no bill. What counts for the other bills of the company goes there too, see [BillVendor]. Gives the step as it was, for Undo, or null when there is no such bill.
      */
     suspend fun fillBill(id: Long, entry: Long, amount: String = "", currency: String = "", day: java.time.LocalDate? = null, noDay: Boolean = false,
@@ -2105,6 +2105,7 @@ class FolderWork(
         val old = dao.entriesOnce(id).firstOrNull { it.id == entry && !it.gone } ?: return@withLock null
         var info = FolderBill.of(BillVendor.free(old)) ?: return@withLock null
         if (amount.isNotBlank()) info = info.copy(amount = BillMail.normalizeAmount(amount) ?: return@withLock null, currency = currency.trim().uppercase(), check = false, why = "", typed = (info.typed + FolderBill.AMOUNT).distinct()).let { FolderBill.own(it, FolderBill.AMOUNT) }
+        else if (currency.isNotBlank()) info = info.copy(currency = currency.trim().uppercase(), typed = (info.typed + FolderBill.CURRENCY).distinct())
         // An old bill of which they say that it has to be paid is not paid yet, and that is asked no more.
         if (owed && (info.why == FolderBill.PAID || entry in FolderState(dao.mailsOnce(id), dao.entriesOnce(id), zone).unknownBills)) info = info.copy(owed = true)
         if (account.isNotEmpty() || owed) { val m = dao.mailsOnce(id).firstOrNull { it.id == old.sourceId }; info = FolderBill.answered(info, m?.text.orEmpty(), m?.let(FolderBill::codes).orEmpty(), account) }
@@ -2113,7 +2114,9 @@ class FolderWork(
         if (day != null) info = info.copy(due = "$day", counted = false, noDay = false, typed = (info.typed + FolderBill.DAY).distinct())
         else if (noDay) info = info.copy(due = "", counted = false, noDay = true, alone = false, typed = info.typed - FolderBill.DAY)
         info = info.copy(looked = true)
-        val new = old.copy(plan = FolderBill.write(info), words = FolderBill.pay(info), due = info.due)
+        // The word of an old version that it is paid finds its bill by these words.
+        val told = currency.isNotBlank() && amount.isBlank() && FolderState(dao.mailsOnce(id), dao.entriesOnce(id), zone).paidWords(old).isNotEmpty()
+        val new = old.copy(plan = FolderBill.write(info), words = if (told) old.words else FolderBill.pay(info), due = info.due)
         dao.updateEntries(listOf(if (nothing) BillVendor.told(new, BillVendor.NOTHING).copy(fixedAt = clock(), confirmed = false) else new)); settled(id)
         old
     }

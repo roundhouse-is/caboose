@@ -28,6 +28,22 @@ struct BillsPageTests {
         return c
     }
 
+    @Test func theCardAboutOlderBillsNamesThem() throws {
+        let all = try vectors("bills-page")["older"]?.items ?? []
+        #expect(!all.isEmpty)
+        for o in all {
+            let id = o["id"]?.text ?? "", l = BillCases.order(try (o["bills"]?.items ?? []).enumerated().map { n, b in BillCases.case(n + 1, try info(b), paid: nil, today: today).asUnknown })
+            #expect(BillsPage.oldTitle(l.count) == o["title"]?.text && BillsPage.oldLine(l, today) == o["line"]?.text && BillsPage.oldMore(l.count) == o["more"]?.text && BillsPage.oldPaid(l.count) == o["paid"]?.text, "\(id)")
+            #expect(BillsPage.oldRows(l, today).map { [$0.name, $0.sum, $0.day, $0.spoken] } == o["rows"]?.items?.map { $0.items?.compactMap(\.text) ?? [] }, "\(id)")
+        }
+    }
+
+    @Test func aSumWithoutACurrencyHasTheOneThatIsCertain() throws {
+        let all = try vectors("bills-page")["coins"]?.items ?? []
+        #expect(!all.isEmpty)
+        for o in all { #expect(BillTotals.coin(try info(o["info"]), o["text"]?.items?.compactMap(\.text) ?? [], try (o["others"]?.items ?? []).map { try info($0) }) == o["currency"]?.text, "\(o["id"]?.text ?? "")") }
+    }
+
     @Test func thePageIsTheSameOnBothPhones() throws {
         let all = try vectors("bills-page"), pages = all["pages"]?.items ?? []
         #expect(!pages.isEmpty && all["today"]?.text == today.iso)

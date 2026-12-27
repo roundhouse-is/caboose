@@ -23,6 +23,7 @@ import Testing
             #expect(m.paid.map(\.id) == (c["paid"]?.items ?? []).compactMap(\.count), "\(id)")
             #expect(m.check.map(\.id) == (c["check"]?.items ?? []).compactMap(\.count), "\(id)")
             #expect(m.waiting.map(\.id) == (c["waiting"]?.items ?? []).compactMap(\.count), "\(id)")
+            #expect(m.coinless.map { [BillTotals.coinless($0).sum, BillTotals.coinless($0).whose] } == (c["coinless"]?.items ?? []).map { $0.items?.compactMap(\.text) ?? [] }, "\(id)")
         }
     }
 

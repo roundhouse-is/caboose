@@ -32,6 +32,7 @@ class BillTotalsTest {
         assertEquals(o.str("id"), o.ids("paid"), m.paid.map { it.id })
         assertEquals(o.str("id"), o.ids("check"), m.check.map { it.id })
         assertEquals(o.str("id"), (o["waiting"] as? JsonArray)?.map { it.jsonPrimitive.long }.orEmpty(), m.waiting.map { it.id })
+        assertEquals(o.str("id"), (o["coinless"] as? JsonArray)?.map { r -> r.jsonArray.map { it.jsonPrimitive.content } }.orEmpty(), m.coinless.map { BillTotals.coinless(it).toList() })
     }
 
     @Test fun `an amount is read in cents or not at all`() {

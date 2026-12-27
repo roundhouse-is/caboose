@@ -372,7 +372,7 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
     LaunchedEffect(isHealth, healthLocked, f?.id) { if (isHealth && !healthLocked && f?.state == Folder.KEPT) HealthPageRunner.dueOnOpen(ctx, id) }
     var sharing by rememberSaveable { mutableStateOf(false) }
     AppLockUi.UnderLock(isHealth) {
-    if (deleting) DeleteFolder(copies, { deleting = false }) { deleting = false; delete(it) }
+    if (deleting && f != null) DeleteFolder(f.shown, copies, { deleting = false }) { deleting = false; delete(it) }
     if (where && f != null && bills?.mail != null) BillsWhere(f, bills, state, today, onNone = { billsNav.go("nobill") }, onMissing = { addingAt = AddChoice.Menu to null }) { where = false }
     else if (where && f != null) FolderWhereToLook(f, shopping = shopRole == app.caboose.shop.ShopPage.SHOPPING) { where = false }
     }

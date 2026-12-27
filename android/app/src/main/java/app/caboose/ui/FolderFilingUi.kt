@@ -58,9 +58,9 @@ internal fun FilingPart(f: Folder, state: FolderState, copies: List<Filed>, read
 
 /** Asks what happens to the copies in the drive. Without any there is nothing to ask. */
 @Composable
-internal fun DeleteFolder(copies: List<Filed>, onClose: () -> Unit, onDelete: (there: Boolean) -> Unit) {
+internal fun DeleteFolder(name: String, copies: List<Filed>, onClose: () -> Unit, onDelete: (there: Boolean) -> Unit) {
     val l = copies.filter { !it.gone && it.source != Filed.DIR }; val where = FilingWords.place(l)
-    AlertDialog(onDismissRequest = onClose, containerColor = C.surface, title = { Text("Delete this folder?", style = T.bold, color = C.text) },
+    AlertDialog(onDismissRequest = onClose, containerColor = C.surface, title = { Text("Delete \u201c$name\u201d?", style = T.bold, color = C.text) },
         text = { Text("${FilingWords.copies(l.size).replaceFirstChar { it.uppercase() }} of its papers and mails ${if (l.size == 1) "is" else "are"} in $where.", style = T.body, color = C.text2) },
         confirmButton = { Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlineButton("Delete here and there", Modifier.fillMaxWidth()) { onDelete(true) }

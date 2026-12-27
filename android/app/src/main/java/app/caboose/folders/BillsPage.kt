@@ -139,11 +139,19 @@ object BillsPage {
 
     // Old bills
 
-    fun oldTitle(n: Int) = if (n == 1) "Is this older bill paid?" else "Are these $n older bills paid?"
-    fun oldLine(old: List<BillCase>, today: LocalDate): String {
-        val from = old.mapNotNull { it.due }.minOrNull()?.let { " ${if (old.size == 1) "It" else "The oldest"} is from ${month(it, today)}." }.orEmpty()
-        return (if (old.size == 1) "Its day has passed, and no reminder came since." else "Their day has passed, and no reminder came since.") + from
+    fun oldTitle(n: Int) = if (n == 1) "Is this paid?" else "Are these $n bills paid?"
+    fun oldLine(old: List<BillCase>, today: LocalDate): String = if (old.size == 1) "No reminder came since."
+        else "Their day has passed, and no reminder came since." + old.mapNotNull { it.due }.minOrNull()?.let { " The oldest is from ${month(it, today)}." }.orEmpty()
+    fun oldPaid(n: Int) = if (n == 1) "It is paid" else "All $n paid"
+    fun oldDay(c: BillCase, today: LocalDate): String = c.due?.let { "Was due ${FolderBill.day(it, today)}" } ?: c.state
+    /** A bill on the card that asks about the older ones, as its row in the list shows it. What it is for stays out, also of a medical one. */
+    data class Older(val name: String, val sum: String, /** Only of a single bill. */ val day: String, val spoken: String)
+    fun oldRows(old: List<BillCase>, today: LocalDate): List<Older> = old.take(OLDER).map { c ->
+        val day = if (old.size == 1) oldDay(c, today) else ""
+        Older(c.name, sum(c), day, listOfNotNull(c.name, BillCases.spokenAmount(c.info), day.ifEmpty { null }).joinToString(". ") + ".")
     }
+    fun oldMore(n: Int) = if (n > OLDER) "And ${n - OLDER} more" else ""
+    private const val OLDER = 3
 
     // The month
 
@@ -362,7 +370,7 @@ object BillsPage {
         return if (l.size < 2 || l.first().first != "Bill" || l.any { it.second.isEmpty() }) "" else l.dropLast(1).joinToString(", ") { "${it.first} ${it.second}" } + " and ${l.last().first} ${l.last().second}."
     }
     /** What the person filled in, so that nobody takes it for the paper's word. */
-    fun typed(i: FolderBill.Info): String = when { FolderBill.AMOUNT in i.typed && FolderBill.DAY in i.typed -> "The amount and the day: you typed them."; FolderBill.AMOUNT in i.typed -> "The amount: you typed it."; FolderBill.DAY in i.typed -> "The day: you typed it."; i.noDay && i.follows.isEmpty() -> "You said that there is no day to pay by."; else -> "" }
+    fun typed(i: FolderBill.Info): String = when { FolderBill.AMOUNT in i.typed && FolderBill.DAY in i.typed -> "The amount and the day: you typed them."; FolderBill.AMOUNT in i.typed -> "The amount: you typed it."; FolderBill.DAY in i.typed -> "The day: you typed it."; FolderBill.CURRENCY in i.typed -> "The currency: you typed it."; i.noDay && i.follows.isEmpty() -> "You said that there is no day to pay by."; else -> "" }
 
     private fun day(s: String) = s.ifEmpty { null }?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
     private fun month(d: LocalDate, today: LocalDate) = d.month.getDisplayName(TextStyle.FULL, Locale.ENGLISH) + if (d.year == today.year) "" else " ${d.year}"

@@ -2617,6 +2617,18 @@
   },
   "totals": [
     {
+      "id": "without-a-currency",
+      "why": "A sum of which nobody knows the money is in no other sum. It stands by itself and says so.",
+      "today": "2026-12-19",
+      "bills": [
+        {"id": 1, "payee": "Kraftraum Studio", "amount": "29.00", "currency": "EUR", "due": "2026-12-01", "counted": false, "paid": "2026-12-18"},
+        {"id": 2, "payee": "", "amount": "1199.00", "currency": "", "due": "2026-12-02", "counted": false, "paid": "2026-12-17"},
+        {"id": 3, "payee": "Quill Books", "amount": "23.50", "currency": "", "due": "2026-12-22", "counted": false}
+      ],
+      "line": "December: 29.00 EUR paid; 23.50 due, currency not read; 1,199.00 paid, currency not read.",
+      "open": [3], "paid": [1, 2], "check": [], "coinless": [["23.50, currency not read", "To pay: Quill Books"], ["1,199.00, currency not read", "Paid: A bill"]]
+    },
+    {
       "id": "a-month",
       "why": "Open cases due this month or before it, so a late one from November counts. One due next month, one without a day and one paid last month do not. A case with a doubtful amount is not counted and the line says so. Per currency.",
       "today": "2026-12-19",

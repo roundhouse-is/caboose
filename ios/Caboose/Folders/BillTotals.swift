@@ -14,6 +14,8 @@ nonisolated enum BillTotals {
         let name: String, open: [BillCase], paid: [BillCase], check: [BillCase], waiting: [BillCase], due: [Money], settled: [Money]
         /// `waiting` are those that wait for an answer of the person: whether it is the same bill, or whether it is the one that was paid. Old bills of which nobody knows whether they are paid: not counted as due.
         let unknown: [BillCase]
+        /// Those of `open` and `paid` that are sure but for the money of their sum, see `coin`. They stand by themselves, and are in neither `due` nor `settled`.
+        let coinless: [BillCase]
     }
 
     private static let months = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
@@ -30,16 +32,16 @@ nonisolated enum BillTotals {
         // Whether there is anything to pay is asked about an old bill too.
         let lone = all.filter { $0.unknown && $0.asked == nil && $0.compare == nil }, doubt = lone.filter { BillsPage.doubted($0.info) }
         func sum(_ l: [BillCase]) -> [Money] {
-            Dictionary(grouping: l.filter(sure), by: { $0.info.currency }).sorted { $0.key < $1.key }.map { Money(currency: $0.key, cents: $0.value.reduce(0) { $0 + cents($1.info.amount)! }) }
+            Dictionary(grouping: l.filter { sure($0) && !$0.info.currency.isEmpty }, by: { $0.info.currency }).sorted { $0.key < $1.key }.map { Money(currency: $0.key, cents: $0.value.reduce(0) { $0 + cents($1.info.amount)! }) }
         }
         // A part counts in the month in which it was paid, also of a bill that is still open, and the last of a bill in that of its word.
         func parts(_ c: BillCase) -> [(day: Day?, cents: Int)] {
             guard let r = c.rest else { return [] }
             return r.paid.filter { !$0.credit }.map { (Day($0.day), $0.cents) } + (c.open || r.left == 0 ? [] : [(c.paid, r.left)])
         }
-        let part = cases.filter { $0.rest != nil && sure($0) }.flatMap { c in parts(c).filter { p in p.day.map { here($0) == 0 } == true }.map { Money(currency: c.info.currency, cents: $0.cents) } }
+        let part = cases.filter { $0.rest != nil && sure($0) && !$0.info.currency.isEmpty }.flatMap { c in parts(c).filter { p in p.day.map { here($0) == 0 } == true }.map { Money(currency: c.info.currency, cents: $0.cents) } }
         let settled = Dictionary(grouping: sum(paid.filter { $0.rest == nil }) + part, by: \.currency).sorted { $0.key < $1.key }.map { Money(currency: $0.key, cents: $0.value.reduce(0) { $0 + $1.cents }) }
-        return Month(name: months[today.month - 1], open: BillCases.order(open), paid: BillCases.order(paid), check: BillCases.order((open + paid).filter { !sure($0) && $0.compare == nil } + doubt), waiting: BillCases.order((open + paid).filter { $0.compare != nil } + all.filter { $0.unknown && ($0.asked != nil || $0.compare != nil) }), due: sum(open), settled: settled, unknown: BillCases.order(lone.filter { !BillsPage.doubted($0.info) }))
+        return Month(name: months[today.month - 1], open: BillCases.order(open), paid: BillCases.order(paid), check: BillCases.order((open + paid).filter { !sure($0) && $0.compare == nil } + doubt), waiting: BillCases.order((open + paid).filter { $0.compare != nil } + all.filter { $0.unknown && ($0.asked != nil || $0.compare != nil) }), due: sum(open), settled: settled, unknown: BillCases.order(lone.filter { !BillsPage.doubted($0.info) }), coinless: BillCases.order((open + paid).filter { sure($0) && $0.info.currency.isEmpty }))
     }
 
     /// "December: 234.89 EUR due, 211.85 EUR paid. 1 bill still needs a check, so it is not in this total." Nil when there is nothing to say.
@@ -48,9 +50,9 @@ nonisolated enum BillTotals {
     /// The line without the month, for the month page that already has the month as its title.
     static func body(_ m: Month) -> String? {
         let currencies = Set(m.due.map(\.currency) + m.settled.map(\.currency)).sorted()
-        let sums = currencies.map { c in
+        let sums = (currencies.map { c in
             [m.due.first { $0.currency == c }.map { "\(text($0)) due" }, m.settled.first { $0.currency == c }.map { "\(text($0)) paid" }].compactMap(\.self).joined(separator: ", ")
-        }.joined(separator: "; ")
+        } + m.coinless.map { "\(plain($0)) \($0.open ? "due" : "paid"), \(noCoin)" }).joined(separator: "; ")
         let n = m.check.count
         let unchecked = n == 0 ? nil : n == 1 ? "1 bill still needs a check, so it is not in this total." : "\(n) bills still need a check, so they are not in this total."
         let w = m.waiting.count
@@ -60,6 +62,20 @@ nonisolated enum BillTotals {
         let notes = [unchecked, waits, old].compactMap(\.self)
         if sums.isEmpty && notes.isEmpty { return nil }
         return ((sums.isEmpty ? [] : ["\(sums)."]) + notes).joined(separator: " ")
+    }
+
+    private static let noCoin = "currency not read"
+    private static func plain(_ c: BillCase) -> String { text(Money(currency: "", cents: cents(c.info.amount) ?? 0)) }
+    /// The row of a bill whose sum has no currency: "1,199.00, currency not read" and "Paid: Quill Books".
+    static func coinless(_ c: BillCase) -> (sum: String, whose: String) { ("\(plain(c)), \(noCoin)", "\(c.open ? "To pay" : "Paid"): \(c.name)") }
+    /// The currency of the bill `i`, or when nothing stands at its sum the one that is certain: the only one that the `texts` of its papers name, and
+    /// when they name none the only one of all the `others` of its company. Blank when nobody can say it. It is never guessed.
+    static func coin(_ i: FolderBill.Info, _ texts: [String], _ others: [FolderBill.Info]) -> String {
+        if !i.currency.isEmpty || cents(i.amount) == nil { return i.currency }
+        let own = Set(texts.flatMap { $0.split(whereSeparator: \.isNewline) }.flatMap { Amounts.of(String($0)) }.compactMap(\.currency))
+        if !own.isEmpty { return own.count == 1 ? own.first! : "" }
+        let key = BillSections.payeeKey(i.payee), all = key.isEmpty ? [] : Set(others.filter { BillSections.payeeKey($0.payee) == key }.map(\.currency).filter { !$0.isEmpty })
+        return all.count == 1 ? all.first! : ""
     }
 
     /// The amount of a bill in cents, from "1,250.00" or "84.00", or nil when it is not a plain number.

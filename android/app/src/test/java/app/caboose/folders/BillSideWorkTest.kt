@@ -326,4 +326,11 @@ class BillSideWorkTest {
         val c = next(id, 3, power.copy(due = "2027-01-15", number = "RE-20270", join = BillJoin.NEW)); val r = next(id, 4, power.copy(due = "2027-01-15", number = "RE-20270", kind = BillJoin.REMINDER, join = BillJoin.NEW))
         work.takeOut(id, a); assertEquals(setOf(b, r), needs(id).keys); assertEquals(a, dao.entriesOnce(id).first { it.id == c }.replacedBy)
     }
+
+    @Test fun `a bill that an old version called paid stays paid when its currency is typed`() = runBlocking {
+        val id = work.bills(boxes = setOf("g1")); val a = next(id, 1, power.copy(payee = "", currency = "")); val words = dao.entriesOnce(id).first { it.id == a }.words
+        dao.insertEntries(listOf(FolderEntry(folderId = id, kind = "event", label = FolderEntry.DONE, words = FolderState.did(words), quote = "Done", source = FolderEntry.SAID, sourceId = -9, at = now, fix = FolderEntry.MINE, fixedAt = now, plan = BillMail.writePaid(BillMail.PaidProof(day = "2026-12-11")))))
+        assertFalse(cases(id).single().open); val before = snapshot(id); val old = work.fillBill(id, a, currency = "eur")!!
+        cases(id).single().let { assertFalse(it.open); assertEquals("84.00 EUR", it.amount) }; work.undo(id, entries = listOf(old)); assertEquals(before, snapshot(id))
+    }
 }

@@ -139,11 +139,22 @@ nonisolated enum BillsPage {
 
     // MARK: Old bills
 
-    static func oldTitle(_ n: Int) -> String { n == 1 ? "Is this older bill paid?" : "Are these \(n) older bills paid?" }
+    static func oldTitle(_ n: Int) -> String { n == 1 ? "Is this paid?" : "Are these \(n) bills paid?" }
     static func oldLine(_ old: [BillCase], _ today: Day) -> String {
-        (old.count == 1 ? "Its day has passed, and no reminder came since." : "Their day has passed, and no reminder came since.")
-            + (old.compactMap(\.due).min().map { " \(old.count == 1 ? "It" : "The oldest") is from \(month($0, today))." } ?? "")
+        old.count == 1 ? "No reminder came since." : "Their day has passed, and no reminder came since." + (old.compactMap(\.due).min().map { " The oldest is from \(month($0, today))." } ?? "")
     }
+    static func oldPaid(_ n: Int) -> String { n == 1 ? "It is paid" : "All \(n) paid" }
+    static func oldDay(_ c: BillCase, _ today: Day) -> String { c.due.map { "Was due \(FolderBill.day($0, today))" } ?? c.state }
+    /// A bill on the card that asks about the older ones, as its row in the list shows it. What it is for stays out, also of a medical one. `day` is only of a single bill.
+    struct Older: Equatable { let name: String, sum: String, day: String, spoken: String }
+    static func oldRows(_ old: [BillCase], _ today: Day) -> [Older] {
+        old.prefix(older).map { c in
+            let day = old.count == 1 ? oldDay(c, today) : ""
+            return Older(name: c.name, sum: sum(c), day: day, spoken: [c.name, BillCases.spokenAmount(c.info) ?? "", day].filter { !$0.isEmpty }.joined(separator: ". ") + ".")
+        }
+    }
+    static func oldMore(_ n: Int) -> String { n > older ? "And \(n - older) more" : "" }
+    private static let older = 3
 
     // MARK: The month
 
@@ -442,7 +453,7 @@ nonisolated enum BillsPage {
         case (true, true): "The amount and the day: you typed them."
         case (true, false): "The amount: you typed it."
         case (false, true): "The day: you typed it."
-        default: i.noDay && i.follows.isEmpty ? "You said that there is no day to pay by." : ""
+        default: i.typed.contains(FolderBill.currency) ? "The currency: you typed it." : i.noDay && i.follows.isEmpty ? "You said that there is no day to pay by." : ""
         }
     }
 

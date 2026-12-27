@@ -45,7 +45,7 @@ object RecipeParts {
                     BillsPage.next(cases).takeIf { it.isNotEmpty() }?.let { add(Due(it, b.show ?: 3, card = old.isEmpty())) }
                     BillsPage.needs(cases).let { if (it.isNotEmpty() || senders > 0) add(Look(it, senders)) }
                 }
-                b.block == "totals" -> if (!first) BillTotals.month(cases, today).let { m -> if (m.due.isNotEmpty() || m.settled.isNotEmpty()) add(Totals(m, BillsPage.notCounted(cases, m.unknown.size))) }
+                b.block == "totals" -> if (!first) BillTotals.month(cases, today).let { m -> if (m.due.isNotEmpty() || m.settled.isNotEmpty() || m.coinless.isNotEmpty()) add(Totals(m, BillsPage.notCounted(cases, m.unknown.size))) }
                 b.isBills -> all = BillsPage.allLine(cases, today)?.let(::All)
                 b.isSubs -> BillsPage.taken(cases, today).takeIf { it.isNotEmpty() }?.let { add(Subs(it)) }
                 b.block == "papers" -> if (!bills) add(Papers)

@@ -24,8 +24,8 @@
         "next": [1, 2, 3, 4, 5, 8],
         "needs": [6, 7],
         "old": [9],
-        "oldTitle": "Is this older bill paid?",
-        "oldLine": "Its day has passed, and no reminder came since. It is from January.",
+        "oldTitle": "Is this paid?",
+        "oldLine": "No reminder came since.",
         "lines": {
           "1": "Late, 2 days", "2": "Due Sun 27 Dec", "3": "Reminder 1, pay by Mon 28 Dec", "4": "Pay by Wed 30 Dec", "5": "Pay by Thu 31 Dec", "6": "The amount could not be read",
           "7": "The day to pay by could not be read", "8": "No pay-by day", "9": "Paid? Not known", "10": "Paid 9 Jan, you said", "13": "Collected on 3 Jan 2027"
@@ -77,6 +77,39 @@
     },
     {"id": "nothing", "bills": [], "expect": {"next": [], "needs": [], "old": [], "taken": [], "costs": [], "shelves": {}, "all": null, "done": "All read: 0 bills", "notCounted": ""}}
   ],
+  "older": [
+    {
+      "id": "one", "why": "The card names the bill as its row does: who, how much, and the day.",
+      "bills": [{"payee": "Nordlicht Strom", "amount": "84.20", "currency": "EUR", "due": "2026-10-14"}],
+      "title": "Is this paid?", "line": "No reminder came since.", "rows": [["Nordlicht Strom", "84.20 EUR", "Was due Wed 14 Oct", "Nordlicht Strom. 84 euros 20. Was due Wed 14 Oct."]], "more": "", "paid": "It is paid"
+    },
+    {
+      "id": "one-that-names-nobody", "why": "Without a name or a sum it stands as its row does, with the day that is left.",
+      "bills": [{"payee": "", "amount": "", "currency": "EUR", "due": "2025-11-03"}],
+      "title": "Is this paid?", "line": "No reminder came since.", "rows": [["A bill", "", "Was due Mon 3 Nov 2025", "A bill. Was due Mon 3 Nov 2025."]], "more": "", "paid": "It is paid"
+    },
+    {
+      "id": "three", "why": "Three have a row each, the oldest first, and nothing is left over.",
+      "bills": [{"payee": "Quill Books", "amount": "23.50", "currency": "EUR", "due": "2026-09-21"}, {"payee": "Nordlicht Strom", "amount": "84.20", "currency": "EUR", "due": "2026-10-14"}, {"payee": "Gable Roofing", "amount": "1,412.00", "currency": "EUR", "due": "2026-09-20"}],
+      "title": "Are these 3 bills paid?", "line": "Their day has passed, and no reminder came since. The oldest is from September.",
+      "rows": [["Gable Roofing", "1,412.00 EUR", "", "Gable Roofing. 1,412 euros."], ["Quill Books", "23.50 EUR", "", "Quill Books. 23 euros 50."], ["Nordlicht Strom", "84.20 EUR", "", "Nordlicht Strom. 84 euros 20."]], "more": "", "paid": "All 3 paid"
+    },
+    {
+      "id": "five", "why": "Of more than three the card names the first three and says how many are left. All paid says how many it is about.",
+      "bills": [{"payee": "Quill Books", "amount": "23.50", "currency": "EUR", "due": "2026-09-21"}, {"payee": "Nordlicht Strom", "amount": "84.20", "currency": "EUR", "due": "2026-10-14"}, {"payee": "Gable Roofing", "amount": "412.00", "currency": "EUR", "due": "2026-09-20"}, {"payee": "Fern Street Garage", "amount": "61.00", "currency": "EUR", "due": "2026-10-20"}, {"payee": "", "amount": "9.90", "currency": "EUR", "due": "2026-10-19"}],
+      "title": "Are these 5 bills paid?", "line": "Their day has passed, and no reminder came since. The oldest is from September.",
+      "rows": [["Gable Roofing", "412.00 EUR", "", "Gable Roofing. 412 euros."], ["Quill Books", "23.50 EUR", "", "Quill Books. 23 euros 50."], ["Nordlicht Strom", "84.20 EUR", "", "Nordlicht Strom. 84 euros 20."]], "more": "And 2 more", "paid": "All 5 paid"
+    }
+  ],
+  "coins": [
+    {"id": "it-has-one", "info": {"payee": "Quill Books", "amount": "23.50", "currency": "CHF"}, "text": ["Total 23.50 EUR"], "others": [], "currency": "CHF"},
+    {"id": "one-on-the-paper", "why": "The sum stands alone, and another line of the paper names the only money of it.", "info": {"payee": "Quill Books", "amount": "1,199.00"}, "text": ["Postage 4.90 EUR\nTotal 1,199.00"], "others": [], "currency": "EUR"},
+    {"id": "two-on-the-paper", "why": "Two are no certainty, also when the other bills of the company name one.", "info": {"payee": "Quill Books", "amount": "1,199.00"}, "text": ["Before 1,250.00 USD\nPostage 4.90 EUR\nTotal 1,199.00"], "others": [{"payee": "Quill Books", "amount": "20.00", "currency": "EUR"}], "currency": ""},
+    {"id": "one-in-all-other-bills", "why": "All the other bills of the company name the same.", "info": {"payee": "Quill Books", "amount": "1,199.00"}, "text": ["Total 1,199.00"], "others": [{"payee": "QUILL BOOKS", "amount": "20.00", "currency": "GBP"}, {"payee": "Quill Books", "amount": "21.00"}, {"payee": "Gable Roofing", "amount": "20.00", "currency": "EUR"}], "currency": "GBP"},
+    {"id": "two-in-other-bills", "info": {"payee": "Quill Books", "amount": "1,199.00"}, "text": ["Total 1,199.00"], "others": [{"payee": "Quill Books", "amount": "20.00", "currency": "GBP"}, {"payee": "Quill Books", "amount": "21.00", "currency": "EUR"}], "currency": ""},
+    {"id": "nobody-knows-who", "why": "Bills that name nobody are not of one company.", "info": {"amount": "1,199.00"}, "text": ["Total 1,199.00"], "others": [{"amount": "20.00", "currency": "EUR"}], "currency": ""},
+    {"id": "no-sum", "info": {"payee": "Quill Books"}, "text": ["Postage 4.90 EUR"], "others": [], "currency": ""}
+  ],
   "progress": [
     {"boxes": [{"judged": 0, "of": 0}], "line": "Counting your mails"},
     {"boxes": [{"judged": 80, "of": 2410, "back": "2026-12-20"}, {"judged": 0, "of": 770}], "line": "80 of 3,180 mails, newest first"},
@@ -99,6 +132,7 @@
     {"info": {"typed": ["amount"]}, "words": "The amount: you typed it."},
     {"info": {"typed": ["day"]}, "words": "The day: you typed it."},
     {"info": {"typed": ["amount", "day"]}, "words": "The amount and the day: you typed them."},
+    {"info": {"typed": ["currency"]}, "words": "The currency: you typed it."},
     {"info": {"noDay": true}, "words": "You said that there is no day to pay by."},
     {"info": {"noDay": true, "follows": "noDay"}, "words": ""},
     {"info": {}, "words": ""}
