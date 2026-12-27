@@ -5,6 +5,7 @@ import app.caboose.agent.AnswerTag
 import app.caboose.agent.Fault
 import app.caboose.agent.ToolStep
 import app.caboose.data.Message
+import app.caboose.data.SavedSteps
 import app.caboose.net.CostMeter
 import app.caboose.ui.LiveTurn
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -134,6 +135,9 @@ class JournalTest {
         assertFalse(offered(half.take(1), card("No answer.", false)))
         assertFalse(offered(half, card(Fault.cut("content_filter")!!, true)))
         assertFalse(offered(listOf(half[0], m(2, "assistant", "")), card("The connection was lost.", true)))
+        // Asked anew, a mail that may have gone out would go out again.
+        val cut = m(2, "assistant", "").copy(toolJson = SavedSteps.encode(listOf(ToolStep("1", "email.send", status = "unsure"))))
+        assertTrue(offered(listOf(half[0], cut), card("The connection was lost.", true)))
     }
     @Test fun aKilledAnswerKeepsWhatItsToolsSaid() = runTest {
         val log = app.caboose.data.TurnLog(7, "a", " [t]", "{}"); val live = MutableStateFlow<LiveTurn?>(LiveTurn("Half", kept = log))

@@ -48,6 +48,10 @@ interface WorkStepDao {
     @Upsert suspend fun put(s: WorkStep)
     @Query("DELETE FROM work_steps WHERE work = :work AND step = :step") suspend fun drop(work: String, step: String)
     @Query("DELETE FROM work_steps WHERE work = :work") suspend fun end(work: String)
+    /** Work that was begun and has not ended. */
+    @Query("SELECT * FROM work_steps WHERE step = '' AND state != 'done'") suspend fun going(): List<WorkStep>
+    /** What the work of [chat] had written down. That it was begun stays, so that its next start finds its chat gone. */
+    @Query("DELETE FROM work_steps WHERE step != '' AND work IN (SELECT work FROM work_steps WHERE step = '' AND result = :chat)") suspend fun forget(chat: String)
     /** Work that has ended, or that has written nothing since [before]. */
     @Query("SELECT work FROM work_steps GROUP BY work HAVING MAX(at) < :before OR SUM(step = '' AND state = 'done') > 0") suspend fun over(before: Long): List<String>
 

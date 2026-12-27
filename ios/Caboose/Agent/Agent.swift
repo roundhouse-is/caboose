@@ -746,7 +746,7 @@ struct Agent {
         }
         if tool.name == "memory_save", step.decision != .once, step.decision != .always { context.outside = outside(ran) }
         context.heard = heard; context.mayRemember = { emit(.mayRemember($0)) }
-        if CutStep.repeats(tool.name, step.arguments, marked: tool.reads == true, presses: tools.contains { $0.name == "browser_click" && level($0) != .off }) { step.repeats = true }
+        step.repeats = CutStep.repeats(tool.name, step.arguments, marked: tool.reads == true, presses: tools.contains { $0.name == "browser_click" && level($0) != .off })
         step.state = .running; show(step)
         let start = Date.now
         do {
@@ -762,8 +762,6 @@ struct Agent {
             if tool.name == "memory_save", result.hasPrefix(AboutMe.kept) { emit(.remembered(args.text("text").trimmingCharacters(in: .whitespacesAndNewlines))) }
             return result
         } catch {
-            // A mail that was cut off by Stop may have gone out, so the step does not only say that it was stopped.
-            if Task.isCancelled, let f = error as? MailFault, f.kind == .unsure { end(.failed, f.told("")) }
             try Task.checkCancellation()
             step.seconds = Date.now.timeIntervalSince(start)
             if (error as? ToolFault)?.settings == true { step.settings = true }

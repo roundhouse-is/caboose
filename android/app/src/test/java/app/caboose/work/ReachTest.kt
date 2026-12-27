@@ -42,5 +42,12 @@ class ReachTest {
             val def = ToolDef(name, name, "", JsonObject(emptyMap()), "", "ask", "", reads = yes("marked")) { _, _ -> "" }
             assertEquals("$c", yes("repeats"), CutStep.repeats(def, c["op"]?.let { """{"op":$it}""" } ?: "{}", yes("presses")))
         }
+        for (c in v["ends"]!!.jsonArray.map { it.jsonObject }) {
+            val s = app.caboose.agent.ToolStep("1", c["tool"]!!.jsonPrimitive.content.let { if ("__" in it) it.replace("__", "/") else it.replaceFirst('_', '.') }, repeats = c["repeats"]?.jsonPrimitive?.boolean)
+            fun end(closed: String?) = CutStep.stopped(s, closed).let { if (it.status == CutStep.UNSURE && it.result == CutStep.LINE) "unsure" else if (it.status == "failed" && it.result == (closed ?: "Stopped.")) "stopped" else "$it" }
+            assertEquals("$c", c["person"]!!.jsonPrimitive.content to c["closed"]!!.jsonPrimitive.content, end(null) to end("Closed."))
+        }
+        val cut = app.caboose.agent.ToolStep("1", "email.send", status = CutStep.UNSURE)
+        assertSame("no yes, so nobody knows more", cut, CutStep.again(cut, cut.copy(status = "denied"))); assertEquals("done", CutStep.again(cut, cut.copy(status = "done")).status)
     }
 }

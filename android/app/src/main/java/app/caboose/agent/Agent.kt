@@ -599,8 +599,8 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
         /** A call of which nobody can tell whether it was done. It is not done again by itself. */
         private fun unsure(s: ToolStep, since: Long) = Used(CutStep.unsure(s), CutStep.TOLD, since)
 
-        /** One call of a tool, asked for first where that is set. [cut] is how far it got before this turn was stopped. The person has allowed that one already. */
-        private suspend fun use(def: ToolDef, c: ToolCall, at: ToolStep, key: String = "", cut: ToolStep? = null): Used {
+        /** One call of a tool, asked for first where that is set. [cut] is how far it got before this turn was stopped, [call] its number in the round. */
+        private suspend fun use(def: ToolDef, c: ToolCall, at: ToolStep, key: String = "", cut: ToolStep? = null, call: Int = 0): Used {
             var step = at
             var t0 = System.currentTimeMillis()
             val result: String
@@ -638,6 +638,8 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                 step = step.copy(status = "failed", result = result)
             } else {
                 var args: JsonObject = args0
+                // The person said yes to this very call. What they set for the tool since then counts for all others.
+                val yes = cut?.decision == "once"
                 var allowed = true
                 var decision = ""
                 var answer = Answer.No
@@ -682,9 +684,9 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                 val auto = asks && !doubt && interactive && prefs.value.autoMode && !app.caboose.mail.MailHub.mustAsk(ctx, def.name, args)
                 // Mem has no place for a question under the answer, so there the card asks.
                 val foreign = def.name == MemTools.SAVE && (!asks || auto) && outside()?.let { o -> !AboutDesk(db, { usual }).theirs(args["content"]?.jsonPrimitive?.contentOrNull.orEmpty(), ownWords(), o) } == true
-                val careful = cut == null && (foreign || (!asks || auto) && uncalled(def, c, args, selfGate?.asks))
+                val careful = !yes && (foreign || (!asks || auto) && uncalled(def, c, args, selfGate?.asks))
                 val ask = asks || careful
-                if (cut != null) decision = cut.decision
+                if (yes) decision = "once"
                 else if (auto && !careful) {
                     // A job at the computer says on its own card who said yes, also when the computer asks the person after all.
                     if (def.name !in app.caboose.computer.ComputerTools.askThemselves) decision = "auto"
@@ -711,12 +713,16 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                 if (download && !prefs.value.autoMode && !asked(PyOffer.ASK, "", PyOffer.YES)) { allowed = false; decision = "skipped"; told = PyOffer.refused(conversationId, answer) }
                 val draws = if (allowed && def.name == PictureServer.TOOL && !prefs.value.autoMode) PictureServer.question(prefs.value) else null
                 if (draws != null) if (asked(draws, "", PictureServer.YES)) PictureServer.agreed(prefs) else { allowed = false; decision = "skipped" }
+                // The first time may have gone through.
+                if (!allowed && cut != null) return unsure(step, t0)
                 if (!allowed) {
                     step = step.copy(status = "denied", result = answer.line, decision = decision)
                     result = told.ifEmpty { answer.told }
                 } else {
-                    step = step.copy(status = "running", decision = decision); steps[steps.lastIndex] = step; emit(AgentEvent.Steps(steps.toList()))
-                    book?.begin(key, step, CutStep.repeats(def, c.args, presses))
+                    val repeats = CutStep.repeats(def, c.args, presses)
+                    if (!repeats) log.begun(call)?.let { emit(AgentEvent.Kept(it)) }
+                    step = step.copy(status = "running", decision = decision, repeats = repeats); steps[steps.lastIndex] = step; emit(AgentEvent.Steps(steps.toList()))
+                    book?.begin(key, step, repeats, log)
                     result = try {
                         if (download) { steps[steps.lastIndex] = step.copy(result = PyOffer.NOTE); emit(AgentEvent.Steps(steps.toList())); Builtins.python(ctx).install() }
                         val env = registry.env(if (elsewhere) usual.chatModel else useModel, { change -> steps[steps.lastIndex] = change(steps.last()); emit(AgentEvent.Steps(steps.toList())) }, ledger, offered, attended = attended, window = ctxWindow, plans = Research.plans(action, passing), carries = kit.names, call = step.id, voice = action == Action.Live, noted = sensed.noted, userText = if (def.name == "memory_save") ownWords() else userTexts.lastOrNull().orEmpty(), outside = if (def.name == "memory_save" && decision != "once" && decision != "always") outside() else null, before = steps.dropLast(1), resumed = resumed, beforeCalls = log.now) { emit(it) }
@@ -849,6 +855,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
         }
 
         /** An earlier start of this turn was stopped. */
+        private val cutCalls by lazy { CutStep.cut(stored, log.byId) }
         private val resumed by lazy { (book?.start?.tries ?: 0) > 1 }
         /** The parts of a job can press buttons on pages. */
         private val presses by lazy { offered.any { it.name == "browser_click" && registry.enabled(it) && registry.perm(it) != "off" } }
@@ -861,7 +868,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
             msgs += if (protocol) ToolProtocol.callsMessage(wrote, calls, thought.toString()) else callMessage(text.toString(), calls, thought.toString())
             val results = mutableListOf<String>()
             val pictures = mutableListOf<List<KeptToolPicture>>()
-            val at = if (book == null) 0 else log.open(text.toString(), calls, thought.toString(), aside = between.isNotEmpty(), again = old).also { if (old == null) book.said(log) }
+            val at = log.open(text.toString(), calls, thought.toString(), aside = between.isNotEmpty(), again = old).also { if (old == null) book?.said(log) }
             for ((i, c) in calls.withIndex()) {
                 val def = kit.find(c.name); val more = kit.takes(c.name)
                 val key = StepBook.key(at, i); val had = !more && book?.done(key) == true
@@ -880,7 +887,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                     val was = book?.step(key); if (was == null) dropped = true else step = was
                 } else if (old != null && book?.unsure(key) == true) {
                     val u = unsure(book.step(key) ?: step, t0); step = u.step; result = u.result
-                } else if (def != null && CutStep.open(steps.dropLast(1), def.label, c.args)) {
+                } else if (def != null && (CutStep.open(steps.dropLast(1), def.label, c.args) || CutStep.told(cutCalls, c.name, c.args))) {
                     result = CutStep.TOLD; dropped = true
                 } else if (old != null && KeepRules.HIDDEN in c.args) {
                     result = CutStep.ANEW; dropped = true
@@ -906,7 +913,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                     val (s, r) = docs.run(i, raw[i], step, emit)
                     step = s; result = r
                 } else {
-                    val u = use(def, c, step, key, if (old != null && book?.repeats(key) == true) book.step(key) else null)
+                    val u = use(def, c, step, key, if (old != null && book?.repeats(key) == true) book.step(key) else null, i)
                     step = u.step; result = u.result; t0 = u.since; dropped = u.dropped; if (u.answer.isNotEmpty()) told = u.answer
                     gotPictures = u.pictures
                     maxRounds = maxOf(maxRounds, CalendarAdd.rounds(def.name, result, round))

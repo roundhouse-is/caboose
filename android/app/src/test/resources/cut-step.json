@@ -33,5 +33,15 @@
     {"tool": "delegate", "presses": true, "repeats": false},
     {"tool": "folder", "op": "read", "repeats": true},
     {"tool": "folder", "op": "add", "repeats": false}
+  ],
+  "ends_about": "What a step says that was running when its answer was stopped: by the person, or because the app was closed. repeats is missing when the call itself had not begun. After a stop by the person nothing goes on, so one that would find its own work again is unsure too.",
+  "ends": [
+    {"tool": "web_search", "repeats": true, "person": "stopped", "closed": "stopped"},
+    {"tool": "image_generate", "repeats": true, "person": "stopped", "closed": "stopped"},
+    {"tool": "email_send", "repeats": false, "person": "unsure", "closed": "unsure"},
+    {"tool": "shop__order", "repeats": false, "person": "unsure", "closed": "unsure"},
+    {"tool": "reminder_add", "repeats": true, "person": "unsure", "closed": "stopped"},
+    {"tool": "calendar_change", "repeats": true, "person": "unsure", "closed": "stopped"},
+    {"tool": "email_send", "person": "stopped", "closed": "stopped"}
   ]
 }

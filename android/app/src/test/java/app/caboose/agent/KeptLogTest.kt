@@ -40,6 +40,15 @@ class KeptLogTest {
         assertEquals("\n\n[Now]", s.rows.values.single().tail)
         assertTrue("the turn that just ended counts", l.size > 0 && l.byId.keys == setOf(1L))
     }
+    /** A call that began and never came back may have been done, and a round that is whole stays when a card comes after it. */
+    @Test fun aCallThatBeganIsNotOneThatNeverRan() = runTest {
+        val s = Store(); val l = log(s, 1); val two = listOf(call("a"), call("b"))
+        l.open("", two, "", aside = false, again = null); l.round("", two, listOf("A")); l.begun(1); l.keep()
+        fun said() = KeptTurn.decode(s.rows[1]!!.rounds)!!.rounds.map { r -> r.calls.map { it.result } }
+        assertEquals(listOf(listOf("A", CutStep.TOLD)), said())
+        l.round("", two, listOf("A", "B")); l.round("", listOf(call("card")), listOf("shown")); l.save()
+        assertEquals(listOf(listOf("A", "B"), listOf("shown")), said())
+    }
     @Test fun twoResultsAreOneRoundAndANewRoundIsAnother() = runTest {
         val s = Store(); val l = log(s, 1); val two = listOf(call("a"), call("b"))
         l.round("", two, listOf("A")); l.round("", two, listOf("A", "B")); l.round("", listOf(call("c")), listOf("C")); l.save()

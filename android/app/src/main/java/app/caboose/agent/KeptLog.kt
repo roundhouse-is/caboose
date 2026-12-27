@@ -36,6 +36,12 @@ class KeptLog(private val dao: TurnLogDao, private val chat: String, private val
         if (again != null) rounds = rounds.dropLast(1) + again
         open = rounds.last(); return rounds.lastIndex
     }
+    /** The call [i] of the round begins and may not be made twice. Until its result is there nobody knows whether it was done, and the model is told so in every later turn. */
+    fun begun(i: Int): TurnLog? {
+        fun KeptRound.cut() = copy(calls = calls.mapIndexed { at, c -> if (at == i) c.copy(result = CutStep.TOLD) else c })
+        open = open?.cut(); rounds = rounds.dropLast(1) + listOfNotNull(rounds.lastOrNull()?.cut())
+        return own
+    }
     /** Writes the turn as it is now. Its message may be gone, with its chat. */
     suspend fun keep() { own?.let { l -> runCatching { dao.put(l) } } }
 
@@ -74,6 +80,8 @@ class KeptLog(private val dao: TurnLogDao, private val chat: String, private val
         val r = KeptRound(text, calls.mapIndexed { i, c -> KeptCall(c.id, c.name, KeepRules.args(c.name, c.args), results.getOrNull(i)?.let { KeepRules.result(c.name, it) } ?: open?.calls?.getOrNull(i)?.result ?: NOT_RUN, pictures.getOrNull(i).orEmpty()) }, thought, aside)
         rounds = (if (results.size > 1 || open != null) rounds.dropLast(1) else rounds) + r
         heard = (if (results.size > 1 || open != null) heard.dropLast(1) else heard) + listOf(calls.zip(results).mapIndexed { i, (c, said) -> KeptCall(c.id, c.name, c.args, said, pictures.getOrNull(i).orEmpty()) })
+        // It is whole, so the next one does not take its place.
+        if (results.size == calls.size) open = null
         return own
     }
     /** The reasoning the model streamed before its answer, sent back with the answer in later turns, see [callMessage]. */

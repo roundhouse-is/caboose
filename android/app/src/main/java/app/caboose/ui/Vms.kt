@@ -772,7 +772,7 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
         suspend fun store(added: String? = null, fault: Throwable? = null) {
             val text = words.toString().trim()
             // These calls are shown as their cards, not as tool steps.
-            steps = steps.filter { it.name != UiShow.LABEL && it.name != DocWrite.LABEL }
+            steps = steps.filter { it.name != UiShow.LABEL && it.name != DocWrite.LABEL }.map { CutStep.stopped(it) }
             if (text.isNotEmpty() || steps.isNotEmpty()) {
                 val m = Message(conversationId = id, role = "assistant", content = text, createdAt = System.currentTimeMillis(),
                     mediaPath = added ?: done?.asked?.ifBlank { null }?.let { AnswerTag.by(it, usual) },
@@ -1315,9 +1315,12 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
 
     /** Asks again for a call the user skipped, then updates the receipt in place. */
     fun askAgain(m: Message, step: ToolStep) {
-        oneStep(m.conversationId, step) { s, ended ->
-            val list = m.toolJson?.let { runCatching { Json.decodeFromString<List<ToolStep>>(it) }.getOrNull() }.orEmpty().map { if (it.id == step.id) ended else it }
+        oneStep(m.conversationId, step) { s, now ->
+            val ended = CutStep.again(step, now)
+            val list = m.toolJson?.let { runCatching { Json.decodeFromString<List<ToolStep>>(it) }.getOrNull() }.orEmpty().map { if (it.id == step.id && it.status == step.status) ended else it }
             s.dao.update(m.copy(toolJson = SavedSteps.encode(list)))
+            // The model has read that nobody knows. Now it is known.
+            if (step.status == CutStep.UNSURE && ended !== step) answerAnew(s.db, m, step.id, ended.result)
         }
     }
 

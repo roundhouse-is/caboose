@@ -55,7 +55,7 @@ nonisolated struct Step: Codable, Identifiable, Equatable {
     /// The call changed or made what it was for. A tool can also end well with the reason why it did nothing, see `StepWords`. Nil in a step that
     /// was saved before this was known.
     var acted: Bool?
-    /// The call can be made a second time without a second thing coming of it. Set before it runs, see `CutStep.repeats`.
+    /// Whether the call can be made a second time without a second thing coming of it. Set when the call itself begins, see `CutStep.repeats`.
     var repeats: Bool?
 }
 

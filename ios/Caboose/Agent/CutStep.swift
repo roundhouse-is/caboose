@@ -13,15 +13,17 @@ nonisolated struct HalfTurn: Codable, Equatable {
     }
     static func of(_ d: Data?) -> HalfTurn? { d.flatMap { try? JSONDecoder().decode(HalfTurn.self, from: $0) } }
 
-    /// The turn as it stands when it was cut: each call of the last round says what became of it. With `person` somebody pressed Stop.
+    /// The turn as it stands when it was cut: each call of the last round says what became of it. With `person` somebody pressed Stop, and
+    /// nothing goes on by itself, so a call that made something may have been done even when a second one would change nothing.
     func cut(person: Bool = false) -> HalfTurn {
         var t = self
         for i in t.steps.indices {
             switch t.steps[i].state {
             case .waiting: t.steps[i].state = .skipped; t.steps[i].result = "Stopped."
+            case .running where t.steps[i].repeats == false || person && t.steps[i].repeats == true && CutStep.changes.contains(t.steps[i].tool):
+                t.steps[i].state = .unsure; t.steps[i].result = CutStep.line
             case .running where person: t.steps[i].state = .skipped; t.steps[i].result = "Stopped."
-            case .running where t.steps[i].repeats == true: t.steps[i].state = .failed; t.steps[i].result = CutStep.stopped
-            case .running: t.steps[i].state = .unsure; t.steps[i].result = CutStep.line
+            case .running: t.steps[i].state = .failed; t.steps[i].result = CutStep.stopped
             default: break
             }
         }
@@ -60,6 +62,9 @@ nonisolated enum CutStep {
     /// They make something in the chat only, or look themselves whether it is there already. The computer knows its jobs by their numbers.
     /// An event is not among them, as on Android: the calendar of iOS may let Caboose add without letting it look.
     private static let harmless = Set(["code_run", "image_generate", "ui_show", "research", "browser_read", "app_status", "document_write", "bill_read", "letter_read", "calendar_change", "reminder_add"]).union(ComputerTools.names)
+
+    /// A second time changes nothing, but the first time did.
+    static let changes = Set(["calendar_add", "calendar_change", "reminder_add"])
 
     /// Whether the call can be made a second time without a second thing coming of it. `presses`: the parts of a job can press buttons on pages.
     static func repeats(_ tool: String, _ arguments: String, marked: Bool, presses: Bool) -> Bool {

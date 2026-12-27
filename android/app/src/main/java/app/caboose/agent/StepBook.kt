@@ -2,6 +2,8 @@ package app.caboose.agent
 
 import androidx.room.withTransaction
 import app.caboose.data.AppDb
+import app.caboose.data.Message
+import app.caboose.data.TurnLog
 import app.caboose.data.WorkStep
 import app.caboose.net.Json
 import kotlinx.serialization.decodeFromString
@@ -32,8 +34,8 @@ class StepBook(private val db: AppDb, val work: String, private val clock: () ->
     fun unsure(key: String): Boolean = rows[key]?.state == WorkStep.BEGUN
 
     /** Written before the call runs. [repeats]: it may simply be done again when it is cut. */
-    suspend fun begin(key: String, step: ToolStep, repeats: Boolean) =
-        keep(dao.begin(work, key, if (repeats) WorkStep.REPEATS else WorkStep.BEGUN, Json.encodeToString(KeepRules.saved(step)), clock()))
+    suspend fun begin(key: String, step: ToolStep, repeats: Boolean, log: KeptLog) =
+        keep(db.withTransaction { log.keep(); dao.begin(work, key, if (repeats) WorkStep.REPEATS else WorkStep.BEGUN, Json.encodeToString(KeepRules.saved(step)), clock()) })
 
     /** The words before the calls of a round, and the calls: what the model has said is there before anything of it is done. */
     suspend fun said(log: KeptLog) = log.keep()
@@ -108,9 +110,28 @@ object CutStep {
     fun repeats(def: ToolDef, args: String, presses: Boolean): Boolean =
         RunCheck.reads(def.name, RunCheck.op(args), def.reads == true, billed = false) || def.name in harmless || def.name == "delegate" && !presses
 
+    private const val STOPPED_BY_PERSON = "Stopped."
+    /** A second time changes nothing, but the first time did. */
+    private val changes = setOf(app.caboose.calendar.CalendarAdd.NAME, app.caboose.calendar.CalendarChange.NAME, app.caboose.remind.Reminders.NAME)
+    /** [s] as it stands in the chat when its answer was stopped. A call that was on its way may have been done. [closed]: the process ended, and what goes on after it finds what was made. */
+    fun stopped(s: ToolStep, closed: String? = null): ToolStep = when {
+        s.status == "waiting" -> s.copy(status = "denied", result = STOPPED_BY_PERSON, decision = "skipped")
+        s.status != "running" -> s
+        s.repeats == false || closed == null && s.repeats == true && KeepRules.tool(s.name) in changes -> unsure(s)
+        else -> s.copy(status = "failed", result = closed ?: STOPPED_BY_PERSON)
+    }
+    /** [was] after a tap on Do it again that ended as [now]. Without a yes nobody knows more than before. */
+    fun again(was: ToolStep, now: ToolStep) = if (was.status == UNSURE && now.status == "denied") was else now
+
     fun unsure(s: ToolStep) = s.copy(status = UNSURE, result = LINE, keep = null)
     /** The call [name] with [args] is one of [steps] that nobody can tell about. */
     fun open(steps: List<ToolStep>, name: String, args: String): Boolean = steps.any { it.status == UNSURE && it.name == name && same(it.args, args) }
+    /** The calls of the turns that the newest of [messages] goes on with that nobody can tell about: of the question that was cut, and of each time somebody went on since. */
+    fun cut(messages: List<Message>, logs: Map<Long, TurnLog>): List<KeptCall> {
+        val asked = messages.filter { it.role == "user" }.asReversed(); val on = asked.takeWhile { it.content == Fault.GO_ON }.size
+        return asked.take(if (on == 0) 0 else on + 1).mapNotNull { logs[it.id]?.let { l -> KeptTurn.decode(l.rounds) } }.flatMap { it.rounds }.flatMap { it.calls }.filter { it.result == TOLD }
+    }
+    fun told(calls: List<KeptCall>, name: String, args: String) = calls.any { it.name == name && same(it.args, args) }
     private fun same(a: String, b: String): Boolean {
         fun read(s: String) = runCatching { Json.parseToJsonElement(s.ifBlank { "{}" }) }.getOrNull()
         return a == b || read(a).let { it != null && it == read(b) }

@@ -59,6 +59,8 @@ data class ToolStep(
     val said: String = "",
     /** The call changed or made what it was for. A tool can also end well with the reason why it did nothing, see [StepWords]. Null in a step that was saved before this was known. */
     val acted: Boolean? = null,
+    /** Set when the call itself begins: whether it can be made a second time without a second thing coming of it, see [CutStep.repeats]. */
+    val repeats: Boolean? = null,
 )
 
 /** [model] is the chat's model; [step] changes the running tool step. */

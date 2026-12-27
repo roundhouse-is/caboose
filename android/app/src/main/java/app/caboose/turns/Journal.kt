@@ -1,5 +1,6 @@
 package app.caboose.turns
 
+import app.caboose.agent.CutStep
 import app.caboose.agent.Fault
 import app.caboose.agent.KeepRules
 import app.caboose.agent.ToolStep
@@ -42,14 +43,14 @@ class Journal(private val dir: File, private val run: String = RUN) {
         next.renameTo(f)
     }
 
-    /** Writes what [live] shows about once a second, and at once when words were taken back, until it is cancelled. A fault of the disk does not touch the answer. */
+    /** Writes what [live] shows about once a second, and at once when words were taken back or a call begins or ends, until it is cancelled. A fault of the disk does not touch the answer. */
     suspend fun follow(chat: String, live: StateFlow<LiveTurn?>, tag: String? = null, cost: () -> Double? = { null }) {
         var last: OpenAnswer? = null
         while (true) {
             val now = live.value.let { OpenAnswer(chat, it?.text.orEmpty(), it?.steps.orEmpty(), tag, cost(), it?.kept, it?.docs.orEmpty().filter { d -> d.busy && d.doc == null }) }
             if (now != last) { runCatching { write(now) }; last = now }
             val words = now.text
-            withTimeoutOrNull(EVERY_MS) { live.first { !it?.text.orEmpty().startsWith(words) } }
+            withTimeoutOrNull(EVERY_MS) { live.first { !it?.text.orEmpty().startsWith(words) || it?.kept != now.kept } }
         }
     }
 
@@ -70,7 +71,7 @@ class Journal(private val dir: File, private val run: String = RUN) {
 
         /** A step that was going on when the process ended. Whether it was done is not known, and must not be claimed. */
         fun settle(s: ToolStep): ToolStep = when (s.status) {
-            "running" -> s.copy(status = "failed", result = CLOSED)
+            "running" -> CutStep.stopped(s, CLOSED)
             "waiting" -> s.copy(status = "denied", result = "Caboose was closed before you answered, so it was not done.", decision = "skipped")
             else -> s
         }

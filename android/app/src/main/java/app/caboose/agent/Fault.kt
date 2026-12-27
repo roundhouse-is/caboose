@@ -3,9 +3,11 @@ package app.caboose.agent
 import app.caboose.documents.DocCard
 import app.caboose.net.told
 import app.caboose.data.Message
+import app.caboose.net.Json
 import app.caboose.net.PhotoRefused
 import app.caboose.net.SameSign
 import app.caboose.net.ServiceFault
+import kotlinx.serialization.decodeFromString
 
 /** The row that says why a turn has no answer, or only part of one. It comes after what was kept, so Try again is at the end. */
 object Fault {
@@ -56,13 +58,15 @@ object Fault {
     const val GO_ON = "Go on from where you stopped."
 
     /**
-     * Whether going on from [m] makes sense: it cut off an answer that has words or a document, and not because the server would not let it through.
+     * Whether going on from [m] makes sense: it cut off an answer that has words, a document or a step of which nobody knows, and not because the server would not let it through.
      * Never for an added answer: the next message goes to the usual model, which did not write it.
      */
     fun canGoOn(all: List<Message>, m: Message): Boolean {
         if (m.kind != "error" || m.mediaPath != CUT || m.content == cut("content_filter")) return false
         val before = all.subList(0, all.indexOfFirst { it.id == m.id }.coerceAtLeast(0))
         if (before.takeLastWhile { it.role != "user" }.any { DocCard.of(it)?.whole == false }) return true
+        // Asked anew, a step that may have been done would be done again.
+        if (before.lastOrNull { it.role != "system" }?.takeIf { it.role == "assistant" }?.let { it.toolJson?.let { j -> runCatching { Json.decodeFromString<List<ToolStep>>(j) }.getOrNull() } }.orEmpty().any { it.status == CutStep.UNSURE }) return true
         return before.lastOrNull { it.role != "system" }?.let { it.role == "assistant" && it.kind == "text" && it.content.isNotBlank() } == true
     }
 
