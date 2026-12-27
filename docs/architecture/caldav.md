@@ -69,7 +69,7 @@ Reading is bounded to the requested window, at most 366 days and 60 events, like
 
 A calendar through an account joins the same `calendar_read` and `calendar_add` tools as the phone's calendars, with the same card, checks, conflict look and 40-event limit. On iPhone the add-card clash look includes account and Proton calendars; on Android it includes account calendars and Proton links as well (`CalendarAdd.near`). Adding or changing an event always goes through the usual approval (ADR 0003), and the card names the target calendar. The model names a calendar or Caboose picks the one used before, then a writable one; read-only calendars are left out of writes. A named read-only calendar is not written to.
 
-A remote event is changed in place, see [change, move and take out](calendar-events.md#change-move-and-take-out). `calendar_add` no longer takes a `uid`. Undo of what was added deletes only what that call added, using the stored address and ETag. The phone's own calendars are still used when they are allowed and the person has not named a calendar of an account.
+A remote event is changed in place, see [change, move and take out](calendar-events.md#change-move-and-take-out). `calendar_add` no longer takes a `uid`. Undo of what was added deletes only what that call added, using the stored address and ETag, see [cards from before 0.21.0](calendar-events.md#cards-from-before-0210). The phone's own calendars are still used when they are allowed and the person has not named a calendar of an account.
 
 ## Proton share links
 

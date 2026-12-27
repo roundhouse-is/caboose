@@ -205,3 +205,4 @@ Entries from December 2026.
 - [A voice for the language that is spoken](26-a-voice-for-the-language.md)
 - ["Take the bicycle out" changes the picture](26-take-it-out-of-the-picture.md)
 - [Take the bicycle out changes the picture](26-take-it-out-of-the-picture.md)
+- [Undo on an old card keeps what is yours](27-undo-on-old-cards.md)

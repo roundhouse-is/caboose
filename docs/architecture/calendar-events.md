@@ -122,7 +122,20 @@ The same day is also read through `Moments.between(from, to)`, a pure function o
 
 ## Undo
 
-For a calendar through a mail account, the event's address and ETag are kept, so Undo deletes only the object this call added. On both phones, each id of a phone calendar is deleted only while title and start are as they were written. The event's own address takes no conditions, so the delete goes to the list of events with the id as one of them. The row of the chat that held **Undo** then becomes a note, shown below the answer that added the events and kept there. The kept turn is changed too: the result of that `calendar_add` call, found by the call id that each written event carries, now says "Added, but the user took it out of the calendar again." When only some could be taken out, it names those that are still there. Only a stored result changes, so the system prompt and the tool block stay as they were.
+For a calendar through a mail account, the event's address and ETag are kept, so Undo deletes only the object this call added, and only while nobody changed it. A server that gives no ETag after the write is asked for it. An event on the phone that has other people or repeats by now is no longer what Caboose added, and it stays. On Android each id of a phone calendar is also deleted only while title and start are as they were written. The event's own address takes no conditions, so the delete goes to the list of events with the id as one of them. The row of the chat that held **Undo** then becomes a note, shown below the answer that added the events and kept there. The kept turn is changed too: the result of that `calendar_add` call, found by the call id that each written event carries, now says "Added, but the user took it out of the calendar again." When only some could be taken out, it names those that are still there. Only a stored result changes, so the system prompt and the tool block stay as they were.
+
+### Cards from before 0.21.0
+
+Up to 0.20.0, `calendar_add` could also change an event of an account, and its card then said "Added 1 event" as for a new one. How the event was before is kept nowhere, so such a change cannot be put back, and a delete would take the person's own event.
+
+| The old card | Proof that Caboose added it | Undo |
+|---|---|---|
+| Event on the phone | Old versions only added there | Takes it out |
+| Event through an account, its `uid` ends in `@caboose`, and the call named no `uid` | Each version made the `uid` of a new event that way | Takes it out. Without a stored ETag the event is looked at first |
+| Any other event through an account | None | Not offered. On a card with several events, the others are taken out and this one stays |
+| Any event through an account, on iPhone after a restart | None. The way back was held in memory only | Not offered |
+
+Where a tap still comes, nothing is deleted, and one line says that the event was changed before 0.21.0 and has to be changed back in the calendar. `CalendarAdd.undoes` decides it, and the cases are the rows of a real 0.20.0 in `calendar-cards-0200.json`.
 
 ## On iPhone
 
