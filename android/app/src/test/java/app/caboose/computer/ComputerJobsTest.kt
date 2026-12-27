@@ -134,7 +134,8 @@ class ComputerJobsTest {
 
     private val dir by lazy { File(tmp.newFolder(), "computer") }
     private val heard = CopyOnWriteArrayList<String>()
-    private fun desk(line: ComputerLine): Pair<ComputerStore, ComputerDesk> {
+    /** The app has one store for a folder. A test with several desks at once gives each a folder of its own, since a store still writes after the end came. */
+    private fun desk(line: ComputerLine, dir: File = this.dir): Pair<ComputerStore, ComputerDesk> {
         val store = ComputerStore(dir, PlainBox())
         if (store.book["c-1"] == null) store.connected("c-1", store.meets("c-1", "key-1", typed = false), hello, now)
         return store to ComputerDesk(store, "c-1", { _, _ -> line }, ended = { w, _ -> heard += w }) { now }
@@ -163,11 +164,11 @@ class ComputerJobsTest {
     }
 
     @Test fun autoModeSaysYesAndWithoutItThePersonIsAsked() = soon {
-        val auto = Computer(); (run(desk(auto).second.also { it.refresh() }, auto = true).start(sort, "Holiday") as JobRun.End.Over)
+        val auto = Computer(); (run(desk(auto, tmp.newFolder()).second.also { it.refresh() }, auto = true).start(sort, "Holiday") as JobRun.End.Over)
         assertEquals(listOf(true to true), auto.allows()); assertTrue(note!!.byRule)
-        val tap = Computer(); run(desk(tap).second.also { it.refresh() }) { true }.start(sort, "Holiday") as JobRun.End.Over
+        val tap = Computer(); run(desk(tap, tmp.newFolder()).second.also { it.refresh() }) { true }.start(sort, "Holiday") as JobRun.End.Over
         assertEquals(listOf(true to false), tap.allows()); assertFalse(note!!.byRule)
-        val no = Computer(); val end = run(desk(no).second.also { it.refresh() }) { false }.start(sort, "Holiday") as JobRun.End.Over
+        val no = Computer(); val end = run(desk(no, tmp.newFolder()).second.also { it.refresh() }) { false }.start(sort, "Holiday") as JobRun.End.Over
         assertEquals(listOf(false to false), no.allows()); assertEquals("You said no, so nothing was done.", JobFace.of(end.note, end.work, here = true, paired = true, now).lines[0])
     }
 
@@ -243,7 +244,7 @@ class ComputerJobsTest {
     /** The computer did it, and the line broke before it could say so. */
     @Test fun aYesWithoutAnAnswerIsNotSaidToHaveDoneNothing() = soon {
         for (auto in listOf(false, true)) {
-            val pc = Computer(); val (_, desk) = desk(pc); desk.refresh(); pc.deaf = { it is ComputerCall.Allow }; pc.quiet = true
+            val pc = Computer(); val (_, desk) = desk(pc, tmp.newFolder()); desk.refresh(); pc.deaf = { it is ComputerCall.Allow }; pc.quiet = true
             val end = run(desk, auto) { if (auto) null else true }.start(sort, "Holiday") as JobRun.End.Waits
             assertTrue("$auto", end.lost)
         }
