@@ -38,8 +38,6 @@ final class PictureShotsUITests: ScreenTest {
 
     private func tour(_ size: String) {
         launch(size, "pictures")
-        seen("A chair with a broken leg on a wooden table.")
-
         reach("A blurry photo of a receipt or a label.")
         let more = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'More for the paper A blurry photo'")).firstMatch
         XCTAssert(more.waitForExistence(timeout: patience), "the unsure paper has its menu")
@@ -48,6 +46,8 @@ final class PictureShotsUITests: ScreenTest {
         lightAndDark { shot("ios-pictures-unsure-\($0)-\(size)") }
         app.buttons["Close"].firstMatch.tap()
         XCTAssert(button("Read it as a paper").waitForNonExistence(timeout: patience))
+        // It stands below the other one, in the largest text under the edge of the screen.
+        reach("A chair with a broken leg on a wooden table.")
 
         launch(size, "thing")
         XCTAssert(app.navigationBars["Picture"].waitForExistence(timeout: patience), "the thing page is called Picture")
