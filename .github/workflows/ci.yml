@@ -196,15 +196,30 @@ jobs:
       DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
       HOMEBREW_NO_AUTO_UPDATE: "1"
       HOMEBREW_NO_INSTALL_CLEANUP: "1"
+      # The steps below fetch the line or build it once, so no make command builds it again.
+      IOS_LINE_READY: "1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: XcodeGen
         run: command -v xcodegen || brew install xcodegen
-      # The line to a computer is written in Rust. rustup takes the version from line/rust-toolchain.toml. The machines of
+      - name: Xcode version
+        id: xcode
+        run: echo "version=$(xcodebuild -version | tr -s ' \n' '--')" >> "$GITHUB_OUTPUT"
+      # The line to a computer, built. It took 9 to 16 minutes of each run and seldom changes. The key holds every file
+      # of line/, among them the version of Rust, the flags in the Makefile and the Xcode, and it has no restore-keys:
+      # a library of other sources is never taken. The job `line` keeps nothing and builds from the start.
+      - name: The line of an earlier run
+        id: line
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ios/build/libComputerLineFFI-*.a
+          key: line-${{ runner.os }}-${{ steps.xcode.outputs.version }}-${{ hashFiles('line/**', 'Makefile') }}
+      # The line is written in Rust. rustup takes the version from line/rust-toolchain.toml. The machines of
       # GitHub have it. One that has none gets this version, and a file with another sum ends the job here.
       - name: Rust
+        if: steps.line.outputs.cache-hit != 'true'
         env:
           RUSTUP: "1.29.4"
           RUSTUP_SHA256: 217d1f3386b158fa54c14e234bf59b060abfb955d511e2603e94ace0467796f8
@@ -225,9 +240,16 @@ jobs:
           key: swiftpm-${{ runner.os }}-${{ hashFiles('ios/Hearing/Package.swift', 'ios/**/Package.resolved') }}
           # Only the downloaded packages may come from an older key. They are checked by sum, so they cannot hide a break.
           restore-keys: swiftpm-${{ runner.os }}-
-      - name: Xcode version
-        id: xcode
-        run: echo "version=$(xcodebuild -version | tr -s ' \n' '--')" >> "$GITHUB_OUTPUT"
+      - name: Build the line
+        if: steps.line.outputs.cache-hit != 'true'
+        run: make line/ios
+      # Kept at once and not at the end of the job, so that a red test does not cost the next run the same build.
+      - name: Keep the line
+        if: steps.line.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ios/build/libComputerLineFFI-*.a
+          key: ${{ steps.line.outputs.cache-primary-key }}
       # What the compiler made. The key holds every file of ios/ and line/, WHATS-NEW.md and the shared fonts and test cases, and has no restore-keys: a build of
       # other sources is never taken, so a stale product cannot hide a break. A run of the same sources again,
       # such as the push to main of a pull request that was up to date, starts from the finished build.

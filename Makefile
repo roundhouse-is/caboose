@@ -184,7 +184,8 @@ line/take: ## Copy the layer from the desktop project (DESKTOP=its folder, AT=th
 
 ##@ iPhone (on a Mac)
 
-ios/generate: line/ios ios/project ## Build the line to a computer and make the Xcode project from ios/project.yml
+# IOS_LINE_READY=1 takes the libraries that are in ios/build already. The checks on GitHub set it.
+ios/generate: $(if $(IOS_LINE_READY),,line/ios) ios/project ## Build the line to a computer and make the Xcode project from ios/project.yml
 
 # All that a release needs: it has no line to a computer.
 ios/project:
