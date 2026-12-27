@@ -4090,10 +4090,10 @@ enum Debug {
         router.path = mode.hasPrefix("chat") ? [.chat(router.model(chat))] : mode.hasPrefix("files") ? [.files] : [.folder(f.id)]
     }
 
-    /// Seeds invented folders for the tidy-folder UI tests and screenshots (`CABOOSE_SEED_TIDY=move|pick|join|tidy|new|new-trip|new-health|new-closed`).
+    /// Seeds invented folders for the tidy-folder UI tests and screenshots (`CABOOSE_SEED_TIDY=move|pick|join|tidy|tidy-question|new|new-trip|new-health|new-closed`).
     @MainActor
     static func seedTidy(_ app: AppModel, router: Router) {
-        guard let mode = tidySeed, ["move", "pick", "join", "tidy", "receipts", "chat", "empty", "new", "new-trip", "new-health", "new-closed", "mail", "mail-shopping"].contains(mode) else { return }
+        guard let mode = tidySeed, ["move", "pick", "join", "tidy", "tidy-question", "receipts", "chat", "empty", "new", "new-trip", "new-health", "new-closed", "mail", "mail-shopping"].contains(mode) else { return }
         if let look = env["CABOOSE_SEED_THEME"]?.lowercased(), let l = Settings.Look(rawValue: look) { app.settings.look = l }
         if !app.ready, env["CABOOSE_SERVER_URL"] == nil {
             app.settings.servers = [ModelServer(url: "http://127.0.0.1:1", name: "Example AI")]
@@ -4147,7 +4147,7 @@ enum Debug {
             saver(papers, [garage], [n1])
             saver(car, [carMail], [n2, step])
             router.path = [.folder(papers.id)]
-        case "tidy":
+        case "tidy", "tidy-question":
             let trip = folder("Trip to Lyon"), car = folder("Car service", created: now.addingTimeInterval(-9))
             _ = folder("Old taxi papers", state: .closed, created: now.addingTimeInterval(-20))
             let garage = mail(1, trip, "service@garage-nordlicht.example", "Garage Nordlicht", "Service due for CA-8841", "2026-12-10T09:00:00Z", "<garage@nordlicht.example>", "Your car CA-8841 is due for service at the garage in Lyon.")
@@ -4167,6 +4167,17 @@ enum Debug {
             c2.yours = false
             saver(trip, [garage, taxi, hotel], [e1, returnTrain, e2, e3, e4])
             saver(car, [carMail], [c1, c2])
+            if mode == "tidy-question" {
+                let chat = Chat(title: "Tidy my folders", system: "")
+                chat.folder = trip.id
+                ctx.insert(chat)
+                let q = Entry(order: 0, role: .user, text: "Tidy up my folders")
+                q.chat = chat; ctx.insert(q)
+                let card = Entry(order: 1, role: .assistant, kind: .folder, text: FolderTool.tidyCard(2))
+                card.chat = chat; ctx.insert(card)
+                try? ctx.save()
+                router.asking(trip.id).pending = chat.id
+            }
             router.path = [.folder(trip.id)]
         case "pick":
             let wash = folder("Washing machine"), car = folder("Car service", created: now.addingTimeInterval(-9))

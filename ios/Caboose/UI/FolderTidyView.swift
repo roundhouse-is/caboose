@@ -29,6 +29,22 @@ private func whereTo(_ p: TidyProposal) -> String {
     }
 }
 
+/// The suggestions of a Tidy page and the answers given so far. iOS builds what a cover over a sheet shows anew when the app is sent away,
+/// so the card that opens the cover holds this, and nothing is lost.
+@Observable final class TidyList {
+    var loading = true
+    var proposals: [TidyProposal] = []
+    var ticks = Set<String>()
+    var done: TidyReceipt?
+    var noModel = false
+    var fault = ""
+    var seen = 0
+    var of = 0
+    var reload = 0
+    /// The `reload` that was read.
+    var read: Int?
+}
+
 /// The Tidy up page: one list, each row set to its change or to keep, with reasons and one Undo after Make changes.
 /// A page on the way back, so a look at a mail or a folder lies over it and leads back to the answers given so far.
 struct FolderTidyView: View {
@@ -36,22 +52,27 @@ struct FolderTidyView: View {
     let focus: UUID?
     /// Closes it where it is no page of the way back: over the sheet of a question.
     var close: (() -> Void)? = nil
+    /// Sends a looked-at mail or folder to the cover's own way back.
+    var look: ((Router.Page) -> Void)? = nil
     private var all: Bool { focus == nil }
     @Environment(AppModel.self) private var app
     @Environment(Router.self) private var router
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var type
-    @State private var loading = true
-    @State private var proposals: [TidyProposal] = []
-    @State private var ticks = Set<String>()
-    @State private var done: TidyReceipt?
-    @State private var noModel = false
-    @State private var fault = ""
-    @State private var seen = 0
-    @State private var of = 0
-    @State private var reload = 0
-    /// The `reload` that was read.
-    @State private var read: Int?
+    /// What the list knows. A cover keeps it outside, see `TidyList`.
+    var held: TidyList? = nil
+    @State private var own = TidyList()
+    private var list: TidyList { held ?? own }
+    private var loading: Bool { get { list.loading } nonmutating set { list.loading = newValue } }
+    private var proposals: [TidyProposal] { get { list.proposals } nonmutating set { list.proposals = newValue } }
+    private var ticks: Set<String> { get { list.ticks } nonmutating set { list.ticks = newValue } }
+    private var done: TidyReceipt? { get { list.done } nonmutating set { list.done = newValue } }
+    private var noModel: Bool { get { list.noModel } nonmutating set { list.noModel = newValue } }
+    private var fault: String { get { list.fault } nonmutating set { list.fault = newValue } }
+    private var seen: Int { get { list.seen } nonmutating set { list.seen = newValue } }
+    private var of: Int { get { list.of } nonmutating set { list.of = newValue } }
+    private var reload: Int { get { list.reload } nonmutating set { list.reload = newValue } }
+    private var read: Int? { get { list.read } nonmutating set { list.read = newValue } }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -185,12 +206,12 @@ struct FolderTidyView: View {
             }
             loading = true; done = nil; noModel = false; fault = ""; proposals = []; ticks = []; seen = 0; of = 1
             let unread = FolderDesk.Down(), w = app.folders.work(unread)
-            let list = await w.tidy(focus, progress: { d, t in
+            let found = await w.tidy(focus, progress: { d, t in
                 Task { @MainActor in seen = d; of = t }
             })
-            if let why = FolderDesk.tidyFault(away: w.serverUnreachable(), unread: unread.value, list) {
+            if let why = FolderDesk.tidyFault(away: w.serverUnreachable(), unread: unread.value, found) {
                 fault = why; proposals = []; ticks = []
-            } else if !tidyAvailable(app) { noModel = true; proposals = [] } else { proposals = list; ticks = Set(list.map(\.key)); if of <= 0 { of = 1 }; seen = of }
+            } else if !tidyAvailable(app) { noModel = true; proposals = [] } else { proposals = found; ticks = Set(found.map(\.key)); if of <= 0 { of = 1 }; seen = of }
             loading = false; if !Task.isCancelled { read = reload }
         }
         .onChange(of: app.folders.tidyAll, initial: true) { _, phase in
@@ -216,8 +237,11 @@ struct FolderTidyView: View {
     private func row(_ p: TidyProposal) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Button {
-                close?()
-                router.path.append(p.mailId != 0 ? .mail(FolderPlace(folder: p.folderId, mail: p.mailId)) : .folder(p.folderId))
+                let page: Router.Page = p.mailId != 0 ? .mail(FolderPlace(folder: p.folderId, mail: p.mailId)) : .folder(p.folderId)
+                if let look { look(page) } else {
+                    close?()
+                    router.path.append(page)
+                }
             } label: {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(p.title).voice(.strong).fixedSize(horizontal: false, vertical: true)

@@ -206,4 +206,22 @@ import Testing
         #expect([TidyVerb.move, .takeOut, .putTogether, .split, .close].map(FolderTidy.keepWord) == ["Keep here", "Keep in this folder", "Keep apart", "Keep whole", "Keep open"])
         #expect(FolderTidy.doneSummary([.takeOut], kept: 1) == "1 taken out, 1 kept.")
     }
+
+    /// The pages that a look opens inside the cover of the Tidy list go on the cover's own way back, and the router of the app keeps its hooks.
+    @Test func aCoverRouterHasItsOwnPathAndLeavesTheHooksOfTheApp() throws {
+        let a = AppModel(store: try Store.temporary(), defaults: UserDefaults(suiteName: "tidy-\(UUID().uuidString)")!, secrets: Secrets(saved: false))
+        let root = Router(a), cover = Router(a, over: root), id = UUID()
+        cover.path.append(.folder(id))
+        #expect(cover.path == [.folder(id)] && root.path.isEmpty)
+        let chat = Chat(title: "A chat", system: "")
+        root.path.append(.chat(root.model(chat)))
+        #expect(a.viewing?(chat.id) == true && a.viewing?(id) == false)
+        // A chat that is open in the cover is being viewed too, and one that still answers is found again after the cover is gone.
+        let other = Chat(title: "In the cover", system: ""), model = cover.model(other)
+        cover.path.append(.chat(model))
+        #expect(a.viewing?(other.id) == true && root.activeChats.contains(model))
+        cover.hold(model)
+        cover.path = []
+        #expect(root.activeChats.contains(model))
+    }
 }

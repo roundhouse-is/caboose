@@ -799,16 +799,37 @@ struct FolderShelf: View {
 /// The card a tidy in a chat shows: how many changes to look at, and the way to the list.
 struct TidyChatCard: View {
     let count: Int
+    @Environment(AppModel.self) private var app
     @Environment(Router.self) private var router
     @Environment(\.dynamicTypeSize) private var type
-    @State private var open = false
+    @State private var over: Over?
+    /// What the cover shows lives here, see `TidyList`.
+    struct Over: Identifiable { let router: Router, list = TidyList(); var id: ObjectIdentifier { ObjectIdentifier(router) } }
+    /// A chat that still answers goes on without the cover.
+    private func leave() { over?.router.path = []; over = nil }
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(count == 0 ? "Your folders look right. Nothing to change." : "Tidy up: \(count) \(count == 1 ? "change" : "changes") to look at").voice(.strong).fixedSize(horizontal: false, vertical: true)
-            Button("Look at the changes") { if router.exchange == nil { router.path.append(.tidy(nil)) } else { open = true } }.buttonStyle(OutlineButton())
+            Button("Look at the changes") { if router.exchange == nil { router.path.append(.tidy(nil)) } else { over = Over(router: Router(app, over: router)) } }.buttonStyle(OutlineButton())
         }
         .padding(14).frame(maxWidth: .infinity, alignment: .leading).card()
         // The sheet of a question hides the pages under it, so there the list lies over the sheet.
-        .fullScreenCover(isPresented: $open) { NavigationStack { FolderTidyView(focus: nil) { open = false } } }
+        .fullScreenCover(item: Binding { over } set: { if $0 == nil { leave() } }) { TidyCover(over: $0, close: leave) }
+    }
+}
+
+/// The list over the sheet of a question, with a router of its own: what is looked at there lies over the list, and Back leads to it.
+private struct TidyCover: View {
+    let over: TidyChatCard.Over, close: () -> Void
+    @State private var path: [Router.Page]
+    init(over: TidyChatCard.Over, close: @escaping () -> Void) { self.over = over; self.close = close; _path = State(initialValue: over.router.path) }
+    var body: some View {
+        NavigationStack(path: $path) {
+            FolderTidyView(focus: nil, close: close, look: { path.append($0) }, held: over.list)
+                .navigationDestination(for: Router.Page.self) { Router.pageView($0, router: over.router) }
+        }
+        .environment(over.router)
+        .onChange(of: path) { over.router.path = path }
+        .onChange(of: over.router.path) { path = over.router.path }
     }
 }

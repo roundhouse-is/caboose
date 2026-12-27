@@ -124,6 +124,42 @@ final class FolderTidyUITests: ScreenTest {
         seen("Make 1 change, keep 1")
     }
 
+    /// A look from the Tidy card in a question is a way out of the list: back leads to it, with the answers that were given.
+    func testALookAtARowFromTheCardInAQuestionKeepsTheAnswers() {
+        launch(seed: "tidy-question")
+        seen("Tidy up: 2 changes to look at")
+        tap("Look at the changes")
+        seen("2 suggestions. Nothing changes until you say so.")
+        choice(true, "takeout:").tap()
+        seen("Make 1 change, keep 1")
+        app.buttons.matching(NSPredicate(format: "label CONTAINS 'Dated 2 November 2026'")).firstMatch.tap()
+        let make = button("Make 1 change")
+        XCTAssert(make.waitForNonExistence(timeout: patience), "the mail is not on the screen")
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        seen("Make 1 change, keep 1")
+    }
+
+    /// The app sent away while a mail lies over the list: the mail is still there, and every way back is too.
+    func testAwayAndBackInTheListOverAQuestion() {
+        launch(seed: "tidy-question")
+        tap("Look at the changes")
+        choice(true, "takeout:").tap()
+        app.buttons.matching(NSPredicate(format: "label CONTAINS 'Dated 2 November 2026'")).firstMatch.tap()
+        let make = button("Make 1 change")
+        XCTAssert(make.waitForNonExistence(timeout: patience), "the mail is not on the screen")
+        XCUIDevice.shared.press(.home)
+        XCTAssert(app.wait(for: .runningBackground, timeout: patience) || app.state == .runningBackgroundSuspended)
+        app.activate()
+        XCTAssert(app.wait(for: .runningForeground, timeout: patience))
+        XCTAssertFalse(make.exists, "the mail is still on the screen")
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        seen("Make 1 change, keep 1")
+        tap("Back")
+        seen("Tidy up: 2 changes to look at")
+        tap("Look at the changes")
+        seen("2 suggestions. Nothing changes until you say so.")
+    }
+
     func testHiddenWithoutADecisionModel() {
         launch(decision: false)
         tap("More for this folder")

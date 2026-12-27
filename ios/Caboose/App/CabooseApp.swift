@@ -46,7 +46,7 @@ extension ChatModel: Hashable {
     private var chats: [ChatModel] {
         let inPath = path.compactMap { if case .chat(let c) = $0 { c } else { nil } }
         let held = temporary.flatMap { t in inPath.contains(t) ? nil : t }
-        return running + [held].compactMap(\.self) + inPath
+        return running + [held].compactMap(\.self) + inPath + (cover.map { $0.chats + [$0.exchange].compactMap(\.self) } ?? [])
     }
     var activeChats: [ChatModel] { chats }
     /// Chats that were left while an answer was still coming. It goes on, and opening the chat again shows it.
@@ -58,9 +58,13 @@ extension ChatModel: Hashable {
     private(set) var lastLeft: ReturnMark?
     /// Increments when Chats should scroll and move accessibility focus onto `lastLeft`.
     private(set) var returned = 0
+    /// The router of the app, when this one is that of a cover. What still answers when the cover goes is held there.
+    @ObservationIgnored private weak var under: Router?
+    /// The router of the cover that lies over the pages, see `TidyCover`.
+    @ObservationIgnored private weak var cover: Router?
     /// Keeps a chat whose answer began without being opened.
-    func hold(_ c: ChatModel) { running.removeAll { !$0.busy && $0.readsPeople == 0 }; if !running.contains(c) { running.append(c) } }
-    func isViewing(_ id: UUID) -> Bool { now?.chat?.id == id || exchange?.chat?.id == id }
+    func hold(_ c: ChatModel) { if let under { under.hold(c); return }; running.removeAll { !$0.busy && $0.readsPeople == 0 }; if !running.contains(c) { running.append(c) } }
+    func isViewing(_ id: UUID) -> Bool { now?.chat?.id == id || exchange?.chat?.id == id || cover?.isViewing(id) == true }
     func isWriting(_ chat: Chat) -> Bool { activeChats.contains { $0.chat?.id == chat.id && $0.busy && $0.work?.isCancelled != true } }
     func markReturned(_ mark: ReturnMark?) { lastLeft = mark; if mark != nil { returned += 1 } }
     func startLive(in chat: ChatModel, origin: LiveOrigin = .chat) {
@@ -155,8 +159,10 @@ extension ChatModel: Hashable {
         return a
     }
 
-    init(_ app: AppModel) {
+    /// With `over`, the router of a cover over the pages of that one, whose hooks stay.
+    init(_ app: AppModel, over: Router? = nil) {
         self.app = app; removal = Removal { app.store.delete($0) }
+        if let over { under = over; over.cover = self; return }
         app.research.hidden = { [weak self] in self?.deleted }
         app.warm.answering = { [weak self] in self?.answers ?? false }
         app.viewing = { [weak self] id in self?.isViewing(id) ?? false }
@@ -167,6 +173,9 @@ extension ChatModel: Hashable {
             guard let self, self.app.ready else { throw IntentFault.notSetUp }
             try self.grant(w)
         }
+    }
+    @ViewBuilder static func pageView(_ page: Page, router: Router) -> some View {
+        switch page { case .files: FilesView(); case .timetable: TimetableView(); case .run(let n): RunView(number: n); case .chat(let c): ChatScreen(chat: c).id(c.id); case .folder(let id): FolderPage(id: id); case .watch(let id): WatchPlaceView(id: id); case .mail(let p): FolderReading(place: p); case .newFolder: NewFolderPage(); case .bill(let p): BillCasePage(place: p); case .bills(let p): BillsSubPage(place: p); case .people(let p): PeoplePage(place: p); case .pack(let id): PackPage(id: id).id(id); case .folders: FoldersPage(); case .work(let id): FolderWorkAll(router.asking(id)); case .tidy(let id): FolderTidyView(focus: id) }
     }
     /// From a notice.
     static func show(_ chat: String, about: [String] = []) {
@@ -441,7 +450,7 @@ extension ChatModel: Hashable {
     /// After a start the app comes back to the chat that still has something to send.
     func start() { if let c = app.store.waits()?.chat { open(c) } else { new() } }
     /// The one that still answers or reads for Your people, or a new one.
-    func model(_ chat: Chat) -> ChatModel { running.first { $0.chat?.id == chat.id && ($0.busy || $0.readsPeople > 0) } ?? ChatModel(app, chat: chat) }
+    func model(_ chat: Chat) -> ChatModel { if let under { return under.model(chat) }; return running.first { $0.chat?.id == chat.id && ($0.busy || $0.readsPeople > 0) } ?? ChatModel(app, chat: chat) }
     /// At the opening, when the server answers: reads once more what was not read to its end for Your people, because the app was killed or nobody
     /// answered.
     func readPeople() {
@@ -772,7 +781,7 @@ struct RootView: View {
         Group {
             if app.ready, !app.greeting {
                 NavigationStack(path: $router.path) {
-                    ChatsView().navigationDestination(for: Router.Page.self) { switch $0 { case .files: FilesView(); case .timetable: TimetableView(); case .run(let n): RunView(number: n); case .chat(let c): ChatScreen(chat: c).id(c.id); case .folder(let id): FolderPage(id: id); case .watch(let id): WatchPlaceView(id: id); case .mail(let p): FolderReading(place: p); case .newFolder: NewFolderPage(); case .bill(let p): BillCasePage(place: p); case .bills(let p): BillsSubPage(place: p); case .people(let p): PeoplePage(place: p); case .pack(let id): PackPage(id: id).id(id); case .folders: FoldersPage(); case .work(let id): FolderWorkAll(router.asking(id)); case .tidy(let id): FolderTidyView(focus: id) } }
+                    ChatsView().navigationDestination(for: Router.Page.self) { Router.pageView($0, router: router) }
                 }
                 .onAppear {
                     #if DEBUG
