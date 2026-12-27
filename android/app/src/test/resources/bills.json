@@ -1200,7 +1200,19 @@
     {"id": "english-marks", "why": "Comma for the thousands.", "pages": [["Example Works", "Total £1,250.00", "IBAN: DE43 9990 0001 0000 1234 56"]], "expect": {"kind": "pay", "amount": "1250.00", "currency": "GBP", "sums": []}},
     {"id": "krona-gap", "why": "Swedish kronor are written with a gap, so nobody is asked.", "pages": [["Example Works", "Alla belopp i SEK", "Total 12 499,00 kr", "IBAN: DE43 9990 0001 0000 1234 56"]], "expect": {"kind": "pay", "amount": "12499.00", "currency": "SEK", "sums": []}},
     {"id": "dutch-total", "why": "What is to pay, in Dutch.", "pages": [["Example Works", "Betaal voor 3 januari 2027.", "Totaal te betalen € 45,00", "IBAN: DE43 9990 0001 0000 1234 56"]], "expect": {"kind": "pay", "amount": "45.00", "due": "2027-01-03"}},
-    {"id": "french-day", "why": "The day, in French.", "pages": [["Example Works", "À régler avant le 6 janvier 2027.", "Total à payer 73,44 €", "IBAN: DE43 9990 0001 0000 1234 56"]], "expect": {"kind": "pay", "amount": "73.44", "due": "2027-01-06"}}
+    {"id": "french-day", "why": "The day, in French.", "pages": [["Example Works", "À régler avant le 6 janvier 2027.", "Total à payer 73,44 €", "IBAN: DE43 9990 0001 0000 1234 56"]], "expect": {"kind": "pay", "amount": "73.44", "due": "2027-01-06"}},
+    {"id": "montant-a-payer", "why": "Montant à payer names what is to pay.", "pages": [["Example Works", "Montant à payer 1'250.00 €", "IBAN: DE43 9990 0001 0000 1234 56"]], "expect": {"kind": "pay", "amount": "1250.00", "currency": "EUR", "mark": "compare", "sums": []}},
+    {"id": "swiss-fr-dash", "why": "Swiss francs without cents, written with a dot and a dash.", "pages": [["Example Works", "Total Fr. 1'250.-", "IBAN: DE43 9990 0001 0000 1234 56"]], "expect": {"kind": "pay", "amount": "1250.00", "currency": "CHF", "mark": "compare", "sums": []}},
+    {"id": "montant-after-the-day", "why": "The sum for who pays too late is not the one to pay.", "pages": [["Régie Exemple", "Montant à payer 84,00 €", "Montant à payer après le 10 janvier : 94,00 €", "À régler avant le 10 janvier 2027"]], "expect": {"kind": "pay", "amount": "84.00", "mark": "compare"}},
+    {"id": "montant-when-late", "why": "The same beside another word for the sum to pay.", "pages": [["Régie Exemple", "Net à payer 84,00 €", "Montant à payer en cas de retard 94,00 €", "À régler avant le 10 janvier 2027"]], "expect": {"kind": "pay", "amount": "84.00", "mark": "compare"}},
+    {"id": "montant-then-rest", "why": "What is left after a payment in part goes before the whole.", "pages": [["Régie Exemple", "Montant à payer 100,00 €", "Acompte versé 20,00 €", "Reste à payer 80,00 €", "À régler avant le 10 janvier 2027"]], "expect": {"kind": "pay", "amount": "80.00"}},
+    {"id": "montant-paid-by-card", "why": "A receipt asks for nothing.", "pages": [["Boulangerie Exemple", "Montant à payer 12,50 €", "Payé par carte 12,50 €"]], "expect": {"kind": "nothing", "amount": null}},
+    {"id": "dash-range-of-days", "why": "A range of days is no sum.", "pages": [["Skischule Muster", "Total CHF 85.00", "Total für die Tage 12.- 14. Januar", "Zahlbar bis 05.01.2027", "IBAN CH44 3199 9123 0008 8901 2"]], "expect": {"kind": "pay", "amount": "85.00", "currency": "CHF"}},
+    {"id": "dash-friday", "why": "Fr. is also a Friday.", "pages": [["Skischule Muster", "Total CHF 85.00", "Total Kurs Fr. 12.- 14. Januar", "Zahlbar bis 05.01.2027", "IBAN CH44 3199 9123 0008 8901 2"]], "expect": {"kind": "pay", "amount": "85.00", "currency": "CHF"}},
+    {"id": "dash-floor", "why": "A floor is no sum.", "pages": [["Verwaltung Muster", "Betrag CHF 85.00", "Betrag für Wohnung im 3.-obersten Stock", "Zahlbar bis 05.01.2027", "IBAN CH44 3199 9123 0008 8901 2"]], "expect": {"kind": "pay", "amount": "85.00", "currency": "CHF"}},
+    {"id": "dash-reference", "why": "A number of a file is no sum.", "pages": [["Verwaltung Muster", "Betrag CHF 85.00", "Betrag zu Dossier 4711.- bitte angeben", "Zahlbar bis 05.01.2027", "IBAN CH44 3199 9123 0008 8901 2"]], "expect": {"kind": "pay", "amount": "85.00", "currency": "CHF"}},
+    {"id": "dash-lines-add", "why": "The lines above give the total.", "pages": [["Malerei Muster AG", "Arbeit Fr. 1'000.-", "Material Fr. 250.-", "Total Fr. 1'250.-", "Zahlbar bis 10.01.2027", "IBAN CH44 3199 9123 0008 8901 2"]], "expect": {"kind": "pay", "amount": "1250.00", "currency": "CHF", "mark": "adds"}},
+    {"id": "dash-discount", "why": "The sum after a discount.", "pages": [["Velo Muster", "Summe Fr. 200.-", "Rabatt Fr. 20.-", "Zu zahlen Fr. 180.-", "Zahlbar bis 10.01.2027", "IBAN CH44 3199 9123 0008 8901 2"]], "expect": {"kind": "pay", "amount": "180.00", "currency": "CHF"}}
   ],
   "sums": [
     {"line": "1.250,00 und 1,250.00 und 1'250.00 und 1’250.00", "cents": [125000, 125000, 125000, 125000]},
@@ -1221,7 +1233,19 @@
     {"line": "1 250", "cents": []},
     {"line": "1 250,- €", "cents": [125000], "behind": [25000]},
     {"line": "0,99 €", "cents": [99]},
-    {"line": "am 12, 14 Uhr", "cents": []}
+    {"line": "am 12, 14 Uhr", "cents": []},
+    {"line": "Fr. 1'250.-", "cents": [125000]},
+    {"line": "bis 12.-14.01.", "cents": []},
+    {"line": "12.-14.01.2027", "cents": []},
+    {"line": "Kurs 12.- 14. Januar", "cents": []},
+    {"line": "Fr. 12.- 14.01.2027", "cents": []},
+    {"line": "im 3.-obersten Stock", "cents": []},
+    {"line": "Dossier 4711.- bitte angeben", "cents": []},
+    {"line": "Total 1'250.- CHF", "cents": [125000]},
+    {"line": "Helm 50.-", "cents": [5000]},
+    {"line": "CHF 50.- inkl. MwSt", "cents": [5000]},
+    {"line": "Tage 12.--14.", "cents": []},
+    {"line": "Zahlbetrag für 12.- 14.01.2027", "cents": []}
   ],
   "codes": [
     {

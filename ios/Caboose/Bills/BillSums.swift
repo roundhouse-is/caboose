@@ -179,7 +179,7 @@ nonisolated struct BillSums {
     private static let most = 200, mostTax = 22, mostRate = 28
     private static func word(_ s: String) -> Finder { Finder("(?i)" + s) }
     private static let names = [
-        word(#"\bzahlbetrag|\bzahlungsbetrag|\bzu zahlen(de[rn]?)?\b|\boffene[rn]? (betrag|saldo|rest)|\bte betalen\b|\bstill (due|owed|open|to pay)\b|\bnoch offen|^offen\b|\bnachzahlung|\bnachforderung|\b(amount|total|balance) (now )?(due|payable|outstanding)\b|\bamount (to pay|owed)|\bnet [aàÀäÄ] payer|\breste [aàÀäÄ] payer|\bsolde\b"#),
+        word(#"\bzahlbetrag|\bzahlungsbetrag|\bzu zahlen(de[rn]?)?\b|\boffene[rn]? (betrag|saldo|rest)|\bte betalen\b|\bstill (due|owed|open|to pay)\b|\bnoch offen|^offen\b|\bnachzahlung|\bnachforderung|\b(amount|total|balance) (now )?(due|payable|outstanding)\b|\bamount (to pay|owed)|\bnet [aàÀäÄ] payer|\breste [aàÀäÄ] payer|\bmontant [aàÀäÄ] payer(?! (apr[eèÈ]s|en cas)\b)|\bsolde\b"#),
         word(#"\brechnungsbetrag|\bgesamtbetrag|\bgesamtsumme|\bendbetrag|\bendsumme|\bbruttobetrag|\brechnungssumme|\b(invoice|grand) total\b|\btotal amount\b"#),
         word(#"\bsumme\b|\bgesamt\b|\btotal\b|\bbetrag\b|\bamount\b"#)
     ]
@@ -196,7 +196,7 @@ nonisolated struct BillSums {
     private static let earlier = word(#"\bvorherig|\bvorjahr|\bvormonat|\bletzte[rn]? (rechnung|abrechnung)|\balter saldo|\bsaldovortrag|\bprevious|\bprior\b|\blast (bill|invoice|statement|month|period)|\bbrought forward|pr[eéÉ]c[eéÉ]dent|\bancien solde"#)
     /// Of the time after it.
     private static let later = word(#"künftig|\bnächste|\bneue[rn]? (abschl|monat)|\bmonatliche[rn]? abschl|\bfuture\b|\bnext (bill|month|payment|instal)|\bprochain"#)
-    private static let paid = word(#"abz[uüÜ]e?glich|\babzgl|\bless\b|\bminus\b|\b(bereits|schon) (\p{L}+ )?(ge|be|er|ab|ein|über|ver)|\b(gezahlte|bezahlte|erhaltene)|\bgeleistete[nrs]? (\p{L}+ )?(zahl|anzahl|abschl|vorausz|teilz)|\beingegangen|\bzahlungseingang|\balready|\bpayments? (received|made|to date)|(?<!be )(?<!not )(?<!if )\bpaid\b|\bd[eéÉ]j[aàÀäÄ]|\bvers[eéÉ]e?s?\b|\bguthaben|\bcredit\b(?! card)|\bavoir\b"#)
+    private static let paid = word(#"abz[uüÜ]e?glich|\babzgl|\bless\b|\bminus\b|\b(bereits|schon) (\p{L}+ )?(ge|be|er|ab|ein|über|ver)|\b(gezahlte|bezahlte|erhaltene)|\bgeleistete[nrs]? (\p{L}+ )?(zahl|anzahl|abschl|vorausz|teilz)|\beingegangen|\bzahlungseingang|\balready|\bpayments? (received|made|to date)|(?<!be )(?<!not )(?<!if )\bpaid\b|\bd[eéÉ]j[aàÀäÄ]|\bvers[eéÉ]e?s?\b|\bguthaben|\bcredit\b(?! card)|\bavoir\b|(?<!être )(?<!non )(?<!si )\bpay[éÉ]e?s? (par|en|le)\b"#)
     private static let part = word(#"anzahlung|abschl[aäÄ]g|vorauszahlung|teilzahlung|\bakonto|\bdown ?payment|\bprepayment|\badvance payment|\bdeposit\b|\bacompte"#)
     private static let cheaper = word(#"\bskonto|\bdiscount|\brabatt|\bnachlass|\bremise\b|\bescompte"#)
     /// Only for who pays early.

@@ -21,7 +21,9 @@ internal object Amounts {
     private const val GROUPED = "\\d{1,3}(?:(?:$GAP\\d{3})+|(?:$GAP?['’‘´`]$GAP?\\d{3})+|(?:$GAP?\\.$GAP?\\d{3})+|(?:$GAP?,$GAP?\\d{3})+)"
     private const val SPLIT = "(?:$GAP[.,]$GAP?|[.,]$GAP)\\d{2}"
     private const val MARKED = "$GAP?(?:€|EUR\\b|Euro\\b|CHF\\b)"
-    private val amount = Regex("(?<![\\d.,'’])((?:[€₹\$£]|(?<!\\p{L})(?:$SIGN))\\s?)?($GROUPED(?:[.,]\\d{2}|$SPLIT(?=$GAP?(?:$SIGN)|\\s*$))|\\d{1,9}[.,]\\d{2}|\\d{1,9}$SPLIT(?=$GAP?(?:$SIGN))|$GROUPED(?=,-{1,2}|$MARKED)|\\d{1,9}(?=,-{1,2}|$MARKED))(?![\\d'])(?![.,]\\d)(?:,-{1,2})?(\\s?(?:$SIGN))?", RegexOption.IGNORE_CASE)
+    /** A dot and a dash for no cents, as in Fr. 50.-, and not in "12.-14.", "12.- 14. Januar" or "3.-class". */
+    private const val DASH = "\\.-{1,2}(?![\\d-]|\\s\\d{1,2}\\.(?:\\s|$|\\d{1,2}\\.)|(?!(?:$SIGN))\\p{L})"
+    private val amount = Regex("(?<![\\d.,'’])((?:[€₹\$£]|(?<!\\p{L})(?:$SIGN))\\s?)?($GROUPED(?:[.,]\\d{2}|$SPLIT(?=$GAP?(?:$SIGN)|\\s*$))|\\d{1,9}[.,]\\d{2}|\\d{1,9}$SPLIT(?=$GAP?(?:$SIGN))|$GROUPED(?=,-{1,2}|$DASH|$MARKED)|\\d{1,9}(?=,-{1,2}|$DASH|$MARKED))(?![\\d'])(?![.,]\\d)(?:,-{1,2}|$DASH)?(\\s?(?:$SIGN))?", RegexOption.IGNORE_CASE)
 
     private fun currency(s: String): String? = when (s.trim().lowercase()) { "€", "eur", "euro" -> "EUR"; "chf", "fr." -> "CHF"; "usd", "$" -> "USD"; "aud" -> "AUD"; "nzd" -> "NZD"; "inr", "rs", "rs.", "₹" -> "INR"; "gbp", "£" -> "GBP"; "cad" -> "CAD"; "pln", "zł" -> "PLN"; "czk", "kč" -> "CZK"; "sek" -> "SEK"; "nok" -> "NOK"; "dkk" -> "DKK"; else -> null }
 
@@ -32,6 +34,8 @@ internal object Amounts {
         val after = line.drop(m.range.last + 1)
         if (after.trimStart().startsWith("%")) return@mapNotNull null
         val raw = m.groupValues[2]
+        // Without a currency "50.-" is money only where the line ends.
+        if (".-" in m.value && !cents(raw) && m.groupValues[1].isEmpty() && m.groupValues[3].isEmpty() && after.isNotBlank()) return@mapNotNull null
         // "10.12." in a sentence is a day.
         if (Regex("\\d{1,2}\\.\\d{2}").matches(raw) && Regex("\\.(\\s|$)").matchesAt(after, 0) && raw.substringAfter('.').toInt() in 1..12 && m.groupValues[1].isEmpty() && m.groupValues[3].isEmpty()) return@mapNotNull null
         // With the sign right before it nothing else can stand between the two.
