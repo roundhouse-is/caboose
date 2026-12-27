@@ -72,13 +72,14 @@ nonisolated enum TicketCancel {
         let until = Dictionary(AgreementTerms.of(s.given, mails: s.mails, zone: s.zone, told: told).agreements.flatMap { Array($0.lost) }, uniquingKeysWith: max)
         guard !until.isEmpty else { return [] }
         let open = s.planEntries.compactMap { e in Leg.of(e).flatMap { $0.moves && !$0.cancelled ? (e, $0) : nil } }
-        let gone = open.compactMap { e, l in s.chain(e).compactMap { until[$0.id] }.max().flatMap { e.at <= $0 ? (e, l, $0) : nil } }
+        // The new train in the mail that cancels came with it, not before it.
+        let gone = open.compactMap { e, l in (until[e.id] ?? s.chain(e).compactMap { until[$0.id] }.max().flatMap { e.at < $0 ? $0 : nil }).map { (e, l, $0) } }
         func same(_ e: FolderEntry, _ l: Leg, _ o: FolderEntry, _ x: Leg) -> Bool {
             guard e.value == o.value, let day = FolderCheck.date(e.value), !BookingTerms.apart(e, o) else { return false }
             let time = FolderCheck.time(e.value).map(Leg.clock)
             return BookingTerms.sameMoment(l, day, time, e.words, x, day, time, o.words)
         }
-        return Set(open.filter { e, l in gone.contains { o, x, at in o.id == e.id || e.at <= at && same(e, l, o, x) } }.map(\.0.id))
+        return Set(open.filter { e, l in gone.contains { o, x, at in o.id == e.id || e.at < at && same(e, l, o, x) } }.map(\.0.id))
     }
 
     static let which = "Which ticket does this cancel?", noneOfThese = "None of these"

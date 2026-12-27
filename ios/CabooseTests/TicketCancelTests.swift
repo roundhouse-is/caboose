@@ -26,6 +26,7 @@ import Testing
                               scope: s(j, "scope").isEmpty ? TermFact.agreement : s(j, "scope"), leg: s(j, "leg"), item: "", label: s(j, "topic"), summary: s(j, "summary"), detail: detail, quote: s(j, "summary"), termsLink: "").text
         }
         e.fix = s(j, "fix") == "gone" ? .gone : s(j, "fix") == "mine" ? .mine : nil
+        e.replaced = j["replaced"]?.count
         return e
     }
     private func told(_ c: JSON) -> [CancelTold] {

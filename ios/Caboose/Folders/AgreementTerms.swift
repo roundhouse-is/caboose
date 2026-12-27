@@ -82,6 +82,12 @@ nonisolated enum AgreementTerms {
     }
     /// The days on which the cancelled trip starts, without the days of a refund.
     private static func startDays(_ detail: [String: String]) -> Set<Day> { cancelDays(detail.filter { ["start", "window", "departs"].contains($0.key) }) }
+    /// Two plain numbers of one train: a mail may write "9001" for "ICE 9001", but "2" is not "9002".
+    private static func sameTrain(_ a: String, _ b: String) -> Bool {
+        let (long, short) = a.count >= b.count ? (a, b) : (b, a)
+        guard !short.isEmpty, long.hasSuffix(short) else { return false }
+        return long.dropLast(short.count).last?.isNumber != true
+    }
     private struct Span { var from: String, to: String }
     private static func span(_ v: Validity) -> Span? {
         if v.start.isEmpty && v.end.isEmpty { return nil }
@@ -931,21 +937,34 @@ nonisolated enum AgreementTerms {
             return TicketCancel.Mark(mail: mail, ticket: ticket(a)?.paper ?? 0, order: meta[a.key]?.base ?? a.key, by: said(a.key, s), agrees: agrees,
                                      all: (marks[a.key] ?? []).sorted().filter { m in !carried.contains { $0.mail == m } }.map { .init(mail: $0, by: said(a.key, $0)) })
         }
-        /// The trains that go with a mark. A mail that names one train or one day of several means only that one, and one that speaks of one way
-        /// without naming it says nothing of the trains of more days.
+        /// The trains among `then` that mail `s` means. Empty when that is not sure.
+        func meantBy(_ s: Int, _ then: [(FolderEntry, Leg)]) -> [(FolderEntry, Leg)] {
+            let ls = cancelLines.filter { $0.entry.mail == s }, own = gone(s)
+            let days = Set(ls.flatMap { startDays($0.fact.detail) } + own.compactMap { FolderCheck.date($0.0.value) })
+            let numbers = (ls.map(\.fact.leg) + own.map(\.1.number)).map(Leg.plain).filter { $0.contains(where: \.isNumber) }
+            let there = days.isEmpty ? then : then.filter { FolderCheck.date($0.0.value).map(days.contains) == true }
+            // A train that is not in the folder says nothing of the others.
+            if !numbers.isEmpty, then.contains(where: { !$0.1.number.isBlank }) { return there.filter { t in numbers.contains { sameTrain($0, Leg.plain(t.1.number)) } } }
+            if there.count < 2 { return there }
+            func way(_ l: TermLine) -> Bool { !(l.fact.detail["direction"] ?? "").isBlank }
+            if !numbers.isEmpty || ls.contains(where: { $0.fact.scope == TermFact.leg && !way($0) }) { return [] }
+            // One way without its train: not when they are of more days, or when the last one ends where the first one began.
+            guard ls.contains(where: way) else { return there }
+            let inOrder = there.sorted { $0.0.value < $1.0.value }, from = inOrder[0].1.from, to = inOrder[inOrder.count - 1].1.to
+            return Set(there.map { FolderCheck.date($0.0.value) }).count > 1 || from.known && to.known && BookingTerms.near(from, to) ? [] : there
+        }
+        /// The trains that go with a mark, each with the time until which a booking is meant by it. Only what is sure: a mail that names a train or
+        /// a day means only that one, and where it stays open which of several trains is meant, none goes. A train that is hidden though it runs
+        /// is worse than one that is still named.
         func lostOf(_ a: Agreement) -> [Int: Date] {
             let trips = (bookingsByKey[a.key] ?? []).filter { $0.1.type == a.kind && !$0.1.cancelled && $0.0.fix != .gone }
             var out: [Int: Date] = [:]
             for s in marks[a.key] ?? [] {
-                let at = first(s), chosen = said(a.key, s) == CancelTold.you, ls = cancelLines.filter { $0.entry.mail == s }, own = gone(s)
-                let then = trips.filter { $0.0.mail != s && (chosen || $0.0.at <= at) }
-                let days = Set(ls.flatMap { cancelDays($0.fact.detail) } + own.compactMap { FolderCheck.date($0.0.value) })
-                let numbers = Set((ls.map { Leg.plain($0.fact.leg) } + own.map { Leg.plain($0.1.number) }).filter { !$0.isEmpty })
-                var named = then.filter { t in let n = Leg.plain(t.1.number); return !n.isEmpty && numbers.contains { $0.hasSuffix(n) || n.hasSuffix($0) } }
-                if named.isEmpty { named = then.filter { FolderCheck.date($0.0.value).map(days.contains) == true } }
-                let part = ls.contains { $0.fact.scope == TermFact.leg || !($0.fact.detail["direction"] ?? "").isBlank }
-                if named.isEmpty, !part || Set(then.map { FolderCheck.date($0.0.value) }).count < 2 { named = then }
-                for (e, _) in named { out[e.id] = max(at, e.at, out[e.id] ?? .distantPast) }
+                let at = first(s), chosen = said(a.key, s) == CancelTold.you
+                // The ticket that the person chose can have come after the mail that cancels. What was booked after both is a new one.
+                let papers = chosen ? settledOnes.filter { $0.mail == s && $0.answers }.compactMap { sayers[$0.ticket]?.map(\.at).max() } : []
+                let until = max(at, papers.max() ?? at), then = trips.filter { $0.0.mail != s && $0.0.at <= until }, meant = meantBy(s, then)
+                for (e, _) in meant.isEmpty && chosen && then.count == 1 ? then : meant { out[e.id] = max(until, out[e.id] ?? .distantPast) }
             }
             return out
         }
