@@ -20,7 +20,8 @@ final class AboutMeShotsUITests: ScreenTest {
     private func reach(_ start: String) -> XCUIElement {
         let b = button(start)
         _ = b.waitForExistence(timeout: 5)
-        for _ in 0..<12 where !b.exists || !b.isHittable { app.swipeUp(velocity: .slow) }
+        // One that only begins at the lower edge counts as hittable, and a tap on it goes beside it.
+        for _ in 0..<12 where !b.exists || !b.isHittable || b.frame.midY > app.frame.height - 60 { app.swipeUp(velocity: .slow) }
         XCTAssert(b.exists, start)
         return b
     }
