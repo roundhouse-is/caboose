@@ -200,11 +200,11 @@ class CalDav(private val http: OkHttpClient = Http.client) {
         return parseItems(a.body, a.url).firstOrNull { Ical.uidOf(it.ics) == uid } ?: parseItems(a.body, a.url).firstOrNull()
     }
 
-    /** Adds an event, or changes one when [href] is given. */
-    suspend fun put(calendar: RemoteCalendar, uid: String, ics: String, user: String, password: String, href: String? = null, etag: String? = null, hosts: LoginHosts = LoginHosts()): CalDavWritten {
+    /** Adds an event, or changes one when [href] is given. [fresh]: only where none stands by now. */
+    suspend fun put(calendar: RemoteCalendar, uid: String, ics: String, user: String, password: String, href: String? = null, etag: String? = null, hosts: LoginHosts = LoginHosts(), fresh: Boolean = href == null): CalDavWritten {
         val target = href ?: (calendar.href.trimEnd('/') + "/" + uid.replace(Regex("[^A-Za-z0-9._-]"), "_") + ".ics")
         val headers = HashMap<String, String>()
-        if (etag != null) headers["If-Match"] = etag else if (href == null) headers["If-None-Match"] = "*"
+        if (etag != null) headers["If-Match"] = etag else if (fresh) headers["If-None-Match"] = "*"
         // An event that was read has lost the ends of its lines in the XML around it.
         val a = following(target, user, password, hosts, "PUT", ics.replace(Regex("\r?\n"), "\r\n"), null, "Calendar write", headers)
         if (!a.ok) {

@@ -272,8 +272,8 @@ object CalendarChange {
             how = if (ics == null) Written.OUT else if (s.now == null) Written.HIDDEN else Written.CHANGED, ics = item.ics)
     }
     /** The ETag after the write. A server that does not say it is asked, or Undo could write over what somebody changed meanwhile. */
-    private suspend fun put(client: CalDav, calendar: RemoteCalendar, uid: String, ics: String, c: CalendarCredential, href: String, etag: String?): String =
-        client.put(calendar, uid, ics, c.user, c.password, href = href, etag = etag, hosts = c.hosts).etag.ifBlank { runCatching { client.find(calendar, uid, c.user, c.password, c.hosts)?.etag }.getOrNull().orEmpty() }
+    private suspend fun put(client: CalDav, calendar: RemoteCalendar, uid: String, ics: String, c: CalendarCredential, href: String, etag: String?, fresh: Boolean = false): String =
+        client.put(calendar, uid, ics, c.user, c.password, href = href, etag = etag, hosts = c.hosts, fresh = fresh).etag.ifBlank { runCatching { client.find(calendar, uid, c.user, c.password, c.hosts)?.etag }.getOrNull().orEmpty() }
 
     // ---- Undo ----
 
@@ -305,7 +305,9 @@ object CalendarChange {
         val by = server(ctx, w.remoteAccount) ?: return false; val c = by.cred
         // Two changes of one series are two versions of one text.
         val tag = if (w.how == Written.OUT) null else tags[w.remoteHref] ?: w.remoteEtag
-        tags[w.remoteHref] = CalendarHub.asked(by.core, c, w.remoteHref) { put(CalDav(), entry.calendar, w.uid, w.ics, c, w.remoteHref, tag?.ifBlank { null }) }
+        // Without the tag of the write nothing says whether somebody changed the event since, and what stands there is not written over.
+        if (tag != null && tag.isBlank()) return false
+        tags[w.remoteHref] = CalendarHub.asked(by.core, c, w.remoteHref) { put(CalDav(), entry.calendar, w.uid, w.ics, c, w.remoteHref, tag, fresh = tag == null) }
         return true
     }
 

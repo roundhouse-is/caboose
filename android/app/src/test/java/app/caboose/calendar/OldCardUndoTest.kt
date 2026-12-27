@@ -123,6 +123,17 @@ class OldCardUndoTest {
         assertEquals("another time", 1, bare { it.replace(Regex("DTSTART[^\r]*"), "DTSTART:20270401T100000Z").replace(Regex("DTEND[^\r]*"), "DTEND:20270401T110000Z") }.size)
     }
 
+    /** A card of this version, with the text from before. The event stands on the server as somebody wrote it since. */
+    @Test fun whatSomebodyWroteSinceIsNotWrittenOverWithoutATag() = runBlocking {
+        val was = ics("tea-1", "Tea", 1_799_330_400_000, ""); val since = was.replace("Tea", "Tea at the Café"); val at = dav.calendar.href + "tea.ics"
+        for (how in listOf(Written.OUT, Written.CHANGED)) {
+            val w = Written(0, "Tea", 1_799_330_400_000, "c", at, "", account, dav.calendar.href, "tea-1", how, ics = was)
+            dav.set("/cal/tea.ics", since); assertEquals(how, 0, CalendarAdd.undo(app, Json.encodeToString(listOf(w)))); assertEquals(how, since, dav.events["/cal/tea.ics"])
+        }
+        dav.events.clear(); val out = Written(0, "Tea", 1_799_330_400_000, "c", at, "", account, dav.calendar.href, "tea-1", Written.OUT, ics = was)
+        assertEquals(1, CalendarAdd.undo(app, Json.encodeToString(listOf(out)))); assertEquals(was, dav.events["/cal/tea.ics"])
+    }
+
     @Test fun anEventOfThePhoneStaysOnceOtherPeopleAreInvited() {
         fun lunch(): Pair<List<Message>, Long> { val l = chat("added on the phone"); val w = CalendarAdd.written(card(l).made).single()
             val id = phone.event(1, w.title, w.begin, w.begin + 3_600_000); return l.map { m -> m.copy(made = m.made?.replace("\"id\":3", "\"id\":$id")) } to id }
