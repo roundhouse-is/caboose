@@ -25,7 +25,10 @@ final class PeopleShotsUITests: BillsWalk {
         press("Add a person"); seen("Someone new"); ready("Name"); shot("02-form")
         type("Name", "Lea Brandt"); type("Who is this to you?", "my sister"); type("Birthday or age", "14 June 1990"); seen("14 June 1990, "); shot("03-form-filled")
         press("Keep"); seen("Your sister"); seen("Nothing else is written here yet"); bring(with("What they like")); shot("04-new-person")
-        tap("Someone close", then: "Someone close to Lea"); type("Who is this to Lea?", "Son"); type("Birthday or age", "3"); seen("Caboose counts on from today"); press("Keep"); seen("Son, 3")
+        tap("Someone close", then: "Someone close to Lea"); type("Who is this to Lea?", "Son"); type("Birthday or age", "3"); seen("Caboose counts on from today"); press("Keep")
+        // In the largest text the page stays where it was, and the new row is above that.
+        for _ in 0..<8 where !any("Son, 3").exists { app.swipeDown(velocity: .slow) }
+        seen("Son, 3")
         add(); seen("Add to Lea Brandt"); shot("05-add-person"); tap("Open between you", then: "What is open"); ready("What is open"); type("What is open", "I have her umbrella"); shot("06-step"); press("Keep"); seen("I have her umbrella")
         press("Done: I have her umbrella"); gone("I have her umbrella"); press("Undo"); seen("I have her umbrella")
         add(); tap("For next time", then: "What to ask or tell"); type("What to ask or tell", "Ask about the garden"); press("Keep"); tap("Ask about the garden, ", then: "Take it out"); shot("07-line")

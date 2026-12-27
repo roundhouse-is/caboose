@@ -23,6 +23,11 @@ final class ReadAgainShotsUITests: ScreenTest {
     private func shots(_ size: String) {
         launch(["CABOOSE_SEED_PAGES": "library"], size)
         let chip = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Lease.pdf")).firstMatch
+        // The chat opens at its end, and in the largest text the question with the file is above the screen.
+        XCTAssertTrue(app.buttons["Read aloud"].firstMatch.waitForExistence(timeout: patience) || chip.exists)
+        // Under the strip about the server it counts as hittable, and a tap goes to the strip.
+        let strip = app.buttons["Try again"].firstMatch
+        for _ in 0..<6 where !(chip.exists && chip.isHittable && chip.frame.minY >= (strip.exists ? strip.frame.maxY : 0)) { app.swipeDown(velocity: .slow) }
         XCTAssertTrue(chip.waitForExistence(timeout: patience))
         chip.tap()
         XCTAssertTrue(app.buttons["Read it again"].waitForExistence(timeout: patience))
