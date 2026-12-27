@@ -1,5 +1,19 @@
 # What's new
 
+## 0.21.0 (27 December 2026)
+
+### New
+
+- Say "Move the dentist by an hour": Caboose changes events after your OK, with Undo.
+- Your people: a page for each person, with birthdays and likes.
+- Trips: a packing list with the weather, and Plan this day.
+- Parcels to pick up: the code and the last day, from your mail.
+
+### Fixed
+
+- Changing an event in a calendar of a mail account lost its guests, repeats and alarms, in 0.20.0 too. Check events you changed.
+- Bills: sums such as 1 250,00 are read whole, and pounds or dollars no longer show as euro.
+
 ## 0.20.0 (25 December 2026)
 
 ### New
