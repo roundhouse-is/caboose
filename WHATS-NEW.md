@@ -1,5 +1,20 @@
 # What's new
 
+## 0.21.1 (27 December 2026)
+
+### New
+
+- iPhone: Everything in 0.21.0 is now on the iPhone too.
+
+### Fixed
+
+- iPhone: Whole-day events Caboose added to a mail account's calendar may be a day early. Please check them: Caboose does not move them. Undo there now stays after a restart.
+- While Your health is locked, the Timetable no longer names a medicine.
+- Trips: a rental's numbers and times stand with it, and a cancelled train is no longer next.
+- A new folder also finds the oldest mails of a matter.
+- A sign-up form no longer hides the article of a web page.
+- Android: What you type in a sum that is filled in goes behind it.
+
 ## 0.21.0 (27 December 2026)
 
 ### New
