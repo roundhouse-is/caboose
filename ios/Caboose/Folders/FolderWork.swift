@@ -1310,7 +1310,16 @@ struct FolderWork {
     /// The person says that this is not so.
     @discardableResult func takeOut(_ f: Folder, _ id: Int) async -> [FolderEntry] {
         guard let cur = editable(f) else { return [] }
-        return change(cur, id) { $0.fix = .gone; $0.fixed = now(); $0.confirmed = false }
+        // The parts of a rental that no stored link joins go together, see `FolderState.parts`.
+        guard let e = cur.entries.first(where: { $0.id == id }) else { return [] }
+        let more = e.kind == .plan ? FolderState(cur.mails, cur.entries, zone: zone).parts(e).subtracting([id]) : []
+        let old = [e] + cur.entries.filter { more.contains($0.id) }, at = now()
+        cur.entries = cur.entries.map { e in
+            if e.id != id && !more.contains(e.id) { return e }
+            var e = e; e.fix = .gone; e.fixed = at; e.confirmed = false; return e
+        }
+        settle(cur)
+        return old
     }
     /// The person looked at a doubtful entry and it is right.
     @discardableResult func confirm(_ f: Folder, _ id: Int) async -> Was {

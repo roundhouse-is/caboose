@@ -18,6 +18,8 @@ nonisolated struct FolderState: Sendable {
     /// The day it is, for what stands now: an absence whose day has passed is over.
     let today: Day
     private let newest: [FolderEntry], now: [FolderEntry], byId: [Int: FolderEntry]
+    /// The entries that no stored link puts behind another one.
+    private let free: Set<Int>
     /// Newest first. Numbers and people have a part of their own.
     let timeline: [FolderEntry], numbers: [FolderEntry]
     /// What speaks against a word of the person and waits for their answer.
@@ -77,6 +79,7 @@ nonisolated struct FolderState: Sendable {
         let visibleSorted = told.entries.sorted { ($0.at, $0.id) > ($1.at, $1.id) }
         let all = visibleSorted.filter { !Self.health($0) && !People.kinds.contains($0.kind) && $0.kind != .term && $0.kind != .closed && !Self.quiet($0, mails, entries) }
         func known(_ e: FolderEntry) -> Bool { e.kind == .number || e.kind == .person }
+        free = Set(entries.filter { $0.replaced == nil }.map(\.id))
         self.mails = mails; self.zone = zone; self.today = today; given = visible.filter { !asked.contains($0.id) }.map { $0.kind == .plan ? put[$0.id] ?? $0 : $0 }; newest = all
         let owing = Self.bills(all), groups = BillJoin.groups(owing)
         bills = owing; self.groups = groups; billSteps = Set(owing.map(\.0.id))
@@ -201,6 +204,14 @@ nonisolated struct FolderState: Sendable {
     var planEntries: [FolderEntry] { newest.filter { $0.kind == .plan && ($0.current || ($0.replaced == nil && $0.doubt == .compare)) } }
     /// The entries about the booking of `e`, oldest first, and `e` itself last. Doubtful ones are not in it.
     func chain(_ e: FolderEntry) -> [FolderEntry] { newest.filter { $0.replaced == e.id && $0.sure && $0.id != e.id }.sorted { ($0.at, $0.id) < ($1.at, $1.id) } + [e] }
+    /// The parts of the rental of `e` that only `RentalSame` and `RentalEnd` join, `e` itself among them: no link is stored, so what is said of the
+    /// one has to be said of all.
+    func parts(_ e: FolderEntry) -> Set<Int> {
+        guard free.contains(e.id), byId[e.id] != nil, Leg.of(e)?.type == Leg.car else { return [e.id] }
+        func head(_ id: Int) -> Int { var x = id, seen: Set<Int> = []; while seen.insert(x).inserted, let r = byId[x]?.replaced { x = r }; return x }
+        let h = head(e.id)
+        return Set(newest.filter { free.contains($0.id) && Leg.of($0)?.type == Leg.car && head($0.id) == h }.map(\.id)).union([e.id])
+    }
     /// A day alone says nothing new about a booking that had a time on that day.
     static func held(_ old: String, _ new: String) -> String { new.count == 10 && old.hasPrefix(new) ? old : new }
     /// True when an appointment or deadline has the same kind, day, time and words: the same one, settled in code.

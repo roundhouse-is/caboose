@@ -30,8 +30,8 @@ nonisolated struct NumberLine: Identifiable, Sendable {
     var id: String { "\(entry.id) \(label) \(value)" }
     /// How the row is named in More.
     var more: String {
-        if look == .call { return label == TripNumbers.branch || label == TripNumbers.hotel ? "\(label.lowercased()) phone" : "phone" }
-        return label.prefix(1).lowercased() + label.dropFirst()
+        let small = label.prefix(1).lowercased() + label.dropFirst()
+        return look != .call || small.localizedCaseInsensitiveContains("phone") ? small : "\(small) phone"
     }
 }
 
@@ -183,7 +183,8 @@ nonisolated struct TripNumbers: Sendable {
             var told = by { Firm.named(e.words + " " + e.quote, $0) }
             if told.isEmpty { told = by { Firm.sent(m, $0) } }
             if !told.isEmpty { return one(told) ? told : [] }
-            let sent = l.filter { s in state.mails.contains { came(s).contains($0.id) && Firm.oneSender($0, m) } }
+            // An address where anybody can have one is a person's: who sent a booking on is not its company.
+            let sent = FolderFit.sender(m.sender).contains("@") ? [] : l.filter { s in state.mails.contains { came(s).contains($0.id) && Firm.oneSender($0, m) } }
             if !sent.isEmpty && one(sent) { return sent }
             // A portal writes for many companies, and the text says for which. A train beside them has no name that could stand there.
             if sent.contains(where: { $0.leg.name.isEmpty }) { return [] }

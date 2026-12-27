@@ -7,10 +7,13 @@ import Foundation
 nonisolated enum RentalSame {
     private struct Car {
         let e: FolderEntry, leg: Leg, mail: FolderMail?, day: Day, last: Day?, numbers: [String]
+        /// The day before the person wrote another one, by which the other parts still know it.
+        let was: Day?
         init?(_ e: FolderEntry, _ mail: FolderMail?) {
             guard e.kind == .plan, e.sure, let l = Leg.of(e), l.type == Leg.car, !l.cancelled, l.part.isEmpty, let d = FolderCheck.date(e.value) else { return nil }
             self.e = e; leg = l; self.mail = mail; day = d
             last = FolderCheck.date(l.end).flatMap { $0 > d ? $0 : nil }
+            was = e.mine ? e.was.flatMap { FolderCheck.date($0) }.flatMap { $0 == d ? nil : $0 } : nil
             numbers = l.booking.components(separatedBy: ", ").filter { !Leg.plain($0).isEmpty }
         }
         /// Of one mail, or of one message of the person.
@@ -49,6 +52,8 @@ nonisolated enum RentalSame {
             for c in group {
                 // One without the return has the start of the paper at most, and another start would take the return away, see `Leg.with`.
                 if let whole, c.last == nil, !c.e.mine { now[c.e.id]?.value = whole.e.value }
+                // The person moved the start, and only another part has the return.
+                if c.e.mine, c.leg.end.isEmpty, let whole, let last = whole.last, last > c.day { var l = c.leg; l.end = whole.leg.end; now[c.e.id]?.plan = l.text }
                 now[c.e.id]?.replaced = c.e.id == head.e.id ? nil : head.e.id
             }
             let moved = Set(group.map(\.e.id)).subtracting([head.e.id])
@@ -66,23 +71,33 @@ nonisolated enum RentalSame {
 
     /// True when `a` and `b` cannot be one rental: other days, another company, another number, or two that one mail tells of.
     private static func apart(_ a: Car, _ b: Car, _ cars: [Car]) -> Bool {
-        if a.day != b.day {
-            let over: Bool
-            if let x = a.last, let y = b.last { over = a.day < y && b.day < x }
-            else if let x = a.last { over = b.day > a.day && b.day < x }
-            else if let y = b.last { over = a.day > b.day && a.day < y }
-            else { over = false }
-            if !over { return true }
-        }
+        let near = meet(a.day, a.last, b.day, b.last) || a.was.map { meet($0, nil, b.day, b.last) } == true || b.was.map { meet(a.day, a.last, $0, nil) } == true
+        if !near { return true }
         // A mail and its paper came at one time, so neither is the newer word: what they tell differently is asked, see `Ahead`.
         if a.e.at == b.e.at {
             if let t = FolderCheck.time(a.e.value), let u = FolderCheck.time(b.e.value), t != u { return true }
             if BookingTerms.twoPlaces(a.leg.from, b.leg.from) { return true }
         } else if Leg.rank(a.e, b.e) > 0 { return true }
+        if !BookingTerms.sameBooking(a.leg.booking, b.leg.booking), BookingTerms.twoPlaces(a.leg.from, b.leg.from) || others(a.leg, b.leg) { return true }
         if !a.leg.name.isEmpty, !b.leg.name.isEmpty, !Firm.alike(a.leg.name, b.leg.name) { return true }
         // One mail read twice: what the one has, the other lacks. Two cars of one mail are both told in full.
         if a.beside(b) { return a.day != b.day || a.leg.name.isEmpty == b.leg.name.isEmpty || a.numbers.isEmpty == b.numbers.isEmpty }
         return !a.numbers.isEmpty && !b.numbers.isEmpty && !BookingTerms.sameBooking(a.leg.booking, b.leg.booking) && !names(a, b, cars) && !names(b, a, cars)
+    }
+
+    /// True when a rental from `a` to `x` and one from `b` to `y` share days. One without a return has only its start.
+    private static func meet(_ a: Day, _ x: Day?, _ b: Day, _ y: Day?) -> Bool {
+        if a == b { return true }
+        if let x, let y { return a < y && b < x }
+        if let x { return b > a && b < x }
+        return y.map { a > b && a < $0 } ?? false
+    }
+
+    /// True when both name who drives and no name of the one is in the other.
+    private static func others(_ a: Leg, _ b: Leg) -> Bool {
+        func names(_ l: Leg) -> Set<String> { Set(l.people.flatMap { $0.name.lowercased().split { !$0.isLetter }.map(String.init) }.filter { $0.count > 2 }) }
+        let x = names(a), y = names(b)
+        return !x.isEmpty && !y.isEmpty && x.isDisjoint(with: y)
     }
 
     /// True when the mail of `a` names the number of `b`, which is no other rental of that mail: a contract for a booking.

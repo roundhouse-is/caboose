@@ -37,6 +37,7 @@ struct TripNumbersTests {
             var e = FolderEntry(kind: .plan, value: s(p, "start"), quote: s(p, "start"), mail: p["mail"]?.count ?? 0, at: when(mails, p))
             e.id = p["id"]?.count ?? 0
             e.plan = Leg(text: p["leg"]?.encoded ?? "")?.text
+            if p["mine"]?.flag == true { e.fix = .mine; e.was = s(p, "was") }
             return e
         }
         let read = plans + numbers(t, mails)
@@ -75,7 +76,34 @@ struct TripNumbersTests {
         let l = doc["shapes"]?.items ?? []
         #expect(l.count > 30)
         for v in l { #expect(NumberShape.of(s(v, "value")).rawValue == s(v, "is"), "\(s(v, "value"))") }
+        #expect(NumberShape.of("FLEX25", booking: false) == .doubt, "four letters and two digits are no order for sure")
         #expect(NumberShape.of("QKZRTM", booking: false) == .doubt, "six capitals are a booking of an airline, and no order")
+    }
+
+    /// One rental told by two mails is one row, so Take it out takes both parts and Undo brings both back.
+    @MainActor @Test func aJoinedRentalIsTakenOutWhole() async throws {
+        let c = try #require(doc["cases"]?.items?.first { s($0, "id") == "the-rental-is-over" }), t = c["trip"]
+        for id in [10, 11] {
+            let store = try Store.temporary(), f = Folder(name: "Selvhaven", at: at("2027-03-01"))
+            f.state = .kept; store.context.insert(f)
+            f.mails = mails(t)
+            f.entries = (t?["plans"]?.items ?? []).map { p in
+                var e = FolderEntry(kind: .plan, value: s(p, "start"), quote: s(p, "start"), mail: p["mail"]?.count ?? 0, at: when(f.mails, p))
+                e.id = p["id"]?.count ?? 0; e.plan = Leg(text: p["leg"]?.encoded ?? "")?.text
+                return e
+            }
+            try store.context.save()
+            let day = at("2027-03-12")
+            let w = FolderWork(store: store, mail: MailDesk(boxes: { [] }, works: { _ in false }, found: FoundAddresses(), open: { _ in fatalError("no mailbox") }), model: { FolderModel(room: 8_000) { _, _ in "{}" } }, now: { day }, zone: zone, language: "English")
+            func shown() -> [Int] { FolderState(f.mails, f.entries, zone: zone).planEntries.map(\.id).sorted() }
+            #expect(shown() == [11, 12])
+            let old = await w.takeOut(f, id)
+            #expect(old.first?.id == id && Set(old.map(\.id)) == [10, 11])
+            #expect(shown() == [12], "the other part does not come back")
+            await w.undo(f, entries: old)
+            #expect(shown() == [11, 12])
+            #expect(await w.takeOut(f, 12).map(\.id) == [12])
+        }
     }
 
     @Test func aNumberJoinsTheBookingItNames() {
