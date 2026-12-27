@@ -73,7 +73,7 @@ nonisolated struct FolderState: Sendable {
         let visible = FolderPapers.counted(mails, entries)
         let live = Self.live(visible, mails), gone = Set(live.filter(\.gone).map(\.id))
         let kept = live.filter { !gone.contains($0.id) && !($0.replaced.map(gone.contains) ?? false) }, ids = Set(kept.filter { !Self.quiet($0, mails, entries) }.map(\.id))
-        let told = RentalEnd.of(RentalSame.of(kept.map { e in var e = e; if let r = e.replaced, !ids.contains(r) { e.replaced = nil }; return e }, mails), mails, zone)
+        let told = RentalEnd.of(RentalSame.of(kept.map { e in var e = e; if let r = e.replaced, !ids.contains(r) { e.replaced = nil }; return e }, mails, zone), mails, zone)
         rentalAsks = told.asks; rentalEnds = told.ends
         let asked = Set(told.asks.map(\.id)), put = Dictionary(told.entries.map { ($0.id, $0) }) { a, _ in a }
         let visibleSorted = told.entries.sorted { ($0.at, $0.id) > ($1.at, $1.id) }
@@ -212,9 +212,17 @@ nonisolated struct FolderState: Sendable {
         let h = head(e.id)
         return Set(newest.filter { free.contains($0.id) && Leg.of($0)?.type == Leg.car && head($0.id) == h }.map(\.id)).union([e.id])
     }
-    /// The place that was looked up for the booking `e`, also for another part of its rental: the newest that has an address.
+    /// The place that was looked up for the booking `e`, also for another part of its rental in the same town: the newest that has an address.
     func place(_ e: FolderEntry) -> TripPlace? {
-        let ids = parts(e), all = chain(e).filter { ids.contains($0.id) }.compactMap(\.place)
+        let ids = parts(e)
+        if ids.count < 2 { return e.place }
+        func town(_ x: FolderEntry) -> String { Leg.of(x).map(RentalBranch.town) ?? "" }
+        let here = town(whole(e))
+        let all = chain(e).filter { x in
+            if x.id == e.id { return true }
+            let t = town(x)
+            return ids.contains(x.id) && (t.isEmpty || here.isEmpty || BookingTerms.near(TripSpot(name: t), TripSpot(name: here)))
+        }.compactMap(\.place)
         return all.last { !$0.address.isEmpty } ?? all.last
     }
     /// A day alone says nothing new about a booking that had a time on that day.

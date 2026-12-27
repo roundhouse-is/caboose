@@ -12,7 +12,9 @@ nonisolated struct TripSpot: Hashable, Sendable {
     /// `o`, with what it leaves open from here. A newer word about the place itself counts for all of it.
     func with(_ o: TripSpot) -> TripSpot {
         func or(_ a: String, _ b: String) -> String { a.isEmpty ? b : a }
-        return TripSpot(name: or(o.name, name), code: or(o.code, code), terminal: or(o.terminal, terminal), gate: or(o.gate, gate), address: or(o.address, address), phone: or(o.phone, phone), zone: or(o.zone, zone), hours: or(o.hours, hours))
+        // The telephone and the hours are those of the desk at the address.
+        let moved = BookingTerms.twoPlaces(self, o)
+        return TripSpot(name: or(o.name, name), code: or(o.code, code), terminal: or(o.terminal, terminal), gate: or(o.gate, gate), address: or(o.address, address), phone: or(o.phone, moved ? "" : phone), zone: or(o.zone, zone), hours: or(o.hours, moved ? "" : hours))
     }
     var known: Bool { !name.isEmpty || !code.isEmpty || !address.isEmpty }
     /// The first line of `address`, which is the street in most of them.
@@ -141,7 +143,7 @@ nonisolated struct Leg: Hashable, Sendable {
         out.name = n.name.isEmpty ? name : n.name
         out.booking = both ? "\(booking), \(n.booking)" : n.booking.isEmpty ? booking : n.booking
         out.from = from.with(n.from); out.to = to.with(n.to)
-        out.end = n.end.isEmpty ? (sameStart || type == Self.stay ? end : "") : FolderState.held(end, n.end)
+        out.end = !sameStart && type != Self.stay ? n.end : n.end.isEmpty ? end : FolderState.held(end, n.end)
         out.boards = n.boards.isEmpty ? (sameStart ? boards : "") : n.boards
         out.closes = n.closes.isEmpty ? (sameStart ? closes : "") : n.closes
         out.people = both ? people + n.people : n.people.isEmpty ? people : n.people.map { p in

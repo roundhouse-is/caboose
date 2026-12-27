@@ -22,7 +22,7 @@ nonisolated enum RentalSame {
     }
 
     /// `all` with the parts of each rental behind the newest of them, and without a town that stands in the place of a company.
-    static func of(_ all: [FolderEntry], _ mails: [FolderMail]) -> [FolderEntry] {
+    static func of(_ all: [FolderEntry], _ mails: [FolderMail], _ zone: TimeZone) -> [FolderEntry] {
         if !all.contains(where: { $0.kind == .plan && Leg.of($0)?.type == Leg.car }) { return all }
         let byId = Dictionary(mails.map { ($0.id, $0) }) { a, _ in a }
         func mail(_ e: FolderEntry) -> FolderMail? { e.said || e.mail <= 0 ? nil : byId[e.mail] }
@@ -34,7 +34,9 @@ nonisolated enum RentalSame {
             if !l.from.known { l.from = TripSpot(name: l.name) }
             l.name = ""; now[e.id]?.plan = l.text
         }
-        let cars = all.compactMap { e in now[e.id].flatMap { Car($0, mail($0)) } }
+        func cars() -> [Car] { all.compactMap { e in now[e.id].flatMap { Car($0, mail($0)) } } }
+        while let (id, by) = ended(cars(), now) { now[id]?.replaced = by }
+        let cars = cars()
         var left = cars.filter { $0.e.replaced == nil }.sorted { $0.before($1) }
         while !left.isEmpty {
             var group = [left.removeFirst()]
@@ -51,17 +53,45 @@ nonisolated enum RentalSame {
             let whole = group.filter { $0.last != nil }.max { $0.before($1) }
             // The one with the return can have the day alone, and another part the time of that day.
             let timed = whole.flatMap { w in FolderCheck.time(w.e.value) != nil ? w : group.filter { $0.day == w.day && !$0.e.mine && FolderCheck.time($0.e.value) != nil }.max { $0.before($1) } }
-            for c in group {
-                // One without the return has the start of the paper at most, and another start would take the return away, see `Leg.with`.
-                if let whole, c.last == nil || c.e.id == whole.e.id, !c.e.mine { now[c.e.id]?.value = (timed ?? whole).e.value }
-                // The person moved the start, and only another part has the return.
-                if c.e.mine, c.leg.end.isEmpty, let whole, let last = whole.last, last > c.day { var l = c.leg; l.end = whole.leg.end; now[c.e.id]?.plan = l.text }
+            // The newest return can be the day alone, and an older part the time of that day.
+            let back = whole.flatMap { w in FolderCheck.time(w.leg.end) != nil ? w : group.filter { $0.last == w.last && FolderCheck.time($0.leg.end) != nil }.max { $0.before($1) } ?? w }
+            var begins = (timed ?? whole)?.e.value
+            for c in group.sorted(by: { $0.before($1) }) {
+                if let whole, let back, let last = whole.last {
+                    // A start that was still to come when its mail was sent is a new one. Any other is the day of the paper.
+                    let moves = c.last == nil && !c.e.mine && c.e.at > whole.e.at && c.day > Day(c.e.at, zone) && FolderState.held(whole.e.value, c.e.value) != whole.e.value
+                    if moves { begins = c.e.value }
+                    if let begins, c.last == nil || c.e.id == whole.e.id, !c.e.mine { now[c.e.id]?.value = begins }
+                    // Another start takes the return away that only another part has, see `Leg.with`.
+                    if moves || c.e.id == whole.e.id || c.e.mine && c.leg.end.isEmpty && last > c.day { var l = c.leg; l.end = back.leg.end; now[c.e.id]?.plan = l.text }
+                }
                 now[c.e.id]?.replaced = c.e.id == head.e.id ? nil : head.e.id
             }
             let moved = Set(group.map(\.e.id)).subtracting([head.e.id])
             for e in all { if let r = now[e.id]?.replaced, moved.contains(r) { now[e.id]?.replaced = head.e.id } }
         }
         return all.compactMap { now[$0.id] }
+    }
+
+    /// A rental of `cars` whose other part was cancelled or moved so far that the two share nothing any more, with what took its place, or nil.
+    /// That mail knew one number or one company and speaks of the whole rental.
+    private static func ended(_ cars: [Car], _ now: [Int: FolderEntry]) -> (Int, Int)? {
+        let heads = cars.filter { $0.e.replaced == nil }
+        func one(_ a: Car, _ b: Car) -> Bool { !apart(a, b, cars) && told(a, b) }
+        for q in heads where !q.e.mine {
+            let parts = cars.filter { $0.e.replaced != nil && one($0, q) }
+            let by = Set(parts.compactMap { p in p.e.replaced.flatMap { now[$0]?.id } })
+            guard by.count == 1, let id = by.first, let n = now[id], n.at > q.e.at, let l = Leg.of(n), l.type == Leg.car, l.part.isEmpty else { continue }
+            if !l.cancelled {
+                guard let c = cars.first(where: { $0.e.id == id }) else { continue }
+                // One that starts as this one ends can be its return, see `RentalEnd`.
+                if !apart(q, c, cars) || c.last == nil && c.day == q.last { continue }
+            }
+            // It fits another rental as well.
+            if heads.contains(where: { r in r.e.id != q.e.id && r.e.id != id && one(q, r) && !parts.contains { one($0, r) } }) { continue }
+            return (q.e.id, id)
+        }
+        return nil
     }
 
     /// The towns that the bookings name: those of their addresses, those of a journey, and the place of a rental that has a company beside it.

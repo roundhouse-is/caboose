@@ -86,10 +86,11 @@ struct TripNumbersTests {
             if let w = c["day"] {
                 let got = DayLookup.entries([LookupFolder(id: UUID(), shown: "Selvhaven", isHealth: false, created: at("2027-03-01"), state: state)], zone: zone)
                 #expect(got.map { [$0.words, $0.value, $0.end, $0.booking] } == [[s(w, "words"), s(w, "value"), s(w, "end"), s(w, "booking")]], "\(s(c, "id")) day")
+                #expect(got.map(\.cancelled) == [w["cancelled"]?.flag == true], "\(s(c, "id")) cancelled")
                 let f = Folder(name: "Selvhaven", at: at("2027-03-01"))
                 f.state = .kept; f.kindName = Folder.tripKind; f.mails = mails; f.entries = stored
                 let text = FolderAsk.page(FolderWhole(f, zone: zone), room: 8_000)
-                #expect(got.contains { text.contains($0.shown) } && !text.contains("No longer so"), "\(s(c, "id")) chat: \(text)")
+                #expect(got.contains { text.contains($0.shown) } && (w["changed"]?.flag == true || !text.contains("No longer so")), "\(s(c, "id")) chat: \(text)")
             }
             for w in c["at"]?.items ?? [] {
                 let id = "\(s(c, "id")) \(s(w, "now"))", now = try #require(When.date(s(w, "now"), zone: zone)), today = Day(now, zone)
@@ -101,6 +102,14 @@ struct TripNumbersTests {
                 #expect(w["count"]?.count == FolderShelfRules.todayCount(state, today), "\(id) count")
             }
         }
+    }
+
+    /// A moved train whose mail has only the day of its arrival does not arrive at the old time.
+    @Test func aMovedStartTakesTheOldArrivalAway() {
+        var old = Leg(); old.type = Leg.train; old.number = "RC 418"; old.from.name = "Selvhaven"; old.to.name = "Velmora"; old.end = "2027-03-10T11:20"
+        var new = old; new.end = "2027-03-10"
+        #expect(old.with(new, sameStart: false).end == "2027-03-10")
+        #expect(old.with(new, sameStart: true).end == "2027-03-10T11:20")
     }
 
     @Test func anOrderNumberHasToLookLikeOne() {
