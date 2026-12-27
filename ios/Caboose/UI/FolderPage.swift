@@ -1812,7 +1812,7 @@ struct FolderPage: View {
     }
     /// The frame of a trip: shown for a folder whose bookings make a trip, or whose trip the person or the line set.
     /// The day view: a trip folder has one with a single booking.
-    private func trip(_ f: Folder) -> FolderTrip? { f.kindName == Folder.tripKind ? state.dayTrip : state.trip }
+    private func trip(_ f: Folder) -> FolderTrip? { state.journey(f) }
     private func tripFrame(_ f: Folder) -> TripFrame? {
         guard trip(f) != nil || f.kindName == Folder.tripKind || f.tripData != nil, !f.trip.not else { return nil }
         return state.frame(f.trip, line: f.shown, today: tripToday, calendar: f.trip.calendar ? tripEvents : [])

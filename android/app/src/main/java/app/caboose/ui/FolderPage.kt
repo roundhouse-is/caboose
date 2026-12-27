@@ -572,7 +572,7 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
                 Text(if (now.mail) now.fault + " New mails may be missing here." else now.fault, style = T.body, color = C.text, modifier = Told)
                 TextAction("Try again", C.text) { FolderDesk.look(ctx, id, now = true) }
             } }
-            val trip = if (f.kind == Folder.TRIP) state.dayTrip else state.trip
+            val trip = state.journey(f)
             // Until all of a folder is read nobody knows which of its papers are under the lock.
             val known = f.kind != Folder.BILLS && !PrivatePapers.any(ctx) || mailsRead != null && entriesRead != null && filesRead != null
             val inside = worked?.inside ?: remember(state, known) { if (known) Conversations.of(state.inside) else emptyList() }

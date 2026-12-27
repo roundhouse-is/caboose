@@ -30,7 +30,8 @@ class TripKindTest {
 
     private fun day(id: Long, type: String, source: String) = FolderEntry(id = id, folderId = 1, kind = Leg.KIND, words = "Pick up Harold", value = "2027-01-1${id}T14:00", quote = "Pick up Harold",
         source = source, sourceId = if (source == FolderEntry.LETTER) -1 else 0, at = id, plan = Leg(type = type, name = "Pick up Harold", from = Spot("Berlin Hauptbahnhof")).text)
-    private fun trip(vararg l: FolderEntry, least: Int = 2) = FolderTrip.of(FolderState(emptyList(), l.toList(), ZoneId.of("UTC")), ZoneId.of("UTC"), least)
+    private fun trip(vararg l: FolderEntry, kind: String = "", not: Boolean = false) =
+        FolderState(emptyList(), l.toList(), ZoneId.of("UTC")).journey(Folder(name = "Harold", createdAt = 1, kind = kind, trip = TripData(not = not).text))
 
     /** Red while an appointment typed by hand and the day of a letter made a trip page. */
     @Test fun appointmentsOfThePersonMakeNoTrip() {
@@ -38,7 +39,14 @@ class TripKindTest {
         assertNull("one by hand and one of a letter", trip(hand, letter)); assertNull(trip(hand, day(2, Leg.EVENT, FolderEntry.SAID)))
         assertNotNull("two that were booked", trip(letter, day(3, Leg.TABLE, FolderEntry.LETTER)))
         for (way in listOf(Leg.TRAIN, Leg.STAY, Leg.CAR)) assertNotNull(way, trip(hand, day(2, way, FolderEntry.ADDED)))
-        assertEquals("its day still counts", 1, trip(hand, least = 1)?.stops?.size)
+    }
+
+    /** A trip that the person made, and a folder that they said is none, look as before. Its days also go on to bound what it cost. */
+    @Test fun aFolderThatIsATripStaysOne() {
+        val two = arrayOf(day(1, Leg.TABLE, FolderEntry.ADDED), day(2, Leg.EVENT, FolderEntry.ADDED))
+        assertEquals(2, trip(*two, kind = Folder.TRIP)?.stops?.size); assertEquals(1, trip(two[0], kind = Folder.TRIP)?.stops?.size)
+        assertNotNull("Not a trip keeps its day view", trip(*two, not = true))
+        assertNotNull("the days of what was paid", FolderState(emptyList(), two.toList(), ZoneId.of("UTC")).trip)
     }
 
     @Test fun aPlaceMustStandInTheLineSignBySign() {

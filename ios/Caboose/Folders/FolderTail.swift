@@ -10,7 +10,7 @@ extension FolderAsk {
         if w.folder.isPeople { return people(w, room: room, first: person, asked: asked, privates: privates) }
         let s = w.state
         // All bookings and not what is next, which would change by itself.
-        let stops = ((w.folder.kindName == Folder.tripKind ? s.dayTrip : s.trip)?.stops ?? []).sorted { $0.start < $1.start }.map(\.entry)
+        let stops = (s.journey(trip: w.folder.kindName == Folder.tripKind, not: w.folder.trip.not)?.stops ?? []).sorted { $0.start < $1.start }.map(\.entry)
         let booked = stops.map { FolderAsk.line(w, $0, quotes: false) }, head = stops.isEmpty ? top(w) : top(w).filter { !$0.hasPrefix(stands) }
         let last = s.timeline.first { e in e.current && e.kind != .step && !stops.contains { $0.id == e.id } }
         let change = s.timeline.first { $0.sure && s.changed($0) != nil && $0.kind != .step }.flatMap { old in s.changed(old).map { (old: old, new: $0) } }

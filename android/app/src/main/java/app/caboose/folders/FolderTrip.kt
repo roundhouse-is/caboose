@@ -192,6 +192,12 @@ class FolderTrip private constructor(internal val state: FolderState, val stops:
     fun said(now: Instant): String = next(now).firstOrNull()?.let { "Next: ${it.words}, on ${FolderState.on(it.day)}." }
         ?: if (stops.all { it.leg.cancelled }) "All bookings of this trip are cancelled." else if (over(now)) "This trip is over." else "Nothing more is booked for this trip."
 
+    /**
+     * Only appointments that the person wrote in: days at home, not a journey. One that a mail or a letter confirms counts, and so does one
+     * over several days. They make no trip of a folder by themselves, see [FolderState.journey].
+     */
+    val ownDays: Boolean get() = stops.all { it.leg.type in Leg.visits && (it.leg.end.isEmpty() || it.leg.end.take(10) == it.start.take(10)) } && stops.count { !it.entry.added && !it.entry.said } < 2
+
     companion object {
         private val NOON = LocalTime.NOON
         private const val TIGHT = 120L
@@ -241,8 +247,6 @@ class FolderTrip private constructor(internal val state: FolderState, val stops:
                 Stop(e, leg, start, before, steps.lastOrNull { it.second.end.isNotEmpty() && it.second.end != leg.end }?.second?.end.orEmpty(), steps.first().first, steps.firstOrNull { it.second.end.isNotEmpty() }?.second?.end.orEmpty())
             }
             if (stops.size < least) return null
-            // Appointments that the person wrote in are days at home, not a journey. One that a mail or a letter confirms counts, and so does one over several days.
-            if (least > 1 && stops.all { it.leg.type in Leg.visits && (it.leg.end.isEmpty() || it.leg.end.take(10) == it.start.take(10)) } && stops.count { it.entry.source != FolderEntry.ADDED && it.entry.source != FolderEntry.SAID } < least) return null
             val known = stops.flatMap { listOf(it.leg.from, it.leg.to) }.filter { it.zone.isNotEmpty() && it.name.isNotEmpty() }
             fun zoned(s: Spot, more: String): Spot = if (s.zone.isNotEmpty() || !s.known && more.isEmpty()) s else s.copy(zone = known.filter { k -> names(k.name).any { n -> holds("${s.name} ${s.address} $more", n) } }.map { it.zone }.distinct().singleOrNull().orEmpty())
             val paths = stops.map { s -> returned(found(state, s.entry, s.leg)).let { l -> l.copy(from = zoned(l.from, if (l.moves) "" else l.name), to = zoned(l.to, "")) } }

@@ -331,6 +331,8 @@ class FolderState(val mails: List<FolderMail>, private val all: List<FolderEntry
 
     /** The journey, when the bookings make one. */
     val trip: FolderTrip? by lazy { FolderTrip.of(this, zone, doubts = true) }
+    /** The journey that the page of [f] shows. A folder that is a trip, or that the person said is none, stays as it is; another one needs more than appointments of the person. */
+    fun journey(f: Folder): FolderTrip? = if (f.kind == Folder.TRIP) dayTrip else trip?.takeUnless { it.ownDays && !TripData.of(f.trip).not }
     /** The day view of a trip folder, which one booking is enough for. */
     val dayTrip: FolderTrip? by lazy { FolderTrip.of(this, zone, least = 1, doubts = true) }
 

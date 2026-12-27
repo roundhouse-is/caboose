@@ -131,6 +131,10 @@ nonisolated struct FolderState: Sendable {
         return Set(l.filter { papers.contains($0.mail) }.map(\.id))
     }
     func day(_ d: Date) -> Day { Day(d, zone) }
+    /// The journey that the page of a folder shows. One that is a trip, or that the person said is none, stays as it is; another one needs more
+    /// than appointments of the person.
+    func journey(trip isTrip: Bool, not: Bool) -> FolderTrip? { isTrip ? dayTrip : trip.flatMap { $0.ownDays && !not ? nil : $0 } }
+    @MainActor func journey(_ f: Folder) -> FolderTrip? { journey(trip: f.kindName == Folder.tripKind, not: f.trip.not) }
     func mail(_ e: FolderEntry) -> FolderMail? { e.said ? nil : mails.first { $0.id == e.mail } }
     /// True for a step or a promise that only says that somebody is away, which is no step at all. The page leaves it out.
     func quiet(_ e: FolderEntry) -> Bool { Self.quiet(e, mails, given) }

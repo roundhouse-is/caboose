@@ -28,12 +28,15 @@ struct TripKindTests {
             var leg = Leg(); leg.type = type; leg.name = "Pick up Harold"; leg.from = TripSpot(name: "Berlin Hauptbahnhof")
             return FolderEntry(id: id, kind: .plan, words: "Pick up Harold", value: "2027-01-1\(id)T14:00", quote: "Pick up Harold", mail: letter ? -1 : 0, at: Date(timeIntervalSince1970: Double(id)), plan: leg.text)
         }
-        func trip(_ l: FolderEntry..., least: Int = 2) -> FolderTrip? { FolderTrip.of(FolderState([], l, zone: zone), zone, least: least) }
+        func trip(_ l: FolderEntry..., is kind: Bool = false, not: Bool = false) -> FolderTrip? { FolderState([], l, zone: zone).journey(trip: kind, not: not) }
         let hand = day(1, Leg.other)
         #expect(trip(hand, day(2, Leg.other, letter: true)) == nil && trip(hand, day(2, Leg.event)) == nil)
         #expect(trip(day(2, Leg.other, letter: true), day(3, Leg.table, letter: true)) != nil, "two that were booked")
         for way in ["train", Leg.stay, Leg.car] { #expect(trip(hand, day(2, way)) != nil, "\(way)") }
-        #expect(trip(hand, least: 1)?.stops.count == 1, "its day still counts")
+        // A trip that the person made, and a folder that they said is none, look as before. Its days also go on to bound what it cost.
+        let two = day(2, Leg.event)
+        #expect(trip(hand, two, is: true)?.stops.count == 2 && trip(hand, is: true)?.stops.count == 1)
+        #expect(trip(hand, two, not: true) != nil && FolderState([], [hand, two], zone: zone).trip != nil)
     }
 
     @Test func aPlaceMustStandInTheLineSignBySign() {

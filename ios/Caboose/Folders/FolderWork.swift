@@ -254,7 +254,7 @@ struct FolderWork {
     func trips(_ folders: [Folder]) {
         var changed = false
         for f in folders where f.kindName.isEmpty && f.state == .kept && !f.trip.not {
-            guard let trip = FolderTrip.of(FolderState(f.mails, f.entries, zone: zone), zone, doubts: false) else { continue }
+            guard let trip = FolderTrip.of(FolderState(f.mails, f.entries, zone: zone), zone, doubts: false), !trip.ownDays else { continue }
             // A journey that was over when the old mails came in is not what the folder is about, and as a trip it would close by itself.
             if let back = Day(f.told.backOn), !trip.stops.contains(where: { ($0.endDay ?? $0.day) >= back }) { continue }
             f.kindName = Folder.tripKind; changed = true
@@ -639,7 +639,7 @@ struct FolderWork {
         let existingMails = f.mails
         let state = FolderState(existingMails, f.entries, zone: zone)
         let isTrip = f.kindName == Folder.tripKind, day = Day(at, zone)
-        guard let trip = (isTrip ? FolderTrip.of(state, zone, least: 1, doubts: false) : FolderTrip.of(state, zone, doubts: false)) else { return }
+        guard let trip = (isTrip ? FolderTrip.of(state, zone, least: 1, doubts: false) : FolderTrip.of(state, zone, doubts: false)), isTrip || !trip.ownDays else { return }
         // The days of a trip folder are its frame's, also those that no booking holds.
         guard let win = (isTrip ? TripSearch.receipts(state.frame(f.trip, line: f.shown, today: day), today: day).map { (from: $0.from, before: $0.until) } : nil) ?? FolderExpenses.receiptWindow(trip: trip, today: day) else { return }
         let told = f.told
@@ -3044,7 +3044,7 @@ struct FolderWork {
         // Health folders and trips show no model-written sentences on top.
         // A bill is drawn by the app as well: a model's sentence could promise an answer that no bill brings.
         // An order page says where it stands in the app's own words, see OrderWords.
-        if f.isHealth || state.trip != nil || FolderBill.drawn(boxes: f.boxIds, state) || store.shopPage(for: f.id)?.isOrder == true { f.said = Folder.none; save(); return }
+        if f.isHealth || state.trip != nil && state.journey(f) != nil || FolderBill.drawn(boxes: f.boxIds, state) || store.shopPage(for: f.id)?.isOrder == true { f.said = Folder.none; save(); return }
         guard state.timeline.contains(where: \.current) else { return }
         let m = try await model()
         var said: String?

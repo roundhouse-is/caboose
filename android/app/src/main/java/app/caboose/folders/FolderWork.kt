@@ -405,7 +405,7 @@ class FolderWork(
     suspend fun trips(folders: List<Folder>) {
         for (f in folders) {
             if (f.kind.isNotEmpty() || f.state != Folder.KEPT || TripData.of(f.trip).not) continue
-            val trip = FolderTrip.of(FolderState(dao.mailsOnce(f.id), dao.entriesOnce(f.id), zone), zone, doubts = false) ?: continue
+            val trip = FolderTrip.of(FolderState(dao.mailsOnce(f.id), dao.entriesOnce(f.id), zone), zone, doubts = false)?.takeUnless { it.ownDays } ?: continue
             // A journey that was over when the old mails came in is not what the folder is about, and as a trip it would close by itself.
             val back = FolderCheck.date(FolderTold.of(f).backOn)
             if (back == null || trip.stops.any { (it.endDay ?: it.day) >= back }) dao.setKind(f.id, Folder.TRIP)
@@ -910,7 +910,7 @@ class FolderWork(
         val f = dao.one(id)?.takeIf { it.state == Folder.KEPT } ?: return
         val existingMails = dao.mailsOnce(id)
         val state = FolderState(existingMails, dao.entriesOnce(id), zone)
-        val trip = (if (f.kind == Folder.TRIP) FolderTrip.of(state, zone, least = 1, doubts = false) else FolderTrip.of(state, zone, doubts = false)) ?: return
+        val trip = (if (f.kind == Folder.TRIP) FolderTrip.of(state, zone, least = 1, doubts = false) else FolderTrip.of(state, zone, doubts = false)?.takeUnless { it.ownDays }) ?: return
         val day = Instant.ofEpochMilli(at).atZone(zone).toLocalDate()
         // The days of a trip folder are its frame's, also those that no booking holds.
         val win = (if (f.kind == Folder.TRIP) TripSearch.receipts(state.frame(TripData.of(f.trip), f.shown, day), day) else null) ?: FolderExpenses.receiptWindow(trip, day) ?: return

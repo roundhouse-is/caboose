@@ -326,6 +326,12 @@ nonisolated final class FolderTrip: @unchecked Sendable {
         return same(part.from, l.from.name.isEmpty ? l.from.code : l.from.name) && same(part.to, l.to.name.isEmpty ? l.to.code : l.to.name)
     }
 
+    /// Only appointments that the person wrote in: days at home, not a journey. One that a mail or a letter confirms counts, and so does one
+    /// over several days. They make no trip of a folder by themselves, see `FolderState.journey`.
+    var ownDays: Bool {
+        stops.allSatisfy { Leg.visits.contains($0.leg.type) && ($0.leg.end.isEmpty || $0.leg.end.prefix(10) == $0.start.prefix(10)) } && stops.count { !$0.entry.added && !$0.entry.said } < 2
+    }
+
     /// The journey, when at least two bookings that hold have a day and a place. With `least` 1 also a single one, to know when it is.
     static func of(_ state: FolderState, _ home: TimeZone, least: Int = 2, doubts: Bool = true) -> FolderTrip? {
         let stops = (doubts ? state.planEntries : state.plans).compactMap { e -> Stop? in
@@ -344,8 +350,6 @@ nonisolated final class FolderTrip: @unchecked Sendable {
             return Stop(entry: e, leg: leg, start: start, before: before, endBefore: endBefore, firstStart: steps[0].0, firstEnd: steps.first { !$0.1.end.isEmpty }?.1.end ?? "")
         }
         guard stops.count >= least else { return nil }
-        // Appointments that the person wrote in are days at home, not a journey. One that a mail or a letter confirms counts, and so does one over several days.
-        if least > 1, stops.allSatisfy({ Leg.visits.contains($0.leg.type) && ($0.leg.end.isEmpty || $0.leg.end.prefix(10) == $0.start.prefix(10)) }), stops.count(where: { !$0.entry.added && !$0.entry.said }) < least { return nil }
         let known = stops.flatMap { [$0.leg.from, $0.leg.to] }.filter { !$0.zone.isEmpty && !$0.name.isEmpty }
         func zoned(_ s: TripSpot, _ more: String) -> TripSpot {
             if !s.zone.isEmpty || !s.known && more.isEmpty { return s }

@@ -228,7 +228,7 @@ object FolderAsk {
      */
     fun card(w: FolderWhole, room: Int, /** Whose page the chat was begun on, in Your people. */ person: Long = 0, /** The question, for the same. */ asked: String = "", /** What the chat reads of [PrivateNotes]. */ private: List<String> = emptyList()): String {
         if (w.folder.isPeople) return people(w, room, person, asked, private = private)
-        val s = w.state; val stops = (if (w.folder.kind == Folder.TRIP) s.dayTrip else s.trip)?.stops.orEmpty().sortedBy { it.start }.map { it.entry }
+        val s = w.state; val stops = s.journey(w.folder)?.stops.orEmpty().sortedBy { it.start }.map { it.entry }
         val last = s.timeline.firstOrNull { it.current && it.kind != "step" && it !in stops }
         val change = s.timeline.firstOrNull { it.sure && s.changed(it) != null && it.kind != "step" }?.let { old -> old to s.changed(old)!! }
         // The other entries that hold now, the newest first, such as a price or a visit.
