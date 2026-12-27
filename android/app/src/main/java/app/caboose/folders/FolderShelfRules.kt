@@ -129,7 +129,7 @@ object FolderShelfRules {
         val plans = ArrayList<Triple<FolderEntry, Leg, LocalDate>>()
         for (e in current) {
             if (e.kind != Leg.KIND) continue
-            val l = folded[e.id]?.leg ?: Leg.of(e) ?: continue
+            val l = folded[e.id]?.leg ?: state.leg(e) ?: continue
             val start = FolderCheck.date(e.value) ?: continue
             val ends = (l.moves || l.type == Leg.STAY || l.type == Leg.CAR) && FolderCheck.date(l.end) == today
             // What the person closed is no thing of today any more.

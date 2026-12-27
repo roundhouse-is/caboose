@@ -19,7 +19,7 @@ object TicketKept {
     suspend fun of(ctx: Context, card: MomentCard.Card, now: ZonedDateTime): String? = withContext(Dispatchers.IO) {
         if (card.legType !in Leg.ways) return@withContext null
         val dao = FolderDesk.dao(ctx); val f = dao.one(card.folderId)?.takeIf { it.kind == Folder.TRIP } ?: return@withContext null
-        val mails = dao.mailsOnce(f.id); val state = FolderState(mails, FolderPapers.counted(mails, dao.entriesOnce(f.id)), now.zone)
+        val mails = dao.mailsOnce(f.id); val state = FolderState(mails, FolderPapers.counted(mails, dao.entriesOnce(f.id)), now.zone, cancels = FolderTold.of(f).cancels)
         val codes = codes(ctx, f.id, state)
         if (codes.isEmpty()) return@withContext null
         val today = now.toLocalDate()

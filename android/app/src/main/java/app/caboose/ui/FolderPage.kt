@@ -252,7 +252,8 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
     }
     BackHandler(peopleNav.path.isNotEmpty()) { peopleNav.back() }
     BackHandler(open != null) { open = null }
-    val state = worked?.state ?: remember(mails, entries) { FolderState(mails, entries) }
+    val settledCancels = remember(read?.told) { read?.let { FolderTold.of(it).cancels }.orEmpty() }
+    val state = worked?.state ?: remember(mails, entries, settledCancels) { FolderState(mails, entries, cancels = settledCancels) }
     /** The rows under the lock in a folder that is not: private papers, and in Your bills those of a medical bill. Each with the name that it shows. */
     val medicalMails = if (isBills) worked?.medical.orEmpty() else said(state, files).let { said -> remember(state, isHealth, said) { if (isHealth) emptyMap() else PaperLock.rows(state, emptyMap(), said) } }
     /** Those whose rows show no picture and no words now. */
@@ -268,7 +269,6 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
     /** True for a fact with a sentence out of a row under the lock. */
     fun under(e: FolderEntry) = !known || state.mail(e)?.id in medicalMails
     LaunchedEffect(mails.size, allRead) { if (allRead) FolderDesk.openPaper.value?.takeIf { p -> mails.any { it.id == p } }?.let { FolderDesk.openPaper.value = null; see(it) } }
-    val settledCancels = remember(read?.told) { read?.let { FolderTold.of(it).cancels }.orEmpty() }
     // The terms of an agreement are shown on a trip only.
     val termsResult = remember(mails, entries, settledCancels, isBills) { if (isBills) AgreementTerms.of(emptyList(), emptyList()) else AgreementTerms.of(entries, mails, told = settledCancels) }
     // Your health, for the visit of a medical bill in Your bills.

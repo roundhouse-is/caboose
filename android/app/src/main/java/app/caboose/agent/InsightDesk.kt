@@ -19,7 +19,7 @@ class InsightDesk(private val db: AppDb, private val s: () -> Settings, private 
     suspend fun look() = withContext(Dispatchers.Default) { lock.withLock {
         if (s().aboutOff || !s().aboutCount) return@withLock
         val now = clock(); val today = Insights.day(now, zone); val folders = db.folders().allOnce().filter { it.state == Folder.KEPT || it.state == Folder.CLOSED }
-        val rides = folders.filter { it.kind == Folder.TRIP }.flatMap { rides(it.id, FolderState(db.folders().mailsOnce(it.id), db.folders().entriesOnce(it.id), zone, today), zone) }
+        val rides = folders.filter { it.kind == Folder.TRIP }.flatMap { rides(it.id, FolderState(db.folders().mailsOnce(it.id), db.folders().entriesOnce(it.id), zone, today, app.caboose.folders.FolderTold.of(it).cancels), zone) }
         val charges = folders.filter { it.kind == Folder.BILLS }.flatMap { f -> val mails = db.folders().mailsOnce(f.id); charges(f.id, BillCases.of(FolderState(mails, FolderPapers.counted(mails, db.folders().entriesOnce(f.id)), zone, today), zone, today)) }
         val gone = s().aboutGone; val rows = db.dao().memoriesOnce()
         val next = Insights.next(Insights.find(rides, charges, today, gone.mapValues { Insights.day(it.value, zone) }, Insights.own(own())), rows, gone, now)

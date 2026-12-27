@@ -104,9 +104,9 @@ object AheadWatch {
         val dao = FolderDesk.dao(ctx); val locks = AppLock.applies(ctx); val all = dao.keptOnce(); val letters = LetterKeep.all(ctx)
         kept.keys.retainAll(all.map { it.id }.toSet())
         return all.filter { which(it) }.map { f ->
-            val mails = dao.mailsOnce(f.id); val entries = dao.entriesOnce(f.id); val (told, ended) = letters[f.id] ?: (emptySet<String>() to emptySet<String>()); val hidden = locks && f.kind == Folder.HEALTH; val looked = FolderTold.of(f).looked
-            val from = listOf(mails, entries, told, ended, hidden, looked, now.zone, now.toLocalDate())
-            kept[f.id]?.takeIf { it.from == from } ?: worked(FolderState(mails, entries, now.zone), now.zone, told, ended, hidden, from, looked).also { kept[f.id] = it }
+            val mails = dao.mailsOnce(f.id); val entries = dao.entriesOnce(f.id); val (told, ended) = letters[f.id] ?: (emptySet<String>() to emptySet<String>()); val hidden = locks && f.kind == Folder.HEALTH; val word = FolderTold.of(f)
+            val from = listOf(mails, entries, told, ended, hidden, word.looked, word.cancels, now.zone, now.toLocalDate())
+            kept[f.id]?.takeIf { it.from == from } ?: worked(FolderState(mails, entries, now.zone, cancels = word.cancels), now.zone, told, ended, hidden, from, word.looked).also { kept[f.id] = it }
         }
     }
     internal fun worked(s: FolderState, zone: java.time.ZoneId, told: Set<String> = emptySet(), ended: Set<String> = emptySet(), hidden: Boolean = false, from: List<Any?> = emptyList(), looked: Map<Long, Long> = emptyMap()): Kept {

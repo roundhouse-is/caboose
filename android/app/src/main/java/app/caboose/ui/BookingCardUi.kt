@@ -17,6 +17,7 @@ import app.caboose.folders.FolderEntry
 import app.caboose.folders.FolderMail
 import app.caboose.folders.FolderSpot
 import app.caboose.folders.FolderState
+import app.caboose.folders.FolderTold
 import app.caboose.folders.RentalEnd
 import app.caboose.surfaces.Links
 import app.caboose.surfaces.Place
@@ -52,7 +53,8 @@ internal fun BookingCard(c: FactCard, open: Boolean, acts: CardActs) {
     val folder by remember(id) { dao.flow(id) }.collectAsState(null); val mails by remember(id) { dao.mails(id) }.collectAsState(null)
     val entries by remember(id) { dao.entries(id) }.collectAsState(null); val files by remember(id) { dao.files(id) }.collectAsState(emptyList())
     val f = folder?.takeIf { it.state != Folder.REMOVED && it.kind == Folder.TRIP }
-    val state = remember(mails, entries) { FolderState(mails.orEmpty(), entries.orEmpty()) }
+    val told = remember(f?.told) { f?.let { FolderTold.of(it).cancels } }
+    val state = remember(mails, entries, told) { FolderState(mails.orEmpty(), entries.orEmpty(), cancels = told) }
     val terms = remember(mails, entries) { AgreementTerms.of(entries.orEmpty(), mails.orEmpty()) }
     val clock = rememberNow()
     val booking = remember(f, state, terms, clock) { if (f == null) null else c.ref.toLongOrNull()?.let { BookingNow.of(it, row.start, state, terms, clock) } }

@@ -247,8 +247,8 @@ class FolderTrip private constructor(internal val state: FolderState, val stops:
             return FolderTrip(state, stops.mapIndexed { i, s ->
                 val l = paths[i]
                 val done = state.coverSteps.any { e -> state.stepDone(e) && CoverPart.of(e.plan)?.let { coverPart(it, s.start, l) } == true }
-                val covered = l.notCovered && (done || stops.indices.any { j -> j != i && covers(stops[j], paths[j], s, l) })
-                val fixed = if (covered) l.copy(notCovered = false, coverQuote = "") else l
+                val covered = l.notCovered && (done || stops.indices.any { j -> j != i && state.leg(stops[j].entry)?.cancelled != true && covers(stops[j], paths[j], s, l) })
+                val fixed = (if (covered) l.copy(notCovered = false, coverQuote = "") else l).let { if (state.leg(s.entry)?.cancelled == true) it.copy(cancelled = true) else it }
                 Stop(s.entry, fixed, s.start, s.before, s.endBefore, s.firstStart, s.firstEnd)
             }, home)
         }

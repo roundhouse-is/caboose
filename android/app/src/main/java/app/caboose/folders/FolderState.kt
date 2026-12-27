@@ -15,7 +15,9 @@ data class NextStep(val yours: Boolean, val words: String, /** The last day, or 
 /** Everything on the page that follows from the entries. Pure, so the same entries always give the same page. */
 class FolderState(val mails: List<FolderMail>, private val all: List<FolderEntry>, val zone: ZoneId = ZoneId.systemDefault(),
     /** The day it is, for what stands now: an absence whose day has passed is over. */
-    private val today: LocalDate = Instant.now().atZone(zone).toLocalDate()) {
+    private val today: LocalDate = Instant.now().atZone(zone).toLocalDate(),
+    /** What was said about cancelled tickets, see [FolderTold.cancels]. Null where nobody looked: then no booking goes with its ticket, since the person may have said that it stands. */
+    private val cancels: List<CancelTold>? = null) {
     private val told = FolderPapers.counted(mails, live(all, mails)).let { l -> val gone = l.filter { it.gone }.map { it.id }.toSet(); val kept = l.filter { it.id !in gone && it.replacedBy !in gone }; val ids = kept.filterNot(::quiet).map { it.id }.toSet(); kept.map { if (it.replacedBy != null && it.replacedBy !in ids) it.copy(replacedBy = null) else it } }.let { RentalEnd.of(RentalSame.of(it, mails, zone), mails, zone) }
     private val entries = told.entries
     /** What may be the return of a rental or the start of another car, for the page to ask, see [RentalEnd]. */
@@ -152,7 +154,11 @@ class FolderState(val mails: List<FolderMail>, private val all: List<FolderEntry
     }
 
     /** The folder as it was before the mails [gone] came. */
-    fun without(gone: Set<Long>) = FolderState(mails, settle(all.filter { it.source != FolderEntry.MAIL || it.sourceId !in gone }, mails, zone), zone)
+    fun without(gone: Set<Long>) = FolderState(mails, settle(all.filter { it.source != FolderEntry.MAIL || it.sourceId !in gone }, mails, zone), zone, cancels = cancels)
+
+    private val lost: Set<Long> by lazy { cancels?.let { TicketCancel.lost(this, it) }.orEmpty() }
+    /** The booking that [e] holds, cancelled also when only its ticket is. */
+    fun leg(e: FolderEntry): Leg? = Leg.of(e)?.let { if (e.id in lost) it.copy(cancelled = true) else it }
 
     /** The bookings that hold now, one entry for each. */
     val plans: List<FolderEntry> get() = now.filter { it.kind == Leg.KIND }

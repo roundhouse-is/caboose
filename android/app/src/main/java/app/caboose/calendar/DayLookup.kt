@@ -8,6 +8,7 @@ import app.caboose.folders.FolderEntry
 import app.caboose.folders.FolderMail
 import app.caboose.folders.FolderPapers
 import app.caboose.folders.FolderState
+import app.caboose.folders.FolderTold
 import app.caboose.folders.Leg
 import app.caboose.folders.PlanCheck
 import app.caboose.folders.TripPlace
@@ -219,7 +220,7 @@ object DayLookup {
         if (e0.kind !in KINDS) return null
         if (!e0.current && e0.sure) return null
         val start = FolderCheck.date(e0.value) ?: return null
-        val leg = Leg.of(e0)
+        val leg = e.leg(e0)
         val grounded = e0.sure || e.mail(e0)?.let { PlanCheck.dayIn(e0.value, FolderPapers.speaker(it, e.mails).text) } != false
         val rawEnd = when (e0.kind) {
             Leg.KIND -> leg?.end?.takeIf { it.isNotBlank() } ?: e0.value
@@ -267,7 +268,7 @@ object DayLookup {
         val dated = ArrayList<Entry>()
         for (f in folders) {
             val own = entries[f.id].orEmpty()
-            val state = FolderState(mails[f.id].orEmpty(), own, zone)
+            val state = FolderState(mails[f.id].orEmpty(), own, zone, cancels = FolderTold.of(f).cancels)
             views += ScanFolder(f, state, own)
             for (e in state.timeline) entry(state, f, e)?.let { dated += it }
             dated += planned(f, state, own)

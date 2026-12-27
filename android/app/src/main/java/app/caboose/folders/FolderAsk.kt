@@ -11,7 +11,7 @@ import java.util.Locale
 /** One folder with all it holds, for a question about it. */
 class FolderWhole(val folder: Folder, val mails: List<FolderMail>, entries: List<FolderEntry>, val zone: ZoneId = ZoneId.systemDefault()) {
     val entries: List<FolderEntry> = FolderPapers.counted(mails, entries)
-    val state = FolderState(mails, this.entries, zone)
+    val state = FolderState(mails, this.entries, zone, cancels = FolderTold.of(folder).cancels)
     /** The places that the person plans to go to, which are no bookings and count for nothing else. */
     val planned: List<PlannedStop> = FolderAsk.planned(state, entries)
     /** What a chat calls it when the name is not enough. */

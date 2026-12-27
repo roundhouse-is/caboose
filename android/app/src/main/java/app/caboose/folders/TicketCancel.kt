@@ -55,6 +55,23 @@ object TicketCancel {
     /** The ticket that the model's chances point to from [ENOUGH], else null: then the person is asked. */
     fun pick(a: Ask, odds: Map<String, Double>): Ticket? = a.tickets.withIndex().firstOrNull { (i, _) -> (odds["ticket_${i + 1}"] ?: 0.0) >= ENOUGH }?.value
 
+    /**
+     * The bookings in [s] that do not run because their ticket is cancelled, though they do not say so themselves, with what was [told] about the
+     * tickets. The same train told by another mail goes with them, but not one that was booked after the cancellation.
+     */
+    fun lost(s: FolderState, told: List<CancelTold>): Set<Long> {
+        if (s.given.none { e -> TermFact.of(e)?.effect == TermFact.CANCELS || Leg.of(e)?.cancelled == true }) return emptySet()
+        val until = AgreementTerms.of(s.given, s.mails, s.zone, told).agreements.flatMap { it.lost.entries }.groupBy({ it.key }, { it.value }).mapValues { it.value.max() }
+        if (until.isEmpty()) return emptySet()
+        val open = s.planEntries.mapNotNull { e -> Leg.of(e)?.takeIf { it.moves && !it.cancelled }?.let { e to it } }
+        val gone = open.mapNotNull { (e, l) -> s.chain(e).mapNotNull { until[it.id] }.maxOrNull()?.takeIf { e.at <= it }?.let { Triple(e, l, it) } }
+        fun same(e: FolderEntry, l: Leg, o: FolderEntry, x: Leg): Boolean {
+            val day = FolderCheck.date(e.value) ?: return false; val time = FolderCheck.time(e.value)?.toString()
+            return e.value == o.value && !BookingTerms.apart(e, o) && BookingTerms.sameMoment(l, day, time, e.words, x, day, time, o.words)
+        }
+        return open.filter { (e, l) -> gone.any { (o, x, at) -> o.id == e.id || e.at <= at && same(e, l, o, x) } }.map { it.first.id }.toSet()
+    }
+
     const val WHICH = "Which ticket does this cancel?"
     const val NONE_OF_THESE = "None of these"
     /** "Mail from Nordbahn, 5 Jan". A paper and a mail of the person have a name that says what they are. */

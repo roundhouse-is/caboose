@@ -42,6 +42,8 @@ object AgreementTerms {
         val trip: List<String> = emptyList(),
         /** "Way out" or "Way back" when a paper says which way the ticket is, else blank. */
         val way: String = "",
+        /** The bookings of its papers that do not run because it is cancelled, each with the time until which a booking is meant by that. */
+        val lost: Map<Long, Long> = emptyMap(),
     )
 
     private data class Validity(val start: String = "", val end: String = "")
@@ -847,13 +849,26 @@ object AgreementTerms {
             return TicketCancel.Mark(sourceFor(sayers.getValue(s).first()), t?.paper ?: 0L, a.base, by[a.key to s] ?: "", agrees,
                 marks.getValue(a.key).filter { m -> carried.none { it.mail == m } }.map { it to by[a.key to it].orEmpty() })
         }
+        /** The trains that go with a mark. A mail that names one train or one day of several means only that one, and one that speaks of one way without naming it says nothing of the trains of more days. */
+        fun lostOf(a: Aggregate): Map<Long, Long> {
+            val trips = bookingsByKey[a.key].orEmpty().filter { (e, l) -> l.type == a.kind && !l.cancelled && e.fix != FolderEntry.GONE }; val out = HashMap<Long, Long>()
+            for (s in marks[a.key].orEmpty()) {
+                val at = sayers.getValue(s).minOf { it.at }; val chosen = by[a.key to s] == CancelTold.YOU
+                val then = trips.filter { (e, _) -> e.sourceId != s && (chosen || e.at <= at) }
+                val (_, days, numbers) = said(s); fun day(e: FolderEntry) = FolderCheck.date(e.value)?.toString()
+                val named = then.filter { (_, l) -> Leg.plain(l.number).let { n -> n.isNotEmpty() && numbers.any { it.endsWith(n) || n.endsWith(it) } } }.ifEmpty { then.filter { (e, _) -> day(e) in days } }
+                val part = cancelLines.any { it.entry.sourceId == s && (it.fact.scope == TermFact.LEG || it.fact.detail["direction"].orEmpty().isNotBlank()) }
+                for ((e, _) in named.ifEmpty { if (part && then.distinctBy { day(it.first) }.size > 1) emptyList() else then }) out[e.id] = maxOf(at, e.at, out[e.id] ?: 0)
+            }
+            return out
+        }
         val own = built.filter { a -> a.kind in tickets && groups[a.key].orEmpty().any(::ofTicket) }
         val agreements = built.map { a ->
             val single = built.size == 1
             val sources = if (single) checkedSources.ifEmpty { a.sources } else a.sources.ifEmpty { checkedSources }
             val fails = if (single) failedReads else failedReads.filter { f -> a.sources.any { it.id == f.id } }
             Agreement(a.key, a.kind, a.id, a.parties, a.effective, a.history, a.conflicts, a.asks, a.removed,
-                !marks[a.key].isNullOrEmpty(), a.termsLink, sources, fails, nameOf[a.key].orEmpty(), markOf(a), if (own.size > 1 && a in own) ticket(a).trip else emptyList(), wayOf[a.key].orEmpty())
+                !marks[a.key].isNullOrEmpty(), a.termsLink, sources, fails, nameOf[a.key].orEmpty(), markOf(a), if (own.size > 1 && a in own) ticket(a).trip else emptyList(), wayOf[a.key].orEmpty(), if (a.kind in tickets) lostOf(a) else emptyMap())
         }
         return Result(agreements, unlinked.sortedWith(compareBy({ it.entry.at }, { it.entry.id })), failedReads, checkedSources, cancelAsks)
     }

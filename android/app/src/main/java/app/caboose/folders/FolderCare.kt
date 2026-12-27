@@ -18,7 +18,7 @@ class FolderCare(private val work: FolderWork) {
     private val dao = work.dao
     private fun now(): ZonedDateTime = Instant.ofEpochMilli(work.clock()).atZone(work.zone)
 
-    private suspend fun state(id: Long): FolderState { val mails = dao.mailsOnce(id); val entries = dao.entriesOnce(id); return withContext(Dispatchers.Default) { FolderState(mails, entries, work.zone) } }
+    private suspend fun state(id: Long): FolderState { val mails = dao.mailsOnce(id); val entries = dao.entriesOnce(id); val told = dao.one(id)?.let { FolderTold.of(it).cancels }; return withContext(Dispatchers.Default) { FolderState(mails, entries, work.zone, cancels = told) } }
     /** Worked out beside the thread that draws, since the page asks for it when it opens and Your bills can hold many hundred bills. */
     private suspend fun rules(f: Folder): FolderRemind = withContext(Dispatchers.Default) {
         val s = state(f.id); val told = FolderTold.of(f)

@@ -33,7 +33,7 @@ object PackDesk {
     suspend fun view(ctx: Context, id: Long, net: Packing.Net = Packing.Net.FINE, now: Instant = now()): View? = withContext(Dispatchers.Default) {
         val dao = FolderDesk.dao(ctx); val zone = ZoneId.systemDefault(); val today = now.atZone(zone).toLocalDate()
         val f = dao.one(id)?.takeIf { it.kind == Folder.TRIP && it.state in setOf(Folder.KEPT, Folder.CLOSED) } ?: return@withContext null
-        val mails = dao.mailsOnce(id); val state = FolderState(mails, FolderPapers.counted(mails, dao.entriesOnce(id)), zone); val data = TripData.of(f.trip)
+        val mails = dao.mailsOnce(id); val state = FolderState(mails, FolderPapers.counted(mails, dao.entriesOnce(id)), zone, cancels = FolderTold.of(f).cancels); val data = TripData.of(f.trip)
         val frame = frame(ctx, state, data, f.shown, today, zone)
         val terms = AgreementTerms.of(state.given, mails, zone, FolderTold.of(f).cancels); val trip = state.dayTrip
         val cards = trip?.let { MomentCard.all(it, terms) }.orEmpty().filter { !it.cancelled }
