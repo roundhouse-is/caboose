@@ -19,7 +19,8 @@ final class Health2aShotsUITests: ScreenTest {
         let e = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
         for _ in 0..<14 {
             if e.exists && e.frame.maxY > 160 && (e.frame.minY < app.frame.height - 250 || e.frame.maxY < app.frame.height - 90) { return }
-            app.swipeUp()
+            // A fast swipe carries the row past the screen, and then it is not drawn any more.
+            app.swipeUp(velocity: .slow)
         }
         XCTAssert(e.exists, "\(text) is not on the screen")
     }
