@@ -487,7 +487,9 @@ object Web {
         /** The markup has a form or input field. */
         val form: Boolean = false,
         /** Every address this page was reached through, from the one given to the last redirect. */
-        val via: List<String> = emptyList()) { val every get() = links + more }
+        val via: List<String> = emptyList(),
+        /** The check of the decision model did not take [text] for the main part of the page. */
+        val doubt: Boolean = false) { val every get() = links + more }
     private val password = Regex("(?i)<input\\b[^>]*\\btype\\s*=\\s*[\"']?password\\b")
     private val formField = Regex("(?i)<(?:form|input)\\b")
     /** A longer text is a page of its own with a sign-in beside it. */

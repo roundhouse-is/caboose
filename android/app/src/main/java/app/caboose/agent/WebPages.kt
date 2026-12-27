@@ -167,7 +167,7 @@ object WebPages {
             vision == VisionAvail.No -> "\n\n" + PageReading.noVisionLine(if (chosen > 0) chosen else p.pictures.size)
             p.pictures.size > PagePictures.LIMIT || (chosen > 0 && p.pictures.size > chosen) -> "\n\n${PageReading.MORE_PICTURES}."
             else -> ""
-        }
+        } + if (p.doubt) "\n\n" + PageReading.DOUBT else ""
         if (page.text.isBlank() && !page.cut) return Web.render(page) + "\n\nThis page has no text of its own. $BROWSER" + note
         val words = SiteLinks.words(search)
         Web.render(page).let { if (!page.cut && it.length <= room) return it + note + more(p, words, minOf(room / 5, room - it.length - 40)) }

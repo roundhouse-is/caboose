@@ -67,6 +67,13 @@ object PageReading {
     /** From here on the answer is that the words are the article. */
     const val ARTICLE_AT = 0.5
     private const val ARTICLE_CHARS = 4_000
+    /** So much running text is an article's length. It goes to the model with a note when the check says no: the check can be wrong, and the model sees the question. */
+    private const val ARTICLE_LENGTH = 1_000
+    /** A page with a form and less running text than this holds only the form. */
+    private const val FORM_LENGTH = 400
+    /** Said with words that the check did not take for the main part. */
+    const val DOUBT = "Note: a check did not take these words for the main part of this page. They may be a notice, a sign-in or another page. Use them only as far as they fit what was asked, and say so when the page itself is not here."
+    const val DOUBT_SPOKEN = "This may not be the main part of the page."
     private const val ARTICLE_WAIT_MS = 1_500L
 
     /** What the app gives this code. Tests put their own. */
@@ -264,13 +271,13 @@ object PageReading {
 
     /** Whether [text], read from [url] under [title], is the article: the decision model's answer, and a yes when it has none. */
     suspend fun article(decide: Decide, url: String, title: String, text: String): Boolean {
-        val state = buildJsonObject { put("url", url); put("title", title); put("text", text.take(ARTICLE_CHARS)) }
+        val state = buildJsonObject { put("url", url); put("title", title); put("text", RunningText.best(text, ARTICLE_CHARS)) }
         val said = decide.score(ARTICLE, state, ARTICLE_WAIT_MS, "interactive")
         val p = (said as? Scored.Of)?.p() ?: return true
         return p >= ARTICLE_AT
     }
 
-    /** The page at [url], read by the phone first, then its browser, then the public readers. A page that gave words stops the chain when its words are not the article. At most two judge calls are made. */
+    /** The page at [url], read by the phone first, then its browser, then the public readers. A page that gave words stops the chain when its words are not the article: long running text is then given with [Web.Page.doubt], anything else is unread. At most two judge calls are made. */
     suspend fun read(url: String, h: Host? = null, judge: Boolean = true): Web.Page {
         app.caboose.place.MapPlaces.page(url) { (h ?: host)?.near(it) }?.let { return it }
         val host = h ?: host ?: return Web.page(url)
@@ -282,9 +289,11 @@ object PageReading {
         var wordsSeen = false
         var browserDidNotRun = false
         var judgeCalls = 0
+        var held: Web.Page? = null
+        var heldLength = ARTICLE_LENGTH - 1
         fun note(p: Web.Page) {
             if (p.signIn) signInSeen = true
-            if (p.form) formSeen = true
+            if (p.form && RunningText.of(p.text) < FORM_LENGTH) formSeen = true
         }
         fun unread(): PageUnread = PageUnread(when {
             refusal?.status == 401 -> PageUnread.SIGN_IN
@@ -295,12 +304,17 @@ object PageReading {
             rejected -> PageUnread.NOT_ARTICLE
             else -> PageUnread.NOTHING
         })
+        fun end(): Web.Page = held ?: throw unread()
         suspend fun judged(p: Web.Page): Boolean {
             if (!judge) return true
             if (judgeCalls >= 2) return false
             judgeCalls++
             val ok = host.article(url, p.title, p.text)
-            if (!ok) rejected = true
+            if (!ok) {
+                rejected = true
+                val length = RunningText.of(p.text)
+                if (length > heldLength) { held = p.copy(doubt = true); heldLength = length }
+            }
             return ok
         }
         fun spent() = judge && judgeCalls >= 2
@@ -329,7 +343,7 @@ object PageReading {
                         if (judged(drawn)) return drawn
                     } else if (drawn.signIn || drawn.form) {
                         wordsSeen = true
-                        throw unread()
+                        return end()
                     } else if (emptyPage == null) emptyPage = drawn
                 }
                 BrowserOutcome.Nothing -> {}
@@ -340,14 +354,14 @@ object PageReading {
         if (refusal == null && formSeen && !signInSeen && !wordsSeen && emptyPage != null) throw unread()
         if (!host.isPublic(url)) {
             if (refusal != null) throw refusal
-            if (rejected) throw unread()
+            if (rejected) return end()
             if (browserDidNotRun) throw unread()
             return emptyPage ?: Web.Page(url, titleOf("", url), "", emptyList(), false)
         }
         // Words that were found stay on the phone, also when they are not the article. Without the browser's try, an empty page does too.
-        if (wordsSeen) throw unread()
+        if (wordsSeen) return end()
         if (refusal == null && browserDidNotRun) throw unread()
-        if (spent()) throw unread()
+        if (spent()) return end()
         // A link with a long token in its query goes on without the query only if the page still opens; else it stays on the phone.
         withoutQuery(url)?.let { clean ->
             val p = try { host.phone(clean) } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
@@ -357,7 +371,7 @@ object PageReading {
                     if (judged(p)) return p
                 }
             }
-            throw unread()
+            return end()
         }
         val s = host.settings
         var rests = s.searchRests.filterValues { it.until > host.now() }.toMutableMap()
@@ -367,7 +381,7 @@ object PageReading {
             if (!text.isNullOrBlank()) {
                 val p = Web.Page(url, titleOf(text, url), text.trim(), emptyList(), false, readBy = KagiExtract.LABEL)
                 if (judged(p)) return p
-                if (spent()) throw unread()
+                if (spent()) return end()
             }
         }
         for (kind in readerKinds()) {
@@ -380,7 +394,7 @@ object PageReading {
                 rests.remove(kind.id); last[kind.id] = host.now(); host.saveRests(rests.toMap(), last.toMap())
                 val p = Web.Page(url, titleOf(text, url), text.trim(), emptyList(), false, readBy = kind.label)
                 if (judged(p)) return p
-                if (spent()) throw unread()
+                if (spent()) return end()
             } catch (e: CancellationException) { throw e
             } catch (e: PageUnread) { throw e
             } catch (e: Exception) {
@@ -389,7 +403,7 @@ object PageReading {
                 rests[kind.id] = restOf(f, host.now()); host.saveRests(rests.toMap(), last.toMap())
             }
         }
-        throw unread()
+        return end()
     }
 
     // ---- the pictures ----

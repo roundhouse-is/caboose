@@ -426,4 +426,48 @@ class ReadJudgeTest {
             assertEquals(text, want, PageReading.address(text))
         }
     }
+
+    private val article = (1..12).joinToString("\n\n") { "Paragraph $it says that the ferry to the island runs again from Monday and carries forty people and their bikes on each trip." }
+
+    @Test fun aLongArticleIsNotThrownAwayWhenTheCheckSaysNo() = runBlocking {
+        val url = "https://example.org/ferry"
+        val page = Web.Page(url, "The new ferry", article, emptyList(), false, form = true)
+        val h = Host(settings(decision(0.0, 0.0).server), page, browserOutcome = BrowserOutcome.DidNotRun, freeArticle = "Words from Parallel.")
+        val p = PageReading.read(url, h)
+        assertEquals(article, p.text)
+        assertTrue("the words say that the check doubted them", p.doubt)
+        assertEquals("no reader is called after a page with words", 0, h.freeCalls)
+        val shown = WebPages.show(p, "", "", 6_000)
+        assertTrue(shown, "Paragraph 12" in shown && PageReading.DOUBT in shown)
+        assertTrue(ReadOut.words(p).text, PageReading.DOUBT_SPOKEN in ReadOut.words(p).text)
+        val sure = PageReading.read(url, Host(settings(decision(1.0).server), page))
+        assertFalse(sure.doubt)
+        assertFalse(PageReading.DOUBT in WebPages.show(sure, "", "", 6_000))
+    }
+
+    @Test fun theArticleOfTheBrowserIsTakenBeforeDoubtedWords() = runBlocking {
+        val url = "https://example.org/ferry"
+        val h = Host(settings(decision(0.0, 1.0).server), Web.Page(url, "Notice", article, emptyList(), false),
+            browserOutcome = BrowserOutcome.Words(Web.Page(url, "The new ferry", "The ferry runs again.", emptyList(), false)))
+        val p = PageReading.read(url, h)
+        assertEquals("The ferry runs again.", p.text)
+        assertFalse(p.doubt)
+    }
+
+    @Test fun theCheckSeesTheArticleAndNotTheMenuBeforeIt() = runBlocking {
+        val url = "https://example.org/ferry"
+        val seen = mutableListOf<String>()
+        val server = MockWebServer().also { servers += it }
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                seen += request.body.readUtf8()
+                return MockResponse().setHeader("Content-Type", "application/json").setBody("""{"answers":{"answer":{"type":"noul","noul":1.0}}}""")
+            }
+        }
+        server.start()
+        val menu = (1..600).joinToString("\n") { "Choice $it" }
+        PageReading.read(url, Host(settings(server), Web.Page(url, "The new ferry", "$menu\n\n$article", emptyList(), false)))
+        assertTrue("Paragraph 1 says" in seen.single())
+        assertFalse("Choice 1\\n" in seen.single())
+    }
 }

@@ -107,7 +107,7 @@ object ReadOut {
             gates.isNotEmpty() -> "${gates.size} ${if (gates.size == 1) "picture" else "pictures"} described by your server"
             else -> ""
         }
-        return Words(p.title.ifBlank { p.url.toHttpUrlOrNull()?.host ?: p.url }, ((if (p.title.isBlank()) "" else "# ${p.title}\n\n") + p.text).trim(), Source.Page(p.url), p, gates, line)
+        return Words(p.title.ifBlank { p.url.toHttpUrlOrNull()?.host ?: p.url }, ((if (p.title.isBlank()) "" else "# ${p.title}\n\n") + (if (p.doubt) "${PageReading.DOUBT_SPOKEN}\n\n" else "") + p.text).trim(), Source.Page(p.url), p, gates, line)
     }
 
     /** The chunks the voice reads: words as they stand, and one picture at its place. */
