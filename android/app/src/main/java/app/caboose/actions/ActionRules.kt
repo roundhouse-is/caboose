@@ -97,7 +97,7 @@ data class ActionInput(
     val gateTool: String = "",
     val gateRisk: String = "",
     val gateYes: String = "Allow once",
-    /** The name of the health folder that the chat of the question belongs to. While the lock is shut the row says no more than that. */
+    /** The name of the health folder that it is of, itself or by its chat. While the lock is shut a question says no more than that, and nor does any other row on Chats. */
     val health: String = "",
 )
 

@@ -52,6 +52,7 @@ import app.caboose.calendar.MomentCard
 import app.caboose.folders.Ahead
 import app.caboose.folders.FolderCare
 import app.caboose.folders.FolderDesk
+import app.caboose.folders.FolderShelfRules
 import app.caboose.folders.FolderSpot
 import app.caboose.folders.FolderState
 import app.caboose.folders.HealthWords
@@ -110,17 +111,19 @@ fun DaySection(
     @Composable fun items(l: List<DayList.Item>, dated: Boolean = false, named: Boolean = false) = l.forEach { i ->
         key(i.key) {
             val parcel = (i.row?.input?.target as? ActionTarget.Pickup)?.takeIf { i.key == list.hero && i.row.id !in steps.struck }?.let { t -> parcels?.firstOrNull { it.id == t.parcelId } }
-            if (parcel != null) app.caboose.parcel.ParcelCard(parcel, app.caboose.parcel.ParcelActs({ steps.open(i.row) }, { steps.primary(i.row) }, { steps.menu(i.row, "Picked up") }))
+            if (i.shut.isNotEmpty()) ShutRow(i.shut, win.bigFont)
+            else if (parcel != null) app.caboose.parcel.ParcelCard(parcel, app.caboose.parcel.ParcelActs({ steps.open(i.row) }, { steps.primary(i.row) }, { steps.menu(i.row, "Picked up") }))
             else if (i.row != null) { step(i.row); Rule() } else BookingItem(i, list, now, booking, dated, named)
         }
     }
 
     if (limit != null) {
-        val near = DayList.near(list, limit); if (near.isEmpty()) return
+        val shown = if (AppLockUi.hides(DayList.near(list, limit).any(DayList::covered))) DayList.shut(list) else list
+        val near = DayList.near(shown, limit); if (near.isEmpty()) return
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Stencil(DayList.head(list, near), C.text2, Modifier.semantics { heading() })
+            Stencil(DayList.head(shown, near), C.text2, Modifier.semantics { heading() })
             items(near, named = true)
-            if (list.items.size > near.size) TextAction("See all", C.text) { onAll() }
+            if (shown.items.size > near.size) TextAction("See all", C.text) { onAll() }
         }
         return
     }
@@ -318,6 +321,24 @@ private fun ApprovalActionRow(
             }
         }
     }
+}
+
+/** What stands on Chats for the steps of the locked [folder]. The unlock brings them back in its place, with their buttons. */
+@Composable
+private fun ShutRow(folder: String, big: Boolean) {
+    val ctx = LocalContext.current; val stacked = big || bigText(); val unlock = { AppLockUi.unlocked(ctx, true) {} }
+    val row = Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Button, onClickLabel = HealthWords.UNLOCK, onClick = unlock).semantics(mergeDescendants = true) {}.padding(vertical = 8.dp)
+    @Composable fun words(m: Modifier) = Row(m, horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = if (stacked) Alignment.Top else Alignment.CenterVertically) {
+        Box(Modifier.padding(top = if (stacked) 6.dp else 0.dp).size(9.dp).border(2.dp, C.edge, CircleShape))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(FolderShelfRules.ONE_TODAY, style = T.bold, color = C.text)
+            Text(folder, style = T.small, color = C.text2)
+        }
+    }
+    @Composable fun button(m: Modifier) = OutlineButton(HealthWords.UNLOCK, m, spoken = "${HealthWords.UNLOCK} $folder", onClick = unlock)
+    if (stacked) Column(row, verticalArrangement = Arrangement.spacedBy(8.dp)) { words(Modifier.fillMaxWidth()); button(Modifier.fillMaxWidth()) }
+    else Row(row, horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) { words(Modifier.weight(1f)); button(Modifier) }
+    Rule()
 }
 
 @Composable

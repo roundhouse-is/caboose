@@ -41,6 +41,8 @@ data class FolderGroup(val key: String, val title: String, val rows: List<Folder
 
 /** Which folders show on Chats and how the Folders page groups them. The same rule on both phones. */
 object FolderShelfRules {
+    /** All that a locked folder says of what is in it, however much that is. */
+    const val ONE_TODAY = "1 thing today"
     private fun open(f: FolderItem) = f.state != "closed" && !f.order
 
     /** 0 for a folder with something today, 1..6 for a folder that needs the person, null for one that does not. */
@@ -175,8 +177,8 @@ object FolderShelfRules {
 
     /** Where a folder stands, in one line. The year is left out in the current year and the day short at the largest text. */
     fun stands(f: FolderItem, today: String, short: Boolean): String {
-        if (f.locked) return if (f.todayCount > 0) "1 thing today" else ""
-        if (f.state != "closed" && f.todayCount > 0) return if (f.todayCount == 1) "1 thing today" else "${f.todayCount} things today"
+        if (f.locked) return if (f.todayCount > 0) ONE_TODAY else ""
+        if (f.state != "closed" && f.todayCount > 0) return if (f.todayCount == 1) ONE_TODAY else "${f.todayCount} things today"
         val now = date(today)
         if (f.state == "closed") return closedLine(f, now)
         if (f.line.isNotEmpty()) return f.line

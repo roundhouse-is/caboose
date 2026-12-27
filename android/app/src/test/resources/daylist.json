@@ -1712,5 +1712,128 @@
     "today:row:repair"
    ]
   }
+ ],
+ "shut": [
+  {
+   "id": "a-medicine-is-one-line",
+   "why": "Ordering a medicine is late, and Chats does not name it while the lock is shut.",
+   "now": "2027-03-17T10:47",
+   "rows": [
+    {
+     "id": "bill",
+     "kind": "bill",
+     "title": "Pay Elm Power",
+     "at": 0,
+     "due": "2027-03-10"
+    },
+    {
+     "id": "med",
+     "kind": "folder_step",
+     "title": "Order Ramipril",
+     "at": 0,
+     "due": "2027-03-15",
+     "health": "Your health"
+    }
+   ],
+   "want": {
+    "order": [
+     "overdue:row:bill",
+     "overdue:shut:Your health"
+    ],
+    "near": [
+     "row:bill",
+     "shut:Your health"
+    ]
+   }
+  },
+  {
+   "id": "however-much-it-is",
+   "why": "Three things of one folder are one line in the place of the first, so there is room for the next bill. Another health folder has its own line.",
+   "now": "2027-03-17T10:47",
+   "rows": [
+    {
+     "id": "letter",
+     "kind": "letter_step",
+     "title": "Book the blood test",
+     "at": 0,
+     "due": "2027-03-17",
+     "health": "Your health"
+    },
+    {
+     "id": "med",
+     "kind": "folder_step",
+     "title": "Order Ramipril",
+     "at": 0,
+     "due": "2027-03-15",
+     "health": "Your health"
+    },
+    {
+     "id": "mum",
+     "kind": "folder_step",
+     "title": "Order Metformin for Mum",
+     "at": 0,
+     "due": "2027-03-14",
+     "health": "Mum's health"
+    },
+    {
+     "id": "reply",
+     "kind": "folder_reply",
+     "title": "Answer the practice",
+     "at": 0,
+     "due": "2027-03-16",
+     "health": "Your health"
+    },
+    {
+     "id": "bill",
+     "kind": "bill",
+     "title": "Pay Elm Power",
+     "at": 0,
+     "due": "2027-03-16"
+    }
+   ],
+   "want": {
+    "order": [
+     "today:shut:Your health",
+     "overdue:shut:Mum's health",
+     "overdue:row:bill"
+    ],
+    "near": [
+     "shut:Your health",
+     "shut:Mum's health",
+     "row:bill"
+    ]
+   }
+  },
+  {
+   "id": "a-question-hides-itself",
+   "why": "The question of a chat on the folder has its own words for the lock, and what is only of tomorrow is not on Chats.",
+   "now": "2027-03-17T10:47",
+   "rows": [
+    {
+     "id": "ok",
+     "kind": "approval",
+     "title": "Send the blood values",
+     "at": 0,
+     "health": "Your health"
+    },
+    {
+     "id": "med",
+     "kind": "folder_step",
+     "title": "Order Ramipril",
+     "at": 0,
+     "due": "2027-03-18",
+     "health": "Your health"
+    }
+   ],
+   "want": {
+    "order": [
+     "ok:row:ok",
+     "tomorrow:row:med"
+    ],
+    "near": [
+     "row:ok"
+    ]
+   }
+  }
  ]
 }

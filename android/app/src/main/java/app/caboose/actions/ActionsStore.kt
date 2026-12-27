@@ -155,6 +155,7 @@ object ActionsStore {
         val zone = now.zone
         val out = ArrayList<ActionInput>()
         val openGateChats = gates.mapNotNull { it.chatId }.toSet()
+        suspend fun health(chat: String?) = app.caboose.folders.HealthChats.healthFolder(ctx, chat)?.shown.orEmpty()
 
         for (g in gates) {
             val head = g.gate.summary.lineSequence().firstOrNull().orEmpty().ifBlank { g.gate.step.name }
@@ -170,7 +171,7 @@ object ActionsStore {
                 gateTool = g.gate.tool,
                 gateRisk = g.gate.step.risk,
                 gateYes = g.gate.yes,
-                health = app.caboose.folders.HealthChats.healthFolder(ctx, g.chatId)?.shown.orEmpty(),
+                health = health(g.chatId),
             )
         }
 
@@ -228,6 +229,7 @@ object ActionsStore {
                     folderName = folderName,
                     snoozedUntil = LaterStore.get(ctx, key, today),
                     target = ActionTarget.LetterStep(m.id, idx, note.folder),
+                    health = health(m.conversationId),
                 )
             }
         }
@@ -253,6 +255,7 @@ object ActionsStore {
                 dueDay = due,
                 snoozedUntil = LaterStore.get(ctx, key, today),
                 target = ActionTarget.BillPay(m.id),
+                health = health(m.conversationId),
             )
         }
 
@@ -609,10 +612,11 @@ object ActionsStore {
                 dueDay = today,
                 dueTime = zdt.toLocalTime().withSecond(0).withNano(0),
                 target = ActionTarget.ReplyDraft(draft.id, draft.chatId.ifBlank { null }),
+                health = health(draft.chatId),
             )
         }
 
-        return out
+        return out.map { i -> if (i.health.isNotEmpty()) i else keptFolders[i.folderId.toLongOrNull()]?.takeIf { it.kind == Folder.HEALTH }?.let { i.copy(health = it.shown) } ?: i }
     }
 
     /** Morning candidates for [today], used to fold morning notices into one. */

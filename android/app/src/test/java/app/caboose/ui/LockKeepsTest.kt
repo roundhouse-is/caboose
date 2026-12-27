@@ -23,6 +23,7 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.caboose.actions.ActionsStore
+import app.caboose.actions.DayDesk
 import app.caboose.agent.AgentEvent
 import app.caboose.agent.OpenGate
 import app.caboose.agent.ToolStep
@@ -46,6 +47,7 @@ import app.caboose.folders.FolderEntry
 import app.caboose.folders.FolderTool
 import app.caboose.folders.HealthOrders
 import app.caboose.folders.HealthWords
+import app.caboose.folders.MedicineInfo
 import app.caboose.folders.PracticeInfo
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -232,6 +234,29 @@ class LockKeepsTest {
             check(read(HealthWords.UNLOCK) && read("Stop")) { "nothing can be done with it" }
             unlock(); check(read(doing)) { "the task did not come back" }
         } finally { job.cancel() }
+    }
+    /** The list by day on Chats, out of the store. */
+    @Test fun chatsNamesNothingThatIsToDoInAHealthFolder() {
+        val id = health(); val now = java.time.ZonedDateTime.now(); val day = now.toLocalDate()
+        val known = runBlocking {
+            FolderDesk.dao(ctx).insertEntries(listOf(
+                FolderEntry(folderId = id, kind = "medicine", value = "Ramipril", words = "5 mg", quote = "", source = FolderEntry.ADDED, at = 1, fix = FolderEntry.MINE,
+                    plan = HealthOrders.encodeInfo(MedicineInfo(per_day = "1", pack = "28", began = "${day.minusDays(40)}", needs = "5", stage = "order"))),
+                FolderEntry(folderId = id, kind = "step", who = "person", words = "Send the blood values", quote = "", due = "$day", source = FolderEntry.ADDED, at = 2, fix = FolderEntry.MINE)))
+            DayDesk.Known(ActionsStore.snapshot(ctx, now = now, gates = emptyList(), mailAccounts = emptyList()), read = true)
+        }
+        show { DaySection(known.at(now), now, emptyList(), Win(400, 800, 1f), BookingActs({}, {}, {}), StepActs(), limit = 3) }
+        fun said(t: String) = there(t) || rule.onAllNodesWithContentDescription(t, substring = true).fetchSemanticsNodes().isNotEmpty()
+        check(said("Order Ramipril") && said("Send the blood values")) { "the steps are not there with the lock open" }
+        shut()
+        check(!said("Ramipril") && !said("blood") && !said("Done")) { "a step is read without the lock" }
+        check(rule.onAllNodesWithText("1 thing today", substring = true).fetchSemanticsNodes().size == 1 && there("Beispiel")) { "nothing says that something waits, or it says how much" }
+        var asked = 0; val prompt = AppLockUi.prompt
+        try {
+            AppLockUi.prompt = { _, _, _, done -> asked++; done(true) }
+            rule.onNodeWithText(HealthWords.UNLOCK).performClick(); rule.waitForIdle()
+        } finally { AppLockUi.prompt = prompt }
+        check(asked == 1 && said("Order Ramipril") && said("Send the blood values") && !there("1 thing today")) { "asked $asked times, and the steps did not come back" }
     }
     @Test fun nothingOfAHealthChatIsSpokenWhileTheLockIsShut() {
         health(); fun quiet() = runBlocking { HealthChats.shut(ctx, chat) }

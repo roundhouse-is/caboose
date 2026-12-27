@@ -24,9 +24,9 @@ object DayList {
         OK("ok", ActionGroup.OK.title), OVERDUE("overdue", ActionGroup.OVERDUE.title), TOMORROW("tomorrow", "Tomorrow"), LATER("later", "Later"),
     }
 
-    /** A step in [row], or a booking in [one]. [then]: the other trains of the same booking, which stand under it. */
-    data class Item(val row: ActionRow? = null, val one: Ahead.One? = null, val then: List<Ahead.One> = emptyList()) {
-        val key: String get() = row?.let { "row:${it.id}" } ?: one!!.card.let { "${if (it.cancelled) "lost" else "one"}:${it.folderId}:${it.entryId}:${it.role}" }
+    /** A step in [row], or a booking in [one]. [then]: the other trains of the same booking, which stand under it. [shut]: neither, but the name of the locked health folder whose steps it stands for, see [DayList.shut]. */
+    data class Item(val row: ActionRow? = null, val one: Ahead.One? = null, val then: List<Ahead.One> = emptyList(), val shut: String = "") {
+        val key: String get() = if (shut.isNotEmpty()) "shut:$shut" else row?.let { "row:${it.id}" } ?: one!!.card.let { "${if (it.cancelled) "lost" else "one"}:${it.folderId}:${it.entryId}:${it.role}" }
         /** The entry of the booking for the page of its folder. */
         val card: MomentCard.Card? get() = one?.card
     }
@@ -92,6 +92,21 @@ object DayList {
         val all = (b.of(Part.WRONG, Part.NOW, Part.TODAY, Part.OK, Part.OVERDUE) + b.of(Part.TOMORROW).filter { it.key in b.eve }).let { l -> if (parcel == null) l else listOf(parcel) + (l - parcel) }
         val next = b.card?.takeIf { it.one != null } ?: all.firstOrNull { it.one?.card?.cancelled == false }
         return if (next == null || next in all.take(most)) all.take(most) else all.take(most - 1) + next
+    }
+
+    /** Whether [i] is something to do in a health folder or a chat on one. A question of such a chat hides its own words. */
+    fun covered(i: Item): Boolean = i.row != null && i.row.kind != ActionKind.APPROVAL && i.row.input.health.isNotEmpty()
+
+    /**
+     * [b] as Chats shows it while the lock is shut. All that is to do today or late in one health folder is one line in the place of the first,
+     * which says neither what nor how much. The Timetable shows [b] itself, and the counts stay.
+     */
+    fun shut(b: Board): Board {
+        val seen = HashSet<String>()
+        return b.copy(sections = b.sections.mapNotNull { s ->
+            if (s.part != Part.TODAY && s.part != Part.OVERDUE) s
+            else s.items.mapNotNull { i -> if (!covered(i)) i else i.row!!.input.health.let { f -> if (seen.add(f)) Item(shut = f) else null } }.let { l -> if (l.isEmpty()) null else s.copy(items = l) }
+        })
     }
 
     /** The word above [near]. In the evening the card says itself that it is of tomorrow. */

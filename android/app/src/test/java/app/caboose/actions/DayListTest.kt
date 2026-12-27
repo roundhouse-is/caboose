@@ -25,7 +25,7 @@ class DayListTest {
     private fun board(rows: List<JsonObject>, now: ZonedDateTime) = ActionRules.build(rows.map { o ->
         ActionInput(id = o.str("id"), kind = ActionKind.of(o.str("kind"))!!, title = o.str("title"), fromKind = "Folder", fromName = "Bike service", at = 0,
             dueDay = o.str("due").ifEmpty { null }?.let(LocalDate::parse), dueTime = o.str("time").ifEmpty { null }?.let(LocalTime::parse),
-            target = if ("pickup" in o) ActionTarget.Pickup(o.str("id"), last = o.str("pickup") == "last", unsure = o.str("pickup") == "unsure") else ActionTarget.None)
+            target = if ("pickup" in o) ActionTarget.Pickup(o.str("id"), last = o.str("pickup") == "last", unsure = o.str("pickup") == "unsure") else ActionTarget.None, health = o.str("health"))
     }, now.toLocalDate())
     private fun one(o: JsonObject): Ahead.One {
         val start = at(o.str("start")); val timed = 'T' in o.str("start")
@@ -69,6 +69,14 @@ class DayListTest {
     @Test fun `an answer names the visit that the display hides`() {
         val now = at("2027-03-17T10:47"); val o = one(doc.list("cases").first { it.str("id") == "health-says-only-that" }.list("booked").first())
         assertEquals(listOf("- Today: 15:00 Dr. Wendel, blood test"), DayList.lines(DayList.build(board(emptyList(), now), listOf(o), emptyList(), now), now))
+    }
+
+    @Test fun `a locked folder has one line that says nothing`() {
+        for (c in doc.list("shut")) {
+            val now = at(c.str("now")); val want = c.getValue("want").jsonObject; val b = DayList.build(board(c.list("rows"), now), emptyList(), emptyList(), now); val shut = DayList.shut(b)
+            assertEquals(c.str("id"), want.words("order"), order(shut)); assertEquals("${c.str("id")}, on Chats", want.words("near"), DayList.near(shut).map(::name))
+            assertEquals("${c.str("id")}, the count", b.count to b.overdue, shut.count to shut.overdue)
+        }
     }
 
     @Test fun `it holds still while it is looked at`() {
