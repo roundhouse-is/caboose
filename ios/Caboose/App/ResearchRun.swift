@@ -157,7 +157,12 @@ nonisolated struct ResearchRun: Equatable, Sendable {
     }
 
     static let away = "Waiting for the server", next = "Waiting for the other research"
-    var paused: String { "iOS paused this\(total > 0 ? " after \(read) of \(Self.sources(total))" : ""). It goes on while Caboose is open." }
+    /// Not running now, but it starts by itself when it can. A question that was at work waits like the others.
+    mutating func wait(_ why: String) {
+        status = .queued; stage = why
+        for i in lines.indices where lines[i].status == ResearchLineState.working { lines[i].status = ResearchLineState.waiting; lines[i].detail = "Waiting" }
+    }
+    var paused: String { "iOS paused this\(total > 0 ? " after \(read) of \(total) questions" : ""). It goes on while Caboose is open." }
 }
 
 extension Entry {
@@ -165,8 +170,8 @@ extension Entry {
         get { kind == .research ? ResearchRun(text) : nil }
         set { if let newValue { text = newValue.text } }
     }
-    var notes: ResearchNotes? {
-        get { notesData.flatMap { try? JSONDecoder().decode(ResearchNotes.self, from: $0) } }
+    var notes: ResearchKept? {
+        get { notesData.flatMap { try? JSONDecoder().decode(ResearchKept.self, from: $0) } }
         set { notesData = newValue.flatMap { try? JSONEncoder().encode($0) } }
     }
 }
@@ -259,7 +264,7 @@ extension Entry {
         }
         let raw = await ResearchPrep.planRaw(server, q, model, "", "research-prep", Date(), pages: given.pages, failed: given.failed)
         if Task.isCancelled { return }
-        if raw.isEmpty, await away() { return set(e) { $0.stage = ResearchRun.away } }
+        if raw.isEmpty, await away(resolved.server, key: app.states[resolved.server.url].key) { return set(e) { $0.stage = ResearchRun.away } }
         if Task.isCancelled { return }
         let d = ResearchPrep.parseDeepDraft(raw, q, pageTitle: ResearchPrep.publicPageTitle(given.pages))
         let chosenDepth = run.depthChosen ? run.parsedDepth : ResearchDepth.defaultFor(d.lines.count)
@@ -319,7 +324,17 @@ extension Entry {
         plan(e)
     }
 
-    private func away() async -> Bool { await app.refresh(quiet: true); return app.link == .down }
+    /// The research goes to the server of its own job, which can be another one than that of the chats.
+    private var server: ModelServer { app.researchModel().server }
+    /// The server that is asked now can be looked for again.
+    var up: Bool { app.link(of: server) == .ok }
+    /// `asked` does not answer, or it is not the one to ask any more, because it has another address or key by now.
+    private func away(_ asked: ModelServer, key: String) async -> Bool {
+        let now = server
+        if now.url != asked.url || app.states[now.url].key != key { return true }
+        await app.refresh(asked, quiet: true)
+        return app.link(of: asked) == .down
+    }
     /// What the person said to the questions. Nothing: the plan is made from the question alone.
     func answer(_ e: Entry, _ words: String) { set(e) { $0.answers = ResearchPlan.line(words) }; plan(e) }
     func edit(_ e: Entry, _ subs: [String]) {
@@ -367,13 +382,13 @@ extension Entry {
         guard app.ready, app.away.open(), UIApplication.shared.isProtectedDataAvailable else { return }
         for e in all {
             guard let r = e.research, job?.id != e.id, plans[e.id] == nil else { continue }
-            if r.status == .prep { plan(e) } else if r.status == .working || r.status == .writing { set(e) { $0.status = .queued; $0.stage = $0.paused } }
+            if r.status == .prep { plan(e) } else if r.status == .working || r.status == .writing { set(e) { $0.wait($0.paused) } }
         }
         next()
     }
 
     private func next() {
-        guard job == nil, app.link != .down, app.away.open(), let e = all.first(where: { $0.research?.status == .queued }) else { return }
+        guard job == nil, app.link(of: server) != .down, app.away.open(), let e = all.first(where: { $0.research?.status == .queued }) else { return }
         work(e, asked: false)
     }
 
@@ -382,11 +397,13 @@ extension Entry {
         let depth = run.parsedDepth
         let resolved = app.researchModel()
         let model = resolved.model.isEmpty ? app.model(.chat) : resolved.model
-        let server = app.client(resolved.server)
+        let server = app.client(resolved.server), key = app.states[resolved.server.url].key
         let searching = app.searching()
         let searchNote = searching.note
         let entryId = e.id
-        let runStarted = Date()
+        let kept = e.notes
+        // Only the time at work lies between the start and the end.
+        let runStarted = Date().addingTimeInterval(-(kept?.spent ?? 0))
         let plannedLines: [ResearchPlanLine] = if !run.lines.isEmpty {
             run.lines.map { ResearchPlanLine(question: $0.question, avenues: $0.avenues) }
         } else {
@@ -423,7 +440,7 @@ extension Entry {
                         search: { q in try await searching.found(q) },
                         fetch: app.page,
                         told: { searchNote.map { [$0] } ?? [] },
-                        away: { [weak self] in await self?.away() ?? false },
+                        away: { [weak self] in await self?.away(resolved.server, key: key) ?? false },
                         progress: { [weak self] dp in
                             Task { @MainActor [weak self] in
                                 guard let self, self.job?.id == entryId,
@@ -441,15 +458,19 @@ extension Entry {
                                 }
                             }
                         },
-                        givenAddresses: run.given
+                        givenAddresses: run.given,
+                        kept: kept,
+                        keep: { [weak self] k in await self?.keep(k, entryId) }
                     )
                 }
                 spent(e, meter)
                 if report.serverAway && !Task.isCancelled {
-                    set(e) { $0.status = .queued; $0.stage = ResearchRun.away }
+                    set(e) { $0.wait(ResearchRun.away) }
+                    // Nothing goes on while Caboose is closed, so the person has to know.
+                    if !app.away.open(), there(e), let c = e.chat { _ = await app.away.tell(.paused, c.id) }
                 } else if Task.isCancelled {
                     if pausing.withLock({ $0 }) {
-                        set(e) { $0.status = .queued; $0.stage = $0.paused }
+                        set(e) { $0.wait($0.paused) }
                         if there(e), let c = e.chat { _ = await app.away.tell(.paused, c.id) }
                     }
                 } else {
@@ -457,10 +478,10 @@ extension Entry {
                 }
             } catch {
                 if pausing.withLock({ $0 }) {
-                    set(e) { $0.status = .queued; $0.stage = $0.paused }
+                    set(e) { $0.wait($0.paused) }
                     if there(e), let c = e.chat { _ = await app.away.tell(.paused, c.id) }
                 } else if !Task.isCancelled {
-                    set(e) { $0.status = .queued; $0.stage = $0.paused }
+                    set(e) { $0.wait($0.paused) }
                 }
             }
             job = nil
@@ -470,6 +491,12 @@ extension Entry {
         job = Job(id: e.id, started: runStarted, task: task)
     }
 
+    /// Not after the person has ended it, and never an older state over a newer one.
+    private func keep(_ k: ResearchKept, _ id: UUID) {
+        guard job?.id == id, let e = all.first(where: { $0.id == id }), e.research?.active == true, k.rev > e.notes?.rev ?? 0 else { return }
+        e.notes = k
+        try? store.context.save()
+    }
     private func spent(_ e: Entry, _ m: CostMeter) { if there(e), let t = m.total { e.cost = (e.cost ?? 0) + t } }
 
     private func finish(_ e: Entry, report: DeepResearch.Report, depth: ResearchDepth, server: ModelServer, model: String, started: Date) async throws -> Bool {

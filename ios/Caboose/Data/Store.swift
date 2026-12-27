@@ -103,7 +103,7 @@ import SwiftData
     var cost: Double?
     /// On a card: what was picked on it, as indexes with a comma between two. It can be picked once.
     var picked: String?
-    /// On research that is not finished: how far it is, see `ResearchNotes`. It goes with the report and is in no backup.
+    /// On research that is not finished: how far it is, see `ResearchKept`. It goes with the report and is in no backup.
     var notesData: Data?
     var chat: Chat?
     @Relationship(deleteRule: .cascade, inverse: \Meaning.entry) var meanings: [Meaning] = []

@@ -250,7 +250,9 @@ Web search needs no account, and a [search service](web-search.md) of your own c
 
 When the chosen service bills each search, the plan card names it and says how many paid searches the plan makes. **Start research** approves them. If the service gives no answer, the built-in search takes over and the report says why.
 
-The job survives leaving the app. It is not a foreground service: if the system kills the app, the job starts again from the top, and a card that still says working past its deadline shows as failed with **Run again**.
+The job goes on when you leave the app or turn the screen off, with the notice "Researching". If Android ends it all the same, or the server goes away, the notice says how many questions are done and that it goes on by itself. It then goes on where it was: no page is read twice, and no search is made or paid twice. Only the time at work counts, so the card shows no clock while it waits. A server that is off is waited for up to 3 days.
+
+A question that was not searched to its end, because the time was up or the research was stopped three times without getting on, stands in the report under **What stayed unknown**, and the card says `DONE, GAPS`.
 
 ### On iPhone
 

@@ -40,9 +40,13 @@ actor ResearchLines {
     static let shared = ResearchLines()
     private var tasks: [String: Task<Void, Never>] = [:]
     private var cancelled = Set<String>()
+    /// Those that a person has stopped.
+    private var stopped = Set<String>()
+    func wasStopped(_ key: String) -> Bool { stopped.contains(key) }
 
     func stop(_ key: String) {
         guard !key.isEmpty else { return }
+        stopped.insert(key)
         if let task = tasks[key] {
             task.cancel()
         } else {
@@ -80,21 +84,26 @@ nonisolated struct ResearchTally: Sendable {
     private actor State {
         var total = 0
         let limit: Int
-        init(_ limit: Int) { self.limit = limit }
+        init(_ limit: Int, _ spent: Int) { self.limit = limit; total = spent }
         func add(_ n: Int) { total += n }
         var exceeded: Bool { total >= limit }
     }
     private let s: State
-    init(_ limit: Int) { s = State(limit) }
+    init(_ limit: Int, spent: Int = 0) { s = State(limit, spent) }
     func add(_ u: Usage?) async {
         guard let u else { return }
         await s.add(u.prompt + u.completion)
     }
     var exceeded: Bool { get async { await s.exceeded } }
+    var spent: Int { get async { await s.total } }
 }
 
 private actor DeepState {
-    var seenUrls = Set<String>()
+    /// Pages that somebody has begun with, and those that are done.
+    var seenUrls = Set<String>(), doneUrls: [String] = []
+    /// What each search gave, and what the model said to the questions that are asked once for the whole research.
+    var hits: [String: ResearchKept.Hits] = [:], said: [String: String] = [:]
+    var plan: [ResearchPlanLine] = [], planFallback = false, pagesDone = 0, rev = 0
     var sources: [SourceRecord] = []
     var claims: [GroundedClaim] = []
     var disagreements: [Disagreement] = []
@@ -118,6 +127,38 @@ private actor DeepState {
     var sawWiki = false
     var sawWeb = false
     var wikiAsked = false
+
+    init(_ k: ResearchKept?) {
+        guard let k else { return }
+        seenUrls = Set(k.seen); doneUrls = k.seen; foundPages = Set(k.seen); hits = k.hits; said = k.said; pagesDone = k.pages; pagesRead = k.pages; rev = k.rev
+        sources = k.sources; claims = k.claims; problems = k.problems; refused = k.refused; readError = k.readError; opened = k.opened; searchUrls = Set(k.searchUrls)
+        extracted = k.extracted; extractOk = k.extractOk; unfounded = k.unfounded; checkedSupport = k.checked; unsureSupport = k.unsure; sawWiki = k.wiki; sawWeb = k.web
+        claimSeq = k.claims.compactMap { Int($0.id.dropFirst()) }.max() ?? 0
+    }
+    func setPlan(_ p: [ResearchPlanLine], _ fallback: Bool) { plan = p; planFallback = fallback }
+    func pageDone(_ urls: [String]) { pagesDone += 1; for k in urls where !k.isEmpty { let key = Citations.key(k); if !doneUrls.contains(key) { doneUrls.append(key) } } }
+    func setHits(_ q: String, _ f: WebFound) { hits[q] = .init(pages: f.hits.map { .init(url: $0.url, title: $0.title) }, wikipedia: f.wikipedia) }
+    func setSaid(_ what: String, _ words: String) { said[what] = words }
+    /// How far it is. Each has a higher `rev` than the one before.
+    func kept(spent: Double, tokens: Int) -> ResearchKept {
+        rev += 1
+        return ResearchKept(rev: rev, plan: plan, planFallback: planFallback, lines: plan.indices.compactMap { lineMap[$0] }, spent: spent, tokens: tokens, pages: pagesDone, seen: doneUrls, sources: sources,
+                            claims: claims, problems: problems, refused: refused, opened: opened, extractOk: extractOk, extracted: extracted, unfounded: unfounded, checked: checkedSupport, unsure: unsureSupport,
+                            readError: readError, wiki: sawWiki, web: sawWeb, searchUrls: searchUrls.sorted(), hits: hits, said: said)
+    }
+    /// All that comes of a page is kept at once, so one that is cut is read anew and counts once.
+    func take(lineId: String, url: String, title: String, page: ParsedPageClaims, unfounded bad: Int, checked: [(ExtractedClaim, SupportVerdict)]) -> (kept: Int, views: Int) {
+        extracted += page.claims.count; unfounded += bad; checkedSupport += checked.count; unsureSupport += checked.count { $0.1 == .unsure }
+        let n = addSource(url: url, title: title, kind: page.sourceKind, date: page.pageDate, status: checked.contains { $0.1 == .yes } ? SourceRecord.used : SourceRecord.read)
+        var kept = 0, views = 0
+        for (ec, verdict) in checked where verdict != .no {
+            let s: ClaimState = verdict == .unsure ? .notConfirmed : (ec.kind == .opinion || page.sourceKind == .people) ? .view : ec.kind == .marketing ? .marketing : .solid
+            claims.append(GroundedClaim(id: nextClaimId(), lineId: lineId, sourceN: n, host: ResearchGround.hostOf(url), sourceKind: page.sourceKind, sourceDate: page.pageDate, text: ec.claim, quote: ec.quote,
+                                        kind: ec.kind, eventDate: ec.date, state: s, subject: ec.subject, about: ec.about, value: ec.value))
+            if verdict == .yes { kept += 1; if s == .view { views += 1 } }
+        }
+        return (kept, views)
+    }
 
     func addSeenUrl(_ url: String) -> Bool { seenUrls.insert(Citations.key(url)).inserted }
     func bumpPagesRead() -> Int { pagesRead += 1; return pagesRead }
@@ -217,6 +258,7 @@ nonisolated enum DeepResearch {
             + PersonLanguage.chat(language)
     }
 
+    static let timeUp = "The time was up."
     private static let nothing = "No usable sources gave anything for this question."
     private static let wikipediaOnly = "The web search turned Caboose away, so only Wikipedia was searched."
     private static let someWikipedia = "One web search used only Wikipedia because the other search was turned away."
@@ -243,11 +285,14 @@ nonisolated enum DeepResearch {
         told: @escaping @Sendable () -> [String] = { [] },
         away: (@Sendable () async -> Bool)? = nil,
         progress: @escaping @Sendable (DeepProgress) -> Void = { _ in },
-        givenAddresses: [String]? = nil
+        givenAddresses: [String]? = nil,
+        kept: ResearchKept? = nil,
+        keep: @escaping @Sendable (ResearchKept) async -> Void = { _ in }
     ) async -> Report {
-        let start = Date()
+        // Only the time at work counts, also when the work was cut in between.
+        let start = Date().addingTimeInterval(-(kept?.spent ?? 0))
         let b = budget ?? depth.budget
-        let tally = ResearchTally(b.tokens)
+        let tally = ResearchTally(b.tokens, spent: kept?.tokens ?? 0)
         let session = "research-\(UUID().uuidString.prefix(8))"
         let q = ResearchPrep.cutWithoutSplit(question.trimmingCharacters(in: .whitespacesAndNewlines), 500)
         let today = Date()
@@ -261,7 +306,25 @@ nonisolated enum DeepResearch {
         }
         // Shared byte-stable front for every reading call of this run (Invariant 1).
         let askedPrefix = ResearchPrep.dated("Question: \(q)", today) + "\n\n"
-        let state = DeepState()
+        let state = DeepState(kept)
+        /// Written after each page, each search and each question. A turn that was stopped writes nothing more.
+        @Sendable func note() async {
+            guard !Task.isCancelled else { return }
+            await keep(await state.kept(spent: Date().timeIntervalSince(start), tokens: await tally.spent))
+        }
+        @Sendable func pageDone(_ urls: String...) async { guard !Task.isCancelled, await !state.serverAway else { return }; await state.pageDone(urls); await note() }
+        /// A search is made once, because some cost money.
+        @Sendable func find(_ query: String) async throws -> WebFound {
+            if let h = await state.hits[query] { return WebFound(hits: h.pages.map { WebHit(title: $0.title, url: $0.url, snippet: "") }, wikipedia: h.wikipedia) }
+            do {
+                let f = try await search(query)
+                await state.setHits(query, f); await note()
+                return f
+            } catch { await goneNow(); throw error }
+        }
+        @Sendable func open(_ url: String) async throws -> Web.Page { do { return try await fetch(url) } catch { await goneNow(); throw error } }
+        /// Nothing came because the server or the network went: that is no answer about the sources.
+        @Sendable func goneNow() async { if !Task.isCancelled, let away, await away() { await state.setAway() } }
         let given = await ResearchPrep.readGiven(question, fetch: fetch, given: givenAddresses)
         let givenPages = given.pages
         let givenPageKeys = Set(given.entries.flatMap { ResearchPrep.pageAddresses($0.page) }.map { Citations.key($0) })
@@ -341,70 +404,42 @@ nonisolated enum DeepResearch {
             return parseWord(reply)
         }
 
+        /// What the model says once for the whole research is not asked for again after a cut.
+        @Sendable func askOnce(_ what: String, _ system: String, _ user: String, intent: String = "background", maxOut: Int, seconds: Double) async -> String {
+            if let s = await state.said[what] { return s }
+            let s = await ask(system, user, intent: intent, maxOut: maxOut, seconds: seconds)
+            if !Task.isCancelled, await !state.serverAway { await state.setSaid(what, s); await note() }
+            return s
+        }
+
         @Sendable func extractAndGround(lineId: String, url: String, hitTitle: String, page: Web.Page, defaultKind: SourceKind) async -> (kept: Int, views: Int) {
+            let pageUrl = page.url.isEmpty ? url : page.url
+            let pageTitle = page.title.isEmpty ? hitTitle : page.title
             if !Web.hasWords(page.text) {
-                _ = await state.addSource(url: page.url.isEmpty ? url : page.url, title: page.title.isEmpty ? hitTitle : page.title, kind: defaultKind, date: "", status: SourceRecord.failed)
+                _ = await state.addSource(url: pageUrl, title: pageTitle, kind: defaultKind, date: "", status: SourceRecord.failed)
+                await pageDone(url, page.url)
                 return (0, 0)
             }
-            await state.bumpOpened()
             let userBody = askedPrefix + Web.marked("Page: \(page.title)\n\n\(String(page.text.prefix(b.pageChars)))")
             let errorsBefore = await state.errorCount()
             let raw = await ask(extractSystem, userBody, intent: "background", maxOut: 900, seconds: 35)
+            var gone = await state.serverAway
+            if Task.isCancelled || gone { return (0, 0) }
+            await state.bumpOpened()
             if await state.errorCount() > errorsBefore { await state.markReadError() } else { await state.bumpExtractOk() }
             let parsed = ResearchClaims.parse(raw, defaultKind: defaultKind)
-            let pageUrl = page.url.isEmpty ? url : page.url
-            let pageTitle = page.title.isEmpty ? hitTitle : page.title
-            if parsed.claims.isEmpty {
-                _ = await state.addSource(url: pageUrl, title: pageTitle, kind: parsed.sourceKind, date: parsed.pageDate, status: SourceRecord.read)
-                return (0, 0)
-            }
-            var kept = 0, views = 0, sourceN: Int?
+            var unfounded = 0, checked: [(ExtractedClaim, SupportVerdict)] = []
             for ec in parsed.claims {
-                await state.bumpExtracted()
-                if !ResearchGround.quoteFound(page.text, ec.quote) {
-                    await state.bumpUnfounded()
-                    continue
-                }
-                await state.bumpCheckedSupport()
-                let passage = ResearchGround.passageAround(page.text, ec.quote)
-                switch await checkSupport(ec.claim, passage) {
-                case .no:
-                    continue
-                case .unsure:
-                    await state.bumpUnsureSupport()
-                    let n: Int
-                    if let s = sourceN { n = s } else {
-                        n = await state.addSource(url: pageUrl, title: pageTitle, kind: parsed.sourceKind, date: parsed.pageDate, status: SourceRecord.read)
-                        sourceN = n
-                    }
-                    await state.appendClaim(GroundedClaim(
-                        id: await state.nextClaimId(), lineId: lineId, sourceN: n, host: ResearchGround.hostOf(pageUrl),
-                        sourceKind: parsed.sourceKind, sourceDate: parsed.pageDate, text: ec.claim, quote: ec.quote,
-                        kind: ec.kind, eventDate: ec.date, state: .notConfirmed, subject: ec.subject, about: ec.about, value: ec.value
-                    ))
-                case .yes:
-                    let n: Int
-                    if let s = sourceN {
-                        n = s
-                        _ = await state.addSource(url: pageUrl, title: pageTitle, kind: parsed.sourceKind, date: parsed.pageDate, status: SourceRecord.used)
-                    } else {
-                        n = await state.addSource(url: pageUrl, title: pageTitle, kind: parsed.sourceKind, date: parsed.pageDate, status: SourceRecord.used)
-                        sourceN = n
-                    }
-                    let cState: ClaimState = (ec.kind == .opinion || parsed.sourceKind == .people) ? .view : (ec.kind == .marketing ? .marketing : .solid)
-                    await state.appendClaim(GroundedClaim(
-                        id: await state.nextClaimId(), lineId: lineId, sourceN: n, host: ResearchGround.hostOf(pageUrl),
-                        sourceKind: parsed.sourceKind, sourceDate: parsed.pageDate, text: ec.claim, quote: ec.quote,
-                        kind: ec.kind, eventDate: ec.date, state: cState, subject: ec.subject, about: ec.about, value: ec.value
-                    ))
-                    kept += 1
-                    if cState == .view { views += 1 }
-                }
+                if !ResearchGround.quoteFound(page.text, ec.quote) { unfounded += 1; continue }
+                checked.append((ec, await checkSupport(ec.claim, ResearchGround.passageAround(page.text, ec.quote))))
             }
-            if sourceN == nil {
-                _ = await state.addSource(url: pageUrl, title: pageTitle, kind: parsed.sourceKind, date: parsed.pageDate, status: SourceRecord.read)
-            }
-            return (kept, views)
+            // A check that got no answer counts as unsure, and a server that went away gives none.
+            if checked.contains(where: { $0.1 == .unsure }) { await goneNow() }
+            gone = await state.serverAway
+            if Task.isCancelled || gone { return (0, 0) }
+            let took = await state.take(lineId: lineId, url: pageUrl, title: pageTitle, page: parsed, unfounded: unfounded, checked: checked)
+            await pageDone(url, page.url)
+            return took
         }
 
         @Sendable func readGivenPages() async {
@@ -420,13 +455,23 @@ nonisolated enum DeepResearch {
         }
 
         var planFallback = planFallbackInit
+        /// Why the questions were not searched to their end. Empty when they were.
+        var cut = ""
         let planned: [ResearchPlanLine]
+
+        @Sendable func halted() async -> Bool { let gone = await state.serverAway; return gone || Task.isCancelled }
+        /// Nothing is told as a result when it was cut. What was done is kept.
+        @Sendable func early() async -> Report {
+            let away = await state.serverAway, lines = await state.lineMap
+            return Report(text: "", sources: [], partial: true, refused: await state.refused, serverAway: away, lines: lines.keys.sorted().compactMap { lines[$0] },
+                          failReason: away ? "The server stopped answering while the pages were read." : "")
+        }
 
         if deepModel {
             planned = [ResearchPlanLine(question: q)]
             await state.setLine(0, ResearchLineState(id: "L1", question: q, status: ResearchLineState.working, detail: "Researching on the server", stopKey: "\(session)-0"))
             progress(await state.snapshot(stage: "Researching on the server", lineCount: 1))
-            let deadline = max(10, b.seconds - b.writing)
+            let deadline = max(10, start.addingTimeInterval(b.seconds - b.writing).timeIntervalSinceNow)
             let givenStart = Date()
             _ = await first(within: .seconds(deadline)) {
                 await readGivenPages()
@@ -434,7 +479,7 @@ nonisolated enum DeepResearch {
             }
             let leftForDeep = max(1, deadline - Date().timeIntervalSince(givenStart))
             let deepErrorsBefore = await state.errorCount()
-            let raw = await ask(deepModelSystem, "\(ResearchPrep.dated(q, today))\nDepth: \(depth.label).", intent: "interactive", maxOut: 2_048, seconds: leftForDeep)
+            let raw = await askOnce("deep", deepModelSystem, "\(ResearchPrep.dated(q, today))\nDepth: \(depth.label).", intent: "interactive", maxOut: 2_048, seconds: leftForDeep)
             if await state.errorCount() > deepErrorsBefore { await state.markReadError() }
             if let a = raw.firstIndex(of: "{"), let c = raw.lastIndex(of: "}"), a <= c,
                let arr = JSON.parse(String(raw[a...c]))?["claims"]?.items {
@@ -454,7 +499,7 @@ nonisolated enum DeepResearch {
                     do {
                         await state.addFoundPage(u)
                         _ = await state.bumpPagesRead()
-                        p = try await fetch(u)
+                        p = try await open(u)
                     } catch {
                         _ = await state.addSource(url: u, title: hitTitle, kind: kind, date: date, status: SourceRecord.failed)
                         await state.bumpUnfounded()
@@ -498,7 +543,9 @@ nonisolated enum DeepResearch {
             }
             progress(await state.snapshot(stage: "Check and write", lineCount: 1))
         } else {
-            if let plannedLines, !plannedLines.isEmpty {
+            if let kept, !kept.plan.isEmpty {
+                planned = kept.plan; planFallback = kept.planFallback
+            } else if let plannedLines, !plannedLines.isEmpty {
                 planned = Array(plannedLines.prefix(depth.maxLines))
             } else if !canPlan {
                 planned = []
@@ -508,18 +555,21 @@ nonisolated enum DeepResearch {
                 planFallback = draft.usedFallback
                 planned = Array(draft.lines.prefix(depth.maxLines))
             }
+            await state.setPlan(planned, planFallback)
             for (i, l) in planned.enumerated() {
-                await state.setLine(i, ResearchLineState(id: "L\(i + 1)", question: l.question, avenues: l.avenues, status: ResearchLineState.waiting, detail: "Waiting", stopKey: "\(session)-\(i)"))
+                let was = kept.flatMap { i < $0.lines.count && $0.lines[i].ended ? $0.lines[i] : nil }
+                await state.setLine(i, was ?? ResearchLineState(id: "L\(i + 1)", question: l.question, avenues: l.avenues, status: ResearchLineState.waiting, detail: "Waiting", stopKey: "\(session)-\(i)"))
             }
             if !planned.isEmpty { progress(await state.snapshot(stage: "Searching", lineCount: planned.count)) }
 
-            let lineTimeout = max(10, b.seconds - b.writing)
+            let lineTimeout = max(0.01, start.addingTimeInterval(b.seconds - b.writing).timeIntervalSinceNow)
             let completedInTime: Bool? = await first(within: .seconds(lineTimeout)) {
                 await readGivenPages()
                 await withTaskGroup(of: Void.self) { group in
                     for (i, line) in planned.enumerated() {
                         group.addTask {
                             let lineId = "L\(i + 1)", stopKey = "\(session)-\(i)"
+                            if await state.lineMap[i]?.ended == true { return }
                             let existingClaims = await state.claims.filter { $0.lineId == lineId && $0.state != .notConfirmed && $0.state != .unfounded }
                             await ResearchLines.shared.run(stopKey) {
                                 let avenues = Array((line.avenues.isEmpty ? ResearchPrep.defaultAvenues(line.question) : line.avenues).prefix(b.avenuesPerLine))
@@ -538,13 +588,15 @@ nonisolated enum DeepResearch {
                                     let query = searchQuery(av.query)
                                     if !query.isEmpty {
                                         do {
-                                            found = try await search(query)
+                                            found = try await find(query)
                                         } catch is CancellationError {
                                             break
                                         } catch let r as SearchRefused {
+                                            if await state.serverAway { break }
                                             await state.setRefused(r.errorDescription ?? "Search refused.")
                                             await state.setProblem(i * 10 + aIdx, "Search failed for \"\(String(query.prefix(60)))\".")
                                         } catch {
+                                            if await state.serverAway { break }
                                             await state.setProblem(i * 10 + aIdx, "Search failed for \"\(String(query.prefix(60)))\".")
                                         }
                                     }
@@ -553,7 +605,7 @@ nonisolated enum DeepResearch {
                                     var candidates = found.hits
                                     if found.wikipedia && !wikiSubject.isEmpty && query != wikiSubject {
                                         let canAskWiki = await state.claimWikiAsk()
-                                        if canAskWiki, let extra = try? await search(wikiSubject) {
+                                        if canAskWiki, let extra = try? await find(wikiSubject) {
                                             await state.markWiki(extra.wikipedia)
                                             await state.addSearchUrls(extra.hits.map(\.url))
                                             candidates.append(contentsOf: extra.hits)
@@ -574,11 +626,13 @@ nonisolated enum DeepResearch {
                                         let page: Web.Page
                                         do {
                                             _ = await state.bumpPagesRead()
-                                            page = try await fetch(hit.url)
+                                            page = try await open(hit.url)
                                         } catch is CancellationError {
                                             break
                                         } catch {
+                                            if await state.serverAway { break }
                                             _ = await state.addSource(url: hit.url, title: hit.title, kind: defaultKind, date: "", status: SourceRecord.failed)
+                                            await pageDone(hit.url)
                                             let nextAv = aIdx + 1 < avenues.count ? avenues[aIdx + 1] : nil
                                             let nextLabel = nextAv.map { $0.label.isEmpty ? ResearchPrep.avenueLabel($0.kind) : $0.label }
                                             await state.updateLine(i) { $0.detail = "Could not read \(ResearchGround.hostOf(hit.url))." + (nextLabel.map { " Trying \($0)" } ?? " Trying next") }
@@ -604,7 +658,7 @@ nonisolated enum DeepResearch {
                                 let followRead = await state.pagesRead
                                 if !Task.isCancelled && depth == .deep && lineKept == 0 && !followOver && followRead < b.sources {
                                     let followQuery = searchQuery("\(line.question) \(String(safeQuestion.prefix(50)))")
-                                    if !followQuery.isEmpty, let follow = try? await search(followQuery) {
+                                    if !followQuery.isEmpty, let follow = try? await find(followQuery) {
                                         await state.addSearchUrls(follow.hits.map(\.url))
                                         for hit in follow.hits where !hit.url.isEmpty {
                                             let hOver = await tally.exceeded
@@ -613,8 +667,10 @@ nonisolated enum DeepResearch {
                                             let isNew = await state.addSeenUrl(hit.url)
                                             guard isNew else { continue }
                                             await state.addFoundPage(hit.url)
-                                            if let page = try? await fetch(hit.url) {
-                                                _ = await state.bumpPagesRead()
+                                            _ = await state.bumpPagesRead()
+                                            let page = try? await open(hit.url)
+                                            if page == nil { await pageDone(hit.url) }
+                                            if let page {
                                                 let res = await extractAndGround(lineId: lineId, url: hit.url, hitTitle: hit.title, page: page, defaultKind: .independent)
                                                 lineKept += res.kept; lineViews += res.views
                                                 if lineKept > 0 { break }
@@ -622,64 +678,53 @@ nonisolated enum DeepResearch {
                                         }
                                     }
                                 }
-                                let st = await state.lineStats(lineId: lineId)
-                                let wasCancelled = Task.isCancelled
-                                await state.updateLine(i) { l in
-                                    if wasCancelled && lineKept == 0 {
-                                        l.status = ResearchLineState.stopped
-                                        l.detail = "Stopped by you"
-                                    } else if lineKept > 0 {
-                                        l.status = ResearchLineState.done
-                                        l.claims = lineKept; l.sources = st.sources; l.views = lineViews
-                                        l.detail = lineViews == lineKept ? "\(DeepResearch.counted(lineViews, "view", "views")), \(DeepResearch.counted(st.sources, "source", "sources"))" : "\(DeepResearch.counted(lineKept, "claim checked", "claims checked")), \(DeepResearch.counted(st.sources, "source", "sources"))"
-                                    } else {
-                                        l.status = ResearchLineState.spent
-                                        l.detail = "Nothing found. This stays open in the report"
-                                    }
+                            }
+                            // The whole work was cut, so the line stands as it is and goes on from there.
+                            let gone = await state.serverAway
+                            if Task.isCancelled || gone { return }
+                            let mine = await state.claims.filter { $0.lineId == lineId && $0.state != .notConfirmed && $0.state != .unfounded }
+                            let views = mine.count { $0.state == .view }, from = Set(mine.map(\.sourceN)).count
+                            let stopped = await ResearchLines.shared.wasStopped(stopKey)
+                            await state.updateLine(i) { l in
+                                if !mine.isEmpty {
+                                    l.status = ResearchLineState.done
+                                    l.claims = mine.count; l.sources = from; l.views = views
+                                    l.detail = (views == mine.count ? DeepResearch.counted(views, "view", "views") : DeepResearch.counted(mine.count, "claim checked", "claims checked")) + ", " + DeepResearch.counted(from, "source", "sources")
+                                } else if stopped {
+                                    l.status = ResearchLineState.stopped; l.detail = "Stopped by you"
+                                } else {
+                                    l.status = ResearchLineState.spent; l.detail = "Nothing found. This stays open in the report"
                                 }
-                                progress(await state.snapshot(stage: "Reading", lineCount: planned.count))
                             }
-                            if let cur = await state.lineMap[i], !cur.ended {
-                                await state.updateLine(i) { $0.status = ResearchLineState.stopped; $0.detail = "Stopped by you" }
-                                progress(await state.snapshot(stage: "Reading", lineCount: planned.count))
-                            }
+                            await note()
+                            progress(await state.snapshot(stage: "Reading", lineCount: planned.count))
                         }
                     }
                 }
                 return true
             }
             if completedInTime == nil {
+                cut = timeUp
                 await state.setProblem(999, "Stopped when the time was up.")
             }
             if await state.sawWiki {
                 await state.setProblem(-1, await state.sawWeb ? someWikipedia : wikipediaOnly)
             }
 
-            let earlyAway = await state.serverAway
-        if Task.isCancelled || earlyAway {
-            let lmEarly = await state.lineMap
-            return Report(
-                text: "",
-                sources: [],
-                partial: true,
-                refused: await state.refused,
-                serverAway: earlyAway,
-                lines: planned.indices.compactMap { lmEarly[$0] },
-                failReason: earlyAway ? "The server stopped answering while the pages were read." : ""
-            )
-        }
+            if await halted() { return await early() }
 
-        let usableBeforeOtherAll = await state.claims.filter { $0.state != .notConfirmed && $0.state != .unfounded }
+        let usableBeforeOtherAll = await state.claims.filter { $0.lineId != "other" && $0.state != .notConfirmed && $0.state != .unfounded }
         let privateSourceNs = Set((await state.sources).filter { givenPrivateKeys.contains(Citations.key($0.url)) }.map(\.n))
         let usableBeforeOther = privateSourceNs.isEmpty ? usableBeforeOtherAll : usableBeforeOtherAll.filter { !privateSourceNs.contains($0.sourceN) }
             let otherOver = await tally.exceeded
             let otherRead = await state.pagesRead
-            if !usableBeforeOther.isEmpty && !otherOver && otherRead < b.sources {
+            let asked = await state.said["other"] != nil
+            if !usableBeforeOther.isEmpty && (asked || !otherOver && otherRead < b.sources) {
                 progress(await state.snapshot(stage: "Check and write: looking for the other side", lineCount: planned.count))
                 let maxCounter = switch depth { case .quick: 1; case .normal: 2; case .deep: 3 }
                 let claimBlock = usableBeforeOther.prefix(10).map { "[\($0.id)] (\($0.sourceKind.key)) \($0.text)" }.joined(separator: "\n")
                 let queryPrefix = ResearchPrep.addresses(question).isEmpty ? askedPrefix : ResearchPrep.dated("Question: \(safeQuestion)", today) + "\n\n"
-                let rawOther = await ask(otherSideSystem, "\(queryPrefix)Scope: \(depth.otherSideScope)\n\nClaims so far:\n\(claimBlock)", intent: "background", maxOut: 400, seconds: 25)
+                let rawOther = await askOnce("other", otherSideSystem, "\(queryPrefix)Scope: \(depth.otherSideScope)\n\nClaims so far:\n\(claimBlock)", maxOut: 400, seconds: 25)
                 let fallbackQ = safeQuestion
                 let counterQueries = ResearchPlan.queries(rawOther, fallbackQ)
                     .filter { $0.caseInsensitiveCompare(q) != .orderedSame && $0.caseInsensitiveCompare(fallbackQ) != .orderedSame }
@@ -690,7 +735,7 @@ nonisolated enum DeepResearch {
                     if cOver || cRead >= b.sources { break }
                     let query = searchQuery(cq)
                     if query.isEmpty { continue }
-                    if let hits = try? await search(query).hits {
+                    if let hits = try? await find(query).hits {
                         await state.addSearchUrls(hits.map(\.url))
                         for hit in hits.prefix(2) {
                             let hOver = await tally.exceeded
@@ -699,8 +744,10 @@ nonisolated enum DeepResearch {
                             let isNew = await state.addSeenUrl(hit.url)
                             guard isNew else { continue }
                             await state.addFoundPage(hit.url)
-                            if let page = try? await fetch(hit.url) {
-                                _ = await state.bumpPagesRead()
+                            _ = await state.bumpPagesRead()
+                            let page = try? await open(hit.url)
+                            if page == nil { await pageDone(hit.url) }
+                            if let page {
                                 _ = await extractAndGround(lineId: "other", url: hit.url, hitTitle: hit.title, page: page, defaultKind: .independent)
                             }
                         }
@@ -726,7 +773,7 @@ nonisolated enum DeepResearch {
                     let askContra = "Do any of these new claims contradict or qualify an earlier claim? Reply JSON: {\"contradictions\":[{\"claim_id\":\"C1\",\"counter_id\":\"C2\",\"point\":\"...\"}]}"
                     let input = "Earlier:\n" + usableBeforeOther.prefix(8).map { "[\($0.id)] \($0.text)" }.joined(separator: "\n")
                         + "\n\nNew:\n" + otherClaims.prefix(6).map { "[\($0.id)] \($0.text)" }.joined(separator: "\n")
-                    let cRaw = await ask(askContra, input, intent: "background", maxOut: 300, seconds: 20)
+                    let cRaw = await askOnce("contra", askContra, input, maxOut: 300, seconds: 20)
                     if let ca = cRaw.firstIndex(of: "{"), let cc = cRaw.lastIndex(of: "}"), ca <= cc,
                        let arr = JSON.parse(String(cRaw[ca...cc]))?["contradictions"]?.items {
                         let all = await state.claims
@@ -742,6 +789,9 @@ nonisolated enum DeepResearch {
                 }
             }
         }
+
+        // The server or the app went in the last look, so the report waits as well.
+        if await halted() { return await early() }
 
         let allClaims = await state.claims
         let usableClaims = allClaims.filter { $0.state != .notConfirmed && $0.state != .unfounded }
@@ -766,7 +816,7 @@ nonisolated enum DeepResearch {
         ))
 
         let probs = await state.problems
-        let lm = await state.lineMap
+        var lm = await state.lineMap
         var unknowns: [ReportUnknown] = []
         var notesSeen = Set<String>()
         for n in told() + probs.sorted(by: { $0.key < $1.key }).map(\.value) where notesSeen.insert(n).inserted {
@@ -779,7 +829,18 @@ nonisolated enum DeepResearch {
         if !usableClaims.isEmpty && !givenFailedHosts.isEmpty {
             unknowns.append(ReportUnknown(label: "Given page", why: "Caboose could not open \(givenFailedHosts.joined(separator: " and "))."))
         }
-        for (i, line) in planned.enumerated() {
+        // A question that was cut says so, also when something was found for it.
+        var cutLines = Set<Int>()
+        if !cut.isEmpty {
+            for (i, line) in planned.enumerated() where lm[i]?.ended == false {
+                let begun = lm[i]?.status == ResearchLineState.working || allClaims.contains { $0.lineId == "L\(i + 1)" }
+                unknowns.append(ReportUnknown(label: line.question, why: begun ? "Only part of this was searched. \(cut)" : "This was not searched. \(cut)"))
+                lm[i]?.status = ResearchLineState.stopped; lm[i]?.detail = begun ? "Searched in part" : "Not searched"
+                lm[i]?.claims = usableClaims.count { $0.lineId == "L\(i + 1)" }
+                cutLines.insert(i)
+            }
+        }
+        for (i, line) in planned.enumerated() where !cutLines.contains(i) {
             let lid = "L\(i + 1)"
             guard !usableClaims.contains(where: { $0.lineId == lid }) else { continue }
             let st = lm[i]
@@ -824,6 +885,7 @@ nonisolated enum DeepResearch {
             }
             let left = max(30, b.seconds - Date().timeIntervalSince(start))
             let writtenRaw = await ask(writeSystem(language), writerInput, intent: "interactive", maxOut: 2_048, seconds: left)
+            if await halted() { return await early() }
             let wObj: JSON? = if let a = writtenRaw.firstIndex(of: "{"), let c = writtenRaw.lastIndex(of: "}"), a <= c {
                 JSON.parse(String(writtenRaw[a...c]))
             } else { nil }

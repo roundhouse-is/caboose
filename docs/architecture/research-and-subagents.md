@@ -135,9 +135,24 @@ question -> clarify? (decision model score, else model for short jobs) -> up to 
 | No connection | The job waits for the gateway and is tried again, as a [scheduled run](scheduling.md#waiting-for-the-gateway) is. The card reads `queued` with "Waiting for the gateway". |
 | Stopped by Android | A lost network or a system stop puts the card back to `queued`, because Android starts the job again. Only Cancel reads `stopped`. |
 | No source | A run fails only when no checked claim exists, on both phones; it stores no document and the card reads `failed` with the reason in the same one order as Failed run above: search refused, then an exact reason from what happened (given page unread with empty search, no pages, none opened, pages read with nothing relevant, nothing confirmed), which wins over a failed server call whenever the outcome is known; the server-stopped reason only when the server call prevented reading pages. |
-| Background | One unique WorkManager job per card, network required, no foreground service. Cancel stops the coroutine, and every child call with it. |
+| Background | One unique WorkManager job per card, network required. Its notice "Researching" holds the work in the foreground, as the one of [an answer](background-answers.md) does. Android allows that at the tap on **Start**. A start that Android makes itself, in the background, goes without. Cancel stops the coroutine, and every child call with it. |
+| Going on | `agent/ResearchKept.kt`: the plan, the questions that have ended, the pages that are done, what each search gave, the checked claims, what was spent. Written to `work_steps` as `research:` and the message after each page, search and question, see [a run that Android stops](scheduling.md#a-run-that-android-stops). The next start goes through the plan again and skips what is there. A page that was being read is read again |
+| The server goes away | `ServerGone` ends the start and nothing counts as an answer. It is away when it refuses, hangs up, or a proxy answers 502 to 504 in its place (`Rh.answers`); one that only takes long is not. The server that counts is the one of the research, not of the chats. After **Start** it gets two minutes to come up. Then the job looks once a try, a minute further apart each time and with no notice of work, for 3 days in which nothing was done. When the app is opened and the server answers, it goes on at once |
+| Another server or key in the middle | A request that fails then counts as a server that went away. The next start goes on with the new one |
+| Given up | After three starts in a row that broke off with nothing done, or when the server stays away for 3 days. A start that the server ended does not count. What is checked by then becomes a report without the model |
+| What was cut | A question that did not come to its end is named under **What stayed unknown**: "Only part of this was searched." or "This was not searched.", and why |
 | Notifications | Channel "Research". A quiet ongoing notification with Cancel while it runs. Done, gaps and failure notifications carry the question and counts, never report text. |
 | Report | Stored as an assistant message lead plus full report document (`docId`) in the chat by `Research.run`, so a follow-up sees it in context. |
+
+A trial with a stand-in server shows why the notice holds the work. It was a Deep research of 48 pages on Android 15, unplugged, with the screen off, and a model that needs 5 seconds a page:
+
+| Way | Time until the report |
+|---|---|
+| As it was, from the top after each stop | None in 8 minutes: two starts, both stopped after 2 minutes, and nothing was kept |
+| From what was kept, without the foreground | 8:35 min, in 2 pieces |
+| In the foreground | 2:30 min in one piece |
+
+With a slower model, 25 seconds a page, the foreground took about 12 min in one piece, also through deep Doze.
 
 ## On iPhone
 
@@ -147,7 +162,8 @@ The engine, depth budgets, grounding checks, report format and shared test vecto
 |---|---|
 | State | One `Entry` of the kind `research` with the role `system`, which is never sent. Its JSON matches Android (`lines`, `depth`, `checkedClaims`, `disagreements`, `light`, `lightReasons`, `docId`, `priceNote`). |
 | Parallel lines | `ResearchLines` tracks per-line task handles (`stopKey`) so stopping one line leaves sibling lines running cleanly; parent task cancellation cancels all active lines via `withTaskCancellationHandler`. |
-| Going on | `ResearchDesk.wake` runs when Caboose opens or the server answers again. Paused runs queue with `stage = paused` and resume cleanly. Server outages trigger `serverAway` early exit so an unreachable server queues `Waiting for the server` instead of writing an empty report. |
+| Going on | `ResearchDesk.wake` runs when Caboose opens or the server answers again. A paused run waits with `stage = paused` and goes on from `Entry.notes`, the same `ResearchKept` as on Android. The questions run side by side. Its server is down as well when a proxy answers 502 to 504 in its place. Server outages trigger `serverAway` early exit so an unreachable server queues `Waiting for the server` instead of writing an empty report. |
+| Without longer work | Measured in the simulator, which has none: it worked on for 32 seconds after the app was left, then waited, and went on 3 seconds after the return. Of 48 pages only the two that were being read at the cut were read again |
 | Longer work | Asked for at the tap on **Start research**, see [answers without a screen](background-answers.md#on-iphone). Runs keep progress per line finished out of total lines. |
 | Progress | Live line states (`waiting`, `working`, `done`, `spent`, `stopped`), checked claims count, and disagreements count update on the card. |
 | The tool | `research` only opens the card, also when it needs no approval: then the plan starts by itself. It stands last in `Tools.all`. While a chat has unfinished research, another call gets the same note. It is not in temporary chats, in scheduled runs or for a second model. |

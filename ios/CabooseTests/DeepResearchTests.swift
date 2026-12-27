@@ -1,4 +1,5 @@
 import Foundation
+import os
 import Testing
 @testable import Caboose
 
@@ -198,6 +199,47 @@ struct DeepResearchTests {
             #expect(finalLines.filter { $0.status == ResearchLineState.done }.count == el["wantAnsweredLines"]?.count, "\(why)")
             #expect(finalLines.filter { $0.status != ResearchLineState.done }.count == el["wantUnknownLines"]?.count, "\(why)")
         }
+    }
+
+    /// Research on the server costs the most of all requests. It is cut while a cited page is opened, and is not asked for again.
+    @Test func aDeepResearchModelIsAskedOnceAlsoAfterACut() async throws {
+        let s = try StandIn(), kept = OSAllocatedUnfairLock<ResearchKept?>(initialState: nil), opening = OSAllocatedUnfairLock(initialState: false)
+        s.on("/v1/chat/completions") { req in
+            if req.body.contains("Research the question thoroughly.") { return .words(#"{"claims":[{"claim":"It costs 0 EUR.","quote":"Nordbank costs 0 EUR per month","url":"https://nordbank.example/fee"}]}"#) }
+            return .words(#"{"title":"Fees","confidence":"clear","verdict":"It costs 0 EUR [C1]."}"#)
+        }
+        @Sendable func run(_ from: ResearchKept?, stuck: Bool) async -> DeepResearch.Report {
+            await DeepResearch.execute(
+                server: Server(url: s.url, key: "k"), question: "What does Nordbank charge?", model: "d", deepModel: true, decider: { _, _ in .yes },
+                fetch: { u in if stuck { opening.withLock { $0 = true }; try await hang() }; return Web.Page(url: u, title: "Nordbank", text: "Nordbank costs 0 EUR per month.") },
+                kept: from, keep: { k in kept.withLock { $0 = k } }
+            )
+        }
+        let first = Task { await run(nil, stuck: true) }
+        for _ in 0..<2_000 where !opening.withLock({ $0 }) { try await Task.sleep(for: .milliseconds(5)) }
+        first.cancel(); _ = await first.value
+        let r = await run(kept.withLock { $0 }, stuck: false)
+        #expect(r.checkedClaims == 1 && s.chats.count { $0.body.contains("Research the question thoroughly.") } == 1)
+    }
+
+    /// The time ends while the second question waits for its page.
+    @Test func aQuestionThatTheTimeCutSaysSoInTheReport() async throws {
+        let s = try StandIn()
+        s.on("/v1/chat/completions") { req in
+            if req.body.contains("Write a grounded research report") { return .words(#"{"title":"Fees","confidence":"clear","verdict":"It costs 0 EUR [C1]."}"#) }
+            if req.body.contains("Write 1 to 3 short web search queries") { return .words(#"{"queries":[]}"#) }
+            return .words(#"{"source_kind":"official","claims":[{"claim":"It costs 0 EUR.","quote":"Nordbank costs 0 EUR per month","kind":"fact"}]}"#)
+        }
+        let r = await DeepResearch.execute(
+            server: Server(url: s.url, key: "k"), question: "What does Nordbank charge?", model: "m", depth: .quick,
+            budget: ResearchBudget(queries: 3, sources: 9, atOnce: 1, seconds: 3, writing: 0.5, tokens: 80_000, avenuesPerLine: 1),
+            plannedLines: ["fee", "card"].map { ResearchPlanLine(question: "The \($0)", avenues: [PlanAvenue(kind: "official", query: $0)]) },
+            decider: { _, _ in .yes },
+            search: { q in WebFound(hits: [WebHit(title: q, url: "https://\(q).example/", snippet: "")]) },
+            fetch: { u in if u.contains("card") { try await hang() }; return Web.Page(url: u, title: "Nordbank", text: "Nordbank costs 0 EUR per month.") }
+        )
+        #expect(r.partial && r.lines.map(\.status) == ["done", "stopped"])
+        #expect(r.text.contains("**The card:** Only part of this was searched. The time was up."), "\(r.text)")
     }
 
     @Test func unfindableQuoteDroppedAndCountedUnfounded() async throws {

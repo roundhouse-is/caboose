@@ -136,7 +136,7 @@ nonisolated struct ParsedPageClaims: Equatable, Sendable {
     var claims: [ExtractedClaim]
 }
 
-nonisolated struct GroundedClaim: Equatable, Sendable {
+nonisolated struct GroundedClaim: Codable, Equatable, Sendable {
     var id: String
     var lineId: String
     var sourceN: Int
@@ -153,7 +153,7 @@ nonisolated struct GroundedClaim: Equatable, Sendable {
     var value = ""
 }
 
-nonisolated struct SourceRecord: Equatable, Sendable {
+nonisolated struct SourceRecord: Codable, Equatable, Sendable {
     static let used = "used", read = "read", failed = "failed"
     var n: Int
     var url: String

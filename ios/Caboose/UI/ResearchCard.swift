@@ -77,7 +77,10 @@ struct ResearchCard: View {
                     .background(Ink.raised, in: .capsule)
             }
             Spacer(minLength: 4)
-            if run.active, let s = run.started {
+            // Only the time at work counts, so no clock runs while it waits.
+            if run.status == .queued {
+                EmptyView()
+            } else if run.active, let s = run.started {
                 TimelineView(.periodic(from: s, by: 1)) { ctx in
                     Text(run.time(ctx.date)).voice(.monoSmall, Ink.faint)
                 }

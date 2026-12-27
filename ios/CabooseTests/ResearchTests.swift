@@ -43,7 +43,7 @@ struct ResearchPlanTests {
         var r = try #require(ResearchRun(#"{"question":"Q","status":"working","stage":"x","startedAt":1000,"subs":["one","two"],"paidBy":"Kagi","later":1}"#))
         #expect(r.active && r.subs == ["one", "two"] && r.started == Date(timeIntervalSince1970: 1) && r.halted.status == .stopped)
         r.read = 3; r.total = 8
-        #expect(ResearchRun(r.text) == r && r.paused == "iOS paused this after 3 of 8 sources. It goes on while Caboose is open.")
+        #expect(ResearchRun(r.text) == r && r.paused == "iOS paused this after 3 of 8 questions. It goes on while Caboose is open.")
         r.status = .plan
         #expect(r.halted == r && ResearchRun("no json") == nil)
     }
@@ -256,6 +256,67 @@ struct ResearchDeskTests {
         }
         a.research.wake(); await a.research.wait()
         #expect(!read.withLock { $0 }.isEmpty && e.research?.status == .done && (e.research?.found ?? 0) >= 1 && told == [.paused] && e.notes == nil && s.chats.count { $0.body.contains("Write a grounded research report") } == 1)
+    }
+    /// The app is closed in the middle, or iOS pauses it: what was read, searched and checked by then is there for the next start.
+    @Test func aResearchThatWasCutReadsNothingTwice() async throws {
+        let (s, a, c) = try desk()
+        var over: (() -> Void)?, open = true
+        final class Given: LongerWork { var runs = true; func show(_ line: String, share: Double) {}; func end(done: Bool) {} }
+        a.away.open = { open }; a.away.longer = { over = $2; return Given() }
+        let read = OSAllocatedUnfairLock(initialState: [String]()), searched = OSAllocatedUnfairLock(initialState: [String]())
+        let page = a.page, find = a.find, stuck = OSAllocatedUnfairLock(initialState: true)
+        a.find = { q in searched.withLock { $0.append(q) }; return try await find(q) }
+        a.page = { url in
+            read.withLock { $0.append(url) }
+            // The second page of the third question does not come in the first start.
+            if url.contains("newnig-2"), stuck.withLock({ $0 }) { try await hang() }
+            return try await page(url)
+        }
+        c.submit("Night trains", mode: .research); await a.research.wait()
+        let e = try card(c)
+        a.research.start(e)
+        try await until { e.research?.lines.count { $0.status == "done" } == 2 && read.withLock { $0.contains { $0.contains("newnig-2") } } }
+        open = false; over?(); await a.research.wait()
+        #expect(e.research?.lines.map(\.status) == ["done", "done", "waiting"], "nobody has stopped the third")
+        let first = read.withLock { $0 }, asked = searched.withLock { $0 }
+        read.withLock { $0 = [] }; stuck.withLock { $0 = false }; open = true
+        a.research.wake(); await a.research.wait()
+        #expect(read.withLock { $0 } == first.filter { $0.contains("newnig-2") }, "only the page that never came")
+        #expect(searched.withLock { $0 } == asked && Set(asked).count == asked.count, "each search is made once")
+        #expect(e.research?.status == .done && e.research?.checkedClaims == 6 && e.research?.gaps == false && e.notes == nil)
+        #expect(c.entries.count { $0.kind == .document } == 1 && s.chats.count { $0.body.contains("Write a grounded research report") } == 1)
+    }
+    /// A proxy or a tunnel answers in the place of a server that is off.
+    @Test(arguments: [502, 503, 504]) func itWaitsForAServerThatIsOffBehindAProxy(_ code: Int) async throws {
+        let (s, a, c) = try desk()
+        c.submit("Night trains", mode: .research); await a.research.wait()
+        let e = try card(c), page = a.page
+        var told: [Notice] = []; let open = OSAllocatedUnfairLock(initialState: true)
+        a.away.open = { open.withLock { $0 } }; a.away.tell = { n, _ in told.append(n); return true }
+        a.page = { u in
+            open.withLock { $0 = false }
+            for p in ["/v1/models", "/v1/chat/completions"] { s.on(p) { _ in .json(code, "") } }
+            return try await page(u)
+        }
+        a.research.start(e); await a.research.wait()
+        #expect(a.link == .down && e.research?.status == .queued && e.research?.stage == ResearchRun.away)
+        #expect(!c.entries.contains { $0.kind == .document } && told == [.paused], "nothing is told as a result")
+    }
+    /// The person changes the server while a research is at work: what the old one does not answer is no fault of the pages.
+    @Test func aServerThatIsChangedInTheMiddleIsWaitedFor() async throws {
+        let (s, a, c) = try desk(), new = try desk().0
+        c.submit("Night trains", mode: .research); await a.research.wait()
+        let e = try card(c), page = a.page, changed = OSAllocatedUnfairLock(initialState: false)
+        a.page = { u in
+            if changed.withLock({ let was = $0; $0 = true; return !was }) {
+                s.sleep(true)
+                await MainActor.run { a.settings.servers[0].url = new.url }
+            }
+            return try await page(u)
+        }
+        a.research.start(e); await a.research.wait()
+        #expect(e.research?.status == .done && e.research?.gaps == false && e.research?.checkedClaims == 6)
+        #expect(c.entries.count { $0.kind == .document } == 1)
     }
     @Test func itWaitsForAServerThatIsAway() async throws {
         let (s, a, c) = try desk()

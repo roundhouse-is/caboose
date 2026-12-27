@@ -389,6 +389,8 @@ extension AppModel {
             if settings.inUse.contains(where: { $0.id == s.id }) { probeRealtime(s, new) }
         // An empty list never replaces one with models: the server may only be starting.
         // What it does not allow can be the list alone. A chat says so when it is refused too.
+        // A proxy or a tunnel answers in the place of a server that is off.
+        case .trouble(502...504): states.set(at, link: .down)
         case .noList, .empty, .trouble, .notAServer, .notAllowed: states.set(at, link: .ok)
         case .refused, .needsKey, .noPlan, .badKey: states.set(at, link: .refused)
         case .noAnswer, .noName, .shut: states.set(at, link: .down)

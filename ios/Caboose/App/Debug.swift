@@ -3856,7 +3856,7 @@ enum Debug {
             return
         }
 
-        if kind == "running" {
+        if kind == "running" || kind == "waiting" {
             var run = ResearchRun(question: q)
             run.status = .working
             run.stage = "Reading pages"
@@ -3872,6 +3872,7 @@ enum Debug {
                 { var l = lines[2]; l.status = ResearchLineState.working; l.detail = "Searching support pages · phone fallback hours"; l.claims = 1; l.sources = 1; l.views = 1; return l }(),
             ]
             run.subs = run.lines.map(\.question)
+            if kind == "waiting" { run.wait(ResearchRun.away) }
             let card = Entry(order: 1, role: .system, kind: .research, text: run.text)
             ctx.insert(card); card.chat = chat
             try? ctx.save()

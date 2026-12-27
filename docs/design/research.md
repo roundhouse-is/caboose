@@ -81,7 +81,7 @@ When the assistant calls `delegate`, the parent track shows a `delegate` stop. U
 
 ## 6. Cancel and resume
 
-**Not built:** pause, resume, the confirm sheet and a report from kept notes. Cancel stops the job at once. A job that the system ends starts again from the top, and a stopped one has **Run again**. Leaving the app does not stop a job.
+**Not built:** a pause by hand, the confirm sheet and a report from kept notes on request. Cancel stops the job at once. A job that the system ends goes on from what it has kept, see [research](../architecture/research-and-subagents.md), and a stopped one has **Run again**. Leaving the app does not stop a job.
 
 - **Cancel** is in the progress header. It asks nothing when fewer than 3 sources have been read. Otherwise a small confirm sheet says "Stop research? 9 sources and their notes are kept." with `Stop and keep notes` and `Keep going`. Stopping keeps notes and offers `Write report from notes` as an option on the stopped card.
 - **Leaving the app** does not stop the job. A persistent low-priority notification shows the stage while it runs, with a `Cancel` action.
