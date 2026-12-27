@@ -195,12 +195,20 @@ An own mail in the thread answers only the step whose mail it answers (its refs 
 | Its sender is new to the folder | Not sure about, also with the right number |
 | It has the number, or is in the thread | In |
 | It has the number of another folder | Out |
-| It has a different number | Not sure about |
-| A newsletter | Out |
-| Its sender is in two folders | Not sure about |
-| The model says yes, no or unsure | In, out, not sure about |
+| It has a different number | Not sure about, and once when its sender is in two folders, as below. Out when it is of a private person and says nothing of the matter |
+| A newsletter, or the model says no | Out |
+| Its sender is in another open folder too | Not sure about, once: in the folder that fits better. The other ones wait for the answer without a word |
+| The model says yes or unsure | In, not sure about |
 
 A sender is a domain, or the whole address where anybody can have one, such as `gmail.com`. At the start the sender of most fitting mails is the known one. A passed check proves nothing about the content, so only a fail is used. What the person decided is never changed by a rule.
+
+A mail that is lost without a word is worse than a question too many, so a no is checked:
+
+- The model sees the name of the folder, the newest eight mails in it and the first 500 characters of each new one. It is told that a sender proves little, and that a calendar invitation is about its own title. A mail with no subject and no words is not judged: it waits.
+- Where another open folder has the sender, the mail has the number of this one, or a private person names any number in it, a no needs a second opinion. The decision model is asked whether the mail could be about the matter (`FolderRead.COULD`), and only below 0.3 is it out. Without a decision model, the small chat model answers with one word. No answer keeps the mail waiting, and so does a mail with no text, such as a scan.
+- A private person is one with an address where anybody can have one, or with their own name in the address and the domain (`FolderFit.person`).
+
+A mail that another folder asks about is kept as `out` with the reason `two`. When that folder says no, is closed or is deleted, the next look places it anew. Mails that waited since before this rule are placed the same way at the next look. They are no news. Bills, Your health, Your people and shopping never keep a question from another folder. Shared cases are in `folder-fit.json`.
 
 ## Entries are the truth
 

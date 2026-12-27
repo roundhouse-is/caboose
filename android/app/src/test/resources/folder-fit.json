@@ -1,0 +1,732 @@
+{
+ "about": "Invented mails for what goes into a folder when its sender is in two of them or is a person, and for the row of a mail that has no subject or no words. The folder of each case knows the sender, the number KL-4471902 and the mail <first@m.example>. Nobody in it exists. Both apps read it.",
+ "number": "KL-4471902",
+ "id": "<first@m.example>",
+ "place": [
+  {
+   "about": "The model says that it is about something else, so nobody asks, also with two folders",
+   "mail": {
+    "from": "ada@gmail.com",
+    "name": "Ada Brandt",
+    "subject": "Weekend",
+    "text": "Shall we?",
+    "fits": "no"
+   },
+   "sender": "ada@gmail.com",
+   "others": [
+    {
+     "sender": "ada@gmail.com",
+     "numbers": []
+    }
+   ],
+   "place": "out",
+   "why": ""
+  },
+  {
+   "about": "An invitation is about its own title: a private weekend goes",
+   "mail": {
+    "from": "ada@gmail.com",
+    "name": "Ada Brandt",
+    "subject": "Invitation: Weekend at the lake @ Sat 16 Jan 2027",
+    "text": "Shall we?",
+    "fits": "no"
+   },
+   "sender": "ada@gmail.com",
+   "others": [
+    {
+     "sender": "ada@gmail.com",
+     "numbers": []
+    }
+   ],
+   "place": "out",
+   "why": ""
+  },
+  {
+   "about": "An invitation to the matter stays in it",
+   "mail": {
+    "from": "ada@gmail.com",
+    "name": "Ada Brandt",
+    "subject": "Einladung: Wohnungsbesichtigung @ Fr 15. Jan. 2027",
+    "text": "Shall we?",
+    "fits": "yes"
+   },
+   "sender": "ada@gmail.com",
+   "others": [],
+   "place": "in",
+   "why": ""
+  },
+  {
+   "about": "A company with two folders whose mail is about neither",
+   "mail": {
+    "from": "help@kestrel-laptops.example",
+    "name": "Kestrel Laptops",
+    "subject": "New shop",
+    "text": "We moved.",
+    "fits": "no"
+   },
+   "sender": "help@kestrel-laptops.example",
+   "others": [
+    {
+     "sender": "help@kestrel-laptops.example",
+     "numbers": []
+    }
+   ],
+   "place": "out",
+   "why": ""
+  },
+  {
+   "about": "Unsure still asks",
+   "mail": {
+    "from": "ada@gmail.com",
+    "name": "Ada Brandt",
+    "subject": "Weekend",
+    "text": "Shall we?",
+    "fits": "unsure"
+   },
+   "sender": "ada@gmail.com",
+   "others": [],
+   "place": "waits",
+   "why": "unsure"
+  },
+  {
+   "about": "Unsure still asks with two folders",
+   "mail": {
+    "from": "ada@gmail.com",
+    "name": "Ada Brandt",
+    "subject": "Weekend",
+    "text": "Shall we?",
+    "fits": "unsure"
+   },
+   "sender": "ada@gmail.com",
+   "others": [
+    {
+     "sender": "ada@gmail.com",
+     "numbers": []
+    }
+   ],
+   "place": "waits",
+   "why": "two"
+  },
+  {
+   "about": "Not read by the model yet, it waits until it is",
+   "mail": {
+    "from": "ada@gmail.com",
+    "name": "Ada Brandt",
+    "subject": "Weekend",
+    "text": "Shall we?"
+   },
+   "sender": "ada@gmail.com",
+   "others": [
+    {
+     "sender": "ada@gmail.com",
+     "numbers": []
+    }
+   ],
+   "place": "waits",
+   "why": "two"
+  },
+  {
+   "about": "A person's mail about something else with a number of its own is not asked about",
+   "mail": {
+    "from": "ada@gmail.com",
+    "name": "Ada Brandt",
+    "subject": "Weekend",
+    "text": "My parcel is AB-991827.",
+    "fits": "no",
+    "number": "AB-991827"
+   },
+   "sender": "ada@gmail.com",
+   "others": [],
+   "place": "out",
+   "why": ""
+  },
+  {
+   "about": "A company's mail with another number still asks",
+   "mail": {
+    "from": "help@kestrel-laptops.example",
+    "name": "Kestrel Laptops",
+    "subject": "Order",
+    "text": "Order AB-991827.",
+    "fits": "no",
+    "number": "AB-991827"
+   },
+   "sender": "help@kestrel-laptops.example",
+   "others": [],
+   "place": "waits",
+   "why": "number"
+  },
+  {
+   "about": "Another number is asked about once too",
+   "mail": {
+    "from": "ada@gmail.com",
+    "name": "Ada Brandt",
+    "subject": "Order",
+    "text": "Order AB-991827.",
+    "fits": "yes",
+    "number": "AB-991827"
+   },
+   "sender": "ada@gmail.com",
+   "others": [
+    {
+     "sender": "ada@gmail.com",
+     "numbers": [],
+     "has": {
+      "place": "waits",
+      "fits": "yes",
+      "why": "number",
+      "byPerson": false
+     }
+    }
+   ],
+   "place": "out",
+   "why": "two"
+  },
+  {
+   "about": "A company's too, where it fits better",
+   "mail": {
+    "from": "help@kestrel-laptops.example",
+    "name": "Kestrel Laptops",
+    "subject": "Order",
+    "text": "Order AB-991827.",
+    "fits": "no",
+    "number": "AB-991827"
+   },
+   "sender": "help@kestrel-laptops.example",
+   "others": [
+    {
+     "sender": "help@kestrel-laptops.example",
+     "numbers": [],
+     "has": {
+      "place": "waits",
+      "fits": "yes",
+      "why": "number",
+      "byPerson": false
+     }
+    }
+   ],
+   "place": "out",
+   "why": "two"
+  },
+  {
+   "about": "Another number that fits here better than where it is asked about",
+   "mail": {
+    "from": "help@kestrel-laptops.example",
+    "name": "Kestrel Laptops",
+    "subject": "Order",
+    "text": "Order AB-991827.",
+    "fits": "yes",
+    "number": "AB-991827"
+   },
+   "sender": "help@kestrel-laptops.example",
+   "others": [
+    {
+     "sender": "help@kestrel-laptops.example",
+     "numbers": [],
+     "has": {
+      "place": "waits",
+      "fits": "no",
+      "why": "number",
+      "byPerson": false
+     }
+    }
+   ],
+   "place": "waits",
+   "why": "number"
+  },
+  {
+   "about": "The person said that the mail with another number is not of the other folder",
+   "mail": {
+    "from": "ada@gmail.com",
+    "name": "Ada Brandt",
+    "subject": "Order",
+    "text": "Order AB-991827.",
+    "fits": "yes",
+    "number": "AB-991827"
+   },
+   "sender": "ada@gmail.com",
+   "others": [
+    {
+     "sender": "ada@gmail.com",
+     "numbers": [],
+     "has": {
+      "place": "out",
+      "fits": "yes",
+      "why": "",
+      "byPerson": true
+     }
+    }
+   ],
+   "place": "waits",
+   "why": "number"
+  },
+  {
+   "about": "Its number is in it, whatever the model says",
+   "mail": {
+    "from": "ada@gmail.com",
+    "name": "Ada Brandt",
+    "subject": "Weekend",
+    "text": "It is about KL-4471902.",
+    "fits": "no"
+   },
+   "sender": "ada@gmail.com",
+   "others": [
+    {
+     "sender": "ada@gmail.com",
+     "numbers": []
+    }
+   ],
+   "place": "in",
+   "why": ""
+  },
+  {
+   "about": "It is in the conversation, whatever the model says",
+   "mail": {
+    "from": "ada@gmail.com",
+    "name": "Ada Brandt",
+    "subject": "Weekend",
+    "text": "Shall we?",
+    "fits": "no",
+    "refs": "<first@m.example>"
+   },
+   "sender": "ada@gmail.com",
+   "others": [
+    {
+     "sender": "ada@gmail.com",
+     "numbers": []
+    }
+   ],
+   "place": "in",
+   "why": ""
+  },
+  {
+   "about": "The other folder asks already and it fits here no better",
+   "mail": {
+    "from": "ada@gmail.com",
+    "name": "Ada Brandt",
+    "subject": "Weekend",
+    "text": "Shall we?",
+    "fits": "unsure"
+   },
+   "sender": "ada@gmail.com",
+   "others": [
+    {
+     "sender": "ada@gmail.com",
+     "numbers": [],
+     "has": {
+      "place": "waits",
+      "fits": "unsure",
+      "why": "two",
+      "byPerson": false
+     }
+    }
+   ],
+   "place": "out",
+   "why": "two"
+  },
+  {
+   "about": "Both fit, and the other folder asks already",
+   "mail": {
+    "from": "ada@gmail.com",
+    "name": "Ada Brandt",
+    "subject": "Weekend",
+    "text": "Shall we?",
+    "fits": "yes"
+   },
+   "sender": "ada@gmail.com",
+   "others": [
+    {
+     "sender": "ada@gmail.com",
+     "numbers": [],
+     "has": {
+      "place": "waits",
+      "fits": "yes",
+      "why": "two",
+      "byPerson": false
+     }
+    }
+   ],
+   "place": "out",
+   "why": "two"
+  },
+  {
+   "about": "It fits here better than where it is asked about",
+   "mail": {
+    "from": "ada@gmail.com",
+    "name": "Ada Brandt",
+    "subject": "Weekend",
+    "text": "Shall we?",
+    "fits": "yes"
+   },
+   "sender": "ada@gmail.com",
+   "others": [
+    {
+     "sender": "ada@gmail.com",
+     "numbers": [],
+     "has": {
+      "place": "waits",
+      "fits": "unsure",
+      "why": "two",
+      "byPerson": false
+     }
+    }
+   ],
+   "place": "waits",
+   "why": "two"
+  },
+  {
+   "about": "The other folder left the question to this one",
+   "mail": {
+    "from": "ada@gmail.com",
+    "name": "Ada Brandt",
+    "subject": "Weekend",
+    "text": "Shall we?",
+    "fits": "yes"
+   },
+   "sender": "ada@gmail.com",
+   "others": [
+    {
+     "sender": "ada@gmail.com",
+     "numbers": [],
+     "has": {
+      "place": "out",
+      "fits": "unsure",
+      "why": "two",
+      "byPerson": false
+     }
+    }
+   ],
+   "place": "waits",
+   "why": "two"
+  },
+  {
+   "about": "The person put it into the other folder",
+   "mail": {
+    "from": "ada@gmail.com",
+    "name": "Ada Brandt",
+    "subject": "Weekend",
+    "text": "Shall we?",
+    "fits": "yes"
+   },
+   "sender": "ada@gmail.com",
+   "others": [
+    {
+     "sender": "ada@gmail.com",
+     "numbers": [],
+     "has": {
+      "place": "in",
+      "fits": "yes",
+      "why": "",
+      "byPerson": true
+     }
+    }
+   ],
+   "place": "out",
+   "why": "two"
+  },
+  {
+   "about": "A rule put it into the other folder and it fits here too",
+   "mail": {
+    "from": "ada@gmail.com",
+    "name": "Ada Brandt",
+    "subject": "Weekend",
+    "text": "Shall we?",
+    "fits": "yes"
+   },
+   "sender": "ada@gmail.com",
+   "others": [
+    {
+     "sender": "ada@gmail.com",
+     "numbers": [],
+     "has": {
+      "place": "in",
+      "fits": "yes",
+      "why": "",
+      "byPerson": false
+     }
+    }
+   ],
+   "place": "waits",
+   "why": "two"
+  },
+  {
+   "about": "The person said that it is not of the other folder",
+   "mail": {
+    "from": "ada@gmail.com",
+    "name": "Ada Brandt",
+    "subject": "Weekend",
+    "text": "Shall we?",
+    "fits": "yes"
+   },
+   "sender": "ada@gmail.com",
+   "others": [
+    {
+     "sender": "ada@gmail.com",
+     "numbers": [],
+     "has": {
+      "place": "out",
+      "fits": "yes",
+      "why": "",
+      "byPerson": true
+     }
+    }
+   ],
+   "place": "in",
+   "why": ""
+  },
+  {
+   "about": "The person said that it is not of the other folder, and here it is unsure",
+   "mail": {
+    "from": "ada@gmail.com",
+    "name": "Ada Brandt",
+    "subject": "Weekend",
+    "text": "Shall we?",
+    "fits": "unsure"
+   },
+   "sender": "ada@gmail.com",
+   "others": [
+    {
+     "sender": "ada@gmail.com",
+     "numbers": [],
+     "has": {
+      "place": "out",
+      "fits": "yes",
+      "why": "",
+      "byPerson": true
+     }
+    }
+   ],
+   "place": "waits",
+   "why": "unsure"
+  },
+  {
+   "about": "The model said that it is not of the other folder",
+   "mail": {
+    "from": "ada@gmail.com",
+    "name": "Ada Brandt",
+    "subject": "Weekend",
+    "text": "Shall we?",
+    "fits": "yes"
+   },
+   "sender": "ada@gmail.com",
+   "others": [
+    {
+     "sender": "ada@gmail.com",
+     "numbers": [],
+     "has": {
+      "place": "out",
+      "fits": "no",
+      "why": "",
+      "byPerson": false
+     }
+    }
+   ],
+   "place": "in",
+   "why": ""
+  },
+  {
+   "about": "One of two others has not looked at it yet",
+   "mail": {
+    "from": "ada@gmail.com",
+    "name": "Ada Brandt",
+    "subject": "Weekend",
+    "text": "Shall we?",
+    "fits": "yes"
+   },
+   "sender": "ada@gmail.com",
+   "others": [
+    {
+     "sender": "ada@gmail.com",
+     "numbers": [],
+     "has": {
+      "place": "out",
+      "fits": "no",
+      "why": "",
+      "byPerson": false
+     }
+    },
+    {
+     "sender": "ada@gmail.com",
+     "numbers": []
+    }
+   ],
+   "place": "waits",
+   "why": "two"
+  },
+  {
+   "about": "Your bills has it too, which says nothing about the matter",
+   "mail": {
+    "from": "help@kestrel-laptops.example",
+    "name": "Kestrel Laptops",
+    "subject": "Invoice",
+    "text": "For the repair.",
+    "fits": "unsure"
+   },
+   "sender": "help@kestrel-laptops.example",
+   "others": [
+    {
+     "sender": "help@kestrel-laptops.example",
+     "numbers": [],
+     "matter": false,
+     "has": {
+      "place": "in",
+      "fits": "yes",
+      "why": "",
+      "byPerson": true
+     }
+    }
+   ],
+   "place": "waits",
+   "why": "two"
+  }
+ ],
+ "people": [
+  {
+   "address": "ada@gmail.com",
+   "name": "Ada Brandt",
+   "person": true,
+   "about": "An address where anybody can have one"
+  },
+  {
+   "address": "ada@lovelace.example",
+   "name": "Ada Lovelace",
+   "person": true,
+   "about": "Her name at her own domain"
+  },
+  {
+   "address": "jo.van-dyk@van-dyk.example",
+   "name": "Jo van Dyk",
+   "person": true,
+   "about": "A name of several words"
+  },
+  {
+   "address": "help@kestrel-laptops.example",
+   "name": "Kestrel Laptops",
+   "person": false,
+   "about": "A company"
+  },
+  {
+   "address": "ada.brandt@kestrel-laptops.example",
+   "name": "Ada Brandt",
+   "person": false,
+   "about": "Somebody who writes for a company"
+  },
+  {
+   "address": "kestrel@kestrel-laptops.example",
+   "name": "Kestrel Laptops",
+   "person": false,
+   "about": "A company that repeats its name"
+  },
+  {
+   "address": "info@lovelace.example",
+   "name": "Lovelace",
+   "person": false,
+   "about": "A firm with the name of its owner"
+  },
+  {
+   "address": "ada@lovelace.example",
+   "name": "",
+   "person": false,
+   "about": "No name to go by"
+  }
+ ],
+ "rows": [
+  {
+   "about": "Only marks and history, English",
+   "subject": "Re:",
+   "text": "On Mon, 4 Jan 2027 at 09:12, Alex <alex@post.example> wrote:\n\n> Did you ask about the pump?",
+   "thread": [
+    "The pump"
+   ],
+   "papers": [],
+   "title": "The pump",
+   "opening": "No text of its own"
+  },
+  {
+   "about": "German, with the line broken in two",
+   "subject": "AW:",
+   "text": "Am Mo., 4. Jan. 2027 um 09:12 Uhr schrieb\nAlex <alex@post.example>:\n\n> Passt der Termin?",
+   "thread": [
+    "Re: Termin am Montag"
+   ],
+   "papers": [],
+   "title": "Termin am Montag",
+   "opening": "No text of its own"
+  },
+  {
+   "about": "French",
+   "subject": "RE:",
+   "text": "Le lun. 4 janv. 2027 à 09:12, Alex <alex@post.example> a écrit :\n> Et la pompe ?",
+   "thread": [
+    "La pompe"
+   ],
+   "papers": [],
+   "title": "La pompe",
+   "opening": "No text of its own"
+  },
+  {
+   "about": "The line alone, without the history",
+   "subject": "Re:",
+   "text": "On Mon, 4 Jan 2027 at 09:12, Alex <alex@post.example> wrote:",
+   "thread": [
+    "The pump"
+   ],
+   "papers": [],
+   "title": "The pump",
+   "opening": "No text of its own"
+  },
+  {
+   "about": "Its papers say what it brings",
+   "subject": "",
+   "text": "Am Mo., 4. Jan. 2027 um 09:12 Uhr schrieb Alex <alex@post.example>:\n> Schickst du mir die Bilder?",
+   "thread": [],
+   "papers": [
+    "Decke.jpg",
+    "Bericht.pdf"
+   ],
+   "title": "",
+   "opening": "Decke.jpg, Bericht.pdf"
+  },
+  {
+   "about": "No words and no conversation",
+   "subject": "",
+   "text": "",
+   "thread": [],
+   "papers": [],
+   "title": "",
+   "opening": "No text of its own"
+  },
+  {
+   "about": "Its own words stay",
+   "subject": "Re:",
+   "text": "Yes, Friday is fine.\n\nOn Mon, 4 Jan 2027 at 09:12, Alex <alex@post.example> wrote:\n> Is Friday fine?",
+   "thread": [
+    "The pump"
+   ],
+   "papers": [],
+   "title": "The pump",
+   "opening": "Yes, Friday is fine."
+  },
+  {
+   "about": "Words that end in a colon are words",
+   "subject": "Re: The pump",
+   "text": "Here are the pictures:",
+   "thread": [],
+   "papers": [
+    "Pump.jpg"
+   ],
+   "title": "The pump",
+   "opening": "Here are the pictures:"
+  },
+  {
+   "about": "Its own subject comes first",
+   "subject": "Re: Collection",
+   "text": "Yes.",
+   "thread": [
+    "The pump"
+   ],
+   "papers": [],
+   "title": "Collection",
+   "opening": "Yes."
+  }
+ ]
+}

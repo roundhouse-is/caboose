@@ -13,8 +13,11 @@ extension Sequence {
 }
 
 /// What a folder knows its mails by. A sender is in `senders` once the person kept a mail of theirs. `out` are the threads they took out whole.
+/// `mails` are all it has of mails, by `FolderFit.same`, for another folder that has the same one. `matter` is false for a folder that gathers
+/// mails of many matters, such as Your bills: what stands there says nothing about where else a mail belongs.
 nonisolated struct FolderKey: Equatable, Sendable {
     var senders: Set<String> = [], numbers: Set<String> = [], ids: Set<String> = [], out: Set<String> = []
+    var mails: [String: FolderMail] = [:], matter = true
     init(senders: Set<String>, numbers: Set<String> = [], ids: Set<String> = [], out: Set<String> = []) { self.senders = senders; self.numbers = numbers; self.ids = ids; self.out = out }
     init(_ mails: [FolderMail]) {
         for m in mails where m.place == .inside && !m.isPaper {
@@ -23,6 +26,12 @@ nonisolated struct FolderKey: Equatable, Sendable {
             ids.formUnion(FolderFit.ids(m))
         }
         out = Set(mails.filter { $0.place == .out && $0.byPerson }.flatMap(FolderFit.ids)).subtracting(ids)
+    }
+    /// The key of another folder, with its mails.
+    static func other(_ mails: [FolderMail], matter: Bool) -> FolderKey {
+        var k = FolderKey(mails)
+        k.mails = Dictionary(mails.filter { !$0.isPaper }.map { (FolderFit.same($0), $0) }) { _, b in b }; k.matter = matter
+        return k
     }
     func with(_ k: FolderKey) -> FolderKey { FolderKey(senders: senders.union(k.senders), numbers: numbers.union(k.numbers), ids: ids.union(k.ids), out: out.union(k.out).subtracting(k.ids)) }
 }
@@ -56,6 +65,42 @@ nonisolated enum FolderFit {
 
     static func has(_ m: FolderMail, _ number: String) -> Bool { FolderCheck.has(m.subject, number) || FolderCheck.has(m.text, number) }
 
+    private static func words(_ s: String) -> [String] { s.lowercased().split { !$0.isLetter && !$0.isNumber }.map(String.init) }
+
+    /// Whether the sender is a person of their own: an address where anybody can have one, or one such as ada@lovelace.example of Ada Lovelace.
+    /// A person writes about everything, so their address says far less than that of a company.
+    static func person(_ m: FolderMail) -> Bool {
+        let key = sender(m.sender)
+        if key.contains("@") { return true }
+        let host = words(key.split(separator: ".").dropLast().last.map(String.init) ?? key), all = words(m.name), name = Set(all).subtracting(host)
+        return !host.isEmpty && Set(host).isSubset(of: all) && words(String(m.sender.prefix { $0 != "@" })).contains(where: name.contains)
+    }
+
+    private static func rank(_ m: FolderMail) -> Int { switch m.fits { case .yes: 2; case .unsure: 1; default: 0 } }
+
+    /// Where `m` goes when `others` know its sender too, or nil when none of them could have it. The person is asked once, in the folder that it
+    /// fits better. In the other one it is out with the reason `two`, and comes back when the first no longer has it.
+    private static func two(_ m: FolderMail, _ others: [FolderKey]) -> (place: FolderMail.Place, why: FolderMail.Why?)? {
+        let also = others.filter { $0.senders.contains(sender(m.sender)) }, key = same(m)
+        if also.allSatisfy({ $0.mails[key].map { $0.place == .out && ($0.byPerson || $0.fits == .no) } ?? false }) { return nil }
+        let asked = m.fits != nil && also.filter(\.matter).compactMap { $0.mails[key] }.contains { o in
+            o.place == .inside ? o.byPerson || rank(m) < 2 : o.place == .waits && rank(o) >= rank(m)
+        }
+        return (asked ? .out : .waits, .two)
+    }
+
+    /// Whether `m` has no subject and no words of its own, so nobody can say what it is about.
+    static func wordless(_ m: FolderMail) -> Bool { Conversations.title(m.subject).isEmpty && FolderRead.fresh(m.text).isBlank }
+
+    /// Whether a no of the model takes `m` away without a question, though another folder has its sender, the number of the folder `here` is in
+    /// it, or it is of a `person` and names a number, such as a bill that they pass on.
+    static func doubt(_ m: FolderMail, _ here: FolderKey, _ others: [FolderKey]) -> Bool {
+        others.contains { $0.senders.contains(sender(m.sender)) } || here.numbers.contains { has(m, $0) } || !m.number.isEmpty && person(m)
+    }
+
+    /// Whether no rule has settled a mail: it waits, or another folder asks about it.
+    static func open(_ m: FolderMail) -> Bool { !m.byPerson && (m.place == .waits || m.place == .out && m.why == .two) }
+
     /// Where `m` goes for the folder `here`, and why when it waits. `others` are the other open folders.
     static func place(_ m: FolderMail, _ here: FolderKey, _ others: [FolderKey] = []) -> (place: FolderMail.Place, why: FolderMail.Why?) {
         let thread = ids(m).contains(where: here.ids.contains), known = thread || here.numbers.contains { has(m, $0) }, from = sender(m.sender)
@@ -65,10 +110,9 @@ nonisolated enum FolderFit {
         if !here.senders.contains(from) { return (.waits, .sender) }
         if known { return (.inside, nil) }
         if others.contains(where: { $0.numbers.contains { has(m, $0) } }) { return (.out, nil) }
-        if !m.number.isEmpty { return (.waits, .number) }
-        if m.newsletter { return (.out, nil) }
-        if others.contains(where: { $0.senders.contains(from) }) { return (.waits, .two) }
-        return switch m.fits { case .yes: (.inside, nil); case .no: (.out, nil); default: (.waits, .unsure) }
+        if !m.number.isEmpty, m.fits != .no || !person(m) { return two(m, others).flatMap { $0.place == .out ? $0 : nil } ?? (.waits, .number) }
+        if m.newsletter || m.fits == .no { return (.out, nil) }
+        return two(m, others) ?? (m.fits == .yes ? (.inside, nil) : (.waits, .unsure))
     }
 
     /// The sender most of the fitting mails are from, with the number most of those name. Nil when nothing fits for sure.
@@ -109,7 +153,7 @@ nonisolated enum FolderFit {
     /// A mail that a search found and that has nothing to do with the folder, so the person is not asked about it.
     static func stray(_ m: FolderMail, _ here: FolderKey?) -> Bool {
         let off = m.fits != .yes && m.fits != .unsure
-        if m.place == .out { return true }
+        if m.place == .out { return m.why != .two }
         // A reply of the person's own is inside by its conversation or its number, so it belongs.
         if m.own && m.place == .inside { return false }
         guard let here else { return off }

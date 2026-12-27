@@ -114,6 +114,8 @@ struct FolderWork {
     var sameBring: (_ first: String, _ second: String) async -> Bool? = { _, _ in nil }
     /// Whether a mail belongs to a folder, by the decision model. Nil when it has no answer.
     var belongs: (_ question: Question, _ state: JSON) async -> Bool? = { _, _ in nil }
+    /// Whether a mail could be about a folder at all, by the decision model or a word of the chat model. Nil when there is no answer.
+    var could: (_ question: Question, _ state: JSON) async -> Bool? = { _, _ in nil }
     /// Whether two folders or two groups are one matter, by the decision model. Nil when it has no answer.
     var sameMatter: (_ question: Question, _ state: JSON) async -> Bool? = { _, _ in nil }
     /// True when a question to the decision model could not reach the server.
@@ -168,24 +170,32 @@ struct FolderWork {
     private static func senders(_ key: FolderKey, since: String) throws -> [String] { try key.senders.flatMap { try ImapSearch.forSender($0, after: since) } }
 
     /// `l` with what the model says about each. A mail that talks to assistants is not shown to it and stays unsure.
-    private func sort(_ name: String, _ l: [FolderMail]) async throws -> [FolderMail] {
-        let asks = l.filter { !$0.own && !$0.failed && !MailText.suspicious($0.subject, $0.text) }, shown = Set(asks.map { [$0.box, $0.uid] })
+    /// `mails` and `entries` are what the folder has. A mail with no words is not shown either. A no would take a mail away that `others` or its
+    /// number speak for, so there it needs a second opinion.
+    private func sort(_ name: String, _ l: [FolderMail], _ others: [FolderKey], in f: Folder? = nil, has mails: [FolderMail] = []) async throws -> [FolderMail] {
+        let has = FolderRead.has(mails)
+        let asks = l.filter { !$0.own && !$0.failed && !MailText.suspicious($0.subject, $0.text) && !FolderFit.wordless($0) }, shown = Set(asks.map { [$0.box, $0.uid] })
         func unsure(_ m: FolderMail) -> FolderMail { var m = m; m.fits = .unsure; return m }
         var out = l.filter { !shown.contains([$0.box, $0.uid]) }.map { $0.own || $0.failed ? $0 : unsure($0) }
         guard !asks.isEmpty else { return out }
         let m = try await model()
         // The start of a mail says what it is about. All senders share a request here: what it says is only a proposal to the rules.
-        let per = min(max(m.room / (Self.snippet + FolderRead.frame), 1), 30)
+        let per = min(max((m.room - has.count) / (Self.snippet + FolderRead.frame), 1), 30)
         for start in stride(from: 0, to: asks.count, by: per) {
             let pieces = asks[start..<min(start + per, asks.count)].map { FolderRead.Piece(mail: $0, text: String(FolderRead.fresh($0.text).prefix(Self.snippet))) }
-            let input = FolderRead.input(name, pieces, zone: zone)
+            let input = FolderRead.input(name, pieces, zone: zone, known: has)
             var said = FolderRead.sorted(try await m.ask(FolderRead.sort, input), pieces)
             if said == nil { said = FolderRead.sorted(try await m.ask(FolderRead.sort, input), pieces) }
             out += said ?? pieces.map { unsure($0.mail) }
         }
+        let here = FolderKey(mails), at = TidyFolder(folder: f ?? Folder(name: name, at: now()), mails: mails, entries: f?.entries ?? [])
+        for i in out.indices where out[i].fits == .no && FolderFit.doubt(out[i], here, others) {
+            // With no text, such as a scan, a no is not enough.
+            if FolderRead.fresh(out[i].text).isBlank { out[i].fits = .unsure } else if await could(FolderRead.could, FolderTidy.belongsState(at, out[i])) != false { out[i].fits = .unsure }
+        }
         return out
     }
-    private func others(but id: UUID? = nil) -> [FolderKey] { store.folders.filter { $0.id != id }.map { FolderKey($0.mails) } }
+    private func others(but id: UUID? = nil) -> [FolderKey] { store.folders.filter { $0.id != id }.map { FolderKey.other($0.mails, matter: !$0.isBills && !$0.isHealth && !$0.isPeople && store.shopPage(for: $0.id) == nil) } }
 
     /// Where the guided start looks: the mailboxes `boxes`, all when nil, mails from `since` on, as 2026-09-15. `kept` keeps the folder at once,
     /// since the person asked for it, also when nothing was found.
@@ -199,12 +209,12 @@ struct FolderWork {
         let first = Self.same(try await search(terms.map { try ImapSearch.build(text: $0, after: reach.since) }, Self.perTerm, reach).mails).sorted { $0.at > $1.at }.prefix(Self.most)
         guard !first.isEmpty else { return try await offer(name, [], chat, kept: reach.kept) }
         progress(first.count == 1 ? "Looking at 1 mail" : "Looking at \(first.count) mails")
-        var all = try await sort(name, Array(first))
+        let others = others()
+        var all = try await sort(name, Array(first), others)
         guard let start = FolderFit.start(all) else {
             for i in all.indices { all[i].place = .waits; all[i].why = .unsure }
             return try await offer(name, all.filter { !FolderFit.stray($0, nil) }, chat, kept: reach.kept)
         }
-        let others = others()
         let back: FolderTold?
         (all, back) = try await around(name, all, start, others, reach) { max($0.plus(days: -7).iso, reach.since) }
         return try await offer(name, FolderFit.settle(all, start, others).filter { !FolderFit.stray($0, start) }, chat, kept: reach.kept, back: back)
@@ -477,12 +487,12 @@ struct FolderWork {
     /// `all` with what a search `found` besides.
     private func wider(_ name: String, _ all: [FolderMail], _ start: FolderKey, _ others: [FolderKey], _ found: [FolderMail]) async throws -> [FolderMail] {
         let more = Array(Self.same(all + found).dropFirst(all.count))
-        return all + (try await asked(name, more) { FolderFit.settle(all + $0, start, others) })
+        return all + (try await asked(name, more, others, has: all.filter { $0.fits == .yes }.map { m in var m = m; m.place = .inside; return m }) { FolderFit.settle(all + $0, start, others) })
     }
     /// `l` with the word of the model on those that nothing else placed.
-    private func asked(_ name: String, _ l: [FolderMail], _ placed: ([FolderMail]) -> [FolderMail]) async throws -> [FolderMail] {
-        let open = Set(placed(l).filter { $0.why == .unsure }.map(FolderFit.same)), ask = l.filter { open.contains(FolderFit.same($0)) }
-        return l.filter { !open.contains(FolderFit.same($0)) } + (ask.isEmpty ? [] : try await sort(name, ask))
+    private func asked(_ name: String, _ l: [FolderMail], _ others: [FolderKey], in f: Folder? = nil, has: [FolderMail], _ placed: ([FolderMail]) -> [FolderMail]) async throws -> [FolderMail] {
+        let open = Set(placed(l).filter { $0.why == .unsure || $0.why == .two }.map(FolderFit.same)), ask = l.filter { open.contains(FolderFit.same($0)) }
+        return l.filter { !open.contains(FolderFit.same($0)) } + (ask.isEmpty ? [] : try await sort(name, ask, others, in: f, has: has))
     }
     /// Keeps what was found as an offer, or gives the folder that the person has for it.
     private func offer(_ name: String, _ mails: [FolderMail], _ chat: [ChatLine], kept: Bool = false, back: FolderTold? = nil) async throws -> Folder? {
@@ -541,12 +551,25 @@ struct FolderWork {
         let back = try await back(f, key, today), got = found + (back?.mails ?? [])
         let late = Set((back?.mails ?? []).map(FolderFit.same)).subtracting(found.map(FolderFit.same))
         let new = Array(Self.same(old + got + (await answers(old + got, reach))).dropFirst(old.count))
-        if !new.isEmpty {
-            func waits(_ l: [FolderMail]) -> [FolderMail] { l.filter { $0.place == .waits && !$0.byPerson } }
-            let came = try await asked(name, new) { FolderFit.settle(waits(old) + $0, key, others) }
-            // The person may have decided something while the model was asked.
+        let two = old.filter { FolderFit.open($0) && ($0.why == .two || $0.why == .number) }
+        if !new.isEmpty || !two.isEmpty {
+            func waits(_ l: [FolderMail]) -> [FolderMail] { l.filter(FolderFit.open) }
+            let came = try await asked(name, new, others, in: f, has: old) { FolderFit.settle(waits(old) + $0, key, others) }
+            // An earlier version asked about these without the word of the model. They wait on when it does not answer.
+            let blank = two.filter { $0.fits == nil }
+            var word: [Int: FolderMail] = [:]
+            if !blank.isEmpty {
+                do { for m in try await sort(name, blank, others, in: f, has: old) { word[m.id] = m } } catch { try Task.checkCancellation() }
+            }
+            // The person may have decided something while the model was asked, also in another folder.
             guard let f = open(id) else { return [] }
-            let all = f.mails, still = FolderKey(all), placed = Self.other(FolderFit.settle(waits(all) + came, still, others), trip?.frame), moved = Dictionary(placed.filter { $0.id != 0 }.map { ($0.id, $0) }) { a, _ in a }
+            let all = f.mails, still = FolderKey(all)
+            let waiting = waits(all).map { m in
+                guard let w = word[m.id] else { return m }
+                var m = m; m.fits = w.fits; m.number = w.number; m.found = FolderMail.old
+                return m
+            }
+            let placed = Self.other(FolderFit.settle(waiting + came, still, self.others(but: id)), trip?.frame), moved = Dictionary(placed.filter { $0.id != 0 }.map { ($0.id, $0) }) { a, _ in a }
             f.mails = all.map { moved[$0.id] ?? $0 } + placed.filter { $0.id == 0 }.compactMap { m in
                 guard var m = !FolderFit.stray(m, still) ? m : m.fits == .no ? Self.bare(m) : nil else { return nil }
                 m.id = f.numbered(); m.found = late.contains(FolderFit.same(m)) ? FolderMail.old : at

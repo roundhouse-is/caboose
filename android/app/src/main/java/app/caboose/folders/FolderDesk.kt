@@ -127,6 +127,10 @@ object FolderDesk {
             generic = { st -> (Decide.of(prefs()).score(FolderRead.GENERIC, st, WAIT_MS, "background") as? Scored.Of)?.p()?.let { it >= FolderRead.GENERIC_ENOUGH } },
             personal = { st -> (Decide.of(prefs()).score(FolderRead.PERSONAL, st, WAIT_MS, "background") as? Scored.Of)?.p()?.let { it >= FolderRead.PERSONAL_ENOUGH } },
             belongs = { q, st -> when (val s = note(Decide.of(prefs()).score(q, st, WAIT_MS, "background"))) { is Scored.Of -> s.p()?.let { it >= FolderRead.TIDY_ENOUGH }; else -> null } },
+            could = { q, st -> when (val s = Decide.of(prefs()).score(q, st, WAIT_MS, "background")) {
+                is Scored.Of -> s.p()?.let { it >= FolderRead.COULD_BE }; Scored.Silent -> null
+                Scored.Missing, Scored.Unread -> byWord(prefs(), FolderRead.BELONGS, st)?.let { it != Word.No }
+            } },
             sameMatter = { q, st -> when (val s = note(Decide.of(prefs()).score(q, st, WAIT_MS, "background"))) { is Scored.Of -> s.p()?.let { it >= FolderRead.TIDY_ENOUGH }; else -> null } },
             numbersBefore = { withContext(Dispatchers.IO) { oldReads(ctx) } },
             cancelled = { a, text -> (Decide.of(prefs()).scores(buildJsonObject { put(Decide.ONE, Decide.choice(TicketCancel.QUESTION, TicketCancel.options(a))) }, TicketCancel.state(a, text), WAIT_MS, "background") as? Scored.Of)?.odds() },

@@ -217,3 +217,4 @@ Entries from December 2026.
 - [Report box contract and ADR](27-report-box-contract-and-adr.md)
 - [A run that Android stops goes on where it was](27-a-stopped-run-goes-on.md)
 - [A run that is stopped goes on where it was](27-a-stopped-run-goes-on.md)
+- [Folders do not ask about a mail that plainly does not fit](27-a-mail-that-does-not-fit.md)

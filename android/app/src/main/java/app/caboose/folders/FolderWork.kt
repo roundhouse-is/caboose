@@ -112,6 +112,8 @@ class FolderWork(
     internal val needed: suspend (kotlinx.serialization.json.JsonObject) -> Double? = { null },
     /** Whether a mail belongs to a folder, by the decision model. Null when it has no answer. */
     internal val belongs: suspend (question: String, state: kotlinx.serialization.json.JsonObject) -> Boolean? = { _, _ -> null },
+    /** Whether a mail could be about a folder at all, by the decision model or a word of the chat model. Null when there is no answer. */
+    internal val could: suspend (question: String, state: kotlinx.serialization.json.JsonObject) -> Boolean? = { _, _ -> null },
     /** Whether two folders or two groups are one matter, by the decision model. Null when it has no answer. */
     internal val sameMatter: suspend (question: String, state: kotlinx.serialization.json.JsonObject) -> Boolean? = { _, _ -> null },
     /** True for an order page inside Your shopping, which has its own reading. */
@@ -264,20 +266,25 @@ class FolderWork(
 
     private fun same(l: List<FolderMail>) = l.distinctBy { FolderFit.same(it) }
 
-    /** [l] with what the model says about each. A mail that talks to assistants is not shown to it and stays unsure. */
-    private suspend fun sort(name: String, l: List<FolderMail>): List<FolderMail> {
-        val (ask, rest) = l.partition { !it.own && !it.failed && !MailText.suspicious(it.subject, it.text) }
+    /**
+     * [l] with what the model says about each, for a folder like [f]. A mail that talks to assistants or has no words is not shown to it and
+     * stays unsure. A no would take a mail away that [others] or its number speak for, so there it needs a second opinion,
+     * and with no text, such as a scan, it is not enough.
+     */
+    private suspend fun sort(f: TidyFolder, l: List<FolderMail>, others: List<FolderKey> = emptyList()): List<FolderMail> {
+        val name = f.folder.shown; val has = FolderRead.has(f.mails); val here = FolderKey.of(f.mails)
+        val (ask, rest) = l.partition { !it.own && !it.failed && !MailText.suspicious(it.subject, it.text) && !FolderFit.wordless(it) }
         val m = model()
         // The start of a mail says what it is about. All senders share a request here: what it says is only a proposal to the rules.
-        val per = (m.room / (SNIPPET + 350)).coerceIn(1, 30)
+        val per = ((m.room - has.length) / (SNIPPET + 350)).coerceIn(1, 30)
         return rest.map { if (it.own || it.failed) it else it.copy(fits = "unsure") } + ask.chunked(per).flatMap { c ->
             val pieces = c.map { FolderRead.Piece(it, FolderRead.fresh(it.text).take(SNIPPET)) }
-            val input = FolderRead.input(name, pieces, zone)
+            val input = FolderRead.input(name, pieces, zone, known = has)
             FolderRead.sorted(m.ask(FolderRead.SORT, input), pieces) ?: FolderRead.sorted(m.ask(FolderRead.SORT, input), pieces) ?: c.map { it.copy(fits = "unsure") }
-        }
+        }.map { if (it.fits == "no" && FolderFit.doubt(it, here, others) && (FolderRead.fresh(it.text).isBlank() || could(FolderRead.COULD, FolderTidy.belongsState(f, it, zone)) != false)) it.copy(fits = "unsure") else it }
     }
 
-    private suspend fun others(but: Long = 0) = dao.keptOnce().filter { it.id != but }.map { FolderKey.of(dao.mailsOnce(it.id)) }
+    private suspend fun others(but: Long = 0) = dao.keptOnce().filter { it.id != but }.map { FolderKey.other(dao.mailsOnce(it.id), matter = it.kind != Folder.BILLS && !it.apart && !isOrder(it.id) && !isShopping(it.id)) }
 
     /** Searches the mailbox and keeps what it found as an offer, with what the person said about it in [chat]. Null when there is nothing. */
     suspend fun find(name: String, words: List<String>, chat: List<ChatLine> = emptyList(), progress: suspend (String) -> Unit = {}, reach: Reach = Reach()): Long? {
@@ -286,8 +293,8 @@ class FolderWork(
         val first = same(search(terms.map { ImapSearch.build(text = it, after = reach.since) }, PER_TERM, reach).mails).sortedByDescending { it.at }.take(MOST)
         if (first.isEmpty()) return offer(name, emptyList(), chat, reach.kept)
         progress(if (first.size == 1) "Looking at 1 mail" else "Looking at ${first.size} mails")
-        var all = sort(name, first)
-        val start = FolderFit.start(all); val others = others(); var back: FolderTold? = null
+        val others = others(); var all = sort(TidyFolder(app.caboose.folders.Folder(name = name, createdAt = clock()), emptyList(), emptyList()), first, others)
+        val start = FolderFit.start(all); var back: FolderTold? = null
         if (start != null) {
             val (more, told) = around(name, all, start, others, reach) { maxOf(it.minusDays(7).toString(), reach.since) }
             all = more; back = told
@@ -327,7 +334,7 @@ class FolderWork(
     /** [all] with what a search [found] besides. */
     private suspend fun wider(name: String, all: List<FolderMail>, start: FolderKey, others: List<FolderKey>, found: List<FolderMail>): List<FolderMail> {
         val more = same(all + found).drop(all.size)
-        return all + asked(name, more) { FolderFit.settle(all + it, start, others) }
+        return all + asked(TidyFolder(app.caboose.folders.Folder(name = name, createdAt = clock()), all.filter { it.fits == "yes" }.map { it.copy(place = FolderMail.IN) }, emptyList()), more, others) { FolderFit.settle(all + it, start, others) }
     }
 
     /** The same for a [mail] that the person has before them, or asks about in a [chat]. It is sure to belong, unless the provider says that it is forged. */
@@ -591,10 +598,10 @@ class FolderWork(
     private suspend fun whole(f: Folder) = FolderWhole(f, dao.mailsOnce(f.id), dao.entriesOnce(f.id), zone)
 
     /** [l] with the word of the model on those that nothing else [placed]. */
-    private suspend fun asked(name: String, l: List<FolderMail>, placed: (List<FolderMail>) -> List<FolderMail>): List<FolderMail> {
+    private suspend fun asked(f: TidyFolder, l: List<FolderMail>, others: List<FolderKey>, placed: (List<FolderMail>) -> List<FolderMail>): List<FolderMail> {
         val at = placed(l).associateBy { FolderFit.same(it) }
-        val (ask, rest) = l.partition { at[FolderFit.same(it)]?.why == FolderFit.UNSURE }
-        return rest + if (ask.isEmpty()) ask else sort(name, ask)
+        val (ask, rest) = l.partition { at[FolderFit.same(it)]?.why.let { w -> w == FolderFit.UNSURE || w == FolderFit.TWO } }
+        return rest + if (ask.isEmpty()) ask else sort(f, ask, others)
     }
 
     /** The folder with this very name, for when no search can be made. */
@@ -651,14 +658,19 @@ class FolderWork(
         val back = back(f, key, today); val got = found + back?.mails.orEmpty()
         val late = back?.mails.orEmpty().map(FolderFit::same).toSet() - found.map(FolderFit::same).toSet()
         val new = same(old + got + answers(old + got, reach)).drop(old.size)
-        if (new.isNotEmpty()) {
-            val others = others(id); fun waits(l: List<FolderMail>) = l.filter { it.place == FolderMail.WAITS && !it.byPerson }
-            val came = asked(title, new) { FolderFit.settle(waits(old) + it, key, others) }.map { it.copy(folderId = id, foundAt = if (FolderFit.same(it) in late) FolderMail.OLD else at) }
+        val two = old.filter { FolderFit.open(it) && (it.why == FolderFit.TWO || it.why == FolderFit.NUMBER) }
+        if (new.isNotEmpty() || two.isNotEmpty()) {
+            val others = others(id); fun waits(l: List<FolderMail>) = l.filter(FolderFit::open)
+            val now = TidyFolder(f, old, dao.entriesOnce(id))
+            val came = asked(now, new, others) { FolderFit.settle(waits(old) + it, key, others) }.map { it.copy(folderId = id, foundAt = if (FolderFit.same(it) in late) FolderMail.OLD else at) }
+            // An earlier version asked about these without the word of the model. They wait on when it does not answer.
+            val word = two.filter { it.fits.isEmpty() }.let { l -> if (l.isEmpty()) l else try { sort(now, l, others) } catch (e: CancellationException) { throw e } catch (_: Exception) { emptyList() } }.associateBy { it.id }
             writing.withLock {
                 if (dao.one(id)?.state != Folder.KEPT) return emptyList()
-                // Read anew: the person may have decided something while the model was asked.
+                // Read anew: the person may have decided something while the model was asked, also in another folder.
                 val all = dao.mailsOnce(id); val still = FolderKey.of(all); val before = waits(all).associateBy { it.id }
-                val placed = other(FolderFit.settle(waits(all) + came, still, others), trip?.frame, today)
+                val open = before.values.map { m -> word[m.id]?.let { m.copy(fits = it.fits, number = it.number, foundAt = FolderMail.OLD) } ?: m }
+                val placed = other(FolderFit.settle(open + came, still, others(id)), trip?.frame, today)
                 // One that the model called something else stays known by its id alone, so that the next look does not ask again.
                 dao.insertMails(placed.filter { it.id == 0L }.mapNotNull { m -> if (!FolderFit.stray(m, still)) m else if (m.fits == "no") m.copy(sender = "", senderName = "", subject = "", text = "", hosts = "", refs = "", number = "", data = "") else null })
                 dao.updateMails(placed.filter { m -> m.id != 0L && m != before[m.id] })

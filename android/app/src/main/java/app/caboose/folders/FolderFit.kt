@@ -6,9 +6,15 @@ import app.caboose.folders.FolderMail.Companion.WAITS
 import app.caboose.mail.Mime
 import app.caboose.mail.Providers
 
-/** What a folder knows its mails by. A sender is in [senders] once the person kept a mail of theirs. [out] are the threads they took out whole. */
-class FolderKey(val senders: Set<String>, val numbers: Set<String>, val ids: Set<String>, val out: Set<String> = emptySet()) {
+/**
+ * What a folder knows its mails by. A sender is in [senders] once the person kept a mail of theirs. [out] are the threads they took out whole.
+ * [mails] are all it has of mails, by [FolderFit.same], for another folder that has the same one. [matter] is false for a folder that gathers
+ * mails of many matters, such as Your bills: what stands there says nothing about where else a mail belongs.
+ */
+class FolderKey(val senders: Set<String>, val numbers: Set<String>, val ids: Set<String>, val out: Set<String> = emptySet(), val mails: Map<String, FolderMail> = emptyMap(), val matter: Boolean = true) {
     companion object {
+        /** The key of another folder, with its mails. */
+        fun other(mails: List<FolderMail>, matter: Boolean): FolderKey = of(mails).let { k -> FolderKey(k.senders, k.numbers, k.ids, k.out, mails.filter { !it.isPaper }.associateBy { FolderFit.same(it) }, matter) }
         fun of(mails: List<FolderMail>): FolderKey = mails.filter { it.place == IN && !it.isPaper }.let { l ->
             val ids = l.flatMap { FolderFit.ids(it) }.toSet()
             FolderKey(l.filter { !it.own }.map { FolderFit.sender(it.sender) }.toSet(), l.map { it.number }.filter { it.isNotEmpty() }.toSet(), ids,
@@ -48,6 +54,48 @@ object FolderFit {
 
     fun has(m: FolderMail, number: String) = FolderCheck.has(m.subject, number) || FolderCheck.has(m.text, number)
 
+    private val gap = Regex("[^\\p{L}\\p{N}]+")
+    private fun words(s: String) = s.lowercase().split(gap).filter { it.isNotEmpty() }
+
+    /**
+     * True for a sender who is a person of their own: an address where anybody can have one, or one such as ada@lovelace.example of Ada
+     * Lovelace. A person writes about everything, so their address says far less than that of a company.
+     */
+    fun person(m: FolderMail): Boolean {
+        val key = sender(m.sender)
+        if ('@' in key) return true
+        val host = words(key.substringBeforeLast('.').substringAfterLast('.')); val name = words(m.senderName) - host.toSet()
+        return host.isNotEmpty() && words(m.senderName).containsAll(host) && words(m.sender.substringBefore('@')).any { it in name }
+    }
+
+    private fun rank(m: FolderMail) = when (m.fits) { "yes" -> 2; "unsure" -> 1; else -> 0 }
+
+    /**
+     * Where [m] goes when [others] know its sender too, or null when none of them could have it. The person is asked once, in the folder that
+     * it fits better. In the other one it is out with the reason [TWO], and comes back when the first no longer has it.
+     */
+    private fun two(m: FolderMail, others: List<FolderKey>): Pair<String, String>? {
+        val also = others.filter { sender(m.sender) in it.senders }; val there = also.map { it.mails[same(m)] }
+        if (there.all { it != null && it.place == OUT && (it.byPerson || it.fits == "no") }) return null
+        val asked = m.fits.isNotEmpty() && also.filter { it.matter }.mapNotNull { it.mails[same(m)] }.any { o ->
+            if (o.place == IN) o.byPerson || rank(m) < 2 else o.place == WAITS && rank(o) >= rank(m)
+        }
+        return (if (asked) OUT else WAITS) to TWO
+    }
+
+    /** True when [m] has no subject and no words of its own, so nobody can say what it is about. */
+    fun wordless(m: FolderMail) = Conversations.title(m.subject).isEmpty() && FolderRead.fresh(m.text).isBlank()
+
+    /**
+     * True when a no of the model takes [m] away without a question, though another folder has its sender, the number of the folder [here] is
+     * in it, or it is of a [person] and names a number, such as a bill that they pass on.
+     */
+    fun doubt(m: FolderMail, here: FolderKey, others: List<FolderKey>) =
+        others.any { sender(m.sender) in it.senders } || here.numbers.any { has(m, it) } || m.number.isNotEmpty() && person(m)
+
+    /** True for a mail that no rule has settled: it waits, or another folder asks about it. */
+    fun open(m: FolderMail) = !m.byPerson && (m.place == WAITS || m.place == OUT && m.why == TWO)
+
     /** Where [m] goes for the folder [here], and why when it waits. [others] are the other open folders. */
     fun place(m: FolderMail, here: FolderKey, others: List<FolderKey> = emptyList()): Pair<String, String> {
         val numbered = here.numbers.any { has(m, it) }; val thread = ids(m).any { it in here.ids }; val from = sender(m.sender)
@@ -58,12 +106,9 @@ object FolderFit {
             from !in here.senders -> WAITS to SENDER
             numbered || thread -> IN to ""
             others.any { o -> o.numbers.any { has(m, it) } } -> OUT to ""
-            m.number.isNotEmpty() -> WAITS to NUMBER
-            m.newsletter -> OUT to ""
-            others.any { from in it.senders } -> WAITS to TWO
-            m.fits == "yes" -> IN to ""
-            m.fits == "no" -> OUT to ""
-            else -> WAITS to UNSURE
+            m.number.isNotEmpty() && !(m.fits == "no" && person(m)) -> two(m, others)?.takeIf { it.first == OUT } ?: (WAITS to NUMBER)
+            m.newsletter || m.fits == "no" -> OUT to ""
+            else -> two(m, others) ?: if (m.fits == "yes") IN to "" else WAITS to UNSURE
         }
     }
 
@@ -107,7 +152,7 @@ object FolderFit {
 
     /** True for a mail that a search found and that has nothing to do with the folder, so the person is not asked about it. */
     fun stray(m: FolderMail, here: FolderKey?): Boolean = when {
-        m.place == OUT -> true
+        m.place == OUT -> m.why != TWO
         // A reply of the person's own is inside by its conversation or its number, so it belongs.
         m.own && m.place == IN -> false
         here == null -> m.fits != "yes" && m.fits != "unsure"

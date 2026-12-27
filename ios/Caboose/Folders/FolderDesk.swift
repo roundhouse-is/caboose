@@ -141,6 +141,14 @@ struct FolderStart: Equatable { var step = 1, about = "", boxes: Set<Int> = [], 
         w.sameBring = { [app] a, b in await app.decide([BringSame.ask], BringSame.state(a, b), seconds: FolderDesk.wait).chance(BringSame.ask.name).map { $0 >= BringSame.enough } }
         w.receipt = { [app] question, state in note(await app.decide([question], state, seconds: FolderDesk.wait)).chance(question.name).map { $0 >= FolderRead.receiptEnough } }
         w.belongs = { [app] question, state in note(await app.decide([question], state, seconds: FolderDesk.wait)).chance(question.name).map { $0 >= FolderRead.tidyEnough } }
+        w.could = { [app] question, state in
+            let s = await app.decide([question], state, seconds: FolderDesk.wait)
+            switch s {
+            case .of: return s.chance(question.name).map { $0 >= FolderRead.couldBe }
+            case .silent: return nil
+            case .missing, .unread: return await Self.byWord(app, FolderRead.belongs.words, state).map { $0 != .no }
+            }
+        }
         w.sameMatter = { [app] question, state in note(await app.decide([question], state, seconds: FolderDesk.wait)).chance(question.name).map { $0 >= FolderRead.tidyEnough } }
         w.serverUnreachable = { down.value }
         return w
