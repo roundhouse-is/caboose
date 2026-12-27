@@ -33,7 +33,7 @@ final class EarUITests: ScreenTest {
         // The row of Settings, not "More for" of the chat behind the sheet.
         let more = app.buttons.matching(NSPredicate(format: "label == 'More' OR label BEGINSWITH 'More,'")).firstMatch
         XCTAssert(more.waitForExistence(timeout: patience), "Settings has its More row")
-        more.tap(); tap("About"); tap("Credits")
+        more.tap(); openAbout(); tap("Credits")
         seen("Parakeet TDT 0.6B v3 by NVIDIA"); shot("credits")
     }
 

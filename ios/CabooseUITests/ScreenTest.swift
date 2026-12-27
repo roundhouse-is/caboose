@@ -118,6 +118,13 @@ import XCTest
         XCTAssert(b.waitForExistence(timeout: patience), "\(start) is not on the screen", file: file, line: line)
         b.tap()
     }
+    /// Opens About on the page More of Settings. The whole name counts: "About me" of the page behind the sheet begins with it too.
+    func openAbout(_ file: StaticString = #filePath, _ line: UInt = #line) {
+        let about = app.buttons["About"].firstMatch
+        for _ in 0..<8 where !(about.waitForExistence(timeout: 2) && about.isHittable) { app.swipeUp(velocity: .slow) }
+        XCTAssert(about.exists && about.isHittable, "About is not on the screen", file: file, line: line)
+        about.tap()
+    }
     /// Opens "Add mail" from Settings > Connections (works when Mail is empty or already has a mailbox).
     func openAddMail(_ file: StaticString = #filePath, _ line: UInt = #line) {
         let connections = button("Connections")

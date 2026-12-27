@@ -81,7 +81,8 @@ final class WhatsNewShotsUITests: ScreenTest {
         }
         // The bar of Chats is behind the sheet.
         app.navigationBars["What's new"].buttons.firstMatch.tap()
-        let about = button("About")
+        // Not "About me" of the page behind the sheet.
+        let about = app.buttons["About"].firstMatch
         for _ in 0..<4 where !(about.waitForExistence(timeout: 2) && about.isHittable) { app.swipeUp() }
         XCTAssert(about.isHittable)
         lightAndDark { shot("more-\($0)-\(size)") }

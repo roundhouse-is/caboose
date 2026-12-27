@@ -15,7 +15,7 @@ final class LineLicencesShotsUITests: ScreenTest {
             seen("About me")
             // The list makes a row only when it is scrolled to.
             for _ in 0..<12 where !(more.exists && more.isHittable) { app.swipeUp() }
-            more.tap(); tap("About"); tap("Credits")
+            more.tap(); openAbout(); tap("Credits")
             let row = button("Packages and licences")
             for _ in 0..<12 where !(row.exists && row.isHittable) { app.swipeUp() }
             lightAndDark { shot("ios-licences-credits-\($0)-\(size)") }
