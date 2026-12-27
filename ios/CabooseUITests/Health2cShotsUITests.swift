@@ -150,23 +150,13 @@ final class Health2c3ShotsUITests: ScreenTest {
 
         launch("bring-busy", size: size)
         let busyLine = app.staticTexts["Reading 2 of 5"]
-        let deadlineBusy = Date().addingTimeInterval(patience)
-        var swipesBusy = 0
-        while !busyLine.exists && Date() < deadlineBusy && swipesBusy < 12 {
-            app.swipeUp()
-            swipesBusy += 1
-        }
+        for _ in 0..<12 where !busyLine.exists { app.swipeUp(velocity: .slow) }
         XCTAssertTrue(busyLine.waitForExistence(timeout: 4))
         lightAndDark { shot("ios-bring-busy-\($0)-\(size)") }
 
         launch("bring", size: size)
         let summary = app.staticTexts["2 papers added. 1 was already here."]
-        let deadline = Date().addingTimeInterval(patience)
-        var swipes = 0
-        while !(summary.exists && summary.isHittable && summary.frame.maxY < app.frame.height - 20) && Date() < deadline && swipes < 12 {
-            app.swipeUp()
-            swipes += 1
-        }
+        for _ in 0..<12 where !(summary.exists && summary.isHittable && summary.frame.maxY < app.frame.height - 20) { app.swipeUp(velocity: .slow) }
         XCTAssertTrue(summary.waitForExistence(timeout: 4))
         lightAndDark { shot("ios-bring-\($0)-\(size)") }
 
@@ -177,23 +167,15 @@ final class Health2c3ShotsUITests: ScreenTest {
         launch("page-diagnoses", size: size)
         XCTAssertTrue(app.navigationBars.firstMatch.waitForExistence(timeout: patience))
         let diagRow = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Arterielle Hypertonie")).firstMatch
-        let deadlineDiag = Date().addingTimeInterval(patience)
-        var swipesDiag = 0
-        while !(diagRow.exists && diagRow.isHittable) && Date() < deadlineDiag && swipesDiag < 16 {
-            app.swipeUp()
-            swipesDiag += 1
-        }
+        // The page opens at Diagnoses. A swipe before it is drawn goes past them.
+        _ = diagRow.waitForExistence(timeout: patience)
+        for _ in 0..<16 where !(diagRow.exists && diagRow.isHittable) { app.swipeUp(velocity: .slow) }
         XCTAssertTrue(diagRow.waitForExistence(timeout: 4))
         lightAndDark { shot("ios-page-diagnoses-\($0)-\(size)") }
 
         launch("missing", size: size)
         let missingLine = app.staticTexts["The file is no longer on this iPhone. Caboose still has its words."]
-        let deadlineMissing = Date().addingTimeInterval(patience)
-        var swipesMissing = 0
-        while !missingLine.exists && Date() < deadlineMissing && swipesMissing < 12 {
-            app.swipeUp()
-            swipesMissing += 1
-        }
+        for _ in 0..<12 where !missingLine.exists { app.swipeUp(velocity: .slow) }
         XCTAssertTrue(missingLine.waitForExistence(timeout: 4))
         lightAndDark { shot("ios-missing-\($0)-\(size)") }
     }
