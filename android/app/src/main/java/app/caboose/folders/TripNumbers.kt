@@ -238,7 +238,7 @@ class TripNumbers(val groups: List<NumberGroup>, val over: List<NumberGroup>, va
             val want = rows.filter(::now).sortedBy { order.indexOf(it.kind) }
             val shown = want.filter { it.look == NumberLook.CHECK }.let { c -> c + want.filter { it !in c }.take((MOST - c.size).coerceAtLeast(0)) }
             val rest = rows.filter { it !in shown }.sortedBy { listOf(BOOKING, OTHER, SEATS, PHONE, DOUBT).indexOf(it.kind) }
-            return NumberGroup(s, title(s), line(state, s, today), shown.sortedBy { order.indexOf(it.kind) }, rest)
+            return NumberGroup(s, title(s), line(state, s, today), rows.filter { it in shown }.sortedBy { order.indexOf(it.kind) }, rest)
         }
 
         /** "Train IC 2417 to Kornmark", "Rental car, Kestrel Cars", "Pension Lind". */
