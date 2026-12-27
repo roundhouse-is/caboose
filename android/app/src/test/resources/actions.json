@@ -112,6 +112,18 @@
       }
     },
     {
+      "id": "a-letter-of-a-chat-that-is-in-a-folder-too",
+      "why": "The same words for the same day are one row, that of the folder, also while it waits. Another day or other words stay.",
+      "items": [
+        { "id": "chat-letter", "kind": "letter_step", "title": "Send the form back", "fromKind": "Letter", "fromName": "Elm Water", "at": 1765700000000, "dueDay": "2026-12-21" },
+        { "id": "folder-step", "kind": "folder_step", "title": "Send the form back", "fromKind": "Folder", "fromName": "Margaret", "folderId": "7", "at": 1765800000000, "dueDay": "2026-12-21" },
+        { "id": "chat-waits", "kind": "letter_step", "title": "Read the meter", "fromKind": "Letter", "fromName": "Elm Water", "at": 1765700000000, "dueDay": "2026-12-22" },
+        { "id": "folder-waits", "kind": "folder_step", "title": "Read the meter", "fromKind": "Folder", "fromName": "Margaret", "folderId": "7", "at": 1765800000000, "dueDay": "2026-12-22", "snoozedUntil": "2026-12-20" },
+        { "id": "chat-other-day", "kind": "letter_step", "title": "Send the form back", "fromKind": "Letter", "fromName": "Elm Gas", "at": 1765700000000, "dueDay": "2026-12-23" }
+      ],
+      "expect": { "count": 0, "overdueCount": 0, "groups": ["later"], "order": ["folder-step", "chat-other-day"], "overdueIds": [] }
+    },
+    {
       "id": "within-group-order",
       "why": "Overdue is longest overdue first; Today puts timed before untimed; No day is oldest first.",
       "items": [

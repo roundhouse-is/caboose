@@ -209,7 +209,7 @@ object ActionsStore {
             val inKeptFolder = note.kept && note.folder in keptFolders
             val chatLive = m.conversationId in convIds
             if (!chatLive && !inKeptFolder) continue
-            val folderName = if (inKeptFolder) keptFolders[note.folder]?.name.orEmpty() else ""
+            val folderName = if (inKeptFolder) keptFolders[note.folder]?.shown.orEmpty() else ""
             val sender = note.letter.sender.ifBlank { "Letter" }
             note.letter.items.forEachIndexed { idx, item ->
                 if (!item.open || !item.sure) return@forEachIndexed
@@ -296,7 +296,7 @@ object ActionsStore {
                     kind = if (reply) ActionKind.FOLDER_REPLY else ActionKind.FOLDER_STEP,
                     title = entry.words,
                     fromKind = "Folder",
-                    fromName = f.name,
+                    fromName = f.shown,
                     at = entry.at,
                     dueDay = by,
                     folderId = "$fid",
@@ -335,11 +335,11 @@ object ActionsStore {
                         kind = ActionKind.FOLDER_STEP,
                         title = turn.title,
                         fromKind = "Folder",
-                        fromName = f.name,
+                        fromName = f.shown,
                         at = e.at,
                         dueDay = turn.due,
                         folderId = "$fid",
-                        folderName = f.name,
+                        folderName = f.shown,
                         note = turn.line.orEmpty(),
                         primaryButton = "Done",
                         snoozedUntil = snoozed,
@@ -360,7 +360,7 @@ object ActionsStore {
                     kind = ActionKind.FOLDER_DECIDE,
                     title = title,
                     fromKind = "Folder",
-                    fromName = f.name,
+                    fromName = f.shown,
                     at = e.at,
                     folderId = "$fid",
                     target = ActionTarget.FolderDecide(fid, e.id),
@@ -901,7 +901,7 @@ object ActionsStore {
     /** Marks [row] done on its original store and returns an Undo callback, or null when nothing changed. */
     suspend fun done(ctx: Context, row: ActionRow, db: AppDb = AppDb.get(ctx)): (suspend () -> Unit)? = withContext(Dispatchers.IO) {
         val today = LocalDate.now()
-        val undo: (suspend () -> Unit)? = when (val t = row.input.target) {
+        val own: (suspend () -> Unit)? = when (val t = row.input.target) {
             is ActionTarget.FolderStep -> {
                 val work = FolderDesk.work(ctx)
                 if (t.people) {
@@ -939,19 +939,7 @@ object ActionsStore {
                 FolderWatch.refresh(ctx)
                 suspend { FolderCare(FolderDesk.work(ctx)).tell(t.folderId) { it.copy(moved = prev) }; FolderWatch.refresh(ctx) }
             }
-            is ActionTarget.LetterStep -> {
-                val res = LetterKeep.change(ctx, db, t.messageId) { it.did(listOf(t.itemIndex), today) } ?: return@withContext null
-                val (old, _) = res
-                suspend {
-                    LetterKeep.change(ctx, db, t.messageId) { cur ->
-                        val items = cur.letter.items.mapIndexed { idx, item ->
-                            if (idx == t.itemIndex) item.copy(doneOn = old.letter.items.getOrNull(idx)?.doneOn) else item
-                        }
-                        cur.copy(letter = cur.letter.copy(items = items), doneOn = old.doneOn)
-                    }
-                    Unit
-                }
-            }
+            is ActionTarget.LetterStep -> letterDone(ctx, db, t, today) ?: return@withContext null
             is ActionTarget.BillPay -> {
                 val m = db.dao().message(t.messageId) ?: return@withContext null
                 val old = BillNote.of(m) ?: return@withContext null
@@ -1007,6 +995,8 @@ object ActionsStore {
             }
             else -> null
         }
+        val twin = if (own == null) null else row.input.twin?.let { letterDone(ctx, db, it, today) }
+        val undo = if (own == null || twin == null) own else suspend { own(); twin() }
         if (undo != null) {
             bump()
             runCatching { WidgetSync.render(ctx) }
@@ -1046,6 +1036,20 @@ object ActionsStore {
             undo()
             bump()
             runCatching { WidgetSync.render(ctx) }
+        }
+    }
+
+    /** The step [t] is done on the card of its letter. Gives the way back, or null when nothing changed. */
+    private suspend fun letterDone(ctx: Context, db: AppDb, t: ActionTarget.LetterStep, today: LocalDate): (suspend () -> Unit)? {
+        val (old, _) = LetterKeep.change(ctx, db, t.messageId) { it.did(listOf(t.itemIndex), today) } ?: return null
+        return {
+            LetterKeep.change(ctx, db, t.messageId) { cur ->
+                val items = cur.letter.items.mapIndexed { idx, item ->
+                    if (idx == t.itemIndex) item.copy(doneOn = old.letter.items.getOrNull(idx)?.doneOn) else item
+                }
+                cur.copy(letter = cur.letter.copy(items = items), doneOn = old.doneOn)
+            }
+            Unit
         }
     }
 

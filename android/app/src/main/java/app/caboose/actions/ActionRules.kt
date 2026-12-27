@@ -100,6 +100,8 @@ data class ActionInput(
     val gateYes: String = "Allow once",
     /** The name of the health folder that it is of, itself or by its chat. While the lock is shut a question says no more than that, and nor does any other row on Chats. */
     val health: String = "",
+    /** The same letter, scanned in a chat, asks for the same thing. It has no row of its own, and Done ends both. */
+    val twin: ActionTarget.LetterStep? = null,
 )
 
 data class ActionRow(
@@ -168,7 +170,25 @@ object ActionRules {
     private val dayFmt = DateTimeFormatter.ofPattern("EEE d MMM", Locale.ENGLISH)
     private val timeFmt = DateTimeFormatter.ofPattern("HH:mm", Locale.ENGLISH)
 
-    fun build(inputs: List<ActionInput>, today: LocalDate): ActionBoard {
+    /**
+     * One row for a letter that was scanned in a chat and then put into a folder, where it was read again: the folder's, when both say the
+     * same words for the same day. A letter that is kept in a folder from its card is told by [ActionInput.folderId].
+     */
+    private fun paired(inputs: List<ActionInput>): List<ActionInput> {
+        fun key(i: ActionInput) = i.title.trim().lowercase() to i.dueDay
+        val letters = inputs.filter { !it.excluded && it.kind == ActionKind.LETTER_STEP && it.folderId.isEmpty() && it.dueDay != null }.groupByTo(HashMap(), ::key)
+        val gone = HashSet<String>()
+        val out = inputs.map { i ->
+            if (i.excluded || i.kind != ActionKind.FOLDER_STEP && i.kind != ActionKind.FOLDER_REPLY) return@map i
+            val letter = letters[key(i)]?.removeFirstOrNull() ?: return@map i
+            gone += letter.id
+            i.copy(twin = letter.target as? ActionTarget.LetterStep)
+        }
+        return out.filter { it.id !in gone }
+    }
+
+    fun build(all: List<ActionInput>, today: LocalDate): ActionBoard {
+        val inputs = paired(all)
         val letterFolders = inputs
             .filter { !it.excluded && it.kind == ActionKind.LETTER_STEP && it.folderId.isNotEmpty() }
             .map { it.folderId }
