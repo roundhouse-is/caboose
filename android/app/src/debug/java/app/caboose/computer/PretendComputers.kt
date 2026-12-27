@@ -134,7 +134,7 @@ class PretendComputers(words: String) : ComputerMeeting, ComputerStandIn, PickKe
             here()
             val file = parcels[parcel]?.takeIf { it.version == version } ?: return false
             // Half of it, so that there is something to go on from.
-            val stop = when { from > 0 -> file.size; "cut" in going || "slow" in going -> file.size / 2; else -> file.size }
+            val stop = when { "cutoff" in going -> file.size / 2; from > 0 -> file.size; "cut" in going || "slow" in going -> file.size / 2; else -> file.size }
             var at = from
             while (at < stop) {
                 val piece = file.piece(at, minOf(1L shl 20, stop - at).toInt())

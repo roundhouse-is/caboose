@@ -129,8 +129,10 @@ final class ComputerShotsUITests: ScreenTest {
         tap("Notes.txt"); tap("Ask about it"); XCTAssert(app.buttons["Send"].waitForExistence(timeout: patience)); seen("Notes.txt"); shot("79-file-asked"); XCTAssert(server.chats.isEmpty)
         file("mobile+slow", film); seen("You are on mobile data."); shots("75-file-mobile")
         tap("Use mobile data"); seen("24.0 MB of 48.0 MB"); seen("Keep Caboose open"); shots("76-file-fetching"); tap("Stop"); XCTAssert(button("Empty list.txt").waitForExistence(timeout: patience))
-        file("cut", film); seen("The connection broke off."); shots("77-file-broke-off")
-        tap("Try again"); seen("Caboose cannot show this kind of file."); shots("78-file-no-view"); XCTAssertFalse(button("Ask about it").exists)
+        // With `cut` the page goes on by itself as soon as there is a new line, so here nothing comes after the break.
+        file("cutoff", film); seen("The connection broke off."); seen("24.0 MB of 48.0 MB is here."); shots("77-file-broke-off")
+        XCTAssert(button("Try again").exists)
+        file("", film); seen("Caboose cannot show this kind of file."); shots("78-file-no-view"); XCTAssertFalse(button("Ask about it").exists)
     }
     private func noFile() {
         for (n, (word, words)) in [("gone", "This is gone or was moved."), ("nospace", "has no space for this."), ("phonefull", "This phone has no space for this."), ("damaged", "The file arrived damaged."), ("paused", "is paused until"), ("later", "answers later."), ("off", "cannot be reached.")].enumerated() {

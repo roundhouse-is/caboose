@@ -171,8 +171,8 @@ import UIKit
     private func bytes(_ parcel: ComputerId, _ from: Int64, _ take: @MainActor (Data) async throws -> Void) async throws -> Bool? {
         try here()
         guard let file = parcels[parcel], file.version == version else { return false }
-        // Half of it, so that there is something to go on from.
-        let stop = from > 0 ? file.size : going.contains("cut") || going.contains("slow") ? file.size / 2 : file.size
+        // Half of it, so that there is something to go on from. With `cutoff` nothing comes after that half.
+        let stop = going.contains("cutoff") ? file.size / 2 : from > 0 ? file.size : going.contains("cut") || going.contains("slow") ? file.size / 2 : file.size
         var at = from
         while at < stop {
             var piece = file.piece(at, Int(min(1 << 20, stop - at)))
