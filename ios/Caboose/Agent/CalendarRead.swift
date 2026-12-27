@@ -1,5 +1,6 @@
 import EventKit
 import Observation
+import Synchronization
 
 /// One occurrence of an event. An all-day event runs from the start of its first day to the start of the day after its last one.
 nonisolated struct Occurrence: Hashable {
@@ -215,7 +216,7 @@ nonisolated struct CalendarRead {
             let ok = await access.consent()
             guard ok else { return false }
         }
-        return await access.request()
+        return await access.open()
     }
 
     struct PhoneRead: Sendable { let events: [Occurrence]; let any: Bool; let used: Bool }
@@ -638,7 +639,24 @@ nonisolated struct CalendarAccess: Sendable {
     var consent: @Sendable () async -> Bool = { await CalendarConsent.shared.confirm() }
     /// The question of iOS. False when the person said no, or iOS no longer asks.
     var request: @Sendable () async -> Bool = { (try? await EKEventStore().requestFullAccessToEvents()) ?? false }
-    var allowed: Bool { status() == .fullAccess }
+    var yes = PhoneYes.calendar
+    var allowed: Bool { let s = status(); return s == .fullAccess || yes.said && (s == .writeOnly || s == .notDetermined) }
+    /// Brings up the question of iOS and remembers a yes.
+    func open() async -> Bool {
+        guard await request() else { return false }
+        yes.keep()
+        return true
+    }
+}
+
+/// That the person said yes to full access while Caboose runs. For many seconds after it iOS still names the access of before now and then,
+/// though everything can be read at once (measured on a simulator: for 13 s in turns with the new one). iOS ends the app when the access is
+/// changed in Settings, so this never outlives it.
+nonisolated final class PhoneYes: Sendable {
+    static let calendar = PhoneYes(), reminders = PhoneYes()
+    private let kept = Mutex(false)
+    var said: Bool { kept.withLock { $0 } }
+    func keep() { kept.withLock { $0 = true } }
 }
 
 /// Our reason before the system question about the calendar. It is drawn over the whole app, whichever screen asked.

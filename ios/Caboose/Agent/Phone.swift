@@ -134,7 +134,7 @@ enum Phone {
 
     /// A new reminder: its id, and whether an earlier try had added it after all.
     static func saveReminder(_ title: String, _ due: Date?, within: Duration = .seconds(20)) async throws -> (id: String, late: Bool) {
-        guard try await reminders.requestFullAccessToReminders() else { throw refused("Reminders") }
+        guard try await openReminders() else { throw refused("Reminders") }
         let key = "\(title)|\(due?.timeIntervalSince1970 ?? 0)"
         let got = try await reminderSaves.save([key], within: within, there: { ids in
             try? await CalendarRead.bounded { Set(ids.filter { reminders.calendarItem(withIdentifier: $0) != nil }) }
@@ -157,10 +157,18 @@ enum Phone {
         r.dueDateComponents = due.map { Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: $0) }
         if let due { r.addAlarm(EKAlarm(absoluteDate: due)) }
     }
+    /// After a yes iOS says for some seconds that nobody was asked, see `PhoneYes`.
+    nonisolated static func mayReadReminders(_ s: EKAuthorizationStatus, _ yes: PhoneYes = .reminders) -> Bool { s == .fullAccess || s == .notDetermined && yes.said }
+    /// Brings up the question of iOS and remembers a yes.
+    static func openReminders() async throws -> Bool {
+        guard try await reminders.requestFullAccessToReminders() else { return false }
+        PhoneYes.reminders.keep()
+        return true
+    }
     /// The card of a reminder looks here and never brings up the question of iOS: only a call or a tap does.
     private static func mayRead(ask: Bool) async throws {
-        if EKEventStore.authorizationStatus(for: .reminder) == .fullAccess { return }
-        guard ask, try await reminders.requestFullAccessToReminders() else { throw refused("Reminders") }
+        if mayReadReminders(EKEventStore.authorizationStatus(for: .reminder)) { return }
+        guard ask, try await openReminders() else { throw refused("Reminders") }
     }
     static func reminder(_ id: String) async throws -> PlainReminder? {
         try await mayRead(ask: false)

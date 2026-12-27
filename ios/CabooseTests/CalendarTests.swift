@@ -1,4 +1,5 @@
 import EventKit
+import Synchronization
 import Testing
 @testable import Caboose
 
@@ -131,6 +132,27 @@ struct CalendarTests {
         #expect(try said("2026-12-14T19:00", "2026-12-15T01:00").hasSuffix(" to \(When.words("2026-12-15T01:00"))"))
         #expect(try said("2026-12-14", "") == "Add \"Dinner\" on \(When.words("2026-12-14")), all day")
         #expect(try said("2026-12-14", "2026-12-16").hasSuffix("\(When.words("2026-12-14")) to \(When.words("2026-12-16")), all day"))
+    }
+
+    /// iOS still names the access of before for some seconds after the person gave full access.
+    @Test func aYesToFullAccessCountsBeforeIOSSaysSo() async throws {
+        for before in [EKAuthorizationStatus.writeOnly, .notDetermined] {
+            let now = Mutex(before), yes = PhoneYes()
+            func access(_ answer: Bool) -> CalendarAccess { CalendarAccess(status: { now.withLock { $0 } }, consent: { true }, request: { answer }, yes: yes) }
+            #expect(!access(true).allowed)
+            #expect(await !CalendarRead.ask(access(false)) && !access(true).allowed, "a no opens nothing")
+            let read = try await CalendarRead.run("tomorrow", "", "", off: [], desk: nil, access: access(true), phoneRead: { w, _ in
+                .init(events: [Occurrence(title: "Piano recital", begin: w.from + 3600, end: w.from + 7200)], any: true, used: true)
+            })
+            #expect(read.contains("Piano recital") && access(true).allowed, "\(read)")
+            for refused in [EKAuthorizationStatus.denied, .restricted] { now.withLock { $0 = refused }; #expect(!access(true).allowed, "a no in Settings counts") }
+        }
+    }
+    @Test func aYesToRemindersCountsBeforeIOSSaysSo() {
+        let yes = PhoneYes()
+        #expect(!Phone.mayReadReminders(.notDetermined, yes) && Phone.mayReadReminders(.fullAccess, yes))
+        yes.keep()
+        #expect(Phone.mayReadReminders(.notDetermined, yes) && !Phone.mayReadReminders(.denied, yes))
     }
 
     /// Runs only where iOS has allowed it: `xcrun simctl privacy booted grant calendar is.roundhouse.caboose`.

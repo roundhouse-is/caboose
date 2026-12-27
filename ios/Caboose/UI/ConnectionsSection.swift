@@ -262,7 +262,7 @@ struct ConnectionsSection: View {
             ConnRules.phonePermissionRow(
                 id: "phone:calendar",
                 name: "Calendar",
-                granted: calStatus == .fullAccess,
+                granted: CalendarRead.allowed,
                 askedBefore: calStatus != .notDetermined,
                 canAskAgain: calStatus == .notDetermined,
                 allowedLine: "Allowed, to read events and add new ones",
@@ -272,7 +272,7 @@ struct ConnectionsSection: View {
             ConnRules.phonePermissionRow(
                 id: "phone:reminders",
                 name: "Reminders",
-                granted: remStatus == .fullAccess,
+                granted: Phone.mayReadReminders(remStatus),
                 askedBefore: remStatus != .notDetermined,
                 canAskAgain: remStatus == .notDetermined,
                 allowedLine: "Allowed, to add and check reminders",
@@ -317,7 +317,7 @@ struct ConnectionsSection: View {
         case "phone:calendar":
             if EKEventStore.authorizationStatus(for: .event) == .notDetermined {
                 Task {
-                    _ = try? await EKEventStore().requestFullAccessToEvents()
+                    _ = await CalendarAccess().open()
                     permTick += 1
                 }
             } else if let url = URL(string: UIApplication.openSettingsURLString) {
@@ -326,7 +326,7 @@ struct ConnectionsSection: View {
         case "phone:reminders":
             if EKEventStore.authorizationStatus(for: .reminder) == .notDetermined {
                 Task {
-                    _ = try? await EKEventStore().requestFullAccessToReminders()
+                    _ = try? await Phone.openReminders()
                     permTick += 1
                 }
             } else if let url = URL(string: UIApplication.openSettingsURLString) {

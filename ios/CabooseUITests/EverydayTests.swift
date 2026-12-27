@@ -276,6 +276,22 @@ final class EverydayTests: ScreenTest {
         XCTAssert(server.chats[2].body.contains("the user took it out of the calendar again"))
         app.resetAuthorizationStatus(for: .calendar)
     }
+    /// Who lets Caboose only add, and says no to full access, has a calendar that nobody read or changed.
+    func testAddOnlyStaysAddOnlyAfterANo() throws {
+        app.resetAuthorizationStatus(for: .calendar)
+        server.add(.call("calendar_add", #"{"title":"Dentist","start":"\#(Self.day(17, "yyyy-MM-dd"))T09:00"}"#), .words("It is in your calendar."))
+        open(); say("Dentist on \(Self.day(17, "d MMMM")) at nine")
+        tap("Allow once")
+        allow("Allow")
+        seen("It is in your calendar.")
+        let id = String(try XCTUnwrap(server.chats[1].body.firstMatch(of: /\{id: ([a-z0-9-]+)\}/)).1)
+        server.add(.call("calendar_change", #"{"changes":[{"id":"\#(id)","remove":true}]}"#), .words("It was not taken out."))
+        say("Take it out again")
+        allow("Keep Add Only")
+        seen("It was not taken out.")
+        XCTAssert(server.chats[3].body.contains("iOS does not let Caboose see the calendar, so nothing was changed."))
+        app.resetAuthorizationStatus(for: .calendar)
+    }
     func testTheEventsAreReadInTheLargestText() {
         app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
         server.add(.call("calendar_add", Self.letter), .words("Not added."))
