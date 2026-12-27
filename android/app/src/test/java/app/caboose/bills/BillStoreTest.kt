@@ -50,6 +50,14 @@ class BillStoreTest {
         assertEquals(de, BillMemory.changed(dao.allOnce(), "Musterstrom GmbH", other))
     }
 
+    @Test fun `Undo brings back every bill of a payee and leaves what came since`() = runBlocking {
+        val dao = Rows(); fun row(name: String, account: String, at: Long) = BillRow(payee = name, account = account, amount = "84.30", currency = "EUR", reference = "", due = "", at = at, chat = "c")
+        listOf(row("Musterstrom", de, 1), row("Stadtwerke", other, 2), row("Musterstrom", de, 3)).forEach { dao.insert(it) }
+        val was = dao.allOnce(); val old = dao.takeOut(BillMemory.payees(was).first { it.name == "Musterstrom" })
+        assertEquals(listOf("Stadtwerke"), dao.allOnce().map { it.payee }); assertEquals(2, old.size)
+        dao.insert(row("Wasserwerk", "DE02120300000000202051", 4)); dao.back(old); dao.back(old)
+        assertEquals(was.toSet(), dao.allOnce().filter { it.payee != "Wasserwerk" }.toSet()); assertEquals(4, dao.allOnce().size)
+    }
     @Test fun `existing stored payees stay kept`() {
         val seen = listOf(row("Musterstrom GmbH", de, 1))
         assertTrue(BillMemory.kept(seen, "Musterstrom GmbH", de))

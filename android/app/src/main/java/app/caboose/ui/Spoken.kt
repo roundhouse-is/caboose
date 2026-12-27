@@ -53,10 +53,11 @@ internal fun offerMs(ctx: Context): Long = ctx.getSystemService(AccessibilityMan
     offerMs(it.getRecommendedTimeoutMillis(OFFER_MS, AccessibilityManager.FLAG_CONTENT_TEXT or AccessibilityManager.FLAG_CONTENT_CONTROLS), listens(ctx))
 }
 
-/** Says [text] with Undo beside it, in place of an older offer. True when it was taken. */
-internal suspend fun SnackbarHostState.offerUndo(ctx: Context, text: String): Boolean {
+/** Says [text] with Undo beside it, in place of an older offer. True when it was taken. With [stays] it waits until it is swiped away or its page is left. */
+internal suspend fun SnackbarHostState.offerUndo(ctx: Context, text: String, stays: Boolean = false): Boolean {
     currentSnackbarData?.dismiss()
-    return withTimeoutOrNull(offerMs(ctx)) { showSnackbar(text, "Undo", duration = SnackbarDuration.Indefinite) == SnackbarResult.ActionPerformed } ?: false
+    suspend fun taken() = showSnackbar(text, "Undo", duration = SnackbarDuration.Indefinite) == SnackbarResult.ActionPerformed
+    return if (stays) taken() else withTimeoutOrNull(offerMs(ctx)) { taken() } ?: false
 }
 
 /** Where [snack] shows. With large text the button goes below, so that the words keep the width. A message longer than the room can be scrolled, and one that is swiped goes at once. */

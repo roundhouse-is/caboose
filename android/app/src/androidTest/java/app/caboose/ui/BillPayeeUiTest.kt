@@ -112,7 +112,7 @@ class BillPayeeUiTest {
         page.waitUntil(5_000) { page.onAllNodesWithText("Payees from your bills").fetchSemanticsNodes().isNotEmpty() }
         page.onNodeWithText("Payees from your bills").performScrollTo().performClick()
         page.waitUntil(5_000) { page.onAllNodesWithText("Musterstrom").fetchSemanticsNodes().isNotEmpty() }
-        page.onNodeWithContentDescription("Forget payee: Musterstrom").performScrollTo().performClick()
+        page.onNodeWithText("Musterstrom").performScrollTo().performClick(); page.waitUntil(5_000) { page.onAllNodesWithText("Take it out").fetchSemanticsNodes().isNotEmpty() }; page.onNodeWithText("Take it out").performClick()
         page.waitUntil(5_000) { page.onAllNodesWithText("Musterstrom").fetchSemanticsNodes().isEmpty() }
         val rows = runBlocking { dao.allOnce() }
         assertEquals(listOf("Stadtwerke"), rows.map { it.payee })

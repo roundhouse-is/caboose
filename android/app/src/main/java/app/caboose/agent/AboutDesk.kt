@@ -10,8 +10,10 @@ import app.caboose.net.Decide
 import app.caboose.net.Scored
 import app.caboose.net.Word
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.*
 
 /** What About me does with the store and the decision model. The rules are in [AboutMe]. */
@@ -157,20 +159,20 @@ class AboutDesk(private val db: AppDb, private val s: () -> Settings,
     /** The person keeps a new one that was counted. */
     suspend fun keep(m: Memory) = dao.update(m.copy(fresh = false))
     suspend fun set(m: Memory, lever: String) = dao.update(AboutMe.set(m, lever, System.currentTimeMillis()))
-    /** Puts things back as they were, also those that are gone. */
-    suspend fun back(old: List<Memory>, forgot: Map<String, Boolean> = emptyMap()) {
+    /** Puts things back as they were, also those that are gone. Like [delete] it goes on when the page is left meanwhile, so that nothing is half done. */
+    suspend fun back(old: List<Memory>, forgot: Map<String, Boolean> = emptyMap()): Unit = withContext(NonCancellable) {
         val here = dao.memoriesOnce().map { it.id }.toSet()
         old.forEach { if (it.id in here) dao.update(it) else dao.insert(it) }
         forgot.forEach { (c, on) -> dao.setForgot(c, on) }
         old.map { it.key }.filter { it.isNotEmpty() }.toSet().let { keys -> if (keys.any { it in s().aboutGone }) save { it.copy(aboutGone = it.aboutGone - keys) } }
     }
     /** Deletes the words. Their chats note that something went, so that it does not come back from there. Returns what [back] needs for that. */
-    suspend fun delete(l: List<Memory>): Map<String, Boolean> {
+    suspend fun delete(l: List<Memory>): Map<String, Boolean> = withContext(NonCancellable) {
         val chats = l.filter { it.source != "you" && it.chat.isNotEmpty() }.map { it.chat }.distinct().mapNotNull { dao.conversation(it) }.associate { it.id to it.forgot }
         val now = System.currentTimeMillis(); val keys = l.map { it.key }.filter { it.isNotEmpty() }
         if (keys.isNotEmpty()) save { it.copy(aboutGone = it.aboutGone + keys.associateWith { now }) }
         l.forEach { dao.deleteMemory(it.id) }; chats.keys.forEach { dao.setForgot(it, true) }
-        return chats
+        chats
     }
     /** Undo of the note in a chat. */
     suspend fun undo(text: String, chat: String) {

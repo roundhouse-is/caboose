@@ -27,6 +27,9 @@ interface BillDao {
     @Insert suspend fun insert(r: BillRow): Long
     @Update suspend fun update(r: BillRow)
     @Query("DELETE FROM bills WHERE payee = :payee AND account = :account") suspend fun forget(payee: String, account: String)
+    /** Takes [p] out and gives its rows, which [back] puts in again as they were. */
+    @Transaction suspend fun takeOut(p: Payee): List<BillRow> = allOnce().filter { it.payee == p.name && it.account == p.account }.also { forget(p.name, p.account) }
+    @Transaction suspend fun back(old: List<BillRow>) { val here = allOnce().map { it.id }.toSet(); old.filter { it.id !in here }.forEach { insert(it) } }
     @Query("DELETE FROM bills WHERE chat = :chat") suspend fun deleteOf(chat: String)
     @Query("DELETE FROM bills") suspend fun clear()
 }

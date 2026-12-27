@@ -507,15 +507,3 @@ fun BankSettings(prefs: Prefs, bank: BankPick) {
     if (bank.id.isNotEmpty()) Box(Modifier.offset(x = (-8).dp)) { TextAction("Forget it", C.text2) { prefs.update { it.copy(bank = BankPick()) } } }
     if (picking) BankSheet(null, { picking = false }) { a -> prefs.update { it.copy(bank = it.bank.copy(id = a.id, name = a.name)) }; picking = false }
 }
-
-/** Somebody who was paid before, in the list of what Caboose remembers. */
-@Composable
-fun PayeeRow(p: Payee, onForget: () -> Unit) =
-    Row(Modifier.fillMaxWidth().clip(CardShape).background(C.surface).padding(start = 14.dp, end = 4.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(p.name, style = T.body, color = C.text)
-            Text(BillSay.account(p.account), style = T.mono, color = C.text2)
-            Text("${if (p.bills == 1) "1 bill" else "${p.bills} bills"}, last on ${BillSay.date(java.time.Instant.ofEpochMilli(p.last).atZone(java.time.ZoneId.systemDefault()).toLocalDate().toString(), LocalDate.now())}", style = T.small, color = C.text2)
-        }
-        IconBtn(Ic.Close, "Forget payee: ${p.name}", C.text3, onForget)
-    }
