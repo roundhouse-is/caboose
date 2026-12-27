@@ -1,6 +1,6 @@
 .DEFAULT_GOAL := help
 
-.PHONY: help setup build build/play build/full build/release test lint android/check android/check/play android/check/full check clean docs/check docs/serve android/install ios/generate ios/project ios/build ios/test ios/shots ios/install ios/archive ios/export ios/upload ios/clean site/build site/brand site/serve site/clean
+.PHONY: help setup build build/play build/full build/release test lint android/check android/check/play android/check/full check clean docs/check docs/serve android/install ios/generate ios/project ios/build ios/build/tests ios/test ios/shots ios/install ios/archive ios/export ios/upload ios/clean site/build site/brand site/serve site/clean
 
 # GRADLE_FLAGS adds to every Gradle command. The checks on GitHub set a smaller Kotlin heap with it.
 GRADLE := cd android && ./gradlew --console=plain $(GRADLE_FLAGS)
@@ -194,17 +194,24 @@ ios/project:
 ios/build: ios/generate ## Build the iPhone app for a simulator
 	$(XCODEBUILD) -destination 'platform=iOS Simulator,name=$(IOS_SIMULATOR)' build
 
+ios/build/tests: ios/generate ## Build the iPhone app and its tests for IOS_SIMULATOR, and run nothing
+	$(XCODEBUILD) -destination 'platform=iOS Simulator,name=$(IOS_SIMULATOR)' build-for-testing $(IOS_TEST_FLAGS)
+
+# IOS_BUILT=1 runs the tests on what ios/build/tests made, and builds nothing.
+IOS_FIRST = $(if $(IOS_BUILT),,ios/generate)
+IOS_TEST = $(if $(IOS_BUILT),test-without-building,test)
+
 # IOS_WORKERS=n runs the screenshot classes on n clones of the simulator at once. Not for ios/test: the
 # flag also turns on Swift Testing's parallel runs inside the one app that holds the unit tests, and they
 # share state there, so the app crashes and xcodebuild starts it again.
 IOS_PARALLEL = $(if $(IOS_WORKERS),-parallel-testing-enabled YES -parallel-testing-worker-count $(IOS_WORKERS))
 
-ios/test: ios/generate ## Run the unit and interface tests on IOS_SIMULATOR, without the screenshot classes
-	$(XCODEBUILD) -testPlan Caboose -destination 'platform=iOS Simulator,name=$(IOS_SIMULATOR)' test $(IOS_TEST_FLAGS)
+ios/test: $(IOS_FIRST) ## Run the unit and interface tests on IOS_SIMULATOR, without the screenshot classes
+	$(XCODEBUILD) -testPlan Caboose -destination 'platform=iOS Simulator,name=$(IOS_SIMULATOR)' $(IOS_TEST) $(IOS_TEST_FLAGS)
 
-ios/shots: ios/generate ## Run the screenshot classes on IOS_SIMULATOR; the pictures are in ios/build/Shots.xcresult
+ios/shots: $(IOS_FIRST) ## Run the screenshot classes on IOS_SIMULATOR; the pictures are in ios/build/Shots.xcresult
 	rm -rf ios/build/Shots.xcresult
-	$(XCODEBUILD) -testPlan Shots -resultBundlePath build/Shots.xcresult -destination 'platform=iOS Simulator,name=$(IOS_SIMULATOR)' test $(IOS_PARALLEL) $(IOS_TEST_FLAGS)
+	$(XCODEBUILD) -testPlan Shots -resultBundlePath build/Shots.xcresult -destination 'platform=iOS Simulator,name=$(IOS_SIMULATOR)' $(IOS_TEST) $(IOS_PARALLEL) $(IOS_TEST_FLAGS)
 
 ios/install: ios/build ## Install the iPhone app on the booted simulator and start it
 	xcrun simctl install booted ios/build/Build/Products/Debug-iphonesimulator/Caboose.app
