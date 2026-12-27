@@ -285,11 +285,20 @@ nonisolated enum Web {
 
     private struct HTag { let name: String; let attrs: [String: String]; let selfClose: Bool; let end: Int }
     private static let voidTags: Set<String> = ["area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr"]
-    private static let rawTags: Set<String> = ["script", "style", "noscript", "template", "head"]
-    private static let dropTags: Set<String> = rawTags.union(["svg", "iframe", "canvas", "object", "embed", "button"])
+    /// Their content is no markup: only their own end tag ends them.
+    private static let rawTags: Set<String> = ["script", "style", "noscript", "template", "iframe"]
+    private static let dropTags: Set<String> = rawTags.union(["head", "svg", "canvas", "object", "embed", "button"])
+    /// What a person fills in. Of a page none of it is an article, and `MainPart` learns where the fields are.
+    private static let fieldTags: Set<String> = ["select", "textarea", "datalist"]
+    private static let inputTypes: Set<String> = ["", "text", "email", "password", "tel", "url"]
+    private static let personalTypes: Set<String> = ["email", "password", "tel"]
+    private static let headTags: Set<String> = ["title", "meta", "link", "base", "style", "script", "noscript", "template"]
     private static let keepTags: Set<String> = ["body", "h1", "h2", "h3", "h4", "h5", "h6", "p", "div", "section", "article", "main", "ul", "ol", "li", "table", "tr", "td", "th",
         "blockquote", "pre", "code", "figure", "figcaption", "dl", "dt", "dd", "details", "summary", "br", "hr", "a", "nav", "header", "footer", "aside", "form"]
-    private static let chromeTags: Set<String> = ["nav", "header", "footer", "aside", "form"]
+    /// Elements that a browser never puts inside a drawing: one that begins there ends the drawing.
+    private static let notDrawn: Set<String> = keepTags.subtracting(["a"]).union(["span", "img", "b", "i", "em", "strong", "small"])
+    /// An end tag of these does not end a block that stands inside them.
+    private static let inlineTags: Set<String> = ["a", "span", "b", "i", "em", "strong", "small", "code", "label", "p"]
     private static let dropRoles: Set<String> = ["navigation", "banner", "contentinfo", "complementary", "menu", "menubar", "tooltip", "dialog", "alertdialog", "button"]
     /// A dialog that asks something is no part of the article. Only `<dialog>`, the dialog roles and `aria-modal` mark it:
     /// class and id names are left to the decision model, and own files keep all of it.
@@ -375,20 +384,23 @@ nonisolated enum Web {
 
     private static func isVoid(_ t: HTag) -> Bool { t.selfClose || voidTags.contains(t.name) }
 
-    private static func skipElement(_ s: [UInt16], _ afterStart: Int, _ name: String, _ closed: Bool) -> Int {
+    /// Where an element that is left out ends. One that is never closed ends with the element around it, as in a browser: `open` counts what
+    /// is open there. A single icon without its end tag would otherwise take the rest of the page with it.
+    private static func skipElement(_ s: [UInt16], _ afterStart: Int, _ name: String, _ closed: Bool, _ open: [String: Int]) -> Int {
         if closed { return afterStart }
         let n = s.count
         if rawTags.contains(name) {
+            let length = name.utf16.count
             var i = afterStart
-            while i < n {
-                guard let j = find(s, i, "</") else { return n }
-                guard let c = closeTag(s, j) else { i = j + 2; continue }
-                if c.name == name { return c.end }
-                i = c.end
+            while let j = find(s, i, "</") {
+                i = j + 2
+                guard i + length <= n, text(s, i, i + length).lowercased() == name else { continue }
+                i += length
+                if i >= n || space(s[i]) || s[i] == 62 || s[i] == 47 { return closeTag(s, j)?.end ?? n }
             }
             return n
         }
-        var depth = 1, i = afterStart
+        var inside = [name: 1], i = afterStart
         while i < n {
             var j = i
             while j < n && s[j] != 60 { j += 1 }
@@ -400,11 +412,18 @@ nonisolated enum Web {
             }
             if starts(s, j, "</") {
                 guard let c = closeTag(s, j) else { i = j + 1; continue }
-                if c.name == name { depth -= 1; if depth == 0 { return c.end } }
+                let had = inside[c.name] ?? 0
+                if had > 0 {
+                    inside[c.name] = had - 1
+                    if had == 1 && c.name == name { return c.end }
+                } else if (open[c.name] ?? 0) > 0 && (!inlineTags.contains(c.name) || inlineTags.contains(name) || name == "svg") { return j }
                 i = c.end
             } else {
                 guard let t = startTag(s, j) else { i = j + 1; continue }
-                if t.name == name && !isVoid(t) { depth += 1 }
+                if name == "head" && !headTags.contains(t.name) { return j }
+                if name == "svg" && notDrawn.contains(t.name) && (inside["foreignobject"] ?? 0) == 0 { return j }
+                if rawTags.contains(t.name) { i = skipElement(s, t.end, t.name, t.selfClose && name == "svg", open); continue }
+                if !isVoid(t) { inside[t.name, default: 0] += 1 }
                 i = t.end
             }
         }
@@ -412,6 +431,9 @@ nonisolated enum Web {
     }
 
     private static func drop(_ name: String, _ attrs: [String: String], dialogs: Bool = true) -> Bool {
+        // Many sites hide the whole page until their scripts have run.
+        if name == "body" || name == "html" { return false }
+        if dialogs && fieldTags.contains(name) { return true }
         if dropTags.contains(name) || (dialogs && overlay(name, attrs)) { return true }
         if attrs["hidden"] != nil || attrs["inert"] != nil { return true }
         if attrs["aria-hidden"]?.trimmingCharacters(in: .whitespaces).lowercased() == "true" { return true }
@@ -490,7 +512,7 @@ nonisolated enum Web {
     private static func clean(_ html: String, dialogs: Bool = true) -> String {
         let s = utf16(html), n = s.count
         var out: [UInt16] = []; out.reserveCapacity(n)
-        var i = 0, pre = 0
+        var i = 0, pre = 0, open: [String: Int] = [:]
         while i < n {
             var lt = i
             while lt < n && s[lt] != 60 { lt += 1 }
@@ -508,6 +530,7 @@ nonisolated enum Web {
             }
             if starts(s, lt, "</") {
                 guard let c = closeTag(s, lt) else { append(&out, "<"); i = lt + 1; continue }
+                if let had = open[c.name], had > 0 { open[c.name] = had - 1 }
                 if keepTags.contains(c.name) && !(c.name == "code" && pre > 0) {
                     if c.name == "pre" { pre = max(0, pre - 1) }
                     append(&out, "</\(c.name)>")
@@ -521,12 +544,20 @@ nonisolated enum Web {
                 i = t.end; continue
             }
             if t.name == "svg" {
-                let end = isVoid(t) ? t.end : skipElement(s, t.end, t.name, false)
+                let end = isVoid(t) ? t.end : skipElement(s, t.end, t.name, false, open)
                 let inner = text(s, t.end, min(end, n))
                 if let cap = svgCaption(inner, t.attrs) { append(&out, "<figcaption>\(encodeAttr(cap))</figcaption>") }
                 i = end; continue
             }
-            if drop(t.name, t.attrs, dialogs: dialogs) { i = skipElement(s, t.end, t.name, isVoid(t)); continue }
+            if drop(t.name, t.attrs, dialogs: dialogs) {
+                if fieldTags.contains(t.name) { append(&out, "<input>") }
+                i = skipElement(s, t.end, t.name, isVoid(t), open); continue
+            }
+            if dialogs && t.name == "input" {
+                let type = (t.attrs["type"] ?? "").trimmingCharacters(in: .whitespaces).lowercased()
+                if inputTypes.contains(type) { append(&out, personalTypes.contains(type) ? "<input type=\"\(type)\">" : "<input>") }
+            }
+            if !isVoid(t) { open[t.name, default: 0] += 1 }
             if keepTags.contains(t.name) {
                 if t.name == "a" {
                     if let href = t.attrs["href"] { append(&out, "<a href=\"\(encodeAttr(href))\">") }
@@ -537,37 +568,6 @@ nonisolated enum Web {
                     if t.name == "pre" { pre += 1 }
                     if t.selfClose && !voidTags.contains(t.name) { append(&out, "</\(t.name)>") }
                 }
-            }
-            i = t.end
-        }
-        return String(decoding: out, as: UTF16.self)
-    }
-
-    private static func noChrome(_ html: String, dialogs: Bool = true) -> String {
-        let s = utf16(html), n = s.count
-        var out: [UInt16] = []; out.reserveCapacity(n)
-        var i = 0
-        while i < n {
-            var lt = i
-            while lt < n && s[lt] != 60 { lt += 1 }
-            if lt >= n { out.append(contentsOf: s[i..<n]); break }
-            if lt > i { out.append(contentsOf: s[i..<lt]) }
-            if starts(s, lt, "</") {
-                guard let c = closeTag(s, lt) else { append(&out, "<"); i = lt + 1; continue }
-                if !chromeTags.contains(c.name) { append(&out, "</\(c.name)>") }
-                i = c.end
-                continue
-            }
-            guard let t = startTag(s, lt) else { append(&out, "<"); i = lt + 1; continue }
-            if t.name == "img" { append(&out, imgMarkup(t.attrs)); i = t.end; continue }
-            if chromeTags.contains(t.name) || (dialogs && overlay(t.name, t.attrs)) { i = skipElement(s, t.end, t.name, isVoid(t)); continue }
-            if t.name == "a" {
-                if let href = t.attrs["href"] { append(&out, "<a href=\"\(encodeAttr(href))\">") }
-            } else if t.name == "br" || t.name == "hr" {
-                append(&out, "<\(t.name)>")
-            } else if keepTags.contains(t.name) {
-                append(&out, "<\(t.name)>")
-                if t.selfClose && !voidTags.contains(t.name) { append(&out, "</\(t.name)>") }
             }
             i = t.end
         }
@@ -700,21 +700,11 @@ nonisolated enum Web {
         let title = matches(#"<title\b[^>]*>(.*?)</title\s*>"#, html).first.map { inlineText($0[1]) } ?? ""
         let cleaned = clean(html, dialogs: page)
         let body = inner(cleaned, "body") ?? cleaned
-        let candidates = [inner(body, "article"), inner(body, "main")].compactMap(\.self)
-        var region: String? = nil, textHtml: String? = nil
-        for r in candidates {
-            let stripped = noChrome(r, dialogs: page)
-            if pageText(stripped).count >= 200 { region = r; textHtml = stripped; break }
-        }
-        if textHtml == nil {
-            let stripped = noChrome(body, dialogs: page)
-            region = body
-            textHtml = (!pageText(stripped).isEmpty || pageText(body).isEmpty) ? stripped : body
-        }
-        let regionHtml = region ?? ""
+        // An own file is given whole: nothing in it is the decoration of a web page.
+        let part = page ? MainPart.of(body) { pageText($0) } : MainPart.Part(region: body, text: body)
         var found: [Link] = []
         var seen = Set<String>()
-        for html in [regionHtml, body] {
+        for html in [part.region, body] {
             for m in matches(#"<a\b[^>]*?\bhref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))[^>]*>(.*?)</a\s*>"#, html) where found.count < 8 {
                 let to = decode(m[1] + m[2] + m[3]).trimmingCharacters(in: .whitespacesAndNewlines), label = inlineText(m[4])
                 guard !to.isEmpty, !to.hasPrefix("#"), label.count > 1, let u = URL(string: to, relativeTo: at)?.absoluteURL, ["http", "https"].contains(u.scheme?.lowercased()) else { continue }
@@ -725,7 +715,7 @@ nonisolated enum Web {
             }
         }
         var pics: [Picture] = []
-        let bodyText = pageText(textHtml ?? "", base: at, pics: &pics)
+        let bodyText = pageText(part.text, base: at, pics: &pics)
         return (title, bodyText, found, pics)
     }
 
