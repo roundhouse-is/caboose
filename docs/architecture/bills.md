@@ -82,6 +82,6 @@ The list of apps is needed for the question which one is the bank. It stays on t
 | Kept payee, account, amount, reference, due date, day of payment | Table `bills`, only after Keep, until its chat is deleted or the payee is removed in Library. Not now stores no row, so the next bill asks again. Only in a locked backup. Rows from before the question stay kept |
 | Bank app and the ways that worked | Settings, not in a backup |
 | Saved payment picture | `Pictures/Caboose` until the person says that they paid |
-| Reminder | [Plain reminder](scheduling.md#plain-reminders), deleted with **Paid** |
+| Reminder | [Plain reminder](scheduling.md#plain-reminders), quiet while the bill is [paid](../design/pay-a-bill.md#paid-in-one-place), deleted with its chat |
 
 Both apps share the test cases in `android/app/src/test/resources/bills.json`, including the New Zealand Inland Revenue examples and their one-digit-changed failures, New Zealand and BPAY word bills, a UPI code, and several amounts on the line of the total.

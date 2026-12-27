@@ -43,4 +43,4 @@ A card is an `Entry` of the kind `bill` with its fields as JSON. It is in no req
 
 There is no second list of payees. `BillBook` reads the kept payees from the entries in saved chats, so there is one place to delete. A new bill starts with `keep: ask`; **Keep** sets `kept` and **Not now** sets `skipped`. A bill from before the question stays kept when it was handed over or marked as paid and not forgotten. Only a kept bill counts for the changed-account warning and for **Kept payees** in **Memory**. **Forget** leaves the bill and takes it out of that reading. A backup holds the cards like other messages, with its lock when it has one. After a restore the reminders are set again.
 
-The reminder is a local notification. A tap opens the chat at the card.
+The reminder is a local notification. A tap opens the chat at the card. It is not planned while the bill is [paid](../design/pay-a-bill.md#paid-in-one-place), on its card or in Your bills.

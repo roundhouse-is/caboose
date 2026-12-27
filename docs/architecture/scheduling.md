@@ -84,7 +84,7 @@ Code: `remind/Reminders.kt`. A reminder is a row with words and a time, and an a
 | Set | `reminder_add` with a title and a local time. It asks first like the other phone actions. A time that is over, or a date without a time, is an error. The row always goes to `caboose.db`, also from a temporary chat |
 | Alarm | `setExactAndAllowWhileIdle` with the Alarms and reminders permission, else `setAndAllowWhileIdle`. Both ring in Doze |
 | Ring | The alarm goes to `ActionReceiver`. `claim` marks the row only once and only after its time, so the alarm and a start of the app cannot both ring |
-| Done, Later | Deletes the row with its alarm and notice, or moves it to an hour from now |
+| Done, Later | Deletes the row with its alarm and notice, or moves it to an hour from now. The notice of a bill has **I paid it** in place of **Done**, which marks the bill as paid |
 | Plan again | `restore` runs after a restart, an update of the app, a change of the exact alarm permission, and at each start of the app, since a forced stop takes the alarms away |
 
 After a restart the app cannot read its data until the first unlock, so a reminder waits for that. The notice is private, with a public version that has none of the words, on a channel of its own.

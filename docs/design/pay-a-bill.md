@@ -217,6 +217,28 @@ The card is drawn by the app, not through [`ui_show`](../architecture/generative
 
 Reminders use the alarm path of the [timetable](../architecture/scheduling.md) on Android and a local notification on iPhone. A temporary chat files and remembers nothing.
 
+## Paid in one place
+
+A bill can be in Your bills and on a card in a chat. It is paid in both or in neither. Your bills has the say: a card asks it whenever it is shown (`BillPaid`), and nothing is copied onto the card.
+
+| Paid here | Your bills | The card | Timetable, Your turn, widget, Live, morning notice | Reminder of the card |
+|---|---|---|---|---|
+| Page of the bill, **All paid**, the row or notice of Your bills, a chat, a mail or a statement | Paid | "Paid 14 Dec, you said. Noted in Your bills." | No row | Quiet |
+| The card, or its row | Paid. A smaller sum is a part, and the rest stays open | "Noted as paid on 14 December." | No row, or the rest | Quiet |
+| The card, before the bill came to Your bills | Paid on the day of the card, once the bill is there | As before | No row | Quiet |
+| **Undo** or **Not paid after all**, in either place | Open | Open | One row | Back, when its time is still to come |
+| **Not a bill** in Your bills | Gone | As it is | No row | Quiet |
+
+- One bill has one row. While Your bills shows it, the card has none.
+- A card is of a bill when it notes the paper in Your bills, or when sender, number, sum and day to pay by are all there and the same, with no other account or currency. When two bills fit, or one of these is missing, both stay open: two phones of one family can cost the same on the same day, and a bill that is hidden by mistake is worse than one that is shown twice.
+- A reminder of the sender that comes after the payment opens the bill again, also on the card.
+- **Not paid after all** is on every paid card. A receipt can be matched to the wrong bill, and a closed Your bills takes nothing back: then the card alone is open again, with its row and its reminder.
+- The notice of a bill says **I paid it** on Android, not **Done**, which can mean "seen". The notice on iPhone has no button.
+- A paid card has the name of the payee as its title, without "Pay".
+- A card with a sum in another currency than its bill pays only itself. A temporary chat tells Your bills nothing.
+
+The cases are in `android/app/src/test/resources/bills-paid.json`, for both apps.
+
 ## Checks against fraud
 
 One line above the button, once, without red unless two facts disagree. Criminals change the account on real bills, also inside codes [30].
