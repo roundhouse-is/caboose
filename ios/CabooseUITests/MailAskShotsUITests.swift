@@ -23,7 +23,7 @@ final class MailAskShotsUITests: ScreenTest {
             tap("alex@")
             seen(title)
             lightAndDark { shot("\(seed)-\($0)-\(size)") }
-            for _ in 0..<6 where !app.buttons["Trust this certificate"].isHittable { app.swipeUp() }
+            for _ in 0..<12 where !app.buttons["Trust this certificate"].isHittable { app.swipeUp(velocity: .slow) }
             XCTAssert(app.buttons["Trust this certificate"].isHittable)
             if size == "largest" { lightAndDark { shot("\(seed)-end-\($0)-\(size)") } }
             app.terminate()
