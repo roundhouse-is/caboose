@@ -88,6 +88,15 @@ class OldCardUndoTest {
         assertFalse(CalendarAdd.undoes(l, card(l))); tap(l); assertEquals(emptyList<Any>(), dav.writes)
     }
 
+    /** Live wrote the card first, then what the person said, then the answer. An answer that failed left no step at all. */
+    @Test fun anOldChangeInLiveIsNoAddedEvent() {
+        val own = "00000000-0000-4000-8000-000000000001@caboose"; val l = chat("changed, once") { it.replace("plan-1", own) }; val m = card(l)
+        val (said, answer) = l.first { it.role == "user" } to l.first { it.role == "assistant" }
+        for ((how, rows) in mapOf("Live" to listOf(m, said.copy(id = m.id + 1), answer.copy(id = m.id + 2)), "no answer" to listOf(said, m))) {
+            dav.writes.clear(); assertFalse(how, CalendarAdd.undoes(rows, card(rows))); tap(rows); assertEquals(how, emptyList<Any>(), dav.writes)
+        }
+    }
+
     @Test fun eachEventOfAnOldCardStandsByItself() {
         val l = chat("added, two"); val m = card(l); val (one, two) = CalendarAdd.written(m.made)
         // The same call changed the second one.

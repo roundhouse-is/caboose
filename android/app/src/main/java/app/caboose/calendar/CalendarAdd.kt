@@ -52,6 +52,7 @@ data class Written(
     /** What was done with it. Empty for an event that was added. */ val how: String = "",
     /** The columns as they were, for one on this phone, and its alerts as minutes and way. */ val was: Map<String, String?> = emptyMap(), val alerts: List<List<Int>> = emptyList(),
     /** The text of the event as the server had it. */ val ics: String = "",
+    /** Caboose added it to an account. Versions before 0.21.0 do not say so, see [CalendarAdd.given]. */ val added: Boolean = false,
 ) {
     companion object {
         const val CHANGED = "changed"
@@ -435,7 +436,7 @@ object CalendarAdd {
                 val done = CalendarHub.asked(core, cred, at, alone = alone) { client.put(entry.calendar, uid, ics, cred.user, cred.password, hosts = cred.hosts) }
                 // A server that does not say the tag is asked, or Undo could not tell whether somebody changed the event since.
                 val tag = done.etag.ifBlank { runCatching { CalendarHub.asked(core, cred, at, alone = alone) { client.find(entry.calendar, uid, cred.user, cred.password, cred.hosts) } }.getOrNull()?.takeIf { Ical.uidOf(it.ics) == uid }?.etag.orEmpty() }
-                made += Written(0, e.title, e.begin, call, remoteHref = done.href, remoteEtag = tag, remoteAccount = entry.accountId, remoteCalendar = entry.calendar.id, uid = uid)
+                made += Written(0, e.title, e.begin, call, remoteHref = done.href, remoteEtag = tag, remoteAccount = entry.accountId, remoteCalendar = entry.calendar.id, uid = uid, added = true)
             }
         } catch (e: CalDavFault) {
             // Best effort: take back what this call added.
@@ -465,14 +466,15 @@ object CalendarAdd {
      * phone such a version only added. Through an account its own events end in [OURS], and a change named the event in its call, see [given].
      */
     private fun unproven(w: Written, given: Set<String>) = w.how.isEmpty() && w.remoteHref.isNotEmpty() && (!w.uid.endsWith(OURS) || w.uid in given)
-    /** The events that the call of the card [m] named to change them. [l] is the chat. Empty for a card of this version. */
+    /**
+     * The events of the card [m] that a call of the chat [l] named to change them, and those whose call is not in the chat any more. The rows
+     * around a card come in any order: Live wrote it before the words of the person. Empty for a card of this version, which says it itself.
+     */
     fun given(l: List<app.caboose.data.Message>, m: app.caboose.data.Message): Set<String> {
-        val made = written(m.made).filter { it.how.isEmpty() && it.uid.isNotEmpty() }; if (made.isEmpty()) return emptySet()
-        val calls = made.map { it.call }.toSet()
-        val steps = l.filter { it.id > m.id }.takeWhile { it.role != "user" }.flatMap { a -> a.toolJson?.let { runCatching { Json.decodeFromString<List<ToolStep>>(it) }.getOrNull() }.orEmpty() }
-        return steps.filter { it.id in calls && it.name == LABEL }.flatMap { s -> UID.findAll(s.args).map { it.groupValues[1] } }.toSet()
+        val made = written(m.made).filter { it.how.isEmpty() && it.uid.isNotEmpty() && !it.added }; if (made.isEmpty()) return emptySet()
+        val steps = l.flatMap { r -> r.toolJson?.takeIf { LABEL in it }?.let { runCatching { Json.decodeFromString<List<ToolStep>>(it) }.getOrNull() }.orEmpty().filter { it.name == LABEL }.map { r.id to it } }
+        return steps.flatMap { (_, s) -> UID.findAll(s.args).map { it.groupValues[1].trim() } }.toSet() + made.filter { w -> steps.none { (id, s) -> id > m.id && s.id == w.call } }.map { it.uid }
     }
-    // Long arguments are kept cut short, so they are not read as JSON.
     private val UID = Regex("\"uid\"\\s*:\\s*\"([^\"]+)\"")
     /** Whether Undo on the card [m] of the chat [l] can take anything back. */
     fun undoes(l: List<app.caboose.data.Message>, m: app.caboose.data.Message): Boolean { val given = given(l, m); return written(m.made).any { !unproven(it, given) } }
