@@ -35,7 +35,8 @@ Shared code asks `ScreenLane` five things: the tool for a chat, its intent words
 ```sh
 make build/play        # app-play-debug.apk
 make build/full        # app-full-debug.apk
-make test              # unit tests for both flavors
+make test              # all unit tests for full, its own for play
+make test EVERY=1      # all unit tests for both
 make android/install FLAVOR=play
 ```
 

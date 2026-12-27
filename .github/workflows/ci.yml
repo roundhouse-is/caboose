@@ -9,6 +9,9 @@ on:
   pull_request:
   push:
     branches: [main]
+  # Each night all unit tests of the play flavor on main. A push runs only those that play has for itself.
+  schedule:
+    - cron: "17 1 * * *"
   workflow_dispatch:
     inputs:
       everything:
@@ -17,9 +20,10 @@ on:
         default: false
 
 # A new commit of a pull request takes the place of the run before it. A push to main does not: a run looks only
-# at what its own push touched, so a change of the docs would stop the tests of the code before it for good.
+# at what its own push touched, so a change of the docs would stop the tests of the code before it for good. The run of
+# the night has a group of its own, or it would stop the run of the last push.
 concurrency:
-  group: ci-${{ github.event.pull_request.number || github.sha }}
+  group: ci-${{ github.event_name == 'schedule' && 'night-' || '' }}${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: true
 
 permissions:
@@ -41,12 +45,15 @@ jobs:
           persist-credentials: false
       - id: paths
         env:
+          NIGHT: ${{ github.event_name == 'schedule' }}
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
           HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
           set -euo pipefail
           changed="$RUNNER_TEMP/changed"
-          if [ -n "$BASE" ] && git diff --no-renames --name-only "$BASE...$HEAD" > "$changed"; then
+          if [ "$NIGHT" = true ]; then
+            android=true ios=false line=false
+          elif [ -n "$BASE" ] && git diff --no-renames --name-only "$BASE...$HEAD" > "$changed"; then
             cat "$changed"
             all='^(Makefile$|WHATS-NEW\.md$|\.github/workflows/ci\.yml$)'
             # Both apps carry WHATS-NEW.md. The iPhone app reads its fonts and its test cases from android/.
@@ -106,7 +113,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        flavor: [play, full]
+        flavor: ${{ fromJSON(github.event_name == 'schedule' && '["play"]' || '["play", "full"]') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
@@ -133,6 +140,8 @@ jobs:
           cache-cleanup: never
           gradle-home-cache-excludes: caches/build-cache-1
       - name: Lint and test
+        env:
+          EVERY: ${{ github.event_name == 'schedule' && '1' || '' }}
         run: make android/check/${{ matrix.flavor }}
       - name: Keep the reports of a failure
         if: failure()

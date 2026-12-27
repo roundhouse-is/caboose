@@ -53,14 +53,18 @@ build/full: ## Build the full (sideload) debug APK
 build/release: ## Build the release APKs, signed when CABOOSE_SIGNING names the key's properties file
 	$(GRADLE) :app:assembleRelease
 
-TEST_TASKS := :app:testPlayDebugUnitTest :app:testFullDebugUnitTest
+# Nearly all unit tests are the same for both flavors. The full flavor runs them all. The play flavor compiles them
+# all and runs its own, those in src/testPlay. EVERY=1 runs all of them for play too, as GitHub does each night.
+PLAY_TESTS := $(sort $(subst /,.,$(patsubst android/app/src/testPlay/java/%.kt,%,$(shell find android/app/src/testPlay/java -name '*Test.kt'))))
+UNIT_Full := :app:testFullDebugUnitTest
+UNIT_Play = :app:testPlayDebugUnitTest $(if $(EVERY),,$(PLAY_TESTS:%=--tests %))
 LINT_TASKS := :app:lintPlayDebug :app:lintFullDebug
 # Interface tests are not run here, but they still have to compile. So does the release build, which has its
 # own source set (stubs for debug-only seeds).
-CHECK_TASKS = :app:lint$(1)Debug :app:test$(1)DebugUnitTest :app:compile$(1)DebugAndroidTestKotlin :app:compile$(1)ReleaseKotlin
+CHECK_TASKS = :app:lint$(1)Debug $(UNIT_$(1)) :app:compile$(1)DebugAndroidTestKotlin :app:compile$(1)ReleaseKotlin
 
-test: ## Run unit tests for both flavors
-	$(GRADLE) $(TEST_TASKS)
+test: ## Run the unit tests: all for full, its own for play (EVERY=1: all for both)
+	$(GRADLE) $(UNIT_Full) $(UNIT_Play)
 
 lint: ## Run Android lint
 	$(GRADLE) $(LINT_TASKS)
@@ -70,7 +74,7 @@ android/check: ## Run Android lint, unit tests, interface test compiles and the 
 	$(GRADLE) --continue $(call CHECK_TASKS,Play) $(call CHECK_TASKS,Full)
 
 # The two halves of android/check, for the machines of GitHub: 16 GB do not hold the compiles of both flavors at once.
-android/check/play: ## The same checks for the play flavor only
+android/check/play: ## The same checks for the play flavor only (EVERY=1: all its unit tests)
 	$(GRADLE) --continue $(call CHECK_TASKS,Play)
 
 android/check/full: ## The same checks for the full flavor only
