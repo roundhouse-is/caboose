@@ -19,7 +19,7 @@ nonisolated struct BillSums {
     /// True when the paper asks for the next rate of a plan and not for its whole sum. What it names as due goes first, an offer to pay in rates
     /// asks for nothing, and a total that is made of the rate, such as one with a fee, is what is to pay.
     private(set) var plan = false
-    private var rates: Set<String> = []
+    private var rates: Set<String> = [], sooner: Set<String> = []
 
     init(_ lines: [String], behind: Bool = false) {
         let each = lines.map { Self.sums($0, behind: behind) }
@@ -53,6 +53,7 @@ nonisolated struct BillSums {
         best = some.compactMap { ranks[$0] }.min(); named = some.filter { ranks[$0] == best }
         totals = Set(named.map(of))
         settled = best != 0 && lines.indices.contains { ranks[$0] == 0 && last($0).value == 0 }
+        sooner = texts(lines.indices.filter { said[$0] != nil && Self.earlyIf.hit(words[$0]) && smaller(value($0)) })
     }
     private func value(_ i: Int) -> Int { abs(each[i].last!) }
     private func of(_ i: Int) -> Int { Self.taxed.hit(lines[i]) ? each[i].map(abs).max()! : value(i) }
@@ -93,6 +94,9 @@ nonisolated struct BillSums {
         printed.count > 1 && printed.contains { $0 > sum } && !left(sum) &&
             !all.contains { $0.value > 0 && ($0.signed < 0 || Self.cheaper.hit(words[$0.at]) && !Self.early.hit(words[$0.at])) && printed.contains(sum + $0.value) }
     }
+
+    /// True when `line` names a smaller total that holds only when paid early.
+    func early(_ line: String) -> Bool { sooner.contains(line) }
 
     /// 0 for words that name what is to pay, 1 and 2 for a total, 3 for a rest of which nothing was taken off, or nil for a line that names no total.
     func rank(_ line: String) -> Int? { rates.contains(line) ? plan ? 0 : 2 : common(line) }
@@ -212,6 +216,8 @@ nonisolated struct BillSums {
     /// What is left when this bill is paid.
     private static let after = word(#"\bnach (dieser|der|zahlung)\b|\bafter (this|payment)|\bapr[eèÈ]s\b"#)
     private static let notTotal = word(#"zwischensumme|sub-?total|\bnetto|\bnet\b(?! [aàÀäÄ] payer)|\bsteuerbetrag|\bskonto|\bdiscount|\bmindest|sous-total|\b(ex|excl|excluding|without|before)\b\.? (vat|tax|gst)|\bohne (mwst|mehrwertsteuer|umsatzsteuer|ust|steuer)|\bexkl|\bzzgl|\bzuz[uüÜ]e?glich|^(?!.*\bttc\b).*\b(ht|hors taxes?)\b"#)
+    /// Words for a sum that holds only when paid early.
+    private static let earlyIf = word(#"\bbei\s+(zahlung|[uüÜ]berweisung)\s+(bis|vor|innerhalb)\b|\bif\s+(paid|you\s+pay)\s+(by|before|within)\b|\bearly\s+payment\b"#)
     /// Of the bill before this one.
     private static let earlier = word(#"\bvorherig|\bvorjahr|\bvormonat|\bletzte[rn]? (rechnung|abrechnung)|\balter saldo|\bsaldovortrag|\bprevious|\bprior\b|\blast (bill|invoice|statement|month|period)|\bbrought forward|pr[eéÉ]c[eéÉ]dent|\bancien solde"#)
     /// Of the time after it.

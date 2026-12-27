@@ -248,16 +248,17 @@ object BillRead {
         val kind: String = noPay(lines).ifEmpty { Bill.PAY }
 
         val total: Total? = run {
-            var best = Int.MAX_VALUE; val hits = mutableListOf<Pair<Int, Money>>(); val named = mutableListOf<Pair<Int, Money>>()
+            var best = Int.MAX_VALUE; val hits = mutableListOf<Triple<Int, Money, Boolean>>(); val named = mutableListOf<Pair<Int, Money>>()
             lines.forEachIndexed { i, l ->
                 val rank = paper.rank(l) ?: return@forEachIndexed
                 val at = if (sums[i].isEmpty() && lines.getOrNull(i + 1)?.let { n -> sums[i + 1].size == 1 && n.count(Char::isLetter) <= 4 } == true) i + 1 else i
                 val m = sums[at].lastOrNull()?.takeIf { it.value.signum() > 0 && !paper.net(it.value.movePointRight(2).toLong()) && !paper.tax(at) } ?: return@forEachIndexed
                 named += at to m
                 if (rank < best) { best = rank; hits.clear() }
-                if (rank == best) hits += at to m
+                if (rank == best) hits += Triple(at, m, paper.early(l))
             }
-            val (at, m) = (if (paper.plan) hits.firstOrNull() else hits.lastOrNull()) ?: return@run null
+            val chosen = hits.filter { !it.third }.ifEmpty { hits }
+            val (at, m, _) = (if (paper.plan) chosen.firstOrNull() else chosen.lastOrNull()) ?: return@run null
             val label = if (paper.rank(lines[at]) == null && at > 0) lines[at - 1] else ""
             val one = hits.distinctBy { it.second.value }.size == 1
             val again = named.any { it.first != at && it.second.value == m.value }
@@ -332,7 +333,8 @@ object BillRead {
 
         val due: Pair<LocalDate, Mark>? = run {
             val near = today.minusYears(1)..today.plusYears(1)
-            lines.indices.firstNotNullOfOrNull { i ->
+            // The day for a smaller sum is not the one for the whole.
+            lines.indices.sortedBy { paper.early(lines[it]) }.firstNotNullOfOrNull { i ->
                 val m = DUE.find(lines[i]) ?: return@firstNotNullOfOrNull null
                 val rest = lines[i].drop(m.range.last + 1)
                 (BillCheck.dates(rest).firstOrNull() ?: lines.getOrNull(i + 1)?.takeIf { rest.count(Char::isLetterOrDigit) == 0 }?.let { BillCheck.dates(it).singleOrNull() })?.takeIf { it in near }

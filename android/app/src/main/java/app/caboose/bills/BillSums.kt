@@ -110,6 +110,9 @@ internal class BillSums(private val lines: List<String>, private val each: List<
     }
     /** The paper names a sum as the one that is to pay, and not only as a total. */
     val asks: Boolean get() = best == 0 && !plan
+    private val sooner = lines.indices.filter { said[it] != null && EARLY_IF.containsMatchIn(words[it]) && smaller(last(it).value) }.flatMap { i -> if (words[i] == lines[i]) listOf(lines[i]) else listOf(words[i], lines[i - 1]) }.toSet()
+    /** True when [line] names a smaller total that holds only when paid early. */
+    fun early(line: String): Boolean = line in sooner
 
     /** Sums right after each other that give [sum], before it first stands there or on its own line. */
     private fun runs(sum: Long): List<List<Sum>> = listOf(all, ends).flatMap { l ->
@@ -165,6 +168,8 @@ internal class BillSums(private val lines: List<String>, private val each: List<
         /** What is left when this bill is paid. */
         val AFTER = r("\\bnach (dieser|der|zahlung)\\b|\\bafter (this|payment)|\\bapr[eèÈ]s\\b")
         val NOT_TOTAL = r("zwischensumme|sub-?total|\\bnetto|\\bnet\\b(?! [aàÀäÄ] payer)|\\bsteuerbetrag|\\bskonto|\\bdiscount|\\bmindest|sous-total|\\b(ex|excl|excluding|without|before)\\b\\.? (vat|tax|gst)|\\bohne (mwst|mehrwertsteuer|umsatzsteuer|ust|steuer)|\\bexkl|\\bzzgl|\\bzuz[uüÜ]e?glich|^(?!.*\\bttc\\b).*\\b(ht|hors taxes?)\\b")
+        /** Words for a sum that holds only when paid early. */
+        val EARLY_IF = r("\\bbei\\s+(zahlung|[uüÜ]berweisung)\\s+(bis|vor|innerhalb)\\b|\\bif\\s+(paid|you\\s+pay)\\s+(by|before|within)\\b|\\bearly\\s+payment\\b")
         /** Of the bill before this one. */
         val BEFORE = r("\\bvorherig|\\bvorjahr|\\bvormonat|\\bletzte[rn]? (rechnung|abrechnung)|\\balter saldo|\\bsaldovortrag|\\bprevious|\\bprior\\b|\\blast (bill|invoice|statement|month|period)|\\bbrought forward|pr[eéÉ]c[eéÉ]dent|\\bancien solde")
         /** Of the time after it. */

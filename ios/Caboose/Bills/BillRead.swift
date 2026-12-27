@@ -358,14 +358,16 @@ nonisolated enum BillRead {
         let each = lines.map { BillSums.sums($0, behind: behind) }
         let paper = BillSums(lines, behind: behind), ranks = lines.map(paper.rank)
         for rank in 0...3 {
-            var hits: [(cents: Int, at: Int, after: String, next: String)] = []
+            var hits: [(cents: Int, at: Int, after: String, next: String, early: Bool)] = []
             for (i, l) in lines.enumerated() where ranks[i] == rank {
                 guard let at = BillSums.place(rank, l) else { continue }
                 let after = (l as NSString).substring(from: at.upperBound)
                 let below = each[i].isEmpty && i + 1 < lines.count && each[i + 1].count == 1 && lines[i + 1].count(where: \.isLetter) <= 4, lineAt = below ? i + 1 : i, next = below ? lines[lineAt] : ""
-                if let c = BillSums.sums(after, behind: behind).last ?? (below ? each[lineAt].first : each[i].last ?? (coins.hit(after) ? BillCheck.one(after) : nil)), c > 0, !paper.net(c), !paper.tax(lineAt) { hits.append((c, lineAt, after, next)) }
+                if let c = BillSums.sums(after, behind: behind).last ?? (below ? each[lineAt].first : each[i].last ?? (coins.hit(after) ? BillCheck.one(after) : nil)), c > 0, !paper.net(c), !paper.tax(lineAt) { hits.append((c, lineAt, after, next, paper.early(l))) }
             }
-            if let (c, lineAt, after, next) = paper.plan ? hits.first : hits.last {
+            let chosen = hits.filter { !$0.early }
+            let left = chosen.isEmpty ? hits : chosen
+            if let (c, lineAt, after, next, _) = paper.plan ? left.first : left.last {
                 let l = lines[lineAt]
                 let all = each.flatMap(\.self), first = all.firstIndex(of: c) ?? 0
                 var sum = 0, adds = all.count { $0 == c } > 1
@@ -461,7 +463,9 @@ nonisolated enum BillRead {
 
     /// The printed day, else the one that "within four weeks" comes to from the date of the bill.
     private static func due(_ lines: [String], _ today: String) -> (day: String, counted: Bool)? {
-        for (i, l) in lines.enumerated() {
+        // The day for a smaller sum is not the one for the whole.
+        let paper = paper(lines), all = Array(lines.enumerated())
+        for (i, l) in all.filter({ !paper.early($1) }) + all.filter({ paper.early($1) }) {
             guard let rest = until.groups(l).first?[2] else { continue }
             // A label can stand over its value, and a sentence can go on in the next line.
             if let d = (BillCheck.days(rest).first ?? (i + 1 < lines.count && (rest.count < 4 || rest.hasSuffix("bis") || rest.hasSuffix("by")) ? BillCheck.days(lines[i + 1]).first : nil)), BillCheck.near(d, today) { return (d, false) }
