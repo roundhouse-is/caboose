@@ -12,6 +12,8 @@ enum FolderFiles {
 
     static func folder(_ store: Store) -> URL { store.home.appending(path: "folders") }
     static func url(_ store: Store, _ f: PaperFile) -> URL { folder(store).appending(path: f.name) }
+    /// False when the file of `p` is gone: nothing can open it, and the words of the paper stay.
+    static func there(_ store: Store, _ p: FolderMail) -> Bool { p.file.map { FileManager.default.fileExists(atPath: url(store, $0).path) } ?? true }
 
     /// Files made to share or to show leave the app from one temporary folder and go when the sheet returns and at each start.
     nonisolated static var shareFolder: URL { URL.temporaryDirectory.appending(path: "share") }

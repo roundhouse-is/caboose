@@ -47,6 +47,10 @@ internal fun FileAction(f: FolderFile, named: Boolean, onOpen: (FolderFile) -> U
     TextAction("Open " + if (!named || f.name.isBlank()) short else if (f.name.length > 28) f.name.take(18) + "…" + f.name.takeLast(8) else f.name, C.text, "Open $short ${f.name}") { onOpen(f) }
 }
 
+/** [l] without a file that is gone: nothing can open it, and the words of its paper stay. */
+@Composable
+internal fun there(l: List<FolderFile>): List<FolderFile> { val ctx = LocalContext.current; return remember(l) { l.filter { FolderFiles.file(ctx, it).isFile } } }
+
 /** Shows [file] in another app, or says why it does not. An app that got a file that is gone would show nothing. */
 internal fun openElsewhere(ctx: android.content.Context, file: File, f: FolderFile) {
     val uri = try { require(file.isFile); FileProvider.getUriForFile(ctx, ctx.packageName + ".files", file, f.name.ifBlank { file.name }) } catch (_: Exception) {

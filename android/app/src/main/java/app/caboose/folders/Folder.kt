@@ -252,6 +252,8 @@ data class ExpenseInfo(
 @Serializable @Entity(tableName = "folder_files", indices = [Index("folderId")],
     foreignKeys = [ForeignKey(entity = Folder::class, parentColumns = ["id"], childColumns = ["folderId"], onDelete = ForeignKey.CASCADE)])
 data class FolderFile(@PrimaryKey(autoGenerate = true) val id: Long = 0, val folderId: Long, val mailId: Long, val name: String, /** [PDF], [PASS] or a picture, by its first bytes. */ val mime: String, val size: Long) {
+    /** True when [m] is the paper that this file is. */
+    fun isOf(m: FolderMail) = m.isPaper && (m.file == id || mailId == m.id)
     companion object { const val PDF = "application/pdf"; const val PASS = "application/vnd.apple.pkpass" }
 }
 

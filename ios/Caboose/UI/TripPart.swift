@@ -123,9 +123,10 @@ struct NextMomentCardView: View {
     private var mail: FolderMail? { primary.flatMap { state.mail($0) } }
     /// The papers of the codes on the card. The full screen of a ticket has Open paper.
     private var shown: Set<Int> { Set((tickets?.items ?? []).map(\.paperId)) }
-    private var papers: [FolderMail] { card.papers.filter { !shown.contains($0) }.prefix(3).compactMap { id in state.papers.first { $0.id == id } } }
+    private var papers: [FolderMail] { card.papers.filter { !shown.contains($0) }.prefix(3).compactMap { id in state.papers.first { $0.id == id && FolderFiles.there(app.store, $0) } } }
     private var source: String {
-        if let mail, shown.contains(mail.id) { return "" }
+        // The paper and its file are one thing, so they have one button.
+        if let mail, shown.contains(mail.id) || papers.contains(where: { $0.id == mail.id }) { return "" }
         if primary?.message != nil, openChat != nil { return "Open the chat" }
         guard let primary, !primary.said, !primary.added, let mail else { return "" }
         return mail.isPaper ? "Open the paper" : "Open the mail"
@@ -658,6 +659,8 @@ private struct TripActions: View {
     var card = false
     @Environment(\.openURL) private var open
     @Environment(\.dynamicTypeSize) private var type
+    @Environment(AppModel.self) private var app
+    private var there: [FolderMail] { papers.filter { FolderFiles.there(app.store, $0) } }
     var body: some View {
         if stop.leg.type == Leg.car { TripRentalActions(trip: trip, stop: stop, ends: ends, acts: acts, cancelled: cancelled, card: card) } else { places }
     }
@@ -666,7 +669,7 @@ private struct TripActions: View {
         let place = placeText(l, at)
         let canOpenChat = sHasChat && acts?.openChat != nil
         let canOpenMail = !stop.entry.said && !stop.entry.added && stop.entry.mail > 0 && acts != nil
-        if !place.isEmpty || (!cancelled && !at.phone.isEmpty) || !papers.isEmpty || canOpenChat || canOpenMail {
+        if !place.isEmpty || (!cancelled && !at.phone.isEmpty) || !there.isEmpty || canOpenChat || canOpenMail {
             if card {
                 if type.isAccessibilitySize {
                     VStack(spacing: 8) { buttons(place, at, canOpenChat, canOpenMail) }.padding(.bottom, 8)
@@ -691,9 +694,9 @@ private struct TripActions: View {
         }
     }
     @ViewBuilder private func buttons(_ place: String, _ at: TripSpot, _ canOpenChat: Bool, _ canOpenMail: Bool) -> some View {
-        ForEach(papers.prefix(3)) { p in
+        ForEach(there.prefix(3)) { p in
             let short = PaperWords.button(p)
-            button(PaperWords.open(p, among: papers), label: "Open \(short) \(p.subject)") { (acts?.paper ?? opens)(p) }
+            button(PaperWords.open(p, among: there), label: "Open \(short) \(p.subject)") { (acts?.paper ?? opens)(p) }
         }
         if !place.isEmpty, let u = MapLink.search(place) { button("Map", label: "Map of \(place)") { open(MapLink.app(u)) } }
         if !cancelled, !at.phone.isEmpty, let u = URL(string: "tel:" + at.phone.filter { $0.isASCII && $0.isNumber || $0 == "+" }) {
@@ -701,7 +704,7 @@ private struct TripActions: View {
         }
         if let msgId = stop.entry.message, let openChat = acts?.openChat {
             button("Open the chat") { openChat(msgId) }
-        } else if canOpenMail, let acts {
+        } else if canOpenMail, let acts, !there.prefix(3).contains(where: { $0.id == stop.entry.mail }) {
             button(trip?.paper(stop) == true ? "Open the paper" : "Open the mail") { acts.read(stop.entry) }
         }
     }

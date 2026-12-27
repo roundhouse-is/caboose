@@ -106,9 +106,10 @@ internal fun NextMomentCard(card: MomentCard.Card, state: FolderState, files: Li
     val mail = primary?.let { state.mail(it) }
     // The full screen of a ticket has Open paper.
     val shown = tickets?.items.orEmpty().map { it.paperId }
-    val source = if (mail != null && mail.id in shown) "" else if (primary != null && primary.said && acts.openChat != null && primary.sourceId > 0L) "Open the chat" else if (primary == null || primary.said || primary.added || mail == null) "" else if (mail.isPaper) "Open the paper" else "Open the mail"
+    val own = there(files.filter { it.mailId in card.mails && tickets?.items.orEmpty().none { t -> t.fileId == it.id } }).take(3)
+    // The paper and its file are one thing, so they have one button.
+    val source = if (mail != null && (mail.id in shown || own.any { it.isOf(mail) })) "" else if (primary != null && primary.said && acts.openChat != null && primary.sourceId > 0L) "Open the chat" else if (primary == null || primary.said || primary.added || mail == null) "" else if (mail.isPaper) "Open the paper" else "Open the mail"
     val chat = primary != null && primary.said && acts.openChat != null && primary.sourceId > 0L
-    val own = files.filter { it.mailId in card.mails && tickets?.items.orEmpty().none { t -> t.fileId == it.id } }.take(3)
     val time = card.clock; val elsewhere = Ahead.onPhone(card, ZoneId.systemDefault()); val lost = card.cancelled
     val hasWay = card.directions.isNotBlank() && !lost
     val hasCall = card.phone.isNotBlank(); val leads = way; val leave = rememberLeave(card, brief == null && leads && acts.open && card.timed && !card.closed && !lost); val scope = rememberCoroutineScope()
@@ -474,7 +475,7 @@ private fun Lands(s: Stop) {
 private fun StopActions(t: FolderTrip, s: Stop, files: List<FolderFile>, acts: TripActs, ends: Boolean = false, cancelled: Boolean = false, card: Boolean = false) {
     val ctx = LocalContext.current; val l = s.leg; val at = if (ends) l.last else l.from
     if (l.type == Leg.CAR) return RentalActions(t, s, acts, ends, cancelled, card)
-    val mails = t.mails(s); val own = if (cancelled) emptyList() else files.filter { it.mailId in mails }
+    val mails = t.mails(s); val own = there(if (cancelled) emptyList() else files.filter { it.mailId in mails })
     val place = if (cancelled) "" else if (l.moves) (if (l.from.known) at.address.ifEmpty { if (l.type == Leg.FLIGHT && at.code.isNotEmpty()) "${at.name} ${at.code}" else at.name } else "") else listOf(l.name, at.address.ifEmpty { at.name }).filter { it.isNotEmpty() }.distinct().joinToString(", ").takeIf { at.address.isNotEmpty() || at.name.isNotEmpty() }.orEmpty()
     val hasSourceAction = !s.entry.added && (!s.entry.said || (acts.openChat != null && s.entry.sourceId > 0L))
     if (own.isEmpty() && place.isEmpty() && at.phone.isEmpty() && !hasSourceAction) return
@@ -486,7 +487,7 @@ private fun StopActions(t: FolderTrip, s: Stop, files: List<FolderFile>, acts: T
         if (place.isNotEmpty()) act("Map", "Map of $place") { map(ctx, place) }
         if (!cancelled && at.phone.isNotEmpty()) act("Call", "Call ${at.phone}") { dial(ctx, at.phone) }
         if (s.entry.said && acts.openChat != null && s.entry.sourceId > 0L) act("Open the chat", "Open the chat") { acts.openChat.invoke(s.entry.sourceId) }
-        else if (!s.entry.said && !s.entry.added && s.entry.source == FolderEntry.MAIL) act(if (t.paper(s)) "Open the paper" else "Open the mail", "Open source") { acts.show(s.entry) }
+        else if (!s.entry.said && !s.entry.added && s.entry.source == FolderEntry.MAIL && t.state.mail(s.entry).let { m -> m == null || own.take(3).none { it.isOf(m) } }) act(if (t.paper(s)) "Open the paper" else "Open the mail", "Open source") { acts.show(s.entry) }
     }
 }
 
