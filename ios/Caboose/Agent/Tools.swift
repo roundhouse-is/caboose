@@ -311,7 +311,7 @@ enum Tools {
                 throw e
             }
         },
-        Tool(name: "memory_save", label: "Keep in About me", icon: "bookmark", description: "Save one short, lasting fact about the user.", usual: .auto,
+        Tool(name: "memory_save", label: "Keep in About me", icon: "bookmark", description: "Save one short, lasting fact about the user, or what they ask you to remember, also from a photo or file.", usual: .auto,
              parameters: [("text", "The fact", true), ("topic", AboutMe.topicParam, false)], ask: { "Remember: \($0.text("text"))" },
              check: { a in guard !a.text("text").isEmpty else { throw ToolFault("Nothing to remember.") } }) { a, c in
             let t = a.text("text").trimmingCharacters(in: .whitespacesAndNewlines)

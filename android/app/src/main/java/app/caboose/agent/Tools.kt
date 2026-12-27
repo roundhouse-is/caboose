@@ -266,7 +266,7 @@ object Builtins {
             obj("name" to "Name of the place, business or person", "address" to "Street address, if known", "site" to "Web site, if known", "phone" to "Phone number, if known",
                 "reason" to "Only the reason the user gave, in a few words", "again" to "yes when the user says it may be suggested again", required = listOf("name")),
             "local", "auto", "Built in") { a, env -> app.caboose.notforme.NotForMeTool.run(a, env) },
-        ToolDef("memory_save", "memory.save", "Save one short, lasting fact about the user.",
+        ToolDef("memory_save", "memory.save", "Save one short, lasting fact about the user, or what they ask you to remember, also from a photo or file.",
             obj("text" to "The fact", "topic" to AboutMe.TOPIC_PARAM, required = listOf("text")), "local", "auto", "Built in") { a, env ->
             val t = a.str("text").trim()
             if (t.isEmpty()) throw RhException("Nothing to remember.")
