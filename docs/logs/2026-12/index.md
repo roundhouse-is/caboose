@@ -211,3 +211,6 @@ Entries from December 2026.
 - [A whole-day event stands on its day](27-whole-days-on-their-day.md)
 - [Undo of an added event stays after a restart](27-undo-after-a-restart.md)
 - [Undo takes back only its own](27-undo-takes-back-only-its-own.md)
+- [A letter in a folder is one row](27-a-letter-in-a-folder-is-one-row.md)
+- [An open backup says what it lacks](27-an-open-backup-says-what-it-lacks.md)
+- [An answer to a letter has its day](27-an-answer-with-the-day-in-it.md)
