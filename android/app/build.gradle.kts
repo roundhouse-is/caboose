@@ -187,12 +187,14 @@ if (providers.gradleProperty("caboose.oneCompile").isPresent) {
 }
 
 /**
- * A test that waits for ever fails instead of holding the build. Both tasks run at once and take about
- * 3 min 15 s here; on GitHub's slower runner the green runs took close to 5 minutes, and on 23 Dec 2026 they
- * were cut at 5. The job allows 45 minutes, so 15 minutes stops only a hang.
+ * A test that waits for ever fails instead of holding the build. All tests of one flavor take 2 min 30 s in 8
+ * processes, and on 23 Dec 2026 GitHub's slower runner was cut at 5 minutes. The job allows 45 minutes, so 15
+ * minutes stops only a hang.
  */
 tasks.withType<Test>().configureEach {
     timeout = Duration.ofMinutes(15)
+    // Classes are shared out over several processes: half the processors, which is 2 on GitHub, and at most 8. Each has a heap of 512 MB.
+    maxParallelForks = (Runtime.getRuntime().availableProcessors() / 2).coerceIn(1, 8)
     // Only failed tests are printed. The next run writes over the report, so the log has to say why one was red.
     testLogging { exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
 }

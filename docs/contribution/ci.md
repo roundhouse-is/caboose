@@ -20,7 +20,7 @@ tags: [ci, github, contribution]
 
 The hooks, the docs and the Android checks are those of `make check`, so a change that passes on your computer passes there. `make check` does not run the iPhone tests.
 
-Each `android` job allows 45 minutes and stops its unit tests after 15. On a computer the tests of both flavors run at once and take about 3 min 15 s; on GitHub's slower runner they took close to 5 minutes, so 15 minutes stops only a hang.
+Each `android` job allows 45 minutes and stops its unit tests after 15, which stops only a hang. The test classes are shared out over several processes: half the processors of the machine and at most 8, so 2 on GitHub. A test therefore never uses a fixed port or a file outside its temporary folder. On a computer with 64 processors the 5,759 tests of the `full` flavor took 7 min 28 s in one process and 2 min 31 s in 8, on 27 December 2026. The 8 used 7.8 GB together, the one 2.4 GB.
 
 ### Memory of the Android checks
 
@@ -34,6 +34,8 @@ The debug and the release compile of one flavor used to run at the same time. As
 | One after the other | Both done after 9 minutes | At most 2.9 GB | 6.9 GB |
 | Lint and the compiles of the tests | Passed | At most 1.2 GB | 9.5 GB |
 | `make build/release`, with the `full` compile already done | Passed in 17 minutes; the `play` compile ran beside the shrinking of `full` | At most 2.5 GB | 13.3 GB |
+
+The unit tests run there in 2 processes. In the same limits, with lint beside them, the two used 3.6 GB and everything together 9.6 GB at most.
 
 When a run gets slow in the compile tasks, look here first. Lint fills the 4 GB of the Gradle daemon, but only 2.7 GB of it were in use after a full collection, so do not take from it to give to Kotlin.
 
