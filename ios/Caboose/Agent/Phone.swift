@@ -81,16 +81,32 @@ enum Phone {
         return (try? await Patience.on(CalendarRead.queue) { ids.contains { events.event(withIdentifier: $0) != nil } }) ?? false
     }
     /// Takes them out of the calendar again. iOS is asked for full access only when it does not let go of them without. False also when the
-    /// calendar did not answer in time: then the person looks in Calendar.
-    static func takeBack(_ ids: [String]) async -> Bool {
-        if await remove(ids) { return true }
+    /// calendar did not answer in time: then the person looks in Calendar. With the `call` that added them, one that the person moved or
+    /// renamed since stays, and so do the others of that call.
+    static func takeBack(_ ids: [String], call: Arguments? = nil) async -> Bool {
+        if await remove(ids, call) { return true }
         guard !CalendarRead.allowed, await CalendarRead.ask() else { return false }
         events.reset()
-        return await remove(ids)
+        return await remove(ids, call)
     }
-    private static func remove(_ ids: [String]) async -> Bool {
+    /// Whether an event with this `title` and `start` is none that `call` added. The times of the call are those of the `zone` that the event got.
+    static func moved(_ title: String, _ start: Date, _ zone: TimeZone?, _ call: Arguments) -> Bool {
+        var c = Calendar.current
+        if let zone { c.timeZone = zone }
+        // A call that was shortened to be kept says nothing about it.
+        guard let plan = try? EventPlan(call, calendar: c) else { return false }
+        return !plan.events.contains { $0.title == title && abs($0.span.start.timeIntervalSince(start)) < 60 }
+    }
+    private static func remove(_ ids: [String], _ call: Arguments?) async -> Bool {
         let all = ids.compactMap(find).map(Made.init)
         guard !all.isEmpty else { return false }
+        if let call {
+            let now = try? await CalendarRead.bounded { all.map { m in
+                _ = m.event.refresh()
+                return (title: m.event.title ?? "", start: m.event.startDate ?? .distantPast, zone: m.event.isAllDay ? nil : m.event.timeZone)
+            } }
+            guard let now, !now.contains(where: { moved($0.title, $0.start, $0.zone, call) }) else { return false }
+        }
         let gone = (try? await CalendarRead.bounded {
             // Other people and repeats are never from Caboose, so such an event is the person's own by now. What was held may be older than that.
             let own = all.contains { m in

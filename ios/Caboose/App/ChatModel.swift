@@ -171,7 +171,7 @@ import SwiftData
         let back = await CalendarChange.undo(changes, .init(desk: app.calendars, off: app.settings.calendarsOff))
         guard back == changes.count else { return false }
         if let adds = s.adds, !adds.isEmpty { guard await app.calendars.takeOut(adds) else { return false } }
-        else if !ids.isEmpty, await !Phone.takeBack(ids) { return false }
+        else if !ids.isEmpty, await !Phone.takeBack(ids, call: s.tool == EventPlan.name ? Arguments(s.arguments) : nil) { return false }
         e.steps = e.steps.map { var n = $0; if n.id == s.id { n.events = []; n.adds = nil; n.undo = nil }; return n }
         let said = changes.isEmpty ? "Added, but the user took it out of the calendar again." : "Done, but the user took it back: the calendar is as it was before."
         for e in entries { if let was = e.kept, let now = was.answering(s.id, said) { e.kept = now } }

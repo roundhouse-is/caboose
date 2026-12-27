@@ -375,6 +375,16 @@ private nonisolated final class DavWeb: URLProtocol, @unchecked Sendable {
         #expect(web.writes.isEmpty && web.events.count == 1)
     }
 
+    /// Red while Undo took out an event that the person had moved to another time.
+    @Test func anAddedEventThatWasMovedIsNoLongerTheOneOfTheCall() throws {
+        let call = try #require(Arguments(#"{"events":[{"title":"Lunch","start":"2027-01-06T12:30","end":"2027-01-06T13:30"},{"title":"Fair","start":"2027-01-08"}]}"#))
+        let berlin = TimeZone(identifier: "Europe/Berlin")!, tokyo = TimeZone(identifier: "Asia/Tokyo")!
+        let noon = try #require(ISO8601DateFormatter().date(from: "2027-01-06T12:30:00+01:00"))
+        #expect(!Phone.moved("Lunch", noon, berlin, call) && Phone.moved("Lunch", noon + 1_800, berlin, call) && Phone.moved("Lunch with Ada", noon, berlin, call))
+        #expect(!Phone.moved("Lunch", noon - 8 * 3_600, tokyo, call), "added in Tokyo, undone in Berlin")
+        #expect(!Phone.moved("Fair", try #require(When.date("2027-01-08", zone: .current)), nil, call))
+    }
+
     /// Red while Undo on a card took out an event that repeats by now. Runs where the simulator may read the calendar.
     @Test(.enabled(if: CalendarRead.allowed)) func anEventOfTheIPhoneStaysOnceItIsMoreThanWasAdded() async throws {
         let name = "Lunch \(UUID().uuidString.prefix(8))", store = EKEventStore()
