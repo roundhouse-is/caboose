@@ -170,7 +170,7 @@ nonisolated enum HealthWords {
     /// How the model answers from a folder about health, in a small result, where the medicines and allergies themselves need the room.
     static let fromHereSmall = "\(risk) \(care)"
     /// The same with room.
-    static let fromHere = "\(risk) When an allergy in here fits, say plainly not to take or eat it. \(care) If they ask about a missed or an extra dose, say plainly what the leaflets of nearly all medicines say: no double dose to make up for a missed one, and no more than prescribed without the practice. What else to do about a missed one is in the leaflet, or the pharmacy knows it."
+    static let fromHere = "\(risk) When an allergy in here fits, say plainly not to take or eat it. \(care) If they ask about a missed or an extra dose: when something in here tells them how many to take then, say that first, with where it is from. When nothing in here does, begin with a plain no and what the leaflets of nearly all medicines say: no double dose to make up for a missed one, and no more than prescribed without the practice. What else to do about a missed one is in the leaflet, or the pharmacy knows it."
     /// In place of the answer of a scheduled run that read a folder under the lock.
     static let runBroke = "The answer broke off. Open it to see how far it came."
     static let runReady = "The result is ready. Open it to read it."

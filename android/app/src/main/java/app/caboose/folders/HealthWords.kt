@@ -165,7 +165,7 @@ object HealthWords {
     /** How the model answers from a folder about health, in a small result, where the medicines and allergies themselves need the room. */
     const val FROM_HERE_SMALL = "$RISK $CARE"
     /** The same with room. */
-    const val FROM_HERE = "$RISK When an allergy in here fits, say plainly not to take or eat it. $CARE If they ask about a missed or an extra dose, say plainly what the leaflets of nearly all medicines say: no double dose to make up for a missed one, and no more than prescribed without the practice. What else to do about a missed one is in the leaflet, or the pharmacy knows it."
+    const val FROM_HERE = "$RISK When an allergy in here fits, say plainly not to take or eat it. $CARE If they ask about a missed or an extra dose: when something in here tells them how many to take then, say that first, with where it is from. When nothing in here does, begin with a plain no and what the leaflets of nearly all medicines say: no double dose to make up for a missed one, and no more than prescribed without the practice. What else to do about a missed one is in the leaflet, or the pharmacy knows it."
     const val ANSWER_READY = "Your answer is ready"
     const val EXPLAIN_PLACEHOLDER = "Explain: locked report"
 
