@@ -143,6 +143,31 @@ import Testing
         #expect(to.mails == beforeTo && to.entries == beforeToEntries && to.state == .kept)
     }
 
+    /// The card with Undo stays in the chat, so weeks can lie between the move and the tap.
+    @Test func undoKeepsWhatCameInSince() async throws {
+        for new in [true, false] {
+            let store = try Store.temporary(), from = folder("Trip to Lyon"), there = folder("Car service")
+            add(from, store, mails: [mail(10), mail(12, subject: "Tickets", messageId: "<tickets@rail.example>")],
+                entries: [FolderEntry(id: 20, kind: .money, words: "Garage", value: "120.00 EUR", quote: "Paid", mail: 10, at: day)])
+            add(there, store)
+            let w = work(store), r = try #require(new ? w.moveNew(from: from, mails: [10], entries: [], name: "Dryer claim") : w.move(from: from, mails: [10], entries: [], to: there))
+            let to = try #require(store.folder(r.to))
+            _ = w.addTyped(to, FolderEntry(id: 0, kind: .event, words: "Müller called", quote: "", mail: 0, at: day + 5))
+            let later = to.numbered(), photo = to.numbered(), step = to.numbered()
+            var p = mail(photo, subject: "Photo", messageId: "", at: day + 7); p.paper = .shared; p.file = PaperFile(name: "photo.jpg", kind: "image/jpeg", size: 10)
+            to.mails += [mail(later, subject: "Pick it up at Café Straße", messageId: "<later@nordlicht.example>", at: day + 6), p]
+            to.entries += [FolderEntry(id: step, kind: .step, words: "Pick it up", quote: "Pick it up", mail: later, at: day + 6)]
+            w.undoMove(r)
+            let home = new ? from : there
+            #expect(Set(home.entries.map(\.words)) == Set(["Müller called", "Pick it up"] + (new ? ["Garage"] : [])), "new \(new)")
+            let mail = try #require(home.mails.first { $0.messageId == "<later@nordlicht.example>" })
+            #expect(home.entries.first { $0.words == "Pick it up" }?.mail == mail.id && home.mails.contains { $0.file?.name == "photo.jpg" })
+            #expect(Set((home.mails.map(\.id) + home.entries.map(\.id))).count == home.mails.count + home.entries.count, "every number is there once")
+            #expect((from.mails + there.mails).count { $0.messageId == "<garage@nordlicht.example>" } == 1 && from.mails.first { $0.id == 10 }?.place == .inside)
+            #expect(store.everyFolder.count == 2)
+        }
+    }
+
     @Test func someIntoANewFolderTakesTheirName() async throws {
         let store = try Store.temporary()
         let wash = folder("Washing machine")
