@@ -325,7 +325,7 @@ On iPhone the page of an order has **Add** too, for a mail, a paper, an event, a
 
 A mail that is in the folder already says so. Up to 20 go in at once, and **Undo** takes them out again. In Your bills a card then says which of them are bills. In Your shopping a mail about an order becomes the page of that order. A folder with a lock keeps the mail behind it.
 
-A row at the end of the mails, **Is a mail missing?**, opens the same page. Your words go only to your mailbox. Nothing in it is changed or marked as read, and Spam and Trash are not searched. In a mailbox without a folder for all mail only the Inbox is searched.
+A row at the end of the mails, **Is a mail missing?**, opens the same page. In a folder about a matter with more than 200 mails it says that only the newest 200 were taken. Your words go only to your mailbox. Nothing in it is changed or marked as read, and Spam and Trash are not searched. In a mailbox without a folder for all mail only the Inbox is searched.
 
 ### Add a medicine in Your health
 

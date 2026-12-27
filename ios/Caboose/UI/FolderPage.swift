@@ -1707,7 +1707,7 @@ struct FolderPage: View {
         if !rest.isEmpty { part("Timeline") { FirstFew(all: rest, first: max(5, noticed(rest)), whole: true) { FolderTimeRow(state: state, entry: $0, acts: acts).plainRow().id(FolderSpot.Part.entry($0.id)) } } }
         paperPart(f)
         mailsPart(open, shortDates: f.isBills, mailLine: f.isBills ? { m in BillMail.mailLine(m, entries: state.given, today: Day(.now, state.zone), papers: f.mails) } : nil)
-        if open, picksMail, !picking, !threads.isEmpty, sp?.isOrder != true { Panel { GoRow(title: "Is a mail missing?", line: "Find it in your mailbox") { pickingMails = true }.inPanel() }.padding(.top, 12).padding(.trailing, 8).plainRow().listRowSeparator(.hidden) }
+        if open, picksMail, !picking, !threads.isEmpty, sp?.isOrder != true { Panel { GoRow(title: "Is a mail missing?", line: FolderWords.missing(more: f.told.backMore)) { pickingMails = true }.inPanel() }.padding(.top, 12).padding(.trailing, 8).plainRow().listRowSeparator(.hidden) }
         if open, f.mails.isEmpty, state.given.isEmpty, trip(f) == nil, !f.isHealth, sp == nil {
             VStack(alignment: .leading, spacing: 10) {
                 Text("Nothing in here yet").voice(.title).accessibilityAddTraits(.isHeader)

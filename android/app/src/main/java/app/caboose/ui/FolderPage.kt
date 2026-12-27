@@ -843,7 +843,7 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
                     picking = picking, isPicked = { t -> t.mails.filter { it.place == FolderMail.IN }.let { l -> l.isNotEmpty() && l.all { it.id in picked } } }, onPick = { t -> togglePick(t.mails.filter { it.place == FolderMail.IN }.map { it.id }) },
                     onSelect = { t -> beginPick(t.mails.filter { it.place == FolderMail.IN }) }) { t -> notThese(t.mails.filter { it.place == FolderMail.IN }) }
             }
-            if (inside.isNotEmpty() && !closed && hasMail && !picking && FolderAdd.MAIL in adds.groups.flatten()) Panel { GoRow("Is a mail missing?", "Find it in your mailbox", "pick mails") { pickMails = true } }
+            if (inside.isNotEmpty() && !closed && hasMail && !picking && FolderAdd.MAIL in adds.groups.flatten()) Panel { GoRow("Is a mail missing?", FolderWords.missing(FolderTold.of(f).backMore), "pick mails") { pickMails = true } }
             if (!closed && state.waiting.isNotEmpty()) Part("Not sure about") {
                 Some(state.waiting) { row ->
                     val m = if (row.isPaper) FolderPapers.speaker(row, mails) else row

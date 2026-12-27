@@ -56,6 +56,8 @@ object FolderWords {
     fun compare(from: String, dayless: Boolean) = if (dayless) "The $from does not name this day." else "It does not agree with its sentence in the $from."
     /** A paper whose reading went across its columns, so that [n] entries could not be held against their sentences. */
     fun scrambled(p: FolderMail, n: Int) = "Caboose read the columns of ${p.subject.ifBlank { "a paper" }} out of order, so it could not check ${if (n == 1) "1 entry" else "$n entries"} against it."
+    /** Under "Is a mail missing?". With [more] the matter has more mails than one look takes, see [FolderTold.backMore]. */
+    fun missing(more: Boolean) = if (more) "Only the newest 200 were taken. Find others in your mailbox" else "Find it in your mailbox"
     /** Why the sentence [quote] of an entry is not marked in [m]. */
     fun missing(m: FolderMail, quote: String) =
         if (m.isPaper && FolderPapers.columns(m) && FolderCheck.scattered(m.text, quote)) "Caboose read the columns of this paper out of order, so this sentence is not shown whole: \"$quote\""
