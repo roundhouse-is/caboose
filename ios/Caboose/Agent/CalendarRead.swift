@@ -579,8 +579,9 @@ nonisolated struct CalendarRead {
 
     /// True when this iPhone itself shows at least one calendar and Caboose may read it.
     static var phoneExists: Bool { allowed && !EKEventStore().calendars(for: .event).isEmpty }
-    /// True while iOS has not asked yet, so the first calendar tool may bring the question.
-    static var phoneMayAsk: Bool { EKEventStore.authorizationStatus(for: .event) == .notDetermined }
+    /// True while iOS has not asked for full access yet, so the first question about events may bring it. Who let Caboose only add is asked then.
+    static var phoneMayAsk: Bool { mayAsk(EKEventStore.authorizationStatus(for: .event)) }
+    static func mayAsk(_ s: EKAuthorizationStatus) -> Bool { s == .notDetermined || s == .writeOnly }
 
     static let stalled = ToolFault("The calendar of this iPhone did not answer in time. Try again.")
     /// Reads and writes of the calendar, one after the other.

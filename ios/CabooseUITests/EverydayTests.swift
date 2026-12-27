@@ -292,6 +292,25 @@ final class EverydayTests: ScreenTest {
         XCTAssert(server.chats[3].body.contains("iOS does not let Caboose see the calendar, so nothing was changed."))
         app.resetAuthorizationStatus(for: .calendar)
     }
+    /// Who lets Caboose only add is asked for full access by the first question about events. The answer then has the event, and Undo still finds it.
+    func testAQuestionAboutEventsAsksWhoLetItOnlyAdd() {
+        let day = Self.day(17, "yyyy-MM-dd")
+        app.resetAuthorizationStatus(for: .calendar)
+        server.add(.call("calendar_add", #"{"title":"Piano recital","start":"\#(day)T09:00"}"#), .words("It is in your calendar."))
+        open(); say("Piano recital on \(Self.day(17, "d MMMM")) at nine")
+        tap("Allow once")
+        allow("Allow")
+        seen("It is in your calendar.")
+        server.add(.call("calendar_read", #"{"from":"\#(day)","to":"\#(day)"}"#), .words("There is the recital."))
+        say("What is on that day?")
+        allow("Allow Full Access")
+        seen("There is the recital.")
+        XCTAssert(server.chats[2].body.contains(#""name":"calendar_read""#), "the tool is offered before the question of iOS")
+        XCTAssert(server.chats[3].body.contains(": Piano recital"), "the answer of the calendar has the event with its time")
+        tap("Undo")
+        seen("Taken out of your calendar again")
+        app.resetAuthorizationStatus(for: .calendar)
+    }
     func testTheEventsAreReadInTheLargestText() {
         app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
         server.add(.call("calendar_add", Self.letter), .words("Not added."))

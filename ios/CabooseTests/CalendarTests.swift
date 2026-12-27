@@ -155,6 +155,12 @@ struct CalendarTests {
         #expect(Phone.mayReadReminders(.notDetermined, yes) && !Phone.mayReadReminders(.denied, yes))
     }
 
+    /// The first question about events may bring the question of iOS, also for who let Caboose only add. After a no it is not offered.
+    @Test func whoLetsItOnlyAddMayBeAskedForMore() {
+        #expect([.notDetermined, .writeOnly].allSatisfy(CalendarRead.mayAsk))
+        #expect(![.denied, .restricted, .fullAccess].contains(where: CalendarRead.mayAsk))
+    }
+
     /// Runs only where iOS has allowed it: `xcrun simctl privacy booted grant calendar is.roundhouse.caboose`.
     @Test(.enabled(if: CalendarRead.allowed)) func realEventsAreReadWithTheirRepeats() async throws {
         let store = EKEventStore(), home = EKCalendar(for: .event, eventStore: store), day = Calendar.current.startOfDay(for: .now)
