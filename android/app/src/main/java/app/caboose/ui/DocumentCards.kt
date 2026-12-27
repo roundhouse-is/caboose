@@ -62,20 +62,19 @@ fun DocumentRow(m: Message, there: Boolean, onOpen: (Long) -> Unit) {
 fun ReportRow(d: Document, onOpen: (Long) -> Unit) = Row(Modifier.fillMaxWidth().padding(start = gutter())) { DocumentCard(d.name, d.about) { onOpen(d.id) } }
 
 @Composable
-fun DocumentCard(name: String, line: String, modifier: Modifier = Modifier, busy: Boolean = false, icon: androidx.compose.ui.graphics.vector.ImageVector = Ic.Doc, /** What is new in it, with a mark. */ news: String = "", onClick: (() -> Unit)?) =
+fun DocumentCard(name: String, line: String, modifier: Modifier = Modifier, busy: Boolean = false, icon: androidx.compose.ui.graphics.vector.ImageVector = Ic.Doc, /** The line tells of new mail, with the mark of something new. */ isNew: Boolean = false, onClick: (() -> Unit)?) =
     Box(modifier.fillMaxWidth().clip(CardShape).background(C.surface).border(2.dp, C.line, CardShape)
         .then(if (onClick == null) Modifier else Modifier.focusRing(CardShape).clickable(role = Role.Button, onClickLabel = "open", onClick = onClick))
-        .semantics(mergeDescendants = true) { contentDescription = if (icon == Ic.Doc) DocWords.spoken(name, line) else listOf(name, line, news).filter { it.isNotEmpty() }.joinToString(". ") }.heightIn(min = 64.dp).padding(horizontal = 14.dp, vertical = 12.dp)) {
+        .semantics(mergeDescendants = true) { contentDescription = if (icon == Ic.Doc) DocWords.spoken(name, line) else listOf(name, line).filter { it.isNotEmpty() }.joinToString(". ") }.heightIn(min = 64.dp).padding(horizontal = 14.dp, vertical = 12.dp)) {
         IconListRow(icon, Modifier.fillMaxWidth(), tint = if (onClick == null) C.text3 else C.text, spacing = 14.dp,
             trailingReserve = if (onClick != null) 18.dp else 0.dp, contentModifier = Modifier.clearAndSetSemantics {},
             trailing = { if (onClick != null) Image(rememberVectorPainter(Ic.Chevron), null, colorFilter = ColorFilter.tint(C.text3), modifier = Modifier.size(18.dp)) }) {
             // The description above says both, so the words are not read a second time.
             Text(name, style = T.bold, color = if (onClick == null) C.text2 else C.text)
-            if (line.isNotBlank()) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (isNew) NewLine(line) else if (line.isNotBlank()) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (busy) Lamp(C.amber, pulse = true)
                 Text(line, style = T.small, color = C.text2)
             }
-            if (news.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) { Lamp(C.accent); Text(news, style = T.small.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold), color = C.text) }
         }
     }
 

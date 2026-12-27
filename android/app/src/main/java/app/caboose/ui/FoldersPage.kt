@@ -11,7 +11,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 
-/** All folders, in the order that matters: those that need the person, the rest open, then closed. */
+/** All folders, in the order that matters: those that need the person, those with new mail, the rest open, then closed. */
 @Composable
 fun FoldersPage(onBack: () -> Unit) {
     val snack = remember { SnackbarHostState() }

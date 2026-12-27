@@ -176,17 +176,17 @@ internal fun Summary(said: String?, numbers: List<FolderEntry>, threads: List<Th
 
 /** The mails as conversations, one row each. */
 @Composable
-internal fun ThreadsPart(threads: List<Thread>, open: Boolean, onOpen: (Thread) -> Unit, /** Mails of a medical bill while the lock is shut, with its name. */ locked: Map<Long, String> = emptyMap(), shortDates: Boolean = false, mailLine: ((FolderMail) -> String)? = null, papers: List<FolderMail> = emptyList(), onMove: ((Thread) -> Unit)? = null, onAgain: ((FolderMail) -> Unit)? = null,
+internal fun ThreadsPart(threads: List<Thread>, open: Boolean, onOpen: (Thread) -> Unit, /** The last visit, 0 for none. */ since: Long = 0, /** Mails of a medical bill while the lock is shut, with its name. */ locked: Map<Long, String> = emptyMap(), shortDates: Boolean = false, mailLine: ((FolderMail) -> String)? = null, papers: List<FolderMail> = emptyList(), onMove: ((Thread) -> Unit)? = null, onAgain: ((FolderMail) -> Unit)? = null,
     picking: Boolean = false, isPicked: (Thread) -> Boolean = { false }, onPick: ((Thread) -> Unit)? = null, onSelect: ((Thread) -> Unit)? = null, onOut: (Thread) -> Unit) {
     if (threads.isEmpty()) return
     Part("Mails") { Some(threads, 3, whole = true) { t ->
         val bill = t.mails.firstNotNullOfOrNull { locked[it.id] }
-        val row: @Composable (Modifier) -> Unit = { m -> ThreadLines(t, m.opens("open this conversation") { onOpen(t) }, shortDates, mailLine, bill, papers) }
+        val row: @Composable (Modifier) -> Unit = { m -> ThreadLines(t, m.opens("open this conversation") { onOpen(t) }, shortDates, mailLine, bill, FolderState.fresh(t.mails, since).size, papers) }
         if (picking && onPick != null) {
             val selected = isPicked(t)
             Row(Modifier.fillMaxWidth().background(if (selected) C.surface2 else Color.Transparent).clickable(role = Role.Checkbox) { onPick(t) }, verticalAlignment = Alignment.CenterVertically) {
                 PickTick(selected) { onPick(t) }
-                ThreadLines(t, Modifier.weight(1f).padding(vertical = 10.dp), shortDates, mailLine, bill, papers)
+                ThreadLines(t, Modifier.weight(1f).padding(vertical = 10.dp), shortDates, mailLine, bill, FolderState.fresh(t.mails, since).size, papers)
             }
         } else {
             val actions = buildList {
@@ -215,10 +215,11 @@ internal fun shortMailDay(ms: Long, now: Long = System.currentTimeMillis()): Str
 }
 
 @Composable
-private fun ThreadLines(t: Thread, modifier: Modifier, shortDates: Boolean = false, mailLine: ((FolderMail) -> String)? = null, locked: String? = null, papers: List<FolderMail> = emptyList()) = Column(modifier.semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+private fun ThreadLines(t: Thread, modifier: Modifier, shortDates: Boolean = false, mailLine: ((FolderMail) -> String)? = null, locked: String? = null, /** How many of its mails came since the last visit. */ fresh: Int = 0, papers: List<FolderMail> = emptyList()) = Column(modifier.semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(2.dp)) {
     if (locked != null) { Text(locked, style = T.bold, color = C.text); return@Column }
     val date = if (shortDates) shortMailDay(t.latest.at) else FolderWords.day(t.latest.at)
     Text(t.subject.ifBlank { "No subject" }, style = T.bold, color = C.text)
+    if (fresh > 0) NewLine(FolderShelfRules.newMails(fresh))
     Text(listOf(ManyWords.who(t), ManyWords.count(t).takeIf { t.mails.size > 1 }, date.replace(' ', '\u00A0')).filterNotNull().joinToString(", "), style = T.small, color = C.text2)
     val first = if (mailLine != null) mailLine(t.latest) else if (t.latest.why == FolderMail.UNREADABLE) "" else remember(t.latest.id, t.mails.size, papers.size) { ManyWords.opening(t.latest, t.mails.filter { it.at < t.latest.at }, papers) }
     if (first.isNotEmpty()) Text(if (mailLine != null) glue(first) else first, style = T.body, color = C.text2)

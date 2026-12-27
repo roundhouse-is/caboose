@@ -178,13 +178,17 @@ class FolderWork(
     /** What a search gave, why some mailboxes could not say, and whether one of them has [more] than was asked for. */
     private data class Got(val mails: List<FolderMail>, val missed: List<String>, val more: Boolean = false)
 
+    /** The ids of the mailboxes that did not answer a search of this work. */
+    internal val silent: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+
     /** What the mailboxes have for [criteria], and why some of them could not say. Each reads in kept steps on one connection. */
     private suspend fun search(criteria: List<String>, most: Int, reach: Reach = Reach(), folderId: Long = 0, readListHeaders: Boolean = false): Got {
         val allowed = accounts().filter { reach.boxes == null || it.id in reach.boxes }
         if (allowed.isEmpty()) return Got(emptyList(), emptyList())
         val pick = MailRoute.readable(allowed, "", "Read and search") { it.read }
         val fan = try { Fan.out(pick.use) { l -> readOne(l, criteria, most, folderId, readListHeaders) } }
-            catch (e: CancellationException) { throw e } catch (e: MailToolException) { throw e } catch (e: Exception) { throw Faults.classify(e) }
+            catch (e: CancellationException) { throw e } catch (e: Exception) { silent += pick.use.map { it.id }; throw if (e is MailToolException) e else Faults.classify(e) }
+        silent += (fan.missed.map { it.first } + fan.got.filter { it.second.missed != null }.map { it.first }).map { it.id } - fan.noSearch.toSet()
         return Got(fan.got.flatMap { it.second.mails }, pick.out.map { "${it.name} needs you to sign in again." } + fan.missed.map { (l, why) -> if (l.id in fan.noSearch) "${l.name}: $why." else "${l.name} could not be reached." } + fan.got.mapNotNull { it.second.missed }, fan.got.any { it.second.more })
     }
 

@@ -227,6 +227,73 @@ extension FolderTests {
         }
     }
 
+    /// A look that stopped goes on by itself, and only what the app cannot help with is asked of the person.
+    @Test func aServerThatIsBackIsAskedAtOnceAndARefusedKeyIsSaid() async throws {
+        let server = try StandIn(), (a, f) = try app(server), today = Day(.now, .current)
+        func item() -> ShelfFolder { folderItem(f, app: a) }
+        func row() -> String { FolderShelfRules.stands(item(), today: today.iso, short: false) }
+        f.entries = [FolderEntry(id: f.numbered(), kind: .step, words: "Send the quote", yours: false, quote: "We send the quote", mail: 1, at: .now)]
+        server.on("/v1/chat/completions") { _ in .json(500, "{}") }
+        await a.folders.look(f.id).value
+        #expect(f.told.stop?.why == LookStop.server && f.told.stop?.tries == 1 && row().hasSuffix(". Still reading"))
+        #expect(!FolderShelfRules.needs(item(), today: today.iso), "it wants nothing")
+        await a.folders.goOn()
+        #expect(f.told.stop?.tries == 1, "not again within a minute")
+        server.on("/v1/chat/completions") { _ in .json(401, "{}") }
+        await a.folders.goOn(back: true)
+        #expect(row() == "Your server refused the key. See Settings." && FolderShelfRules.rank(item(), today: today.iso) == nil)
+        #expect(FolderShelfRules.faults([item()], today: today.iso).map(\.words) == ["Your server refused the key."])
+        // One folder is tried for all that wait for the same.
+        let old = Date.now.addingTimeInterval(-86_400), others = (0..<29).map { i in
+            let g = Folder(name: "Matter \(i)", at: old); g.state = .kept; a.store.context.insert(g)
+            g.told.stop = LookStop(why: i < 20 ? LookStop.key : LookStop.mail, tries: 1, first: old, last: old); return g
+        }
+        f.told.stop?.last = old.addingTimeInterval(-60); f.told.stop?.first = old.addingTimeInterval(-60); f.told.stop?.counted = nil
+        await a.folders.goOn()
+        #expect(others.prefix(20).allSatisfy { $0.told.stop?.tries == 2 && $0.told.stop!.last > old }, "the others know it")
+        #expect(others.dropFirst(20).allSatisfy { $0.told.stop?.why == LookStop.mail && $0.told.stop!.last == old }, "a refused key ends the round")
+        for g in others { a.store.context.delete(g) }
+        server.on("/v1/chat/completions") { _ in .words("The repair goes on.") }
+        f.told.stop?.last = .now.addingTimeInterval(-120)
+        await a.folders.goOn()
+        #expect(f.told.stop == nil && !row().contains("key"))
+    }
+    @Test func ofSeveralMailboxesTheOneThatIsAwayIsNamed() async throws {
+        let (a, f) = try app(StandIn()), today = Day(.now, .current), mails = try MailStandIn(password: "x", mails: ["Subject: a\n\na\n"]), port = mails.imapPort
+        a.mail.connect = { b in
+            if b.provider == "Outlook" { throw MailFault(.offline, "away") }
+            return try await MailSocket.plain(port)
+        }
+        _ = try a.mail.keep(Mailbox("lena@mail.example", Providers.gmail), "x")
+        let id = try a.mail.keep(Mailbox("mara@post.example", MailOAuth.outlook), "x")
+        f.said = Folder.none
+        for _ in 0..<3 {
+            await a.folders.look(f.id, asked: true).value
+            guard var s = f.told.stop else { break }
+            s.first -= 86_400; s.last -= 86_400; s.counted = s.counted.map { $0 - 86_400 }; f.told.stop = s
+        }
+        let since = FolderShelfRules.faults([folderItem(f, app: a)], today: today.iso).map(\.words)
+        #expect(f.told.stop?.boxes == ["\(id)"] && since.count == 1 && since.first?.hasPrefix("Outlook has not answered since ") == true, "\(since)")
+        a.mail.remove(try #require(a.mail[id]))
+        #expect(FolderShelfRules.faults([folderItem(f, app: a)], today: today.iso).isEmpty, "one that was taken away wants nothing")
+    }
+    @Test func aSignInIsAskedForWithoutALook() async throws {
+        let (a, f) = try app(StandIn()), today = Day(.now, .current)
+        let id = try a.mail.keep(Mailbox("lena@mail.example", Providers.gmail), "x")
+        a.mail.change(id) { $0.state = .failed(.passwordRefused) }
+        f.said = Folder.none
+        await a.folders.goOn()
+        #expect(FolderShelfRules.stands(folderItem(f, app: a), today: today.iso, short: false) == "Gmail needs you to sign in again.")
+        #expect(FolderShelfRules.rank(folderItem(f, app: a), today: today.iso) == nil && f.told.stop?.tries == 1)
+        #expect(FolderShelfRules.faults([folderItem(f, app: a)], today: today.iso) == [FolderFault(words: "Gmail needs you to sign in again.", action: "Sign in", box: "\(id)")])
+        await a.folders.goOn()
+        #expect(f.told.stop?.tries == 1, "nothing is tried while it is wanted")
+        f.told = FolderTold(f.told.text)
+        #expect(f.told.stop?.who == "Gmail", "it is kept with the folder")
+        a.mail.change(id) { $0.state = .ready }
+        #expect(FolderShelfRules.faults([folderItem(f, app: a)], today: today.iso).isEmpty, "signed in, not looked yet")
+    }
+
     private func chatApp() throws -> (AppModel, Folder, Folder) {
         let a = AppModel(store: try tempStore(), defaults: UserDefaults(suiteName: UUID().uuidString)!, secrets: Secrets(saved: false))
         let trip = Folder(name: "Trip to Lyon", at: Date(timeIntervalSince1970: 1000))

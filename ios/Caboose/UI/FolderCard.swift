@@ -110,10 +110,9 @@ enum FolderWords {
     static func said(_ e: FolderEntry) -> String { "You said this on \(day(e.at)): \"\(e.quote)\"" }
     static let consent = "Caboose keeps copies of these mails on this iPhone, and your server reads the ticked ones. New mails that fit are copied and read too, until you close or delete the folder. Deleting it also deletes the copies."
     /// What VoiceOver says of a folder in a list: all that the row shows. A locked one shows no new mails, so none are said.
-    static func spokenRow(_ name: String, _ line: String, fresh: Int, locked: Bool) -> String {
-        [locked ? HealthWords.lockedRow(name) : name, line, !locked && fresh > 0 ? news(fresh) : ""].filter { !$0.isEmpty }.joined(separator: ". ")
+    static func spokenRow(_ name: String, _ line: String, locked: Bool) -> String {
+        [locked ? HealthWords.lockedRow(name) : name, line].filter { !$0.isEmpty }.joined(separator: ". ")
     }
-    static func news(_ n: Int) -> String { n == 1 ? "1 new mail" : "\(n) new mails" }
     static func day(_ d: Date, now: Date = .now, zone: TimeZone = .current) -> String {
         let a = Day(d, zone)
         return HealthDates.day(a) + (a.year == Day(now, zone).year ? "" : " \(a.year)")
@@ -147,7 +146,7 @@ enum FolderWords {
         let kind = f.kindName == Folder.tripKind ? "trip" : f.kindName == Folder.healthKind ? "health" : f.kindName == Folder.bills ? "bills" : f.isPeople ? "people" : f.name == ShopDesk.shoppingName ? "shopping" : ""
         let frame = f.kindName == Folder.tripKind ? s.frame(f.trip, line: f.shown, today: today) : nil
         let item = ShelfFolder(id: f.id.uuidString, name: f.shown, state: f.state == .closed ? "closed" : "kept", locked: locked, order: false,
-            next: n.map { FolderNext(yours: $0.yours, due: $0.by?.iso) }, activity: 0, newMails: 0, newMailAt: 0, stepAt: 0, lastMail: lm, busy: false, stopped: false,
+            next: n.map { FolderNext(yours: $0.yours, due: $0.by?.iso) }, activity: 0, newMails: f.fresh, newMailAt: 0, stepAt: 0, lastMail: lm, busy: false, stop: f.told.stop?.shown,
             changed: changed.map { Day($0, .current).iso }, kind: kind, tripFrom: frame?.first?.iso, tripTo: frame?.last?.iso, mails: s.inside.count,
             tripClosed: f.kindName == Folder.tripKind && f.trip.closed,
             refunded: s.given.contains { $0.kind == .money && $0.label == "refund" && $0.current },
@@ -164,8 +163,8 @@ enum FolderWords {
     }
     /// The line of a row on Chats. A locked folder does not say that its mails are read, or how many there are.
     static func shelf(_ item: ShelfFolder, busy b: FolderDesk.Busy?, today: Day, short: Bool) -> String {
-        guard !item.locked, let b else { return FolderShelfRules.stands(item, today: today.iso, short: short) }
-        return b.runs ? busy(b) : "Not finished. Open it to try again."
+        guard !item.locked, let b, b.runs else { return FolderShelfRules.stands(item, today: today.iso, short: short, above: true) }
+        return (FolderShelfRules.isNew(item) ? FolderShelfRules.newMails(item.newMails) + ". " : "") + busy(b)
     }
     static func busy(_ b: FolderDesk.Busy) -> String { !b.papers.isEmpty ? b.papers : b.looking ? "Looking for new mails" : b.of == 0 || b.done == b.of ? "Writing down where it stands" : "Read \(b.done) of \(mails(b.of))" }
 }
@@ -484,7 +483,7 @@ struct FolderRow: View {
             HStack(spacing: 14) {
                 // In large text the words need the line.
                 if !type.isAccessibilitySize { Image(systemName: locked ? "lock.fill" : "tray.full").font(.title3).foregroundStyle(Ink.text).accessibilityHidden(true) }
-                FolderLines(folder: folder, line: FolderWords.stands(folder, FolderState(folder.mails, folder.entries, cancels: folder.told.cancels), today: Day(.now, .current), short: type.isAccessibilitySize, locked: locked), locked: locked)
+                FolderLines(folder: folder, line: FolderWords.stands(folder, FolderState(folder.mails, folder.entries, cancels: folder.told.cancels), today: Day(.now, .current), short: type.isAccessibilitySize, locked: locked), locked: locked, isNew: !locked && folder.state == .kept && folder.fresh > 0)
                 Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(Ink.faint).accessibilityHidden(true)
             }
             .padding(.horizontal, 14).padding(.vertical, 12).frame(minHeight: 64).card().contentShape(.rect)
@@ -494,24 +493,27 @@ struct FolderRow: View {
 }
 private struct FolderLines: View {
     let folder: Folder, line: String, locked: Bool
+    /// The line tells of new mail, so it stands beside the mark of something new, as on a chat with an answer.
+    let isNew: Bool
     @Environment(\.dynamicTypeSize) private var type
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
             Text(locked ? HealthWords.lockedRow(folder.shown) : folder.shown).voice(.strong).fixedSize(horizontal: false, vertical: true)
-            if !line.isEmpty {
+            if !line.isEmpty { HStack(alignment: .firstTextBaseline, spacing: 8) {
+                if isNew { Lamp(color: Ink.green).firstLine(of: .smallStrong) }
                 if type.isAccessibilitySize, let cut = line.range(of: ", ") {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(String(line[..<cut.upperBound])).voice(.small, Ink.soft)
+                        words(String(line[..<cut.upperBound]))
                         Text(String(line[cut.upperBound...])).voice(.small, Ink.soft)
                     }.fixedSize(horizontal: false, vertical: true)
                 } else {
-                    Text(line).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
+                    words(line).fixedSize(horizontal: false, vertical: true)
                 }
-            }
-            if !locked, folder.state == .kept, folder.fresh > 0 { HStack(spacing: 8) { Lamp(color: Ink.amber); Text(FolderWords.news(folder.fresh)).voice(.smallStrong).fixedSize(horizontal: false, vertical: true) } }
+            } }
         }
         .multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
     }
+    private func words(_ s: String) -> some View { Text(s).voice(isNew ? .smallStrong : .small, isNew ? Ink.text : Ink.soft) }
 }
 
 /// One folder as the shared shelf rule sees it.
@@ -534,7 +536,8 @@ private struct FolderLines: View {
         newMails: fresh.count, newMailAt: Int64((fresh.map(\.at).max() ?? .distantPast).timeIntervalSince1970),
         stepAt: Int64((n?.entry?.at ?? .distantPast).timeIntervalSince1970),
         lastMail: s.inside.max { $0.at < $1.at }.map { Day($0.at, .current).iso },
-        busy: b?.runs == true, stopped: b != nil && b?.runs != true,
+        busy: b?.runs == true, stop: app.folders.stop(f),
+        lookedAt: f.isPeople || f.asksSome || f.checked.timeIntervalSince(f.created) < 1 ? nil : Int64(f.checked.timeIntervalSince1970),
         changed: changed.map { Day($0, .current).iso }, kind: kind,
         tripFrom: frame?.first?.iso, tripTo: frame?.last?.iso, orders: orders, mails: s.inside.count,
         tripClosed: f.kindName == Folder.tripKind && f.trip.closed,
@@ -559,7 +562,6 @@ struct FolderShelf: View {
 
     private var today: Day { Day(.now, .current) }
     private func shownOrder(_ rows: [ShelfFolder]) -> [ShelfFolder] {
-        guard home else { return rows }
         let order = held ?? rows.map(\.id)
         return rows.sorted { a, b in
             let x = order.firstIndex(of: a.id) ?? Int.max, y = order.firstIndex(of: b.id) ?? Int.max
@@ -591,12 +593,13 @@ struct FolderShelf: View {
                         .plainRow()
                     }
                     if !folders.isEmpty, tidyAvailable(app), !tidyIdle { tidyAllRow }
+                    faultLines(rule.faults)
                     ForEach(shownOrder(rule.rows)) { item in
                         if let f = byId[item.id] { row(f, item) }
                     }
                     if rule.allFolders > 0 {
                         Button { router.path.append(.folders) } label: {
-                            allRow(rule.countLine, rule.moreNeed)
+                            allRow(rule)
                         }
                         .buttonStyle(.plain)
                         .plainRow()
@@ -616,7 +619,8 @@ struct FolderShelf: View {
                 ForEach(groups, id: \.key) { g in
                     Section {
                         PlainSectionHeader(g.title).listRowSeparator(.hidden)
-                        let rows = g.key == "closed" && !whole && g.rows.count > 3 ? Array(g.rows.prefix(3)) : g.rows
+                        faultLines(g.faults)
+                        let sorted = shownOrder(g.rows), rows = g.key == "closed" && !whole && sorted.count > 3 ? Array(sorted.prefix(3)) : sorted
                         ForEach(rows) { item in
                             if let f = byId[item.id] { row(f, item) }
                         }
@@ -625,10 +629,37 @@ struct FolderShelf: View {
                                 .buttonStyle(WordButton(color: Ink.text)).plainRow()
                         }
                     }
+                    // A row changes its group when it must, but not its place among those that stay.
+                    .onAppear { if held == nil { held = groups.flatMap(\.rows).map(\.id) } }
+                    .onChange(of: router.path.last == .folders) { _, here in if here { held = groups.flatMap(\.rows).map(\.id) } }
                 }
             }
         }
     }
+
+    /// What a mailbox or the server wants, once above the folders that wait for it, with the way there.
+    @ViewBuilder private func faultLines(_ all: [FolderFault]) -> some View {
+        ForEach(all.prefix(FolderShelfRules.faultsShown), id: \.self) { f in
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                Lamp(color: Ink.amber).firstLine(of: .small)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(f.words).voice(.small).fixedSize(horizontal: false, vertical: true).padding(.top, 10)
+                    Button(f.action) { open(f) }.buttonStyle(WordButton()).accessibilityLabel(f.box.isEmpty ? f.action : "\(f.action). \(f.words)")
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .padding(.horizontal, 14).padding(.bottom, 4).background(Ink.raised, in: .rect(cornerRadius: 4)).plainRow().listRowSeparator(.hidden)
+        }
+        let more = FolderShelfRules.moreFaults(all)
+        if !more.isEmpty {
+            Button(more) { settings(.connections) }.buttonStyle(WordButton(color: Ink.text)).accessibilityLabel("\(more), open Connections").plainRow().listRowSeparator(.hidden)
+        }
+    }
+    private func open(_ f: FolderFault) {
+        if f.action == FolderShelfRules.signIn, let b = app.mail.all.first(where: { String($0.id) == f.box }) { router.signingIn = b }
+        else { settings(f.action == FolderShelfRules.settings ? .server : .connections) }
+    }
+    private func settings(_ at: ConnectionsFocus) { router.settingsFocus = at; router.showSettings = true }
 
     private var tidyIdle: Bool {
         if case .idle = app.folders.tidyAll { return true }
@@ -680,28 +711,33 @@ struct FolderShelf: View {
             Text("New folder").voice(.smallStrong, Ink.text).frame(minHeight: 44, alignment: .leading)
         }.buttonStyle(.plain)
     }
-    private func allRow(_ value: String, _ more: Int) -> some View {
-        return Group {
+    /// The count stands beside the title. Without room for all of it the closed ones go first, then it takes the line below.
+    private func allRow(_ rule: FolderHome) -> some View {
+        Group {
             if type.isAccessibilitySize {
                 VStack(alignment: .leading, spacing: 2) {
-                    HStack(spacing: 12) {
-                        Text("All folders").voice(.strong).lineLimit(2).minimumScaleFactor(0.7)
-                        Spacer(minLength: 8)
-                        Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(Ink.faint).accessibilityHidden(true)
-                    }
-                    Text(value).voice(.small, more > 0 ? Ink.amberText : Ink.soft)
+                    allTitle(nil, rule)
+                    ViewThatFits(in: .horizontal) { count(rule.countLine, rule); count(rule.countShort, rule) }
                 }
             } else {
-                HStack(spacing: 12) {
-                    Text("All folders").voice(.strong).lineLimit(2).minimumScaleFactor(0.7)
-                    Spacer(minLength: 8)
-                    Text(value).voice(.small, more > 0 ? Ink.amberText : Ink.soft)
-                    Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(Ink.faint).accessibilityHidden(true)
+                ViewThatFits(in: .horizontal) {
+                    allTitle(rule.countLine, rule)
+                    allTitle(rule.countShort, rule)
+                    VStack(alignment: .leading, spacing: 2) { allTitle(nil, rule); count(rule.countShort, rule) }
                 }
             }
         }
-        .frame(minHeight: 48).contentShape(.rect)
+        .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading).contentShape(.rect)
     }
+    private func allTitle(_ value: String?, _ rule: FolderHome) -> some View {
+        HStack(spacing: 12) {
+            Text("All folders").voice(.strong)
+            Spacer(minLength: 8)
+            if let value { count(value, rule) }
+            Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(Ink.faint).accessibilityHidden(true)
+        }
+    }
+    private func count(_ value: String, _ rule: FolderHome) -> some View { Text(value).voice(.small, rule.moreNeed > 0 ? Ink.amberText : Ink.soft) }
     private func allSpoken(_ value: String) -> String {
         "All folders, \(value). Button"
     }
@@ -759,12 +795,12 @@ struct FolderShelf: View {
             Button { router.path.append(.folder(f.id)) } label: {
                 HStack(spacing: 12) {
                     if !type.isAccessibilitySize { Image(systemName: locked ? "lock.fill" : "tray.full").foregroundStyle(Ink.soft).frame(minWidth: 24).accessibilityHidden(true) }
-                    FolderLines(folder: f, line: line(f, item), locked: locked)
+                    FolderLines(folder: f, line: line(f, item), locked: locked, isNew: FolderShelfRules.isNew(item))
                 }
                 .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading).contentShape(.rect)
             }
             .buttonStyle(.plain).accessibilityElement(children: .combine)
-            .accessibilityLabel(FolderWords.spokenRow(f.shown, line(f, item), fresh: f.state == .kept ? f.fresh : 0, locked: locked))
+            .accessibilityLabel(FolderWords.spokenRow(f.shown, line(f, item), locked: locked))
             .accessibilityActions {
                 if locked {
                     Button(HealthWords.unlock) { Task { _ = await app.lock.unlock() } }

@@ -1,7 +1,7 @@
 import SwiftData
 import SwiftUI
 
-/// All folders, in the order that matters: those that need the person, the rest open, then closed.
+/// All folders, in the order that matters: those that need the person, those with new mail, the rest open, then closed.
 struct FoldersPage: View {
     @Environment(AppModel.self) private var app
     @Environment(Router.self) private var router

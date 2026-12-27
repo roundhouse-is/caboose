@@ -109,6 +109,8 @@ nonisolated struct FolderTold: Codable, Equatable, Sendable {
     var backOn = ""
     /// There were more of them than one look takes, so only the newest are in. The page says so.
     var backMore = false
+    /// What stopped the last look, until one goes through. Nil when all is well.
+    var stop: LookStop?
 
     private static let most = 40
     private static func newest(_ d: [String: String]) -> [String: String] {
@@ -153,6 +155,7 @@ nonisolated struct FolderTold: Codable, Equatable, Sendable {
         added = try c.get(.added, [])
         looked = try c.get(.looked, [:])
         backTries = try c.get(.backTries, 0); backOn = try c.get(.backOn, ""); backMore = try c.get(.backMore, false)
+        stop = try c.decodeIfPresent(LookStop.self, forKey: .stop)
     }
     init(_ text: String) { self = (try? JSONDecoder().decode(Self.self, from: Data(text.utf8))) ?? Self() }
     var text: String { self == Self() ? "" : (try? JSONEncoder().encode(self)).map { String(decoding: $0, as: UTF8.self) } ?? "" }

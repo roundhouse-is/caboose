@@ -51,6 +51,7 @@ final class BillLook {
         if kept != nil { dropSenders() }
         if open.isEmpty, out.isEmpty, let f = kept { f.checked = at }
         w.save()
+        w.silent.ids.formUnion(errors.filter { ($0.value as? MailFault)?.kind != .noSearch }.keys)
         if !errors.isEmpty, errors.count == use.count {
             if use.count == 1, let e = errors.values.first { throw e }
             throw ToolFault(use.map { "\($0.address): \(why(errors[$0.id]!))" }.joined(separator: ". ") + ".")

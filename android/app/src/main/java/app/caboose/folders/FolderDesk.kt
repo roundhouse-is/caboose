@@ -10,6 +10,7 @@ import app.caboose.mail.Full
 import app.caboose.mail.MailException
 import app.caboose.mail.MailHub
 import app.caboose.mail.MailName
+import app.caboose.mail.MailRoute
 import app.caboose.mail.MailToolException
 import app.caboose.ui.FolderReadStatus
 import app.caboose.ui.ReadStatus
@@ -29,7 +30,15 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -175,14 +184,68 @@ object FolderDesk {
     internal suspend fun idle() = jobs.children.forEach { it.join() }
 
     /** Opens the page of a folder, or the person asks for it [now]: looks for new mails, reads them, and goes on where the app was closed. */
-    fun look(ctx: Context, id: Long, now: Boolean = false): Job = run(ctx, id) { w, said ->
+    fun look(ctx: Context, id: Long, now: Boolean = false): Job { val asked = Asked(); return run(ctx, id, asked) { w, said ->
         if (now) FolderFiles.clearRests(ctx, id)
-        if (!ReadLine.lookRuns(MailHub.linkedAll(ctx).isNotEmpty())) ""
+        if (!ReadLine.lookRuns(MailHub.linkedAll(ctx).isNotEmpty())) { asked.mail = true; "" }
         else if (w.due(id, now)) {
+            asked.mail = true
             said(FolderBusy(looking = true))
             try { w.look(id) { n, of -> FolderReadStatus.set(id, ReadStatus(ReadState.READING, count = n, of = of)) }.joinToString(" ") } catch (e: MailToolException) { e.message.orEmpty() } catch (e: MailException) { if (e.fault == Fault.Offline) "Your mailbox could not be reached." else e.message.orEmpty() }
         } else ""
+    } }
+
+    /** Whether a run asked the mailboxes, or there is none to ask. Only then it can end or count what kept a look from them. */
+    private class Asked { @Volatile var mail = false }
+
+    /** The mailboxes that want a sign-in, by their names on the screen. */
+    fun signedOut(ctx: Context): List<FolderBox> {
+        val all = MailHub.linkedAll(ctx)
+        return all.filter { it.trouble == MailRoute.NEEDS_SIGN_IN && it.store.value.read }.map { FolderBox(it.id, it.named(all)) }
     }
+
+    /** Every mailbox by its name on the screen, and those [out] of them that want a sign-in. */
+    data class Boxes(val all: List<FolderBox>, val out: List<FolderBox>)
+    fun boxes(ctx: Context): Boxes = MailHub.linkedAll(ctx).let { l -> Boxes(l.map { FolderBox(it.id, it.named(l)) }, signedOut(ctx)) }
+
+    /** The same, again with every change of a mailbox. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun boxesNow(ctx: Context): Flow<Boxes> = MailHub.accounts(ctx).flow
+        .flatMapLatest { l -> if (l.isEmpty()) flowOf(Unit) else combine(l.map { it.store.flow }) {} }.map { boxes(ctx) }.distinctUntilChanged().flowOn(Dispatchers.IO)
+
+    /** Those of [out] that folder [f] needs. */
+    fun wantedBy(f: Folder, out: List<FolderBox>): List<FolderBox> =
+        if (f.state != Folder.KEPT || f.isPeople) emptyList() else if (f.asksSome) f.boxIds().let { own -> out.filter { it.id in own } } else out
+
+    /** Keeps what stopped the run of folder [id], or that nothing did, see [LookStop]. */
+    private suspend fun keepStop(ctx: Context, id: Long, looked: Boolean, fault: String, e: Throwable? = null, silent: Set<String> = emptySet()) {
+        val out = dao(ctx).one(id)?.let { wantedBy(it, signedOut(ctx)).firstOrNull()?.name }
+        val network = PackSky.online(ctx)
+        val server = e?.let { LookStop.ofServer(it, network) }
+        val why = when {
+            server != null && (out == null || LookStop.ofServer(server)) -> server to ""
+            out != null -> LookStop.SIGN_IN to out
+            fault.isNotEmpty() && looked -> (if (network) LookStop.MAIL else LookStop.OFFLINE) to ""
+            else -> null
+        }
+        tellStop(ctx, id) { was -> if (why != null) LookStop.after(was, why.first, why.second, System.currentTimeMillis(), if (why.first == LookStop.MAIL) silent.sorted() else emptyList()) else was?.takeIf { it.ofMail && !looked } }
+    }
+
+    private suspend fun tellStop(ctx: Context, id: Long, stop: (LookStop?) -> LookStop?) = FolderWork.writing.withLock {
+        val d = dao(ctx); val t = FolderTold.of(d.one(id) ?: return@withLock); val now = stop(t.stop)
+        if (now != t.stop) d.setTold(id, FolderTold.write(t.copy(stop = now)))
+    }
+
+    /** Folders whose mailbox was signed out since say so without a look, which could not be made. */
+    suspend fun noteSignedOut(ctx: Context) {
+        val all = signedOut(ctx); if (all.isEmpty()) return
+        for (f in dao(ctx).keptOnce()) {
+            val out = wantedBy(f, all).firstOrNull()?.name ?: continue
+            if (FolderTold.of(f).stop?.let { it.ofServer || it.why == LookStop.SIGN_IN && it.who == out } != true) tellStop(ctx, f.id) { LookStop.after(it, LookStop.SIGN_IN, out, System.currentTimeMillis()) }
+        }
+    }
+
+    /** What stopped one folder stops [others] too, so they are not tried for it. */
+    internal suspend fun alsoStopped(ctx: Context, others: List<Long>, why: String) = others.forEach { id -> tellStop(ctx, id) { LookStop.after(it, why, "", System.currentTimeMillis()) } }
 
     /** Closes a folder and records the day it was closed. */
     suspend fun close(ctx: Context, id: Long) = FolderWork.writing.withLock {
@@ -444,7 +507,7 @@ object FolderDesk {
     }
 
     /** Does [step], which gives what kept it from the mailbox, and then reads what is not read yet. One at a time for each folder. */
-    private fun run(ctx: Context, id: Long, step: suspend (FolderWork, (FolderBusy) -> Unit) -> String): Job {
+    private fun run(ctx: Context, id: Long, asked: Asked = Asked(), step: suspend (FolderWork, (FolderBusy) -> Unit) -> String): Job {
         val app = ctx.applicationContext
         fun said(b: FolderBusy?) = busy.update { if (b == null) it - id else it + (id to b) }
         return ContextEngine.scope.launch(jobs) {
@@ -460,12 +523,13 @@ object FolderDesk {
                     RentalDesk.look(app, w, id)
                     FolderFiling.soon(app)
                     if (dao(app).one(id)?.kind == Folder.BILLS) syncBillsReadStatus(app, id)
+                    keepStop(app, id, asked.mail, fault, silent = w.silent)
                     said(if (fault.isEmpty()) null else FolderBusy(fault = fault, mail = true))
                 }
                 catch (e: CancellationException) { said(null); throw e }
-                catch (e: Exception) { said(FolderBusy(fault = e.told("The mails could not be read."))) }
+                catch (e: Exception) { keepStop(app, id, asked.mail, "", e); said(FolderBusy(fault = e.told("The mails could not be read."))) }
                 // An error of the app is no reason to end it. The mail that caused it is marked, see FolderWork.read.
-                catch (e: Throwable) { said(FolderBusy(fault = "The mails could not be read.")) }
+                catch (e: Throwable) { keepStop(app, id, asked.mail, "", e); said(FolderBusy(fault = "The mails could not be read.")) }
             }
         }
     }

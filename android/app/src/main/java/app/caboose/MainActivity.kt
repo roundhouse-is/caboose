@@ -143,7 +143,7 @@ class CabooseApp : Application() {
         app.caboose.agent.ContextEngine.scope.launch { runCatching { app.caboose.shop.WaitingJob.resume(this@CabooseApp) }; runCatching { app.caboose.shop.PriceWatches.resume(this@CabooseApp) } }
         runCatching {
             getSystemService(android.net.ConnectivityManager::class.java).registerDefaultNetworkCallback(object : android.net.ConnectivityManager.NetworkCallback() {
-                override fun onAvailable(network: android.net.Network) { app.caboose.agent.ContextEngine.scope.launch { runCatching { app.caboose.shop.WaitingJob.resume(this@CabooseApp) }; runCatching { app.caboose.shop.PriceWatches.resume(this@CabooseApp) } } }
+                override fun onAvailable(network: android.net.Network) { app.caboose.folders.FolderWatch.wake(this@CabooseApp); app.caboose.agent.ContextEngine.scope.launch { runCatching { app.caboose.shop.WaitingJob.resume(this@CabooseApp) }; runCatching { app.caboose.shop.PriceWatches.resume(this@CabooseApp) } } }
             })
         }
         app.caboose.shop.ShopCheckRunner.schedule(this)
@@ -186,7 +186,9 @@ class MainActivity : ComponentActivity() {
     /** Set while the app shows its screens. Returns whether the shortcut did something. */
     private var shortcuts: ((Shortcut) -> Boolean)? = null
 
-    override fun onStart() { super.onStart(); app.caboose.computer.ComputerBuild.real?.front(); app.caboose.folders.PeopleDesk.open(applicationContext) }
+    override fun onStart() { super.onStart(); app.caboose.computer.ComputerBuild.real?.front(); app.caboose.folders.PeopleDesk.open(applicationContext)
+        app.caboose.folders.FolderWatch.wake(applicationContext)
+    }
     /** A screen that is only turned leaves nothing. */
     override fun onStop() { if (!isChangingConfigurations) app.caboose.computer.ComputerBuild.real?.away(); super.onStop() }
 

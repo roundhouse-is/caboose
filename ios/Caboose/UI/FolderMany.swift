@@ -172,6 +172,8 @@ struct ConversationRow: View {
     var locked: String? = nil
     /// All of its folder, for the papers of a mail without words.
     var mails: [FolderMail] = []
+    /// How many of its mails came since the last visit.
+    var fresh = 0
     private static let shortMonths = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
     private static func shortMailDay(_ at: Date, now: Date = .now) -> String {
         let d = Day(at, .current), t = Day(now, .current)
@@ -183,15 +185,16 @@ struct ConversationRow: View {
         let first = mailLine.map { $0(latest) } ?? (latest.why == .unreadable ? "" : ManyWords.opening(latest, t.mails.filter { $0.at < latest.at }, mails))
         let date = (shortDates ? Self.shortMailDay(latest.at) : FolderWords.day(latest.at)).replacingOccurrences(of: " ", with: "\u{00A0}")
         let who = [ManyWords.who(t), t.mails.count > 1 ? ManyWords.count(t) : nil, date].compactMap(\.self).joined(separator: ", ")
-        let title = locked ?? (t.subject.isBlank ? "No subject" : t.subject)
+        let title = locked ?? (t.subject.isBlank ? "No subject" : t.subject), new = fresh > 0 ? FolderShelfRules.newMails(fresh) : ""
         VStack(alignment: .leading, spacing: 3) {
             Text(title).voice(.strong)
+            if locked == nil, !new.isEmpty { HStack(alignment: .firstTextBaseline, spacing: 8) { Lamp(color: Ink.green).firstLine(of: .smallStrong); Text(new).voice(.smallStrong) } }
             if locked == nil { Text(who).voice(.small, Ink.soft) }
             if locked == nil, !first.isEmpty { Text(mailLine != nil ? BillCasePage.keep(first) : first).voice(.body, Ink.soft).padding(.top, 4).fixedSize(horizontal: false, vertical: true) }
         }
         .multilineTextAlignment(.leading).frame(maxWidth: .infinity, minHeight: 48, alignment: .leading).contentShape(.rect)
         // The subject is cut on the screen, never for VoiceOver.
-        .accessibilityElement(children: .ignore).accessibilityLabel((locked == nil ? [title, who, first] : [title]).filter { !$0.isEmpty }.joined(separator: ". "))
+        .accessibilityElement(children: .ignore).accessibilityLabel((locked == nil ? [title, new, who, first] : [title]).filter { !$0.isEmpty }.joined(separator: ". "))
     }
 }
 

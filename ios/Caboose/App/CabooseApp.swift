@@ -15,6 +15,8 @@ extension ChatModel: Hashable {
     }
     var showSettings = false
     var settingsFocus: ConnectionsFocus? = nil
+    /// The mailbox to sign in to again, over any page.
+    var signingIn: Mailbox?
     var live: LiveModel?
     let app: AppModel
     enum Page: Hashable { case files, timetable, run(Int), watch(UUID), chat(ChatModel), folder(UUID), mail(FolderPlace), newFolder, bill(BillPlace), bills(BillsPlace), people(PeoplePlace), pack(UUID), folders, work(UUID), /** One folder, or all of them. */ tidy(UUID?) }
@@ -851,6 +853,7 @@ struct RootView: View {
         .fullScreenCover(item: $router.live) { LiveView(live: $0) }
         .sheet(item: Binding(get: { app.parcels.open }, set: { app.parcels.open = $0 })) { ParcelPage(at: $0) }
         .sheet(isPresented: $mailDraft) { AddMailView() }
+        .sheet(item: $router.signingIn) { AddMailView(old: $0) }
         .alert("Read your calendar?", isPresented: Binding(get: { consent.asking }, set: { if !$0 { consent.answer(false) } })) {
             Button("Not now", role: .cancel) { consent.answer(false) }
             Button("Allow") { consent.answer(true) }
@@ -865,8 +868,9 @@ struct RootView: View {
             switch now { case .active: lines.front(); case .background: lines.away(); default: lines.covered() }
         }
         #endif
-        .onChange(of: app.link) { if app.link == .ok { router.readPeople(); app.shop.waiting.kick(); app.shop.resumeWatches(); Task { await router.timetable.wake(); await app.backups.wake() } } }
+        .onChange(of: app.link) { if app.link == .ok { router.readPeople(); app.shop.waiting.kick(); app.shop.resumeWatches(); Task { await router.timetable.wake(); await app.backups.wake() }; app.folders.wake(back: true) } }
         .onChange(of: app.research.up) { if app.research.up { app.research.wake() } }
+        .onChange(of: app.mail.all.filter { !app.mail.works($0) }.map(\.id)) { app.folders.wake() }
         .onChange(of: ComputerShelf.shared.computers?.map(\.id)) { app.settleComputers() }
         .onChange(of: phase) { _, now in
             if now == .active { router.receive(); Bell.clear(); Task { await app.phone.look(); await app.near.look(); await router.askNoticesIfDue(); await app.shop.waiting.resume() } }
@@ -877,7 +881,7 @@ struct RootView: View {
             if now == .active, app.research.up { app.research.wake() }
             if now == .active, ComputerSwitch.on { ComputerShelf.shared.load(); Task { await ComputerShelf.shared.wake() } }
             if now == .active { app.settleComputers() }
-            if now == .active { Task { await app.backups.wake() }; app.mem.wake(); Task { await app.folders.pass(); router.timetable.plan(); await router.askNoticesIfDue() } }
+            if now == .active { Task { await app.backups.wake() }; app.mem.wake(); Task { await app.folders.pass(); app.folders.wake(); router.timetable.plan(); await router.askNoticesIfDue() } }
             #if DEBUG
             let seededPages = Debug.pagesSeed != nil || Debug.partsSeed != nil || Debug.browserSeed != nil || Debug.orderSeed != nil || ShopDebug.seed != nil || Debug.healthSeed != nil || Debug.navSeed == "chats" || Debug.tripSeeds.contains(Debug.navSeed ?? "") || Debug.shellSeed != nil
             #else

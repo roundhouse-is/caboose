@@ -89,6 +89,28 @@ class OnBallDaoTest {
         assertTrue(others.isNotEmpty())
     }
 
+    /** Two folders whose next step is the other side's: one has a mail that nobody saw. What stopped a look is kept with the folder, see [LookStopTest]. */
+    @Test fun aFolderSaysWhyItStandsOnTopAndOpeningItClearsTheNewMail() = runBlocking {
+        val at = 1_773_000_000_000L; val day = 86_400_000L
+        suspend fun folder(name: String): Long {
+            val id = dao.insert(Folder(name = name, state = Folder.KEPT, createdAt = at, checkedAt = at, seenAt = at, said = Folder.NONE))
+            dao.insertEntries(listOf(FolderEntry(folderId = id, kind = "step", who = "them", words = "Send the quote", quote = "We send the quote", source = FolderEntry.ADDED, sourceId = 0, at = at)))
+            return id
+        }
+        val mailed = folder("Boiler repair"); val stopped = folder("Garden fence")
+        dao.insertMail(FolderMail(folderId = mailed, account = "1", box = "all", uid = 1, messageId = "<q@kestrel.example>", sender = "service@kestrel.example",
+            subject = "Your quote", at = at + day, text = "The quote comes soon.", place = FolderMail.IN, readAt = at + day))
+        suspend fun item(id: Long, busy: FolderBusy? = null) = app.caboose.ui.folderItemOf(dao.one(id)!!, dao.mailsOnce(id), dao.entriesOnce(id), today, busy = busy)
+        fun stands(i: FolderItem) = FolderShelfRules.stands(i, today.toString(), short = false)
+        assertEquals("New mail, their turn", stands(item(mailed)))
+        assertEquals("Their turn", stands(item(stopped, FolderBusy(fault = "Your mailbox could not be reached."))))
+        assertEquals("Their turn", stands(item(stopped, FolderBusy(looking = true))))
+        // The page of the folder sets this when it is opened.
+        dao.setSeen(mailed, dao.mailsOnce(mailed).maxOf { it.news })
+        assertEquals("Their turn", stands(item(mailed)))
+        assertNull(FolderShelfRules.rank(item(mailed), today.toString()))
+    }
+
     /** What the person gets of a stored folder at a time of the phone. */
     private class Shown(val state: FolderState, val trip: FolderTrip, val terms: AgreementTerms.Result, val now: java.time.Instant, val today: LocalDate, val card: MomentCard.Card?) {
         /** What Chats says of the folder. */

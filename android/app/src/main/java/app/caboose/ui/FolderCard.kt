@@ -24,6 +24,8 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -141,13 +143,13 @@ object FolderWords {
         if (why.isEmpty()) "${from(m)}, ${day(m.at)}"
         else listOf(if (m.own) "You" else BillMail.tidyWho(m.senderName), day(m.at)).filter { it.isNotBlank() }.joinToString(", ")
     /** Where a folder stands, in one line: whose turn and by when, else the day of the last mail. */
-    fun stands(f: Folder, s: FolderState, today: LocalDate = LocalDate.now(), short: Boolean = false): String {
+    fun stands(f: Folder, s: FolderState, today: LocalDate = LocalDate.now(), short: Boolean = false, /** How many mails came since the last visit. */ fresh: Int = 0): String {
         val n = s.next
         val changedAt = maxOf(s.timeline.maxOfOrNull { it.at } ?: 0L, s.papers.maxOfOrNull { it.at } ?: 0L)
         val kind = kindOf(f, f.name == ShopDesk.NAME)
         val trip = if (f.kind == Folder.TRIP) s.frame(TripData.of(f.trip), f.shown, today) else null
         val item = FolderItem(
-            id = f.id.toString(), name = f.shown, state = if (f.state == Folder.CLOSED) "closed" else "kept",
+            id = f.id.toString(), name = f.shown, state = if (f.state == Folder.CLOSED) "closed" else "kept", newMails = fresh, stop = FolderTold.of(f).stop?.shown,
             next = n?.let { FolderNext(it.yours, it.by?.toString()) },
             lastMail = s.inside.maxByOrNull { it.at }?.let { Instant.ofEpochMilli(it.at).atZone(ZoneId.systemDefault()).toLocalDate().toString() },
             changed = changedAt.takeIf { it > 0 }?.let { Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).toLocalDate().toString() },
@@ -182,6 +184,7 @@ object FolderWords {
 internal fun folderItemOf(
     f: Folder, mails: List<FolderMail>, entries: List<FolderEntry>, today: LocalDate,
     locked: Boolean = false, busy: FolderBusy? = null, shopping: Boolean = false, orders: Int = 0,
+    /** The mailboxes now, null while they are not known. */ boxes: FolderDesk.Boxes? = null,
 ): FolderItem {
     val state = FolderState(mails, entries, cancels = FolderTold.of(f).cancels)
     val counted = FolderPapers.counted(mails, entries)
@@ -198,7 +201,10 @@ internal fun folderItemOf(
         newMails = fresh.size, newMailAt = fresh.maxOfOrNull { it.at } ?: 0L,
         stepAt = n?.entry?.at ?: 0L,
         lastMail = state.inside.maxByOrNull { it.at }?.let { Instant.ofEpochMilli(it.at).atZone(ZoneId.systemDefault()).toLocalDate().toString() },
-        busy = busy != null && busy.running, stopped = busy != null && !busy.running,
+        busy = busy != null && busy.running,
+        stop = FolderStop.now(FolderTold.of(f).stop?.shown, boxes?.let { FolderDesk.wantedBy(f, it.out) }, boxes?.all.orEmpty()),
+        // A new folder has the time of its making there, without a look.
+        lookedAt = if (f.isPeople || f.asksSome || f.checkedAt - f.createdAt < 1_000) 0 else f.checkedAt,
         changed = changedAt.takeIf { it > 0 }?.let { Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).toLocalDate().toString() },
         kind = kind,
         tripFrom = trip?.first?.toString(), tripTo = trip?.last?.toString(),
@@ -498,9 +504,9 @@ fun FolderRow(f: Folder, mails: List<FolderMail>, entries: List<FolderEntry>, on
     val settings by Prefs.get(ctx).flow.collectAsStateWithLifecycle()
     val locked = f.kind == Folder.HEALTH && AppLock.applies(ctx) && AppLock.shut(ctx)
     val today = LocalDate.now(); val big = bigText()
-    val line = if (locked) "" else remember(f.state, f.told, mails, entries, today, big) { FolderWords.stands(f, FolderState(mails, entries, cancels = FolderTold.of(f).cancels), today, big) }
-    val news = if (locked) "" else FolderState.fresh(mails, f.seenAt).size.let { if (it == 0) "" else if (it == 1) "1 new mail" else "$it new mails" }
-    DocumentCard(if (locked) HealthWords.lockedLibrary(f.shown) else f.shown, line, icon = Ic.Library, news = news) { onPage(f.id) }
+    val fresh = if (locked || f.state == Folder.CLOSED) 0 else FolderState.fresh(mails, f.seenAt).size
+    val line = if (locked) "" else remember(f.state, f.told, mails, entries, today, big, fresh) { FolderWords.stands(f, FolderState(mails, entries, cancels = FolderTold.of(f).cancels), today, big, fresh) }
+    DocumentCard(if (locked) HealthWords.lockedLibrary(f.shown) else f.shown, line, icon = Ic.Library, isNew = fresh > 0) { onPage(f.id) }
 }
 
 internal const val PEOPLE_CLOSE = "It stays here to read. Nothing can be added"
@@ -527,6 +533,7 @@ fun FolderShelf(home: Boolean = true, modifier: Modifier = Modifier, snack: Snac
     val allMails by remember { dao.shelfMails().map { it as List<FolderMail>? } }.collectAsStateWithLifecycle(null)
     val allEntries by remember { dao.shelfEntries().map { it as List<FolderEntry>? } }.collectAsStateWithLifecycle(null)
     val busy by FolderDesk.busy.collectAsStateWithLifecycle(emptyMap())
+    val boxes by remember { FolderDesk.boxesNow(ctx).map { it as FolderDesk.Boxes? } }.collectAsStateWithLifecycle(null)
     val shopDao = remember { ShopDesk.dao(ctx) }
     val shoppingIds by remember { shopDao.shoppingFolderIds() }.collectAsStateWithLifecycle(emptyList())
     val orderParents by remember { shopDao.orderParents() }.collectAsStateWithLifecycle(emptyList())
@@ -541,17 +548,16 @@ fun FolderShelf(home: Boolean = true, modifier: Modifier = Modifier, snack: Snac
     val shoppingSet = remember(shoppingIds) { shoppingIds.toSet() }
     val orderCounts = remember(orderParents) { orderParents.groupingBy { it }.eachCount() }
     val shut = AppLock.applies(ctx) && AppLock.shut(ctx)
-    val items = remember(l, mailsBy, entriesBy, busy, today, shoppingSet, orderCounts, shut, lockRevision, settings.lockOn) {
+    val items = remember(l, mailsBy, entriesBy, busy, boxes, today, shoppingSet, orderCounts, shut, lockRevision, settings.lockOn) {
         l.map { f ->
             folderItemOf(
                 f, mailsBy[f.id].orEmpty(), entriesBy[f.id].orEmpty(), today,
                 locked = f.kind == Folder.HEALTH && shut,
-                busy = busy[f.id], shopping = f.id in shoppingSet, orders = orderCounts[f.id] ?: 0,
+                busy = busy[f.id], shopping = f.id in shoppingSet, orders = orderCounts[f.id] ?: 0, boxes = boxes,
             )
         }
     }
     val byId = remember(l) { l.associateBy { it.id } }
-    val itemById = remember(items) { items.associateBy { it.id } }
     val rule = remember(items, big, home) {
         if (home) null else FolderShelfRules.page(items, today.toString())
     }
@@ -563,14 +569,16 @@ fun FolderShelf(home: Boolean = true, modifier: Modifier = Modifier, snack: Snac
         val order = held.value.orEmpty()
         hr.rows.sortedBy { r -> order.indexOf(r.id).takeIf { it >= 0 } ?: Int.MAX_VALUE }
     }.orEmpty()
+    // The page too: a row changes its group when it must, but not its place among those that stay.
+    val heldPage = remember { mutableStateOf<Map<String, Int>?>(null) }
+    if (heldPage.value == null && shelfLoaded && rule != null) heldPage.value = rule.flatMap { it.rows }.withIndex().associate { (i, r) -> r.id to i }
     var whole by rememberSaveable { mutableStateOf(false) }
     var renaming by remember { mutableStateOf<Folder?>(null) }
     var sharing by remember { mutableStateOf<Folder?>(null) }
     val tidy: TidyHeld = viewModel()
     val density = LocalDensity.current
-    @Composable fun drawRow(f: Folder) {
+    @Composable fun drawRow(f: Folder, item: FolderItem) {
         key(f.id) {
-            val mails = mailsBy[f.id].orEmpty(); val entries = entriesBy[f.id].orEmpty()
             val menu = remember { mutableStateOf(false) }
             val locked = f.kind == Folder.HEALTH && AppLock.applies(ctx) && AppLock.shut(ctx)
             fun deleteNow() = scope.launch {
@@ -589,7 +597,7 @@ fun FolderShelf(home: Boolean = true, modifier: Modifier = Modifier, snack: Snac
                 MsgAction("Share as PDF", note = "One document. You see it first") { scope.launch { val m = holdsPrivate(ctx, f); AppLockUi.unlocked(ctx, m, PrivateWords.UNLOCK) { sharing = f } } }.takeUnless { f.isPeople },
                 MsgAction("Delete folder", note = if (f.isPeople) PEOPLE_DELETE else "Your mailbox and chats stay as they are") { deleteNow() },
             )
-            FolderShelfRow(f, itemById[f.id.toString()]!!, mails, actions, { renaming = f }, menu)
+            FolderShelfRow(f, item, actions, { renaming = f }, menu)
         }
     }
     val shelfBody: @Composable (Modifier) -> Unit = { m ->
@@ -615,34 +623,19 @@ fun FolderShelf(home: Boolean = true, modifier: Modifier = Modifier, snack: Snac
                 OutlineButton("New folder") { newFolder() }
             } }
             if (l.isNotEmpty() && tidyAvailable(ctx) && TidyAllRun.state !is TidyAllState.Idle) TidyAllRow { tidy.begin() }
-            homeRows.forEach { item -> byId[item.id.toLongOrNull()]?.let { f -> drawRow(f) } }
+            FaultLines(homeRule?.faults.orEmpty())
+            homeRows.forEach { item -> byId[item.id.toLongOrNull()]?.let { f -> drawRow(f, item) } }
             if ((homeRule?.allFolders ?: 0) > 0) {
-                val more = homeRule!!.moreNeed
-                val value = homeRule.countLine
-                val spoken = "All folders, $value. Button"
-                val big = bigText()
-                Box(Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(CardShape).background(C.surface).border(2.dp, C.line, CardShape)
-                    .clickable(role = Role.Button) { Links.wanted.value = Place.Folders }
-                    .semantics(mergeDescendants = true) { contentDescription = spoken }.padding(horizontal = 14.dp, vertical = 12.dp)) {
-                    if (big) Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text("All folders", style = T.bold, color = C.text, modifier = Modifier.weight(1f))
-                            Image(rememberVectorPainter(Ic.Chevron), null, colorFilter = ColorFilter.tint(C.text3), modifier = Modifier.size(16.dp))
-                        }
-                        Text(value, style = if (more > 0) T.bold else T.small, color = if (more > 0) C.amberText else C.text2)
-                    } else Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text("All folders", style = T.bold, color = C.text, modifier = Modifier.weight(1f))
-                        Text(value, style = if (more > 0) T.bold else T.small, color = if (more > 0) C.amberText else C.text2)
-                        Image(rememberVectorPainter(Ic.Chevron), null, colorFilter = ColorFilter.tint(C.text3), modifier = Modifier.size(16.dp))
-                    }
-                }
+                AllFoldersRow(homeRule!!) { Links.wanted.value = Place.Folders }
             }
         } else {
             if (l.isNotEmpty() && tidyAvailable(ctx)) TidyAllRow { tidy.begin() }
             rule.orEmpty().forEach { g -> key(g.key) {
                 Section(g.title, modifier = Modifier.padding(top = if (g.key == "needs") 4.dp else 12.dp, bottom = 4.dp))
-                val rows = if (g.key == "closed" && !whole && g.rows.size > 3) g.rows.take(3) else g.rows
-                rows.forEach { item -> byId[item.id.toLongOrNull()]?.let { f -> drawRow(f) } }
+                FaultLines(g.faults)
+                val sorted = g.rows.sortedBy { heldPage.value?.get(it.id) ?: Int.MAX_VALUE }
+                val rows = if (g.key == "closed" && !whole && sorted.size > 3) sorted.take(3) else sorted
+                rows.forEach { item -> byId[item.id.toLongOrNull()]?.let { f -> drawRow(f, item) } }
                 if (g.key == "closed" && rows.size < g.rows.size) TextAction("Show ${g.rows.size - rows.size} more closed", C.text) { whole = true }
             } }
         }
@@ -676,6 +669,52 @@ fun FolderShelf(home: Boolean = true, modifier: Modifier = Modifier, snack: Snac
                     }
                 }, onOpenFolder = toPage, onOpenMail = { fid, _ -> toPage(fid) })
             }
+        }
+    }
+}
+
+/** What a mailbox or the server wants, once above the folders that wait for it, with the way there. */
+@Composable
+private fun FaultLines(all: List<FolderFault>) {
+    all.take(FolderShelfRules.FAULTS_SHOWN).forEach { f ->
+        key(f.box, f.words) {
+            Box(Modifier.clip(CardShape)) {
+                Notice(C.amberBg, C.amber, { Text(f.words, style = T.small, color = C.text) }) {
+                    TextAction(f.action, C.text, if (f.box.isEmpty()) f.action else "${f.action}. ${f.words}") { Links.wanted.value = when (f.action) {
+                        FolderShelfRules.SIGN_IN -> Place.Mail(f.box)
+                        FolderShelfRules.CONNECTIONS -> Place.Connections()
+                        else -> Place.Settings()
+                    } }
+                }
+            }
+        }
+    }
+    FolderShelfRules.moreFaults(all).let { if (it.isNotEmpty()) TextAction(it, C.text, "$it, open Connections") { Links.wanted.value = Place.Connections() } }
+}
+
+/** The count stands beside the title. Without room for all of it the closed ones go first, then it takes the line below. */
+@Composable
+private fun AllFoldersRow(rule: FolderHome, onOpen: () -> Unit) {
+    val big = bigText()
+    val needs = rule.moreNeed > 0
+    val style = if (needs) T.bold else T.small
+    val measure = rememberTextMeasurer()
+    BoxWithConstraints(Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(CardShape).background(C.surface).border(2.dp, C.line, CardShape)
+        .clickable(role = Role.Button, onClick = onOpen)
+        .semantics(mergeDescendants = true) { contentDescription = "All folders, ${rule.countLine}. Button" }.padding(horizontal = 14.dp, vertical = 12.dp), contentAlignment = Alignment.CenterStart) {
+        val room = constraints.maxWidth
+        val density = LocalDensity.current
+        fun wide(s: String, st: TextStyle) = measure.measure(s, st, softWrap = false, maxLines = 1).size.width
+        val rest = room - wide("All folders", T.bold) - with(density) { (12.dp + 12.dp + 16.dp).roundToPx() }
+        val beside = if (big) null else listOf(rule.countLine, rule.countShort).firstOrNull { wide(it, style) <= rest }
+        val below = if (beside != null) null else if (big && wide(rule.countLine, style) <= room) rule.countLine else rule.countShort
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("All folders", style = T.bold, color = C.text, modifier = Modifier.weight(1f))
+                if (beside != null) Text(beside, style = style, color = if (needs) C.amberText else C.text2)
+                Image(rememberVectorPainter(Ic.Chevron), null, colorFilter = ColorFilter.tint(C.text3), modifier = Modifier.size(16.dp))
+            }
+            if (below != null) Text(below, style = style, color = if (needs) C.amberText else C.text2)
         }
     }
 }
@@ -722,19 +761,28 @@ private fun TidyAllRow(onOpen: () -> Unit) {
     }
 }
 
+/** Words about new mail beside the mark of something new, the one of a chat with an answer. */
+@Composable
+internal fun NewLine(words: String) = Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    val line = with(LocalDensity.current) { T.small.lineHeight.toDp() }
+    Box(Modifier.height(line), contentAlignment = Alignment.Center) { Lamp(C.green) }
+    Text(words, style = T.small.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold), color = C.text)
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun FolderShelfRow(f: Folder, item: FolderItem, mails: List<FolderMail>, actions: List<MsgAction>, onRename: () -> Unit, menu: MutableState<Boolean>) {
+private fun FolderShelfRow(f: Folder, item: FolderItem, actions: List<MsgAction>, onRename: () -> Unit, menu: MutableState<Boolean>) {
     val ctx = LocalContext.current
     val lockRevision = AppLock.revision
     val settings by Prefs.get(ctx).flow.collectAsStateWithLifecycle()
     val locked = f.kind == Folder.HEALTH && AppLock.applies(ctx) && AppLock.shut(ctx)
     val today = LocalDate.now(); val big = bigText()
     // The lock of this moment, not the one that the item was worked out with.
-    val line = remember(item, locked, today, big) { FolderShelfRules.stands(item.copy(locked = locked), today.toString(), big) }
+    val shown = remember(item, locked) { item.copy(locked = locked) }
+    val line = remember(shown, today, big) { FolderShelfRules.stands(shown, today.toString(), big, above = true) }
+    val isNew = FolderShelfRules.isNew(shown)
     val title = if (locked) HealthWords.lockedLibrary(f.shown) else f.shown
-    val news = if (locked) "" else FolderState.fresh(mails, f.seenAt).size.let { if (it == 0) "" else if (it == 1) "1 new mail" else "$it new mails" }
-    val spoken = if (locked) listOf(title, line).filter { it.isNotEmpty() }.joinToString(". ") else listOf(f.shown, line, news).filter { it.isNotEmpty() }.joinToString(". ")
+    val spoken = listOf(title, line).filter { it.isNotEmpty() }.joinToString(". ")
     Row(Modifier.fillMaxWidth().clip(CardShape).background(C.surface).border(2.dp, C.line, CardShape).heightIn(min = 64.dp), verticalAlignment = Alignment.CenterVertically) {
         Row(Modifier.weight(1f).focusRing(CardShape)
             .combinedClickable(role = Role.Button, onClickLabel = "open", onLongClickLabel = "More for ${if (locked) title else f.shown}", onLongClick = { menu.value = true }) { toPage(f.id) }
@@ -748,12 +796,9 @@ private fun FolderShelfRow(f: Folder, item: FolderItem, mails: List<FolderMail>,
                 Text(title, style = T.bold, color = C.text)
                 if (line.isNotBlank()) {
                     val cut = if (big) line.indexOf(", ") else -1
-                    if (cut > 0) Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(line.substring(0, cut + 1), style = T.small, color = C.text2)
-                        Text(line.substring(cut + 2), style = T.small, color = C.text2)
-                    } else Text(line, style = T.small, color = C.text2)
+                    if (isNew) NewLine(line.substring(0, if (cut > 0) cut + 1 else line.length)) else Text(line.substring(0, if (cut > 0) cut + 1 else line.length), style = T.small, color = C.text2)
+                    if (cut > 0) Text(line.substring(cut + 2), style = T.small, color = C.text2)
                 }
-                if (news.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) { Lamp(C.accent); Text(news, style = T.small.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold), color = C.text) }
             }
         }
         Box(Modifier.padding(end = 4.dp)) { MoreMenu(actions, C.text2, "More for ${if (locked) title else f.shown}", menu) }

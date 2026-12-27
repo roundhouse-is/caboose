@@ -2245,15 +2245,15 @@ struct FolderPage: View {
     // MARK: Mails
 
     @ViewBuilder private func conversation(_ t: Conversation, _ menu: Bool, shortDates: Bool = false, mailLine: ((FolderMail) -> String)? = nil, locked: String? = nil) -> some View {
-        let ids = t.mails.map(\.id)
+        let ids = t.mails.map(\.id), fresh = FolderState.fresh(t.mails, since ?? nil).count
         if picking {
             HStack(spacing: 8) {
                 PickTick(on: !ids.isEmpty && ids.allSatisfy({ picked.contains($0) })) { togglePick(ids) }
-                Button { togglePick(ids) } label: { ConversationRow(conversation: t, shortDates: shortDates, mailLine: mailLine, locked: locked, mails: folder?.mails ?? []) }.buttonStyle(.plain)
+                Button { togglePick(ids) } label: { ConversationRow(conversation: t, shortDates: shortDates, mailLine: mailLine, locked: locked, mails: folder?.mails ?? [], fresh: fresh) }.buttonStyle(.plain)
             }
         } else {
             FolderLine(menu: menu ? "More for the conversation \(locked ?? t.subject)" : nil, more: { row = .conversation(t); asks = true }) {
-                Button { read(t.latest) } label: { ConversationRow(conversation: t, shortDates: shortDates, mailLine: mailLine, locked: locked, mails: folder?.mails ?? []) }.buttonStyle(.plain).accessibilityHint("Opens this conversation")
+                Button { read(t.latest) } label: { ConversationRow(conversation: t, shortDates: shortDates, mailLine: mailLine, locked: locked, mails: folder?.mails ?? [], fresh: fresh) }.buttonStyle(.plain).accessibilityHint("Opens this conversation")
             }
         }
     }

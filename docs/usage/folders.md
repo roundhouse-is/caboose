@@ -438,7 +438,15 @@ When two folders could be meant, Caboose asks which one. A closed folder takes n
 
 Caboose looks for new mails of your open folders in the background, about every 15 minutes, also when **Watch for new mail** is off for the mailbox. It also looks when you open the folder, at most once in five minutes, and when you tap **Look now**. And it looks before it answers a question about the folder. What fits goes in by itself and is read. The rest waits under **Not sure about**. When a mail is from a known sender but does not say what it is about, your server gets its first lines to decide.
 
-In Library and in the chat, the folder shows how many new mails you have not seen. Opening the page clears that.
+The row of a folder says why it stands where it does, then where the matter stands: "New mail, their turn", or "2 new mails, your turn by 18 January". A dot marks new mail. Opening the page clears that, and until you leave it the conversation with the new mail keeps the mark.
+
+| Order on **Chats** and under **All folders** | Counts as |
+|---|---|
+| Something today, your steps that are overdue, a folder that could not be read to the end, your steps due within 7 days | Needs you |
+| New mail, the newest first | New mail |
+| Your other steps, their overdue steps | Needs you |
+
+When a look stops, Caboose takes it up again by itself: when you open the app, when the network or your server is back, and with the usual look for new mails. Until then the row says "Still looking for new mails" or "Still reading", and wants nothing of you. It asks for you only when it cannot help itself: "Gmail needs you to sign in again", "Your server refused the key", or a mailbox or server that did not answer three times over at least a day. With several mailboxes it says which one. This stands once above the folders, with a button that leads there, and counts as one thing under **Needs you**. The folders that wait for it say "No new mails for now".
 
 When a mailbox cannot be reached, the page says so and stays as it was. **Mail checked** then keeps the time of the last look that worked, and the next one starts from there. When your server cannot be reached, new mails are read later. A closed folder is left alone.
 

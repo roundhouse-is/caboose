@@ -57,6 +57,9 @@ nonisolated struct FolderMoveReceipt: Codable, Equatable {
 /// Finds the mails of a matter, reads them, and keeps the folder in line with what was read. What the person decides is done at once, also
 /// while a mailbox or a model is asked, so every step here looks at the folder as it is now.
 struct FolderWork {
+    /// The mailboxes that did not answer a search of this work.
+    final class Silent { var ids: Set<Int> = [] }
+    let silent = Silent()
     let store: Store, mail: MailDesk, model: () async throws -> FolderModel
     var now: () -> Date = { .now }
     var zone = TimeZone.current
@@ -162,7 +165,7 @@ struct FolderWork {
 
     /// What the mailboxes have for `criteria`, why some of them could not say, and whether one of them has `more` than was asked for.
     private func search(_ criteria: [String], _ most: Int = FolderWork.perTerm, _ reach: Reach = Reach()) async throws -> (mails: [FolderMail], missed: [String], more: Bool) {
-        let (found, missed, more) = try await mail.look(criteria, most, only: reach.boxes)
+        let (found, missed, more) = try await mail.look(criteria, most, only: reach.boxes) { silent.ids.formUnion($0) }
         return (await Self.beside { found.map { Self.row($0.0, $0.1) } }, missed, more)
     }
     nonisolated private static func same(_ l: [FolderMail]) -> [FolderMail] { l.grouped(by: FolderFit.same).map { $0.all[0] } }

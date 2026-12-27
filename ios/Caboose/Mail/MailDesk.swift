@@ -255,16 +255,20 @@ struct MailDesk {
     // MARK: For a folder
 
     /// What each of `criteria` finds in all mail, at most `limit` each, of every mailbox that may be read, or of those of `only`. `missed` has a
-    /// sentence for each of those that could not be asked, and `more` is true when one of them has more.
-    func look(_ criteria: [String], _ limit: Int, only: Set<Int>? = nil) async throws -> (found: [(Mailbox, Mail)], missed: [String], more: Bool) {
+    /// sentence for each of those that could not be asked, `silent` hears which did not answer, and `more` is true when one of them has more.
+    func look(_ criteria: [String], _ limit: Int, only: Set<Int>? = nil, silent: (Set<Int>) -> Void = { _ in }) async throws -> (found: [(Mailbox, Mail)], missed: [String], more: Bool) {
         let all = try some().filter { only?.contains($0.id) ?? true }, use = all.filter { works($0) && $0.read }
         guard !all.isEmpty else { return ([], [], false) }
         if use.isEmpty { try usable(all[0], .read) }
-        let (got, missed) = try await ask(use) { s in
-            try await s.look(criteria, limit, cursor: nil, since: "")
-        }
+        let got: [(Mailbox, BackendLook)], missed: [(box: Mailbox, why: String, kind: MailFault.Kind?)]
+        do {
+            (got, missed) = try await ask(use) { s in
+                try await s.look(criteria, limit, cursor: nil, since: "")
+            }
+        } catch { silent(Set(use.map(\.id))); throw error }
         // One that just refused its password is known by now.
         let refused = boxes().filter { $0.read && !works($0) }, away = missed.filter { m in !refused.contains { $0.id == m.box.id } }
+        silent(Set(away.filter { $0.kind != .noSearch }.map(\.box.id)))
         return (got.flatMap { b, l in l.mails.map { (b, $0) } }, refused.map { "\($0.address) \(signInLine($0))." } + away.map { $0.kind == .noSearch ? "\($0.box.address): \($0.why)." : "\($0.box.address) could not be reached." }, got.contains { $0.1.more })
     }
     /// What the person wrote in conversations of the mailbox `b`, see `MailTalk.answers`. Empty when it does not answer.

@@ -116,6 +116,22 @@ One mail can never take the reading down. While the phone works on the answer fo
 
 `FolderDesk` does the work, so the page and the job never read one folder at the same time. `FolderWatch.watch` follows the table of folders while the app runs and keeps the job, the alarm and the notices in line. It also runs after a restart, an update and a restore.
 
+### A look that stopped
+
+`FolderTold.stop` keeps what stopped the last look of a folder, how often, and since when (`LookStop`, the same rule on both phones, cases under `stopCases` in `folder-shelf.json`). It ends when a look goes through. What stopped at the mailbox ends only with a look at the mailbox. Reading goes on where it stopped: found mails that are not read yet are still marked so, and a mailbox keeps how far its search came.
+
+| What | Tried again | Asks the person |
+|---|---|---|
+| The app was closed | The mails that were not read are read next time. Nothing is noted | No |
+| No network | At once when there is one. It counts as no try | No |
+| The server or the mailbox does not answer, a limit, another fault | When the app is opened, unless the last try was less than a minute ago, and with each round. A server also when it answers again | After 3 tries over at least a day. Tries less than 3 hours apart are one, another fault begins a new count, and so does a clock that was set back |
+| The server refuses the key, or a service ended the sign-in | The same | At once |
+| A mailbox wants a sign-in | When it is signed in. Until then nothing is tried | At once |
+
+`goOn` (`FolderWatch`, `FolderDesk.swift`) does this and never wakes the phone. `wake` lets it begin at most once a minute: what is asked meanwhile, by a network that comes and goes, is one more run (`OnceIn`). It does not run beside the usual round. When a folder is stopped by the server or by a mailbox, the others that wait for the same are noted and not tried, so opening the app with 30 of them costs one try.
+
+A fault of a mailbox or the server is not one of a folder. `FolderShelfRules.faults` gives each once, from the folders that are open and not locked, and with how the mailboxes are at this moment. The folder keeps which mailboxes did not answer, and only those silent at every try are named. When the person has one mailbox it needs no name. When a look at all mailboxes went through since, a mailbox that did not answer one folder is a fault of that folder alone.
+
 ## Reminders
 
 `FolderRemind` is pure: the entries, what was said before and the time give what is due, in which words, and when the next thing comes. `FolderCare` adds the rules around it, and `FolderWatch` shows the notice. The cases are under `reminders` in `folders.json`.

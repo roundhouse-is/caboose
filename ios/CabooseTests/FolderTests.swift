@@ -450,10 +450,10 @@ struct FolderShelfRulesTests {
     }
 
     private struct Doc: Decodable {
-        struct Home: Decodable { let rows: [String]; let allFolders: Int; let moreNeed: Int; let closed: Int; let count: String }
+        struct Home: Decodable { let rows: [String]; let allFolders: Int; let moreNeed: Int; let closed: Int; let count: String; let moreNew: Int?; let countShort: String? }
         struct Page: Decodable { let key: String; let title: String; let rows: [String] }
         struct Stands: Decodable { let normal: String; let short: String }
-        struct Expect: Decodable { let home: Home; let page: [Page]; let stands: [String: Stands] }
+        struct Expect: Decodable { let home: Home; let page: [Page]; let stands: [String: Stands]; let faults: [FolderFault]?; let moreFaults: String?; let above: [String: String]? }
         struct Case: Decodable { let id: String; let today: String; let folders: [ShelfFolder]; let inTurn: [String]; let big: Bool; let expect: Expect }
         let cases: [Case]
     }
@@ -469,10 +469,20 @@ struct FolderShelfRulesTests {
             #expect(home.moreNeed == c.expect.home.moreNeed, "\(c.id): more need")
             #expect(home.closed == c.expect.home.closed, "\(c.id): closed")
             #expect(home.countLine == c.expect.home.count, "\(c.id): count")
+            if let n = c.expect.home.moreNew { #expect(home.moreNew == n, "\(c.id): more new") }
+            if let s = c.expect.home.countShort { #expect(home.countShort == s, "\(c.id): short count") }
             let page = FolderShelfRules.page(c.folders, today: c.today)
             #expect(page.map(\.key) == c.expect.page.map(\.key), "\(c.id): page keys")
             #expect(page.map(\.title) == c.expect.page.map(\.title), "\(c.id): page titles")
             #expect(page.map { $0.rows.map(\.id) } == c.expect.page.map(\.rows), "\(c.id): page rows")
+            let faults = c.expect.faults ?? []
+            #expect(home.faults == faults, "\(c.id): faults on Chats")
+            #expect((page.first { $0.key == "needs" }?.faults ?? []) == faults, "\(c.id): faults on the page")
+            if let m = c.expect.moreFaults { #expect(FolderShelfRules.moreFaults(faults) == m, "\(c.id): more faults") }
+            for (id, words) in c.expect.above ?? [:] {
+                let f = try #require(page.flatMap(\.rows).first { $0.id == id })
+                #expect(FolderShelfRules.stands(f, today: c.today, short: false, above: true) == words, "\(c.id): \(id) under the line")
+            }
             for f in c.folders {
                 if let e = c.expect.stands[f.id] {
                     #expect(FolderShelfRules.stands(f, today: c.today, short: false) == e.normal, "\(c.id): \(f.id) normal")
@@ -480,6 +490,69 @@ struct FolderShelfRulesTests {
                 }
             }
         }
+    }
+
+    @Test func aLookThatStoppedCountsItsTriesAsTheSharedCasesSay() throws {
+        let doc = try vectors("folder-shelf"), cases = try #require(doc["stopCases"]?.items)
+        #expect(cases.count == 17)
+        let start = Date(timeIntervalSince1970: 1_798_000_000)
+        for c in cases {
+            let id = c["id"]?.text ?? "", e = c["expect"]
+            var s: LookStop?
+            for t in c["tries"]?.items ?? [] { s = .after(s, t["why"]?.text ?? "", t["who"]?.text ?? "", start.addingTimeInterval(Double(t["hour"]?.count ?? 0) * 3600), (t["boxes"]?.items ?? []).compactMap(\.text)) }
+            #expect(s?.needs == e?["needs"]?.flag, "\(id): needs")
+            #expect(s?.why == e?["why"]?.text, "\(id): why")
+            #expect(s?.tries == e?["tries"]?.count, "\(id): tries")
+            #expect(s?.boxes ?? [] == (e?["boxes"]?.items ?? []).compactMap(\.text), "\(id): mailboxes")
+        }
+    }
+
+    /// Folders in any state: the number in the heading is what stands under it, and each of these says why.
+    @Test func theCountIsWhatSaysWhy() {
+        struct Dice: RandomNumberGenerator { var s: UInt64; mutating func next() -> UInt64 { s = s &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407; return s ^ (s >> 29) } }
+        var r = Dice(s: 338)
+        let today = "2026-12-27", whys = [LookStop.signIn, LookStop.service, LookStop.key, LookStop.server, LookStop.mail, LookStop.other, LookStop.offline]
+        let dues = [nil, "2026-12-01", "2026-12-26", "2026-12-27", "2026-12-30", "2027-03-01"]
+        let reasons = ["thing today", "things today", "Your turn", "your turn", "was due", "Not read to the end"]
+        func says(_ f: ShelfFolder) -> String { FolderShelfRules.stands(f, today: today, short: false, above: true) }
+        func one(_ n: Int) -> Bool { Int.random(in: 0..<n, using: &r) == 0 }
+        for round in 0..<1_500 {
+            let l = (0..<Int.random(in: 0..<12, using: &r)).map { i in
+                let why = whys.randomElement(using: &r)!
+                let boxes = why == LookStop.signIn || (why == LookStop.key || why == LookStop.mail) && one(2) ? [FolderBox(id: "\(Int.random(in: 0..<3, using: &r))", name: "Mail \(Int.random(in: 0..<2, using: &r))")] : []
+                let stop = FolderStop(why: why, who: "Gmail", since: "2026-12-2\(Int.random(in: 0..<6, using: &r))", needs: why != LookStop.offline && one(2), boxes: boxes, first: .random(in: 0..<5, using: &r))
+                return ShelfFolder(id: "\(i)", name: "Matter \(i)", state: one(6) ? "closed" : "kept", locked: one(6), order: one(12),
+                    next: one(2) ? nil : FolderNext(yours: one(2), due: dues.randomElement(using: &r)!), activity: .random(in: 0..<4, using: &r), newMails: .random(in: 0..<3, using: &r),
+                    newMailAt: .random(in: 0..<3, using: &r), stepAt: 0, lastMail: nil, busy: false, stop: one(2) ? nil : stop, lookedAt: .random(in: 0..<5, using: &r), todayCount: one(5) ? .random(in: 1..<3, using: &r) : 0)
+            }
+            let page = FolderShelfRules.page(l, today: today), needs = page.first { $0.key == "needs" }, faults = needs?.faults ?? []
+            #expect(needs.map(\.title) == needs.map { "Needs you \u{00B7} \($0.rows.count + faults.count)" }, "\(round): the heading")
+            for g in page where g.key != "closed" { for f in g.rows { #expect((g.key == "needs") == reasons.contains { says(f).contains($0) }, "\(round): \(says(f))") } }
+            #expect(!page.flatMap(\.rows).map(says).contains { w in faults.contains { w.contains($0.words) } || w.contains("needs you") || w.contains("refused") || w.contains("not answered") }, "\(round): said once")
+            #expect(Set(faults).count == faults.count, "\(round): each fault once")
+            for big in [false, true] {
+                let turn = Set(l.filter { _ in one(5) }.map(\.id)), home = FolderShelfRules.home(l, today: today, big: big, inTurn: turn)
+                let left = (needs?.rows ?? []).count { n in !turn.contains(n.id) && !home.rows.contains { $0.id == n.id } }
+                #expect(home.faults == faults && home.moreNeed == left && (left == 0 || home.countLine.contains("\(left) need")), "\(round): Chats")
+                for g in page.filter({ $0.key != "closed" }).map({ $0.rows.map(\.id) }) { #expect(g.filter { id in home.rows.contains { $0.id == id } } == home.rows.map(\.id).filter(g.contains), "\(round): the same order") }
+            }
+            // What is in a locked folder changes nothing but its own row.
+            let other = l.map { f in
+                guard f.locked else { return f }
+                var f = f; f.newMails = 5; f.lookedAt = 99; f.stop = FolderStop(why: LookStop.signIn, who: "Proton", since: "2026-12-20", needs: true, boxes: [FolderBox(id: "9", name: "Proton")]); return f
+            }, twin = FolderShelfRules.page(other, today: today)
+            #expect(twin.map(\.title) == page.map(\.title) && twin.map(\.faults) == page.map(\.faults) && twin.map { $0.rows.map(\.id) } == page.map { $0.rows.map(\.id) }, "\(round): locked")
+        }
+    }
+
+    @Test @MainActor func aNetworkThatComesAndGoesCostsOneMoreRun() async {
+        var clock = Date(timeIntervalSince1970: 0), runs: [Bool] = [], rests: [Double] = []
+        let once = OnceIn(60, now: { clock }, rest: { rests.append($0); clock += $0 }) { runs.append($0) }
+        await once.ask(back: false)?.value
+        clock += 3
+        for i in 0..<20 { once.ask(back: i == 7) }
+        await once.ask(back: false)?.value
+        #expect(runs == [false, true] && rests == [57])
     }
 
     @Test func todayCountFollowsTheSharedCases() throws {

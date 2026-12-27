@@ -21,11 +21,15 @@ import app.caboose.surfaces.NoticeText
 import app.caboose.surfaces.Pile
 import app.caboose.surfaces.Place
 import app.caboose.surfaces.Shade
+import app.caboose.ui.GatewayLink
+import app.caboose.ui.Link
 import app.caboose.work.Notif
 import app.caboose.work.Reach
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
@@ -71,9 +75,57 @@ object FolderWatch {
 
     /** Keeps the job, the alarm and the notices in line with the folders for as long as the app runs. The first time is right after its start. */
     @OptIn(FlowPreview::class)
-    fun watch(ctx: Context) { val app = ctx.applicationContext; ContextEngine.scope.launch { FolderDesk.dao(app).shelf().distinctUntilChanged().debounce(500).collect { runCatching { refresh(app) } } } }
+    fun watch(ctx: Context) { val app = ctx.applicationContext; ContextEngine.scope.launch { FolderDesk.dao(app).shelf().distinctUntilChanged().debounce(500).collect { runCatching { refresh(app) } } }
+        // The server answers again: what it kept from being read goes on.
+        ContextEngine.scope.launch { GatewayLink.chat().map { it.link }.distinctUntilChanged().filter { it == Link.Ok }.collect { wake(app, back = true) } }
+    }
+
+    private const val GAP_MS = 60_000L
+    @Volatile private var again: OnceIn? = null
+
+    /** [goOn] at most once a minute, however often the network, the server or a mailbox changes. */
+    fun wake(ctx: Context, back: Boolean = false) {
+        val app = ctx.applicationContext
+        val once = again ?: synchronized(this) { again ?: OnceIn(GAP_MS, android.os.SystemClock::elapsedRealtime) { b -> runCatching { goOn(app, b) } }.also { again = it } }
+        ContextEngine.scope.launch { once.ask(back) }
+    }
+
+    /**
+     * Takes up the looks that stopped: when the app is opened, when the network or the server is back, and after a sign-in. The usual round does
+     * the same in the background, and the two never run at once. A sign-in that is still wanted is not tried. What stops one folder for a
+     * reason of the server or of a mailbox is noted for the others that wait for the same, and they are not tried.
+     */
+    suspend fun goOn(ctx: Context, /** The server was away and answers again. */ back: Boolean = false) = turn.withLock {
+        FolderDesk.noteSignedOut(ctx)
+        val dao = FolderDesk.dao(ctx); val now = System.currentTimeMillis(); val out = FolderDesk.signedOut(ctx)
+        val due = dao.keptOnce().filter { f -> FolderTold.of(f).stop?.let { takenUp(ctx, f, it, now, back, out) } == true }.sortedBy { FolderTold.of(it).stop?.last }.map { it.id }.toMutableList()
+        if (due.isEmpty()) return@withLock
+        Catalog.load(Prefs.get(ctx).value)
+        suspend fun why(id: Long) = dao.one(id)?.let { FolderTold.of(it).stop }
+        while (due.isNotEmpty()) {
+            val id = due.removeAt(0)
+            if (why(id) == null) continue
+            FolderDesk.look(ctx, id, now = true).join()
+            val left = why(id) ?: continue
+            if (left.why == LookStop.OFFLINE) break
+            if (!left.ofServer && left.why != LookStop.MAIL) continue
+            val same = due.filter { id -> why(id)?.let { it.why == left.why && it.meets(left.boxes) } == true }
+            FolderDesk.alsoStopped(ctx, same, left.why)
+            if (left.ofServer) break
+            due.removeAll(same)
+        }
+    }
+
+    private suspend fun takenUp(ctx: Context, f: Folder, s: LookStop, now: Long, back: Boolean, out: List<FolderBox>): Boolean = when {
+        app.caboose.shop.ShopLook.skipWatch(ctx, f.id) || !s.ofServer && FolderDesk.wantedBy(f, out).isNotEmpty() -> false
+        s.why == LookStop.SIGN_IN || s.why == LookStop.OFFLINE || back && s.ofServer -> true
+        // A mail server that asked to be left alone for a while is.
+        s.ofMail && MailHub.accounts(ctx).ready().any { !Sync.due(it.store.value.nextAt, now) } -> false
+        else -> now - s.last !in 0 until GAP_MS
+    }
 
     suspend fun refresh(ctx: Context) {
+        FolderDesk.noteSignedOut(ctx)
         FolderDesk.work(ctx).recheckBills()
         FolderDesk.work(ctx).trips(FolderDesk.dao(ctx).keptOnce())
         care(ctx).closeAfterTrips(FolderDesk.dao(ctx).keptOnce())
@@ -145,10 +197,11 @@ object FolderWatch {
             val w = FolderDesk.work(ctx)
             for (f in open) {
                 if (app.caboose.shop.ShopLook.skipWatch(ctx, f.id)) continue
-                if (Mark.stale(marks, got.keys, f.checkedAt, now) || w.unfinished(f, got.keys)) FolderDesk.look(ctx, f.id, now = true).join()
+                val stop = FolderTold.of(f).stop
+                if (Mark.stale(marks, got.keys, f.checkedAt, now) || w.unfinished(f, got.keys) || stop?.ofMail == true && FolderDesk.wantedBy(f, FolderDesk.signedOut(ctx)).isEmpty()) FolderDesk.look(ctx, f.id, now = true).join()
                 else {
                     if (!missing && (f.kind != Folder.BILLS || w.through(f))) dao.setChecked(f.id, now)
-                    if (open(dao, f.id) && again(ctx, f.id, now)) { FolderDesk.rest(ctx, f.id).join(); tried(ctx, f.id, open(dao, f.id), now) }
+                    if ((open(dao, f.id) || stop?.ofMail == false) && again(ctx, f.id, now)) { FolderDesk.rest(ctx, f.id).join(); tried(ctx, f.id, open(dao, f.id), now) }
                 }
                 if ((dao.one(f.id)?.checkedAt ?: 0) >= now) looked += f.id
             }

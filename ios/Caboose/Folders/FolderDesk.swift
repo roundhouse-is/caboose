@@ -471,11 +471,91 @@ struct FolderStart: Equatable { var step = 1, about = "", boxes: Set<Int> = [], 
     }
 
     /// Called when the phone comes back onto a network: folders that waited for it start their pass.
-    func networkBack() async {
+    private func waited() async {
         let rows = (try? app.store.context.fetch(FetchDescriptor<MailCursor>(predicate: #Predicate { $0.cause == "no_internet" }))) ?? []
         for id in Set(rows.map(\.folderId)) where retryState(id).map({ ReadRetry.due($0, now: .now, networkBack: true) }) == true {
-            look(id)
+            await look(id).value
         }
+    }
+
+    /// The folders whose run asked the mailboxes, or that have none to ask. Only then it can end or count what kept a look from them.
+    @ObservationIgnored private var asked: Set<UUID> = []
+    @ObservationIgnored private var going = false
+    private static let gap = 60.0
+
+    /// `goOn` at most once a minute, however often the network, the server or a mailbox changes.
+    func wake(back: Bool = false) { again.ask(back: back) }
+    @ObservationIgnored private lazy var again = OnceIn(Self.gap) { [weak self] back in
+        guard let self else { return }
+        #if DEBUG
+        // The invented faults of this seed stay.
+        if Debug.shellSeed == "folders19" { return }
+        #endif
+        if self.app.network { await self.waited() }
+        await self.goOn(back: back)
+    }
+
+    /// The mailboxes that `f` needs and that want a sign-in, by their names on the screen.
+    func signedOut(_ f: Folder) -> [FolderBox] {
+        guard f.state == .kept, !f.isPeople else { return [] }
+        let own = f.asksSome ? f.boxIds : nil, all = app.mail.all
+        return all.filter { $0.read && own?.contains($0.id) != false && !usable($0) }.map { b in
+            named(b)
+        }
+    }
+    private func named(_ b: Mailbox) -> FolderBox {
+        FolderBox(id: String(b.id), name: MailName.of(.init(address: b.address, provider: b.provider), app.mail.all.map { .init(address: $0.address, provider: $0.provider) }))
+    }
+    /// What stopped the look of `f`, with how the mailboxes are now.
+    func stop(_ f: Folder) -> FolderStop? { .now(f.told.stop?.shown, signedOut(f), app.mail.all.map(named)) }
+    /// Keeps what stopped the run of the folder `id`, or that nothing did, see `LookStop`.
+    private func keepStop(_ id: UUID, _ fault: String, _ e: Error? = nil, silent: Set<Int> = []) {
+        guard let f = app.store.folder(id) else { return }
+        let looked = asked.contains(id), was = f.told.stop, out = signedOut(f).first?.name
+        let server = e.map { LookStop.ofServer($0, network: app.network) }
+        let why: (why: String, who: String)? = if let server, out == nil || LookStop.ofServer(server) { (server, "") } else if let out { (LookStop.signIn, out) }
+            else if !fault.isEmpty, looked { (app.network ? LookStop.mail : LookStop.offline, "") } else { nil }
+        let now = why.map { LookStop.after(was, $0.why, $0.who, self.now(), $0.why == LookStop.mail ? silent.sorted().map(String.init) : []) } ?? was.flatMap { $0.ofMail && !looked ? $0 : nil }
+        if now != was { f.told.stop = now; save() }
+    }
+    /// Folders whose mailbox was signed out since say so without a look, which could not be made.
+    private func noteSignedOut() {
+        for f in app.store.folders where f.state == .kept {
+            guard let out = signedOut(f).first?.name, f.told.stop?.ofServer != true, f.told.stop?.why != LookStop.signIn || f.told.stop?.who != out else { continue }
+            f.told.stop = .after(f.told.stop, LookStop.signIn, out, now()); save()
+        }
+    }
+    /// Takes up the looks that stopped: when the app is opened, when the network or the server is back, and after a sign-in. The usual round does
+    /// the same in the background, and one that runs goes first. A sign-in that is still wanted is not tried. What stops one folder for a reason
+    /// of the server or of a mailbox is noted for the others that wait for the same, and they are not tried. `back`: the server answers again.
+    func goOn(back: Bool = false) async {
+        guard !going else { return }
+        going = true
+        defer { going = false }
+        await passes?.value
+        noteSignedOut()
+        func due(_ id: UUID) -> LookStop? { app.store.folder(id).flatMap { f in f.state == .kept ? f.told.stop.flatMap { takenUp(f, $0, back) ? $0 : nil } : nil } }
+        var ids = app.store.folders.compactMap { f in due(f.id).map { (f.id, $0.last) } }.sorted { $0.1 < $1.1 }.map(\.0)
+        while !ids.isEmpty, !Task.isCancelled {
+            let id = ids.removeFirst()
+            guard due(id) != nil else { continue }
+            await look(id, asked: true).value
+            guard let left = app.store.folder(id)?.told.stop else { continue }
+            if left.why == LookStop.offline { break }
+            guard left.ofServer || left.why == LookStop.mail else { continue }
+            let same = ids.filter { app.store.folder($0)?.told.stop.map { $0.why == left.why && $0.meets(left.boxes ?? []) } == true }
+            for id in same { if let f = app.store.folder(id) { f.told.stop = .after(f.told.stop, left.why, "", now()) } }
+            if !same.isEmpty { save() }
+            if left.ofServer { break }
+            ids.removeAll { same.contains($0) }
+        }
+    }
+    private func takenUp(_ f: Folder, _ s: LookStop, _ back: Bool) -> Bool {
+        if app.store.shopPage(for: f.id)?.isShopping == true || !s.ofServer && !signedOut(f).isEmpty { return false }
+        if s.why == LookStop.signIn || s.why == LookStop.offline || back && s.ofServer { return true }
+        // A mail server that asked to be left alone for a while is.
+        if s.ofMail, let r = retryState(f.id), r.cause == .askedToSlowDown, !ReadRetry.due(r, now: now(), opening: true) { return false }
+        return !(0..<Self.gap).contains(now().timeIntervalSince(s.last))
     }
 
     enum RestsEnd { case all, none, file(String) }
@@ -489,12 +569,13 @@ struct FolderStart: Equatable { var step = 1, about = "", boxes: Set<Int> = [], 
             if Debug.billSeed != nil, !asked { return "" }
             #endif
             guard let f = app.store.folder(id), app.store.shopPage(for: id)?.isShopping != true else { return "" }
-            guard ReadLine.lookRuns(hasMail: !w.mail.boxes().isEmpty) else { recordRetry(id, nil); return "" }
+            guard ReadLine.lookRuns(hasMail: !w.mail.boxes().isEmpty) else { self.asked.insert(id); recordRetry(id, nil); return "" }
             #if DEBUG
             if Debug.navSeed == "tripfailmail", !asked, let kept = busy[id], !kept.runs { return kept.fault }
             #endif
             let retry = retryState(id).map { ReadRetry.due($0, now: .now, opening: !asked) } ?? false
             guard asked || w.due(f, asked: false) || retry else { return "" }
+            self.asked.insert(id)
             busy[id] = Busy(looking: true)
             do {
                 let said = try await w.look(id) { n, of in FolderReadStatus.shared.set(id, ReadStatus(state: .reading, count: n, of: of)) }.joined(separator: " ")
@@ -532,6 +613,7 @@ struct FolderStart: Equatable { var step = 1, about = "", boxes: Set<Int> = [], 
     private func go(_ id: UUID, _ step: (FolderWork) async throws -> String) async {
         let stay = Stay(app.away, nil, now: { .init(line: "", share: 0) }, over: { [weak self] in self?.jobs[id]?.task.cancel() })
         var left: Busy?
+        asked.remove(id)
         do {
             let w = work
             spoken(w)
@@ -543,9 +625,14 @@ struct FolderStart: Equatable { var step = 1, about = "", boxes: Set<Int> = [], 
             if try await w.keepPapers(id, { busy[id] = Busy(papers: $0) }), away == nil { try await w.read(id) { done, of in busy[id] = Busy(done: done, of: of) } }
             if let away { throw away }
             await RentalDesk.look(app, w, id)
+            keepStop(id, fault, silent: w.silent.ids)
             left = fault.isEmpty ? nil : Busy(fault: fault, mail: true)
             if app.store.folder(id)?.isBills == true { syncBillsReadStatus(id) }
-        } catch { left = Task.isCancelled || error is CancellationError ? nil : Busy(fault: app.told(error, "The mails could not be read.")) }
+        } catch {
+            let cut = Task.isCancelled || error is CancellationError
+            if !cut { keepStop(id, "", error) }
+            left = cut ? nil : Busy(fault: app.told(error, "The mails could not be read."))
+        }
         stay.end(done: left == nil)
         busy[id] = left
     }
@@ -707,6 +794,10 @@ struct FolderStart: Equatable { var step = 1, about = "", boxes: Set<Int> = [], 
 
     /// Looks after every open folder: searches the mailboxes, reads what came, and says what is due. One at a time.
     func pass() async {
+        #if DEBUG
+        // Its mailboxes are invented too.
+        if Debug.shellSeed == "folders19" { return }
+        #endif
         if let passes { return await passes.value }
         let task = Task { await once(); passes = nil }
         passes = task
@@ -714,6 +805,7 @@ struct FolderStart: Equatable { var step = 1, about = "", boxes: Set<Int> = [], 
     }
     private func once() async {
         let start = now()
+        noteSignedOut()
         let regular = app.store.folders.filter { app.store.shopPage(for: $0.id)?.isShopping != true }
         if looks, regular.contains(where: { work.due($0) }) {
             let timed = RunLog.shared.took(.mail, way: app.away.open() ? .app : .background, now: start)

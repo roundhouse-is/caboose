@@ -42,6 +42,7 @@ internal class BillLook(private val w: FolderWork, private val f: Folder, privat
         val open = pick.use.filter { !finish(it) }
         writing.withLock { dropSenders(pick.use.map { it.id }) }
         if (open.isEmpty() && pick.out.isEmpty() && kept() != null) w.dao.setChecked(f.id, at)
+        w.silent += errors.filterValues { (it as? app.caboose.mail.MailException)?.fault != app.caboose.mail.Fault.NoSearch }.keys
         if (errors.size == pick.use.size && errors.isNotEmpty()) throw errors.values.singleOrNull()?.let { if (it is MailToolException) it else Faults.classify(it) }
             ?: MailToolException(pick.use.joinToString(". ") { "${it.name}: ${why(errors.getValue(it.id))}" } + ".")
         return pick.out.map { "${it.name} needs you to sign in again." } + pick.use.filter { errors.containsKey(it.id) }.map { l -> errors.getValue(l.id).let { e -> if (late(e)) "${l.name} did not answer in time." else if (e is MailToolException) "${l.name}: ${e.message}" else "${l.name} could not be reached." } }

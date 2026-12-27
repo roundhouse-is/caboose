@@ -39,6 +39,8 @@ data class Folder(
     val isPeople get() = kind == PEOPLE
     /** Your health and Your people stay as they are: they are not tidied, joined, and take in nothing that is moved. */
     val apart get() = kind == HEALTH || kind == PEOPLE
+    /** It asks only the mailboxes that were chosen for it, not all. */
+    val asksSome: Boolean get() = kind == HEALTH || kind == BILLS
     fun boxIds(): Set<String> = boxes.split(',').map { it.trim() }.filter { it.isNotEmpty() }.toSet()
 
     companion object {

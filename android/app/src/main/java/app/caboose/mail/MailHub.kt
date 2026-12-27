@@ -264,7 +264,7 @@ object MailHub {
 
     /** Brings the job and the open connections in line with the accounts and their switches. Call after any change to either. */
     fun sync(ctx: Context) {
-        job(ctx); MailIdle.apply(ctx)
+        job(ctx); MailIdle.apply(ctx); app.caboose.folders.FolderWatch.wake(ctx)
     }
 
     /** One job serves the rules of a mailbox, the open folders and the parcels that wait. A mailbox that may be read is enough for the parcels. */

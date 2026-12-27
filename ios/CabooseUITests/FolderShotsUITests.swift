@@ -46,8 +46,26 @@ final class FolderShotsUITests: ScreenTest {
         tap("All folders")
         seen("Needs you")
         lightAndDark { shot("ios-folders-needs-\($0)-\(size)") }
+        seen("Your server refused the key.")
+        XCTAssert(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Outlook has not answered since")).firstMatch.exists, "the mailbox is named")
+        let waits = app.buttons.matching(NSPredicate(format: "label == %@", "Matter 11. Their turn. Not read for now")).firstMatch
+        for _ in 0..<16 where !(waits.exists && waits.isHittable) { app.swipeUp() }
+        XCTAssert(waits.exists, "a folder that waits for the server does not say it again")
+        lightAndDark { shot("ios-folders-new-\($0)-\(size)") }
         scrollTo("Closed · 4")
         lightAndDark { shot("ios-folders-closed-\($0)-\(size)") }
+        let new = app.buttons.matching(NSPredicate(format: "label == %@", "Boiler service. New mail, their turn")).firstMatch
+        for _ in 0..<24 where !(new.exists && new.isHittable) { app.swipeDown() }
+        new.tap()
+        seen("Since you last looked")
+        let mark = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Update on your matter. New mail.")).firstMatch
+        for _ in 0..<12 where !(mark.exists && mark.isHittable) { app.swipeUp() }
+        app.swipeUp()
+        XCTAssert(mark.exists, "the new mail has its mark on the page")
+        lightAndDark { shot("ios-folder-new-\($0)-\(size)") }
+        // The visit was the look at it.
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssert(new.waitForNonExistence(timeout: patience), "the opened folder has no new mail any more")
     }
 
     func testNormal() { tour("normal") }

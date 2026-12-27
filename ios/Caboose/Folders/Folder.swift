@@ -68,6 +68,8 @@ import SwiftData
     var shown: String { let g = given.trimmingCharacters(in: .whitespacesAndNewlines); return g.isEmpty ? name : g }
     var isHealth: Bool { kindName == Self.healthKind }
     var isBills: Bool { kindName == Self.bills }
+    /// It asks only the mailboxes that were chosen for it, not all.
+    var asksSome: Bool { isHealth || isBills }
     var isPeople: Bool { kindName == Self.people }
     /// Nothing goes from it to another folder or from another folder to it, and nothing tidies it.
     var apart: Bool { isHealth || isPeople }

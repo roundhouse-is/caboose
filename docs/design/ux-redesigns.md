@@ -431,21 +431,34 @@ A fourth tab for folders was not weighed again: the owner chose three tabs (slic
 
 1. At most **3 folder rows**, **2 at the largest text** (Android `bigText()`, iPhone `dynamicTypeSize.isAccessibilitySize`). Open folders only.
 2. Folders that need the person come first, in the order below. Free places go to the other open folders, the one with the newest mail, entry or paper first.
-3. When folders are left over, one more row: **All folders**, with the count on the right. It names the total, how many left over need the person in amber, and how many are closed, each part left out when zero: "30, 2 need you, 4 closed". Nothing that needs the person is hidden without a word.
+3. When folders are left over, one more row: **All folders**, with the count on the right. It names the total, how many left over need the person, how many have only new mail, and how many are closed, each part left out when zero: "30, 2 need you, 1 with new mail, 4 closed". It is amber when one needs the person. Without room beside the title the closed count goes first, then the rest takes the line below. Nothing that needs the person is hidden without a word.
 4. If only one folder would be left over, it shows in place of **All folders**: the row would take the same room.
 
 With 3 open folders and none closed, Chats shows the same 3 rows as today, only in the new order. The person with few folders loses nothing.
 
-**What needs the person**, in this order (a pure rule, the same on both phones):
+**What needs the person or is new**, in this order (a pure rule, the same on both phones):
 
-| Rank | Folder | Within the rank |
-|---|---|---|
-| 1 | Your turn, the day has passed | Oldest day first |
-| 2 | Your turn, with a day | Soonest first |
-| 3 | Your turn, no day | Oldest step first |
-| 4 | Their turn, the day they gave has passed | Oldest day first |
-| 5 | New mails not yet seen | Newest mail first |
-| 6 | Not finished: reading stopped and waits for a tap | Newest first |
+| Rank | Folder | Within the rank | Needs you |
+|---|---|---|---|
+| 1 | Something today | Newest first | Yes |
+| 2 | Your turn, the day has passed | Oldest day first | Yes |
+| 3 | The look of this folder alone stopped and only the person can help | Newest first | Yes |
+| 4 | Your turn, within 7 days | Soonest first | Yes |
+| 5 | New mails not yet seen | Newest mail first | Only with another reason of this table |
+| 6 | Your turn, a later day, then no day | Soonest first, then oldest step first | Yes |
+| 7 | Their turn, the day they gave has passed | Oldest day first | Yes |
+
+New mail stands before a step that is weeks away, since the person has not seen what it says. By itself it asks for nothing, so it is counted and grouped as **New mail** and not as **Needs you**.
+
+A look that stopped is the work of Caboose, not of the person. Caboose takes it up again by itself, see [what tries again](../architecture/folders.md#a-look-that-stopped), and until then the row says "Still looking for new mails" and wants nothing. Only the person can help when a mailbox wants a sign-in, when the server refuses the key, or when three tries over at least a day came to nothing.
+
+**What a mailbox or the server wants is said once**, in a line above the folders, on Chats and on the page Folders, with the button that leads there. The folders that wait for it are not lifted and do not say it again. On the page the line stands under **Needs you** and counts there as one thing. On Chats the number beside **All folders** is only what is not shown, so the line is not in it. The server comes first, then each mailbox. More than two become two and "and 1 more", which opens Connections. Each line names its mailbox by the provider, and by the words before the @ only where two have the same one. A locked Your health adds no line.
+
+| Line | Button |
+|---|---|
+| "Gmail needs you to sign in again." | **Sign in** |
+| "Your server refused the key.", "Your server needs you to sign in again.", "Your server has not answered since 25 Dec." | **Settings** |
+| "Outlook has not answered since 25 Dec.", with only one mailbox "Your mailbox has not answered since 25 Dec." | **Connections** |
 
 Their turn on time, a folder only kept for its papers, and a busy folder still reading do not need the person. A closed folder never shows on Chats, also not when new mail or an entry arrives while it is closed.
 
@@ -454,9 +467,10 @@ Their turn on time, a folder only kept for its papers, and a busy folder still r
 | # | Part | Holds |
 |---|---|---|
 | 1 | Title **Folders**, then **New folder** | As on Chats |
-| 2 | **Needs you · {n}** | Ranks 1 to 6, in that order |
-| 3 | **Open · {n}** | The other open folders, newest activity first |
-| 4 | **Closed · {n}** | Closed folders, newest first. 3 shown; with more than 3, then **Show {n} more closed** |
+| 2 | **Needs you · {n}** | The lines of the mailboxes and the server, then the folders that need the person, by rank |
+| 3 | **New mail · {n}** | Those with new mail where nothing else is wanted, newest mail first |
+| 4 | **Open · {n}** | The other open folders, newest activity first |
+| 5 | **Closed · {n}** | Closed folders, newest first. 3 shown; with more than 3, then **Show {n} more closed** |
 
 A group with nothing is left out. Each row is the row of Chats, with the same menu: **Rename**, **Close folder** or **Open again**, **Share as PDF**, **Delete folder**. The page has no search, no sort and no filter: the box on Chats already finds folders by name (slice 18), and the order is chosen for the person.
 
@@ -468,6 +482,12 @@ A group with nothing is left out. Each row is the row of Chats, with the same me
 | Your turn, the day passed | "Your turn, was due Thursday 17 December" | "Your turn, was due Thu 17 Dec" |
 | Their turn, a day to come | "Their turn, by Monday 21 December" | "Their turn, by Mon 21 Dec" |
 | Their turn, the day passed | "Their turn, was due Thursday 17 December" | "Their turn, was due Thu 17 Dec" |
+| New mail | "New mail, their turn", "2 new mails, your turn by 18 January", "New mail, their turn was due 17 December", or "New mail" with no step | "2 new mails, your turn by 18 Jan" |
+| Something today | "1 thing today", "2 things today, new mail" | The same |
+| A look stopped and is tried again | Where it stands, then "Still looking for new mails", or "Still reading" when the server is away: "Their turn. Still reading" | The same |
+| A folder waits for a line above | Where it stands, then "No new mails for now", "No more for now" after new mail, or "Not read for now" when it is the server | The same |
+| Only the person can help, where no line stands above, as in a chat, and no step of theirs, nothing today and nothing overdue | "Gmail needs you to sign in again.", "Your server refused the key. See Settings.", "Your server has not answered since 25 Dec. See Settings.", "Your mailbox has not answered since 25 Dec. See Connections.", or "Not read to the end since 25 Dec. Open it to see why." New mail goes before it | The same, with the short day |
+| Only the person can help, beside one of those | Both, the fault last: "Your turn, was due Sunday 20 December. Gmail needs you to sign in again." | The same, with the short day |
 | A day in another year | "Your turn, by Monday 4 January 2027" | "Your turn, by Mon 4 Jan 2027" |
 | No step, a mail | "Mail on Tue", or "Mail on 16 December" when older than 6 days | The same |
 | No step, changed | "Changed today", "Changed yesterday", "Changed 3 days ago", or "Changed on 16 December" when older than 6 days | The same |
@@ -476,7 +496,7 @@ A group with nothing is left out. Each row is the row of Chats, with the same me
 
 The second line takes the first that fits: its state when it has one, else when something last happened, else its kind. It is never the bare word "Folder". A changed day comes from the newest entry or paper; when mail and a change fall on the same day, the mail shows.
 
-Lines of ranks 1 to 4 are drawn in the amber text colour and bold; the words alone say it, so colour is never the only sign. "Was due" is the wording of slice 7's step card. The rule is the same as on the folder page: a day is passed when it is before today in the phone's zone.
+The line says why the folder stands where it does, then where the matter stands. A line with new mail is bold beside the dot of an unseen answer; the words alone say it, so colour is never the only sign. On the page of the folder the conversation with the new mail has the same mark until the page is left. "Was due" is the wording of slice 7's step card. The rule is the same as on the folder page: a day is passed when it is before today in the phone's zone.
 
 **The answer dot.** Android takes the iPhone rule: a chat gets a dot only when an answer ends while that chat is not on screen. A chat with no seen record counts as seen. One number, `seenFloor`, the newest message id when the new version first runs or when a backup is restored, stands in for every older answer, so nothing that came before gets a dot. Words stay: "An answer is ready" and the dot, as decided. iPhone does not change.
 
@@ -486,10 +506,10 @@ Options weighed for the dot: drop the words and keep the dot (still on every row
 
 | Place | Words |
 |---|---|
-| Row under the folders on Chats | **All folders**, value "{n}", then ", {m} need(s) you" in amber and ", {c} closed", each left out when zero: "30, 2 need you, 4 closed" |
-| Screen reader for that row | "All folders, 30, 2 need you, 4 closed. Button" |
+| Row under the folders on Chats | **All folders**, value "{n}", then ", {m} need(s) you", ", {k} with new mail" and ", {c} closed", each left out when zero: "7, 1 needs you, 1 with new mail" |
+| Screen reader for that row | The whole count, also when the line leaves the closed ones out: "All folders, 30, 2 need you, 4 closed. Button" |
 | Folders page title | **Folders** |
-| Groups | **Needs you · {n}**, **Open · {n}**, **Closed · {n}** |
+| Groups | **Needs you · {n}**, **New mail · {n}**, **Open · {n}**, **Closed · {n}** |
 | Fold of closed folders | **Show {n} more closed** (unchanged) |
 | Status lines | The table above |
 
@@ -512,7 +532,7 @@ Gone: the year in a status line of the current year, and "by" before a day that 
 | 1 to 3 open, none closed (2 at the largest text) | All of them, no **All folders** |
 | 4 open at normal text | All 4: one left over shows in place of the row |
 | Only closed folders | No folder row; **All folders**, "{n}, {n} closed" |
-| A closed folder gets new mail or an entry | It stays off Chats; it shows in **Closed** with its new mails |
+| A closed folder gets new mail or an entry | It stays off Chats; it shows in **Closed**, by its closed line |
 | More than 3 need the person | The first 3 by rank; the row says "{m} need you" |
 | iPhone, a folder whose step stands in Your turn above on Chats | It is one of the 3, but it is not drawn again under Folders, and it does not count in "more need you": the person already sees it. With 3 such folders, Folders shows only **All folders**. On the Folders page it shows as usual. Android has Your turn on the Timetable tab, so nothing is skipped |
 | Locked health folder | Its row says only its locked words, as today. It ranks by its latest activity only, never in Needs you on Chats, so its place does not tell what is inside |
@@ -525,11 +545,11 @@ Gone: the year in a status line of the current year, and "by" before a day that 
 
 ### Screen reader
 
-Each folder row reads as today: name, status line, new mails, then the actions **Rename** and **More**. **All folders** reads its count and, when some need the person, how many. The groups on the Folders page are headings, so a person can jump between **Needs you**, **Open** and **Closed**.
+Each folder row reads its name and its status line, which holds the new mails, then the actions **Rename** and **More**. **All folders** reads its count and, when some need the person, how many. The groups on the Folders page are headings, so a person can jump between **Needs you**, **New mail**, **Open** and **Closed**.
 
 ### Build slice 19, frozen
 
-**The rule** (pure, shared): `FolderShelfRules.home(folders, today, big, inTurn)` gives the rows on Chats, the count for **All folders** (0 for no row) and how many left over need the person; `FolderShelfRules.page(folders, today)` gives the three groups. Each folder comes in as its state, its next step with whose turn and day, its newest activity, its new mails, its busy or stopped state and whether it is locked. `FolderWords.stands(f, s, today, short)` gives the status line. Cases in `android/app/src/test/resources/folder-shelf.json`, read by both apps: none; 2; 3; 4 open (one left over shows); 30 with 5 needing the person; 30 with none; only closed; largest text with 3; a your-turn day passed; a their-turn day passed; a day next year; a locked health folder with an open step; iPhone `inTurn` skip; a shop order folder; a stopped read.
+**The rule** (pure, shared): `FolderShelfRules.home(folders, today, big, inTurn)` gives the rows on Chats, the count for **All folders** (0 for no row) and how many left over need the person; `FolderShelfRules.page(folders, today)` gives the groups. Each folder comes in as its state, its next step with whose turn and day, its newest activity, its new mails, its busy or stopped state and whether it is locked. `FolderWords.stands(f, s, today, short)` gives the status line. Cases in `android/app/src/test/resources/folder-shelf.json`, read by both apps: none; 2; 3; 4 open (one left over shows); 30 with 5 needing the person; 30 with none; only closed; largest text with 3; a your-turn day passed; a their-turn day passed; a day next year; a locked health folder with an open step; iPhone `inTurn` skip; a shop order folder; a stopped read.
 
 | Phone | Files | Tests, seen failing first |
 |---|---|---|

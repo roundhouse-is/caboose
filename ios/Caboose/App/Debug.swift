@@ -1030,6 +1030,8 @@ enum Debug {
             chat.changed = now.addingTimeInterval(-600)
             ctx.insert(chat)
             let today = Day(now, .current)
+            // Two mailboxes on servers that do not exist. The second does not answer.
+            let silent = ["Gmail", "Outlook"].compactMap { try? app.mail.keep(Mailbox("lena@\($0.lowercased()).example", Provider(name: $0, imap: "imap.mail.example", smtp: "smtp.mail.example")), "invented") }.last
             let names = ["Rent", "Boiler service", "Kitchen repair", "Harrowmere trip", "Car service"]
             let steps = ["Pay the rent", "Book the boiler check", "Order the kitchen tiles", "Book the Harrowmere train", "Send the car to the garage"]
             for i in 1...26 {
@@ -1046,6 +1048,16 @@ enum Debug {
                     let at = now.addingTimeInterval(-5 * 86_400 - Double(i) * 3600)
                     f.mails = [FolderMail(id: f.numbered(), box: 1, uid: i, sender: "service@kestrel.example", name: "Kestrel Laptops", subject: "Update on your matter", at: at, text: "There is news about this matter.", place: .inside, read: true, readAt: at)]
                 }
+                // New mail while the other side has the step, new mail before a step that is far off, a step far off with a mailbox that is away for days, and a refused key.
+                let far: [Int: (yours: Bool, days: Int?)] = [2: (false, nil), 5: (true, 22), 10: (true, 21), 11: (false, nil)]
+                if let s = far[i] {
+                    f.entries = [FolderEntry(id: f.numbered(), kind: .step, words: "The next step", yours: s.yours, due: s.days.map { today.plus(days: $0).iso } ?? "", quote: "Do it", mail: 0, at: now.addingTimeInterval(-6 * 86_400))]
+                }
+                f.checked = f.created
+                if i == 10 { f.told.stop = LookStop(why: LookStop.mail, tries: 3, first: now.addingTimeInterval(-2 * 86_400), last: now, boxes: silent.map { [String($0)] }) }
+                if i == 11 { f.told.stop = LookStop(why: LookStop.key, tries: 1, first: now, last: now) }
+                if i == 13 { f.told.stop = LookStop(why: LookStop.other, tries: 3, first: now.addingTimeInterval(-2 * 86_400), last: now) }
+                if i == 12 { f.told.stop = LookStop(why: LookStop.mail, tries: 1, first: now, last: now) }
                 if i == 6 {
                     f.name = "Train tickets"
                     f.kindName = Folder.tripKind
@@ -1059,7 +1071,7 @@ enum Debug {
                     for j in 1...2 {
                         let order = Folder(name: "Order \(j)", at: now.addingTimeInterval(Double(-(100 + j) * 60)))
                         order.state = .kept
-                        order.checked = now
+                        order.checked = order.created
                         ctx.insert(order)
                         app.store.number(order)
                         ctx.insert(ShopPage(folderId: order.id, role: "order", parentId: f.id, number: "204\(j)", shop: "Kornhaus"))

@@ -153,21 +153,23 @@ struct OnBallStoreTests {
 
     @Test func aLockedFolderDoesNotSayThatItsMailsAreRead() {
         func item(_ locked: Bool, _ n: Int) -> ShelfFolder {
-            ShelfFolder(id: "health", name: "Your health", state: "kept", locked: locked, order: false, next: nil, activity: 1, newMails: 0, newMailAt: 0, stepAt: 0, lastMail: nil, busy: true, stopped: false, todayCount: n)
+            ShelfFolder(id: "health", name: "Your health", state: "kept", locked: locked, order: false, next: nil, activity: 1, newMails: 0, newMailAt: 0, stepAt: 0, lastMail: nil, busy: true, todayCount: n)
         }
         let reading = FolderDesk.Busy(done: 2, of: 5), stopped = FolderDesk.Busy(fault: "x")
         #expect(FolderWords.shelf(item(true, 3), busy: reading, today: today, short: false) == "1 thing today")
         #expect(FolderWords.shelf(item(true, 0), busy: reading, today: today, short: false) == "")
         #expect(FolderWords.shelf(item(true, 0), busy: stopped, today: today, short: false) == "")
         #expect(FolderWords.shelf(item(false, 3), busy: reading, today: today, short: false) == "Read 2 of 5 mails")
+        var new = item(false, 0); new.newMails = 1
+        #expect(FolderWords.shelf(new, busy: reading, today: today, short: false) == "New mail. Read 2 of 5 mails")
         #expect(FolderWords.shelf(item(false, 3), busy: nil, today: today, short: false) == "3 things today")
     }
 
     @Test func voiceOverSaysAllThatAFolderRowShows() {
-        #expect(FolderWords.spokenRow("Car service", "Your turn, by 5 Jan", fresh: 2, locked: false) == "Car service. Your turn, by 5 Jan. 2 new mails")
-        #expect(FolderWords.spokenRow("Car service", "", fresh: 1, locked: false) == "Car service. 1 new mail" && FolderWords.spokenRow("Rent", "", fresh: 0, locked: false) == "Rent")
-        #expect(FolderWords.spokenRow("Your health", "1 thing today", fresh: 3, locked: true) == "Your health, locked. 1 thing today", "a locked row shows no new mails, so none are said")
-        #expect(FolderWords.spokenRow("Your health", "", fresh: 3, locked: true) == "Your health, locked")
+        #expect(FolderWords.spokenRow("Car service", "2 new mails, your turn by 5 Jan", locked: false) == "Car service. 2 new mails, your turn by 5 Jan")
+        #expect(FolderWords.spokenRow("Rent", "", locked: false) == "Rent")
+        #expect(FolderWords.spokenRow("Your health", "1 thing today", locked: true) == "Your health, locked. 1 thing today")
+        #expect(FolderWords.spokenRow("Your health", "", locked: true) == "Your health, locked")
     }
 
     /// The ticket of the first mail and its terms stay on the card when a reminder tells of the booking again.
@@ -193,16 +195,16 @@ struct OnBallStoreTests {
     @Test func aFolderWithSomethingTodayComesFirstBeforeAMissedStepFolder() {
         let folders = [
             ShelfFolder(id: "steps", name: "Bike service", state: "kept", locked: false, order: false, next: FolderNext(yours: true, due: "2026-03-15"),
-                        activity: 100, newMails: 0, newMailAt: 0, stepAt: 0, lastMail: nil, busy: false, stopped: false),
+                        activity: 100, newMails: 0, newMailAt: 0, stepAt: 0, lastMail: nil, busy: false),
             ShelfFolder(id: "today", name: "Selvhaven in March", state: "kept", locked: false, order: false, next: nil, activity: 1, newMails: 0,
-                        newMailAt: 0, stepAt: 0, lastMail: nil, busy: false, stopped: false, todayCount: 2),
+                        newMailAt: 0, stepAt: 0, lastMail: nil, busy: false, todayCount: 2),
         ]
         let home = FolderShelfRules.home(folders, today: "2026-03-17", big: false)
         #expect(home.rows.map(\.id) == ["today", "steps"])
         #expect(FolderShelfRules.stands(folders[1], today: "2026-03-17", short: false) == "2 things today")
         #expect(FolderShelfRules.stands(folders[0], today: "2026-03-17", short: false) == "Your turn, was due Sunday 15 March")
         let locked = ShelfFolder(id: "health", name: "Your health", state: "kept", locked: true, order: false, next: nil, activity: 1, newMails: 0,
-                                 newMailAt: 0, stepAt: 0, lastMail: nil, busy: false, stopped: false, todayCount: 3)
+                                 newMailAt: 0, stepAt: 0, lastMail: nil, busy: false, todayCount: 3)
         #expect(FolderShelfRules.stands(locked, today: "2026-03-17", short: false) == "1 thing today")
         #expect(FolderShelfRules.home([locked], today: "2026-03-17", big: false).rows.map(\.id) == ["health"])
     }
@@ -213,7 +215,7 @@ struct OnBallStoreTests {
         /// What Chats says of the folder.
         var shelf: String {
             FolderShelfRules.stands(ShelfFolder(id: "1", name: "Trip", state: "kept", locked: false, order: false, next: nil, activity: 1, newMails: 0, newMailAt: 0, stepAt: 0,
-                                                lastMail: nil, busy: false, stopped: false, todayCount: FolderShelfRules.todayCount(state, today)), today: today.iso, short: false)
+                                                lastMail: nil, busy: false, todayCount: FolderShelfRules.todayCount(state, today)), today: today.iso, short: false)
         }
         func ended(_ kind: String) -> [Bool] { terms.agreements.filter { $0.kind == kind }.map { TermsView.card($0, kind: kind, today: today, trip: trip).ended } }
     }

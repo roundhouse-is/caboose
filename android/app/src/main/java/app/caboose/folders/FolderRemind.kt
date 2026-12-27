@@ -109,6 +109,8 @@ data class FolderTold(
     val backOn: String = "",
     /** There were more of them than one look takes, so only the newest are in. The page says so. */
     val backMore: Boolean = false,
+    /** What stopped the last look, until one goes through. Null when all is well. */
+    val stop: LookStop? = null,
 ) {
     fun say(keys: Collection<String>, day: LocalDate) = copy(said = (said - keys.toSet() + keys.map { it to (said[it] ?: "$day") }).entries.toList().takeLast(MOST).associate { it.key to it.value })
     fun move(about: String, to: LocalDate) = copy(moved = (moved - about + (about to "$to")).entries.toList().takeLast(MOST).associate { it.key to it.value }, out = emptyList())
