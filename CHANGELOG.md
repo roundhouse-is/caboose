@@ -1,5 +1,44 @@
 # Changelog
 
+## [0.21.1](https://github.com/roundhouse-is/caboose/compare/v0.21.0...v0.21.1) (2026-12-27)
+
+
+### Bug Fixes
+
+* **android:** find the article of a page ([c10733f](https://github.com/roundhouse-is/caboose/commit/c10733f798b54d6ef6c3f32f5d00c3a59aa1a6b0))
+* **android:** hide no real booking number ([49eafa9](https://github.com/roundhouse-is/caboose/commit/49eafa942f09c7a45f254a070d3f91ec9071a3d3))
+* **android:** hide only a train that is surely off ([667d848](https://github.com/roundhouse-is/caboose/commit/667d848e46b80a76ca053ed5f033bea1360c55ba))
+* **android:** keep a notice button working ([ea92694](https://github.com/roundhouse-is/caboose/commit/ea9269415e8a575b971ca92e0c07b0eae5dcf6c9))
+* **android:** keep an article the check doubts ([868e48d](https://github.com/roundhouse-is/caboose/commit/868e48d7d7b057cc4af4f7965ab9f0df483a3ad1))
+* **android:** keep the caret where words go on ([d3ad65a](https://github.com/roundhouse-is/caboose/commit/d3ad65a3ee9aedb4a1631729fa7c16c8e9c4aa0d))
+* **android:** keep the order of a booking's phones ([9fdb93f](https://github.com/roundhouse-is/caboose/commit/9fdb93f9b1164ca1dbe03efd0df144c1cbfe6ba1))
+* **android:** keep what each rental part knows ([59105fc](https://github.com/roundhouse-is/caboose/commit/59105fcbab76fe69b2b47555dab694654a958f68))
+* **android:** keep what stands beside an article ([727e835](https://github.com/roundhouse-is/caboose/commit/727e835272e9a6612f9e6b40efe335356c0a0986))
+* **android:** let new mails change a whole rental ([61fea99](https://github.com/roundhouse-is/caboose/commit/61fea99cfc265d84abb9899a79574a61ea305517))
+* **android:** name nothing of a locked folder ([11edeff](https://github.com/roundhouse-is/caboose/commit/11edeff5d4e63668be3af0174d996f623c7b693e))
+* **android:** put the caret behind a filled sum ([b3e3d49](https://github.com/roundhouse-is/caboose/commit/b3e3d491511da9c93c551b2f3ecb8bf7aeb48d2b))
+* **android:** put trip numbers with their company ([6e657fb](https://github.com/roundhouse-is/caboose/commit/6e657fb3e98b49ef87dbfe63fb1b9ac8e557c8b6))
+* **android:** take no step from a dead ticket ([0f5e607](https://github.com/roundhouse-is/caboose/commit/0f5e607ac0a4c3ec4c34bbaace5f0ceed994440c))
+* **android:** tell a day the whole joined rental ([0a16007](https://github.com/roundhouse-is/caboose/commit/0a16007557f653971e67edafade45514d3ebe0d1))
+* bring old mails into a folder without harm ([682af28](https://github.com/roundhouse-is/caboose/commit/682af28cbba30752d5d0c9a8c1ed27c601351c9b))
+* **ios:** compile the app as a release again ([111abe5](https://github.com/roundhouse-is/caboose/commit/111abe59f9335fde7304eaecbe2664377520e9e5))
+* **ios:** find the article of a page ([86580a1](https://github.com/roundhouse-is/caboose/commit/86580a1d91cb2ac5aa0070916ea7d333f1609687))
+* **ios:** hide no real booking number ([03efc70](https://github.com/roundhouse-is/caboose/commit/03efc70cb6b375ef58398a9cf7794a62983dff60))
+* **ios:** hide only a train that is surely off ([7098d24](https://github.com/roundhouse-is/caboose/commit/7098d24add09bed5734d494b2c76bd56c563005f))
+* **ios:** keep a notice button working ([0182472](https://github.com/roundhouse-is/caboose/commit/0182472503e605274dee3cebb00f22a270a397a3))
+* **ios:** keep an article the check doubts ([52b6bea](https://github.com/roundhouse-is/caboose/commit/52b6bea86cbc34a57388b80aecb3ed4e4e9381f3))
+* **ios:** keep Undo of an added event ([5cb9194](https://github.com/roundhouse-is/caboose/commit/5cb9194e5d2a1d0103de86c1baa155cfd19ac795))
+* **ios:** keep what each rental part knows ([1ad0555](https://github.com/roundhouse-is/caboose/commit/1ad055549c58a7c26d559bda3b20a06a2d200250))
+* **ios:** keep what stands beside an article ([56ad937](https://github.com/roundhouse-is/caboose/commit/56ad9373d7445def4a4f16c1761a2a2e70cbf4a0))
+* **ios:** let new mails change a whole rental ([07392eb](https://github.com/roundhouse-is/caboose/commit/07392eb118c19b66d6933183087d67c5d1085eb1))
+* **ios:** name nothing of a locked folder ([3fa6494](https://github.com/roundhouse-is/caboose/commit/3fa6494c08abc18b8c37dad1dd443d55b5d2535c))
+* **ios:** put trip numbers with their company ([23e4acb](https://github.com/roundhouse-is/caboose/commit/23e4acb58c16f20d395bbeb271d8aad03468ca31))
+* **ios:** take no step from a dead ticket ([fbad794](https://github.com/roundhouse-is/caboose/commit/fbad7942b23089083c9c6d7c46e98610280e6a67))
+* **ios:** tell a day the whole joined rental ([79ff332](https://github.com/roundhouse-is/caboose/commit/79ff3326b90d4366862016bdd5a201e770774409))
+* **ios:** write a whole day on its day ([fe3218d](https://github.com/roundhouse-is/caboose/commit/fe3218dda62a52f3f60ad7d4cd2aecdc77dd4189))
+* keep the oldest mails of a long matter ([3dfe2c2](https://github.com/roundhouse-is/caboose/commit/3dfe2c28b585495c5917415c082b71db6b9fb4f6))
+* say when a folder has only the newest mails ([300bce6](https://github.com/roundhouse-is/caboose/commit/300bce68c76eac8d05fc745e38f66a68debd94fa))
+
 ## [0.21.0](https://github.com/roundhouse-is/caboose/compare/v0.20.0...v0.21.0) (2026-12-27)
 
 
