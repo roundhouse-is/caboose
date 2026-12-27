@@ -104,6 +104,8 @@ class CancelledTicketShotsUiTest {
         page.waitUntil(10_000) { has(TicketCancel.WHICH) }
         page.onNode(hasContentDescription("It cancels: Nordhafen Hbf to Ammerfeld Hbf", substring = true)).performScrollTo().performClick()
         page.waitUntil(10_000) { has("You said so for: Mail from Nordbahn, 5 Jan") && !has(TicketCancel.WHICH) }
+        // The message lies over the end of the page, and over the ticket there.
+        page.waitUntil(20_000) { !has("Marked as cancelled") }
         page.onNode(hasContentDescription("is not cancelled", substring = true)).performScrollTo().performClick()
         page.waitUntil(10_000) { has(TicketCancel.WHICH) && !has("You said so for:") }
     }
