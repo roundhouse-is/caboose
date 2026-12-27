@@ -81,7 +81,7 @@ class RtSession(
     private sealed interface Box {
         data class In(val input: RtIn) : Box
         data class Text(val text: String) : Box
-        data class Gone(val status: Int, val reason: String, val opened: Boolean) : Box
+        data class Gone(val status: Int, val reason: String) : Box
         data object Tap : Box
         data class Guard(val sig: EchoGuard.Sig) : Box
     }
@@ -117,10 +117,10 @@ class RtSession(
             override fun onOpen(webSocket: WebSocket, response: Response) { taken = true }
             override fun onMessage(webSocket: WebSocket, text: String) { inbox.trySend(Box.Text(text)) }
             // The server's own words for closing are no code of ours: they are not read.
-            override fun onClosing(webSocket: WebSocket, code: Int, reason: String) { webSocket.close(1000, null); inbox.trySend(Box.Gone(0, RtProbe.CLOSED, opened)) }
-            override fun onClosed(webSocket: WebSocket, code: Int, reason: String) { inbox.trySend(Box.Gone(0, RtProbe.CLOSED, opened)) }
+            override fun onClosing(webSocket: WebSocket, code: Int, reason: String) { webSocket.close(1000, null); inbox.trySend(Box.Gone(0, RtProbe.CLOSED)) }
+            override fun onClosed(webSocket: WebSocket, code: Int, reason: String) { inbox.trySend(Box.Gone(0, RtProbe.CLOSED)) }
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
-                inbox.trySend(Box.Gone(response?.code ?: 0, if (t is java.net.SocketTimeoutException) RtProbe.SILENT else if (taken) RtProbe.CLOSED else "lost", opened))
+                inbox.trySend(Box.Gone(response?.code ?: 0, if (t is java.net.SocketTimeoutException) RtProbe.SILENT else if (taken) RtProbe.CLOSED else "lost"))
             }
         })
         var mic: Job? = null
@@ -131,12 +131,13 @@ class RtSession(
             suspend fun loads() = try { host.loads() } catch (e: CancellationException) { throw e } catch (e: Exception) { false }
             var loading = loads()
             for (n in 1..LOADS) { delay(openMs); val before = loading; loading = loads(); if (!before && !loading) break }
-            if (!talk.ready) inbox.trySend(Box.Gone(0, RtProbe.SILENT, false))
+            if (!talk.ready) inbox.trySend(Box.Gone(0, RtProbe.SILENT))
         }
         try {
             for (box in inbox) {
                 val outs = when (box) {
-                    is Box.Gone -> return@coroutineScope if (box.opened) RtEnd.Dropped else RtEnd.Refused(if (box.status > 0) "http_${box.status}" else box.reason, box.status)
+                    // Whether it opened is known only here: the word of it may have waited in front of this one.
+                    is Box.Gone -> return@coroutineScope if (opened) RtEnd.Dropped else RtEnd.Refused(if (box.status > 0) "http_${box.status}" else box.reason, box.status)
                     is Box.In -> { if (box.input == RtIn.PlayedAll) answered = clock(); if (box.input == RtIn.Spoke || box.input is RtIn.Weighed) talk.step(RtIn.Played(sink.playedMs())); talk.step(box.input) }
                     Box.Tap -> { talk.step(RtIn.Played(sink.playedMs())); talk.step(RtIn.Interrupt).also { log.event("tap") } }
                     is Box.Guard -> when (box.sig) {

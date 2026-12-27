@@ -32,6 +32,9 @@ class RealtimeStandIn(private val script: RealtimeStandIn.(type: String, e: Json
     fun upgrade() = server.enqueue(MockResponse().withWebSocketUpgrade(this))
     override fun onClosing(webSocket: WebSocket, code: Int, reason: String) { webSocket.close(1000, null) }
     @Volatile private var open: WebSocket? = null
+    /** The app has heard that the server closed. */
+    val closed = CompletableDeferred<Unit>()
+    override fun onClosed(webSocket: WebSocket, code: Int, reason: String) { closed.complete(Unit) }
     /** The network goes away. */
     fun drop() { open?.close(1011, null) }
     override fun onOpen(webSocket: WebSocket, response: Response) { open = webSocket; webSocket.send(ev("session.created") { putJsonObject("session") { put("id", "s1") } }) }
@@ -373,6 +376,13 @@ class RtSessionTest {
     @Test fun aServerThatNeverAnswersEndsTheWaitAtItsBound() = runBlocking {
         val s = stand { _, _, _ -> }
         assertEquals(RtEnd.Refused("timeout", 0), withContext(Dispatchers.IO) { session(s, Host(), openMs = 300).run() })
+    }
+
+    /** Red while the end of the socket was judged as it came, with the word that it opened still unread: the model counted as refused. */
+    @Test fun aSocketThatGoesRightAfterItOpenedHasDropped() = runBlocking {
+        val s = stand { type, _, ws -> if (type == "session.update") { ws.send(RealtimeStandIn.ev("session.updated")); ws.close(1011, "gone") } }
+        val host = object : RtHost by Host() { override fun changed(talk: RtTalk, playing: Boolean) { if (!talk.ready) runBlocking { s.closed.await() } } }
+        assertEquals(RtEnd.Dropped, withContext(Dispatchers.IO) { withTimeout(BOUND * 1_000) { session(s, host).run() } })
     }
 
     @Test fun aSocketThatGoesAfterItOpenedHasDropped() = runBlocking {
