@@ -238,11 +238,15 @@ The model answers from the text and the descriptions. When an answer rests on a 
 |---|---|
 | Offline | The phone's read fails at once with "No connection". No service is tried |
 | Every reader fails | One line for the model that search results are not this page and must not be presented as it, with the reason: the page turned the phone away, it needs a sign-in, it had no readable words, it had words that do not look like the main content, it held only a form when a form was seen and little running text, or the page needs a browser and the phone could not open it just now. The card keeps **Open in browser** and the answer is one short sentence |
-| A paywall that lets the text in only partly | The part that came is judged; if it is the main content it is used and the answer says the page may be cut off. No service is tried |
+| A paywall that lets the text in only partly | The part that came is judged; if it is the main content it is used. When the page tells search engines that it is not free (`isAccessibleForFree`), the model gets a note that this may be only the start, and Read aloud says so first. No service is tried |
 | A page that needs the person's sign-in | Judged like any page; a password field alone never refuses it. Words that are its main content stay on the phone. A page the judge rejects as a sign-in form stays on the phone with the sign-in or form reason; sign-in and form are read from drawn markup too, and a sign-in seen by any step stops the chain |
 | A dialog, or a form asked to sign up | `<dialog>`, `role="dialog"`, `role="alertdialog"` and `aria-modal="true"` are left out of a web page's markup before it is read; class and id names are left for the judge, and the person's own HTML files keep all of it |
 | A form that no `<form>` marks | Fields in several parts, one for an address or a password, few words and an article elsewhere: the block is left out. Lists of choices are never words of a page. A form that holds the whole page is kept |
 | An element that is never closed | A hidden part or an icon ends with the element around it, as in a browser, so it cannot take the rest of the page with it |
+| A list of choices | Up to 20 choices are read as a list, such as the sizes of a coat. A longer one, such as countries, is left out |
+| A booking or a questionnaire | A form that holds half of the words of a page without an article, or the choices of a product, is read as part of the page |
+| What stands beside the main part | Phone, mail and hours, with two lines around them, come after the text under "Also on this page". Read aloud leaves them out. Other words, such as comments, are named in one line and found by `search`. A table of six or more cells is never left outside |
+| Readers that look for facts (a practice, a doctor, a rental, a shop) | They get the whole page without menus and forms, not only its article |
 | A list of stories, or a thread | When the other `article` elements beside the first hold more running text, all of them are read |
 | A password field on a short notice | The judge decides; with no decision model the page is read as before, and a timeout or missing model counts as yes |
 | A private address (home network, tailnet) | Never leaves the phone |
