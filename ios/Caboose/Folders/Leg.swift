@@ -141,7 +141,7 @@ nonisolated struct Leg: Hashable, Sendable {
         out.name = n.name.isEmpty ? name : n.name
         out.booking = both ? "\(booking), \(n.booking)" : n.booking.isEmpty ? booking : n.booking
         out.from = from.with(n.from); out.to = to.with(n.to)
-        out.end = n.end.isEmpty ? (sameStart || type == Self.stay ? end : "") : n.end
+        out.end = n.end.isEmpty ? (sameStart || type == Self.stay ? end : "") : FolderState.held(end, n.end)
         out.boards = n.boards.isEmpty ? (sameStart ? boards : "") : n.boards
         out.closes = n.closes.isEmpty ? (sameStart ? closes : "") : n.closes
         out.people = both ? people + n.people : n.people.isEmpty ? people : n.people.map { p in

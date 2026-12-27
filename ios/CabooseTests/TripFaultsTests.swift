@@ -666,6 +666,23 @@ private final class TripFaultsHere {}
         func coords(_ address: String) async -> (lat: Double, lon: Double)? { nil }
     }
 
+    @Test func theDeskOfARentalToldInPartsIsLookedUpOnce() async throws {
+        let store = try Store.temporary(), f = Folder(name: "Car trip", at: base)
+        f.state = .kept; f.kindName = Folder.tripKind
+        store.context.insert(f); store.number(f)
+        let later = base.addingTimeInterval(1)
+        f.mails = [mail(1, "Your rental.", base, subject: "Rental"), mail(2, "Your rental.", later, subject: "Rental")]
+        // The reading of the newer part took the town for the company, so its plan is not shown as it is stored.
+        f.entries = [legEntry(1, 1, base, "2027-03-18T10:00", Leg(type: Leg.car, name: "Kestrel Cars", from: TripSpot(name: "Brightwater"), end: "2027-03-20T10:00")),
+                     legEntry(2, 2, later, "2027-03-18", Leg(type: Leg.car, name: "Brightwater", booking: "KC-88214", from: TripSpot(name: "Brightwater")))]
+        try store.context.save()
+        let web = RecordingWeb()
+        let work = FolderWork(store: store, mail: MailDesk(boxes: { [] }, works: { _ in false }, found: FoundAddresses(), open: { _ in fatalError("no mailbox") }),
+                              model: { FolderModel(room: 8_000) { _, _ in "{}" } }, now: { base }, zone: zone, language: "English")
+        await work.branches(f.id, web); await work.branches(f.id, web)
+        #expect(web.asked.count == 1)
+    }
+
     @Test func doubtfulBookingsStayOutOfBranchLookupAndCalendarExport() async throws {
         let store = try Store.temporary()
         let f = Folder(name: "Doubtful car trip", at: base)

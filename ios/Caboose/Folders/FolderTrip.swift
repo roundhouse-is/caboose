@@ -353,7 +353,7 @@ nonisolated final class FolderTrip: @unchecked Sendable {
             return s
         }
         let fixed = stops.map { s in
-            var l = found(s.entry, s.leg)
+            var l = returned(found(state, s.entry, s.leg))
             l.from = zoned(l.from, l.moves ? "" : l.name); l.to = zoned(l.to, "")
             return s.with(l)
         }
@@ -366,12 +366,22 @@ nonisolated final class FolderTrip: @unchecked Sendable {
         return FolderTrip(state, cleared, home)
     }
     /// A rental's branch with the address that `RentalBranch` found, while no mail gives one.
-    private static func found(_ e: FolderEntry, _ l: Leg) -> Leg {
-        guard l.type == Leg.car, l.from.address.isEmpty, let p = e.place, !p.address.isEmpty else { return l }
+    private static func found(_ state: FolderState, _ e: FolderEntry, _ l: Leg) -> Leg {
+        guard l.type == Leg.car, l.from.address.isEmpty, let p = state.place(e), !p.address.isEmpty else { return l }
         var l = l
         l.from.name = l.from.name.isEmpty ? p.at : l.from.name
         l.from.address = p.address; l.from.hours = l.from.hours.isEmpty ? p.hours : l.from.hours
         l.from.site = p.site; l.from.seen = p.on; l.from.lat = p.lat; l.from.lon = p.lon
+        return l
+    }
+    /// A rental that goes back to the desk where it began: what is known of that desk counts for the return too. Hours that were looked up stay
+    /// with the address that was looked up.
+    private static func returned(_ l: Leg) -> Leg {
+        guard l.type == Leg.car, BookingTerms.oneDesk(l.to, l.from) else { return l }
+        var l = l
+        if l.to.phone.isEmpty { l.to.phone = l.from.phone }
+        if l.to.hours.isEmpty, l.from.site.isEmpty { l.to.hours = l.from.hours }
+        if l.to.zone.isEmpty { l.to.zone = l.from.zone }
         return l
     }
     /// "Lisbon Airport" is in Lisbon, so a hotel with that town in its address has the same clocks.

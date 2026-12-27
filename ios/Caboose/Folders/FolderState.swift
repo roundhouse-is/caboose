@@ -212,6 +212,11 @@ nonisolated struct FolderState: Sendable {
         let h = head(e.id)
         return Set(newest.filter { free.contains($0.id) && Leg.of($0)?.type == Leg.car && head($0.id) == h }.map(\.id)).union([e.id])
     }
+    /// The place that was looked up for the booking `e`, also for another part of its rental: the newest that has an address.
+    func place(_ e: FolderEntry) -> TripPlace? {
+        let ids = parts(e), all = chain(e).filter { ids.contains($0.id) }.compactMap(\.place)
+        return all.last { !$0.address.isEmpty } ?? all.last
+    }
     /// A day alone says nothing new about a booking that had a time on that day.
     static func held(_ old: String, _ new: String) -> String { new.count == 10 && old.hasPrefix(new) ? old : new }
     /// True when an appointment or deadline has the same kind, day, time and words: the same one, settled in code.

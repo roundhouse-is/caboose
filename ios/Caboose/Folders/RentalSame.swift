@@ -49,9 +49,11 @@ nonisolated enum RentalSame {
             let mine = group.filter(\.e.mine)
             guard mine.count < 2, let head = mine.first ?? group.max(by: { $0.before($1) }) else { continue }
             let whole = group.filter { $0.last != nil }.max { $0.before($1) }
+            // The one with the return can have the day alone, and another part the time of that day.
+            let timed = whole.flatMap { w in FolderCheck.time(w.e.value) != nil ? w : group.filter { $0.day == w.day && !$0.e.mine && FolderCheck.time($0.e.value) != nil }.max { $0.before($1) } }
             for c in group {
                 // One without the return has the start of the paper at most, and another start would take the return away, see `Leg.with`.
-                if let whole, c.last == nil, !c.e.mine { now[c.e.id]?.value = whole.e.value }
+                if let whole, c.last == nil || c.e.id == whole.e.id, !c.e.mine { now[c.e.id]?.value = (timed ?? whole).e.value }
                 // The person moved the start, and only another part has the return.
                 if c.e.mine, c.leg.end.isEmpty, let whole, let last = whole.last, last > c.day { var l = c.leg; l.end = whole.leg.end; now[c.e.id]?.plan = l.text }
                 now[c.e.id]?.replaced = c.e.id == head.e.id ? nil : head.e.id
@@ -75,14 +77,20 @@ nonisolated enum RentalSame {
         if !near { return true }
         // A mail and its paper came at one time, so neither is the newer word: what they tell differently is asked, see `Ahead`.
         if a.e.at == b.e.at {
-            if let t = FolderCheck.time(a.e.value), let u = FolderCheck.time(b.e.value), t != u { return true }
-            if BookingTerms.twoPlaces(a.leg.from, b.leg.from) { return true }
+            if otherTime(a.e.value, b.e.value) { return true }
+            if let x = a.last, let y = b.last, x != y || otherTime(a.leg.end, b.leg.end) { return true }
+            if BookingTerms.twoPlaces(a.leg.from, b.leg.from) || BookingTerms.twoPlaces(a.leg.to, b.leg.to) { return true }
         } else if Leg.rank(a.e, b.e) > 0 { return true }
         if !BookingTerms.sameBooking(a.leg.booking, b.leg.booking), BookingTerms.twoPlaces(a.leg.from, b.leg.from) || others(a.leg, b.leg) { return true }
         if !a.leg.name.isEmpty, !b.leg.name.isEmpty, !Firm.alike(a.leg.name, b.leg.name) { return true }
         // One mail read twice: what the one has, the other lacks. Two cars of one mail are both told in full.
         if a.beside(b) { return a.day != b.day || a.leg.name.isEmpty == b.leg.name.isEmpty || a.numbers.isEmpty == b.numbers.isEmpty }
         return !a.numbers.isEmpty && !b.numbers.isEmpty && !BookingTerms.sameBooking(a.leg.booking, b.leg.booking) && !names(a, b, cars) && !names(b, a, cars)
+    }
+
+    private static func otherTime(_ a: String, _ b: String) -> Bool {
+        guard let x = FolderCheck.time(a), let y = FolderCheck.time(b) else { return false }
+        return x != y
     }
 
     /// True when a rental from `a` to `x` and one from `b` to `y` share days. One without a return has only its start.

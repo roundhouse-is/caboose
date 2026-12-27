@@ -263,9 +263,11 @@ nonisolated enum MomentCard {
         let company = leg.moves ? "" : pick(near) { $0.stop.leg.name.isEmpty && house ? spot($0).name : $0.stop.leg.name }
         let places = near.map { spot($0).shown }.filter { !$0.isBlank }
         // Opening hours that were looked up belong to the address that was looked up.
-        func hours(_ m: TripMoment) -> String { let s = spot(m); return at?.site == "" && !s.site.isEmpty && s.hours == m.stop.entry.place?.hours ? "" : s.hours }
+        func hours(_ m: TripMoment) -> String { let s = spot(m); return at?.site == "" && !s.site.isEmpty && s.hours == trip.state.place(m.stop.entry)?.hours ? "" : s.hours }
         let (bring, deposit) = BookingTerms.termsFor(stops, trip, terms.agreements)
         let zone = Zones.shown(g.first.role == "arrival" || g.first.ends ? leg.last.zone : leg.from.zone), way = leg.moves ? leg.title(stop.entry.words) : ""
+        var sources: [Int] = []
+        for id in stops.flatMap({ [$0.entry.id] + trip.state.parts($0.entry).sorted() }) where !sources.contains(id) { sources.append(id) }
         var papers: [Int] = []
         for p in stops.flatMap({ trip.papers($0) }) where !papers.contains(p.id) { papers.append(p.id) }
         var card = Card(
@@ -277,7 +279,7 @@ nonisolated enum MomentCard {
             // What to bring is for the desk where the car is picked up.
             bring: leg.type == Leg.car && g.first.ends ? [] : bring,
             gateLine: leg.moves ? details(spot(g.first), leg.type == Leg.flight) : "", coverLine: g.first.role == "departure" ? stop.coverLine : "",
-            doubtful: g.doubtful, entryId: stop.entry.id, legType: leg.type, sources: stops.map(\.entry.id), papers: papers,
+            doubtful: g.doubtful, entryId: stop.entry.id, legType: leg.type, sources: sources, papers: papers,
             fuel: leg.type == Leg.car && g.first.ends ? BookingTerms.fuel(stops, trip, terms.agreements) : "",
             role: g.first.role, at: g.begins, past: past(trip, g), zoneId: (g.first.role == "arrival" || g.first.ends ? leg.last : leg.from).zone,
             gateCloses: g.first.role == "departure" ? FolderTrip.clock(pick(near) { $0.stop.leg.closes }).map(FolderTrip.shown) ?? "" : "", closed: g.moments.contains(where: trip.closed), arrives: leg.moves ? arrival(trip, stops) : nil)

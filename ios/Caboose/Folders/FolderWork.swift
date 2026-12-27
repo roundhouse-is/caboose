@@ -1757,14 +1757,14 @@ struct FolderWork {
     /// it found on the booking's entry. A later mail with an address stands in its place, see `FolderTrip.of`.
     func branches(_ id: UUID, _ web: some RentalBranch.Web) async {
         guard let f = open(id), f.kindName == Folder.tripKind else { return }
-        let state = FolderState(f.mails, f.entries, zone: zone), today = Day(now(), zone)
+        let state = FolderState(f.mails, f.entries, zone: zone), today = Day(now(), zone), plans = Dictionary(f.entries.map { ($0.id, $0.plan) }) { a, _ in a }
         var done = Set<Int>()
-        for st in FolderTrip.of(state, zone, least: 1, doubts: false)?.stops ?? [] where RentalBranch.wanted(st.leg, st.entry) && done.insert(st.entry.id).inserted {
+        for st in FolderTrip.of(state, zone, least: 1, doubts: false)?.stops ?? [] where RentalBranch.wanted(st.leg, st.entry) && (state.place(st.entry)?.on ?? "").isEmpty && done.insert(st.entry.id).inserted {
             let p = await RentalBranch.find(st.leg.name, RentalBranch.town(st.leg), Providers.domain(state.mail(st.entry)?.sender ?? ""), today, web)
             // The folder may have changed while the web was asked: only the same booking, as it was, takes the place.
             guard let now = open(id) else { return }
             var all = now.entries
-            guard let i = all.firstIndex(where: { $0.id == st.entry.id && $0.kind == .plan && $0.plan == st.entry.plan }) else { continue }
+            guard let i = all.firstIndex(where: { $0.id == st.entry.id && $0.kind == .plan && $0.plan == plans[$0.id] }) else { continue }
             all[i].place = p
             now.entries = all
             save()

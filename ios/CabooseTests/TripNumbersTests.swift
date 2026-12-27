@@ -31,16 +31,20 @@ struct TripNumbersTests {
     func rows(_ l: [NumberLine]) -> [[String]] { l.map { [$0.label, $0.value, $0.look.rawValue] } }
     func want(_ a: JSON?) -> [[String]] { (a?.items ?? []).map { r in (r.items ?? []).map { $0.word ?? "" } } }
 
-    func check(_ c: JSON, settled: Bool) throws {
-        let t = c["trip"], mails = mails(t), id = s(c, "id")
-        let plans = (t?["plans"]?.items ?? []).map { p in
+    func plans(_ t: JSON?, _ mails: [FolderMail]) -> [FolderEntry] {
+        (t?["plans"]?.items ?? []).map { p in
             var e = FolderEntry(kind: .plan, value: s(p, "start"), quote: s(p, "start"), mail: p["mail"]?.count ?? 0, at: when(mails, p))
             e.id = p["id"]?.count ?? 0
             e.plan = Leg(text: p["leg"]?.encoded ?? "")?.text
             if p["mine"]?.flag == true { e.fix = .mine; e.was = s(p, "was") }
+            e.place = TripPlace.parse(p["place"]?.encoded)
             return e
         }
-        let read = plans + numbers(t, mails)
+    }
+
+    func check(_ c: JSON, settled: Bool) throws {
+        let t = c["trip"], mails = mails(t), id = s(c, "id")
+        let read = plans(t, mails) + numbers(t, mails)
         let state = FolderState(mails, settled ? FolderState.settle(read, mails, zone: zone) : read, zone: zone)
         let trip = try #require(FolderTrip.of(state, zone, least: 1))
         for d in c["days"]?.items ?? [] {
@@ -70,6 +74,25 @@ struct TripNumbersTests {
         let cases = doc["cases"]?.items ?? []
         #expect(!cases.isEmpty)
         for c in cases { try check(c, settled: true) }
+    }
+
+    /// What each part of a rental knows is on its card, whichever part came last.
+    @Test func aJoinedRentalKeepsWhatEachPartKnows() throws {
+        let cases = doc["cards"]?.items ?? []
+        #expect(!cases.isEmpty)
+        for c in cases {
+            let t = c["trip"], mails = mails(t), state = FolderState(mails, FolderState.settle(plans(t, mails), mails, zone: zone), zone: zone)
+            let trip = try #require(FolderTrip.of(state, zone, least: 1)), terms = AgreementTerms.of(state.given, mails: mails, zone: zone)
+            for w in c["at"]?.items ?? [] {
+                let id = "\(s(c, "id")) \(s(w, "now"))", now = try #require(When.date(s(w, "now"), zone: zone)), today = Day(now, zone)
+                let card = try #require(MomentCard.of(trip, terms, now: now, today: today), "\(id)")
+                #expect([s(w, "title"), s(w, "time"), s(w, "company"), s(w, "address")] == [card.title, card.time ?? "", card.company, card.address], "\(id)")
+                #expect([s(w, "phone"), s(w, "hours"), s(w, "booking"), s(w, "found")] == [card.phone, card.hours, card.booking, card.found], "\(id)")
+                #expect((w["times"]?.items ?? []).map { $0.word ?? "" } == card.times, "\(id) times")
+                #expect(Set((w["sources"]?.items ?? []).compactMap(\.count)) == Set(card.sources), "\(id) sources")
+                #expect(w["count"]?.count == FolderShelfRules.todayCount(state, today), "\(id) count")
+            }
+        }
     }
 
     @Test func anOrderNumberHasToLookLikeOne() {
