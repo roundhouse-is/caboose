@@ -641,10 +641,10 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                 if (!looked && def.name == app.caboose.calendar.CalendarRead.NAME && userTexts.isNotEmpty()) {
                     looked = true
                     val now = java.time.ZonedDateTime.now(); val w = app.caboose.calendar.CalendarRead.asks(args, now); val from = w?.from?.toLocalDateTime(); val to = w?.to?.toLocalDateTime()
-                    if (from != null && to != null) DayWords.missed(OwnWords.now().ifEmpty { userTexts.last() }, from, to, now.toLocalDate())?.let { return Used(step, DayWords.toldRead(it, from, to, now.toLocalDate()), t0, dropped = true) }
+                    if (from != null && to != null) DayWords.missed(OwnWords.now().ifEmpty { Outside.typed(userTexts.last()) }, from, to, now.toLocalDateTime())?.let { return Used(step, DayWords.toldRead(it, from, to, now.toLocalDate()), t0, dropped = true) }
                 }
                 val otherDay = if (def.name != app.caboose.remind.Reminders.NAME || userTexts.isEmpty()) null else app.caboose.remind.Reminders.due(args)?.let { due ->
-                    val today = java.time.LocalDate.now(); val said = DayWords.doubt(OwnWords.now().ifEmpty { userTexts.last() }, due, today)
+                    val now = java.time.LocalDateTime.now(); val today = now.toLocalDate(); val said = DayWords.doubt(OwnWords.now().ifEmpty { Outside.typed(userTexts.last()) }, due, now)
                     if (said != null && !dayed) { dayed = true; return Used(step, DayWords.told(said, due.toLocalDate(), today), t0, dropped = true) }
                     said?.takeIf { interactive }
                 }

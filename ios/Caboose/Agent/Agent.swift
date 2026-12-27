@@ -482,14 +482,14 @@ struct Agent {
                 // Only the first look at the calendar is held to the day in the words: a later one may be for another day.
                 if c.name == CalendarRead.name, !looked {
                     looked = true
-                    let day = today(), words = heard.isEmpty ? question : heard
-                    if let a = Arguments(c.arguments), let w = CalendarRead.asks(a, Moment(day, 720).date()), let said = DayWords.missed(words, w.from, w.to, day) {
+                    let day = today(), words = heard.isEmpty ? Quote.split(question).typed : heard
+                    if let a = Arguments(c.arguments), let w = CalendarRead.asks(a, Moment(day, 720).date()), let said = DayWords.missed(words, w.from, w.to, Moment(day, Moment(.now).minute)) {
                         answer(DayWords.toldRead(said, w.from, w.to, day))
                         continue
                     }
                 }
                 var otherDay: DayWords.Said?
-                if c.name == "reminder_add", let due = Arguments(c.arguments)?.text("due"), let at = When.date(due), let said = DayWords.doubt(heard.isEmpty ? question : heard, due.count == 10 ? Moment(Day(at, .current), 720) : Moment(at), today()) {
+                if c.name == "reminder_add", let due = Arguments(c.arguments)?.text("due"), let at = When.date(due), let said = DayWords.doubt(heard.isEmpty ? Quote.split(question).typed : heard, due.count == 10 ? Moment(Day(at, .current), 720) : Moment(at), Moment(today(), Moment(.now).minute)) {
                     if !dayed {
                         dayed = true
                         answer(DayWords.told(said, Day(at, .current), today()))

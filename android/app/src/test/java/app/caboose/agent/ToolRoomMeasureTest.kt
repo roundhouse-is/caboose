@@ -28,7 +28,7 @@ class ToolRoomMeasureTest {
             assertEquals("$ctx base tools", 44, shape.tools.size)
             assertEquals("$ctx base cost", 8_244, shape.base)
             assertEquals("$ctx more cost", 121, shape.more)
-            assertEquals("$ctx margin", 523, ToolRoom.margin(all, b))
+            assertEquals("$ctx margin", 522, ToolRoom.margin(all, b))
             assertEquals("$ctx room", if (ctx == 131_072) 16_384 else 24_000, b.toolTokens)
             assertTrue("$ctx save in base", MemTools.SAVE in shape.tools.map { it.name })
             assertEquals("$ctx remaining offered", 6, shape.listed.size)

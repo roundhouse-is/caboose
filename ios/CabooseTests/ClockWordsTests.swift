@@ -24,15 +24,15 @@ struct ClockWordsTests {
         let v = try vectors("day-words")
         for c in try #require(v["cases"]?.items) {
             let today = try #require(Day(c["today"]?.text ?? "")), at = try #require(Moment(c["call"]?.text ?? ""))
-            let got = DayWords.doubt(c["say"]?.text ?? "", at, today).map { DayWords.told($0, at.day, today) }
+            let got = try DayWords.doubt(c["say"]?.text ?? "", at, #require(Moment("\(today.iso)T\(c["clock"]?.text ?? "10:00")"))).map { DayWords.told($0, at.day, today) }
             if let w = c["words"]?.text { #expect(got?.contains("the user wrote \"\(w)\".") == true && got?.contains("so that is \(c["days"]?.text ?? ""), and") == true, "\(c.encoded): \(got ?? "nothing")") }
             else { #expect(got == nil, "\(c.encoded)") }
         }
-        let today = try #require(Day("2026-12-27")), said = try #require(DayWords.of("Remind me tomorrow", today))
+        let today = try #require(Day("2026-12-27")), said = try #require(DayWords.of("Remind me tomorrow", Moment(today, 600)))
         #expect(DayWords.told(said, today.plus(days: 2), today) == v["told"]?.text && DayWords.card(said) == v["card"]?.text)
         var told: [String] = []
         for c in try #require(v["reads"]?.items) {
-            let from = try #require(Moment(c["from"]?.text ?? "")), to = try #require(Moment(c["to"]?.text ?? "")), said = DayWords.missed(c["say"]?.text ?? "", from, to, today)
+            let from = try #require(Moment(c["from"]?.text ?? "")), to = try #require(Moment(c["to"]?.text ?? "")), said = DayWords.missed(c["say"]?.text ?? "", from, to, Moment(today, 600))
             #expect((said != nil) == (c["back"]?.flag == true), "\(c.encoded)")
             if let said { told.append(DayWords.toldRead(said, from, to, today)) }
         }
