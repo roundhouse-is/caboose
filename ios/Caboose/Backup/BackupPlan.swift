@@ -47,6 +47,8 @@ nonisolated struct BackupState: Codable, Equatable {
 /// When a backup is made by itself, and what is said about it.
 nonisolated struct BackupPlan {
     static let hour: TimeInterval = 3_600, day = 24 * hour, week = 7 * day, keep = 3
+    /// What only a locked backup holds.
+    static let open = "Folders with their mails, bills, shopping, parcels, private notes about people and places that are not for you."
     static let when = "On Wi-Fi, while the iPhone is charging and not in use."
 
     let state: BackupState

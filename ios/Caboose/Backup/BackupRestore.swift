@@ -89,8 +89,8 @@ struct BackupRestore {
         // At once after the chats, so that none of them stands in a list without its lock.
         let lost = ChatFolders.restore(doc, held: held, chats: chats, store, app.links, privates: privates)
         store.removeMedia(Array(old.subtracting(used)))
-        let (services, search) = settings()
-        return BackupReport(counts: doc.header.counts, missing: missing(services: services, search: search, pictures: pictures, lost: lost))
+        let (services, search, asks) = settings()
+        return BackupReport(counts: doc.header.counts, missing: missing(services: services, search: search, asks: asks, pictures: pictures, lost: lost))
     }
 
     /// The chats begun from private notes, each with the number of its person in the file. One about nobody of the file is left out.
@@ -350,17 +350,20 @@ struct BackupRestore {
 
     // MARK: Settings
 
-    /// The addresses and keys that are on this iPhone stay. Returns how many services still need a sign-in, and the search that needs its key.
-    private func settings() -> (services: Int, search: SearchKind?) {
+    /// The addresses and keys that are on this iPhone stay. Returns how many services still need a sign-in, the search that needs its key, and whether a tool asks again.
+    private func settings() -> (services: Int, search: SearchKind?, asks: Bool) {
         var s = joined.settings
         s.connectedLine = false
         s.fromBackup = true
         s.voice = doc.ttsVoice; s.speed = doc.ttsSpeed ?? s.speed; s.phoneSpeaks = doc.phoneSpeaks ?? s.phoneSpeaks; s.look = Settings.Look(rawValue: doc.theme) ?? s.look; s.instructions = doc.instructions
         s.language = doc.language ?? s.language
+        var asks = false
         for t in Tools.all + MemTools.all + ComputerTools.all {
             guard let level = doc.toolOn[t.name] == false ? .off : doc.toolPerm[t.name].flatMap(Permission.init), t.levels.contains(level) else { continue }
             // What runs by itself on Android may only open a draft there, and do the thing itself here. So here it asks until somebody says so.
-            s.levels[t.name] = level == .auto && t.usual == .ask && doc.app != BackupDoc.iPhone ? .ask : level
+            let again = level == .auto && t.usual == .ask && doc.app != BackupDoc.iPhone
+            asks = asks || again
+            s.levels[t.name] = again ? .ask : level
         }
         s.searchURLs.merge((doc.searchUrls ?? [:]).filter { !$0.value.isEmpty }) { $1 }
         s.searchOff = doc.searchOff ?? []; s.searchRests = [:]; s.searchLast = [:]
@@ -381,10 +384,10 @@ struct BackupRestore {
             if !on { app.connections.turn(new, on: false) }
             if token.isEmpty { open += 1 }
         }
-        return (open, ready ? nil : wanted)
+        return (open, ready ? nil : wanted, asks)
     }
 
-    private func missing(services: Int, search: SearchKind?, pictures: Bool, lost: Int) -> [String] {
+    private func missing(services: Int, search: SearchKind?, asks: Bool, pictures: Bool, lost: Int) -> [String] {
         let others = app.settings.servers.filter { $0.needsKey && (app.ready || $0.id != app.settings.of(.chat).id) }.map(\.name)
         return [
             app.ready ? "The key of your model server is never in a backup. It stays as it is on this iPhone." : "The key of your model server is never in a backup. Enter it when you connect.",
@@ -394,6 +397,8 @@ struct BackupRestore {
             services > 0 ? "The sign-in to \(plural(services, "service")). Open Settings, Services to sign in or to enter a key." : nil,
             // A file without a password has no folders, and it does not say which chats were locked.
             lost == 0 ? nil : doc.folders == nil && doc.chatFolders != nil ? "\(plural(lost, "chat")) belonged to a folder that is not on this iPhone. \(lost == 1 ? "It opens" : "They open") like any other chat." : "The lock on \(plural(lost, "chat")) about \(HealthWords.yourHealth). The folder is not in this backup, or the backup does not say which one it was.",
+            doc.folders == nil && doc.chatFolders != nil ? "\(BackupPlan.open) A backup without a passphrase leaves them out. What this iPhone has of them stays." : nil,
+            asks ? "The Always for some tools of the Android phone. They do more by themselves here, so they ask until you allow it." : nil,
             pictures ? nil : "Pictures and files. This backup was made without them.",
         ].compactMap(\.self)
     }

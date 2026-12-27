@@ -262,6 +262,7 @@ import UIKit
         #expect(!String(decoding: try #require(inside), as: UTF8.self).contains("note-key"))
         let report = try await BackupRestore.run(b, file, pass: "")
         #expect(report.missing.contains("Pictures and files. This backup was made without them.") && report.missing.contains { $0.hasPrefix("The sign-in to 1 service.") })
+        #expect(report.missing.contains { $0.hasPrefix("Folders with their mails, bills, shopping") && $0.contains("What this iPhone has of them stays") })
         let c = try chats(b)[0]
         #expect(c.ordered[0].gone && c.ordered[4].files[0].gone && c.ordered[4].turn!.tail.contains("Two rooms and a bath."), "the model still gets what it was sent")
         #expect(b.settings.jobs == ["chat": JobPick(model: "mine"), "images": JobPick(model: "draw"), "speak": JobPick(model: "say")] && b.settings.url == "https://one.example")
@@ -352,7 +353,7 @@ import UIKit
         #expect(all[1].ordered.map(\.kind) == [.text, .research, .text, .document] && all[1].papers.map(\.name) == ["Report"])
         #expect(all[1].folder == f.id && all[1].closed == Date(milliseconds: 8_500), "a question of the folder, closed")
         #expect(b.settings.jobs.mapValues(\.model) == ["chat": "big", "speak": "say", "images": "draw"] && b.settings.url == "https://one.example" && b.settings.levels == ["web_search": .off, "calendar_add": .ask], "on Android an event only opens as a draft, so here it asks")
-        #expect(report.missing.count == 4 && report.missing.contains { $0.hasPrefix("Keys for model servers: ") } && report.missing.contains { $0.contains("The key for Kagi") })
+        #expect(report.missing.count == 5 && report.missing.contains { $0.hasPrefix("The Always for some tools of the Android phone.") } && report.missing.contains { $0.hasPrefix("Keys for model servers: ") } && report.missing.contains { $0.contains("The key for Kagi") })
         let plan = try #require(b.store.context.fetch(FetchDescriptor<Automation>()).first)
         #expect(plan.name == "Morning" && plan.prompt == "Say good morning" && plan.times == .daily && plan.hour == 7 && plan.on && plan.tools == nil && plan.runs.isEmpty)
         #expect(b.connections.all.map(\.name) == ["My Notes", "Papers"] && b.connections.key(b.connections.all[0]) == "note-key" && b.settings.search == .builtIn)
