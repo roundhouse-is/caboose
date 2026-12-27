@@ -714,16 +714,17 @@ nonisolated enum IcalWrite {
             let p = c.dateComponents([.year, .month, .day, .hour, .minute, .second], from: d)
             return String(format: "%04d%02d%02dT%02d%02d%02d", p.year!, p.month!, p.day!, p.hour!, p.minute!, p.second!)
         }
-        func day(_ d: Date) -> String {
-            var c = Calendar(identifier: .gregorian); c.timeZone = TimeZone(secondsFromGMT: 0)!
+        // A whole day is the day of the person, who may be a day ahead of UTC or behind it.
+        func day(_ d: Date, plus: Int = 0) -> String {
+            var c = Calendar(identifier: .gregorian); c.timeZone = zone
+            let d = c.date(byAdding: .day, value: plus, to: d)!
             let p = c.dateComponents([.year, .month, .day], from: d)
             return String(format: "%04d%02d%02d", p.year!, p.month!, p.day!)
         }
         let start: String, stop: String
         if allDay {
-            let d1 = max(end, begin.addingTimeInterval(86_400 - 1))
             start = "DTSTART;VALUE=DATE:\(day(begin))"
-            stop = "DTEND;VALUE=DATE:\(day(d1.addingTimeInterval(1)))"
+            stop = "DTEND;VALUE=DATE:\(day(max(begin, end - 1), plus: 1))"
         } else {
             let e = max(end, begin.addingTimeInterval(1))
             start = "DTSTART;TZID=\(zone.identifier):\(local(begin))"

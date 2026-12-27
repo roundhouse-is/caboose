@@ -88,6 +88,18 @@ struct CalDavTests {
         }
     }
 
+    /// The days are those of the person. Red while they were read in UTC: east of Greenwich the event stood a day early.
+    @Test func aWholeDayIsWrittenOnItsDay() throws {
+        for id in ["Europe/Berlin", "America/New_York", "Asia/Tokyo", "Pacific/Auckland", "Etc/GMT"] {
+            let zone = try #require(TimeZone(identifier: id)); var c = Calendar(identifier: .gregorian); c.timeZone = zone
+            for (from, to, stop) in [("2036-12-29", "", "20361230"), ("2036-12-29", "2036-12-30", "20361231"), ("2027-03-28", "2027-03-28", "20270329"), ("2027-10-31", "", "20271101")] {
+                let span = try #require(When.Span(from, to, calendar: c))
+                let text = IcalWrite.event(uid: "day@example.test", title: "Hike", begin: span.start, end: span.end, allDay: true, place: "", notes: "", zone: zone)
+                #expect(text.contains("DTSTART;VALUE=DATE:\(from.replacingOccurrences(of: "-", with: ""))\r\n") && text.contains("DTEND;VALUE=DATE:\(stop)\r\n"), "\(id): \(from) to \(to)")
+            }
+        }
+    }
+
     @Test func anAddedEventGoesOutAsICalendarAndCanBeChanged() async throws {
         try await withServer { stand, client in
             let cal = RemoteCalendar(id: "work", name: "Work", href: stand.base + "/calendars/alex/work/")

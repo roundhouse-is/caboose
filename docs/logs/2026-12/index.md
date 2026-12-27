@@ -208,3 +208,4 @@ Entries from December 2026.
 - [Undo on an old card keeps what is yours](27-undo-on-old-cards.md)
 - [Chats does not name a medicine while Your health is locked](27-chats-names-no-medicine.md)
 - [The Timetable and the notices name nothing of Your health](27-your-health-says-one-thing.md)
+- [A whole-day event stands on its day](27-whole-days-on-their-day.md)
