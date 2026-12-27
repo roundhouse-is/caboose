@@ -4,13 +4,18 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
 import app.caboose.MainActivity
@@ -77,6 +82,17 @@ class CancelSubShotsTest {
         }
     }
 
+    /** The message box stands over the foot of the page, where a tap is for the box. A person scrolls on until the row is clear of it. */
+    private fun clearOfTheBox(text: String) {
+        val said = hasText(text, substring = true) or hasContentDescription(text, substring = true)
+        val row = rule.onAllNodes(said, useUnmergedTree = true).onFirst()
+        val box = rule.onAllNodes(hasContentDescription("Message"), useUnmergedTree = true).onFirst().fetchSemanticsNode().boundsInWindow.top
+        val under = row.fetchSemanticsNode().let { it.positionInWindow.y + it.size.height } - box
+        if (under > 0) rule.onAllNodes(hasScrollAction() and hasAnyDescendant(said), useUnmergedTree = true).onLast().performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, under) }
+        rule.waitForIdle()
+        assertTrue("the row stays under the message box", row.fetchSemanticsNode().let { it.positionInWindow.y + it.size.height } <= box + 1)
+    }
+
     private fun tapText(text: String) {
         val node = rule.onAllNodes(hasText(text, substring = true) or hasContentDescription(text, substring = true), useUnmergedTree = true).onFirst()
         runCatching { node.performScrollTo() }
@@ -96,8 +112,10 @@ class CancelSubShotsTest {
         if (scale != 1f) fontScale(scale)
         waitText("Your bills")
         waitText(" more")
+        clearOfTheBox(" more")
         tapText(" more")
         waitText("StreamBox")
+        clearOfTheBox("StreamBox")
         tapText("StreamBox")
         waitText("Write to cancel")
         tapText("Write to cancel")
