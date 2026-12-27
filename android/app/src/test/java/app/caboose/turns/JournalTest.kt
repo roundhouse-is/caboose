@@ -137,7 +137,9 @@ class JournalTest {
         assertFalse(offered(listOf(half[0], m(2, "assistant", "")), card("The connection was lost.", true)))
         // Asked anew, a mail that may have gone out would go out again.
         val cut = m(2, "assistant", "").copy(toolJson = SavedSteps.encode(listOf(ToolStep("1", "email.send", status = "unsure"))))
-        assertTrue(offered(listOf(half[0], cut), card("The connection was lost.", true)))
+        val c = card("The connection was lost.", true)
+        assertTrue(offered(listOf(half[0], cut), c))
+        assertTrue("only that", Fault.onlyGoOn(listOf(half[0], cut, c), c)); assertFalse(Fault.onlyGoOn(half + c, c))
     }
     @Test fun aKilledAnswerKeepsWhatItsToolsSaid() = runTest {
         val log = app.caboose.data.TurnLog(7, "a", " [t]", "{}"); val live = MutableStateFlow<LiveTurn?>(LiveTurn("Half", kept = log))

@@ -1210,10 +1210,10 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
                                 } == true
                             }
                             AssistantRow(m, snack, last = m.id == lastAssistant && !busy, first = m.id in firsts, vm = vm, app = app, onPage = onPage, speaking = speaking == m.id, canSpeak = caps.tts, canDraw = caps.image, skills = skillsOn, onSkills = onSkills, unsearched = m.id in unsearched, onFound = { found = it }, onMail = { pickMails = true }.takeIf { hasMail },
-                                another = if (second?.answer?.id == m.id && !busy) another else emptyList(), onServer = { id -> s.server(id)?.takeIf { it.id != usual.server }?.let { s.label(it) }.orEmpty() }, next = next,
+                                another = if (second?.answer?.id == m.id && !busy && !Fault.onlyGoOn(messages, m)) another else emptyList(), onServer = { id -> s.server(id)?.takeIf { it.id != usual.server }?.let { s.label(it) }.orEmpty() }, next = next,
                                 goOn = { vm.send(Fault.GO_ON, emptyList(), "Text"); Unit }.takeIf { Fault.canGoOn(messages, m) },
                                 search = { chip: String -> if (!vm.send(Chips.SEARCH, emptyList(), "Search", about = chip)) vm.askAbout(chip) }.takeIf { canSearch },
-                                retry = Fault.asked(m)?.let(AnswerTag::server).let { it == null || s.server(it) != null },
+                                retry = !Fault.onlyGoOn(messages, m) && Fault.asked(m)?.let(AnswerTag::server).let { it == null || s.server(it) != null },
                                 onSource = { id -> val at = messages.indexOfFirst { it.id == id }; if (at >= 0) scope.launch { list.animateScrollToItem(at) } else vm.notice.tryEmit("That picture is no longer in this chat.") }, onModels = onModels, onConnections = onConnections,
                                 suggestionAnswering = busy || waiting.isNotEmpty(),
                                 suggestionApprovalWaiting = live?.gate != null || spareAsk != null,

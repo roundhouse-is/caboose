@@ -65,10 +65,13 @@ object Fault {
         if (m.kind != "error" || m.mediaPath != CUT || m.content == cut("content_filter")) return false
         val before = all.subList(0, all.indexOfFirst { it.id == m.id }.coerceAtLeast(0))
         if (before.takeLastWhile { it.role != "user" }.any { DocCard.of(it)?.whole == false }) return true
-        // Asked anew, a step that may have been done would be done again.
-        if (before.lastOrNull { it.role != "system" }?.takeIf { it.role == "assistant" }?.let { it.toolJson?.let { j -> runCatching { Json.decodeFromString<List<ToolStep>>(j) }.getOrNull() } }.orEmpty().any { it.status == CutStep.UNSURE }) return true
+        if (unsure(before)) return true
         return before.lastOrNull { it.role != "system" }?.let { it.role == "assistant" && it.kind == "text" && it.content.isNotBlank() } == true
     }
+
+    private fun unsure(before: List<Message>) = before.lastOrNull { it.role != "system" }?.takeIf { it.role == "assistant" }?.toolJson?.let { j -> runCatching { Json.decodeFromString<List<ToolStep>>(j) }.getOrNull() }.orEmpty().any { it.status == CutStep.UNSURE }
+    /** Going on is all that [m] offers: asked anew, a step above it that may have been done would be done again. */
+    fun onlyGoOn(all: List<Message>, m: Message): Boolean = canGoOn(all, m) && unsure(all.subList(0, all.indexOfFirst { it.id == m.id }.coerceAtLeast(0)))
 
     fun empty(finish: String?): String =
         if (finish == "length") "The model reached its length limit before it wrote an answer." else cut(finish) ?: "The model sent an empty answer."

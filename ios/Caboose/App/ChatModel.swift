@@ -354,6 +354,12 @@ import SwiftData
         if q.kept == nil, entries.last?.cut != true { regenerate() } else { submit(Self.goOn, waits: false) }
     }
 
+    /// Going on is all that the card `e` offers: the answer above it has a step that may have been done.
+    func onlyGoOn(_ e: Entry) -> Bool {
+        guard e.cut, e.another == nil, let at = entries.firstIndex(where: { $0 === e }) else { return false }
+        return entries[..<at].reversed().prefix { $0.role != .user }.contains { $0.steps.contains { $0.state == .unsure } }
+    }
+
     /// What the turns kept that the one asked at `at` goes on with: the question that was cut, and each time somebody went on since.
     private func cutTurns(to at: Int) -> [KeptTurn] {
         var all: [KeptTurn] = []

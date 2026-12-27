@@ -376,8 +376,10 @@ struct EntryView: View {
                         if plan, entry.service == .signedOut || entry.service == .planOff { Button(ChatGptView.go) { power = .again(at) }.buttonStyle(WordButton()) }
                         if entry.service == .signedOut, !plan, let s = at.service { Button(s == .openRouter ? "Sign in again" : "Paste a new key") { power = .again(at) }.buttonStyle(WordButton()) }
                         if entry.cut, entry.another == nil { Button("Go on") { chat.submit(ChatModel.goOn) }.buttonStyle(WordButton()) }
-                        Button("Try again") { chat.regenerate() }.buttonStyle(WordButton())
-                        if let o = offer { Button("Ask another model") { ask(o) }.buttonStyle(WordButton()).sheet(isPresented: $picks) { AskAnotherSheet(chat: chat) } }
+                        // Asked anew, a step that may have been done would be done again.
+                        let anew = !chat.onlyGoOn(entry)
+                        if anew { Button("Try again") { chat.regenerate() }.buttonStyle(WordButton()) }
+                        if anew, let o = offer { Button("Ask another model") { ask(o) }.buttonStyle(WordButton()).sheet(isPresented: $picks) { AskAnotherSheet(chat: chat) } }
                         if let why = entry.service, why != .busy, why != .message { Button("Use another server") { another = entry.place == nil || entry.another != nil ? .chat : .images }.buttonStyle(WordButton()) }
                     }
                     .padding(.bottom, -12)

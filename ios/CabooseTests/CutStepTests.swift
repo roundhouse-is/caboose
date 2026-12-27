@@ -153,6 +153,7 @@ import Testing
         let s = try StandIn(.call("post__send", Self.mail), .call("post__send", Self.mail), .words("It may have gone out."), .words("Good.")), dead = Dead(home()), (_, c, p) = try await unsure(s, dead)
         let e = try #require(c.entries.last { $0.role == .assistant }), step = try #require(e.steps.first)
         #expect(step.state == .unsure && step.result == CutStep.line && c.entries.last?.cut == true && e.steps.count == 1)
+        #expect(c.entries.last.map(c.onlyGoOn) == true, "asked anew, it would be sent again")
         c.goOn(); await c.wait()
         #expect(dead.names == ["send"] && c.answer?.text == "It may have gone out." && c.answer?.steps.isEmpty == true)
         c.doAgain(step, e); await c.wait()
