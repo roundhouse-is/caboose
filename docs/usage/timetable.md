@@ -69,7 +69,7 @@ When the answer of the model is no plan, Caboose asks once more by itself. If th
 
 ## Repeats
 
-Daily, Weekdays, Weekly (you choose the weekday) and Once. A saved run opens from its row: Run now, Edit, Pause or Resume (not shown for a once-run that has run), Delete. Edit changes the name, what to do, repeat and time.
+Daily, Weekdays, Weekly (you choose the weekday) and Once. A saved run opens from its row: Run now, Edit, Pause or Resume (not shown for a once-run that has run), Delete, which has **Undo** for a few seconds. Edit changes the name, what to do, repeat and time.
 
 ## Board
 

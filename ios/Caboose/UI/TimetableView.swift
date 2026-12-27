@@ -78,6 +78,7 @@ struct TimetableView: View {
         .safeAreaInset(edge: .top, spacing: 0) { if let mailBanner { TurnBanner(text: mailBanner) { self.mailBanner = nil } } }
         .passing { if let turnUndo { UndoBar(said: turnUndo.message, undo: { turnUndo.undo(); self.turnUndo = nil }, gone: { self.turnUndo = nil }) } }
         .onChange(of: "\(board.count):\(board.overdueCount)", initial: true) { router.actions.sync(board: board) }
+        .onChange(of: router.timetable.deleted?.id, initial: true) { if let d = router.timetable.deleted { turnUndo = d; router.timetable.deleted = nil } }
         .task(id: turnUndo?.id) {
             if turnUndo != nil, (try? await Task.sleep(for: .seconds(FolderRenameSheet.undoSeconds))) != nil { turnUndo = nil }
         }

@@ -52,6 +52,8 @@ final class TimetableUITests: ScreenTest {
         let delete = app.buttons["Delete this run"].firstMatch
         for _ in 0..<4 where !(delete.exists && delete.isHittable && delete.frame.maxY < app.frame.maxY) { app.swipeUp() }
         delete.tap()
-        seen("Nothing scheduled")
+        seen("Nothing scheduled"); seen("Deleted: ")
+        tap("Undo")
+        seen("Morning brief")
     }
 }

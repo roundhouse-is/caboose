@@ -547,6 +547,16 @@ import UserNotifications
         #expect(t.all.isEmpty && seen.planned.isEmpty && seen.posted.isEmpty && seen.wake == nil && !r.answers && !t.tapped(id("2026-12-14T07:00")))
         #expect(s.chats.count <= 1)
     }
+    @Test func undoBringsADeletedRunBackWithItsPast() async throws {
+        let s = try StandIn(.words("Sunny.")), (_, t, seen) = try table(s), a = t.keep(draft(tools: ["web_search"]))
+        seen.now = at("2026-12-14T07:20"); await t.serve()
+        let was = (a.number, a.name, a.prompt, a.hour, a.due, a.tools), past = a.history.map(\.id)
+        t.delete(a); #expect(t.all.isEmpty && !past.isEmpty)
+        let back = try #require(t.deleted); #expect(back.message == "Deleted: Morning")
+        back.undo()
+        let b = try #require(t.all.first)
+        #expect(t.all.count == 1 && (b.number, b.name, b.prompt, b.hour, b.due, b.tools) == was && b.history.map(\.id) == past && b.last?.text == "Sunny.")
+    }
     @Test func onlyTwentyAreKept() async throws {
         let s = try StandIn(), (r, t, _) = try table(s), a = t.keep(draft())
         for i in 0..<25 { let old = AutomationRun(at: at("2026-11-01T07:00") + Double(i) * 86_400, .ok, "r\(i)"); r.app.store.context.insert(old); old.automation = a }

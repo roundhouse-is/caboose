@@ -13,6 +13,8 @@ import SwiftData
     @ObservationIgnored var phone = RunPhone()
     /// The runs that are being answered, by their id.
     private(set) var live: [UUID: ChatModel] = [:]
+    /// The way back for the last one that was deleted, which the list of runs shows for a while.
+    var deleted: YourTurnUndo?
     @ObservationIgnored private var ends: [UUID: Task<Void, Never>] = [:]
     @ObservationIgnored private var planning: Task<Void, Never>?
     @ObservationIgnored private var timer: Task<Void, Never>?
@@ -56,7 +58,21 @@ import SwiftData
     func turn(_ a: Automation, on: Bool) { a.on = on; a.due = a.next(after: phone.now()); save(); plan() }
     func delete(_ a: Automation) {
         running(a)?.chat.stop()
+        let old = (a.number, a.name, a.prompt, a.kind, a.hour, a.minute, a.once, a.on, a.tools, a.due, a.exact)
+        let runs = a.runs.filter { $0.end != .running }.map { ($0.id, $0.at, $0.end, $0.text, $0.chat, $0.slot, $0.times, $0.asks) }
         context.delete(a); save(); plan()
+        deleted = YourTurnUndo(message: "Deleted: \(old.1)") { [weak self] in
+            guard let self else { return }
+            // One that was added since may have its number.
+            let b = Automation(number: self[old.0] == nil ? old.0 : (all.last?.number ?? 0) + 1)
+            (_, b.name, b.prompt, b.kind, b.hour, b.minute, b.once, b.on, b.tools, b.due, b.exact) = old
+            context.insert(b)
+            for (id, at, end, text, chat, slot, times, asks) in runs {
+                let r = AutomationRun(at: at, end, text, slot: slot); (r.id, r.chat, r.times, r.asks) = (id, chat, times, asks)
+                context.insert(r); r.automation = b
+            }
+            save(); plan()
+        }
     }
     /// The entries of a backup have no time yet.
     func restored() { let now = phone.now(); for a in all { a.due = a.next(after: now) }; save(); plan() }
