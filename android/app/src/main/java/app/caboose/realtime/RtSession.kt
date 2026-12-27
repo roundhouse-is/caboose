@@ -153,6 +153,8 @@ class RtSession(
                         talk.step(RtIn.Server(e))
                     }
                 }
+                // Set before the calls run, so words that begin with them stay here. Cleared after the kept words went out, or newer ones overtake them.
+                if (talk.holds) holds = true
                 for (o in outs) when (o) {
                     is RtOut.Send -> socket?.send(o.event.toString())
                     RtOut.Ready -> {

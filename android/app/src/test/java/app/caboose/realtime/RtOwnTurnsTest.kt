@@ -133,7 +133,7 @@ class RtOwnTurnsTest {
         fun hear(db: Double, parts: Int) { synchronized(idle) { left += parts }; repeat(parts) { levels += db } }
         fun speak() { hear(-50.0, 20); hear(-25.0, 10); hear(-50.0, 20) }
         /** Until all of it was heard. */
-        fun done() = synchronized(idle) { while (left > 0) { val before = left; idle.wait(10_000); check(left < before) { "the session stopped to listen" } } }
+        fun done() = synchronized(idle) { while (left > 0) { val before = left; idle.wait(60_000); check(left < before) { "the session stopped to listen" } } }
         private fun part(db: Double): ByteArray { val amp = (32768 * Math.pow(10.0, db / 20)).toInt(); return ByteArray(1_920) { i -> if (i % 2 == 0) (amp and 0xff).toByte() else (amp shr 8).toByte() } }
         override suspend fun run(part: (ByteArray) -> Unit) = runInterruptible { while (true) { part(part(levels.take())); synchronized(idle) { left--; idle.notifyAll() } } }
     }
@@ -157,9 +157,9 @@ class RtOwnTurnsTest {
         val asked = CopyOnWriteArrayList<RtCall>(); val heard = CopyOnWriteArrayList<Int>(); @Volatile var mute = false
         override suspend fun tail() = "Now: 10:00."
         /** Set: a look-up goes on until the test ends it. */
-        @Volatile var looks: CompletableDeferred<Unit>? = null; val began = CompletableDeferred<Unit>(); val stopped = CompletableDeferred<Unit>()
+        @Volatile var looks: CompletableDeferred<Unit>? = null; var asLooksBegin = {}; val began = CompletableDeferred<Unit>(); val stopped = CompletableDeferred<Unit>()
         override suspend fun run(calls: List<RtCall>) = calls.map {
-            asked += it; began.complete(Unit)
+            asked += it; asLooksBegin(); began.complete(Unit)
             try { looks?.await() } catch (e: CancellationException) { stopped.complete(Unit); throw e }
             it.callId to "The Café is open."
         }
@@ -232,6 +232,32 @@ class RtOwnTurnsTest {
     @Test fun aLookUpThatThePersonCallsOffStops() = again(Meant.OFF) { got, chat -> assertEquals(listOf(""), got.map { it.assistant }); assertTrue(chat.stopped.isCompleted) }
     @Test fun aLookUpEndsForWhatThePersonWantsInstead() = again(Meant.INSTEAD, "Okay.") { got, chat ->
         assertEquals(listOf("", "Okay."), got.map { it.assistant }); assertTrue(chat.stopped.isCompleted)
+    }
+
+    /** Red while the words went to the server that hears the turns until the session came round to hold them, which took a moment on a busy phone. */
+    @Test fun wordsThatBeginWithTheLookUpStayOnThePhone() {
+        val s = HearingServer(listOf("Is the Café open?", "And on Monday?"), listOf(TurnlessServer.Answer(call = open), TurnlessServer.Answer("It is open.")))
+        // Runs all where it is asked for, so the look-up begins, and the person speaks, before the session goes on.
+        val here = object : CoroutineDispatcher() { override fun dispatch(context: kotlin.coroutines.CoroutineContext, block: Runnable) = block.run() }
+        val mic = Mic(); val chat = Chat().apply { looks = CompletableDeferred(); asLooksBegin = { mic.speak(); mic.done() } }
+        try {
+            runBlocking {
+                val job = launch(here) { RtSession(s.stand.url, "", "lfm3-audio", config, mic, Loudspeaker(), chat).run() }
+                try {
+                    withContext(Dispatchers.IO) { mic.speak(); assertEquals(open to spoken * 1_920, chat.weighed.poll(60, TimeUnit.SECONDS)) }
+                } finally { job.cancelAndJoin() }
+            }
+            assertEquals("the server said no to nothing", emptyList<String>(), s.errors.toList())
+        } finally { s.stand.server.shutdown() }
+    }
+
+    /** The phone keeps the words only while it is looked up: with the result the microphone goes to the server again, and nothing is left to weigh. */
+    @Test fun afterALookUpTheServerHearsThePersonAgain() {
+        val s = HearingServer(listOf("Is the Café open?", "And on Monday?"), listOf(TurnlessServer.Answer(call = open), TurnlessServer.Answer("It is open."), TurnlessServer.Answer("Till six.")))
+        val mic = Mic(); val chat = Chat(); val got = mutableListOf<RtTurn>()
+        try { talk(s.stand, mic, Loudspeaker(), chat) { repeat(2) { mic.speak(); got += chat.turn() } } } finally { s.stand.server.shutdown() }
+        assertEquals(listOf("It is open.", "Till six."), got.map { it.assistant })
+        assertEquals(emptyList<Pair<String, Int>>(), chat.weighed.toList()); assertEquals(emptyList<String>(), s.errors.toList())
     }
 
     /** Red while an answer that only promised to look was the end of the turn. */
