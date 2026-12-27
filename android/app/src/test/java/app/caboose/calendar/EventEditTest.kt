@@ -63,6 +63,24 @@ class EventEditTest {
         }
     }
 
+    @Test fun aDayAtASkippedHourIsChangedAloneOnce() {
+        val text = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:swim-9\r\nDTSTART;TZID=Europe/Berlin:20270321T023000\r\nDTEND;TZID=Europe/Berlin:20270321T033000\r\nRRULE:FREQ=WEEKLY;COUNT=3\r\nSUMMARY:Swim\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+        val was = Occurrence("Swim", ms("2027-03-28T03:30"), ms("2027-03-28T04:30"))
+        fun day(ics: String, d: String): List<Occurrence> {
+            val from = Instant.parse("${d}T00:00:00Z")
+            return Ical.occurrences(ics, from, from.plusSeconds(86_400), "Work", here)
+        }
+        val changed = IcalEdit.change(text, was, was.copy(place = "Pool Nord"), false, here)!!
+        assertEquals(listOf("Pool Nord"), day(changed, "2027-03-28").map { it.place })
+        assertEquals(1, day(changed, "2027-03-28").count { it.title == "Swim" })
+        assertEquals(listOf(""), day(changed, "2027-03-21").map { it.place })
+        assertEquals(listOf(""), day(changed, "2027-04-04").map { it.place })
+        val removed = IcalEdit.change(text, was, null, false, here)!!
+        assertTrue(day(removed, "2027-03-28").isEmpty())
+        assertEquals(listOf("Swim"), day(removed, "2027-03-21").map { it.title })
+        assertEquals(listOf("Swim"), day(removed, "2027-04-04").map { it.title })
+    }
+
     @Test fun whoIsThereIsReadFromTheTextOfTheEvent() {
         for (c in cases("facts")) assertEquals(c.s("say"), facts(c["facts"]!!.jsonObject), IcalEdit.facts(ics(c["ics"])!!, c["own"]!!.jsonArray.map { it.jsonPrimitive.content }.toSet()))
     }

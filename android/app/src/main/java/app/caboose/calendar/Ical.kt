@@ -134,7 +134,7 @@ object Ical {
 
     private data class Candidate(val start: LocalDateTime, val allDay: Boolean, val zone: Zone, val repeatUnread: Boolean = false, val repeatUnreadNotice: Boolean = false)
 
-    private fun key(t: ParsedTime): String = (if (t.allDay) t.local.toLocalDate().toString() else t.local.toString()) + (if (t.zone is Iana) "@${t.zone.id}" else "")
+    private fun key(t: ParsedTime): String = if (t.allDay) t.local.toLocalDate().toString() + (if (t.zone is Iana) "@${t.zone.id}" else "") else t.zone.instant(t.local).toString()
 
     private fun overlaps(e: IcalEvent, c: Candidate, from: Instant, to: Instant, here: ZoneId): Boolean {
         val (b, n) = bounds(e, c, here)

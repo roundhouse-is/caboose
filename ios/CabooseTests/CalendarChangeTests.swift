@@ -144,6 +144,25 @@ private nonisolated final class DavWeb: URLProtocol, @unchecked Sendable {
         for c in try cases("facts") { #expect(try IcalEdit.facts(#require(lines(c["ics"])), own: Set(c["own"]?.items?.compactMap(\.text) ?? [])) == facts(c["facts"]), "\(c["say"]?.text ?? "")") }
     }
 
+    @Test func aDayAtASkippedHourIsChangedAloneOnce() throws {
+        let text = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:swim-9\r\nDTSTART;TZID=Europe/Berlin:20270321T023000\r\nDTEND;TZID=Europe/Berlin:20270321T033000\r\nRRULE:FREQ=WEEKLY;COUNT=3\r\nSUMMARY:Swim\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+        let was = Occurrence(title: "Swim", begin: ms("2027-03-28T03:30"), end: ms("2027-03-28T04:30"))
+        func day(_ ics: String, _ d: String) -> [Occurrence] {
+            let from = ISO8601DateFormatter().date(from: "\(d)T00:00:00Z")!
+            return Ical.occurrences(ics, from: from, to: from.addingTimeInterval(86_400), calendar: "Work", zone: berlin.timeZone)
+        }
+        var now = was; now.place = "Pool Nord"
+        let changed = try #require(try IcalEdit.change(text, was, now, all: false, berlin.timeZone))
+        #expect(day(changed, "2027-03-28").map(\.place) == ["Pool Nord"])
+        #expect(day(changed, "2027-03-28").filter { $0.title == "Swim" }.count == 1)
+        #expect(day(changed, "2027-03-21").map(\.place) == [""])
+        #expect(day(changed, "2027-04-04").map(\.place) == [""])
+        let removed = try #require(try IcalEdit.change(text, was, nil, all: false, berlin.timeZone))
+        #expect(day(removed, "2027-03-28").isEmpty)
+        #expect(day(removed, "2027-03-21").map(\.title) == ["Swim"])
+        #expect(day(removed, "2027-04-04").map(\.title) == ["Swim"])
+    }
+
     // MARK: Through an account
 
     private var reach: CalendarChange.Reach { .init(desk: desk, phone: { _, _ in [] }) }

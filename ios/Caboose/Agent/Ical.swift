@@ -171,7 +171,7 @@ nonisolated enum Ical {
     }
 
     private static func key(_ t: ParsedTime) -> String {
-        (t.allDay ? t.local.dayKey : String(format: "%04d-%02d-%02dT%02d:%02d:%02d", t.local.year, t.local.month, t.local.day, t.local.hour, t.local.minute, t.local.second))
+        t.allDay ? t.local.dayKey : String(Int(t.zone.instant(t.local).timeIntervalSince1970))
     }
     private static func bounds(_ e: Ev, _ c: Candidate, _ zone: TimeZone) -> (Date, Date) {
         if c.allDay {
