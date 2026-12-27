@@ -59,8 +59,10 @@ object ChatFiles {
             val msgs = dao.messagesOnce(id)
             msgs.filter { it.kind == ResearchJob.KIND }.forEach { ResearchWorker.cancel(ctx, it.id) }
             val paths = msgs.flatMap(::of) + db.queue().allOnce().filter { it.conversationId == id }.flatMap { it.photoPaths + texts(it.content) }
+            // The reminder of a bill that is paid said nothing any more, and it would speak again without its card.
+            val bells = msgs.mapNotNull { app.caboose.bills.BillNote.of(it)?.reminder }.filter { it > 0L }.let { l -> if (l.isEmpty()) emptySet() else l.toSet() intersect app.caboose.folders.BillPaid.quiet(db) }
             db.withTransaction { dao.deleteMessages(id); db.documents().deleteOf(id); db.bills().deleteOf(id); db.workSteps().forget(id); dao.deleteConversation(id) }
-            app.caboose.letters.LetterKeep.forget(ctx, msgs)
+            app.caboose.letters.LetterKeep.forget(ctx, msgs); bells.forEach { app.caboose.remind.Reminders.done(ctx, it) }
             app.caboose.agent.Sensor.PrefsMemo(ctx).forget(id); app.caboose.computer.ComputerTools.forget(ctx, id)
             app.caboose.folders.FolderChats.forget(ctx, id); app.caboose.folders.FolderOffers.done(ctx, id)
             release(paths, dirs(ctx), used(db))

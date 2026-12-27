@@ -4,11 +4,10 @@ import android.content.Context
 import androidx.room.InvalidationTracker
 import app.caboose.agent.CutStep
 import app.caboose.agent.Gates
-import app.caboose.bills.BankApps
 import app.caboose.bills.Bill
-import app.caboose.bills.BillMemory
 import app.caboose.bills.BillNote
 import app.caboose.bills.BillSay
+import app.caboose.bills.BillTold
 import app.caboose.data.AppDb
 import app.caboose.parcel.ParcelRows
 import app.caboose.data.Automation
@@ -19,6 +18,7 @@ import app.caboose.data.needsYou
 import app.caboose.agent.RunCheck
 import app.caboose.work.RunReply
 import app.caboose.folders.BillCases
+import app.caboose.folders.BillPaid
 import app.caboose.folders.BillSubs
 import app.caboose.folders.CoverPart
 import app.caboose.folders.Folder
@@ -26,6 +26,7 @@ import app.caboose.folders.FolderCare
 import app.caboose.folders.FolderCheck
 import app.caboose.folders.FolderDesk
 import app.caboose.folders.FolderEntry
+import app.caboose.folders.FolderMail
 import app.caboose.folders.FolderPapers
 import app.caboose.folders.FolderRemind
 import app.caboose.folders.FolderReply
@@ -241,35 +242,11 @@ object ActionsStore {
             }
         }
 
-        for (m in db.dao().ofKind(BillNote.KIND)) {
-            val note = BillNote.of(m) ?: continue
-            if (note.reminder > 0L) ownedReminders += note.reminder
-            if (m.conversationId !in convIds) continue
-            if (note.bill.kind != Bill.PAY || note.paidOn != null) continue
-            val dueStr = note.bill.due ?: continue
-            val due = runCatching { LocalDate.parse(dueStr) }.getOrNull() ?: continue
-            val payee = note.bill.payee?.ifBlank { null } ?: "Bill"
-            val amt = note.bill.amount?.let { runCatching { BillSay.amount(it, note.bill.currency) }.getOrNull() }
-            val title = if (amt != null) "Pay $payee, $amt" else "Pay $payee"
-            val key = "bill:${m.id}"
-            out += ActionInput(
-                id = key,
-                kind = ActionKind.BILL,
-                title = title,
-                fromKind = "Bill",
-                fromName = payee,
-                at = m.createdAt,
-                dueDay = due,
-                snoozedUntil = LaterStore.get(ctx, key, today),
-                target = ActionTarget.BillPay(m.id),
-                health = health(m.conversationId),
-            )
-        }
-
         val mailsByFolder = db.folders().allMails().groupBy { it.folderId }
         val entriesByFolder = db.folders().allEntries().groupBy { it.folderId }
         val away = keptFolders.values.filter { it.kind == Folder.TRIP }.mapNotNull { PackDesk.away(it, FolderState(mailsByFolder[it.id].orEmpty(), entriesByFolder[it.id].orEmpty(), zone), today) }
         val region = java.util.Locale.getDefault().country
+        val books = ArrayList<BillPaid.Book>(); val drawn = HashSet<Long>()
         fun rowKey(fid: Long, entry: Long, stage: String) = "row:folder:$fid:med:$entry:$stage"
         for ((fid, f) in keptFolders) {
             val state = FolderState(mailsByFolder[fid].orEmpty(), entriesByFolder[fid].orEmpty(), zone)
@@ -294,6 +271,7 @@ object ActionsStore {
             val remind = FolderRemind(state, told, f.seenAt, now, trips = trips)
 
             for (entry in state.openSteps) {
+                drawn += entry.id
                 val by = FolderCheck.date(entry.due)
                 val about = if (by != null) "turn:${entry.id}:$by" else "step:${entry.id}"
                 val snoozed = told.moved[about]?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
@@ -314,7 +292,9 @@ object ActionsStore {
                 state.mail(entry)?.takeIf { it.isPaper }?.let { p -> pages[out.last().id] = { ActionPage(entry.quote, p.text) } }
             }
 
-            for (sub in BillSubs.of(BillCases.of(state, zone, today), today)) {
+            val cases = BillCases.of(state, zone, today)
+            if (f.kind == Folder.BILLS) books += BillPaid.book(fid, true, state, entriesByFolder[fid].orEmpty(), cases)
+            for (sub in BillSubs.of(cases, today)) {
                 val row = BillSubs.cancelRow(sub, today, told.kept.toSet()) ?: continue
                 val at = entriesByFolder[fid].orEmpty().firstOrNull { it.id == sub.id }?.at ?: f.createdAt
                 out += ActionInput(
@@ -393,6 +373,33 @@ object ActionsStore {
                     target = ActionTarget.FolderSilence(fid, silence.about),
                 )
             }
+        }
+
+        books += closedBooks(allFolders, mailsByFolder, entriesByFolder, zone, today)
+        val shelf = BillPaid.Shelf(books)
+        for (m in db.dao().ofKind(BillNote.KIND)) {
+            val note = BillNote.of(m) ?: continue
+            if (note.reminder > 0L) ownedReminders += note.reminder
+            if (m.conversationId !in convIds) continue
+            if (note.bill.kind != Bill.PAY || covered(shelf, note, drawn)) continue
+            val dueStr = note.bill.due ?: continue
+            val due = runCatching { LocalDate.parse(dueStr) }.getOrNull() ?: continue
+            val payee = note.bill.payee?.ifBlank { null } ?: "Bill"
+            val amt = note.bill.amount?.let { runCatching { BillSay.amount(it, note.bill.currency) }.getOrNull() }
+            val title = if (amt != null) "Pay $payee, $amt" else "Pay $payee"
+            val key = "bill:${m.id}"
+            out += ActionInput(
+                id = key,
+                kind = ActionKind.BILL,
+                title = title,
+                fromKind = "Bill",
+                fromName = payee,
+                at = m.createdAt,
+                dueDay = due,
+                snoozedUntil = LaterStore.get(ctx, key, today),
+                target = ActionTarget.BillPay(m.id),
+                health = health(m.conversationId),
+            )
         }
 
         // Your shopping: the delivery day today, the last day to return, late and missing parcels, carrier requests and open deals.
@@ -645,6 +652,7 @@ object ActionsStore {
         val entriesByFolder = db.folders().allEntries().groupBy { it.folderId }
         val away = keptFolders.values.filter { it.kind == Folder.TRIP }.mapNotNull { PackDesk.away(it, FolderState(mailsByFolder[it.id].orEmpty(), entriesByFolder[it.id].orEmpty(), zone), today) }
 
+        val books = ArrayList<BillPaid.Book>(); val drawn = HashSet<Long>()
         for ((fid, f) in keptFolders) {
             val told = FolderTold.of(f)
             if (told.off) continue
@@ -660,6 +668,7 @@ object ActionsStore {
                         Nudge.Kind.Medicine -> n.entry?.let { HealthOrders.order(it.value, HealthOrders.parseInfo(it), java.util.Locale.getDefault().country, HealthOrders.closed(state.health), trips = trips).orderBy }
                         else -> n.entry?.let { FolderCheck.date(it.due) }
                     }
+                    n.entry?.let { drawn += it.id }
                     out += MorningCandidate(
                         id = "folder:$fid:${n.key}",
                         health = hides,
@@ -676,9 +685,12 @@ object ActionsStore {
 
         for ((fid, f) in keptFolders) {
             val told = FolderTold.of(f)
-            if (told.off) continue
+            if (told.off && f.kind != Folder.BILLS) continue
             val state = FolderState(mailsByFolder[fid].orEmpty(), entriesByFolder[fid].orEmpty(), zone)
-            for (sub in BillSubs.of(BillCases.of(state, zone, today), today)) {
+            val cases = BillCases.of(state, zone, today)
+            if (f.kind == Folder.BILLS) books += BillPaid.book(fid, true, state, entriesByFolder[fid].orEmpty(), cases)
+            if (told.off) continue
+            for (sub in BillSubs.of(cases, today)) {
                 val row = BillSubs.cancelRow(sub, today, told.kept.toSet()) ?: continue
                 if (row.dueDay <= today) out += MorningCandidate(
                     id = "folder:$fid:${row.id}",
@@ -844,10 +856,12 @@ object ActionsStore {
             }
         }
 
+        books += closedBooks(db.folders().allOnce(), mailsByFolder, entriesByFolder, zone, today)
+        val shelf = BillPaid.Shelf(books)
         for (m in db.dao().ofKind(BillNote.KIND)) {
             val note = BillNote.of(m) ?: continue
             if (note.reminder > 0L) ownedReminders += note.reminder
-            if (m.conversationId !in convIds || note.bill.kind != Bill.PAY || note.paidOn != null) continue
+            if (m.conversationId !in convIds || note.bill.kind != Bill.PAY || covered(shelf, note, drawn)) continue
             val due = note.bill.due?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: continue
             if (due > today) continue
             val key = "bill:${m.id}"
@@ -893,6 +907,13 @@ object ActionsStore {
 
         return out
     }
+
+    /** The bills of a closed Your bills, which have no rows of their own and still say whether the bill of a card was paid. */
+    private fun closedBooks(all: List<Folder>, mails: Map<Long, List<FolderMail>>, entries: Map<Long, List<FolderEntry>>, zone: ZoneId, today: LocalDate): List<BillPaid.Book> =
+        all.filter { it.kind == Folder.BILLS && it.state == Folder.CLOSED }.map { f -> val e = entries[f.id].orEmpty(); val state = FolderState(mails[f.id].orEmpty(), e, zone); BillPaid.book(f.id, false, state, e, BillCases.of(state, zone, today)) }
+
+    /** A card has no row when there is nothing to pay on it, or when its bill has one of the [drawn] steps of Your bills as its row. */
+    private fun covered(shelf: BillPaid.Shelf, n: BillNote, drawn: Set<Long>): Boolean = shelf.of(n).let { a -> a.closed(n.paidOn) || a.bill?.papers.orEmpty().any { it.step in drawn } }
 
     /** Keep it ends a cancel row for that term, with Undo. */
     suspend fun keepCancel(ctx: Context, row: ActionRow): (suspend () -> Unit)? = withContext(Dispatchers.IO) {
@@ -952,15 +973,7 @@ object ActionsStore {
             is ActionTarget.BillPay -> {
                 val m = db.dao().message(t.messageId) ?: return@withContext null
                 val old = BillNote.of(m) ?: return@withContext null
-                BillMemory.note(db.bills(), old.bill, today, System.currentTimeMillis(), m.conversationId)
-                BankApps.unsave(ctx, old.saved)
-                if (old.reminder > 0L) Reminders.done(ctx, old.reminder)
-                val next = old.copy(paidOn = "$today", saved = "", notYet = false, remindOn = null, reminder = 0)
-                db.dao().update(next.on(m))
-                suspend {
-                    val cur = db.dao().message(t.messageId)
-                    if (cur != null) db.dao().update(old.copy(reminder = 0, remindOn = null).on(cur))
-                }
+                BillTold.paid(ctx, db, m, old, today)
             }
             is ActionTarget.Plain -> {
                 val old = db.reminders().one(t.reminderId) ?: return@withContext null

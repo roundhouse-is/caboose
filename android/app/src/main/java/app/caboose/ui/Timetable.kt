@@ -1,5 +1,6 @@
 package app.caboose.ui
 
+import app.caboose.folders.BillPaid
 import app.caboose.share.ShareFiles
 import app.caboose.folders.FolderPapers
 import app.caboose.folders.HealthWords
@@ -185,7 +186,8 @@ fun TimetableScreen(
     val over = win.bigFont && !win.split
     val timeW = if (over) 0.dp else 62.dp * win.fontScale.coerceAtLeast(1f)
 
-    val futureReminders = reminders.filter { Instant.ofEpochMilli(it.at).atZone(ZoneId.systemDefault()).toLocalDate() > LocalDate.now() }
+    val quiet by produceState(emptySet<Long>(), reminders, known) { value = withContext(kotlinx.coroutines.Dispatchers.IO) { BillPaid.quiet(AppDb.get(ctx)) } }
+    val futureReminders = reminders.filter { it.id !in quiet && Instant.ofEpochMilli(it.at).atZone(ZoneId.systemDefault()).toLocalDate() > LocalDate.now() }
 
     Box(Modifier.fillMaxSize()) {
     ListDetail(win, win.split && shown != null, "Timetable", "Run", detail = { shown?.let { a -> key(a.id) { RunPane(a, runs, onOpenChat, { Scheduler.runNow(ctx, a) }, { editingId = a.id }, { pause(a) }, { delete(a) }) } } }) {
@@ -244,7 +246,7 @@ fun TimetableScreen(
                 }
             }
             }
-            ReminderList(futureReminders, anyReminders = reminders.isNotEmpty()) { r ->
+            ReminderList(futureReminders, anyReminders = reminders.any { it.id !in quiet }) { r ->
                 scope.launch { Reminders.done(ctx, r.id); if (snack.offerUndo(ctx, "Deleted: ${shorten(r.text, 40)}")) Reminders.add(ctx, r) }
             }
             // The + of the bar does the same. Here it says what a run is made of.

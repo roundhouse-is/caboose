@@ -2127,9 +2127,11 @@ class FolderWork(
         old
     }
     /** The person takes back what they said they paid of the bill of step [entry]. Gives the steps as they were, for Undo with [undo]. */
-    suspend fun partBack(id: Long, entry: Long): List<FolderEntry> = writing.withLock {
-        val all = dao.entriesOnce(id); val own = BillJoin.groups(all.filter { !it.gone }.mapNotNull { e -> FolderBill.of(e)?.let { e to it } }).firstOrNull { g -> g.all.any { it.id == entry } }?.all.orEmpty().filter { it.info.parts.isNotEmpty() }.map { it.id }.toSet()
-        all.filter { it.id in own }.also { old -> dao.updateEntries(old.map { e -> e.copy(plan = FolderBill.write(FolderBill.of(e)!!.copy(parts = emptyList()))) }); settled(id) }
+    suspend fun partBack(id: Long, entry: Long, /** Only the last part of this sum, or all without one. */ amount: String = ""): List<FolderEntry> = writing.withLock {
+        val all = dao.entriesOnce(id); val own = BillJoin.groups(all.filter { !it.gone }.mapNotNull { e -> FolderBill.of(e)?.let { e to it } }).firstOrNull { g -> g.all.any { it.id == entry } }?.all.orEmpty().filter { it.info.parts.isNotEmpty() }
+        val sum = BillTotals.cents(amount); val last = own.flatMap { x -> x.info.parts.filter { BillTotals.cents(it.amount) == sum }.map { x.id to it } }.maxByOrNull { it.second.at }
+        val ids = if (amount.isEmpty()) own.map { it.id }.toSet() else setOfNotNull(last?.first)
+        all.filter { it.id in ids }.also { old -> dao.updateEntries(old.map { e -> val i = FolderBill.of(e)!!; e.copy(plan = FolderBill.write(i.copy(parts = if (amount.isEmpty()) emptyList() else i.parts - last!!.second))) }); settled(id) }
     }
 
     /** The other open bills of Your bills that ask what the person answered for one of the same company, and those that do not any more, see [BillVendor.follow]. In the lock. */
@@ -2154,6 +2156,17 @@ class FolderWork(
         fun day(e: FolderEntry) = state.asked[e.id]?.let { d -> BillMail.paidOf(d)?.takeIf { !it.undated }?.day?.ifEmpty { "${Instant.ofEpochMilli(d.at).atZone(zone).toLocalDate()}" } }.orEmpty()
         dao.insertEntries(open.map { e -> FolderEntry(folderId = id, kind = "event", label = FolderEntry.DONE, words = FolderState.did(e.words), quote = "Done", source = FolderEntry.SAID, sourceId = -at, at = at, fix = FolderEntry.MINE, fixedAt = at, plan = BillMail.writePaid(day(e).let { BillMail.PaidProof(day = it, undated = it.isEmpty(), step = e.id) })) })
             .also { settled(id) }
+    }
+
+    /**
+     * The person said on the [day], before the paper of step [entry] came here, that its bill is paid. A reminder that came after that day still asks,
+     * see [FolderState.paidBefore]. Gives the entry that says so, for [untell], or null when the bill is not here.
+     */
+    suspend fun paidOn(id: Long, entry: Long, day: java.time.LocalDate): Long? = writing.withLock {
+        val e = dao.entriesOnce(id).firstOrNull { it.id == entry && !it.gone && FolderBill.of(it) != null }?.takeIf { dao.one(id)?.state == Folder.KEPT } ?: return@withLock null
+        val now = clock(); val at = maxOf(day.atTime(12, 0).atZone(zone).toInstant().toEpochMilli(), e.at + 1)
+        dao.insertEntries(listOf(FolderEntry(folderId = id, kind = "event", label = FolderEntry.DONE, words = FolderState.did(e.words), quote = "Done", source = FolderEntry.SAID, sourceId = -now, at = at, fix = FolderEntry.MINE, fixedAt = now,
+            plan = BillMail.writePaid(BillMail.PaidProof(day = "$day", step = e.id))))).single().also { settled(id) }
     }
 
     /** The person moves the bill of step [entry] to [section], with all its papers. Gives their steps as they were, for Undo, none when there is no such bill. Later bills of that payee follow it. */

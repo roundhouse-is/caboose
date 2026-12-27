@@ -33,6 +33,7 @@ class ActionReceiver : BroadcastReceiver() {
             }
             Reminders.ACTION_DUE -> async { Reminders.due(ctx, reminder) }
             Reminders.ACTION_DONE -> async { Reminders.finish(ctx, reminder) }
+            Reminders.ACTION_PAID -> async { app.caboose.bills.BillTold.noticed(ctx, reminder); Reminders.hush(ctx) }
             Reminders.ACTION_LATER -> async { Reminders.later(ctx, reminder) }
             FolderWatch.ACTION_DUE -> async { FolderWatch.ring(ctx) }
             FolderWatch.ACTION_DONE, FolderWatch.ACTION_MEDICINE, FolderWatch.ACTION_LATER, FolderWatch.ACTION_CLOSE, FolderWatch.ACTION_GONE -> async { FolderWatch.answer(ctx, intent.action!!, intent.getLongExtra(FolderWatch.EXTRA_ID, -1)) }

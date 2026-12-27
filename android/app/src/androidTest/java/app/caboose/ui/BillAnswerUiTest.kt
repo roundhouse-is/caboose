@@ -23,6 +23,12 @@ import app.caboose.bills.*
 import app.caboose.data.AppDb
 import app.caboose.data.Conversation
 import app.caboose.data.Prefs
+import app.caboose.folders.Folder
+import app.caboose.folders.FolderBill
+import app.caboose.folders.FolderCare
+import app.caboose.folders.FolderDesk
+import app.caboose.folders.FolderEntry
+import app.caboose.folders.FolderMail
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -68,7 +74,7 @@ class BillAnswerUiTest {
 
     @After fun clean() {
         scope.cancel(); prefs.update { it.copy(bank = before) }
-        runBlocking { db.dao().clearMessages(); db.dao().clearConversations(); db.bills().clear() }
+        runBlocking { db.dao().clearMessages(); db.dao().clearConversations(); db.bills().clear(); db.folders().clear() }
     }
 
     private fun desk() = BillDesk(ctx, scope, prefs, {}, { _, _ -> }) { BillDesk.Place(db, File(ctx.cacheDir, chat).apply { mkdirs() }, false, null, { null }) { it } }
@@ -158,6 +164,28 @@ class BillAnswerUiTest {
         val b = page.onRoot().captureToImage().asAndroidBitmap()
         File(ctx.getExternalFilesDir(null), "shots").apply { mkdirs() }.resolve("$name.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
+
+    /** The bill of the card in Your bills. Gives the folder and the entry that says that it is paid. */
+    private fun inYourBills(): Pair<Long, Long> = runBlocking {
+        val folders = FolderDesk.dao(ctx); val at = System.currentTimeMillis() - 86_400_000; val i = FolderBill.Info(bill.payee!!, bill.amount!!, "EUR", bill.due!!, reference = bill.reference!!, section = "one_off", how = "model")
+        val f = folders.insert(Folder(name = "Your bills", state = Folder.KEPT, kind = Folder.BILLS, createdAt = at, checkedAt = at, seenAt = at))
+        val paper = folders.insertMail(FolderMail(folderId = f, account = "", box = "", uid = 0, sender = "", subject = bill.payee, at = at, text = "Bill", place = FolderMail.IN, readAt = at, paper = FolderMail.CAMERA))
+        val step = folders.insertEntries(listOf(FolderEntry(folderId = f, kind = "step", label = FolderBill.PAY, who = "person", words = FolderBill.pay(i), due = i.due, quote = "Bill", sourceId = paper, at = at, plan = FolderBill.write(i)))).single()
+        f to FolderCare(FolderDesk.work(ctx)).done(f, step)!!
+    }
+    private fun entries(f: Long) = runBlocking { FolderDesk.dao(ctx).entriesOnce(f) }
+
+    private fun paidThere(scale: Float, size: String) {
+        val (f, done) = inYourBills(); val theme = mutableStateOf("light"); val id = put(BillNote(bill)); show(mutableLongStateOf(id), { theme.value }, scale)
+        page.waitUntil(10_000) { page.onAllNodesWithText("Noted in Your bills.", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        page.onNodeWithText("Copy details").assertDoesNotExist(); page.onNodeWithText("Pay ${bill.payee}").assertDoesNotExist(); page.onNodeWithText(bill.payee!!).assertExists()
+        for (look in listOf("light", "dark")) { page.runOnIdle { theme.value = look }; page.waitForIdle(); page.onNodeWithText("Not paid after all").performScrollTo(); shot("android-bill-paid-there-$look-$size") }
+        page.onNodeWithText("Not paid after all").performClick(); seen("Copy details")
+        assertTrue("open in Your bills too", entries(f).none { it.id == done && !it.gone })
+        page.onNodeWithText("Copy details").performScrollTo(); shot("android-bill-open-again-$size")
+    }
+    @Test fun paidInYourBillsClosesTheCard() = paidThere(1f, "normal")
+    @Test fun paidInYourBillsClosesTheCardLargest() = paidThere(2f, "largest")
 
     private fun tour(scale: Float, size: String) {
         val question = put(back(Way.picture)); val steps = put(back(Way.saved))

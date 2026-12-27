@@ -52,6 +52,7 @@ import app.caboose.data.Prefs
 import app.caboose.folders.BillCase
 import app.caboose.folders.BillCases
 import app.caboose.folders.BillLink
+import app.caboose.folders.BillPaid
 import app.caboose.folders.BillTotals
 import app.caboose.folders.BillsPage
 import app.caboose.folders.Folder
@@ -124,7 +125,7 @@ fun BillCardRow(m: Message, desk: BillDesk, prefs: Prefs, temporary: Boolean) {
         else MsgAction(if (folders.size == 1) "Keep in ${folders[0].shown}" else "Keep in a folder") { if (folders.size == 1) keepIn(folders[0]) else picking = true }
     if (picking) FolderSheet(folders, { picking = false }) { picking = false; keepIn(it) }
 
-    Column(Modifier.fillMaxWidth().padding(start = gutter()).clip(CardShape).background(C.surface).border(2.dp, if (n.paidOn != null) C.green else C.edge, CardShape).padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(Modifier.fillMaxWidth().padding(start = gutter()).clip(CardShape).background(C.surface).border(2.dp, if (live.closed) C.green else C.edge, CardShape).padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         when {
             b.kind == Bill.SEVERAL -> { PaperHead("This page has two payments. Which one?".takeIf { b.options.size == 2 } ?: "This page has ${b.options.size} payments. Which one?")
                 b.options.forEach { c -> PaperChoice(c.amount?.let { BillSay.amount(it, c.currency) } ?: "No amount", listOfNotNull(c.payee, c.reference).joinToString(", ")) { desk.edit(m) { it.copy(bill = BillRead.pick(it.bill, c)) } } }
@@ -133,7 +134,7 @@ fun BillCardRow(m: Message, desk: BillDesk, prefs: Prefs, temporary: Boolean) {
                 OutlineButton("Show the details", Modifier.fillMaxWidth()) { whole = true }
                 return@Column }
         }
-        PaperHead(b.payee?.let { "Pay $it" } ?: "Pay a bill")
+        PaperHead(b.payee?.let { if (live.closed) it else "Pay $it" } ?: if (live.closed) "Bill" else "Pay a bill")
         if (b.kind != Bill.PAY) PaperLine(if (b.kind == Bill.CREDIT) BillSay.CREDIT else BillSay.COLLECTED, C.amber)
         b.amount?.let { amount ->
             WithBillCopy(amount.takeIf { copyOnly }, "amount") { Display(BillSay.amount(amount, b.currency), if (bigText()) 28 else 36) }
@@ -143,7 +144,7 @@ fun BillCardRow(m: Message, desk: BillDesk, prefs: Prefs, temporary: Boolean) {
 
         val dir = m.mediaPath?.substringBeforeLast('/')
         val strips by produceState<Bitmap?>(null, n.strips) { if (n.strips.isNotEmpty() && dir != null) value = withContext(Dispatchers.IO) { runCatching { BitmapFactory.decodeFile("$dir/${n.strips}") }.getOrNull() } }
-        val closed = n.paidOn != null
+        val closed = live.closed
         // They are pictures of the bill, so they go with it.
         val shut = AppLockUi.hides(m.mediaPath != null && asks(File(m.mediaPath), live.medical != false))
         @Composable fun field(key: String, title: String, value: String?, mark: Mark, style: TextStyle, none: String, start: String = value.orEmpty(), copy: String? = null, copyNoun: String? = null) =
@@ -173,7 +174,7 @@ fun BillCardRow(m: Message, desk: BillDesk, prefs: Prefs, temporary: Boolean) {
         if (shut && live.medical != null && !n.matched && !closed && n.strips.isNotEmpty() && b.look.any { it in n.cuts }) Panel { UnlockRow("Unlock to see the paper") }
 
         if (closed) {
-            PaperLine("Noted as paid on ${BillSay.date(n.paidOn!!, today)}. " + if (temporary) "Nothing of it is kept." else "The bill is filed in this chat.", C.green)
+            PaperLine(if (n.paidOn == null) BillSay.paidThere(live.there.bill?.state.orEmpty()) else "Noted as paid on ${BillSay.date(n.paidOn, today)}. " + if (temporary) "Nothing of it is kept." else "The bill is filed in this chat.", C.green)
             ButtonPair { OutlineButton("Not paid after all") { desk.unpaid(m) }; if (keepAction != null) MoreButton(listOf(keepAction)) }
             YoursLine(m, n, desk, temporary)
             return@Column
@@ -281,25 +282,27 @@ fun BillCardRow(m: Message, desk: BillDesk, prefs: Prefs, temporary: Boolean) {
 }
 
 /** The bill of a card as Your bills has it now, null when it has none. [asks]: its [page] asks which of two accounts is right. [medical]: the paper of the card asks as one of a medical bill. Both are null until that is known. */
-private data class LiveBill(val bill: BillCase?, val asks: Boolean?, val page: Place.Folder?, val medical: Boolean?)
+private data class LiveBill(val bill: BillCase?, val asks: Boolean?, val page: Place.Folder?, val medical: Boolean?,
+    /** What Your bills says of the payment, and whether the bill is paid by that and by the card. */ val there: BillPaid.Answer = BillPaid.Answer(), val closed: Boolean = false)
 
 @Composable
 private fun liveBill(n: BillNote, file: String?): LiveBill {
-    val linked = n.keptIn != 0L && n.keptPaper != 0L && n.paidOn == null; val made = BillLink.page(n); val looks = n.medical == null || made
+    val linked = n.keptIn != 0L && n.keptPaper != 0L; val made = BillLink.page(n); val looks = n.medical == null || made
     val ctx = LocalContext.current; val card = remember(n) { BillLink.card(n) }; val words = PrivatePapers.turn
-    val now by remember(card, n.paidOn == null, n.medical, looks, file, words) {
+    val now by remember(card, n.paidOn, n.medical, looks, file, words) {
         BillLink.bills(FolderDesk.dao(ctx)).map { all ->
             val zone = ZoneId.systemDefault(); val today = LocalDate.now()
             val own = if (linked) all.firstOrNull { it.id == n.keptIn }?.let { b -> BillCases.of(FolderState(b.mails, FolderPapers.counted(b.mails, b.entries), zone), zone, today).firstOrNull { c -> c.papers.any { it.mail == n.keptPaper } } } else null
             val there = BillLink.find(ctx, card, listOfNotNull(file?.let(::File)), all, zone, today)
             // One that never went there has no bill there: only its paper may be private.
             val found = there.takeIf { looks }
-            val bill = if (n.paidOn != null) null else own ?: found?.bill
-            val asked = if (n.paidOn != null) null else if (own != null) own.takeIf { it.held != null }?.let { n.keptIn to it.id } else found?.held?.let { f -> f.bill?.let { f.folder to it.id } }
+            val say = BillPaid.shelf(all, zone, today).of(n); val closed = say.paid(n.paidOn)
+            val bill = if (closed) null else own ?: found?.bill
+            val asked = if (closed) null else if (own != null) own.takeIf { it.held != null }?.let { n.keptIn to it.id } else found?.held?.let { f -> f.bill?.let { f.folder to it.id } }
             val page = asked?.let { (id, step) -> Place.Folder(id, "bill:$step") }
-            LiveBill(bill, page != null, page, BillLink.asks(n.medical, made, there))
+            LiveBill(bill, page != null, page, BillLink.asks(n.medical, made, there), say, closed)
         }.flowOn(Dispatchers.IO)
-    }.collectAsState(LiveBill(null, if (n.paidOn == null && looks) null else false, null, null))
+    }.collectAsState(LiveBill(null, if (n.paidOn == null && looks) null else false, null, null, closed = n.paidOn != null))
     return now
 }
 

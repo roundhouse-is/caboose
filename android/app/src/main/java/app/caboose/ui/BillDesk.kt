@@ -8,6 +8,7 @@ import app.caboose.data.ChatFiles
 import app.caboose.data.Message
 import app.caboose.data.Prefs
 import app.caboose.docs.Reading
+import app.caboose.folders.BillPaid
 import app.caboose.folders.BillsPage
 import app.caboose.folders.Folder
 import app.caboose.folders.FolderDesk
@@ -125,8 +126,10 @@ class BillDesk(private val ctx: Context, private val scope: CoroutineScope, priv
 
     /** Undo and Not a bill: the paper leaves Your bills again, and the card stays out of it. */
     fun keptOut(m: Message) = change(m) { n, _ ->
+        // Once its bill is gone from there, the card alone knows that it is paid.
+        val paid = n.paidOn ?: BillPaid.shelf(ctx).of(n).takeIf { it.say == BillPaid.Say.paid }?.let { "${it.bill?.paid ?: LocalDate.now()}" }
         if (n.keptIn != 0L && n.keptPaper != 0L) FolderDesk.work(ctx).decide(n.keptIn, n.keptPaper, false)
-        BillsKeep.out(n)
+        BillsKeep.out(n).copy(paidOn = paid)
     }
 
     /** Starts Your bills from a card, with this bill in it. */
@@ -269,12 +272,11 @@ class BillDesk(private val ctx: Context, private val scope: CoroutineScope, priv
     /** Paid after the bank app also says that its way works, except when the person said that it did not. */
     fun paid(m: Message) = change(m) { n, p ->
         n.way?.takeIf { n.took != false && used(n) != null }?.let { w -> prefs.update { it.copy(bank = it.bank.said(w, true)) } }
-        val today = LocalDate.now(); remember(p, n, today, m); withContext(Dispatchers.IO) { BankApps.unsave(ctx, n.saved) }
-        if (n.reminder > 0) Reminders.done(ctx, n.reminder)
-        n.copy(paidOn = today.toString(), saved = "", notYet = false, remindOn = null, reminder = 0)
+        val today = LocalDate.now(); val now = p.db.dao().message(m.id) ?: return@change n
+        withContext(Dispatchers.IO) { if (p.temp) BillTold.card(ctx, null, n, today, m.conversationId) else { BillTold.paid(ctx, p.db, now, n, today); BillNote.of(p.db.dao().message(m.id) ?: now) ?: n } }
     }
     /** The person tapped Paid too early. */
-    fun unpaid(m: Message) = change(m) { n, _ -> n.copy(paidOn = null, way = null, took = null) }
+    fun unpaid(m: Message) = change(m) { n, p -> val now = p.db.dao().message(m.id); if (p.temp || now == null) BillTold.open(n) else withContext(Dispatchers.IO) { BillTold.unpaid(ctx, p.db, now, n) } }
     fun notYet(m: Message) = change(m) { n, _ -> n.copy(notYet = true) }
 
     private suspend fun remember(p: Place, n: BillNote, on: LocalDate?, m: Message) { if (!p.temp) BillMemory.note(p.db.bills(), n.bill, on, System.currentTimeMillis(), m.conversationId) }

@@ -62,6 +62,8 @@ object Reminders {
     const val LABEL = "reminder.add"
     const val ACTION_DUE = "app.caboose.REMINDER_DUE"
     const val ACTION_DONE = "app.caboose.REMINDER_DONE"
+    /** **I paid it** on the notice of a bill, which does more than end the reminder. */
+    const val ACTION_PAID = "app.caboose.REMINDER_PAID"
     const val ACTION_LATER = "app.caboose.REMINDER_LATER"
     const val EXTRA_ID = "reminder"
     private const val TAG = "reminder"
@@ -127,15 +129,20 @@ object Reminders {
 
     suspend fun due(ctx: Context, id: Long) {
         val r = dao(ctx).one(id) ?: return
+        // One of a bill that is paid stays unsaid, and is there again when the bill is open again.
+        if (id in app.caboose.folders.BillPaid.quiet(AppDb.get(ctx))) return
         if (dao(ctx).claim(id, System.currentTimeMillis()) == 1) show(ctx, r, quiet = false)
         // The clock of the phone was set back after the alarm was planned.
         else if (r.shownAt == 0L) arm(ctx, r)
     }
 
     /** Alarms do not survive a restart, an update or a forced stop. [again]: notices went too, so those without an answer come back without a sound. */
-    suspend fun restore(ctx: Context, again: Boolean) = dao(ctx).allOnce().forEach { r ->
-        if (r.shownAt > 0) { if (again) show(ctx, r, quiet = true) } else if (r.at <= System.currentTimeMillis()) due(ctx, r.id) else arm(ctx, r)
-    }
+    suspend fun restore(ctx: Context, again: Boolean) { val quiet = app.caboose.folders.BillPaid.quiet(AppDb.get(ctx)); dao(ctx).allOnce().forEach { r ->
+        if (r.shownAt > 0) { if (again && r.id !in quiet) show(ctx, r, quiet = true) } else if (r.at <= System.currentTimeMillis()) due(ctx, r.id) else arm(ctx, r)
+    } }
+
+    /** Takes the notices of bills down that are paid now. */
+    suspend fun hush(ctx: Context) = app.caboose.folders.BillPaid.quiet(AppDb.get(ctx)).forEach { if ((dao(ctx).one(it)?.shownAt ?: 0L) > 0L) hide(ctx, it) }
 
     /** Done, and also what deleting one does. */
     suspend fun done(ctx: Context, id: Long) { ctx.getSystemService(AlarmManager::class.java).cancel(act(ctx, ACTION_DUE, id)); dao(ctx).delete(id); hide(ctx, id) }
@@ -154,13 +161,15 @@ object Reminders {
     private fun pile(id: Long) = Pile.alone("$TAG:$id")
     private fun hide(ctx: Context, id: Long) = Shade.cancel(ctx, pile(id), id.toInt(), TAG)
 
-    private fun show(ctx: Context, r: PlainReminder, quiet: Boolean) {
+    private suspend fun show(ctx: Context, r: PlainReminder, quiet: Boolean) {
+        // "Done" can mean "seen", and a bill that is still to pay would be gone.
+        val end = if (app.caboose.bills.BillTold.reminded(ctx, r.id) != null) "I paid it" to ACTION_PAID else "Done" to ACTION_DONE
         fun b() = NotificationCompat.Builder(ctx, Notif.CH_REMIND).setSmallIcon(R.drawable.ic_stat_caboose).setContentTitle("Reminder").setWhen(r.at).setShowWhen(true)
         Shade.post(ctx, pile(r.id), r.id.toInt(), b().setContentText(NoticeText.line(r.text)).setStyle(NotificationCompat.BigTextStyle().bigText(NoticeText.styled(r.text)))
             .setCategory(NotificationCompat.CATEGORY_REMINDER).setPriority(NotificationCompat.PRIORITY_HIGH).setSilent(quiet)
             // What it says is private, that there is one is not.
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setPublicVersion(b().setContentText("Unlock to read it").build())
             .setContentIntent(Links.timetable(ctx, "$TAG:${r.id}".hashCode()))
-            .addAction(0, "Done", act(ctx, ACTION_DONE, r.id)).addAction(0, "Later", act(ctx, ACTION_LATER, r.id)), tag = TAG)
+            .addAction(0, end.first, act(ctx, end.second, r.id)).addAction(0, "Later", act(ctx, ACTION_LATER, r.id)), tag = TAG)
     }
 }

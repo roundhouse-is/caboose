@@ -180,7 +180,7 @@ object DaySources {
         val skip = ownedReminders(letters)
         out["reminder"] = try {
             before?.invoke("reminder")
-            Moments.Read.Rows(reminderRows(db, zone, fromMs, toMs, skip))
+            Moments.Read.Rows(reminderRows(db, zone, fromMs, toMs, skip + app.caboose.folders.BillPaid.quiet(db)))
         } catch (e: CancellationException) { throw e
         } catch (e: Exception) { Moments.Read.Unread(REMINDER_UNREAD) }
         if (scan == null) {

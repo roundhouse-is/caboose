@@ -97,6 +97,9 @@ object BillMemory {
         save(dao, b, paidOn, now, chat)
     }
 
+    /** The person took back that [b] is paid, so the next card of it does not say so. */
+    suspend fun unpaid(dao: BillDao, b: Bill) { row(dao.allOnce(), b)?.takeIf { it.paidOn.isNotEmpty() }?.let { dao.update(it.copy(paidOn = "")) } }
+
     fun payees(rows: List<BillRow>): List<Payee> = rows.groupBy { it.payee to it.account }.map { (k, l) -> Payee(k.first, k.second, l.size, l.maxOf { it.at }) }.sortedByDescending { it.last }
 }
 
@@ -135,6 +138,8 @@ data class BillNote(
     val keepDone: Boolean = false,
     /** Its paper is one of a medical bill of Your bills, or of a card with one, so it asks for the screen lock while the person said nothing about it. Null on a card from before 0.20.0, for which Your bills is asked, see [app.caboose.folders.BillLink]. */
     val medical: Boolean? = null,
+    /** The person said that it is not paid while Your bills could not take that back: a receipt settles it there, or that folder is closed. */
+    val owed: Boolean = false,
 ) {
     /** The card as it is made from the paper [from]. */
     fun madeFrom(from: app.caboose.scan.PaperSource) = copy(medical = from.medical)
@@ -234,6 +239,8 @@ object BillSay {
     const val FROM_CODE = "Read from the QR code"
     /** The name of a field with where its value came from, see [mark]. */
     fun titled(title: String, mark: String): String = if (mark.isEmpty()) title else "$title (${mark.replaceFirstChar(Char::lowercase)})"
+    /** The [state] of the bill in Your bills on a card that did not hear of it itself. */
+    fun paidThere(state: String) = "$state. Noted in Your bills."
     /** The one question once the person is back from the bank app. */
     const val ASK_PAID = "Did you pay it?"
     /** The small action under it, for a bank app that opened without the details or did not read the code. */

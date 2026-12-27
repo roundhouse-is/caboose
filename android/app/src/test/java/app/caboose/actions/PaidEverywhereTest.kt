@@ -1,0 +1,141 @@
+package app.caboose.actions
+
+import android.app.Application
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.work.Configuration
+import androidx.work.WorkManager
+import app.caboose.bills.Bill
+import app.caboose.bills.BillNote
+import app.caboose.data.AppDb
+import app.caboose.data.Conversation
+import app.caboose.folders.BillCases
+import app.caboose.folders.BillPaid
+import app.caboose.folders.Folder
+import app.caboose.folders.FolderBill
+import app.caboose.folders.FolderCare
+import app.caboose.folders.FolderDesk
+import app.caboose.folders.FolderEntry
+import app.caboose.folders.FolderMail
+import app.caboose.folders.FolderState
+import app.caboose.folders.FolderWatch
+import app.caboose.remind.PlainReminder
+import app.caboose.remind.Reminders
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+import java.time.LocalDate
+import java.time.ZoneId
+
+/** One bill that is in Your bills and on a card in a chat: paid in one place, it is paid in every place. Invented data. */
+@RunWith(AndroidJUnit4::class)
+@Config(application = Application::class)
+class PaidEverywhereTest {
+    private val ctx = ApplicationProvider.getApplicationContext<Application>()
+    private val db by lazy { AppDb.get(ctx) }
+    private val folders by lazy { FolderDesk.dao(ctx) }
+    private val today = LocalDate.now(); private val zone = ZoneId.systemDefault()
+    private var f = 0L; private var step = 0L; private var paper = 0L; private var card = 0L
+
+    @Before fun up() { if (!WorkManager.isInitialized()) WorkManager.initialize(ctx, Configuration.Builder().build()) }
+    /** The other tests read the same database. */
+    @After fun tidy() = runBlocking { folders.clear(); db.reminders().allOnce().forEach { Reminders.done(ctx, it.id) }; db.dao().let { it.clearMessages(); it.clearConversations() } }
+
+    private suspend fun bill(amount: String = "84.00", section: String = "one_off", paper: String = "", number: String = "QB 77") {
+        val i = FolderBill.Info("Quill Books", amount, "EUR", "$today", reference = number, section = section, how = "model", paper = paper); val at = System.currentTimeMillis() - 86_400_000
+        f = folders.insert(Folder(name = "Your bills", state = Folder.KEPT, kind = Folder.BILLS, createdAt = at, checkedAt = at, seenAt = at))
+        this.paper = folders.insertMail(FolderMail(folderId = f, account = "", box = "", uid = 0, sender = "", subject = "Quill Books", at = at, text = "Bill of Quill Books", place = FolderMail.IN, readAt = at, paper = FolderMail.CAMERA))
+        step = folders.insertEntries(listOf(FolderEntry(folderId = f, kind = "step", label = FolderBill.PAY, who = "person", words = FolderBill.pay(i), due = i.due, quote = "Bill", sourceId = this@PaidEverywhereTest.paper, at = at, plan = FolderBill.write(i)))).single()
+    }
+    private suspend fun card(amount: String = "84.00", number: String? = "QB 77", noted: Boolean = false, paidOn: String? = null, reminder: Long = 0) {
+        db.dao().upsert(Conversation("paid", "Bill", 1_000, 1_000))
+        card = db.dao().insert(BillNote(Bill(payee = "Quill Books", amount = amount, currency = "EUR", due = "$today", reference = number), paidOn = paidOn, reminder = reminder, keptIn = if (noted) f else 0, keptPaper = if (noted) paper else 0).row("paid", 1_000, null))
+    }
+    private suspend fun rows() = ActionsStore.snapshot(ctx, db, gates = emptyList(), mailAccounts = emptyList()).rows
+    private suspend fun kinds() = rows().map { it.input.kind }
+    private suspend fun morning() = ActionsStore.morningCandidates(ctx, db, java.time.ZonedDateTime.now(zone)).map { it.id }
+    private suspend fun case() = FolderState(folders.mailsOnce(f), folders.entriesOnce(f), zone).let { BillCases.of(it, zone, today) }.single()
+    private suspend fun note() = BillNote.of(db.dao().message(card)!!)!!
+    private suspend fun closed() = BillPaid.shelf(ctx).of(note()).closed(note().paidOn)
+
+    @Test fun oneBillHasOneRow() = runBlocking {
+        bill(); card(); assertEquals(listOf(ActionKind.FOLDER_STEP), kinds()); assertEquals(1, morning().size)
+    }
+    @Test fun paidInYourBills() = runBlocking {
+        bill(); card(); val done = FolderCare(FolderDesk.work(ctx)).done(f, step)
+        assertEquals(emptyList<ActionKind>(), kinds()); assertEquals(emptyList<String>(), morning()); assertEquals(true, closed())
+        FolderDesk.work(ctx).untell(f, listOf(done!!)); assertEquals(1, rows().size); assertEquals(1, morning().size); assertEquals(false, closed())
+    }
+    @Test fun paidOnTheRow() = runBlocking {
+        bill(); card(noted = true); val undo = ActionsStore.done(ctx, rows().single(), db); assertNotNull(undo)
+        assertEquals(false, case().open); assertEquals(true, closed()); assertEquals(0, rows().size)
+        undo!!(); assertEquals(true, case().open); assertEquals(false, closed()); assertEquals(1, rows().size)
+    }
+    @Test fun paidOnTheCard() = runBlocking {
+        bill(); card(); val m = db.dao().message(card)!!
+        val undo = app.caboose.bills.BillTold.paid(ctx, db, m, note(), today); assertEquals(false, case().open); assertEquals(0, rows().size); assertEquals(0, morning().size)
+        undo(); assertEquals(true, case().open); assertEquals(null, note().paidOn); assertEquals(1, rows().size)
+        app.caboose.bills.BillTold.paid(ctx, db, m, note(), today); app.caboose.bills.BillTold.unpaid(ctx, db, db.dao().message(card)!!, note())
+        assertEquals(true, case().open); assertEquals(1, rows().size); FolderWatch.refresh(ctx); assertEquals("it is not told again", true, case().open)
+    }
+    @Test fun notPaidAfterAllInYourBillsOpensTheCard() = runBlocking {
+        bill(); card(); app.caboose.bills.BillTold.paid(ctx, db, db.dao().message(card)!!, note(), today); assertEquals(true, closed())
+        val c = case(); val w = FolderDesk.work(ctx); w.unpaid(f, c, BillCases.word(FolderState(folders.mailsOnce(f), folders.entriesOnce(f), zone), c)!!)
+        assertEquals(false, closed()); assertEquals(1, rows().size)
+    }
+    @Test fun aPartIsNotPaid() = runBlocking {
+        bill(amount = "134.00"); card(amount = "84.00", noted = true); app.caboose.bills.BillTold.paid(ctx, db, db.dao().message(card)!!, note(), today)
+        assertEquals(true, case().open); assertEquals("50.00", case().info.amount); assertEquals(1, rows().size)
+        app.caboose.bills.BillTold.unpaid(ctx, db, db.dao().message(card)!!, note()); assertEquals(null, case().rest)
+    }
+    @Test fun paidOnTheCardBeforeTheBillCame() = runBlocking {
+        val day = today.minusDays(3); card(paidOn = "$day"); bill(); FolderWatch.refresh(ctx)
+        assertEquals(false, case().open); assertEquals(day, case().paid); assertEquals(0, rows().size)
+        val n = folders.entriesOnce(f).size; FolderWatch.refresh(ctx); assertEquals("once", n, folders.entriesOnce(f).size)
+    }
+    @Test fun anotherBillStays() = runBlocking {
+        bill(); card(amount = "85.00"); assertEquals(2, rows().size); FolderCare(FolderDesk.work(ctx)).done(f, step); assertEquals(listOf(ActionKind.BILL), kinds())
+    }
+    @Test fun itsReminderIsQuietAndComesBack() = runBlocking {
+        bill(); val at = today.plusDays(1).atTime(9, 0).atZone(zone).toInstant().toEpochMilli()
+        val id = Reminders.add(ctx, PlainReminder(text = "A bill is due", at = at)); card(reminder = id)
+        assertEquals(emptySet<Long>(), BillPaid.quiet(db)); val done = FolderCare(FolderDesk.work(ctx)).done(f, step)
+        assertEquals(setOf(id), BillPaid.quiet(db)); Reminders.due(ctx, id); assertEquals(0L, db.reminders().one(id)!!.shownAt)
+        FolderDesk.work(ctx).untell(f, listOf(done!!)); assertEquals(emptySet<Long>(), BillPaid.quiet(db))
+        Reminders.finish(ctx, id); assertEquals("Done is only seen", true, case().open); assertEquals(null, note().paidOn)
+    }
+    @Test fun iPaidItOnTheNoticePaysAndIsQuietAfterARestart() = runBlocking {
+        org.robolectric.Shadows.shadowOf(ctx).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
+        bill(); val past = System.currentTimeMillis() - 60_000; val id = Reminders.add(ctx, PlainReminder(text = "A bill is due", at = past)); val other = Reminders.add(ctx, PlainReminder(text = "Water the plants", at = past)); card(reminder = id)
+        Reminders.due(ctx, id); Reminders.due(ctx, other); assertEquals(setOf("I paid it, Later", "Done, Later"), notices())
+        app.caboose.bills.BillTold.noticed(ctx, id); assertEquals(false, case().open); assertEquals("$today", note().paidOn); assertEquals(setOf("Done, Later"), notices())
+        Reminders.restore(ctx, again = true); assertEquals("a restart", setOf("Done, Later"), notices())
+        Reminders.replace(ctx, db.reminders().allOnce().map { it.copy(shownAt = 0) }); assertEquals("a backup", setOf("Done, Later"), notices())
+        app.caboose.bills.BillTold.unpaid(ctx, db, db.dao().message(card)!!, note()); Reminders.restore(ctx, again = true); assertEquals(setOf("I paid it, Later", "Done, Later"), notices())
+    }
+    private fun notices() = ctx.getSystemService(android.app.NotificationManager::class.java).activeNotifications.mapNotNull { n -> n.notification.actions?.joinToString { it.title } }.toSet()
+    @Test fun anotherContractWithoutANumberStays() = runBlocking {
+        bill(number = ""); card(number = null); assertEquals(2, rows().size); FolderCare(FolderDesk.work(ctx)).done(f, step)
+        assertEquals(listOf(ActionKind.BILL), kinds()); assertEquals(listOf("bill:$card"), morning()); assertEquals(false, closed())
+    }
+    @Test fun aPaidCardDoesNotPayAnotherContract() = runBlocking {
+        card(number = null, paidOn = "$today"); bill(number = ""); FolderWatch.refresh(ctx); assertEquals(true, case().open); assertEquals(listOf(ActionKind.FOLDER_STEP), kinds())
+    }
+    /** A receipt can be matched to the wrong bill, and a closed Your bills takes nothing back. */
+    @Test fun theCardHasTheLastWord() = runBlocking {
+        bill(paper = app.caboose.folders.BillPaper.RECEIPT); card(noted = true); assertEquals(true, closed()); assertEquals(0, rows().size); back()
+        folders.clear(); bill(); card(noted = true); FolderCare(FolderDesk.work(ctx)).done(f, step); folders.setState(f, Folder.CLOSED); assertEquals(true, closed()); back()
+    }
+    private suspend fun back() {
+        app.caboose.bills.BillTold.unpaid(ctx, db, db.dao().message(card)!!, note()); assertEquals(false, closed()); assertEquals(true, "bill:$card" in rows().map { it.input.id })
+        app.caboose.bills.BillTold.paid(ctx, db, db.dao().message(card)!!, note(), today); assertEquals(true, closed()); assertEquals(false, "bill:$card" in rows().map { it.input.id })
+    }
+    @Test fun notABill() = runBlocking {
+        bill(); card(); FolderDesk.work(ctx).decide(f, paper, false); assertEquals(0, rows().size); assertEquals(0, morning().size)
+    }
+}
