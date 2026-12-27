@@ -143,13 +143,18 @@ UI_SHOTS := /sdcard/Android/data/$(APP)/files/shots
 
 # pm clear takes back the data and the permissions of the app, appops what a shell allowed it. No test can do this for the
 # next class: Android ends the app, and the test in it, when a permission is taken back. A phone is refused: the debug
-# build has the name of the release there, and pm clear would delete the chats of its owner.
-android/ui: ## Run the interface tests on a running emulator, each class on a cleared app (CLASSES="app.caboose.ui.ChatsUiTest")
-	@test "$$($(ADB) shell getprop ro.boot.qemu | tr -d '\r')" = 1 || { echo "This deletes the data of the app, so it needs an emulator."; exit 1; }
+# build has the name of the release there, and pm clear would delete the chats of its owner. The device has to be named, as
+# plain adb takes the only one there is, whoever started it. It is asked again before each class: another can have its place.
+UI_DEVICE = test "$$($(ADB) shell getprop ro.boot.qemu < /dev/null | tr -d '\r')" = 1 || { echo "This deletes the data of the app, so it needs an emulator."; exit 1; }
+android/ui: ## Run the interface tests on a named emulator, each class on a cleared app (ADB="adb -s emulator-5554" CLASSES="app.caboose.ui.ChatsUiTest")
+	@test "$(ADB)" != adb || test -n "$$ANDROID_SERIAL" || { echo 'Name the emulator: make android/ui ADB="adb -s emulator-5554"'; exit 1; }
+	@$(UI_DEVICE)
 	$(GRADLE) :app:assembleFullDebug :app:assembleFullDebugAndroidTest
+	@$(UI_DEVICE)
 	$(ADB) install -r android/app/build/outputs/apk/full/debug/app-full-debug.apk
 	$(ADB) install -r android/app/build/outputs/apk/androidTest/full/debug/app-full-debug-androidTest.apk
 	@mkdir -p $(UI_OUT); red=; for class in $(CLASSES); do \
+		$(UI_DEVICE); \
 		$(ADB) shell pm clear $(APP) < /dev/null | grep -q Success && $(ADB) shell cmd appops reset $(APP) < /dev/null > /dev/null || { echo "The app could not be cleared"; exit 1; }; \
 		timeout 900 $(ADB) shell am instrument -w -e class $$class $(APP).test/androidx.test.runner.AndroidJUnitRunner < /dev/null > $(UI_OUT)/$$class.log 2>&1; \
 		if $(ADB) shell test -d $(UI_SHOTS) < /dev/null; then mkdir -p $(UI_OUT)/$$class && $(ADB) pull $(UI_SHOTS)/. $(UI_OUT)/$$class/ > /dev/null; fi; \
