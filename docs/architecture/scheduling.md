@@ -159,7 +159,23 @@ Nothing runs in Caboose at the moment of a notice. When somebody ignores them fo
 
 ### A run that cannot end alone
 
-The chat of a run carries `ChatModel.Run`: its title, its tools, and what to do about an approval. With nobody there the turn ends at once, like one whose time is up, and the run is `open`. What its tools did is kept with the question, as after every stopped answer, so opening the chat sends "Go on from where you stopped." and repeats nothing. A run that was on its way when the app was closed is a fault.
+The chat of a run carries `ChatModel.Run`: its title, its tools, and what to do about an approval. With nobody there the turn ends at once, like one whose time is up, and the run is `open`. What its tools did is kept with the question, as after every stopped answer, so opening the chat sends "Go on from where you stopped." and repeats nothing.
+
+### A run that iOS stops
+
+iOS ends a run when the half minute of the background is over, or ends the whole app. The run then gets its next try by itself, with the meaning, the words and the limit of [Android](#a-run-that-android-stops). `cut-step.json` holds the words and the table of tools for the tests of both phones. Code: `Agent/CutStep.swift`, `Store.keepHalves` and `keepRuns`, `Timetable.wake`.
+
+| What | How |
+|---|---|
+| Written | `Chat.halfTurn`, before each step and after it: the steps, the rounds with their results, and which step began the newest round. It becomes the answer and the kept turn of its question at the next start |
+| The next try | `AutomationRun.goesOn` is the time from which it may go on. `Timetable.wake` does it when the app opens, when the server is back, when iOS starts the app, or at that time in the open app. It sends "Go on from where you stopped." in the same chat |
+| A cut step that only reads, or looks first | Is made again when the model asks for it. A reminder with the same words and time is found in Reminders |
+| Any other cut step that changes something | Is `unsure`: "This may have been done already." with **Do it again**. The turn that goes on gets the same answer for the same call and nothing runs. An event counts here too, because iOS may let Caboose add to the calendar without letting it look |
+| The run at its end | Is `unsure` when a step is. The notice says "needs a look", it stands in Your turn, and its chat says "Needs a look" until it is opened |
+| After three tries | One that iOS stopped waits for the person, because nothing ends it in the open app. One whose server stayed away ends as "did not finish" |
+| A server that is away or busy | Is a stop like any other, with a minute before the next try and a minute more after each. A refused key or a model that is gone ends the run at once |
+
+**Do it again** makes that one call without a model. It asks as any other call, and the step and what the model reads of it later say what came of it.
 
 A run may begin while the iPhone is locked. The keys in the Keychain can therefore be read from the first unlock after a restart, on this device only.
 

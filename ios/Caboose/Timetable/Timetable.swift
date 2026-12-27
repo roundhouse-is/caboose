@@ -21,6 +21,8 @@ import SwiftData
     /// The number in the timing record of each run that began for its time.
     @ObservationIgnored private var timing: [UUID: Int] = [:]
     static let most = 60
+    /// Seconds before a run whose server was away or busy goes on, and as many more after each try.
+    private static let pause: TimeInterval = 60
 
     init(_ router: Router) { self.router = router; app = router.app }
 
@@ -65,12 +67,27 @@ import SwiftData
     func wake() async {
         guard app.ready else { return }
         catchUp()
-        if all.contains(where: late) {
+        if all.contains(where: { late($0) || cut($0) != nil }) {
             await app.refresh(quiet: true)
-            if app.link != .down { for a in all where late(a) { start(a, .time) } }
+            if app.link != .down {
+                for a in all where late(a) { start(a, .time) }
+                for a in all { if let r = cut(a) { again(r, of: a) } }
+            }
         }
         plan()
     }
+    /// Its newest run, when that was cut and may go on now.
+    private func cut(_ a: Automation) -> AutomationRun? { a.last.flatMap { r in running(a) == nil && r.goesOn.map { $0 <= phone.now() } == true ? r : nil } }
+    /// Goes on with a run that was cut, in its chat and from its steps.
+    private func again(_ r: AutomationRun, of a: Automation) {
+        guard let chat = r.chat.flatMap({ app.store.chat($0.uuidString) }) else { r.goesOn = nil; r.end = .fault; r.text = Self.gone; return }
+        let c = router?.model(chat) ?? ChatModel(app, chat: chat)
+        // The person is writing with it at this moment.
+        guard !c.busy else { return }
+        r.starts += 1
+        resume(r, of: a, in: c)
+    }
+    private static let gone = "Its chat is gone, so it could not go on."
     private func late(_ a: Automation) -> Bool { a.due.map { $0 <= phone.now() } == true && running(a) == nil }
 
     /// Starts a run and returns its chat, or the chat of the one that is running already. All of it happens before anything is waited for, so
@@ -84,7 +101,7 @@ import SwiftData
         let slot = a.due.flatMap { $0 <= now.addingTimeInterval(way == .shortcut ? 300 : 0) ? $0 : nil }
         if way == .time, slot == nil { return nil }
         // One that asked something ended, so its question stays.
-        for r in a.runs where r.end == .open && !r.asks { r.end = .fault; r.text = "It was not finished when the next run began." }
+        for r in a.runs where r.end == .open && !r.asks { r.end = .fault; r.goesOn = nil; r.text = "It was not finished when the next run began." }
         let r = AutomationRun(at: now, .running, slot: slot)
         context.insert(r); r.automation = a
         if let slot { a.due = nil; a.exact = way == .shortcut; a.due = a.next(after: max(now, slot)); phone.drop(name(a, slot), false) }
@@ -102,10 +119,16 @@ import SwiftData
         case .shortcut: .shortcut
         }
     }
-    /// Goes on with a run that had to wait for a person, when its chat is opened.
+    /// Goes on with a run that had to wait for a person or was cut, when its chat is opened. One that needed a look has had it.
     func opened(_ c: ChatModel) {
+        if let id = c.chat?.id, !c.temporary { AutomationRun.looked(id, context) }
         guard !c.busy, let id = c.chat?.id, let r = run(of: id), r.end == .open, !r.asks, let a = r.automation else { return }
-        r.end = .running
+        // Somebody is there, so its tries count anew.
+        r.starts = 1
+        resume(r, of: a, in: c)
+    }
+    private func resume(_ r: AutomationRun, of a: Automation, in c: ChatModel) {
+        r.end = .running; r.goesOn = nil
         answer(r, of: a, in: c, resumed: true) { c.goOn() }
     }
     private func answer(_ r: AutomationRun, of a: Automation, in c: ChatModel, resumed: Bool = false, _ begin: () -> Void) {
@@ -190,7 +213,7 @@ import SwiftData
         }
         return false
     }
-    private static let needsOK = "It needs your OK. Open it to answer.", unfinished = "iOS ended it before it was finished. Open it to go on."
+    private static let needsOK = "It needs your OK. Open it to answer."
     /// It waits for an OK, and was not ended by iOS or by its own question.
     static func stoppedForOK(_ r: AutomationRun) -> Bool { r.end == .open && r.text == needsOK }
 
@@ -199,11 +222,22 @@ import SwiftData
         let timed = timing.removeValue(forKey: r.id)
         // The entry may have been deleted in the meantime.
         guard r.modelContext != nil, let a = r.automation else { return }
-        var title = a.name, text = ""
-        if c.stopped, let cut = c.cut { r.end = .open; text = cut == .approval ? Self.needsOK : Self.unfinished } else {
+        // `own`: the words are the app's, and hold nothing of a chat.
+        var title = a.name, text = "", own = false
+        let steps = c.entries.flatMap(\.steps), unsure = steps.contains { $0.state == .unsure }, fault = c.entries.last.flatMap { $0.kind == .fault ? $0 : nil }
+        // Who asked for it just now and got nothing yet hears it at once, and a later start would help nobody.
+        let waited = r.slot == nil && r.starts == 1 && steps.isEmpty
+        if c.stopped, let cut = c.cut {
+            own = true
+            if cut == .approval { r.end = .open; text = Self.needsOK } else { r.stopped(phone.now()); text = r.text }
+        } else if !c.stopped, fault != nil, c.passes, !waited, r.starts < CutStep.starts {
+            own = true
+            r.end = .open; r.goesOn = phone.now() + Self.pause * Double(r.starts); text = AutomationRun.away
+        } else {
             c.run = nil
             if c.stopped { r.end = .fault; text = "You stopped it." }
-            else if let e = c.entries.last, e.kind == .fault { r.end = .fault; text = e.text; title += " did not run" }
+            else if let fault { r.end = unsure ? .unsure : .fault; text = fault.text; title = unsure ? CutStep.title(a.name) : steps.isEmpty ? title + " did not run" : CutStep.unfinished(a.name) }
+            else if unsure, !c.asks { r.end = .unsure; title = CutStep.title(a.name); text = c.entries.last { $0.role == .assistant && $0.kind == .text }?.text ?? "" }
             else {
                 r.end = c.asks ? .open : .ok; r.asks = c.asks; text = c.entries.last { $0.role == .assistant && $0.kind == .text }?.text ?? ""
                 if r.asks { title = RunCheck.title(a.name) }
@@ -211,18 +245,23 @@ import SwiftData
         }
         if text.isEmpty { text = "The run ended without an answer." }
         r.text = NoticeText.plain(text, most: AutomationRun.most)
-        if let timed { phone.times.end(timed, r.end == .ok ? .done : r.end == .fault ? .failed : c.cut == .approval || r.asks ? .waiting : .cut, now: phone.now()) }
+        if let timed { phone.times.end(timed, r.end == .ok || r.end == .unsure ? .done : r.end == .fault ? .failed : c.cut == .approval || r.asks ? .waiting : .cut, now: phone.now()) }
         // One that comes once is over when its own time came, and not when it was moved or only tried.
         if r.slot != nil, a.times == .once, a.once == once { a.on = false }
         save()
         // It read what is under the lock, and a notice can be read on a locked phone. The app's own words for a run that waits or was ended stay.
         let told = c.toldHealth, broke = told && r.end == .fault && !c.stopped
         if broke { title = a.name + " broke off" }
-        let words = broke ? HealthWords.runBroke : told && !(c.stopped && c.cut != nil) ? HealthWords.runReady : NoticeText.plain(text)
+        let words = broke ? HealthWords.runBroke : told && !own ? HealthWords.runReady : NoticeText.plain(text)
         let notice = name(a, r.key)
         // Reply only on an end, and where there is a model to answer it.
-        let reply = (r.end == .ok || r.end == .fault || r.asks) && !app.model(.chat).isEmpty
-        if seen(c, a) || c.stopped && c.cut == nil { phone.drop(notice, true) } else { await phone.post(notice, thread(a), title, words, reply) }
+        let reply = (r.end == .ok || r.end == .fault || r.end == .unsure || r.asks) && !app.model(.chat).isEmpty
+        // One that waits for the server in the open app goes on there by itself.
+        let quiet = r.goesOn != nil && !c.stopped && app.away.open()
+        if seen(c, a) || quiet || c.stopped && c.cut == nil {
+            if r.end == .unsure, router?.now === c { r.end = .ok; save() }
+            phone.drop(notice, true)
+        } else { await phone.post(notice, thread(a), title, words, reply) }
         plan()
     }
 
@@ -270,9 +309,10 @@ import SwiftData
         times = Array(times.sorted { $0.at < $1.at }.prefix(Self.most))
         let before = planning
         planning = Task { [phone, times, keep] in await before?.value; await phone.plan(times, keep) }
-        phone.wake([next?.due, app.folders.wakes].compactMap(\.self).min())
+        let goOn = runs.compactMap { $0.last?.goesOn }
+        phone.wake(([next?.due, app.folders.wakes] + goOn.map(Optional.some)).compactMap(\.self).min())
         timer?.cancel()
-        guard let soon = runs.compactMap(\.due).filter({ $0 > now }).min() else { return }
+        guard let soon = (runs.compactMap(\.due) + goOn).filter({ $0 > now }).min() else { return }
         timer = Task { [weak self] in if (try? await Task.sleep(for: .seconds(soon.timeIntervalSince(now)))) != nil { await self?.wake() } }
     }
 }

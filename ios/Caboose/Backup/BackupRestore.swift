@@ -189,7 +189,7 @@ struct BackupRestore {
             let last = (p.lastRun ?? 0) > 0 ? [BackupDoc.Run(id: 0, automationId: p.id, at: p.lastRun!, status: p.lastStatus ?? "", text: p.lastResult ?? "", conversationId: "auto-\(p.id)-\(p.lastRun!)")] : []
             let all = (doc.runs ?? []).isEmpty ? last : runs[p.id] ?? []
             for r in all.sorted(by: { ($0.at, $0.id) > ($1.at, $1.id) }).prefix(AutomationRun.kept) {
-                let new = AutomationRun(at: Date(milliseconds: r.at), r.status == RunEnd.ok.rawValue ? .ok : .fault, r.text)
+                let new = AutomationRun(at: Date(milliseconds: r.at), r.status == RunEnd.ok.rawValue ? .ok : r.status == RunEnd.unsure.rawValue ? .unsure : .fault, r.text)
                 new.chat = r.conversationId.flatMap { chats[$0] }
                 store.context.insert(new)
                 new.automation = a

@@ -95,6 +95,8 @@ import SwiftData
         var resumed = false
     }
     @ObservationIgnored var run: Run?
+    /// What ended the turn may be over by itself, such as a server that is away.
+    @ObservationIgnored private(set) var passes = false
     /// The answer of the run only asks.
     @ObservationIgnored private(set) var asks = false
     /// The answer may have words of a folder under the lock, so a notice, which can be read on a locked phone, does not repeat it.
@@ -108,6 +110,10 @@ import SwiftData
     @ObservationIgnored var doctorRuns: [UUID: Task<DoctorDesk.Status, Never>] = [:]
     @ObservationIgnored private var full = ""
     @ObservationIgnored private(set) var rounds: [KeptRound] = []
+    /// The first step of the newest round, see `HalfTurn`.
+    @ObservationIgnored private var roundAt = 0
+    /// The step that is done again by a tap, see `doAgain`.
+    @ObservationIgnored private var redo: (step: Step, entry: Entry)?
     /// The reasoning_content of the answer, kept with the rounds.
     @ObservationIgnored private var thought = ""
     /// What this turn has cost so far.
@@ -348,6 +354,30 @@ import SwiftData
         if q.kept == nil, entries.last?.cut != true { regenerate() } else { submit(Self.goOn, waits: false) }
     }
 
+    /// What the turns kept that the one asked at `at` goes on with: the question that was cut, and each time somebody went on since.
+    private func cutTurns(to at: Int) -> [KeptTurn] {
+        var all: [KeptTurn] = []
+        for e in entries[..<at].reversed() where e.role == .user {
+            if let k = e.kept { all.append(k) }
+            if e.text != Self.goOn { break }
+        }
+        return all
+    }
+    /// Makes the call of a step once more that may have been done already, because the person has looked and wants it. It asks as any other call.
+    func doAgain(_ s: Step, _ e: Entry) {
+        guard !busy, s.state == .unsure, CutStep.whole(s) else { return }
+        start(.text, wishes: false, redo: (s, e))
+    }
+    private func redoStep(_ r: (step: Step, entry: Entry), _ tool: Tool?, _ agent: Agent) async {
+        var log: [Step] = []
+        let said = try? await agent.perform(ToolCall(id: r.step.id, name: r.step.tool, arguments: r.step.arguments), tool, &log) { [self] in if case .steps(let s) = $0 { steps = s } }
+        // Without a yes, or when it was stopped on its way, nobody knows more than before.
+        guard let said, let now = log.last, now.state == .done || now.state == .failed else { return }
+        r.entry.steps = r.entry.steps.map { $0.id == r.step.id && $0.state == .unsure ? now : $0 }
+        for x in entries { if var k = x.kept, k.settle(r.step.id, Kept.result(r.step.tool, said)) { x.kept = k } }
+        try? store.context.save()
+    }
+
     /// Drops everything after the newest question and answers it again.
     func regenerate() {
         // One that was added is asked for again in its place. The answer above it stays.
@@ -582,7 +612,8 @@ import SwiftData
         return t
     }
 
-    private func start(_ mode: Mode, another: String? = nil, at: ModelServer? = nil, wishes: Bool = true, again: [UUID] = [], spoken: Bool = false) {
+    private func start(_ mode: Mode, another: String? = nil, at: ModelServer? = nil, wishes: Bool = true, again: [UUID] = [], spoken: Bool = false, redo: (step: Step, entry: Entry)? = nil) {
+        self.redo = redo
         // What was deleted is not sent again.
         removal.finish()
         replyToken = UUID()
@@ -591,7 +622,7 @@ import SwiftData
         spokenTurn = spoken
         asks = false; cardWaits = false
         if run == nil, !temporary, let chat { AutomationRun.answered(chat.id, store.context) }
-        streaming = ""; atStep = nil; full = ""; steps = []; looked = []; cards = []; papers = []; rounds = []; thought = ""; hint = nil; asking = another; askingAt = at; cut = nil; planned = nil; readBills = []; readLetters = []; readShopCards = []; slips = []
+        streaming = ""; atStep = nil; full = ""; steps = []; looked = []; cards = []; papers = []; rounds = []; roundAt = 0; passes = false; thought = ""; hint = nil; asking = another; askingAt = at; cut = nil; planned = nil; readBills = []; readLetters = []; readShopCards = []; slips = []
         let meter = CostMeter()
         self.meter = meter
         began = .now
@@ -604,14 +635,15 @@ import SwiftData
             }, over: { self.end(.time) }, carried: { self.talking != nil })
             keepHalf()
             await CostMeter.$current.withValue(meter) { mode == .image ? await drawOnly() : await answer(search: mode == .search, wishes: wishes, again: again) }
-            let done = !Task.isCancelled && !held && entries.last?.kind != .fault
+            let redone = redo != nil, done = !Task.isCancelled && !held && !redone && entries.last?.kind != .fault
+            self.redo = nil
             // A scheduled run has notices of its own.
             if run == nil, talking == nil, !app.away.open(), let chat {
                 let underLock = app.lock.covers(chatId: chat.id, about: about, store: store, links: app.links)
                 if done { _ = await app.away.tell(.ready(underLock: underLock), chat.id) } else if cut != nil || entries.last?.cut == true { _ = await app.away.tell(.cut, chat.id) }
             }
             stay.end(done: done)
-            chat?.half = nil; chat?.halfBy = nil
+            chat?.half = nil; chat?.halfBy = nil; chat?.halfTurn = nil
             if done, !temporary, talking == nil, let chat, app.viewing?(chat.id) == false {
                 chat.unseen = true
             }
@@ -621,7 +653,7 @@ import SwiftData
             browserTask?.finish()
             work = nil; seeing = nil; spokenTurn = false
             stopped = Task.isCancelled
-            if !held { finished += 1 }
+            if !held, !redone { finished += 1 }
             if !temporary { app.mem.sync.plan() }
             typed = nil; held = false
         }
@@ -637,10 +669,18 @@ import SwiftData
     func end(_ why: Cut) { cut = why; stop() }
     /// So that the words are still there when iOS closes the app.
     private func keepHalf() {
-        guard !temporary, let chat else { return }
+        // A step that is done again belongs to an answer that has ended.
+        guard !temporary, redo == nil, let chat else { return }
         let now = seen
         guard chat.half != now else { return }
         chat.half = now; chat.halfBy = asking; chat.halfAt = askingAt?.id
+        try? store.context.save()
+    }
+    /// The same for its steps, before each one and after it. So what was done is there when iOS closes the app in the middle.
+    private func keepSteps() {
+        guard !temporary, redo == nil, asking == nil, let chat, let d = HalfTurn(steps: steps, rounds: rounds, thought: thought, from: roundAt).data, chat.halfTurn != d else { return }
+        chat.halfTurn = d
+        if chat.half == nil { chat.half = seen }
         try? store.context.save()
     }
     /// The approval that a notice was shown for.
@@ -703,8 +743,9 @@ import SwiftData
         do {
             if model.isEmpty { throw Job.chat.unnamed }
             let before = app.budget.tier
-            if on == nil, another == nil, app.warm.starting { waitsFor = HomeWords.starting; await app.warm.settled(); waitsFor = nil }
-            try await app.startModel(model, on: on) { waitsFor = $0 }
+            if redo == nil, on == nil, another == nil, app.warm.starting { waitsFor = HomeWords.starting; await app.warm.settled(); waitsFor = nil }
+            // A step that is done again needs no model.
+            if redo == nil { try await app.startModel(model, on: on) { waitsFor = $0 } }
             let unrestrained = app.unrestrained(model, on: on)
             let gated = another == nil && unrestrained && app.list?.decider != nil
             var budget = app.budget(of: model, on: on)
@@ -741,15 +782,15 @@ import SwiftData
             }
             let reserve = app.overhead(model, on: on)
             let block = tools.isEmpty ? 0 : ToolKit.of(tools, budget, extra: carried, reserve: reserve, gives: caps.native).tokens
-            if another == nil { try await makeRoom(budget, block) }
+            if another == nil, redo == nil { try await makeRoom(budget, block) }
             let searches = search && tools.contains { $0.name == Need.search.tool }
             let skill = has(SkillTool.name) ? SkillTurn(app.skills, window: app.window(of: model, on: on), sent: another == nil && !app.plain(model, on: on) ? live.compactMap(\.kept) : [], tools: tools, others: app.mem.usable, fetch: { [app] in await app.mem.read($0) }) { [app] in app.settings.level($0) } : nil
             // The person tapped for a plan of a day, so the app makes the call itself, once.
-            let tapped = !again.isEmpty || !has(MailTools.folder) || asked?.kept != nil ? nil : asked?.plans.flatMap { Day($0) }.map { FolderTool.planCall($0, asked?.text ?? "") }
+            let tapped = redo != nil || !again.isEmpty || !has(MailTools.folder) || asked?.kept != nil ? nil : asked?.plans.flatMap { Day($0) }.map { FolderTool.planCall($0, asked?.text ?? "") }
             // A change of the plan that the chat shows is a call of the app too, where the decision model is sure.
-            let wants = tapped != nil ? (tapped, false) : !again.isEmpty || !has(MailTools.folder) || asked?.kept != nil || asked?.kind != .text ? nil
+            let wants = tapped != nil ? (tapped, false) : redo != nil || !again.isEmpty || !has(MailTools.folder) || asked?.kept != nil || asked?.kind != .text ? nil
                 : await FolderTool.planAsk(entries.filter { $0.kind == .folder }.compactMap { FolderSlip($0.text) }, app.folders.folder, asked?.text ?? "") { [app] in await app.decide($0, $1, seconds: $2) }
-            let first = wants?.0 != nil ? nil : needed(asked, tools, picked: search || asked?.found == true, wishes: wishes, model, on)
+            let first = wants?.0 != nil || redo != nil ? nil : needed(asked, tools, picked: search || asked?.found == true, wishes: wishes, model, on)
             // The words of ToolProtocol list the tools a chat starts with, made once for the chat and its model, so the head of the prompt stays.
             let listed = ToolKit.of(tools, budget, extra: [], gives: false)
             let words = tools.isEmpty ? "" : ToolProtocol.frozen("\(id)|\(model)") { ToolProtocol.prompt(listed.next()) }
@@ -757,7 +798,7 @@ import SwiftData
             /// What this message brought from outside, for the links in it.
             var folders = "", explained = ""
             // A question that has an answer is asked again as it was.
-            if above.isEmpty {
+            if above.isEmpty, redo == nil {
                 let matches = !temporary && app.mem.active && !app.mem.sync.offline(chat) ? await app.mem.matches(question).filter { !sent.contains($0) } : nil
                 try Task.checkCancellation()
                 let own = temporary || matches != nil ? AboutDesk.Tail() : await app.about.tail(question, start: sent, ends: live.filter { $0.role == .user && $0 != asked }.map(\.tail).joined(separator: "\n"), room: budget.memories)
@@ -796,6 +837,7 @@ import SwiftData
                 if seeing != nil, let at = turns.lastIndex(where: { $0.role == .user }) { turns[at].photo = LiveLook.marker }
                 return [Prompt.message(.system, caps.native || words.isEmpty ? system : system + "\n\n" + words)] + Prompt.replay(turns, calls: calls, keepImages: photos) { [store, seeing] file in photos ? (file == LiveLook.marker ? seeing : store.data(file))?.base64EncodedString() : nil }
             }
+            let goesOn = asked?.text == Self.goOn
             let searching = app.searching(), earlier = entries[..<at].last { $0.role == .assistant && !$0.text.isEmpty }?.text
             let markedTools = Set(chat.markedTools.split(separator: ",").map(String.init))
             // The cards of the last answer may still be open.
@@ -860,7 +902,7 @@ import SwiftData
                     c.knowsCookies = { host in await BrowserStore.shared.hasCookies(host) }
                     c.browserInUse = { [weak self] in self?.browserTask != nil }
                     c.reply = replyToken
-                    c.scheduled = self.run != nil
+                    c.scheduled = self.run != nil; c.resumed = goesOn
                     c.voice = spokenTurn
                     c.reminders = app.reminders
                     c.correction = { [app, model, on, question, earlier, unowned self] a in
@@ -968,6 +1010,8 @@ import SwiftData
             let read = Array(entries.prefix(at + 1)), folder = !folders.isEmpty, looks = seeing != nil
             agent.outside = { Outside.of(read, now: $0, folder: folder, photo: looks) }
             agent.scheduled = self.run.map { .init(tries: !$0.resumed, billed: app.settings.search.billed) }
+            // This turn goes on with one that was cut, so what may have been done there is not done again.
+            if goesOn { agent.unsure = CutStep.unsure(cutTurns(to: at)) }
             if let unasked = Unasked.now {
                 agent.allowed = { [app, model, on, earlier] tool, summary in
                     let server = on ?? app.settings.of(.chat)
@@ -987,6 +1031,11 @@ import SwiftData
                         word: { q, data, secs in await client.decideWord(helper, question: q, data: data, seconds: secs) }
                     )
                 }
+            }
+            if let redo {
+                await redoStep(redo, tools.first { $0.name == redo.step.tool }, agent)
+                steps = []
+                return
             }
             func run(photos: Bool) async throws {
                 agent.sees = photos
@@ -1010,8 +1059,16 @@ import SwiftData
                     case .card(let c): show(c)
                     case .document(let d): show(d)
                     case .reworded(let t): full = t; streaming = t
-                    case .steps(let s): steps = s; atStep = seen
-                    case .rounds(let r): if another == nil { rounds = r }
+                    case .steps(let s):
+                        // How far a step is on its way is not worth a write.
+                        let moved = s.map(\.state) != steps.map(\.state)
+                        steps = s; atStep = seen
+                        if moved { keepSteps() }
+                    case .rounds(let r):
+                        if another == nil {
+                            if r.count > rounds.count { roundAt = steps.count }
+                            rounds = r; keepSteps()
+                        }
                     case .thought(let t): if another == nil { thought = t }
                     case .tools(let yes): app.learnTools(model, yes, on: on)
                     case .strict(let yes): app.learnStrict(model, yes, on: on)
@@ -1043,7 +1100,8 @@ import SwiftData
             // The window may be another one now.
             if another == nil { room = (app.budget(of: model), block) }
         } catch is CancellationError {
-            for i in steps.indices where steps[i].state == .running || steps[i].state == .waiting { steps[i].state = .skipped; steps[i].result = "Stopped." }
+            let t = HalfTurn(steps: steps, rounds: rounds, from: roundAt).cut(person: cut != .time)
+            steps = t.steps; rounds = t.rounds
             why = cut?.why
         } catch {
             if (error as? ServerError)?.kind == .unreachable {
@@ -1053,6 +1111,7 @@ import SwiftData
                 if app.link(of: there) != .down { await app.refresh(there, quiet: true) }
                 if let typed, app.link(of: there) == .down, full.isEmpty, steps.isEmpty, rounds.isEmpty, takeBack(typed) { held = true; return }
             }
+            passes = (error as? ServerError)?.passes == true
             why = app.told(error, Self.unknown); service = (error as? ServerError)?.service; sameSignFault = error is SameSignFault
             let serverId = (on ?? app.settings.of(.chat)).id
             if let service { SelfHelpFaults.record("server", serverId, service.rawValue) } else if (error as? ServerError)?.kind == .unreachable { SelfHelpFaults.record("server", serverId, "not_answering") }
@@ -1097,8 +1156,8 @@ import SwiftData
         offers = []
         // Stop is for the research too. What iOS ended can go on.
         if let q = planned, !Task.isCancelled || cut == .time { research(q) }
-        if let why { fault(why, cut: !words.isEmpty && !sameSignFault, service, asked: model) }
-        else if another == nil, self.run == nil, !Task.isCancelled { offerFolder(); offerGift() }
+        if let why { fault(why, cut: (!words.isEmpty || another == nil && steps.contains { $0.state == .done || $0.state == .unsure }) && !sameSignFault, service, asked: model) }
+        else if another == nil, redo == nil, self.run == nil, !Task.isCancelled { offerFolder(); offerGift() }
         if let room { tidy(room.budget, room.block) }
     }
     func put(_ s: FolderSlip) {

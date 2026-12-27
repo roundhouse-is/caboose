@@ -14,18 +14,22 @@ nonisolated struct ReminderBook: Sendable {
     /// The id of the new one, and whether an earlier try had added it after all.
     var add: @Sendable (String, Date?) async throws -> (id: String, late: Bool)
 
+    /// The id of an open one with these words and this time.
+    var same: @Sendable (String, Date?) async throws -> String? = { _, _ in nil }
+
     static let phone = ReminderBook(find: { try await Phone.reminder($0) }, change: { try await Phone.changeReminder($0, title: $1, due: $2) }, remove: { try await Phone.removeReminder($0) },
-                                    add: { try await Phone.saveReminder($0, $1) })
+                                    add: { try await Phone.saveReminder($0, $1) }, same: { try await Phone.sameReminder($0, $1) })
     #if DEBUG
     /// A list in memory, for tests and seeded chats.
     static func inMemory(_ all: [PlainReminder] = []) -> ReminderBook {
         let l = Shelf(all)
-        return ReminderBook(find: { await l.find($0) }, change: { await l.change($0, $1, $2) }, remove: { await l.remove($0) }, add: { (await l.add($0, $1), false) })
+        return ReminderBook(find: { await l.find($0) }, change: { await l.change($0, $1, $2) }, remove: { await l.remove($0) }, add: { (await l.add($0, $1), false) }, same: { await l.same($0, $1) })
     }
     private actor Shelf {
         var all: [PlainReminder], next = 1
         init(_ all: [PlainReminder]) { self.all = all }
         func find(_ id: String) -> PlainReminder? { all.first { $0.id == id } }
+        func same(_ title: String, _ due: Date?) -> String? { all.first { $0.title == title && $0.due == due && !$0.done }?.id }
         func change(_ id: String, _ title: String, _ due: Date?) -> Bool {
             guard let i = all.firstIndex(where: { $0.id == id }) else { return false }
             all[i] = PlainReminder(id: id, title: title, due: due); return true
@@ -51,7 +55,9 @@ nonisolated struct ReminderBook: Sendable {
             await c.onCard(card)
             return "Reminder changed from \(Self.words(old.due)) to \(Self.words(now)): \(title). There is one reminder, not two."
         }
-        let got = try await add(title, due)
+        // The turn was cut and goes on, and may have set it just before that.
+        let there = c.resumed ? try? await same(title, due) : nil
+        let got = if let there { (id: there, late: true) } else { try await add(title, due) }
         card.ref = got.id; card.state = FactCard.set
         await c.onCard(card)
         return "Added the reminder \"\(title)\"" + (due.map { " for \(When.full($0))" } ?? "") + "." + (got.late ? " An earlier try had added it after all, so it was not added twice." : "")

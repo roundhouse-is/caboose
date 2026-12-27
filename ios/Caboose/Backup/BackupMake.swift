@@ -172,7 +172,7 @@ struct BackupMake {
         let plans = (try? store.context.fetch(FetchDescriptor<Automation>(sortBy: [SortDescriptor(\.number)]))) ?? [], there = Set(chats.map(\.id))
         func ended(_ r: AutomationRun) -> (status: String, text: String) {
             switch r.end {
-            case .ok: (RunEnd.ok.rawValue, r.text)
+            case .ok, .unsure: (r.status, r.text)
             case .missed: (RunEnd.fault.rawValue, "It did not run.")
             default: (RunEnd.fault.rawValue, r.text)
             }

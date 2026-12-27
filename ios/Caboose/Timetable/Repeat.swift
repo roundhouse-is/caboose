@@ -44,7 +44,7 @@ nonisolated enum RunState: Equatable {
     static func of(on: Bool, done: Bool, last: RunEnd?, late: Bool, isNext: Bool) -> RunState {
         switch last {
         case .running: .running
-        case .open: .needsYou
+        case .open, .unsure: .needsYou
         case _ where late: .waiting
         case .fault: .failed
         case _ where !on: done ? .done : .paused

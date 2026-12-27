@@ -142,7 +142,7 @@ struct ChatsView: View {
                         NavigationLink { AboutMeView() } label: { way("About me", "bookmark", memories.count { !$0.never }, "saved") }.plainRow()
                         let kept = (documents.map(Filed.document) + attached.map(Filed.file) + pictures.map(Filed.picture)).filter(router.there), open = kept.count { !app.locked($0.chat) }
                         NavigationLink(value: Router.Page.files) { way("Files", "folder", open, "kept", countWord: open == 0 && !kept.isEmpty ? "Locked" : nil) }.plainRow()
-                        let waits = runs.contains { $0.last?.end == .open } || router.timetable.live.values.contains { $0.approval != nil }
+                        let waits = runs.contains { $0.last?.needsYou == true } || router.timetable.live.values.contains { $0.approval != nil }
                         let turnCounts = ActionRules.turnCounts(board, limit: 3)
                         let news = turnCounts.overdue > 0 ? "\(turnCounts.overdue) overdue" : (waits ? "Needs you" : nil)
                         NavigationLink(value: Router.Page.timetable) { way("Timetable", "clock", turnCounts.timetableCount, "for today", news, newsColor: turnCounts.overdue > 0 ? Ink.red : Ink.amber, countWord: "\(turnCounts.timetableCount) for today") }.plainRow()
@@ -362,15 +362,17 @@ struct ChatsView: View {
     private func row(_ c: Chat, match: String? = nil) -> some View {
         let writing = router.isWriting(c)
         let unseen = !writing && c.unseen
+        // A run here was cut in a step that may have been done.
+        let look = !writing && runs.contains { $0.last.map { $0.end == .unsure && $0.chat == c.id } == true }
         let marked = router.lastLeft == .chat(c.id)
         let folderName = ChatListRules.folderName(for: c.id, folders: folders, links: app.links)
         let title = shownTitle(c)
         return HStack(spacing: 4) {
             Button { router.open(c) } label: {
                 VStack(alignment: .leading, spacing: 4) {
-                    ChatRowTitle(title: title, dot: writing ? Ink.amber : unseen ? Ink.green : nil, pulse: writing)
-                    let lineText = match?.isEmpty == false ? match! : (writing ? "Writing an answer" : unseen ? "Answer ready" : detail(c))
-                    Text(lineText).voice(.small, writing || unseen || match?.isEmpty == false ? Ink.soft : Ink.faint).lineLimit(3).fixedSize(horizontal: false, vertical: true).multilineTextAlignment(.leading)
+                    ChatRowTitle(title: title, dot: writing || look ? Ink.amber : unseen ? Ink.green : nil, pulse: writing)
+                    let lineText = match?.isEmpty == false ? match! : (writing ? "Writing an answer" : look ? CutStep.look : unseen ? "Answer ready" : detail(c))
+                    Text(lineText).voice(.small, writing || look || unseen || match?.isEmpty == false ? Ink.soft : Ink.faint).lineLimit(3).fixedSize(horizontal: false, vertical: true).multilineTextAlignment(.leading)
                     if let folderName {
                         Text(folderName).voice(.label, Ink.soft).lineLimit(2).fixedSize(horizontal: false, vertical: true).multilineTextAlignment(.leading)
                             .padding(.horizontal, 8).padding(.vertical, 3)

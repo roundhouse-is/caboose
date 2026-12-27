@@ -1,6 +1,7 @@
 import AlarmKit
 import EventKit
 import SwiftUI
+import Synchronization
 
 /// What Caboose may do on the phone. iOS asks its own question the first time, after the user approved the call.
 enum Phone {
@@ -167,6 +168,24 @@ enum Phone {
             // What the Reminders app changed meanwhile is not in the copy that this store holds.
             guard let r = reminders.calendarItem(withIdentifier: id) as? EKReminder, r.refresh() else { return nil }
             return PlainReminder(id: id, title: r.title ?? "", due: r.dueDateComponents.flatMap { Calendar.current.date(from: $0) }, done: r.isCompleted)
+        }
+    }
+    /// The id of an open reminder with these words at this minute.
+    static func sameReminder(_ title: String, _ due: Date?) async throws -> String? {
+        try await mayRead(ask: false)
+        return try await CalendarRead.bounded {
+            let near = reminders.predicateForIncompleteReminders(withDueDateStarting: due.map { $0 - 60 }, ending: due.map { $0 + 60 }, calendars: nil)
+            let came = DispatchSemaphore(value: 0), found = Mutex<String?>(nil)
+            reminders.fetchReminders(matching: near) { all in
+                let one = all?.first { r in
+                    let at = r.dueDateComponents.flatMap { Calendar.current.date(from: $0) }
+                    return r.title == title && (due == nil) == (at == nil) && abs((at ?? .distantPast).timeIntervalSince(due ?? .distantPast)) < 60
+                }
+                found.withLock { $0 = one?.calendarItemIdentifier }
+                came.signal()
+            }
+            _ = came.wait(timeout: .now() + 10)
+            return found.withLock { $0 }
         }
     }
     static func changeReminder(_ id: String, title: String, due: Date?) async throws -> Bool {

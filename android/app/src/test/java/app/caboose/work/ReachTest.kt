@@ -1,6 +1,10 @@
 package app.caboose.work
 
+import app.caboose.agent.CutStep
+import app.caboose.agent.ToolDef
+import app.caboose.data.WorkStep
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.*
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -25,4 +29,18 @@ class ReachTest {
             app.caboose.net.ServiceFault(app.caboose.net.ServiceFault.Why.Credit, "s", "x", 429, ""))) assertFalse("$e", Reach.passes(e))
     }
     @Test fun runNowAnswersAtOnce() = assertEquals(Reach.Start.GIVE_UP, Reach.start(false, 0, true))
+    /** The same words and the same table as on the iPhone. */
+    @Test fun aStepThatWasCutIsTheSameOnBothPhones() {
+        val v = Json.parseToJsonElement(javaClass.getResource("/cut-step.json")!!.readText()).jsonObject
+        fun word(k: String) = v[k]!!.jsonPrimitive.content
+        assertEquals(listOf("line", "stopped", "told", "look", "waits").map(::word), listOf(CutStep.LINE, CutStep.STOPPED, CutStep.TOLD, CutStep.LOOK, CutStep.WAITS))
+        assertEquals(word("title") to word("unfinished"), CutStep.title(word("name")) to RunSteps.gaveUp(word("name")))
+        assertEquals(word("starts").toInt(), WorkStep.MAX_STARTS)
+        for (c in v["calls"]!!.jsonArray.map { it.jsonObject }) {
+            fun yes(k: String) = c[k]?.jsonPrimitive?.boolean == true
+            val name = c["tool"]!!.jsonPrimitive.content
+            val def = ToolDef(name, name, "", JsonObject(emptyMap()), "", "ask", "", reads = yes("marked")) { _, _ -> "" }
+            assertEquals("$c", yes("repeats"), CutStep.repeats(def, c["op"]?.let { """{"op":$it}""" } ?: "{}", yes("presses")))
+        }
+    }
 }

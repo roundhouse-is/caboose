@@ -140,6 +140,8 @@ struct Agent {
     var unseenBefore = false
     /// Set for a scheduled run.
     var scheduled: RunCheck.Rules?
+    /// The calls of the turn that this one goes on with, of which nobody can tell whether they were done.
+    var unsure: [KeptCall] = []
     /// The documents of this answer.
     var documents: DocTurn?
     /// The front of a chat that did not fit, after its older part was summed up, or nil when that cannot be done.
@@ -472,6 +474,7 @@ struct Agent {
                     if kit.changed { emit(.added(added: kit.added, order: kit.order, marked: Array(kit.markedNames), pending: kit.pendingNames)) }
                     continue
                 }
+                if CutStep.open(unsure, c.name, c.arguments) { answer(CutStep.told); continue }
                 if let rules = scheduled, let tool = kit.find(c.name), !RunCheck.reads(c.name, op: RunCheck.op(c.arguments), marked: tool.reads == true, billed: rules.billed) { touched = true }
                 if kit.called(c.name), kit.changed { emit(.added(added: kit.added, order: kit.order, marked: Array(kit.markedNames), pending: kit.pendingNames)) }
                 if c.name == Cards.name, let tool = kit.find(c.name), level(tool) != .off {
@@ -743,6 +746,7 @@ struct Agent {
         }
         if tool.name == "memory_save", step.decision != .once, step.decision != .always { context.outside = outside(ran) }
         context.heard = heard; context.mayRemember = { emit(.mayRemember($0)) }
+        if CutStep.repeats(tool.name, step.arguments, marked: tool.reads == true, presses: tools.contains { $0.name == "browser_click" && level($0) != .off }) { step.repeats = true }
         step.state = .running; show(step)
         let start = Date.now
         do {

@@ -45,6 +45,7 @@
         "ChipShotsUITests",
         "ClearBoxShotsUITests",
         "ContactsShotsUITests",
+        "CutStepShotsUITests",
         "DayPlanShotsUITests",
         "EarShotsUITests",
         "Finding4ShotsUITests",

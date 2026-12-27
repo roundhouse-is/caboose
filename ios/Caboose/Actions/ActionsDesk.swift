@@ -161,7 +161,7 @@ final class ActionsDesk {
 
         if let timetable {
             for a in timetable.all where timetable.running(a) == nil {
-                guard let last = a.last, last.end == .open else { continue }
+                guard let last = a.last, last.needsYou else { continue }
                 let comp = Calendar.current.dateComponents(in: zone, from: last.at)
                 let minute = (comp.hour ?? 0) * 60 + (comp.minute ?? 0)
                 let name = a.name.isEmpty ? "Scheduled run" : a.name
@@ -169,12 +169,12 @@ final class ActionsDesk {
                     ActionInput(
                         id: "run:\(a.number)",
                         kind: .run,
-                        title: last.asks ? RunCheck.title(name) : Timetable.stoppedForOK(last) ? "\(name) stopped for your OK" : name,
+                        title: last.asks ? RunCheck.title(name) : last.end == .unsure ? CutStep.title(name) : Timetable.stoppedForOK(last) ? "\(name) stopped for your OK" : name,
                         fromKind: "Timetable",
                         fromName: "",
                         at: Int64(last.at.timeIntervalSince1970 * 1000),
                         dueMinute: minute,
-                        primaryButton: last.asks ? "Reply" : "",
+                        primaryButton: last.asks ? "Reply" : last.end == .unsure ? "Look" : "",
                         target: .runStop(number: a.number, chatId: last.chat)
                     )
                 )

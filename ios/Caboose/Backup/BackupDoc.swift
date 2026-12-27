@@ -188,7 +188,7 @@ nonisolated enum BackupWords {
     static func steps(_ json: String?) -> [Step] {
         let all = json.flatMap { try? JSONDecoder().decode([BackupDoc.Act].self, from: Data($0.utf8)) } ?? []
         return all.map { a in
-            let state: Step.State = switch a.status { case "done": .done; case "denied": .skipped; default: .failed }
+            let state: Step.State = switch a.status { case "done": .done; case "denied": .skipped; case "unsure": .unsure; default: .failed }
             let cut = a.name.firstIndex(of: "/")
             let tool = cut.map { Connection(name: String(a.name[..<$0]), url: "").prefix + "__" + a.name[a.name.index(after: $0)...] } ?? (a.name == "phone.open" ? "open_url" : a.name.replacing(".", with: "_", maxReplacements: 1))
             let title = cut.map { "\(ToolWords.plain(String(a.name[a.name.index(after: $0)...]))) on \(a.name[..<$0])" }
@@ -198,7 +198,7 @@ nonisolated enum BackupWords {
     static func json(_ steps: [Step]) -> String? {
         let all = steps.map { s in
             let name = if let at = s.tool.range(of: "__") { (s.title?.range(of: " on ", options: .backwards).map { String(s.title![$0.upperBound...]) } ?? String(s.tool[..<at.lowerBound])) + "/" + s.tool[at.upperBound...] } else { s.tool.replacing("_", with: ".", maxReplacements: 1) }
-            return BackupDoc.Act(id: s.id, name: name, args: s.arguments, status: s.state == .done ? "done" : s.state == .skipped ? "denied" : "failed", result: s.result, ms: Int(s.seconds * 1000), decision: s.decision?.rawValue ?? "", acted: s.acted, sources: s.sources, finds: s.finds)
+            return BackupDoc.Act(id: s.id, name: name, args: s.arguments, status: s.state == .done ? "done" : s.state == .skipped ? "denied" : s.state == .unsure ? "unsure" : "failed", result: s.result, ms: Int(s.seconds * 1000), decision: s.decision?.rawValue ?? "", acted: s.acted, sources: s.sources, finds: s.finds)
         }
         return all.isEmpty ? nil : text(all)
     }

@@ -83,6 +83,12 @@ nonisolated struct KeptTurn: Codable, Equatable {
         if !thought.isEmpty { try c.encode(thought, forKey: .thought) }
     }
 
+    /// Now it is known what became of the call `id` that was cut. False when no such call is here.
+    mutating func settle(_ id: String, _ words: String) -> Bool {
+        for r in rounds.indices.reversed() { if let c = rounds[r].calls.firstIndex(where: { $0.id == id && $0.result == CutStep.told }) { rounds[r].calls[c].result = words; return true } }
+        return false
+    }
+
     /// `answer` as the thread has it, all words of the turn in one, without those that the rounds carry. The breaks between two rounds are
     /// not in them, so only the signs count.
     func rest(_ answer: String) -> String {

@@ -206,7 +206,7 @@ nonisolated struct ReadPageCard: Codable, Equatable, Sendable {
                 if let card, !card.host.isEmpty { put(card) }
             case .failed:
                 if let card = failedCard(step) { put(card) }
-            case .running, .waiting, .skipped:
+            case .running, .waiting, .skipped, .unsure:
                 break
             }
         }

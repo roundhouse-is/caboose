@@ -12,13 +12,14 @@ extension Step {
         if acted == nil, state == .done, StepWords.change(tool, arguments), let a = Arguments(arguments) { return IdWords.plain(Tools.named(tool)?.ask(a) ?? ToolWords.values(a.json), names, values: true) }
         return [StepWords.say(tool, arguments, done: state == .done, names: names, acted: tool == "memory_save" ? !AboutMe.unkept(tool, result) : acted == true), tool == CodeRun.name ? Arguments(arguments)?.text("code") ?? "" : ""].filter { !$0.isEmpty }.joined(separator: "\n")
     }
-    var color: Color { switch state { case .running, .waiting: Ink.amber; case .done: Ink.green; case .failed: Ink.red; case .skipped: Ink.faint } }
+    var color: Color { switch state { case .running, .waiting, .unsure: Ink.amber; case .done: Ink.green; case .failed: Ink.red; case .skipped: Ink.faint } }
     var word: String {
         switch state {
         case .running: "running"
         case .waiting: "needs your OK"
         case .failed: "failed"
         case .skipped: "skipped"
+        case .unsure: "not sure"
         case .done: seconds >= 0.1 ? String(format: "%.1f s", seconds) : "done"
         }
     }
@@ -75,7 +76,7 @@ struct TrackView: View {
         VStack(alignment: .leading, spacing: 4) {
             Button { withAnimation(.snappy(duration: 0.22)) { open.toggle() } } label: {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Lamp(color: lamp(shown), pulse: live && lamp(shown) == Ink.amber).firstLine(of: .small)
+                    Lamp(color: lamp(shown), pulse: live && lamp(shown) == Ink.amber && !shown.contains { $0.state == .unsure }).firstLine(of: .small)
                     Text(summary(shown)).voice(.small, Ink.soft).multilineTextAlignment(.leading)
                     Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(Ink.faint).rotationEffect(.degrees(open ? 90 : 0)).firstLine(of: .small).accessibilityHidden(true)
                 }
@@ -127,7 +128,7 @@ struct TrackView: View {
         return FolderPick.add(folders).map { f in Choice(label: f.shown, icon: "tray.full") { add(s, f) } }
     }
     private func lamp(_ list: [Step]) -> Color {
-        if list.contains(where: { $0.state == .running || $0.state == .waiting }) { return Ink.amber }
+        if list.contains(where: { [.running, .waiting, .unsure].contains($0.state) }) { return Ink.amber }
         let quiet = JobTold.quiet(list, live: live)
         return list.allSatisfy { $0.state == .skipped || quiet.contains($0.id) } ? Ink.faint : list.allSatisfy { $0.state != .done || $0.readPage?.failed == true } ? Ink.red : Ink.green
     }
@@ -219,6 +220,26 @@ struct ApprovalCard: View {
         .clipShape(.rect(cornerRadius: 14)).overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(Ink.amber, lineWidth: 2) }
         .sensoryFeedback(.warning, trigger: approval.id, condition: { _, _ in true })
         .onAppear { if focusOnAppear { focus = true } }
+    }
+}
+
+/// A step that was cut in the middle, and nobody can tell whether it was done. Only the person can look, so only they can have it done again.
+struct UnsureStep: View {
+    let step: Step, names: [String: String]
+    /// Nil while something else runs, or when a secret of the call was not kept.
+    let again: (() -> Void)?
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(step.label).voice(.strong)
+                if case let what = step.about(names), !what.isEmpty { Text(what).voice(.small, Ink.soft) }
+                Text(CutStep.line).voice(.body)
+            }
+            .fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading).accessibilityElement(children: .combine)
+            if let again { Button(CutStep.again, action: again).buttonStyle(WordButton(color: Ink.text)) }
+        }
+        .padding(.horizontal, 14).padding(.top, 10).padding(.bottom, again == nil ? 10 : 2)
+        .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(Ink.amber, lineWidth: 2) }
     }
 }
 
@@ -470,12 +491,16 @@ struct EntryView: View {
     }
 
     /// What was taken back stands below the words, which were written before and still say that it is there.
-    private func receipts(gone: Bool) -> some View {
+    @ViewBuilder private func receipts(gone: Bool) -> some View {
         let f = chat.temporary ? nil : chat.activeOpenFolder
         // A reminder whose card is drawn has its state there.
         let drawn = Set(CardsAside.placed(entry.steps, entry.text).compactMap { Int($0.id) }.map { entry.steps[$0] }.filter { $0.card?.kind == FactCard.reminder }.map(\.id))
         let quiet = JobTold.quiet(entry.steps, live: false)
-        return ForEach(entry.steps.filter { $0.receipted && !quiet.contains($0.id) && !drawn.contains($0.id) && ($0.events?.isEmpty == true) == gone }) { s in
+        if !gone {
+            let names = IdWords.names("", entry.steps, chat.app.store.folders)
+            ForEach(entry.steps.filter { $0.state == .unsure }) { s in UnsureStep(step: s, names: names, again: chat.busy || !CutStep.whole(s) ? nil : { chat.doAgain(s, entry) }).padding(.vertical, 4) }
+        }
+        ForEach(entry.steps.filter { $0.receipted && $0.state != .unsure && !quiet.contains($0.id) && !drawn.contains($0.id) && ($0.events?.isEmpty == true) == gone }) { s in
             ReceiptView(step: s, undo: { await chat.takeBack($0, entry) }, change: { await chat.takeBackChange($0, entry) }, folder: f, addToFolder: { chat.addCalendarReceiptToFolder($0, to: $1) }).padding(.bottom, 4)
         }
     }

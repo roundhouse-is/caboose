@@ -1,8 +1,8 @@
 ---
 type: Log Entry
-title: "A run that Android stops goes on where it was"
-description: "A run of the timetable on Android that is stopped in the middle goes on in the same chat and does nothing twice. A step that may have been done already is shown with Do it again."
-tags: [log, timetable, android]
+title: "A run that is stopped goes on where it was"
+description: "A run of the timetable that Android or iOS stops in the middle goes on in the same chat and does nothing twice. A step that may have been done already is shown with Do it again."
+tags: [log, timetable, android, ios]
 kind: Fix
 status: stable
 ---
@@ -13,3 +13,5 @@ status: stable
 | A step that was cut | One that only reads is done again. One that changes something, such as a mail, is not: the chat says "This may have been done already." with **Do it again** |
 | A server that went away in the middle | The run ended as "did not run". Now it waits and goes on from its steps. A refused key ends it at once |
 | A run that never ends | It was started again without a limit. After three starts Caboose gives it up and says so |
+| [A run that iOS stops](../../architecture/scheduling.md#a-run-that-ios-stops) | One that ran when the app was closed counted as failed, and one that ran out of time waited until its chat was opened. Now both get their next try by themselves, up to three times |
+| An answer on iPhone that was cut when the app was closed | Only its words were kept. Now its steps are too, so **Go on** does none of them twice |

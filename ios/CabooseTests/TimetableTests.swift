@@ -144,9 +144,9 @@ import UserNotifications
         #expect(seen.posted.map(\.text) == [HealthWords.runReady])
     }
 
-    /// The server goes away after the run read what is under the lock. It has no result, so the notice does not say that one is ready.
+    /// The server refuses after the run read what is under the lock. It has no result, so the notice does not say that one is ready.
     @Test func aRunThatBrokeOffAfterYourHealthIsToldWithoutItsWords() async throws {
-        let s = try StandIn(.call("calendar_read", #"{"from":"2026-12-15"}"#), .json(500, #"{"error":{"message":"busy with your blood test"}}"#))
+        let s = try StandIn(.call("calendar_read", #"{"from":"2026-12-15"}"#), .json(403, #"{"error":{"message":"no with your blood test"}}"#))
         let (r, t, seen) = try table(s, lock: AppLock(evaluate: { _ in false }, canEvaluate: { true }))
         r.app.calendarAccess = CalendarAccess(status: { .fullAccess }, consent: { true }, request: { true })
         _ = r.app.folders.work.addTyped(r.app.folders.work.startHealth(), FolderEntry(kind: .appointment, words: "Blood test", value: "2026-12-15T08:00", quote: "Added by you", mail: 0, at: .now)); try r.app.store.context.save()
@@ -297,7 +297,7 @@ import UserNotifications
         async let ios: Void = t.serve()
         try await until { r.app.store.chats == 1 && t.running(a)?.chat.chat?.half?.hasPrefix("slow") == true }
         t.timeUp(); await ios
-        #expect(a.last?.end == .open && seen.posted.map(\.text) == ["iOS ended it before it was finished. Open it to go on."])
+        #expect(a.last?.end == .open && seen.posted.map(\.text) == ["iOS stopped it before it was finished. It goes on by itself, or when you open it."])
         #expect(seen.log.runs.map(\.end) == [.cut] && seen.log.runs[0].way == .background)
         seen.open = true
         #expect(t.tapped(id("2026-12-14T07:00")))
@@ -319,7 +319,7 @@ import UserNotifications
         #expect(body.contains(#""name":"web_search""#) && !body.contains(#""name":"alarm_set""#) && !body.contains(#""name":"web_fetch""#) && s.chats.count == 1)
     }
     @Test func aFaultIsSaid() async throws {
-        let s = try StandIn(.json(500, #"{"error":{"message":"busy"}}"#)), (_, t, seen) = try table(s), a = t.keep(draft())
+        let s = try StandIn(.json(403, #"{"error":{"message":"no"}}"#)), (_, t, seen) = try table(s), a = t.keep(draft())
         seen.now = at("2026-12-14T07:00"); seen.open = false; await t.serve()
         #expect(a.last?.end == .fault && seen.posted.first?.title == "Morning did not run" && a.state(seen.now, next: a) == .failed && !s.chats.isEmpty)
     }
@@ -480,7 +480,7 @@ import UserNotifications
         t.timeUp(); await ios
         #expect(a.last?.end == .open && a.last?.asks == false)
         let status = try #require(await r.app.selfHelpStatus("runs"))
-        #expect(status.contains("stopped. iOS ended it before it was finished.") && !status.contains("your OK"))
+        #expect(status.contains("stopped. iOS stopped it before it was finished.") && !status.contains("your OK"))
         seen.open = true
         #expect(t.tapped(id("2026-12-14T07:00")))
         await r.now?.wait(); await t.serve()
@@ -553,11 +553,11 @@ import UserNotifications
         await t.start(a, .person)?.wait(); await t.serve()
         #expect(a.history.count == 20 && a.history.last?.text == "r6")
     }
-    @Test func whatRanWhenTheAppWasClosedIsAFault() async throws {
+    @Test func whatRanWhenTheAppWasClosedGoesOn() async throws {
         let s = try StandIn(), (r, t, _) = try table(s), a = t.keep(draft()), one = AutomationRun(at: .now, .running)
         r.app.store.context.insert(one); one.automation = a; try r.app.store.context.save()
         r.app.store.keepRuns()
-        #expect(one.end == .fault && one.text == "Caboose was closed before the run was finished." && t.next === a)
+        #expect(one.end == .open && one.goesOn != nil && !one.needsYou && one.text == AutomationRun.unfinished && t.next === a)
     }
     @Test func activeRunWithoutDueRepairsNextRunOnWake() async throws {
         let s = try StandIn(), (r, t, _) = try table(s)

@@ -145,10 +145,10 @@ Only the newest time that has passed is run, late. Earlier ones are not made up 
 
 | Status | Meaning |
 |---|---|
-| WAITING | Its time has come and it has not started, for example because your server does not answer |
+| WAITING | Its time has come and it has not started, for example because your server does not answer. Or iOS or a lost server stopped it in the middle: it goes on by itself, or when you open it, and does nothing twice |
 | RUNNING | The answer is being written |
-| NEEDS YOU | It stopped for your OK, or iOS ended it. Open it and it goes on from there. What it did is not done again. Or [its answer only asks](#what-a-run-is-told), and then it waits for your words |
+| NEEDS YOU | It stopped for your OK, or iOS stopped it three times. Open it and it goes on from there. What it did is not done again. Or it was stopped in the middle of a step, such as sending a mail: its chat then says "This may have been done already." with **Do it again**, and you look first. Or [its answer only asks](#what-a-run-is-told), and then it waits for your words |
 
-The others are those of the board above. When the next run begins first, one that waits for your OK or that iOS ended ends as failed. One that asked you something keeps its question.
+The others are those of the board above. When the next run begins first, one that waits for your OK or was stopped ends as failed. One that asked you something keeps its question.
 
 A run on iPhone asks first as a chat does, and there is nothing to approve in the notification itself. Its result notification shows the text without the marks of markdown, bullets as "•", and ends with "…" between two words when it is long. **Reply** on it opens the chat of the run and sends what you typed there, as on Android. It also cannot use Apple Maps or write a mail. On Android, a new run asks for notices when it is saved, inside the run sheet, with "A run tells you what it did with a notice.", not on **Describe a new run**. Without them nothing comes at the time, and a run starts when you open Caboose or with Shortcuts. Snooze 1h and Preview are not there.

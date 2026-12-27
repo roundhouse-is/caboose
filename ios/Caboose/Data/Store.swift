@@ -28,6 +28,8 @@ import SwiftData
     var halfBy: String?
     /// The server that it was asked on, when that is not the one of the chats.
     var halfAt: String?
+    /// The steps of that answer so far, as `HalfTurn`.
+    var halfTurn: Data?
     /// A scheduled run wrote it.
     var scheduled = false
     /// An answer finished while this chat was not open on screen.
@@ -317,20 +319,24 @@ final class Store {
     func keepHalves() {
         for c in (try? context.fetch(FetchDescriptor<Chat>(predicate: #Predicate { $0.half != nil }))) ?? [] {
             let words = (c.half ?? "").trimmingCharacters(in: .whitespacesAndNewlines), why = Entry(order: 0, role: .system, kind: .fault, text: "Caboose was closed before the answer was finished.")
-            why.cut = !words.isEmpty; why.asked = c.halfBy
-            for e in (words.isEmpty ? [] : [Entry(order: 0, role: .assistant, text: words)]) + [why] {
+            let turn = HalfTurn.of(c.halfTurn)?.cut(), steps = turn?.steps ?? []
+            why.cut = !words.isEmpty || !steps.isEmpty; why.asked = c.halfBy
+            if let turn, !turn.rounds.isEmpty { c.ordered.last { $0.role == .user }?.kept = KeptTurn(rounds: turn.rounds, thought: turn.thought) }
+            let said = Entry(order: 0, role: .assistant, text: words)
+            said.steps = steps
+            for e in (words.isEmpty && steps.isEmpty ? [] : [said]) + [why] {
                 e.order = (c.ordered.last?.order ?? -1) + 1; e.another = c.halfBy; e.place = c.halfAt
                 context.insert(e)
                 e.chat = c
             }
-            c.half = nil; c.halfBy = nil; c.halfAt = nil
+            c.half = nil; c.halfBy = nil; c.halfAt = nil; c.halfTurn = nil
         }
         try? context.save()
     }
-    /// A run that was on its way when the app was closed.
+    /// A run that was on its way when the app was closed. It goes on with the next try, see `Timetable.wake`.
     func keepRuns() {
         let running = RunEnd.running.rawValue
-        for r in (try? context.fetch(FetchDescriptor<AutomationRun>(predicate: #Predicate { $0.status == running }))) ?? [] { r.end = .fault; r.text = "Caboose was closed before the run was finished." }
+        for r in (try? context.fetch(FetchDescriptor<AutomationRun>(predicate: #Predicate { $0.status == running }))) ?? [] { r.stopped(r.at) }
         try? context.save()
     }
     var chats: Int { (try? context.fetchCount(FetchDescriptor<Chat>())) ?? 0 }

@@ -2534,6 +2534,7 @@ enum Debug {
     static var contactsSeed: String? { env["CABOOSE_SEED_CONTACTS"].flatMap { $0.isEmpty ? nil : $0 } }
     static var probeSeed: String? { env["CABOOSE_SEED_PROBE"].flatMap { $0.isEmpty ? nil : $0 } }
     static var probeBusy: Bool { env["CABOOSE_SEED_PROBE"] == "running" }
+    static var cutStepSeed: Bool { env["CABOOSE_SEED_CUT_STEP"]?.isEmpty == false }
     static var runTimesSeed: String? { env["CABOOSE_SEED_RUN_TIMES"].flatMap { $0.isEmpty ? nil : $0 } }
     static var messagesSeed: String? { env["CABOOSE_SEED_MESSAGES"].flatMap { $0.isEmpty ? nil : $0 } }
     static var searchSeed: String? { env["CABOOSE_SEARCH_SEED"].flatMap { $0.isEmpty ? nil : $0 } }
@@ -3758,6 +3759,23 @@ enum Debug {
 
     /// With `CABOOSE_SEED_RUN_TIMES=demo`: an invented timing record of the last weeks, of every kind and way. With `empty`, none. Opens
     /// Background runs under About.
+    /// A run that was cut while it sent a mail, with its row in Chats.
+    static func seedCutStep(app: AppModel, router: Router) {
+        guard cutStepSeed else { return }
+        let ctx = app.store.context, a = Automation(number: 1), chat = Chat(title: "Friday lunch", system: "Seeded.")
+        a.name = "Friday lunch"; a.prompt = "Look when lunch is and write to Ada."; a.due = a.next(after: .now)
+        chat.scheduled = true; chat.unseen = true
+        ctx.insert(chat); ctx.insert(a)
+        let q = Entry(order: 0, role: .user, text: a.prompt), said = Entry(order: 1, role: .assistant, text: "Lunch is on Friday at 12:30. The mail to Ada may have been sent already. Look in your sent mails before you send it again.")
+        said.steps = [Step(id: "1", tool: "calendar_read", arguments: #"{"from":"2026-12-28","days_n":7}"#, state: .done, result: "Friday 12:30 Lunch", seconds: 0.4),
+                      Step(id: "2", tool: "email_send", arguments: #"{"to":"ada@example.org","subject":"Lunch on Friday","text":"See you at 12:30."}"#, state: .unsure, result: CutStep.line)]
+        for e in [q, said] { ctx.insert(e); e.chat = chat }
+        let r = AutomationRun(at: .now, .unsure, said.text)
+        ctx.insert(r); r.automation = a; r.chat = chat.id
+        try? ctx.save()
+        if let look = env["CABOOSE_SEED_THEME"]?.lowercased(), let l = Settings.Look(rawValue: look) { app.settings.look = l }
+        router.path = []
+    }
     static func seedRunTimes(app: AppModel, router: Router) {
         guard let mode = runTimesSeed else { return }
         let now = Date.now, h = 3_600.0, d = 86_400.0

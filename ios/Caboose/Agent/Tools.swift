@@ -9,7 +9,8 @@ nonisolated enum Permission: String, Codable, CaseIterable {
 
 /// One call of a tool and how it went. It is stored with the answer.
 nonisolated struct Step: Codable, Identifiable, Equatable {
-    enum State: String, Codable { case running, waiting, done, failed, skipped }
+    /// `unsure`: it was cut in the middle, and nobody can tell whether it was done. See `CutStep`.
+    enum State: String, Codable { case running, waiting, done, failed, skipped, unsure }
     enum Decision: String, Codable { case once, always, auto, skipped }
     var id: String, tool: String, arguments: String, state = State.running
     var result = "", seconds = 0.0, decision: Decision?
@@ -54,6 +55,8 @@ nonisolated struct Step: Codable, Identifiable, Equatable {
     /// The call changed or made what it was for. A tool can also end well with the reason why it did nothing, see `StepWords`. Nil in a step that
     /// was saved before this was known.
     var acted: Bool?
+    /// The call can be made a second time without a second thing coming of it. Set before it runs, see `CutStep.repeats`.
+    var repeats: Bool?
 }
 
 /// What a tool can reach. A temporary chat gives nothing of About me.
@@ -188,6 +191,8 @@ struct ToolContext {
     var browserInUse: @MainActor () -> Bool = { false }
     /// A run on the timetable, which has no position.
     var scheduled = false
+    /// The turn goes on with one that was cut, so what it asks for may be there already.
+    var resumed = false
     /// Where the weather is asked, empty for MET Norway itself. One setting, so that a service of one's own can come later.
     var weatherBase = ""
     var met = Met.shared
