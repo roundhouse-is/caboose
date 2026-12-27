@@ -13,6 +13,7 @@ import app.caboose.mail.MailState
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.*
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Before
@@ -105,6 +106,16 @@ class OldCardUndoTest {
         assertEquals("1 of 2 is out again. The other was changed before version 0.21.0, and Caboose does not know what it was before. Change it back in the calendar.", tap(all))
         assertEquals(listOf("Car inspection"), dav.events.values.map { Regex("SUMMARY:(.*?)\r?\n").find(it)!!.groupValues[1] })
         assertEquals("Added, but the user took 1 of 2 out of the calendar again. Still there: Car inspection.", CalendarAdd.takenBack(listOf(one, two), listOf(one)))
+    }
+
+    @Test fun withoutAConnectionNothingIsSaidToBeChangedAndTheNextTryGoesOn() = runBlocking {
+        val l = chat("added, two"); val m = card(l); val at = dav.calendar.href.toHttpUrl(); val later = ArrayList<Written>()
+        val away = m.made!!.replace(":${at.port}/", ":1/")
+        assertEquals(emptyList<Written>(), CalendarAdd.takeOut(app, away, later = later)); assertEquals(CalendarAdd.written(away), later)
+        val was = ics("tea-1", "Tea", 1_799_330_400_000, ""); later.clear()
+        val change = Written(0, "Tea", 1_799_330_400_000, "c", "http://${at.host}:1/cal/tea.ics", "\"1\"", account, dav.calendar.href, "tea-1", Written.CHANGED, ics = was)
+        assertEquals(emptyList<Written>(), CalendarAdd.takeOut(app, Json.encodeToString(listOf(change)), later = later)); assertEquals(listOf(change), later)
+        assertEquals("2 events are out of your calendar again.", tap(l))
     }
 
     @Test fun whatThePersonChangedSinceStays() {

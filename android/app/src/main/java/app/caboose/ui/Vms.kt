@@ -1699,12 +1699,23 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
         s.live.first { it == null }; answerAnew(s.db, m, call, text)
     }
 
-    /** Takes the events of [m] out of the calendar again. */
-    fun undoEvents(m: Message) {
+    /** The cards whose events are being taken out. A second tap would find nothing left and say that they were deleted. */
+    private val undoing = HashSet<Long>()
+
+    /** Takes the events of [tapped] out of the calendar again. */
+    fun undoEvents(tapped: Message) {
+        if (!undoing.add(tapped.id)) return
         val s = here()
         viewModelScope.launch {
-            val rows = s.dao.messagesOnce(m.conversationId); val given = CalendarAdd.given(rows, m)
-            val out = CalendarAdd.takeOut(ctx, m.made, given)
+            val rows = s.dao.messagesOnce(tapped.conversationId)
+            // The screen may still show a card that is a note by now.
+            val m = rows.firstOrNull { it.id == tapped.id && it.kind == CalendarAdd.KIND } ?: return@launch
+            val given = CalendarAdd.given(rows, m); val later = ArrayList<app.caboose.calendar.Written>()
+            val out = CalendarAdd.takeOut(ctx, m.made, given, later)
+            if (later.isNotEmpty()) {
+                if (!out.isNullOrEmpty()) s.dao.update(m.copy(made = Json.encodeToString<List<app.caboose.calendar.Written>>(later)))
+                notice.tryEmit(CalendarAdd.offline(out?.size ?: 0)); return@launch
+            }
             if (out == null) { notice.tryEmit("Android no longer lets Caboose change the calendar. Delete the events there."); return@launch }
             val made = CalendarAdd.written(m.made)
             val said = CalendarAdd.undone(made, out, given)
@@ -1713,7 +1724,7 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
             s.dao.deleteMessage(m.id); s.dao.insert(m.copy(kind = CalendarAdd.OUT, content = said, made = null))
             notice.tryEmit(said)
             made.firstOrNull { it.call.isNotEmpty() }?.call?.let { answerAnew(s, m, it, CalendarAdd.takenBack(made, out)) }
-        }
+        }.invokeOnCompletion { undoing -= tapped.id }
     }
 
     // ----- voice in and out -----

@@ -13,6 +13,11 @@ import app.caboose.TestKeyStore
 import app.caboose.agent.Answer
 import app.caboose.agent.ToolStep
 import app.caboose.audio.Listen
+import app.caboose.calendar.CalendarAdd
+import app.caboose.calendar.DavServer
+import app.caboose.calendar.IcalWrite
+import app.caboose.calendar.RemoteCalendar
+import app.caboose.calendar.Written
 import app.caboose.computer.JobNote
 import app.caboose.data.AppDb
 import app.caboose.data.Conversation
@@ -23,6 +28,10 @@ import app.caboose.data.ModelServer
 import app.caboose.data.Prefs
 import app.caboose.data.SavedSteps
 import app.caboose.folders.FolderMail
+import app.caboose.mail.MailAccount
+import app.caboose.mail.MailHub
+import app.caboose.mail.MailPrefs
+import app.caboose.mail.MailState
 import app.caboose.net.Json
 import app.caboose.shop.GiftChats
 import app.caboose.shop.GiftTarget
@@ -89,6 +98,31 @@ class ChatVmNavTest {
         chat.newChat()
         assertEquals("A draft for later", chat.draft.value)
         assertTrue(runBlocking { AppDb.get(app).dao().allConversations().isEmpty() })
+    }
+
+    /** Without a network the card keeps its Undo. A second tap before the first is done takes nothing out twice. */
+    @Test fun undoOfAnEventWaitsForTheConnectionAndCountsOneTap() {
+        val dav = DavServer(); val at = dav.calendar.href; val uid = "00000000-0000-4000-8000-000000000001@caboose"
+        val core = MailHub.accounts(app).save(MailAccount(address = "alex@post.example", imapHost = "imap.post.example", smtpHost = "smtp.post.example", secret = "x"), "", 1)
+        fun calendar(href: String) = core.store.update { MailPrefs(state = MailState.write(MailState.Connected), caldavCalendars = listOf(RemoteCalendar(href, "Home", href, account = "alex@post.example"))) }
+        dav.set("/cal/tea.ics", IcalWrite.event(uid, "Tea", 1_799_330_400_000, 1_799_334_000_000, false, "", ""))
+        fun card(home: String) = Message(id = 7, conversationId = "c", role = "assistant", content = "Added 1 event to Home", createdAt = 1, kind = CalendarAdd.KIND,
+            made = Json.encodeToString(listOf(Written(0, "Tea", 1_799_330_400_000, "call", home + "tea.ics", dav.tag("/cal/tea.ics"), core.id, home, uid, added = true))))
+        val dao = AppDb.get(app).dao(); val none = "http://127.0.0.1:1/cal/"
+        runBlocking { dao.upsert(Conversation("c", "Tea", 1, 1)); dao.insert(card(none)) }
+        val chat = vm(); val said = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val hears = kotlinx.coroutines.CoroutineScope(Dispatchers.Unconfined).launch { chat.notice.collect { said += it } }
+        try {
+            chat.open("c"); until { chat.convId.value == "c" }
+            calendar(none); chat.undoEvents(card(none)); until { said.isNotEmpty() }
+            assertEquals(listOf("The calendar cannot be reached. Try Undo again when you are online."), said)
+            assertEquals(CalendarAdd.KIND, runBlocking { dao.messagesOnce("c") }.single().kind)
+            said.clear(); calendar(at); runBlocking { dao.update(card(at)) }
+            until { chat.undoEvents(card(at)); chat.undoEvents(card(at)); said.isNotEmpty() }
+            chat.undoEvents(card(at)); shadowOf(Looper.getMainLooper()).idle()
+            assertEquals(listOf("The event is out of your calendar again."), said); assertEquals(1, dav.writes.size)
+            assertEquals(CalendarAdd.OUT, runBlocking { dao.messagesOnce("c") }.single().kind)
+        } finally { hears.cancel(); MailHub.accounts(app).remove(core.id); dav.web.shutdown() }
     }
 
     @Test fun aTemporaryChatStaysUntilAnotherChatOpens() {

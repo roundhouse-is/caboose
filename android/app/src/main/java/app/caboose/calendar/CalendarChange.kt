@@ -199,7 +199,7 @@ object CalendarChange {
             val new = r.insert(ContentUris.withAppendedId(Events.CONTENT_EXCEPTION_URI, id), v)?.let(ContentUris::parseId) ?: throw RhException(FAILED)
             val back = mapOf(Events.TITLE to was.title, Events.EVENT_LOCATION to was.place.ifEmpty { null }, Events.DESCRIPTION to was.notes.ifEmpty { null }, Events.DTSTART to "${was.begin}", Events.DTEND to "${was.end}",
                 Events.ALL_DAY to old[Events.ALL_DAY], Events.EVENT_TIMEZONE to old[Events.EVENT_TIMEZONE], Events.STATUS to (old[Events.STATUS] ?: "${Events.STATUS_CONFIRMED}"))
-            return written(new, was, now, call, back)
+            return written(new, was, now, call, back).let { if (now == null) it else it.copy(wrote = wrote(ctx, new, back.keys)) }
         }
         if (now == null) {
             // A day that was changed alone before is cancelled, or the day of the series would come back.
@@ -221,10 +221,13 @@ object CalendarChange {
             new[Events.DTEND] = null; new[Events.DURATION] = "P${(now.end - now.begin) / 1000}S"
         }
         if (r.update(at, values(new), null, null) < 1) throw RhException(FAILED)
-        return Written(id, now.title, (new[Events.DTSTART] ?: old[Events.DTSTART])!!.toLong(), call, how = Written.CHANGED, was = new.keys.associateWith { old[it] })
+        return Written(id, now.title, (new[Events.DTSTART] ?: old[Events.DTSTART])!!.toLong(), call, how = Written.CHANGED, was = new.keys.associateWith { old[it] }, wrote = wrote(ctx, id, new.keys))
     }
     private fun written(id: Long, was: Occurrence, now: Occurrence?, call: String, back: Map<String, String?>) =
         if (now == null) Written(id, was.title, was.begin, call, how = Written.HIDDEN, was = back) else Written(id, now.title, now.begin, call, how = Written.CHANGED, was = back)
+
+    /** What of [columns] a person can change without the name or the start becoming another, as it stands now. */
+    private fun wrote(ctx: Context, id: Long, columns: Set<String>): Map<String, String?> = listOf(Events.EVENT_LOCATION, Events.DESCRIPTION, Events.DTEND).filter { it in columns }.toTypedArray().let { c -> if (c.isEmpty()) null else row(ctx, id, c) }.orEmpty()
 
     /**
      * Android can only set one day of a series apart when the series has a name from its account. Without it the other days go from every
@@ -277,10 +280,16 @@ object CalendarChange {
 
     // ---- Undo ----
 
-    /** Puts back what was, the last change first. Returns those that worked: one that somebody changed since is left alone. */
-    suspend fun undo(ctx: Context, made: List<Written>): List<Written> {
+    /** Puts back what was, the last change first. Returns those that worked: one that somebody changed since is left alone. [later]: see [CalendarAdd.takeOut]. */
+    suspend fun undo(ctx: Context, made: List<Written>, later: MutableList<Written> = ArrayList()): List<Written> {
         val out = ArrayList<Written>(); val tags = HashMap<String, String>()
-        for (w in made.reversed()) if (runCatching { if (w.remoteHref.isEmpty()) back(ctx, w) else backRemote(ctx, w, tags) }.getOrDefault(false)) out += w
+        for (w in made.reversed()) {
+            val done = try { if (w.remoteHref.isEmpty()) back(ctx, w) else backRemote(ctx, w, tags) }
+                catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                // The next try goes on from the version that this one wrote.
+                catch (e: Exception) { if ((e as? CalDavFault)?.offline == true) later.add(0, tags[w.remoteHref]?.let { w.copy(remoteEtag = it) } ?: w); false }
+            if (done) out += w
+        }
         return out
     }
 
@@ -297,6 +306,8 @@ object CalendarChange {
             return true
         }
         val same = if (w.how == Written.HIDDEN) "${Events.STATUS} = ${Events.STATUS_CANCELED} AND COALESCE(${Events.TITLE}, '') = ?" to listOf(w.title) else "COALESCE(${Events.TITLE}, '') = ? AND ${Events.DTSTART} = ?" to listOf(w.title, "${w.begin}")
+        // The old place or note would go over one that the person wrote since.
+        if (wrote(ctx, w.id, w.wrote.keys).any { (k, v) -> v.orEmpty().trim() != w.wrote[k].orEmpty().trim() }) return false
         return r.update(Events.CONTENT_URI, values(w.was), "${Events._ID} = ? AND ${Events.DELETED} = 0 AND ${same.first}", (listOf("${w.id}") + same.second).toTypedArray()) > 0
     }
 

@@ -126,6 +126,20 @@ class CalendarChangeTest {
         assertEquals("0 of 1 are as before. The others were changed or deleted meanwhile.", back())
     }
 
+    @Test fun aPlaceANoteOrAnEndThatThePersonWroteSinceIsNotWrittenOver() = runBlocking {
+        val e = phone.event(1, "Physio", ms("2027-01-07T15:00"), ms("2027-01-07T15:45"), "eventLocation" to "Town hall")
+        fun now() = phone.rows("eventLocation", "description", "dtend").single()
+        val stays = "0 of 1 are as before. The others were changed or deleted meanwhile."
+        go(change("""{"id":"${id("Physio")}","location":"Hafenstraße 3","notes":"Bring the card"}"""))
+        phone.db.execSQL("UPDATE events SET eventLocation = 'Hafenstraße 5' WHERE _id = $e"); var was = now()
+        assertEquals(stays, back()); assertEquals(was, now())
+        go(change("""{"id":"${id("Physio")}","start":"16:00"}""")); phone.db.execSQL("UPDATE events SET dtend = dtend + 900000 WHERE _id = $e"); was = now()
+        assertEquals(stays, back()); assertEquals(was, now())
+        // A note of the person beside another change is not in the way, and stays.
+        go(change("""{"id":"${id("Physio")}","location":"Café Müller"}""")); phone.db.execSQL("UPDATE events SET description = 'Third floor' WHERE _id = $e")
+        assertEquals("Your calendar is as it was before.", back()); assertEquals(listOf("Hafenstraße 5", "Third floor"), now().take(2))
+    }
+
     @Test fun oneDayOfASeriesOrAllOfThem() = runBlocking {
         choir(); val days = days()
         val one = change("""{"id":"${id("Choir", "2027-01-11", "2027-01-11")}","start":"20:00"}""")

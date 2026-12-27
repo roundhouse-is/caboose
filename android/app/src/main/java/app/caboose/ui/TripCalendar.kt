@@ -16,6 +16,7 @@ import app.caboose.agent.AgentEvent
 import app.caboose.agent.ToolEnv
 import app.caboose.calendar.CalendarAdd
 import app.caboose.calendar.NothingToDo
+import app.caboose.calendar.Written
 import app.caboose.data.AppDb
 import app.caboose.data.Prefs
 import app.caboose.folders.Stop
@@ -23,6 +24,8 @@ import app.caboose.folders.TripEvents
 import app.caboose.net.told
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 
@@ -37,6 +40,7 @@ internal fun TripCalendar(stops: List<Stop>, onClose: () -> Unit) {
     val ctx = LocalContext.current; val scope = rememberCoroutineScope()
     var call by remember { mutableStateOf<JsonObject?>(null) }; var shown by remember { mutableStateOf("") }; var fault by remember { mutableStateOf("") }
     var made by remember { mutableStateOf<AgentEvent.Events?>(null) }; var busy by remember { mutableStateOf(false) }; var out by remember { mutableStateOf("") }
+    var wait by remember { mutableStateOf("") }
     // Without a calendar that Caboose may write to, the calendar app takes them one at a time.
     var handed by remember { mutableIntStateOf(0) }
     LaunchedEffect(Unit) {
@@ -50,7 +54,14 @@ internal fun TripCalendar(stops: List<Stop>, onClose: () -> Unit) {
                 when {
                     out.isNotEmpty() -> Text(out, style = T.body, color = C.text, modifier = Told)
                     fault.isNotEmpty() -> Text(fault, style = T.body, color = C.text, modifier = Told)
-                    done != null -> EventsChip(done.text) { scope.launch { val n = CalendarAdd.takeOut(ctx, done.made); out = if (n == null) "Caboose may not change the calendar any more. Take them out there." else CalendarAdd.undone(CalendarAdd.written(done.made), n) } }
+                    done != null -> {
+                        EventsChip(done.text) { if (!busy) { busy = true; scope.launch { try {
+                            val later = ArrayList<Written>(); val n = CalendarAdd.takeOut(ctx, done.made, later = later)
+                            if (later.isNotEmpty()) { made = done.copy(made = Json.encodeToString<List<Written>>(later)); wait = CalendarAdd.offline(n?.size ?: 0) }
+                            else out = if (n == null) "Caboose may not change the calendar any more. Take them out there." else CalendarAdd.undone(CalendarAdd.written(done.made), n)
+                        } finally { busy = false } } } }
+                        if (wait.isNotEmpty()) Text(wait, style = T.body, color = C.text, modifier = Told)
+                    }
                     call == null -> TaskLine("Looking at your calendar")
                     else -> { if (handed > 0) Text("$handed of ${(call!!["events"] as JsonArray).size} opened in your calendar app.", style = T.body, color = C.text, modifier = Told); Text(shown.lines().first(), style = T.bold, color = C.text); EventLines(shown) }
                 }

@@ -60,7 +60,7 @@ Only what changes is written, in each of the three ways:
 
 Until December 2026 a change through an account wrote a whole new event over the old one, which lost people, repeats and alarms. The stand-in server of `CalendarChangeTest` and `CalendarChangeTests` holds an event with all of them.
 
-**Undo** puts back what was, all changes of the card at once: the old columns or fields, the old text of the event under the ETag of our write, or the event that was taken out with its alerts. An event of an account comes back with its people, and the card says that the calendar may write to them again. One of the phone comes back without them, and the card says that too. In a chat from the backup of another phone, Undo leaves alone what is not the same there. Something that was changed since stays, and the receipt says so. iOS cannot put a day back into its series, so that day comes back as an event of its own, and the card says so before.
+**Undo** puts back what was, all changes of the card at once: the old columns or fields, the old text of the event under the ETag of our write, or the event that was taken out with its alerts. An event of an account comes back with its people, and the card says that the calendar may write to them again. One of the phone comes back without them, and the card says that too. In a chat from the backup of another phone, Undo leaves alone what is not the same there. Something that was changed since stays, and the receipt says so. For an event of the phone that is its title and its time, and also the place, the note and the end that Caboose wrote: when one of them is no longer what it wrote, the person wrote there, and Undo leaves the event alone. When an account cannot be reached, Android keeps Undo on the card and says to try again when online. A second tap while the first one works does nothing. iOS cannot put a day back into its series, so that day comes back as an event of its own, and the card says so before.
 
 ## Which calendar
 
@@ -74,7 +74,7 @@ Nothing asks for it, since the card names it and the user can say another.
 
 ## What always asks
 
-"Always allow" from a version that only opened the calendar app does not count for writing. After the update, and after a backup is restored, the first event asks once more.
+"Always allow" from a version that only opened the calendar app does not count for writing. After the update the first event asks once more, and so it does after a backup of that time, which the page after the restore says. A newer backup keeps the "Always allow".
 
 A weekday that does not fit the date raises the card also in auto mode and for a tool that is always allowed. The weekday is compared in code, in 14 languages and that of the phone, and an unknown word counts as no statement. An event that is over and a time that the change of clocks skips are named on the card, and do not force one.
 

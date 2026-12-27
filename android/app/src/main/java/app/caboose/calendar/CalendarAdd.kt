@@ -51,6 +51,7 @@ data class Written(
     val remoteHref: String = "", val remoteEtag: String = "", val remoteAccount: String = "", val remoteCalendar: String = "", val uid: String = "",
     /** What was done with it. Empty for an event that was added. */ val how: String = "",
     /** The columns as they were, for one on this phone, and its alerts as minutes and way. */ val was: Map<String, String?> = emptyMap(), val alerts: List<List<Int>> = emptyList(),
+    /** The place, the note and the end after a change on this phone, as far as it wrote them. Empty on a card of an older version. */ val wrote: Map<String, String?> = emptyMap(),
     /** The text of the event as the server had it. */ val ics: String = "",
     /** Caboose added it to an account. Versions before 0.21.0 do not say so, see [CalendarAdd.given]. */ val added: Boolean = false,
 ) {
@@ -81,7 +82,7 @@ object CalendarAdd {
     /** On the card a line is the app's own, so no text of an event may start another one. */
     private fun flat(s: String, max: Int) = MailText.clean(s).replace(Regex("\\s+"), " ").trim().let { if (it.length <= max) it else it.take(max - 1).trimEnd() + "…" }
 
-    /** "Always" from before, or from a backup, was given when this only opened the calendar app. Writing by itself is more, so it is asked again. */
+    /** "Always" from before, or from a backup of that time, was given when this only opened the calendar app. Writing by itself is more, so it is asked again. */
     fun askAgain(perms: Map<String, String>) = if (perms[NAME] == "auto") perms - NAME else perms
 
     // ---- what the call says ----
@@ -482,11 +483,14 @@ object CalendarAdd {
     /** Takes out what is still as Caboose wrote it. Returns how many that were, or null without the permission. */
     suspend fun undo(ctx: Context, made: String?): Int? = takeOut(ctx, made)?.size
 
-    /** What was taken out, or null without the permission or a working account. An event that Caboose may not have added stays, see [unproven]. */
-    suspend fun takeOut(ctx: Context, made: String?, given: Set<String> = emptySet()): List<Written>? = withContext(Dispatchers.IO) {
+    /**
+     * What was taken out, or null without the permission or a working account. An event that Caboose may not have added stays, see [unproven].
+     * [later] gets what could not be asked because there was no connection: nothing is known of it, and a next try can still take it back.
+     */
+    suspend fun takeOut(ctx: Context, made: String?, given: Set<String> = emptySet(), later: MutableList<Written> = ArrayList()): List<Written>? = withContext(Dispatchers.IO) {
         val (changed, all) = written(made).filter { !unproven(it, given) }.partition { it.how.isNotEmpty() }
         if (changed.any { it.remoteHref.isEmpty() } && !CalendarAccess.has(ctx, write = true)) return@withContext null
-        val out = ArrayList(CalendarChange.undo(ctx, changed))
+        val out = ArrayList(CalendarChange.undo(ctx, changed, later))
         val phone = all.filter { it.remoteHref.isEmpty() }
         if (phone.isNotEmpty()) {
             if (!CalendarAccess.has(ctx, write = true)) return@withContext null
@@ -504,7 +508,7 @@ object CalendarAdd {
                 val now = if (w.remoteEtag.isNotBlank()) null else CalendarHub.asked(core, cred, w.remoteHref) { client.find(around(w), w.uid, cred.user, cred.password, cred.hosts) }
                 if (w.remoteEtag.isBlank() && (now == null || !added(now.ics, w))) false
                 else { CalendarHub.asked(core, cred, w.remoteHref) { client.delete(w.remoteHref, w.remoteEtag.ifBlank { now?.etag.orEmpty() }.ifBlank { null }, cred.user, cred.password, cred.hosts) }; true }
-            } catch (e: CalDavFault) { false }
+            } catch (e: CalDavFault) { if (e.offline) later += w; false }
             if (gone) out += w
         }
         out
@@ -515,6 +519,9 @@ object CalendarAdd {
         val at = Instant.ofEpochMilli(w.begin); val f = IcalEdit.facts(ics, emptySet())
         return Ical.uidOf(ics) == w.uid && !f.repeats && f.guests == 0 && Ical.occurrences(ics, at.minusSeconds(1), at.plusSeconds(1), "").any { it.title == w.title && it.begin == w.begin }
     }
+
+    /** The words when the calendar could not be reached, with [out] of the events taken back and Undo still on the card. */
+    fun offline(out: Int): String = (if (out == 0) "" else if (out == 1) "1 is taken back. " else "$out are taken back. ") + "The calendar cannot be reached. Try Undo again when you are online."
 
     /** What the model reads in place of "Added" once the events were taken out, and which of them are still there. */
     fun takenBack(all: List<Written>, out: List<Written>): String =
