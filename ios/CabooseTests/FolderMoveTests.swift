@@ -168,6 +168,35 @@ import Testing
         }
     }
 
+    /// What the person decided since the move is theirs, also on what was there before it.
+    @Test func undoKeepsWhatThePersonChangedSince() async throws {
+        for new in [true, false] {
+            let store = try Store.temporary(), from = folder("Trip to Lyon"), there = folder("Car service"), taxes = folder("Taxes")
+            func entry(_ id: Int, _ words: String, mail: Int = 0) -> FolderEntry { FolderEntry(id: id, kind: .money, words: words, value: "120.00 EUR", quote: "Paid", mail: mail, at: day + Double(id)) }
+            var tickets = mail(12, subject: "Tickets", messageId: "<tickets@rail.example>"); tickets.place = .waits
+            add(from, store, mails: [mail(10), tickets], entries: [entry(20, "Garage", mail: 10), entry(21, "Hotel"), entry(22, "Museum"), entry(23, "Tax adviser")])
+            // The other folder has a number that a moved entry has too.
+            add(there, store, entries: [FolderEntry(id: 20, kind: .event, words: "Oil changed", quote: "", mail: 0, at: day)]); add(taxes, store)
+            from.next = 100; there.next = 100; taxes.next = 100
+            let w = work(store), r = try #require(new ? w.moveNew(from: from, mails: [10], entries: [], name: "Dryer claim") : w.move(from: from, mails: [10], entries: [], to: there))
+            let to = try #require(store.folder(r.to)); to.next = max(to.next, 100)
+            func correct(_ f: Folder, _ words: String, _ value: String) { f.entries = f.entries.map { var e = $0; if e.words == words { e.value = value; e.fix = .mine; e.fixed = day + 50 }; return e } }
+            correct(to, "Garage", "95.00 EUR"); correct(from, "Hotel", "88.00 EUR")
+            await w.takeOut(from, 22); w.decide(from, 12, belongs: true)
+            _ = try #require(w.move(from: from, mails: [], entries: [23], to: taxes))
+            to.entries.append(entry(to.numbered(), "Deposit", mail: try #require(to.mails.first { $0.messageId == "<garage@nordlicht.example>" }).id))
+            from.given = "Lyon in May"
+            w.undoMove(r)
+            let at = Dictionary(from.entries.map { ($0.words, $0) }) { a, _ in a }
+            #expect(at["Garage"]?.value == "95.00 EUR" && at["Garage"]?.mail == 10, "new \(new)")
+            #expect(at["Hotel"]?.value == "88.00 EUR" && at["Museum"]?.fix == .gone && at["Deposit"]?.mail == 10, "new \(new)")
+            #expect(at["Tax adviser"] == nil && taxes.entries.map(\.words) == ["Tax adviser"], "new \(new)")
+            #expect(from.mails.first { $0.id == 12 }?.place == .inside && from.mails.first { $0.id == 10 }?.place == .inside && from.given == "Lyon in May", "new \(new)")
+            #expect(there.entries.map(\.words) == ["Oil changed"] && there.mails.isEmpty, "new \(new)")
+            #expect(Set(from.entries.map(\.id)).count == from.entries.count, "every number is there once")
+        }
+    }
+
     @Test func someIntoANewFolderTakesTheirName() async throws {
         let store = try Store.temporary()
         let wash = folder("Washing machine")

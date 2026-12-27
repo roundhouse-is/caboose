@@ -1111,33 +1111,72 @@ struct FolderWork {
         save()
     }
 
-    /// Puts both folders back as they were before `r`, with what came in since: a card in a chat can be weeks old. That goes to the folder it was
-    /// moved from when the other one was made by the move and goes away.
+    /// Takes the move `r` back. A card in a chat can be weeks old, so only what the move changed goes back: what came in since stays, and so
+    /// does what the person changed since. When the other folder was made by the move and goes away, what came in there goes to the one it was
+    /// moved from.
     func undoMove(_ r: FolderMoveReceipt) {
-        let from = store.folder(r.from), to = store.folder(r.to)
-        let hadMails = r.oldFrom.mails + (r.oldTo?.mails ?? []), had = r.oldFrom.entries + (r.oldTo?.entries ?? [])
+        guard let from = store.folder(r.from) else { return }
+        let to = store.folder(r.to), oldFrom = r.oldFrom, oldTo = r.oldTo
+        func whole(_ f: Folder, _ o: FolderMoveSide) { f.restoreMove(name: o.name, given: o.given, said: o.said, state: o.state, toldText: o.toldText, mails: o.mails, entries: o.entries, next: o.next, seen: o.seen) }
+        // Two folders put together can be taken apart for a few seconds only.
+        if r.removedTo { whole(from, oldFrom); if let to, let oldTo { whole(to, oldTo) }; save(); return }
         func same(_ a: FolderMail, _ b: FolderMail) -> Bool { a.isPaper == b.isPaper && (a.isPaper ? a.subject == b.subject && a.at == b.at && a.messageId == b.messageId : FolderFit.same(a) == FolderFit.same(b)) }
-        /// What came into `f` since, and is no copy that the move made. An entry read from a mail that goes is read again there.
-        func late(_ f: Folder?, _ side: FolderMoveSide?) -> (mails: [FolderMail], entries: [FolderEntry]) {
-            guard let f else { return ([], []) }
-            let mails = f.mails.filter { m in side?.mails.contains { $0.id == m.id } != true && !hadMails.contains { same($0, m) } }
-            return (mails, f.entries.filter { e in
-                side?.entries.contains { $0.id == e.id } != true && (e.mail <= 0 || mails.contains { $0.id == e.mail }) && !had.contains { $0.at == e.at && $0.kind == e.kind && ($0.mail > 0) == (e.mail > 0) }
-            })
+        func same(_ a: FolderEntry, _ b: FolderEntry) -> Bool { a.id == b.id && a.at == b.at && a.kind == b.kind }
+        // The copies that the move made go, and the rows that it took out are as before. What was read from them since stays read.
+        var copies: [Int: Int] = [:]
+        for m in to?.mails ?? [] where oldTo?.mails.contains(where: { $0.id == m.id }) != true { if let o = oldFrom.mails.first(where: { same($0, m) }) { copies[m.id] = o.id } }
+        let outs = from.mails.compactMap { m in oldFrom.mails.first { $0.id == m.id && m.place == .out && $0.place != .out } }
+        let hand = FolderPapers.putBack(from.mails, outs), rows = Dictionary(hand.rows.map { ($0.id, $0) }) { a, _ in a }
+        from.mails = from.mails.map { m in
+            guard var o = rows[m.id] else { return m }
+            if let c = to?.mails.first(where: { copies[$0.id] == o.id }), c.read, !o.read { o.read = true; o.readAt = c.readAt; if o.text.isBlank { o.text = c.text; o.filed = c.filed } }
+            return o
         }
-        func back(_ f: Folder, _ o: FolderMoveSide) {
-            let l = late(f, o)
-            f.restoreMove(name: o.name, given: o.given, said: o.said, state: o.state, toldText: o.toldText, mails: o.mails + l.mails, entries: o.entries + l.entries, next: max(f.next, o.next), seen: o.seen)
+        // The entries of the move come back as they are now. One that went on to another folder stays there.
+        var taken = Set<Int>()
+        let kept = from.entries
+        let before = oldFrom.entries.compactMap { o -> FolderEntry? in
+            if let e = kept.first(where: { $0.id == o.id }) { return e }
+            guard let to else { return o }
+            guard let i = to.entries.indices.first(where: { i in !taken.contains(i) && same(to.entries[i], o) && oldTo?.entries.contains { same($0, o) } != true }) else { return nil }
+            taken.insert(i)
+            var e = to.entries[i]
+            e.mail = o.mail
+            return e
         }
-        if let from { back(from, r.oldFrom) }
-        if r.createdTo, let to {
-            if let from {
-                let l = late(to, nil), ids = Dictionary(uniqueKeysWithValues: l.mails.map { ($0.id, from.numbered()) })
-                from.mails += l.mails.map { var m = $0; m.id = ids[m.id]!; m.part = m.part.flatMap { ids[$0] }; return m }
-                from.entries += l.entries.map { var e = $0; e.id = from.numbered(); e.mail = ids[e.mail] ?? e.mail; return e }
-            }
-            store.context.delete(to)
-        } else if let to, let o = r.oldTo { back(to, o) }
+        from.entries = before + kept.filter { e in !oldFrom.entries.contains { $0.id == e.id } }
+        if let to {
+            // What came in there since goes along with its mail, under a new number.
+            let left = to.entries.indices.filter { !taken.contains($0) }.map { to.entries[$0] }
+            let mails = to.mails.filter { m in copies[m.id] == nil && (r.createdTo || m.part.map { copies[$0] != nil } == true) }
+            var ids = copies
+            for m in mails { ids[m.id] = from.numbered() }
+            from.mails += mails.map { var m = $0; m.id = ids[m.id]!; m.part = m.part.flatMap { ids[$0] }; return m }
+            func goes(_ e: FolderEntry) -> Bool { r.createdTo || e.mail > 0 && ids[e.mail] != nil }
+            from.entries += left.filter(goes).map { var e = $0; e.id = from.numbered(); e.mail = ids[e.mail] ?? e.mail; return e }
+            to.mails = to.mails.filter { ids[$0.id] == nil }
+            to.entries = left.filter { !goes($0) }
+        }
+        // The name, the state and the trip are not from the move. What it wrote into the rest is taken out again.
+        let was = FolderTold(oldFrom.toldText), there = to?.told ?? FolderTold()
+        let receipts = Set(oldFrom.mails.filter { copies.values.contains($0.id) }.flatMap { [FolderExpenses.receiptKey($0), $0.messageId] }).subtracting(was.notReceipts)
+        var told = from.told.handed(hand.handed)
+        told.moved = was.moved.merging(there.moved.filter { was.moved[$0.key] != nil }) { _, b in b }.merging(told.moved) { _, b in b }
+        told.notReceipts.removeAll(where: receipts.contains)
+        told.cancels = was.cancels + told.cancels.filter { !was.cancels.contains($0) }
+        told.numbersRead = was.numbersRead + told.numbersRead.filter { !was.numbersRead.contains($0) }
+        if told == was { from.toldText = oldFrom.toldText } else { from.told = told }
+        from.said = from.mails == oldFrom.mails && from.entries == oldFrom.entries ? oldFrom.said : ""
+        if from.state == .removed { from.state = oldFrom.state }
+        if r.createdTo { if let to { store.context.delete(to) } } else if let to, let o = oldTo {
+            let b = FolderTold(o.toldText)
+            var rest = there
+            rest.moved = rest.moved.filter { b.moved[$0.key] != nil || was.moved[$0.key] == nil }
+            rest.cancels.removeAll { copies[$0.mail] != nil && !b.cancels.contains($0) }
+            rest.numbersRead.removeAll { copies[$0] != nil }
+            if rest == b { to.toldText = o.toldText } else { to.told = rest }
+            to.said = to.mails == o.mails && to.entries == o.entries ? o.said : ""
+        }
         save()
     }
 
