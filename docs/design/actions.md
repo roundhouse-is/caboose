@@ -77,6 +77,8 @@ A train whose mail names no arrival has no end before midnight, and nobody says 
 
 **Chats** shows the first three of cancelled, today, waiting, overdue and what is up for tomorrow, above everything else, on both phones. One of the three places is always kept for the next booking. **See all** opens the Timetable. At the largest text the buttons of the card come before its details, so that the first one is on the screen.
 
+While the lock of [Your health](health-folder.md) is shut, all that is to do today or late in one health folder, or from a chat on it, is one row on Chats: "1 thing today", the name of the folder and **Unlock**. It takes the place of the first of them and has neither a day nor **Done**, as nobody can say done to what is not named. A tap asks for the screen lock, and the rows are there with their buttons. The count stays. The question of such a chat keeps its own words, "Your health is locked". `DayList.shut` has the rule in both apps, and its cases are in `daylist.json`, key `shut`.
+
 What the folders have is worked out once for each folder and again when the folder changes, beside the main thread. In a search it is not drawn at all.
 
 The order holds still while the screen is looked at: what is done goes, and what is new comes in at its place, but nothing else moves under a finger. Coming back to the screen, or a new day, puts the list in its order.

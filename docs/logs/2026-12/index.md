@@ -206,3 +206,4 @@ Entries from December 2026.
 - ["Take the bicycle out" changes the picture](26-take-it-out-of-the-picture.md)
 - [Take the bicycle out changes the picture](26-take-it-out-of-the-picture.md)
 - [Undo on an old card keeps what is yours](27-undo-on-old-cards.md)
+- [Chats does not name a medicine while Your health is locked](27-chats-names-no-medicine.md)

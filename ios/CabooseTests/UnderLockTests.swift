@@ -471,6 +471,31 @@ import Vision
         #expect(router.actions.resolveGate(open, answer: .stopped, chats: router.activeChats))
         _ = await asked.value
     }
+    private struct Today: View {
+        let app: AppModel, router: Router, now: Date
+        var body: some View {
+            let board = router.actionsBoard()
+            List { YourTurnSection(list: router.dayList(board, now: now), board: board, now: now, limit: 3, onUndo: { _, _ in }) }
+        }
+    }
+    /// The list by day on Chats, out of the store. Red while the steps of a health folder were shown as any others.
+    @Test func chatsNamesNothingThatIsToDoInAHealthFolder() async throws {
+        let stage = Stage(), (app, _) = try await chat(stage), router = Router(app), today = Day(.now, .current)
+        let health = app.store.folders.first { $0.isHealth }, folder = try #require(health), work = app.folders.work
+        var info = MedicineInfo(), medicine = FolderEntry(kind: .medicine, words: "5 mg", value: "Ramipril", quote: "Added by you", mail: 0, at: .now)
+        info.perDay = 1; info.pack = 28; info.began = today.plus(days: -40).iso; info.needs = 5
+        medicine.plan = HealthOrders.encode(info)
+        _ = work.addTyped(folder, medicine)
+        _ = work.addTyped(folder, FolderEntry(kind: .step, words: "Send the blood values", yours: true, due: today.iso, quote: "Added by you", mail: 0, at: .now))
+        let w = try await window(Shown(stage: stage, app: app, router: router, view: Today(app: app, router: router, now: .now)))
+        defer { w.isHidden = true }
+        try await reads(w, "the steps are not there with the lock open") { $0.contains("Order Ramipril") && $0.contains("blood values") }
+        try await sixMinutes(stage, app.lock)
+        try await reads(w, "a step is read without the lock") { !$0.contains("Ramipril") && !$0.contains("blood") && !$0.contains("Done") && $0.contains("1 thing today") && $0.contains("Your health") && $0.contains("Unlock") }
+        #expect(router.actionsBoard().rows.count == 2, "the count has changed")
+        await app.lock.unlock()
+        try await reads(w, "the steps did not come back") { $0.contains("Order Ramipril") && $0.contains("blood values") && !$0.contains("1 thing today") }
+    }
     @Test func aBrowserTaskDoesNotNameItsLockedChat() async throws {
         let stage = Stage(), (app, c) = try await chat(stage)
         let task = BrowserTask(chatID: c.chat?.id, chatTitle: "Befund Knie"), other = BrowserTask(chatID: UUID(), chatTitle: "Ferry")

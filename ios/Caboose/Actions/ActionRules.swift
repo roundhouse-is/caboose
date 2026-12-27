@@ -94,6 +94,8 @@ nonisolated struct ActionInput: Sendable {
     var gateTool: String = ""
     /// The chat of the question is under the lock, which is shut. Then the row names neither the chat nor what would be done.
     var locked: Bool = false
+    /// The name of the health folder that it is of, itself or by its chat. While the lock is shut Chats says no more than that.
+    var health: String = ""
 }
 
 nonisolated struct ActionRow: Identifiable, Sendable {

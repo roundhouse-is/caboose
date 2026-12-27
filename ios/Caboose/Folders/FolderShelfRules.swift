@@ -51,6 +51,9 @@ struct FolderGroup: Equatable {
 
 /// Which folders show on Chats and how the Folders page groups them. The same rule on both phones.
 enum FolderShelfRules {
+    /// All that a locked folder says of what is in it, however much that is.
+    static let oneToday = "1 thing today"
+
     private static func open(_ f: ShelfFolder) -> Bool { f.state != "closed" && !f.order }
 
     private static func day(_ s: String) -> (Int, Int, Int)? {
@@ -243,8 +246,8 @@ enum FolderShelfRules {
 
     /// Where a folder stands, in one line. The year is left out in the current year and the day short at the largest text.
     static func stands(_ f: ShelfFolder, today: String, short: Bool) -> String {
-        if f.locked { return f.thingsToday > 0 ? "1 thing today" : "" }
-        if f.state != "closed" && f.thingsToday > 0 { return f.thingsToday == 1 ? "1 thing today" : "\(f.thingsToday) things today" }
+        if f.locked { return f.thingsToday > 0 ? oneToday : "" }
+        if f.state != "closed" && f.thingsToday > 0 { return f.thingsToday == 1 ? oneToday : "\(f.thingsToday) things today" }
         let now = Day(today) ?? Day(.now, .current)
         if f.state == "closed" { return closedLine(f, now) }
         if let l = f.line, !l.isEmpty { return l }

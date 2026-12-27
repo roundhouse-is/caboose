@@ -92,7 +92,8 @@ extension ChatModel: Hashable {
     func actionsBoard(today: Day = Day(.now, .current)) -> ActionBoard {
         actions.board(store: app.store, folders: app.folders, timetable: timetable, chats: chats + timetable.live.values, today: today, hasMailbox: app.shop.hasMailbox,
             giftEnabled: app.settings.shopGifts, giftCalendars: app.settings.giftCalendars, giftEvents: app.shop.giftEvents,
-            parcels: app.parcels.all, moment: app.parcels.now, locked: { [app] c in app.lock.lockedFolder(for: c.chat?.id, about: c.about, person: c.secret, store: app.store, links: app.links) })
+            parcels: app.parcels.all, moment: app.parcels.now, locked: { [app] c in app.lock.lockedFolder(for: c.chat?.id, about: c.about, person: c.secret, store: app.store, links: app.links) },
+            health: { [app] id in app.lock.healthFolder(for: id, store: app.store, links: app.links) })
     }
     /// The one list by day for a screen, see `DayList`. Its bookings are those that were worked out last, see `FolderDays`.
     func dayList(_ board: ActionBoard, now: Date) -> DayList.Board {

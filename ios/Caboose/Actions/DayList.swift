@@ -19,10 +19,12 @@ nonisolated enum DayList {
             }
         }
     }
-    /// A step in `row`, or a booking in `one`. `then`: the other trains of the same booking, which stand under it.
+    /// A step in `row`, or a booking in `one`. `then`: the other trains of the same booking, which stand under it. `shut`: neither, but the name
+    /// of the locked health folder whose steps it stands for, see `DayList.shut`.
     struct Item: Identifiable, Sendable {
-        var row: ActionRow?, one: Ahead.One?, then: [Ahead.One] = []
+        var row: ActionRow?, one: Ahead.One?, then: [Ahead.One] = [], shut = ""
         var id: String {
+            if !shut.isEmpty { return "shut:\(shut)" }
             if let row { return "row:\(row.id)" }
             guard let one else { return "" }
             return "\(one.card.cancelled ? "lost" : "one"):\(one.folder?.uuidString ?? ""):\(one.card.entryId):\(one.card.role)"
@@ -100,6 +102,24 @@ nonisolated enum DayList {
         guard let next = b.card.flatMap({ $0.one == nil ? nil : $0 }) ?? all.first(where: { $0.one?.card.cancelled == false }), !all.prefix(most).contains(where: { $0.id == next.id }) else { return Array(all.prefix(most)) }
         return all.prefix(most - 1) + [next]
     }
+    /// Whether `i` is something to do in a health folder or a chat on one. A question of such a chat hides its own words.
+    static func covered(_ i: Item) -> Bool { i.row.map { $0.kind != .approval && !$0.input.health.isEmpty } ?? false }
+
+    /// `b` as Chats shows it while the lock is shut. All that is to do today or late in one health folder is one line in the place of the first,
+    /// which says neither what nor how much. The Timetable shows `b` itself, and the counts stay.
+    static func shut(_ b: Board) -> Board {
+        var seen = Set<String>(), out = b
+        out.sections = b.sections.compactMap { s in
+            guard s.part == .today || s.part == .overdue else { return s }
+            let l = s.items.compactMap { i -> Item? in
+                guard covered(i), let folder = i.row?.input.health else { return i }
+                return seen.insert(folder).inserted ? Item(shut: folder) : nil
+            }
+            return l.isEmpty ? nil : Section(part: s.part, items: l)
+        }
+        return out
+    }
+
     /// The word above `near`. In the evening the card says itself that it is of tomorrow.
     static func head(_ b: Board, _ near: [Item]) -> String { let eve = Set(b.of(.tomorrow).map(\.id)); return near.allSatisfy { eve.contains($0.id) } ? "Next" : "Today" }
 

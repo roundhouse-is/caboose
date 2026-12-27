@@ -56,7 +56,7 @@ Red is only for something wrong that can still be acted on. A deadline that has 
 
 On Chats a folder with something today comes first, before a folder with a missed step. Its line says how many things are today, for example "2 things today". The start and the end of a booking both count, so a return or a check-out today lifts the folder. A booking counts once a day, and what was replaced does not count.
 
-A locked health folder shows "Your health, locked" and at most "1 thing today", also while its mails are read. When the lock closes, the row changes at once. Search and the row under an answer show no line. TalkBack and VoiceOver read what the screen shows and no more.
+A locked health folder shows "Your health, locked" and at most "1 thing today", also while its mails are read. When the lock closes, the row changes at once. What is to do in it stands on top of Chats as [one row of the same words](actions.md#order). Search and the row under an answer show no line. TalkBack and VoiceOver read what the screen shows and no more.
 
 A notice that names a booking or an appointment opens the folder there: at the card when the card shows it, also when a newer mail has replaced it, else at its row.
 

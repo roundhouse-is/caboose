@@ -10,7 +10,8 @@ struct DayListTests {
             let t = (o["time"]?.text ?? "").split(separator: ":").compactMap { Int($0) }
             return ActionInput(id: o["id"]?.text ?? "", kind: try #require(ActionKind(rawValue: o["kind"]?.text ?? "")), title: o["title"]?.text ?? "", fromKind: "Folder", fromName: "Bike service", at: 0,
                                dueDay: o["due"]?.text.flatMap { Day($0) }, dueMinute: t.count == 2 ? t[0] * 60 + t[1] : nil,
-                               target: o["pickup"] == nil ? .none : .pickup(id: o["id"]?.text ?? "", last: o["pickup"]?.text == "last", unsure: o["pickup"]?.text == "unsure"))
+                               target: o["pickup"] == nil ? .none : .pickup(id: o["id"]?.text ?? "", last: o["pickup"]?.text == "last", unsure: o["pickup"]?.text == "unsure"),
+                               health: o["health"]?.text ?? "")
         }, today: Day(now, zone))
     }
     private func at(_ s: String, _ zone: TimeZone) throws -> Date { try #require(When.date(s.contains("T") ? s : s + "T12:00", zone: zone)) }
@@ -50,6 +51,18 @@ struct DayListTests {
             #expect(Set(plain.rows.map(said)) == Set(b.items.compactMap(\.row).map(said)), "\(id): the steps")
             #expect(Set(b.items.map(\.id)).count == b.items.count, "\(id): each once")
             #expect(DayList.lines(b, zone).count == min(12, b.sections.filter { $0.part != .earlier }.flatMap(\.items).count), "\(id): spoken")
+        }
+    }
+
+    @Test func aLockedFolderHasOneLineThatSaysNothing() throws {
+        let doc = try vectors("daylist"), zone = try #require(TimeZone(identifier: doc["zone"]?.text ?? "")), cases = try #require(doc["shut"]?.items)
+        #expect(cases.count == 3)
+        for c in cases {
+            let id = c["id"]?.text ?? "", now = try at(c["now"]?.text ?? "", zone)
+            let b = DayList.build(try board(c["rows"]?.items ?? [], now, zone), [], lost: [], now, zone), shut = DayList.shut(b)
+            #expect(order(shut) == words(c["want"]?["order"]), "\(id)")
+            #expect(DayList.near(shut).map(name) == words(c["want"]?["near"]), "\(id): on Chats")
+            #expect(shut.count == b.count && shut.overdue == b.overdue, "\(id): the count")
         }
     }
 

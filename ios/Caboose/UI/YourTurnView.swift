@@ -18,6 +18,7 @@ struct YourTurnSection: View {
     @Environment(Router.self) private var router
     @Environment(\.openURL) private var openURL
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.scenePhase) private var phase
     @State private var reply: ReplyTarget?
     @State private var cancelSub: ReplyTarget?
     @State private var all = false
@@ -39,6 +40,8 @@ struct YourTurnSection: View {
 
     /// The first ones of today on Chats.
     @ViewBuilder private func short(_ limit: Int) -> some View {
+        // In the background as well: the picture for the app switcher is taken then.
+        let list = app.hides(DayList.near(list, most: limit).contains(where: DayList.covered), away: phase == .background) ? DayList.shut(list) : list
         let near = DayList.near(list, most: limit), head = DayList.head(list, near)
         if !near.isEmpty {
             let counts = ActionRules.turnCounts(board, limit: limit)
@@ -123,7 +126,7 @@ struct YourTurnSection: View {
 
     private func items(_ l: [DayList.Item], grouped: Bool = true, dated: Bool = false) -> some View {
         ForEach(l) { i in
-            if i.id == list.hero, let row = i.row, case .pickup(let id, _, _) = row.input.target, let p = app.parcels.one(id) {
+            if !i.shut.isEmpty { ShutRow(folder: i.shut) { Task { _ = await app.lock.unlock() } }.plainRow() } else if i.id == list.hero, let row = i.row, case .pickup(let id, _, _) = row.input.target, let p = app.parcels.one(id) {
                 ParcelCard(parcel: p, moment: app.parcels.now, region: app.parcels.region, onOpen: { open(row) }, onCode: { app.parcels.open = .init(id: id, code: true) }, onPicked: { sayParcel(row, Parcel.picked) }).padding(.vertical, 4).plainRow().listRowSeparator(.hidden)
             } else if let row = i.row { rowView(row, grouped: grouped).plainRow() } else if let o = i.one {
                 if o.card.cancelled || i.id == list.hero, !o.hidden, let f = o.folder.flatMap({ app.store.folder($0) }) {
@@ -554,6 +557,25 @@ private struct YourTurnRowCard: View {
                 Button(openLabel, systemImage: "arrow.up.right.square", action: onOpen)
             }
         }
+    }
+}
+
+/// What stands on Chats for the steps of the locked `folder`. The unlock brings them back in its place, with their buttons.
+private struct ShutRow: View {
+    let folder: String, onUnlock: () -> Void
+    @Environment(\.dynamicTypeSize) private var type
+    var body: some View {
+        let words = VStack(alignment: .leading, spacing: 4) {
+            Text(FolderShelfRules.oneToday).voice(.strong).fixedSize(horizontal: false, vertical: true)
+            Text(folder).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(.rect).onTapGesture(perform: onUnlock)
+        .accessibilityElement(children: .combine).accessibilityAddTraits(.isButton).accessibilityAction(.default, onUnlock)
+        let unlock = Button(HealthWords.unlock, action: onUnlock).buttonStyle(OutlineButton()).accessibilityLabel("\(HealthWords.unlock) \(folder)")
+        Group {
+            if type.isAccessibilitySize { VStack(alignment: .leading, spacing: 10) { words; unlock } } else { HStack(spacing: 12) { words; unlock } }
+        }
+        .padding(.vertical, 6)
     }
 }
 

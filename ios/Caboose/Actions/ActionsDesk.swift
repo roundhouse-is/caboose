@@ -79,7 +79,8 @@ final class ActionsDesk {
         giftEvents: [GiftDays.Event] = [],
         parcels: [Parcel] = [],
         moment: Moment? = nil,
-        locked: (ChatModel) -> Folder? = { _ in nil }
+        locked: (ChatModel) -> Folder? = { _ in nil },
+        health: (UUID?) -> Folder? = { _ in nil }
     ) -> ActionBoard {
         _ = revision
         let inputs = Self.collect(
@@ -98,7 +99,8 @@ final class ActionsDesk {
             giftEvents: giftEvents,
             parcels: parcels,
             moment: moment,
-            locked: locked
+            locked: locked,
+            health: health
         )
         return ActionRules.build(inputs, today: today)
     }
@@ -120,7 +122,8 @@ final class ActionsDesk {
         giftEvents: [GiftDays.Event] = [],
         parcels: [Parcel] = [],
         moment: Moment? = nil,
-        locked: (ChatModel) -> Folder? = { _ in nil }
+        locked: (ChatModel) -> Folder? = { _ in nil },
+        health: (UUID?) -> Folder? = { _ in nil }
     ) -> [ActionInput] {
         var out: [ActionInput] = []
 
@@ -338,7 +341,8 @@ final class ActionsDesk {
                         folderId: folderUUID?.uuidString ?? "",
                         folderName: folderName,
                         snoozedUntil: laterStore.get(rowId, today: today),
-                        target: .letterStep(entryId: entry.id, itemIndex: idx, folderId: folderUUID)
+                        target: .letterStep(entryId: entry.id, itemIndex: idx, folderId: folderUUID),
+                        health: health(entry.chat?.id)?.shown ?? ""
                     )
                 )
             }
@@ -362,7 +366,8 @@ final class ActionsDesk {
                     at: Int64(entry.created.timeIntervalSince1970 * 1000),
                     dueDay: dueDay,
                     snoozedUntil: laterStore.get(rowId, today: today),
-                    target: .billPay(entryId: entry.id)
+                    target: .billPay(entryId: entry.id),
+                    health: health(entry.chat?.id)?.shown ?? ""
                 )
             )
         }
@@ -380,7 +385,8 @@ final class ActionsDesk {
                 at: draft.at,
                 dueDay: today,
                 dueMinute: minute,
-                target: .replyDraft(draftId: draft.id, chatId: UUID(uuidString: draft.chatId))
+                target: .replyDraft(draftId: draft.id, chatId: UUID(uuidString: draft.chatId)),
+                health: health(UUID(uuidString: draft.chatId))?.shown ?? ""
             ))
         }
 
@@ -546,7 +552,13 @@ final class ActionsDesk {
             }
         }
         out += ParcelDesk.rows(parcels, moment ?? Moment(Date.now, zone), region, zone)
-        return out
+        let names = Dictionary(uniqueKeysWithValues: keptFolders.filter(\.isHealth).map { ($0.id.uuidString, $0.shown) })
+        return out.map { i in
+            guard i.health.isEmpty, let name = names[i.folderId] else { return i }
+            var i = i
+            i.health = name
+            return i
+        }
     }
 
     /// Keep it ends a cancel row for that term, with Undo.
