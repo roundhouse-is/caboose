@@ -1,6 +1,6 @@
 .DEFAULT_GOAL := help
 
-.PHONY: help setup build build/play build/full build/release test lint android/check android/check/play android/check/full check clean docs/check docs/serve android/install android/ui ios/generate ios/project ios/build ios/build/tests ios/test ios/shots ios/install ios/archive ios/export ios/upload ios/clean site/build site/brand site/serve site/clean
+.PHONY: help setup build build/play build/full build/release test lint android/check android/check/play android/check/full check clean docs/check docs/serve android/install android/ui ios/generate ios/project ios/build ios/build/tests ios/build/release ios/test ios/shots ios/install ios/archive ios/export ios/upload ios/clean site/build site/brand site/serve site/clean
 
 # GRADLE_FLAGS adds to every Gradle command. The checks on GitHub set a smaller Kotlin heap with it.
 GRADLE := cd android && ./gradlew --console=plain $(GRADLE_FLAGS)
@@ -227,6 +227,13 @@ ios/build: ios/generate ## Build the iPhone app for a simulator
 
 ios/build/tests: ios/generate ## Build the iPhone app and its tests for IOS_SIMULATOR, and run nothing
 	$(XCODEBUILD) -destination 'platform=iOS Simulator,name=$(IOS_SIMULATOR)' build-for-testing $(IOS_TEST_FLAGS)
+
+# The tests build Debug alone. What stands inside #if DEBUG is missing here, as it is in ios/archive. The optimizer
+# stays off: it takes most of the half hour of an archive and finds no missing name.
+ios/build/release: ios/project ## Compile the iPhone app as a release for a real iPhone, unsigned (needs no account)
+	cd ios && xcodebuild -project Caboose.xcodeproj -scheme Caboose -derivedDataPath build -configuration Release \
+		-destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO \
+		SWIFT_OPTIMIZATION_LEVEL=-Onone SWIFT_COMPILATION_MODE=singlefile build
 
 # IOS_BUILT=1 runs the tests on what ios/build/tests made, and builds nothing.
 IOS_FIRST = $(if $(IOS_BUILT),,ios/generate)

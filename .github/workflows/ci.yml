@@ -299,6 +299,10 @@ jobs:
         env:
           IOS_TEST_FLAGS: -destination-timeout 300 -enableCodeCoverage NO COMPILER_INDEX_STORE_ENABLE=NO
         run: make ios/build/tests
+      # The tests build Debug alone. On 27 December 2026 the archive of 0.21.0 failed, because the app used a name
+      # that stood inside #if DEBUG, and every check before it was green.
+      - name: The app compiles as a release
+        run: make ios/build/release
       # The compile takes longer than the start, so this finds the simulator ready. The 15 minutes only end a start that hangs.
       - name: The simulator is ready
         run: |
