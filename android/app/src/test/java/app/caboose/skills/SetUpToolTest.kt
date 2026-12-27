@@ -23,7 +23,7 @@ class SetUpToolTest {
         override suspend fun probe(url: String) = (probes[url] ?: SetUpProbe.Result.None).also { probed += url }
         override suspend fun added() = have
         override suspend fun skills() = names
-        override suspend fun setUp(o: SetupOffer) { setUp = o }
+        override suspend fun setUp(o: SetupOffer): SetupMade { setUp = o; return SetupMade(7, "k") }
     }
 
     private fun run(f: Fake, passed: String = "", known: Set<String> = emptySet()) = runBlocking { SetUpTool.Steps(f).run(page, passed) { it in known } }
@@ -76,7 +76,8 @@ class SetUpToolTest {
     @Test fun autoModeSetsItUpAtOnce() {
         val f = Fake(mapOf(page to skillMd), yes = setOf(mcp), probes = mapOf(mcp to ready), auto = true)
         val out = run(f)
-        assertTrue(out.offer!!.auto); assertEquals(SetUpLink.resultAuto(out.offer!!), out.text); assertEquals(out.offer!!.copy(auto = false), f.setUp)
+        assertTrue(out.offer!!.auto); assertEquals(SetUpLink.resultAuto(out.offer!!), out.text); assertEquals(out.offer!!.copy(auto = false, made = null), f.setUp)
+        assertEquals("the card knows what it added", SetupMade(7, "k"), out.offer!!.made)
     }
 
     @Test fun aPageThatCannotBeReadSaysSo() = assertTrue(run(Fake(emptyMap())).text.startsWith("Error: the page could not be read."))

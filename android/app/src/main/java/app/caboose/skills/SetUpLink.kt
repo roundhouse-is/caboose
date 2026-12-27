@@ -23,7 +23,12 @@ data class SetupService(val name: String, val url: String, val about: String = "
  * [newer] says the page names a service that needs a newer version of Caboose. [auto] says the tool set it up itself, in auto mode.
  */
 @Serializable
-data class SetupOffer(val page: String, val name: String, val skill: SetupSkill? = null, val service: SetupService? = null, val newer: Boolean = false, val auto: Boolean = false)
+data class SetupOffer(val page: String, val name: String, val skill: SetupSkill? = null, val service: SetupService? = null, val newer: Boolean = false, val auto: Boolean = false,
+    val made: SetupMade? = null)
+
+/** What the card itself stored, by its ids. A part that was there already is null. */
+@Serializable
+data class SetupMade(val service: Long? = null, val skill: String? = null)
 
 /** The rules of set up from a link that need no phone: see docs/design/set-up-from-link.md and the shared vectors. */
 object SetUpLink {
@@ -136,6 +141,25 @@ object SetUpLink {
         already.isNotEmpty() -> "Already set up: ${already.joinToString(" and ")}. $GO_ON"
         newer -> "Nothing to set up on this page. Its service needs a newer version of Caboose. Say so in words."
         else -> "Nothing to set up on this page: no skill and no service Caboose can use. Caboose cannot run install commands from a page. Answer in words."
+    }
+
+    /** What Undo takes out: only what the card added and the person left as it was. [stays] names the rest that is there, "" when nothing is. */
+    data class TakeOut(val service: Boolean, val skill: Boolean, val stays: String)
+
+    /** The stored service of the card: the one it added, else another one with the same address. */
+    fun server(all: List<app.caboose.data.McpServer>, s: SetupService, made: SetupMade?) = all.filter { it.url == s.url }.let { l -> l.firstOrNull { it.id == made?.service } ?: l.firstOrNull() }
+
+    /** [service] and [skill] are the ids of what is stored now, null when it is not there. A skill at version 1 was never edited. */
+    fun takeOut(o: SetupOffer, service: Long?, skill: String?, head: Int): TakeOut {
+        val s = service != null && service == o.made?.service
+        val k = skill != null && skill == o.made?.skill && head == 1
+        val rest = listOfNotNull(o.service?.name?.takeIf { service != null && !s }, o.skill?.name?.takeIf { skill != null && !k })
+        val said = when {
+            rest.isEmpty() -> ""
+            rest.size == 2 -> "${rest[0]} and ${rest[1]} stay as they are. You can remove them under Tools and Skills."
+            else -> "${rest[0]} stays as it is. You can remove it under ${if (service != null && !s) "Tools" else "Skills"}."
+        }
+        return TakeOut(s, k, said)
     }
 
     enum class State { Offer, Receipt, Dismissed }

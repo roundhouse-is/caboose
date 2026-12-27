@@ -1298,6 +1298,17 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
         }
     }
 
+    /** Set up on the card of [step] under [m]. The card keeps what it added, so that Undo takes out nothing else. */
+    fun setUpFromLink(m: Message, step: ToolStep): kotlinx.coroutines.Job {
+        val s = here()
+        return viewModelScope.launch(Dispatchers.IO) {
+            app.caboose.skills.SetUpDesk.setUp(ctx, step.setup ?: return@launch) { made ->
+                val now = s.dao.messagesOnce(m.conversationId).firstOrNull { it.id == m.id } ?: return@setUp
+                SavedSteps.setUp(now.toolJson, step.id, made)?.let { s.dao.update(now.copy(toolJson = it)) }
+            }
+        }
+    }
+
     /** Asks again for a call the user skipped, then updates the receipt in place. */
     fun askAgain(m: Message, step: ToolStep) {
         oneStep(m.conversationId, step) { s, ended ->

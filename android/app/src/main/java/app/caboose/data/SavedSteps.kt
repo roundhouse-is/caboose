@@ -22,6 +22,10 @@ object SavedSteps {
     /** Null when there are none. */
     fun encode(steps: List<ToolStep>): String? = if (steps.isEmpty()) null else Json.encodeToString(steps.map(KeepRules::saved))
 
+    /** The steps of [json] once the card of the step [id] has added [made]. Null when they cannot be read, and then nothing is written over them. */
+    fun setUp(json: String?, id: String, made: app.caboose.skills.SetupMade): String? =
+        json?.let { runCatching { Json.decodeFromString<List<ToolStep>>(it) }.getOrNull() }?.let { l -> encode(l.map { if (it.id == id && it.setup != null) it.copy(setup = it.setup.copy(made = made)) else it }) }
+
     /** The steps that nobody allowed, without those whose same call was done later: asked for again, it would be done twice. */
     fun waiting(steps: List<ToolStep>): List<ToolStep> {
         fun args(s: ToolStep) = runCatching { Json.parseToJsonElement(s.args.ifBlank { "{}" }) }.getOrDefault(s.args)

@@ -27,6 +27,7 @@ import app.caboose.data.SavedSteps
 import app.caboose.skills.SetUpDesk
 import app.caboose.skills.SetUpLink
 import app.caboose.skills.SetUpTool
+import app.caboose.skills.SetupMade
 import app.caboose.skills.SetupOffer
 import app.caboose.skills.SetupService
 import app.caboose.skills.SetupSkill
@@ -176,9 +177,11 @@ class SetUpLinkUiTest {
 
     private fun card(o: SetupOffer, answer: String = "") = seed(ToolStep("s1", SetUpLink.LABEL, "{\"url\":\"${o.page}\"}", "done", SetUpLink.result(o), 900, setup = o), answer)
 
-    private fun added(o: SetupOffer) = runBlocking {
-        o.service?.let { db.dao().insert(McpServer(name = it.name, url = it.url)) }
-        o.skill?.let { k -> SkillRuntime.repo(app).create(SetUpDesk.content(k)!!, "IMPORT", "IMPORT", "From korbwerk.example", System.currentTimeMillis()) }
+    /** [mine]: the person had the server before the card came. */
+    private fun added(o: SetupOffer, mine: Boolean = false) = runBlocking {
+        val service = o.service?.let { db.dao().insert(McpServer(name = it.name, url = it.url)) }
+        val skill = o.skill?.let { k -> SkillRuntime.repo(app).create(SetUpDesk.content(k)!!, "IMPORT", "IMPORT", "From korbwerk.example", System.currentTimeMillis()) }
+        card(o.copy(made = SetupMade(service.takeUnless { mine }, skill?.row?.id)))
     }
 
     private fun pictures(scale: Float, size: String) {
@@ -194,6 +197,16 @@ class SetUpLinkUiTest {
         shot("android-receipt-dark-$size")
         page.runOnUiThread { theme.value = "light" }; page.waitForIdle(); page.onNodeWithTag("setup-card").performScrollTo()
         shot("android-receipt-light-$size")
+    }
+
+    private fun stays(scale: Float, size: String) {
+        if (!shots) return
+        clear(); fontScale(scale)
+        added(offer, mine = true); chat("light")
+        waitFor("Korbwerk stays as it is. You can remove it under Tools."); page.onNodeWithTag("setup-card").performScrollTo()
+        shot("android-stays-light-$size")
+        page.runOnUiThread { theme.value = "dark" }; page.waitForIdle(); page.onNodeWithTag("setup-card").performScrollTo()
+        shot("android-stays-dark-$size")
     }
 
     private fun skillOnly(scale: Float, size: String) {
@@ -215,6 +228,8 @@ class SetUpLinkUiTest {
 
     @Test fun shotsNormal() = pictures(1f, "normal")
     @Test fun shotsLargest() = pictures(2f, "largest")
+    @Test fun shotsStaysNormal() = stays(1f, "normal")
+    @Test fun shotsStaysLargest() = stays(2f, "largest")
     @Test fun shotsSkillOnlyNormal() = skillOnly(1f, "normal")
     @Test fun shotsSkillOnlyLargest() = skillOnly(2f, "largest")
 

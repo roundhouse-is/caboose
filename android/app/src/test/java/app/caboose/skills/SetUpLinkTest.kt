@@ -1,5 +1,6 @@
 package app.caboose.skills
 
+import app.caboose.agent.ToolStep
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
@@ -65,7 +66,24 @@ class SetUpLinkTest {
         assertEquals(c.s("case"), c.s("expect"), SetUpLink.state(b("service"), b("skill"), b("serviceAdded"), b("skillSaved"), b("dismissed")).name.lowercase())
     }
 
+    @Test fun undoTakesOutOnlyWhatTheCardAdded() = list("undo").forEach { c ->
+        // The vectors name ids by letters; a service has a number here.
+        fun id(s: String?) = s?.let { it[0].code.toLong() }
+        val o = SetupOffer("https://korbwerk.example/skill.md", "Korbwerk", SetupSkill("korbwerk-shopper", ""), SetupService("Korbwerk", "https://mcp.korbwerk.example/mcp"),
+            made = (c["made"] as? JsonObject)?.let { SetupMade(id(it.n("service")), it.n("skill")) })
+        val expect = SetUpLink.TakeOut(c["takesService"]!!.jsonPrimitive.boolean, c["takesSkill"]!!.jsonPrimitive.boolean, c.s("stays"))
+        assertEquals(c.s("case"), expect, SetUpLink.takeOut(o, id(c.n("service")), c.n("skill"), c["head"]!!.jsonPrimitive.int))
+    }
+
     @Test fun thePageLineIsFixed() = assertEquals(v.s("pageLine"), SetUpLink.PAGE_LINE)
 
     @Test fun aPageOutsideTheWebHasNoLinks() { assertEquals(emptyList<LinkedFile>(), SetUpLink.files("file:///x/SKILL.md", "[a](b.md)")); assertNull(SetUpLink.skillName("")) }
+
+    /** Red while the steps were read by a rule that knows only cards of facts: they came back empty, and the card was gone. */
+    @Test fun theCardStaysAndKeepsWhatItAdded() {
+        val steps = listOf(ToolStep("a", "Search the web", "{}", "done"), ToolStep("b", SetUpLink.LABEL, "{}", "done", setup = SetupOffer("https://korbwerk.example/skill.md", "Korbwerk")))
+        val now = Json.decodeFromString<List<ToolStep>>(app.caboose.data.SavedSteps.setUp(app.caboose.data.SavedSteps.encode(steps), "b", SetupMade(7, "k"))!!)
+        assertEquals(listOf("a", "b"), now.map { it.id }); assertEquals(SetupMade(7, "k"), now[1].setup!!.made)
+        assertNull("what cannot be read is not written over", app.caboose.data.SavedSteps.setUp("[", "b", SetupMade(7)))
+    }
 }

@@ -47,7 +47,7 @@ object SetUpTool {
         suspend fun added(): Map<String, String>
         suspend fun skills(): Set<String>
         val auto: Boolean
-        suspend fun setUp(o: SetupOffer)
+        suspend fun setUp(o: SetupOffer): SetupMade
     }
 
     class Outcome(val text: String, val offer: SetupOffer? = null)
@@ -78,8 +78,8 @@ object SetUpTool {
             if (skill == null && service == null) return Outcome(SetUpLink.nothing(newer != null, already))
             val o = SetupOffer(url, service?.name ?: newer ?: skill!!.name, skill, service, newer = service == null && newer != null)
             if (!phone.auto) return Outcome(SetUpLink.result(o), o)
-            phone.setUp(o)
-            return Outcome(SetUpLink.resultAuto(o), o.copy(auto = true))
+            val made = phone.setUp(o)
+            return Outcome(SetUpLink.resultAuto(o), o.copy(auto = true, made = made))
         }
 
         /** The page as a skill with the files it links in its folder, checked as an import is. Null when it is none. */
@@ -122,29 +122,36 @@ object SetUpTool {
 
 /** Set up and Undo, for the card and for auto mode. Adding goes the way of Add a service; a skill is saved as an import, off and not reviewed. */
 object SetUpDesk {
-    suspend fun setUp(ctx: Context, o: SetupOffer) {
+    /** Gives what it added, which the card keeps for [undo], to [keep] before the service is asked for its tools. What an earlier tap added stays the card's own. */
+    suspend fun setUp(ctx: Context, o: SetupOffer, keep: suspend (SetupMade) -> Unit = {}): SetupMade {
         val dao = AppDb.get(ctx).dao()
+        val registry = app.caboose.agent.ToolRegistry(ctx)
+        var service = o.made?.service; var skill = o.made?.skill; var fresh: McpServer? = null
         o.service?.let { s ->
             if (dao.serversOnce().none { it.url == s.url }) {
-                val id = dao.insert(McpServer(name = s.name, url = s.url))
-                val registry = app.caboose.agent.ToolRegistry(ctx)
-                registry.forget(id)
-                // The tool list makes the service READY on Tools; a sign-in waits for the person there.
-                if (!s.signIn) runCatching { registry.mcpTools(McpServer(id, s.name, s.url), refresh = true) }
+                service = dao.insert(McpServer(name = s.name, url = s.url)).also { registry.forget(it); fresh = McpServer(it, s.name, s.url) }
             }
         }
         o.skill?.let { k ->
             val repo = SkillRuntime.repo(ctx)
             if (repo.byName(k.name) == null) content(k)?.let { c ->
-                repo.create(c, "IMPORT", "IMPORT", "From ${o.page.toHttpUrlOrNull()?.host ?: o.page}", System.currentTimeMillis())
+                skill = repo.create(c, "IMPORT", "IMPORT", "From ${o.page.toHttpUrlOrNull()?.host ?: o.page}", System.currentTimeMillis()).row.id
             }
         }
+        val made = SetupMade(service, skill)
+        keep(made)
+        // The tool list makes the service READY on Tools; a sign-in waits for the person there.
+        fresh?.takeIf { o.service?.signIn == false }?.let { runCatching { registry.mcpTools(it, refresh = true) } }
+        return made
     }
 
     suspend fun undo(ctx: Context, o: SetupOffer) {
-        val dao = AppDb.get(ctx).dao()
-        o.service?.let { s -> dao.serversOnce().filter { it.url == s.url }.forEach { sv -> dao.deleteServer(sv.id); app.caboose.agent.ToolRegistry(ctx).forget(sv.id); McpAuth.get(ctx).signOut(sv) } }
-        o.skill?.let { k -> val repo = SkillRuntime.repo(ctx); repo.byName(k.name)?.let { f -> repo.delete(f.row.id); app.caboose.surfaces.SkillIcon.deleted(ctx, f.row.id) } }
+        val dao = AppDb.get(ctx).dao(); val repo = SkillRuntime.repo(ctx)
+        val server = o.service?.let { s -> SetUpLink.server(dao.serversOnce(), s, o.made) }
+        val saved = o.skill?.let { repo.byName(it.name)?.row }
+        val take = SetUpLink.takeOut(o, server?.id, saved?.id, saved?.head ?: 0)
+        if (take.service && server != null) { dao.deleteServer(server.id); app.caboose.agent.ToolRegistry(ctx).forget(server.id); McpAuth.get(ctx).signOut(server) }
+        if (take.skill && saved != null) { repo.delete(saved.id); app.caboose.surfaces.SkillIcon.deleted(ctx, saved.id) }
     }
 
     fun content(k: SetupSkill): SkillContent? =

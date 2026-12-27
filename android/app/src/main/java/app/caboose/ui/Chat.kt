@@ -474,7 +474,7 @@ private fun AssistantRow(m: Message, snack: SnackbarHostState, last: Boolean, /*
                     val quiet = remember(steps) { JobTold.quiet(steps.map { it.name to it.status }, live = false) }
                     steps.filterIndexed { i, st -> i !in quiet && st.decision.isNotBlank() && (st.card?.kind != FactCard.REMINDER || cards.none { it.id == "$i" }) }.forEach { st -> Receipt(st, if (st.decision == "skipped" && st.status == "denied" && KeepRules.whole(st)) ({ vm.askAgain(m, st) }) else null, if (st.undo.isNotBlank()) ({ vm.undoChange(m, st) }) else null) }
                     if (skills) SkillChat(steps, onSkills)
-                    SetUpCard(steps, onSkills)
+                    SetUpCard(steps, onSkills) { vm.setUpFromLink(m, it) }
                     val names = rememberIdNames(m.content, steps)
                     if (hasAnswer) {
                         val shown = remember(m.content, names) { IdWords.plain(m.content, names) }

@@ -22,12 +22,13 @@ import app.caboose.skills.SetUpDesk
 import app.caboose.skills.SetUpLink
 import app.caboose.skills.SetupOffer
 import app.caboose.skills.SkillsBridge
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 /** The one card of `set_up_from_link`: the offer, or the receipt once it is set up. Its state comes from what is stored, see [SetUpLink.state]. */
 @Composable
-fun SetUpCard(steps: List<ToolStep>, onSkills: () -> Unit) {
+fun SetUpCard(steps: List<ToolStep>, onSkills: () -> Unit, onSetUp: (ToolStep) -> Job) {
     val st = steps.lastOrNull { it.setup != null } ?: return
     val o = st.setup ?: return
     val ctx = LocalContext.current
@@ -39,14 +40,15 @@ fun SetUpCard(steps: List<ToolStep>, onSkills: () -> Unit) {
     var busy by remember(st.id) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val row = o.skill?.let { k -> rows.firstOrNull { it.name == k.name } }
-    val state = SetUpLink.state(o.service != null, o.skill != null, o.service?.let { s -> have.any { it.url == s.url } } == true, row != null, dismissed)
+    val server = o.service?.let { SetUpLink.server(have, it, o.made) }
+    val state = SetUpLink.state(o.service != null, o.skill != null, server != null, row != null, dismissed)
     when (state) {
         SetUpLink.State.Dismissed -> Text(SetUpLink.NOT_SET_UP, style = T.small, color = C.text3, modifier = Modifier.testTag("setup-card"))
         SetUpLink.State.Offer -> Offer(o, busy, onNo = { dismissed = true }) {
             busy = true
-            scope.launch { try { SetUpDesk.setUp(ctx, o) } finally { busy = false } }
+            scope.launch { try { onSetUp(st).join() } finally { busy = false } }
         }
-        SetUpLink.State.Receipt -> Receipt(o, skillOn = row?.trust == "REVIEWED", onUndo = { scope.launch { SetUpDesk.undo(ctx, o) } }) {
+        SetUpLink.State.Receipt -> Receipt(o, if (busy) null else SetUpLink.takeOut(o, server?.id, row?.id, row?.head ?: 0), skillOn = row?.trust == "REVIEWED", onUndo = { scope.launch { SetUpDesk.undo(ctx, o) } }) {
             row?.let { SkillsBridge.request.value = SkillsBridge.Open.Review(it.id); onSkills() }
         }
     }
@@ -83,13 +85,15 @@ private fun Offer(o: SetupOffer, busy: Boolean, onNo: () -> Unit, onYes: () -> U
 }
 
 @Composable
-private fun Receipt(o: SetupOffer, skillOn: Boolean, onUndo: () -> Unit, onRead: () -> Unit) {
+private fun Receipt(o: SetupOffer, take: SetUpLink.TakeOut?, skillOn: Boolean, onUndo: () -> Unit, onRead: () -> Unit) {
     Panel(Modifier.testTag("setup-card"), border = C.green, fill = C.greenBg) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             o.service?.let { s -> Done(true, SetUpLink.serviceDone(s), SetUpLink.serviceDoneLine(s, o.auto)) }
             o.skill?.let { k -> Done(skillOn, SetUpLink.skillDone(k, skillOn), if (skillOn) null else SetUpLink.SKILL_DONE_LINE) }
-            ButtonPair(even = false) {
-                OutlineButton(SetUpLink.UNDO, Modifier.heightIn(min = 52.dp), onClick = onUndo)
+            if (!take?.stays.isNullOrEmpty()) Text(take!!.stays, style = T.small, color = C.text2)
+            val undo = take == null || take.service || take.skill
+            if (undo || o.skill != null && !skillOn) ButtonPair(even = false) {
+                if (undo) OutlineButton(SetUpLink.UNDO, Modifier.heightIn(min = 52.dp), enabled = take != null, onClick = onUndo)
                 if (o.skill != null && !skillOn) PrimaryButton(SetUpLink.READ_IT, onClick = onRead)
             }
         }

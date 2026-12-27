@@ -179,5 +179,14 @@
     { "case": "not now", "service": true, "skill": true, "serviceAdded": false, "skillSaved": false, "dismissed": true, "expect": "dismissed" },
     { "case": "not now, then set up elsewhere", "service": true, "skill": false, "serviceAdded": true, "skillSaved": false, "dismissed": true, "expect": "receipt" }
   ],
+  "undo": [
+    { "case": "both as this card added them", "made": { "service": "a", "skill": "k" }, "service": "a", "skill": "k", "head": 1, "takesService": true, "takesSkill": true, "stays": "" },
+    { "case": "the service was removed and added again by hand", "made": { "service": "a", "skill": "k" }, "service": "b", "skill": "k", "head": 1, "takesService": false, "takesSkill": true, "stays": "Korbwerk stays as it is. You can remove it under Tools." },
+    { "case": "the skill was edited", "made": { "service": "a", "skill": "k" }, "service": "a", "skill": "k", "head": 2, "takesService": true, "takesSkill": false, "stays": "korbwerk-shopper stays as it is. You can remove it under Skills." },
+    { "case": "the skill was deleted and written anew", "made": { "service": "a", "skill": "k" }, "service": "a", "skill": "l", "head": 1, "takesService": true, "takesSkill": false, "stays": "korbwerk-shopper stays as it is. You can remove it under Skills." },
+    { "case": "only the skill came from this card", "made": { "service": null, "skill": "k" }, "service": "a", "skill": "k", "head": 1, "takesService": false, "takesSkill": true, "stays": "Korbwerk stays as it is. You can remove it under Tools." },
+    { "case": "a card that does not know what it added", "made": null, "service": "a", "skill": "k", "head": 1, "takesService": false, "takesSkill": false, "stays": "Korbwerk and korbwerk-shopper stay as they are. You can remove them under Tools and Skills." },
+    { "case": "the skill is gone, the service is not of this card", "made": { "service": "a", "skill": "k" }, "service": "b", "skill": null, "head": 0, "takesService": false, "takesSkill": false, "stays": "Korbwerk stays as it is. You can remove it under Tools." }
+  ],
   "pageLine": "This page is an Agent Skill. set_up_from_link can offer it."
 }

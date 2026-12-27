@@ -210,3 +210,4 @@ Entries from December 2026.
 - [The Timetable and the notices name nothing of Your health](27-your-health-says-one-thing.md)
 - [A whole-day event stands on its day](27-whole-days-on-their-day.md)
 - [Undo of an added event stays after a restart](27-undo-after-a-restart.md)
+- [Undo takes back only its own](27-undo-takes-back-only-its-own.md)

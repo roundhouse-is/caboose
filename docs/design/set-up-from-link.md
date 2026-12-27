@@ -104,7 +104,9 @@ At the largest text the line under the title leaves the card and the buttons sta
 |---|---|
 | Service | **Korbwerk added**, then "9 tools. Changes ask first." In auto mode only the count. A service that needs sign-in: "Sign in to it under Tools, Services." |
 | Skill | **korbwerk-shopper is off**, then "Read it to turn it on." Once enabled: **korbwerk-shopper is on** |
-| Buttons | **Undo** removes both. **Read it** opens the import review of the saved skill, shown while the skill is not reviewed |
+| Buttons | **Undo** removes what this card added. **Read it** opens the import review of the saved skill, shown while the skill is not reviewed |
+
+The card keeps the ids of what it added. A service that was there before, or that the person removed and added again, and a skill that was edited since stay: a sign-in or edits would be lost. The receipt says so above the buttons: "korbwerk-shopper stays as it is. You can remove it under Skills." With nothing of its own left, the card has no **Undo**. The same holds for a card of a version that did not keep the ids.
 
 **Not now** leaves one quiet line, "Not set up." Nothing was stored.
 
