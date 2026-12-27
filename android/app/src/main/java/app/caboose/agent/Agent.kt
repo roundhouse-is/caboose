@@ -292,6 +292,8 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
         private var touched = false
         /** A call was given back because of its time, see [ClockWords]. */
         private var timed = false
+        /** A reminder was given back because of its day, see [DayWords]. */
+        private var dayed = false
         /** A tool ran that may have changed, sent or made something. */
         private var did = false
         /** The answer said that something is done and nothing was, see [DoneCheck]. */
@@ -634,7 +636,12 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                     timed = true
                     return Used(step, it, t0, dropped = true)
                 }
-                val doubt = CalendarAdd.mustAsk(def.name, args)
+                val otherDay = if (def.name != app.caboose.remind.Reminders.NAME || userTexts.isEmpty()) null else app.caboose.remind.Reminders.due(args)?.let { due ->
+                    val today = java.time.LocalDate.now(); val said = DayWords.doubt(OwnWords.now().ifEmpty { userTexts.last() }, due, today)
+                    if (said != null && !dayed) { dayed = true; return Used(step, DayWords.told(said, due.toLocalDate(), today), t0, dropped = true) }
+                    said?.takeIf { interactive }
+                }
+                val doubt = otherDay != null || CalendarAdd.mustAsk(def.name, args)
                 val selfGate = if (def.name == SelfHelp.CHANGE_NAME) {
                     val action = args["action"]?.jsonPrimitive?.contentOrNull.orEmpty()
                     val target = args["target"]?.jsonPrimitive?.contentOrNull.orEmpty()
@@ -659,15 +666,15 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                     allowed = false; decision = "skipped"; answer = Answer.CannotAsk
                 } else if (ask && (careful || !registry.asksItself(def, action, passing))) {
                     // With a doubt it is about this call, so there is no "Always".
-                    val picks = if (doubt) CalendarAdd.picks(ctx, args) else null
-                    val askSummary = if (picks != null) picks.state.value.summary else summarize(def.label, args)
+                    val picks = if (doubt && otherDay == null) CalendarAdd.picks(ctx, args) else null
+                    val askSummary = (if (picks != null) picks.state.value.summary else summarize(def.label, args)) + otherDay?.let { "\n" + DayWords.card(it) }.orEmpty()
                     if (!checkAsked(def, userTexts.lastOrNull().orEmpty(), history, askSummary, unrestrained, usual, s, session)) {
                         return Used(step, AskCheck.SKIP_RESULT, t0, dropped = true)
                     }
                     val askTool = ToolGate.asking(prefs.value, def, c)
                     val askDef = if (askTool == def.name) def else Builtins.all.firstOrNull { it.name == askTool } ?: def
                     val saves = ToolGate.saves(prefs.value, def, c)
-                    allowed = if (picks != null) asked(askSummary, "", picks = picks) else if (careful) asked(askSummary, "") else asked(askSummary, askTool, saves = saves)
+                    allowed = if (picks != null) asked(askSummary, "", picks = picks) else if (careful || otherDay != null) asked(askSummary, "") else asked(askSummary, askTool, saves = saves)
                     // What is written is what the card showed after the picks.
                     if (allowed && picks != null) args = picks.settled() ?: run { allowed = false; answer = Answer.CannotAsk; args }
                     // The UI writes "auto" only for classes GateRule allows, so a changed permission means "always".

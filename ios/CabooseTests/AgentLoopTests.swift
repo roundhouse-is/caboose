@@ -138,12 +138,13 @@ struct AgentLoopTests {
     }
 
     /// One turn with a tool that sets a reminder: the due times that ran, and the words that are left for the person.
-    private func setting(_ words: String, _ answers: [[ChatEvent]], claims: Bool = false, before: [Step] = [], spoken: Bool = false, word: Bool? = nil, silent: Bool = false, no: Bool = false, judge: Bool = true) async throws -> (ran: [String], asked: Int, words: String, sent: Int) {
+    private func setting(_ words: String, _ answers: [[ChatEvent]], claims: Bool = false, before: [Step] = [], spoken: Bool = false, word: Bool? = nil, silent: Bool = false, no: Bool = false, judge: Bool = true, auto: Bool = false, cards: @escaping (String) -> Void = { _ in }) async throws -> (ran: [String], asked: Int, words: String, sent: Int) {
         var ran: [String] = [], asked = 0, shown = ""
         let tool = Tool(name: "reminder_add", label: "Reminder", icon: "bell", description: "Sets a reminder.", usual: .ask, parameters: []) { a, _ in ran.append(a.text("due")); return "Set." }
         let s = Script(answers)
         var a = Agent(backend: s, model: "m", session: "s", budget: .of(window: 131_072), tools: [tool], context: { _ in ToolContext(draw: { _, _ in "" }, alarm: { _ in }, search: { _ in "" }) },
-                      level: { _ in .ask }, autoMode: { false }, ask: { _ in asked += 1; return no ? .no : .once })
+                      level: { _ in .ask }, autoMode: { auto }, ask: { asked += 1; cards($0.summary); return no ? .no : .once })
+        a.today = { Day("2026-12-26")! }
         a.question = words; a.changedBefore = DoneCheck.changed(before); a.doneBefore = DoneCheck.earlier(before); a.spoken = spoken;
         let refused: (String) -> Bool = { $0.contains("I have set it.") }
         a.word = { q, data, _ in q == DoneCheck.refusedWord ? refused(data) : word }
@@ -164,6 +165,17 @@ struct AgentLoopTests {
         #expect(r.ran == ["2026-12-27T19:30"] && r.asked == 1)
         let stays = try await setting("Erinnere mich nach der Probe um halb acht", [due("20:30"), due("20:30"), said("Ist gestellt.")])
         #expect(stays.ran == ["2026-12-27T20:30"] && stays.asked == 1, "a model that stays with its time is believed")
+    }
+    @Test func aReminderOnAnotherDayThanTheWordsGoesBackAndThenAsks() async throws {
+        let wrong = [ChatEvent.calls([ToolCall(id: "w", name: "reminder_add", arguments: #"{"title":"Cake","due":"2026-12-28T18:00"}"#)]), .done(finish: "tool_calls", model: nil)]
+        var cards: [String] = []
+        let r = try await setting("Remind me tomorrow at 6 of the cake", [wrong, due("18:00"), said("It is set.")], cards: { cards.append($0) })
+        #expect(r.ran == ["2026-12-27T18:00"] && r.asked == 1 && !cards.joined().contains("You wrote"), "\(r) \(cards)")
+        // The person sees both days, also where reminders are set without asking.
+        let stays = try await setting("Remind me tomorrow at 6 of the cake", [wrong, wrong, said("Not set.")], no: true, auto: true, cards: { cards.append($0) })
+        #expect(stays.ran.isEmpty && stays.asked == 1 && cards.last?.contains("You wrote \"tomorrow\", which is Sun 27 Dec 2026.") == true, "\(stays) \(cards)")
+        let right = try await setting("Remind me tomorrow at 6 of the cake", [due("18:00"), said("It is set.")], auto: true)
+        #expect(right.ran == ["2026-12-27T18:00"] && right.asked == 0)
     }
     @Test func anAnswerThatSaysItIsSetWithoutACallGoesBackOnce() async throws {
         let r = try await setting("Remind me tomorrow at 6", [said("I have set the reminder."), due("18:00"), said("Done.")], claims: true)

@@ -67,7 +67,7 @@ class ReminderTurnTest {
     @Volatile private var corrects: Double? = 0.95
     /** What it answers when there is no [corrects]: 404 for a server without decisions, 503 for a busy one. */
     @Volatile private var missing = 404
-    /** Raw answers of the model that come before all else: a due time, or words. */
+    /** Raw answers of the model that come before all else: a due time, with a plus on the day after tomorrow, or words. */
     private val turn = ArrayDeque<String>()
     /** The decision model says that an answer claims something was done. */
     @Volatile private var claims = false
@@ -91,7 +91,7 @@ class ReminderTurnTest {
                     "/v1/chat/completions" -> { chats += body; val last = body["messages"]!!.jsonArray.last().jsonObject; val said = last["content"].toString()
 
                         when {
-                            turn.isNotEmpty() && "Question: This is what a person" !in said -> turn.removeFirst().let { a -> if (a.startsWith("{")) sse("""{"tool_calls":[{"index":0,"id":"t${chats.size}","type":"function","function":{"name":"calendar_change","arguments":${Json.encodeToString(a)}}}]}""", "tool_calls") else if (a.startsWith("T")) sse("""{"tool_calls":[{"index":0,"id":"t${chats.size}","type":"function","function":{"name":"reminder_add","arguments":${Json.encodeToString("""{"title":"$CAKE","due":"$tomorrow$a"}""")}}}]}""", "tool_calls") else sse("""{"content":"$a"}""", "stop") }
+                            turn.isNotEmpty() && "Question: This is what a person" !in said -> turn.removeFirst().let { a -> if (a.startsWith("{")) sse("""{"tool_calls":[{"index":0,"id":"t${chats.size}","type":"function","function":{"name":"calendar_change","arguments":${Json.encodeToString(a)}}}]}""", "tool_calls") else if (a.startsWith("T") || a.startsWith("+")) sse("""{"tool_calls":[{"index":0,"id":"t${chats.size}","type":"function","function":{"name":"reminder_add","arguments":${Json.encodeToString("""{"title":"$CAKE","due":"${if (a.startsWith("+")) tomorrow.plusDays(1) else tomorrow}${a.removePrefix("+")}"}""")}}}]}""", "tool_calls") else sse("""{"content":"$a"}""", "stop") }
                             last["role"]!!.jsonPrimitive.content == "tool" -> sse("""{"content":"Done."}""", "stop")
                             // It thinks before it answers, so a few tokens are not enough.
                             "Question: " in said && small != null -> if (body["max_tokens"]!!.jsonPrimitive.int < 500) sse("""{"reasoning":"Let me see."}""", "length") else sse("""{"content":"${if ("one more reminder" in said) small!!.second else small!!.first}"}""", "stop")
@@ -188,6 +188,23 @@ class ReminderTurnTest {
 
     @Test fun aModelThatStaysWithItsTimeIsBelieved() = runBlocking {
         turn("Erinnere mich nach der Probe um halb acht", "T20:30", "T20:30", "Ist gestellt.")
+        assertEquals(1, gates.size); assertEquals(1, held().size)
+    }
+
+    @Test fun aReminderOnAnotherDayThanTheWordsGoesBackBeforeThePersonIsAsked() = runBlocking {
+        turn("Remind me tomorrow at 6 to take the cake out", "+T18:00", "T18:00", "It is set.")
+        assertEquals(1, gates.size); assertTrue(gates[0], "You wrote" !in gates[0])
+        assertEquals(listOf(CAKE to at(18)), held())
+        assertTrue("Not set yet: the user wrote" in chats[1]["messages"]!!.jsonArray.last().toString())
+    }
+
+    /** The person sees both days, also where reminders are set without asking. */
+    @Test fun aModelThatStaysWithAnotherDayAsksThePerson() = runBlocking {
+        prefs.update { it.copy(autoMode = true) }; yes = false
+        turn("Remind me tomorrow at 6 to take the cake out", "+T18:00", "+T18:00", "It is not set.")
+        assertEquals(1, gates.size); assertTrue(gates[0], "You wrote \"tomorrow\", which is " in gates[0])
+        assertEquals(0, held().size)
+        turn("Remind me tomorrow at 7 to take the cake out", "T19:00", "It is set.")
         assertEquals(1, gates.size); assertEquals(1, held().size)
     }
 

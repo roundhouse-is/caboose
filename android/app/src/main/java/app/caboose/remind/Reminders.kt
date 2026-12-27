@@ -82,6 +82,9 @@ object Reminders {
         return PlainReminder(text = text, at = at)
     }
 
+    /** When the call [a] is due on the clock of the phone, or null when it names no time. */
+    fun due(a: JsonObject, z: ZoneId = ZoneId.systemDefault()): java.time.LocalDateTime? = runCatching { Instant.ofEpochMilli(of(a, 0, z).at).atZone(z).toLocalDateTime() }.getOrNull()
+
     fun summary(a: JsonObject, notice: String = "Caboose shows a notice then."): String =
         runCatching { of(a, 0) }.map { r -> (ReminderChange.old(a)?.let { "Change the reminder: ${r.text}\n${time(it.at)}\nto ${time(r.at)}" } ?: "Remind you: ${r.text}\n${time(r.at)}") + "\n$notice" }.getOrDefault("Remind you: ${a.word("title").take(MAX_TEXT)}\n$notice")
 

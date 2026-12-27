@@ -20,6 +20,17 @@ struct ClockWordsTests {
         }
         #expect(ClockWords.doubt("Um halb acht abends", minutes("20:30")) == v["told"]?.text)
     }
+    @Test func aDayInWordsIsHeldAgainstTheReminder() throws {
+        let v = try vectors("day-words")
+        for c in try #require(v["cases"]?.items) {
+            let today = try #require(Day(c["today"]?.text ?? "")), at = try #require(Moment(c["call"]?.text ?? ""))
+            let got = DayWords.doubt(c["say"]?.text ?? "", at, today).map { DayWords.told($0, at.day, today) }
+            if let w = c["words"]?.text { #expect(got?.contains("the user wrote \"\(w)\".") == true && got?.contains("so that is \(c["days"]?.text ?? ""), and") == true, "\(c.encoded): \(got ?? "nothing")") }
+            else { #expect(got == nil, "\(c.encoded)") }
+        }
+        let today = try #require(Day("2026-12-27")), said = try #require(DayWords.of("Remind me tomorrow", today))
+        #expect(DayWords.told(said, today.plus(days: 2), today) == v["told"]?.text && DayWords.card(said) == v["card"]?.text)
+    }
     @Test func theDayOfAnAnswerIsTheDayOfTheCall() throws {
         let v = try vectors("due-day")
         for c in try #require(v["cases"]?.items) {

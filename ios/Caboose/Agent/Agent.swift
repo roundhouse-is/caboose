@@ -106,6 +106,8 @@ struct Agent {
     var question = ""
     /// What the person said, where `question` is what a voice model made of it.
     var heard = ""
+    /// The day that "tomorrow" is counted from.
+    var today: () -> Day = { Day(.now, .current) }
     /// Asks the decision model, for at most this many seconds.
     var decide: ([Question], JSON, Double) async -> Scored = { _, _, _ in .missing }
     /// Quiet check before an approval card for a change-making tool, returning false to drop an unasked call.
@@ -187,7 +189,7 @@ struct Agent {
             return RunCheck.asks(scored)
         }
         // `did`: a tool ran that may have changed, sent or made something. `claimed`: the answer said that something is done and nothing was. `timed`: a call was given back because of its time.
-        var did = false, claimed = false, timed = false
+        var did = false, claimed = false, timed = false, dayed = false
         // What the calls of this turn that set, changed or sent something were for, see `DueDay`. Nil for one without a day.
         var dues: [DueDay.Due?] = []
         // What the person wants, asked while the model begins, and only while the voice waits for it. `onlyWords`: an answer in words, so nothing in it can be a false claim.
@@ -477,7 +479,16 @@ struct Agent {
                     answer(doubt)
                     continue
                 }
-                let result = try await perform(c, kit.find(c.name), &steps, said: led(i), slip: TownNow.slip(c.name, c.arguments, messages), known: { await turn.now() }, calls: turn.calls, answer: { told = $0 }, emit)
+                var otherDay: DayWords.Said?
+                if c.name == "reminder_add", let due = Arguments(c.arguments)?.text("due"), let at = When.date(due), let said = DayWords.doubt(heard.isEmpty ? question : heard, due.count == 10 ? Moment(Day(at, .current), 720) : Moment(at), today()) {
+                    if !dayed {
+                        dayed = true
+                        answer(DayWords.told(said, Day(at, .current), today()))
+                        continue
+                    }
+                    otherDay = said
+                }
+                let result = try await perform(c, kit.find(c.name), &steps, said: led(i), otherDay: otherDay, slip: TownNow.slip(c.name, c.arguments, messages), known: { await turn.now() }, calls: turn.calls, answer: { told = $0 }, emit)
                 if spoken, !DoneCheck.refused(steps).isEmpty { hold(true) }
                 if changes, steps.last?.state == .done, !AboutMe.unkept(c.name, result) { did = true; if spoken { hold(true) }; dues.append(JSON.parse(c.arguments).flatMap(DueDay.of)) }
                 let printed = net.printed(c.name, c.arguments, result, Cards.Trust(steps))
@@ -602,7 +613,7 @@ struct Agent {
     }
 
     /// Runs one call, after the user's answer where it needs one, and returns what the model reads.
-    func perform(_ c: ToolCall, _ tool: Tool?, _ steps: inout [Step], said: String? = nil, slip: String? = nil, known: (@MainActor @Sendable () async -> FoundLinks.Known)? = nil, calls: [KeptCall] = [], answer: @escaping @MainActor (String) -> Void = { _ in }, _ emit: @escaping (AgentEvent) -> Void) async throws -> String {
+    func perform(_ c: ToolCall, _ tool: Tool?, _ steps: inout [Step], said: String? = nil, /** The person wrote another day, so they are asked. */ otherDay: DayWords.Said? = nil, slip: String? = nil, known: (@MainActor @Sendable () async -> FoundLinks.Known)? = nil, calls: [KeptCall] = [], answer: @escaping @MainActor (String) -> Void = { _ in }, _ emit: @escaping (AgentEvent) -> Void) async throws -> String {
         var step = Step(id: c.id, tool: c.name, arguments: c.arguments, said: said, acted: false)
         if let tool, !tool.server.isEmpty { step.title = tool.label }
         let at = steps.count
@@ -661,7 +672,9 @@ struct Agent {
                 return "Error: \(error.told("It did not work."))"
             }
         }
-        let open = (plan?.open ?? 0) > 0
+        let doubt = context.attended && !context.scheduled ? otherDay : nil
+        if let doubt { question += "\n" + DayWords.card(doubt) }
+        let open = (plan?.open ?? 0) > 0 || doubt != nil
         let selfRead = selfGate != nil && selfGate?.asks != true
         // browser_open asks for the site itself on the browser card, and a job at the computer with the card of the computer, so the chat does not
         // ask for the tool first.
@@ -683,7 +696,7 @@ struct Agent {
                 if level(tool) == .ask { saves.append(tool.name) }
                 if guardAsk, let guardTool = c.guardTool { saves.append(guardTool) }
                 if saves.isEmpty { saves = [tool.name] }
-                switch await ask(Approval(step: step, summary: question, plan: plan, saves: saves, once: careful)) {
+                switch await ask(Approval(step: step, summary: question, plan: plan, saves: saves, once: careful || doubt != nil)) {
                 case .once: step.decision = .once
                 case .always: step.decision = .always
                 case .no: step.decision = .skipped; end(.skipped, DoneCheck.no); return "The user said no. Do not try it again unless they ask."
