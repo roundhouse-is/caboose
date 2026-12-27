@@ -1,15 +1,20 @@
 package app.caboose.ui
 
+import android.Manifest
 import android.content.Context
+import android.content.ContextWrapper
+import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.graphics.Bitmap
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -66,9 +71,14 @@ class LeaveShotsUiTest {
 
     private fun has(s: String) = page.onAllNodesWithText(s, substring = true).fetchSemanticsNodes().isNotEmpty()
     private var theme by mutableStateOf("light"); private var scale by mutableFloatStateOf(1f)
+    /** Nobody allowed the location here. Another class may have, and Android ends the process of the tests when that is taken back. */
+    private class Unplaced(base: Context) : ContextWrapper(base) {
+        override fun checkPermission(permission: String, pid: Int, uid: Int) =
+            if (permission == Manifest.permission.ACCESS_FINE_LOCATION || permission == Manifest.permission.ACCESS_COARSE_LOCATION) PackageManager.PERMISSION_DENIED else super.checkPermission(permission, pid, uid)
+    }
     private fun open(f: Long) = page.setContent {
-        val d = LocalDensity.current; val c = Configuration(LocalConfiguration.current).apply { fontScale = scale }
-        CompositionLocalProvider(LocalDensity provides Density(d.density, scale), LocalConfiguration provides c) { CabooseTheme(theme) { FolderPage(f) {} } }
+        val screen = LocalContext.current; val unplaced = remember(screen) { Unplaced(screen) }; val d = LocalDensity.current; val c = Configuration(LocalConfiguration.current).apply { fontScale = scale }
+        CompositionLocalProvider(LocalContext provides unplaced, LocalDensity provides Density(d.density, scale), LocalConfiguration provides c) { CabooseTheme(theme) { FolderPage(f) {} } }
     }
     private fun shots(name: String, at: String) {
         for ((look, size, tag) in listOf(Triple("light", 1f, "light-normal"), Triple("dark", 1f, "dark-normal"), Triple("light", 2f, "light-largest"), Triple("dark", 2f, "dark-largest"))) {
