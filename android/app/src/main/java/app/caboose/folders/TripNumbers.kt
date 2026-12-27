@@ -35,11 +35,9 @@ enum class NumberLook { COPY, CALL, SEE, CHECK }
 class NumberLine(val label: String, val value: String, val look: NumberLook, val entry: FolderEntry, internal val kind: Int, val names: String = "") {
     /** How the row is named in More. */
     val more: String get() = when {
-        look == NumberLook.CALL && label in placed -> "${label.lowercase()} phone"
-        look == NumberLook.CALL -> "phone"
-        else -> label.replaceFirstChar { it.lowercase() }
+        look != NumberLook.CALL || label.contains("phone", ignoreCase = true) -> label.replaceFirstChar { it.lowercase() }
+        else -> "${label.replaceFirstChar { it.lowercase() }} phone"
     }
-    private val placed get() = setOf(TripNumbers.BRANCH, TripNumbers.HOTEL)
 }
 
 /** The numbers of one booking, or with no [stop] those of no booking. [shown] are the ones needed now; [rest] wait behind More. */
@@ -163,7 +161,8 @@ class TripNumbers(val groups: List<NumberGroup>, val over: List<NumberGroup>, va
             private fun company(e: FolderEntry, m: FolderMail, l: List<Stop>): List<Stop> {
                 fun by(test: (String) -> Boolean) = l.filter { it.leg.name.isNotEmpty() && test(it.leg.name) }
                 by { Firm.named(e.words + " " + e.quote, it) }.ifEmpty { by { Firm.sent(m, it) } }.ifEmpty { null }?.let { return if (one(it)) it else emptyList() }
-                val sent = l.filter { s -> state.mails.any { it.id in from.getValue(s) && Firm.oneSender(it, m) } }
+                // An address where anybody can have one is a person's: who sent a booking on is not its company.
+                val sent = if ('@' in FolderFit.sender(m.sender)) emptyList() else l.filter { s -> state.mails.any { it.id in from.getValue(s) && Firm.oneSender(it, m) } }
                 if (sent.isNotEmpty() && one(sent)) return sent
                 // A portal writes for many companies, and the text says for which. A train beside them has no name that could stand there.
                 if (sent.any { it.leg.name.isEmpty() }) return emptyList()

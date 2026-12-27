@@ -29,7 +29,8 @@ class TripNumbersTest {
 
     private fun check(c: JsonObject, settled: Boolean): List<String> {
         val t = c["trip"]!!.jsonObject; val mails = mails(t); val wrong = ArrayList<String>()
-        val plans = t.l("plans").map { p -> FolderEntry(id = p.s("id").toLong(), folderId = 1, kind = Leg.KIND, value = p.s("start"), quote = p.s("start"), sourceId = p.s("mail").toLong(), at = at(mails, p), plan = json.decodeFromJsonElement<Leg>(p["leg"]!!).text) }
+        val plans = t.l("plans").map { p -> FolderEntry(id = p.s("id").toLong(), folderId = 1, kind = Leg.KIND, value = p.s("start"), quote = p.s("start"), sourceId = p.s("mail").toLong(), at = at(mails, p), plan = json.decodeFromJsonElement<Leg>(p["leg"]!!).text,
+            fix = if (p["mine"] != null) FolderEntry.MINE else "", was = p.s("was")) }
         val read = plans + numbers(t, mails)
         val state = FolderState(mails, if (settled) FolderState.settle(read, mails, zone) else read, zone)
         val trip = FolderTrip.of(state, zone, least = 1)!!
@@ -59,6 +60,24 @@ class TripNumbersTest {
     /** Stored entries as they are, so a folder that was read before comes out right without a new reading. */
     @Test fun aNumberStandsUnderTheCompanyThatSentIt() { val wrong = doc.l("cases").flatMap { check(it, settled = true) }; assertTrue(wrong.joinToString("\n"), wrong.isEmpty()) }
 
+    /** One rental told by two mails is one row, so Take it out takes both parts and Undo brings both back. */
+    @Test fun aJoinedRentalIsTakenOutWhole() = kotlinx.coroutines.runBlocking {
+        val t = doc.l("cases").first { it.s("id") == "the-rental-is-over" }["trip"]!!.jsonObject; val mails = mails(t)
+        for (id in listOf(10L, 11L)) {
+            val dao = FakeFolders(); dao.insert(Folder(id = 1, name = "Selvhaven", state = Folder.KEPT, createdAt = 1, checkedAt = 1, said = Folder.NONE)); dao.insertMails(mails)
+            dao.insertEntries(t.l("plans").map { p -> FolderEntry(id = p.s("id").toLong(), folderId = 1, kind = Leg.KIND, value = p.s("start"), quote = p.s("start"), sourceId = p.s("mail").toLong(), at = at(mails, p), plan = json.decodeFromJsonElement<Leg>(p["leg"]!!).text) })
+            val w = FolderWork(dao, { emptyList() }, { FolderModel(8_000) { _, _ -> "{}" } }, { ms("2027-03-12") }, zone)
+            suspend fun shown() = FolderState(dao.mailsOnce(1), dao.entriesOnce(1), zone).planEntries.map { it.id }.sorted()
+            assertEquals(listOf(11L, 12L), shown())
+            val old = w.takeOut(1, id)
+            assertEquals(id, old.first().id); assertEquals(setOf(10L, 11L), old.map { it.id }.toSet())
+            assertEquals("the other part does not come back", listOf(12L), shown())
+            w.undo(1, entries = old)
+            assertEquals(listOf(11L, 12L), shown())
+            assertEquals(listOf(12L), w.takeOut(1, 12).map { it.id })
+        }
+    }
+
     @Test fun aNumberJoinsTheBookingItNames() {
         val f = doc["for"]!!.jsonObject
         val legs = f.l("bookings").map { Leg(Leg.TRAIN, number = it.s("number"), booking = it.s("booking")) }
@@ -68,6 +87,7 @@ class TripNumbersTest {
     @Test fun anOrderNumberHasToLookLikeOne() {
         val got = doc.l("shapes").map { it.s("value") to NumberShape.of(it.s("value")).name.lowercase() }
         assertEquals(doc.l("shapes").map { it.s("value") to it.s("is") }, got)
+        assertEquals("four letters and two digits are no order for sure", NumberShape.DOUBT, NumberShape.of("FLEX25", booking = false))
         assertEquals("six capitals are a booking of an airline, and no order", NumberShape.DOUBT, NumberShape.of("QKZRTM", booking = false))
     }
 

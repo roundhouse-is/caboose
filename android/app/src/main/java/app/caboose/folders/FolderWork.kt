@@ -1384,16 +1384,18 @@ class FolderWork(
     suspend fun rental(id: Long, entry: Long, part: String): List<FolderEntry> = fix(id, entry) { e -> Leg.of(e)?.let { e.copy(plan = it.copy(part = part).text, confirmed = true) } ?: e }
 
     /** The person says that this is not so. */
-    suspend fun takeOut(id: Long, entry: Long): List<FolderEntry> = fix(id, entry) { it.copy(fix = FolderEntry.GONE, fixedAt = clock(), confirmed = false) }
+    suspend fun takeOut(id: Long, entry: Long): List<FolderEntry> = fix(id, entry, parts = true) { it.copy(fix = FolderEntry.GONE, fixedAt = clock(), confirmed = false) }
 
-    private suspend fun fix(id: Long, entry: Long, to: (FolderEntry) -> FolderEntry): List<FolderEntry> = writing.withLock {
+    /** Writes [to] of [entry], and with [parts] of the other parts of its rental, see [FolderState.parts]. Gives them as they were, [entry] first. */
+    private suspend fun fix(id: Long, entry: Long, parts: Boolean = false, to: (FolderEntry) -> FolderEntry): List<FolderEntry> = writing.withLock {
         // Your people is written by [PeopleWork] alone, which takes out all that is about a person with them.
         if (dao.one(id)?.isPeople != false) return@withLock emptyList()
-        val old = dao.entriesOnce(id).firstOrNull { it.id == entry } ?: return@withLock emptyList()
+        val all = dao.entriesOnce(id); val old = all.firstOrNull { it.id == entry } ?: return@withLock emptyList()
         val updated = to(old)
         if (updated.words != old.words || updated.value != old.value || updated.kind != old.kind) dropMoved(id, setOf(entry))
-        dao.updateEntries(listOf(updated)); settled(id)
-        listOf(old)
+        val more = if (parts && old.kind == Leg.KIND) FolderState(dao.mailsOnce(id), all, zone).parts(old).let { p -> all.filter { it.id in p && it.id != entry } } else emptyList()
+        dao.updateEntries(listOf(updated) + more.map(to)); settled(id)
+        listOf(old) + more
     }
 
     /** Reads the mails of the folder that were not read yet, oldest first, and writes the sentences anew when something changed. [progress] gets how many of how many are done. */

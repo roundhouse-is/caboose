@@ -169,6 +169,13 @@ class FolderState(val mails: List<FolderMail>, private val all: List<FolderEntry
     /** The entries about the booking of [e], oldest first, and [e] itself last. Doubtful ones are not in it. */
     fun chain(e: FolderEntry): List<FolderEntry> = entries.filter { it.replacedBy == e.id && it.sure && it.id != e.id }.sortedWith(compareBy({ it.at }, { it.id })) + e
 
+    /** The parts of the rental of [e] that only [RentalSame] and [RentalEnd] join, [e] itself among them: no link is stored, so what is said of the one has to be said of all. */
+    fun parts(e: FolderEntry): Set<Long> {
+        if (Leg.of(e)?.type != Leg.CAR) return setOf(e.id)
+        val free = all.filter { it.replacedBy == null }.map { it.id }.toSet(); val head = byId[e.id]?.let(::holds) ?: return setOf(e.id)
+        return if (e.id !in free) setOf(e.id) else entries.filter { it.id in free && Leg.of(it)?.type == Leg.CAR && holds(it) == head }.map { it.id }.toSet() + e.id
+    }
+
     /**
      * What [e] took the place of, when that said something else. A step is only the same thing told anew when it is of the same side and its
      * mail gave no other step of that side: else the old one was about something else.

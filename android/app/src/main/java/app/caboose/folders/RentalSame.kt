@@ -12,6 +12,8 @@ object RentalSame {
     private class Car(val e: FolderEntry, val leg: Leg, val mail: FolderMail?) {
         val day: LocalDate = FolderCheck.date(e.value)!!
         val last: LocalDate? = FolderCheck.date(leg.end)?.takeIf { it > day }
+        /** The day before the person wrote another one, by which the other parts still know it. */
+        val was: LocalDate? = if (e.mine) FolderCheck.date(e.was)?.takeIf { it != day } else null
         val numbers = leg.booking.split(", ").filter { Leg.plain(it).isNotEmpty() }
     }
 
@@ -40,7 +42,9 @@ object RentalSame {
             for (c in group) {
                 // One without the return has the start of the paper at most, and another start would take the return away, see [Leg.with].
                 val value = if (whole != null && c.last == null && !c.e.mine) whole.e.value else c.e.value
-                now[c.e.id] = now.getValue(c.e.id).copy(value = value, replacedBy = head.e.id.takeIf { c !== head })
+                // The person moved the start, and only another part has the return.
+                val plan = if (c.e.mine && c.leg.end.isEmpty() && whole != null && whole.last!! > c.day) c.leg.copy(end = whole.leg.end).text else now.getValue(c.e.id).plan
+                now[c.e.id] = now.getValue(c.e.id).copy(value = value, plan = plan, replacedBy = head.e.id.takeIf { c !== head })
             }
             val moved = group.filter { it !== head }.map { it.e.id }.toSet()
             for (e in now.values.toList()) if (e.replacedBy in moved) now[e.id] = e.copy(replacedBy = head.e.id)
@@ -54,16 +58,28 @@ object RentalSame {
 
     /** True when [a] and [b] cannot be one rental: other days, another company, another number, or two that one mail tells of. */
     private fun apart(a: Car, b: Car, cars: List<Car>): Boolean {
-        val full = a.last != null && b.last != null
-        if (a.day != b.day && !(if (full) a.day < b.last && b.day < a.last else if (a.last != null) b.day > a.day && b.day < a.last else b.last != null && a.day > b.day && a.day < b.last)) return true
+        if (!meet(a.day, a.last, b.day, b.last) && !(a.was != null && meet(a.was, null, b.day, b.last)) && !(b.was != null && meet(a.day, a.last, b.was, null))) return true
         // A mail and its paper came at one time, so neither is the newer word: what they tell differently is asked, see [Ahead].
         if (a.e.at == b.e.at) { if (FolderCheck.time(a.e.value)?.let { t -> FolderCheck.time(b.e.value)?.let { it != t } } == true || BookingTerms.twoPlaces(a.leg.from, b.leg.from)) return true }
         else if (Leg.rank(a.e, b.e) > 0) return true
+        if (!BookingTerms.sameBooking(a.leg.booking, b.leg.booking) && (BookingTerms.twoPlaces(a.leg.from, b.leg.from) || others(a.leg, b.leg))) return true
         if (a.leg.name.isNotEmpty() && b.leg.name.isNotEmpty() && !Firm.alike(a.leg.name, b.leg.name)) return true
         // One mail read twice: what the one has, the other lacks. Two cars of one mail are both told in full.
         if (a.e.source == b.e.source && a.e.sourceId == b.e.sourceId) return a.day != b.day || a.leg.name.isEmpty() == b.leg.name.isEmpty() || a.numbers.isEmpty() == b.numbers.isEmpty()
         return a.numbers.isNotEmpty() && b.numbers.isNotEmpty() && !BookingTerms.sameBooking(a.leg.booking, b.leg.booking) && !names(a, b, cars) && !names(b, a, cars)
     }
+
+    /** True when a rental from [a] to [x] and one from [b] to [y] share days. One without a return has only its start. */
+    private fun meet(a: LocalDate, x: LocalDate?, b: LocalDate, y: LocalDate?): Boolean =
+        a == b || if (x != null && y != null) a < y && b < x else if (x != null) b > a && b < x else y != null && a > b && a < y
+
+    /** True when both name who drives and no name of the one is in the other. */
+    private fun others(a: Leg, b: Leg): Boolean {
+        fun names(l: Leg) = l.people.flatMap { it.name.lowercase().split(gap) }.filter { it.length > 2 }.toSet()
+        val x = names(a); val y = names(b)
+        return x.isNotEmpty() && y.isNotEmpty() && x.none { it in y }
+    }
+    private val gap = Regex("[^\\p{L}]+")
 
     /** True when the mail of [a] names the number of [b], which is no other rental of that mail: a contract for a booking. */
     private fun names(a: Car, b: Car, cars: List<Car>): Boolean = a.mail != null && b.numbers.any { n -> FolderFit.has(a.mail, n) } &&
