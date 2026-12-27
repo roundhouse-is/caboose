@@ -29,7 +29,14 @@ object HtmlText {
     data class Link(val label: String, val url: String)
     /** [more]: the links after the first few and those of the menus, which are no part of [text]. */
     data class Doc(val title: String, val text: String, val links: List<Link>, val more: List<Link> = emptyList(),
-        val pictures: List<Picture> = emptyList())
+        val pictures: List<Picture> = emptyList(),
+        /** The words of the page that are no part of [text]: menus, forms, footers, comments. */
+        val beside: String = "",
+        /** Phone, mail and hours that stand in [beside]. */
+        val contact: String = "") {
+        /** [text] with [contact], for a reader that looks for facts. */
+        val facts get() = withContact(text, contact)
+    }
     /** One picture of the main part, in page order. [alt] is the image's alt text, [caption] its figure caption. */
     data class Picture(val address: String, val alt: String, val caption: String, val figure: Boolean) {
         val words get() = caption.ifBlank { alt }.trim()
@@ -49,6 +56,16 @@ object HtmlText {
         "blockquote", "pre", "code", "figure", "figcaption", "dl", "dt", "dd", "details", "summary", "br", "hr", "a", "nav", "header", "footer", "aside", "form")
     /** Elements that a browser never puts inside a drawing: one that begins there ends the drawing. */
     private val NOT_DRAWN = KEEP - "a" + setOf("span", "img", "b", "i", "em", "strong", "small")
+    /** Elements that end where the next of their kind begins, with those that hold them. */
+    private val ENDS = mapOf("li" to setOf("ul", "ol"), "tr" to setOf("table"), "td" to setOf("tr", "table"), "th" to setOf("tr", "table"), "dt" to setOf("dl"), "dd" to setOf("dl"))
+    private val AFTER_P = KEEP - setOf("a", "code", "br", "body", "li", "td", "th", "tr", "dt", "dd", "figcaption", "summary")
+    private val CELLS = setOf("td", "th"); private val TERMS = setOf("dt", "dd")
+    /** Whether the start of [next] ends an open [name] whose end tag was left out. */
+    private fun endsBefore(name: String, next: String, inside: Map<String, Int>): Boolean {
+        if (name == "p") return next in AFTER_P
+        val holders = ENDS[name] ?: return false
+        return (next == name || name in CELLS && next in CELLS || name in TERMS && next in TERMS) && holders.none { (inside[it] ?: 0) > 0 }
+    }
     /** An end tag of these does not end a block that stands inside them. */
     private val INLINE = setOf("a", "span", "b", "i", "em", "strong", "small", "code", "label", "p")
     /**
@@ -71,7 +88,8 @@ object HtmlText {
     private val heading = Regex("(?i)<h([1-6])\\b[^>]*>")
     private val li = Regex("(?i)<li\\b[^>]*>")
     private val cell = Regex("(?i)</t[dh]\\s*>")
-    private val tag = Regex("(?s)<[^>]*>")
+    /** A "<" of the text, as in "a < b", begins no tag. */
+    private val tag = Regex("<[^<>]*>")
     private val named = mapOf("amp" to "&", "lt" to "<", "gt" to ">", "quot" to "\"", "apos" to "'", "nbsp" to " ", "ndash" to "-", "mdash" to "-", "hellip" to "...", "rsquo" to "'", "lsquo" to "'", "ldquo" to "\"", "rdquo" to "\"", "copy" to "(c)", "middot" to "-", "bull" to "-")
 
     fun decode(s: String): String = Regex("&(#x[0-9a-fA-F]+|#[0-9]+|[a-zA-Z]+);").replace(s) { m ->
@@ -159,7 +177,7 @@ object HtmlText {
             val j = s.indexOf('<', i)
             if (j < 0) return s.length
             if (s.startsWith("<!--", j)) {
-                val e = s.indexOf("-->", j + 4)
+                val e = s.indexOf("-->", j + 2)
                 i = if (e < 0) s.length else e + 3
                 continue
             }
@@ -175,7 +193,7 @@ object HtmlText {
             } else {
                 val t = startTag(s, j)
                 if (t == null) { i = j + 1; continue }
-                if (name == "head" && t.name !in IN_HEAD) return j
+                if (name == "head" && t.name !in IN_HEAD || endsBefore(name, t.name, inside)) return j
                 if (name == "svg" && t.name in NOT_DRAWN && (inside["foreignobject"] ?: 0) == 0) return j
                 if (t.name in RAW) { i = skipElement(s, t.end, t.name, t.selfClose && name == "svg", open); continue }
                 if (!selfClosing(t)) inside[t.name] = (inside[t.name] ?: 0) + 1
@@ -190,13 +208,27 @@ object HtmlText {
         if (name == "body" || name == "html") return false
         if (dialogs && name in FIELD) return true
         if (name in DROP || (dialogs && overlay(name, attrs))) return true
+        if (hidden(attrs)) return true
+        val role = attrs["role"]?.trim()?.lowercase()
+        if (role in DROP_ROLE && (dialogs || role !in DIALOG_ROLE)) return true
+        return false
+    }
+
+    private fun hidden(attrs: Map<String, String>): Boolean {
         if ("hidden" in attrs || "inert" in attrs) return true
         if (attrs["aria-hidden"]?.trim()?.equals("true", true) == true) return true
         if (STYLE_HIDDEN.containsMatchIn(attrs["style"].orEmpty())) return true
         if (attrs["class"]?.split(WORDS)?.any { it.equals("hidden", true) || it.equals("sr-only", true) || it.equals("invisible", true) } == true) return true
-        val role = attrs["role"]?.trim()?.lowercase()
-        if (role in DROP_ROLE && (dialogs || role !in DIALOG_ROLE)) return true
         return false
+    }
+
+    /** More choices than this are a list of countries or years, not the sizes of a shoe. */
+    private const val CHOICES = 20
+    private val option = Regex("(?i)<option\\b[^>]*>([^<]*)")
+    private fun choices(html: String, from: Int, to: Int): String {
+        if (from >= to) return ""
+        val all = option.findAll(html.substring(from, to)).map { it.groupValues[1].trim() }.filter { it.isNotEmpty() }.take(CHOICES + 1).toList()
+        return if (all.isEmpty() || all.size > CHOICES) "" else "<ul>" + all.joinToString("") { "<li>" + it.replace(">", "&gt;") + "</li>" } + "</ul>"
     }
 
     private fun encodeAttr(s: String) = s.replace("\"", "&quot;").replace("<", "&lt;").replace(">", "&gt;")
@@ -264,7 +296,7 @@ object HtmlText {
             if (lt < 0) { out.append(html, i, html.length); break }
             if (lt > i) out.append(html, i, lt)
             if (html.startsWith("<!--", lt)) {
-                val e = html.indexOf("-->", lt + 4)
+                val e = html.indexOf("-->", lt + 2)
                 i = if (e < 0) html.length else e + 3
                 continue
             }
@@ -297,8 +329,10 @@ object HtmlText {
                 i = end; continue
             }
             if (drop(t.name, t.attrs, dialogs)) {
+                val end = skipElement(html, t.end, t.name, selfClosing(t), open)
                 if (t.name in FIELD) out.append("<input>")
-                i = skipElement(html, t.end, t.name, selfClosing(t), open); continue
+                if (t.name == "select" && !hidden(t.attrs)) out.append(choices(html, t.end, end))
+                i = end; continue
             }
             if (dialogs && t.name == "input") {
                 val type = t.attrs["type"].orEmpty().trim().lowercase()
@@ -322,35 +356,8 @@ object HtmlText {
         return out.toString()
     }
 
-    private fun inner(h: String, name: String): String? {
-        var i = 0
-        var from = -1
-        var depth = 0
-        while (i < h.length) {
-            val j = h.indexOf('<', i)
-            if (j < 0) break
-            if (h.startsWith("</", j)) {
-                val c = closeTag(h, j)
-                if (c == null) { i = j + 1; continue }
-                if (c.first == name && from >= 0) {
-                    depth--
-                    if (depth == 0) return h.substring(from, j)
-                }
-                i = c.second
-            } else {
-                val t = startTag(h, j)
-                if (t == null) { i = j + 1; continue }
-                if (t.name == name) {
-                    if (from < 0) {
-                        if (selfClosing(t)) return ""
-                        from = t.end; depth = 1
-                    } else if (!selfClosing(t)) depth++
-                }
-                i = t.end
-            }
-        }
-        return null
-    }
+    /** What stands after `<body>`, also after an end tag that comes too early: a browser shows it too. */
+    private fun bodyOf(cleaned: String): String? = cleaned.indexOf("<body>").let { if (it < 0) null else cleaned.substring(it + 6) }
 
     private fun pageText(h0: String, base: HttpUrl? = null, pics: MutableList<Picture>? = null): String {
         val blocks = mutableListOf<String>()
@@ -432,16 +439,17 @@ object HtmlText {
     fun file(html: String): String {
         val t = title.find(html)?.let { inline(it.groupValues[1]) }.orEmpty()
         val cleaned = clean(html, dialogs = false)
-        return (if (t.isEmpty()) "" else "# $t\n\n") + pageText(inner(cleaned, "body") ?: title.replace(cleaned, " "))
+        return (if (t.isEmpty()) "" else "# $t\n\n") + pageText(bodyOf(cleaned) ?: title.replace(cleaned, " "))
     }
 
     private const val MORE = 400
 
-    fun convert(html: String, base: String = "", maxLinks: Int = 8): Doc {
+    /** [facts]: the page is read for its hours or prices, so its article alone is not enough. */
+    fun convert(html: String, base: String = "", maxLinks: Int = 8, facts: Boolean = false): Doc {
         val titleText = title.find(html)?.let { inline(it.groupValues[1]) }.orEmpty()
         val cleaned = clean(html)
-        val body = inner(cleaned, "body") ?: cleaned
-        val part = MainPart.of(body) { pageText(it) }
+        val body = bodyOf(cleaned) ?: cleaned
+        val part = MainPart.of(body, facts) { pageText(it) }
         val region = part.region
         val baseUrl = base.toHttpUrlOrNull()
         val pictures = mutableListOf<Picture>()
@@ -458,8 +466,40 @@ object HtmlText {
             val u = abs.newBuilder().fragment(null).build().toString()
             if (seen.add(u)) (if (links.size < maxLinks) links else more) += Link(label.take(80), u)
         }
-        return Doc(titleText, bodyText, links, more, pictures)
+        val beside = beside(body, bodyText)
+        return Doc(titleText, bodyText, links, more, pictures, beside, contact(body, bodyText, beside))
     }
+
+    private fun beside(body: String, text: String): String {
+        val had = text.lines().toHashSet()
+        return pageText(body).split("\n\n").map { p -> p.lines().filter { it !in had }.joinToString("\n") }.filter { it.isNotEmpty() }.joinToString("\n\n")
+    }
+
+    /** A mail address, a phone number, or hours like 9:00 - 17:00 and 9 am - 5 pm. */
+    private val reach = Regex("(?i)[\\w.+-]+@[\\w-]+(?:\\.[\\w-]+)+|(?<![\\w.,-])(?:\\+\\d|\\(?0\\d)[\\d ()/.-]{5,}\\d|(?<![\\w.,-])\\(?\\d{3}\\)?[ .-]{1,2}\\d{3}[ .-]\\d{4}(?!\\d)|" +
+        "(?<!\\d)\\d{1,2}(?:[:.]\\d{2})?\\s*(?:[ap]\\.?m\\.?)?\\s*[-\\u2013\\u2014]\\s*\\d{1,2}(?:[:.]\\d{2}(?!\\d)|\\s*[ap]\\.?m)")
+    private val direct = Regex("(?i)<a href=\"(?:mailto|tel):([^\"?]+)")
+    private const val CONTACT = 800
+    /** The street stands above the phone number, and the days above the hours. */
+    private const val AROUND = 2
+    private const val SHORT_LINE = 160
+
+    private fun contact(body: String, text: String, beside: String): String {
+        val lines = beside.lines().filter { it.isNotBlank() }
+        val want = sortedSetOf<Int>()
+        for ((i, l) in lines.withIndex()) if (l.length <= SHORT_LINE && reach.containsMatchIn(l)) for (k in i - AROUND..i + AROUND) if (k in lines.indices && lines[k].length <= SHORT_LINE) want += k
+        val out = want.map { lines[it] }.distinct().toMutableList()
+        // An address that only the link itself holds, under a word like "Call".
+        for (m in direct.findAll(body)) {
+            val a = decode(m.groupValues[1]).replace("%20", " ").trim()
+            if (a.any { it.isDigit() || it == '@' } && a !in text && out.none { a in it || digits(a).length > 5 && digits(a) in digits(it) }) out += a
+        }
+        var used = 0
+        return out.takeWhile { used += it.length + 1; used <= CONTACT }.joinToString("\n")
+    }
+    private fun digits(s: String) = s.filter { it.isDigit() }
+
+    fun withContact(text: String, contact: String) = if (contact.isEmpty()) text else "$text\n\nAlso on this page:\n$contact".trim()
 }
 
 /** [status] is not the code of the exception, which speaks of the server. [page] is what the site shows in place of the page, where it is worth a look. */
@@ -489,7 +529,19 @@ object Web {
         /** Every address this page was reached through, from the one given to the last redirect. */
         val via: List<String> = emptyList(),
         /** The check of the decision model did not take [text] for the main part of the page. */
-        val doubt: Boolean = false) { val every get() = links + more }
+        val doubt: Boolean = false,
+        /** The words outside [text], and what of them says how to reach the people of the page. See [HtmlText.Doc]. */
+        val beside: String = "",
+        val contact: String = "",
+        /** The page says of itself that it is not free, so that [text] may be only its start. */
+        val paid: Boolean = false) {
+        val every get() = links + more
+        /** With the contact lines in the text, for a reader that looks for facts. */
+        fun facts() = copy(text = HtmlText.withContact(text, contact))
+    }
+    /** What publishers write into a page behind a paywall, for search engines. */
+    private val notFree = Regex("(?i)\"isAccessibleForFree\"\\s*:\\s*\"?false")
+    fun isPaid(html: String): Boolean = notFree.containsMatchIn(html)
     private val password = Regex("(?i)<input\\b[^>]*\\btype\\s*=\\s*[\"']?password\\b")
     private val formField = Regex("(?i)<(?:form|input)\\b")
     /** A longer text is a page of its own with a sign-in beside it. */
@@ -525,7 +577,7 @@ object Web {
                 val (bytes, cut) = withContext(Dispatchers.IO) { readCapped(body.source()) }
                 val raw = String(bytes, type?.charset(Charsets.UTF_8) ?: Charsets.UTF_8)
                 val doc = if (isHtml) HtmlText.convert(raw, url.toString()) else HtmlText.Doc("", raw.trim(), emptyList())
-                Page(url.toString(), doc.title, doc.text, doc.links, cut, signIn = isHtml && Web.hasSignIn(raw, doc.text), more = doc.more, pictures = doc.pictures, form = isHtml && Web.hasForm(raw), via = via.toList())
+                Page(url.toString(), doc.title, doc.text, doc.links, cut, signIn = isHtml && Web.hasSignIn(raw, doc.text), more = doc.more, pictures = doc.pictures, form = isHtml && Web.hasForm(raw), via = via.toList(), beside = doc.beside, contact = doc.contact, paid = isHtml && isPaid(raw))
                     .also { if (!r.isSuccessful) throw PageAnswered(r.code, it) }
             }?.let { return it }
         }

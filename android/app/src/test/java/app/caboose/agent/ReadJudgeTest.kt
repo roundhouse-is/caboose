@@ -470,4 +470,18 @@ class ReadJudgeTest {
         assertTrue("Paragraph 1 says" in seen.single())
         assertFalse("Choice 1\\n" in seen.single())
     }
+
+    @Test fun whatStandsBesideTheMainPartIsNotLost() {
+        val talk = "A guest writes that the wind on the deck was strong and that the children liked the first boat of the day. ".repeat(5)
+        val p = Web.Page("https://example.org/ferry", "The new ferry", "The ferry runs again.", emptyList(), false, beside = talk, contact = "Phone 0123 456 789", paid = true)
+        val shown = WebPages.show(p, "", "", 6_000)
+        assertTrue(shown, "Also on this page:\nPhone 0123 456 789" in shown && PageReading.BESIDE in shown && PageReading.PAID in shown)
+        assertFalse(shown, "A guest writes" in shown)
+        val found = WebPages.show(p, "guest wind", "", 6_000)
+        assertTrue(found, "A guest writes" in found && PageReading.BESIDE !in found)
+        val far = WebPages.show(p.copy(text = "The ferry runs again.\n\n".repeat(900)), "guest wind", "", 6_000)
+        assertTrue(far, "A guest writes" in far && "Nothing found" !in far)
+        assertTrue(p.facts().text.endsWith("Phone 0123 456 789"))
+        assertTrue(ReadOut.words(p).text, PageReading.PAID_SPOKEN in ReadOut.words(p).text && "0123" !in ReadOut.words(p).text)
+    }
 }

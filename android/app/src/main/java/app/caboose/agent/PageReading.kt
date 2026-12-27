@@ -74,6 +74,10 @@ object PageReading {
     /** Said with words that the check did not take for the main part. */
     const val DOUBT = "Note: a check did not take these words for the main part of this page. They may be a notice, a sign-in or another page. Use them only as far as they fit what was asked, and say so when the page itself is not here."
     const val DOUBT_SPOKEN = "This may not be the main part of the page."
+    /** Said when the page tells that it is not free. */
+    const val PAID = "Note: this page says that it is not free to read. The words above may be only its start. If they are, say so."
+    const val PAID_SPOKEN = "This page is not free to read. What follows may be only its start."
+    const val BESIDE = "This page has more words beside its main part, such as comments or a notice. To look there, call web_fetch with this url and search."
     private const val ARTICLE_WAIT_MS = 1_500L
 
     /** What the app gives this code. Tests put their own. */

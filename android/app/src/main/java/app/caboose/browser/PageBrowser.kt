@@ -200,7 +200,7 @@ object PageBrowser {
     }
 
     private fun pageOf(url: String, html: String, d: HtmlText.Doc): Web.Page =
-        Web.Page(url, d.title, d.text, d.links, false, signIn = Web.hasSignIn(html, d.text), more = d.more, pictures = d.pictures, form = Web.hasForm(html))
+        Web.Page(url, d.title, d.text, d.links, false, signIn = Web.hasSignIn(html, d.text), more = d.more, pictures = d.pictures, form = Web.hasForm(html), beside = d.beside, contact = d.contact, paid = Web.isPaid(html))
 
     /**
      * The whole document as the browser drew it, structured data included, for a page the person asked Caboose to read. It shares the

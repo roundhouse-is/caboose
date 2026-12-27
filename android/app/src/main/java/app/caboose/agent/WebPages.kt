@@ -161,20 +161,22 @@ object WebPages {
     internal fun show(p: Web.Page, search: String, parts: String, room: Int, looks: Map<String, PictureLook> = emptyMap(),
                        described: Set<String> = emptySet(), vision: VisionAvail = VisionAvail.Unknown, chosen: Int = p.pictures.size): String {
         val shownText = if ("![" in p.text) PagePictures.modelText(p.text, p.pictures, looks, described) else p.text
-        val page = p.copy(text = shownText)
+        val page = p.copy(text = HtmlText.withContact(shownText, p.contact))
         val note = when {
             p.pictures.isEmpty() -> ""
             vision == VisionAvail.No -> "\n\n" + PageReading.noVisionLine(if (chosen > 0) chosen else p.pictures.size)
             p.pictures.size > PagePictures.LIMIT || (chosen > 0 && p.pictures.size > chosen) -> "\n\n${PageReading.MORE_PICTURES}."
             else -> ""
-        } + if (p.doubt) "\n\n" + PageReading.DOUBT else ""
+        } + (if (p.doubt) "\n\n" + PageReading.DOUBT else "") + (if (p.paid) "\n\n" + PageReading.PAID else "")
+        val beside = beside(p, search, room / 5)
         if (page.text.isBlank() && !page.cut) return Web.render(page) + "\n\nThis page has no text of its own. $BROWSER" + note
         val words = SiteLinks.words(search)
-        Web.render(page).let { if (!page.cut && it.length <= room) return it + note + more(p, words, minOf(room / 5, room - it.length - 40)) }
+        Web.render(page).let { if (!page.cut && it.length <= room) return it + beside + note + more(p, words, minOf(room / 5, room - it.length - beside.length - 40)) }
         val d = DocText.ofLines(page.text, page.cut, PART)
         val head = (if (page.title.isBlank()) "" else "Title: ${page.title.take(200)}\n") + "URL: ${page.url}\n\n"
         if (search.isNotEmpty()) {
             val hits = DocSearch.find(d, search, 12).map { it.page }.distinct()
+            if (hits.isEmpty() && beside.isNotEmpty()) return head + beside.trim() + fitting(p, words, room / 5) + note
             if (hits.isEmpty()) return head + "Nothing found for these words. Try other words in the language of the page, or read parts of it. It has ${d.total}." + headings(d, 0, room / 2) + fitting(p, words, room / 5) + note
             // What follows the best place belongs to it more often than the next best place does.
             return head + fill(d, listOf(hits[0], hits[0] + 1) + hits.drop(1), minOf(room, FOUND) - head.length).let { it + fitting(p, words, minOf(room / 5, room - head.length - it.length)) + note }
@@ -184,8 +186,18 @@ object WebPages {
             return head + fill(d, want.map { it - 1 }, room - head.length) + note
         }
         val links = Web.links(p).takeIf { it.length <= room / 5 }.orEmpty().let { it + more(p, words, room / 5 - it.length) }
-        return head + fill(d, d.pages.indices.toList(), room - head.length - links.length, room / 5) + links + note
+        return head + fill(d, d.pages.indices.toList(), room - head.length - links.length, room / 5) + links + beside + note
     }
+
+    /** What of the words outside the main part speaks of [search], or, without one, that there are such words. */
+    private fun beside(p: Web.Page, search: String, room: Int): String {
+        if (search.isEmpty()) return if (RunningText.of(p.beside) >= BESIDE_LEAST) "\n\n" + PageReading.BESIDE else ""
+        val d = DocText.ofLines(p.beside, false, PART)
+        val hits = DocSearch.find(d, search, 12).map { it.page }.distinct().take(2)
+        return if (hits.isEmpty()) "" else "\n\nBeside the main part of the page:\n" + hits.sorted().joinToString("\n") { d.pages[it] }.take(room)
+    }
+    /** Shorter than this it is a line of a footer. */
+    private const val BESIDE_LEAST = 400
 
     private const val LINKS = "More links of this page:"
     private fun more(p: Web.Page, words: List<String>, room: Int) = SiteLinks.text(SiteLinks.best(p.more, words, room - LINKS.length - 2), LINKS)

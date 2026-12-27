@@ -153,7 +153,7 @@ object ResearchPrep {
     suspend fun readGiven(
         question: String,
         answers: String = "",
-        read: suspend (String) -> Web.Page = { PageReading.read(it) },
+        read: suspend (String) -> Web.Page = { PageReading.read(it).facts() },
         given: List<String>? = null,
     ): GivenPages {
         val addresses = (given ?: addresses(question, answers)).distinctBy { Citations.key(it) }.take(3)

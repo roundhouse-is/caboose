@@ -18,12 +18,18 @@ class ReadArticlesVectorsTest {
 
     @Test fun theArticleIsFound() {
         val cases = all.getValue("cases").jsonArray.map { it.jsonObject }
-        assertEquals(21, cases.size)
+        assertEquals(33, cases.size)
         val wrong = mutableListOf<String>()
         for (c in cases) {
             val html = (c["repeat"]?.jsonObject ?: emptyMap()).entries.fold(c.s("html")) { h, (k, v) -> h.replace(k, v.jsonObject.s("text").repeat(v.jsonObject.getValue("times").jsonPrimitive.int)) }
-            val text = HtmlText.convert(html, "https://example.org/page").text
+            val doc = HtmlText.convert(html, "https://example.org/page")
+            val text = doc.text
             val name = c.s("name")
+            fun part(k: String, words: String) = (c[k]?.jsonArray ?: emptyList()).map { it.jsonPrimitive.content }.filter { it !in words }.forEach { wrong += "$name, no $k: $it" }
+            part("contact", doc.contact)
+            part("beside", doc.beside)
+            part("facts", HtmlText.convert(html, "https://example.org/page", facts = true).facts)
+            if (Web.isPaid(html) != (c["paid"]?.jsonPrimitive?.boolean == true)) wrong += "$name paid"
             c.list("has").filter { it !in text }.forEach { wrong += "$name lost: $it" }
             c.list("hasNot").filter { it in text }.forEach { wrong += "$name kept: $it" }
             c["judgedStarts"]?.let { val seen = RunningText.best(text, 4_000); if (!seen.startsWith(it.jsonPrimitive.content)) wrong += "$name judged: ${seen.take(60)}" }

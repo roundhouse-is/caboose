@@ -97,7 +97,7 @@ object HealthPage {
         }
 
     /** The page text of a fetched site, with its title and links. */
-    fun readHtml(body: String, url: String): HtmlText.Doc = HtmlText.convert(body, url)
+    fun readHtml(body: String, url: String): HtmlText.Doc = HtmlText.convert(body, url, facts = true).let { it.copy(text = it.facts) }
 
     suspend fun fetch(url: String, info: PracticeInfo?, store: ShopStore, now: Long, conditional: Boolean): Fetched {
         val parsed = withContext(Dispatchers.IO) { runCatching { app.caboose.agent.Ssrf.check(url) }.getOrNull() }

@@ -21,7 +21,7 @@ object PageRead {
         "currency is the ISO code of the price. gone is true only when the page says the item or the listing is sold, deleted or no longer offered. delivers is the countries the page says the shop delivers to, as two-letter ISO codes, empty when it does not say. stock is in when the page says it can be ordered now, out when it says it cannot, else empty. Leave out what the page does not say."
     fun input(text: String): String = app.caboose.agent.WebText.web(text.take(24_000))
     fun visible(html: String): String {
-        val doc = app.caboose.agent.HtmlText.convert(html)
+        val doc = app.caboose.agent.HtmlText.convert(html, facts = true)
         return (if (doc.title.isNotBlank()) doc.title + "\n" else "") + doc.text
     }
     data class Result(

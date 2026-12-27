@@ -254,6 +254,150 @@
      "times": 300
     }
    }
+  },
+  {
+   "name": "priceTableBesideArticle",
+   "html": "<html><head><title>Harbour news</title></head><body><div class=\"post\"><h1>The new ferry</h1><p>The ferry to the island runs again from Monday, and it carries forty people and their bikes on each trip across the bay.</p><p>The old boat went to the museum in spring, where visitors can walk on its deck and see the engine that drove it for sixty years.</p><p>The harbour office says that the crossing takes twelve minutes, three fewer than before, because the new hull is lighter.</p><p>A ticket costs four euros, and children under six travel free when they come with an adult who has a ticket of their own.</p></div><div class=\"prices\"><table><tr><td>Trip 1</td><td>1,50 EUR</td></tr><tr><td>Trip 2</td><td>2,50 EUR</td></tr><tr><td>Trip 3</td><td>3,50 EUR</td></tr><tr><td>Trip 4</td><td>4,50 EUR</td></tr><tr><td>Trip 5</td><td>5,50 EUR</td></tr><tr><td>Trip 6</td><td>6,50 EUR</td></tr><tr><td>Trip 7</td><td>7,50 EUR</td></tr><tr><td>Trip 8</td><td>8,50 EUR</td></tr></table></div></body></html>",
+   "has": [
+    "The ferry to the island runs again from Monday, and it carries forty people and their bikes on each trip across the bay.",
+    "| Trip 8 | 8,50 EUR |"
+   ],
+   "hasNot": []
+  },
+  {
+   "name": "contactInBottomBlock",
+   "html": "<html><head><title>Harbour news</title></head><body><div class=\"post\"><h1>The new ferry</h1><p>The ferry to the island runs again from Monday, and it carries forty people and their bikes on each trip across the bay.</p><p>The old boat went to the museum in spring, where visitors can walk on its deck and see the engine that drove it for sixty years.</p><p>The harbour office says that the crossing takes twelve minutes, three fewer than before, because the new hull is lighter.</p><p>A ticket costs four euros, and children under six travel free when they come with an adult who has a ticket of their own.</p></div><div class=\"bottom\"><div>Harbour office</div><div>Quay Street 5</div><div>Phone 0123 456 789</div><div>office@example.org</div><div>Monday to Friday</div><div>9:00 - 17:00</div></div></body></html>",
+   "has": [
+    "The ferry to the island runs again from Monday, and it carries forty people and their bikes on each trip across the bay."
+   ],
+   "hasNot": [
+    "0123 456 789"
+   ],
+   "contact": [
+    "Quay Street 5",
+    "Phone 0123 456 789",
+    "office@example.org",
+    "Monday to Friday",
+    "9:00 - 17:00"
+   ]
+  },
+  {
+   "name": "contactInFooterElement",
+   "html": "<html><head><title>Harbour news</title></head><body><main><div class=\"post\"><h1>The new ferry</h1><p>The ferry to the island runs again from Monday, and it carries forty people and their bikes on each trip across the bay.</p><p>The old boat went to the museum in spring, where visitors can walk on its deck and see the engine that drove it for sixty years.</p><p>The harbour office says that the crossing takes twelve minutes, three fewer than before, because the new hull is lighter.</p><p>A ticket costs four euros, and children under six travel free when they come with an adult who has a ticket of their own.</p></div></main><footer><a href=\"/a\">Home</a><div>Harbour office</div><div>Quay Street 5</div><div>Phone 0123 456 789</div><div>office@example.org</div><div>Monday to Friday</div><div>9:00 - 17:00</div><a href=\"tel:+49301234567\">Call</a></footer></body></html>",
+   "has": [
+    "The ferry to the island runs again from Monday, and it carries forty people and their bikes on each trip across the bay."
+   ],
+   "hasNot": [
+    "0123 456 789"
+   ],
+   "contact": [
+    "Phone 0123 456 789",
+    "9:00 - 17:00",
+    "+49301234567"
+   ]
+  },
+  {
+   "name": "commentsBesideArticle",
+   "html": "<html><head><title>Harbour news</title></head><body><div class=\"post\"><h1>The new ferry</h1><p>The ferry to the island runs again from Monday, and it carries forty people and their bikes on each trip across the bay.</p><p>The old boat went to the museum in spring, where visitors can walk on its deck and see the engine that drove it for sixty years.</p><p>The harbour office says that the crossing takes twelve minutes, three fewer than before, because the new hull is lighter.</p><p>A ticket costs four euros, and children under six travel free when they come with an adult who has a ticket of their own.</p></div><div class=\"talk\"><div><b>Guest 1</b><p>I took the first boat with my children, and trip 1 was quick, but the wind on the deck was strong.</p></div><div><b>Guest 2</b><p>I took the first boat with my children, and trip 2 was quick, but the wind on the deck was strong.</p></div></div></body></html>",
+   "has": [
+    "The ferry to the island runs again from Monday, and it carries forty people and their bikes on each trip across the bay."
+   ],
+   "hasNot": [
+    "Guest 1"
+   ],
+   "beside": [
+    "Guest 1",
+    "Guest 2",
+    "trip 2 was quick"
+   ]
+  },
+  {
+   "name": "choicesOfAProduct",
+   "html": "<html><head><title>Harbour news</title></head><body><div><h1>Rain coat</h1><p>39,90 EUR</p><form action=\"/cart\"><label>Size</label><select><option value=\"\">Choose</option><option>Small</option><option>Large</option></select><input type=\"number\"><button>Add</button></form></div></body></html>",
+   "has": [
+    "# Rain coat",
+    "39,90 EUR",
+    "Size",
+    "- Small",
+    "- Large"
+   ],
+   "hasNot": []
+  },
+  {
+   "name": "bookingForm",
+   "html": "<html><head><title>Harbour news</title></head><body><h1>Book a table</h1><form><p>We hold a table for fifteen minutes.</p><label>Your name</label><input type=\"text\"><label>Mail</label><input type=\"email\"><fieldset><legend>When do you come?</legend><label>Lunch, 12:00</label><label>Dinner, 18:30</label></fieldset></form></body></html>",
+   "has": [
+    "# Book a table",
+    "We hold a table for fifteen minutes.",
+    "Dinner, 18:30"
+   ],
+   "hasNot": []
+  },
+  {
+   "name": "hiddenParagraphWithoutEnd",
+   "html": "<html><head><title>Harbour news</title></head><body><div><h1>The new ferry</h1><p hidden>Not for you<p>The ferry to the island runs again from Monday, and it carries forty people and their bikes on each trip across the bay.<p>The old boat went to the museum in spring, where visitors can walk on its deck and see the engine that drove it for sixty years.<p>The harbour office says that the crossing takes twelve minutes, three fewer than before, because the new hull is lighter.<p>A ticket costs four euros, and children under six travel free when they come with an adult who has a ticket of their own.</div></body></html>",
+   "has": [
+    "The ferry to the island runs again from Monday, and it carries forty people and their bikes on each trip across the bay.",
+    "A ticket costs four euros, and children under six travel free when they come with an adult who has a ticket of their own."
+   ],
+   "hasNot": [
+    "Not for you"
+   ]
+  },
+  {
+   "name": "emptyComment",
+   "html": "<html><head><title>Harbour news</title></head><body><!--><div class=\"post\"><h1>The new ferry</h1><p>The ferry to the island runs again from Monday, and it carries forty people and their bikes on each trip across the bay.</p><p>The old boat went to the museum in spring, where visitors can walk on its deck and see the engine that drove it for sixty years.</p><p>The harbour office says that the crossing takes twelve minutes, three fewer than before, because the new hull is lighter.</p><p>A ticket costs four euros, and children under six travel free when they come with an adult who has a ticket of their own.</p></div></body></html>",
+   "has": [
+    "The ferry to the island runs again from Monday, and it carries forty people and their bikes on each trip across the bay.",
+    "A ticket costs four euros, and children under six travel free when they come with an adult who has a ticket of their own."
+   ],
+   "hasNot": []
+  },
+  {
+   "name": "wordsAfterTheEndOfTheBody",
+   "html": "<html><head><title>Harbour news</title></head><body><div><a href=\"/a\">Home</a></div></body><div class=\"post\"><h1>The new ferry</h1><p>The ferry to the island runs again from Monday, and it carries forty people and their bikes on each trip across the bay.</p><p>The old boat went to the museum in spring, where visitors can walk on its deck and see the engine that drove it for sixty years.</p><p>The harbour office says that the crossing takes twelve minutes, three fewer than before, because the new hull is lighter.</p><p>A ticket costs four euros, and children under six travel free when they come with an adult who has a ticket of their own.</p></div></html>",
+   "has": [
+    "The ferry to the island runs again from Monday, and it carries forty people and their bikes on each trip across the bay.",
+    "A ticket costs four euros, and children under six travel free when they come with an adult who has a ticket of their own."
+   ],
+   "hasNot": []
+  },
+  {
+   "name": "veryDeepPage",
+   "html": "<html><head><title>Harbour news</title></head><body>@DEEP@<div class=\"post\"><h1>The new ferry</h1><p>The ferry to the island runs again from Monday, and it carries forty people and their bikes on each trip across the bay.</p><p>The old boat went to the museum in spring, where visitors can walk on its deck and see the engine that drove it for sixty years.</p><p>The harbour office says that the crossing takes twelve minutes, three fewer than before, because the new hull is lighter.</p><p>A ticket costs four euros, and children under six travel free when they come with an adult who has a ticket of their own.</p></div></body></html>",
+   "repeat": {
+    "@DEEP@": {
+     "text": "<div>x",
+     "times": 100000
+    }
+   },
+   "has": [
+    "The ferry to the island runs again from Monday, and it carries forty people and their bikes on each trip across the bay.",
+    "A ticket costs four euros, and children under six travel free when they come with an adult who has a ticket of their own."
+   ],
+   "hasNot": []
+  },
+  {
+   "name": "articleNotFree",
+   "html": "<html><head><title>Harbour news</title><script type=\"application/ld+json\">{\"@type\":\"NewsArticle\",\"isAccessibleForFree\": \"False\"}</script></head><body><div class=\"post\"><h1>The new ferry</h1><p>The ferry to the island runs again from Monday, and it carries forty people and their bikes on each trip across the bay.</p><p>The old boat went to the museum in spring, where visitors can walk on its deck and see the engine that drove it for sixty years.</p><p>The harbour office says that the crossing takes twelve minutes, three fewer than before, because the new hull is lighter.</p><p>A ticket costs four euros, and children under six travel free when they come with an adult who has a ticket of their own.</p></div></body></html>",
+   "has": [
+    "The ferry to the island runs again from Monday, and it carries forty people and their bikes on each trip across the bay."
+   ],
+   "hasNot": [],
+   "paid": true
+  },
+  {
+   "name": "hoursOfAPractice",
+   "html": "<html><head><title>Harbour news</title></head><body><div class=\"post\"><h1>The new ferry</h1><p>The ferry to the island runs again from Monday, and it carries forty people and their bikes on each trip across the bay.</p><p>The old boat went to the museum in spring, where visitors can walk on its deck and see the engine that drove it for sixty years.</p><p>The harbour office says that the crossing takes twelve minutes, three fewer than before, because the new hull is lighter.</p><p>A ticket costs four euros, and children under six travel free when they come with an adult who has a ticket of their own.</p></div><div><h2>Hours</h2><div>Mornings only</div></div></body></html>",
+   "has": [
+    "The ferry to the island runs again from Monday, and it carries forty people and their bikes on each trip across the bay."
+   ],
+   "hasNot": [
+    "Mornings only"
+   ],
+   "facts": [
+    "Mornings only"
+   ]
   }
  ],
  "running": [
