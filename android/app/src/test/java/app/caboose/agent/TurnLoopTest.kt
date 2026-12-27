@@ -178,6 +178,9 @@ class TurnLoopTest {
         val finished get() = events.filterIsInstance<AgentEvent.Finished>().singleOrNull()
     }
 
+    /** The last request of a turn itself. The app also looks for a note in the message beside the answer, and that request can come after it. */
+    private fun turn(): JsonObject = synchronized(chats) { chats.last { it.messages().first().str("content") != app.caboose.folders.PeopleNote.SYSTEM } }
+
     /** One message of the user and the answer, kept as the chat screen keeps them. [on] sees each event as it comes. */
     private suspend fun say(chat: String, words: String, phone: android.content.Context = ctx, action: Action = Action.Main, on: (AgentEvent) -> Unit = {}): Turn {
         val dao = db.dao(); val now = System.currentTimeMillis()
@@ -378,8 +381,8 @@ class TurnLoopTest {
             }
         }
         chat = { _, _ -> words("Ask your pharmacy.") }
-        fun last() = chats.last()["messages"]!!.jsonArray.last().toString()
-        fun tool() = "\"name\":\"folder\"" in chats.last()["tools"].toString()
+        fun last() = turn().messages().last().toString()
+        fun tool() = "\"name\":\"folder\"" in turn()["tools"].toString()
         try {
             for (room in listOf(128_000, 61_440)) {
                 serve("schema", SCHEMA.replace("128000", "$room"), DECISION)
@@ -406,7 +409,7 @@ class TurnLoopTest {
             if (p == null || q?.containsKey("needs_tools") != true) MockResponse().setResponseCode(503) else json("""{"answers":{"needs_tools":{"noul":0.05},"own_notes":{"noul":$p}}}""")
         } }
         chat = { _, _ -> words("On 4 May.") }
-        fun last() = chats.last()["messages"]!!.jsonArray.last().toString()
+        fun last() = turn().messages().last().toString()
         try {
             serve("schema", SCHEMA, DECISION)
             judge(0.04); say("day", "When is Ada's birthday?"); assertTrue(last(), "Ada Berg" in last() && "rivate notes" !in last()); assertEquals(1, asked)
