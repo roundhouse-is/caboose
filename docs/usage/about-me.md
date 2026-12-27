@@ -18,6 +18,7 @@ tags: [memory, privacy, chat]
 | Keep an answer | **Keep in About me**, see [chats](chat.md) |
 | Let trips and bills add to it | Nothing to do, see [what Caboose finds](#what-caboose-finds) |
 | Let chats add to it | Nothing to do. When you mention something lasting about yourself, the assistant can keep it. The chat then says so and has **Undo** |
+| Keep something from a photo, a file or a mail | Ask for it, such as "Remember what is on this photo". When you did not ask, the chat shows **Remember this?** under the answer, and only **Keep** keeps it |
 
 ## What Caboose finds
 

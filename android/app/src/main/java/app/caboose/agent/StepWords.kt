@@ -125,7 +125,8 @@ object StepWords {
     private val labels = mapOf("phone.open" to "open_url", ShopTool.LABEL to ShopTool.NAME, "Find a doctor" to "doctors", MoreTools.LABEL to MoreTools.NAME,
         "Nowledge Mem/search" to "nowledge_mem__search", "Nowledge Mem/save" to "nowledge_mem__save", "App change" to "app_change")
 
-    private fun name(tool: String) = labels[tool] ?: tool.replace('.', '_').takeIf { n -> '/' !in tool && (n in silent || n in table || table.keys.any { it.startsWith("$n:") }) } ?: tool
+    /** The name of a tool by its label, as a saved step has it. */
+    internal fun name(tool: String) = labels[tool] ?: tool.replace('.', '_').takeIf { n -> '/' !in tool && (n in silent || n in table || table.keys.any { it.startsWith("$n:") }) } ?: tool
     fun known(tool: String): Boolean = name(tool).let { n -> n in silent || n in table || table.keys.any { it.startsWith("$n:") } }
 
     /** [names] gives the words for ids, see [IdWords]. [acted]: the call did what it was made for, see [ToolStep.acted]. When nobody knows, the step claims neither and shows what was asked for. */
@@ -137,7 +138,7 @@ object StepWords {
         val key = "$name:${kind(name, a)}".takeIf { it in table } ?: name
         if (done && acted == null && key in changes) return IdWords.plain(ToolNames.args(args), names, values = true)
         val line = table[key].orEmpty().firstNotNullOfOrNull { fill(it, name, a, names) } ?: return ""
-        return if (done && acted == false && key in changes) "Asked to " + verb(line, false).replaceFirstChar(Char::lowercaseChar) else verb(line, done)
+        return if (done && acted == false && (key in changes || key == "memory_save")) "Asked to " + verb(line, false).replaceFirstChar(Char::lowercaseChar) else verb(line, done)
     }
 
     private val stop = setOf("stop", "end", "cancel")

@@ -14,6 +14,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -27,6 +28,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.lifecycle.SavedStateHandle
 import androidx.test.platform.app.InstrumentationRegistry
 import app.caboose.actions.ActionBoard
+import app.caboose.agent.MemoryOffer
 import app.caboose.agent.ToolStep
 import app.caboose.cards.FactCard
 import app.caboose.cards.FactCards
@@ -204,7 +206,43 @@ class AnswerCardsUiTest {
         page.waitUntil(5_000) { (Links.wanted.value as? Place.Folder)?.id == c.rows[2].folder.toLong() }
     }
 
+    private fun tapOn(label: String) = page.onAllNodes(hasText("$label, $BANK") or hasContentDescription("$label, $BANK")).onFirst().performScrollTo().performClick()
+    private fun asks() = page.onAllNodesWithTag("memory-offer").fetchSemanticsNodes().isNotEmpty()
+    private fun offers(text: String, from: String) {
+        answer("How much is the rent?", "The rent is 980 euros a month.")
+        runBlocking { AppDb.get(app).dao().insert(Message(conversationId = CHAT, role = "system", kind = MemoryOffer.KIND, content = MemoryOffer(text, "home", from).encode(), createdAt = now - 30_000)) }
+        open("The rent is 980 euros a month."); page.waitUntil(10_000) { asks() }
+    }
+    private fun known(text: String) = runBlocking { AppDb.get(app).dao().memoriesOnce().filter { it.text == text } }
+
+    @Test fun aFactOfAPhotoIsKeptOnlyWithATap() {
+        try {
+            offers(BANK, "a photo"); waits("From a photo, not from you")
+            tapOn(MemoryOffer.NOT)
+            page.waitUntil(5_000) { !asks() }
+            assertEquals(0, known(BANK).size)
+            offers(BANK, "a photo")
+            tapOn(MemoryOffer.YES); waits("Undo")
+            assertEquals(1, known(BANK).size)
+            page.onNodeWithText("Undo").performScrollTo().performClick()
+            page.waitUntil(5_000) { known(BANK).isEmpty() }
+        } finally { runBlocking { known(BANK).forEach { AppDb.get(app).dao().deleteMemory(it.id) } } }
+    }
+
     // ---- pictures ----
+
+    private fun offerPictures(scale: Float, size: String) {
+        if (!shots) return
+        fontScale(scale)
+        for ((name, text, from) in listOf(Triple("offer", BANK, "a photo"), Triple("offer-long", "Goes to the Kindergartenelternbeiratssitzung with the Hollingsworth-Featherstonehaugh family every second Tuesday", "what was read in this chat"))) {
+            theme = "light"; offers(text, from)
+            page.onNodeWithTag("memory-offer").performScrollTo()
+            for (t in listOf("light", "dark")) { page.runOnIdle { theme = t }; shot("android-$name-$t-$size") }
+            if (page.onAllNodesWithContentDescription("To the newest message").fetchSemanticsNodes().isNotEmpty()) { page.onNodeWithContentDescription("To the newest message").performClick(); page.waitForIdle(); shot("android-$name-end-dark-$size") }
+        }
+    }
+    @Test fun offerShotsNormal() = offerPictures(1f, "normal")
+    @Test fun offerShotsLargest() = offerPictures(2f, "largest")
 
     private fun pictures(scale: Float, size: String) {
         if (!shots) return
@@ -244,5 +282,5 @@ class AnswerCardsUiTest {
     @Test fun shotsNormal() = pictures(1f, "normal")
     @Test fun shotsLargest() = pictures(2f, "largest")
 
-    private companion object { const val CHAT = "cards-test"; const val CAKE = "Take the cake out of the freezer"; const val TRIP = "Tarn Island, 29 to 31 Dec"; const val HEALTH = "Dr Marlow" }
+    private companion object { const val CHAT = "cards-test"; const val BANK = "Pays the rent to a new account at Kornmark Bank"; const val CAKE = "Take the cake out of the freezer"; const val TRIP = "Tarn Island, 29 to 31 Dec"; const val HEALTH = "Dr Marlow" }
 }

@@ -163,6 +163,11 @@ object AboutMe {
     const val FORGOT = "Not kept: the user deleted something from About me in this chat. Save something from it only when they ask to remember it."
     const val OFF = "Not kept: About me is turned off. The user can turn it on in About me."
     const val PRIVATE = "Not kept: this chat is about private notes, and About me goes with every chat."
+    /** The fact is not the person's, see [Outside]. It is no error: the app asks them under the answer. */
+    fun offered(from: String) = "$UNKEPT yet: it is from $from, and the user did not say it or ask to remember it. The app asks them under your answer whether to keep it. Do not say that it is kept, noted or saved, and do not ask about it."
+    private const val UNKEPT = "Not kept"
+    /** Whether a call of [tool] ended without anything kept, so that an answer that says otherwise is wrong. [told] is what the model or the step got. */
+    fun unkept(tool: String, told: String) = StepWords.name(tool) == "memory_save" && told.startsWith(UNKEPT)
     const val KNOWN_ALREADY = "Already in About me: "
     const val KEPT = "Kept in About me on this phone: "
 

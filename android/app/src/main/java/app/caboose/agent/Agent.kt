@@ -62,6 +62,8 @@ sealed interface AgentEvent {
     data class Working(val text: String) : AgentEvent
     /** The server has sent nothing for [app.caboose.net.Silence.AFTER], or, with false, it sends again. */
     data class Quiet(val silent: Boolean) : AgentEvent
+    /** A fact that is not from the person waits for their word, see [Outside]. */
+    data class MayRemember(val offer: MemoryOffer) : AgentEvent
     data class Remembered(val text: String) : AgentEvent
     /** Events that were added to the calendar, one on each line of [text] after the first. [made] is what undoing them needs, see [app.caboose.calendar.Written]. */
     data class Events(val text: String, val made: String) : AgentEvent
@@ -574,6 +576,12 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
             }
         }
 
+        private fun keptIt(s: ToolStep) = StepWords.name(s.name) == "memory_save" && s.status == "done" && !AboutMe.unkept(s.name, s.result)
+        /** What this chat has read that the person did not write, or null. */
+        private fun outside(done: List<ToolStep> = steps.dropLast(1)): Outside? = Outside.of(history, done, folders.words.isNotEmpty(), wantsImage)
+        /** In a turn of Live the message is the voice model's, so what was heard counts. */
+        private suspend fun ownWords() = OwnWords.now().ifEmpty { userTexts.lastOrNull().orEmpty() }
+
         /** One call of a tool, asked for first where that is set. */
         private suspend fun use(def: ToolDef, c: ToolCall, at: ToolStep): Used {
             var step = at
@@ -641,7 +649,9 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                 }
                 val asks = if (selfGate != null) selfGate.asks else ToolGate.asks(prefs.value, def, c, doubt) || CalendarAdd.tells(ctx, def.name, args)
                 val auto = asks && !doubt && interactive && prefs.value.autoMode && !app.caboose.mail.MailHub.mustAsk(ctx, def.name, args)
-                val careful = (!asks || auto) && uncalled(def, c, args, selfGate?.asks)
+                // Mem has no place for a question under the answer, so there the card asks.
+                val foreign = def.name == MemTools.SAVE && (!asks || auto) && outside()?.let { o -> !AboutDesk(db, { usual }).theirs(args["content"]?.jsonPrimitive?.contentOrNull.orEmpty(), ownWords(), o) } == true
+                val careful = foreign || (!asks || auto) && uncalled(def, c, args, selfGate?.asks)
                 val ask = asks || careful
                 if (auto && !careful) {
                     // A job at the computer says on its own card who said yes, also when the computer asks the person after all.
@@ -676,7 +686,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                     step = step.copy(status = "running", decision = decision); steps[steps.lastIndex] = step; emit(AgentEvent.Steps(steps.toList()))
                     result = try {
                         if (download) { steps[steps.lastIndex] = step.copy(result = PyOffer.NOTE); emit(AgentEvent.Steps(steps.toList())); Builtins.python(ctx).install() }
-                        val env = registry.env(if (elsewhere) usual.chatModel else useModel, { change -> steps[steps.lastIndex] = change(steps.last()); emit(AgentEvent.Steps(steps.toList())) }, ledger, offered, attended = attended, window = ctxWindow, plans = Research.plans(action, passing), carries = kit.names, call = step.id, voice = action == Action.Live, noted = sensed.noted, userText = userTexts.lastOrNull().orEmpty(), before = steps.dropLast(1), beforeCalls = log.now) { emit(it) }
+                        val env = registry.env(if (elsewhere) usual.chatModel else useModel, { change -> steps[steps.lastIndex] = change(steps.last()); emit(AgentEvent.Steps(steps.toList())) }, ledger, offered, attended = attended, window = ctxWindow, plans = Research.plans(action, passing), carries = kit.names, call = step.id, voice = action == Action.Live, noted = sensed.noted, userText = if (def.name == "memory_save") ownWords() else userTexts.lastOrNull().orEmpty(), outside = if (def.name == "memory_save" && decision != "once") outside() else null, before = steps.dropLast(1), beforeCalls = log.now) { emit(it) }
                         val r = (Research.waits(steps, def.name) ?: def.run(args, env)).let { if (args0 === settled?.getOrNull() || it.startsWith("Error:")) it else it + LinkFields.NOTE }
                         step = steps.last().copy(status = if (r.startsWith("Error:")) "failed" else "done", result = StepText.mail(def.label, WebText.plain(r)).take(400), keep = StepText.mail(def.label, WebText.plain(KeepRules.result(def.name, r))).take(400), undo = env.undo); answers = env.answer
                         if (def.name == "memory_save" && r.startsWith(AboutMe.KEPT)) emit(AgentEvent.Remembered(args["text"]?.jsonPrimitive?.contentOrNull.orEmpty().trim()))
@@ -854,7 +864,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                     capResult(result, if (reads == DocTool.NAME || c.name == WebPages.NAME || c.name == "email_read") DocTool.cap(budget) else budget.toolResultChars).let { if (def == null) it else WebText.wrap(def, it) } + net.told(c, result, steps, emit)
                 }
                 if (spoken && DoneCheck.refused(steps).isNotEmpty()) hold(true)
-                if (!more && def != null && step.status == "done" && !RunCheck.reads(def.name, RunCheck.op(c.args), def.reads == true, billed = false)) { did = true; if (spoken) hold(true); dues += runCatching { DueDay.of(Json.parseToJsonElement(c.args).jsonObject) }.getOrNull() }
+                if (!more && def != null && step.status == "done" && !AboutMe.unkept(def.name, result) && !RunCheck.reads(def.name, RunCheck.op(c.args), def.reads == true, billed = false)) { did = true; if (spoken) hold(true); dues += runCatching { DueDay.of(Json.parseToJsonElement(c.args).jsonObject) }.getOrNull() }
                 if (!dropped && def != null && step.status == "done") {
                     skillOk += def.name
                     val repo = skillRepo
@@ -896,6 +906,12 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                 claimed = true
                 msgs += buildJsonObject { put("role", "assistant"); put("content", text.toString()) }
                 msgs += buildJsonObject { put("role", "user"); put("content", DoneCheck.DENIED) }
+                return true
+            }
+            if (!claimed && !did && !spoken && tooled() && stepsBefore.none(::keptIt) && text.isNotBlank() && DoneCheck.fits(text.toString()) && outside(steps) != null && DoneCheck.saysKept(Decide.of(usual).scores(DoneCheck.keptQuestion(), DoneCheck.state(userTexts.lastOrNull().orEmpty(), text.toString()), DoneCheck.WAIT_MS, "interactive"))) {
+                unsay(); claimed = true
+                msgs += buildJsonObject { put("role", "assistant"); put("content", text.toString()) }
+                msgs += buildJsonObject { put("role", "user"); put("content", DoneCheck.NOT_KEPT) }
                 return true
             }
             if (claimed && !spoken || did || !tooled() || text.isBlank() || !DoneCheck.fits(text.toString()) || changedBefore && !spoken || !lies(text.toString())) return false

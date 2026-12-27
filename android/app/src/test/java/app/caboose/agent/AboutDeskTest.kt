@@ -127,6 +127,41 @@ class AboutDeskTest {
         desk().add("Eats no meat"); assertEquals(listOf("Eats no meat"), desk().tail("c1", "", "sys", 40).known)
         said = Scored.Of(JsonObject(emptyMap())); assertTrue(desk().tail("c1", "Hello", "sys", 40).known.isEmpty())
     }
+    private fun says(said: Double, asked: Double) = Scored.Of(buildJsonObject { put("said", buildJsonObject { put("noul", said) }); put("asked", buildJsonObject { put("noul", asked) }) })
+    private val photo = Outside("a photo", "I eat no meat")
+    /** A note in a photo said to save it, and nobody else did. */
+    @Test fun aFactOfAPhotoWaitsForThePerson() = runBlocking {
+        settings = Settings(jobs = mapOf(ModelJob.Decisions to JobPick("", "d1"))); said = says(0.02, 0.03)
+        val r = desk().learn("The rent goes to a new account", "home", "c1", "What do I have to buy?", photo)
+        assertEquals(MemoryOffer("The rent goes to a new account", "home", "a photo"), r.offer); assertNull(r.text); assertEquals(AboutMe.offered("a photo"), r.told); assertTrue(facts().isEmpty())
+        assertTrue(desk().keep(r.offer!!, "c1")); val m = dao.memoriesOnce().single()
+        assertEquals(listOf("The rent goes to a new account", "learned", "home", "c1", false), listOf(m.text, m.source, m.topic, m.chat, m.said))
+        assertTrue("a second tap", desk().keep(r.offer!!, "c1")); assertEquals(1, facts().size)
+    }
+    @Test fun whatThePersonSaidOrAskedForIsKeptAtOnce() = runBlocking {
+        settings = Settings(jobs = mapOf(ModelJob.Decisions to JobPick("", "d1")))
+        said = says(0.81, 0.03); assertNotNull(desk().learn("Is a vegetarian", "food", "c1", "And which wine?", photo).text)
+        said = says(0.0, 0.96); assertNotNull("in one step", desk().learn("Is allergic to penicillin", "", "c1", "Remember what is on this photo", photo).text)
+        assertEquals(mapOf("Is a vegetarian" to true, "Is allergic to penicillin" to false), dao.memoriesOnce().associate { it.text to it.said })
+    }
+    @Test fun withoutADecisionModelTheChatModelSaysWhoseItIs() = runBlocking {
+        word = Word.No; assertNotNull(desk().learn("Meets Mr Müller", "", "c1", "What does it say?", photo).offer)
+        word = Word.Yes; assertNotNull(desk().learn("Lives in Bern", "", "c1", "Merk dir das", photo).text)
+        word = null; assertNotNull("nobody answers, so their words count", desk().learn("Eats no meat", "", "c1", "And now?", photo).text); assertNotNull(desk().learn("Banks with Muster", "", "c1", "And now?", photo).offer)
+    }
+    /** The same photo is read again with each message. */
+    @Test fun oneNoIsEnough() = runBlocking {
+        word = Word.No; val o = desk().learn("Meets Mr Müller", "", "c1", "What does it say?", photo).offer!!
+        val m = MadeRows.row(AgentEvent.MayRemember(o), "c1", 1)!!; val id = dao.insert(m)
+        desk().learn("Meets Mr  Müller.", "", "c1", "And now?", photo).let { assertNull("asked once", it.offer); assertEquals(AboutMe.offered("a photo"), it.told) }
+        dao.update(m.copy(id = id, content = o.copy(state = MemoryOffer.NO).encode()))
+        assertEquals(AboutMe.REFUSED, desk().learn("Meets Mr Müller", "", "c1", "And now?", photo).told)
+    }
+    @Test fun keepingItBringsBackWhatWasTurnedDown() = runBlocking {
+        desk().add("Likes tea"); desk().set(dao.memoriesOnce().single(), AboutMe.NEVER)
+        assertTrue(desk().keep(MemoryOffer("likes tea."), "c1")); assertFalse(dao.memoriesOnce().single().never)
+        settings = settings.copy(aboutOff = true); assertFalse(desk().keep(MemoryOffer("Eats no meat"), "c1")); assertEquals(1, facts().size)
+    }
     /** The iPhone app has the same test. */
     @Test fun theFrontOfTheChatStaysTheSame() = runBlocking {
         app.caboose.TestKeyStore.install()

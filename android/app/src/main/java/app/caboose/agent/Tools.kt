@@ -87,6 +87,8 @@ class ToolEnv(
     val voice: Boolean = false,
     /** The newest user message, so that a model may be picked only when the person named it. */
     val userText: String = "",
+    /** Set for a fact to keep, when the chat has read words of others and the person did not agree to this call on a card. */
+    val outside: Outside? = null,
     /** The user asks for their own notes about somebody, see [Sensor.NOTED]. */
     val noted: Boolean? = null,
     /** A run that Caboose started by itself. Unlike [attended] it is false for a part of a job that a person asked for. */
@@ -268,7 +270,10 @@ object Builtins {
             obj("text" to "The fact", "topic" to AboutMe.TOPIC_PARAM, required = listOf("text")), "local", "auto", "Built in") { a, env ->
             val t = a.str("text").trim()
             if (t.isEmpty()) throw RhException("Nothing to remember.")
-            AboutDesk(env.db, { env.prefs.value }).learn(t, a.str("topic"), env.chat, env.userText).told
+            AboutDesk(env.db, { env.prefs.value }).learn(t, a.str("topic"), env.chat, env.userText, env.outside).also { k ->
+                if (AboutMe.unkept("memory_save", k.told)) env.step { it.copy(acted = false) }
+                k.offer?.let { env.show(AgentEvent.MayRemember(it)) }
+            }.told
         },
         ToolDef("memory_search", "memory.search", "Search what is remembered about the user.",
             obj("query" to "Words to look for"), "read", "auto", "Built in") { a, env ->
@@ -357,7 +362,7 @@ class ToolRegistry(private val ctx: Context, private val db: AppDb = AppDb.get(c
     private val servers = shared(auth, db)
     val env get() = ToolEnv(ctx, db, prefs, { }, temporary = temporary, tempDir = tempDir)
 
-    fun env(model: String = "", step: suspend ((ToolStep) -> ToolStep) -> Unit = {}, chat: String = "", tools: List<ToolDef> = emptyList(), attended: Boolean = true, window: Int = 0, plans: Boolean = false, carries: Set<String> = emptySet(), call: String = "", voice: Boolean = false, userText: String = "", noted: Boolean? = null, before: List<ToolStep> = emptyList(), beforeCalls: List<KeptCall> = emptyList(), show: suspend (AgentEvent) -> Unit) = ToolEnv(ctx, db, prefs, show, model, step, temporary, tempDir, chat, tools, attended, window, plans = plans, carries = carries, call = call, voice = voice, userText = userText, noted = noted, alone = !attended, before = before, beforeCalls = beforeCalls)
+    fun env(model: String = "", step: suspend ((ToolStep) -> ToolStep) -> Unit = {}, chat: String = "", tools: List<ToolDef> = emptyList(), attended: Boolean = true, window: Int = 0, plans: Boolean = false, carries: Set<String> = emptySet(), call: String = "", voice: Boolean = false, userText: String = "", outside: Outside? = null, noted: Boolean? = null, before: List<ToolStep> = emptyList(), beforeCalls: List<KeptCall> = emptyList(), show: suspend (AgentEvent) -> Unit) = ToolEnv(ctx, db, prefs, show, model, step, temporary, tempDir, chat, tools, attended, window, plans = plans, carries = carries, call = call, voice = voice, userText = userText, outside = outside, noted = noted, alone = !attended, before = before, beforeCalls = beforeCalls)
 
     fun forget(id: Long) = servers.forget(id)
     suspend fun mcpTools(s: McpServer, refresh: Boolean = false): List<McpTool> = servers.list(s, refresh)

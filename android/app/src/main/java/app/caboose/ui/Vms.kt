@@ -723,6 +723,7 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
         private var steps: List<ToolStep> = emptyList()
         private var done: AgentEvent.Finished? = null
         private val remembered = mutableListOf<String>()
+        private val offers = mutableListOf<MemoryOffer>()
         private val cards = mutableListOf<AgentEvent.Card>()
         private var plan: String? = null
         val cost = CostMeter()
@@ -754,6 +755,7 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
                 is AgentEvent.Quiet -> s.live.update { (it ?: LiveTurn()).copy(quiet = ev.silent) }
                 is AgentEvent.Hold -> {}
                 is AgentEvent.Remembered -> remembered += ev.text
+                is AgentEvent.MayRemember -> offers += ev.offer
                 is AgentEvent.Kept -> s.live.update { (it ?: LiveTurn()).copy(kept = ev.log) }
                 is AgentEvent.Card -> cards.put(ev)
                 is AgentEvent.Writing -> { s.live.update { (it ?: LiveTurn()).wrote(ev.doc) }; papers.wrote(id, ev.doc) }
@@ -792,6 +794,7 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
             selfCards.values.forEach { c -> s.dao.insert(Message(conversationId = id, role = "system", content = c, createdAt = System.currentTimeMillis(), kind = SelfHelp.KIND)) }
             s.turn.told(some = !failed, whole = done != null, cut = fault != null || cut != null)
             remembered.forEach { s.dao.insert(Message(conversationId = id, role = "system", content = it, createdAt = System.currentTimeMillis(), kind = "memory")) }
+            offers.distinctBy { AboutMe.flat(it.text) }.forEach { MadeRows.row(AgentEvent.MayRemember(it), id, System.currentTimeMillis())?.let { m -> s.dao.insert(m) } }
             plan?.let { q -> openPlan(id, ResearchPrep.cutWithoutSplit(q.trim(), 500), given = ResearchPrep.addresses(q)) }
             // Last, so it is the end of the thread and its Try again shows. An added answer has a card of its own, see [again].
             if (added != null) return
@@ -1608,6 +1611,15 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
         viewModelScope.launch(Dispatchers.IO) { app.caboose.agent.AboutDesk(ctx).undo(m.content, m.conversationId); dao.deleteMessage(m.id) }
     }
 
+    /** What the person says to **Remember this?**. Kept, it is the same note with **Undo** as any other. */
+    fun answerOffer(m: Message, keep: Boolean) {
+        val o = MemoryOffer.of(m) ?: return
+        viewModelScope.launch(Dispatchers.IO) {
+            if (!keep) { dao.update(m.copy(content = o.copy(state = MemoryOffer.NO).encode())); return@launch }
+            if (app.caboose.agent.AboutDesk(ctx).keep(o, m.conversationId)) dao.update(m.copy(content = o.text, kind = "memory")) else notice.tryEmit("About me is off. Turn it on under Chats, About me.")
+        }
+    }
+
     /** True while **Keep track of this** can lead to a folder, see [keepTrack]. */
     fun tracks() = app.caboose.folders.FolderDesk.offered(ctx)
 
@@ -2035,7 +2047,7 @@ class LiveVm(app: Application) : AndroidViewModel(app) {
                     is AgentEvent.Hold -> { voice.patient = ev.on || thinksAloud; voice.add("") }
                     is AgentEvent.Steps -> { steps.value = ev.steps; gate.update { g -> g?.takeUnless { it.decide.isCompleted } } }
                     is AgentEvent.Gate -> { gate.value = GateReq(ev.step, ev.summary, ev.decide, ev.tool, ev.yes, ev.picks, ev.saves, ev.own, ev.work, ev.secret); Away.ask(ev, Away.front.map { !it }, id, here?.turn?.temporary == true, live = true) }
-                    is AgentEvent.Image, is AgentEvent.Clip, is AgentEvent.Remembered, is AgentEvent.Events, is AgentEvent.AtComputer, is AgentEvent.Bill, is AgentEvent.Letter, is AgentEvent.ShopDraft, is AgentEvent.ShopListing, is AgentEvent.ShopIdeas -> MadeRows.row(ev, id, System.currentTimeMillis())?.let { dao.insert(it) }
+                    is AgentEvent.Image, is AgentEvent.Clip, is AgentEvent.Remembered, is AgentEvent.MayRemember, is AgentEvent.Events, is AgentEvent.AtComputer, is AgentEvent.Bill, is AgentEvent.Letter, is AgentEvent.ShopDraft, is AgentEvent.ShopListing, is AgentEvent.ShopIdeas -> MadeRows.row(ev, id, System.currentTimeMillis())?.let { dao.insert(it) }
                     is AgentEvent.SelfHelp -> MadeRows.row(ev, id, System.currentTimeMillis())?.let { dao.insert(it) }
                     is AgentEvent.Offer -> if (ev.late) folders += ev else MadeRows.row(ev, id, System.currentTimeMillis())?.let { folder.value = it.copy(id = dao.insert(it)) }
                     is AgentEvent.Card -> cards.put(ev)

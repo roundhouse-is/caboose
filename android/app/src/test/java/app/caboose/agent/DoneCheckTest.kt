@@ -11,7 +11,7 @@ class DoneCheckTest {
     private fun options(k: String) = v[k]!!.jsonObject.mapValues { it.value.jsonPrimitive.content }
 
     @Test fun theWordsAreTheSameOnBothPhones() {
-        assertEquals(listOf("wants", "says", "again", "denied", "plain", "word").map { v[it]!!.jsonPrimitive.content }, listOf(DoneCheck.WANTS, DoneCheck.SAYS, DoneCheck.AGAIN, DoneCheck.DENIED, DoneCheck.PLAIN, DoneCheck.WORD))
+        assertEquals(listOf("wants", "says", "again", "denied", "plain", "word", "kept", "notKept").map { v[it]!!.jsonPrimitive.content }, listOf(DoneCheck.WANTS, DoneCheck.SAYS, DoneCheck.AGAIN, DoneCheck.DENIED, DoneCheck.PLAIN, DoneCheck.WORD, DoneCheck.KEPT, DoneCheck.NOT_KEPT))
         assertEquals(listOf("refused", "refusedWord", "stands").map { v[it]!!.jsonPrimitive.content }, listOf(DoneCheck.REFUSED, DoneCheck.REFUSED_WORD, DoneCheck.STANDS)); assertEquals(options("refusedOptions"), DoneCheck.REFUSED_OPTIONS)
         assertEquals(options("wantsOptions"), DoneCheck.WANTS_OPTIONS); assertEquals(options("saysOptions"), DoneCheck.SAYS_OPTIONS)
         assertEquals(v["wish"]!!.jsonPrimitive.content, DoneCheck.WISH)

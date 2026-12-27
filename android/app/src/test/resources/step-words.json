@@ -31,6 +31,7 @@
     { "say": "A mail that was not moved: several folders fit", "tool": "folder", "args": { "action": "move", "mail": "1-i12345", "to": "Trips" }, "acted": false, "done": "Asked to move the mail \"Your ticket to Kornmark\" to \"Trips\"", "going": "Move the mail \"Your ticket to Kornmark\" to \"Trips\"" },
     { "say": "The same mail once it was", "tool": "folder", "args": { "action": "move", "mail": "1-i12345", "to": "Trips" }, "done": "Moved the mail \"Your ticket to Kornmark\" to \"Trips\"" },
     { "say": "Nothing was noted", "tool": "folder", "args": { "action": "note", "words": "They call on Friday" }, "acted": false, "done": "Asked to note \"They call on Friday\"" },
+    { "say": "A fact from a photo waits for the person", "tool": "memory_save", "args": { "text": "Eats no meat" }, "acted": false, "done": "Asked to remember \"Eats no meat\"", "going": "Remember \"Eats no meat\"" },
     { "say": "Nothing was taken back", "tool": "folder", "args": { "action": "undo" }, "acted": false, "done": "Asked to take back the last change" },
     { "say": "Reading changes nothing, so it was done", "tool": "folder", "args": { "action": "read", "name": "Winter trip" }, "acted": false, "done": "Read the folder \"Winter trip\"" },
     { "say": "A day is planned", "tool": "folder", "args": { "action": "plan", "name": "Coast trip", "day": "2027-04-13", "words": "a walk" }, "done": "Planned a day of \"Coast trip\"" },

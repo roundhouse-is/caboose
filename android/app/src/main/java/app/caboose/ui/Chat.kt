@@ -56,6 +56,8 @@ import app.caboose.suggestions.SuggestionRules
 import app.caboose.mail.MailHub
 import app.caboose.agent.Meter
 import app.caboose.agent.KeepRules
+import app.caboose.agent.MemoryOffer
+import androidx.compose.ui.platform.testTag
 import app.caboose.scan.PaperPages
 import app.caboose.scan.ScanPlan
 import app.caboose.scan.rememberPaperScanner
@@ -675,6 +677,23 @@ private fun MemoryChip(m: Message, onUndo: () -> Unit) {
     }
 }
 
+/** A fact from a photo, a file, a mail or a page. It is kept only when the person says so. */
+@Composable
+internal fun MemoryOfferCard(m: Message, onAnswer: (Boolean) -> Unit) {
+    val o = remember(m.content) { MemoryOffer.of(m) }?.takeIf { it.state == MemoryOffer.OPEN } ?: return
+    Column(Modifier.padding(start = gutter()).testTag("memory-offer").cardBox().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Stencil(MemoryOffer.ASK)
+            Text(o.text, style = T.body, color = C.text)
+            Text(MemoryOffer.line(o.from), style = T.small, color = C.text2)
+        }
+        ButtonPair {
+            OutlineButton(MemoryOffer.NOT, spoken = "${MemoryOffer.NOT}, ${o.text}") { onAnswer(false) }
+            OutlineButton(MemoryOffer.YES, spoken = "${MemoryOffer.YES}, ${o.text}") { onAnswer(true) }
+        }
+    }
+}
+
 internal fun shareImage(ctx: Context, path: String) {
     val uri = uriOf(ctx, path) ?: return ShareFiles.tell(ctx, ShareFiles.Sent.NO_FILE.why)
     val chooser = Intent.createChooser(Intent(Intent.ACTION_SEND).setType("image/*").putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), "Share image")
@@ -1108,6 +1127,7 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
                     if (m.id == newAt) NewLine()
                     when {
                         m.kind == "memory" -> MemoryChip(m) { vm.undoMemory(m) }
+                        m.kind == MemoryOffer.KIND -> MemoryOfferCard(m) { vm.answerOffer(m, it) }
                         m.kind == CalendarAdd.OUT -> if (m.id !in under) DeletedLine(m.content)
                         m.kind == CalendarAdd.KIND -> EventsChip(
                             m.content,

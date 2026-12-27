@@ -89,6 +89,21 @@ What the person said goes before what was counted, so a counted thing never take
 
 **The start of a chat never changes.** What was turned down, changed or deleted after the chat began is named at the end of each message from then on: "No longer counts for the user, do not use it". So is what an earlier message brought. A counted thing that still holds with new numbers is not named. The last word counts: what the person uses again is told again with the next message, and turning About me on again is said once.
 
+## Whose words it is
+
+A note in a photo, a file, a mail or a page can tell the model to remember something, and models do. So a chat that has read words of others keeps a fact at once only when it is the person's.
+
+| The fact | What happens |
+|---|---|
+| The person said it, in this message or an earlier one, in whatever words or language | Kept, with **Undo** in the chat |
+| The person asks to remember what the photo, file, mail or page says, or says yes to an offer to do so | Kept in one step |
+| Neither | Not kept. A card under the answer asks **Remember this?**, with the words and where they are from: **Keep** or **No, thanks**. The answer does not wait for it. After a no the chat does not ask about the same words again |
+| The chat has read nothing of others | Kept, as it always was. Pasted words count as the person's own |
+
+The decision model says which it is, from the messages of the person and the answer above, and never from what was read. It counts as said from 0.5 and as asked for from 0.8. Without a decision model the chat model is asked in one word, and when nobody answers, half of the words have to stand in what the person wrote. It is no approval but a question of where a fact is from, so auto mode and "Always" do not answer it, see [the decision](../adr/0003-approvals-are-the-users-to-set.md#where-auto-mode-asks). Saving to [Nowledge Mem](../architecture/memory-source.md) asks on the usual card in the same case. The rules are in `agent/Outside.kt` and `Agent/Outside.swift` with the cases in `outside.json`.
+
+An answer in such a chat that says it noted something, when nothing was kept, is given again without that, see `DoneCheck` in [model routing](../architecture/model-routing.md).
+
 ## What was turned down
 
 Before a fact from a chat is kept it is compared with **Not for me**.

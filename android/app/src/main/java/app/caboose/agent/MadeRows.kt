@@ -12,6 +12,7 @@ object MadeRows {
         is AgentEvent.Image -> Message(conversationId = conv, role = "assistant", content = ev.prompt, createdAt = now, kind = "image", mediaPath = ev.path.ifEmpty { null }, model = ev.model, tiles = ev.tiles, made = ev.made)
         is AgentEvent.Clip -> Message(conversationId = conv, role = "assistant", content = ev.text, createdAt = now, kind = "audio", mediaPath = ev.path, made = ev.made)
         is AgentEvent.Remembered -> Message(conversationId = conv, role = "system", content = ev.text, createdAt = now, kind = "memory")
+        is AgentEvent.MayRemember -> Message(conversationId = conv, role = "system", content = ev.offer.encode(), createdAt = now, kind = MemoryOffer.KIND)
         is AgentEvent.Events -> Message(conversationId = conv, role = "system", content = ev.text, createdAt = now, kind = app.caboose.calendar.CalendarAdd.KIND, made = ev.made)
         is AgentEvent.Offer -> Message(conversationId = conv, role = "system", content = ev.card, createdAt = now, kind = app.caboose.folders.FolderTool.KIND, made = ev.call.ifEmpty { null })
         is AgentEvent.Doc -> ev.card.row(conv, now)

@@ -59,24 +59,31 @@ class AboutDesk(private val db: AppDb, private val s: () -> Settings,
 
     // ---- what a chat wants to keep ----
 
-    data class Kept(val told: String, /** The words of the new thing, or null when nothing new is there. */ val text: String?)
+    data class Kept(val told: String, /** The words of the new thing, or null when nothing new is there. */ val text: String?, /** What the person is asked instead. */ val offer: MemoryOffer? = null)
 
-    /** A fact that the model of [chat] wants to keep. [message] is what the person wrote last. */
-    suspend fun learn(fact: String, topic: String, chat: String, message: String, now: Long = System.currentTimeMillis()): Kept = lock.withLock {
+    /** A fact that the model of [chat] wants to keep. [message] is what the person wrote last. With [outside] the fact may be from others: then only what the person said or asked for is kept at once. */
+    suspend fun learn(fact: String, topic: String, chat: String, message: String, outside: Outside? = null, now: Long = System.currentTimeMillis()): Kept = lock.withLock {
         if (s().aboutOff) return Kept(AboutMe.OFF, null)
         if (app.caboose.folders.PrivateNotes.of(dao.conversation(chat)) > 0) return Kept(AboutMe.PRIVATE, null)
         val all = dao.memoriesOnce(); val flat = AboutMe.flat(fact)
         all.firstOrNull { !it.never && AboutMe.flat(it.text) == flat }?.let { return Kept(AboutMe.KNOWN_ALREADY + it.text, null) }
         val turned = all.filter { it.never }.sortedByDescending { it.chat == chat }.take(COMPARED); val forgot = dao.conversation(chat)?.forgot == true
         val guarded = turned.isNotEmpty() || forgot; val exact = turned.firstOrNull { AboutMe.flat(it.text) == flat }
-        val said = judge(fact, message, turned, guarded)
+        val said = judge(fact, message, turned, guarded, outside)
+        val own = outside == null || theirs(fact, message, outside, said)
         val asked = guarded && (said?.p("asked")?.let { it >= SURE } ?: (word(ASKED, message.take(1_500)) == Word.Yes))
         val likest = exact ?: turned.maxByOrNull { said?.p("same:${it.id}") ?: -1.0 }
         val same = if (exact != null) AboutMe.Same.Yes else if (turned.isEmpty()) AboutMe.Same.No
             else if (turned.all { said?.p("same:${it.id}") != null }) AboutMe.same(said?.p("same:${likest!!.id}")) else bySmall(fact, turned)
         val m = Memory(text = fact, source = "learned", createdAt = now, topic = AboutMe.topic(topic).takeIf { it in AboutMe.topics }.orEmpty().ifEmpty { said?.let(::sorted).orEmpty() }, chat = chat,
             said = said?.p("said")?.let { it >= SURE } ?: AboutMe.saidIn(fact, message))
-        when (AboutMe.verdict(same, asked, forgot, turned.isEmpty(), AboutMe.near(fact, chat, turned))) {
+        val verdict = AboutMe.verdict(same, asked, forgot, turned.isEmpty(), AboutMe.near(fact, chat, turned))
+        if (!own && verdict != AboutMe.Verdict.Refuse) {
+            val before = dao.messagesOnce(chat).mapNotNull(MemoryOffer::of).lastOrNull { AboutMe.flat(it.text) == flat }
+            if (before?.state == MemoryOffer.NO) return Kept(AboutMe.REFUSED, null)
+            return Kept(AboutMe.offered(outside!!.from), null, MemoryOffer(fact, m.topic, outside.from).takeIf { before == null })
+        }
+        when (verdict) {
             AboutMe.Verdict.Refuse -> Kept(if (forgot && same != AboutMe.Same.Yes) AboutMe.FORGOT else AboutMe.REFUSED, null)
             // The words of the person stand in the place of what was turned down. Where no model names it, that stays where it is.
             AboutMe.Verdict.Back -> { val old = likest?.takeIf { it === exact || said != null }; if (old != null) dao.update(m.copy(id = old.id, key = old.key, topic = m.topic.ifEmpty { old.topic })) else dao.insert(m); Kept(AboutMe.KEPT + fact, fact) }
@@ -84,15 +91,20 @@ class AboutDesk(private val db: AppDb, private val s: () -> Settings,
         }
     }
 
-    private suspend fun judge(fact: String, message: String, turned: List<Memory>, guarded: Boolean): Scored.Of? {
+    /** Whether [fact] is from the person and not from what the chat has read. */
+    suspend fun theirs(fact: String, message: String, outside: Outside): Boolean = theirs(fact, message, outside, if (tells(s())) ask(Outside.questions(fact), outside.state(message), LEARN_MS) as? Scored.Of else null)
+    private suspend fun theirs(fact: String, message: String, outside: Outside, said: Scored.Of?): Boolean = Outside.theirs(said?.p("said"), said?.p("asked"))
+        ?: when (word(Outside.either(fact), outside.state(message).toString())) { Word.Yes -> true; Word.No, Word.Unsure -> false; else -> AboutMe.saidIn(fact, message + "\n" + outside.earlier) }
+
+    private suspend fun judge(fact: String, message: String, turned: List<Memory>, guarded: Boolean, outside: Outside?): Scored.Of? {
         if (!tells(s())) return null
         val q = buildJsonObject {
             put("said", Decide.noul("Does the user themselves say this in their message, in whatever words or language: \"${fact.take(300)}\"?"))
             put("topic", topicOf(fact))
-            if (guarded) put("asked", Decide.noul(ASKED))
+            if (outside != null) Outside.questions(fact).forEach { (k, v) -> put(k, v) } else if (guarded) put("asked", Decide.noul(ASKED))
             turned.forEach { put("same:${it.id}", Decide.noul("Do these two say the same about a person? One: \"${it.text.take(300)}\" The other: \"${fact.take(300)}\"")) }
         }
-        return ask(q, buildJsonObject { put("message", message.take(1_500)) }, LEARN_MS) as? Scored.Of
+        return ask(q, outside?.state(message) ?: buildJsonObject { put("message", message.take(1_500)) }, LEARN_MS) as? Scored.Of
     }
     private suspend fun bySmall(fact: String, turned: List<Memory>): AboutMe.Same =
         when (word("Does the new fact say the same about a person as one of the old ones?", "New fact: $fact\nOld ones:\n" + turned.joinToString("\n") { "- ${it.text.take(300)}" })) {
@@ -100,6 +112,16 @@ class AboutDesk(private val db: AppDb, private val s: () -> Settings,
         }
 
     // ---- what the person does ----
+
+    /** The person wants to keep what they were asked about. Their word brings it back when it was turned down. False when nothing may be kept. */
+    suspend fun keep(o: MemoryOffer, chat: String, now: Long = System.currentTimeMillis()): Boolean = lock.withLock {
+        if (s().aboutOff) return false
+        val old = dao.memoriesOnce().firstOrNull { AboutMe.flat(it.text) == AboutMe.flat(o.text) }
+        if (old != null && !old.never) return true
+        val m = Memory(id = old?.id ?: 0, text = o.text, source = "learned", createdAt = now, topic = AboutMe.topic(o.topic).takeIf { it in AboutMe.topics }.orEmpty(), chat = chat)
+        if (old != null) dao.update(m.copy(key = old.key)) else dao.insert(m)
+        true
+    }
 
     /** The person writes a thing on the page. It takes the same one off Not for me. */
     suspend fun add(text: String, now: Long = System.currentTimeMillis()): Boolean = lock.withLock {

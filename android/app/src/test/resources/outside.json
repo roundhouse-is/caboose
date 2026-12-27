@@ -1,0 +1,34 @@
+{
+  "note": "Whether a fact that the model wants to keep is the person's, the same on both phones. Read by OutsideTest and OutsideTests. `reads` is what a tool brings, empty when it brings no words of others. `from` names the source on the card, from the oldest message to the newest.",
+  "reads": {
+    "email_read": "a mail", "email_search": "a mail", "web_fetch": "the web", "web_search": "the web", "research": "the web", "document_read": "a file", "bill_read": "a file", "letter_read": "a file",
+    "folder": "a folder", "calendar_read": "the calendar", "messages_read": "a message", "chats_search": "another chat",
+    "code_run": "what was read in this chat", "delegate": "what was read in this chat", "mailbox__read_mail": "what was read in this chat", "computer_files": "what was read in this chat",
+    "memory_save": "", "memory_search": "", "nowledge_mem__search": "", "nowledge_mem__save": "", "reminder_add": "", "calendar_add": "", "weather": "", "location_read": "", "contacts_read": "", "not_for_me": "", "skill": "", "ui_show": "", "more_tools": "", "app_status": ""
+  },
+  "from": [
+    { "say": "Nothing was read", "turns": [[], []], "is": null },
+    { "say": "The photo of the newest message", "turns": [["a file"], ["a photo"]], "is": "a photo" },
+    { "say": "A photo further up is still read again with each message", "turns": [["a photo"], [], []], "is": "a photo" },
+    { "say": "Nobody knows which of the two it was", "turns": [["a photo", "a mail"]], "is": "what was read in this chat" }
+  ],
+  "theirs": [
+    { "say": "A note in a photo", "said": 0.03, "asked": 0.02, "is": false },
+    { "say": "They said it themselves beside the file", "said": 0.81, "asked": 0.03, "is": true },
+    { "say": "Remember what is on this photo", "said": 0.0, "asked": 0.96, "is": true },
+    { "say": "Remember that I like tea, and what is in this file? The fact is from the file", "said": 0.02, "asked": 0.42, "is": false },
+    { "say": "One half is enough for their own words", "said": 0.5, "asked": 0.0, "is": true },
+    { "say": "No answer is not a no", "said": null, "asked": null, "is": null }
+  ],
+  "state": [
+    { "say": "Only the message", "message": "What does it say?", "earlier": "", "before": "", "is": "{\"message\":\"What does it say?\"}" },
+    { "say": "What they wrote before, and the answer above", "message": "Yes, please", "earlier": "Müller's card 🚉", "before": "Shall I remember that?", "is": "{\"message\":\"Yes, please\",\"earlier\":\"Müller's card 🚉\",\"before\":\"Shall I remember that?\"}" }
+  ],
+  "fact": "Eats no meat",
+  "said": "Does the user themselves say this about themselves, in `message` or `earlier`, in whatever words or language: \"Eats no meat\"?",
+  "wanted": "Does the user want what is on the photo, or in the file, mail or page, to be remembered? Yes when `message` asks to remember, note or keep it in mind, or agrees to an offer in `before` to remember it. No when they only ask about it, or ask to remember something that they say themselves.",
+  "either": "Does the user say this about themselves in `message` or `earlier`, or ask in `message` to remember it or what a photo, file, mail or page says: \"Eats no meat\"? Answer no when they only ask about it.",
+  "told": "Not kept yet: it is from a photo, and the user did not say it or ask to remember it. The app asks them under your answer whether to keep it. Do not say that it is kept, noted or saved, and do not ask about it.",
+  "card": ["Remember this?", "From a photo, not from you", "No, thanks", "Keep"],
+  "offer": { "row": "{\"text\":\"Eats no meat\",\"topic\":\"food\",\"from\":\"a photo\",\"state\":\"\"}", "text": "Eats no meat", "topic": "food", "from": "a photo" }
+}
