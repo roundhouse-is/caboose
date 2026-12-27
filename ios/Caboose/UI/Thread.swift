@@ -232,7 +232,7 @@ struct UnsureStep: View {
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 4) {
                 Text(step.label).voice(.strong)
-                if case let what = step.about(names), !what.isEmpty { Text(what).voice(.small, Ink.soft) }
+                if case let what = step.about(names), !what.isEmpty { Text(MailCard.breaksIn(what)).voice(.small, Ink.soft) }
                 Text(CutStep.line).voice(.body)
             }
             .fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading).accessibilityElement(children: .combine)

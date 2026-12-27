@@ -18,6 +18,8 @@ nonisolated enum MailCard {
 
     /// `address` with the only places a line may break: after the at sign and before a dot. Zero-width, so copying and reading give the address.
     static func breakable(_ address: String) -> String { address.replacingOccurrences(of: "@", with: "@\u{200B}").replacingOccurrences(of: ".", with: "\u{200B}.") }
+    /// `words` with each address in them `breakable`.
+    static func breaksIn(_ words: String) -> String { words.replacing(/[^\s@]+@[^\s@]+/) { breakable(String($0.output)) } }
 
     private static let most = 6
     private static let days = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]

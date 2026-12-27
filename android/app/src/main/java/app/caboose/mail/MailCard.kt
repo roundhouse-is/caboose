@@ -20,6 +20,10 @@ object MailCard {
     /** [address] with the only places a line may break: after the at sign and before a dot. Zero-width, so copying and reading give the address. */
     fun breakable(address: String) = address.replace("@", "@\u200b").replace(".", "\u200b.")
 
+    private val inWords = Regex("[^\\s@]+@[^\\s@]+")
+    /** [words] with each address in them [breakable]. */
+    fun breaksIn(words: String) = inWords.replace(words) { breakable(it.value) }
+
     private const val MOST = 6
     private val days = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
     private val months = listOf("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")

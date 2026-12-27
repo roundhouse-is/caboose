@@ -289,7 +289,7 @@ fun UnsureStep(step: ToolStep, onAgain: (() -> Unit)?) {
         val what = remember(step.name, step.args) { StepWords.say(step.name, step.args, false, emptyMap(), step.acted) }
         Column(Modifier.semantics(mergeDescendants = true) {}) {
             Text(ToolNames.full(step.name), style = T.bold, color = C.text)
-            if (what.isNotBlank()) Text(what, style = T.small, color = C.text2)
+            if (what.isNotBlank()) Text(app.caboose.mail.MailCard.breaksIn(what), style = T.small, color = C.text2)
             Text(CutStep.LINE, style = T.body, color = C.text, modifier = Modifier.padding(top = 4.dp))
         }
         if (onAgain != null) Box(Modifier.offset(x = (-8).dp)) { TextAction("Do it again", onClick = onAgain) }
