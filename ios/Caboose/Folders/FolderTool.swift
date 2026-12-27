@@ -160,7 +160,7 @@ enum FolderTool {
         let head = FolderAsk.about(w, news: news, checked: FolderWords.checked(f.checked)) + "\n"
         let privates = f.isPeople ? c.privates(f) : []
         let foot = f.isPeople ? StepText.forModel("Answer from this alone, in one or two sentences. The user wrote all of it down. If the answer is not in here, say that. \(privates.isEmpty ? PrivateNotes.elsewhere(c.noted()) : "")The folder is \(c.at) and opens with a tap.")
-            : StepText.forModel((w.folder.isHealth ? HealthWords.fromHere : "Answer from this alone, in one or two sentences.") + " Name where it comes from: the sender and the day of the mail, or that the user said it. Say so when an entry is not confirmed, not checked or undecided. If the answer is not in here, say that"
+            : StepText.forModel((w.folder.isHealth ? (c.room < 3_000 ? HealthWords.fromHereSmall : HealthWords.fromHere) : "Answer from this alone, in one or two sentences.") + " Name where it comes from: the sender and the day of the mail, or that the user said it. Say so when an entry is not confirmed, not checked or undecided. If the answer is not in here, say that"
             + (search.isEmpty ? ", or call this again with words to search for in its mails" : "") + ". The folder is \(c.at) and opens with a tap.")
         let left = c.room - head.count - foot.count
         let found = search.isEmpty || f.isPeople ? "" : FolderAsk.found(w, search.split { ",; ".contains($0) }.map(String.init), room: left / 2)

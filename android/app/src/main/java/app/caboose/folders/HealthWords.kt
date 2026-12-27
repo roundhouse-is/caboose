@@ -160,8 +160,12 @@ object HealthWords {
     const val RUN_BROKE = "The answer broke off. Open it to see how far it came."
     const val RUN_READY = "The result is ready. Open it to read it."
     const val LOCKED_TOOL = "Nothing was changed. With the lock on, this folder is changed on its page or in a chat begun there. Tell the user to open it in Library and ask in the box on its page."
-    /** How the model answers from a folder about health. */
-    const val FROM_HERE = "Take what is said about the user from this alone, in a few sentences and in the language of the question. About a medicine, a food or an allergy the first sentence names the risk, without a yes or no before it: first an allergy in here that fits the question, also as an ingredient or a relative, then each risk with a medicine in here that is generally known, by its name. Do not call anything safe or fine. Of a medicine where you know of no risk, say only that you cannot tell. Say of all that is not in here that it is general knowledge and not from the user's papers, and to ask the practice or the pharmacy."
+    private const val RISK = "Take what is said about the user from this alone, in a few sentences and in the language of the question. About a medicine, a food or an allergy the first sentence names the risk, without a yes or no before it: first an allergy in here that fits the question, also as an ingredient or a relative, then each risk with a medicine in here that is generally known, by its name."
+    private const val CARE = "Do not call anything safe or fine. Of a medicine where you know of no risk, say only that you cannot tell. Say of all that is not in here that it is general knowledge and not from the user's papers, and to ask the practice or the pharmacy."
+    /** How the model answers from a folder about health, in a small result, where the medicines and allergies themselves need the room. */
+    const val FROM_HERE_SMALL = "$RISK $CARE"
+    /** The same with room. */
+    const val FROM_HERE = "$RISK When an allergy in here fits, say plainly not to take or eat it. $CARE If they ask about a missed or an extra dose, say plainly what the leaflets of nearly all medicines say: no double dose to make up for a missed one, and no more than prescribed without the practice. What else to do about a missed one is in the leaflet, or the pharmacy knows it."
     const val ANSWER_READY = "Your answer is ready"
     const val EXPLAIN_PLACEHOLDER = "Explain: locked report"
 

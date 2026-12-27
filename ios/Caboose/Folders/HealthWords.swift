@@ -165,8 +165,12 @@ nonisolated enum HealthWords {
     static let lockedExplainTitle = "Explain: locked report"
     static let noticeReady = "Your answer is ready"
     static let lockReason = "Unlock Your health"
-    /// How the model answers from a folder about health.
-    static let fromHere = "Take what is said about the user from this alone, in a few sentences and in the language of the question. About a medicine, a food or an allergy the first sentence names the risk, without a yes or no before it: first an allergy in here that fits the question, also as an ingredient or a relative, then each risk with a medicine in here that is generally known, by its name. Do not call anything safe or fine. Of a medicine where you know of no risk, say only that you cannot tell. Say of all that is not in here that it is general knowledge and not from the user's papers, and to ask the practice or the pharmacy."
+    private static let risk = "Take what is said about the user from this alone, in a few sentences and in the language of the question. About a medicine, a food or an allergy the first sentence names the risk, without a yes or no before it: first an allergy in here that fits the question, also as an ingredient or a relative, then each risk with a medicine in here that is generally known, by its name."
+    private static let care = "Do not call anything safe or fine. Of a medicine where you know of no risk, say only that you cannot tell. Say of all that is not in here that it is general knowledge and not from the user's papers, and to ask the practice or the pharmacy."
+    /// How the model answers from a folder about health, in a small result, where the medicines and allergies themselves need the room.
+    static let fromHereSmall = "\(risk) \(care)"
+    /// The same with room.
+    static let fromHere = "\(risk) When an allergy in here fits, say plainly not to take or eat it. \(care) If they ask about a missed or an extra dose, say plainly what the leaflets of nearly all medicines say: no double dose to make up for a missed one, and no more than prescribed without the practice. What else to do about a missed one is in the leaflet, or the pharmacy knows it."
     /// In place of the answer of a scheduled run that read a folder under the lock.
     static let runBroke = "The answer broke off. Open it to see how far it came."
     static let runReady = "The result is ready. Open it to read it."
