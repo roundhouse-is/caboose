@@ -134,6 +134,8 @@ class FolderWork(
     internal val travel: suspend (String) -> Double? = { null },
     /** Whether a paper that names no agreement belongs to one candidate of the same kind and sender, by the decision model. Null when it has no answer. */
     internal val links: suspend (TermFact, List<String>) -> Boolean? = { _, _ -> null },
+    /** Whether a line says what to bring or to do before leaving, by the decision model. Null when it has no answer, and then the line stays. */
+    internal val brings: suspend (String) -> Boolean? = { null },
     /** Whether two bring lines of one booking ask for the same thing, by the decision model. Null when it has no answer. */
     internal val sameBring: suspend (String, String) -> Boolean? = { _, _ -> null },
     /** Keeps a copy of a file for another folder and the mail or paper there, see [FolderFiles.duplicate]. Gives its number, or 0 when it could not. */
@@ -1630,8 +1632,27 @@ class FolderWork(
                 hintRead(id)
             }
         }
+        bringAgain(id)
         numbersAgain(id, before)
         if (dao.one(id)?.said == "") { progress(0, 0); say(id) }
+    }
+
+    /**
+     * Asks once about each line of what to bring that was read before, or had no answer then, whether it is one, see [BringSame.BRINGS]. What
+     * the person wrote, corrected or confirmed is not asked about. Without an answer it waits.
+     */
+    internal suspend fun bringAgain(id: Long) {
+        if (dao.one(id)?.state != Folder.KEPT) return
+        fun open(e: FolderEntry) = TermFact.of(e)?.takeIf { it.topic == "bring" && !it.asked && e.source == FolderEntry.MAIL && e.fix.isEmpty() && !e.confirmed }
+        for (e in dao.entriesOnce(id)) {
+            val f = open(e) ?: continue; val yes = brings(f.summary) ?: return
+            writing.withLock {
+                // The person may have changed it meanwhile.
+                val now = dao.entriesOnce(id).firstOrNull { it.id == e.id }?.takeIf { open(it) == f } ?: return@withLock
+                dao.updateEntries(listOf(now.copy(plan = (if (yes) f.copy(asked = true) else f.ruled()).text())))
+                if (!yes) settled(id)
+            }
+        }
     }
 
     /**
@@ -1762,7 +1783,8 @@ class FolderWork(
             val mailsNow = dao.mailsOnce(id)
             val existingNow = FolderPapers.counted(mailsNow, dao.entriesOnce(id))
             val mailBy = mailsNow.associateBy { it.id }
-            val linked = found.map { e ->
+            val told = found.map { e -> TermFact.of(e)?.takeIf { it.topic == "bring" }?.let { f -> brings(f.summary)?.let { e.copy(plan = (if (it) f.copy(asked = true) else f.ruled()).text()) } } ?: e }
+            val linked = told.map { e ->
                 val f = TermFact.of(e) ?: return@map e
                 if (f.agreement_id.isNotBlank() || f.leg.isNotBlank()) return@map e
                 val candidates = existingNow.mapNotNull { x ->

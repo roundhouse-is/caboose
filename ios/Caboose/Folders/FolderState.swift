@@ -75,6 +75,8 @@ nonisolated struct FolderState: Sendable {
     /// `cancels` is what was said about cancelled tickets, see `FolderTold.cancels`. Nil where nobody looked: then no booking goes with its ticket,
     /// since the person may have said that it stands.
     init(_ mails: [FolderMail], _ entries: [FolderEntry], zone: TimeZone = .current, today: Day = Day(.now, .current), cancels: [CancelTold]? = nil) {
+        // Only a folder with a journey has the pages for every traveller that `BringSame.task` knows. What the person wrote or confirmed stays.
+        let travels = entries.contains { Leg.of($0)?.moves == true }
         let visible = FolderPapers.counted(mails, entries)
         let live = Self.live(visible, mails), gone = Set(live.filter(\.gone).map(\.id))
         let kept = live.filter { !gone.contains($0.id) && !($0.replaced.map(gone.contains) ?? false) }, ids = Set(kept.filter { !Self.quiet($0, mails, entries) }.map(\.id))
@@ -82,7 +84,7 @@ nonisolated struct FolderState: Sendable {
         rentalAsks = told.asks; rentalEnds = told.ends
         let asked = Set(told.asks.map(\.id)), put = Dictionary(told.entries.map { ($0.id, $0) }) { a, _ in a }
         let visibleSorted = told.entries.sorted { ($0.at, $0.id) > ($1.at, $1.id) }
-        let all = visibleSorted.filter { !Self.health($0) && !People.kinds.contains($0.kind) && $0.kind != .term && $0.kind != .closed && !Self.quiet($0, mails, entries) }
+        let all = visibleSorted.filter { !Self.health($0) && !People.kinds.contains($0.kind) && $0.kind != .term && $0.kind != .closed && !Self.quiet($0, mails, entries) && !(travels && $0.kind == .step && $0.mail > 0 && !$0.said && !$0.added && $0.fix == nil && !$0.confirmed && !$0.words.isBlank && BringSame.task($0.words).isEmpty) }
         func known(_ e: FolderEntry) -> Bool { e.kind == .number || e.kind == .person }
         free = Set(entries.filter { $0.replaced == nil }.map(\.id))
         self.mails = mails; self.zone = zone; self.today = today; self.cancels = cancels; given = visible.filter { !asked.contains($0.id) }.map { $0.kind == .plan ? put[$0.id] ?? $0 : $0 }; newest = all

@@ -110,6 +110,8 @@ struct FolderWork {
     var travel: (String) async -> Double? = { _ in nil }
     /// Whether a paper that names no agreement belongs to one candidate of the same kind and sender, by the decision model. Nil when it has no answer.
     var links: (TermFact, [String]) async -> Bool? = { _, _ in nil }
+    /// Whether a line says what to bring or to do before leaving, by the decision model. Nil when it has no answer, and then the line stays.
+    var brings: (_ line: String) async -> Bool? = { _ in nil }
     /// Whether two bring lines of one booking ask for the same thing, by the decision model. Nil when it has no answer.
     var sameBring: (_ first: String, _ second: String) async -> Bool? = { _, _ in nil }
     /// Whether a mail belongs to a folder, by the decision model. Nil when it has no answer.
@@ -1622,6 +1624,7 @@ struct FolderWork {
                 await hintRead(id)
             }
         }
+        await bringAgain(id)
         await numbersAgain(id)
         if open(id)?.said == "" { progress(0, 0); try await say(id) }
         if open(id)?.isHealth == true { try await readHealth(id) }
@@ -1643,6 +1646,23 @@ struct FolderWork {
         var any = false
         for f in store.everyFolder where f.asks { if let l = FolderBill.rechecked(f.entries, f.mails) { f.entries = l; any = true } }
         if any { save() }
+    }
+
+    /// Asks once about each line of what to bring that was read before, or had no answer then, whether it is one, see `BringSame.brings`. What the
+    /// person wrote, corrected or confirmed is not asked about. Without an answer it waits.
+    func bringAgain(_ id: UUID) async {
+        func open(_ e: FolderEntry) -> TermFact? { TermFact.of(e).flatMap { $0.topic == "bring" && !$0.asked && e.mail > 0 && !e.said && !e.added && e.fix == nil && !e.confirmed ? $0 : nil } }
+        for e in self.open(id)?.entries ?? [] {
+            guard let f = open(e) else { continue }
+            guard let yes = await brings(f.summary) else { return }
+            // The person may have changed it meanwhile, or put the folder away.
+            guard !Task.isCancelled, let cur = self.open(id) else { return }
+            guard let i = cur.entries.firstIndex(where: { $0.id == e.id }), open(cur.entries[i]) == f else { continue }
+            var g = f; g.asked = true
+            cur.entries[i].plan = (yes ? g : f.ruled).text
+            if !yes { cur.settle(zone) }
+            save()
+        }
     }
 
     /// Goes once through the numbers that an earlier version read, when register numbers, hotlines and penalties of a terms paper still counted
@@ -1918,7 +1938,8 @@ struct FolderWork {
             guard let cur = open(id) else { return }
             let existingNow = cur.entries, mailBy = Dictionary(cur.mails.map { ($0.id, $0) }) { a, _ in a }
             var linked: [FolderEntry] = []
-            for e in found {
+            for var e in found {
+                if var f = TermFact.of(e), f.topic == "bring", let yes = await brings(f.summary) { f.asked = true; e.plan = (yes ? f : f.ruled).text }
                 guard let f = TermFact.of(e), f.agreementId.isEmpty, f.leg.isEmpty else { linked.append(e); continue }
                 let candidates: [String] = existingNow.compactMap { x -> String? in
                     guard let tf = TermFact.of(x), !tf.agreementId.isEmpty, tf.agreementKind == f.agreementKind else { return nil }

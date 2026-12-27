@@ -15,6 +15,8 @@ nonisolated struct TermFact: Equatable, Sendable {
     var leg = "", item = "", label = "", summary = ""
     var detail: [String: String] = [:]
     var quote = "", termsLink = ""
+    /// The question whether it is something to bring has its answer, see `BringSame.brings`.
+    var asked = false
 
     init(agreementKind: String = "", agreementId: String = "", parties: String = "", topic: String = "", effect: String = TermFact.base, scope: String = TermFact.agreement,
          leg: String = "", item: String = "", label: String = "", summary: String = "", detail: [String: String] = [:], quote: String = "", termsLink: String = "") {
@@ -35,6 +37,7 @@ nonisolated struct TermFact: Equatable, Sendable {
             f.append(.init("detail", .object(detail.keys.sorted().map { .init($0, .string(detail[$0] ?? "")) })))
         }
         put("quote", quote); put("terms_link", termsLink)
+        if asked { f.append(.init("asked", .bool(true))) }
         return JSON.object(f).encoded
     }
 
@@ -46,12 +49,20 @@ nonisolated struct TermFact: Equatable, Sendable {
         self.init(agreementKind: s("agreement_kind"), agreementId: s("agreement_id"), parties: s("parties"), topic: s("topic"),
                   effect: s("effect").isEmpty ? Self.base : s("effect"), scope: s("scope").isEmpty ? Self.agreement : s("scope"),
                   leg: s("leg"), item: s("item"), label: s("label"), summary: s("summary"), detail: d, quote: s("quote"), termsLink: s("terms_link"))
+        asked = j["asked"]?.flag ?? false
     }
 
     static func of(_ e: FolderEntry) -> TermFact? {
         guard e.kind == .term else { return nil }
-        return TermFact(text: e.plan ?? "")
+        guard let f = TermFact(text: e.plan ?? "") else { return nil }
+        guard f.topic == "bring", e.mail > 0, !e.said, !e.added, !e.confirmed, e.fix == nil else { return f }
+        // What is nothing to bring or to do goes to the rules. What the person reads there is unchanged.
+        let t = BringSame.task(f.summary)
+        if t.isEmpty, !f.summary.isBlank { return f.ruled }
+        var out = f; out.summary = t; return out
     }
+    /// The same as a rule, since it is nothing to bring.
+    var ruled: TermFact { var f = self; f.topic = "item_rules"; f.label = ""; return f }
 
     /// The plain label of a topic when the model gave none. Never derived from the paper's words.
     static func labelFor(_ topic: String) -> String {

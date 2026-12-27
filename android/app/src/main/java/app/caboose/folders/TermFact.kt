@@ -23,9 +23,12 @@ data class TermFact(
     val detail: Map<String, String> = emptyMap(),
     val quote: String = "",
     val terms_link: String = "",
+    /** The question whether it is something to bring has its answer, see [BringSame.BRINGS]. */ val asked: Boolean = false,
 ) {
     fun text(): String = json.encodeToString(serializer(), this)
     val kind get() = agreement_kind
+    /** The same as a rule, since it is nothing to bring. */
+    fun ruled() = copy(topic = "item_rules", label = "")
     val plainLabel get() = label.ifEmpty { labelFor(topic) }
 
     companion object {
@@ -46,7 +49,9 @@ data class TermFact(
 
         private val json = Json { ignoreUnknownKeys = true; encodeDefaults = false }
 
-        fun of(e: FolderEntry): TermFact? = if (e.kind != KIND) null else runCatching { json.decodeFromString<TermFact>(e.plan) }.getOrNull()
+        fun of(e: FolderEntry): TermFact? = if (e.kind != KIND) null else runCatching { json.decodeFromString<TermFact>(e.plan) }.getOrNull()?.let { if (e.source != FolderEntry.MAIL || e.confirmed || e.fix.isNotEmpty()) it else plain(it) }
+        /** [f] without what is nothing to bring or to do, which goes to the rules. What the person reads there is unchanged. */
+        private fun plain(f: TermFact): TermFact = if (f.topic != "bring") f else BringSame.task(f.summary).let { t -> if (t.isEmpty() && f.summary.isNotBlank()) f.ruled() else f.copy(summary = t) }
         fun ofText(text: String): TermFact? = runCatching { json.decodeFromString<TermFact>(text) }.getOrNull()
 
         /** The plain label of a topic when the model gave none. Never derived from the paper's words. */

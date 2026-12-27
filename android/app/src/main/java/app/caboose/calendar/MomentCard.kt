@@ -1,5 +1,6 @@
 package app.caboose.calendar
 
+import app.caboose.folders.BringSame
 import app.caboose.folders.AgreementTerms
 import app.caboose.folders.BookingTerms
 import app.caboose.folders.Closing
@@ -28,7 +29,7 @@ object BringLines {
      */
     fun shown(lines: List<String>, same: (String, String) -> Boolean?): List<String> {
         val kept = ArrayList<String>()
-        for (line in lines.map { it.trim() }.filter { it.isNotEmpty() }.distinct()) {
+        for (line in BringSame.joined(lines.map { it.trim() }.filter { it.isNotEmpty() }.distinct())) {
             if (kept.isEmpty()) { kept += line; continue }
             val answers = kept.map { same(it, line) }
             if (answers.any { it == true }) continue

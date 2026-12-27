@@ -388,8 +388,8 @@
           "leg": { "type": "train", "number": "ICE 9598", "booking": "700100200300", "from": { "name": "Nordhafen Hbf", "zone": "Europe/Berlin" }, "to": { "name": "Ammerfeld Hbf", "zone": "Europe/Berlin" }, "end": "2027-02-14T15:42" } },
         { "id": 62, "kind": "term", "mail": 1, "at": "2026-12-22T09:00:02Z", "value": "Saver, way out", "words": "Fare",
           "leg": { "agreement_kind": "train", "agreement_id": "700100200300", "parties": "Nordbahn", "topic": "plan_tier", "label": "Fare", "summary": "Saver, way out", "detail": { "direction": "out" }, "quote": "Fare" } },
-        { "id": 63, "kind": "term", "mail": 1, "at": "2026-12-22T09:00:03Z", "value": "Passport or identity card", "words": "What to bring",
-          "leg": { "agreement_kind": "train", "agreement_id": "700100200300", "parties": "Nordbahn", "topic": "bring", "label": "What to bring", "summary": "Passport or identity card", "quote": "What to bring" } },
+        { "id": 63, "kind": "term", "mail": 1, "at": "2026-12-22T09:00:03Z", "value": "Passport or ID card", "words": "What to bring",
+          "leg": { "agreement_kind": "train", "agreement_id": "700100200300", "parties": "Nordbahn", "topic": "bring", "label": "What to bring", "summary": "Passport or ID card", "quote": "What to bring" } },
         { "id": 65, "kind": "term", "mail": 1, "at": "2026-12-22T09:00:05Z", "value": "Official photo ID", "words": "What to bring",
           "leg": { "agreement_kind": "train", "agreement_id": "700100200300", "parties": "Nordbahn", "topic": "bring", "label": "What to bring", "summary": "Official photo ID", "quote": "What to bring" } }
       ],
@@ -601,9 +601,9 @@
           "leg": { "type": "train", "number": "R 52", "from": { "name": "Kornmark", "zone": "Europe/Berlin" }, "to": { "name": "Tindvik", "zone": "Europe/Berlin" }, "end": "2027-02-09T11:15" } }
       ], "card": ["TEST-ONE"], "compare": [false], "spoken": "Show the ticket for the 09:45 train to Tindvik", "below": [] },
     { "id": "what-to-bring-stands-once", "folder": "both-ways", "now": "2027-02-09T09:00:00Z",
-      "same": [{ "a": "Passport or identity card", "b": "Official photo ID", "same": true }], "tickets": [{ "paper": 1, "bring": ["Official photo ID"] }] },
+      "same": [{ "a": "Passport or ID card", "b": "Official photo ID", "same": true }], "tickets": [{ "paper": 1, "bring": ["Official photo ID"] }] },
     { "id": "two-things-to-bring-both-stand", "folder": "both-ways", "now": "2027-02-09T09:00:00Z",
-      "same": [{ "a": "Passport or identity card", "b": "Official photo ID", "same": false }], "tickets": [{ "paper": 1, "bring": ["Official photo ID", "Passport or identity card"] }] },
+      "same": [{ "a": "Passport or ID card", "b": "Official photo ID", "same": false }], "tickets": [{ "paper": 1, "bring": ["Official photo ID", "Passport or ID card"] }] },
     { "id": "what-to-bring-without-an-answer-keeps-the-newest", "folder": "both-ways", "now": "2027-02-09T09:00:00Z", "tickets": [{ "paper": 1, "bring": ["Official photo ID"] }] },
     { "id": "a-first-train-moved-behind-the-second-keeps-its-own-code", "folder": "change", "now": "2027-02-09T06:00:00Z",
       "mails": [{ "id": 1, "paper": "shared", "place": "in", "at": "2026-12-22T09:00:00Z", "subject": "Ticket" }, { "id": 3, "paper": "", "place": "in", "at": "2027-01-10T09:00:00Z", "subject": "New time" }],

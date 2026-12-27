@@ -107,6 +107,7 @@ object FolderDesk {
             where = { places(ctx, it) },
             travel = { line -> (Decide.of(prefs()).score(TripKind.ASK, buildJsonObject { put("line", line) }, WAIT_MS, "background") as? Scored.Of)?.p() },
             links = { fact, ids -> (Decide.of(prefs()).score(TermsLink.ASK, TermsLink.state(fact, ids), WAIT_MS, "background") as? Scored.Of)?.p()?.let { it >= TermsLink.ENOUGH } },
+            brings = { a -> (Decide.of(prefs()).score(BringSame.BRINGS, BringSame.line(a), WAIT_MS, "background") as? Scored.Of)?.p()?.let { it >= BringSame.KEEPS } },
             sameBring = { a, b -> (Decide.of(prefs()).score(BringSame.ASK, BringSame.state(a, b), WAIT_MS, "background") as? Scored.Of)?.p()?.let { it >= BringSame.ENOUGH } },
             receipt = { q, st -> when (val s = note(Decide.of(prefs()).score(q, st, WAIT_MS, "background"))) { is Scored.Of -> s.p()?.let { it >= FolderRead.RECEIPT_ENOUGH }; else -> null } },
             section = { f -> (Decide.of(prefs()).scores(buildJsonObject { put(Decide.ONE, Decide.choice(BillSections.QUESTION, BillSections.options)) }, BillSections.state(f), WAIT_MS, "background") as? Scored.Of)?.odds() },

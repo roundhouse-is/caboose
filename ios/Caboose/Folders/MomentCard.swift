@@ -9,8 +9,7 @@ nonisolated enum BringLines {
     /// the newest and leaves the rest for All terms.
     static func shown(_ lines: [String], same: (String, String) -> Bool?) -> [String] {
         var kept: [String] = [], seen = Set<String>()
-        for raw in lines {
-            let line = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        for line in BringSame.joined(lines.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }) {
             guard !line.isEmpty, seen.insert(line).inserted else { continue }
             if kept.isEmpty { kept.append(line); continue }
             let answers = kept.map { same($0, line) }

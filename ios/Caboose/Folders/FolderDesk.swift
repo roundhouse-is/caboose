@@ -138,6 +138,7 @@ struct FolderStart: Equatable { var step = 1, about = "", boxes: Set<Int> = [], 
         w.isPlace = { [app] word in await app.position.isPlace(word) }
         w.travel = { [app] line in await app.decide([TripKind.ask], .obj(("line", .string(line))), seconds: FolderDesk.wait).chance(TripKind.ask.name) }
         w.links = { [app] fact, ids in await app.decide([TermsLink.ask], TermsLink.state(fact, ids), seconds: FolderDesk.wait).chance(TermsLink.ask.name).map { $0 >= TermsLink.enough } }
+        w.brings = { [app] a in await app.decide([BringSame.brings], BringSame.line(a), seconds: FolderDesk.wait).chance(BringSame.brings.name).map { $0 >= BringSame.keeps } }
         w.sameBring = { [app] a, b in await app.decide([BringSame.ask], BringSame.state(a, b), seconds: FolderDesk.wait).chance(BringSame.ask.name).map { $0 >= BringSame.enough } }
         w.receipt = { [app] question, state in note(await app.decide([question], state, seconds: FolderDesk.wait)).chance(question.name).map { $0 >= FolderRead.receiptEnough } }
         w.belongs = { [app] question, state in note(await app.decide([question], state, seconds: FolderDesk.wait)).chance(question.name).map { $0 >= FolderRead.tidyEnough } }
