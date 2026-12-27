@@ -245,6 +245,8 @@ class FolderState(val mails: List<FolderMail>, private val all: List<FolderEntry
         }
         return old
     }
+    /** [e] with what the other parts of its rental tell, for a reader of one entry. Every other entry is as it is. */
+    fun whole(e: FolderEntry): FolderEntry = if (parts(e).size < 2) e else effective(e)?.let { (start, l) -> e.copy(value = start, plan = l.text) } ?: e
     /** True when a ticket for the part of this uncovered train is in the folder now. */
     private fun covered(e: FolderEntry): Boolean {
         if (e.kind != "step" || e.label != "cover") return false

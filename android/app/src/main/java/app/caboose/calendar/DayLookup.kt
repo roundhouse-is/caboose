@@ -214,7 +214,8 @@ object DayLookup {
             s.mark.on, FolderState.on(s.day) + if (s.about != null) ", about ${s.mark.about}" else "", role = "planned", folderId = f.id, entryId = s.entry.id)
     }
 
-    private fun entry(e: FolderState, f: Folder, e0: FolderEntry, zone: ZoneId): Entry? {
+    internal fun entry(e: FolderState, f: Folder, given: FolderEntry): Entry? {
+        val e0 = e.whole(given)
         if (e0.kind !in KINDS) return null
         if (!e0.current && e0.sure) return null
         val start = FolderCheck.date(e0.value) ?: return null
@@ -268,7 +269,7 @@ object DayLookup {
             val own = entries[f.id].orEmpty()
             val state = FolderState(mails[f.id].orEmpty(), own, zone)
             views += ScanFolder(f, state, own)
-            for (e in state.timeline) entry(state, f, e, zone)?.let { dated += it }
+            for (e in state.timeline) entry(state, f, e)?.let { dated += it }
             dated += planned(f, state, own)
         }
         return Scan(views, dated, allFolders.associateBy { it.id })

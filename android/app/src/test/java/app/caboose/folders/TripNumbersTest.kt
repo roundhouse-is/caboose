@@ -1,5 +1,6 @@
 package app.caboose.folders
 
+import app.caboose.calendar.DayLookup
 import app.caboose.calendar.MomentCard
 import kotlinx.serialization.json.*
 import org.junit.Assert.*
@@ -67,8 +68,14 @@ class TripNumbersTest {
     @Test fun aJoinedRentalKeepsWhatEachPartKnows() {
         val wrong = ArrayList<String>(); assertTrue(doc.l("cards").isNotEmpty())
         for (c in doc.l("cards")) {
-            val t = c["trip"]!!.jsonObject; val mails = mails(t); val state = FolderState(mails, FolderState.settle(plans(t, mails), mails, zone), zone)
+            val t = c["trip"]!!.jsonObject; val mails = mails(t); val stored = FolderState.settle(plans(t, mails), mails, zone); val state = FolderState(mails, stored, zone)
             val trip = FolderTrip.of(state, zone, least = 1)!!; val terms = AgreementTerms.of(state.given, mails, zone)
+            c["day"]?.jsonObject?.let { w ->
+                val f = Folder(id = 1, name = "Selvhaven", kind = Folder.TRIP, state = Folder.KEPT, createdAt = 1); val got = state.timeline.mapNotNull { DayLookup.entry(state, f, it) }
+                if (got.map { listOf(it.words, it.value, it.end, it.booking) } != listOf(listOf("words", "value", "end", "booking").map { w.s(it) })) wrong += "${c.s("id")} day: ${got.map { listOf(it.words, it.value, it.end, it.booking) }}"
+                val whole = FolderWhole(f, mails, stored, zone)
+                for ((what, text) in listOf("card" to FolderAsk.card(whole, 4_000), "page" to FolderAsk.page(whole, 8_000))) if (got.none { it.shown in text } || "No longer so" in text || "Last change" in text) wrong += "${c.s("id")} chat $what: $text"
+            }
             for (w in c.l("at")) {
                 val now = LocalDateTime.parse(w.s("now")).atZone(zone); val card = MomentCard.of(trip, terms, now.toInstant(), now.toLocalDate())
                 fun same(k: String, got: Any?) { if (w.s(k) != "$got") wrong += "${c.s("id")} ${w.s("now")} $k: want ${w.s(k)}, got $got" }

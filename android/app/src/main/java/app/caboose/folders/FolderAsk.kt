@@ -119,8 +119,8 @@ object FolderAsk {
     private val kinds = mapOf("deadline" to "promised", "person" to "contact", Leg.KIND to "booking")
     /** Where a car goes back when that is another branch. */
     private fun back(l: Leg): String = l.branch(true).let { b -> if (l.type != Leg.CAR || b == l.from) "" else "returned at " + listOf(b.shown, b.address, b.phone).filter { it.isNotEmpty() }.distinct().joinToString(", ") }
-    private fun line(w: FolderWhole, e: FolderEntry, quotes: Boolean): String = buildString {
-        val s = w.state
+    private fun line(w: FolderWhole, given: FolderEntry, quotes: Boolean): String = buildString {
+        val s = w.state; val e = s.whole(given)
         append("- ").append(if (e.kind == "step") (if (e.who == "person") "step, the user" else "step, the others") else kinds[e.kind] ?: e.kind)
         if (e.kind == "number" && e.label.isNotEmpty()) append(" (").append(e.label).append(')')
         append(": ").append(MailText.header(e.words))
