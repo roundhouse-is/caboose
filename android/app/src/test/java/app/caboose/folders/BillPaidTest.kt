@@ -24,7 +24,7 @@ class BillPaidTest {
         val entries = rows.flatMap { b ->
             var i = info(b).copy(owed = b.b("owed")); if ("into" in b) i = i.copy(join = BillJoin.SAME, into = b.n("into")); if ("part" in b) i = i.copy(parts = listOf(FolderBill.Part(b.s("part"), "2026-12-20", noon("2026-12-20"))))
             val e = FolderEntry(id = b.n("id"), folderId = id, kind = "step", label = FolderBill.PAY, who = "person", words = FolderBill.pay(i), due = i.due, quote = "Bill", source = FolderEntry.MAIL, sourceId = b.n("mail"), at = came(b), plan = FolderBill.write(i))
-            val step = if (b.b("sent")) BillSide.sent(e, i, by = true) else if (b.b("none")) BillVendor.told(e.copy(plan = FolderBill.write(i.copy(told = BillVendor.NOTHING))), BillVendor.NOTHING) else e
+            val step = if (b.b("sent")) BillSide.sent(e, i, by = true) else if (b.b("none")) BillVendor.told(e.copy(plan = FolderBill.write(i.copy(told = BillVendor.NOTHING))), BillVendor.NOTHING) else if (b.b("noBill")) BillVendor.told(e, BillVendor.NO_BILL).let { o -> if (b.b("undone")) BillVendor.back(listOf(o), o.id).single() else o } else e
             listOfNotNull(step, b.s("told").ifEmpty { null }?.let { d -> FolderEntry(id = b.n("id") + 1_000, folderId = id, kind = "event", label = FolderEntry.DONE, words = FolderState.did(e.words), quote = "Done", source = FolderEntry.SAID, sourceId = -1, at = noon(d), fix = if (b.b("back")) FolderEntry.GONE else FolderEntry.MINE, fixedAt = noon(d), plan = BillMail.writePaid(BillMail.PaidProof(day = d, step = e.id))) })
         }
         return BillLink.Bills(id, id == 1L, mails, entries, emptyList())

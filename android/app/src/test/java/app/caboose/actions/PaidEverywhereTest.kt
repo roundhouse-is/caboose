@@ -88,6 +88,16 @@ class PaidEverywhereTest {
         val c = case(); val w = FolderDesk.work(ctx); w.unpaid(f, c, BillCases.word(FolderState(folders.mailsOnce(f), folders.entriesOnce(f), zone), c)!!)
         assertEquals(false, closed()); assertEquals(1, rows().size)
     }
+    /** Not a bill, Undo, paid, Not a bill and Undo: the card follows each, whichever paper it was made of. */
+    @Test fun notABillClosesTheCardAndUndoOpensIt() = runBlocking {
+        for (noted in listOf(true, false)) {
+            bill(); card(noted = noted); val w = FolderDesk.work(ctx); assertEquals(false, closed())
+            val old = w.notBill(f, step); assertEquals(true, closed()); assertEquals(0, rows().size); assertEquals(0, morning().size); assertEquals(null, note().paidOn)
+            FolderWatch.refresh(ctx); assertEquals("a look changes nothing", true, closed()); w.undo(f, entries = old); assertEquals(false, closed()); assertEquals(1, rows().size)
+            val done = FolderCare(w).done(f, step)!!; assertEquals(true, closed()); val paid = w.notBill(f, step); assertEquals(true, closed()); w.undo(f, entries = paid); assertEquals(false, case().open)
+            w.untell(f, listOf(done)); assertEquals(false, closed()); assertEquals(1, rows().size); tidy()
+        }
+    }
     @Test fun aPartIsNotPaid() = runBlocking {
         bill(amount = "134.00"); card(amount = "84.00", noted = true); app.caboose.bills.BillTold.paid(ctx, db, db.dao().message(card)!!, note(), today)
         assertEquals(true, case().open); assertEquals("50.00", case().info.amount); assertEquals(1, rows().size)

@@ -741,6 +741,7 @@ struct FolderPage: View {
         #endif
         if let folder, folder.isHealth { desk.readPracticeIfDue(folder) }
         if let o = desk.peopleOut, o.folder == id, let folder { desk.peopleOut = nil; back = Back(said: o.said) { app.folders.work.undoPeople(folder, o.was) } }
+        if let o = desk.leftBill(id) { back = Back(said: o.said, undo: o.undo) }
         if let n = desk.notes.removeValue(forKey: id) { back = Back(said: n, undo: nil) }
         if app.folders.addPaper == id { app.folders.addPaper = nil; addRequest = AddRequest(choice: .photo) }
     }
@@ -1053,10 +1054,12 @@ struct FolderPage: View {
             },
         ] : []
         let whereChoice: [Choice] = app.mail.all.contains(where: \.read) && f.state == .kept && !f.isPeople ? [Choice(label: "Where to look", detail: "Turn mailboxes on or off for this folder", icon: "envelope") { whereOpen = true }] : []
+        // Without a mailbox there is no Where to look, and a paper that the person called no bill still has its way back.
+        let noneChoice = whereChoice.isEmpty && f.isBills && f.state == .kept && !BillsPage.noBill(state).isEmpty ? [Choice(label: "Read, but no bill", detail: "Take one back if it is a bill", icon: "doc.text") { router.path.append(.bills(BillsPlace(folder: f.id, what: .noBill))) }] : []
         // The page has Add the trip to your calendar, so the menu does not repeat it; the order is that of Android.
         let tidy = app.store.shopPage(for: f.id) == nil && !f.apart && tidyAvailable(app) ? [Choice(label: "Tidy up this folder", detail: "Caboose reads it again and shows what to change", icon: "wand.and.stars") { router.path.append(.tidy(f.id)) }] : []
         let moveSome = app.store.shopPage(for: f.id) == nil && !f.apart ? [Choice(label: "Move some to another folder", detail: "Pick some to move or split", icon: "checklist") { picking = true; picked = [] }, Choice(label: "Put together with another folder", detail: "Combine both into one folder", icon: "arrow.triangle.merge") { joinPick = true }] : []
-        return orderChoices + healthMailChoice + whereChoice + tidy + moveSome + [Choice(label: "Rename", detail: "Give it a name of your own", icon: "pencil", spoken: "Rename folder \(f.shown)") { renaming = true }] + kindChoice + (f.isPeople ? [] : [Choice(label: "Share as PDF", detail: "One document. You see it first", icon: "square.and.arrow.up") { sharing = true }]) + [turn, Choice(label: "Delete folder", detail: f.isPeople ? "With everybody in it. Your chats stay as they are" : "Your mailbox and chats stay as they are", icon: "trash", red: true) { desk.remove(f) }]
+        return orderChoices + healthMailChoice + whereChoice + noneChoice + tidy + moveSome + [Choice(label: "Rename", detail: "Give it a name of your own", icon: "pencil", spoken: "Rename folder \(f.shown)") { renaming = true }] + kindChoice + (f.isPeople ? [] : [Choice(label: "Share as PDF", detail: "One document. You see it first", icon: "square.and.arrow.up") { sharing = true }]) + [turn, Choice(label: "Delete folder", detail: f.isPeople ? "With everybody in it. Your chats stay as they are" : "Your mailbox and chats stay as they are", icon: "trash", red: true) { desk.remove(f) }]
     }
     /// A draft to the app or shop about food or a ride, with the order number. The person sends it from Mail.
     private func writeAbout(_ f: Folder, _ sp: ShopPage) {

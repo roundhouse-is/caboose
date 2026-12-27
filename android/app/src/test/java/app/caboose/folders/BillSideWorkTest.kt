@@ -333,4 +333,107 @@ class BillSideWorkTest {
         assertFalse(cases(id).single().open); val before = snapshot(id); val old = work.fillBill(id, a, currency = "eur")!!
         cases(id).single().let { assertFalse(it.open); assertEquals("84.00 EUR", it.amount) }; work.undo(id, entries = listOf(old)); assertEquals(before, snapshot(id))
     }
+
+    private fun sums(id: Long) = BillTotals.month(cases(id), today).settled.map(BillTotals::text)
+    /** What an app that starts again finds: the same steps and mails, read by a folder of its own. */
+    private suspend fun again(id: Long) { work.sideBills(id, emptySet()); work.joinBills(id); work.settled(id) }
+
+    @Test fun `not a bill takes a paid bill that names nobody out of the bills and the sums for good, and it can come back`() = runBlocking {
+        val id = work.bills(boxes = setOf("g1")); val big = FolderBill.Info(amount = "48250.00", currency = "EUR", paper = BillPaper.PAID, paid = "2026-12-11", looked = true, marked = true)
+        val other = next(id, 1, power.copy(amount = "84.00", paper = BillPaper.PAID, paid = "2026-12-02")); val a = next(id, 2, big.copy(number = "Z-1"))
+        assertEquals(listOf("48,334.00 EUR"), sums(id)); val before = snapshot(id)
+        val old = work.notBill(id, a); assertEquals(listOf(other), cases(id).map { it.id }); assertEquals(listOf("84.00 EUR"), sums(id)); assertNull(work.others(id, a))
+        val row = BillsPage.noBill(state(id)).single(); assertEquals("48,250.00 EUR. Not a bill, as you said.", state(id).nothing[row.id]!!.let { BillVendor.none(FolderBill.of(it)!!) })
+        again(id); val twin = next(id, 3, big.copy(number = "Z-1")); again(id)
+        assertEquals(listOf(other), cases(id).map { it.id }); assertEquals(listOf("84.00 EUR"), sums(id)); assertEquals(2, BillsPage.noBill(state(id)).size)
+        assertEquals("the mails and papers stay", 6, dao.mailsOnce(id).count { it.place == FolderMail.IN })
+        work.undo(id, entries = old); assertEquals(before, snapshot(id).filter { it.id != twin }); assertEquals("the two are one bill", listOf("48,334.00 EUR"), sums(id)); assertTrue(a in cases(id).flatMap { c -> c.papers.map { it.step } })
+        val c = cases(id).first { c -> c.papers.any { it.step == a } }.id; work.notBill(id, c); assertEquals(listOf(other), cases(id).map { it.id })
+        work.takeBack(id, c); assertEquals(listOf("48,334.00 EUR"), sums(id)); assertEquals(0, BillsPage.noBill(state(id)).size)
+    }
+
+    @Test fun `an open bill that is none asks for nothing, its reminder asks, and one marked paid keeps the word for the way back`() = runBlocking {
+        val id = work.bills(boxes = setOf("g1")); val a = next(id, 1, power.copy(due = "2027-01-15", number = "R-1")); FolderCare(work).done(id, a); assertFalse(cases(id).single().open); work.notBill(id, a); assertTrue(cases(id).isEmpty()); assertTrue(state(id).openSteps.isEmpty()); assertEquals(1, BillsPage.noBill(state(id)).size)
+        val r = next(id, 2, power.copy(due = "2027-01-15", number = "R-1", kind = BillJoin.REMINDER)); assertEquals(listOf(r), cases(id).filter { it.open }.map { it.id })
+        work.takeBack(id, a); assertTrue(cases(id).any { c -> c.papers.any { it.step == a } })
+    }
+
+    @Test fun `a typed name stays through the next reading and is taken back with undo or by typing the one of the paper`() = runBlocking {
+        val id = work.bills(boxes = setOf("g1")); val a = next(id, 1, power.copy(payee = "", due = "2027-01-15", number = "R-1")); assertEquals("A bill", cases(id).single().name); val before = snapshot(id)
+        val old = work.nameBill(id, a, " Harbour Print "); assertEquals("Harbour Print", cases(id).single().name); assertEquals("", cases(id).single().info.payee); assertNull(BillsPage.need(cases(id).single()))
+        again(id); assertEquals("Harbour Print", cases(id).single().name); work.undo(id, entries = old); assertEquals(before, snapshot(id))
+        val b = next(id, 2, power.copy(due = "2027-02-15", number = "R-2")); work.nameBill(id, b, "Power"); assertEquals("Power", cases(id).first { it.id == b }.name); assertEquals("Riverside Energy", cases(id).first { it.id == b }.info.payee)
+        work.nameBill(id, b, "Riverside Energy"); assertEquals("", cases(id).first { it.id == b }.info.named)
+    }
+
+    @Test fun `one company in two ways of writing and paid on one day is asked about, and either answer ends it`() = runBlocking {
+        val id = work.bills(boxes = setOf("g1")); val print = power.copy(payee = "Harbour Print Ltd.", amount = "96.00")
+        val a = next(id, 1, print.copy(paper = BillPaper.PAID, paid = "2026-12-20", number = "")); val b = next(id, 2, print.copy(payee = "Harbour Print Limited", number = "", due = "2026-12-24")); FolderCare(work).done(id, b)
+        dao.updateEntries(dao.entriesOnce(id).map { e -> FolderBill.of(e)?.let { e.copy(plan = FolderBill.write(it.copy(number = ""))) } ?: e })
+        val c = cases(id).first { it.compare != null }; assertFalse(c.open); assertEquals("May be the same bill as another one", BillsPage.need(c)); assertEquals("it counts once until then", listOf("96.00 EUR"), sums(id)); val before = snapshot(id)
+        val old = work.joinBill(id, c.compare!!.step, true, c.compare!!.there.step); assertEquals(1, cases(id).size); assertEquals(listOf("96.00 EUR"), sums(id)); again(id); assertEquals(1, cases(id).size)
+        work.undo(id, entries = old); assertEquals(before, snapshot(id)); assertEquals(setOf(a, b), cases(id).map { it.id }.toSet())
+        work.joinBill(id, c.compare!!.step, false, c.compare!!.there.step); again(id); assertEquals(2, cases(id).size); assertTrue(cases(id).all { it.compare == null }); assertEquals(listOf("192.00 EUR"), sums(id))
+    }
+
+    @Test fun `a paid bill that the person sent themselves goes to the invoices they sent, and comes back paid`() = runBlocking {
+        val id = work.bills(boxes = setOf("g1")); val a = next(id, 1, power.copy(paper = BillPaper.PAID, paid = "2026-12-02"))
+        work.sentBill(id, a, sent = true); assertTrue(cases(id).isEmpty()); assertEquals(1, BillsPage.sent(state(id), zone, today).size)
+        work.sentBill(id, a, sent = false); assertFalse(cases(id).single().open); assertNull(BillsPage.need(cases(id).single()))
+    }
+
+    /** The word of an old version that the bill of step [a] is paid: it names no step and finds its bill by the words. */
+    private suspend fun oldWord(id: Long, a: Long, on: String = "2026-12-11") { val words = dao.entriesOnce(id).first { it.id == a }.words
+        dao.insertEntries(listOf(FolderEntry(folderId = id, kind = "event", label = FolderEntry.DONE, words = FolderState.did(words), quote = "Done", source = FolderEntry.SAID, sourceId = -9, at = now, fix = FolderEntry.MINE, fixedAt = now, plan = BillMail.writePaid(BillMail.PaidProof(day = on))))) }
+
+    @Test fun `a bill that an old version called paid is still paid after a name, not a bill and the way back`() = runBlocking {
+        val id = work.bills(boxes = setOf("g1")); val a = next(id, 1, power.copy(payee = "", amount = "1199000.00")); oldWord(id, a); assertFalse(cases(id).single().open)
+        work.nameBill(id, a, "Harbour Print"); assertFalse("named", cases(id).single().open)
+        work.notBill(id, a); assertTrue(cases(id).isEmpty()); work.takeBack(id, a)
+        assertFalse("taken back", cases(id).single().open); assertEquals("Harbour Print", cases(id).single().name)
+    }
+
+    @Test fun `not a bill leaves the other bill that stood beside it`() = runBlocking {
+        val id = work.bills(boxes = setOf("g1")); val a = next(id, 1, power.copy(due = "2027-01-15", number = "R-1", join = BillJoin.NEW)); val b = next(id, 2, power.copy(due = "2027-01-15", number = "R-1", join = BillJoin.NEW))
+        assertEquals(setOf(a, b), cases(id).map { it.id }.toSet()); val before = snapshot(id); val old = work.notBill(id, b)
+        assertEquals(listOf(a), cases(id).map { it.id }); again(id); assertEquals(listOf(a), cases(id).map { it.id }); work.undo(id, entries = old); assertEquals(before, snapshot(id))
+    }
+
+    @Test fun `a medical bill that is none stays under the lock`() = runBlocking {
+        val id = work.bills(boxes = setOf("g1")); val a = next(id, 1, power.copy(payee = "Fennel Dental", section = BillSections.MEDICAL, due = "2027-01-15"))
+        val under = BillCases.medical(state(id), emptyList(), zone, today); assertTrue(under.isNotEmpty())
+        work.notBill(id, a); assertEquals(under, BillCases.medical(state(id), emptyList(), zone, today))
+    }
+
+    private suspend fun receiptAndBill(receiptFirst: Boolean) {
+        val id = work.bills(boxes = setOf("g1")); val print = power.copy(payee = "Harbour Print Ltd.", amount = "96.00", join = BillJoin.NEW); val n = if (receiptFirst) 1 else 2
+        suspend fun paper() = next(id, n, print.copy(paper = BillPaper.RECEIPT, paid = "2026-12-20"))
+        suspend fun asks() = next(id, 3 - n, print.copy(payee = "Harbour Print Limited", due = "2026-12-24"))
+        val b = if (receiptFirst) { paper(); asks() } else asks().also { paper() }
+        dao.updateEntries(dao.entriesOnce(id).map { e -> FolderBill.of(e)?.let { e.copy(plan = FolderBill.write(it.copy(number = ""))) } ?: e }); FolderCare(work).done(id, b)
+        assertEquals(cases(id).map { listOf(it.name, it.open, it.paid, it.settledByPaper, it.info.join) }.toString(), 1, cases(id).count { it.compare != null }); assertEquals(listOf("96.00 EUR"), sums(id))
+    }
+    @Test fun `a receipt and then a bill that the person called paid are asked about`() = runBlocking { receiptAndBill(true) }
+    @Test fun `a bill that the person called paid and then a receipt are asked about`() = runBlocking { receiptAndBill(false) }
+
+    /** The page of an update: everything was read and settled by an older version, and no mail is read anew. */
+    @Test fun `a page of an older version names its bills, and not a bill holds through a look, a second mail, a restart and a backup`() = runBlocking {
+        val id = work.bills(boxes = setOf("g1")); fun old(who: String, sum: String, number: String) = FolderBill.Info(payee = who, amount = sum, currency = "EUR", number = number, looked = true, marked = true)
+        suspend fun put(n: Int, i: FolderBill.Info) = bill(id, n, i, own, text = "Total ${i.amount}")
+        val huge = put(1, old("", "1199000.00", "").copy(paper = BillPaper.PAID, paid = "2026-12-11")); val late = put(2, old("Nordlicht Strom", "61.00", "N-1").copy(due = "2026-09-01"))
+        val open = put(3, old("Birch Water", "40.00", "W-1").copy(due = "2027-01-10")); val unknown = put(4, old("Birch Water", "40.00", "W-2").copy(due = "2026-08-10")); val hand = put(5, old("Birch Water", "40.00", "W-3").copy(due = "2026-11-10"))
+        put(6, old("Harbour Print Ltd.", "96.00", "").copy(paper = BillPaper.PAID, paid = "2026-12-20")); val print = put(7, old("Harbour Print Limited", "96.00", "").copy(due = "2026-12-24")); val coin = put(8, old("Quill Books", "12.00", "Q-1").copy(currency = "", paper = BillPaper.PAID, paid = "2026-12-05"))
+        oldWord(id, hand); oldWord(id, print, "2026-12-20"); val l = cases(id).associateBy { it.id }
+        assertEquals("A bill", l.getValue(huge).name); assertEquals("Nordlicht Strom", l.getValue(late).name); assertEquals(setOf(late, unknown), l.values.filter { it.unknown }.map { it.id }.toSet())
+        assertEquals(listOf(true, true, false), listOf(open, unknown, hand).map { l.getValue(it).open }); assertEquals(1, l.values.count { it.compare?.rule == BillJoin.TWICE })
+        assertTrue(sums(id).toString(), "1,199,136.00 EUR" in sums(id)); assertEquals("", l.getValue(coin).info.currency)
+        for (b in listOf(huge, unknown)) work.notBill(id, b)
+        fun gone(at: String, l: List<BillCase>) { assertEquals(at, emptyList<Long>(), l.map { it.id }.filter { it == huge || it == unknown }); assertTrue(at, l.map { it.id }.containsAll(listOf(open, hand, late, coin)))
+            assertTrue(at, BillTotals.month(l, today).settled.map(BillTotals::text).none { "1,199" in it }) }
+        gone("at once", cases(id)); again(id); gone("next look", cases(id))
+        val copy = put(9, old("", "1199000.00", "").copy(paper = BillPaper.PAID, paid = "2026-12-11")); again(id); gone("second mail", cases(id)); assertTrue(cases(id).none { c -> c.papers.any { it.step == copy } })
+        val json = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }; val back = json.decodeFromString<FolderCopy>(json.encodeToString(FolderCopy.serializer(), FolderCopy(listOf(dao.one(id)!!), dao.mailsOnce(id), dao.entriesOnce(id))))
+        gone("restored", BillCases.of(FolderState(back.mails, back.entries, zone), zone, today))
+        work.nameBill(id, open, "Water at home"); again(id); assertEquals("Water at home", cases(id).first { it.id == open }.name); assertEquals("Birch Water", cases(id).first { it.id == hand }.name)
+    }
 }

@@ -329,7 +329,7 @@ nonisolated enum BillMail {
         let whoKey = BillSections.payeeKey(read.who)
         if !whoKey.isEmpty, readCents != nil {
             let byPayee = open.filter { c in
-                let keys = Set([BillSections.payeeKey(c.info.payee), BillSections.payeeKey(c.info.creditor), BillSections.payeeKey(c.name)].filter { !$0.isEmpty })
+                let keys = Set([BillSections.payeeKey(c.info.payee), BillSections.payeeKey(c.info.creditor), BillSections.payeeKey(c.read)].filter { !$0.isEmpty })
                 return keys.contains(whoKey) && amountFits(c)
             }
             if byPayee.count == 1 { return byPayee[0].id }

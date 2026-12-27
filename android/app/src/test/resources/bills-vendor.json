@@ -9,6 +9,34 @@
     "paid": {"check": true, "why": "paid", "noPay": "paid", "money": "taken", "due": "2026-12-20"},
     "nothing": {"check": true, "why": "credit", "noPay": "credit", "money": "back"}
   },
+  "again": [
+    {"id": "the-same-number", "why": "A second mail of a bill that the person called none.", "said": {"payee": "Quill Books", "amount": "23.50", "currency": "EUR", "number": "Q-7", "due": "2027-01-04"}, "next": {"payee": "Quill Books", "amount": "23.50", "currency": "EUR", "number": "Q-7", "due": "2027-01-04"}, "expect": true},
+    {"id": "its-receipt", "why": "The receipt of it is no bill either.", "said": {"payee": "Quill Books", "amount": "23.50", "currency": "EUR", "number": "Q-7", "due": "2027-01-04"}, "next": {"payee": "Quill Books", "amount": "23.50", "currency": "EUR", "number": "Q-7", "paper": "receipt", "paid": "2026-12-30"}, "expect": true},
+    {"id": "nobody-named-and-paid", "why": "Neither names anybody. The sum and the day it was paid are the same.", "said": {"amount": "48250.00", "paper": "paid_invoice", "paid": "2026-12-11"}, "next": {"amount": "48,250.00", "paper": "paid_invoice", "paid": "2026-12-11"}, "expect": true},
+    {"id": "nobody-named-the-same-mail", "why": "Nothing but the sum is on them, and the two mails came on one day.", "said": {"amount": "48250.00"}, "next": {"amount": "48250.00"}, "sameDay": true, "expect": true},
+    {"id": "nobody-named-another-mail", "why": "The same sum on another day says too little.", "said": {"amount": "48250.00"}, "next": {"amount": "48250.00"}, "expect": false},
+    {"id": "the-next-month", "why": "A contract has one number and one sum on the bill of every month.", "said": {"payee": "Quill Books", "amount": "23.50", "currency": "EUR", "number": "Q-7", "due": "2027-01-04"}, "next": {"payee": "Quill Books", "amount": "23.50", "currency": "EUR", "number": "Q-7", "due": "2027-02-04"}, "expect": false},
+    {"id": "the-receipt-of-the-next-month", "said": {"payee": "Quill Books", "amount": "23.50", "currency": "EUR", "number": "Q-7", "due": "2027-01-04"}, "next": {"payee": "Quill Books", "amount": "23.50", "currency": "EUR", "number": "Q-7", "paper": "receipt", "paid": "2027-02-03"}, "expect": false},
+    {"id": "another-sum", "said": {"payee": "Quill Books", "amount": "23.50", "currency": "EUR", "due": "2027-01-04"}, "next": {"payee": "Quill Books", "amount": "24.50", "currency": "EUR", "due": "2027-01-04"}, "expect": false},
+    {"id": "another-company", "said": {"payee": "Quill Books", "amount": "23.50", "currency": "EUR", "due": "2027-01-04"}, "next": {"payee": "Gable Roofing", "amount": "23.50", "currency": "EUR", "due": "2027-01-04"}, "expect": false},
+    {"id": "another-number", "said": {"payee": "Quill Books", "amount": "23.50", "currency": "EUR", "number": "Q-7", "due": "2027-01-04"}, "next": {"payee": "Quill Books", "amount": "23.50", "currency": "EUR", "number": "Q-8", "due": "2027-01-04"}, "expect": false},
+    {"id": "one-number-no-day-the-next-month", "why": "A customer number stands on the bill of every month, and nothing on the two tells the months apart but the day they came.", "said": {"payee": "Quill Books", "amount": "23.50", "currency": "EUR", "number": "K-7"}, "next": {"payee": "Quill Books", "amount": "23.50", "currency": "EUR", "number": "K-7"}, "apart": 30, "expect": false},
+    {"id": "one-number-no-day-the-same-week", "said": {"payee": "Quill Books", "amount": "23.50", "currency": "EUR", "number": "K-7"}, "next": {"payee": "Quill Books", "amount": "23.50", "currency": "EUR", "number": "K-7"}, "expect": true},
+    {"id": "the-order-and-its-invoice", "why": "The order was no bill. The invoice of the same day asks for the money.", "said": {"payee": "Quill Books", "amount": "23.50", "currency": "EUR"}, "next": {"payee": "Quill Books", "amount": "23.50", "currency": "EUR", "due": "2027-01-04"}, "sameDay": true, "expect": false},
+    {"id": "the-order-and-its-invoice-with-an-account", "said": {"payee": "Quill Books", "amount": "23.50", "currency": "EUR", "number": "K-7"}, "next": {"payee": "Quill Books", "amount": "23.50", "currency": "EUR", "number": "K-7", "account": "DE89370400440532013000"}, "sameDay": true, "expect": false},
+    {"id": "a-reminder", "why": "It asks for money once more, and that is new.", "said": {"payee": "Quill Books", "amount": "23.50", "currency": "EUR", "number": "Q-7", "due": "2027-01-04"}, "next": {"payee": "Quill Books", "amount": "23.50", "currency": "EUR", "number": "Q-7", "due": "2027-01-04", "kind": "reminder"}, "expect": false}
+  ],
+  "twice": [
+    {"id": "a-short-and-a-long-form", "why": "One company written in two ways, the same sum, paid on the same day: the person is asked.", "a": {"payee": "Harbour Print Ltd.", "amount": "96.00", "currency": "EUR"}, "b": {"payee": "Harbour Print Limited", "amount": "96.00", "currency": "EUR"}, "expect": true},
+    {"id": "without-its-form", "a": {"payee": "Harbour Print", "amount": "96.00", "currency": "EUR"}, "b": {"payee": "HARBOUR PRINT Ltd.", "amount": "96.00", "currency": "EUR"}, "expect": true},
+    {"id": "one-name", "a": {"payee": "Harbour Print", "amount": "96.00", "currency": "EUR", "due": "2026-12-20"}, "b": {"payee": "Harbour Print", "amount": "96.00", "currency": "EUR"}, "expect": true},
+    {"id": "one-that-names-nobody", "why": "Too little to ask about.", "a": {"payee": "Harbour Print", "amount": "96.00", "currency": "EUR"}, "b": {"amount": "96.00", "currency": "EUR"}, "expect": false},
+    {"id": "two-numbers", "a": {"payee": "Harbour Print Ltd.", "amount": "96.00", "currency": "EUR", "number": "1"}, "b": {"payee": "Harbour Print Limited", "amount": "96.00", "currency": "EUR", "number": "2"}, "expect": false},
+    {"id": "two-months-paid-at-once", "a": {"payee": "Harbour Print Ltd.", "amount": "96.00", "currency": "EUR", "due": "2026-11-20"}, "b": {"payee": "Harbour Print Limited", "amount": "96.00", "currency": "EUR", "due": "2026-12-20"}, "expect": false},
+    {"id": "another-sum", "a": {"payee": "Harbour Print Ltd.", "amount": "96.00", "currency": "EUR"}, "b": {"payee": "Harbour Print Limited", "amount": "95.00", "currency": "EUR"}, "expect": false},
+    {"id": "another-company", "a": {"payee": "Harbour Print Ltd.", "amount": "96.00", "currency": "EUR"}, "b": {"payee": "Quill Books Ltd.", "amount": "96.00", "currency": "EUR"}, "expect": false},
+    {"id": "one-word-alone", "why": "The first word is all that they share, and it is no name.", "a": {"payee": "The Print", "amount": "96.00", "currency": "EUR"}, "b": {"payee": "The Harbour Choir", "amount": "96.00", "currency": "EUR"}, "expect": false}
+  ],
   "rows": [
     {"id": "no-day-again", "why": "The person said that there is no day. The next bill of the company names none either.", "answer": "noDay", "expect": true},
     {"id": "no-day-another-sum", "why": "Another sum is no other question.", "answer": "noDay", "next": {"amount": "91.20"}, "expect": true},

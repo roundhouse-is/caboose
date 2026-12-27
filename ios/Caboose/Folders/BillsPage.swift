@@ -80,7 +80,7 @@ nonisolated enum BillsPage {
         if let how = c.asked?.how {
             return how == BillMail.howYou ? "You said you paid the bill of this mail" : how == BillMail.howStatement ? "Your statement says the bill of this mail is paid" : "A mail says the bill of this mail is paid"
         }
-        if !c.open { return nil }
+        if !c.open { return c.compare == nil ? nil : "May be the same bill as another one" }
         if BillSide.asks(c.info) { return "Did you send this invoice?" }
         if c.compare != nil { return "May be the same bill as another one" }
         if doubted(c.info) { return "There may be nothing to pay" }
@@ -177,7 +177,7 @@ nonisolated enum BillsPage {
     /// The subscriptions, which are only what is taken by itself, one for each provider. Those to cancel soon are first, then the soonest charge.
     static func taken(_ cases: [BillCase], _ today: Day) -> [Taken] {
         let far = Day("9999-12-31")!, never = Day("0001-01-01")!
-        let by = Dictionary(grouping: cases.filter(byItself)) { c in BillSections.payeeKey(c.info.sub.provider.isEmpty ? c.name : c.info.sub.provider) + "|" + c.info.currency }
+        let by = Dictionary(grouping: cases.filter(byItself)) { c in BillSections.payeeKey(c.info.sub.provider.isEmpty ? c.read : c.info.sub.provider) + "|" + c.info.currency }
         let all = by.values.map { l -> (t: Taken, soon: Day, charge: Day) in
             let sorted = l.sorted { ($0.paid ?? never, $0.id) < ($1.paid ?? never, $1.id) }, newest = sorted.last!
             // A contract that came with an earlier bill still says how this one ends.
@@ -296,8 +296,11 @@ nonisolated enum BillsPage {
     /// The mails and papers of the folder that were read and gave no bill, the newest first. A mail whose paper is a bill is not among them.
     static func noBill(_ state: FolderState) -> [FolderMail] {
         let used = Set(state.bills.map(\.0.mail) + state.timeline.compactMap { BillMail.paidOf($0)?.mail ?? (BillSide.of($0) == nil ? nil : $0.mail) }).subtracting([0]), by = Dictionary(grouping: state.mails.filter { $0.part != nil }) { $0.part! }
+        // One that the person called no bill stays here, whatever else its mail holds or says, so that it can come back.
+        let said = BillVendor.nothing(state.mails, state.given)
+        func out(_ m: FolderMail) -> Bool { said[m.id].flatMap(FolderBill.of).map { [$0.told, $0.follows].contains(BillVendor.noBill) } == true }
         return state.mails.filter { m in
-            m.place == .inside && !m.own && m.read && !used.contains(m.id) && !(m.isPaper && m.part != nil) && !(by[m.id] ?? []).contains { used.contains($0.id) }
+            m.place == .inside && !m.own && m.read && !(m.isPaper && m.part != nil) && (out(m) || !used.contains(m.id) && !(by[m.id] ?? []).contains { used.contains($0.id) })
         }.sorted { $0.at > $1.at }
     }
     /// What came of the mails that the person put in: how many are still `reading`, those that are `bills`, and those with none.
@@ -446,6 +449,13 @@ nonisolated enum BillsPage {
         let l = c.info.lines.map { x in (word: x.label == "claim" ? "Bill" : x.label == "fee" ? "reminder fee" : x.label, sum: x.amount.split(separator: " ").first { $0.contains(where: \.isNumber) }.map(String.init) ?? "") }
         guard l.count > 1, l[0].word == "Bill", !l.contains(where: \.sum.isEmpty), let last = l.last else { return "" }
         return l.dropLast().map { "\($0.word) \($0.sum)" }.joined(separator: ", ") + " and \(last.word) \(last.sum)."
+    }
+    /// The receipt of a typed name.
+    static func renamed(_ name: String) -> String { name.isEmpty ? "The name of the paper is back" : "Named \(name)" }
+    /// That the person typed the name, and what the paper says, so that nobody takes it for the owner of the account.
+    static func named(_ i: FolderBill.Info) -> String {
+        let read = FolderBill.who(i.creditor.isEmpty ? i.payee : i.creditor)
+        return i.named.isEmpty ? "" : "You typed the name." + (read.isEmpty ? "" : " The paper says \(read)" + (read.hasSuffix(".") ? "" : "."))
     }
     /// What the person filled in, so that nobody takes it for the paper's word.
     static func typed(_ i: FolderBill.Info) -> String {

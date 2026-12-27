@@ -99,7 +99,7 @@ nonisolated enum BillStatement {
             guard let caseCents = BillTotals.cents(c.info.amount) else { continue }
             var seenRefs = Set<String>()
             let refs = [c.info.reference, c.info.number].map(BillJoin.key).filter { $0.count >= 4 && seenRefs.insert($0.lowercased()).inserted }
-            let payeeKeys = Set([BillSections.payeeKey(c.info.payee), BillSections.payeeKey(c.info.creditor), BillSections.payeeKey(c.name)].filter { !$0.isEmpty })
+            let payeeKeys = Set([BillSections.payeeKey(c.info.payee), BillSections.payeeKey(c.info.creditor), BillSections.payeeKey(c.read)].filter { !$0.isEmpty })
             let hit = payments.enumerated().first { idx, p in
                 guard !used.contains(idx), let payCents = BillTotals.cents(p.amount) else { return false }
                 let coin = p.currency.isEmpty || c.info.currency.isEmpty || p.currency.lowercased() == c.info.currency.lowercased()
@@ -116,7 +116,7 @@ nonisolated enum BillStatement {
                     guard !pKey.isEmpty && payeeKeys.contains(pKey) else { return false }
                     let sameAmountOpen = open.filter { other in
                         let oc = BillTotals.cents(other.info.amount)
-                        let ok = Set([BillSections.payeeKey(other.info.payee), BillSections.payeeKey(other.info.creditor), BillSections.payeeKey(other.name)].filter { !$0.isEmpty })
+                        let ok = Set([BillSections.payeeKey(other.info.payee), BillSections.payeeKey(other.info.creditor), BillSections.payeeKey(other.read)].filter { !$0.isEmpty })
                         return oc == caseCents && ok.contains(pKey)
                     }.count
                     return sameAmountOpen == 1

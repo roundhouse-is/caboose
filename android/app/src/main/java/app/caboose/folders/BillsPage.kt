@@ -81,7 +81,7 @@ object BillsPage {
     /** What keeps a bill from being paid as it is, in one line, or null. Such a bill stands under Have a look and not under To pay next. */
     fun need(c: BillCase): String? = when {
         c.asked != null -> when (c.asked.how) { BillMail.HOW_YOU -> "You said you paid the bill of this mail"; BillMail.HOW_STATEMENT -> "Your statement says the bill of this mail is paid"; else -> "A mail says the bill of this mail is paid" }
-        !c.open -> null
+        !c.open -> if (c.compare == null) null else "May be the same bill as another one"
         BillSide.asks(c.info) -> "Did you send this invoice?"
         c.compare != null -> "May be the same bill as another one"
         doubted(c.info) -> "There may be nothing to pay"
@@ -172,7 +172,7 @@ object BillsPage {
 
     /** The subscriptions, which are only what is taken by itself, one for each provider. Those to cancel soon are first, then the soonest charge. */
     fun taken(cases: List<BillCase>, today: LocalDate): List<Taken> =
-        cases.filter(::byItself).groupBy { c -> BillSections.payeeKey(c.info.sub.provider.ifEmpty { c.name }) to c.info.currency }.values.map { l ->
+        cases.filter(::byItself).groupBy { c -> BillSections.payeeKey(c.info.sub.provider.ifEmpty { c.read }) to c.info.currency }.values.map { l ->
             val sorted = l.sortedWith(compareBy<BillCase>({ it.paid ?: LocalDate.MIN }, { it.id })); val newest = sorted.last()
             // A contract that came with an earlier bill still says how this one ends.
             val data = sorted.fold(BillSubs.Data()) { d, c -> d.merged(c.info.sub) }
@@ -263,7 +263,9 @@ object BillsPage {
     fun noBill(state: FolderState): List<FolderMail> {
         val used = state.bills.mapTo(HashSet()) { it.first.sourceId } + state.timeline.mapNotNull { e -> BillMail.paidOf(e)?.mail?.takeIf { it > 0 } ?: e.sourceId.takeIf { BillSide.of(e) != null } }
         val by = state.mails.filter { it.part != 0L }.groupBy { it.part }
-        return state.mails.filter { m -> m.place == FolderMail.IN && !m.own && m.readAt > 0L && m.id !in used && by[m.id].orEmpty().none { it.id in used } && m.part !in used && by[m.part].orEmpty().none { it.id in used } && !(m.isPaper && m.part != 0L) }.sortedByDescending { it.at }
+        // One that the person called no bill stays here, whatever else its mail holds or says, so that it can come back.
+        fun out(m: FolderMail) = state.nothing[m.id]?.let(FolderBill::of)?.let { it.told == BillVendor.NO_BILL || it.follows == BillVendor.NO_BILL } == true
+        return state.mails.filter { m -> m.place == FolderMail.IN && !m.own && m.readAt > 0L && !(m.isPaper && m.part != 0L) && (out(m) || m.id !in used && by[m.id].orEmpty().none { it.id in used } && m.part !in used && by[m.part].orEmpty().none { it.id in used }) }.sortedByDescending { it.at }
     }
     /** What came of the mails [ids] that the person put in: how many are not read yet, which are bills, and those in which none was found. */
     class Added(val reading: Int, val bills: List<Long>, val none: List<FolderMail>) {
@@ -369,6 +371,11 @@ object BillsPage {
         val l = c.info.lines.map { x -> (when (x.label) { "claim" -> "Bill"; "fee" -> "reminder fee"; else -> x.label }) to x.amount.split(' ').firstOrNull { it.any(Char::isDigit) }.orEmpty() }
         return if (l.size < 2 || l.first().first != "Bill" || l.any { it.second.isEmpty() }) "" else l.dropLast(1).joinToString(", ") { "${it.first} ${it.second}" } + " and ${l.last().first} ${l.last().second}."
     }
+    /** The receipt of a typed name. */
+    fun renamed(name: String): String = if (name.isEmpty()) "The name of the paper is back" else "Named $name"
+    /** That the person typed the name, and what the paper says, so that nobody takes it for the owner of the account. */
+    fun named(i: FolderBill.Info): String { val read = FolderBill.who(i.creditor.ifEmpty { i.payee })
+        return if (i.named.isEmpty()) "" else "You typed the name." + if (read.isEmpty()) "" else " The paper says $read" + if (read.endsWith(".")) "" else "." }
     /** What the person filled in, so that nobody takes it for the paper's word. */
     fun typed(i: FolderBill.Info): String = when { FolderBill.AMOUNT in i.typed && FolderBill.DAY in i.typed -> "The amount and the day: you typed them."; FolderBill.AMOUNT in i.typed -> "The amount: you typed it."; FolderBill.DAY in i.typed -> "The day: you typed it."; FolderBill.CURRENCY in i.typed -> "The currency: you typed it."; i.noDay && i.follows.isEmpty() -> "You said that there is no day to pay by."; else -> "" }
 

@@ -67,12 +67,18 @@ object FolderBill {
         val follows: String = "", val was: BillVendor.Was? = null,
         /** The answer about this bill counts for no other one: the person took it back there. */
         val alone: Boolean = false,
+        /** It stood beside another one when the person said of that one that it is no bill, so that word does not hide it, see [BillVendor.besides]. */
+        val beside: Boolean = false,
+        /** The name that the person typed for the bill, blank for most. It is the name that is shown, whatever is read later. The one who owns the account stays [payee], which the check of a payment looks at. */
+        val named: String = "",
         /** What the look at the paper said of the money, see [BillSide.Said.money]. */
         val money: String = "",
         /** The step of the bill that this receipt paid a part of, 0 for none. [join] stays [BillJoin.NEW], so that an earlier version shows the bill as open. */
         val part: Long = 0,
         /** The parts of it that the person said they paid. An earlier version asks for the whole sum. */
         val parts: List<Part> = emptyList()) {
+        /** Whom the bill is from, as it is shown. */
+        val from: String get() = named.ifEmpty { payee }
         /** All the ways to pay that stand on it, the best first: [ACCOUNT], [CODE], [LINK], and always [PAPER]. */
         val ways: List<String> get() = listOfNotNull(ACCOUNT.takeIf { account.isNotEmpty() }, CODE.takeIf { codes.isNotEmpty() }, LINK.takeIf { link.isNotEmpty() }, PAPER)
         /** What a bill to pay does not say, never guessed: [AMOUNT], [DAY]. */
@@ -260,7 +266,7 @@ object FolderBill {
      * no day only while the paper names none.
      */
     fun carried(new: Info, old: Info): Info {
-        val moved = (if (old.how == BillSections.PERSON) new.copy(section = old.section, how = old.how) else new).let { if (CURRENCY in old.typed && it.currency.isEmpty()) it.copy(currency = old.currency, typed = it.typed + CURRENCY) else it }
+        val moved = (if (old.how == BillSections.PERSON) new.copy(section = old.section, how = old.how) else new).copy(named = old.named, beside = old.beside).let { if (CURRENCY in old.typed && it.currency.isEmpty()) it.copy(currency = old.currency, typed = it.typed + CURRENCY) else it }
         if (new.paper in BillPaper.settled) return moved
         val sum = if (AMOUNT in old.typed) moved.copy(amount = old.amount, currency = old.currency, check = false, why = "") else moved
         val day = if (DAY in old.typed) sum.copy(due = old.due, counted = false) else if (old.noDay && old.follows.isEmpty() && sum.due.isEmpty()) sum.copy(noDay = true) else sum
@@ -295,7 +301,7 @@ object FolderBill {
         fits(a.currency, b.currency) && fits(BillJoin.key(a.number), BillJoin.key(b.number)) && fits(BillJoin.key(a.reference), BillJoin.key(b.reference)) && fits(a.due, b.due) && fits(a.account, b.account) && fits(a.treated, b.treated) && fits(a.doctor, b.doctor) &&
         (BillJoin.sender(a, b) || a.payee.isEmpty() || b.payee.isEmpty())
     /** [i] with what only its twin [b] says. A sum that one of them is sure of needs no look. */
-    fun filled(i: Info, b: Info): Info = i.copy(payee = i.payee.ifEmpty { b.payee }, currency = i.currency.ifEmpty { b.currency }, number = i.number.ifEmpty { b.number }, reference = i.reference.ifEmpty { b.reference }, account = i.account.ifEmpty { b.account },
+    fun filled(i: Info, b: Info): Info = i.copy(payee = i.payee.ifEmpty { b.payee }, named = i.named.ifEmpty { b.named }, currency = i.currency.ifEmpty { b.currency }, number = i.number.ifEmpty { b.number }, reference = i.reference.ifEmpty { b.reference }, account = i.account.ifEmpty { b.account },
         due = i.due.ifEmpty { b.due }, counted = if (i.due.isEmpty()) b.counted else i.counted, noDay = i.noDay && b.due.isEmpty(), check = i.check && b.check, why = if (b.check) i.why else "", doctor = i.doctor.ifEmpty { b.doctor }, treated = i.treated.ifEmpty { b.treated },
         codes = (i.codes + b.codes).distinct(), link = i.link.ifEmpty { b.link }, parts = i.parts.ifEmpty { b.parts }, held = i.held?.let { h -> if (h.due.isEmpty()) h.copy(due = b.due, counted = b.counted) else h })
     /**
@@ -405,9 +411,9 @@ object FolderBill {
 
     /** The words of the step: who and how much. The day stands beside them wherever a step is shown. A direct debit or a receipt says what happened, not what to do. */
     fun pay(i: Info): String = when (i.paper) {
-        BillPaper.DEBIT -> listOfNotNull("Collected", i.payee.ifEmpty { null }?.let { "$it," }, money(i)).joinToString(" ")
-        BillPaper.RECEIPT, BillPaper.PAID -> listOfNotNull("Paid", i.payee.ifEmpty { null }?.let { "$it," }, money(i)).joinToString(" ")
-        else -> listOfNotNull("Pay", i.payee.ifEmpty { null }?.let { "$it," }, money(i) ?: "the bill").joinToString(" ")
+        BillPaper.DEBIT -> listOfNotNull("Collected", i.from.ifEmpty { null }?.let { "$it," }, money(i)).joinToString(" ")
+        BillPaper.RECEIPT, BillPaper.PAID -> listOfNotNull("Paid", i.from.ifEmpty { null }?.let { "$it," }, money(i)).joinToString(" ")
+        else -> listOfNotNull("Pay", i.from.ifEmpty { null }?.let { "$it," }, money(i) ?: "the bill").joinToString(" ")
     }
 
     private fun money(i: Info) = i.amount.ifEmpty { null }?.let { listOf(it, i.currency).filter(String::isNotEmpty).joinToString(" ") }
@@ -442,7 +448,7 @@ object FolderBill {
     fun line(f: Folder, state: FolderState, today: LocalDate): String? {
         if (readsMail(f, state.mails) && f.said.isNotBlank()) return null
         val (e, i) = newest(state) ?: return null
-        val head = (i.payee.ifEmpty { null }?.let { "A bill from $it" } ?: "A bill") + (money(i)?.let { ", $it" } ?: "")
+        val head = (i.from.ifEmpty { null }?.let { "A bill from $it" } ?: "A bill") + (money(i)?.let { ", $it" } ?: "")
         if (BillSide.asks(i)) return "$head. It is not known whether you sent it."
         if (state.askedBills.any { it.id == e.id }) return "$head. It is not known whether it is paid."
         val open = state.stepCards.any { it.id == e.id }

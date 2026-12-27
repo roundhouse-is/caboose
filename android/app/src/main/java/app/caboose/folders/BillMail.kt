@@ -272,7 +272,7 @@ object BillMail {
         val whoKey = BillSections.payeeKey(read.who)
         if (whoKey.isNotEmpty() && readCents != null) {
             val byPayee = open.filter { c ->
-                val keys = setOf(BillSections.payeeKey(c.info.payee), BillSections.payeeKey(c.info.creditor), BillSections.payeeKey(c.name)) - ""
+                val keys = setOf(BillSections.payeeKey(c.info.payee), BillSections.payeeKey(c.info.creditor), BillSections.payeeKey(c.read)) - ""
                 whoKey in keys && amountFits(c)
             }
             if (byPayee.size == 1) return byPayee[0].id

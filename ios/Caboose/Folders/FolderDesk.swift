@@ -365,6 +365,14 @@ struct FolderStart: Equatable { var step = 1, about = "", boxes: Set<Int> = [], 
     }
     /// A person who was just taken out on their own page, until the list has said so.
     var peopleOut: PeopleOut?
+    /// A bill that is none any more, whose page closed, until the page under it has said so.
+    var billOut: BillOut?
+    /// The line of `billOut` for a page of the folder `id`, once.
+    func leftBill(_ id: UUID) -> (said: String, undo: () -> Void)? {
+        guard let o = billOut, o.folder == id, let f = app.store.folder(id) else { return nil }
+        billOut = nil
+        return (o.said, { Task { await self.act(f) { await $0.undo(f, entries: o.was) } } })
+    }
     /// Your bills, or nil before it is started.
     var bills: Folder? { app.store.folders.first(where: \.isBills) }
     /// What the page of a folder says once when it opens, such as why something could not go in while it was started.

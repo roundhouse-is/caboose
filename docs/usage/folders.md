@@ -245,6 +245,7 @@ To find bills, your server sees the name, the domain and the subjects of everyon
 | **Is this paid?** | Asked once after the first look, about bills long past their day, with their names and sums. **All 5 paid** marks those it counted, **Look at them** opens the list. On one bill, tap **I paid it** or **Not paid yet** |
 | **Have a look** | Type an amount or a day that could not be read, or say whether a mail is a bill. Your answers help with the next mails of that kind, and no sender is ever blocked |
 | The month | What is to pay and what you paid, for each currency. It comes after the first look. A sum without a currency stands by itself. Tap it, then **Add the currency** |
+| The menu of a bill | **Not a bill** takes it out of your bills and the sums. Its mail stays, under **Read, but no bill** in **Where to look**, where it can come back. **Change the name** gives it a name of yours. **I sent this invoice** is for one that somebody else pays |
 | **Subscriptions** | What is taken from your account by itself. Tap one to see how to end it |
 | **All bills** | Every bill by kind, also the paid ones |
 | **Add** | In the bar at the top: a scan, a photo, a file, a mail that Caboose missed, or a **Bank statement** that marks bills paid, see [Add to a folder](#add-to-a-folder) |

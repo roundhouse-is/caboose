@@ -114,4 +114,21 @@ class BillsPageTest {
         assertEquals("a bill", said.first().jsonObject.str("answer")); assertEquals("not a bill", said.last().jsonObject.str("answer")); assertFalse("@x" in said.toString())
         assertTrue("the examples stay small", said.toString().length < 1_200)
     }
+
+    @Test fun `a typed name is the name of the bill, and never that of the account`() = all.getValue("names").jsonArray.map { it.jsonObject }.forEach { r ->
+        val i = json.decodeFromJsonElement(FolderBill.Info.serializer(), r.getValue("info"))
+        fun s(k: String) = r.getValue(k).jsonPrimitive.content
+        val c = BillCases.case(1, i, null, today)
+        assertEquals(s("id"), s("name"), c.name); assertEquals(s("id"), s("says"), BillsPage.named(i)); assertEquals(s("id"), s("step"), FolderBill.pay(i)); assertEquals(s("id"), s("payee"), BillsPage.details(i).payee.orEmpty())
+        assertEquals(s("id"), i, FolderBill.of(FolderEntry(folderId = 1, kind = "step", label = FolderBill.PAY, words = "", quote = "", source = "", at = 0, plan = FolderBill.write(i))))
+        assertEquals(s("id"), i.named, FolderBill.carried(FolderBill.Info(payee = "Read Anew Ltd.", amount = "31.00"), i).named)
+    }
+
+    @Test fun `a typed name joins no two subscriptions and is no name that a payment is matched by`() {
+        fun sub(n: Long, payee: String) = BillCases.case(n, FolderBill.Info(payee = payee, amount = "9.00", currency = "EUR", section = "subscriptions", paper = BillPaper.DEBIT, paid = "2026-12-0$n", named = "Phone"), null, today)
+        assertEquals(2, BillsPage.taken(listOf(sub(1, "Alder Mobile"), sub(2, "Birch Mobile")), today).size)
+        val open = BillCases.case(3, FolderBill.Info(payee = "Nordlicht Strom", amount = "96.00", currency = "EUR", named = "Harbour Print"), null, today)
+        fun paid(who: String) = BillStatement.match(listOf(BillStatement.Payment("2026-12-11", "96.00", "EUR", who, "", who)), listOf(open)).size
+        assertEquals(0, paid("Harbour Print")); assertEquals(1, paid("Nordlicht Strom"))
+    }
 }

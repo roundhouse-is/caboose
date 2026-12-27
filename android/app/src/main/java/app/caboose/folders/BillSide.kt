@@ -236,7 +236,7 @@ object BillSide {
     fun back(e: FolderEntry, text: String, codes: List<String>): FolderEntry? = of(e)?.let { i -> pays(e.copy(kind = "step", label = FolderBill.PAY, who = "person", confirmed = false), i, text, codes) }
     /** [e] after the person said that they have to pay it. What else is in doubt on its paper is the next question. */
     fun pays(e: FolderEntry, i: FolderBill.Info, text: String, codes: List<String>): FolderEntry {
-        val why = i.noPay.ifEmpty { if (text.isBlank()) "" else FolderBill.reason(text, codes, i.amount, i.currency, server = null) }
+        val why = if (i.paper in BillPaper.settled) "" else i.noPay.ifEmpty { if (text.isBlank()) "" else FolderBill.reason(text, codes, i.amount, i.currency, server = null) }
         val o = i.copy(side = PAYS, lock = false, looked = true, check = why.isNotEmpty(), why = why)
         return e.copy(due = o.due, words = FolderBill.pay(o), plan = FolderBill.write(o))
     }

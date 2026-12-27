@@ -101,6 +101,12 @@
       "rows": [["Gable Roofing", "412.00 EUR", "", "Gable Roofing. 412 euros."], ["Quill Books", "23.50 EUR", "", "Quill Books. 23 euros 50."], ["Nordlicht Strom", "84.20 EUR", "", "Nordlicht Strom. 84 euros 20."]], "more": "And 2 more", "paid": "All 5 paid"
     }
   ],
+  "names": [
+    {"id": "nobody-read", "info": {"amount": "31.00", "currency": "EUR"}, "name": "A bill", "says": "", "step": "Pay 31.00 EUR", "payee": ""},
+    {"id": "added", "why": "The typed name is the name of the bill, and nobody is named as the one who owns the account.", "info": {"amount": "31.00", "currency": "EUR", "named": "Harbour Print"}, "name": "Harbour Print", "says": "You typed the name.", "step": "Pay Harbour Print, 31.00 EUR", "payee": ""},
+    {"id": "changed", "info": {"payee": "HP Services Ltd.", "amount": "31.00", "currency": "EUR", "named": "Harbour Print"}, "name": "Harbour Print", "says": "You typed the name. The paper says HP Services Ltd.", "step": "Pay Harbour Print, 31.00 EUR", "payee": "HP Services Ltd."},
+    {"id": "changed-of-a-service", "info": {"payee": "Billing North", "creditor": "Alder Dental", "amount": "31.00", "currency": "EUR", "named": "Dentist"}, "name": "Dentist", "says": "You typed the name. The paper says Alder Dental.", "step": "Pay Dentist, 31.00 EUR", "payee": "Billing North"}
+  ],
   "coins": [
     {"id": "it-has-one", "info": {"payee": "Quill Books", "amount": "23.50", "currency": "CHF"}, "text": ["Total 23.50 EUR"], "others": [], "currency": "CHF"},
     {"id": "one-on-the-paper", "why": "The sum stands alone, and another line of the paper names the only money of it.", "info": {"payee": "Quill Books", "amount": "1,199.00"}, "text": ["Postage 4.90 EUR\nTotal 1,199.00"], "others": [], "currency": "EUR"},

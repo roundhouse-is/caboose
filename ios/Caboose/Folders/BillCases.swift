@@ -26,6 +26,8 @@ nonisolated struct BillCase: Equatable, Identifiable, Sendable {
     var asked: BillMail.PaidProof?
     /// The word that the bill is paid, which came before the paper that asks again, or nil without `again`.
     var earlier: FolderEntry?
+    /// The name on its papers, which matches it with others and with payments. The one that the person typed is only shown, unless nobody could be read.
+    var read: String { let w = FolderBill.who(info.creditor.isEmpty ? info.payee : info.creditor); return w.isEmpty ? name : w }
     /// The question about this bill and another one while the two, or bills with its number, name two accounts, also when it stands on the page of the other one, else nil. Until it is answered there is no way to pay either.
     var held: Compare?
     /// Another account that the papers of this open bill name than the one it is paid into, else nil.
@@ -111,7 +113,7 @@ nonisolated enum BillCases {
         let pick = pick ?? BillSections.of(info, "")
         let open = open ?? (paid == nil)
         let due = info.due.isEmpty ? nil : Day(info.due)
-        let name = [FolderBill.who(info.creditor.isEmpty ? info.payee : info.creditor), title, nameless].first { !$0.isEmpty }!, asks = BillSide.asks(info)
+        let name = [info.named, FolderBill.who(info.creditor.isEmpty ? info.payee : info.creditor), title, nameless].first { !$0.isEmpty }!, asks = BillSide.asks(info)
         let paidTo = !info.creditor.isEmpty && BillSections.payeeKey(info.creditor) != BillSections.payeeKey(info.payee) ? info.payee : ""
         let amount = BillTotals.shown(info.amount, info.currency)
         // A direct debit names the day it takes the money, and a receipt the day it was paid: neither is a day to pay by.
@@ -168,7 +170,7 @@ nonisolated enum BillCases {
     /// is not private any more is left out, and so are the mails of a bill once all its papers are. A medical invoice that the person sent is
     /// locked as any medical bill, see `sent`.
     static func medical(_ state: FolderState, zone: TimeZone, today: Day, cases: [BillCase]? = nil, said: [Int: Bool] = [:]) -> [Int: String] {
-        let cases = (cases ?? of(state, zone: zone, today: today)) + sent(state, today), sick = cases.filter(\.medical)
+        let cases = (cases ?? of(state, zone: zone, today: today)) + sent(state, today) + none(state, today), sick = cases.filter(\.medical)
         guard !sick.isEmpty else { return [:] }
         let reach = Reach(state), papers = reach.papers, bills = sick.map { (name: $0.name, own: reach.own($0)) }
         let free = cases.filter { !$0.medical }.reduce(into: Set<Int>()) { $0.formUnion(reach.own($1)) }.intersection(papers).subtracting(bills.reduce(into: Set<Int>()) { $0.formUnion($1.own) })
@@ -192,6 +194,18 @@ nonisolated enum BillCases {
             c.name = BillSide.nameless; c.besideMedical = i.lock
             c.papers = [CasePaper(step: e.id, mail: e.mail, label: label(i, 1), day: Day(e.at, state.zone), info: i)]
             return c
+        }
+    }
+    /// The medical ones among the bills that the person said are none. What stands in their mails is as private as before.
+    private static func none(_ state: FolderState, _ today: Day) -> [BillCase] {
+        let out = Dictionary(BillVendor.nothing(state.mails, state.given).values.map { ($0.id, $0) }) { a, _ in a }.values.sorted { $0.id < $1.id }
+        if out.isEmpty { return [] }
+        let mails = Dictionary(state.mails.map { ($0.id, $0) }) { a, _ in a }
+        return out.compactMap { e in
+            guard let i = FolderBill.of(e) else { return nil }
+            var c = `case`(e.id, i, paid: nil, today: today, open: false, pick: BillSections.of(i, mails[e.mail].map { FolderPapers.speaker($0, state.mails).text } ?? ""))
+            c.papers = [CasePaper(step: e.id, mail: e.mail, label: label(i, 1), day: Day(e.at, state.zone), info: i)]
+            return c.medical ? c : nil
         }
     }
     /// The papers that Make private and Not private any more on the page of each bill are about: its own, those that say it is paid, and for a
@@ -296,6 +310,8 @@ nonisolated enum BillCases {
                 let leads = BillSections.leads(g.all.map(\.info)); info.section = leads.section; info.how = leads.how
                 if info.doctor.isEmpty { info.doctor = head.doctor }; if info.treated.isEmpty { info.treated = head.treated }
             }
+            // The person named the bill, and a paper of it that came later has no such word.
+            if info.named.isEmpty { info.named = g.all.last { !$0.info.named.isEmpty }?.info.named ?? "" }
             if info.currency.isEmpty { info.currency = BillTotals.coin(info, g.all.compactMap { x in mails[steps[x.id]!.mail].map { FolderPapers.words($0, state.mails) } }, bills.map(\.1)) }
             let text = mails[steps[controller.id]!.mail].map { FolderPapers.words($0, state.mails) } ?? ""
             let reminders = g.claims.filter { $0.info.kind == BillJoin.reminder }.count
@@ -346,6 +362,13 @@ nonisolated enum BillCases {
             asks[on] = Compare(rule: BillJoin.settles, why: why(BillJoin.settles, here.info, there.info, []), here: here, there: there, other: cases[its].id)
             pairs.append((on, its))
         }
+        // Two bills that were both paid on one day may be one that came in two ways. The earlier one counts, and the later one asks. Two receipts are of two payments.
+        let paid = groups.indices.filter { !cases[$0].open && cases[$0].paid != nil && cases[$0].rest == nil }
+        for (n, i) in paid.enumerated() where asks[i] == nil {
+            guard let on = paid.prefix(n).first(where: { asks[$0] == nil && cases[$0].paid == cases[i].paid && !(cases[$0].settledByPaper && cases[i].settledByPaper) && BillJoin.twice(groups[$0], groups[i]) }), let here = cases[i].current, let there = cases[on].current else { continue }
+            asks[i] = Compare(rule: BillJoin.paidTwice, why: why(BillJoin.paidTwice, here.info, there.info, []), here: here, there: there, other: cases[on].id)
+            pairs.append((i, on))
+        }
         // What may be a medical bill is as private as one, also when only a third paper stands between the two.
         var sick = Set(cases.indices.filter { cases[$0].section == BillSections.medical }), before = -1
         while sick.count > before { before = sick.count; for (a, b) in pairs where sick.contains(a) || sick.contains(b) { sick.formUnion([a, b]) } }
@@ -395,6 +418,7 @@ nonisolated enum BillCases {
             }
         case BillJoin.copy: return "From the same sender, for the same amount and the same day to pay by."
         case BillJoin.settles: return "From the same sender, for the same amount."
+        case BillJoin.paidTwice: return "The same amount, paid on the same day, from \(FolderBill.who(there.creditor.isEmpty ? there.payee : there.creditor)) and \(FolderBill.who(here.creditor.isEmpty ? here.payee : here.creditor))."
         case 3: return "The same doctor on the same treatment day. Is this about the same treatment?"
         case 4:
             guard let s = [BillJoin.sum(here, there), BillJoin.sum(there, here)].compactMap(\.self).max(by: { !$0.ok && $1.ok }), let open = s.open else { return "" }

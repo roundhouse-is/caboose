@@ -58,8 +58,14 @@ nonisolated enum FolderBill {
         var follows = "", was: BillVendor.Was?
         /// The answer about this bill counts for no other one: the person took it back there.
         var alone = false
+        /// It stood beside another one when the person said of that one that it is no bill, so that word does not hide it, see `BillVendor.besides`.
+        var beside = false
         /// What the look at the paper said of the money, see `BillSide.Said`.
         var money = ""
+        /// The name that the person typed for the bill, blank for most. It is the name that is shown, whatever is read later. The one who owns the account stays `payee`, which the check of a payment looks at.
+        var named = ""
+        /// Whom the bill is from, as it is shown.
+        var from: String { named.isEmpty ? payee : named }
         /// All the ways to pay that stand on it, the best first: `account`, `code`, `link`, and always `paper`.
         var ways: [String] { [account.isEmpty ? nil : FolderBill.account, codes.isEmpty ? nil : FolderBill.code, link.isEmpty ? nil : FolderBill.link, FolderBill.paper].compactMap(\.self) }
         /// What a bill to pay does not say, never guessed: `amount`, `day`.
@@ -98,10 +104,10 @@ nonisolated enum FolderBill {
             billedTo = try text(.billedTo); side = try text(.side); looked = try c.decodeIfPresent(Bool.self, forKey: .looked) ?? false
             marked = try c.decodeIfPresent(Bool.self, forKey: .marked) ?? false; direct = try c.decodeIfPresent(Bool.self, forKey: .direct) ?? false; lock = try c.decodeIfPresent(Bool.self, forKey: .lock) ?? false
             told = try text(.told); follows = try text(.follows); was = try c.decodeIfPresent(BillVendor.Was.self, forKey: .was)
-            alone = try c.decodeIfPresent(Bool.self, forKey: .alone) ?? false; money = try text(.money)
+            alone = try c.decodeIfPresent(Bool.self, forKey: .alone) ?? false; money = try text(.money); named = try text(.named); beside = try c.decodeIfPresent(Bool.self, forKey: .beside) ?? false
             part = try c.decodeIfPresent(Int.self, forKey: .part) ?? 0; parts = try c.decodeIfPresent([Part].self, forKey: .parts) ?? []
         }
-        private enum Keys: String, CodingKey { case part, parts, told, follows, was, alone, money, marked, direct, lock, refused, payee, amount, currency, due, counted, account, reference, section, how, check, why, creditor, doctor, treated, kind, word, number, names, collector, lines, join, into, ask, rule, sub, paper, paperWord, paid, codes, link, owed, typed, noDay, held, noPay, chosen, apart, billedTo, side, looked }
+        private enum Keys: String, CodingKey { case named, beside, part, parts, told, follows, was, alone, money, marked, direct, lock, refused, payee, amount, currency, due, counted, account, reference, section, how, check, why, creditor, doctor, treated, kind, word, number, names, collector, lines, join, into, ask, rule, sub, paper, paperWord, paid, codes, link, owed, typed, noDay, held, noPay, chosen, apart, billedTo, side, looked }
     }
     /// A part of a bill: its `amount`, the `day` it was paid and when the person said so, in ms.
     struct Part: Codable, Hashable, Sendable {
@@ -312,6 +318,7 @@ nonisolated enum FolderBill {
     static func carried(_ new: Info, _ old: Info) -> Info {
         var i = new
         if old.how == BillSections.person { i.section = old.section; i.how = old.how }
+        i.named = old.named; i.beside = old.beside
         if old.typed.contains(currency), i.currency.isEmpty { i.currency = old.currency; i.typed.append(currency) }
         if BillPaper.settled.contains(new.paper) { return i }
         if old.typed.contains(amount) { i.amount = old.amount; i.currency = old.currency; i.check = false; i.why = "" }
@@ -363,7 +370,7 @@ nonisolated enum FolderBill {
     /// `i` with what only its twin `b` says. A sum that one of them is sure of needs no look.
     static func filled(_ i: Info, _ b: Info) -> Info {
         var o = i
-        for k in [\Info.payee, \.currency, \.number, \.reference, \.account, \.doctor, \.treated, \.link] where o[keyPath: k].isEmpty { o[keyPath: k] = b[keyPath: k] }
+        for k in [\Info.payee, \.named, \.currency, \.number, \.reference, \.account, \.doctor, \.treated, \.link] where o[keyPath: k].isEmpty { o[keyPath: k] = b[keyPath: k] }
         if o.due.isEmpty { o.due = b.due; o.counted = b.counted }
         o.noDay = i.noDay && b.due.isEmpty; o.check = i.check && b.check; o.why = b.check ? i.why : ""; o.codes += b.codes.filter { !i.codes.contains($0) }
         if let h = i.held, h.due.isEmpty { o.held?.due = b.due; o.held?.counted = b.counted }
@@ -493,7 +500,7 @@ nonisolated enum FolderBill {
     /// The words of the step: who and how much. The day stands beside them wherever a step is shown. A direct debit or a receipt says
     /// what happened, not what to do. The same as Android's `FolderBill.pay`.
     static func words(_ i: Info) -> String {
-        let who = i.payee.isEmpty ? [] : ["\(i.payee),"], money = money(i).map { [$0] } ?? []
+        let who = i.from.isEmpty ? [] : ["\(i.from),"], money = money(i).map { [$0] } ?? []
         switch i.paper {
         case BillPaper.debit: return (["Collected"] + who + money).joined(separator: " ")
         case BillPaper.receipt, BillPaper.paid: return (["Paid"] + who + money).joined(separator: " ")
@@ -536,7 +543,7 @@ nonisolated enum FolderBill {
     /// names no step: Your turn under it does. Nil when the folder holds no bill, or a model's sentence stands.
     static func line(boxes: Set<Int>, said: String, _ state: FolderState, today: Day) -> String? {
         guard !readsMail(boxes: boxes, state.mails) || said.isBlank, let (e, i) = newest(state) else { return nil }
-        let head = (i.payee.isEmpty ? "A bill" : "A bill from \(i.payee)") + (money(i).map { ", \($0)" } ?? "")
+        let head = (i.from.isEmpty ? "A bill" : "A bill from \(i.from)") + (money(i).map { ", \($0)" } ?? "")
         let paid = Day(i.paid)
         if i.paper == BillPaper.debit {
             return "\(head), " + (paid.map { $0 < today ? "collected \(BillCases.short($0, today)), not checked." : "collected on \(BillCases.short($0, today))." } ?? "collected.")

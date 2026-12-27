@@ -513,7 +513,9 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
                     else if (hasMail) { where = true }
                     else { Links.wanted.value = Place.Mail() }
                 } else null,
-                if (hasMail && f.state != Folder.CLOSED && !isPeople) MsgAction("Where to look", note = "Turn mailboxes on or off for this folder") { where = true } else null,
+                if (hasMail && f.state != Folder.CLOSED && !isPeople) MsgAction("Where to look", note = "Turn mailboxes on or off for this folder") { where = true }
+                // Without a mailbox there is no Where to look, and a paper that the person called no bill still has its way back.
+                else if (f.kind == Folder.BILLS && f.state != Folder.CLOSED && BillsPage.noBill(state).isNotEmpty()) MsgAction("Read, but no bill", note = "Take one back if it is a bill") { billsNav.go("nobill") } else null,
                 if (shopRole == null && !f.apart && tidyAvailable(ctx)) MsgAction("Tidy up this folder", note = "Caboose reads it again and shows what to change") { tidy.begin() } else null,
                 if (shopRole == null && !f.apart) MsgAction("Move some to another folder", note = "Pick some to move or split") { beginPick() } else null,
                 if (shopRole == null && !f.apart) MsgAction("Put together with another folder", note = "Combine both into one folder") { joinPick = true } else null,

@@ -16,7 +16,7 @@ nonisolated enum BillJoin {
     static let notBill = "not_bill"
     static let new = "new", same = "same", ask = "ask"
     /// The rows of the table for a second copy of a bill without a number, and for a receipt without the number of its bill, see `match`.
-    static let copy = 6, settles = 7
+    static let copy = 6, settles = 7, paidTwice = 8
 
     /// The labels of an entry of kind `bill` whose value is an amount, and those whose value is a number.
     static let amounts: Set = ["claim", "fee", "interest", "costs"]
@@ -475,12 +475,34 @@ nonisolated enum BillJoin {
     }
     /// True when a paper of `a` has the number of one of `b`, from the same sender.
     static func numbered(_ a: Group, _ b: Group) -> Bool { a.all.contains { x in b.all.contains { numbered(x.info, $0.info) } } }
-    private static func twice(_ a: FolderBill.Info, _ b: FolderBill.Info) -> Bool {
+    private static func repeated(_ a: FolderBill.Info, _ b: FolderBill.Info) -> Bool {
         sender(a, b) && !a.due.isEmpty && a.due == b.due && covers(a, b) && covers(b, a) && (key(a.number).isEmpty || key(b.number).isEmpty)
+    }
+    /// True when the bill `i` is `other` once more, of which the person said that it is no bill: a second mail, a copy or its receipt. The bill of another
+    /// month is not, nor one that asks for money with a day or an account that the other did not have, and a reminder never is. `apart`: the days between the two coming, for papers that name no day.
+    static func again(_ i: FolderBill.Info, _ other: FolderBill.Info, apart: Int) -> Bool {
+        let number = numbered(i, other)
+        guard i.kind.isEmpty, covers(i, other), covers(other, i), number || (key(i.number).isEmpty || key(other.number).isEmpty) && (sender(i, other) || names(i).isEmpty && names(other).isEmpty) else { return false }
+        let due = !i.due.isEmpty && !other.due.isEmpty, paid = !i.paid.isEmpty && !other.paid.isEmpty
+        if due && i.due != other.due || paid && i.paid != other.paid { return false }
+        if !settled(i), !i.due.isEmpty && other.due.isEmpty && other.paid.isEmpty || !payInto(i).isEmpty && payInto(other).isEmpty { return false }
+        func day(_ x: FolderBill.Info) -> String { x.due.isEmpty ? x.paid : x.due }
+        return due || paid || (number ? (day(i).isEmpty || day(other).isEmpty ? apart : abs(days(day(i), day(other)))) < month : apart == 0)
+    }
+    /// True when the two bills, which were both paid on one day, may be one: the same sum, names that say the same but for their last word or that one has more of, and nothing that tells them apart. Not when the person said that they are two.
+    static func twice(_ a: Group, _ b: Group) -> Bool {
+        func refused(_ x: Group, _ y: Group) -> Bool { x.all.contains { p in p.info.join == new && p.info.rule == paidTwice && y.all.contains { $0.id == p.info.ask } } }
+        return !refused(a, b) && !refused(b, a) && twice(a.newest.info, b.newest.info)
+    }
+    static func twice(_ a: FolderBill.Info, _ b: FolderBill.Info) -> Bool {
+        func words(_ i: FolderBill.Info) -> [String] { (i.creditor.isEmpty ? i.payee : i.creditor).lowercased().split { !$0.isLetter && !$0.isNumber }.map(String.init) }
+        let x = words(a), y = words(b), n = min(x.count, y.count)
+        guard n > 0, covers(a, b), covers(b, a), key(a.number).isEmpty || key(b.number).isEmpty, a.due.isEmpty || b.due.isEmpty || a.due == b.due else { return false }
+        return Array(x.prefix(n)) == Array(y.prefix(n)) || x.count == y.count && n > 1 && x.dropLast() == y.dropLast()
     }
     /// True when the bill `i`, which was not listed until now, is the listed `other` once more. A receipt is not its invoice: it settles it.
     static func listed(_ i: FolderBill.Info, _ other: FolderBill.Info) -> Bool {
-        (!settled(i) || settled(other)) && (numbered(i, other) && agrees(i, [other]) || twice(i, other))
+        (!settled(i) || settled(other)) && (numbered(i, other) && agrees(i, [other]) || repeated(i, other))
     }
 
     /// True when the number that the bill `info` shares with the cases `l` is that of a contract, which stands on the bill of every month: two bills with
@@ -553,7 +575,7 @@ nonisolated enum BillJoin {
             return asks(n) && (number.isEmpty || key(n.number).isEmpty) && !settled(n) && sender(info, n) && (info.due.isEmpty || n.due.isEmpty || info.due <= n.due) && sum(n, info)?.ok == true
         }) { return .ask(head: g.head.id, rule: 4) }
         if let g = newest.filter({ pays(info, $0) }).min(by: { (away(info, $0) ?? .max) < (away(info, $1) ?? .max) }) { return .ask(head: g.head.id, rule: settles) }
-        if plain(info), !credit(info), let g = newest.first(where: { g in any(g) { twice(info, $0) } }) { return .ask(head: g.head.id, rule: copy) }
+        if plain(info), !credit(info), let g = newest.first(where: { g in any(g) { repeated(info, $0) } }) { return .ask(head: g.head.id, rule: copy) }
         return .none
     }
 

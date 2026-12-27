@@ -261,6 +261,19 @@ class BillsPageShotsUiTest {
         tap("currency not read"); waits("Add the currency"); shot("62-coinless-bill"); tap("Add the currency"); waits("Which currency is it?"); page.onNodeWithContentDescription("The currency, three letters").performTextInput("eur"); shot("62-currency")
         page.onNodeWithText("Save").performScrollTo().performClick(); waits("Saved: EUR"); waits("The currency: you typed it."); waits("Paid 11 Dec"); shot("62-saved")
     }
+    /** A bill that names nobody gets a name, is called no bill and stands where it can come back, and two ways of writing one company are asked about. */
+    private fun noBill(size: Float, name: String) {
+        tag = name; scale(size)
+        page.runOnUiThread { page.activity.enableEdgeToEdge() }
+        page.setContent { CabooseTheme(theme) { val (id, spot) = at; if (id > 0) key(id, turn) { Box(id, spot) } } }
+        open(BillsPageSeed.Mode.NAMES, ""); waits("Nobody could read whom this bill is from."); shot("63-nameless"); tap("Add the name"); waits("Whom is this bill from?")
+        page.onNodeWithContentDescription("The name of the bill").performTextInput("Harbour Works"); shot("64-name"); page.onNodeWithText("Save").performScrollTo().performClick(); waits("Named Harbour Works"); waits("You typed the name."); shot("64-named")
+        tap("More for this bill"); waits("It leaves your bills and the sums"); sheet = true; shot("65-menu"); sheet = false; tap("Not a bill"); waits("It is under Read, but no bill"); shot("65-gone"); assertTrue(!there("currency not read"))
+        page.noMessage(); tap("Mail checked"); waits("Where to look"); tap("Read, but no bill"); waits("Not a bill, as you said."); shot("66-no-bill")
+        open(BillsPageSeed.Mode.NAMES, "Harbour Print Limited"); waits("Is this the same bill?"); shot("67-twice"); down("Not the same"); shot("67-twice-2"); tap("Same bill"); waits("Joined to the bill"); shot("67-joined")
+    }
+    @Test fun noBillNormal() = noBill(1f, "normal")
+    @Test fun noBillLargest() = noBill(2f, "large")
     @Test fun namesNormal() = names(1f, "normal")
     @Test fun namesLargest() = names(2f, "large")
     @Test fun answersNormal() = answers(1f, "normal")

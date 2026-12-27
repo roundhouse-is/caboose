@@ -232,7 +232,7 @@ Caboose knows the addresses of the person, and no company of theirs. So the serv
 
 Until the answer the bill stands under **Have a look**, is in no sum, gives no notice and has no **Pay**. Both answers have **Undo**.
 
-An invoice that the person sent is never to pay, late, counted, a subscription or part of another bill, and its account is not offered to pay into. One quiet row at the end of the page, **Invoices you sent**, opens them, each with its paper and **This is a bill I have to pay**. The menu of a bill has **I sent this invoice** for one that nobody asked about.
+An invoice that the person sent is never to pay, late, counted, a subscription or part of another bill, and its account is not offered to pay into. One quiet row at the end of the page, **Invoices you sent**, opens them, each with its paper and **This is a bill I have to pay**. The menu of a bill, open or paid, has **I sent this invoice** for one that nobody asked about.
 
 The papers of a [medical bill](#medical-bills) stay under the lock when the person sent it, with their mail. While the lock is shut its row says "An invoice" and names nobody, since the customer is a patient.
 
@@ -257,6 +257,20 @@ What is taken by itself or has nothing to pay also asks again for an account tha
 The receipt of the answer says how far it goes, such as "No day to pay by. Also for 2 other bills of Riverside Energy: 91.20 EUR (RE-20262), 79.50 EUR (RE-20263)". Up to three are named, by the sum and the day or the number. Its **Undo** gives all of them back. A bill that follows says so on its page. **Take back your answer** in the menu takes it from this bill, and from then on it counts for no other. The ones that followed ask again, but the bill that the person answered about keeps their word when it was taken back on another one. A bill with nothing to pay has no page, so its mail under **Read, but no bill** says why and has the same menu line. An invoice that was kept with those that the person sent says when an earlier answer did it.
 
 No model changes an answer, and there is no list of rules to look after. The answers stay on the bills themselves, so a backup and two folders put together keep them.
+
+### Not a bill
+
+Mail is read as a bill that is none, such as a contract with a large sum in it. **Not a bill** is in the menu of every bill, open or paid. The bill leaves the bills and the sums with all its papers. Its mail and its papers stay. It stands under **Read, but no bill** with its name and sum and "Not a bill, as you said.", where **Take back your answer** brings it back as it was. Without a mailbox, the menu of the folder opens that list. Its page closes, and the page under it says what was done, with **Undo**. A medical one stays under the lock.
+
+The answer says nothing of other bills of the company. It counts only for what came once more of the same bill: a second mail, a copy or its receipt, with the same sum and either the same number, or the same sender and the same day. Of two that name nobody, the day has to be the same. The bill of the next month stays a bill, and when neither says a day, the days they came tell. So does a reminder, which asks for money again, one that asks for it with a day or an account that the first did not have, and a bill that stood beside the first when the person answered. A bill that the person said something else of is never taken out by this. When the first one comes back, what came once more is matched with it, so that the two count once.
+
+### The name of a bill
+
+A bill that names nobody is "A bill". Its page says that nobody could read whom it is from and has **Add the name**. The menu of any other bill has **Change the name**. The typed name is the one that is shown, whatever is read later, and it is in a backup. It joins no two bills and matches no payment. It is never the owner of the account: a payment gets the name that the paper gives, and the check of a new account is the same as before. So the page says "You typed the name. The paper says HP Services Ltd." To type the name of the paper takes the typed one away.
+
+### One bill that came in two ways
+
+A bill marked paid by the person and its receipt can come from "Harbour Print Ltd." and "Harbour Print Limited". Two paid bills with the same sum, paid on the same day, whose names are the same but for the last word or for what one has more, stand under **Have a look** as "May be the same bill as another one", and the question names both. Until the answer they count once. Caboose never joins them by itself. Two numbers, two days to pay by, or two receipts are two bills, and nothing is asked.
 
 ### Medical bills
 

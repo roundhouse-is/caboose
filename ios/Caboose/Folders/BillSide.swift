@@ -247,7 +247,7 @@ nonisolated enum BillSide {
     /// `e` after the person said that they have to pay it. What else is in doubt on its paper is the next question.
     static func paying(_ e: FolderEntry, _ i: FolderBill.Info, _ text: String, _ codes: [String]) -> FolderEntry {
         var o = i, x = e
-        o.why = !i.noPay.isEmpty ? i.noPay : text.isBlank ? "" : FolderBill.reason(text, codes, i.amount, i.currency, server: nil)
+        o.why = BillPaper.settled.contains(i.paper) ? "" : !i.noPay.isEmpty ? i.noPay : text.isBlank ? "" : FolderBill.reason(text, codes, i.amount, i.currency, server: nil)
         o.side = pays; o.lock = false; o.looked = true; o.check = !o.why.isEmpty
         x.due = o.due; x.words = FolderBill.words(o); x.plan = FolderBill.write(o)
         return x

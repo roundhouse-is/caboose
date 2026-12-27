@@ -532,6 +532,150 @@ import Testing
         await b.work.undo(b.folder, entries: [old])
         #expect(kept(b) == before)
     }
+
+    // MARK: Not a bill, its name, and one bill that came in two ways.
+
+    private func sums(_ b: Bench) -> [String] { BillTotals.month(cases(b), today: today).settled.map(BillTotals.text) }
+    /// What an app that starts again finds: the same steps and mails, read by a folder of its own.
+    private func again(_ b: Bench) async throws { try await side(b); await b.work.joinBills(b.folder.id); b.work.settle(b.folder) }
+
+    @Test func notABillTakesAPaidBillThatNamesNobodyOutOfTheBillsAndTheSumsForGoodAndItCanComeBack() async throws {
+        let b = try Bench(own, now, zone), big = with(FolderBill.Info(amount: "48250.00", currency: "EUR", number: "Z-1", paper: BillPaper.paid, paid: "2026-12-11")) { $0.looked = true; $0.marked = true }
+        let other = await next(b, 1, with(power) { $0.paper = BillPaper.paid; $0.paid = "2026-12-02" }), a = await next(b, 2, big)
+        #expect(sums(b) == ["48,334.00 EUR"])
+        let before = kept(b), old = b.work.notBill(b.folder, step: a)
+        #expect(cases(b).map(\.id) == [other] && sums(b) == ["84.00 EUR"] && b.work.others(b.folder, a) == nil)
+        let row = try #require(BillsPage.noBill(state(b)).first), said = BillVendor.nothing(b.folder.mails, b.folder.entries)[row.id]
+        #expect(said.flatMap(FolderBill.of).map(BillVendor.none) == "48,250.00 EUR. Not a bill, as you said.")
+        try await again(b)
+        let twin = await next(b, 3, big)
+        try await again(b)
+        #expect(cases(b).map(\.id) == [other] && sums(b) == ["84.00 EUR"] && BillsPage.noBill(state(b)).count == 2)
+        #expect(b.folder.mails.count { $0.place == .inside } == 6)
+        await b.work.undo(b.folder, entries: old)
+        #expect(kept(b, twin) == before && sums(b) == ["48,334.00 EUR"])
+        let c = try #require(cases(b).first { $0.papers.contains { $0.step == a } }).id
+        b.work.notBill(b.folder, step: c)
+        #expect(cases(b).map(\.id) == [other])
+        b.work.takeBack(b.folder, c)
+        #expect(sums(b) == ["48,334.00 EUR"] && BillsPage.noBill(state(b)).isEmpty)
+    }
+
+    @Test func aTypedNameStaysThroughTheNextReadingAndIsTakenBackWithUndoOrByTypingTheOneOfThePaper() async throws {
+        let b = try Bench(own, now, zone), a = await next(b, 1, with(power) { $0.payee = ""; $0.due = "2027-01-15"; $0.number = "R-1" }), before = kept(b)
+        #expect(cases(b).first?.name == "A bill")
+        let old = b.work.nameBill(b.folder, step: a, name: " Harbour Print ")
+        try await again(b)
+        let c = try #require(cases(b).first)
+        #expect(c.name == "Harbour Print" && c.info.payee.isEmpty && BillsPage.need(c) == nil)
+        await b.work.undo(b.folder, entries: old)
+        #expect(kept(b) == before)
+        let d = await next(b, 2, with(power) { $0.due = "2027-02-15"; $0.number = "R-2" })
+        b.work.nameBill(b.folder, step: d, name: "Power")
+        #expect(cases(b).first { $0.id == d }.map { [$0.name, $0.info.payee] } == ["Power", "Riverside Energy"])
+        b.work.nameBill(b.folder, step: d, name: "Riverside Energy")
+        #expect(cases(b).first { $0.id == d }?.info.named == "")
+    }
+
+    @Test func oneCompanyInTwoWaysOfWritingAndPaidOnOneDayIsAskedAboutAndEitherAnswerEndsIt() async throws {
+        let b = try Bench(own, now, zone), print = with(power) { $0.payee = "Harbour Print Ltd."; $0.amount = "96.00" }
+        let a = await next(b, 1, with(print) { $0.paper = BillPaper.paid; $0.paid = today.iso }), d = await next(b, 2, with(print) { $0.payee = "Harbour Print Limited"; $0.due = "2026-12-24" })
+        for n in b.folder.entries.indices { if var i = FolderBill.of(b.folder.entries[n]) { i.number = ""; b.folder.entries[n].plan = FolderBill.write(i) } }
+        b.work.done(b.folder, step: d)
+        let c = try #require(cases(b).first { $0.compare != nil }), cmp = try #require(c.compare), before = kept(b)
+        #expect(!c.open && BillsPage.need(c) == "May be the same bill as another one" && sums(b) == ["96.00 EUR"])
+        let old = b.work.joinBill(b.folder, step: cmp.step, same: true, other: cmp.there.step)
+        try await again(b)
+        #expect(cases(b).count == 1 && sums(b) == ["96.00 EUR"])
+        await b.work.undo(b.folder, entries: old)
+        #expect(kept(b) == before && Set(cases(b).map(\.id)) == [a, d])
+        b.work.joinBill(b.folder, step: cmp.step, same: false, other: cmp.there.step)
+        try await again(b)
+        #expect(cases(b).count == 2 && cases(b).allSatisfy { $0.compare == nil } && sums(b) == ["192.00 EUR"])
+    }
+
+    @Test func aPaidBillThatThePersonSentThemselvesGoesToTheInvoicesTheySentAndComesBackPaid() async throws {
+        let b = try Bench(own, now, zone), a = await next(b, 1, with(power) { $0.paper = BillPaper.paid; $0.paid = "2026-12-02" })
+        await b.work.sentBill(b.folder, a, sent: true)
+        #expect(cases(b).isEmpty && BillsPage.sent(state(b), zone, today).count == 1)
+        await b.work.sentBill(b.folder, a, sent: false)
+        #expect(cases(b).first?.open == false && cases(b).first.flatMap(BillsPage.need) == nil)
+    }
+
+    /// The word of an old version that a bill is paid, which finds it by the words of its step.
+    private func said(_ b: Bench, _ words: String, _ day: String) {
+        b.folder.entries.append(FolderEntry(id: 900 + b.folder.entries.count, kind: .event, label: FolderEntry.done, words: FolderState.did(words), quote: "Done", mail: 0, message: UUID(), at: now, fix: .mine, fixed: now, plan: #"{"how":"you","day":"\#(day)"}"#))
+    }
+    @Test func aBillThatAnOldVersionCalledPaidIsStillPaidAfterANameNotABillAndTheWayBack() async throws {
+        let b = try Bench(own, now, zone), a = await next(b, 1, with(power) { $0.payee = ""; $0.amount = "1199000.00" }), words = try #require(b.folder.entries.first { $0.id == a }).words
+        said(b, words, "2026-12-11")
+        #expect(cases(b).first?.open == false)
+        b.work.nameBill(b.folder, step: a, name: "Harbour Print")
+        #expect(cases(b).first?.open == false)
+        b.work.notBill(b.folder, step: a)
+        #expect(cases(b).isEmpty)
+        b.work.takeBack(b.folder, a)
+        #expect(cases(b).first?.open == false && cases(b).first?.name == "Harbour Print")
+    }
+
+    @Test func notABillLeavesTheOtherBillThatStoodBesideIt() async throws {
+        let b = try Bench(own, now, zone), one = with(power) { $0.due = "2027-01-15"; $0.number = "R-1"; $0.join = BillJoin.new }
+        let a = await next(b, 1, one), d = await next(b, 2, one), before = kept(b), old = b.work.notBill(b.folder, step: d)
+        #expect(cases(b).map(\.id) == [a])
+        try await again(b)
+        #expect(cases(b).map(\.id) == [a])
+        await b.work.undo(b.folder, entries: old)
+        #expect(kept(b) == before && cases(b).count == 2)
+    }
+
+    @Test func aMedicalBillThatIsNoneStaysUnderTheLock() async throws {
+        let b = try Bench(own, now, zone), a = await next(b, 1, with(power) { $0.payee = "Fennel Dental"; $0.section = BillSections.medical; $0.due = "2027-01-15" }), under = BillCases.medical(state(b), zone: zone, today: today)
+        #expect(!under.isEmpty)
+        b.work.notBill(b.folder, step: a)
+        #expect(BillCases.medical(state(b), zone: zone, today: today) == under)
+    }
+
+    /// The page of an update: everything was read and settled by an older version, and no mail is read anew.
+    @Test func aPageOfAnOlderVersionNamesItsBillsAndNotABillHoldsThroughALookASecondMailARestartAndABackup() async throws {
+        let b = try Bench(own, now, zone)
+        func put(_ n: Int, _ who: String, _ sum: String, _ number: String, _ change: (inout FolderBill.Info) -> Void) -> Int {
+            var i = FolderBill.Info(payee: who, amount: sum, currency: "EUR", number: number); i.looked = true; i.marked = true; change(&i)
+            return bill(b, n, i, to: own, text: "Total \(sum)")
+        }
+        let huge = put(1, "", "1199000.00", "") { $0.paper = BillPaper.paid; $0.paid = "2026-12-11" }, late = put(2, "Nordlicht Strom", "61.00", "N-1") { $0.due = "2026-09-01" }
+        let open = put(3, "Birch Water", "40.00", "W-1") { $0.due = "2027-01-10" }, unknown = put(4, "Birch Water", "40.00", "W-2") { $0.due = "2026-08-10" }, hand = put(5, "Birch Water", "40.00", "W-3") { $0.due = "2026-11-10" }
+        _ = put(6, "Harbour Print Ltd.", "96.00", "") { $0.paper = BillPaper.paid; $0.paid = "2026-12-20" }
+        let print = put(7, "Harbour Print Limited", "96.00", "") { $0.due = "2026-12-24" }, coin = put(8, "Quill Books", "12.00", "Q-1") { $0.currency = ""; $0.paper = BillPaper.paid; $0.paid = "2026-12-05" }
+        for (id, day) in [(hand, "2026-12-11"), (print, "2026-12-20")] { said(b, try #require(b.folder.entries.first { $0.id == id }).words, day) }
+        func one(_ id: Int) throws -> BillCase { try #require(cases(b).first { $0.id == id }) }
+        #expect(try one(huge).name == "A bill" && one(late).name == "Nordlicht Strom" && one(coin).info.currency.isEmpty)
+        #expect(try one(open).open && one(unknown).open && !one(hand).open && Set(cases(b).filter(\.unknown).map(\.id)) == [late, unknown])
+        #expect(cases(b).count { $0.compare != nil } == 1 && sums(b).contains("1,199,136.00 EUR"), "\(sums(b))")
+        b.work.notBill(b.folder, step: huge); b.work.notBill(b.folder, step: unknown)
+        func gone(_ at: String, _ l: [BillCase]) {
+            let ids = Set(l.map(\.id))
+            #expect(ids.isDisjoint(with: [huge, unknown]) && ids.isSuperset(of: [open, hand, late, coin]) && !BillTotals.month(l, today: today).settled.map(BillTotals.text).contains { $0.contains("1,199") }, "\(at)")
+        }
+        gone("at once", cases(b)); try await again(b); gone("next look", cases(b))
+        let copy = put(9, "", "1199000.00", "") { $0.paper = BillPaper.paid; $0.paid = "2026-12-11" }
+        try await again(b); gone("second mail", cases(b))
+        #expect(!cases(b).contains { $0.papers.contains { $0.step == copy } })
+        let copied = FolderCopy.of([b.folder], [:]).copy, back = try JSONDecoder().decode(FolderCopy.self, from: JSONEncoder().encode(copied)), restored = try #require(back.all([:]).first)
+        // A backup counts its rows anew, so the bills are told by what they show.
+        func shown(_ l: [BillCase]) -> [String] { l.map { "\($0.name) \($0.amount) \($0.state)" }.sorted() }
+        #expect(shown(BillCases.of(FolderState(restored.mails, restored.entries, zone: zone, today: today), zone: zone, today: today)) == shown(cases(b)))
+        b.work.nameBill(b.folder, step: open, name: "Water at home"); try await again(b)
+        #expect(try one(open).name == "Water at home" && one(hand).name == "Birch Water")
+    }
+
+    @Test(arguments: [true, false]) func aReceiptAndABillThatThePersonCalledPaidAreAskedAboutInEitherOrder(receiptFirst: Bool) async throws {
+        let b = try Bench(own, now, zone), print = with(power) { $0.payee = "Harbour Print Ltd."; $0.amount = "96.00"; $0.join = BillJoin.new }
+        let receipt = with(print) { $0.paper = BillPaper.receipt; $0.paid = today.iso }, open = with(print) { $0.payee = "Harbour Print Limited"; $0.due = "2026-12-24" }
+        let one = await next(b, 1, receiptFirst ? receipt : open), two = await next(b, 2, receiptFirst ? open : receipt)
+        for n in b.folder.entries.indices { if var i = FolderBill.of(b.folder.entries[n]) { i.number = ""; b.folder.entries[n].plan = FolderBill.write(i) } }
+        b.work.done(b.folder, step: receiptFirst ? two : one)
+        #expect(cases(b).count { $0.compare != nil } == 1 && sums(b) == ["96.00 EUR"])
+    }
 }
 private extension FolderBill.Info {
     /// As this version keeps a bill.

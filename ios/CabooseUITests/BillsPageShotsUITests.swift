@@ -165,13 +165,15 @@ final class BillsPageShotsUITests: BillsWalk {
         open("page-sent", "To pay next"); bring(any("Did you send this invoice?")); tap("Did you send this invoice?", then: "Yes, I sent it"); XCTAssert(!any("Open in my bank app").exists && !any("I paid it").exists, "a way to pay before the answer"); shot("37-question")
         let yes = app.buttons["Yes, I sent it"].firstMatch, no = app.buttons["No, I have to pay it"].firstMatch
         bring(no); shot("37-question-2"); no.tap(); seen("Open in my bank app"); shot("37-no"); app.buttons["Undo"].firstMatch.tap(); seen("Did you send this invoice?")
-        bring(yes); yes.tap(); seen("Kept under Invoices you sent"); back(); bring(any("2 invoices, nothing to pay")); tap("Invoices you sent", then: "From Beispiel Studio OU"); shot("38-sent")
+        bring(yes); yes.tap(); seen("Kept under Invoices you sent"); shot("38-kept")
+        // At the largest text the line with Undo covers the middle of the list, and a swipe on it moves nothing.
+        XCTAssert(app.buttons["Undo"].firstMatch.waitForNonExistence(timeout: 40)); bring(any("2 invoices, nothing to pay")); tap("Invoices you sent", then: "From Beispiel Studio OU"); shot("38-sent")
         app.buttons["The invoice to Muster GmbH is a bill I have to pay"].firstMatch.tap(); seen("It is a bill to pay"); shot("38-sent-back")
         open("page-sent", "To pay next"); bring(any("Caboose could not read who it is from")); tap("Caboose could not read who it is from", then: "Papers"); shot("39-nameless"); app.swipeUp(); shot("39-nameless-2")
         open("page-sent", "To pay next"); bring(any("There may be nothing to pay")); tap("There may be nothing to pay", then: "Do you have to pay this?"); seen("This may be paid already."); XCTAssert(!any("Open in my bank app").exists, "a way to pay before the answer"); shot("41-paid-already")
         let paid = app.buttons["It is paid"].firstMatch; bring(paid); shot("41-paid-already-2"); paid.tap(); seen("Marked paid")
         open("page-sent", "To pay next"); tap("Gable Roofing", then: "Papers"); shot("40-large"); app.buttons["More for this bill"].firstMatch.tap(); seen("I sent this invoice"); shot("40-menu")
-        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'I sent this invoice'")).firstMatch.tap(); seen("Kept under Invoices you sent")
+        let mine = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'I sent this invoice'")).firstMatch; bring(mine); mine.tap(); seen("Kept under Invoices you sent"); app.buttons["Undo"].firstMatch.tap(); bring(any("Gable Roofing"))
     }
     /// An answer about one bill counts for the others of the company: the receipt, the bill that follows, its menu and the way back.
     private func answers(_ size: String) {
@@ -194,6 +196,21 @@ final class BillsPageShotsUITests: BillsWalk {
         app.buttons["Save"].firstMatch.tap()
         seen("Saved: EUR"); seen("The currency: you typed it."); seen("Paid 11 Dec"); shot("62-saved")
     }
+    /// A bill that names nobody gets a name, is called no bill and stands where it can come back, and two ways of writing one company are asked about.
+    private func noBill(_ size: String) {
+        tag = size
+        open("page-names", "To pay next"); bring(any("currency not read")); tap("currency not read", then: "Nobody could read whom this bill is from."); shot("63-nameless"); app.buttons["Add the name"].firstMatch.tap(); seen("Whom is this bill from?")
+        app.textFields["The name of the bill"].firstMatch.typeText("Harbour Works"); shot("64-name")
+        app.buttons["Save"].firstMatch.tap()
+        seen("Named Harbour Works"); seen("You typed the name."); shot("64-named")
+        let none = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Not a bill'")).firstMatch
+        app.buttons["More for this bill"].firstMatch.tap(); XCTAssert(none.waitForExistence(timeout: patience)); shot("65-menu"); none.tap(); seen("It is under Read, but no bill"); XCTAssert(app.buttons["Undo"].exists && any("Your bills").exists && !any("no longer in the folder").exists); shot("65-gone")
+        for _ in 0..<4 where !with("Mail checked").exists { app.swipeDown() }; XCTAssert(!any("currency not read").exists); tap("Mail checked", then: "Where to look"); tap("Read, but no bill", then: "Read, but no bill"); seen("Not a bill, as you said."); shot("66-no-bill")
+        open("page-names", "To pay next"); bring(any("May be the same bill as another one")); tap("May be the same bill as another one", then: "Is this the same bill?"); shot("67-twice")
+        let same = app.buttons["These papers are the same bill"].firstMatch; bring(same); shot("67-twice-2"); same.tap(); seen("Joined to the bill"); shot("67-joined")
+    }
+    func testNoBillNormal() { noBill("normal") }
+    func testNoBillLargest() { noBill("large") }
     func testNamesNormal() { names("normal") }
     func testNamesLargest() { names("large") }
     func testAnswersNormal() { answers("normal") }

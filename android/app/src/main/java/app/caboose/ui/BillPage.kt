@@ -51,6 +51,7 @@ internal fun BillPage(f: Folder, c: BillCase, taken: BillsPage.Taken?, step: Fol
     var code by rememberSaveable(c.id) { mutableStateOf(false) }
     var asksPart by rememberSaveable(c.id) { mutableStateOf(false) }
     var asksCoin by rememberSaveable(c.id) { mutableStateOf(false) }
+    var naming by rememberSaveable(c.id) { mutableStateOf(false) }
     val seen by remember { app.caboose.data.AppDb.get(ctx).bills().all() }.collectAsStateWithLifecycle(emptyList())
     /** Does what the person says of the bill, shows the top of the page where it is seen, and offers the way back. [word] gives null when there was nothing to change. */
     fun say(said: String, word: suspend (FolderWork) -> (suspend (FolderWork) -> Unit)?) = FolderDesk.word(ctx, f.id) { w ->
@@ -69,13 +70,15 @@ internal fun BillPage(f: Folder, c: BillCase, taken: BillsPage.Taken?, step: Fol
     val asked = c.question
     fun join(same: Boolean) { say(if (same) "Joined to the bill" else "Kept apart") { w -> w.joinBill(f.id, asked?.step ?: c.id, same, asked?.there?.step ?: 0).takeIf { it.isNotEmpty() }?.let { old -> { x: FolderWork -> x.undo(f.id, entries = old) } } } }
     fun unpaid(done: FolderEntry) = say("Marked unpaid") { w -> w.unpaid(f.id, c, done).let { old -> { x: FolderWork -> x.undo(f.id, entries = old) } } }
+    fun name(typed: String) { say(BillsPage.renamed(typed)) { w -> w.nameBill(f.id, c.id, typed).takeIf { it.isNotEmpty() }?.let { old -> { x: FolderWork -> x.undo(f.id, entries = old) } } } }
     // The bill is none any more, so its page closes.
-    fun sent() = FolderDesk.word(ctx, f.id) { w ->
-        val old = w.sentBill(f.id, c.id, sent = true).ifEmpty { return@word }
+    fun leave(word: suspend (FolderWork) -> Pair<List<FolderEntry>, String>) = FolderDesk.word(ctx, f.id) { w ->
+        val (old, said) = word(w); if (old.isEmpty()) return@word
         scope.launch { onBack() }
-        val said = BillVendor.receipt("Kept under Invoices you sent", w.others(f.id, c.id), FolderBill.who(c.info.payee))
         scope.launch { if (snack.offerUndo(ctx, said)) FolderDesk.word(ctx, f.id) { it.undo(f.id, entries = old) } }
     }
+    fun sent() = leave { w -> w.sentBill(f.id, c.id, sent = true) to BillVendor.receipt("Kept under Invoices you sent", w.others(f.id, c.id), FolderBill.who(c.info.payee)) }
+    fun notBill() = leave { w -> w.notBill(f.id, c.id) to NOT_A_BILL }
     fun takeBack() = say(BillVendor.TOOK_BACK) { w -> w.takeBack(f.id, c.id).takeIf { it.isNotEmpty() }?.let { old -> { x: FolderWork -> x.undo(f.id, entries = old) } } }
     val vendor = FolderBill.who(c.info.payee); val answer = BillVendor.note(c.info, vendor)
     val earlierPaid = c.earlier
@@ -100,11 +103,13 @@ internal fun BillPage(f: Folder, c: BillCase, taken: BillsPage.Taken?, step: Fol
     val privacy = rememberPrivacy { snack.offerUndo(ctx, it) }
     val own = state.papers.filter { it.id in papers }
     Shown(c.name, onBack, actions = {
-        if (!closed) SheetMoreMenu(listOfNotNull(MsgAction("Move to another section", note = "Now under ${BillSections.heading(c.section)}") { moving = true },
+        if (!closed) SheetMoreMenu(listOfNotNull(if (BillsPage.nameless(c)) null else MsgAction("Change the name", note = "Now ${c.name}") { naming = true; scope.launch { scroll.animateScrollTo(0) } },
+            MsgAction("Move to another section", note = "Now under ${BillSections.heading(c.section)}") { moving = true },
             if (answer.isEmpty()) null else MsgAction(BillVendor.TAKE_BACK, note = answer) { takeBack() },
             BillCases.word(state, c)?.let { word -> MsgAction("Not paid after all", note = "It goes back to the bills to pay") { unpaid(word) } },
             if (c.said.isEmpty()) null else MsgAction("Take back the part you paid", note = "You said ${BillTotals.text(BillTotals.Money(c.info.currency, c.said.sumOf { it.cents }))}") { partBack() },
-            if (c.open) MsgAction("I sent this invoice", note = "Somebody else pays it, so it is no bill of yours") { sent() } else null,
+            MsgAction("I sent this invoice", note = "Somebody else pays it, so it is no bill of yours") { sent() },
+            MsgAction("Not a bill", note = "It leaves your bills and the sums") { notBill() },
             if (own.isEmpty()) null else privacy.action(own.any { it.id in covered }) { own.mapNotNull { PrivatePapers.key(ctx, it, files) }.distinctBy { it.hash } }), C.text, "More for this bill", c.name)
     }, scroll = scroll, snack = snack) {
         val debit = c.info.paper == BillPaper.DEBIT
@@ -113,9 +118,10 @@ internal fun BillPage(f: Folder, c: BillCase, taken: BillsPage.Taken?, step: Fol
             if (c.partly.isNotEmpty()) Text(glue(c.partly), style = T.bold, color = C.text)
             BillsPage.about(c, today, locked).takeIf { it.isNotEmpty() }?.let { Text(it, style = T.body, color = C.text) }
             LampLine(if (debit) c.paid?.let { "${if (it < today) "Taken" else "Will be taken"} from your account on ${FolderBill.day(it, today)}" } ?: "Taken from your account" else BillsPage.line(c), BillsPage.lamp(c))
-            for (l in listOf(BillsPage.parts(c), BillsPage.typed(c.info), BillVendor.line(c.info, vendor), if (c.info.counted) "The day is counted from the date of the bill." else "", c.sums,
+            for (l in listOf(BillsPage.named(c.info), BillsPage.parts(c), BillsPage.typed(c.info), BillVendor.line(c.info, vendor), if (c.info.counted) "The day is counted from the date of the bill." else "", c.sums,
                 if (c.paidTo.isNotEmpty()) "Paid to ${c.paidTo}" else "", if (c.how == BillSections.UNSURE) "Section not sure: ${BillSections.heading(c.section)}. Move it if it is wrong." else "")) if (l.isNotEmpty()) Text(glue(l), style = T.small, color = C.text2)
         }
+        if (!closed) NamePart(c, naming, { naming = it }, ::name)
         if (!closed && c.info.currency.isEmpty() && BillTotals.cents(c.info.amount) != null) {
             if (asksCoin) WordField("Which currency is it?", c.info.currency, "The currency, three letters", { n -> n.filter(Char::isLetter).take(3).uppercase() }, { it.length == 3 }, { asksCoin = false }, ::coin)
             else OutlineButton("Add the currency", Modifier.fillMaxWidth()) { asksCoin = true }
@@ -175,6 +181,16 @@ internal fun BillPage(f: Folder, c: BillCase, taken: BillsPage.Taken?, step: Fol
         val proof = earlierPaid?.let(BillMail::paidOf)
         val day = proof?.day?.takeIf { it.isNotEmpty() }?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: earlierPaid?.takeIf { proof?.undated != true }?.let { Instant.ofEpochMilli(it.at).atZone(ZoneId.systemDefault()).toLocalDate() }
         BillPaidMailSheet(f.id, c.name, BillMail.paidDraft(c, proof, day, mail?.sender.orEmpty(), today), mail?.account.orEmpty(), onClose = { writing = false }) { msg -> writing = false; scope.launch { snack.showSnackbar(msg) } }
+    }
+}
+
+/** Asks for the name of a bill that nobody could read, or changes the one that it has while [naming]. */
+@Composable
+internal fun NamePart(c: BillCase, naming: Boolean, onNaming: (Boolean) -> Unit, onName: (String) -> Unit) {
+    val nameless = BillsPage.nameless(c)
+    if (naming) WordField("Whom is this bill from?", if (nameless) "" else c.name, "The name of the bill", { it.take(60) }, { it.isNotBlank() || c.info.named.isNotEmpty() }, { onNaming(false) }) { onNaming(false); onName(it) }
+    else if (nameless) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Nobody could read whom this bill is from.", style = T.body, color = C.text); OutlineButton("Add the name", Modifier.fillMaxWidth()) { onNaming(true) }
     }
 }
 

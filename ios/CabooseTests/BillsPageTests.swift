@@ -158,4 +158,25 @@ struct BillsPageTests {
         let said = try #require(BillMail.state(asked)["person_said"]?.items), text = said.map(\.encoded).joined()
         #expect(said.first?["answer"]?.text == "a bill" && said.last?["answer"]?.text == "not a bill" && !text.contains("@x") && text.count < 1_200)
     }
+
+    @Test func aTypedNameIsTheNameOfTheBillAndNeverThatOfTheAccount() throws {
+        let rows = try #require(vectors("bills-page")["names"]?.items)
+        #expect(rows.count == 4)
+        for r in rows {
+            func s(_ k: String) -> String { r[k]?.text ?? "" }
+            let i = try JSONDecoder().decode(FolderBill.Info.self, from: Data(try #require(r["info"]).encoded.utf8)), c = BillCases.case(1, i, paid: nil, today: today)
+            #expect(c.name == s("name") && BillsPage.named(i) == s("says") && FolderBill.words(i) == s("step") && (BillsPage.details(i).payee.value ?? "") == s("payee"), "\(s("id"))")
+            #expect(try JSONDecoder().decode(FolderBill.Info.self, from: JSONEncoder().encode(i)).named == i.named, "\(s("id"))")
+            #expect(FolderBill.carried(FolderBill.Info(payee: "Read Anew Ltd.", amount: "31.00"), i).named == i.named, "\(s("id"))")
+        }
+    }
+
+    @Test func aTypedNameJoinsNoTwoSubscriptionsAndIsNoNameThatAPaymentIsMatchedBy() {
+        func info(_ payee: String, _ amount: String, _ named: String) -> FolderBill.Info { var i = FolderBill.Info(payee: payee, amount: amount, currency: "EUR"); i.named = named; return i }
+        func sub(_ n: Int, _ payee: String) -> BillCase { var i = info(payee, "9.00", "Phone"); i.section = BillSections.subscriptions; i.paper = BillPaper.debit; i.paid = "2026-12-0\(n)"; return BillCases.case(n, i, paid: nil, today: today) }
+        #expect(BillsPage.taken([sub(1, "Alder Mobile"), sub(2, "Birch Mobile")], today).count == 2)
+        let open = BillCases.case(3, info("Nordlicht Strom", "96.00", "Harbour Print"), paid: nil, today: today)
+        func paid(_ who: String) -> Int { BillStatement.match([.init(day: "2026-12-11", amount: "96.00", currency: "EUR", payee: who, reference: "", quote: who)], cases: [open]).count }
+        #expect(paid("Harbour Print") == 0 && paid("Nordlicht Strom") == 1)
+    }
 }

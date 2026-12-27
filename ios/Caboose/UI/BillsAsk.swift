@@ -101,6 +101,8 @@ struct MissingPart: View {
     let paper: (FolderMail) -> Void, mail: (FolderMail) -> Void
     /// Tells what was kept, with the way back.
     let say: (String, @escaping () -> Void) -> Void
+    /// Closes the page of a bill that is none any more, and tells what was kept where the person lands.
+    let leave: ([FolderEntry], String) -> Void
     /// Scrolls the page to its part of that name.
     let show: (String) -> Void
     @Environment(AppModel.self) private var app
@@ -202,12 +204,13 @@ struct MissingPart: View {
         let ids = app.folders.word(folder) { $0.oldPaid(folder, [bill.id]) }
         if !ids.isEmpty { say("Marked paid") { app.folders.word(folder) { $0.untell(folder, ids) } } }
     }
-    /// The page stays after both answers: it asks what else is in doubt, or says that this is no bill any more.
+    /// After a no the page stays and asks what else is in doubt.
     private func sent(_ yes: Bool) {
         Task {
             let old = await app.folders.act(folder) { await $0.sentBill(folder, bill.id, sent: yes) }
             guard !old.isEmpty else { return }
-            say(yes ? receipt("Kept under Invoices you sent") : "It is a bill to pay") { Task { await app.folders.act(folder) { await $0.undo(folder, entries: old) } } }
+            if yes { return leave(old, receipt("Kept under Invoices you sent")) }
+            say("It is a bill to pay") { Task { await app.folders.act(folder) { await $0.undo(folder, entries: old) } } }
         }
     }
     private func right(_ account: String) { fill("Account saved") { $0.fillBill(folder, step: bill.id, account: account) } }
@@ -332,7 +335,7 @@ struct NoBillPage: View {
     }
     private func choices(_ m: FolderMail) -> [Choice] {
         let said = BillVendor.nothing(state.mails, state.given)[m.id]
-        return (said.map { e in [Choice(label: BillVendor.takeBack, detail: "It comes back to your bills and asks again", icon: "arrow.uturn.backward") {
+        return (said.map { e in [Choice(label: BillVendor.takeBack, detail: FolderBill.of(e).map(BillVendor.returns) ?? "", icon: "arrow.uturn.backward") {
             let old = app.folders.word(folder) { $0.takeBack(folder, e.id) }
             if !old.isEmpty { back = Back(said: BillVendor.tookBack) { Task { await app.folders.act(folder) { await $0.undo(folder, entries: old) } } } }
         }] } ?? []) + [Choice(label: "Read it again", detail: "Your server looks for a bill once more", icon: "arrow.clockwise") {

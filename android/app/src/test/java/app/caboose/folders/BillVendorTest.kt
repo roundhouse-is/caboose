@@ -84,4 +84,21 @@ class BillVendorTest {
         }
         assertTrue("$followed", followed > 100)
     }
+
+    private fun one(o: JsonObject) = json.decodeFromJsonElement(FolderBill.Info.serializer(), o)
+
+    @Test fun `what the person called no bill stays out when it comes once more, and the bill of another month does not`() = all.getValue("again").jsonArray.map { it.jsonObject }.forEach { r ->
+        val id = r.str("id"); val expect = r.getValue("expect").jsonPrimitive.boolean; val said = step(1, one(r.sub("said"))); val apart = (if ("sameDay" in r) 0L else r["apart"]?.jsonPrimitive?.long ?: 2L) * 86_400_000L
+        val next = step(2, one(r.sub("next"))).let { it.copy(at = it.at + apart) }; val mails = listOf(mail(1, "Total"), mail(2, "Total"))
+        val out = BillVendor.told(said, BillVendor.NO_BILL); val after = follow(mails, listOf(out, next)); val x = after.first { it.id == 2L }
+        assertEquals(id, expect, x.gone); assertEquals(id, if (expect) BillVendor.NO_BILL else "", FolderBill.of(x)!!.follows); assertEquals(id, after, follow(mails, after)); assertEquals(id, next, BillVendor.free(x))
+        fun back(n: Long) = BillVendor.back(after, n).associateBy { it.id }.let { b -> follow(mails, after.map { b[it.id] ?: it }) }
+        // Taken back on the first one both are bills again, and on the second it alone is.
+        assertEquals(id, listOf(said, next), back(1)); if (expect) back(2).let { l -> assertEquals(id, next, l.first { it.id == 2L }); assertTrue(id, l.first { it.id == 1L }.gone) }
+    }
+
+    @Test fun `two paid bills of nearly one name may be one, whichever came first`() = all.getValue("twice").jsonArray.map { it.jsonObject }.forEach { r ->
+        val a = one(r.sub("a")); val b = one(r.sub("b")); val expect = r.getValue("expect").jsonPrimitive.boolean
+        assertEquals(r.str("id"), expect, BillJoin.twice(a, b)); assertEquals(r.str("id"), expect, BillJoin.twice(b, a))
+    }
 }

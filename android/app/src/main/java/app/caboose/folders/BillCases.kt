@@ -48,6 +48,8 @@ data class BillCase(
 ) {
     /** Its papers, its treatment and its visit are under the lock: a medical bill, or what may be one until the person answers. */
     val medical: Boolean get() = section == BillSections.MEDICAL || besideMedical
+    /** The name on its papers, which matches it with others and with payments. The one that the person typed is only shown, unless nobody could be read. */
+    val read: String get() = FolderBill.who(info.creditor.ifEmpty { info.payee }).ifEmpty { name }
     /** "New account. Last time it ended in 000." or, when the account is not new, "Another paper of this bill names another account", with what to do, else blank. */
     val newAccount: String get() = otherAccount?.let { if (it.first) app.caboose.bills.BillSay.changed(it.account) else app.caboose.bills.BillSay.another(it.account) }.orEmpty()
     /** "50.00 of 84.00 paid, 34.00 EUR left", blank without a part. */
@@ -110,7 +112,7 @@ object BillCases {
      */
     fun case(id: Long, info: FolderBill.Info, paid: LocalDate?, today: LocalDate, open: Boolean = paid == null, pick: BillSections.Pick = BillSections.of(info, ""), reminders: Int = 1, paidProof: BillMail.PaidProof? = null, title: String = ""): BillCase {
         val due = info.due.ifEmpty { null }?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
-        val name = FolderBill.who(info.creditor.ifEmpty { info.payee }).ifEmpty { title }.ifEmpty { NAMELESS }
+        val name = info.named.ifEmpty { FolderBill.who(info.creditor.ifEmpty { info.payee }) }.ifEmpty { title }.ifEmpty { NAMELESS }
         val paidTo = if (info.creditor.isNotEmpty() && BillSections.payeeKey(info.creditor) != BillSections.payeeKey(info.payee)) info.payee else ""
         val amount = BillTotals.shown(info.amount, info.currency)
         // A direct debit names the day it takes the money, and a receipt the day it was paid: neither is a day to pay by.
@@ -150,7 +152,7 @@ object BillCases {
      * locked as any medical bill, see [sent].
      */
     fun medical(state: FolderState, files: List<FolderFile>, zone: ZoneId, today: LocalDate, said: Map<Long, Boolean> = emptyMap(), cases: List<BillCase> = of(state, zone, today)): Map<Long, String> {
-        val (sick, others) = (cases + sent(state, zone, today)).partition { it.medical }
+        val (sick, others) = (cases + sent(state, zone, today) + none(state, zone, today)).partition { it.medical }
         if (sick.isEmpty()) return emptyMap()
         val reach = Reach(state, files); val papers = reach.papers
         val bills = sick.map { it.name to reach.own(it) }; val names = HashMap<Long, String>()
@@ -160,6 +162,11 @@ object BillCases {
         bills.forEachIndexed { i, (name, own) -> asking(own, own + all[i]).forEach { names.putIfAbsent(it, name) } }
         bills.forEachIndexed { i, (name, own) -> asking(all[i], own + all[i]).forEach { names.putIfAbsent(it, name) } }
         return names
+    }
+    /** The medical ones among the bills that the person said are none. What stands in their mails is as private as before. */
+    private fun none(state: FolderState, zone: ZoneId, today: LocalDate): List<BillCase> = state.nothing.values.distinctBy { it.id }.mapNotNull { e ->
+        val i = FolderBill.of(e) ?: return@mapNotNull null; val text = state.mails.firstOrNull { it.id == e.sourceId }?.let { FolderPapers.words(it, state.mails) }.orEmpty()
+        case(e.id, i, null, today, open = false, pick = BillSections.of(i, text)).copy(papers = listOf(CasePaper(e.id, e.sourceId, label(i, 1), java.time.Instant.ofEpochMilli(e.at).atZone(zone).toLocalDate(), i))).takeIf { it.medical }
     }
     /** The invoices that the person sent as the cases that the lock knows, each with the one name that a row may show of it. They are no bills. */
     fun sent(state: FolderState, zone: ZoneId, today: LocalDate): List<BillCase> = state.timeline.mapNotNull { e ->
@@ -244,11 +251,13 @@ object BillCases {
             // A paper that names no account, such as a copy with a day, does not hide the one that is known.
             val into = BillJoin.paysInto(g)?.info
             val base = (if (isOpen) g.owed else controller.info).let { i -> if (!isOpen || i.account.isNotEmpty() || i.noPay.isNotEmpty() || into == null) i else i.copy(account = into.account, reference = i.reference.ifEmpty { into.reference }) }
-            val read = if (g.items.size == 1) base else base.copy(
+            val read = (if (g.items.size == 1) base else base.copy(
                 payee = base.payee.ifEmpty { head.payee.ifEmpty { g.newest.info.payee } },
                 creditor = head.creditor.ifEmpty { head.payee }.ifEmpty { base.creditor }.ifEmpty { g.newest.info.creditor },
                 section = leads.section, how = leads.how,
-                doctor = base.doctor.ifEmpty { head.doctor }, treated = base.treated.ifEmpty { head.treated })
+                doctor = base.doctor.ifEmpty { head.doctor }, treated = base.treated.ifEmpty { head.treated }))
+                // The person named the bill, and a paper of it that came later has no such word.
+                .let { r -> if (r.named.isNotEmpty()) r else r.copy(named = g.all.lastOrNull { it.info.named.isNotEmpty() }?.info?.named.orEmpty()) }
             val info = if (read.currency.isNotEmpty()) read else read.copy(currency = BillTotals.coin(read, g.all.mapNotNull { x -> mails[steps.getValue(x.id).sourceId]?.let { FolderPapers.words(it, state.mails) } }, bills.map { it.second }))
             val text = mails[steps.getValue(controller.id).sourceId]?.let { FolderPapers.words(it, state.mails) }.orEmpty()
             val reminders = g.claims.count { it.info.kind == BillJoin.REMINDER }
@@ -292,6 +301,13 @@ object BillCases {
             val pair = listOf(cases[on].current!!, from.papers.first { it.step == debit }).sortedBy { p -> bills.indexOfFirst { it.first.id == p.step } }
             asks[on] = Compare(BillJoin.SETTLES, why(BillJoin.SETTLES, pair[1].info, pair[0].info, emptyList()), pair[1], pair[0], from.id)
         }
+        // Two bills that were both paid on one day may be one that came in two ways. The earlier one counts, and the later one asks. Two receipts are of two payments.
+        val paid = groups.indices.filter { i -> cases[i].let { !it.open && it.paid != null && it.rest == null } }
+        paid.forEachIndexed { n, i -> if (i !in asks) {
+            val on = paid.take(n).firstOrNull { it !in asks && cases[it].paid == cases[i].paid && !(cases[it].settledByPaper && cases[i].settledByPaper) && BillJoin.twice(groups[it], groups[i]) } ?: return@forEachIndexed
+            val here = cases[i].current!!; val there = cases[on].current!!
+            asks[i] = Compare(BillJoin.TWICE, why(BillJoin.TWICE, here.info, there.info, emptyList()), here, there, cases[on].id); pairs += i to on
+        } }
         // What may be a medical bill is as private as one, also when only a third paper stands between the two.
         val sick = groups.indices.filter { cases[it].section == BillSections.MEDICAL }.toMutableSet()
         do { val n = sick.size; for ((a, b) in pairs) if (a in sick || b in sick) { sick += a; sick += b } } while (sick.size > n)
@@ -320,6 +336,7 @@ object BillCases {
         BillJoin.COPY -> "From the same sender, for the same amount and the same day to pay by."
         3 -> "The same doctor on the same treatment day. Is this about the same treatment?"
         BillJoin.SETTLES -> "From the same sender, for the same amount."
+        BillJoin.TWICE -> "The same amount, paid on the same day, from ${FolderBill.who(there.creditor.ifEmpty { there.payee })} and ${FolderBill.who(here.creditor.ifEmpty { here.payee })}."
         4 -> (BillJoin.sum(here, there)?.takeIf { it.ok } ?: BillJoin.sum(there, here))?.let { s -> if (s.fees == 0L) "From the same sender, for the same amount." else "From the same sender, and it adds up: ${BillJoin.plain(s.open!!)} + ${BillJoin.plain(s.fees)} is ${BillJoin.plain(s.open + s.fees)}." } ?: ""
         else -> "It may follow this bill."
     }.let { if (rule > 2 && BillJoin.Differ.account in differs) "$it $OTHER_ACCOUNT".trim() else it }

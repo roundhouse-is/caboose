@@ -487,7 +487,8 @@ class FolderState(val mails: List<FolderMail>, read: List<FolderEntry>, val zone
         /** True when [e] says what the person changed or took out with [d]. */
         private fun repeats(e: FolderEntry, d: FolderEntry): Boolean {
             // A bill of another mail is the same one by its number, or by its sender, sum and day together. Two bills may have one day, and a reminder asks again.
-            val i = FolderBill.of(e); if (d.gone && i != null && e.sourceId != d.sourceId) return FolderBill.of(d)?.let { it.kind == i.kind && BillJoin.listed(i, it) } == true
+            // Which one a bill that the person called none hides was decided when it came, see [BillVendor.follow].
+            val i = FolderBill.of(e); if (d.gone && i != null && e.sourceId != d.sourceId) return FolderBill.of(d)?.let { it.kind == i.kind && !BillVendor.called(it) && BillJoin.listed(i, it) } == true
             return e.kind == d.kind && (d.gone && equal(e.kind, held(e), held(d)) || d.was.isNotEmpty() && !equal(e.kind, held(d), d.was) && equal(e.kind, held(e), d.was) ||
                 d.gone && e.kind == "step" && e.due.isNotEmpty() && e.due == d.due && e.label == d.label)
         }

@@ -10,6 +10,8 @@ nonisolated struct BillPlace: Hashable { let folder: UUID, step: Int }
 nonisolated struct BillsPlace: Hashable {
     enum What: Hashable { case all, old, older(Int), maybe, noBill, sent }
     let folder: UUID, what: What
+    /// It lists bills, so one that is opened from it goes back to it.
+    var listsBills: Bool { switch what { case .all, .old, .older: true; default: false } }
 }
 
 /// What the mailboxes of Your bills are doing: the `boxes` of the phone, which are `on`, how far each is read, and whether the `first` look goes on.
@@ -487,6 +489,9 @@ struct BillsHost<Content: View>: View {
     }
 }
 
+/// A bill that left Your bills from its own page, for the line with Undo on the page under it.
+struct BillOut { let folder: UUID, said: String, was: [FolderEntry] }
+
 struct BillsSubPage: View {
     let place: BillsPlace
     @Environment(AppModel.self) private var app
@@ -514,6 +519,7 @@ struct BillsSubPage: View {
             }
         }
         .background(Ink.ground)
+        .onAppear { if let o = app.folders.leftBill(place.folder) { back = Back(said: o.said, undo: o.undo) } }
     }
     @State private var ticket: FolderMail?
     private func read(_ m: FolderMail) { router.path.append(.mail(FolderPlace(folder: place.folder, mail: m.id))) }
@@ -566,6 +572,7 @@ struct BillCasePage: View {
     @Environment(AppModel.self) private var app
     @Environment(Router.self) private var router
     @Environment(\.openURL) private var openURL
+    @Environment(\.dismiss) private var dismiss
     /// Your health, for the visit of a medical bill.
     @Query(filter: #Predicate<Folder> { $0.kindName == "health" }) private var health: [Folder]
     @State private var ticket: FolderMail?
@@ -580,6 +587,7 @@ struct BillCasePage: View {
     @State private var code = false
     @State private var asksPart = false
     @State private var asksCoin = false
+    @State private var naming = false
     private struct Back: Identifiable { let id = UUID(), said: String, undo: (() -> Void)? }
 
     private var desk: FolderDesk { app.folders }
@@ -598,8 +606,16 @@ struct BillCasePage: View {
                                 Text(c.name).voice(.title).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
                                 Rule(heavy: true)
                             }
+                            if naming, f.state == .kept {
+                                WordField(title: "Whom is this bill from?", value: BillsPage.nameless(c) ? "" : c.name, said: "The name of the bill", keep: { String($0.prefix(60)) }, ok: { !$0.isBlank || !c.info.named.isEmpty }, close: { naming = false }, show: { reader.scrollTo($0) }) { name(f, c, $0) }
+                            } else if BillsPage.nameless(c), f.state == .kept {
+                                VStack(alignment: .leading, spacing: 8) {
+                                    Text("Nobody could read whom this bill is from.").voice(.body).fixedSize(horizontal: false, vertical: true)
+                                    Button("Add the name") { naming = true }.buttonStyle(OutlineButton())
+                                }
+                            }
                             if BillsPage.asks(c), f.state == .kept {
-                                MissingPart(folder: f, bill: c, cases: view.cases, state: state, today: today, covered: Set(view.medical.keys), paper: { ticket = $0 }, mail: { read($0, view) }) { said, undo in back = Back(said: said, undo: undo) } show: { reader.scrollTo($0) }.id(c.info.missing + [c.info.why])
+                                MissingPart(folder: f, bill: c, cases: view.cases, state: state, today: today, covered: Set(view.medical.keys), paper: { ticket = $0 }, mail: { read($0, view) }) { said, undo in back = Back(said: said, undo: undo) } leave: { leave(f, $0, $1) } show: { reader.scrollTo($0) }.id(c.info.missing + [c.info.why])
                             } else { page(f, c, view, state) { reader.scrollTo($0) } }
                         } else {
                             Text("This bill is no longer in the folder.").voice(.body).fixedSize(horizontal: false, vertical: true)
@@ -647,11 +663,13 @@ struct BillCasePage: View {
     private func menu(_ f: Folder, _ c: BillCase, _ view: BillsView, _ state: FolderState) -> [Choice] {
         // A page of bills has no list of papers, so the word about those of this bill is said here.
         let own = state.papers.filter { view.papers[c.id]?.contains($0.id) == true }, answer = BillVendor.note(c.info, FolderBill.who(c.info.payee))
-        return [Choice(label: "Move to another section", detail: "Now under \(BillSections.heading(c.section))", icon: "arrow.right.square") { moving = true }]
+        return (BillsPage.nameless(c) ? [] : [Choice(label: "Change the name", detail: "Now \(c.name)", icon: "pencil") { naming = true }])
+            + [Choice(label: "Move to another section", detail: "Now under \(BillSections.heading(c.section))", icon: "arrow.right.square") { moving = true }]
             + (answer.isEmpty ? [] : [Choice(label: BillVendor.takeBack, detail: answer, icon: "arrow.uturn.backward") { takeBack(f, c) }])
             + (BillCases.word(c, state).map { done in [Choice(label: "Not paid after all", detail: "It goes back to the bills to pay", icon: "arrow.uturn.backward") { unpaid(f, c, done) }] } ?? [])
             + (c.said.isEmpty ? [] : [Choice(label: "Take back the part you paid", detail: "You said \(BillTotals.text(.init(currency: c.info.currency, cents: c.said.reduce(0) { $0 + $1.cents })))", icon: "arrow.uturn.backward") { partBack(f, c) }])
-            + (c.open ? [Choice(label: "I sent this invoice", detail: "Somebody else pays it, so it is no bill of yours", icon: "paperplane") { sent(f, c) }] : [])
+            + [Choice(label: "I sent this invoice", detail: "Somebody else pays it, so it is no bill of yours", icon: "paperplane") { sent(f, c) },
+               Choice(label: "Not a bill", detail: "It leaves your bills and the sums", icon: "minus.circle") { notBill(f, c) }]
             + (own.isEmpty ? [] : [privacy.choice(app, on: own.contains { view.medical[$0.id] != nil }, said: { back = Back(said: $0, undo: $1) }) { own.compactMap(app.store.privates.key) }])
     }
 
@@ -666,10 +684,33 @@ struct BillCasePage: View {
         back = Back(said: "Saved: \(code)") { Task { await desk.act(f) { await $0.undo(f, entries: [old]) } } }
     }
 
+    private func name(_ f: Folder, _ c: BillCase, _ typed: String) {
+        naming = false
+        let old = desk.word(f) { $0.nameBill(f, step: c.id, name: typed) }
+        if !old.isEmpty { back = Back(said: BillsPage.renamed(typed)) { Task { await desk.act(f) { await $0.undo(f, entries: old) } } } }
+    }
+    private func notBill(_ f: Folder, _ c: BillCase) {
+        leave(f, desk.word(f) { $0.notBill(f, step: c.id) }, "Not a bill. It is under Read, but no bill")
+    }
+    /// The bill is none any more, so its page closes, and the page of bills under it says what was done, with the way back. From anywhere else Your bills comes in its place.
+    private func leave(_ f: Folder, _ old: [FolderEntry], _ said: String) {
+        guard !old.isEmpty else { return }
+        desk.billOut = BillOut(folder: f.id, said: said, was: old)
+        guard router.path.last == .bill(place) else { dismiss(); return }
+        var path = Array(router.path.dropLast())
+        switch path.last {
+        case .folder(f.id): break
+        case .bills(let p) where p.folder == f.id && p.listsBills: break
+        case .bills(let p) where p.folder == f.id && path.dropLast().last == .folder(f.id): path.removeLast()
+        default: path.append(.folder(f.id))
+        }
+        router.path = path
+    }
+
     private func sent(_ f: Folder, _ c: BillCase) {
         Task {
             let old = await desk.act(f) { await $0.sentBill(f, c.id, sent: true) }
-            if !old.isEmpty { back = Back(said: BillVendor.receipt("Kept under Invoices you sent", desk.work.others(f, c.id), FolderBill.who(c.info.payee))) { Task { await desk.act(f) { await $0.undo(f, entries: old) } } } }
+            leave(f, old, BillVendor.receipt("Kept under Invoices you sent", desk.work.others(f, c.id), FolderBill.who(c.info.payee)))
         }
     }
 
@@ -680,7 +721,7 @@ struct BillCasePage: View {
             if !c.partly.isEmpty { Text(BillWords.glue(c.partly)).voice(.strong).fixedSize(horizontal: false, vertical: true) }
             if !about.isEmpty { Text(about).voice(.body).fixedSize(horizontal: false, vertical: true) }
             LampLine(text: debit ? c.paid.map { "\($0 < today ? "Taken" : "Will be taken") from your account on \(FolderBill.day($0, today))" } ?? "Taken from your account" : BillsPage.line(c), lamp: BillsPage.lamp(c))
-            ForEach([BillsPage.parts(c), BillsPage.typed(c.info), BillVendor.line(c.info, FolderBill.who(c.info.payee)), c.info.counted ? "The day is counted from the date of the bill." : "", c.sums, c.paidTo.isEmpty ? "" : "Paid to \(c.paidTo)",
+            ForEach([BillsPage.named(c.info), BillsPage.parts(c), BillsPage.typed(c.info), BillVendor.line(c.info, FolderBill.who(c.info.payee)), c.info.counted ? "The day is counted from the date of the bill." : "", c.sums, c.paidTo.isEmpty ? "" : "Paid to \(c.paidTo)",
                      c.how == BillSections.unsure ? "Section not sure: \(BillSections.heading(c.section)). Move it if it is wrong." : ""].filter { !$0.isEmpty }, id: \.self) { Text(BillWords.glue($0)).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true) }
         }
         if open, c.info.currency.isEmpty, BillTotals.cents(c.info.amount) != nil {

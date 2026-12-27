@@ -98,8 +98,13 @@ internal fun MissingPage(f: Folder, c: BillCase, cases: List<BillCase>, state: F
         FolderDesk.word(ctx, f.id) { w -> val ids = w.oldPaid(f.id, setOf(c.id)).ifEmpty { return@word }; scope.launch { if (snack.offerUndo(ctx, "Marked paid")) FolderDesk.word(ctx, f.id) { it.untell(f.id, ids) } } }
         onBack()
     }
+    var naming by rememberSaveable(c.id) { mutableStateOf(false) }
     // What was said before this question came up can still be taken back.
-    Shown(c.name, onBack, snack = snack) {
+    Shown(c.name, onBack, actions = {
+        SheetMoreMenu(listOfNotNull(if (BillsPage.nameless(c)) null else MsgAction("Change the name", note = "Now ${c.name}") { naming = true },
+            MsgAction("Not a bill", note = "It leaves your bills and the sums") { say(NOT_A_BILL, false) { it.notBill(f.id, c.id) } }), C.text, "More for this bill", c.name)
+    }, snack = snack) {
+        NamePart(c, naming, { naming = it }) { n -> say(BillsPage.renamed(n), true) { it.nameBill(f.id, c.id, n) } }
         val paper = c.current; val m = paper?.let { p -> state.mails.firstOrNull { it.id == p.mail } }
         val look = paperPage(listOfNotNull(m?.id), covered)
         if (m != null && !look.unlock) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -227,7 +232,7 @@ internal fun NoBillPage(f: Folder, state: FolderState, today: LocalDate, /** Tho
             var shown by remember { mutableIntStateOf(BillsPage.MORE) }
             Panel { none.take(shown).forEachIndexed { i, m -> if (i > 0) Rule()
                 val said = state.nothing[m.id]
-                WithMenu(listOfNotNull(said?.let { e -> MsgAction(BillVendor.TAKE_BACK, note = "It comes back to your bills and asks again") { takeBack(e) } }, MsgAction("Read it again", note = "Your server looks for a bill once more") { onAgain(m) }, MsgAction("Take it out", note = "It goes from this folder") { onNotThis(m) }), "More for ${locked[m.id] ?: m.subject}") { mod -> Box(mod) { MailRow(locked[m.id] ?: BillMail.cleanWho(m.senderName).ifEmpty { "A paper" }, if (m.id in locked) "Unlock to read it" else m.subject, day(m.at) + (said?.takeIf { m.id !in locked }?.let(FolderBill::of)?.let { ". " + BillVendor.none(it) }.orEmpty())) { onOpen(m) } } }
+                WithMenu(listOfNotNull(said?.let { e -> MsgAction(BillVendor.TAKE_BACK, note = FolderBill.of(e)?.let(BillVendor::returns).orEmpty()) { takeBack(e) } }, MsgAction("Read it again", note = "Your server looks for a bill once more") { onAgain(m) }, MsgAction("Take it out", note = "It goes from this folder") { onNotThis(m) }), "More for ${locked[m.id] ?: m.subject}") { mod -> Box(mod) { MailRow(locked[m.id] ?: BillMail.cleanWho(m.senderName).ifEmpty { "A paper" }, if (m.id in locked) "Unlock to read it" else m.subject, day(m.at) + (said?.takeIf { m.id !in locked }?.let(FolderBill::of)?.let { ". " + BillVendor.none(it) }.orEmpty())) { onOpen(m) } } }
             }; if (none.size > shown) { Rule(); GoRow("${none.size - shown} more") { shown += BillsPage.MORE } } }
         }
     }
@@ -259,6 +264,7 @@ private fun MailRow(who: String, subject: String, line: String, say: String = "o
     Text(who, style = T.bold, color = C.text); Text(MailText.header(subject).ifBlank { "No subject" }, style = T.body, color = C.text); Text(days(line), style = T.small, color = C.text2)
 }
 
+internal const val NOT_A_BILL = "Not a bill. It is under Read, but no bill"
 internal const val MISSING_BILL = "Is a bill missing?"
 internal const val MISSING_BILL_NOTE = "Find its mail, or add the paper"
 

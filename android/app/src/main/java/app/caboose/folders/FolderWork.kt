@@ -845,7 +845,7 @@ class FolderWork(
             val issuer = entries.filter { it.id in case }.mapNotNull(FolderBill::of).let { l -> l.firstOrNull { it.kind.isEmpty() } ?: l.firstOrNull { it.kind != BillJoin.COLLECTOR } }?.let { BillSections.payeeKey(it.payee) }
             fun told(e: FolderEntry): FolderEntry? {
                 val i = FolderBill.of(e)
-                if (sent) return i?.takeIf { it.paper !in BillPaper.settled }?.let { BillSide.sent(e, it, by = true, lock = e.id in lock, issuer = it.kind != BillJoin.COLLECTOR && BillSections.payeeKey(it.payee) == issuer) }
+                if (sent) return i?.let { BillSide.sent(e, it, by = true, lock = e.id in lock, issuer = it.kind != BillJoin.COLLECTOR && BillSections.payeeKey(it.payee) == issuer) }
                 return if (i != null) BillSide.pays(e, FolderBill.unmatched(i), text(e), codes(e)) else BillSide.back(e, text(e), codes(e))
             }
             fun untold(e: FolderEntry) = e.copy(plan = FolderBill.write(FolderBill.of(e)!!.copy(side = "")))
@@ -1419,7 +1419,13 @@ class FolderWork(
     suspend fun restoreGiven(id: Long, given: String) = writing.withLock { dao.setGiven(id, given) }
 
     /** Puts back mails and entries as they were before the person's last word. */
-    suspend fun undo(id: Long, mails: List<FolderMail> = emptyList(), entries: List<FolderEntry> = emptyList()) = writing.withLock {
+    suspend fun undo(id: Long, mails: List<FolderMail> = emptyList(), entries: List<FolderEntry> = emptyList()) {
+        // What came once more of a bill that is one again is matched with it.
+        val bills = entries.map { it.id }.toSet().let { ids -> dao.entriesOnce(id).any { it.id in ids && wasNoBill(it) } }
+        writing.withLock { putBack(id, mails, entries) }
+        if (bills) joinBills(id, byModel = false)
+    }
+    private suspend fun putBack(id: Long, mails: List<FolderMail>, entries: List<FolderEntry>) {
         val cur = dao.entriesOnce(id).associateBy { it.id }
         val changed = entries.mapNotNull { e -> cur[e.id] }.filter { old -> entries.any { e -> e.id == old.id && (e.words != old.words || e.value != old.value || e.kind != old.kind) } }.map { it.id }.toSet() +
             entries.filter { it.id !in cur }.map { it.id }.toSet()
@@ -1916,7 +1922,7 @@ class FolderWork(
      * a paper that code does not decide waits for the next reading.
      */
     internal suspend fun joinBills(id: Long, byModel: Boolean = true) {
-        for (first in dao.entriesOnce(id).map(BillVendor::free).filter { !it.gone && FolderBill.of(it)?.join?.isEmpty() == true }.sortedWith(compareBy({ it.at }, { it.id }))) {
+        for (first in dao.entriesOnce(id).filter { FolderBill.of(it)?.follows != BillVendor.NO_BILL }.map(BillVendor::free).filter { !it.gone && FolderBill.of(it)?.join?.isEmpty() == true }.sortedWith(compareBy({ it.at }, { it.id }))) {
             if (dao.one(id)?.state != Folder.KEPT) return
             // A paper that follows is matched with the bills as they are without the answers of the person about others.
             val entries = dao.entriesOnce(id).map(BillVendor::free)
@@ -2017,6 +2023,13 @@ class FolderWork(
         val info = FolderBill.of(old) ?: return@withLock emptyList()
         if (info.join != BillJoin.ASK) {
             val two = listOf(old, dao.entriesOnce(id).firstOrNull { it.id == other && !it.gone } ?: return@withLock emptyList()).mapNotNull { e -> FolderBill.of(e)?.let { e to it } }
+            val groups = FolderState(dao.mailsOnce(id), dao.entriesOnce(id).map(BillVendor::free), zone).groups; val (here, there) = two.map { t -> groups.firstOrNull { g -> g.all.any { it.id == t.first.id } } }.let { it.first() to it.getOrNull(1) }
+            if (here != null && there != null && here !== there && twins(id, entry, other)) {
+                // Two paid bills that may be one: the later is a paper of the earlier, or both stay and nobody asks again.
+                val last = dao.entriesOnce(id).first { it.id == here.head.id }; val i = here.head.info
+                dao.updateEntries(listOf(last.copy(plan = FolderBill.write(if (same) BillSections.joined(i.copy(join = BillJoin.SAME, into = there.head.id, ask = 0, rule = 0), there.head.info) else i.copy(join = BillJoin.NEW, into = 0, ask = there.head.id, rule = BillJoin.TWICE))))); followed(id)
+                return@withLock listOf(last)
+            }
             val (debit, d) = two.singleOrNull { it.second.paper in BillPaper.settled } ?: return@withLock emptyList(); val (bill, b) = two.firstOrNull { it.first.id != debit.id } ?: return@withLock emptyList()
             dao.updateEntries(listOf(if (same) debit.copy(plan = FolderBill.write(d.copy(join = BillJoin.SAME, into = bill.id, ask = 0, rule = 0).let { BillSections.joined(it, b) }))
                 else bill.copy(plan = FolderBill.write(b.copy(apart = true))))); followed(id)
@@ -2146,11 +2159,16 @@ class FolderWork(
     /** The other bills that have the answer about the bill [entry], see [BillVendor.others], or null when it counts for no other. */
     suspend fun others(id: Long, entry: Long): List<String>? = BillVendor.others(dao.entriesOnce(id), entry, Instant.ofEpochMilli(clock()).atZone(zone).toLocalDate())
     /** The person takes back their answer on the bill of step [entry], also one that they gave for another bill of its company. Gives the entries as they were, for Undo with [undo]. */
-    suspend fun takeBack(id: Long, entry: Long): List<FolderEntry> = writing.withLock {
-        if (dao.one(id)?.state != Folder.KEPT) return@withLock emptyList()
-        val all = dao.entriesOnce(id); val new = BillVendor.back(all, entry).ifEmpty { return@withLock emptyList() }
-        dao.updateEntries(new); settled(id); all.filter { o -> new.any { it.id == o.id } }
+    suspend fun takeBack(id: Long, entry: Long): List<FolderEntry> {
+        val old = writing.withLock {
+            if (dao.one(id)?.state != Folder.KEPT) return emptyList()
+            val all = dao.entriesOnce(id); val new = BillVendor.back(all, entry).ifEmpty { return emptyList() }
+            dao.updateEntries(new); settled(id); all.filter { o -> new.any { it.id == o.id } }
+        }
+        if (old.any(::wasNoBill)) joinBills(id, byModel = false)
+        return old
     }
+    private fun wasNoBill(e: FolderEntry) = FolderBill.of(e)?.let { it.told == BillVendor.NO_BILL || it.follows == BillVendor.NO_BILL } == true
 
     /** The person says that the bills of [steps] are paid. Nobody knows since when, unless the word about the bill of its mail has the day, see [FolderState.asked]. Gives the entries that say so, for [untell]. */
     suspend fun oldPaid(id: Long, steps: Set<Long>): List<Long> = writing.withLock {
@@ -2171,12 +2189,42 @@ class FolderWork(
         dao.insertEntries(listOf(FolderEntry(folderId = id, kind = "event", label = FolderEntry.DONE, words = FolderState.did(e.words), quote = "Done", source = FolderEntry.SAID, sourceId = -now, at = at, fix = FolderEntry.MINE, fixedAt = now,
             plan = BillMail.writePaid(BillMail.PaidProof(day = "$day", step = e.id))))).single().also { settled(id) }
     }
+    /** True when the page asks whether the paid bill of step [entry] is that of step [other] once more. */
+    private suspend fun twins(id: Long, entry: Long, other: Long): Boolean {
+        val today = Instant.ofEpochMilli(clock()).atZone(zone).toLocalDate()
+        return BillCases.of(FolderState(dao.mailsOnce(id), dao.entriesOnce(id), zone, today), zone, today).any { c -> c.compare?.let { it.rule == BillJoin.TWICE && it.step == entry && it.there.step == other } == true }
+    }
+    /** The entries of [all] that are the papers of the bill of step [entry]. */
+    private fun whole(all: List<FolderEntry>, entry: Long): List<FolderEntry> {
+        val own = BillJoin.groups(all.filter { !it.gone }.mapNotNull { e -> FolderBill.of(e)?.let { e to it } }).firstOrNull { g -> g.all.any { it.id == entry } }?.all.orEmpty().map { it.id }.toSet()
+        return all.filter { it.id in own }
+    }
+    /** The person says that what stands on step [entry] is no bill, open or paid: it leaves the bills and the sums with all its papers, and so does what comes once more of it, see [BillVendor.NO_BILL]. The mails and papers stay. Gives the entries as they were, for Undo with [undo]. */
+    suspend fun notBill(id: Long, entry: Long): List<FolderEntry> = writing.withLock {
+        if (dao.one(id)?.state != Folder.KEPT) return@withLock emptyList()
+        val all = dao.entriesOnce(id); val own = whole(all, entry).ifEmpty { return@withLock emptyList() }; val at = clock()
+        val out = own.map { BillVendor.told(it, BillVendor.NO_BILL).copy(fixedAt = at, confirmed = false) }
+        val ids = own.map { it.id }.toSet(); val freed = left(all, ids).associateBy { it.id }
+        dao.updateEntries(out + freed.values + BillVendor.besides(all.map { freed[it.id] ?: it }, ids, zone)); settled(id)
+        val now = dao.entriesOnce(id).associateBy { it.id }
+        all.filter { now[it.id] != it }
+    }
+    /** The person gives the bill of step [entry] the [name] that it is shown by, with all its papers. The one that was read, or a blank one, takes theirs away. Gives the entries as they were, for Undo with [undo]. */
+    suspend fun nameBill(id: Long, entry: Long, name: String): List<FolderEntry> = writing.withLock {
+        if (dao.one(id)?.state != Folder.KEPT) return@withLock emptyList()
+        val all = dao.entriesOnce(id); val own = whole(all, entry); val state = FolderState(dao.mailsOnce(id), all, zone); val typed = MailText.header(name).trim()
+        val read = own.mapNotNull(FolderBill::of).map { FolderBill.who(it.creditor.ifEmpty { it.payee }) }.firstOrNull { it.isNotEmpty() }
+        val said = if (typed == read) "" else typed
+        val old = own.filter { FolderBill.of(it)!!.named != said }
+        // The word of an old version that it is paid finds its bill by these words.
+        dao.updateEntries(old.map { e -> val i = FolderBill.of(e)!!.copy(named = said); e.copy(plan = FolderBill.write(i), words = if (state.paidWords(e).isEmpty()) FolderBill.pay(i) else e.words) }); followed(id)
+        old
+    }
 
     /** The person moves the bill of step [entry] to [section], with all its papers. Gives their steps as they were, for Undo, none when there is no such bill. Later bills of that payee follow it. */
     suspend fun moveBill(id: Long, entry: Long, section: String): List<FolderEntry> = writing.withLock {
         val all = dao.entriesOnce(id)
-        val own = BillJoin.groups(all.filter { !it.gone }.mapNotNull { e -> FolderBill.of(e)?.let { e to it } }).firstOrNull { g -> g.all.any { it.id == entry } }?.all.orEmpty().map { it.id }.toSet()
-        val old = all.filter { it.id in own && BillSections.all.any { s -> s.key == section } }
+        val old = whole(all, entry).filter { BillSections.all.any { s -> s.key == section } }
         dao.updateEntries(old.map { it.copy(plan = FolderBill.write(FolderBill.of(it)!!.copy(section = section, how = BillSections.PERSON))) }); followed(id)
         old
     }

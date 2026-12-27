@@ -28,7 +28,8 @@ import Testing
             if let into = b["into"]?.count { i.join = BillJoin.same; i.into = into }
             if let part = b["part"]?.text { i.parts = [.init(amount: part, day: "2026-12-20", at: Int(try noon("2026-12-20").timeIntervalSince1970 * 1000))] }
             var e = FolderEntry(kind: .step, label: FolderBill.pay, words: FolderBill.words(i), quote: "Bill", mail: mail, at: at); e.id = id; e.yours = true; e.due = i.due; e.plan = FolderBill.write(i)
-            entries.append(b["sent"] != nil ? BillSide.sent(e, i, by: true) : b["none"] != nil ? BillVendor.told(e, BillVendor.nothing) : e)
+            let none = BillVendor.told(e, BillVendor.noBill)
+            if b["noBill"] != nil { entries += b["undone"] == nil ? [none] : BillVendor.back([none], id) } else { entries.append(b["sent"] != nil ? BillSide.sent(e, i, by: true) : b["none"] != nil ? BillVendor.told(e, BillVendor.nothing) : e) }
             if let day = b["told"]?.text {
                 let on = try noon(day)
                 entries.append(FolderEntry(id: id + 1_000, kind: .event, label: FolderEntry.done, words: FolderState.did(e.words), quote: "Done", mail: 0, message: UUID(), at: on, fix: b["back"] == nil ? .mine : .gone, fixed: on, plan: BillMail.writePaid(.init(day: day, step: id))))
@@ -91,6 +92,19 @@ import Testing
         let a = try phone(), f = try bill(a), e = try card(a); a.folders.paid(e); #expect(try closed(a, e))
         let c = try open(f); _ = await a.folders.work.unpaid(f, c, try #require(BillCases.word(c, FolderState(f.mails, f.entries))))
         #expect(e.bill?.paid != nil); #expect(try !closed(a, e)); #expect(rows(a).count == 1)
+    }
+    /// Not a bill, Undo, paid, Not a bill and Undo: the card follows each, whichever paper it was made of.
+    @Test(arguments: [true, false]) func notABillClosesTheCardAndUndoOpensIt(noted: Bool) async throws {
+        let a = try phone(), f = try bill(a), e = try card(a), w = a.folders.work, step = try open(f).id
+        if noted { var b = try #require(e.bill); b.keptIn = f.id; b.keptPaper = f.mails[0].id; e.bill = b }
+        #expect(try !closed(a, e))
+        let old = w.notBill(f, step: step)
+        #expect(try closed(a, e)); #expect(rows(a).isEmpty); #expect(e.bill?.paid == nil)
+        await w.undo(f, entries: old); #expect(try !closed(a, e)); #expect(rows(a).count == 1)
+        let done = try #require(w.done(f, step: step)); #expect(try closed(a, e))
+        let paid = w.notBill(f, step: step); #expect(try closed(a, e))
+        await w.undo(f, entries: paid); #expect(try !open(f).open)
+        w.untell(f, [done]); #expect(try !closed(a, e)); #expect(rows(a).count == 1)
     }
     @Test func aPartIsNotPaid() async throws {
         let a = try phone(), f = try bill(a, "134.00"), e = try card(a, "84.00"); var b = try #require(e.bill); b.keptIn = f.id; b.keptPaper = f.mails[0].id; e.bill = b

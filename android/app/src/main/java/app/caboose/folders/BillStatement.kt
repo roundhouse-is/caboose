@@ -86,7 +86,7 @@ object BillStatement {
         for (c in open) {
             val caseCents = BillTotals.cents(c.info.amount) ?: continue
             val refs = listOf(c.info.reference, c.info.number).map { BillJoin.key(it) }.filter { it.length >= 4 }.distinct()
-            val payeeKeys = (setOf(BillSections.payeeKey(c.info.payee), BillSections.payeeKey(c.info.creditor), BillSections.payeeKey(c.name)) - "")
+            val payeeKeys = (setOf(BillSections.payeeKey(c.info.payee), BillSections.payeeKey(c.info.creditor), BillSections.payeeKey(c.read)) - "")
             val hit = payments.withIndex().firstOrNull { (idx, p) ->
                 if (idx in usedPayments) return@firstOrNull false
                 val payCents = BillTotals.cents(p.amount) ?: return@firstOrNull false
@@ -102,7 +102,7 @@ object BillStatement {
                     else {
                         val sameAmountOpen = open.count { other ->
                             val oc = BillTotals.cents(other.info.amount)
-                            val ok = (setOf(BillSections.payeeKey(other.info.payee), BillSections.payeeKey(other.info.creditor), BillSections.payeeKey(other.name)) - "")
+                            val ok = (setOf(BillSections.payeeKey(other.info.payee), BillSections.payeeKey(other.info.creditor), BillSections.payeeKey(other.read)) - "")
                             oc == caseCents && pKey in ok
                         }
                         sameAmountOpen == 1

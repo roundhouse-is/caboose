@@ -32,7 +32,7 @@ nonisolated enum BillPaid {
         init(_ id: UUID, open: Bool, mails: [FolderMail], entries: [FolderEntry], cases: [BillCase]) {
             self.id = id; self.open = open; self.cases = cases
             let away = Set(mails.filter { $0.place == .out && $0.byPerson }.map(\.id))
-            let nothing = entries.filter { e in e.gone && FolderBill.of(e).map { $0.told == BillVendor.nothing || $0.follows == BillVendor.nothing } == true }
+            let nothing = entries.filter { e in e.gone && FolderBill.of(e).map { $0.told == BillVendor.nothing || $0.follows == BillVendor.nothing || BillVendor.called($0) } == true }
             let sent = entries.filter { BillSide.of($0)?.side == BillSide.sent }, part = Dictionary(mails.map { ($0.id, $0.part) }) { a, _ in a }
             out = away.union((nothing + sent).map(\.mail)).union(nothing.compactMap { part[$0.mail] ?? nil })
             none = (nothing + sent + entries.filter { away.contains($0.mail) }).compactMap { FolderBill.of($0) ?? BillSide.of($0) }

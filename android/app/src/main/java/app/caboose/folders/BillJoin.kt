@@ -26,8 +26,8 @@ object BillJoin {
     /** The paper asks for no money: a statement, a contract, an advert, general terms. */
     const val NOT_BILL = "not_bill"
     const val NEW = "new"; const val SAME = "same"; const val ASK = "ask"
-    /** The rows of the table for a second copy of a bill without a number, and for a receipt without the number of its bill, see [match]. */
-    const val COPY = 6; const val SETTLES = 7
+    /** The rows of the table for a second copy of a bill without a number, and for a receipt without the number of its bill, see [match]. The last is for two paid bills, see [twice]. */
+    const val COPY = 6; const val SETTLES = 7; const val TWICE = 8
 
     /** The labels of an entry of kind [KIND] whose value is an amount, and those whose value is a number. */
     val AMOUNTS = setOf("claim", "fee", "interest", "costs")
@@ -422,6 +422,30 @@ object BillJoin {
     /** True when a paper of [a] has the number of one of [b], from the same sender. */
     fun numbered(a: Group, b: Group): Boolean = a.all.any { x -> b.all.any { numbered(x.info, it.info) } }
     private fun copy(a: FolderBill.Info, b: FolderBill.Info) = sender(a, b) && a.due.isNotEmpty() && a.due == b.due && covers(a, b) && covers(b, a) && (key(a.number).isEmpty() || key(b.number).isEmpty())
+    /**
+     * True when the bill [i] is [other] once more, of which the person said that it is no bill: a second mail, a copy or its receipt. The bill of another
+     * month is not, nor one that asks for money with a day or an account that the other did not have, and a reminder never is. [apart]: the days between the two coming, for papers that name no day.
+     */
+    fun again(i: FolderBill.Info, other: FolderBill.Info, apart: Long): Boolean {
+        val number = numbered(i, other)
+        if (i.kind.isNotEmpty() || !covers(i, other) || !covers(other, i) || !number && !((key(i.number).isEmpty() || key(other.number).isEmpty()) && (sender(i, other) || names(i).isEmpty() && names(other).isEmpty()))) return false
+        val due = i.due.isNotEmpty() && other.due.isNotEmpty(); val paid = i.paid.isNotEmpty() && other.paid.isNotEmpty()
+        if (due && i.due != other.due || paid && i.paid != other.paid) return false
+        if (!settled(i) && (i.due.isNotEmpty() && other.due.isEmpty() && other.paid.isEmpty() || payInto(i).isNotEmpty() && payInto(other).isEmpty())) return false
+        fun day(x: FolderBill.Info) = x.due.ifEmpty { x.paid }
+        return due || paid || if (number) (if (day(i).isEmpty() || day(other).isEmpty()) apart else kotlin.math.abs(days(day(i), day(other)))) < NEXT else apart == 0L
+    }
+    /** True when the two bills, which were both paid on one day, may be one: the same sum, names that say the same but for their last word or that one has more of, and nothing that tells them apart. Not when the person said that they are two. */
+    fun twice(a: Group, b: Group): Boolean {
+        fun refused(x: Group, y: Group) = x.all.any { p -> p.info.join == NEW && p.info.rule == TWICE && y.all.any { it.id == p.info.ask } }
+        return !refused(a, b) && !refused(b, a) && twice(a.newest.info, b.newest.info)
+    }
+    fun twice(a: FolderBill.Info, b: FolderBill.Info): Boolean {
+        fun words(i: FolderBill.Info) = i.creditor.ifEmpty { i.payee }.lowercase().split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotEmpty() }
+        val x = words(a); val y = words(b); val n = minOf(x.size, y.size)
+        if (n == 0 || !covers(a, b) || !covers(b, a) || key(a.number).isNotEmpty() && key(b.number).isNotEmpty() || a.due.isNotEmpty() && b.due.isNotEmpty() && a.due != b.due) return false
+        return x.take(n) == y.take(n) || x.size == y.size && n > 1 && x.dropLast(1) == y.dropLast(1)
+    }
     /** True when the bill [i], which was not listed until now, is the listed [other] once more. A receipt is not its invoice: it settles it. */
     fun listed(i: FolderBill.Info, other: FolderBill.Info): Boolean = (!settled(i) || settled(other)) && (numbered(i, other) && agrees(i, listOf(other)) || copy(i, other))
 

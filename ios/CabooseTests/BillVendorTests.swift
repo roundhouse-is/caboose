@@ -114,4 +114,30 @@ import Testing
         }
         #expect(followed > 100)
     }
+
+    private func one(_ o: JSON?) throws -> FolderBill.Info { try JSONDecoder().decode(FolderBill.Info.self, from: Data((o ?? .object([])).encoded.utf8)) }
+
+    @Test func whatThePersonCalledNoBillStaysOutWhenItComesOnceMoreAndTheBillOfAnotherMonthDoesNot() throws {
+        let rows = try #require(all["again"]?.items)
+        #expect(rows.count >= 15)
+        for r in rows {
+            let id = s(r, "id"), expect = r["expect"]?.flag == true, said = step(1, try one(r["said"]))
+            var next = step(2, try one(r["next"]))
+            if r["sameDay"] == nil { next.at += Double(r["apart"]?.count ?? 2) * 86_400 }
+            let mails = [mail(1, "Total"), mail(2, "Total")], after = follow(mails, [BillVendor.told(said, BillVendor.noBill), next]), x = try #require(after.first { $0.id == 2 })
+            #expect(x.gone == expect && FolderBill.of(x)?.follows == (expect ? BillVendor.noBill : "") && follow(mails, after) == after && BillVendor.free(x) == next, "\(id)")
+            // Taken back on the first one both are bills again, and on the second it alone is.
+            #expect(back(mails, after, 1) == [said, next], "\(id)")
+            if expect { let l = back(mails, after, 2); #expect(l.first { $0.id == 2 } == next && l.first { $0.id == 1 }?.gone == true, "\(id)") }
+        }
+    }
+
+    @Test func twoPaidBillsOfNearlyOneNameMayBeOneWhicheverCameFirst() throws {
+        let rows = try #require(all["twice"]?.items)
+        #expect(rows.count >= 9)
+        for r in rows {
+            let a = try one(r["a"]), b = try one(r["b"]), expect = r["expect"]?.flag == true
+            #expect(BillJoin.twice(a, b) == expect && BillJoin.twice(b, a) == expect, "\(s(r, "id"))")
+        }
+    }
 }
