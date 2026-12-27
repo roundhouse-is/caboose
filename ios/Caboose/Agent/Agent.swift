@@ -108,6 +108,8 @@ struct Agent {
     var heard = ""
     /// The day that "tomorrow" is counted from.
     var today: () -> Day = { Day(.now, .current) }
+    /// The minute of the day, which "tomorrow" depends on: before five in the morning it can be two days.
+    var minute: () -> Int = { Moment(.now).minute }
     /// Asks the decision model, for at most this many seconds.
     var decide: ([Question], JSON, Double) async -> Scored = { _, _, _ in .missing }
     /// Quiet check before an approval card for a change-making tool, returning false to drop an unasked call.
@@ -504,13 +506,13 @@ struct Agent {
                 if c.name == CalendarRead.name, !looked {
                     looked = true
                     let day = today(), words = heard.isEmpty ? Quote.split(question).typed : heard
-                    if let a = Arguments(c.arguments), let w = CalendarRead.asks(a, Moment(day, 720).date()), let said = DayWords.missed(words, w.from, w.to, Moment(day, Moment(.now).minute)) {
+                    if let a = Arguments(c.arguments), let w = CalendarRead.asks(a, Moment(day, 720).date()), let said = DayWords.missed(words, w.from, w.to, Moment(day, minute())) {
                         answer(DayWords.toldRead(said, w.from, w.to, day))
                         continue
                     }
                 }
                 var otherDay: DayWords.Said?
-                if c.name == "reminder_add", let due = Arguments(c.arguments)?.text("due"), let at = When.date(due), let said = DayWords.doubt(heard.isEmpty ? Quote.split(question).typed : heard, due.count == 10 ? Moment(Day(at, .current), 720) : Moment(at), Moment(today(), Moment(.now).minute)) {
+                if c.name == "reminder_add", let due = Arguments(c.arguments)?.text("due"), let at = When.date(due), let said = DayWords.doubt(heard.isEmpty ? Quote.split(question).typed : heard, due.count == 10 ? Moment(Day(at, .current), 720) : Moment(at), Moment(today(), minute())) {
                     if !dayed {
                         dayed = true
                         answer(DayWords.told(said, Day(at, .current), today()))
