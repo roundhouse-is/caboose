@@ -20,7 +20,7 @@ tags: [ci, github, contribution]
 
 The hooks, the docs and the Android checks are those of `make check`, so a change that passes on your computer passes there. `make check` does not run the iPhone tests.
 
-Nearly all unit tests are the same for both flavors, so a push runs them once, for `full`, and for `play` the few in `src/testPlay`. Each night at 01:17 UTC the workflow runs on `main` with all unit tests of `play`, and without the iPhone and the line. A test that is red only there is a difference between the flavors that no test in `src/testPlay` covers yet. `make android/check/play EVERY=1` does the same on a computer.
+Nearly all unit tests are the same for both flavors, so a push runs them once, for `full`, and for `play` the few in `src/testPlay`. Each night at 01:17 UTC the workflow runs on `main` with all unit tests of `play`, and without the iPhone and the line. A test that is red only there is a difference between the flavors that no test in `src/testPlay` covers yet. `make android/check/play EVERY=1` does the same on a computer. Nothing is released on the short run: the pull request of a release, the commit of a release on `main` and a run started by hand with **everything** ticked run all unit tests of both flavors too.
 
 Each `android` job allows 45 minutes and stops its unit tests after 15, which stops only a hang. The test classes are shared out over several processes: half the processors of the machine and at most 8, so 2 on GitHub. A test therefore never uses a fixed port or a file outside its temporary folder. On a computer with 64 processors the 5,759 tests of the `full` flavor took 7 min 28 s in one process and 2 min 31 s in 8, on 27 December 2026. The 8 used 7.8 GB together, the one 2.4 GB.
 

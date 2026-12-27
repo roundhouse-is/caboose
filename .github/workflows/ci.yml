@@ -9,7 +9,7 @@ on:
   pull_request:
   push:
     branches: [main]
-  # Each night all unit tests of the play flavor on main. A push runs only those that play has for itself.
+  # Each night all unit tests of the play flavor on main. A push runs only those that play has for itself, a release all.
   schedule:
     - cron: "17 1 * * *"
   workflow_dispatch:
@@ -139,9 +139,14 @@ jobs:
           cache-read-only: ${{ github.ref != 'refs/heads/main' }}
           cache-cleanup: never
           gradle-home-cache-excludes: caches/build-cache-1
+      # All unit tests for play too: each night, for the pull request of a release (by itself or started by hand on
+      # its branch), for the commit of a release on main, which gets the tag, and when everything is asked for.
       - name: Lint and test
         env:
-          EVERY: ${{ github.event_name == 'schedule' && '1' || '' }}
+          EVERY: >-
+            ${{ (github.event_name == 'schedule' || inputs.everything
+            || startsWith(github.head_ref || github.ref_name, 'release-please--')
+            || startsWith(github.event.head_commit.message, 'chore(main): release ')) && '1' || '' }}
         run: make android/check/${{ matrix.flavor }}
       - name: Keep the reports of a failure
         if: failure()
