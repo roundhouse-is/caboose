@@ -42,6 +42,8 @@ The sign-in asks only for the files Caboose makes, never for your mail. A Google
 |---|---|---|
 | chats and their [documents](documents.md) with earlier versions, [About me](about-me.md) with what you turned down, automations and their last runs, [reminders](timetable.md#reminders), MCP server list, model servers and their addresses, the search service and its address, model choices, tool permissions, your instructions and language | generated images and saved files (a toggle that shows their size) | the keys of model servers and search services, the backup passphrase, OAuth sign-ins (Google Drive too), Android permissions |
 
+A backup without a passphrase leaves out your folders with their mails, bills, shopping, parcels, private notes about people and places that are not for you. Caboose says so before you make one, and again after a restore. What the phone has of them stays.
+
 A chat you deleted is not in later backups, and neither are its images. Live voice recordings are not stored by the app, so there is nothing to include.
 
 Which papers you made [private](folders.md#private-papers) is always in it, so they are locked on the next phone too. A backup without a passphrase still holds the files of your chats readable.

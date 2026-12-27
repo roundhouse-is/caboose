@@ -313,7 +313,7 @@ private fun BackupOptions(ctx: android.content.Context, prefs: app.caboose.data.
     if (s.backupEncrypt) {
         val set = s.backupPass.isNotEmpty()
         ActionRow("Passphrase", if (s.passShut != null) "The saved one did not open." else if (set) "Set. Kept on this phone and never in a backup. If you lose it, nobody can open the backup." else "Not set. Backups need one.", if (set) "Change" else "Set", alert = !set, onClick = onPassphrase)
-    } else Panel(border = C.amber) { Text("Without a lock, " + (if (toDrive) "Google and anyone who can open your Drive" else "anyone who can open this folder") + " can read your chats and memory. Your folders are left out of it, and so are private notes about people.", style = T.small, color = C.text, modifier = Modifier.padding(12.dp)) }
+    } else Panel(border = C.amber) { Text("Without a lock, " + (if (toDrive) "Google and anyone who can open your Drive" else "anyone who can open this folder") + " can read your chats and memory. Left out of it: ${app.caboose.data.BackupSay.OPEN.replaceFirstChar(Char::lowercase)}", style = T.small, color = C.text, modifier = Modifier.padding(12.dp)) }
 }
 
 @Composable

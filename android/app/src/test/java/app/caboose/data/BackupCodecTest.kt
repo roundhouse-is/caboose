@@ -158,6 +158,13 @@ class BackupCodecTest {
         assertFalse(notRestored(0, true, true).joinToString().contains("sign-in"))
     }
 
+    @Test fun anOpenBackupSaysWhatItLeftOut() {
+        val open = notRestored(0, mediaIncluded = true, hasImages = false, open = true).last()
+        for (w in listOf("Folders", "bills", "shopping", "without a passphrase", "What this phone has of them stays")) assertTrue(w, w in open)
+        assertFalse(notRestored(0, true, false).any { "Folders" in it || "calendar." in it })
+        assertTrue(notRestored(0, true, false, calendarAsks = true).last().startsWith("The Always for adding to your calendar."))
+    }
+
     @Test fun monthlyIsThirtyDays() {
         assertEquals(30L, backupPeriodDays("monthly")); assertEquals(7L, backupPeriodDays("weekly")); assertEquals(1L, backupPeriodDays("daily"))
     }

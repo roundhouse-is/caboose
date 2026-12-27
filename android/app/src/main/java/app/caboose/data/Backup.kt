@@ -28,15 +28,23 @@ data class RestoreReport(val chats: Int, val memories: Int, val automations: Int
  * [servers]: how many MCP servers came back with neither a key from the file nor one already on this phone.
  * [lockless]: how many chats stood under the lock and came without their folder. [homeless]: the same of a backup without a password, for every
  * folder, since such a file does not say which chats were locked.
+ * [open]: the backup was made without a passphrase. [calendarAsks]: an "Always" for the calendar is so old that it is asked again.
  */
-fun notRestored(servers: Int, mediaIncluded: Boolean, hasImages: Boolean, needKeys: Boolean = false, searchKey: String = "", asked: Boolean = false, lockless: Int = 0, homeless: Int = 0): List<String> = buildList {
+fun notRestored(servers: Int, mediaIncluded: Boolean, hasImages: Boolean, needKeys: Boolean = false, searchKey: String = "", asked: Boolean = false, lockless: Int = 0, homeless: Int = 0, open: Boolean = false, calendarAsks: Boolean = false): List<String> = buildList {
     add("Android permissions. Caboose asks for calendar, notifications and the rest the first time a tool needs them.")
     add(if (asked) "Keys for model servers. They are never written to a backup. The next page asks for the one your chats need." else if (needKeys) "Keys for model servers. They are never written to a backup. Enter them in Settings." else "Keys for model servers. They are never written to a backup, so they stay as you entered them on this phone.")
     if (searchKey.isNotEmpty()) add("The key for $searchKey. Enter it in Settings, Web search. Until then the built-in search answers.")
     if (servers > 0) add("The sign-in to ${plural(servers, "service")} in Tools. If one shows SIGN IN, sign in again or enter its key.")
     if (lockless > 0) add("The lock on ${plural(lockless, "chat")} about ${app.caboose.folders.HealthWords.TITLE}. The folder is not in this backup, or the backup does not say which one it was.")
     if (homeless > 0) add("${plural(homeless, "chat")} belonged to a folder that is not on this phone. ${if (homeless == 1) "It opens" else "They open"} like any other chat.")
+    if (open) add("${BackupSay.OPEN} A backup without a passphrase leaves them out. What this phone has of them stays.")
+    if (calendarAsks) add("The Always for adding to your calendar. It is from before Caboose wrote there by itself, so it asks once more.")
     if (!mediaIncluded && hasImages) add("Pictures and files. This backup was made without them.")
+}
+
+object BackupSay {
+    /** What only a locked backup holds. */
+    const val OPEN = "Folders with their mails, bills, shopping, parcels, private notes about people and places that are not for you."
 }
 
 /** Seconds-free schedule: how many days between automatic backups. */
@@ -162,6 +170,8 @@ object Backup {
         val opened = BackupCodec.open(file, pass, staged)
         val d = opened.doc
         val dao = AppDb.get(ctx).dao()
+        // "Always" for the calendar counts in a file that a version made which writes there by itself.
+        val old = d.chatFolders == null; val perms = if (old) app.caboose.calendar.CalendarAdd.askAgain(d.toolPerm) else d.toolPerm
         val tokens = dao.serversOnce().associate { it.url to it.token }
         // Sealed before anything is cleared: a Keystore that takes nothing now stops here, and nothing is lost.
         val services = d.servers.map { it.copy(token = ServerSecret().seal(it.token.ifBlank { tokens[it.url].orEmpty() })) }
@@ -205,7 +215,7 @@ object Backup {
         Prefs.get(ctx).update {
             it.withServersFrom(d).copy(ttsVoice = d.ttsVoice, ttsSpeed = d.ttsSpeed ?: it.ttsSpeed, phoneSpeaks = d.phoneSpeaks ?: it.phoneSpeaks,
                 seenFloor = maxOf(it.seenFloor, floor),
-                theme = d.theme, instructions = d.instructions, language = d.language, toolOn = d.toolOn, toolPerm = app.caboose.calendar.CalendarAdd.askAgain(d.toolPerm),
+                theme = d.theme, instructions = d.instructions, language = d.language, toolOn = d.toolOn, toolPerm = perms,
                 searchBy = d.searchBy ?: it.searchBy, searchLogins = SearchLogin.restored(d.searchUrls, it.searchLogins, it.searchShut), searchOff = d.searchOff,
                 suggestionsOn = d.suggestionsOn ?: it.suggestionsOn, aboutOff = d.aboutOff ?: it.aboutOff, aboutCount = d.aboutCount ?: it.aboutCount, aboutGone = d.aboutGone ?: it.aboutGone, suggestionLedger = d.suggestionLedger ?: it.suggestionLedger,
                 restored = !it.onboarded, fromBackup = true)
@@ -214,7 +224,7 @@ object Backup {
         RestoreReport(d.conversations.size, d.memories.size, d.automations.size, opened.media.size,
             notRestored(d.servers.count { it.token.isBlank() && tokens[it.url].isNullOrEmpty() }, hdr?.mediaIncluded ?: opened.media.isNotEmpty(), d.messages.any { it.kind == "image" }, needKeys = Prefs.get(ctx).value.servers.any { it.needsKey },
                 searchKey = Prefs.get(ctx).value.let { s -> s.searchKind.takeIf { it.needsKey && s.searchLogin(it).key.isEmpty() && s.searchShut != Opened.NotNow }?.label.orEmpty() }, asked = Prefs.get(ctx).value.let { it.restored && !it.asked.ready },
-                lockless = if (bare) 0 else lost, homeless = if (bare) lost else 0), documents.size)
+                lockless = if (bare) 0 else lost, homeless = if (bare) lost else 0, open = d.folders == null && !old, calendarAsks = perms != d.toolPerm), documents.size)
     }
 
     /** Makes a backup and writes it into the user's chosen folder (any document provider, a cloud drive's included). Keeps the newest three. */

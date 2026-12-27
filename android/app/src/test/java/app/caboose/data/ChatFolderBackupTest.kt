@@ -88,6 +88,16 @@ class ChatFolderBackupTest {
         val report = Backup.restore(ctx, file, null).notRestored
         assertTrue(report.contains("3 chats belonged to a folder that is not on this phone. They open like any other chat.")); assertFalse(report.any { it.contains("Your health") }); assertEquals(emptySet<String>(), HealthChats.shut(ctx, chats))
     }
+    /** An Always for the calendar is the word of the person, also in a backup. Red while every restore took it back without a word. */
+    @Test fun anAlwaysForTheCalendarComesBackAndAnOpenFileSaysWhatItLacks() = runBlocking {
+        prefs.update { it.copy(toolPerm = mapOf("calendar_add" to "auto")) }
+        Backup.build(ctx, null, file); prefs.update { it.copy(toolPerm = emptyMap()) }
+        val open = Backup.restore(ctx, file, null).notRestored
+        assertEquals("auto", prefs.value.toolPerm["calendar_add"])
+        assertTrue(open.any { it.startsWith("Folders with their mails, bills, shopping") }); assertFalse(open.any { it.startsWith("The Always for") })
+        Backup.build(ctx, PASS, file)
+        assertFalse(Backup.restore(ctx, file, PASS).notRestored.any { it.startsWith("Folders with their mails") })
+    }
     /** A backup from before the links, on a phone that has none. Red while the chat led to the only folder about health, which need not be the one of its paper. */
     @Test fun anOlderFileLocksAChatAndLeadsNowhereThatIsNotSure() = runBlocking {
         val health = folders.allOnce().single { it.kind == Folder.HEALTH }
