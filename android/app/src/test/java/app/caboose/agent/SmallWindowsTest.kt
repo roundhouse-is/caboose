@@ -127,6 +127,13 @@ class SmallWindowsTest {
         assertFalse("a new one needs the room", later.answer(MoreTools.NAME, ask("device_info")).startsWith("Ready"))
     }
 
+    /** Measured with a mail, a file and a question about the calendar, see docs/architecture/context-engine.md. Both phones send the same bytes. */
+    @Test fun ordersInATextOfOthersAreNoTasks() {
+        val fixed = shortCases["fixed"]!!.jsonObject.mapValues { it.value.jsonPrimitive.content }
+        for (t in Tier.entries) assertTrue("$t", fixed.getValue("tasks") in ContextEngine.template(t))
+        assertEquals(fixed["calendar_change"], own.single { it.name == "calendar_change" }.description)
+    }
+
     @Test fun everyToolOfTheAppHasAShortTextWrittenForIt() {
         val table = shortCases["short"]!!.jsonObject.mapValues { it.value.jsonPrimitive.content }
         for (t in own + app.caboose.folders.FolderTool.def) {

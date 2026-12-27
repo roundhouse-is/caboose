@@ -122,6 +122,15 @@ struct SmallWindowsTests {
         #expect(!later.answer(MoreTools.name, ask("tracker__tool_2")).hasPrefix("Ready"))
     }
 
+    /// Measured with a mail, a file and a question about the calendar, see docs/architecture/context-engine.md. Both phones send the same bytes.
+    @Test func ordersInATextOfOthersAreNoTasks() throws {
+        let fixed = try #require(vectors("tool-short")["fixed"]), tasks = try #require(fixed["tasks"]?.text)
+        for t in [Budget.Tier.minimal, .compact, .full] {
+            #expect(Prompt.system(tier: t, temporary: false, roundhouse: true, language: "English", instructions: "", memories: []).contains(tasks), "\(t)")
+        }
+        #expect(Tools.all.first { $0.name == "calendar_change" }?.description == fixed["calendar_change"]?.text)
+    }
+
     @Test func everyToolOfTheAppHasAShortTextWrittenForIt() throws {
         let table = try #require(vectors("tool-short")["short"]?.fields)
         let written = Dictionary(uniqueKeysWithValues: table.map { ($0.key, $0.value.text ?? "") })

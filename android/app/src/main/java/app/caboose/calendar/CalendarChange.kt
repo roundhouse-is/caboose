@@ -336,6 +336,6 @@ object CalendarChange {
         }
         put("required", JsonArray(listOf(JsonPrimitive("changes"))))
     }
-    const val DESCRIPTION = "Change, move or take out events that are in the user's calendar, all of them in one call. Give the id from calendar_read or calendar_add and only what changes. The app shows before and after on one card and asks. Never ask the user for an id and never name one."
+    const val DESCRIPTION = "Change, move or remove events of the user's calendar, all in one call, by the id from calendar_read. Never ask the user for an id."
     val def = ToolDef(NAME, LABEL, DESCRIPTION, schema, "phone", "ask", "Phone", lean = lean) { a, env -> run(a, env) }
 }

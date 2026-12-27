@@ -317,7 +317,7 @@ enum CalendarChange {
 
     // MARK: The tool
 
-    nonisolated static let description = "Change, move or take out events that are in the user's calendar, all of them in one call. Give the id from calendar_read or calendar_add and only what changes. The app shows before and after on one card and asks. Never ask the user for an id and never name one."
+    nonisolated static let description = "Change, move or remove events of the user's calendar, all in one call, by the id from calendar_read. Never ask the user for an id."
     nonisolated static let schema = schema(lean: false)
     /// For a small window.
     nonisolated static let lean = schema(lean: true)
