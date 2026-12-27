@@ -45,13 +45,22 @@ object ShopDesk {
             FolderDesk.work(app).settled(orderId)
         }
         suspend {
-            dao.putPage(oldPage)
+            dao.setArrival(orderId, oldPage.receivedAt, oldPage.missingAt, oldPage.lateAt)
             waited?.invoke()
             if (notCome.isNotEmpty()) {
                 folderDao.insertEntries(notCome)
                 FolderDesk.work(app).settled(orderId)
             }
         }
+    }
+
+    /** The person says that a received order is not here: it is back at the step of its mails, and its parcels wait again. The returned step takes that back. */
+    suspend fun notHere(ctx: Context, orderId: Long): (suspend () -> Unit)? = withContext(Dispatchers.IO) {
+        val app = ctx.applicationContext; val dao = dao(app)
+        val old = dao.page(orderId)?.takeIf { it.receivedAt > 0L } ?: return@withContext null
+        dao.setReceived(orderId, 0)
+        val parcels = ParcelDesk.notHere(app, orderId, old.receivedAt)
+        suspend { dao.setArrival(orderId, old.receivedAt, old.missingAt, old.lateAt); parcels() }
     }
 
     /** Marks that the person wrote to the shop, with an Undo that puts the order back in Your turn. */

@@ -9,6 +9,7 @@ import app.caboose.folders.FolderEntry
 import app.caboose.folders.FolderMail
 import app.caboose.mail.MailBuilder
 import app.caboose.mail.Mime
+import app.caboose.mail.ParcelNumber
 import app.caboose.share.ShareFiles
 
 /** The draft mail about an order and the order facts it is written from. Caboose sends nothing. */
@@ -21,15 +22,17 @@ object ShopOrderActions {
         val shop = ShopOrders.shopOf(folderName).ifBlank { "The seller" }
         val live = entries.filter { !it.gone }
         val number = live.firstOrNull { it.kind == "number" && it.label == "order" }?.value?.ifBlank { null } ?: page.number
+        // The shop is asked with its own number, never with a token out of a link.
+        val shown = number.takeIf { ParcelNumber.showsOrder(it, mails.map { m -> m.text }) }.orEmpty()
         val ordered = live.filter { it.kind == "stage" && it.value == "ordered" }.minByOrNull { it.at }?.let { isoDate(it.at) } ?: isoDate(createdAt)
         val expected = live.filter { it.kind == "expect" }.maxByOrNull { it.at }
-        val tracking = live.filter { it.kind == "number" && it.label == "tracking" }.maxByOrNull { it.at }
+        val tracking = OrderParcel.numbers(live).lastOrNull()
         val delivered = live.filter { it.kind == "stage" && it.value == "delivered" }.maxByOrNull { it.at }?.let { isoDate(it.at) }.orEmpty()
         val shopMails = mails.filter { !it.isPaper && !it.own && (page.shop.isBlank() || Mime.domain(it.sender).equals(page.shop, true)) }
         val newest = shopMails.maxByOrNull { it.at } ?: mails.filter { !it.isPaper && !it.own }.maxByOrNull { it.at }
         return OrderMailDraft.Facts(
             shop = shop,
-            orderNumber = number,
+            orderNumber = shown,
             orderedDay = ordered,
             expectedFrom = expected?.value.orEmpty(),
             expectedTo = expected?.due?.ifBlank { expected.value }.orEmpty(),

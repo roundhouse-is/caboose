@@ -149,11 +149,14 @@ object ParcelDesk {
     suspend fun say(ctx: Context, id: String, now: String): (suspend () -> Unit)? {
         val was = one(ctx, id) ?: return null
         change(ctx) { l -> l.map { if (it.id == id) it.copy(state = now, stateAt = System.currentTimeMillis(), mine = true) else it } }
-        val order = was.order.toLongOrNull().takeIf { now == Parcel.PICKED }?.takeIf { ShopDesk.dao(ctx).page(it)?.receivedAt == 0L }?.let { ShopDesk.markReceived(ctx, it, all = false) }
+        val order = was.order.toLongOrNull().takeIf { now == Parcel.PICKED && !more(ctx, was) }?.takeIf { ShopDesk.dao(ctx).page(it)?.receivedAt == 0L }?.let { ShopDesk.markReceived(ctx, it, all = false) }
         val back: suspend () -> Unit = { order?.invoke(); change(ctx) { l -> l.map { if (it.id == id) it.copy(state = was.state, stateAt = was.stateAt, mine = was.mine) else it } } }
         undo = id to back
         return back
     }
+
+    /** Another parcel of the same order still waits, so the order is not there as a whole. */
+    private fun more(ctx: Context, p: Parcel) = p.order.isNotEmpty() && load(ctx).any { it.id != p.id && it.order == p.order && it.state == Parcel.WAITING && !it.unsure }
 
     /** The person says that a parcel of an unknown sender is real. From then on it is one like any other. */
     suspend fun real(ctx: Context, id: String) = change(ctx) { l -> l.map { if (it.id == id) it.copy(real = true) else it } }
@@ -164,6 +167,15 @@ object ParcelDesk {
         change(ctx) { l -> l.map { if (it.id in ids) it.copy(state = Parcel.PICKED, stateAt = at, mine = true) else it } }
         return { change(ctx) { l -> l.map { if (it.id in ids && it.state == Parcel.PICKED && it.stateAt == at) it.copy(state = Parcel.WAITING, stateAt = 0, mine = false) else it } } }
     }
+
+    /** The [order] that was received at [at] is not here: the parcels that this closed wait again. The returned step takes that back. */
+    suspend fun notHere(ctx: Context, order: Long, at: Long): suspend () -> Unit {
+        // Picked up on a parcel comes a moment before the order is received by it.
+        val was = load(ctx).filter { it.order == "$order" && it.state == Parcel.PICKED && it.mine && it.stateAt in at - MOMENT_MS..at }.associateBy { it.id }
+        change(ctx) { l -> l.map { if (it.id in was) it.copy(state = Parcel.WAITING, stateAt = 0, mine = false) else it } }
+        return { change(ctx) { l -> l.map { p -> was[p.id]?.let { p.copy(state = it.state, stateAt = it.stateAt, mine = it.mine) } ?: p } } }
+    }
+    private const val MOMENT_MS = 10_000L
 
     /** Takes back what the person said, also after a restart. */
     suspend fun back(ctx: Context, id: String) {

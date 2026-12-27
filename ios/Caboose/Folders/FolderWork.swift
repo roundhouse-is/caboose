@@ -3068,7 +3068,7 @@ struct FolderWork {
             let cur = try one(id)
             if let answer {
                 let shopDomain = store.shopPage(for: id)?.shop.lowercased() ?? ""
-                let parcels = cur.entries.filter { $0.kind == .number && $0.label == "tracking" && !$0.gone }.map(\.value)
+                let parcels = ShopTracking.numbers(FolderPapers.counted(cur.mails, cur.entries)).map(\.value)
                 let carrierDomains = Array(Set(cur.mails.filter { !$0.own && !$0.failed }.flatMap { old -> [String] in
                     MailOrderLinks.extract(from: old.text).compactMap { URLComponents(string: $0)?.host?.lowercased() }.filter { h in
                         !shopDomain.isEmpty && !TrackLink.hostMatches(h, domain: shopDomain)

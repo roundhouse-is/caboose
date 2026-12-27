@@ -368,7 +368,7 @@ The step is a fact from a mail, never a guess.
 | A mail from the shop or the carrier that states a step | Moves to it, with the mail's own words in quotes and its time |
 | A mail that states an earlier step than the one shown | Kept in the timeline; the step does not go back, unless the mail says something failed ("Delivery failed", "Returned to sender"), which it shows as it says |
 | The expected day passes with no mail | The step stays. One line under it: "Voltwerk expected it by Wed 23 Dec. No mail since." The day after, a step in Your turn: **Ask Voltwerk about your order**, with a draft mail the person sends |
-| The person taps **I have it** | **Received**, with "You tapped I have it, Fri 18 Dec". It wins for good; a later "delivered" mail only joins the timeline |
+| The person taps **I have it** | **Received**, with its day and "You said you have it". It wins over every mail until **Not here yet**; a later "delivered" mail only joins the timeline |
 | The carrier says delivered and the person never taps | **Delivered, Parcelway says**. That day counts for the return time |
 | The person says it never came | **It did not come** in the menu: the step stays as the mails say, and a step in Your turn, **Tell Voltwerk it did not come**, with a draft mail |
 | A cancel, a return label, a refund | **Cancelled**, **Return sent**, **Refunded 554.90 €, Voltwerk's mail of ...**. A refund is the shop's word, not a bank booking |
@@ -531,7 +531,7 @@ Nothing of Food and rides comes to Your turn or as a notice. The folder card cou
 |---|---|
 | A number as the title when no item was read | "Order from Boltbox", or "Order of Thu 10 Dec" with no shop |
 | The second line sometimes the payment | Always the shop and the step; the payment is on the page |
-| Done on a Parcel today row wrote Received | Done only ends the row until after the expected day; "You tapped I have it" comes only from **I have it** |
+| Done on a Parcel today row wrote Received | Done only ends the row until after the expected day; "You said you have it" comes only from **I have it** |
 
 **Not an order** is now **Not bought by me**.
 
@@ -747,7 +747,7 @@ A mail with `asks` set moves no step and makes no Your turn row: its entries get
 | Stages from mails, by mail time | The furthest of Ordered, Paid, Packed, With the carrier, Out for delivery, Delivered. A later mail with an earlier step joins the timeline only |
 | `failed` | Shown as the mail says it, with its words, above the furthest step |
 | `cancelled`, `return_sent`, `refunded` | **Cancelled**, **Return sent**, **Refunded 554.90 €, Voltwerk's mail of Thu 7 Jan**. These end the list |
-| `receivedAt` set | **Received**, "You tapped I have it, Fri 18 Dec". It wins for good |
+| `receivedAt` set | **Received**, with its day and "You said you have it". It wins until **Not here yet** |
 | `delivered` from a carrier mail, no `receivedAt` | **Delivered, Parcelway says** |
 
 **The order part,** on top of the order's folder page, above the engine's Timeline, Papers and Mails. The engine's summary, numbers and people parts are not shown on an order page.

@@ -111,6 +111,31 @@ class ShopUiTest {
         rule.waitUntil(5_000) { runBlocking { FolderDesk.dao(ctx).one(id)!!.boxIds().isNotEmpty() } }
     }
 
+    /** Marked received by mistake: Not here yet, Add tracking, Track the parcel, I have it, Undo. */
+    @Test fun aReceivedOrderCanBePutBackOnItsWay() {
+        val id = runBlocking { ShopBuild.apply(ctx, "order_came", "light", ChatVm(ctx.applicationContext as Application, SavedStateHandle())); shop.allPages().first { it.role == ShopPage.ORDER }.folderId }
+        Links.wanted.value = null
+        rule.setContent { CabooseTheme("light") { androidx.compose.foundation.layout.Box { FolderPage(id) {}; app.caboose.shop.OrderParcelHost() } } }
+        fun there(t: String) = rule.onAllNodesWithText(t).fetchSemanticsNodes().isNotEmpty()
+        fun seen(t: String) { rule.waitUntil(10_000) { there(t) }; rule.onAllNodesWithText(t).onFirst().performScrollTo() }
+        fun tap(t: String) { rule.waitUntil(10_000) { there(t) }; rule.onAllNodes(hasText(t) and hasClickAction()).onFirst().performClick() }
+        seen("You said you have it")
+        for (gone in listOf("I have it", "Not bought by me", "Order number", "Carrier")) assert(!there(gone)) { gone }
+        assertEquals(1, rule.onAllNodesWithText("Received", substring = true).fetchSemanticsNodes().size)
+        assertEquals(0, rule.onAllNodesWithText("parcel number", substring = true).fetchSemanticsNodes().size)
+        seen("Not here yet"); tap("Not here yet")
+        seen("With the carrier"); seen("Add tracking"); tap("Add tracking")
+        rule.waitUntil(10_000) { rule.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().isNotEmpty() }
+        rule.onNode(hasSetTextAction()).performTextInput("1Z999AA10123456784")
+        tap("Save")
+        seen("Track the parcel"); seen("I have it"); assert(!there("Not bought by me"))
+        tap("I have it")
+        seen("You said you have it"); assert(!there("Track the parcel"))
+        tap("Undo")
+        seen("Track the parcel"); seen("With the carrier")
+        assertEquals(0L, runBlocking { shop.page(id)!!.receivedAt })
+    }
+
     @Test fun tappingYourShoppingOnStepOneOpensItsPage() {
         runBlocking { FolderDesk.start.value = FolderStart(step = 1) }
         rule.setContent {

@@ -137,6 +137,47 @@ final class ShopUITests: ScreenTest {
         app.terminate()
     }
 
+    /// Marked received by mistake: Not here yet, Add tracking, Track the parcel, I have it, Undo.
+    func testAReceivedOrderCanBePutBackOnItsWay() {
+        launchSeed("order_came", large: false)
+        seen("You said you have it")
+        for gone in ["I have it", "Not bought by me", "Order number"] { XCTAssertFalse(app.descendants(matching: .any)[gone].exists, "\(gone) is shown") }
+        tap("Not here yet")
+        seen("With the carrier")
+        tap("Add tracking")
+        write("1Z999AA10123456784", into: app.textFields["Parcel number"])
+        tap("Save")
+        XCTAssert(app.buttons["Track the parcel"].firstMatch.waitForExistence(timeout: 10), "Track the parcel is not shown")
+        XCTAssertFalse(app.buttons["Not bought by me"].exists)
+        tap("I have it")
+        seen("You said you have it")
+        XCTAssertFalse(app.buttons["Track the parcel"].exists)
+        tap("Undo")
+        XCTAssert(app.buttons["Track the parcel"].firstMatch.waitForExistence(timeout: 10), "Undo did not bring the order back")
+        seen("With the carrier")
+        app.terminate()
+    }
+
+    /// The page of an order marked received by mistake, and after Not here yet, light and dark at one text size.
+    private func captureOrderCame(large: Bool) {
+        let size = large ? "largest" : "normal"
+        launchSeed("order_came", large: large)
+        seen("You said you have it")
+        lightAndDark { shot("order-came-\($0)-\(size)") }
+        app.swipeUp()
+        lightAndDark { shot("order-came-end-\($0)-\(size)") }
+        app.swipeDown()
+        tap("Not here yet")
+        seen("With the carrier")
+        lightAndDark { shot("order-back-\($0)-\(size)") }
+        app.swipeUp()
+        lightAndDark { shot("order-back-end-\($0)-\(size)") }
+        app.terminate()
+    }
+
+    func testOrderCameAtNormalText() { captureOrderCame(large: false) }
+    func testOrderCameAtLargestText() { captureOrderCame(large: true) }
+
     /// The order page of a payment receipt, its details and the Add tracking sheet, light and dark at one text size.
     private func captureOrderByHand(large: Bool) {
         let size = large ? "largest" : "normal"

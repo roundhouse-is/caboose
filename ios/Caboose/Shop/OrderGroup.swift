@@ -3,9 +3,10 @@ import Foundation
 /// Which mails, and which kept orders, are one order. Mails about one order, its confirmation, payment, packing, shipping and delivery, are
 /// one order that shows its latest state. Shared cases are in `shopping.json`, `orderGroups`.
 nonisolated enum OrderGroup {
-    /// What one mail says, or what one kept order holds. `day` is YYYY-MM-DD. A `delivery` piece is a carrier's notice.
+    /// What one mail says, or what one kept order holds. `day` is YYYY-MM-DD. A `delivery` piece is a carrier's notice. `received`: the day the
+    /// person has it, or empty.
     struct Piece: Equatable, Sendable {
-        var id: String, shop: String, number: String, item: String, day: String, parcel = "", delivery = false, doubt = false
+        var id: String, shop: String, number: String, item: String, day: String, parcel = "", delivery = false, doubt = false, received = ""
     }
     /// One order: its pieces oldest first, the first shop, number and item named, and its first day.
     struct Group: Equatable, Sendable {
@@ -30,10 +31,14 @@ nonisolated enum OrderGroup {
         return abs(x.days(to: y)) <= closeDays
     }
 
+    private static func after(_ a: Piece, _ b: Piece) -> Bool { !a.received.isEmpty && String(b.day.prefix(10)) > a.received }
+
     /// Two pieces of one order: the same number at the same shop, else one parcel, else the same shop and item on close days.
     static func same(_ a: Piece, _ b: Piece) -> Bool {
         if !a.number.isBlank, !b.number.isBlank { return key(a.number) == key(b.number) && shopsAgree(a.shop, b.shop) }
         if !a.parcel.isBlank, key(a.parcel) == key(b.parcel) { return true }
+        // Who has the first and buys the same again has a new order. A mail without a number says too little for one: it stays with the first.
+        if after(a, b) && !b.number.isBlank || after(b, a) && !a.number.isBlank { return false }
         return near(a.shop, b.shop) && near(a.item, b.item) && close(a.day, b.day)
     }
 
@@ -51,7 +56,9 @@ nonisolated enum OrderGroup {
         let sorted = pieces.enumerated().sorted { ($0.element.day, $0.offset) < ($1.element.day, $1.offset) }.map(\.element)
         var groups: [[Piece]] = []
         for p in sorted where !p.delivery {
-            if let i = groups.firstIndex(where: { joins($0, p) }) { groups[i].append(p) } else { groups.append([p]) }
+            // An order that is still on its way comes before one that the person had by then.
+            let fits = groups.indices.filter { joins(groups[$0], p) }
+            if let i = fits.first(where: { i in !groups[i].contains { after($0, p) } }) ?? fits.first { groups[i].append(p) } else { groups.append([p]) }
         }
         var left: [String] = []
         for p in sorted where p.delivery {

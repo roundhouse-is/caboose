@@ -47,13 +47,16 @@ private fun AddTrackingSheet(orderId: Long, onClose: () -> Unit) {
     val scope = rememberCoroutineScope()
     val entries by remember(orderId) { FolderDesk.dao(ctx).entries(orderId) }.collectAsStateWithLifecycle(null)
     val mails by remember(orderId) { FolderDesk.dao(ctx).mails(orderId) }.collectAsStateWithLifecycle(null)
-    val given = entries?.let { FolderPapers.counted(mails.orEmpty(), it) }?.let { OrderParcel.given(it) }
-    var number by rememberSaveable(orderId, given?.id) { mutableStateOf(given?.value.orEmpty()) }
+    val counted = entries?.let { e -> mails?.let { FolderPapers.counted(it, e) } }.orEmpty()
+    val given = OrderParcel.given(counted)
+    // A number of a mail can be changed too. The typed one stands in its place from then on.
+    val now = OrderParcel.numbers(counted).lastOrNull()
+    var number by rememberSaveable(orderId, now?.id) { mutableStateOf(now?.value.orEmpty()) }
     // Null until the person picks: the number's format then chooses, where only one carrier fits it.
-    var picked by rememberSaveable(orderId, given?.id) { mutableStateOf(given?.who) }
+    var picked by rememberSaveable(orderId, now?.id) { mutableStateOf(given?.who ?: Tracking.carriers.firstOrNull { it.name.equals(now?.who, true) }?.name) }
     val guess = Tracking.guess(number)
     val carrier = picked ?: guess
-    val editing = given != null
+    val editing = now != null
     ModalBottomSheet(onDismissRequest = onClose, sheetState = wholeSheet(), containerColor = C.bg, contentColor = C.text, shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().imePadding()) {
             Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -81,7 +84,7 @@ private fun AddTrackingSheet(orderId: Long, onClose: () -> Unit) {
                     }
                 }
                 Text("Track the parcel opens the carrier's own tracking page.", style = T.small, color = C.text2)
-                if (editing) TextAction("Remove tracking", C.accentText) {
+                if (given != null) TextAction("Remove tracking", C.accentText) {
                     scope.launch { OrderParcel.remove(ctx, orderId); onClose() }
                 }
                 Spacer(Modifier.height(4.dp))
@@ -90,7 +93,7 @@ private fun AddTrackingSheet(orderId: Long, onClose: () -> Unit) {
                 ButtonPair {
                     OutlineButton("Cancel", onClick = onClose)
                     PrimaryButton("Save", enabled = number.isNotBlank(), onClick = {
-                        scope.launch { OrderParcel.set(ctx, orderId, number, carrier, given?.words.orEmpty()); onClose() }
+                        scope.launch { OrderParcel.set(ctx, orderId, number, carrier.ifBlank { now?.who?.takeIf { picked == null && number == now.value }.orEmpty() }, given?.words.orEmpty()); onClose() }
                     })
                 }
             }

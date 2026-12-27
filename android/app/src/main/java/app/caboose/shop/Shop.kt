@@ -291,6 +291,7 @@ interface ShopDao {
     @Query("UPDATE shop_pages SET trackId = :trackId WHERE folderId = :folderId") suspend fun setTrackId(folderId: Long, trackId: Long)
     @Query("UPDATE shop_pages SET missingAt = :at WHERE folderId = :folderId") suspend fun setMissingAt(folderId: Long, at: Long)
     @Query("UPDATE shop_pages SET lateAt = :at WHERE folderId = :folderId") suspend fun setLateAt(folderId: Long, at: Long)
+    @Query("UPDATE shop_pages SET receivedAt = :received, missingAt = :missing, lateAt = :late WHERE folderId = :folderId") suspend fun setArrival(folderId: Long, received: Long, missing: Long, late: Long)
     @Query("UPDATE shop_pages SET receivedAt = :at, missingAt = 0, lateAt = 0 WHERE folderId = :folderId") suspend fun setReceived(folderId: Long, at: Long)
     @Query("UPDATE shop_pages SET number = :number, shop = :shop, parentId = :parentId WHERE folderId = :folderId") suspend fun setOrder(folderId: Long, number: String, shop: String, parentId: Long)
     @Query("UPDATE shop_pages SET receiptKey = :key WHERE folderId = :folderId") suspend fun setReceiptKey(folderId: Long, key: String)

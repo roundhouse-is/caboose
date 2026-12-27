@@ -419,13 +419,13 @@ object ActionsStore {
                 val amount = Regex("\\d[\\d.,]*\\s*[A-Z]{3}").find(e.quote)?.value.orEmpty()
                 app.caboose.shop.OrderStep.Stage(e.value, iso(e.at), fromOf(e), e.quote, amount)
             }
-            val tracking = entries.filter { it.kind == "number" && it.label == "tracking" }.maxByOrNull { it.at }
+            val tracking = app.caboose.shop.OrderParcel.numbers(entries).lastOrNull()
             val carrier = tracking?.who.orEmpty()
             val receivedAt = if (page.receivedAt > 0) iso(page.receivedAt) else null
             val step = app.caboose.shop.OrderStep.of(stages, receivedAt, shop, carrier)
             val orderNumber = entries.firstOrNull { it.kind == "number" && it.label == "order" }?.value.orEmpty().ifBlank { page.number }
             val senderDomains = (mails.filter { !it.failed }.map { app.caboose.mail.Mime.domain(it.sender).lowercase() } + page.shop.lowercase()).filter { it.isNotBlank() }.distinct()
-            val trackingUrl = if (app.caboose.shop.OrderTrack.offered(step.step, page.receivedAt > 0L)) tracking?.let { t -> app.caboose.shop.TrackLink.of(linksOf(mails), senderDomains, t.who, t.value, orderNumber).url }.orEmpty() else ""
+            val trackingUrl = if (app.caboose.shop.OrderTrack.offered(step.step, page.receivedAt > 0L)) tracking?.let { t -> app.caboose.shop.OrderParcel.url(t, linksOf(mails), senderDomains, orderNumber) }.orEmpty() else ""
             val expected = entries.filter { it.kind == "expect" }.maxByOrNull { it.at }
             if (expected != null && page.receivedAt == 0L && app.caboose.shop.OrderTrack.offered(step.step, false)) {
                 val from = app.caboose.shop.ShopText.date(expected.value); val to = app.caboose.shop.ShopText.date(expected.due.ifBlank { expected.value }) ?: from
@@ -757,7 +757,7 @@ object ActionsStore {
                     snoozedUntil = LaterStore.get(ctx, id, today),
                 )
             }
-            val tracking = entries.filter { it.kind == "number" && it.label == "tracking" }.maxByOrNull { it.at }
+            val tracking = app.caboose.shop.OrderParcel.numbers(entries).lastOrNull()
             val parcel = tracking?.value.orEmpty()
             val carrierDomains = mails.flatMap { it.hosts.split(' ') }.map { it.lowercase() }.filter { it.isNotBlank() && it != page.shop.lowercase() }.distinct()
             for (e in entries.filter { it.kind == "act" && it.sure }) {

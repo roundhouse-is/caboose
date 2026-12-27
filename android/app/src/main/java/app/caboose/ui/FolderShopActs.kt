@@ -7,6 +7,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.caboose.actions.ActionsStore
 import app.caboose.folders.Folder
 import app.caboose.folders.FolderDesk
 import app.caboose.folders.FolderEntry
@@ -27,6 +28,7 @@ import app.caboose.shop.ShopText
 import app.caboose.shop.TripFoodRides
 import app.caboose.surfaces.Links
 import app.caboose.surfaces.Place
+import app.caboose.widget.WidgetSync
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -46,6 +48,20 @@ internal class FolderShopActs(private val ctx: Context, private val id: Long, pr
     }
 
     fun say(line: String) { scope.launch { snack.showSnackbar(line) } }
+
+    /** I have it, with the way back. */
+    fun haveIt() { scope.launch { offer("Received") { ShopDesk.markReceived(ctx, id) } } }
+
+    /** A received order is not here after all. */
+    fun notHere() { scope.launch { offer("Back on its way") { ShopDesk.notHere(ctx, id) } } }
+
+    private suspend fun offer(said: String, act: suspend () -> (suspend () -> Unit)?) {
+        val undo = act() ?: return
+        told()
+        if (snack.offerUndo(ctx, said)) { undo(); told() }
+    }
+    /** Your turn and the widget follow at once. */
+    private suspend fun told() { ActionsStore.bump(); runCatching { WidgetSync.render(ctx) } }
 
     fun notMine() {
         scope.launch {
@@ -91,7 +107,7 @@ internal fun FolderShopTop(page: ShopPage?, id: Long, f: Folder, mails: List<Fol
         page?.role == ShopPage.SHOPPING -> ShopHome(id, f, closed, onOpenOrder = { Links.wanted.value = Place.Folder(it) }, onSnack = acts::say, snack = snack)
         page?.role != ShopPage.ORDER -> {}
         page.spend -> ShopSpendTop(id, f, mails, entries, files, onOpenMail = onOpenMail, onSnack = acts::say)
-        else -> ShopOrderTop(id, f, mails, entries, files, closed, onOpenMail = onOpenMail, onOpenFile = onOpenFile, onSnack = acts::say, onNotOrder = acts::notMine, onTakeOut = acts::takeOut)
+        else -> ShopOrderTop(id, f, mails, entries, files, closed, onOpenMail = onOpenMail, onOpenFile = onOpenFile, onSnack = acts::say, onNotOrder = acts::notMine, onTakeOut = acts::takeOut, onHaveIt = acts::haveIt, onNotHere = acts::notHere)
     }
 }
 

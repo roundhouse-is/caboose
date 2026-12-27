@@ -159,7 +159,7 @@ class FoodRidesUiTest {
         waitText("Westpark Station")
         shot("android-food-ride-$theme-$size")
         launch("order_fixed", theme)
-        waitText("You tapped I have it")
+        waitText("You said you have it")
         shot("android-food-order-$theme-$size")
         launch("food_moved", theme)
         waitText("moved to Food and rides")

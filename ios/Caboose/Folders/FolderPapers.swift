@@ -85,13 +85,22 @@ nonisolated enum FolderPapers {
     }
     /// True when `e` counts in a folder with `mails`. A person's entry always counts, but for a planned stop, which only the days of a trip show,
     /// see `TripStops`; a picture's entry follows `PhotoLook.keeps` for its speaker row.
-    static func counted(_ e: FolderEntry, _ mails: [FolderMail]) -> Bool {
+    static func counted(_ e: FolderEntry, _ mails: [FolderMail], order: String = "") -> Bool {
         if StopMark.of(e) != nil { return false }
         if e.said || e.added || e.posted || e.mail <= 0 { return true }
-        guard let m = mails.first(where: { $0.id == e.mail }), m.isPaper else { return true }
+        let m = mails.first { $0.id == e.mail }
+        // An earlier version kept the name of an article as a parcel number. It stays kept, and counts nowhere.
+        if e.kind == .number, e.label == "tracking", !ParcelNumber.good(e.value, text: m?.text ?? "", order: order) { return false }
+        // Only a receipt or the person says that something is there.
+        if e.kind == .stage, e.value == "received", m?.isPaper == false { return false }
+        guard let m, m.isPaper else { return true }
         return PhotoLook.keeps(speaker(m, mails).photoKind, e)
     }
-    static func counted(_ mails: [FolderMail], _ entries: [FolderEntry]) -> [FolderEntry] { entries.filter { counted($0, mails) } }
+    static func counted(_ mails: [FolderMail], _ entries: [FolderEntry]) -> [FolderEntry] {
+        // `order` is the order number of the same digits as a parcel number, when the folder holds one.
+        let orders = Dictionary(entries.filter { $0.kind == .number && $0.label == "order" }.map { (ParcelNumber.flat($0.value), $0.value) }, uniquingKeysWith: { a, _ in a })
+        return entries.filter { counted($0, mails, order: $0.kind == .number && $0.label == "tracking" ? orders[ParcelNumber.flat($0.value)] ?? "" : "") }
+    }
     /// Rows after words went from one to another. `handed` says from which to which.
     struct Hand { let rows: [FolderMail], handed: [Int: Int] }
     private static func byId(_ rows: [FolderMail]) -> [Int: FolderMail] { Dictionary(rows.map { ($0.id, $0) }) { a, _ in a } }

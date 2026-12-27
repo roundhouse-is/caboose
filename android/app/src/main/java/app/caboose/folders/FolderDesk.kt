@@ -143,7 +143,7 @@ object FolderDesk {
                 val page = db.shop().page(fid) ?: return@FolderWork false
                 val all = db.folders().mailsOnce(fid)
                 val entries = FolderPapers.counted(all, db.folders().entriesOnce(fid))
-                val parcel = entries.filter { it.kind == "number" && it.label == "tracking" && !it.gone }.maxByOrNull { it.at }?.value.orEmpty()
+                val parcel = app.caboose.shop.OrderParcel.numbers(entries).lastOrNull()?.value.orEmpty()
                 if (parcel.isBlank()) false else {
                     val shop = page.shop.lowercase()
                     val domains = all.flatMap { it.hosts.split(' ') }.map { it.lowercase() }.filter { it.isNotBlank() && it != shop }.distinct()

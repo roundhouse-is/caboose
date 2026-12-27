@@ -1,5 +1,6 @@
 package app.caboose.folders
 
+import app.caboose.mail.ParcelNumber
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -54,14 +55,21 @@ object FolderPapers {
      * True when [e] counts in a folder with [mails]. A person's entry always counts, but for a planned stop, which only the days of a trip
      * show, see [TripStops]; a picture's entry follows [PictureLook.keeps] for its speaker row.
      */
-    fun counted(e: FolderEntry, mails: List<FolderMail>): Boolean {
+    fun counted(e: FolderEntry, mails: List<FolderMail>, /** The order number of the same digits as [e], when the folder holds one. */ order: String = ""): Boolean {
         if (StopMark.of(e) != null) return false
         if (e.source != FolderEntry.MAIL) return true
-        val m = mails.firstOrNull { it.id == e.sourceId } ?: return true
-        if (!m.isPaper) return true
+        val m = mails.firstOrNull { it.id == e.sourceId }
+        // An earlier version kept the name of an article as a parcel number. It stays kept, and counts nowhere.
+        if (e.kind == "number" && e.label == "tracking" && !ParcelNumber.good(e.value, m?.text.orEmpty(), order)) return false
+        // Only a receipt or the person says that something is there.
+        if (e.kind == "stage" && e.value == "received" && m?.isPaper == false) return false
+        if (m == null || !m.isPaper) return true
         return app.caboose.scan.PictureLook.keeps(speaker(m, mails).photoKind, e)
     }
-    fun counted(mails: List<FolderMail>, entries: List<FolderEntry>): List<FolderEntry> = entries.filter { counted(it, mails) }
+    fun counted(mails: List<FolderMail>, entries: List<FolderEntry>): List<FolderEntry> {
+        val orders = entries.filter { it.kind == "number" && it.label == "order" }.associateBy { ParcelNumber.flat(it.value) }
+        return entries.filter { counted(it, mails, if (it.kind == "number" && it.label == "tracking") orders[ParcelNumber.flat(it.value)]?.value.orEmpty() else "") }
+    }
     /** Rows after words went from one to another. [handed] says from which to which. */
     class Hand(val rows: List<FolderMail>, val handed: Map<Long, Long>)
     /** True when [m] is in the folder, with the mail that it came with. */

@@ -27,6 +27,7 @@ import app.caboose.folders.FolderEntry
 import app.caboose.folders.FolderFile
 import app.caboose.folders.FolderMail
 import app.caboose.mail.Mime
+import app.caboose.mail.ParcelNumber
 import app.caboose.mail.Tracking
 import app.caboose.share.ShareFiles
 import app.caboose.surfaces.Links
@@ -44,7 +45,7 @@ private val stepLabels = mapOf("ordered" to "Ordered", "paid" to "Paid", "packed
 internal fun ShopOrderTop(
     id: Long, f: Folder, mails: List<FolderMail>, entries: List<FolderEntry>, files: List<FolderFile>, closed: Boolean,
     onOpenMail: (Long) -> Unit, onOpenFile: (FolderFile) -> Unit, onSnack: (String) -> Unit, onNotOrder: () -> Unit,
-    onTakeOut: () -> Unit = {},
+    onTakeOut: () -> Unit = {}, onHaveIt: () -> Unit = {}, onNotHere: () -> Unit = {},
 ) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -78,7 +79,7 @@ internal fun ShopOrderTop(
             OrderStep.Stage(e.value, isoOf(e.at), fromOf(mailById[e.sourceId]), e.quote, amountOf(e.quote))
         }
     }
-    val tracking = remember(current) { current.filter { it.kind == "number" && it.label == "tracking" }.sortedBy { it.at } }
+    val tracking = remember(current) { OrderParcel.numbers(current) }
     val carrier = tracking.lastOrNull()?.who.orEmpty()
     val receivedAt = if (p.receivedAt > 0) isoOf(p.receivedAt) else null
     val step = remember(stageList, receivedAt, seller, carrier) { OrderStep.of(stageList, receivedAt, seller, carrier) }
@@ -86,6 +87,7 @@ internal fun ShopOrderTop(
     val receivedStage = stages.lastOrNull { it.value == "received" }
     val orderNumber = (current.firstOrNull { it.kind == "number" && it.label == "order" }?.value?.ifBlank { p.number }.orEmpty().ifBlank { p.number })
         .takeIf { OrderRead.isId(it) }.orEmpty()
+    val shownNumber = remember(orderNumber, mails) { orderNumber.takeIf { ParcelNumber.showsOrder(it, mails.map { m -> m.text }) }.orEmpty() }
     val links = remember(mails) { mails.flatMap { m -> Regex("https?://[^\\s<>\"']+").findAll(m.text).map { it.value.trimEnd('.', ',', ';', ')', ']') }.toList() } }
     val senderDomains = remember(mails, p.shop) { (mails.filter { !it.failed }.map { Mime.domain(it.sender).lowercase() } + p.shop.lowercase()).filter { it.isNotBlank() }.distinct() }
     val orderedEntry = stages.firstOrNull { it.value == "ordered" } ?: stages.minByOrNull { it.at }
@@ -144,7 +146,8 @@ internal fun ShopOrderTop(
                 }
             }
         }
-        if (p.foundAt > 0) {
+        // Who has it, or tracks it by hand, bought it.
+        if (p.foundAt > 0 && p.receivedAt == 0L && OrderParcel.given(current) == null) {
             Panel {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("New: ${named.ifBlank { "an" }} order, from a mail of ${ShopText.day(ShopText.dateMs(p.foundAt))}", style = T.bold, color = C.text)
@@ -167,7 +170,8 @@ internal fun ShopOrderTop(
             }
         }
         Column(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.semantics(mergeDescendants = true) {}) {
-            if (step.label.isNotEmpty()) Text(step.label, style = T.bold.copy(fontSize = 22.sp, lineHeight = 28.sp), color = C.text)
+            val label = if (step.step == "received") listOf(step.label, ShopText.day(stageAt)).filter { it.isNotEmpty() }.joinToString(" ") else step.label
+            if (label.isNotEmpty()) Text(label, style = T.bold.copy(fontSize = 22.sp, lineHeight = 28.sp), color = C.text)
             if (step.line.isNotEmpty()) Text(step.line, style = T.body, color = C.text2)
             if (step.words.isNotEmpty() && step.words != step.line) Text("\"${step.words}\"", style = T.body, color = C.text)
             if (!(isReceipt && stepStage?.value == "received")) stepStage?.let { e ->
@@ -177,6 +181,7 @@ internal fun ShopOrderTop(
                 if (e.source == FolderEntry.MAIL) TextAction("Open the mail", C.text) { onOpenMail(e.sourceId) }
             }
         }
+        if (!closed && p.receivedAt > 0L) TextAction("Not here yet", C.text, "Not here yet, put this order back on its way", onClick = onNotHere)
         if (late.line.isNotBlank()) Text(late.line, style = T.body, color = C.text2)
         if (p.missingAt > 0L && p.receivedAt == 0L) Text("You said it did not come.", style = T.small, color = C.text2)
         if (!closed) {
@@ -186,12 +191,12 @@ internal fun ShopOrderTop(
                     if (url.isNotEmpty()) add(Triple(t, url, i))
                 }
             }
-            val addTracking = tracking.isEmpty() && OrderTrack.offered(step.step, p.receivedAt > 0L) && !isReceipt
+            val addTracking = tracking.isEmpty() && OrderTrack.adds(step.step, p.receivedAt > 0L) && !isReceipt
             if (buttons.isEmpty() && addTracking && OrderTrack.haveIt(p.receivedAt, isReceipt)) {
                 // Dismissive left, main right; at the largest text the main one goes on top.
                 ButtonPair(even = false) {
                     OutlineButton("Add tracking", onClick = { OrderParcelUi.open.value = id })
-                    PrimaryButton("I have it", onClick = { scope.launch { ShopDesk.markReceived(ctx, id); onSnack("Received") } })
+                    PrimaryButton("I have it", onClick = onHaveIt)
                 }
             } else if (buttons.isNotEmpty() || OrderTrack.haveIt(p.receivedAt, isReceipt)) {
                 val stack = bigText()
@@ -202,7 +207,7 @@ internal fun ShopOrderTop(
                         else -> "Track the parcel"
                     }
                     OutlineButton(label, Modifier.then(if (stack) Modifier.fillMaxWidth() else Modifier), onClick = {
-                        if (t == null) scope.launch { ShopDesk.markReceived(ctx, id); onSnack("Received") }
+                        if (t == null) onHaveIt()
                         else if (url != null) { val opened = runCatching { ShareFiles.start(ctx, Intent(Intent.ACTION_VIEW, Uri.parse(url)), false) }.getOrDefault(false); if (!opened) onSnack("Could not open the tracking page.") }
                     })
                 }
@@ -218,8 +223,8 @@ internal fun ShopOrderTop(
         if (!isReceipt) OrderSteps(seller, stages, mailById, step.reached, step.step)
         Panel {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                OrderDetail("Shop", if (named.isEmpty()) "Not known" else if (p.shop.isNotBlank()) "$named, ${p.shop}" else named)
-                if (orderNumber.isNotEmpty()) OrderDetail("Order number", orderNumber, copySpoken = "Copy order number") { copyText(ctx, orderNumber) }
+                OrderDetail("Shop", ShopOrders.shopLine(named, p.shop))
+                if (shownNumber.isNotEmpty()) OrderDetail("Order number", shownNumber, copySpoken = "Copy order number") { copyText(ctx, shownNumber) }
                 val ordered = stages.firstOrNull { it.value == "ordered" }
                 ordered?.let { OrderDetail("Ordered", ShopText.day(ShopText.dateMs(it.at))) }
                 val items = current.filter { it.kind == "item" }.sortedBy { it.id }
@@ -270,7 +275,7 @@ internal fun ShopOrderTop(
                     if (track != null) {
                         OrderDetail("Carrier", listOf(track.who, "parcel number ${track.value}").filter { it.isNotBlank() }.joinToString(", "), copySpoken = "Copy parcel number") { copyText(ctx, track.value) }
                     } else {
-                        OrderWords.noCarrier(seller, here).let { if (it.isNotEmpty()) OrderDetail("Carrier", it) }
+                        OrderWords.noCarrier(seller, here || p.receivedAt > 0L).let { if (it.isNotEmpty()) OrderDetail("Carrier", it) }
                     }
                 }
                 val expected = current.filter { it.kind == "expect" }.maxByOrNull { it.at }
@@ -285,7 +290,7 @@ internal fun ShopOrderTop(
                             }
                         }
                     } else {
-                        OrderWords.noDay(here).let { if (it.isNotEmpty()) OrderDetail("Expected", it) }
+                        OrderWords.noDay(here || p.receivedAt > 0L).let { if (it.isNotEmpty()) OrderDetail("Expected", it) }
                     }
                 }
                 if (invoicePaper != null) {

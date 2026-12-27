@@ -216,6 +216,30 @@ enum ShopDebug {
             let order = seedVoltwerkOrder(app, shoppingId: shopping.id, now: now, expectedFrom: "2026-12-21", expectedTo: "2026-12-23")
             router.path = [.folder(order.id)]
 
+        // As an earlier version kept it: marked received on the day it was sent, the article as its parcel number and a token as its order number.
+        case "order_came":
+            let shopping = app.shop.openOrCreateShopping()
+            if let p = app.store.shopPage(for: shopping.id) { p.findAsked = 1 }
+            let ordered = Calendar.current.date(bySettingHour: 18, minute: 40, second: 0, of: now.addingTimeInterval(-2 * 86_400)) ?? now
+            let sent = Calendar.current.date(bySettingHour: 0, minute: 5, second: 0, of: now) ?? now, linkCode = "12ab12ab12ab12ab12ab12ab12ab12ab"
+            func mail(_ id: Int, _ subject: String, _ at: Date, _ text: String) -> FolderMail {
+                var m = FolderMail(id: id, box: 1, uid: 90 + id, sender: "shop@kerzenhof.example", name: "kerzenhof.example", subject: subject, at: at, text: text + "See it here: https://kerzenhof.example/o/\(linkCode)\n")
+                m.place = .inside; m.read = true; m.readAt = at
+                return m
+            }
+            let order = app.shop.createOrderFolder(shoppingId: shopping.id, shopName: "kerzenhof.example", shopDomain: "kerzenhof.example", orderNumber: linkCode, firstItem: "12 x candle, white", mails: [
+                mail(1, "Thank you", ordered, "Thank you for your order.\n12 x candle, white: 23.90 EUR\n"),
+                mail(2, "Your order was sent", sent, "Your order is on its way.\n12 x candle, white\n"),
+            ], entries: [
+                FolderEntry(id: 1, kind: .number, label: "order", value: linkCode, quote: linkCode, mail: 1, at: ordered),
+                FolderEntry(id: 2, kind: .stage, value: "ordered", quote: "Thank you for your order.", mail: 1, at: ordered),
+                FolderEntry(id: 3, kind: .item, label: "12", words: "12 x candle, white", value: "23.90 EUR", quote: "12 x candle, white: 23.90 EUR", mail: 1, at: ordered),
+                FolderEntry(id: 4, kind: .stage, value: "carrier", quote: "Your order is on its way.", mail: 2, at: sent),
+                FolderEntry(id: 5, kind: .number, label: "tracking", value: "12 x candle, white", quote: "12 x candle, white", mail: 2, at: sent),
+            ], foundAt: sent)
+            app.shop.markReceived(order)
+            router.path = [.folder(order.id)]
+
         case "order_paid", "order_track":
             let shopping = app.shop.openOrCreateShopping()
             if let p = app.store.shopPage(for: shopping.id) { p.findAsked = 1 }

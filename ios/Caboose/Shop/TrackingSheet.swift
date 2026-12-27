@@ -4,7 +4,7 @@ import SwiftUI
 /// where only one carrier fits; else they pick it, or say they are not sure.
 struct TrackingSheet: View {
     let folder: Folder
-    /// The number the person added before, for Change tracking.
+    /// The number the order goes by, typed or from a mail, for Change tracking. The typed one stands in place of the mail's.
     let current: FolderEntry?
 
     @Environment(AppModel.self) private var app
@@ -19,7 +19,8 @@ struct TrackingSheet: View {
         self.folder = folder
         self.current = current
         _number = State(initialValue: current?.value ?? "")
-        _picked = State(initialValue: current.map { $0.who ?? "" })
+        // A carrier of a mail that the list does not have leaves the choice to the number's format.
+        _picked = State(initialValue: current.flatMap { c in c.added ? c.who ?? "" : Tracking.carriers.first { $0.name.caseInsensitiveCompare(c.who ?? "") == .orderedSame }?.name })
     }
 
     private var guess: String { Tracking.guess(number) }
@@ -53,7 +54,7 @@ struct TrackingSheet: View {
                 .card(Ink.edge)
             }
             Text("Track the parcel opens the carrier's own tracking page.").voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
-            if current != nil {
+            if current?.added == true {
                 Button("Remove tracking") {
                     app.shop.removeTracking(folder)
                     dismiss()
@@ -64,7 +65,8 @@ struct TrackingSheet: View {
             ButtonRowLayout(stacked: type.isAccessibilitySize, mainLast: true) {
                 Button("Cancel") { dismiss() }.buttonStyle(OutlineButton())
                 Button("Save") {
-                    app.shop.setTracking(folder, number: number, carrier: carrier, link: current?.words ?? "")
+                    let kept = picked == nil && number == current?.value ? current?.who ?? "" : ""
+                    app.shop.setTracking(folder, number: number, carrier: carrier.isEmpty ? kept : carrier, link: current?.added == true ? current?.words ?? "" : "")
                     dismiss()
                 }
                 .buttonStyle(MainButton())

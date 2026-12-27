@@ -6,6 +6,7 @@ import android.content.Context
 import app.caboose.folders.Folder
 import app.caboose.folders.FolderDesk
 import app.caboose.folders.FolderEntry
+import app.caboose.mail.ParcelNumber
 import app.caboose.mail.Tracking
 import java.net.URI
 
@@ -15,7 +16,11 @@ import java.net.URI
  * rules of [TrackLink]: a carrier link the person pasted counts only on the carrier's own domain and with the number in it.
  */
 object OrderParcel {
-    /** The parcel number the person gave, newest first; mail-read ones are not theirs to change here. */
+    /** The parcel numbers an order goes by, of its counted [entries], oldest first: the one the person typed, else those of the mails, each once. */
+    fun numbers(entries: List<FolderEntry>): List<FolderEntry> = given(entries)?.let(::listOf)
+        ?: entries.filter { it.kind == "number" && it.label == "tracking" && !it.gone }.sortedByDescending { it.at }.distinctBy { ParcelNumber.flat(it.value) }.reversed()
+
+    /** The parcel number the person gave, newest first; it stands in place of those of the mails. */
     fun given(entries: List<FolderEntry>): FolderEntry? =
         entries.filter { it.kind == "number" && it.label == "tracking" && it.added && !it.gone }.maxByOrNull { it.at }
 

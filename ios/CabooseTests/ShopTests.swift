@@ -219,7 +219,7 @@ import Testing
         let missingRow = try #require(board.rows.first { $0.kind == .orderMissing })
         #expect(ActionRules.secondButton(missingRow.kind) == "I have it")
         #expect(!missingRow.menu.contains("Done"))
-        let undoHave = try #require(actions.markOrderReceived(missingRow, store: app.store))
+        let undoHave = try #require(actions.markOrderReceived(missingRow, shop: app.shop))
         #expect(page.missingAt == nil && page.receivedAt != nil)
         undoHave()
         #expect(page.missingAt == missingAt && page.receivedAt == nil)
@@ -297,9 +297,9 @@ import Testing
         let summary = OrderSummary.build(folder: folder, page: page, state: FolderState(folder.mails, folder.entries, zone: utc), zone: utc)
         #expect(summary.isReceipt)
         #expect(summary.step.step == "received" && summary.step.label == "Received")
-        #expect(summary.step.line == "Your receipt, Fri 18 Dec")
+        #expect(summary.step.line == "Your receipt" && summary.arrivedDay == Day("2026-12-18"))
         #expect(summary.address.isEmpty && summary.parcels.isEmpty && summary.expected == nil)
-        #expect(summary.sentences == "Received on Fri 18 Dec.")
+        #expect(summary.sentences.isEmpty)
         #expect(summary.timeline.isEmpty, "the receipt page already shows the card, item and total")
     }
 
@@ -350,9 +350,13 @@ import Testing
         let page = try #require(app.store.shopPage(for: folder.id))
         _ = try #require(app.shop.markMissing(folder))
         #expect(page.missingAt != nil && folder.entries.contains { ShopDesk.didNotCome($0) })
-        app.shop.markReceived(folder)
+        let missing = page.missingAt
+        let undo = try #require(app.shop.markReceived(folder))
         #expect(page.receivedAt != nil && page.missingAt == nil)
         #expect(!folder.entries.contains { ShopDesk.didNotCome($0) })
+        undo()
+        #expect(page.receivedAt == nil && page.missingAt == missing)
+        #expect(folder.entries.contains { ShopDesk.didNotCome($0) })
     }
 
     @Test func orderCalendarMakesOneAllDayEventAcrossEveryExpectedDay() throws {
@@ -498,7 +502,7 @@ import Testing
             let name = c["name"]?.text ?? ""
             let pieces = (c["pieces"]?.items ?? []).map { p in
                 OrderGroup.Piece(id: p["id"]?.text ?? "", shop: p["shop"]?.text ?? "", number: p["number"]?.text ?? "", item: p["item"]?.text ?? "",
-                                 day: p["day"]?.text ?? "", parcel: p["parcel"]?.text ?? "", delivery: p["delivery"]?.flag ?? false, doubt: p["doubt"]?.flag ?? false)
+                                 day: p["day"]?.text ?? "", parcel: p["parcel"]?.text ?? "", delivery: p["delivery"]?.flag ?? false, doubt: p["doubt"]?.flag ?? false, received: p["received"]?.text ?? "")
             }
             let got = OrderGroup.group(pieces)
             let expect = try #require(c["expect"])

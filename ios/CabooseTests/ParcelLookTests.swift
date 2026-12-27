@@ -202,10 +202,12 @@ import UserNotifications
         app.store.context.insert(page); try app.store.context.save()
         let p = try parcel(order: f.id.uuidString)
         desk.change { _ in [p] }
+        let missing = Date(timeIntervalSince1970: 1_798_000_000)
+        page.missingAt = missing
         desk.say("p1", Parcel.picked)
-        #expect(desk.one("p1")?.state == Parcel.picked && app.store.shopPage(for: f.id)?.receivedAt != nil)
+        #expect(desk.one("p1")?.state == Parcel.picked && app.store.shopPage(for: f.id)?.receivedAt != nil && page.missingAt == nil)
         desk.back("p1")
-        #expect(desk.one("p1")?.state == Parcel.waiting && app.store.shopPage(for: f.id)?.receivedAt == nil)
+        #expect(desk.one("p1")?.state == Parcel.waiting && app.store.shopPage(for: f.id)?.receivedAt == nil && page.missingAt == missing)
     }
     @Test func iHaveItOnTheOrderEndsTheWaitForItsParcels() throws {
         let f = Folder(name: "Voltwerk: lamp", at: .now)
@@ -217,9 +219,16 @@ import UserNotifications
         desk.change { _ in l }
         // Picked up on one parcel leaves the other one of the order alone.
         desk.say("p1", Parcel.picked)
-        #expect(desk.all.map(\.state) == [Parcel.picked, Parcel.waiting, Parcel.waiting]); desk.back("p1")
-        app.shop.markReceived(f)
+        #expect(desk.all.map(\.state) == [Parcel.picked, Parcel.waiting, Parcel.waiting] && app.store.shopPage(for: f.id)?.receivedAt == nil); desk.back("p1")
+        let undo = try #require(app.shop.markReceived(f))
         #expect(desk.all.map(\.state) == [Parcel.picked, Parcel.picked, Parcel.waiting])
+        undo()
+        #expect(desk.all.map(\.state) == [Parcel.waiting, Parcel.waiting, Parcel.waiting] && app.store.shopPage(for: f.id)?.receivedAt == nil)
+        app.shop.markReceived(f)
+        let back = try #require(app.shop.notHere(f))
+        #expect(desk.all.map(\.state) == [Parcel.waiting, Parcel.waiting, Parcel.waiting] && app.store.shopPage(for: f.id)?.receivedAt == nil)
+        back()
+        #expect(desk.all.map(\.state) == [Parcel.picked, Parcel.picked, Parcel.waiting] && app.store.shopPage(for: f.id)?.receivedAt != nil)
     }
     @Test func aSingleParcelRingsTwiceAtMostAndNotAfterPickedUp() throws {
         let p = try parcel(), early = try at("2027-01-07T09:01")

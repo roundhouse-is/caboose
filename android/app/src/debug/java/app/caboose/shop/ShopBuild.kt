@@ -154,6 +154,23 @@ object ShopBuild {
                 val oid = seedVw(ctx, id)
                 "folder:$oid"
             }
+            // As an earlier version kept it: marked received on the day it was sent, the article as its parcel number and a token as its order number.
+            "order_came" -> {
+                seedBox()
+                val id = ShopDesk.start(ctx)
+                ShopDesk.dao(ctx).setFindAsked(id, ShopPage.ASK_NO)
+                val ordered = at(today().minusDays(2), 18, 40); val sent = at(today(), 7, 5); val linkCode = "12ab12ab12ab12ab12ab12ab12ab12ab"
+                val oid = newOrderFolder(ctx, id, "kerzenhof.example", "12 x candle, white", linkCode, "kerzenhof.example", ordered, foundAt = sent)
+                val m1 = addMail(ctx, oid, "shop@kerzenhof.example", "kerzenhof.example", "Thank you", ordered, "Thank you for your order.\n12 x candle, white: 23.90 EUR\nSee it here: https://kerzenhof.example/o/$linkCode\n", "kerzenhof.example")
+                val m2 = addMail(ctx, oid, "shop@kerzenhof.example", "kerzenhof.example", "Your order was sent", sent, "Your order is on its way.\n12 x candle, white\nSee it here: https://kerzenhof.example/o/$linkCode\n", "kerzenhof.example")
+                entry(oid, "number", label = "order", value = linkCode, quote = linkCode, sourceId = m1, at = ordered)
+                entry(oid, "stage", value = "ordered", quote = "Thank you for your order.", sourceId = m1, at = ordered)
+                entry(oid, "item", label = "12", words = "12 x candle, white", value = "23.90 EUR", quote = "12 x candle, white: 23.90 EUR", sourceId = m1, at = ordered)
+                entry(oid, "stage", value = "carrier", quote = "Your order is on its way.", sourceId = m2, at = sent)
+                entry(oid, "number", label = "tracking", value = "12 x candle, white", quote = "12 x candle, white", sourceId = m2, at = sent)
+                ShopDesk.markReceived(ctx, oid)
+                "folder:$oid"
+            }
             // A marketplace order paid through a payment service, read from its receipt: no seller domain, no order number.
             "order_paid", "order_track" -> {
                 seedBox()

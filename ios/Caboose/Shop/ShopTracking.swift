@@ -8,7 +8,15 @@ nonisolated enum ShopTracking {
     /// The choice for a carrier the person does not know.
     static let notSure = "Not sure"
 
-    /// The parcel number the person gave, the newest; mail-read ones are not theirs to change here.
+    /// The parcel numbers an order goes by, of its counted `entries`, oldest first: the one the person typed, else those of the mails, each once.
+    static func numbers(_ entries: [FolderEntry]) -> [FolderEntry] {
+        if let typed = given(entries) { return [typed] }
+        var seen: Set<String> = []
+        return entries.filter { $0.kind == .number && $0.label == "tracking" && !$0.gone }.sorted { ($0.at, $0.id) > ($1.at, $1.id) }
+            .filter { seen.insert(ParcelNumber.flat($0.value)).inserted }.reversed()
+    }
+
+    /// The parcel number the person gave, the newest; it stands in place of those of the mails.
     static func given(_ entries: [FolderEntry]) -> FolderEntry? {
         entries.filter { $0.kind == .number && $0.label == "tracking" && $0.added && !$0.gone }.max { $0.at < $1.at }
     }

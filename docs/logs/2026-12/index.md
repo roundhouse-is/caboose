@@ -220,3 +220,4 @@ Entries from December 2026.
 - [Folders do not ask about a mail that plainly does not fit](27-a-mail-that-does-not-fit.md)
 - [A boarding pass is enough for the card of a flight](27-a-boarding-pass-is-enough.md)
 - [A missing time can be added, and Edit is a word](27-a-missing-time-and-the-word-edit.md)
+- [An order comes back from Received](27-an-order-comes-back-from-received.md)

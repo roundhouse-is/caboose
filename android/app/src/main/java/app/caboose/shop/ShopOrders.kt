@@ -28,6 +28,13 @@ object ShopOrders {
     /** The shop in the app's own name of an order folder, "<shop>: <item>", or blank when that name holds none. Never give it the person's name for the folder. Shared cases: `orderName`. */
     fun shopOf(name: String): String = if (':' in name) named(name.substringBefore(":").trim()) else ""
 
+    /** The Shop row of an order page: the shop a mail named and its site, each once. */
+    fun shopLine(named: String, domain: String): String = when {
+        named.isEmpty() -> "Not known"
+        domain.isBlank() || named.lowercase().removePrefix("www.") == domain.lowercase().removePrefix("www.") -> named
+        else -> "$named, $domain"
+    }
+
     /** The words of an order row: its title, its step with the shop, and what comes next. */
     data class RowWords(val title: String, val line: String, val next: String)
 
@@ -40,7 +47,7 @@ object ShopOrders {
         val visible = FolderPapers.counted(mails, entries).filter { !it.gone }
         val shop = f?.let { shopOf(it.name) }.orEmpty()
         val stages = visible.filter { it.kind == "stage" }.sortedBy { it.at }.map { OrderStep.Stage(it.value, ShopText.dateMs(it.at), "shop", it.quote) }
-        val tracking = visible.lastOrNull { it.kind == "number" && it.label == "tracking" }
+        val tracking = OrderParcel.numbers(visible).lastOrNull()
         val step = OrderStep.of(stages, if (page.receivedAt > 0) ShopText.dateMs(page.receivedAt) else null, shop, tracking?.who.orEmpty())
         val expected = visible.filter { it.kind == "expect" }.maxByOrNull { it.at }
         val returnsEntry = visible.filter { it.kind == "returns" }.maxByOrNull { it.at }
@@ -135,11 +142,11 @@ object ShopOrders {
         val name = f?.name.orEmpty()
         val mails = dao.mailsOnce(page.folderId)
         val at = mails.minOfOrNull { it.at } ?: f?.createdAt ?: 0L
-        val parcel = FolderPapers.counted(mails, dao.entriesOnce(page.folderId)).filter { it.kind == "number" && it.label == "tracking" && !it.gone }.maxByOrNull { it.at }?.value.orEmpty()
+        val parcel = OrderParcel.numbers(FolderPapers.counted(mails, dao.entriesOnce(page.folderId))).lastOrNull()?.value.orEmpty()
         val day = java.time.Instant.ofEpochMilli(at).atZone(java.time.ZoneId.systemDefault()).toLocalDate().toString()
         // The same dish or ride is bought again within days: food and rides join only by their number, never by shop and item.
         val item = if (page.spend) "" else name.substringAfter(": ", "").trim()
-        return OrderGroup.Piece(page.folderId.toString(), shopOf(name), page.number, item, day, parcel)
+        return OrderGroup.Piece(page.folderId.toString(), shopOf(name), page.number, item, day, parcel, received = if (page.receivedAt > 0) ShopText.dateMs(page.receivedAt) else "")
     }
 
     /** The kept order that [p] is part of, or null. */

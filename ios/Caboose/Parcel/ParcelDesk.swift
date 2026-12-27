@@ -142,10 +142,10 @@ nonisolated enum ParcelLink {
         guard let was = one(id) else { return nil }
         change { $0.map { p in var p = p; if p.id == id { p.state = state; p.stateAt = stamp; p.mine = true }; return p } }
         var order: (() -> Void)?
-        if state == Parcel.picked, let f = UUID(uuidString: was.order), let page = app.store.shopPage(for: f), page.receivedAt == nil {
-            page.receivedAt = .now
-            try? app.store.context.save(); app.shop.bump()
-            order = { [app] in app.store.shopPage(for: f)?.receivedAt = nil; try? app.store.context.save(); app.shop.bump() }
+        // Another parcel of the same order that still waits: the order is not there as a whole.
+        let more = all.contains { $0.id != id && !was.order.isEmpty && $0.order == was.order && $0.state == Parcel.waiting && !$0.unsure }
+        if state == Parcel.picked, !more, let f = UUID(uuidString: was.order), let folder = app.store.folder(f), app.store.shopPage(for: f)?.receivedAt == nil {
+            order = app.shop.markReceived(folder)
         }
         let back = { [weak self] in
             order?()
@@ -156,11 +156,29 @@ nonisolated enum ParcelLink {
     }
     /// The person says that a parcel of an unknown sender is real. From then on it is one like any other.
     func real(_ id: String) { change { $0.map { p in var p = p; if p.id == id { p.real = true }; return p } } }
-    /// The person has the whole `order`, so nothing of it waits any more.
-    func received(_ order: UUID, at: Date) {
+    /// The person has the whole `order`, so nothing of it waits any more. The returned step takes that back.
+    @discardableResult func received(_ order: UUID, at: Date) -> () -> Void {
+        let was = all.filter { $0.order == order.uuidString && $0.state == Parcel.waiting && !$0.unsure }
         change { $0.map { p in
             var p = p
             if p.order == order.uuidString, p.state == Parcel.waiting, !p.unsure { p.state = Parcel.picked; p.stateAt = Int(at.timeIntervalSince1970 * 1000); p.mine = true }
+            return p
+        } }
+        return { [weak self] in self?.put(was) }
+    }
+    /// The `order` that was received at `at` is not here: the parcels that this closed wait again. The returned step takes that back.
+    func notHere(_ order: UUID, at: Date) -> () -> Void {
+        // Picked up on a parcel comes a moment before the order is received by it.
+        let ms = Int(at.timeIntervalSince1970 * 1000)
+        let was = all.filter { $0.order == order.uuidString && $0.state == Parcel.picked && $0.mine && (ms - 10_000...ms).contains($0.stateAt) }
+        put(was.map { p in var p = p; p.state = Parcel.waiting; p.stateAt = 0; p.mine = false; return p })
+        return { [weak self] in self?.put(was) }
+    }
+    /// Gives the parcels of `was` their states back.
+    private func put(_ was: [Parcel]) {
+        change { $0.map { p in
+            guard let o = was.first(where: { $0.id == p.id }) else { return p }
+            var p = p; p.state = o.state; p.stateAt = o.stateAt; p.mine = o.mine
             return p
         } }
     }

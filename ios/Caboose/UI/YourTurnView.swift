@@ -239,7 +239,7 @@ struct YourTurnSection: View {
         case .folderStep, .letterStep:
             runDone(row)
         case .parcelToday:
-            if let undo = router.actions.markOrderReceived(row, store: app.store) {
+            if let undo = router.actions.markOrderReceived(row, shop: app.shop) {
                 app.shop.bump()
                 onUndo("Marked received") { undo(); app.shop.bump() }
             }
@@ -345,7 +345,7 @@ struct YourTurnSection: View {
             router.actions.sync(board: router.actionsBoard())
             return
         }
-        if let undo = router.actions.markOrderReceived(row, store: app.store) {
+        if let undo = router.actions.markOrderReceived(row, shop: app.shop) {
             app.shop.bump()
             onUndo("Marked received") { undo(); app.shop.bump() }
         }

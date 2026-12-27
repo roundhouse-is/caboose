@@ -338,16 +338,51 @@ import SwiftData
         return f
     }
 
-    func markReceived(_ folder: Folder) {
-        guard let page = app.store.shopPage(for: folder.id) else { return }
-        let at = Date.now
+    /// Marks an order received and clears did not come. The Undo brings back the page, its entries and its parcels.
+    @discardableResult
+    func markReceived(_ folder: Folder) -> (() -> Void)? {
+        guard let page = app.store.shopPage(for: folder.id) else { return nil }
+        let at = Date.now, was = Arrival(page), notCome = folder.entries.filter { Self.didNotCome($0) }
         page.receivedAt = at
-        app.parcels.received(folder.id, at: at)
+        let parcels = app.parcels.received(folder.id, at: at)
         page.missingAt = nil
         page.lateAt = nil
         let old = folder.entries
         folder.entries = old.filter { !Self.didNotCome($0) }
         if folder.entries.count != old.count { folder.settle() }
+        try? app.store.context.save()
+        bump()
+        return { [weak self] in
+            guard let self else { return }
+            parcels()
+            if !notCome.isEmpty { folder.entries += notCome; folder.settle() }
+            put(folder.id, was)
+        }
+    }
+
+    /// The person says that a received order is not here: it is back at the step of its mails, and its parcels wait again. The Undo takes that back.
+    @discardableResult
+    func notHere(_ folder: Folder) -> (() -> Void)? {
+        guard let page = app.store.shopPage(for: folder.id), let at = page.receivedAt else { return nil }
+        let was = Arrival(page)
+        put(folder.id, Arrival(received: nil, missing: nil, late: nil))
+        let parcels = app.parcels.notHere(folder.id, at: at)
+        return { [weak self] in
+            parcels()
+            self?.put(folder.id, was)
+        }
+    }
+
+    /// What the page of an order knows of its arrival.
+    private struct Arrival {
+        let received: Date?, missing: Date?, late: Date?
+        init(received: Date?, missing: Date?, late: Date?) { self.received = received; self.missing = missing; self.late = late }
+        init(_ p: ShopPage) { self.init(received: p.receivedAt, missing: p.missingAt, late: p.lateAt) }
+    }
+
+    private func put(_ id: UUID, _ a: Arrival) {
+        guard let p = app.store.shopPage(for: id) else { return }
+        p.receivedAt = a.received; p.missingAt = a.missing; p.lateAt = a.late
         try? app.store.context.save()
         bump()
     }

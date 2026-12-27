@@ -66,11 +66,8 @@ nonisolated enum OrderWords {
         }
 
         if step == "received" {
-            let first = arrived.map { "Received on \(ActionRules.dayText($0))." } ?? "Received."
-            if let ret = lastReturnDay {
-                return "\(first) Return until \(ActionRules.dayText(ret))."
-            }
-            return first
+            // The page says Received with its day below.
+            return lastReturnDay.map { "Return until \(ActionRules.dayText($0))." } ?? ""
         }
 
         if step == "delivered" {

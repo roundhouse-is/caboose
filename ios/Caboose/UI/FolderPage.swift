@@ -554,7 +554,7 @@ struct FolderPage: View {
                 if did.fresh { back = Back(said: did.said, undo: did.undo) }
             }
             .sheetUnderLock(isPresented: Binding(get: { folder != nil && app.shop.tracking == folder?.id && shopPage?.isOrder == true }, set: { if !$0 { app.shop.tracking = nil } })) {
-                if let folder { TrackingSheet(folder: folder, current: ShopTracking.given(state.given)) }
+                if let folder { TrackingSheet(folder: folder, current: ShopTracking.numbers(state.given).last) }
             }
     }
     private func healthSheets<V: View>(_ content: V) -> some View {
@@ -1007,8 +1007,9 @@ struct FolderPage: View {
             } else if app.shop.hasMailbox, f.mails.contains(where: { !$0.isPaper }) {
                 orderChoices.append(Choice(label: "Keep track of this", detail: "A folder of its own for what goes on", icon: "tray.full") { keepTrack(f) })
             }
-            if f.state == .kept, OrderSummary.build(folder: f, page: sp, state: state).handTracking != nil {
-                orderChoices.append(Choice(label: "Change tracking", detail: "The parcel number you added", icon: "shippingbox") { app.shop.tracking = f.id })
+            let typed = ShopTracking.given(state.given) != nil
+            if f.state == .kept, typed || sp.receivedAt == nil && !ShopTracking.numbers(state.given).isEmpty {
+                orderChoices.append(Choice(label: "Change tracking", detail: typed ? "The parcel number you added" : "The parcel number from the mail", icon: "shippingbox") { app.shop.tracking = f.id })
             }
             if f.state == .kept, sp.missingAt == nil, sp.receivedAt == nil,
                f.mails.contains(where: { !$0.isPaper }) {
@@ -1545,6 +1546,8 @@ struct FolderPage: View {
                     let undo = app.shop.removeOrder(f)
                     back = Back(said: "Not bought by you. Taken out of Your shopping.", undo: undo)
                 },
+                onHaveIt: { if let undo = app.shop.markReceived(f) { back = Back(said: "Received", undo: undo) } },
+                onNotHere: { if let undo = app.shop.notHere(f) { back = Back(said: "Back on its way", undo: undo) } },
                 onTakeOut: {
                     let undo = app.shop.takeOutWaiting(f)
                     back = Back(said: "Receipt taken out", undo: undo)

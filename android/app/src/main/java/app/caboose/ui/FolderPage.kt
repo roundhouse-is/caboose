@@ -493,7 +493,7 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
                             .onFailure { snack.showSnackbar(it.message.orEmpty().ifBlank { "The folder could not be made." }) }
                     }
                 } else null,
-                if (shopRole == app.caboose.shop.ShopPage.ORDER && !closed && app.caboose.shop.OrderParcel.given(entries) != null) MsgAction("Change tracking", note = "The parcel number you added") {
+                if (shopRole == app.caboose.shop.ShopPage.ORDER && !closed && (app.caboose.shop.OrderParcel.given(entries) != null || (shopPage?.receivedAt ?: 0L) == 0L && app.caboose.shop.OrderParcel.numbers(entries).isNotEmpty())) MsgAction("Change tracking", note = if (app.caboose.shop.OrderParcel.given(entries) != null) "The parcel number you added" else "The parcel number from the mail") {
                     app.caboose.shop.OrderParcelUi.open.value = id
                 } else null,
                 if (shopRole == app.caboose.shop.ShopPage.ORDER && (shopPage?.receivedAt ?: 0L) == 0L && (shopPage?.missingAt ?: 0L) == 0L && entries.none { it.kind == "stage" && it.value == "received" }) MsgAction("It did not come", note = "Caboose asks you to write to the shop") {

@@ -696,7 +696,7 @@
     "expect": {
      "step": "received",
      "label": "Received",
-     "line": "You tapped I have it, Fri 18 Dec",
+     "line": "You said you have it",
      "reached": [
       "carrier",
       "delivered"
@@ -893,7 +893,7 @@
     "expected": null,
     "arrived": "2026-12-18",
     "lastReturnDay": "2027-01-17",
-    "expect": "Received on Fri 18 Dec. Return until Sun 17 Jan."
+    "expect": "Return until Sun 17 Jan."
    },
    {
     "name": "cancelled is one sentence",
@@ -4277,7 +4277,7 @@
   ]
  },
  "orderGroups": {
-  "about": "Which mails, and which kept orders, are one order (OrderGroup.group). Each piece is what one mail says, or what one kept order holds: shop, order number, item, day (YYYY-MM-DD) and parcel number. Pieces with an order number on both sides are one order when the numbers match at the same shop, and two when they differ. Otherwise one parcel number, or the same shop and item within 21 days, makes one order. A delivery piece, a carrier's notice, only joins the order its order or parcel number names and is left out otherwise. A group is in doubt when a piece of it is, or when it has no order number. Kept duplicates merge the same way when the folder is next read.",
+  "about": "Which mails, and which kept orders, are one order (OrderGroup.group). Each piece is what one mail says, or what one kept order holds: shop, order number, item, day (YYYY-MM-DD) and parcel number. Pieces with an order number on both sides are one order when the numbers match at the same shop, and two when they differ. Otherwise one parcel number, or the same shop and item within 21 days, makes one order. A piece with an order number of its own that comes after the day the person has an order (received, YYYY-MM-DD) is a new order, unless the order or parcel number says otherwise. One without a number goes to an order on its way first, else to the received one. A delivery piece, a carrier's notice, only joins the order its order or parcel number names and is left out otherwise. A group is in doubt when a piece of it is, or when it has no order number. Kept duplicates merge the same way when the folder is next read.",
   "cases": [
    {
     "name": "updates to one order become one order",
@@ -4750,6 +4750,263 @@
        ],
        "number": "VW-418833",
        "doubt": true
+      }
+     ],
+     "left": []
+    }
+   },
+   {
+    "name": "the same item bought again after the person has the first is another order",
+    "pieces": [
+     {
+      "id": "a",
+      "shop": "Kerzenhof",
+      "number": "",
+      "item": "12 candles, white",
+      "day": "2026-12-01",
+      "parcel": "",
+      "delivery": false,
+      "doubt": false,
+      "received": "2026-12-05"
+     },
+     {
+      "id": "b",
+      "shop": "Kerzenhof",
+      "number": "KH-2002",
+      "item": "12 candles, white",
+      "day": "2026-12-12",
+      "parcel": "",
+      "delivery": false,
+      "doubt": false
+     }
+    ],
+    "expect": {
+     "groups": [
+      {
+       "ids": [
+        "a"
+       ],
+       "number": "",
+       "doubt": true
+      },
+      {
+       "ids": [
+        "b"
+       ],
+       "number": "KH-2002",
+       "doubt": false
+      }
+     ],
+     "left": []
+    }
+   },
+   {
+    "name": "a later mail with the number of a received order still joins it",
+    "pieces": [
+     {
+      "id": "a",
+      "shop": "Kerzenhof",
+      "number": "KH-2001",
+      "item": "12 candles, white",
+      "day": "2026-12-01",
+      "parcel": "",
+      "delivery": false,
+      "doubt": false,
+      "received": "2026-12-05"
+     },
+     {
+      "id": "b",
+      "shop": "Kerzenhof",
+      "number": "KH-2001",
+      "item": "12 candles, white",
+      "day": "2026-12-12",
+      "parcel": "",
+      "delivery": false,
+      "doubt": false
+     }
+    ],
+    "expect": {
+     "groups": [
+      {
+       "ids": [
+        "a",
+        "b"
+       ],
+       "number": "KH-2001",
+       "doubt": false
+      }
+     ],
+     "left": []
+    }
+   },
+   {
+    "name": "a mail from before it was received joins it",
+    "pieces": [
+     {
+      "id": "a",
+      "shop": "Kerzenhof",
+      "number": "",
+      "item": "12 candles, white",
+      "day": "2026-12-01",
+      "parcel": "",
+      "delivery": false,
+      "doubt": false,
+      "received": "2026-12-05"
+     },
+     {
+      "id": "b",
+      "shop": "Kerzenhof",
+      "number": "KH-2001",
+      "item": "12 candles, white",
+      "day": "2026-12-03",
+      "parcel": "",
+      "delivery": false,
+      "doubt": false
+     }
+    ],
+    "expect": {
+     "groups": [
+      {
+       "ids": [
+        "a",
+        "b"
+       ],
+       "number": "KH-2001",
+       "doubt": false
+      }
+     ],
+     "left": []
+    }
+   },
+   {
+    "name": "a mail without a number after the person has it stays with the order",
+    "pieces": [
+     {
+      "id": "a",
+      "shop": "Kerzenhof",
+      "number": "KH-2001",
+      "item": "12 candles, white",
+      "day": "2026-12-01",
+      "parcel": "",
+      "delivery": false,
+      "doubt": false,
+      "received": "2026-12-05"
+     },
+     {
+      "id": "b",
+      "shop": "Kerzenhof",
+      "number": "",
+      "item": "12 candles, white",
+      "day": "2026-12-06",
+      "parcel": "",
+      "delivery": false,
+      "doubt": false
+     }
+    ],
+    "expect": {
+     "groups": [
+      {
+       "ids": [
+        "a",
+        "b"
+       ],
+       "number": "KH-2001",
+       "doubt": false
+      }
+     ],
+     "left": []
+    }
+   },
+   {
+    "name": "the parcel of a received order still joins it",
+    "pieces": [
+     {
+      "id": "a",
+      "shop": "Kerzenhof",
+      "number": "",
+      "item": "12 candles, white",
+      "day": "2026-12-01",
+      "parcel": "01234567890123",
+      "delivery": false,
+      "doubt": false,
+      "received": "2026-12-05"
+     },
+     {
+      "id": "b",
+      "shop": "Kerzenhof",
+      "number": "KH-2001",
+      "item": "12 candles, white",
+      "day": "2026-12-06",
+      "parcel": "01234567890123",
+      "delivery": false,
+      "doubt": false
+     }
+    ],
+    "expect": {
+     "groups": [
+      {
+       "ids": [
+        "a",
+        "b"
+       ],
+       "number": "KH-2001",
+       "doubt": false
+      }
+     ],
+     "left": []
+    }
+   },
+   {
+    "name": "a mail without a number goes to the order on its way, not to the received one",
+    "pieces": [
+     {
+      "id": "a",
+      "shop": "Kerzenhof",
+      "number": "KH-2001",
+      "item": "12 candles, white",
+      "day": "2026-12-01",
+      "parcel": "",
+      "delivery": false,
+      "doubt": false,
+      "received": "2026-12-05"
+     },
+     {
+      "id": "b",
+      "shop": "Kerzenhof",
+      "number": "KH-2002",
+      "item": "12 candles, white",
+      "day": "2026-12-10",
+      "parcel": "",
+      "delivery": false,
+      "doubt": false
+     },
+     {
+      "id": "c",
+      "shop": "Kerzenhof",
+      "number": "",
+      "item": "12 candles, white",
+      "day": "2026-12-12",
+      "parcel": "",
+      "delivery": false,
+      "doubt": false
+     }
+    ],
+    "expect": {
+     "groups": [
+      {
+       "ids": [
+        "a"
+       ],
+       "number": "KH-2001",
+       "doubt": false
+      },
+      {
+       "ids": [
+        "b",
+        "c"
+       ],
+       "number": "KH-2002",
+       "doubt": false
       }
      ],
      "left": []

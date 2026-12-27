@@ -546,8 +546,8 @@ class FolderState(val mails: List<FolderMail>, read: List<FolderEntry>, val zone
          * only asks, see [FolderEntry.ASKS].
          */
         fun settle(entries: List<FolderEntry>, mails: List<FolderMail>, zone: ZoneId = ZoneId.systemDefault(), sameTask: (FolderEntry, FolderEntry) -> Boolean? = { _, _ -> null }): List<FolderEntry> {
-            val counted = entries.filter { FolderPapers.counted(it, mails) }
-            val hidden = entries.filterNot { FolderPapers.counted(it, mails) }
+            val counted = FolderPapers.counted(mails, entries)
+            val hidden = counted.toSet().let { c -> entries.filterNot(c::contains) }
             val l = live(counted, mails).sortedWith(compareBy({ it.at }, { it.id }))
             val byId = mails.associateBy { it.id }
             fun mail(e: FolderEntry) = if (e.source == FolderEntry.MAIL) byId[e.sourceId] else null

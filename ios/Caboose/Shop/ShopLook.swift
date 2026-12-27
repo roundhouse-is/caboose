@@ -17,7 +17,7 @@ nonisolated enum ShopLook {
 
     static func fitOrders(_ existing: [(Folder, ShopPage)]) -> [OrderFit.Order] {
         existing.compactMap { folder, page -> OrderFit.Order? in
-            let parcel = FolderPapers.counted(folder.mails, folder.entries).first { $0.kind == .number && $0.label == "tracking" && !$0.gone }?.value ?? ""
+            let parcel = ShopTracking.numbers(FolderPapers.counted(folder.mails, folder.entries)).last?.value ?? ""
             guard !parcel.isEmpty else { return nil }
             let shop = page.shop.lowercased()
             let carrierDomains = folder.mails.filter { !$0.own && !$0.failed }.flatMap { m -> [String] in
@@ -32,8 +32,8 @@ nonisolated enum ShopLook {
     static func piece(_ f: Folder, _ p: ShopPage) -> OrderGroup.Piece {
         let name = f.name, shop = ShopName.inName(name)
         let item = name.contains(": ") ? String(name[name.range(of: ": ")!.upperBound...]).trimmingCharacters(in: .whitespaces) : ""
-        let parcel = FolderPapers.counted(f.mails, f.entries).last { $0.kind == .number && $0.label == "tracking" && !$0.gone }?.value ?? ""
-        return OrderGroup.Piece(id: f.id.uuidString, shop: shop, number: p.number, item: item, day: Day(f.mails.map(\.at).min() ?? f.created, .current).iso, parcel: parcel)
+        let parcel = ShopTracking.numbers(FolderPapers.counted(f.mails, f.entries)).last?.value ?? ""
+        return OrderGroup.Piece(id: f.id.uuidString, shop: shop, number: p.number, item: item, day: Day(f.mails.map(\.at).min() ?? f.created, .current).iso, parcel: parcel, received: p.receivedAt.map { Day($0, .current).iso } ?? "")
     }
 
     static func route(

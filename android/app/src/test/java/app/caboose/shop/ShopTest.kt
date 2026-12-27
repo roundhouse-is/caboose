@@ -193,7 +193,7 @@ class ShopTest {
         for (c in doc.cases("orderGroups")) {
             val name = c.s("name")
             val pieces = c.arr("pieces").map { it.jsonObject }.map { p ->
-                OrderGroup.Piece(p.s("id"), p.s("shop"), p.s("number"), p.s("item"), p.s("day"), p.s("parcel"), p.b("delivery"), p.b("doubt"))
+                OrderGroup.Piece(p.s("id"), p.s("shop"), p.s("number"), p.s("item"), p.s("day"), p.s("parcel"), p.b("delivery"), p.b("doubt"), p.s("received"))
             }
             val got = OrderGroup.group(pieces)
             val expect = c.getValue("expect").jsonObject

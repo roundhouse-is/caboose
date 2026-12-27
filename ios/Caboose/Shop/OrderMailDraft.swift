@@ -104,11 +104,11 @@ nonisolated enum OrderMailDraft {
         let delivered = summary.stages.first { $0.step == "delivered" }.map { Day($0.at, zone) }
         return Order(
             shopName: summary.shopName,
-            number: summary.orderNumber,
+            number: summary.shownNumber,
             ordered: summary.orderedDay,
             expected: summary.expected,
             carrier: summary.carrier,
-            parcel: summary.parcels.first?.number ?? "",
+            parcel: summary.parcels.last?.number ?? "",
             delivered: delivered,
             replyTo: newest?.replyTo ?? "",
             sender: newest?.sender ?? ""

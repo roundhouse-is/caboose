@@ -12,6 +12,8 @@ nonisolated struct OrderSummary: Sendable {
     var shopDomain: String
     /// An order or transaction number, never a product title: see `OrderRead.isId`.
     var orderNumber: String
+    /// The order number to show, empty when it is only a token out of a link: see `ParcelNumber.showsOrder`.
+    var shownNumber = ""
     var orderedAt: Date?
     var orderedDay: Day?
     var items: [FolderEntry]
@@ -100,7 +102,9 @@ nonisolated struct OrderSummary: Sendable {
     /// The Shop row: the shop a mail named, with its domain only when a mail came from the shop itself. Never a payment service.
     static func shopLine(named: String, domain: String) -> String {
         if named.isEmpty { return "Not known" }
-        return domain.isEmpty ? named : "\(named), \(WrapWords.host(domain))"
+        // A shop that is known only by its site is named once.
+        func bare(_ s: String) -> String { let l = s.lowercased(); return l.hasPrefix("www.") ? String(l.dropFirst(4)) : l }
+        return domain.isEmpty || bare(named) == bare(domain) ? WrapWords.host(named) : "\(named), \(WrapWords.host(domain))"
     }
 
     /// The small line under an item's name: its quantity and its price as the mail states it, in the phone's way of writing money.
@@ -139,10 +143,8 @@ nonisolated struct OrderSummary: Sendable {
         let deliveryEntry = sureEntries.filter { $0.kind == .money && $0.label == "delivery" }.max { $0.at < $1.at }
         let address = sureEntries.filter { $0.kind == .number && $0.label == "address" }.max { $0.at < $1.at }?.value ?? ""
 
-        let trackingEntries = sureEntries.filter { $0.kind == .number && $0.label == "tracking" }
-        var seenParcels: Set<String> = []
-        let uniqueTracking = trackingEntries.filter { seenParcels.insert($0.value).inserted }
-        let carrierName = uniqueTracking.first?.who ?? uniqueTracking.compactMap(\.who).first ?? ""
+        let uniqueTracking = ShopTracking.numbers(sureEntries)
+        let carrierName = uniqueTracking.last?.who ?? uniqueTracking.compactMap(\.who).last ?? ""
 
         let senderDomains = Array(Set(
             ([shopDomain] + mails.filter { !$0.own && !$0.failed }.map { Providers.domain($0.sender) })
@@ -254,6 +256,7 @@ nonisolated struct OrderSummary: Sendable {
             paidWith: paidEntry?.words.trimmingCharacters(in: .whitespaces) ?? "",
             shopDomain: shopDomain,
             orderNumber: orderNumber,
+            shownNumber: ParcelNumber.showsOrder(orderNumber, mails.map(\.text)) ? orderNumber : "",
             orderedAt: orderedAt,
             orderedDay: orderedDay,
             items: items,
@@ -320,6 +323,8 @@ struct ShopOrderPart: View {
     let open: Bool
     var onOpenMail: (Int, String) -> Void
     var onNotAnOrder: () -> Void
+    var onHaveIt: () -> Void = {}
+    var onNotHere: () -> Void = {}
     var onTakeOut: () -> Void = {}
     var onOpenReturnChat: (Folder) -> Void = { _ in }
     var onOpenFolder: (UUID) -> Void = { _ in }
@@ -389,10 +394,13 @@ struct ShopOrderPart: View {
                 .accessibilityElement(children: .combine)
             }
 
-            if let foundAt = page.foundAt {
+            // Who has it, or tracks it by hand, bought it.
+            if let foundAt = page.foundAt, page.receivedAt == nil, summary.handTracking == nil {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("New: \(summary.shopName) order, from a mail of \(ActionRules.dayText(Day(foundAt, .current)))")
+                    let new = "New: \(summary.shopName) order, from a mail of \(ActionRules.dayText(Day(foundAt, .current)))"
+                    Text(WrapWords.hostBreaks(new))
                         .voice(.body)
+                        .accessibilityLabel(new)
                         .fixedSize(horizontal: false, vertical: true)
                     if open {
                         Button("Not bought by me", action: onNotAnOrder)
@@ -404,9 +412,12 @@ struct ShopOrderPart: View {
                 .card(Ink.edge)
             }
 
-            Text(sentences)
-                .voice(.lead)
-                .fixedSize(horizontal: false, vertical: true)
+            if !sentences.isEmpty {
+                Text(WrapWords.hostBreaks(sentences))
+                    .voice(.lead)
+                    .accessibilityLabel(sentences)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
 
             if open, page.lateAt != nil {
                 HStack(alignment: .center, spacing: 12) {
@@ -442,7 +453,7 @@ struct ShopOrderPart: View {
 
     private func stepCard(_ s: OrderSummary) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(s.step.label).voice(.strong)
+            Text(s.step.step == "received" ? ([s.step.label] + (s.arrivedDay.map { [ActionRules.dayText($0)] } ?? [])).joined(separator: " ") : s.step.label).voice(.strong)
             if !s.step.words.isEmpty {
                 Text("\u{201C}\(s.step.words)\u{201D}")
                     .voice(.body)
@@ -452,8 +463,16 @@ struct ShopOrderPart: View {
                 Text(s.step.line).voice(.small, Ink.soft)
             } else if let at = s.step.stageAt {
                 let m = Moment(at, .current)
-                Text("\(s.stageWriter)'s mail, \(ActionRules.dayText(m.day)) \(ActionRules.timeText(m.minute))")
+                let source = "\(s.stageWriter)'s mail, \(ActionRules.dayText(m.day)) \(ActionRules.timeText(m.minute))"
+                Text(WrapWords.hostBreaks(source))
                     .voice(.small, Ink.soft)
+                    .accessibilityLabel(source)
+            }
+            if open, page.receivedAt != nil {
+                Button("Not here yet", action: onNotHere)
+                    .buttonStyle(WordButton(color: Ink.text))
+                    .frame(minHeight: 44)
+                    .accessibilityHint("Puts this order back on its way")
             }
             if s.stageMailId > 0 {
                 Button("Open the mail") {
@@ -482,15 +501,16 @@ struct ShopOrderPart: View {
     }
 
     @ViewBuilder private func actionButtons(_ s: OrderSummary) -> some View {
-        let trackable = s.parcels.enumerated().compactMap { idx, p -> (Int, String)? in
+        let showHaveIt = open && page.receivedAt == nil && s.step.step != "received" && !OrderStep.terminal.contains(s.step.step)
+        // An order that arrived, failed or ended is not tracked any more.
+        let trackable = !showHaveIt || s.step.step == "delivered" || s.step.step == "failed" ? [] : s.parcels.enumerated().compactMap { idx, p -> (Int, String)? in
             p.track.url.isEmpty ? nil : (idx, p.track.url)
         }
-        let showHaveIt = open && page.receivedAt == nil && s.step.step != "received" && !OrderStep.terminal.contains(s.step.step)
-        if showHaveIt, !s.isReceipt, s.parcels.isEmpty {
+        if showHaveIt, !s.isReceipt, s.parcels.isEmpty, s.step.step != "delivered" {
             ButtonRowLayout(stacked: type.isAccessibilitySize, mainLast: true) {
                 Button("Add tracking") { app.shop.tracking = folder.id }
                     .buttonStyle(OutlineButton())
-                Button("I have it") { app.shop.markReceived(folder) }
+                Button("I have it", action: onHaveIt)
                     .buttonStyle(MainButton())
             }
         } else if !trackable.isEmpty || showHaveIt {
@@ -504,7 +524,7 @@ struct ShopOrderPart: View {
                         .buttonStyle(MainButton())
                     }
                     if showHaveIt {
-                        Button("I have it") { app.shop.markReceived(folder) }
+                        Button("I have it", action: onHaveIt)
                             .buttonStyle(trackable.isEmpty ? AnyOrderStyle(MainButton()) : AnyOrderStyle(OutlineButton()))
                     }
                 }
@@ -517,7 +537,7 @@ struct ShopOrderPart: View {
                         .buttonStyle(MainButton())
                     }
                     if showHaveIt {
-                        Button("I have it") { app.shop.markReceived(folder) }
+                        Button("I have it", action: onHaveIt)
                             .buttonStyle(trackable.isEmpty ? AnyOrderStyle(MainButton()) : AnyOrderStyle(OutlineButton()))
                     }
                 }
@@ -551,7 +571,7 @@ struct ShopOrderPart: View {
                         Lamp(color: hit ? Ink.green : Ink.line)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(name).voice(.strong, hit ? Ink.text : Ink.soft).fixedSize(horizontal: false, vertical: true)
-                            Text(detail).voice(.small, row.state == .noMail ? Ink.faint : Ink.soft).fixedSize(horizontal: false, vertical: true)
+                            Text(WrapWords.hostBreaks(detail)).voice(.small, row.state == .noMail ? Ink.faint : Ink.soft).fixedSize(horizontal: false, vertical: true)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                     }
@@ -593,9 +613,9 @@ struct ShopOrderPart: View {
     private func detailsList(_ s: OrderSummary) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             detailRow("Shop", OrderSummary.shopLine(named: s.named, domain: s.isReceipt ? "" : s.shopDomain))
-            if !s.orderNumber.isEmpty {
+            if !s.shownNumber.isEmpty {
                 Rule()
-                copyRow("Order number", s.orderNumber, spoken: "Copy order number")
+                copyRow("Order number", s.shownNumber, spoken: "Copy order number")
             }
             // Only a mail that says it was ordered gives the day: a receipt's day is the day it was paid.
             if let at = s.stages.first(where: { $0.step == "ordered" })?.at, !s.isReceipt {
@@ -643,10 +663,10 @@ struct ShopOrderPart: View {
                 detailRow(s.isDeliveredOrReceived ? "Delivered to" : "Ships to", s.address)
             }
             if !s.isReceipt {
-                if let first = s.parcels.first {
+                if let first = s.parcels.last {
                     Rule()
                     copyRow("Carrier", "\(first.carrier.isEmpty ? s.carrier : first.carrier), parcel number \(first.number)", copyValue: first.number, spoken: "Copy parcel number")
-                } else if case let none = OrderWords.noCarrier(s.shopName, here: s.here), !none.isEmpty {
+                } else if case let none = OrderWords.noCarrier(s.shopName, here: s.here || page.receivedAt != nil), !none.isEmpty {
                     Rule()
                     detailRow("Carrier", none)
                 }
@@ -760,7 +780,7 @@ struct ShopOrderPart: View {
                         .padding(.bottom, 8)
                 }
             }
-        } else if case let none = OrderWords.noDay(here: s.here), !none.isEmpty {
+        } else if case let none = OrderWords.noDay(here: s.here || page.receivedAt != nil), !none.isEmpty {
             Rule()
             detailRow("Expected", none)
         }

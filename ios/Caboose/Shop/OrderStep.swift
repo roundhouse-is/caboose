@@ -85,12 +85,11 @@ nonisolated enum OrderStep {
         let furthestKey = furthestStage?.step ?? ""
 
         if let receivedAt {
-            let d = Day(receivedAt, zone)
             return Result(
                 step: "received",
                 label: "Received",
                 words: "",
-                line: "You tapped I have it, \(ActionRules.dayText(d))",
+                line: "You said you have it",
                 furthest: furthestKey,
                 reached: reached,
                 stageAt: receivedAt,
@@ -141,12 +140,11 @@ nonisolated enum OrderStep {
         }
 
         if let rec = sorted.last(where: { $0.step == "received" }) {
-            let d = Day(rec.at, zone)
             return Result(
                 step: "received",
                 label: "Received",
                 words: "",
-                line: "Your receipt, \(ActionRules.dayText(d))",
+                line: "Your receipt",
                 furthest: furthestKey,
                 reached: reached,
                 stageAt: rec.at,
