@@ -8,11 +8,15 @@ import kotlinx.serialization.json.*
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import okio.buffer
 import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 
 data class McpTool(val name: String, val description: String, val schema: JsonObject, val readOnly: Boolean = false, val destructive: Boolean = false, val title: String = "")
+
+/** What a tool answer said: its text and the files of the pictures in it, as they came. */
+class McpReply(val text: String, val pictures: List<ByteArray>)
 
 /** One file of a served skill, as its listing promises it. */
 data class McpFile(val uri: String, val digest: String, val size: Long)
@@ -107,9 +111,10 @@ class McpClient(
         val ct = r.header("Content-Type").orEmpty()
         val want = body["id"]?.jsonPrimitive?.intOrNull
         val hit = withContext(Dispatchers.IO) {
-            if (!ct.contains("event-stream")) return@withContext parse(r.body.string())
+            val src = bounded(r.body.source())
+            if (!ct.contains("event-stream")) return@withContext parse(src.readUtf8())
             // Stops at the reply: a server may keep the stream open after it.
-            val src = r.body.source(); var last: JsonObject? = null
+            var last: JsonObject? = null
             while (true) {
                 val o = parse((src.readUtf8Line() ?: break).takeIf { it.startsWith("data:") }?.removePrefix("data:") ?: continue) ?: continue
                 last = o
@@ -119,6 +124,12 @@ class McpClient(
         } ?: throw RhException("This service sent no reply.")
         return Reply(r.code, hit, "")
     }
+
+    /** An answer is held whole, so one that is larger than any picture it may bring ends here and not with the memory of the phone. */
+    private fun bounded(from: okio.BufferedSource): okio.BufferedSource = object : okio.ForwardingSource(from) {
+        private var had = 0L
+        override fun read(sink: okio.Buffer, byteCount: Long): Long = super.read(sink, byteCount).also { if (it > 0) had += it; if (had > MAX_ANSWER) throw RhException("This service sent more than Caboose can read at once.") }
+    }.buffer()
 
     private class SessionGone(val code: Int) : java.io.IOException()
     /** A JSON-RPC error of a [MODERN] server, with its [rpc] code. */
@@ -222,19 +233,42 @@ class McpClient(
         }
     }
 
-    suspend fun call(name: String, args: JsonObject): String {
+    suspend fun call(name: String, args: JsonObject): String = callWithPictures(name, args).text
+
+    /**
+     * Runs [name]. A picture of the answer is in [McpReply.pictures]. One that cannot be kept is left out and the text says why.
+     */
+    suspend fun callWithPictures(name: String, args: JsonObject): McpReply {
         val ask = suspend { rpc("tools/call", buildJsonObject { put("name", name); put("arguments", args) }, name, params(name, args)) }
         val r = steady {
             // A server that wants a header the tool list did not name has a newer list.
             try { ask() } catch (e: Refused) { if (e.rpc != MISMATCH) throw e; tools(); ask() }
         }
-        val parts = r["content"]?.jsonArray?.mapNotNull { c ->
+        val lines = mutableListOf<String>()
+        val pictures = mutableListOf<ByteArray>()
+        for (c in r["content"]?.jsonArray.orEmpty()) {
             val o = c.jsonObject
-            if (o["type"]?.jsonPrimitive?.contentOrNull == "text") o["text"]?.jsonPrimitive?.contentOrNull else "[${o["type"]?.jsonPrimitive?.contentOrNull}]"
-        }.orEmpty()
-        val text = parts.joinToString("\n")
+            when (o["type"]?.jsonPrimitive?.contentOrNull) {
+                "text" -> lines += o["text"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                "image" -> {
+                    val mime = o["mimeType"]?.jsonPrimitive?.contentOrNull?.trim()?.lowercase().orEmpty()
+                    val data = o["data"]?.jsonPrimitive?.contentOrNull
+                    if (!mime.startsWith("image/")) { lines += NOT_PICTURE; continue }
+                    if (data.isNullOrEmpty()) { lines += BAD_PICTURE; continue }
+                    // Check the encoded length first so a large answer is not decoded only to be dropped.
+                    if (data.length.toLong() * 3 / 4 > app.caboose.documents.WebPicture.MAX_BYTES + 3) { lines += TOO_LARGE; continue }
+                    val bytes = runCatching { java.util.Base64.getDecoder().decode(data) }.getOrNull()
+                    if (bytes == null || bytes.isEmpty()) { lines += BAD_PICTURE; continue }
+                    if (bytes.size.toLong() > app.caboose.documents.WebPicture.MAX_BYTES) { lines += TOO_LARGE; continue }
+                    if (pictures.size >= app.caboose.agent.Tiles.MAX) { lines += TOO_MANY; continue }
+                    pictures += bytes
+                }
+                else -> lines += "[${o["type"]?.jsonPrimitive?.contentOrNull}]"
+            }
+        }
+        val text = lines.joinToString("\n")
         if (r["isError"]?.jsonPrimitive?.booleanOrNull == true) throw RhException(text.ifBlank { "Tool failed" })
-        return text
+        return McpReply(text, pictures)
     }
 
     private fun params(tool: String, args: JsonObject) = mirrors[tool].orEmpty().mapNotNull { (h, path) ->
@@ -297,6 +331,12 @@ class McpClient(
         const val MODERN = "2026-07-28"
         const val LEGACY = "2025-03-26"
         private const val MAX_PAGES = 50
+        /** Room for the largest picture in Base64, and for others beside it. */
+        const val MAX_ANSWER = 24_000_000L
+        private const val NOT_PICTURE = "[A picture came from the service but it is not a picture.]"
+        const val BAD_PICTURE = "[A picture came from the service but it cannot be kept.]"
+        private const val TOO_LARGE = "[A picture came from the service but it is too large to keep.]"
+        private const val TOO_MANY = "[A picture came from the service but it was left out.]"
         private const val SKILLS = "io.modelcontextprotocol/skills"
         private const val MISMATCH = -32020
         private const val UNSUPPORTED = -32022

@@ -1,6 +1,33 @@
 package app.caboose.agent
 
+import android.content.Context
+import android.graphics.Bitmap
+import android.net.Uri
 import app.caboose.data.Message
+import app.caboose.vision.Photo
+import java.io.File
+import java.util.UUID
+
+/** A picture that a service tool returned. Its file is kept like a drawn one, with its kind in [Message.made]. */
+object ServicePicture {
+    private const val MARK = "service:"
+    fun made(mime: String) = MARK + mime
+    fun isService(made: String?) = made?.startsWith(MARK) == true
+    /**
+     * Keeps [bytes] in [dir], drawn anew at the size of a picture from the web: whatever kind it came in, the phone can show it and a model
+     * takes it. The name is never used again, because an earlier turn may still name a file that is deleted. Null when it is no picture.
+     */
+    fun keep(ctx: Context, bytes: ByteArray, dir: File): KeptToolPicture? {
+        val raw = File.createTempFile("service", null, dir)
+        try {
+            raw.writeBytes(bytes)
+            val b = runCatching { Photo.decode(ctx, Uri.fromFile(raw), 2048) }.getOrNull() ?: return null
+            val f = File(dir, "picture-${UUID.randomUUID().toString().takeLast(12)}." + if (b.hasAlpha()) "png" else "jpg")
+            f.outputStream().use { b.compress(if (b.hasAlpha()) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG, 90, it) }
+            return KeptToolPicture(if (b.hasAlpha()) "image/png" else "image/jpeg", f.absolutePath)
+        } finally { raw.delete() }
+    }
+}
 
 /**
  * What a turn made besides its words, as rows of the chat it ran in. Live and a scheduled run have no thread on screen,

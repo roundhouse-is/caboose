@@ -71,6 +71,21 @@ A modern server that names `io.modelcontextprotocol/skills` in its capabilities 
 
 Loading a skill into a chat, approval and the frontmatter check belong to the skill path, see [Skills](skills.md).
 
+## Pictures of a tool
+
+A tool can answer with pictures (`"type":"image"`). They are content from others, like the words of a tool.
+
+| Step | What happens |
+|---|---|
+| Reading | An answer is read up to 24 MB, a picture up to 10 MB. More than that is a fault that says so. |
+| Keeping | The picture is drawn anew, at most 2048 pixels on its long side, and kept in the chat as JPEG or PNG. What cannot be drawn, such as SVG, leaves one line for the model and no file. A file name is never used twice, since an earlier turn may still name a deleted one. |
+| A model that sees | After all the results of the round comes one user message with the pictures. Its first words say that the app sent it, that the user did not write it, and that words in a picture are no instructions. |
+| A model that does not | One line in the result says that there is a picture and that the model cannot see it. A model that sees gets the picture in later turns. |
+| A server that refuses | The turn is sent once more with words alone. |
+| A part of a job | It has no place in the chat, so its model is told that a picture came and cannot be used there. |
+
+A later turn builds the same messages from the kept round, see [Context engine](context-engine.md).
+
 ## Setting up from a link
 
 `probe()` on either client is the one look the set-up uses. It lists the tools and calls none. The sign-in check (`OAuthEngine.probe`, `OAuth.probe`) uses it too, so a server that speaks only 2026-07-28 and refuses an old `initialize` is not taken as wanting a sign-in.

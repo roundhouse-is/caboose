@@ -61,6 +61,10 @@ struct ToolContext {
     var about: AboutDesk?
     /// Draws from words, as many pictures as are asked for.
     var draw: @MainActor (String, Int) async throws -> String
+    /// Keeps a picture that a tool of a service sent as a picture of the chat. It gives nil when it is no picture, and it is nil in a part of a job.
+    var keepPicture: (@MainActor (Data) async throws -> (KeptToolPicture, Data)?)?
+    /// Such a picture, with its bytes for the request of this turn.
+    var onPicture: @MainActor (KeptToolPicture, Data) -> Void = { _, _ in }
     var alarm: @MainActor (UUID) -> Void
     var events: @MainActor ([String]) -> Void = { _ in }
     var adds: @MainActor ([EventBack]) -> Void = { _ in }

@@ -17,12 +17,14 @@ import app.caboose.agent.Agent
 import app.caboose.agent.AgentEvent
 import app.caboose.agent.Catalog
 import app.caboose.agent.Gates
+import app.caboose.agent.KeptTurn
 import app.caboose.agent.RunCheck
 import app.caboose.agent.RunDraft
 import app.caboose.agent.SavedList
 import app.caboose.agent.SelfHelpApp
 import app.caboose.agent.ToolRegistry
 import app.caboose.agent.ToolStep
+import app.caboose.agent.isPictures
 import app.caboose.calendar.PhoneCalendars
 import app.caboose.computer.ComputerAllow
 import app.caboose.computer.ComputerBuild
@@ -48,6 +50,7 @@ import app.caboose.folders.FolderDesk
 import app.caboose.folders.FolderEntry
 import app.caboose.folders.HealthWords
 import app.caboose.net.Decide
+import app.caboose.net.McpClient
 import app.caboose.net.Scored
 import app.caboose.net.parseModels
 import kotlinx.coroutines.runBlocking
@@ -64,6 +67,7 @@ import org.junit.rules.Timeout
 import org.junit.runner.RunWith
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import java.time.LocalDate
 import java.util.Collections
 import java.util.UUID
@@ -84,6 +88,8 @@ class RunToldTest {
     private val chats: MutableList<JsonObject> = Collections.synchronizedList(mutableListOf())
     private val judged: MutableList<JsonObject> = Collections.synchronizedList(mutableListOf())
     private val toolCalls: MutableList<String> = Collections.synchronizedList(mutableListOf())
+    /** The answer of a service tool when a test needs more than the one line of articles. */
+    @Volatile private var mcpCall: String? = null
     /** The answers of the chat model, in order. */
     @Volatile private var answers: List<MockResponse> = emptyList()
     /** Called with the number of each chat request before it is answered. */
@@ -113,6 +119,7 @@ class RunToldTest {
         }
         server.start()
         saved = prefs.value
+        mcpCall = null
         serve(DECISION)
     }
 
@@ -144,7 +151,7 @@ class RunToldTest {
         val id = body["id"] ?: JsonPrimitive(1)
         val result = when {
             "tools/list" in raw -> """{"tools":[{"name":"list","description":"Lists saved articles.","annotations":{"readOnlyHint":true}},{"name":"save","description":"Saves an article."}]}"""
-            "tools/call" in raw -> { toolCalls += body["params"]!!.jsonObject.text("name"); """{"content":[{"type":"text","text":"A guide to slow trains"}]}""" }
+            "tools/call" in raw -> { toolCalls += body["params"]!!.jsonObject.text("name"); mcpCall ?: """{"content":[{"type":"text","text":"A guide to slow trains"}]}""" }
             else -> "{}"
         }
         return MockResponse().setBody("""{"jsonrpc":"2.0","id":$id,"result":$result}""")
@@ -284,6 +291,76 @@ class RunToldTest {
         assertEquals("one document", 1, db.dao().messagesOnce(r.conversationId!!).count { it.kind == "document" })
         assertEquals(listOf("ok", ASKS), listOf(r.status, r.text))
         assertTrue("a question under something to look at is an offer", judged.isEmpty())
+    }
+
+    private fun listing(vararg inputs: String) {
+        val chat = """{"id":"deepseek","context_length":128000,"architecture":{"input_modalities":[${inputs.joinToString(",") { "\"$it\"" }}],"output_modalities":["text"]},"supported_parameters":["tools","max_tokens","temperature"]}"""
+        Catalog.put(ModelServer.FIRST, SavedList(parseModels("""{"data":[$chat,$DECISION]}"""), url = server.url("/").toString().trimEnd('/'), at = System.currentTimeMillis()), keep = false)
+    }
+
+    /** A real picture as a service sends it, 40 by 20 points. */
+    private fun snap(): String {
+        val b = android.graphics.Bitmap.createBitmap(40, 20, android.graphics.Bitmap.Config.RGB_565).apply { eraseColor(android.graphics.Color.RED) }
+        val out = java.io.ByteArrayOutputStream().also { b.compress(android.graphics.Bitmap.CompressFormat.JPEG, 90, it) }
+        return java.util.Base64.getEncoder().encodeToString(out.toByteArray())
+    }
+    private fun sends(data: String, mime: String = "image/jpeg") { mcpCall = """{"content":[{"type":"text","text":"snap"},{"type":"image","data":"$data","mimeType":"$mime"}]}""" }
+    private suspend fun snapped(vararg inputs: String, then: MockResponse = words("Snap.")): AutomationRun {
+        listing(*inputs); articles(mapOf("articles__list" to "auto"))
+        answers = listOf(calls(LIST), then, words("Snap."))
+        return run(plan("Show me yesterday's picture"))
+    }
+    private suspend fun pictures(r: AutomationRun) = db.dao().messagesOnce(r.conversationId!!).filter { it.kind == "image" }
+
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Test fun aServicePictureIsSavedAndGivenToAModelThatSees() = runBlocking {
+        sends(snap())
+        val r = snapped("text", "image"); assertEquals("ok", r.status)
+        val file = java.io.File(pictures(r).single().mediaPath!!)
+        assertTrue("$file", file.isFile && file.name.matches(Regex("picture-[0-9a-f]{12}\\.jpg")))
+        val sent = chats[1].messages(); val at = sent.indexOfLast { it.text("role") == "tool" }
+        assertTrue(sent[at].text("content"), "</service_text>\n[A picture came from the service: ${file.name}.]" in sent[at].text("content"))
+        assertTrue(isPictures(sent[at + 1]))
+        // A later turn replays what was kept, and that has to be what was sent, byte for byte.
+        val log = db.turns().of(r.conversationId!!).firstNotNullOf { KeptTurn.decode(it.rounds) }
+        val again = log.rounds.single().wire(true)
+        assertEquals("the message with the picture", sent[at + 1].toString(), again.last().toString())
+        assertEquals("the result", sent[at].toString(), again[again.size - 2].toString())
+        // The next model may not see.
+        assertFalse("image_url" in log.rounds.single().wire(false).toString())
+    }
+
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Test fun aServicePictureForAModelThatCannotSeeWaitsForOneThatDoes() = runBlocking {
+        sends(snap())
+        val r = snapped("text"); assertEquals("ok", r.status)
+        val name = java.io.File(pictures(r).single().mediaPath!!).name
+        val tool = chats[1].messages().last()
+        assertEquals("tool", tool.text("role"))
+        assertTrue(tool.text("content"), "</service_text>\n[A picture came from the service: $name. This model cannot see pictures.]" in tool.text("content"))
+        assertFalse("image_url" in chats[1].toString())
+        val log = db.turns().of(r.conversationId!!).firstNotNullOf { KeptTurn.decode(it.rounds) }
+        assertTrue("after a change of the model it is given", "image_url" in log.rounds.single().wire(true).toString())
+    }
+
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Test fun aServerThatRefusesTheServicePictureStillAnswers() = runBlocking {
+        sends(snap())
+        val r = snapped("text", "image", then = MockResponse().setResponseCode(400).setBody("""{"error":{"message":"bad request"}}"""))
+        assertEquals("ok", r.status)
+        assertTrue("image_url" in chats[1].toString()); assertFalse("image_url" in chats[2].toString())
+        assertTrue("it hears that there is one", "picture-" in chats[2].messages().last().text("content"))
+        assertEquals("the person has it all the same", 1, pictures(r).size)
+    }
+
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Test fun whatIsNoPictureLeavesNoRowAndNoFile() = runBlocking {
+        val dir = java.io.File(app.filesDir, "media"); val before = dir.list().orEmpty().toSet()
+        sends(java.util.Base64.getEncoder().encodeToString("<svg xmlns='http://www.w3.org/2000/svg'/>".toByteArray()), "image/svg+xml")
+        val r = snapped("text", "image"); assertEquals("ok", r.status)
+        assertTrue(pictures(r).isEmpty()); assertEquals(before, dir.list().orEmpty().toSet())
+        assertTrue(chats[1].messages().last().text("content"), McpClient.BAD_PICTURE in chats[1].messages().last().text("content"))
+        assertFalse("image_url" in chats[1].toString())
     }
 
     @Test fun aRunThatDrewAPictureAndThenAsksIsDone() = runBlocking {

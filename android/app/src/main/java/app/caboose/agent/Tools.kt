@@ -95,7 +95,11 @@ class ToolEnv(
     val alone: Boolean = false,
     /** The steps of this turn that ran before this call, and what the model was shown for them. */
     val before: List<ToolStep> = emptyList(), val beforeCalls: List<KeptCall> = emptyList(),
+    /** Set for a part of a job, which puts nothing in the chat. */
+    val part: Boolean = false,
 ) {
+    /** Pictures that a tool of a service sent. They go to the model with the result, see [pictureMessage]. */
+    val gotPictures = mutableListOf<KeptToolPicture>()
     /**
      * Puts [card] under the answer. It gives what the end of the result says about it: nothing for a spoken answer, whose words are all
      * there is, and nothing in a part of a job or a run that nobody waits for, which draw no card.
@@ -116,9 +120,9 @@ class ToolEnv(
     /** Said once the change of the call is made, see [ToolStep.acted]. */
     suspend fun acted() = step { it.copy(acted = true) }
     /** The same for a part of a job, which is shown less of a result and asks nobody anything. [step] hears what its call found. */
-    fun within(chars: Int, step: suspend ((ToolStep) -> ToolStep) -> Unit = {}) = ToolEnv(ctx, db, prefs, {}, model, step, temporary, tempDir, chat, tools, false, window, chars, alone = alone)
+    fun within(chars: Int, step: suspend ((ToolStep) -> ToolStep) -> Unit = {}) = ToolEnv(ctx, db, prefs, {}, model, step, temporary, tempDir, chat, tools, false, window, chars, alone = alone, part = true)
     /** The same for its browser, which asks the person like that of the chat. [own] are the tools of the part. */
-    fun browsing(chars: Int, lane: PartLane, own: List<ToolDef>, step: suspend ((ToolStep) -> ToolStep) -> Unit = {}) = ToolEnv(ctx, db, prefs, {}, model, step, temporary, tempDir, chat, own, attended, window, chars, lane = lane, alone = alone)
+    fun browsing(chars: Int, lane: PartLane, own: List<ToolDef>, step: suspend ((ToolStep) -> ToolStep) -> Unit = {}) = ToolEnv(ctx, db, prefs, {}, model, step, temporary, tempDir, chat, own, attended, window, chars, lane = lane, alone = alone, part = true)
     fun mediaDir(): File = TempChat.mediaDir(ctx.filesDir, tempDir)
 }
 
@@ -394,14 +398,22 @@ class ToolRegistry(private val ctx: Context, private val db: AppDb = AppDb.get(c
         }.toMutableList()
         for ((s, tools) in servers.forChat(chat, db.dao().serversOnce().filter { it.enabled && it.permission != "off" }) { auth.needsSignIn(it.url) }) {
             tools.forEach { t ->
-                list += ToolDef(ToolLevels.toolName(s.name, t.name), "${s.name}/${t.name}", t.description.take(500), t.schema, "remote", ToolLevels.defaultPerm(s.permission), s.name, reads = t.readOnly && !t.destructive) { a, _ ->
+                list += ToolDef(ToolLevels.toolName(s.name, t.name), "${s.name}/${t.name}", t.description.take(500), t.schema, "remote", ToolLevels.defaultPerm(s.permission), s.name, reads = t.readOnly && !t.destructive) { a, env ->
                     val client = servers.client(s)
-                    val reply = try { client.call(t.name, a) } catch (e: RhException) {
+                    val reply = try { client.callWithPictures(t.name, a) } catch (e: RhException) {
                         if (e.code == 401) auth.callRefused(s.url, t.name, client.challenge, e)
                         throw e
                     }
                     auth.callWorked(s.url, t.name)
-                    reply
+                    val lines = reply.pictures.mapNotNull { bytes ->
+                        // A part of a job has no place in the chat, and its model gets words only.
+                        if (env.part) return@mapNotNull PART_PICTURE
+                        val kept = withContext(Dispatchers.IO) { ServicePicture.keep(ctx, bytes, env.mediaDir()) } ?: return@mapNotNull McpClient.BAD_PICTURE
+                        env.show(AgentEvent.Image(kept.path, "", "", ServicePicture.made(kept.mime)))
+                        env.gotPictures += kept
+                        null
+                    }
+                    (listOf(reply.text) + lines).filter { it.isNotEmpty() }.joinToString("\n")
                 }
             }
         }
@@ -431,6 +443,7 @@ class ToolRegistry(private val ctx: Context, private val db: AppDb = AppDb.get(c
             is JsonArray -> JsonArray(e.map { bare(it) })
             else -> e
         }
+        private const val PART_PICTURE = "[A picture came from the service. It cannot be used in this part of the job. Say so in the answer.]"
         @Volatile private var inst: ServerTools? = null
         private fun shared(auth: McpAuth, db: AppDb): ServerTools = inst ?: synchronized(this) {
             inst ?: ServerTools({ s -> McpClient(s.url, app.caboose.data.ServerSecret().need(s.token), auth.bearer(s.url), speaks = s.speaks, heard = { v -> db.dao().speaks(s.id, v) }) }, auth::report, acted = auth::callForgotten).also { inst = it }

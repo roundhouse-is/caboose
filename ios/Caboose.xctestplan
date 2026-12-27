@@ -84,6 +84,7 @@
         "Slice17ShotsUITests",
         "Slice18ShotsUITests",
         "Slice19ShotsUITests",
+        "ServicePictureShotsUITests",
         "TablesShotsUITests",
         "TermsShotsUITests",
         "TicketDayShotsUITests",

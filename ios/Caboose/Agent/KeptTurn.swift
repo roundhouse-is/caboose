@@ -1,6 +1,27 @@
 import Foundation
 
-nonisolated struct KeptCall: Codable, Equatable { var id: String, name: String, arguments: String, result: String }
+/// A picture a tool gave the model, as its mime, the file it is kept in, and the name the result gave it.
+nonisolated struct KeptToolPicture: Codable, Equatable { var mime: String, file: String, name: String }
+
+nonisolated struct KeptCall: Codable, Equatable {
+    var id: String, name: String, arguments: String, result: String
+    var pictures: [KeptToolPicture] = []
+    private enum CodingKeys: String, CodingKey { case id, name, arguments, result, pictures }
+    init(id: String, name: String, arguments: String, result: String, pictures: [KeptToolPicture] = []) {
+        self.id = id; self.name = name; self.arguments = arguments; self.result = result; self.pictures = pictures
+    }
+    init(from d: Decoder) throws {
+        let c = try d.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id); name = try c.decode(String.self, forKey: .name)
+        arguments = try c.decode(String.self, forKey: .arguments); result = try c.decode(String.self, forKey: .result)
+        pictures = try c.decodeIfPresent([KeptToolPicture].self, forKey: .pictures) ?? []
+    }
+    func encode(to e: Encoder) throws {
+        var c = e.container(keyedBy: CodingKeys.self)
+        try c.encode(id, forKey: .id); try c.encode(name, forKey: .name); try c.encode(arguments, forKey: .arguments); try c.encode(result, forKey: .result)
+        if !pictures.isEmpty { try c.encode(pictures, forKey: .pictures) }
+    }
+}
 
 /// One round of a turn: what the model wrote before its calls, the calls, and what it was shown for each.
 nonisolated struct KeptRound: Codable, Equatable {
@@ -28,8 +49,11 @@ nonisolated struct KeptRound: Codable, Equatable {
     /// The results come later. A call that never ran keeps a fixed line, because a call without a result is refused.
     init(_ text: String, asking calls: [ToolCall], thought: String = "", aside: Bool = false) { self.init(text, calls.map { KeptCall(id: $0.id, name: $0.name, arguments: Kept.arguments($0.name, $0.arguments), result: Self.notRun) }, thought: thought); self.aside = aside }
 
-    var wire: [JSON] { [Prompt.calls(text, calls.map { ToolCall(id: $0.id, name: $0.name, arguments: $0.arguments) }, thought: thought)] + calls.map { Prompt.result($0.id, $0.result) } }
-    var tokens: Int { Budget.tokens(text) + Budget.tokens(thought) + calls.reduce(0) { $0 + Budget.tokens($1.arguments) + Budget.tokens($1.result) + 20 } }
+    func wire(keepImages: Bool = false, photo: (String) -> String? = { _ in nil }) -> [JSON] {
+        [Prompt.calls(text, calls.map { ToolCall(id: $0.id, name: $0.name, arguments: $0.arguments) }, thought: thought)] + calls.map { Prompt.result($0.id, Prompt.withPictures($0.result, $0.pictures, sees: keepImages)) }
+            + (keepImages ? [Prompt.pictureMessage(calls.flatMap(\.pictures), photo: photo)].compactMap(\.self) : [])
+    }
+    var tokens: Int { Budget.tokens(text) + Budget.tokens(thought) + calls.reduce(0) { $0 + Budget.tokens($1.arguments) + Budget.tokens($1.result) + 20 + $1.pictures.count * Budget.photo } }
 }
 
 /// The rounds of one finished turn, so that the next turn sends them again as they were and a follow-up question needs no second look.

@@ -462,8 +462,8 @@ private fun AssistantRow(m: Message, snack: SnackbarHostState, last: Boolean, /*
                     Text(m.content, style = T.small, color = C.text2)
                 }
                 m.kind == "image" && m.mediaPath != null -> {
-                    FileImage(m.mediaPath, Modifier.fillMaxWidth(), desc = m.content, maxHeight = 420.dp) { onImage(Viewing(listOf(m.mediaPath))) }
-                    Text(m.content, style = T.small, color = C.text3, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    FileImage(m.mediaPath, Modifier.fillMaxWidth(), desc = m.content.ifBlank { "Picture from a service" }, maxHeight = 420.dp) { onImage(Viewing(listOf(m.mediaPath))) }
+                    if (m.content.isNotBlank()) Text(m.content, style = T.small, color = C.text3, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
                 else -> {
                     if (added != null) AnotherAnswer(added, AnswerTag.server(m.mediaPath)?.let(onServer).orEmpty(), first)

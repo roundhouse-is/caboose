@@ -55,6 +55,25 @@ class McpSessionTest {
             null -> ok(o, """{"tools":[{"name":"one"}],"nextCursor":"p2"}"""); "p2" -> ok(o, """{"tools":[{"name":"two"}],"nextCursor":"p3"}"""); else -> ok(o, """{"tools":[{"name":"three"}]}""") } }
         assertEquals(listOf("one", "two", "three"), c.tools().map { it.name })
     }
+    @Test fun aPictureInAToolAnswerIsKept() = runBlocking {
+        answer = { m, o -> if (m == "tools/call") ok(o, """{"content":[{"type":"text","text":"snap"},{"type":"image","data":"AQID","mimeType":"image/jpeg"}]}""") else null }
+        val r = c.callWithPictures("t", buildJsonObject { })
+        assertEquals("snap", r.text)
+        assertArrayEquals(byteArrayOf(1, 2, 3), r.pictures.single())
+    }
+    @Test fun aBadOrTooLargePictureIsNotKept() = runBlocking {
+        val big = "A".repeat((app.caboose.documents.WebPicture.MAX_BYTES * 4 / 3 + 16).toInt())
+        answer = { m, o -> if (m == "tools/call") ok(o, """{"content":[{"type":"text","text":"snap"},{"type":"image","data":"%%%","mimeType":"image/jpeg"},{"type":"image","data":"AQID","mimeType":"application/pdf"},{"type":"image","data":"$big","mimeType":"image/jpeg"}]}""") else null }
+        val r = c.callWithPictures("t", buildJsonObject { })
+        assertTrue(r.pictures.isEmpty())
+        assertEquals("one line for each, whatever is wrong with it", 3, r.text.lines().count { it.startsWith("[A picture came from the service but") })
+        assertTrue(r.text, r.text.startsWith("snap\n"))
+    }
+    @Test fun anAnswerThatNeverEndsIsNotReadWhole() = runBlocking {
+        answer = { m, o -> if (m == "tools/call") ok(o, """{"content":[{"type":"text","text":"${"a".repeat(25_000_000)}"}]}""") else null }
+        val e = runCatching { c.callWithPictures("t", buildJsonObject { }) }.exceptionOrNull()
+        assertTrue("$e", e?.message.orEmpty().contains("more than Caboose can read at once"))
+    }
     @Test fun aToolsTitleIsReadFromEitherPlace() = runBlocking {
         answer = { m, o -> if (m == "tools/list") ok(o, """{"tools":[{"name":"a","title":"Top"},{"name":"b","title":"","annotations":{"title":"Inner"}},{"name":"c"}]}""") else null }
         assertEquals(listOf("Top", "Inner", ""), c.tools().map { it.title })

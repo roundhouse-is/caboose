@@ -171,7 +171,8 @@ import SwiftData
     /// What later turns send of it, or nil.
     var turn: Turn? {
         guard [.text, .photo, .picture].contains(kind), role != .system else { return nil }
-        return role == .user ? Turn(role: .user, text: Quote.join(part, text), photo: file, pages: files.flatMap(\.shots), leads: kind == .photo, tail: files.map(\.sent).joined() + tail, kept: kept) : Turn(role: .assistant, text: text, drawn: kind == .picture, another: another)
+        let service = kind == .picture && ServicePicture.isService(made)
+        return role == .user ? Turn(role: .user, text: Quote.join(part, text), photo: file, pages: files.flatMap(\.shots), leads: kind == .photo, tail: files.map(\.sent).joined() + tail, kept: kept) : Turn(role: .assistant, text: text, drawn: kind == .picture && !service, service: service, another: another)
     }
 }
 

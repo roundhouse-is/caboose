@@ -316,7 +316,11 @@ import SwiftData
         QuietRead.forget(id.uuidString)
         work = Task {
             var agent = Agent(backend: app.chatBackend(of: ""), model: "", session: chat.id.uuidString.lowercased(), budget: app.budget, tools: [tool],
-                context: { [app] alarm in ToolContext(draw: { _, _ in "" }, alarm: alarm, search: { _ in "" }, calendarsOff: app.settings.calendarsOff, chat: chat.id, calendars: app.calendars) }, level: { _ in .ask }, autoMode: { [app] in app.settings.autoMode }, ask: { [weak self] in await self?.ask($0) ?? .stopped })
+                context: { [app, weak self] alarm in
+                    var c = ToolContext(draw: { _, _ in "" }, alarm: alarm, search: { _ in "" }, calendarsOff: app.settings.calendarsOff, chat: chat.id, calendars: app.calendars)
+                    c.keepPicture = { [weak self] in try await self?.keepServicePicture($0) }
+                    return c
+                }, level: { _ in .ask }, autoMode: { [app] in app.settings.autoMode }, ask: { [weak self] in await self?.ask($0) ?? .stopped })
             agent.found = { [weak self] now, calls in await self?.foundLinks(now: now, calls: calls) ?? FoundLinks.Known([]) }
             var log: [Step] = []
             _ = try? await agent.perform(ToolCall(id: "card-\(UUID().uuidString)", name: tool.name, arguments: arguments.encoded), tool, &log) { [self] in if case .steps(let s) = $0 { steps = s } }
@@ -790,7 +794,7 @@ import SwiftData
                 var turns = turns
                 if !own.isEmpty, let at = turns.lastIndex(where: { $0.role == .user }) { turns[at].text = LiveText.asked(turns[at].text, own) }
                 if seeing != nil, let at = turns.lastIndex(where: { $0.role == .user }) { turns[at].photo = LiveLook.marker }
-                return [Prompt.message(.system, caps.native || words.isEmpty ? system : system + "\n\n" + words)] + Prompt.replay(turns, calls: calls) { [store, seeing] file in photos ? (file == LiveLook.marker ? seeing : store.data(file))?.base64EncodedString() : nil }
+                return [Prompt.message(.system, caps.native || words.isEmpty ? system : system + "\n\n" + words)] + Prompt.replay(turns, calls: calls, keepImages: photos) { [store, seeing] file in photos ? (file == LiveLook.marker ? seeing : store.data(file))?.base64EncodedString() : nil }
             }
             let searching = app.searching(), earlier = entries[..<at].last { $0.role == .assistant && !$0.text.isEmpty }?.text
             let markedTools = Set(chat.markedTools.split(separator: ",").map(String.init))
@@ -848,6 +852,7 @@ import SwiftData
                             return r
                         }, billedSearch: app.settings.search.billed, userText: question)
                     c.browser = { [weak self] in self?.browser() }
+                    c.keepPicture = { [weak self] in try await self?.keepServicePicture($0) }
                     c.mayQuietRead = Tools.named(WebPages.name).map { app.settings.level($0) == .auto } ?? true
                     c.privateByDefault = temporary || app.settings.privateBrowser
                     c.calendarAccess = app.calendarAccess
@@ -984,6 +989,7 @@ import SwiftData
                 }
             }
             func run(photos: Bool) async throws {
+                agent.sees = photos
                 if another == nil { agent.shorter = { [weak self] e in
                     guard let self else { return nil }
                     app.tooLong(model, e, sent: size(turns) + block)
@@ -1712,6 +1718,15 @@ import SwiftData
         }
         if let why = rest.first { hint = "\(all.count) of \(many) pictures came. \(app.told(why, Self.unknown))" }
         return all
+    }
+    /// Keeps a picture that a tool of a service returned, as a drawn one is kept.
+    private func keepServicePicture(_ data: Data) async throws -> (KeptToolPicture, Data)? {
+        guard let p = await ServicePicture.drawn(data) else { return nil }
+        let type = p.mime == "image/png" ? "png" : "jpg", file = try store.keep(p.bytes, as: type)
+        let e = Entry(order: 0, role: .assistant, kind: .picture, text: "", file: file)
+        e.made = ServicePicture.made(p.mime)
+        add(e)
+        return (KeptToolPicture(mime: p.mime, file: file, name: "picture-\(UUID().uuidString.suffix(12).lowercased()).\(type)"), p.bytes)
     }
     /// For the draw tool of the chat model.
     private func draw(for prompt: String, _ count: Int) async throws -> String {

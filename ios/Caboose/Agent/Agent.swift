@@ -126,6 +126,8 @@ struct Agent {
     var saidBefore = ""
     /// The answer is spoken, so what is not true is not said first and put right after.
     var spoken = false
+    /// The model gets the pictures that a tool of a service sends.
+    var sees = true
     /// Asks the chat model for a yes, where no decision model answers.
     var word: (String, String, Double) async -> Bool? = { _, _, _ in nil }
     /// The language that an answer is in.
@@ -285,6 +287,8 @@ struct Agent {
         }
         /// What the plan of a day said of itself in this turn, see `ToolContext.answer`.
         var told = "", alone = alone
+        // The server did not take a request with pictures of a service, so this turn goes on without them.
+        var refusedPictures = false
         // What the look at the calendar could not see, see `ToolContext.unseen`.
         var unseen = ""
         while round < rounds {
@@ -330,6 +334,11 @@ struct Agent {
             } catch let e as ServerError where e.kind == .refused && text.isEmpty {
                 // A server that does not take strict mode: once more without it, and it is remembered.
                 if strictly, StrictTools.refused(e) { strict = false; strictTold = true; emit(.strict(false)); round -= 1; continue }
+                // Not every model that nothing is known of can see, and the person did not send these: the turn is worth more than the picture.
+                if !e.tooLong, !refusedPictures, messages.contains(where: Prompt.isPictures), [400, 413, 415, 422, 500].contains(e.code) || PhotoRefusal.told(e) {
+                    refusedPictures = true; messages = messages.map(Prompt.unseen); plain = plain?.map(Prompt.unseen); round -= 1
+                    continue
+                }
                 // What tools said in earlier turns goes first when the chat is too long. Servers also differ in which calls they take back, and
                 // some chat templates fail with them, so the turn is sent once more with the words only.
                 if let words = plain, e.tooLong || [400, 422, 500].contains(e.code), !PhotoRefusal.told(e) {
@@ -340,7 +349,7 @@ struct Agent {
                 // Once, and a second refusal is for the user to hear. The rounds of this turn stay.
                 if e.tooLong, !shortened, let short = await shorter(e) {
                     try Task.checkCancellation()
-                    messages = short + messages.dropFirst(head); head = short.count; shortened = true; round -= 1
+                    messages = (refusedPictures ? short.map(Prompt.unseen) : short) + messages.dropFirst(head); head = short.count; shortened = true; round -= 1
                     continue
                 }
                 if e.tooLong { throw ServerError(kind: .refused, code: e.code, message: once ? "This chat is too long for it." : "This chat is too long for \(model). Start a new chat, or pick another chat model in Settings.") }
@@ -443,13 +452,17 @@ struct Agent {
             messages.append(inWords ? ToolProtocol.callsMessage(penned, sent, thought: thought) : Prompt.calls(text, sent, thought: thought))
             log.append(KeptRound(text, asking: sent, thought: thought, aside: !between.isEmpty)); emit(.rounds(log))
             // In words, what the tools said goes back as one message of the user, after the last call.
-            var results: [String] = []
+            var results: [String] = [], roundPictures: [KeptToolPicture] = [], roundBytes: [String: Data] = [:]
             for (i, c) in calls.enumerated() {
                 turn.at(steps)
-                func answer(_ words: String) {
-                    if inWords { results.append(words) } else { messages.append(Prompt.result(c.id, words)) }
-                    log[log.count - 1].calls[i].result = Kept.result(c.name, words); emit(.rounds(log))
-                    turn.heard(KeptCall(id: c.id, name: c.name, arguments: c.arguments, result: words))
+                var gotPictures: [(KeptToolPicture, Data)] = []
+                func answer(_ words: String, pictures: [KeptToolPicture] = [], bytes: [String: Data] = [:]) {
+                    let shown = Prompt.withPictures(words, pictures, sees: sees && !inWords)
+                    if inWords { results.append(shown) } else { messages.append(Prompt.result(c.id, shown)) }
+                    roundPictures += pictures
+                    for p in pictures { if let data = bytes[p.file] { roundBytes[p.file] = data } }
+                    log[log.count - 1].calls[i].result = Kept.result(c.name, words); log[log.count - 1].calls[i].pictures = pictures; emit(.rounds(log))
+                    turn.heard(KeptCall(id: c.id, name: c.name, arguments: c.arguments, result: words, pictures: pictures))
                 }
                 if kit.takes(c.name) {
                     // What it adds is in the block of the next round. One such round in a turn is extra.
@@ -502,16 +515,18 @@ struct Agent {
                     }
                     otherDay = said
                 }
-                let result = try await perform(c, kit.find(c.name), &steps, said: led(i), otherDay: otherDay, slip: TownNow.slip(c.name, c.arguments, messages), known: { await turn.now() }, calls: turn.calls, answer: { told = $0 }, unseen: { unseen = $0 }, emit)
+                let result = try await perform(c, kit.find(c.name), &steps, said: led(i), otherDay: otherDay, slip: TownNow.slip(c.name, c.arguments, messages), known: { await turn.now() }, calls: turn.calls, answer: { told = $0 }, unseen: { unseen = $0 }, pictures: { gotPictures.append(($0, $1)) }, emit)
                 if spoken, !DoneCheck.refused(steps).isEmpty { hold(true) }
                 if changes, steps.last?.state == .done, !AboutMe.unkept(c.name, result) { did = true; if spoken { hold(true) }; dues.append(JSON.parse(c.arguments).flatMap(DueDay.of)) }
                 let printed = net.printed(c.name, c.arguments, result, Cards.Trust(steps))
                 printed.cards.forEach { emit(.card($0)) }
-                answer(c.name == SkillTool.name ? result : Web.fenced(c.name, Prompt.cap(result, [WebPages.name, DocRead.name, MailTools.read].contains(c.name) ? budget.pageChars : budget.resultChars), server: kit.find(c.name)?.server ?? "") + printed.line)
+                let pictures = gotPictures.map { $0.0 }, bytes = Dictionary(gotPictures.map { ($0.0.file, $0.1) }, uniquingKeysWith: { a, _ in a })
+                answer(c.name == SkillTool.name ? result : Web.fenced(c.name, Prompt.cap(result, [WebPages.name, DocRead.name, MailTools.read].contains(c.name) ? budget.pageChars : budget.resultChars), server: kit.find(c.name)?.server ?? "") + printed.line, pictures: pictures, bytes: bytes)
                 rounds = max(rounds, WebPages.rounds(c, budget), DocRead.rounds(MailTools.opens(c) ? DocRead.name : c.name, budget), EventPlan.rounds(c.name, result, round))
                 // Its steps begin after it is read.
                 if c.name == SkillTool.name, round == 1 { rounds = budget.rounds + 1 }
             }
+            if !inWords, sees, let pictures = Prompt.pictureMessage(roundPictures, photo: { roundBytes[$0]?.base64EncodedString() }) { messages.append(refusedPictures ? Prompt.unseen(pictures) : pictures) }
             turn.at(steps); turn.round()
             if inWords, !results.isEmpty { messages.append(ToolProtocol.resultsMessage(calls.map(\.name), results)) }
             if !spec.isEmpty { spec = kit.next() } else if inWords { _ = kit.next() }
@@ -630,7 +645,7 @@ struct Agent {
     }
 
     /// Runs one call, after the user's answer where it needs one, and returns what the model reads.
-    func perform(_ c: ToolCall, _ tool: Tool?, _ steps: inout [Step], said: String? = nil, /** The person wrote another day, so they are asked. */ otherDay: DayWords.Said? = nil, slip: String? = nil, known: (@MainActor @Sendable () async -> FoundLinks.Known)? = nil, calls: [KeptCall] = [], answer: @escaping @MainActor (String) -> Void = { _ in }, unseen: @escaping @MainActor (String) -> Void = { _ in }, _ emit: @escaping (AgentEvent) -> Void) async throws -> String {
+    func perform(_ c: ToolCall, _ tool: Tool?, _ steps: inout [Step], said: String? = nil, /** The person wrote another day, so they are asked. */ otherDay: DayWords.Said? = nil, slip: String? = nil, known: (@MainActor @Sendable () async -> FoundLinks.Known)? = nil, calls: [KeptCall] = [], answer: @escaping @MainActor (String) -> Void = { _ in }, unseen: @escaping @MainActor (String) -> Void = { _ in }, pictures: @escaping @MainActor (KeptToolPicture, Data) -> Void = { _, _ in }, _ emit: @escaping (AgentEvent) -> Void) async throws -> String {
         var step = Step(id: c.id, tool: c.name, arguments: c.arguments, said: said, acted: false)
         if let tool, !tool.server.isEmpty { step.title = tool.label }
         let at = steps.count
@@ -669,6 +684,7 @@ struct Agent {
         }; context.corrects = ReminderChange.Old(); context.onSetUp = { setUp = $0 }; context.onFinds = { finds = $0 }
         context.acted = { step.acted = true }; context.answer = answer; context.unseen = unseen; context.found = known
         context.onSearch = { trace, problem in foundTrace = trace; foundProblem = problem }
+        context.onPicture = pictures
         context.progress = { line in step.result = String(line.prefix(400)); show(step) }
         context.setParts = { parts in step.parts = parts; show(step) }
         var selfGate: SelfHelp.Gate?

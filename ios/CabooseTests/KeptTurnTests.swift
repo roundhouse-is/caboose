@@ -84,6 +84,28 @@ struct KeptTurnTests {
         #expect(roles(Prompt.replay([asked("Draw", [KeptRound("", [call("Drawn.", name: "image_generate")])]), hat, said("Here.")]) { _ in nil }) == "uata")
         #expect(roles(Prompt.replay([Turn(role: .user, text: "Draw"), hat, said("Here.")]) { _ in nil }) == "uata")
     }
+    @Test func aServicePictureGoesInItsOwnUserMessageAfterAllToolResults() {
+        let files = ["/p/picture-1.jpg": "AQID", "/p/picture-2.png": "BAUG"]
+        let round = KeptRound("Look. ", [
+            KeptCall(id: "a", name: "a", arguments: "{}", result: "one", pictures: [KeptToolPicture(mime: "image/jpeg", file: "/p/picture-1.jpg", name: "picture-1.jpg")]),
+            KeptCall(id: "b", name: "b", arguments: "{}", result: "two", pictures: [KeptToolPicture(mime: "image/png", file: "/p/picture-2.png", name: "picture-2.png")]),
+        ])
+        let out = round.wire(keepImages: true) { files[$0] }
+        #expect(out.map { $0["role"]?.text } == ["assistant", "tool", "tool", "user"])
+        #expect(out[1]["content"]?.text == "one\n[A picture came from the service: picture-1.jpg.]")
+        #expect(out[2]["content"]?.text == "two\n[A picture came from the service: picture-2.png.]")
+        let parts = out[3]["content"]?.items ?? []
+        #expect(parts.count == 3 && parts[0]["text"]?.text == Prompt.picturesFrom + " picture-1.jpg, picture-2.png.")
+        #expect(parts[1]["image_url"]?["url"]?.text == "data:image/jpeg;base64,AQID")
+        #expect(parts[2]["image_url"]?["url"]?.text == "data:image/png;base64,BAUG")
+    }
+    @Test func aServicePictureForAModelThatCannotSeeIsOnlyInTheToolText() {
+        let round = KeptRound("Look. ", [KeptCall(id: "a", name: "a", arguments: "{}", result: "one", pictures: [KeptToolPicture(mime: "image/jpeg", file: "/p/picture-1.jpg", name: "picture-1.jpg")])])
+        let out = round.wire(keepImages: false) { _ in "AQID" }
+        #expect(out.map { $0["role"]?.text } == ["assistant", "tool"])
+        #expect(out[1]["content"]?.text == "one\n[A picture came from the service: picture-1.jpg. This model cannot see pictures.]")
+        #expect(!out.contains { $0.encoded.contains("image_url") })
+    }
 
     private let small = Budget.of(window: 8_192)
     private func turn(_ n: Int, _ results: Int...) -> KeptTurn { KeptTurn(rounds: results.map { KeptRound("t\(n) ", [call(String(repeating: "word ", count: $0 / 5))]) }) }

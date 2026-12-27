@@ -3146,7 +3146,7 @@ enum Debug {
     @MainActor
     static func seedContacts(_ app: AppModel, router: Router) {
         guard let mode = contactsSeed else { return }
-        let url = "http://127.0.0.1:1/"
+        let url = mode == "picture" ? env["CABOOSE_SERVER_URL"] ?? "http://127.0.0.1:1/" : "http://127.0.0.1:1/"
         app.settings.servers = [ModelServer(id: ModelServer.first, url: url, name: "Roundhouse")]
         app.settings.out = false
         app.greeting = false
@@ -3166,6 +3166,18 @@ enum Debug {
             let result = "Found 1 contact for \"mom\":\n- Clara Lind (nickname: Mom)\n  Relations: mother\n  Birthday: 12 April 1962\n  Phone: +49 170 5550101 (mobile)\n\(ContactsRead.dataNote)"
             let step = Step(id: "seed-contacts-1", tool: ContactsRead.name, arguments: #"{"query":"mom"}"#, state: .done, result: result, seconds: 0.14)
             entry(1, .assistant, "Your mom's birthday is 12 April 1962.", steps: [step])
+        case "picture":
+            chat.title = "Garden camera"; app.states.set(url, link: .ok)
+            entry(0, .user, "Show me what the garden camera sees")
+            let step = Step(id: "seed-garden-1", tool: "garden__snap", arguments: "{}", state: .done, result: "Taken at the gate.", seconds: 0.8)
+            let format = UIGraphicsImageRendererFormat(); format.scale = 1
+            let jpeg = UIGraphicsImageRenderer(size: CGSize(width: 720, height: 540), format: format).jpegData(withCompressionQuality: 0.9) { c in
+                UIColor(red: 0.45, green: 0.62, blue: 0.82, alpha: 1).setFill(); c.fill(CGRect(x: 0, y: 0, width: 720, height: 540))
+                UIColor(red: 0.30, green: 0.55, blue: 0.28, alpha: 1).setFill(); c.fill(CGRect(x: 0, y: 330, width: 720, height: 210))
+            }
+            let pic = Entry(order: 1, role: .assistant, kind: .picture, text: "", file: try? app.store.keep(jpeg, as: "jpg"))
+            pic.made = ServicePicture.made("image/jpeg"); ctx.insert(pic); pic.chat = chat
+            entry(2, .assistant, "The garden camera sent this picture. The gate is closed.", steps: [step])
         case "refused":
             entry(0, .user, "Can you check my contacts for mom's birthday?")
             let step = Step(id: "seed-contacts-2", tool: ContactsRead.name, arguments: #"{"query":"mom"}"#, state: .failed, result: ContactsRead.missing, seconds: 0.05, settings: true)

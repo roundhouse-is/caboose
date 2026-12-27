@@ -14,6 +14,17 @@ nonisolated struct Made: Codable, Equatable, Sendable {
     var unsure = false
     /// `from` is the person's own photo.
     var photo = false
+    /// The mime of a picture that a tool of a connected service returned.
+    var service: String? = nil
+}
+
+/// A picture that a tool of a connected service returned. Its file is kept like a drawn one, with its kind in `Made`.
+nonisolated enum ServicePicture {
+    static func made(_ mime: String) -> Made { var m = Made(); m.service = mime; return m }
+    static let inPart = "[A picture came from the service. It cannot be used in this part of the job. Say so in the answer.]"
+    /// Drawn anew at the size of a picture from the web: whatever kind it came in, the phone can show it and a model takes it.
+    @concurrent static func drawn(_ data: Data) async -> PagePicture? { DocPictures.drawn(data, 2048) }
+    static func isService(_ made: Made?) -> Bool { made?.service != nil }
 }
 
 /// A picture to start from: one that was drawn in the chat, or the person's own photo, which has no prompt.

@@ -60,7 +60,7 @@ fun replayMessages(live: List<Message>, keepImages: Boolean, log: Map<Long, Turn
             val row = log[m.id]?.takeIf { m.id > 0 }
             out += wire(live, i, m, keepImages, imageBase64).map { withTail(it, row?.tail.orEmpty()) }
             turn = if (calls) row?.let { KeptTurn.decode(it.rounds) } else null
-            turn?.let { t -> t.rounds.forEach { out += it.wire() }; open = true }
+            turn?.let { t -> t.rounds.forEach { out += it.wire(keepImages, imageBase64) }; open = true }
             return@forEachIndexed
         }
         // The call that drew it is among the rounds.
@@ -81,7 +81,7 @@ fun replayMessages(live: List<Message>, keepImages: Boolean, log: Map<Long, Turn
 fun photo64(path: String): String? = runCatching { java.util.Base64.getEncoder().encodeToString(java.io.File(path).readBytes()) }.getOrNull()
 
 private fun wire(live: List<Message>, i: Int, m: Message, keepImages: Boolean, imageBase64: (String) -> String?): List<JsonObject> {
-    if (m.role == "assistant" && m.kind == "image") return drawnMessages(i, m.content, live.getOrNull(i + 1)?.role != "assistant")
+    if (m.role == "assistant" && m.kind == "image") return if (ServicePicture.isService(m.made)) emptyList() else drawnMessages(i, m.content, live.getOrNull(i + 1)?.role != "assistant")
     val b64 = if (keepImages && m.role == "user" && m.kind == "image" && m.mediaPath != null) imageBase64(m.mediaPath) else null
     // Photos sent together have one time.
     val more = m.content.isBlank() && live.getOrNull(i + 1)?.let { it.role == "user" && it.createdAt == m.createdAt } == true

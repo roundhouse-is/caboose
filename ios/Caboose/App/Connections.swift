@@ -401,15 +401,21 @@ final class Secrets {
             c.names(list).map { name, t in
                 let title = ToolWords.title(t)
                 return Tool(name: name, label: "\(title) on \(c.name)", icon: "point.3.connected.trianglepath.dotted", description: String(t.description.prefix(500)), usual: .ask, parameters: [],
-                            ask: { a in ["\(title) on \(c.name)", ToolWords.values(a.json)].filter { !$0.isEmpty }.joined(separator: "\n") }, schema: t.schema, server: c.name, reads: t.readOnly && !t.destructive) { [weak self] a, _ in
+                            ask: { a in ["\(title) on \(c.name)", ToolWords.values(a.json)].filter { !$0.isEmpty }.joined(separator: "\n") }, schema: t.schema, server: c.name, reads: t.readOnly && !t.destructive) { [weak self] a, context in
                     guard let self else { throw CancellationError() }
-                    let client = tools.client(c), text: String
-                    do { text = try await client.call(t.name, a.json) } catch {
+                    let client = tools.client(c), reply: MCPReply
+                    do { reply = try await client.callWithPictures(t.name, a.json) } catch {
                         if (error as? MCPFault)?.code == 401 { signIns.callRefused(c.id, t.name, client.challenge, error) }
                         throw error
                     }
                     signIns.callWorked(c.id, t.name)
-                    return text
+                    var lines = [reply.text]
+                    for data in reply.pictures {
+                        // A part of a job has no place in the chat, and its model gets words only.
+                        guard let keep = context.keepPicture else { lines.append(ServicePicture.inPart); continue }
+                        if let (kept, bytes) = try await keep(data) { context.onPicture(kept, bytes) } else { lines.append(MCPClient.badPicture) }
+                    }
+                    return lines.filter { !$0.isEmpty }.joined(separator: "\n")
                 }
             }
         }

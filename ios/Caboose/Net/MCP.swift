@@ -46,6 +46,9 @@ nonisolated final class NoRedirect: NSObject, URLSessionTaskDelegate {
     func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) { completionHandler(nil) }
 }
 
+/// What a tool answer said: its text and the files of the pictures in it, as they came.
+nonisolated struct MCPReply: Equatable, Sendable { var text: String, pictures: [Data] }
+
 /// One file of a served skill, as its listing promises it.
 nonisolated struct MCPFile: Equatable, Sendable { var uri: String, digest: String, size: Int }
 
@@ -143,17 +146,41 @@ final class MCPClient {
         return t
     }
 
-    func call(_ name: String, _ arguments: JSON) async throws -> String {
+    func call(_ name: String, _ arguments: JSON) async throws -> String { try await callWithPictures(name, arguments).text }
+
+    /// Runs `name`. A picture that cannot be kept is left out and the text says why.
+    func callWithPictures(_ name: String, _ arguments: JSON) async throws -> MCPReply {
         let ask: () async throws -> JSON = { try await self.rpc("tools/call", .obj(("name", .string(name)), ("arguments", arguments)), name: name, extra: self.params(name, arguments)) }
         let r = try await steady {
             // A server that wants a header the tool list did not name has a newer list.
             do { return try await ask() } catch let e as Refused where e.rpc == Self.mismatch { _ = try await self.tools(); return try await ask() }
         }
-        let text = (r["content"]?.items ?? []).map { $0["type"]?.text == "text" ? $0["text"]?.text ?? "" : "[\($0["type"]?.text ?? "item")]" }.joined(separator: "\n")
+        var lines: [String] = [], pictures: [Data] = []
+        for o in r["content"]?.items ?? [] {
+            switch o["type"]?.text {
+            case "text": lines.append(o["text"]?.text ?? "")
+            case "image":
+                let mime = (o["mimeType"]?.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+                let data = o["data"]?.text
+                if !mime.hasPrefix("image/") { lines.append(Self.notPicture); continue }
+                guard let data, !data.isEmpty else { lines.append(Self.badPicture); continue }
+                // Check the encoded length first so a large answer is not decoded only to be dropped.
+                if data.utf8.count * 3 / 4 > WebPicture.most + 3 { lines.append(Self.tooLarge); continue }
+                guard let bytes = Data(base64Encoded: data), !bytes.isEmpty else { lines.append(Self.badPicture); continue }
+                if bytes.count > WebPicture.most { lines.append(Self.tooLarge); continue }
+                if pictures.count >= Pictures.most { lines.append(Self.tooMany); continue }
+                pictures.append(bytes)
+            default: lines.append("[\(o["type"]?.text ?? "item")]")
+            }
+        }
+        let text = lines.joined(separator: "\n")
         if r["isError"]?.flag == true { throw MCPFault("It did not work.", said: text.trimmingCharacters(in: .whitespacesAndNewlines)) }
-        return text
+        return MCPReply(text: text, pictures: pictures)
     }
-
+    private static let notPicture = "[A picture came from the service but it is not a picture.]"
+    nonisolated static let badPicture = "[A picture came from the service but it cannot be kept.]"
+    private static let tooLarge = "[A picture came from the service but it is too large to keep.]"
+    private static let tooMany = "[A picture came from the service but it was left out.]"
     private func params(_ tool: String, _ args: JSON) -> [(String, String)] {
         (mirrors[tool] ?? []).compactMap { m in
             let v = m.path.reduce(Optional(args)) { $0?[$1] }
@@ -336,6 +363,10 @@ final class MCPClient {
         throw MCPFault.signIn
     }
 
+    /// An answer is held whole. This is room for the largest picture in Base64, and for others beside it.
+    nonisolated static let most = 24_000_000
+    nonisolated private static let tooMuch = MCPFault("This service sent more than Caboose can read at once.")
+
     /// Stops reading at the reply, because a server may keep the stream open after it.
     @concurrent nonisolated private static func send(_ r: URLRequest, want: Int?, redirects: Bool) async throws -> Answer {
         do {
@@ -352,10 +383,22 @@ final class MCPClient {
             guard (200..<300).contains(a.code) else { a.words = try await all(2_000); return a }
             guard let want else { return a }
             if h?.value(forHTTPHeaderField: "Content-Type")?.contains("event-stream") == true {
-                for try await line in bytes.lines where line.hasPrefix("data:") {
-                    if let o = JSON.parse(String(line.dropFirst(5))), o["id"] == .int(want) { a.body = o; break }
+                var line = Data(), had = 0
+                func reply() -> JSON? {
+                    defer { line.removeAll(keepingCapacity: true) }
+                    guard line.starts(with: Data("data:".utf8)), let o = JSON.parse(String(decoding: line.dropFirst(5), as: UTF8.self)), o["id"] == .int(want) else { return nil }
+                    return o
                 }
-            } else { a.body = JSON.parse(try await all(8 << 20)) }
+                for try await b in bytes {
+                    had += 1; if had > Self.most { throw Self.tooMuch }
+                    if b != 10 { line.append(b) } else if let o = reply() { a.body = o; break }
+                }
+                if a.body == nil { a.body = reply() }
+            } else {
+                let words = try await all(Self.most + 1)
+                guard words.utf8.count <= Self.most else { throw Self.tooMuch }
+                a.body = JSON.parse(words)
+            }
             try Task.checkCancellation()
             return a
         } catch { throw MCPFault.of(error) }

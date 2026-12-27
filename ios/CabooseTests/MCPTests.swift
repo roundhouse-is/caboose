@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import UIKit
 @testable import Caboose
 
 struct JSONReadTests {
@@ -57,8 +58,89 @@ struct JSONReadTests {
             return StandIn.Reply(pieces: [StandIn.Reply.event(#"{"jsonrpc":"2.0","method":"notifications/progress"}"#), StandIn.Reply.event(#"{"jsonrpc":"2.0","id":\#(id),"result":{"content":[{"type":"text","text":"streamed"},{"type":"image"}]}}"#), Data(": still here\n\n".utf8)], gap: 1.5)
         }
         let t0 = Date.now
-        #expect(try await call() == "streamed\n[image]")
+        #expect(try await call() == "streamed\n[A picture came from the service but it is not a picture.]")
         #expect(Date.now.timeIntervalSince(t0) < 2.8)
+    }
+    @Test func aPictureInAToolAnswerIsKept() async throws {
+        let picture = #"{"content":[{"type":"text","text":"snap"},{"type":"image","data":"AQID","mimeType":"image/jpeg"}]}"#
+        s.own = { m, r in m == "tools/call" ? ToolServer.reply(r, picture) : nil }
+        let r = try await c.callWithPictures("t", .object([]))
+        #expect(r.text == "snap" && r.pictures == [Data([1, 2, 3])])
+    }
+    @Test func aBadOrNotAPictureIsNotKept() async throws {
+        let picture = #"{"content":[{"type":"text","text":"snap"},{"type":"image","data":"%%%","mimeType":"image/jpeg"},{"type":"image","data":"AQID","mimeType":"application/pdf"}]}"#
+        s.own = { m, r in m == "tools/call" ? ToolServer.reply(r, picture) : nil }
+        let r = try await c.callWithPictures("t", .object([]))
+        #expect(r.pictures.isEmpty)
+        #expect(r.text == "snap\n[A picture came from the service but it cannot be kept.]\n[A picture came from the service but it is not a picture.]")
+    }
+    /// Android keeps up to 10 MB, so an answer above the 8 MiB of other downloads is read here too. One without an end is not.
+    @Test func aLargeAnswerIsReadAndOneWithoutEndIsNot() async throws {
+        for (size, reads) in [(12_000_000, true), (25_000_000, false)] {
+            let text = String(repeating: "a", count: size)
+            s.own = { m, r in m == "tools/call" ? ToolServer.reply(r, #"{"content":[{"type":"text","text":"\#(text)"}]}"#) : nil }
+            do { let r = try await c.callWithPictures("t", .object([])); #expect(reads && r.text.utf8.count == size) }
+            catch { #expect(!reads && error.localizedDescription.contains("more than Caboose can read at once"), "\(size): \(error)") }
+        }
+    }
+
+    private func snap() -> String {
+        let f = UIGraphicsImageRendererFormat(); f.opaque = true; f.scale = 1
+        let i = UIGraphicsImageRenderer(size: CGSize(width: 40, height: 20), format: f).image { UIColor.red.setFill(); $0.fill(CGRect(x: 0, y: 0, width: 40, height: 20)) }
+        return i.jpegData(compressionQuality: 0.9)!.base64EncodedString()
+    }
+    /// A chat with a service whose tool sends `data`, on a chat model that sees or does not.
+    private func chat(_ data: String, mime: String = "image/jpeg", sees: Bool, _ replies: StandIn.Reply...) throws -> (ChatModel, StandIn, AppModel, ToolServer) {
+        let models = sees ? StandIn.models : StandIn.models.replacingOccurrences(of: #""architecture":{"input_modalities":["text","image"]}"#, with: #""architecture":{"input_modalities":["text"]}"#)
+        let web = try StandIn(models: models), tool = try ToolServer("snap")
+        replies.forEach { web.add($0) }
+        let a = AppModel(store: try tempStore(), defaults: UserDefaults(suiteName: UUID().uuidString)!, secrets: Secrets(saved: false))
+        try a.connect(url: web.url, key: "", list: ModelList.parse(Data(models.utf8), url: web.url), chatModel: "auto")
+        tool.own = { m, r in m == "tools/call" ? ToolServer.reply(r, #"{"content":[{"type":"text","text":"snap"},{"type":"image","data":"\#(data)","mimeType":"\#(mime)"}]}"#) : nil }
+        _ = try a.connections.add(name: "Demo", url: tool.url, key: "")
+        a.settings.levels["demo__snap"] = .auto
+        return (ChatModel(a), web, a, tool)
+    }
+    private func sent(_ web: StandIn, _ i: Int) -> [JSON] { JSON.parse(web.chats[i].body)?["messages"]?.items ?? [] }
+
+    @Test func aServicePictureIsSavedAsAChatPictureAndGivenToAModelThatSees() async throws {
+        let (c, web, a, tool) = try chat(snap(), sees: true, .call("demo__snap", "{}"), .words("Snap."), .words("Again."))
+        c.submit("Show me the picture"); await c.wait()
+        let pic = try #require(c.entries.first { $0.kind == .picture }), file = try #require(pic.file)
+        #expect(pic.role == .assistant && pic.made?.service == "image/jpeg" && a.store.data(file).flatMap(UIImage.init)?.size.width == 40)
+        let first = sent(web, 1), at = try #require(first.lastIndex { $0["role"]?.text == "tool" })
+        #expect(first[at]["content"]?.text?.contains("[A picture came from the service: picture-") == true && !first[at].encoded.contains("cannot see"))
+        #expect(Prompt.isPictures(first[at + 1]) && first[at + 1].encoded.contains("image_url"))
+        c.submit("What else?"); await c.wait()
+        // The later turn starts with the bytes of the earlier one, the picture included.
+        #expect(Array(sent(web, 2).prefix(first.count)).map(\.encoded) == first.map(\.encoded))
+        withExtendedLifetime(tool) {}
+    }
+    @Test func aServicePictureForAModelThatCannotSeeKeepsItsLine() async throws {
+        let (c, web, a, tool) = try chat(snap(), sees: false, .call("demo__snap", "{}"), .words("Snap."), .words("Again."))
+        c.submit("Show me the picture"); await c.wait()
+        #expect(c.entries.first { $0.kind == .picture }?.file.flatMap(a.store.data) != nil)
+        let first = sent(web, 1), result = try #require(first.last)
+        #expect(result["role"]?.text == "tool" && result["content"]?.text?.contains("This model cannot see pictures.]") == true)
+        #expect(!web.chats[1].body.contains("image_url"))
+        c.submit("What else?"); await c.wait()
+        #expect(Array(sent(web, 2).prefix(first.count)).map(\.encoded) == first.map(\.encoded))
+        withExtendedLifetime(tool) {}
+    }
+    @Test func aServerThatRefusesTheServicePictureStillAnswers() async throws {
+        let (c, web, _, tool) = try chat(snap(), sees: true, .call("demo__snap", "{}"), .json(400, #"{"error":{"message":"bad request"}}"#), .words("Snap."))
+        c.submit("Show me the picture"); await c.wait()
+        #expect(web.chats.count == 3 && web.chats[1].body.contains("image_url") && !web.chats[2].body.contains("image_url"))
+        #expect(c.entries.contains { $0.text == "Snap." } && c.entries.contains { $0.kind == .picture })
+        withExtendedLifetime(tool) {}
+    }
+    @Test func whatIsNoPictureLeavesNoRow() async throws {
+        let svg = Data("<svg xmlns='http://www.w3.org/2000/svg'/>".utf8).base64EncodedString()
+        let (c, web, _, tool) = try chat(svg, mime: "image/svg+xml", sees: true, .call("demo__snap", "{}"), .words("Snap."))
+        c.submit("Show me the picture"); await c.wait()
+        #expect(!c.entries.contains { $0.kind == .picture } && !web.chats[1].body.contains("image_url"))
+        #expect(sent(web, 1).last?["content"]?.text?.contains(MCPClient.badPicture) == true)
+        withExtendedLifetime(tool) {}
     }
     @Test func aToolThatFailsSaysWhy() async throws {
         s.own = { m, r in m == "tools/call" ? ToolServer.reply(r, #"{"isError":true,"content":[{"type":"text","text":"No such page"}]}"#) : nil }

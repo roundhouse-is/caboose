@@ -128,11 +128,14 @@ nonisolated enum BackupWords {
         guard let p = tag?.split(separator: ":").map(String.init), p.count >= 3, p[0] == "mode", p[1] == "image" else { return nil }
         return p.count == 6 ? (Int(p[3]), Int(p[4]), p[5] == "1") : (nil, nil, false)
     }
+    /// Android writes a picture of a service with its kind alone.
     static func origin(_ m: Made, _ from: Int?) -> String {
-        text(BackupDoc.Origin(seed: m.seed, how: m.how.rawValue, from: from ?? 0, words: m.words, unsure: m.unsure, photo: m.photo))
+        if let service = m.service { return "service:" + service }
+        return text(BackupDoc.Origin(seed: m.seed, how: m.how.rawValue, from: from ?? 0, words: m.words, unsure: m.unsure, photo: m.photo))
     }
     /// Without the message that it came from, which has another name here.
     static func made(_ json: String?) -> (made: Made, from: Int, take: Int?)? {
+        if let json, json.hasPrefix("service:") { return (ServicePicture.made(String(json.dropFirst(8))), 0, nil) }
         guard let o = json.flatMap({ try? JSONDecoder().decode(BackupDoc.Origin.self, from: Data($0.utf8)) }) else { return nil }
         return (Made(seed: o.seed, how: o.how.flatMap(Made.How.init) ?? .drawn, words: o.words ?? "", unsure: o.unsure ?? false, photo: o.photo ?? false), o.from ?? 0, o.take)
     }

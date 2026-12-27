@@ -679,7 +679,7 @@ struct DelegateSetup {
             pc.attended = false
             pc.progress = { _ in }
             pc.setParts = { _ in }
-            pc.delegate = nil
+            pc.delegate = nil; pc.keepPicture = nil
             pc.onRead = { _ in }
             pc.setUndo = { _ in }
             pc.alarm = { _ in }

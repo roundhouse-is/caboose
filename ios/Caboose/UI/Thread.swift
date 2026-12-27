@@ -367,12 +367,12 @@ struct EntryView: View {
         case .picture:
             VStack(alignment: .leading, spacing: 6) {
                 let set = chat.takes(entry)
-                if set.count > 1 { grid(set) } else { picture("Picture") { PictureView(store: chat.store, file: $0, label: entry.text) } }
-                Text(entry.text).voice(.small, Ink.faint).lineLimit(2)
+                if set.count > 1 { grid(set) } else { picture("Picture") { PictureView(store: chat.store, file: $0, label: ServicePicture.isService(entry.made) ? "Picture from a service" : entry.text) } }
+                if !entry.text.isEmpty { Text(entry.text).voice(.small, Ink.faint).lineLimit(2) }
                 madeLine
                 if !entry.foot.isEmpty { Text(entry.foot).voice(.small, Ink.faint) }
                 HStack(spacing: 0) {
-                    if newest, !chat.busy { icon("Draw again", "arrow.clockwise") { chat.regenerate() } }
+                    if newest, !chat.busy, !ServicePicture.isService(entry.made) { icon("Draw again", "arrow.clockwise") { chat.regenerate() } }
                     more
                 }
                 .padding(.leading, -10)

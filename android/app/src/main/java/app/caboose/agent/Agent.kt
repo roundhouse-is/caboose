@@ -157,7 +157,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
     suspend fun warm(conversationId: String, history: List<Message>) = turn(conversationId, history, null, true, null, true, Action.Main, null, null, false, false, DocTurn(db.documents(), conversationId), {}, {}, warm = true)
 
     /** How a tool call went. [since]: when it began to run, after the answer of the user. [dropped]: an unasked change-making call was skipped silently. */
-    private class Used(val step: ToolStep, val result: String, val since: Long, val dropped: Boolean = false, /** See [ToolEnv.answer]. */ val answer: String = "")
+    private class Used(val step: ToolStep, val result: String, val since: Long, val dropped: Boolean = false, /** See [ToolEnv.answer]. */ val answer: String = "", val pictures: List<KeptToolPicture> = emptyList())
 
     private suspend fun checkAsked(
         def: ToolDef,
@@ -258,6 +258,8 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
         private var plainFor = 0
         private lateinit var skillSes: SkillSession
         private var photos = false
+        /** The server did not take a request with pictures of a service, so this turn goes on without them. */
+        private var refusedPictures = false
         private lateinit var found: DocTool.Found
         private lateinit var folders: FolderTail
         private var explainGuide: String? = null
@@ -478,6 +480,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
 
         private suspend fun build() {
             photos = Router.vision(useModel, list) != Tri.No
+            refusedPictures = false
             found = withContext(Dispatchers.IO) { look(kit.defs.any { it.name == DocTool.NAME }) }
             folders = if (temporary || action == Action.Scheduled || action == Action.Background) FolderTail.None else FolderTail.of(registry, db.dao(), conversationId, folderText, ctxWindow, kit.defs.any { it.name == FolderTool.NAME }, action == Action.Live, emit, health = sensed.health, noted = sensed.noted)
             // A chat keeps what it tells about somebody of Your people. The answer does not wait for it.
@@ -522,7 +525,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
         }
 
         // Builds the front half again under what this turn has added since.
-        private suspend fun rebase() { val inTurn = msgs.drop(baseSize); msgs.clear(); msgs += base(); baseSize = msgs.size; msgs += inTurn }
+        private suspend fun rebase() { val inTurn = msgs.drop(baseSize); msgs.clear(); msgs += base().map { if (refusedPictures) unseen(it) else it }; baseSize = msgs.size; msgs += inTurn }
 
         private fun tooled() = sendTools != null || protocol
 
@@ -593,6 +596,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
             var step = at
             var t0 = System.currentTimeMillis()
             val result: String
+            var gotPictures: List<KeptToolPicture> = emptyList()
             val given = runCatching { Json.parseToJsonElement(c.args.ifBlank { "{}" }).jsonObject }.getOrNull()?.let { g ->
                 EventZones.settle(def.name, g, { EventZones.texts(db, conversationId, log.now) }, zoned(usual))
             }
@@ -704,6 +708,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                         if (download) { steps[steps.lastIndex] = step.copy(result = PyOffer.NOTE); emit(AgentEvent.Steps(steps.toList())); Builtins.python(ctx).install() }
                         val env = registry.env(if (elsewhere) usual.chatModel else useModel, { change -> steps[steps.lastIndex] = change(steps.last()); emit(AgentEvent.Steps(steps.toList())) }, ledger, offered, attended = attended, window = ctxWindow, plans = Research.plans(action, passing), carries = kit.names, call = step.id, voice = action == Action.Live, noted = sensed.noted, userText = if (def.name == "memory_save") ownWords() else userTexts.lastOrNull().orEmpty(), outside = if (def.name == "memory_save" && decision != "once" && decision != "always") outside() else null, before = steps.dropLast(1), beforeCalls = log.now) { emit(it) }
                         val r = (Research.waits(steps, def.name) ?: def.run(args, env)).let { if (args0 === settled?.getOrNull() || it.startsWith("Error:")) it else it + LinkFields.NOTE }
+                        gotPictures = env.gotPictures.toList()
                         step = steps.last().copy(status = if (r.startsWith("Error:")) "failed" else "done", result = StepText.mail(def.label, WebText.plain(r)).take(400), keep = StepText.mail(def.label, WebText.plain(KeepRules.result(def.name, r))).take(400), undo = env.undo); answers = env.answer; if (env.unseen.isNotEmpty()) unseen = env.unseen
                         if (def.name == "memory_save" && r.startsWith(AboutMe.KEPT)) emit(AgentEvent.Remembered(args["text"]?.jsonPrimitive?.contentOrNull.orEmpty().trim()))
                         r
@@ -715,7 +720,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                     }
                 }
             }
-            return Used(step, result, t0, answer = answers)
+            return Used(step, result, t0, answer = answers, pictures = gotPictures)
         }
 
         /** What a refused request teaches. True when the turn can be sent once more, and [msgs] are ready for it. [nothing]: no word of an answer came. */
@@ -726,6 +731,11 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                 route.at = route.base + ".retry"
                 return true
             }
+            val over = Overflow.parse(e.code, e.said)
+            // Not every model that nothing is known of can see, and the person did not send these: the turn is worth more than the picture.
+            if (nothing && over == null && !refusedPictures && msgs.any(::isPictures) && (e.code in setOf(400, 413, 415, 422, 500) || PhotoRefusal.told(e.code, e.said))) {
+                refusedPictures = true; msgs.replaceAll(::unseen); return true
+            }
             val asksPhoto = wantsImage || live.lastOrNull { it.role == "user" }?.kind == "image"
             if (nothing && (wantsImage || photos && live.any { it.role == "user" && it.kind == "image" }) && PhotoRefusal.told(e.code, e.said)) {
                 // One member of a pool says nothing about the next.
@@ -735,7 +745,6 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                 photos = false; rebase(); return true
             }
             // The prompt did not fit. Compact once and send the turn again; a second refusal is the user's to hear, never a loop.
-            val over = Overflow.parse(e.code, e.said)
             if (over != null) {
                 val sent = est()
                 if (nothing && log.clear()) {
@@ -832,6 +841,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
             val raw = calls; calls = calls.map(DocWrite::sent)
             msgs += if (protocol) ToolProtocol.callsMessage(wrote, calls, thought.toString()) else callMessage(text.toString(), calls, thought.toString())
             val results = mutableListOf<String>()
+            val pictures = mutableListOf<List<KeptToolPicture>>()
             for ((i, c) in calls.withIndex()) {
                 val def = kit.find(c.name); val more = kit.takes(c.name)
                 if (!more && kit.called(c.name) && !oneOff) Sensor.keep(memo, conversationId, userTexts, kit.order, kit.markedNames, kit.pendingNames)
@@ -840,6 +850,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                 val result: String
                 var t0 = System.currentTimeMillis()
                 var dropped = false
+                var gotPictures: List<KeptToolPicture> = emptyList()
                 // Before the branches: a document is written in one of its own.
                 if (!more && def != null && !RunCheck.reads(def.name, RunCheck.op(c.args), def.reads == true, prefs.value.searchKind.billed)) touched = true
                 if (more) {
@@ -866,6 +877,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                 } else {
                     val u = use(def, c, step)
                     step = u.step; result = u.result; t0 = u.since; dropped = u.dropped; if (u.answer.isNotEmpty()) told = u.answer
+                    gotPictures = u.pictures
                     maxRounds = maxOf(maxRounds, CalendarAdd.rounds(def.name, result, round))
                 }
                 if (dropped) steps.removeAt(steps.lastIndex) else {
@@ -893,11 +905,12 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                         }
                     }
                 }
-                if (!protocol) msgs += resultMessage(c.id, shown)
-                results += shown; log.round(text.toString(), calls, results, thought.toString(), aside = between.isNotEmpty())?.let { emit(AgentEvent.Kept(it)) }
+                if (!protocol) msgs += resultMessage(c.id, withPictures(shown, gotPictures, photos))
+                results += shown; pictures += gotPictures; log.round(text.toString(), calls, results, thought.toString(), aside = between.isNotEmpty(), pictures = pictures)?.let { emit(AgentEvent.Kept(it)) }
             }
+            if (!protocol && photos) pictureMessage(pictures.flatten())?.let { msgs += if (refusedPictures) unseen(it) else it }
             known = null
-            if (protocol) msgs += ToolProtocol.resultsMessage(calls.map { it.name }, results)
+            if (protocol) msgs += ToolProtocol.resultsMessage(calls.map { it.name }, results.mapIndexed { i, r -> withPictures(r, pictures[i], sees = false) })
             if (sendTools != null) sendTools = kit.next() else if (protocol) kit.next()
         }
 
@@ -1215,7 +1228,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
         return try {
             if (download) Builtins.python(ctx).install()
             val env = registry.env(chat = chat, tools = all, call = step.id, step = { change -> cur = change(cur) }, voice = voice) { emit(it) }
-            val r = def.run(args, env)
+            val r = withPictures(def.run(args, env), env.gotPictures, sees = false)
             cur.copy(status = if (r.startsWith("Error:")) "failed" else "done", result = StepText.mail(def.label, r).take(400), keep = StepText.mail(def.label, KeepRules.result(def.name, r)).take(400), decision = decision, ms = System.currentTimeMillis() - t0, undo = env.undo) to r
         } catch (e: kotlinx.coroutines.CancellationException) { throw e
         } catch (e: Exception) {
