@@ -20,7 +20,7 @@ final class LookUITests: ScreenTest {
 
     func testAnOpenSheetOfYourShoppingFollows() {
         XCUIDevice.shared.appearance = .light
-        for (seed, words) in [("shops", "Caboose found 3 shops"), ("group", "Add a shop"), ("find", "4 orders found in your mail")] {
+        for (seed, words) in [("shops", "Cheapest of 3 shops"), ("gift_calendars", "Which calendars hold the birthdays?"), ("find", "4 orders found in your mail")] {
             for start in ["light", "dark"] {
                 app.launchEnvironment["CABOOSE_SEED_SHOP"] = seed
                 app.launchEnvironment["CABOOSE_SEED_THEME"] = start
