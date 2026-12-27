@@ -174,9 +174,18 @@ enum FolderWords {
 struct MailLines: View {
     let mail: FolderMail
     var why = ""
+    /// All of its folder: a mail without a subject is told by its conversation, one without words by its papers.
+    var mails: [FolderMail] = []
+    /// What `m` is called, also for VoiceOver.
+    static func called(_ m: FolderMail, _ mails: [FolderMail]) -> String {
+        if m.isPaper { return FolderWords.subject(m) }
+        let title = Conversations.title(m, mails)
+        return title.isEmpty ? "No subject" : title
+    }
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
-            Text(mail.isPaper ? FolderWords.subject(mail) : Conversations.subject(mail.subject)).voice(.strong)
+            Text(Self.called(mail, mails)).voice(.strong)
+            if !mail.isPaper, mail.why != .unreadable, Conversations.title(mail.subject).isEmpty { Text(ManyWords.opening(mail, [], mails)).voice(.body, Ink.soft) }
             Text(FolderWords.byline(mail, why: why)).voice(.small, Ink.soft)
             if !why.isEmpty { Text(why).voice(.small, Ink.amberText) }
         }
@@ -434,7 +443,7 @@ struct FolderCard: View {
         }
     }
     private func ticks(_ l: [FolderMail], first: Int) -> some View {
-        ticks(l, first: first) { m in tick(ticked(m), { turned.formSymmetricDifference([m.id]) }) { MailLines(mail: m, why: m.place == .inside ? "" : FolderWords.why(m)) } }
+        ticks(l, first: first) { m in tick(ticked(m), { turned.formSymmetricDifference([m.id]) }) { MailLines(mail: m, why: m.place == .inside ? "" : FolderWords.why(m), mails: mails) } }
     }
     private func ticks<Row: Identifiable, Line: View>(_ l: [Row], first: Int, @ViewBuilder _ row: @escaping (Row) -> Line) -> some View {
         VStack(alignment: .leading, spacing: 0) {

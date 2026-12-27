@@ -68,7 +68,7 @@ internal fun moveTargetFor(mails: List<FolderMail>, entries: List<FolderEntry> =
     val e = entries.maxByOrNull { it.at }
     val name = when {
         title.isNotBlank() -> title
-        first != null -> Conversations.subject(first.subject).ifBlank { first.subject.ifBlank { "Mail" } }
+        first != null -> Conversations.title(first.subject).ifEmpty { "Mail" }
         e != null -> e.words.ifBlank { FolderWords.label(e) }
         else -> "Mail"
     }

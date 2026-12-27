@@ -26,9 +26,16 @@ enum ManyWords {
     static func count(_ t: Conversation) -> String {
         [t.people.isEmpty ? nil : FolderWords.mails(t.people.count), t.auto == 0 ? nil : t.auto == 1 ? "1 automatic reply" : "\(t.auto) automatic replies"].compactMap(\.self).joined(separator: ", ")
     }
+    static let noText = "No text of its own"
     /// The start of what `m` says itself, without the history it carries or the sender its first words repeat, as one preview that is cut at a word.
-    static func opening(_ m: FolderMail, _ earlier: [FolderMail]) -> String {
-        let text = preview(MailBody.split(m.text, earlier: earlier.map(\.text)).own)
+    /// A mail that says nothing itself is told by its papers among `mails`, or by `noText`.
+    static func opening(_ m: FolderMail, _ earlier: [FolderMail], _ mails: [FolderMail] = []) -> String {
+        let own = MailBody.own(m.text, earlier: earlier.map(\.text))
+        if own.isEmpty {
+            let papers = mails.filter { $0.isPaper && $0.part == m.id && $0.place != .out && !$0.subject.isBlank }.map(\.subject).grouped { $0 }.map(\.key)
+            return papers.isEmpty ? noText : papers.joined(separator: ", ")
+        }
+        let text = preview(own)
         let name = FolderWords.from(m).trimmingCharacters(in: .whitespaces)
         guard !name.isEmpty, text.lowercased().hasPrefix(name.lowercased()) else { return text }
         let rest = String(text.dropFirst(name.count))
@@ -163,6 +170,8 @@ struct ConversationRow: View {
     var mailLine: ((FolderMail) -> String)? = nil
     /// The name of its medical bill while the lock is shut: all that the row says then.
     var locked: String? = nil
+    /// All of its folder, for the papers of a mail without words.
+    var mails: [FolderMail] = []
     private static let shortMonths = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
     private static func shortMailDay(_ at: Date, now: Date = .now) -> String {
         let d = Day(at, .current), t = Day(now, .current)
@@ -171,7 +180,7 @@ struct ConversationRow: View {
     }
     var body: some View {
         let t = conversation, latest = t.latest
-        let first = mailLine.map { $0(latest) } ?? ManyWords.opening(latest, t.mails.filter { $0.at < latest.at })
+        let first = mailLine.map { $0(latest) } ?? (latest.why == .unreadable ? "" : ManyWords.opening(latest, t.mails.filter { $0.at < latest.at }, mails))
         let date = (shortDates ? Self.shortMailDay(latest.at) : FolderWords.day(latest.at)).replacingOccurrences(of: " ", with: "\u{00A0}")
         let who = [ManyWords.who(t), t.mails.count > 1 ? ManyWords.count(t) : nil, date].compactMap(\.self).joined(separator: ", ")
         let title = locked ?? (t.subject.isBlank ? "No subject" : t.subject)
@@ -381,7 +390,7 @@ struct ConversationPage: View {
                 if m.why == .unreadable { Text(FolderWords.unreadable).voice(.body) }
             } else {
                 Text("\(FolderWords.from(m)), \(FolderWords.day(m.at))").voice(.strong)
-                let first = m.why == .unreadable ? FolderWords.unreadable : m.auto ? "Automatic reply" : ManyWords.opening(m, earlier)
+                let first = m.why == .unreadable ? FolderWords.unreadable : m.auto ? "Automatic reply" : ManyWords.opening(m, earlier, papers)
                 if !first.isEmpty { Text(first).voice(.body, Ink.soft) }
             }
         }

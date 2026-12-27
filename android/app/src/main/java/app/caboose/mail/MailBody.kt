@@ -60,7 +60,20 @@ object MailBody {
      * is only history is not parted.
      */
     fun split(text: String, earlier: List<String> = emptyList()): Split {
+        val lines = text.trim().split('\n'); val cut = cut(lines, earlier)
+        val own = lines.take(cut).joinToString("\n").trim()
+        return if (own.isEmpty() || cut >= lines.size) Split(text.trim(), "") else Split(own, lines.drop(cut).joinToString("\n").trim())
+    }
+
+    /** The own words of [text] as [split] gives them, but blank for a mail that is only history, or only the line that says who wrote it. */
+    fun own(text: String, earlier: List<String> = emptyList()): String {
         val lines = text.trim().split('\n')
+        return lines.take(cut(lines, earlier)).joinToString("\n").trim().let { if (it.endsWith(':') && it.count { c -> c == '\n' } < 2 && "\n\n" !in it && wrote.containsMatchIn(it)) "" else it }
+    }
+    /** An address or a time, which a line such as "On 4 Jan 2027 at 09:12, Sam wrote:" has in any language. */
+    private val wrote = Regex("\\S@\\S|\\b\\d{1,2}[:.h]\\d{2}\\b")
+
+    private fun cut(lines: List<String>, earlier: List<String>): Int {
         var cut = lines.size
         var i = lines.size; while (i > 0 && (lines[i - 1].isBlank() || quoted(lines[i - 1]))) i--
         (i until lines.size).firstOrNull { quoted(lines[it]) }?.let { cut = attribution(lines, it) }
@@ -74,8 +87,7 @@ object MailBody {
             val k = starts[from] ?: continue
             if (k < cut) cut = header(lines, k)
         }
-        val own = lines.take(cut).joinToString("\n").trim()
-        return if (own.isEmpty() || cut >= lines.size) Split(text.trim(), "") else Split(own, lines.drop(cut).joinToString("\n").trim())
+        return cut
     }
 
     private fun bare(s: String) = s.split('\n').joinToString(" ") { it.trimStart('>', ' ') }.replace(space, " ").trim()

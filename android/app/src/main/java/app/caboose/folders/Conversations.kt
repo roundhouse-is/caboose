@@ -11,6 +11,13 @@ object Conversations {
 
     /** [s] without the reply and forward marks in front. The subject as it came when nothing is left. */
     fun subject(s: String): String = mark.replace(s, "").replace(space, " ").trim().ifEmpty { s.trim() }
+    /** The [subject] of [s], blank when it is nothing but marks. */
+    fun title(s: String): String = subject(s).takeIf { mark.replace(it, "").isNotBlank() }.orEmpty()
+    /** What [m] is called: its own subject, else that of the conversation it is in among [mails]. Blank when none of them has one. */
+    fun title(m: FolderMail, mails: List<FolderMail>): String = title(m.subject).ifEmpty {
+        val ids = FolderFit.ids(m).toSet()
+        mails.filter { !it.isPaper && it.id != m.id && FolderFit.ids(it).any(ids::contains) }.sortedBy { it.at }.firstNotNullOfOrNull { title(it.subject).ifEmpty { null } }.orEmpty()
+    }
     /** True when [s] begins with a reply or forward mark. */
     fun replied(s: String) = mark.containsMatchIn(s)
 
@@ -21,7 +28,7 @@ object Conversations {
         /** The newest mail that a person wrote, or the newest of all when there is none. */
         val latest: FolderMail get() = people.lastOrNull() ?: mails.last()
         val at: Long get() = mails.maxOf { it.at }
-        val subject: String get() = subject((people.firstOrNull() ?: mails.first()).subject)
+        val subject: String get() = (listOfNotNull(people.firstOrNull()) + mails).firstNotNullOfOrNull { title(it.subject).ifEmpty { null } }.orEmpty()
         val id: Long get() = mails.first().id
     }
 

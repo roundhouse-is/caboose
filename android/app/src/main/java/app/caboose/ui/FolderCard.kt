@@ -249,10 +249,10 @@ fun FolderCard(card: String, onUndo: () -> Unit = {}, onPerson: (Long) -> Unit =
     Panel {
         Column(Modifier.padding(horizontal = 14.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(if (mails.isEmpty()) f.shown else "${f.shown}, ${FolderWords.mails(ticked.size)}", style = T.bold.copy(fontSize = 18.sp, lineHeight = 24.sp), color = C.text)
-            if (sure.isNotEmpty()) Column { Some(sure, 3) { x -> Tick(x.id in ticked, { turn(x.id) }) { MailLines(x, "", it) } } }
+            if (sure.isNotEmpty()) Column { Some(sure, 3) { x -> Tick(x.id in ticked, { turn(x.id) }) { MailLines(x, "", it, mails) } } }
             if (doubt.isNotEmpty()) {
                 Section("Not sure about")
-                Column { Some(doubt) { x -> Tick(x.id in ticked, { turn(x.id) }) { MailLines(x, FolderWords.why(x), it) } } }
+                Column { Some(doubt) { x -> Tick(x.id in ticked, { turn(x.id) }) { MailLines(x, FolderWords.why(x), it, mails) } } }
             }
             if (entries.isNotEmpty()) {
                 Section("What you said")
@@ -478,13 +478,14 @@ private fun Tick(on: Boolean, onTurn: () -> Unit, what: @Composable (Modifier) -
 
 /** Who wrote a mail, what about and when. A doubtful one shows the address, since anybody can take any name. */
 @Composable
-internal fun MailLines(m: FolderMail, why: String, modifier: Modifier = Modifier) = Column(modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+internal fun MailLines(m: FolderMail, why: String, modifier: Modifier = Modifier, /** All of its folder: a mail without a subject is told by its conversation, one without words by its papers. */ mails: List<FolderMail> = emptyList()) = Column(modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
     val name = if (m.isPaper) {
         FolderPapers.title(m)
             ?: if (m.paper == FolderMail.SHARED) "Paper you added on ${FolderTrip.dayShort(Instant.ofEpochMilli(m.at).atZone(ZoneId.systemDefault()).toLocalDate())}"
             else m.subject.ifBlank { "Paper" }
-    } else Conversations.subject(m.subject).ifBlank { "No subject" }
+    } else Conversations.title(m, mails).ifEmpty { "No subject" }
     Text(name, style = T.bold, color = C.text)
+    if (!m.isPaper && m.why != FolderMail.UNREADABLE && Conversations.title(m.subject).isEmpty()) Text(ManyWords.opening(m, emptyList(), mails), style = T.body, color = C.text2)
     // A mail under Not sure about is never named by its address: its name, or only its day.
     Text(FolderWords.byline(m, why), style = T.small, color = C.text2)
     if (why.isNotEmpty()) Text(why, style = T.small, color = C.amberText)

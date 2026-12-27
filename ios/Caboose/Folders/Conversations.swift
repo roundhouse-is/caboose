@@ -9,7 +9,7 @@ nonisolated struct Conversation: Identifiable, Equatable, Sendable {
     /// The newest mail that a person wrote, or the newest of all when there is none.
     var latest: FolderMail { people.last ?? mails[mails.count - 1] }
     var at: Date { mails.map(\.at).max() ?? .distantPast }
-    var subject: String { Conversations.subject((people.first ?? mails[0]).subject) }
+    var subject: String { ([people.first].compactMap(\.self) + mails).lazy.map { Conversations.title($0.subject) }.first { !$0.isEmpty } ?? "" }
     var id: Int { mails[0].id }
 }
 
@@ -24,6 +24,14 @@ nonisolated enum Conversations {
     static func subject(_ s: String) -> String {
         let out = space.replacing(mark.replacing(s) { _ in "" }) { _ in " " }.trimmingCharacters(in: .whitespacesAndNewlines)
         return out.isEmpty ? s.trimmingCharacters(in: .whitespacesAndNewlines) : out
+    }
+    /// The `subject` of `s`, blank when it is nothing but marks.
+    static func title(_ s: String) -> String { let out = subject(s); return mark.replacing(out) { _ in "" }.isBlank ? "" : out }
+    /// What `m` is called: its own subject, else that of the conversation it is in among `mails`. Blank when none of them has one.
+    static func title(_ m: FolderMail, _ mails: [FolderMail]) -> String {
+        let own = title(m.subject), ids = Set(FolderFit.ids(m))
+        if !own.isEmpty { return own }
+        return mails.filter { !$0.isPaper && $0.id != m.id && FolderFit.ids($0).contains(where: ids.contains) }.sorted { $0.at < $1.at }.lazy.map { title($0.subject) }.first { !$0.isEmpty } ?? ""
     }
     /// True when `s` begins with a reply or forward mark.
     static func replied(_ s: String) -> Bool { mark.hit(s) }

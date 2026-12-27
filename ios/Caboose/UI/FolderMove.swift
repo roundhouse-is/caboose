@@ -20,8 +20,8 @@ struct FolderMoveTarget: Identifiable {
         let e = entries.max { $0.at < $1.at }
         let name: String
         if !title.isEmpty { name = title } else if let first {
-            let short = Conversations.subject(first.subject)
-            name = short.isEmpty ? (first.subject.isEmpty ? "Mail" : first.subject) : short
+            let short = Conversations.title(first.subject)
+            name = short.isEmpty ? "Mail" : short
         } else if let e { name = e.words.isEmpty ? FolderWords.label(e) : e.words } else { name = "Mail" }
         let note: String
         if let first, mails.count == 1 { note = "\(FolderWords.from(first)), \(FolderWords.day(first.at))" }

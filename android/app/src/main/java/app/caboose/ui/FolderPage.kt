@@ -586,7 +586,7 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
                     papers = { PapersPart(id, groups, 0, PaperActs(!closed, { view(it) }, { see(it.id) }, ::notThis, null, ::reread, rereading, medical = medicalMails.keys, locked = lockedMails, privacy = ::mark),
                         billLine = if (f.kind == Folder.BILLS) ({ m -> BillMail.mailLine(m, entries, today, mails) }) else null,
                         billAgain = if (f.kind == Folder.BILLS) ({ m -> againMail(m) }) else null) { snack.showSnackbar(it) } },
-                    mails = { ThreadsPart(inside, !closed, { t -> see(t.latest.id) }, locked = lockedMails, shortDates = f.kind == Folder.BILLS, mailLine = if (f.kind == Folder.BILLS) ({ m -> BillMail.mailLine(m, entries, today, mails) }) else null, onAgain = if (f.kind == Folder.BILLS) ({ m: FolderMail -> againMail(m) }) else null) { t -> notThese(t.mails.filter { it.place == FolderMail.IN }) } },
+                    mails = { ThreadsPart(inside, !closed, { t -> see(t.latest.id) }, papers = mails, locked = lockedMails, shortDates = f.kind == Folder.BILLS, mailLine = if (f.kind == Folder.BILLS) ({ m -> BillMail.mailLine(m, entries, today, mails) }) else null, onAgain = if (f.kind == Folder.BILLS) ({ m: FolderMail -> againMail(m) }) else null) { t -> notThese(t.mails.filter { it.place == FolderMail.IN }) } },
                     work = workPart,
                     health = healthLink, onOpenFolder = onOpenFolder, onAgain = ::againMail, onNotThis = ::notThis, locked = lockedMails,
                     startCase = FolderSpot.billOf(at) ?: at.removePrefix("bill:").removePrefix("cancel:").toLongOrNull()?.takeIf { at.startsWith("bill:") || at.startsWith("cancel:") },
@@ -755,7 +755,7 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
             if (!closed && !news.none) Box(spot.mark(FolderSpot.NEWS)) { Part("Since you last looked") {
                 Some(news.entries) { e -> if (e.kind == "number" || e.kind == "person") NumberRow(state, e, does) else TimelineRow(state, e, does, before = true) }
                 if (news.entries.isNotEmpty() && news.mails.isNotEmpty()) Rule()
-                Some(news.mails) { row -> val m = if (row.isPaper) FolderPapers.speaker(row, mails) else row; MailLines(m, "", Modifier.opens { see(m.id) }) }
+                Some(news.mails) { row -> val m = if (row.isPaper) FolderPapers.speaker(row, mails) else row; MailLines(m, "", Modifier.opens { see(m.id) }, mails) }
                 if (news.waiting > 0) {
                     if (news.entries.isNotEmpty() || news.mails.isNotEmpty()) Rule()
                     Text(if (news.waiting == 1) "1 new mail waits under Not sure about." else "${news.waiting} new mails wait under Not sure about.", style = T.body, color = C.text, modifier = Modifier.padding(14.dp))
@@ -839,25 +839,25 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
                 billAgain = if (f.kind == Folder.BILLS) ({ m -> againMail(m) }) else null,
             ) { snack.showSnackbar(it) }
             Box(Modifier.onGloballyPositioned { mailsY = it.positionInParent().y }) {
-                ThreadsPart(inside, !closed, { t -> see(t.latest.id) }, locked = lockedMails, shortDates = f.kind == Folder.BILLS, mailLine = if (f.kind == Folder.BILLS) ({ m -> BillMail.mailLine(m, entries, today, mails) }) else null, onMove = { t -> startMove(mails = t.mails.filter { it.place == FolderMail.IN }) },
+                ThreadsPart(inside, !closed, { t -> see(t.latest.id) }, papers = mails, locked = lockedMails, shortDates = f.kind == Folder.BILLS, mailLine = if (f.kind == Folder.BILLS) ({ m -> BillMail.mailLine(m, entries, today, mails) }) else null, onMove = { t -> startMove(mails = t.mails.filter { it.place == FolderMail.IN }) },
                     picking = picking, isPicked = { t -> t.mails.filter { it.place == FolderMail.IN }.let { l -> l.isNotEmpty() && l.all { it.id in picked } } }, onPick = { t -> togglePick(t.mails.filter { it.place == FolderMail.IN }.map { it.id }) },
                     onSelect = { t -> beginPick(t.mails.filter { it.place == FolderMail.IN }) }) { t -> notThese(t.mails.filter { it.place == FolderMail.IN }) }
             }
             if (inside.isNotEmpty() && !closed && hasMail && !picking && FolderAdd.MAIL in adds.groups.flatten()) Panel { GoRow("Is a mail missing?", FolderWords.missing(FolderTold.of(f).backMore), "pick mails") { pickMails = true } }
             if (!closed && state.waiting.isNotEmpty()) Part("Not sure about") {
                 Some(state.waiting) { row ->
-                    val m = if (row.isPaper) FolderPapers.speaker(row, mails) else row
+                    val m = if (row.isPaper) FolderPapers.speaker(row, mails) else row; val called = if (m.isPaper) m.subject else Conversations.title(m, mails).ifEmpty { "No subject" }
                     Column(Modifier.fillMaxWidth()) {
-                        MailLines(m, FolderWords.why(m), Modifier.opens { see(m.id) })
+                        MailLines(m, FolderWords.why(m), Modifier.opens { see(m.id) }, mails)
                         ButtonPair(Modifier.padding(start = 14.dp, end = 14.dp, bottom = 4.dp)) {
-                            OutlineButton("Not this", spoken = "Not this: ${m.subject}") { notThis(m) }
-                            OutlineButton("Belongs here", spoken = "Belongs here: ${m.subject}") { FolderDesk.word(ctx, id) { it.decide(id, m.id, true) } }
+                            OutlineButton("Not this", spoken = "Not this: $called") { notThis(m) }
+                            OutlineButton("Belongs here", spoken = "Belongs here: $called") { FolderDesk.word(ctx, id) { it.decide(id, m.id, true) } }
                         }
                         // Another trip to the same place: the folder for it starts from the question's place and days.
-                        if (m.why.startsWith(FolderFit.OTHER)) OutlineButton("Start a folder for it", Modifier.padding(start = 14.dp, end = 14.dp, bottom = 4.dp).fillMaxWidth(), spoken = "Start a folder for it: ${m.subject}") {
+                        if (m.why.startsWith(FolderFit.OTHER)) OutlineButton("Start a folder for it", Modifier.padding(start = 14.dp, end = 14.dp, bottom = 4.dp).fillMaxWidth(), spoken = "Start a folder for it: $called") {
                             FolderDesk.start.value = FolderStart(about = TripSearch.startLine(m.why.removePrefix(FolderFit.OTHER)))
                         }
-                        OutlineButton("Move to another folder", Modifier.padding(start = 14.dp, end = 14.dp, bottom = 14.dp).fillMaxWidth(), spoken = "Move to another folder: ${m.subject}") { startMove(mails = listOf(m)) }
+                        OutlineButton("Move to another folder", Modifier.padding(start = 14.dp, end = 14.dp, bottom = 14.dp).fillMaxWidth(), spoken = "Move to another folder: $called") { startMove(mails = listOf(m)) }
                     }
                 }
             }

@@ -55,7 +55,22 @@ nonisolated enum MailBody {
     /// in a colon, or the place where the words of one of `earlier` start, with the header block or rule line before it. A mail that is only
     /// history is not parted.
     static func split(_ text: String, earlier: [String] = []) -> Split {
-        let whole = text.trimmingCharacters(in: .whitespacesAndNewlines), l = lines(whole)
+        let whole = text.trimmingCharacters(in: .whitespacesAndNewlines), l = lines(whole), cut = cut(l, earlier)
+        let own = l.prefix(cut).joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+        if own.isEmpty || cut >= l.count { return Split(own: whole, quoted: "") }
+        return Split(own: own, quoted: l.dropFirst(cut).joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines))
+    }
+
+    /// The own words of `text` as `split` gives them, but blank for a mail that is only history, or only the line that says who wrote it.
+    static func own(_ text: String, earlier: [String] = []) -> String {
+        let l = lines(text.trimmingCharacters(in: .whitespacesAndNewlines))
+        let own = l.prefix(cut(l, earlier)).joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+        return own.hasSuffix(":") && own.count(where: { $0 == "\n" }) < 2 && !own.contains("\n\n") && wrote.hit(own) ? "" : own
+    }
+    /// An address or a time, which a line such as "On 4 Jan 2027 at 09:12, Sam wrote:" has in any language.
+    private static let wrote = Finder(#"\S@\S|\b\d{1,2}[:.h]\d{2}\b"#)
+
+    private static func cut(_ l: [String], _ earlier: [String]) -> Int {
         var cut = l.count, i = l.count
         while i > 0, blank(l[i - 1]) || quoted(l[i - 1]) { i -= 1 }
         if let q = (i..<l.count).first(where: { quoted(l[$0]) }) { cut = attribution(l, q) }
@@ -79,9 +94,7 @@ nonisolated enum MailBody {
             guard from != NSNotFound, let k = starts[from] else { continue }
             if k < cut { cut = header(l, k) }
         }
-        let own = l.prefix(cut).joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
-        if own.isEmpty || cut >= l.count { return Split(own: whole, quoted: "") }
-        return Split(own: own, quoted: l.dropFirst(cut).joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines))
+        return cut
     }
 
     private static func bare(_ s: String) -> String {

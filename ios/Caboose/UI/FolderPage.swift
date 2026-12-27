@@ -2245,11 +2245,11 @@ struct FolderPage: View {
         if picking {
             HStack(spacing: 8) {
                 PickTick(on: !ids.isEmpty && ids.allSatisfy({ picked.contains($0) })) { togglePick(ids) }
-                Button { togglePick(ids) } label: { ConversationRow(conversation: t, shortDates: shortDates, mailLine: mailLine, locked: locked) }.buttonStyle(.plain)
+                Button { togglePick(ids) } label: { ConversationRow(conversation: t, shortDates: shortDates, mailLine: mailLine, locked: locked, mails: folder?.mails ?? []) }.buttonStyle(.plain)
             }
         } else {
             FolderLine(menu: menu ? "More for the conversation \(locked ?? t.subject)" : nil, more: { row = .conversation(t); asks = true }) {
-                Button { read(t.latest) } label: { ConversationRow(conversation: t, shortDates: shortDates, mailLine: mailLine, locked: locked) }.buttonStyle(.plain).accessibilityHint("Opens this conversation")
+                Button { read(t.latest) } label: { ConversationRow(conversation: t, shortDates: shortDates, mailLine: mailLine, locked: locked, mails: folder?.mails ?? []) }.buttonStyle(.plain).accessibilityHint("Opens this conversation")
             }
         }
     }
@@ -2257,22 +2257,23 @@ struct FolderPage: View {
         if picking {
             HStack(spacing: 8) {
                 PickTick(on: picked.contains(m.id)) { togglePick([m.id]) }
-                Button { togglePick([m.id]) } label: { MailLines(mail: m).frame(minHeight: 48).contentShape(.rect) }.buttonStyle(.plain).accessibilityElement(children: .combine)
+                Button { togglePick([m.id]) } label: { MailLines(mail: m, mails: folder?.mails ?? []).frame(minHeight: 48).contentShape(.rect) }.buttonStyle(.plain).accessibilityElement(children: .combine)
             }
         } else {
-            FolderLine(menu: menu ? "More for this mail: \(m.subject)" : nil, more: { row = .mail(m); asks = true }) {
-                Button { read(m) } label: { MailLines(mail: m).frame(minHeight: 48).contentShape(.rect) }.buttonStyle(.plain).accessibilityElement(children: .combine).accessibilityHint("Opens this mail")
+            FolderLine(menu: menu ? "More for this mail: \(MailLines.called(m, folder?.mails ?? []))" : nil, more: { row = .mail(m); asks = true }) {
+                Button { read(m) } label: { MailLines(mail: m, mails: folder?.mails ?? []).frame(minHeight: 48).contentShape(.rect) }.buttonStyle(.plain).accessibilityElement(children: .combine).accessibilityHint("Opens this mail")
             }
         }
     }
     /// The question of a mail that holds a booking of another trip to a place of this one.
     private func other(_ m: FolderMail) -> String? { if case .other(let q)? = m.why { q } else { nil } }
     private func waits(_ f: Folder, _ m: FolderMail) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Button { read(m) } label: { MailLines(mail: m, why: FolderWords.why(m)).frame(minHeight: 48).contentShape(.rect) }.buttonStyle(.plain).accessibilityElement(children: .combine).accessibilityHint("Opens this mail")
+        let called = MailLines.called(m, f.mails)
+        return VStack(alignment: .leading, spacing: 8) {
+            Button { read(m) } label: { MailLines(mail: m, why: FolderWords.why(m), mails: f.mails).frame(minHeight: 48).contentShape(.rect) }.buttonStyle(.plain).accessibilityElement(children: .combine).accessibilityHint("Opens this mail")
             Pair {
-                Button("Not this") { notThis(m) }.buttonStyle(OutlineButton()).accessibilityLabel("Not this: \(m.subject)")
-                Button("Belongs here") { _ = desk.word(f) { $0.decide(f, m.id, belongs: true) } }.buttonStyle(OutlineButton()).accessibilityLabel("Belongs here: \(m.subject)")
+                Button("Not this") { notThis(m) }.buttonStyle(OutlineButton()).accessibilityLabel("Not this: \(called)")
+                Button("Belongs here") { _ = desk.word(f) { $0.decide(f, m.id, belongs: true) } }.buttonStyle(OutlineButton()).accessibilityLabel("Belongs here: \(called)")
             }
             .padding(.trailing, 8)
             // Another trip to the same place: the folder for it starts from the question's place and days.
@@ -2280,9 +2281,9 @@ struct FolderPage: View {
                 Button("Start a folder for it") {
                     app.folders.start = FolderStart(about: TripSearch.startLine(question))
                     router.path.append(.newFolder)
-                }.buttonStyle(OutlineButton()).accessibilityLabel("Start a folder for it: \(m.subject)").padding(.trailing, 8)
+                }.buttonStyle(OutlineButton()).accessibilityLabel("Start a folder for it: \(called)").padding(.trailing, 8)
             }
-            Button("Move to another folder") { startMove(mails: [m]) }.buttonStyle(OutlineButton()).frame(maxWidth: .infinity).accessibilityLabel("Move to another folder: \(m.subject)")
+            Button("Move to another folder") { startMove(mails: [m]) }.buttonStyle(OutlineButton()).frame(maxWidth: .infinity).accessibilityLabel("Move to another folder: \(called)")
                 .padding(.trailing, 8).padding(.bottom, 8)
         }
     }
