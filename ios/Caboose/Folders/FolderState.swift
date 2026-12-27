@@ -269,7 +269,7 @@ nonisolated struct FolderState: Sendable {
     /// What came in after `since`, the `Folder.seen` of the last visit.
     func news(_ since: Date?) -> News {
         let l = Self.fresh(mails, since), came = l.filter { $0.place == .inside }, open = Set(asks.map(\.id))
-        let ids = Set(came.map(\.id)).union(since.map { s in papers.filter { !$0.own && ($0.readAt ?? .distantPast) > s }.map(\.id) } ?? [])
+        let ids = Set(came.map(\.id)).union(since.map { s in papers.filter { !$0.own && $0.found != FolderMail.old && ($0.readAt ?? .distantPast) > s }.map(\.id) } ?? [])
         let new = newest.filter { !$0.said && ids.contains($0.mail) && ($0.replaced == nil || !$0.sure) && !open.contains($0.id) }, told = Set((new + asks).map(\.mail)).union(emptied)
         return News(entries: new, mails: came.filter { !told.contains($0.id) }, waiting: l.count - came.count)
     }

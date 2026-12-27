@@ -136,6 +136,8 @@ extension Mail {
 nonisolated struct BackendLook: Sendable {
     var mails: [Mail]
     var cursor: ReadPlan.Cursor? = nil
+    /// More mails fit than were asked for.
+    var more = false
 }
 
 /// What can be done with a mailbox. A test has one without a server.
@@ -193,9 +195,9 @@ extension MailBackend {
     func rows(_ uids: [Int]) async throws -> [Mail] { try await heads(uids) }
     func found(_ criteria: String, dates: Bool) async throws -> MailsFound { MailsFound(mails: try await list(all: true, criteria, 5_000).map { ($0.uid, $0.date) }.sorted { $0.uid > $1.uid }) }
     func look(_ criteria: [String], _ limit: Int, cursor: ReadPlan.Cursor? = nil, since: String = "") async throws -> BackendLook {
-        var out: [Mail] = []
-        for c in criteria { out += try await list(all: true, c, limit) }
-        return BackendLook(mails: out.sorted { ($0.date ?? .distantPast) > ($1.date ?? .distantPast) })
+        var out: [Mail] = [], more = false
+        for c in criteria { let l = try await list(all: true, c, limit); out += l; more = more || l.count >= limit }
+        return BackendLook(mails: out.sorted { ($0.date ?? .distantPast) > ($1.date ?? .distantPast) }, more: more)
     }
 }
 
@@ -281,8 +283,8 @@ nonisolated struct MailServer: MailBackend {
         try await open { c in
             try await examine(c, true)
             // Up to `limit` for each criterion, as the folders document: one OR search would cap all the words together at `limit`.
-            var found = Set<Int>()
-            for one in criteria.isEmpty ? ["ALL"] : criteria { found.formUnion(try await c.search(one).sorted(by: >).prefix(limit)) }
+            var found = Set<Int>(), more = false
+            for one in criteria.isEmpty ? ["ALL"] : criteria { let l = try await c.search(one); more = more || l.count > limit; found.formUnion(l.sorted(by: >).prefix(limit)) }
             let uids = found.sorted(by: >)
             var out: [Mail] = []
             var plan = ReadPlan.Batcher()
@@ -299,7 +301,7 @@ nonisolated struct MailServer: MailBackend {
                 }
                 pending.removeFirst(batch.count)
             }
-            return BackendLook(mails: out, cursor: at)
+            return BackendLook(mails: out, cursor: at, more: more)
         }
     }
     @concurrent func list(all: Bool, _ criteria: String, _ limit: Int) async throws -> [Mail] {

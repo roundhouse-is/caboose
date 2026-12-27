@@ -103,6 +103,12 @@ data class FolderTold(
     val billsDone: Boolean = false,
     /** The newest mail with which the folder was looked through for what a booking lacks, by the entry of the booking, see [FolderWork.lookAhead]. */
     val looked: Map<Long, Long> = emptyMap(),
+    /** How often the mails of any age with the numbers of the folder were looked for. At [FolderWork.BACK_TRIES] that is done. */
+    val backTries: Int = 0,
+    /** The day of the last such try. Blank for a folder whose first search did it. */
+    val backOn: String = "",
+    /** There were more of them than one look takes, so only the newest are in. The page says so. */
+    val backMore: Boolean = false,
 ) {
     fun say(keys: Collection<String>, day: LocalDate) = copy(said = (said - keys.toSet() + keys.map { it to (said[it] ?: "$day") }).entries.toList().takeLast(MOST).associate { it.key to it.value })
     fun move(about: String, to: LocalDate) = copy(moved = (moved - about + (about to "$to")).entries.toList().takeLast(MOST).associate { it.key to it.value }, out = emptyList())

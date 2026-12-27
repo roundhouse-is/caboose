@@ -230,7 +230,7 @@ class FolderState(val mails: List<FolderMail>, private val all: List<FolderEntry
 
     /** What came in after [since], the [Folder.seenAt] of the last visit. */
     fun news(since: Long): News {
-        val l = fresh(mails, since); val came = l.filter { it.place == FolderMail.IN }; val ids = came.map { it.id }.toSet() + if (since == 0L) emptyList() else papers.filter { !it.own && it.readAt > since }.map { it.id }
+        val l = fresh(mails, since); val came = l.filter { it.place == FolderMail.IN }; val ids = came.map { it.id }.toSet() + if (since == 0L) emptyList() else papers.filter { !it.own && it.readAt > since && it.foundAt != FolderMail.OLD }.map { it.id }
         val new = newest.filter { it.source == FolderEntry.MAIL && it.sourceId in ids && (it.replacedBy == null || !it.sure) && it !in asks }
         return News(new, came.filter { m -> (new + asks).none { it.sourceId == m.id } && all.none { it.gone && !it.said && it.sourceId == m.id } }, l.size - came.size)
     }

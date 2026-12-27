@@ -255,17 +255,17 @@ struct MailDesk {
     // MARK: For a folder
 
     /// What each of `criteria` finds in all mail, at most `limit` each, of every mailbox that may be read, or of those of `only`. `missed` has a
-    /// sentence for each of those that could not be asked.
-    func look(_ criteria: [String], _ limit: Int, only: Set<Int>? = nil) async throws -> (found: [(Mailbox, Mail)], missed: [String]) {
+    /// sentence for each of those that could not be asked, and `more` is true when one of them has more.
+    func look(_ criteria: [String], _ limit: Int, only: Set<Int>? = nil) async throws -> (found: [(Mailbox, Mail)], missed: [String], more: Bool) {
         let all = try some().filter { only?.contains($0.id) ?? true }, use = all.filter { works($0) && $0.read }
-        guard !all.isEmpty else { return ([], []) }
+        guard !all.isEmpty else { return ([], [], false) }
         if use.isEmpty { try usable(all[0], .read) }
         let (got, missed) = try await ask(use) { s in
-            try await s.look(criteria, limit, cursor: nil, since: "").mails
+            try await s.look(criteria, limit, cursor: nil, since: "")
         }
         // One that just refused its password is known by now.
         let refused = boxes().filter { $0.read && !works($0) }, away = missed.filter { m in !refused.contains { $0.id == m.box.id } }
-        return (got.flatMap { b, l in l.map { (b, $0) } }, refused.map { "\($0.address) \(signInLine($0))." } + away.map { $0.kind == .noSearch ? "\($0.box.address): \($0.why)." : "\($0.box.address) could not be reached." })
+        return (got.flatMap { b, l in l.mails.map { (b, $0) } }, refused.map { "\($0.address) \(signInLine($0))." } + away.map { $0.kind == .noSearch ? "\($0.box.address): \($0.why)." : "\($0.box.address) could not be reached." }, got.contains { $0.1.more })
     }
     /// What the person wrote in conversations of the mailbox `b`, see `MailTalk.answers`. Empty when it does not answer.
     func answers(_ b: Mailbox, _ ids: [String], known: [String]) async -> [Placed] {

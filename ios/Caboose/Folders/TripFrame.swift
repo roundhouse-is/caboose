@@ -30,13 +30,11 @@ nonisolated struct TripData: Codable, Hashable, Sendable {
     var searched = ""
     /// The folder closed by itself after the trip once. Open again is for good: it does not close by itself again.
     var closed = false
-    /// All mails with the numbers of the folder were looked for, however old. Of every folder, not only of a trip.
-    var whole = false
     var pack = PackData()
-    private enum CodingKeys: String, CodingKey { case stops, from, to, who, hidden, dropped, seen, not, calendar, unsure, returned, searched, closed, whole, pack }
-    init(stops: [TripStated] = [], from: String = "", to: String = "", who: [String] = [], hidden: [String] = [], dropped: [String] = [], seen: [String] = [], not: Bool = false, calendar: Bool = false, unsure: Bool = false, returned: Bool = false, searched: String = "", closed: Bool = false, whole: Bool = false) {
+    private enum CodingKeys: String, CodingKey { case stops, from, to, who, hidden, dropped, seen, not, calendar, unsure, returned, searched, closed, pack }
+    init(stops: [TripStated] = [], from: String = "", to: String = "", who: [String] = [], hidden: [String] = [], dropped: [String] = [], seen: [String] = [], not: Bool = false, calendar: Bool = false, unsure: Bool = false, returned: Bool = false, searched: String = "", closed: Bool = false) {
         self.stops = stops; self.from = from; self.to = to; self.who = who; self.hidden = hidden; self.dropped = dropped; self.seen = seen; self.not = not
-        self.calendar = calendar; self.unsure = unsure; self.returned = returned; self.searched = searched; self.closed = closed; self.whole = whole
+        self.calendar = calendar; self.unsure = unsure; self.returned = returned; self.searched = searched; self.closed = closed
     }
     init(from d: Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self)
@@ -48,7 +46,7 @@ nonisolated struct TripData: Codable, Hashable, Sendable {
         calendar = try c.decodeIfPresent(Bool.self, forKey: .calendar) ?? false; unsure = try c.decodeIfPresent(Bool.self, forKey: .unsure) ?? false
         returned = try c.decodeIfPresent(Bool.self, forKey: .returned) ?? false
         searched = try c.decodeIfPresent(String.self, forKey: .searched) ?? ""
-        closed = try c.decodeIfPresent(Bool.self, forKey: .closed) ?? false; whole = try c.decodeIfPresent(Bool.self, forKey: .whole) ?? false
+        closed = try c.decodeIfPresent(Bool.self, forKey: .closed) ?? false
         pack = try c.decodeIfPresent(PackData.self, forKey: .pack) ?? PackData()
     }
     /// The new flags are written only when on, so a folder of before reads and writes the same.
@@ -62,7 +60,6 @@ nonisolated struct TripData: Codable, Hashable, Sendable {
         if returned { try c.encode(returned, forKey: .returned) }
         if !searched.isEmpty { try c.encode(searched, forKey: .searched) }
         if closed { try c.encode(closed, forKey: .closed) }
-        if whole { try c.encode(whole, forKey: .whole) }
         if pack != PackData() { try c.encode(pack, forKey: .pack) }
     }
     var text: String { self == TripData() ? "" : (try? JSONEncoder().encode(self)).flatMap { String(data: $0, encoding: .utf8) } ?? "" }

@@ -160,7 +160,7 @@ nonisolated struct FolderCopy: Codable {
         m.sender = r.sender; m.name = r.senderName ?? ""; m.subject = r.subject; m.at = Date(milliseconds: r.at); m.text = r.text; m.hosts = split(r.hosts)
         m.own = r.own ?? false; m.newsletter = r.newsletter ?? false; m.failed = r.failed ?? false; m.fits = r.fits.flatMap(FolderMail.Fits.init); m.number = r.number ?? ""
         m.auto = r.auto ?? false; m.place = r.place.flatMap(FolderMail.Place.init) ?? .waits; m.why = r.why.flatMap(FolderMail.Why.init); m.byPerson = r.byPerson ?? false
-        m.readAt = time(r.readAt); m.read = m.readAt != nil; m.found = time(r.foundAt); m.data = r.data.flatMap { $0.isEmpty ? nil : $0 }; m.look = r.look.flatMap { $0.isEmpty ? nil : $0 }; m.title = r.title.flatMap { $0.isEmpty ? nil : $0 }
+        m.readAt = time(r.readAt); m.read = m.readAt != nil; m.found = r.foundAt == FolderMail.old.milliseconds ? FolderMail.old : time(r.foundAt); m.data = r.data.flatMap { $0.isEmpty ? nil : $0 }; m.look = r.look.flatMap { $0.isEmpty ? nil : $0 }; m.title = r.title.flatMap { $0.isEmpty ? nil : $0 }
         m.termsAt = time(r.termsAt) ?? .distantPast; m.termsWhy = r.termsWhy ?? ""
         m.hintAt = time(r.hintAt) ?? .distantPast
         m.photoKind = r.photoKind ?? ""; m.shows = r.shows ?? ""; m.lookedAt = time(r.lookedAt); m.photoBy = r.photoBy ?? ""

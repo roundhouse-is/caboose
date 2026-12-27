@@ -103,6 +103,12 @@ nonisolated struct FolderTold: Codable, Equatable, Sendable {
     var added: [Int] = []
     /// The newest mail with which the folder was looked through for what a booking lacks, by the entry of the booking, see `FolderWork.lookAhead`.
     var looked: [Int: Int] = [:]
+    /// How often the mails of any age with the numbers of the folder were looked for. At `FolderWork.backTries` that is done.
+    var backTries = 0
+    /// The day of the last such try. Blank for a folder whose first search did it.
+    var backOn = ""
+    /// There were more of them than one look takes, so only the newest are in. The page says so.
+    var backMore = false
 
     private static let most = 40
     private static func newest(_ d: [String: String]) -> [String: String] {
@@ -146,6 +152,7 @@ nonisolated struct FolderTold: Codable, Equatable, Sendable {
         billsAgain = try c.get(.billsAgain, false); kinds = try c.get(.kinds, 0); billsDone = try c.get(.billsDone, false)
         added = try c.get(.added, [])
         looked = try c.get(.looked, [:])
+        backTries = try c.get(.backTries, 0); backOn = try c.get(.backOn, ""); backMore = try c.get(.backMore, false)
     }
     init(_ text: String) { self = (try? JSONDecoder().decode(Self.self, from: Data(text.utf8))) ?? Self() }
     var text: String { self == Self() ? "" : (try? JSONEncoder().encode(self)).map { String(decoding: $0, as: UTF8.self) } ?? "" }
@@ -413,7 +420,7 @@ nonisolated struct FolderRemind: Sendable {
     }
 
     /// The mails that came in since the page was last seen, by their number.
-    private var came: [Int: FolderMail] { Dictionary(s.inside.filter { $0.found != nil && !$0.own && $0.readAt ?? .distantPast > seen ?? .distantPast }.map { ($0.id, $0) }) { a, _ in a } }
+    private var came: [Int: FolderMail] { Dictionary(s.inside.filter { $0.found != nil && $0.found != FolderMail.old && !$0.own && $0.readAt ?? .distantPast > seen ?? .distantPast }.map { ($0.id, $0) }) { a, _ in a } }
 
     /// What a later mail changed and the person has not seen on the page. The next thing the others do is not one of them.
     private var changes: [Nudge] {

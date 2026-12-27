@@ -125,13 +125,15 @@ data class FolderMail(
 ) {
     /** A program sent it as the answer to a mail. A notice or a bill that starts a conversation names none. */
     val answer get() = auto && refs.isNotBlank()
-    /** When the page last got something new from it. */
-    val news get() = when (place) { IN -> readAt; WAITS -> foundAt; else -> 0 }
+    /** When the page last got something new from it. An [OLD] one is no news. */
+    val news get() = if (foundAt == OLD) 0 else when (place) { IN -> readAt; WAITS -> foundAt; else -> 0 }
     val isPaper get() = paper.isNotEmpty()
     /** The person put this paper in. Nobody else has it, so it is not fetched again. */
     val added get() = isPaper && part == 0L
 
     companion object { const val IN = "in"; const val WAITS = "waits"; const val OUT = "out"; const val ATTACHED = "mail"; const val CAMERA = "camera"; const val SHARED = "shared"; const val BILL = "bill"; /** A document or file of Library, kept as its words. */ const val DOC = "doc"
+        /** [foundAt] of a mail of long ago that a later look brought into its folder, and of its papers. */
+        const val OLD = -1L
         /** [why] of a mail while it is read, so a reading that ended with the app shows which mail took it down. */
         const val READING = "reading"
         /** [why] of a mail that could not be read, and nothing in the folder comes from it. */

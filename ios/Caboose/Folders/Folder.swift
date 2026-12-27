@@ -280,8 +280,14 @@ nonisolated struct FolderMail: Codable, Identifiable, Equatable, Sendable {
     /// Of a paper of Your bills, the texts of the payment codes on its pages. Nil when nobody looked for them.
     var codes: [String]?
 
-    /// When the page last got something new from it.
-    var news: Date? { switch place { case .inside: readAt; case .waits: found; case .out: nil } }
+    /// The `found` of a mail of long ago that a later look brought into its folder, and of its papers.
+    static let old = Date(milliseconds: -1)
+
+    /// When the page last got something new from it. An `old` one is no news.
+    var news: Date? {
+        if found == Self.old { return nil }
+        return switch place { case .inside: readAt; case .waits: found; case .out: nil }
+    }
 }
 
 /// One thing that is known, with the sentence it comes from. Everything on the page is drawn from these. `at` is the time of its mail or

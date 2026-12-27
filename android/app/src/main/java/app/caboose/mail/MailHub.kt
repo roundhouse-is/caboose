@@ -134,13 +134,14 @@ class ImapBackend(address: String, private val fakeOpen: (() -> ImapClient)? = n
         return open().use { c ->
             var failed: Throwable? = null
             var timedOut = false
+            var more = false
             val out = ArrayList<Full>()
             var current = cursor
             try {
                 val all = c.examine(folderName(c, "all"))
                 // A kept cursor with the same UIDVALIDITY resumes its UIDs without searching again.
                 val resumed = cursor != null && cursor.uidValidity == all.uidValidity && cursor.pending.isNotEmpty()
-                val uids = if (resumed) cursor!!.pending else c.search(ImapSearch.orCriteria(criteria)).sortedDescending().take(limit)
+                val uids = if (resumed) cursor!!.pending else c.search(ImapSearch.orCriteria(criteria)).also { more = it.size > limit }.sortedDescending().take(limit)
                 if (current == null || !resumed) current = ReadPlan.start(since, all.uidValidity, uids)
                 var pending = uids
                 while (pending.isNotEmpty()) {
@@ -172,7 +173,7 @@ class ImapBackend(address: String, private val fakeOpen: (() -> ImapClient)? = n
                 failed = e
                 timedOut = e is java.net.SocketTimeoutException
             }
-            ReadResult(out, current ?: ReadPlan.start(since, 0, emptyList()), failed, timedOut)
+            ReadResult(out, current ?: ReadPlan.start(since, 0, emptyList()), failed, timedOut, more)
         }
     }
 

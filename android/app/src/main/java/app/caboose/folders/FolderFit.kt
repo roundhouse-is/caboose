@@ -43,6 +43,9 @@ object FolderFit {
         return "fail" in rest && "pass" !in rest
     }
 
+    /** True for a [number] that can be looked for in mails of any age. A year or a short number stands in mails about anything. */
+    fun far(number: String) = number.count(Char::isLetterOrDigit) >= 5
+
     fun has(m: FolderMail, number: String) = FolderCheck.has(m.subject, number) || FolderCheck.has(m.text, number)
 
     /** Where [m] goes for the folder [here], and why when it waits. [others] are the other open folders. */

@@ -319,7 +319,7 @@ nonisolated enum BillCases {
             if let word, c.earlier == nil { c.asked = BillMail.paidOf(word); return c.asUnknown }
             // The day its first paper came to the folder. A paper of a mail came with that mail. One that the person put in is no old mail: they know what it is.
             let from = g.all.compactMap { x in mails[steps[x.id]!.mail] }
-            let found = from.contains(where: \.added) ? nil : from.compactMap { m in m.found ?? m.part.flatMap { p in mails[p]?.found } }.min()
+            let found = from.contains(where: \.added) ? nil : from.compactMap { m in m.found ?? m.part.flatMap { p in mails[p]?.found } }.filter { $0 != FolderMail.old }.min()
             return unknown(c, found: found.map { Day($0, zone) }) ? c.asUnknown : c
         }
         // A paper that may belong to another case is compared with the newest paper of that one. The bill that is still to pay asks, not the receipt that may have paid it.

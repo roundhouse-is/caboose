@@ -12,7 +12,8 @@ class Full(val header: Header, val to: String, val parsed: Parsed, /** The files
 class MailsFound(val mails: List<Pair<Long, Long>>, val inboxOnly: Boolean = false)
 
 /** What one kept pass found, how far it got, and anything that stopped it after some steps finished. */
-data class ReadResult(val mails: List<Full>, val cursor: ReadPlan.Cursor, val error: Throwable? = null, val timedOut: Boolean = false)
+data class ReadResult(val mails: List<Full>, val cursor: ReadPlan.Cursor, val error: Throwable? = null, val timedOut: Boolean = false,
+                      /** More mails fit than were asked for. */ val more: Boolean = false)
 
 /** A live mailbox session. Blocking calls; the caller runs them off the main thread. */
 interface MailBackend {
@@ -52,11 +53,11 @@ interface MailBackend {
 fun MailBackend.collect(criteria: List<String>, limit: Int, cursor: ReadPlan.Cursor? = null, since: String = "",
                         plan: ReadPlan = ReadPlan(), readListHeaders: Boolean = false, onStep: (List<Full>, ReadPlan.Cursor) -> Unit = { _, _ -> }): ReadResult {
     if (this is ImapBackend) return runPass(criteria, limit, cursor, since, plan, readListHeaders, onStep)
-    val got = criteria.flatMap { list("all", it, limit) }.sortedByDescending { it.header.dateMs }
+    val lists = criteria.map { list("all", it, limit) }; val got = lists.flatten().sortedByDescending { it.header.dateMs }
     val start = ReadPlan.start(since, 0, got.map { it.header.uid })
     val done = ReadPlan.done(start, got.map { it.header.uid })
     if (got.isNotEmpty()) onStep(got, done)
-    return ReadResult(got, done)
+    return ReadResult(got, done, more = lists.any { it.size >= limit })
 }
 
 class MailToolException(message: String) : Exception(message)

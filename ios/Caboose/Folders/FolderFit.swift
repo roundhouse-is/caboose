@@ -51,6 +51,9 @@ nonisolated enum FolderFit {
         return rest.contains("fail") && !rest.contains("pass")
     }
 
+    /// Whether a `number` can be looked for in mails of any age. A year or a short number stands in mails about anything.
+    static func far(_ number: String) -> Bool { number.count { $0.isLetter || $0.isNumber } >= 5 }
+
     static func has(_ m: FolderMail, _ number: String) -> Bool { FolderCheck.has(m.subject, number) || FolderCheck.has(m.text, number) }
 
     /// Where `m` goes for the folder `here`, and why when it waits. `others` are the other open folders.

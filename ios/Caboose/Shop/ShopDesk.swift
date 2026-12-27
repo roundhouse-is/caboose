@@ -207,7 +207,7 @@ import SwiftData
                 findResult = FindResult(orders: [], mailCount: 0)
                 return
             }
-            let (rawMails, _) = try await app.mail.desk.look(criteria, perTerm, only: use)
+            let (rawMails, _, _) = try await app.mail.desk.look(criteria, perTerm, only: use)
             let unique = Array(rawMails.grouped(by: { $0.1.id.isBlank ? "\($0.0.id):\($0.1.uid)" : $0.1.id }).map { $0.all[0] }.prefix(maxMails))
 
             let modelName = app.list?.helper ?? app.model(.chat)
