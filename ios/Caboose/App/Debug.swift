@@ -3757,8 +3757,6 @@ enum Debug {
         router.showSettings = true
     }
 
-    /// With `CABOOSE_SEED_RUN_TIMES=demo`: an invented timing record of the last weeks, of every kind and way. With `empty`, none. Opens
-    /// Background runs under About.
     /// A run that was cut while it sent a mail, with its row in Chats.
     static func seedCutStep(app: AppModel, router: Router) {
         guard cutStepSeed else { return }
@@ -3776,6 +3774,8 @@ enum Debug {
         if let look = env["CABOOSE_SEED_THEME"]?.lowercased(), let l = Settings.Look(rawValue: look) { app.settings.look = l }
         router.path = []
     }
+    /// With `CABOOSE_SEED_RUN_TIMES=demo`: an invented timing record of the last weeks, of every kind and way. With `empty`, none. Opens
+    /// Background runs under About.
     static func seedRunTimes(app: AppModel, router: Router) {
         guard let mode = runTimesSeed else { return }
         let now = Date.now, h = 3_600.0, d = 86_400.0

@@ -101,7 +101,11 @@ import SwiftData
         let slot = a.due.flatMap { $0 <= now.addingTimeInterval(way == .shortcut ? 300 : 0) ? $0 : nil }
         if way == .time, slot == nil { return nil }
         // One that asked something ended, so its question stays.
-        for r in a.runs where r.end == .open && !r.asks { r.end = .fault; r.goesOn = nil; r.text = "It was not finished when the next run began." }
+        for r in a.runs where r.end == .open && !r.asks {
+            // What may have been done waits for a look also when nothing goes on with it.
+            let unsure = r.chat.flatMap { app.store.chat($0.uuidString) }?.ordered.contains { $0.steps.contains { $0.state == .unsure } } == true
+            r.end = unsure ? .unsure : .fault; r.goesOn = nil; r.text = "It was not finished when the next run began."
+        }
         let r = AutomationRun(at: now, .running, slot: slot)
         context.insert(r); r.automation = a
         if let slot { a.due = nil; a.exact = way == .shortcut; a.due = a.next(after: max(now, slot)); phone.drop(name(a, slot), false) }

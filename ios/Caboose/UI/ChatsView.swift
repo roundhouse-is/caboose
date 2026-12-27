@@ -363,7 +363,7 @@ struct ChatsView: View {
         let writing = router.isWriting(c)
         let unseen = !writing && c.unseen
         // A run here was cut in a step that may have been done.
-        let look = !writing && runs.contains { $0.last.map { $0.end == .unsure && $0.chat == c.id } == true }
+        let look = !writing && runs.contains { $0.runs.contains { $0.end == .unsure && $0.chat == c.id } }
         let marked = router.lastLeft == .chat(c.id)
         let folderName = ChatListRules.folderName(for: c.id, folders: folders, links: app.links)
         let title = shownTitle(c)

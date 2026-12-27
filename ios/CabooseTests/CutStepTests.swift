@@ -216,6 +216,38 @@ import Testing
         for (code, yes) in [(500, true), (503, true), (429, true), (408, true), (401, false), (404, false), (400, false)] { #expect(ServerError(kind: .refused, code: code, message: "").passes == yes, "\(code)") }
         #expect(ServerError.lost.passes && ServerError(kind: .unreachable, message: "").passes && !ServerError(kind: .refused, code: 429, message: "", service: .credit).passes)
     }
+    /// Stop on the way: it has arrived, and the words do not say that it was only stopped.
+    @Test func whatIsStoppedOnItsWayMayHaveBeenDone() async throws {
+        let s = try StandIn(.call("post__send", Self.mail)), dead = Dead(home()), p = try post(dead), (r, _, _) = try app(s, p), c = ChatModel(r.app), own = p.own
+        p.own = { m, r in guard m == "tools/call" else { return own?(m, r) }; _ = dead.called(r.body); Thread.sleep(forTimeInterval: 0.5); return nil }
+        c.submit("Write to Ada")
+        try await until { !dead.names.isEmpty }
+        c.stop(); await c.wait()
+        let step = try #require(c.entries.flatMap(\.steps).first)
+        #expect(step.state == .unsure && step.result == CutStep.line)
+        #expect(c.entries.last { $0.role == .user }?.kept?.rounds.last?.calls.first?.result == CutStep.told)
+        withExtendedLifetime(p) {}
+    }
+    @Test func whatOnlyReadsIsJustStopped() throws {
+        for c in try #require(vectors("cut-step")["ends"]?.items) {
+            func end(_ person: Bool) -> String {
+                let s = HalfTurn(steps: [Step(id: "1", tool: c["tool"]?.text ?? "", arguments: "{}", state: .running, repeats: c["repeats"]?.flag)]).cut(person: person).steps[0]
+                return s.state == .unsure && s.result == CutStep.line ? "unsure" : [.skipped, .failed].contains(s.state) && s.result == (person ? "Stopped." : CutStep.stopped) ? "stopped" : s.result
+            }
+            #expect(end(true) == c["person"]?.text && end(false) == c["closed"]?.text, "\(c.encoded)")
+        }
+    }
+    /// The next day's run takes the place of one that never went on.
+    @Test func aRunThatTheNextOneReplacesKeepsItsLook() async throws {
+        let next = try StandIn(.words("Nothing to do.")), (r, t, seen, _) = try await killed(in: "send", next), a = try #require(t.all.first), old = try #require(a.last)
+        seen.now += 3_600
+        t.start(a, .person)
+        try await until { a.last.map { $0 !== old && $0.end != .running } == true }
+        #expect(old.end == .unsure && old.goesOn == nil && a.last?.end == .ok && r.app.store.chats == 2)
+    }
+    @Test func anAddressBreaksOnlyInItsPlaces() {
+        #expect(MailCard.breaksIn("Send \"Lunch\" to ada@example.org") == "Send \"Lunch\" to ada@\u{200B}example\u{200B}.org")
+    }
     @Test func aBackupKeepsThatNobodyKnows() {
         let s = [Step(id: "1", tool: "email_send", arguments: "{}", state: .unsure, result: CutStep.line)]
         #expect(BackupWords.json(s)?.contains(#""unsure""#) == true && BackupWords.steps(BackupWords.json(s)).map(\Step.state) == [.unsure])
