@@ -303,6 +303,20 @@ private nonisolated final class DavWeb: URLProtocol, @unchecked Sendable {
     }
 
     /// Red while an Undo without an ETag wrote over what stands on the server by now.
+    /// The name and the start are the same, so only what Caboose wrote tells that somebody wrote there since.
+    @Test func aPlaceANoteOrAnEndOfThePersonIsNotWrittenOver() throws {
+        let start = Date(timeIntervalSince1970: 1_799_330_400)
+        func event(_ edit: (EKEvent) -> Void = { _ in }) -> EKEvent {
+            let e = EKEvent(eventStore: EKEventStore())
+            e.title = "Tea"; e.startDate = start; e.endDate = start + 3_600; e.location = "Café Müller"; e.notes = "Bring cake"; edit(e); return e
+        }
+        func over(_ fields: [String], _ edit: @escaping (EKEvent) -> Void = { _ in }) -> Bool { CalendarChange.written(over: EventBack(was: EventCopy(event()), fields: fields, now: EventCopy(event())), event(edit)) }
+        #expect(!over(["place", "notes", "time"]), "as Caboose wrote it")
+        #expect(over(["place"]) { $0.location = "Hafenstraße 3" } && over(["notes"]) { $0.notes = "Bring cake and tea" } && over(["time"]) { $0.endDate = start + 7_200 })
+        #expect(!over(["time"]) { $0.location = "Hafenstraße 3" }, "a place that Caboose did not write stays by itself")
+        #expect(!CalendarChange.written(over: EventBack(was: EventCopy(event()), fields: ["place"]), event { $0.location = "Hafenstraße 3" }), "an older card does not say")
+    }
+
     @Test func whatSomebodyWroteSinceIsNotWrittenOverWithoutATag() async throws {
         let one = try ics("A place is one new line, and all else stays as it was"), since = one.replacingOccurrences(of: "teal", with: "red")
         web.set(web.path, one)

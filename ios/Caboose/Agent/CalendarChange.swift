@@ -9,6 +9,8 @@ nonisolated struct EventBack: Codable, Equatable, Sendable {
     var id = "", title = "", begin = Date.distantPast
     /// What it was, for an event of this iPhone, and which of it Caboose changed.
     var was: EventCopy?, fields: [String] = [], all = false
+    /// What it was after the change, for an event of this iPhone. Nil on a card of an older version.
+    var now: EventCopy?
     /// For an event of an account: where it is, and its text as the server had it.
     var account = 0, calendar = "", href = "", etag = "", uid = "", ics = ""
 }
@@ -263,7 +265,16 @@ enum CalendarChange {
             try store.commit()
         } catch { store.reset(); throw error is ToolFault ? error : failed }
         // A day that got an event of its own has another name now.
-        return did.map { e, b in var b = b; if b.how == .changed { b.id = e.eventIdentifier ?? b.id }; return b }
+        return did.map { e, b in var b = b; if b.how == .changed { b.id = e.eventIdentifier ?? b.id; b.now = EventCopy(e) }; return b }
+    }
+    /// Whether somebody wrote since over what Caboose changed. Undo would put its old place or note over theirs.
+    nonisolated static func written(over b: EventBack, _ e: EKEvent) -> Bool {
+        guard let now = b.now else { return false }
+        func same(_ x: String?, _ y: String) -> Bool { (x ?? "").trimmingCharacters(in: .whitespacesAndNewlines) == y.trimmingCharacters(in: .whitespacesAndNewlines) }
+        // The end of a whole day has another clock time once the calendar has it.
+        func same(_ x: Date, _ y: Date) -> Bool { e.isAllDay ? Calendar.current.isDate(x, inSameDayAs: y) : abs(x.timeIntervalSince(y)) < 60 }
+        return b.fields.contains("place") && !same(e.location, now.place) || b.fields.contains("notes") && !same(e.notes, now.notes)
+            || b.fields.contains("time") && (e.isAllDay != now.allDay || !b.all && !same(e.endDate, now.end))
     }
     /// Sets what is not the same in `now`, and says what that was.
     nonisolated static func change(_ e: EKEvent, _ was: Occurrence, _ now: Occurrence, all: Bool) -> [String] {
@@ -297,7 +308,7 @@ enum CalendarChange {
         store.reset()
         do {
             if b.how == .changed {
-                guard let e = find(b.id, b.title, b.begin) else { return false }
+                guard let e = find(b.id, b.title, b.begin), !written(over: b, e) else { return false }
                 if b.fields.contains("title") { e.title = was.title }
                 if b.fields.contains("place") { e.location = was.place.isEmpty ? nil : was.place }
                 if b.fields.contains("notes") { e.notes = was.notes.isEmpty ? nil : was.notes }
