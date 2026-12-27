@@ -32,6 +32,8 @@ permissions:
 jobs:
   # Which parts a pull request or a push touches. When that cannot be told, every job runs.
   changes:
+    # A copy of the repository has no use for the run of the night. The jobs that need this one are then left out too.
+    if: ${{ github.event_name != 'schedule' || github.repository == 'roundhouse-is/caboose' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
@@ -67,6 +69,7 @@ jobs:
 
   hygiene:
     name: hooks, docs and site
+    if: ${{ github.event_name != 'schedule' || github.repository == 'roundhouse-is/caboose' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -109,7 +112,7 @@ jobs:
   # of the Kotlin daemon full: runs took half an hour, then failed with "GC overhead limit exceeded".
   android:
     needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.android != 'false' }}
+    if: ${{ !cancelled() && needs.changes.result != 'skipped' && needs.changes.outputs.android != 'false' }}
     strategy:
       fail-fast: false
       matrix:
@@ -160,7 +163,7 @@ jobs:
   # Rust, because the Kotlin calls are in the tree. This one checks that they and the licences are up to date.
   line:
     needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.line != 'false' }}
+    if: ${{ !cancelled() && needs.changes.result != 'skipped' && needs.changes.outputs.line != 'false' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -200,7 +203,7 @@ jobs:
   ios:
     needs: changes
     if: >-
-      ${{ !cancelled() && needs.changes.outputs.ios != 'false'
+      ${{ !cancelled() && needs.changes.result != 'skipped' && needs.changes.outputs.ios != 'false'
       && (!github.event.repository.private || github.event_name == 'workflow_dispatch') }}
     # The machine and the Xcode of the build-ios job in release.yml, so the tests compile what ships. Xcode 26
     # refuses Swift that Xcode 27 takes, such as a memberwise init beside a private stored property.
@@ -384,7 +387,7 @@ jobs:
   # that nothing of it changed, or for the iPhone in a private repository. Both flavors have to pass: the
   # result of `android` is a success only when every one of its jobs is.
   gate:
-    if: always()
+    if: ${{ always() && (github.event_name != 'schedule' || github.repository == 'roundhouse-is/caboose') }}
     needs: [changes, hygiene, android, ios, line]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
