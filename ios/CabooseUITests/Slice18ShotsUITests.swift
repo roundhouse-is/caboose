@@ -88,10 +88,12 @@ final class Slice18ShotsUITests: ScreenTest {
         back()
         tap("About me")
         let shoe = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Shoe size is 43'")).firstMatch
-        for _ in 0..<6 where !shoe.exists { app.swipeUp() }
-        XCTAssert(shoe.exists)
-        for _ in 0..<6 { app.swipeDown() }
         lightAndDark { shot("memory-many-\($0)-\(size)") }
+        // The page has the newest of a topic, and Show all has the rest.
+        tap("Show all 5")
+        for _ in 0..<6 where !shoe.waitForExistence(timeout: 2) { app.swipeUp(velocity: .slow) }
+        XCTAssert(shoe.exists)
+        lightAndDark { shot("memory-many-all-\($0)-\(size)") }
     }
 
     func testEmptyNormal() { empty("normal") }
