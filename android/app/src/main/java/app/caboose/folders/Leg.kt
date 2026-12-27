@@ -102,7 +102,7 @@ data class Leg(
             else -> coverQuote
         }
         return n.copy(number = n.number.ifEmpty { number }, name = n.name.ifEmpty { name }, booking = if (both) "$booking, ${n.booking}" else n.booking.ifEmpty { booking }, from = from.with(n.from), to = to.with(n.to),
-            end = n.end.ifEmpty { if (sameStart || type == STAY) end else "" }, boards = n.boards.ifEmpty { if (sameStart) boards else "" }, closes = n.closes.ifEmpty { if (sameStart) closes else "" },
+            end = if (n.end.isEmpty()) (if (sameStart || type == STAY) end else "") else FolderState.held(end, n.end), boards = n.boards.ifEmpty { if (sameStart) boards else "" }, closes = n.closes.ifEmpty { if (sameStart) closes else "" },
             people = if (both) people + n.people else if (n.people.isEmpty()) people else n.people.map { p -> if (p.seat.isNotEmpty()) p else p.copy(seat = people.firstOrNull { plain(it.name) == plain(p.name) }?.seat.orEmpty()) },
             notCovered = keepCover, coverQuote = quote)
     }

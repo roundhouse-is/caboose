@@ -645,12 +645,12 @@ class FolderWork(
      */
     suspend fun branches(id: Long, web: RentalBranch.Web) {
         val f = dao.one(id)?.takeIf { it.kind == Folder.TRIP && it.state == Folder.KEPT } ?: return
-        val s = FolderState(dao.mailsOnce(f.id), dao.entriesOnce(f.id), zone)
+        val all = dao.entriesOnce(f.id); val s = FolderState(dao.mailsOnce(f.id), all, zone); val plans = all.associate { it.id to it.plan }
         val today = Instant.ofEpochMilli(clock()).atZone(zone).toLocalDate()
-        for (st in FolderTrip.of(s, zone, least = 1, doubts = false)?.stops.orEmpty().filter { RentalBranch.wanted(it.leg, it.entry) }.distinctBy { it.entry.id }) {
+        for (st in FolderTrip.of(s, zone, least = 1, doubts = false)?.stops.orEmpty().filter { RentalBranch.wanted(it.leg, it.entry) && s.place(it.entry)?.on.isNullOrEmpty() }.distinctBy { it.entry.id }) {
             val p = RentalBranch.find(st.leg.name, RentalBranch.town(st.leg), s.mail(st.entry)?.sender?.let(Mime::domain).orEmpty(), today, web)
             writing.withLock {
-                val e = dao.entriesOnce(id).firstOrNull { it.id == st.entry.id && it.kind == Leg.KIND && it.plan == st.entry.plan } ?: return@withLock
+                val e = dao.entriesOnce(id).firstOrNull { it.id == st.entry.id && it.kind == Leg.KIND && it.plan == plans[it.id] } ?: return@withLock
                 dao.updateEntries(listOf(e.copy(place = TripPlace.text(p))))
             }
         }

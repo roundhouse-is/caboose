@@ -627,6 +627,19 @@ class TripFaultsTest {
         override suspend fun coords(address: String): Pair<Double, Double>? = null
     }
 
+    @Test fun theDeskOfARentalToldInPartsIsLookedUpOnce() = runBlocking {
+        val now = base; val dao = FakeFolders()
+        val fid = dao.insert(Folder(name = "Car trip", state = Folder.KEPT, kind = Folder.TRIP, createdAt = now, checkedAt = now, said = Folder.NONE))
+        fun mail(n: Long, at: Long) = FolderMail(folderId = fid, account = "1", box = "all", uid = n, sender = "desk@cars.example", senderName = "Kestrel Cars", subject = "Rental", at = at, text = "Your rental.", place = FolderMail.IN, readAt = at)
+        val a = dao.insertMail(mail(1, now)); val b = dao.insertMail(mail(2, now + 1))
+        // The reading of the newer part took the town for the company, so its plan is not shown as it is stored.
+        dao.insertEntries(listOf(legEntry(1, a, now, "2027-03-18T10:00", Leg(type = Leg.CAR, name = "Kestrel Cars", from = Spot("Brightwater"), end = "2027-03-20T10:00")),
+            legEntry(2, b, now + 1, "2027-03-18", Leg(type = Leg.CAR, name = "Brightwater", booking = "KC-88214", from = Spot("Brightwater")))).map { it.copy(folderId = fid) })
+        val web = RecordingWeb(); val w = FolderWork(dao, { emptyList() }, { FolderModel(8_000) { _, _ -> "{}" } }, { now }, zone, "English")
+        w.branches(fid, web); w.branches(fid, web)
+        assertEquals(1, web.asked.size)
+    }
+
     @Test fun doubtfulBookingsStayOutOfBranchLookupAndCalendarExport() = runBlocking {
         val now = base
         val dao = FakeFolders()

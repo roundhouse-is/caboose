@@ -176,6 +176,9 @@ class FolderState(val mails: List<FolderMail>, private val all: List<FolderEntry
         return if (e.id !in free) setOf(e.id) else entries.filter { it.id in free && Leg.of(it)?.type == Leg.CAR && holds(it) == head }.map { it.id }.toSet() + e.id
     }
 
+    /** The place that was looked up for the booking [e], also for another part of its rental: the newest that has an address. */
+    fun place(e: FolderEntry): TripPlace? = parts(e).let { ids -> chain(e).filter { it.id in ids }.mapNotNull { TripPlace.of(it.place) } }.let { l -> l.lastOrNull { it.address.isNotEmpty() } ?: l.lastOrNull() }
+
     /**
      * What [e] took the place of, when that said something else. A step is only the same thing told anew when it is of the same side and its
      * mail gave no other step of that side: else the old one was about something else.

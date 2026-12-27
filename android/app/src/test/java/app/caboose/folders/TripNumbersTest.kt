@@ -1,9 +1,11 @@
 package app.caboose.folders
 
+import app.caboose.calendar.MomentCard
 import kotlinx.serialization.json.*
 import org.junit.Assert.*
 import org.junit.Test
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.ZoneId
 
 /** The cases in trip-numbers.json, which the iPhone app reads too. */
@@ -27,11 +29,12 @@ class TripNumbersTest {
     private fun rows(l: List<NumberLine>) = l.map { listOf(it.label, it.value, it.look.name.lowercase()) }
     private fun want(a: JsonArray?) = a.orEmpty().map { r -> r.jsonArray.map { it.jsonPrimitive.content } }
 
+    private fun plans(t: JsonObject, mails: List<FolderMail>) = t.l("plans").map { p -> FolderEntry(id = p.s("id").toLong(), folderId = 1, kind = Leg.KIND, value = p.s("start"), quote = p.s("start"), sourceId = p.s("mail").toLong(), at = at(mails, p),
+        plan = json.decodeFromJsonElement<Leg>(p["leg"]!!).text, fix = if (p["mine"] != null) FolderEntry.MINE else "", was = p.s("was"), place = p["place"]?.toString().orEmpty()) }
+
     private fun check(c: JsonObject, settled: Boolean): List<String> {
         val t = c["trip"]!!.jsonObject; val mails = mails(t); val wrong = ArrayList<String>()
-        val plans = t.l("plans").map { p -> FolderEntry(id = p.s("id").toLong(), folderId = 1, kind = Leg.KIND, value = p.s("start"), quote = p.s("start"), sourceId = p.s("mail").toLong(), at = at(mails, p), plan = json.decodeFromJsonElement<Leg>(p["leg"]!!).text,
-            fix = if (p["mine"] != null) FolderEntry.MINE else "", was = p.s("was")) }
-        val read = plans + numbers(t, mails)
+        val read = plans(t, mails) + numbers(t, mails)
         val state = FolderState(mails, if (settled) FolderState.settle(read, mails, zone) else read, zone)
         val trip = FolderTrip.of(state, zone, least = 1)!!
         fun same(what: String, want: Any?, got: Any?) { if (want != got) wrong += "${c.s("id")} $what: want $want, got $got" }
@@ -59,6 +62,25 @@ class TripNumbersTest {
 
     /** Stored entries as they are, so a folder that was read before comes out right without a new reading. */
     @Test fun aNumberStandsUnderTheCompanyThatSentIt() { val wrong = doc.l("cases").flatMap { check(it, settled = true) }; assertTrue(wrong.joinToString("\n"), wrong.isEmpty()) }
+
+    /** What each part of a rental knows is on its card, whichever part came last. */
+    @Test fun aJoinedRentalKeepsWhatEachPartKnows() {
+        val wrong = ArrayList<String>(); assertTrue(doc.l("cards").isNotEmpty())
+        for (c in doc.l("cards")) {
+            val t = c["trip"]!!.jsonObject; val mails = mails(t); val state = FolderState(mails, FolderState.settle(plans(t, mails), mails, zone), zone)
+            val trip = FolderTrip.of(state, zone, least = 1)!!; val terms = AgreementTerms.of(state.given, mails, zone)
+            for (w in c.l("at")) {
+                val now = LocalDateTime.parse(w.s("now")).atZone(zone); val card = MomentCard.of(trip, terms, now.toInstant(), now.toLocalDate())
+                fun same(k: String, got: Any?) { if (w.s(k) != "$got") wrong += "${c.s("id")} ${w.s("now")} $k: want ${w.s(k)}, got $got" }
+                if (card == null) { wrong += "${c.s("id")}: no card"; continue }
+                same("title", card.title); same("time", card.time.orEmpty()); same("company", card.company); same("address", card.address); same("phone", card.phone)
+                same("hours", card.hours); same("booking", card.booking); same("found", card.found); same("count", FolderShelfRules.todayCount(state, now.toLocalDate()))
+                if (w["times"]!!.jsonArray.map { it.jsonPrimitive.content } != card.times) wrong += "${c.s("id")} times: ${card.times}"
+                if (w["sources"]!!.jsonArray.map { it.jsonPrimitive.long }.toSet() != card.sources.toSet()) wrong += "${c.s("id")} sources: ${card.sources}"
+            }
+        }
+        assertTrue(wrong.joinToString("\n"), wrong.isEmpty())
+    }
 
     /** One rental told by two mails is one row, so Take it out takes both parts and Undo brings both back. */
     @Test fun aJoinedRentalIsTakenOutWhole() = kotlinx.coroutines.runBlocking {

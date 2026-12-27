@@ -243,7 +243,7 @@ class FolderTrip private constructor(internal val state: FolderState, val stops:
             if (stops.size < least) return null
             val known = stops.flatMap { listOf(it.leg.from, it.leg.to) }.filter { it.zone.isNotEmpty() && it.name.isNotEmpty() }
             fun zoned(s: Spot, more: String): Spot = if (s.zone.isNotEmpty() || !s.known && more.isEmpty()) s else s.copy(zone = known.filter { k -> names(k.name).any { n -> holds("${s.name} ${s.address} $more", n) } }.map { it.zone }.distinct().singleOrNull().orEmpty())
-            val paths = stops.map { s -> found(s.entry, s.leg).let { l -> l.copy(from = zoned(l.from, if (l.moves) "" else l.name), to = zoned(l.to, "")) } }
+            val paths = stops.map { s -> returned(found(state, s.entry, s.leg)).let { l -> l.copy(from = zoned(l.from, if (l.moves) "" else l.name), to = zoned(l.to, "")) } }
             return FolderTrip(state, stops.mapIndexed { i, s ->
                 val l = paths[i]
                 val done = state.coverSteps.any { e -> state.stepDone(e) && CoverPart.of(e.plan)?.let { coverPart(it, s.start, l) } == true }
@@ -253,11 +253,14 @@ class FolderTrip private constructor(internal val state: FolderState, val stops:
             }, home)
         }
         /** A rental's branch with the address that [RentalBranch] found, while no mail gives one. */
-        private fun found(e: FolderEntry, l: Leg): Leg {
+        private fun found(state: FolderState, e: FolderEntry, l: Leg): Leg {
             if (l.type != Leg.CAR || l.from.address.isNotEmpty()) return l
-            val p = TripPlace.of(e.place)?.takeIf { it.address.isNotEmpty() } ?: return l
+            val p = state.place(e)?.takeIf { it.address.isNotEmpty() } ?: return l
             return l.copy(from = l.from.copy(name = l.from.name.ifEmpty { p.at }, address = p.address, hours = l.from.hours.ifEmpty { p.hours }, site = p.site, seen = p.on, lat = p.lat, lon = p.lon))
         }
+        /** A rental that goes back to the desk where it began: what is known of that desk counts for the return too. Hours that were looked up stay with the address that was looked up. */
+        private fun returned(l: Leg): Leg = if (l.type != Leg.CAR || !BookingTerms.oneDesk(l.to, l.from)) l else
+            l.copy(to = l.to.copy(phone = l.to.phone.ifEmpty { l.from.phone }, hours = l.to.hours.ifEmpty { if (l.from.site.isEmpty()) l.from.hours else "" }, zone = l.to.zone.ifEmpty { l.from.zone }))
         /** "Lisbon Airport" is in Lisbon, so a hotel with that town in its address has the same clocks. */
         private fun names(s: String): List<String> = generateSequence(s.split(' ', '-', '/').filter { it.isNotEmpty() }) { it.dropLast(1) }.takeWhile { it.isNotEmpty() }.map { it.joinToString(" ") }.filter { it.length >= 4 }.toList()
         private fun holds(text: String, name: String) = Regex("(?<!\\p{L})${Regex.escape(name)}(?!\\p{L})", RegexOption.IGNORE_CASE).containsMatchIn(text)

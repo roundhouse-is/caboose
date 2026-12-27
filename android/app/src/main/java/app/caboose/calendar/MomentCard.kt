@@ -11,7 +11,6 @@ import app.caboose.folders.RentalBranch
 import app.caboose.folders.Rider
 import app.caboose.folders.Spot
 import app.caboose.folders.Stop
-import app.caboose.folders.TripPlace
 import app.caboose.folders.Zones
 import java.time.Duration
 import java.time.Instant
@@ -223,7 +222,7 @@ object MomentCard {
         val company = if (leg.moves) "" else near.pick { m -> m.stop.leg.name.ifBlank { if (leg.type == Leg.STAY || leg.type == Leg.CAR) spot(m).name else "" } }
         val places = near.map { spot(it).shown }.filter { it.isNotBlank() }
         // Opening hours that were looked up belong to the address that was looked up.
-        fun hours(m: Moment) = spot(m).hours.takeUnless { at?.site == "" && spot(m).site.isNotEmpty() && it == TripPlace.of(m.stop.entry.place)?.hours }.orEmpty()
+        fun hours(m: Moment) = spot(m).hours.takeUnless { at?.site == "" && spot(m).site.isNotEmpty() && it == trip.state.place(m.stop.entry)?.hours }.orEmpty()
         val title = title(g.first)
         val change = if (g.first.role == "departure") trip.change(stop) else null
         val (bring, deposit) = BookingTerms.termsFor(stops, trip, terms.agreements)
@@ -238,7 +237,7 @@ object MomentCard {
             bring = if (leg.type == Leg.CAR && g.first.ends) emptyList() else bring,
             gateLine = if (leg.moves) details(spot(g.first), leg.type == Leg.FLIGHT) else "", coverLine = if (g.first.role == "departure") stop.coverLine else "",
             doubtful = g.doubtful, entryId = stop.entry.id, folderId = stop.entry.folderId, legType = leg.type,
-            sources = stops.map { it.entry.id }, mails = stops.flatMap(trip::mails).toSet(),
+            sources = stops.flatMap { s -> listOf(s.entry.id) + trip.state.parts(s.entry).sorted() }.distinct(), mails = stops.flatMap(trip::mails).toSet(),
             fuel = if (leg.type == Leg.CAR && g.first.ends) BookingTerms.fuel(stops, trip, terms.agreements) else "",
             role = g.first.role, at = g.begins, past = past(trip, g),
             zoneId = if (g.first.role == "arrival" || g.first.ends) leg.last.zone else leg.from.zone, gateCloses = if (g.first.role == "departure") near.pick { it.stop.leg.closes }.removePrefix("T") else "",

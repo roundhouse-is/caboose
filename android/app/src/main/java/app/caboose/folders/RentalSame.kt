@@ -39,9 +39,11 @@ object RentalSame {
             if (group.size < 2 || group.indices.any { i -> (i + 1 until group.size).any { apart(group[i], group[it], cars) } }) continue
             val head = group.filter { it.e.mine }.let { m -> if (m.size > 1) null else m.singleOrNull() ?: group.maxWith(compareBy({ it.e.at }, { it.e.id })) } ?: continue
             val whole = group.filter { it.last != null }.maxWithOrNull(compareBy({ it.e.at }, { it.e.id }))
+            // The one with the return can have the day alone, and another part the time of that day.
+            val start = if (whole == null || FolderCheck.time(whole.e.value) != null) whole?.e?.value else group.filter { it.day == whole.day && !it.e.mine && FolderCheck.time(it.e.value) != null }.maxWithOrNull(compareBy({ it.e.at }, { it.e.id }))?.e?.value ?: whole.e.value
             for (c in group) {
                 // One without the return has the start of the paper at most, and another start would take the return away, see [Leg.with].
-                val value = if (whole != null && c.last == null && !c.e.mine) whole.e.value else c.e.value
+                val value = if (start != null && (c.last == null || c === whole) && !c.e.mine) start else c.e.value
                 // The person moved the start, and only another part has the return.
                 val plan = if (c.e.mine && c.leg.end.isEmpty() && whole != null && whole.last!! > c.day) c.leg.copy(end = whole.leg.end).text else now.getValue(c.e.id).plan
                 now[c.e.id] = now.getValue(c.e.id).copy(value = value, plan = plan, replacedBy = head.e.id.takeIf { c !== head })
@@ -60,7 +62,7 @@ object RentalSame {
     private fun apart(a: Car, b: Car, cars: List<Car>): Boolean {
         if (!meet(a.day, a.last, b.day, b.last) && !(a.was != null && meet(a.was, null, b.day, b.last)) && !(b.was != null && meet(a.day, a.last, b.was, null))) return true
         // A mail and its paper came at one time, so neither is the newer word: what they tell differently is asked, see [Ahead].
-        if (a.e.at == b.e.at) { if (FolderCheck.time(a.e.value)?.let { t -> FolderCheck.time(b.e.value)?.let { it != t } } == true || BookingTerms.twoPlaces(a.leg.from, b.leg.from)) return true }
+        if (a.e.at == b.e.at) { if (otherTime(a.e.value, b.e.value) || a.last != null && b.last != null && (a.last != b.last || otherTime(a.leg.end, b.leg.end)) || BookingTerms.twoPlaces(a.leg.from, b.leg.from) || BookingTerms.twoPlaces(a.leg.to, b.leg.to)) return true }
         else if (Leg.rank(a.e, b.e) > 0) return true
         if (!BookingTerms.sameBooking(a.leg.booking, b.leg.booking) && (BookingTerms.twoPlaces(a.leg.from, b.leg.from) || others(a.leg, b.leg))) return true
         if (a.leg.name.isNotEmpty() && b.leg.name.isNotEmpty() && !Firm.alike(a.leg.name, b.leg.name)) return true
@@ -68,6 +70,8 @@ object RentalSame {
         if (a.e.source == b.e.source && a.e.sourceId == b.e.sourceId) return a.day != b.day || a.leg.name.isEmpty() == b.leg.name.isEmpty() || a.numbers.isEmpty() == b.numbers.isEmpty()
         return a.numbers.isNotEmpty() && b.numbers.isNotEmpty() && !BookingTerms.sameBooking(a.leg.booking, b.leg.booking) && !names(a, b, cars) && !names(b, a, cars)
     }
+
+    private fun otherTime(a: String, b: String): Boolean { val x = FolderCheck.time(a); val y = FolderCheck.time(b); return x != null && y != null && x != y }
 
     /** True when a rental from [a] to [x] and one from [b] to [y] share days. One without a return has only its start. */
     private fun meet(a: LocalDate, x: LocalDate?, b: LocalDate, y: LocalDate?): Boolean =
