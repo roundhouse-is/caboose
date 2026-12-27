@@ -299,6 +299,46 @@ private nonisolated final class DavWeb: URLProtocol, @unchecked Sendable {
         #expect(e.startDate == ms("2027-01-04T20:00") && e.endDate == ms("2027-01-04T21:30"), "the first day of a series moves by its clock")
     }
 
+    /// Red while a server that gives no ETag after a write made an Undo that could only fail.
+    @Test func whatWasAddedWithoutATagIsTakenOutUnlessItChangedSince() async throws {
+        for changed in [false, true] {
+            DavWeb.clear(); web.tells = false
+            let cal = try #require(desk.entries.first), call = try #require(Arguments(#"{"events":[{"title":"Müller","start":"2036-12-28T10:00","end":"2036-12-28T11:00"}]}"#))
+            let ids = try await desk.addRemote(EventPlan(call), in: cal.calendar, account: cal.accountId, calendarName: "Work"), path = try #require(web.events.keys.first)
+            if changed { web.set(path, web.events[path]!.replacingOccurrences(of: "END:VEVENT", with: "ATTENDEE:mailto:lena@post.example\r\nEND:VEVENT")) }
+            #expect(await Phone.takeBack(ids) == !changed)
+            #expect(web.events.isEmpty == !changed)
+        }
+    }
+
+    /// 0.20.0 said "Added" of a changed event too. The way back of an account's event was in memory only, so an old receipt has none and asks no server.
+    @Test func aReceiptFromBeforeTheStartTakesNothingOutOfAnAccount() async {
+        web.set("/home/work/band.ics", "BEGIN:VEVENT\r\nUID:band-1\r\nEND:VEVENT\r\n")
+        for name in ["band.ics", "38c274c8-067e-49da-970a-914dbd2e67ec_caboose.ics"] {
+            let ids = ["caldav:1:https://imap.post.example/home/work/\(name)"]
+            #expect(await !Phone.canTakeBack(ids))
+            #expect(await !Phone.takeBack(ids))
+        }
+        #expect(web.writes.isEmpty && web.events.count == 1)
+    }
+
+    /// Red while Undo on a card took out an event that repeats by now. Runs where the simulator may read the calendar.
+    @Test(.enabled(if: CalendarRead.allowed)) func anEventOfTheIPhoneStaysOnceItIsMoreThanWasAdded() async throws {
+        let name = "Lunch \(UUID().uuidString.prefix(8))", store = EKEventStore()
+        var ids: [String] = []
+        _ = try await Phone.addEvents(try #require(Arguments(#"{"events":[{"title":"\#(name)","start":"2027-01-06T12:30","end":"2027-01-06T13:30"}]}"#))) { ids = $0 }
+        let e = try #require(store.event(withIdentifier: ids[0]))
+        e.addRecurrenceRule(EKRecurrenceRule(recurrenceWith: .weekly, interval: 1, end: .init(occurrenceCount: 4)))
+        try store.save(e, span: .futureEvents)
+        let id = try #require(e.eventIdentifier)
+        #expect(await !Phone.takeBack([id]))
+        store.reset()
+        let still = try #require(store.event(withIdentifier: id))
+        still.recurrenceRules?.forEach { still.removeRecurrenceRule($0) }
+        try store.save(still, span: .futureEvents)
+        #expect(await Phone.takeBack([try #require(still.eventIdentifier)]))
+    }
+
     /// Runs where the simulator may read the calendar, see `CalendarReadTests`.
     @Test(.enabled(if: CalendarRead.allowed)) func theCalendarOfTheIPhoneIsAsItWasAfterUndo() async throws {
         let store = EKEventStore(), home = EKCalendar(for: .event, eventStore: store), c = Calendar.current

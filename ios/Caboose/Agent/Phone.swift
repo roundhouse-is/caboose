@@ -101,6 +101,12 @@ enum Phone {
         let all = ids.compactMap(find).map(Made.init)
         guard !all.isEmpty else { return false }
         let gone = (try? await CalendarRead.bounded {
+            // Other people and repeats are never from Caboose, so such an event is the person's own by now. What was held may be older than that.
+            let own = all.contains { m in
+                _ = m.event.refresh()
+                return m.event.hasRecurrenceRules || m.event.isDetached || m.event.attendees?.contains { !$0.isCurrentUser } == true
+            }
+            if own { return false }
             do {
                 for m in all { try events.remove(m.event, span: .thisEvent, commit: false) }
                 try events.commit()

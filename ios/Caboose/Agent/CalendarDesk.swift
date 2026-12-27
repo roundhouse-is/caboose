@@ -372,7 +372,9 @@ nonisolated enum CalendarLabels {
                 written.append(done)
                 let eventId = "caldav:\(id):\(done.href)"
                 made.append(eventId)
-                let href = done.href, etag = done.etag, user = cred.0, pass = cred.1, client = self.client
+                // A server that does not say the tag is asked, or Undo could not tell whether somebody changed the event since.
+                let found = done.etag.isEmpty ? try? await asked(id, began, at, alone: alone) { try await client.find(calendar: calendar, uid: uid, user: cred.0, password: cred.1, hosts: hosts) } : nil
+                let href = done.href, etag = found.flatMap { Ical.uidOf($0.ics) == uid ? $0.etag : nil } ?? done.etag, user = cred.0, pass = cred.1, client = self.client
                 Phone.registerRemote(eventId, uid: uid) { (try? await self.asked(id, began, at) { try await client.delete(href: href, etag: etag, user: user, password: pass, hosts: hosts) }) != nil }
             }
         } catch let e as CalDavFault {
