@@ -1,0 +1,297 @@
+{
+ "about": "Pages whose article is hard to find. In html, each key of repeat stands for its text that many times. judgedStarts: how the words shown to the decision model begin. running: the characters of running text in a text.",
+ "cases": [
+  {
+   "name": "iconNeverClosed",
+   "html": "<html><head><title>Harbour news</title></head><body><div><div class=\"follow\"><a href=\"/m\"><svg viewBox=\"0 0 16 16\"><path d=\"M3 1A1 1 0 0 1 1 3\"></a><a href=\"/n\">Follow</a></div></div><div class=\"post\"><h1>The new ferry</h1><p>The ferry to the island runs again from Monday, and it carries forty people and their bikes on each trip across the bay.</p><p>The old boat went to the museum in spring, where visitors can walk on its deck and see the engine that drove it for sixty years.</p><p>The harbour office says that the crossing takes twelve minutes, three fewer than before, because the new hull is lighter.</p><p>A ticket costs four euros, and children under six travel free when they come with an adult who has a ticket of their own.</p><p>In winter the last boat leaves at six in the evening, and the office will look at the hours again once the season is over.</p></div></body></html>",
+   "has": [
+    "The ferry to the island runs again from Monday, and it carries forty people and their bikes on each trip across the bay.",
+    "In winter the last boat leaves at six in the evening, and the office will look at the hours again once the season is over."
+   ],
+   "hasNot": []
+  },
+  {
+   "name": "iconNeverClosedBeforeParagraph",
+   "html": "<html><head><title>Harbour news</title></head><body><div class=\"post\"><h1>The new ferry</h1><svg viewBox=\"0 0 16 16\"><path d=\"M3 1\"/><p>The ferry to the island runs again from Monday, and it carries forty people and their bikes on each trip across the bay.</p><p>The old boat went to the museum in spring, where visitors can walk on its deck and see the engine that drove it for sixty years.</p><p>The harbour office says that the crossing takes twelve minutes, three fewer than before, because the new hull is lighter.</p><p>A ticket costs four euros, and children under six travel free when they come with an adult who has a ticket of their own.</p><p>In winter the last boat leaves at six in the evening, and the office will look at the hours again once the season is over.</p></div></body></html>",
+   "has": [
+    "The ferry to the island runs again from Monday, and it carries forty people and their bikes on each trip across the bay.",
+    "In winter the last boat leaves at six in the evening, and the office will look at the hours again once the season is over."
+   ],
+   "hasNot": []
+  },
+  {
+   "name": "hiddenPartNeverClosed",
+   "html": "<html><head><title>Harbour news</title></head><body><div class=\"top\"><span hidden>Not for you</div><div class=\"post\"><h1>The new ferry</h1><p>The ferry to the island runs again from Monday, and it carries forty people and their bikes on each trip across the bay.</p><p>The old boat went to the museum in spring, where visitors can walk on its deck and see the engine that drove it for sixty years.</p><p>The harbour office says that the crossing takes twelve minutes, three fewer than before, because the new hull is lighter.</p><p>A ticket costs four euros, and children under six travel free when they come with an adult who has a ticket of their own.</p><p>In winter the last boat leaves at six in the evening, and the office will look at the hours again once the season is over.</p></div></body></html>",
+   "has": [
+    "The ferry to the island runs again from Monday, and it carries forty people and their bikes on each trip across the bay.",
+    "In winter the last boat leaves at six in the evening, and the office will look at the hours again once the season is over."
+   ],
+   "hasNot": [
+    "Not for you"
+   ]
+  },
+  {
+   "name": "headNeverClosed",
+   "html": "<html><head><title>Harbour news</title><meta name=\"a\" content=\"b\"><script>var a = 1;</script><body><div><h1>The new ferry</h1><p>The ferry to the island runs again from Monday, and it carries forty people and their bikes on each trip across the bay.</p><p>The old boat went to the museum in spring, where visitors can walk on its deck and see the engine that drove it for sixty years.</p><p>The harbour office says that the crossing takes twelve minutes, three fewer than before, because the new hull is lighter.</p><p>A ticket costs four euros, and children under six travel free when they come with an adult who has a ticket of their own.</p><p>In winter the last boat leaves at six in the evening, and the office will look at the hours again once the season is over.</p></div></body></html>",
+   "has": [
+    "The ferry to the island runs again from Monday, and it carries forty people and their bikes on each trip across the bay.",
+    "In winter the last boat leaves at six in the evening, and the office will look at the hours again once the season is over."
+   ],
+   "hasNot": [
+    "var a"
+   ]
+  },
+  {
+   "name": "tagInsideScript",
+   "html": "<html><head><title>Harbour news</title></head><body><script>var end = \"</b\" + x;</script><div class=\"post\"><h1>The new ferry</h1><p>The ferry to the island runs again from Monday, and it carries forty people and their bikes on each trip across the bay.</p><p>The old boat went to the museum in spring, where visitors can walk on its deck and see the engine that drove it for sixty years.</p><p>The harbour office says that the crossing takes twelve minutes, three fewer than before, because the new hull is lighter.</p><p>A ticket costs four euros, and children under six travel free when they come with an adult who has a ticket of their own.</p><p>In winter the last boat leaves at six in the evening, and the office will look at the hours again once the season is over.</p></div><script>var y = 1;</script></body></html>",
+   "has": [
+    "The ferry to the island runs again from Monday, and it carries forty people and their bikes on each trip across the bay.",
+    "In winter the last boat leaves at six in the evening, and the office will look at the hours again once the season is over."
+   ],
+   "hasNot": [
+    "var"
+   ]
+  },
+  {
+   "name": "bodyHiddenUntilDrawn",
+   "html": "<html><head><title>Harbour news</title></head><body style=\"visibility: hidden\"><div><h1>The new ferry</h1><p>The ferry to the island runs again from Monday, and it carries forty people and their bikes on each trip across the bay.</p><p>The old boat went to the museum in spring, where visitors can walk on its deck and see the engine that drove it for sixty years.</p><p>The harbour office says that the crossing takes twelve minutes, three fewer than before, because the new hull is lighter.</p><p>A ticket costs four euros, and children under six travel free when they come with an adult who has a ticket of their own.</p><p>In winter the last boat leaves at six in the evening, and the office will look at the hours again once the season is over.</p></div></body></html>",
+   "has": [
+    "The ferry to the island runs again from Monday, and it carries forty people and their bikes on each trip across the bay.",
+    "In winter the last boat leaves at six in the evening, and the office will look at the hours again once the season is over."
+   ],
+   "hasNot": []
+  },
+  {
+   "name": "formBlockBeforeArticle",
+   "html": "<html><head><title>Harbour news</title></head><body><div class=\"modal\"><div class=\"letter\"><div class=\"step\"><p>Join the harbour letter and always stay up to date with the most important news from the quay, sent to you each Friday.</p><div>E-mail address</div><input type=\"email\" name=\"e\"><div>Required</div></div><div class=\"step\"><div>First name</div><input type=\"text\"><div>Last name</div><input type=\"text\"><div>Country</div><select>@OPTIONS@</select><div>What is your job?</div><select><option>Captain</option><option>Baker</option></select></div><div><p>Welcome aboard, we are glad that you are here. Look into your inbox for a mail that confirms the letter you asked for.</p></div></div></div><div class=\"menu\"><a href=\"/a\">Home</a> <a href=\"/b\">Quay</a></div><div class=\"post\"><h1>The new ferry</h1><div class=\"copy\"><p>The ferry to the island runs again from Monday, and it carries forty people and their bikes on each trip across the bay.</p><p>The old boat went to the museum in spring, where visitors can walk on its deck and see the engine that drove it for sixty years.</p><p>The harbour office says that the crossing takes twelve minutes, three fewer than before, because the new hull is lighter.</p><p>A ticket costs four euros, and children under six travel free when they come with an adult who has a ticket of their own.</p><p>In winter the last boat leaves at six in the evening, and the office will look at the hours again once the season is over.</p></div></div><div class=\"legal\">Harbour office, 2026</div></body></html>",
+   "has": [
+    "# The new ferry",
+    "The ferry to the island runs again from Monday, and it carries forty people and their bikes on each trip across the bay.",
+    "In winter the last boat leaves at six in the evening, and the office will look at the hours again once the season is over."
+   ],
+   "hasNot": [
+    "Some country",
+    "First name",
+    "Captain",
+    "Join the harbour letter"
+   ],
+   "judgedStarts": "# The new ferry",
+   "repeat": {
+    "@OPTIONS@": {
+     "text": "<option>Some country</option>",
+     "times": 300
+    }
+   }
+  },
+  {
+   "name": "articleShorterThanForm",
+   "html": "<html><head><title>Harbour news</title></head><body><div><div class=\"letter\"><div class=\"step\"><p>Join the harbour letter and always stay up to date with the most important news from the quay, sent to you each Friday.</p><div>E-mail address</div><input type=\"email\" name=\"e\"><div>Required</div></div><div class=\"step\"><div>First name</div><input type=\"text\"><div>Last name</div><input type=\"text\"><div>Country</div><select>@OPTIONS@</select><div>What is your job?</div><select><option>Captain</option><option>Baker</option></select></div><div><p>Welcome aboard, we are glad that you are here. Look into your inbox for a mail that confirms the letter you asked for.</p></div></div><div class=\"letter\"><div class=\"step\"><p>Join the harbour letter and always stay up to date with the most important news from the quay, sent to you each Friday.</p><div>E-mail address</div><input type=\"email\" name=\"e\"><div>Required</div></div><div class=\"step\"><div>First name</div><input type=\"text\"><div>Last name</div><input type=\"text\"><div>Country</div><select>@OPTIONS@</select><div>What is your job?</div><select><option>Captain</option><option>Baker</option></select></div><div><p>Welcome aboard, we are glad that you are here. Look into your inbox for a mail that confirms the letter you asked for.</p></div></div></div><div class=\"post\"><h1>The new ferry</h1><p>The ferry to the island runs again from Monday, and it carries forty people and their bikes on each trip across the bay.</p><p>The old boat went to the museum in spring, where visitors can walk on its deck and see the engine that drove it for sixty years.</p><p>The harbour office says that the crossing takes twelve minutes, three fewer than before, because the new hull is lighter.</p><p>A ticket costs four euros, and children under six travel free when they come with an adult who has a ticket of their own.</p></div></body></html>",
+   "has": [
+    "The ferry to the island runs again from Monday, and it carries forty people and their bikes on each trip across the bay.",
+    "A ticket costs four euros, and children under six travel free when they come with an adult who has a ticket of their own."
+   ],
+   "hasNot": [
+    "Some country",
+    "First name"
+   ],
+   "judgedStarts": "# The new ferry",
+   "repeat": {
+    "@OPTIONS@": {
+     "text": "<option>Some country</option>",
+     "times": 300
+    }
+   }
+  },
+  {
+   "name": "pageInsideOneForm",
+   "html": "<html><head><title>Harbour news</title></head><body><form action=\"/x\"><div class=\"search\"><input type=\"search\"></div><div class=\"post\"><h1>The new ferry</h1><p>The ferry to the island runs again from Monday, and it carries forty people and their bikes on each trip across the bay.</p><p>The old boat went to the museum in spring, where visitors can walk on its deck and see the engine that drove it for sixty years.</p><p>The harbour office says that the crossing takes twelve minutes, three fewer than before, because the new hull is lighter.</p><p>A ticket costs four euros, and children under six travel free when they come with an adult who has a ticket of their own.</p><p>In winter the last boat leaves at six in the evening, and the office will look at the hours again once the season is over.</p></div></form><div>Harbour office, 2026</div></body></html>",
+   "has": [
+    "# The new ferry",
+    "The ferry to the island runs again from Monday, and it carries forty people and their bikes on each trip across the bay.",
+    "In winter the last boat leaves at six in the evening, and the office will look at the hours again once the season is over."
+   ],
+   "hasNot": []
+  },
+  {
+   "name": "noArticleElement",
+   "html": "<html><head><title>Harbour news</title></head><body><div class=\"cookie\"><p>We use small files to make this site work, and you can choose which of them you allow in the settings of the site.</p></div><div class=\"wrap\"><div class=\"menu\"><a href=\"/a\">Home</a> <a href=\"/b\">Quay</a></div><div class=\"post\"><h1>The new ferry</h1><div><p>The ferry to the island runs again from Monday, and it carries forty people and their bikes on each trip across the bay.</p><p>The old boat went to the museum in spring, where visitors can walk on its deck and see the engine that drove it for sixty years.</p><p>The harbour office says that the crossing takes twelve minutes, three fewer than before, because the new hull is lighter.</p><p>A ticket costs four euros, and children under six travel free when they come with an adult who has a ticket of their own.</p><p>In winter the last boat leaves at six in the evening, and the office will look at the hours again once the season is over.</p></div></div><div class=\"more\"><a href=\"/c\">Storm closes the pier</a></div></div></body></html>",
+   "has": [
+    "# The new ferry",
+    "The ferry to the island runs again from Monday, and it carries forty people and their bikes on each trip across the bay.",
+    "In winter the last boat leaves at six in the evening, and the office will look at the hours again once the season is over."
+   ],
+   "hasNot": [
+    "small files"
+   ],
+   "judgedStarts": "# The new ferry"
+  },
+  {
+   "name": "listPage",
+   "html": "<html><head><title>Harbour news</title></head><body><main><h1>All stories</h1><article><h2>Story 1</h2><p>The old boat went to the museum in spring, where visitors can walk on its deck and see the engine that drove it for sixty years.</p><p>The harbour office says that the crossing takes twelve minutes, three fewer than before, because the new hull is lighter.</p></article><article><h2>Story 2</h2><p>The harbour office says that the crossing takes twelve minutes, three fewer than before, because the new hull is lighter.</p><p>A ticket costs four euros, and children under six travel free when they come with an adult who has a ticket of their own.</p></article><article><h2>Story 3</h2><p>A ticket costs four euros, and children under six travel free when they come with an adult who has a ticket of their own.</p><p>In winter the last boat leaves at six in the evening, and the office will look at the hours again once the season is over.</p></article><article><h2>Story 4</h2><p>In winter the last boat leaves at six in the evening, and the office will look at the hours again once the season is over.</p><p>The ferry to the island runs again from Monday, and it carries forty people and their bikes on each trip across the bay.</p></article><article><h2>Story 5</h2><p>The ferry to the island runs again from Monday, and it carries forty people and their bikes on each trip across the bay.</p><p>The old boat went to the museum in spring, where visitors can walk on its deck and see the engine that drove it for sixty years.</p></article><article><h2>Story 6</h2><p>The old boat went to the museum in spring, where visitors can walk on its deck and see the engine that drove it for sixty years.</p><p>The harbour office says that the crossing takes twelve minutes, three fewer than before, because the new hull is lighter.</p></article><article><h2>Story 7</h2><p>The harbour office says that the crossing takes twelve minutes, three fewer than before, because the new hull is lighter.</p><p>A ticket costs four euros, and children under six travel free when they come with an adult who has a ticket of their own.</p></article><article><h2>Story 8</h2><p>A ticket costs four euros, and children under six travel free when they come with an adult who has a ticket of their own.</p><p>In winter the last boat leaves at six in the evening, and the office will look at the hours again once the season is over.</p></article></main></body></html>",
+   "has": [
+    "# All stories",
+    "Story 1",
+    "Story 5",
+    "Story 8"
+   ],
+   "hasNot": []
+  },
+  {
+   "name": "articleThenItsTeasers",
+   "html": "<html><head><title>Harbour news</title></head><body><main><article><h1>The new ferry</h1><p>The ferry to the island runs again from Monday, and it carries forty people and their bikes on each trip across the bay.</p><p>The old boat went to the museum in spring, where visitors can walk on its deck and see the engine that drove it for sixty years.</p><p>The harbour office says that the crossing takes twelve minutes, three fewer than before, because the new hull is lighter.</p><p>A ticket costs four euros, and children under six travel free when they come with an adult who has a ticket of their own.</p><p>In winter the last boat leaves at six in the evening, and the office will look at the hours again once the season is over.</p></article><article><h2>Storm closes the pier</h2><p>Read what happened.</p></article></main></body></html>",
+   "has": [
+    "The ferry to the island runs again from Monday, and it carries forty people and their bikes on each trip across the bay.",
+    "In winter the last boat leaves at six in the evening, and the office will look at the hours again once the season is over."
+   ],
+   "hasNot": [
+    "Read what happened"
+   ]
+  },
+  {
+   "name": "priceList",
+   "html": "<html><head><title>Prices</title></head><body><div class=\"top\"><input type=\"search\"><a href=\"/a\">Home</a></div><div><h1>Prices</h1><table><tr><td>Trip 1</td><td>1,50 EUR</td></tr><tr><td>Trip 2</td><td>2,50 EUR</td></tr><tr><td>Trip 3</td><td>3,50 EUR</td></tr><tr><td>Trip 4</td><td>4,50 EUR</td></tr><tr><td>Trip 5</td><td>5,50 EUR</td></tr><tr><td>Trip 6</td><td>6,50 EUR</td></tr><tr><td>Trip 7</td><td>7,50 EUR</td></tr><tr><td>Trip 8</td><td>8,50 EUR</td></tr><tr><td>Trip 9</td><td>9,50 EUR</td></tr><tr><td>Trip 10</td><td>10,50 EUR</td></tr><tr><td>Trip 11</td><td>11,50 EUR</td></tr><tr><td>Trip 12</td><td>12,50 EUR</td></tr><tr><td>Trip 13</td><td>13,50 EUR</td></tr><tr><td>Trip 14</td><td>14,50 EUR</td></tr><tr><td>Trip 15</td><td>15,50 EUR</td></tr><tr><td>Trip 16</td><td>16,50 EUR</td></tr><tr><td>Trip 17</td><td>17,50 EUR</td></tr><tr><td>Trip 18</td><td>18,50 EUR</td></tr><tr><td>Trip 19</td><td>19,50 EUR</td></tr><tr><td>Trip 20</td><td>20,50 EUR</td></tr><tr><td>Trip 21</td><td>21,50 EUR</td></tr><tr><td>Trip 22</td><td>22,50 EUR</td></tr><tr><td>Trip 23</td><td>23,50 EUR</td></tr><tr><td>Trip 24</td><td>24,50 EUR</td></tr><tr><td>Trip 25</td><td>25,50 EUR</td></tr><tr><td>Trip 26</td><td>26,50 EUR</td></tr><tr><td>Trip 27</td><td>27,50 EUR</td></tr><tr><td>Trip 28</td><td>28,50 EUR</td></tr><tr><td>Trip 29</td><td>29,50 EUR</td></tr><tr><td>Trip 30</td><td>30,50 EUR</td></tr><tr><td>Trip 31</td><td>31,50 EUR</td></tr><tr><td>Trip 32</td><td>32,50 EUR</td></tr><tr><td>Trip 33</td><td>33,50 EUR</td></tr><tr><td>Trip 34</td><td>34,50 EUR</td></tr><tr><td>Trip 35</td><td>35,50 EUR</td></tr><tr><td>Trip 36</td><td>36,50 EUR</td></tr><tr><td>Trip 37</td><td>37,50 EUR</td></tr><tr><td>Trip 38</td><td>38,50 EUR</td></tr><tr><td>Trip 39</td><td>39,50 EUR</td></tr><tr><td>Trip 40</td><td>40,50 EUR</td></tr></table></div><div class=\"letter\"><input type=\"email\"><div>Get the letter</div></div><div class=\"about\"><p>The harbour office says that the crossing takes twelve minutes, three fewer than before, because the new hull is lighter.</p></div></body></html>",
+   "has": [
+    "| Trip 1 | 1,50 EUR |",
+    "| Trip 40 | 40,50 EUR |"
+   ],
+   "hasNot": []
+  },
+  {
+   "name": "recipe",
+   "html": "<html><head><title>Fish soup</title></head><body><div class=\"letter\"><div>Get a dish each week</div><input type=\"email\"><input type=\"text\"></div><div class=\"dish\"><h1>Fish soup</h1><div class=\"parts\"><input type=\"number\" value=\"4\"><ul><li>10 g of part 1</li><li>20 g of part 2</li><li>30 g of part 3</li><li>40 g of part 4</li><li>50 g of part 5</li><li>60 g of part 6</li><li>70 g of part 7</li><li>80 g of part 8</li><li>90 g of part 9</li><li>100 g of part 10</li><li>110 g of part 11</li><li>120 g of part 12</li></ul></div><div class=\"steps\"><p>Cut the fish into pieces as wide as two fingers, and keep the bones, since the stock is made from them.</p><p>Boil the bones with an onion in two litres of water for half an hour, and take off the foam from time to time.</p><p>Pour the stock through a cloth, add the roots cut into small cubes, and let them simmer until they are soft.</p><p>Put the pieces of fish into the pot, turn off the heat, and wait for eight minutes before the soup is served.</p></div></div></body></html>",
+   "has": [
+    "# Fish soup",
+    "- 10 g of part 1",
+    "- 120 g of part 12",
+    "Cut the fish",
+    "eight minutes"
+   ],
+   "hasNot": [
+    "Get a dish each week"
+   ]
+  },
+  {
+   "name": "veryLongPage",
+   "html": "<html><head><title>Harbour news</title></head><body><div class=\"modal\"><div class=\"letter\"><div class=\"step\"><p>Join the harbour letter and always stay up to date with the most important news from the quay, sent to you each Friday.</p><div>E-mail address</div><input type=\"email\" name=\"e\"><div>Required</div></div><div class=\"step\"><div>First name</div><input type=\"text\"><div>Last name</div><input type=\"text\"><div>Country</div><select>@OPTIONS@</select><div>What is your job?</div><select><option>Captain</option><option>Baker</option></select></div><div><p>Welcome aboard, we are glad that you are here. Look into your inbox for a mail that confirms the letter you asked for.</p></div></div></div><div class=\"post\"><h1>The long report</h1>@LONG@</div></body></html>",
+   "has": [
+    "Paragraph 1 of"
+   ],
+   "hasNot": [
+    "Some country"
+   ],
+   "judgedStarts": "# The long report",
+   "repeat": {
+    "@OPTIONS@": {
+     "text": "<option>Some country</option>",
+     "times": 300
+    },
+    "@LONG@": {
+     "text": "<p>Paragraph 1 of the long report says what the harbour did in that month, and which boats came and went on each day of it.</p>",
+     "times": 400
+    }
+   },
+   "least": 45000
+  },
+  {
+   "name": "contactPage",
+   "html": "<html><head><title>Contact</title></head><body><div><h1>Contact</h1><p>The ferry to the island runs again from Monday, and it carries forty people and their bikes on each trip across the bay.</p><p>The old boat went to the museum in spring, where visitors can walk on its deck and see the engine that drove it for sixty years.</p><p>The harbour office says that the crossing takes twelve minutes, three fewer than before, because the new hull is lighter.</p><p>A ticket costs four euros, and children under six travel free when they come with an adult who has a ticket of their own.</p><div class=\"row\"><div><p>Quay Street 5, 12345 Harbour Town</p><p>Phone 0123 456</p></div><div><div>Name</div><input type=\"text\"><div>E-mail</div><input type=\"email\"><div>Words</div><textarea>Say it here</textarea></div></div></div></body></html>",
+   "has": [
+    "Quay Street 5",
+    "Phone 0123 456"
+   ],
+   "hasNot": [
+    "Say it here"
+   ]
+  },
+  {
+   "name": "signInWall",
+   "html": "<html><head><title>Sign in</title></head><body><div><h1>Welcome back</h1><p>Sign in to read the harbour letter.</p><div>E-mail</div><input type=\"email\"><div>Password</div><input type=\"password\"></div></body></html>",
+   "has": [
+    "Welcome back",
+    "Sign in to read"
+   ],
+   "hasNot": [],
+   "signIn": true
+  },
+  {
+   "name": "consentPage",
+   "html": "<html><head><title>Before you go on</title></head><body><div class=\"consent\"><h1>Before you go on</h1><p>We and our partners store small files on your device and read them, so that we can measure how this site is used.</p><p>You can agree, or choose what you allow, and you can change your mind at any time in the settings of the site.</p></div></body></html>",
+   "has": [
+    "Before you go on",
+    "small files"
+   ],
+   "hasNot": []
+  },
+  {
+   "name": "errorPage",
+   "html": "<html><head><title>Nothing here</title></head><body><div><h1>Nothing here</h1><p>We could not find this page.</p></div></body></html>",
+   "has": [
+    "We could not find this page."
+   ],
+   "hasNot": []
+  },
+  {
+   "name": "emptyScriptPage",
+   "html": "<html><head><title>App</title></head><body><div id=\"app\"></div><script>start({\"words\": \"<p>not to be read</p>\"});</script></body></html>",
+   "has": [],
+   "hasNot": [
+    "not to be read"
+   ],
+   "empty": true
+  },
+  {
+   "name": "onlyForm",
+   "html": "<html><head><title>Letter</title></head><body><div class=\"modal\"><div class=\"letter\"><div class=\"step\"><p>Join the harbour letter and always stay up to date with the most important news from the quay, sent to you each Friday.</p><div>E-mail address</div><input type=\"email\" name=\"e\"><div>Required</div></div><div class=\"step\"><div>First name</div><input type=\"text\"><div>Last name</div><input type=\"text\"><div>Country</div><select>@OPTIONS@</select><div>What is your job?</div><select><option>Captain</option><option>Baker</option></select></div><div><p>Welcome aboard, we are glad that you are here. Look into your inbox for a mail that confirms the letter you asked for.</p></div></div></div></body></html>",
+   "has": [
+    "Join the harbour letter"
+   ],
+   "hasNot": [
+    "Some country"
+   ],
+   "repeat": {
+    "@OPTIONS@": {
+     "text": "<option>Some country</option>",
+     "times": 300
+    }
+   }
+  }
+ ],
+ "running": [
+  {
+   "name": "paragraphs",
+   "text": "The ferry to the island runs again from Monday, and it carries forty people and their bikes on each trip across the bay.\n\nThe old boat went to the museum in spring, where visitors can walk on its deck and see the engine that drove it for sixty years.",
+   "min": 200,
+   "max": 300
+  },
+  {
+   "name": "wrappedLines",
+   "text": "The ferry to the island runs again from Monday, and it carri\nes forty people and their bikes on each trip across the bay.",
+   "min": 90,
+   "max": 130
+  },
+  {
+   "name": "menu",
+   "text": "Home\nAbout the harbour\nContact\nNews\nShop\nTickets\nTimes\nBoats\nJobs\nPress\nLetter\nHelp",
+   "min": 0,
+   "max": 0
+  },
+  {
+   "name": "choices",
+   "text": "Some country\nSome country\nSome country\nSome country\nSome country\nSome country\nSome country\nSome country\nSome country\nSome country\nSome country\nSome country\nSome country\nSome country\nSome country\nSome country\nSome country\nSome country\nSome country\nSome country\nSome country\nSome country\nSome country\nSome country\nSome country\nSome country\nSome country\nSome country\nSome country\nSome country\nSome country\nSome country\nSome country\nSome country\nSome country\nSome country\nSome country\nSome country\nSome country\nSome country\nSome country\nSome country\nSome country\nSome country\nSome country\nSome country\nSome country\nSome country\nSome country\nSome country\nSome country\nSome country\nSome country\nSome country\nSome country\nSome country\nSome country\nSome country\nSome country\nSome country",
+   "min": 0,
+   "max": 0
+  },
+  {
+   "name": "table",
+   "text": "| Trip | A long cell with many words that says nothing much but goes on for a while anyway |",
+   "min": 0,
+   "max": 0
+  },
+  {
+   "name": "japanese",
+   "text": "島へのフェリーは月曜日から再び運航します。四十人と自転車を運び、渡る時間は十二分です。",
+   "min": 90,
+   "max": 150
+  }
+ ]
+}

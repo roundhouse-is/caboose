@@ -37,11 +37,20 @@ object HtmlText {
 
     private data class Tag(val name: String, val attrs: Map<String, String>, val selfClose: Boolean, val end: Int)
     private val VOID = setOf("area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr")
-    private val RAW = setOf("script", "style", "noscript", "template", "head")
-    private val DROP = RAW + setOf("svg", "iframe", "canvas", "object", "embed", "button")
+    /** Their content is no markup: only their own end tag ends them. */
+    private val RAW = setOf("script", "style", "noscript", "template", "iframe")
+    private val DROP = RAW + setOf("head", "svg", "canvas", "object", "embed", "button")
+    /** What a person fills in. Of a page none of it is an article, and [MainPart] learns where the fields are. */
+    private val FIELD = setOf("select", "textarea", "datalist")
+    private val INPUT = setOf("", "text", "email", "password", "tel", "url")
+    private val PERSONAL = setOf("email", "password", "tel")
+    private val IN_HEAD = setOf("title", "meta", "link", "base", "style", "script", "noscript", "template")
     private val KEEP = setOf("body", "h1", "h2", "h3", "h4", "h5", "h6", "p", "div", "section", "article", "main", "ul", "ol", "li", "table", "tr", "td", "th",
         "blockquote", "pre", "code", "figure", "figcaption", "dl", "dt", "dd", "details", "summary", "br", "hr", "a", "nav", "header", "footer", "aside", "form")
-    private val CHROME = setOf("nav", "header", "footer", "aside", "form")
+    /** Elements that a browser never puts inside a drawing: one that begins there ends the drawing. */
+    private val NOT_DRAWN = KEEP - "a" + setOf("span", "img", "b", "i", "em", "strong", "small")
+    /** An end tag of these does not end a block that stands inside them. */
+    private val INLINE = setOf("a", "span", "b", "i", "em", "strong", "small", "code", "label", "p")
     /**
      * A dialog that asks something is no part of the article. Only `<dialog>`, the dialog roles and `aria-modal` mark it:
      * class and id names are left to the decision model, and own files keep all of it.
@@ -128,21 +137,23 @@ object HtmlText {
 
     private fun selfClosing(t: Tag) = t.selfClose || t.name in VOID
 
-    private fun skipElement(s: String, afterStart: Int, name: String, closed: Boolean): Int {
+    /**
+     * Where an element that is left out ends. One that is never closed ends with the element around it, as in a browser: [open] counts what
+     * is open there. A single icon without its end tag would otherwise take the rest of the page with it.
+     */
+    private fun skipElement(s: String, afterStart: Int, name: String, closed: Boolean, open: Map<String, Int>): Int {
         if (closed) return afterStart
         if (name in RAW) {
             var i = afterStart
-            while (i < s.length) {
-                val j = s.indexOf("</", i)
+            while (true) {
+                val j = s.indexOf("</$name", i, ignoreCase = true)
                 if (j < 0) return s.length
-                val c = closeTag(s, j)
-                if (c == null) { i = j + 2; continue }
-                if (c.first == name) return c.second
-                i = c.second
+                i = j + 2 + name.length
+                if (i >= s.length || s[i].isWhitespace() || s[i] == '>' || s[i] == '/') return closeTag(s, j)?.second ?: s.length
             }
-            return s.length
         }
-        var depth = 1
+        val inside = HashMap<String, Int>()
+        inside[name] = 1
         var i = afterStart
         while (i < s.length) {
             val j = s.indexOf('<', i)
@@ -155,12 +166,19 @@ object HtmlText {
             if (s.startsWith("</", j)) {
                 val c = closeTag(s, j)
                 if (c == null) { i = j + 1; continue }
-                if (c.first == name) { depth--; if (depth == 0) return c.second }
+                val n = inside[c.first] ?: 0
+                if (n > 0) {
+                    inside[c.first] = n - 1
+                    if (n == 1 && c.first == name) return c.second
+                } else if ((open[c.first] ?: 0) > 0 && (c.first !in INLINE || name in INLINE || name == "svg")) return j
                 i = c.second
             } else {
                 val t = startTag(s, j)
                 if (t == null) { i = j + 1; continue }
-                if (t.name == name && !selfClosing(t)) depth++
+                if (name == "head" && t.name !in IN_HEAD) return j
+                if (name == "svg" && t.name in NOT_DRAWN && (inside["foreignobject"] ?: 0) == 0) return j
+                if (t.name in RAW) { i = skipElement(s, t.end, t.name, t.selfClose && name == "svg", open); continue }
+                if (!selfClosing(t)) inside[t.name] = (inside[t.name] ?: 0) + 1
                 i = t.end
             }
         }
@@ -168,6 +186,9 @@ object HtmlText {
     }
 
     private fun drop(name: String, attrs: Map<String, String>, dialogs: Boolean = true): Boolean {
+        // Many sites hide the whole page until their scripts have run.
+        if (name == "body" || name == "html") return false
+        if (dialogs && name in FIELD) return true
         if (name in DROP || (dialogs && overlay(name, attrs))) return true
         if ("hidden" in attrs || "inert" in attrs) return true
         if (attrs["aria-hidden"]?.trim()?.equals("true", true) == true) return true
@@ -237,6 +258,7 @@ object HtmlText {
         val out = StringBuilder(html.length)
         var i = 0
         var pre = 0
+        val open = HashMap<String, Int>()
         while (i < html.length) {
             val lt = html.indexOf('<', i)
             if (lt < 0) { out.append(html, i, html.length); break }
@@ -254,6 +276,7 @@ object HtmlText {
             if (html.startsWith("</", lt)) {
                 val c = closeTag(html, lt)
                 if (c == null) { out.append('<'); i = lt + 1; continue }
+                open[c.first]?.let { if (it > 0) open[c.first] = it - 1 }
                 if (c.first in KEEP && !(c.first == "code" && pre > 0)) {
                     if (c.first == "pre") pre = (pre - 1).coerceAtLeast(0)
                     out.append("</").append(c.first).append('>')
@@ -268,12 +291,20 @@ object HtmlText {
                 i = t.end; continue
             }
             if (t.name == "svg") {
-                val end = if (selfClosing(t)) t.end else skipElement(html, t.end, t.name, false)
+                val end = if (selfClosing(t)) t.end else skipElement(html, t.end, t.name, false, open)
                 val inner = html.substring(t.end.coerceAtMost(html.length), end.coerceAtMost(html.length))
                 svgCaption(inner, t.attrs)?.let { out.append("<figcaption>").append(encodeAttr(it)).append("</figcaption>") }
                 i = end; continue
             }
-            if (drop(t.name, t.attrs, dialogs)) { i = skipElement(html, t.end, t.name, selfClosing(t)); continue }
+            if (drop(t.name, t.attrs, dialogs)) {
+                if (t.name in FIELD) out.append("<input>")
+                i = skipElement(html, t.end, t.name, selfClosing(t), open); continue
+            }
+            if (dialogs && t.name == "input") {
+                val type = t.attrs["type"].orEmpty().trim().lowercase()
+                if (type in INPUT) out.append(if (type in PERSONAL) "<input type=\"$type\">" else "<input>")
+            }
+            if (!selfClosing(t)) open[t.name] = (open[t.name] ?: 0) + 1
             if (t.name in KEEP) {
                 if (t.name == "a") {
                     val href = t.attrs["href"]
@@ -285,37 +316,6 @@ object HtmlText {
                     if (t.name == "pre") pre++
                     if (t.selfClose && t.name !in VOID) out.append("</").append(t.name).append('>')
                 }
-            }
-            i = t.end
-        }
-        return out.toString()
-    }
-
-    private fun noChrome(html: String): String {
-        val out = StringBuilder(html.length)
-        var i = 0
-        while (i < html.length) {
-            val lt = html.indexOf('<', i)
-            if (lt < 0) { out.append(html, i, html.length); break }
-            if (lt > i) out.append(html, i, lt)
-            if (html.startsWith("</", lt)) {
-                val c = closeTag(html, lt)
-                if (c == null) { out.append('<'); i = lt + 1; continue }
-                if (c.first !in CHROME) out.append("</").append(c.first).append('>')
-                i = c.second
-                continue
-            }
-            val t = startTag(html, lt)
-            if (t == null) { out.append('<'); i = lt + 1; continue }
-            if (t.name == "img") { out.append(imgMarkup(t.attrs)); i = t.end; continue }
-            if (t.name in CHROME || overlay(t.name, t.attrs)) { i = skipElement(html, t.end, t.name, selfClosing(t)); continue }
-            if (t.name == "a") {
-                val href = t.attrs["href"]
-                if (href != null) out.append("<a href=\"").append(encodeAttr(href)).append("\">")
-            } else if (t.name == "br" || t.name == "hr") out.append('<').append(t.name).append('>')
-            else if (t.name in KEEP) {
-                out.append('<').append(t.name).append('>')
-                if (t.selfClose && t.name !in VOID) out.append("</").append(t.name).append('>')
             }
             i = t.end
         }
@@ -441,22 +441,11 @@ object HtmlText {
         val titleText = title.find(html)?.let { inline(it.groupValues[1]) }.orEmpty()
         val cleaned = clean(html)
         val body = inner(cleaned, "body") ?: cleaned
-        val candidates = listOfNotNull(inner(body, "article"), inner(body, "main"))
-        var regionHtml: String? = null
-        var textHtml: String? = null
-        for (r in candidates) {
-            val stripped = noChrome(r)
-            if (pageText(stripped).length >= 200) { regionHtml = r; textHtml = stripped; break }
-        }
-        if (textHtml == null) {
-            val stripped = noChrome(body)
-            regionHtml = body
-            textHtml = if (pageText(stripped).isNotBlank() || pageText(body).isBlank()) stripped else body
-        }
-        val region = regionHtml.orEmpty()
+        val part = MainPart.of(body) { pageText(it) }
+        val region = part.region
         val baseUrl = base.toHttpUrlOrNull()
         val pictures = mutableListOf<Picture>()
-        val bodyText = pageText(textHtml.orEmpty(), baseUrl, pictures)
+        val bodyText = pageText(part.text, baseUrl, pictures)
         val seen = linkedSetOf<String>()
         val links = mutableListOf<Link>()
         val more = mutableListOf<Link>()
