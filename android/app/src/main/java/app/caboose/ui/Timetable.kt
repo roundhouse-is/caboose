@@ -433,9 +433,11 @@ fun Field(value: String, hint: String, modifier: Modifier = Modifier, singleLine
             maxLines = if (oneLine) 1 else if (wraps) 4 else Int.MAX_VALUE, overflow = if (oneLine) TextOverflow.Ellipsis else TextOverflow.Clip)
         // Android starts the page anew for another text size. The cursor is saved without the words, which can be a key.
         val size = LocalConfiguration.current.fontScale; val window = LocalWindowInfo.current; val life = LocalLifecycleOwner.current.lifecycle
-        var from by rememberSaveable { mutableIntStateOf(0) }
-        var to by rememberSaveable { mutableIntStateOf(0) }
+        // What stands in it already is gone on from its end, also when the app fills it in.
+        var from by rememberSaveable { mutableIntStateOf(value.length) }
+        var to by rememberSaveable { mutableIntStateOf(value.length) }
         var held by remember { mutableStateOf(TextFieldValue(value, TextRange(from, to))) }
+        if (held.text.isEmpty() && value.isNotEmpty()) held = TextFieldValue(value, TextRange(value.length))
         var last by remember(value) { mutableStateOf(value) }
         // The text size at which the person types in it, 0 while they do not.
         var typing by rememberSaveable { mutableFloatStateOf(0f) }

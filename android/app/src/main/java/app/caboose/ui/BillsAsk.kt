@@ -23,7 +23,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -153,7 +155,7 @@ internal fun MissingPage(f: Folder, c: BillCase, cases: List<BillCase>, state: F
                 Text(BillsPage.question(c.info), style = headText(), color = C.text)
                 if (c.info.check) Text(BillsPage.checkWhy(c.info), style = T.body, color = C.text)
                 SumField(t, { t = it }, "The total", focus) { style ->
-                    if (known) Text(currency, style = style) else BasicTextField(currency, { n -> currency = n.filter(Char::isLetter).take(3).uppercase() }, Modifier.width(if (bigText()) 110.dp else 64.dp).semantics { contentDescription = "The currency, three letters" }, textStyle = style, singleLine = true, cursorBrush = SolidColor(C.accent))
+                    if (known) Text(currency, style = style) else FilledField(currency, { currency = it }, { n -> n.filter(Char::isLetter).take(3).uppercase() }, Modifier.width(if (bigText()) 110.dp else 64.dp).semantics { contentDescription = "The currency, three letters" }, style)
                 }
                 c.due?.let { Text(days("${if (FolderBill.DAY in c.info.typed) "You typed the day" else "Read from the paper"}: pay by ${FolderBill.day(it, today)}."), style = T.small, color = C.text2) }
             }
@@ -175,12 +177,21 @@ internal fun MissingPage(f: Folder, c: BillCase, cases: List<BillCase>, state: F
     }
 }
 
+/** One line that can have words in it already: they are gone on from their end. A field that holds plain text begins before them. [keep] leaves of what is typed what belongs here. */
+@Composable
+private fun FilledField(value: String, onChange: (String) -> Unit, keep: (String) -> String, modifier: Modifier, style: androidx.compose.ui.text.TextStyle, keyboard: KeyboardOptions = KeyboardOptions.Default) {
+    var held by remember { mutableStateOf(TextFieldValue(value, TextRange(value.length))) }
+    BasicTextField(if (held.text == value) held else TextFieldValue(value, TextRange(value.length)), { n ->
+        val kept = keep(n.text); held = if (kept == n.text) n else TextFieldValue(kept, TextRange(minOf(n.selection.end, kept.length))); onChange(kept)
+    }, modifier, textStyle = style, singleLine = true, cursorBrush = SolidColor(C.accent), keyboardOptions = keyboard)
+}
+
 /** The box for a sum of money, [said] is what it asks for. [after] stands behind it: the currency. */
 @Composable
 internal fun SumField(value: String, onChange: (String) -> Unit, said: String, focus: FocusRequester, after: @Composable (androidx.compose.ui.text.TextStyle) -> Unit) =
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(C.surface).border(2.dp, C.text, RoundedCornerShape(14.dp)).padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         val style = T.bold.copy(fontSize = 22.sp, lineHeight = 28.sp, color = C.text)
-        BasicTextField(value, { n -> onChange(n.filter { it.isDigit() || it == '.' || it == ',' }.take(12)) }, Modifier.weight(1f).focusRequester(focus).semantics { contentDescription = said }, textStyle = style, singleLine = true, cursorBrush = SolidColor(C.accent), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+        FilledField(value, onChange, { n -> n.filter { it.isDigit() || it == '.' || it == ',' }.take(12) }, Modifier.weight(1f).focusRequester(focus).semantics { contentDescription = said }, style, KeyboardOptions(keyboardType = KeyboardType.Decimal))
         after(style)
     }
 
