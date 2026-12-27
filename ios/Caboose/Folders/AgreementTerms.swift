@@ -34,6 +34,8 @@ nonisolated enum AgreementTerms {
         var trip: [String] = []
         /// "Way out" or "Way back" when a paper says which way the ticket is, else blank.
         var way = ""
+        /// The bookings of its papers that do not run because it is cancelled, each with the time until which a booking is meant by that.
+        var lost: [Int: Date] = [:]
     }
     private struct Validity: Equatable { var start = "", end = "" }
     private struct Route: Hashable { var from: String, to: String }
@@ -929,6 +931,24 @@ nonisolated enum AgreementTerms {
             return TicketCancel.Mark(mail: mail, ticket: ticket(a)?.paper ?? 0, order: meta[a.key]?.base ?? a.key, by: said(a.key, s), agrees: agrees,
                                      all: (marks[a.key] ?? []).sorted().filter { m in !carried.contains { $0.mail == m } }.map { .init(mail: $0, by: said(a.key, $0)) })
         }
+        /// The trains that go with a mark. A mail that names one train or one day of several means only that one, and one that speaks of one way
+        /// without naming it says nothing of the trains of more days.
+        func lostOf(_ a: Agreement) -> [Int: Date] {
+            let trips = (bookingsByKey[a.key] ?? []).filter { $0.1.type == a.kind && !$0.1.cancelled && $0.0.fix != .gone }
+            var out: [Int: Date] = [:]
+            for s in marks[a.key] ?? [] {
+                let at = first(s), chosen = said(a.key, s) == CancelTold.you, ls = cancelLines.filter { $0.entry.mail == s }, own = gone(s)
+                let then = trips.filter { $0.0.mail != s && (chosen || $0.0.at <= at) }
+                let days = Set(ls.flatMap { cancelDays($0.fact.detail) } + own.compactMap { FolderCheck.date($0.0.value) })
+                let numbers = Set((ls.map { Leg.plain($0.fact.leg) } + own.map { Leg.plain($0.1.number) }).filter { !$0.isEmpty })
+                var named = then.filter { t in let n = Leg.plain(t.1.number); return !n.isEmpty && numbers.contains { $0.hasSuffix(n) || n.hasSuffix($0) } }
+                if named.isEmpty { named = then.filter { FolderCheck.date($0.0.value).map(days.contains) == true } }
+                let part = ls.contains { $0.fact.scope == TermFact.leg || !($0.fact.detail["direction"] ?? "").isBlank }
+                if named.isEmpty, !part || Set(then.map { FolderCheck.date($0.0.value) }).count < 2 { named = then }
+                for (e, _) in named { out[e.id] = max(at, e.at, out[e.id] ?? .distantPast) }
+            }
+            return out
+        }
         let own = Set(built.filter { a in tickets.contains(a.kind) && (groups[a.key] ?? []).contains(where: ofTicket) }.map(\.key))
         let agreements = built.map { a -> Agreement in
             var a = a
@@ -938,6 +958,7 @@ nonisolated enum AgreementTerms {
             a.cancelled = !(marks[a.key] ?? []).isEmpty
             a.mark = markOf(a)
             a.name = nameOf[a.key] ?? ""; a.way = wayOf[a.key] ?? ""
+            if tickets.contains(a.kind) { a.lost = lostOf(a) }
             if own.count > 1, own.contains(a.key) { a.trip = ticket(a)?.trip ?? [] }
             return a
         }

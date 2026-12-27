@@ -11,7 +11,7 @@ struct FolderWhole {
         folder = f
         let visible = FolderPapers.counted(f.mails, f.entries)
         entries = visible
-        state = FolderState(f.mails, visible, zone: zone)
+        state = FolderState(f.mails, visible, zone: zone, cancels: f.told.cancels)
         unknown = state.unknownBills
         held = state.heldAccounts
     }

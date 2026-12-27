@@ -67,7 +67,7 @@ nonisolated enum LookupSources {
             trips = Set(all.filter { $0.kindName == Folder.tripKind }.map(\.id))
             let kept = all.filter { $0.state == .kept }, closed = all.filter { $0.state == .closed }
             folders = .read((kept + closed).map { f in
-                let state = FolderState(f.mails, f.entries, zone: zone)
+                let state = FolderState(f.mails, f.entries, zone: zone, cancels: f.told.cancels)
                 return LookupFolder(id: f.id, shown: f.shown, isHealth: f.isHealth, created: f.created, state: state, name: f.name,
                                     planned: TripStops.planned(state.dayTrip, f.entries))
             })

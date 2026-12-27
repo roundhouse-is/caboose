@@ -37,7 +37,7 @@ struct BookingCardView: View {
 
     var body: some View {
         if let f = folder, let ref = Int(card.ref) {
-            let state = FolderState(f.mails, f.entries), terms = AgreementTerms.of(state.given, mails: state.mails, zone: state.zone)
+            let state = FolderState(f.mails, f.entries, cancels: f.told.cancels), terms = AgreementTerms.of(state.given, mails: state.mails, zone: state.zone)
             if let b = BookingNow.of(ref, card.rows.first?.start ?? "", state, terms, app.folders.now()) { live(f, state, terms, b) } else if f.state != .closed, let a = state.rentalAsks.first(where: { $0.entry.id == ref }) { asked(f, a) } else { saved }
         } else { saved }
     }

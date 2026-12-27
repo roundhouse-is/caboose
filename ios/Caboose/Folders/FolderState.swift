@@ -55,6 +55,9 @@ nonisolated struct FolderState: Sendable {
     let rentalEnds: [RentalEnd.End]
     /// Patient name when this health folder is for someone else, or empty for the user's own folder.
     let patient: String
+    /// The bookings that do not run because their ticket is cancelled, see `TicketCancel.lost`.
+    private(set) var lost: Set<Int> = []
+    let cancels: [CancelTold]?
     /// The journey, when the bookings make one.
     private(set) var trip: FolderTrip?
     /// The day view of a trip folder, which one booking is enough for.
@@ -69,7 +72,9 @@ nonisolated struct FolderState: Sendable {
     /// Medicines, diagnoses, notices, candidate cards, the practice and the patient stay out of the ordinary page; only the health parts read them.
     static func health(_ e: FolderEntry) -> Bool { e.kind == .medicine || e.kind == .diagnosis || e.kind == .notice || e.kind == .candidate || (e.kind == .person && (e.label == "practice" || e.label == "patient")) }
 
-    init(_ mails: [FolderMail], _ entries: [FolderEntry], zone: TimeZone = .current, today: Day = Day(.now, .current)) {
+    /// `cancels` is what was said about cancelled tickets, see `FolderTold.cancels`. Nil where nobody looked: then no booking goes with its ticket,
+    /// since the person may have said that it stands.
+    init(_ mails: [FolderMail], _ entries: [FolderEntry], zone: TimeZone = .current, today: Day = Day(.now, .current), cancels: [CancelTold]? = nil) {
         let visible = FolderPapers.counted(mails, entries)
         let live = Self.live(visible, mails), gone = Set(live.filter(\.gone).map(\.id))
         let kept = live.filter { !gone.contains($0.id) && !($0.replaced.map(gone.contains) ?? false) }, ids = Set(kept.filter { !Self.quiet($0, mails, entries) }.map(\.id))
@@ -80,7 +85,7 @@ nonisolated struct FolderState: Sendable {
         let all = visibleSorted.filter { !Self.health($0) && !People.kinds.contains($0.kind) && $0.kind != .term && $0.kind != .closed && !Self.quiet($0, mails, entries) }
         func known(_ e: FolderEntry) -> Bool { e.kind == .number || e.kind == .person }
         free = Set(entries.filter { $0.replaced == nil }.map(\.id))
-        self.mails = mails; self.zone = zone; self.today = today; given = visible.filter { !asked.contains($0.id) }.map { $0.kind == .plan ? put[$0.id] ?? $0 : $0 }; newest = all
+        self.mails = mails; self.zone = zone; self.today = today; self.cancels = cancels; given = visible.filter { !asked.contains($0.id) }.map { $0.kind == .plan ? put[$0.id] ?? $0 : $0 }; newest = all
         let owing = Self.bills(all), groups = BillJoin.groups(owing)
         bills = owing; self.groups = groups; billSteps = Set(owing.map(\.0.id))
         now = all.filter(\.current); payments = Self.shared(Self.payments(now, all), groups); byId = Dictionary(all.map { ($0.id, $0) }) { a, _ in a }
@@ -113,6 +118,7 @@ nonisolated struct FolderState: Sendable {
         numbers = all.reversed().filter { known($0) && ($0.replaced == nil || !$0.sure) && !rejected($0) }
         inside = mails.filter { $0.place == .inside && !$0.isPaper }; waiting = mails.filter { $0.place == .waits }
         papers = mails.filter { $0.isPaper && !FolderPapers.gone($0, mails) }
+        if let cancels { lost = TicketCancel.lost(self, cancels) }
         trip = FolderTrip.of(self, zone, doubts: true)
         dayTrip = trip ?? FolderTrip.of(self, zone, least: 1, doubts: true)
     }
@@ -186,6 +192,12 @@ nonisolated struct FolderState: Sendable {
     /// The day they promised, when it is no earlier than `since`, the day the turn began. One before it was of an earlier round.
     private func promise(_ since: Day) -> Day? { promised.flatMap { FolderCheck.date($0.value) }.flatMap { $0 >= since ? $0 : nil } }
 
+    /// The booking that `e` holds, cancelled also when only its ticket is.
+    func leg(_ e: FolderEntry) -> Leg? {
+        guard var l = Leg.of(e) else { return nil }
+        if lost.contains(e.id) { l.cancelled = true }
+        return l
+    }
     /// The bookings that hold now, one entry for each.
     var plans: [FolderEntry] { now.filter { $0.kind == .plan } }
     /// Every booking read from a source, including one replaced later and a doubtful one.

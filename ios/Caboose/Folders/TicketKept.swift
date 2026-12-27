@@ -24,7 +24,7 @@ nonisolated enum TicketKept {
     }
 
     @concurrent private static func tickets(_ ask: Ask, _ papers: URL) async -> [String: String] {
-        let state = FolderState(ask.mails, ask.entries, zone: .current)
+        let state = FolderState(ask.mails, ask.entries, zone: .current, cancels: ask.told)
         guard let trip = ask.isTrip ? state.dayTrip : state.trip else { return [:] }
         var found: [Int: [DetectedCode]] = [:]
         for p in state.papers where p.place == .inside {

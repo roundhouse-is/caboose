@@ -48,7 +48,7 @@ import Testing
     @Test func theMainThreadDoesNotWorkOutManyFolders() async throws {
         for n in 0..<60 { _ = try folder(n, [("2027-03-16T11:30", car)], fill: n < 20 ? 33 : 32) }
         try store.context.save()
-        let days = app.folders.days, clock = ContinuousClock(), whole = clock.measure { _ = app.store.folders.map { FolderDay($0.id, .init(mails: $0.mailData, entries: $0.entryData, told: [], ended: [], looked: [:], hidden: false, zone: .current, day: Day(.now, .current))) } }
+        let days = app.folders.days, clock = ContinuousClock(), whole = clock.measure { _ = app.store.folders.map { FolderDay($0.id, .init(mails: $0.mailData, entries: $0.entryData, told: [], ended: [], looked: [:], cancels: [], hidden: false, zone: .current, day: Day(.now, .current))) } }
         await days.ready()
         let again = clock.measure { _ = app.folders.moments(all: true) }, drawn = clock.measure { _ = days.known?.booked.count }
         print("DAYS worked out \(whole), asked again \(again), drawn \(drawn)")

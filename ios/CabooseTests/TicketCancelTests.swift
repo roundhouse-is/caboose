@@ -49,6 +49,24 @@ import Testing
         #expect(TicketCancel.why(mark) == "Cancelled in: Paper, 1 Jan. Same booking code and day.")
     }
 
+    /// What is cancelled is no next step, also when only the ticket says so: ticket-next.json, as TicketNextTest on Android. The cards, the notices,
+    /// the Timetable, the widget and Leave by all come from the moments of the trip.
+    @Test func theTrainOfACancelledTicketIsNoNextStep() throws {
+        let next = try #require(try vectors("ticket-next")["cases"]?.items), now = try #require(ISO8601DateFormatter().date(from: "2027-02-08T08:00:00Z")), today = Day("2027-02-08")!
+        for c in next {
+            let id: Comment = "\(s(c, "id")): \(s(c, "why"))", all = list(c, "entries").map(entry), state = FolderState([], all, zone: zone, cancels: told(c)), left = list(c, "left").compactMap { $0.text.flatMap(Day.init) }
+            #expect(TicketCancel.lost(state, told(c)) == Set(list(c, "lost").compactMap(\.count)), id)
+            let trip = try #require(FolderTrip.of(state, zone, least: 1)), terms = AgreementTerms.of(state.given, mails: [], zone: zone, told: told(c))
+            #expect(Set(MomentCard.all(trip, terms).map(\.day)) == Set(left), id)
+            #expect(Set(Ahead.of(state, zone, folder: UUID(), terms: terms).map(\.card.day)) == Set(left), id)
+            let card = try #require(MomentCard.of(trip, terms, now: now, today: today))
+            #expect(card.day == left[0] && card.after.isEmpty == (left.count == 1), id)
+            // The person may have said that the ticket stands, so a place that did not look takes nothing away.
+            let open = try #require(FolderTrip.of(FolderState([], all, zone: zone), zone, least: 1))
+            #expect(MomentCard.all(open, terms).contains { $0.day == Day("2027-02-14") }, id)
+        }
+    }
+
     /// What the decision model is asked, and what it answers.
     private final class Model { var asked: [TicketCancel.Ask] = [], odds: [String: Double]? }
     private final class NothingBox: MailBackend, @unchecked Sendable {

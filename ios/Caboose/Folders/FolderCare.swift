@@ -8,7 +8,7 @@ extension FolderWork {
     private var moment: Moment { Moment(now(), zone) }
     /// The reminders of `f` as they are now.
     func remind(_ f: Folder, _ state: FolderState? = nil) -> FolderRemind {
-        let s = state ?? FolderState(f.mails, f.entries, zone: zone)
+        let s = state ?? FolderState(f.mails, f.entries, zone: zone, cancels: f.told.cancels)
         let journey = f.kindName == Folder.tripKind ? s.frame(f.trip, line: f.shown, today: moment.day).map { Journey(frame: $0, receipts: f.told.receipts.count) } : nil
         return FolderRemind(s, f.told, seen: f.seen, now: moment, cards: LetterBook(store: store).told(f.id), journey: journey, trips: away(f, s))
     }
@@ -25,7 +25,7 @@ extension FolderWork {
     /// The day a trip folder closes by itself, or nil when it does not: another kind, closed already, or still open for what is open.
     func endDay(_ f: Folder) -> Day? {
         guard f.kindName == Folder.tripKind, f.state == .kept, !f.trip.closed else { return nil }
-        let s = FolderState(f.mails, f.entries, zone: zone)
+        let s = FolderState(f.mails, f.entries, zone: zone, cancels: f.told.cancels)
         guard let last = s.frame(f.trip, line: f.shown, today: moment.day)?.last else { return nil }
         let open = (s.openSteps.map(\.due) + s.promisedAll.map(\.value)).map { FolderCheck.date($0) }
         return TripClose.day(last: last, open: open, receipts: !f.told.receipts.isEmpty)
@@ -84,7 +84,7 @@ extension FolderWork {
     /// that they were asked about, when that was a while ago, or a bill of which nobody knows whether it is paid. After nil nobody may say Done.
     @discardableResult func done(_ f: Folder, step: Int? = nil) -> Int? {
         guard f.state == .kept else { return nil }
-        let s = FolderState(f.mails, f.entries, zone: zone)
+        let s = FolderState(f.mails, f.entries, zone: zone, cancels: f.told.cancels)
         let e = step.flatMap { id in s.stepCards.first { $0.id == id && $0.yours && $0.sure } } ?? (step == nil ? s.next?.yours == true ? s.next?.entry : nil : nil)
         guard let e, e.sure else { return nil }
         let at = now(), id = f.numbered()
@@ -96,7 +96,7 @@ extension FolderWork {
     /// The person closed the moment of `card`: Picked up, Returned, Done. Gives the entry that says so, for `reopen`, or nil when it is closed
     /// already or gone. Nothing else of the folder changes, so no server is asked.
     @discardableResult func close(_ f: Folder, _ card: MomentCard.Card) -> Int? {
-        let s = FolderState(f.mails, f.entries, zone: zone), word = card.closing, role = Closing.role(card.role)
+        let s = FolderState(f.mails, f.entries, zone: zone, cancels: f.told.cancels), word = card.closing, role = Closing.role(card.role)
         guard f.state == .kept, !word.isEmpty, let e = s.given.first(where: { $0.id == card.entryId }) else { return nil }
         let stop = FolderTrip.of(s, zone, least: 1)?.stops.first { $0.entry.id == e.id }, end = role == "end"
         guard let leg = card.legType == Closing.appointment ? Leg(type: Closing.appointment, name: e.words) : stop?.leg else { return nil }
@@ -164,7 +164,7 @@ extension FolderWork {
     /// The reply for `step` with `option` and the person's own `words`. Kept until the step or the choice changes.
     func replyDraft(_ id: UUID, step: Int, option: ReplyOption?, words: String) async throws -> FolderReplyDraft {
         guard let f = store.folder(id), f.state == .kept else { throw ToolFault("This folder is closed.") }
-        let s = FolderState(f.mails, f.entries, zone: zone)
+        let s = FolderState(f.mails, f.entries, zone: zone, cancels: f.told.cancels)
         guard let e = f.entries.first(where: { $0.id == step }) else { throw ToolFault("That step is no longer here.") }
         guard let m = FolderReply.source(s, e) else { throw ToolFault("That step cannot be answered by mail.") }
         let choices = FolderReply.options(e), picked: ReplyOption?
@@ -220,7 +220,7 @@ extension FolderWork {
     /// The follow-up for the silence there is now, kept until something changes. Nil when there is none, or nobody to write to.
     func draft(_ id: UUID) async throws -> FolderDraft? {
         guard let f = store.folder(id), f.state == .kept else { return nil }
-        let s = FolderState(f.mails, f.entries, zone: zone), r = remind(f)
+        let s = FolderState(f.mails, f.entries, zone: zone, cancels: f.told.cancels), r = remind(f)
         guard let n = r.open(.silence), let to = FolderFollow.answered(s.mails, s.given) else { return nil }
         let facts = FolderFollow.facts(s, f.shown, quiet: r.quiet, late: r.late), mark = FolderFollow.mark(facts), name = f.shown
         if let d = f.told.draft, d.about == n.about, d.facts == mark { return d }

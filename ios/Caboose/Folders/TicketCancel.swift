@@ -65,6 +65,22 @@ nonisolated enum TicketCancel {
     /// The ticket that the model's chances point to from `enough`, else nil: then the person is asked.
     static func pick(_ a: Ask, _ odds: [String: Double]) -> Ticket? { a.tickets.enumerated().first { (odds["ticket_\($0.offset + 1)"] ?? 0) >= enough }?.element }
 
+    /// The bookings in `s` that do not run because their ticket is cancelled, though they do not say so themselves, with what was `told` about the
+    /// tickets. The same train told by another mail goes with them, but not one that was booked after the cancellation.
+    static func lost(_ s: FolderState, _ told: [CancelTold]) -> Set<Int> {
+        guard s.given.contains(where: { TermFact.of($0)?.effect == TermFact.cancels || Leg.of($0)?.cancelled == true }) else { return [] }
+        let until = Dictionary(AgreementTerms.of(s.given, mails: s.mails, zone: s.zone, told: told).agreements.flatMap { Array($0.lost) }, uniquingKeysWith: max)
+        guard !until.isEmpty else { return [] }
+        let open = s.planEntries.compactMap { e in Leg.of(e).flatMap { $0.moves && !$0.cancelled ? (e, $0) : nil } }
+        let gone = open.compactMap { e, l in s.chain(e).compactMap { until[$0.id] }.max().flatMap { e.at <= $0 ? (e, l, $0) : nil } }
+        func same(_ e: FolderEntry, _ l: Leg, _ o: FolderEntry, _ x: Leg) -> Bool {
+            guard e.value == o.value, let day = FolderCheck.date(e.value), !BookingTerms.apart(e, o) else { return false }
+            let time = FolderCheck.time(e.value).map(Leg.clock)
+            return BookingTerms.sameMoment(l, day, time, e.words, x, day, time, o.words)
+        }
+        return Set(open.filter { e, l in gone.contains { o, x, at in o.id == e.id || e.at <= at && same(e, l, o, x) } }.map(\.0.id))
+    }
+
     static let which = "Which ticket does this cancel?", noneOfThese = "None of these"
     /// "Mail from Nordbahn, 5 Jan". A paper and a mail of the person have a name that says what they are.
     static func from(_ m: AgreementTerms.SourceRef) -> String { (m.paper || m.name == SourceLabel.own ? "" : "Mail from ") + "\(m.name), \(m.date)" }

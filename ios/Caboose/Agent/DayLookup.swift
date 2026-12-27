@@ -214,7 +214,7 @@ nonisolated enum DayLookup {
     private static func entry(_ w: LookupFolder, _ given: FolderEntry) -> Entry? {
         let e = w.state.whole(given)
         guard kinds.contains(e.kind), e.current || !e.sure, let start = FolderCheck.date(e.value) else { return nil }
-        let leg = Leg.of(e)
+        let leg = w.state.leg(e)
         let grounded = e.sure || (w.state.mail(e).map { PlanCheck.dayIn(e.value, FolderPapers.speaker($0, w.state.mails).text) } ?? true)
         let rawEnd: String
         switch e.kind {

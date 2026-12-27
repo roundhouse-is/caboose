@@ -473,7 +473,7 @@ struct FolderRow: View {
             HStack(spacing: 14) {
                 // In large text the words need the line.
                 if !type.isAccessibilitySize { Image(systemName: locked ? "lock.fill" : "tray.full").font(.title3).foregroundStyle(Ink.text).accessibilityHidden(true) }
-                FolderLines(folder: folder, line: FolderWords.stands(folder, FolderState(folder.mails, folder.entries), today: Day(.now, .current), short: type.isAccessibilitySize, locked: locked), locked: locked)
+                FolderLines(folder: folder, line: FolderWords.stands(folder, FolderState(folder.mails, folder.entries, cancels: folder.told.cancels), today: Day(.now, .current), short: type.isAccessibilitySize, locked: locked), locked: locked)
                 Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(Ink.faint).accessibilityHidden(true)
             }
             .padding(.horizontal, 14).padding(.vertical, 12).frame(minHeight: 64).card().contentShape(.rect)
@@ -505,7 +505,7 @@ private struct FolderLines: View {
 
 /// One folder as the shared shelf rule sees it.
 @MainActor func folderItem(_ f: Folder, app: AppModel) -> ShelfFolder {
-    let s = FolderState(f.mails, f.entries)
+    let s = FolderState(f.mails, f.entries, cancels: f.told.cancels)
     let n = s.next
     let b = app.folders.busy[f.id]
     let fresh = FolderState.fresh(f.mails, f.seen)

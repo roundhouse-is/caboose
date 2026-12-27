@@ -40,7 +40,7 @@ import Foundation
         return await Self.work(ask, net, now)
     }
     @concurrent private static func work(_ a: Ask, _ net: Packing.Net, _ now: Date) async -> Held {
-        let today = Day(now, .current), state = FolderState(a.mails, a.entries, zone: a.zone, today: today), frame = state.frame(a.trip, line: a.shown, today: today, calendar: a.events)
+        let today = Day(now, .current), state = FolderState(a.mails, a.entries, zone: a.zone, today: today, cancels: a.told), frame = state.frame(a.trip, line: a.shown, today: today, calendar: a.events)
         let terms = AgreementTerms.of(state.given, mails: state.mails, zone: a.zone, told: a.told), trip = state.dayTrip
         let cards = (trip.map { MomentCard.all($0, terms) } ?? []).filter { !$0.cancelled }
         let first = frame.flatMap { $0.month ? nil : $0.first }, last = first.map { frame?.last ?? $0 }, dead = a.state != .kept || Self.dead(frame)

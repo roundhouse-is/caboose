@@ -3,10 +3,10 @@ import Foundation
 /// Reads what `Insights` counts from the trips and Your bills, and keeps what comes of it in About me. All of it on the phone, without a request.
 nonisolated enum InsightDesk {
     /// A folder as it is read beside the screen.
-    struct Shelf: Sendable { let id: UUID, trip: Bool, mails: [FolderMail], entries: [FolderEntry] }
+    struct Shelf: Sendable { let id: UUID, trip: Bool, mails: [FolderMail], entries: [FolderEntry], cancels: [CancelTold] }
 
     @concurrent static func find(_ shelves: [Shelf], zone: TimeZone, today: Day, gone: [String: Day], own: [String]) async -> [Insights.Finding] {
-        let states = shelves.map { ($0, FolderState($0.mails, $0.trip ? $0.entries : $0.entries.map(BillVendor.free), zone: zone, today: today)) }
+        let states = shelves.map { ($0, FolderState($0.mails, $0.trip ? $0.entries : $0.entries.map(BillVendor.free), zone: zone, today: today, cancels: $0.cancels)) }
         return Insights.find(states.flatMap { $0.trip ? rides($0.id, $1, zone) : [] }, states.flatMap { $0.trip ? [] : charges($0.id, BillCases.of($1, zone: zone, today: today)) }, today: today, gone: gone, own: Insights.own(own))
     }
 
@@ -47,7 +47,7 @@ extension AppModel {
     /// Counts again. It is called when folders changed and when the page opens.
     func countInsights(now: Date = .now, zone: TimeZone = .current) async {
         guard !settings.aboutOff, settings.aboutCount else { return }
-        let shelves = store.shelf.filter { $0.kindName == Folder.tripKind || $0.isBills }.map { InsightDesk.Shelf(id: $0.id, trip: !$0.isBills, mails: $0.mails, entries: $0.entries) }
+        let shelves = store.shelf.filter { $0.kindName == Folder.tripKind || $0.isBills }.map { InsightDesk.Shelf(id: $0.id, trip: !$0.isBills, mails: $0.mails, entries: $0.entries, cancels: $0.told.cancels) }
         let gone = settings.aboutGone.mapValues { Date(milliseconds: $0) }
         let found = await InsightDesk.find(shelves, zone: zone, today: Day(now, zone), gone: gone.mapValues { Day($0, zone) }, own: mail.all.map(\.address))
         // The person may have deleted one or stopped the counting in the meantime. The next look counts with that.

@@ -584,7 +584,7 @@ nonisolated struct FolderRemind: Sendable {
 
 private nonisolated extension FolderState {
     /// The folder as it was before the mails `gone` came.
-    func without(_ gone: Set<Int>) -> FolderState { FolderState(mails, Self.settle(given.filter { $0.said || $0.posted || !gone.contains($0.mail) }, mails, zone: zone), zone: zone) }
+    func without(_ gone: Set<Int>) -> FolderState { FolderState(mails, Self.settle(given.filter { $0.said || $0.posted || !gone.contains($0.mail) }, mails, zone: zone), zone: zone, cancels: cancels) }
 }
 
 private nonisolated extension Moment {

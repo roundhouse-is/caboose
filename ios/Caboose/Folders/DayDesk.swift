@@ -42,7 +42,7 @@ struct DayDesk {
         return app.folders.now()
     }
     private var today: Day { Day(now, .current) }
-    private func state(_ f: Folder) -> FolderState { FolderState(f.mails, FolderPapers.counted(f.mails, f.entries), zone: app.folders.work.zone) }
+    private func state(_ f: Folder) -> FolderState { FolderState(f.mails, FolderPapers.counted(f.mails, f.entries), zone: app.folders.work.zone, cancels: f.told.cancels) }
     private func sections(_ f: Folder, _ s: FolderState) -> TripPlan? {
         s.frame(f.trip, line: f.shown, today: today).map { frame in let p = TripPlan.of(frame, s.dayTrip?.booked() ?? [], hidden: f.trip.hidden); return p.sections.isEmpty ? TripPlan.bare(frame) : p }
     }

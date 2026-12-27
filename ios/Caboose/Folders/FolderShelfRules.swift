@@ -223,7 +223,7 @@ enum FolderShelfRules {
         func time(_ e: FolderEntry) -> String? { FolderCheck.time(e.value).map { "\($0.hour):\($0.minute)" } }
         var plans: [(FolderEntry, Leg, Day)] = []
         for e in current where e.kind == .plan {
-            guard let l = folded[e.id] ?? Leg.of(e), !l.cancelled, let start = FolderCheck.date(e.value) else { continue }
+            guard let l = folded[e.id] ?? s.leg(e), !l.cancelled, let start = FolderCheck.date(e.value) else { continue }
             let ends = (l.moves || l.type == Leg.stay || l.type == Leg.car) && FolderCheck.date(l.end) == today
             // What the person closed is no thing of today any more.
             guard start == today && l.part != Leg.partEnd && !closed(s, e, l, false, start) || ends && !closed(s, e, l, true, today) else { continue }

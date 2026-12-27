@@ -496,6 +496,8 @@ struct FolderPage: View {
                 if let folder, folder.isHealth { app.lock.screenLeft(screenToken) }
             }
             .onChange(of: folder?.turns, initial: true) { show() }
+            // A ticket that is cancelled, or stands after all, takes its train along.
+            .onChange(of: folder?.told.cancels) { show() }
             .task(id: BillsView.stamp(app, folder?.isBills == true ? folder : nil)) { await showBills() }
             .onChange(of: isHealthLocked) { _, locked in
                 // The sheets stay with what was typed, under the lock. A question of iOS cannot be hidden.
@@ -907,7 +909,7 @@ struct FolderPage: View {
     private func show() {
         // Your bills is worked out beside the main thread, see `showBills`.
         guard let folder, !folder.isBills else { return }
-        show(folder, FolderState(folder.mails, folder.entries), app.store.privates.covered(folder))
+        show(folder, FolderState(folder.mails, folder.entries, cancels: folder.told.cancels), app.store.privates.covered(folder))
     }
     private func show(_ folder: Folder, _ new: FolderState, _ locked: [Int: String] = [:]) {
         let mails = new.mails

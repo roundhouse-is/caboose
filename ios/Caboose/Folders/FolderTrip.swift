@@ -355,6 +355,7 @@ nonisolated final class FolderTrip: @unchecked Sendable {
         let fixed = stops.map { s in
             var l = returned(found(state, s.entry, s.leg))
             l.from = zoned(l.from, l.moves ? "" : l.name); l.to = zoned(l.to, "")
+            if state.lost.contains(s.entry.id) { l.cancelled = true }
             return s.with(l)
         }
         let cleared = fixed.map { s -> Stop in
