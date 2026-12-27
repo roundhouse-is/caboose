@@ -122,7 +122,8 @@ import Testing
     @Test func aStoppedAnswerIsNotTold() async throws {
         let server = try StandIn(.words(Self.slow, gap: 0.05)), (a, c) = try saved(server), (_, s) = away(a, none: true)
         c.submit("Tell me a story")
-        try await until { s.asked == 1 }
+        // More time is asked for before the request has left, so it is awaited at the server too.
+        try await until { s.asked == 1 && server.chats.count == 1 }
         s.open = false; c.stop(); await c.wait()
         #expect(s.told.isEmpty && c.entries.allSatisfy { $0.kind != .fault } && c.chat?.half == nil)
         #expect(server.chats.count == 1)
