@@ -77,7 +77,7 @@ class KeptLog(private val dao: TurnLogDao, private val chat: String, private val
     fun tail(sent: String) { tail = sent }
     /** The newest round of this turn, with the [results] so far. Called after each, so that an answer that is cut off keeps what it had. */
     fun round(text: String, calls: List<ToolCall>, results: List<String>, thought: String = "", aside: Boolean = false, pictures: List<List<KeptToolPicture>> = emptyList()): TurnLog? {
-        val r = KeptRound(text, calls.mapIndexed { i, c -> KeptCall(c.id, c.name, KeepRules.args(c.name, c.args), results.getOrNull(i)?.let { KeepRules.result(c.name, it) } ?: open?.calls?.getOrNull(i)?.result ?: NOT_RUN, pictures.getOrNull(i).orEmpty()) }, thought, aside)
+        val r = KeptRound(text, calls.mapIndexed { i, c -> KeptCall(c.id, c.name, KeepRules.args(c.name, c.args), results.getOrNull(i)?.let { KeepRules.result(c.name, it) } ?: open?.calls?.getOrNull(i)?.result ?: NOT_RUN, pictures.getOrNull(i) ?: open?.calls?.getOrNull(i)?.pictures.orEmpty()) }, thought, aside)
         rounds = (if (results.size > 1 || open != null) rounds.dropLast(1) else rounds) + r
         heard = (if (results.size > 1 || open != null) heard.dropLast(1) else heard) + listOf(calls.zip(results).mapIndexed { i, (c, said) -> KeptCall(c.id, c.name, c.args, said, pictures.getOrNull(i).orEmpty()) })
         // It is whole, so the next one does not take its place.
